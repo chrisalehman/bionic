@@ -21,14 +21,14 @@ person ruled on the five refuted ones on 2026-12-01 (D61): AC-13.2, AC-15.1 and 
 AC-29.3 are fixed.
 
 **The numbers.** Before is `v2.4.0` (`87203ebb`). After is this release's last landing, counted by
-`bash tests/lib/release-check.sh --count HEAD`, which printed `2626913 2608188 1921298 686890`. The whole run and the drill
+`bash tests/lib/release-check.sh --count HEAD`, which printed `2626913 2608145 1921298 686847`. The whole run and the drill
 are T96's readings at the settled head, `50c55515`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
 | tests | 5,589,266 | 2,626,913 | at most 4,471,698 | −2,962,353 (−53%), met |
 | executable code | 1,901,653 | 1,921,298 | no larger than before, unless the person names room (20,000 named) | +19,645, the rule missed, 355 left in the room |
-| comments | 2,570,045 | 686,890 (0.358 of executable) | a third of executable, 640,432 | −1,883,155 (−73%), missed by 46,458 |
+| comments | 2,570,045 | 686,847 (0.357 of executable) | a third of executable, 640,432 | −1,883,198 (−73%), missed by 46,415 |
 | the whole run | 2,605 s, 145 suites | 1,155 s, 76 suites | 900 s | −1,450 s, missed by 255 s; not like for like |
 | suites over the landing's 600 s bar | two | none (highest 426 s) | none | met |
 | ready to landed, the ten-row drill | 9.6 min (one row under load) | 0.4 min median | 15 min | met; no two rows were in the line at once |
@@ -52,8 +52,8 @@ the upgrade notes, which the next release makes first.
 **The comment ceiling rose once and ends below where the cut left it.** `tests/lib/size.ceiling` stated the comments
 at 689,422 after the cut. Landings after it grew the comments to 689,630 at the settled head. None was refused, because v2.4.0's copy of the check
 judged each landing and that copy holds no stated comment ceiling. This release's last landing restates both lines at its
-own counts: tests 2,626,913 and comments 686,890. Each is under 2.4.0's count, which the check requires. The comment line
-is 2,532 below the 689,422 stated after the cut.
+own counts: tests 2,626,913 and comments 686,847. Each is under 2.4.0's count, which the check requires. The comment line
+is 2,575 below the 689,422 stated after the cut.
 
 **2.4.0's speed-up, with its caveat.** 2.4.0's entry stated no speed-up, because 2.3.0 had been timed only on its own
 release run's record. These are the times its pull request carried, each the median of three runs on the same 18-core
@@ -200,14 +200,14 @@ Stated first because they are what this release leaves on purpose, or could not 
   nothing real was lost. They were deleted with the suites that received them. Seven requirements now rest on the
   person's waiver alone, with no proof at the head: REQ-12, REQ-14, REQ-17, REQ-18, REQ-21, REQ-30 and REQ-32.
 - **Five criteria were refuted, and the person ruled on them on 2026-12-01 (D61).** AC-15.1: the whole run takes
-  1,155 s against 900. AC-29.1: comments are 0.358 of the executable code against a third. AC-13.2: the census
+  1,155 s against 900. AC-29.1: comments are 0.357 of the executable code against a third. AC-13.2: the census
   held the keys of the deleted suites, and no plant stands for them. These three are waived by the person; the first
   two are tune targets and land with their numbers. AC-13.3: one fixture builder in close-out-1 was called outside the
   world cache. AC-29.3: the comment lint over the whole tree printed 52 lines, 25 of them outside the exam. These two
   are fixed in this release: the builder takes the world's copy, and the lint over the whole tree prints no line.
 - **The executable code ends 19,645 characters over 2.4.0.** That misses the rule that a release ends no larger. It is
   inside the room the person named, and the next release's first row is the removal that repays it.
-- **The comments miss their target by 46,458 characters**, and their stated ceiling ends 2,532 below where the cut
+- **The comments miss their target by 46,415 characters**, and their stated ceiling ends 2,575 below where the cut
   left it. Comments that survived the cut still tell history. Commit-and-date bounds (`env.sh`, `remove.sh`,
   `detect.sh`), a datum (`resources.sh`) and a review cite (`git-argv.sh`) survive.
 - **Nothing checks a generated page against its sources now,** so a template edited without a render lands green, and an install then fails the doctor's manifest compare.
