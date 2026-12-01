@@ -353,19 +353,8 @@ _owed_hold_waits() {  # [<plan> <root>] -> what hold:merge waits on: the open wa
   if [ -n "$any" ]; then printf 'event %s\n' "$out"; else printf 'user\n'; fi
 }
 
-# owed_unsent [<key prefix>] -> the open unsent keys, in opening order.
 owed_unsent() {
   owed_list | awk -F'\t' -v p="${1:-}" '$2 == "-" && index($1, p) == 1 { print $1 }'
-}
-
-# owed_mark_sent <key> -> an open unsent item stamped sent now; rc 1 when the key has no round.
-owed_mark_sent() {
-  local key="${1:-}" f st
-  _owed_key_ok "$key" || return 1
-  key="$(owed_key "$key")"
-  _owed_at || return 1; f="$_OWED_F"
-  st="$(_owed_last "$key")" && [ -n "$st" ] || return 1
-  case "$st" in "open	"*"	-") _owed_act "$f" - "$key" "$(_owed_round "$st")" "sent=$(owed_now)" ;; esac
 }
 
 # owed_send [<key prefix>] -> rc 0, silent: each open unsent ask marked sent, then sent, so a caller killed mid-send

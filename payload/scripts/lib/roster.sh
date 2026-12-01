@@ -79,11 +79,6 @@ roster_pipe_escape() {  # <plain value> -> the value as the row stores it
   printf '%s' "${v//|/%7C}"
 }
 
-roster_pipe_unescape() {  # <stored value> -> the value as its author typed it
-  local v="${1//\%7C/|}"
-  printf '%s' "${v//\%25/%}"
-}
-
 # The fields holding a list or an encoded command: never cut, carried byte for byte when a successor adopts the row.
 ROSTER_LIST_FIELDS="files suites_allowed lands_on re_executes questions claims"
 

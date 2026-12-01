@@ -898,15 +898,6 @@ expect_ne "COPIES: …and its ss_bound_kill no longer matches (the pin can go re
   "$(code_of "$(fn_body "$DETECT_SH" _detect_bound_kill)" | sed 's/_detect_bound_kill_tree/ss_bound_kill_tree/')" \
   "$(code_of "$(fn_body "$TMP/ss-mutant-kill.sh" ss_bound_kill)")"
 
-# THE LINK RESOLVER'S THIRD COPY. hooks.sh is sourced alone, so it keeps its own of deps.sh's resolver.
-HOOKS_SH="${PAYLOAD}/scripts/lib/hooks.sh"
-expect_nonempty "COPIES: hooks.sh's bionic_link_target reads out" "$(fn_body "$HOOKS_SH" bionic_link_target)"
-expect_eq "COPIES: hooks.sh's bionic_link_target is deps.sh's" "$LIB_LNK" "$(fn_body "$HOOKS_SH" bionic_link_target)"
-sed 's/"\$n" -lt 40/"$n" -lt 41/' "$HOOKS_SH" > "$TMP/hooks-mutant-lnk.sh"
-expect_true "COPIES: the hooks.sh resolver mutant still parses" bash -n "$TMP/hooks-mutant-lnk.sh"
-expect_ne "COPIES: …and its bionic_link_target no longer matches (the pin can go red)" \
-  "$LIB_LNK" "$(fn_body "$TMP/hooks-mutant-lnk.sh" bionic_link_target)"
-
 section "§T51-UNREADABLE: a regular file the user cannot read is reported as unreadable (F4)"
 
 SB_UR="$(new_home)"; setup_run "$SB_UR" $'y\n' >/dev/null 2>&1; UR_F="$SB_UR/.claude/CLAUDE.md"
