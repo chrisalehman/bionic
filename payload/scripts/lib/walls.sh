@@ -338,7 +338,7 @@ _eg_commit_cwd() {
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
+        [ "$GIT_SUB" = commit ] || continue
         _git_argv_skip "$_line"
         [ -n "$GIT_ARGV_REST" ] || break
         git_argv_split_on
@@ -405,7 +405,7 @@ _eg_outside_root() {
 }
 
 # _eg_commit_count -> _EG_COMMITS, the commit segments (sh -c and eval included), and _EG_COMMIT_NC, the global -C
-# options of the last, plus one for env -C. It counts _EG_GIT_SUB, commit when empty.
+# options of the last, plus one for env -C.
 _EG_COMMITS=0
 _EG_COMMIT_NC=0
 _eg_commit_count() {
@@ -414,7 +414,7 @@ _eg_commit_count() {
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
     git_argv_parse "$_line" || continue
-    [ "$GIT_SUB" = "${_EG_GIT_SUB:-commit}" ] || continue
+    [ "$GIT_SUB" = commit ] || continue
     _EG_COMMITS=$((_EG_COMMITS + 1))
     _EG_COMMIT_NC=0
     _git_argv_skip "$_line"
@@ -2728,7 +2728,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
           return 0
         fi
         case "$_next" in
-          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end)
+          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
             _WALL_POKER_CALL="$GIT_ARGV_REST"
             _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"

@@ -803,6 +803,7 @@ EOF
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
+    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || said_check "$TA_DROP" "$TA_PLAN" "the drop of a planned whole run" || exit $?
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     say "task-add — $TA_ID is dropped: its drop is in the run's log with the words given, and $TA_PLAN is unchanged."
@@ -1645,7 +1646,7 @@ RR_MATRIX
     printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
-    printf '%s\n' "$RR_FLINES" | awk 'NF { print "finding\t" $0 }'
+    printf '%s\n' "$RR_FLINES" | awk 'NF { print ($1 == "unrun" ? "" : "finding\t") $0 }'
   }
 
   rr_record() {  # <page text> -> writes the page and its replay table beside the run's records; prints nothing
@@ -1878,6 +1879,9 @@ RR_ROWS_EOF
       if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R; RR_FUNL="${RR_FUNL:+$RR_FUNL;}${q:-a review} #$num" ;; esac; fi
       case "$grp" in F) RR_FNF=$((RR_FNF + 1)) ;; A) RR_FNA=$((RR_FNA + 1)) ;; C) RR_FNC=$((RR_FNC + 1)) ;; esac
       RR_FLINES="${RR_FLINES}${grp}	${sev}	${sent}${dec:+ (decision $dec)}"$'\n'
+      # A reviewer's `unrun: <n> <path or suite>` note rides after its finding, with the census that maps code to suites.
+      u=""; while read -r ua ub uc; do [ "$ua $ub" != "unrun: $num" ] || u="$uc"; done 2>/dev/null < "${RR_DIR%/record/*}/$ev"
+      [ -z "$u" ] || RR_FLINES="${RR_FLINES}unrun	$u	$PV_REPO/tests/CENSUS.md"$'\n'
       [ -z "$dec" ] || RR_FASKS="${RR_FASKS}$(finding_owed_key "$fid")"$'\n'
     done <<RR_DISP_EOF
 $RR_DISP
