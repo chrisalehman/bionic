@@ -12,9 +12,9 @@
 # The fixture commits hooks/, payload/scripts/, tests/run.sh, tests/lib/ and tests/RUBRIC.md from the tree under test, so a relative
 # `bash tests/lib/release-check.sh` opens the fixture's own copy, which carries one line more after the shebang: it appends where it
 # ran when DOOR_SEEN names a file. The door itself, spawn-worktree.sh and session-poker.sh are the tree under test's. The release has
-# room: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment characters), which the accepted head
-# removes. Never landed: .bionic/config.yaml declaring `release-check:` and the bound plan (version 15, rows T1 build and T2
-# release, one `## Eval design` row).
+# room: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment characters) and tests/room.sh (400
+# test characters, above the 213 of the largest suite a rehearsal lands), which the accepted head removes. Never landed:
+# .bionic/config.yaml declaring `release-check:` and the bound plan (version 15, rows T1 build and T2 release, one `## Eval design` row).
 
 if [ -z "${BIONIC_SCRIPTS_DIR:-}" ]; then
   echo "door.sh: BIONIC_SCRIPTS_DIR is unset — source tests/lib/resolve-roots.sh first" >&2
@@ -81,10 +81,11 @@ _door_world() (
     "$src/tests/lib/release-check.sh" > "$root/tests/lib/release-check.sh" || exit 1
   printf '.bionic\n.bionic/\n.worktrees/\n' > "$root/.gitignore"
   awk 'BEGIN { for (i = 0; i < 4; i++) { s = ""; for (j = 0; j < 100; j++) s = s ":"; print s }
-    for (i = 0; i < 4; i++) { s = "#"; for (j = 1; j < 100; j++) s = s "r"; print s } }' > "$root/room.sh" || exit 1
+    for (i = 0; i < 4; i++) { s = "#"; for (j = 1; j < 100; j++) s = s "r"; print s } }' > "$root/room.sh" \
+    && head -n 4 "$root/room.sh" > "$root/tests/room.sh" || exit 1
   git -C "$root" add -A && git -C "$root" commit --quiet -m "door: the check's closure" || exit 1
   rel="$(git -C "$root" rev-parse HEAD)" && git -C "$root" tag door-release || exit 1
-  git -C "$root" checkout --quiet -b "$DOOR_BRANCH" && git -C "$root" rm --quiet room.sh \
+  git -C "$root" checkout --quiet -b "$DOOR_BRANCH" && git -C "$root" rm --quiet room.sh tests/room.sh \
     && git -C "$root" commit --quiet -m "door: a removal leaves the release room" || exit 1
   head="$(git -C "$root" rev-parse HEAD)" || exit 1
 
