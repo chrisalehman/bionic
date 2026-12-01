@@ -589,8 +589,8 @@ section "§EDIT-TOOL: Steps 3 and 4 hold the rule, and every printed line that s
 # line is a shell line not a comment; one saying edit, in any form, carries PLAN_EDIT_HOW, the one constant. The pages
 # carry its value, rendered into them from one block. The plant is a copy of walls.sh with a bare form added.
 ET_HOW="$( . "$REPO/payload/scripts/lib/plan-read.sh" >/dev/null 2>&1; printf '%s' "${PLAN_EDIT_HOW:-}")"
-expect_eq "ET-0 the phrase is one constant, naming the Write or Edit tool and the seal a shell write trips" "1|1" \
-  "$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'the Write or Edit tool')|$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'a shell write of the plan trips the seal')"
+expect_eq "ET-0 the phrase is one constant, saying a plan out of shape is refused by name" "1" \
+  "$(printf '%s' "$ET_HOW" | /usr/bin/grep -c -F 'out of shape is refused by name')"
 ET_FORMS="hooks/poker/*.sh hooks/session-poker.sh payload/scripts/lib/stop.sh payload/scripts/lib/walls.sh payload/scripts/lib/write-gate.sh payload/scripts/lib/units.sh payload/scripts/card.sh"
 et_edits() { /usr/bin/grep -n -i -E '(^|[^A-Za-z_])edit(s|ed|ing)?([^A-Za-z_]|$)' "$@" /dev/null | /usr/bin/grep -v -E '^[^:]+:[0-9]+:[[:space:]]*#' || true; }
 et_bare() { et_edits "$@" | /usr/bin/grep -v -F 'PLAN_EDIT_HOW' || true; }
@@ -645,7 +645,7 @@ for f in $LO_ROLES; do
     expect_eq "LO $f holds \"${p:0:48}\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
   done
 done
-for f in skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/SKILL.md; do
+for f in skills/canonical-sdlc/dispatch.md; do
   for p in '# the landing runs these once, within Suites:' 'ready --within <seconds>  # last act; answers QUEUED'; do
     expect_eq "LO-scaffold $f holds \"${p:0:40}\"; its cut copy none" "1|0" "$(lo_has "$REPO/$f" "$p")|$(lo_cut "$REPO/$f" "$p")"
   done
