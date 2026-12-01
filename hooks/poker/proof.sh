@@ -1673,7 +1673,7 @@ DSP_READINGS
     FR_NOTE="$(poker_note_make)" || FR_NOTE=""
     if [ -n "$FR_WHOLE" ]; then
       ( cd "$FR_CO" 2>/dev/null || exit 1
-        BIONIC_NOT_ADMITTED="$FR_NOTE" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
+        BIONIC_NOT_ADMITTED="$FR_NOTE" BIONIC_TEST_TIMING="$FR_TMP.sec" exec env "${FR_UNENV[@]}" ${FR_SIGDFL[@]+"${FR_SIGDFL[@]}"} bash tests/run.sh ) </dev/null > "$FR_TMP" 2>&1
     else
       ( cd "$FR_CO" 2>/dev/null || exit 1
         set -f
@@ -1708,6 +1708,8 @@ DSP_READINGS
       die "REFUSED — the regression exited $FR_RC, but its log $FR_LOG cannot be written."
       exit 1
     fi
+    # The runner's seconds rows live and die with the log.
+    [ ! -s "$FR_TMP.sec" ] || mv "$FR_TMP.sec" "${FR_LOG%.log}.sec" 2>/dev/null
     # The run is recorded where its proof looks: one `ev=run` line in the run log (`line_run_event`) with the log's
     # record path, the head and dirty count read before, the exit and the log's sha256, so `proof-add` accepts this
     # log as it is now and no hand-written one.

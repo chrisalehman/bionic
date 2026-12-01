@@ -132,16 +132,19 @@ set_plan_keys "$T86D" "-" "adrs: adrs/epic-fx/adr-038-from-the-plan.md"
 run_close "$T86D" run
 expect_eq "86.4: a plan whose spec file is not on disk falls back to the plan's adrs:" "038" "$(printed_adr_cell)"
 
-section "5 — REQ-1 (AC-1.1–1.3): a close-out spares a live neighbour's session state"
+section "5 — REQ-1 (AC-1.1–1.3): a close-out spares a live neighbour's session state, its load record among it, and its typed words are still taken"
 # "Live" is a real backgrounded process named in a session file under the sandboxed HOME, as session-sweep proves it.
+# fails-when: the load record is in no owned class, so the wipe removes B's and counts it nowhere.
 
 TS_SID_A="closeout-suite-session-a1a1a1a1"
 TS_SID_B="closeout-suite-session-b2b2b2b2"
 
 
 P5="$(co_fixture p5)"; advance_to "$P5" 8
-plant_tmp_session "$P5" "$TS_SID_A"
-plant_tmp_session "$P5" "$TS_SID_B"
+for s in "$TS_SID_A" "$TS_SID_B"; do
+  plant_tmp_session "$P5" "$s"
+  printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT/payload" "$P5" > "$P5/.bionic/tmp/loaded-$s.state"
+done
 
 sleep 3600 &
 TS_B_PID=$!
@@ -149,9 +152,16 @@ TS_LIVE_PIDS="${TS_LIVE_PIDS} $(own_pid "$TS_B_PID")"
 mkdir -p "$SB_HOME/.claude/sessions"
 jq -nc --arg sid "$TS_SID_B" --argjson pid "$TS_B_PID" --arg cwd "$P5" \
   '{sessionId:$sid,pid:$pid,cwd:$cwd}' > "$SB_HOME/.claude/sessions/${TS_SID_B}.json"
+TS_B_T="$SB_HOME/.claude/projects/$(cd "$P5" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$TS_SID_B.jsonl"; mkdir -p "${TS_B_T%/*}"
+jq -c '.message.content = "keep the neighbour running please"' "$REPO_ROOT/tests/fixtures/transcript-move/typed.jsonl" > "$TS_B_T"
+ts_b_said() {  # <words> -> user_said status and SAID_SESSION, as B
+  ( cd "$P5" && CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$TS_SID_B" \
+      bash -c '. "$1/said.sh" || exit 9; user_said "$2"; printf "%s|%s" "$?" "$SAID_SESSION"' _ "$REPO_ROOT/payload/scripts/lib" "$1" )
+}
 
-expect_eq "5.0: the fixture starts with 13 entries under .bionic/tmp/ (3 baseline + 5 A + 5 B)" \
-  "13" "$(tmp_entries "$P5")"
+expect_eq "5.0: the fixture starts with 15 entries under .bionic/tmp/ (3 baseline + 6 A + 6 B)" \
+  "15" "$(tmp_entries "$P5")"
+expect_eq "NB-0 precondition: before the close, B's typed words are taken from B's transcript" "0|$TS_SID_B" "$(ts_b_said 'keep the neighbour running')"
 
 run_close_as "$TS_SID_A" "$P5" run
 expect_eq "5.1: run (as A, with B live) exits 0" "0" "$CO_RC"
@@ -164,9 +174,14 @@ for c in engaged roster patrol preflight sweeper; do
   expect_eq "5.3 ($c): A's own $c-keyed file is removed" "no" \
     "$(tmp_file_exists "$P5" "$c" "$TS_SID_A")"
 done
-expect_eq "5.4: only B's 5 spared files remain under .bionic/tmp/" "5" "$(tmp_entries "$P5")"
+expect_eq "NB-2 B's load record survives A's close-out, and A's own is removed" "yes|no" \
+  "$(tmp_file_exists "$P5" loaded "$TS_SID_B")|$(tmp_file_exists "$P5" loaded "$TS_SID_A")"
+expect_eq "NB-3 after it, B's typed words are still taken" "0|$TS_SID_B" "$(ts_b_said 'keep the neighbour running')"
+expect_eq "5.4: only B's 6 spared files remain under .bionic/tmp/" "6" "$(tmp_entries "$P5")"
 expect_eq "5.5: tmp-wiped: names the total scanned" "yes" \
-  "$(contains "$CO_OUT" "tmp-wiped: 13 entries under")"
+  "$(contains "$CO_OUT" "tmp-wiped: 15 entries under")"
+expect_contains "NB-4 the tmp-wiped line counts B's load record among the spared, beside its five state files" \
+  "6 spared for a live neighbour session" "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^tmp-wiped: ')"
 
 
 TS_SID_D="closeout-suite-session-d4d4d4d4"
