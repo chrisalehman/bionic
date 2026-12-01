@@ -116,7 +116,7 @@ sr_mw_world() {
   sr_launch T1 09:36:00; sr_launch T2 10:06:00; sr_launch T3 10:12:00; sr_launch T4 11:12:00
   sr_launch T5 12:00:00; sr_launch T6 12:00:00; sr_launch T7 20:00:00; sr_launch T8 20:00:00
 }
-SR_MEASURED="clock.now clock.approved clock.forecast clock.elapsed clock.elapsed-share work.planned work.added work.dropped work.landed work.left work.width work.task-time pace.time-used pace.work-landed close.chain close.predicted close.unscaled close.waits-on-you tests.suites-run tests.suites-total tests.whole-run reviews findings.open waste.dropped waste.runs-discarded waste.ready-unstarted waste.waiting-on-you"
+SR_MEASURED="clock.now clock.approved clock.forecast clock.elapsed clock.elapsed-share work.planned work.added work.dropped work.landed work.left work.width work.task-time stops.since-approval pace.time-used pace.work-landed close.chain close.predicted close.unscaled close.waits-on-you tests.suites-run tests.suites-total tests.whole-run reviews findings.open waste.dropped waste.runs-discarded waste.ready-unstarted waste.waiting-on-you"
 sr_mw_world clock-work
 sr_run "$SR_PLAN"
 expect_eq "MW0 precondition: the world prints (rc 0) and the extractor reads a measurement and its words" "0|3:00 PM|yes" \
@@ -138,7 +138,7 @@ sr_unlabelled() {
   done
 }
 expect_eq "MW5 every measured line names what it measures, its unit and its source (or basis)" "" "$(sr_unlabelled)"
-expect_eq "MW6 the old metric lines are gone, while the measurements stand in their place" "0|27" \
+expect_eq "MW6 the old metric lines are gone, while the measurements stand in their place" "0|28" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^metric\.')|$(for k in $SR_MEASURED; do sr_lines "$k"; done | /usr/bin/grep -c .)"
 expect_eq "MW6b …no line holds the old pace ratio or the plan's allowance" "0|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '×,')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'the plan allowed')"

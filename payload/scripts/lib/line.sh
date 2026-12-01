@@ -1583,6 +1583,13 @@ _line_growth() {  # <plan>
       printf "\n"
       if (a) printf "added: %s\n", list }'
 }
+# `stops: <N> since the plan's approval · target 1`, from lib/owed.sh `owed_stops`.
+_line_stops() {
+  local at n
+  bionic_need owed.sh owed_stops && bionic_need proof.sh proof_facts_at || return 0
+  proof_facts_at "$1" && at="$(owed_approved_ready)" && [ -n "$at" ] && n="$(owed_stops "$1" "$2" "$at")" || return 0
+  printf "stops: %s since the plan's approval · target 1\n" "${n%%	*}"
+}
 # A return's last line: the command a person pastes to go on.
 _line_run() { printf 'run: %s\n' "$1"; }
 
@@ -2132,7 +2139,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   case "$(line_value "$last" ev)" in
     published)
       last="$(line_value "$last" commit)"
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
   esac
   printf '%s\n' "${last:-RETURNED ${2}}"; return 1
 }

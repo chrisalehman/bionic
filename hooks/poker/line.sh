@@ -528,45 +528,38 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
   return 0
 }
 
-# The window runs from the newest landing of a build row (the reader's `landed`) to the plan's Step-9 `delivered:`
-# once the run reads closed (`sitrep_delivered_at`), else now. A release approval ends nothing.
-# hand_holds_window <landing record> <project root> <plan> -> `<since|-><TAB><row|-><TAB><until|-><TAB><delivered|now>`
+# The window runs from the plan's approval to the Step-9 `delivered:` once the run reads closed, else to now.
+# hand_holds_window <plan> -> `<since|-><TAB><until|-><TAB><delivered|now>`
 hand_holds_window() {
-  # splits on blanks whatever IFS the caller set
-  local rec="$1" root="$2" plan="$3" builds s="-" row="-" u="-" st=now e l IFS=$' \t\n'
-  builds="$(units_rows "$plan" 2>/dev/null | awk -F'\t' '$3 == "build" { printf "%s ", $1 }')"
-  if [ -n "$builds" ] && [ -f "$plan" ] && _lr_reader; then
-    l="$(_proof_ask "$plan" reader_q_landed "$plan" 2>/dev/null)" || return 2
-    read -r s row <<< "$(printf '%s\n' "$l" | awk -F'|' -v B=" $builds" "$_READER_AWK$_HH_PLACE_AWK"'
-      index(B, " " line_kv("row") " ") { a = hh_norm(line_kv("at")); if (hh_iso(a) && a > m) { m = a; r = line_kv("row") } }
-      END { if (m != "") print m, r; else print "-", "-" }')"
-  fi
+  local s="-" u="-" st=now e IFS=$' \t\n'
   if declare -F sitrep_delivered_at >/dev/null 2>&1 && declare -F epoch_iso >/dev/null 2>&1; then
-    e="$(sitrep_delivered_at "$plan" 2>/dev/null)" || return 2
+    e="$(sitrep_approved_at "$1" 2>/dev/null)" || return 2
+    [ -z "$e" ] || s="$(epoch_iso "$e")"
+    e="$(sitrep_delivered_at "$1" 2>/dev/null)" || return 2
     if [ -n "$e" ] && u="$(epoch_iso "$e")" && [ -n "$u" ]; then
       st=delivered
       case "$u" in *:00Z) u="${u%:00Z}Z" ;; esac
     else u="-"; fi
   fi
-  printf '%s\t%s\t%s\t%s\n' "${s:--}" "${row:--}" "${u:--}" "$st"
+  printf '%s\t%s\t%s\n' "${s:--}" "${u:--}" "$st"
 }
 
 # hand_holds_verb <landing record> <project root> <plan> <since> <until> -> the counts over the window, then the ends
 # that bound it, read from records (hand_holds_window) when neither is named; before delivery it runs to now and says so.
 hand_holds_verb() {
-  local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s row u st sw uw no="hand-holds: not read — the run's facts could not be read"
+  local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s u st sw uw no="hand-holds: not read — the run's facts could not be read"
   if [ -n "$since" ] || [ -n "$until" ]; then
     hand_holds_report "$rec" "$root" "$plan" ${since:+--since "$since"} ${until:+--until "$until"} || { printf '%s\n' "$no"; return 2; }
     printf 'hand-holds window: since %s · until %s\n' "${since:-the first line}" "${until:-now}"
     return 0
   fi
-  e="$(hand_holds_window "$rec" "$root" "$plan")" || { printf '%s\n' "$no"; return 2; }
-  IFS=$'\t' read -r s row u st <<< "$e"
+  e="$(hand_holds_window "$plan")" || { printf '%s\n' "$no"; return 2; }
+  IFS=$'\t' read -r s u st <<< "$e"
   [ "$s" != - ] || s=""
   [ "$u" != - ] || u=""
   if [ -n "$s" ] || [ -n "$u" ]; then hand_holds_report "$rec" "$root" "$plan" ${s:+--since "$s"} ${u:+--until "$u"}
   else hand_holds_report "$rec" "$root" "$plan"; fi || { printf '%s\n' "$no"; return 2; }
-  if [ -n "$s" ]; then sw="since $s (the last build landing, $row)"; else sw="since the first line (no build row has landed)"; fi
+  if [ -n "$s" ]; then sw="since $s (the plan's approval)"; else sw="since the first line (the plan has no approval)"; fi
   if [ "$st" = delivered ]; then uw="until $u (delivered:)"; else uw="until now: the run's log holds no delivery yet"; fi
   printf 'hand-holds window: %s · %s\n' "$sw" "$uw"
   return 0

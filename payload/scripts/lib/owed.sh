@@ -228,10 +228,35 @@ owed_rounds() {
   [ -n "${1:-}" ] || return 1
   l="$(owed_lines "${2:-}" "${3:-}")" || return 1
   printf '%s\n' "$l" | OWED_P="^(${1})\$" awk -F'|' "$_READER_AWK"'
-    { k = line_kv("key"); r = line_kv("round") }
-    k == "" || k !~ ENVIRON["OWED_P"] { next }
-    line_kv("state") == "open" { printf "%s\t%s\topen\t%s\t-\n", k, r, line_kv("at"); next }
-    { o = line_kv("opened"); printf "%s\t%s\tclosed\t%s\t%s\n", k, r, (o == "" ? "-" : o), line_kv("at") }'
+    function round(k, r, st, o, c) { printf "%s\t%s\t%s\t%s\t%s\n", k, r, st, o, c }'"$_OWED_ROUND_AWK"
+}
+# The one projection of an ask event into a round: a caller defines `round(key, round, open|closed, opened, closed)`.
+_OWED_ROUND_AWK='
+  { k = line_kv("key"); r = line_kv("round") }
+  k == "" || k !~ ENVIRON["OWED_P"] { next }
+  line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
+  { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
+
+# owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>` over the rounds opened after <since>.
+_OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
+owed_stops() {
+  local l
+  [ "${3:-}" -ge 0 ] 2>/dev/null || return 1
+  l="$(owed_lines "$1" "$2")" || return 1
+  printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
+    function round(k, r, st, o, c,   a, b) {
+      a = ep(o); b = (st == "open") ? now + 0 : ep(c)
+      if (a < 0) { if (b > s) { n++; untimed = 1 } return }
+      if (a > s) { n++; if (b >= a) t += b - a; else untimed = 1 }
+    }'"$_OWED_ROUND_AWK"'
+    END { printf "%d\t%s\n", n, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
+}
+
+# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.
+owed_approved_ready() {
+  _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
+    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
+    END { if (e != "" && e >= 0) print e }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.

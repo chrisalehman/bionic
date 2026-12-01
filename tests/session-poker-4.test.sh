@@ -1473,6 +1473,15 @@ expect_contains "HH-1 AC-27.1 the run has no delivery: the report's window line 
 expect_eq "HH-2 …on the window line, after the start it read, and nowhere says the plan names a delivered time" "1|0" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^hand-holds window: since .* · until now: the run.s log holds no delivery yet$')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'the plan names no delivered')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+# fails-when: the window starts at the newest build landing again, so a landing after the acts drops them (HH-3)
+hh_total() { poke "$RWK" landing-report --hand-holds; printf '%s\n' "$OUT" | sed -n 's/^hand-holds: total=\([0-9]*\) .*/\1/p'; }
+HH_N0="$(hh_total)"
+HH_LOG="$(plan_fixture_log "$PWK")"
+printf 'run/v1|ev=hand|what=stop-run|row=T2|at=2026-10-05T10:10:00Z\nrun/v1|ev=hand|what=stop-run|row=T2|at=2026-10-05T10:20:00Z\n' >> "$HH_LOG"
+seal_fixture "$PWK" "$HH_LOG"; HH_N1="$(hh_total)"
+printf 'run/v1|ev=published|row=T2|kind=queue|commit=abc1234|at=2026-10-05T10:30:00Z\n' >> "$HH_LOG"
+seal_fixture "$PWK" "$HH_LOG"; HH_N2="$(hh_total)"; poke "$RWK" landing-report --hand-holds
+expect_eq "HH-3 AC-23.3 two acts after the approval count, and a build row landing after them leaves the total and the window's start as they were"   "2|$HH_N1|1" "$((HH_N1 - HH_N0))|$HH_N2|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^hand-holds window: since 2026-10-04T00:06:00Z (the plan's approval) · ")"
 
 POKE_BOUND="$WK_BOUND_WAS"
 

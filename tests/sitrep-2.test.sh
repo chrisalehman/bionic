@@ -178,15 +178,15 @@ expect_eq "RG2-1 the requirements file the Step-1 line names is read: three them
   "The run closes itself=on course|Rules tested where they run=on course|The pages=met|fast landings=met|handoff=not measured|2 of 5 met; 2 on course; 1 not measured yet" \
   "$(sr_goal_st)|$(sr_goals_sum)"
 
-section "§REQ-GOALS-3: a hand-holds goal read from the landing report counts the window from the last build landing to delivery, against its target"
+section "§REQ-GOALS-3: a hand-holds goal read from the landing report counts the window from the plan's approval to delivery, against its target"
 # fails-when: the median reader answers, or it is not measured.
 SR_GOALS="hand-holds · zero from the last landing to delivery (landing-report)" sr_world rg3 "6 6 12 12"
 sr_run "$SR_PLAN"
-expect_eq "RG3-1 no hand-hold since the last build landing: the zero target is met" "hand-holds=met" "$(sr_goal_st)"
+expect_eq "RG3-1 no hand-hold since the approval: the zero target is met" "hand-holds=met" "$(sr_goal_st)"
 sr_ev "ev=hand|what=stop-run|row=T8|at=2026-10-06T14:00:00Z"
 sr_run "$SR_PLAN"
-expect_eq "RG3-2 one stop-run after the last build landing: not met, the reading the window's count before the run is delivered" \
-  "hand-holds=not met|zero from the last landing to delivery — 1 hand-hold from the last build landing (T4) to now: the run is not delivered" \
+expect_eq "RG3-2 one stop-run after the approval: not met, the reading the window's count before the run is delivered" \
+  "hand-holds=not met|zero from the last landing to delivery — 1 hand-hold from the plan's approval to now: the run is not delivered" \
   "$(sr_goal_st)|$(sr_goal_m hand-holds)"
 
 sr_goal_put() {
@@ -676,6 +676,13 @@ expect_eq "RD-1 two rounds of D9 before the approval count none; after it four d
   "$(/usr/bin/grep -c '|key=decide:D9|state=closed|' <(sr_asks) | tr -d ' ')|$(/usr/bin/grep -c '|key=decide:D2|state=closed|' <(sr_asks) | tr -d ' ')|$(/usr/bin/grep -c '|state=open|' <(sr_asks) | tr -d ' ')|$(sr_r_card $((SR_E0 + 82800)))"
 sr_r_put $((SR_E0 + 81000)) D4
 expect_eq "RD-2 a round still open is a stop, its wait running to now" "$(sr_r_want 6 566)" "$(sr_r_card $((SR_E0 + 82800)))"
+sr_r_open $((SR_E0 + 82000)) approve:merge-unproved; sr_r_open $((SR_E0 + 82100)) waive:evidence; sr_r_open $((SR_E0 + 82200)) ruling:r1
+BIONIC_NOW_EPOCH=$((SR_E0 + 82300)) OWED_ROOT="$SR_REPO" OWED_SID="$SID" OWED_PLAN="$SR_PLAN" \
+  bash -c '. "$1/run.sh" && . "$1/owed.sh" && owed_close "$2" person' _ "$SR_RLIB" waive:evidence
+SR_AT=$((SR_E0 + 82800)) sr_run "$SR_PLAN"
+expect_eq "RD-3 AC-23.1 AC-23.2 the named approval, an answered waiver and a ruling each count, and the scorecard and the sheet print the one number (9), and the landing prints it too" \
+  "9 · target 1|$(sr_r_want 9 593)|stops: 9 since the plan's approval · target 1" \
+  "$(sr_m stops.since-approval)|$(sr_r_card $((SR_E0 + 82800)))|$(BIONIC_NOW_EPOCH=$((SR_E0 + 82800)) bash -c '. "$1/line.sh" >/dev/null 2>&1 && _line_stops "$2" "$3"' _ "$SR_RLIB" "$SR_PLAN" "$SR_REPO")"
 
 section "§ASKS: the scorecard's asks put to you after the plan's approval and their minutes, an overlap counted once and an ask never put counting nothing"
 # fails-when: the overlap is counted twice, or an ask never put is counted.
@@ -687,10 +694,10 @@ sr_ask_ev "key=waive:evidence|sent=-|prompt=proof-add: fix it, or waive evidence
 sr_as() { sr_poke landing-report --scorecard "$SR_PLAN" 2>/dev/null | /usr/bin/grep -E '^(asks put to you|human-wait)' | sr_join; }
 AS_UNPUT="$(sr_as)"
 sr_put_page 2026-10-06T12:00:00Z waive:evidence
-expect_eq "AS-1 AC-28.1 D1 and D2 overlap half an hour and count 90 minutes, where the old sum counts 120; the waiver never put adds nothing; the step card before the approval is no ask of the half" \
-  "human-wait minutes: 120 · no target (the user's)|asks put to you: 2 · 90 min" "$AS_UNPUT"
+expect_eq "AS-1 AC-28.1 D1 and D2 overlap half an hour and count 90 minutes, where the old sum counts 120; the waiver never put adds nothing to the asks, though its round is a stop and its 120 minutes the wait; the step card before the approval is no ask of the half" \
+  "human-wait minutes: 240 · no target (the user's)|asks put to you: 2 · 90 min" "$AS_UNPUT"
 expect_eq "AS-2 …put at 12:00Z, the waiver is an ask put to you and adds its half hour past D2's close" \
-  "human-wait minutes: 120 · no target (the user's)|asks put to you: 3 · 120 min" "$(sr_as)"
+  "human-wait minutes: 240 · no target (the user's)|asks put to you: 3 · 120 min" "$(sr_as)"
 
 section "§RED-KINDS: the scorecard counts each failed command of the run's transcripts under the first test of the table it meets"
 # The fixture holds one failed Bash call per kind (its id names the kind), a call that passed and another tool's failure; the kinds
