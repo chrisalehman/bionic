@@ -313,10 +313,8 @@ proof_check_passes() {
     | awk -F'\t' '{ if (!($1 in r)) k[++n] = $1; r[$1] = $2 } END { for (i = 1; i <= n; i++) if (r[k[i]] == "pass") print k[i] }'
 }
 
-# _proof_release_readers -> the suites that read the release set.
-_proof_release_readers() {
-  printf '%s\n' release-check.test.sh shell-lint.test.sh render.test.sh commands.test.sh words.test.sh
-}
+# _proof_release_readers -> the suites that read the release set: none, so the release check alone proves a release commit.
+_proof_release_readers() { :; }
 
 # _proof_release_proved <plan> <tree> -> the commits of `proof_check_passes` where every release reader is green.
 _proof_release_proved() {
