@@ -605,6 +605,7 @@ expect_contains "SEC-3b …naming the two starters" "regression-run --starter ta
 sec_poke --starter person
 expect_eq "SEC-4 --starter person with no --reason: refused (exit 1), nothing ran, no log" "1|no|$SEC_N" "$SEC_RC|$(sec_ran)|$(sec_logs)"
 expect_contains "SEC-4b …asking for the reason" "--starter person needs --reason" "$SEC_OUT"
+d="$SEC_ROOT/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SEC")"; mkdir -p "$d" "$SEC/.bionic/tmp"; printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$SEC" > "$SEC/.bionic/tmp/loaded-$SEC_SID.state"; { cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl"; jq -c --arg t 'the user asked for a second run' '.message.content = $t' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl"; } > "$d/$SEC_SID.jsonl"
 sec_poke --starter person --reason 'the user asked for a second run'
 expect_eq "SEC-1 the working head is H+1, past the whole run at H: the regression runs (exit 0, marker written, one more log)" \
   "0|yes|$((SEC_N + 1))" "$SEC_RC|$(sec_ran)|$(sec_logs)"

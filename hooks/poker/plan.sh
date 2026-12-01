@@ -803,6 +803,7 @@ EOF
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
+    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || said_check "$TA_DROP" "$TA_PLAN" "the drop of a planned whole run" || exit $?
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     say "task-add — $TA_ID is dropped: its drop is in the run's log with the words given, and $TA_PLAN is unchanged."
