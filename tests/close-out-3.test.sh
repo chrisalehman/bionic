@@ -12,9 +12,10 @@ set -uo pipefail
 section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count is folded from the lines the escape-hatch verbs wrote"
 # Each kind counts only the line its verb wrote: prose saying `by-hand`, or a roster key with no event beside it, counts nothing.
 HH_C="$(printf 'd%.0s' $(seq 40))"
-# The window opens at the second build row's landing (10:40), so the acts before it fall outside.
-HH_WANT="hand-holds: total=7 · by-hand=0 · stop-runs=1 · declines=0 · lifts=0 · amends=1 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+# The window opens at the plan's approval (2026-09-14), before every line, so the default window counts what a window
+# opening before every line counts.
 HH_ALL="hand-holds: total=11 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
   local p="$1" plan="$1/$PLAN_REL" rec="$1/.bionic/docs/record/wave-01-fixture" h w
