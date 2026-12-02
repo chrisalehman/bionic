@@ -28,6 +28,17 @@ mk_repo() {
   printf '%s' "$repo"
 }
 
+# bw_push_tree <dir> <branch> -> the path of a linked tree on <branch>, <dir> made a repository on main with one commit.
+bw_push_tree() {
+  local t="$1/.worktrees/tree"
+  git -C "$1" init -q -b main 2>/dev/null && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ] \
+    || maker_stop bw_push_tree "no repository of its own at '$1'"
+  git -C "$1" -c user.name=T -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+    commit -q --allow-empty -m seed && git -C "$1" worktree add -q -b "$2" "$t" 2>/dev/null \
+    || maker_stop bw_push_tree "no tree on '$2' in '$1'"
+  printf '%s' "$t"
+}
+
 # bw_door <dir> [with|noonly|none] — what <dir>'s tests/run.sh is: a runner that takes `--only` (the default; the door fires only
 # then), one that takes no flag, or none.
 bw_door() {
