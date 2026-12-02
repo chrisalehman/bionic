@@ -484,6 +484,7 @@ if [ "$DP_PATROL" != no ]; then
   if [ -n "$DP_MARK" ] && [ -f "$DP_MARK" ] && [ ! -L "$DP_MARK" ]; then
     DP_ENGAGED_AT="$(sed -n 's/^engaged_at=//p' "$DP_MARK" 2>/dev/null | head -1 | tr -d '\r')"
   fi
+  watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
   DP_WATCH="$(watch_verdict "$BIONIC_ROOT" "$BIONIC_SID" "$DP_ENGAGED_AT" "$(bionic_jq .transcript_path)")"
   case "$DP_WATCH" in
     never)

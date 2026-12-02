@@ -1865,14 +1865,74 @@ _units_files_tokens() {
 # units_chain <writer ceiling> -> from stdin's `N<TAB><id><TAB><minutes>` and `E<TAB><from><TAB><to>` lines:
 # `chain<TAB><id>,…<TAB><minutes>`, the heaviest path, a tie to the ids first in input, and `width<TAB><n>`, the most
 # running at once at earliest starts under the ceiling. A cycle or a bad line: one stderr line, rc 2.
-units_chain() {
-  awk -F'\t' -v ceil="${1-}" '
-    function die(msg) { print "units_chain: " msg > "/dev/stderr"; bad = 1; exit 2 }
+units_chain() { _units_width_run units_chain "${1-}" 0 ""; }
+
+# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `mean` (minutes over makespan) and `narrow <start> <end>
+# <running> <ids>` per stretch where at most half the ceiling runs while a row waits. With <plan>, `edge <from> <to>
+# <class>`, the first that holds: into-point, path (a deps path), shared-file (outside REGISTRY_FILES and the record),
+# artifact, after-point, else unexplained, a read to name and never a wait to remove; `implied <id>` per row waiting
+# by its kind's default alone.
+units_width() {
+  local facts=""
+  if [ -n "${2:-}" ]; then facts="$(_units_width_facts "$2")" || return 1; fi
+  { [ -z "$facts" ] || printf '%s\n' "$facts"; cat; } | _units_width_run units_width "${1-}" 1 "${2:+1}"
+}
+
+# _units_width_facts <plan> -> lines `P id` (a point), `F id path`, `K id kind-reads`, `R from to reads` and
+# `A from to` (the waiting row's task or section names the other's artifact).
+_units_width_facts() {
+  local rows waits
+  rows="$(plan_read_rows "$1" Tasks)" && waits="$(plan_read_waits "$1")" || return 1
+  { printf '%s\n\034\n%s\n\034\n' "$rows" "$waits"; cat "$1"; } \
+    | awk -F'\t' -v reg=" $REGISTRY_FILES tests/timing.tsv " "$_PLAN_READ_FENCE$_PLAN_READ_SECTION$(_units_files_awk)$(_units_cell_awk)"'
+    $0 == "\034" { part++; next }
+    !part {
+      split("", c)
+      for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
+      i = c["id"]; ids[++n] = i; txt[i] = c["task"]
+      if (c["kind"] == "test" && marked(c["task"])) print "P\t" i
+      m = split(c["files"], a, ",")
+      for (k = 1; k <= m; k++) {
+        e = a[k]; gsub(/`/, "", e); gsub(/^[ \t]+|[ \t]+$/, "", e); sub(/^\.\//, "", e); sub(/!$/, "", e)
+        if (e ~ /[\/.*?]/ && e !~ /[ \t]/ && !in_docs(e) && !index(reg, " " e " ")) print "F\t" i "\t" e
+      }
+      e = c["artifact"]; gsub(/`/, "", e); gsub(/^[ \t]+|[ \t]+$/, "", e); sub(/^\.\//, "", e); sub(/^\.bionic\/docs\//, "", e)
+      if (e ~ /\//) art[i] = e
+      next
+    }
+    part == 1 { if ($2 == "kind") print "K\t" $1 "\t" $5; else if ($2 == "row") print "R\t" $3 "\t" $1 "\t" $4; next }
+    { sub(/\r$/, "") }
+    !fenced($0) && /^#+[ \t]/ { sec = heading($0); next }
+    sec in txt { txt[sec] = txt[sec] "\n" $0 }
+    END {
+      for (i = 1; i <= n; i++) if (ids[i] in art)
+        for (j = 1; j <= n; j++) if (j != i && index(txt[ids[j]], art[ids[i]])) print "A\t" ids[i] "\t" ids[j]
+    }'
+}
+
+# _units_width_run <name> <ceiling> <full> <classes>: the one schedule under `units_chain` and `units_width`.
+_units_width_run() {
+  awk -F'\t' -v who="$1" -v ceil="${2-}" -v full="$3" -v classes="$4" "$(_units_files_awk)"'
+    function die(msg) { print who ": " msg > "/dev/stderr"; bad = 1; exit 2 }
+    function haspath(s,   a, m, k) {
+      m = split(s, a, ",")
+      for (k = 1; k <= m; k++) if (a[k] !~ /[ \t:!]/ && a[k] ~ /[\/.*?]/) return 1
+      return 0
+    }
+    function shared(q, r,   x, y) {
+      for (x = 1; x <= nfl[q]; x++) for (y = 1; y <= nfl[r]; y++) if (overlap(fl[q, x], fl[r, y])) return 1
+      return 0
+    }
     BEGIN {
       if (ceil !~ /^[0-9]+$/ || ceil + 0 < 1) die("writer ceiling is not a whole number of at least 1: \"" ceil "\"")
     }
     { sub(/\r$/, "") }
     $0 ~ /^[ \t]*$/ { next }
+    full && $1 == "P" { pt[$2] = 1; next }
+    full && $1 == "F" { fl[$2, ++nfl[$2]] = $3; next }
+    full && $1 == "K" { kr[$2] = "," $3 ","; next }
+    full && $1 == "R" { rd[$2, $3] = $4; rto[$3] = rto[$3] "," $4; next }
+    full && $1 == "A" { ar[$2, $3] = 1; next }
     $1 == "N" {
       if (NF != 3 || $2 == "") die("malformed node line: " $0)
       if ($3 !~ /^[0-9]+$/) die("minutes of " $2 " is not a whole number: \"" $3 "\"")
@@ -1929,16 +1989,39 @@ units_chain() {
             for (j = 1; j <= m; j++) wait[s[j]]--
           }
           for (i = 1; i <= n && run < ceil; i++) if (!began[i] && wait[i] == 0) {
-            began[i] = 1; running[i] = 1; run++; fin[i] = t + mins[i]; moved = 1
+            began[i] = 1; running[i] = 1; run++; fin[i] = t + mins[i]; moved = 1; nb++
           }
         } while (moved)
         if (run > peak) peak = run
         nextt = -1
         for (i = 1; i <= n; i++) if (running[i] && (nextt < 0 || fin[i] < nextt)) nextt = fin[i]
         if (nextt < 0) break
+        if (full && nb < n && run * 2 <= ceil) {
+          h = ""; for (i = 1; i <= n; i++) if (running[i]) h = h (h == "" ? "" : ",") id[i]
+          if (nn && nend[nn] == t && nh[nn] == h) nend[nn] = nextt
+          else { nn++; nbeg[nn] = t; nend[nn] = nextt; nrun[nn] = run; nh[nn] = h }
+        }
         t = nextt
       }
       printf "chain\t%s\t%d\nwidth\t%d\n", path, f[start], peak
+      if (!full) exit
+      for (i = 1; i <= n; i++) area += mins[i]
+      printf "mean\t%.1f\n", (t > 0) ? area / t : 0
+      for (k = 1; k <= nn; k++) printf "narrow\t%d\t%d\t%d\t%s\n", nbeg[k], nend[k], nrun[k], nh[k]
+      if (!classes) exit
+      for (k = 1; k <= ne; k++) {
+        x = ef[k]; y = et[k]
+        if ((x, y) in said) continue
+        said[x, y] = 1
+        cl = pt[y] ? "into-point" : haspath(rd[x, y]) ? "path" : shared(x, y) ? "shared-file" \
+          : ((x, y) in ar) ? "artifact" : pt[x] ? "after-point" : "unexplained"
+        printf "edge\t%s\t%s\t%s\n", x, y, cl
+      }
+      for (i = 1; i <= n; i++) {
+        m = split(rto[id[i]], s, ","); own = 0
+        for (j = 1; j <= m; j++) if (s[j] != "" && !index(kr[id[i]], "," s[j] ",")) own = 1
+        if (m && !own) printf "implied\t%s\n", id[i]
+      }
     }'
 }
 
