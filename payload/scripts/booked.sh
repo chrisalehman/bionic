@@ -579,7 +579,7 @@ fi
 case "${BIONIC_SETTLE_MAX_WAIT:-}" in ''|*[!0-9]*) BOOKED_ASK_MAX=1200 ;; *) BOOKED_ASK_MAX=$BIONIC_SETTLE_MAX_WAIT ;; esac
 [ -z "$run_log" ] || [ -n "$BOOKED_WITHIN" ] || BOOKED_WITHIN="$BOOKED_ASK_MAX"
 case "$suites" in
-  ''|*,*|*'?'*) BOOKED_KEY="$(booked_one_line "$cmd" 60)" ;;
+  ''|*,*|*'?'*) bionic_need line.sh line_cmd_key || exit 2; BOOKED_KEY="$(line_cmd_key "$cmd")" ;;
   *) BOOKED_KEY="${suites//[!A-Za-z0-9._+-]/?}" ;;
 esac
 BOOKED_SAMPLE_TICKS="$(awk -v p="${BIONIC_GATE_POLL:-2}" 'BEGIN { t = int(p / 0.2 + 0.5); print (t >= 1 ? t : 1) }' 2>/dev/null)"

@@ -1,9 +1,10 @@
 #!/bin/bash
 # payload/scripts/lib/archive.sh — Step 9's move of a closed run into the archive.
 #
-#   archive_run <run-dir>  <run-dir> is the plan's directory under `<docs-root>/plans/`, named by the
-#                          epic slug. Moves `specs/<slug>`, `plans/<slug>` and `adrs/<slug>` to
-#                          `<archive-root>/<project>/.bionic/<same path>`; `record/` never moves.
+#   archive_run <plan>     A plan in a folder `plans/<slug>/` names that folder; a flat plan `plans/<slug>.plan.md`
+#                          (or `.md`) is its own `plans/` entry. Moves that entry with `specs/<slug>` and
+#                          `adrs/<slug>` to `<archive-root>/<project>/.bionic/<same path>`; `record/` never moves,
+#                          since an archived plan reads its record through the origin file. A directory names a folder.
 #
 # Nothing moves while any `*.plan.md` directly under plans/<slug>/ is `run_open` (lib/run.sh): that
 # one check tells an open epic from a closed one. `archive-on-close: false` is read first and stops
@@ -44,13 +45,30 @@ _archive_newest_plan() {
   return 0
 }
 
-# archive_binding_check <project-root> <run-dir> -> 0 and silent when the newest plan's
+# _archive_subject <plan|run-dir> -> _ARCHIVE_DIR the folder, and _ARCHIVE_FLAT the plan when it lies in plans/ itself;
+# 1 for neither a file nor a directory.
+_archive_subject() {
+  local d="${1%/*}"
+  _ARCHIVE_FLAT="" _ARCHIVE_DIR=""
+  if [ -f "$1" ]; then
+    case "$1" in */*) ;; *) d=. ;; esac
+    d="$(cd "${d:-/}" && pwd -P)" || return 1
+    [ "$(_archive_leaf "$d")" != plans ] || _ARCHIVE_FLAT="$d/${1##*/}"
+  else
+    [ -n "$1" ] && [ -d "$1" ] && d="$(cd "$1" && pwd -P)" || return 1
+  fi
+  _ARCHIVE_DIR="$d"
+}
+
+# archive_binding_check <project-root> <plan|run-dir> -> 0 and silent when a flat plan's, else its folder's newest plan's
 # `archive-root:` (the destination the run's approval fixed) is the one config gives today, or the
 # plan carries none; 1 and one line naming both when they differ. Both sides are joined by
 # `_roots_join`, so a relative and an absolute spelling compare equal.
 archive_binding_check() {
-  local root="$1" run_dir="$2" plan approved live
-  plan="$(_archive_newest_plan "$run_dir")"
+  local root="$1" plan approved live
+  _archive_subject "$2" || return 0
+  plan="$_ARCHIVE_FLAT"
+  [ -n "$plan" ] || plan="$(_archive_newest_plan "$_ARCHIVE_DIR")"
   [ -n "$plan" ] || return 0
   approved="$(plan_frontmatter_get "$plan" "archive-root")"
   [ -n "$approved" ] || return 0
@@ -63,12 +81,11 @@ archive_binding_check() {
 }
 
 archive_run() {
-  local run_dir="$1"
-  if [ -z "$run_dir" ] || [ ! -d "$run_dir" ]; then
-    printf 'bionic: archive refused — %s is not a directory\n' "$run_dir"
+  if ! _archive_subject "$1"; then
+    printf 'bionic: archive refused — %s is not a plan or a directory\n' "$1"
     return 1
   fi
-  run_dir="$(cd "$run_dir" && pwd -P)"
+  local run_dir="$_ARCHIVE_DIR" flat="$_ARCHIVE_FLAT"
 
   local root
   root="$(project_root)"
@@ -86,11 +103,12 @@ archive_run() {
 
   local droot slug
   droot="$(docs_root "$root")"
-  slug="$(_archive_leaf "$run_dir")"
+  slug="$(_archive_leaf "${flat:-$run_dir}")"
+  [ -z "$flat" ] || { slug="${slug%.md}"; slug="${slug%.plan}"; }
 
-  case "$run_dir" in
-    "$droot"/plans/*/) ;;
+  case "${flat:+flat:}$run_dir" in
     "$droot"/plans/*) ;;
+    "flat:$droot"/plans) ;;
     *)
       printf 'bionic: archive refused — %s is not under %s/plans\n' "$run_dir" "$droot"
       return 1
@@ -98,12 +116,15 @@ archive_run() {
   esac
 
   # The binding is checked before the open-run scan, so a benign skip cannot hide a drifted destination.
-  if ! archive_binding_check "$root" "$run_dir"; then
+  if ! archive_binding_check "$root" "${flat:-$run_dir}"; then
     return 1
   fi
 
   local plans_dir="$droot/plans/$slug" f
-  if [ -d "$plans_dir" ]; then
+  if [ -n "$flat" ] && run_open "$flat"; then
+    printf 'bionic: archive skipped — %s still has an open run (%s)\n' "$slug" "$flat"
+    return 0
+  elif [ -z "$flat" ] && [ -d "$plans_dir" ]; then
     while IFS= read -r -d '' f; do
       if run_open "$f"; then
         printf 'bionic: archive skipped — %s still has an open run (%s)\n' "$slug" "$f"
@@ -137,8 +158,9 @@ archive_run() {
   while [ "$i" -lt 3 ]; do
     leader="${leaders[$i]}"
     src="$droot/$leader/$slug"
+    [ "$leader:${flat:+f}" != plans:f ] || src="$flat"
     i=$((i + 1))
-    [ -d "$src" ] || continue
+    [ -d "$src" ] || [ "$src" = "$flat" ] || continue
     # The path relative to bionic_root; absolute when docs-root: lies outside it.
     case "$src" in
       "$broot"/*) rel="${src#"$broot"/}" ;;

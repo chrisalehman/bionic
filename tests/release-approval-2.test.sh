@@ -380,4 +380,34 @@ expect_eq "OC-3 the write hook's shape check admits the mark, and reads a plante
 mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
 rm -f "$FC_REC"/release-approval-*.md "$FC_REC/release-check-oc.log" "$PFC.bak"
 
+section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
+# fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
+# read; or the narrow minutes are counted only while a row is ready, so an hour with rows waiting and room adds nothing.
+rr_run() { printf 'run/v1|ev=run|log=%s|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator|%sat=2026-10-12T10:%s:00Z\n' "$@"; }  # <log> <head> <rc> <answer fields and a bar, or nothing> <minute>
+rr_rows() {  # <page> -> the page holding the planned whole runs: T5 a point, T9 the regression row
+  awk '{ print } /^\| T2 \|/ { print "| T5 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; print "| T9 | 5 | test | the whole run | T5 | 30 | REQ-1 | — | — |" }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+RR_W=record/wave-x
+RR_EVS="$FC_GOOD
+$(rr_run $RR_W/point-run-T5-b.log "$FC_B" 0 'answers=T5|' 15)
+$(rr_run $RR_W/regression-run-T9.log "$FC_C" 0 'answers=T9|' 20)
+$(rr_run $RR_W/regression-run-u.log "$FC_C" 0 'answers=unplanned|unplanned=1/1|reason=a shared file changed|' 30)
+$(fc_line point "$FC_B" 2026-10-12T10:16:00Z $RR_W/point-run-T5-b.log)
+$(fc_line regression "$FC_C" 2026-10-12T10:21:00Z $RR_W/regression-run-T9.log)
+$(fc_line regression "$FC_C" 2026-10-12T10:31:00Z $RR_W/regression-run-u.log)
+run/v1|ev=room|free=4|waiting=3|running=1|at=2026-10-12T11:00:00Z
+run/v1|ev=room|free=0|waiting=3|running=5|at=2026-10-12T12:00:00Z"
+rr_card() {  # <the stopped run's line> -> the scorecard's whole-runs and waste lines over the log holding it
+  fc_plan "$RR_EVS
+$1" "" rr_rows
+  ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" landing-report --scorecard "$PFC" 2>/dev/null ) | /usr/bin/grep -E '^(whole runs|waste):'
+}
+RR_OUT="$(rr_card "$(rr_run $RR_W/point-run-T5-a.log "$FC_B" 143 'answers=T5|' 10)")"
+expect_contains "RUNS-1 AC-13.1 two planned rows run, one unplanned run and one stopped, three proofs: the stopped run is without a result" \
+  "whole runs: 2 planned, 1 unplanned, 1 without a result · target 2 planned, at most 1 unplanned" "$RR_OUT"
+expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one running for 60 minutes, then none free: narrow 60 min" \
+  "narrow 60 min" "$RR_OUT"
+expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
+  "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
+
 finish
