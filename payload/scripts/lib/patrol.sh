@@ -446,6 +446,8 @@ WATCH_INTERVAL_MAX=1200
 # The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
+WATCH_PASS_MIN=900
+WATCH_FAILS_WAKE=3
 WATCH_WITNESS_LIMIT=600
 
 # watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
@@ -553,10 +555,10 @@ watch_wake_line() {
 # ─── THE WATCH RECORD ───
 #
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
-# (alive_since) [`wait=person`]; `state=resting` `why=<woke|refused|limit|cleared>`; `at=<ISO>`; `told=<the restart
+# (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `owed=` `owed_at=` `owed_n=`. A killed watcher leaves `watching` over a dead pid, read `stopped`.
-# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=` carry over.
+# `owed=` `owed_at=` `owed_n=`; `fails=<n>`. A killed watcher leaves `watching` over a dead pid, read `stopped`.
+# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -566,7 +568,7 @@ watch_record_path() {  # <root> <sid> -> path
 _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
   local l
   _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WAIT=''
-  _WR_OWED=''; _WR_OWED_AT=''; _WR_OWED_N=''
+  _WR_OWED=''; _WR_OWED_AT=''; _WR_OWED_N=''; _WR_FAILS=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
@@ -574,6 +576,7 @@ _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
       why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
       owed=*) _WR_OWED="${l#owed=}" ;; owed_at=*) _WR_OWED_AT="${l#owed_at=}" ;; owed_n=*) _WR_OWED_N="${l#owed_n=}" ;;
+      fails=*) _WR_FAILS="${l#fails=}" ;;
     esac
   done < "$1"
   [ -n "$_WR_STATE" ]
@@ -611,7 +614,7 @@ watch_state() {
 
 _watch_carry() {
   _WC=()
-  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N"
+  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N" fails "$_WR_FAILS"
   while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
 }
 
@@ -663,6 +666,15 @@ watch_wait() {
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1
   [ "${4:-}" != "$_WR_WAIT" ] || return 0
   _WR_WAIT="${4:-}"; _watch_keep "$1" "$2" "$3"
+}
+# watch_fails <root> <sid> <pid> [+] -> `fails=` one more with +, else none; the count.
+watch_fails() {
+  local n=''
+  watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1
+  case "$_WR_FAILS" in ''|*[!0-9]*) _WR_FAILS='' ;; esac
+  [ "${4:-}" != + ] || n=$(( ${_WR_FAILS:-0} + 1 ))
+  [ "$n" = "$_WR_FAILS" ] || { _WR_FAILS="$n"; _watch_keep "$1" "$2" "$3" || return 1; }
+  printf '%s\n' "${n:-0}"
 }
 # watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for.
 watch_told() { watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1; _WR_TOLD="${4:-}"; _watch_keep "$1" "$2" "$3"; }
