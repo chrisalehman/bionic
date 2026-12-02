@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/lib/strip.sh — shell text with its comments stripped by the count's lexer (lib/line.sh `_LINE_LEX_AWK`).
+# tools/strip.sh — shell text with its comments stripped by the count's lexer (lib/line.sh `_LINE_LEX_AWK`).
 #   --text <file>                    prints the file's stripped text.
 #   --same <rev-a> <rev-b> [<file>…] compares the stripped text of each file, or of every tracked `*.sh`, at both
 #     commits, run in the repository: `same <n> files` and exit 0, or exit 1 and per file one of
@@ -14,7 +14,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 st_refuse() { echo "strip: refused — $1" >&2; exit 2; }
 set +u
 # shellcheck source=/dev/null
-. "$HERE/../../payload/scripts/lib/line.sh" >/dev/null 2>&1
+. "$HERE/../payload/scripts/lib/line.sh" >/dev/null 2>&1
 set -u
 [ -n "${_LINE_LEX_AWK:-}" ] || st_refuse "no lexer: payload/scripts/lib/line.sh did not load"
 
