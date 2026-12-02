@@ -243,9 +243,7 @@ detect_pre_plugin() {
   [ -f "$rc" ] && grep -qxF "$BIONIC_ALIAS_START" "$rc" 2>/dev/null
 }
 
-# A bare line is bionic's only when the whole line, blanks at either end and one trailing CR
-# aside, is a spelling bionic wrote. Each list decides under LC_ALL=C: bash's trims are quadratic
-# in a line's length under UTF-8. remove.sh carries these functions, line for line.
+# LC_ALL=C: bash's trims are quadratic in a line's length under UTF-8. remove.sh carries a copy.
 bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end and one trailing CR dropped
   local LC_ALL=C l="$1"
   l="${l#"${l%%[![:blank:]]*}"}"
@@ -255,8 +253,7 @@ bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end 
   BIONIC_RC_BARE="$l"
 }
 
-# The env markers bionic wrote the todo-tools export between. It never wrote the line bare, so
-# the same text outside them is the user's. remove.sh carries the markers (RM_ENV_*), pinned.
+# remove.sh carries these as RM_ENV_*, pinned.
 BIONIC_ENV_START='# ─── bionic:env:start ───'
 BIONIC_ENV_END='# ─── bionic:env:end ───'
 
@@ -352,7 +349,6 @@ detect_statusline_npx_command() {
   return 0
 }
 
-# The plugin registry, named once so every reader reads the same file.
 _detect_installed_plugins_file() {
   printf '%s' "${BIONIC_INSTALLED_PLUGINS_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/installed_plugins.json}"
 }
@@ -945,7 +941,6 @@ detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
 
   # ${VAR-default}: a set-but-empty seam stays empty and meets the empty-command guard.
   cmd="${BIONIC_PLUGIN_LIST_CMD-claude plugin list}"
-  # No quoting, no operators, no eval.
   read -r -a argv <<<"$cmd" || true
   if [ "${#argv[@]}" -eq 0 ]; then
     echo "load-state=unknown error=- cause=the plugin listing command is empty, so nothing could be asked"
@@ -1103,8 +1098,7 @@ _detect_plugin_duplicates_probe() {  # -> zero or more lines, always exit 0
 
   [ -n "$out" ] || return 0
 
-  # Exactly two fields, neither ever empty, so a tab IFS is safe here in a way
-  # it would not be for the load-state parse above.
+  # Two fields, neither ever empty: a tab IFS is safe here.
   while IFS="$(printf '\t')" read -r bare ids; do
     [ -n "$bare" ] || continue
     echo "dup=${bare} ids=${ids} fix=$(_detect_duplicate_fix "$ids")"
@@ -1117,8 +1111,7 @@ _detect_plugin_duplicates_probe() {  # -> zero or more lines, always exit 0
 detect_half_uninstalled() {
   local registered footprint=no line
 
-  # An unknown registration is not gone: this must not call a machine broken on a registry it
-  # could not read.
+  # An unknown registration is not gone.
   line="$(detect_plugin_registered)"
   case "$line" in
     "plugin:registered=no") registered=no ;;
