@@ -322,12 +322,8 @@ case "$VERB" in
         'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
         regression:*)
           TA_BORN_SUITE="${TA_BORN#regression:}"; TA_BORN=""
-          case "$TA_BORN_SUITE" in
-            *[!A-Za-z0-9._-]*|.test.sh|'') TA_BORN_SUITE="" ;;
-            *.test.sh) : ;;
-            *) TA_BORN_SUITE="" ;;
-          esac
-          [ -n "$TA_BORN_SUITE" ] || usage "task-add: --born '${*: -1}' names no suite; write regression:<suite>, the suite's file name (<name>.test.sh) whose regression red the row fixes." ;;
+          case "$TA_BORN_SUITE" in *[[:cntrl:]]*) TA_BORN_SUITE="" ;; esac
+          [ -n "$TA_BORN_SUITE" ] || usage "task-add: --born '${*: -1}' names no test; write regression:<name>, the test's name as written, with no control character, whose regression red the row fixes." ;;
         *)
           TA_BORN_IDS="$TA_BORN"; TA_BORN=""
           case "$TA_BORN_IDS" in
@@ -686,6 +682,8 @@ $1"; shift ;;
   resume)
     { [ $# -eq 1 ] && [ -n "$1" ]; } || usage "resume takes exactly one argument: the handoff file, as in: resume .bionic/docs/record/<wave>/handoff.md."
     RS_ARG="$1"
+    # An absolute file names its own project; the shell's folder decides nothing.
+    case "$RS_ARG" in /*) [ ! -d "${RS_ARG%/*}" ] || cd "$(project_root "${RS_ARG%/*}")" 2>/dev/null || true ;; esac
     ;;
   # THE PROMOTION. Exactly two operands: the kind and the record's path.
   promote)
