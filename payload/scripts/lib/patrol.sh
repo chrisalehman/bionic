@@ -447,7 +447,7 @@ WATCH_INTERVAL_MAX=1200
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 
-# A WIDTH line wakes only from this many passes in a row that print it (`room_n=`).
+# WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
 
 # watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only
@@ -731,7 +731,7 @@ watch_lost_said() {
   case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
   _watch_read "$f" && _watch_set "$f" "$2" said "$3"
 }
-_watch_set() {  # <record> <sid> <key> [<value>] -> that one line replaced, or dropped with no value
+_watch_set() {  # <record> <sid> <key> [<value>] -> that line replaced, or dropped
   local tmp
   bionic_need root.sh bionic_new && bionic_new "${1%/*}/.watch-$2.$3" || return 1
   tmp="$BIONIC_NEW"
@@ -740,8 +740,7 @@ _watch_set() {  # <record> <sid> <key> [<value>] -> that one line replaced, or d
   mv -f "$tmp" "$1" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
-# watch_room_count <root> <sid> <tick print> -> the passes in a row whose tick printed WIDTH, this one counted, kept on
-# the record whoever holds it: the pass is the watcher's child, not its pid. 0 with no record.
+# watch_room_count <root> <sid> <tick print> -> passes in a row printing WIDTH, kept on the record (the pass is no holder).
 watch_room_count() {
   local f n=0
   f="$(watch_record_path "${1:-}" "${2:-}")" && _watch_read "$f" || { echo 0; return 0; }

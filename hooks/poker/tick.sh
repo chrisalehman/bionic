@@ -2021,7 +2021,7 @@ EOF
       && ev="$(reader_events "$plan" 2>/dev/null)" && free="$(printf '%s\n' "$ev" | awk -F'|' '$2 == "ev=room" { f = substr($3, 6) } END { print f }')" \
       && [ -n "$free" ] && RUN_LOG="$(reader_log "$plan" 2>/dev/null)" \
       log_append width "key=$(tick_width_key "$plan" "$(fill_step_token "$plan")" "$free")" "why=$WD_WHY" \
-      || { die "REFUSED — no WIDTH question stands: no open run bound here, or no pass has read its room; nothing was written."; exit 1; }
+      || { die "REFUSED — no WIDTH question stands: no open run bound here, or no pass has read its room; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass"; exit 1; }
     say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
     exit 0
   }
