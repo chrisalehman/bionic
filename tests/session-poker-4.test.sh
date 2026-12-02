@@ -326,32 +326,19 @@ st_beside() {
 said_as typed "$RST" 'the person asked'; ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"; st_beside DUE-8
 ST_H3="$(s57_commit "$ST_WT" lib/c.sh H3)"; printf 'regression-command: bash tests/run.sh\n' > "$RST/.bionic/config.yaml"
 st_beside DUE-9; rm -f "$RST/.bionic/config.yaml"
-# The tick's due line reads the gate's reader: DUE only where the head is unproved, never where a fix row is owed.
-RDU="$(make_repo duegate)"; mkdir -p "$RDU/tests"; printf 'exit 0\n' > "$RDU/tests/run.sh"
-( cd "$RDU" && git add tests/run.sh && git commit -qm init ) >/dev/null 2>&1
-git -C "$RDU" config user.name "Dana Fixture"
-DU_B="$(git -C "$RDU" rev-parse HEAD)"
-PDU="$(s42_plan "$RDU" 4 "  worktree: .worktrees/01-fixture
-  base-sha: ${DU_B:0:8}
-  branch: wave/01-fixture")"
-git -C "$RDU" worktree add -q -b wave/01-fixture "$RDU/.worktrees/01-fixture" "$DU_B" >/dev/null 2>&1
-DU_WT="$RDU/.worktrees/01-fixture"; DU_F="$(s57_commit "$DU_WT" lib/a.sh F)"
-awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | — | — | — |" }' \
-  "$PDU" > "$PDU.tmp" && mv "$PDU.tmp" "$PDU"
-new_roster "$RDU"; s42_builds_landed "$PDU"
-du_add() { cat >> "$(plan_fixture_log "$PDU")"; seal_fixture "$PDU" "$(plan_fixture_log "$PDU")"; }
-du_due() { forget_digest "$RDU"; poke "$RDU" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: DUE T11 at '; }
-expect_eq "DUE-10 AC-9.2 no regression proof on the plan: the tick names the whole run due, T11 at the head" "1" "$(du_due)"
-fc_line() { printf 'run/v1|ev=proof|kind=%s|head=%s|evidence=%s|at=2026-10-12T11:00:00Z\n' "$1" "$2" "$3"; }
-fc_line regression "$DU_F" "record/wave-01-fixture/floor.log|owed=x.test.sh" | du_add
-DU_C="$(s57_commit "$DU_WT" lib/b.sh C)"
-expect_eq "DUE-11 AC-9.1 the whole run at F left x.test.sh red and no landing greened it by C: a fix row is owed, the tick names no run" "0" "$(du_due)"
-{ printf 'run/v1|ev=ready|row=T9|suites=tests/x.test.sh|at=2026-10-12T13:50:00Z\n'
-  printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=x.test.sh|result=green|log=/fixture/T9.log|at=2026-10-12T13:55:00Z\n' "$DU_C"
-  printf 'run/v1|ev=published|row=T9|commit=%s|kind=land|by=w-T9|why=landed|at=2026-10-12T14:00:00Z\n' "$DU_C"; } | du_add
-expect_eq "DUE-12 AC-9.1 a landing greens x.test.sh at C, so the head is proved: no DUE, though the pass at F reads red" "0" "$(du_due)"
-poke "$RDU" regression-run --for T11
-expect_eq "DUE-13 AC-9.1 …and regression-run reads the same head proved: refused (exit 1), nothing run" "1|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'the full pass already proves' && echo yes)"
+# The due line and the verb's refusal ask the gate's reader: DUE where the head is unproved, none where a fix is owed or it is proved.
+cp "$PST" "$PST.du"; awk '{ print } /^\| T11 \| 4 \| test/ { print "| T13 | 4 | test | the whole run | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T13.md | — |" }' "$PST.du" > "$PST"
+du_n() { forget_digest "$RST"; poke "$RST" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: DUE T13 at '; }
+du_add() { cat >> "$(plan_fixture_log "$PST")"; seal_fixture "$PST" "$(plan_fixture_log "$PST")"; }
+expect_eq "DUE-10 AC-9.2 a head past the last whole run's: the tick names the planned whole run due" "1" "$(du_n)"
+DU_F="$(s57_commit "$ST_WT" lib/d.sh F)"; printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=x.log|owed=x.test.sh|at=2026-10-12T11:00:00Z\n' "$DU_F" | du_add
+DU_C="$(s57_commit "$ST_WT" lib/e.sh C)"
+expect_eq "DUE-11 AC-9.1 the pass at F left x.test.sh red and nothing greened it: a fix is owed, no run is due" "0" "$(du_n)"
+printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=x.test.sh|result=green|log=/f.log|at=2026-10-12T13:55:00Z\nrun/v1|ev=published|row=T9|commit=%s|kind=land|by=w|at=2026-10-12T14:00:00Z\n' "$DU_C" "$DU_C" | du_add
+expect_eq "DUE-12 AC-9.1 a landing greens x.test.sh, so the head is proved: no run is due" "0" "$(du_n)"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person --reason 'the person asked'
+expect_eq "DUE-13 AC-9.1 …and the verb reads that head proved too: refused (exit 1)" "1|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'the full pass already proves' && echo yes)"
+cp "$PST.du" "$PST"
 POKE_BOUND="$ST_BOUND_WAS"
 
 section "§PLANNED: a planned whole run is owed until it ran or the person dropped it"
