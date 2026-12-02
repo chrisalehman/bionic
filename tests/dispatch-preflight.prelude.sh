@@ -141,15 +141,6 @@ as_brief() {
   printf '%s' "$rel"
 }
 
-mk_bash_payload() {  # <sid> <cwd>  — an irrelevant tool, for the A7 hoist tests
-  jq -n --arg s "$1" --arg c "$2" \
-    '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c,
-      prompt_id:"f3cd7d62-305d-47ed-9eaf-46fb12d4f4ed",
-      permission_mode:"bypassPermissions", effort:{level:"high"},
-      hook_event_name:"PreToolUse", tool_name:"Bash",
-      tool_input:{command:"echo hi"}, tool_use_id:"toolu_0irrelevant"}'
-}
-
 GATE_OUT=""; GATE_ERR=""; GATE_VERR=""; GATE_ST=0
 # A brief or state refusal prints a PreToolUse deny verdict on STDOUT and exits 0 (`permissionDecisionReason` is the field
 # that reaches the model in full): `$GATE_VERDICT` is `deny`, `exit2` or `allow`, `$GATE_REASON` the model's wire.
@@ -264,9 +255,7 @@ roster_rows()  { roster_live_lines "$1" | grep -c . ; }
 # `roster_row` is the production writer's name (tests/lib/roster-row.sh); a reader of that name would shadow it.
 roster_nth_row() { roster_live_lines "$1" | sed -n "${2}p"; }   # <file> <n>
 roster_field() { printf '%s' "$1" | tr '|' '\n' | grep "^$2=" | head -1 | cut -d= -f2-; }
-roster_raw_rows()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -c . ; }
 roster_status_count() { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | grep -cE "^roster-state/[^|]*\|status=$2\|" ; }   # <file> <status>
-roster_statuses()     { grep -v '^#' "${1:-/dev/null}" 2>/dev/null | sed -n 's/^roster-state\/[^|]*|status=\([a-z]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//' ; }   # <file>
 # A refused launch, closed: `closed` when no live launch line remains and every `launching` is matched by a `refused`.
 roster_refusal_closed() {  # <file> -> `closed`, or `open: launching=<l> refused=<r> live=<n>`
   local l r live
@@ -404,30 +393,6 @@ write_attestation() {
 }
 
 
-
-s21_backdate() {  # <file> <seconds ago>
-  local ts
-  ts="$(date -v-"$2"S +%Y%m%d%H%M.%S 2>/dev/null || date -d "-$2 seconds" +%Y%m%d%H%M.%S)"
-  touch -t "$ts" "$1"
-}
-
-s21_iso() {  # <seconds ago>
-  date -u -v-"$1"S +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
-    || date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ
-}
-
-# from S21: s21_plant
-# A copied hook needs the library beside it, as the plugin ships: the loader idiom's first candidate is
-# `$(dirname "$0")/../scripts/lib`, and a copy in a bare directory fails open. The library is linked, not copied.
-s21_plant() {  # <tree root> -> plants hooks/ + scripts/lib and echoes the hooks dir
-  local root="$1"
-  mkdir -p "$root/hooks" "$root/scripts"
-  ln -s "$(cd "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" && pwd -P)" "$root/scripts/lib" 2>/dev/null \
-    || ln -s "$(cd "${BIONIC_HOOKS_DIR}/../scripts/lib" && pwd -P)" "$root/scripts/lib" 2>/dev/null || true
-  printf '%s' "$root/hooks"
-}
-
-# from S21: s22_set_budget, s22_roster_row, s22_sweep, S22_LEDGER_SCHEMA, s22_ack, s22_fake_tree
 # s22_set_budget <repo> <budget value> — insert `parallel-budget:` into the plan's leading frontmatter block.
 s22_set_budget() {
   local plan="$1/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" val="$2"
@@ -446,22 +411,6 @@ s22_roster_row() {
     "claims=${4:-}" cadence= absent= waiver= "tool_use_id=t-$3" >> "$f"
 }
 
-# s22_ack <repo> <sid> <name> [at] — one `event=ack` line on the sweeper's ledger (`.bionic/tmp/sweeper-<sid>.state`); the
-# schema is read from the writer. `at` defaults to after the launch stamp, because an ack only closes a row it postdates.
-S22_LEDGER_SCHEMA="$(/usr/bin/grep -m1 '^LEDGER_SCHEMA=' "${BIONIC_HOOKS_DIR}/session-sweeper.sh" | cut -d'"' -f2)"
-s22_ack() {
-  local f="$1/.bionic/tmp/sweeper-$2.state"
-  mkdir -p "$(dirname "$f")"
-  printf '%s|event=ack|at=%s|epoch=1756771200|pid=%s|session=%s|name=%s|by=human\n' \
-    "$S22_LEDGER_SCHEMA" "${4:-2026-09-03T00:00:00Z}" "$$" "$2" "$3" >> "$f"
-}
-
-# s22_fake_tree <repo> <dir> — a linked worktree's on-disk signature: a `.git` FILE.
-s22_fake_tree() {
-  mkdir -p "$1/.worktrees/$2"
-  printf 'gitdir: %s/.git/worktrees/%s\n' "$1" "$2" > "$1/.worktrees/$2/.git"
-}
-
 
 # The floor row lands no code, so its brief names no landing suite.
 PF_FULL_BRIEF='Your task: run the full suite on the working head.
@@ -469,44 +418,4 @@ Expected artifact: .bionic/docs/record/w28-floor.log
 Expected duration: ~40 minutes.
 Lands-on: none the floor row proves the head with the full suite and lands no code
 Suites: tests/run.sh'
-
-# pf_repo <name> -> a wave fixture checked out on `wave/99-test`, five suites, no impact command.
-pf_repo() {
-  local repo s
-  repo=$(make_repo "$1" yes) || return 1
-  git -C "$repo" checkout -q -b wave/99-test 2>/dev/null
-  mkdir -p "$repo/tests" "$repo/lib"
-  for s in a b c d e; do printf '#!/bin/bash\n' > "$repo/tests/$s.test.sh"; done
-  printf 'one\n' > "$repo/lib/one.sh"
-  printf 'every\n' > "$repo/lib/every.sh"
-  git -C "$repo" add tests lib
-  git -C "$repo" commit -qm base 2>/dev/null
-  printf '%s' "$repo"
-}
-pf_plan_path() { printf '%s/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md' "$1"; }
-# pf_tasks <repo> <row>... -> the bound plan gains a `## Tasks` table of the rows given.
-pf_tasks() {
-  local p; p="$(pf_plan_path "$1")"; shift
-  { plan_fixture_head 1
-    printf '%s\n' "$@"; } >> "$p"
-}
-# pf_row <id> <step> <status> <Files> [<kind> [<deps>]] -> one `## Tasks` data row.
-pf_row() {
-  printf '| %s | %s | %s | does the thing | implementor | %s | 30 | REQ-1 | %s | — | %s |' \
-    "$1" "$2" "${5:-build}" "${6:-—}" "$4" "$3"
-}
-# pf_plan <repo> <floor head, or empty> [<row>...] — make_repo's run at 15 taken to Step 5, each row in its nine cells.
-pf_plan() {
-  local repo="$1" head="$2" l="$1/.bionic/docs/record/wave-01-test/run.log"; shift 2
-  { printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\n'
-    printf 'integration-branch: main\nworking-branch: wave/99-test\n---\n\n# Test wave plan\n'; } > "$(pf_plan_path "$repo")"
-  printf 'run/v1|ev=step|n=5|at=2026-09-07T19:06:00Z\n' >> "$l"
-  [ -z "$head" ] || printf 'run/v1|ev=proof|kind=floor|head=%s|evidence=record/w99-floor.txt|at=2026-10-04T00:00:00Z\n' "$head" >> "$l"
-  if [ "$#" -gt 0 ]; then
-    { plan_fixture_head 1
-      printf '%s\n' "$@" | awk -F' *[|] *' -v lf="$l" '{ print "| " $2 " | " $3 " | " $4 " | " $5 " | " $7 " | " $8 " | " $9 " | " $10 " | — |"
-        if ($12 == "active") print "run/v1|ev=dispatch|row=" $2 "|name=" $6 "|at=2026-09-07T19:07:00Z" >> lf }'; } >> "$(pf_plan_path "$repo")" || return
-  fi
-  seal_fixture "$(pf_plan_path "$repo")" "$l"
-}
 

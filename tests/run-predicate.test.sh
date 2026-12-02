@@ -18,7 +18,7 @@ SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/run-predicate-test.XXXXXX")" && pwd 
 cleanup() { chmod -R u+rwx "$SANDBOX" 2>/dev/null; rm -rf "$SANDBOX"; }
 trap cleanup EXIT
 
-# rp_contains is a function because a one-line `case` inside a command substitution parses under bash 3.2 and then truncates the substitution at the first `)` at run time; tests/cross-gate-agreement.test.sh §BP greps for it.
+# rp_contains is a function because a one-line `case` inside a command substitution parses under bash 3.2 and then truncates the substitution at the first `)` at run time.
 rp_contains() {
   case "$1" in
     *"$2"*) printf 'yes' ;;

@@ -10,7 +10,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 
-# The wall runs inside hooks/bash-walls.sh; tests/bash-walls.test.sh owns the composition.
+# The wall runs inside hooks/bash-walls.sh.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
 
 

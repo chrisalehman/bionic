@@ -3,7 +3,7 @@
 # resident watcher: every case is one foreground invocation, in a throwaway sandbox git repo; the only machine-global
 # fact consulted is the liveness of a process this suite starts and kills itself. Nothing sleeps for a threshold:
 # launch times are roster fields (`iso_ago`), artifact ages are mtimes (`backdate`). Rows are hand-built to the
-# roster-state/v1 schema of hooks/dispatch-preflight.sh (which tests/dispatch-preflight.test.sh owns) because shapes
+# roster-state/v1 schema of hooks/dispatch-preflight.sh because shapes
 # such as an unparseable cadence cannot come from a live dispatch.
 
 set -uo pipefail

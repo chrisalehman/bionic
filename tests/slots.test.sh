@@ -30,7 +30,7 @@
 # Hermetic: every call sets BIONIC_GATE_DIR to a scratch root, pins memory low and the processor idle, reads load from
 # BIONIC_LOAD_NOW_FILE, and runs with cwd under the scratch root and GIT_CEILING_DIRECTORIES above it, so no stamp lands in
 # this repository's git dir. Every wait gates on a file the row touches, never a bare sleep, and has a ceiling.
-# Fixture fidelity: store readings and load are synthesized (tests/resources.test.sh asserts the real readers); share and
+# Fixture fidelity: store readings and load are synthesized; share and
 # reserve are real files under this suite's own CLAUDE_CONFIG_DIR; holder pids, §STAMP's repositories and its worktree are real.
 # Usage: bash tests/slots.test.sh
 

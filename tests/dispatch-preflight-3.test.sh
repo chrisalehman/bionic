@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for hooks/dispatch-preflight.sh — THE START GATE. One shard: §combined-deny … §scaffold-verbatim.
 #
-# The suite's header and fixtures are in tests/dispatch-preflight.test.sh and tests/dispatch-preflight.prelude.sh.
+# The suite's fixtures are in tests/dispatch-preflight.prelude.sh.
 #
 # Usage: bash tests/run.sh --only dispatch-preflight-3.test.sh
 

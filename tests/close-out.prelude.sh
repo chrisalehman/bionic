@@ -168,8 +168,6 @@ CONT_REL=".bionic/docs/record/wave-01-fixture/continuation.md"
 LOG_REL=".bionic/docs/record/wave-01-fixture/run.log"
 TASKS_WORDS="mark every 4/"
 
-co_handoff_rel() { bash "$REPO_ROOT/payload/scripts/reader.sh" "$1/$PLAN_REL" handoff 2>/dev/null | sed -n 's/^path=//p'; }
-
 # co_step_answer <project> [<n>] -> the reader's step answer; with <n>, over the log cut at its last step-<n> event.
 co_step_answer() {
   if [ -z "${2:-}" ]; then bash "$REPO_ROOT/payload/scripts/reader.sh" "$1/$PLAN_REL" step 2>/dev/null; return; fi
@@ -177,14 +175,6 @@ co_step_answer() {
     f="$(awk -v n="|ev=step|n=$3|" "{ l[NR] = \$0; if (index(\$0, n)) c = NR } END { for (i = 1; i <= c; i++) print l[i] }" "$2")"
     [ -n "$f" ] || exit 1
     reader_facts() { printf "%s\n" "$f"; }; reader_q_step -' _ "$REPO_ROOT/payload/scripts" "$1/$LOG_REL" "$2" 2>/dev/null
-}
-
-# release_approved <project> -> the approve verb's event at the working branch's head
-release_approved() {
-  local wb; wb="$(sed -n 's/^working-branch: //p' "$1/$PLAN_REL" | head -1)"
-  printf 'run/v1|ev=approval|key=release|by=Dana Fixture|head=%s|said=Ship it.|at=2026-10-04T12:30:00Z\n' \
-    "$(fixture_git "$1" rev-parse --verify -q "refs/heads/$wb")" >> "$1/$LOG_REL" || return
-  seal_fixture "$1/$PLAN_REL" "$1/$LOG_REL"
 }
 
 
@@ -238,9 +228,6 @@ tmp_entries() {
 sha_of() {
   if [ -f "$1" ]; then cksum < "$1" | tr -d ' '; else printf 'absent'; fi
 }
-
-# sc_strip <continuation> -> the file without its `## Scorecard` section
-sc_strip() { awk '/^## / { s = ($0 == "## Scorecard") } !s' "$1"; }
 
 branch_exists() {
   if fixture_git "$1" rev-parse --verify --quiet "refs/heads/$2" >/dev/null 2>&1; then
