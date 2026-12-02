@@ -152,8 +152,9 @@ while :; do
         w_wake "$W_LINE"
       fi
       w_restart_once; W_WAIT="" ;;
-    "$WATCH_RC_REST") w_restart_once; W_WAIT=person ;;
-    "$WATCH_RC_QUIET") w_restart_once; W_WAIT="" ;;
+    "$WATCH_RC_REST"|"$WATCH_RC_QUIET")
+      watch_owed "$W_ROOT" "$W_SID" "$$" "" "$W_IV" 2>/dev/null
+      w_restart_once; W_WAIT=""; [ "$W_RC" != "$WATCH_RC_REST" ] || W_WAIT=person ;;
     *)
       W_N="$(watch_fails "$W_ROOT" "$W_SID" "$$" +)" || W_N=0
       if [ "$W_N" -ge "$WATCH_FAILS_WAKE" ]; then
