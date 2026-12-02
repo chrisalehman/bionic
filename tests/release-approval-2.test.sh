@@ -354,6 +354,32 @@ git -C "$RFC" reset -q --hard "$FC_R"
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_record adversarial-whole adversarial whole
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md
 
+section "§OWED-CHECKS: the card states each check owed before it, the whole-range release check, each planned whole run and each declared name, as run with its result and head, or not run"
+# fails-when: rr_facts drops the fact, so the card says nothing of a check that is owed; or a run behind the head counts.
+oc_rows() {  # <page> -> the page with the integrate row declaring copies and a planned whole run T4
+  awk '/^\| T3 \| 8 \|/ { sub(/merge into main/, "merge into main · before-card: copies"); print
+    print "| T4 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+oc_run() { printf 'run/v1|ev=run|log=.bionic/tmp/runs/%s.log|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator%s|at=2026-10-12T14:30:00Z\n' "$@"; }  # <name> <head> <rc> [|answers=<row>]
+cp "$RFC/.bionic/config.yaml" "$TMPROOT/oc-cfg" 2>/dev/null; printf 'release-check: bash tests/a.test.sh\n' >> "$RFC/.bionic/config.yaml"
+printf 'head=%s rc=0\nbase=%s (base-sha)\n' "$FC_R" "$FC_B" > "$FC_REC/release-check-oc.log"
+OC_L="release check over ${FC_B:0:8}..$FC_H8"
+fc_plan "$FC_GOOD
+$(oc_run main-copies "$FC_C" 0)" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
+expect_eq "OC-1 no run at the head: the release check, the planned whole run and the declared name each read not run, a run behind the head not counted" \
+  "yes|yes|yes|" "$(fc_has "$OC_T" "$OC_L — not run")|$(fc_has "$OC_T" "T4, a planned whole run — not run")|$(fc_has "$OC_T" "copies — not run")|$(fc_has "$OC_T" "copies — ran")"
+fc_plan "$FC_GOOD
+$(fc_line check "$FC_R" 2026-10-12T14:20:00Z record/wave-x/release-check-oc.log)
+$(oc_run main-copies-2 "$FC_R" 0)
+$(oc_run main-a.test.sh "$FC_R" 1 '|answers=T4')" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
+expect_eq "OC-2 each run at the head: read as run with its result and head" "yes|yes|yes" \
+  "$(fc_has "$OC_T" "✅ $OC_L — ran rc=0 at $FC_H8")|$(fc_has "$OC_T" "✖️ T4, a planned whole run — ran rc=1 at $FC_H8")|$(fc_has "$OC_T" "✅ copies — ran rc=0 at $FC_H8")"
+oc_shape() { bash -c '. "$1/roots.sh"; bionic_need plan-read.sh plan_shape_faults; plan_shape_faults "$2"; echo "rc=$?"' _ "$FC_LIB" "$PFC" 2>/dev/null | paste -sd'|' -; }
+OC_S="$(oc_shape)"; sed -i.bak 's/^| T4 | 5 | test |/| T4 | 5 | tset |/' "$PFC"
+expect_eq "OC-3 the write hook's shape check admits the mark, and reads a planted fault in the same row" "rc=1|yes" "$OC_S|$(fc_has "$(oc_shape)" 'kind tset is not one of')"
+mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
+rm -f "$FC_REC"/release-approval-*.md "$FC_REC/release-check-oc.log" "$PFC.bak"
+
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
 # fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
 # read; or the narrow minutes are counted only while a row is ready, so an hour with rows waiting and room adds nothing.

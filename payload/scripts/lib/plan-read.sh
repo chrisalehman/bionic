@@ -294,6 +294,14 @@ plan_read_waits() {
     }'
 }
 
+# plan_before_card <plan> -> each name a standing row's task cell declares with ` · before-card: <name>[,<name>]`, once.
+plan_before_card() {
+  bionic_need units.sh units_rows || return 2
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' 'tolower($10) != "dropped" && index($4, " · before-card: ") {
+    s = $4; sub(/.* · before-card: /, "", s); e = index(s, " · "); if (e) s = substr(s, 1, e - 1)
+    n = split(s, a, ","); for (k = 1; k <= n; k++) { t = a[k]; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t ~ /^[A-Za-z0-9._-]+$/ && !seen[t]++) print t } }'
+}
+
 # plan_read_mark <task cell> <name> -> the value of its ` · <name>: <value>` mark, to the next ` · `; 1 with none.
 plan_read_mark() {
   local v=" ${1:-} "
