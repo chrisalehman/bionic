@@ -883,6 +883,25 @@ wp_pass "$RU"
 expect_eq "ON6 AC-1.2 a point due wakes the pass, its line leading with the row" "$WP_WAKE|yes" \
   "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
 
+section "§WIDTH: room, rows waiting and none ready wake from the second pass; width --why quiets it until a row lands"
+RWD="$(make_repo wp-width)"; new_roster "$RWD"
+wd_plan() { s47_plan "$RWD" 8 "| T1 | 4 | build | a | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \
+  "| T2 | 4 | build | b | implementor | T1 | 10 | REQ-x | payload/a2.sh | pending | |" \
+  "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | t.md | pending | |" \
+  "| T4 | 4 | build | c | implementor | T3 | 5 | REQ-x | payload/b.sh | pending | |" \
+  "| T5 | 4 | build | d | implementor | T2 | 5 | REQ-x | payload/c.sh | pending | |" \
+  "| T6 | 4 | build | e | implementor | — | 5 | REQ-x | payload/e.sh | active | |"; }
+wd() { BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 wp_pass "$RWD"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
+WD_L="bionic watch: WIDTH T2 T3 T4 T5 - split, reorder or width --why: chain T1>T2>T5 (25 min); on a run: T4; split: T2"
+WD_P="$(wd_plan)"; WD_G="$RWD/.bionic/docs/record/wave-01-fixture/run.log"; printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RWD")"
+expect_eq "WD1 the first pass with room composes no WIDTH, and counts it" "|1" "$(wd)|$(wh_field "$RWD" room_n)"
+expect_eq "WD2 the second composes it" "$WD_L" "$(wd)"
+poke "$RWD" width --why 'T1 holds them'
+expect_eq "WD3 width --why writes its key" "0|1" "$RC|$(/usr/bin/grep -c '|ev=width|key=.*|why=T1 holds them|' "$WD_G")"
+expect_eq "WD4 answered: no WIDTH" "" "$(wd)"
+printf 'run/v1|ev=published|row=T6|at=%s\n' "$(date -u +%FT%TZ)" >> "$WD_G"; seal_fixture "$WD_P" "$WD_G"
+expect_eq "WD5 a landing: the next two passes ask again" "|$WD_L" "$(wd)|$(wd)"
+
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"
 wh_start "$RZ" Stop; wh_passes "$RZ" 2

@@ -449,12 +449,15 @@ WATCH_LIFE_MARGIN=600
 WATCH_PASS_MIN=900
 WATCH_FAILS_WAKE=3
 
-# watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
-# asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
+# WIDTH wakes from this pass in a row.
+WATCH_WIDTH_PASSES=2
+
+# watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only
+# lines asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
-  line="$(LC_ALL=C awk -v em="—" -v max="$WATCH_LINE_MAX" -v told="${2:-}" "$_LINE_FIELDS_AWK"'
+  line="$(LC_ALL=C awk -v em="—" -v ar="→" -v max="$WATCH_LINE_MAX" -v told="${2:-}" -v room="${3:-0}" -v rooms="$WATCH_WIDTH_PASSES" "$_LINE_FIELDS_AWK"'
     function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
     function dash(s) { return index(s, em) == 1 && length(s) == length(em) }
     function add(k, s) {
@@ -505,6 +508,12 @@ watch_wake_line() {
     $2 == "STANDDOWN" { if (!dash($3)) add("STANDDOWN", $3); else mark("STANDDOWN"); next }
     $2 == "FILL" { if (!dash($3)) for (i = 3; i <= NF; i++) add("FILL", $i); else mark("FILL"); next }
     $2 == "IDLE" { mark("FILL"); next }
+    $2 == "WIDTH" && room + 0 >= rooms {
+      n = split($3, w, ","); for (i = 1; i <= n; i++) add("WIDTH", w[i])
+      wf = substr($0, index($0, em) + length(em) + 1); sub(/waits on a run/, "on a run", wf)
+      while (i = index(wf, ar)) wf = substr(wf, 1, i - 1) ">" substr(wf, i + length(ar))
+      next
+    }
     $2 == "RECONCILE" { mark("RECONCILE"); next }
     END {
       if ("FILL" in seen && fill != "") { n = split(fill, w, " "); for (i = 1; i <= n; i++) add("FILL", w[i]) }
@@ -529,8 +538,9 @@ watch_wake_line() {
       act["DUE"] = "start it: session-poker.sh regression-run --detach --for <row>"
       act["LANDED"] = "mark its task completed: TaskUpdate, then TaskList"
       act["FILL"] = "ready with room: dispatch each row now"
+      act["WIDTH"] = "split, reorder or width --why: " wf
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL RECONCILE", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH RECONCILE", order, " ")
       lead = ""; tail = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
@@ -556,8 +566,8 @@ watch_wake_line() {
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
 # (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `owed=` `owed_at=` `owed_n=`; `fails=<n>`. A killed watcher leaves `watching` over a dead pid, read `stopped`.
-# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=` carry over.
+# `owed=` `owed_at=` `owed_n=`; `fails=<n>`; `room_n=` (watch_room_count). A killed watcher leaves `watching` over a dead pid, read `stopped`.
+# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=`, `room_n=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -567,7 +577,7 @@ watch_record_path() {  # <root> <sid> -> path
 _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
   local l
   _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WAIT=''
-  _WR_OWED=''; _WR_OWED_AT=''; _WR_OWED_N=''; _WR_FAILS=''
+  _WR_OWED=''; _WR_OWED_AT=''; _WR_OWED_N=''; _WR_FAILS=''; _WR_ROOM_N=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
@@ -576,6 +586,7 @@ _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
       owed=*) _WR_OWED="${l#owed=}" ;; owed_at=*) _WR_OWED_AT="${l#owed_at=}" ;; owed_n=*) _WR_OWED_N="${l#owed_n=}" ;;
       fails=*) _WR_FAILS="${l#fails=}" ;;
+      room_n=*) _WR_ROOM_N="${l#room_n=}" ;;
     esac
   done < "$1"
   [ -n "$_WR_STATE" ]
@@ -613,7 +624,7 @@ watch_state() {
 
 _watch_carry() {
   _WC=()
-  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N" fails "$_WR_FAILS"
+  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N" fails "$_WR_FAILS" room_n "$_WR_ROOM_N"
   while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
 }
 
@@ -727,15 +738,28 @@ watch_lost() {
 
 # watch_lost_said <root> <sid> <pid> -> `said=<pid>` on the record, every other line kept.
 watch_lost_said() {
-  local f tmp
+  local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
   case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
-  _watch_read "$f" || return 1
-  bionic_need root.sh bionic_new && bionic_new "${f%/*}/.watch-$2.said" || return 1
+  _watch_read "$f" && _watch_set "$f" "$2" said "$3"
+}
+_watch_set() {  # <record> <sid> <key> [<value>] -> that line replaced, or dropped
+  local tmp
+  bionic_need root.sh bionic_new && bionic_new "${1%/*}/.watch-$2.$3" || return 1
   tmp="$BIONIC_NEW"
-  { /usr/bin/grep -v '^said=' "$f"; printf 'said=%s\n' "$3"; } >| "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
-  [ -L "$f" ] && { rm -f "$tmp"; return 1; }
-  mv -f "$tmp" "$f" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  { /usr/bin/grep -v "^$3=" "$1"; [ -z "${4:-}" ] || printf '%s=%s\n' "$3" "$4"; } >| "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+  [ -L "$1" ] && { rm -f "$tmp"; return 1; }
+  mv -f "$tmp" "$1" 2>/dev/null || { rm -f "$tmp"; return 1; }
+}
+
+# watch_room_count <root> <sid> <tick print> -> passes in a row printing WIDTH, kept on the record (the pass is no holder).
+watch_room_count() {
+  local f n=0
+  f="$(watch_record_path "${1:-}" "${2:-}")" && _watch_read "$f" || { echo 0; return 0; }
+  case "$_WR_ROOM_N" in *[!0-9]*) _WR_ROOM_N='' ;; esac
+  ! /usr/bin/grep -q '^poker: WIDTH ' "${3:-}" 2>/dev/null || n=$(( ${_WR_ROOM_N:-0} + 1 ))
+  [ "$n" = "${_WR_ROOM_N:-0}" ] || _watch_set "$f" "$2" room_n "${n#0}" || :
+  echo "$n"
 }
 
 # ─── WHETHER A DISPATCH IS WATCHED ───
