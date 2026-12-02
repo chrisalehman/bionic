@@ -98,8 +98,7 @@ _wall_class_read() {  # <whole command text> -> sets _WALL_CLASS_LINES and _WALL
 }
 
 # _wall_cmd_fill sets _WALL_SAFE_FLAT (heredoc-free, squeezed), _WALL_HEAD (the tier-2 head, empty when it cannot
-# start with git, docker, npx or uvx), _WALL_CHAIN_COUNT (segments, when the text holds &&) and _WALL_CHAIN_CLASS
-# (the first segment class not none, each segment read with the assignments made before it).
+# start with git, docker, npx or uvx), _WALL_CHAIN_COUNT and _WALL_CHAIN_CLASS (when the text holds &&).
 _wall_tier2_any_case() {
   case "$_WALL_SCREEN_T2" in 1) return 0 ;; 0) return 1 ;; esac
   local LC_ALL=C
@@ -2558,9 +2557,8 @@ _fo_short_pass() {  # [<timeout ms>] -> 0 when this call is short: a suite its w
   return 0
 }
 
-#   A refusal offers the short limit only for a call that, given it, would pass; the reason it gives is kept.
 _FO_SHORT_CAN=0
-_fo_short_can() {  # -> sets _FO_SHORT_CAN to 1 when this call with the limit as its timeout passes, else 0
+_fo_short_can() {  # -> _FO_SHORT_CAN 1 when this call, given the limit as its timeout, passes
   local _why="$_FO_SHORT_WHY"
   _FO_SHORT_CAN=0
   [ "$_FO_SHORT_MS" -eq 0 ] || ! _fo_short_pass "$_FO_SHORT_MS" || _FO_SHORT_CAN=1
@@ -2573,7 +2571,7 @@ role_for_class() {  # $1=class → the role a redirect names
   case "$1" in suite) printf 'test-runner' ;; *) printf 'implementor' ;; esac
 }
 
-classify_tier1() {  # [<class>] → sets CLASS ROLE from the class given, else the whole command's; rc 0 on match
+classify_tier1() {  # [<class>] → sets CLASS ROLE, of the whole command when none is given; rc 0 on match
   #   One reader, by argv position: prose, quoted strings and heredoc bodies never classify; three or more
   #   segments is the chain arm.
   local c="${1-}"
@@ -2645,8 +2643,8 @@ if [ "${CHAIN_COUNT:-0}" -lt 3 ] && classify_tier1; then
   emit_tier1 "$CLASS" "$ROLE"; return $?
 fi
 
-# Chain tier 1: the first segment class that is not none denies as class chain, its role from that class. Each
-# segment was read with the assignments before it, so a path the reader cannot resolve is no suite.
+# Chain tier 1: the first segment class not none denies as class chain. A segment is read with the assignments
+# before it, so an unknown path is no suite.
 if [ "${CHAIN_COUNT:-0}" -ge 3 ]; then
   CHAIN_ROLE=""
   ! classify_tier1 "$_WALL_CHAIN_CLASS" || CHAIN_ROLE="$ROLE"
