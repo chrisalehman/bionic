@@ -103,8 +103,9 @@ expect_eq "W1 a ready row with room: the pass exits with the wake code" "$WP_WAK
 expect_contains "W1.a …its line names the row" "T3" "$WK_FILL"
 expect_contains "W1.b …and the act, as an instruction" "dispatch" "$WK_FILL"
 wp_pass "$RF"
-expect_eq "W1.c the next pass over the same fill is quiet: the wake was told once" "$WP_QUIET" "$WP_RC"
-expect_eq "W1.d …with nothing on stdout" "" "$WP_OUT"
+expect_eq "W1.c the next pass over the same fill, its digest unchanged, wakes again: the row is still owed" \
+  "$WP_WAKE" "$WP_RC"
+expect_regex "W1.d …naming the row" '^bionic watch: FILL T3 ' "$WP_OUT"
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.
@@ -214,8 +215,12 @@ expect_true "P1.b …inside the ceiling ($(wp_len "$WP_ALL")): $WP_ALL" test "$(
 expect_eq "P1.c …plain printable ASCII" "" "$(printf '%s' "$WP_ALL" | LC_ALL=C tr -d '\040-\176')"
 expect_regex "P1.d …the person's act first: the gate" '^bionic watch: GATE ' "$WP_ALL"
 expect_contains "P1.e …and the other kinds named after it" "also" "$WP_ALL"
-printf 'poker: NOT-LANDED T2 — waits\npoker: unchanged since 2026-11-18T00:00:00Z — decision=QUIET\n' > "$TMPROOT/unch.print"
-expect_eq "P2 an unchanged print composes no line" "" "$(wp_line "$TMPROOT/unch.print")"
+printf 'poker: FILL T3\npoker: unchanged since 2026-11-18T00:00:00Z — decision=FILL\n' > "$TMPROOT/unch.print"
+expect_regex "P2 an unchanged print still owing a row composes its line" '^bionic watch: FILL T3 ' "$(wp_line "$TMPROOT/unch.print")"
+printf 'poker: unchanged since 2026-11-18T00:00:00Z — decision=FILL\n' > "$TMPROOT/unch.print"
+expect_eq "P2.a …and the unchanged line alone composes none" "" "$(wp_line "$TMPROOT/unch.print")"
+printf 'poker: LANDED T2 abc12345\npoker: unchanged since 2026-11-18T00:00:00Z — decision=QUIET\n' > "$TMPROOT/unch.print"
+expect_regex "P2.b a landing that readies nothing composes its own line" '^bionic watch: LANDED T2 ' "$(wp_line "$TMPROOT/unch.print")"
 printf '%s\n' 'poker: HELD T2 ext:ci' 'poker: LEDGER T4 no-launch' 'poker: WAITING — 1 running, nothing ready' \
   'poker: QUIET — 1 open row(s) on this roster' 'poker: no FILL — width=8 occupied=1 gap=7, and no pending task is ready.' \
   > "$TMPROOT/advice.print"
@@ -838,7 +843,8 @@ expect_eq "ON6 AC-1.2 a point due wakes the pass, its line leading with the row"
   "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
 expect_eq "ON6a …and the told file keeps its cause, the row at the head" "DUE:T11:$(du_h8)" "$(/usr/bin/grep '^DUE:' "$WP_TOLD")"
 wp_pass "$RU"
-expect_eq "ON6b AC-1.2 the next pass over the unchanged world exits quiet and prints nothing" "$WP_QUIET|" "$WP_RC|$WP_OUT"
+expect_regex "ON6b the next pass over the unchanged world wakes for the fill it still owes" '^bionic watch: FILL ' "$WP_OUT"
+expect_absent "ON6b.a …and its line does not say the run due again" "DUE" "$WP_OUT"
 wp_old_stamp "$RU"; wp_pass "$RU"
 expect_regex "ON6c-pre a print in full wakes again for what it holds beside the run due" '^bionic watch: ' "$WP_OUT"
 expect_absent "ON6c …and its line does not say the run due again" "DUE" "$WP_OUT"
