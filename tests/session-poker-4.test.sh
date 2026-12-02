@@ -276,7 +276,7 @@ expect_nonempty "DUE-1-pre the tick printed its decision line (the extractor rea
 expect_eq "DUE-1 AC-1.1 a head past the proof, nothing ready, no writer: no start line, no object, no whole request, no run line" \
   "||no|$ST_RUNS0" "$(st_started)|$(st_objects "regression@${ST_H1:0:8}")|$(st_open && echo yes || echo no)|$(st_runs)"
 
-awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | — | — | — |" }' \
+awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run after T1 and T2 · point | T1, T2 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T11.md | — |" }' \
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
 forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-2 AC-1.2 the ready point is named once, with its head and the verb that starts it, and nothing starts" \
@@ -331,7 +331,7 @@ POKE_BOUND="$ST_BOUND_WAS"
 section "§PLANNED: a planned whole run is owed until it ran or the person dropped it"
 # fails-when: facts_owed stops dealing the planned rows, so the advance passes with T12 neither run nor dropped; or a
 # planned run is dropped on words the person never typed.
-awk '{ print } /^\| T11 \| 4 \| test/ { print "| T12 | 4 | test | the whole run after T5 · point | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T12.md | — | — | — |" }' \
+awk '{ print } /^\| T11 \| 4 \| test/ { print "| T12 | 4 | test | the whole run after T5 · point | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T12.md | — |" }' \
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
 pl_facts() { bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$PST" "$(git -C "$ST_WT" rev-parse HEAD)" 2>/dev/null | awk -F'\t' '$1 == "planned" { printf "%s %s;", $2, $3 }'; }
 expect_eq "PL-1 AC-3.3 the facts owe each planned run: T11 ran, T12 neither ran nor was dropped" "T11 covered;T12 absent;" "$(pl_facts)"
@@ -339,6 +339,30 @@ poke "$RST" task-add T12 --drop 'the run after T5 is not needed'
 expect_eq "PL-2 AC-3.3 its drop on words the person never typed is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
 said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop 'the run after T5 is not needed'
 expect_eq "PL-3 AC-3.3 …and on the person's typed words it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;" "$RC|$(pl_facts)"
+
+section "§VOID: a row born beside a running whole run it moves names the run void and the verb that stops it; no whole run starts over an open row"
+# fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or
+# regression-run starts the whole run, filing a request, while a row it waits on is open (VD-3).
+ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+ta_put "$PST" '| T13 | 4 | test | the whole run after the build | T1, T2 | 30 | REQ-1 | — | — |'
+vd_void() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: VOID ' ; }
+vd_reqs() { find "$SP_GATE_DIR/requests" -type f -name '[0-9]*' | awk 'END { print NR + 0 }'; }
+VD_H="$(s57_commit "$ST_WT" lib/v.sh V1)"; rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
+( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" regression-run --for T13 ) > "$TMPROOT/vd-rr.out" 2>&1 &
+VD_RR=$!
+expect_true "VD-0 the whole run for T13 is running, held" st_until 30 test -e "$ST_CTL/ran"
+VD_ID="$(bash -c '. "$1/payload/scripts/lib/gate.sh" && gate_list' _ "$BIONIC_SCRIPTS_DIR" | awk '$3 == "kind=whole" && $2 != "ended" { print $1 }')"
+ta_add "$RST" T10 4 build "Fix it. The defect is gone." bionic:implementor '—' 30 REQ-1 lib/v.sh
+expect_eq "VD-1 AC-11.1 the row born beside it names the run void and the stop-run of its request (exit 0)" \
+  "0|poker: VOID T13 at ${VD_H:0:8} — T10 writes what the run reads; stop it: bash $(cd "${POKER%/*}" && pwd)/session-poker.sh stop-run $VD_ID" "$RC|$(vd_void)"
+rm -f "$ST_CTL/hold"; wait "$VD_RR"
+ta_add "$RST" T14 4 build "Fix more. The defect is gone." bionic:implementor '—' 30 REQ-1 lib/w.sh
+expect_eq "VD-2 AC-11.1 …with no whole request open, a birth names no run void (exit 0)" "0|" "$RC|$(vd_void)"
+s57_commit "$ST_WT" lib/v.sh V2 >/dev/null; VD_N="$(vd_reqs)"
+poke "$RST" regression-run --for T13
+expect_eq "VD-3 AC-11.2 with T10 open, regression-run is refused (exit 1) naming the rows it waits on, and files no gate request" \
+  "1|1|$VD_N" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: REFUSED — rows the regression waits on still write tracked files: .*T10 (step 4, pending)')|$(vd_reqs)"
+POKE_BOUND="$ST_BOUND_WAS"
 
 
 section "§WALK: a walk's record discharges each criterion it confirms by one proof naming it, the plan unwritten"

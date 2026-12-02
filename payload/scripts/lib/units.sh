@@ -648,6 +648,19 @@ _units_landed() {
 # set's own judgment. The dispatch wall asks it before it admits a full run.
 units_floor_holds() { _units_sched holds "${1:-}" "${2:-}"; }
 
+# units_void <plan> <row> <repo> <poker> -> the VOID line and rc 0 when an open whole request names the plan's working
+# checkout and <row> is one its start would have refused (`units_floor_holds`): the run proves a head <row> moves.
+units_void() {
+  local co req run
+  bionic_need run.sh plan_working_branch && bionic_need proof.sh proof_checkout && bionic_need gate.sh gate_whole_open || return 1
+  co="$(proof_checkout "${3:-}" "$(plan_working_branch "${1:-}")")" && gate_whole_open "$co" || return 1
+  req="${_G_FILE##*/}"
+  units_floor_holds "$1" "" 2>/dev/null | awk -F'\t' -v r="${2:-}" '$1 == r { f = 1 } END { exit !f }' || return 1
+  run="$(units_whole_runs "$1" 2>/dev/null | awk -F'\t' '$3 == "regression" { print $1; exit }')"
+  printf 'poker: VOID %s at %.8s — %s writes what the run reads; stop it: bash %s stop-run %s\n' "${run:-the whole run}" \
+    "$(git -C "$co" rev-parse -q --verify HEAD 2>/dev/null)" "$2" "${4:-session-poker.sh}" "$req"
+}
+
 # units_points <plan> [<id>] -> `<id><TAB><status>` per whole-run point (a `marked` test row), table order; with <id>
 # that row alone, rc 1 when it is no point.
 units_points() {
