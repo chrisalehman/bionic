@@ -448,8 +448,8 @@ WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 
 # watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
-# asking an act wake, led in `order`'s order: the leading kind with its subjects and act, then `; also` the rest. The
-# restart already told (`<classes>|<reloaded-since>`, the record's `told=`) is left out: it is the person's act.
+# asking an act wake, led in `order`'s order: the leading kind with its subjects and act, then `; also` the rest; the
+# restart `told=` names is left out.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -555,10 +555,8 @@ watch_wake_line() {
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
 # (alive_since) [`wait=person`]; `state=resting` `why=<woke|refused|limit|cleared>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `owed=<KIND>:<subjects>` `owed_at=<epoch>` `owed_n=<wakes>`, the last wake's key (`watch_owed`). A killed watcher
-# leaves `watching` over a dead pid, read `stopped`. The record is the lock: claimed before the first pass, asked
-# (`watch_holds`) before each; `told=` and the owed fields carry over, so the restart is told once and the gap runs
-# across watchers.
+# `owed=` `owed_at=` `owed_n=` (`watch_owed`). A killed watcher leaves `watching` over a dead pid, read `stopped`.
+# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -611,7 +609,7 @@ watch_state() {
   esac
 }
 
-# _watch_carry -> _WC, the lines every rewrite keeps from the _WR_ fields.
+# _watch_carry -> _WC, the lines every rewrite keeps.
 _watch_carry() {
   _WC=()
   set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N"
@@ -667,7 +665,7 @@ watch_wait() {
   [ "${4:-}" != "$_WR_WAIT" ] || return 0
   _WR_WAIT="${4:-}"; _watch_keep "$1" "$2" "$3"
 }
-# watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for: the person's act, said once.
+# watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for.
 watch_told() { watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1; _WR_TOLD="${4:-}"; _watch_keep "$1" "$2" "$3"; }
 _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the _WR_ fields
   local f
@@ -677,10 +675,8 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <wake line> <interval> -> rc 0, the key written, when the line wakes now; rc 1 inside
-# the gap. The key is the line's lead, `<KIND>:<subjects>`. The same key wakes once the time is past its last wake plus
-# the interval doubled per wake before it, to WATCH_GAP_MAX: a turn that ends without the act is not woken at once,
-# and an act left long is still asked. Another key wakes at once.
+# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, the key `<KIND>:<subjects>` written, when the line wakes
+# now: a new key, or the same past its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k kind now g n
