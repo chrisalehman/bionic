@@ -1604,7 +1604,7 @@ DSP_READINGS
       fi
       # A head the last full pass still proves is not run again: nothing a suite runs differs from the pass, so a run here
       # proves what is proved, and the next whole run is at the head a landing of code makes. The printer is the one reader.
-      FR_GREEN=""; [ -n "$FR_POINT" ] || FR_GREEN="$(_proof_head_judged "$PV_PLAN" "$FR_CO" "$FR_HEAD" 2>/dev/null)"
+      FR_GREEN=""; [ -n "$FR_POINT" ] || FR_GREEN="$(_proof_head_judged "$PV_PLAN" "$PV_REPO" "$FR_HEAD" 2>/dev/null)"
       case "$FR_GREEN" in
         proved)
           FR_PASS="record/$FR_WAVE/regression-run-$(proof_last "$PV_PLAN" regression 2>/dev/null).log"
