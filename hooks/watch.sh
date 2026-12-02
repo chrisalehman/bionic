@@ -134,18 +134,20 @@ while :; do
   case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
   W_LIM=$(( W_IV * 3 )); [ "$W_LIM" -ge "$WATCH_PASS_MIN" ] || W_LIM="$WATCH_PASS_MIN"
   case "${BIONIC_WATCH_PASS_LIMIT:-}" in ''|*[!0-9]*) ;; *) W_LIM="$BIONIC_WATCH_PASS_LIMIT" ;; esac
-  detect_bounded "$W_LIM" env BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch \
+  detect_bounded "$W_LIM" env BIONIC_WATCH_KEYS=1 BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch \
     >| "$W_PO" 2>| "$W_PE" &
   W_PASS=$!; wait "$W_PASS"; W_RC=$?; W_PASS=""
   W_LINE="$(cat "$W_PO")"
   case "$W_RC" in "$WATCH_RC_WAKE"|"$WATCH_RC_REST"|"$WATCH_RC_QUIET") watch_fails "$W_ROOT" "$W_SID" "$$" >/dev/null 2>&1 ;; esac
   case "$W_RC" in
     "$WATCH_RC_WAKE")
-      W_LINE="${W_LINE%%$'\n'*}"
-      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_LINE" "$W_IV" 2>/dev/null; then
+      W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
+      # A line the composer did not key is one act, its first word.
+      [ -n "$W_KEYS" ] || { W_KEYS="${W_LINE#bionic watch: }"; W_KEYS="${W_KEYS%% *}:"; }
+      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" 2>/dev/null; then
         # A full print already names the restart, so it counts as told.
-        case "$W_LINE" in
-          "bionic watch: restart "*|*"; also restart"|*"; also restart,"*|*", restart"|*", restart,"*)
+        case " $W_KEYS " in
+          *" restart: "*)
             W_KEY="$(w_restart)"
             [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
         esac
@@ -159,7 +161,7 @@ while :; do
       W_N="$(watch_fails "$W_ROOT" "$W_SID" "$$" +)" || W_N=0
       if [ "$W_N" -ge "$WATCH_FAILS_WAKE" ]; then
         W_LINE="$(w_failed "$W_N")"
-        ! watch_owed "$W_ROOT" "$W_SID" "$$" "$W_LINE" "$W_IV" 2>/dev/null || w_wake "$W_LINE"
+        ! watch_owed "$W_ROOT" "$W_SID" "$$" FAILED: "$W_IV" 2>/dev/null || w_wake "$W_LINE"
       fi
       W_WAIT="" ;;
   esac

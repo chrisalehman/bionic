@@ -455,6 +455,7 @@ WATCH_WIDTH_PASSES=2
 
 # watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only
 # lines asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
+# With BIONIC_WATCH_KEYS set, a second line keys each act `<KIND>:<subjects>` whole: the cut shortens only what is shown.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -542,9 +543,10 @@ watch_wake_line() {
       act["WIDTH"] = "split, reorder or width --why: " wf
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
       k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH RECONCILE", order, " ")
-      lead = ""; tail = ""
+      lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
+        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s
         if (lead == "") {
           s = cap(subj[order[i]], 40)
           lead = "bionic watch: " order[i] (s == "" ? "" : " " s) " - " act[order[i]]
@@ -557,6 +559,7 @@ watch_wake_line() {
       out = ascii(lead tail)
       if (length(out) > max) out = substr(out, 1, max - 3) "..."
       print out
+      if (ENVIRON["BIONIC_WATCH_KEYS"] != "") print keys
     }' "$1" 2>/dev/null)"
   [ -n "$line" ] || return 1
   printf '%s\n' "$line"
@@ -702,17 +705,14 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, each act's `<KIND>:<subjects>` stamped, if one is new or past
-# its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. An act not on the line leaves.
+# watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each act's key `<KIND>:<subjects>` stamped, if one is new or
+# past its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. An act not keyed leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local a s k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n'
+  local k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n' ks=()
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
-  now="$(date +%s)"; s="${4#bionic watch: }"; a="${s%% - *}"
-  case "$s" in '') a="" ;; *'; also '*) a="$a, ${s#*; also }" ;; esac
-  while [ -n "$a" ]; do
-    s="${a%%, *}"; s="${s%% - *}"; case "$a" in *', '*) a="${a#*, }" ;; *) a="" ;; esac
-    k="${s%% *}:"; case "$s" in *' '*) s="${s#* }"; k="$k${s// /,}" ;; esac
+  now="$(date +%s)"; read -ra ks <<< "${4:-}"
+  for k in ${ks[@]+"${ks[@]}"}; do
     at=-; n=0
     while read -r o oa on; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; }; done <<EOF
 $_WR_OWED
