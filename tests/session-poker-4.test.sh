@@ -444,7 +444,7 @@ expect_eq "HH-3 AC-23.3 two acts after the approval count, and a build row landi
 POKE_BOUND="$WK_BOUND_WAS"
 
 section "§BORN-RED: a floor-born marker is admitted on the red verdict a whole run recorded, and the refusal names the log to record"
-# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5); a bisected red's cause lacks its landing (BR-6).
+# fails-when: the verdict backing is dropped (BR-1), a green or off-branch verdict backs it (BR-2), or the refusal misnames the log (BR-3 to BR-5); a bisected red's cause lacks its landing (BR-6); a name rewritten to its last part, a bar left raw in the event, or an empty or control-character name admitted (BR-7 to BR-9).
 BR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RBR="$(make_repo born-red)"; ( cd "$RBR" && git commit -q --allow-empty -m init ); BR_C1="$(git -C "$RBR" rev-parse HEAD)"
 BR_TREE="$(git -C "$RBR" rev-parse "${BR_C1}^{tree}")"; BR_C2="$(git -C "$RBR" commit-tree "$BR_TREE" -p "$BR_C1" -m second)"
@@ -474,6 +474,15 @@ printf 'run/v1|ev=verdict|row=T2|commit=%s|suite=e.test.sh|result=red|log=-|whol
 br_add T8 e.test.sh; BR_RC=$RC; br_add T9 f.test.sh
 expect_eq "BR-6 AC-19.2 a whole run's red bisected to T2 backs a born row whose cause names T2 and its landing; AC-19.3 a standing red names no landing" "0|1|0|1" \
   "$BR_RC|$(/usr/bin/grep -c "|ev=born|row=T8|reason=regression e.test.sh|finding=landing@${BR_C1:0:12}|rows=T2|" "$BR_DIR/run.log")|$RC|$(/usr/bin/grep -c "|ev=born|row=T9|reason=regression f.test.sh|finding=standing@${BR_C2:0:12}|" "$BR_DIR/run.log")"
+br_verdict "$BR_C1" test/a.test.ts red; br_add T10 test/a.test.ts
+expect_eq "BR-7 a test named as written, test/a.test.ts, over a red recorded for it: born, the event reading the whole name" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=born|row=T10|reason=regression test/a.test.ts|" "$BR_DIR/run.log")"
+br_verdict "$BR_C1" p.test.ts red; br_add T11 'dir|x/p.test.ts'
+expect_eq "BR-8 a name holding a bar falls back to its last part for the red and is written with the bar escaped, one field" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=born|row=T11|reason=regression dir%7Cx/p.test.ts|finding=run@' "$BR_DIR/run.log")"
+br_add T12 ''; BR_E1=$RC; br_add T12 $'q\tp.test.ts'; BR_E2=$RC
+expect_eq "BR-9 an empty name and one with a control character are refused, and neither is born (BR-7 read the same extractor)" "1|1|0" \
+  "$([ "$BR_E1" -ne 0 ] && echo 1)|$([ "$BR_E2" -ne 0 ] && echo 1)|$(/usr/bin/grep -c '|ev=born|row=T12|' "$BR_DIR/run.log")"
 POKE_BOUND="$BR_BOUND_WAS"
 
 section "§JUDGED: task-add --judged admits a finding outside fix-policy on the orchestrator's call, counted and never promoted; each refusal of the add names a verb that dispatches"
