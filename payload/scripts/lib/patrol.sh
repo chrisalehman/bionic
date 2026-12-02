@@ -516,7 +516,6 @@ watch_wake_line() {
       while (i = index(wf, ar)) wf = substr(wf, 1, i - 1) ">" substr(wf, i + length(ar))
       next
     }
-    $2 == "RECONCILE" { mark("RECONCILE"); next }
     END {
       if ("FILL" in seen && fill != "") { n = split(fill, w, " "); for (i = 1; i <= n; i++) add("FILL", w[i]) }
       if ("NOTIFY" in seen && rows != "") {
@@ -541,8 +540,7 @@ watch_wake_line() {
       act["LANDED"] = "mark its task completed: TaskUpdate, then TaskList"
       act["FILL"] = "ready with room: dispatch each row now"
       act["WIDTH"] = "split, reorder or width --why: " wf
-      act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH RECONCILE", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue

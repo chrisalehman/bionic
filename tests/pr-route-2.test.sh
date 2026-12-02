@@ -136,8 +136,8 @@ LK_FR_BEFORE="$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^tick-digest-')"
 : > "$WORLD_ROOT/lookfresh.look"
 prr_look_pass lookfresh 1
 LK_FR1="$PASS_RC|$([ "$(prr_look_n lookfresh 1 gate)" -gt 0 ] && echo yes)|$LK_FR_BEFORE>$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^tick-digest-')"
-expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its tick wrote the digest the folder lacked" \
-  "$PRR_QUIET|yes|0>1" "$LK_FR1"
+expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and it wrote no digest" \
+  "$PRR_QUIET|yes|0>0" "$LK_FR1"
 prr_look_pass lookfresh 2
 expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is quiet, and judges nothing, runs no status pass and no facts answer" \
   "$PRR_QUIET|0 0 0" "$PASS_RC|$(prr_look_n lookfresh 2 gate) $(prr_look_n lookfresh 2 status) $(prr_look_n lookfresh 2 facts)"

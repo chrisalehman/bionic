@@ -444,7 +444,7 @@ tick_told_once() {
   tick_told "$k"
 }
 tick_told() {  # [<line>] -> told; a pass never tells, so what it says stays owed
-  [ -z "${BIONIC_WATCH_FACTS:-}" ] || return 0
+  [ -n "${TICK_MARKS:-}" ] || return 0
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state" 2>/dev/null
   return 0
 }
@@ -761,6 +761,10 @@ tick_watch_facts() {  # <file>
       esac
     fi
 
+    # The session's own tick alone writes its marks (the digest, the told file): a watcher's pass reads the run, never
+    # what the session was shown.
+    TICK_MARKS=1; [ -z "${BIONIC_WATCH_FACTS:-}" ] || TICK_MARKS=""
+    [ -z "${BIONIC_COUNT:-}" ] || printf 'tick poker_verb_tick\n' 2>/dev/null >>"$BIONIC_COUNT" || :
     # Every line below is buffered; the exit trap prints it, or `poker: unchanged since <at> — decision=<band>` when
     # the decision hashes as the last tick's (under the whole buffer when the pass runs the tick), and writes the
     # digest. stderr is not held.
@@ -804,9 +808,9 @@ tick_watch_facts() {  # <file>
         cat "$TICK_BUF" 2>/dev/null
       fi
       # A START IS TOLD BY THE ORCHESTRATOR'S TICK THAT PRINTED ITS LINE.
-      [ -n "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
+      [ -z "$TICK_MARKS" ] || [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
       rm -f "$TICK_BUF" "$TICK_BUF.floor" 2>/dev/null
-      if [ -n "$TICK_DIGEST" ]; then
+      if [ -n "$TICK_DIGEST" ] && [ -n "$TICK_MARKS" ]; then
         write_tick_digest "$SESSION_ID" "$TICK_DIGEST" "$TICK_SINCE" "$TICK_DECIDED" "$TICK_DUTY" "$TICK_GATE_KEYS" "$TICK_CHANGE_STORE" "${UNITS_LIVE_HEAD:-}" "$TICK_PLAN_CUR" "$TICK_PLAN_ROWS" "${UNITS_FACTS_STATE:-}" "${TICK_RECONCILE:-}" "$TICK_PLAN_IDS" \
           || die "WARN — the tick digest could not be written; the next tick prints in full."
       fi
@@ -1443,7 +1447,7 @@ EOF
         if [ -n "$TICK_BUF" ]; then
           US_TOLD_PENDING="${US_TOLD_PENDING}${US_TOLD_LINE}"$'\n'
         else
-          [ -n "${BIONIC_WATCH_FACTS:-}" ] || printf '%s\n' "$US_TOLD_LINE" >> "$ROSTER_FILE" 2>/dev/null
+          [ -z "$TICK_MARKS" ] || printf '%s\n' "$US_TOLD_LINE" >> "$ROSTER_FILE" 2>/dev/null
         fi
         US_TOLD="${US_TOLD}|agent_id=${US_AID}|"
       done < <(grep -F 'start-unchecked/v1|event=start|' "$ROSTER_FILE" 2>/dev/null)
