@@ -38,6 +38,8 @@
 #            `test-size` line and nothing is published; a piece adding the room's alone lands, beside it.
 #   §RATIO-2 a fixture whose accepted head is already over the ceiling: the piece that cuts its tests back under it is
 #            admitted, and the declared check at the landed head prints the tests' size.
+#   §PAIR-SIZE a head whose plugin.json version alone differs from the changelog's is refused, naming both; a head
+#            adding two thousand executable characters is refused with the executable size line.
 #   §DIRTIED a release check planted at the release base that writes a line into the checkout it is handed is
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
