@@ -65,8 +65,8 @@ born_floor_backing() {
   rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" && line_held "$rec" 2>/dev/null && bh="$(proof_branch_head "$plan" "$repo")" || rec=""
   [ -z "$rec" ] || ! h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" verdict commit whole)" \
     || { BFB_OF="landing@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; return 0; }
-  case ",$BFB_OWED," in *",$suite,"*) BFB_OF=regression; return 0 ;; esac
-  h="$(proof_points "$plan" 2>/dev/null | awk -F'\t' -v s="$suite" 'index("," $4 ",", "," s ",") { r = $1; h = $2 } END { if (r != "") print r "\t" h }')"
+  case ",$BFB_OWED," in *",$suite,"*|*",${suite##*/},"*) BFB_OF=regression; return 0 ;; esac
+  h="$(proof_points "$plan" 2>/dev/null | awk -F'\t' -v s="$suite" -v b="${suite##*/}" 'index("," $4 ",", "," s ",") || index("," $4 ",", "," b ",") { r = $1; h = $2 } END { if (r != "") print r "\t" h }')"
   if [ -n "$h" ]; then
     BFB_POINT="${h%%$'\t'*}"; BFB_OF="point@$(printf '%s' "${h#*$'\t'}" | cut -c1-12)"
     BFB_ROWS="$(units_point_rows "$plan" "$BFB_POINT")"
@@ -90,8 +90,9 @@ _bfb_newest() {
     printf '%s\t%s' "$h" "$r"; return 0
   done <<BFB_EVENTS
 $(line_lines "$rec" | awk -F'|' -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" "${_LINE_FIELDS_AWK:-}"'
+    BEGIN { wb = want; sub(/.*\//, "", wb) }
     line_ev() == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
-      s = line_kv("suite"); sub(/.*\//, "", s); if (s == want && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
+      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if ((s == want || b == want || s == wb) && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
     END { for (i = n; i >= 1; i--) print h[i] }' 2>/dev/null)
 BFB_EVENTS
   return 1
@@ -834,6 +835,13 @@ EOF
       die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. A row is added by an edit of the plan, then task-add $TA_ID records its birth: write the row first, $PLAN_EDIT_HOW. Nothing is born."
       exit 1
     fi
+    # Every refusal from here is a refused birth: its first clause is the row's unborn event, which the tick names.
+    ta_unborn() {
+      local w="${DIE_SAID#*— }"; w="${w%%[.;] *}"; w="${w%%$'\n'*}"
+      [ "$1" -eq 0 ] || units_drop_event "$TA_PLAN" "$TA_ID" "${w//|//}" unborn || :
+      [ -n "${ST_ID:-}" ] || run_last "$1"
+    }
+    DIE_SAID=""; trap 'ta_unborn $?' EXIT
     ta_cell() { printf '%s\n' "$TA_ROW" | sed -n "s/^$1=//p" | head -1; }
     TA_STEP="$(ta_cell step)"; TA_KIND="$(ta_cell kind)"; TA_CELL="$(ta_cell task)"; TA_AGENT="$(ta_cell agent)"
     TA_FILES="$(ta_cell files)"; TA_READ_FILES="$TA_FILES"
@@ -1072,7 +1080,7 @@ EOF
     # The birth is one born event, through the one writer, carrying the rating and findings, or the regression and
     # its record.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
-    if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression $TA_BORN_SUITE}" \
+    if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
@@ -1102,6 +1110,7 @@ EOF
     # The last line names the task-list entry the turn owes, by the row's title, appended at the end. Under start,
     # start says it last.
     [ -n "${ST_ID:-}" ] || say "task-add — owed: create the task-list entry $TA_STEP/$TA_ID: $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") at the end of the list."
+    units_void "$TA_PLAN" "$TA_ID" "$REPO_REAL" "${HOOK_DIR}/session-poker.sh" || :
     exit 0
   }
 

@@ -475,11 +475,12 @@ sitrep_red_count() {
 #   widest landing ready→landed: <row> <m> min · target < <LINE_LANDING_BAR>
 #   human-wait minutes: <n> · no target (the user's)
 #   asks put to you: <n> · <m> min
+#   whole runs: <p> planned, <u> unplanned, <x> without a result · target <t> planned, at most <m> unplanned
 # then `pace:`, `correctness:` and `waste:` from `sitrep_gather`. Stops are the register's rounds of step cards, the
 # release card and decisions opened after `approved-by:`; human-wait their open-to-close minutes; agent minutes run
 # from the merge approval to the last launch; asks join overlapping spans once, a waiver counting from the page that
 # put it. Read-only, and read before close-out wipes .bionic/tmp.
-scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
+scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   local plan="$1" root="$2" start reg rounds stops="unverified" wait="unverified" merge_at agent="unverified" widest asks="unverified"
   start="$(sitrep_approved_at "$plan")"
   reg="$(reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
@@ -516,6 +517,7 @@ scorecard_report() {  # <plan> <project root> -> the eight lines; rc 0
   printf 'widest landing ready→landed: %s · target < %s\n' "${widest:-unverified}" "$(b="$(sitrep_bar)"; printf '%s' "${b:-unverified}")"
   printf "human-wait minutes: %s · no target (the user's)\n" "${wait:-unverified}"
   printf 'asks put to you: %s\n' "${asks:-unverified}"
+  printf 'whole runs: %s\n' "${SG_T_RUNS:-unverified}"
   printf 'pace: %s\ncorrectness: %s\nwaste: %s\n' "${SG_PACE:-unverified}" "${SG_CORRECT:-unverified}" "${SG_WASTE:-unverified}"
   return 0
 }
@@ -1355,6 +1357,9 @@ SITREP_RUNNING
   if [ -n "$cr" ]; then SG_T_CAP="${cr#*: }"
   else SG_T_CAP="not measured: no release check has run, or its log holds no count"; fi
   idle_min="$(sitrep_idle_minutes "$plan")"
+  SG_X_NARROW="$(sitrep_narrow_minutes "$plan")"
+  if [ -n "$SG_X_NARROW" ]; then SG_X_NARROW="narrow $SG_X_NARROW min"; else SG_X_NARROW="narrow not measured: the log holds no room event"; fi
+  SG_T_RUNS="$(sitrep_whole_runs "$plan")" || SG_T_RUNS="unverified"
   # a run killed at the gate (rc over 128) is discarded
   case "$lr1" in
     *'· runs: green='*)
@@ -1369,7 +1374,7 @@ SITREP_RUNNING
   SG_X_FAILED="$(sitrep_red_count "$plan")"
   SG_PACE="$SG_P_WORK of the live work's sized minutes landed, in $SG_P_TIME of the forecast time"
   SG_CORRECT="suites run $SG_T_RUN; whole run $SG_T_WHOLE; reviews $SG_T_REVIEWS; $SG_T_FINDINGS open $(english_noun "$SG_T_FINDINGS" finding findings)"
-  SG_WASTE="dropped $SG_W_DROPPED; $SG_X_RUNS suite runs discarded; $SG_X_IDLE ready and unstarted; $SG_X_WAIT waiting on you; failed commands $SG_X_FAILED"
+  SG_WASTE="dropped $SG_W_DROPPED; $SG_X_RUNS suite runs discarded; $SG_X_IDLE ready and unstarted; $SG_X_NARROW; $SG_X_WAIT waiting on you; failed commands $SG_X_FAILED"
   SG_GOAL="$(plan_goal_paragraph "$plan")"
   SG_GOAL_LINES=""; SG_GOAL_MAP=""; g=0; m=0; k=0; u=0
   # split by hand: a tab-split read closes up an empty measure
@@ -1451,12 +1456,14 @@ sitrep_sheet() {
   sitrep_m tests.suites-run "$SG_T_RUN" "the suites run this wave, each by its last run" "count run: count green, count red" "source: the landing record's verdicts"
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the whole regression" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
+  sitrep_m tests.whole-runs "$SG_T_RUNS" "the whole runs, each by what it answered and whether it left a result" "count planned, unplanned, without a result, against the plan's" "source: the run lines and the whole-run proofs"
   sitrep_m tests.cap "$SG_T_CAP" "the cap on tests as the release check printed it, and the head it ran at" "characters of tests, their ceiling, the room left" "source: the log of the newest release check, as the release card's Tests line quotes it"
   sitrep_m reviews "$SG_T_REVIEWS" "${SG_T_REVIEWS_WHAT:-the reviews, each question and scope once by its latest result}" "${SG_T_REVIEWS_UNIT:-count passed, failed, running}" "source: the review proofs and the review tasks in flight"
   sitrep_m findings.open "$SG_T_FINDINGS" "the review findings not yet closed" "count" "source: the review records"
   sitrep_m waste.dropped "$SG_W_DROPPED" "the tasks dropped, as work.dropped" "count, sized minutes" "source: the rows with status dropped"
   sitrep_m waste.runs-discarded "$SG_X_RUNS" "the suite runs thrown away" "count of all suite runs" "source: the landing record and the gate"
   sitrep_m waste.ready-unstarted "$SG_X_IDLE" "the minutes a ready task sat while the machine had room" "minutes" "source: the fill record"
+  sitrep_m waste.narrow "${SG_X_NARROW#narrow }" "the minutes the machine had room and rows waited" "minutes" "source: the pass's room events"
   sitrep_m waste.failed-commands "$SG_X_FAILED" "the run's Bash commands that failed, each under the first test of the red table it meets" "count, then a count per kind in the table's order" "source: the transcripts of the run's sessions and of their agents"
   sitrep_m waste.waiting-on-you "$SG_X_WAIT" "the minutes a task waited on an ask, overlaps counted once" "minutes, and which asks" "source: the register's opened and closed times; a decision with no opened time, its first put in the design ledger"
   [ -z "${SG_SO_FAR:-}" ] || printf '%s\n' "$SG_SO_FAR"
@@ -1545,22 +1552,22 @@ sitrep_blocked_on_you() {
   esac
 }
 
-# sitrep_idle_minutes <plan> -> the idle minutes from the run's `stop` events (lib/line.sh `_lr_events`), exit 2
-# when unread: folded by turn, ordered by `at=`, one with a non-empty idle= owning the interval to the next, the last
-# to now while the run is open; each interval once.
-sitrep_idle_minutes() {
-  local plan="$1" lines FR_OPEN=no FR_NOW FR_IDLE_S
+# _sitrep_span_minutes <plan> <event> <awk test> -> `<minutes> <events>` over the run's <event> events (lib/line.sh
+# `_lr_events`), exit 2 when unread: folded by turn, ordered by `at=`, one meeting <test> owning the interval to the
+# next, the last to now while the run is open; each interval once.
+_sitrep_span_minutes() {
+  local plan="$1" lines FR_OPEN=no FR_NOW FR_SPAN
   _lr_reader || return 2
   lines="$(_lr_events "$plan")" || return 2
   run_open "$plan" && FR_OPEN=yes
   FR_NOW="$(time_now)"
-  FR_IDLE_S="$(printf '%s\n' "$lines" | awk -F'|' -v open="$FR_OPEN" -v now="$FR_NOW" "$_PATROL_ISO_AWK$_READER_AWK"'
-    ev() == "stop" {
+  FR_SPAN="$(printf '%s\n' "$lines" | awk -F'|' -v want="$2" -v open="$FR_OPEN" -v now="$FR_NOW" "$_PATROL_ISO_AWK$_READER_AWK"'
+    ev() == want {
       e = iso2epoch(line_kv("at"))
       if (e < 0) next
       k = line_kv("turn")
       if (k != "" && (k in slot)) { i = slot[k] } else { i = ++n; if (k != "") slot[k] = i }
-      ep[i] = e; id[i] = line_kv("idle")
+      ep[i] = e; on[i] = ('"$3"')
     }
     END {
       for (i = 1; i <= n; i++) ord[i] = i
@@ -1569,18 +1576,57 @@ sitrep_idle_minutes() {
         while (j >= 1 && ep[ord[j]] > ep[v]) { ord[j + 1] = ord[j]; j-- }
         ord[j + 1] = v
       }
-      idle = 0
+      s = 0
       for (x = 1; x <= n; x++) {
         i = ord[x]
-        if (id[i] == "") continue
+        if (!on[i]) continue
         if (x < n) end = ep[ord[x + 1]]
         else end = (open == "yes" ? now : ep[i])
-        if (end > ep[i]) idle += end - ep[i]
+        if (end > ep[i]) s += end - ep[i]
       }
-      printf "%d\n", idle
+      printf "%d %d\n", s, n
     }')"
-  case "$FR_IDLE_S" in ''|*[!0-9]*) FR_IDLE_S=0 ;; esac
-  printf '%d\n' "$(( (FR_IDLE_S + 30) / 60 ))"
+  case "$FR_SPAN" in [0-9]*' '[0-9]*) ;; *) FR_SPAN="0 0" ;; esac
+  printf '%d %s\n' "$(( (${FR_SPAN% *} + 30) / 60 ))" "${FR_SPAN#* }"
+}
+
+# sitrep_idle_minutes <plan> -> the minutes a `stop` event's idle= named a ready row left while a slot was free.
+sitrep_idle_minutes() {
+  local m
+  m="$(_sitrep_span_minutes "$1" stop 'line_kv("idle") != ""')" || return 2
+  printf '%s\n' "${m% *}"
+}
+
+# sitrep_narrow_minutes <plan> -> the minutes a pass's `room` event read free room while rows waited, nothing with no
+# such event. free= is the room beside the writers running, so fewer run than it allows.
+sitrep_narrow_minutes() {
+  local m
+  m="$(_sitrep_span_minutes "$1" room 'line_kv("free") + 0 > 0 && line_kv("waiting") + 0 > 0')" || return 2
+  [ "${m#* }" = 0 ] || printf '%s\n' "${m% *}"
+}
+
+# sitrep_whole_runs <plan> -> `<p> planned, <u> unplanned, <x> without a result · target <t> planned, at most <m>
+# unplanned`, exit 2 unread. A run is regression-run's line; one stopped (rc over 127) or whose log no whole-run proof
+# cites has no result, as has booked's copy of a stopped detached run whose verb wrote no line at its head.
+sitrep_whole_runs() {
+  local plan="$1" lines t m
+  _lr_reader || return 2
+  lines="$(_lr_events "$plan")" || return 2
+  t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
+  read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
+  printf '%s\n' "$lines" | awk -F'|' -v t="${t:-0}" -v m="${m:-1}" "$_READER_AWK"'
+    ev() == "proof" && (line_kv("kind") == "regression" || line_kv("kind") == "point") { got[line_kv("evidence")] = 1; next }
+    ev() != "run" { next }
+    { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
+    l ~ /\/runs\/(regression|point-[^\/]*)_[0-9a-f]+-run\.sh(-[0-9]+)?\.log$/ { if (rc > 127) copy[h]++; next }
+    a == "," && b !~ /^(regression|point)-run-/ { next }
+    { n++; run[n] = l; stop[n] = rc > 127; if (rc > 127) verb[h] = 1
+      k = split(a, w, ","); for (i = 1; i <= k; i++) if (w[i] == "unplanned") u++; else if (w[i] != "") pl[w[i]] = 1 }
+    END {
+      for (i = 1; i <= n; i++) if (stop[i] || !(run[i] in got)) x++
+      for (h in copy) if (!(h in verb)) x += copy[h]
+      for (r in pl) p++
+      printf "%d planned, %d unplanned, %d without a result · target %d planned, at most %s unplanned\n", p, u, x, t, m }'
 }
 
 # sitrep_ask_words -> `<title> — holds <what>` per ask, ` · waits on <what>` for an event wait
