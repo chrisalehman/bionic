@@ -640,4 +640,16 @@ expect_eq "ack over a MET row exits 0" "0" "$RC"
 ACKLINE17="$(grep 'event=ack' "$(ledger_of "$R17")" 2>/dev/null | head -1)"
 expect_absent "the ledger line carries no verdict field" "verdict=" "$ACKLINE17"
 
+section "Section 7: own_end — the signal asked goes to a record only while its pid is still that process"
+# A process that ignores TERM shows which signal went.
+
+own_gone() { local i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done; kill -0 "$1" 2>/dev/null && echo up || echo gone; }
+perl -e '$SIG{TERM} = "IGNORE"; sleep 600' & OWN_P=$!; OWN_REC="$(own_pid $OWN_P)"; BG_PIDS="$BG_PIDS $OWN_REC"
+own_end -TERM "$OWN_REC"
+expect_eq "OWN1 -TERM is the signal sent: a process ignoring TERM stands" "up" "$(own_gone "$OWN_P")"
+own_end -9 "$OWN_P:Thu_Jan_1_00:00:00_1970"
+expect_eq "OWN2 a record whose start is not the live process's ends nothing" "up" "$(own_gone "$OWN_P")"
+own_end "$OWN_REC"; wait "$OWN_P" 2>/dev/null
+expect_eq "OWN3 no signal named: the record's process is killed" "gone" "$(own_gone "$OWN_P")"
+
 finish

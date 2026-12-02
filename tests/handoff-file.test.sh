@@ -16,6 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 POKER="${HANDOFF_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
@@ -24,7 +25,7 @@ POKE_BOUND=180
 export TZ=America/Los_Angeles
 
 HF_PIDS=""
-trap 'for _p in $HF_PIDS; do kill "$_p" 2>/dev/null; done; cleanup' EXIT
+trap 'own_end -TERM $HF_PIDS; cleanup' EXIT
 
 HF_NOW=1791324000     # 2026-10-06T22:00:00Z
 export BIONIC_NOW_EPOCH="$HF_NOW"
@@ -59,7 +60,7 @@ hf_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +
 hf_ev() { mkdir -p "${HF_REC%/*}"; printf 'run/v1|%s\n' "$1" >> "$HF_REC"; seal_fixture "$HF_P" "$HF_REC"; }
 hf_live() {  # -> HF_CARRIER, a live process's `<pid>:<start>` (lib/slots.sh's rule); its pid in HF_PID
   tail -f /dev/null & HF_PID=$!
-  HF_PIDS="$HF_PIDS $HF_PID"
+  HF_PIDS="$HF_PIDS $(own_pid $HF_PID)"
   local s; s="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$HF_PID" 2>/dev/null)"
   # shellcheck disable=SC2086
   set -- $s
@@ -69,7 +70,7 @@ hf_shim() {  # <repo> <run id> -> a live process the runs folder records as runn
   local d; d="$(cd "$1" && pwd -P)/.bionic/tmp/runs"
   mkdir -p "$d"; : > "$d/$2.log"
   ( exec -a "booked.sh --run-log $d/$2.log" sleep 600 ) &
-  HF_SHIM=$!; HF_PIDS="$HF_PIDS $HF_SHIM"
+  HF_SHIM=$!; HF_PIDS="$HF_PIDS $(own_pid $HF_SHIM)"
   printf '%s\n' "$HF_SHIM" > "$d/$2.log.pid"
 }
 hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC; HF_NOKEY=1 drops the session key
