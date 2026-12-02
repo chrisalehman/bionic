@@ -159,7 +159,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 
 # A segment is a push only when git is argv[0] and push is the subcommand; git_argv_expand adds the segments
 # of sh -c and eval strings.
-local IS_PUSH=0 segment rest dest CURRENT_BRANCH
+local IS_PUSH=0 segment rest dest CURRENT_BRANCH _tree _EG_CWD _EG_CWD_SRC _EG_MOVING
 
 _wall_mentions_git "$COMMAND" || return 0
 
@@ -195,16 +195,19 @@ if [ "$IS_PUSH" -eq 0 ]; then
   return 0
 fi
 
-# Block 3: any push while on main or master. The branch is read in the payload cwd (BIONIC_CWD), not the
-# hook process cwd; a missing BIONIC_CWD falls back to pwd.
-if [ -n "${BIONIC_CWD:-}" ] && [ -d "${BIONIC_CWD:-}" ]; then
-  CURRENT_BRANCH=$(git -C "$BIONIC_CWD" symbolic-ref --short HEAD 2>/dev/null || echo "")
-else
-  CURRENT_BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+# Block 3: any push from a tree on main or master. The branch is read in the tree the push runs in, as
+# _eg_git_cwd places it; a place it cannot settle, or one that is no directory, is refused.
+_eg_git_cwd push
+_tree="${_EG_CWD:-${BIONIC_CWD:-$PWD}}"
+if [ "$_EG_CWD_SRC" = moving ] || [ ! -d "$_tree" ]; then
+  fold_block exit2 push "where this push runs is unsure" "git -C <tree> push origin <branch>" \
+    "The wall cannot read which tree \"${_EG_MOVING:-$_tree}\" leaves the push in. Push from a tree on its own branch: git -C <tree> push origin <branch>."
+  return 2
 fi
+CURRENT_BRANCH=$(git -C "$_tree" symbolic-ref --short HEAD 2>/dev/null || echo "")
 if [ -n "$CURRENT_BRANCH" ] && git_branch_protected "$CURRENT_BRANCH"; then
-  fold_block exit2 push "the current branch is protected" "switch to a feature branch" \
-    "The current branch is \"$CURRENT_BRANCH\". Switch to a feature branch, or push by hand from your own terminal."
+  fold_block exit2 push "this push runs on a protected branch" "git -C <tree> push origin <branch>" \
+    "The tree $_tree is on \"$CURRENT_BRANCH\". Push from a tree on its own branch: git -C <tree> push origin <branch>, or by hand from your own terminal."
   return 2
 fi
 
@@ -312,11 +315,12 @@ _eg_path_fold() {
   _EG_FOLD="${_out:-/}"
 }
 
-# _eg_commit_cwd -> _EG_CWD, _EG_CWD_SRC and _EG_MOVING: an absolute git -C or env -C first, else cmd_place
-# (place). moving names a segment the gate refuses; unread (no reader, no git) is never exempted.
+# _eg_git_cwd <subcommand> -> _EG_CWD, _EG_CWD_SRC and _EG_MOVING: an absolute git -C or env -C on the first segment
+# of that subcommand, else cmd_place (place). moving names a segment the gate refuses; unread (no reader, no git) is
+# never exempted.
 _EG_MOVING=""
-_eg_commit_cwd() {
-  local _line _p _c _gc
+_eg_git_cwd() {
+  local _sub="$1" _line _p _c _gc
   _EG_CWD=""; _EG_CWD_SRC=""; _EG_MOVING=""
   #   (1) is screened on the raw string; env in any case, as the argv reader folds it.
   case " $COMMAND " in
@@ -324,7 +328,7 @@ _eg_commit_cwd() {
       while IFS= read -r _line; do
         [ -n "$_line" ] || continue
         git_argv_parse "$_line" || continue
-        [ "$GIT_SUB" = commit ] || continue
+        [ "$GIT_SUB" = "$_sub" ] || continue
         _git_argv_skip "$_line"
         [ -n "$GIT_ARGV_REST" ] || break
         git_argv_split_on
@@ -504,7 +508,7 @@ _eg_placed() {
 _EG_JUR_UNPLACED=""
 eg_commit_outside_root() {
   _EG_JUR_UNPLACED=""
-  _eg_commit_cwd
+  _eg_git_cwd commit
   [ "$_EG_CWD_SRC" != moving ] || return 1
   _eg_commit_count
   [ "$_EG_COMMITS" -ge 1 ] || return 1
