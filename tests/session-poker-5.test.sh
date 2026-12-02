@@ -318,16 +318,27 @@ rm -rf "$BIONIC_GATE_DIR/leases"
 # With no writer row ready the gate is still asked once, so the line and the turn end carry the machine's room.
 or_idle() { s47_plan "$ROR" 8 \
     "| T1 | 4 | build | holds the only other row | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \
-    "| T2 | 4 | build | waits on the active T1 | implementor | T1 | 10 | REQ-x | payload/a2.sh | pending | |" >/dev/null; }
+    "| T2 | 4 | build | waits on the active T1 | implementor | T1 | 10 | REQ-x | payload/a2.sh | pending | |" \
+    "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | t.md | pending | |" \
+    "| T4 | 4 | build | on T3 | implementor | T3 | 5 | REQ-x | payload/b.sh | pending | |" \
+    "| T5 | 4 | build | on T2 | implementor | T2 | 5 | REQ-x | payload/c.sh | pending | |" >/dev/null; }
+or_room() { awk -F'|' '$2 == "ev=room" { print $3 "|" $4 "|" $5 }' "$ROR/.bionic/docs/record/wave-01-fixture/run.log"; }
 or_nofill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: no FILL — width='; }
 or_idle
 poke_pressure "$ROR" 8192 1.0 tick
 expect_eq "OR-9 a gate with room and no writer row ready: the width is one more than occupied, not occupied" \
   "poker: no FILL — width=1 occupied=0 gap=1, and no pending task is ready." "$(or_nofill)"
+expect_eq "OR-10 WIDTH with room, rows waiting" \
+  "poker: WIDTH T2,T3,T4,T5 — chain T1→T2→T5 (25 min); waits on a run: T4; split: T2" "$(s47_lines WIDTH)"
+OR_R="$(or_room)"; for _ in 1 2; do BIONIC_WATCH_FACTS="$ROR/f" poke "$ROR" tick; done
+expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "$OR_R|$(or_room)"
 forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
 expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
 expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
   "poker: no FILL — width=0 occupied=0 gap=0, and no pending task is ready." "$(or_nofill)"
+expect_eq "OR-10c gate full: no WIDTH" "" "$(s47_lines WIDTH)"
+BIONIC_WATCH_FACTS="$ROR/f" BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
+expect_eq "OR-10d room moved" "free=0|waiting=4|running=0" "$(or_room | tail -1)"
 OR_FGW="$(bash -c '. "$1/fill.sh"; gate_room() { printf "room=yes\n"; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")|$(bash -c '. "$1/fill.sh"; gate_room() { return 1; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")"
 expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0: a yes adds one, a no adds none" "3|2" "$OR_FGW"
 
