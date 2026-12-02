@@ -1233,13 +1233,19 @@ _line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a
          if (index("," o ",", "," t ",") == 0) o = o (o == "" ? "" : ",") t }
     END { if (bad || o == "") exit 1; print o }'
 }
-# A Lands-on command is run as it is and judged by its exit. Its gate key is its text as booked.sh keys a command (60
-# characters), so a landing and the writer's run share one history; a suite's is its file name.
+# The one key of a command, for the bar and booked.sh's history: 40 readable characters and the checksum of the whole
+# text, so a half of a command has a history of its own.
+line_cmd_key() {  # <command text> -> `<first 40 characters>#<cksum>`
+  local c="${1:-}" ck sp="|"$'\n\r\t'
+  c="${c//[$sp]/ }"
+  ck="$(printf '%s' "$c" | cksum)"
+  printf '%s#%s' "${c:0:40}" "${ck%% *}"
+}
+# A Lands-on command's gate key is its text's, so a landing and the writer's run share one history; a suite's is its name.
 _line_gate_key() {  # <lands_on entry> -> its gate key
   local c
   c="$(bionic_lands_cmd "${1:-}")" || { printf '%s' "${1##*/}"; return 0; }
-  c="${c//|/ }"; c="${c//$'\t'/ }"
-  printf '%s' "${c:0:60}"
+  line_cmd_key "$c"
 }
 # THE ROW'S WRITER. The launch line is the roster's row by `row=`, else by the agent cell as `name=`; it holds the debt
 # (`lands_red=`). The suites come off the row the budget wall picks for the agent's latest id, else the launch line.

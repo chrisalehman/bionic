@@ -790,6 +790,22 @@ expect_eq "(bl4) …and at load 0, the same line" "too-long \`bash%20c.test.sh\`
 expect_contains "(bl5) the brief's bar reads the same quiet seconds, not the gate's promise at the load now" \
   '_line_bar_seconds "$(_line_gate_key "$e")"' "$(cat "$REPO/hooks/poker/plan.sh")"
 
+section "§KEY: the bar keys the whole command, the booked history and the landing's bar by one key"
+# A half of a command shares the whole's first 60 characters; the key is 40 readable characters and the checksum of the
+# whole text, so the half has a history of its own, empty at first, and no bar.
+KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; KW="$KH && : done"
+KHE='`'"${KH// /%20}"'`'; KWE='`'"${KW// /%20}"'`'
+ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
+KEYW="$(ky_key "$KWE")"; KEYH="$(ky_key "$KHE")"
+expect_regex "(ky1) the whole's key: its first 40 characters, #, the checksum of the whole" '^: flag-a{33}#[0-9]+$' "$KEYW"
+expect_ne "(ky2) the half's key is not the whole's, though both open with the same 60 characters" "$KEYW" "$KEYH"
+bl_cost "$KEYW" 1000:1 1000:1 1000:1
+expect_eq "(ky3) the whole, with history over the bar, is refused" "too-long $KWE 1000s — split it|bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
+expect_eq "(ky4) …and the half, with no history, has no bar" "bar=0" "$(bl_ask 0 "$KHE" | paste -sd'|' -)"
+( cd "$RL" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
+KPK="$( cd "$RL" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )"
+expect_true "(ky5) a run of the half by booked.sh is booked under the half's key, which ky4 found empty" test -s "$BIONIC_GATE_DIR/cost/${KPK}%${KEYH//\//%}"
+
 section "§GUARD (ready half): a row that commits .bionic is refused before any landing tree (AC-14.1)"
 RU="$(ll_rworld)"; HU="$(ll_head "$RU")"
 git -C "$RU/.worktrees/T1" add -f .bionic && git -C "$RU/.worktrees/T1" commit -qm "T1: the link, committed"
