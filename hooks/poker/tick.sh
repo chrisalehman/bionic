@@ -9,7 +9,7 @@ tick_digest_file() {  # <session-id> -> absolute path, or empty
 }
 
 # Rewrites the digest whole: `at=` marks it this turn's, `since=` is when the facts last changed.
-write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<gate keys> [<change> [<live head> [<plan current> <plan rows> [<facts state> [<reconcile cause> [<plan ids>]]]]]] -> 0 written, 1 not
+write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<change> [<live head> [<plan current> <plan rows> [<facts state> [<reconcile cause> [<plan ids>]]]]]] -> 0 written, 1 not
   local f d
   f="$(tick_digest_file "$1")" || return 1
   [ -n "$f" ] || return 1
@@ -22,28 +22,28 @@ write_tick_digest() {  # <session-id> <digest> <since> <decision> <duty> [<gate 
   {
     printf '%s\n' "$PATROL_DIGEST_SCHEMA"
     printf 'digest=%s\nsince=%s\ndecision=%s\nduty=%s\nat=%s\n' "$2" "$3" "$4" "$5" "$(iso_now)"
-    if [ -n "${7:-}" ]; then
-      printf 'change=%s\n' "$7"
+    if [ -n "${6:-}" ]; then
+      printf 'change=%s\n' "$6"
     fi
     # head=, facts_state= and reconcile= are for the turn-end wall, which reads no git and runs no judge;
     # plan_current=, plan_rows= and plan_ids= for the next tick's reconcile.
+    if [ -n "${7:-}" ]; then
+      printf 'head=%s\n' "$7"
+    fi
     if [ -n "${8:-}" ]; then
-      printf 'head=%s\n' "$8"
+      printf 'plan_current=%s\n' "${8}"
     fi
     if [ -n "${9:-}" ]; then
-      printf 'plan_current=%s\n' "${9}"
+      printf 'plan_rows=%s\n' "${9}"
     fi
     if [ -n "${10:-}" ]; then
-      printf 'plan_rows=%s\n' "${10}"
+      printf 'facts_state=%s\n' "$(printf '%s' "${10}" | tr '\n' ' ')"
     fi
     if [ -n "${11:-}" ]; then
-      printf 'facts_state=%s\n' "$(printf '%s' "${11}" | tr '\n' ' ')"
+      printf 'reconcile=%s\n' "${11}"
     fi
     if [ -n "${12:-}" ]; then
-      printf 'reconcile=%s\n' "${12}"
-    fi
-    if [ -n "${13:-}" ]; then
-      printf 'plan_ids=%s\n' "${13}"
+      printf 'plan_ids=%s\n' "${12}"
     fi
   } > "$f" 2>/dev/null || return 1
   chmod 600 "$f" 2>/dev/null
@@ -449,22 +449,15 @@ tick_patrol_orders() {
   }
   END { for (t in m) print t " " m[t] }' "$f" 2>/dev/null
 }
-# tick_told_once <key> <words> -> 0 until this session's ticks told the pair, so the caller says it; 1 after.
-tick_told_once() {
-  local f="$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state" k="$1|$2"
-  [ ! -L "$f" ] && tmp_dir_ok "${f%/*}" || return 0
-  [ -f "$f" ] && /usr/bin/grep -qxF -- "$k" "$f" && return 1
-  tick_told "$k"
-}
 # tick_owe <KIND> <subjects> <act> <line> -> the line said, and the act put on the pass's owed list (BIONIC_WATCH_OWED).
 tick_owe() { say "$4"; watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3"; }
-tick_told() {  # [<line>] -> told; a pass never tells, so what it says stays owed
-  [ -n "${TICK_MARKS:-}" ] || return 0
-  { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state" 2>/dev/null
+tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never through a link; a pass tells nothing
+  [ -n "${TICK_MARKS:-}" ] && [ -n "${LT_TOLD:-}" ] && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" || return 0
+  { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# tick_returned_owed <row> <return at> -> rc 0 while the row'"'"'s writer has not moved since its return: no progress or
-# transcript newer (row_quiet'"'"'s reading), or no writer to read.
+# tick_returned_owed <row> <return at> -> rc 0 while the row's writer has not moved since its return: no progress or
+# transcript newer (row_quiet's reading), or no writer to read.
 tick_returned_owed() {
   local e
   LINE_NOW=""; row_writer "$ROSTER_FILE" "$POKER_RUN_PLAN" "$1" && [ -n "$LINE_NOW" ] || return 0
@@ -847,7 +840,7 @@ tick_watch_facts() {  # <file>
       fi
       rm -f "$TICK_BUF" "$TICK_BUF.floor" 2>/dev/null
       if [ -n "$TICK_DIGEST" ] && [ -n "$TICK_MARKS" ]; then
-        write_tick_digest "$SESSION_ID" "$TICK_DIGEST" "$TICK_SINCE" "$TICK_DECIDED" "$TICK_DUTY" "$TICK_GATE_KEYS" "$TICK_CHANGE_STORE" "${UNITS_LIVE_HEAD:-}" "$TICK_PLAN_CUR" "$TICK_PLAN_ROWS" "${UNITS_FACTS_STATE:-}" "${TICK_RECONCILE:-}" "$TICK_PLAN_IDS" \
+        write_tick_digest "$SESSION_ID" "$TICK_DIGEST" "$TICK_SINCE" "$TICK_DECIDED" "$TICK_DUTY" "$TICK_CHANGE_STORE" "${UNITS_LIVE_HEAD:-}" "$TICK_PLAN_CUR" "$TICK_PLAN_ROWS" "${UNITS_FACTS_STATE:-}" "${TICK_RECONCILE:-}" "$TICK_PLAN_IDS" \
           || die "WARN — the tick digest could not be written; the next tick prints in full."
       fi
       [ -z "$TICK_RUN_ROOT" ] || tick_run_release "$TICK_RUN_ROOT" "$SESSION_ID" "$$"
@@ -1076,7 +1069,7 @@ tick_watch_facts() {  # <file>
         e ~ /^(ready|candidate|verdict|returned|published)$/ { delete w[line_kv("row")] }
         END { for (r in o) if (o[r] != "") print o[r]; for (r in w) if (!(w[r] in t)) print w[r]; if (p) print "landed" }' 2>/dev/null)"
       # A session's first read of the line tells no landing that stood before it.
-      [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || tick_told; }
+      [ -e "$LT_TOLD" ] || { LT_SEED=1; tick_told; }
     fi
     if [ -n "$LT_EVS" ] && [ -n "$LT_TF" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_field >/dev/null 2>&1; then
       lt_f() { line_field "$LT_EV" "$1"; }   # <key> -> its value in the event
