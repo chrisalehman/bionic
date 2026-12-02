@@ -2153,6 +2153,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | handholds | ratio | acceptance | regression | review   <the line>
+#   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2233,6 +2234,10 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
+      before)
+        if [ "${CARD_CELLS[3]:--}" = - ]; then t="❔ ${CARD_CELLS[1]:-} — not run"
+        else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; t="$t ${CARD_CELLS[1]:-} — ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"; fi
+        RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
       findings)
         RL_FN="${CARD_CELLS[1]:-0}"; RL_FNF="${CARD_CELLS[2]:-0}"; RL_FNA="${CARD_CELLS[3]:-0}"; RL_FNC="${CARD_CELLS[4]:-0}"
