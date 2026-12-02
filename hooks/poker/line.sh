@@ -894,23 +894,22 @@ KL_OWED
 # Known limits kept whole, the part's bullets whose folded sentence it does not hold appended at its end, folded as
 # the release check folds; an entry with none gets the part. rc 2 when the fold cannot run.
 known_limits_new() {
-  local d="$1" v="$2" have kl b f
+  local d="$1" v="$2" have kl b f add=""
   have="$(awk -v v="## $v " '
     /^## / { inb = (index($0, v) == 1); inp = 0; next }
     inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); next }
     inp' "$d/old")"
   if [ -z "$have" ]; then line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0; fi
   kl="$(deferral_fold "$have")" || return 2
-  : > "$d/add"
   while IFS= read -r b; do
     case "$b" in '- '*) ;; *) continue ;; esac
     f="$(deferral_fold "${b#- }")" || return 2
-    case "$kl" in *"$f"*) ;; *) printf '%s\n' "$b" >> "$d/add" ;; esac
+    case "$kl" in *"$f"*) ;; *) add="$add$b"$'\n' ;; esac
   done < "$d/part"
-  if [ ! -s "$d/add" ]; then cp "$d/old" "$d/new"; return 0; fi
+  if [ -z "$add" ]; then cp "$d/old" "$d/new"; return 0; fi
   { printf '### Known limits\n%s\n' "$have"
     case "$(printf '%s\n' "$have" | tail -1)" in '- '*) ;; *) echo ;; esac
-    cat "$d/add"; echo
+    printf '%s\n' "$add"
   } > "$d/part2"
   line_entry_part "$d/old" "$v" "$d/part2" 'Known limits' 'The landing numbers' > "$d/new"
 }
@@ -972,11 +971,7 @@ poker_verb_known_limits_part() {
     die "REFUSED — CHANGELOG.md on $PT_BRANCH holds no ## $ver entry for the plan's $n deferred sentences; write the entry, then render. Nothing was rendered."
     exit 2
   fi
-  if ! known_limits_new "$tmp" "$ver"; then
-    rm -rf "$tmp"
-    die "REFUSED — the sentences cannot be folded (lib/said.sh needs jq), so the written Known limits cannot be read; nothing was rendered; needs: the person — jq on the path."
-    exit 2
-  fi
+  known_limits_new "$tmp" "$ver" || { rm -rf "$tmp"; die "REFUSED — jq is needed to read the written Known limits; nothing was rendered; needs: the person — jq on the path."; exit 2; }
   if cmp -s "$tmp/old" "$tmp/new"; then
     rm -rf "$tmp"
     say "known-limits-part — the $ver entry's ### Known limits on $PT_BRANCH already lists the plan's $n deferred sentences; nothing was made."

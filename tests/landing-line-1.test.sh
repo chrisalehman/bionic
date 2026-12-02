@@ -506,26 +506,24 @@ expect_contains "(k6) the run's log names the commit as the row's render: a part
 expect_eq "(k7) the checkout holding the branch is at the commit" "$KL_T" "$(git -C "$RK" rev-parse HEAD)"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
 expect_eq "(k8) a second render finds the part listed: exit 0, no commit" "0|$KL_T" "$KL_RC|$(kl_tip "$RK")"
-# a bullet typed into the section is kept
 awk '{ print } $0 == "### Known limits" && !d { getline; print; print "- a bullet typed by hand"; d = 1 }' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" \
-  && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md" && git -C "$RK" commit --quiet -am "a hand edit of the part"
+  && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md" && git -C "$RK" commit --quiet -am h2
 KL_T="$(kl_tip "$RK")"
 expect_contains "(k9-pre) the hand's bullet is in the part on the branch" "- a bullet typed by hand" "$(kl_part "$RK")"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
 expect_eq "(k9) a typed bullet stands beside the plan's: exit 0, no commit" \
   "0|$KL_T|- a bullet typed by hand|- a limit typed by hand|- $KL_S1|- $KL_S2" \
   "$KL_RC|$(kl_tip "$RK")|$(kl_part "$RK" | /usr/bin/grep '^- ' | paste -sd'|' -)"
-# a sentence written in other spacing is not listed twice
-KL_S3='The third limit, written by hand.'; KL_S4='The fourth limit is absent.'
+KL_S3='Third, written by hand.'; KL_S4='Fourth, absent.'
 ww_put "$RK" 2026-10-20T00:00:04Z proof_finding_event ref=record/wave-x/critic.md#5 severity=S3 reach=on to=deferred "title=t3" "stated=$KL_S3" \
   && ww_put "$RK" 2026-10-20T00:00:05Z proof_finding_event ref=record/wave-x/critic.md#6 severity=S3 reach=on to=deferred "title=t4" "stated=$KL_S4"
-awk '{ print } $0 == "- a limit typed by hand" { print "- The third  limit,   written by hand." }' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" \
-  && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md" && git -C "$RK" commit --quiet -am "a hand edit: the third limit"
+awk '{ print } $0 == "- a limit typed by hand" { print "- Third,   written  by hand." }' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" \
+  && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md" && git -C "$RK" commit --quiet -am h3
 KL_T="$(kl_tip "$RK")"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
-expect_eq "(k9b) the written one is not listed again, the absent one is appended: one commit" \
-  "0|1|- The third  limit,   written by hand.|- $KL_S4" \
-  "$KL_RC|$(git -C "$RK" rev-list --count "$KL_T..$(kl_tip "$RK")")|$(kl_part "$RK" | /usr/bin/grep -E 'third|fourth' | paste -sd'|' -)"
+expect_eq "(k9b) the sentence written in other spacing is not listed again, the absent one is appended: one commit" \
+  "0|1|- Third,   written  by hand.|- $KL_S4" \
+  "$KL_RC|$(git -C "$RK" rev-list --count "$KL_T..$(kl_tip "$RK")")|$(kl_part "$RK" | /usr/bin/grep -E 'Third|Fourth' | paste -sd'|' -)"
 KL_T="$(kl_tip "$RK")"; ww_poke "$RK" known-limits-part T3 >/dev/null
 expect_eq "(k9d) a second render changes nothing" "$KL_T" "$(kl_tip "$RK")"
 KL_T="$(kl_tip "$RK")"
