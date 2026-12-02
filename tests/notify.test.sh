@@ -7,8 +7,10 @@
 #             key sends 1
 #   §SOURCES  a tick deciding GATE sends 1, and the next tick 0
 #   §QUIET    a landing, a dispatch, a quiet tick send 0
-#   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall
-#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling
+#   §ASKS     a named approval a row waits on opens one item, at the tick and at the dispatch wall; a waiver
+#             is not sent while a fix row born of its review is open
+#   §RESEND   a held ask is sent again at 0, 30, 45, 55, 65 minutes, and not after its ruling; one that holds
+#             nothing is sent once
 #   §PRIORITY high priority at an hour's hold, urgent at two
 #   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
 #   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
@@ -601,7 +603,7 @@ fp_commit() {
 fp_plan_path() { printf '%s/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md' "$1"; }
 fp_plan() {
   local p r="$1" b="$2"; shift 2
-  p="$(plan_fixture "$(fp_plan_path "$r")" wave '| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | landed |')" || return 1
+  p="$(plan_fixture "$(fp_plan_path "$r")" wave "${FP_ROW:-| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | landed |}")" || return 1
   awk -v b="$b" '/^rigor: /{ print "rigor: double\nreview-cadence: once\nfix-policy: S1,S2-on\nfix-cap: 4"; next }
     /^multi_agent: /{ $0 = "multi_agent: true" } /^base-sha: /{ $0 = "base-sha: " b } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
   printf '%s\n' "$@" >> "$(plan_fixture_log "$p")"
@@ -643,6 +645,28 @@ expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
 expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|by=waive|" "$(nt_owed "$RFW" owed_lines)"
+
+# A WAIVER WAITS ON ITS FIX: while a row born of a finding of the failing review is open, `waive:<question>` waits on that
+# row and the turn end sends nothing for it; once the row lands it waits on the person and is sent.
+RFX="$(fp_repo fix-born)"; FX_B="$(git -C "$RFX" rev-parse HEAD)"; FX_C1="$(fp_commit "$RFX" b.sh one)"
+fp_record "$RFX" st.md structure fail "${FX_B:0:10}..${FX_C1:0:10}" 'findings: 1' \
+  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side'
+FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |' \
+  fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)" \
+  "run/v1|ev=born|row=T2|reason=review S2 on|finding=$FP_REC/st.md#1|at=2026-10-04T12:10:00Z"
+bound_marker "$RFX" "$SID" "$(fp_plan_path "$RFX")" >/dev/null 2>&1
+nt_owed "$RFX" owed_open waive:structure "waiver: structure" "the structure review failed: fix it, or waive structure" >/dev/null
+: > "$NT_CALLS"
+expect_eq "AK-10 AC-7.2 waive:structure waits on T2, open and born of its review's finding" "event fix row T2" \
+  "$(nt_owed "$RFX" ask_waits_on waive:structure)"
+nt_owed "$RFX" owed_send
+expect_eq "AK-10a …so the turn end sends nothing for it" "0" "$(nt_calls)"
+printf 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z\n' >> "$(plan_fixture_log "$(fp_plan_path "$RFX")")"
+seal_fixture "$(fp_plan_path "$RFX")" "$(plan_fixture_log "$(fp_plan_path "$RFX")")"
+expect_eq "AK-10b once T2 lands the waiver waits on the person" "user" "$(nt_owed "$RFX" ask_waits_on waive:structure)"
+nt_owed "$RFX" owed_send
+expect_eq "AK-10c …and the turn end sends it" "1" "$(nt_calls)"
+expect_contains "AK-10d …carrying its prompt" "fix it, or waive structure" "$(nt_last)"
 
 section "§QUIET: progress never sends — a landing, a dispatch, a quiet tick (AC-2.4)"
 RQ="$(nt_world nt-quiet)"
@@ -708,6 +732,13 @@ RV="$(nt_run nt-repeat)"; nr_open "$RV"
 printf 'notify-repeat: 20m 5m\n' > "$RV/.bionic/config.yaml"
 nr_run "$RV" $(seq 0 5 35)
 expect_eq "RS4 notify-repeat: 20m 5m in the project's config: sent at 0, 20, 25, 30 and 35" "0 20 25 30 35" "$NR_SENT"
+# An ask that holds nothing, as the sitrep says it, is sent once and not repeated; held work makes it due again.
+RN="$(nt_run nt-holds-nothing)"; nr_open "$RN"
+NR_KEEP="$NR_ASKS"; NR_ASKS="${NR_ASKS/	the release	/	nothing	}"
+nr_run "$RN" $(seq 0 5 130)
+expect_eq "RS5 AC-7.1 an ask that holds nothing is sent at 0 and never again" "0" "$NR_SENT"
+NR_ASKS="$NR_KEEP"; nr_run "$RN" 135
+expect_eq "RS5.a …and the same ask holding the release is due again" "135" "$NR_SENT"
 
 section "§PRIORITY: a send of an ask held an hour goes at high priority, and of one held two hours at urgent (AC-19.5)"
 # §RESEND's sends in order: the 2nd at 30 minutes, the 4th at 55, the 5th at 65, the 11th at 125.

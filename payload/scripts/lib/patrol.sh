@@ -474,7 +474,6 @@ watch_wake_line() {
       }
       return out (more ? " +" more : "")
     }
-    /^poker: unchanged since / { unchanged = 1 }
     /^[a-z-]+\/v[0-9]+[|]/ && index($0, "|decision=") {
       if ((v = line_kv_of($0, "fill")) != "") fill = v
       if ((v = line_kv_of($0, "rows")) != "") rows = v
@@ -491,6 +490,7 @@ watch_wake_line() {
     $2 == "GOAL" { add("GOAL", $3); next }
     $2 == "GONE?" || $2 == "GONE" { if (cause($2 ":" $3)) add($2, $3); next }
     $2 == "DUPLICATE-SESSION" || $2 == "DUPLICATE-START" || $2 == "NOT-LANDED" || $2 == "RETURNED" { add($2, $3); next }
+    $2 == "LANDED" { add("LANDED", $3); next }
     $2 == "DUE" { if (cause("DUE:" $3 ":" $5)) add("DUE", $3); next }
     $2 == "NOTIFY" && $4 == "quieter" {
       s = $0
@@ -514,7 +514,6 @@ watch_wake_line() {
     $2 == "IDLE" { mark("FILL"); next }
     $2 == "RECONCILE" { mark("RECONCILE"); next }
     END {
-      if (unchanged) exit
       if ("FILL" in seen && fill != "") { n = split(fill, w, ","); for (i = 1; i <= n; i++) add("FILL", w[i]) }
       if ("NOTIFY" in seen && rows != "") {
         n = split(rows, w, ","); nq = 0; nd = 0
@@ -541,9 +540,10 @@ watch_wake_line() {
       act["NOT-LANDED"] = "its landing waits: read the refusal the tick prints and repair it"
       act["RETURNED"] = "SendMessage its writer the reason and the log; it fixes and says ready again"
       act["DUE"] = "start it: session-poker.sh regression-run --detach --for <row>"
+      act["LANDED"] = "mark its task completed: TaskUpdate, then TaskList"
       act["FILL"] = "ready with room: dispatch each row now"
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE FILL RECONCILE", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL RECONCILE", order, " ")
       lead = ""; tail = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
