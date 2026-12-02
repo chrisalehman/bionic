@@ -192,7 +192,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 
 **Placeholder ban.** These exact values are rejected anywhere evidence is required: `todo`, `pending`, `in progress`, `inprogress`, `xxx`, `tbd`, `placeholder`.
 
-**Handoff.** A run spanning sessions hands off through `session-poker.sh handoff`, which writes `record/handoffs/<date>-<slug>.md` and one handoff event. Invoked with that file's path, run `session-poker.sh resume <path>` first and do what it prints. At Step 9 write `continuation.md` — wave completed, integration branch + merge SHA, next wave, open carry-overs.
+**Handoff.** A run spanning sessions hands off through `session-poker.sh handoff`, which writes `record/handoffs/<date>-<slug>.md` and one handoff event. Invoked with that file's path, run the line session start printed first and do what it prints. At Step 9 write `continuation.md` — wave completed, integration branch + merge SHA, next wave, open carry-overs.
 
 ## Hooks
 
