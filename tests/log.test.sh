@@ -4,8 +4,8 @@
 #            value and a caller's own `at=` are refused; LOG_AT stamps the line when in the shape, is refused
 #            when not, and only the files its list names set it, each for its reason.
 #   §LOAD    a shell already holding the field reader and the tree library still gets the landing library from log.sh.
-#   §TYPES   a hyphenated type no list holds and a retired word are refused; each of the 33 listed types is accepted,
-#            and the list holds those thirty-three and no more.
+#   §TYPES   a hyphenated type no list holds and a retired word are refused; each listed type is accepted, and the
+#            list holds those it drives and no more.
 #   §COPY    each line goes to the tool's copy and the log; a log cut short or altered is restored by one read, with
 #            one `what=log-mend` line and its added line kept aside; an open run found with no copy is copied as found
 #            once, with one `what=copy` line; a closed run, a dry call and a log no plan names are not; an epic's log and
@@ -53,14 +53,14 @@ refused "a hyphenated type no list holds" plant-type row=T1
 refused "a retired type" settled row=T1
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
-  approval proof finding waiver decision order bind handoff dispatch tree born ask stop debt \
+  approval proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt \
   abandon cancel hand drop ruling batch drain carry trigger instruct; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
-expect_eq "thirty-six types were driven" 36 "$n"
 # shellcheck disable=SC2086
 set -- $LOG_TYPES
-expect_eq "the list is closed at thirty-six: the copy adds no type" 36 "$#"
+expect_true "types were driven" test "$n" -gt 0
+expect_eq "the list is closed at the types driven: the copy adds no type" "$#" "$n"
 
 section "COPY"
 # fails-when: the mend's rewrite of the log is not moved into place, so a log cut short or altered stays as it is.
