@@ -522,7 +522,7 @@ expect_eq "HW1.d the watch record says resting, because the wake ended it and th
 section "§OWED: the same owed key wakes again at a gap from its last wake on the record, doubled per wake; a new key at once; no wake inside two seconds, nor from one the record does not name"
 # fails-when: the gap kept by the watcher, not the record, so the next watcher wakes at once (OW2); the key told once,
 # so it never wakes again (OW3); the gap not doubled (OW4); a new key held to the gap (OW6); the floor removed (OW7);
-# the gap keyed on the lead (OW9, OW11); an act no pass names kept (OW12, OW13).
+# the gap keyed on the lead or the cut (OW9-OW11); an act no pass names kept (OW12, OW13).
 ow_at() {  # <seconds ago> -> the record's last wake moved back: the clock the gap reads
   sed "s/^owed_at=.*/owed_at=$(( $(date +%s) - $1 ))/" "$(wh_rec "$RHW")" > "$TMPROOT/ow.rec" && cat "$TMPROOT/ow.rec" > "$(wh_rec "$RHW")"
 }
@@ -543,15 +543,17 @@ expect_eq "OW5 past two intervals it wakes, its count three" "$WP_WAKE|FILL:T3|3
 ow_at 0; gate_line w99-T9 leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
 wh_start "$RHW" Stop; wh_wait
 expect_eq "OW6 inside the gap a new key wakes at once, its count one" "$WP_WAKE|GATE:leaves-the-machine|1" "$(ow_n)"
-ow_seq() {  # <line>... -> watch_owed's rc over each, one watcher, interval 600
+ow_seq() {  # <print>... -> watch_owed's rc over its wake keys, one watcher, interval 600
   rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"
-  bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
-    for x; do watch_owed "$R" o $$ "$x" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
+  BIONIC_WATCH_KEYS=1 bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
+    for x; do echo "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
 }
-OW_A='bionic watch: NOTIFY T5 - x'; OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_A; also FILL T7" "$OW_A" "$OW_A; also FILL T7")"
-expect_eq "OW9 the lead wakes, then holds in its gap, and a new act behind it wakes at once" "010" "${OW_S:0:3}"
-expect_eq "OW10 …the lead alone again, still in its gap, does not wake" "1" "${OW_S:3:1}"
-expect_eq "OW11 …the act it no longer names is settled, so owed again it wakes at once" "0" "${OW_S:4:1}"
+OW_A='poker: RETURNED T12345'; OW_B="$OW_A
+poker: FILL T7"; OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
+expect_eq "OW9 the lead wakes, holds in its gap, and a new act behind it wakes at once" "010" "${OW_S:0:3}"
+expect_eq "OW9.a …a row past the cut is new" "0" "${OW_S:3:1}"
+expect_eq "OW10 …the lead alone again, in its gap, does not wake" "1" "${OW_S:4:1}"
+expect_eq "OW11 …an act no longer named is settled: owed again, it wakes at once" "0" "${OW_S:5:1}"
 expect_eq "OW12 a pass naming nothing settles every act: the same act wakes at once" "010" "$(ow_seq "$OW_A" "" "$OW_A")"
 OW_H="$TMPROOT/ow/hooks"; mkdir -p "$OW_H"; ln -s "$WP_LIB/.." "$OW_H/../scripts"; ln -s "$WH_HOOK" "$OW_H/watch.sh"
 # The stub pass: OW_LOG logs a pass that hangs; OW_REC gives the record to another pid.

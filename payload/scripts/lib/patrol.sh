@@ -433,17 +433,17 @@ tick_run_release() {
 # ─── THE WATCHER'S PASS ───
 #
 # Exits: quiet, nothing owed; refused, its reason on stderr (any other code too); wake, the owed act on stdout (2,
-# the code an `asyncRewake` hook wakes on); rest, the run waits only on the person (3, no code bash uses).
+# which an `asyncRewake` hook wakes on); rest, the run waits only on the person (3, no code bash uses).
 WATCH_RC_QUIET=0
 WATCH_RC_REFUSED=1
 WATCH_RC_WAKE=2
 WATCH_RC_REST=3
-# The wake line's ceiling, ASCII; it is the hook's whole message.
+# The wake line's ceiling, ASCII: the hook's whole message.
 WATCH_LINE_MAX=120
 # `watch-interval:` in .bionic/config.yaml; never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
 WATCH_INTERVAL_MAX=1200
-# The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
+# hooks/hooks.json's `timeout` ends the hook silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 WATCH_PASS_MIN=900
@@ -453,8 +453,9 @@ WATCH_WITNESS_LIMIT=600
 # WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
 
-# watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only
-# lines asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
+# watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Acts
+# asked wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; not a told restart.
+# BIONIC_WATCH_KEYS: line 2 keys each act whole, `<KIND>:<subjects>`.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -542,9 +543,10 @@ watch_wake_line() {
       act["WIDTH"] = "split, reorder or width --why: " wf
       act["RECONCILE"] = "TaskList and bring the task list in line with the plan"
       k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH RECONCILE", order, " ")
-      lead = ""; tail = ""
+      lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
+        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s
         if (lead == "") {
           s = cap(subj[order[i]], 40)
           lead = "bionic watch: " order[i] (s == "" ? "" : " " s) " - " act[order[i]]
@@ -557,6 +559,7 @@ watch_wake_line() {
       out = ascii(lead tail)
       if (length(out) > max) out = substr(out, 1, max - 3) "..."
       print out
+      if (ENVIRON["BIONIC_WATCH_KEYS"] != "") print keys
     }' "$1" 2>/dev/null)"
   [ -n "$line" ] || return 1
   printf '%s\n' "$line"
@@ -565,10 +568,10 @@ watch_wake_line() {
 # ─── THE WATCH RECORD ───
 #
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
-# (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<the restart
-# woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
+# (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<restart
+# woken for>`; `lost=<pid of a watcher dead unsaid>`; `said=<lost pid the turn end said>`;
 # `owed=` `owed_at=` `owed_n=` an act; `fails=<n>`; `room_n=` (watch_room_count). A killed watcher leaves `watching` over a dead pid, read `stopped`.
-# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=`, `room_n=` carry over.
+# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=` `lost=` `said=` `owed*=` `fails=` `room_n=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -702,17 +705,14 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, each act's `<KIND>:<subjects>` stamped, if one is new or past
-# its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. An act not on the line leaves.
+# watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each key stamped, if one is new or past its last wake plus
+# the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. A key not given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local a s k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n'
+  local k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n' ks=()
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
-  now="$(date +%s)"; s="${4#bionic watch: }"; a="${s%% - *}"
-  case "$s" in '') a="" ;; *'; also '*) a="$a, ${s#*; also }" ;; esac
-  while [ -n "$a" ]; do
-    s="${a%%, *}"; s="${s%% - *}"; case "$a" in *', '*) a="${a#*, }" ;; *) a="" ;; esac
-    k="${s%% *}:"; case "$s" in *' '*) s="${s#* }"; k="$k${s// /,}" ;; esac
+  now="$(date +%s)"; read -ra ks <<< "${4:-}"
+  for k in ${ks[@]+"${ks[@]}"}; do
     at=-; n=0
     while read -r o oa on; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; }; done <<EOF
 $_WR_OWED
@@ -743,7 +743,7 @@ watch_witness() {
   esac
 }
 
-# watch_told_key <root> <sid> -> the `told=` the session's record carries, or nothing.
+# watch_told_key <root> <sid> -> the record's `told=`, or nothing.
 watch_told_key() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 0
