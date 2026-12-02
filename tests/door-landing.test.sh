@@ -48,6 +48,10 @@
 #            The count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose
 #            tests are 500 characters over the release's count and whose workshop is 300 over it is refused on both
 #            lines, and admitted once the approved plan's rows state those nets.
+#   §BEFORE  a row queued by `ready` past the release, in the landing line's model world: a check that refuses returns
+#            it check-failed with no verdict in the log, the check run once on the numbers commit; one that passes
+#            lands it on the commit the check judged, run once. With the carrier's judgment skipped, the suite
+#            runs first.
 #
 # Every repository is a real `git init` with real commits; the door is the tree under test's spawn-worktree.sh and
 # session-poker.sh with every variable that names the tree under test unset. Mutants are seds on a COPY of the
@@ -268,8 +272,9 @@ expect_eq "(c5d) …the one run the judge's copy in a landing tree" "1 1" "$(dl_
 DL_DRIVER="$WORLD_ROOT/door-driver.sh"
 cat > "$DL_DRIVER" <<'DRIVER'
 #!/bin/bash
-# <lib dir> <tree> <why>: `land <tree> --by-hand` as spawn-worktree.sh's land calls it. DOOR_MUTANT, when set, is a
-# sed over DOOR_MUTANT_FN (by default _wt_release_check); a sed that changes nothing exits 98, so a mutant row never
+# <lib dir> <tree> <why>: `land <tree> --by-hand` as spawn-worktree.sh's land calls it; <lib dir> ready: `ready` from
+# the current tree, whose drainer is this driver again, <lib dir> drain <plan>. DOOR_MUTANT, when set, is a sed over
+# DOOR_MUTANT_FN (by default _wt_release_check) in each; a sed that changes nothing exits 98, so a mutant row never
 # stands on the real function.
 . "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
 if [ -n "${DOOR_MUTANT:-}" ]; then
@@ -278,7 +283,12 @@ if [ -n "${DOOR_MUTANT:-}" ]; then
   [ "$m" != "$(declare -f "$fn")" ] || exit 98
   eval "$m"
 fi
-line_land_by_hand "$2" "$(worktree_root "$2")" "$(session_id)" "$3"
+me="bash $(printf '%q' "$0") $(printf '%q' "$1") drain"
+case "$2" in
+  drain) line_drain "$3" "$me $(printf '%q' "$3")" ;;
+  ready) t="$(git rev-parse --show-toplevel)" && line_ready "$t" "$(worktree_root "$t")" "$(session_id)" "" "$me" ;;
+  *) line_land_by_hand "$2" "$(worktree_root "$2")" "$(session_id)" "$3" ;;
+esac
 DRIVER
 read -r DD DD_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/judge-driver")
@@ -433,7 +443,7 @@ expect_contains "(h1c) …by the declared check" "REFUSED reason=check-failed wh
 expect_absent "(h1d) …which this landing leaves alone, so no changed-here" "changed-here=" "$DOOR_OUT"
 expect_eq "(h2) the check ran once, the judge's copy in a landing tree" "1 1" "$(dl_seen_judge "$DH")"
 : > "$DOOR_SEEN"
-door_run "$DH" env DOOR_MUTANT_FN=line_publish 'DOOR_MUTANT=s|_wt_release_check "$root"|: "$root"|' \
+door_run "$DH" env DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s|_wt_release_check "$3"|: "$3"|' \
   bash "$DL_DRIVER" "$DL_LIBDIR" "$DL_HP" "door fixture"
 DH_OUT="$DOOR_OUT"
 expect_eq "(hm1) MUTANT the check's call deleted from the publish path: the working branch holds the planted blob" \
@@ -762,5 +772,69 @@ dl_check "$DG" "$DG_H0" "$(dl_head "$DG")" door-release
 expect_contains "(k5) with the approved plan stating the nets, the tests are held at the release's count plus 500" \
   "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
 expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
+section "§BEFORE: a queued landing meets the release check before its suites, and publishes the commit it judged"
+
+# The landing line's model world (tests/lib/landing-world.sh), past a published release row so the line renders the
+# release numbers as a commit of its own on the candidate. Its check, at the release base, appends the commit it is
+# handed to a file and exits as it was written. Last in the suite: the carrier's environment plants a clock.
+LL_HERE="$(cd "$(dirname "$0")" && pwd -P)"
+. "$LL_HERE/lib/landing-world.sh" || no "lib/landing-world.sh loads" "it does not"
+ll_plan() { printf '%s/%s' "$1" "$DOOR_PLAN_REL"; }   # <root> -> its plan, which the model world names as the door world does
+ll_carrier_env; world_cost a.test.sh 5 0.5 5
+dl_early_world() {  # <check's exit> -> DE, its release base DE_J, T1 launched on a.test.sh
+  local p
+  DE="$(ll_world)" && p="$(ll_plan "$DE")" || return 1
+  printf '# Changelog\n\n## 9.9.9 — 2026-10-20\n\n### The landing numbers\n\n`landing-report --rows` at 0 on 2026-10-20T00:00:00Z:\n\n```\nlandings: as released\n```\n' > "$DE/CHANGELOG.md"
+  printf 'printf "%%s\\n" "$BIONIC_CHECK_HEAD" >> "$BIONIC_CHECK_PROJECT/.bionic/tmp/judged"\nexit %s\n' "$1" > "$DE/chk.sh"
+  printf 'release-check: bash chk.sh\n' > "$DE/.bionic/config.yaml"
+  git -C "$DE" add CHANGELOG.md chk.sh && git -C "$DE" commit -qm "the release and its check" || return 1
+  DE_J="$(git -C "$DE" rev-parse HEAD)"
+  awk -v j="$DE_J" '{ print } /^working-branch: / { print "release: 9.9.9"; print "base-sha: " j }
+    /^\| T2 \| 4 \| build \|/ { print "| T9 | 7 | doc | the release 9.9.9 | — | 10 | REQ-1 | CHANGELOG.md | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
+  printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%s\n' 'dispatch|row=T9|name=wx-T9' 1Z 'tree|row=T9|path=.worktrees/T9' 2Z \
+    "published|row=T9|commit=$DE_J|kind=hand|by=t|why=w" 3Z >> "$DE/.bionic/docs/record/wave-x/run.log"; seal_fixture "$p" "$DE/.bionic/docs/record/wave-x/run.log"
+  ll_launch "$DE" T1 a.test.sh
+}
+dl_early() {  # <root> [<env>…] -> DE_OUT, DE_RC: T1's ready through the driver and the line's carry of it
+  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line/drain.log" 1200 env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
+}
+dl_early_n() { dl_record "$1" | /usr/bin/grep -c "^run/v1|ev=$2|row=T1|"; }   # <root> <event> -> T1's lines of it
+dl_handed() { cat "$1/.bionic/tmp/judged" 2>/dev/null; }   # <root> -> each commit the check was handed
+dl_pub_field() { dl_published "$1" T1 | tail -1 | tr '|' '\n' | sed -n "s/^$2=//p"; }   # <root> <field> -> on T1's publish
+
+dl_early_world 1; DF="$DE"; DF_J="$DE_J"
+dl_early "$DF" DOOR_MUTANT=
+expect_contains "(b1) a release check that refuses returns the queued row check-failed" \
+  "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
+expect_eq "(b1b) …and the working branch does not move" "$DF_J" "$(dl_head "$DF")"
+expect_eq "(b2) the log holds T1's ready and candidate lines and no verdict: no suite ran before the refusal" "1 1 0" \
+  "$(dl_early_n "$DF" ready) $(dl_early_n "$DF" candidate) $(dl_early_n "$DF" verdict)"
+DF_K="$(dl_handed "$DF")"
+expect_eq "(b3) the check ran once, on the release numbers commit over the candidate" "1|line: release numbers T1" \
+  "$(printf '%s\n' "$DF_K" | /usr/bin/grep -c .)|$(git -C "$DF" log -1 --format=%s "$DF_K" 2>/dev/null)"
+
+dl_early_world 0; DP="$DE"
+dl_early "$DP" DOOR_MUTANT=
+DP_C="$(dl_pub_field "$DP" commit)"; DP_K="$(dl_handed "$DP")"
+expect_eq "(b4) CONTROL a release check that passes lands the row" "0" "$DE_RC"
+expect_eq "(b4b) CONTROL …with a green verdict for its suite on the candidate" "1" \
+  "$(/usr/bin/grep -c "^run/v1|ev=verdict|row=T1|commit=$DP_C|suite=a.test.sh|result=green|" "$DP/.bionic/docs/record/wave-x/run.log")"
+expect_eq "(b5) the check ran once, and the working branch is the commit it judged" "1 $DP_K" \
+  "$(printf '%s\n' "$DP_K" | /usr/bin/grep -c .) $(dl_head "$DP")"
+expect_eq "(b5b) …the numbers commit on the published candidate, named on the publish" "$DP_C|$DP_K" \
+  "$(git -C "$DP" rev-parse "$DP_K^1" 2>/dev/null)|$(dl_pub_field "$DP" numbers)"
+
+dl_early_world 1; DM="$DE"
+dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[1]}" != _line_carry ] || return 0;#'
+expect_contains "(bm1) MUTANT the check called from the publish alone: the row is still refused check-failed" \
+  "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
+expect_eq "(bm1b) MUTANT …after its suite ran: the log holds its verdict" "1" "$(dl_early_n "$DM" verdict)"
+
+dl_early_world 0; DN="$DE"
+dl_early "$DN" DOOR_MUTANT_FN=line_publish 'DOOR_MUTANT=s|tip="${_LINE_JUDGED##\*:}"|tip="$cand"|'
+DN_C="$(dl_pub_field "$DN" commit)"
+expect_eq "(bm2) MUTANT the candidate published while the check judged the numbers commit: the branch is the candidate" \
+  "0 $DN_C" "$DE_RC $(dl_head "$DN")"
+expect_ne "(bm2b) MUTANT …a commit the check never read" "$(dl_handed "$DN")" "$(dl_head "$DN")"
 
 finish
