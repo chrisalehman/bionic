@@ -218,6 +218,7 @@ fill_gate_width() {
   case "$owed" in ''|*[!0-9]*) owed=0 ;; esac
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
+  [ "$want" -gt 0 ] || want=1
   if declare -F gate_room >/dev/null 2>&1; then
     while [ "$k" -lt "$want" ]; do
       if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi

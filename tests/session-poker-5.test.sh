@@ -315,6 +315,22 @@ expect_eq "OR-8c a gate read under a tab IFS answers LC its width and keeps all 
   "2|3" "$OR_TAB|$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 rm -rf "$BIONIC_GATE_DIR/leases"
 
+# With no writer row ready the gate is still asked once, so the line and the turn end carry the machine's room.
+or_idle() { s47_plan "$ROR" 8 \
+    "| T1 | 4 | build | holds the only other row | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \
+    "| T2 | 4 | build | waits on the active T1 | implementor | T1 | 10 | REQ-x | payload/a2.sh | pending | |" >/dev/null; }
+or_nofill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: no FILL — width='; }
+or_idle
+poke_pressure "$ROR" 8192 1.0 tick
+expect_eq "OR-9 a gate with room and no writer row ready: the width is one more than occupied, not occupied" \
+  "poker: no FILL — width=1 occupied=0 gap=1, and no pending task is ready." "$(or_nofill)"
+forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
+expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
+expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
+  "poker: no FILL — width=0 occupied=0 gap=0, and no pending task is ready." "$(or_nofill)"
+OR_FGW="$(bash -c '. "$1/fill.sh"; gate_room() { printf "room=yes\n"; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")|$(bash -c '. "$1/fill.sh"; gate_room() { return 1; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")"
+expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0: a yes adds one, a no adds none" "3|2" "$OR_FGW"
+
 section "§QUIET-LANDING: the quiet check reads the row's live landing carrier and the gate's open request for its agent before the mtimes (wave-39 T22; REQ-16 AC-16.1; D21)"
 # fails-when: a row with a live carrier or an open request NOTIFYs; a dead silent row does not; a carrier or a
 # request of ANOTHER agent masks this row.

@@ -50,6 +50,7 @@
 #   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
 #              rule and the kind words are spelt in that library alone
 #   §LISTS     the measured keys and the debt kinds follow their sources
+#   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
 # Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
 # `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
 # tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
@@ -1230,5 +1231,22 @@ expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's
 mkdir "$SANDBOX/ls"; sed 's/^\(DEBT_TABLE_KINDS=".*\)"$/\1 planted"/' "$LS_D/debt.sh" > "$SANDBOX/ls/debt.sh"
 expect_eq "LISTS-2 a kind planted in the debt table reaches both lists, hole last" "$LS_K planted|$LS_K planted hole" \
   "$(bash -c 'BIONIC_LIB="$1"; . "$2/proof.sh"; printf "%s|%s" "$PROOF_DEBT_KINDS" "$DEBT_KINDS"' _ "$SANDBOX/ls" "$LS_D")"
+
+section "§WIDTH — units_width: chain, peak, mean, narrow stretches with the rows running, each edge's class, implied rows"
+# fails-when: the mean over the rows; a stretch naming the chain's first row; the point read at the wrong
+# end of an edge; a registry file counted shared; all waits read as the kind's.
+wd() { tr ' ' '\t' | call units_width "$@" | tr '\t' ' ' | paste -sd'|' -; }
+expect_eq "WD-1 the mean is minutes over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|mean 1.5" \
+  "$({ printf 'N %s 60\n' A B C; echo E A B; } | wd 3)"
+expect_eq "WD-2 a narrow stretch names the row running: B alone while D waits, ceiling 3" "chain A,B,D 180|width 2|mean 1.3|narrow 60 120 1 B" \
+  "$({ printf 'N %s 60\n' A B C D; printf 'E %s %s\n' A B B D; } | wd 3)"
+WD="$SANDBOX/docs/plans/e/wd.plan.md"; PT="$WD" pt T1 4 build a — 'lib/a.sh, tests/CENSUS.md' T2 4 build b lib/a.sh lib/b.sh T3 4 build c T1 lib/a.sh \
+  T4 4 build d T1 'lib/d.sh, tests/CENSUS.md' T5 4 build 'e from record/w/T1.md' T1 lib/e.sh T8 4 test 'run · point' T5 r T9 4 build f T8 lib/f.sh T6 4 doc g — CHANGELOG.md
+sed 's#^\(| T1 .*\)— |$#\1record/w/T1.md |#' "$WD" > "$WD.t" && mv "$WD.t" "$WD"
+WD_E="$({ printf 'N T%s 30\n' 1 2 3 4 5 6 8 9; printf 'E %s %s\n' T5 T8 T8 T9 T1 T2 T1 T3 T1 T4 T1 T5 T1 T6; } | wd 9 "$WD")"
+expect_contains "WD-3 an edge into a point is into-point, one out of it after-point" "|edge T5 T8 into-point|edge T8 T9 after-point|" "$WD_E"
+expect_contains "WD-4 a deps path is path, a shared file shared-file, a registry file alone unexplained, a named record artifact" \
+  "|edge T1 T2 path|edge T1 T3 shared-file|edge T1 T4 unexplained|edge T1 T5 artifact|" "$WD_E"
+expect_eq "WD-5 the doc row waiting by its kind's head alone is implied, no row a deps cell names" "implied T6" "${WD_E##*unexplained|}"
 
 finish
