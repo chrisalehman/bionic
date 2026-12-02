@@ -66,7 +66,7 @@ section "§MERGE-LOOK: a pass over an unchanged run with the request open asks t
 # is not reached; an input the tick reads moves and the pass does not run the tick (a denied request is not told); or
 # the request closed unmerged is not told to the person, and the pass after it does not rest; or, with a writer out on
 # the roster, a pass over an unchanged run runs no tick, so what the tick's clock reads of the row is never read.
-# A file the tick writes in its first pass over a fresh state folder (the told file) that the token does not leave out keeps no
+# A file the tick writes in its first pass over a fresh state folder (the digest) that the token does not leave out keeps no
 # look at the first quiet pass, so the pass after it pays a whole tick again.
 prr_look_pass() {  # <world file stem> <n> -> PASS_OUT PASS_RC, and the pass's counts in <stem>.count.<n>
   : > "$WORLD_ROOT/$1.count.$2"
@@ -132,11 +132,11 @@ git -C "$R" fetch --quiet origin
 printf 'run/v1|ev=standing|head=%s|suite=a.test.sh|lines=3|log=/rec/line/T1-a-%s.log|at=2026-10-06T10:00:00Z\n' \
   "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
 seal_fixture "$P" "$L"
-LK_FR_BEFORE="$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^line-told-')"
+LK_FR_BEFORE="$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^tick-digest-')"
 : > "$WORLD_ROOT/lookfresh.look"
 prr_look_pass lookfresh 1
-LK_FR1="$PASS_RC|$([ "$(prr_look_n lookfresh 1 gate)" -gt 0 ] && echo yes)|$LK_FR_BEFORE>$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^line-told-')"
-expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its tick wrote the told file the folder lacked" \
+LK_FR1="$PASS_RC|$([ "$(prr_look_n lookfresh 1 gate)" -gt 0 ] && echo yes)|$LK_FR_BEFORE>$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^tick-digest-')"
+expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its tick wrote the digest the folder lacked" \
   "$PRR_QUIET|yes|0>1" "$LK_FR1"
 prr_look_pass lookfresh 2
 expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is quiet, and judges nothing, runs no status pass and no facts answer" \
