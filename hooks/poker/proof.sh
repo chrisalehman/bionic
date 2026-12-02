@@ -1772,7 +1772,7 @@ DSP_READINGS
         say "$FR_DIRTY_SAY"
       else
         if [ -n "$FR_POINT" ]; then
-          [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<suite>)."
+          [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<name>)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add point $FR_REL"
         else
           # Each red suite is traced to its landing before the run is recorded, while its landings are still past the
