@@ -192,7 +192,7 @@ DELIVER_FILES
 # landing_report (`landing-report [--rows]`) prints, folded from the run's log (lib/reader.sh `reader_events`) and the
 # gate's request files, and decides nothing (the tick prints it outside its digest):
 #
-#   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> · waited median=<s>s · killed=<n>
+#   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
 #
 # and with rows, one line per landed row in the record's order, each counted run carrying promised= or actual=
 # indented under it (`-` for a missing field; ratio `-` then or over a promise of 0):
@@ -219,7 +219,8 @@ DELIVER_FILES
 # by inclusion: at one of its own commits since its last landing (a `ready` or `candidate` commit=); the accepted
 # head's own run and a `probe=` verdict count nowhere; a row with no candidate since its last landing counts every
 # verdict under its id. Red-then-green: a red then a green for one row, commit and suite, no `ready` between. Run counts
-# `ev=run` lines. Absent counts `result=absent` verdicts by inclusion, adding nothing to runs=, width= or promise lines.
+# `ev=run` lines. Absent and reused count `result=absent`, `reused=` verdicts by inclusion, adding nothing to runs=,
+# width= or promise lines.
 # Waited median: the rows' time outside rework and outside the suites less their gate, 0 when none computes. Killed is
 # read from the gate (`_gate_open` through `_gate_read`): a request ended with an exit over 128, or admitted with a
 # dead holder and no `ended`, whose `tree=` is under the project, asked at or after the record's first `line/v1` event.
@@ -348,14 +349,15 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     }
     et == "verdict" {
       # THE SUITES and the gate inside them, for every row of the batch.
-      ad = line_kv("admitted"); as = line_kv("asked"); s0 = (num(as) ? as : ad)
+      ad = line_kv("admitted"); as = line_kv("asked"); s0 = (num(as) ? as : ad); ru = (line_kv("reused") ~ /^[0-9a-f]+$/)
       nr = split((line_kv("batch") in brw) ? brw[line_kv("batch")] : rk, br, ",")
-      for (i = 1; i <= nr; i++) { if (num(s0)) iv(br[i], 3, s0 + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
+      for (i = 1; i <= nr && !ru; i++) { if (num(s0)) iv(br[i], 3, s0 + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
       if (line_kv("result") == "green") lgc[line_kv("commit")] = e
       # A PROBE judges a red and proves nothing for the row: one naming probe=, or a run at no commit of the row itself.
       if (line_kv("probe") ~ /^[^-]/ || ((g in hasc) && !((g SUBSEP line_kv("commit")) in ownc))) next
+      if (ru) { cnt["reused"]++; next }
       res = line_kv("result"); cnt[res]++
-      if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only (A-orch-20)
+      if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only
       nrun[rk]++
       # THE PROMISE AND THE ACTUAL: one line per counted run that carries either field.
       if (line_kv("promised") != "" || line_kv("actual") != "") {
@@ -406,9 +408,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
         if (inq[i] && num(qd[i]) && qx[i] == 1) killed++
       }
       wm = pct(wts, nw, 0.5)
-      printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d · waited median=%ds · killed=%d\n",
+      printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d reused=%d · waited median=%ds · killed=%d\n",
         kinds["queue"], kinds["hand"], kinds["git"], pct(mins, nm2, 0.5), pct(mins, nm2, 0.75), pct(mins, nm2, 1),
-        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], int(wm + 0.5), killed
+        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], cnt["reused"], int(wm + 0.5), killed
       if (rows == "yes") for (r = 1; r <= n; r++) {
         rd = "-"; mn = "-"
         if (r in pmin) { rd = iso[pfrom[r]]; mn = sprintf("%.1f", pmin[r]) }

@@ -1,9 +1,9 @@
 # tests/landing-line.prelude.sh — THE HALF OF THE LANDING-LINE SUITE EVERY PART SHARES.
-# Sourced by the two landing-line parts after resolve-roots.sh and assert.sh. It is not a suite and sits beside the parts so the reads
-# index follows it from each `source` line. The suite is cut at a section boundary into two parts of equal cost (§OWED stays with
+# Sourced by the three landing-line parts after resolve-roots.sh and assert.sh. It is not a suite and sits beside the parts so the reads
+# index follows it from each `source` line. The suite is cut at a section boundary into three parts of near cost (§OWED stays with
 # part 1 because it reads what §ROW's ready run printed); this file holds the model world, the pins, the helpers every section uses,
-# and each helper a section of part 1 defined that part 2 calls, never a fixture. `ll_carrier_env` is the one piece of state: the
-# carrier's environment, set where the carrier section begins in part 1 and at the top of part 2.
+# and each helper a section of part 1 defined that a later part calls, never a fixture. `ll_carrier_env` is the one piece of state: the
+# carrier's environment, set at the top of part 1 and where the carrier section begins in parts 2 and 3.
 # The model world (tests/lib/world.sh): a throwaway repository with the working branch `wave/x`, a bound plan and two row trees, T1
 # and T2. An entry `ready` wrote is present while it is open; one whose event names a carrier is present while that process lives,
 # and the fixtures' carrier is a sleeping process (`ll_carrier`). Mutants run in their own process (`LL_MUTANT`, a sed over
@@ -16,11 +16,7 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 
 ll_cleanup() {
-  local p
   [ -n "${WORLD_ROOT:-}" ] || return 0
-  for p in "$WORLD_ROOT"/lw.*/repo.*/.bionic/docs/record/wave-x/line/drain.log.pid; do
-    [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null
-  done
   [ -f "$WORLD_ROOT/pids" ] || return 0
   own_end -TERM $(cat "$WORLD_ROOT/pids")
 }
@@ -135,7 +131,9 @@ ll_block_body() {
 ll_drain_log() { carry_log "$(ll_log "$1")"; }
 ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }
 ll_answer() {
-  carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; local rc=$?
+  local rc d="$(ll_drainer "$1")"
+  [ -z "$d" ] || printf '%s\n' "$(own_pid "$d")" >> "$WORLD_ROOT/pids"
+  carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; rc=$?
   LL_OUT="$CARRY_OUT"; LL_RC="$CARRY_RC"; return "$rc"
 }
 ll_verb() {
