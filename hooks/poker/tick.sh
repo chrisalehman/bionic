@@ -165,7 +165,7 @@ sched_owed() {
 
 # ---------------------------------------------------------------- the plan report
 #
-# The HELD (`ext:<slug>`) and LEDGER (`units_findings`) lines, said once by every arm that decides; the step holds
+# The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn`, a refusal on record) lines, said once by every arm that decides; the step holds
 # stay in `SCHED_HOLDS` for the no-FILL line. Called under `tick_plan_memoised`.
 # Set in hooks/session-poker.sh, before any part loads: SCHED_HOLDS.
 tick_plan_report() {  # -> says the HELD and LEDGER lines; sets SCHED_HOLDS
@@ -190,6 +190,11 @@ EOF
     say "LEDGER ${rest%% *} ${kind}${val:+ $(clean "$val")}"
   done <<EOF
 $(units_findings "$SCHED_PLAN" "$(units_run_rosters "${ROSTER_FILE%/*}" "$SCHED_PLAN" "$ROSTER_FILE")" 2>/dev/null)
+EOF
+  while IFS=$'\t' read -r hold finding; do
+    [ -z "$finding" ] || say "UNBORN $hold — refused: $(clean "$finding")"
+  done <<EOF
+$(units_unborn "$SCHED_PLAN" 2>/dev/null)
 EOF
   return 0
 }
