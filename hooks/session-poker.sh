@@ -322,12 +322,8 @@ case "$VERB" in
         'review S'[1-4]' on'|'review S'[1-4]' off'|own) : ;;
         regression:*)
           TA_BORN_SUITE="${TA_BORN#regression:}"; TA_BORN=""
-          case "$TA_BORN_SUITE" in
-            *[!A-Za-z0-9._-]*|.test.sh|'') TA_BORN_SUITE="" ;;
-            *.test.sh) : ;;
-            *) TA_BORN_SUITE="" ;;
-          esac
-          [ -n "$TA_BORN_SUITE" ] || usage "task-add: --born '${*: -1}' names no suite; write regression:<suite>, the suite's file name (<name>.test.sh) whose regression red the row fixes." ;;
+          case "$TA_BORN_SUITE" in *[[:cntrl:]]*) TA_BORN_SUITE="" ;; esac
+          [ -n "$TA_BORN_SUITE" ] || usage "task-add: --born '${*: -1}' names no test; write regression:<name>, the test's name as written, with no control character, whose regression red the row fixes." ;;
         *)
           TA_BORN_IDS="$TA_BORN"; TA_BORN=""
           case "$TA_BORN_IDS" in
