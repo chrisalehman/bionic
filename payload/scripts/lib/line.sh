@@ -929,6 +929,18 @@ line_settled_by() {
   } | awk 'END { if (NR == 0) exit 1; print }'
 }
 
+# The numbers commit on the candidate, the tip, checked over <base>..<tip>; _LINE_JUDGED=<base>:<candidate>:<tip>.
+_LINE_JUDGED=""
+_line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <writer branch> <onto> -> 0 · 2
+  _LINE_JUDGED=""
+  if ! _line_numbers "$1" "$2" "$3" "$4" "$6"; then
+    _wt_refuse "numbers-unrendered row=${4} candidate=${6} — the release numbers cannot be rendered for this landing past the release, so nothing is published: $(printf '%s\n' "$LINE_NUMBERS_SAID" | awk 'NF { printf "%s%s", s, $0; s = " · " }'); make release-note render for the plan at the candidate, then land again"
+    return 2
+  fi
+  _wt_release_check "$3" "$1" "$5" "${LINE_NUMBERS:-$6}" "$7" "$8" "$9" "$4" || return 2
+  _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}"
+}
+
 # <row> is the top of the drainer's batch (_LINE_BATCH), else alone: the branch moves once, to the top, and each row
 # of the batch is published at it, in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
@@ -973,16 +985,11 @@ EOF
   if moved="$(_line_moved "$root" "$co" "$cat")"; then
     _line_lock_drop "$lk"; printf 'MOVED %s\n' "$moved"; return 5
   fi
-  # 4b. The release numbers; the branch moves to that commit, else the candidate (else 2).
-  if ! _line_numbers "$plan" "$rec" "$root" "$row" "$cand"; then
-    _line_lock_drop "$lk"
-    _wt_refuse "numbers-unrendered row=${row} candidate=${cand} — the release numbers cannot be rendered for this landing past the release, so nothing is published: $(printf '%s\n' "$LINE_NUMBERS_SAID" | awk 'NF { printf "%s%s", s, $0; s = " · " }'); make release-note render for the plan at the candidate, then land again"
-    return 2
-  fi
-  tip="${LINE_NUMBERS:-$cand}"
-  # 5. The release check, the accepted head to the tip.
-  _wt_release_check "$root" "$plan" "$head" "$tip" "$tr" "$br" "$branch" "$row"; rc=$?
-  [ "$rc" -eq 0 ] || { _line_lock_drop "$lk"; return 2; }
+  # 5. The judgment, reused when over this head and candidate (else 2).
+  tip="${_LINE_JUDGED:-}"
+  [ "${tip%:*}" = "$head:$cand" ] || _line_judge "$plan" "$rec" "$root" "$row" "$head" "$cand" "$tr" "$br" "$branch" \
+    || { _line_lock_drop "$lk"; return 2; }
+  tip="${_LINE_JUDGED##*:}"; LINE_NUMBERS=""; [ "$tip" = "$cand" ] || LINE_NUMBERS="$tip"
   # 6. A declared red's debt, before the fast-forward (else 2).
   at="$(_line_now)"
   _line_debt_write "$rec" "$row" "$com" "$cand" "$br" "$at" || { _line_lock_drop "$lk"; return 2; }
@@ -1420,7 +1427,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
   lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"; _LINE_DRAIN_PLAN="$plan"
-  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""
+  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""; _LINE_JUDGED=""
   trap 'set -- "$?"; _line_carry_end; _line_drain_drop "rc$1"' EXIT
   trap 'exit 143' TERM
   _line_me
@@ -1708,6 +1715,8 @@ LINE_ALL
     LINE_BATCH_ID="${cand:0:12}"
     [ "$_LINE_SAID" = "$rows@$cand" ] || { line_event "$plan" batch "id=$LINE_BATCH_ID" "rows=${rows}" "base=${bbase}" "commit=${cand}" \
       "tree=$(git rev-parse -q --verify "$cand^{tree}")" >/dev/null; _LINE_SAID="$rows@$cand"; }
+    # 2. The judgment, before any suite.
+    [ "${_LINE_JUDGED%:*}" = "$bbase:$cand" ] || _line_judge "$plan" "$rec" "$root" "$top" "$bbase" "$cand" "$tr" "$br" "$(_line_branch "$plan")" 2>&1 || return 2
     # 3. The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
     # named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
     _LINE_REPASS=""
