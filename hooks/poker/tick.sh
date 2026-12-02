@@ -1552,7 +1552,7 @@ EOF
     case "$TICK_OCCUPIED" in ''|*[!0-9]*) TICK_OCCUPIED=0 ;; esac
 
     # tick_due_report -> one `DUE <row> at <h8>` line per planned whole run (`units_whole_runs`) ready with no proof
-    # at the working head. The tick starts no run.
+    # at the working head, judged as the step advance judges it: a head that owes a fix is no run due. The tick starts no run.
     tick_due_report() {
       local plan="${SCHED_PLAN:-}" head h8 id kind pts ph
       [ -n "$plan" ] && [ -n "${SCHED_READY_ALL:-}" ] && [ "$(plan_regression "$plan" 2>/dev/null)" != no ] || return 0
@@ -1568,7 +1568,7 @@ EOF
           case "$pts" in *" $id "*) continue ;; esac
         else
           if [ -n "$ph" ]; then case "$head" in "$ph"*) continue ;; esac; fi
-          case "$(proof_whole_text "$plan" "$REPO_REAL" "$head" 2>/dev/null)" in "green at "*) continue ;; esac
+          case "$(_proof_head_judged "$plan" "$REPO_REAL" "$head" 2>/dev/null)" in proved|owed*) continue ;; esac
         fi
         say "DUE $id at $h8 — a planned whole run is due: start it: bash $HOOK_DIR/session-poker.sh regression-run --detach --for $id"
       done <<< "$(units_whole_runs "$plan" 2>/dev/null)"

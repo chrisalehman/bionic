@@ -438,7 +438,8 @@ wh_fast() { printf 'watch-interval: 1s\n' > "$1/.bionic/config.yaml"; }
 wh_start() {
   local repo="$1" ev="${2:-Stop}"; shift 2 2>/dev/null || shift $#
   jq -nc --arg s "$SID" --arg c "$repo" --arg e "$ev" \
-    '{session_id:$s,cwd:$c,hook_event_name:$e,stop_hook_active:false} + (if $e == "SessionStart" then {source:"startup"} else {} end)' \
+    '{session_id:$s,cwd:$c,hook_event_name:$e} + if $e == "SessionStart" then {source:"startup"}
+      elif $e == "StopFailure" then {error:"server_error"} else {stop_hook_active:false} end' \
     > "$TMPROOT/wh.in"
   ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID "$@" bash "$WH_HOOK" < "$TMPROOT/wh.in" ) \
     > "$TMPROOT/wh.out" 2> "$TMPROOT/wh.err" &
@@ -472,15 +473,21 @@ wh_passes() {
   done
 }
 
-section "§HOOK: the watcher is registered on the turn end and at session start, as a hook that can wake, for one day"
+section "§HOOK: the watcher is registered on a turn's end or death, a session's start and an agent's end, as a hook that can wake, for one day"
 expect_regex "H0 precondition: the library names the watch's day" '^[0-9]+$' "$WP_LIFE"
-for ev in Stop SessionStart; do
+for ev in Stop StopFailure SessionStart SubagentStop; do
   WH_REG="$(jq -c --arg e "$ev" '[.hooks[$e][]?.hooks[]? | select(.command | test("/hooks/watch\\.sh$"))]' \
     "${BIONIC_HOOKS_DIR}/hooks.json" 2>/dev/null)"
   expect_eq "H0.$ev hooks.json registers hooks/watch.sh on $ev, once" "1" "$(printf '%s' "$WH_REG" | jq 'length' 2>/dev/null)"
   expect_eq "H0.$ev.a …as a hook that can wake (asyncRewake)" "true" "$(printf '%s' "$WH_REG" | jq -r '.[0].asyncRewake' 2>/dev/null)"
   expect_eq "H0.$ev.b …with the watch's day as its time limit" "$WP_LIFE" "$(printf '%s' "$WH_REG" | jq -r '.[0].timeout' 2>/dev/null)"
 done
+plant_answer "$WP_TR" fresh "busy:running"
+RHF="$(wp_quiet_world wh-fail)"; wh_fast "$RHF"; printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RHF")"
+wh_start "$RHF" StopFailure; wh_wait 4
+expect_eq "H1 a dead turn's payload over a resting record: the watcher stays" "124" "$WH_RC"
+expect_eq "H1.a …the record watching, its pid" "watching|$WH_PID" "$(wh_field "$RHF" state)|$(wh_field "$RHF" pid)"
+wh_kill
 
 section "§HOOK-WAKE: a pass that wakes ends the watcher with the wake code and the pass's line on stderr, and nothing else"
 RHW="$(make_repo wh-fill)"; new_roster "$RHW"; bound_ago "$RHW"; wh_fast "$RHW"

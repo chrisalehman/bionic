@@ -23,10 +23,8 @@ RECORDER="${W1R_PARTY_ER:-$BIONIC_HOOKS_DIR/execution-recorder.sh}"
 PROBE="${W1R_PARTY_PROBE:-$BIONIC_HOOKS_DIR/preflight-probe.sh}"
 
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/w1r-faildir.XXXXXX")" && pwd -P)"
-BG_PIDS=""
 cleanup() {
   chmod -R u+rwX "$SANDBOX" 2>/dev/null
-  own_end $BG_PIDS
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT

@@ -24,6 +24,8 @@
 #              admitted, at 13 refused; an epic at 15 whose log holds its older homes' facts owes only Step 2's approval.
 #   §SIZE-KINDS a plan whose rows state `tests-adds:`, `tests-removes:`, `tools-adds:` and `tools-removes:` is admitted at
 #              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
+#   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
+#              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -341,5 +343,25 @@ SKC="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS
 expect_contains "the plan card's Size block sums the code's two tags" "rows +50 -0 · net +50" "$SKC"
 expect_contains "…a line for the tests" "tests +300 -100 · net +200 · 2 of 2 rows state a size" "$SKC"
 expect_contains "…and one for the workshop" "tools +7 -2 · net +5 · 2 of 2 rows state a size" "$SKC"
+
+section "WIDTH"
+WDP="$R/.bionic/docs/plans/epic-01-demo/wave-10-wd.plan.md"
+wdt() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" \
+  '| T2 | 4 | test | The run. It proves. · point | T1 | 60 | REQ-1 | record/T2.md | record/T2.md |' \
+  "| T3 | 4 | build | The third. It reads. $1| T2 | 60 | REQ-1 | c.sh | record/T3.md |" \
+  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | page 15 'fix-forecast: 1'; }
+WDT="$(wdt '· waits-run: it reads the verdicts ')"
+write_to "$WDP" "$WDT"
+expect_status "a plan whose build row carries · waits-run: is admitted at the write" 0 "$HOOK_EXIT"
+wdc() { printf '%s\n' "$1" > "$WDP"; WDC="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$WDP" 2>&1)"; WDX=$?; }
+wdc "$WDT"
+expect_status "the card draws a plan whose wait on a run says why" 0 "$WDX"
+expect_contains "the Width block prints the longest chain" "longest chain  T1 → T2 → T3 · 180 min" "$WDC"
+expect_contains "…the peak against the room" "peak width     2 · writers not declared" "$WDC"
+expect_contains "…the mean" "mean width     1.5" "$WDC"
+expect_contains "…and the row that waits on a run, with its reason" "waits on a run T3 on T2: it reads the verdicts" "$WDC"
+wdc "$(wdt '')"
+expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
+expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
 
 finish
