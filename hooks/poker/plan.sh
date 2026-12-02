@@ -836,8 +836,8 @@ EOF
     fi
     # Every refusal from here is a refused birth: its first clause is the row's unborn event, which the tick names.
     ta_unborn() {
-      local w="${DIE_SAID#*— }"
-      [ "$1" -eq 0 ] || units_unborn_event "$TA_PLAN" "$TA_ID" "${w%%[.;] *}" || :
+      local w="${DIE_SAID#*— }"; w="${w%%[.;] *}"; w="${w%%$'\n'*}"
+      [ "$1" -eq 0 ] || units_drop_event "$TA_PLAN" "$TA_ID" "${w//|//}" unborn || :
       [ -n "${ST_ID:-}" ] || run_last "$1"
     }
     DIE_SAID=""; trap 'ta_unborn $?' EXIT

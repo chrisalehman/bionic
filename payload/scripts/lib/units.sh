@@ -210,20 +210,13 @@ units_born_event() {
   RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"}
 }
 
-# units_drop_event <plan> <row> <words> -> one `drop` event in the run's log, the words its `why=`; the plan keeps the
-# row. 2 no log, no row or words, or words the appender refuses.
+# units_drop_event <plan> <row> <words> [unborn] -> one `drop` event in the run's log, or an `unborn` one (a refused
+# birth), the words its `why=`; the plan keeps the row. 2 no log, no row or words, or words the appender refuses.
 units_drop_event() {
   local log
   [ -n "${2:-}" ] && [ -n "${3:-}" ] || return 2
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append drop "row=$2" "why=$3"
-}
-
-# units_unborn_event <plan> <row> <why> -> one `unborn` event, a refused birth and its why; 2 no log or no row.
-units_unborn_event() {
-  local log
-  [ -n "${2:-}" ] && bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append unborn "row=$2" "why=$(printf '%s' "${3:-}" | tr '|\n\r' '/  ')"
+  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3"
 }
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in
