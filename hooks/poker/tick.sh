@@ -384,7 +384,7 @@ TICK_WAIT
 # With room, writer rows waiting and none ready, WIDTH names the longest chain, the rows whose every unmet wait is a
 # whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves.
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
-  local n ids onrun chain split cur log
+  local n ids onrun chain split cur last log
   read -r n ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
     -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | cut -f1 | tr '\n' ' ') " '
     $1 == "" || index(ro, " " $1 " ") { next }
@@ -398,9 +398,9 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   fi
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-    && [ "$(reader_events "$SCHED_PLAN" 2>/dev/null | awk -F'|' '$2 == "ev=room" { l = $3 "|" $4 "|" $5 } END { print l }')" != "$cur" ] \
-    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
-  RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" || :
+    && last="$(reader_events "$SCHED_PLAN" 2>/dev/null)" && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
+  [ "$(printf '%s\n' "$last" | awk -F'|' '$2 == "ev=room" { l = $3 "|" $4 "|" $5 } END { print l }')" = "$cur" ] \
+    || RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" || :
 }
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
