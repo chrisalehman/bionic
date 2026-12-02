@@ -627,6 +627,22 @@ expect_contains "(rb1b) …LANDED onto the working branch" "LANDED branch=wt/T1 
 dl_check "$DC" "$DC_H0" "$DC_H2" door-release
 expect_contains "(rb2) the declared check at the landed head prints the tests' size, the fixture's own again" "test-size: $DA_T/$DA_C" "$DOOR_OUT"
 
+section "§PAIR-SIZE: a head whose version pair disagrees, or whose executable text is over the ceiling, is refused by the check"
+
+read -r DP DP_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/pair-size")
+EOF
+jq '.version = "0.0.1"' "$DP/payload/.claude-plugin/plugin.json" > "$DP/pj.new" && mv "$DP/pj.new" "$DP/payload/.claude-plugin/plugin.json" \
+  && dl_commit "$DP" "plugin.json alone changes its version"
+dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
+expect_eq "(ps1) a head whose plugin.json version alone differs is refused (exit 1)" "1" "$DOOR_RC"
+expect_contains "(ps1b) …naming both versions" "version mismatch — CHANGELOG.md says " "$DOOR_OUT"
+expect_contains "(ps1c) …and the plugin's" "plugin.json says 0.0.1" "$DOOR_OUT"
+git -C "$DP" reset -q --hard "$DP_H0" && dl_lines 2000 >> "$DP/payload/scripts/lib/said.sh" && dl_commit "$DP" "two thousand characters of code"
+dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
+expect_eq "(ps2) a head adding two thousand executable characters is refused (exit 1)" "1" "$DOOR_RC"
+expect_regex "(ps2b) …with the executable size line" 'release-check: size: executable [0-9]+/[0-9]+ · over ' "$DOOR_OUT"
+
 section "§DIRTIED: a release check that dirties the tree it is handed, planted at the release base, is refused check-dirtied"
 
 # The check runs as the release base holds it, so the dirtying copy is committed on the working branch and the plan's
