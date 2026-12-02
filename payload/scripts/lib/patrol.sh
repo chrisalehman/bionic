@@ -446,7 +446,6 @@ WATCH_INTERVAL_MAX=1200
 # The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
-# How long the witness waits after its watcher's wake for the next watcher's claim.
 WATCH_WITNESS_LIMIT=600
 
 # watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
@@ -697,8 +696,7 @@ watch_owed() {
   return 0
 }
 
-# watch_witness <root> <sid> <pid> -> the record as watcher <pid>'s witness reads it once <pid> is gone: `claimed`,
-# `gone` (ended unrested), `woke <at> <owed_at> <owed>`, else `done`.
+# watch_witness <root> <sid> <pid> -> of gone <pid>: claimed, gone (no rest), `woke <at> <owed_at> <owed>`, or done.
 watch_witness() {
   _watch_read "$(watch_record_path "${1:-}" "${2:-}")" || { echo done; return 0; }
   case "$_WR_STATE:$_WR_WHY" in
