@@ -268,58 +268,6 @@ bionic_check_notify() {
   [ "$(bionic_check_notify_state)" = "offered" ]
 }
 
-# Fires on bionic's retired block, writable and standing alone; a bare line is never removed by any door.
-bionic_check_legacy_alias() {
-  local line
-  line="$(detect_zshrc_legacy_block)"
-  # A malformed, unreadable or read-only block is doctor's to name, no step's.
-  case "${line#*present=}" in
-    yes) markers_writable "$(_detect_shell_rc)" || return 1
-         case "$(markers_block_alone "$(_detect_shell_rc)" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")" in
-           alone=yes*) return 0 ;;
-         esac
-         return 1 ;;
-    malformed|not-a-file) return 1 ;;
-  esac
-  return 1
-}
-
-bionic_check_legacy_hooks() {
-  local line count
-  line="$(detect_legacy_channel_hooks)"; count="${line#*count=}"
-  case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-  return 0
-}
-
-bionic_check_legacy_skill_copy() {
-  local line present
-  line="$(detect_legacy_skill_copy)"
-  present="${line#*present=}"; present="${present%% *}"
-  [ "$present" = "yes" ]
-}
-
-# `unknown` is not a question: the step says so and changes nothing.
-bionic_check_legacy_hook_files() {
-  local line count
-  line="$(detect_legacy_hook_files)"; count="${line#*count=}"; count="${count%% *}"
-  case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-  return 0
-}
-
-bionic_check_legacy_agent_copies() {
-  local line present count
-  line="$(detect_installed_agent_copies)"
-  present="${line#*state=}"; present="${present%% *}"
-  [ "$present" = "present" ] || return 1
-  count="${line#*drift=}"; count="${count%% *}"
-  case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-  return 0
-}
-
-bionic_check_legacy_permission_block() {
-  bionic_has_permission_block "$(_dep_settings_file)"
-}
-
 # No jq is not a question: the step says so and changes nothing.
 bionic_check_permission_mode() {
   local settings mode
@@ -523,13 +471,6 @@ _bionic_checks_build() {
   done
 
   _bionic_checks_emit "claude-proxy" "claude() shell proxy" "bionic_check_claude_proxy" "setup" "claude-proxy" "$r_setup"
-  _bionic_checks_emit "legacy-alias" "legacy .zshrc alias block" "bionic_check_legacy_alias" "setup" "legacy-alias" "$r_setup"
-  _bionic_checks_emit "legacy-hooks" "legacy-channel managed hooks" "bionic_check_legacy_hooks" "setup" "legacy-hooks" "$r_setup"
-  _bionic_checks_emit "legacy-skill-copy" "legacy installed skill copy" "bionic_check_legacy_skill_copy" "setup" "legacy-skill-copy" "$r_setup"
-  _bionic_checks_emit "legacy-hook-files" "legacy hook files" "bionic_check_legacy_hook_files" "setup" "legacy-hook-files" "$r_setup"
-  _bionic_checks_emit "legacy-agent-copies" "legacy installed agent copies" "bionic_check_legacy_agent_copies" "setup" "legacy-agent-copies" "$r_setup"
-
-  _bionic_checks_emit "legacy-permission-block" "legacy permission block" "bionic_check_legacy_permission_block" "setup" "legacy-permission-block" "$r_setup"
   _bionic_checks_emit "permission-mode" "default permission mode" "bionic_check_permission_mode" "setup" "permission-mode" "$r_setup"
   _bionic_checks_emit "working-principles" "working principles" "bionic_check_working_principles" "setup" "working-principles" "$r_setup"
   _bionic_checks_emit "notify" "notify channel" "bionic_check_notify" "setup" "notify" "$r_setup"
