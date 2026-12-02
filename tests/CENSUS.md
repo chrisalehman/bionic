@@ -266,6 +266,7 @@ door-landing.test.sh | §RERENDER | keep | payload/scripts/lib/line.sh line_publ
 door-landing.test.sh | §RATIO | keep | rule: door refusal — tests/lib/release-check.sh size_over's over arm made `return 0`, so a piece adding more test characters than the fixture's room under the release's count publishes instead of REFUSED reason=check-failed with the test-size line (ra1, ra1c) | none (searched 'test-size' in tests/)
 door-landing.test.sh | §RATIO-2 | keep | rule: door refusal — tests/lib/release-check.sh tests_check reads the tree at HEAD instead of BIONIC_CHECK_HEAD, so the over-ceiling accepted head refuses the piece that cuts its tests back under it (rb1) | none (searched 'test-size' and 'over 2000' in tests/)
 door-landing.test.sh | §DIRTIED | keep | rule: door refusal — payload/scripts/lib/worktree.sh _wt_release_check: the check-dirtied arm cut out, so a release check that dirties the tree it is handed lands the piece instead of REFUSED reason=check-dirtied (and the release-check verb at the head says no check-dirtied) | none (searched 'check-dirtied' in tests/)
+door-landing.test.sh | §RENDER | keep | tests/lib/release-check.sh: the render_check call deleted, so a head whose agents/researcher.md carries a line by hand passes with no `a generated page differs from its render` line (rn1); or its fold_rc dropped, so that head exits 0 (rn1b) | none (searched 'render.sh --check' and 'differs from its render' in tests/)
 
 ## engage.test.sh
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # agents-src/render.sh — renders the repo's GENERATED markdown from the templates and shared
 # blocks in this directory. Each shared text has one copy, so the finals cannot disagree.
-# This directory is build-time only and never ships (tests/plugin-payload.test.sh §G).
+# This directory is build-time only and lies outside payload/, so it never ships.
 #
 # RENDER UNITS, templates dir -> output dir (RENDER_UNITS below):
 #   agents-src/templates/                         -> agents/                     role files
