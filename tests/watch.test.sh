@@ -527,7 +527,7 @@ ow_at 0; gate_line w99-T9 leaves-the-machine "git push origin wave/99-o" >> "$(g
 wh_start "$RHW" Stop; wh_wait
 expect_eq "OW6 inside the gap a new key wakes at once, its count one" "$WP_WAKE|GATE:leaves-the-machine|1" "$(ow_n)"
 OW_H="$TMPROOT/ow/hooks"; mkdir -p "$OW_H"; ln -s "$WP_LIB/.." "$OW_H/../scripts"; ln -s "$WH_HOOK" "$OW_H/watch.sh"
-# The stub pass: OW_LOG logs a pass that then hangs; OW_REC hands the record to another pid before the wake.
+# The stub pass: OW_LOG logs a pass that hangs; OW_REC gives the record to another pid.
 cat > "$OW_H/session-poker.sh" <<'EOF'
 #!/bin/bash
 [ "$1" = tick ] || { echo 1; exit 0; }
@@ -549,10 +549,10 @@ WH_HOOK="$OW_H/watch.sh" wh_start "$RHG" Stop BIONIC_WATCH_PASS_LIMIT=1 OW_LOG="
 hg_n() { cat "$WH_HUNG" 2>/dev/null | wc -l | tr -d ' '; }
 hg_until() { local i=0; until [ "$(hg_n)" -ge "$1" ] || [ "$i" -ge "$2" ]; do sleep 0.1; i=$((i + 1)); done; }
 hg_until 1 600; hg_until 2 35
-expect_eq "HG1 a pass hung 6 s, the limit 1 s, the interval 1 s: a second pass inside 3.5 s, one failure counted" \
+expect_eq "HG1 a pass hung, the limit and interval 1 s: a second pass inside 3.5 s, one failure counted" \
   "2|1" "$(hg_n)|$(wh_field "$RHG" fails)"
 wh_kill
-expect_eq "HG2 …the watcher ended by a signal: its record rests, killed" "resting|killed" "$(wh_field "$RHG" state)|$(wh_field "$RHG" why)"
+expect_eq "HG2 …a signal ends the watcher: the record rests, killed" "resting|killed" "$(wh_field "$RHG" state)|$(wh_field "$RHG" why)"
 
 section "§HOOK-QUIET: over an unchanged run the watcher passes again and again and says nothing (AC-9.1, the suite's half)"
 plant_answer "$WP_TR" fresh "busy:running"
@@ -783,12 +783,12 @@ section "§HOOK-REFUSED: a pass the tick refuses is counted and the watcher goes
 RHR="$(make_repo wh-refused)"; wh_fast "$RHR"; ln -s /dev/null "$(roster_of "$RHR")"
 wh_start "$RHR" SessionStart
 wh_i=0; until [ -n "$(wh_field "$RHR" fails)" ] || [ "$wh_i" -ge 600 ]; do sleep 0.1; wh_i=$((wh_i + 1)); done
-expect_eq "HR1 engaged, its roster a link the sweeper refuses, so the tick refuses: the watcher stays up, one failure counted" \
+expect_eq "HR1 the roster a link, so the tick refuses: the watcher stays up, one failure counted" \
   "up|watching|1" "$(kill -0 "$WH_PID" 2>/dev/null && echo up)|$(wh_field "$RHR" state)|$(wh_field "$RHR" fails)"
 wh_wait
-expect_regex "HR1.a …the third refusal wakes, FAILED, with the pass's first error line" \
+expect_regex "HR1.a …the third wakes FAILED, with the first error line" \
   "^$WP_WAKE[|]bionic watch: FAILED - the pass failed 3 times: [^ ].*$" "$WH_RC|$WH_ERR"
-expect_eq "HR1.b …its record rests, woken, three counted" "resting|woke|3" "$(wh_field "$RHR" state)|$(wh_field "$RHR" why)|$(wh_field "$RHR" fails)"
+expect_eq "HR1.b …the record rests, woken, three counted" "resting|woke|3" "$(wh_field "$RHR" state)|$(wh_field "$RHR" why)|$(wh_field "$RHR" fails)"
 rm -f "$(wh_rec "$RHR")"; unengage "$RHR"
 wh_start "$RHR" SessionStart; wh_wait
 expect_eq "HR2 the same project, the session not engaged: the watcher exits 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
