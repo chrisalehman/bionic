@@ -2526,7 +2526,7 @@ _fo_short_limit() {  # -> sets _FO_SHORT_MS from `farm-out-short-ms:`, default 1
 }
 
 _FO_SHORT_FLOOR_MS=6000
-_fo_short_pass() {  # [<timeout ms>] -> 0 when this call is short: a suite its wrap stops at the limit, or a non-suite as typed
+_fo_short_pass() {  # [<timeout ms>] -> 0 when this call is short
   local _t="${1-}"
   WALL_SHORT_KILL_AFTER=""
   [ $# -gt 0 ] || _t="$(bionic_jq .tool_input.timeout)"
@@ -2558,7 +2558,7 @@ _fo_short_pass() {  # [<timeout ms>] -> 0 when this call is short: a suite its w
 }
 
 _FO_SHORT_CAN=0
-_fo_short_can() {  # -> _FO_SHORT_CAN 1 when this call, given the limit as its timeout, passes
+_fo_short_can() {  # -> _FO_SHORT_CAN 1: the call passes at the limit
   local _why="$_FO_SHORT_WHY"
   _FO_SHORT_CAN=0
   [ "$_FO_SHORT_MS" -eq 0 ] || ! _fo_short_pass "$_FO_SHORT_MS" || _FO_SHORT_CAN=1
@@ -2571,7 +2571,7 @@ role_for_class() {  # $1=class → the role a redirect names
   case "$1" in suite) printf 'test-runner' ;; *) printf 'implementor' ;; esac
 }
 
-classify_tier1() {  # [<class>] → sets CLASS ROLE, of the whole command when none is given; rc 0 on match
+classify_tier1() {  # [<class>] → sets CLASS ROLE, rc 0 on match
   #   One reader, by argv position: prose, quoted strings and heredoc bodies never classify; three or more
   #   segments is the chain arm.
   local c="${1-}"
@@ -2643,8 +2643,7 @@ if [ "${CHAIN_COUNT:-0}" -lt 3 ] && classify_tier1; then
   emit_tier1 "$CLASS" "$ROLE"; return $?
 fi
 
-# Chain tier 1: the first segment class not none denies as class chain. A segment is read with the assignments
-# before it, so an unknown path is no suite.
+# Chain tier 1: a segment, read with the assignments before it, denies as class chain.
 if [ "${CHAIN_COUNT:-0}" -ge 3 ]; then
   CHAIN_ROLE=""
   ! classify_tier1 "$_WALL_CHAIN_CLASS" || CHAIN_ROLE="$ROLE"
