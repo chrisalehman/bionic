@@ -1024,8 +1024,10 @@ EOF
       TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""
       # A fourth fix is the person's: their words, typed after the row's newest fourth-fix refusal, rule it.
       ta_ruled() {
-        local at=""
-        ! bionic_need reader.sh reader_events || at="$(reader_events "$TA_PLAN" | awk -F'|' -v r="$TA_ID" "$_READER_AWK"'
+        local at
+        bionic_need reader.sh reader_events && at="$(reader_events "$TA_PLAN")" \
+          || { die "task-add refused — $1; the run's log cannot be read for its refusal, so the ruling is not held; run task-add again."; return 1; }
+        at="$(printf '%s\n' "$at" | awk -F'|' -v r="$TA_ID" "$_READER_AWK"'
           ev() == "unborn" && line_kv("row") == r && index(line_kv("why"), "a fourth fix on ") == 1 { a = line_kv("at") } END { print a }')"
         if [ -z "$at" ]; then
           die "task-add refused — $1; the ruling answers no refusal of $TA_ID on record, so the person was not asked: ask first, then task-add $TA_ID with --ruled '<the words they type>'."
