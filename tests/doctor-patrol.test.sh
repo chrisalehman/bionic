@@ -15,6 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 PAYLOAD="${REPO}/payload"
@@ -25,7 +26,7 @@ command -v jq >/dev/null 2>&1 || { echo "doctor-patrol.test.sh: jq is required";
 TMP="$(mktemp -d)"
 LIVE_PIDS=""
 cleanup() {
-  for p in $LIVE_PIDS; do kill "$p" 2>/dev/null; done
+  own_end -TERM $LIVE_PIDS
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -38,7 +39,7 @@ spawn_live_pid() {
                 # 3600, not 100: the fixture must outlive the suite, not a case.
   sleep 3600 &
   LIVE_PID=$!
-  LIVE_PIDS="${LIVE_PIDS} ${LIVE_PID}"
+  LIVE_PIDS="${LIVE_PIDS} $(own_pid $LIVE_PID)"
 }
 
 make_claude_home() {  # <sid> <pid> <cwd> -> claude-home dir on stdout

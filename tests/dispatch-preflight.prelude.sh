@@ -9,7 +9,7 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$DP_HERE/lib/seal-fixture.sh"
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/seal-fixture.sh" >&2; exit 1; }
 [ -r "$DP_HERE/lib/maker-stop.sh" ] && . "$DP_HERE/lib/maker-stop.sh" \
   || { echo "dispatch-preflight.prelude.sh: cannot load $DP_HERE/lib/maker-stop.sh" >&2; exit 1; }
-. "$DP_HERE/lib/plan-fixture.sh" && . "$DP_HERE/lib/bound-marker.sh" && . "$DP_HERE/lib/roster-row.sh" && . "$DP_HERE/lib/live-answer.sh" \
+. "$DP_HERE/lib/own-pid.sh" && . "$DP_HERE/lib/plan-fixture.sh" && . "$DP_HERE/lib/bound-marker.sh" && . "$DP_HERE/lib/roster-row.sh" && . "$DP_HERE/lib/live-answer.sh" \
   && . "$DP_HERE/lib/swept-marker.sh" || { echo "dispatch-preflight.prelude.sh: cannot load a shared library under $DP_HERE/lib" >&2; exit 1; }
 GATE="${BIONIC_HOOKS_DIR}/dispatch-preflight.sh"
 PROBE_SRC="${BIONIC_HOOKS_DIR}/preflight-probe.sh"
@@ -30,8 +30,7 @@ SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/dispatch-preflight-test.XXXXXX")" && 
   || { echo "dispatch-preflight.prelude.sh: no sandbox under ${TMPDIR:-/tmp}" >&2; exit 1; }
 BG_PIDS=""
 cleanup() {
-  local p
-  for p in $BG_PIDS; do kill -9 "$p" 2>/dev/null; done
+  own_end $BG_PIDS
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT
