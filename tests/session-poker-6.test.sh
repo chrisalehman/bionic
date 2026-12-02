@@ -4,7 +4,9 @@
 
 set -uo pipefail
 
-for l in resolve-roots assert bound-marker roster-row swept-marker live-answer regression-fixture plan-fixture; do . "$(dirname "$0")/lib/$l.sh"; done
+. "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/assert.sh"
+for l in bound-marker roster-row swept-marker live-answer regression-fixture plan-fixture; do . "$(dirname "$0")/lib/$l.sh"; done
 
 # W2_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
