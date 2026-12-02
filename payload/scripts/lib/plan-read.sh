@@ -302,7 +302,7 @@ plan_before_card() {
     n = split(s, a, ","); for (k = 1; k <= n; k++) { t = a[k]; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t ~ /^[A-Za-z0-9._-]+$/ && !seen[t]++) print t } }'
 }
 
-# plan_read_mark <task cell> <name> -> the value of its ` · <name>: <value>` mark, to the next ` · `; 1 with none.
+# plan_read_mark <cell> <mark> -> the mark's value
 plan_read_mark() {
   local v=" ${1:-} "
   case "$v" in *" · ${2:-}: "*) ;; *) return 1 ;; esac
