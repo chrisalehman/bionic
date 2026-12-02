@@ -326,18 +326,17 @@ st_beside() {
 said_as typed "$RST" 'the person asked'; ST_H2="$(s57_commit "$ST_WT" lib/b.sh H2)"; st_beside DUE-8
 ST_H3="$(s57_commit "$ST_WT" lib/c.sh H3)"; printf 'regression-command: bash tests/run.sh\n' > "$RST/.bionic/config.yaml"
 st_beside DUE-9; rm -f "$RST/.bionic/config.yaml"
-# The due line and the verb's refusal ask the gate's reader.
 cp "$PST" "$PST.du"; awk '{ print } /^\| T11 \| 4 \| test/ { print "| T13 | 4 | test | the whole run | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T13.md | — |" }' "$PST.du" > "$PST"
 du_n() { forget_digest "$RST"; poke "$RST" tick; printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: DUE T13 at '; }
 du_add() { cat >> "$(plan_fixture_log "$PST")"; seal_fixture "$PST" "$(plan_fixture_log "$PST")"; }
-expect_eq "DUE-10 AC-9.2 a head past the pass: the whole run is due" "1" "$(du_n)"
-DU_F="$(s57_commit "$ST_WT" lib/d.sh F)"; echo "run/v1|ev=proof|kind=regression|head=$DU_F|evidence=x.log|owed=x.test.sh|at=2026-10-12T11:00:00Z" | du_add
+expect_eq "DUE-10 AC-9.2 head past the pass: run due" "1" "$(du_n)"
+DU_F="$(s57_commit "$ST_WT" lib/d.sh F)"; echo "run/v1|ev=proof|kind=regression|head=$DU_F|evidence=x|owed=x.test.sh|at=2026-10-12T11:00:00Z" | du_add
 DU_C="$(s57_commit "$ST_WT" lib/e.sh C)"
-expect_eq "DUE-11 AC-9.1 a fix is owed: no run is due" "0" "$(du_n)"
+expect_eq "DUE-11 AC-9.1 a fix owed: none due" "0" "$(du_n)"
 printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=x.test.sh|result=green|log=/f|at=2026-10-12T13:55:00Z\nrun/v1|ev=published|row=T9|commit=%s|kind=land|by=w|at=2026-10-12T14:00:00Z\n' "$DU_C" "$DU_C" | du_add
-expect_eq "DUE-12 AC-9.1 a landing greens it, the head is proved: none due" "0" "$(du_n)"
+expect_eq "DUE-12 AC-9.1 landing greens it: none due" "0" "$(du_n)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person --reason 'the person asked'
-expect_eq "DUE-13 AC-9.1 …and the verb refuses that head" "1|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'already proves' && echo yes)"
+expect_eq "DUE-13 AC-9.1 the verb refuses it" "1|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'already proves' && echo yes)"
 cp "$PST.du" "$PST"
 POKE_BOUND="$ST_BOUND_WAS"
 
