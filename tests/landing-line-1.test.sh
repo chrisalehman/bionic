@@ -765,7 +765,9 @@ expect_eq "(n2f) AC-4.2 the verdict carries promised=600 and actual= the gate's 
   "$(ll_field "$N2V" promised) $(ll_field "$N2V" actual) $(printf '%s\n' "$N2V" | grep -qE '\|width=[^|]+\|promised=600\|actual=[0-9]+\|' && echo yes)"
 
 section "§TOO-LONG: a Lands-on command is held to the suite bar as a suite is"
-RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_cost "bash c.test.sh" 700 ); ll_verb "$RL" T1
+ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
+CKEY="$(ky_key '`bash%20c.test.sh`')"
+RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_cost "$CKEY" 700 ); ll_verb "$RL" T1
 expect_eq "(tl1) a command promising 700 s: refused, exit 1, nothing entered the line" "1 too-long 0" "$LL_RC $(printf '%s\n' "$LL_OUT" | awk '/^too-long /{ print $1 }') $(ll_ev "$RL" ready | awk 'END { print NR }')"
 
 section "§BAR-LOAD: the bar is judged at a quiet load, so the verdict is the same at any load now"
@@ -779,10 +781,10 @@ bl_ask() {
       && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
       && { _line_too_long "$2" "$RL" "$RL" "" ""; echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
 }
-bl_cost "bash c.test.sh" 400:1 400:1 700:4
+bl_cost "$CKEY" 400:1 400:1 700:4
 expect_eq "(bl1) a promise of 700 s at load 5 is not over the bar: judged quiet, it is 400 s" "bar=400" "$(bl_ask 5 '`bash%20c.test.sh`')"
 expect_eq "(bl2) …and at load 0 the same, nothing refused" "bar=400" "$(bl_ask 0 '`bash%20c.test.sh`')"
-bl_cost "bash c.test.sh" 1000:1 1000:1 1000:1
+bl_cost "$CKEY" 1000:1 1000:1 1000:1
 expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long \`bash%20c.test.sh\` 1000s — split it|bar=1000" \
   "$(bl_ask 5 '`bash%20c.test.sh`' | paste -sd'|' -)"
 expect_eq "(bl4) …and at load 0, the same line" "too-long \`bash%20c.test.sh\` 1000s — split it|bar=1000" \
@@ -795,7 +797,6 @@ section "§KEY: the bar keys the whole command, the booked history and the landi
 # whole text, so the half has a history of its own, empty at first, and no bar.
 KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; KW="$KH && : done"
 KHE='`'"${KH// /%20}"'`'; KWE='`'"${KW// /%20}"'`'
-ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
 KEYW="$(ky_key "$KWE")"; KEYH="$(ky_key "$KHE")"
 expect_regex "(ky1) the whole's key: its first 40 characters, #, the checksum of the whole" '^: flag-a{33}#[0-9]+$' "$KEYW"
 expect_ne "(ky2) the half's key is not the whole's, though both open with the same 60 characters" "$KEYW" "$KEYH"
@@ -803,8 +804,7 @@ bl_cost "$KEYW" 1000:1 1000:1 1000:1
 expect_eq "(ky3) the whole, with history over the bar, is refused" "too-long $KWE 1000s — split it|bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
 expect_eq "(ky4) …and the half, with no history, has no bar" "bar=0" "$(bl_ask 0 "$KHE" | paste -sd'|' -)"
 ( cd "$RL" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
-KPK="$( cd "$RL" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )"
-expect_true "(ky5) a run of the half by booked.sh is booked under the half's key, which ky4 found empty" test -s "$BIONIC_GATE_DIR/cost/${KPK}%${KEYH//\//%}"
+expect_true "(ky5) a run of the half by booked.sh asks the gate under the half's key" /usr/bin/grep -qsxF "key=$KEYH" "$BIONIC_GATE_DIR"/requests/*
 
 section "§GUARD (ready half): a row that commits .bionic is refused before any landing tree (AC-14.1)"
 RU="$(ll_rworld)"; HU="$(ll_head "$RU")"
