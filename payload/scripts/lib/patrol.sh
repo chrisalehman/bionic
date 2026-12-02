@@ -446,7 +446,6 @@ WATCH_INTERVAL_MAX=1200
 # The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
-# A pass is ended past three intervals or this, the longer: a whole tick has taken six minutes.
 WATCH_PASS_MIN=900
 WATCH_FAILS_WAKE=3
 
@@ -557,7 +556,7 @@ watch_wake_line() {
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
 # (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `owed=` `owed_at=` `owed_n=`; `fails=<failed passes in a row>`. A killed watcher leaves `watching` over a dead pid, read `stopped`.
+# `owed=` `owed_at=` `owed_n=`; `fails=<n>`. A killed watcher leaves `watching` over a dead pid, read `stopped`.
 # The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
@@ -667,7 +666,7 @@ watch_wait() {
   [ "${4:-}" != "$_WR_WAIT" ] || return 0
   _WR_WAIT="${4:-}"; _watch_keep "$1" "$2" "$3"
 }
-# watch_fails <root> <sid> <pid> [+] -> `fails=` one more with +, else none, written when it changes; the count on stdout.
+# watch_fails <root> <sid> <pid> [+] -> `fails=` one more with +, else none; the count.
 watch_fails() {
   local n=''
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1
