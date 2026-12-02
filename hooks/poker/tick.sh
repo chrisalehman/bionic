@@ -392,7 +392,8 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
     !index(runs, " " $3 " ") { w[$1] = 0 }
     END { for (k = 1; k <= n; k++) { a = a "," id[k]; if (w[id[k]]) b = b "," id[k] }
       print n + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
-  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ]; then
+  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ] \
+     && ! tick_width_answered "$SCHED_PLAN" "$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP" "$SCHED_GAP")"; then
     chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
     say "WIDTH ${ids%-} — chain ${chain:-unknown}; waits on a run: ${onrun}; split: ${split:-none}"
   fi
@@ -401,6 +402,20 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
     && last="$(reader_events "$SCHED_PLAN" 2>/dev/null)" && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
   [ "$(printf '%s\n' "$last" | awk -F'|' '$2 == "ev=room" { l = $3 "|" $4 "|" $5 } END { print l }')" = "$cur" ] \
     || RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" || :
+}
+
+# tick_width_key <plan> <step> <free> -> the WIDTH question's key: the waiting rows and their waits, the rows landed and
+# the free room, so a landing, a moved wait or a moved room asks it again.
+tick_width_key() {
+  local a b
+  read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3
+    units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; echo "$3"; } | cksum)"
+  printf '%s-%s' "$a" "$b"
+}
+tick_width_answered() {  # <plan> <key> -> rc 0 when the run's log holds a width event at <key>
+  local ev
+  bionic_need reader.sh reader_events && ev="$(reader_events "$1" 2>/dev/null)" || return 1
+  printf '%s\n' "$ev" | awk -F'|' -v k="key=$2" '$2 == "ev=width" && $3 == k { f = 1 } END { exit !f }'
 }
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
@@ -1968,7 +1983,8 @@ EOF
       case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
       case "$fl" in *'|rest=yes'*) rest=yes ;; esac
       case "$fl" in *'|pr=open'*) pr=open ;; esac
-      line="$(watch_wake_line "$out" "$(watch_told_key "$root" "${CLAUDE_CODE_SESSION_ID:-}")")"
+      line="$(watch_wake_line "$out" "$(watch_told_key "$root" "${CLAUDE_CODE_SESSION_ID:-}")" \
+        "$(watch_room_count "$root" "${CLAUDE_CODE_SESSION_ID:-}" "$out")")"
       [ -n "$line" ] || line="$(watch_person_wake "$out" "$fl")"
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
@@ -1994,6 +2010,24 @@ EOF
     fi
     [ "$rest" = no ] || exit "$WATCH_RC_REST"
     exit "$WATCH_RC_QUIET"
+  }
+
+  # width --why '<reason>' answers the bound run's WIDTH question as it stands: one width event at its key, read at the
+  # room the last pass wrote, after which the tick says no WIDTH until the key moves.
+  poker_verb_width() {
+    local root run plan ev log free key
+    root="$(project_root_or_refuse "$PWD")" || exit 2
+    run="$(session_run "$root" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" || run=""
+    plan="${run#bound-open }"
+    [ "$plan" != "$run" ] || { die "REFUSED — no open run is bound to this session, so no WIDTH question stands; nothing was written."; exit 1; }
+    bionic_need reader.sh reader_log && bionic_need log.sh log_append && ev="$(reader_events "$plan" 2>/dev/null)" \
+      && log="$(reader_log "$plan" 2>/dev/null)" || { die "REFUSED — the run's log of $plan cannot be read; nothing was written."; exit 2; }
+    free="$(printf '%s\n' "$ev" | awk -F'|' '$2 == "ev=room" { f = substr($3, 6) } END { print f }')"
+    [ -n "$free" ] || { die "REFUSED — no pass has read the room yet, so the question has no key; nothing was written. Run it again after the watch's next pass."; exit 1; }
+    key="$(tick_width_key "$plan" "$(fill_step_token "$plan")" "$free")"
+    RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" || { die "REFUSED — the width event could not be appended to $log; nothing was written."; exit 2; }
+    say "width — answered at $key: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
+    exit 0
   }
 
   # ---------------------------------------------------------------- the look a pass keeps over a still run
