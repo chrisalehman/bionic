@@ -6,7 +6,7 @@
 #   ready     row name commit branch tree suites debt sid [until] [carrier=<pid>:<start>, a hand landing's]
 #   candidate row base commit tree
 #   batch     id rows base commit tree
-#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (`_line_verdict_put`)
+#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe reused]   (`_line_verdict_put`)
 #   drain     state [why] [row on req]
 #   standing  head suite lines log cause against   (`_line_cause`)
 #   returned  row why detail log
@@ -1648,7 +1648,7 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # rc ends every row left.
 _line_carry() {  # <plan> <rec> <root> <again>
   local plan="$1" rec="$2" root="$3" again="$4" head all row com cand cbase sui br tr base bbase rows
-  local top ttr suites debt c rc s said cands held=""
+  local top ttr suites debt c rc s said cands held="" rr rl ra
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under
   _line_lease_open "${_LINE_BATCH%%$'\t'*}" || return 2
   while :; do
@@ -1708,7 +1708,12 @@ LINE_ALL
     _line_drain_init
     for s in $(printf '%s\n' "$suites" | tr ',' ' '); do
       [ "$s" != none ] || break
-      ! _line_proved "$rec" "$s" "$cand" >/dev/null || continue
+      # Proved at another commit of this tree: a verdict at the candidate rests on that one's run.
+      if c="$(_line_proved "$rec" "$s" "$cand" full)"; then
+        IFS=$'\t' read -r c rr rl ra <<< "$c"
+        [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$top" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
+        continue
+      fi
       # A suite the row removes is recorded `absent`.
       if _line_removed "$root" "$bbase" "$cand" "$s"; then
         _line_verdict_put "$plan" "$top" "$cand" "$s" absent - >/dev/null
@@ -2147,13 +2152,18 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
 # A green proves only when the gate admitted its run (admitted= an epoch), or it is a whole run's (kind=regression) or
 # an older line with no admitted=. Every reader of a green reads it here, so a person's word proves nothing.
 _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
-# Proved: the latest green, red or absent verdict at <commit>, of any row, is a proving green or absent.
-_line_proved() {  # <rec> <suite> <commit> -> the commit, when proved
+# Proved: the latest green, red or absent verdict of any row at <commit> or at a commit of its tree (a verdict's tree=)
+# is a proving green or absent. Verdicts alone are read: only the landing writes them, so a writer's run proves nothing.
+# Prints the commit that verdict names; `full` adds its result, log and admitted=, tab-separated.
+_line_proved() {  # <rec> <suite> <commit> [full] -> the commit of the verdict it rests on, when proved
+  local t
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
-  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
-    line_ev() == "verdict" && line_kv("commit") == c && line_kv("suite") == s {
-      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") ok = (v == "absent" || line_green()) }
-    END { if (!ok) exit 1; print c }' 2>/dev/null
+  t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
+  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
+    line_ev() == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s {
+      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green())
+        o = line_kv("commit") (f == "" ? "" : "\t" v "\t" line_kv("log") "\t" line_kv("admitted")) } }
+    END { if (!ok) exit 1; print o }' 2>/dev/null
 }
 
 # The logs of `none` verdicts since the entry was last published, returned or stalled: not since its latest `ready`,
@@ -2529,11 +2539,13 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
 }
 # THE VERDICT LINE: admitted= the admission instant, width= the landing's width at the start, promised= and actual=
 # the gate's promise and measure, each `-` with no run behind it; asked= and behind= on a run the drain asked room for;
-# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack.
+# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack; reused= the commit whose verdict of the
+# same tree it rests on, with that run's log and admission.
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
     ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \
-    ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID" "tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"}
+    ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID" "tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"} \
+    ${LINE_REUSED:+"reused=$LINE_REUSED"}
 }
 # THE PASS'S SUITES, in the order named: _LINE_DS the suite, _LINE_DP the pid (empty until started, `-` for a red
 # judged from its log), _LINE_DR result file, _LINE_DL log, _LINE_DW width, _LINE_DA and _LINE_DB its ask's first

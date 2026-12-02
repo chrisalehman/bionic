@@ -1283,7 +1283,52 @@ expect_contains "(hl1b) …the landing record holds its green verdict for a.test
 expect_eq "(hl2) after the landing the judge owes b.test.sh alone, the landing having closed a.test.sh" \
   "owed b.test.sh" "$(hl_lib proof_state "$HLP" "$HL" | tr '\t' ' ')"
 
-section "§LOG: ready writes its acts to the run's log, and no landing record; a part is no landing"
+section "§REUSE: a suite green at a tree is not run again at a new commit of that tree (AC-8.1 to AC-8.3, AC-13.3)"
+# fails-when: the skip reads a writer's run line (ru1); is keyed by the row, so a one-byte red lands (ru2); asks for the
+# candidate's commit, so the proved tree runs again (ru3); writes no reused= (ru4); the report counts none (ru5).
+# THE WORLD. T1 lands on a.test.sh, which appends the commit it runs at to a marker file and fails while F=1, and on
+# b.test.sh, green once a file outside the tree is made. The writer's green run of a at T1's tree is in the run's log.
+RU="$(ll_world)"; RUP="$(ll_plan "$RU")"; RUT="$RU/.worktrees/T1"; RUH="$(ll_head "$RU")"; RUM="$LL_SIG/ru-a.runs"
+printf 'head=%s dirty=0\nGating: 2 passed, 0 failed\nrc=0\n' "$RUH" > "$RU/.bionic/docs/record/wave-x/whole.log"
+hl_lib proof_event "$RUP" kind=regression "head=$RUH" evidence=record/wave-x/whole.log
+ll_launch "$RU" T1 'a, b.test.sh'
+ll_commit_suite "$RU" T1 a 'F=0
+git rev-parse HEAD >> "$LL_SIG/ru-a.runs"; [ "$F" = 0 ] || echo "FAIL: a planted red"
+echo; echo "a.test.sh: $((1 - F))/1 passed, $F failed  sections=1 setup=0"; exit "$F"'
+ll_commit_suite "$RU" T1 b 'if [ -e "$LL_SIG/ru-b.ok" ]; then echo; echo "b.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"; exit 0; fi
+echo "FAIL: b waits for its file"; echo; echo "b.test.sh: 0/1 passed, 1 failed  sections=1 setup=0"; exit 1'
+RUX="$(git -C "$RUT" rev-parse 'HEAD^{tree}')"
+line_run_event "$(ll_log "$RU")" "log=$RUT/a.log" "head=$(git -C "$RUT" rev-parse HEAD)" dirty=0 rc=0 suite=a.test.sh "tree=$RUX" admitted=1000 starter=wx-T1 >/dev/null
+ru_v() { ll_ev "$RU" verdict | awk -F'|' -v c="commit=$1" -v s="suite=$2" '$4 == c && $5 == s' | tail -n 1; }
+ll_verb "$RU" T1; RUK1="$(ll_last_cand "$RU" T1)"
+expect_eq "(ru1-pre) the writer's green run of a at the candidate's tree stands in the log, and b's red returns T1" \
+  "1|$RUX|1" "$(ll_ev "$RU" run | grep -c "|rc=0|suite=a.test.sh|tree=$RUX|")|$(git -C "$RU" rev-parse "$RUK1^{tree}")|$LL_RC"
+expect_eq "(ru1) the landing ran a itself: one marker line at its candidate, its green verdict naming no reuse" \
+  "$RUK1|green|" "$(paste -sd' ' "$RUM" 2>/dev/null)|$(ll_field "$(ru_v "$RUK1" a.test.sh)" result)|$(ll_field "$(ru_v "$RUK1" a.test.sh)" reused)"
+sed 's/^F=0$/F=1/' "$RUT/tests/a.test.sh" > "$WORLD_ROOT/ru-a1" && cat "$WORLD_ROOT/ru-a1" > "$RUT/tests/a.test.sh"
+touch "$LL_SIG/ru-b.ok"; git -C "$RUT" commit -qam "T1: a fails"
+ll_verb "$RU" T1; RUK2="$(ll_last_cand "$RU" T1)"
+expect_eq "(ru2) a one-byte change that reddens a after its green: a runs again at its candidate, RED, nothing published" \
+  "1|$RUK1 $RUK2|RED T1 a.test.sh|$RUH" \
+  "$(cmp -l <(git -C "$RUT" show HEAD~1:tests/a.test.sh) <(git -C "$RUT" show HEAD:tests/a.test.sh) | wc -l | tr -d ' ')|$(uniq "$RUM" | paste -sd' ' -)|$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-3)|$(ll_head "$RU")"
+RUN2="$(paste -sd' ' "$RUM")"; git -C "$RUT" revert --no-edit HEAD >/dev/null
+ll_verb "$RU" T1; RUK3="$(ll_last_cand "$RU" T1)"
+expect_eq "(ru3-pre) the revert lands T1 on a new commit of the first candidate's tree" "0|$RUK3|$RUX|new" \
+  "$LL_RC|$(ll_head "$RU")|$(git -C "$RU" rev-parse "$RUK3^{tree}")|$([ "$RUK3" != "$RUK1" ] && echo new)"
+expect_eq "(ru3) a is not run at it: the marker holds the lines it held before this ready, none at the candidate" \
+  "$RUN2|0" "$(paste -sd' ' "$RUM")|$(grep -c "^$RUK3\$" "$RUM")"
+RUVA="$(ru_v "$RUK3" a.test.sh)"; RUVB="$(ru_v "$RUK3" b.test.sh)"
+expect_eq "(ru4) the candidate holds a green verdict of a resting on the first, with that run's log, and b's own run" \
+  "green|$RUK1|$(ll_field "$(ru_v "$RUK1" a.test.sh)" log)|green|" \
+  "$(ll_field "$RUVA" result)|$(ll_field "$RUVA" reused)|$(ll_field "$RUVA" log)|$(ll_field "$RUVB" result)|$(ll_field "$RUVB" reused)"
+expect_eq "(ru4) …and the head's proof lists the landing green on both suites" "landing $RUK3 row=T1 suites=a.test.sh,b.test.sh green" \
+  "$(bash "$REPO/payload/scripts/reader.sh" "$RUP" head-proof 2>/dev/null | grep "^landing $RUK3 ")"
+RUR="$( cd "$RU" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
+  bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report "$RUP" 2>/dev/null | grep '^landings: ')"
+expect_eq "(ru5) the landing report counts one landing and the one reused verdict" "1|1" \
+  "$(printf '%s\n' "$RUR" | sed -n 's/^landings: queue=\([0-9]*\) .*/\1/p')|$(printf '%s\n' "$RUR" | sed -n 's/.* reused=\([0-9]*\) .*/\1/p')"
+
+section "§LOG:ready writes its acts to the run's log, and no landing record; a part is no landing"
 # fails-when: §READY leaves no ready of T1 in run.log or a second file of events beside it; a row-less part reads as a landing.
 expect_eq "(lg1) the run's log holds T1's ready event, and of the record's files run.log alone holds event lines" "T1|run.log" \
   "$(awk -F'|' '$1 == "run/v1" && $2 == "ev=ready" { print substr($3, 5); exit }' "$(ll_log "$RR")" 2>/dev/null)|$(cd "$RR/.bionic/docs/record/wave-x" 2>/dev/null && /usr/bin/grep -lE '^(line|owed|run)/v1[|]' -- * 2>/dev/null | paste -sd' ' -)"
