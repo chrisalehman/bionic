@@ -64,6 +64,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 GATE="$REPO_ROOT/payload/scripts/lib/gate.sh"
@@ -72,10 +73,11 @@ unset BIONIC_SLOT_HELD BIONIC_SLOT_PLACE BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIO
   BIONIC_GATE_POLL BIONIC_PROBE_PROC GIT_DIR GIT_WORK_TREE
 
 BG=""
-kill_tree() {
-  local c
-  for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
-  kill -KILL "$1" 2>/dev/null
+kill_tree() {  # <pid | record> — a record is ended only while its pid is still that process
+  local c p="${1%%:*}"
+  case "$1" in *:*) [ "$(own_pid "$p")" = "$1" ] || return 0 ;; esac
+  for c in $(pgrep -P "$p" 2>/dev/null); do kill_tree "$c"; done
+  kill -KILL "$p" 2>/dev/null
 }
 cleanup() {
   local p
@@ -156,7 +158,7 @@ fresh() {  # <name> — a row of its own: asker directory, gate store, share 80,
 }
 ask_bg() {  # <name> <kind> <key> <within> — an asker in the background (HOLD/CHILD/WORK pass)
   bash "$WORLD_ROOT/asker.sh" "$D" "$@" >/dev/null 2>&1 &
-  BG="$BG $!"
+  BG="$BG $(own_pid $!)"
 }
 reap() {  # the last row's askers that still poll or hold: killed, so no row feeds the next
   local p
@@ -895,7 +897,7 @@ _gate_unlock; : > "$d/$n.done"
 LOCKER
 lock_hold() {
   bash "$WORLD_ROOT/locker.sh" "$D" "$1" >/dev/null 2>&1 &
-  BG="$BG $!"
+  BG="$BG $(own_pid $!)"
   wait_for 20 has "$1.held"
 }
 ca_missed() { has "$1.rc" || grep -q 'lock was not had in its bound' "$D/$1.err" 2>/dev/null; }

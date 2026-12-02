@@ -39,6 +39,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
 HOOK="${BIONIC_STOP_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
@@ -1115,7 +1116,8 @@ RN_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 RN_HOME="$(cd "$(mktemp -d)" && pwd -P)"
 rn_since() { local s; s="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null)"; set -- $s; printf '%s' "$*"; }
 sleep 3600 & RN_LIVE=$!
-trap 'kill "$RN_LIVE" 2>/dev/null' EXIT
+RN_REC="$(own_pid $RN_LIVE)"
+trap 'own_end -TERM "$RN_REC"' EXIT
 ( exit 0 ) & RN_DEAD=$!; wait "$RN_DEAD" 2>/dev/null
 RN_LIVE_START="$(rn_since "$RN_LIVE")"
 expect_nonempty "RUN0 meta: the live fixture process has a start to record" "$RN_LIVE_START"
