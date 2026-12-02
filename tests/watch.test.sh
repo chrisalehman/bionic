@@ -462,12 +462,14 @@ wh_wait() {
   WH_OUT="$(cat "$TMPROOT/wh.out")"; WH_ERR="$(cat "$TMPROOT/wh.err")"
 }
 wh_kill() { kill "$WH_PID" 2>/dev/null; wait "$WH_PID" 2>/dev/null; sleep 1; }
-# wh_passes <repo> <n> -> WH_SEEN: how many of <n> planted digests a pass rewrote while the hook stayed up
+# wh_passes <repo> <n> -> WH_SEEN: how many of <n> planted digests a pass rewrote while the hook stayed up. A plant keeps
+# `change=`, so it owes no RECONCILE the run did not.
 wh_passes() {
-  local repo="$1" n="$2" k i
+  local repo="$1" n="$2" k i c
   WH_SEEN=0
   for k in $(seq 1 "$n"); do
-    wp_old_stamp "$repo"; i=0
+    c="$(grep '^change=' "$(digest_of "$repo")" 2>/dev/null)"; wp_old_stamp "$repo"; i=0
+    [ -z "$c" ] || echo "$c" >> "$(digest_of "$repo")"
     while [ "$(wp_stamp_at "$repo")" = "2000-01-01T00:00:00Z" ] && [ "$i" -lt $(( WH_BOUND * 10 )) ]; do
       sleep 0.1; i=$((i + 1))
     done
@@ -510,7 +512,8 @@ expect_eq "HW1.d the watch record says resting, because the wake ended it and th
 
 section "§OWED: the same owed key wakes again at a gap from its last wake on the record, doubled per wake; a new key at once; no wake inside two seconds, nor from one the record does not name"
 # fails-when: the gap kept by the watcher, not the record, so the next watcher wakes at once (OW2); the key told once,
-# so it never wakes again (OW3); the gap not doubled (OW4); a new key held to the gap (OW6); the floor removed (OW7).
+# so it never wakes again (OW3); the gap not doubled (OW4); a new key held to the gap (OW6); the floor removed (OW7);
+# the gap keyed on the lead (OW9, OW11); an act no pass names kept (OW12, OW13).
 ow_at() {  # <seconds ago> -> the record's last wake moved back: the clock the gap reads
   sed "s/^owed_at=.*/owed_at=$(( $(date +%s) - $1 ))/" "$(wh_rec "$RHW")" > "$TMPROOT/ow.rec" && cat "$TMPROOT/ow.rec" > "$(wh_rec "$RHW")"
 }
@@ -531,6 +534,16 @@ expect_eq "OW5 past two intervals it wakes, its count three" "$WP_WAKE|FILL:T3|3
 ow_at 0; gate_line w99-T9 leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
 wh_start "$RHW" Stop; wh_wait
 expect_eq "OW6 inside the gap a new key wakes at once, its count one" "$WP_WAKE|GATE:leaves-the-machine|1" "$(ow_n)"
+ow_seq() {  # <line>... -> watch_owed's rc over each, one watcher, interval 600
+  rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"
+  bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
+    for x; do watch_owed "$R" o $$ "$x" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
+}
+OW_A='bionic watch: NOTIFY T5 - x'; OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_A; also FILL T7" "$OW_A" "$OW_A; also FILL T7")"
+expect_eq "OW9 the lead wakes, then holds in its gap, and a new act behind it wakes at once" "010" "${OW_S:0:3}"
+expect_eq "OW10 …the lead alone again, still in its gap, does not wake" "1" "${OW_S:3:1}"
+expect_eq "OW11 …the act it no longer names is settled, so owed again it wakes at once" "0" "${OW_S:4:1}"
+expect_eq "OW12 a pass naming nothing settles every act: the same act wakes at once" "010" "$(ow_seq "$OW_A" "" "$OW_A")"
 OW_H="$TMPROOT/ow/hooks"; mkdir -p "$OW_H"; ln -s "$WP_LIB/.." "$OW_H/../scripts"; ln -s "$WH_HOOK" "$OW_H/watch.sh"
 # The stub pass: OW_LOG logs a pass that hangs; OW_REC gives the record to another pid.
 cat > "$OW_H/session-poker.sh" <<'EOF'
@@ -538,6 +551,7 @@ cat > "$OW_H/session-poker.sh" <<'EOF'
 [ "$1" = tick ] || { echo 1; exit 0; }
 [ -z "${OW_LOG:-}" ] || { echo x >> "$OW_LOG"; sleep 6; exit 0; }
 [ -z "${OW_REC:-}" ] || printf 'state=watching\npid=1\n' > "$OW_REC"
+[ -z "${OW_Q:-}" ] || exit 0
 echo "bionic watch: FILL T3 - x"; exit 2
 EOF
 ow_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
@@ -547,6 +561,9 @@ expect_eq "OW7 a watcher whose pass wakes at once (a stub pass) exits with the w
 expect_true "OW7.a …no sooner than two seconds after it started ($OW_T ms)" test "$OW_T" -ge 2000
 WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop OW_REC="$(wh_rec "$RFL")"; wh_wait
 expect_eq "OW8 the same wake, the record naming another watcher: exit 0, silent" "0|" "$WH_RC|$WH_OUT$WH_ERR"
+printf 'state=resting\nowed=FILL:T3\nowed_at=%s\nowed_n=1\n' "$(date +%s)" > "$(wh_rec "$RFL")"; OW_O="$(wh_field "$RFL" owed)"
+WH_HOOK="$OW_H/watch.sh" wh_start "$RFL" Stop OW_Q=1; wh_wait 3
+expect_eq "OW13 the watcher's quiet pass settles the record's act" "FILL:T3|124|" "$OW_O|$WH_RC|$(wh_field "$RFL" owed)"; wh_kill
 
 section "§HUNG: a pass past its limit is ended and counted, and the watcher goes on; a signal rests it killed"
 RHG="$(make_repo wh-hung)"; WH_HUNG="$TMPROOT/hung.log"
