@@ -8,6 +8,159 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.6.0 — 2026-12-02
+
+This release keeps a run moving while you are away. When the run owes an act, such as a row ready to start, a landing
+to mark or a writer gone quiet, the session is woken and woken again at a lengthening gap until the act is taken. That
+holds after a turn dies on a failed request too. If the loop that wakes it is gone, one message goes to your phone. The
+plan card shows how wide a plan runs and refuses a row that waits on a whole run without saying why, and when room sits
+unused while rows wait, the loop asks the orchestrator about it. Rules that refused correct work now read what they rule
+on: a push from a feature-branch tree, a long command split in two, a path set earlier in the same call, a flat plan at
+the close, the resume line, a test's name. A suite's result is not earned twice on the same tree, and the release check
+runs before the suites. The code that migrated a machine installed before bionic was a plugin is gone, which repays the
+size loan 2.5.0 took. Each size budget now counts one kind of text, and grows only by what the person approves on the
+plan.
+
+It is not finished. Four kinds of wake are still named by one pass only, so a wake of theirs whose turn dies is not sent
+again. The witness phones a false alarm when a watcher is ended by a signal, and when a woken turn runs longer than ten
+minutes. The plan card sets its peak width against a declared writer count, not the machine's room. The loop was walked
+live only through turns that died, never through one that succeeded. This run was driven by the installed 2.5.0, so the
+new loop and the new landing line are proved by their suites and a walk, not by the run that built them. Of the 59
+criteria, the auditor confirmed 54 at `14890f45`, refuted 3 (AC-1.1, AC-2.2 and AC-18.1) and could not verify 2
+(AC-11.1 and AC-14.2). <!-- T45 GAP: the person's ruling on the refuted criteria (D50, round 3) is unanswered at this draft; state it here when it comes, and AC-14.2 as read at the release head. -->
+
+**The four numbers the release steers by** (D3). Each is read at `88c20e69` from the run's log, by
+`landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands with its number.
+
+| target | measured | verdict |
+|---|---|---|
+| one stop on the unattended half | 11 | missed by 10 |
+| median ready to landed under 15 minutes | 14.8 min over 56 landings (p75 42.5, widest T23 at 106.7) | met, by 0.2 min |
+| the planned whole runs, and at most one unplanned | 3 planned, 0 unplanned, 0 without a result | met as counted |
+| no row ready with room and nothing started | not measured: the log holds no room event | not measured |
+
+- **The stops.** All eleven are decisions put to the person after the plan was approved. The room for the tests was put
+  twice (D45). The split of three suites too long for the landing's bar was put twice (D46). The new log types (D47), the
+  turn end's slowness (D48) and its test room (D49) were put once each. Whether the criteria the reviews refuted are fixed
+  or waived was put three times (D50).
+- **The median.** It met its target by 0.2 minutes. The widest row, 106.7 minutes from ready to landed, waited on the
+  release check's refusal of a log type the judge did not yet rule.
+- **The whole runs.** The scorecard counts three planned rows, each answered once. Five whole runs were started. The
+  first after the cuts ended when the head moved under it, and left no log. Its second run found two suites red. The
+  run after the build was then run twice at the same head, once as its row and once as the regression proof, about 22
+  minutes spent twice. The run after the fixes was green.
+- **The room.** This release's tick writes a room event, and the situation report counts narrow minutes from it. The
+  installed 2.5.0 drove this run and writes none, so the number cannot be read for this release. The nearest figure is
+  389 minutes ready and unstarted, which does not ask whether there was room.
+
+**The sizes.** Before is `v2.5.0` (`83a87350`). After is the settled head, counted by
+`bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment tools`: `2626912 2608145
+1921298 686847 0` before, `2626902 2548781 1877570 671211 0` at the removal's last landing (`dbbb2247`), and `2657905
+2580951 1902621 678330 23356` after.
+
+| what | before | after | target | delta |
+|---|---|---|---|---|
+| executable code | 1,921,298 | 1,902,621 | at most 1,901,653 once the removal lands; no larger than before at the end | −18,677; met both: 1,877,570 after the removal, −43,728 |
+| tests | 2,626,912 | 2,657,905 | 2,626,912 plus the 31,000 the person approved | +30,993, 7 under the ceiling |
+| workshop (`tools/`) | 0 | 23,356 | 0 plus the 23,356 the plan states for the move | +23,356, at the ceiling |
+| comments | 686,847 (0.357 of executable) | 678,330 (0.357 of executable) | a third of executable, 634,207 | −8,517; missed by 44,123 |
+| the whole run | 1,155 s, 76 suites | 1,464 s, 80 suites | none in this release | +309 s |
+
+The tests grew by 30,993 characters even after 23,540 moved out to the workshop, so the proof grew by about 54,500. The
+plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates,
+and the person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
+(D49). The executable code fell after the removal, then grew back by 25,051 as the rows landed, and ends 18,677 under
+2.5.0 with no room named. The whole run was not a target of this release. It is slower than 2.5.0's at its settled head,
+on four more suites.
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The watcher is now also registered on the dead turn,
+  the session start and an agent's end, and a session reads its hooks when it starts.
+- **If this machine was installed before bionic was a plugin and has not run setup since,** this release no longer
+  migrates it. The doctor prints one line naming the shell startup file that still holds the retired block: install
+  2.5.0 and run its setup once, or delete the block by hand.
+- **A plan whose build row waits on a whole run must say why.** Write `· waits-run: <reason>` in the row's task cell, or
+  the plan card refuses to draw and names the row.
+- **A plan states the tests and workshop text it adds.** A row's task cell may carry `· tests-adds:`, `· tests-removes:`,
+  `· tools-adds:` and `· tools-removes:`. The plan card sums each kind, and the release check holds each at the last
+  release's count plus the net the approved plan states.
+- **`release-check.sh --count` prints five numbers,** the workshop's last. The landing report's runs line gains
+  `reused=<n>`. A script that splits either by position sees one field more.
+- **New verbs.** `session-poker.sh width --why '<reason>'` answers the width question until a row lands, a wait moves or
+  the room changes. `task-add --ruled '<words>'` births a fourth fix on one file when the person has ruled it. A row may
+  declare a check owed before the release card with `· before-card: <name>`.
+- **The landing's time bar starts again.** It keys a command by its first 40 characters and the checksum of the whole,
+  so history kept under the old key no longer matches, once.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**One loop owns what is owed** (`adr-098`).
+- Run by the watcher, the tick prints every owed line whether or not its print changed, and a landing is a kind of its
+  own. It amends ADR-080's decision 3.
+- Each owed act is kept in the watch record with the time of its last wake and a count. The same act wakes again at the
+  interval doubled per wake, to 60 minutes at most, and a new act wakes at once. The composer hands the watcher each
+  act's key whole, beside the line it shows a person.
+- A landing, a return, a refused landing and a start without its checks stay owed until the orchestrator's own tick
+  has told them. A pass reads what the orchestrator was told and adds nothing to it.
+- The watcher starts on the turn end, the dead turn, the session start and an agent's end. A start that finds a live
+  watcher exits. No wake comes sooner than two seconds after the claim.
+- Each pass is a child with a limit. A failed pass is counted and the watcher goes on; the third failure in a row wakes
+  once as `FAILED`. A watcher ended by a signal rests as `killed`, and any hook that finds a record naming a dead watcher
+  rewrites it as `lost`.
+- The watcher leaves a witness that outlives it by ten minutes. It sends one message to the phone when no watcher claims
+  the record after a wake, or when the watcher is gone with no rest. It cannot wake the session and starts nothing.
+- The phone carries only asks that wait on the person, and a repeat only when the ask holds work.
+
+**Work never waits for a check** (`adr-099`).
+- One function reports a plan's width: the longest chain, the peak, the mean, each narrow stretch with the rows that hold
+  it, and each edge's class. The plan card prints it, and refuses a build row that waits on a whole run with no reason.
+- The fill reads the machine's room when no row is ready. With room, rows waiting and none ready, the tick prints a
+  `WIDTH` line, and from the second such pass the loop wakes the orchestrator with the chain, the rows that wait only on a
+  whole run and a row large enough to split.
+- An answer given with `width --why` quiets the question until its facts change. The report never calls an edge
+  removable.
+- The situation report and the scorecard count the narrow minutes and the whole runs, planned and unplanned.
+
+**A rule judges its subject** (`adr-100`).
+- The push wall reads the branch of the tree the push runs in, and its refusal names a push it admits.
+- One key serves the landing's time bar and the booked history: a readable prefix and the checksum of the whole command.
+- The farm-out wall reads each segment with the assignments before it, takes a path it cannot resolve for no suite, and
+  offers a timeout only where one admits the call.
+- The close archives a flat task-scale plan by its own name.
+- Session start prints the resume line with the tool's own path, and the line runs from any folder.
+- A regression birth keeps the test's name as written.
+- A row's birth is a recorded fact. A refused birth writes an `unborn` event with its reason, the scheduler leaves the
+  row out, and the tick names it.
+
+**Proof is earned once** (`adr-101`).
+- The landing skips a suite whose green verdict stands at the candidate's tree, and says so with `reused=`. The landing
+  stays independent: a writer's own run is never its proof.
+- The tick's due line and the verb's refusal ask the reader the step advance asks.
+- The landing renders the release numbers and runs the release check before the first suite.
+- A birth or a ready that writes what a running whole run reads prints `VOID` with the verb that stops the run.
+
+**A budget counts its own kind** (`adr-102`).
+- The product, the proof and the workshop are counted apart, each held at the last release's count plus the net the
+  approved plan states. The three measuring tools moved to `tools/`.
+- The release check refuses a function defined in the tests that no line calls, and names it.
+
+**The removal and the gates' tests.** The code that migrated and cleaned up a pre-plugin install is gone from the
+remover, setup, the doctor and the libraries, about 43,700 characters of executable code. 39 test helpers no line called
+were cut. The database wall, the release check's version pair and executable ceiling, and the dispatch wall's refusal of
+an unapproved plan have their first tests. The release check renders the head's pages with its own renderer and refuses
+a page that differs from its render. One test helper ends a saved process, checking that it is still the one saved.
+
+**Smaller fixes.** The turn end reads the run's facts once, where it read and summed the log about 21 times, so a turn end
+on a copy of this run fell from about 4.5 s to about 1.9 s. Three suites over the landing's bar were split. A rendered
+Known limits keeps the written section whole and adds only the deferred sentences it lacks. The release card lists the
+checks owed before it, each as run with its result or not run. The turn end's ledger leaves out a whole-run row whose run is
+in flight.
+
+<!-- T45 GAP: ### Known limits — rendered by the orchestrator's known-limits-part from the plan's deferrals; not typed here. -->
+
+<!-- T45 GAP: ### The landing numbers — `session-poker.sh release-note` pasted whole at the settled head; not typed here. -->
+
 ## 2.5.0 — 2026-12-01
 
 This release makes the plan schedule its whole runs, so the tool starts none on its own. A run changed outside the tool is
