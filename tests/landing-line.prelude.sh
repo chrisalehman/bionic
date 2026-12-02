@@ -16,11 +16,7 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 
 ll_cleanup() {
-  local p
   [ -n "${WORLD_ROOT:-}" ] || return 0
-  for p in "$WORLD_ROOT"/lw.*/repo.*/.bionic/docs/record/wave-x/line/drain.log.pid; do
-    [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null
-  done
   [ -f "$WORLD_ROOT/pids" ] || return 0
   own_end -TERM $(cat "$WORLD_ROOT/pids")
 }
@@ -135,7 +131,9 @@ ll_block_body() {
 ll_drain_log() { carry_log "$(ll_log "$1")"; }
 ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }
 ll_answer() {
-  carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; local rc=$?
+  local rc d="$(ll_drainer "$1")"
+  [ -z "$d" ] || printf '%s\n' "$(own_pid "$d")" >> "$WORLD_ROOT/pids"
+  carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; rc=$?
   LL_OUT="$CARRY_OUT"; LL_RC="$CARRY_RC"; return "$rc"
 }
 ll_verb() {

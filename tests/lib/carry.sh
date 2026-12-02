@@ -1,5 +1,6 @@
 # tests/lib/carry.sh — the wait for the line's carry, which every driver of `ready` reads a landing through. The
 
+declare -F own_pid >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/own-pid.sh" || return 1
 carry_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <run log> -> the line's drain log beside it
 carry_at() { if [ -f "$1" ]; then wc -c < "$1" | tr -d ' '; else echo 0; fi; }   # <drain log> -> its length now
 
@@ -26,10 +27,11 @@ carry_answer() {
 # carry_call <drain log> <tenths> <command…> -> the command's words and code, then its carry's; a carry that did not
 # end in time prints UNCARRIED, stops the drainer and exits 75.
 carry_call() {
-  local log="$1" n="$2" from out rc
+  local log="$1" n="$2" from out rc drainer
   shift 2
   from="$(carry_at "$log")"
   out="$("$@" 2>&1)"; rc=$?
+  [ ! -f "$log.pid" ] || drainer="$(own_pid "$(cat "$log.pid")")"
   printf '%s\n' "$out"
   if carry_answer "$log" "" "$from" "$out" "$rc" "$n"; then
     [ "$CARRY_OUT" = "$out" ] || printf '%s\n' "$CARRY_OUT"
@@ -37,6 +39,6 @@ carry_call() {
   fi
   printf 'UNCARRIED %s — no carry of it ended in %ss; the line'"'"'s words are in %s\n' \
     "$(printf '%s\n' "$out" | sed -n 's/^QUEUED \([^ ]*\) .*/\1/p' | head -1)" "$((n / 10))" "$log"
-  [ ! -f "$log.pid" ] || kill "$(cat "$log.pid")" 2>/dev/null
+  own_end -TERM "$drainer"
   return 75
 }

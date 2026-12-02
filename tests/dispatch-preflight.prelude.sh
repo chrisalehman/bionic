@@ -28,9 +28,7 @@ scaffold_block() {
 # would remove it: the sandbox is made, or the suite stops.
 SANDBOX="$(d="$(mktemp -d "${TMPDIR:-/tmp}/dispatch-preflight-test.XXXXXX")" && cd "$d" && pwd)" \
   || { echo "dispatch-preflight.prelude.sh: no sandbox under ${TMPDIR:-/tmp}" >&2; exit 1; }
-BG_PIDS=""
 cleanup() {
-  own_end $BG_PIDS
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT
