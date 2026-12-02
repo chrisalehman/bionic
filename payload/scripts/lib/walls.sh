@@ -159,7 +159,7 @@ wall_protect_main() {  # <event> -> 0 nothing · 2 block
 
 # A segment is a push only when git is argv[0] and push is the subcommand; git_argv_expand adds the segments
 # of sh -c and eval strings.
-local IS_PUSH=0 segment rest dest CURRENT_BRANCH _tree _EG_CWD _EG_CWD_SRC _EG_MOVING
+local IS_PUSH=0 segment rest dest CURRENT_BRANCH _why _tree _EG_CWD _EG_CWD_SRC _EG_MOVING
 
 _wall_mentions_git "$COMMAND" || return 0
 
@@ -195,21 +195,15 @@ if [ "$IS_PUSH" -eq 0 ]; then
   return 0
 fi
 
-# Block 3: any push from a tree on main or master. The branch is read in the tree the push runs in, as
-# _eg_git_cwd places it; a place it cannot settle, or one that is no directory, is refused.
+# Block 3: a push from a tree on main or master, the tree as _eg_git_cwd places it; an unsure place is refused.
 _eg_git_cwd push
-_tree="${_EG_CWD:-${BIONIC_CWD:-$PWD}}"
-if [ "$_EG_CWD_SRC" = moving ] || [ ! -d "$_tree" ]; then
-  fold_block exit2 push "where this push runs is unsure" "git -C <tree> push origin <branch>" \
-    "The wall cannot read which tree \"${_EG_MOVING:-$_tree}\" leaves the push in. Push from a tree on its own branch: git -C <tree> push origin <branch>."
-  return 2
-fi
-CURRENT_BRANCH=$(git -C "$_tree" symbolic-ref --short HEAD 2>/dev/null || echo "")
-if [ -n "$CURRENT_BRANCH" ] && git_branch_protected "$CURRENT_BRANCH"; then
-  fold_block exit2 push "this push runs on a protected branch" "git -C <tree> push origin <branch>" \
-    "The tree $_tree is on \"$CURRENT_BRANCH\". Push from a tree on its own branch: git -C <tree> push origin <branch>, or by hand from your own terminal."
-  return 2
-fi
+_tree="${_EG_CWD:-${BIONIC_CWD:-$PWD}}"; _why=""
+if [ "$_EG_CWD_SRC" = moving ] || [ ! -d "$_tree" ]; then _why="where this push runs is unsure"
+else CURRENT_BRANCH=$(git -C "$_tree" symbolic-ref --short HEAD 2>/dev/null) && git_branch_protected "$CURRENT_BRANCH" \
+  && _why="this push runs on a protected branch"; fi
+[ -z "$_why" ] || { fold_block exit2 push "$_why" "git -C <tree> push origin <branch>" \
+  "The push runs in \"${_EG_MOVING:-$_tree}\"${CURRENT_BRANCH:+, on $CURRENT_BRANCH}. Push from a tree on its own branch: git -C <tree> push origin <branch>, or by hand from your own terminal."
+  return 2; }
 
 return 0
 }
@@ -315,9 +309,8 @@ _eg_path_fold() {
   _EG_FOLD="${_out:-/}"
 }
 
-# _eg_git_cwd <subcommand> -> _EG_CWD, _EG_CWD_SRC and _EG_MOVING: an absolute git -C or env -C on the first segment
-# of that subcommand, else cmd_place (place). moving names a segment the gate refuses; unread (no reader, no git) is
-# never exempted.
+# _eg_git_cwd <subcommand> -> _EG_CWD, _EG_CWD_SRC, _EG_MOVING: that subcommand's absolute git -C or env -C, else
+# cmd_place (place). moving names a segment the gate refuses; unread (no reader, no git) is never exempted.
 _EG_MOVING=""
 _eg_git_cwd() {
   local _sub="$1" _line _p _c _gc
