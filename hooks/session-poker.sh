@@ -686,6 +686,8 @@ $1"; shift ;;
   resume)
     { [ $# -eq 1 ] && [ -n "$1" ]; } || usage "resume takes exactly one argument: the handoff file, as in: resume .bionic/docs/record/<wave>/handoff.md."
     RS_ARG="$1"
+    # An absolute file names its own project; the shell's folder decides nothing.
+    case "$RS_ARG" in /*) [ ! -d "${RS_ARG%/*}" ] || cd "$(project_root "${RS_ARG%/*}")" 2>/dev/null || true ;; esac
     ;;
   # THE PROMOTION. Exactly two operands: the kind and the record's path.
   promote)
