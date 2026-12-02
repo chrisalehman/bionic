@@ -64,6 +64,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 GATE="$REPO_ROOT/payload/scripts/lib/gate.sh"
@@ -79,7 +80,7 @@ kill_tree() {
 }
 cleanup() {
   local p
-  for p in $BG; do kill_tree "$p"; done
+  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
 }
 trap cleanup EXIT
 . "$(dirname "$0")/lib/world.sh"
@@ -156,11 +157,11 @@ fresh() {  # <name> — a row of its own: asker directory, gate store, share 80,
 }
 ask_bg() {  # <name> <kind> <key> <within> — an asker in the background (HOLD/CHILD/WORK pass)
   bash "$WORLD_ROOT/asker.sh" "$D" "$@" >/dev/null 2>&1 &
-  BG="$BG $!"
+  BG="$BG $(own_pid $!)"
 }
 reap() {  # the last row's askers that still poll or hold: killed, so no row feeds the next
   local p
-  for p in $BG; do kill_tree "$p"; wait "$p" 2>/dev/null; done
+  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && { kill_tree "${p%%:*}"; wait "${p%%:*}" 2>/dev/null; }; done
   BG=""
 }
 ask_fg() {  # <name> <kind> <key> <within> — an asker in the foreground; prints its rc
@@ -895,7 +896,7 @@ _gate_unlock; : > "$d/$n.done"
 LOCKER
 lock_hold() {
   bash "$WORLD_ROOT/locker.sh" "$D" "$1" >/dev/null 2>&1 &
-  BG="$BG $!"
+  BG="$BG $(own_pid $!)"
   wait_for 20 has "$1.held"
 }
 ca_missed() { has "$1.rc" || grep -q 'lock was not had in its bound' "$D/$1.err" 2>/dev/null; }

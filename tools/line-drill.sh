@@ -1,13 +1,13 @@
 #!/bin/bash
-# tests/lib/line-drill.sh — rows driven through the landing line of this checkout's head, on a scratch clone.
-#   bash tests/lib/line-drill.sh <dir> <rows> <stagger seconds> <file>...
+# tools/line-drill.sh — rows driven through the landing line of this checkout's head, on a scratch clone.
+#   bash tools/line-drill.sh <dir> <rows> <stagger seconds> <file>...
 # <dir>, new or empty, holds the clone (project/, branch wave/x at HEAD), each row's words (T<n>.out) and the report.
 # Row T<n> appends a no-op line to the n-th file, lands on the suites tests/CENSUS.md names for it, and says ready
 # <stagger> seconds after the row before. Ready, its drainer and the report are the clone's scripts, with every
 # variable naming another plugin root unset; the gate is the machine's. rc 1 when a row did not land. Not a suite.
 set -uo pipefail
-[ $# -ge 4 ] || { echo "usage: bash tests/lib/line-drill.sh <dir> <rows> <stagger seconds> <file>..." >&2; exit 2; }
-SRC="$(cd "$(dirname "$0")/../.." && pwd -P)"; D="$1"; N="$2"; S="$3"; shift 3; F=("$@")
+[ $# -ge 4 ] || { echo "usage: bash tools/line-drill.sh <dir> <rows> <stagger seconds> <file>..." >&2; exit 2; }
+SRC="$(cd "$(dirname "$0")/.." && pwd -P)"; D="$1"; N="$2"; S="$3"; shift 3; F=("$@")
 [ "${#F[@]}" -ge "$N" ] || { echo "line-drill.sh: $N rows need $N files" >&2; exit 2; }
 mkdir -p "$D" && D="$(cd "$D" && pwd -P)" && [ -z "$(ls -A "$D")" ] || { echo "line-drill.sh: $D is not new or empty" >&2; exit 2; }
 for v in $(compgen -e); do

@@ -39,7 +39,7 @@ A whole run took 50 minutes. 16 of 145 suites make half the work, the costliest 
 Each kind of text has one job and a share of the whole, and a release ends no larger than it began.
 
 - A comment states a contract or a reason that is true now. What changed, when and why lives in git and the decision records, so history in a comment is deleted and not rewritten. This holds for the code and for the tests.
-- The comments are cut to that rule first, before any other row branches. The cut is proved by each file's text with its comments stripped being the same before and after. One stripper, `tests/lib/strip.sh`, does the stripping and reads a heredoc's lines as data.
+- The comments are cut to that rule first, before any other row branches. The cut is proved by each file's text with its comments stripped being the same before and after. One stripper, `tools/strip.sh`, does the stripping and reads a heredoc's lines as data.
 - The code's comments have a target of a third of the executable code. No contract is dropped to reach it; a miss lands with its numbers. The ceiling is then stated at what the cut reached and only moves down. At each landing, a code file that ends over a third may not end with a larger share of comments than it began with.
 - The tests have a ceiling of their own in place of the ratio, with a target of 4,471,698 characters. A new test is paid for by removing one that earns less.
 - The ceilings are stated in one tracked file that is not a script, `tests/lib/size.ceiling`. The check refuses a stated number above the last release's count.

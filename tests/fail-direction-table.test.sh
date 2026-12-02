@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 
 START_GATE="${W1R_PARTY_DP:-$BIONIC_HOOKS_DIR/dispatch-preflight.sh}"
@@ -24,9 +25,8 @@ PROBE="${W1R_PARTY_PROBE:-$BIONIC_HOOKS_DIR/preflight-probe.sh}"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/w1r-faildir.XXXXXX")" && pwd -P)"
 BG_PIDS=""
 cleanup() {
-  local p
-  for p in $BG_PIDS; do kill -9 "$p" 2>/dev/null; done
   chmod -R u+rwX "$SANDBOX" 2>/dev/null
+  own_end $BG_PIDS
   rm -rf "$SANDBOX"
 }
 trap cleanup EXIT
