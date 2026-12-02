@@ -349,7 +349,7 @@ WDP="$R/.bionic/docs/plans/epic-01-demo/wave-10-wd.plan.md"
 wdt() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" \
   '| T2 | 4 | test | The run. It proves. · point | T1 | 60 | REQ-1 | record/T2.md | record/T2.md |' \
   "| T3 | 4 | build | The third. It reads. $1| T2 | 60 | REQ-1 | c.sh | record/T3.md |" \
-  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | page 15 'fix-forecast: 1'; }
+  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | page 15 'fix-forecast: 1' ${2:+"$2"}; }
 WDT="$(wdt '· waits-run: it reads the verdicts ')"
 write_to "$WDP" "$WDT"
 expect_status "a plan whose build row carries · waits-run: is admitted at the write" 0 "$HOOK_EXIT"
@@ -360,6 +360,8 @@ expect_contains "the Width block prints the longest chain" "longest chain  T1 �
 expect_contains "…the peak against the room" "peak width     2 · writers not declared" "$WDC"
 expect_contains "…the mean" "mean width     1.5" "$WDC"
 expect_contains "…and the row that waits on a run, with its reason" "waits on a run T3 on T2: it reads the verdicts" "$WDC"
+wdc "$(wdt '· waits-run: it reads the verdicts ' 'parallel-budget: writers=3 source=user')"
+expect_contains "…and against a declared room" "peak width     2 of 3 writers" "$WDC"
 wdc "$(wdt '')"
 expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
