@@ -21,13 +21,14 @@ runs before the suites. The code that migrated a machine installed before bionic
 size loan 2.5.0 took. Each size budget now counts one kind of text, and grows only by what the person approves on the
 plan.
 
-It is not finished. Four kinds of wake are still named by one pass only, so a wake of theirs whose turn dies is not sent
-again. The witness phones a false alarm when a watcher is ended by a signal, and when a woken turn runs longer than ten
-minutes. The plan card sets its peak width against a declared writer count, not the machine's room. The loop was walked
-live only through turns that died, never through one that succeeded. This run was driven by the installed 2.5.0, so the
-new loop and the new landing line are proved by their suites and a walk, not by the run that built them. Of the 59
-criteria, the auditor confirmed 54 at `14890f45`, refuted 3 (AC-1.1, AC-2.2 and AC-18.1) and could not verify 2
-(AC-11.1 and AC-14.2). <!-- T45 GAP: the person's ruling on the refuted criteria (D50, round 3) is unanswered at this draft; state it here when it comes, and AC-14.2 as read at the release head. -->
+It is not finished. The witness phones a false alarm when a watcher is ended by a signal, and when a woken turn runs
+longer than ten minutes. The loop was walked live only through turns that died, never through one that succeeded. This
+run was driven by the installed 2.5.0, so the new loop and the new landing line are proved by their suites and a walk,
+not by the run that built them. Of the 59 criteria, the auditor confirmed 54 at `14890f45`, refuted 3 (AC-1.1, AC-2.2
+and AC-18.1) and could not verify 2 (AC-11.1 and AC-14.2). The person ruled that the refuted ones and the unproved ready
+are built in this release, not waived (D50). The plan card now sets its peak width against the machine's room. A case
+now proves that a row made ready beside a whole run is told the run will be void; the code was already right.
+<!-- T45 GAP: the rebuild of what is owed as a fact of the run's state (AC-1.1, AC-2.2) is in flight; when it lands, say here in plain words what it changed, and AC-14.2 as read at the release head. -->
 
 **The four numbers the release steers by** (D3). Each is read at `88c20e69` from the run's log, by
 `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands with its number.
@@ -115,6 +116,8 @@ on four more suites.
 **Work never waits for a check** (`adr-099`).
 - One function reports a plan's width: the longest chain, the peak, the mean, each narrow stretch with the rows that hold
   it, and each edge's class. The plan card prints it, and refuses a build row that waits on a whole run with no reason.
+- The plan card sets the peak against the room the machine has now, read from the same function the tick reads:
+  `<peak> · room for <n> now`. It adds the writer count a plan declares only when the plan declares one.
 - The fill reads the machine's room when no row is ready. With room, rows waiting and none ready, the tick prints a
   `WIDTH` line, and from the second such pass the loop wakes the orchestrator with the chain, the rows that wait only on a
   whole run and a row large enough to split.
@@ -138,7 +141,8 @@ on four more suites.
   stays independent: a writer's own run is never its proof.
 - The tick's due line and the verb's refusal ask the reader the step advance asks.
 - The landing renders the release numbers and runs the release check before the first suite.
-- A birth or a ready that writes what a running whole run reads prints `VOID` with the verb that stops the run.
+- A birth or a ready that writes what a running whole run reads prints `VOID` with the verb that stops the run. A case
+  proves each, and that a row whose files the run does not read is told nothing.
 
 **A budget counts its own kind** (`adr-102`).
 - The product, the proof and the workshop are counted apart, each held at the last release's count plus the net the
