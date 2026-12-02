@@ -602,13 +602,13 @@ wn_n() {  # <pattern> -> the sends naming it, counted once they stop
   local i=0; while ! grep -q "$1" "$TMPROOT/nr.calls" && [ "$i" -lt 80 ]; do sleep 0.1; i=$((i + 1)); done
   sleep 2; grep -c "$1" "$TMPROOT/nr.calls"
 }
-wn_go() { wh_start "$RWN" Stop PATH="$TMPROOT/nr-bin:$PATH" BIONIC_WATCH_WITNESS_LIMIT=2; }
+wn_go() { wh_start "$RWN" Stop PATH="$TMPROOT/nr-bin:$PATH" BIONIC_WATCH_WITNESS_LIMIT="${1:-2}"; }
 RWN="$(wh_fill wn-alone)"; : > "$TMPROOT/nr.calls"; wn_go; wh_wait
 expect_eq "WN1 a wake no watcher claims: one send, naming the run and the act, still one a check later" \
   "$WP_WAKE|1" "$WH_RC|$(wn_n 'wave-01-fixture.*FILL T3')"
-: > "$TMPROOT/nr.calls"; wn_go; wh_wait; printf 'watch-interval: 1m\n' > "$RWN/.bionic/config.yaml"
-wn_go; wh_passes "$RWN" 1
-expect_eq "WN2 a watcher claims inside the limit: no send" "1|0" "$WH_SEEN|$(wn_n wave-01-fixture)"
+: > "$TMPROOT/nr.calls"; wn_go 5; wh_wait; printf 'watch-interval: 1m\n' > "$RWN/.bionic/config.yaml"
+sleep 2; wn_go; wh_passes "$RWN" 1
+expect_eq "WN2 a watcher claims inside the limit, after the witness first looked: no send" "1|0" "$WH_SEEN|$(wn_n wave-01-fixture)"
 kill -9 "$WH_PID"; wait "$WH_PID" 2>/dev/null
 expect_eq "WN3 …and once that watcher is killed, one send: the loop is gone" "1" "$(wn_n 'loop is gone')"
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
