@@ -210,13 +210,13 @@ units_born_event() {
   RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"}
 }
 
-# units_drop_event <plan> <row> <words> -> one `drop` event in the run's log, the words its `why=`; the plan keeps the
-# row. 2 no log, no row or words, or words the appender refuses.
+# units_drop_event <plan> <row> <words> [unborn] -> one `drop` event in the run's log, or an `unborn` one (a refused
+# birth), the words its `why=`; the plan keeps the row. 2 no log, no row or words, or words the appender refuses.
 units_drop_event() {
   local log
   [ -n "${2:-}" ] && [ -n "${3:-}" ] || return 2
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append drop "row=$2" "why=$3"
+  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3"
 }
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in
@@ -748,7 +748,7 @@ _units_sched() {
     _units_sched_on "$@"
 }
 _units_sched_on() {
-  local mode="${1:-}" plan="${2:-}" step="${3:-}" rows i fst rst rc wts proofs
+  local mode="${1:-}" plan="${2:-}" step="${3:-}" rows i fst rst rc wts proofs unb
   local _UNITS_FACTS_PLAN="${_UNITS_FACTS_PLAN:-}" _UNITS_FACTS="${_UNITS_FACTS:-}" _UNITS_FACTS_FILE="${_UNITS_FACTS_FILE:-}"
   local _UNITS_FACTS_KEY="${_UNITS_FACTS_KEY:-}"
   rows="$(units_rows "$plan")" || return
@@ -759,6 +759,16 @@ _units_sched_on() {
   # The program exits 3 when an answer turns on the regression state and 4 on the readings' state; each is then asked
   # once, in the order asked, and the program runs again. A plan whose waits cannot be read schedules nothing.
   wts="$(_units_waits "$plan")" || return 1
+  # An unborn row leaves rows and waits alike, so a read naming it is met and nothing waits on its writes.
+  unb="$(_units_once _units_unborn "$plan" "" units_unborn "$plan")" || return 2
+  if [ -n "$unb" ]; then
+    unb=" $(printf '%s\n' "$unb" | cut -f1 | tr '\n' ' ')"
+    rows="$(printf '%s\n' "$rows" | awk -F'\t' -v u="$unb" '!index(u, " " $1 " ")')"
+    wts="$(printf '%s\n' "$wts" | awk -F'\t' -v OFS='\t' -v u="$unb" '
+      index(u, " " $1 " ") || ($2 == "row" && index(u, " " $3 " ")) { next }
+      $2 == "kind" { m = split($4, a, ","); $4 = ""; for (k = 1; k <= m; k++) if (!index(u, " " a[k] " ")) $4 = $4 ($4 == "" ? "" : ",") a[k] }
+      { print }')"
+  fi
   fst="$(_units_floor_kept "$plan")"; rst="${UNITS_READINGS_STATE:-}"
   _units_sched_run "$mode" "$plan" "$step" "$rows" "$fst" "$rst" "$wts" "$proofs"; rc=$?
   for i in 1 2; do
@@ -2182,6 +2192,29 @@ _units_born_firsts() {
 _units_born_firsts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'
+}
+
+# units_unborn <plan> -> `<id>\t<why>` per row the kept approved text lacks (`owed_plan_rows`) with no born event, plan
+# order, <why> its newest unborn event's or empty; nothing while no approved text stands. 2 a failed fold.
+units_unborn() {
+  local plan="${1:-}" o added born why=""
+  bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)" || return 0
+  case "$added" in *$'\t'added*) ;; *) return 0 ;; esac
+  born="$(_units_born_firsts "$plan")" || return 2
+  o="$(_units_origin "$plan")"
+  if [ -f "$o" ] && bionic_need proof.sh _proof_facts; then
+    _proof_fields && _units_facts_at "$o" && why="$(_proof_derive _units_unborn_whys "$o" _units_unborn_whys_made)" || return 2
+  fi
+  printf '%s\n\034\n%s\n\034\n%s\n' "$born" "$why" "$added" | awk -F'\t' '
+    $0 == "\034" { p++; next }
+    p == 0 { b[$1] = 1; next }
+    p == 1 { w[$1] = $2; next }
+    $2 == "added" && !($1 in b) { print $1 "\t" w[$1] }'
+}
+_units_unborn_whys_made() {
+  _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
+    line_ev() == "unborn" && line_kv("row") != "" { w[line_kv("row")] = line_kv("why") }
+    END { for (r in w) printf "%s\t%s\n", r, w[r] }'
 }
 
 

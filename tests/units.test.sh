@@ -40,6 +40,7 @@
 #   §POINT-MARK  a test row marked ` · point` waits on its deps alone and is never the regression row; the validator
 #              admits the mark on a test row at step 5 or earlier only
 #   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
+#   §UNBORN      a row added past the approval with no born event is not ready and holds no later row and no point
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
 #   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
 #   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
@@ -1038,6 +1039,29 @@ expect_eq "PR-3 the integrate row's regression wait names the regression row T8 
 pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test 'the whole run after T2 · point' T2 record/pt/T3.md "${PT_TAIL[@]}"
 expect_eq "PR-4 a page whose only test row is an open point: its run is held by T2, and the whole run's refusal holds nothing for it" \
   "T2|" "$(call units_floor_holds "$PT" T3 | cut -f1 | paste -sd' ' -)|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)"
+
+section "§UNBORN — a row the approved plan lacks, with no born event, leaves the scheduler's input: not ready, holding no later row and no point's run"
+# fails-when: the scheduler reads the unborn T9 (UB-2 lists it); it is cut from the ready list alone, so T10 and the point
+# still wait on it (UB-2); a row is cut with no approved text (UB-1) or past its born event (UB-4); the other readers lose it (UB-3).
+UB_R="$SANDBOX/unb"; UB_P="$UB_R/docs/plans/e/ub.plan.md"; mkdir -p "${UB_P%/*}" "$UB_R/docs/record/ub"; git -C "$UB_R" init -q
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z 'born|row=T10|reason=own' 4Z > "$UB_R/docs/record/ub/run.log"
+ub_plan() { PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test "the whole run after $1 · point" "$2" record/ub/T3.md "${@:3}"; }
+ub_grown() { ub_plan 'T2 and T9' 'T2, T9' T9 4 build fix — z.sh T10 4 build later T9 c.sh; }
+ub_ask() { printf '%s|%s' "$(call units_ready "$UB_P" 4 | paste -sd' ' -)" "$(call units_floor_holds "$UB_P" T3 | cut -f1 | paste -sd' ' -)"; }
+ub_grown
+expect_eq "UB-1 with no approved text kept nothing is cut: T9 is ready, T10 waits on it, and the point T3's run is held by T2 and T9" "T2 T9|T2 T9" "$(ub_ask)"
+ub_plan T2 T2; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; ub_grown
+expect_eq "UB-2 AC-6.1, AC-6.2 past the approval the added T9, with no born event, is not ready; T10, which reads it, is; the point is held by T2 alone" \
+  "T2 T10|T2" "$(ub_ask)"
+expect_eq "UB-3 the plan's other readers still see T9: its row, and units_growth's added" "T9|T9	added" \
+  "$(call units_rows "$UB_P" | cut -f1 | /usr/bin/grep -x T9)|$(call units_growth "$UB_P" | cut -f1,2 | /usr/bin/grep '^T9')"
+printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_R/docs/record/ub/run.log"
+expect_eq "UB-4 once T9's born event stands it is ready, and T10 and the point wait on it again" "T2 T9|T2 T9" "$(ub_ask)"
+UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)")"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_poke "$DB_POKER" "$UB_R" T6 a.sh own
+expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
+  "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
+  "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$UB_R/.bionic/docs/$DB_OWN/run.log")|$(db_lib units_unborn "$UB_P")"
 
 section "§POINT-RED — a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows"
 # fails-when: a red the point's proof owes backs no born row; the birth names no point, or not the rows the point follows; a
