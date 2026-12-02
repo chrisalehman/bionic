@@ -410,12 +410,3 @@ s22_roster_row() {
     "deliverable=/tmp/d-$3" source=declared "duration=~10 minutes" progress= \
     "claims=${4:-}" cadence= absent= waiver= "tool_use_id=t-$3" >> "$f"
 }
-
-
-# The floor row lands no code, so its brief names no landing suite.
-PF_FULL_BRIEF='Your task: run the full suite on the working head.
-Expected artifact: .bionic/docs/record/w28-floor.log
-Expected duration: ~40 minutes.
-Lands-on: none the floor row proves the head with the full suite and lands no code
-Suites: tests/run.sh'
-

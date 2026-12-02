@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# EIGHT CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# NINE CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -30,6 +30,8 @@ set +x +v
 #      <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
+#   9. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
+#      refused by name; a pass prints one `dead-tests:` line.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -381,6 +383,41 @@ text_copies_check() {
   return "$rc"
 }
 text_copies_check; fold_rc $?
+
+# dead_fns <rev> -> `<path>:<line> <name>` per function a tests/ shell file defines at the top level that no line under
+# tests/, hooks/, payload/scripts/ or agents-src/ names outside comments and its one definition, unless the line above
+# it opens `# called by a built name`; status 4 with no comment lexer, else nonzero when the tree cannot be read.
+dead_fns() {
+  [ -n "${_LINE_LEX_AWK:-}" ] || return 4
+  git ls-tree --full-tree -r -z "$1" -- tests hooks payload/scripts agents-src | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
+    { split($1, m, " "); p = substr($0, length($1) + 2)
+      if (m[2] == "blob" && m[1] != "120000") print m[3], (p !~ /\.sh$/ ? "R" : index(p, "tests/") == 1 ? "T" : "S"), p }' \
+  | git cat-file --batch='%(objectsize) %(rest)' | LC_ALL=C awk '
+    function words(s,   n, w, i) { n = split(s, w, /[^A-Za-z0-9_]+/); for (i = 1; i <= n; i++) N[w[i]]++ }
+    left <= 0 { left = $1 + 1; side = $2; f = substr($0, length($1 $2) + 3); ln = 0; pl = ""
+      d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }
+    { left -= length($0) + 1; ln++; mk = pl ~ /^[ \t]*# called by a built name/; pl = $0 }
+    side == "R" { words($0); next }
+    inh { words($0) }
+  '"$_LINE_LEX_AWK"'
+    { c = com == "" ? $0 : substr($0, 1, length($0) - length(com)); words(c)
+      if (side == "T" && LK0 == "c" && match(c, /^[ \t]*(function[ \t]+[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*[ \t]*\(\))/)) {
+        s = substr(c, 1, RLENGTH); sub(/^[ \t]*(function[ \t]+)?/, "", s); sub(/[^A-Za-z0-9_].*$/, "", s)
+        S[++ns] = f ":" ln; SN[ns] = s; ND[s]++; if (mk) M[s] = 1 } }
+    END { if (left > 0) exit 1; for (i = 1; i <= ns; i++) if (N[SN[i]] <= ND[SN[i]] && !(SN[i] in M)) print S[i], SN[i] }'
+}
+# dead_check -> each uncalled function at the head that the base (else the release) does not leave uncalled, refused
+# by name; with neither named, every one. A fixture that carries part of the tests keeps its own uncalled ones.
+dead_check() {
+  local from="${BIONIC_CHECK_BASE:-${BIONIC_CHECK_RELEASE:-}}" d was=""
+  d="$(dead_fns "$head")" || { echo "release-check: refused — dead-tests cannot read the shell files at $head"; return 2; }
+  [ -z "$d" ] || [ -z "$from" ] || was="$(dead_fns "$from")" || was=""
+  d="$(printf '%s\n' "$was" | awk 'NR == FNR { w[$2]; next } NF && !($2 in w)' - <(printf '%s\n' "$d"))"
+  [ -n "$d" ] || { echo "dead-tests: none${from:+ added since ${from:0:12}}"; return 0; }
+  printf '%s\n' "$d" | awk '{ print "release-check: " $1 " defines " $2 ", which no line calls" }'
+  return 1
+}
+dead_check; fold_rc $?
 
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
 
