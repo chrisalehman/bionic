@@ -659,9 +659,10 @@ expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands
 expect_contains "EX-7b …exempt" " · exempt under fix-policy: S1,S2-on" "$(ex_born_line)"
 POKE_BOUND="$EX_BOUND_WAS"
 
-section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other"
+section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
 # fails-when: a fourth review-born row touching tests/CENSUS.md is refused as a fourth fix on it, or a fourth row on an
-# ordinary shared path is admitted, or its refusal names another path.
+# ordinary shared path is admitted, or its refusal names another path; a ruling is taken on words never typed or with
+# no refusal on record, or the born event drops the words or who ruled.
 RG_WAS="$POKE_BOUND"; POKE_BOUND=180
 for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
 ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
@@ -669,6 +670,17 @@ expect_eq "RG-1 a fourth born row touching tests/CENSUS.md, three rows already f
 ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
 expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it, is refused (exit 1)" "1" "$RC"
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
+rg_ruled() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$REX" task-add "$1" --born 'review S2 on' --ruled "$2"; }
+rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
+RG_W='yes, fix shared.sh a fourth time'; git -C "$REX" config user.name "Dana Fixture"
+rg_ruled T25 "$RG_W"
+expect_eq "RG-3 a ruling on words the person never typed is refused (exit 1), nothing born" "1|0" "$RC|$(rg_born T25)"
+said_as typed "$REX" "$RG_W"; rg_ruled T25 "$RG_W"
+expect_eq "RG-4 after the refusal, the typed words rule the fourth fix: born (exit 0)" "0|1" "$RC|$(rg_born T25)"
+expect_contains "RG-4b …its born event carries who ruled and the words" "|by=Dana Fixture|ruled=$RG_W|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
+ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
+/usr/bin/grep -v 'ev=unborn|row=T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26 "$RG_W"
+expect_eq "RG-5 a ruling with no refusal of the row on record is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
 POKE_BOUND="$RG_WAS"
 
 section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"
