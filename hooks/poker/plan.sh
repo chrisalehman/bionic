@@ -1614,6 +1614,38 @@ RR_MATRIX
     printf '%s\n' "$out"
   }
 
+  # rr_before -> a `before <label> <rc|-> <head|->` fact per check owed before the card, from its newest run at the
+  # card's head or past it: the release check from the last release, never a moved judge (its log's `base=`); each
+  # planned whole run (`units_whole_runs`), a run line answering it; each declared name (`plan_before_card`), a run
+  # line whose log booked.sh named `<agent>-<name>[-<n>].log`.
+  rr_before() {  # <the run's facts>
+    local runs ok=" " h rc ev k id w
+    runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
+      ev() == "run" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
+        print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
+      proof_fact() && PROOF_KIND == "check" { print PROOF_HEAD "\t-\t" PROOF_EVIDENCE "\tcheck" }')"
+    for h in $(printf '%s\n' "$runs" | cut -f1 | sort -u); do
+      [ "$h" = "$RR_HEAD" ] || git -C "$PV_REPO" merge-base --is-ancestor "$RR_HEAD" "$h" 2>/dev/null && ok="$ok$h "
+    done
+    if [ -n "$RR_RB" ]; then
+      h=""; rc=""
+      while IFS=$'\t' read -r w _ ev k; do
+        [ "$k" = check ] && [ "${ok/ $w /}" != "$ok" ] || continue
+        ev="$(docs_root "$PV_REPO")/$ev"
+        [ "$(sed -n 's/^base=\([0-9a-f]*\).*/\1/p' "$ev" 2>/dev/null)" = "$RR_RB" ] || continue
+        h="$w"; rc="$(sed -n 's/^head=[0-9a-f]* rc=\([0-9]*\)$/\1/p' "$ev" 2>/dev/null | head -1)"
+      done <<< "$runs"
+      rr_fact before "release check over ${RR_RB:0:8}..$RR_H8" "${rc:-?}" "${h:--}"
+    fi
+    { units_whole_runs "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF { print "row\t" $1 "\t" $1 ", a planned " ($3 == "point" ? "point" : "whole") " run" }'
+      plan_before_card "$PV_PLAN" 2>/dev/null | awk 'NF { print "name\t" $0 "\t" $0 }'
+    } | while IFS=$'\t' read -r k id w; do
+      rr_fact before "$w" $(printf '%s\n' "$runs" | awk -F'\t' -v ok="$ok" -v k="$k" -v w="$id" '
+        index(ok, " " $1 " ") && $4 != "check" && (k == "row" ? index($4, "," w ",") : substr($3, length($3) - length(w)) == "-" w) { r = ($2 == "" ? "?" : $2) " " $1 }
+        END { print (r == "" ? "- -" : r) }')
+    done
+  }
+
   rr_facts() {  # -> the RR_* facts the verb gathered, in the tagged lines `card.sh release` draws the page from
     local i l
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "$RR_H8" "$RR_LANDED" "$RR_TOTAL"
@@ -1653,6 +1685,7 @@ RR_MATRIX
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
     printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
+    [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
     printf '%s\n' "$RR_FLINES" | awk 'NF { print ($1 == "unrun" ? "" : "finding\t") $0 }'
@@ -2059,13 +2092,15 @@ RR_AGAINST_EOF
 
     # The release check's declared files (`release-check-files:`) that the range from `release_base` to the head
     # changes (`_wt_check_judge`), so the user knows the check was changed in the release.
-    RR_CHG=""
+    RR_CHG=""; RR_RB=""
     line="$(config_value "$PV_REPO" release-check "" 2>/dev/null)"
     # A judge set by the person's word (RB_WORD) is named on the Tests line, with whose word it was.
     if [ -n "$line" ] && release_base "$PV_PLAN" "$PV_REPO" "$RR_HEAD"; then
+      RR_RB="$RB_RELEASE"
       RR_CHG="$(_wt_check_judge "$PV_REPO" "$RB_BASE" "$RR_HEAD")" || RR_CHG=""
       [ -z "$RR_TR" ] || [ -z "$RB_WORD" ] || RR_TR="$RR_TR · judged by ${RB_BASE:0:8}, set by $RB_WORD"
     fi
+    poker_fold_ask RR_ALL "$RR_AGAIN" "$PV_PLAN" poker_fold_all; RR_BEFORE="$(rr_before "$RR_ALL")"
 
     # The page is `card.sh release`'s; a page it refuses is never written.
     if ! RR_TEXT="$(rr_facts | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" release)"; then
