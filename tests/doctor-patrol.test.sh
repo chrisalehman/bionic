@@ -551,5 +551,13 @@ jq -nc --arg c "$LD" --arg s "$LSID" '{session_id:$s,transcript_path:"/dev/null"
   | env CLAUDE_CODE_SESSION_ID="$LSID" bash "${PAYLOAD}/hooks/stop.sh" >/dev/null 2>&1
 LREC="$(tr '\n' ' ' < "$LD/.bionic/tmp/watch-$LSID.state")"
 expect_match "LOST1 one turn end leaves state=resting, why=lost, and the dead pid" "state=resting why=lost *lost=${LDEAD} *" "$LREC"
+LR="$LD/.bionic/tmp/watch-$LSID.state"
+jq -nc --arg c "$LD" --arg s "$LSID" '{session_id:$s,cwd:$c,hook_event_name:"SubagentStop",agent_type:"general-purpose"}' > "$LD/in"
+( cd "$LD" && exec env -u CLAUDE_CODE_SESSION_ID bash "${PAYLOAD}/hooks/watch.sh" < in ) >/dev/null 2>&1 &
+LW=$!; LIVE_PIDS="$LIVE_PIDS $(own_pid $LW)"; i=0
+until grep -qx "pid=$LW" "$LR" || [ "$i" -ge 100 ]; do sleep 0.1; i=$((i + 1)); done
+expect_match "LOST2 an agent's end leaves the record watching, its watcher's pid" "state=watching pid=${LW} *" "$(tr '\n' ' ' < "$LR")"
+expect_true "LOST2.a …alive" kill -0 "$LW"
+kill "$LW"; wait "$LW" 2>/dev/null
 
 finish
