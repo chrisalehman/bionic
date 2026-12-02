@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# EIGHT CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# NINE CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -30,6 +30,7 @@ set +x +v
 #      <n>/<r>[+<room>] · room <n> · comment <n>/<r> · room <n>`; with a room, both lines end `; room <n> named by <who>`.
 #   8. the copies of text: tests/lib/copies.sh from BIONIC_CHECK_BASE (else the release) to the head; a pass prints its
 #      `copies:` line.
+#   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -352,6 +353,13 @@ rel_n=""; [ -z "$rel" ] || rel_n="$(ratio_count "$rel")" || rel_n=""
 tests_check; fold_rc $?
 size_check; fold_rc $?
 
+# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
+head_tree() {
+  t="$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" || { echo "release-check: refused — no scratch directory for $1"; return 2; }
+  trap 'rm -rf "$t"' EXIT
+  mkdir "$t/tree" && git archive "$head" | tar -x -C "$t/tree" \
+    || { echo "release-check: refused — the tree at $head cannot be written out for $1"; return 2; }
+}
 # copies_check -> the judge's copy check over the head's tree; 0 passes, 1 a refused copy, 2 not run. In a subshell, so its scratch goes with it.
 copies_check() {
   local orc="$HERE/../../payload/scripts/one-reader-check.sh" t out rc
@@ -359,10 +367,7 @@ copies_check() {
     echo "one-reader: $head holds no hooks/ and payload/scripts/, so no copy to count"; return 0
   fi
   [ -f "$orc" ] || { echo "release-check: refused — the judge holds no copy check at $orc"; return 2; }
-  t="$(mktemp -d "${TMPDIR:-/tmp}/release-check-copies.XXXXXX")" || { echo "release-check: refused — no scratch directory for the copy check"; return 2; }
-  trap 'rm -rf "$t"' EXIT
-  mkdir "$t/tree" && git archive "$head" | tar -x -C "$t/tree" \
-    || { echo "release-check: refused — the tree at $head cannot be written out for the copy check"; return 2; }
+  head_tree "the copy check" || return 2
   out="$(bash "$orc" "$t/tree" 2>"$t/err")"; rc=$?
   case "$rc" in
     0) printf '%s\n' "$out" | awk -F= 'NF == 2 && $1 ~ /^[a-z_]+$/ && $2 ~ /^[0-9]+$/ { s = s (s == "" ? "" : " ") $0 } END { print "one-reader: " s }' ;;
@@ -381,6 +386,19 @@ text_copies_check() {
   return "$rc"
 }
 text_copies_check; fold_rc $?
+
+# render_check -> 0 passes, 1 a page differs, 2 not run. In a subshell.
+render_check() {
+  local r="$HERE/../../agents-src/render.sh" t out
+  git cat-file -e "$head:agents-src/render.sh" 2>/dev/null || { echo "render: $head holds no agents-src/render.sh"; return 0; }
+  head_tree "the render check" || return 2
+  cp "$r" "$t/tree/agents-src/render.sh" 2>/dev/null || { echo "release-check: refused — the judge holds no renderer at $r"; return 2; }
+  out="$(bash "$t/tree/agents-src/render.sh" --check 2>&1 | sed -n 's/^render.sh --check: STALE — *//p')" \
+    && { echo "render: every generated page at $head matches its render"; return 0; }
+  case "$out" in ''|'(render failure)') echo "release-check: refused — the judge's renderer cannot render $head"; return 2 ;; esac
+  echo "release-check: a generated page differs from its render at $head: $out"; return 1
+}
+( set +u; render_check ); fold_rc $?
 
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
 

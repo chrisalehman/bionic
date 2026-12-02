@@ -22,12 +22,12 @@ ll_cleanup() {
     [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null
   done
   [ -f "$WORLD_ROOT/pids" ] || return 0
-  while IFS= read -r p; do kill "$p" 2>/dev/null; done < "$WORLD_ROOT/pids"
+  own_end -TERM $(cat "$WORLD_ROOT/pids")
 }
 trap ll_cleanup EXIT
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 LL_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-for LL_HELPER in world wait landing-world; do
+for LL_HELPER in own-pid world wait landing-world; do
   [ -r "$LL_HERE/lib/$LL_HELPER.sh" ] && . "$LL_HERE/lib/$LL_HELPER.sh" \
     || { echo "landing-line.prelude.sh: cannot load $LL_HERE/lib/$LL_HELPER.sh" >&2; exit 1; }
 done
@@ -40,7 +40,7 @@ ll_carrier() {
   local p
   sleep 900 >/dev/null 2>&1 &
   p=$!
-  printf '%s\n' "$p" >> "$WORLD_ROOT/pids"
+  printf '%s\n' "$(own_pid "$p")" >> "$WORLD_ROOT/pids"
   printf '%s:%s' "$p" "$(_slots_since "$p")"
 }
 ll_dead() {
@@ -103,7 +103,7 @@ LL_RUNNER="$WORLD_ROOT/runner"; mkdir -p "$LL_RUNNER/tests"
 printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$LL_RUNNER/tests/run.sh"
 ll_runner() {
   ( cd "$1" && exec bash "$LL_RUNNER/tests/run.sh" ) >/dev/null 2>&1 &
-  printf '%s\n' "$!" >> "$WORLD_ROOT/pids"; LL_RUNNER_PID=$!
+  LL_RUNNER_PID=$!; printf '%s\n' "$(own_pid "$LL_RUNNER_PID")" >> "$WORLD_ROOT/pids"
   local i=0; while [ "$i" -lt 50 ]; do
     case "$(ps -o command= -p "$LL_RUNNER_PID" 2>/dev/null)" in *tests/run.sh*) return 0 ;; esac
     i=$((i + 1)); sleep 0.1; done; return 1

@@ -39,6 +39,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 BOOKED="$REPO_ROOT/payload/scripts/booked.sh"
@@ -67,7 +68,7 @@ kill_tree() {  # <pid> — the pid and every descendant, children first
 }
 cleanup() {
   local p f
-  for p in $BG; do kill_tree "$p"; done
+  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
   for f in "$TMPROOT"/*/*.kid; do
     [ -f "$f" ] && kill_tree "$(cat "$f" 2>/dev/null)"
   done
@@ -159,9 +160,9 @@ expect_eq "B1.5 the command reads the shim's stdin, not /dev/null" "piped-in" \
 # Every command is promised 1.61 cores, so the room is the live processor's: 6.36 on 8 cores; at 4.0 busy the first ask fits.
 newrow b2
 BUSY=4
-bk -- "$(gate a)" > "$ROW/a.out" 2>&1 & BG="$BG $!"; B2_A=$!
+bk -- "$(gate a)" > "$ROW/a.out" 2>&1 & BG="$BG $(own_pid $!)"; B2_A=$!
 wait_file "$ROW/a.started"
-bk -- "touch $ROW/c.started" > "$ROW/c.out" 2>&1 & BG="$BG $!"; B2_C=$!
+bk -- "touch $ROW/c.started" > "$ROW/c.out" 2>&1 & BG="$BG $(own_pid $!)"; B2_C=$!
 expect_true "B2.1 the second run prints that it waits at the gate" wait_text "$ROW/c.out" "waits for its turn"
 expect_false "B2.2 …and has not started while the first is admitted" test -e "$ROW/c.started"
 touch "$ROW/a.go"
@@ -173,7 +174,7 @@ expect_eq "B2.5 every request is ended once both are done" "" "$(places)"
 
 newrow b4
 bk -- "echo \$\$ > $ROW/cmd.kid; touch $ROW/k.started; sleep 30" > "$ROW/k.out" 2>&1 &
-BG="$BG $!"; B4_BG=$!
+BG="$BG $(own_pid $!)"; B4_BG=$!
 wait_file "$ROW/k.started"
 B4_SHIM="$(held_pids)"; B4_SHIM="${B4_SHIM% }"
 expect_regex "B4.1 the running command's shim holds the admission" '^[0-9]+$' "$B4_SHIM"
@@ -192,7 +193,7 @@ expect_contains "B4.5 the next run proceeds" "next" "$B4_OUT"
 # B4b. SIGKILL runs no trap, so the request is never ended and the gate counts it killed.
 newrow b4b
 bk -- "echo \$\$ > $ROW/cmd.kid; touch $ROW/k.started; sleep 30" > "$ROW/k.out" 2>&1 &
-BG="$BG $!"
+BG="$BG $(own_pid $!)"
 wait_file "$ROW/k.started"
 B4B_SHIM="$(held_pids)"; B4B_SHIM="${B4B_SHIM% }"
 B4B_ID="$(places)"; B4B_ID="${B4B_ID% }"
@@ -268,7 +269,7 @@ expect_eq "B13.10 the same command as one word runs under --kill-after, its argu
 section "LIVE — the liveness rule and the claim, what lib/slots.sh keeps"
 
 newrow l1
-sleep 60 & L1_LIVE=$!; BG="$BG $L1_LIVE"
+sleep 60 & L1_LIVE=$!; BG="$BG $(own_pid $L1_LIVE)"
 L1_START="$( . "$SLOTS"; _slots_since "$L1_LIVE" )"
 L1_PS="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$L1_LIVE" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//')"
 expect_nonempty "L1.1 _slots_since reads a live process's start" "$L1_START"
@@ -302,7 +303,7 @@ race_round() {
   mkdir -p "$d"
   for i in 1 2 3 4 5 6; do
     "$BASH" "$TMPROOT/taker.sh" "$lib" "$d" &
-    pids="$pids $!"; BG="$BG $!"
+    pids="$pids $!"; BG="$BG $(own_pid $!)"
   done
   touch "$d/start"
   wait_ticks 400 0.05 taken_all "$d"
@@ -340,7 +341,7 @@ mkdir -p "$ROW/dead"; printf '%s\n' "$L3_DEAD" > "$ROW/dead/pid"
 L3_OUT="$(l3_take "$ROW/dead")"
 expect_regex "L3.1 a claim whose holder is dead is reclaimed (rc 0) for the new holder" '^0 [0-9]+$' "$L3_OUT"
 expect_ne "L3.2 …which now names the taker, not the dead holder" "0 $L3_DEAD" "$L3_OUT"
-sleep 60 & L3_LIVE=$!; BG="$BG $L3_LIVE"
+sleep 60 & L3_LIVE=$!; BG="$BG $(own_pid $L3_LIVE)"
 mkdir -p "$ROW/live"; printf '%s\n' "$L3_LIVE" > "$ROW/live/pid"
 expect_regex "L3.3 a live holder's claim is not taken (rc 1)" '^1 ' "$(l3_take "$ROW/live")"
 expect_eq "L3.4 …and it still names that holder" "$L3_LIVE" "$(cat "$ROW/live/pid")"
@@ -598,7 +599,7 @@ expect_regex "S11.4 …and it stamped rc=75 with its suite" \
   "\\|rc=75\\|at=[^|]*\\|suites=c\\.test\\.sh\\|cmd=touch " "$(tail -1 "$S11_STAMPS" 2>/dev/null)"
 ( cd "$ROW/repo" && exec env "${GE[@]}" BIONIC_GATE_DIR="$ST" BIONIC_PROBE_USED_PCT=95 \
     bash "$BOOKED" --suites d.test.sh -- "touch $ROW/s11.ran" ) \
-  >"$ROW/sig.out" 2>&1 & S11_S=$!; BG="$BG $S11_S"
+  >"$ROW/sig.out" 2>&1 & S11_S=$!; BG="$BG $(own_pid $S11_S)"
 expect_true "S11.5 a run waiting at the gate says so" wait_text "$ROW/sig.out" "waits for its turn"
 kill -TERM "$S11_S" 2>/dev/null; wait "$S11_S" 2>/dev/null; S11_RC=$?
 expect_status "S11.5 …and signalled while it waits it ends 143" 143 "$S11_RC"

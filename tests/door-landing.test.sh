@@ -41,6 +41,7 @@
 #   §DIRTIED a release check planted at the release base that writes a line into the checkout it is handed is
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
+#   §RENDER  a head holding the renderer and its pages passes the render; a line added to a page is refused.
 #
 # Every repository is a real `git init` with real commits; the door is the tree under test's spawn-worktree.sh and
 # session-poker.sh with every variable that names the tree under test unset. Mutants are seds on a COPY of the
@@ -687,5 +688,21 @@ expect_contains "(d4c) …its log says what the check left" "check-dirtied: the 
 expect_contains "(d4d) …and a failing check fact is written at that head" "head=$DX_H2" \
   "$(bash -c '. "$1/proof.sh" && proof_lines "$2"' _ "$DL_LIBDIR" "$DX/$DOOR_PLAN_REL" | /usr/bin/grep '^proved: kind=check ' | /usr/bin/grep 'result=fail')"
 _door_inside "$DX" && git -C "$DX" checkout -q -- CHANGELOG.md
+
+section "§RENDER: a page edited by hand is refused"
+
+read -r DR DR_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/render")
+EOF
+_door_inside "$DR" && (cd "$BIONIC_SCRIPTS_DIR" && tar -cf - agents-src agents skills/canonical-sdlc payload/commands \
+  payload/context payload/integrity) | tar -xf - -C "$DR" && dl_commit "$DR" "the renderer and its pages"
+DR_H1="$(dl_head "$DR")"
+dl_check "$DR" "$DR_H0" "$DR_H1"
+expect_contains "(rn0) CONTROL the pages as rendered pass" "render: every generated page at $DR_H1 matches" "$DOOR_OUT"
+_door_inside "$DR" && printf 'a line by hand\n' >> "$DR/agents/researcher.md" && dl_commit "$DR" "a page edited by hand"
+DR_H2="$(dl_head "$DR")"
+dl_check "$DR" "$DR_H0" "$DR_H2"
+expect_eq "(rn1) one edited by hand is refused, named" "1 1" \
+  "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
 
 finish
