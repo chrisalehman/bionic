@@ -1609,9 +1609,9 @@ RR_MATRIX
   # card's head or past it: the release check from the last release, never a moved judge (its log's `base=`); each
   # planned whole run (`units_whole_runs`), a run line answering it; each declared name (`plan_before_card`), a run
   # line whose log booked.sh named `<agent>-<name>[-<n>].log`.
-  rr_before() {
+  rr_before() {  # <the run's facts>
     local runs ok=" " h rc ev k id w
-    runs="$(_proof_ask "$PV_PLAN" reader_facts "$PV_PLAN" 2>/dev/null | awk -F'|' "$(proof_fact_awk)"'
+    runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
       ev() == "run" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
         print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
       proof_fact() && PROOF_KIND == "check" { print PROOF_HEAD "\t-\t" PROOF_EVIDENCE "\tcheck" }')"
@@ -1676,7 +1676,7 @@ RR_MATRIX
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
     printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
-    rr_before
+    [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
     printf '%s\n' "$RR_FLINES" | awk 'NF { print ($1 == "unrun" ? "" : "finding\t") $0 }'
@@ -2091,6 +2091,7 @@ RR_AGAINST_EOF
       RR_CHG="$(_wt_check_judge "$PV_REPO" "$RB_BASE" "$RR_HEAD")" || RR_CHG=""
       [ -z "$RR_TR" ] || [ -z "$RB_WORD" ] || RR_TR="$RR_TR · judged by ${RB_BASE:0:8}, set by $RB_WORD"
     fi
+    poker_fold_ask RR_ALL "$RR_AGAIN" "$PV_PLAN" poker_fold_all; RR_BEFORE="$(rr_before "$RR_ALL")"
 
     # The page is `card.sh release`'s; a page it refuses is never written.
     if ! RR_TEXT="$(rr_facts | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" release)"; then
