@@ -109,7 +109,7 @@ ADOPT_TAIL_MIN=400
 ADOPT_TAIL_CAP=2000
 
 say()  { printf 'poker: %s\n' "$1"; }
-die()  { printf 'poker: %s\n' "$1" >&2; }
+die()  { printf 'poker: %s\n' "$1" >&2; DIE_SAID="${DIE_SAID:-$1}"; }  # DIE_SAID: the first refusal said
 # THE LAST LINE OF A REFUSAL OF START, RULE AND AMEND IS `run: <command>`: the one a person pastes. A refusal that knows
 # a better command than the verb's own form says it with die_run; the exit trap adds the form to any other non-zero exit.
 RUN_SAID=""; RUN_DEFAULT=""

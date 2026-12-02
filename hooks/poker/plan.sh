@@ -835,6 +835,13 @@ EOF
       die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. A row is added by an edit of the plan, then task-add $TA_ID records its birth: write the row first, $PLAN_EDIT_HOW. Nothing is born."
       exit 1
     fi
+    # Every refusal from here is a refused birth: its first clause is the row's unborn event, which the tick names.
+    ta_unborn() {
+      local w="${DIE_SAID#*— }"; w="${w%%[.;] *}"; w="${w%%$'\n'*}"
+      [ "$1" -eq 0 ] || units_drop_event "$TA_PLAN" "$TA_ID" "${w//|//}" unborn || :
+      [ -n "${ST_ID:-}" ] || run_last "$1"
+    }
+    DIE_SAID=""; trap 'ta_unborn $?' EXIT
     ta_cell() { printf '%s\n' "$TA_ROW" | sed -n "s/^$1=//p" | head -1; }
     TA_STEP="$(ta_cell step)"; TA_KIND="$(ta_cell kind)"; TA_CELL="$(ta_cell task)"; TA_AGENT="$(ta_cell agent)"
     TA_FILES="$(ta_cell files)"; TA_READ_FILES="$TA_FILES"
