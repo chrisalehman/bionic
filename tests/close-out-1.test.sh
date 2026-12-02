@@ -419,8 +419,8 @@ SPY
 cat >> "$SPY_DIR/lib/archive.sh" <<'SPY'
 eval "_spy_$(declare -f archive_run)"
 archive_run() {
-  printf 'archive: seals=%s plan-present=%s\n' "$(ls "$(git -C "$1" rev-parse --absolute-git-dir)"/bionic-seal/*.copy 2>/dev/null | wc -l | tr -d ' ')" \
-    "$(ls "$1"/*.plan.md 2>/dev/null | wc -l | tr -d ' ')" >> "$SPY_LOG"
+  printf 'archive: seals=%s plan-present=%s\n' "$(ls "$(git -C "${1%/*}" rev-parse --absolute-git-dir)"/bionic-seal/*.copy 2>/dev/null | wc -l | tr -d ' ')" \
+    "$(ls "${1%/*}"/*.plan.md 2>/dev/null | wc -l | tr -d ' ')" >> "$SPY_LOG"
   _spy_archive_run "$@"
 }
 SPY
