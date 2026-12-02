@@ -143,6 +143,8 @@ expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is qui
   "$PRR_QUIET|0 0 0" "$PASS_RC|$(prr_look_n lookfresh 2 gate) $(prr_look_n lookfresh 2 status) $(prr_look_n lookfresh 2 facts)"
 printf 'run/v1|ev=standing|head=%s|suite=b.test.sh|lines=2|log=/rec/line/T1-b-%s.log|at=2026-10-06T11:00:00Z\n' \
   "$(prr_head)" "$(prr_head | cut -c1-12)" >> "$L"
+prr_look_pass lookfresh 2b
+expect_eq "LK-8b …a line appended to the log after the tick's own: the next pass judges" yes "$([ "$(prr_look_n lookfresh 2b gate)" -gt 0 ] && echo yes)"
 prr_gh pr merge 1 --squash
 prr_look_pass lookfresh 3
 expect_eq "LK-9 …and the pass after the merge reads the run as merged: it wakes, naming the merge" "$PRR_WAKE|yes" \

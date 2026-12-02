@@ -382,9 +382,10 @@ TICK_WAIT
 }
 
 # With room, writer rows waiting and none ready, WIDTH names the longest chain, the rows whose every unmet wait is a
-# whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves.
+# whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves, in
+# TICK_ROOM_OWN when the log is no newer than BIONIC_WATCH_STAMP.
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
-  local n ids onrun chain split cur last log
+  local n ids onrun chain split cur last log own=""
   read -r n ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
     -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | cut -f1 | tr '\n' ' ') " '
     $1 == "" || index(ro, " " $1 " ") { next }
@@ -400,8 +401,12 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
     && last="$(reader_events "$SCHED_PLAN" 2>/dev/null)" && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
-  [ "$(printf '%s\n' "$last" | awk -F'|' '$2 == "ev=room" { l = $3 "|" $4 "|" $5 } END { print l }')" = "$cur" ] \
-    || RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" || :
+  [ "$(printf '%s\n' "$last" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" {
+    l = "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") } END { print l }')" = "$cur" ] \
+    && return 0
+  [ -f "${BIONIC_WATCH_STAMP:-}" ] && [ -z "$(find "$log" -newer "$BIONIC_WATCH_STAMP" 2>/dev/null)" ] && own=1
+  RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" && [ -n "$own" ] \
+    && TICK_ROOM_OWN="$(wc -c < "$log" | tr -d ' ') $log" || :
 }
 
 # tick_width_key <plan> <step> <free> -> the WIDTH question's key: the waiting rows and their waits, the rows landed and
@@ -415,7 +420,7 @@ tick_width_key() {
 tick_width_answered() {  # <plan> <key> -> rc 0 when the run's log holds a width event at <key>
   local ev
   bionic_need reader.sh reader_events && ev="$(reader_events "$1" 2>/dev/null)" || return 1
-  printf '%s\n' "$ev" | awk -F'|' -v k="key=$2" '$2 == "ev=width" && $3 == k { f = 1 } END { exit !f }'
+  printf '%s\n' "$ev" | awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }'
 }
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
@@ -694,7 +699,7 @@ tick_pr_watched() {
 
 # tick_watch_facts <file> -> writes `watch-facts/v1|rest=yes` (ON-YOU, resending the asks due) or
 # `watch-facts/v1|rest=no|why=<fact>`, with `|plan=unreadable`, `|pr=open`, `|still=yes` (no clock can move it),
-# then `root=` and `plan=` lines, for the watcher's pass.
+# then `root=`, `plan=` and, after the tick's own room append, `own=<bytes> <log>` lines, for the watcher's pass.
 tick_watch_facts() {  # <file>
   local f="${1:-}" line more="" still=""
   [ -n "$f" ] && [ ! -L "$f" ] || return 0
@@ -708,6 +713,7 @@ tick_watch_facts() {  # <file>
   tick_pr_watched && line="${line}|pr=open" && more=1
   [ -z "$still" ] || line="${line}|still=yes"
   [ -z "$more$still" ] || more="root=${REPO_REAL}"$'\n'"plan=${SCHED_PLAN}"$'\n'
+  [ -z "${TICK_ROOM_OWN:-}" ] || more="${more}own=${TICK_ROOM_OWN}"$'\n'
   printf '%s\n%s' "$line" "$more" > "$f" 2>/dev/null || :
 }
 
@@ -1954,7 +1960,7 @@ EOF
   # pull request is open the merge is looked for (`watch_merge_look`). BIONIC_WATCH_PR and BIONIC_WATCH_LOOK, when the
   # watcher names them, hold the request watched and the look kept. The restart the watch record says was told is left out.
   poker_verb_watch_pass() {
-    local out facts rc line="" iv_rc rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v
+    local out facts rc line="" iv_rc rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v own=""
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
     if watch_pass_kept; then root="$WP_ROOT"
       pr="$WL_PR"; rest="$WL_REST"; pr_root="$WL_REPO"; pr_plan="$WL_PLAN"
@@ -1971,7 +1977,7 @@ EOF
         stamp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pass.XXXXXX" 2>/dev/null)" && watch_look_token "$root" && tok="$WL_TOKEN" \
           || { [ -z "$stamp" ] || rm -f "$stamp"; stamp=""; }
       fi
-      BIONIC_WATCH_FACTS="$facts" bash "$HOOK_DIR/${0##*/}" tick > "$out"
+      BIONIC_WATCH_FACTS="$facts" BIONIC_WATCH_STAMP="$stamp" bash "$HOOK_DIR/${0##*/}" tick > "$out"
       rc=$?
       case "$rc" in
         0|1) ;;
@@ -1979,7 +1985,7 @@ EOF
            die "REFUSED — the tick refused (exit $rc); this pass decided nothing. Its refusal is printed above; mend what it names, then run again: bash $HOOK_DIR/session-poker.sh tick --watch"
            exit "$WATCH_RC_REFUSED" ;;
       esac
-      { IFS= read -r fl; while IFS='=' read -r k v; do case "$k" in root) pr_root="$v" ;; plan) pr_plan="$v" ;; esac; done; } < "$facts" 2>/dev/null
+      { IFS= read -r fl; while IFS='=' read -r k v; do case "$k" in root) pr_root="$v" ;; plan) pr_plan="$v" ;; own) own="$v" ;; esac; done; } < "$facts" 2>/dev/null
       case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
       case "$fl" in *'|rest=yes'*) rest=yes ;; esac
       case "$fl" in *'|pr=open'*) pr=open ;; esac
@@ -1989,8 +1995,8 @@ EOF
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
         case "$fl" in *'|still=yes'*)
-          watch_look_token "$root" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$pr_plan" "$stamp" \
-            && watch_look_keep "$look" "$stamp" "$tok" "$root" "$pr_root" "$pr_plan" "${pr#no}" "$rest" ;;
+          watch_look_token "$root" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$pr_plan" "$stamp" "$own" \
+            && watch_look_keep "$look" "$stamp" "$tok" "$root" "$pr_root" "$pr_plan" "${pr#no}" "$rest" "$own" ;;
         esac
       fi
       rm -f "$out" "$facts" ${stamp:+"$stamp"}
@@ -2018,7 +2024,7 @@ EOF
     local run plan ev free
     run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"; plan="${run#bound-open }"
     [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-      && ev="$(reader_events "$plan" 2>/dev/null)" && free="$(printf '%s\n' "$ev" | awk -F'|' '$2 == "ev=room" { f = substr($3, 6) } END { print f }')" \
+      && ev="$(reader_events "$plan" 2>/dev/null)" && free="$(printf '%s\n' "$ev" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" { f = line_kv("free") } END { print f }')" \
       && [ -n "$free" ] && RUN_LOG="$(reader_log "$plan" 2>/dev/null)" \
       log_append width "key=$(tick_width_key "$plan" "$(fill_step_token "$plan")" "$free")" "why=$WD_WHY" \
       || { die "REFUSED — no WIDTH question stands: no open run bound here, or no pass has read its room; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass"; exit 1; }
@@ -2048,20 +2054,23 @@ EOF
     } | cksum)
     WL_TOKEN="$a-$b"
   }
-  # watch_look_docs_moved <plan> <reference file> -> rc 0 when anything under the plan's docs root is newer than the
-  # reference, or no root is found. The plan's own folder is left out: the judge's dry copy is made there each tick.
+  # watch_look_docs_moved <plan> <reference file> [<bytes> <log>] -> rc 0 when anything under the plan's docs root is
+  # newer than the reference, or no root is found. The plan's own folder is left out: the judge's dry copy is made there
+  # each tick. So are a log still <bytes> long and its folder: the tick's own room append.
   watch_look_docs_moved() {
-    local docs="${1:-}"
+    local docs="${1:-}" own="${3:-}"
+    own="${own#* }"; [ -n "${3:-}" ] && [ "$(wc -c < "$own" 2>/dev/null)" -eq "${3%% *}" ] 2>/dev/null || own=""
     docs="${docs%/*}"; docs="${docs%/*}"
     [ "${docs##*/}" = plans ] || return 0
     docs="${docs%/*}"
     [ -d "$docs" ] && [ -f "${2:-}" ] || return 0
     case "$2" in /*) ;; *) return 0 ;; esac
-    set -- "${1%/*}" "$2"
-    [ -n "$(cd "$docs" && find -H . -newer "$2" ! -path "./${1#"$docs"/}" -print -quit 2>/dev/null)" ]
+    own="${own:+./${own#"$docs"/}}"
+    set -- "${1%/*}" "$2" "${own:--}"
+    [ -n "$(cd "$docs" && find -H . -newer "$2" ! -path "./${1#"$docs"/}" ! -path "$3" ! -path "${3%/*}" -print -quit 2>/dev/null)" ]
   }
-  watch_look_keep() {  # <look> <stamp> <token> <root> <repo> <plan> <pr> <rest> -> the look written, its mtime the stamp's
-    { printf 'watch-look/v2\ntoken=%s\nroot=%s\nrepo=%s\nplan=%s\npr=%s\nrest=%s\n' "$3" "$4" "$5" "$6" "$7" "$8" > "$1" \
+  watch_look_keep() {  # <look> <stamp> <token> <root> <repo> <plan> <pr> <rest> <own> -> the look written, its mtime the stamp's
+    { printf 'watch-look/v2\ntoken=%s\nroot=%s\nrepo=%s\nplan=%s\npr=%s\nrest=%s\nown=%s\n' "$3" "$4" "$5" "$6" "$7" "$8" "$9" > "$1" \
       && touch -r "$2" "$1"; } 2>/dev/null || : > "$1" 2>/dev/null
   }
   # watch_pass_kept -> rc 0 when the look still holds (`watch_look_still`), asked once a pass at WP_ROOT.
@@ -2076,16 +2085,16 @@ EOF
   # watch_look_still <look> <root> -> rc 0 when the look was kept at this root and nothing it covers has moved since,
   # with WL_REPO, WL_PLAN, WL_PR (`open` or `no`) and WL_REST (`yes` or `no`) set from it
   watch_look_still() {
-    local f="${1:-}" tok="" r="" h="" k v
+    local f="${1:-}" tok="" r="" h="" k v own=""
     WL_REPO=""; WL_PLAN=""; WL_PR=""; WL_REST=""
     [ -s "$f" ] && [ ! -L "$f" ] && [ -n "${2:-}" ] || return 1
     while IFS='=' read -r k v; do
       case "$k" in watch-look/v2) h=1 ;; token) tok="$v" ;; root) r="$v" ;; repo) WL_REPO="$v" ;; plan) WL_PLAN="$v" ;;
-        pr) WL_PR="$v" ;; rest) WL_REST="$v" ;; esac
+        pr) WL_PR="$v" ;; rest) WL_REST="$v" ;; own) own="$v" ;; esac
     done < "$f"
     WL_PR="${WL_PR:-no}"; WL_REST="${WL_REST:-no}"
     [ -n "$h" ] && [ -n "$tok" ] && [ "$r" = "$2" ] && [ -d "$WL_REPO" ] && [ -f "$WL_PLAN" ] || return 1
-    watch_look_token "$r" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$WL_PLAN" "$f"
+    watch_look_token "$r" && [ "$WL_TOKEN" = "$tok" ] && ! watch_look_docs_moved "$WL_PLAN" "$f" "$own"
   }
 
   # watch_merge_look <root> <plan> -> the wake line once the run's pull request is merged
