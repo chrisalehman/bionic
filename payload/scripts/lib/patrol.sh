@@ -447,17 +447,13 @@ WATCH_INTERVAL_MAX=1200
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 
-# watch_wake_line <tick print file> [<told file>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
-# asking an act wake, led in `order`'s order: the leading kind with its subjects and act, then `; also` the rest. A
-# cause the told file lists is left out (`NOTIFY:quiet:<row>:<mtime>`, `NOTIFY:overdue:<row>`, `<GONE|GONE?>:<row>`,
-# `DUE:<row>:<h8>`, `restart:<classes>|<reloaded-since>`), and the file is rewritten with this print's causes.
+# watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
+# asking an act wake, led in `order`'s order: the leading kind with its subjects and act, then `; also` the rest. The
+# restart already told (`<classes>|<reloaded-since>`, the record's `told=`) is left out: it is the person's act.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
-  local line tf="${2:-}"
-  { [ -n "$tf" ] && [ -f "$tf" ] && [ ! -L "$tf" ]; } || tf=""
-  line="$(LC_ALL=C awk -v em="—" -v max="$WATCH_LINE_MAX" -v tf="$tf" "$_LINE_FIELDS_AWK"'
-    BEGIN { if (tf != "") { while ((getline l < tf) > 0) told[l] = 1; close(tf) } }
-    function cause(k) { have[k] = 1; return !(k in told) }
+  local line
+  line="$(LC_ALL=C awk -v em="—" -v max="$WATCH_LINE_MAX" -v told="${2:-}" "$_LINE_FIELDS_AWK"'
     function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
     function dash(s) { return index(s, em) == 1 && length(s) == length(em) }
     function add(k, s) {
@@ -484,19 +480,15 @@ watch_wake_line() {
     $2 == "restart" && $3 == "needed" {
       s = substr($0, index($0, em) + length(em) + 1); r = "-"
       if (i = index(s, ", or reloaded since ")) { r = substr(s, i + 20); r = substr(r, 1, index(r, " ") - 1) }
-      if (cause("restart:" substr(s, 1, index(s, " changed after ") - 1) "|" r)) mark("restart")
+      if (substr(s, 1, index(s, " changed after ") - 1) "|" r != told) mark("restart")
       next
     }
     $2 == "GOAL" { add("GOAL", $3); next }
-    $2 == "GONE?" || $2 == "GONE" { if (cause($2 ":" $3)) add($2, $3); next }
-    $2 == "DUPLICATE-SESSION" || $2 == "DUPLICATE-START" || $2 == "NOT-LANDED" || $2 == "RETURNED" { add($2, $3); next }
-    $2 == "LANDED" { add("LANDED", $3); next }
-    $2 == "DUE" { if (cause("DUE:" $3 ":" $5)) add("DUE", $3); next }
+    $2 ~ /^(GONE[?]?|DUPLICATE-SESSION|DUPLICATE-START|NOT-LANDED|RETURNED|LANDED|DUE)$/ { add($2, $3); next }
     $2 == "NOTIFY" && $4 == "quieter" {
       s = $0
       while (match(s, /[^ ;]+: no line for [0-9]+s against cadence [0-9]+s [(]/)) {
-        r = substr(s, RSTART, RLENGTH); r = substr(r, 1, index(r, ": ") - 1); s = substr(s, RSTART + RLENGTH)
-        q[r] = substr(s, index(s, ", mtime ") + 8); q[r] = "NOTIFY:quiet:" r ":" substr(q[r], 1, index(q[r], ")") - 1)
+        r = substr(s, RSTART, RLENGTH); q[substr(r, 1, index(r, ": ") - 1)] = 1; s = substr(s, RSTART + RLENGTH)
       }
     }
     $2 == "NOTIFY" && $4 == "past" && $5 == "declared" { dur = "; " substr($0, index($0, "duration: ") + 10) }
@@ -514,18 +506,12 @@ watch_wake_line() {
     $2 == "IDLE" { mark("FILL"); next }
     $2 == "RECONCILE" { mark("RECONCILE"); next }
     END {
-      if ("FILL" in seen && fill != "") { n = split(fill, w, ","); for (i = 1; i <= n; i++) add("FILL", w[i]) }
+      if ("FILL" in seen && fill != "") { n = split(fill, w, " "); for (i = 1; i <= n; i++) add("FILL", w[i]) }
       if ("NOTIFY" in seen && rows != "") {
         n = split(rows, w, ","); nq = 0; nd = 0
-        for (i = 1; i <= n; i++) {
-          a = (w[i] in q) ? cause(q[w[i]]) : 0; d = index(dur, "; " w[i] ": ") ? cause("NOTIFY:overdue:" w[i]) : 0
-          if (a || d || (!(w[i] in q) && !index(dur, "; " w[i] ": "))) add("NOTIFY", w[i])
-          nq += a; nd += d
-        }
+        for (i = 1; i <= n; i++) { add("NOTIFY", w[i]); nq += (w[i] in q); nd += (index(dur, "; " w[i] ": ") > 0) }
         if (nq) why = "quiet past its cadence"; else if (nd) why = "past its duration"
-        if (!("NOTIFY" in subj) && !other) delete seen["NOTIFY"]
       }
-      if (tf != "") { printf "" > tf; for (k in have) print k > tf; close(tf) }
       act["GATE"] = "put it to the person as a gate act; never perform it"
       act["restart"] = "tell the person: exit claude and start it again"
       act["GOAL"] = "missed; put it to the person"
@@ -569,9 +555,10 @@ watch_wake_line() {
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
 # (alive_since) [`wait=person`]; `state=resting` `why=<woke|refused|limit|cleared>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `woke=<the causes told, in watch_wake_line's key shape>`. A killed watcher leaves `watching` over a dead pid, read
-# `stopped`. The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=` and
-# `woke=` carry over, so a cause is told once across watchers.
+# `owed=<KIND>:<subjects>` `owed_at=<epoch>` `owed_n=<wakes>`, the last wake's key (`watch_owed`). A killed watcher
+# leaves `watching` over a dead pid, read `stopped`. The record is the lock: claimed before the first pass, asked
+# (`watch_holds`) before each; `told=` and the owed fields carry over, so the restart is told once and the gap runs
+# across watchers.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -580,14 +567,15 @@ watch_record_path() {  # <root> <sid> -> path
 
 _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
   local l
-  _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WOKE=''; _WR_WAIT=''
+  _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WAIT=''
+  _WR_OWED=''; _WR_OWED_AT=''; _WR_OWED_N=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
       state=*) _WR_STATE="${l#state=}" ;; pid=*) _WR_PID="${l#pid=}" ;; start=*) _WR_START="${l#start=}" ;;
       why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
-      lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; woke=*) _WR_WOKE="${l#woke=}" ;;
-      wait=*) _WR_WAIT="${l#wait=}" ;;
+      lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
+      owed=*) _WR_OWED="${l#owed=}" ;; owed_at=*) _WR_OWED_AT="${l#owed_at=}" ;; owed_n=*) _WR_OWED_N="${l#owed_n=}" ;;
     esac
   done < "$1"
   [ -n "$_WR_STATE" ]
@@ -623,17 +611,25 @@ watch_state() {
   esac
 }
 
+# _watch_carry -> _WC, the lines every rewrite keeps from the _WR_ fields.
+_watch_carry() {
+  _WC=()
+  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N"
+  while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
+}
+
 # watch_claim <root> <sid> <pid> -> `_patrol_claim`'s answers, a live watcher the holder.
 watch_claim() {
-  local f s told='' lost='' said='' woke=''
+  local f s
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 2
+  _WC=()
   if s="$(watch_state "$1" "$2")"; then
     # A watcher that died unsaid stays `lost=` until the turn-end wall says it.
-    _watch_read "$f" && { told="$_WR_TOLD"; said="$_WR_SAID"; lost="$_WR_LOST"; woke="$_WR_WOKE"; }
-    case "$s" in stopped\ *) lost="${s#stopped }" ;; esac
+    _watch_read "$f" || :
+    case "$s" in stopped\ *) _WR_LOST="${s#stopped }" ;; esac
+    _watch_carry
   fi
-  _patrol_claim _watch_holder "$1" "$2" "${3:-}" "$f" state=watching "at=$(iso_now)" \
-    ${told:+"told=$told"} ${lost:+"lost=$lost"} ${said:+"said=$said"} ${woke:+"woke=$woke"}
+  _patrol_claim _watch_holder "$1" "$2" "${3:-}" "$f" state=watching "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"}
 }
 _watch_holder() {  # <root> <sid> -> `<pid> <start>` while a live watcher holds the record
   local s
@@ -653,9 +649,8 @@ watch_rest() {
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
   watch_holds "$1" "$2" "${3:-}" || return 1
   [ "${4:-}" != lost ] || _WR_LOST="$3"
-  set -- "$f" "${f%/*}/.watch-$2" "state=resting" "why=${4:-unsaid}" "at=$(iso_now)" \
-    ${_WR_TOLD:+"told=$_WR_TOLD"} ${_WR_LOST:+"lost=$_WR_LOST"} ${_WR_SAID:+"said=$_WR_SAID"} ${_WR_WOKE:+"woke=$_WR_WOKE"}
-  _watch_write "$@"
+  _watch_carry
+  _watch_write "$f" "${f%/*}/.watch-$2" "state=resting" "why=${4:-unsaid}" "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"}
 }
 
 # watch_mend <root> <sid> -> watching over a dead pid rewritten `resting why=lost`; a record with no `start=` is left.
@@ -672,27 +667,38 @@ watch_wait() {
   [ "${4:-}" != "$_WR_WAIT" ] || return 0
   _WR_WAIT="${4:-}"; _watch_keep "$1" "$2" "$3"
 }
-# watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for. watch_woke ... <told file> -> its
-# causes, the restart's left out, as `woke=`. watch_causes <root> <sid> -> both, one a line, for the next pass.
+# watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for: the person's act, said once.
 watch_told() { watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1; _WR_TOLD="${4:-}"; _watch_keep "$1" "$2" "$3"; }
-watch_woke() {
-  local w
-  w="$(/usr/bin/grep -v '^restart:' "${4:-}" 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')"; w="${w% }"
-  watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1
-  [ "$w" != "$_WR_WOKE" ] || return 0
-  _WR_WOKE="$w"; _watch_keep "$1" "$2" "$3"
-}
 _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the _WR_ fields
   local f
   f="$(watch_record_path "$1" "$2")" || return 1
+  _watch_carry
   _watch_write "$f" "${f%/*}/.watch-$2" "state=watching" "pid=$_WR_PID" "start=$_WR_START" \
-    "at=$(iso_now)" ${_WR_TOLD:+"told=$_WR_TOLD"} ${_WR_LOST:+"lost=$_WR_LOST"} \
-    ${_WR_SAID:+"said=$_WR_SAID"} ${_WR_WOKE:+"woke=$_WR_WOKE"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
+    "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
-watch_causes() {
-  _watch_read "$(watch_record_path "${1:-}" "${2:-}")" || return 0
-  [ -z "$_WR_TOLD" ] || printf 'restart:%s\n' "$_WR_TOLD"
-  [ -z "$_WR_WOKE" ] || printf '%s\n' "$_WR_WOKE" | tr ' ' '\n'
+
+# watch_owed <root> <sid> <pid> <wake line> <interval> -> rc 0, the key written, when the line wakes now; rc 1 inside
+# the gap. The key is the line's lead, `<KIND>:<subjects>`. The same key wakes once the time is past its last wake plus
+# the interval doubled per wake before it, to WATCH_GAP_MAX: a turn that ends without the act is not woken at once,
+# and an act left long is still asked. Another key wakes at once.
+WATCH_GAP_MAX=3600
+watch_owed() {
+  local k kind now g n
+  watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
+  k="${4#bionic watch: }"; k="${k%% - *}"; k="${k%%;*}"; kind="${k%% *}"
+  case "$k" in *' '*) k="$kind:$(printf '%s' "${k#* }" | tr ' ' ',')" ;; *) k="$kind:" ;; esac
+  now="$(date +%s)"; n=1
+  if [ "$k" = "$_WR_OWED" ]; then
+    case "$_WR_OWED_N$_WR_OWED_AT$5" in *[!0-9]*) ;; ?*)
+      g="$5"; n="$_WR_OWED_N"
+      while [ "$n" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); n=$(( n - 1 )); done
+      [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
+      [ "$now" -ge $(( _WR_OWED_AT + g )) ] || return 1
+      n=$(( _WR_OWED_N + 1 )) ;;
+    esac
+  fi
+  _WR_OWED="$k"; _WR_OWED_AT="$now"; _WR_OWED_N="$n"; _watch_keep "$1" "$2" "$3"
+  return 0
 }
 
 # watch_told_key <root> <sid> -> the `told=` the session's record carries, or nothing.

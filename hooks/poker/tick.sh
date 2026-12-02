@@ -1911,8 +1911,8 @@ EOF
   #
   # One pass of the tick with no model, exiting with lib/patrol.sh's codes: a wake prints its one line
   # (`watch_wake_line`), a refused tick is a refused pass, a run resting on the person rests, and while the run's
-  # pull request is open the merge is looked for (`watch_merge_look`). BIONIC_WATCH_TOLD, BIONIC_WATCH_PR and
-  # BIONIC_WATCH_LOOK, when the watcher names them, hold the causes told, the request watched and the look kept.
+  # pull request is open the merge is looked for (`watch_merge_look`). BIONIC_WATCH_PR and BIONIC_WATCH_LOOK, when the
+  # watcher names them, hold the request watched and the look kept. The restart the watch record says was told is left out.
   poker_verb_watch_pass() {
     local out facts rc line="" iv_rc rest=no pr=no pr_root="" pr_plan="" look="" root stamp="" tok="" fl="" k v
     [ -n "${BIONIC_WATCH_LOOK:-}" ] && [ -f "$BIONIC_WATCH_LOOK" ] && [ ! -L "$BIONIC_WATCH_LOOK" ] && look="$BIONIC_WATCH_LOOK"
@@ -1943,7 +1943,7 @@ EOF
       case "$fl" in watch-facts/v[0-9]*) ;; *) fl="" ;; esac
       case "$fl" in *'|rest=yes'*) rest=yes ;; esac
       case "$fl" in *'|pr=open'*) pr=open ;; esac
-      line="$(watch_wake_line "$out" "${BIONIC_WATCH_TOLD:-}")"
+      line="$(watch_wake_line "$out" "$(watch_told_key "$root" "${CLAUDE_CODE_SESSION_ID:-}")")"
       [ -n "$line" ] || line="$(watch_person_wake "$out" "$fl")"
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
