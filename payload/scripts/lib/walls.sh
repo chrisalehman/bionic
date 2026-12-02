@@ -98,7 +98,8 @@ _wall_class_read() {  # <whole command text> -> sets _WALL_CLASS_LINES and _WALL
 }
 
 # _wall_cmd_fill sets _WALL_SAFE_FLAT (heredoc-free, squeezed), _WALL_HEAD (the tier-2 head, empty when it cannot
-# start with git, docker, npx or uvx), _WALL_CHAIN_SEGS and _WALL_CHAIN_COUNT (segments, when the text holds &&).
+# start with git, docker, npx or uvx), _WALL_CHAIN_COUNT (segments, when the text holds &&) and _WALL_CHAIN_CLASS
+# (the first segment class not none, each segment read with the assignments made before it).
 _wall_tier2_any_case() {
   case "$_WALL_SCREEN_T2" in 1) return 0 ;; 0) return 1 ;; esac
   local LC_ALL=C
@@ -108,9 +109,9 @@ _wall_tier2_any_case() {
   return 1
 }
 
-_WALL_SAFE_FLAT=""; _WALL_HEAD=""; _WALL_CHAIN_SEGS=""; _WALL_CHAIN_COUNT=0
+_WALL_SAFE_FLAT=""; _WALL_HEAD=""; _WALL_CHAIN_COUNT=0; _WALL_CHAIN_CLASS=""
 _wall_cmd_fill() {  # <raw command text> -> sets the four values above
-  local _cls _seg _segs=""
+  local _cls _seg
 
   case "$1" in
     *'<<'*) _wall_flatten "$(cmd_strip_heredocs "$1")" ;;
@@ -127,18 +128,17 @@ _wall_cmd_fill() {  # <raw command text> -> sets the four values above
        if _wall_tier2_any_case; then _WALL_HEAD=$(cmd_unwrap_head "$_WALL_SAFE_FLAT"); fi ;;
   esac
 
-  _WALL_CHAIN_SEGS=""; _WALL_CHAIN_COUNT=0
+  _WALL_CHAIN_COUNT=0; _WALL_CHAIN_CLASS=""
   case "$_WALL_SAFE_FLAT" in
     *"&&"*)
       _wall_class_read "$_WALL_SAFE_FLAT"
       while IFS=$'\t' read -r _cls _seg; do
         [ -n "$_seg" ] || continue
-        _segs="$_segs$_seg"$'\n'
         _WALL_CHAIN_COUNT=$(( _WALL_CHAIN_COUNT + 1 ))
+        [ -n "$_WALL_CHAIN_CLASS" ] || [ "$_cls" = none ] || _WALL_CHAIN_CLASS="$_cls"
       done <<EOF
 $_WALL_CLASS_LINES
 EOF
-      _WALL_CHAIN_SEGS="$_segs"
       ;;
   esac
 }
@@ -2438,7 +2438,7 @@ wall_farm_out_reminder() {  # <event> -> 0 nothing · 1 nudge · 2 deny
 
 # No run predicate: the nudge needs no plan, and Steps 0 to 3 need it most.
 
-local MODE FLAT SAFE_FLAT TARGET CLASS ROLE CHAIN_SEGS CHAIN_COUNT CHAIN_ROLE
+local MODE FLAT SAFE_FLAT TARGET CLASS ROLE CHAIN_COUNT CHAIN_ROLE
 local _cfg _seg
 MODE="block"
 if [ -f "$BIONIC_ROOT/.bionic/config.yaml" ]; then
@@ -2466,11 +2466,14 @@ log_event() {  # $1=event $2=class
 
 # [WALL: tests/farm-out-reminder.test.sh]
 emit_deny() {  # $1=class $2=role
-  #   Deny mode exits 0 with the JSON verdict. The first fix is the short limit, unless farm-out-short-ms is 0.
+  #   Deny mode exits 0 with the JSON verdict. The first fix is the short limit, only when the call given it passes.
   local _fix="dispatch it with the Agent tool"
-  [ "$_FO_SHORT_MS" -eq 0 ] || _fix="timeout ≤${_FO_SHORT_MS} ms, or dispatch it"
-  #   A call refused for a timeout under the floor is told the floor.
-  [ "$_FO_SHORT_WHY" != tooshort ] || _fix="timeout ≥${_FO_SHORT_FLOOR_MS} ms, or dispatch it"
+  _fo_short_can
+  if [ "$_FO_SHORT_CAN" = 1 ]; then
+    _fix="timeout ≤${_FO_SHORT_MS} ms, or dispatch it"
+    #   A call refused for a timeout under the floor is told the floor.
+    [ "$_FO_SHORT_WHY" != tooshort ] || _fix="timeout ≥${_FO_SHORT_FLOOR_MS} ms, or dispatch it"
+  fi
   fold_block deny run "this command belongs in a subagent" "$_fix" \
     "$(deny_reason "$1" "$2")"
   return 2
@@ -2493,8 +2496,8 @@ deny_reason() {  # $1=class $2=role
   local safe lead=""; safe=$(printf '%s' "$FLAT" | scrub_secrets | cut -c1-120)
   case "$_FO_SHORT_WHY" in
     background) lead="run it in the foreground, without the trailing &: a command the shell backgrounds escapes the shim that stops a short call at its limit" ;;
-    tooshort)   lead="give this Bash call a timeout of $_FO_SHORT_FLOOR_MS to $_FO_SHORT_MS ms; under $_FO_SHORT_FLOOR_MS ms the command could not be stopped, and say why, before the harness's own timeout" ;;
-    *) [ "$_FO_SHORT_MS" -eq 0 ] ||
+    tooshort)   [ "$_FO_SHORT_CAN" != 1 ] || lead="give this Bash call a timeout of $_FO_SHORT_FLOOR_MS to $_FO_SHORT_MS ms; under $_FO_SHORT_FLOOR_MS ms the command could not be stopped, and say why, before the harness's own timeout" ;;
+    *) [ "$_FO_SHORT_CAN" != 1 ] ||
          lead="give this Bash call a timeout of at most $_FO_SHORT_MS ms; it then runs here and is stopped at that limit" ;;
   esac
   [ -z "$lead" ] || lead="$lead — a run that needs longer belongs in a subagent: "
@@ -2524,10 +2527,10 @@ _fo_short_limit() {  # -> sets _FO_SHORT_MS from `farm-out-short-ms:`, default 1
 }
 
 _FO_SHORT_FLOOR_MS=6000
-_fo_short_pass() {  # -> 0 when this call is short: a suite its wrap will stop at the limit, or a non-suite left as typed
-  local _t
+_fo_short_pass() {  # [<timeout ms>] -> 0 when this call is short: a suite its wrap stops at the limit, or a non-suite as typed
+  local _t="${1-}"
   WALL_SHORT_KILL_AFTER=""
-  _t="$(bionic_jq .tool_input.timeout)"
+  [ $# -gt 0 ] || _t="$(bionic_jq .tool_input.timeout)"
   case "$_t" in ''|*[!0-9]*) return 1 ;; esac
   [ "${#_t}" -le 9 ] || return 1
   _t=$((10#$_t))
@@ -2555,20 +2558,28 @@ _fo_short_pass() {  # -> 0 when this call is short: a suite its wrap will stop a
   return 0
 }
 
+#   A refusal offers the short limit only for a call that, given it, would pass; the reason it gives is kept.
+_FO_SHORT_CAN=0
+_fo_short_can() {  # -> sets _FO_SHORT_CAN to 1 when this call with the limit as its timeout passes, else 0
+  local _why="$_FO_SHORT_WHY"
+  _FO_SHORT_CAN=0
+  [ "$_FO_SHORT_MS" -eq 0 ] || ! _fo_short_pass "$_FO_SHORT_MS" || _FO_SHORT_CAN=1
+  _FO_SHORT_WHY="$_why"; WALL_SHORT_KILL_AFTER=""
+}
+
 # Tier 2 reads cmd_unwrap_head, the reduction cmd_class makes.
 
 role_for_class() {  # $1=class → the role a redirect names
   case "$1" in suite) printf 'test-runner' ;; *) printf 'implementor' ;; esac
 }
 
-classify_tier1() {  # $1=command text → sets CLASS ROLE, rc 0 on match
+classify_tier1() {  # [<class>] → sets CLASS ROLE from the class given, else the whole command's; rc 0 on match
   #   One reader, by argv position: prose, quoted strings and heredoc bodies never classify; three or more
   #   segments is the chain arm.
-  local c
-  if [ "$1" = "${CMD-}" ]; then _wall_class_read "$1"; c="$_WALL_CLASS"
-  else c=$(cmd_class "$1"); fi
+  local c="${1-}"
+  [ $# -gt 0 ] || { _wall_class_read "$CMD"; c="$_WALL_CLASS"; }
   #   Only a command read as none passes; a heavy run leaves the thread as a suite does.
-  case "$c" in none) return 1 ;; esac
+  case "$c" in none|'') return 1 ;; esac
   CLASS="$c"; ROLE=$(role_for_class "$c")
   return 0
 }
@@ -2626,34 +2637,21 @@ if _fo_short_pass; then return 0; fi
 _wall_cmd_fill "$CMD"
 SAFE_FLAT="$_WALL_SAFE_FLAT"
 TARGET="$_WALL_HEAD"
-CHAIN_SEGS="$_WALL_CHAIN_SEGS"; CHAIN_COUNT="$_WALL_CHAIN_COUNT"
+CHAIN_COUNT="$_WALL_CHAIN_COUNT"
 CLASS=""; ROLE=""
 
 # Tier 1, single command: deny (a nudge under advisory). A chain of three or more defers to the chain arm.
-if [ "${CHAIN_COUNT:-0}" -lt 3 ] && classify_tier1 "$CMD"; then
+if [ "${CHAIN_COUNT:-0}" -lt 3 ] && classify_tier1; then
   emit_tier1 "$CLASS" "$ROLE"; return $?
 fi
 
-# Chain tier 1: any segment matching tier 1 denies as class chain, its role from that segment.
+# Chain tier 1: the first segment class that is not none denies as class chain, its role from that class. Each
+# segment was read with the assignments before it, so a path the reader cannot resolve is no suite.
 if [ "${CHAIN_COUNT:-0}" -ge 3 ]; then
   CHAIN_ROLE=""
-  while IFS= read -r _seg; do
-    while :; do
-      case "$_seg" in
-        ' '*) _seg="${_seg# }" ;;
-        *' ') _seg="${_seg% }" ;;
-        *)    break ;;
-      esac
-    done
-    [ -n "$_seg" ] || continue
-    if classify_tier1 "$_seg"; then
-      CHAIN_ROLE="$ROLE"; break
-    fi
-  done <<EOF
-$CHAIN_SEGS
-EOF
+  ! classify_tier1 "$_WALL_CHAIN_CLASS" || CHAIN_ROLE="$ROLE"
   #   When no flat segment classified, the raw command is read, where a newline still separates commands.
-  [ -n "$CHAIN_ROLE" ] || { classify_tier1 "$CMD" && CHAIN_ROLE="$ROLE"; }
+  [ -n "$CHAIN_ROLE" ] || { classify_tier1 && CHAIN_ROLE="$ROLE"; }
   if [ -n "$CHAIN_ROLE" ]; then emit_tier1 "chain" "$CHAIN_ROLE"; return $?; fi
 fi
 
