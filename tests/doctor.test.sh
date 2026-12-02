@@ -63,4 +63,11 @@ expect_no_match "LV4 …and the registry's sha is not on it" "*01234567*" "$(run
 D1="$(run_doctor)"
 expect_eq "LD2 doctor's header is the same line" "Bionic Doctor — bionic 9.9.9 (in place) · ${C:0:8} · $R" "$(printf '%s\n' "$D1" | awk 'NR==1')"
 
+section "PRE — a startup file holding the retired block: the doctor names it; setup then remove leave it byte for byte"
+printf 'export KEEP=1\n# ─── bionic:start ───\nalias claude="claude --x"\n# ─── bionic:end ───\n' > "$RC_FILE"; cp "$RC_FILE" "$TMP/rc.saved"
+expect_contains "PRE1 the doctor names the old install and 2.5.0's setup" "old install in ~/dot.zshrc → install 2.5.0, run /bionic:setup once" "$(run_doctor)"
+rc_item() { ( cd "$P" && HOME="$TMP" PATH="$BIN" BIONIC_CLAUDE_HOME="$H" BIONIC_SHELL_RC="$RC_FILE" bash "${PAYLOAD}/scripts/$1.sh" --only claude-proxy <<< y >/dev/null 2>&1 ); }
+rc_item setup;  expect_contains "PRE2 setup writes the claude() block" "claude()" "$(cat "$RC_FILE")"
+rc_item remove; cmp -s "$RC_FILE" "$TMP/rc.saved"; expect_status "PRE3 remove leaves the file equal to the saved copy" 0 "$?"
+
 finish

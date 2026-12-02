@@ -1010,6 +1010,9 @@ fi
   fix "$(_doctor_tilde "$(rc_file)") is $(markers_regular "$(rc_file)") → fix it by hand"
 [ "$PRINCIPLES_STATE" = "not-a-file" ] && \
   fix "$(_doctor_tilde "$(principles_file)") is $(markers_regular "$(principles_file)") → fix it by hand"
+# The problem takes the line's cut, so the file sits in it, short; only 2.5.0's setup or a hand edit clears the block.
+detect_pre_plugin && \
+  fix "old install in $(_doctor_tilde "$(_detect_shell_rc)") → install 2.5.0, run /bionic:setup once, or delete its block by hand"
 
 # Setup's row for the mode, asked once for ENVIRONMENT too.
 PERM_MODE_STATE=no;  bionic_check_fires permission-mode         && PERM_MODE_STATE=yes
