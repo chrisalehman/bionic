@@ -616,7 +616,9 @@ watch_state() {
       else
         printf 'stopped %s\n' "$_WR_PID"
       fi ;;
-    resting) printf 'resting %s\n' "${_WR_WHY:-unsaid}" ;;
+    resting)
+      if [ "$_WR_WHY" = lost ] && [ -n "$_WR_LOST" ]; then printf 'stopped %s\n' "$_WR_LOST"
+      else printf 'resting %s\n' "${_WR_WHY:-unsaid}"; fi ;;
     *) printf 'stopped %s\n' "$_WR_PID" ;;
   esac
 }
@@ -650,9 +652,18 @@ watch_rest() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
   watch_holds "$1" "$2" "${3:-}" || return 1
+  [ "${4:-}" != lost ] || _WR_LOST="$3"
   set -- "$f" "${f%/*}/.watch-$2" "state=resting" "why=${4:-unsaid}" "at=$(iso_now)" \
     ${_WR_TOLD:+"told=$_WR_TOLD"} ${_WR_LOST:+"lost=$_WR_LOST"} ${_WR_SAID:+"said=$_WR_SAID"} ${_WR_WOKE:+"woke=$_WR_WOKE"}
   _watch_write "$@"
+}
+
+# watch_mend <root> <sid> -> watching over a dead pid rewritten `resting why=lost`; a record with no `start=` is left.
+watch_mend() {
+  local s
+  s="$(watch_state "${1:-}" "${2:-}")" || return 1
+  _watch_read "$(watch_record_path "$1" "$2")" && [ -n "$_WR_START" ] || return 1
+  case "$s" in stopped\ [0-9]*) watch_rest "$1" "$2" "${s#stopped }" lost ;; *) return 1 ;; esac
 }
 
 # watch_wait <root> <sid> <pid> <person or nothing> -> `wait=` on the record <pid> holds, written only when it changes.
