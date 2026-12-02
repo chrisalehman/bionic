@@ -760,8 +760,9 @@ db_mut_ok() {  # <name> <mutant> -> `1 0 differs` when one line was removed, the
 DBM_CAP="$(db_mutant cap 'die "task-add refused — [$]LINE_CAP_COUNTS: ')"
 expect_eq "DEBT-7 precondition: the cap mutant removes the one cap refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cap "$DBM_CAP")"
 expect_eq "DEBT-7b with the cap refusal removed, DEBT-4's check goes red: the counted row past the cap is admitted" "red: admitted" "$(db_cap "$DBM_CAP")"
-DBM_FILE="$(db_mutant file 'die "task-add refused — a fourth fix on ')"
-expect_eq "DEBT-8 precondition: the fourth-fix mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok file "$DBM_FILE")"
+# The refusal is two lines: the die, and the ta_ruled ask under it, which refuses a row with no ruling.
+DBM_FILE="$(db_mutant file 'die "task-add refused — [$]TA_FOURTH; |ta_ruled "[$]TA_FOURTH"')"
+expect_eq "DEBT-8 precondition: the fourth-fix mutant removes both refusal lines, parses, and differs" "2 0 differs" "$(db_mut_ok file "$DBM_FILE")"
 expect_eq "DEBT-8b with the fourth-fix refusal removed, DEBT-5's check goes red: the fourth row on lib/x.sh is admitted" "red: admitted" "$(db_file "$DBM_FILE")"
 DBM_COUNT="$(db_mutant count 'say "task-add — [$]TA_ID is review-born ')"
 expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, and differs" "1 0 differs" "$(db_mut_ok count "$DBM_COUNT")"
