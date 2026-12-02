@@ -20,7 +20,7 @@ _setup_self_dir() {
 SETUP_LIB_DIR="${BIONIC_LIB_DIR:-$(_setup_self_dir)/lib}"
 
 # checks.sh carries the roster and soft-sources patrol.sh: a payload missing either refuses here.
-for _setup_lib in deps.sh detect.sh hooks.sh jit.sh env.sh markers.sh width.sh checks.sh patrol.sh; do
+for _setup_lib in deps.sh detect.sh jit.sh env.sh markers.sh width.sh checks.sh patrol.sh; do
   if [ ! -f "${SETUP_LIB_DIR}/${_setup_lib}" ]; then
     echo "setup.sh: cannot find ${SETUP_LIB_DIR}/${_setup_lib} — the payload looks incomplete." >&2
     echo "          reinstall with: claude plugin install bionic@bionic" >&2
@@ -76,8 +76,6 @@ fi
 . "${SETUP_LIB_DIR}/deps.sh"
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/detect.sh"
-# shellcheck source=/dev/null
-. "${SETUP_LIB_DIR}/hooks.sh"
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/env.sh"
 # shellcheck source=/dev/null
