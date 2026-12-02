@@ -917,7 +917,7 @@ known_limits_new() {
       while ((getline l < pf) > 0) print l
       close(pf); inp = 0
     }
-    /^##/ {
+    /^## / || /^### / {
       t = $0; sub(/[[:space:]]+$/, "", t)
       if (inp) { flush(); print "" }
       if (/^## /) inb = (index($0, v) == 1)
