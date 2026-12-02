@@ -38,6 +38,9 @@
 #            `test-size` line and nothing is published; a piece adding the room's alone lands, beside it.
 #   §RATIO-2 a fixture whose accepted head is already over the ceiling: the piece that cuts its tests back under it is
 #            admitted, and the declared check at the landed head prints the tests' size.
+#   §KINDS   the count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose tests
+#            are 500 characters over the release's count and whose workshop is 300 over it is refused on both lines,
+#            and admitted once the approved plan's rows state those nets.
 #   §DIRTIED a release check planted at the release base that writes a line into the checkout it is handed is
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
@@ -626,6 +629,30 @@ expect_eq "(rb1) the piece that cuts the test characters under the ceiling lands
 expect_contains "(rb1b) …LANDED onto the working branch" "LANDED branch=wt/T1 onto=wave/x" "$DC_OUT"
 dl_check "$DC" "$DC_H0" "$DC_H2" door-release
 expect_contains "(rb2) the declared check at the landed head prints the tests' size, the fixture's own again" "test-size: $DA_T/$DA_C" "$DOOR_OUT"
+
+section "§KINDS: the count reads three kinds, and each is held at the release's count plus the approved plan's net"
+
+DQ="$WORLD_ROOT/kinds-count"; mkdir -p "$DQ/tests" "$DQ/tools" "$DQ/payload" && git -C "$DQ" init -q \
+  && git -C "$DQ" config user.name k && git -C "$DQ" config user.email k@example.invalid
+printf 'echo proof\n' > "$DQ/tests/a.sh"; printf 'echo workshop\n' > "$DQ/tools/a.sh"; printf 'echo product # said\n' > "$DQ/payload/a.sh"
+dl_commit "$DQ" "one shell file of each kind"
+expect_eq "(k1) --count: the tests, the code, its executable and comment characters, then the workshop, each file in its field" \
+  "9 16 11 5 12" "$(cd "$DQ" && bash "$BIONIC_SCRIPTS_DIR/tests/lib/release-check.sh" --count HEAD)"
+read -r DG DG_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/kinds-grow")
+EOF
+mkdir -p "$DG/tests" "$DG/tools" && dl_lines "$(( DA_ROOM + 500 ))" > "$DG/tests/big.test.sh" && dl_lines 300 > "$DG/tools/w.sh" \
+  && dl_commit "$DG" "tests 500 over the release's count, a workshop 300 over its none"
+dl_check "$DG" "$DG_H0" "$(dl_head "$DG")" door-release
+expect_eq "(k2) with no growth stated the head is refused (exit 1)" "1" "$DOOR_RC"
+expect_contains "(k2b) …the tests over the release's count" "test-size: $(( DA_C + 500 ))/$DA_C · over 500" "$DOOR_OUT"
+expect_contains "(k2c) …and the workshop over its none" "tools-size: 300/0 · over 300" "$DOOR_OUT"
+sed -i.orig 's/| a library change |/| a library change · tests-adds: 700 · tests-removes: 200 · tools-adds: 300 |/' "$DG/$DOOR_PLAN_REL" \
+  && rm -f "$DG/$DOOR_PLAN_REL.orig" && seal_fixture "$DG/$DOOR_PLAN_REL"
+dl_check "$DG" "$DG_H0" "$(dl_head "$DG")" door-release
+expect_contains "(k3) with the approved plan stating the nets, the tests are held at the release's count plus 500" \
+  "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
+expect_contains "(k3b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
 
 section "§DIRTIED: a release check that dirties the tree it is handed, planted at the release base, is refused check-dirtied"
 
