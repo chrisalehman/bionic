@@ -592,6 +592,23 @@ expect_eq "RX5 precondition: the listing reads the shipped commands and skills (
 expect_eq "RX5b ls payload/commands payload/skills has no resume" "0" \
   "$(ls "$HF_PAYLOAD/commands" "$HF_PAYLOAD/skills" 2>/dev/null | grep -c resume)"
 
+# fails-when: the resume line session start prints names its script or file with no directory, or the skill page's handoff line names a command of its own.
+hf_world resume-door no
+hf_poke "$HF_R" "$HF_C" handoff
+HF_SS="$( cd "$HF_R" && printf '{"session_id":"%s","cwd":"%s","source":"clear"}' "$SID" "$HF_R" \
+  | env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_CLAUDE_HOME="$TMPROOT/hf-home" bash "$BIONIC_HOOKS_DIR/session-start.sh" 2>&1 )"
+HF_SS_LINE="$(printf '%s\n' "$HF_SS" | grep '^bionic: resume with: ')"
+expect_regex "RD1 session start prints one resume line, bash <hooks>/session-poker.sh resume <file>, both paths absolute" \
+  '^bionic: resume with: bash /[^ ]*/session-poker\.sh resume /[^ ]*\.md$' "$HF_SS_LINE"
+HF_SS_CMD="${HF_SS_LINE#bionic: resume with: }"
+hf_resume_new_session
+HF_RD_OUT="$( cd "$HF_R/.bionic/docs" && env CLAUDE_CODE_SESSION_ID="$SID" bash -c "$HF_SS_CMD" 2>&1 )"; HF_RD_RC=$?
+expect_eq "RD2 the line run as printed, from a folder that holds no hooks, exits 0" "0" "$HF_RD_RC"
+expect_contains "RD2b …and resumed the run (the recap line)" "recap: " "$HF_RD_OUT"
+HF_SKILL_LINE="$(grep '^\*\*Handoff\.\*\*' "$BIONIC_HOOKS_DIR/../skills/canonical-sdlc/SKILL.md")"
+expect_contains "RD3 the skill page's handoff line says to run the line session start printed" "line session start printed" "$HF_SKILL_LINE"
+expect_absent "RD3b …and names no resume command of its own" "session-poker.sh resume" "$HF_SKILL_LINE"
+
 section "§POINTER-AGREE: close-out and the verb name one handoff file; with no pointer the default is today's handoffs file"
 # fails-when: close-out names another file than the one the verb writes.
 hf_co() { ( cd "$HF_R" && bash "$BIONIC_HOOKS_DIR/../payload/scripts/close-out.sh" "$HF_P" "$1" 2>&1 ); }
