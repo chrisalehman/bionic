@@ -209,6 +209,7 @@ dispatch-preflight-3.test.sh | §combined | keep | hooks/dispatch-preflight.sh: 
 dispatch-preflight-3.test.sh | §scaffold-marks | keep | hooks/dispatch-preflight.sh: the Deliverable-waiver: scaffold line marked <ADD> whenever the waiver is absent, even beside a declared artifact, so (b) goes red | none (searched '<ADD>' and 'scaffold_raw_line' in tests/; dispatch-preflight-2 and -4b mark other lines)
 dispatch-preflight-3.test.sh | §combined-deny | keep | hooks/dispatch-preflight.sh dp_refuse_findings: a lone state fault (a watcher that died) refused on exit2 instead of the deny wire, so the verdict reads exit2 and stdout is empty (rcombdeny3); also a second fault dropped from the several-fault detail (rcombdeny) | none (searched 'deny wire' and 'cd_dead_watch' in tests/)
 dispatch-preflight-3.test.sh | §scaffold-verbatim | keep | skills/canonical-sdlc/dispatch.md: a label of the brief scaffold respelled so the wall no longer reads it, so the filled scaffold is refused (scaffold rows 58, 77, 98) | none (searched 'SCAFFOLD_SUITES' and 'scaffold' in tests/)
+dispatch-preflight-3.test.sh | §approval | keep | hooks/dispatch-preflight.sh: `dispatch_finding unapproved` deleted, or `fill_plan_approved` answering 0, so an implementor on a plan whose log holds no approval is allowed | none (searched 'unapproved' and 'key=step3' in tests/dispatch-preflight*.sh)
 
 
 ## doctor-patrol.test.sh

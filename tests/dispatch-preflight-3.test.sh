@@ -54,6 +54,15 @@ expect_eq "§combined-deny the state fault beside brief faults refuses once" "de
   "$GATE_VERDICT|$(printf '%s\n' "$GATE_ERR" | /usr/bin/grep -c '^bionic: ' || true)"
 expect_contains "§combined-deny …the brief's faults ride its detail" "names no deliverable" "$GATE_REASON"
 
+section "§approval — a writer is denied against a plan the person has not approved"
+REPO=$(make_repo rappr yes); write_attestation "$REPO" "$SID_A"
+L="$REPO/.bionic/docs/record/wave-01-test/run.log"
+/usr/bin/grep -v 'key=step3' "$L" > "$L.n" && mv "$L.n" "$L"
+seal_fixture "$REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$L"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
+expect_eq "§approval an implementor on an unapproved plan is denied for it" "deny|1" \
+  "$GATE_VERDICT|$(printf '%s' "$GATE_ERR" | /usr/bin/grep -c unapproved || true)"
+
 section "§scaffold-verbatim — the shipped brief scaffold dispatches as written (AC-2.2)"
 # `agents-src/blocks/brief-scaffold.md` renders into dispatch.md and six other surfaces, and an orchestrator writes
 # its brief by filling the block in: a scaffold whose filled form the gate refuses teaches the wrong grammar to every
