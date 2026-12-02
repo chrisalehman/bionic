@@ -493,7 +493,7 @@ expect_eq "H1.a …the record watching, its pid" "watching|$WH_PID" "$(wh_field 
 wh_kill
 
 section "§HOOK-WAKE: a pass that wakes ends the watcher with the wake code and the pass's line on stderr, and nothing else"
-wh_fill() {  # <label> -> a run of wave-01-fixture whose ready row T3 wakes the watcher
+wh_fill() {  # <label> -> a fixture run whose one ready row wakes the watcher
   local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"; wh_fast "$r"
   sp_plan_at_step "$r" 4 "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
     "| T3 | 4 | build | ordinary, ready | implementor | T1 | 15m | REQ-x | c.sh | pending |" > /dev/null
