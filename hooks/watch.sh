@@ -82,7 +82,7 @@ W_LOOK="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-look.XXXXXX" 2>/dev/null)" || W_L
 W_PO="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-out.XXXXXX" 2>/dev/null)" || W_PO=/dev/null
 W_PE="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-err.XXXXXX" 2>/dev/null)" || W_PE=/dev/null
 trap 'kill "$W_FLOOR" 2>/dev/null; rm -f ${W_PR:+"$W_PR"} ${W_LOOK:+"$W_LOOK"}; [ "$W_PO" = /dev/null ] || rm -f "$W_PO"; [ "$W_PE" = /dev/null ] || rm -f "$W_PE"' EXIT
-# The pass runs in a group of its own, so the signal that ends the watcher is passed to it here.
+# The pass runs in its own group, so the watcher's ending signal is passed to it here.
 trap '[ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null
   [ -z "$W_PASS" ] || for W_P in $(pgrep -P "$W_PASS" 2>/dev/null); do _detect_bound_kill "$W_P"; done
   watch_rest "$W_ROOT" "$W_SID" "$$" killed >/dev/null 2>&1; exit 143' TERM INT HUP
@@ -142,10 +142,10 @@ while :; do
   case "$W_RC" in
     "$WATCH_RC_WAKE")
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
-      # A line the composer did not key is one act, its first word.
+      # An unkeyed line is one act, its first word.
       [ -n "$W_KEYS" ] || { W_KEYS="${W_LINE#bionic watch: }"; W_KEYS="${W_KEYS%% *}:"; }
       if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" 2>/dev/null; then
-        # A full print already names the restart, so it counts as told.
+        # The restart this wake keys counts as told.
         case " $W_KEYS " in
           *" restart: "*)
             W_KEY="$(w_restart)"

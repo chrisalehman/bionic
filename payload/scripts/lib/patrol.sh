@@ -433,17 +433,17 @@ tick_run_release() {
 # ─── THE WATCHER'S PASS ───
 #
 # Exits: quiet, nothing owed; refused, its reason on stderr (any other code too); wake, the owed act on stdout (2,
-# the code an `asyncRewake` hook wakes on); rest, the run waits only on the person (3, no code bash uses).
+# which an `asyncRewake` hook wakes on); rest, the run waits only on the person (3, no code bash uses).
 WATCH_RC_QUIET=0
 WATCH_RC_REFUSED=1
 WATCH_RC_WAKE=2
 WATCH_RC_REST=3
-# The wake line's ceiling, ASCII; it is the hook's whole message.
+# The wake line's ceiling, ASCII: the hook's whole message.
 WATCH_LINE_MAX=120
 # `watch-interval:` in .bionic/config.yaml; never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
 WATCH_INTERVAL_MAX=1200
-# The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
+# hooks/hooks.json's `timeout` ends the hook silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 WATCH_PASS_MIN=900
@@ -453,9 +453,9 @@ WATCH_WITNESS_LIMIT=600
 # WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
 
-# watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only
-# lines asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
-# With BIONIC_WATCH_KEYS set, a second line keys each act `<KIND>:<subjects>` whole: the cut shortens only what is shown.
+# watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Acts
+# asked wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; not a told restart.
+# BIONIC_WATCH_KEYS: line 2 keys each act whole, `<KIND>:<subjects>`.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -568,10 +568,10 @@ watch_wake_line() {
 # ─── THE WATCH RECORD ───
 #
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
-# (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<the restart
-# woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
+# (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<restart
+# woken for>`; `lost=<pid of a watcher dead unsaid>`; `said=<lost pid the turn end said>`;
 # `owed=` `owed_at=` `owed_n=` an act; `fails=<n>`; `room_n=` (watch_room_count). A killed watcher leaves `watching` over a dead pid, read `stopped`.
-# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=`, `room_n=` carry over.
+# The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=` `lost=` `said=` `owed*=` `fails=` `room_n=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -705,8 +705,8 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each act's key `<KIND>:<subjects>` stamped, if one is new or
-# past its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. An act not keyed leaves.
+# watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each key stamped, if one is new or past its last wake plus
+# the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. A key not given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n' ks=()
@@ -743,7 +743,7 @@ watch_witness() {
   esac
 }
 
-# watch_told_key <root> <sid> -> the `told=` the session's record carries, or nothing.
+# watch_told_key <root> <sid> -> the record's `told=`, or nothing.
 watch_told_key() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 0
