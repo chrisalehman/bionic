@@ -472,7 +472,7 @@ wh_passes() {
   done
 }
 
-section "§HOOK: the watcher is registered on the turn end, the dead turn, the session start and an agent's end, as a hook that can wake, for one day"
+section "§HOOK: the watcher is registered on a turn's end or death, a session's start and an agent's end, as a hook that can wake, for one day"
 expect_regex "H0 precondition: the library names the watch's day" '^[0-9]+$' "$WP_LIFE"
 for ev in Stop StopFailure SessionStart SubagentStop; do
   WH_REG="$(jq -c --arg e "$ev" '[.hooks[$e][]?.hooks[]? | select(.command | test("/hooks/watch\\.sh$"))]' \
@@ -484,8 +484,8 @@ done
 plant_answer "$WP_TR" fresh "busy:running"
 RHF="$(wp_quiet_world wh-fail)"; wh_fast "$RHF"; printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RHF")"
 wh_start "$RHF" StopFailure; wh_wait 4
-expect_eq "H1 a dead turn's payload over a resting record starts a watcher that stays" "124" "$WH_RC"
-expect_eq "H1.a …its record watching, naming its own process" "watching|$WH_PID" "$(wh_field "$RHF" state)|$(wh_field "$RHF" pid)"
+expect_eq "H1 a dead turn's payload over a resting record: the watcher stays" "124" "$WH_RC"
+expect_eq "H1.a …the record watching, its pid" "watching|$WH_PID" "$(wh_field "$RHF" state)|$(wh_field "$RHF" pid)"
 wh_kill
 
 section "§HOOK-WAKE: a pass that wakes ends the watcher with the wake code and the pass's line on stderr, and nothing else"
