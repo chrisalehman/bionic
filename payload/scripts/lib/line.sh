@@ -1240,15 +1240,14 @@ _line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a
          if (index("," o ",", "," t ",") == 0) o = o (o == "" ? "" : ",") t }
     END { if (bad || o == "") exit 1; print o }'
 }
-# The one key of a command, for the bar and booked.sh's history: 40 readable characters and the checksum of the whole
-# text, so a half of a command has a history of its own.
+# One key for the bar and booked.sh's history: 40 readable characters and the whole text's checksum.
 line_cmd_key() {  # <command text> -> `<first 40 characters>#<cksum>`
   local c="${1:-}" ck sp="|"$'\n\r\t'
   c="${c//[$sp]/ }"
   ck="$(printf '%s' "$c" | cksum)"
   printf '%s#%s' "${c:0:40}" "${ck%% *}"
 }
-# A Lands-on command's gate key is its text's, so a landing and the writer's run share one history; a suite's is its name.
+# A command's gate key is its text's, so a landing and the writer's run share a history; a suite's is its name.
 _line_gate_key() {  # <lands_on entry> -> its gate key
   local c
   c="$(bionic_lands_cmd "${1:-}")" || { printf '%s' "${1##*/}"; return 0; }
