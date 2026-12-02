@@ -1150,7 +1150,7 @@ _card_chain_ceil() {  # <plan>
   printf '%s' "$ceil"
 }
 
-# The chain, its minutes, the peak against the writer budget, and the batch widths; `_card_chain` has run.
+# The chain, its minutes, the peak against the gate's room and any declared writer cap, and the batch widths; `_card_chain` has run.
 _card_chain_block() {  # <plan>
   local plan="$1" w="$WCARD_WRITERS" chain peak mean="not computed" r p why
   printf '  Chain and width\n'
@@ -1160,10 +1160,8 @@ _card_chain_block() {  # <plan>
     else
       chain="no open task"
     fi
-    case "$w" in
-      ''|*[!0-9]*|0) peak="${CARD_PEAK} · writers not declared" ;;
-      *)             peak="${CARD_PEAK} of ${w} writers" ;;
-    esac
+    peak="${CARD_PEAK} · room for $(fill_gate_width 0 0 "$CARD_PEAK") now"
+    case "$w" in ''|*[!0-9]*|0) ;; *) peak="${peak} · ${w} writers declared" ;; esac
     mean="$CARD_MEAN"
   else
     chain="not computed: ${CARD_CHAIN_ERR}"; peak="not computed"
