@@ -24,10 +24,11 @@ Typed as `/bionic:sitrep`, it reports on this session's bound run and nothing el
 
    The sheet is input for you; never show it, quote it or summarize it to the user. A refusal (no plan bound) is the answer: say it in one line and stop.
 
-2. Before you write, weigh these six questions against the sheet. Each fact states what it measures, its unit and its source after its value: read that before you use a number, and compare only measurements that share a unit. A task's sized minutes are never wall clock, so never set them against a clock time or an elapsed time.
+2. Before you write, weigh these questions against the sheet. Each fact states what it measures, its unit and its source after its value: read that before you use a number, and compare only measurements that share a unit. A task's sized minutes are never wall clock, so never set them against a clock time or an elapsed time.
    - **Pace.** Is the work running on pace? Compare `pace.work-landed` with `pace.time-used`: the share of the work landed against the share of the forecast time used. Then compare `close.predicted` with the end in `clock.forecast`, and say why it moved: slower work, or work added (`work.added`).
    - **Correctness.** Of the red tests, failed reviews and open findings, which matter and which are cosmetic?
-   - **Waste.** What effort was lost to dropped tasks, discarded runs, ready tasks left unstarted, or the minutes the work waited on the user?
+   - **Waste.** What effort was lost to dropped tasks, discarded runs, ready tasks left unstarted, or the minutes the work waited on the user? `waste.narrow` is the minutes the machine had room while rows waited, read from the loop's passes, or not measured when the log holds no pass's room reading; weigh it against the plan's width.
+   - **Whole runs.** `tests.whole-runs` counts the whole runs by what each answered: planned, unplanned and without a result, against the plan's own target and its unplanned budget. A run without a result is named as one, never counted as green.
    - **Purpose.** What is the wave for, and is it on course? Weigh `run.goal:` against each `goal:` line's `for=` and status.
    - **Leverage.** What single thing would most change the outcome now?
    - **Change.** What is new since the last sitrep? What does the user need to know that the numbers don't show?
