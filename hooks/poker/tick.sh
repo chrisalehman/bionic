@@ -436,13 +436,23 @@ $(proof_findings_owed "$SCHED_PLAN" 2>/dev/null)
 TICK_FINDINGS
 }
 
-# tick_told_once <key> <words> -> 0 the first time this session's ticks meet the pair, so the caller says it; 1 after.
+# tick_told_once <key> <words> -> 0 until this session's ticks told the pair, so the caller says it; 1 after.
 tick_told_once() {
   local f="$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state" k="$1|$2"
   [ ! -L "$f" ] && tmp_dir_ok "${f%/*}" || return 0
   [ -f "$f" ] && /usr/bin/grep -qxF -- "$k" "$f" && return 1
-  printf '%s\n' "$k" >> "$f" 2>/dev/null
+  tick_told "$k"
+}
+tick_told() {  # [<line>] -> told; a pass never tells, so what it says stays owed
+  [ -z "${BIONIC_WATCH_FACTS:-}" ] || return 0
+  { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state" 2>/dev/null
   return 0
+}
+# tick_landed <row> <words> -> said, and its event told
+tick_landed() {
+  say "LANDED $1 — $2"
+  declare -F line_lines >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] || return 0
+  tick_told "$(line_lines "$LT_REC" | /usr/bin/grep -F "|ev=published|row=$1|" | tail -1)"
 }
 
 # tick_point_land <row> <proof line> -> lands the point's row at the working head on its run's proof (lib/line.sh);
@@ -782,19 +792,19 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # An equal digest is not a paid duty, so only the NOT-LANDED and LANDED lines ride it; the watcher's pass gets
+        # An equal digest is not a paid duty, so only the lines told once ride it; the watcher's pass gets
         # every line, since its wake is composed from what is still owed, not from what moved.
         if [ -n "${BIONIC_WATCH_FACTS:-}" ]; then cat "$TICK_BUF" 2>/dev/null
-        else /usr/bin/grep -E '^poker: (NOT-)?LANDED ' "$TICK_BUF" 2>/dev/null; fi
+        else /usr/bin/grep -E '^poker: ((NOT-)?LANDED|RETURNED|NOTIFY .* started without its checks:) ' "$TICK_BUF" 2>/dev/null; fi
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
         [ -z "$TICK_LANDINGS" ] || say "$TICK_LANDINGS"
         [ -z "${TICK_RUNS_LINES:-}" ] || printf '%s\n' "$TICK_RUNS_LINES"
         cat "$TICK_BUF" 2>/dev/null
-        # A START IS TOLD BY THE TICK THAT PRINTED ITS LINE.
-        [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
       fi
+      # A START IS TOLD BY THE ORCHESTRATOR'S TICK THAT PRINTED ITS LINE.
+      [ -n "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
       rm -f "$TICK_BUF" "$TICK_BUF.floor" 2>/dev/null
       if [ -n "$TICK_DIGEST" ]; then
         write_tick_digest "$SESSION_ID" "$TICK_DIGEST" "$TICK_SINCE" "$TICK_DECIDED" "$TICK_DUTY" "$TICK_GATE_KEYS" "$TICK_CHANGE_STORE" "${UNITS_LIVE_HEAD:-}" "$TICK_PLAN_CUR" "$TICK_PLAN_ROWS" "${UNITS_FACTS_STATE:-}" "${TICK_RECONCILE:-}" "$TICK_PLAN_IDS" \
@@ -1025,7 +1035,7 @@ tick_watch_facts() {  # <file>
         e ~ /^(ready|candidate|verdict|returned|published)$/ { delete w[line_kv("row")] }
         END { for (r in o) if (o[r] != "" && !(o[r] in t)) print o[r]; for (r in w) if (!(w[r] in t)) print w[r]; if (p) print "landed" }' 2>/dev/null)"
       # A session's first read of the line tells no landing that stood before it.
-      [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || : >> "$LT_TOLD"; }
+      [ -e "$LT_TOLD" ] || { LT_SEED=1; [ -z "$LT_TF" ] || ! tmp_dir_ok "${LT_TOLD%/*}" || tick_told; }
     fi
     if [ -n "$LT_EVS" ] && [ -n "$LT_TF" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_field >/dev/null 2>&1; then
       lt_f() { line_field "$LT_EV" "$1"; }   # <key> -> its value in the event
@@ -1039,9 +1049,9 @@ tick_watch_facts() {  # <file>
           drain) LT_E="the whole run, request $(lt_f req)"
             [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
             say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
-          *) line_field_v LT_E "$LT_EV" kind; [ "$LT_E" != queue ] || [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;;
+          *) case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;; esac ;;
         esac
-        printf '%s\n' "$LT_EV" >> "$LT_TOLD"
+        tick_told "$LT_EV"
       done <<EOF
 $LT_EVS
 EOF
@@ -1228,7 +1238,7 @@ EOF
           BS_RC=0
           BS_OUT="$( cd "$REPO_REAL" && PV_PLAN="$POKER_RUN_PLAN" PV_REPO="$REPO_REAL" record_row_land "$BS_ID" 2>&1 )" || BS_RC=$?
           if [ "$BS_RC" -eq 0 ]; then
-            say "LANDED $BS_ID — $(clean "$BS_AGENT") ended (MET); the tick landed its row: $(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
+            tick_landed "$BS_ID" "$(clean "$BS_AGENT") ended (MET); the tick landed its row: $(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
           else
             tick_told_once "landing:$BS_ID" "$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')" \
               && say "NOT-LANDED $BS_ID — $(clean "$BS_AGENT") ended (MET), and its landing waits: $(clean "$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')")"
@@ -1258,7 +1268,7 @@ BACKSTOP_ROWS
           BS_RC=0
           BS_OUT="$( cd "$REPO_REAL" && PV_PLAN="$POKER_RUN_PLAN" PV_REPO="$REPO_REAL" record_row_land "$BS_ID" 2>&1 )" || BS_RC=$?
           if [ "$BS_RC" -eq 0 ]; then
-            say "LANDED $BS_ID — the orchestrator's $BS_KIND row; the tick landed it: $(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
+            tick_landed "$BS_ID" "the orchestrator's $BS_KIND row; the tick landed it: $(clean "$(printf '%s\n' "$BS_OUT" | sed -n 's/^poker: landed [^ ]* — //p' | head -1)")"
           else
             BS_WHY="$(printf '%s\n' "$BS_OUT" | /usr/bin/grep -m1 'REFUSED' | sed 's/^poker: //')"
             case "$BS_WHY" in *"lands through ready"*) continue ;; esac
@@ -1275,7 +1285,7 @@ BACKSTOP_ROWS
           BS_PL="$(printf '%s\n' "$TICK_PTS" | awk -F'\t' -v r="$BS_ID" '$1 == r { l = $0 } END { print l }')"
           [ -n "$BS_PL" ] || continue
           if BS_OUT="$( tick_point_land "$BS_ID" "$BS_PL" 2>&1 )"; then
-            say "LANDED $BS_ID — the point's run; the tick landed it: $(clean "$BS_OUT")"
+            tick_landed "$BS_ID" "the point's run; the tick landed it: $(clean "$BS_OUT")"
           else
             tick_told_once "landing:$BS_ID" "$BS_OUT" && say "NOT-LANDED $BS_ID — the point's run is recorded, and its landing waits: $(clean "$BS_OUT")"
           fi
@@ -1433,7 +1443,7 @@ EOF
         if [ -n "$TICK_BUF" ]; then
           US_TOLD_PENDING="${US_TOLD_PENDING}${US_TOLD_LINE}"$'\n'
         else
-          printf '%s\n' "$US_TOLD_LINE" >> "$ROSTER_FILE" 2>/dev/null
+          [ -n "${BIONIC_WATCH_FACTS:-}" ] || printf '%s\n' "$US_TOLD_LINE" >> "$ROSTER_FILE" 2>/dev/null
         fi
         US_TOLD="${US_TOLD}|agent_id=${US_AID}|"
       done < <(grep -F 'start-unchecked/v1|event=start|' "$ROSTER_FILE" 2>/dev/null)
