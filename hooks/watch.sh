@@ -1,8 +1,8 @@
 #!/bin/bash
 # hooks/watch.sh — the watcher: the tick's pass looped with no model, waking it only by exit code.
-# Started async (asyncRewake) on Stop and SessionStart, with WATCH_LIFE_MAX as its timeout. Exit 2
-# wakes the model with stderr as its message; nothing else it prints is shown, so the tick's warnings
-# are dropped. One a session: the record is the lock (watch_claim).
+# Started async (asyncRewake) on Stop, StopFailure, SessionStart and SubagentStop, with WATCH_LIFE_MAX
+# as its timeout. Exit 2 wakes the model with stderr as its message; nothing else it prints is shown.
+# One a session: the record is the lock (watch_claim).
 #
 # Each loop: the record still mine and the conversation still this process's, then one
 # `session-poker.sh tick --watch` pass, then by its code:
