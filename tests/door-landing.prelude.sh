@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 DL_LOADED=0
 # shellcheck source=/dev/null
 . "$(dirname "$0")/lib/door.sh" && DL_LOADED=1
-[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh"
+[ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh" || { echo "door-landing.prelude.sh: cannot load tests/lib/world.sh" >&2; exit 1; }
 
 setup_section "the door fixture, built once"
 
