@@ -987,7 +987,7 @@ poker_verb_known_limits_part() {
   fi
   if ! known_limits_new "$tmp" "$ver"; then
     rm -rf "$tmp"
-    die "REFUSED — the sentences cannot be folded (lib/said.sh needs jq), so the written Known limits cannot be read; nothing was rendered."
+    die "REFUSED — the sentences cannot be folded (lib/said.sh needs jq), so the written Known limits cannot be read; nothing was rendered; needs: the person — jq on the path."
     exit 2
   fi
   if cmp -s "$tmp/old" "$tmp/new"; then
