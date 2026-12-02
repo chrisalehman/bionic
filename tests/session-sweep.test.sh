@@ -9,6 +9,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 # T5_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${T5_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -16,8 +17,7 @@ TMPROOT="$(mktemp -d)"
 LIVE_PIDS=""
 
 cleanup() {
-  local p
-  for p in $LIVE_PIDS; do kill -9 "$p" 2>/dev/null; done
+  own_end $LIVE_PIDS
   chmod -R u+rwX "$TMPROOT" 2>/dev/null
   rm -rf "$TMPROOT"
 }
@@ -38,7 +38,7 @@ spawn_live_pid() {
 # 3600, not 100: the fixture must outlive the suite, not a case; the EXIT trap kills every one.
   sleep 3600 &
   LIVE_PID=$!
-  LIVE_PIDS="${LIVE_PIDS} ${LIVE_PID}"
+  LIVE_PIDS="${LIVE_PIDS} $(own_pid $LIVE_PID)"
 }
 
 make_repo() {  # <label> -> repo path

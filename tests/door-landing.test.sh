@@ -41,9 +41,12 @@
 #   §KINDS   the count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose tests
 #            are 500 characters over the release's count and whose workshop is 300 over it is refused on both lines,
 #            and admitted once the approved plan's rows state those nets.
+#   §PAIR-SIZE a head whose plugin.json version alone differs from the changelog's is refused, naming both; a head
+#            adding two thousand executable characters is refused with the executable size line.
 #   §DIRTIED a release check planted at the release base that writes a line into the checkout it is handed is
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
+#   §RENDER  a head holding the renderer and its pages passes the render; a line added to a page is refused.
 #
 # Every repository is a real `git init` with real commits; the door is the tree under test's spawn-worktree.sh and
 # session-poker.sh with every variable that names the tree under test unset. Mutants are seds on a COPY of the
@@ -653,6 +656,21 @@ dl_check "$DG" "$DG_H0" "$(dl_head "$DG")" door-release
 expect_contains "(k3) with the approved plan stating the nets, the tests are held at the release's count plus 500" \
   "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
 expect_contains "(k3b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
+section "§PAIR-SIZE: a head whose version pair disagrees, or whose executable text is over the ceiling, is refused by the check"
+
+read -r DP DP_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/pair-size")
+EOF
+jq '.version = "0.0.1"' "$DP/payload/.claude-plugin/plugin.json" > "$DP/pj.new" && mv "$DP/pj.new" "$DP/payload/.claude-plugin/plugin.json" \
+  && dl_commit "$DP" "plugin.json alone changes its version"
+dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
+expect_eq "(ps1) a head whose plugin.json version alone differs is refused (exit 1)" "1" "$DOOR_RC"
+expect_contains "(ps1b) …naming both versions" "version mismatch — CHANGELOG.md says " "$DOOR_OUT"
+expect_contains "(ps1c) …and the plugin's" "plugin.json says 0.0.1" "$DOOR_OUT"
+git -C "$DP" reset -q --hard "$DP_H0" && dl_lines 2000 >> "$DP/payload/scripts/lib/said.sh" && dl_commit "$DP" "two thousand characters of code"
+dl_check "$DP" "$DP_H0" "$(dl_head "$DP")" door-release
+expect_eq "(ps2) a head adding two thousand executable characters is refused (exit 1)" "1" "$DOOR_RC"
+expect_regex "(ps2b) …with the executable size line" 'release-check: size: executable [0-9]+/[0-9]+ · over ' "$DOOR_OUT"
 
 section "§DIRTIED: a release check that dirties the tree it is handed, planted at the release base, is refused check-dirtied"
 
@@ -714,5 +732,21 @@ expect_contains "(d4c) …its log says what the check left" "check-dirtied: the 
 expect_contains "(d4d) …and a failing check fact is written at that head" "head=$DX_H2" \
   "$(bash -c '. "$1/proof.sh" && proof_lines "$2"' _ "$DL_LIBDIR" "$DX/$DOOR_PLAN_REL" | /usr/bin/grep '^proved: kind=check ' | /usr/bin/grep 'result=fail')"
 _door_inside "$DX" && git -C "$DX" checkout -q -- CHANGELOG.md
+
+section "§RENDER: a page edited by hand is refused"
+
+read -r DR DR_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/render")
+EOF
+_door_inside "$DR" && (cd "$BIONIC_SCRIPTS_DIR" && tar -cf - agents-src agents skills/canonical-sdlc payload/commands \
+  payload/context payload/integrity) | tar -xf - -C "$DR" && dl_commit "$DR" "the renderer and its pages"
+DR_H1="$(dl_head "$DR")"
+dl_check "$DR" "$DR_H0" "$DR_H1"
+expect_contains "(rn0) CONTROL the pages as rendered pass" "render: every generated page at $DR_H1 matches" "$DOOR_OUT"
+_door_inside "$DR" && printf 'a line by hand\n' >> "$DR/agents/researcher.md" && dl_commit "$DR" "a page edited by hand"
+DR_H2="$(dl_head "$DR")"
+dl_check "$DR" "$DR_H0" "$DR_H2"
+expect_eq "(rn1) one edited by hand is refused, named" "1 1" \
+  "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
 
 finish
