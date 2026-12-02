@@ -382,8 +382,8 @@ TICK_WAIT
 }
 
 # With room, writer rows waiting and none ready, WIDTH names the longest chain, the rows whose every unmet wait is a
-# whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves; an append to
-# a log no newer than the pass's stamp (BIONIC_WATCH_STAMP) is the pass's own, named in TICK_ROOM_OWN for its facts.
+# whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves, in
+# TICK_ROOM_OWN when the log is no newer than BIONIC_WATCH_STAMP.
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   local n ids onrun chain split cur last log own=""
   read -r n ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
@@ -2056,8 +2056,7 @@ EOF
   }
   # watch_look_docs_moved <plan> <reference file> [<bytes> <log>] -> rc 0 when anything under the plan's docs root is
   # newer than the reference, or no root is found. The plan's own folder is left out: the judge's dry copy is made there
-  # each tick. So are a log still <bytes> long and its folder, which the append's rewrite moves: the tick's own room
-  # append moves nothing the pass reads.
+  # each tick. So are a log still <bytes> long and its folder: the tick's own room append.
   watch_look_docs_moved() {
     local docs="${1:-}" own="${3:-}"
     own="${own#* }"; [ -n "${3:-}" ] && [ "$(wc -c < "$own" 2>/dev/null)" -eq "${3%% *}" ] 2>/dev/null || own=""
