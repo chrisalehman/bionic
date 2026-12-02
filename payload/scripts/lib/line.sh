@@ -1708,7 +1708,6 @@ LINE_ALL
     _line_drain_init
     for s in $(printf '%s\n' "$suites" | tr ',' ' '); do
       [ "$s" != none ] || break
-      # Proved at another commit of this tree: a verdict at the candidate rests on that one's run.
       if c="$(_line_proved "$rec" "$s" "$cand" full)"; then
         IFS=$'\t' read -r c rr rl ra <<< "$c"
         [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$top" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
@@ -2152,10 +2151,8 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
 # A green proves only when the gate admitted its run (admitted= an epoch), or it is a whole run's (kind=regression) or
 # an older line with no admitted=. Every reader of a green reads it here, so a person's word proves nothing.
 _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
-# Proved: the latest green, red or absent verdict of any row at <commit> or at a commit of its tree (a verdict's tree=)
-# is a proving green or absent. Verdicts alone are read: only the landing writes them, so a writer's run proves nothing.
-# Prints the commit that verdict names; `full` adds its result, log and admitted=, tab-separated.
-_line_proved() {  # <rec> <suite> <commit> [full] -> the commit of the verdict it rests on, when proved
+# Proved: the latest green, red or absent verdict at <commit> or its tree=, of any row, is a proving green or absent.
+_line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [result log admitted], when proved
   local t
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
   t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
@@ -2539,8 +2536,7 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
 }
 # THE VERDICT LINE: admitted= the admission instant, width= the landing's width at the start, promised= and actual=
 # the gate's promise and measure, each `-` with no run behind it; asked= and behind= on a run the drain asked room for;
-# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack; reused= the commit whose verdict of the
-# same tree it rests on, with that run's log and admission.
+# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack; reused= the commit it rests on.
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
     ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \

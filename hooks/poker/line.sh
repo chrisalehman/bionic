@@ -219,8 +219,8 @@ DELIVER_FILES
 # by inclusion: at one of its own commits since its last landing (a `ready` or `candidate` commit=); the accepted
 # head's own run and a `probe=` verdict count nowhere; a row with no candidate since its last landing counts every
 # verdict under its id. Red-then-green: a red then a green for one row, commit and suite, no `ready` between. Run counts
-# `ev=run` lines. Absent counts `result=absent` verdicts by inclusion, adding nothing to runs=, width= or promise lines;
-# reused counts the verdicts naming `reused=`, which ran nothing and add no suites time.
+# `ev=run` lines. Absent and reused count `result=absent`, `reused=` verdicts by inclusion, adding nothing to runs=,
+# width= or promise lines.
 # Waited median: the rows' time outside rework and outside the suites less their gate, 0 when none computes. Killed is
 # read from the gate (`_gate_open` through `_gate_read`): a request ended with an exit over 128, or admitted with a
 # dead holder and no `ended`, whose `tree=` is under the project, asked at or after the record's first `line/v1` event.
@@ -357,7 +357,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       if (line_kv("probe") ~ /^[^-]/ || ((g in hasc) && !((g SUBSEP line_kv("commit")) in ownc))) next
       if (ru) { cnt["reused"]++; next }
       res = line_kv("result"); cnt[res]++
-      if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only (A-orch-20)
+      if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only
       nrun[rk]++
       # THE PROMISE AND THE ACTUAL: one line per counted run that carries either field.
       if (line_kv("promised") != "" || line_kv("actual") != "") {
