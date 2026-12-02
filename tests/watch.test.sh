@@ -201,47 +201,24 @@ for wk in FILL SD NT IV; do
 done
 wp_line() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$WP_LIB" "$1"; }
 WP_LONG="$(printf 'agent-%.0s' $(seq 1 34))"
-cat > "$TMPROOT/all.print" <<EOF
-poker: gate share=80 room=6.4
-poker: FILL T3 T4 T5
-poker: STANDDOWN $WP_LONG — contract MET and the agent is still on the panel; TaskStop it
-poker: NOTIFY — quieter than the declared cadence: wé1: no line for 50m
-poker: GATE w99-T1 — leaves-the-machine: git push origin wave/99-fx
-poker: RECONCILE — a ## Tasks status or the ready set changed since the last tick: TaskList
-poker: NOT-LANDED T2 — the orchestrator's integrate row waits: refused
-poker-tick/v1|at=2026-11-18T00:00:00Z|session=$SID|decision=NOTIFY|total=2|open=2|rows=wé1|fill=T3 T4 T5|gate=1:leaves-the-machine
-EOF
-WP_ALL="$(wp_line "$TMPROOT/all.print")"
-expect_nonempty "P1 precondition: a print holding every kind composes a line" "$WP_ALL"
+printf '%s\t%s\t%s\n' FILL 'T3 T4 T5' 'ready with room' STANDDOWN "$WP_LONG" 'met: TaskStop it' NOTIFY 'wé1' 'quiet' \
+  GATE leaves-the-machine 'put it to the person' NOT-LANDED T2 'its landing waits' > "$TMPROOT/all.owed"
+WP_ALL="$(wp_line "$TMPROOT/all.owed")"
+expect_nonempty "P1 precondition: a list holding every kind composes a line" "$WP_ALL"
 expect_eq "P1.a …one line" "1" "$(wp_lines "$WP_ALL")"
 expect_true "P1.b …inside the ceiling ($(wp_len "$WP_ALL")): $WP_ALL" test "$(wp_len "$WP_ALL")" -le "$WP_MAX"
 expect_eq "P1.c …plain printable ASCII" "" "$(printf '%s' "$WP_ALL" | LC_ALL=C tr -d '\040-\176')"
 expect_regex "P1.d …the person's act first: the gate" '^bionic watch: GATE ' "$WP_ALL"
 expect_contains "P1.e …and the other kinds named after it" "also" "$WP_ALL"
-printf 'poker: FILL T3\npoker: unchanged since 2026-11-18T00:00:00Z — decision=FILL\n' > "$TMPROOT/unch.print"
-expect_regex "P2 an unchanged print still owing a row composes its line" '^bionic watch: FILL T3 ' "$(wp_line "$TMPROOT/unch.print")"
-printf 'poker: unchanged since 2026-11-18T00:00:00Z — decision=FILL\n' > "$TMPROOT/unch.print"
-expect_eq "P2.a …and the unchanged line alone composes none" "" "$(wp_line "$TMPROOT/unch.print")"
-printf 'poker: LANDED T2 abc12345\npoker: unchanged since 2026-11-18T00:00:00Z — decision=QUIET\n' > "$TMPROOT/unch.print"
-expect_regex "P2.b a landing that readies nothing composes its own line" '^bionic watch: LANDED T2 ' "$(wp_line "$TMPROOT/unch.print")"
-printf 'poker: FILL T5 T11\npoker-tick/v1|decision=FILL|fill=T5 T11\n' > "$TMPROOT/unch.print"
-expect_regex "P2.c the rows the decision line fills are named once" '^bionic watch: FILL T5 T11 - ' "$(wp_line "$TMPROOT/unch.print")"
-printf '%s\n' 'poker: HELD T2 ext:ci' 'poker: LEDGER T4 no-launch' 'poker: WAITING — 1 running, nothing ready' \
-  'poker: QUIET — 1 open row(s) on this roster' 'poker: no FILL — width=8 occupied=1 gap=7, and no pending task is ready.' \
-  > "$TMPROOT/advice.print"
-expect_eq "P3 a print of advice and quiet lines composes no line" "" "$(wp_line "$TMPROOT/advice.print")"
+printf 'FILL\tT5 T11\tready\nFILL\tT11\tready\n' > "$TMPROOT/fill.owed"; : > "$TMPROOT/none.owed"
+expect_eq "P2 a row owed twice is named once" "bionic watch: FILL T5 T11 - ready" "$(wp_line "$TMPROOT/fill.owed")"
+expect_eq "P3 an empty list composes no line" "" "$(wp_line "$TMPROOT/none.owed")"
 wk_hold_ok() {  # <label> <wake text> <repo>
   expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
   poke "$3" hold w-1 "kept up on purpose"
   expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
 }
 wk_hold_ok SD "$WK_SD" "$RS"; wk_hold_ok RO "$WK_RO" "$RR"
-printf 'poker: STANDDOWN wl-T14 — load 14.0 over 6.36; its row T14 is pending again with its tree kept, so TaskStop it\n' \
-  > "$TMPROOT/load.print"
-WP_LOAD="$(wp_line "$TMPROOT/load.print")"
-expect_regex "P5 a stand-down for load wakes with LOAD, the writer's name and the load" '^bionic watch: LOAD wl-T14 .*14[.]0' "$WP_LOAD"
-expect_contains "P5.a …and the act it offers" "TaskStop" "$WP_LOAD"
-expect_absent "P5.b …which is never the hold verb" "hold" "$WP_LOAD"
 
 section "§GATE: a denied reserved request wakes the pass with the gate act, and its ask is open on the register (AC-12.3)"
 plant_answer "$WP_TR" fresh "busy:running"
@@ -534,10 +511,10 @@ expect_eq "OW6 inside the gap a new key wakes at once, its count one" "$WP_WAKE|
 ow_seq() {  # <print>... -> watch_owed's rc over its wake keys, one watcher, interval 600
   rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"
   BIONIC_WATCH_KEYS=1 bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
-    for x; do echo "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
+    for x; do printf "%b\n" "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
 }
-OW_A='poker: RETURNED T12345'; OW_B="$OW_A
-poker: FILL T7"; OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
+OW_A='RETURNED\tT12345\tSendMessage its writer the reason and the log; it fixes and says ready again'; OW_B="$OW_A\nFILL\tT7"
+OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
 expect_eq "OW9 the lead wakes, holds in its gap, and a new act behind it wakes at once" "010" "${OW_S:0:3}"
 expect_eq "OW9.a …a row past the cut is new" "0" "${OW_S:3:1}"
 expect_eq "OW10 …the lead alone again, in its gap, does not wake" "1" "${OW_S:4:1}"
@@ -551,7 +528,7 @@ cat > "$OW_H/session-poker.sh" <<'EOF'
 [ -z "${OW_LOG:-}" ] || { echo x >> "$OW_LOG"; sleep 6; exit 0; }
 [ -z "${OW_REC:-}" ] || printf 'state=watching\npid=1\n' > "$OW_REC"
 [ -z "${OW_Q:-}" ] || exit 0
-echo "bionic watch: FILL T3 - x"; exit 2
+printf 'bionic watch: FILL T3 - x\nFILL:T3\n'; exit 2
 EOF
 ow_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 RFL="$(make_repo wh-floor)"; OW_T="$(ow_ms)"

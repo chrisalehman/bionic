@@ -116,7 +116,7 @@ w_restart_once() {
   key="$(w_restart)"
   [ -n "$key" ] && [ "$key" != "$(watch_told_key "$W_ROOT" "$W_SID")" ] || return 0
   f="$(mktemp "${TMPDIR:-/tmp}/bionic-watch.XXXXXX" 2>/dev/null)" || return 0
-  printf 'poker: restart needed — %s\n' "$key" > "$f"
+  watch_owe "$f" restart "" "$WATCH_RESTART_ACT"
   line="$(watch_wake_line "$f")"; rm -f "$f"
   [ -n "$line" ] || return 0
   watch_told "$W_ROOT" "$W_SID" "$$" "$key" >/dev/null 2>&1
@@ -142,8 +142,6 @@ while :; do
   case "$W_RC" in
     "$WATCH_RC_WAKE")
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
-      # An unkeyed line is one act, its first word.
-      [ -n "$W_KEYS" ] || { W_KEYS="${W_LINE#bionic watch: }"; W_KEYS="${W_KEYS%% *}:"; }
       if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" 2>/dev/null; then
         # The restart this wake keys counts as told.
         case " $W_KEYS " in

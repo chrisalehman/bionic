@@ -453,21 +453,19 @@ WATCH_WITNESS_LIMIT=600
 # WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
 
-# watch_wake_line <tick print file> [<told restart>] [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Acts
-# asked wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; not a told restart.
-# BIONIC_WATCH_KEYS: line 2 keys each act whole, `<KIND>:<subjects>`.
+# watch_owe <list> <KIND> <subjects> <act> -> the act put on the owed list, `<KIND> TAB <subjects> TAB <act>`: the one
+# list the tick's print and the wake are both drawn from. No list named, nothing.
+watch_owe() { [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0; printf '%s\t%s\t%s\n' "$2" "$3" "$4" >> "$1" 2>/dev/null || :; }
+WATCH_RESTART_ACT="tell the person: exit claude and start it again"
+
+# watch_wake_line <owed list> [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1: the lead kind in `order`
+# with its subjects and act, then `; also` the rest. A kind owed twice shows its last act. BIONIC_WATCH_KEYS: line 2
+# keys each act whole, `<KIND>:<subjects>`.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
-  line="$(LC_ALL=C awk -v em="—" -v ar="→" -v max="$WATCH_LINE_MAX" -v told="${2:-}" -v room="${3:-0}" -v rooms="$WATCH_WIDTH_PASSES" "$_LINE_FIELDS_AWK"'
+  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v room="${2:-0}" -v rooms="$WATCH_WIDTH_PASSES" '
     function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
-    function dash(s) { return index(s, em) == 1 && length(s) == length(em) }
-    function add(k, s) {
-      if (!(k in seen)) { seen[k] = 1 }
-      s = ascii(s); if (s == "" || ((k, s) in has)) return
-      has[k, s] = 1; subj[k] = subj[k] (subj[k] == "" ? "" : " ") s
-    }
-    function mark(k) { seen[k] = 1 }
     function cap(s, n,   w, i, c, out, more) {
       c = split(s, w, " "); out = ""; more = 0
       for (i = 1; i <= c; i++) {
@@ -476,71 +474,11 @@ watch_wake_line() {
       }
       return out (more ? " +" more : "")
     }
-    /^[a-z-]+\/v[0-9]+[|]/ && index($0, "|decision=") {
-      if ((v = line_kv_of($0, "fill")) != "") fill = v
-      if ((v = line_kv_of($0, "rows")) != "") rows = v
-      next
-    }
-    $1 != "poker:" { next }
-    $2 == "GATE" { s = $5; sub(/:$/, "", s); add("GATE", s); next }
-    $2 == "restart" && $3 == "needed" {
-      s = substr($0, index($0, em) + length(em) + 1); r = "-"
-      if (i = index(s, ", or reloaded since ")) { r = substr(s, i + 20); r = substr(r, 1, index(r, " ") - 1) }
-      if (substr(s, 1, index(s, " changed after ") - 1) "|" r != told) mark("restart")
-      next
-    }
-    $2 == "GOAL" { add("GOAL", $3); next }
-    $2 ~ /^(GONE[?]?|DUPLICATE-SESSION|DUPLICATE-START|NOT-LANDED|RETURNED|LANDED|DUE)$/ { add($2, $3); next }
-    $2 == "NOTIFY" && $4 == "quieter" {
-      s = $0
-      while (match(s, /[^ ;]+: no line for [0-9]+s against cadence [0-9]+s [(]/)) {
-        r = substr(s, RSTART, RLENGTH); q[substr(r, 1, index(r, ": ") - 1)] = 1; s = substr(s, RSTART + RLENGTH)
-      }
-    }
-    $2 == "NOTIFY" && $4 == "past" && $5 == "declared" { dur = "; " substr($0, index($0, "duration: ") + 10) }
-    $2 == "NOTIFY" {
-      if (!dash($3)) add("NOTIFY", $3); else mark("NOTIFY")
-      if (!dash($3) || !($4 == "quieter" || ($4 == "past" && $5 == "declared"))) other = 1
-      if (index($0, "quieter than the declared cadence")) why = "quiet past its cadence"
-      else if (index($0, "past declared duration") && why == "") why = "past its duration"
-      else if (index($0, "started without its checks") && why == "") why = "started without its checks"
-      next
-    }
-    $2 == "STANDDOWN" && $5 == "load" { add("LOAD", $3); ld = $6 " over " $8; sub(/;$/, "", ld); next }
-    $2 == "STANDDOWN" { if (!dash($3)) add("STANDDOWN", $3); else mark("STANDDOWN"); next }
-    $2 == "FILL" { if (!dash($3)) for (i = 3; i <= NF; i++) add("FILL", $i); else mark("FILL"); next }
-    $2 == "IDLE" { mark("FILL"); next }
-    $2 == "WIDTH" && room + 0 >= rooms {
-      n = split($3, w, ","); for (i = 1; i <= n; i++) add("WIDTH", w[i])
-      wf = substr($0, index($0, em) + length(em) + 1); sub(/waits on a run/, "on a run", wf)
-      while (i = index(wf, ar)) wf = substr(wf, 1, i - 1) ">" substr(wf, i + length(ar))
-      next
-    }
+    $1 == "" || ($1 == "WIDTH" && room + 0 < rooms) { next }
+    { seen[$1] = 1; act[$1] = $3; n = split($2, w, " ")
+      for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } } }
     END {
-      if ("FILL" in seen && fill != "") { n = split(fill, w, " "); for (i = 1; i <= n; i++) add("FILL", w[i]) }
-      if ("NOTIFY" in seen && rows != "") {
-        n = split(rows, w, ","); nq = 0; nd = 0
-        for (i = 1; i <= n; i++) { add("NOTIFY", w[i]); nq += (w[i] in q); nd += (index(dur, "; " w[i] ": ") > 0) }
-        if (nq) why = "quiet past its cadence"; else if (nd) why = "past its duration"
-      }
-      act["GATE"] = "put it to the person as a gate act; never perform it"
-      act["restart"] = "tell the person: exit claude and start it again"
-      act["GOAL"] = "missed; put it to the person"
-      act["DUPLICATE-SESSION"] = "ListAgents and look at it; never stop it silently"
-      act["DUPLICATE-START"] = "ListAgents and look at it; never stop it silently"
-      act["GONE?"] = "ListAgents; close its row only if it is gone"
-      act["GONE"] = "close its row with stop-orders.sh stopped"
-      act["NOTIFY"] = (why == "" ? "needs a look" : why) ": ListAgents and message the agent"
-      act["STANDDOWN"] = "met: TaskStop it, or keep it up with the hold verb"
-      act["LOAD"] = "load " ld "; its row is pending again: TaskStop it"
-      if ("LOAD" in seen && !("STANDDOWN" in subj)) delete seen["STANDDOWN"]
-      act["NOT-LANDED"] = "its landing waits: read the refusal the tick prints and repair it"
-      act["RETURNED"] = "SendMessage its writer the reason and the log; it fixes and says ready again"
-      act["DUE"] = "start it: session-poker.sh regression-run --detach --for <row>"
-      act["LANDED"] = "mark its task completed: TaskUpdate, then TaskList"
-      act["FILL"] = "ready with room: dispatch each row now"
-      act["WIDTH"] = "split, reorder or width --why: " wf
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
@@ -775,12 +713,12 @@ _watch_set() {  # <record> <sid> <key> [<value>] -> that line replaced, or dropp
   mv -f "$tmp" "$1" 2>/dev/null || { rm -f "$tmp"; return 1; }
 }
 
-# watch_room_count <root> <sid> <tick print> -> passes in a row printing WIDTH, kept on the record (the pass is no holder).
+# watch_room_count <root> <sid> <owed list> -> passes in a row owing WIDTH, kept on the record (the pass is no holder).
 watch_room_count() {
   local f n=0
   f="$(watch_record_path "${1:-}" "${2:-}")" && _watch_read "$f" || { echo 0; return 0; }
   case "$_WR_ROOM_N" in *[!0-9]*) _WR_ROOM_N='' ;; esac
-  ! /usr/bin/grep -q '^poker: WIDTH ' "${3:-}" 2>/dev/null || n=$(( ${_WR_ROOM_N:-0} + 1 ))
+  ! /usr/bin/grep -q '^WIDTH	' "${3:-}" 2>/dev/null || n=$(( ${_WR_ROOM_N:-0} + 1 ))
   [ "$n" = "${_WR_ROOM_N:-0}" ] || _watch_set "$f" "$2" room_n "${n#0}" || :
   echo "$n"
 }
