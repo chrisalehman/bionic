@@ -34,7 +34,6 @@ _rm_claude_home()      { echo "${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/
 _rm_settings_file()    { echo "${BIONIC_SETTINGS_FILE:-$(_rm_claude_home)/settings.json}"; }
 _rm_plugin_data_dir()  { echo "${BIONIC_PLUGIN_DATA_DIR:-$(_rm_claude_home)/plugins/data}"; }
 
-# Delegates to shell.sh shell_rc_file in payload mode; standalone carries its own copy.
 _rm_shell_rc() {
   if declare -F shell_rc_file >/dev/null 2>&1; then
     shell_rc_file
@@ -105,11 +104,8 @@ rc_default() {  # <item> — prints the body, one line per line, exit 1 if the i
 
 rc_earlier() {  # <item> <n> — prints the nth earlier body, rc 1 when there is none
   case "${1:-}:${2:-}" in
-    # 48b37383 (2026-08-22) until 40be1c30: the flag that started the session in bypass.
     claude-proxy:1) printf '%s\n' 'claude() { command claude --dangerously-skip-permissions "$@"; }' ;;
-    # 40be1c30 (2026-08-27) until 484afee2, which put `unalias` above it.
     claude-proxy:2) printf '%s\n' 'claude() { command claude --allow-dangerously-skip-permissions "$@"; }' ;;
-    # 484afee2 until the checkout's --plugin-dir went in front.
     claude-proxy:3) printf '%s\n' 'unalias claude 2>/dev/null || true' 'claude() { command claude --allow-dangerously-skip-permissions "$@"; }' ;;
     *) return 1 ;;
   esac
@@ -260,8 +256,6 @@ _rm_write() {  # <file> <content> <trailing-newline 0|1>
   return 0
 }
 
-# Matches and rewrites are bash [[ =~ ]] and case, never grep, awk or sed.
-
 # A whole line: a marker quoted inside prose is not one.
 _rm_file_has_line() {  # <file> <line>
   local file="$1" want="$2" line
@@ -398,9 +392,7 @@ bionic_rc_parses() {  # <shell> <staged>
   [ -z "$err" ]
 }
 
-# The mode of the resolved target, for the rewriters below: mv replaces the inode, and an rc
-# kept at 0600 can hold secrets. -L reads the target, not the link 755; [ -e ] turns a
-# dangling link into empty. Empty when stat is absent: write, do not chmod.
+# The rewriters keep this mode: mv replaces the inode, and an rc kept at 0600 can hold secrets.
 _rm_mode_of() {  # <file> — the mode of what <file> RESOLVES to, empty if unknowable
   local mode
   mode="$(stat -L -f '%Lp' "$1" 2>/dev/null || stat -L -c '%a' "$1" 2>/dev/null)"
@@ -408,8 +400,6 @@ _rm_mode_of() {  # <file> — the mode of what <file> RESOLVES to, empty if unkn
   printf '%s' "$mode"
 }
 
-# Creates the tmp at 0600 under umask 077, removing any stale one first; the caller writes
-# it, and _rm_publish_tmp widens it only at the rename.
 _rm_stage_tmp() {  # <tmp> — created empty at 0600; the caller writes, then publishes
   local tmp="$1"
   rm -f "$tmp"
@@ -684,7 +674,7 @@ _rm_item_pending() {  # <id> -> 0 when the item has something to ask about
   local id="${1:-}" count keys present behavior
   case "$id" in
     # An rc or CLAUDE.md that is not a readable text file, or a retired block whose markers do not
-    # pair, is off the page; its item says why. An unmarked line is on it only when bionic wrote it.
+    # pair, is off the page; its item says why.
     environment)
       keys="$(_rm_env_keys_present)" || keys=""
       [ -n "$keys" ] && return 0
@@ -831,7 +821,6 @@ fi
 
 echo ""
 echo "bionic remove — consented teardown of the machine footprint"
-# Says whether this is the whole teardown.
 if [ "$RM_MODE" = "payload" ]; then
   echo "running from the plugin — the full teardown is available."
 else
@@ -960,12 +949,11 @@ _rm_item_environment() {
 }
 
 # --- Item: the bionic claude() function, the live rc block setup writes. Its markers are the
-# whole predicate: a claude() the user wrote outside them is never seen. Payload mode goes
-# through env.sh rc_unset; standalone through the copied markers and this script strip.
+# whole predicate: a claude() the user wrote outside them is never seen.
 
 # Prints <state> <first> <last>, the range empty with no block. ours: the body is a body
 # bionic wrote, or empty; it goes on a yes. changed: anything else, named by its range, never
-# asked. malformed: unpaired markers, named by their faults. Payload mode asks env.sh.
+# asked. malformed: unpaired markers, named by their faults.
 _rm_rc_block() {
   local state="" range line n=0 first="" last="" body="" want k=1
   if [ "$RM_MODE" = "payload" ] && declare -F rc_removable >/dev/null 2>&1; then
@@ -1306,13 +1294,8 @@ _rm_item_tools() {
   echo ""
 }
 
-# --- Item: the plugin data directory. The uninstall deletes it unless --keep-data, so this
-# answer binds the finisher. The bionic-* glob is listed entry by entry before the question,
-# since another plugin named bionic-something matches it too.
-
 # --- Item: the machine share: one integer, written by setup or session-poker.sh share <n>.
-# Only this file goes; with it gone the gate default, 80, stands. A path that is no regular
-# file is named and left.
+# Only this file goes. A path that is no regular file is named and left.
 _rm_item_share() {
   _rm_wants share || return 0
   echo "the machine's share:"
@@ -1358,6 +1341,9 @@ _rm_item_notify() {
   echo ""
 }
 
+# --- Item: the plugin data directory. The uninstall deletes it unless --keep-data, so this
+# answer binds the finisher. The bionic-* glob is listed entry by entry before the question,
+# since another plugin named bionic-something matches it too.
 _rm_item_plugin_data() {
   _rm_wants plugin-data || return 0
   echo "plugin data:"
@@ -1407,7 +1393,6 @@ _rm_registered_plugin_id() {
     id="$(printf '%s' "$listing" \
       | jq -r '[ .[]? | select((.id? // "" | split("@")[0]) == "bionic") | .id ][0] // empty' 2>/dev/null)"
   else
-    # No jq: the id comes out of the listing by bash regex.
     if [[ "$listing" =~ \"(bionic@[^\"]+)\" ]]; then id="${BASH_REMATCH[1]}"; fi
   fi
   printf '%s' "$id"
