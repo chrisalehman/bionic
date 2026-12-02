@@ -1,5 +1,5 @@
 # The ceilings tests/lib/release-check.sh holds a head to, one `<name> <release> <characters> # <why>` a line: tests, the
-# non-whitespace characters of the shell files under tests/ (check 5); comment, the comment characters of those
+# non-whitespace characters of the shell files under tests/ (check 5); tools, those under tools/ (check 5); comment, the comment characters of those
 # elsewhere (check 7). A line holds where its release is the check's last release; a number above that release's count
 # is refused, so a ceiling only falls, and a name not stated is held at that count. The release's last landing writes
 # its head's counts here.
