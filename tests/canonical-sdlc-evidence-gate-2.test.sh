@@ -298,10 +298,10 @@ expect_eq "WR-2b …recording one verdict per suite at that commit" "2" "$(od_la
 od_poke regression-run --for T2
 expect_eq "WR-3 AC-6.1 a second whole run at the same green head: refused (exit 1), no second log" "1|1" "$OD_RC|$(od_logs)"
 expect_contains "WR-3b …saying the head has its whole run" "runs once at a head" "$OD_OUT"
-od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"; printf 'notes\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'docs only'
+od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"; printf 'notes\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'docs only'; OD_D="$(od_git rev-parse HEAD)"
 od_poke regression-run --for T2
 expect_eq "WR-3c AC-1.4 one docs commit past the green whole run: refused (exit 1), no log written for the head" "1|1" "$OD_RC|$(od_logs)"
-expect_contains "WR-3d …naming the pass at B, its log, and that nothing since moved code" "green at ${OD_B:0:8}, 1 landing since moved no code" "$OD_OUT"
+expect_contains "WR-3d …naming the docs head as proved" "the full pass already proves ${OD_D:0:12}, its log" "$OD_OUT"
 expect_contains "WR-3e …and the full pass's log" "$OD_RL/regression-run-$OD_B.log" "$OD_OUT"
 expect_contains "WR-3f …and the exit that lands code" "spawn-worktree.sh ready" "$OD_OUT"
 
@@ -313,7 +313,7 @@ od_git checkout -q -- lib/b.sh
 expect_eq "FX-1 a new head H past the one whole run: regression-run is not refused as a second whole run; it reaches the dirty-tree check before the runner (exit 1, no log)" "1|1" "$OD_RC|$(od_logs)"
 expect_contains "FX-1b …the refusal is the dirty tree's, the last one before the runner" "is dirty (dirty=1)" "$OD_OUT"
 expect_absent "FX-1d …and no refusal names the whole run's head as having the run" "${OD_B:0:12} has it" "$OD_OUT"
-expect_absent "FX-1e …nor the green pass: the code commit past B put the head out of its reach (the mutant of WR-3c)" "moved no code" "$OD_OUT"
+expect_absent "FX-1e …nor the full pass: the code commit past B put the head out of its reach (the mutant of WR-3c)" "the full pass already proves" "$OD_OUT"
 OD_PLANT=0
 (cd "$OD" && { bash tests/run.sh 2>&1 || :; }) | regression_fixture "$OD_PLAN" "$OD_REC/regression-run-$OD_H.log" "$OD_H" 0 1 || OD_PLANT=$?
 bash -c '. "$1/proof.sh" && proof_regression_fold "$2" "$3" "$4" "$5" "$6"' _ "$OD_LIB" "$OD_PLAN" "$OD" "$OD_H" \
@@ -333,13 +333,11 @@ expect_true "FX-2 the fix commit C with no run of its own is not covered (FX-1b 
   done; } >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one: the head is accepted" "covered" "$(od_state)"
-printf 'dirt\n' >> "$OD/lib/b.sh"
 od_poke regression-run --for T2
-od_git checkout -q -- lib/b.sh
-expect_eq "FX-4 …and a covered head C is run again: regression-run at C is not refused as proved; it reaches the dirty-tree check before the runner (exit 1, no log)" \
-  "1|2" "$OD_RC|$(od_logs)"
-expect_contains "FX-4b …the refusal is the dirty tree's, the last one before the runner" "is dirty (dirty=1)" "$OD_OUT"
-expect_absent "FX-4c …and no refusal says the head is already proved" "is already proved" "$OD_OUT"
+expect_eq "FX-4 AC-9.1 …and a covered head C is refused as proved: exit 1, nothing run, no log" "1|2" "$OD_RC|$(od_logs)"
+expect_contains "FX-4b …naming C as proved" "the full pass already proves ${OD_C:0:12}, its log" "$OD_OUT"
+expect_eq "FX-4c …and no run line at C (FX-1c reads the same extractor at H)" "0" \
+  "$(od_lall | /usr/bin/grep -c "^run/v1|ev=run|log=[^|]*|head=$OD_C|" || :)"
 od_git checkout -q -b row/T7; printf 'three\n' > "$OD/lib/b.sh"; od_git commit -qam 'T7: a second fix'; OD_R="$(od_git rev-parse HEAD)"
 od_git checkout -q wave/01-fixture; od_git merge -q --no-ff -m 'land T7 by hand' row/T7; OD_M="$(od_git rev-parse HEAD)"
 OD_S3="$(od_state)"
