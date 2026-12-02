@@ -1,6 +1,7 @@
 # tests/timing.tsv at 2.4.0, from head 87203ebb7ee4b1c0a3534cbabffe595d15719866, one whole timed run (Wall 2605s, work 31321s, width 15).
 # seconds = each suite's own run seconds as the runner measured them in that run, for all 145 suites (the three that failed one assertion each at the base keep the seconds they ran for). Rows sorted by label (C); the runner reads the seconds and launches the costliest first.
 # close-replay-single, pr-route-2 and sitrep-2 were cut from close-replay, pr-route and sitrep after that run; their seconds are each one door run at load 12 to 14, not a whole run's.
+# door-landing-2 was cut from door-landing after that run; both parts' seconds are each one door run at load 8, not a whole run's.
 alive.test.sh	1
 archive.test.sh	4
 background-suite-guard.test.sh	81
@@ -21,7 +22,8 @@ doctor-patrol.test.sh	90
 doctor-restart.test.sh	351
 doctor-walls.test.sh	130
 doctor.test.sh	8
-door-landing.test.sh	1284
+door-landing-2.test.sh	569
+door-landing.test.sh	536
 engage.test.sh	88
 execution-recorder.test.sh	16
 exits.test.sh	41
