@@ -866,8 +866,8 @@ poker_verb_pr_facts() {
 
 # known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
 # one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
-# reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`);
-# an entry with none gets the part, placed by `line_entry_part`. Committed through `part_target` and `part_land`;
+# reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
+# Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
@@ -890,9 +890,8 @@ KL_OWED
   printf '### Known limits\n\n%s\n\n%s\n' \
     "Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered." "$body"
 }
-# known_limits_new <dir> <version> -> <dir>/new from <dir>/old (the changelog) and <dir>/part: the entry's written
-# Known limits kept whole, the part's bullets whose folded sentence it does not hold appended at its end, folded as
-# the release check folds; an entry with none gets the part. rc 2 when the fold cannot run.
+# known_limits_new <dir> <version> -> <dir>/new: the written section kept whole, the part's bullets it lacks (folded as
+# the check folds) appended; an entry with none gets the part. rc 2 when the fold cannot run.
 known_limits_new() {
   local d="$1" v="$2" have kl b f add=""
   have="$(awk -v v="## $v " '
