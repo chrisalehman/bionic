@@ -1053,12 +1053,12 @@ _card_batch_widths() {  # <plan> <rung> -> one `batch <k> · <n> of <rung>` per 
   printf '%s' "$out"
 }
 
-# ── The longest chain and peak width, `units_chain` over the open rows weighted by `size` minutes. Sets
-# CARD_CHAIN, CARD_CHAIN_MIN, CARD_PEAK and CARD_EDGES, or returns 1 with CARD_CHAIN_ERR. Split by expansion,
-# since `read` folds a run of tabs.
+# ── The longest chain, peak and mean width, `units_width` over the open rows weighted by `size` minutes. Sets
+# CARD_CHAIN, CARD_CHAIN_MIN, CARD_PEAK, CARD_MEAN, CARD_EDGES and CARD_RUNWAIT (`<row> <point>` per wait on a
+# whole run no file explains), or returns 1 with CARD_CHAIN_ERR. Split by expansion, since `read` folds a run of tabs.
 _card_chain() {  # <plan> <writer ceiling>
   local rows out line rest
-  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_PEAK=0; CARD_CHAIN_ERR=""
+  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_PEAK=0; CARD_MEAN=0; CARD_RUNWAIT=""; CARD_CHAIN_ERR=""
   _card_units_rows "${1:-}"; rows="$CARD_UROWS"
   CARD_EDGES="$(units_edges "${1:-}" 2>/dev/null)" || CARD_EDGES=""
   out="$( { printf '%s\n' "$rows" | awk -F'\t' '
@@ -1068,7 +1068,7 @@ _card_chain() {  # <plan> <writer ceiling>
               }'
             printf '%s\n' "$CARD_EDGES" | awk -F'\t' 'NF >= 2 && $1 != "" && !(($1, $2) in seen) {
                 seen[$1, $2] = 1; print "E\t" $1 "\t" $2 }'
-          } | units_chain "${2:-1}" 2>&1 )" || { CARD_CHAIN_ERR="${out#units_chain: }"; return 1; }
+          } | units_width "${2:-1}" "${1:-}" 2>&1 )" || { CARD_CHAIN_ERR="${out#units_width: }"; return 1; }
   while IFS= read -r line; do
     rest="${line#*"$CARD_TAB"}"
     case "$line" in
@@ -1076,10 +1076,34 @@ _card_chain() {  # <plan> <writer ceiling>
         CARD_CHAIN="${rest%%"$CARD_TAB"*}"
         case "$rest" in *"$CARD_TAB"*) CARD_CHAIN_MIN="${rest#*"$CARD_TAB"}" ;; esac ;;
       width"$CARD_TAB"*) CARD_PEAK="${rest:-0}" ;;
+      mean"$CARD_TAB"*) CARD_MEAN="$rest" ;;
+      edge"$CARD_TAB"*"$CARD_TAB"after-point)
+        rest="${rest%"$CARD_TAB"*}"; CARD_RUNWAIT="${CARD_RUNWAIT}${rest#*"$CARD_TAB"} ${rest%%"$CARD_TAB"*}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
   [ -n "$CARD_CHAIN_MIN" ] || CARD_CHAIN_MIN=0
   return 0
+}
+
+# Each build row waiting on a whole run: `<row> <point> <its task cell's waits-run: reason, or nothing>`.
+_card_run_waits() {
+  local r p cell
+  while read -r r p; do
+    [ -n "$r" ] || continue
+    cell="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v r="$r" '$1 == r && $3 == "build" { print $4; f = 1; exit } END { exit !f }')" || continue
+    printf '%s %s %s\n' "$r" "$p" "$(plan_read_mark "$cell" waits-run)"
+  done <<< "$CARD_RUNWAIT"
+}
+
+# A build row waits on a whole run only when its task cell says why; the chain is read here, before any line draws.
+_card_run_waits_or_refuse() {  # <plan> — returns when each says why, else exits 64
+  local bad
+  CARD_CHAIN_RC=0
+  _card_chain "$1" "$(_card_chain_ceil "$1")" || CARD_CHAIN_RC=1
+  bad="$(_card_run_waits | awk 'NF == 2 { printf "%s%s waits on the whole run %s", (n++ ? "; " : ""), $1, $2 }')"
+  [ -n "$bad" ] || return 0
+  printf 'REFUSED — %s, and its task cell says no why: add '"'"' · waits-run: <reason>'"'"' to it, or wait on what it reads\n' "$bad" >&2
+  exit 64
 }
 
 # On a table with a `reads` column or a page at 15, depends is what a row waits on: the ids `units_edges` puts
@@ -1128,7 +1152,7 @@ _card_chain_ceil() {  # <plan>
 
 # The chain, its minutes, the peak against the writer budget, and the batch widths; `_card_chain` has run.
 _card_chain_block() {  # <plan>
-  local plan="$1" w="$WCARD_WRITERS" chain peak
+  local plan="$1" w="$WCARD_WRITERS" chain peak mean="not computed" r p why
   printf '  Chain and width\n'
   if [ "${CARD_CHAIN_RC:-1}" -eq 0 ]; then
     if [ -n "$CARD_CHAIN" ]; then
@@ -1140,11 +1164,14 @@ _card_chain_block() {  # <plan>
       ''|*[!0-9]*|0) peak="${CARD_PEAK} · writers not declared" ;;
       *)             peak="${CARD_PEAK} of ${w} writers" ;;
     esac
+    mean="$CARD_MEAN"
   else
     chain="not computed: ${CARD_CHAIN_ERR}"; peak="not computed"
   fi
   _card_labelled 4 "longest chain" "$chain" 15
   _card_labelled 4 "peak width" "$peak" 15
+  _card_labelled 4 "mean width" "$mean" 15
+  while read -r r p why; do _card_labelled 4 "waits on a run" "$r on $p: $why" 15; done < <(_card_run_waits)
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
@@ -1691,9 +1718,7 @@ _card_step3() {  # <citation path> <artifact path as given>
     exit 2
   fi
   cap="$(units_fix_cap "$2")" || cap="not declared"
-  # The chain first: its edges are the depends column.
-  CARD_CHAIN_RC=0
-  _card_chain "$2" "$(_card_chain_ceil "$2")" || CARD_CHAIN_RC=1
+  # The chain, read by the refusal before this, gives its edges to the depends column.
   _card_edge_depends "$2"
   printf 'Step 3 · Plan\n\n'
   _card_branches
@@ -3080,7 +3105,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || _card_runs_or_refuse "$2"
+    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

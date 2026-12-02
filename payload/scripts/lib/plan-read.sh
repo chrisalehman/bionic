@@ -294,6 +294,14 @@ plan_read_waits() {
     }'
 }
 
+# plan_read_mark <task cell> <name> -> the value of its ` · <name>: <value>` mark, to the next ` · `; 1 with none.
+plan_read_mark() {
+  local v=" ${1:-} "
+  case "$v" in *" · ${2:-}: "*) ;; *) return 1 ;; esac
+  v="${v#*" · $2: "}"; v="${v%%" · "*}"; v="${v%"${v##*[! ]}"}"
+  [ -n "$v" ] && printf '%s' "$v"
+}
+
 # plan_read_section <plan> <id> [key] -> the lines under the first heading whose first word is <id> to the next,
 # outer blanks cut, or the first `<key>:` value there. Every task-section reader and writer uses `heading()` here.
 _PLAN_READ_SECTION='function heading(s) { sub(/^#+[ \t]+/, "", s); sub(/[ \t].*$/, "", s); sub(/[:.,]+$/, "", s); return s }'
