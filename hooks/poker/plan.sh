@@ -1021,7 +1021,21 @@ EOF
         fi
         TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP"
       fi
-      TA_BORN_ROWS="$(units_born "$TA_PLAN")"
+      TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""
+      # A fourth fix is the person's: their words, typed after the row's newest fourth-fix refusal, rule it.
+      ta_ruled() {
+        local at=""
+        ! bionic_need reader.sh reader_events || at="$(reader_events "$TA_PLAN" | awk -F'|' -v r="$TA_ID" "$_READER_AWK"'
+          ev() == "unborn" && line_kv("row") == r && index(line_kv("why"), "a fourth fix on ") == 1 { a = line_kv("at") } END { print a }')"
+        if [ -z "$at" ]; then
+          die "task-add refused — $1; the ruling answers no refusal of $TA_ID on record, so the person was not asked: ask first, then task-add $TA_ID with --ruled '<the words they type>'."
+          return 1
+        fi
+        said_check --after "$at" "$TA_RULED" "$TA_PLAN" "a ruling on a fourth fix" || return 1
+        TA_BY="$(git -C "$REPO_REAL" config user.name 2>/dev/null)"
+        case "$TA_BY" in ''|*'|'*) die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is born."; return 1 ;; esac
+        TA_RULED_AT="$at"
+      }
       while IFS= read -r TA_PATH; do
         [ -n "$TA_PATH" ] || continue
         case "$TA_PATH" in .bionic/*|record/*) continue ;; esac
@@ -1031,8 +1045,9 @@ EOF
             _units_files_tokens "$TA_BFILES" | grep -Fx -- "$TA_PATH" >/dev/null && printf '%s\n' "$TA_BID"
           done)"
         if [ "$(printf '%s' "$TA_FIXERS" | awk 'NF { n++ } END { print n + 0 }')" -ge 3 ]; then
-          die "task-add refused — a fourth fix on $TA_PATH: $(printf '%s' "$TA_FIXERS" | paste -sd, - | sed 's/,/, /g') already fix it; $TA_ID stands in the plan unborn, the person's to remove; stop the run (AC-10.2)"
-          exit 1
+          TA_FOURTH="a fourth fix on $TA_PATH: $(printf '%s' "$TA_FIXERS" | paste -sd, - | sed 's/,/, /g') already fix it"
+          [ -n "$TA_RULED" ] || { die "task-add refused — $TA_FOURTH; $TA_ID stands in the plan unborn, the person's to remove; stop the run (AC-10.2), or on the person's ruling: task-add $TA_ID --born … --ruled '<their words>'"; exit 1; }
+          [ -n "$TA_RULED_AT" ] || ta_ruled "$TA_FOURTH" || exit 1
         fi
       done <<EOF
 $(_units_files_tokens "$TA_FILES")
@@ -1081,11 +1096,13 @@ EOF
     # its record.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
-         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}"; then
+         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
+         "${TA_RULED_AT:+${TA_RULED//|/%7C}}"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
+    [ -z "${TA_RULED:-}" ] || say "task-add — $TA_ID $([ -n "${TA_RULED_AT:-}" ] && echo "holds a fourth fix, ruled by $TA_BY in their words" || echo "holds no fourth fix, so the ruling is not recorded")."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
     [ -z "$TA_REV_ART" ] || say "task-add — $TA_ID is a review row: its Files carry one record per question it is dealt${TA_ART_CELL:+, its artifact cell the first, $TA_ART_CELL}."
     [ "$TA_BORN" != own ] || say "task-add — $TA_ID is born on the orchestrator's own call · $TA_COUNT_SAID; the release card lists it."
