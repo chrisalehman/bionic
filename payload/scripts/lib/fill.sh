@@ -211,13 +211,15 @@ fill_chain_order() {
 }
 
 # fill_gate_width <open> <owed> <ready writers> [<cap>] -> <open> plus one row per `gate_room --owed <n>` that says
-# yes, <n> counting the rows already offered, stopping at the first no or at <cap>.
+# yes, <n> counting the rows already offered, stopping at the first no or at <cap>. With no writer ready the gate is
+# still asked once, so the width (the tick's line, the turn end's room=) carries the machine's room, not a bare zero.
 fill_gate_width() {
   local open="${1:-0}" owed="${2:-0}" want="${3:-0}" cap="${4:-}" k=0
   case "$open" in ''|*[!0-9]*) open=0 ;; esac
   case "$owed" in ''|*[!0-9]*) owed=0 ;; esac
   case "$want" in ''|*[!0-9]*) want=0 ;; esac
   case "$cap" in *[!0-9]*) cap="" ;; esac
+  [ "$want" -gt 0 ] || want=1
   if declare -F gate_room >/dev/null 2>&1; then
     while [ "$k" -lt "$want" ]; do
       if [ -n "$cap" ] && [ $((open + k)) -ge "$cap" ]; then break; fi
