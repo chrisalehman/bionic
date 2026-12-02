@@ -478,7 +478,7 @@ watch_wake_line() {
     { seen[$1] = 1; act[$1] = $3; n = split($2, w, " ")
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue

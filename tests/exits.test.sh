@@ -230,10 +230,9 @@ ex_look() {  # <held|refused|delivered> -> the wake line from what the tick's me
     BIONIC_LIB="$WX/s/lib" EX_CLOSE="$WX/c" CLAUDE_CODE_SESSION_ID=exw watch_merge_look "$WX/r" "$WX/r/p.md" "$WX/o"
     watch_wake_line "$WX/o" ) 2>/dev/null
 }
-expect_eq "O9 the watch over the close held before the merge says held (the hold's code), once" \
-  "bionic watch: MERGED - close-out held (exit 2): mend what .bionic/tmp/close-exw.out names|" "$(ex_look held)|$(ex_look held)"
-expect_eq "O9b control: a close that refuses (exit 2) reads held as before" \
-  "bionic watch: MERGED - close-out held (exit 2): mend what .bionic/tmp/close-exw.out names" "$(ex_look refused)"
+EX_H="bionic watch: MERGED - close-out held (exit 2): mend what .bionic/tmp/close-exw.out names"
+expect_eq "O9 the watch over the close held before the merge says held (the hold's code), on every look" "$EX_H|$EX_H" "$(ex_look held)|$(ex_look held)"
+expect_eq "O9b control: a close that refuses (exit 2) reads held as before" "$EX_H" "$(ex_look refused)"
 expect_eq "O9c control: a close that delivered reads DELIVERED" \
   "bionic watch: DELIVERED - merged; close-out closed the run: do the acts in .bionic/tmp/close-exw.out" "$(ex_look delivered)"
 
