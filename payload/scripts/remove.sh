@@ -84,11 +84,6 @@ SETUP_ALL=0
 
 # --- Copies of payload constants, for the standalone door
 
-# detect.sh: the retired alias block markers.
-RM_ALIAS_START='# ─── bionic:start ───'
-RM_ALIAS_END='# ─── bionic:end ───'
-BIONIC_ALIAS_START="$RM_ALIAS_START"
-BIONIC_ALIAS_END="$RM_ALIAS_END"
 # env.sh: the live rc block markers, byte-equal to RC_START / RC_END.
 RM_RC_START='# ─── bionic:rc:start ───'
 RM_RC_END='# ─── bionic:rc:end ───'
@@ -132,21 +127,10 @@ BIONIC_ENV_END="$RM_ENV_END"
 # and the jq program that deletes one.
 RM_ENV_KEYS='CLAUDE_CODE_ENABLE_TODO_TOOLS BASH_MAX_TIMEOUT_MS CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 RM_ENV_UNSET_JQ='if has("env") then (.env |= del(.[$k])) | (if (.env | length) == 0 then del(.env) else . end) else . end'
-# detect.sh: a line that mentions the retired alias; bionic_legacy_alias_ours says which is ours.
-BIONIC_LEGACY_ALIAS_PATTERN='alias claude=.*dangerously-skip-permissions'
 # detect.sh: a line that mentions the export; bionic_todo_export_ours says which is ours.
 BIONIC_TODO_EXPORT_PATTERN='export[[:space:]]+CLAUDE_CODE_ENABLE_TODO_TOOLS'
-# from detect.sh: the substring that puts a managed-hook entry on the legacy channel
-RM_LEGACY_HOOK_SUBSTR='.claude/hooks/'
-# detect.sh: the one skill the retired installer rendered. One name, never a wildcard: a
-# wildcard would delete directories no one decided about.
-RM_LEGACY_SKILL_NAME='canonical-sdlc'
 # deps.sh: the default permission mode; payload mode reads the owner value at call time.
 _rm_default_mode() { echo "${BIONIC_DEFAULT_PERMISSION_MODE:-auto}"; }
-
-# deps.sh: the retired permission block sentinels, verbatim: they are what the files hold.
-RM_PERMISSION_BLOCK_BEGIN_PREFIX='Bash(: bionic-profile-begin version='
-RM_PERMISSION_BLOCK_END='Bash(: bionic-profile-end)'
 
 # --- Mode
 
@@ -164,8 +148,7 @@ if [ "$RM_MODE" = "payload" ] && [ -f "${RM_LIB_DIR}/env.sh" ]; then
   # shellcheck source=/dev/null
   . "${RM_LIB_DIR}/markers.sh"
 fi
-# detect.sh. A hook or agent copy is bionic leftover only when this payload ships one by that
-# name, so those items are payload-only and silent standalone.
+# detect.sh: the detectors deps.sh and shell.sh call.
 if [ "$RM_MODE" = "payload" ] && [ -f "${RM_LIB_DIR}/detect.sh" ]; then
   # shellcheck source=/dev/null
   . "${RM_LIB_DIR}/detect.sh"
@@ -279,13 +262,6 @@ _rm_write() {  # <file> <content> <trailing-newline 0|1>
 
 # Matches and rewrites are bash [[ =~ ]] and case, never grep, awk or sed.
 
-_rm_file_has_literal() {  # <file> <string>
-  local file="$1" needle="$2" text
-  [ -f "$file" ] || return 1
-  _rm_slurp_into text "$file" || return 1
-  case "$text" in *"$needle"*) return 0 ;; *) return 1 ;; esac
-}
-
 # A whole line: a marker quoted inside prose is not one.
 _rm_file_has_line() {  # <file> <line>
   local file="$1" want="$2" line
@@ -312,34 +288,8 @@ bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end 
   BIONIC_RC_BARE="$l"
 }
 
-bionic_legacy_alias_ours() {  # <line> — rc 0 when bionic wrote it
-  case "$1" in *"--dangerously-skip-permissions'"*) ;; *) return 1 ;; esac
-  local LC_ALL=C l p hi=$'\200'-$'\377'
-  bionic_rc_line_bare "$1"; l="$BIONIC_RC_BARE"
-  case "$l" in
-    # claude-bootstrap.sh 6e953055 (2026-03-22), bare, `printf '\n%s\n' "$ALIAS_LINE"`,
-    # until e012f966 (2026-03-28) wrote the same line inside the markers.
-    "alias claude='claude --dangerously-skip-permissions'") return 0 ;;
-    # claude-bootstrap.sh e178aecc (2026-03-14) until 6e953055, the same append with
-    # `CLAUDE_BIN="$(command -v claude)"` as <P>: that machine's path to claude, or
-    # empty where none was on PATH. One template:
-    # P empty, or absolute with `claude` as its last component, every character a
-    # letter, a digit or one of `/ . _ - + @ % , : = ~`. A byte above 0x7f counts as
-    # a letter (no shell metacharacter is one); a pipe, `&`, `<`, `>`, a parenthesis,
-    # white space, a quote, `$`, a backquote or `;` is not a path bionic wrote.
-    "alias claude='"*" --dangerously-skip-permissions'")
-      p="${l#"alias claude='"}"; p="${p%" --dangerously-skip-permissions'"}"
-      [ -z "$p" ] && return 0
-      case "$p" in /claude|/*/claude) ;; *) return 1 ;; esac
-      case "$p" in *[!A-Za-z0-9/._+@%,:=~${hi}-]*) return 1 ;; esac
-      return 0 ;;
-  esac
-  return 1
-}
-
 bionic_block_body() {  # <start marker> — the body bionic wrote after it, empty for any other
   case "$1" in
-    "$BIONIC_ALIAS_START") printf '%s\n' "alias claude='claude --dangerously-skip-permissions'" ;;
     "$BIONIC_ENV_START")   printf '%s\n' "export CLAUDE_CODE_ENABLE_TODO_TOOLS=1" ;;
   esac
 }
@@ -349,10 +299,6 @@ bionic_todo_export_ours() {  # <line> — rc 0 when it is the text bionic wrote
   local LC_ALL=C
   bionic_rc_line_bare "$1"
   [ "$BIONIC_RC_BARE" = "export CLAUDE_CODE_ENABLE_TODO_TOOLS=1" ]
-}
-
-bionic_legacy_alias_lines() {  # <file>
-  bionic_rc_lines "$1" bionic_legacy_alias_ours "$BIONIC_LEGACY_ALIAS_PATTERN" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END"
 }
 
 bionic_todo_export_lines() {  # <file>
@@ -401,13 +347,6 @@ bionic_rc_candidates() {  # <file> <predicate> <ere> [<start> <end>] — `cand=<
     done < "$file"
   fi
   printf 'cand=%s theirs=%s\n' "$cand" "$theirs"
-}
-
-bionic_rc_lines() {  # <file> <predicate> <ere> [<start> <end>] — `ours= bound=<n>,<n> why=hand theirs=<n>,<n>`
-  local scan cand
-  scan="$(bionic_rc_candidates "$1" "$2" "$3" "${4:-}" "${5:-}")"
-  cand="${scan#cand=}"; cand="${cand%% *}"
-  printf 'ours= bound=%s why=hand theirs=%s\n' "$cand" "${scan#* theirs=}"
 }
 
 # The staged copies live in a fresh 0700 directory of 0600 files, removed on return, EXIT,
@@ -570,29 +509,6 @@ _rm_strip_marker_block() {  # <file> <start-line> <end-line> [keep]
   return 0
 }
 
-# The lines of <rc> that mention <what> and stay, by number: bionic's lines whose removal
-# would change the user code or could not be checked (bound), and lines bionic did not write
-# (theirs). rc 1 when there is none.
-_rm_rc_lines_left() {  # <rc> <scan> <what it mentions>
-  local bound why theirs words verb said=1
-  bound="${2#* bound=}"; bound="${bound%% *}"
-  why="${2#* why=}"; why="${why%% *}"
-  theirs="${2#* theirs=}"
-  if [ -n "$bound" ]; then
-    words="$(bionic_line_numbers_words "$bound")"
-    case "$words" in lines*) verb=are ;; *) verb=is ;; esac
-    echo "  ${words} of ${1} ${verb} bionic's line, $(bionic_rc_left_reason "$why" "$1"): it is left as it is — edit it by hand"
-    said=0
-  fi
-  if [ -n "$theirs" ]; then
-    words="$(bionic_line_numbers_words "$theirs")"
-    case "$words" in lines*) verb=are ;; *) verb=is ;; esac
-    echo "  ${words} of ${1} ${verb} not in a form bionic wrote: it mentions ${3} and is left as it is — edit it by hand if you want it gone"
-    said=0
-  fi
-  return "$said"
-}
-
 # Copy of markers.sh markers_block_alone: a retired block goes only when, as a unit, it stands
 # as commands of its own.
 _rm_block_alone() {  # <file> <start> <end>
@@ -645,34 +561,6 @@ _rm_env_left() {  # <rc>
     said=0
   fi
   return "$said"
-}
-
-# The bare alias lines and the mentions, by number: never taken out.
-_rm_alias_bare_left() {
-  _rm_rc_lines_left "$RC_FILE" "$(bionic_legacy_alias_lines "$RC_FILE")" "the retired alias"
-}
-
-_rm_legacy_alias_not_ours() {  # <rc>
-  local alone
-  if _rm_file_has_marker "$1" "$RM_ALIAS_START" "$RM_ALIAS_END" \
-     && _rm_marker_faults "$1" "$RM_ALIAS_START" "$RM_ALIAS_END" >/dev/null; then
-    alone="$(_rm_block_alone "$1" "$RM_ALIAS_START" "$RM_ALIAS_END")"
-    case "$alone" in alone=yes*) ;; *) _rm_block_left "$1" "$alone" "bionic's legacy alias block" ;; esac
-  fi
-  _rm_rc_lines_left "$1" "$(bionic_legacy_alias_lines "$1")" "the retired alias"
-}
-
-# rc 0 when the alias block or bionic's line is there and the rc is read-only.
-_rm_legacy_alias_read_only() {  # <rc>
-  local target
-  [ -f "$1" ] || return 1
-  target="$(bionic_link_target "$1")"
-  [ -e "$target" ] && [ ! -w "$target" ] || return 1
-  if _rm_file_has_marker "$1" "$RM_ALIAS_START" "$RM_ALIAS_END"; then
-    _rm_marker_faults "$1" "$RM_ALIAS_START" "$RM_ALIAS_END" >/dev/null
-    return
-  fi
-  return 1
 }
 
 # Why a marker strip refused; the file is as it was.
@@ -731,7 +619,6 @@ RM_SHARE_FILE="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/bionic/share"
 # The notification channel file, as notify.sh notify_file spells it.
 RM_NOTIFY_FILE="$(_rm_claude_home)/bionic/notify"
 RM_SETTINGS="$(_rm_settings_file)"
-RM_LEGACY_SKILL_DIR="$(_rm_claude_home)/skills/${RM_LEGACY_SKILL_NAME}"
 RM_DATA_ROOT="$(_rm_plugin_data_dir)"
 RM_DATA_DECLINED=0
 # The orphan question has two callers; the first one asked closes it.
@@ -742,29 +629,10 @@ RM_PLUGIN_STILL_INSTALLED=0
 # --- The roster: every item, in the order the teardown asks. Tool rows are read from the
 # dependency table, payload mode only.
 
-# Both detectors present; one question, so roster, plan and item agree.
-_rm_have_detectors() {
-  [ "$RM_MODE" = "payload" ] || return 1
-  declare -F detect_legacy_hook_files      >/dev/null 2>&1 || return 1
-  declare -F detect_installed_agent_copies >/dev/null 2>&1 || return 1
-  return 0
-}
-
-# The agents directory under the claude home, as setup.sh spells it.
-_rm_agent_copies_dir() { printf '%s/agents' "$(_rm_claude_home)"; }
-
 _rm_item_ids() {
   local n
-  echo "legacy-alias"
   echo "environment"
   echo "claude-proxy"
-  echo "legacy-hooks"
-  echo "legacy-skill-copy"
-  if _rm_have_detectors; then
-    echo "legacy-hook-files"
-    echo "legacy-agent-copies"
-  fi
-  echo "legacy-permission-block"
   echo "permission-mode"
   echo "working-principles"
   echo "share"
@@ -789,24 +657,7 @@ _rm_item_ids() {
 # What one item changes, in the words its question uses.
 _rm_item_verb() {  # <id>
   case "${1:-}" in
-    legacy-alias)
-      # Only the block is offered; a bare line is named, never taken out.
-      echo "remove the retired shell alias block from ${RC_FILE}" ;;
     environment)           echo "delete bionic's environment settings from ${RM_SETTINGS}" ;;
-    legacy-hooks)          echo "remove the retired hook entries from ${RM_SETTINGS}" ;;
-    legacy-skill-copy)     echo "remove the pre-plugin skill copy at ${RM_LEGACY_SKILL_DIR}" ;;
-    legacy-hook-files)
-      local hf_line hf_count hf_dir
-      hf_line="$(detect_legacy_hook_files)"
-      hf_count="${hf_line#*count=}"; hf_count="${hf_count%% *}"
-      hf_dir="${hf_line#*path=}";    hf_dir="${hf_dir%% *}"
-      echo "remove ${hf_count} pre-plugin hook file(s) from ${hf_dir}" ;;
-    legacy-agent-copies)
-      local ac_line ac_drift
-      ac_line="$(detect_installed_agent_copies)"
-      ac_drift="${ac_line#*drift=}"; ac_drift="${ac_drift%% *}"
-      echo "remove ${ac_drift} installed agent role file(s) that no longer match this payload, from $(_rm_agent_copies_dir)" ;;
-    legacy-permission-block) echo "remove bionic's retired permission block from ${RM_SETTINGS}" ;;
     permission-mode)       echo "reset Claude Code's default permission mode" ;;
     claude-proxy)          echo "remove bionic's claude() shell function from ${RC_FILE}" ;;
     working-principles)
@@ -834,17 +685,6 @@ _rm_item_pending() {  # <id> -> 0 when the item has something to ask about
   case "$id" in
     # An rc or CLAUDE.md that is not a readable text file, or a retired block whose markers do not
     # pair, is off the page; its item says why. An unmarked line is on it only when bionic wrote it.
-    legacy-alias)
-      [ -f "$RC_FILE" ] || return 1
-      _rm_regular "$RC_FILE" >/dev/null || return 1
-      # A read-only rc is off the page: the item would only refuse.
-      _rm_legacy_alias_read_only "$RC_FILE" && return 1
-      if _rm_file_has_marker "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END"; then
-        _rm_marker_faults "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END" >/dev/null || return 1
-        case "$(_rm_block_alone "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END")" in alone=yes*) return 0 ;; esac
-        return 1
-      fi
-      return 1 ;;
     environment)
       keys="$(_rm_env_keys_present)" || keys=""
       [ -n "$keys" ] && return 0
@@ -873,28 +713,6 @@ _rm_item_pending() {  # <id> -> 0 when the item has something to ask about
     notify)
       [ -f "$RM_NOTIFY_FILE" ] || return 1
       _rm_regular "$RM_NOTIFY_FILE" >/dev/null ;;
-    legacy-hooks)
-      [ -f "$RM_SETTINGS" ] || return 1
-      _rm_have jq || return 1
-      count="$(jq "$RM_LEGACY_HOOK_COUNT_JQ" "$RM_SETTINGS" 2>/dev/null)"
-      case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-      return 0 ;;
-    legacy-skill-copy)
-      [ -d "$RM_LEGACY_SKILL_DIR" ] && [ -f "${RM_LEGACY_SKILL_DIR}/SKILL.md" ] ;;
-    legacy-hook-files)
-      _rm_have_detectors || return 1
-      count="$(detect_legacy_hook_files)"
-      count="${count#*count=}"; count="${count%% *}"
-      case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-      return 0 ;;
-    legacy-agent-copies)
-      _rm_have_detectors || return 1
-      count="$(detect_installed_agent_copies)"
-      count="${count#*drift=}"; count="${count%% *}"
-      case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-      return 0 ;;
-    legacy-permission-block)
-      _rm_file_has_literal "$RM_SETTINGS" "$RM_PERMISSION_BLOCK_BEGIN_PREFIX" ;;
     permission-mode)
       _rm_have jq || return 1
       [ -f "$RM_SETTINGS" ] || return 1
@@ -1020,83 +838,6 @@ else
   echo "running standalone — bionic's own files are not beside this script, so a few items can only be reported."
 fi
 echo ""
-
-# --- Item: the legacy alias block in the shell rc: the marked block, and an older bare line.
-# The rc file is never deleted, even when emptied.
-
-_rm_item_legacy_alias() {
-  _rm_wants legacy-alias || return 0
-  rc_variant=none
-  # An unreadable rc was not looked inside, so it is not called clean.
-  if ! _rm_regular "$RC_FILE" >/dev/null; then
-    echo "legacy shell alias block:"
-    _rm_not_checked "legacy alias block in ${RC_FILE}" "${RC_FILE} is $(_rm_regular "$RC_FILE")"
-    echo ""
-    return 0
-  fi
-  if [ -f "$RC_FILE" ] && _rm_file_has_marker "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END"; then
-    rc_variant=marked
-  fi
-
-  echo "legacy shell alias block:"
-  case "$rc_variant" in
-    none)
-      # A bionic bare line is named for the user, and the item is not clean while it is there.
-      _rm_legacy_alias_not_ours "$RC_FILE" || _rm_clean "legacy alias block in ${RC_FILE}"
-      ;;
-    marked)
-      # Bare lines beside the block are named, by number as each exit leaves the file; only the
-      # block is taken out. A block whose edges cannot be found is reported before the question.
-      if ! _rm_marker_faults "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END" >/dev/null; then
-        echo "  ${RC_FILE}: the legacy alias block's markers do not pair up:"
-        _rm_say_faults "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END"
-        _rm_leftover "$(_rm_strip_why 2 "$RC_FILE") — nothing was changed"
-        _rm_alias_bare_left
-        echo ""
-        return 0
-      fi
-      # A read-only rc is not asked about.
-      if _rm_legacy_alias_read_only "$RC_FILE"; then
-        _rm_leftover "$(_rm_strip_why 3 "$RC_FILE") — the alias block is still there"
-        _rm_alias_bare_left
-        echo ""
-        return 0
-      fi
-      # A block whose removal would change user code is named and not asked about.
-      rm_alias_alone="$(_rm_block_alone "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END")"
-      case "$rm_alias_alone" in
-        alone=yes*) ;;
-        *) _rm_block_left "$RC_FILE" "$rm_alias_alone" "bionic's legacy alias block"
-           _rm_alias_bare_left
-           echo ""
-           return 0 ;;
-      esac
-      echo "  ${RC_FILE} carries the bionic marker block; bionic would delete the block and everything between its markers."
-      if _rm_consent "Remove the marker block from ${RC_FILE}?"; then
-        rm_alias_rc=0
-        if _rm_marker_faults "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END" >/dev/null; then
-          case "$(_rm_block_alone "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END")" in alone=yes*) ;; *) rm_alias_rc=5 ;; esac
-        fi
-        if [ "$rm_alias_rc" = "5" ]; then
-          _rm_leftover "changed while remove ran, so nothing was written: ${RC_FILE} is as you left it, and the alias block is still there"
-        else
-        _rm_strip_marker_block "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END"; rm_alias_rc=$?
-        if [ "$rm_alias_rc" = "0" ]; then
-          _rm_removed "legacy alias block in ${RC_FILE}"
-        else
-          # A failed strip removes its own staged copy; a file of that name it did not stage is the user.
-          [ "$rm_alias_rc" = "2" ] && _rm_say_faults "$RC_FILE" "$RM_ALIAS_START" "$RM_ALIAS_END"
-          _rm_leftover "$(_rm_strip_why "$rm_alias_rc" "$RC_FILE") — the alias block is still there"
-        fi
-        fi
-      else
-        _rm_skipped "$?" legacy-alias "legacy alias block in ${RC_FILE}"
-      fi
-      _rm_alias_bare_left
-      ;;
-  esac
-  echo ""
-}
 
 # --- Item: the bionic environment: settings.json env and the retired rc env block, one
 # question. The block goes whole with its separator line; an export outside it is named, never
@@ -1337,227 +1078,6 @@ _rm_item_claude_proxy() {
     # A failed strip removes its own staged copy; a file of that name it did not stage is the user.
     [ "$rm_rc_unset_rc" = "2" ] && _rm_say_faults "$RC_FILE" "$RM_RC_START" "$RM_RC_END"
     _rm_leftover "$(_rm_strip_why "$rm_rc_unset_rc" "$RC_FILE") — bionic's claude() block is still there"
-  fi
-  echo ""
-}
-
-# --- Item: legacy-channel managed-hook entries in settings, whose command names the
-# pre-plugin ~/.claude/hooks/ copies. The filter works inside each matcher group, so a foreign
-# hook in the same group stays; emptied groups, then an emptied hooks object, are deleted.
-
-# detect.sh DETECT_LEGACY_HOOK_COUNT_JQ, byte for byte apart from its variable name.
-RM_LEGACY_HOOK_COUNT_JQ='
-  [ (.hooks // {}) | to_entries[] | .value[]? | .hooks[]?
-    | .command? // empty
-    | select(contains("'"${RM_LEGACY_HOOK_SUBSTR}"'")) ] | length
-'
-
-RM_LEGACY_HOOK_STRIP_JQ='
-  if (.hooks | type) != "object" then .
-  else
-      .hooks |= with_entries(
-        .value |= ( map( .hooks |= map(select(((.command? // "") | contains("'"${RM_LEGACY_HOOK_SUBSTR}"'")) | not)) )
-                    | map(select((.hooks | length) > 0)) )
-      )
-    | .hooks |= with_entries(select((.value | length) > 0))
-    | if (.hooks | length) == 0 then del(.hooks) else . end
-  end
-'
-
-_rm_item_legacy_hooks() {
-  _rm_wants legacy-hooks || return 0
-  echo "legacy-channel managed-hook entries in settings.json:"
-  legacy_hook_count=0
-  if [ -f "$RM_SETTINGS" ]; then
-    if _rm_have jq; then
-      legacy_hook_count="$(jq "$RM_LEGACY_HOOK_COUNT_JQ" "$RM_SETTINGS" 2>/dev/null)"
-      case "$legacy_hook_count" in ''|*[!0-9]*) legacy_hook_count=unknown ;; esac
-    else
-      legacy_hook_count=unknown
-    fi
-  fi
-
-  if [ "$legacy_hook_count" = "unknown" ]; then
-    _rm_leftover "cannot read ${RM_SETTINGS} without jq — managed-hook entries left as they are"
-  elif [ "$legacy_hook_count" = "0" ]; then
-    _rm_clean "legacy-channel managed-hook entries in ${RM_SETTINGS}"
-  else
-    echo "  ${RM_SETTINGS} carries ${legacy_hook_count} hook entr(y/ies) still pointing at ${RM_LEGACY_HOOK_SUBSTR}; bionic would delete those entries and nothing else."
-    if _rm_consent "Remove ${legacy_hook_count} legacy-channel managed-hook entr(y/ies) from ${RM_SETTINGS}?"; then
-      rm_settings_nl=0
-      # shellcheck disable=SC2154  # set by printf -v inside _rm_slurp_into
-      _rm_slurp_into rm_settings_text "$RM_SETTINGS" && case "$rm_settings_text" in *$'\n') rm_settings_nl=1 ;; esac
-      if rm_stripped="$(jq "$RM_LEGACY_HOOK_STRIP_JQ" "$RM_SETTINGS" 2>/dev/null)"; then
-        _rm_write "$RM_SETTINGS" "$rm_stripped" "$rm_settings_nl"
-        _rm_removed "${legacy_hook_count} legacy-channel managed-hook entr(y/ies) in ${RM_SETTINGS}"
-      else
-        _rm_leftover "${RM_SETTINGS} is not valid JSON — refusing to write; the legacy-channel entries are still there"
-      fi
-    else
-      _rm_skipped "$?" legacy-hooks "legacy-channel managed-hook entries in ${RM_SETTINGS}"
-    fi
-  fi
-  echo ""
-}
-
-# --- Item: the legacy installed skill copy, a second canonical-sdlc in the CLI skills
-# directory whose hooks fire for the pre-plugin path. Inline, for the standalone door. The
-# directory counts only with its SKILL.md, checked again at delete time: a recursive delete.
-_rm_item_legacy_skill_copy() {
-  _rm_wants legacy-skill-copy || return 0
-  echo "legacy installed skill copy:"
-  if [ -d "$RM_LEGACY_SKILL_DIR" ] && [ -f "${RM_LEGACY_SKILL_DIR}/SKILL.md" ]; then
-    echo "  ${RM_LEGACY_SKILL_DIR} is a pre-plugin rendered copy of a skill the payload also ships."
-    echo "  Its frontmatter registers hooks through the pre-plugin channel, so a session that loads"
-    echo "  it arms the same walls twice — once from the plugin, once from this copy."
-    if _rm_consent "Remove ${RM_LEGACY_SKILL_DIR} and everything under it?"; then
-      if [ -d "$RM_LEGACY_SKILL_DIR" ] && [ -f "${RM_LEGACY_SKILL_DIR}/SKILL.md" ]; then
-        rm -rf "$RM_LEGACY_SKILL_DIR" 2>/dev/null
-      fi
-      if [ ! -e "$RM_LEGACY_SKILL_DIR" ]; then
-        _rm_removed "legacy installed skill copy at ${RM_LEGACY_SKILL_DIR}"
-      else
-        _rm_leftover "could not remove ${RM_LEGACY_SKILL_DIR} — the legacy skill copy is still there"
-      fi
-    else
-      _rm_skipped "$?" legacy-skill-copy "legacy installed skill copy at ${RM_LEGACY_SKILL_DIR}"
-    fi
-  else
-    _rm_clean "legacy installed skill copy"
-  fi
-  echo ""
-}
-
-# --- Item: the pre-plugin hook files, the same items setup removes. By name, from the
-# payload hooks/ directory through the detector, never by wildcard, so an owner hook is never
-# touched. The detector is asked again after the deletes: a file that stayed gets a by-hand line.
-
-_rm_item_legacy_hook_files() {
-  _rm_wants legacy-hook-files || return 0
-  _rm_have_detectors || return 0
-  echo "legacy installed hook files:"
-  local line count dir names left removed=0
-  line="$(detect_legacy_hook_files)"
-  count="${line#*count=}"; count="${count%% *}"
-  dir="${line#*path=}";    dir="${dir%% *}"
-  names="${line##*names=}"
-
-  case "$count" in
-    unknown)
-      _rm_not_checked "legacy installed hook files" "${line##*cause=}"
-      echo ""; return 0 ;;
-    0)
-      _rm_clean "legacy installed hook files under ${dir}"
-      echo ""; return 0 ;;
-  esac
-
-  echo "  ${count} file(s) in ${dir} are pre-plugin copies of hooks this payload ships."
-  echo "  They fire nothing while the plugin channel is live, and they are an older build of"
-  echo "  every wall bionic ships, under a path the retired installer told people to invoke."
-  if _rm_consent "Remove those ${count} file(s) from ${dir}?"; then
-    # deps.sh _dep_rm_named_files splits the list under set -f, so a glob in a name cannot expand.
-    removed="$(_dep_rm_named_files "$dir" "$names")"
-    line="$(detect_legacy_hook_files)"; left="${line#*count=}"; left="${left%% *}"
-    if [ "$left" = "0" ]; then
-      _rm_removed "${removed} legacy hook file(s) from ${dir}"
-    else
-      _rm_leftover "${left} of ${count} legacy hook file(s) are still in ${dir}"
-    fi
-  else
-    _rm_skipped "$?" legacy-hook-files "${count} legacy hook file(s) in ${dir}"
-  fi
-  echo ""
-}
-
-# --- Item: the drifted installed agent role copies: instructions a dispatched subagent obeys,
-# which no plugin update reaches. Only the drifted ones, as doctor counts and setup offers.
-
-_rm_item_legacy_agent_copies() {
-  _rm_wants legacy-agent-copies || return 0
-  _rm_have_detectors || return 0
-  echo "legacy installed agent copies:"
-  local line state total drift names dir left removed=0
-  line="$(detect_installed_agent_copies)"
-  state="${line#*state=}"; state="${state%% *}"
-  total="${line#*total=}"; total="${total%% *}"
-  drift="${line#*drift=}"; drift="${drift%% *}"
-  names="${line#*names=}"; names="${names%% *}"
-  dir="$(_rm_agent_copies_dir)"
-
-  case "$state" in
-    unknown)
-      _rm_not_checked "legacy installed agent copies" "${line##*cause=}"
-      echo ""; return 0 ;;
-    absent)
-      _rm_clean "legacy installed agent copies under ${dir}"
-      echo ""; return 0 ;;
-  esac
-  if [ "$drift" = "0" ]; then
-    _rm_clean "legacy installed agent copies under ${dir} (${total} installed, all matching this payload)"
-    echo ""; return 0
-  fi
-
-  echo "  ${drift} of the ${total} role file(s) in ${dir} no longer match the ones this payload"
-  echo "  ships. A dispatched agent reads the installed copy, so the stale one is what runs."
-  if _rm_consent "Remove those ${drift} file(s) from ${dir}?"; then
-    removed="$(_dep_rm_named_files "$dir" "$names")"
-    line="$(detect_installed_agent_copies)"; left="${line#*drift=}"; left="${left%% *}"
-    if [ "$left" = "0" ]; then
-      _rm_removed "${removed} drifted agent role file(s) from ${dir}"
-    else
-      _rm_leftover "${left} of ${drift} drifted agent role file(s) are still in ${dir}"
-    fi
-  else
-    _rm_skipped "$?" legacy-agent-copies "${drift} drifted agent role file(s) in ${dir}"
-  fi
-  echo ""
-}
-
-# --- Item: the retired permission block. Bionic no longer renders one, so this is a leftover
-# cleaned by one program on both doors; deps.sh carries the same program for setup.
-
-RM_PERMISSION_BLOCK_STRIP_JQ='
-  if (.permissions | type) != "object" then .
-  elif (.permissions.allow | type) != "array" then .
-  else
-    .permissions.allow as $a
-    | ($a | map(type == "string" and startswith("'"${RM_PERMISSION_BLOCK_BEGIN_PREFIX}"'")) | index(true)) as $b
-    | ($a | map(. == "'"${RM_PERMISSION_BLOCK_END}"'") | index(true)) as $e
-    | if $b == null or $e == null or $e < $b then .
-      else .permissions.allow = ($a[0:$b] + $a[$e+1:]) end
-  end
-  | if (.permissions | type) == "object"
-       and (.permissions.allow | type) == "array"
-       and (.permissions.allow | length) == 0
-    then del(.permissions.allow) else . end
-  | if (.permissions | type) == "object" and (.permissions | length) == 0
-    then del(.permissions) else . end
-'
-
-_rm_item_permission_block() {
-  _rm_wants legacy-permission-block || return 0
-  echo "retired permission block:"
-  if _rm_file_has_literal "$RM_SETTINGS" "$RM_PERMISSION_BLOCK_BEGIN_PREFIX"; then
-    echo "  ${RM_SETTINGS} carries bionic's retired permission block; bionic would remove the block and leave every rule outside it."
-    if _rm_consent "Remove bionic's retired permission block from ${RM_SETTINGS}?"; then
-      if ! _rm_have jq; then
-        _rm_leftover "jq is required to edit ${RM_SETTINGS} safely — the permission block is still applied"
-      else
-        rm_block_nl=0
-        # shellcheck disable=SC2154  # set by printf -v inside _rm_slurp_into
-        _rm_slurp_into rm_block_text "$RM_SETTINGS" && case "$rm_block_text" in *$'\n') rm_block_nl=1 ;; esac
-        if rm_block_stripped="$(jq "$RM_PERMISSION_BLOCK_STRIP_JQ" "$RM_SETTINGS" 2>/dev/null)"; then
-          _rm_write "$RM_SETTINGS" "$rm_block_stripped" "$rm_block_nl"
-          _rm_removed "retired permission block in ${RM_SETTINGS}"
-        else
-          _rm_leftover "${RM_SETTINGS} is not valid JSON — refusing to write; the permission block is still applied"
-        fi
-      fi
-    else
-      _rm_skipped "$?" legacy-permission-block "retired permission block in ${RM_SETTINGS}"
-    fi
-  else
-    _rm_clean "retired permission block in ${RM_SETTINGS}"
   fi
   echo ""
 }
@@ -2027,18 +1547,13 @@ _rm_offer_orphans() {
 if [ "$rm_all" = "1" ]; then
   # Built with stdin closed: a child reading it would eat the one answer.
   rm_page=0; _rm_print_plan < /dev/null && rm_page=1
-  # A read-only rc keeps the alias off the page, and the page says why.
   rm_named=0
-  if [ -f "$RC_FILE" ] && _rm_regular "$RC_FILE" >/dev/null && _rm_legacy_alias_read_only "$RC_FILE"; then
-    echo "  $(_rm_strip_why 3 "$RC_FILE") — the alias block is still there"
-    rm_named=1
-  fi
   # A claude() block not wholly bionic is named after the items, page or no page.
   _rm_rc_block_left && rm_named=1
   if [ "$rm_page" = "0" ] && ! _rm_tools_named_present < /dev/null; then
     # No item runs, so their leftover lines are named here.
     if [ -f "$RC_FILE" ] && _rm_regular "$RC_FILE" >/dev/null; then
-      rm_said="$(_rm_legacy_alias_not_ours "$RC_FILE"; _rm_env_left "$RC_FILE")"
+      rm_said="$(_rm_env_left "$RC_FILE")"
       [ -n "$rm_said" ] && { printf '%s\n' "$rm_said"; rm_named=1; }
     fi
     # A run that named something never says clean.
@@ -2068,14 +1583,8 @@ if [ "$rm_all" = "1" ]; then
   fi
 fi
 
-_rm_item_legacy_alias
 _rm_item_environment
 _rm_item_claude_proxy
-_rm_item_legacy_hooks
-_rm_item_legacy_skill_copy
-_rm_item_legacy_hook_files
-_rm_item_legacy_agent_copies
-_rm_item_permission_block
 _rm_item_permission_mode
 _rm_item_working_principles
 _rm_item_share
