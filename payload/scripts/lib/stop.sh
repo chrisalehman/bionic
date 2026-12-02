@@ -1053,6 +1053,7 @@ fi
 
 # One line, once, no block: hooks/watch.sh starts a new watcher at this turn end; said= keeps a later one quiet.
 bionic_need patrol.sh watch_lost || :
+declare -F watch_mend >/dev/null 2>&1 && watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
 if declare -F watch_lost >/dev/null 2>&1 && _lost="$(watch_lost "$BIONIC_ROOT" "$BIONIC_SID")"; then
   fold_advise "bionic watch: stopped — the watcher (pid ${_lost}) died without a word; this turn's end starts another"
   _adv=1

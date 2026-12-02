@@ -44,6 +44,7 @@
 #            refused `check-dirtied` at the door, and the release-check verb at the head does not say it; with the
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
 #   §RENDER  a head holding the renderer and its pages passes the render; a line added to a page is refused.
+#   §KINDS   a head whose tests define a function no line calls is refused by a line naming it; one call admits it.
 #
 # Every repository is a real `git init` with real commits; the door is the tree under test's spawn-worktree.sh and
 # session-poker.sh with every variable that names the tree under test unset. Mutants are seds on a COPY of the
@@ -722,5 +723,19 @@ DR_H2="$(dl_head "$DR")"
 dl_check "$DR" "$DR_H0" "$DR_H2"
 expect_eq "(rn1) one edited by hand is refused, named" "1 1" \
   "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
+
+section "§KINDS: a function the tests define that no line calls is refused by name; with one call it passes"
+
+read -r DD DD_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/kinds-dead")
+EOF
+_door_inside "$DD" && printf 'zq_uncalled() { :; }\n' > "$DD/tests/dead.sh" && dl_commit "$DD" "a function no line calls"
+dl_check "$DD" "$DD_H0" "$(dl_head "$DD")" door-release
+expect_eq "(k1) a head whose tests define a function no line calls is refused (exit 1)" "1" "$DOOR_RC"
+expect_contains "(k1b) …by a line naming it" "release-check: tests/dead.sh:1 defines zq_uncalled, which no line calls" "$DOOR_OUT"
+printf 'zq_uncalled\n' >> "$DD/tests/dead.sh" && dl_commit "$DD" "one call"
+dl_check "$DD" "$DD_H0" "$(dl_head "$DD")" door-release
+expect_eq "(k2) CONTROL with one call added it passes (exit 0)" "0" "$DOOR_RC"
+expect_contains "(k2b) CONTROL …saying none is added" "dead-tests: none added since ${DD_H0:0:12}" "$DOOR_OUT"
 
 finish
