@@ -6,13 +6,13 @@
 #
 # Each loop: the record still mine and the conversation still this process's, then one
 # `session-poker.sh tick --watch` pass, then by its code:
-#   wake    -> its line to stderr, record resting woke, exit 2 (the turn's end starts the next watcher)
+#   wake    -> its line to stderr, record resting woke, exit 2; in its gap (watch_owed), quiet
 #   wait    -> waits only on the person: record wait=person, sleep the interval, pass again
 #   quiet   -> sleep the interval, pass again
 #   refused -> record resting refused, exit 0, silent
 # A pass that wakes nothing asks doctor for a restart this session needs and wakes on it once
-# (told=). A cause is said once: told causes go to the pass through BIONIC_WATCH_TOLD and back as
-# woke=. BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
+# (told=). No wake is under 2 s: the platform caps quick wakes.
+# BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
 # Before the platform's timeout it ends itself: an agent out, the request open (BIONIC_WATCH_PR) or
 # the person waited on wakes once; else it rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
 #
@@ -63,19 +63,21 @@ engaged_session "$W_ROOT" "$W_SID" || exit 0
 watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
 
 W_BORN="$(date +%s)"
+sleep 2 </dev/null >/dev/null 2>&1 &
+W_FLOOR=$!
 W_SPAN="${BIONIC_WATCH_DEADLINE:-$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN ))}"
 case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) ;; esac
 # After `/clear` this CLI process holds another conversation, which its own watcher serves.
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
 W_SLEEP=""; W_WAIT=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
-W_TOLD="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-told.XXXXXX" 2>/dev/null)" || W_TOLD=""
 W_LOOK="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-look.XXXXXX" 2>/dev/null)" || W_LOOK=""
-trap 'rm -f ${W_PR:+"$W_PR"} ${W_TOLD:+"$W_TOLD"} ${W_LOOK:+"$W_LOOK"}' EXIT
+trap 'kill "$W_FLOOR" 2>/dev/null; rm -f ${W_PR:+"$W_PR"} ${W_LOOK:+"$W_LOOK"}' EXIT
 trap '[ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null; exit 143' TERM INT HUP
 
 w_rest() { watch_rest "$W_ROOT" "$W_SID" "$$" "$1" >/dev/null 2>&1; exit 0; }
 w_wake() {  # <line> [why]
+  wait "$W_FLOOR" 2>/dev/null
   watch_rest "$W_ROOT" "$W_SID" "$$" "${2:-woke}" >/dev/null 2>&1
   printf '%s\n' "$1" >&2
   exit "$WATCH_RC_WAKE"
@@ -106,28 +108,29 @@ while :; do
     [ -z "$W_NOW" ] || [ "$W_NOW" = "$W_SID" ] || w_rest cleared
   fi
 
-  [ -z "$W_TOLD" ] || watch_causes "$W_ROOT" "$W_SID" > "$W_TOLD" 2>/dev/null
-  W_LINE="$(BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_TOLD="$W_TOLD" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch 2>/dev/null)"
+  W_LINE="$(BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch 2>/dev/null)"
   W_RC=$?
-  [ -z "$W_TOLD" ] || watch_woke "$W_ROOT" "$W_SID" "$$" "$W_TOLD" >/dev/null 2>&1
+  W_IV="$(bash "$W_POKER" interval --watch 2>/dev/null)" || W_IV="$WATCH_INTERVAL_DEFAULT"
+  case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
   case "$W_RC" in
     "$WATCH_RC_WAKE")
       W_LINE="${W_LINE%%$'\n'*}"
-      # A full print already names the restart, so it counts as told.
-      case "$W_LINE" in
-        "bionic watch: restart "*|*"; also restart"|*"; also restart,"*|*", restart"|*", restart,"*)
-          W_KEY="$(w_restart)"
-          [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
-      esac
-      w_wake "$W_LINE" ;;
+      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_LINE" "$W_IV" 2>/dev/null; then
+        # A full print already names the restart, so it counts as told.
+        case "$W_LINE" in
+          "bionic watch: restart "*|*"; also restart"|*"; also restart,"*|*", restart"|*", restart,"*)
+            W_KEY="$(w_restart)"
+            [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
+        esac
+        w_wake "$W_LINE"
+      fi
+      w_restart_once; W_WAIT="" ;;
     "$WATCH_RC_REST") w_restart_once; W_WAIT=person ;;
     "$WATCH_RC_QUIET") w_restart_once; W_WAIT="" ;;
     *) w_rest refused ;;
   esac
   watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
-  W_IV="$(bash "$W_POKER" interval --watch 2>/dev/null)" || W_IV="$WATCH_INTERVAL_DEFAULT"
-  case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
   if [ $(( $(date +%s) - W_BORN + W_IV )) -ge "$W_SPAN" ]; then
     W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
     [ -n "$W_OPEN" ] && w_wake "bionic watch: RENEW - the watch has run its day with an agent still out: end this turn; its end starts a new watch"
