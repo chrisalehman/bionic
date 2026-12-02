@@ -567,7 +567,7 @@ watch_wake_line() {
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
 # (alive_since) [`wait=person`]; `state=resting` `why=<woke|limit|cleared|lost|killed>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `owed=` `owed_at=` `owed_n=`; `fails=<n>`; `room_n=` (watch_room_count). A killed watcher leaves `watching` over a dead pid, read `stopped`.
+# `owed=` `owed_at=` `owed_n=` an act; `fails=<n>`; `room_n=` (watch_room_count). A killed watcher leaves `watching` over a dead pid, read `stopped`.
 # The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=`, `fails=`, `room_n=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
@@ -576,16 +576,17 @@ watch_record_path() {  # <root> <sid> -> path
 }
 
 _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
-  local l
+  local l nl=$'\n'
   _WR_STATE=''; _WR_PID=''; _WR_START=''; _WR_WHY=''; _WR_AT=''; _WR_TOLD=''; _WR_LOST=''; _WR_SAID=''; _WR_WAIT=''
-  _WR_OWED=''; _WR_OWED_AT=''; _WR_OWED_N=''; _WR_FAILS=''; _WR_ROOM_N=''
+  _WR_OWED=''; _WR_FAILS=''; _WR_ROOM_N=''
   [ -f "$1" ] && [ ! -L "$1" ] || return 1
   while IFS= read -r l; do
     case "$l" in
       state=*) _WR_STATE="${l#state=}" ;; pid=*) _WR_PID="${l#pid=}" ;; start=*) _WR_START="${l#start=}" ;;
       why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
-      owed=*) _WR_OWED="${l#owed=}" ;; owed_at=*) _WR_OWED_AT="${l#owed_at=}" ;; owed_n=*) _WR_OWED_N="${l#owed_n=}" ;;
+      owed=*) _WR_OWED="$_WR_OWED${_WR_OWED:+$nl}${l#owed=}" ;;
+      owed_at=*|owed_n=*) [ -z "$_WR_OWED" ] || _WR_OWED="$_WR_OWED ${l#*=}" ;;
       fails=*) _WR_FAILS="${l#fails=}" ;;
       room_n=*) _WR_ROOM_N="${l#room_n=}" ;;
     esac
@@ -623,10 +624,14 @@ watch_state() {
   esac
 }
 
-_watch_carry() {
+_watch_carry() {  # _WR_OWED: a line `<key> <at> <n>` an act
+  local k a n
   _WC=()
-  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N" fails "$_WR_FAILS" room_n "$_WR_ROOM_N"
+  set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" fails "$_WR_FAILS" room_n "$_WR_ROOM_N"
   while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
+  while read -r k a n; do [ -z "$k" ] || _WC+=("owed=$k" "owed_at=$a" "owed_n=$n"); done <<EOF
+$_WR_OWED
+EOF
 }
 
 # watch_claim <root> <sid> <pid> -> `_patrol_claim`'s answers, a live watcher the holder.
@@ -697,34 +702,41 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, key `<KIND>:<subjects>` written, for a new key or the same
-# past its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside.
+# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, each act's `<KIND>:<subjects>` stamped, if one is new or past
+# its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside. An act not on the line leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local k kind now g n
+  local a s k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n'
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
-  k="${4#bionic watch: }"; k="${k%% - *}"; k="${k%%;*}"; kind="${k%% *}"
-  case "$k" in *' '*) k="$kind:$(printf '%s' "${k#* }" | tr ' ' ',')" ;; *) k="$kind:" ;; esac
-  now="$(date +%s)"; n=1
-  if [ "$k" = "$_WR_OWED" ]; then
-    case "$_WR_OWED_N$_WR_OWED_AT$5" in *[!0-9]*) ;; ?*)
-      g="$5"; n="$_WR_OWED_N"
-      while [ "$n" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); n=$(( n - 1 )); done
+  now="$(date +%s)"; s="${4#bionic watch: }"; a="${s%% - *}"
+  case "$s" in '') a="" ;; *'; also '*) a="$a, ${s#*; also }" ;; esac
+  while [ -n "$a" ]; do
+    s="${a%%, *}"; s="${s%% - *}"; case "$a" in *', '*) a="${a#*, }" ;; *) a="" ;; esac
+    k="${s%% *}:"; case "$s" in *' '*) s="${s#* }"; k="$k${s// /,}" ;; esac
+    at=-; n=0
+    while read -r o oa on; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; }; done <<EOF
+$_WR_OWED
+EOF
+    case "$at$n$5" in *[!0-9]*) rc=0; n=0 ;; *)
+      g="$5"; o="$n"
+      while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
       [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
-      [ "$now" -ge $(( _WR_OWED_AT + g )) ] || return 1
-      n=$(( _WR_OWED_N + 1 )) ;;
+      [ "$now" -lt $(( at + g )) ] || rc=0 ;;
     esac
-  fi
-  _WR_OWED="$k"; _WR_OWED_AT="$now"; _WR_OWED_N="$n"; _watch_keep "$1" "$2" "$3"
-  return 0
+    keep="$keep${keep:+$nl}$k $at $n"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
+  done
+  [ "$rc" = 1 ] || keep="$stamp"
+  [ "$keep" = "$_WR_OWED" ] || { _WR_OWED="$keep"; _watch_keep "$1" "$2" "$3"; }
+  return "$rc"
 }
 
-# watch_witness <root> <sid> <pid> -> of gone <pid>: claimed, gone (no rest), `woke <at> <owed_at> <owed>`, or done.
+# watch_witness <root> <sid> <pid> -> of gone <pid>: claimed, gone (no rest), `woke <at> <owed_at> <owed;...>`, or done.
 watch_witness() {
   _watch_read "$(watch_record_path "${1:-}" "${2:-}")" || { echo done; return 0; }
   case "$_WR_STATE:$_WR_WHY" in
     watching:*) [ "$_WR_PID" = "${3:-}" ] && echo gone || echo claimed ;;
-    resting:woke) echo "woke $_WR_AT ${_WR_OWED_AT:--} ${_WR_OWED:--}" ;;
+    resting:woke) echo "woke $_WR_AT $(printf '%s\n' "$_WR_OWED" | awk 'NF { k = k (k == "" ? "" : ";") $1; if (a == "") a = $2 }
+      END { print (a == "" ? "-" : a), (k == "" ? "-" : k) }')" ;;
     resting:killed) echo gone ;;
     resting:lost) [ "$_WR_LOST" = "${3:-}" ] && echo gone || echo claimed ;;
     *) echo done ;;
