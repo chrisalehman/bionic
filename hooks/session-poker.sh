@@ -173,7 +173,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep [--line] [<plan>]   the situation report's fact sheet: one fact per line, <key>: <value> — the run, the steps, every task with its state, the metrics in numbers, each goal's status, the predicted close and its arithmetic, every ask open on the run's register with what it holds, and every review; the model reads it and the user sees the card; --line prints the watch's status, <k> of <m> tasks · owed: <n> on you · <m> on events · close <time> (closes the asks of decisions the ledger ruled)"
   die "  bash ${HOOK_DIR}/session-poker.sh sitrep card [<plan>] < judgment   the sitrep card: the judgment on stdin, seven lines, one tagged line each (purpose:, call:, grade: <A-F>, point:, ask <key>[, <key>]: <what> — recommend <answer>, close:), checked against the sheet's facts; the card draws every row that is a fact; a card that fails its check prints nothing and exits 1, every reason on stderr"
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id, or a name holding no running detached run but one open request: ends the request (by=<session> why=<reason>) and TERMs its holder's group. Either way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
-  die "  bash ${HOOK_DIR}/session-poker.sh width --why '<reason>'   answer the bound run's WIDTH question: one width event at its key (the rows waiting and their waits, the rows landed, the room the last pass read); the tick asks again once a row lands, a wait moves or the room does"
+  die "  bash ${HOOK_DIR}/session-poker.sh width --why '<reason>'   answer the run's WIDTH question; it is asked again once a row lands, a wait moves or the room does"
   die "  bash ${HOOK_DIR}/session-poker.sh ${RA_USAGE}"
   die "  bash ${HOOK_DIR}/session-poker.sh reply '<the user's reply>'   replay the user's one reply to the release approval card, all default or all recommended, into approve, waive and finding-move with their words"
   die "  bash ${HOOK_DIR}/session-poker.sh handoff ['<purpose>'] < sections   write the handoff document, .bionic/docs/record/handoffs/<date>-<slug>.md, bound or not: the kind line, the title, Summary, Goal, State (computed), Findings, Decisions, Ruled out, Open, Suggested skills and Next (composed, on stdin), the resume line last; prints the path and the resume line; bound, one handoff event in the run's log names the file, and the plan is never written"
@@ -657,9 +657,8 @@ $1"; shift ;;
     [ "$_sr_n" -le 1 ] || usage "sitrep: unknown word '$(printf '%s' "${_sr_first:0:24}" | tr -d '[:cntrl:]')'; it takes card or --line, and at most one plan."
     ;;
   width)
-    [ $# -eq 2 ] && [ "$1" = --why ] && [ -n "${2//[[:space:]]/}" ] || usage "width takes --why and the reason the WIDTH question stands, as in: width --why 'T1 holds every row'."
-    case "$2" in *$'\n'*|*$'\r'*|*'|'*) usage "width --why takes one line, without a '|'." ;; esac
-    WD_WHY="$2" ;;
+    case "$#:${1:-}:${2:-}" in 2:--why:*[!\ ]*) ;; *) false ;; esac && case "$2" in *[$'\n\r|']*) false ;; esac \
+      || usage "width takes --why and the reason, one line with no '|'."; WD_WHY="$2" ;;
   # stop-run <name|run id|log path> [--report-only].
   stop-run)
     SR_ARG=""; SR_REPORT_ONLY=no; SR_WHY=""; SR_MACHINE=""

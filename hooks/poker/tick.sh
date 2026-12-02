@@ -2015,18 +2015,14 @@ EOF
   # width --why '<reason>' answers the bound run's WIDTH question as it stands: one width event at its key, read at the
   # room the last pass wrote, after which the tick says no WIDTH until the key moves.
   poker_verb_width() {
-    local root run plan ev log free key
-    root="$(project_root_or_refuse "$PWD")" || exit 2
-    run="$(session_run "$root" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" || run=""
-    plan="${run#bound-open }"
-    [ "$plan" != "$run" ] || { die "REFUSED — no open run is bound to this session, so no WIDTH question stands; nothing was written."; exit 1; }
-    bionic_need reader.sh reader_log && bionic_need log.sh log_append && ev="$(reader_events "$plan" 2>/dev/null)" \
-      && log="$(reader_log "$plan" 2>/dev/null)" || { die "REFUSED — the run's log of $plan cannot be read; nothing was written."; exit 2; }
-    free="$(printf '%s\n' "$ev" | awk -F'|' '$2 == "ev=room" { f = substr($3, 6) } END { print f }')"
-    [ -n "$free" ] || { die "REFUSED — no pass has read the room yet, so the question has no key; nothing was written. Run it again after the watch's next pass."; exit 1; }
-    key="$(tick_width_key "$plan" "$(fill_step_token "$plan")" "$free")"
-    RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" || { die "REFUSED — the width event could not be appended to $log; nothing was written."; exit 2; }
-    say "width — answered at $key: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
+    local run plan ev free
+    run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"; plan="${run#bound-open }"
+    [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
+      && ev="$(reader_events "$plan" 2>/dev/null)" && free="$(printf '%s\n' "$ev" | awk -F'|' '$2 == "ev=room" { f = substr($3, 6) } END { print f }')" \
+      && [ -n "$free" ] && RUN_LOG="$(reader_log "$plan" 2>/dev/null)" \
+      log_append width "key=$(tick_width_key "$plan" "$(fill_step_token "$plan")" "$free")" "why=$WD_WHY" \
+      || { die "REFUSED — no WIDTH question stands: no open run bound here, or no pass has read its room; nothing was written."; exit 1; }
+    say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
     exit 0
   }
 
