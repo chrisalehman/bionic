@@ -324,7 +324,7 @@ s_run() {
 s_sourced() { wc -l < "$S_LOG" | tr -d ' '; }
 
 S_OUT="$(s_run --list)"
-case "$S_OUT" in *legacy-alias*) ok "S.0a --list on the instrumented copy prints the roster" ;;
+case "$S_OUT" in *claude-proxy*) ok "S.0a --list on the instrumented copy prints the roster" ;;
   *) no "S.0a --list on the instrumented copy prints the roster" "out=[$S_OUT]" ;; esac
 case "$(cat "$S_LOG")" in *checks.sh*) ok "S.0b the log names checks.sh when the door sources it" ;;
   *) no "S.0b the log names checks.sh when the door sources it" "log=[$(cat "$S_LOG")]" ;; esac
@@ -338,7 +338,7 @@ S_OUT="$(s_run --help)"; S_RC=$?
 eq "S.2b …exit 2" "$S_RC" "2"
 eq "S.2c start-up ceiling: --help sources no library" "$(s_sourced)" "0"
 
-S_OUT="$(s_run --only legacy-alias --bogus)"; S_RC=$?
+S_OUT="$(s_run --only claude-proxy --bogus)"; S_RC=$?
 eq "S.3b …exit 2" "$S_RC" "2"
 eq "S.3c start-up ceiling: the unknown flag sources no library" "$(s_sourced)" "0"
 
@@ -346,7 +346,7 @@ S_OUT="$(s_run --only)"; S_RC=$?
 eq "S.4b …exit 2" "$S_RC" "2"
 eq "S.4c start-up ceiling: --only with no name sources no library" "$(s_sourced)" "0"
 
-S_OUT="$(s_run --all --only legacy-alias)"; S_RC=$?
+S_OUT="$(s_run --all --only claude-proxy)"; S_RC=$?
 eq "S.5b …exit 2" "$S_RC" "2"
 eq "S.5c start-up ceiling: --all with --only sources no library" "$(s_sourced)" "0"
 
@@ -378,7 +378,7 @@ rn_run() {
     /bin/bash "$E_REMOVE" "$@" 2>&1
 }
 RN_LIST="$(rn_run n --list)"
-case "$RN_LIST" in *legacy-alias*) ok "RN.0 --list prints the roster (the extractor reads)" ;; *) no "RN.0 --list prints the roster (the extractor reads)" "out=[$RN_LIST]" ;; esac
+case "$RN_LIST" in *claude-proxy*) ok "RN.0 --list prints the roster (the extractor reads)" ;; *) no "RN.0 --list prints the roster (the extractor reads)" "out=[$RN_LIST]" ;; esac
 case "$RN_LIST" in *notify*) ok "RN.1 the roster names the notify item" ;; *) no "RN.1 the roster names the notify item" "out=[$RN_LIST]" ;; esac
 RN_NO="$(rn_run n --only notify)"
 eq "RN.2 declined: the channel file stays" "yes" "$([ -f "$RN_HOME/.claude/bionic/notify" ] && echo yes || echo no)"
