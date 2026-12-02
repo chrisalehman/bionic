@@ -707,7 +707,8 @@ tick_watch_facts() {  # <file>
     fi
 
     # Every line below is buffered; the exit trap prints it, or `poker: unchanged since <at> — decision=<band>` when
-    # the decision hashes as the last tick's, and writes the digest. stderr is not held.
+    # the decision hashes as the last tick's (under the whole buffer when the pass runs the tick), and writes the
+    # digest. stderr is not held.
     TICK_BUF="$(mktemp "${TMPDIR:-/tmp}/bionic-poker-tick.XXXXXX" 2>/dev/null)" || TICK_BUF=""
     # One regression state per tick, for both memoised parses.
     [ -z "$TICK_BUF" ] || _UNITS_MEMO_FLOOR="$TICK_BUF.floor"
@@ -736,8 +737,10 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # The NOT-LANDED and LANDED lines ride the unchanged tick: an equal digest is not a paid duty.
-        /usr/bin/grep -E '^poker: (NOT-)?LANDED ' "$TICK_BUF" 2>/dev/null
+        # An equal digest is not a paid duty, so only the NOT-LANDED and LANDED lines ride it; the watcher's pass gets
+        # every line, since its wake is composed from what is still owed, not from what moved.
+        if [ -n "${BIONIC_WATCH_FACTS:-}" ]; then cat "$TICK_BUF" 2>/dev/null
+        else /usr/bin/grep -E '^poker: (NOT-)?LANDED ' "$TICK_BUF" 2>/dev/null; fi
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.

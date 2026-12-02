@@ -9,6 +9,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/bash-walls-world.sh"
 
 # The wall runs inside hooks/bash-walls.sh.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
@@ -27,6 +28,31 @@ expect_allow "git push — not a commit" "$h1" "git push origin feature/x"
 expect_block "DB1: a table dropped in lower case through a client" "$h1" "psql -c 'drop table t'" "DROPs"
 expect_block "DB2: an unbounded delete as a second statement" "$h1" "psql -c 'delete from t where id=1; delete from t'" "WHERE"
 expect_allow "DB3: prose naming a client and a bare drop word" "$h1" "echo 'psql notes: the index was dropped'"
+
+# fails-when: the branch check reads the session's folder, not the tree the push runs in, so a push from a
+# feature-branch tree is refused (PU-1, PU-2) and an unsure place in that tree admitted (PU-6); the destination or
+# force check dropped (PU-3, PU-5); or the branch refusal names a move the same wall refuses (PU-7, PU-8).
+
+section "§PUSH: the push wall reads the branch of the tree it runs in"
+
+pu_h=$(make_home); pu_t=$(bw_push_tree "$pu_h" feat/x)
+pu() {  # <label> <0|2> <the session's folder> <command> -> one verdict, the refusal's text in PU_SAID
+  run_hook_with_project "$pu_h" "$3" "$4"; PU_SAID="$HOOK_STDERR $HOOK_VSTDERR"
+  if [ "$HOOK_EXIT" -eq "$2" ] && { { [ "$2" -eq 0 ] && [ -z "$HOOK_STDERR" ]; } || { [ "$2" -ne 0 ] && eg_e1_check; }; }; then ok "$1"
+  else no "$1" "want exit $2; got exit=$HOOK_EXIT line='$HOOK_STDERR'"; fi
+}
+pu_fix() { printf '%s\n' "$PU_SAID" | sed -n 's/.*\(git -C [^ ]* push origin [^ )]*\).*/\1/p' | head -1; }
+pu "PU-1 a push from the tree, the session's folder the main checkout, is admitted" 0 "$pu_h" "cd $pu_t && git push origin feat/x"
+pu "PU-2 …and so is git -C <tree> push" 0 "$pu_h" "git -C $pu_t push"
+pu "PU-3 a push to main from the tree is refused" 2 "$pu_h" "cd $pu_t && git push origin main"
+pu "PU-4 a bare push in the main checkout is refused" 2 "$pu_h" "git push"
+pu_said="$(pu_fix)"
+pu "PU-5 a forced push from the tree is refused" 2 "$pu_h" "git -C $pu_t push --force"
+pu "PU-6 a push whose place is unsure is refused, the session's folder the tree" 2 "$pu_t" 'cd "$(git rev-parse --show-toplevel)/.." && git push'
+expect_eq "PU-7 both refusals name a push from a tree on its own branch (the reader proved)" \
+  "git -C <tree> push origin <branch>|git -C <tree> push origin <branch>" "$pu_said|$(pu_fix)"
+pu_cmd="${pu_said:-git push}"; pu_cmd="${pu_cmd/<tree>/$pu_t}"
+pu "PU-8 …and that push, its tree and branch filled, is admitted" 0 "$pu_h" "${pu_cmd/<branch>/feat/x}"
 
 
 section "Section 2: Commit with no canonical-sdlc state — allowed"
