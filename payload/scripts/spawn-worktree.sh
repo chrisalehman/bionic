@@ -435,7 +435,7 @@ cmd_ready() {
   root="$(worktree_root "$tree" 2>/dev/null)" || root=""
   self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
   WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "bash $(_wt_shquote "$self") drain" || exit $?
-  # A queued row lands on the working head; a whole run proving that head while the row is one it waits on is void.
+  # A queued row moves the head a running whole run proves.
   bionic_need units.sh units_void \
     && units_void "$LINE_RUN_PLAN" "$(_wt_proofs_row "$_WT_ROOT" "$LINE_RUN_PLAN" "$_WT_ABS")" "$_WT_ROOT" \
       "$(cd "${self%/*}/../hooks" 2>/dev/null && pwd -P)/session-poker.sh"
