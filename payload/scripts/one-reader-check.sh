@@ -91,11 +91,11 @@ READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/plan-read.sh pay
 # walls.sh's path and probes the loader by its own folder. The tick's gate requests tell an empty head= from none, and the ledger counts an
 # empty name=, which line_kv cannot. The walls and the dispatch library spell a roster before loading the roster
 # library, or in a refusal's words. The rest load no home of theirs: the sweep stats many files in one process, the
-# settings writers and the remover read a mode without the markers library, the whole run asks the gate from its
+# settings writer and the remover read a mode without the markers library, the whole run asks the gate from its
 # tree, the release page joins its own words, and the subagents path is built where the stop library is not loaded.
-KEPT_COPIES="payload/scripts/doctor.sh:_doctor_self_dir payload/scripts/setup.sh:_setup_self_dir payload/scripts/version.sh:_version_self_dir payload/scripts/close-out.sh:_co_self_dir payload/scripts/remove.sh:_rm_self_dir payload/scripts/lib/roots.sh:_roots_self_dir payload/scripts/lib/checks.sh:_bionic_checks_self_dir payload/scripts/lib/checks.sh:bionic_check_wall_probe hooks/poker/tick.sh:gate_requests payload/scripts/lib/units.sh:_units_ledger payload/scripts/lib/walls.sh:_eg_roster_path payload/scripts/lib/walls.sh:_bsg_budget_read payload/scripts/lib/walls.sh:wall_background_suite_guard payload/scripts/lib/dispatch.sh:dispatch_say hooks/poker/roster.sh:poker_verb_sweep payload/scripts/lib/deps.sh:_dep_settings_write_jq payload/scripts/lib/hooks.sh:hooks_strip_legacy_channel payload/scripts/remove.sh:_rm_write payload/scripts/remove.sh:_rm_mode_of hooks/poker/proof.sh:poker_verb_regression_run hooks/poker/plan.sh:poker_verb_release_approval hooks/poker/plan.sh:amend_unplaced hooks/poker/roster.sh:poker_verb_adopt hooks/preflight-probe.sh:report_roster_coverage hooks/session-poker.sh:session_subagent_dir payload/scripts/lib/observe.sh:agent_log_newest payload/scripts/lib/observe.sh:observe_agent"
+KEPT_COPIES="payload/scripts/doctor.sh:_doctor_self_dir payload/scripts/setup.sh:_setup_self_dir payload/scripts/version.sh:_version_self_dir payload/scripts/close-out.sh:_co_self_dir payload/scripts/remove.sh:_rm_self_dir payload/scripts/lib/roots.sh:_roots_self_dir payload/scripts/lib/checks.sh:_bionic_checks_self_dir payload/scripts/lib/checks.sh:bionic_check_wall_probe hooks/poker/tick.sh:gate_requests payload/scripts/lib/units.sh:_units_ledger payload/scripts/lib/walls.sh:_eg_roster_path payload/scripts/lib/walls.sh:_bsg_budget_read payload/scripts/lib/walls.sh:wall_background_suite_guard payload/scripts/lib/dispatch.sh:dispatch_say hooks/poker/roster.sh:poker_verb_sweep payload/scripts/lib/deps.sh:_dep_settings_write_jq payload/scripts/remove.sh:_rm_write payload/scripts/remove.sh:_rm_mode_of hooks/poker/proof.sh:poker_verb_regression_run hooks/poker/plan.sh:poker_verb_release_approval hooks/poker/plan.sh:amend_unplaced hooks/poker/roster.sh:poker_verb_adopt hooks/preflight-probe.sh:report_roster_coverage hooks/session-poker.sh:session_subagent_dir payload/scripts/lib/observe.sh:agent_log_newest payload/scripts/lib/observe.sh:observe_agent"
 REFUSING="parsers plan_writers shared_types hook_refusals loader_copies unheard_folds names load_guards git_homes field_readers unruled homes"
-# Each `<home>|<what to use>|<pattern>`: a letter is bracketed so that this file matches none of them.
+# Each `<home>|<what to use>|<pattern>`: a bracketed letter keeps this file from matching one.
 HOME_SHAPES='payload/scripts/lib/roster.sh|roster path: use roster_path|tmp/roster-[$]
 payload/scripts/lib/time.sh|pinned clock: use time_now|BIONIC_NOW_EPOC[H]
 payload/scripts/lib/root.sh|preamble: use project_root_or_refuse|cannot resolve the working director[y]
@@ -114,7 +114,7 @@ payload/scripts/lib/english.sh|english list: use english_list or _ENGLISH_AWK|" 
 payload/scripts/lib/suite.sh|suite scrub: use BIONIC_SUITE_SCRUB|unset [^#]*BIONIC_GATE_DI[R]
 payload/scripts/lib/stop.sh|subagents dir: use _sg_subagents_dir|/subagent[s]
 payload/scripts/lib/gate.sh|ask through a file: use gate_ask_here|gate_ask_int[o] "[$]'
-# Built by printf, so that no line of this file is the bootstrap line or reads as a guard: each `|` and `.` is an argument.
+# Built by printf, each `|` and `.` an argument, so no line here is the bootstrap line or reads as a guard.
 BOOT_LINE="$(printf 'declare -F bionic_need >/dev/null 2>&1 %s%s case "${BASH_SOURCE[0]}" in */*) %s "${BASH_SOURCE[0]%%/*}/loader.sh" ;; *) %s ./loader.sh ;; esac' '|' '|' . .)"
 
 case "${BASH_SOURCE[0]}" in */*) _orc_dir="${BASH_SOURCE[0]%/*}" ;; *) _orc_dir="." ;; esac
@@ -140,7 +140,7 @@ while IFS= read -r f; do files+=("$f"); done < <(find hooks payload/scripts -typ
 [ "${#files[@]}" -gt 0 ] || files=(/dev/null)
 suite_files=(); loaded_files=()
 while IFS= read -r f; do suite_files+=("$f"); done < <(find tests -type f -name '*.sh' ! -path 'tests/fixtures/*' 2>/dev/null | LC_ALL=C sort)
-# Unquoted, so each member's `*` is expanded here, in <root>.
+# Unquoted: each member's `*` expands in <root>.
 for f in $loaded_members; do [ -f "$f" ] && loaded_files+=("$f"); done
 
 names_found() {  # <file or directory>... -> `<file>:<line>:<text>` for each line naming a retired verb, one line per search

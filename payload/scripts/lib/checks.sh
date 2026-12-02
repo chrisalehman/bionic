@@ -8,7 +8,7 @@ _bionic_checks_self_dir() {
 }
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
-bionic_need detect.sh detect_legacy_hook_files
+bionic_need detect.sh detect_statusline_npx_command
 
 bionic_need patrol.sh patrol_dead_sessions
 
