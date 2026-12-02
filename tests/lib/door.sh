@@ -185,6 +185,7 @@ door_release() (  # <root> <tree> -> the instant the numbers were rendered for
 # door_fixture <dir> <branch> [<live>] -> the door world at <dir>/door, world_get's builder; door_get -> `<root> <accepted
 # head>` of this suite's copy of it, on DOOR_BRANCH.
 door_fixture() { DOOR_BRANCH="$2" DOOR_LIVE_ROW="${3:-}"; door_world "$1/door" > /dev/null; }
+# called by a built name: world_get runs "${builder}_relocate"
 door_fixture_relocate() { door_relocate "$@"; }
 door_get() {
   local w

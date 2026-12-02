@@ -218,18 +218,6 @@ END {
 }
 QUIT_AWK_EOF
 
-quit_sweep() {
-  local root="$1" allow="$2" roster f
-  shift 2
-  roster="$(mktemp "$LINT_TMP/quit-roster.XXXXXX")"
-  printf '%s\n' "$@" > "$roster"
-  ( cd "$root" || exit 1
-    LC_ALL=C awk -v REPORT=1 -v ALLOW="$allow" -v ROSTER="$roster" -f "$QUIT_AWK" /dev/null
-    for f in "$@"; do
-      LC_ALL=C awk -v ALLOW="$allow" -v ROSTER="$roster" -f "$QUIT_AWK" "$f"
-    done )
-}
-
 EXIT_VERBS="finding-move known-limits-part landing-report proof-add regression-run release-approval
   release-check release-note reviews-part ruling-ack stop-run task-add"
 EXIT_WORDS="adopt amend approve bind extend reply ready resume waive"
@@ -494,6 +482,7 @@ census_prog() { awk -f "$LINT_TMP/census-extract.awk" "$1" > "$CENSUS_PROG" 2>/d
 
 lint_changed() { /usr/bin/grep -qxF "$1" "$2"; }   # <path> <paths file> -> 0 when the row changed that path
 
+# called by a built name: lint_main runs "lint_$c"
 lint_exit() {
   local root="$1" ceil="$1/tests/lib/refusal-exits.ceiling" widen="" rows
   [ -f "$ceil" ] || ceil=/dev/null
@@ -512,6 +501,7 @@ lint_exit() {
     $1 == "F" && W { print "EXIT tests/lib/refusal-exits.ceiling:" $2 " " $3 }'
 }
 
+# called by a built name: lint_main runs "lint_$c"
 lint_quit() {
   local root="$1" allow="$1/tests/lib/quitting-readers.allow" f
   [ -f "$allow" ] || allow=/dev/null
@@ -527,6 +517,7 @@ lint_quit() {
     $1 == "A" { print "BP tests/lib/quitting-readers.allow:" $2 " " $3 }'
 }
 
+# called by a built name: lint_main runs "lint_$c"
 lint_header() {
   local d="$LINT_TMP/hd/tests" p n=0
   rm -rf "$d"; mkdir -p "$d" || return 2
@@ -539,6 +530,7 @@ lint_header() {
   header_refusals "$d" | sed 's|^|HEADER tests/|'
 }
 
+# called by a built name: lint_main runs "lint_$c"
 lint_setup() {
   local p
   while IFS= read -r p; do
@@ -547,6 +539,7 @@ lint_setup() {
   done < "$2" | LC_ALL=C awk -F'\t' '{ print "SETUP " $1 " a shared setup loads a helper with no stop: " $2 }'
 }
 
+# called by a built name: lint_main runs "lint_$c"
 lint_stop() {
   local p
   while IFS= read -r p; do
@@ -557,6 +550,7 @@ lint_stop() {
 
 # A registered hook's own file holds no refusal: its words live in the library the hook calls. The registered hooks are read from
 # hooks/hooks.json; a changed hooks.json may register any hook, so then every one is read.
+# called by a built name: lint_main runs "lint_$c"
 lint_refusals() {
   local o="$LINT_TMP/orc" f n=0 out rc all=""
   [ -f "$1/hooks/hooks.json" ] || return 0
@@ -576,6 +570,7 @@ lint_refusals() {
 
 # A copy is a property of its line, so the changed scripts and hooks are copied into a root of their own and judged as the tree would;
 # the check prints a refusal only for a count its REFUSING list holds.
+# called by a built name: lint_main runs "lint_$c"
 lint_onehome() {
   local o="$LINT_TMP/onehome" p n=0 out rc
   [ -f "$1/payload/scripts/one-reader-check.sh" ] || return 0
@@ -604,6 +599,7 @@ lint_share() {
 }
 
 # A tree that holds no lexer (payload/scripts/lib/line.sh) or stands at no merge judges nothing; the base is the merge's first parent.
+# called by a built name: lint_main runs "lint_$c"
 lint_comment() {
   local root="$1" p n=0 cur old x m x0 m0
   [ -f "$root/payload/scripts/lib/line.sh" ] || return 0
