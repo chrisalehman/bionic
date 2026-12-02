@@ -108,10 +108,13 @@ expect_eq "W1.c the next pass over the same fill, its digest unchanged, wakes ag
 expect_regex "W1.d …naming the row" '^bionic watch: FILL T3 ' "$WP_OUT"
 WK_G="$(plan_fixture_log "$WK_P")"; poke "$RF" tick
 printf 'run/v1|ev=%s\n' 'returned|row=T7' 'published|row=T6|kind=queue' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
-wk_told() { wp_pass "$RF"; grep -c 'RETURNED T7 .*LANDED' <<< "$WP_OUT"; }
+wk_told() { wp_pass "$RF"; grep -c "${1:-RETURNED T7 .*LANDED}" <<< "$WP_OUT"; }
 WK_T="$(wk_told)$(wk_told)"; poke "$RF" tick
 expect_eq "W1.e a return and a landing are named by every pass until the orchestrator's tick tells them" "11|2|0" \
   "$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told)"
+printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"
+WK_T="$(wk_told NOTIFY)$(wk_told NOTIFY)"; poke "$RF" tick
+expect_eq "W1.f …and a start without its checks" "11|1|0" "$WK_T|$(grep -c 'started without' <<< "$OUT")|$(wk_told NOTIFY)"
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.

@@ -792,19 +792,19 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # An equal digest is not a paid duty, so only the landing and return lines ride it; the watcher's pass gets
+        # An equal digest is not a paid duty, so only the lines told once ride it; the watcher's pass gets
         # every line, since its wake is composed from what is still owed, not from what moved.
         if [ -n "${BIONIC_WATCH_FACTS:-}" ]; then cat "$TICK_BUF" 2>/dev/null
-        else /usr/bin/grep -E '^poker: ((NOT-)?LANDED|RETURNED) ' "$TICK_BUF" 2>/dev/null; fi
+        else /usr/bin/grep -E '^poker: ((NOT-)?LANDED|RETURNED|NOTIFY .* started without its checks:) ' "$TICK_BUF" 2>/dev/null; fi
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
         [ -z "$TICK_LANDINGS" ] || say "$TICK_LANDINGS"
         [ -z "${TICK_RUNS_LINES:-}" ] || printf '%s\n' "$TICK_RUNS_LINES"
         cat "$TICK_BUF" 2>/dev/null
-        # A START IS TOLD BY THE TICK THAT PRINTED ITS LINE.
-        [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
       fi
+      # A START IS TOLD BY THE ORCHESTRATOR'S TICK THAT PRINTED ITS LINE.
+      [ -n "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${US_TOLD_PENDING:-}" ] || printf '%s' "$US_TOLD_PENDING" >> "$ROSTER_FILE" 2>/dev/null
       rm -f "$TICK_BUF" "$TICK_BUF.floor" 2>/dev/null
       if [ -n "$TICK_DIGEST" ]; then
         write_tick_digest "$SESSION_ID" "$TICK_DIGEST" "$TICK_SINCE" "$TICK_DECIDED" "$TICK_DUTY" "$TICK_GATE_KEYS" "$TICK_CHANGE_STORE" "${UNITS_LIVE_HEAD:-}" "$TICK_PLAN_CUR" "$TICK_PLAN_ROWS" "${UNITS_FACTS_STATE:-}" "${TICK_RECONCILE:-}" "$TICK_PLAN_IDS" \
@@ -1443,7 +1443,7 @@ EOF
         if [ -n "$TICK_BUF" ]; then
           US_TOLD_PENDING="${US_TOLD_PENDING}${US_TOLD_LINE}"$'\n'
         else
-          printf '%s\n' "$US_TOLD_LINE" >> "$ROSTER_FILE" 2>/dev/null
+          [ -n "${BIONIC_WATCH_FACTS:-}" ] || printf '%s\n' "$US_TOLD_LINE" >> "$ROSTER_FILE" 2>/dev/null
         fi
         US_TOLD="${US_TOLD}|agent_id=${US_AID}|"
       done < <(grep -F 'start-unchecked/v1|event=start|' "$ROSTER_FILE" 2>/dev/null)
