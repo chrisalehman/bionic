@@ -448,6 +448,7 @@ WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 WATCH_PASS_MIN=900
 WATCH_FAILS_WAKE=3
+WATCH_WITNESS_LIMIT=600
 
 # WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
@@ -716,6 +717,18 @@ watch_owed() {
   fi
   _WR_OWED="$k"; _WR_OWED_AT="$now"; _WR_OWED_N="$n"; _watch_keep "$1" "$2" "$3"
   return 0
+}
+
+# watch_witness <root> <sid> <pid> -> of gone <pid>: claimed, gone (no rest), `woke <at> <owed_at> <owed>`, or done.
+watch_witness() {
+  _watch_read "$(watch_record_path "${1:-}" "${2:-}")" || { echo done; return 0; }
+  case "$_WR_STATE:$_WR_WHY" in
+    watching:*) [ "$_WR_PID" = "${3:-}" ] && echo gone || echo claimed ;;
+    resting:woke) echo "woke $_WR_AT ${_WR_OWED_AT:--} ${_WR_OWED:--}" ;;
+    resting:killed) echo gone ;;
+    resting:lost) [ "$_WR_LOST" = "${3:-}" ] && echo gone || echo claimed ;;
+    *) echo done ;;
+  esac
 }
 
 # watch_told_key <root> <sid> -> the `told=` the session's record carries, or nothing.
