@@ -554,7 +554,7 @@ watch_wake_line() {
 # `watch-<sid>.state`, written only by hooks/watch.sh, `key=value` lines: `state=watching` `pid=` `start=`
 # (alive_since) [`wait=person`]; `state=resting` `why=<woke|refused|limit|cleared>`; `at=<ISO>`; `told=<the restart
 # woken for>`; `lost=<the pid of a watcher that died unsaid>`; `said=<the lost pid the turn-end wall said>`;
-# `owed=` `owed_at=` `owed_n=` (`watch_owed`). A killed watcher leaves `watching` over a dead pid, read `stopped`.
+# `owed=` `owed_at=` `owed_n=`. A killed watcher leaves `watching` over a dead pid, read `stopped`.
 # The record is the lock: claimed before the first pass, asked (`watch_holds`) before each; `told=`, `lost=`, `said=`, `owed*=` carry over.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
@@ -608,7 +608,6 @@ watch_state() {
   esac
 }
 
-# _watch_carry -> _WC, the lines every rewrite keeps.
 _watch_carry() {
   _WC=()
   set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" owed "$_WR_OWED" owed_at "$_WR_OWED_AT" owed_n "$_WR_OWED_N"
