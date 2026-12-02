@@ -11,6 +11,7 @@ declare -F world_repo >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/world.sh" 
 ll_build() { world_repo > /dev/null; }  # <dir>: the model world's repository, made inside <dir> (the worlds.sh builder)
 
 # The copy's seal and its session binding are named by hashes of the old paths, so both are made again at the new root.
+# called by a built name: world_get runs "${builder}_relocate"
 ll_build_relocate() (  # <old> <new>
   world_relocate "$1" "$2" || exit 1
   set -- "$2"/repo.*

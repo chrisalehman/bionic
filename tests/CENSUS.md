@@ -271,6 +271,7 @@ door-landing.test.sh | §KINDS | keep | tests/lib/release-check.sh ratio_count: 
 door-landing.test.sh | §PAIR-SIZE | keep | tests/lib/release-check.sh: the version-mismatch arm's `status=1` dropped, so a plugin.json version that alone differs from the changelog's passes (ps1); size_over's over arm made `return 0`, so a head adding two thousand executable characters passes (ps2, ps2b) | none (searched 'version mismatch' and 'size: executable' in tests/)
 door-landing.test.sh | §DIRTIED | keep | rule: door refusal — payload/scripts/lib/worktree.sh _wt_release_check: the check-dirtied arm cut out, so a release check that dirties the tree it is handed lands the piece instead of REFUSED reason=check-dirtied (and the release-check verb at the head says no check-dirtied) | none (searched 'check-dirtied' in tests/)
 door-landing.test.sh | §RENDER | keep | tests/lib/release-check.sh: the render_check call deleted, so a head whose agents/researcher.md carries a line by hand passes with no `a generated page differs from its render` line (rn1); or its fold_rc dropped, so that head exits 0 (rn1b) | none (searched 'render.sh --check' and 'differs from its render' in tests/)
+door-landing.test.sh | §KINDS | keep | tests/lib/release-check.sh: the dead_check call deleted, so a head whose tests define a function no line calls passes and no line names it (k1, k1b) | none (searched 'dead-tests' and 'which no line calls' in tests/)
 
 ## engage.test.sh
 
