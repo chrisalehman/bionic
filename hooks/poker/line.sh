@@ -891,41 +891,28 @@ KL_OWED
     "Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered." "$body"
 }
 # known_limits_new <dir> <version> -> <dir>/new from <dir>/old (the changelog) and <dir>/part: the entry's written
-# Known limits kept whole with the part's bullets whose folded sentence it does not hold appended at its end, folded as
-# the release check folds; the part placed as the section when the entry has none. rc 2 when the fold cannot run.
+# Known limits kept whole, the part's bullets whose folded sentence it does not hold appended at its end, folded as
+# the release check folds; an entry with none gets the part. rc 2 when the fold cannot run.
 known_limits_new() {
-  local d="$1" v="$2" have b f
+  local d="$1" v="$2" have kl b f
+  have="$(awk -v v="## $v " '
+    /^## / { inb = (index($0, v) == 1); inp = 0; next }
+    inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); next }
+    inp' "$d/old")"
+  if [ -z "$have" ]; then line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0; fi
+  kl="$(deferral_fold "$have")" || return 2
   : > "$d/add"
-  if ! have="$(awk -v v="## $v " '
-      /^## / { inb = (index($0, v) == 1); inp = 0; next }
-      inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); seen = seen || inp; next }
-      inp
-      END { exit !seen }' "$d/old")"; then
-    line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0
-  fi
-  have="$(deferral_fold "$have")" || return 2
   while IFS= read -r b; do
     case "$b" in '- '*) ;; *) continue ;; esac
     f="$(deferral_fold "${b#- }")" || return 2
-    case "$have" in *"$f"*) ;; *) printf '%s\n' "$b" >> "$d/add" ;; esac
+    case "$kl" in *"$f"*) ;; *) printf '%s\n' "$b" >> "$d/add" ;; esac
   done < "$d/part"
   if [ ! -s "$d/add" ]; then cp "$d/old" "$d/new"; return 0; fi
-  awk -v v="## $v " -v pf="$d/add" '
-    function flush(   l) {
-      if (!inp) return
-      if (last !~ /^- /) print ""
-      while ((getline l < pf) > 0) print l
-      close(pf); inp = 0
-    }
-    /^## / || /^### / {
-      t = $0; sub(/[[:space:]]+$/, "", t)
-      if (inp) { flush(); print "" }
-      if (/^## /) inb = (index($0, v) == 1)
-      else if (inb && t == "### Known limits") { inp = 1; nb = 0; last = $0; print; next }
-    }
-    inp { if ($0 ~ /^[[:space:]]*$/) { nb++; next } for (; nb > 0; nb--) print ""; print; last = $0; next }
-    { print }
-    END { if (inp) { flush(); for (; nb > 0; nb--) print "" } }' "$d/old" > "$d/new"
+  { printf '### Known limits\n%s\n' "$have"
+    case "$(printf '%s\n' "$have" | tail -1)" in '- '*) ;; *) echo ;; esac
+    cat "$d/add"; echo
+  } > "$d/part2"
+  line_entry_part "$d/old" "$v" "$d/part2" 'Known limits' 'The landing numbers' > "$d/new"
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
