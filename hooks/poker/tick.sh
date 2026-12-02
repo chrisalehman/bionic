@@ -288,12 +288,13 @@ tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EAR
   return 0
 }
 
-tick_wait_report() {  # -> says the WAIT lines and the CHAIN line; reads SCHED_* the FILL arm set; sets SCHED_BEHIND (the ready rows parked for width)
+tick_wait_report() {  # -> says the WAIT lines and the CHAIN line; reads SCHED_* the FILL arm set; sets SCHED_BEHIND (the ready rows parked for width), SCHED_WAITING and SCHED_CHAIN
   local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id
+  SCHED_WAITING=""; SCHED_CHAIN=""
   [ -n "${SCHED_PLAN:-}" ] && [ -n "${SCHED_STEP:-}" ] || return 0
   rows="$(units_rows "$SCHED_PLAN" 2>/dev/null)" || return 0
   [ -n "$rows" ] || return 0
-  waiting="$(units_waiting "$SCHED_PLAN" "$SCHED_STEP" 2>/dev/null)"
+  waiting="$(units_waiting "$SCHED_PLAN" "$SCHED_STEP" 2>/dev/null)"; SCHED_WAITING="$waiting"
   all="${SCHED_READY_ALL:-}"
   offered="$(printf '%s' "${SCHED_READY:-}" | tr '\n' ' ')"
   # A pending row open on any roster waits on that writer (`fill_held_ids`).
@@ -371,12 +372,35 @@ TICK_WAIT
   ids="${line%%$'\t'*}"; mins="${line##*$'\t'}"
   [ -n "$ids" ] || return 0
   say "CHAIN ${ids//,/→} (${mins} min)"
-  case "${SCHED_IDLE_AT:-}" in ''|*[!0-9]*) return 0 ;; esac
   split="$(units_split_candidate "$SCHED_PLAN" "$ids" "$edges" 2>/dev/null)"
+  SCHED_CHAIN="${ids//,/→} (${mins} min)"$'\t'"${split%%$'\t'*}"
+  case "${SCHED_IDLE_AT:-}" in ''|*[!0-9]*) return 0 ;; esac
   [ -n "$split" ] || return 0
   IFS=$'\t' read -r sp_id sp_sz sp_nf sp_k <<< "$split"
   gate_room --owed "$SCHED_IDLE_OWED" >/dev/null 2>&1 || return 0
   say "SPLIT $(clean "$sp_id") — ${sp_sz} min, ${sp_nf} files, ${sp_k} rows wait on it; width idles at ${SCHED_IDLE_AT}"
+}
+
+# With room, writer rows waiting and none ready, WIDTH names the longest chain, the rows whose every unmet wait is a
+# whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves.
+tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
+  local n ids onrun chain split cur log
+  read -r n ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
+    -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | cut -f1 | tr '\n' ' ') " '
+    $1 == "" || index(ro, " " $1 " ") { next }
+    !($1 in w) { id[++n] = $1; w[$1] = 1 }
+    !index(runs, " " $3 " ") { w[$1] = 0 }
+    END { for (k = 1; k <= n; k++) { a = a "," id[k]; if (w[id[k]]) b = b "," id[k] }
+      print n + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
+  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ]; then
+    chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
+    say "WIDTH ${ids%-} — chain ${chain:-unknown}; waits on a run: ${onrun}; split: ${split:-none}"
+  fi
+  cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED"
+  [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
+    && [ "$(reader_events "$SCHED_PLAN" 2>/dev/null | awk -F'|' '$2 == "ev=room" { l = $3 "|" $4 "|" $5 } END { print l }')" != "$cur" ] \
+    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
+  RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" || :
 }
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
@@ -835,7 +859,7 @@ tick_watch_facts() {  # <file>
             $1 != "poker:" { next }
             $2 == "note:" { print $3, $4, $5; next }
             $2 == "NOTIFY" && index($0, " started without its checks: ") > 0 { print; next }
-            $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT)$/ { print $2, $3, $4 }
+            $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT|WIDTH)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
             $2 == "WAITING" { print $2, $3, $7 }
             # A planned whole run due is news: its row and its head are in the line.
@@ -1706,6 +1730,7 @@ EOF
         fi
       fi
       tick_wait_report
+      tick_width_report
       tick_finding_report
       tick_due_report
     fi
