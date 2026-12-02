@@ -616,7 +616,10 @@ watch_state() {
       else
         printf 'stopped %s\n' "$_WR_PID"
       fi ;;
-    resting) printf 'resting %s\n' "${_WR_WHY:-unsaid}" ;;
+    resting)
+      # A rewritten dead record still names its dead watcher: every reader sees it as it saw the watching one.
+      if [ "$_WR_WHY" = lost ] && [ -n "$_WR_LOST" ]; then printf 'stopped %s\n' "$_WR_LOST"
+      else printf 'resting %s\n' "${_WR_WHY:-unsaid}"; fi ;;
     *) printf 'stopped %s\n' "$_WR_PID" ;;
   esac
 }
@@ -645,14 +648,26 @@ watch_holds() {
   _watch_read "$f" && [ "$_WR_STATE" = watching ] && [ "$_WR_PID" = "${3:-}" ]
 }
 
-# watch_rest <root> <sid> <pid> <why> -> the record rewritten resting, only while it names <pid>.
+# watch_rest <root> <sid> <pid> <why> -> the record rewritten resting, only while it names <pid>. <why> `lost` keeps
+# <pid> as `lost=`, the watcher that died; `killed` is the watcher's own signal exit.
 watch_rest() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
   watch_holds "$1" "$2" "${3:-}" || return 1
+  [ "${4:-}" != lost ] || _WR_LOST="$3"
   set -- "$f" "${f%/*}/.watch-$2" "state=resting" "why=${4:-unsaid}" "at=$(iso_now)" \
     ${_WR_TOLD:+"told=$_WR_TOLD"} ${_WR_LOST:+"lost=$_WR_LOST"} ${_WR_SAID:+"said=$_WR_SAID"} ${_WR_WOKE:+"woke=$_WR_WOKE"}
   _watch_write "$@"
+}
+
+# watch_mend <root> <sid> -> a record saying watching over a dead process rewritten `resting why=lost`; rc 1 when
+# there is none. Each hook that reads the record calls it first, so no record keeps saying watching over a dead pid.
+# A record with no `start=` cannot be judged dead, so it is left as it is.
+watch_mend() {
+  local s
+  s="$(watch_state "${1:-}" "${2:-}")" || return 1
+  _watch_read "$(watch_record_path "$1" "$2")" && [ -n "$_WR_START" ] || return 1
+  case "$s" in stopped\ [0-9]*) watch_rest "$1" "$2" "${s#stopped }" lost ;; *) return 1 ;; esac
 }
 
 # watch_wait <root> <sid> <pid> <person or nothing> -> `wait=` on the record <pid> holds, written only when it changes.

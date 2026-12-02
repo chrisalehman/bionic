@@ -384,6 +384,7 @@ for WF in "$TMP"/watch-*.state; do
   OSID="${WF##*/}"; OSID="${OSID#watch-}"; OSID="${OSID%.state}"
   [ -n "$OSID" ] || continue
   if [ -n "$BIONIC_SID" ] && [ "$OSID" = "$BIONIC_SID" ]; then continue; fi
+  watch_mend "$BIONIC_ROOT" "$OSID" 2>/dev/null || :
   WS="$(watch_state "$BIONIC_ROOT" "$OSID" 2>/dev/null)" || continue
   case "$WS" in
     watching\ *) WS="watching (pid $(printf '%s' "${WS#watching }" | cut -d' ' -f1))" ;;

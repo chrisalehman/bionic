@@ -535,4 +535,20 @@ OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
 expect_match "S18.5 no watch record after a turn end since engagement is a fix" \
   "*session ${SHORT18}: no watch has started → exit claude and start it again*" "$OUT18"
 
+section "§ LOST — the turn end rewrites a watch record over a dead process"
+
+# fails-when: one run of hooks/stop.sh over `state=watching` and a dead pid leaves the record watching, or drops the
+# dead pid and the reason from it.
+. "$(dirname "$0")/lib/bound-marker.sh"
+LD="$(mktemp -d -p "$TMP")"; LSID="dddddddd-1919-2222-3333-444455556666"; LP="$LD/.bionic/docs/plans/w.plan.md"
+mkdir -p "$LD/.bionic/tmp" "${LP%/*}" "$LD/.bionic/docs/record/w"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n' > "$LP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$LD/.bionic/docs/record/w/run.log"
+bound_marker "$LD" "$LSID" "$LP"
+( exit 0 ) & LDEAD=$!; wait "$LDEAD" 2>/dev/null
+printf 'state=watching\npid=%s\nstart=x\nat=2026-10-04T00:00:00Z\n' "$LDEAD" > "$LD/.bionic/tmp/watch-$LSID.state"
+jq -nc --arg c "$LD" --arg s "$LSID" '{session_id:$s,transcript_path:"/dev/null",cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' \
+  | env CLAUDE_CODE_SESSION_ID="$LSID" bash "${PAYLOAD}/hooks/stop.sh" >/dev/null 2>&1
+LREC="$(tr '\n' ' ' < "$LD/.bionic/tmp/watch-$LSID.state")"
+expect_match "LOST1 one turn end leaves state=resting, why=lost, and the dead pid" "state=resting why=lost *lost=${LDEAD} *" "$LREC"
+
 finish

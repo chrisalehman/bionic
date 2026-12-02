@@ -223,6 +223,7 @@ doctor-patrol.test.sh | §Section 10 | keep | payload/scripts/doctor.sh: the abs
 doctor-patrol.test.sh | §Section 11 | keep | payload/scripts/doctor.sh: the parse loop stops reading here= (or resolving cwd through project_root), so another project's session and its CronDelete line reach this page (41, 42) | none (searched 'here=' and 'two projects' in tests/)
 doctor-patrol.test.sh | §Section 12 | keep | payload/scripts/lib/patrol.sh: agents counted over the transcript's whole life instead of from the roster's birth, so 12a earns a 4-launch fix line (76) and 12b reads 6 not 2 (78) | none (searched 'roster_window' and 'launches unrostered' in tests/)
 doctor-patrol.test.sh | §Section 18 | keep | payload/scripts/doctor.sh _doctor_watch_row: its call in _patrol_flush dropped, so no engaged session's watch is reported (S18.2-S18.5); the never-watched fix line dropped (S18.5) | none (searched 'watch:' and '_doctor_watch_row' in tests/)
+doctor-patrol.test.sh | §LOST | keep | payload/scripts/lib/stop.sh: the `watch_mend` call removed, so one turn end over `state=watching` and a dead pid leaves the record watching and the reason unsaid (LOST1) | none (searched 'watch_mend' and 'why=lost' in tests/)
 
 ## doctor-restart.test.sh
 
