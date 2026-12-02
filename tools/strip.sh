@@ -21,7 +21,7 @@ set -u
 # The comment lines a program reads, compared byte for byte.
 STRIP_KEPT='^#[[:space:]]*shellcheck[[:space:]]|^#[[:space:]]*[[]WALL: |^# --- bionic-loader/v2 (BEGIN|END)|^# HEAVY-CLASS-TABLE-(BEGIN|END)|^# pins:[[:space:]]|^# =* THE WATCH WALL$'
 
-st_strip() { LC_ALL=C awk -v strip=1 -v num="$1" -v keep="$STRIP_KEPT" "$_LINE_LEX_AWK"; }   # <num> < text
+st_strip() { LC_ALL=C awk -v strip=1 -v num="$1" -v keep="$STRIP_KEPT" "$_LINE_LEX_AWK"; }
 
 case "${1:-}" in
   --text)
@@ -38,7 +38,7 @@ done
 T="$(mktemp -d "${TMPDIR:-/tmp}/strip.XXXXXX")" || st_refuse "no scratch directory"
 trap 'rm -rf "$T"' EXIT
 
-# st_list <rev> -> `<object> TAB <path>` for each tracked blob that is no link; with no file named, `*.sh` only
+# st_list <rev> -> `<object> TAB <path>` per tracked blob
 st_list() {
   git ls-tree -r -z "$1" | tr '\0' '\n' | LC_ALL=C awk -F'\t' -v all="$2" '
     { split($1, m, " "); p = substr($0, length($1) + 2)
@@ -63,7 +63,6 @@ while IFS= read -r f; do
   [ "$oa" != "$ob" ] || continue
   git cat-file blob "$oa" | st_strip 1 > "$T/sa" && git cat-file blob "$ob" | st_strip 1 > "$T/sb" \
     || st_refuse "$f cannot be read at $A or $B"
-  # The first hunk of the diff, at <rev-b>: a change at its first line, a deletion at the line after it.
   cut -f2- "$T/sa" > "$T/ta"; cut -f2- "$T/sb" > "$T/tb"
   diff "$T/ta" "$T/tb" > "$T/d"
   [ $? -le 1 ] || st_refuse "$f cannot be compared"
