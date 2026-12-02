@@ -1,6 +1,6 @@
 # tests/timing.tsv at 2.4.0, from head 87203ebb7ee4b1c0a3534cbabffe595d15719866, one whole timed run (Wall 2605s, work 31321s, width 15).
 # seconds = each suite's own run seconds as the runner measured them in that run, for all 145 suites (the three that failed one assertion each at the base keep the seconds they ran for). Rows sorted by label (C); the runner reads the seconds and launches the costliest first.
-# close-replay-single, pr-route-2 and sitrep-2 were cut from close-replay, pr-route and sitrep after that run; session-poker-6 was cut from session-poker-4 likewise. Their seconds, and session-poker-4's, are each one door run at load 12 to 14, not a whole run's.
+# close-replay-single, pr-route-2 and sitrep-2 were cut from close-replay, pr-route and sitrep after that run; session-poker-6 was cut from session-poker-4, and landing-line-2 and landing-line-3 from landing-line-1, likewise. Their seconds, session-poker-4's and landing-line-1's are each one door run at load 7 to 14, not a whole run's.
 # door-landing-2 was cut from door-landing after that run; both parts' seconds are each one door run at load 8, not a whole run's.
 alive.test.sh	1
 archive.test.sh	4
@@ -38,7 +38,9 @@ hook-timeout.test.sh	333
 hooks-closed.test.sh	5
 inbox.test.sh	85
 landing-gate.test.sh	43
-landing-line-1.test.sh	1093
+landing-line-1.test.sh	196
+landing-line-2.test.sh	172
+landing-line-3.test.sh	175
 live-agents.test.sh	9
 loader.test.sh	7
 log.test.sh	12
