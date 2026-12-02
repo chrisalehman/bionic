@@ -23,6 +23,10 @@ expect_allow "ls command — not a commit" "$h1" "ls /tmp"
 expect_allow "git status — not a commit" "$h1" "git status"
 # A feature branch: protect-main, in the same process, refuses a push to main.
 expect_allow "git push — not a commit" "$h1" "git push origin feature/x"
+# The database wall reads the upper-cased text, each statement apart, and a keyword only before its object.
+expect_block "DB1: a table dropped in lower case through a client" "$h1" "psql -c 'drop table t'" "DROPs"
+expect_block "DB2: an unbounded delete as a second statement" "$h1" "psql -c 'delete from t where id=1; delete from t'" "WHERE"
+expect_allow "DB3: prose naming a client and a bare drop word" "$h1" "echo 'psql notes: the index was dropped'"
 
 
 section "Section 2: Commit with no canonical-sdlc state — allowed"
