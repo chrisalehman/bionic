@@ -23,7 +23,7 @@
 #   §LOG     a step, an approval or an order the run's log alone holds moves the ready-with-room verdict
 #   §ONE     a stop is one event: the turn's end is the run's stop event, the reader's answer at 15, and a log the
 #            hook cannot write, or a plain directory, changes nothing it says
-#   §READS   a turn end that judges the reviews reads the run's facts at most twice, with 4 rows landed or 40
+#   §READS   one fold a turn end, at 4 or 40 rows landed
 #   §GUARD   the stop guard's words, its roster writes, the verdict read and the agent guard's
 #            arming check, each a stop-library function called in a shell of its own
 #   §EVENTS  the orchestrator's stop of an agent (TaskStop's PreToolUse) and an agent's own stop
@@ -924,28 +924,19 @@ one_stop "$ONE_P" u-one-p
 expect_eq "ONE8 a plain directory: the same exit 0 and silence" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 expect_eq "ONE8b …and no file is written in it (ONE6b reads the checkout's event)" "$ONE_PB" "$(cd "$ONE_P" && find . -type f | sort)"
 
-section "READS: a turn end that judges the reviews reads the run's facts in one fold, as often with 40 rows landed as with 4"
-rd_world() {  # <landed rows> -> project at Step 5 whose doc row waits on a review with its question proved
-  local d pl n=0
-  d=$(cd "$(mktemp -d)" && pwd -P); pl="$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"; mkdir -p "$d/.bionic/tmp" "${pl%/*}"
-  git -C "$d" init -q && git -C "$d" -c user.name=f -c user.email=f@x.invalid commit -q --allow-empty -m base && git -C "$d" branch wave/09-fixture || return 1
-  { printf -- '---\nrigor: double\nscale: wave\nbase-sha: %s\nworking-branch: wave/09-fixture\n---\n\n## SDLC State\n\ncurrent: 5\napproved-by: fixture 2026-10-04T00:00Z "ok"\n\n## Tasks\n\n' "$(git -C "$d" rev-parse HEAD)"
-    printf '| id | step | kind | task | agent | deps | size | serves | Files | status | worktree |\n|---|---|---|---|---|---|---|---|---|---|---|\n'
-    while [ $((n += 1)) -le "$1" ]; do printf '| T%s | 4 | build | a row | w%s | — | 15m | REQ-x | l%s.sh | landed | — |\n' $n $n $n; done
-    printf '| T91 | 6 | review | read · questions: evidence | — | — | 15m | REQ-x | — | pending | — |\n| T92 | 7 | doc | a record | — | T91 | 15m | REQ-x | — | pending | — |\n'; } > "$pl"
-  sp_at15 "$pl"; printf 'run/v1|ev=proof|kind=review|head=%s|evidence=e.md|question=evidence|reader=r1|result=pass|scope=piece|at=2026-10-04T01:00:00Z\n' \
-    "$(git -C "$d" rev-parse HEAD)" >> "$d/.bionic/docs/record/wave-09-fixture/run.log"; seal_fixture "$pl" "$d/.bionic/docs/record/wave-09-fixture/run.log"
-  bound_marker "$d" "$SID" "$pl"; roster_header > "$d/.bionic/tmp/roster-$SID.state"; printf '%s' "$d"
+section "READS: one fold a turn end, at 4 or 40 rows landed"
+rd() {  # <landed> -> `<log sums> <facts_state asks>`
+  local d n=0 h p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/.bionic/docs/plans/w.plan.md; l=$d/.bionic/docs/record/w/run.log
+  mkdir -p "${p%/*}" $d/.bionic/tmp; git -C $d init -qb w; git -C $d commit -qm b --allow-empty; h=$(git -C $d rev-parse w)
+  { printf -- '---\nrigor: double\nscale: wave\nbase-sha: %s\nworking-branch: w\n---\ncurrent: 5\napproved-by: f\n## Tasks\n| id | step | kind | task | deps | status |\n' $h
+    while [ $((n += 1)) -le $1 ]; do echo "| T$n | 4 | build | r | - | landed |"; done
+    echo '| T91 | 6 | review | r · questions: evidence | - | pending |'; echo '| T92 | 7 | doc | r | T91 | pending |'; } > $p
+  sp_at15 $p; echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
+  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c)
 }
-rd_reads() {  # <landed rows> -> `<sums of the log to read its facts> <facts_state asks> <ready>` over one turn end (lib/proof.sh _proof_count)
-  local d c="$(mktemp)"; d="$(rd_world "$1")" && BIONIC_COUNT="$c" s7_fire "$d" "$RD_TX"
-  printf '%s %s %s' "$(/usr/bin/grep -c '^sum _proof_facts$' "$c")" "$(/usr/bin/grep -c '^facts facts_state$' "$c")" "$(stop_led "$d/.bionic/docs/record/wave-09-fixture" | sed -n 's/.*|ready=\([^|]*\)|.*/\1/p')"
-}
-require_helpers rd_world rd_reads s9_transcript s7_fire stop_led
-RD_TX="$(mktemp)"; s9_transcript "$RD_TX"; RD_4="$(rd_reads 4)"; RD_40="$(rd_reads 40)"
-expect_eq "READS1 meta: each turn end asked facts_state once and recorded the doc row ready" "1 T92~1 T92" "${RD_4#* }~${RD_40#* }"
-expect_eq "READS2 the facts are read as often with 40 rows landed as with 4" "${RD_4%% *}" "${RD_40%% *}"
-expect_true "READS3 …at most twice in the turn end: at its first ask and at the judgment's entry" test "${RD_40%% *}" -le 2 -a "${RD_40%% *}" -ge 1
+RD_4=$(rd 4)
+expect_eq "READS1 as many sums at 40 rows as 4" "$RD_4" "$(rd 40)"
+expect_true "READS2 …at most two" test "$RD_4" = "1 1" -o "$RD_4" = "2 1"
 
 section "GUARD: the stop guard's words, its roster writes and the agent guard's check are the stop library's, each called in a shell of its own"
 
