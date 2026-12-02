@@ -1,10 +1,7 @@
 #!/bin/bash
-# setup.sh — `/bionic:setup`: everything a machine needs for bionic, in one idempotent pass, the plugin install first
-# (a cold box adds bionic's marketplace by hand first). Facts are detect.sh's and deps.sh's, installs deps.sh's, the
-# roster checks.sh's; this script orders the steps, asks and reports. The steps, each above its function: plugin,
-# dependencies, tools, extras, environment, shell function, legacy alias, legacy-channel hooks, legacy skill copy,
-# legacy hook files, legacy agent copies, permission mode, working principles, notifications; after the plugin, the
-# load state and (only when there are some) duplicates. No step walks class `when-needed`.
+# setup.sh — `/bionic:setup`: everything a machine needs for bionic, in one idempotent pass, the plugin install first.
+# Facts are detect.sh's and deps.sh's, installs deps.sh's, the roster checks.sh's; this script orders the steps, each
+# named above its function, asks and reports. No step walks class `when-needed`.
 # Every mutation is gated per item on a `y` on stdin (deps.sh `_dep_consent`), run from the string the question
 # printed; no assume-yes knob, and a closed stdin declines all. A step that cannot finish appends an action line for
 # the summary (no `set -e`). A fact that needs a missing jq reads `unknown` and is never mutated on.
@@ -31,7 +28,7 @@ for _setup_lib in deps.sh detect.sh hooks.sh jit.sh env.sh markers.sh width.sh c
   fi
 done
 
-# The flags are lexed before any library loads: a refusal sources none (tests/loader.test.sh §S).
+# The flags are lexed before any library loads: a refusal sources none.
 say()    { printf '%s\n' "$*"; }
 
 # The terminal invocation, as a real path: consent comes only on stdin, so an action line asking for one names it.
@@ -81,19 +78,15 @@ fi
 . "${SETUP_LIB_DIR}/detect.sh"
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/hooks.sh"
-# env.sh: the names bionic sets (`ENV_KEYS`) are written to settings.json's `env` through env_set.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/env.sh"
-# markers.sh: the marker-block walk (env.sh soft-sources it too).
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/markers.sh"
-# checks.sh: every item id, its predicate and who repairs it; doctor reads the same rows.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/checks.sh"
 # jit.sh for `_jit_fix_line`: an action line names the same command a yes would run.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/jit.sh"
-# width.sh: doctor's column budget and truncator, shared.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/width.sh"
 
@@ -102,20 +95,17 @@ fi
 BIONIC_DEP_INDENT="   "
 
 SETUP_DEP_MARKETPLACE="${BIONIC_DEP_MARKETPLACE:-bionic}"
-# `dep_plugin_id` (deps.sh) owns the plugin id; the bare catalog above is for the per-dependency ids.
+# `dep_plugin_id` (deps.sh) owns the plugin id; the catalog above is for per-dependency ids.
 SETUP_PLUGIN_ID="$(dep_plugin_id)"
-
-# The alias block's markers and pre-marker lines are detect.sh's (BIONIC_ALIAS_*, `bionic_legacy_alias_ours`).
 
 # Actions accumulate in one newline-delimited string: an empty array under `set -u` is unbound on bash 3.2.
 
 SETUP_ACTIONS=""
-# What this run brought up to date without asking (the principles span): one line each, read by the summary.
+# What this run updated without asking, one line each.
 SETUP_UPDATED=""
 
-# `--only <name>` aims the one piped answer: exactly that item runs and nothing else is asked. It narrows which
-# question is asked, never whether. `_setup_item_ids` is the one roster --list prints and --only checks; a name is
-# the question's own words (`permission-mode`, `tool:git`).
+# `--only <name>` runs that item alone: it narrows which question is asked, never whether. --list prints and --only
+# checks the one roster, `_setup_item_ids`.
 
 # 1 once the user said yes to the `--all` plan: later questions find the answer given.
 SETUP_ALL=0
@@ -132,15 +122,15 @@ _setup_wants() {  # <name>
   [ -z "$SETUP_ONLY" ] || [ "$SETUP_ONLY" = "$1" ]
 }
 
-# True when a tools step should run: always in a whole pass, else only the step holding the named tool.
+# Always in a whole pass, else only for the tools step holding the named tool.
 _setup_class_wanted() {  # <class>
   [ -z "$SETUP_ONLY" ] && return 0
   case "$SETUP_ONLY" in tool:*) ;; *) return 1 ;; esac
   [ "$(dep_field "${SETUP_ONLY#tool:}" class)" = "$1" ]
 }
 
-# The `--all` plan: each item that would be asked, with what it changes, under one question, from the same roster
-# and the same `_setup_item_pending` each step asks; nothing runs that was not on it.
+# The `--all` plan: each item that would be asked and what it changes, under one question, from the roster and the
+# `_setup_item_pending` each step asks; nothing runs that was not on it.
 
 # What one item changes, in its own question's words.
 _setup_item_verb() {  # <name>
@@ -164,24 +154,8 @@ _setup_item_verb() {  # <name>
       fi ;;
     environment)        say "write bionic's environment settings to $(_dep_settings_file)" ;;
     claude-proxy)       say "add bionic's claude() shell function to $(rc_file 2>/dev/null || echo 'the shell rc')" ;;
-    legacy-alias)
-      # Only the block is ever offered: a bare line is named, never taken out.
-      say "remove the retired shell alias block from $(_detect_shell_rc)" ;;
-    legacy-hooks)       say "remove the retired hook entries from $(_dep_settings_file)" ;;
-    legacy-skill-copy)  say "remove the pre-plugin skill copy at $(_setup_legacy_skill_dir)" ;;
-    legacy-hook-files)
-      _setup_verb_line="$(detect_legacy_hook_files)"
-      _setup_verb_count="${_setup_verb_line#*count=}"; _setup_verb_count="${_setup_verb_count%% *}"
-      _setup_verb_dir="${_setup_verb_line#*path=}";    _setup_verb_dir="${_setup_verb_dir%% *}"
-      say "remove ${_setup_verb_count} pre-plugin hook file(s) from ${_setup_verb_dir}" ;;
-    legacy-agent-copies)
-      _setup_verb_line="$(detect_installed_agent_copies)"
-      _setup_verb_count="${_setup_verb_line#*drift=}"; _setup_verb_count="${_setup_verb_count%% *}"
-      say "remove ${_setup_verb_count} installed agent role file(s) that no longer match the payload, from $(_setup_agent_copies_dir)" ;;
-    legacy-permission-block) say "remove bionic's retired permission block from $(_dep_settings_file)" ;;
     permission-mode)    say "set Claude Code's default permission mode to ${BIONIC_DEFAULT_PERMISSION_MODE}" ;;
     working-principles)
-      # An absent block is shown and asked about again before writing; an edited span is replaced without asking.
       case "$(principles_state)" in
         edited) say "update bionic's working principles span without asking, in $(principles_file)" ;;
         *)      say "show bionic's working principles and ask again before adding them to $(principles_file)" ;;
@@ -192,24 +166,11 @@ _setup_item_verb() {  # <name>
   return 0
 }
 
-# The directory the agent-copies step names: `detect_installed_agent_copies` reports no path.
-_setup_agent_copies_dir() {
-  printf '%s/agents' "$(_dep_claude_home)"
-}
-
-# The directory the legacy-skill step offers to remove, from the fact function that owns it.
-_setup_legacy_skill_dir() {
-  local line
-  line="$(detect_legacy_skill_copy)"
-  printf '%s' "${line##*path=}"
-}
-
-# Whether this item would ask a question on this machine; read-only.
 _setup_item_pending() {  # <name> -> 0 when the item has something to ask about
   bionic_check_item_pending "${1:-}"
 }
 
-# The whole page. Non-zero: nothing to print, a machine with nothing left to set up.
+# The whole page; non-zero when there is nothing to print.
 _setup_print_plan() {
   local id verb prefix lines=""
   prefix="  • "
@@ -259,9 +220,8 @@ _setup_say_declined() {  # <rc> <tail sentence, already worded for "declined —
   fi
 }
 
-# An rc rewrite stages a new file under `umask 077` (lib/root.sh `bionic_new`), writes it, then gives it the target's
-# mode (`_markers_file_mode`) and renames it over the resolved target (`bionic_link_target`): a copy that may hold
-# tokens is never wider than 0600, and a symlinked rc keeps its link. remove.sh keeps the same order.
+# An rc rewrite stages a new file under `umask 077` (root.sh `bionic_new`), writes it, takes the target's mode and
+# renames it over the resolved target: a copy that may hold tokens is never wider than 0600; a symlink stays one.
 _setup_stage_tmp() {  # <prefix> -> SETUP_TMP, a new empty file beside <prefix> at 0600; the caller writes, then publishes
   local um rc
   SETUP_TMP=""
@@ -273,7 +233,6 @@ _setup_stage_tmp() {  # <prefix> -> SETUP_TMP, a new empty file beside <prefix> 
   SETUP_TMP="$BIONIC_NEW"
 }
 
-# Widen <tmp> to <file>'s mode, then rename it over <file>, the resolved target.
 _setup_publish_tmp() {  # <tmp> <file>
   local tmp="$1" file="$2" mode
   mode="$(_markers_file_mode "$file")"
@@ -307,7 +266,7 @@ setup_plugin_install() {
 }
 
 # After step 1: whether the CLI loads bionic, which the install's exit code cannot say. Asked of the CLI's listing,
-# bounded by `detect_bounded`; a timeout reads `unknown`. Printed at step 1's indentation.
+# bounded by `detect_bounded`; a timeout reads `unknown`.
 setup_load_state() {
   # Not an item: it asks and changes nothing, so it belongs to a whole pass only.
   [ -z "$SETUP_ONLY" ] || return 0
@@ -528,7 +487,6 @@ _setup_extra_why() {  # <name>
     notebooklm)      echo "a command-line client for Google NotebookLM, for research passes over sources." ;;
     context7)        echo "up-to-date documentation for libraries, fetched on demand inside a session." ;;
     '@pencil.dev/cli') echo "the Pencil design tool's command line, for turning design files into code." ;;
-    # Each names the work it unblocks.
     '@playwright/cli') echo "the browser driver bionic's verification route uses; without it, browser checks are skipped rather than run." ;;
     chrome-devtools) echo "the deep-inspection browser server (Lighthouse, traces, profiling) the verification route escalates to." ;;
     playwright-chromium) echo "the headless Chromium build the diagram renderer drives; without it, diagrams cannot be rendered." ;;
@@ -592,12 +550,11 @@ setup_environment() {
       return 0
     fi
   done
-  # A value written now reaches the next session, and the result line says so.
   item "$SETUP_OK" "environment" "set — takes effect in a new session"
   return 0
 }
 
-# What each name is for, in the user's words: env.sh owns the values, this file the prose a person reads.
+# What each name is for, in the user's words; env.sh owns the values.
 _setup_env_why() {  # <key>
   case "${1:-}" in
     CLAUDE_CODE_ENABLE_TODO_TOOLS)        echo "the task list a plan's steps are tracked in" ;;
@@ -636,7 +593,7 @@ setup_claude_proxy() {
     missing="${missing}${missing:+ }${item_name}"
   done
 
-  # One line, as step 5's gates are. A changed block has said its own line.
+  # A changed block has said its own line.
   [ -n "$missing" ] || { [ -n "$changed" ] || item "$SETUP_OK" "claude() function" "already in ${rc} — nothing to do"; return 0; }  # idempotence guard: rc item
 
   say "   ${rc} does not carry bionic's claude() shell function:"
@@ -663,7 +620,6 @@ setup_claude_proxy() {
     esac
     return 0
   done
-  # An rc is read when a shell starts: the function is in the next terminal.
   item "$SETUP_OK" "claude() function" "added to ${rc} — takes effect in a new shell"
   return 0
 }
@@ -691,12 +647,11 @@ _setup_rc_changed_left() {
   return "$said"
 }
 
-# The rc's markers do not pair up: what markers_check found and the hand fix; label and markers are the caller's.
-_setup_rc_say_malformed() {  # <rc> [<item label> <start> <end>]
-  local label="${2:-claude() function}" start="${3:-$RC_START}" end="${4:-$RC_END}"
-  item "$SETUP_BAD" "$label" "markers do not pair up — nothing written"
+# The rc's claude() markers do not pair up: what markers_check found and the hand fix.
+_setup_rc_say_malformed() {  # <rc>
+  item "$SETUP_BAD" "claude() function" "markers do not pair up — nothing written"
   say "     in ${1}:"
-  markers_check "$1" "$start" "$end" | while IFS= read -r _setup_where_line; do say "     ${_setup_where_line}"; done
+  markers_check "$1" "$RC_START" "$RC_END" | while IFS= read -r _setup_where_line; do say "     ${_setup_where_line}"; done
   action "fix bionic's markers in ${1} by hand"
 }
 
@@ -711,7 +666,7 @@ _setup_say_not_a_file() {  # <item label> <path>
   case "$SETUP_ACTIONS" in *"$fix"*) ;; *) action "$fix" ;; esac
 }
 
-# What each rc item is for, in the user's words: env.sh owns the line, this file the prose.
+# What each rc item is for, in the user's words; env.sh owns the line.
 _setup_rc_why() {  # <item>
   case "${1:-}" in
     # Printed with no truncator: each line keeps under the column budget by its length.
@@ -721,330 +676,13 @@ _setup_rc_why() {  # <item>
   esac
 }
 
-
-setup_legacy_alias() {
-  _setup_wants legacy-alias || return 0
-  say ""
-  say "7. Legacy shell alias"
-  local rc line present
-  rc="$(_detect_shell_rc)"
-  line="$(detect_zshrc_legacy_block)"; present="${line#*present=}"
-
-  # The state is detect.sh's (`markers_check`): a fault is refused before anything is asked, and `markers_strip`'s
-  # refusals leave the rc byte-identical.
-  case "$present" in
-    not-a-file) _setup_say_not_a_file "legacy alias block" "$rc"; return 0 ;;
-    malformed)  _setup_rc_say_malformed "$rc" "legacy alias block" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END"; return 0 ;;
-  esac
-
-  # A read-only rc is not asked about.
-  if _setup_legacy_alias_read_only "$rc"; then
-    _setup_legacy_alias_left "$rc"
-    return 0
-  fi
-
-  # A block that, taken out, would change the user's own code is named, not asked about.
-  if [ "$present" = "yes" ] && ! _setup_legacy_alias_block_alone "$rc"; then
-    _setup_legacy_alias_left "$rc"
-    return 0
-  fi
-
-  if [ "$present" = "yes" ]; then
-    say "   ${rc} carries the retired bionic alias block — auto mode is the safer equivalent now."
-    consent "   Remove the legacy alias block from ${rc}?"; _setup_consent_rc=$?
-    if [ "$_setup_consent_rc" -ne 0 ]; then
-      _setup_say_declined "$_setup_consent_rc" "the block stays."
-      action "remove the legacy bionic alias block from ${rc} — $(_setup_answer_yes legacy-alias)"
-      return 0
-    fi
-    # Decided again on the file as it is now: a block that no longer stands alone is not written.
-    if markers_check "$rc" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END" >/dev/null && ! _setup_legacy_alias_block_alone "$rc"; then
-      _setup_strip_rc=5
-    else
-      markers_strip "$rc" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END"; _setup_strip_rc=$?
-    fi
-    case "$_setup_strip_rc" in
-      0) item "$SETUP_OK" "legacy alias block" "removed" ;;
-      5) item "$SETUP_BAD" "legacy alias block" "changed while setup ran, so nothing was written: ${rc}"
-         action "${rc} changed while setup ran; remove the retired alias block — $(_setup_answer_yes legacy-alias)" ;;
-      2) _setup_rc_say_malformed "$rc" "legacy alias block" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END" ;;
-      3) item "$SETUP_NIL" "legacy alias block" "read-only — not changed"
-         action "make ${rc} writable to remove the retired alias block — bionic does not write a read-only file" ;;
-      4) _setup_say_not_a_file "legacy alias block" "$rc" ;;
-      *) item "$SETUP_BAD" "legacy alias block" "could not write ${rc} — it is as it was"
-         action "remove the legacy bionic alias block from ${rc} by hand (bionic could not write the file)" ;;
-    esac
-    # Bionic's bare lines beside the block stay, named.
-    _setup_legacy_alias_left "$rc"
-    return 0
-  fi
-
-  # A bare line is never taken out, only named by number; the step is not done while one is there.
-  _setup_legacy_alias_left "$rc" && return 0
-  item "$SETUP_NIL" "legacy alias block" "none in ${rc} — nothing to remove"
-  return 0
-}
-
-# The alias block is there and the rc is read-only: rc 0. The page leaves the step off and the step asks nothing.
-_setup_legacy_alias_read_only() {  # <rc>
-  local line
-  [ -f "$1" ] || return 1
-  markers_writable "$1" && return 1
-  line="$(detect_zshrc_legacy_block)"
-  [ "${line#*present=}" = "yes" ]
-}
-
-# The retired alias block stands as commands of their own, as one unit (markers.sh `markers_block_alone`).
-_setup_legacy_alias_block_alone() {  # <rc>
-  case "$(markers_block_alone "$1" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")" in alone=yes*) return 0 ;; esac
-  return 1
-}
-
-# What the step leaves in the rc, each named by line number: a read-only or left block, bionic's bare line, and a
-# line that only mentions the alias. rc 1 when there is none.
-_setup_legacy_alias_left() {  # <rc>
-  local scan bound why theirs words said=1 alone
-  if _setup_legacy_alias_read_only "$1"; then
-    item "$SETUP_NIL" "legacy alias block" "read-only — not changed"
-    action "make ${1} writable to remove the retired alias block — bionic does not write a read-only file"
-    said=0
-  elif [ "$(detect_zshrc_legacy_block)" = "env:zshrc-legacy present=yes" ] && ! _setup_legacy_alias_block_alone "$1"; then
-    alone="$(markers_block_alone "$1" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")"
-    why="${alone#* why=}"; why="${why%% *}"
-    words="${alone#* first=}"; words="lines ${words%% *} to ${alone##* last=}"
-    item "$SETUP_NIL" "legacy alias block" "bionic's block, left: ${words} of ${1}"
-    action "edit ${words} of ${1} by hand if you want the retired alias gone — bionic's block, $(bionic_rc_left_reason "$why" "$1")"
-    said=0
-  fi
-  scan="$(bionic_legacy_alias_lines "$1")"
-  bound="${scan#* bound=}"; bound="${bound%% *}"
-  why="${scan#* why=}"; why="${why%% *}"
-  theirs="${scan#* theirs=}"
-  if [ -n "$bound" ]; then
-    words="$(bionic_line_numbers_words "$bound")"
-    item "$SETUP_NIL" "legacy alias" "bionic's line, left: ${words} of ${1}"
-    action "edit ${words} of ${1} by hand if you want the retired alias gone — bionic's line, $(bionic_rc_left_reason "$why" "$1")"
-    said=0
-  fi
-  if [ -n "$theirs" ]; then
-    words="$(bionic_line_numbers_words "$theirs")"
-    item "$SETUP_NIL" "legacy alias" "not in a form bionic wrote: ${words} of ${1} — left as it is"
-    action "edit ${words} of ${1} by hand if you want the retired alias gone — bionic takes out only what stands between its markers"
-    said=0
-  fi
-  return "$said"
-}
-
-# Step 8: legacy-channel hook entries, counted here and rewritten by hooks.sh; other hooks are untouched.
-
-setup_legacy_channel_hooks() {
-  _setup_wants legacy-hooks || return 0
-  say ""
-  say "8. Legacy-channel managed-hook entries"
-  local line count settings registered
-  line="$(detect_legacy_channel_hooks)"; count="${line#*count=}"
-  settings="$(_dep_settings_file)"
-  line="$(detect_plugin_registered)";    registered="${line#*registered=}"
-
-  case "$count" in
-    0)
-      item "$SETUP_NIL" "legacy-channel hooks" "no legacy-channel managed-hook entries — nothing to remove"
-      return 0 ;;
-    unknown)
-      item "$SETUP_NIL" "legacy-channel hooks" "count unknown — jq is unavailable, so ${settings} was not parsed"
-      action "install jq, then re-run /bionic:setup — legacy-channel managed-hook entries could not be counted"
-      return 0 ;;
-  esac
-
-  # The pre-plugin hooks directory is named without an installed-path literal.
-  say "   ${count} hook entr(ies) in ${settings} still point into the pre-plugin hooks directory."
-  # Removing them is safe only when the plugin channel carries the same hooks; `unknown` takes the cautious line.
-  if [ "$registered" = "yes" ]; then
-    say "   The plugin registers its own copy of each, so the same hooks keep firing once these are gone."
-  else
-    say "   The plugin is NOT registered here, so removing these leaves those hooks not firing at all."
-  fi
-  consent "   Remove the legacy-channel entries from ${settings}?"; _setup_consent_rc=$?
-  if [ "$_setup_consent_rc" -ne 0 ]; then
-    _setup_say_declined "$_setup_consent_rc" "${settings} is unchanged."
-    action "remove ${count} legacy-channel managed-hook entr(ies) from ${settings} — $(_setup_answer_yes legacy-hooks)"
-    return 0
-  fi
-
-  if hooks_strip_legacy_channel "$settings"; then
-    item "$SETUP_OK" "legacy-channel hooks" "removed"
-  else
-    item "$SETUP_BAD" "legacy-channel hooks" "could not rewrite ${settings}"
-    action "remove ${count} legacy-channel managed-hook entr(ies) from ${settings} by hand"
-  fi
-  return 0
-}
-
-# Step 9: the pre-plugin skill copy, a second canonical-sdlc arming the walls twice. Only the named path is removed.
-
-setup_legacy_skill_copy() {
-  _setup_wants legacy-skill-copy || return 0
-  say ""
-  say "9. Legacy installed skill copy"
-  local line present dir
-  line="$(detect_legacy_skill_copy)"
-  present="${line#*present=}"; present="${present%% *}"
-  dir="${line##*path=}"
-
-  if [ "$present" != "yes" ]; then
-    item "$SETUP_NIL" "legacy skill copy" "no pre-plugin skill copy — nothing to remove"
-    return 0
-  fi
-
-  say "   ${dir} is a pre-plugin copy of a skill this payload ships — a session that loads it"
-  say "   arms the same walls twice, once from the plugin and once from the retired copy."
-  # The gate is one line, so a mutation can delete it whole.
-  consent "   Remove ${dir} and everything under it?"; _setup_consent_rc=$?
-  if [ "$_setup_consent_rc" -ne 0 ]; then _setup_say_declined "$_setup_consent_rc" "${dir} is unchanged."; action "remove the pre-plugin skill copy at ${dir} — $(_setup_answer_yes legacy-skill-copy)"; return 0; fi  # consent gate: legacy skill copy
-
-  # The only recursive delete, on a path the environment controls: both conditions are read again.
-  if [ -n "$dir" ] && [ -d "$dir" ] && [ -f "${dir}/SKILL.md" ]; then
-    rm -rf "$dir" 2>/dev/null
-  fi
-  if [ ! -e "$dir" ]; then
-    item "$SETUP_OK" "legacy skill copy" "removed ${dir}"
-  else
-    item "$SETUP_BAD" "legacy skill copy" "could not remove ${dir}"
-    action "remove the pre-plugin skill copy at ${dir} by hand"
-  fi
-  return 0
-}
-
-# Step 10: the pre-plugin hook files doctor counts. Only the `names=` matched against this payload's hooks/ go; any
-# other `.sh` is the owner's own.
-
-setup_legacy_hook_files() {
-  _setup_wants legacy-hook-files || return 0
-  say ""
-  say "10. Legacy installed hook files"
-  local line count dir names left removed=0
-  line="$(detect_legacy_hook_files)"
-  count="${line#*count=}"; count="${count%% *}"
-  dir="${line#*path=}";    dir="${dir%% *}"
-  names="${line##*names=}"
-
-  case "$count" in
-    0)
-      item "$SETUP_NIL" "legacy hook files" "no pre-plugin hook files — nothing to remove"
-      return 0 ;;
-    unknown)
-      item "$SETUP_NIL" "legacy hook files" "count unknown — ${line##*cause=}"
-      return 0 ;;
-  esac
-
-  say "   ${count} file(s) in ${dir} are pre-plugin copies of hooks this payload ships."
-  say "   They fire nothing while the plugin channel is live, and they are an older build of"
-  say "   every wall bionic ships, under a path the retired installer told people to invoke."
-  consent "   Remove those ${count} file(s) from ${dir}?"; _setup_consent_rc=$?
-  if [ "$_setup_consent_rc" -ne 0 ]; then
-    _setup_say_declined "$_setup_consent_rc" "${dir} is unchanged."
-    action "remove ${count} pre-plugin hook file(s) from ${dir} — $(_setup_answer_yes legacy-hook-files)"
-    return 0
-  fi
-
-  # One name at a time, only from the list: deps.sh `_dep_rm_named_files` splits it under `set -f`.
-  removed="$(_dep_rm_named_files "$dir" "$names")"
-
-  # The verdict is measured again: a file that would not delete is a ✗ with a by-hand action.
-  line="$(detect_legacy_hook_files)"; left="${line#*count=}"; left="${left%% *}"
-  if [ "$left" = "0" ]; then
-    item "$SETUP_OK" "legacy hook files" "removed ${removed} file(s) from ${dir}"
-  else
-    item "$SETUP_BAD" "legacy hook files" "${left} of ${count} are still in ${dir}"
-    action "remove the remaining pre-plugin hook file(s) from ${dir} by hand"
-  fi
-  return 0
-}
-
-# Step 11: installed agent role files that differ from the payload's (`detect_installed_agent_copies`): a drifted
-# copy is what a dispatched agent runs. Payload-side names only.
-
-setup_legacy_agent_copies() {
-  _setup_wants legacy-agent-copies || return 0
-  say ""
-  say "11. Legacy installed agent copies"
-  local line state total drift names dir left removed=0
-  line="$(detect_installed_agent_copies)"
-  state="${line#*state=}"; state="${state%% *}"
-  total="${line#*total=}"; total="${total%% *}"
-  drift="${line#*drift=}"; drift="${drift%% *}"
-  names="${line#*names=}"; names="${names%% *}"
-  dir="$(_setup_agent_copies_dir)"
-
-  case "$state" in
-    unknown)
-      item "$SETUP_NIL" "legacy agent copies" "state unknown — ${line##*cause=}"
-      return 0 ;;
-    absent)
-      item "$SETUP_NIL" "legacy agent copies" "no installed agent copies — nothing to remove"
-      return 0 ;;
-  esac
-  if [ "$drift" = "0" ]; then
-    item "$SETUP_NIL" "legacy agent copies" "${total} installed copy(ies), all matching this payload"
-    return 0
-  fi
-
-  say "   ${drift} of the ${total} role file(s) in ${dir} no longer match the ones this payload"
-  say "   ships. A dispatched agent reads the installed copy, so the stale one is what runs."
-  consent "   Remove those ${drift} file(s) from ${dir}?"; _setup_consent_rc=$?
-  if [ "$_setup_consent_rc" -ne 0 ]; then
-    _setup_say_declined "$_setup_consent_rc" "${dir} is unchanged."
-    action "remove ${drift} drifted agent role file(s) from ${dir} — $(_setup_answer_yes legacy-agent-copies)"
-    return 0
-  fi
-
-  # The same helper as step 10.
-  removed="$(_dep_rm_named_files "$dir" "$names")"
-
-  line="$(detect_installed_agent_copies)"; left="${line#*drift=}"; left="${left%% *}"
-  if [ "$left" = "0" ]; then
-    item "$SETUP_OK" "legacy agent copies" "removed ${removed} file(s) from ${dir}"
-  else
-    item "$SETUP_BAD" "legacy agent copies" "${left} of ${drift} are still in ${dir}"
-    action "remove the remaining drifted agent role file(s) from ${dir} by hand"
-  fi
-  return 0
-}
-
-# Step 12: two independent decisions, the leftover block and the mode.
+# Step 7: the default permission mode, never assumed and not asked when already set; without jq nothing is written.
 
 setup_permission_mode() {
-  _setup_wants legacy-permission-block || _setup_wants permission-mode || return 0
-  say ""
-  say "12. Permission mode"
-  _setup_wants legacy-permission-block && _setup_legacy_permission_block
-  _setup_wants permission-mode && _setup_default_mode
-  return 0
-}
-
-# The retired allow-list bionic once rendered, offered for removal; nothing writes it now. Silent where absent.
-_setup_legacy_permission_block() {
-  local settings
-  settings="$(_dep_settings_file)"
-  bionic_has_permission_block "$settings" || return 0
-
-  say "   ${settings} carries bionic's retired permission block — an allow-list bionic no"
-  say "   longer ships. Removing it leaves every rule outside the block untouched."
-  consent "   Remove the retired permission block from ${settings}?"; _setup_consent_rc=$?
-  if [ "$_setup_consent_rc" -ne 0 ]; then _setup_say_declined "$_setup_consent_rc" "${settings} is unchanged."; action "remove the retired permission block from ${settings} — $(_setup_answer_yes legacy-permission-block)"; return 0; fi  # consent gate: legacy permission block
-
-  if bionic_strip_permission_block "$settings"; then
-    item "$SETUP_OK" "retired permission block" "removed"
-  else
-    item "$SETUP_BAD" "retired permission block" "could not be removed"
-    action "remove the retired permission block from ${settings} by hand (jq is required to edit it safely)"
-  fi
-  return 0
-}
-
-# The default permission mode: never assumed, and not asked when already set; without jq nothing is written.
-_setup_default_mode() {
+  _setup_wants permission-mode || return 0
   local settings mode want
+  say ""
+  say "7. Permission mode"
   settings="$(_dep_settings_file)"
   want="$BIONIC_DEFAULT_PERMISSION_MODE"
 
@@ -1079,14 +717,14 @@ _setup_default_mode() {
   return 0
 }
 
-# Step 13: the working principles in `<claude home>/CLAUDE.md`, between bionic's markers (env.sh `principles_*`).
+# Step 8: the working principles in `<claude home>/CLAUDE.md`, between bionic's markers (env.sh `principles_*`).
 # An absent block is shown whole and asked about, even under `--all`; a span that differs from the shipped text is
 # bionic's and replaced without asking. Malformed markers and a read-only file are refused.
 
 setup_working_principles() {
   _setup_wants working-principles || return 0
   say ""
-  say "13. Working principles"
+  say "8. Working principles"
   local file state rc
   file="$(principles_file)"
   state="$(principles_state)"
@@ -1147,7 +785,7 @@ setup_working_principles() {
   return 0
 }
 
-# Step 14: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
+# Step 9: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
 # title prefix. One question for the file and one test send; with no topic a whole pass is silent. A failed test
 # send is not a failed step.
 setup_notify() {
@@ -1158,7 +796,7 @@ setup_notify() {
   state="$(bionic_check_notify_state)"
   if [ "$state" = "absent" ] && [ -z "$SETUP_ONLY" ]; then return 0; fi
   say ""
-  say "14. Notifications"
+  say "9. Notifications"
   if [ "$state" = "declared" ]; then
     item "$SETUP_OK" "notifications" "already declared in ${file} — nothing to do"  # idempotence guard: notify item
     return 0
@@ -1202,7 +840,6 @@ setup_summary() {
   # The restart note comes first, only when this run needs one; it is not an action line.
   [ "${SETUP_PLUGIN_CHANGED:-}" = "yes" ] && \
     say "   newly installed plugins take effect after /reload-plugins or a new session."
-  # What this run updated without asking, one line each.
   if [ -n "$SETUP_UPDATED" ]; then
     local u
     while IFS= read -r u; do
@@ -1243,7 +880,6 @@ if [ -n "$SETUP_ONLY" ]; then
   fi
 fi
 
-# The header says which mode this is: one question over the whole list, or one per item.
 if [ "$setup_all" = "1" ]; then
   say "bionic setup"
 else
@@ -1256,17 +892,10 @@ if [ "$setup_all" = "1" ]; then
   say ""
   # The page is built with stdin closed: a probe that read it would eat the one `y` this run asks for.
   if ! _setup_print_plan < /dev/null; then
-    # No step runs, so what the shell-function and alias steps would name is named here.
-    _setup_left=1
-    _setup_rc_changed_left && _setup_left=0
-    _setup_legacy_alias_left "$(_detect_shell_rc)" && _setup_left=0
-    if [ "$_setup_left" = "0" ]; then setup_summary; exit 0; fi
+    # No step runs, so what the shell-function step would name is named here.
+    if _setup_rc_changed_left; then setup_summary; exit 0; fi
     say "   nothing left to do — this machine is set up."
     exit 0
-  fi
-  # A read-only rc keeps the retired alias off the page; the page says why.
-  if _setup_legacy_alias_read_only "$(_detect_shell_rc)"; then
-    say "   $(_detect_shell_rc) is read-only, so bionic leaves the retired alias in it — make it writable to remove it"
   fi
   consent "Do all of the above?"; setup_all_rc=$?
   case "$setup_all_rc" in
@@ -1284,11 +913,6 @@ setup_tools_loop
 setup_extras_loop
 setup_environment
 setup_claude_proxy
-setup_legacy_alias
-setup_legacy_channel_hooks
-setup_legacy_skill_copy
-setup_legacy_hook_files
-setup_legacy_agent_copies
 setup_permission_mode
 setup_working_principles
 setup_notify

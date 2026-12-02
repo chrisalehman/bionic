@@ -1,9 +1,6 @@
 #!/bin/bash
-# payload/scripts/lib/checks.sh — the table of checks: one row per fact bionic needs true on a machine, with its
-# read-only detector, its repair party and setup item, and the hint a report carries. doctor.sh and setup.sh both
-# read these rows, so the two cannot disagree on what /bionic:setup can fix. A detector never writes: doctor calls
-# them all. The party is setup (the row's item clears it), cli (the CLI reinstalls it; deps.sh owns that route) or
-# user (the hint is the instruction); only a setup row carries an item. Sourced.
+# payload/scripts/lib/checks.sh — one row per fact bionic needs true on a machine: its detector, repair party, setup
+# item and hint. doctor.sh and setup.sh both read it, so they cannot disagree on what /bionic:setup fixes. Sourced.
 
 _bionic_checks_self_dir() {
   local self="${BASH_SOURCE[0]}"
@@ -18,7 +15,6 @@ bionic_need patrol.sh patrol_dead_sessions
 # Soft: without notify.sh the notification row reads absent.
 bionic_need notify.sh notify_declared || :
 
-# bionic_check_route <party> -> the party's route; nothing for `user`, whose row's hint says what to type.
 bionic_check_route() {  # <setup|cli|user>
   case "${1:-}" in
     setup) printf '/bionic:setup' ;;
@@ -29,8 +25,7 @@ bionic_check_route() {  # <setup|cli|user>
   return 0
 }
 
-# The walls over acts that cannot be undone. The Bash walls are functions of lib/walls.sh, so the roster is
-# read, never sourced, from walls.sh's per-wall table and a row stays per wall.
+# The walls over acts that cannot be undone, read (never sourced) from walls.sh's per-wall table: a row per wall.
 _bionic_check_walls_file() {  # -> the payload's walls.sh, whichever tree this is
   printf '%s/walls.sh' "$(cd "$(_bionic_checks_self_dir)" && pwd -P)"
 }
@@ -61,7 +56,7 @@ BIONIC_WALL_HOOKS="$(bionic_check_wall_roster) permission-answer"
 
 bionic_check_payload_root() { plugin_root; }
 
-# bionic_check_wall_want: the hook's BIONIC_LIB_WANT line, else the `lib/<name>.sh` paths it sources.
+# The hook's BIONIC_LIB_WANT line, else the `lib/<name>.sh` paths it sources.
 bionic_check_wall_want() {  # <hook-file> -> space-separated library basenames
   local f="${1:-}" want=""
   want="$(grep -m1 '^[[:space:]]*BIONIC_LIB_WANT=' "$f" 2>/dev/null \
@@ -145,8 +140,8 @@ bionic_check_slow_walls() {  # <cost in microseconds> -> zero or more lines
   done
 }
 
-# bionic_cli_plugin_state <name> -> `<enabled|disabled|absent|unknown>|<id>`, asked of the CLI by the name half of
-# `name@marketplace`. Without the CLI or jq the answer is unknown, never absent, so setup offers no install.
+# `<enabled|disabled|absent|unknown>|<id>`, asked of the CLI by the name half of `name@marketplace`.
+# Without the CLI or jq the answer is unknown, never absent, so setup offers no install.
 bionic_cli_plugin_state() {  # <name>
   local name="${1:-}" json row
   command -v claude >/dev/null 2>&1 || { echo "unknown|"; return 0; }
@@ -175,8 +170,6 @@ bionic_check_duplicate_lines() {  # -> zero or more `dup=` lines, always exit 0
   [ -n "$_BIONIC_CHECKS_DUPS" ] && printf '%s\n' "$_BIONIC_CHECKS_DUPS"
   return 0
 }
-
-# Each detector takes the row id and returns 0 when the check fires, the fact not true here.
 
 bionic_check_plugin_absent() {
   local state id
@@ -230,9 +223,9 @@ bionic_check_working_principles() {
 # The string is the one spelling setup writes as the file's `topic-from=` line; the topic itself is never stored.
 BIONIC_NOTIFY_TOPIC_FROM="cron.env:BIONIC_NTFY_TOPIC"
 
-bionic_check_notify_file() { notify_file; }  # the channel file's path (notify.sh's)
+bionic_check_notify_file() { notify_file; }
 
-# bionic_check_notify_reads -> `<VAR> <file>` the channel file names, or nothing when it names none.
+# `<VAR> <file>` the channel file names, or nothing when it names none.
 bionic_check_notify_reads() {
   local from
   declare -F _notify_value >/dev/null 2>&1 || return 0
@@ -266,58 +259,6 @@ bionic_check_notify_state() {
 # Fires only when offered: a machine with no topic has nothing setup can do.
 bionic_check_notify() {
   [ "$(bionic_check_notify_state)" = "offered" ]
-}
-
-# Fires on bionic's retired block, writable and standing alone; a bare line is never removed by any door.
-bionic_check_legacy_alias() {
-  local line
-  line="$(detect_zshrc_legacy_block)"
-  # A malformed, unreadable or read-only block is doctor's to name, no step's.
-  case "${line#*present=}" in
-    yes) markers_writable "$(_detect_shell_rc)" || return 1
-         case "$(markers_block_alone "$(_detect_shell_rc)" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")" in
-           alone=yes*) return 0 ;;
-         esac
-         return 1 ;;
-    malformed|not-a-file) return 1 ;;
-  esac
-  return 1
-}
-
-bionic_check_legacy_hooks() {
-  local line count
-  line="$(detect_legacy_channel_hooks)"; count="${line#*count=}"
-  case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-  return 0
-}
-
-bionic_check_legacy_skill_copy() {
-  local line present
-  line="$(detect_legacy_skill_copy)"
-  present="${line#*present=}"; present="${present%% *}"
-  [ "$present" = "yes" ]
-}
-
-# `unknown` is not a question: the step says so and changes nothing.
-bionic_check_legacy_hook_files() {
-  local line count
-  line="$(detect_legacy_hook_files)"; count="${line#*count=}"; count="${count%% *}"
-  case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-  return 0
-}
-
-bionic_check_legacy_agent_copies() {
-  local line present count
-  line="$(detect_installed_agent_copies)"
-  present="${line#*state=}"; present="${present%% *}"
-  [ "$present" = "present" ] || return 1
-  count="${line#*drift=}"; count="${count%% *}"
-  case "$count" in ''|*[!0-9]*|0) return 1 ;; esac
-  return 0
-}
-
-bionic_check_legacy_permission_block() {
-  bionic_has_permission_block "$(_dep_settings_file)"
 }
 
 # No jq is not a question: the step says so and changes nothing.
@@ -464,10 +405,9 @@ bionic_check_sweep_failed_rc() {
 
 # One function emits every row, in the order setup's roster lists items. Fields, `|`-separated:
 #   id        unique
-#   label     doctor's row label, empty when it reaches the reader through a fix line; a labelled row renders only
-#             where doctor.sh has a call site for it
-#   detector  read-only, 0 when the check fires
-#   party     setup | cli | user
+#   label     doctor's row label, rendered only where doctor.sh calls for it; empty for a fix line's row
+#   detector  read-only (doctor calls them all), given the row id, 0 when the check fires
+#   party     setup (its item clears it) | cli (deps.sh's reinstall route) | user (the hint is the instruction)
 #   item      the setup item that clears it, only under setup
 #   hint      the party's route, or under user the instruction
 _bionic_checks_emit() {  # <id> <label> <detector> <party> <item> <hint>
@@ -523,13 +463,6 @@ _bionic_checks_build() {
   done
 
   _bionic_checks_emit "claude-proxy" "claude() shell proxy" "bionic_check_claude_proxy" "setup" "claude-proxy" "$r_setup"
-  _bionic_checks_emit "legacy-alias" "legacy .zshrc alias block" "bionic_check_legacy_alias" "setup" "legacy-alias" "$r_setup"
-  _bionic_checks_emit "legacy-hooks" "legacy-channel managed hooks" "bionic_check_legacy_hooks" "setup" "legacy-hooks" "$r_setup"
-  _bionic_checks_emit "legacy-skill-copy" "legacy installed skill copy" "bionic_check_legacy_skill_copy" "setup" "legacy-skill-copy" "$r_setup"
-  _bionic_checks_emit "legacy-hook-files" "legacy hook files" "bionic_check_legacy_hook_files" "setup" "legacy-hook-files" "$r_setup"
-  _bionic_checks_emit "legacy-agent-copies" "legacy installed agent copies" "bionic_check_legacy_agent_copies" "setup" "legacy-agent-copies" "$r_setup"
-
-  _bionic_checks_emit "legacy-permission-block" "legacy permission block" "bionic_check_legacy_permission_block" "setup" "legacy-permission-block" "$r_setup"
   _bionic_checks_emit "permission-mode" "default permission mode" "bionic_check_permission_mode" "setup" "permission-mode" "$r_setup"
   _bionic_checks_emit "working-principles" "working principles" "bionic_check_working_principles" "setup" "working-principles" "$r_setup"
   _bionic_checks_emit "notify" "notify channel" "bionic_check_notify" "setup" "notify" "$r_setup"
@@ -591,7 +524,6 @@ bionic_check_dep_hint() {  # <dependency name>
   return 1
 }
 
-# bionic_check_items -> the item column, blanks dropped, repeats collapsed, in table order.
 bionic_check_items() {
   local f1 f2 f3 f4 f5 f6 seen=""
   _bionic_checks_ensure
@@ -616,7 +548,6 @@ bionic_check_item_pending() {  # <setup item>
   return 1
 }
 
-# Does one named row fire — the same question, asked of a row rather than an item.
 bionic_check_fires() {
   local detector
   detector="$(bionic_check_detector "${1:-}")" || return 1
