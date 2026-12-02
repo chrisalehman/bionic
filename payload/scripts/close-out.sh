@@ -316,7 +316,7 @@ command -v jq  >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry
 
 # The census is the register, the reader's tree facts (`wt_branches`), never a branch-name glob; none is no refusal.
 # The archive's binding is checked before the first act, while nothing is done.
-BINDING_LINE="$(archive_binding_check "$ROOT" "$PLANS_DIR")"
+BINDING_LINE="$(archive_binding_check "$ROOT" "$PLAN")"
 if [ -n "$BINDING_LINE" ]; then
   say "$BINDING_LINE"
   exit 2
@@ -1883,7 +1883,7 @@ gate_preflight() {
 ARCHIVED_LINE=""
 act_archive() {
   local out rc
-  out="$(archive_run "$PLANS_DIR" 2>&1)"
+  out="$(archive_run "$PLAN" 2>&1)"
   rc=$?
   ARCHIVED_LINE="$(printf '%s' "$out" | tr '\n' '\036' | sed -E 's/\036$//; s/\036/; /g')"
   if [ "$rc" -ne 0 ]; then
@@ -2047,7 +2047,7 @@ do_check() {
   else
     say "handoff: would write the closed form (resume point NONE) to $CO_HO_REL; the run's log would name it"
     # The archive is named, never asked: archive_run has no dry mode.
-    say "archived: archive_run would be asked for $PLANS_DIR into $(archive_root "$ROOT") once the plan reads closed"
+    say "archived: archive_run would be asked for $PLAN into $(archive_root "$ROOT") once the plan reads closed"
   fi
 
   # The gate, asked twice, writing only synthetic markers: about the plan as it stands (at 8 usually a refusal), and

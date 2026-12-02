@@ -3,7 +3,7 @@
 # reported at the next wake. Hermetic: every case runs in a throwaway sandbox git repo.
 # Nothing sleeps for a declared duration: launch times are roster fields, progress ages are mtimes, the interval is a
 # throwaway .bionic/config.yaml override.
-# Four shards: Sections 1–34 here, 35–55 in -2, 56–70 in -3, §SEV to the end in -4. The sandbox, pins, fixture builders
+# Six shards: Sections 1–34 here, 35–55 in -2, 56–70 in -3, the rest in -4 to -6. The sandbox, pins, fixture builders
 # and shared helpers live in tests/session-poker.prelude.sh. This header is the whole suite's.
 
 set -uo pipefail
