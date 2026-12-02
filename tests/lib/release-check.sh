@@ -19,9 +19,12 @@ set +x +v
 #      `killed=`, what `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
 #      holds and the entry's head does not is refused unless it carried the entry. An entry naming no head is refused for
 #      a release at or past NUMS_RULE_FROM.
-#   5. the tests' size: non-whitespace characters of the tracked `*.sh` files under tests/ in the tree at
-#      BIONIC_CHECK_HEAD, against their ceiling; the code is not read. A pass prints `test-size: <tests>/<ceiling> · room
-#      <n> — against <whose>`. No shell file outside tests/ is exit 2, for check 7 has no code to count.
+#   5. the tests' and the workshop's sizes: non-whitespace characters of the tracked `*.sh` files under tests/, and under
+#      tools/, in the tree at BIONIC_CHECK_HEAD, each against its ceiling raised by the net the newest open run's plan
+#      states for it when that plan's Step 3 is approved and the net is above 0 (`card.sh size-net`: its rows'
+#      `tests-adds:`, `tests-removes:`, `tools-adds:` and `tools-removes:`). A pass prints `test-size: <tests>/<ceiling> ·
+#      room <n> — against <whose>` and `tools-size: ` the same. No shell file outside tests/ and tools/ is exit 2, for
+#      check 7 has no code to count.
 #   6. the copies: payload/scripts/one-reader-check.sh over `git archive` of BIONIC_CHECK_HEAD; a pass prints one
 #      `one-reader:` line.
 #   7. the two sizes: executable and comment characters, each against its ceiling (the room raises the executable one:
@@ -34,14 +37,14 @@ set +x +v
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
-# the head (`tests`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
+# the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
 # A stated number above the release's is refused, for a ceiling only falls; a stated line that is no number is exit 2. A head over a ceiling is admitted when not above the base's, unless
 # the base is the release: at the release check that would admit a head over a lower stated ceiling. No release named,
 # no number is held.
 # A mismatch prints ONE line naming both versions, exit 1. A missing list path, a list that is no file, and a pair that
 # cannot be read are each ONE line and exit 2.
-# COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment>` for the tree at <rev> and
+# COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment> <tools>` for the tree at <rev> and
 # exits with ratio_count's status; no revision named is a refusal, 2.
 # bash 3.2. Not part of the shipped plugin.
 unset BASH_ENV ENV
@@ -54,20 +57,25 @@ set +u
 # shellcheck source=/dev/null
 . "$HERE/lint.sh" --count-only >/dev/null 2>&1
 set -u
-# ratio_count <rev> -> `<tests> <code> <executable> <comment>`, the non-whitespace characters of the tree's shell files;
-# status 1 when the tree cannot be read, 2 with no shell file outside tests/, 3 when its blobs cannot be read, 4 with no
-# comment lexer or no blob_count (tests/lib/lint.sh).
+# ratio_count <rev> -> `<tests> <code> <executable> <comment> <tools>`, the non-whitespace characters of the tree's shell
+# files: the proof under tests/, the product elsewhere, and the workshop under tools/, which only this repository runs;
+# status 1 when the tree cannot be read, 2 with no shell file outside tests/ and tools/, 3 when its blobs cannot be read,
+# 4 with no comment lexer or no blob_count (tests/lib/lint.sh). The workshop is counted as blob_count counts a test file.
 ratio_count() {
-  local rev="$1" lst
+  local rev="$1" lst n w
   [ -n "${_LINE_LEX_AWK:-}" ] && declare -F blob_count >/dev/null || return 4
   lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
-      if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/) print m[3] (index(p, "tests/") == 1 ? " T" : " C") }')" || lst=""
+      if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/)
+        print m[3] (index(p, "tests/") == 1 ? " T" : index(p, "tools/") == 1 ? " W" : " C") }')" || lst=""
   if [ -z "$lst" ] && ! git rev-parse --verify -q "$rev^{tree}" >/dev/null 2>&1; then
     return 1
   fi
   case "$lst" in *' C'|*' C'$'\n'*) ;; *) return 2 ;; esac
-  printf '%s\n' "$lst" | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | blob_count || return 3
+  n="$(printf '%s\n' "$lst" | awk '$2 != "W"' | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null | blob_count)" \
+    && w="$(printf '%s\n' "$lst" | awk '$2 == "W" { print $1, "T" }' | git cat-file --batch='%(objectsize) %(rest)' 2>/dev/null \
+      | blob_count)" || return 3
+  printf '%s %s\n' "$n" "${w%% *}"
 }
 
 if [ "${1:-}" = --count ]; then
@@ -260,23 +268,36 @@ ceiling() {
   [ "$s" -le "$2" ] || { echo "release-check: tests/lib/size.ceiling states $1 $s, above the release's $2 at ${rel:0:12}; a ceiling only falls"; return 1; }
   CEIL="$s" CEIL_WHO="the ceiling tests/lib/size.ceiling states"
 }
-# tests_check -> check 5, the tests' characters against their ceiling.
+# field_of <n> <words...> -> the nth word, 0 when there is none.
+field_of() { shift "$1" 2>/dev/null || set --; echo "${1:-0}"; }
+# kind_check <label> <field> <name> <growth> -> one kind of check 5: field <field> of the count against the ceiling
+# <name> holds it to, raised by the growth the approved plan states for it when that is above 0.
+kind_check() {
+  local lab="$1" f="$2" nm="$3" g="$4" t bt="" said="" c
+  t="$(field_of "$f" $head_n)"
+  if [ -z "$rel" ]; then echo "$lab $t — no release named, so the $nm are not held"; return 0; fi
+  [ -n "$rel_n" ] || { echo "release-check: refused — $lab cannot count the release at $rel"; return 2; }
+  ceiling "$nm" "$(field_of "$f" $rel_n)" || return
+  [ "$g" -gt 0 ] || g=0
+  c=$(( CEIL + g )); [ "$g" -eq 0 ] || said=", plus $g the approved plan states"
+  [ -z "$base_n" ] || bt="$(field_of "$f" $base_n)"
+  size_over "$lab" "$t" "$c" "$c" "$bt" "$CEIL_WHO" || return 1
+  echo "$lab $t/$c · room $(( c - t )) — against $CEIL_WHO$said"
+}
+# tests_check -> check 5, the tests' and the workshop's characters, each against its ceiling.
 tests_check() {
-  local t bt="" said=""
+  local gt=0 gw=0
   case "$head_rc" in
     0) : ;;
     1) echo "release-check: refused — test-size cannot read the tree at $head"; return 2 ;;
-    2) echo "release-check: refused — test-size finds no shell file outside tests/ at $head, so there is no code to count"; return 2 ;;
+    2) echo "release-check: refused — test-size finds no shell file outside tests/ and tools/ at $head, so there is no code to count"; return 2 ;;
     4) echo "release-check: refused — test-size finds no comment lexer in the judge's payload/scripts/lib/line.sh or no count in its tests/lib/lint.sh"; return 2 ;;
     *) echo "release-check: refused — test-size cannot read the shell files at $head"; return 2 ;;
   esac
-  set -- $head_n; t="$1"
-  if [ -z "$rel" ]; then echo "test-size: $t — no release named, so the tests are not held"; return 0; fi
-  [ -n "$rel_n" ] || { echo "release-check: refused — test-size cannot count the release at $rel"; return 2; }
-  set -- $rel_n; ceiling tests "$1" || return
-  [ -z "$base_n" ] || { set -- $base_n; bt="$1"; }
-  size_over test-size: "$t" "$CEIL" "$CEIL" "$bt" "$CEIL_WHO" || return 1
-  echo "test-size: $t/$CEIL · room $(( CEIL - t )) — against $CEIL_WHO"
+  [ -z "$rel" ] || read -r gt gw <<< "$(size_card size-net)"
+  [[ $gt =~ ^-?[0-9]+$ ]] || gt=0; [[ $gw =~ ^-?[0-9]+$ ]] || gw=0
+  kind_check test-size: 1 tests "$gt"; fold_rc $?
+  kind_check tools-size: 5 tools "$gw"; fold_rc $?
 }
 fold_rc() {
   case "$1" in
@@ -311,12 +332,17 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
 fi
-# size_room -> `<n> <who>` of the newest open run's size-room approval, through the card's one reader; `0` when none.
-size_room() {
+# size_card <verb> -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
+size_card() {
   local top r
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
   r="$(set +u; . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && open_runs "$top" 2>/dev/null | head -n 1)" \
-    && [ -n "$r" ] && r="$(cd "$top" && bash "$HERE/../../payload/scripts/card.sh" size-room "$r" 2>/dev/null)" || r=0
+    && [ -n "$r" ] && (cd "$top" && bash "$HERE/../../payload/scripts/card.sh" "$1" "$r" 2>/dev/null)
+}
+# size_room -> `<n> <who>` of the newest open run's size-room approval, through the card's one reader; `0` when none.
+size_room() {
+  local r
+  r="$(size_card size-room)" || r=0
   case "${r%% *}" in ''|*[!0-9]*) r=0 ;; esac
   printf '%s\n' "$r"
 }
