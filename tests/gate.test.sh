@@ -73,15 +73,14 @@ unset BIONIC_SLOT_HELD BIONIC_SLOT_PLACE BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIO
   BIONIC_GATE_POLL BIONIC_PROBE_PROC GIT_DIR GIT_WORK_TREE
 
 BG=""
-kill_tree() {  # <pid | record> — a record is ended only while its pid is still that process
-  local c p="${1%%:*}"
-  case "$1" in *:*) [ "$(own_pid "$p")" = "$1" ] || return 0 ;; esac
-  for c in $(pgrep -P "$p" 2>/dev/null); do kill_tree "$c"; done
-  kill -KILL "$p" 2>/dev/null
+kill_tree() {
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
+  kill -KILL "$1" 2>/dev/null
 }
 cleanup() {
   local p
-  for p in $BG; do kill_tree "$p"; done
+  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
 }
 trap cleanup EXIT
 . "$(dirname "$0")/lib/world.sh"
@@ -162,7 +161,7 @@ ask_bg() {  # <name> <kind> <key> <within> — an asker in the background (HOLD/
 }
 reap() {  # the last row's askers that still poll or hold: killed, so no row feeds the next
   local p
-  for p in $BG; do kill_tree "$p"; wait "$p" 2>/dev/null; done
+  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && { kill_tree "${p%%:*}"; wait "${p%%:*}" 2>/dev/null; }; done
   BG=""
 }
 ask_fg() {  # <name> <kind> <key> <within> — an asker in the foreground; prints its rc

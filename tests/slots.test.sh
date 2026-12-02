@@ -61,15 +61,14 @@ done
 TMPROOT="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/slots-test.XXXXXX")" && pwd -P)"
 export GIT_CEILING_DIRECTORIES="${TMPROOT%/*}"
 BG=""
-kill_tree() {  # <pid | record> — the pid and every descendant, children first; a record only while its pid is still that process
-  local c p="${1%%:*}"
-  case "$1" in *:*) [ "$(own_pid "$p")" = "$1" ] || return 0 ;; esac
-  for c in $(pgrep -P "$p" 2>/dev/null); do kill_tree "$c"; done
-  kill -KILL "$p" 2>/dev/null
+kill_tree() {  # <pid> — the pid and every descendant, children first
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
+  kill -KILL "$1" 2>/dev/null
 }
 cleanup() {
   local p f
-  for p in $BG; do kill_tree "$p"; done
+  for p in $BG; do [ "$(own_pid "${p%%:*}")" = "$p" ] && kill_tree "${p%%:*}"; done
   for f in "$TMPROOT"/*/*.kid; do
     [ -f "$f" ] && kill_tree "$(cat "$f" 2>/dev/null)"
   done
