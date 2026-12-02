@@ -864,7 +864,8 @@ poker_verb_pr_facts() {
 
 # known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
 # one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
-# reading (`lim_check`). The part is placed by `line_entry_part` and committed through `part_target` and `part_land`;
+# reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`);
+# an entry with none gets the part, placed by `line_entry_part`. Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
@@ -886,6 +887,43 @@ KL_OWED
   [ "$n" -gt 0 ] || return 0
   printf '### Known limits\n\n%s\n\n%s\n' \
     "Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered." "$body"
+}
+# known_limits_new <dir> <version> -> <dir>/new from <dir>/old (the changelog) and <dir>/part: the entry's written
+# Known limits kept whole with the part's bullets whose folded sentence it does not hold appended at its end, folded as
+# the release check folds; the part placed as the section when the entry has none. rc 2 when the fold cannot run.
+known_limits_new() {
+  local d="$1" v="$2" have b f
+  : > "$d/add"
+  if ! have="$(awk -v v="## $v " '
+      /^## / { inb = (index($0, v) == 1); inp = 0; next }
+      inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); seen = seen || inp; next }
+      inp
+      END { exit !seen }' "$d/old")"; then
+    line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0
+  fi
+  have="$(deferral_fold "$have")" || return 2
+  while IFS= read -r b; do
+    case "$b" in '- '*) ;; *) continue ;; esac
+    f="$(deferral_fold "${b#- }")" || return 2
+    case "$have" in *"$f"*) ;; *) printf '%s\n' "$b" >> "$d/add" ;; esac
+  done < "$d/part"
+  if [ ! -s "$d/add" ]; then cp "$d/old" "$d/new"; return 0; fi
+  awk -v v="## $v " -v pf="$d/add" '
+    function flush(   l) {
+      if (!inp) return
+      if (last !~ /^- /) print ""
+      while ((getline l < pf) > 0) print l
+      close(pf); inp = 0
+    }
+    /^##/ {
+      t = $0; sub(/[[:space:]]+$/, "", t)
+      if (inp) { flush(); print "" }
+      if (/^## /) inb = (index($0, v) == 1)
+      else if (inb && t == "### Known limits") { inp = 1; nb = 0; last = $0; print; next }
+    }
+    inp { if ($0 ~ /^[[:space:]]*$/) { nb++; next } for (; nb > 0; nb--) print ""; print; last = $0; next }
+    { print }
+    END { if (inp) { flush(); for (; nb > 0; nb--) print "" } }' "$d/old" > "$d/new"
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
@@ -945,7 +983,11 @@ poker_verb_known_limits_part() {
     die "REFUSED — CHANGELOG.md on $PT_BRANCH holds no ## $ver entry for the plan's $n deferred sentences; write the entry, then render. Nothing was rendered."
     exit 2
   fi
-  line_entry_part "$tmp/old" "$ver" "$tmp/part" 'Known limits' 'The landing numbers' > "$tmp/new"
+  if ! known_limits_new "$tmp" "$ver"; then
+    rm -rf "$tmp"
+    die "REFUSED — the sentences cannot be folded (lib/said.sh needs jq), so the written Known limits cannot be read; nothing was rendered."
+    exit 2
+  fi
   if cmp -s "$tmp/old" "$tmp/new"; then
     rm -rf "$tmp"
     say "known-limits-part — the $ver entry's ### Known limits on $PT_BRANCH already lists the plan's $n deferred sentences; nothing was made."
