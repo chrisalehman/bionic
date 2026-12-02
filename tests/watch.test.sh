@@ -449,7 +449,10 @@ wh_start() {
 # wh_reap. A number freed as its watcher ends can go to any process: wh_live counts a record while its pid is still the
 # watcher's process.
 wh_live() { local r; for r in ${WH_ALL:-}; do [ "$(own_pid "${r%%:*}")" = "$r" ] && printf ' %s' "$r"; done; }
-wh_reap() { local r; for r in $(wh_live); do own_end -TERM "$r"; wait "${r%%:*}" 2>/dev/null; done; }
+wh_reap() {
+  local r; for r in $(wh_live); do own_end -TERM "$r"; wait "${r%%:*}" 2>/dev/null; done
+  pkill -f "watch-witness.sh $(cd "$TMPROOT" && pwd -P)/" 2>/dev/null
+}
 trap 'wh_reap; cleanup' EXIT
 # wh_wait [seconds] -> WH_RC (124 while it still runs), WH_OUT, WH_ERR
 wh_wait() {
@@ -490,11 +493,13 @@ expect_eq "H1.a …the record watching, its pid" "watching|$WH_PID" "$(wh_field 
 wh_kill
 
 section "§HOOK-WAKE: a pass that wakes ends the watcher with the wake code and the pass's line on stderr, and nothing else"
-RHW="$(make_repo wh-fill)"; new_roster "$RHW"; bound_ago "$RHW"; wh_fast "$RHW"
-sp_plan_at_step "$RHW" 4 \
-  "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
-  "| T3 | 4 | build | ordinary, ready | implementor | T1 | 15m | REQ-x | c.sh | pending |" > /dev/null
-poke_bind "$RHW"
+wh_fill() {  # <label> -> a run of wave-01-fixture whose ready row T3 wakes the watcher
+  local r; r="$(make_repo "$1")"; new_roster "$r"; bound_ago "$r"; wh_fast "$r"
+  sp_plan_at_step "$r" 4 "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
+    "| T3 | 4 | build | ordinary, ready | implementor | T1 | 15m | REQ-x | c.sh | pending |" > /dev/null
+  poke_bind "$r"; printf '%s' "$r"
+}
+RHW="$(wh_fill wh-fill)"
 wh_start "$RHW" Stop; wh_wait
 expect_eq "HW1 a ready row with room: the hook exits with the wake code" "$WP_WAKE" "$WH_RC"
 expect_eq "HW1.a …its stderr is one line" "1" "$(wp_lines "$WH_ERR")"
@@ -590,6 +595,22 @@ gate_line w99-T9 leaves-the-machine "git push origin wave/99-p" >> "$(gate_of "$
 wh_wait
 expect_eq "HP2 a request denied while it waits: the watcher wakes" "$WP_WAKE" "$WH_RC"
 expect_regex "HP2.a …its line on stderr" '^bionic watch: GATE ' "$WH_ERR"
+
+section "§WITNESS: a wake no watcher claims in the limit is sent once, naming the run and the act; a claim sends nothing; a killed watcher is sent once"
+# fails-when: no witness (WN1), a send each check (WN1), a claim not read (WN2), a watcher killed unsaid not read (WN3).
+wn_n() {  # <pattern> -> the sends naming it, counted once they stop
+  local i=0; while ! grep -q "$1" "$TMPROOT/nr.calls" && [ "$i" -lt 80 ]; do sleep 0.1; i=$((i + 1)); done
+  sleep 2; grep -c "$1" "$TMPROOT/nr.calls"
+}
+wn_go() { wh_start "$RWN" Stop PATH="$TMPROOT/nr-bin:$PATH" BIONIC_WATCH_WITNESS_LIMIT=2; }
+RWN="$(wh_fill wn-alone)"; : > "$TMPROOT/nr.calls"; wn_go; wh_wait
+expect_eq "WN1 a wake no watcher claims: one send, naming the run and the act, still one a check later" \
+  "$WP_WAKE|1" "$WH_RC|$(wn_n 'wave-01-fixture.*FILL T3')"
+: > "$TMPROOT/nr.calls"; wn_go; wh_wait; printf 'watch-interval: 1m\n' > "$RWN/.bionic/config.yaml"
+wn_go; wh_passes "$RWN" 1
+expect_eq "WN2 a watcher claims inside the limit: no send" "1|0" "$WH_SEEN|$(wn_n wave-01-fixture)"
+kill -9 "$WH_PID"; wait "$WH_PID" 2>/dev/null
+expect_eq "WN3 …and once that watcher is killed, one send: the loop is gone" "1" "$(wn_n 'loop is gone')"
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
 section "§ONLY-PERSON (the stop line): the turn-end hook says once, in one line, that the watch waits on the person and sends until they reply (AC-10.2)"

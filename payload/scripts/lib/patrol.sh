@@ -446,6 +446,8 @@ WATCH_INTERVAL_MAX=1200
 # The hook's `timeout` in hooks/hooks.json ends it silently, so the watcher ends first, its last pass by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
+# How long the witness waits after its watcher's wake for the next watcher's claim.
+WATCH_WITNESS_LIMIT=600
 
 # watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
 # asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
@@ -693,6 +695,19 @@ watch_owed() {
   fi
   _WR_OWED="$k"; _WR_OWED_AT="$now"; _WR_OWED_N="$n"; _watch_keep "$1" "$2" "$3"
   return 0
+}
+
+# watch_witness <root> <sid> <pid> -> the record as watcher <pid>'s witness reads it once <pid> is gone: `claimed`,
+# `gone` (ended unrested), `woke <at> <owed_at> <owed>`, else `done`.
+watch_witness() {
+  _watch_read "$(watch_record_path "${1:-}" "${2:-}")" || { echo done; return 0; }
+  case "$_WR_STATE:$_WR_WHY" in
+    watching:*) [ "$_WR_PID" = "${3:-}" ] && echo gone || echo claimed ;;
+    resting:woke) echo "woke $_WR_AT ${_WR_OWED_AT:--} ${_WR_OWED:--}" ;;
+    resting:killed) echo gone ;;
+    resting:lost) [ "$_WR_LOST" = "${3:-}" ] && echo gone || echo claimed ;;
+    *) echo done ;;
+  esac
 }
 
 # watch_told_key <root> <sid> -> the `told=` the session's record carries, or nothing.
