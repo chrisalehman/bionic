@@ -5,7 +5,7 @@
 # roster never saw, and `– none running` when none. Executed, not sourced, through lib/patrol.sh's seam
 # BIONIC_CLAUDE_HOME: a fixture claude-home carries a `sessions/<id>.json` naming a real live process (a spawned
 # `sleep`) and that session's transcript, where each launch is a recorded tool_use; a fixture repo supplies the roster.
-# No `printf | grep -q` below (tests/assert-helper-race.test.sh).
+# No `printf | grep -q` below: grep exits at the first match and printf can die of SIGPIPE under pipefail.
 #
 # Usage: bash tests/doctor-patrol.test.sh
 

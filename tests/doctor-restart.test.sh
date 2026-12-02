@@ -10,7 +10,7 @@
 #
 # Hermetic: a fixture project, the "live" session being this test's own pid, the plugin tree a fixture git repository
 # named by a fixture installed_plugins.json. project_root canonicalises through `pwd -P` (macOS /tmp is /private/tmp), so
-# cwd and `root=` use PROJ_REAL. No `printf | grep -q` below (tests/assert-helper-race.test.sh).
+# cwd and `root=` use PROJ_REAL. No `printf | grep -q` below: grep exits at the first match and printf can die of SIGPIPE under pipefail.
 #
 # Usage: bash tests/doctor-restart.test.sh
 

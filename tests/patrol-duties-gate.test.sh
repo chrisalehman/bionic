@@ -55,15 +55,6 @@ make_env() {  # -> project dir on stdout
   printf '%s' "$dir"
 }
 
-# A project with NO plans directory at all.
-make_env_planless() {
-  local dir; dir=$(mktemp -d)
-  mkdir -p "$dir/.bionic/tmp"
-  : > "$dir/.bionic/tmp/engaged-$SID.state"
-  : > "$dir/transcript.jsonl"
-  printf '%s' "$dir"
-}
-
 u_prompt() {  # <dir> <text>
   jq -nc --arg t "$2" '{type:"user",isMeta:true,isSidechain:false,userType:"external",
                         message:{role:"user",content:$t}}' >> "$1/transcript.jsonl"
@@ -103,13 +94,6 @@ a_tool_batch() {  # <dir> <name1> <name2>
     '{type:"assistant",isSidechain:false,
       message:{role:"assistant",content:[{type:"tool_use",id:"toolu_1",name:$a,input:{}},
                                          {type:"tool_use",id:"toolu_2",name:$b,input:{}}]}}' \
-    >> "$1/transcript.jsonl"
-}
-
-# The same call inside an agent context: a subagent's ListAgents is not the orchestrator's panel refresh.
-a_tool_sidechain() {  # <dir> <name>
-  jq -nc --arg n "$2" '{type:"assistant",isSidechain:true,
-      message:{role:"assistant",content:[{type:"tool_use",id:"toolu_1",name:$n,input:{}}]}}' \
     >> "$1/transcript.jsonl"
 }
 

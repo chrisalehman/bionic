@@ -4,7 +4,7 @@
 #     . "$(dirname "$0")/lib/assert.sh"
 #     . "$(dirname "$0")/lib/door.sh"               # sources tests/lib/world.sh when no world is open
 # door_world <dir> builds the fixture repository at <dir> and prints `<root> <accepted head>`, the physical path and 40-hex head of the
-# working branch `wave/x`; door_world_single: its plan at `rigor: single`; door_project: no plan, no session bound; door_copy <root>
+# working branch `wave/x`; door_project: no plan, no session bound; door_copy <root>
 # <dir>: a built fixture copied, its own plan bound. door_piece <root> <row> cuts <root>/.worktrees/<row> on `wt/<row>` off the
 # accepted head and prints its path (rows T1, T2); door_run <root> <cmd> [args] runs <cmd> as the bound session with the variables
 # naming the tree under test unset and PATH stripped of it, setting DOOR_OUT and DOOR_RC; door_land <root> <tree> [why] lands by hand
@@ -54,7 +54,6 @@ _door_inside() {  # <path> -> 0 when it lies under WORLD_ROOT
 
 door_world() { _door_world door_world double "${1:-}" || maker_stop door_world "no fixture at '${1:-}'"; }          # <dir> -> `<root> <accepted head>`
 door_project() { _door_world door_project none "${1:-}" || maker_stop door_project "no fixture at '${1:-}'"; }        # <dir> -> the same, with no plan and no binding
-door_world_single() { _door_world door_world_single single "${1:-}" || maker_stop door_world_single "no fixture at '${1:-}'"; }   # <dir> -> the same, at `rigor: single`
 
 _door_world() (
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY

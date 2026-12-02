@@ -498,8 +498,8 @@ expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval
 
 # THE COMMIT WALL'S ASKS: from Step 6 the evidence gate refuses a commit for a question whose newest reading failed, and the
 # matrix arm refuses for a row only the person can let go; hooks/bash-walls.sh opens `waive:<question>` or `waive:<AC>`,
-# both closed by `waive`. A question with no reading asks the run, not the person. The world is bash-walls-egd.test.sh's
-# §EG-DERIVE, built by tests/lib/bash-walls-world.sh, with the real hook.
+# both closed by `waive`. A question with no reading asks the run, not the person. The world is built by
+# tests/lib/bash-walls-world.sh, with the real hook.
 . "$(dirname "$0")/lib/bash-walls-world.sh" || { echo "notify.test.sh: cannot load lib/bash-walls-world.sh"; exit 1; }
 EG6_LIB="$NT_LIB/proof.sh"
 CW_HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
