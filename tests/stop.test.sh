@@ -369,19 +369,21 @@ expect_eq "8f: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.
-s9_fixture() {  # -> project dir; a page at 15 with T13 and T14 pending, writers=8
+s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T13, T14 and <row> pending, writers=8
   local d
   d=$(cd "$(mktemp -d)" && pwd -P)
   mkdir -p "$d/.bionic/tmp" "$d/.bionic/docs/plans/epic-99-fixture"
-  ( cd "$d" && git init -q . 2>/dev/null )
+  ( cd "$d" && git init -q . 2>/dev/null && { [ -z "${2:-}" ] || git symbolic-ref HEAD "refs/heads/$2"; } )
   { printf -- '---\ngoverning-skill: superpowers:writing-plans\n'
     printf 'parallel-budget: writers=8 suites=2 worktrees=8 test_jobs=8 source=user\n'
+    [ -z "${2:-}" ] || printf 'working-branch: %s\n' "$2"
     printf -- '---\n\n# fixture plan\n\n## SDLC State\n\ncurrent: 4\napproved-by: fixture 2026-10-04T00:00Z "approved"\n\n- Step 4: in progress\n\n'
     printf '## Tasks\n\n'
     printf '| id | step | kind | task | agent | deps | size | serves | Files | status | worktree |\n'
     printf '|---|---|---|---|---|---|---|---|---|---|---|\n'
     printf '| T13 | 4 | build | first task | implementor | — | 15m | REQ-x | a.sh | pending | — |\n'
     printf '| T14 | 4 | build | second task | implementor | — | 15m | REQ-x | b.sh | pending | — |\n'
+    [ -z "${1:-}" ] || printf '%s\n' "$1"
   } > "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
@@ -477,6 +479,19 @@ expect_contains "9r: …free=0" "|free=0|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
 expect_contains "9t: the same fixture with room records state=ok (9q discriminates)" "|state=ok|" \
   "$S9_LED0"
+# A whole-run row waits on its run while one holds the working checkout, so it is not idle then; a build row still is.
+S9_GW="$(cd "$(mktemp -d)" && pwd -P)/gate"; cp -R "$STOP_GATE" "$S9_GW"
+S9_DW="$(s9_fixture '| T15 | 4 | test | the point · point | — | — | 15m | REQ-x | — | pending | — |' wave/09-fixture)"
+printf 'key=tests/run.sh\nkind=whole\nwho=fixture:regression\ntree=%s\nasked=1000\nholder=%s:%s\n' "$S9_DW" $$ \
+  "$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" $$)" > "$S9_GW/requests/1"
+S9_TXW="$(mktemp)"; s9_transcript "$S9_TXW"
+BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
+S9_LEDW="$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture")"
+rm -f "$S9_GW/requests/1"; BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
+s9_ri() { sed -E 's/.*(\|ready=[^|]*\|).*(\|idle=[^|]*\|).*/\1\2/'; }
+expect_eq "9i: AC-13.2 with a whole request open on the working checkout the point is ready and not idle; with none it is idle (open~closed)" \
+  "|ready=T13,T14,T15||idle=T13,T14|~|ready=T13,T14,T15||idle=T13,T14,T15|" \
+  "$(printf '%s' "$S9_LEDW" | s9_ri)~$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture" | tail -1 | s9_ri)"
 unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"
