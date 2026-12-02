@@ -858,7 +858,7 @@ EOF
     esac
     case "$TA_TAG:${TA_BORN}${TA_BORN_IDS}:$TA_BORN_SUITE" in
       'born: '*'::')
-        die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<suite>), or take the tag out of the cell. Nothing is born."
+        die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<name>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
     # A row born of anything but a regression (its suite is its cause), or added after the approval, states its cause:

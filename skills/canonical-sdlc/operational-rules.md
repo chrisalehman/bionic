@@ -47,6 +47,12 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 - **`Files`** — every path the row may create or edit (the dispatch budget's source). Two rows that write one file run side by side and reconcile on landing; an entry ending in `!` is unmergeable, and a second row that writes it waits for the first to land.
 - **`artifact`** — the row's record: this cell, else the `Files` entry named `<row>.md` or `<row>-*`, else the first record entry.
 
+**Marks in the `task` cell** open on ` · ` and run to the next ` · `; ` · point`, ` · questions:` and ` · born:` are `steps/3.md`'s. The others:
+
+- ` · waits-run: <reason>`: a build row whose `deps` name a ` · point` row says why; without it the plan card refuses to draw.
+- ` · before-card: <name>[,<name>]`: a check owed before the release card, which lists it as ran or not run.
+- ` · adds: <n>` and ` · removes: <n>` (code), `tests-` and `tools-` before each (tests, and the workshop `tools/`): the characters the row may add and remove.
+
 **The row's section.** `## T<n> — <title>` holds what a person has to say about the row — research to read, rulings — and its `suites:` and `lands-on:` lines, each defaulting to `Files`' `*.test.sh` entries. Its agent, tree, base, state and landing are events: `reader.sh <plan> status <id>`.
 
 **Approvals and proofs a row waits on** are events in `record/<wave>/run.log`, each appended by its verb, never by a hand edit:
@@ -110,15 +116,14 @@ The load-bearing row of the section, and the only part later steps consume mecha
 ```
 | concept | owning module (SSoT) | reuses | rendering surfaces | agreement test |
 |---|---|---|---|---|
-| version pin value | none single: the literal `15` in the commit gate's version case (`payload/scripts/lib/walls.sh`, behind `hooks/bash-walls.sh`) and in the write hook's (`hooks/canonical-sdlc-governing-skill.sh`) | none fits: no file holds a version constant, each case reads the header's `canonical_sdlc_version` itself | the governing-skill hook · `plan_read_faults` in `payload/scripts/lib/plan-read.sh` | `tests/canonical-sdlc-evidence-gate.test.sh` §Section 2b holds the two gates to one answer on a plan at 13, 14 and 15; the literal in `plan_read_faults` is not in it |
-| agreement-test duty + authoring rules | `agents-src/blocks/checks-structure.md` (`one-site`) | the render markers of `agents-src/render.sh` | payload/context/checks-structure.md · this section | `bash agents-src/render.sh --check` holds the rendered file to its block; this section is the unpinned one |
+| version pin value | none single: the literal `15` in the commit gate's version case and in the write hook's | none fits: each case reads the header's `canonical_sdlc_version` itself | the governing-skill hook · `plan_read_faults` | `tests/canonical-sdlc-evidence-gate.test.sh` §Section 2b holds the two gates to one answer on a plan at 13, 14 and 15 |
 ```
 
 - **The `reuses` cell names the existing site the design reuses, or `none fits: <why>`.** Empty is a finding: the design never looked. A writer's `reuse:` report line answers the same question for each site the build added.
 - **One row per concept rendered at more than one surface.** A concept in one place has nothing to disagree with; the table is a duplication ledger, not an inventory.
 - **The owner is a place, not a layer or a role.** "the governing-skill hook" is an owner; "the backend" is not. With no file, function or named constant to name, the concept has no owner yet — write that down as the finding.
 - **Rendering surfaces include prose.** A constant read by two scripts and quoted in a doc has three surfaces, and the doc is the one that drifts, because nothing runs it.
-- **The agreement test is a real hermetic test that fails when the surfaces disagree** — named, not a suite and not "covered by the unit tests". The exemplar is the version pin in `tests/canonical-sdlc-evidence-gate.test.sh` §Section 2b: the commit gate and the write hook, each holding the literal `15`, driven on one plan at three versions so that they cannot disagree. Name what a test leaves out rather than rounding up to "pinned"; a surface becomes pinnable by changing its format or by naming it in the same test as the origin. `none — <why>` is a legitimate cell (prose against prose has no seam to test), but the reviewer stops on it: give the reason.
+- **The agreement test is a real hermetic test that fails when the surfaces disagree** — named, not a suite and not "covered by the unit tests". Name what a test leaves out rather than rounding up to "pinned"; a surface becomes pinnable by changing its format or by naming it in the same test as the origin. `none — <why>` is a legitimate cell (prose against prose has no seam to test), but the reviewer stops on it: give the reason.
 
 ### The Test design table
 
