@@ -1102,6 +1102,7 @@ EOF
     # The last line names the task-list entry the turn owes, by the row's title, appended at the end. Under start,
     # start says it last.
     [ -n "${ST_ID:-}" ] || say "task-add — owed: create the task-list entry $TA_STEP/$TA_ID: $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") at the end of the list."
+    units_void "$TA_PLAN" "$TA_ID" "$REPO_REAL" "${HOOK_DIR}/session-poker.sh" || :
     exit 0
   }
 
