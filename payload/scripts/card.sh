@@ -1717,20 +1717,37 @@ _card_num() {  # <n> -> CARD_NUM: n with a comma before each group of three digi
   while [ "${#n}" -gt 3 ]; do o=",${n: -3}$o"; n="${n%???}"; done
   CARD_NUM="$n$o"
 }
-# The ` adds: <n>` and ` removes: <n>` tags of the task cells, summed against the room.
+# The size tags of the task cells on stdin, one a line: ` <kind->adds: <n>` and ` <kind->removes: <n>`, the code's
+# with no kind, the tests' `tests-` and the workshop's `tools-`.
+_card_size_sum() {  # <kind- or nothing> -> `<adds> <removes> <rows stating one> <rows>`
+  LC_ALL=C awk -v p="$1" '
+    function tag(s, w) { if (!match(" " s, "[[:space:]]" p w ":[[:space:]]*[0-9][0-9,]*")) return -1
+      s = substr(" " s, RSTART, RLENGTH); sub(/^.*:[[:space:]]*/, "", s); gsub(/,/, "", s); return s + 0 }
+    { x = tag($0, "adds"); y = tag($0, "removes"); a += (x > 0) * x; r += (y > 0) * y; k += (x >= 0 || y >= 0); m++ }
+    END { print a + 0, r + 0, k + 0, m + 0 }'
+}
+# One line a kind, its tags summed; the code's against the room.
 _card_size() {  # <plan>
-  local row t v a=0 r=0 k=0 s room ra='(^|[[:space:]])adds:[[:space:]]*([0-9][0-9,]*)' rr='(^|[[:space:]])removes:[[:space:]]*([0-9][0-9,]*)'
-  for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do
-    _card_split "$row"; t="${CARD_CELLS[6]:-}"; s=0
-    [[ $t =~ $ra ]] && { v="${BASH_REMATCH[2]//,/}"; a=$((a + 10#$v)); s=1; }
-    [[ $t =~ $rr ]] && { v="${BASH_REMATCH[2]//,/}"; r=$((r + 10#$v)); s=1; }
-    k=$((k + s))
-  done
+  local room cells row k v a
+  cells="$(for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do _card_split "$row"; printf '%s\n' "${CARD_CELLS[6]:-}"; done)"
   room="$(_card_size_room "$1")" || room=0
-  _card_num "${room%% *}"; room="$CARD_NUM"
-  v=$((a - r)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
-  _card_num "$a"; a="$CARD_NUM"; _card_num "$r"
-  printf '\n  Size\n    rows +%s -%s · net %s · room %s · %s of %s rows state a size\n' "$a" "$CARD_NUM" "$v" "$room" "$k" "${#WCARD_TROW[@]}"
+  _card_num "${room%% *}"; room=" · room $CARD_NUM"
+  printf '\n  Size\n'
+  for k in rows- tests- tools-; do
+    set -- $(printf '%s\n' "$cells" | _card_size_sum "${k#rows-}")
+    v=$(($1 - $2)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
+    _card_num "$1"; a="$CARD_NUM"; _card_num "$2"
+    printf '    %s +%s -%s · net %s%s · %s of %s rows state a size\n' "${k%-}" "$a" "$CARD_NUM" "$v" "$room" "$3" "$4"; room=""
+  done
+}
+# The tests' and the workshop's nets a plan states, read when its Step 3 is approved; `0 0` when it is not. The plan
+# card sums the same tags, and tests/lib/release-check.sh holds each kind at the release's count plus its net above 0.
+_card_size_net() {  # <plan> -> `<tests net> <tools net>`
+  local cells t
+  _proof_reader_load && reader_q_approved "$1" step3 2>/dev/null && _card_units_rows "$1" || { echo "0 0"; return 0; }
+  cells="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' '$1 != "" { print $4 }')"
+  set -- $(printf '%s\n' "$cells" | _card_size_sum tests-); t=$(($1 - $2))
+  set -- $(printf '%s\n' "$cells" | _card_size_sum tools-); echo "$t $(($1 - $2))"
 }
 
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
@@ -2136,6 +2153,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | handholds | ratio | acceptance | regression | review   <the line>
+#   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2216,6 +2234,10 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
+      before)
+        if [ "${CARD_CELLS[3]:--}" = - ]; then t="❔ ${CARD_CELLS[1]:-} — not run"
+        else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; t="$t ${CARD_CELLS[1]:-} — ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"; fi
+        RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
       findings)
         RL_FN="${CARD_CELLS[1]:-0}"; RL_FNF="${CARD_CELLS[2]:-0}"; RL_FNA="${CARD_CELLS[3]:-0}"; RL_FNC="${CARD_CELLS[4]:-0}"
@@ -2969,6 +2991,7 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 
 case "$1" in
   size-room) _card_size_room "${2:-}"; exit ;;
+  size-net) _card_size_net "${2:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0

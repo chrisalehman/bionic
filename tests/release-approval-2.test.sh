@@ -354,4 +354,60 @@ git -C "$RFC" reset -q --hard "$FC_R"
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_record adversarial-whole adversarial whole
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md
 
+section "§OWED-CHECKS: the card states each check owed before it, the whole-range release check, each planned whole run and each declared name, as run with its result and head, or not run"
+# fails-when: rr_facts drops the fact, so the card says nothing of a check that is owed; or a run behind the head counts.
+oc_rows() {  # <page> -> the page with the integrate row declaring copies and a planned whole run T4
+  awk '/^\| T3 \| 8 \|/ { sub(/merge into main/, "merge into main · before-card: copies"); print
+    print "| T4 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+oc_run() { printf 'run/v1|ev=run|log=.bionic/tmp/runs/%s.log|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator%s|at=2026-10-12T14:30:00Z\n' "$@"; }  # <name> <head> <rc> [|answers=<row>]
+cp "$RFC/.bionic/config.yaml" "$TMPROOT/oc-cfg" 2>/dev/null; printf 'release-check: bash tests/a.test.sh\n' >> "$RFC/.bionic/config.yaml"
+printf 'head=%s rc=0\nbase=%s (base-sha)\n' "$FC_R" "$FC_B" > "$FC_REC/release-check-oc.log"
+OC_L="release check over ${FC_B:0:8}..$FC_H8"
+fc_plan "$FC_GOOD
+$(oc_run main-copies "$FC_C" 0)" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
+expect_eq "OC-1 no run at the head: the release check, the planned whole run and the declared name each read not run, a run behind the head not counted" \
+  "yes|yes|yes|" "$(fc_has "$OC_T" "$OC_L — not run")|$(fc_has "$OC_T" "T4, a planned whole run — not run")|$(fc_has "$OC_T" "copies — not run")|$(fc_has "$OC_T" "copies — ran")"
+fc_plan "$FC_GOOD
+$(fc_line check "$FC_R" 2026-10-12T14:20:00Z record/wave-x/release-check-oc.log)
+$(oc_run main-copies-2 "$FC_R" 0)
+$(oc_run main-a.test.sh "$FC_R" 1 '|answers=T4')" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
+expect_eq "OC-2 each run at the head: read as run with its result and head" "yes|yes|yes" \
+  "$(fc_has "$OC_T" "✅ $OC_L — ran rc=0 at $FC_H8")|$(fc_has "$OC_T" "✖️ T4, a planned whole run — ran rc=1 at $FC_H8")|$(fc_has "$OC_T" "✅ copies — ran rc=0 at $FC_H8")"
+oc_shape() { bash -c '. "$1/roots.sh"; bionic_need plan-read.sh plan_shape_faults; plan_shape_faults "$2"; echo "rc=$?"' _ "$FC_LIB" "$PFC" 2>/dev/null | paste -sd'|' -; }
+OC_S="$(oc_shape)"; sed -i.bak 's/^| T4 | 5 | test |/| T4 | 5 | tset |/' "$PFC"
+expect_eq "OC-3 the write hook's shape check admits the mark, and reads a planted fault in the same row" "rc=1|yes" "$OC_S|$(fc_has "$(oc_shape)" 'kind tset is not one of')"
+mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
+rm -f "$FC_REC"/release-approval-*.md "$FC_REC/release-check-oc.log" "$PFC.bak"
+
+section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
+# fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
+# read; or the narrow minutes are counted only while a row is ready, so an hour with rows waiting and room adds nothing.
+rr_run() { printf 'run/v1|ev=run|log=%s|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator|%sat=2026-10-12T10:%s:00Z\n' "$@"; }  # <log> <head> <rc> <answer fields and a bar, or nothing> <minute>
+rr_rows() {  # <page> -> the page holding the planned whole runs: T5 a point, T9 the regression row
+  awk '{ print } /^\| T2 \|/ { print "| T5 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; print "| T9 | 5 | test | the whole run | T5 | 30 | REQ-1 | — | — |" }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+RR_W=record/wave-x
+RR_EVS="$FC_GOOD
+$(rr_run $RR_W/point-run-T5-b.log "$FC_B" 0 'answers=T5|' 15)
+$(rr_run $RR_W/regression-run-T9.log "$FC_C" 0 'answers=T9|' 20)
+$(rr_run $RR_W/regression-run-u.log "$FC_C" 0 'answers=unplanned|unplanned=1/1|reason=a shared file changed|' 30)
+$(fc_line point "$FC_B" 2026-10-12T10:16:00Z $RR_W/point-run-T5-b.log)
+$(fc_line regression "$FC_C" 2026-10-12T10:21:00Z $RR_W/regression-run-T9.log)
+$(fc_line regression "$FC_C" 2026-10-12T10:31:00Z $RR_W/regression-run-u.log)
+run/v1|ev=room|free=4|waiting=3|running=1|at=2026-10-12T11:00:00Z
+run/v1|ev=room|free=0|waiting=3|running=5|at=2026-10-12T12:00:00Z"
+rr_card() {  # <the stopped run's line> -> the scorecard's whole-runs and waste lines over the log holding it
+  fc_plan "$RR_EVS
+$1" "" rr_rows
+  ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" landing-report --scorecard "$PFC" 2>/dev/null ) | /usr/bin/grep -E '^(whole runs|waste):'
+}
+RR_OUT="$(rr_card "$(rr_run $RR_W/point-run-T5-a.log "$FC_B" 143 'answers=T5|' 10)")"
+expect_contains "RUNS-1 AC-13.1 two planned rows run, one unplanned run and one stopped, three proofs: the stopped run is without a result" \
+  "whole runs: 2 planned, 1 unplanned, 1 without a result · target 2 planned, at most 1 unplanned" "$RR_OUT"
+expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one running for 60 minutes, then none free: narrow 60 min" \
+  "narrow 60 min" "$RR_OUT"
+expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
+  "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
+
 finish

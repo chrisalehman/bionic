@@ -6,7 +6,7 @@
 #   ready     row name commit branch tree suites debt sid [until] [carrier=<pid>:<start>, a hand landing's]
 #   candidate row base commit tree
 #   batch     id rows base commit tree
-#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe]   (`_line_verdict_put`)
+#   verdict   row commit suite result log admitted [asked behind] width [batch tree probe reused]   (`_line_verdict_put`)
 #   drain     state [why] [row on req]
 #   standing  head suite lines log cause against   (`_line_cause`)
 #   returned  row why detail log
@@ -929,6 +929,18 @@ line_settled_by() {
   } | awk 'END { if (NR == 0) exit 1; print }'
 }
 
+# The numbers commit on the candidate, the tip, checked over <base>..<tip>; _LINE_JUDGED=<base>:<candidate>:<tip>.
+_LINE_JUDGED=""
+_line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <writer branch> <onto> -> 0 · 2
+  _LINE_JUDGED=""
+  if ! _line_numbers "$1" "$2" "$3" "$4" "$6"; then
+    _wt_refuse "numbers-unrendered row=${4} candidate=${6} — the release numbers cannot be rendered for this landing past the release, so nothing is published: $(printf '%s\n' "$LINE_NUMBERS_SAID" | awk 'NF { printf "%s%s", s, $0; s = " · " }'); make release-note render for the plan at the candidate, then land again"
+    return 2
+  fi
+  _wt_release_check "$3" "$1" "$5" "${LINE_NUMBERS:-$6}" "$7" "$8" "$9" "$4" || return 2
+  _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}"
+}
+
 # <row> is the top of the drainer's batch (_LINE_BATCH), else alone: the branch moves once, to the top, and each row
 # of the batch is published at it, in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
@@ -973,16 +985,11 @@ EOF
   if moved="$(_line_moved "$root" "$co" "$cat")"; then
     _line_lock_drop "$lk"; printf 'MOVED %s\n' "$moved"; return 5
   fi
-  # 4b. The release numbers; the branch moves to that commit, else the candidate (else 2).
-  if ! _line_numbers "$plan" "$rec" "$root" "$row" "$cand"; then
-    _line_lock_drop "$lk"
-    _wt_refuse "numbers-unrendered row=${row} candidate=${cand} — the release numbers cannot be rendered for this landing past the release, so nothing is published: $(printf '%s\n' "$LINE_NUMBERS_SAID" | awk 'NF { printf "%s%s", s, $0; s = " · " }'); make release-note render for the plan at the candidate, then land again"
-    return 2
-  fi
-  tip="${LINE_NUMBERS:-$cand}"
-  # 5. The release check, the accepted head to the tip.
-  _wt_release_check "$root" "$plan" "$head" "$tip" "$tr" "$br" "$branch" "$row"; rc=$?
-  [ "$rc" -eq 0 ] || { _line_lock_drop "$lk"; return 2; }
+  # 5. The judgment, reused when over this head and candidate (else 2).
+  tip="${_LINE_JUDGED:-}"
+  [ "${tip%:*}" = "$head:$cand" ] || _line_judge "$plan" "$rec" "$root" "$row" "$head" "$cand" "$tr" "$br" "$branch" \
+    || { _line_lock_drop "$lk"; return 2; }
+  tip="${_LINE_JUDGED##*:}"; LINE_NUMBERS=""; [ "$tip" = "$cand" ] || LINE_NUMBERS="$tip"
   # 6. A declared red's debt, before the fast-forward (else 2).
   at="$(_line_now)"
   _line_debt_write "$rec" "$row" "$com" "$cand" "$br" "$at" || { _line_lock_drop "$lk"; return 2; }
@@ -1233,13 +1240,18 @@ _line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a
          if (index("," o ",", "," t ",") == 0) o = o (o == "" ? "" : ",") t }
     END { if (bad || o == "") exit 1; print o }'
 }
-# A Lands-on command is run as it is and judged by its exit. Its gate key is its text as booked.sh keys a command (60
-# characters), so a landing and the writer's run share one history; a suite's is its file name.
+# One key for the bar and booked.sh's history: 40 readable characters and the whole text's checksum.
+line_cmd_key() {  # <command text> -> `<first 40 characters>#<cksum>`
+  local c="${1:-}" ck sp="|"$'\n\r\t'
+  c="${c//[$sp]/ }"
+  ck="$(printf '%s' "$c" | cksum)"
+  printf '%s#%s' "${c:0:40}" "${ck%% *}"
+}
+# A command's gate key is its text's, so a landing and the writer's run share a history; a suite's is its name.
 _line_gate_key() {  # <lands_on entry> -> its gate key
   local c
   c="$(bionic_lands_cmd "${1:-}")" || { printf '%s' "${1##*/}"; return 0; }
-  c="${c//|/ }"; c="${c//$'\t'/ }"
-  printf '%s' "${c:0:60}"
+  line_cmd_key "$c"
 }
 # THE ROW'S WRITER. The launch line is the roster's row by `row=`, else by the agent cell as `name=`; it holds the debt
 # (`lands_red=`). The suites come off the row the budget wall picks for the agent's latest id, else the launch line.
@@ -1414,7 +1426,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
   lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"; _LINE_DRAIN_PLAN="$plan"
-  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""
+  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""; _LINE_JUDGED=""
   trap 'set -- "$?"; _line_carry_end; _line_drain_drop "rc$1"' EXIT
   trap 'exit 143' TERM
   _line_me
@@ -1648,7 +1660,7 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # rc ends every row left.
 _line_carry() {  # <plan> <rec> <root> <again>
   local plan="$1" rec="$2" root="$3" again="$4" head all row com cand cbase sui br tr base bbase rows
-  local top ttr suites debt c rc s said cands held=""
+  local top ttr suites debt c rc s said cands held="" rr rl ra
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under
   _line_lease_open "${_LINE_BATCH%%$'\t'*}" || return 2
   while :; do
@@ -1702,13 +1714,19 @@ LINE_ALL
     LINE_BATCH_ID="${cand:0:12}"
     [ "$_LINE_SAID" = "$rows@$cand" ] || { line_event "$plan" batch "id=$LINE_BATCH_ID" "rows=${rows}" "base=${bbase}" "commit=${cand}" \
       "tree=$(git rev-parse -q --verify "$cand^{tree}")" >/dev/null; _LINE_SAID="$rows@$cand"; }
+    # 2. The judgment, before any suite.
+    [ "${_LINE_JUDGED%:*}" = "$bbase:$cand" ] || _line_judge "$plan" "$rec" "$root" "$top" "$bbase" "$cand" "$tr" "$br" "$(_line_branch "$plan")" 2>&1 || return 2
     # 3. The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
     # named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
     _LINE_REPASS=""
     _line_drain_init
     for s in $(printf '%s\n' "$suites" | tr ',' ' '); do
       [ "$s" != none ] || break
-      ! _line_proved "$rec" "$s" "$cand" >/dev/null || continue
+      if c="$(_line_proved "$rec" "$s" "$cand" full)"; then
+        IFS=$'\t' read -r c rr rl ra <<< "$c"
+        [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$top" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
+        continue
+      fi
       # A suite the row removes is recorded `absent`.
       if _line_removed "$root" "$bbase" "$cand" "$s"; then
         _line_verdict_put "$plan" "$top" "$cand" "$s" absent - >/dev/null
@@ -2147,13 +2165,16 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
 # A green proves only when the gate admitted its run (admitted= an epoch), or it is a whole run's (kind=regression) or
 # an older line with no admitted=. Every reader of a green reads it here, so a person's word proves nothing.
 _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
-# Proved: the latest green, red or absent verdict at <commit>, of any row, is a proving green or absent.
-_line_proved() {  # <rec> <suite> <commit> -> the commit, when proved
+# Proved: the latest green, red or absent verdict at <commit> or its tree=, of any row, is a proving green or absent.
+_line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [result log admitted], when proved
+  local t
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
-  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
-    line_ev() == "verdict" && line_kv("commit") == c && line_kv("suite") == s {
-      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") ok = (v == "absent" || line_green()) }
-    END { if (!ok) exit 1; print c }' 2>/dev/null
+  t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
+  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
+    line_ev() == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s {
+      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green())
+        o = line_kv("commit") (f == "" ? "" : "\t" v "\t" line_kv("log") "\t" line_kv("admitted")) } }
+    END { if (!ok) exit 1; print o }' 2>/dev/null
 }
 
 # The logs of `none` verdicts since the entry was last published, returned or stalled: not since its latest `ready`,
@@ -2529,11 +2550,12 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
 }
 # THE VERDICT LINE: admitted= the admission instant, width= the landing's width at the start, promised= and actual=
 # the gate's promise and measure, each `-` with no run behind it; asked= and behind= on a run the drain asked room for;
-# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack.
+# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack; reused= the commit it rests on.
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
     ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \
-    ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID" "tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"}
+    ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID" "tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"} \
+    ${LINE_REUSED:+"reused=$LINE_REUSED"}
 }
 # THE PASS'S SUITES, in the order named: _LINE_DS the suite, _LINE_DP the pid (empty until started, `-` for a red
 # judged from its log), _LINE_DR result file, _LINE_DL log, _LINE_DW width, _LINE_DA and _LINE_DB its ask's first
