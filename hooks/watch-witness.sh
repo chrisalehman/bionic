@@ -2,7 +2,7 @@
 # hooks/watch-witness.sh <lib> <root> <sid> <watcher pid> <claim epoch> — started detached by hooks/watch.sh at its
 # claim, with the library it loaded. Once its watcher is gone it phones once, through lib/owed.sh, when that watcher
 # woke and no watcher claimed the record within WATCH_WITNESS_LIMIT, or when it ended with no rest. It never wakes and
-# starts nothing. BIONIC_WATCH_WITNESS_LIMIT (seconds) replaces the limit. [WALL: tests/watch.test.sh §WITNESS]
+# starts nothing. BIONIC_WATCH_WITNESS_LIMIT replaces the limit. [WALL: tests/watch.test.sh §WITNESS]
 
 set -u
 
@@ -23,7 +23,7 @@ while alive_run "$W_PID" "$W_START"; do
   sleep "$W_POLL"
 done
 
-w_phone() {  # <title> <body> -> one ask opened, sent and closed, as a notice on the run's ledger
+w_phone() {  # <title> <body> -> an ask opened, sent and closed
   local key="watch:$W_SID"
   notify_declared || return 0
   export OWED_ROOT="$W_ROOT" OWED_SID="$W_SID"
