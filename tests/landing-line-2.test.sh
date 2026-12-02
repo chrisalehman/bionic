@@ -449,4 +449,11 @@ expect_eq "(in3) the fill reads T3's tree while it stands" "integrate|.worktrees
 ( cd "$RB" && bash "$SPAWN" remove "$RB/.worktrees/T3" >/dev/null 2>&1 )
 expect_eq "(in4) …and none once it is removed, so the tick lands the row's record" "integrate|" "$(in_cell)"
 
+section "§VOID-READY: a ready beside a running whole run names it void when it moves what the run reads, and not otherwise"
+RV="$(ll_rworld)"; P="$(ll_plan "$RV")"; echo '| T9 | 4 | test | w | T1 | 9 | REQ-1 | — | — |' >> "$P"; perl -pi -e 's|T2.txt|.bionic/n|' "$P"; seal_fixture "$P"
+( cd "$RV" && . "$REPO/payload/scripts/lib/gate.sh" && gate_ask whole k; sleep 60 ) >/dev/null & VW=$!
+ll_wait_file "$BIONIC_GATE_DIR/requests/1"; vr() ( cd "$RV/.worktrees/$1" && bash "$SPAWN" ready 2>&1 | grep -c "$2" )
+expect_eq "(v1) T1, which the run reads, is told to stop-run it; T2 is told nothing" "1 0" "$(vr T1 'VOID.*stop-run') $(vr T2 VOID)"
+kill $VW; ll_kill_drain "$RV"
+
 finish
