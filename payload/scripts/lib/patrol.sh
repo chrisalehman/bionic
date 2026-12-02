@@ -448,8 +448,7 @@ WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 
 # watch_wake_line <tick print file> [<told restart>] -> one ASCII line of at most WATCH_LINE_MAX, or rc 1. Only lines
-# asking an act wake, led in `order`'s order: the leading kind with its subjects and act, then `; also` the rest; the
-# restart `told=` names is left out.
+# asking an act wake, in `order`: the lead kind with its subjects and act, then `; also` the rest; a told restart is not.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
@@ -675,8 +674,8 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, the key `<KIND>:<subjects>` written, when the line wakes
-# now: a new key, or the same past its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside.
+# watch_owed <root> <sid> <pid> <line> <interval> -> rc 0, key `<KIND>:<subjects>` written, for a new key or the same
+# past its last wake plus the interval doubled per wake, to WATCH_GAP_MAX; rc 1 inside.
 WATCH_GAP_MAX=3600
 watch_owed() {
   local k kind now g n

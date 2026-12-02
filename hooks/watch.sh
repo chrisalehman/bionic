@@ -6,12 +6,12 @@
 #
 # Each loop: the record still mine and the conversation still this process's, then one
 # `session-poker.sh tick --watch` pass, then by its code:
-#   wake    -> its line to stderr, record resting woke, exit 2; inside its gap (watch_owed) a quiet pass
+#   wake    -> its line to stderr, record resting woke, exit 2; in its gap (watch_owed), quiet
 #   wait    -> waits only on the person: record wait=person, sleep the interval, pass again
 #   quiet   -> sleep the interval, pass again
 #   refused -> record resting refused, exit 0, silent
 # A pass that wakes nothing asks doctor for a restart this session needs and wakes on it once
-# (told=). No wake leaves inside two seconds: the platform caps quicker wakes in a row.
+# (told=). No wake is under 2 s: the platform caps quick wakes.
 # BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
 # Before the platform's timeout it ends itself: an agent out, the request open (BIONIC_WATCH_PR) or
 # the person waited on wakes once; else it rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
