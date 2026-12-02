@@ -451,7 +451,7 @@ wh_start() {
 wh_live() { local r; for r in ${WH_ALL:-}; do [ "$(own_pid "${r%%:*}")" = "$r" ] && printf ' %s' "$r"; done; }
 wh_reap() {
   local r; for r in $(wh_live); do own_end -TERM "$r"; wait "${r%%:*}" 2>/dev/null; done
-  pkill -f "watch-witness.sh $(cd "$TMPROOT" && pwd -P)/" 2>/dev/null
+  pkill -f "watch-witness.sh .* $(cd "$TMPROOT" && pwd -P)/" 2>/dev/null
 }
 trap 'wh_reap; cleanup' EXIT
 # wh_wait [seconds] -> WH_RC (124 while it still runs), WH_OUT, WH_ERR

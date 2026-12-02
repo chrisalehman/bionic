@@ -64,7 +64,7 @@ watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
 
 W_BORN="$(date +%s)"
 if [ -f "$_bl_dir/watch-witness.sh" ]; then
-  nohup bash "$_bl_dir/watch-witness.sh" "$W_ROOT" "$W_SID" "$$" "$W_BORN" </dev/null >/dev/null 2>&1 &
+  nohup bash "$_bl_dir/watch-witness.sh" "$BIONIC_LIB" "$W_ROOT" "$W_SID" "$$" "$W_BORN" </dev/null >/dev/null 2>&1 &
 fi
 sleep 2 </dev/null >/dev/null 2>&1 &
 W_FLOOR=$!
