@@ -1,9 +1,7 @@
 #!/bin/bash
-# setup.sh — `/bionic:setup`: everything a machine needs for bionic, in one idempotent pass, the plugin install first
-# (a cold box adds bionic's marketplace by hand first). Facts are detect.sh's and deps.sh's, installs deps.sh's, the
-# roster checks.sh's; this script orders the steps, asks and reports. The steps, each above its function: plugin,
-# dependencies, tools, extras, environment, shell function, permission mode, working principles, notifications;
-# after the plugin, the load state and (only when there are some) duplicates. No step walks class `when-needed`.
+# setup.sh — `/bionic:setup`: everything a machine needs for bionic, in one idempotent pass, the plugin install first.
+# Facts are detect.sh's and deps.sh's, installs deps.sh's, the roster checks.sh's; this script orders the steps, each
+# named above its function, asks and reports. No step walks class `when-needed`.
 # Every mutation is gated per item on a `y` on stdin (deps.sh `_dep_consent`), run from the string the question
 # printed; no assume-yes knob, and a closed stdin declines all. A step that cannot finish appends an action line for
 # the summary (no `set -e`). A fact that needs a missing jq reads `unknown` and is never mutated on.
@@ -30,7 +28,7 @@ for _setup_lib in deps.sh detect.sh hooks.sh jit.sh env.sh markers.sh width.sh c
   fi
 done
 
-# The flags are lexed before any library loads: a refusal sources none (tests/loader.test.sh §S).
+# The flags are lexed before any library loads: a refusal sources none.
 say()    { printf '%s\n' "$*"; }
 
 # The terminal invocation, as a real path: consent comes only on stdin, so an action line asking for one names it.
@@ -80,19 +78,15 @@ fi
 . "${SETUP_LIB_DIR}/detect.sh"
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/hooks.sh"
-# env.sh: the names bionic sets (`ENV_KEYS`) are written to settings.json's `env` through env_set.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/env.sh"
-# markers.sh: the marker-block walk (env.sh soft-sources it too).
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/markers.sh"
-# checks.sh: every item id, its predicate and who repairs it; doctor reads the same rows.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/checks.sh"
 # jit.sh for `_jit_fix_line`: an action line names the same command a yes would run.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/jit.sh"
-# width.sh: doctor's column budget and truncator, shared.
 # shellcheck source=/dev/null
 . "${SETUP_LIB_DIR}/width.sh"
 
@@ -101,18 +95,17 @@ fi
 BIONIC_DEP_INDENT="   "
 
 SETUP_DEP_MARKETPLACE="${BIONIC_DEP_MARKETPLACE:-bionic}"
-# `dep_plugin_id` (deps.sh) owns the plugin id; the bare catalog above is for the per-dependency ids.
+# `dep_plugin_id` (deps.sh) owns the plugin id; the catalog above is for per-dependency ids.
 SETUP_PLUGIN_ID="$(dep_plugin_id)"
 
 # Actions accumulate in one newline-delimited string: an empty array under `set -u` is unbound on bash 3.2.
 
 SETUP_ACTIONS=""
-# What this run brought up to date without asking (the principles span): one line each, read by the summary.
+# What this run updated without asking, one line each.
 SETUP_UPDATED=""
 
-# `--only <name>` aims the one piped answer: exactly that item runs and nothing else is asked. It narrows which
-# question is asked, never whether. `_setup_item_ids` is the one roster --list prints and --only checks; a name is
-# the question's own words (`permission-mode`, `tool:git`).
+# `--only <name>` runs that item alone: it narrows which question is asked, never whether. --list prints and --only
+# checks the one roster, `_setup_item_ids`.
 
 # 1 once the user said yes to the `--all` plan: later questions find the answer given.
 SETUP_ALL=0
@@ -129,15 +122,15 @@ _setup_wants() {  # <name>
   [ -z "$SETUP_ONLY" ] || [ "$SETUP_ONLY" = "$1" ]
 }
 
-# True when a tools step should run: always in a whole pass, else only the step holding the named tool.
+# Always in a whole pass, else only for the tools step holding the named tool.
 _setup_class_wanted() {  # <class>
   [ -z "$SETUP_ONLY" ] && return 0
   case "$SETUP_ONLY" in tool:*) ;; *) return 1 ;; esac
   [ "$(dep_field "${SETUP_ONLY#tool:}" class)" = "$1" ]
 }
 
-# The `--all` plan: each item that would be asked, with what it changes, under one question, from the same roster
-# and the same `_setup_item_pending` each step asks; nothing runs that was not on it.
+# The `--all` plan: each item that would be asked and what it changes, under one question, from the roster and the
+# `_setup_item_pending` each step asks; nothing runs that was not on it.
 
 # What one item changes, in its own question's words.
 _setup_item_verb() {  # <name>
@@ -163,7 +156,6 @@ _setup_item_verb() {  # <name>
     claude-proxy)       say "add bionic's claude() shell function to $(rc_file 2>/dev/null || echo 'the shell rc')" ;;
     permission-mode)    say "set Claude Code's default permission mode to ${BIONIC_DEFAULT_PERMISSION_MODE}" ;;
     working-principles)
-      # An absent block is shown and asked about again before writing; an edited span is replaced without asking.
       case "$(principles_state)" in
         edited) say "update bionic's working principles span without asking, in $(principles_file)" ;;
         *)      say "show bionic's working principles and ask again before adding them to $(principles_file)" ;;
@@ -174,12 +166,11 @@ _setup_item_verb() {  # <name>
   return 0
 }
 
-# Whether this item would ask a question on this machine; read-only.
 _setup_item_pending() {  # <name> -> 0 when the item has something to ask about
   bionic_check_item_pending "${1:-}"
 }
 
-# The whole page. Non-zero: nothing to print, a machine with nothing left to set up.
+# The whole page; non-zero when there is nothing to print.
 _setup_print_plan() {
   local id verb prefix lines=""
   prefix="  • "
@@ -229,9 +220,8 @@ _setup_say_declined() {  # <rc> <tail sentence, already worded for "declined —
   fi
 }
 
-# An rc rewrite stages a new file under `umask 077` (lib/root.sh `bionic_new`), writes it, then gives it the target's
-# mode (`_markers_file_mode`) and renames it over the resolved target (`bionic_link_target`): a copy that may hold
-# tokens is never wider than 0600, and a symlinked rc keeps its link. remove.sh keeps the same order.
+# An rc rewrite stages a new file under `umask 077` (root.sh `bionic_new`), writes it, takes the target's mode and
+# renames it over the resolved target: a copy that may hold tokens is never wider than 0600; a symlink stays one.
 _setup_stage_tmp() {  # <prefix> -> SETUP_TMP, a new empty file beside <prefix> at 0600; the caller writes, then publishes
   local um rc
   SETUP_TMP=""
@@ -243,7 +233,6 @@ _setup_stage_tmp() {  # <prefix> -> SETUP_TMP, a new empty file beside <prefix> 
   SETUP_TMP="$BIONIC_NEW"
 }
 
-# Widen <tmp> to <file>'s mode, then rename it over <file>, the resolved target.
 _setup_publish_tmp() {  # <tmp> <file>
   local tmp="$1" file="$2" mode
   mode="$(_markers_file_mode "$file")"
@@ -277,7 +266,7 @@ setup_plugin_install() {
 }
 
 # After step 1: whether the CLI loads bionic, which the install's exit code cannot say. Asked of the CLI's listing,
-# bounded by `detect_bounded`; a timeout reads `unknown`. Printed at step 1's indentation.
+# bounded by `detect_bounded`; a timeout reads `unknown`.
 setup_load_state() {
   # Not an item: it asks and changes nothing, so it belongs to a whole pass only.
   [ -z "$SETUP_ONLY" ] || return 0
@@ -498,7 +487,6 @@ _setup_extra_why() {  # <name>
     notebooklm)      echo "a command-line client for Google NotebookLM, for research passes over sources." ;;
     context7)        echo "up-to-date documentation for libraries, fetched on demand inside a session." ;;
     '@pencil.dev/cli') echo "the Pencil design tool's command line, for turning design files into code." ;;
-    # Each names the work it unblocks.
     '@playwright/cli') echo "the browser driver bionic's verification route uses; without it, browser checks are skipped rather than run." ;;
     chrome-devtools) echo "the deep-inspection browser server (Lighthouse, traces, profiling) the verification route escalates to." ;;
     playwright-chromium) echo "the headless Chromium build the diagram renderer drives; without it, diagrams cannot be rendered." ;;
@@ -562,12 +550,11 @@ setup_environment() {
       return 0
     fi
   done
-  # A value written now reaches the next session, and the result line says so.
   item "$SETUP_OK" "environment" "set — takes effect in a new session"
   return 0
 }
 
-# What each name is for, in the user's words: env.sh owns the values, this file the prose a person reads.
+# What each name is for, in the user's words; env.sh owns the values.
 _setup_env_why() {  # <key>
   case "${1:-}" in
     CLAUDE_CODE_ENABLE_TODO_TOOLS)        echo "the task list a plan's steps are tracked in" ;;
@@ -606,7 +593,7 @@ setup_claude_proxy() {
     missing="${missing}${missing:+ }${item_name}"
   done
 
-  # One line, as step 5's gates are. A changed block has said its own line.
+  # A changed block has said its own line.
   [ -n "$missing" ] || { [ -n "$changed" ] || item "$SETUP_OK" "claude() function" "already in ${rc} — nothing to do"; return 0; }  # idempotence guard: rc item
 
   say "   ${rc} does not carry bionic's claude() shell function:"
@@ -633,7 +620,6 @@ setup_claude_proxy() {
     esac
     return 0
   done
-  # An rc is read when a shell starts: the function is in the next terminal.
   item "$SETUP_OK" "claude() function" "added to ${rc} — takes effect in a new shell"
   return 0
 }
@@ -680,7 +666,7 @@ _setup_say_not_a_file() {  # <item label> <path>
   case "$SETUP_ACTIONS" in *"$fix"*) ;; *) action "$fix" ;; esac
 }
 
-# What each rc item is for, in the user's words: env.sh owns the line, this file the prose.
+# What each rc item is for, in the user's words; env.sh owns the line.
 _setup_rc_why() {  # <item>
   case "${1:-}" in
     # Printed with no truncator: each line keeps under the column budget by its length.
@@ -854,7 +840,6 @@ setup_summary() {
   # The restart note comes first, only when this run needs one; it is not an action line.
   [ "${SETUP_PLUGIN_CHANGED:-}" = "yes" ] && \
     say "   newly installed plugins take effect after /reload-plugins or a new session."
-  # What this run updated without asking, one line each.
   if [ -n "$SETUP_UPDATED" ]; then
     local u
     while IFS= read -r u; do
@@ -895,7 +880,6 @@ if [ -n "$SETUP_ONLY" ]; then
   fi
 fi
 
-# The header says which mode this is: one question over the whole list, or one per item.
 if [ "$setup_all" = "1" ]; then
   say "bionic setup"
 else
