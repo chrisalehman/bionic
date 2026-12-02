@@ -117,8 +117,8 @@ expect_eq "2e: the printed line names the open sibling (why nothing moved)" \
   "yes" "$(contains "$OUT2" "wave-02.plan.md")"
 
 rm -f "$P2/.bionic/docs/plans/epic-02/wave-02.plan.md"
-call_archive "$P2" "$P2/.bionic/docs/plans/epic-02" >/dev/null 2>&1
-expect_eq "2f: the paired positive — remove the open sibling, the same call now moves it" \
+call_archive "$P2" "$P2/.bionic/docs/plans/epic-02/wave-01.plan.md" >/dev/null 2>&1
+expect_eq "2f: the paired positive — remove the open sibling, and the plan given moves its folder" \
   "no" "$([ -e "$P2/.bionic/docs/plans/epic-02" ] && echo yes || echo no)"
 
 section "3 — AC-C.3: an occupied destination slot refuses, source untouched"
@@ -250,5 +250,24 @@ expect_eq "4c: …no plans/ tree created under the archive" \
   "no" "$([ -e "$HOME/bionic-archive/p4/.bionic" ] && echo yes || echo no)"
 expect_eq "4d: the printed line names THIS project's own root" "yes" "$(contains "$OUT4" "$P4")"
 expect_eq "4e: …and the recorded, colliding one" "yes" "$(contains "$OUT4" "some-other-p4")"
+
+section "flat — a flat plan is archived by its own name; its record stays, read through the origin"
+
+PF="$(new_project pflat)"; DF="$PF/.bionic/docs"
+fixture_plan "$DF/plans/s-flat.plan.md" 9 yes
+fixture_plan "$DF/plans/s-open.plan.md" 4
+mkdir -p "$DF/adrs/s-flat" && printf 'an adr\n' > "$DF/adrs/s-flat/adr-1.md"
+export HOME="$SANDBOX/home-pflat"; mkdir -p "$HOME"
+OUTF="$(call_archive "$PF" "$DF/plans/s-open.plan.md")"; RCO=$?
+expect_eq "f1: an open flat plan is skipped: rc 0, in place, the line naming it" "0|yes|yes" \
+  "$RCO|$([ -f "$DF/plans/s-open.plan.md" ] && echo yes)|$(contains "$OUTF" "open run")"
+# The close's archive act, read out of close-out.sh, run with the plan and its folder as the close sets them.
+( cd "$PF" && PLAN="$DF/plans/s-flat.plan.md" bash -c '. "$1/lib/archive.sh" || exit 9; PLANS_DIR="${PLAN%/*}"; say() { :; }
+  _co_refuse() { exit 2; }; eval "$(awk "index(\$0, \"act_archive() {\") == 1 { p = 1 } p { print } p && /^}/ { exit }" "$1/close-out.sh")"
+  act_archive' _ "$REPO_ROOT/payload/scripts" ) >/dev/null 2>&1; RCF=$?
+AF="$HOME/bionic-archive/pflat/.bionic/docs"
+expect_eq "f2: the close's act on a closed one moves it by its name with its adrs, the sibling and its record left: rc 0" "0|no|yes|yes|yes|yes" \
+  "$RCF|$([ -e "$DF/plans/s-flat.plan.md" ] && echo yes || echo no)|$([ -f "$AF/plans/s-flat.plan.md" ] && echo yes)|$([ -f "$AF/adrs/s-flat/adr-1.md" ] && echo yes)|$([ -f "$DF/plans/s-open.plan.md" ] && echo yes)|$([ -f "$DF/record/s-flat/run.log" ] && echo yes)"
+expect_eq "f3: …and the archived flat plan reads its log through the origin" "n=9 state=delivered" "$(step_of "$AF/plans/s-flat.plan.md")"
 
 finish
