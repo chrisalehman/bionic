@@ -315,7 +315,8 @@ owed_answer_of() {
 
 # ask_waits_on <key> [<plan> <root>] -> `user` or `event <what>`. A carry waits on the release card, a delivery on
 # the close-out, a held merge on its open waivers' events (the user while one is unanswered), a waiver answered no on
-# its review's re-run, a finding answered carry on its event, else the release card; anything else on the user.
+# its review's re-run, else on the open rows born of its review's findings, a finding answered carry on its event,
+# else the release card; anything else on the user.
 ask_waits_on() {
   local key ans word ev
   key="$(owed_key "${1:-}")"
@@ -331,9 +332,25 @@ ask_waits_on() {
   case "$key|$word" in
     waive:*\|no) printf 'event %s\n' "${ev:-review ${key#waive:} re-run}" ;;
     finding:*\|carry) printf 'event %s\n' "${ev:-release card}" ;;
+    waive:*) _owed_fix_rows "${key#waive:}" "${2:-}" ;;
     *) printf 'user\n' ;;
   esac
   return 0
+}
+
+_owed_fix_rows() {  # <question> [<plan>] -> `event fix row <ids>` while a row born of a finding of its reviews is open
+  local plan="${2:-}" rows=""
+  [ -n "$plan" ] || { _owed_at && plan="$_OWED_P"; }
+  if [ -f "$plan" ] && bionic_need proof.sh proof_lines && bionic_need units.sh units_born_findings; then
+    rows="$({ proof_lines "$plan" 2>/dev/null | awk -v q="$1" "$(proof_awk)"'
+        proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q { print PROOF_EVIDENCE }'
+      printf '\034\n'; units_born_findings "$plan" 2>/dev/null; } | awk -F'\t' '
+      $0 == "\034" { b = 1; next }
+      !b { R[$0] = 1; next }
+      { r = $3; sub(/#[0-9]+$/, "", r) }
+      (r in R) && $2 != "" && $2 != "landed" && $2 != "dropped" && !s[$1]++ { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+  fi
+  if [ -n "$rows" ]; then printf 'event fix row %s\n' "$rows"; else printf 'user\n'; fi
 }
 
 _owed_hold_waits() {  # [<plan> <root>] -> what hold:merge waits on: the open waivers' events, or user
@@ -352,8 +369,9 @@ owed_unsent() {
   owed_list | awk -F'\t' -v p="${1:-}" '$2 == "-" && index($1, p) == 1 { print $1 }'
 }
 
-# owed_send [<key prefix>] -> rc 0, silent: each open unsent ask marked sent, then sent, so a caller killed mid-send
-# never sends twice; a failed send unmarks it and stops, one attempt a turn. No channel: the store is not read.
+# owed_send [<key prefix>] -> rc 0, silent: each open unsent ask that waits on the person marked sent, then sent, so
+# a caller killed mid-send never sends twice; a failed send unmarks it and stops, one attempt a turn. No channel: the
+# store is not read.
 owed_send() { _owed_push "${1:-}" ""; }
 
 # The repeat: a held ask is sent again at the gaps of `notify-repeat:` (the last repeating) from the round's `at=`
@@ -363,7 +381,7 @@ OWED_HIGH_AFTER=3600
 OWED_URGENT_AFTER=7200
 
 # owed_resend <asks> -> owed_send's loop over the sitrep's ask lines (key TAB holds TAB title TAB raised TAB waits)
-# that wait on the person and are due.
+# that wait on the person and are due; one sent that holds nothing is not due again.
 owed_resend() { [ -z "${1:-}" ] || _owed_push "" "$1"; }
 
 _owed_gaps() {  # <words> -> _OWED_GAPS, the seconds of each word; rc 1 when one is no duration
@@ -382,16 +400,21 @@ _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <as
     bionic_need observe.sh parse_seconds && bionic_need roots.sh config_value || return 0
     _owed_gaps "$(config_value "$_OWED_R" notify-repeat "$OWED_REPEAT_DEFAULT")" || _owed_gaps "$OWED_REPEAT_DEFAULT" || return 0
     now="$(time_now)"
+  else
+    # A named kind is sent as its caller asks: `delivered:` is news, and waits on no one.
+    asks="$(owed_unsent "$1" | while IFS= read -r key; do
+      { [ -n "$1" ] || [ "$(ask_waits_on "$key")" = user ]; } && printf '%s\t-\t-\t-\tuser\n' "$key"; done)"
+    [ -n "$asks" ] || return 0
   fi
-  due="$({ printf '%s\n\034\n' "$asks"; _owed_lines; } | OWED_GAPS="$_OWED_GAPS" OWED_NOW="$now" OWED_PREFIX="$1" \
+  due="$({ printf '%s\n\034\n' "$asks"; _owed_lines; } | OWED_GAPS="$_OWED_GAPS" OWED_NOW="$now" \
     awk -F'|' "$_READER_AWK$_TIME_ISO_AWK"'
     function nz(v) { return v == "" ? "-" : v }
     BEGIN { OFS = "\t"; n = split(ENVIRON["OWED_GAPS"], g, " "); now = ENVIRON["OWED_NOW"] + 0 }
     !rd { if ($0 == "\034") rd = 1; else if (split($0, a, "\t") >= 5 && a[5] == "user") H[a[1]] = a[2]; next }
     line_kv("state") != "open" { next }
     { k = line_kv("key"); se = line_kv("sent"); o = iso2epoch(line_kv("at")); if (o < 0) o = now }
-    !n && (se != "-" || index(k, ENVIRON["OWED_PREFIX"]) != 1) { next }
-    n && !(k in H) { next }
+    !(k in H) || (!n && se != "-") { next }
+    n && se != "-" && (H[k] == "" || H[k] == "-" || H[k] == "nothing") { next }
     n && se != "-" && (s = iso2epoch(se)) >= 0 {
       for (j = 1; j < n && (off += g[j]) <= s - o; j++) ;
       off = 0; if (now < s + g[j]) next }
@@ -401,7 +424,7 @@ _owed_push() {  # <key prefix> <asks or empty> -> owed_send's sends, or with <as
     [ "$title" != - ] || title=""; [ "$prompt" != - ] || prompt=""
     _owed_act "$_OWED_F" - "$key" "$r" "sent=$(owed_now)" || continue
     pri=""; body="$prompt"
-    if [ -n "$asks" ]; then
+    if [ -n "$2" ]; then
       [ "$age" -lt "$OWED_HIGH_AFTER" ] || pri=high
       [ "$age" -lt "$OWED_URGENT_AFTER" ] || pri=urgent
       body="$prompt (held $(fmt_age "$age"); holds $holds)"
