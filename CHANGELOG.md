@@ -38,15 +38,15 @@ person ruled both fixed in this release too (D51). Read a third time at `0416498
 the auditor's second read there passed with 59 of 59 confirmed and no findings. The critic's third and fourth passes
 drove the rebuild and the two ends; what they required was fixed before it landed.
 
-**The four numbers the release steers by** (D3). Each is read at `0416498b`, the head after the last code landed, from
-the run's log by `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands
-with its number.
+**The four numbers the release steers by** (D3). Each is read at `05822220`, the head after the last change landed,
+from the run's log by `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss
+lands with its number.
 
 | target | measured | verdict |
 |---|---|---|
 | one stop on the unattended half | 12 | missed by 11 |
-| median ready to landed under 15 minutes | 15.1 min over 61 landings (p75 42.3, widest T69 at 137.3) | missed by 0.1 min |
-| the planned whole runs, and at most one unplanned | 5 of 5 planned, 0 unplanned, 0 without a result | met as counted; the last ended with one red case that waits on a clock |
+| median ready to landed under 15 minutes | 16.1 min over 62 landings (p75 41.5, widest T69 at 137.3) | missed by 1.1 min |
+| the planned whole runs, and at most one unplanned | 5 of 5 planned, 0 unplanned, 0 without a result | met as counted; the last ended with one red case, since fixed |
 | no row ready with room and nothing started | not measured: the log holds no room event | not measured |
 
 - **The stops.** All twelve are decisions put to the person after the plan was approved. The room for the tests was
@@ -55,10 +55,10 @@ with its number.
   reviews refuted was put four times (D50). The person answered the third with a question, what the most elegant design
   from first principles would be, and ruled on the fourth: rebuild what is owed, and fix the card and the test, in this
   release. The two ends the criteria's third read found were put once (D51).
-- **The median.** It missed by 0.1 minutes; it stood at 14.3 to 14.8 minutes until the last fixes landed. The widest
-  row, the rebuild of what is owed at 137.3 minutes from ready to landed, was returned once by the landing line and
-  corrected twice on review before it landed. The next, 106.7 minutes, waited on the release check's refusal of a log
-  type the judge did not yet rule.
+- **The median.** It missed by 1.1 minutes. It stood at 14.3 to 14.8 minutes until the last fixes landed, each slower
+  than that. The widest row, the rebuild of what is owed at 137.3 minutes from ready to landed, was returned once by
+  the landing line and corrected twice on review before it landed. The next, 106.7 minutes, waited on the release
+  check's refusal of a log type the judge did not yet rule.
 - **The whole runs.** Seven were started. The first after the cuts ended when the head moved under it, and left no
   log. Its second run found two suites red. The run after the build was then run twice at the same head, once as its
   row and once as the regression proof, about 22 minutes spent twice. The run after the fixes was green. The run after
@@ -67,25 +67,26 @@ with its number.
   `Gating: 79 passed, 1 failed` at `0416498b`: one case of the worktree suite sleeps three seconds and expects a
   background landing to have made two candidates by then, and found one. No landing code changed since that suite was
   green in the run before, and the run took 3,097 s on a machine slowed by its virus scanner. It is recorded as a run
-  with one red case, not as a green one.
+  with one red case, not as a green one. That case waited on a clock; it now waits on the landing's first candidate,
+  and the landing of that fix ran the suite green.
 - **The room.** This release's tick writes a room event, and the situation report counts narrow minutes from it. The
   installed 2.5.0 drove this run and writes none, so the number cannot be read for this release. The nearest figure is
   394 minutes ready and unstarted, which does not ask whether there was room.
 
-**The sizes.** Read at `0416498b`, the head after the last code landed; this entry's own row adds no counted text.
+**The sizes.** Read at `05822220`, the head after the last change landed; this entry's own row adds no counted text.
 Before is `v2.5.0` (`83a87350`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
 executable comment tools`: `2626912 2608145 1921298 686847 0` before, `2626902 2548781 1877570 671211 0` at the
-removal's last landing (`dbbb2247`), and `2659857 2582914 1904129 678785 23356` at `0416498b`.
+removal's last landing (`dbbb2247`), and `2659905 2582914 1904129 678785 23356` at `05822220`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
 | executable code | 1,921,298 | 1,904,129 | at most 1,901,653 once the removal lands; no larger than before at the end | −17,169; met both: 1,877,570 after the removal, −43,728 |
-| tests | 2,626,912 | 2,659,857 | 2,626,912 plus the 33,000 the person approved | +32,945, 55 under the ceiling |
+| tests | 2,626,912 | 2,659,905 | 2,626,912 plus the 33,000 the person approved | +32,993, 7 under the ceiling |
 | workshop (`tools/`) | 0 | 23,356 | 0 plus the 23,356 the plan states for the move | +23,356, at the ceiling |
 | comments | 686,847 (0.357 of executable) | 678,785 (0.356 of executable) | a third of executable, 634,709 | −8,062; missed by 44,076 |
 | the whole run | 1,155 s, 76 suites | 3,097 s, 80 suites, at `0416498b`, one red case | none in this release | +1,942 s |
 
-The tests grew by 32,945 characters even after 23,540 moved out to the workshop, so the proof grew by about 56,500. The
+The tests grew by 32,993 characters even after 23,540 moved out to the workshop, so the proof grew by about 56,500. The
 plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates.
 The person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
 (D49), and with the rebuild 3,000 over the first 30,000 in all (D50). The executable code fell after the removal, then
@@ -197,10 +198,10 @@ in flight.
 
 ### The landing numbers
 
-`landing-report --rows` at 0416498b158168f81a1af91fd3000e0c8dfd1c85 on 2026-12-03T09:04:39Z:
+`landing-report --rows` at 058222207d8a4de09833b026ad167f5865c77641 on 2026-12-03T10:15:37Z:
 
 ```
-landings: queue=61 hand=0 git=0 · ready-to-landed median=15.1m p75=42.3m max=137.3m · runs: green=191 red=2 none=0 discarded=0 red-then-green=0 run=514 absent=0 reused=0 · waited median=164s · killed=0
+landings: queue=62 hand=0 git=0 · ready-to-landed median=16.1m p75=41.5m max=137.3m · runs: green=192 red=2 none=0 discarded=0 red-then-green=0 run=520 absent=0 reused=0 · waited median=153s · killed=0
 T1 queue ready=2026-12-02T00:32:15Z landed=2026-12-02T00:33:13Z minutes=1.0 runs=2 line=0.0 build=0.0 suites=0.7 rework=0.0 publish=0.2 nodrain=0.0 gate=0.0 width=7
   loader.test.sh green promised=4s actual=3s ratio=0.75
   doctor-walls.test.sh green promised=51s actual=39s ratio=0.76
@@ -455,6 +456,8 @@ T75 queue ready=2026-12-03T07:43:45Z landed=2026-12-03T08:06:34Z minutes=22.8 ru
   engage.test.sh green promised=25s actual=76s ratio=3.04
   session-poker-4.test.sh green promised=372s actual=753s ratio=2.02
   stop.test.sh green promised=515s actual=449s ratio=0.87
+T77 queue ready=2026-12-03T09:55:08Z landed=2026-12-03T10:12:55Z minutes=17.8 runs=1 line=0.1 build=0.2 suites=15.5 rework=0.0 publish=2.0 nodrain=0.0 gate=0.1 width=7
+  worktree.test.sh green promised=1163s actual=922s ratio=0.79
 ```
 
 ## 2.5.0 — 2026-12-01
