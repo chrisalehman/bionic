@@ -498,22 +498,18 @@ tick_landed() {
   tick_told "$(line_lines "$LT_REC" | /usr/bin/grep -F "|ev=published|row=$1|" | tail -1)"
 }
 
-# tick_close_account -> close-out's account as the merge look writes it, relative to the project root
-tick_close_account() {
-  local sid
-  sid="$(printf '%s' "${CLAUDE_CODE_SESSION_ID:-}" | LC_ALL=C tr -cd 'A-Za-z0-9_-' | cut -c1-8)"
-  printf '.bionic/tmp/close-%s.out' "${sid:-session}"
-}
 # tick_delivered <root> -> DELIVERED owed, to a session no run engages, while the account the closing pass left reads
 # delivered and the session's told file holds no line for that delivery; the session's own tick alone writes it.
 tick_delivered() {
-  local rel d k t="$1/.bionic/tmp/line-told-$SESSION_ID.state"
-  rel="$(tick_close_account)"
+  local rel d k
+  rel="$(close_account "$SESSION_ID")"
   d="$(/usr/bin/grep -m1 '^step9: delivered: ' "$1/$rel" 2>/dev/null)" && k="delivered/v1|$d" || return 0
-  ! /usr/bin/grep -qxF "$k" "$t" 2>/dev/null || return 0
-  tick_owe DELIVERED "" "merged; close-out closed the run: do the acts in $rel" "DELIVERED — ${d#step9: }: do the acts in $rel"
-  [ -n "${BIONIC_WATCH_FACTS:-}" ] || TICK_MARKS=1 LT_TOLD="$t" tick_told "$k"
+  ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || return 0
+  tick_owe DELIVERED "" "$(tick_delivered_act "$rel")" "DELIVERED — ${d#step9: }: do the acts in $rel"
+  [ -n "${BIONIC_WATCH_FACTS:-}" ] || TICK_MARKS=1 tick_told "$k"
 }
+# tick_delivered_act <account> -> DELIVERED's act, ended by the session's own tick telling it
+tick_delivered_act() { printf 'merged: do the acts in %s, then session-poker.sh tick' "$1"; }
 
 # tick_point_land <row> <proof line> -> lands the point's row at the working head on its run's proof (lib/line.sh);
 # prints what it landed on, rc 0, or why not, rc 1.
@@ -796,6 +792,8 @@ tick_watch_facts() {  # <file>
 
     # A session that never invoked /bionic:canonical-sdlc is decided nothing about: one line, exit 0.
     # [WALL: tests/session-poker.test.sh]
+    # The told file, read by a session no run engages (DELIVERED) and by an engaged one (the line's events).
+    LT_TOLD="$(project_root "$PWD")/.bionic/tmp/line-told-${SESSION_ID}.state"
     if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
       tick_delivered "$(project_root "$PWD")"
       say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
@@ -1085,7 +1083,6 @@ tick_watch_facts() {  # <file>
 }RUNNING $TR_NAME $RUN_ID"
       done
     fi
-    LT_TOLD="$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state"
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
@@ -2187,7 +2184,7 @@ EOF
     [ -d "$root" ] && [ -f "$plan" ] || return 0
     bionic_need line.sh line_merge_seen || return 0
     seen="$(line_merge_seen "$plan" "$root" --fetch 2>/dev/null)" || return 0
-    rel="$(tick_close_account)"; acct="$root/$rel"
+    rel="$(close_account "${CLAUDE_CODE_SESSION_ID:-}")"; acct="$root/$rel"
     watch_rows_out "$plan" "$seen" "$acct" "$3" && return 0
     tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-close.XXXXXX" 2>/dev/null)" || return 0
     ( cd "$root" && bash "$BIONIC_LIB/../close-out.sh" "$plan" run ) > "$tmp" 2>&1 < /dev/null
@@ -2201,7 +2198,7 @@ EOF
     if [ -d "$root/.bionic/tmp" ] && [ ! -L "$root/.bionic/tmp" ] && [ ! -L "$acct" ]; then cat "$tmp" > "$acct" 2>/dev/null; fi
     rm -f "$tmp"
     if [ "$co" -eq 0 ]; then
-      watch_owe "$3" DELIVERED "" "merged; close-out closed the run: do the acts in $rel"
+      watch_owe "$3" DELIVERED "" "$(tick_delivered_act "$rel")"
     else
       watch_owe "$3" MERGED "" "close-out held (exit $co): mend what $rel names"
     fi

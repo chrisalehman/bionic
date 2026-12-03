@@ -63,7 +63,7 @@ W_ROOT="$(project_root "$PWD")"
 W_ROOT="$(cd "$W_ROOT" 2>/dev/null && pwd -P)" || exit 0
 # A session no run engages is watched only for the DELIVERED its closing pass's account may still owe (the tick's
 # NOT-ENGAGED branch), and rests at the first pass that owes nothing.
-engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/.bionic/tmp/close-${W_SID:0:8}.out" ] || exit 0
+engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ] || exit 0
 [ -d "$W_ROOT/.bionic/tmp" ] && [ ! -L "$W_ROOT/.bionic/tmp" ] || exit 0
 
 watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0

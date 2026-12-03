@@ -399,7 +399,7 @@ expect_eq "MG-3 …and the run reads delivered" "n=9 state=delivered" "$(prr_log
 expect_eq "MG-4 …origin/main is the remote's main, the local main where it was" "$MG_TIP|$MG_MAIN" "$(prr_origin)|$(prr_main)"
 expect_eq "MG-5 …the line names the account close-out wrote, which says the run was delivered" "yes|yes" \
   "$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -qF ".bionic/tmp/close-${WORLD_SID:0:8}.out" && echo yes)|$(prr_close_out | /usr/bin/grep -q '^step9: delivered: ' && echo yes)"
-mg_hook() { door_run "$R" env HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" bash -c \
+mg_hook() { door_run "$R" env HOME="${R%/project}/home" bash -c \
   'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"; }
 mg_hook; MG_D="$(grep -c '^bionic watch: DELIVERED' <<< "$DOOR_OUT")|${DOOR_OUT##*$'\n'}"
 door_run "$R" bash "$DOOR_POKER" tick; MG_D="$MG_D|$(grep -c '^poker: DELIVERED' <<< "$DOOR_OUT")"; mg_hook

@@ -346,6 +346,14 @@ engaged_session() {
   [ -f "$f" ]
 }
 
+# close_account <sid> -> the account a watcher's closing pass leaves, relative to the root: what a session no run
+# engages is still owed (hooks/poker/tick.sh tick_delivered), and what lets hooks/watch.sh start for it.
+close_account() {
+  local sid
+  sid="$(printf '%s' "${1:-}" | LC_ALL=C tr -cd 'A-Za-z0-9_-' | cut -c1-8)"
+  printf '.bionic/tmp/close-%s.out' "${sid:-session}"
+}
+
 # session_binding <root> <sid> -> the plan the binding record names, or `none`; rc 1, silent, when none stands.
 session_binding() {
   engaged_marker_path "$1" "$2" >/dev/null || return 1
