@@ -34,14 +34,15 @@ and found nothing left to fix in this release. Some owed facts are still read wi
 for, and those cases are listed under Known limits.
 <!-- T45 GAP: the criteria read again after the rebuild, and AC-14.2 as read at the release head. -->
 
-**The four numbers the release steers by** (D3). Provisional: each is read at `b025dde4`, before the rebuild lands, and
-is read again at the settled head. They come from the run's log, by `landing-report --scorecard` and `landing-report`,
-the third by this release's tree only. A miss lands with its number.
+**The four numbers the release steers by** (D3). Each is read at `caa9bf42`, the head after the rebuild landed.
+The rows still to land move the median and the whole runs, and both are read again at the end. They come from the
+run's log, by `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands
+with its number.
 
 | target | measured | verdict |
 |---|---|---|
 | one stop on the unattended half | 11 | missed by 10 |
-| median ready to landed under 15 minutes | 14.3 min over 58 landings (p75 41.5, widest T23 at 106.7) | met, by 0.7 min |
+| median ready to landed under 15 minutes | 14.5 min over 59 landings (p75 42.8, widest T69 at 137.3) | met, by 0.5 min |
 | the planned whole runs, and at most one unplanned | 3 of 4 planned, 0 unplanned, 0 without a result | the run after the rebuild is still to come |
 | no row ready with room and nothing started | not measured: the log holds no room event | not measured |
 
@@ -51,8 +52,9 @@ the third by this release's tree only. A miss lands with its number.
   reviews refuted was put four times (D50). The person answered the third with a question, what the most elegant design
   from first principles would be, and ruled on the fourth: rebuild what is owed, and fix the card and the test, in this
   release.
-- **The median.** It met its target by 0.7 minutes. The widest row, 106.7 minutes from ready to landed, waited on the
-  release check's refusal of a log type the judge did not yet rule.
+- **The median.** It met its target by 0.5 minutes. The widest row, the rebuild of what is owed at 137.3 minutes from
+  ready to landed, was returned once by the landing line and corrected twice on review before it landed. The next,
+  106.7 minutes, waited on the release check's refusal of a log type the judge did not yet rule.
 - **The whole runs.** The scorecard counts three planned rows answered, each once; the fourth, after the rebuild, is
   still to run. Five whole runs were started. The first after the cuts ended when the head moved under it, and left no
   log. Its second run found two suites red. The run after the build was then run twice at the same head, once as its
@@ -61,24 +63,24 @@ the third by this release's tree only. A miss lands with its number.
   installed 2.5.0 drove this run and writes none, so the number cannot be read for this release. The nearest figure is
   394 minutes ready and unstarted, which does not ask whether there was room.
 
-**The sizes.** Provisional, read at `b025dde4` before the rebuild lands. Before is `v2.5.0` (`83a87350`), counted by
-`bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment tools`: `2626912 2608145
-1921298 686847 0` before, `2626902 2548781 1877570 671211 0` at the removal's last landing (`dbbb2247`), and `2658551
-2580999 1902648 678351 23356` at `b025dde4`.
+**The sizes.** Read at `caa9bf42`, the head after the rebuild landed; this entry's own row adds no counted
+text. Before is `v2.5.0` (`83a87350`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints
+`tests code executable comment tools`: `2626912 2608145 1921298 686847 0` before, `2626902 2548781 1877570 671211 0`
+at the removal's last landing (`dbbb2247`), and `2658551 2580567 1902487 678080 23356` at `caa9bf42`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| executable code | 1,921,298 | 1,902,648 | at most 1,901,653 once the removal lands; no larger than before at the end | −18,650; met both: 1,877,570 after the removal, −43,728 |
+| executable code | 1,921,298 | 1,902,487 | at most 1,901,653 once the removal lands; no larger than before at the end | −18,811; met both: 1,877,570 after the removal, −43,728 |
 | tests | 2,626,912 | 2,658,551 | 2,626,912 plus the 33,000 the person approved | +31,639, 1,361 under the ceiling |
 | workshop (`tools/`) | 0 | 23,356 | 0 plus the 23,356 the plan states for the move | +23,356, at the ceiling |
-| comments | 686,847 (0.357 of executable) | 678,351 (0.357 of executable) | a third of executable, 634,216 | −8,496; missed by 44,135 |
+| comments | 686,847 (0.357 of executable) | 678,080 (0.356 of executable) | a third of executable, 634,162 | −8,767; missed by 43,918 |
 | the whole run | 1,155 s, 76 suites | 1,464 s, 80 suites, at `14890f45` | none in this release | +309 s |
 
 The tests grew by 31,639 characters even after 23,540 moved out to the workshop, so the proof grew by about 55,200. The
 plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates.
 The person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
 (D49), and with the rebuild 3,000 over the first 30,000 in all (D50). The executable code fell after the removal, then
-grew back by 25,078 as the rows landed, and stands 18,650 under 2.5.0 with no room named. The whole run was not a target
+grew back by 24,917 as the rows landed, and ends 18,811 under 2.5.0 with no room named. The whole run was not a target
 of this release. The last one read is slower than 2.5.0's at its settled head, on four more suites; the run after the
 rebuild is read at the settled head.
 
