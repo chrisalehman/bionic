@@ -198,6 +198,21 @@ Known limits keeps the written section whole and adds only the deferred sentence
 checks owed before it, each as run with its result or not run. The turn end's ledger leaves out a whole-run row whose run is
 in flight.
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at 6bd4d8ab by T44, 2026-12-02T13:44:41Z (`critic-adversarial.md`)
+- structure review, whole: flag at 6bd4d8ab by T44, 2026-12-02T13:44:57Z (`critic-structure.md`)
+- adversarial review, piece: fail at 14890f45 by T44-r2, 2026-12-02T18:31:55Z (`critic-adversarial-r2.md`)
+- structure review, piece: fail at 14890f45 by T44-r2, 2026-12-02T18:32:14Z (`critic-structure-r2.md`)
+- evidence review, whole: flag at 14890f45 by T43, 2026-12-02T18:56:47Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at 5edeb2d4 by T44-r3, 2026-12-03T02:16:53Z (`critic-adversarial-r3.md`)
+- structure review, piece: flag at 5edeb2d4 by T44-r3, 2026-12-03T02:17:28Z (`critic-structure-r3.md`)
+- adversarial review, piece: flag at 9ffdfb36 by T44-r3, 2026-12-03T08:08:55Z (`critic-adversarial-r4.md`)
+- structure review, piece: flag at 9ffdfb36 by T44-r3, 2026-12-03T08:09:56Z (`critic-structure-r4.md`)
+- evidence review, piece: pass at 0416498b by T43, 2026-12-03T09:05:43Z (`auditor-evidence-r2.md`)
+
 ### Known limits
 
 - The witness phones that the loop is gone when a watcher is ended by a signal, even one that wrote its rest first, so a deliberate stop of a session can send a false alarm.
