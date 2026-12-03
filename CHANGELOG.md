@@ -25,67 +25,67 @@ what the person approves on the plan.
 It is not finished. The witness phones a false alarm when a watcher is ended by a signal, and when a woken turn runs
 longer than ten minutes. The loop was walked live only through turns that died, never through one that succeeded. This
 run was driven by the installed 2.5.0, so the new loop, its rebuild and the new landing line are proved by their suites
-and a walk, not by the run that built them. Of the 59 criteria, the auditor confirmed 54 at `14890f45`, refuted 3
-(AC-1.1, AC-2.2 and AC-18.1) and could not verify 2 (AC-11.1 and AC-14.2). The person ruled that the refuted ones and
-the unproved ready are built in this release, not waived (D50). For the first two, what is owed is now read from the
-run's state. The plan card now sets its peak width against the machine's room. A case now proves that a row made ready
-beside a whole run is told the run will be void; the code was already right. The critic's third pass drove the rebuild
-and found nothing it required fixed in this release. The criteria read again after it found two acts still ended by the
-wrong fact: an agent started without its checks was read from the agent panel, and a delivery was owed only on the pass
-that closed the run. The person ruled both fixed in this release (D51). Some owed facts are still read wider or
-narrower than the act they stand for, and those cases are listed under Known limits.
-<!-- T45 GAP: the two ends of D51 are drafted from the plan before they land; check them against the code. -->
-<!-- T45 GAP: the criteria read again after the rebuild, and AC-14.2 as read at the release head. -->
+and a walk, not by the run that built them. Some owed facts are still read wider or narrower than the act they stand
+for; those cases are listed under Known limits.
 
-**The four numbers the release steers by** (D3). Each is read at `caa9bf42`, the head after the rebuild landed.
-The rows still to land move the median and the whole runs, and both are read again at the end. They come from the
-run's log, by `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands
+Of the 59 criteria, the auditor confirmed 54 at `14890f45`, refuted 3 (AC-1.1, AC-2.2 and AC-18.1) and could not verify
+2 (AC-11.1 and AC-14.2). The person ruled that the refuted ones and the unproved ready are built in this release, not
+waived (D50). What is owed is now read from the run's state. The plan card now sets its peak width against the
+machine's room. A case now proves that a row made ready beside a whole run is told the run will be void; the code was
+already right. The criteria read again after the rebuild found two acts still ended by the wrong fact: an agent started
+without its checks was read from the agent panel, and a delivery was owed only on the pass that closed the run. The
+person ruled both fixed in this release too (D51). Read a third time at `0416498b`, all 59 criteria are confirmed. The
+critic's third and fourth passes drove the rebuild and the two ends; what they required was fixed before it landed.
+
+**The four numbers the release steers by** (D3). Each is read at `0416498b`, the head after the last code landed, from
+the run's log by `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands
 with its number.
 
 | target | measured | verdict |
 |---|---|---|
-| one stop on the unattended half | 11 | missed by 10 |
-| median ready to landed under 15 minutes | 14.5 min over 59 landings (p75 42.8, widest T69 at 137.3) | met, by 0.5 min |
-| the planned whole runs, and at most one unplanned | 3 of 4 planned, 0 unplanned, 0 without a result | the run after the rebuild is still to come |
+| one stop on the unattended half | 12 | missed by 11 |
+| median ready to landed under 15 minutes | 15.1 min over 61 landings (p75 42.3, widest T69 at 137.3) | missed by 0.1 min |
+| the planned whole runs, and at most one unplanned | 4 of 5 planned, 0 unplanned, 0 without a result | <!-- T45 GAP: T76's result at 0416498b, and the verdict it gives. --> |
 | no row ready with room and nothing started | not measured: the log holds no room event | not measured |
 
-- **The stops.** All eleven are decisions put to the person after the plan was approved. The room for the tests was
+- **The stops.** All twelve are decisions put to the person after the plan was approved. The room for the tests was
   put twice (D45). The split of three suites too long for the landing's bar was put twice (D46). The new log types
   (D47), the turn end's slowness (D48) and its test room (D49) were put once each. What to do about the criteria the
   reviews refuted was put four times (D50). The person answered the third with a question, what the most elegant design
   from first principles would be, and ruled on the fourth: rebuild what is owed, and fix the card and the test, in this
-  release.
-- **The median.** It met its target by 0.5 minutes. The widest row, the rebuild of what is owed at 137.3 minutes from
-  ready to landed, was returned once by the landing line and corrected twice on review before it landed. The next,
-  106.7 minutes, waited on the release check's refusal of a log type the judge did not yet rule.
-- **The whole runs.** The scorecard counts three planned rows answered, each once; the fourth, after the rebuild, is
-  still to run. Five whole runs were started. The first after the cuts ended when the head moved under it, and left no
+  release. The two ends the criteria's third read found were put once (D51).
+- **The median.** It missed by 0.1 minutes; it stood at 14.3 to 14.8 minutes until the last fixes landed. The widest
+  row, the rebuild of what is owed at 137.3 minutes from ready to landed, was returned once by the landing line and
+  corrected twice on review before it landed. The next, 106.7 minutes, waited on the release check's refusal of a log
+  type the judge did not yet rule.
+- **The whole runs.** Seven were started. The first after the cuts ended when the head moved under it, and left no
   log. Its second run found two suites red. The run after the build was then run twice at the same head, once as its
-  row and once as the regression proof, about 22 minutes spent twice. The run after the fixes was green.
+  row and once as the regression proof, about 22 minutes spent twice. The run after the fixes was green. The run after
+  the rebuild found two suites red, each on a test still pinning the rule the rebuild replaced; the tests were
+  rewritten with no code changed. The run after the two ends is the fifth planned.
 - **The room.** This release's tick writes a room event, and the situation report counts narrow minutes from it. The
   installed 2.5.0 drove this run and writes none, so the number cannot be read for this release. The nearest figure is
   394 minutes ready and unstarted, which does not ask whether there was room.
 
-**The sizes.** Read at `caa9bf42`, the head after the rebuild landed; this entry's own row adds no counted
-text. Before is `v2.5.0` (`83a87350`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints
-`tests code executable comment tools`: `2626912 2608145 1921298 686847 0` before, `2626902 2548781 1877570 671211 0`
-at the removal's last landing (`dbbb2247`), and `2658551 2580567 1902487 678080 23356` at `caa9bf42`.
+**The sizes.** Read at `0416498b`, the head after the last code landed; this entry's own row adds no counted text.
+Before is `v2.5.0` (`83a87350`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
+executable comment tools`: `2626912 2608145 1921298 686847 0` before, `2626902 2548781 1877570 671211 0` at the
+removal's last landing (`dbbb2247`), and `2659857 2582914 1904129 678785 23356` at `0416498b`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| executable code | 1,921,298 | 1,902,487 | at most 1,901,653 once the removal lands; no larger than before at the end | −18,811; met both: 1,877,570 after the removal, −43,728 |
-| tests | 2,626,912 | 2,658,551 | 2,626,912 plus the 33,000 the person approved | +31,639, 1,361 under the ceiling |
+| executable code | 1,921,298 | 1,904,129 | at most 1,901,653 once the removal lands; no larger than before at the end | −17,169; met both: 1,877,570 after the removal, −43,728 |
+| tests | 2,626,912 | 2,659,857 | 2,626,912 plus the 33,000 the person approved | +32,945, 55 under the ceiling |
 | workshop (`tools/`) | 0 | 23,356 | 0 plus the 23,356 the plan states for the move | +23,356, at the ceiling |
-| comments | 686,847 (0.357 of executable) | 678,080 (0.356 of executable) | a third of executable, 634,162 | −8,767; missed by 43,918 |
-| the whole run | 1,155 s, 76 suites | 1,464 s, 80 suites, at `14890f45` | none in this release | +309 s |
+| comments | 686,847 (0.357 of executable) | 678,785 (0.356 of executable) | a third of executable, 634,709 | −8,062; missed by 44,076 |
+| the whole run | 1,155 s, 76 suites | <!-- T45 GAP: T76's wall and suites at 0416498b. --> | none in this release | <!-- T45 GAP: its delta. --> |
 
-The tests grew by 31,639 characters even after 23,540 moved out to the workshop, so the proof grew by about 55,200. The
+The tests grew by 32,945 characters even after 23,540 moved out to the workshop, so the proof grew by about 56,500. The
 plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates.
 The person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
 (D49), and with the rebuild 3,000 over the first 30,000 in all (D50). The executable code fell after the removal, then
-grew back by 24,917 as the rows landed, and ends 18,811 under 2.5.0 with no room named. The whole run was not a target
-of this release. The last one read is slower than 2.5.0's at its settled head, on four more suites; the run after the
-rebuild is read at the settled head.
+grew back by 26,559 as the rows landed, and ends 17,169 under 2.5.0 with no room named. The whole run was not a target
+of this release. <!-- T45 GAP: T76's wall against 2.5.0's 1,155 s; the run after the rebuild took 1,814 s on 80 suites with the machine slowed. -->
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The watcher is now also registered on the dead turn,
@@ -119,9 +119,10 @@ rebuild is read at the settled head.
   is owed again. A returned row is owed until it is made ready again or its writer's tree changes from what it queued,
   so a return that comes back while the writer is still writing its report is still said. A refused landing is owed
   until it lands. An agent started without its checks is owed, as its own subject, until its stop is recorded or its
-  row is acked; the agent panel is not read. A landing is owed until the orchestrator's own tick has told it, and so is
-  a delivery, whichever pass or person closed the run.
-  <!-- T45 GAP: the unchecked start's end and the delivery are drafted from the plan before they land; check them. -->
+  row is acked; the agent panel is not read. An agent ended by TaskStop never reaches the hook that records its stop,
+  so its wake names `stop-orders.sh stopped <its id>`, which records it. A landing is owed until the orchestrator's
+  own tick has told it, and so is a delivery, whichever pass or person closed the run and even after a new run has
+  started; its wake says to do the acts in the close's account, then run `session-poker.sh tick`.
 - Only the orchestrator's own tick writes what it has shown: the digest it compares against and the told file. A pass
   run by the watcher reads both and writes neither, so a pass never uses up the telling of an act. The told file's one
   writer refuses a link and an unsafe folder.
@@ -188,7 +189,267 @@ in flight.
 
 <!-- T45 GAP: ### Known limits — rendered by the orchestrator's known-limits-part from the plan's deferrals; not typed here. -->
 
-<!-- T45 GAP: ### The landing numbers — `session-poker.sh release-note` pasted whole at the settled head; not typed here. -->
+### The landing numbers
+
+`landing-report --rows` at 0416498b158168f81a1af91fd3000e0c8dfd1c85 on 2026-12-03T08:08:48Z:
+
+```
+landings: queue=61 hand=0 git=0 · ready-to-landed median=15.1m p75=42.3m max=137.3m · runs: green=191 red=2 none=0 discarded=0 red-then-green=0 run=512 absent=0 reused=0 · waited median=164s · killed=0
+T1 queue ready=2026-12-02T00:32:15Z landed=2026-12-02T00:33:13Z minutes=1.0 runs=2 line=0.0 build=0.0 suites=0.7 rework=0.0 publish=0.2 nodrain=0.0 gate=0.0 width=7
+  loader.test.sh green promised=4s actual=3s ratio=0.75
+  doctor-walls.test.sh green promised=51s actual=39s ratio=0.76
+T2 queue ready=2026-12-02T00:42:16Z landed=2026-12-02T00:46:10Z minutes=3.9 runs=3 line=0.0 build=0.0 suites=0.7 rework=2.9 publish=0.3 nodrain=0.0 gate=0.0 width=7
+  loader.test.sh green promised=3s actual=3s ratio=1.00
+  doctor-walls.test.sh green promised=39s actual=40s ratio=1.03
+  doctor.test.sh green promised=3s actual=5s ratio=1.67
+T3 queue ready=2026-12-02T00:49:14Z landed=2026-12-02T00:50:16Z minutes=1.0 runs=5 line=0.0 build=0.0 suites=0.7 rework=0.0 publish=0.3 nodrain=0.0 gate=0.0 width=6
+  loader.test.sh green promised=3s actual=5s ratio=1.67
+  doctor-walls.test.sh green promised=40s actual=42s ratio=1.05
+  doctor.test.sh green promised=4s actual=5s ratio=1.25
+  detect.test.sh green promised=2s actual=2s ratio=1.00
+  detect-probes.test.sh green promised=17s actual=15s ratio=0.88
+T4 queue ready=2026-12-02T01:03:19Z landed=2026-12-02T01:04:57Z minutes=1.6 runs=7 line=0.0 build=0.0 suites=1.2 rework=0.0 publish=0.3 nodrain=0.0 gate=0.0 width=7
+  loader.test.sh green promised=3s actual=6s ratio=2.00
+  doctor-walls.test.sh green promised=35s actual=45s ratio=1.29
+  doctor.test.sh green promised=3s actual=7s ratio=2.33
+  detect.test.sh green promised=1s actual=3s ratio=3.00
+  detect-probes.test.sh green promised=13s actual=16s ratio=1.23
+  spawn-worktree.test.sh green promised=30s actual=32s ratio=1.07
+  worktree.test.sh green promised=65s actual=74s ratio=1.14
+T5 queue ready=2026-12-02T01:06:34Z landed=2026-12-02T01:19:40Z minutes=13.1 runs=8 line=0.0 build=0.0 suites=12.7 rework=0.0 publish=0.3 nodrain=0.0 gate=0.1 width=8
+  patrol-duties-gate.test.sh green promised=48s actual=54s ratio=1.12
+  run.test.sh green promised=17s actual=25s ratio=1.47
+  canonical-sdlc-evidence-gate.test.sh green promised=55s actual=66s ratio=1.20
+  dispatch-preflight-3.test.sh green promised=10s actual=14s ratio=1.40
+  landing-line-1.test.sh green promised=508s actual=518s ratio=1.02
+  release-approval-2.test.sh green promised=238s actual=366s ratio=1.54
+  close-out-1.test.sh green promised=663s actual=594s ratio=0.90
+  door-landing.test.sh green promised=607s actual=746s ratio=1.23
+T48 queue ready=2026-12-02T01:20:28Z landed=2026-12-02T01:34:13Z minutes=13.8 runs=1 line=0.0 build=0.0 suites=12.5 rework=0.8 publish=0.3 nodrain=0.0 gate=0.0 width=7
+  door-landing.test.sh green promised=373s actual=752s ratio=2.02
+T36 queue ready=2026-12-02T01:24:04Z landed=2026-12-02T01:35:42Z minutes=11.6 runs=0 line=10.2 build=0.1 suites=1.1 rework=0.0 publish=0.3 nodrain=0.0 gate=0.0 width=-
+T6 queue ready=2026-12-02T01:25:13Z landed=2026-12-02T01:35:43Z minutes=10.5 runs=0 line=9.1 build=0.1 suites=1.1 rework=0.0 publish=0.3 nodrain=0.0 gate=0.0 width=-
+T34 queue ready=2026-12-02T01:27:49Z landed=2026-12-02T01:35:44Z minutes=7.9 runs=3 line=6.5 build=0.1 suites=1.1 rework=0.0 publish=0.3 nodrain=0.0 gate=0.0 width=4
+  dispatch-preflight-3.test.sh green promised=11s actual=14s ratio=1.27
+  doctor.test.sh green promised=8s actual=8s ratio=1.00
+  canonical-sdlc-evidence-gate.test.sh green promised=62s actual=63s ratio=1.02
+T38 queue ready=2026-12-02T01:56:44Z landed=2026-12-02T02:13:49Z minutes=17.1 runs=6 line=0.0 build=0.0 suites=16.6 rework=0.0 publish=0.4 nodrain=0.0 gate=0.3 width=4
+  session-sweeper.test.sh green promised=20s actual=24s ratio=1.20
+  watch.test.sh green promised=730s actual=789s ratio=1.08
+  landing-gate.test.sh green promised=38s actual=24s ratio=0.63
+  alive.test.sh green promised=18s actual=3s ratio=0.17
+  worktree.test.sh green promised=83s actual=112s ratio=1.35
+  stop.test.sh green promised=159s actual=157s ratio=0.99
+T37 queue ready=2026-12-02T02:09:23Z landed=2026-12-02T02:27:41Z minutes=18.3 runs=1 line=4.5 build=0.1 suites=13.4 rework=0.0 publish=0.3 nodrain=0.0 gate=0.1 width=1
+  door-landing.test.sh green promised=789s actual=797s ratio=1.01
+T35 queue ready=2026-12-02T02:04:54Z landed=2026-12-02T02:41:05Z minutes=36.2 runs=1 line=21.9 build=0.1 suites=12.9 rework=0.9 publish=0.3 nodrain=0.0 gate=0.0 width=5
+  door-landing.test.sh green promised=449s actual=774s ratio=1.72
+T50 queue ready=2026-12-02T02:29:11Z landed=2026-12-02T02:56:49Z minutes=27.6 runs=0 line=11.9 build=0.1 suites=15.2 rework=0.0 publish=0.4 nodrain=0.0 gate=0.1 width=-
+T9 queue ready=2026-12-02T02:18:25Z landed=2026-12-02T02:56:50Z minutes=38.4 runs=0 line=20.5 build=0.1 suites=15.2 rework=2.2 publish=0.4 nodrain=0.0 gate=0.1 width=-
+T16 queue ready=2026-12-02T02:19:29Z landed=2026-12-02T02:56:51Z minutes=37.4 runs=7 line=19.4 build=0.1 suites=15.2 rework=2.2 publish=0.4 nodrain=0.0 gate=0.1 width=6
+  door-landing.test.sh green promised=477s actual=910s ratio=1.91
+  doctor-patrol.test.sh green promised=23s actual=43s ratio=1.87
+  watch.test.sh green promised=394s actual=703s ratio=1.78
+  dispatch-preflight-3.test.sh green promised=8s actual=16s ratio=2.00
+  stop.test.sh green promised=81s actual=150s ratio=1.85
+  session-poker-5.test.sh green promised=308s actual=427s ratio=1.39
+  slots.test.sh green promised=82s actual=112s ratio=1.37
+T14 queue ready=2026-12-02T02:41:54Z landed=2026-12-02T02:59:56Z minutes=18.0 runs=2 line=15.1 build=0.0 suites=2.6 rework=0.0 publish=0.3 nodrain=0.0 gate=0.0 width=4
+  units.test.sh green promised=127s actual=153s ratio=1.20
+  slots.test.sh green promised=112s actual=113s ratio=1.01
+T49 queue ready=2026-12-02T02:28:10Z landed=2026-12-02T03:54:06Z minutes=85.9 runs=3 line=13.0 build=0.1 suites=52.2 rework=19.6 publish=1.1 nodrain=0.0 gate=8.4 width=1
+  door-landing.test.sh green promised=953s actual=1960s ratio=2.06
+  plan-page.test.sh green promised=198s actual=448s ratio=2.26
+  canonical-sdlc-governing-skill.test.sh green promised=57s actual=208s ratio=3.65
+T8 queue ready=2026-12-02T03:18:11Z landed=2026-12-02T04:37:26Z minutes=79.2 runs=0 line=36.2 build=0.7 suites=41.6 rework=0.0 publish=0.7 nodrain=0.0 gate=16.7 width=-
+T21 queue ready=2026-12-02T03:50:13Z landed=2026-12-02T04:37:29Z minutes=47.3 runs=0 line=4.2 build=0.7 suites=41.6 rework=0.0 publish=0.8 nodrain=0.0 gate=16.7 width=-
+T22 queue ready=2026-12-02T03:50:29Z landed=2026-12-02T04:37:30Z minutes=47.0 runs=0 line=4.0 build=0.7 suites=41.6 rework=0.0 publish=0.8 nodrain=0.0 gate=16.7 width=-
+T18 queue ready=2026-12-02T03:54:03Z landed=2026-12-02T04:37:32Z minutes=43.5 runs=14 line=0.4 build=0.7 suites=41.6 rework=0.0 publish=0.8 nodrain=0.0 gate=16.7 width=3
+  watch.test.sh green promised=1309s actual=1421s ratio=1.09
+  doctor-restart.test.sh green promised=336s actual=508s ratio=1.51
+  doctor-patrol.test.sh green promised=43s actual=118s ratio=2.74
+  dispatch-preflight-3.test.sh green promised=36s actual=39s ratio=1.08
+  notify.test.sh green promised=567s actual=490s ratio=0.86
+  archive.test.sh green promised=14s actual=19s ratio=1.36
+  close-out-1.test.sh green promised=1510s actual=1153s ratio=0.76
+  handoff-file.test.sh green promised=336s actual=304s ratio=0.90
+  session.test.sh green promised=2s actual=16s ratio=8.00
+  canonical-sdlc-evidence-gate.test.sh green promised=156s actual=177s ratio=1.13
+  canonical-sdlc-evidence-gate-2.test.sh green promised=369s actual=445s ratio=1.21
+  placement.test.sh green promised=9s actual=29s ratio=3.22
+  hooks-closed.test.sh green promised=40s actual=40s ratio=1.00
+  context.test.sh green promised=16s actual=18s ratio=1.12
+T20 queue ready=2026-12-02T03:37:59Z landed=2026-12-02T04:59:15Z minutes=81.3 runs=0 line=54.2 build=0.1 suites=20.6 rework=5.8 publish=0.6 nodrain=0.0 gate=1.1 width=-
+T26 queue ready=2026-12-02T04:36:25Z landed=2026-12-02T04:59:16Z minutes=22.9 runs=7 line=1.6 build=0.1 suites=20.6 rework=0.0 publish=0.6 nodrain=0.0 gate=1.1 width=4
+  farm-out-reminder.test.sh green promised=115s actual=70s ratio=0.61
+  background-suite-guard.test.sh green promised=120s actual=67s ratio=0.56
+  hook-timeout.test.sh green promised=400s actual=307s ratio=0.77
+  notify.test.sh green promised=388s actual=363s ratio=0.94
+  session-poker-3.test.sh green promised=243s actual=423s ratio=1.74
+  session-poker-4.test.sh green promised=624s actual=724s ratio=1.16
+  session-poker-5.test.sh green promised=472s actual=574s ratio=1.22
+T53 queue ready=2026-12-02T05:06:05Z landed=2026-12-02T05:20:34Z minutes=14.5 runs=2 line=9.2 build=0.0 suites=4.8 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=4
+  session-poker-4.test.sh green promised=684s actual=217s ratio=0.32
+  session-poker-6.test.sh green promised=499s actual=286s ratio=0.57
+T29 queue ready=2026-12-02T05:18:32Z landed=2026-12-02T06:00:48Z minutes=42.3 runs=5 line=2.1 build=0.0 suites=15.8 rework=0.0 publish=24.3 nodrain=0.0 gate=0.1 width=6
+  door-landing.test.sh green promised=376s actual=945s ratio=2.51
+  landing-line-1.test.sh green promised=207s actual=548s ratio=2.65
+  pr-route.test.sh green promised=195s actual=383s ratio=1.96
+  spawn-worktree.test.sh green promised=50s actual=57s ratio=1.14
+  worktree.test.sh green promised=67s actual=109s ratio=1.63
+T56 queue ready=2026-12-02T04:48:54Z landed=2026-12-02T06:08:00Z minutes=79.1 runs=10 line=50.2 build=0.4 suites=21.6 rework=6.4 publish=0.4 nodrain=0.0 gate=1.8 width=4
+  release-approval-2.test.sh green promised=525s actual=481s ratio=0.92
+  stop.test.sh green promised=218s actual=202s ratio=0.93
+  close-out-3.test.sh green promised=398s actual=459s ratio=1.15
+  session-poker-4.test.sh green promised=541s actual=636s ratio=1.18
+  units.test.sh green promised=189s actual=220s ratio=1.16
+  slots.test.sh green promised=183s actual=138s ratio=0.75
+  stop-orders.test.sh green promised=110s actual=27s ratio=0.25
+  session-poker-5.test.sh green promised=799s actual=442s ratio=0.55
+  handoff-file.test.sh green promised=272s actual=161s ratio=0.59
+  session.test.sh green promised=3s actual=5s ratio=1.67
+T33 queue ready=2026-12-02T04:38:51Z landed=2026-12-02T06:08:01Z minutes=89.2 runs=0 line=60.1 build=0.4 suites=21.6 rework=6.6 publish=0.4 nodrain=0.0 gate=1.8 width=-
+T24 queue ready=2026-12-02T05:22:55Z landed=2026-12-02T06:08:02Z minutes=45.1 runs=0 line=38.0 build=0.2 suites=6.5 rework=0.0 publish=0.4 nodrain=0.0 gate=0.1 width=-
+T30 queue ready=2026-12-02T05:22:56Z landed=2026-12-02T06:08:03Z minutes=45.1 runs=9 line=38.0 build=0.2 suites=6.5 rework=0.0 publish=0.5 nodrain=0.0 gate=0.1 width=10
+  handoff-file.test.sh green promised=97s actual=160s ratio=1.65
+  session.test.sh green promised=3s actual=6s ratio=2.00
+  release-approval-2.test.sh green promised=508s actual=388s ratio=0.76
+  stop.test.sh green promised=198s actual=165s ratio=0.83
+  close-out-3.test.sh green promised=230s actual=368s ratio=1.60
+  session-poker-4.test.sh green promised=139s actual=256s ratio=1.84
+  units.test.sh green promised=145s actual=163s ratio=1.12
+  spawn-worktree.test.sh green promised=40s actual=57s ratio=1.43
+  stop-orders.test.sh green promised=46s actual=33s ratio=0.72
+T54 queue ready=2026-12-02T05:28:14Z landed=2026-12-02T06:11:33Z minutes=43.3 runs=0 line=32.7 build=7.4 suites=2.9 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=-
+T57 queue ready=2026-12-02T05:35:01Z landed=2026-12-02T06:11:34Z minutes=36.5 runs=2 line=25.9 build=7.4 suites=2.9 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=101s actual=171s ratio=1.69
+  log.test.sh green promised=6s actual=5s ratio=0.83
+T19 queue ready=2026-12-02T06:15:25Z landed=2026-12-02T06:18:44Z minutes=3.3 runs=3 line=0.0 build=0.0 suites=2.8 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=7
+  landing-line-1.test.sh green promised=134s actual=167s ratio=1.25
+  units.test.sh green promised=145s actual=129s ratio=0.89
+  booked.test.sh green promised=27s actual=38s ratio=1.41
+T23 queue ready=2026-12-02T04:39:56Z landed=2026-12-02T06:26:35Z minutes=106.7 runs=5 line=23.1 build=0.2 suites=22.5 rework=60.4 publish=0.4 nodrain=0.0 gate=1.8 width=5
+  units.test.sh green promised=220s actual=171s ratio=0.78
+  slots.test.sh green promised=95s actual=120s ratio=1.26
+  stop-orders.test.sh green promised=55s actual=29s ratio=0.53
+  session-poker-4.test.sh green promised=557s actual=265s ratio=0.48
+  session-poker-5.test.sh green promised=448s actual=438s ratio=0.98
+T55 queue ready=2026-12-02T05:28:11Z landed=2026-12-02T06:36:19Z minutes=68.1 runs=0 line=43.2 build=0.1 suites=9.1 rework=15.2 publish=0.5 nodrain=0.0 gate=0.0 width=-
+T52 queue ready=2026-12-02T06:24:30Z landed=2026-12-02T06:36:20Z minutes=11.8 runs=4 line=2.2 build=0.1 suites=9.1 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=6
+  door-landing-2.test.sh green promised=387s actual=547s ratio=1.41
+  landing-line-1.test.sh green promised=380s actual=167s ratio=0.44
+  fail-direction-table.test.sh green promised=73s actual=23s ratio=0.32
+  dispatch-preflight-3.test.sh green promised=20s actual=15s ratio=0.75
+T27 queue ready=2026-12-02T06:29:05Z landed=2026-12-02T06:51:10Z minutes=22.1 runs=0 line=7.4 build=0.1 suites=12.4 rework=0.0 publish=2.3 nodrain=0.0 gate=0.6 width=-
+T32 queue ready=2026-12-02T06:32:33Z landed=2026-12-02T06:51:11Z minutes=18.6 runs=6 line=3.9 build=0.1 suites=12.4 rework=0.0 publish=2.3 nodrain=0.0 gate=0.6 width=2
+  landing-line-1.test.sh green promised=190s actual=275s ratio=1.45
+  door-landing.test.sh green promised=1163s actual=512s ratio=0.44
+  units.test.sh green promised=171s actual=184s ratio=1.08
+  reader.test.sh green promised=160s actual=82s ratio=0.51
+  release-approval-2.test.sh green promised=481s actual=449s ratio=0.93
+  canonical-sdlc-governing-skill.test.sh green promised=97s actual=55s ratio=0.57
+T15 queue ready=2026-12-02T07:04:28Z landed=2026-12-02T07:08:48Z minutes=4.3 runs=3 line=0.0 build=0.1 suites=3.8 rework=0.0 publish=0.5 nodrain=0.0 gate=0.1 width=3
+  plan-page.test.sh green promised=208s actual=225s ratio=1.08
+  canonical-sdlc-governing-skill.test.sh green promised=42s actual=59s ratio=1.40
+  units.test.sh green promised=149s actual=185s ratio=1.24
+T28 queue ready=2026-12-02T07:13:49Z landed=2026-12-02T07:19:06Z minutes=5.3 runs=2 line=0.0 build=0.1 suites=4.8 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=4
+  session-poker-4.test.sh green promised=173s actual=283s ratio=1.64
+  exits.test.sh green promised=21s actual=21s ratio=1.00
+T12 queue ready=2026-12-02T07:22:46Z landed=2026-12-02T07:24:02Z minutes=1.3 runs=2 line=0.0 build=0.0 suites=0.8 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=5
+  doctor-patrol.test.sh green promised=25s actual=45s ratio=1.80
+  hooks-closed.test.sh green promised=9s actual=12s ratio=1.33
+T25 queue ready=2026-12-02T07:27:21Z landed=2026-12-02T07:38:38Z minutes=11.3 runs=3 line=0.0 build=0.1 suites=10.8 rework=0.0 publish=0.5 nodrain=0.0 gate=0.1 width=4
+  session-poker-5.test.sh green promised=297s actual=442s ratio=1.49
+  session-poker-4.test.sh green promised=144s actual=284s ratio=1.97
+  canonical-sdlc-evidence-gate-2.test.sh red promised=231s actual=215s ratio=0.93
+T31 queue ready=2026-12-02T07:56:44Z landed=2026-12-02T08:04:45Z minutes=8.0 runs=4 line=0.0 build=0.0 suites=7.5 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=5
+  landing-line-1.test.sh green promised=133s actual=222s ratio=1.67
+  release-approval-2.test.sh green promised=225s actual=412s ratio=1.83
+  session-poker-5.test.sh green promised=392s actual=447s ratio=1.14
+  door-landing.test.sh green promised=305s actual=447s ratio=1.47
+T10 queue ready=2026-12-02T08:05:34Z landed=2026-12-02T08:10:02Z minutes=4.5 runs=3 line=0.0 build=0.1 suites=4.0 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=5
+  notify.test.sh green promised=271s actual=239s ratio=0.88
+  doctor-restart.test.sh green promised=100s actual=135s ratio=1.35
+  doctor-patrol.test.sh green promised=25s actual=42s ratio=1.68
+T51 queue ready=2026-12-02T08:18:49Z landed=2026-12-02T08:28:56Z minutes=10.1 runs=2 line=0.0 build=0.0 suites=9.6 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=6
+  session-poker-5.test.sh green promised=259s actual=441s ratio=1.70
+  units.test.sh red promised=146s actual=132s ratio=0.90
+T58 queue ready=2026-12-02T08:37:54Z landed=2026-12-02T08:40:46Z minutes=2.9 runs=1 line=0.0 build=0.0 suites=2.4 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=4
+  units.test.sh green promised=142s actual=141s ratio=0.99
+T59 queue ready=2026-12-02T08:42:21Z landed=2026-12-02T08:46:08Z minutes=3.8 runs=1 line=0.0 build=0.0 suites=3.4 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=5
+  canonical-sdlc-evidence-gate-2.test.sh green promised=184s actual=199s ratio=1.08
+T11 queue ready=2026-12-02T09:25:50Z landed=2026-12-02T09:38:19Z minutes=12.5 runs=2 line=0.0 build=0.0 suites=12.0 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=7
+  watch.test.sh green promised=493s actual=720s ratio=1.46
+  doctor-patrol.test.sh green promised=25s actual=30s ratio=1.20
+T17 queue ready=2026-12-02T09:53:52Z landed=2026-12-02T10:06:48Z minutes=12.9 runs=2 line=0.0 build=0.0 suites=12.5 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=7
+  watch.test.sh green promised=632s actual=746s ratio=1.18
+  session-poker-5.test.sh green promised=251s actual=438s ratio=1.75
+T13 queue ready=2026-12-02T09:59:21Z landed=2026-12-02T10:38:40Z minutes=39.3 runs=2 line=7.5 build=0.0 suites=13.0 rework=18.3 publish=0.4 nodrain=0.0 gate=0.0 width=8
+  watch.test.sh green promised=494s actual=780s ratio=1.58
+  notify.test.sh green promised=120s actual=230s ratio=1.92
+T39 queue ready=2026-12-02T11:26:20Z landed=2026-12-02T11:30:15Z minutes=3.9 runs=2 line=0.0 build=0.1 suites=3.4 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=7
+  canonical-sdlc-governing-skill.test.sh green promised=30s actual=46s ratio=1.53
+  plan-page.test.sh green promised=113s actual=202s ratio=1.79
+T60 queue ready=2026-12-02T12:25:59Z landed=2026-12-02T12:39:44Z minutes=13.8 runs=4 line=0.0 build=0.0 suites=13.2 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=8
+  landing-line-2.test.sh green promised=99s actual=162s ratio=1.64
+  pr-route-2.test.sh green promised=556s actual=561s ratio=1.01
+  session-poker-5.test.sh green promised=249s actual=438s ratio=1.76
+  watch.test.sh green promised=669s actual=793s ratio=1.19
+T64 queue ready=2026-12-02T14:27:30Z landed=2026-12-02T14:31:15Z minutes=3.8 runs=1 line=0.0 build=0.0 suites=3.2 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=4
+  plan-page.test.sh green promised=202s actual=193s ratio=0.96
+T61 queue ready=2026-12-02T15:01:53Z landed=2026-12-02T15:15:57Z minutes=14.1 runs=6 line=0.0 build=0.0 suites=13.6 rework=0.0 publish=0.5 nodrain=0.0 gate=0.1 width=7
+  watch.test.sh green promised=857s actual=811s ratio=0.95
+  pr-route-2.test.sh green promised=561s actual=572s ratio=1.02
+  stop.test.sh green promised=147s actual=138s ratio=0.94
+  doctor-patrol.test.sh green promised=23s actual=41s ratio=1.78
+  patrol-revive.test.sh green promised=14s actual=28s ratio=2.00
+  session-sweep.test.sh green promised=16s actual=27s ratio=1.69
+T65 queue ready=2026-12-02T16:06:41Z landed=2026-12-02T16:11:34Z minutes=4.9 runs=5 line=0.0 build=0.0 suites=4.4 rework=0.0 publish=0.5 nodrain=0.0 gate=0.1 width=7
+  stop.test.sh green promised=177s actual=204s ratio=1.15
+  hook-timeout.test.sh green promised=183s actual=258s ratio=1.41
+  proof-at-head.test.sh green promised=183s actual=189s ratio=1.03
+  doctor-patrol.test.sh green promised=41s actual=44s ratio=1.07
+  patrol-duties-gate.test.sh green promised=51s actual=123s ratio=2.41
+T63 queue ready=2026-12-02T16:40:30Z landed=2026-12-02T17:53:48Z minutes=73.3 runs=8 line=0.5 build=0.1 suites=28.7 rework=43.6 publish=0.5 nodrain=0.0 gate=0.1 width=8
+  watch.test.sh green promised=428s actual=850s ratio=1.99
+  pr-route-2.test.sh green promised=298s actual=578s ratio=1.94
+  session-poker-5.test.sh green promised=359s actual=456s ratio=1.27
+  landing-line-2.test.sh green promised=125s actual=168s ratio=1.34
+  watch.test.sh green promised=647s actual=869s ratio=1.34
+  pr-route-2.test.sh green promised=394s actual=578s ratio=1.47
+  session-poker-5.test.sh green promised=345s actual=459s ratio=1.33
+  landing-line-2.test.sh green promised=122s actual=175s ratio=1.43
+T68 queue ready=2026-12-02T19:33:32Z landed=2026-12-02T19:48:40Z minutes=15.1 runs=6 line=0.0 build=0.0 suites=14.6 rework=0.0 publish=0.5 nodrain=0.0 gate=0.1 width=7
+  watch.test.sh green promised=537s actual=874s ratio=1.63
+  pr-route-2.test.sh green promised=438s actual=576s ratio=1.32
+  stop.test.sh green promised=138s actual=198s ratio=1.43
+  doctor-patrol.test.sh green promised=23s actual=42s ratio=1.83
+  patrol-revive.test.sh green promised=16s actual=25s ratio=1.56
+  session-sweep.test.sh green promised=20s actual=28s ratio=1.40
+T71 queue ready=2026-12-02T20:37:28Z landed=2026-12-02T20:42:26Z minutes=5.0 runs=2 line=0.0 build=0.0 suites=4.5 rework=0.0 publish=0.5 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=173s actual=170s ratio=0.98
+  session-poker-4.test.sh green promised=288s actual=265s ratio=0.92
+T70 queue ready=2026-12-02T20:39:03Z landed=2026-12-02T20:50:57Z minutes=11.9 runs=2 line=3.5 build=0.0 suites=8.0 rework=0.0 publish=0.4 nodrain=0.0 gate=0.0 width=7
+  plan-page.test.sh green promised=135s actual=189s ratio=1.40
+  session-poker-5.test.sh green promised=459s actual=477s ratio=1.04
+T69 queue ready=2026-12-02T23:58:28Z landed=2026-12-03T02:15:44Z minutes=137.3 runs=7 line=0.1 build=0.1 suites=16.8 rework=119.8 publish=0.5 nodrain=0.0 gate=0.1 width=8
+  watch.test.sh green promised=680s actual=1007s ratio=1.48
+  pr-route-2.test.sh green promised=328s actual=655s ratio=2.00
+  session-poker-2.test.sh green promised=129s actual=302s ratio=2.34
+  session-poker-4.test.sh green promised=153s actual=379s ratio=2.48
+  session-poker-5.test.sh green promised=239s actual=536s ratio=2.24
+  notify.test.sh green promised=143s actual=341s ratio=2.38
+  stop.test.sh green promised=94s actual=263s ratio=2.80
+T74 queue ready=2026-12-03T04:19:11Z landed=2026-12-03T04:38:59Z minutes=19.8 runs=2 line=0.0 build=0.1 suites=18.6 rework=0.0 publish=1.1 nodrain=0.0 gate=0.1 width=8
+  doctor-restart.test.sh green promised=276s actual=523s ratio=1.89
+  pr-route.test.sh green promised=891s actual=1108s ratio=1.24
+T75 queue ready=2026-12-03T07:43:45Z landed=2026-12-03T08:06:34Z minutes=22.8 runs=5 line=0.3 build=0.2 suites=19.0 rework=2.1 publish=1.2 nodrain=0.1 gate=0.1 width=8
+  pr-route.test.sh green promised=1160s actual=1131s ratio=0.97
+  exits.test.sh green promised=19s actual=35s ratio=1.84
+  engage.test.sh green promised=25s actual=76s ratio=3.04
+  session-poker-4.test.sh green promised=372s actual=753s ratio=2.02
+  stop.test.sh green promised=515s actual=449s ratio=0.87
+```
 
 ## 2.5.0 — 2026-12-01
 
