@@ -102,14 +102,19 @@ expect_eq "W1.c the next pass over the same fill, its digest unchanged, wakes ag
 expect_regex "W1.d …naming the row" '^bionic watch: FILL T3 ' "$WP_OUT"
 WK_G="$(plan_fixture_log "$WK_P")"; poke "$RF" tick
 printf 'run/v1|ev=%s\n' 'returned|row=T7' 'published|row=T6|kind=queue' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
-wk_told() { wp_pass "$RF"; grep -c "${1:-RETURNED T7}" <<< "$WP_OUT"; }
-WK_T="$(wk_told)$(wk_told)"; poke "$RF" tick; WK_T="$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told)$(wk_told LANDED)"
+wk_told() { BIONIC_WATCH_KEYS=1 wp_pass "$RF"; grep -c "$1" <<< "$WP_OUT"; }
+WK_T="$(wk_told 'RETURNED:T7 LANDED:T6')$(wk_told 'RETURNED:T7 LANDED:T6')"; poke "$RF" tick
+WK_T="$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told RETURNED:T7)$(wk_told LANDED:T6)"
 printf 'run/v1|ev=ready|row=T7\n' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
-expect_eq "W1.e a return is named by every pass, the orchestrator's tick between, until its row says ready; a landing wakes none" \
-  "11|2|10|0" "$WK_T|$(wk_told)"
+expect_eq "W1.e a return is named by every pass until its row says ready; a landing until the orchestrator's tick tells it" \
+  "11|2|10|0" "$WK_T|$(wk_told RETURNED:T7)"
+printf 'run/v1|ev=returned|row=T7|at=%s\n' "$(iso_ago 600)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
+echo w > "$RF/p7"; backdate "$RF/p7" 1200; add_row "$RF" name=w7 agent_id=aw7 status=intended row=T7 progress="$RF/p7" launched_at="$(iso_ago 1800)"
+WK_T="$(wk_told RETURNED:T7)"; touch "$RF/p7"
+expect_eq "W1.e2 …returned again, owed while its writer is still; once the writer moved, not" "10" "$WK_T$(wk_told RETURNED:T7)"
 printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"; plant_answer "$WP_TR" fresh "a1:running"
-WK_T="$(wk_told 'NOTIFY a1')$(wk_told 'NOTIFY a1')"; poke "$RF" tick; WK_T="$WK_T|$(wk_told 'NOTIFY a1')"; plant_answer "$WP_TR" fresh "busy:running"
-expect_eq "W1.f …and a start without its checks, by its agent, until the agent leaves the panel" "11|1|0" "$WK_T|$(wk_told 'NOTIFY a1')"
+WK_T="$(wk_told NOTIFY:a1)$(wk_told NOTIFY:a1)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh "busy:running"
+expect_eq "W1.f …and a start without its checks, by its agent, until the agent leaves the panel" "11|1|0" "$WK_T|$(wk_told NOTIFY:a1)"
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.
@@ -144,6 +149,8 @@ expect_eq "W2 the same writer once its row has landed: the pass wakes" "$WP_WAKE
 expect_contains "W2.a …its line names the agent" "STANDDOWN w-1" "$WK_SD"
 expect_contains "W2.b …and the act" "TaskStop" "$WK_SD"
 expect_contains "W2.c …and the stop order is written" "|target=w-1" "$(wk_orders "$RS")"
+wp_pass "$RS"
+expect_eq "W2.c2 …and the next pass, the order standing, names it again and writes no second" "$WK_SD|1" "$WP_OUT|$(wk_orders "$RS" | grep -c '|target=w-1$')"
 RR="$(wk_reported wp-reported-ro bionic:researcher)"
 wp_pass "$RR"
 WK_RO="$WP_OUT"
@@ -217,6 +224,8 @@ expect_regex "P1.d …the person's act first: the gate" '^bionic watch: GATE ' "
 expect_contains "P1.e …and the other kinds named after it" "also" "$WP_ALL"
 printf 'FILL\tT5 T11\tready\nFILL\tT11\tready\n' > "$TMPROOT/fill.owed"; : > "$TMPROOT/none.owed"
 expect_eq "P2 a row owed twice is named once" "bionic watch: FILL T5 T11 - ready" "$(wp_line "$TMPROOT/fill.owed")"
+printf 'LANDED\tT2\tmark its task completed\n' > "$TMPROOT/landed.owed"
+expect_regex "P2.b a landing that readies nothing composes its own line" '^bionic watch: LANDED T2 ' "$(wp_line "$TMPROOT/landed.owed")"
 expect_eq "P3 an empty list composes no line" "" "$(wp_line "$TMPROOT/none.owed")"
 wk_hold_ok() {  # <label> <wake text> <repo>
   expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"

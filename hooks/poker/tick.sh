@@ -436,6 +436,13 @@ $(proof_findings_owed "$SCHED_PLAN" 2>/dev/null)
 TICK_FINDINGS
 }
 
+# tick_order_stands <name> -> rc 0 while a patrol order newer than the name's launch names it.
+tick_order_stands() {
+  local ep la
+  ep="$(tick_patrol_orders | awk -v n="$1" '$1 == n { print $2 }')"
+  la="$(iso_epoch "$(line_field "$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=$1|" | tail -1)" launched_at)")"
+  [ -n "$ep" ] && [ "$ep" -ge "${la:-0}" ] 2>/dev/null
+}
 # tick_patrol_orders -> `<target> <epoch>` per name this session's patrol ordered stopped, its latest order.
 tick_patrol_orders() {
   local f="$REPO_REAL/.bionic/tmp/stop-orders-${SESSION_ID}.state"
@@ -478,9 +485,9 @@ tick_start_live() {
   done
   return 1
 }
-# tick_landed <row> <words> -> said, and its event told
+# tick_landed <row> <words> -> said and owed, and its event told by the session's own tick
 tick_landed() {
-  say "LANDED $1 — $2"
+  tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 — $2"
   declare -F line_lines >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] || return 0
   tick_told "$(line_lines "$LT_REC" | /usr/bin/grep -F "|ev=published|row=$1|" | tail -1)"
 }
@@ -1011,6 +1018,8 @@ tick_watch_facts() {  # <file>
     tick_write_orders() {
       local n out
       for n in $SD_ORDER_NAMES; do
+        # A pass orders a name no standing order names yet.
+        [ -n "$TICK_MARKS" ] || ! tick_order_stands "$n" || continue
         if [ -f "$ORDERS" ]; then
           out=$( cd "$REPO_REAL" 2>/dev/null || exit 9
                  CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
@@ -1085,7 +1094,7 @@ tick_watch_facts() {  # <file>
           drain) LT_E="the whole run, request $(lt_f req)"
             [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
             say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
-          *) case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || say "LANDED $(lt_f row) $(lt_f commit)" ;; esac ;;
+          *) case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)" ;; esac ;;
         esac
         tick_told "$LT_EV"
       done <<EOF
@@ -1562,12 +1571,11 @@ EOF
           esac
         done
         # A writer stood down for the load is owed while its order, newer than its launch, stands and it is on the panel.
-        while IFS=' ' read -r SD_NAME SD_EP; do
+        while IFS=' ' read -r SD_NAME _; do
           case "$SD_PANEL" in *"|${SD_NAME}|"*) ;; *) continue ;; esac
           case " $STANDDOWN_NAMES |$TICK_ACKED_NAMES$TICK_ACKED_NOW" in *" $SD_NAME "*|*"|${SD_NAME}|"*) continue ;; esac
           SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${SD_NAME}|" | tail -1)"
-          SD_LA="$(iso_epoch "$(line_field "$SD_ROW" launched_at)")"
-          ! tick_hold_stands "$SD_ROW" && [ "${SD_EP:-0}" -ge "${SD_LA:-0}" ] 2>/dev/null || continue
+          ! tick_hold_stands "$SD_ROW" && tick_order_stands "$SD_NAME" || continue
           tick_owe LOAD "$SD_NAME" "stood down for the load; its row is pending again: TaskStop it" \
             "STANDDOWN ${SD_NAME} — stood down for the load and still on the panel; TaskStop it (the order is written)"
         done <<EOF
