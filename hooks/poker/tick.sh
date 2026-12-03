@@ -243,8 +243,8 @@ TOA
   return 0
 }
 
-# A goal missed is said on every tick, and owed while `decide:goal:<theme>` holds no open round; the session's own tick
-# opens it, a goal reached closes it. A miss by a red the plan declared as a debt is said not at all.
+# A goal missed is said on every tick, and owed while `decide:goal:<theme>` has no round, or its last closed as reached;
+# the session's own tick opens one. A miss by a red the plan declared as a debt is said not at all.
 tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per goal missed
   local st t m rd k s reds
   declare -F owed_open >/dev/null 2>&1 && declare -F plan_goals_read >/dev/null 2>&1 || return 0
@@ -261,9 +261,12 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
     fi
     [ "$st" = missed ] || continue
     s="${rd%% red at *}"; case "$s" in *.test.sh) case "$reds" in *" ${s##*/} "*) continue ;; esac ;; esac
-    if OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_rounds "${k//./\\.}" 2>/dev/null | awk -F'\t' '$3 == "open" { f = 1 } END { exit !f }'; then
-      say "GOAL $t missed — $m: $rd; owed: $k"; continue
-    fi
+    # Its last round open, or closed by the person's ruling on this miss: said, and owed no more.
+    case "$(OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_lines 2>/dev/null | awk -F'|' -v k="$k" "${_READER_AWK:-}"'
+        line_kv("key") == k { r = line_kv("state") ":" line_kv("by") } END { print r }')" in
+      ''|'closed:goal reached') ;;
+      *) say "GOAL $t missed — $m: $rd; owed: $k"; continue ;;
+    esac
     [ -z "$TICK_MARKS" ] || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open "$k" "Goal missed: $t" "poker: GOAL $t missed — $m: $rd; keep the target or change course" >/dev/null 2>&1
     tick_owe GOAL "${t%% *}" "missed; put it to the person" "GOAL $t missed — $m: $rd; owed: $k"
   done <<TOG
@@ -463,14 +466,15 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# tick_returned_owed <row> <return at> -> rc 0 while the row's writer has not moved since its return: no progress or
-# transcript newer (row_quiet's reading), or no writer to read.
+# tick_returned_owed <row> -> rc 0 while the writer's tree stands as its row's newest ready queued it: that event's
+# `commit=` its head, its status clean. A tree or event that cannot be read leaves the return owed.
 tick_returned_owed() {
-  local e
-  LINE_NOW=""; row_writer "$ROSTER_FILE" "$POKER_RUN_PLAN" "$1" && [ -n "$LINE_NOW" ] || return 0
-  row_quiet "$LINE_NOW" "$(now_epoch)"; [ $? -ne 2 ] || return 0
-  e="$(iso_epoch "$2")"; [ -n "$e" ] && [ "$(iso_epoch "$TICK_QUIET_MTIME")" -gt "$e" ] 2>/dev/null && return 1
-  return 0
+  local ev c t
+  ev="$(line_lines "$LT_REC" 2>/dev/null | /usr/bin/grep -F "|ev=ready|row=$1|" | tail -1)"
+  c="$(line_field "$ev" commit)"; t="$(line_field "$ev" tree)"
+  case "$t" in /*) ;; ''|-) return 0 ;; *) t="$REPO_REAL/${t#./}" ;; esac
+  [ -d "$t" ] && [ -n "$c" ] || return 0
+  [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
 # tick_start_live <agent id> <candidates> -> rc 0 while no roster row of the id is acked and the panel shows the agent,
 # by its id or a candidate's name, not idle (live_row_open); a panel that cannot be read shows it.
@@ -1088,7 +1092,7 @@ tick_watch_facts() {  # <file>
           standing) LT_H="$(lt_f head)"
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
-          returned) tick_returned_owed "$(lt_f row)" "$(lt_f at)" || continue
+          returned) tick_returned_owed "$(lt_f row)" || continue
             tick_owe RETURNED "$(lt_f row)" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)"
             continue ;;
           drain) LT_E="the whole run, request $(lt_f req)"

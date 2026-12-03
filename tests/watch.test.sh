@@ -108,10 +108,12 @@ WK_T="$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told
 printf 'run/v1|ev=ready|row=T7\n' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
 expect_eq "W1.e a return is named by every pass until its row says ready; a landing until the orchestrator's tick tells it" \
   "11|2|10|0" "$WK_T|$(wk_told RETURNED:T7)"
-printf 'run/v1|ev=returned|row=T7|at=%s\n' "$(iso_ago 600)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
-echo w > "$RF/p7"; backdate "$RF/p7" 1200; add_row "$RF" name=w7 agent_id=aw7 status=intended row=T7 progress="$RF/p7" launched_at="$(iso_ago 1800)"
-WK_T="$(wk_told RETURNED:T7)"; touch "$RF/p7"
-expect_eq "W1.e2 …returned again, owed while its writer is still; once the writer moved, not" "10" "$WK_T$(wk_told RETURNED:T7)"
+WK_W="$TMPROOT/wk-tree"; git init -q "$WK_W"; wk_c() { git -C "$WK_W" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x; }; wk_c
+echo w > "$RF/p7"; add_row "$RF" name=w7 agent_id=aw7 status=intended row=T7 progress="$RF/p7" launched_at="$(iso_ago 1800)"
+printf 'run/v1|ev=ready|row=T7|commit=%s|tree=%s\nrun/v1|ev=returned|row=T7|at=%s\n' "$(git -C "$WK_W" rev-parse HEAD)" "$WK_W" \
+  "$(iso_ago 60)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"; touch "$RF/p7"; WK_T="$(wk_told RETURNED:T7)"; wk_c
+expect_eq "W1.e2 …returned again: owed while its tree stands as queued, its writer still writing after; once the tree moved, not" \
+  "10" "$WK_T$(wk_told RETURNED:T7)"
 printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"; plant_answer "$WP_TR" fresh "a1:running"
 WK_T="$(wk_told NOTIFY:a1)$(wk_told NOTIFY:a1)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh "busy:running"
 expect_eq "W1.f …and a start without its checks, by its agent, until the agent leaves the panel" "11|1|0" "$WK_T|$(wk_told NOTIFY:a1)"
