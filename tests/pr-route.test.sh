@@ -381,7 +381,7 @@ expect_eq "WT-6b …and makes no fetch: origin/main stays where the last look le
 section "§MERGE: the pass that sees the merge lands the integrate row and the run reads delivered (AC-14.2)"
 # fails-when: after the stand-in merges into the bare remote, the next pass leaves the integrate row unlanded or the run
 # at step 8; lands it at a commit the remote's main does not hold; moves the local main; leaves close-out's account
-# unwritten; or, with the close held, wakes on every pass over the same hold.
+# unwritten; or, with the close held, leaves the next pass over the hold quiet, or names it once the facts hold.
 prr_watch_world merge
 MG_MAIN="$(prr_main)"
 prr_pass
@@ -407,7 +407,10 @@ expect_eq "MG-6 merged with the close's facts not held: the pass wakes, saying c
 expect_eq "MG-6b …nothing landed, the run still at step 8, close-out's refusal in its account" "0|n=8 state=open|yes" \
   "$(prr_landed)|$(prr_log_step)|$(prr_close_out | /usr/bin/grep -q 'close-out refused' && echo yes)"
 prr_pass
-expect_eq "MG-7 …the next pass over the same hold is quiet: the hold was told once" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
+mg_lead() { printf '%s\n' "$PASS_OUT" | sed -nE 's/^bionic watch: ([A-Z]+) - .*/\1/p' | paste -sd, -; }
+expect_eq "MG-7 …the next pass over the same hold names it again: owed while the close refuses" "$PRR_WAKE|MERGED" "$PASS_RC|$(mg_lead)"
+prr_owed; prr_pass
+expect_eq "MG-7b …the close's facts held: the pass names the delivered run, the hold no more" "DELIVERED" "$(mg_lead)"
 
 section "§STRAY: nothing a world of this suite started outlives the suite"
 # fails-when: a regression run a world's tick started detached (§MERGE's merge-held world) is still alive when the
