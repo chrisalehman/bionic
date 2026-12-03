@@ -198,14 +198,17 @@ Known limits keeps the written section whole and adds only the deferred sentence
 checks owed before it, each as run with its result or not run. The turn end's ledger leaves out a whole-run row whose run is
 in flight.
 
-<!-- T45 GAP: ### Known limits — rendered by the orchestrator's known-limits-part from the plan's deferrals; not typed here. -->
+### Known limits
+
+- The witness phones that the loop is gone when a watcher is ended by a signal, even one that wrote its rest first, so a deliberate stop of a session can send a false alarm.
+- The witness phones when no watcher has claimed the record within ten minutes of a wake, so a woken turn that runs longer than ten minutes with no agent ending sends a false alarm while the session is working.
 
 ### The landing numbers
 
-`landing-report --rows` at 058222207d8a4de09833b026ad167f5865c77641 on 2026-12-03T10:15:37Z:
+`landing-report --rows` at 058222207d8a4de09833b026ad167f5865c77641 on 2026-12-03T11:09:45Z:
 
 ```
-landings: queue=62 hand=0 git=0 · ready-to-landed median=16.1m p75=41.5m max=137.3m · runs: green=192 red=2 none=0 discarded=0 red-then-green=0 run=520 absent=0 reused=0 · waited median=153s · killed=0
+landings: queue=62 hand=0 git=0 · ready-to-landed median=16.1m p75=41.5m max=137.3m · runs: green=194 red=2 none=0 discarded=0 red-then-green=0 run=522 absent=0 · waited median=153s · killed=0
 T1 queue ready=2026-12-02T00:32:15Z landed=2026-12-02T00:33:13Z minutes=1.0 runs=2 line=0.0 build=0.0 suites=0.7 rework=0.0 publish=0.2 nodrain=0.0 gate=0.0 width=7
   loader.test.sh green promised=4s actual=3s ratio=0.75
   doctor-walls.test.sh green promised=51s actual=39s ratio=0.76
