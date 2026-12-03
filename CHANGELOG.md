@@ -34,8 +34,9 @@ waived (D50). What is owed is now read from the run's state. The plan card now s
 machine's room. A case now proves that a row made ready beside a whole run is told the run will be void; the code was
 already right. The criteria read again after the rebuild found two acts still ended by the wrong fact: an agent started
 without its checks was read from the agent panel, and a delivery was owed only on the pass that closed the run. The
-person ruled both fixed in this release too (D51). Read a third time at `0416498b`, all 59 criteria are confirmed. The
-critic's third and fourth passes drove the rebuild and the two ends; what they required was fixed before it landed.
+person ruled both fixed in this release too (D51). Read a third time at `0416498b`, all 59 criteria are confirmed, and
+the auditor's second read there passed with 59 of 59 confirmed and no findings. The critic's third and fourth passes
+drove the rebuild and the two ends; what they required was fixed before it landed.
 
 **The four numbers the release steers by** (D3). Each is read at `0416498b`, the head after the last code landed, from
 the run's log by `landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands
@@ -45,7 +46,7 @@ with its number.
 |---|---|---|
 | one stop on the unattended half | 12 | missed by 11 |
 | median ready to landed under 15 minutes | 15.1 min over 61 landings (p75 42.3, widest T69 at 137.3) | missed by 0.1 min |
-| the planned whole runs, and at most one unplanned | 4 of 5 planned, 0 unplanned, 0 without a result | <!-- T45 GAP: T76's result at 0416498b, and the verdict it gives. --> |
+| the planned whole runs, and at most one unplanned | 5 of 5 planned, 0 unplanned, 0 without a result | met as counted; the last ended with one red case that waits on a clock |
 | no row ready with room and nothing started | not measured: the log holds no room event | not measured |
 
 - **The stops.** All twelve are decisions put to the person after the plan was approved. The room for the tests was
@@ -62,7 +63,11 @@ with its number.
   log. Its second run found two suites red. The run after the build was then run twice at the same head, once as its
   row and once as the regression proof, about 22 minutes spent twice. The run after the fixes was green. The run after
   the rebuild found two suites red, each on a test still pinning the rule the rebuild replaced; the tests were
-  rewritten with no code changed. The run after the two ends is the fifth planned.
+  rewritten with no code changed. The run after the two ends, the fifth planned, ended
+  `Gating: 79 passed, 1 failed` at `0416498b`: one case of the worktree suite sleeps three seconds and expects a
+  background landing to have made two candidates by then, and found one. No landing code changed since that suite was
+  green in the run before, and the run took 3,097 s on a machine slowed by its virus scanner. It is recorded as a run
+  with one red case, not as a green one.
 - **The room.** This release's tick writes a room event, and the situation report counts narrow minutes from it. The
   installed 2.5.0 drove this run and writes none, so the number cannot be read for this release. The nearest figure is
   394 minutes ready and unstarted, which does not ask whether there was room.
@@ -78,14 +83,15 @@ removal's last landing (`dbbb2247`), and `2659857 2582914 1904129 678785 23356` 
 | tests | 2,626,912 | 2,659,857 | 2,626,912 plus the 33,000 the person approved | +32,945, 55 under the ceiling |
 | workshop (`tools/`) | 0 | 23,356 | 0 plus the 23,356 the plan states for the move | +23,356, at the ceiling |
 | comments | 686,847 (0.357 of executable) | 678,785 (0.356 of executable) | a third of executable, 634,709 | −8,062; missed by 44,076 |
-| the whole run | 1,155 s, 76 suites | <!-- T45 GAP: T76's wall and suites at 0416498b. --> | none in this release | <!-- T45 GAP: its delta. --> |
+| the whole run | 1,155 s, 76 suites | 3,097 s, 80 suites, at `0416498b`, one red case | none in this release | +1,942 s |
 
 The tests grew by 32,945 characters even after 23,540 moved out to the workshop, so the proof grew by about 56,500. The
 plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates.
 The person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
 (D49), and with the rebuild 3,000 over the first 30,000 in all (D50). The executable code fell after the removal, then
 grew back by 26,559 as the rows landed, and ends 17,169 under 2.5.0 with no room named. The whole run was not a target
-of this release. <!-- T45 GAP: T76's wall against 2.5.0's 1,155 s; the run after the rebuild took 1,814 s on 80 suites with the machine slowed. -->
+of this release. The last whole run took 3,097 s against 2.5.0's 1,155 s, on four more suites and a machine its virus
+scanner slowed to 11 to 13 ms a program start; the four before it took 1,292 to 1,814 s.
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The watcher is now also registered on the dead turn,
@@ -191,10 +197,10 @@ in flight.
 
 ### The landing numbers
 
-`landing-report --rows` at 0416498b158168f81a1af91fd3000e0c8dfd1c85 on 2026-12-03T08:08:48Z:
+`landing-report --rows` at 0416498b158168f81a1af91fd3000e0c8dfd1c85 on 2026-12-03T09:04:39Z:
 
 ```
-landings: queue=61 hand=0 git=0 · ready-to-landed median=15.1m p75=42.3m max=137.3m · runs: green=191 red=2 none=0 discarded=0 red-then-green=0 run=512 absent=0 reused=0 · waited median=164s · killed=0
+landings: queue=61 hand=0 git=0 · ready-to-landed median=15.1m p75=42.3m max=137.3m · runs: green=191 red=2 none=0 discarded=0 red-then-green=0 run=514 absent=0 reused=0 · waited median=164s · killed=0
 T1 queue ready=2026-12-02T00:32:15Z landed=2026-12-02T00:33:13Z minutes=1.0 runs=2 line=0.0 build=0.0 suites=0.7 rework=0.0 publish=0.2 nodrain=0.0 gate=0.0 width=7
   loader.test.sh green promised=4s actual=3s ratio=0.75
   doctor-walls.test.sh green promised=51s actual=39s ratio=0.76
