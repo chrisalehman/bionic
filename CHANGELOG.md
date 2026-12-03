@@ -25,8 +25,12 @@ what the person approves on the plan.
 It is not finished. The witness phones a false alarm when a watcher is ended by a signal, and when a woken turn runs
 longer than ten minutes. The loop was walked live only through turns that died, never through one that succeeded. This
 run was driven by the installed 2.5.0, so the new loop, its rebuild and the new landing line are proved by their suites
-and a walk, not by the run that built them. Some owed facts are still read wider or narrower than the act they stand
-for; those cases are listed under Known limits.
+and a walk, not by the run that built them. The plan-page suite has no green run at the release head: run alone three
+times there, it failed 25 to 30 of 137 cases on the commit wall's 11-second deadline, with the failing set moving
+between runs. It failed the same way with the version files reverted, on a machine whose Defender extension could not be
+restarted. It was green at `0416498b` in the whole run, and is run again at the release head when the machine is
+restored. Some owed facts are still read wider or narrower than the act they stand for; those cases are listed under
+Known limits.
 
 Of the 59 criteria, the auditor confirmed 54 at `14890f45`, refuted 3 (AC-1.1, AC-2.2 and AC-18.1) and could not verify
 2 (AC-11.1 and AC-14.2). The person ruled that the refuted ones and the unproved ready are built in this release, not
