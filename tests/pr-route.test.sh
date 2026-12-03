@@ -402,8 +402,9 @@ expect_eq "MG-5 …the line names the account close-out wrote, which says the ru
 mg_hook() { door_run "$R" env HOME="${R%/project}/home" bash -c \
   'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"; }
 mg_hook; MG_D="$(grep -c '^bionic watch: DELIVERED' <<< "$DOOR_OUT")|${DOOR_OUT##*$'\n'}"
-door_run "$R" bash "$DOOR_POKER" tick; MG_D="$MG_D|$(grep -c '^poker: DELIVERED' <<< "$DOOR_OUT")"; mg_hook
-expect_eq "MG-5b …a watcher started after names it again; once the session's tick tells it, one rests" \
+E="$R/.bionic/tmp/engaged-$WORLD_SID.state"; : > "$E"
+door_run "$R" bash "$DOOR_POKER" tick; rm "$E"; MG_D="$MG_D|$(grep -c '^poker: DELIVERED' <<< "$DOOR_OUT")"; mg_hook
+expect_eq "MG-5b …a later watcher names it; once a tick, engaged anew, tells it, one rests" \
   "1|$PRR_WAKE|1|0" "$MG_D|$DOOR_OUT"
 
 prr_watch_world merge-held bare

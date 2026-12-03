@@ -498,8 +498,8 @@ tick_landed() {
   tick_told "$(line_lines "$LT_REC" | /usr/bin/grep -F "|ev=published|row=$1|" | tail -1)"
 }
 
-# tick_delivered <root> -> DELIVERED owed, to a session no run engages, while the account the closing pass left reads
-# delivered and the session's told file holds no line for that delivery; the session's own tick alone writes it.
+# tick_delivered <root> -> DELIVERED owed while the account the closing pass left reads delivered and the session's
+# told file holds no line for that delivery; the session's own tick alone writes it.
 tick_delivered() {
   local rel d k
   rel="$(close_account "$SESSION_ID")"
@@ -858,8 +858,8 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing, which its told file marks once.
-        /usr/bin/grep -E '^poker: LANDED ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing or a delivery, each marked once in its told file.
+        /usr/bin/grep -E '^poker: (LANDED|DELIVERED) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
@@ -1066,6 +1066,8 @@ tick_watch_facts() {  # <file>
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
+    # A delivery is owed to the session engaged anew as to the one no run engages: engaging does none of its acts.
+    tick_delivered "$REPO_REAL"
 
     # The line's `standing` and `stalled` events, each told once as a note, then kept in the told file.
     resolve_run "$REPO_REAL" "$SESSION_ID"
