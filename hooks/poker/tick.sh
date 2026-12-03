@@ -476,16 +476,18 @@ tick_returned_owed() {
   [ -d "$t" ] && [ -n "$c" ] || return 0
   [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
-# tick_start_live <agent id> <candidates> -> rc 0 while no roster row of the id is acked and the panel shows the agent,
-# by its id or a candidate's name, not idle (live_row_open); a panel that cannot be read shows it.
-tick_start_live() {
+# tick_starts_unended -> each id's last `start-unchecked/v1|event=start` line with no `event=end` after it (hooks/stop.sh's,
+# at the agent's stop). A panel, stale or absent, says nothing of an agent's end, so none is read.
+tick_starts_unended() {
+  awk -F'|' "$_LINE_FIELDS_AWK"'index($0, "start-unchecked/v1|") == 1 && (a = line_kv("agent_id")) != "" {
+    e = line_kv("event"); if (e == "start") { if (!(a in s)) o[++n] = a; s[a] = $0 } else if (e == "end") s[a] = "" }
+    END { for (i = 1; i <= n; i++) if (s[o[i]] != "") print s[o[i]] }' "$ROSTER_FILE" 2>/dev/null
+}
+# tick_start_acked <agent id> -> rc 0 when a roster row carrying the id is acked
+tick_start_acked() {
   local n
   for n in $(awk -F'|' -v k="|agent_id=$1|" "$_LINE_FIELDS_AWK"'index($0, "roster-state/") == 1 && index($0 "|", k) { print line_kv("name") }' "$ROSTER_FILE" 2>/dev/null); do
-    case "$TICK_ACKED_NAMES" in *"|$(clean "$n")|"*) return 1 ;; esac
-  done
-  [ -n "$TICK_TR" ] || return 0
-  for n in "$1" ${2//,/ }; do
-    live_row_open "$TICK_TR" "$n" 2>/dev/null; case $? in 0|3|4) return 0 ;; esac
+    case "$TICK_ACKED_NAMES" in *"|$(clean "$n")|"*) return 0 ;; esac
   done
   return 1
 }
@@ -1481,19 +1483,17 @@ EOF
     [ "$DUP_START_NAMES" = "|" ] && DUP_START_NAMES=""
 
     # ---- BEGIN a reader started without its checks ----
-    # hooks/execution-recorder.sh's `start-unchecked/v1|event=start|…`: a reader started without its checks, owed while
-    # the agent reads live (`tick_start_live`), the agent its own subject.
+    # hooks/execution-recorder.sh's `start-unchecked/v1|event=start|…`: a reader started without its checks, owed until
+    # its agent's end is recorded or a row of its id is acked, the agent its own subject.
     US_NOTIFY_IDS=""
     if [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ]; then
       [ -n "$TICK_TR" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
       while IFS= read -r US_LINE; do
         US_AID="$(line_field "$US_LINE" agent_id)"
-        [ -n "$US_AID" ] || continue
-        case ",$US_NOTIFY_IDS," in *",$US_AID,"*) continue ;; esac
-        tick_start_live "$US_AID" "$(line_field "$US_LINE" candidates)" || continue
+        ! tick_start_acked "$US_AID" || continue
         tick_owe NOTIFY "$US_AID" "started without its checks: ListAgents and message the agent" "NOTIFY — a $(clean "$(line_field "$US_LINE" role)") started without its checks: candidates $(clean "$(line_field "$US_LINE" candidates)" | sed 's/,/, /g')"
         US_NOTIFY_IDS="${US_NOTIFY_IDS:+$US_NOTIFY_IDS,}${US_AID}"
-      done < <(grep -F 'start-unchecked/v1|event=start|' "$ROSTER_FILE" 2>/dev/null)
+      done < <(tick_starts_unended)
     fi
     # ---- END a reader started without its checks ----
 

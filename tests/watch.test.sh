@@ -114,9 +114,13 @@ printf 'run/v1|ev=ready|row=T7|commit=%s|tree=%s\nrun/v1|ev=returned|row=T7|at=%
   "$(iso_ago 60)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"; touch "$RF/p7"; WK_T="$(wk_told RETURNED:T7)"; wk_c
 expect_eq "W1.e2 …returned again: owed while its tree stands as queued, its writer still writing after; once the tree moved, not" \
   "10" "$WK_T$(wk_told RETURNED:T7)"
-printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"; plant_answer "$WP_TR" fresh "a1:running"
-WK_T="$(wk_told NOTIFY:a1)$(wk_told NOTIFY:a1)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh "busy:running"
-expect_eq "W1.f …and a start without its checks, by its agent, until the agent leaves the panel" "11|1|0" "$WK_T|$(wk_told NOTIFY:a1)"
+wk_us() { printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"; }
+wk_panels() { local s; for s in fresh stale none; do plant_answer "$WP_TR" $s busy:running; wk_told NOTIFY:a1; done | paste -sd' ' -; }
+wk_us; WK_T="$(wk_panels)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"
+printf '{"session_id":"%s","cwd":"%s","hook_event_name":"SubagentStop","agent_id":"a1"}' "$SID" "$RF" | (cd "$RF" && CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop.sh") >/dev/null 2>&1
+WK_T="$WK_T|$(wk_panels)|$(grep -c '^start-unchecked/v1|event=end|.*|agent_id=a1$' "$(roster_of "$RF")")"; wk_us
+expect_eq "W1.f …and a start without its checks, by its agent, until its stop is recorded, whatever the panel; a new start anew" \
+  "1 1 1|1|0 0 0|1|1" "$WK_T|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh busy:running
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.
