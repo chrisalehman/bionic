@@ -395,14 +395,13 @@ EOF
     # is decided here first. The ack frees the name for a fresh dispatch, so the agent must be gone.
     _target="$(line_field_clean "$ORDER_TARGET" 400)"
     [ -n "$_target" ] || usage "stopped needs a non-empty target."
-    # A start without its checks has no row: its agent id ends it here as hooks/stop.sh's line would, for a stop that
-    # never reached that hook (TaskStop, the session's end, the hook stepping aside).
-    if [ ! -L "$ROSTER_FILE" ] && /usr/bin/grep -F "|agent_id=$_target|" "$ROSTER_FILE" 2>/dev/null | /usr/bin/grep -q '^start-unchecked/v1|event=start|'; then
-      printf '%s|event=end|at=%s|session=%s|agent_id=%s\n' start-unchecked/v1 "$(iso_now)" "$SESSION_ID" "$_target" >> "$ROSTER_FILE" \
-        || { die "REFUSED — the end of $_target's start could not be written to $ROSTER_FILE."; exit 2; }
-      say "stopped: $_target — its start without its checks is ended."
-      exit 0
-    fi
+    _us="$(/usr/bin/grep -F "|agent_id=$_target|" "$ROSTER_FILE" 2>/dev/null)"
+    case $'\n'"$_us" in *$'\n''start-unchecked/v1|event=start|'*)
+      if [ ! -L "$ROSTER_FILE" ] && printf '%s|event=end|at=%s|session=%s|agent_id=%s\n' start-unchecked/v1 "$(iso_now)" "$SESSION_ID" "$_target" >> "$ROSTER_FILE" 2>/dev/null; then
+        say "stopped: $_target — its start without its checks is ended."
+        exit 0
+      fi ;;
+    esac
     if [ ! -f "$SWEEPER" ]; then
       die "REFUSED — the sweeper is not beside this script ($SWEEPER); nothing was acked."
       exit 2

@@ -61,8 +61,6 @@ export CLAUDE_CODE_SESSION_ID="$W_SID"
 # A session bionic never engaged gets no watcher and no record: nothing applies until bionic is triggered.
 W_ROOT="$(project_root "$PWD")"
 W_ROOT="$(cd "$W_ROOT" 2>/dev/null && pwd -P)" || exit 0
-# A session no run engages is watched only for the DELIVERED its closing pass's account may still owe (the tick's
-# NOT-ENGAGED branch), and rests at the first pass that owes nothing.
 engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ] || exit 0
 [ -d "$W_ROOT/.bionic/tmp" ] && [ ! -L "$W_ROOT/.bionic/tmp" ] || exit 0
 

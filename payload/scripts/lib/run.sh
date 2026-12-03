@@ -346,8 +346,6 @@ engaged_session() {
   [ -f "$f" ]
 }
 
-# close_account <sid> -> the account a watcher's closing pass leaves, relative to the root: what a session no run
-# engages is still owed (hooks/poker/tick.sh tick_delivered), and what lets hooks/watch.sh start for it.
 close_account() {
   local sid
   sid="$(printf '%s' "${1:-}" | LC_ALL=C tr -cd 'A-Za-z0-9_-' | cut -c1-8)"

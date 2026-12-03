@@ -85,7 +85,7 @@ stop_start_end() {
   case "$id" in ''|*[!A-Za-z0-9_.@-]*) return 0 ;; esac
   [ -d "${BIONIC_ROOT:-}" ] && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "$BIONIC_ROOT/.bionic/tmp" ] || return 0
   roster="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")" && [ -f "$roster" ] && [ ! -L "$roster" ] || return 0
-  /usr/bin/grep -F "|agent_id=$id|" "$roster" 2>/dev/null | /usr/bin/grep -q '^start-unchecked/v1|event=start|' || return 0
+  case $'\n'"$(/usr/bin/grep -F "|agent_id=$id|" "$roster" 2>/dev/null)" in *$'\n''start-unchecked/v1|event=start|'*) ;; *) return 0 ;; esac
   printf 'start-unchecked/v1|event=end|at=%s|session=%s|agent_id=%s\n' "$(iso_now)" "$BIONIC_SID" "$id" >> "$roster" 2>/dev/null
   return 0
 }
