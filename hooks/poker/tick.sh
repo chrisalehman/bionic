@@ -476,16 +476,18 @@ tick_returned_owed() {
   [ -d "$t" ] && [ -n "$c" ] || return 0
   [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
-# tick_start_live <agent id> <candidates> -> rc 0 while no roster row of the id is acked and the panel shows the agent,
-# by its id or a candidate's name, not idle (live_row_open); a panel that cannot be read shows it.
-tick_start_live() {
+# tick_starts_unended -> each id's last `start-unchecked/v1|event=start` line with no `event=end` after it (hooks/stop.sh's,
+# at the agent's stop). A panel, stale or absent, says nothing of an agent's end, so none is read.
+tick_starts_unended() {
+  awk -F'|' "$_LINE_FIELDS_AWK"'index($0, "start-unchecked/v1|") == 1 && (a = line_kv("agent_id")) != "" {
+    e = line_kv("event"); if (e == "start") { if (!(a in s)) o[++n] = a; s[a] = $0 } else if (e == "end") s[a] = "" }
+    END { for (i = 1; i <= n; i++) if (s[o[i]] != "") print s[o[i]] }' "$ROSTER_FILE" 2>/dev/null
+}
+# tick_start_acked <agent id> -> rc 0 when a roster row carrying the id is acked
+tick_start_acked() {
   local n
   for n in $(awk -F'|' -v k="|agent_id=$1|" "$_LINE_FIELDS_AWK"'index($0, "roster-state/") == 1 && index($0 "|", k) { print line_kv("name") }' "$ROSTER_FILE" 2>/dev/null); do
-    case "$TICK_ACKED_NAMES" in *"|$(clean "$n")|"*) return 1 ;; esac
-  done
-  [ -n "$TICK_TR" ] || return 0
-  for n in "$1" ${2//,/ }; do
-    live_row_open "$TICK_TR" "$n" 2>/dev/null; case $? in 0|3|4) return 0 ;; esac
+    case "$TICK_ACKED_NAMES" in *"|$(clean "$n")|"*) return 0 ;; esac
   done
   return 1
 }
@@ -495,6 +497,19 @@ tick_landed() {
   declare -F line_lines >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] || return 0
   tick_told "$(line_lines "$LT_REC" | /usr/bin/grep -F "|ev=published|row=$1|" | tail -1)"
 }
+
+# tick_delivered <root> -> DELIVERED owed while the account the closing pass left reads delivered and the session's
+# told file holds no line for that delivery; the session's own tick alone writes it.
+tick_delivered() {
+  local rel d k
+  rel="$(close_account "$SESSION_ID")"
+  d="$(/usr/bin/grep -m1 '^step9: delivered: ' "$1/$rel" 2>/dev/null)" && k="delivered/v1|$d" || return 0
+  ! /usr/bin/grep -qxF "$k" "$LT_TOLD" 2>/dev/null || return 0
+  tick_owe DELIVERED "" "$(tick_delivered_act "$rel")" "DELIVERED — ${d#step9: }: do the acts in $rel"
+  [ -n "${BIONIC_WATCH_FACTS:-}" ] || TICK_MARKS=1 tick_told "$k"
+}
+# tick_delivered_act <account> -> DELIVERED's act, ended by the session's own tick telling it
+tick_delivered_act() { printf 'merged: do the acts in %s, then session-poker.sh tick' "$1"; }
 
 # tick_point_land <row> <proof line> -> lands the point's row at the working head on its run's proof (lib/line.sh);
 # prints what it landed on, rc 0, or why not, rc 1.
@@ -777,7 +792,10 @@ tick_watch_facts() {  # <file>
 
     # A session that never invoked /bionic:canonical-sdlc is decided nothing about: one line, exit 0.
     # [WALL: tests/session-poker.test.sh]
+    # The told file, read by a session no run engages (DELIVERED) and by an engaged one (the line's events).
+    LT_TOLD="$(project_root "$PWD")/.bionic/tmp/line-told-${SESSION_ID}.state"
     if ! engaged_session "$(project_root "$PWD")" "$SESSION_ID"; then
+      tick_delivered "$(project_root "$PWD")"
       say "NOT-ENGAGED — this session has not invoked /bionic:canonical-sdlc; nothing decided"
       exit 0
     fi
@@ -840,8 +858,8 @@ tick_watch_facts() {  # <file>
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
-        # Nothing changed since this session's last print but a landing, which its told file marks once.
-        /usr/bin/grep -E '^poker: LANDED ' "$TICK_BUF" 2>/dev/null
+        # Nothing changed since this session's last print but a landing or a delivery, each marked once in its told file.
+        /usr/bin/grep -E '^poker: (LANDED|DELIVERED) ' "$TICK_BUF" 2>/dev/null
         say "unchanged since ${TICK_SINCE} — decision=${TICK_DECIDED}"
       else
         # The landing line prints above the buffer; it never makes a tick changed.
@@ -1048,6 +1066,8 @@ tick_watch_facts() {  # <file>
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
+    # A delivery is owed to the session engaged anew as to the one no run engages: engaging does none of its acts.
+    tick_delivered "$REPO_REAL"
 
     # The line's `standing` and `stalled` events, each told once as a note, then kept in the told file.
     resolve_run "$REPO_REAL" "$SESSION_ID"
@@ -1065,7 +1085,6 @@ tick_watch_facts() {  # <file>
 }RUNNING $TR_NAME $RUN_ID"
       done
     fi
-    LT_TOLD="$REPO_REAL/.bionic/tmp/line-told-${SESSION_ID}.state"
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
@@ -1481,19 +1500,17 @@ EOF
     [ "$DUP_START_NAMES" = "|" ] && DUP_START_NAMES=""
 
     # ---- BEGIN a reader started without its checks ----
-    # hooks/execution-recorder.sh's `start-unchecked/v1|event=start|…`: a reader started without its checks, owed while
-    # the agent reads live (`tick_start_live`), the agent its own subject.
+    # hooks/execution-recorder.sh's `start-unchecked/v1|event=start|…`: a reader started without its checks, owed until
+    # its agent's end is recorded or a row of its id is acked, the agent its own subject.
     US_NOTIFY_IDS=""
     if [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ]; then
       [ -n "$TICK_TR" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
       while IFS= read -r US_LINE; do
         US_AID="$(line_field "$US_LINE" agent_id)"
-        [ -n "$US_AID" ] || continue
-        case ",$US_NOTIFY_IDS," in *",$US_AID,"*) continue ;; esac
-        tick_start_live "$US_AID" "$(line_field "$US_LINE" candidates)" || continue
-        tick_owe NOTIFY "$US_AID" "started without its checks: ListAgents and message the agent" "NOTIFY — a $(clean "$(line_field "$US_LINE" role)") started without its checks: candidates $(clean "$(line_field "$US_LINE" candidates)" | sed 's/,/, /g')"
+        ! tick_start_acked "$US_AID" || continue
+        tick_owe NOTIFY "$US_AID" "started without its checks: message it; once it is gone, stop-orders.sh stopped <its id>" "NOTIFY — a $(clean "$(line_field "$US_LINE" role)") started without its checks: candidates $(clean "$(line_field "$US_LINE" candidates)" | sed 's/,/, /g'); once it is gone: bash $HOOK_DIR/stop-orders.sh stopped $US_AID"
         US_NOTIFY_IDS="${US_NOTIFY_IDS:+$US_NOTIFY_IDS,}${US_AID}"
-      done < <(grep -F 'start-unchecked/v1|event=start|' "$ROSTER_FILE" 2>/dev/null)
+      done < <(tick_starts_unended)
     fi
     # ---- END a reader started without its checks ----
 
@@ -2165,12 +2182,11 @@ EOF
   # (`line_merge_seen --fetch`) and no row is out (`watch_rows_out`): close-out's `run` closes the run, its account
   # at .bionic/tmp/close-<sid>.out. A close that holds is owed on every pass.
   watch_merge_look() {
-    local root="${1:-}" plan="${2:-}" seen co tmp acct rel sid
+    local root="${1:-}" plan="${2:-}" seen co tmp acct rel
     [ -d "$root" ] && [ -f "$plan" ] || return 0
     bionic_need line.sh line_merge_seen || return 0
     seen="$(line_merge_seen "$plan" "$root" --fetch 2>/dev/null)" || return 0
-    sid="$(printf '%s' "${CLAUDE_CODE_SESSION_ID:-}" | LC_ALL=C tr -cd 'A-Za-z0-9_-' | cut -c1-8)"
-    rel=".bionic/tmp/close-${sid:-session}.out"; acct="$root/$rel"
+    rel="$(close_account "${CLAUDE_CODE_SESSION_ID:-}")"; acct="$root/$rel"
     watch_rows_out "$plan" "$seen" "$acct" "$3" && return 0
     tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-close.XXXXXX" 2>/dev/null)" || return 0
     ( cd "$root" && bash "$BIONIC_LIB/../close-out.sh" "$plan" run ) > "$tmp" 2>&1 < /dev/null
@@ -2184,7 +2200,7 @@ EOF
     if [ -d "$root/.bionic/tmp" ] && [ ! -L "$root/.bionic/tmp" ] && [ ! -L "$acct" ]; then cat "$tmp" > "$acct" 2>/dev/null; fi
     rm -f "$tmp"
     if [ "$co" -eq 0 ]; then
-      watch_owe "$3" DELIVERED "" "merged; close-out closed the run: do the acts in $rel"
+      watch_owe "$3" DELIVERED "" "$(tick_delivered_act "$rel")"
     else
       watch_owe "$3" MERGED "" "close-out held (exit $co): mend what $rel names"
     fi
