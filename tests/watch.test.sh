@@ -7,7 +7,7 @@
 # pass is the shipped hooks/session-poker.sh, never a copy. §ONLY-PERSON's turn end alone runs from a payload copy, whose
 # table differs from the shipped one in the turn end's limit only.
 # Anti-vacuity: every quiet pass's empty stdout sits beside a wake on the same extractor in the same world, and every
-# "tick ran" claim reads the digest the tick rewrote.
+# "tick ran" claim reads the tick's own count line (BIONIC_COUNT).
 # Usage: bash tests/watch.test.sh
 
 set -uo pipefail
@@ -35,7 +35,8 @@ WP_MAX="$(wp_const WATCH_LINE_MAX)"; WP_IV_DEF="$(wp_const WATCH_INTERVAL_DEFAUL
 wp_pass() {
   local repo="$1" p i=0
   [ "${POKE_UNBOUND:-0}" = 1 ] || poke_bind "$repo"
-  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" tick --watch ) \
+  : > "$TMPROOT/wp.count"
+  ( cd "$repo" && exec env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_COUNT="${BIONIC_COUNT:-$TMPROOT/wp.count}" bash "$POKER" tick --watch ) \
     > "$TMPROOT/wp.out" 2> "$TMPROOT/wp.err" &
   p=$!
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( POKE_BOUND * 10 )) ]; do sleep 0.1; i=$((i + 1)); done
@@ -43,10 +44,7 @@ wp_pass() {
   else wait "$p" 2>/dev/null; WP_RC=$?; fi
   WP_OUT="$(cat "$TMPROOT/wp.out")"; WP_ERR="$(cat "$TMPROOT/wp.err")"
 }
-# wp_old_stamp <repo> -> the tick's digest is a year-2000 one with no decision in it, so a pass whose tick rewrites
-# it is seen to: every tick that decides writes its digest whole, `at=` the instant it was written.
-wp_old_stamp() { printf 'patrol-digest/v1\nat=2000-01-01T00:00:00Z\n' > "$(digest_of "$1")"; }
-wp_stamp_at() { sed -n 's/^at=//p' "$(digest_of "$1")" 2>/dev/null | head -1; }
+wp_ran() { grep -c '^tick ' "${1:-$TMPROOT/wp.count}" 2>/dev/null; }  # [<count file>] -> the ticks a pass ran
 wp_lines() { [ -n "$1" ] || { printf '0'; return; }; printf '%s\n' "$1" | awk 'END { print NR }'; }
 wp_bare() { printf '%s\n' "$1" | grep -c '^[0-9][0-9]*$' | tr -d ' '; }
 wp_len() { printf '%s' "$1" | LC_ALL=C awk '{ n += length($0) } END { print n + 0 }'; }
@@ -74,20 +72,16 @@ expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
   '^[0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+$' "$WP_QUIET $WP_REST $WP_MAX $WP_IV_DEF $WP_IV_MAX"
 
-section "§QUIET: three passes over an unchanged run exit quiet, and each moves the digest (AC-9.1, the hermetic half)"
+section "§QUIET: three passes over an unchanged run exit quiet, each runs its tick, and none writes the session's marks (AC-9.1, the hermetic half)"
 plant_answer "$WP_TR" fresh "busy:running"
-RQ="$(wp_quiet_world wp-quiet)"
+RQ="$(wp_quiet_world wp-quiet)"; WQ_M="$(digest_of "$RQ") $RQ/.bionic/tmp/line-told-$SID.state"
+for f in $WQ_M; do echo planted > "$f"; done
 for n in 1 2 3; do
-  wp_old_stamp "$RQ"
   wp_pass "$RQ"
-  expect_eq "Q$n pass $n exits quiet" "$WP_QUIET" "$WP_RC"
-  expect_eq "Q$n.a …prints nothing on stdout" "" "$WP_OUT"
-  expect_regex "Q$n.b …and the digest moved off the planted one to a fresh tick's" "^20[0-9][0-9]-" "$(wp_stamp_at "$RQ")"
-  expect_ne "Q$n.c …not the planted instant" "2000-01-01T00:00:00Z" "$(wp_stamp_at "$RQ")"
+  expect_eq "Q$n pass $n exits quiet, prints nothing, and ran its tick" "$WP_QUIET||1" "$WP_RC|$WP_OUT|$(wp_ran)"
 done
-expect_contains "Q4 the tick behind the passes left its digest: the second and third passes read an unchanged run" \
-  "decision=QUIET" "$(cat "$(digest_of "$RQ")" 2>/dev/null)"
-gate_line w99-T9 leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RQ")"
+expect_eq "Q4 the session's digest and told file are byte for byte as planted" "planted planted" "$(cat $WQ_M | xargs)"
+gate_line lead leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RQ")"
 wp_pass "$RQ"
 expect_eq "Q5 the same world with a request denied: the pass wakes" "$WP_WAKE" "$WP_RC"
 expect_nonempty "Q5.a …and stdout carries its line" "$WP_OUT"
@@ -108,13 +102,21 @@ expect_eq "W1.c the next pass over the same fill, its digest unchanged, wakes ag
 expect_regex "W1.d …naming the row" '^bionic watch: FILL T3 ' "$WP_OUT"
 WK_G="$(plan_fixture_log "$WK_P")"; poke "$RF" tick
 printf 'run/v1|ev=%s\n' 'returned|row=T7' 'published|row=T6|kind=queue' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
-wk_told() { wp_pass "$RF"; grep -c "${1:-RETURNED T7 .*LANDED}" <<< "$WP_OUT"; }
-WK_T="$(wk_told)$(wk_told)"; poke "$RF" tick
-expect_eq "W1.e a return and a landing are named by every pass until the orchestrator's tick tells them" "11|2|0" \
-  "$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told)"
-printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"
-WK_T="$(wk_told NOTIFY)$(wk_told NOTIFY)"; poke "$RF" tick
-expect_eq "W1.f …and a start without its checks" "11|1|0" "$WK_T|$(grep -c 'started without' <<< "$OUT")|$(wk_told NOTIFY)"
+wk_told() { BIONIC_WATCH_KEYS=1 wp_pass "$RF"; grep -c "$1" <<< "$WP_OUT"; }
+WK_T="$(wk_told 'RETURNED:T7 LANDED:T6')$(wk_told 'RETURNED:T7 LANDED:T6')"; poke "$RF" tick
+WK_T="$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told RETURNED:T7)$(wk_told LANDED:T6)"
+printf 'run/v1|ev=ready|row=T7\n' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
+expect_eq "W1.e a return is named by every pass until its row says ready; a landing until the orchestrator's tick tells it" \
+  "11|2|10|0" "$WK_T|$(wk_told RETURNED:T7)"
+WK_W="$TMPROOT/wk-tree"; git init -q "$WK_W"; wk_c() { git -C "$WK_W" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x; }; wk_c
+echo w > "$RF/p7"; add_row "$RF" name=w7 agent_id=aw7 status=intended row=T7 progress="$RF/p7" launched_at="$(iso_ago 1800)"
+printf 'run/v1|ev=ready|row=T7|commit=%s|tree=%s\nrun/v1|ev=returned|row=T7|at=%s\n' "$(git -C "$WK_W" rev-parse HEAD)" "$WK_W" \
+  "$(iso_ago 60)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"; touch "$RF/p7"; WK_T="$(wk_told RETURNED:T7)"; wk_c
+expect_eq "W1.e2 …returned again: owed while its tree stands as queued, its writer still writing after; once the tree moved, not" \
+  "10" "$WK_T$(wk_told RETURNED:T7)"
+printf 'start-unchecked/v1|event=start|agent_id=a1|role=r|candidates=c\n' >> "$(roster_of "$RF")"; plant_answer "$WP_TR" fresh "a1:running"
+WK_T="$(wk_told NOTIFY:a1)$(wk_told NOTIFY:a1)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh "busy:running"
+expect_eq "W1.f …and a start without its checks, by its agent, until the agent leaves the panel" "11|1|0" "$WK_T|$(wk_told NOTIFY:a1)"
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.
@@ -149,6 +151,8 @@ expect_eq "W2 the same writer once its row has landed: the pass wakes" "$WP_WAKE
 expect_contains "W2.a …its line names the agent" "STANDDOWN w-1" "$WK_SD"
 expect_contains "W2.b …and the act" "TaskStop" "$WK_SD"
 expect_contains "W2.c …and the stop order is written" "|target=w-1" "$(wk_orders "$RS")"
+wp_pass "$RS"
+expect_eq "W2.c2 …and the next pass, the order standing, names it again and writes no second" "$WK_SD|1" "$WP_OUT|$(wk_orders "$RS" | grep -c '|target=w-1$')"
 RR="$(wk_reported wp-reported-ro bionic:researcher)"
 wp_pass "$RR"
 WK_RO="$WP_OUT"
@@ -167,6 +171,10 @@ expect_eq "W3 an agent quiet past its cadence: the pass wakes" "$WP_WAKE" "$WP_R
 expect_contains "W3.a …its line names the agent" "w1" "$WK_NT"
 expect_contains "W3.b …says why" "cadence" "$WK_NT"
 expect_contains "W3.c …and the act" "ListAgents" "$WK_NT"
+( cd "$RN" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order w1 --by patrol ) >/dev/null 2>&1
+wk_load() { wp_pass "$RN"; grep -c 'LOAD w1' <<< "$WP_OUT"; }
+WK_T="$(wk_load)"; poke "$RN" tick; WK_T="$WK_T$(wk_load)"; plant_answer "$WP_TR" fresh "busy:running"
+expect_eq "W3.d a patrol order stands and w1 is on the panel: every pass names LOAD, the session's tick between; off it, none" "11|0" "$WK_T|$(wk_load)"
 
 RI="$(wp_quiet_world wp-interval)"
 plant_answer "$WP_TR" fresh "busy:running"
@@ -207,54 +215,33 @@ for wk in FILL SD NT IV; do
 done
 wp_line() { bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$WP_LIB" "$1"; }
 WP_LONG="$(printf 'agent-%.0s' $(seq 1 34))"
-cat > "$TMPROOT/all.print" <<EOF
-poker: gate share=80 room=6.4
-poker: FILL T3 T4 T5
-poker: STANDDOWN $WP_LONG — contract MET and the agent is still on the panel; TaskStop it
-poker: NOTIFY — quieter than the declared cadence: wé1: no line for 50m
-poker: GATE w99-T1 — leaves-the-machine: git push origin wave/99-fx
-poker: RECONCILE — a ## Tasks status or the ready set changed since the last tick: TaskList
-poker: NOT-LANDED T2 — the orchestrator's integrate row waits: refused
-poker-tick/v1|at=2026-11-18T00:00:00Z|session=$SID|decision=NOTIFY|total=2|open=2|rows=wé1|fill=T3 T4 T5|gate=1:leaves-the-machine
-EOF
-WP_ALL="$(wp_line "$TMPROOT/all.print")"
-expect_nonempty "P1 precondition: a print holding every kind composes a line" "$WP_ALL"
+printf '%s\t%s\t%s\n' FILL 'T3 T4 T5' 'ready with room' STANDDOWN "$WP_LONG" 'met: TaskStop it' NOTIFY 'wé1' 'quiet' \
+  GATE leaves-the-machine 'put it to the person' NOT-LANDED T2 'its landing waits' > "$TMPROOT/all.owed"
+WP_ALL="$(wp_line "$TMPROOT/all.owed")"
+expect_nonempty "P1 precondition: a list holding every kind composes a line" "$WP_ALL"
 expect_eq "P1.a …one line" "1" "$(wp_lines "$WP_ALL")"
 expect_true "P1.b …inside the ceiling ($(wp_len "$WP_ALL")): $WP_ALL" test "$(wp_len "$WP_ALL")" -le "$WP_MAX"
 expect_eq "P1.c …plain printable ASCII" "" "$(printf '%s' "$WP_ALL" | LC_ALL=C tr -d '\040-\176')"
 expect_regex "P1.d …the person's act first: the gate" '^bionic watch: GATE ' "$WP_ALL"
 expect_contains "P1.e …and the other kinds named after it" "also" "$WP_ALL"
-printf 'poker: FILL T3\npoker: unchanged since 2026-11-18T00:00:00Z — decision=FILL\n' > "$TMPROOT/unch.print"
-expect_regex "P2 an unchanged print still owing a row composes its line" '^bionic watch: FILL T3 ' "$(wp_line "$TMPROOT/unch.print")"
-printf 'poker: unchanged since 2026-11-18T00:00:00Z — decision=FILL\n' > "$TMPROOT/unch.print"
-expect_eq "P2.a …and the unchanged line alone composes none" "" "$(wp_line "$TMPROOT/unch.print")"
-printf 'poker: LANDED T2 abc12345\npoker: unchanged since 2026-11-18T00:00:00Z — decision=QUIET\n' > "$TMPROOT/unch.print"
-expect_regex "P2.b a landing that readies nothing composes its own line" '^bionic watch: LANDED T2 ' "$(wp_line "$TMPROOT/unch.print")"
-printf 'poker: FILL T5 T11\npoker-tick/v1|decision=FILL|fill=T5 T11\n' > "$TMPROOT/unch.print"
-expect_regex "P2.c the rows the decision line fills are named once" '^bionic watch: FILL T5 T11 - ' "$(wp_line "$TMPROOT/unch.print")"
-printf '%s\n' 'poker: HELD T2 ext:ci' 'poker: LEDGER T4 no-launch' 'poker: WAITING — 1 running, nothing ready' \
-  'poker: QUIET — 1 open row(s) on this roster' 'poker: no FILL — width=8 occupied=1 gap=7, and no pending task is ready.' \
-  > "$TMPROOT/advice.print"
-expect_eq "P3 a print of advice and quiet lines composes no line" "" "$(wp_line "$TMPROOT/advice.print")"
+printf 'FILL\tT5 T11\tready\nFILL\tT11\tready\n' > "$TMPROOT/fill.owed"; : > "$TMPROOT/none.owed"
+expect_eq "P2 a row owed twice is named once" "bionic watch: FILL T5 T11 - ready" "$(wp_line "$TMPROOT/fill.owed")"
+printf 'LANDED\tT2\tmark its task completed\n' > "$TMPROOT/landed.owed"
+expect_regex "P2.b a landing that readies nothing composes its own line" '^bionic watch: LANDED T2 ' "$(wp_line "$TMPROOT/landed.owed")"
+expect_eq "P3 an empty list composes no line" "" "$(wp_line "$TMPROOT/none.owed")"
 wk_hold_ok() {  # <label> <wake text> <repo>
   expect_contains "P4-$1 the met wake offers the hold verb" "hold" "$2"
   poke "$3" hold w-1 "kept up on purpose"
   expect_eq "P4-$1.a …and hold, run in its world, accepts the row (exit 0)" "0|held — w-1" "$RC|$(printf '%s' "$OUT" | grep -o 'held — w-1' | head -1)"
 }
 wk_hold_ok SD "$WK_SD" "$RS"; wk_hold_ok RO "$WK_RO" "$RR"
-printf 'poker: STANDDOWN wl-T14 — load 14.0 over 6.36; its row T14 is pending again with its tree kept, so TaskStop it\n' \
-  > "$TMPROOT/load.print"
-WP_LOAD="$(wp_line "$TMPROOT/load.print")"
-expect_regex "P5 a stand-down for load wakes with LOAD, the writer's name and the load" '^bionic watch: LOAD wl-T14 .*14[.]0' "$WP_LOAD"
-expect_contains "P5.a …and the act it offers" "TaskStop" "$WP_LOAD"
-expect_absent "P5.b …which is never the hold verb" "hold" "$WP_LOAD"
 
 section "§GATE: a denied reserved request wakes the pass with the gate act, and its ask is open on the register (AC-12.3)"
 plant_answer "$WP_TR" fresh "busy:running"
 RG="$(wp_quiet_world wp-gate)"
 wp_pass "$RG"; wp_pass "$RG"
 expect_eq "G0 precondition: the world is quiet before the request" "$WP_QUIET" "$WP_RC"
-gate_line w99-T1 leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RG")"
+gate_line busy leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RG")"
 wp_pass "$RG"
 WK_GATE="$WP_OUT"
 expect_eq "G1 a denied reserved request: the pass exits with the wake code" "$WP_WAKE" "$WP_RC"
@@ -264,9 +251,12 @@ expect_eq "G1.c …one line" "1" "$(wp_lines "$WK_GATE")"
 expect_true "G1.d …of at most $WP_MAX characters ($(wp_len "$WK_GATE"))" test "$(wp_len "$WK_GATE")" -le "$WP_MAX"
 expect_contains "G2 …and the request's ask is open on the person's register" "gate:" "$(wp_owed "$RG" owed_list | cut -f1)"
 wp_pass "$RG"
-expect_eq "G3 the next pass does not wake for the same request again" "$WP_QUIET" "$WP_RC"
-expect_eq "G3.a …and prints nothing" "" "$WP_OUT"
+expect_eq "G3 the next pass, the ask unsent (no channel), wakes again for the same request" "$WP_WAKE|$WK_GATE" "$WP_RC|$WP_OUT"
 expect_contains "G3.b …while the ask stays open" "gate:" "$(wp_owed "$RG" owed_list | cut -f1)"
+( cd "$RG" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-sweeper.sh" ack busy --by human --reason abandoned ) >/dev/null 2>&1
+wp_pass "$RG"
+expect_eq "G4 its asker acked: the request no longer stands, no wake, and its ask is closed" "no|" \
+  "$([ "$WP_RC" = "$WP_WAKE" ] && echo yes || echo no)|$(wp_owed "$RG" owed_list | cut -f1 | grep gate:)"
 
 wp_person_world() {  # <label>
   WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"
@@ -298,11 +288,10 @@ expect_eq "OP0 the person's world with no ask open is quiet, not a rest: nothing
   "$WP_QUIET|" "$WP_RC|$WP_OUT"
 expect_eq "OP0.a …and the tick's facts name that" "no-ask" "$(wp_why "$RP")"
 wp_ask "$RP" "$PP" owed_open approve:step3 "approval: step3" "the plan is put to you"
-wp_old_stamp "$RP"
 wp_pass "$RP"
 expect_eq "OP1 the plan's approval put to the person and nothing else open: the pass exits with the rest code" "$WP_REST" "$WP_RC"
 expect_eq "OP1.a …and prints nothing on stdout" "" "$WP_OUT"
-expect_ne "OP1.b …the tick ran behind it: the digest moved off the planted one" "2000-01-01T00:00:00Z" "$(wp_stamp_at "$RP")"
+expect_eq "OP1.b …the tick ran behind it" "1" "$(wp_ran)"
 wp_pass "$RP"
 expect_eq "OP2 the next pass over the same resting state, its print unchanged, rests again" "$WP_REST|" "$WP_RC|$WP_OUT"
 expect_eq "OP2.a …and the tick's facts say rest" "rest" "$(wp_why "$RP")"
@@ -333,9 +322,10 @@ expect_regex "OP6.a …its line names the plan and the person" '^bionic watch: P
 expect_eq "OP6.b …one line" "1" "$(wp_lines "$WK_PU")"
 expect_true "OP6.c …of at most $WP_MAX characters ($(wp_len "$WK_PU"))" test "$(wp_len "$WK_PU")" -le "$WP_MAX"
 wp_pass "$RU"
-expect_eq "OP7 the next pass over the same unreadable plan neither wakes again nor rests" "$WP_QUIET|" "$WP_RC|$WP_OUT"
+expect_eq "OP7 the next pass over the same unreadable plan wakes again: the fact holds" "$WP_WAKE|$WK_PU" "$WP_RC|$WP_OUT"
 expect_eq "OP7.a …the tick's facts name the plan" "plan-unreadable" "$(wp_why "$RU")"
-chmod 644 "$PU"
+chmod 644 "$PU"; wp_pass "$RU"
+expect_eq "OP8 …readable again: the pass rests" "$WP_REST|" "$WP_RC|$WP_OUT"
 
 section "§ON-YOU: with no row open, the run not delivered and an ask open on the person, the tick says ON-YOU with the ask and its age (AC-20.1)"
 wp_tick() { ( cd "$1" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" tick ) 2>/dev/null; }
@@ -365,20 +355,20 @@ section "§UNCHANGED-KEPT: of two passes over an unchanged run with no pull requ
 # fails-when: a pass keeps its look only while a pull request is open, so every pass over a run that nothing out holds
 # runs the whole tick; a kept pass loses the rest code; a kept look outlives a change the tick reads (a denied request,
 # an ask put); or a look is kept while a row is out, whose cadence and duration the tick's clock reads.
-wk_pass() {  # <repo> <stem> <n> -> one pass with the look file <stem>.look, the digest planted first; counts in <stem>.count.<n>
-  : > "$TMPROOT/$2.count.$3"; wp_old_stamp "$1"
+wk_pass() {  # <repo> <stem> <n> -> one pass with the look file <stem>.look; counts in <stem>.count.<n>
+  : > "$TMPROOT/$2.count.$3"
   BIONIC_WATCH_LOOK="$TMPROOT/$2.look" BIONIC_COUNT="$TMPROOT/$2.count.$3" wp_pass "$1"
   WK_TABLE="$(awk '$1 == "table" { n++ } END { print n + 0 }' "$TMPROOT/$2.count.$3")"
-  WK_TICK="$([ "$(wp_stamp_at "$1")" = 2000-01-01T00:00:00Z ] && echo none || echo ran)"
+  WK_TICK="$([ "$(wp_ran "$TMPROOT/$2.count.$3")" = 0 ] && echo none || echo ran)"
 }
 wp_person_world wk-none; RK="$WP_R"; PK="$WP_PLAN"; : > "$TMPROOT/wk.look"
 wk_pass "$RK" wk 1
 expect_eq "UK1 the first pass over the person's world with no ask runs the tick and is quiet (the table read: $WK_TABLE)" \
   "$WP_QUIET|ran|yes" "$WP_RC|$WK_TICK|$([ "$WK_TABLE" -gt 0 ] && echo yes)"
 wk_pass "$RK" wk 2
-expect_eq "UK2 the second pass over the unchanged run runs no tick: the digest stays planted, the table unread" \
+expect_eq "UK2 the second pass over the unchanged run runs no tick: the table unread" \
   "$WP_QUIET||none|0" "$WP_RC|$WP_OUT|$WK_TICK|$WK_TABLE"
-gate_line w99-T9 leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RK")"
+gate_line lead leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RK")"
 wk_pass "$RK" wk 3
 expect_eq "UK3 a request denied since: the next pass runs the tick and wakes" "$WP_WAKE|ran" "$WP_RC|$WK_TICK"
 wp_person_world wk-rest; RK="$WP_R"; PK="$WP_PLAN"; : > "$TMPROOT/wkr.look"
@@ -436,7 +426,7 @@ wp_pass "$RD"
 expect_eq "ST3 …and once the run has ended the same world rests" "$WP_REST" "$WP_RC"
 
 # The hook is the shipped hooks/watch.sh run as the platform runs it: the event's JSON on stdin, the session's id in that
-# JSON alone, the project as its cwd. Each world sets `watch-interval: 1s`; a pass is seen by the digest it moves.
+# JSON alone, the project as its cwd. Each world sets `watch-interval: 1s`; a pass is seen by its tick's count line.
 WH_HOOK="${BIONIC_HOOKS_DIR}/watch.sh"
 WP_LIFE="$(wp_const WATCH_LIFE_MAX)"
 WH_BOUND=60
@@ -450,11 +440,11 @@ wh_start() {
     '{session_id:$s,cwd:$c,hook_event_name:$e} + if $e == "SessionStart" then {source:"startup"}
       elif $e == "StopFailure" then {error:"server_error"} else {stop_hook_active:false} end' \
     > "$TMPROOT/wh.in"
-  ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID "$@" bash "$WH_HOOK" < "$TMPROOT/wh.in" ) \
+  ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID BIONIC_COUNT="$TMPROOT/wh.count" "$@" bash "$WH_HOOK" < "$TMPROOT/wh.in" ) \
     > "$TMPROOT/wh.out" 2> "$TMPROOT/wh.err" &
   WH_PID=$!; WH_ALL+="$(own_pid $WH_PID) "
 }
-# A watcher left running writes its digest in the nearest folder still there once its world goes, so worlds go after
+# A watcher left running writes its record in the nearest folder still there once its world goes, so worlds go after
 # wh_reap. A number freed as its watcher ends can go to any process: wh_live counts a record while its pid is still the
 # watcher's process.
 wh_live() { local r; for r in ${WH_ALL:-}; do [ "$(own_pid "${r%%:*}")" = "$r" ] && printf ' %s' "$r"; done; }
@@ -471,18 +461,14 @@ wh_wait() {
   WH_OUT="$(cat "$TMPROOT/wh.out")"; WH_ERR="$(cat "$TMPROOT/wh.err")"
 }
 wh_kill() { kill "$WH_PID" 2>/dev/null; wait "$WH_PID" 2>/dev/null; sleep 1; }
-# wh_passes <repo> <n> -> WH_SEEN: how many of <n> planted digests a pass rewrote while the hook stayed up. A plant keeps
-# `change=`, so it owes no RECONCILE the run did not.
+# wh_passes <repo> <n> -> WH_SEEN: how many of <n> passes ran their tick while the hook stayed up.
 wh_passes() {
-  local repo="$1" n="$2" k i c
+  local n="$2" k i c
   WH_SEEN=0
   for k in $(seq 1 "$n"); do
-    c="$(grep '^change=' "$(digest_of "$repo")" 2>/dev/null)"; wp_old_stamp "$repo"; i=0
-    [ -z "$c" ] || echo "$c" >> "$(digest_of "$repo")"
-    while [ "$(wp_stamp_at "$repo")" = "2000-01-01T00:00:00Z" ] && [ "$i" -lt $(( WH_BOUND * 10 )) ]; do
-      sleep 0.1; i=$((i + 1))
-    done
-    [ "$(wp_stamp_at "$repo")" != "2000-01-01T00:00:00Z" ] && kill -0 "$WH_PID" 2>/dev/null || return 0
+    c="$(wp_ran "$TMPROOT/wh.count")"; i=0
+    while [ "$(wp_ran "$TMPROOT/wh.count")" = "$c" ] && [ "$i" -lt $(( WH_BOUND * 10 )) ]; do sleep 0.1; i=$((i + 1)); done
+    [ "$(wp_ran "$TMPROOT/wh.count")" != "$c" ] && kill -0 "$WH_PID" 2>/dev/null || return 0
     WH_SEEN=$((WH_SEEN + 1))
   done
 }
@@ -540,16 +526,16 @@ expect_eq "OW3 past one interval the same key wakes again, its count two" "$WP_W
 ow_at 61; ow_quiet "OW4 past one interval but not two"
 ow_at 121; wh_start "$RHW" Stop; wh_wait
 expect_eq "OW5 past two intervals it wakes, its count three" "$WP_WAKE|FILL:T3|3" "$(ow_n)"
-ow_at 0; gate_line w99-T9 leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
+ow_at 0; gate_line lead leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
 wh_start "$RHW" Stop; wh_wait
 expect_eq "OW6 inside the gap a new key wakes at once, its count one" "$WP_WAKE|GATE:leaves-the-machine|1" "$(ow_n)"
 ow_seq() {  # <print>... -> watch_owed's rc over its wake keys, one watcher, interval 600
   rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"
   BIONIC_WATCH_KEYS=1 bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
-    for x; do echo "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
+    for x; do printf "%b\n" "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
 }
-OW_A='poker: RETURNED T12345'; OW_B="$OW_A
-poker: FILL T7"; OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
+OW_A='RETURNED\tT12345\tSendMessage its writer the reason and the log; it fixes and says ready again'; OW_B="$OW_A\nFILL\tT7"
+OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
 expect_eq "OW9 the lead wakes, holds in its gap, and a new act behind it wakes at once" "010" "${OW_S:0:3}"
 expect_eq "OW9.a …a row past the cut is new" "0" "${OW_S:3:1}"
 expect_eq "OW10 …the lead alone again, in its gap, does not wake" "1" "${OW_S:4:1}"
@@ -563,7 +549,7 @@ cat > "$OW_H/session-poker.sh" <<'EOF'
 [ -z "${OW_LOG:-}" ] || { echo x >> "$OW_LOG"; sleep 6; exit 0; }
 [ -z "${OW_REC:-}" ] || printf 'state=watching\npid=1\n' > "$OW_REC"
 [ -z "${OW_Q:-}" ] || exit 0
-echo "bionic watch: FILL T3 - x"; exit 2
+printf 'bionic watch: FILL T3 - x\nFILL:T3\n'; exit 2
 EOF
 ow_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 RFL="$(make_repo wh-floor)"; OW_T="$(ow_ms)"
@@ -592,7 +578,7 @@ plant_answer "$WP_TR" fresh "busy:running"
 RHQ="$(wp_quiet_world wh-quiet)"; wh_fast "$RHQ"
 wh_start "$RHQ" SessionStart
 wh_passes "$RHQ" 3
-expect_eq "HQ1 three passes, each moving the digest, while the watcher stays up" "3" "$WH_SEEN"
+expect_eq "HQ1 three passes while the watcher stays up" "3" "$WH_SEEN"
 wh_wait 1
 expect_eq "HQ1.a …it is still running" "124" "$WH_RC"
 expect_eq "HQ1.b …and it said nothing on either stream" "|" "$WH_OUT|$WH_ERR"
@@ -605,7 +591,7 @@ wh_start "$RHQ" Stop; wh_wait 20
 expect_eq "HQ3 a second watcher while the first watches ends at once, quietly" "0|" "$WH_RC|$WH_OUT$WH_ERR"
 expect_eq "HQ3.a …and the record still names the first" "watching|$WH_FIRST" "$(wh_field "$RHQ" state)|$(wh_field "$RHQ" pid)"
 WH_PID="$WH_FIRST"; wh_kill
-gate_line w99-T9 leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RHQ")"
+gate_line lead leaves-the-machine "git push origin wave/99-q" >> "$(gate_of "$RHQ")"
 wh_start "$RHQ" Stop; wh_wait
 expect_eq "HQ4 the same world with a request denied: the watcher wakes" "$WP_WAKE" "$WH_RC"
 expect_regex "HQ4.a …with the gate's line on stderr" '^bionic watch: GATE ' "$WH_ERR"
@@ -639,10 +625,12 @@ expect_eq "HP1.a …its record says it watches, waiting on the person" "watching
   "$(wh_field "$RHP" state)|$(wh_field "$RHP" pid)|$(wh_field "$RHP" wait)"
 expect_contains "HP1.b …and the pass sent the ask, with no turn" "the plan is put to you" "$(cat "$TMPROOT/nr.calls" 2>/dev/null)"
 expect_eq "HP1.c …so nothing is unsent" "" "$(wp_owed "$RHP" owed_unsent)"
-gate_line w99-T9 leaves-the-machine "git push origin wave/99-p" >> "$(gate_of "$RHP")"
+gate_line lead leaves-the-machine "git push origin wave/99-p" >> "$(gate_of "$RHP")"
 wh_wait
 expect_eq "HP2 a request denied while it waits: the watcher wakes" "$WP_WAKE" "$WH_RC"
 expect_regex "HP2.a …its line on stderr" '^bionic watch: GATE ' "$WH_ERR"
+PATH="$TMPROOT/nr-bin:$PATH" wp_pass "$RHP"
+expect_eq "HP3 …and once its ask is sent, the next pass owes no GATE: it rests" "$WP_REST|" "$WP_RC|$WP_OUT"
 
 section "§WITNESS: a wake no watcher claims in the limit is sent once, naming the run and the act; a claim sends nothing; a killed watcher is sent once"
 # fails-when: no witness (WN1), a send each check (WN1), a claim not read (WN2), a watcher killed unsaid not read (WN3).
@@ -899,18 +887,12 @@ wh_start "$RO" Stop; wh_wait
 wo_said() { printf '%s|%s' "$WH_RC" "$(printf '%s' "$WH_ERR" | grep -o "$1")"; }
 expect_eq "ON1 a row quiet past its cadence wakes the watcher, naming it" "$WP_WAKE|NOTIFY w1 - quiet past its cadence" \
   "$(wo_said 'NOTIFY w1 - quiet past its cadence')"
-wo_digest() { sed -n 's/^digest=//p' "$(digest_of "$RO")" 2>/dev/null | head -1; }
-WO_D1="$(wo_digest)"
 add_row "$RO" name=w2 deliverable="$RO/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 plant_answer "$WP_TR" fresh "w1:running" "w2:running"
 printf 'watch-interval: 1m\n' > "$RO/.bionic/config.yaml"
-wh_start "$RO" Stop
-wo_moved() { [ -n "$(wo_digest)" ] && [ "$(wo_digest)" != "$WO_D1" ] || ! kill -0 "$WH_PID" 2>/dev/null; }
-wh_i=0; until wo_moved || [ "$wh_i" -ge $(( WH_BOUND * 10 )) ]; do sleep 0.1; wh_i=$((wh_i + 1)); done
-wh_wait 3
-expect_eq "ON2 the next turn end's watcher, the print moved by another row, does not say the same cause inside its gap" "124|" "$WH_RC|$WH_ERR"
-expect_true "ON2.a …though the pass behind it read a print in full: the digest moved off $WO_D1" \
-  test -n "$WO_D1" -a "$(wo_digest)" != "$WO_D1"
+wh_start "$RO" Stop; wh_passes "$RO" 1; wh_wait 3
+expect_eq "ON2 the next turn end's watcher, its pass run over a print another row moved, does not say the same cause inside its gap" \
+  "1|124|" "$WH_SEEN|$WH_RC|$WH_ERR"
 wh_kill
 RG2="$(make_repo wh-once-gone)"; new_roster "$RG2"; bound_ago "$RG2"
 plant_answer "$TMPROOT/once.panel" fresh "busy:running"
@@ -954,7 +936,7 @@ expect_eq "WD5 a landing: the next two passes ask again" "|$WD_L" "$(wd)|$(wd)"
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"
 wh_start "$RZ" Stop; wh_passes "$RZ" 2
-expect_eq "CL1 the watcher left running passes in its own world: two digests rewritten there" "2" "$WH_SEEN"
+expect_eq "CL1 the watcher left running passes in its own world: two ran there" "2" "$WH_SEEN"
 expect_contains "CL1.a …it is running, read by the liveness reader CL2 reads" " $WH_PID:" "$(wh_live)"
 expect_true "CL1.b …and its world holds the project directory CL3 looks for" test -d "$RZ/.bionic/tmp"
 wh_reap; rm -rf "$RZ"; sleep 3
