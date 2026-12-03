@@ -61,7 +61,7 @@ export CLAUDE_CODE_SESSION_ID="$W_SID"
 # A session bionic never engaged gets no watcher and no record: nothing applies until bionic is triggered.
 W_ROOT="$(project_root "$PWD")"
 W_ROOT="$(cd "$W_ROOT" 2>/dev/null && pwd -P)" || exit 0
-engaged_session "$W_ROOT" "$W_SID" || exit 0
+engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ] || exit 0
 [ -d "$W_ROOT/.bionic/tmp" ] && [ ! -L "$W_ROOT/.bionic/tmp" ] || exit 0
 
 watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
@@ -154,6 +154,7 @@ while :; do
       w_restart_once; W_WAIT="" ;;
     "$WATCH_RC_REST"|"$WATCH_RC_QUIET")
       watch_owed "$W_ROOT" "$W_SID" "$$" "" "$W_IV" 2>/dev/null
+      engaged_session "$W_ROOT" "$W_SID" || w_rest delivered
       w_restart_once; W_WAIT=""; [ "$W_RC" != "$WATCH_RC_REST" ] || W_WAIT=person ;;
     *)
       W_N="$(watch_fails "$W_ROOT" "$W_SID" "$$" +)" || W_N=0
