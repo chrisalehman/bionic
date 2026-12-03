@@ -30,8 +30,11 @@ and a walk, not by the run that built them. Of the 59 criteria, the auditor conf
 the unproved ready are built in this release, not waived (D50). For the first two, what is owed is now read from the
 run's state. The plan card now sets its peak width against the machine's room. A case now proves that a row made ready
 beside a whole run is told the run will be void; the code was already right. The critic's third pass drove the rebuild
-and found nothing left to fix in this release. Some owed facts are still read wider or narrower than the act they stand
-for, and those cases are listed under Known limits.
+and found nothing it required fixed in this release. The criteria read again after it found two acts still ended by the
+wrong fact: an agent started without its checks was read from the agent panel, and a delivery was owed only on the pass
+that closed the run. The person ruled both fixed in this release (D51). Some owed facts are still read wider or
+narrower than the act they stand for, and those cases are listed under Known limits.
+<!-- T45 GAP: the two ends of D51 are drafted from the plan before they land; check them against the code. -->
 <!-- T45 GAP: the criteria read again after the rebuild, and AC-14.2 as read at the release head. -->
 
 **The four numbers the release steers by** (D3). Each is read at `caa9bf42`, the head after the rebuild landed.
@@ -115,8 +118,10 @@ rebuild is read at the settled head.
   owed until it is put to you; your answer stands while the goal stays missed, and a goal reached and then missed again
   is owed again. A returned row is owed until it is made ready again or its writer's tree changes from what it queued,
   so a return that comes back while the writer is still writing its report is still said. A refused landing is owed
-  until it lands. An agent started without its checks is owed, as its own subject, while it is live and its row
-  unacked. A landing is owed until the orchestrator's own tick has told it.
+  until it lands. An agent started without its checks is owed, as its own subject, until its stop is recorded or its
+  row is acked; the agent panel is not read. A landing is owed until the orchestrator's own tick has told it, and so is
+  a delivery, whichever pass or person closed the run.
+  <!-- T45 GAP: the unchecked start's end and the delivery are drafted from the plan before they land; check them. -->
 - Only the orchestrator's own tick writes what it has shown: the digest it compares against and the told file. A pass
   run by the watcher reads both and writes neither, so a pass never uses up the telling of an act. The told file's one
   writer refuses a link and an unsafe folder.
