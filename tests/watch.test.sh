@@ -118,9 +118,10 @@ wk_us() { printf 'start-unchecked/v1|event=start|agent_id=a1|role=r\n' >> "$(ros
 wk_panels() { local s; for s in fresh stale none; do plant_answer "$WP_TR" $s busy:running; wk_told NOTIFY:a1; done | tr -d '\n'; }
 wk_us; WK_T="$(wk_panels)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"
 printf '{"session_id":"%s","cwd":"%s","hook_event_name":"SubagentStop","agent_id":"a1"}' "$SID" "$RF" | (cd "$RF" && CLAUDE_PROJECT_DIR= CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop.sh") &>/dev/null
-WK_T="$WK_T|$(wk_panels)|$(grep -c 'event=end|.*agent_id=a1$' "$(roster_of "$RF")")"; wk_us
-expect_eq "W1.f …a start without its checks until its agent's stop is recorded, any panel; anew on a new start" \
-  "111|1|000|1|1" "$WK_T|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh busy:running
+WK_T="$WK_T|$(wk_panels)"; wk_us; BIONIC_WATCH_KEYS=1 wp_pass "$RF"
+(cd "$RF" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" stopped a1) &>/dev/null
+expect_eq "W1.f …an unchecked start until its stop is recorded, any panel; a new start anew, the wake naming the verb ending it" \
+  "111|1|000|2|0" "$WK_T|$(grep -c 'NOTIFY:a1\|stopped <its' <<< "$WP_OUT")|$(wk_told NOTIFY:a1)"; plant_answer "$WP_TR" fresh busy:running
 
 # A writer's record is the first thing it writes, so the tick stands it down only once its row has landed; a read-only
 # role has no landing and is stood down on its record.

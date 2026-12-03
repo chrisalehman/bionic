@@ -1509,7 +1509,7 @@ EOF
       while IFS= read -r US_LINE; do
         US_AID="$(line_field "$US_LINE" agent_id)"
         ! tick_start_acked "$US_AID" || continue
-        tick_owe NOTIFY "$US_AID" "started without its checks: ListAgents and message the agent" "NOTIFY — a $(clean "$(line_field "$US_LINE" role)") started without its checks: candidates $(clean "$(line_field "$US_LINE" candidates)" | sed 's/,/, /g')"
+        tick_owe NOTIFY "$US_AID" "started without its checks: message it; once it is gone, stop-orders.sh stopped <its id>" "NOTIFY — a $(clean "$(line_field "$US_LINE" role)") started without its checks: candidates $(clean "$(line_field "$US_LINE" candidates)" | sed 's/,/, /g'); once it is gone: bash $HOOK_DIR/stop-orders.sh stopped $US_AID"
         US_NOTIFY_IDS="${US_NOTIFY_IDS:+$US_NOTIFY_IDS,}${US_AID}"
       done < <(tick_starts_unended)
     fi
