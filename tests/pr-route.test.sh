@@ -360,8 +360,11 @@ door_run "$R" env PATH="$RH_GHPATH" HOME="$WORLD_ROOT/wait-home" BIONIC_CLAUDE_H
   _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"
 expect_eq "WT-3c the watcher's day ends with nothing on the roster and the request open: it wakes once to be renewed" "rc=$PRR_WAKE|yes" \
   "$(printf '%s\n' "$DOOR_OUT" | tail -1)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^bionic watch: RENEW - .*pull request open' && echo yes)"
+# The machine read as full: a pass asks no WIDTH, and the run a world's tick starts detached waits at the gate for §STRAY.
+FULL=(BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1 BIONIC_PROBE_FREE_MB=81
+  BIONIC_PROBE_BUSY_CORES=64 BIONIC_PROBE_BUSY_CORES_5M=64 BIONIC_PROBE_LOAD_1M=64 BIONIC_PROBE_SWAP_PCT=0)
 prr_gh pr merge "$PRR_URL1" --merge
-prr_pass
+prr_pass "${FULL[@]}"
 expect_eq "WT-4 merged by a merge commit: the next pass wakes, with one line" "$PRR_WAKE|1" "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | awk 'END { print NR }')"
 expect_regex "WT-4b …the line is the watcher's, naming the delivered run" '^bionic watch: DELIVERED - ' "$PASS_OUT"
 expect_eq "WT-4c …within the line's ceiling" "yes" "$([ "${#PASS_OUT}" -le "$PRR_LINE_MAX" ] && echo yes)"
@@ -381,7 +384,7 @@ expect_eq "WT-6b …and makes no fetch: origin/main stays where the last look le
 section "§MERGE: the pass that sees the merge lands the integrate row and the run reads delivered (AC-14.2)"
 # fails-when: after the stand-in merges into the bare remote, the next pass leaves the integrate row unlanded or the run
 # at step 8; lands it at a commit the remote's main does not hold; moves the local main; leaves close-out's account
-# unwritten; or, with the close held, wakes on every pass over the same hold.
+# unwritten; or, with the close held, quiets the hold's next pass, or names it once the facts hold.
 prr_watch_world merge
 MG_MAIN="$(prr_main)"
 prr_pass
@@ -396,18 +399,26 @@ expect_eq "MG-3 …and the run reads delivered" "n=9 state=delivered" "$(prr_log
 expect_eq "MG-4 …origin/main is the remote's main, the local main where it was" "$MG_TIP|$MG_MAIN" "$(prr_origin)|$(prr_main)"
 expect_eq "MG-5 …the line names the account close-out wrote, which says the run was delivered" "yes|yes" \
   "$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -qF ".bionic/tmp/close-${WORLD_SID:0:8}.out" && echo yes)|$(prr_close_out | /usr/bin/grep -q '^step9: delivered: ' && echo yes)"
+mg_hook() { door_run "$R" env HOME="${R%/project}/home" bash -c \
+  'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"; }
+mg_hook; MG_D="$(grep -c '^bionic watch: DELIVERED' <<< "$DOOR_OUT")|${DOOR_OUT##*$'\n'}"
+E="$R/.bionic/tmp/engaged-$WORLD_SID.state"; : > "$E"
+door_run "$R" bash "$DOOR_POKER" tick; rm "$E"; MG_D="$MG_D|$(grep -c '^poker: DELIVERED' <<< "$DOOR_OUT")"; mg_hook
+expect_eq "MG-5b …a later watcher names it; once a tick, engaged anew, tells it, one rests" \
+  "1|$PRR_WAKE|1|0" "$MG_D|$DOOR_OUT"
 
 prr_watch_world merge-held bare
 prr_gh pr merge "$PRR_URL1" --merge
-# The machine reads as full: the run this world's tick starts detached waits at the gate, and §STRAY meets it there.
-prr_pass BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_USED_PCT=99 BIONIC_PROBE_FREE_PCT=1 BIONIC_PROBE_FREE_MB=81 \
-  BIONIC_PROBE_BUSY_CORES=64 BIONIC_PROBE_BUSY_CORES_5M=64 BIONIC_PROBE_LOAD_1M=64 BIONIC_PROBE_SWAP_PCT=0
+prr_pass "${FULL[@]}"
 expect_eq "MG-6 merged with the close's facts not held: the pass wakes, saying close-out held" "$PRR_WAKE|yes" \
   "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - close-out held (exit [0-9]*): ' && echo yes)"
 expect_eq "MG-6b …nothing landed, the run still at step 8, close-out's refusal in its account" "0|n=8 state=open|yes" \
   "$(prr_landed)|$(prr_log_step)|$(prr_close_out | /usr/bin/grep -q 'close-out refused' && echo yes)"
 prr_pass
-expect_eq "MG-7 …the next pass over the same hold is quiet: the hold was told once" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
+mg_lead() { printf '%s\n' "$PASS_OUT" | sed -nE 's/^bionic watch: ([A-Z]+) - .*/\1/p' | paste -sd, -; }
+expect_eq "MG-7 …the next pass names the hold again: owed while the close refuses" "$PRR_WAKE|MERGED" "$PASS_RC|$(mg_lead)"
+prr_owed; prr_pass
+expect_eq "MG-7b …the facts held: the pass names the delivered run, not the hold" "DELIVERED" "$(mg_lead)"
 
 section "§STRAY: nothing a world of this suite started outlives the suite"
 # fails-when: a regression run a world's tick started detached (§MERGE's merge-held world) is still alive when the

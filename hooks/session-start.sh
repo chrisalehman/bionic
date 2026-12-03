@@ -202,8 +202,10 @@ case "${SOURCE:-}" in
         /*) SS_DOOR_FILE="$SS_DOOR_REL" ;;
         *)  SS_DOOR_FILE="$BIONIC_ROOT/$SS_DOOR_REL" ;;
       esac
-      if [ -n "$SS_DOOR_FILE" ] && bionic_need handoff.sh handoff_is_one && handoff_is_one "$SS_DOOR_FILE" no-link; then
-        SS_DOOR="bionic: resume with /bionic:canonical-sdlc $SS_DOOR_REL"
+      # The line is whole and absolute so it runs as printed from any directory.
+      if [ -n "$SS_DOOR_FILE" ] && bionic_need handoff.sh handoff_is_one && handoff_is_one "$SS_DOOR_FILE" no-link \
+         && bionic_need refuse.sh refuse_shell_word && [ -f "$HOOK_ROOT/hooks/session-poker.sh" ]; then
+        SS_DOOR="bionic: resume with: bash $(refuse_shell_word "$HOOK_ROOT/hooks/session-poker.sh") resume $(refuse_shell_word "$SS_DOOR_FILE")"
       fi
     fi ;;
 esac
@@ -384,6 +386,7 @@ for WF in "$TMP"/watch-*.state; do
   OSID="${WF##*/}"; OSID="${OSID#watch-}"; OSID="${OSID%.state}"
   [ -n "$OSID" ] || continue
   if [ -n "$BIONIC_SID" ] && [ "$OSID" = "$BIONIC_SID" ]; then continue; fi
+  watch_mend "$BIONIC_ROOT" "$OSID" 2>/dev/null || :
   WS="$(watch_state "$BIONIC_ROOT" "$OSID" 2>/dev/null)" || continue
   case "$WS" in
     watching\ *) WS="watching (pid $(printf '%s' "${WS#watching }" | cut -d' ' -f1))" ;;

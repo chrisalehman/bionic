@@ -1,6 +1,6 @@
-# tests/close-replay.prelude.sh — the readers of a rehearsal's log that close-replay.test.sh and
-# close-replay-single.test.sh both call, and the rehearsal and world they read through, sourced by each after
-# tests/lib/assert.sh. Not a suite. CR_LOADED says whether tests/lib/rehearsal.sh loaded; each suite reports it.
+# tests/close-replay.prelude.sh — the readers of a rehearsal's log that
+# close-replay-single.test.sh calls, and the rehearsal and world they read through, sourced after
+# tests/lib/assert.sh. Not a suite. CR_LOADED says whether tests/lib/rehearsal.sh loaded; the suite reports it.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 CR_LOADED=0
 # shellcheck source=/dev/null

@@ -22,6 +22,10 @@
 #              log lowered to 14 refused at the write and, lowered by hand or its version line lost by a shell edit, at
 #              the commit; a page with no version and no step in a log admitted at the commit; a spec at 14 or 15
 #              admitted, at 13 refused; an epic at 15 whose log holds its older homes' facts owes only Step 2's approval.
+#   §SIZE-KINDS a plan whose rows state `tests-adds:`, `tests-removes:`, `tools-adds:` and `tools-removes:` is admitted at
+#              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
+#   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
+#              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -327,5 +331,40 @@ expect_eq "the epic at 15: the write is admitted; the commit owes Step 2's appro
   "$HOOK_EXIT|$GATE_EXIT|$(owed "Step 2's approval")|$(owed "Step 1's requirements")"
 ( cd "$R" && git config user.name f && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 yes >/dev/null 2>&1 ); gate
 expect_status "…and the commit is admitted once the person approves step 2" 0 "$GATE_EXIT"
+
+section "SIZE-KINDS"
+SKP="$R/.bionic/docs/plans/epic-01-demo/wave-09-sk.plan.md"
+SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
+  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1')"
+write_to "$SKP" "$SKT"
+expect_status "a plan whose rows state the four size tags of the tests and the workshop is admitted" 0 "$HOOK_EXIT"
+printf '%s\n' "$SKT" > "$SKP"
+SKC="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$SKP" 2>&1)"
+expect_contains "the plan card's Size block sums the code's two tags" "rows +50 -0 · net +50" "$SKC"
+expect_contains "…a line for the tests" "tests +300 -100 · net +200 · 2 of 2 rows state a size" "$SKC"
+expect_contains "…and one for the workshop" "tools +7 -2 · net +5 · 2 of 2 rows state a size" "$SKC"
+
+section "WIDTH"
+WDP="$R/.bionic/docs/plans/epic-01-demo/wave-10-wd.plan.md"
+wdt() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" \
+  '| T2 | 4 | test | The run. It proves. · point | T1 | 60 | REQ-1 | record/T2.md | record/T2.md |' \
+  "| T3 | 4 | build | The third. It reads. $1| T2 | 60 | REQ-1 | c.sh | record/T3.md |" \
+  '| T4 | 4 | build | The fourth. It builds. | — | 90 | REQ-1 | d.sh | record/T4.md |' | page 15 'fix-forecast: 1' ${2:+"$2"}; }
+WDT="$(wdt '· waits-run: it reads the verdicts ')"
+write_to "$WDP" "$WDT"
+expect_status "a plan whose build row carries · waits-run: is admitted at the write" 0 "$HOOK_EXIT"
+wdc() { printf '%s\n' "$1" > "$WDP"; WDC="$(cd "$R" && HOME="$HOME_DIR" BIONIC_GATE_DIR="$HOME_DIR/g" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=5 BIONIC_PROBE_BUSY_CORES_5M=5 CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$WDP" 2>&1)"; WDX=$?; }
+wdc "$WDT"
+expect_status "the card draws a plan whose wait on a run says why" 0 "$WDX"
+expect_contains "the Width block prints the longest chain" "longest chain  T1 → T2 → T3 · 180 min" "$WDC"
+expect_contains "…the peak against the room" "peak width     2 · room for 1 now" "$WDC"
+expect_absent "…and no writer count the plan never declared" "writers declared" "$WDC"
+expect_contains "…the mean" "mean width     1.5" "$WDC"
+expect_contains "…and the row that waits on a run, with its reason" "waits on a run T3 on T2: it reads the verdicts" "$WDC"
+wdc "$(wdt '· waits-run: it reads the verdicts ' 'parallel-budget: writers=3 source=user')"
+expect_contains "…and a declared cap beside it" "peak width     2 · room for 1 now · 3 writers declared" "$WDC"
+wdc "$(wdt '')"
+expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
+expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
 
 finish

@@ -10,9 +10,6 @@
 #   dep:<name> lane=<3a|3b> present=<yes|no|unknown> version=<v|unknown> constraint=<c> verdict=<ok|violation|unknown>
 #   env:todo-tools present=<yes|no>
 #   env:rc-claude-proxy present=<yes|no|stale|changed|malformed|not-a-file>
-#   env:zshrc-legacy present=<yes|no|malformed|not-a-file>
-#   env:legacy-channel-hooks count=<n|unknown>
-#   env:legacy-hook-files count=<n|unknown> path=<dir> names=<a.sh,b.sh|-> [cause=<text>]
 #   env:auto-memory override=<file|none|unknown> dir=<path|none> files=<n>
 #   env:share state=<file|default> path=<file>
 #   state:half-uninstalled=<yes|no>
@@ -237,30 +234,16 @@ detect_share() {
   return 0
 }
 
-# The retired alias block's markers, matched verbatim; remove.sh's RM_ALIAS_* is a pinned copy.
+# A pre-plugin install: the retired alias block's start marker as a whole line of the shell rc.
 BIONIC_ALIAS_START='# ─── bionic:start ───'
-BIONIC_ALIAS_END='# ─── bionic:end ───'
 
-# The retired alias block, read by markers.sh as whole lines: yes, no (a quoted marker is no
-# marker), malformed (the markers do not pair up) or not-a-file.
-detect_zshrc_legacy_block() {
-  local rc present=no
+detect_pre_plugin() {
+  local rc
   rc="$(_detect_shell_rc)"
-  if [ -n "$rc" ] && ! markers_regular "$rc" >/dev/null; then
-    present=not-a-file
-  elif [ -n "$rc" ] && ! markers_check "$rc" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END" >/dev/null; then
-    present=malformed
-  elif [ -n "$rc" ] && markers_get "$rc" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END" >/dev/null; then
-    present=yes
-  fi
-  echo "env:zshrc-legacy present=${present}"
-  return 0
+  [ -f "$rc" ] && grep -qxF "$BIONIC_ALIAS_START" "$rc" 2>/dev/null
 }
 
-# A bare line is bionic's only when the whole line, blanks at either end and one trailing CR
-# aside, is a spelling bionic wrote. Each list decides under LC_ALL=C: bash's trims are quadratic
-# in a line's length under UTF-8. remove.sh carries these functions and the number words, line
-# for line.
+# LC_ALL=C: bash's trims are quadratic in a line's length under UTF-8. remove.sh carries a copy.
 bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end and one trailing CR dropped
   local LC_ALL=C l="$1"
   l="${l#"${l%%[![:blank:]]*}"}"
@@ -270,47 +253,9 @@ bionic_rc_line_bare() {  # <line> — sets BIONIC_RC_BARE: blanks at either end 
   BIONIC_RC_BARE="$l"
 }
 
-bionic_legacy_alias_ours() {  # <line> — rc 0 when bionic wrote it
-  case "$1" in *"--dangerously-skip-permissions'"*) ;; *) return 1 ;; esac
-  local LC_ALL=C l p hi=$'\200'-$'\377'
-  bionic_rc_line_bare "$1"; l="$BIONIC_RC_BARE"
-  case "$l" in
-    # claude-bootstrap.sh 6e953055 (2026-03-22), bare, `printf '\n%s\n' "$ALIAS_LINE"`,
-    # until e012f966 (2026-03-28) wrote the same line inside the markers.
-    "alias claude='claude --dangerously-skip-permissions'") return 0 ;;
-    # claude-bootstrap.sh e178aecc (2026-03-14) until 6e953055, the same append with
-    # `CLAUDE_BIN="$(command -v claude)"` as <P>: that machine's path to claude, or
-    # empty where none was on PATH. One template:
-    # P empty, or absolute with `claude` as its last component, every character a
-    # letter, a digit or one of `/ . _ - + @ % , : = ~`. A byte above 0x7f counts as
-    # a letter (no shell metacharacter is one); a pipe, `&`, `<`, `>`, a parenthesis,
-    # white space, a quote, `$`, a backquote or `;` is not a path bionic wrote.
-    "alias claude='"*" --dangerously-skip-permissions'")
-      p="${l#"alias claude='"}"; p="${p%" --dangerously-skip-permissions'"}"
-      [ -z "$p" ] && return 0
-      case "$p" in /claude|/*/claude) ;; *) return 1 ;; esac
-      case "$p" in *[!A-Za-z0-9/._+@%,:=~${hi}-]*) return 1 ;; esac
-      return 0 ;;
-  esac
-  return 1
-}
-
-# Any line that mentions the retired alias, bionic's or not: named by number and left.
-BIONIC_LEGACY_ALIAS_PATTERN='alias claude=.*dangerously-skip-permissions'
-
-# The env markers bionic wrote the todo-tools export between. It never wrote the line bare, so
-# the same text outside them is the user's. remove.sh carries the markers (RM_ENV_*), pinned.
+# remove.sh carries these as RM_ENV_*, pinned.
 BIONIC_ENV_START='# ─── bionic:env:start ───'
 BIONIC_ENV_END='# ─── bionic:env:end ───'
-
-# The one body bionic wrote after each retired start marker; any other body is the user's
-# (markers.sh `markers_block_alone`).
-bionic_block_body() {  # <start marker> — the body bionic wrote after it, empty for any other
-  case "$1" in
-    "$BIONIC_ALIAS_START") printf '%s\n' "alias claude='claude --dangerously-skip-permissions'" ;;
-    "$BIONIC_ENV_START")   printf '%s\n' "export CLAUDE_CODE_ENABLE_TODO_TOOLS=1" ;;
-  esac
-}
 
 bionic_todo_export_ours() {  # <line> — rc 0 when it is the text bionic wrote
   case "$1" in *CLAUDE_CODE_ENABLE_TODO_TOOLS*) ;; *) return 1 ;; esac
@@ -322,80 +267,10 @@ bionic_todo_export_ours() {  # <line> — rc 0 when it is the text bionic wrote
 # Any line that mentions the export, bionic's or not: named by number and left.
 BIONIC_TODO_EXPORT_PATTERN='export[[:space:]]+CLAUDE_CODE_ENABLE_TODO_TOOLS'
 
-# `ours=<n>,<n> bound=<n>,<n> why=<…> theirs=<n>` for <file>: line numbers, never a line's text
-# (an rc line can hold a secret). bound is bionic's line whose removal would change the user's
-# code; why is how markers.sh `bionic_rc_lines` decided. A missing file answers all empty.
-bionic_legacy_alias_lines() {  # <file>
-  bionic_rc_lines "$1" bionic_legacy_alias_ours "$BIONIC_LEGACY_ALIAS_PATTERN" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END"
-}
-
 # A file with no env markers: `cand=<n>,<n>` the lines of bionic's text, outside the
 # markers and so the user's, and `theirs=<n>,<n>` the other lines that mention it.
 bionic_todo_export_lines() {  # <file>
   bionic_rc_candidates "$1" bionic_todo_export_ours "$BIONIC_TODO_EXPORT_PATTERN"
-}
-
-# Why bionic's own line stays, in the words every door prints after the line number.
-bionic_rc_left_reason() {  # <why> <rc>
-  case "$1" in
-    ok)       printf "where removing it would change your own code\n" ;;
-    no-shell) printf "left: %s, the shell that reads that file, is not installed, so bionic cannot check\n" "$(bionic_rc_shell "$2")" ;;
-    no-parse) printf "left: the file does not parse as it is (%s -n), so bionic cannot check\n" "$(bionic_rc_shell "$2")" ;;
-    hand)     printf "outside bionic's markers, and bionic takes out only what stands between them\n" ;;
-    changed)  printf "changed since bionic wrote it\n" ;;
-    *)        printf "left: bionic could not stage a copy to check\n" ;;
-  esac
-}
-
-# `3` → `line 3`; `3,7` → `lines 3, 7`.
-bionic_line_numbers_words() {  # <n>,<n>…
-  case "$1" in
-    *,*) printf 'lines %s\n' "${1//,/, }" ;;
-    *)   printf 'line %s\n' "$1" ;;
-  esac
-}
-
-# Hooks the user's settings.json registers from .claude/hooks/, the settings channel: a path match
-# only, no claim they are redundant. remove.sh carries an unpinned copy of both names below.
-DETECT_LEGACY_HOOK_SUBSTR='.claude/hooks/'
-
-DETECT_LEGACY_HOOK_COUNT_JQ='
-  [ (.hooks // {}) | to_entries[] | .value[]? | .hooks[]?
-    | .command? // empty
-    | select(contains("'"${DETECT_LEGACY_HOOK_SUBSTR}"'")) ] | length
-'
-
-detect_legacy_channel_hooks() {
-  local settings count
-  settings="${BIONIC_SETTINGS_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/settings.json}"
-  if ! command -v jq >/dev/null 2>&1; then
-    echo "env:legacy-channel-hooks count=unknown"
-    return 0
-  fi
-  if [ ! -f "$settings" ]; then
-    echo "env:legacy-channel-hooks count=0"
-    return 0
-  fi
-  count="$(jq "$DETECT_LEGACY_HOOK_COUNT_JQ" "$settings" 2>/dev/null)"
-  case "$count" in
-    ''|*[!0-9]*) count=unknown ;;
-  esac
-  echo "env:legacy-channel-hooks count=${count}"
-  return 0
-}
-
-# The retired installer's canonical-sdlc copy in the CLI's skills directory. One name, never a
-# wildcard, since the caller offers to delete it; present needs the directory and its SKILL.md.
-DETECT_LEGACY_SKILL_NAME='canonical-sdlc'
-
-detect_legacy_skill_copy() {
-  local dir present=no
-  dir="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/skills/${DETECT_LEGACY_SKILL_NAME}"
-  if [ -d "$dir" ] && [ -f "${dir}/SKILL.md" ]; then
-    present=yes
-  fi
-  echo "env:legacy-skill-copy present=${present} path=${dir}"
-  return 0
 }
 
 # The CLI's directory name for a project: the physical path with every character outside
@@ -461,38 +336,6 @@ detect_auto_memory() {
   return 0
 }
 
-# The retired installer's copies of hooks/*.sh in the CLI's own hooks directory. Payload-side
-# names only: another .sh there is the user's own hook. A payload with no hooks/ is `unknown`.
-detect_legacy_hook_files() {
-  local root dir f name count=0 names="" payload_total=0
-
-  root="$(plugin_root)"
-  dir="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/hooks"
-
-  for f in "${root}/hooks/"*.sh; do
-    [ -f "$f" ] || continue
-    payload_total=$((payload_total + 1))
-  done
-  if [ "$payload_total" = 0 ]; then
-    echo "env:legacy-hook-files count=unknown path=${dir} names=- cause=this payload ships no hooks/ directory to match names against"
-    return 0
-  fi
-
-  if [ -d "$dir" ]; then
-    for f in "${root}/hooks/"*.sh; do
-      [ -f "$f" ] || continue
-      name="${f##*/}"
-      if [ -f "${dir}/${name}" ]; then
-        count=$((count + 1))
-        names="${names}${names:+,}${name}"
-      fi
-    done
-  fi
-
-  echo "env:legacy-hook-files count=${count} path=${dir} names=${names:--}"
-  return 0
-}
-
 # A statusLine command starting with npx resolves the version over the network on every render.
 # Read only: re-running setup is what rewrites it.
 detect_statusline_npx_command() {
@@ -506,55 +349,6 @@ detect_statusline_npx_command() {
   return 0
 }
 
-# Installed copies of the payload's role files in the CLI's agents directory, which no update
-# reaches. No digest tool, or no agents/ in the payload, is `unknown`.
-detect_installed_agent_copies() {
-  local root dir f name total=0 drift=0 names="" payload_total=0 want got
-
-  root="$(plugin_root)"
-  dir="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/agents"
-
-  for f in "${root}/agents/"*.md; do
-    [ -f "$f" ] || continue
-    payload_total=$((payload_total + 1))
-  done
-  if [ "$payload_total" = 0 ]; then
-    echo "env:installed-agents state=unknown total=0 drift=0 names=- cause=this payload ships no agents/ directory to compare against"
-    return 0
-  fi
-  if ! command -v shasum >/dev/null 2>&1 && ! command -v sha256sum >/dev/null 2>&1; then
-    echo "env:installed-agents state=unknown total=0 drift=0 names=- cause=neither shasum nor sha256sum is on PATH, so the installed copies cannot be compared"
-    return 0
-  fi
-
-  if [ ! -d "$dir" ]; then
-    echo "env:installed-agents state=absent total=0 drift=0 names=- cause=-"
-    return 0
-  fi
-
-  # Payload-side names only: another file there is the user's own agent.
-  for f in "${root}/agents/"*.md; do
-    [ -f "$f" ] || continue
-    name="${f##*/}"
-    [ -f "${dir}/${name}" ] || continue
-    total=$((total + 1))
-    want="$(_detect_sha256 "$f")"           || want=""
-    got="$(_detect_sha256 "${dir}/${name}")" || got=""
-    if [ -z "$want" ] || [ "$got" != "$want" ]; then
-      drift=$((drift + 1))
-      names="${names:+${names},}${name}"
-    fi
-  done
-
-  if [ "$total" = 0 ]; then
-    echo "env:installed-agents state=absent total=0 drift=0 names=- cause=-"
-  else
-    echo "env:installed-agents state=present total=${total} drift=${drift} names=${names:--} cause=-"
-  fi
-  return 0
-}
-
-# The plugin registry, named once so every reader reads the same file.
 _detect_installed_plugins_file() {
   printf '%s' "${BIONIC_INSTALLED_PLUGINS_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/installed_plugins.json}"
 }
@@ -1147,7 +941,6 @@ detect_plugin_load_state() {  # <plugin-id> -> one line, always exit 0
 
   # ${VAR-default}: a set-but-empty seam stays empty and meets the empty-command guard.
   cmd="${BIONIC_PLUGIN_LIST_CMD-claude plugin list}"
-  # No quoting, no operators, no eval.
   read -r -a argv <<<"$cmd" || true
   if [ "${#argv[@]}" -eq 0 ]; then
     echo "load-state=unknown error=- cause=the plugin listing command is empty, so nothing could be asked"
@@ -1305,8 +1098,7 @@ _detect_plugin_duplicates_probe() {  # -> zero or more lines, always exit 0
 
   [ -n "$out" ] || return 0
 
-  # Exactly two fields, neither ever empty, so a tab IFS is safe here in a way
-  # it would not be for the load-state parse above.
+  # Two fields, neither ever empty: a tab IFS is safe here.
   while IFS="$(printf '\t')" read -r bare ids; do
     [ -n "$bare" ] || continue
     echo "dup=${bare} ids=${ids} fix=$(_detect_duplicate_fix "$ids")"
@@ -1315,12 +1107,11 @@ _detect_plugin_duplicates_probe() {  # -> zero or more lines, always exit 0
 }
 
 # Half-uninstalled: bionic is no longer registered with the CLI, but its footprint remains: the
-# retired alias block, settings-channel hook entries, or the todo-tools export.
+# retired alias block or the todo-tools export.
 detect_half_uninstalled() {
   local registered footprint=no line
 
-  # An unknown registration is not gone: this must not call a machine broken on a registry it
-  # could not read.
+  # An unknown registration is not gone.
   line="$(detect_plugin_registered)"
   case "$line" in
     "plugin:registered=no") registered=no ;;
@@ -1328,11 +1119,8 @@ detect_half_uninstalled() {
   esac
 
   if [ "$registered" = "no" ]; then
-    line="$(detect_zshrc_legacy_block)"
-    case "$line" in *present=yes|*present=malformed) footprint=yes ;; esac
+    detect_pre_plugin && footprint=yes
     line="$(detect_env_todo_tools)";       [ "$line" = "env:todo-tools present=yes" ] && footprint=yes
-    line="$(detect_legacy_channel_hooks)"
-    case "$line" in *"count=0"|*"count=unknown") ;; *) footprint=yes ;; esac
   fi
 
   if [ "$registered" = "no" ] && [ "$footprint" = "yes" ]; then

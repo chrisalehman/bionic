@@ -450,6 +450,30 @@ run_hook "$(mk_payload "$SHORTR" "$NL_PLAIN")"
 expect_status "NL8: the same chain with no suite on its next line exits 0" 0 "$ST"
 expect_empty "NL9: …and is not refused (beside NL3's deny)" "$(decision_of)"
 
+section "UNKNOWN — a chain segment is read with the assignments before it, and a timeout is offered only where one admits"
+# `$P` set from another variable is a path the reader cannot resolve, so `bash $P` there is no suite; a literal `P=`
+# naming a suite file is one. A refusal names "timeout of at most N" only when the same call with timeout N passes.
+run_hook "$(mk_payload "$SHORTR" 'D=/tmp && P=$D/x.sh && R=r && bash $P hello')"
+expect_status "UK1: the field chain exits 0" 0 "$ST"
+expect_empty "UK2: …and is not refused (beside UK3's deny)" "$(decision_of)"
+run_hook "$(mk_payload "$SHORTR" 'P=tests/t.test.sh && true && true && bash $P')"
+expect_eq "UK3: a literal P= naming a suite, run as bash \$P, is refused" "deny" "$(decision_of)"
+expect_contains "UK4: …as class=chain" "farm-out [deny] class=chain" "$ERR"
+for _c in "$ONE" 'make' 'cd x && make && echo ok' 'cd x && git status && bash tests/a.test.sh'; do
+  run_hook "$(mk_payload "$SHORTR" "$_c")"
+  _ms="$(reason_of | sed -n 's/.*timeout of at most \([0-9][0-9]*\) ms.*/\1/p')"
+  expect_nonempty "UK5: [$_c] refused, naming a timeout" "$_ms"
+  run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$_c")" "${_ms:-0}")"
+  expect_empty "UK6: …and the same call with that timeout passes [$_c]" "$(decision_of)"
+done
+NPM_NL="$(printf 'true && true && npm\ntest')"
+run_hook "$(mk_payload "$SHORTR" "$NPM_NL")"
+expect_eq "UK7: a chain whose flat form holds a suite and whose lines hold none is refused" "deny" "$(decision_of)"
+expect_absent "UK8: …naming no timeout (UK5 reads the same words)" "timeout of at most" "$(reason_of)"
+expect_contains "UK9: …its fix is dispatch alone" "(dispatch it with the Agent tool)" "$ERR"
+run_hook "$(with_timeout "$(mk_payload "$SHORTR" "$NPM_NL")" 120000)"
+expect_eq "UK10: …since the call with a timeout is refused still" "deny" "$(decision_of)"
+
 section "6 — the audit stream: outside the project, and carrying no command text"
 # The payload is `class=<c> mode=<m>` and nothing else: a length bound is not a sanitizer, so the command text must be ABSENT.
 

@@ -1053,12 +1053,12 @@ _card_batch_widths() {  # <plan> <rung> -> one `batch <k> · <n> of <rung>` per 
   printf '%s' "$out"
 }
 
-# ── The longest chain and peak width, `units_chain` over the open rows weighted by `size` minutes. Sets
-# CARD_CHAIN, CARD_CHAIN_MIN, CARD_PEAK and CARD_EDGES, or returns 1 with CARD_CHAIN_ERR. Split by expansion,
-# since `read` folds a run of tabs.
+# ── The longest chain, peak and mean width, `units_width` over the open rows weighted by `size` minutes. Sets
+# CARD_CHAIN, CARD_CHAIN_MIN, CARD_PEAK, CARD_MEAN, CARD_EDGES and CARD_RUNWAIT (`<row> <point>` per wait on a
+# whole run no file explains), or returns 1 with CARD_CHAIN_ERR. Split by expansion, since `read` folds a run of tabs.
 _card_chain() {  # <plan> <writer ceiling>
   local rows out line rest
-  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_PEAK=0; CARD_CHAIN_ERR=""
+  CARD_CHAIN=""; CARD_CHAIN_MIN=0; CARD_PEAK=0; CARD_MEAN=0; CARD_RUNWAIT=""; CARD_CHAIN_ERR=""
   _card_units_rows "${1:-}"; rows="$CARD_UROWS"
   CARD_EDGES="$(units_edges "${1:-}" 2>/dev/null)" || CARD_EDGES=""
   out="$( { printf '%s\n' "$rows" | awk -F'\t' '
@@ -1068,7 +1068,7 @@ _card_chain() {  # <plan> <writer ceiling>
               }'
             printf '%s\n' "$CARD_EDGES" | awk -F'\t' 'NF >= 2 && $1 != "" && !(($1, $2) in seen) {
                 seen[$1, $2] = 1; print "E\t" $1 "\t" $2 }'
-          } | units_chain "${2:-1}" 2>&1 )" || { CARD_CHAIN_ERR="${out#units_chain: }"; return 1; }
+          } | units_width "${2:-1}" "${1:-}" 2>&1 )" || { CARD_CHAIN_ERR="${out#units_width: }"; return 1; }
   while IFS= read -r line; do
     rest="${line#*"$CARD_TAB"}"
     case "$line" in
@@ -1076,10 +1076,34 @@ _card_chain() {  # <plan> <writer ceiling>
         CARD_CHAIN="${rest%%"$CARD_TAB"*}"
         case "$rest" in *"$CARD_TAB"*) CARD_CHAIN_MIN="${rest#*"$CARD_TAB"}" ;; esac ;;
       width"$CARD_TAB"*) CARD_PEAK="${rest:-0}" ;;
+      mean"$CARD_TAB"*) CARD_MEAN="$rest" ;;
+      edge"$CARD_TAB"*"$CARD_TAB"after-point)
+        rest="${rest%"$CARD_TAB"*}"; CARD_RUNWAIT="${CARD_RUNWAIT}${rest#*"$CARD_TAB"} ${rest%%"$CARD_TAB"*}"$'\n' ;;
     esac
   done < <(printf '%s\n' "$out")
   [ -n "$CARD_CHAIN_MIN" ] || CARD_CHAIN_MIN=0
   return 0
+}
+
+# Each build row waiting on a whole run: `<row> <point> <its task cell's waits-run: reason, or nothing>`.
+_card_run_waits() {
+  local r p cell
+  while read -r r p; do
+    [ -n "$r" ] || continue
+    cell="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' -v r="$r" '$1 == r && $3 == "build" { print $4; f = 1; exit } END { exit !f }')" || continue
+    printf '%s %s %s\n' "$r" "$p" "$(plan_read_mark "$cell" waits-run)"
+  done <<< "$CARD_RUNWAIT"
+}
+
+# A build row waits on a whole run only when its task cell says why; the chain is read here, before any line draws.
+_card_run_waits_or_refuse() {  # <plan> — returns when each says why, else exits 64
+  local bad
+  CARD_CHAIN_RC=0
+  _card_chain "$1" "$(_card_chain_ceil "$1")" || CARD_CHAIN_RC=1
+  bad="$(_card_run_waits | awk 'NF == 2 { printf "%s%s waits on the whole run %s", (n++ ? "; " : ""), $1, $2 }')"
+  [ -n "$bad" ] || return 0
+  printf 'REFUSED — %s, and its task cell says no why: add '"'"' · waits-run: <reason>'"'"' to it, or wait on what it reads\n' "$bad" >&2
+  exit 64
 }
 
 # On a table with a `reads` column or a page at 15, depends is what a row waits on: the ids `units_edges` puts
@@ -1126,9 +1150,9 @@ _card_chain_ceil() {  # <plan>
   printf '%s' "$ceil"
 }
 
-# The chain, its minutes, the peak against the writer budget, and the batch widths; `_card_chain` has run.
+# The chain, its minutes, the peak against the gate's room and any declared writer cap, and the batch widths; `_card_chain` has run.
 _card_chain_block() {  # <plan>
-  local plan="$1" w="$WCARD_WRITERS" chain peak
+  local plan="$1" w="$WCARD_WRITERS" chain peak mean="not computed" r p why
   printf '  Chain and width\n'
   if [ "${CARD_CHAIN_RC:-1}" -eq 0 ]; then
     if [ -n "$CARD_CHAIN" ]; then
@@ -1136,15 +1160,16 @@ _card_chain_block() {  # <plan>
     else
       chain="no open task"
     fi
-    case "$w" in
-      ''|*[!0-9]*|0) peak="${CARD_PEAK} · writers not declared" ;;
-      *)             peak="${CARD_PEAK} of ${w} writers" ;;
-    esac
+    peak="${CARD_PEAK} · room for $(fill_gate_width 0 0 "$CARD_PEAK") now"
+    case "$w" in ''|*[!0-9]*|0) ;; *) peak="${peak} · ${w} writers declared" ;; esac
+    mean="$CARD_MEAN"
   else
     chain="not computed: ${CARD_CHAIN_ERR}"; peak="not computed"
   fi
   _card_labelled 4 "longest chain" "$chain" 15
   _card_labelled 4 "peak width" "$peak" 15
+  _card_labelled 4 "mean width" "$mean" 15
+  while read -r r p why; do _card_labelled 4 "waits on a run" "$r on $p: $why" 15; done < <(_card_run_waits)
   _card_batch_widths "$plan" "$WCARD_WRITERS" || :
 }
 
@@ -1691,9 +1716,7 @@ _card_step3() {  # <citation path> <artifact path as given>
     exit 2
   fi
   cap="$(units_fix_cap "$2")" || cap="not declared"
-  # The chain first: its edges are the depends column.
-  CARD_CHAIN_RC=0
-  _card_chain "$2" "$(_card_chain_ceil "$2")" || CARD_CHAIN_RC=1
+  # The chain, read by the refusal before this, gives its edges to the depends column.
   _card_edge_depends "$2"
   printf 'Step 3 · Plan\n\n'
   _card_branches
@@ -1717,20 +1740,37 @@ _card_num() {  # <n> -> CARD_NUM: n with a comma before each group of three digi
   while [ "${#n}" -gt 3 ]; do o=",${n: -3}$o"; n="${n%???}"; done
   CARD_NUM="$n$o"
 }
-# The ` adds: <n>` and ` removes: <n>` tags of the task cells, summed against the room.
+# The size tags of the task cells on stdin, one a line: ` <kind->adds: <n>` and ` <kind->removes: <n>`, the code's
+# with no kind, the tests' `tests-` and the workshop's `tools-`.
+_card_size_sum() {  # <kind- or nothing> -> `<adds> <removes> <rows stating one> <rows>`
+  LC_ALL=C awk -v p="$1" '
+    function tag(s, w) { if (!match(" " s, "[[:space:]]" p w ":[[:space:]]*[0-9][0-9,]*")) return -1
+      s = substr(" " s, RSTART, RLENGTH); sub(/^.*:[[:space:]]*/, "", s); gsub(/,/, "", s); return s + 0 }
+    { x = tag($0, "adds"); y = tag($0, "removes"); a += (x > 0) * x; r += (y > 0) * y; k += (x >= 0 || y >= 0); m++ }
+    END { print a + 0, r + 0, k + 0, m + 0 }'
+}
+# One line a kind, its tags summed; the code's against the room.
 _card_size() {  # <plan>
-  local row t v a=0 r=0 k=0 s room ra='(^|[[:space:]])adds:[[:space:]]*([0-9][0-9,]*)' rr='(^|[[:space:]])removes:[[:space:]]*([0-9][0-9,]*)'
-  for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do
-    _card_split "$row"; t="${CARD_CELLS[6]:-}"; s=0
-    [[ $t =~ $ra ]] && { v="${BASH_REMATCH[2]//,/}"; a=$((a + 10#$v)); s=1; }
-    [[ $t =~ $rr ]] && { v="${BASH_REMATCH[2]//,/}"; r=$((r + 10#$v)); s=1; }
-    k=$((k + s))
-  done
+  local room cells row k v a
+  cells="$(for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do _card_split "$row"; printf '%s\n' "${CARD_CELLS[6]:-}"; done)"
   room="$(_card_size_room "$1")" || room=0
-  _card_num "${room%% *}"; room="$CARD_NUM"
-  v=$((a - r)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
-  _card_num "$a"; a="$CARD_NUM"; _card_num "$r"
-  printf '\n  Size\n    rows +%s -%s · net %s · room %s · %s of %s rows state a size\n' "$a" "$CARD_NUM" "$v" "$room" "$k" "${#WCARD_TROW[@]}"
+  _card_num "${room%% *}"; room=" · room $CARD_NUM"
+  printf '\n  Size\n'
+  for k in rows- tests- tools-; do
+    set -- $(printf '%s\n' "$cells" | _card_size_sum "${k#rows-}")
+    v=$(($1 - $2)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
+    _card_num "$1"; a="$CARD_NUM"; _card_num "$2"
+    printf '    %s +%s -%s · net %s%s · %s of %s rows state a size\n' "${k%-}" "$a" "$CARD_NUM" "$v" "$room" "$3" "$4"; room=""
+  done
+}
+# The tests' and the workshop's nets a plan states, read when its Step 3 is approved; `0 0` when it is not. The plan
+# card sums the same tags, and tests/lib/release-check.sh holds each kind at the release's count plus its net above 0.
+_card_size_net() {  # <plan> -> `<tests net> <tools net>`
+  local cells t
+  _proof_reader_load && reader_q_approved "$1" step3 2>/dev/null && _card_units_rows "$1" || { echo "0 0"; return 0; }
+  cells="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' '$1 != "" { print $4 }')"
+  set -- $(printf '%s\n' "$cells" | _card_size_sum tests-); t=$(($1 - $2))
+  set -- $(printf '%s\n' "$cells" | _card_size_sum tools-); echo "$t $(($1 - $2))"
 }
 
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
@@ -2136,6 +2176,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | handholds | ratio | acceptance | regression | review   <the line>
+#   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2216,6 +2257,10 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
+      before)
+        if [ "${CARD_CELLS[3]:--}" = - ]; then t="❔ ${CARD_CELLS[1]:-} — not run"
+        else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; t="$t ${CARD_CELLS[1]:-} — ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"; fi
+        RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
       findings)
         RL_FN="${CARD_CELLS[1]:-0}"; RL_FNF="${CARD_CELLS[2]:-0}"; RL_FNA="${CARD_CELLS[3]:-0}"; RL_FNC="${CARD_CELLS[4]:-0}"
@@ -2969,6 +3014,7 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 
 case "$1" in
   size-room) _card_size_room "${2:-}"; exit ;;
+  size-net) _card_size_net "${2:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0
@@ -3062,7 +3108,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || _card_runs_or_refuse "$2"
+    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

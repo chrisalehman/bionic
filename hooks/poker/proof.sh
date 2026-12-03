@@ -1604,12 +1604,12 @@ DSP_READINGS
       fi
       # A head the last full pass still proves is not run again: nothing a suite runs differs from the pass, so a run here
       # proves what is proved, and the next whole run is at the head a landing of code makes. The printer is the one reader.
-      FR_GREEN=""; [ -n "$FR_POINT" ] || FR_GREEN="$(proof_whole_text "$PV_PLAN" "$FR_CO" "$FR_HEAD" 2>/dev/null)"
+      FR_GREEN=""; [ -n "$FR_POINT" ] || FR_GREEN="$(_proof_head_judged "$PV_PLAN" "$PV_REPO" "$FR_HEAD" 2>/dev/null)"
       case "$FR_GREEN" in
-        "green at "*", "*)
+        proved)
           FR_PASS="record/$FR_WAVE/regression-run-$(proof_last "$PV_PLAN" regression 2>/dev/null).log"
           for _fr_l in "$FR_DOCS/${FR_PASS%.log}"*.log; do [ -f "$_fr_l" ] && { FR_PASS="${_fr_l#"$FR_DOCS"/}"; break; }; done
-          die "REFUSED — the full pass already proves ${FR_HEAD:0:12}: $(clean "$FR_GREEN"), its log $FR_PASS. A pass runs where code lands, and the next whole run is at the head a landing of code makes: land it with spawn-worktree.sh ready. Nothing was run and no log was written."
+          die "REFUSED — the full pass already proves ${FR_HEAD:0:12}, its log $FR_PASS. A pass runs where code lands, and the next whole run is at the head a landing of code makes: land it with spawn-worktree.sh ready. Nothing was run and no log was written."
           exit 1 ;;
       esac
     elif declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$FR_CO"; then
@@ -1772,7 +1772,7 @@ DSP_READINGS
         say "$FR_DIRTY_SAY"
       else
         if [ -n "$FR_POINT" ]; then
-          [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<suite>)."
+          [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<name>)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add point $FR_REL"
         else
           # Each red suite is traced to its landing before the run is recorded, while its landings are still past the

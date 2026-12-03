@@ -38,7 +38,7 @@ mk_repo() {
   git -C "$repo" config user.email t@example.com
   git -C "$repo" config user.name "T"
   echo seed > "$repo/README.md"
-# The runner is tests/bash-walls.test.sh's bw_door: the door fires only where tests/run.sh takes --only.
+# The door fires only where tests/run.sh takes --only.
   mkdir -p "$repo/tests"; printf '#!/bin/bash\n# usage: tests/run.sh [--only <suite>.test.sh ...]\ncase "${1:-}" in --only) shift ;; esac\n' > "$repo/tests/run.sh"
   git -C "$repo" add README.md tests/run.sh
   git -C "$repo" commit -qm seed 2>/dev/null

@@ -23,6 +23,7 @@
 #   §LOG     a step, an approval or an order the run's log alone holds moves the ready-with-room verdict
 #   §ONE     a stop is one event: the turn's end is the run's stop event, the reader's answer at 15, and a log the
 #            hook cannot write, or a plain directory, changes nothing it says
+#   §READS   one fold a turn end, at 4 or 40 rows landed
 #   §GUARD   the stop guard's words, its roster writes, the verdict read and the agent guard's
 #            arming check, each a stop-library function called in a shell of its own
 #   §EVENTS  the orchestrator's stop of an agent (TaskStop's PreToolUse) and an agent's own stop
@@ -39,6 +40,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
 HOOK="${BIONIC_STOP_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
@@ -368,19 +370,21 @@ expect_eq "8f: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.
-s9_fixture() {  # -> project dir; a page at 15 with T13 and T14 pending, writers=8
+s9_fixture() {  # [<row>] [<working branch>] -> project dir; a page at 15 with T13, T14 and <row> pending, writers=8
   local d
   d=$(cd "$(mktemp -d)" && pwd -P)
   mkdir -p "$d/.bionic/tmp" "$d/.bionic/docs/plans/epic-99-fixture"
-  ( cd "$d" && git init -q . 2>/dev/null )
+  ( cd "$d" && git init -q . 2>/dev/null && { [ -z "${2:-}" ] || git symbolic-ref HEAD "refs/heads/$2"; } )
   { printf -- '---\ngoverning-skill: superpowers:writing-plans\n'
     printf 'parallel-budget: writers=8 suites=2 worktrees=8 test_jobs=8 source=user\n'
+    [ -z "${2:-}" ] || printf 'working-branch: %s\n' "$2"
     printf -- '---\n\n# fixture plan\n\n## SDLC State\n\ncurrent: 4\napproved-by: fixture 2026-10-04T00:00Z "approved"\n\n- Step 4: in progress\n\n'
     printf '## Tasks\n\n'
     printf '| id | step | kind | task | agent | deps | size | serves | Files | status | worktree |\n'
     printf '|---|---|---|---|---|---|---|---|---|---|---|\n'
     printf '| T13 | 4 | build | first task | implementor | — | 15m | REQ-x | a.sh | pending | — |\n'
     printf '| T14 | 4 | build | second task | implementor | — | 15m | REQ-x | b.sh | pending | — |\n'
+    [ -z "${1:-}" ] || printf '%s\n' "$1"
   } > "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   sp_at15 "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
   bound_marker "$d" "$SID" "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"
@@ -476,6 +480,19 @@ expect_contains "9r: …free=0" "|free=0|" "$S9_LEDG"
 expect_absent "9s: …and the wall refuses no fill" "ready with room:" "$(reason_of)"
 expect_contains "9t: the same fixture with room records state=ok (9q discriminates)" "|state=ok|" \
   "$S9_LED0"
+# A whole-run row waits on its run while one holds the working checkout, so it is not idle then; a build row still is.
+S9_GW="$(cd "$(mktemp -d)" && pwd -P)/gate"; cp -R "$STOP_GATE" "$S9_GW"
+S9_DW="$(s9_fixture '| T15 | 4 | test | the point · point | — | — | 15m | REQ-x | — | pending | — |' wave/09-fixture)"
+printf 'key=tests/run.sh\nkind=whole\nwho=fixture:regression\ntree=%s\nasked=1000\nholder=%s:%s\n' "$S9_DW" $$ \
+  "$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" $$)" > "$S9_GW/requests/1"
+S9_TXW="$(mktemp)"; s9_transcript "$S9_TXW"
+BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
+S9_LEDW="$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture")"
+rm -f "$S9_GW/requests/1"; BIONIC_GATE_DIR="$S9_GW" s7_fire "$S9_DW" "$S9_TXW"
+s9_ri() { sed -E 's/.*(\|ready=[^|]*\|).*(\|idle=[^|]*\|).*/\1\2/'; }
+expect_eq "9i: AC-13.2 with a whole request open on the working checkout the point is ready and not idle; with none it is idle (open~closed)" \
+  "|ready=T13,T14,T15||idle=T13,T14|~|ready=T13,T14,T15||idle=T13,T14,T15|" \
+  "$(printf '%s' "$S9_LEDW" | s9_ri)~$(stop_led "$S9_DW/.bionic/docs/record/wave-09-fixture" | tail -1 | s9_ri)"
 unset BIONIC_PRESSURE_RING BIONIC_NOW_EPOCH
 
 section "PERSON: a refusal only the person can act on reaches the person, alone and beside a duty at the same turn end"
@@ -619,7 +636,7 @@ LOAD_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$LOAD_GATE/requests" 
 printf 'key=a.test.sh\nkind=landing\nwho=%s:wx-T1\ntree=/\nasked=1000\nholder=%s:%s\nadmitted=1000\npromise=0:1.61:60\n' \
   "$SID" "$GAP4_HOLDER" "$GAP4_START" > "$LOAD_GATE/requests/1"
 LOAD_D="$(load_fixture 2)"
-LOAD_T="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
+LOAD_T="$(BIONIC_WATCH_OWED="$LOAD_D/load.owed" BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
 expect_contains "LOAD1 meta: the gate line reads the machine over the line with no room" "load=14/14 of 8" "$LOAD_T"
 expect_contains "LOAD1a the newest writer is stood down for the load" "poker: STANDDOWN wl-T14 — load 14.0 over 6.36" "$LOAD_T"
 expect_eq "LOAD1b …and no other row" "1" "$(printf '%s\n' "$LOAD_T" | grep -c '^poker: STANDDOWN wl-')"
@@ -630,8 +647,7 @@ expect_eq "LOAD1e the stood-down row is pending again" "pending" "$(bash -c '. "
 expect_eq "LOAD1f …and the older writer's row is still active" "active" "$(bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" | awk -F'\t' '$1 == "T13" { print $10 }')"
 expect_eq "LOAD1g the admitted run is not ended by the stand-down" "open" \
   "$(grep -q '^ended=' "$LOAD_GATE/requests/1" 2>/dev/null && echo ended || { grep -q '^admitted=' "$LOAD_GATE/requests/1" && echo open; })"
-printf '%s\n' "$LOAD_T" > "$LOAD_D/load.print"
-LOAD_W="$(bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_D/load.print")"
+LOAD_W="$(bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_D/load.owed")"
 expect_contains "LOAD1h the wake names the load and the writer" "LOAD wl-T14 - load 14.0 over 6.36" "$LOAD_W"
 expect_absent "LOAD1i …and does not offer the hold verb" "hold" "$LOAD_W"
 LOAD_H="$( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$S7_POKER" hold wl-T14 'kept up' 2>&1 )"; LOAD_HRC=$?
@@ -907,6 +923,20 @@ one_stop "$ONE_P" u-one-p
 expect_eq "ONE8 a plain directory: the same exit 0 and silence" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 expect_eq "ONE8b …and no file is written in it (ONE6b reads the checkout's event)" "$ONE_PB" "$(cd "$ONE_P" && find . -type f | sort)"
 
+section "READS: one fold a turn end, at 4 or 40 rows landed"
+rd() {  # <landed> -> `<log sums> <facts_state asks>`
+  local d n=0 h p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/.bionic/docs/plans/w.plan.md; l=$d/.bionic/docs/record/w/run.log
+  mkdir -p "${p%/*}" $d/.bionic/tmp; git -C $d init -qb w; git -C $d commit -qm b --allow-empty; h=$(git -C $d rev-parse w)
+  { printf -- '---\nrigor: double\nscale: wave\nbase-sha: %s\nworking-branch: w\n---\ncurrent: 5\napproved-by: f\n## Tasks\n| id | step | kind | task | deps | status |\n' $h
+    while [ $((n += 1)) -le $1 ]; do echo "| T$n | 4 | build | r | - | landed |"; done
+    echo '| T91 | 6 | review | r · questions: evidence | - | pending |'; echo '| T92 | 7 | doc | r | T91 | pending |'; } > $p
+  sp_at15 $p; echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
+  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c)
+}
+RD_4=$(rd 4)
+expect_eq "READS1 as many sums at 40 rows as 4" "$RD_4" "$(rd 40)"
+expect_true "READS2 …at most two" test "$RD_4" = "1 1" -o "$RD_4" = "2 1"
+
 section "GUARD: the stop guard's words, its roster writes and the agent guard's check are the stop library's, each called in a shell of its own"
 
 GL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
@@ -1115,7 +1145,8 @@ RN_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 RN_HOME="$(cd "$(mktemp -d)" && pwd -P)"
 rn_since() { local s; s="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2>/dev/null)"; set -- $s; printf '%s' "$*"; }
 sleep 3600 & RN_LIVE=$!
-trap 'kill "$RN_LIVE" 2>/dev/null' EXIT
+RN_REC="$(own_pid $RN_LIVE)"
+trap 'own_end -TERM "$RN_REC"' EXIT
 ( exit 0 ) & RN_DEAD=$!; wait "$RN_DEAD" 2>/dev/null
 RN_LIVE_START="$(rn_since "$RN_LIVE")"
 expect_nonempty "RUN0 meta: the live fixture process has a start to record" "$RN_LIVE_START"

@@ -315,6 +315,33 @@ expect_eq "OR-8c a gate read under a tab IFS answers LC its width and keeps all 
   "2|3" "$OR_TAB|$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 rm -rf "$BIONIC_GATE_DIR/leases"
 
+# With no writer row ready the gate is still asked once, so the line and the turn end carry the machine's room.
+or_idle() { s47_plan "$ROR" 8 \
+    "| T1 | 4 | build | holds the only other row | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \
+    "| T2 | 4 | build | waits on the active T1 | implementor | T1 | 10 | REQ-x | payload/a2.sh | pending | |" \
+    "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | t.md | pending | |" \
+    "| T4 | 4 | build | on T3 | implementor | T3 | 5 | REQ-x | payload/b.sh | pending | |" \
+    "| T5 | 4 | build | on T2 | implementor | T2 | 5 | REQ-x | payload/c.sh | pending | |" >/dev/null; }
+or_room() { awk -F'|' '$2 == "ev=room" { print $3 "|" $4 "|" $5 }' "$ROR/.bionic/docs/record/wave-01-fixture/run.log"; }
+or_nofill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: no FILL — width='; }
+or_idle
+poke_pressure "$ROR" 8192 1.0 tick
+expect_eq "OR-9 a gate with room and no writer row ready: the width is one more than occupied, not occupied" \
+  "poker: no FILL — width=1 occupied=0 gap=1, and no pending task is ready." "$(or_nofill)"
+expect_eq "OR-10 WIDTH with room, rows waiting" \
+  "poker: WIDTH T2,T3,T4,T5 — chain T1→T2→T5 (25 min); waits on a run: T4; split: T2" "$(s47_lines WIDTH)"
+OR_R="$(or_room)"; for _ in 1 2; do BIONIC_WATCH_FACTS="$ROR/f" poke "$ROR" tick; done
+expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "$OR_R|$(or_room)"
+forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
+expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
+expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
+  "poker: no FILL — width=0 occupied=0 gap=0, and no pending task is ready." "$(or_nofill)"
+expect_eq "OR-10c gate full: no WIDTH" "" "$(s47_lines WIDTH)"
+BIONIC_WATCH_FACTS="$ROR/f" BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
+expect_eq "OR-10d room moved" "free=0|waiting=4|running=0" "$(or_room | tail -1)"
+OR_FGW="$(bash -c '. "$1/fill.sh"; gate_room() { printf "room=yes\n"; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")|$(bash -c '. "$1/fill.sh"; gate_room() { return 1; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")"
+expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0: a yes adds one, a no adds none" "3|2" "$OR_FGW"
+
 section "§QUIET-LANDING: the quiet check reads the row's live landing carrier and the gate's open request for its agent before the mtimes (wave-39 T22; REQ-16 AC-16.1; D21)"
 # fails-when: a row with a live carrier or an open request NOTIFYs; a dead silent row does not; a carrier or a
 # request of ANOTHER agent masks this row.
@@ -632,9 +659,10 @@ expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands
 expect_contains "EX-7b …exempt" " · exempt under fix-policy: S1,S2-on" "$(ex_born_line)"
 POKE_BOUND="$EX_BOUND_WAS"
 
-section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other"
+section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
 # fails-when: a fourth review-born row touching tests/CENSUS.md is refused as a fourth fix on it, or a fourth row on an
-# ordinary shared path is admitted, or its refusal names another path.
+# ordinary shared path is admitted, or its refusal names another path; a ruling is taken on words never typed or with
+# no refusal on record, or the born event drops the words or who ruled.
 RG_WAS="$POKE_BOUND"; POKE_BOUND=180
 for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
 ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
@@ -642,6 +670,17 @@ expect_eq "RG-1 a fourth born row touching tests/CENSUS.md, three rows already f
 ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
 expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it, is refused (exit 1)" "1" "$RC"
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
+rg_ruled() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$REX" task-add "$1" --born 'review S2 on' --ruled "$2"; }
+rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
+RG_W='yes, fix shared.sh a fourth time'; git -C "$REX" config user.name "Dana Fixture"
+rg_ruled T25 "$RG_W"
+expect_eq "RG-3 a ruling on words the person never typed is refused (exit 1), nothing born" "1|0" "$RC|$(rg_born T25)"
+said_as typed "$REX" "$RG_W"; rg_ruled T25 "$RG_W"
+expect_eq "RG-4 after the refusal, the typed words rule the fourth fix: born (exit 0)" "0|1" "$RC|$(rg_born T25)"
+expect_contains "RG-4b …its born event carries who ruled and the words" "|by=Dana Fixture|ruled=$RG_W|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
+ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
+/usr/bin/grep -v 'ev=unborn|row=T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26 "$RG_W"
+expect_eq "RG-5 a ruling with no refusal of the row on record is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
 POKE_BOUND="$RG_WAS"
 
 section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"

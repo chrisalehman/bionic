@@ -202,21 +202,21 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] -> the row's one
-# `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] -> the
+# row's one `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"}
 }
 
-# units_drop_event <plan> <row> <words> -> one `drop` event in the run's log, the words its `why=`; the plan keeps the
-# row. 2 no log, no row or words, or words the appender refuses.
+# units_drop_event <plan> <row> <words> [unborn] -> one `drop` event in the run's log, or an `unborn` one (a refused
+# birth), the words its `why=`; the plan keeps the row. 2 no log, no row or words, or words the appender refuses.
 units_drop_event() {
   local log
   [ -n "${2:-}" ] && [ -n "${3:-}" ] || return 2
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append drop "row=$2" "why=$3"
+  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3"
 }
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in
@@ -648,6 +648,19 @@ _units_landed() {
 # set's own judgment. The dispatch wall asks it before it admits a full run.
 units_floor_holds() { _units_sched holds "${1:-}" "${2:-}"; }
 
+# units_void <plan> <row> <repo> <poker> -> the VOID line and rc 0 when an open whole request names the plan's working
+# checkout and <row> is one its start would have refused (`units_floor_holds`): the run proves a head <row> moves.
+units_void() {
+  local co req run
+  bionic_need run.sh plan_working_branch && bionic_need proof.sh proof_checkout && bionic_need gate.sh gate_whole_open || return 1
+  co="$(proof_checkout "${3:-}" "$(plan_working_branch "${1:-}")")" && gate_whole_open "$co" || return 1
+  req="${_G_FILE##*/}"
+  units_floor_holds "$1" "" 2>/dev/null | awk -F'\t' -v r="${2:-}" '$1 == r { f = 1 } END { exit !f }' || return 1
+  run="$(units_whole_runs "$1" 2>/dev/null | awk -F'\t' '$3 == "regression" { print $1; exit }')"
+  printf 'poker: VOID %s at %.8s — %s writes what the run reads; stop it: bash %s stop-run %s\n' "${run:-the whole run}" \
+    "$(git -C "$co" rev-parse -q --verify HEAD 2>/dev/null)" "$2" "${4:-session-poker.sh}" "$req"
+}
+
 # units_points <plan> [<id>] -> `<id><TAB><status>` per whole-run point (a `marked` test row), table order; with <id>
 # that row alone, rc 1 when it is no point.
 units_points() {
@@ -735,7 +748,7 @@ _units_sched() {
     _units_sched_on "$@"
 }
 _units_sched_on() {
-  local mode="${1:-}" plan="${2:-}" step="${3:-}" rows i fst rst rc wts proofs
+  local mode="${1:-}" plan="${2:-}" step="${3:-}" rows i fst rst rc wts proofs unb
   local _UNITS_FACTS_PLAN="${_UNITS_FACTS_PLAN:-}" _UNITS_FACTS="${_UNITS_FACTS:-}" _UNITS_FACTS_FILE="${_UNITS_FACTS_FILE:-}"
   local _UNITS_FACTS_KEY="${_UNITS_FACTS_KEY:-}"
   rows="$(units_rows "$plan")" || return
@@ -746,6 +759,16 @@ _units_sched_on() {
   # The program exits 3 when an answer turns on the regression state and 4 on the readings' state; each is then asked
   # once, in the order asked, and the program runs again. A plan whose waits cannot be read schedules nothing.
   wts="$(_units_waits "$plan")" || return 1
+  # An unborn row leaves rows and waits alike, so a read naming it is met and nothing waits on its writes.
+  unb="$(_units_once _units_unborn "$plan" "" units_unborn "$plan")" || return 2
+  if [ -n "$unb" ]; then
+    unb=" $(printf '%s\n' "$unb" | cut -f1 | tr '\n' ' ')"
+    rows="$(printf '%s\n' "$rows" | awk -F'\t' -v u="$unb" '!index(u, " " $1 " ")')"
+    wts="$(printf '%s\n' "$wts" | awk -F'\t' -v OFS='\t' -v u="$unb" '
+      index(u, " " $1 " ") || ($2 == "row" && index(u, " " $3 " ")) { next }
+      $2 == "kind" { m = split($4, a, ","); $4 = ""; for (k = 1; k <= m; k++) if (!index(u, " " a[k] " ")) $4 = $4 ($4 == "" ? "" : ",") a[k] }
+      { print }')"
+  fi
   fst="$(_units_floor_kept "$plan")"; rst="${UNITS_READINGS_STATE:-}"
   _units_sched_run "$mode" "$plan" "$step" "$rows" "$fst" "$rst" "$wts" "$proofs"; rc=$?
   for i in 1 2; do
@@ -1848,14 +1871,74 @@ _units_files_tokens() {
 # units_chain <writer ceiling> -> from stdin's `N<TAB><id><TAB><minutes>` and `E<TAB><from><TAB><to>` lines:
 # `chain<TAB><id>,…<TAB><minutes>`, the heaviest path, a tie to the ids first in input, and `width<TAB><n>`, the most
 # running at once at earliest starts under the ceiling. A cycle or a bad line: one stderr line, rc 2.
-units_chain() {
-  awk -F'\t' -v ceil="${1-}" '
-    function die(msg) { print "units_chain: " msg > "/dev/stderr"; bad = 1; exit 2 }
+units_chain() { _units_width_run units_chain "${1-}" 0 ""; }
+
+# units_width <writer ceiling> [<plan>] -> `units_chain`'s lines, `mean` (minutes over makespan) and `narrow <start> <end>
+# <running> <ids>` per stretch where at most half the ceiling runs while a row waits. With <plan>, `edge <from> <to>
+# <class>`, the first that holds: into-point, path (a deps path), shared-file (outside REGISTRY_FILES and the record),
+# artifact, after-point, else unexplained, a read to name and never a wait to remove; `implied <id>` per row waiting
+# by its kind's default alone.
+units_width() {
+  local facts=""
+  if [ -n "${2:-}" ]; then facts="$(_units_width_facts "$2")" || return 1; fi
+  { [ -z "$facts" ] || printf '%s\n' "$facts"; cat; } | _units_width_run units_width "${1-}" 1 "${2:+1}"
+}
+
+# _units_width_facts <plan> -> lines `P id` (a point), `F id path`, `K id kind-reads`, `R from to reads` and
+# `A from to` (the waiting row's task or section names the other's artifact).
+_units_width_facts() {
+  local rows waits
+  rows="$(plan_read_rows "$1" Tasks)" && waits="$(plan_read_waits "$1")" || return 1
+  { printf '%s\n\034\n%s\n\034\n' "$rows" "$waits"; cat "$1"; } \
+    | awk -F'\t' -v reg=" $REGISTRY_FILES tests/timing.tsv " "$_PLAN_READ_FENCE$_PLAN_READ_SECTION$(_units_files_awk)$(_units_cell_awk)"'
+    $0 == "\034" { part++; next }
+    !part {
+      split("", c)
+      for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
+      i = c["id"]; ids[++n] = i; txt[i] = c["task"]
+      if (c["kind"] == "test" && marked(c["task"])) print "P\t" i
+      m = split(c["files"], a, ",")
+      for (k = 1; k <= m; k++) {
+        e = a[k]; gsub(/`/, "", e); gsub(/^[ \t]+|[ \t]+$/, "", e); sub(/^\.\//, "", e); sub(/!$/, "", e)
+        if (e ~ /[\/.*?]/ && e !~ /[ \t]/ && !in_docs(e) && !index(reg, " " e " ")) print "F\t" i "\t" e
+      }
+      e = c["artifact"]; gsub(/`/, "", e); gsub(/^[ \t]+|[ \t]+$/, "", e); sub(/^\.\//, "", e); sub(/^\.bionic\/docs\//, "", e)
+      if (e ~ /\//) art[i] = e
+      next
+    }
+    part == 1 { if ($2 == "kind") print "K\t" $1 "\t" $5; else if ($2 == "row") print "R\t" $3 "\t" $1 "\t" $4; next }
+    { sub(/\r$/, "") }
+    !fenced($0) && /^#+[ \t]/ { sec = heading($0); next }
+    sec in txt { txt[sec] = txt[sec] "\n" $0 }
+    END {
+      for (i = 1; i <= n; i++) if (ids[i] in art)
+        for (j = 1; j <= n; j++) if (j != i && index(txt[ids[j]], art[ids[i]])) print "A\t" ids[i] "\t" ids[j]
+    }'
+}
+
+# _units_width_run <name> <ceiling> <full> <classes>: the one schedule under `units_chain` and `units_width`.
+_units_width_run() {
+  awk -F'\t' -v who="$1" -v ceil="${2-}" -v full="$3" -v classes="$4" "$(_units_files_awk)"'
+    function die(msg) { print who ": " msg > "/dev/stderr"; bad = 1; exit 2 }
+    function haspath(s,   a, m, k) {
+      m = split(s, a, ",")
+      for (k = 1; k <= m; k++) if (a[k] !~ /[ \t:!]/ && a[k] ~ /[\/.*?]/) return 1
+      return 0
+    }
+    function shared(q, r,   x, y) {
+      for (x = 1; x <= nfl[q]; x++) for (y = 1; y <= nfl[r]; y++) if (overlap(fl[q, x], fl[r, y])) return 1
+      return 0
+    }
     BEGIN {
       if (ceil !~ /^[0-9]+$/ || ceil + 0 < 1) die("writer ceiling is not a whole number of at least 1: \"" ceil "\"")
     }
     { sub(/\r$/, "") }
     $0 ~ /^[ \t]*$/ { next }
+    full && $1 == "P" { pt[$2] = 1; next }
+    full && $1 == "F" { fl[$2, ++nfl[$2]] = $3; next }
+    full && $1 == "K" { kr[$2] = "," $3 ","; next }
+    full && $1 == "R" { rd[$2, $3] = $4; rto[$3] = rto[$3] "," $4; next }
+    full && $1 == "A" { ar[$2, $3] = 1; next }
     $1 == "N" {
       if (NF != 3 || $2 == "") die("malformed node line: " $0)
       if ($3 !~ /^[0-9]+$/) die("minutes of " $2 " is not a whole number: \"" $3 "\"")
@@ -1912,16 +1995,39 @@ units_chain() {
             for (j = 1; j <= m; j++) wait[s[j]]--
           }
           for (i = 1; i <= n && run < ceil; i++) if (!began[i] && wait[i] == 0) {
-            began[i] = 1; running[i] = 1; run++; fin[i] = t + mins[i]; moved = 1
+            began[i] = 1; running[i] = 1; run++; fin[i] = t + mins[i]; moved = 1; nb++
           }
         } while (moved)
         if (run > peak) peak = run
         nextt = -1
         for (i = 1; i <= n; i++) if (running[i] && (nextt < 0 || fin[i] < nextt)) nextt = fin[i]
         if (nextt < 0) break
+        if (full && nb < n && run * 2 <= ceil) {
+          h = ""; for (i = 1; i <= n; i++) if (running[i]) h = h (h == "" ? "" : ",") id[i]
+          if (nn && nend[nn] == t && nh[nn] == h) nend[nn] = nextt
+          else { nn++; nbeg[nn] = t; nend[nn] = nextt; nrun[nn] = run; nh[nn] = h }
+        }
         t = nextt
       }
       printf "chain\t%s\t%d\nwidth\t%d\n", path, f[start], peak
+      if (!full) exit
+      for (i = 1; i <= n; i++) area += mins[i]
+      printf "mean\t%.1f\n", (t > 0) ? area / t : 0
+      for (k = 1; k <= nn; k++) printf "narrow\t%d\t%d\t%d\t%s\n", nbeg[k], nend[k], nrun[k], nh[k]
+      if (!classes) exit
+      for (k = 1; k <= ne; k++) {
+        x = ef[k]; y = et[k]
+        if ((x, y) in said) continue
+        said[x, y] = 1
+        cl = pt[y] ? "into-point" : haspath(rd[x, y]) ? "path" : shared(x, y) ? "shared-file" \
+          : ((x, y) in ar) ? "artifact" : pt[x] ? "after-point" : "unexplained"
+        printf "edge\t%s\t%s\t%s\n", x, y, cl
+      }
+      for (i = 1; i <= n; i++) {
+        m = split(rto[id[i]], s, ","); own = 0
+        for (j = 1; j <= m; j++) if (s[j] != "" && !index(kr[id[i]], "," s[j] ",")) own = 1
+        if (m && !own) printf "implied\t%s\n", id[i]
+      }
     }'
 }
 
@@ -2086,6 +2192,29 @@ _units_born_firsts() {
 _units_born_firsts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'
+}
+
+# units_unborn <plan> -> `<id>\t<why>` per row the kept approved text lacks (`owed_plan_rows`) with no born event, plan
+# order, <why> its newest unborn event's or empty; nothing while no approved text stands. 2 a failed fold.
+units_unborn() {
+  local plan="${1:-}" o added born why=""
+  bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)" || return 0
+  case "$added" in *$'\t'added*) ;; *) return 0 ;; esac
+  born="$(_units_born_firsts "$plan")" || return 2
+  o="$(_units_origin "$plan")"
+  if [ -f "$o" ] && bionic_need proof.sh _proof_facts; then
+    _proof_fields && _units_facts_at "$o" && why="$(_proof_derive _units_unborn_whys "$o" _units_unborn_whys_made)" || return 2
+  fi
+  printf '%s\n\034\n%s\n\034\n%s\n' "$born" "$why" "$added" | awk -F'\t' '
+    $0 == "\034" { p++; next }
+    p == 0 { b[$1] = 1; next }
+    p == 1 { w[$1] = $2; next }
+    $2 == "added" && !($1 in b) { print $1 "\t" w[$1] }'
+}
+_units_unborn_whys_made() {
+  _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
+    line_ev() == "unborn" && line_kv("row") != "" { w[line_kv("row")] = line_kv("why") }
+    END { for (r in w) printf "%s\t%s\n", r, w[r] }'
 }
 
 

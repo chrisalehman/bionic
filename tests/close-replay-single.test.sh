@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for a run rehearsed at rigor: single to the Verify gate (tests/lib/rehearsal.sh `rehearse single-verify`);
-# the delivered run is tests/close-replay.test.sh's, the log readers both call tests/close-replay.prelude.sh's.
+# the log readers it calls are tests/close-replay.prelude.sh's.
 #
 #   §SINGLE   `rehearse single-verify` stands at step 5, its criterion discharged by the walk under the critic's review
 

@@ -15,7 +15,7 @@
 # the fd and a UTF-8 grep skipped a marker after half an em dash.
 # §3 is the mutation control: copies of the hooks with a loop over the input planted count more on the large input, and
 # the base hot lines that walked in shell steps, copied verbatim, do too, while the shipped hook counts the same.
-# Fixture: the engaged project and envelopes are the shapes tests/bash-walls.test.sh pins; each hook gets its own
+# Fixture: the engaged project and envelopes are the shapes the hooks read; each hook gets its own
 # TMPDIR so the kept evidence folds cannot follow another run. Every fixture size is asserted before a count is read.
 # Usage: bash tests/hook-timeout.test.sh
 

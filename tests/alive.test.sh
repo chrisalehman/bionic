@@ -13,12 +13,14 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/alive-test.XXXXXX")" && pwd -P)"
 sleep 600 & P1=$!
 sleep 600 & P2=$!
-trap 'kill "$P1" "$P2" 2>/dev/null; rm -rf "$SANDBOX"' EXIT
+P_REC="$(own_pid $P1) $(own_pid $P2)"
+trap 'own_end -TERM $P_REC; rm -rf "$SANDBOX"' EXIT
 
 export BIONIC_CLAUDE_HOME="$SANDBOX/home" CLAUDE_CODE_SESSION_ID=""
 ROOT="$SANDBOX/repo"; mkdir -p "$BIONIC_CLAUDE_HOME/sessions" "$ROOT/.bionic/tmp"

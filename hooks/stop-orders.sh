@@ -395,6 +395,13 @@ EOF
     # is decided here first. The ack frees the name for a fresh dispatch, so the agent must be gone.
     _target="$(line_field_clean "$ORDER_TARGET" 400)"
     [ -n "$_target" ] || usage "stopped needs a non-empty target."
+    _us="$(/usr/bin/grep -F "|agent_id=$_target|" "$ROSTER_FILE" 2>/dev/null)"
+    case $'\n'"$_us" in *$'\n''start-unchecked/v1|event=start|'*)
+      if [ ! -L "$ROSTER_FILE" ] && printf '%s|event=end|at=%s|session=%s|agent_id=%s\n' start-unchecked/v1 "$(iso_now)" "$SESSION_ID" "$_target" >> "$ROSTER_FILE" 2>/dev/null; then
+        say "stopped: $_target — its start without its checks is ended."
+        exit 0
+      fi ;;
+    esac
     if [ ! -f "$SWEEPER" ]; then
       die "REFUSED — the sweeper is not beside this script ($SWEEPER); nothing was acked."
       exit 2

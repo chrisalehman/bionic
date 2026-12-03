@@ -10,7 +10,7 @@
 #
 # Hermetic: a fixture project, the "live" session being this test's own pid, the plugin tree a fixture git repository
 # named by a fixture installed_plugins.json. project_root canonicalises through `pwd -P` (macOS /tmp is /private/tmp), so
-# cwd and `root=` use PROJ_REAL. No `printf | grep -q` below (tests/assert-helper-race.test.sh).
+# cwd and `root=` use PROJ_REAL. No `printf | grep -q` below: grep exits at the first match and printf can die of SIGPIPE under pipefail.
 #
 # Usage: bash tests/doctor-restart.test.sh
 
@@ -303,12 +303,12 @@ expect_match "WAT-1a …its one line tells the model to have the person restart"
 expect_eq "WAT-1b …one line, and nothing on stdout" "1|" "$(count_of "bionic watch" "$WERR")|$WOUT"
 run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2 the next watcher over the same restart does not wake again: it ends at its limit, quietly" "0|" "$WRC|$WERR"
-printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=w99-T1|category=leaves-the-machine|head=git push origin wave/99-r\n' \
+printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=lead|category=leaves-the-machine|head=git push origin wave/99-r\n' \
   "$SID_LIVE" >> "${PROJ}/.bionic/tmp/gate-${SID_LIVE}.state"
 run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2r the restart told, a request denied moves the print: the pass wakes on the request, its line not saying the told restart (yes) again" "2|no" \
   "$WRC|$(printf '%s' "$WERR" | grep '^bionic watch: GATE ' | sed 's/.*restart.*/yes/; /^yes$/!s/.*/no/')"
-rm -f "${PROJ}/.bionic/tmp/watch-${SID_LIVE}.state"
+rm -f "${PROJ}/.bionic/tmp/"{watch,gate}-"${SID_LIVE}.state"
 run_watch BIONIC_WATCH_DEADLINE=3
 expect_eq "WAT-2a the same restart, the record gone: the watcher wakes on its own read, the print unchanged" "2" "$WRC"
 expect_match "WAT-2b …with the restart line" "bionic watch: restart - *exit claude*" "$WERR"

@@ -100,7 +100,6 @@ rt_elapsed_min() {
   rt_m "$1" clock.elapsed | /usr/bin/grep -E '^[0-9]' \
     | awk '{ m = 0; for (i = 2; i <= NF; i++) { if ($i == "h") m += $(i - 1) * 60; if ($i == "min") m += $(i - 1) } print m }'
 }
-rt_taskline() { printf '%s\n' "$1" | /usr/bin/grep "^task: id=$2 "; }
 
 # rt_measured_keys <sitrep.sh> -> the keys of its sitrep_m calls, in order
 rt_measured_keys() { sed -n 's/^[[:space:]]*sitrep_m \([a-z][a-z.-]*\) .*/\1/p' "$1" | paste -sd' ' -; }

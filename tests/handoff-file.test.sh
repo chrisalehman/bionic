@@ -16,6 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 POKER="${HANDOFF_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
@@ -24,7 +25,7 @@ POKE_BOUND=180
 export TZ=America/Los_Angeles
 
 HF_PIDS=""
-trap 'for _p in $HF_PIDS; do kill "$_p" 2>/dev/null; done; cleanup' EXIT
+trap 'own_end -TERM $HF_PIDS; cleanup' EXIT
 
 HF_NOW=1791324000     # 2026-10-06T22:00:00Z
 export BIONIC_NOW_EPOCH="$HF_NOW"
@@ -59,7 +60,7 @@ hf_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +
 hf_ev() { mkdir -p "${HF_REC%/*}"; printf 'run/v1|%s\n' "$1" >> "$HF_REC"; seal_fixture "$HF_P" "$HF_REC"; }
 hf_live() {  # -> HF_CARRIER, a live process's `<pid>:<start>` (lib/slots.sh's rule); its pid in HF_PID
   tail -f /dev/null & HF_PID=$!
-  HF_PIDS="$HF_PIDS $HF_PID"
+  HF_PIDS="$HF_PIDS $(own_pid $HF_PID)"
   local s; s="$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$HF_PID" 2>/dev/null)"
   # shellcheck disable=SC2086
   set -- $s
@@ -69,7 +70,7 @@ hf_shim() {  # <repo> <run id> -> a live process the runs folder records as runn
   local d; d="$(cd "$1" && pwd -P)/.bionic/tmp/runs"
   mkdir -p "$d"; : > "$d/$2.log"
   ( exec -a "booked.sh --run-log $d/$2.log" sleep 600 ) &
-  HF_SHIM=$!; HF_PIDS="$HF_PIDS $HF_SHIM"
+  HF_SHIM=$!; HF_PIDS="$HF_PIDS $(own_pid $HF_SHIM)"
   printf '%s\n' "$HF_SHIM" > "$d/$2.log.pid"
 }
 hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC; HF_NOKEY=1 drops the session key
@@ -590,6 +591,23 @@ expect_eq "RX5 precondition: the listing reads the shipped commands and skills (
   "$(ls "$HF_PAYLOAD/commands" "$HF_PAYLOAD/skills" 2>/dev/null | grep -c '^decision$')"
 expect_eq "RX5b ls payload/commands payload/skills has no resume" "0" \
   "$(ls "$HF_PAYLOAD/commands" "$HF_PAYLOAD/skills" 2>/dev/null | grep -c resume)"
+
+# fails-when: the resume line session start prints names its script or file with no directory, resume takes its project from the folder the shell stands in and not from the handoff's own path, or the skill page's handoff line names a command of its own.
+hf_world resume-door no
+hf_poke "$HF_R" "$HF_C" handoff
+HF_SS="$( cd "$HF_R" && printf '{"session_id":"%s","cwd":"%s","source":"clear"}' "$SID" "$HF_R" \
+  | env CLAUDE_CODE_SESSION_ID="$SID" BIONIC_CLAUDE_HOME="$TMPROOT/hf-home" bash "$BIONIC_HOOKS_DIR/session-start.sh" 2>&1 )"
+HF_SS_LINE="$(printf '%s\n' "$HF_SS" | grep '^bionic: resume with: ')"
+expect_regex "RD1 session start prints one resume line, bash <hooks>/session-poker.sh resume <file>, both paths absolute" \
+  '^bionic: resume with: bash /[^ ]*/session-poker\.sh resume /[^ ]*\.md$' "$HF_SS_LINE"
+HF_SS_CMD="${HF_SS_LINE#bionic: resume with: }"
+hf_resume_new_session
+HF_RD_OUT="$( cd / && env CLAUDE_CODE_SESSION_ID="$SID" bash -c "$HF_SS_CMD" 2>&1 )"; HF_RD_RC=$?
+expect_eq "RD2 the line run as printed, from /, exits 0" "0" "$HF_RD_RC"
+expect_contains "RD2b …and resumed the run (the recap line)" "recap: " "$HF_RD_OUT"
+HF_SKILL_LINE="$(grep '^\*\*Handoff\.\*\*' "$BIONIC_HOOKS_DIR/../skills/canonical-sdlc/SKILL.md")"
+expect_contains "RD3 the skill page's handoff line says to run the line session start printed" "line session start printed" "$HF_SKILL_LINE"
+expect_absent "RD3b …and names no resume command of its own" "session-poker.sh resume" "$HF_SKILL_LINE"
 
 section "§POINTER-AGREE: close-out and the verb name one handoff file; with no pointer the default is today's handoffs file"
 # fails-when: close-out names another file than the one the verb writes.

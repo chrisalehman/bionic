@@ -294,6 +294,22 @@ plan_read_waits() {
     }'
 }
 
+# plan_before_card <plan> -> each name a standing row's task cell declares with ` · before-card: <name>[,<name>]`, once.
+plan_before_card() {
+  bionic_need units.sh units_rows || return 2
+  units_rows "${1:-}" 2>/dev/null | awk -F'\t' 'tolower($10) != "dropped" && index($4, " · before-card: ") {
+    s = $4; sub(/.* · before-card: /, "", s); e = index(s, " · "); if (e) s = substr(s, 1, e - 1)
+    n = split(s, a, ","); for (k = 1; k <= n; k++) { t = a[k]; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t ~ /^[A-Za-z0-9._-]+$/ && !seen[t]++) print t } }'
+}
+
+# plan_read_mark <cell> <mark> -> the mark's value
+plan_read_mark() {
+  local v=" ${1:-} "
+  case "$v" in *" · ${2:-}: "*) ;; *) return 1 ;; esac
+  v="${v#*" · $2: "}"; v="${v%%" · "*}"; v="${v%"${v##*[! ]}"}"
+  [ -n "$v" ] && printf '%s' "$v"
+}
+
 # plan_read_section <plan> <id> [key] -> the lines under the first heading whose first word is <id> to the next,
 # outer blanks cut, or the first `<key>:` value there. Every task-section reader and writer uses `heading()` here.
 _PLAN_READ_SECTION='function heading(s) { sub(/^#+[ \t]+/, "", s); sub(/[ \t].*$/, "", s); sub(/[:.,]+$/, "", s); return s }'

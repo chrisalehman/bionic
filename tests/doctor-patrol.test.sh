@@ -5,7 +5,7 @@
 # roster never saw, and `– none running` when none. Executed, not sourced, through lib/patrol.sh's seam
 # BIONIC_CLAUDE_HOME: a fixture claude-home carries a `sessions/<id>.json` naming a real live process (a spawned
 # `sleep`) and that session's transcript, where each launch is a recorded tool_use; a fixture repo supplies the roster.
-# No `printf | grep -q` below (tests/assert-helper-race.test.sh).
+# No `printf | grep -q` below: grep exits at the first match and printf can die of SIGPIPE under pipefail.
 #
 # Usage: bash tests/doctor-patrol.test.sh
 
@@ -15,6 +15,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 PAYLOAD="${REPO}/payload"
@@ -25,7 +26,7 @@ command -v jq >/dev/null 2>&1 || { echo "doctor-patrol.test.sh: jq is required";
 TMP="$(mktemp -d)"
 LIVE_PIDS=""
 cleanup() {
-  for p in $LIVE_PIDS; do kill "$p" 2>/dev/null; done
+  own_end -TERM $LIVE_PIDS
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -38,7 +39,7 @@ spawn_live_pid() {
                 # 3600, not 100: the fixture must outlive the suite, not a case.
   sleep 3600 &
   LIVE_PID=$!
-  LIVE_PIDS="${LIVE_PIDS} ${LIVE_PID}"
+  LIVE_PIDS="${LIVE_PIDS} $(own_pid $LIVE_PID)"
 }
 
 make_claude_home() {  # <sid> <pid> <cwd> -> claude-home dir on stdout
@@ -534,5 +535,29 @@ rm -f "$W18_REC"
 OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
 expect_match "S18.5 no watch record after a turn end since engagement is a fix" \
   "*session ${SHORT18}: no watch has started → exit claude and start it again*" "$OUT18"
+
+section "§ LOST — the turn end rewrites a watch record over a dead process"
+
+# fails-when: one run of hooks/stop.sh over `state=watching` and a dead pid leaves the record watching, or drops the
+# dead pid and the reason from it.
+. "$(dirname "$0")/lib/bound-marker.sh"
+LD="$(mktemp -d -p "$TMP")"; LSID="dddddddd-1919-2222-3333-444455556666"; LP="$LD/.bionic/docs/plans/w.plan.md"
+mkdir -p "$LD/.bionic/tmp" "${LP%/*}" "$LD/.bionic/docs/record/w"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n' > "$LP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$LD/.bionic/docs/record/w/run.log"
+bound_marker "$LD" "$LSID" "$LP"
+( exit 0 ) & LDEAD=$!; wait "$LDEAD" 2>/dev/null
+printf 'state=watching\npid=%s\nstart=x\nat=2026-10-04T00:00:00Z\n' "$LDEAD" > "$LD/.bionic/tmp/watch-$LSID.state"
+jq -nc --arg c "$LD" --arg s "$LSID" '{session_id:$s,transcript_path:"/dev/null",cwd:$c,hook_event_name:"Stop",stop_hook_active:false}' \
+  | env CLAUDE_CODE_SESSION_ID="$LSID" bash "${PAYLOAD}/hooks/stop.sh" >/dev/null 2>&1
+LREC="$(tr '\n' ' ' < "$LD/.bionic/tmp/watch-$LSID.state")"
+expect_match "LOST1 one turn end leaves state=resting, why=lost, and the dead pid" "state=resting why=lost *lost=${LDEAD} *" "$LREC"
+LR="$LD/.bionic/tmp/watch-$LSID.state"
+jq -nc --arg c "$LD" --arg s "$LSID" '{session_id:$s,cwd:$c,hook_event_name:"SubagentStop",agent_type:"general-purpose"}' > "$LD/in"
+( cd "$LD" && exec env -u CLAUDE_CODE_SESSION_ID bash "${PAYLOAD}/hooks/watch.sh" < in ) >/dev/null 2>&1 &
+LW=$!; LIVE_PIDS="$LIVE_PIDS $(own_pid $LW)"; i=0
+until grep -qx "pid=$LW" "$LR" || [ "$i" -ge 100 ]; do sleep 0.1; i=$((i + 1)); done
+expect_match "LOST2 an agent's end leaves the record watching, its watcher's pid" "state=watching pid=${LW} *" "$(tr '\n' ' ' < "$LR")"
+expect_true "LOST2.a …alive" kill -0 "$LW"
+kill "$LW"; wait "$LW" 2>/dev/null
 
 finish

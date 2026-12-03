@@ -1,8 +1,8 @@
 #!/bin/bash
-# tests/lib/speed.sh — the timing protocol, on a run the generator writes
-#     bash tests/lib/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
-#     bash tests/lib/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
-#     bash tests/lib/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
+# tools/speed.sh — the timing protocol, on a run the generator writes
+#     bash tools/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
+#     bash tools/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
+#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
@@ -20,7 +20,7 @@
 
 set -u
 if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${BASH_VERSINFO[0]}" -lt 5 ] && [ -x /opt/homebrew/bin/bash ]; then exec /opt/homebrew/bin/bash "$0" "$@"; fi
-SP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+SP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 SP_BASH="${SPEED_BASH:-/opt/homebrew/bin/bash}"; [ -x "$SP_BASH" ] || SP_BASH="$(command -v bash)"
 SP_SID=f1x7c0de-0000-4000-8000-00000000a001
 SP_PLAN_REL=.bionic/docs/plans/epic-01-fx/wave-01-fx.plan.md
@@ -204,7 +204,7 @@ sp_time() {
   local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=1 valid=0 line all=""
   [ -n "$name" ] || { echo "speed.sh: time <command> [<runs>]" >&2; exit 64; }
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
-  [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tests/lib/speed.sh build"
+  [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
   [ "$name" != dispatch ] || sp_die "the launch is made once, by the build; its count is kept, and it has no time"
   [ "$name" != watch-kept ] || { sp_look "$c"; look="$c/look"; }
@@ -227,7 +227,7 @@ sp_count() {
   local name="${1:-}" d c in
   [ -n "$name" ] || { echo "speed.sh: count <command>" >&2; exit 64; }
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
-  [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tests/lib/speed.sh build"
+  [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
   [ "$name" != dispatch ] || { "${SP_CMD[@]}"; return; }
   if [ "$name" = watch-kept ]; then sp_look "$c"; else sp_restore "$c" || sp_die "the snapshot of $c was not put back"; fi

@@ -1,9 +1,9 @@
 #!/bin/bash
-# The failed-review run state, as rehearsal.test.sh's header says.
+# The failed-review run state.
 #   §FAILED-REVIEW    the build landed, a whole review registered failing and close-out refused at
 #                     Step 8: the sheet owes the waiver and the held merge
-#   §TRUE             rehearsal.test.sh §TRUE's checks over this state's sheet
-#   §FACTS            rehearsal.test.sh §FACTS' checks over this state's sheet; and
+#   §TRUE             the sheet's reading is true of this state
+#   §FACTS            the sheet's facts hold over this state; and
 #                     a review counted once by its latest result
 
 set -uo pipefail

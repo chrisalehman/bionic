@@ -192,7 +192,7 @@ DELIVER_FILES
 # landing_report (`landing-report [--rows]`) prints, folded from the run's log (lib/reader.sh `reader_events`) and the
 # gate's request files, and decides nothing (the tick prints it outside its digest):
 #
-#   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> · waited median=<s>s · killed=<n>
+#   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
 #
 # and with rows, one line per landed row in the record's order, each counted run carrying promised= or actual=
 # indented under it (`-` for a missing field; ratio `-` then or over a promise of 0):
@@ -219,7 +219,8 @@ DELIVER_FILES
 # by inclusion: at one of its own commits since its last landing (a `ready` or `candidate` commit=); the accepted
 # head's own run and a `probe=` verdict count nowhere; a row with no candidate since its last landing counts every
 # verdict under its id. Red-then-green: a red then a green for one row, commit and suite, no `ready` between. Run counts
-# `ev=run` lines. Absent counts `result=absent` verdicts by inclusion, adding nothing to runs=, width= or promise lines.
+# `ev=run` lines. Absent and reused count `result=absent`, `reused=` verdicts by inclusion, adding nothing to runs=,
+# width= or promise lines.
 # Waited median: the rows' time outside rework and outside the suites less their gate, 0 when none computes. Killed is
 # read from the gate (`_gate_open` through `_gate_read`): a request ended with an exit over 128, or admitted with a
 # dead holder and no `ended`, whose `tree=` is under the project, asked at or after the record's first `line/v1` event.
@@ -348,14 +349,15 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     }
     et == "verdict" {
       # THE SUITES and the gate inside them, for every row of the batch.
-      ad = line_kv("admitted"); as = line_kv("asked"); s0 = (num(as) ? as : ad)
+      ad = line_kv("admitted"); as = line_kv("asked"); s0 = (num(as) ? as : ad); ru = (line_kv("reused") ~ /^[0-9a-f]+$/)
       nr = split((line_kv("batch") in brw) ? brw[line_kv("batch")] : rk, br, ",")
-      for (i = 1; i <= nr; i++) { if (num(s0)) iv(br[i], 3, s0 + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
+      for (i = 1; i <= nr && !ru; i++) { if (num(s0)) iv(br[i], 3, s0 + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
       if (line_kv("result") == "green") lgc[line_kv("commit")] = e
       # A PROBE judges a red and proves nothing for the row: one naming probe=, or a run at no commit of the row itself.
       if (line_kv("probe") ~ /^[^-]/ || ((g in hasc) && !((g SUBSEP line_kv("commit")) in ownc))) next
+      if (ru) { cnt["reused"]++; next }
       res = line_kv("result"); cnt[res]++
-      if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only (A-orch-20)
+      if (res == "absent") next   # a suite the row removed: no run, counted beside the runs only
       nrun[rk]++
       # THE PROMISE AND THE ACTUAL: one line per counted run that carries either field.
       if (line_kv("promised") != "" || line_kv("actual") != "") {
@@ -406,9 +408,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
         if (inq[i] && num(qd[i]) && qx[i] == 1) killed++
       }
       wm = pct(wts, nw, 0.5)
-      printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d · waited median=%ds · killed=%d\n",
+      printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d reused=%d · waited median=%ds · killed=%d\n",
         kinds["queue"], kinds["hand"], kinds["git"], pct(mins, nm2, 0.5), pct(mins, nm2, 0.75), pct(mins, nm2, 1),
-        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], int(wm + 0.5), killed
+        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], cnt["reused"], int(wm + 0.5), killed
       if (rows == "yes") for (r = 1; r <= n; r++) {
         rd = "-"; mn = "-"
         if (r in pmin) { rd = iso[pfrom[r]]; mn = sprintf("%.1f", pmin[r]) }
@@ -864,7 +866,8 @@ poker_verb_pr_facts() {
 
 # known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
 # one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
-# reading (`lim_check`). The part is placed by `line_entry_part` and committed through `part_target` and `part_land`;
+# reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
+# Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
@@ -886,6 +889,28 @@ KL_OWED
   [ "$n" -gt 0 ] || return 0
   printf '### Known limits\n\n%s\n\n%s\n' \
     "Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered." "$body"
+}
+# known_limits_new <dir> <version> -> <dir>/new: the written section kept whole, the part's bullets it lacks (folded as
+# the check folds) appended; an entry with none gets the part. rc 2 when the fold cannot run.
+known_limits_new() {
+  local d="$1" v="$2" have kl b f add=""
+  have="$(awk -v v="## $v " '
+    /^## / { inb = (index($0, v) == 1); inp = 0; next }
+    inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); next }
+    inp' "$d/old")"
+  if [ -z "$have" ]; then line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0; fi
+  kl="$(deferral_fold "$have")" || return 2
+  while IFS= read -r b; do
+    case "$b" in '- '*) ;; *) continue ;; esac
+    f="$(deferral_fold "${b#- }")" || return 2
+    case "$kl" in *"$f"*) ;; *) add="$add$b"$'\n' ;; esac
+  done < "$d/part"
+  if [ -z "$add" ]; then cp "$d/old" "$d/new"; return 0; fi
+  { printf '### Known limits\n%s\n' "$have"
+    case "$(printf '%s\n' "$have" | tail -1)" in '- '*) ;; *) echo ;; esac
+    printf '%s\n' "$add"
+  } > "$d/part2"
+  line_entry_part "$d/old" "$v" "$d/part2" 'Known limits' 'The landing numbers' > "$d/new"
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
@@ -945,7 +970,7 @@ poker_verb_known_limits_part() {
     die "REFUSED — CHANGELOG.md on $PT_BRANCH holds no ## $ver entry for the plan's $n deferred sentences; write the entry, then render. Nothing was rendered."
     exit 2
   fi
-  line_entry_part "$tmp/old" "$ver" "$tmp/part" 'Known limits' 'The landing numbers' > "$tmp/new"
+  known_limits_new "$tmp" "$ver" || { rm -rf "$tmp"; die "REFUSED — jq is needed to read the written Known limits; nothing was rendered; needs: the person — jq on the path."; exit 2; }
   if cmp -s "$tmp/old" "$tmp/new"; then
     rm -rf "$tmp"
     say "known-limits-part — the $ver entry's ### Known limits on $PT_BRANCH already lists the plan's $n deferred sentences; nothing was made."

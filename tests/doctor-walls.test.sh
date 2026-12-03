@@ -229,7 +229,7 @@ SET_RC_OK="$(run_copy_setup_list)"
 SET_OUT_OK="$(cat "$INT_OUT")"
 expect_status "18.1: an intact payload copy lists its roster and exits 0" "0" "$SET_RC_OK"
 expect_match "18.2: …with the names on stdout, from the check table" \
-  "*legacy-hook-files*" "$SET_OUT_OK"
+  "*claude-proxy*" "$SET_OUT_OK"
 expect_no_regex "18.3: …and nothing shaped like an interpreter diagnostic on stderr" \
   "line [0-9]+:" "$(cat "$INT_ERR")"
 
@@ -249,7 +249,7 @@ cp "${PAYLOAD}/scripts/lib/checks.sh" "$PLUG_INT/scripts/lib/checks.sh"
 SET_RC_BACK="$(run_copy_setup_list)"
 expect_status "18.9: restoring the library brings the roster and exit 0 back" "0" "$SET_RC_BACK"
 expect_match "18.10: …and the names are there again" \
-  "*legacy-hook-files*" "$(cat "$INT_OUT")"
+  "*claude-proxy*" "$(cat "$INT_OUT")"
 
 section "§START-COST: the page prints what a program start costs and names each timed wall that would overrun at it"
 # fails-when: the page prints no cost, names a wall that fits, omits one that does not, or reads a wall's limit, margin or

@@ -457,7 +457,7 @@ expect_eq "G11.w3 a write in a sibling tree is deny-fix" "deny-fix" "$(kind "$(d
 expect_eq "G11.w4 a delete in a sibling tree is deny-fix" "deny-fix" "$(kind "$(dec writer "$G11_WRITER" "$(D "$P/.worktrees/25-T10/f")")")"
 expect_eq "G11.w5 a writer's write under the record dir (inside .bionic) allows" "allow" "$(dec writer "$G11_WRITER" "$(W "$REC/T9.md")")"
 G11_WREC="$(dec writer "$G11_WRITER" "$(D "$REC/T9.md")")"
-# The add-only wording is matched by a `case` OUTSIDE a command substitution (tests/cross-gate-agreement.test.sh §BP).
+# The add-only wording is matched by a `case` OUTSIDE a command substitution.
 G11_WREC_HOW=""
 case "$G11_WREC" in *"not delete"*) G11_WREC_HOW="not delete" ;; esac
 expect_eq "G11.w6 …its delete there is still the add-only deny-fix" "deny-fix|not delete" \

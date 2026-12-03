@@ -301,27 +301,6 @@ _dep_pkg_unversioned() {  # ccstatusline@2.2.29 -> ccstatusline ; @scope/x@1 -> 
   printf '%s%s\n' "$lead" "${rest%%@*}"
 }
 
-# Split on commas under `set -f`: unquoted, `set -- $names` globs against the caller's $PWD and can delete the
-# owner's own file.
-_dep_rm_named_files() {  # <dir> <comma-separated-names> -> echoes the count actually removed
-  local dir="${1:-}" names="${2:-}" name removed=0 ifs_save noglob_was_on=no
-  ifs_save="$IFS"
-  # `set -f` is restored to the caller's state, not turned off.
-  case $- in *f*) noglob_was_on=yes ;; esac
-  set -f
-  IFS=','
-  # shellcheck disable=SC2086  # the split IS the point, on a list this script's own library built
-  set -- $names
-  IFS="$ifs_save"
-  [ "$noglob_was_on" = yes ] || set +f
-  for name in "$@"; do
-    [ -n "$name" ] || continue
-    [ -f "${dir}/${name}" ] || continue
-    rm -f "${dir}/${name}" 2>/dev/null && removed=$((removed + 1))
-  done
-  echo "$removed"
-}
-
 _dep_have() { command -v "${1:-}" >/dev/null 2>&1; }
 
 # The first semver-looking token of a `--version` line, whatever surrounds it.
@@ -695,45 +674,6 @@ _dep_settings_write_jq() {  # <settings-file> <jq-program> [jq-arg...]
   fi
   rm -f "$tmp"
   return 1
-}
-
-# The permission allow-list block bionic no longer writes; setup and remove each offer to strip it, consented. The
-# sentinels are the old spelling verbatim. remove.sh's standalone door carries its own copy of both and the program.
-BIONIC_PERMISSION_BLOCK_BEGIN_PREFIX='Bash(: bionic-profile-begin version='
-BIONIC_PERMISSION_BLOCK_END='Bash(: bionic-profile-end)'
-
-# Removes the block, inclusive, and the containers the old apply created and left empty; rules outside it stay.
-BIONIC_PERMISSION_BLOCK_STRIP_JQ='
-  if (.permissions | type) != "object" then .
-  elif (.permissions.allow | type) != "array" then .
-  else
-    .permissions.allow as $a
-    | ($a | map(type == "string" and startswith("'"${BIONIC_PERMISSION_BLOCK_BEGIN_PREFIX}"'")) | index(true)) as $b
-    | ($a | map(. == "'"${BIONIC_PERMISSION_BLOCK_END}"'") | index(true)) as $e
-    | if $b == null or $e == null or $e < $b then .
-      else .permissions.allow = ($a[0:$b] + $a[$e+1:]) end
-  end
-  | if (.permissions | type) == "object"
-       and (.permissions.allow | type) == "array"
-       and (.permissions.allow | length) == 0
-    then del(.permissions.allow) else . end
-  | if (.permissions | type) == "object" and (.permissions | length) == 0
-    then del(.permissions) else . end
-'
-
-# Read textually, so it answers without jq; the strip refuses without jq.
-bionic_has_permission_block() {  # [settings-file]
-  local settings="${1:-$(_dep_settings_file)}"
-  [ -f "$settings" ] || return 1
-  grep -qF "$BIONIC_PERMISSION_BLOCK_BEGIN_PREFIX" "$settings" 2>/dev/null
-}
-
-# No consent here: it removes only bionic's block, and the caller owns the question. No block, no write.
-bionic_strip_permission_block() {  # [settings-file]
-  local settings="${1:-$(_dep_settings_file)}"
-  bionic_has_permission_block "$settings" || return 0
-  _dep_have jq || return 1
-  _dep_settings_write_jq "$settings" "$BIONIC_PERMISSION_BLOCK_STRIP_JQ"
 }
 
 # Installs ccstatusline with npm and records its bare name as `.statusLine.command`, merged so the object's other keys

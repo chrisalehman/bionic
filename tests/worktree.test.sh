@@ -17,6 +17,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/wait.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/own-pid.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 LIB="${REPO}/payload/scripts/lib/worktree.sh"
@@ -120,12 +121,12 @@ RUNNER_PID=""
 start_runner_argv() {  # <cwd> <glob> <argv>... -> RUNNER_PID, once ps shows a command matching <glob>
   local d="$1" g="$2"; shift 2
   ( cd "$d" && exec "$@" ) >/dev/null 2>&1 &
-  RUNNER_PID=$!
+  RUNNER_PID=$!; RUNNER_REC="$(own_pid $RUNNER_PID)"
   runner_matches() { [[ "$(ps -o command= -p "$RUNNER_PID" 2>/dev/null)" == $g ]]; }
   wait_ticks 100 0.05 runner_matches
 }
 start_runner() { start_runner_argv "$1" "*tests/run.sh*" bash "$2"; }
-stop_runner() { [ -n "$RUNNER_PID" ] || return 0; kill "$RUNNER_PID" 2>/dev/null; wait "$RUNNER_PID" 2>/dev/null; RUNNER_PID=""; }
+stop_runner() { [ -n "$RUNNER_PID" ] || return 0; own_end -TERM "$RUNNER_REC"; wait "$RUNNER_PID" 2>/dev/null; RUNNER_PID=""; }
 make_runner() {
   mkdir -p "$1/tests"
   printf '#!/bin/bash\nwhile :; do sleep 1; done\n' > "$1/tests/run.sh"; chmod +x "$1/tests/run.sh"
@@ -133,13 +134,13 @@ make_runner() {
 MENTION_PID=""
 start_mention() {  # <cwd> <-c text> -> MENTION_PID, once ps shows the text
   ( cd "$1" && exec bash -c "$2" ) >/dev/null 2>&1 &
-  MENTION_PID=$!
+  MENTION_PID=$!; MENTION_REC="$(own_pid $MENTION_PID)"
   mention_shows_run_sh() { case "$(ps -o command= -p "$MENTION_PID" 2>/dev/null)" in *tests/run.sh*) return 0 ;; esac; return 1; }
   wait_ticks 100 0.05 mention_shows_run_sh
 }
-stop_mention() { [ -n "$MENTION_PID" ] || return 0; kill "$MENTION_PID" 2>/dev/null; wait "$MENTION_PID" 2>/dev/null; MENTION_PID=""; }
-GB_HOLD=""
-gb_clear() { rm -rf "$BIONIC_GATE_DIR"; [ -z "$GB_HOLD" ] || kill "$GB_HOLD" 2>/dev/null; GB_HOLD=""; }
+stop_mention() { [ -n "$MENTION_PID" ] || return 0; own_end -TERM "$MENTION_REC"; wait "$MENTION_PID" 2>/dev/null; MENTION_PID=""; }
+GB_HOLD=""; GB_REC=""
+gb_clear() { rm -rf "$BIONIC_GATE_DIR"; [ -z "$GB_HOLD" ] || own_end -TERM "$GB_REC"; GB_HOLD=""; }
 trap 'gb_clear; stop_runner; stop_mention; rm -rf "$TMP"' EXIT
 ELSE="$TMP/elsewhere"; make_runner "$ELSE"
 OTHER="$(new_repo "$TMP/other-repo")"; make_runner "$OTHER"
@@ -203,7 +204,7 @@ done
 # A run the gate admitted is a run: its request records the tree it runs in (`tree=`); an admitted, unended request whose
 # holder lives holds that checkout, a waiting, ended or killed one holds nothing. The store is this suite's own.
 gb_holder() {  # -> GB_HOLD, a live process that is not this shell's child (no zombie)
-  GB_HOLD="$( ( sleep 60 >/dev/null 2>&1 & printf '%s' "$!" ) )"
+  GB_HOLD="$( ( sleep 60 >/dev/null 2>&1 & printf '%s' "$!" ) )"; GB_REC="$(own_pid $GB_HOLD)"
 }
 gb_plant() {
   local st
@@ -420,9 +421,11 @@ expect_eq    "(hl1) a hand landing whose added comment cites the run exits 2 wit
 BHT5="$(new_tree "$BH" wt/bh-T5)"; BHX="$(git -C "$BH" commit-tree -p wave/fixture -m ahead "$(git -C "$BH" rev-parse 'wave/fixture^{tree}')")"; BHAT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 printf 'run/v1|ev=ready|row=T9|name=-|commit=%s|branch=-|tree=-|suites=none|debt=-|carrier=%s:|at=%s\nrun/v1|ev=candidate|row=T9|base=%s|commit=%s|tree=-|at=%s\n' "$BHX" "$$" "$BHAT" "$(git -C "$BH" rev-parse wave/fixture)" "$BHX" "$BHAT" >> "$BHLOG"; seal_fixture "$BHP" "$BHLOG"
 bh_land "$BHT5" --by-hand --reason "behind an entry" >/dev/null & BHPID=$!
-sleep 3; line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null; wait "$BHPID"; RCHW=$?
-expect_eq    "(hd3b) a hand landing held 3 s behind an entry lands, with one candidate on the entry's and one on the head it published onto" \
-  "0|${BHX} $(git -C "$BH" rev-parse wave/fixture^1)" "$RCHW|$(bh_all | grep '|ev=candidate|row=wt/bh-T5|' | sed 's/.*|base=\([^|]*\)|.*/\1/' | paste -sd' ' -)"
+bh5() { bh_all | grep '|ev=candidate|row=wt/bh-T5|' | sed 's/.*|base=\([^|]*\)|.*/\1/' | paste -sd' ' -; }
+wait_for 120 eval '[ -n "$(bh5)" ]' || BHW="no candidate "
+line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null; wait "$BHPID"; RCHW=$?
+expect_eq    "(hd3b) a hand landing held behind an entry lands, one candidate on the entry's and one on the head it landed on" \
+  "0|${BHX} $(git -C "$BH" rev-parse wave/fixture^1)" "${BHW-}$RCHW|$(bh5)"
 section "§CHECK-FILES: what a range changes of the check's files is the declared list met with the range"
 CF="$(new_repo "$TMP/check-files")"; mkdir -p "$CF/chk/sub" "$CF/lib"
 : > "$CF/chk/a.sh"; : > "$CF/chk/sub/c.sh"; : > "$CF/lib/b.sh"; : > "$CF/lib/d.sh"

@@ -1,18 +1,20 @@
 #!/bin/bash
 # hooks/watch.sh — the watcher: the tick's pass looped with no model, waking it only by exit code.
-# Started async (asyncRewake) on Stop and SessionStart, with WATCH_LIFE_MAX as its timeout. Exit 2
-# wakes the model with stderr as its message; nothing else it prints is shown, so the tick's warnings
-# are dropped. One a session: the record is the lock (watch_claim).
+# Started async (asyncRewake) on Stop, StopFailure, SessionStart and SubagentStop, with WATCH_LIFE_MAX
+# as its timeout. Exit 2 wakes the model with stderr as its message; nothing else it prints is shown.
+# One a session: the record is the lock (watch_claim).
 #
 # Each loop: the record still mine and the conversation still this process's, then one
 # `session-poker.sh tick --watch` pass, then by its code:
-#   wake    -> its line to stderr, record resting woke, exit 2 (the turn's end starts the next watcher)
+#   wake    -> its line to stderr, record resting woke, exit 2; in its gap (watch_owed), quiet
 #   wait    -> waits only on the person: record wait=person, sleep the interval, pass again
 #   quiet   -> sleep the interval, pass again
-#   refused -> record resting refused, exit 0, silent
+#   other   -> `fails=` one more, sleep, pass again; the third in a row wakes FAILED, in its gap
+# A pass is a child ended past its limit (WATCH_PASS_MIN; BIONIC_WATCH_PASS_LIMIT seconds), which fails it. A signal
+# rests the record `killed`; a watcher the record no longer names never wakes.
 # A pass that wakes nothing asks doctor for a restart this session needs and wakes on it once
-# (told=). A cause is said once: told causes go to the pass through BIONIC_WATCH_TOLD and back as
-# woke=. BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
+# (told=). No wake is under 2 s: the platform caps quick wakes.
+# BIONIC_WATCH_LOOK keeps a pass's look at a run waiting on its request alone.
 # Before the platform's timeout it ends itself: an agent out, the request open (BIONIC_WATCH_PR) or
 # the person waited on wakes once; else it rests. BIONIC_WATCH_DEADLINE (seconds) replaces the span.
 #
@@ -25,7 +27,7 @@ set -u
 command -v jq >/dev/null 2>&1 || exit 0
 if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
 
-BIONIC_LIB_WANT="patrol.sh alive.sh root.sh roots.sh run.sh"
+BIONIC_LIB_WANT="patrol.sh alive.sh root.sh roots.sh run.sh detect.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -43,6 +45,8 @@ fi
 . "$BIONIC_LIB/run.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/patrol.sh"
+# shellcheck source=/dev/null
+. "$BIONIC_LIB/detect.sh"
 
 W_POKER="$(cd "$_bl_dir" 2>/dev/null && pwd -P)/session-poker.sh"
 W_DOCTOR="$BIONIC_LIB/../doctor.sh"
@@ -57,28 +61,48 @@ export CLAUDE_CODE_SESSION_ID="$W_SID"
 # A session bionic never engaged gets no watcher and no record: nothing applies until bionic is triggered.
 W_ROOT="$(project_root "$PWD")"
 W_ROOT="$(cd "$W_ROOT" 2>/dev/null && pwd -P)" || exit 0
-engaged_session "$W_ROOT" "$W_SID" || exit 0
+engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ] || exit 0
 [ -d "$W_ROOT/.bionic/tmp" ] && [ ! -L "$W_ROOT/.bionic/tmp" ] || exit 0
 
 watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
 
 W_BORN="$(date +%s)"
+if [ -f "$_bl_dir/watch-witness.sh" ]; then
+  nohup bash "$_bl_dir/watch-witness.sh" "$BIONIC_LIB" "$W_ROOT" "$W_SID" "$$" "$W_BORN" </dev/null >/dev/null 2>&1 &
+fi
+sleep 2 </dev/null >/dev/null 2>&1 &
+W_FLOOR=$!
 W_SPAN="${BIONIC_WATCH_DEADLINE:-$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN ))}"
 case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) ;; esac
 # After `/clear` this CLI process holds another conversation, which its own watcher serves.
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
-W_SLEEP=""; W_WAIT=""
+W_SLEEP=""; W_WAIT=""; W_PASS=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
-W_TOLD="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-told.XXXXXX" 2>/dev/null)" || W_TOLD=""
 W_LOOK="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-look.XXXXXX" 2>/dev/null)" || W_LOOK=""
-trap 'rm -f ${W_PR:+"$W_PR"} ${W_TOLD:+"$W_TOLD"} ${W_LOOK:+"$W_LOOK"}' EXIT
-trap '[ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null; exit 143' TERM INT HUP
+W_PO="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-out.XXXXXX" 2>/dev/null)" || W_PO=/dev/null
+W_PE="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-err.XXXXXX" 2>/dev/null)" || W_PE=/dev/null
+trap 'kill "$W_FLOOR" 2>/dev/null; rm -f ${W_PR:+"$W_PR"} ${W_LOOK:+"$W_LOOK"}; [ "$W_PO" = /dev/null ] || rm -f "$W_PO"; [ "$W_PE" = /dev/null ] || rm -f "$W_PE"' EXIT
+# The pass runs in its own group, so the watcher's ending signal is passed to it here.
+trap '[ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null
+  [ -z "$W_PASS" ] || for W_P in $(pgrep -P "$W_PASS" 2>/dev/null); do _detect_bound_kill "$W_P"; done
+  watch_rest "$W_ROOT" "$W_SID" "$$" killed >/dev/null 2>&1; exit 143' TERM INT HUP
 
 w_rest() { watch_rest "$W_ROOT" "$W_SID" "$$" "$1" >/dev/null 2>&1; exit 0; }
 w_wake() {  # <line> [why]
+  wait "$W_FLOOR" 2>/dev/null
+  watch_holds "$W_ROOT" "$W_SID" "$$" || exit 0
   watch_rest "$W_ROOT" "$W_SID" "$$" "${2:-woke}" >/dev/null 2>&1
   printf '%s\n' "$1" >&2
   exit "$WATCH_RC_WAKE"
+}
+
+# w_failed <n> -> the FAILED line, with the failed pass's first error line.
+w_failed() {
+  local e
+  if [ "$W_RC" = 124 ]; then e="ran past its limit of ${W_LIM}s"; else e="$(head -n 1 "$W_PE" 2>/dev/null)"; fi
+  e="bionic watch: FAILED - the pass failed $1 times: $(printf '%s' "${e:-exit $W_RC}" | LC_ALL=C tr -c ' -~' '?')"
+  [ "${#e}" -le "$WATCH_LINE_MAX" ] || e="${e:0:$(( WATCH_LINE_MAX - 3 ))}..."
+  printf '%s\n' "$e"
 }
 
 # w_restart -> `<classes>|<reloaded-since>` of the restart this session needs, or nothing.
@@ -92,7 +116,7 @@ w_restart_once() {
   key="$(w_restart)"
   [ -n "$key" ] && [ "$key" != "$(watch_told_key "$W_ROOT" "$W_SID")" ] || return 0
   f="$(mktemp "${TMPDIR:-/tmp}/bionic-watch.XXXXXX" 2>/dev/null)" || return 0
-  printf 'poker: restart needed — %s\n' "$key" > "$f"
+  watch_owe "$f" restart "" "$WATCH_RESTART_ACT"
   line="$(watch_wake_line "$f")"; rm -f "$f"
   [ -n "$line" ] || return 0
   watch_told "$W_ROOT" "$W_SID" "$$" "$key" >/dev/null 2>&1
@@ -106,28 +130,42 @@ while :; do
     [ -z "$W_NOW" ] || [ "$W_NOW" = "$W_SID" ] || w_rest cleared
   fi
 
-  [ -z "$W_TOLD" ] || watch_causes "$W_ROOT" "$W_SID" > "$W_TOLD" 2>/dev/null
-  W_LINE="$(BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_TOLD="$W_TOLD" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch 2>/dev/null)"
-  W_RC=$?
-  [ -z "$W_TOLD" ] || watch_woke "$W_ROOT" "$W_SID" "$$" "$W_TOLD" >/dev/null 2>&1
+  W_IV="$(bash "$W_POKER" interval --watch 2>/dev/null)" || W_IV="$WATCH_INTERVAL_DEFAULT"
+  case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
+  W_LIM=$(( W_IV * 3 )); [ "$W_LIM" -ge "$WATCH_PASS_MIN" ] || W_LIM="$WATCH_PASS_MIN"
+  case "${BIONIC_WATCH_PASS_LIMIT:-}" in ''|*[!0-9]*) ;; *) W_LIM="$BIONIC_WATCH_PASS_LIMIT" ;; esac
+  detect_bounded "$W_LIM" env BIONIC_WATCH_KEYS=1 BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch \
+    >| "$W_PO" 2>| "$W_PE" &
+  W_PASS=$!; wait "$W_PASS"; W_RC=$?; W_PASS=""
+  W_LINE="$(cat "$W_PO")"
+  case "$W_RC" in "$WATCH_RC_WAKE"|"$WATCH_RC_REST"|"$WATCH_RC_QUIET") watch_fails "$W_ROOT" "$W_SID" "$$" >/dev/null 2>&1 ;; esac
   case "$W_RC" in
     "$WATCH_RC_WAKE")
-      W_LINE="${W_LINE%%$'\n'*}"
-      # A full print already names the restart, so it counts as told.
-      case "$W_LINE" in
-        "bionic watch: restart "*|*"; also restart"|*"; also restart,"*|*", restart"|*", restart,"*)
-          W_KEY="$(w_restart)"
-          [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
-      esac
-      w_wake "$W_LINE" ;;
-    "$WATCH_RC_REST") w_restart_once; W_WAIT=person ;;
-    "$WATCH_RC_QUIET") w_restart_once; W_WAIT="" ;;
-    *) w_rest refused ;;
+      W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
+      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" 2>/dev/null; then
+        # The restart this wake keys counts as told.
+        case " $W_KEYS " in
+          *" restart: "*)
+            W_KEY="$(w_restart)"
+            [ -z "$W_KEY" ] || watch_told "$W_ROOT" "$W_SID" "$$" "$W_KEY" >/dev/null 2>&1 ;;
+        esac
+        w_wake "$W_LINE"
+      fi
+      w_restart_once; W_WAIT="" ;;
+    "$WATCH_RC_REST"|"$WATCH_RC_QUIET")
+      watch_owed "$W_ROOT" "$W_SID" "$$" "" "$W_IV" 2>/dev/null
+      engaged_session "$W_ROOT" "$W_SID" || w_rest delivered
+      w_restart_once; W_WAIT=""; [ "$W_RC" != "$WATCH_RC_REST" ] || W_WAIT=person ;;
+    *)
+      W_N="$(watch_fails "$W_ROOT" "$W_SID" "$$" +)" || W_N=0
+      if [ "$W_N" -ge "$WATCH_FAILS_WAKE" ]; then
+        W_LINE="$(w_failed "$W_N")"
+        ! watch_owed "$W_ROOT" "$W_SID" "$$" FAILED: "$W_IV" 2>/dev/null || w_wake "$W_LINE"
+      fi
+      W_WAIT="" ;;
   esac
   watch_wait "$W_ROOT" "$W_SID" "$$" "$W_WAIT" >/dev/null 2>&1
 
-  W_IV="$(bash "$W_POKER" interval --watch 2>/dev/null)" || W_IV="$WATCH_INTERVAL_DEFAULT"
-  case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
   if [ $(( $(date +%s) - W_BORN + W_IV )) -ge "$W_SPAN" ]; then
     W_OPEN="$(roster_open_names "$(roster_path "$W_ROOT" "$W_SID")" "$W_ROOT/.bionic/tmp/sweeper-$W_SID.state" "$W_SID")"
     [ -n "$W_OPEN" ] && w_wake "bionic watch: RENEW - the watch has run its day with an agent still out: end this turn; its end starts a new watch"

@@ -1,6 +1,6 @@
 #!/bin/bash
 # doctor.sh: the read-only diagnosis. Its facts come from detect.sh, deps.sh, env.sh and checks.sh, read through
-# their read half only; it never calls `install_dep`, `remove_dep` or `bionic_strip_permission_block`.
+# their read half only; it never calls `install_dep` or `remove_dep`.
 # Every shell-out is bounded (`BIONIC_DOCTOR_PROBE_SECONDS`, 15); one that runs out is `unknown`, with its cause,
 # as every `unknown` is. Every broken fact carries its fix. Doctor reads the libraries' root knobs and adds none.
 # Exit 0 for any diagnosis; 2 for an unknown option or a missing library, before any fact is gathered.
@@ -423,19 +423,9 @@ AGENT_CAUSE="${AGENT_FACT##*cause=}"
 
 RC_PROXY_FACT="$(detect_rc_claude_proxy)";   RC_PROXY_STATE="${RC_PROXY_FACT##*present=}"
 PRINCIPLES_FACT="$(detect_working_principles)"; PRINCIPLES_STATE="${PRINCIPLES_FACT##*state=}"
-LEGACY_ALIAS_FACT="$(detect_zshrc_legacy_block)"; LEGACY_ALIAS_STATE="${LEGACY_ALIAS_FACT##*present=}"
-LEGACY_HOOK_FACT="$(detect_legacy_channel_hooks)"; LEGACY_HOOK_COUNT="${LEGACY_HOOK_FACT##*count=}"
-SKILL_COPY_FACT="$(detect_legacy_skill_copy)"
-SKILL_COPY_PATH="${SKILL_COPY_FACT##*path=}"
 # The auto-memory override is kept for the unreadable-settings answer.
 AUTO_MEMORY_FACT="$(bionic_check_auto_memory_fact)"
 AUTO_MEMORY_OVERRIDE="${AUTO_MEMORY_FACT#*override=}"; AUTO_MEMORY_OVERRIDE="${AUTO_MEMORY_OVERRIDE%% dir=*}"
-HOOK_FILES_FACT="$(detect_legacy_hook_files)"
-HOOK_FILES_COUNT="${HOOK_FILES_FACT#*count=}"; HOOK_FILES_COUNT="${HOOK_FILES_COUNT%% *}"
-HOOK_FILES_PATH="${HOOK_FILES_FACT#*path=}";   HOOK_FILES_PATH="${HOOK_FILES_PATH%% *}"
-HOOK_FILES_CAUSE="${HOOK_FILES_FACT##*cause=}"
-# `cause=` is on the unknown line only.
-case "$HOOK_FILES_FACT" in *" cause="*) ;; *) HOOK_FILES_CAUSE="" ;; esac
 STATUSLINE_NPX_FACT="$(detect_statusline_npx_command)"
 STATUSLINE_NPX_STATE="${STATUSLINE_NPX_FACT##*present=}"
 # The tree the registry names, never the cwd: its installPath, else `plugin_root`, the first that is a git repo. A
@@ -537,12 +527,6 @@ if [ -n "$START_COST_US" ]; then
   done <<<"$(bionic_check_slow_walls "$START_COST_US")"
 fi
 
-INST_AGENT_FACT="$(detect_installed_agent_copies)"
-INST_AGENT_STATE="${INST_AGENT_FACT#*state=}"; INST_AGENT_STATE="${INST_AGENT_STATE%% *}"
-INST_AGENT_TOTAL="${INST_AGENT_FACT#*total=}"; INST_AGENT_TOTAL="${INST_AGENT_TOTAL%% *}"
-INST_AGENT_DRIFT="${INST_AGENT_FACT#*drift=}"; INST_AGENT_DRIFT="${INST_AGENT_DRIFT%% *}"
-INST_AGENT_NAMES="${INST_AGENT_FACT#*names=}"; INST_AGENT_NAMES="${INST_AGENT_NAMES%% *}"
-INST_AGENT_CAUSE="${INST_AGENT_FACT##*cause=}"
 HALF_FACT="$(detect_half_uninstalled)";      HALF_STATE="${HALF_FACT##*half-uninstalled=}"
 
 HAVE_JQ=yes; command -v jq >/dev/null 2>&1 || HAVE_JQ=no
@@ -984,20 +968,6 @@ if [ "$HALF_STATE" = "yes" ]; then
 fi
 # The `set -o pipefail` wrapper: bash given an empty stream exits 0, so a failed fetch would look like success.
 
-# Whether each leftover fires is asked once, of the table; the lines and the ENVIRONMENT rows read the answer.
-HOOK_FILES_FIRES=no;   bionic_check_fires legacy-hook-files   && HOOK_FILES_FIRES=yes
-AGENT_COPIES_FIRES=no; bionic_check_fires legacy-agent-copies && AGENT_COPIES_FIRES=yes
-LEGACY_ALIAS_FIRES=no; bionic_check_fires legacy-alias        && LEGACY_ALIAS_FIRES=yes
-LEGACY_HOOKS_FIRES=no; bionic_check_fires legacy-hooks        && LEGACY_HOOKS_FIRES=yes
-SKILL_COPY_FIRES=no;   bionic_check_fires legacy-skill-copy   && SKILL_COPY_FIRES=yes
-
-if [ "$HOOK_FILES_FIRES" = "yes" ]; then
-  fix "${HOOK_FILES_COUNT} legacy hook $(english_noun "$HOOK_FILES_COUNT" file files) in the claude-home → run $(bionic_check_hint legacy-hook-files)"
-fi
-if [ "$AGENT_COPIES_FIRES" = "yes" ]; then
-  fix "${INST_AGENT_DRIFT} installed agent $(english_noun "$INST_AGENT_DRIFT" copy copies) differ from the payload → run $(bionic_check_hint legacy-agent-copies)"
-fi
-
 if [ "$HAVE_JQ" = "no" ]; then
   fix "several facts below read unknown without it → install jq ($(bionic_check_hint tool:jq) does)"
 fi
@@ -1040,20 +1010,12 @@ fi
   fix "$(_doctor_tilde "$(rc_file)") is $(markers_regular "$(rc_file)") → fix it by hand"
 [ "$PRINCIPLES_STATE" = "not-a-file" ] && \
   fix "$(_doctor_tilde "$(principles_file)") is $(markers_regular "$(principles_file)") → fix it by hand"
-[ "$LEGACY_ALIAS_STATE" = "malformed" ] && \
-  fix "the retired alias block's markers do not pair up in $(_doctor_tilde "$(_detect_shell_rc)") → fix them by hand"
+# The problem takes the line's cut, so the file sits in it, short; only 2.5.0's setup or a hand edit clears the block.
+detect_pre_plugin && \
+  fix "old install in $(_doctor_tilde "$(_detect_shell_rc)") → install 2.5.0, run /bionic:setup once, or delete its block by hand"
 
-[ "$LEGACY_ALIAS_FIRES" = "yes" ] && fix "the legacy .zshrc alias block is still there → run $(bionic_check_hint legacy-alias)"
-if [ "$LEGACY_HOOKS_FIRES" = "yes" ]; then
-  fix "${LEGACY_HOOK_COUNT} legacy-channel managed-hook $(english_noun "$LEGACY_HOOK_COUNT" entry entries) in settings.json → run $(bionic_check_hint legacy-hooks)"
-fi
-[ "$SKILL_COPY_FIRES" = "yes" ] && fix "a legacy skill copy is installed, arming the same walls twice → run $(bionic_check_hint legacy-skill-copy)"
-
-# Setup's rows for the retired permission block and the mode, asked once for ENVIRONMENT too.
-PERM_BLOCK_STATE=no; bionic_check_fires legacy-permission-block && PERM_BLOCK_STATE=yes
+# Setup's row for the mode, asked once for ENVIRONMENT too.
 PERM_MODE_STATE=no;  bionic_check_fires permission-mode         && PERM_MODE_STATE=yes
-[ "$PERM_BLOCK_STATE" = "yes" ] && \
-  fix "bionic's retired permission block is still in settings.json → run $(bionic_check_hint legacy-permission-block)"
 [ "$PERM_MODE_STATE" = "yes" ] && \
   fix "the default permission mode is not ${BIONIC_DEFAULT_PERMISSION_MODE} → run $(bionic_check_hint permission-mode)"
 
@@ -1339,89 +1301,10 @@ case "$(bionic_check_notify_state)" in
             printf '%s\n' "$(bionic_line "      " "${BIONIC_NOTIFY_TOPIC_FROM#*:} is in ${BIONIC_NOTIFY_TOPIC_FROM%%:*} but no channel file exists, so nothing is sent")" ;;
   *)        _doctor_env3 "$DOCTOR_NIL" "$_notify_label" "—" "not set — set ${BIONIC_NOTIFY_TOPIC_FROM#*:} in ${BIONIC_NOTIFY_TOPIC_FROM%%:*}, then ${_notify_hint} offers it" ;;
 esac
-# The leftovers print only when they fire.
-
-[ "$LEGACY_ALIAS_FIRES" = "yes" ] && \
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-alias)" \
-    "present → $(bionic_check_hint legacy-alias)"
-# An rc that is no file is the claude() row's to say.
-if [ "$LEGACY_ALIAS_STATE" = "malformed" ]; then
-  _legacy_alias_where="$(markers_check "$(_detect_shell_rc)" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")"
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-alias)" "malformed — ${_legacy_alias_where%%$'\n'*}"
-fi
-# A retired alias in a form bionic never wrote: named by line number, the user's to edit.
-if [ "$LEGACY_ALIAS_STATE" != "not-a-file" ]; then
-  _legacy_alias_scan="$(bionic_legacy_alias_lines "$(_detect_shell_rc)")"
-  _legacy_alias_theirs="${_legacy_alias_scan#* theirs=}"
-  _legacy_alias_bound="${_legacy_alias_scan#* bound=}"; _legacy_alias_bound="${_legacy_alias_bound%% *}"
-  _legacy_alias_why="${_legacy_alias_scan#* why=}"; _legacy_alias_why="${_legacy_alias_why%% *}"
-  [ -n "$_legacy_alias_theirs" ] && \
-    _doctor_env_row "$DOCTOR_NIL" "retired alias, not in a form bionic wrote" \
-      "$(bionic_line_numbers_words "$_legacy_alias_theirs") of $(_doctor_tilde "$(_detect_shell_rc)")" " → edit it by hand"
-  # Bionic's own line where removing it would change the user's code, or its shell cannot say: the user's.
-  if [ -n "$_legacy_alias_bound" ]; then
-    case "$_legacy_alias_why" in
-      hand)     _legacy_alias_label="retired alias, bionic's old line"; _legacy_alias_tail=" → delete it by hand" ;;
-      ok)       _legacy_alias_label="retired alias, bionic's, in your own code"; _legacy_alias_tail=" → edit it by hand" ;;
-      no-shell) _legacy_alias_label="retired alias, $(bionic_rc_shell "$(_detect_shell_rc)") is not installed"; _legacy_alias_tail=" → edit it by hand" ;;
-      no-parse) _legacy_alias_label="retired alias, the rc does not parse"; _legacy_alias_tail=" → edit it by hand" ;;
-      *)        _legacy_alias_label="retired alias, bionic cannot check it"; _legacy_alias_tail=" → edit it by hand" ;;
-    esac
-    _doctor_env_row "$DOCTOR_NIL" "$_legacy_alias_label" \
-      "$(bionic_line_numbers_words "$_legacy_alias_bound") of $(_doctor_tilde "$(_detect_shell_rc)")" "$_legacy_alias_tail"
-  fi
-  # The block where taking it out would change the user's code: the user's.
-  if [ "$LEGACY_ALIAS_STATE" = "yes" ]; then
-    _legacy_alias_block="$(markers_block_alone "$(_detect_shell_rc)" "$BIONIC_ALIAS_START" "$BIONIC_ALIAS_END")"
-    case "$_legacy_alias_block" in
-      alone=yes*) ;;
-      *) _legacy_alias_why="${_legacy_alias_block#* why=}"; _legacy_alias_why="${_legacy_alias_why%% *}"
-         _legacy_alias_first="${_legacy_alias_block#* first=}"; _legacy_alias_first="${_legacy_alias_first%% *}"
-         case "$_legacy_alias_why" in
-           ok) _legacy_alias_label="retired alias, bionic's, in your own code"; _legacy_alias_tail=" → edit it by hand" ;;
-           changed) _legacy_alias_label="retired alias block, changed since written"; _legacy_alias_tail=" → edit it by hand" ;;
-           no-shell) _legacy_alias_label="retired alias, $(bionic_rc_shell "$(_detect_shell_rc)") is not installed"; _legacy_alias_tail=" → edit it by hand" ;;
-           no-parse) _legacy_alias_label="retired alias, the rc does not parse"; _legacy_alias_tail=" → edit it by hand" ;;
-           *)  _legacy_alias_label="retired alias, bionic cannot check it"; _legacy_alias_tail=" → edit it by hand" ;;
-         esac
-         _doctor_env_row "$DOCTOR_NIL" "$_legacy_alias_label" \
-           "lines ${_legacy_alias_first} to ${_legacy_alias_block##* last=} of $(_doctor_tilde "$(_detect_shell_rc)")" "$_legacy_alias_tail" ;;
-    esac
-  fi
-  if [ "$LEGACY_ALIAS_STATE" = "yes" ] && ! markers_writable "$(_detect_shell_rc)"; then
-    _doctor_env_row "$DOCTOR_NIL" "$(bionic_check_label legacy-alias)" \
-      "read-only: $(_doctor_tilde "$(_detect_shell_rc)")" " → make it writable to let bionic remove it"
-  fi
-fi
-if [ "$LEGACY_HOOKS_FIRES" = "yes" ]; then
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-hooks)" \
-    "${LEGACY_HOOK_COUNT} in settings.json → $(bionic_check_hint legacy-hooks)"
-fi
-# Hook scripts the retired installer copied into the claude-home.
-if [ "$HOOK_FILES_FIRES" = "yes" ]; then
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-hook-files)" \
-    "${HOOK_FILES_COUNT} in $(_doctor_tilde "$HOOK_FILES_PATH")" " → $(bionic_check_hint legacy-hook-files)"
-elif [ "$HOOK_FILES_COUNT" = "unknown" ]; then
-  _doctor_env_row "$DOCTOR_NIL" "$(bionic_check_label legacy-hook-files)" "unknown — ${HOOK_FILES_CAUSE}"
-fi
-# Installed role files that differ from the payload's: a session reads them instead.
-if [ "$AGENT_COPIES_FIRES" = "yes" ]; then
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-agent-copies)" \
-    "${INST_AGENT_DRIFT}/${INST_AGENT_TOTAL} differ (${INST_AGENT_NAMES//,/, })" " → $(bionic_check_hint legacy-agent-copies)"
-elif [ "$INST_AGENT_STATE" = "unknown" ]; then
-  _doctor_env_row "$DOCTOR_NIL" "$(bionic_check_label legacy-agent-copies)" \
-    "unknown — ${INST_AGENT_CAUSE}"
-fi
-[ "$SKILL_COPY_FIRES" = "yes" ] && \
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-skill-copy)" \
-    "$(_doctor_tilde "$SKILL_COPY_PATH")" " → $(bionic_check_hint legacy-skill-copy)"
 # A statusline still recorded as `npx ccstatusline@latest`.
 [ "$STATUSLINE_NPX_STATE" = "yes" ] && \
   _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label statusline-npx)" \
     "still uses npx — blocks on a network lookup every render" " → $(bionic_check_hint statusline-npx)"
-[ "$PERM_BLOCK_STATE" = "yes" ] && \
-  _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label legacy-permission-block)" \
-    "present in $(_doctor_tilde "$(_dep_settings_file)")" " → $(bionic_check_hint legacy-permission-block)"
 [ "$PERM_MODE_STATE" = "yes" ] && \
   _doctor_env_row "$DOCTOR_BAD" "$(bionic_check_label permission-mode)" \
     "not ${BIONIC_DEFAULT_PERMISSION_MODE}" " → $(bionic_check_hint permission-mode)"

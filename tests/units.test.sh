@@ -40,6 +40,7 @@
 #   §POINT-MARK  a test row marked ` · point` waits on its deps alone and is never the regression row; the validator
 #              admits the mark on a test row at step 5 or earlier only
 #   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
+#   §UNBORN      a row added past the approval with no born event is not ready and holds no later row and no point
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
 #   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
 #   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
@@ -50,6 +51,7 @@
 #   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
 #              rule and the kind words are spelt in that library alone
 #   §LISTS     the measured keys and the debt kinds follow their sources
+#   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
 # Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
 # `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
 # tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
@@ -758,8 +760,9 @@ db_mut_ok() {  # <name> <mutant> -> `1 0 differs` when one line was removed, the
 DBM_CAP="$(db_mutant cap 'die "task-add refused — [$]LINE_CAP_COUNTS: ')"
 expect_eq "DEBT-7 precondition: the cap mutant removes the one cap refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cap "$DBM_CAP")"
 expect_eq "DEBT-7b with the cap refusal removed, DEBT-4's check goes red: the counted row past the cap is admitted" "red: admitted" "$(db_cap "$DBM_CAP")"
-DBM_FILE="$(db_mutant file 'die "task-add refused — a fourth fix on ')"
-expect_eq "DEBT-8 precondition: the fourth-fix mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok file "$DBM_FILE")"
+# The refusal is two lines: the die, and the ta_ruled ask under it, which refuses a row with no ruling.
+DBM_FILE="$(db_mutant file 'die "task-add refused — [$]TA_FOURTH; |ta_ruled "[$]TA_FOURTH"')"
+expect_eq "DEBT-8 precondition: the fourth-fix mutant removes both refusal lines, parses, and differs" "2 0 differs" "$(db_mut_ok file "$DBM_FILE")"
 expect_eq "DEBT-8b with the fourth-fix refusal removed, DEBT-5's check goes red: the fourth row on lib/x.sh is admitted" "red: admitted" "$(db_file "$DBM_FILE")"
 DBM_COUNT="$(db_mutant count 'say "task-add — [$]TA_ID is review-born ')"
 expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, and differs" "1 0 differs" "$(db_mut_ok count "$DBM_COUNT")"
@@ -1038,6 +1041,29 @@ pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test 'the whole run after 
 expect_eq "PR-4 a page whose only test row is an open point: its run is held by T2, and the whole run's refusal holds nothing for it" \
   "T2|" "$(call units_floor_holds "$PT" T3 | cut -f1 | paste -sd' ' -)|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)"
 
+section "§UNBORN — a row the approved plan lacks, with no born event, leaves the scheduler's input: not ready, holding no later row and no point's run"
+# fails-when: the scheduler reads the unborn T9 (UB-2 lists it); it is cut from the ready list alone, so T10 and the point
+# still wait on it (UB-2); a row is cut with no approved text (UB-1) or past its born event (UB-4); the other readers lose it (UB-3).
+UB_R="$SANDBOX/unb"; UB_P="$UB_R/docs/plans/e/ub.plan.md"; mkdir -p "${UB_P%/*}" "$UB_R/docs/record/ub"; git -C "$UB_R" init -q
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z 'born|row=T10|reason=own' 4Z > "$UB_R/docs/record/ub/run.log"
+ub_plan() { PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test "the whole run after $1 · point" "$2" record/ub/T3.md "${@:3}"; }
+ub_grown() { ub_plan 'T2 and T9' 'T2, T9' T9 4 build fix — z.sh T10 4 build later T9 c.sh; }
+ub_ask() { printf '%s|%s' "$(call units_ready "$UB_P" 4 | paste -sd' ' -)" "$(call units_floor_holds "$UB_P" T3 | cut -f1 | paste -sd' ' -)"; }
+ub_grown
+expect_eq "UB-1 with no approved text kept nothing is cut: T9 is ready, T10 waits on it, and the point T3's run is held by T2 and T9" "T2 T9|T2 T9" "$(ub_ask)"
+ub_plan T2 T2; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; ub_grown
+expect_eq "UB-2 AC-6.1, AC-6.2 past the approval the added T9, with no born event, is not ready; T10, which reads it, is; the point is held by T2 alone" \
+  "T2 T10|T2" "$(ub_ask)"
+expect_eq "UB-3 the plan's other readers still see T9: its row, and units_growth's added" "T9|T9	added" \
+  "$(call units_rows "$UB_P" | cut -f1 | /usr/bin/grep -x T9)|$(call units_growth "$UB_P" | cut -f1,2 | /usr/bin/grep '^T9')"
+printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_R/docs/record/ub/run.log"
+expect_eq "UB-4 once T9's born event stands it is ready, and T10 and the point wait on it again" "T2 T9|T2 T9" "$(ub_ask)"
+UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)")"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_poke "$DB_POKER" "$UB_R" T6 a.sh own
+expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
+  "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
+  "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$UB_R/.bionic/docs/$DB_OWN/run.log")|$(db_lib units_unborn "$UB_P")"
+
 section "§POINT-RED — a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows"
 # fails-when: a red the point's proof owes backs no born row; the birth names no point, or not the rows the point follows; a
 # suite the point's proof does not owe is admitted.
@@ -1230,5 +1256,22 @@ expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's
 mkdir "$SANDBOX/ls"; sed 's/^\(DEBT_TABLE_KINDS=".*\)"$/\1 planted"/' "$LS_D/debt.sh" > "$SANDBOX/ls/debt.sh"
 expect_eq "LISTS-2 a kind planted in the debt table reaches both lists, hole last" "$LS_K planted|$LS_K planted hole" \
   "$(bash -c 'BIONIC_LIB="$1"; . "$2/proof.sh"; printf "%s|%s" "$PROOF_DEBT_KINDS" "$DEBT_KINDS"' _ "$SANDBOX/ls" "$LS_D")"
+
+section "§WIDTH — units_width: chain, peak, mean, narrow stretches with the rows running, each edge's class, implied rows"
+# fails-when: the mean over the rows; a stretch naming the chain's first row; the point read at the wrong
+# end of an edge; a registry file counted shared; all waits read as the kind's.
+wd() { tr ' ' '\t' | call units_width "$@" | tr '\t' ' ' | paste -sd'|' -; }
+expect_eq "WD-1 the mean is minutes over makespan: A then B, C alone, 60 each, is 1.5" "chain A,B 120|width 2|mean 1.5" \
+  "$({ printf 'N %s 60\n' A B C; echo E A B; } | wd 3)"
+expect_eq "WD-2 a narrow stretch names the row running: B alone while D waits, ceiling 3" "chain A,B,D 180|width 2|mean 1.3|narrow 60 120 1 B" \
+  "$({ printf 'N %s 60\n' A B C D; printf 'E %s %s\n' A B B D; } | wd 3)"
+WD="$SANDBOX/docs/plans/e/wd.plan.md"; PT="$WD" pt T1 4 build a — 'lib/a.sh, tests/CENSUS.md' T2 4 build b lib/a.sh lib/b.sh T3 4 build c T1 lib/a.sh \
+  T4 4 build d T1 'lib/d.sh, tests/CENSUS.md' T5 4 build 'e from record/w/T1.md' T1 lib/e.sh T8 4 test 'run · point' T5 r T9 4 build f T8 lib/f.sh T6 4 doc g — CHANGELOG.md
+sed 's#^\(| T1 .*\)— |$#\1record/w/T1.md |#' "$WD" > "$WD.t" && mv "$WD.t" "$WD"
+WD_E="$({ printf 'N T%s 30\n' 1 2 3 4 5 6 8 9; printf 'E %s %s\n' T5 T8 T8 T9 T1 T2 T1 T3 T1 T4 T1 T5 T1 T6; } | wd 9 "$WD")"
+expect_contains "WD-3 an edge into a point is into-point, one out of it after-point" "|edge T5 T8 into-point|edge T8 T9 after-point|" "$WD_E"
+expect_contains "WD-4 a deps path is path, a shared file shared-file, a registry file alone unexplained, a named record artifact" \
+  "|edge T1 T2 path|edge T1 T3 shared-file|edge T1 T4 unexplained|edge T1 T5 artifact|" "$WD_E"
+expect_eq "WD-5 the doc row waiting by its kind's head alone is implied, no row a deps cell names" "implied T6" "${WD_E##*unexplained|}"
 
 finish

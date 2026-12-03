@@ -35,12 +35,6 @@ roster_row_no_plan() {  # <key=value>...
   roster_row_fixture "$@" | sed 's/|plan=[^|]*$//'
 }
 
-# roster_row_prefix_only <key=value>... -> the schema token and the first three fields, for a reader that selects rows
-# by a literal prefix.
-roster_row_prefix_only() {  # <key=value>...
-  roster_row_fixture "$@" | cut -d'|' -f1-4
-}
-
 if ! type -t roster_row >/dev/null 2>&1; then
   . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
 fi

@@ -73,28 +73,6 @@ _plan_fixture_rows() {
       if (c[13] == "landed") ev("published|row=" c[1]) }'
 }
 
-# plan_fixture_themes <plan> [<status>...] -> the plan reads two themes from the sibling `<docs root>/specs/<epic>/<slug>.requirements.md`
-# (`## The card reads true` over the first requirement, `## The gate admits the work` over the second); the log gains a passing proof of
-# each criterion whose next <status> is discharged and a waiver of each waived.
-plan_fixture_themes() {
-  local plan="$1" d="${1%/*}" q a i=0 r1="AC-168 AC-169" r2=AC-170 log; shift
-  q="${d%/*/*}/specs/${d##*/}/$(basename "$plan" .plan.md).requirements.md"; mkdir -p "${q%/*}" || return 1
-  { printf -- '---\nscale: wave\n---\n# requirements\n\n## The card reads true\n\nThe card says what was authored.\n\n### REQ-1 — goals\n\n'
-    printf -- '- %s read. Fails when: not.\n' $r1
-    printf '\n## The gate admits the work\n\nThe gate honours the word.\n\n### REQ-2 — the word\n\n- %s honoured. Fails when: not.\n' "$r2"; } > "$q"
-  { awk '/^## / { s = ($0 ~ /^## Test design/) } !s' "$plan"
-    printf '## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n'
-    for a in $r1; do printf '| REQ-1 | x | %s | hermetic | `tests/a.test.sh` | %s is wrong |\n' "$a" "$a"; done
-    printf '| REQ-2 | x | %s | hermetic | `tests/a.test.sh` | %s is wrong |\n' "$r2" "$r2"; } > "$plan.pft" && mv -f "$plan.pft" "$plan"
-  log="$(plan_fixture_log "$plan")"; mkdir -p "${log%/*}"
-  for a in $r1 $r2; do i=$((i + 1))
-    case "${!i:-pending}" in
-      discharged) printf 'run/v1|ev=proof|kind=eval|ac=%s|head=%040d|rc=0|at=2026-10-06T10:00:00Z\n' "$a" 1 >> "$log" ;;
-      waived) printf 'run/v1|ev=waiver|ac=%s|head=%040d|by=fixture|said=waive it|at=2026-10-06T10:00:00Z\n' "$a" 1 >> "$log" ;;
-    esac; done
-  seal_fixture "$plan" "$log"
-}
-
 # sp_at15 <plan> -> the page a fixture wrote at 14, rewritten as a run at 15 holds it, with the run's log written whole beside it:
 # the state section, dispatch ledger and matrix go, and the log holds a step event for each step to current:, the approval, then per
 # row its dispatch, tree and landing.

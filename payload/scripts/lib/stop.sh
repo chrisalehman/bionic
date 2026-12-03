@@ -948,10 +948,16 @@ stop_fill_ledger() {  # <event> -> always 0
   idle=""
   if [ "${_ST_FREE:-0}" -gt 0 ] 2>/dev/null; then
     local -a idle_ids
-    local id
+    local id co held=" "
     read -r -a idle_ids <<< "$_ST_READY"
+    # A whole-run row waits on its run while a whole request holds the working checkout, so it is not idle then.
+    if bionic_need gate.sh gate_whole_open && bionic_need proof.sh proof_checkout \
+       && co="$(proof_checkout "$BIONIC_ROOT" "$(plan_working_branch "$_ST_PLAN")")" && gate_whole_open "$co"; then
+      held=" $(units_whole_runs "$_ST_PLAN" | cut -f1 | tr '\n' ' ')"
+    fi
     for id in ${idle_ids[@]+"${idle_ids[@]}"}; do
       fill_row_launched "$id" "$_ST_LAUNCHED" && continue
+      case "$held" in *" $id "*) continue ;; esac
       idle="${idle}${idle:+,}${id}"
     done
   fi
@@ -1053,6 +1059,7 @@ fi
 
 # One line, once, no block: hooks/watch.sh starts a new watcher at this turn end; said= keeps a later one quiet.
 bionic_need patrol.sh watch_lost || :
+declare -F watch_mend >/dev/null 2>&1 && watch_mend "$BIONIC_ROOT" "$BIONIC_SID" || :
 if declare -F watch_lost >/dev/null 2>&1 && _lost="$(watch_lost "$BIONIC_ROOT" "$BIONIC_SID")"; then
   fold_advise "bionic watch: stopped — the watcher (pid ${_lost}) died without a word; this turn's end starts another"
   _adv=1

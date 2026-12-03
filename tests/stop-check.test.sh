@@ -420,7 +420,7 @@ expect_absent_ci "a deliverable path carrying a pipe does not forge a field" \
   "rep|ort" "$M7D"
 
 section "Section 8: roster classification, contract-from-roster, P2 claims (task 4/5, AC-6)"
-# The roster rows are hand-built; this suite's job is the reader, and tests/dispatch-preflight.test.sh owns the writer.
+# The roster rows are hand-built; this suite's job is the reader.
 
 IFS='|' read -r H8 R8 S8 <<< "$(make_world w8)"
 OWN8="88888888-0000-0000-0000-000000000001"
