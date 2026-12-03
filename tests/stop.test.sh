@@ -636,7 +636,7 @@ LOAD_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$LOAD_GATE/requests" 
 printf 'key=a.test.sh\nkind=landing\nwho=%s:wx-T1\ntree=/\nasked=1000\nholder=%s:%s\nadmitted=1000\npromise=0:1.61:60\n' \
   "$SID" "$GAP4_HOLDER" "$GAP4_START" > "$LOAD_GATE/requests/1"
 LOAD_D="$(load_fixture 2)"
-LOAD_T="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
+LOAD_T="$(BIONIC_WATCH_OWED="$LOAD_D/load.owed" BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
 expect_contains "LOAD1 meta: the gate line reads the machine over the line with no room" "load=14/14 of 8" "$LOAD_T"
 expect_contains "LOAD1a the newest writer is stood down for the load" "poker: STANDDOWN wl-T14 — load 14.0 over 6.36" "$LOAD_T"
 expect_eq "LOAD1b …and no other row" "1" "$(printf '%s\n' "$LOAD_T" | grep -c '^poker: STANDDOWN wl-')"
@@ -647,8 +647,7 @@ expect_eq "LOAD1e the stood-down row is pending again" "pending" "$(bash -c '. "
 expect_eq "LOAD1f …and the older writer's row is still active" "active" "$(bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" | awk -F'\t' '$1 == "T13" { print $10 }')"
 expect_eq "LOAD1g the admitted run is not ended by the stand-down" "open" \
   "$(grep -q '^ended=' "$LOAD_GATE/requests/1" 2>/dev/null && echo ended || { grep -q '^admitted=' "$LOAD_GATE/requests/1" && echo open; })"
-printf '%s\n' "$LOAD_T" > "$LOAD_D/load.print"
-LOAD_W="$(bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_D/load.print")"
+LOAD_W="$(bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_D/load.owed")"
 expect_contains "LOAD1h the wake names the load and the writer" "LOAD wl-T14 - load 14.0 over 6.36" "$LOAD_W"
 expect_absent "LOAD1i …and does not offer the hold verb" "hold" "$LOAD_W"
 LOAD_H="$( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$S7_POKER" hold wl-T14 'kept up' 2>&1 )"; LOAD_HRC=$?

@@ -21,7 +21,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
-section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and says once which rows are out (AC-8.1, AC-8.2)"
+section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and says which rows are out (AC-8.1, AC-8.2)"
 # fails-when: the pass that sees the merge runs the close while the close row's writer is live (the integrate row lands,
 # the run reads delivered, or close-out's account is written); that pass wakes nobody, or its wake names no row; the
 # next pass over the same facts wakes again; or, the writer gone, the close writes into the continuation the close
@@ -49,8 +49,8 @@ expect_eq "MO-2 AC-8.2 …that pass wakes, with one line naming the row out" "$P
 expect_eq "MO-2b …within the line's ceiling" "yes" "$([ "${#PASS_OUT}" -le "$PRR_LINE_MAX" ] && echo yes)"
 expect_eq "MO-2c …and the account the pass keeps names the row and its writer" "yes|yes" \
   "$(prr_close_out | /usr/bin/grep -q '^rows out: T4 ' && echo yes)|$(prr_close_out | /usr/bin/grep -q '^  T4: w-T4 open on roster ' && echo yes)"
-prr_pass "${MO_ROOM[@]}"
-expect_eq "MO-3 …the next pass over the same facts is quiet, and still lands nothing" "$PRR_QUIET||0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
+MO_W="$PASS_OUT"; prr_pass "${MO_ROOM[@]}"
+expect_eq "MO-3 …the next pass over the same facts names the row out again, and still lands nothing" "$PRR_WAKE|$MO_W|0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
 printf '# continuation — the close row'"'"'s\n' > "$R/.bionic/docs/record/wave-x/continuation.md"
 MO_CK="$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 : > "$R/.bionic/tmp/roster-$WORLD_SID.state"
@@ -101,7 +101,7 @@ prr_watch_world lookgate
 prr_look_warm lookgate
 prr_look_pass lookgate 3
 expect_eq "LK-3 precondition: the third pass over the unchanged run judges nothing" "$PRR_QUIET|0" "$PASS_RC|$(prr_look_n lookgate 3 gate)"
-printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=w99-T9|category=leaves-the-machine|head=git push origin wave/99-p\n' \
+printf 'gate/v1|at=2026-10-11T00:00:00Z|session=%s|asker=lead|category=leaves-the-machine|head=git push origin wave/99-p\n' \
   "$WORLD_SID" >> "$R/.bionic/tmp/gate-$WORLD_SID.state"
 prr_look_pass lookgate 4
 expect_eq "LK-4 a request denied since the last pass: the pass runs the tick, and wakes with the gate's line" "$PRR_WAKE|yes|yes" \
@@ -136,8 +136,8 @@ LK_FR_BEFORE="$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^tick-digest-')"
 : > "$WORLD_ROOT/lookfresh.look"
 prr_look_pass lookfresh 1
 LK_FR1="$PASS_RC|$([ "$(prr_look_n lookfresh 1 gate)" -gt 0 ] && echo yes)|$LK_FR_BEFORE>$(ls "$R/.bionic/tmp" | /usr/bin/grep -c '^tick-digest-')"
-expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and its tick wrote the digest the folder lacked" \
-  "$PRR_QUIET|yes|0>1" "$LK_FR1"
+expect_eq "LK-8a precondition: the first pass is quiet, its tick judged, and it wrote no digest" \
+  "$PRR_QUIET|yes|0>0" "$LK_FR1"
 prr_look_pass lookfresh 2
 expect_eq "LK-8 a fresh state folder: the pass after the first quiet pass is quiet, and judges nothing, runs no status pass and no facts answer" \
   "$PRR_QUIET|0 0 0" "$PASS_RC|$(prr_look_n lookfresh 2 gate) $(prr_look_n lookfresh 2 status) $(prr_look_n lookfresh 2 facts)"

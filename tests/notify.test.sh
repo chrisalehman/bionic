@@ -324,12 +324,12 @@ nt_world() {
 }
 RS="$(nt_world nt-gate)"
 : > "$NT_CALLS"
-gate_line w99-T1 leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RS")"
+gate_line busy leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RS")"
 poke "$RS" tick
 expect_eq "S1 precondition: the tick decides NOTIFY on the gate request (exit 0)" "0" "$RC"
 expect_eq "S2 AC-2.3 the tick that raises the GATE sends one notification" "1" "$(nt_calls)"
 expect_contains "S2a …carrying the GATE line it printed" \
-  "body=poker: GATE w99-T1 — leaves-the-machine: git push origin wave/99-fx" "$(nt_last)"
+  "body=poker: GATE busy — leaves-the-machine: git push origin wave/99-fx" "$(nt_last)"
 expect_contains "S2b …and the request is on the person's ledger" "gate:" "$(nt_owed "$RS" owed_list | cut -f1)"
 poke "$RS" tick
 expect_eq "S3 the next tick does not raise it again, and sends nothing" "1" "$(nt_calls)"
@@ -338,10 +338,10 @@ poke "$RS" tick
 expect_eq "S4 a new request raises again and sends one, only its own" "2" "$(nt_calls)"
 expect_contains "S4a …the new request's line" "body=poker: GATE lead — credentials: cat ~/.ssh/id_ed25519" "$(nt_last)"
 
-# THE GATE ITEM'S CLOSER: a gate item is closed when its key is gone from `gate_raised=`. The positive (two open, two sent) is read first.
+# THE GATE ITEM'S CLOSER: a gate item is closed when its request no longer stands. The positive (two open, two sent) is read first.
 RG="$(nt_world nt-gate-close)"
 : > "$NT_CALLS"
-gate_line w99-T1 leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RG")"
+gate_line busy leaves-the-machine "git push origin wave/99-fx" >> "$(gate_of "$RG")"
 gate_line lead credentials "cat ~/.ssh/id_ed25519" >> "$(gate_of "$RG")"
 poke "$RG" tick
 expect_eq "C1 two requests raised: the tick sent two" "2" "$(nt_calls)"
@@ -678,11 +678,11 @@ expect_eq "Q0 precondition: the ledger holds one unsent item (the reader works o
 poke "$RQ" tick
 expect_eq "Q1 precondition: the tick is quiet (QUIET, exit 0)" "0" "$RC"
 expect_eq "Q1a AC-2.4 a quiet tick sends nothing, an unsent item on the ledger included" "0" "$(nt_calls)"
-gate_line w99-T2 billing "stripe charges create" >> "$(gate_of "$RQ")"
+gate_line busy billing "stripe charges create" >> "$(gate_of "$RQ")"
 poke "$RQ" tick
 expect_eq "Q1b beside it: the same world's GATE tick sends exactly its one request (the counter works here)" \
   "1" "$(nt_calls)"
-expect_contains "Q1c …the GATE line, not the card item" "body=poker: GATE w99-T2 — billing: stripe charges create" "$(nt_last)"
+expect_contains "Q1c …the GATE line, not the card item" "body=poker: GATE busy — billing: stripe charges create" "$(nt_last)"
 
 # THE RUN WORLD, ON ITS OWN COUNT: nothing owed, a dispatch, then one item opened, which the next Stop sends.
 RL="$(nt_run nt-landing)"
