@@ -11,68 +11,74 @@ Versioning follows semver from 1.9.0 on:
 ## 2.6.0 — 2026-12-02
 
 This release keeps a run moving while you are away. When the run owes an act, such as a row ready to start, a landing
-to mark or a writer gone quiet, the session is woken and woken again at a lengthening gap until the act is taken. That
-holds after a turn dies on a failed request too. If the loop that wakes it is gone, one message goes to your phone. The
-plan card shows how wide a plan runs and refuses a row that waits on a whole run without saying why, and when room sits
-unused while rows wait, the loop asks the orchestrator about it. Rules that refused correct work now read what they rule
-on: a push from a feature-branch tree, a long command split in two, a path set earlier in the same call, a flat plan at
-the close, the resume line, a test's name. A suite's result is not earned twice on the same tree, and the release check
-runs before the suites. The code that migrated a machine installed before bionic was a plugin is gone, which repays the
-size loan 2.5.0 took. Each size budget now counts one kind of text, and grows only by what the person approves on the
-plan.
+to mark or a writer gone quiet, the session is woken and woken again at a lengthening gap until the act is taken. What
+is owed is read from the run's state each time, so an act is never told once and then forgotten, and that holds after a
+turn dies on a failed request too. If the loop that wakes it is gone, one message goes to your phone. The plan card
+shows how wide a plan runs against the room the machine has, and refuses a row that waits on a whole run without saying
+why. When room sits unused while rows wait, the loop asks the orchestrator about it. Rules that refused correct work
+now read what they rule on: a push from a feature-branch tree, a long command split in two, a path set earlier in the
+same call, a flat plan at the close, the resume line, a test's name. A suite's result is not earned twice on the same
+tree, and the release check runs before the suites. The code that migrated a machine installed before bionic was a
+plugin is gone, which repays the size loan 2.5.0 took. Each size budget now counts one kind of text, and grows only by
+what the person approves on the plan.
 
 It is not finished. The witness phones a false alarm when a watcher is ended by a signal, and when a woken turn runs
 longer than ten minutes. The loop was walked live only through turns that died, never through one that succeeded. This
-run was driven by the installed 2.5.0, so the new loop and the new landing line are proved by their suites and a walk,
-not by the run that built them. Of the 59 criteria, the auditor confirmed 54 at `14890f45`, refuted 3 (AC-1.1, AC-2.2
-and AC-18.1) and could not verify 2 (AC-11.1 and AC-14.2). The person ruled that the refuted ones and the unproved ready
-are built in this release, not waived (D50). The plan card now sets its peak width against the machine's room. A case
-now proves that a row made ready beside a whole run is told the run will be void; the code was already right.
-<!-- T45 GAP: the rebuild of what is owed as a fact of the run's state (AC-1.1, AC-2.2) is in flight; when it lands, say here in plain words what it changed, and AC-14.2 as read at the release head. -->
+run was driven by the installed 2.5.0, so the new loop, its rebuild and the new landing line are proved by their suites
+and a walk, not by the run that built them. Of the 59 criteria, the auditor confirmed 54 at `14890f45`, refuted 3
+(AC-1.1, AC-2.2 and AC-18.1) and could not verify 2 (AC-11.1 and AC-14.2). The person ruled that the refuted ones and
+the unproved ready are built in this release, not waived (D50). For the first two, what is owed is now read from the
+run's state. The plan card now sets its peak width against the machine's room. A case now proves that a row made ready
+beside a whole run is told the run will be void; the code was already right.
+<!-- T45 GAP: the reviews of the rebuild, and AC-14.2 as read at the release head. -->
 
-**The four numbers the release steers by** (D3). Each is read at `88c20e69` from the run's log, by
-`landing-report --scorecard` and `landing-report`, the third by this release's tree only. A miss lands with its number.
+**The four numbers the release steers by** (D3). Provisional: each is read at `b025dde4`, before the rebuild lands, and
+is read again at the settled head. They come from the run's log, by `landing-report --scorecard` and `landing-report`,
+the third by this release's tree only. A miss lands with its number.
 
 | target | measured | verdict |
 |---|---|---|
 | one stop on the unattended half | 11 | missed by 10 |
-| median ready to landed under 15 minutes | 14.8 min over 56 landings (p75 42.5, widest T23 at 106.7) | met, by 0.2 min |
-| the planned whole runs, and at most one unplanned | 3 planned, 0 unplanned, 0 without a result | met as counted |
+| median ready to landed under 15 minutes | 14.3 min over 58 landings (p75 41.5, widest T23 at 106.7) | met, by 0.7 min |
+| the planned whole runs, and at most one unplanned | 3 of 4 planned, 0 unplanned, 0 without a result | the run after the rebuild is still to come |
 | no row ready with room and nothing started | not measured: the log holds no room event | not measured |
 
-- **The stops.** All eleven are decisions put to the person after the plan was approved. The room for the tests was put
-  twice (D45). The split of three suites too long for the landing's bar was put twice (D46). The new log types (D47), the
-  turn end's slowness (D48) and its test room (D49) were put once each. Whether the criteria the reviews refuted are fixed
-  or waived was put three times (D50).
-- **The median.** It met its target by 0.2 minutes. The widest row, 106.7 minutes from ready to landed, waited on the
+- **The stops.** All eleven are decisions put to the person after the plan was approved. The room for the tests was
+  put twice (D45). The split of three suites too long for the landing's bar was put twice (D46). The new log types
+  (D47), the turn end's slowness (D48) and its test room (D49) were put once each. What to do about the criteria the
+  reviews refuted was put four times (D50). The person answered the third with a question, what the most elegant design
+  from first principles would be, and ruled on the fourth: rebuild what is owed, and fix the card and the test, in this
+  release.
+- **The median.** It met its target by 0.7 minutes. The widest row, 106.7 minutes from ready to landed, waited on the
   release check's refusal of a log type the judge did not yet rule.
-- **The whole runs.** The scorecard counts three planned rows, each answered once. Five whole runs were started. The
-  first after the cuts ended when the head moved under it, and left no log. Its second run found two suites red. The
-  run after the build was then run twice at the same head, once as its row and once as the regression proof, about 22
-  minutes spent twice. The run after the fixes was green.
+- **The whole runs.** The scorecard counts three planned rows answered, each once; the fourth, after the rebuild, is
+  still to run. Five whole runs were started. The first after the cuts ended when the head moved under it, and left no
+  log. Its second run found two suites red. The run after the build was then run twice at the same head, once as its
+  row and once as the regression proof, about 22 minutes spent twice. The run after the fixes was green.
 - **The room.** This release's tick writes a room event, and the situation report counts narrow minutes from it. The
   installed 2.5.0 drove this run and writes none, so the number cannot be read for this release. The nearest figure is
-  389 minutes ready and unstarted, which does not ask whether there was room.
+  394 minutes ready and unstarted, which does not ask whether there was room.
 
-**The sizes.** Before is `v2.5.0` (`83a87350`). After is the settled head, counted by
+**The sizes.** Provisional, read at `b025dde4` before the rebuild lands. Before is `v2.5.0` (`83a87350`), counted by
 `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment tools`: `2626912 2608145
-1921298 686847 0` before, `2626902 2548781 1877570 671211 0` at the removal's last landing (`dbbb2247`), and `2657905
-2580951 1902621 678330 23356` after.
+1921298 686847 0` before, `2626902 2548781 1877570 671211 0` at the removal's last landing (`dbbb2247`), and `2658551
+2580999 1902648 678351 23356` at `b025dde4`.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| executable code | 1,921,298 | 1,902,621 | at most 1,901,653 once the removal lands; no larger than before at the end | −18,677; met both: 1,877,570 after the removal, −43,728 |
-| tests | 2,626,912 | 2,657,905 | 2,626,912 plus the 31,000 the person approved | +30,993, 7 under the ceiling |
+| executable code | 1,921,298 | 1,902,648 | at most 1,901,653 once the removal lands; no larger than before at the end | −18,650; met both: 1,877,570 after the removal, −43,728 |
+| tests | 2,626,912 | 2,658,551 | 2,626,912 plus the 33,000 the person approved | +31,639, 1,361 under the ceiling |
 | workshop (`tools/`) | 0 | 23,356 | 0 plus the 23,356 the plan states for the move | +23,356, at the ceiling |
-| comments | 686,847 (0.357 of executable) | 678,330 (0.357 of executable) | a third of executable, 634,207 | −8,517; missed by 44,123 |
-| the whole run | 1,155 s, 76 suites | 1,464 s, 80 suites | none in this release | +309 s |
+| comments | 686,847 (0.357 of executable) | 678,351 (0.357 of executable) | a third of executable, 634,216 | −8,496; missed by 44,135 |
+| the whole run | 1,155 s, 76 suites | 1,464 s, 80 suites, at `14890f45` | none in this release | +309 s |
 
-The tests grew by 30,993 characters even after 23,540 moved out to the workshop, so the proof grew by about 54,500. The
-plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates,
-and the person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
-(D49). The executable code fell after the removal, then grew back by 25,051 as the rows landed, and ends 18,677 under
-2.5.0 with no room named. The whole run was not a target of this release. It is slower than 2.5.0's at its settled head,
-on four more suites.
+The tests grew by 31,639 characters even after 23,540 moved out to the workshop, so the proof grew by about 55,200. The
+plan had estimated 22,160 added and a net of about 14,400. The rows' tests came to about three times their estimates.
+The person approved a net of 30,000 measured from the rows' own cells (D45), then 1,000 more for the turn end's fix
+(D49), and with the rebuild 3,000 over the first 30,000 in all (D50). The executable code fell after the removal, then
+grew back by 25,078 as the rows landed, and stands 18,650 under 2.5.0 with no room named. The whole run was not a target
+of this release. The last one read is slower than 2.5.0's at its settled head, on four more suites; the run after the
+rebuild is read at the settled head.
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The watcher is now also registered on the dead turn,
@@ -97,13 +103,21 @@ on four more suites.
 ### What shipped
 
 **One loop owns what is owed** (`adr-098`).
-- Run by the watcher, the tick prints every owed line whether or not its print changed, and a landing is a kind of its
-  own. It amends ADR-080's decision 3.
+- What is owed is a fact of the run's state. A line the tick prints says what is true now, and is printed while its fact
+  holds and gone when it does not; nothing records that a line was said. One list holds what is owed, and the tick's
+  print and the watcher's wake are two views of it, so the wake never parses printed text. It amends ADR-080's decision
+  3.
+- Each kind has a fact that ends it. A gate request is owed until its ask is sent or its asker is gone. A missed goal is
+  owed until a round is open for it, and again if it reads missed after the round closes. A returned row is owed until
+  it is made ready again or its writer moves. A refused landing is owed until it lands. An agent started without its
+  checks is owed, as its own subject, while it is live and its row unacked. A landing is owed until the orchestrator's
+  own tick has told it.
+- Only the orchestrator's own tick writes what it has shown: the digest it compares against and the told file. A pass
+  run by the watcher reads both and writes neither, so a pass never uses up the telling of an act. The told file's one
+  writer refuses a link and an unsafe folder.
 - Each owed act is kept in the watch record with the time of its last wake and a count. The same act wakes again at the
-  interval doubled per wake, to 60 minutes at most, and a new act wakes at once. The composer hands the watcher each
-  act's key whole, beside the line it shows a person.
-- A landing, a return, a refused landing and a start without its checks stay owed until the orchestrator's own tick
-  has told them. A pass reads what the orchestrator was told and adds nothing to it.
+  interval doubled per wake, to 60 minutes at most, and a new act wakes at once. Each act's key travels whole beside the
+  line, so a long line cut for the person never drops an act.
 - The watcher starts on the turn end, the dead turn, the session start and an agent's end. A start that finds a live
   watcher exits. No wake comes sooner than two seconds after the claim.
 - Each pass is a child with a limit. A failed pass is counted and the watcher goes on; the third failure in a row wakes
@@ -116,7 +130,7 @@ on four more suites.
 **Work never waits for a check** (`adr-099`).
 - One function reports a plan's width: the longest chain, the peak, the mean, each narrow stretch with the rows that hold
   it, and each edge's class. The plan card prints it, and refuses a build row that waits on a whole run with no reason.
-- The plan card sets the peak against the room the machine has now, read from the same function the tick reads:
+- The plan card sets the peak against the room the machine has now, read by the same function the tick uses:
   `<peak> · room for <n> now`. It adds the writer count a plan declares only when the plan declares one.
 - The fill reads the machine's room when no row is ready. With room, rows waiting and none ready, the tick prints a
   `WIDTH` line, and from the second such pass the loop wakes the orchestrator with the chain, the rows that wait only on a
@@ -156,7 +170,8 @@ an unapproved plan have their first tests. The release check renders the head's 
 a page that differs from its render. One test helper ends a saved process, checking that it is still the one saved.
 
 **Smaller fixes.** The turn end reads the run's facts once, where it read and summed the log about 21 times, so a turn end
-on a copy of this run fell from about 4.5 s to about 1.9 s. Three suites over the landing's bar were split. A rendered
+on a copy of this run fell from about 4.5 s to about 1.9 s, and a long run's turn end is judged in time again instead of
+refused as late. Three suites over the landing's bar were split. A rendered
 Known limits keeps the written section whole and adds only the deferred sentences it lacks. The release card lists the
 checks owed before it, each as run with its result or not run. The turn end's ledger leaves out a whole-run row whose run is
 in flight.
