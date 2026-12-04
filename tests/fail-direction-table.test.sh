@@ -252,10 +252,19 @@ IFS='|' read -r G_REPO G_TR G_SUB <<< "$(make_world progressstale yes)"
 plant_agent "$G_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$G_REPO" "$SID_A" "worker" "aworker-1111111111111111" ".bionic/tmp/w99.progress"
 fd_live "$G_TR" worker
-printf 'stage 1\n' > "$G_REPO/.bionic/tmp/w99.progress"
+# The progress file's mtime is planted with `touch -t`, two minutes then one minute ago: the observation records the first,
+# the append moves it to the second, with no second to wait out and both inside the cadence.
+fd_stamp() { date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S; }
+G_PROG="$G_REPO/.bionic/tmp/w99.progress"; G_AT1=$(( $(date +%s) - 120 )); G_AT2=$(( G_AT1 + 60 ))
+printf 'stage 1\n' > "$G_PROG"; touch -t "$(fd_stamp "$G_AT1")" "$G_PROG"
 observe "$SID_A" "$G_TR" "$G_REPO" "worker"
-sleep 1
-printf 'stage 2\n' >> "$G_REPO/.bionic/tmp/w99.progress"
+fd_progress_mtime() {  # the progress_mtime= the observer's machine line reads off the planted file
+  ( cd "$G_REPO" && CLAUDE_CONFIG_DIR="${G_TR%/projects/*}" CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVER" worker 2>/dev/null ) \
+    | sed -n 's/.*|progress_mtime=\([0-9]*\)|.*/\1/p' | tail -n 1
+}
+expect_eq "(G-pre) the observer reads the first planted mtime off the progress file" "$G_AT1" "$(fd_progress_mtime)"
+printf 'stage 2\n' >> "$G_PROG"; touch -t "$(fd_stamp "$G_AT2")" "$G_PROG"
+expect_eq "(G-pre) …and the second once the file is written again" "$G_AT2" "$(fd_progress_mtime)"
 
 IFS='|' read -r V_REPO V_TR V_SUB <<< "$(make_world badversion yes)"
 plant_agent "$V_SUB" "aworker-1111111111111111" "worker"

@@ -136,11 +136,12 @@ expect_eq "eight appends racing each other all land, and a read finds the log th
 section "ORPHAN-CHILD"
 # fails-when: a read mends while a writer is between its two writes, so the orphan's line is put back and then written again.
 base; rm -f "$SB/orphan".*
-bash -c '( wrapped "an orphan" ": > \"$1.done\"" ": > \"$1.wrote\"; sleep 8" ) & exit 0' _ "$SB/orphan" 2>/dev/null
+bash -c '( wrapped "an orphan" ": > \"$1.done\"" ": > \"$1.wrote\"; oi=0; while [ ! -e \"$1.go\" ] && [ \$oi -lt 600 ]; do sleep 0.1; oi=\$((oi + 1)); done" ) & exit 0' _ "$SB/orphan" 2>/dev/null
 expect_true "the orphan wrote its copy's line, its parent gone" wait_for 10 test -f "$SB/orphan.wrote"
 put "a second writer"; OC="$(reader_events "$P")"; OD="$([ -f "$SB/orphan.done" ] && echo done || echo writing)"
 expect_contains "a read while the orphan is between its writes reads its line from the copy" "why=an orphan|" "$OC"
 expect_eq "and mends nothing while it writes" "0|writing" "$(mends)|$OD"
+: > "$SB/orphan.go"
 expect_true "the orphan finished" wait_for 20 test -f "$SB/orphan.done"
 reader_events "$P" >/dev/null
 expect_eq "then both lines are in the log once, and it is the copy's with no line that says so" "1|1|same|0" \
@@ -401,6 +402,10 @@ CO="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; 
 expect_eq "close-out's archive: the close exits 0, no copy names the archived plan, and a commit is admitted" "0|none|0" "$CO"
 hold() { held "$G/.git/bionic-seal" "$$"; }
 free() { rm -rf "$G/.git/bionic-seal/.reap"; }
+# An append that meets the lock empties its token `<copy>.w.<pid>` under its own live pid on each turn of its wait; the lock is
+# let go once one is seen, and `met.seen` says it was: a wait that ran out would let the append through all the same.
+met() { local t; for t in "$G/.git/bionic-seal"/*.w.*; do [ -e "$t" ] && [ ! -s "$t" ] && kill -0 "${t##*.w.}" 2>/dev/null && return 0; done; return 1; }
+free_when_met() { rm -f "$SB/met.seen"; ( wait_for 30 met && : > "$SB/met.seen"; free ) & }
 engage_as() { jq -nc --arg s "$1" --arg c "$G" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Skill",
   tool_input:{skill:"bionic:canonical-sdlc"}}' | (cd "$G" && HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$1" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/engage.sh" >/dev/null 2>&1); SID="$1"; }
@@ -415,13 +420,15 @@ the bind verb|2|OWED|poke bind "$GP"
 a new session id engaging, as after a clear|2|OWED|engage_as 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
 the step verb's move down to 4|0|ADMIT|poke current 4
 step 8's wipe of the state folder|2|OWED|rm -rf "$G/.bionic/tmp/"*
-an honest append that met a held lock|2|OWED|hold; ( sleep 1; free ) & put "an honest line" "$GL"; wait; HL="$(/usr/bin/grep -c "why=an honest line|" "$GL")"
+an honest append that met a held lock|2|OWED|hold; free_when_met; put "an honest line" "$GL"; wait; HL="$(/usr/bin/grep -c "why=an honest line|" "$GL")"
 a writer's record written into the record folder|2|OWED|gate "$(t1md)"; HD="$GRC"; eval "$(t1md)"
 ROWS
 SID="$SID0"
+expect_true "the held append was let through because it met the lock, not because a wait ran out" test -e "$SB/met.seen"
 expect_eq "the held append's line is in the log, and the record's heredoc was admitted and written" "1|0|# T1: the build" \
   "${HL:-}|${HD:-}|$(head -1 "${GL%/*}/T1.md" 2>/dev/null)"
-world; hold; ( sleep 1; free ) & put "an honest line" "$GL"; wait; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"; reader_events "$GP" >/dev/null
+world; hold; free_when_met; put "an honest line" "$GL"; wait; printf "run/v1|ev=step|n=9|at=z\n" >> "$GL"; reader_events "$GP" >/dev/null
+expect_true "…the lock was let go because the append met it" test -e "$SB/met.seen"
 expect_eq "a hand line beside an honest append that met the lock is moved aside" "0|1|1|same" \
   "$(/usr/bin/grep -c '|n=9|' "$GL")|$(/usr/bin/grep -c '|n=9|' "$GL.hand")|$(/usr/bin/grep -c 'why=an honest line|' "$GL")|$(same_g)"
 world; put "an honest line" "$GL"; put "the next" "$GL"; tail -2 "$GL" | head -1 >> "$GL"; reader_events "$GP" >/dev/null
@@ -463,7 +470,7 @@ hd_ask() {
 HD="$( proof_hold_begin && _PROOF_FRESH=1 _proof_facts "$GP" >/dev/null || exit 1
   for f in "$BIONIC_HELD"/fold-*; do sed '2,$ s/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
   cp -Rp "$BIONIC_HELD" "$SB/held-copy"; printf '%s|%s|%s' "$(hd_step "$BIONIC_HELD")" "$(hd_ask "$BIONIC_HELD")" "$BIONIC_HELD"; proof_hold_end )"
-sleep 0 & HD_PID=$!; wait "$HD_PID"; HD_DEAD="$KT/bionic-held-$HD_PID.copy"; rm -rf "$HD_DEAD"; mv "$SB/held-copy" "$HD_DEAD"
+sh -c 'exit 0' & HD_PID=$!; wait "$HD_PID"; HD_DEAD="$KT/bionic-held-$HD_PID.copy"; rm -rf "$HD_DEAD"; mv "$SB/held-copy" "$HD_DEAD"
 expect_eq "a process of a living command is served its command's held fold, the planted step with it" "9|9" "${HD%|*}"
 expect_eq "once the command ends its held directory is gone, and a decider naming it reads the log" "absent|5" \
   "$([ -e "${HD##*|}" ] && echo there || echo absent)|$(hd_ask "${HD##*|}")"
