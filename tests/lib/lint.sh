@@ -554,7 +554,9 @@ lint_stop() {
 lint_refusals() {
   local o="$LINT_TMP/orc" f n=0 out rc all=""
   [ -f "$1/hooks/hooks.json" ] || return 0
-  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts" || return 2
+  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts/lib" || return 2
+  # The check rules the kinds the judged tree declares, so a fragment carries the tree's own table; with none it exits 2.
+  cp "$1/payload/scripts/lib/log.sh" "$o/payload/scripts/lib/log.sh" 2>/dev/null
   ! lint_changed hooks/hooks.json "$2" || all=1
   for f in "$1"/hooks/*.sh; do
     [ -f "$f" ] || continue
@@ -574,7 +576,8 @@ lint_refusals() {
 lint_onehome() {
   local o="$LINT_TMP/onehome" p n=0 out rc
   [ -f "$1/payload/scripts/one-reader-check.sh" ] || return 0
-  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts" || return 2
+  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts/lib" || return 2
+  cp "$1/payload/scripts/lib/log.sh" "$o/payload/scripts/lib/log.sh" 2>/dev/null  # the tree's table, as above
   while IFS= read -r p; do
     case "$p" in (hooks/*.sh|payload/scripts/*.sh) ;; (*) continue ;; esac
     [ -f "$1/$p" ] || continue
