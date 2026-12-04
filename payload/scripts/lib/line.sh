@@ -1630,22 +1630,35 @@ _line_stops() {
 _line_run() { printf 'run: %s\n' "$1"; }
 
 # The one reader of the bar's number, for the landing and the brief alike.
-_line_bar_seconds() {  # <gate key> <tree> -> whole seconds, the gate's promise at LINE_BAR_LOAD
-  _gate_seconds "$1" "$(_gate_project "${2:-}")" "$LINE_BAR_LOAD" 2>/dev/null
+_line_bar_seconds() {  # <gate key> <tree> [<blob>] -> the gate's promise at LINE_BAR_LOAD
+  _gate_seconds "$1" "$(_gate_project "${2:-}")" "$LINE_BAR_LOAD" "${3:-}" 2>/dev/null
 }
 
 # `too-long <entry> <s>s — split it` per Lands-on entry over LINE_SUITE_BAR that the merge will hold; a store that
-# cannot be read judges nothing.
+# cannot be read judges nothing. Only a row's edit counts.
 _line_too_long() {  # <suites, comma-joined | none> <tree> <root> <accepted head> <row head>
-  local s p mb
+  local s p a k f b mb
   _gate_store >/dev/null 2>&1 || return 0
   mb="$(git -C "$3" merge-base "${4:-}" "${5:-}" 2>/dev/null)"
   for s in $(printf '%s\n' "$1" | tr ',' ' '); do
     [ "$s" != none ] || continue
-    bionic_lands_cmd "$s" >/dev/null || _line_merge_holds "$3" "$mb" "${4:-}" "${5:-}" "$s" || continue
-    p="$(_line_bar_seconds "$(_line_gate_key "$s")" "${2:-}")"
-    case "$p" in ''|*[!0-9]*) continue ;; esac
-    [ "$p" -gt "$LINE_SUITE_BAR" ] && printf 'too-long %s %ss — split it\n' "$s" "$p"
+    k="$(_line_gate_key "$s")"; a=0
+    if bionic_lands_cmd "$s" >/dev/null; then
+      p="$(_line_bar_seconds "$k" "${2:-}")"
+    else
+      _line_merge_holds "$3" "$mb" "${4:-}" "${5:-}" "$s" || continue
+      f="$(_line_suite_path "${2:-$3}" "$s")"
+      [ -z "$mb" ] || ! git -C "$3" diff --quiet "$mb" "${5:-}" -- "$f" 2>/dev/null || continue
+      b="$(git -C "$3" rev-parse -q --verify "${5:-}:$f" 2>/dev/null)"; p=0
+      [ -z "$b" ] || p="$(_line_bar_seconds "$k" "${2:-}" "$b")"
+      if [ "$p" = 0 ]; then p="$(_line_bar_seconds "$k" "${2:-}")"
+      else
+        b="$(git -C "$3" rev-parse -q --verify "${4:-}:$f" 2>/dev/null)"
+        [ -z "$b" ] || a="$(_line_bar_seconds "$k" "${2:-}" "$b")"
+      fi
+    fi
+    case "$p$a" in ''|*[!0-9]*) continue ;; esac
+    [ "$p" -gt "$LINE_SUITE_BAR" ] && [ "$a" -le "$LINE_SUITE_BAR" ] && printf 'too-long %s %ss — split it\n' "$s" "$p"
   done
   return 0
 }
