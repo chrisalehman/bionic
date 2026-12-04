@@ -285,8 +285,11 @@ whole_run_at_head() {
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
       exit 1
     fi
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_STAND=""
-    case "$AP_NAME" in standing.[1-9]*) case "${AP_NAME#standing.}" in *[!0-9]*) ;; *) AP_ST=give ;; esac ;; esac
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_WHEN=--after
+    case "$AP_NAME" in standing.[1-9]*) AP_WHEN=--since
+      AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
+        || { die "REFUSED — no ask of $AP_NAME is open; nothing was appended. Fix: session-poker.sh standing give <scope>, or standing lift <n>, puts it."; exit 1; } ;;
+    esac
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
       die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME '<reply>'"
@@ -315,13 +318,7 @@ whole_run_at_head() {
         exit 1
       fi
       AP_AT="$(owed_now 2>/dev/null)" || AP_AT=""
-    elif [ -n "$AP_ST" ]; then
-      if ! AP_ASKED="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; then
-        die "REFUSED — no ask of $AP_NAME is open: put it with standing give or standing lift; nothing was appended."
-        exit 1
-      fi
-      IFS=$'\t' read -r AP_ST AP_SCOPE AP_AFTER <<< "$AP_ASKED"
-      AP_STAND="scope=$AP_SCOPE"; [ "$AP_ST" = give ] || AP_STAND="lifted=1"
+    elif [ -n "$AP_ST" ]; then :
     elif [ -n "$AP_TIER" ]; then
       if [ "$AP_TIER" != T4 ]; then
         die "REFUSED — $AP_NAME is a $AP_TIER criterion, and only a T4 criterion's check is the user's own to confirm; the auditor or a waiver rules it. Nothing was appended."
@@ -351,19 +348,16 @@ whole_run_at_head() {
     # Every approval is held to `user_said` once, after the instant of its ask, so no agent or program-sent prompt
     # records one and a short word typed before the question is not an answer to it. Asked last, so a reply refused
     # for its shape or its name is refused for that. A decision's approval is its ruling too: its ask is the put.
-    AP_D=""; AP_WHEN=--since
-    [ -n "$AP_ST" ] || { AP_AFTER=""; AP_WHEN=--after; }
+    AP_AFTER=""; AP_D=""
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
-    if [ -n "$AP_ST" ]; then
-      AP_ACT="a standing approval"
-    elif [ -n "$AP_D" ]; then
+    if [ -n "$AP_D" ]; then
       AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
     elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
       AP_OK="$(owed_key "approve:$AP_NAME" 2>/dev/null)" || AP_OK=""
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
-    [ -n "$AP_ST" ] || { AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"; }
+    AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
     said_check "$AP_WHEN" "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
     # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
@@ -384,7 +378,7 @@ whole_run_at_head() {
     fi
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
-    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_STAND:+"$AP_STAND"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"} \
+    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
       exit 2
@@ -492,32 +486,23 @@ whole_run_at_head() {
   }
 
   poker_verb_standing() {
-    local key n scope act prompt
+    local n="$SG_ARG" scope act
     plan_verb_open standing
     if [ "$SG_ACT" = give ]; then
-      scope="$SG_ARG"; key="$(owed_scope_key "$scope")" || exit 2
-      if act="$(owed_never_covered "$key")"; then
-        die "REFUSED — $scope reaches $act, which is always put to the person; no ask was opened."
-        exit 1
+      scope="$(owed_scope_key "$SG_ARG")" || usage "standing give takes approval:<name-glob> or budget:<name>."
+      if act="$(owed_never_covered "$scope")"; then
+        die "REFUSED — $SG_ARG reaches $act; needs: the person — it is put to them each time. No ask was opened."; exit 1
       fi
-      n="$({ owed_standing "$PV_PLAN" all; owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO"; } 2>/dev/null \
-        | awk -F'\t' '{ v = $1; sub(/^.*standing\./, "", v); if (v + 0 > m) m = v + 0 } END { print m + 1 }')"
-      prompt="Give standing approval standing.$n? Until you lift it or the run ends, it answers every ask of $scope."
+      scope="$SG_ARG"
+      n="$(owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO" | awk '{ v = substr($1, 18) + 0; if (v > m) m = v } END { print m + 1 }')"
     else
-      n="$SG_ARG"
-      scope="$(owed_standing "$PV_PLAN" 2>/dev/null | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
-      if [ -z "$scope" ]; then
-        die "REFUSED — standing.$n does not stand in this run; no ask was opened."
-        exit 1
-      fi
-      prompt="Lift standing approval standing.$n? Every ask of $scope is put to you again."
+      scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
+      [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand in this run. Fix: session-poker.sh standing lift <n> of one that stands."; exit 1; }
     fi
-    if ! OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" "$prompt" \
-        || ! owed_standing_asked "$n" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1; then
-      die "REFUSED — the run's log took no ask of standing.$n. run again: session-poker.sh standing $SG_ACT $SG_ARG"
-      exit 2
-    fi
-    say "standing — put to the person: $prompt Their reply: session-poker.sh approve standing.$n '<their words>'"
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
+      "Reply to $SG_ACT standing.$n, which answers every ask of $scope until it is lifted or the run ends." \
+      || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
+    say "standing — put $SG_ACT standing.$n of $scope to the person; their reply: session-poker.sh approve standing.$n '<their words>'"
     exit 0
   }
 

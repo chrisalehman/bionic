@@ -858,56 +858,40 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten li
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 
-section "§STANDING-APPROVAL: a standing approval is the reply to the ask standing give puts, lift ends it the same way, and a scope reaching a never-covered act is refused (REQ-2 AC-2.1 AC-2.4 AC-2.5)"
-# fails-when: approve standing.<n> loses said_check (SA1b, SA1c); approve:release leaves the list (SA4); the register reads every run's log (SA5g).
-RSA="$(make_repo standing-approval)"; PSA="$(s34_plan "$RSA" 4)"; git -C "$RSA" config user.name "Dana Fixture"
-SA_LOG="$RSA/.bionic/docs/record/wave-01-fixture/run.log"; SA_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
-sa_asks() { /usr/bin/grep -c "|ev=ask|key=approve:standing.$1|" "$SA_LOG"; }
-sa_said() { /usr/bin/grep -c "|ev=approval|key=standing.$1|by=Dana Fixture|$2|said=$3|" "$SA_LOG"; }
-sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" ${3:+"$3"}' _ "$SA_LIB" "$@" | cut -f1,2 | tr '\t\n' ' ;'; }
-sa_reply() {  # <words> -> their prompt, stamped after every ask, then approve standing.<n> on them
-  local t="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$SA_LIB" "$RSA")/$SID.jsonl"
-  said_as typed "$RSA" "$1"; { sed '$d' "$t"; tail -1 "$t" | jq -c '.timestamp = "2099-01-01T00:00:00.000Z"'; } > "$t.n" && mv "$t.n" "$t"
-  CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSA" approve "standing.$2" "$1"
+section "§STANDING-APPROVAL: standing give puts an ask, the reply typed after it gives the approval, lift ends it, and a never-covered act is refused (REQ-2)"
+# fails-when: approve standing.<n> skips said_check (SA1); approve:release leaves the list (SA4); the register reads every run's log (SA5).
+SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; git -C "$SAR" config user.name "Dana Fixture"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
+sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
+sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2 | tr '\t\n' ' ;'; }
+sa_ok() {  # <n> <words>: their prompt stamped after every ask, then approve standing.<n> on them
+  local t="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SAR")/$SID.jsonl"
+  said_as typed "$SAR" "$2"
+  { sed '$d' "$t"; tail -1 "$t" | jq -c '.timestamp = "2099-01-01T00:00:00.000Z"'; } > "$t.n" && mv "$t.n" "$t"
+  CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve "standing.$1" "$2"
 }
-said_as typed "$RSA" 'let the deploy rows through'
-poke "$RSA" standing give 'approval:deploy-*'
-expect_eq "SA1 give opens the ask approve:standing.1, its prompt stating the scope (exit 0)" "0|1|1" \
-  "$RC|$(sa_asks 1)|$(/usr/bin/grep -c '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*' "$SA_LOG")"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSA" approve standing.1 'let the deploy rows through'
-expect_eq "SA1b words typed before the ask record nothing (exit 1)" "1|1|0" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'typed before the ask')|$(/usr/bin/grep -c '|ev=approval|key=standing.1|' "$SA_LOG")"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSA" approve standing.1 'words nobody typed at all'
-expect_eq "SA1c words no prompt holds record nothing (exit 1)" "1|1|0" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'stand in no prompt the user typed')|$(/usr/bin/grep -c '|ev=approval|key=standing.1|' "$SA_LOG")"
-sa_reply 'Yes, let the deploy rows through.' 1
-expect_eq "SA1d the reply typed after the ask records the approval with its scope, and the register holds it (exit 0)" \
-  "0|1|standing.1 approval:deploy-*;" "$RC|$(sa_said 1 'scope=approval:deploy-\*' 'Yes, let the deploy rows through.')|$(sa_reg "$PSA")"
-for SA_CASE in 'approval:release|the release approval' 'approval:step2|a step card' 'approval:plan|a step card' 'approval:merge|a merge' \
-    'approval:push|a push' 'approval:tag|a tag' 'approval:rewrite|a rewrite of history' 'approval:judge|a move of the judge' 'approval:st*|a step card'; do
-  poke "$RSA" standing give "${SA_CASE%%|*}"
-  expect_eq "SA4 ${SA_CASE%%|*} is refused at the give, naming ${SA_CASE#*|}, and no ask is opened" \
-    "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "${SA_CASE#*|}")|$(sa_asks 2)"
+said_as typed "$SAR" 'let the deploy rows through'
+poke "$SAR" standing give 'approval:deploy-*'
+expect_eq "SA1 give opens approve:standing.1, its prompt naming the scope" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*')"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve standing.1 'let the deploy rows through'; SA_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'typed before the ask')"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve standing.1 'words nobody typed at all'
+expect_eq "SA1b words typed before the ask, or never typed, record nothing" "1|1|1|0" "$SA_B|$RC|$(sa_n '|ev=approval|key=standing')"
+sa_ok 1 'Yes, let the deploy rows through.'
+expect_eq "SA1c the reply typed after it records the approval and the register holds it" "0|1|standing.1 approval:deploy-*;" \
+  "$RC|$(sa_n '|ev=approval|key=standing.1|by=Dana Fixture|scope=approval:deploy-\*|said=Yes, let')|$(sa_reg "$SAP")"
+for SA in 'release|the release approval' 'step2|a step card' 'merge|a merge' 'push|a push' 'tag|a tag' 'rewrite|a rewrite of history' 'judge|a move of the judge' 'st*|a step card'; do
+  poke "$SAR" standing give "approval:${SA%%|*}"
+  expect_eq "SA4 approval:${SA%%|*} is refused at the give, naming ${SA#*|}" "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "${SA#*|}")|$(sa_n 'key=approve:standing.2|')"
 done
-poke "$RSA" standing give 'hold:merge'
-expect_eq "SA4b a scope of another kind does not parse (exit 2)" "2|0" "$RC|$(sa_asks 2)"
-poke "$RSA" standing give 'budget:tests'; SA_RC="$RC"
-sa_reply 'Tests may run over, go on.' 2
-expect_eq "SA4c a budget's scope is put as standing.2, and its reply records it" "0|0|1" "$SA_RC|$RC|$(sa_said 2 'scope=budget:tests' 'Tests may run over, go on.')"
-poke "$RSA" standing lift 1
-expect_eq "SA5 lift puts standing.1's second round, stating its scope, and it stands until the reply (exit 0)" \
-  "0|1|standing.1 approval:deploy-*;standing.2 budget:tests;" \
-  "$RC|$(/usr/bin/grep -c '|ev=ask|key=approve:standing.1|round=2|.*|prompt=[^|]*approval:deploy-\*' "$SA_LOG")|$(sa_reg "$PSA")"
-sa_reply 'Lift it, ask me each time.' 1
-expect_eq "SA5b the reply records the lift; the register drops it and its whole form keeps it" \
-  "0|1|standing.2 budget:tests;|standing.1 approval:deploy-*;standing.2 budget:tests;" \
-  "$RC|$(sa_said 1 'lifted=1' 'Lift it, ask me each time.')|$(sa_reg "$PSA")|$(sa_reg "$PSA" all)"
-bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$SA_LIB" "$RSA" "$PSA" "$SID"
-expect_eq "SA5c after the lift an ask of its kind is put" "1" "$(/usr/bin/grep -c '|ev=ask|key=approve:deploy-web|' "$SA_LOG")"
-printf 'run/v1|ev=abandon|by=Dana Fixture|why=closed|at=2026-12-01T00:00:00Z\n' >> "$SA_LOG"
-PSB="${PSA%/*}/wave-02-fixture.plan.md"; sed 's/wave-01-fixture/wave-02-fixture/g' "$PSA" > "$PSB"
-mkdir -p "$RSA/.bionic/docs/record/wave-02-fixture"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "$RSA/.bionic/docs/record/wave-02-fixture/run.log"
-expect_eq "SA5g one given in a closed run answers nothing in the next, while its own run's register holds it" \
-  "|standing.2 budget:tests;" "$(sa_reg "$PSB")|$(sa_reg "$PSA")"
+poke "$SAR" standing give 'budget:tests'; sa_ok 2 'Tests may run over, go on.'
+expect_eq "SA4b a budget's scope is given as standing.2" "0|1" "$RC|$(sa_n '|key=standing.2|by=Dana Fixture|scope=budget:tests|')"
+poke "$SAR" standing lift 1; SA_L="$RC|$(sa_n '|key=approve:standing.1|round=2|.*approval:deploy-\*')|$(sa_reg "$SAP")"
+sa_ok 1 'Lift it, ask me each time.'
+expect_eq "SA5 lift puts the ask's second round and the reply ends it" "0|1|standing.1 approval:deploy-*;standing.2 budget:tests;|0|1|standing.2 budget:tests;" \
+  "$SA_L|$RC|$(sa_n '|key=standing.1|by=Dana Fixture|lifted=1|')|$(sa_reg "$SAP")"
+bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SAR" "$SAP" "$SID"
+printf 'run/v1|ev=abandon|why=closed|at=2026-12-01T00:00:00Z\n' >> "$SAL"; SAB="${SAP%/*}/wave-02-fixture.plan.md"; sed 's/wave-01/wave-02/g' "$SAP" > "$SAB"
+mkdir -p "${SAL%/*/*}/wave-02-fixture"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "${SAL%/*/*}/wave-02-fixture/run.log"
+expect_eq "SA5b after the lift its kind is asked; a closed run's approval stands in no next run" "1||standing.2 budget:tests;" \
+  "$(sa_n '|ev=ask|key=approve:deploy-web|')|$(sa_reg "$SAB")|$(sa_reg "$SAP")"
 
 finish

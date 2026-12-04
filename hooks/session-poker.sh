@@ -514,11 +514,7 @@ case "$VERB" in
     ;;
   standing)
     SG_ACT="${1:-}"; SG_ARG="${2:-}"
-    case "$#:$SG_ACT:$SG_ARG" in
-      2:give:*) owed_scope_key "$SG_ARG" >/dev/null 2>&1 ;;
-      2:lift:[1-9]*) case "$SG_ARG" in *[!0-9]*) false ;; esac ;;
-      *) false ;;
-    esac || usage "standing takes give approval:<name-glob> or give budget:<name>, or lift <n>."
+    case "$#:$SG_ACT" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
