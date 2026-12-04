@@ -2,7 +2,7 @@
 # helper-presence derivation, and the tally.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"
 #     . "$(dirname "$0")/lib/assert.sh"      # from tests/*.test.sh
-# It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, anchor, log_untag, require_helpers and
+# It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, expect_late, anchor, log_untag, require_helpers and
 # finish; each one's usage is the comment above its definition. This file is the one definition of PASS/FAIL/TOTAL. It does not
 # DEFER: a suite that shadows them, or does not adopt this file, is refused (the adoption wall, below).
 #
@@ -190,6 +190,17 @@ expect_status() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "expected exit 
 expect_empty() { if [ -z "${2:-}" ]; then ok "$1"; else no "$1" "expected no output, got: $2"; fi; }
 
 expect_nonempty() { if [ -n "${2:-}" ]; then ok "$1"; else no "$1" "expected a non-empty value, got nothing"; fi; }
+
+# expect_late <label> <exit> <stderr> <log lines> — a late hook, told from a refusal: exit 0, no `refused —` line, and a
+# hand line of a late kind in its run's log; _tf_late_why says what is missing.
+_tf_late_why() {
+  local w=""
+  [ "$1" = 0 ] || w="exit $1, not 0; "
+  case "$2" in *" refused — "*) w="${w}a refusal's line; " ;; esac
+  case "$3" in *"|ev=hand|what=wall-late|"*|*"|ev=hand|what=turn-end-unjudged|"*) ;; *) w="${w}no late hand line" ;; esac
+  printf '%s' "$w"
+}
+expect_late() { local w; w="$(_tf_late_why "$2" "$3" "$4")"; if [ -z "$w" ]; then ok "$1"; else no "$1" "not late: $w"; fi; }
 
 # log_untag — its input with each line's seal tag (lib/seal.sh) dropped.
 log_untag() { sed -E 's/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/|/g'; }
