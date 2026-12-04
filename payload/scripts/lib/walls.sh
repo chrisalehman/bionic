@@ -2,8 +2,8 @@
 # payload/scripts/lib/walls.sh — the PreToolUse Bash walls, folded by lib/fold.sh in the order hooks/bash-walls.sh
 # gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_advise or fold_context
 # and returns 1, or returns 0. The walls share one shell: values are local, options restored.
-# Membership tests read a here-string, never a pipe into grep -q: under pipefail a grep quitting early sends
-# SIGPIPE to a producer past the pipe buffer, and its 141 reads a match as failure. Bash 3.2; sourced, silent.
+# Membership tests read a here-string, never a pipe into grep -q: under pipefail an early-quitting grep can SIGPIPE
+# its producer, and 141 reads a match as failure. Bash 3.2; sourced, silent.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 # [WALL: tests/farm-out-reminder.test.sh]
 # [WALL: tests/background-suite-guard.test.sh]
@@ -495,7 +495,7 @@ _eg_placed() {
   esac
 }
 
-# eg_commit_outside_root -> 0 with _EG_JUR_TOP when the one commit of the text, placed exactly, lands in another
+# eg_commit_outside_root -> 0 with _EG_JUR_TOP when the one commit, placed exactly, lands in another
 # repository · 1 else; _EG_JUR_UNPLACED names why when the reader places it outside but not exactly.
 _EG_JUR_UNPLACED=""
 eg_commit_outside_root() {
@@ -3709,3 +3709,11 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
+wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
+  local c="${BIONIC_UNJUDGED:-}"
+  c="${c%%$'\n'*}"
+  [ -n "$c" ] || return 0
+  fold_block exit2 commit "a commit in the range is unjudged" "commit it again, or bypass it" \
+    "unjudged commit $c: no wall admitted it. $(line_unjudged_fix "$c")"
+  return 2
+}
