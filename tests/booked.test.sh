@@ -80,14 +80,15 @@ expect_true "(fixture) the world's roster exists and names wx-T1" grep -q '|name
 section "§DETACH — the run outlives its caller's process group and ends rc=<n> (AC-3.1, AC-3.6, AC-3.8)"
 # The command waits on a go-file made after the kill, never on a clock, which races the kill on a loaded machine.
 set -m
-( cd "$T1" && bash -c ": > '$D/ctl.up'; i=0; while [ ! -f '$D/ctl.go' ] && [ \$i -lt 600 ]; do i=\$((i+1)); sleep 0.05; done; [ -f '$D/ctl.go' ] && : > '$D/ctl.ran'"; sleep 60 ) >/dev/null 2>&1 &
+( cd "$T1" && bash -c "echo \$\$ > '$D/ctl.up'; i=0; while [ ! -f '$D/ctl.go' ] && [ \$i -lt 600 ]; do i=\$((i+1)); sleep 0.05; done; [ -f '$D/ctl.go' ] && : > '$D/ctl.ran'"; sleep 60 ) >/dev/null 2>&1 &
 CTL_PG=$!
 set +m
 expect_true "DT.0a control: the command is running in the caller's group before the kill" \
-  bk_wait 10 test -e "$D/ctl.up"
+  bk_wait 10 test -s "$D/ctl.up"
 bk_kill_group "$CTL_PG"
+expect_true "DT.0b control: the command's own process is gone once its group is killed" \
+  bk_wait 10 bk_dead "$(cat "$D/ctl.up" 2>/dev/null)"
 touch "$D/ctl.go"
-sleep 2
 expect_false "DT.0 control: a command in the caller's group dies with the group (no mark after the kill)" \
   test -e "$D/ctl.ran"
 
@@ -212,17 +213,36 @@ expect_eq "L2.7 …and the roster's latest wx-T1 row names that third run" "${L3
 
 section "§WAIT-CALLER — the caller waits on its run, streams it, and a re-run attaches (T12; A-orch-7; AC-3.2, AC-3.3, AC-3.8)"
 export BIONIC_RUN_POLL=0.1
-AW_CMD="echo aw-body; printf '%s\\t%s\\t§%s\\n' 2026-10-08T00:00:00Z aw.test.sh one >> \"\$BIONIC_TEST_PROGRESS\"; sleep 0.6; echo aw-last; exit 4"
-AW_OUT="$(cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites aw.test.sh -- "$AW_CMD" 2>"$D/aw.err")"; AW_RC=$?
+AW_CMD="echo aw-body; printf '%s\\t%s\\t§%s\\n' 2026-10-08T00:00:00Z aw.test.sh one >> \"\$BIONIC_TEST_PROGRESS\"; i=0; while [ ! -f '$D/aw.go' ] && [ \$i -lt 600 ]; do i=\$((i+1)); sleep 0.05; done; echo aw-last; exit 4"
+( cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites aw.test.sh -- "$AW_CMD" > "$D/aw.out" 2> "$D/aw.err"; echo "$?" > "$D/aw.rc" ) &
+AW_W=$!
+expect_true "AW.4 the run's progress line is printed on stderr while it runs, before its go-file" \
+  bk_wait 20 bk_grep 'booked: progress 2026-10-08T00:00:00Z aw.test.sh §one' "$D/aw.err"
+touch "$D/aw.go"; wait "$AW_W"
+AW_OUT="$(cat "$D/aw.out" 2>/dev/null)"; AW_RC="$(cat "$D/aw.rc" 2>/dev/null)"
 expect_eq "AW.1 a caller left alone exits with the run's own code" "4" "$AW_RC"
 expect_contains "AW.2 …its stdout carries the command's output, read from the log" "aw-body" "$AW_OUT"
 expect_eq "AW.3 …up to the command's last line, and not the log's rc line after it" "aw-last" \
   "$(printf '%s\n' "$AW_OUT" | tail -n 1)"
-expect_contains "AW.4 …and the run's progress line was printed on stderr while it ran" \
-  "booked: progress 2026-10-08T00:00:00Z aw.test.sh §one" "$(cat "$D/aw.err" 2>/dev/null)"
 
-# A command whose own last line is `rc=<n>` is not the run's end.
-RL_OUT="$(cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites rl.test.sh -- 'echo rc=3; sleep 0.4; exit 0' 2>/dev/null)"; RL_RC=$?
+# A command whose own last line is `rc=<n>` is not the run's end. Each poll of the caller reads the log, then prints the
+# progress file's last line if new; so a second line the case writes, printed, proves a whole poll read the log after
+# `rc=3` was its last line.
+RL_CMD="echo rc=3; i=0; while [ ! -f '$D/rl.go' ] && [ \$i -lt 600 ]; do i=\$((i+1)); sleep 0.05; done; exit 0"
+( cd "$T1" && bash "$BOOKED" --detach --agent wx-T2 --suites rl.test.sh -- "$RL_CMD" > "$D/rl.out" 2> "$D/rl.err"; echo "$?" > "$D/rl.rc" ) &
+RL_W=$!
+bk_wait 10 bk_grep '^booked: started ' "$D/rl.out"
+RL_LOG="$(bk_started rl log)"
+bk_rl_last() { [ "$(tail -n 1 "$RL_LOG" 2>/dev/null)" = rc=3 ]; }
+bk_rl_poll() {
+  printf '2026-10-08T00:00:00Z\trl.test.sh\t§%s\n' "$1" >> "$RL_LOG.progress.tsv"
+  bk_wait 10 bk_grep "booked: progress .* §$1\$" "$D/rl.err"
+}
+expect_true "AW.5a the command's rc=3 is its log's last line while it holds" bk_wait 10 bk_rl_last
+bk_rl_polls() { bk_rl_poll p1 && bk_rl_poll p2; }
+expect_true "AW.5b …and the caller polled the log twice after, still waiting" bk_rl_polls
+touch "$D/rl.go"; wait "$RL_W"
+RL_OUT="$(cat "$D/rl.out" 2>/dev/null)"; RL_RC="$(cat "$D/rl.rc" 2>/dev/null)"
 expect_eq "AW.5 a command that prints rc=3 and exits 0: the caller exits 0, the run's own code" "0" "$RL_RC"
 expect_eq "AW.6 …and the command's rc=3 line is output, printed as its last line" "rc=3" \
   "$(printf '%s\n' "$RL_OUT" | tail -n 1)"
@@ -307,7 +327,12 @@ bk_ce_asked() { ls "$BIONIC_GATE_DIR/requests" 2>/dev/null | grep -q '^[0-9][0-9
   && grep -qs '^key=ce.test.sh$' "$BIONIC_GATE_DIR"/requests/[0-9]*; }
 bk_wait 10 bk_ce_asked
 expect_true "DC.2 …and it is waiting at the gate: its request is there, unadmitted" bk_ce_asked
-sleep 0.5
+bk_ce_looked() {
+  local f
+  f="$(grep -lsx 'key=ce.test.sh' "$BIONIC_GATE_DIR"/requests/[0-9]*)"
+  [ -n "$f" ] && grep -qsx 'looked=1000' "$f"
+}
+expect_true "DC.2a …and its ask decided at the planted 1000 and waits on" bk_wait 10 bk_ce_looked
 expect_false "DC.3 at 1000 of a 3-second bound the run has not ended (beside DC.2 on the same run)" \
   test -e "${CE_LOG:-$D/none}.rc"
 world_tick 3
