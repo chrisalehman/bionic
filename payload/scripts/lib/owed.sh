@@ -126,8 +126,9 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. An open key is left, so a card rendered twice is one ask,
-# unless it was drawn at another `plan_sum=`; a closed key opens a new round, unsent.
+# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. A key a standing approval covers is approved, nothing opened.
+# An open key is left, so a card rendered twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
+# new round, unsent.
 owed_open() {
   local key="${1:-}" title reply f st r s=-
   _owed_key_ok "$key" || return 1
@@ -136,6 +137,7 @@ owed_open() {
   reply="$(_owed_clean "${3:-}")"
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
+  _owed_covered "$key" && return 0
   st="$(_owed_last "$key")" || return 1
   case "$st" in
     open*) [ -n "${4:-}" ] && [ "$(owed_drawn "$key")" != "$4" ] || return 0
@@ -294,6 +296,17 @@ owed_standing() {
     line_kv("lifted") == "1" { delete S[k]; next }
     (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
     END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
+}
+
+_owed_covered() {  # <key> -> rc 0 when a scope matches the whole key and its approval is written
+  local n g a w
+  case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
+  [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
+  while IFS=$'\t' read -r n g a w; do
+    g="$(owed_scope_key "$g")" || continue
+    case "$1" in $g) RUN_LOG="$_OWED_F" log_append approval "key=${1#*:}" "by=$n" "said=$w" >/dev/null 2>&1; return ;; esac
+  done <<< "$(owed_standing "$_OWED_P")"
+  return 1
 }
 
 owed_standing_asked() {
