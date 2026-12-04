@@ -10,6 +10,9 @@
 #            one `what=log-mend` line and its added line kept aside; an open run found with no copy is copied as found
 #            once, with one `what=copy` line; a closed run, a dry call and a log no plan names are not; an epic's log and
 #            a tree's link find their plan; racing appends leave the log the copy's.
+#   §EDGE    a read compares the log with its copy from the last line it found the same, the copy never read whole;
+#            the line at that edge rewritten is found by the next read; a same-size rewrite before it is found at the
+#            session's start and at a rebuild of the kept state, which reads through the same comparison.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"

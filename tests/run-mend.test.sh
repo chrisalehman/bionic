@@ -26,7 +26,8 @@
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
 #   §HAND-LINE  a release approval written into the log by hand passes no gate: publish refuses for no release
-#             approval, the line is kept aside, and the one line that says so is listed with the hands.
+#             approval, the line is kept aside, and the one line that says so is listed with the hands. Written in
+#             place over lines a read already compared, the next read leaves it and the session's start moves it aside.
 #   §END      end '<words>' ends a bound open run on words the person typed, and refuses words nobody typed.
 #   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
 #             move down, a record written into the record folder, step 8's wipe of the state folder, and an
@@ -360,6 +361,21 @@ expect_contains "the hand line is kept beside the log" "by=intruder|" "$(cat "$G
 expect_eq "and the log holds it no more, with one line that says one was added" "0|1" \
   "$(/usr/bin/grep -c 'by=intruder' "$GL")|$(/usr/bin/grep -c '|ev=hand|what=log-mend|added=1|missing=0|' "$GL")"
 expect_contains "which the hands list names" "what=log-mend" "$(bash -c '. "$1/reader.sh" && reader_q_hands "$2"' _ "$LIB" "$GP")"
+# fails-when: the session's start does not compare the log with its copy whole, so an approval written by hand in place
+# over lines a read has already compared stands.
+ss_start() { printf '{"session_id":"%s","cwd":"%s","source":"startup"}' "$SID" "$G" | (cd "$G" && HOME="$SB/home" \
+  CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR="$G" bash "$BIONIC_HOOKS_DIR/session-start.sh") >/dev/null 2>&1; }
+hl_world; reader_events "$GP" >/dev/null; HL_N="$(wc -c < "$GL" | tr -d ' ')"; HL_A="$(hl_approve intruder)"
+HL_K=$(( $(head -n 4 "$GL" | wc -c) - 1 - ${#HL_A} - 5 )); HL_F="${HL_A%|at=*}|pad=$(printf '%*s' "$HL_K" '' | tr ' ' x)|at=${HL_A##*|at=}"
+{ printf '%s\n' "$HL_F"; tail -n +5 "$GL"; } > "$SB/forged"; cat "$SB/forged" > "$GL"; reader_events "$GP" >/dev/null
+expect_eq "an approval written by hand in place over four lines a read already compared, the log the same size: the next read leaves it" \
+  "$HL_N|1|0" "$(wc -c < "$GL" | tr -d ' ')|$(/usr/bin/grep -c 'by=intruder' "$GL")|$(/usr/bin/grep -c '|what=log-mend|' "$GL")"
+ss_start
+expect_eq "…the session's start finds it: the log holds it no more, one line says one was added and four are missing" "0|1" \
+  "$(/usr/bin/grep -c 'by=intruder' "$GL")|$(/usr/bin/grep -c '|ev=hand|what=log-mend|added=1|missing=4|' "$GL")"
+expect_contains "…it is kept beside the log" "by=intruder|" "$(cat "$GL.hand" 2>/dev/null)"
+poke publish
+expect_eq "…and publish refuses for no release approval" "1|1" "$PRC|$(/usr/bin/grep -c "$HL_WHY" "$SB/poke.out")"
 
 section "END"
 # fails-when: `end` skips the typed-words check, so words nobody typed end the run; or it writes no hand line, so the hands list never shows the end.
