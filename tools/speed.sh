@@ -2,12 +2,7 @@
 # tools/speed.sh — the timing protocol, on a run the generator writes
 #     bash tools/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
 #     bash tools/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
-#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below) and the bytes
-#                                                     of the log its reads took (`log_read=`, from BIONIC_COUNT's `bytes` lines)
-#     bash tools/speed.sh parts [<rows> <short> <long> [<command>…]]
-#                                                     one line a command and length: its starts, the time they cost at a
-#                                                     start measured in the same run, the shell's own time (the whole less
-#                                                     the starts' cost), and the log bytes read; builds both lengths first
+#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
@@ -241,8 +236,7 @@ sp_count() {
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>` and the ten programs started most;
-# log_read sums the `bytes` lines the whole reads of the log append to BIONIC_COUNT (reader_events, line_lines, _log_same).
+# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>`, then the ten most started.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc
   shift 3
@@ -277,17 +271,12 @@ sp_traced() {
   rm -f "$tr"
 }
 
-# sp_startcost -> ms one program start costs here and now: /usr/bin/true in `x=$(...)`, the loop startcost.sh ran.
 sp_startcost() {
   local n=300 i x t0 t1
   t0=$EPOCHREALTIME; for ((i = 0; i < n; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
   awk -v n="$n" -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", (b - a) * 1000 / n }'
 }
 
-# sp_parts [<rows> <short> <long> [<command>…]] -> one `parts` line per command at each length (rows 100, lines 1500
-# and 11700, commands tick card resume sitrep check stop wall): the starts `count` finds, one start measured right after
-# the timing, the starts' cost, the shell's own time (the whole, the middle of SPEED_RUNS runs, default 3, less that cost),
-# and the bytes of the log the command's whole reads took. The copies are built under SPEED_DIR, else a new scratch folder.
 sp_parts() {
   local rows="${1:-100}" short="${2:-1500}" long="${3:-11700}" base cmds ln dir cmd cnt tm starts lr wall st nl
   [ "$#" -ge 3 ] && shift 3 || shift "$#"
