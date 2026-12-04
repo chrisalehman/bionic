@@ -125,8 +125,8 @@ mk_repo() {  # <name> -> an engaged git repo on a feature branch
   local repo="$SANDBOX/$1"
   mkdir -p "$repo/.bionic/tmp" "$repo/.bionic/docs/plans/epic-01-demo" "$repo/.bionic/docs/record"
   git -C "$repo" init -q 2>/dev/null
-  git -C "$repo" config user.email t@example.com
-  git -C "$repo" config user.name "T"
+  git -C "${repo:?}" config user.email t@example.com
+  git -C "${repo:?}" config user.name "T"
   printf 'seed\n' > "$repo/README.md"
   git -C "$repo" add README.md
   git -C "$repo" commit -qm seed 2>/dev/null

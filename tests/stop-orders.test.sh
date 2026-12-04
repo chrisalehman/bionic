@@ -31,8 +31,8 @@ make_repo() {  # <name> -> repo path
   git -C "$repo" init -q 2>/dev/null
 # The initial branch is named here: `land` refuses a protected branch, so a branch inherited from init.defaultBranch would vary by machine.
   git -C "$repo" symbolic-ref HEAD refs/heads/wave/fixture 2>/dev/null
-  git -C "$repo" config user.email t@example.com
-  git -C "$repo" config user.name "T"
+  git -C "${repo:?}" config user.email t@example.com
+  git -C "${repo:?}" config user.name "T"
   printf '%s\n' "$repo"
 }
 

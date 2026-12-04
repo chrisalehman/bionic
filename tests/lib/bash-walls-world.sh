@@ -16,8 +16,8 @@ mk_repo() {
   # Nothing is written until git agrees the repository is the one just made, so a path inside another repository takes nothing.
   [ -n "$1" ] && [ -d "$repo" ] && [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ] \
     || maker_stop mk_repo "no repository of its own at '$repo'"
-  git -C "$repo" config user.email t@example.com
-  git -C "$repo" config user.name "T"
+  git -C "${repo:?}" config user.email t@example.com
+  git -C "${repo:?}" config user.name "T"
   printf 'seed\n' > "$repo/README.md"
   git -C "$repo" add README.md
   git -C "$repo" commit -qm seed 2>/dev/null

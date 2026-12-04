@@ -11,6 +11,8 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
+#   IDENTITY  a test file (tests/*.sh) that writes a git identity through `git -C "$VAR"` with a path that does not refuse empty
+#             (`${VAR:?}`): git reads an empty -C as the current directory, so the write lands in the running tree's shared config
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
 #             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
 
@@ -629,12 +631,31 @@ lint_comment() {
   )
 }
 
+# A fixture identity write names its repository path with `:?`, so a run with the path unset ends before git runs. An unguarded write
+# through an empty path is a write into the config of the tree the run stands in, which linked trees share.
+# called by a built name: lint_main runs "lint_$c"
+lint_identity() {
+  local p
+  while IFS= read -r p; do
+    case "$p" in (tests/*.sh) ;; (*) continue ;; esac
+    [ -f "$1/$p" ] || continue
+    LC_ALL=C awk -v F="$p" '
+      /^[ \t]*#/ { next }
+      { s = $0
+        while (match(s, /git -C "\$\{?[A-Za-z_][^"]*" +config +(--[a-z-]+ +)?user\.(name|email)/)) {
+          w = substr(s, RSTART, RLENGTH)
+          if (index(w, ":?") == 0) { print "IDENTITY " F ":" NR " a fixture writes a git identity through a path that does not refuse empty: use ${VAR:?}"; break }
+          s = substr(s, RSTART + RLENGTH)
+        } }' "$1/$p"
+  done < "$2"
+}
+
 lint_main() {  # <root> [<path>...] -> the hits; 0 none · 1 hits · 2 a check could not run
   local root c out hits="" rc=0
   root="$(cd "${1:-}" 2>/dev/null && pwd -P)" || { echo "lint.sh: no root ${1:-<none>}" >&2; return 2; }
   shift
   if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi | awk 'NF' | LC_ALL=C sort -u > "$LINT_TMP/paths"
-  for c in exit quit header setup stop refusals onehome comment; do
+  for c in exit quit header setup stop refusals onehome identity comment; do
     out="$("lint_$c" "$root" "$LINT_TMP/paths")" || rc=2
     [ -z "$out" ] || hits="${hits}${out}
 "

@@ -112,8 +112,8 @@ nt_card() {
 nt_run() {
   local r p s q
   r="$(make_repo "$1")"
-  git -C "$r" config user.name "Dana Fixture"
-  git -C "$r" config user.email "dana@example.invalid"
+  git -C "${r:?}" config user.name "Dana Fixture"
+  git -C "${r:?}" config user.email "dana@example.invalid"
   p="$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
   q="$r/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"
   s="$r/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md"
@@ -445,7 +445,7 @@ export CLAUDE_CONFIG_DIR="$NS_CFG"
 channel_on "$NS_CFG"
 nk_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"
-  git -C "$r" config user.name "Dana Fixture"
+  git -C "${r:?}" config user.name "Dana Fixture"
   s47_plan "$r" 2 \
     "| T1 | 4 | build | in flight | implementor | — | 30 | REQ-x | payload/x.sh | active | |" \
     "| T4 | 4 | build | waits on the release approval | implementor | approval:release | 15 | REQ-x | payload/z.sh | pending | |" \

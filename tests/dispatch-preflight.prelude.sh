@@ -268,8 +268,8 @@ make_repo_seed() {
   mkdir -p "$MAKE_REPO_SEED" \
     && git -C "$MAKE_REPO_SEED" init -q 2>/dev/null \
     && [ "$(git -C "$MAKE_REPO_SEED" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$MAKE_REPO_SEED" && pwd -P)" ] \
-    && git -C "$MAKE_REPO_SEED" config user.email t@example.com \
-    && git -C "$MAKE_REPO_SEED" config user.name "T" \
+    && git -C "${MAKE_REPO_SEED:?}" config user.email t@example.com \
+    && git -C "${MAKE_REPO_SEED:?}" config user.name "T" \
     && echo seed > "$MAKE_REPO_SEED/README.md" \
     && git -C "$MAKE_REPO_SEED" add README.md \
     || rm -rf "$MAKE_REPO_SEED"
@@ -297,8 +297,8 @@ make_repo() {
   [ -n "$name" ] && [ -d "$repo" ] && [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ] \
     || maker_stop make_repo "no repository of its own at '$repo'"
   if [ -z "$seeded" ]; then
-    git -C "$repo" config user.email t@example.com
-    git -C "$repo" config user.name "T"
+    git -C "${repo:?}" config user.email t@example.com
+    git -C "${repo:?}" config user.name "T"
     echo seed > "$repo/README.md"
     git -C "$repo" add README.md
   fi
