@@ -288,7 +288,7 @@ whole_run_at_head() {
     AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_WHEN=--after
     case "$AP_NAME" in standing.[1-9]*) AP_WHEN=--since
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
-        || { die "REFUSED — no ask of $AP_NAME is open; nothing was appended. Fix: session-poker.sh standing give <scope>, or standing lift <n>, puts it."; exit 1; } ;;
+        || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n> puts one."; exit 1; } ;;
     esac
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
@@ -491,18 +491,18 @@ whole_run_at_head() {
     if [ "$SG_ACT" = give ]; then
       scope="$(owed_scope_key "$SG_ARG")" || usage "standing give takes approval:<name-glob> or budget:<name>."
       if act="$(owed_never_covered "$scope")"; then
-        die "REFUSED — $SG_ARG reaches $act; needs: the person — it is put to them each time. No ask was opened."; exit 1
+        die "REFUSED — $SG_ARG reaches $act; needs: the person — each one is theirs."; exit 1
       fi
       scope="$SG_ARG"
       n="$(owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO" | awk '{ v = substr($1, 18) + 0; if (v > m) m = v } END { print m + 1 }')"
     else
       scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
-      [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand in this run. Fix: session-poker.sh standing lift <n> of one that stands."; exit 1; }
+      [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
     fi
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
-      "Reply to $SG_ACT standing.$n, which answers every ask of $scope until it is lifted or the run ends." \
+      "Reply to $SG_ACT standing.$n: every ask of $scope, until lifted or the run ends." \
       || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
-    say "standing — put $SG_ACT standing.$n of $scope to the person; their reply: session-poker.sh approve standing.$n '<their words>'"
+    say "standing — put it to the person; their reply: session-poker.sh approve standing.$n '<their words>'"
     exit 0
   }
 

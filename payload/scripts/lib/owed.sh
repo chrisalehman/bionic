@@ -260,7 +260,7 @@ owed_approved_ready() {
 }
 
 OWED_NEVER_COVERED="the release approval|approve:release
-a step card's approval|approve:step* approve:step0 approve:step1 approve:step2 approve:step3 approve:plan
+a step card's approval|approve:step* approve:plan
 a merge|hold:merge approve:merge
 a push|gate:* approve:push
 a tag|gate:* approve:tag
