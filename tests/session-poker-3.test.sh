@@ -205,6 +205,34 @@ expect_eq "56f11 a reader row in a predecessor session's roster is found (exit 0
 expect_contains "56f12 …and reader= is that row's name" "question=adversarial reader=w-old result=pass scope=piece" \
   "$(s46_proved "$P56" | tail -1)"
 
+# R-RESTART: a reviewer whose session's roster is gone is found by the wall's own dispatch event (roster_dispatch_event).
+s56_dispatch() {  # <name> <role> [cancel]
+  local r; r="$(roster_row_fixture status=launching session="$S56_OSID" name="$1" agent_id= subagent_type="$2" row=T3 \
+    files="$(s56_files "$1-adv")" brief=".bionic/docs/record/wave-01-fixture/briefs/$1.md" plan="$P56")|questions=adversarial"
+  printf '# brief\n' > "$S56_REC/briefs/$1.md"; s56_rec "$1-adv.md" "$S56_C2" "$S56_C4" adversarial pass piece
+  ( . "${S46_LIB%/*}/loader.sh" && bionic_need fields.sh line_field && bionic_need roster.sh roster_dispatch_event \
+    && bionic_need units.sh units_dispatch_back && BIONIC_ROOT="$R56" BIONIC_SID="$S56_OSID" roster_dispatch_event "$r" ${3:-} )
+}
+mkdir -p "$S56_REC/briefs"; S56_LOG="$(plan_fixture_log "$P56")"
+s56_dispatch w-gone bionic:critic; s56_dispatch w-cut bionic:critic; s56_dispatch w-cut bionic:critic cancel
+s56_rec w-gone-x.md "$S56_C2" "$S56_C4" adversarial pass piece
+expect_eq "R-RESTART0 the wall's dispatch event carries the row's questions= and files=" \
+  "adversarial .bionic/docs/record/wave-01-fixture/w-gone-adv.md" "$(/usr/bin/grep -F '|name=w-gone|' "$S56_LOG" \
+  | tr '|' '\n' | sed -n 's/^questions=//p; s/^files=//p' | tr '\n' ' ' | sed 's/ $//')"
+expect_contains "R-RESTART0b …and w-cut's launch is cancelled" "|ev=cancel|of=dispatch|row=T3|name=w-cut|" "$(cat "$S56_LOG")"
+expect_eq "R-RESTART0c a roster names w-old, none w-gone or w-cut" "${S56_RO##*/}" "$(for s56n in w-old w-gone w-cut; do /usr/bin/grep -lF "|name=$s56n|" "$R56/.bionic/tmp"/roster-*.state; done | sed 's#.*/##')"
+s42_snap "$R56" "$P56"
+poke "$R56" proof-add review record/wave-01-fixture/w-gone-adv.md --question adversarial --reader w-gone
+expect_eq "R-RESTART1 a reviewer only the run's log names registers (exit 0)" "0" "$RC"
+expect_contains "R-RESTART2 …as its reading" "question=adversarial reader=w-gone result=pass scope=piece (bionic:critic)" "$OUT"
+s42_snap "$R56" "$P56"
+poke "$R56" proof-add review record/wave-01-fixture/w-gone-x.md --question adversarial --reader w-gone
+s42_unchanged "R-RESTART3 a record its dispatch does not name" 1 "$P56"
+expect_contains "R-RESTART3b …is not its own" "was not written by the reviewer w-gone" "$OUT"
+poke "$R56" proof-add review record/wave-01-fixture/w-cut-adv.md --question adversarial --reader w-cut
+s42_unchanged "R-RESTART4 a reviewer whose one dispatch was cancelled" 1 "$P56"
+expect_contains "R-RESTART4b …is a name nothing records" "names the reviewer w-cut" "$OUT"
+
 S56_IDS="reuse one-site single-job open-closed substitution narrow-interface dependency-direction"
 s56_tree() {
   mkdir -p "$1/hooks" "$1/scripts"
