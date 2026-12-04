@@ -458,9 +458,9 @@ expect_true "permission-answer [/bin/bash]: the tracer counted the carrier (${PA
 expect_eq "permission-answer [/bin/bash]: the carrier answers in as many commands at 64 KB as at 16 KB" "$PA_NS" "$PA_NL"
 
 section "DEADLINE — a wall slowed past its own deadline answers before the platform's limit and says to run again"
-# fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh, hooks/canonical-sdlc-governing-skill.sh or
-# hooks/stop.sh, so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when
-# judged in time, so DL-1's refusal proves nothing (DL-0). The commit wall answers late, the other two refuse.
+# fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh,
+# so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time,
+# so DL-1's refusal proves nothing (DL-0). The commit wall answers late, the guard refuses.
 # The slow seam is an awk first on PATH whose every call made while the deadline is armed holds until it fires, at most
 # 2 s; a `sleep` first on PATH marks the deadline's sleeper (its operand is BIONIC_DEADLINE_S) armed, then fired.
 HT_SLOW="$SANDBOX/slow"; mkdir -p "$HT_SLOW"
@@ -477,15 +477,13 @@ ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_
   HT_SECS=$(( $(date +%s) - t0 ))
 }
 ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
-R_DLW="$(mk_repo dl-wall)"; R_DLG="$(mk_repo dl-guard)"; R_DLS="$(mk_repo dl-stop)"
-bound_marker "$R_DLS" "$SID" "$(plan_fixture --current 5 "$R_DLS/.bionic/docs/plans/epic-01-demo/wave-01-s.plan.md" wave)"
+R_DLW="$(mk_repo dl-wall)"; R_DLG="$(mk_repo dl-guard)"
 DL_PLAN_SRC="$(plan_fixture --current 3 "$SANDBOX/dl-plan/plans/epic-01-demo/wave-02-g.plan.md" task)"
 jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",tool_name:"Bash",
   tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
 jq -nc --arg s "$SID" --arg d "$R_DLG" --rawfile c "$DL_PLAN_SRC" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",
   tool_name:"Write",tool_input:{file_path:"\($d)/.bionic/docs/plans/epic-01-demo/wave-02-g.plan.md",content:$c}}' > "$SANDBOX/in/dl-guard.json"
-jq -nc --arg s "$SID" --arg d "$R_DLS" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/dl-stop.json"
-dl_said() {  # <hook> -> 0 when the slowed hook answered as its kind does: the commit wall late, the others refused
+dl_said() {  # <hook> -> 0 when the slowed hook answered as its kind does: the commit wall late, the guard refused
   case "$1" in
     bash-walls.sh) [ "$HT_RC" = 0 ] && [ -z "$(dl_late_out)" ] ;;
     *) [ "$HT_RC" = 2 ] ;;
@@ -505,11 +503,9 @@ while read -r dl_key dl_hook dl_repo; do
   expect_contains "DL-1 …and to do it again" "again" "$HT_ERR"
   DL_LIMIT="$(ht_limit "$dl_hook")"
   expect_true "DL-1 …inside the ${DL_LIMIT:-?} s the platform allows it (took ${HT_SECS} s)" test "$HT_SECS" -lt "${DL_LIMIT:-0}"
-  rm -f "$dl_repo"/.bionic/tmp/stop-late-*
 done <<DL_EOF
 wall bash-walls.sh $R_DLW
 guard canonical-sdlc-governing-skill.sh $R_DLG
-stop stop.sh $R_DLS
 DL_EOF
 # fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is cut (DL-2);
 # the arm skips any id that starts like the close's, so a near form is not cut (DL-3). DL-1 is the host-shaped twin.
@@ -563,27 +559,22 @@ ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-push.json" "$R_DLL"
 expect_eq "DL-6 a refusal by the same wall, judged in time: exit 2" "2" "$HT_RC"
 expect_contains "DL-6 …which expect_late reads as no late hook" "exit 2, not 0" "$(_tf_late_why "$HT_RC" "$HT_ERR" "$(dl_hands)")"
 
-section "TURN-END — a turn end refused for time alone is refused once, then admitted unjudged with a hand line"
-# fails-when: the count's reset after the admit is removed, so the third slow stop is admitted (TE-3); the admit arm is
-# removed, so every slow stop is refused and the turn never ends (TE-2); a stop judged in time leaves the count, so the
-# next slow one is admitted unrefused (TE-5).
+section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
+# fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
+# deadline is not armed, so a slowed end writes no line.
 R_TE="$(mk_repo turn-end)"
 bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
-te_hands() { /usr/bin/grep -rh 'ev=hand|what=turn-end-unjudged' "$R_TE/.bionic" 2>/dev/null | /usr/bin/grep -c .; }
+te_hands() { /usr/bin/grep -rh 'ev=hand|' "$R_TE/.bionic" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
 te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
-te_stop slow
-expect_eq "TE-1 the first slow turn end is refused for time" "2 1" "$HT_RC $(printf '%s' "$HT_ERR" | /usr/bin/grep -c 'ran out of time')"
-expect_eq "TE-1 …and no hand line is written" "0" "$(te_hands)"
-te_stop slow
-expect_eq "TE-2 the second slow turn end in a row is admitted" "0" "$HT_RC"
-expect_eq "TE-2 …with one hand line that says it went unjudged" "1" "$(te_hands)"
-te_stop slow
-expect_eq "TE-3 the count starts again: the third is refused" "2" "$HT_RC"
+TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
+for n in 1 2 3; do
+  te_stop slow; te_want="${te_want:+$te_want }what=turn-end-unjudged deadline=1"
+  expect_eq "TE-$n slow end $n in a row: exit 0, silent, one hand line more and none a refusal's" "0|||$te_want" \
+    "$HT_RC|$HT_OUT|$HT_ERR|$(te_hands)"
+  expect_true "TE-$n …inside the ${TE_LIMIT:-?} s the platform allows (took ${HT_SECS} s)" test "$HT_SECS" -lt "${TE_LIMIT:-0}"
+done
 te_stop
-expect_eq "TE-4 a turn end judged in time passes" "0" "$HT_RC"
-te_stop slow
-expect_eq "TE-5 …and resets the count, so the next slow one is refused, not admitted" "2" "$HT_RC"
-expect_eq "TE-5 …with still one hand line" "1" "$(te_hands)"
+expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
 
 finish
