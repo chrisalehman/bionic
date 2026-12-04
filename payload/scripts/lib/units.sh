@@ -2194,8 +2194,8 @@ _units_born_firsts_made() {
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'
 }
 
-# units_unborn <plan> -> `<id>\t<why>` per row the kept approved text lacks (`owed_plan_rows`) with no born event, plan
-# order, <why> its newest unborn event's or empty; nothing while no approved text stands. 2 a failed fold.
+# units_unborn <plan> -> `<id>\t<why>` per row the approved text lacks (`owed_plan_rows`) with no born event, plan order,
+# <why> its newest unborn event's or empty; nothing before the plan's approval. 2 a failed fold.
 units_unborn() {
   local plan="${1:-}" o added born why=""
   bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)" || return 0

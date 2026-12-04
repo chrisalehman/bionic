@@ -26,6 +26,7 @@
 #              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
 #   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
 #              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
+#   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its card draws each row's depends cell and the chain.
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
 #              size-net read the text the plan's approval kept, so an edit after it moves neither.
@@ -369,6 +370,16 @@ expect_contains "…and a declared cap beside it" "peak width     2 · room for 
 wdc "$(wdt '')"
 expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
+
+section "UNAPPROVED"
+UAP="$R/.bionic/docs/plans/epic-01-demo/wave-12-ua.plan.md"; UAL="$R/.bionic/docs/record/wave-12-ua/run.log"; mkdir -p "${UAL%/*}"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step2|by=f|said=yes' 0 'step|n=3' 1 > "$UAL"
+page 15 'fix-forecast: 1' < /dev/null > "$UAP"
+( cd "$R" && HOME="$HOME_DIR" . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/owed.sh" && owed_approved_keep "$UAP" ) || echo "plan-page: the Step-2 text of $UAP was not kept"
+wdt '· waits-run: it reads the verdicts ' > "$UAP"
+UAC="$(cd "$R" && HOME="$HOME_DIR" BIONIC_GATE_DIR="$HOME_DIR/g" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=5 BIONIC_PROBE_BUSY_CORES_5M=5 CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$UAP" 2>&1)"
+expect_contains "a plan at Step 3 whose kept text is Step 2's: the card draws the chain through its rows" "longest chain  T1 → T2 → T3 · 180 min" "$UAC"
+expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 == "T3" && NF > 4 { print $(NF - 1) }')"
 
 section "RULE"
 RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$R/.bionic/docs/record/wave-11-rl/run.log"; mkdir -p "${RLL%/*}"
