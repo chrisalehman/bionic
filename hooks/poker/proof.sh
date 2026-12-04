@@ -316,9 +316,8 @@ whole_run_at_head() {
       fi
       AP_AT="$(owed_now 2>/dev/null)" || AP_AT=""
     elif [ -n "$AP_ST" ]; then
-      # The act and its scope are the open round's, as standing give or standing lift put it, and so is its instant.
       if ! AP_ASKED="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; then
-        die "REFUSED — no ask of $AP_NAME is open: a standing approval, or its lift, is recorded only as the person's reply to the ask standing give or standing lift puts; nothing was appended."
+        die "REFUSED — no ask of $AP_NAME is open: put it with standing give or standing lift; nothing was appended."
         exit 1
       fi
       IFS=$'\t' read -r AP_ST AP_SCOPE AP_AFTER <<< "$AP_ASKED"
@@ -351,13 +350,12 @@ whole_run_at_head() {
     fi
     # Every approval is held to `user_said` once, after the instant of its ask, so no agent or program-sent prompt
     # records one and a short word typed before the question is not an answer to it. Asked last, so a reply refused
-    # for its shape or its name is refused for that. A decision's approval is its ruling too: its ask is the put. A
-    # standing approval declares a rule, so any words typed before its ask are refused, however many.
+    # for its shape or its name is refused for that. A decision's approval is its ruling too: its ask is the put.
     AP_D=""; AP_WHEN=--since
     [ -n "$AP_ST" ] || { AP_AFTER=""; AP_WHEN=--after; }
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
     if [ -n "$AP_ST" ]; then
-      AP_ACT="a standing approval"; [ "$AP_ST" = give ] || AP_ACT="lifting a standing approval"
+      AP_ACT="a standing approval"
     elif [ -n "$AP_D" ]; then
       AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
     elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
@@ -411,10 +409,6 @@ whole_run_at_head() {
         exit 0 ;;
     esac
     poker_owed_close "$PV_REPO" "approve:$AP_NAME" "approve"
-    case "$AP_ST" in
-      give) say "approve — $AP_NAME stands, given by $AP_WHO: every ask of $AP_SCOPE until it is lifted or the run ends; appended to the run's log of $PV_PLAN."; exit 0 ;;
-      lift) say "approve — $AP_NAME is lifted by $AP_WHO: every ask of $AP_SCOPE is put to the person again; appended to the run's log of $PV_PLAN."; exit 0 ;;
-    esac
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
     case "$AP_RC" in
       -) : ;;
@@ -497,37 +491,33 @@ whole_run_at_head() {
     exit 0
   }
 
-  # standing: the ask whose reply is a standing approval, lib/owed.sh's register. give puts approve:standing.<n>, <n>
-  # past every one the run has asked, its prompt stating the scope; a scope meeting an act OWED_NEVER_COVERED holds is
-  # refused before any ask. lift <n> puts that key's next round while it stands. approve standing.<n> records the reply.
   poker_verb_standing() {
     local key n scope act prompt
     plan_verb_open standing
     if [ "$SG_ACT" = give ]; then
       scope="$SG_ARG"; key="$(owed_scope_key "$scope")" || exit 2
       if act="$(owed_never_covered "$key")"; then
-        die "REFUSED — the scope $scope reaches $act, which is put to the person whatever stands; no ask was opened."
+        die "REFUSED — $scope reaches $act, which is always put to the person; no ask was opened."
         exit 1
       fi
       n="$({ owed_standing "$PV_PLAN" all; owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO"; } 2>/dev/null \
         | awk -F'\t' '{ v = $1; sub(/^.*standing\./, "", v); if (v + 0 > m) m = v + 0 } END { print m + 1 }')"
-      prompt="Give standing approval standing.$n of $scope? Until you lift it or the run ends, an ask of $scope is answered by it and not put to you; the release, a step's card, a merge, a push, a tag, a rewrite of history and a move of the judge are put to you whatever stands. Reply in your own words."
+      prompt="Give standing approval standing.$n? Until you lift it or the run ends, it answers every ask of $scope."
     else
       n="$SG_ARG"
       scope="$(owed_standing "$PV_PLAN" 2>/dev/null | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
       if [ -z "$scope" ]; then
-        die "REFUSED — standing.$n is no standing approval of the run of $PV_PLAN; no ask was opened. Fix: name one that stands."
+        die "REFUSED — standing.$n does not stand in this run; no ask was opened."
         exit 1
       fi
-      prompt="Lift standing approval standing.$n of $scope? An ask of $scope is then put to you again. Reply in your own words."
+      prompt="Lift standing approval standing.$n? Every ask of $scope is put to you again."
     fi
-    if ! OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$(owed_standing_title "$SG_ACT" "$n" "$scope")" "$prompt" \
+    if ! OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" "$prompt" \
         || ! owed_standing_asked "$n" "$PV_PLAN" "$PV_REPO" >/dev/null 2>&1; then
-      die "REFUSED — the ask of standing.$n could not be opened in the run's log of $PV_PLAN; nothing was asked. run again: session-poker.sh standing $SG_ACT $SG_ARG"
+      die "REFUSED — the run's log took no ask of standing.$n. run again: session-poker.sh standing $SG_ACT $SG_ARG"
       exit 2
     fi
-    say "standing — standing.$n asked: put this to the person, and record their reply with session-poker.sh approve standing.$n '<their words>':"
-    say "$prompt"
+    say "standing — put to the person: $prompt Their reply: session-poker.sh approve standing.$n '<their words>'"
     exit 0
   }
 

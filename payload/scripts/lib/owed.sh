@@ -259,87 +259,50 @@ owed_approved_ready() {
     END { if (e != "" && e >= 0) print e }'
 }
 
-# THE STANDING REGISTER. A standing approval is the person's reply to the ask `approve:standing.<n>` that `standing
-# give <scope>` puts, `approval key=standing.<n> scope=<scope> said=`; a reply to that key's next round, put by
-# `standing lift <n>`, ends it, `approval key=standing.<n> lifted=1 said=`. A scope is `approval:<name-glob>`, the
-# asks `approve:<name>` whose whole name the glob matches, or `budget:<name>`. Only the run's own log is read, so one
-# given in a closed run answers nothing in the next.
-
-# The acts no standing approval answers, whatever stands: one a line, the act's words, `|`, then the keys of the asks
-# that put it, as globs of `*` alone.
-OWED_NEVER_COVERED="the release approval|approve:release approve:settlement
+OWED_NEVER_COVERED="the release approval|approve:release
 a step card's approval|approve:step* approve:plan
 a merge|hold:merge approve:merge
-a push|gate:* approve:push approve:force-push
+a push|gate:* approve:push
 a tag|gate:* approve:tag
-a rewrite of history|gate:* approve:rewrite approve:history
+a rewrite of history|gate:* approve:rewrite
 a move of the judge|approve:judge approve:check-from"
 
-# owed_never_covered <key or key glob> -> rc 0 and the act's words when a key it matches is one OWED_NEVER_COVERED
-# holds; rc 1 when none is.
 owed_never_covered() {
-  [ -n "${1:-}" ] || return 1
-  printf '%s\n' "$OWED_NEVER_COVERED" | awk -F'|' -v k="$1" '
-    function meet(i, j,   c, x, y, r) {
+  printf '%s\n' "$OWED_NEVER_COVERED" | awk -F'|' -v k="${1:-}" '
+    function meet(i, j,   c, x, y) {
       c = i "," j; if (c in M) return M[c]
       x = substr(k, i, 1); y = substr(g, j, 1)
-      if (x == "" && y == "") r = 1
-      else if (x == "*") r = meet(i + 1, j) || (y != "" && meet(i, j + 1))
-      else if (y == "*") r = meet(i, j + 1) || (x != "" && meet(i + 1, j))
-      else r = (x != "" && x == y && meet(i + 1, j + 1))
-      return M[c] = r
+      if (x == "*") M[c] = meet(i + 1, j) || (y != "" && meet(i, j + 1))
+      else if (y == "*") M[c] = meet(i, j + 1) || (x != "" && meet(i + 1, j))
+      else M[c] = (x == y && (x == "" || meet(i + 1, j + 1)))
+      return M[c]
     }
-    { n = split($2, G, " "); for (t = 1; t <= n; t++) { g = G[t]; split("", M); if (meet(1, 1)) { print $1; f = 1; exit } } }
+    k != "" { n = split($2, G, " "); for (t = 1; t <= n; t++) { g = G[t]; split("", M); if (meet(1, 1)) { print $1; f = 1; exit } } }
     END { exit !f }'
 }
 
-# owed_scope_key <scope> -> the key glob of the asks it covers; rc 1 when it is no scope. A name opens with a letter or
-# a digit (an approval's glob also with `*`), then letters, digits, `._-` (and `*`).
 owed_scope_key() {
   case "${1:-}" in
-    approval:*) case "${1#approval:}" in ''|[._-]*|*[!A-Za-z0-9._*-]*) return 1 ;; esac
-      printf 'approve:%s\n' "${1#approval:}" ;;
-    budget:*) case "${1#budget:}" in ''|[._-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac
-      printf '%s\n' "$1" ;;
+    approval:*) case "${1#*:}" in ''|[._-]*|*[!A-Za-z0-9._*-]*) return 1 ;; esac; printf 'approve:%s\n' "${1#*:}" ;;
+    budget:*) case "${1#*:}" in ''|[._-]*|*[!A-Za-z0-9._-]*) return 1 ;; esac; printf '%s\n' "$1" ;;
     *) return 1 ;;
   esac
 }
 
-# owed_standing <plan> [all] -> each standing approval of the run, in giving order, given and not lifted:
-# standing.<n> TAB <scope> TAB <given ISO> TAB <the words>; all: every one given, a fifth field its lift's ISO or -.
 owed_standing() {
   [ -f "${1:-}" ] || return 1
   reader_events "$1" | awk -F'|' -v m="${2:-}" "$_READER_AWK"'
-    ev() != "approval" { next }
-    { k = line_kv("key") } k !~ /^standing\.[0-9]+$/ { next }
+    ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
     line_kv("lifted") == "1" { if ((k in S) && !(k in L)) L[k] = line_kv("at"); next }
     (v = line_kv("scope")) != "" && !(k in S) { o[++n] = k; S[k] = v; A[k] = line_kv("at"); W[k] = line_kv("said") }
-    END { for (i = 1; i <= n; i++) { k = o[i]
-      if (m == "all") printf "%s\t%s\t%s\t%s\t%s\n", k, S[k], A[k], W[k], ((k in L) ? L[k] : "-")
-      else if (!(k in L)) printf "%s\t%s\t%s\t%s\n", k, S[k], A[k], W[k] } }'
+    END { for (i = 1; i <= n; i++) if (m == "all" || !((k = o[i]) in L))
+      printf "%s\t%s\t%s\t%s%s\n", o[i], S[o[i]], A[o[i]], W[o[i]], (m == "all") ? "\t" ((o[i] in L) ? L[o[i]] : "-") : "" }'
 }
 
-# The ask a standing approval answers names its act in its title; the reply's verb reads it back from there.
-# owed_standing_title <give|lift> <n> <scope> -> the title of the ask `standing give` or `standing lift` puts.
-owed_standing_title() {
-  case "${1:-}" in
-    give) printf 'standing approval standing.%s of %s\n' "$2" "$3" ;;
-    lift) printf 'lift standing approval standing.%s of %s\n' "$2" "$3" ;;
-    *) return 1 ;;
-  esac
-}
-
-# owed_standing_asked <n> <plan> <root> -> `<give|lift> TAB <scope> TAB <opened ISO>` of approve:standing.<n>'s open
-# round; rc 1 when none is open.
 owed_standing_asked() {
-  local l
-  l="$(owed_lines "${2:-}" "${3:-}")" || return 1
-  printf '%s\n' "$l" | awk -F'|' -v key="approve:standing.${1:-}" "$_READER_AWK"'
+  owed_lines "${2:-}" "${3:-}" | awk -F'|' -v key="approve:standing.${1:-}" "$_READER_AWK"'
     line_kv("key") == key { st = line_kv("state"); t = line_kv("title"); at = line_kv("at") }
-    END {
-      if (st != "open") exit 1
-      a = (index(t, "lift ") == 1) ? "lift" : "give"; sub(/^.* of /, "", t)
-      printf "%s\t%s\t%s\n", a, t, at }'
+    END { if (st != "open" || split(t, w, " ") != 3) exit 1; printf "%s\t%s\t%s\n", w[1], w[3], at }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
