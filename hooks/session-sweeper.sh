@@ -615,10 +615,8 @@ verdict_row() {  # <roster row>
 }
 
 # One line per name, `<name> TAB <contracts> TAB <latest row>`: every writer copies the contract
-# forward, so the latest row holds it. Contracts are distinct non-empty tool_use_ids. A dispatch the wall
-# refused is no agent: its `status=refused` row cancels the launch, so every row of that tool_use_id is
-# skipped (the file is read twice, the first pass collecting the refused ids), and a name only refused
-# launches carry is named by nothing.
+# forward, so the latest row holds it. Contracts are distinct non-empty tool_use_ids. A refused dispatch
+# is no agent: pass one finds its id, two skips it.
 latest_rows() {
   [ -f "$ROSTER_FILE" ] || return 0
   awk -v pfx="roster-state/${ROSTER_VERSION}|" -v sid="$SESSION_ID" '
