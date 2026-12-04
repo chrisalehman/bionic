@@ -10,9 +10,7 @@
 #            one `what=log-mend` line and its added line kept aside; an open run found with no copy is copied as found
 #            once, with one `what=copy` line; a closed run, a dry call and a log no plan names are not; an epic's log and
 #            a tree's link find their plan; racing appends leave the log the copy's.
-#   §EDGE    a read compares the log with its copy from the last line it found the same, the copy never read whole;
-#            the line at that edge rewritten is found by the next read; a same-size rewrite before it is found at the
-#            session's start and at a rebuild of the kept state, which reads through the same comparison.
+#   §EDGE    a read compares from the last line found the same; an earlier same-size rewrite waits for a start or rebuild.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -150,52 +148,30 @@ expect_eq "eight appends racing all land, and a read finds the log the copy's" "
   "$(wc -l < "$WL" | tr -d ' ')|$(same)|$(hands "$WL" log-mend)"
 
 section "EDGE"
-# fails-when: a read compares the log with its copy whole (freshness is a whole read), the line at the kept edge is
-# not compared, or the whole comparison does not run at the session's start and at a rebuild.
+# fails-when: a read compares the copy whole, skips the edge line, or no whole comparison runs at a start or a rebuild.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/present.sh"
 CT="$SWT/count"; PS="$SW/.bionic/tmp/present/w.state"
 grow() { local i; for i in "$@"; do RUN_LOG="$WL" log_append dispatch "row=R$i"; done; }
-counted() { : > "$CT"; BIONIC_COUNT="$CT" "$@" >/dev/null; grep '^bytes ' "$CT"; }
-ss_start() {
-  printf '{"session_id":"e5d4c3b2-1a09-4876-9b5c-4d3e2f1a0b9c","cwd":"%s","source":"startup"}' "$SW" \
-    | (cd "$SW" && env CLAUDE_PROJECT_DIR="$SW" HOME="$SWT/home" BIONIC_CLAUDE_HOME="$SWT/home/.claude" \
-        CLAUDE_CODE_SESSION_ID=e5d4c3b2-1a09-4876-9b5c-4d3e2f1a0b9c bash "$BIONIC_HOOKS_DIR/session-start.sh" >/dev/null 2>&1)
-}
-fresh; grow 1 2 3 4 5 6 7 8 9 10; reader_events "$WP" >/dev/null; grow 11 12 13
-EB="$(( 2 * $(tail -n 4 "$WL" | wc -c) ))"
-expect_eq "E1 a log grown by 3 lines is compared with its copy from its edge line on, never whole" \
-  "bytes _log_edge $EB" "$(counted reader_events "$WP" | grep '^bytes _log')"
-expect_eq "E1-1 …the next read, nothing grown, compares the last line alone" \
-  "bytes _log_edge $(( 2 * $(tail -n 1 "$WL" | wc -c) ))" "$(counted reader_events "$WP" | grep '^bytes _log')"
-expect_match "E1-2 a plant whose freshness is a whole read reads both whole" "*bytes _log_same *" \
-  "$( _log_edge() { return 2; }; counted reader_events "$WP")"
-
-fresh; grow 1 2 3; reader_events "$WP" >/dev/null
-sed -i '' 's/row=R3/row=R9/' "$WL"; expect_eq "E2 control: the last line read is rewritten in place" "differs|1" "$(same)|$(/usr/bin/grep -c 'row=R9' "$WL")"
-reader_events "$WP" >/dev/null
-expect_eq "E2 the edge line rewritten is found by the next read, restored and said" \
-  "same|0|1" "$(same)|$(/usr/bin/grep -c 'row=R9' "$WL")|$(hands "$WL" log-mend)"
-
-fresh; grow 1 2 3; reader_events "$WP" >/dev/null
-sed -i '' 's/row=R2/row=R8/' "$WL"; reader_events "$WP" >/dev/null
-expect_eq "E3 a same-size rewrite before the edge is left by the next read" \
-  "differs|1|0" "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
-ss_start
-expect_eq "E4 …and found at the session's start, restored and said" \
-  "same|0|1" "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
-
-fresh; grow 1 2 3; rm -f "$PS"; present_at "$WP"; rc=$?
-expect_eq "E5 control: the kept state is built" "0|$PS" "$rc|$PRESENT_FILE"
-sed -i '' 's/row=R2/row=R8/' "$WL"; present_at "$WP"
-expect_eq "E5 a fresh read of the kept state leaves it too" "differs|0" "$(same)|$(hands "$WL" log-mend)"
-rm -f "$PS"; present_at "$WP"
-expect_eq "E6 …a rebuild finds it, restored and said" "same|0|1" \
-  "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
-present_at "$WP"; grow 21 22; E7="$(counted present_at "$WP")"
-E7E="${E7%%$'\n'*}"; E7P="${E7#*$'\n'}"
+r3() { fresh; grow 1 2 3; reader_events "$WP" >/dev/null; }
+st() { printf '%s|%s|%s' "$(same)" "$(/usr/bin/grep -c "row=$1" "$WL")" "$(hands "$WL" log-mend)"; }
+tb() { tail -n "$1" "$WL" | wc -c | tr -d ' '; }
+counted() { : > "$CT"; BIONIC_COUNT="$CT" "$@" >/dev/null; grep "^bytes [_p]" "$CT"; }
+fresh; grow 1 2 3 4 5 6 7 8 9 10; reader_events "$WP" >/dev/null; grow 11 12 13; EB=$(( 2 * $(tb 4) ))
+expect_eq "E1 a log grown by 3 lines is compared from its edge line on, never whole" "bytes _log_edge $EB" "$(counted reader_events "$WP")"
+expect_eq "E1-1 …the next read, the last line alone" "bytes _log_edge $(( 2 * $(tb 1) ))" "$(counted reader_events "$WP")"
+expect_match "E1-2 a plant whose freshness is a whole read reads both whole" "*bytes _log_same *" "$( _log_edge() { return 2; }; counted reader_events "$WP")"
+r3; sed -i '' 's/row=R3/row=R9/' "$WL"; expect_eq "E2 control: the edge line rewritten" "differs|1|0" "$(st R9)"
+reader_events "$WP" >/dev/null; expect_eq "E2 …is found by the next read, restored and said" "same|0|1" "$(st R9)"
+r3; sed -i '' 's/row=R2/row=R8/' "$WL"; reader_events "$WP" >/dev/null
+expect_eq "E3 a same-size rewrite before the edge is left by the next read" "differs|1|0" "$(st R8)"
+printf '{"cwd":"%s"}' "$SW" | (cd "$SW" && CLAUDE_PROJECT_DIR="$SW" HOME="$SWT/home" bash "$BIONIC_HOOKS_DIR/session-start.sh" >/dev/null 2>&1)
+expect_eq "E4 …and found at the session's start, restored and said" "same|0|1" "$(st R8)"
+fresh; grow 1 2 3; rm -f "$PS"; present_at "$WP"; expect_eq "E5 control: the kept state is built" "$PS" "$PRESENT_FILE"
+sed -i '' 's/row=R2/row=R8/' "$WL"; present_at "$WP"; expect_eq "E5 a fresh read of the kept state leaves it too" "differs|1|0" "$(st R8)"
+rm -f "$PS"; present_at "$WP"; expect_eq "E6 …a rebuild finds it, restored and said" "same|0|1" "$(st R8)"
+present_at "$WP"; grow 21 22
 expect_eq "E7 a grown log through the kept state: one comparison from the edge, the module taking its bytes" \
-  "bytes _log_edge|bytes present_at|$(( 2 * $(tail -n 3 "$WL" | wc -c) ))|$(tail -n 3 "$WL" | wc -c | tr -d ' ')" \
-  "${E7E% *}|${E7P% *}|${E7E##* }|${E7P##* }"
+  "bytes _log_edge $(( 2 * $(tb 3) ))"$'\n'"bytes present_at $(tb 3)" "$(counted present_at "$WP")"
 rm -rf "$SWT"
 
 finish

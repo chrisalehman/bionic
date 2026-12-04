@@ -65,7 +65,6 @@ SOURCE="$(pfield .source)"
 [ -d "$BIONIC_ROOT/.bionic" ] && [ ! -L "$BIONIC_ROOT/.bionic" ] || exit 0
 TMP="$BIONIC_ROOT/.bionic/tmp"
 
-# Each run's log against its copy, whole, once a session; a read compares only from its edge.
 ! bionic_need log.sh log_mend_all || log_mend_all "$BIONIC_ROOT" >/dev/null 2>&1
 
 # The load record, .bionic/tmp/loaded-<sid>.state, when the CLI launched this: root=, commit= (a

@@ -1,8 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/present.sh — a run's facts kept in <.bionic>/tmp/present/<record>.state, so a read folds only
 # the log's new lines: trusted while the log is the kept offset long with the kept edge line there; grown, the bytes
-# from that edge on are folded over the kept facts; else rebuilt from reader_events. A read reads the bytes log_mend
-# compared at the copy's edge; a rebuild compares them whole.
+# from that edge on are folded over the kept facts; else rebuilt from reader_events.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts

@@ -5,8 +5,8 @@
 #       run/v1|ev=<event type>|<key>=<value>|…|at=<UTC seconds>
 #
 # Fields are read by name, never by place. `ev=` and `at=` are set here, so a caller's field named either
-# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock for
-# the asks library, whose ask instants honour a suite's fixed clock; every other event keeps this clock.
+# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock
+# for the asks library, which honours a suite's fixed clock.
 # LOG_TYPES is the closed list of event types; a type outside it is refused.
 #
 # EXITS. 0 appended; 2 refused with the file untouched; 1 the write failed. The write is one write(2) of a
@@ -17,9 +17,8 @@
 # run's first line makes its copy; an open run found with none is copied as found, with one `hand` line `what=copy`,
 # except under a dry call (BIONIC_DRY_STEP); a log no plan names takes its line alone.
 #
-# THE EDGE. A read compares the log with its copy from the last line it found the same, so it costs the lines added
-# since. The whole comparison runs at a rebuild (lib/present.sh) and the session's start (`log_mend_all`): a same-size
-# rewrite before the edge is found there, not by the next command.
+# THE EDGE. A read compares from `<copy>.edge`, the last line found the same; with no edge, at a rebuild
+# (LOG_WHOLE) and at the session's start (`log_mend_all`) it compares whole.
 #
 # bash 3.2 (ADR-001).
 
@@ -103,7 +102,6 @@ log_copy_take() {
   log="$_LC_LOG" copy="$_LC_COPY"
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
   plan="$(_seal_canon "$plan")"
-  rm -f "$copy.edge"
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$log" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${copy%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
   bionic_new "$_LC_HOME/.new" && { [ ! -f "$log" ] || cat "$log"; } >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$copy" || { rm -f "$BIONIC_NEW"; return 1; }
@@ -132,8 +130,7 @@ _log_copy_put() {
 }
 _log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in bytes
 
-# _log_same <copy> <log> -> 0 when both hold the same bytes, the copy's edge then kept at its last line; 1 not. Read
-# whole with builtins; a NUL in either reads as a difference, since the read stops there.
+# _log_same <copy> <log> -> 0 the same bytes, read whole (a NUL reads as a difference); the edge then kept.
 _log_same() {
   local a b
   [ -f "$1" ] && [ -f "$2" ] || return 1
@@ -143,9 +140,6 @@ _log_same() {
   _log_edge_of "$a" 0; { printf '%s\n' "$_LE" >| "$1.edge"; } 2>/dev/null || :
 }
 
-# _log_edge <log> <copy> -> 0 the same from the edge on, the edge moved to their last line, LOG_EDGE_TEXT the log's
-# bytes from LOG_EDGE_AT; 1 they differ; 2 no edge stands. `<copy>.edge` is one line, the byte offset where the last
-# line found the same starts; one `tail` reads both from it. A NUL the shell drops waits for a whole comparison.
 _log_edge() {
   local q t a b h1="==> $1 <==" h2=$'\n'"==> $2 <=="$'\n'
   LOG_EDGE_TEXT="" LOG_EDGE_AT=""
@@ -161,12 +155,12 @@ _log_edge() {
   [ "$_LE" = "$q" ] || { printf '%s\n' "$_LE" >| "$2.edge"; } 2>/dev/null || :
   LOG_EDGE_TEXT="$a" LOG_EDGE_AT="$q"
 }
-_log_edge_of() {  # <text> <its offset in the file> -> _LE, the offset where the text's last line starts
+_log_edge_of() {
   local LC_ALL=C b="${1%$'\n'}" c
   c="${b%$'\n'*}"
   if [ "$c" = "$b" ]; then _LE="$2"; else _LE=$(($2 + ${#c} + 1)); fi
 }
-_log_from() { local LC_ALL=C; _LF="${1:$2}"; }  # <text> <bytes> -> _LF, the text past its first <bytes> bytes
+_log_from() { local LC_ALL=C; _LF="${1:$2}"; }
 
 log_count_bytes() {
   local t
@@ -175,9 +169,8 @@ log_count_bytes() {
   { _log_bytes "$t"; printf 'bytes %s %s\n' "$1" "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
 }
 
-# log_mend <log> -> 0, LOG_READ the file its reader reads. Compared with its copy from the kept edge (`_log_edge`), or
-# whole when no edge is kept or LOG_WHOLE is set. A log that is not its copy byte for byte is made the copy again under
-# the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
+# log_mend <log> -> 0, LOG_READ the file its reader reads. A log that is not its copy byte for byte is made the copy
+# again under the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
 # `what=log-mend added=<n> missing=<n>` hand line is written. While it cannot be mended LOG_READ is the copy.
 log_mend() {
   local log copy tmp="" plan="" n=0 t live="" out="" l src=/dev/null rc=2
@@ -251,7 +244,6 @@ log_copy_drop() {
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 
-# log_mend_all <dir> -> 0; every log with a copy in <dir>'s home is compared with it whole and mended.
 log_mend_all() {
   local c f l k
   c="$(git_common_dir "${1:-.}")" || return 0
@@ -264,7 +256,7 @@ log_mend_all() {
 }
 
 # _log_moved -> inside a held command (lib/proof.sh `_proof_facts_held`) every key line is removed, so the next
-# ask sums the log again. Counted (`append`) when BIONIC_COUNT names a file.
+# ask sums the log again.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   # A hold is trusted exactly as lib/proof.sh `_proof_held_dir` trusts it: this user's directory, no link,
@@ -298,7 +290,7 @@ _log_plan() {
   return 1
 }
 
-_log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh, beside this file, is loaded
+_log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh is loaded
 
 # _log_open <plan> -> 0 when a fresh fold reads the run open at a step 0 to 9 (lib/run.sh `run_open`'s rule).
 _log_open() {
