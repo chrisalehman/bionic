@@ -2,7 +2,7 @@
 # hooks/watch.sh — the watcher: the tick's pass looped with no model, waking it only by exit code.
 # Started async (asyncRewake) on Stop, StopFailure, SessionStart and SubagentStop, with WATCH_LIFE_MAX
 # as its timeout. Exit 2 wakes the model with stderr as its message; nothing else it prints is shown.
-# One a session: the record is the lock (watch_claim).
+# One a session: the record is the lock (watch_claim). A Stop stamps its end before the claim.
 #
 # Each loop: the record still mine and the conversation still this process's, then one
 # `session-poker.sh tick --watch` pass, then by its code:
@@ -51,7 +51,8 @@ fi
 W_POKER="$(cd "$_bl_dir" 2>/dev/null && pwd -P)/session-poker.sh"
 W_DOCTOR="$BIONIC_LIB/../doctor.sh"
 
-W_SID="$(printf '%s' "$BIONIC_INPUT" | jq -r '.session_id // empty' 2>/dev/null)"
+W_SID="$(printf '%s' "$BIONIC_INPUT" | jq -r '[.hook_event_name // "", .session_id // ""] | @tsv' 2>/dev/null)"
+W_EV="${W_SID%%$'\t'*}"; W_SID="${W_SID#*$'\t'}"
 case "$W_SID" in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
 W_CWD="$(printf '%s' "$BIONIC_INPUT" | jq -r '.cwd // empty' 2>/dev/null)"
 [ -n "$W_CWD" ] || W_CWD="${CLAUDE_PROJECT_DIR:-$PWD}"
@@ -64,9 +65,10 @@ W_ROOT="$(cd "$W_ROOT" 2>/dev/null && pwd -P)" || exit 0
 engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ] || exit 0
 [ -d "$W_ROOT/.bionic/tmp" ] && [ ! -L "$W_ROOT/.bionic/tmp" ] || exit 0
 
+W_BORN="$(date +%s)"
+[ "$W_EV" != Stop ] || watch_turn_end "$W_ROOT" "$W_SID" "$W_BORN"
 watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
 
-W_BORN="$(date +%s)"
 if [ -f "$_bl_dir/watch-witness.sh" ]; then
   nohup bash "$_bl_dir/watch-witness.sh" "$BIONIC_LIB" "$W_ROOT" "$W_SID" "$$" "$W_BORN" </dev/null >/dev/null 2>&1 &
 fi
@@ -74,7 +76,6 @@ sleep 2 </dev/null >/dev/null 2>&1 &
 W_FLOOR=$!
 W_SPAN="${BIONIC_WATCH_DEADLINE:-$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN ))}"
 case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) ;; esac
-# After `/clear` this CLI process holds another conversation, which its own watcher serves.
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
 W_SLEEP=""; W_WAIT=""; W_PASS=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
@@ -143,7 +144,6 @@ while :; do
     "$WATCH_RC_WAKE")
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
       if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" 2>/dev/null; then
-        # The restart this wake keys counts as told.
         case " $W_KEYS " in
           *" restart: "*)
             W_KEY="$(w_restart)"

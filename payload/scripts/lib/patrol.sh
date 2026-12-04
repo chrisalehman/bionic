@@ -436,7 +436,6 @@ WATCH_RC_QUIET=0
 WATCH_RC_REFUSED=1
 WATCH_RC_WAKE=2
 WATCH_RC_REST=3
-# The wake line's ceiling.
 WATCH_LINE_MAX=120
 # `watch-interval:`, never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
@@ -648,12 +647,22 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
+# watch_turn_end <root> <sid> <epoch> -> watch-<sid>.ended, apart from the record.
+watch_turn_end() {
+  local f
+  f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
+  case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
+  _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
+}
+
 # watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each key stamped, if one is new or past its gap (the interval
-# doubled per wake, to WATCH_GAP_MAX); rc 1 inside. A key not given leaves.
+# doubled per wake, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end. A key not given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n' ks=()
+  local k o oa on at n g now f e=0 keep="" stamp="" rc=1 nl=$'\n' ks=()
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
+  f="$(watch_record_path "$1" "$2")"; { read -r e < "${f%.state}.ended"; } 2>/dev/null
+  case "$e" in ''|*[!0-9]*) e=0 ;; esac
   now="$(date +%s)"; read -ra ks <<< "${4:-}"
   for k in ${ks[@]+"${ks[@]}"}; do
     at=-; n=0
@@ -664,7 +673,7 @@ EOF
       g="$5"; o="$n"
       while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
       [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
-      [ "$now" -lt $(( at + g )) ] || rc=0 ;;
+      [ "$e" -gt "$at" ] || [ "$now" -lt $(( at + g )) ] || rc=0 ;;
     esac
     keep="$keep${keep:+$nl}$k $at $n"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
   done
