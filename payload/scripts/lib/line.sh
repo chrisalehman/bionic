@@ -124,6 +124,26 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
   line_event "$plan" hand "what=$what" "$@" "why=$w"
 }
 
+line_unjudged() {  # <plan> <tree> [<accepted>] -> unjudged, unbypassed commits in <accepted>..HEAD
+  local plan="${1:-}" acc="${3:-}" rec out c
+  rec="$(line_record "$plan")" || return 0
+  out="$(line_lines "$rec" | awk -F'|' "$_LINE_FIELDS_AWK"'
+    line_ev() != "hand" { next }
+    line_kv("what") == "commit-unjudged" && (c = line_kv("commit")) != "" { if (!(c in s)) o[++n] = c; s[c] = 1 }
+    line_kv("what") == "bypass" { a = line_kv("act"); for (i = 1; i <= n; i++) if (index(a, o[i])) s[o[i]] = 0 }
+    END { for (i = 1; i <= n; i++) if (s[o[i]]) print o[i] }' 2>/dev/null)"
+  [ -n "$out" ] || return 0
+  [ -n "$acc" ] || acc="$(line_head "$plan" 2>/dev/null)" || acc=""
+  for c in $out; do
+    git -C "$2" merge-base --is-ancestor "$c" HEAD 2>/dev/null || continue
+    [ -n "$acc" ] && git -C "$2" merge-base --is-ancestor "$c" "$acc" 2>/dev/null && continue
+    printf '%s\n' "$c"
+  done
+}
+line_unjudged_fix() {
+  printf "commit its work again through the wall (git reset --soft %s^, then commit), or by a person: session-poker.sh bypass 'unjudged commit %s' --why '<reason>'" "$1" "$1"
+}
+
 # THE MERGE, read against refs/remotes/origin/<integration>, else the local branch. A head the branch reaches is
 # merged; a squash or rebase leaves it unreachable, so the host is asked of the recorded request.
 #   line_merge_seen <plan> <root> [--fetch] -> `<verdict> TAB <commit|-> TAB <branch read> TAB <detail>`, and
@@ -939,7 +959,7 @@ _line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <w
     return 2
   fi
   _wt_release_check "$3" "$1" "$5" "${LINE_NUMBERS:-$6}" "$7" "$8" "$9" "$4" || return 2
-  _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}"
+  _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}" _LINE_OVER="$WT_CHECK_OUT"
 }
 
 # <row> is the top of the drainer's batch (_LINE_BATCH), else alone: the branch moves once, to the top, and each row
@@ -1012,6 +1032,7 @@ EOF
     _wt_refuse "publish-failed row=${row} branch=${branch} candidate=${cand} checkout=${co:-<none>} — the fast-forward did not go through and nothing is published; say ready again"
     return 2
   fi
+  _wt_overruns "$root" "$plan" "$row" within "${_LINE_OVER:-}"
   # 8. The `published` event. A hand landing names the release base that judged it and the check's files it changes.
   if [ "$LINE_KIND" = hand ] && [ -n "${WT_CHECK_JUDGE:-}" ]; then
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
@@ -1326,6 +1347,8 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
     _wt_refuse_bionic "$wt" "$branch" "$onto" "${c%% *}" "${c#* }" "$(_wt_bionic_kind "$root" "$acc")"
     return 1
   fi
+  c="$(line_unjudged "$plan" "$wt" "$acc")"; c="${c%%$'\n'*}"
+  [ -z "$c" ] || { _wt_refuse "unjudged row=${row} — unjudged commit ${c} is in the range: no wall admitted it. $(line_unjudged_fix "$c")"; return 2; }
   # The asking session's roster first (it holds a row adopted after a clear), then the spawning session's.
   bionic_need roster.sh roster_path
   for lsid in "$sid" "$LINE_RUN_BY"; do
@@ -1427,7 +1450,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
   lk="$(_line_drain_lock "$rec")"; _LINE_DRAIN_SELF="${2:-}"; _LINE_DRAIN_PLAN="$plan"
-  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""; _LINE_JUDGED=""
+  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_DRAIN_HELD=""; _LINE_CHECKED=""; _LINE_NOMERGE=""; _LINE_SAID=""; LINE_BATCH_ID=""; _LINE_JUDGED=""; _LINE_OVER=""
   trap 'set -- "$?"; _line_carry_end; _line_drain_drop "rc$1"' EXIT
   trap 'exit 143' TERM
   _line_me

@@ -1524,8 +1524,12 @@ DSP_READINGS
           die "REFUSED — unplanned-runs: ${FR_M:-(unread)} is no budget to count against; run again: regression-run --unplanned once it reads a whole number. Nothing was run."
           exit 1 ;;
       esac
-      if [ "$FR_N" -ge "$FR_M" ]; then
-        die "REFUSED — the plan's budget of unplanned whole runs is $FR_M, and $FR_N ran; past it the person rules: put it with decisions put D<n> '<title>', and on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
+      FR_A=0; [ "$FR_N" -lt "$FR_M" ] || { bionic_need plan-read.sh budget_rule && read -r _ FR_A _ <<< "$(budget_rule "$PV_PLAN" runs 2>/dev/null)"; }
+      case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
+      if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
+        FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
+        proof_owed open budget:runs "budget: runs" "$FR_PAST: the person rules"
+        die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
         exit 1
       fi
       FR_N=$((FR_N + 1))
@@ -1767,6 +1771,8 @@ DSP_READINGS
               "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} \
               ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
+    elif [ -n "$FR_UNPL" ] && [ "$FR_N" -gt "$FR_M" ]; then
+      { bionic_need worktree.sh worktree_overrun_event && worktree_overrun_event "$PV_REPO" "$PV_PLAN" runs "$FR_N" "$FR_M"; } 2>/dev/null || :
     fi
     # A clean whole run folds into one verdict per suite at its head (`proof_regression_fold`); a dirty run folds nothing.
     if [ -n "$FR_WHOLE" ] && [ -z "$FR_POINT" ] && [ "$FR_DIRTY" -eq 0 ] && ! proof_regression_fold "$PV_PLAN" "$FR_CO" "$FR_HEAD" "$FR_LOG" "$FR_REL" 2>/dev/null; then

@@ -758,4 +758,35 @@ OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --b
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
+section "§CLOCK: a fixed pause and a poll's timeout as its answer are refused"
+# fails-when: a pause is seen only at a line's start (c1), a loop, holder or quoted text is read as one (c2, c3), clause 2 is dropped (c4), a bare marker passes (c5).
+CKR="$TMP/clock"; mkdir -p "$CKR/tests/lib"
+ck() { printf '%s\n' "$1" > "$CKR/tests/lib/c.sh"; bash "$REPO/tests/lib/lint.sh" "$CKR" tests/lib/c.sh | awk '$1 == "CLOCK" { sub(/.*:/, "", $2); printf "%s ", $2 }'; }
+expect_eq "(c1) a pause is refused anywhere on a line, and in a for" "1 2 3 " \
+  "$(ck 'sleep 1
+touch f; ( sleep 4; ws_wait ) &
+for i in 1 2; do sleep 0.5; done')"
+expect_eq "(c2) a loop, quoted text and a heredoc pass" "6 " \
+  "$(ck 'until [ -s f ]; do sleep 0.1; done
+printf "%s\n" "sleep 1" > prog
+cat > prog <<EOF
+sleep 1
+EOF
+sleep 2')"
+expect_eq "(c3) a holder passes" "3 " \
+  "$(ck 'sleep 30 &
+( while :; do sleep 1; done ) &
+sleep 29')"
+expect_eq "(c4) a negated poll and a printed timeout are refused" "1 3 4 " \
+  "$(ck 'g() { while kill -0 "$1"; do sleep 0.1; done; kill -0 "$1" && echo up; }
+u() { until "$@"; do sleep 0.1; done; }
+! wait_for 5 [ -s f ]
+expect_false "l" u 2 test -e f
+u 2 test -e f')"
+expect_eq "(c5) a marker with a reason passes, a bare one not" "3 4 " \
+  "$(ck 'sleep 1 # clock-wait: the bound is the subject
+! wait_for 2 true # clock-wait: still up
+sleep 2 # clock-wait:
+! wait_for 2 true # clock-wait:')"
+
 finish
