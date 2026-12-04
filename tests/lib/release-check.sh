@@ -281,8 +281,8 @@ kind_check() {
   [ "$g" -gt 0 ] || g=0
   c=$(( CEIL + g )); [ "$g" -eq 0 ] || said=", plus $g the approved plan states"
   [ -z "$base_n" ] || bt="$(field_of "$f" $base_n)"
-  size_over "$lab" "$t" "$c" "$c" "$bt" "$CEIL_WHO" || return 1
-  echo "$lab $t/$c · room $(( c - t )) — against $CEIL_WHO$said"
+  size_over "$lab" "$t" "$c" "$c" "$bt" "$CEIL_WHO" "$nm" "$g" || return 1
+  echo "$lab $t/$c · $(room_say "$c" "$t") — against $CEIL_WHO$said"
 }
 # tests_check -> check 5, the tests' and the workshop's characters, each against its ceiling.
 tests_check() {
@@ -332,13 +332,15 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
 fi
-# size_card <verb> -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
+# size_card <verb> [<budget>] -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
 size_card() {
   local top r
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
   r="$(set +u; . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && open_runs "$top" 2>/dev/null | head -n 1)" \
-    && [ -n "$r" ] && (cd "$top" && bash "$HERE/../../payload/scripts/card.sh" "$1" "$r" 2>/dev/null)
+    && [ -n "$r" ] && (cd "$top" && bash "$HERE/../../payload/scripts/card.sh" "$1" "$r" ${2:+"$2"} 2>/dev/null)
 }
+rule_of() { set -- $(size_card budget-rule "$1"); case "${2:-}" in ''|*[!0-9]*) echo 0 ;; *) echo "$2" ;; esac; }
+room_say() { if [ "$2" -le "$1" ]; then echo "room $(( $1 - $2 ))"; else echo "over $(( $2 - $1 ))"; fi; }
 # size_room -> `<n> <who>` of the newest open run's size-room approval, through the card's one reader; `0` when none.
 size_room() {
   local r
@@ -346,11 +348,15 @@ size_room() {
   case "${r%% *}" in ''|*[!0-9]*) r=0 ;; esac
   printf '%s\n' "$r"
 }
-# size_over <label> <n> <ceiling> <ceiling shown> <base's n> <whose ceiling> -> 1, after one line, when <n> is over the
-# ceiling and over the base's.
+# size_over <label> <n> <ceiling> <ceiling shown> <base's n> <whose ceiling> <budget> <amount> -> over the ceiling and the
+# base's, `overrun: <budget> <use>/<amount> · within|past <rule>`, the landing's protocol; past the rule, 1.
 size_over() {
+  local a u
   [ "$2" -gt "$3" ] && { [ -z "${5:-}" ] || [ "$2" -gt "$5" ]; } || return 0
+  a="$(rule_of "$7")" u=$(( $2 - $3 + $8 ))
+  [ "$2" -gt $(( $3 + a )) ] || { echo "overrun: $7 $u/$8 · within $a"; return 0; }
   echo "release-check: $1 $2/$4 · over $(( $2 - $3 )) — the landing grows it past $6$said"
+  echo "overrun: $7 $u/$8 · past $a"
   return 1
 }
 size_check() {
@@ -365,9 +371,9 @@ size_check() {
   r="$(size_room)"; cx=$(( rx + ${r%% *} )) xl="$rx"
   [ "$cx" -eq "$rx" ] || { xl="$rx+${r%% *}"; said="; room ${r%% *} named by ${r#* }"; }
   [ -z "$base_n" ] || { set -- $base_n; bx="$3" bm="$4"; }
-  size_over "size: executable" "$x" "$cx" "$xl" "$bx" "the release at ${rel:0:12}" || bad=1
-  size_over "size: comment" "$m" "$rm" "$rm" "$bm" "$CEIL_WHO" || bad=1
-  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · room $(( cx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}$cw$said"
+  size_over "size: executable" "$x" "$cx" "$xl" "$bx" "the release at ${rel:0:12}" code "${r%% *}" || bad=1
+  size_over "size: comment" "$m" "$rm" "$rm" "$bm" "$CEIL_WHO" comment 0 || bad=1
+  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · $(room_say "$cx" "$x") · comment $m/$rm · $(room_say "$rm" "$m") — against the release at ${rel:0:12}$cw$said"
   return "$bad"
 }
 rel="${BIONIC_CHECK_RELEASE:-}"

@@ -229,11 +229,43 @@ expect_eq "(r6k2) …a path keeps its directories, one spelling per file; no ..,
   "tests/a.test.sh|./a.test.sh|d/x.test.sh,x.test.sh|FAIL|FAIL|FAIL|FAIL|FAIL" \
   "$(_line_suites './tests/a, tests/a.test.sh')|$(_line_suites ./a)|$(_line_suites 'd/x x')|$(_line_suites ../a.test.sh || echo FAIL)|$(_line_suites /d/a.test.sh || echo FAIL)|$(_line_suites d//a.test.sh || echo FAIL)|$(_line_suites d/./a.test.sh || echo FAIL)|$(_line_suites d/run.sh || echo FAIL)"
 
-section "§TOO-LONG: a Lands-on command is held to the suite bar as a suite is"
+section "§TOO-LONG: the bar judges a suite by what the row's edit does to its cost, read per blob; a command whole"
 ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
+tl_said() { printf '%s %s %s' "$LL_RC" "$(printf '%s\n' "$LL_OUT" | awk '/^too-long /{ print $1 }')" "$(ll_ev "$1" ready | awk 'END { print NR }')"; }
+tl_edit() { printf '# edit\n' >> "$1/.worktrees/T1/tests/a.test.sh"; git -C "$1/.worktrees/T1" commit -qam "T1: a edited"; }
 CKEY="$(ky_key '`bash%20c.test.sh`')"
+RL0="$(ll_world)"; ll_launch "$RL0" T1 a.test.sh; ( cd "$RL0" && world_cost a.test.sh 700 ); ll_verb "$RL0" T1
+expect_eq "(tl1) a row whose unedited suite is recorded at 700 s lands (rc, too-long, readies)" "0  1" "$(tl_said "$RL0")"
+RL1="$(ll_world)"; ll_launch "$RL1" T1 a.test.sh; tl_edit "$RL1"; ( cd "$RL1" && world_cost a.test.sh 700 ); ll_verb "$RL1" T1
+expect_eq "(tl1b) …edited, no run at the row's blob: refused" "1 too-long 0" "$(tl_said "$RL1")"
 RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_cost "$CKEY" 700 ); ll_verb "$RL" T1
-expect_eq "(tl1) a command promising 700 s: refused, exit 1, nothing entered the line" "1 too-long 0" "$LL_RC $(printf '%s\n' "$LL_OUT" | awk '/^too-long /{ print $1 }') $(ll_ev "$RL" ready | awk 'END { print NR }')"
+expect_eq "(tl1c) a command, no file, promising 700 s: refused" "1 too-long 0" "$(tl_said "$RL")"
+RL5="$(ll_world)"; ll_launch "$RL5" T1 a.test.sh; tl_edit "$RL5"
+TLA="$(git -C "$RL5" rev-parse wave/x:tests/a.test.sh)"; TLR="$(git -C "$RL5" rev-parse wt/T1:tests/a.test.sh)"
+TLF="$BIONIC_GATE_DIR/cost/$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )%a.test.sh"
+tl_seed() { : > "$TLF"; for l in "$@"; do printf '%s:1:0:1:%s\n' "${l%%@*}" "${l#*@}" >> "$TLF"; done; }
+tl_bar() {
+  ( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
+      && _line_too_long a.test.sh "$RL5/.worktrees/T1" "$RL5" "$(ll_head "$RL5")" "$(git -C "$RL5" rev-parse wt/T1)" )
+}
+tl_seed "400@$TLA" "400@$TLA" "700@$TLR"
+expect_eq "(tl3) an edit taking the suite from 400 s to 700 s: refused" "too-long a.test.sh 700s — split it" "$(tl_bar)"
+tl_seed "700@$TLA" "700@$TLA" "700@$TLR"
+expect_eq "(tl3b) …from 700 s to 700 s: nothing (beside tl3)" "" "$(tl_bar)"
+# Three slow gate runs of the accepted blob; the row's own run is kept beside them.
+tl_run() {
+  ( cd "$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && gate_ask_here tl-id work a.test.sh >/dev/null 2>&1 \
+      && [ -n "$GATE_ASK_ID" ] && world_tick "$2" && gate_end "$GATE_ASK_ID" 0 )
+}
+: > "$TLF"; cp "$BIONIC_NOW_FILE" "$WORLD_ROOT/clock.tl"
+tl_run "$RL5/.worktrees/T1" 400; for i in 1 2 3; do tl_run "$RL5" 1257; done
+cp "$WORLD_ROOT/clock.tl" "$BIONIC_NOW_FILE"
+expect_eq "(tl5-pre) gate_end writes each run's blob and keeps three a blob" "400:$TLR 1257:$TLA 1257:$TLA 1257:$TLA" \
+  "$(awk -F: '{ printf "%s%s:%s", (NR > 1 ? " " : ""), $1, $5 }' "$TLF")"
+expect_eq "(tl5-pre2) …the newest three, read with no blob, promise 1,257 s" "1257" \
+  "$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 && _line_bar_seconds a.test.sh "$RL5" )"
+ll_verb "$RL5" T1
+expect_eq "(tl5) …and the row lands" "0  1" "$(tl_said "$RL5")"
 
 section "§BAR-LOAD: the bar is judged at a quiet load, so the verdict is the same at any load now"
 bl_cost() {
@@ -603,6 +635,33 @@ RUR="$( cd "$RU" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report "$RUP" 2>/dev/null | grep '^landings: ')"
 expect_eq "(ru5) the landing report counts one landing and the one reused verdict" "1|1" \
   "$(printf '%s\n' "$RUR" | sed -n 's/^landings: queue=\([0-9]*\) .*/\1/p')|$(printf '%s\n' "$RUR" | sed -n 's/.* reused=\([0-9]*\) .*/\1/p')"
+
+section "§LANDS: the entries amend --lands set are the ones the row's next ready runs, with its writer and tree"
+# fails-when: ready reads lands_on= from the first roster row (it runs a), or the writer or tree moves.
+LS="$(ll_world)"; ll_launch "$LS" T1 a.test.sh
+( cd "$LS" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
+  bash "$BIONIC_HOOKS_DIR/session-poker.sh" amend wx-T1 --lands a.test.sh=b.test.sh --reason 'b proves it' >/dev/null 2>&1 )
+ll_verb "$LS" T1; LSE="$(ll_ev "$LS" ready)"
+expect_eq "(ls1) ready runs b alone, green, with the launch row's writer and tree" \
+  "0|b.test.sh|wx-T1|$LS/.worktrees/T1|b.test.sh:green" "$LL_RC|$(ll_field "$LSE" suites)|$(ll_field "$LSE" name)|$(ll_field "$LSE" tree)|$(
+  ll_ev "$LS" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | paste -sd' ' -)"
+expect_contains "(ls2) …after the change's hand line" "|name=wx-T1|row=T1|lands=a.test.sh>b.test.sh|" "$(ll_ev "$LS" hand)"
+
+section "§OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land"
+# fails-when: the line is written when the check passes, before the suites, so a red writes one (ov1) and its re-land a second (ov2).
+OV="$(ll_world)"; OVT="$OV/.worktrees/T1"
+printf 'echo "overrun: tests 5/0 · within 10"\n' > "$OV/chk.sh"; printf 'release-check: bash chk.sh\n' >> "$OV/.bionic/config.yaml"
+git -C "$OV" add chk.sh && git -C "$OV" commit -qm "a check inside its rule"
+ll_launch "$OV" T1 a.test.sh
+ll_commit_suite "$OV" T1 a 'F=1; [ "$F" = 0 ] || echo "FAIL: a planted red"
+echo; echo "a.test.sh: $((1 - F))/1 passed, $F failed  sections=1 setup=0"; exit "$F"'
+ll_verb "$OV" T1
+expect_eq "(ov1) the check passes, a is red: T1 is returned and no overrun line is written (ov2 reads one)" "RED T1|0" \
+  "$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-2)|$(ll_ev "$OV" overrun | grep -c . || :)"
+sed 's/^F=1;/F=0;/' "$OVT/tests/a.test.sh" > "$WORLD_ROOT/ov-a" && cat "$WORLD_ROOT/ov-a" > "$OVT/tests/a.test.sh" && git -C "$OVT" commit -qam "T1: a green"
+ll_verb "$OV" T1
+expect_eq "(ov2) re-landed green it publishes with exactly one overrun line, its row's" "0|1|1" \
+  "$LL_RC|$(ll_ev "$OV" overrun | grep -c . || :)|$(ll_ev "$OV" overrun | grep -c '|budget=tests|n=5|amount=0|row=T1|' || :)"
 
 section "§LOG:ready writes its acts to the run's log, and no landing record; a part is no landing"
 # fails-when: §READY leaves no ready of T1 in run.log or a second file of events beside it; a row-less part reads as a landing.
