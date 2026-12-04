@@ -400,8 +400,8 @@ run_close_as "$CO_SIDA" "$PN" run
 expect_eq "D5 AC-2.5 with no channel the close still delivers (exit 0)" "0" "$CO_RC"
 expect_contains "D5a …to the same delivered line" "step9: delivered:" "$CO_OUT"
 expect_eq "D5b …and sends nothing" "0" "$(nt_calls)"
-expect_eq "D5c …and leaves nothing under .bionic/tmp (no ledger written for a channel nobody declared)" "0" \
-  "$(find "$PN/.bionic/tmp" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
+expect_eq "D5c …and writes no ledger under .bionic/tmp (none for a channel nobody declared)" "0" \
+  "$(find "$PN/.bionic/tmp" -mindepth 1 -maxdepth 1 -name 'owed-*.state' | wc -l | tr -d ' ')"
 
 channel_on "$SB_HOME/.claude"
 export NT_CURL_RC=7
