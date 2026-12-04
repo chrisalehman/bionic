@@ -226,13 +226,13 @@ world_machine 8 8192 40 0.5
 section "§HOLDER: the landing runner asks the gate in its own shell, so the run's baseline holds what that shell had reaped"
 # gate_ask writes cpu0= from `times` in the shell that runs it and gate_end subtracts it from the same shell's count, so an
 # ask inside `$( )` baselines only the subshell's children: what the runner reaped before (a planted burn here) and the
-# subshell's own scans are charged to the run. Another process holds the gate until the runner's request is filed.
+# subshell's own scans are charged to the run. Another process holds the gate until the runner has printed that it waits.
 HD="$WORLD_ROOT/holder"; mkdir -p "$HD"
 (
   export BIONIC_GATE_DIR="$HD/gate" BIONIC_GATE_POLL=0.3; bionic_need gate.sh gate_ask || exit 1
   bash -c '. "$1/payload/scripts/lib/gate.sh"; id="$(gate_ask whole blocker)"; i=0
-    while [ ! -e "$BIONIC_GATE_DIR/requests/$((id + 1))" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-    sleep 0.5; gate_end "$id" 0' _ "$REPO" >/dev/null 2>&1 &
+    while [ "$i" -lt 600 ] && ! grep -qF "waits for its turn and room" "$2" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    gate_end "$id" 0' _ "$REPO" "$HD/err" >/dev/null 2>&1 &
   wait_ticks 50 0.1 grep -q '^admitted=' "$HD/gate/requests/1"
   awk 'BEGIN { for (i = 0; i < 1.5e7; i++) x += i }'; times > "$HD/t0"
   _line_runner a.test.sh "$HD/notree" "$HD/log" "$HD/res" $$ 2> "$HD/err"; wait
@@ -347,10 +347,12 @@ expect_eq "(a4) …the second candidate built on the moved head" "$HA3" "$(git -
 touch "$LL_SIG/d-T1.go"; ll_wait_file "$WORLD_ROOT/d-T1.out.rc" 300
 expect_eq "(a4) T1 publishes its second candidate: exit 0" "0 $(sed -n 2p "$LL_SIG/d-T1.runs")" "$(cat "$WORLD_ROOT/d-T1.out.rc" 2>/dev/null) $(ll_head "$RA3")"
 RA2="$(ll_rworld)"; ll_commit_suite "$RA2" T1 a "$(ll_block_body m-T1 a green)"
-LL_MUTANT='s/_line_replaced "\$2" "\$1" "\$3" "\$5"/false/' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
+# The mutant notes each look the drainer takes at the head, so the row waits on looks, not on seconds.
+LL_MUTANT='s|_line_replaced "\$2" "\$1" "\$3" "\$5"|{ echo look >> '"$LL_SIG"'/m-looks; false; }|' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
 expect_true "(a4m-pre) the mutant ran: T1's first run started" ll_wait_lines "$LL_SIG/m-T1.runs" 1
 ll_move_head "$RA2" m
-sleep 3
+LL_LOOKS0="$(ll_lines "$LL_SIG/m-looks")"
+expect_true "(a4m-pre) the mutant's drainer looked at the moved head three times, each look refused" ll_wait_lines "$LL_SIG/m-looks" $((LL_LOOKS0 + 3)) 600
 expect_eq "(a4m) MUTANT discard removed: no second run while the first waits (the rows can fail)" "1" "$(ll_lines "$LL_SIG/m-T1.runs")"
 expect_eq "(a4m) …and no discarded verdict" "" "$(ll_ev "$RA2" verdict | grep 'result=discarded')"
 touch "$LL_SIG/m-T1.go"; ll_wait_file "$WORLD_ROOT/m-T1.out.rc" 300

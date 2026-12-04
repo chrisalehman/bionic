@@ -3,7 +3,7 @@
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
 # that walks its input in shell steps fails on any machine at any load. Only §DEADLINE and §TURN-END read a clock: a wall
-# slowed past its own deadline refuses before the platform's limit, and a turn end refused for time is refused once.
+# slowed past its own deadline answers before the platform's limit, and a turn end refused for time is refused once.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -457,17 +457,23 @@ echo "hook-timeout: permission-answer under /bin/bash ($(ht_version /bin/bash)):
 expect_true "permission-answer [/bin/bash]: the tracer counted the carrier (${PA_NS:-0} commands)" test "${PA_NS:-0}" -gt 0
 expect_eq "permission-answer [/bin/bash]: the carrier answers in as many commands at 64 KB as at 16 KB" "$PA_NS" "$PA_NL"
 
-section "DEADLINE — a wall slowed past its own deadline refuses before the platform's limit and says to run again"
+section "DEADLINE — a wall slowed past its own deadline answers before the platform's limit and says to run again"
 # fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh,
-# so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when
-# judged in time, so DL-1's refusal proves nothing (DL-0).
-# The slow seam is an awk first on PATH that waits 0.25 s a call: every wall reads with awk after it arms.
+# so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time,
+# so DL-1's refusal proves nothing (DL-0). The commit wall answers late, the guard refuses.
+# The slow seam is an awk first on PATH whose every call made while the deadline is armed holds until it fires, at most
+# 2 s; a `sleep` first on PATH marks the deadline's sleeper (its operand is BIONIC_DEADLINE_S) armed, then fired.
 HT_SLOW="$SANDBOX/slow"; mkdir -p "$HT_SLOW"
-printf '#!/bin/bash\nsleep 0.25\nexec %s "$@"\n' "$(command -v awk)" > "$HT_SLOW/awk"; chmod +x "$HT_SLOW/awk"
+printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
+  "$HT_SLOW" "$HT_SLOW" "$(command -v awk)" > "$HT_SLOW/awk"
+printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
+  "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
+chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep"
 HT_SECS=""
-ht_late() {  # <hook> <stdin-file> <cwd> [slow] -> HT_RC, HT_ERR, HT_SECS; slow runs it under the seam with a 1 s deadline
-  local t0; t0=$(date +%s)
-  if [ -n "${4:-}" ]; then PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
+ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
+  local t0 seam="${4:-}"; t0=$(date +%s)
+  [ "$seam" != slow ] || { seam="$HT_SLOW"; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"; }
+  if [ -n "$seam" ]; then PATH="$seam:$PATH" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$1" "$2" "$3"; else ht_run /bin/bash "$1" "$2" "$3"; fi
   HT_SECS=$(( $(date +%s) - t0 ))
 }
 ht_limit() { jq -r --arg h "/hooks/$1" '[.hooks[][].hooks[] | select(.command | endswith($h)) | .timeout] | min' "$BIONIC_HOOKS_DIR/hooks.json"; }
@@ -477,37 +483,81 @@ jq -nc --arg s "$SID" --arg d "$R_DLW" '{session_id:$s,cwd:$d,hook_event_name:"P
   tool_input:{command:"git commit -m x"}}' > "$SANDBOX/in/dl-wall.json"
 jq -nc --arg s "$SID" --arg d "$R_DLG" --rawfile c "$DL_PLAN_SRC" '{session_id:$s,cwd:$d,hook_event_name:"PreToolUse",
   tool_name:"Write",tool_input:{file_path:"\($d)/.bionic/docs/plans/epic-01-demo/wave-02-g.plan.md",content:$c}}' > "$SANDBOX/in/dl-guard.json"
+dl_said() {  # <hook> -> 0 when the slowed hook answered as its kind does: the commit wall late, the guard refused
+  case "$1" in
+    bash-walls.sh) [ "$HT_RC" = 0 ] && [ -z "$(dl_late_out)" ] ;;
+    *) [ "$HT_RC" = 2 ] ;;
+  esac
+}
+# dl_late_out -> what a late wall's stdout lacks: a PreToolUse deny; nothing when it holds one.
+dl_late_out() {
+  [ "$(printf '%s' "$HT_OUT" | jq -r '.hookSpecificOutput.permissionDecision // ""' 2>/dev/null)" = deny ] || printf 'no deny on stdout'
+}
 while read -r dl_key dl_hook dl_repo; do
   ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo"
   expect_eq "DL-0 $dl_hook, judged in time: the call passes" "0" "$HT_RC"
   [ "$HT_RC" = 0 ] || echo "DL-0 $dl_hook said: $(printf '%.300s' "$HT_ERR")"
   ht_late "$BIONIC_HOOKS_DIR/$dl_hook" "$SANDBOX/in/dl-$dl_key.json" "$dl_repo" slow
-  expect_eq "DL-1 $dl_hook, slowed past its 1 s deadline: refused" "2" "$HT_RC"
+  expect_true "DL-1 $dl_hook, slowed past its 1 s deadline: answered as its kind (exit $HT_RC)" dl_said "$dl_hook"
   expect_contains "DL-1 …it says it ran out of time" "ran out of time" "$HT_ERR"
   expect_contains "DL-1 …and to do it again" "again" "$HT_ERR"
   DL_LIMIT="$(ht_limit "$dl_hook")"
   expect_true "DL-1 …inside the ${DL_LIMIT:-?} s the platform allows it (took ${HT_SECS} s)" test "$HT_SECS" -lt "${DL_LIMIT:-0}"
-done <<EOF
+done <<DL_EOF
 wall bash-walls.sh $R_DLW
 guard canonical-sdlc-governing-skill.sh $R_DLG
-EOF
-# fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is refused (DL-2);
+DL_EOF
+# fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is cut (DL-2);
 # the arm skips any id that starts like the close's, so a near form is not cut (DL-3). DL-1 is the host-shaped twin.
 for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
   jq -c --arg i "$dl_id" '.session_id = $i' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-close.json"
   ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-close.json" "$R_DLW" slow
   case "$dl_id" in
-    *x) expect_eq "DL-3 an id near the close's form ($dl_id), slowed: refused, as a host call" "2" "$HT_RC" ;;
-    *) expect_eq "DL-2 the close's own ask ($dl_id), slowed past its 1 s deadline: no host cuts it, judged in full" "0" "$HT_RC" ;;
+    *x) expect_true "DL-3 an id near the close's form ($dl_id), slowed: cut late, as a host call" dl_said bash-walls.sh ;;
+    *) expect_eq "DL-2 the close's own ask ($dl_id), slowed past its 1 s deadline: no host cuts it, judged in full" "0" "$HT_RC"
+       expect_eq "DL-2 …and never cut late" "no deny on stdout" "$(dl_late_out)" ;;
   esac
 done
 # fails-when: the arm trusts a sc_deadline the environment exported instead of the table's file, so the deadline is the
 # function's 1 s, not the table's 11 s lowered to 2 (DL-4).
-DL_EX="$(sc_deadline() { SC_S=1; }; export -f sc_deadline
+DL_EX="$(sc_deadline() { SC_S=1; }; export -f sc_deadline; rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
   PATH="$HT_SLOW:$PATH" BIONIC_DEADLINE_S=2 ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW"
-  printf '%s|%s' "$HT_RC" "$HT_ERR")"
-expect_eq "DL-4 a sc_deadline the environment exports is not read: the slowed wall is refused" "2|" "${DL_EX%%|*}|"
+  printf '%s|%s|%s' "$HT_RC" "$(dl_late_out)" "$HT_ERR")"
+expect_eq "DL-4 a sc_deadline the environment exports is not read: the slowed wall is cut late (exit 0, a deny)" "0|" \
+  "$(printf '%s\n' "$DL_EX" | head -1 | cut -d'|' -f1,2)"
 expect_contains "DL-4 …at the table's deadline, lowered to 2 s, not the function's 1 s" "this command 2 s after" "$DL_EX"
+
+# fails-when: the body runs in the foreground, so the deadline waits for a held child and the answer comes after the
+# host's limit (DL-5); the late answer takes a refusal's exit and line, so no suite can tell it from a failed gate (DL-6).
+# The seam holds the body's first awk as a 30 s holder, which only the wall's end of its group kills.
+R_DLL="$(mk_repo dl-late)"
+bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md" wave)"
+jq -c --arg d "$R_DLL" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-late.json"
+jq -c '.tool_input.command = "git push origin HEAD:main"' "$SANDBOX/in/dl-late.json" > "$SANDBOX/in/dl-push.json"
+HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.}"
+printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
+  "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
+dl_hands() { /usr/bin/grep -rh '|ev=hand|what=wall-late|' "$R_DLL/.bionic" 2>/dev/null; }
+dl_until() {  # <shell test> -> 0 once it holds, 1 after 10 s: a poll that ends on its event
+  local n=0
+  until eval "$1"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
+}
+ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-late.json" "$R_DLL" "$HT_HOLD"
+expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's 14 s (took ${HT_SECS} s)" \
+  test "$HT_SECS" -lt "$(ht_limit bash-walls.sh)"
+expect_eq "DL-5 …and blocked the call: a PreToolUse deny on stdout" "" "$(dl_late_out)"
+expect_true "DL-5 …and the held child is gone: the wall ended its group" dl_until '! pgrep -f "$DL_HOLDER" >/dev/null'
+DL_HELD="$(cat "$HT_HOLD/started" 2>/dev/null)"
+expect_match "DL-5 …the child was held inside the body's hold" "*/bionic-held-*" "$DL_HELD"
+expect_true "DL-5 …which the late wall removed" dl_until '[ ! -e "$DL_HELD" ]'
+pkill -f "$DL_HOLDER" 2>/dev/null || :
+dl_until '[ -n "$(dl_hands)" ]'
+expect_eq "DL-6 the late wall wrote one hand line, what=wall-late" "1" "$(dl_hands | /usr/bin/grep -c .)"
+expect_late "DL-6 the late wall reads as late: exit 0, no refusal's line, a late hand line" "$HT_RC" "$HT_ERR" "$(dl_hands)"
+expect_contains "DL-6 …its own line on stderr" "bionic: command late — the wall ran out of time" "$HT_ERR"
+ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-push.json" "$R_DLL"
+expect_eq "DL-6 a refusal by the same wall, judged in time: exit 2" "2" "$HT_RC"
+expect_contains "DL-6 …which expect_late reads as no late hook" "exit 2, not 0" "$(_tf_late_why "$HT_RC" "$HT_ERR" "$(dl_hands)")"
 
 section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
