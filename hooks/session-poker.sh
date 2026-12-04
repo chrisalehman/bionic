@@ -143,12 +143,13 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --ruled '<the person's words>' admits a fourth fix on one file, once they typed those words after its refusal; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
-  die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites, and lands_on= with them): a successor row, judged by the dispatch grammar"
+  die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... [--lands+ <entry>]... [--lands- <entry>]... [--lands <old>=<new>[,<new>]]... --reason <why>   widen a live row's contract (--suites= narrows its suites): a successor row, judged by the dispatch grammar; --lands… changes its landing's entries, never its suites, with a hand line"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<their words>'   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -362,18 +363,19 @@ case "$VERB" in
       usage "amend takes a name, then --files+/--suites+/--reexec+ additions and --reason."
     fi
     AMEND_NAME="$1"; shift
-    AMEND_FILES=""; AMEND_SUITES=""; AMEND_NARROW=""; AMEND_RUNS=""; AMEND_REASON=""; AMEND_BY=""
+    AMEND_FILES=""; AMEND_SUITES=""; AMEND_NARROW=""; AMEND_RUNS=""; AMEND_LANDS=""; AMEND_REASON=""; AMEND_BY=""
     while [ $# -gt 0 ]; do
       case "$1" in
-        # --suites=<a,b> narrows to exactly these; a name the row does not hold would widen it, and is refused.
         --suites=?*) AMEND_NARROW="${AMEND_NARROW}${1#--suites=}"$'\n'; shift ;;
         --suites=) usage "amend: --suites= takes the suites to keep, comma-separated." ;;
-        --files+|--suites+|--reexec+|--reason|--by)
+        --files+|--suites+|--reexec+|--reason|--by|--lands+|--lands-|--lands)
           if [ $# -lt 2 ] || [ -z "$2" ]; then usage "amend: $1 takes a value."; fi
           case "$2" in --*) usage "amend: $1 takes a value, and got the flag $2." ;; esac
           case "$1" in
             --files+)  AMEND_FILES="${AMEND_FILES}$2"$'\n' ;;
             --suites+) AMEND_SUITES="${AMEND_SUITES}$2"$'\n' ;;
+            --lands+|--lands-) AMEND_LANDS="${AMEND_LANDS}${1#--lands}$2"$'\n' ;;
+            --lands)   AMEND_LANDS="${AMEND_LANDS}=$2"$'\n' ;;
             # One matched pair of backticks comes off, so the brief's marked spelling and the bare one are one.
             --reexec+)
               _am_r="$2"
@@ -390,8 +392,8 @@ case "$VERB" in
       esac
     done
     [ -n "$AMEND_REASON" ] || usage "amend takes --reason <why>: the roster says why a contract changed."
-    [ -n "$AMEND_FILES$AMEND_SUITES$AMEND_NARROW$AMEND_RUNS" ] \
-      || usage "amend changes nothing without --files+, --suites+, --suites= or --reexec+."
+    [ -n "$AMEND_FILES$AMEND_SUITES$AMEND_NARROW$AMEND_RUNS$AMEND_LANDS" ] \
+      || usage "amend changes nothing without --files+, --suites+, --suites=, --reexec+ or --lands…"
     [ -z "$AMEND_NARROW" ] || [ -z "$AMEND_SUITES" ] \
       || usage "amend: --suites= sets the suites and --suites+ adds to them; give one."
     case ",$(printf '%s' "$AMEND_NARROW" | tr '\n' ','), " in *,none,*) usage "amend: --suites= narrows to suites the row keeps; none is a waiver, not a narrowing." ;; esac
@@ -510,6 +512,10 @@ case "$VERB" in
     case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
+    ;;
+  standing)
+    case "$#:${1:-}" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
+    SG_ACT="$1"; SG_ARG="$2"
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
@@ -1339,16 +1345,21 @@ said_load() {
   return 2
 }
 
-# said_check: the one check that words are the person's own. --after names the ask's instant (ISO UTC, else none
-# known): a short quote counts only in a prompt typed after it; with none, a whole prompt counts. 0 found, SAID_SESSION naming where; else the refusal said, 1
-# (2: said.sh unloaded).
-said_check() {  # [--after <iso>] <words> <plan> <act>
-  local at="" rc
-  [ "${1:-}" != --after ] || { at="${2:-}"; shift 2; }
+# said_check: the one check that words are the person's own. --after <the ask's ISO UTC, or none>: a short quote
+# counts only in a prompt typed after it, with none a whole prompt; --since: any quote. 0 found, SAID_SESSION naming
+# where; else the refusal said, 1 (2: said.sh unloaded).
+said_check() {  # [--after|--since <iso>] <words> <plan> <act>
+  local at="" since="" rc
+  case "${1:-}" in --after|--since) [ "$1" = --after ] || since=yes; at="${2:-}"; shift 2 ;; esac
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
   said_load || return 2
+  [ -z "$since" ] || { local SAID_MIN_WORDS=999999; at="${at:-9999-12-31T23:59:59Z}"; }
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
+  if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
+    die "REFUSED — \"$(clean "$1")\" was typed before the ask, at $at. Nothing was written."
+    return 1
+  fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"
   return 1
 }
@@ -1754,6 +1765,7 @@ case "$VERB" in
   end) poker_verb_end ;;
   order) poker_verb_order "$@" ;;
   instruct) poker_verb_instruct ;;
+  standing) poker_verb_standing ;;
   proof-add) poker_verb_proof_add "$@" ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;

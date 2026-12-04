@@ -259,6 +259,49 @@ owed_approved_ready() {
     END { if (e != "" && e >= 0) print e }'
 }
 
+OWED_NEVER_COVERED="the release|approve:release
+a step card|approve:step* approve:plan
+a merge|hold:merge approve:merge
+a push|gate:* approve:push
+a tag|gate:* approve:tag
+a rewrite of history|gate:* approve:rewrite
+the judge's move|approve:judge approve:check-from"
+
+owed_never_covered() {
+  local a g e
+  while IFS='|' read -r a g; do
+    read -ra g <<< "$g"
+    for e in "${g[@]}"; do
+      case "$1" in $e) ;; *) case "$e" in $1) ;; *) continue; esac; esac
+      echo "$a"; return
+    done
+  done <<< "$OWED_NEVER_COVERED"
+  return 1
+}
+
+owed_scope_key() {
+  case "$1" in
+    approval:[A-Za-z0-9*]*) case "${1#*:}" in *[!A-Za-z0-9._*-]*) return 1; esac; echo "approve:${1#*:}" ;;
+    budget:[A-Za-z0-9]*) case "${1#*:}" in *[!A-Za-z0-9._-]*) return 1; esac; echo "$1" ;;
+    *) return 1
+  esac
+}
+
+owed_standing() {
+  local e; e=$(reader_events "$1") || return
+  awk -F'|' "$_READER_AWK"'
+    ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
+    line_kv("lifted") == "1" { delete S[k]; next }
+    (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
+}
+
+owed_standing_asked() {
+  owed_lines "$2" "$3" | awk -F'|' -v key="approve:standing.$1" "$_READER_AWK"'
+    line_kv("key") == key { st = line_kv("state"); t = line_kv("title") }
+    END { if (st != "open" || split(t, w, " ") != 3) exit 1; print (w[1] == "lift") ? "lifted=1" : "scope=" w[3] }'
+}
+
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.
 owed_list_plan() {
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
