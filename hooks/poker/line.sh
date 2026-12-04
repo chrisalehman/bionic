@@ -591,14 +591,11 @@ record_row_land() {
 # The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
-# part_target <plan> <root> [<row record>] sets PT_TREE (the checkout taking the commit), PT_BRANCH and PT_HEAD. A doc
-# or integrate row that is active with a tree of its own (`units_rows`) takes the part on its own branch and in the
-# checkout holding it, whatever folder the verb runs from, so the entry the row writes lands holding the part. Else the
-# checkout's own branch when it is on one, so a row's tree carries the part by its landing; else (no branch, or a
-# protected one) the working branch, in the checkout holding it, else by the ref alone in <root>. PT_HEAD empty,
-# PT_SAID saying why, when there is no commit to read.
+# part_target <plan> <root> [<row>] sets PT_TREE, PT_BRANCH and PT_HEAD: a doc or integrate row active with a tree takes
+# the part on its own branch, so its entry lands with it; else the checkout's own branch when it is on one; else (none,
+# or a protected one) the working branch, in the checkout holding it, else by the ref alone in <root>. PT_SAID says why
+# PT_HEAD is empty.
 PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
-# part_target_row <row record> <root> -> 0 with PT_* set to the row's own branch and checkout, 1 when the row has none
 part_target_row() {
   local rec="$1" root="$2" kind status wt br co
   kind="$(units_field "$rec" kind)"; status="$(units_field "$rec" status)"; wt="$(units_field "$rec" worktree)"
@@ -928,8 +925,7 @@ poker_verb_pr_facts() {
 # known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
 # one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
 # reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
-# Committed through `part_target` and `part_land`, on the row's own branch when the row is active with a tree, so the
-# entry the row writes is read where it stands and lands holding the part;
+# Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
