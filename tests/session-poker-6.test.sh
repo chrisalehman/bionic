@@ -916,19 +916,19 @@ expect_nonempty "BP-7 setup: the search finds the pins reader in hooks/" "$(/usr
 expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_suites' hooks/ prints nothing" "" \
   "$(/usr/bin/grep -rn "reads_suites\|poker_brief_index_suites" "$BIONIC_HOOKS_DIR")"
 
-section "§AMEND-NARROW: amend --suites= narrows a live contract's suites and its lands_on= with them; the collector hands the wall the suites that exist"
+section "§AMEND-NARROW: amend --suites= narrows a live contract's suites, never its lands_on=; amend --lands… changes lands_on="
 # `--suites=<a,b>` sets the row's suite set to exactly those, each already held (a name not held widens, and `--suites+`
-# is the verb for that), and `lands_on=` keeps only the suites still in the set; a narrowing that would leave the row
-# landing on nothing is refused, and `--suites=` with `--suites+` is two instructions on one set.
+# is the verb for that), and `--suites=` with `--suites+` is two instructions on one set. The landing runs `lands_on=`
+# in its own tree, so it and the writer's suites move apart.
 AN="$(make_repo amend-narrow)"; new_roster "$AN"
 s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh" lands_on=a.test.sh,b.test.sh
 poke "$AN" amend w1 --suites=a.test.sh,b.test.sh --reason 'c is not run by this row'
 expect_eq "AN-1 narrowing to a subset exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AN-1b …the successor row holds exactly the narrower set" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AN")" suites_allowed)"
-expect_eq "AN-1c …and lands_on= is the same, both its suites still in the set" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
+expect_eq "AN-1c …and lands_on= is as it stood" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
 poke "$AN" amend w1 --suites=a.test.sh --reason 'b is not run either'
-expect_eq "AN-2 narrowing again exits 0, with the set and lands_on= both cut to a" "0|a.test.sh|a.test.sh" \
+expect_eq "AN-2 narrowing again exits 0, the set cut to a and lands_on= not following it" "0|a.test.sh|a.test.sh,b.test.sh" \
   "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)|$(s30_field "$(s30_last "$AN")" lands_on)"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
 poke "$AN" amend w1 --suites=d.test.sh --reason 'a name the row never held'
@@ -942,17 +942,18 @@ expect_eq "AN-4 --suites= beside --suites+ is a usage error (exit 2) and writes 
 poke "$AN" amend w1 --suites+ b.test.sh --reason 'b again'
 expect_eq "AN-5 a widening still works (exit 0), the set old members first" "0|a.test.sh b.test.sh" \
   "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
-expect_eq "AN-5b …and lands_on= is not widened with it" "a.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
+expect_eq "AN-5b …and lands_on= is not widened with it" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
 AN2="$(make_repo amend-narrow-lands)"; new_roster "$AN2"
-s30_row "$AN2" suites_allowed="a.test.sh b.test.sh" lands_on=b.test.sh
+s30_row "$AN2" suites_allowed="a.test.sh b.test.sh" 'lands_on=b.test.sh,`make%20check`'
 AN2_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b'
-expect_eq "AN-6 a narrowing that drops every suite the row lands on is refused (exit 1) and writes nothing" "1|$AN2_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-expect_contains "AN-6b …naming the suite it would orphan" "b.test.sh" "$OUT"
 poke "$AN2" amend w1 --suites=a.test.sh,b.test.sh --reason 'the same set'
 expect_eq "AN-7 a --suites= that names the set the row already holds changes nothing, and is refused (exit 1)" "1|$AN2_ROWS" \
   "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
+poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b from the writer'
+expect_eq "AN-6 a narrowing past every suite the row lands on is admitted" "0|a.test.sh" \
+  "$RC|$(s30_field "$(s30_last "$AN2")" suites_allowed)"
+expect_eq "AN-6b …and lands_on= keeps its suite and command" 'b.test.sh,`make%20check`' \
+  "$(s30_field "$(s30_last "$AN2")" lands_on)"
 AN3="$(make_repo amend-exists)"; new_roster "$AN3"
 mkdir -p "$AN3/tests"; printf '#!/bin/bash\nexit 0\n' > "$AN3/tests/real.test.sh"
 s30_row "$AN3" suites_allowed="a.test.sh"
@@ -964,6 +965,29 @@ poke "$AN3" amend w1 --suites+ nosuch.test.sh --reason 'a suite with no file'
 expect_eq "AN-8b --suites+ naming no file under tests/ is refused (exit 1) and writes nothing" "1|$AN3_ROWS" \
   "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
 expect_contains "AN-8c …naming the entry" "nosuch.test.sh" "$OUT"
+# AL: --lands+, --lands- and --lands old=new change lands_on=, suite or command, never the writer's suites.
+AL="$(make_repo amend-lands)"; new_roster "$AL"; AL_LOG="$(plan_fixture_log "$(s34_plan "$AL" 4)")"
+s30_row "$AL" suites_allowed="a.test.sh b.test.sh" lands_on=a.test.sh row=T9
+al() { poke "$AL" amend w1 "$@"; printf '%s|%s|%s|%s' "$RC" "$(s30_field "$(s30_last "$AL")" lands_on)" \
+  "$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AL")")" "$(/usr/bin/grep -c '|ev=hand|what=amend|name=w1|row=T9|lands=' "$AL_LOG")"; }
+expect_eq "AL1 --lands+ a suite: exit 0, lands_on= gains it, one row and one hand line" "0|a.test.sh,c.test.sh|2|1" \
+  "$(al --lands+ c.test.sh --reason 'the row now edits c')"
+expect_eq "AL2 --lands+ a backticked command, no suite file" '0|a.test.sh,c.test.sh,`make%20check`|3|2' \
+  "$(al --lands+ '`make check`' --reason 'the docs build proves it too')"
+expect_eq "AL3 --lands- a suite" '0|a.test.sh,`make%20check`|4|3' "$(al --lands- c.test.sh --reason 'c is untouched')"
+expect_eq "AL4 --lands- a command" "0|a.test.sh|5|4" "$(al --lands- '`make check`' --reason 'the docs are untouched')"
+expect_eq "AL5 --lands a suite=a suite,a command, in place" '0|b.test.sh,`make%20lint`|6|5' \
+  "$(al --lands 'a.test.sh=b.test.sh,`make lint`' --reason 'a was split')"
+expect_eq "AL6 --lands a command=two suites" "0|b.test.sh,d.test.sh,tests/e.test.sh|7|6" \
+  "$(al --lands '`make lint`=d.test.sh,tests/e.test.sh' --reason 'the lint became two suites')"
+expect_eq "AL6b …and the writer's suites never moved" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AL")" suites_allowed)"
+expect_contains "AL7 the hand line names the row, the set before and after, and the reason" \
+  '|name=w1|row=T9|lands=b.test.sh,`make%20lint`>b.test.sh,d.test.sh,tests/e.test.sh|by=' \
+  "$(/usr/bin/grep -F 'why=the lint became two suites' "$AL_LOG")"
+expect_eq "AL8 an entry the row does not land on is refused, nothing written" "1|b.test.sh,d.test.sh,tests/e.test.sh|7|6" \
+  "$(al --lands- z.test.sh --reason 'never held')"
+expect_eq "AL9 removing every entry, or naming no suite or command, is refused" "1|1|b.test.sh,d.test.sh,tests/e.test.sh|7|6" \
+  "$(al --lands+ run.sh --reason x | cut -c1-2)$(al --lands- b.test.sh --lands- d.test.sh --lands- tests/e.test.sh --reason x)"
 
 section "§REVIEW-FILES §FILES-UNHELD: each verb a close meets writes its cell, or names the edit that does"
 vc_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <4 task | 8 Files | 9 artifact>

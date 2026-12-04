@@ -311,8 +311,8 @@ poker_brief_suites() {
 # poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES, PRS_LANDS, PRS_SLOT, PRS_NAMES and PRS_BAR.
 # The one reader of a row's suites, for the brief and for a findings row's birth line. Suites: the task section's
 # `suites:` lines, else the Files cell's *.test.sh entries; a code row naming none gets the slot. Lands-on: the
-# section's `lands-on:` line, else the suites. A suite the gate promises over LINE_SUITE_BAR leaves Lands-on, stays in
-# Suites and is named in PRS_BAR, unless the set would be empty. PRS_LANDS is what the brief prints; PRS_NAMES the
+# section's `lands-on:` line, else the suites. A command the gate promises over LINE_SUITE_BAR leaves Lands-on, stays
+# in Suites and is named in PRS_BAR, unless the set would be empty. PRS_LANDS is what the brief prints; PRS_NAMES the
 # suites that land, empty when none does.
 poker_row_suites() {
   local plan="$1" id="$2" files="$3" repo="$4" kept="" e p
@@ -334,7 +334,7 @@ poker_row_suites() {
   if bionic_need line.sh _line_bar_seconds && _gate_store >/dev/null 2>&1; then
     while IFS= read -r e; do
       e="${e#"${e%%[![:space:]]*}"}"; [ -n "$e" ] || continue
-      p="$(_line_bar_seconds "$(_line_gate_key "$e")" "$repo")"
+      p=0; ! bionic_lands_cmd "$e" >/dev/null || p="$(_line_bar_seconds "$(_line_gate_key "$e")" "$repo")"
       case "$p" in ''|*[!0-9]*) p=0 ;; esac
       if [ "$p" -gt "$LINE_SUITE_BAR" ]; then
         PRS_BAR="${PRS_BAR:+$PRS_BAR }$e promises ${p}s, over the landing bar of ${LINE_SUITE_BAR}s, so it is left out of Lands-on and stays in Suites to run in your tree."
@@ -449,8 +449,8 @@ amend_unplaced() {  # <agent id> <the last row carrying it, or empty> -> the ver
       return 1
     fi
   fi
-  if [ -n "${AMEND_NARROW:-}" ]; then
-    die "REFUSED — $aid is an agent its start did not place, and it holds no suite set to narrow; add suites with --suites+ here, or amend its dispatched row by name. Nothing was written."
+  if [ -n "${AMEND_NARROW:-}${AMEND_LANDS:-}" ]; then
+    die "REFUSED — $aid is an agent its start did not place, and it holds no suite set to narrow or land; add suites with --suites+ here, or amend its dispatched row by name. Nothing was written."
     return 1
   fi
   if [ -n "$AMEND_FILES" ]; then
@@ -533,6 +533,36 @@ pv_header_cells() {
       exit
     }' "$1" 2>/dev/null
 }
+
+  # poker_lands_changed <set> <ops: +e, -e, =old=new[,new]> -> the set, or 1 and why; = and , split outside backticks.
+  _pl_split() { printf '%s\n' "$2" | awk -v s="$1" '{ q = 0; t = ""; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
+    if (c == "`") q = !q; if (c == s && !q) { print t; t = "" } else t = t c } print t }'; }
+  poker_lands_changed() {
+    local set="$1" op o n e x y out
+    while IFS= read -r op; do
+      o=""; n="${op#?}"; e=""
+      case "$op" in
+        '') continue ;;
+        -*) o="$n"; n="" ;;
+        =*) [ "$(_pl_split = "$n" | wc -l)" -eq 2 ] || { printf '%s is not <old>=<new>' "$n"; return 1; }
+            o="$(_pl_split = "$n" | head -1)"; n="$(_pl_split = "$n" | tail -1)" ;;
+      esac
+      while IFS= read -r x; do
+        y="$(brief_field "$(brief_contract "Lands-on: $x")" lands_on)"
+        case "$y" in ''|none|*,*) printf '%s is no suite or backticked command' "$x"; return 1 ;; esac
+        [ "$x" = "$o" ] && o="$y" || e="$e $y"
+      done <<< "$( [ -z "$o" ] || printf '%s\n' "$o"; [ -z "$n" ] || _pl_split , "$n")"
+      case ",$set," in *",$o,"*) ;; *) [ -z "$o" ] || { printf 'the row does not land on %s' "$o"; return 1; } ;; esac
+      [ -n "$o" ] || set="${set:+$set,}${e# }"
+      out=","
+      for x in $(printf '%s' "$set" | tr ',' ' '); do
+        [ "$x" != "$o" ] || x="$e"
+        for y in $x; do case "$out" in *",$y,"*) ;; *) out="$out$y," ;; esac; done
+      done
+      out="${out#,}"; set="${out%,}"
+    done <<< "$2"
+    printf '%s' "$set"
+  }
 
   # amend: a writer's Files:, Suites: and Re-executes: are its roster row's, captured at dispatch. `amend` appends a
   # successor row copied from the name's latest (`row_copy_args`), each addition merged in as a union, old members
@@ -636,10 +666,7 @@ pv_header_cells() {
     # The budget is the old set plus the added suites, whatever the label; `none` yields to the first suite added.
     AM_DECL="$(poker_union ' ' "$AM_OLD_SA" "$(printf '%s' "$AMEND_SUITES" | tr '\n,' '  ')")"
     # `--suites=<a,b>` narrows the budget to exactly those members the row holds; any other name is a widening, which
-    # `--suites+` does. `lands_on=` follows, and a narrowing leaving it landing on none is refused, as the dispatch wall
-    # would refuse it.
-    AM_NEW_LO=""; AM_OLD_LO=""
-    row_has_key "$AM_ROW" lands_on && AM_OLD_LO="$(line_field "$AM_ROW" lands_on)"
+    # `--suites+` does.
     if [ -n "${AMEND_NARROW:-}" ]; then
       AM_NARROW="$(printf '%s' "${AMEND_NARROW:-}" | tr '\n,' '  ')"
       for AM_N in $AM_NARROW; do
@@ -650,17 +677,17 @@ pv_header_cells() {
         esac
       done
       AM_DECL="$(poker_union ' ' "$(printf '%s' "$AM_NARROW" | tr ' ' '\n' | sed 's#.*/##' | tr '\n' ' ')")"
-      AM_NEW_LO=""
-      for AM_E in $(printf '%s' "$AM_OLD_LO" | tr ',' ' '); do
-        if bionic_lands_cmd "$AM_E" >/dev/null 2>&1 || [ "$AM_E" = none ]; then
-          AM_NEW_LO="${AM_NEW_LO:+$AM_NEW_LO,}$AM_E"; continue
-        fi
-        case " $AM_DECL " in *" ${AM_E##*/} "*) AM_NEW_LO="${AM_NEW_LO:+$AM_NEW_LO,}$AM_E" ;; esac
-      done
-      if [ -n "$AM_OLD_LO" ] && [ -z "$AM_NEW_LO" ]; then
-        die "REFUSED — this narrowing would leave $AMEND_NAME landing on none of its suites (lands_on=$AM_OLD_LO is outside $AM_DECL); keep one of them in --suites=. Nothing was written."
+    fi
+    # The landing's lands_on= moves apart from the suites; unset or empty, ready lands on the suites.
+    AM_OLD_LO=""; AM_NEW_LO=""
+    if [ -n "${AMEND_LANDS:-}" ]; then
+      AM_OLD_LO="$(line_field "$AM_ROW" lands_on)"
+      [ -n "$AM_OLD_LO" ] || [ "$AM_OLD_SA" = none ] || AM_OLD_LO="$(echo $AM_OLD_SA | tr ' ' ',')"
+      AM_E="$AM_OLD_LO"; case "$AM_E" in none|none\ *) AM_E="" ;; esac
+      AM_NEW_LO="$(poker_lands_changed "$AM_E" "$AMEND_LANDS")" && [ -n "$AM_NEW_LO" ] || {
+        die "REFUSED — $AMEND_NAME: ${AM_NEW_LO:-it would land on nothing}. Nothing was written."
         exit 1
-      fi
+      }
     fi
     case " $AM_DECL " in
       *" none "*) [ "$AM_DECL" = none ] \
@@ -688,7 +715,7 @@ $(poker_marked_runs "$(brief_field "$AM_ADD" re_executes)")
 EOF
 
     if [ "$AM_NEW_FILES" = "$AM_OLD_FILES" ] && [ "$AM_SA" = "$AM_OLD_SA" ] \
-       && [ "$AM_NEW_RUNS" = "$AM_OLD_RUNS" ]; then
+       && [ "$AM_NEW_RUNS" = "$AM_OLD_RUNS" ] && [ "$AM_NEW_LO" = "$AM_OLD_LO" ]; then
       die "REFUSED — this amend changes nothing: every addition is already on $AMEND_NAME's row, or is not a path, suite or run a brief's contract records. Nothing was written."
       exit 1
     fi
@@ -703,20 +730,25 @@ EOF
       [ -n "$AM_SRC" ] && AM_ARGS+=("suites_source=$AM_SRC")
     fi
     { [ -n "$AM_NEW_RUNS" ] || row_has_key "$AM_ROW" re_executes; } && AM_ARGS+=("re_executes=$AM_NEW_RUNS")
-    [ -n "${AMEND_NARROW:-}" ] && row_has_key "$AM_ROW" lands_on && AM_ARGS+=("lands_on=$AM_NEW_LO")
+    [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || AM_ARGS+=("lands_on=$AM_NEW_LO")
     AM_ARGS+=("amended=$(iso_now) ${AMEND_BY:+widened-by: $AMEND_BY }$(clean "$AMEND_REASON")")
     AM_NEW_ROW="$(roster_row "${AM_ARGS[@]}")" || AM_NEW_ROW=""
     if [ -z "$AM_NEW_ROW" ]; then
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
+    # The roster row is the walls' contract, the hand event the act, a landing change's first. A ruling's grant
+    # (AMEND_RULED) has its ruling's event.
+    AM_E=""; [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || AM_E="lands=$AM_OLD_LO>$AM_NEW_LO"
+    if [ -n "$AM_E" ] && ! poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)" "$AM_E" 2>/dev/null; then
+      die "REFUSED — no open run is bound here to log the landing change; bind <plan> first. Nothing was written."
+      exit 1
+    fi
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE."
+      die "REFUSED — could not write to $ROSTER_FILE${AM_E:+, after its hand line}."
       exit 2
     }
-    # The roster row is the walls' contract; the hand event is the act. A ruling's grant (AMEND_RULED) has the
-    # ruling's own event, so it writes none.
-    [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
+    [ -n "${AMEND_RULED:-}$AM_E" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
     # The success line asks `roster_row_for_id`, the budget wall's own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now; an agent already running unplaced is
