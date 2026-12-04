@@ -521,32 +521,48 @@ expect_eq "HW1.d the watch record says resting, because the wake ended it and th
 section "§OWED: the same owed key wakes again at a gap from its last wake on the record, doubled per wake; a new key at once; no wake inside two seconds, nor from one the record does not name"
 # fails-when: the gap kept by the watcher, not the record, so the next watcher wakes at once (OW2); the key told once,
 # so it never wakes again (OW3); the gap not doubled (OW4); a new key held to the gap (OW6); the floor removed (OW7);
-# the gap keyed on the lead or the cut (OW9-OW11); an act no pass names kept (OW12, OW13).
-ow_at() {  # <seconds ago> -> the record's last wake moved back: the clock the gap reads
-  sed "s/^owed_at=.*/owed_at=$(( $(date +%s) - $1 ))/" "$(wh_rec "$RHW")" > "$TMPROOT/ow.rec" && cat "$TMPROOT/ow.rec" > "$(wh_rec "$RHW")"
+# the gap keyed on the lead or the cut (OW9-OW11); an act no pass names kept (OW12, OW13); a turn's end not read, so a
+# woken key past its gap wakes again (OW14.a). Only a turn's end takes a wake, so a dead turn's watcher drives the gap.
+wh_end() { printf '%s/.bionic/tmp/watch-%s.ended' "$1" "$SID"; }
+ow_at() {  # <seconds ago> -> the record's last wake moved back, and the last turn's end with it: the clocks owed reads
+  local a d e
+  a="$(wh_field "$RHW" owed_at)"; d=$(( a - $(date +%s) + $1 ))
+  sed "s/^owed_at=.*/owed_at=$(( a - d ))/" "$(wh_rec "$RHW")" > "$TMPROOT/ow.rec" && cat "$TMPROOT/ow.rec" > "$(wh_rec "$RHW")"
+  e="$(cat "$(wh_end "$RHW")" 2>/dev/null)"; [ -z "$e" ] || printf '%s\n' "$(( e - d ))" > "$(wh_end "$RHW")"
 }
-ow_quiet() {  # <label> -> a watcher inside the gap: its pass ran, and it is up and silent
-  wh_start "$RHW" Stop; wh_passes "$RHW" 1; wh_wait 3
-  expect_eq "$1: one pass, the watcher up, silent" "1|124|" "$WH_SEEN|$WH_RC|$WH_OUT$WH_ERR"; wh_kill
+ow_slept() {  # -> `slept` once the watcher sleeps its interval of a minute: its pass ended and woke nothing
+  local i=0 c
+  while kill -0 "$WH_PID" 2>/dev/null && [ "$i" -lt $(( WH_BOUND * 10 )) ]; do
+    for c in $(pgrep -P "$WH_PID"); do [ "$(ps -o args= -p "$c")" != "sleep 60" ] || { echo slept; return; }; done
+    sleep 0.1; i=$((i + 1))
+  done
+}
+ow_quiet() {  # <label> [event] -> a watcher held: its pass ran and ended, and it is up and silent
+  wh_start "$RHW" "${2:-StopFailure}"; wh_passes "$RHW" 1; OW_SL="$(ow_slept)"; wh_wait 1
+  expect_eq "$1: one pass, slept on, the watcher up, silent" "1|slept|124|" "$WH_SEEN|$OW_SL|$WH_RC|$WH_OUT$WH_ERR"; wh_kill
 }
 ow_n() { printf '%s|%s|%s' "$WH_RC" "$(wh_field "$RHW" owed)" "$(wh_field "$RHW" owed_n)"; }
 expect_eq "OW1 the wake writes the owed key and its count" "$WP_WAKE|FILL:T3|1" "$(ow_n)"
 expect_regex "OW1.a …and the epoch of the wake" '^[0-9]+$' "$(wh_field "$RHW" owed_at)"
 printf 'watch-interval: 1m\n' > "$RHW/.bionic/config.yaml"
 ow_quiet "OW2 the next watcher inside one interval"
-ow_at 61; wh_start "$RHW" Stop; wh_wait
+ow_at 61; wh_start "$RHW" StopFailure; wh_wait
 expect_eq "OW3 past one interval the same key wakes again, its count two" "$WP_WAKE|FILL:T3|2" "$(ow_n)"
 ow_at 61; ow_quiet "OW4 past one interval but not two"
-ow_at 121; wh_start "$RHW" Stop; wh_wait
+ow_at 121; wh_start "$RHW" StopFailure; wh_wait
 expect_eq "OW5 past two intervals it wakes, its count three" "$WP_WAKE|FILL:T3|3" "$(ow_n)"
 ow_at 0; gate_line lead leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
 wh_start "$RHW" Stop; wh_wait
 expect_regex "OW6 inside the gap a new key wakes at once, its count one, keyed by the request" \
   "^$WP_WAKE[|]GATE:leaves-the-machine@[0-9]+-[0-9]+[|]1\$" "$(ow_n)"
+ow_at 7200; wh_start "$RHW" StopFailure; wh_wait
+expect_regex "OW14 a dead turn's wake past its gap is sent again" "^$WP_WAKE[|]GATE:[^|]*[|]2\$" "$(ow_n)"
+OW_E="$(date +%s)"; ow_at 7200; ow_quiet "OW14.a a turn's end after the wake takes it: past any gap, it wakes nothing" Stop
+expect_true "OW14.b …that watcher stamped the turn's end" test "$(cat "$(wh_end "$RHW")" 2>/dev/null)" -ge "$OW_E"
 ow_seq() {  # <print>... -> watch_owed's rc over its wake keys, one watcher, interval 600
   rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"
   BIONIC_WATCH_KEYS=1 bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
-    for x; do printf "%b\n" "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
+    for x; do [ "$x" != END ] || { watch_turn_end "$R" o $(( $(date +%s) + 1 )); continue; }; printf "%b\n" "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
 }
 OW_A='RETURNED\tT12345\tSendMessage its writer the reason and the log; it fixes and says ready again'; OW_B="$OW_A\nFILL\tT7"
 OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
@@ -555,6 +571,8 @@ expect_eq "OW9.a …a row past the cut is new" "0" "${OW_S:3:1}"
 expect_eq "OW10 …the lead alone again, in its gap, does not wake" "1" "${OW_S:4:1}"
 expect_eq "OW11 …an act no longer named is settled: owed again, it wakes at once" "0" "${OW_S:5:1}"
 expect_eq "OW12 a pass naming nothing settles every act: the same act wakes at once" "010" "$(ow_seq "$OW_A" "" "$OW_A")"
+expect_eq "OW14.c a taken return holds; the row's second return wakes, and so does the first's again once settled" "0100" \
+  "$(ow_seq "$OW_A\tc1" END "$OW_A\tc1" "$OW_A\tc2" "$OW_A\tc1")"
 OW_H="$TMPROOT/ow/hooks"; mkdir -p "$OW_H"; ln -s "$WP_LIB/.." "$OW_H/../scripts"; ln -s "$WH_HOOK" "$OW_H/watch.sh"
 # The stub pass: OW_LOG logs a pass that hangs; OW_REC gives the record to another pid.
 cat > "$OW_H/session-poker.sh" <<'EOF'
@@ -652,11 +670,11 @@ wn_n() {  # <pattern> -> the sends naming it, counted once they stop
   local i=0; while ! grep -q "$1" "$TMPROOT/nr.calls" && [ "$i" -lt 80 ]; do sleep 0.1; i=$((i + 1)); done
   sleep 2; grep -c "$1" "$TMPROOT/nr.calls"
 }
-wn_go() { wh_start "$RWN" Stop PATH="$TMPROOT/nr-bin:$PATH" BIONIC_WATCH_WITNESS_LIMIT="${1:-2}"; }
+wn_go() { wh_start "$RWN" "${2:-Stop}" PATH="$TMPROOT/nr-bin:$PATH" BIONIC_WATCH_WITNESS_LIMIT="${1:-2}"; }
 RWN="$(wh_fill wn-alone)"; : > "$TMPROOT/nr.calls"; wn_go; wh_wait
 expect_eq "WN1 a wake no watcher claims: one send, naming the run and the act, still one a check later" \
   "$WP_WAKE|1" "$WH_RC|$(wn_n 'wave-01-fixture.*FILL T3')"
-: > "$TMPROOT/nr.calls"; wn_go 5; wh_wait; printf 'watch-interval: 1m\n' > "$RWN/.bionic/config.yaml"
+: > "$TMPROOT/nr.calls"; wn_go 5 StopFailure; wh_wait; printf 'watch-interval: 1m\n' > "$RWN/.bionic/config.yaml"
 sleep 2; wn_go; wh_passes "$RWN" 1
 expect_eq "WN2 a watcher claims inside the limit, after the witness first looked: no send" "1|0" "$WH_SEEN|$(wn_n wave-01-fixture)"
 kill -9 "$WH_PID"; wait "$WH_PID" 2>/dev/null
