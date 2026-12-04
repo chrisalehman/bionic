@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §START, §STANDING.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §START, §STANDING, §ACTIVE.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -857,5 +857,25 @@ expect_eq "ST-2 words no prompt holds are refused (exit 1), naming the miss, and
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten lines'
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
+
+section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
+# fails-when: the tick reads this roster only, so the pass is quiet (AV-1, AV-3); a row a live roster holds is named
+# (AV-2); an unreadable plan reads as none (AV-4).
+AV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+RAV="$(make_repo active-orphan)"; new_roster "$RAV"
+AV_P="$(wave_plan_at "$RAV" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T4 | 4 | build | w | — | — | 60 | REQ-x | a.sh | pending |")"
+AV_LOG="$(plan_fixture_log "$AV_P")"; AV_OLD="5f5f5f5f-0000-4000-8000-000000000055"; AV_RF="$(roster_of "$RAV" "$AV_OLD")"
+printf 'run/v1|ev=dispatch|row=T4|name=w-old|session=%s|at=2026-10-04T01:00:00Z\n' "$AV_OLD" >> "$AV_LOG"; seal_fixture "$AV_P" "$AV_LOG"
+av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; AV_N="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^bionic watch: GONE T4 - ')"; }
+av_pass
+expect_eq "AV-1 T4 dispatched by an earlier session whose roster is gone: the pass wakes (2), led by GONE T4" "2|1" "$AV_N"
+roster_header > "$AV_RF"; roster_row_fixture session="$AV_OLD" name=w-old row=T4 launched_at="$(iso_ago 60)" plan="$AV_P" >> "$AV_RF"
+av_pass
+expect_eq "AV-2 the row open on that session's roster, its files fresh: no GONE T4" "0" "${AV_N#*|}"
+backdate "$AV_RF" 7200; av_pass
+expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4" "2|1" "$AV_N"
+AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RAV/none.plan.md" || AV_RC=$?
+expect_eq "AV-4 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
+POKE_BOUND="$AV_BOUND_WAS"
 
 finish
