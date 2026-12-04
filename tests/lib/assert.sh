@@ -2,7 +2,7 @@
 # helper-presence derivation, and the tally.
 #     . "$(dirname "$0")/lib/resolve-roots.sh"
 #     . "$(dirname "$0")/lib/assert.sh"      # from tests/*.test.sh
-# It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, anchor, log_untag, require_helpers and
+# It owns section, setup_section, ok, no, advise, the thirteen generic expect_* assertions, expect_late, anchor, log_untag, require_helpers and
 # finish; each one's usage is the comment above its definition. This file is the one definition of PASS/FAIL/TOTAL. It does not
 # DEFER: a suite that shadows them, or does not adopt this file, is refused (the adoption wall, below).
 #
@@ -190,6 +190,24 @@ expect_status() { if [ "$2" = "$3" ]; then ok "$1"; else no "$1" "expected exit 
 expect_empty() { if [ -z "${2:-}" ]; then ok "$1"; else no "$1" "expected no output, got: $2"; fi; }
 
 expect_nonempty() { if [ -n "${2:-}" ]; then ok "$1"; else no "$1" "expected a non-empty value, got nothing"; fi; }
+
+# THE LATE HOOK. A hook past its deadline is no refusal: it exits 0, prints no `refused —` line, and its run's log holds one
+# `ev=hand` line of a late kind. A late wall still blocks its call, and the suite asserts that apart.
+TF_LATE_KINDS="wall-late turn-end-unjudged"
+# _tf_late_why <exit> <stderr> <log lines> -> why the result is not a late hook's; nothing when it is.
+_tf_late_why() {
+  local _w="" _k _seen=""
+  [ "$1" = 0 ] || _w="exit $1, not 0"
+  case "$2" in *" refused — "*) _w="${_w:+$_w; }a refusal's line on stderr" ;; esac
+  for _k in $TF_LATE_KINDS; do case "$3" in *"|ev=hand|what=$_k|"*) _seen=1 ;; esac; done
+  [ -n "$_seen" ] || _w="${_w:+$_w; }no hand line of a late kind ($TF_LATE_KINDS) in the log"
+  printf '%s' "$_w"
+}
+# expect_late <label> <exit> <stderr> <log lines> — the result is a late hook's, told from a refusal by its exit and its line.
+expect_late() {
+  local _w; _w="$(_tf_late_why "$2" "$3" "$4")"
+  if [ -z "$_w" ]; then ok "$1"; else no "$1" "not a late hook: $_w"; fi
+}
 
 # log_untag — its input with each line's seal tag (lib/seal.sh) dropped.
 log_untag() { sed -E 's/\|seal=[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+\|/|/g'; }
