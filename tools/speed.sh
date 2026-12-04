@@ -271,35 +271,23 @@ sp_traced() {
   rm -f "$tr"
 }
 
-sp_startcost() {
-  local n=300 i x t0 t1
-  t0=$EPOCHREALTIME; for ((i = 0; i < n; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
-  awk -v n="$n" -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", (b - a) * 1000 / n }'
-}
-
 sp_parts() {
-  local rows="${1:-100}" short="${2:-1500}" long="${3:-11700}" base cmds ln dir cmd cnt tm starts lr wall st nl
-  [ "$#" -ge 3 ] && shift 3 || shift "$#"
-  cmds=("$@"); [ "${#cmds[@]}" -gt 0 ] || cmds=(tick card resume sitrep check stop wall)
-  base="${SPEED_DIR:-}"; [ -n "$base" ] || base="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
-  mkdir -p "$base" && base="$(cd "$base" && pwd -P)" || sp_die "no folder $base"
-  echo "parts head=$(git -C "$SP_ROOT" rev-parse --short=9 HEAD) rows=$rows runs=${SPEED_RUNS:-3} cores=$(sysctl -n hw.ncpu) start=$(date '+%H:%M:%S %Z') load-before=[$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')]"
-  for ln in "$short" "$long"; do
-    dir="$base/l$ln"
-    ( SPEED_DIR="$dir"; sp_build "$rows" "$ln" ) > "$base/build-$ln.log" 2>&1 || sp_die "the build at $ln lines failed: $(tail -1 "$base/build-$ln.log")"
-    nl="$(awk 'END { print NR }' "$dir/plain/proj/$SP_REC_REL/run.log")"
-    for cmd in "${cmds[@]}"; do
-      cnt="$( ( SPEED_DIR="$dir"; sp_count "$cmd" ) 2>&1 )"; cnt="${cnt%%$'\n'*}"
-      tm="$( ( SPEED_DIR="$dir"; sp_time "$cmd" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep '^median ')"
-      st="$(sp_startcost)"
-      starts="$(printf '%s\n' "$cnt" | sed -n 's/^starts=\([0-9]*\) .*/\1/p')"; lr="$(printf '%s\n' "$cnt" | sed -n 's/.* log_read=\([0-9]*\)$/\1/p')"
-      wall="$(printf '%s\n' "$tm" | sed -n 's/.* median=\([0-9.]*\) .*/\1/p')"
-      [ -n "$starts" ] && [ -n "$lr" ] && [ -n "$wall" ] || sp_die "$cmd at $ln lines gave no starts, log_read or wall: count=[$cnt] time=[$tm]"
-      awk -v c="$cmd" -v r="$rows" -v nl="$nl" -v s="$starts" -v st="$st" -v w="$wall" -v lr="$lr" -v ld="$(sp_load1)" 'BEGIN {
-        printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d load1=%s\n", c, r, nl, s, st, s * st / 1000, w - s * st / 1000, w, lr, ld }'
+  local rows="${1:-100}" cmds=("${@:4}") ln b d c o i x t0 t1
+  [ "${#cmds[@]}" -gt 0 ] || cmds=(tick card resume sitrep check stop wall)
+  b="${SPEED_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")}" && mkdir -p "$b" || sp_die "no folder $b"
+  for ln in "${2:-1500}" "${3:-11700}"; do
+    d="$b/l$ln"; ( SPEED_DIR="$d"; sp_build "$rows" "$ln" ) > "$b/build-$ln.log" 2>&1 || sp_die "the build at $ln lines failed"
+    for c in "${cmds[@]}"; do
+      o="$( ( SPEED_DIR="$d"; sp_count "$c"; sp_time "$c" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep -e '^starts=' -e '^median ')"
+      t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
+      awk -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v ld="$(sp_load1)" '
+        /^starts=/ { n = substr($1, 8); lr = substr($3, 10) }
+        /^median/ { for (i = 1; i <= NF; i++) if ($i ~ /^median=./) w = substr($i, 8) }
+        END { if (n == "" || lr == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300
+          printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d load1=%s\n", c, r, nl, n, m, n * m / 1000, w - n * m / 1000, w, lr, ld }' <<< "$o" \
+        || sp_die "$c at $ln lines gave no starts, log_read or wall: $o"
     done
   done
-  echo "parts end=$(date '+%H:%M:%S %Z') load-after=[$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')] dir=$base"
 }
 
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
@@ -308,5 +296,5 @@ case "${1:-}" in
   time) shift; sp_time "$@" ;;
   count) shift; sp_count "$@" ;;
   parts) shift; sp_parts "$@" ;;
-  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command> | parts [<rows> <short> <long> [<command>…]]" >&2; exit 64 ;;
+  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command> | parts [<rows> <short> <long> [<cmd>…]]" >&2; exit 64 ;;
 esac
