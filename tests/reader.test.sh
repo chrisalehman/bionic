@@ -50,6 +50,8 @@
 #               head, question, criterion and scope.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
+#   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
+#               a rebuild, and a grown log is read from its edge alone.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -967,7 +969,7 @@ expect_eq "PR-3 the reviews part at that commit still stands beside it, and the 
 
 section "FLAT"
 # fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
-# not a rebuild's (F3); a grown log is read again whole, as under a checksum of the file (F2).
+# not a rebuild's; a grown log is read again whole, as under a checksum of the file.
 W=flat; N=0; P="$D/plans/epic-x/flat.plan.md"; ST="${D%/*}/tmp/present/flat.state"; PL="$(mktemp -d)"
 fl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:%02d:00Z\n' "$1" "$2" $((N += 1)); }
 FA="$(fl step n=3; fl approval key=release; fl approval key=step3; fl ask 'key=approve:D1|sent=x|title=t'
