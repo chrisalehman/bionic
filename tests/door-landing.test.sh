@@ -38,6 +38,9 @@
 #            The count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose
 #            tests are 500 characters over the release's count and whose workshop is 300 over it is refused on both
 #            lines, and admitted once the approved plan's rows state those nets.
+#   §OVERRUN a plan whose tests' rule is 3000: a piece 4000 over the tests' amount is refused, the branch unmoved, with
+#            one ask `budget:tests` naming budget, number and rule, and a second refusal opens none; cut to 2000 over,
+#            it lands and the log gains one overrun line numbering it, and no ask more.
 #   §BEFORE  a row queued by `ready` past the release, in the landing line's model world: a check that refuses returns
 #            it check-failed with no verdict in the log, the check run once on the numbers commit; one that passes
 #            lands it on the commit the check judged, run once. With the carrier's judgment skipped, the suite
