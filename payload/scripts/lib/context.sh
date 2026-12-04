@@ -274,12 +274,11 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
 
 # A wall's body runs as a group: `wait` returns on a signal, a foreground child does not. Late, it is killed and denied
 # at exit 0, unless it printed a pass.
-_BIONIC_DEADLINE_BODY=""; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""; _BIONIC_DEADLINE_REC=""; _BIONIC_DEADLINE_SIG=0
-_BIONIC_DEADLINE_OUT=""; _BIONIC_DEADLINE_ERR=""
+_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""
 bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
   local body="$2" rc
   if _bionic_deadline_close || ! _bionic_deadline_secs "${1:-}"; then "$body"; return; fi
-  _bionic_deadline_words "$4" "$5" "$6"
+  _bionic_deadline_words "$4" "$5" "$6" " Outside bionic, only a read that took the whole limit meets this."
   _BIONIC_DEADLINE_REC="$3"; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT="$$"
   exec 76>&1 77>&2
   trap '_BIONIC_DEADLINE_SIG=1; _BIONIC_DEADLINE_AT=passed' USR2
@@ -324,8 +323,7 @@ _bionic_deadline_words() {
 The wall had not judged this $2 ${BIONIC_DEADLINE_SECS} s after it began, and the host would have let it through
 unjudged. Nothing was done.
 
-Fix: $3. Any session meets this when its wall takes the whole limit, even outside bionic, where only the read
-counts. If it recurs the machine is overloaded: wait for the running suites to finish."
+Fix: $3. If it recurs the machine is overloaded: wait for the running suites to finish.${4:-}"
   j="${_BIONIC_DEADLINE_ERR//\\/\\\\}"; j="${j//\"/\\\"}"; j="${j//$'\n'/\\n}"; j="${j//$'\t'/\\t}"
   _BIONIC_DEADLINE_OUT='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"'"$j"'"}}'
 }
@@ -338,9 +336,6 @@ bionic_deadline_stop() {
 }
 bionic_deadline_refuse() {  # <verb> <the thing judged> <fix> -> exits 2, a wall's handler
   bionic_need refuse.sh refuse || exit 2
-  refuse exit2 "$1" "the wall ran out of time before it judged" "$3" \
-"The wall had not judged this $2 ${BIONIC_DEADLINE_SECS} s after it began, and the host would have let it through
-unjudged. Nothing was done.
-
-Fix: ${3}. If it recurs the machine is overloaded: wait for the running suites to finish."
+  _bionic_deadline_words "$@"
+  refuse exit2 "$1" "the wall ran out of time before it judged" "$3" "${_BIONIC_DEADLINE_ERR#*$'\n\n'}"
 }

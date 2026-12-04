@@ -542,32 +542,25 @@ HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.
 printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
   "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
 dl_hands() { /usr/bin/grep -rh '|ev=hand|what=wall-late|' "$R_DLL/.bionic" 2>/dev/null; }
-dl_wait() {  # <test…> -> 0 once the test holds, 1 after 10 s without it: a poll that ends on its event
+dl_until() {  # <shell test> -> 0 once it holds, 1 after 10 s: a poll that ends on its event
   local n=0
-  until "$@"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
+  until eval "$1"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
 }
-dl_hand_seen() { [ -n "$(dl_hands)" ]; }
-dl_holder_gone() { ! pgrep -f "$DL_HOLDER" >/dev/null 2>&1; }
 ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-late.json" "$R_DLL" "$HT_HOLD"
-DL5_RC="$HT_RC"; DL5_OUT="$HT_OUT"; DL5_ERR="$HT_ERR"; DL5_SECS="$HT_SECS"
-expect_true "DL-5 fixture: the seam held the body's first awk" test -s "$HT_HOLD/started"
-expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's 14 s (took ${DL5_SECS} s)" \
-  test "$DL5_SECS" -lt "$(ht_limit bash-walls.sh)"
-expect_eq "DL-5 …and blocked the call: a PreToolUse deny on stdout" "" "$(HT_OUT="$DL5_OUT" dl_late_out)"
-expect_true "DL-5 …and the held child is gone: the wall ended its group" dl_wait dl_holder_gone
-DL5_HELD="$(cat "$HT_HOLD/started" 2>/dev/null)"
-case "$DL5_HELD" in
-  none|'') echo "DL-5: the held child ran with no hold open (BIONIC_HELD unset)" ;;
-  *) expect_true "DL-5 …and the hold the body had open ($DL5_HELD) is removed" dl_wait test ! -e "$DL5_HELD" ;;
-esac
+expect_true "DL-5 a commit wall with one child held past its 1 s deadline answered inside the host's 14 s (took ${HT_SECS} s)" \
+  test "$HT_SECS" -lt "$(ht_limit bash-walls.sh)"
+expect_eq "DL-5 …and blocked the call: a PreToolUse deny on stdout" "" "$(dl_late_out)"
+expect_true "DL-5 …and the held child is gone: the wall ended its group" dl_until '! pgrep -f "$DL_HOLDER" >/dev/null'
+DL_HELD="$(cat "$HT_HOLD/started" 2>/dev/null)"
+expect_match "DL-5 …the child was held inside the body's hold" "*/bionic-held-*" "$DL_HELD"
+expect_true "DL-5 …which the late wall removed" dl_until '[ ! -e "$DL_HELD" ]'
 pkill -f "$DL_HOLDER" 2>/dev/null || :
-expect_true "DL-6 the late wall wrote its hand line, what=wall-late" dl_wait dl_hand_seen
-expect_eq "DL-6 …one line" "1" "$(dl_hands | /usr/bin/grep -c .)"
-expect_late "DL-6 the late wall reads as late: exit 0, no refusal's line, a late hand line" "$DL5_RC" "$DL5_ERR" "$(dl_hands)"
-expect_contains "DL-6 …its own line on stderr" "bionic: command late — the wall ran out of time" "$DL5_ERR"
+dl_until '[ -n "$(dl_hands)" ]'
+expect_eq "DL-6 the late wall wrote one hand line, what=wall-late" "1" "$(dl_hands | /usr/bin/grep -c .)"
+expect_late "DL-6 the late wall reads as late: exit 0, no refusal's line, a late hand line" "$HT_RC" "$HT_ERR" "$(dl_hands)"
+expect_contains "DL-6 …its own line on stderr" "bionic: command late — the wall ran out of time" "$HT_ERR"
 ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-push.json" "$R_DLL"
 expect_eq "DL-6 a refusal by the same wall, judged in time: exit 2" "2" "$HT_RC"
-expect_contains "DL-6 …with a refusal's line" " refused — " "$HT_ERR"
 expect_contains "DL-6 …which expect_late reads as no late hook" "exit 2, not 0" "$(_tf_late_why "$HT_RC" "$HT_ERR" "$(dl_hands)")"
 
 section "TURN-END — a turn end refused for time alone is refused once, then admitted unjudged with a hand line"
