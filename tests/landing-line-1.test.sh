@@ -615,6 +615,22 @@ expect_eq "(ls1) ready runs b alone, green, with the launch row's writer and tre
   ll_ev "$LS" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | paste -sd' ' -)"
 expect_contains "(ls2) …after the change's hand line" "|name=wx-T1|row=T1|lands=a.test.sh>b.test.sh|" "$(ll_ev "$LS" hand)"
 
+section "§OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land"
+# fails-when: the line is written when the check passes, before the suites, so a red writes one (ov1) and its re-land a second (ov2).
+OV="$(ll_world)"; OVT="$OV/.worktrees/T1"
+printf 'echo "overrun: tests 5/0 · within 10"\n' > "$OV/chk.sh"; printf 'release-check: bash chk.sh\n' >> "$OV/.bionic/config.yaml"
+git -C "$OV" add chk.sh && git -C "$OV" commit -qm "a check inside its rule"
+ll_launch "$OV" T1 a.test.sh
+ll_commit_suite "$OV" T1 a 'F=1; [ "$F" = 0 ] || echo "FAIL: a planted red"
+echo; echo "a.test.sh: $((1 - F))/1 passed, $F failed  sections=1 setup=0"; exit "$F"'
+ll_verb "$OV" T1
+expect_eq "(ov1) the check passes, a is red: T1 is returned and no overrun line is written (ov2 reads one)" "RED T1|0" \
+  "$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-2)|$(ll_ev "$OV" overrun | grep -c . || :)"
+sed 's/^F=1;/F=0;/' "$OVT/tests/a.test.sh" > "$WORLD_ROOT/ov-a" && cat "$WORLD_ROOT/ov-a" > "$OVT/tests/a.test.sh" && git -C "$OVT" commit -qam "T1: a green"
+ll_verb "$OV" T1
+expect_eq "(ov2) re-landed green it publishes with exactly one overrun line, its row's" "0|1|1" \
+  "$LL_RC|$(ll_ev "$OV" overrun | grep -c . || :)|$(ll_ev "$OV" overrun | grep -c '|budget=tests|n=5|amount=0|row=T1|' || :)"
+
 section "§LOG:ready writes its acts to the run's log, and no landing record; a part is no landing"
 # fails-when: §READY leaves no ready of T1 in run.log or a second file of events beside it; a row-less part reads as a landing.
 expect_eq "(lg1) the run's log holds T1's ready event, and of the record's files run.log alone holds event lines" "T1|run.log" \
