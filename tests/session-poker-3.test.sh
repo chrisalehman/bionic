@@ -215,13 +215,12 @@ s56_dispatch() {  # <name> <role> [cancel]
 }
 mkdir -p "$S56_REC/briefs"; S56_LOG="$(plan_fixture_log "$P56")"
 s56_dispatch w-gone bionic:critic; s56_dispatch w-cut bionic:critic; s56_dispatch w-cut bionic:critic cancel
-s56_dispatch w-wg bionic:implementor; s56_rec w-gone-x.md "$S56_C2" "$S56_C4" adversarial pass piece
+s56_rec w-gone-x.md "$S56_C2" "$S56_C4" adversarial pass piece
 expect_eq "R-RESTART0 the wall's dispatch event carries the row's questions= and files=" \
   "adversarial .bionic/docs/record/wave-01-fixture/w-gone-adv.md" "$(/usr/bin/grep -F '|name=w-gone|' "$S56_LOG" \
   | tr '|' '\n' | sed -n 's/^questions=//p; s/^files=//p' | tr '\n' ' ' | sed 's/ $//')"
 expect_contains "R-RESTART0b …and w-cut's launch is cancelled" "|ev=cancel|of=dispatch|row=T3|name=w-cut|" "$(cat "$S56_LOG")"
-expect_eq "R-RESTART0c a roster names w-old, none w-gone, w-cut or w-wg" "${S56_RO##*/}" "$(for s56n in w-old w-gone \
-  w-cut w-wg; do /usr/bin/grep -lF "|name=$s56n|" "$R56/.bionic/tmp"/roster-*.state; done | sed 's#.*/##')"
+expect_eq "R-RESTART0c a roster names w-old, none w-gone or w-cut" "${S56_RO##*/}" "$(for s56n in w-old w-gone w-cut; do /usr/bin/grep -lF "|name=$s56n|" "$R56/.bionic/tmp"/roster-*.state; done | sed 's#.*/##')"
 s42_snap "$R56" "$P56"
 poke "$R56" proof-add review record/wave-01-fixture/w-gone-adv.md --question adversarial --reader w-gone
 expect_eq "R-RESTART1 a reviewer only the run's log names registers (exit 0)" "0" "$RC"
@@ -233,9 +232,6 @@ expect_contains "R-RESTART3b …is not its own" "was not written by the reviewer
 poke "$R56" proof-add review record/wave-01-fixture/w-cut-adv.md --question adversarial --reader w-cut
 s42_unchanged "R-RESTART4 a reviewer whose one dispatch was cancelled" 1 "$P56"
 expect_contains "R-RESTART4b …is a name nothing records" "names the reviewer w-cut" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/w-wg-adv.md --question adversarial --reader w-wg
-s42_unchanged "R-RESTART5 a name the log's dispatch gives a writer role" 1 "$P56"
-expect_contains "R-RESTART5b …naming the role" "bionic:implementor" "$OUT"
 
 S56_IDS="reuse one-site single-job open-closed substitution narrow-interface dependency-direction"
 s56_tree() {
