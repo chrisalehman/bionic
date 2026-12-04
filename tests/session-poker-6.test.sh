@@ -795,7 +795,7 @@ section "§REPLY: one reply is one write, and 'approved' is the release card's a
 # own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
 # nothing. The word approved (approve, yes) takes every recommendation, as all recommended does.
 # fails-when: reply takes only numbered answers and the two `all` words; reply starts one verb, so one write, a decision.
-RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
+RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
 cat "$RS_FX/frame.jsonl" > "$RS_TX"
 rs_typed 2026-10-20T00:00:20.000Z 'approved'
 rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
@@ -840,7 +840,7 @@ RP_HELDOUT="$(cd "$RVG" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1" && proo
 expect_eq "RP4 REQ-15 inside a held command the reply's one write of a waiver and a deferral is read at once: the newest move defers (exit 0)" \
   "rc=0|1|applied: row:AC-1.1-h waive rc=0|applied: finding:$RS_F finding-move rc=0" \
   "$(printf '%s\n' "$RP_HELDOUT" | head -1)|$(printf '%s\n' "$RP_HELDOUT" | /usr/bin/grep -c "|to=defer|.*|words=all default|")|$(rs_done)"
-export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; RS_H="${RP_KEPT%%|*}"; RS_P="${RP_KEPT#*|}"
 
 section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
 # fails-when: the card pairs the check's log by the release base, not its judge.
