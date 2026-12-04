@@ -121,6 +121,7 @@ canonical-sdlc-evidence-gate.test.sh | §Section 27 | keep | payload/scripts/lib
 canonical-sdlc-evidence-gate.test.sh | §Section 28 | keep | payload/scripts/lib/walls.sh validate_matrix: a cell arm loosened (28b-28e) | none (searched 'tier is unknown' in tests/)
 canonical-sdlc-evidence-gate.test.sh | §HELD-PLAN | keep | payload/scripts/lib/plan-read.sh plan_read_hold and the reads it serves (plan_read_header, plan_read_headed, _plan_read_lines): a held read answering otherwise than the parse of the file, such as a key written twice served twice, its quotes kept, CR or CRLF line ends served untranslated or an absent key's exit changed (HP-1), or a held header or line read starting a program (HP-2); a page saved with CR alone refused where its LF twin is admitted (HP-3) | none (searched 'plan_read_hold' in tests/)
 canonical-sdlc-evidence-gate.test.sh | §MERGE-TARGET | keep | payload/scripts/lib/walls.sh dispatch: the merge-target check not asked of a plan at 15 at Step 8, so a plan and its epic naming two branches log no finding (BA7) | none (searched 'merge-target' in tests/)
+canonical-sdlc-evidence-gate.test.sh | §UNJUDGED | keep | hooks/execution-recorder.sh: no `hand what=commit-unjudged` line for a commit no admit holds, or hooks/bash-walls.sh writes no admit, so the judged commit is named (UJ-1); payload/scripts/lib/line.sh line_ready or walls.sh wall_commit_unjudged not asking line_unjudged (UJ-2, UJ-3); a bypass naming it not read (UJ-4) | none (searched 'commit-unjudged' and 'admit-' in tests/)
 
 ## canonical-sdlc-governing-skill.test.sh
 
