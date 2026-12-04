@@ -28,7 +28,7 @@ section "§CHECK: current <N> --check runs what current <N> runs before it write
 CK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 CK_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 RCK="$(make_repo check)"
-git -C "$RCK" config user.email t@example.com; git -C "$RCK" config user.name "Dana Fixture"
+git -C "${RCK:?}" config user.email t@example.com; git -C "${RCK:?}" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RCK/.gitignore"
 mkdir -p "$RCK/tests" "$RCK/lib" "$RCK/.bionic/docs/plans" "$RCK/.bionic/docs/record/w35"
 printf '#!/bin/bash\n[ -s "$(dirname "$0")/../lib/x.sh" ]\n' > "$RCK/tests/a.test.sh"; printf '#!/bin/bash\nexit 0\n' > "$RCK/tests/b.test.sh"
@@ -674,7 +674,7 @@ expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
 rg_ruled() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$REX" task-add "$1" --born 'review S2 on' --ruled "$2"; }
 rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
-RG_W='yes, fix shared.sh a fourth time'; git -C "$REX" config user.name "Dana Fixture"
+RG_W='yes, fix shared.sh a fourth time'; git -C "${REX:?}" config user.name "Dana Fixture"
 rg_ruled T25 "$RG_W"
 expect_eq "RG-3 a ruling on words the person never typed is refused (exit 1), nothing born" "1|0" "$RC|$(rg_born T25)"
 said_as typed "$REX" "$RG_W"; rg_ruled T25 "$RG_W"
@@ -689,7 +689,7 @@ section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the w
 # fails-when: an approval's only giver is the orchestrator's editor; it is given twice; the words differ; a step's is refused;
 # one is taken on words no prompt the person typed holds, or on a prompt a program sent (said_as sdk).
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init ); git -C "$RAB" config user.name "Dana Fixture"
+RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init ); git -C "${RAB:?}" config user.name "Dana Fixture"
 PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_k() { log_untag < "$RAB/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
@@ -711,7 +711,7 @@ expect_eq "AS-1 approve refuses a placeholder for step2 and step1 on words no pr
 AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user and the reply verbatim, step1's ask closed at its instant" \
   "run/v1|ev=approval|key=step1|by=Dana Fixture|said=yes, step1 as shown|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes again'; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
-RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture ); git -C "$RAB" config user.name "Dana Fixture"
+RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture ); git -C "${RAB:?}" config user.name "Dana Fixture"
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 said_as typed "$RAB" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
@@ -730,7 +730,7 @@ pa_tip() { git -C "$RPA" rev-parse --verify -q "refs/heads/$1"; }
 pa_ev() { find "$RPA/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 pa_has() { /usr/bin/grep -c "^$2" "$1/CHANGELOG.md" 2>/dev/null | tr -d ' '; }
 RPA="$(make_repo parts)"; RPA="$(cd "$RPA" && pwd -P)"
-git -C "$RPA" config user.email t@example.com; git -C "$RPA" config user.name "Dana Fixture"
+git -C "${RPA:?}" config user.email t@example.com; git -C "${RPA:?}" config user.name "Dana Fixture"
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n' "$PA_V" > "$RPA/CHANGELOG.md"
 ( cd "$RPA" && git add CHANGELOG.md && git commit -qm "the entry" && git branch -M main && git checkout -qb wave/01-fixture ) >/dev/null 2>&1
 PPA="$(s34_plan "$RPA" 4)"; PA_LOG="$(plan_fixture_log "$PPA")"
@@ -796,7 +796,7 @@ section "§START: start <id> records the birth, renders the brief and makes the 
 # fails-when: after start the log lacks the row's birth, or its brief or its tree is missing; the owed line names more
 # than one entry, or asks for the entries after it to be made again.
 SR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
-RSR="$(make_repo start)"; git -C "$RSR" config user.email t@example.com; git -C "$RSR" config user.name "Dana Fixture"
+RSR="$(make_repo start)"; git -C "${RSR:?}" config user.email t@example.com; git -C "${RSR:?}" config user.name "Dana Fixture"
 ( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
@@ -846,7 +846,7 @@ POKE_BOUND="$GR_BOUND_WAS"
 
 section "§STANDING: instruct '<words>' records a standing instruction in the person's typed words as one event of the run (REQ-6 AC-6.1)"
 # fails-when: the verb writes its event without the check of typed words, or writes none, or numbers a second one I1.
-RST="$(make_repo standing)"; s34_plan "$RST" 4 >/dev/null; git -C "$RST" config user.name "Dana Fixture"
+RST="$(make_repo standing)"; s34_plan "$RST" 4 >/dev/null; git -C "${RST:?}" config user.name "Dana Fixture"
 ST_LOG="$RST/.bionic/docs/record/wave-01-fixture/run.log"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
 said_as typed "$RST" 'push as the named account only' 'keep each reply under ten lines'

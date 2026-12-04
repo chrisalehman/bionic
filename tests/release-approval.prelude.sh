@@ -21,7 +21,7 @@ S46_LIB="${FC_LIB}/proof.sh"
 POKE_BOUND=180
 
 RFC="$(make_repo final)" || { echo "release-approval.prelude.sh: the final fixture was not made" >&2; exit 1; }
-git -C "$RFC" config user.email t@example.com; git -C "$RFC" config user.name "Dana Fixture"
+git -C "${RFC:?}" config user.email t@example.com; git -C "${RFC:?}" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RFC/.gitignore"
 mkdir -p "$RFC/tests" "$RFC/lib" "$RFC/.bionic/docs/plans" "$RFC/.bionic/docs/record/wave-x"
 printf '#!/bin/bash\nexit 0\n' > "$RFC/tests/a.test.sh"

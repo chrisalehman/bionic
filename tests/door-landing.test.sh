@@ -537,7 +537,7 @@ expect_eq "(k2) CONTROL with one call added it passes (exit 0)" "0" "$DOOR_RC"
 expect_contains "(k2b) CONTROL …saying none is added" "dead-tests: none added since ${DD_H0:0:12}" "$DOOR_OUT"
 
 DQ="$WORLD_ROOT/kinds-count"; mkdir -p "$DQ/tests" "$DQ/tools" "$DQ/payload" && git -C "$DQ" init -q \
-  && git -C "$DQ" config user.name k && git -C "$DQ" config user.email k@example.invalid
+  && git -C "${DQ:?}" config user.name k && git -C "${DQ:?}" config user.email k@example.invalid
 printf 'echo proof\n' > "$DQ/tests/a.sh"; printf 'echo workshop\n' > "$DQ/tools/a.sh"; printf 'echo product # said\n' > "$DQ/payload/a.sh"
 dl_commit "$DQ" "one shell file of each kind"
 expect_eq "(k3) --count: the tests, the code, its executable and comment characters, then the workshop, each file in its field" \

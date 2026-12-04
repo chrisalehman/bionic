@@ -299,7 +299,7 @@ section "Section 57 §JUDGE §WHOLE §WAIVE: facts_state says, per owed fact, wh
 S57_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 S57_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 R57="$(make_repo s57-judge)"; ( cd "$R57" && git commit -q --allow-empty -m init )
-git -C "$R57" config user.name "Dana Fixture"
+git -C "${R57:?}" config user.name "Dana Fixture"
 S57_B="$(git -C "$R57" rev-parse HEAD)"
 P57="$(s42_plan "$R57" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${S57_B:0:8}
@@ -855,7 +855,7 @@ section "§LOG-REVIEW: waive, the release approval card and finding-move read a 
 # fails-when: a review reader under hooks/poker reads the plan's proved: lines itself; a run with a log holds its review proofs there and the plan holds none. The log's lines are written by hand in the reader's own run/v1 shape, as no writer appends a review proof to a log yet.
 LR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m init )
-git -C "$RLR" config user.name "Dana Fixture"
+git -C "${RLR:?}" config user.name "Dana Fixture"
 PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
@@ -884,7 +884,7 @@ POKE_BOUND="$LR_BOUND_WAS"
 
 section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled; one found nowhere is refused, and the orchestrator's own ruling has its own form"
 # fails-when: a reply typed after puts made in a loop is refused, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is recorded under anyone's name; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
-RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; git -C "$RWHO" config user.name "Dana Fixture"; said_as typed "$RWHO"
+RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; git -C "${RWHO:?}" config user.name "Dana Fixture"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
 who_tx() {
   jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" '.timestamp = $at | if .type == "user" then .message.content = $t

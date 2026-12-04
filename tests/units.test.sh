@@ -500,7 +500,7 @@ section "§JUDGE — covered at the last green whole run's head; past it each co
 PROOF_LIB="$REPO_ROOT/payload/scripts/lib/proof.sh"
 LINE_LIB="$REPO_ROOT/payload/scripts/lib/line.sh"
 JR="$SANDBOX/judge-repo"
-git init -q "$JR" && git -C "$JR" config user.email t@example.com && git -C "$JR" config user.name t
+git init -q "$JR" && git -C "${JR:?}" config user.email t@example.com && git -C "${JR:?}" config user.name t
 printf 'a\n' > "$JR/a.sh"; git -C "$JR" add a.sh; git -C "$JR" commit -qm H
 JH="$(git -C "$JR" rev-parse HEAD)"
 printf 'b\n' > "$JR/b.sh"; git -C "$JR" add b.sh; git -C "$JR" commit -qm H1
@@ -525,7 +525,7 @@ expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\
 expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
 
 RR="$SANDBOX/release-repo"
-git init -q "$RR" && git -C "$RR" config user.email t@example.com && git -C "$RR" config user.name t
+git init -q "$RR" && git -C "${RR:?}" config user.email t@example.com && git -C "${RR:?}" config user.name t
 printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
 mkdir -p "$RR/payload/.claude-plugin" "$RR/payload/commands" "$RR/payload/integrity" "$RR/tests" "$RR/docs/adrs"
 for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.md payload/integrity/rendered.sha256 \

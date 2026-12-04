@@ -129,7 +129,7 @@ hf_world() {
   local label="$1" roster="${2:-yes}" rd
   HF_R="$(make_repo "hf-$label")"; ( cd "$HF_R" && git commit -q --allow-empty -m init )
   printf '.bionic/\n' >> "$HF_R/.git/info/exclude"
-  git -C "$HF_R" config user.name "Dana Fixture"
+  git -C "${HF_R:?}" config user.name "Dana Fixture"
   git -C "$HF_R" branch -f trunk HEAD
   git -C "$HF_R" commit -q --allow-empty -m "work"
   git -C "$HF_R" branch -f wave/01-fixture HEAD
