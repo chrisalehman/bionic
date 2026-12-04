@@ -2699,7 +2699,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
           return 0
         fi
         case "$_next" in
-          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct)
+          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
             _WALL_POKER_CALL="$GIT_ARGV_REST"
             _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
