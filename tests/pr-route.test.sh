@@ -6,7 +6,8 @@
 #             head, publishes and opens no ask.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
-#             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept.
+#             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
+#             a request already open for the branch that the log does not hold is adopted, and none is opened.
 #   §BODY     the request opens titled `<project> <release>: <the plan's title>`, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
@@ -107,6 +108,29 @@ expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new
   "0|$OP_H2|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
+
+# A request a person opened by hand for the branch, open and not in the run's log, is adopted: the head goes to it and none is opened.
+# fails-when: publish opens a second request beside one that is open, adopts a closed one, or pushes and records none.
+# FIXTURE FIDELITY: §OPEN's case with the person's requests made through the stand-in first: one closed, then one open, each
+# from the working branch against main, as `gh pr create` by hand leaves them.
+prr_case adopt
+AD_H="$(prr_head)"; prr_approve "$AD_H"
+prr_gh pr create --base main --head "$DOOR_BRANCH" --title by-hand --body - >/dev/null
+prr_gh pr close 1 >/dev/null
+prr_gh pr create --base main --head "$DOOR_BRANCH" --title by-hand --body - >/dev/null
+AD_URL="https://example.invalid/pull/2"
+expect_eq "OP-ADOPT-0 precondition: the stand-in holds the person's two creates, one closed, the run's log no request" "2|0" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_pr_events)"
+prr_publish
+expect_eq "OP-ADOPT-1 publish exits 0 and names the open request it adopted" "0|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "the pull request $AD_URL carries it" && echo yes)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "OP-ADOPT-2 …it opens none: the stand-in holds the person's two creates alone" "2" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
+expect_eq "OP-ADOPT-3 the bare remote holds the working branch at the working head" "$AD_H" \
+  "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its published event" \
+  "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the project, the
