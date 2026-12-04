@@ -453,8 +453,8 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
 
 # One `dispatch` event in the log of the run whose `<record>/briefs/<name>.md` the launch was given; nothing for a
-# launch with no row or brief. `cancel` takes back a launch the wall refused after recording it. It carries the
-# row's questions, deliverable and files: a reviewer outlives its pruned roster.
+# launch with no row or brief. `cancel` takes back a launch the wall refused after recording it. It keeps the
+# questions, deliverable and files past the roster.
 roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
   local r="$1" row brief name abs q d f
   line_field_v row "$r" row; line_field_v brief "$r" brief; line_field_v name "$r" name
