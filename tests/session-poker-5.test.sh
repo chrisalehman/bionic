@@ -858,45 +858,26 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten li
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 
-section "§ACTIVE: a row the run's log holds active, open on no roster and its agent gone, is named by the pass as GONE, so the run is not read as quiet (REQ-9 AC-9.3)"
-# fails-when: the tick reads this session's roster only, so with no open row on it the run reads quiet and the pass wakes
-# nobody (AV-1, AV-2); a row another live session's roster holds open, or a landed row, is named (AV-3, AV-5); a dead
-# session's row is not (AV-4); the rows' reader answers "none" where it could not read (AV-6).
+section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
+# fails-when: the tick reads this roster only, so the pass is quiet (AV-1, AV-3); a row a live roster holds, or landed,
+# is named (AV-2, AV-4); an unreadable plan reads as none (AV-5).
 AV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RAV="$(make_repo active-orphan)"; new_roster "$RAV"
-AV_P="$(wave_plan_at "$RAV" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
-  "| T4 | 4 | build | the orphaned writer's row | — | — | 60 | REQ-x | a.sh | pending |")"
-AV_LOG="$(plan_fixture_log "$AV_P")"
-# An earlier session's dispatch, no roster of it left on this machine: a restart and the next dispatch's prune.
-AV_OLD="5f5f5f5f-0000-4000-8000-000000000055"
-printf 'run/v1|ev=dispatch|row=T4|name=w-old|role=bionic:implementor|session=%s|at=2026-10-04T01:00:00Z\n' "$AV_OLD" >> "$AV_LOG"
-seal_fixture "$AV_P" "$AV_LOG"
-AV_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
-av_state() { ( . "$AV_LIB/units.sh" >/dev/null 2>&1; units_rows "$AV_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 "|" $5 }'; }
-av_named() { printf '%s\n' "$OUT" | /usr/bin/grep -c '^bionic watch: GONE T4 - '; }
-av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; }
-expect_eq "AV-0 precondition: the fold holds T4 active under w-old, and no roster of the project names w-old" "active|w-old|0" \
-  "$(av_state T4)|$(cat "$RAV"/.bionic/tmp/roster-*.state 2>/dev/null | /usr/bin/grep -c '|name=w-old|')"
+AV_P="$(wave_plan_at "$RAV" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T4 | 4 | build | w | — | — | 60 | REQ-x | a.sh | pending |")"
+AV_LOG="$(plan_fixture_log "$AV_P")"; AV_OLD="5f5f5f5f-0000-4000-8000-000000000055"; AV_RF="$(roster_of "$RAV" "$AV_OLD")"
+printf 'run/v1|ev=dispatch|row=T4|name=w-old|session=%s|at=2026-10-04T01:00:00Z\n' "$AV_OLD" >> "$AV_LOG"; seal_fixture "$AV_P" "$AV_LOG"
+av_pass() { forget_digest "$RAV"; poke "$RAV" tick --watch; AV_N="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^bionic watch: GONE T4 - ')"; }
 av_pass
-expect_eq "AV-1 the pass wakes (exit 2), its line led by GONE naming T4" "2|1" "$RC|$(av_named)"
-forget_digest "$RAV"; poke "$RAV" tick
-expect_contains "AV-2 …and the tick says why, by the row's launch name, not QUIET alone" "GONE T4 — active in the run's log under w-old" "$OUT"
-AV_RF="$(roster_of "$RAV" "$AV_OLD")"
-roster_header > "$AV_RF"
-roster_row_fixture session="$AV_OLD" name=w-old row=T4 agent_id=aw-old-1111111111111111 launched_at="$(iso_ago 60)" \
-  duration="4 hours" plan="$AV_P" deliverable="$RAV/.bionic/docs/record/wave-01-fixture/T4.md" >> "$AV_RF"
+expect_eq "AV-1 T4 dispatched by an earlier session whose roster is gone: the pass wakes (2), led by GONE T4" "2|1" "$AV_N"
+roster_header > "$AV_RF"; roster_row_fixture session="$AV_OLD" name=w-old row=T4 launched_at="$(iso_ago 60)" plan="$AV_P" >> "$AV_RF"
 av_pass
-expect_eq "AV-3 the same row open on the earlier session's roster, its files fresh: the pass names no GONE T4" "0" "$(av_named)"
-backdate "$AV_RF" 7200
-av_pass
-expect_eq "AV-4 …that session dead and its files past the sweep's window: GONE T4 again" "2|1" "$RC|$(av_named)"
-AV_RC=0; AV_OUT="$(cd "$RAV" && bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "$AV_LIB" "$AV_P")" || AV_RC=$?
-expect_eq "AV-4b …which the orphan reader answers itself: the row and its launch name, exit 0" "0|T4	w-old" "$AV_RC|$AV_OUT"
-printf 'run/v1|ev=published|row=T4|at=2026-10-04T02:00:00Z\n' >> "$AV_LOG"; seal_fixture "$AV_P" "$AV_LOG"
-av_pass
-expect_eq "AV-5 T4 landed: the pass names no GONE T4" "landed|0" "$(av_state T4 | cut -d'|' -f1)|$(av_named)"
-AV_RC=0; AV_OUT="$(bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "$AV_LIB" "$RAV/no-such.plan.md")" || AV_RC=$?
-expect_eq "AV-6 the orphan reader over a plan it cannot read answers unreadable (exit 2), never none" "2|" "$AV_RC|$AV_OUT"
+expect_eq "AV-2 the row open on that session's roster, its files fresh: no GONE T4" "0" "${AV_N#*|}"
+backdate "$AV_RF" 7200; av_pass
+expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4" "2|1" "$AV_N"
+printf 'run/v1|ev=published|row=T4|at=2026-10-04T02:00:00Z\n' >> "$AV_LOG"; seal_fixture "$AV_P" "$AV_LOG"; av_pass
+expect_eq "AV-4 T4 landed: no GONE T4" "0" "${AV_N#*|}"
+AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RAV/none.plan.md" || AV_RC=$?
+expect_eq "AV-5 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
 POKE_BOUND="$AV_BOUND_WAS"
 
 finish

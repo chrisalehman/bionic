@@ -159,16 +159,12 @@ patrol_rows_out() {
   fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
 }
 
-# patrol_rows_orphan <plan> [<names held>] -> `<id>\t<name>` per active row no name held or live writer holds
-# (`patrol_rows_out`); rc 2 unreadable, never none.
 patrol_rows_orphan() {
   local rows held
   [ -f "${1:-}" ] && bionic_need units.sh units_rows && rows="$(units_rows "$1" 2>/dev/null)" || return 2
-  rows="$(printf '%s\n' "$rows" | awk -F'\t' -v h=" $(printf '%s' "${2:-}" | tr '\n' ' ') " '
-    $10 == "active" && !index(h, " " $5 " ") { print $1 "\t" $5 }')"
-  [ -n "$rows" ] || return 0
-  held="$(patrol_rows_out "$1")" || return 2
-  printf '%s\n' "$rows" | awk -F'\t' -v h=" $(printf '%s\n' "$held" | cut -f1 | tr '\n' ' ') " '!index(h, " " $1 " ")'
+  case "$rows" in *$'\t'active$'\t'*) held="$(patrol_rows_out "$1")" || return 2 ;; *) return 0 ;; esac
+  printf '%s\n' "$rows" | awk -F'\t' -v h=" $(printf '%s\n' "${2:-}" "$held" | cut -f1 | tr '\n' ' ') " '
+    $10 == "active" && !index(h, " " $1 " ") && !index(h, " " $5 " ") { print $1 "\t" $5 }'
 }
 
 # patrol_transcript <sid> -> the transcript's path, scanned for (the slug rule is the CLI's), or rc 1.

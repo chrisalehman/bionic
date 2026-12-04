@@ -714,9 +714,6 @@ tick_waits_only_on_person() {
   return 1
 }
 
-# tick_orphan_report -> TICK_ORPHANS: with no open row here, GONE per active row no roster or live agent holds
-# (`patrol_rows_orphan`), as an earlier session's writer leaves no row on this roster; GONE? when unreadable. Rows
-# the line carries are the line's; once the run's pull request is published, the merge look's (`watch_rows_out`).
 tick_orphan_report() {
   local out rc id nm
   TICK_ORPHANS=""
@@ -726,12 +723,10 @@ tick_orphan_report() {
   [ "$rc" -ne 0 ] || [ -n "$out" ] || return 0
   ! { bionic_need reader.sh reader_main && reader_main "$SCHED_PLAN" pr >/dev/null 2>&1; } || return 0
   TICK_ORPHANS="${out:-unread}"
-  [ "$rc" -eq 0 ] || { tick_owe "GONE?" unread "ListAgents: who holds the active rows cannot be read" \
-    "GONE? — who holds the active rows cannot be read"; return 0; }
+  [ "$rc" -eq 0 ] || { tick_owe "GONE?" unread ListAgents "GONE? — the rosters cannot be read"; return 0; }
   while IFS=$'\t' read -r id nm; do
     id="$(clean "$id")"
-    tick_owe GONE "$id" "active in the log, on no roster: dispatch it again" \
-      "GONE $id — active in the run's log under $(clean "$nm"), on no roster and no live agent: dispatch it again"
+    tick_owe GONE "$id" "on no roster: dispatch it again" "GONE $id — active under $(clean "$nm"), on no roster: dispatch it again"
   done <<EOF
 $out
 EOF
