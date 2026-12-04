@@ -1019,7 +1019,7 @@ matrix_row_owes() {
 }
 
 # matrix_unruled <plan> <step> [head] [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
-# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person, at any rigor · 2 the facts cannot be read.
+# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person at any rigor · 2 facts unread.
 matrix_unruled() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF RIGOR
   RIGOR="$(plan_frontmatter_get "$1" rigor)"
@@ -1047,8 +1047,8 @@ MATRIX_ROWS
   return 0
 }
 
-# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when a tier-4 row is not ruled as it stands
-# and an attributed confirmation would rule it · 1 else.
+# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when an attributed confirmation would rule
+# an unruled tier-4 row · 1 else.
 matrix_row_awaits() {
   [ "$1" = T4 ] || return 1
   ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1

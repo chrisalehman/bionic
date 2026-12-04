@@ -1648,7 +1648,7 @@ RR_MATRIX
         [ "$(sed -n 's/^base=\([0-9a-f]*\).*/\1/p' "$ev" 2>/dev/null)" = "$RR_RB" ] || continue
         h="$w"; rc="$(sed -n 's/^head=[0-9a-f]* rc=\([0-9]*\)$/\1/p' "$ev" 2>/dev/null | head -1)"
       done <<< "$runs"
-      if [ -n "$h" ] && proof_check_passes "$PV_PLAN" "$PV_REPO" | /usr/bin/grep -qx "$(git -C "$PV_REPO" rev-parse -q --verify "$h^{commit}")"; then rc=0
+      if [ -n "$h" ] && /usr/bin/grep -qx "$(git -C "$PV_REPO" rev-parse -q --verify "$h^{commit}")" <<< "$(proof_check_passes "$PV_PLAN" "$PV_REPO")"; then rc=0
       elif [ "${rc:-0}" = 0 ]; then rc=""; fi
       rr_fact before "release check over ${RR_RB:0:8}..$RR_H8" "${rc:-?}" "${h:--}"
     fi
