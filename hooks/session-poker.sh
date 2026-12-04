@@ -1356,7 +1356,7 @@ said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
   if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
-    die "REFUSED — \"$(clean "$1")\" was typed before the ask, put at $at; $3 is a reply to it. Nothing was written."
+    die "REFUSED — \"$(clean "$1")\" was typed before the ask, at $at. Nothing was written."
     return 1
   fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"

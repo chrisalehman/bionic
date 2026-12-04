@@ -858,8 +858,8 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten li
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 
-section "§STANDING-APPROVAL: a standing approval is the reply to the ask give or lift puts; a never-covered act is refused (REQ-2)"
-# fails-when: approve skips said_check (SA1b); approve:release leaves the list (SA4); the register reads every log (SA5b).
+section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
+# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b).
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; git -C "$SAR" config user.name "Dana Fixture"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2 | tr '\t\n' ' ;'; }
@@ -867,25 +867,25 @@ sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
 sa_ap() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve "standing.$1" "$2"; }
 sa_ok() { said_as typed "$SAR" "$2"; sa_ap "$@"; }
 said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-*'
-expect_eq "SA1 give opens approve:standing.1, its prompt naming the scope" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*')"
+expect_eq "SA1 give asks, naming the scope" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*')"
 sa_ap 1 'start the review of the parser'; SA_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'typed before the ask')"
 sa_ap 1 'words nobody typed at all'
-expect_eq "SA1b words typed before the ask, or never typed, record nothing" "1|1|1|0" "$SA_B|$RC|$(sa_n '|ev=approval|key=standing')"
+expect_eq "SA1b words typed before it or never record nothing" "1|1|1|0" "$SA_B|$RC|$(sa_n '|ev=approval|key=standing')"
 sa_ok 1 'Yes, let the deploy rows through.'
-expect_eq "SA1c the reply after it records the approval, and the register holds it" "0|1|standing.1 approval:deploy-*;" \
+expect_eq "SA1c the reply after it records it" "0|1|standing.1 approval:deploy-*;" \
   "$RC|$(sa_n '|key=standing.1|by=Dana Fixture|scope=approval:deploy-\*|said=Yes')|$(sa_reg "$SAP")"
 for SA in 'release|the release' 'step2|a step' 'merge|a merge' 'push|a push' 'tag|a tag' 'rewrite|a rewrite' 'judge|the judge' 'st*|a step'; do
   sa_put give "approval:${SA%%|*}"
-  expect_eq "SA4 approval:${SA%%|*} is refused, naming ${SA#*|}" "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "${SA#*|}")|$(sa_n 'approve:standing.2|')"
+  expect_eq "SA4 ${SA%%|*} is refused" "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "${SA#*|}")|$(sa_n 'approve:standing.2|')"
 done
 sa_put give 'budget:tests'; sa_ok 2 'Tests may run over, go on.'; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
 sa_ok 1 'Lift it, ask me each time.'
-expect_eq "SA5 lift puts the ask again and its reply ends it" "0|standing.1 approval:deploy-*;standing.2 budget:tests;|0|1|standing.2 budget:tests;" \
+expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-*;standing.2 budget:tests;|0|1|standing.2 budget:tests;" \
   "$SA_L|$RC|$(sa_n '|key=standing.1|by=Dana Fixture|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SAR" "$SAP" "$SID"
 printf 'run/v1|ev=abandon|at=2026-12-01T00:00:00Z\n' >> "$SAL"; SAB="${SAP%/*}/wave-02-fixture.plan.md"; sed 's/wave-01/wave-02/g' "$SAP" > "$SAB"
 mkdir -p "${SAL%/*/*}/wave-02-fixture"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "${SAL%/*/*}/wave-02-fixture/run.log"
-expect_eq "SA5b its kind is then asked; a closed run's approval stands in no next run" "1||standing.2 budget:tests;" \
+expect_eq "SA5b its kind is asked; a closed run's stands in no next run" "1||standing.2 budget:tests;" \
   "$(sa_n '|ev=ask|key=approve:deploy-web|')|$(sa_reg "$SAB")|$(sa_reg "$SAP")"
 
 finish

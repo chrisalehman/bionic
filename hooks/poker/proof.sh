@@ -489,7 +489,7 @@ whole_run_at_head() {
     local n="$SG_ARG" scope act
     plan_verb_open standing
     if [ "$SG_ACT" = give ]; then
-      scope="$(owed_scope_key "$SG_ARG")" || usage "standing give takes approval:<name-glob> or budget:<name>."
+      scope="$(owed_scope_key "$SG_ARG")" || usage "standing give takes approval:<glob> or budget:<name>."
       if act="$(owed_never_covered "$scope")"; then
         die "REFUSED — $SG_ARG reaches $act; needs: the person — each one is theirs."; exit 1
       fi
@@ -500,9 +500,9 @@ whole_run_at_head() {
       [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
     fi
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
-      "Reply to $SG_ACT standing.$n: every ask of $scope, until lifted or the run ends." \
+      "$SG_ACT standing.$n: every ask of $scope until lifted or the run ends?" \
       || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
-    say "standing — put it to the person; their reply: session-poker.sh approve standing.$n '<their words>'"
+    say "standing — ask the person; record: session-poker.sh approve standing.$n '<their words>'"
     exit 0
   }
 

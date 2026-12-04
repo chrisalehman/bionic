@@ -259,8 +259,8 @@ owed_approved_ready() {
     END { if (e != "" && e >= 0) print e }'
 }
 
-OWED_NEVER_COVERED="the release approval|approve:release
-a step card's approval|approve:step* approve:plan
+OWED_NEVER_COVERED="the release|approve:release
+a step card|approve:step* approve:plan
 a merge|hold:merge approve:merge
 a push|gate:* approve:push
 a tag|gate:* approve:tag
@@ -288,7 +288,7 @@ owed_scope_key() {
 }
 
 owed_standing() {
-  [ -f "${1:-}" ] && reader_events "$1" | awk -F'|' "$_READER_AWK"'
+  reader_events "$1" | awk -F'|' "$_READER_AWK"'
     ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
     line_kv("lifted") == "1" { delete S[k]; next }
     (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
