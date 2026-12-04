@@ -166,12 +166,14 @@ walk_head() {
   printf '%s' "$hh"
 }
 
-# walk_settle <plan> <evidence> < verdicts -> sets WALK_DONE, WALK_LEFT (space-joined ids) and WALK_WAVE; exit 1 with
-# the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a criterion of the plan; a CONFIRMED one
-# is a proof with the record as evidence. The record holds a row for every criterion a standing walk proof names, so a
-# later record cannot take a walk from under one. Standing facts are read before the new walk is pending.
+# walk_settle <plan> <evidence> < verdicts -> sets WALK_DONE, WALK_LEFT (ids one per line, since a criterion's name may
+# hold spaces) and WALK_WAVE; exit 1 with the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a
+# criterion of the plan; a CONFIRMED one is a proof with the record as evidence. The record holds a row for every
+# criterion a standing walk proof names, so a later record cannot take a walk from under one; a standing proof naming
+# no criterion of the plan (an id an older writer cut into words) is no walked criterion, which the record could never
+# name, so it refuses nothing. Standing facts are read before the new walk is pending.
 walk_settle() {
-  local plan="$1" ev="$2" ac v known facts walked named=" " left=""
+  local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
   WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
   _proof_reader_load && known="$(reader_criteria "$plan" 2>/dev/null)" || known=""
   proof_facts_at "$(proof_run_plan "$plan")" || { WALK_WHY="the run's facts cannot be read, so the standing walk cannot be judged"; return 1; }
@@ -186,10 +188,14 @@ walk_settle() {
       *) WALK_WHY="the walk record gives a verdict for $ac, and the plan names no criterion $ac; give verdicts for the criteria as the plan spells them"
          return 1 ;;
     esac
-    named="$named$ac "
-    if [ "$v" = CONFIRMED ]; then WALK_DONE="${WALK_DONE:+$WALK_DONE }$ac"; else WALK_LEFT="${WALK_LEFT:+$WALK_LEFT }$ac"; fi
+    named="$named$ac"$'\n'
+    if [ "$v" = CONFIRMED ]; then WALK_DONE="${WALK_DONE:+$WALK_DONE$'\n'}$ac"; else WALK_LEFT="${WALK_LEFT:+$WALK_LEFT$'\n'}$ac"; fi
   done
-  for ac in $walked; do case "$named" in *" $ac "*) : ;; *) left="${left:+$left, }$ac" ;; esac; done
+  while IFS= read -r ac; do
+    [ -n "$ac" ] || continue
+    case $'\n'"$known"$'\n' in *$'\n'"$ac"$'\n'*) : ;; *) continue ;; esac
+    case "$named" in *$'\n'"$ac"$'\n'*) : ;; *) left="${left:+$left, }$ac" ;; esac
+  done <<< "$walked"
   if [ -n "$left" ]; then
     WALK_WHY="the walk record $ev leaves out $left, which the standing walk confirms; a run has one walk record and it only grows: put each such criterion's row in the walk's own record and register the whole record again"
     return 1
@@ -212,7 +218,7 @@ walk_register() {
   WALK_EV=("kind=walk" "head=$WALK_HEAD" "evidence=$rel")
   [ -z "${PF_ENVS:-}" ] || WALK_EV+=("environments=$PF_ENVS")
   proof_pending "${WALK_EV[@]}" || { WALK_WHY="the walk record's path $rel holds a | or a line break, which the run's log cannot hold"; return 1; }
-  WALK_N="$(printf '%s\n' $WALK_DONE | awk 'NF { n++ } END { print n + 0 }')"
+  WALK_N="$(printf '%s\n' "$WALK_DONE" | awk 'NF { n++ } END { print n + 0 }')"
   return 0
 }
 # walk_append -> the walk's proof, then one proof per criterion it confirms, appended to the run's log by the proof
@@ -223,10 +229,11 @@ walk_append() {
     die "REFUSED — the walk proof at ${WALK_HEAD:0:12} could not be appended to the run's log of $WALK_PLAN; the plan is unchanged."
     return 1
   fi
-  for ac in $WALK_DONE; do
+  while IFS= read -r ac; do
+    [ -n "$ac" ] || continue
     proof_event "$WALK_PLAN" "ac=$ac" "evidence=$WALK_REL" \
       || say "the walk is registered, but the proof of $ac could not be appended to the run's log: register the walk again."
-  done
+  done <<< "$WALK_DONE"
   proof_pending
 }
 # walk_recorded: one `ev=walk` line naming the record and how many criteria it discharged, after the proofs; the
@@ -236,10 +243,11 @@ walk_recorded() {  # <plan> <record docs-relative>
     && line_event "$1" walk "record=$2" "discharged=${WALK_N:-0}" >/dev/null 2>&1 \
     || say "the walk is registered, but the ev=walk line could not be appended to the landing record."
 }
-walk_said() {  # <record docs-relative> -> what the registration discharged, one line
+walk_said() {  # <record docs-relative> -> what the registration discharged, one line, each list's ids joined by "; "
   printf 'the walk discharged %s (%s); left as they stood: %s; record: %s; verdict: %s' \
-    "${WALK_DONE:-no criterion}" "${WALK_N:-0}" "${WALK_LEFT:-none}" "$1" "$WALK_WAVE"
+    "$(_walk_ids "${WALK_DONE:-no criterion}")" "${WALK_N:-0}" "$(_walk_ids "${WALK_LEFT:-none}")" "$1" "$WALK_WAVE"
 }
+_walk_ids() { printf '%s\n' "$1" | awk 'NF { printf "%s%s", (n++ ? "; " : ""), $0 }'; }   # <ids, one per line> -> one line
 
 # whole_run_at_head <docs> <wave> <head> <checkout> [<command>] -> rc 0 when the head has its whole run or one is
 # running: WRA_LOG the docs-relative regression-run log at <head> (of <command> alone when named, its line 2), else
