@@ -591,14 +591,30 @@ record_row_land() {
 # The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
-# part_target <plan> <root> sets PT_TREE (the checkout taking the commit), PT_BRANCH and PT_HEAD: the checkout's own
-# branch when it is on one, so a row's tree carries the part by its landing; else (no branch, or a protected one) the
-# working branch, in the checkout holding it, else by the ref alone in <root>. PT_HEAD empty, PT_SAID saying why, when
-# there is no commit to read.
+# part_target <plan> <root> [<row record>] sets PT_TREE (the checkout taking the commit), PT_BRANCH and PT_HEAD. A doc
+# or integrate row that is active with a tree of its own (`units_rows`) takes the part on its own branch and in the
+# checkout holding it, whatever folder the verb runs from, so the entry the row writes lands holding the part. Else the
+# checkout's own branch when it is on one, so a row's tree carries the part by its landing; else (no branch, or a
+# protected one) the working branch, in the checkout holding it, else by the ref alone in <root>. PT_HEAD empty,
+# PT_SAID saying why, when there is no commit to read.
 PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
+# part_target_row <row record> <root> -> 0 with PT_* set to the row's own branch and checkout, 1 when the row has none
+part_target_row() {
+  local rec="$1" root="$2" kind status wt br co
+  kind="$(units_field "$rec" kind)"; status="$(units_field "$rec" status)"; wt="$(units_field "$rec" worktree)"
+  case "$kind" in doc|integrate) ;; *) return 1 ;; esac
+  [ "$status" = active ] || return 1
+  case "$wt" in "") return 1 ;; /*) ;; *) wt="$root/$wt" ;; esac
+  br="$(git -C "$wt" symbolic-ref --short -q HEAD 2>/dev/null)" || return 1
+  [ -n "$br" ] && { _wt_branch_protected "$br"; [ $? -eq 1 ]; } || return 1
+  co="$(worktree_checkout_of "$root" "$br")" || return 1
+  PT_HEAD="$(git -C "$root" rev-parse --verify -q "refs/heads/$br" 2>/dev/null)" || return 1
+  PT_TREE="$co"; PT_BRANCH="$br"
+}
 part_target() {
-  local plan="$1" root="$2" top br wb co
+  local plan="$1" root="$2" rec="${3:-}" top br wb co
   PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
+  if [ -n "$rec" ]; then part_target_row "$rec" "$root" && return 0; PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; fi
   wb="$(plan_working_branch "$plan")"
   top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null)" && top="$(cd "$top" 2>/dev/null && pwd -P)" || top=""
   br=""; [ -z "$top" ] || br="$(git -C "$top" symbolic-ref --short -q HEAD 2>/dev/null)" || br=""
@@ -867,7 +883,8 @@ poker_verb_pr_facts() {
 # known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
 # one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
 # reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
-# Committed through `part_target` and `part_land`;
+# Committed through `part_target` and `part_land`, on the row's own branch when the row is active with a tree, so the
+# entry the row writes is read where it stands and lands holding the part;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
@@ -944,7 +961,7 @@ poker_verb_known_limits_part() {
     say "known-limits-part — nothing to render: the plan names no release:."
     exit 0
   fi
-  part_target "$PV_PLAN" "$PV_REPO"; head="$PT_HEAD"
+  part_target "$PV_PLAN" "$PV_REPO" "$row"; head="$PT_HEAD"
   if [ -z "$head" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2
