@@ -1706,8 +1706,7 @@ EOF
     case "$TICK_OCCUPIED" in ''|*[!0-9]*) TICK_OCCUPIED=0 ;; esac
 
     # tick_due_report -> one `DUE <row> at <h8>` line per planned whole run (`units_whole_runs`) ready with no proof
-    # at the working head, judged as the step advance judges it: a head that owes a fix is no run due, nor one whose run
-    # is in flight. The tick starts no run.
+    # at the working head, judged as the step advance judges it: a head that owes a fix is no run due. The tick starts no run.
     tick_due_report() {
       local plan="${SCHED_PLAN:-}" head h8 id kind pts ph
       [ -n "$plan" ] && [ -n "${SCHED_READY_ALL:-}" ] && [ "$(plan_regression "$plan" 2>/dev/null)" != no ] || return 0
@@ -1719,7 +1718,7 @@ EOF
       while IFS=$'\t' read -r id _ kind; do
         [ -n "$id" ] || continue
         case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
-        # The run started for this head is at work, named RUNNING above: a hold, owing nothing until it ends.
+        # A run in flight (RUNNING above) is a hold.
         case "$TICK_RUNS_KEY" in *"RUNNING regression@$h8 "*|*"RUNNING point-$id@$h8 "*) continue ;; esac
         if [ "$kind" = point ]; then
           case "$pts" in *" $id "*) continue ;; esac
@@ -2206,8 +2205,8 @@ EOF
   }
 
   # watch_merge_look <root> <plan> <owed list> -> MERGED or DELIVERED owed once the run's pull request is merged
-  # (`line_merge_seen --fetch`) and no row is out (`watch_rows_out`, a hold that owes nothing): close-out's `run` closes
-  # the run, its account at .bionic/tmp/close-<sid>.out. A close that holds is owed on every pass.
+  # (`line_merge_seen --fetch`) and no row is out (`watch_rows_out`): close-out's `run` closes the run, its account
+  # at .bionic/tmp/close-<sid>.out. A close that holds is owed on every pass.
   watch_merge_look() {
     local root="${1:-}" plan="${2:-}" seen co tmp acct rel
     [ -d "$root" ] && [ -f "$plan" ] || return 0
@@ -2233,9 +2232,8 @@ EOF
     fi
   }
 
-  # watch_rows_out <plan> <merge seen> <account> -> rc 0 while a row has a live writer, the account written; rc 1 when
-  # nobody is out. The close wipes state a live writer reads, so it waits. A writer at work is no act for the model: the
-  # hold owes nothing, and the pass wakes again when the writer's end lets the close run.
+  # watch_rows_out <plan> <merge seen> <account> -> rc 0 while a row has a live writer, the account written, no wake (a
+  # hold); rc 1 when nobody is out. The close wipes state a live writer reads, so it waits.
   watch_rows_out() {
     local plan="$1" acct="$3" held rc ids=""
     if bionic_need patrol.sh patrol_rows_out; then held="$(patrol_rows_out "$plan" 2>/dev/null)"; rc=$?; else held=""; rc=2; fi
