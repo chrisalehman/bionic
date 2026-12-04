@@ -791,6 +791,16 @@ expect_eq "RS-9c AC-18.3 the judge moved on words quoted with their line break, 
   "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 
+section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
+# fails-when: the card pairs the check's log by the release base, not its judge.
+CM_M="$(s57_commit "$VG_WT" lib/b.sh M)"; CM_L="release check over ${RS_H:0:8}..${CM_M:0:8}"
+cp "$RVG/.bionic/config.yaml" "$TMPROOT/cm-cfg" 2>/dev/null; printf 'release-check: true\n' >> "$RVG/.bionic/config.yaml"
+poke "$RVG" release-check; CM_RC="$RC"
+poke "$RVG" release-approval --preview "$PVG"
+expect_eq "CM-1 the check passes (exit 0) and is drawn passed" "0|✅ $CM_L — ran rc=0 at ${CM_M:0:8}" \
+  "$CM_RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -F 'release check over' | sed 's/^ *//')"
+mv "$TMPROOT/cm-cfg" "$RVG/.bionic/config.yaml" 2>/dev/null || rm -f "$RVG/.bionic/config.yaml"
+
 section "§BRIEF-PINS: a suite declares the files it pins with one header line, and the brief names them on Files, each marked"
 # Each suite's `# pins: <path> […]` header line names the files whose changes it holds, so a brief carries them on Files;
 # the reader is the suite's own header, never a search of its text.
