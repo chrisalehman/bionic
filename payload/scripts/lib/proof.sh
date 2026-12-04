@@ -2116,60 +2116,102 @@ proof_branch_head() {
   git -C "${2:-.}" rev-parse --verify -q "refs/heads/${wb}^{commit}" 2>/dev/null
 }
 
-# proof_whole_text <plan> <tree> [<head>] -> the full pass's state at <head>, one line, <F> the last regression head
-# in 8 hex: `green at <F>`, `green at <F>, <n> landings since moved no code` (every commit since prose or release by
-# `_facts_walk`), `red at <F>, <n> landings before this head`, `red at <F>, not in this head's history`, or `none`.
-# Red is the safe direction.
+# proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
+# on the head's first-parent chain, <n> the commits F..head. red: the run at F left a red not inherited (<detail> the
+# suites); covered by `_proof_past_f`'s walk (`moved-no-code`, `proved`, `-` at F); uncovered (the commits it leaves, `-`
+# unread); none (F the newest proof or `-`; `failed`, `passed`, `absent`). 2 unreadable. Every whole-run reader asks it.
+proof_stands() {
+  local h="${3:-}"
+  [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
+  _proof_tree_key "$1" "$2" "$h" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
+  _proof_derive proof_stands "$_PROOF_TREE_KEY" _proof_stands_made "$1" "$2" "$h"
+}
+_proof_stands_made() {
+  local plan="$1" tree="$2" c="" pl inh runs f o fc n=-1 newest="" newest_owed="" walk x
+  [ -z "${3:-}" ] || c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
+  pl="$(proof_lines "$plan")" || return 2
+  inh="$(proof_inherited "$plan")" || return 2
+  runs="$(printf '%s\n' "$pl" | awk "$(proof_awk)"'
+    proof_fields($0) && PROOF_KIND == "regression" { r[++k] = PROOF_HEAD "\t" (PROOF_OWED == "" ? "-" : PROOF_OWED) }
+    END { for (i = k; i >= 1; i--) print r[i] }')"
+  while IFS=$'\t' read -r f o; do
+    [ -n "$f" ] || continue
+    [ "$o" != - ] || o=""
+    fc="$(git -C "$tree" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" || fc=""
+    [ -n "$newest" ] || { newest="${fc:-$f}"; newest_owed="$o"; }
+    [ -n "$fc" ] && [ -n "$c" ] || continue
+    # On the chain exactly when the chain's commit <n> steps down is F.
+    n="$(git -C "$tree" rev-list --first-parent --count "$fc..$c" 2>/dev/null)" || { n=-1; continue; }
+    [ "$(git -C "$tree" rev-list --first-parent --skip="$n" --max-count=1 "$c" 2>/dev/null)" = "$fc" ] && break
+    n=-1
+  done <<PROOF_STANDS_RUNS
+$runs
+PROOF_STANDS_RUNS
+  if [ "$n" = -1 ]; then
+    x=absent
+    [ -z "$newest" ] || { x=passed; [ -z "$(_proof_less_inherited "$newest_owed" "$inh")" ] || x=failed; }
+    printf 'none\t%s\t-\t%s\n' "${newest:--}" "$x"; return 0
+  fi
+  o="$(_proof_less_inherited "$o" "$inh")"
+  [ -z "$o" ] || { printf 'red\t%s\t%s\t%s\n' "$fc" "$n" "$o"; return 0; }
+  [ "$n" != 0 ] || { printf 'covered\t%s\t0\t-\n' "$fc"; return 0; }
+  walk="$(_proof_past_f "$plan" "$tree" "$fc" "$c" "" list)" || walk=""
+  printf '%s\n' "$walk" | awk -v f="$fc" -v n="$n" '
+    $1 == "landing" { k++; s = $NF; if (s == "green") pr = 1; else if (s != "prose" && s != "release") u = u (u == "" ? "" : ",") $2 }
+    END {
+      if (k != n) printf "uncovered\t%s\t%s\t-\n", f, n
+      else if (u != "") printf "uncovered\t%s\t%s\t%s\n", f, n, u
+      else printf "covered\t%s\t%s\t%s\n", f, n, (pr ? "proved" : "moved-no-code") }'
+}
+
+# _proof_less_inherited <owed> <inherited> -> the suites of <owed> not inherited.
+_proof_less_inherited() {
+  [ -n "$1" ] && [ -n "$2" ] || { [ -z "$1" ] || printf '%s\n' "$1"; return 0; }
+  PROOF_I=",$2," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; if (o != "") print o }' <<PROOF_OWED_IN
+$1
+PROOF_OWED_IN
+}
+
+# proof_whole_text <plan> <tree> [<head>] -> `proof_stands` as one line, F in 8 hex: only a covered head reads
+# `green at <F>` first, and `red at <F>` only a run that left a red.
 proof_whole_text() {
   local h="${3:-}"
-  # The head is read before the key, so a branch that moves is asked at its new head.
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
   _proof_tree_key "$1" "$2" "$h" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
   _proof_derive proof_whole_text "$_PROOF_TREE_KEY" _proof_whole_made "$1" "$2" "$h"
 }
 _proof_whole_made() {
-  local plan="$1" tree="$2" f fc c n
-  f="$(proof_last "$plan" regression 2>/dev/null)"
-  [ -n "$f" ] || { printf 'none\n'; return 0; }
-  if [ -n "${3:-}" ]; then c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
-  else c="$(proof_branch_head "$plan" "$tree" 2>/dev/null)" || c=""; fi
-  fc="$(git -C "$tree" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" || fc=""
-  n=""
-  if [ -n "$c" ] && [ -n "$fc" ] && git -C "$tree" merge-base --is-ancestor "$fc" "$c" 2>/dev/null; then
-    if [ "$fc" = "$c" ]; then
-      case "$(_proof_floor_judge "$plan" "$tree" "$c" 2>/dev/null)" in covered*) printf 'green at %.8s\n' "$f"; return 0 ;; esac
-    fi
-    n="$(git -C "$tree" rev-list --first-parent --count "$fc..$c" 2>/dev/null)" || n=""
-    case "$n" in
-      ''|*[!0-9]*|0) : ;;
-      *) if _proof_moved_no_code "$plan" "$tree" "$fc" "$c" "$n"; then
-           if [ "$n" = 1 ]; then printf 'green at %.8s, 1 landing since moved no code\n' "$f"
-           else printf 'green at %.8s, %s landings since moved no code\n' "$f" "$n"; fi
-           return 0
-         fi ;;
-    esac
-  fi
-  case "$n" in
-    1) printf 'red at %.8s, 1 landing before this head\n' "$f" ;;
-    ''|*[!0-9]*) printf "red at %.8s, not in this head's history\n" "$f" ;;
-    *) printf 'red at %.8s, %s landings before this head\n' "$f" "$n" ;;
+  local st f n d l k=0 names="" x rest
+  rest="$(proof_stands "$1" "$2" "${3:-}")"
+  st="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"; f="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
+  n="${rest%%$'\t'*}"; d="${rest#*$'\t'}"
+  if [ "$n" = 1 ]; then l='1 landing'; else l="$n landings"; fi
+  case "$st" in
+    covered)
+      case "$n:$d" in
+        0:*) printf 'green at %.8s\n' "$f" ;;
+        *:moved-no-code) printf 'green at %.8s, %s since moved no code\n' "$f" "$l" ;;
+        *) printf 'green at %.8s, %s since\n' "$f" "$l" ;;
+      esac ;;
+    uncovered)
+      [ "$d" != - ] || { printf 'the %s since green at %.8s cannot be read\n' "$l" "$f"; return 0; }
+      rest="$d"
+      while [ -n "$rest" ]; do
+        x="${rest%%,*}"; if [ "$x" = "$rest" ]; then rest=""; else rest="${rest#*,}"; fi
+        k=$((k + 1)); [ "$k" -gt 3 ] || names="${names:+$names, }${x:0:8}"
+      done
+      [ "$k" -le 3 ] || names="$names and $((k - 3)) more"
+      printf '%s of %s not covered since green at %.8s: %s\n' "$k" "$l" "$f" "$names" ;;
+    red)
+      case "$n" in 0) printf 'red at %.8s\n' "$f" ;; *) printf 'red at %.8s, %s before this head\n' "$f" "$l" ;; esac ;;
+    none)
+      case "$d" in
+        failed) printf "red at %.8s, not in this head's history\n" "$f" ;;
+        passed) printf "no whole run in this head's history; the newest, at %.8s, passed\n" "$f" ;;
+        *) printf 'none\n' ;;
+      esac ;;
+    *) printf "the run's facts cannot be read\n" ;;
   esac
-}
-
-# _proof_moved_no_code <plan> <tree> <F> <head> <n> -> 0 when the judge reads F covered and the cover walk gives each
-# of the <n> commits basis `prose` or `release`; 1 otherwise, a short walk included.
-_proof_moved_no_code() {
-  local plan="$1" tree="$2" fc="$3" c="$4" n="$5" walk fixed rel born
-  case "$(_proof_floor_judge "$plan" "$tree" "$fc" 2>/dev/null)" in covered*) : ;; *) return 1 ;; esac
-  _proof_roots_load
-  fixed="$(proof_fixed "$plan" "$tree")" && rel="$(_proof_release_proved "$plan" "$tree")" \
-    && born="$(_facts_born_landings "$plan" "$tree" "$fixed")" || return 1
-  walk="$(_facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$fc" "$c" "$born" "" "$rel")"
-  [ -n "$walk" ] || return 1
-  printf '%s\n' "$walk" | awk -v n="$n" '
-    $1 != "cover" || ($3 != "prose" && $3 != "release") { bad = 1 }
-    { k++ }
-    END { exit (bad || k != n) }'
 }
 
 # proof_settled <plan> <head> -> 0 when the newest settlement, the release approval's word that the record proves a
@@ -2194,7 +2236,8 @@ proof_merge_ask() {
   at="$(proof_part_base "$plan" "$tree" "$head")"
   proof_settled "$plan" "$head" && return 1
   [ "$at" = "$head" ] || ! proof_settled "$plan" "$at" || return 1
-  case "$(proof_whole_text "$plan" "$tree" "$at")" in "green at "*) return 1 ;; esac
+  at="$(proof_stands "$plan" "$tree" "$at")"
+  case "${at%%$'\t'*}:${at##*$'\t'}" in covered:-|covered:moved-no-code) return 1 ;; esac
   case "$st" in
     uncovered"	"?*) printf '%s; %s\n' "$(proof_whole_text "$plan" "$tree" "$head")" "${st#uncovered	}" ;;
     *) proof_whole_text "$plan" "$tree" "$head" ;;
@@ -2252,10 +2295,7 @@ _proof_floor_base() {
   _PF_H=""
   _PF_OWED="$(_proof_last_read "$plan" regression owed)"
   inh="$(proof_inherited "$plan")" || return 1
-  [ -z "$_PF_OWED" ] || [ -z "$inh" ] || _PF_OWED="$(PROOF_I=",$inh," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; print o }' <<PROOF_OWED_IN
-$_PF_OWED
-PROOF_OWED_IN
-)"
+  _PF_OWED="$(_proof_less_inherited "$_PF_OWED" "$inh")"
   h="$(proof_last "$plan" regression)"
   _PF_H="$(git -C "$tree" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || { _PF_H=""; return 1; }
   return 0
