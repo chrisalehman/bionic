@@ -36,20 +36,12 @@ poker_note_tell() {  # <line> -> the caller's note gets it, when the caller name
   return 0
 }
 
-# A VERB IS ITS LINES AND ONE WRITE. A verb's lines form (approve_lines, waive_lines, finding_move_lines) makes every
-# check and composes every line it appends to the run's log; `poker_held` runs it in a subshell where lib/log.sh
-# `_log_put` adds each line to the hold POKER_HOLD names instead of writing it, so a refusal anywhere writes nothing,
-# and `poker_hold_put` appends what is held in one `_log_put`: one copy write, one log write, one seal. A hold is
-# one log's; a line for another is not written, and its verb refuses. The reply holds every decision's lines in one
-# hold; a typed verb holds its own (`poker_verb_held`). POKER_REPLY names a reply that has checked the words and
-# opened the plan once, so a lines form inside it does neither again (`poker_lines_open`, `poker_said`).
-# lib/log.sh is loaded in the shell that makes the hold: loaded only after the hold's `_log_put`, it would put its
-# own back and write, and the hold's put needs it.
-poker_hold_make() {  # -> 0 with POKER_HOLD a fresh empty hold; 1 none could be made, or lib/log.sh cannot be loaded
+# A verb's lines are held (`poker_held`), then put in one write; lib/log.sh loads first, or it puts its own `_log_put`.
+poker_hold_make() {
   bionic_need log.sh log_append || return 1
   POKER_HOLD="$(mktemp "${TMPDIR:-/tmp}/bionic-hold.XXXXXX" 2>/dev/null)" && [ -n "$POKER_HOLD" ]
 }
-poker_held() {  # <function> [<arg>…] -> the function's exit, run in a subshell whose run-log appends go to POKER_HOLD
+poker_held() {
   ( _log_put() {
       local l=""
       IFS= read -r l < "$POKER_HOLD" 2>/dev/null
@@ -59,14 +51,14 @@ poker_held() {  # <function> [<arg>…] -> the function's exit, run in a subshel
     }
     "$@" )
 }
-poker_hold_put() {  # -> 0 the held lines appended to their log in one write, or none held; 1 not written. The hold is removed.
+poker_hold_put() {
   local log="" text=""
   { IFS= read -r log; text="$(cat)"; } < "$POKER_HOLD" 2>/dev/null
   rm -f "$POKER_HOLD"
   [ -n "$text" ] || return 0
   _log_put "${log#log=}" "$text"
 }
-poker_verb_held() {  # <lines form> <verb> -> exits: the lines form's refusal, or 0 once its lines are written in one write
+poker_verb_held() {
   local out rc
   poker_hold_make || { die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose $2's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh $2 <the same arguments>"; exit 2; }
   out="$(poker_held "$1")"; rc=$?
@@ -78,10 +70,10 @@ poker_verb_held() {  # <lines form> <verb> -> exits: the lines form's refusal, o
   [ -z "$out" ] || printf '%s\n' "$out"
   exit 0
 }
-poker_lines_open() {  # <verb> -> plan_verb_open, unless a reply opened the plan
+poker_lines_open() {  # A reply (POKER_REPLY) opens the plan once.
   [ -n "${POKER_REPLY:-}" ] && [ -n "${PV_PLAN:-}" ] || plan_verb_open "$1"
 }
-poker_said() {  # said_check's operands -> its answer, or 0 inside a reply, which checked its words once
+poker_said() {
   [ -z "${POKER_REPLY:-}" ] || return 0
   said_check "$@"
 }

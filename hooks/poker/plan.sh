@@ -2178,22 +2178,13 @@ RR_AGAINST_EOF
     exit 0
   }
 
-  # reply: replays the user's one answer to the release approval card into the record. `all default`
-  # takes every default; `all recommended`, or the plain `approved` (`approve`, `yes`), every recommendation; or items
-  # split by commas: `<n> <choice>`, the choice one of the decision's two words (`choices=`), `default` or
-  # `recommended`, and a last `rest default` or `rest recommended` ("1 run, 3 fix, rest default"). Every item is read
-  # first: one naming no decision, a choice it does not offer, a decision twice, or an unnamed decision with no `rest`
-  # refuses the whole reply, naming the item.
-  # ONE REPLY IS ONE WRITE. The words are checked once; then each decision, in the page's order, runs its verb's lines
-  # form (`<verb> <args…>` on the reply's words and the page's why: approve, waive or finding-move) in this process,
-  # held (`poker_held`), so every check of every decision is made before anything is written. A `-` default is
-  # carried, a `-` other withheld. Then every held line goes to the run's log in one write, and the page's record
-  # takes `applied: <key> …` per decision and `replied: …` last in one append, so a page is answered once. A decision
-  # refused writes nothing of the reply: the log and the page are as they were, and the same reply is given again
-  # once it is settled.
+  # reply: replays the user's one answer to the release approval card into the record: `all default`, `all
+  # recommended` (or `approved`, `approve`, `yes`), or items split by commas, `<n> <choice>` (one of the decision's
+  # `choices=`, `default` or `recommended`), a last `rest default|recommended` ("1 run, 3 fix, rest default"). An item
+  # naming no decision, a choice not offered, a decision twice, or a decision left with no `rest` refuses the whole
+  # reply. Every decision's verb is checked, held, before one write to the log and one append to the page.
   # REFUSED (1), the plan unchanged: no page for the bound run, a page at another head than the working one, a page
-  # already answered, an unreadable reply, words the user did not type (`user_said`, asked before any decision), and
-  # any decision its verb refuses.
+  # already answered, an unreadable reply, words the user did not type (`user_said`), or a decision its verb refuses.
   rp_items() {  # <normalised reply> -> RP_PICKS (` <n>=<default|other|recommended>` per item) and RP_REST, from RP_TABLE; 1 refused
     local it n c row w dw ow last="" i=0 all left="" k
     local -a items
@@ -2256,13 +2247,12 @@ RR_AGAINST_EOF
   }
 
   # A decision applied closes the ask the page numbered, a finding's under its register key; one held back stays open.
-  # Each runs held (`poker_held`): an ask a decision's verb already closed in this reply's hold is not closed twice.
   rp_close() {  # <decision key> -> always 0, prints nothing
     local k="$1"
     case "$k" in finding:*'#'*) k="$(finding_owed_key "${k#finding:}")" ;; esac
     rp_owed_close "$k"
   }
-  rp_owed_close() {  # <register key> -> always 0, prints nothing
+  rp_owed_close() {  # An ask already closed in this reply's hold is not closed twice.
     declare -F owed_close >/dev/null 2>&1 || return 0
     local asked
     asked="$(/usr/bin/grep -F -- "|ev=ask|key=$(owed_key "$1")|" "$POKER_HOLD" 2>/dev/null)"
@@ -2270,14 +2260,13 @@ RR_AGAINST_EOF
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$1" "release approval reply" >/dev/null 2>&1
     return 0
   }
-  rp_answer_no() {  # <waive:<question>> -> always 0: the waiver held back, its ask answered no until the review runs again
+  rp_answer_no() {  # <waive:<question>>
     declare -F owed_answer >/dev/null 2>&1 || return 0
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$1" no "review ${1#waive:} re-run" >/dev/null 2>&1
     return 0
   }
 
-  # rp_verb <the decision's command> -> 0 with RP_FN the lines form of its verb and that verb's operands set from it,
-  # the reply's words and the page's why (RP_WHY) and sentence (RP_ST); 1 for a command no card puts.
+  # rp_verb <command> -> RP_FN, its verb's lines form, and its operands; 1 for a command no card puts.
   rp_verb() {
     local -a a
     read -r -a a <<< "$1"
@@ -2342,7 +2331,7 @@ RR_AGAINST_EOF
         "bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$RP_X") stated '<its sentence>'"
       exit 1
     done <<< "$RP_TABLE"
-    # A short reply is held to its card's instant. The words are checked here once; no decision's verb checks them again.
+    # A short reply is held to its card's instant. The words are checked here once.
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
     said_check --after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
     if ! poker_hold_make; then
@@ -2404,7 +2393,6 @@ RP_TABLE
         [ "$(ask_waits_on "$RP_FK" "$PV_PLAN" "$PV_REPO")" != "event release card" ] || poker_held rp_owed_close "$RP_FK"
       done <<< "$(sed -n 's/^carried: //p' "$RP_CARD" 2>/dev/null)"
     fi
-    # The one write of the run's log, then the page's record in one append, the reply last.
     if ! poker_hold_put; then
       die "REFUSED — the reply's lines could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing is written and $RP_CARD is as it was. Fix: make the record directory beside the plan writable, then run again: bash $HOOK_DIR/session-poker.sh reply '<the same words>'"
       exit 2

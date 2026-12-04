@@ -1451,7 +1451,7 @@ _proof_own_key() {  # <id> <log> -> the held fold <id>'s key as its files stand 
 _proof_own_pre() {  # <log> <line> -> _PROOF_OWN (the appender's own), `<id> <kept length> <key>` for each held fold of <log> the log still matches
   local f m
   _PROOF_OWN=""
-  # A finding, an inherited proof or a non-ASCII line is left to be folded again, wherever it stands in the text put.
+  # A finding, an inherited proof or a non-ASCII line is left to be folded again.
   case $'\n'"$2" in *$'\n'"run/v1|ev=finding|"*|*$'\n'"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
   _proof_held_dir || return 0
   for f in "$_PROOF_HELD_DIR"/deps-*; do
