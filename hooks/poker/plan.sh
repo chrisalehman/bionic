@@ -741,7 +741,7 @@ EOF
     # (AMEND_RULED) has its ruling's event.
     AM_E=""; [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || AM_E="lands=$AM_OLD_LO>$AM_NEW_LO"
     if [ -n "$AM_E" ] && ! poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)" "$AM_E" 2>/dev/null; then
-      die "REFUSED — no open run is bound here to log the landing change. Nothing was written."
+      die "REFUSED — no open run is bound here to log the landing change; bind <plan> first. Nothing was written."
       exit 1
     fi
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
