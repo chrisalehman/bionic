@@ -143,13 +143,13 @@ fi
 
 # THE DECLARED DEBTS `land` WROTE, for the evidence gate, which from Step 6 holds a commit
 # while a debt is open (`proof_debts_read`). Only for a commit placed in this repository.
-BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""
+BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""; BIONIC_UNJUDGED=""
 case "$COMMAND" in
   *commit*)
     if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
       BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-      # The readings' results, which the gate cannot read itself; only from their step, within the hook's 10 s.
+      # The readings' results, which the gate cannot read itself; only from their step.
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_readings_derived >/dev/null 2>&1 && eg_plan_reads_readings "$BIONIC_DEBTS_PLAN"; then
         BIONIC_READINGS="$(proof_readings_derived "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT" 2>/dev/null)" || BIONIC_READINGS=""
       fi
@@ -157,12 +157,15 @@ case "$COMMAND" in
          && _bw_rec="$(proof_debt_record "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT")"; then
         BIONIC_DEBTS_OPEN="$(proof_debts_read "$_bw_rec")"
       fi
+      if [ -n "$BIONIC_DEBTS_PLAN" ] && bionic_need line.sh line_unjudged; then
+        BIONIC_UNJUDGED="$(line_unjudged "$BIONIC_DEBTS_PLAN" "$_EG_CWD")"
+      fi
     fi ;;
 esac
 
 # THE WRITER'S UNREAD RULINGS, for `wall_ruling_unread`: a writer's commit reads and marks
 # shown each ruling of its name not yet shown (`ruling_take_unread`), so the refusal is the
-# reading and the retry passes. Nothing is gathered without roster.sh.
+# reading and the retry passes.
 BIONIC_RULINGS_UNREAD=""; BIONIC_RULINGS_WRITER=""
 case "$COMMAND" in
   *commit*)
@@ -242,9 +245,19 @@ bionic_fold "$EVENT" \
   wall_background_suite_guard \
   wall_memory_store \
   wall_ruling_unread \
-  wall_ruling_ack
+  wall_ruling_ack \
+  wall_commit_unjudged
 _bw_rc=$?
-[ "$_bw_rc" != 0 ] || bionic_deadline_passed
+# The admit hooks/execution-recorder.sh reads.
+if [ "$_bw_rc" = 0 ]; then
+  case "$COMMAND" in
+    *commit*) _bw_re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _bw_d="$BIONIC_ROOT/.bionic/tmp"
+      if [[ $BIONIC_INPUT =~ $_bw_re ]] && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ -d "$_bw_d" ] && [ ! -L "$_bw_d" ]; then
+        printf '%s\n' "${BASH_REMATCH[1]}" >> "$_bw_d/admit-$BIONIC_SID.state" 2>/dev/null
+      fi ;;
+  esac
+  bionic_deadline_passed
+fi
 
 bw_open_asks
 exit $_bw_rc
