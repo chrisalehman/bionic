@@ -1675,7 +1675,8 @@ sitrep_tick_line() {
   # Next · Resume. State is this verb's alone (clocks, tree, runs, agents, and bound the plan, step, branches, open
   # tasks and watch; a closed run's lines are close-out.sh `closed-form`'s); the rest is composed on stdin. Redacted
   # and folded; the unfolded last line is the resume command. Bound, a handoff event follows, best-effort, after the
-  # file. REFUSED (2), nothing written: the path a link or directory; (1) a bound plan with no `## Tasks` or no step.
+  # file. REFUSED (2), nothing written: the path a link or directory; (1) a bound run whose step cannot
+  # be read. A plan with no `## Tasks` yet is handed off: its State names the step and says no tasks are open.
   poker_verb_handoff() {
     HO_IN=""; [ -t 0 ] || HO_IN="$(cat)"
     HO_E="$(sitrep_now)"
@@ -1698,11 +1699,6 @@ sitrep_tick_line() {
       HO_ROOT="$PV_REPO"
       trap 'rm -f "$PV_NEW" "$PV_NEW.2" ${PV_MARK:+"$PV_MARK"} "$HO_CF"' EXIT
       if [ "$HO_MODE" = open ]; then
-        bionic_need plan-read.sh plan_read_heading
-        if ! plan_read_heading "$PV_PLAN" Tasks >/dev/null 2>&1; then
-          die "REFUSED — the plan has no ## Tasks section, so there are no open tasks to hand off; the plan is unchanged."
-          exit 1
-        fi
         if [ -n "${PV_CUR_UNREAD:-}" ]; then
           die "REFUSED — the run's step cannot be read, so it cannot be handed off; the plan is unchanged."
           exit 1
