@@ -1724,6 +1724,7 @@ RR_MATRIX
     [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
       k = ev() == "published" ? "landing" : line_kv("what"); d = ev() == "published" ? line_kv("row") : line_kv("act")
       printf "hand\t%s\t%s\t%s\n", k, line_kv("why"), d }'
+    [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
@@ -2129,6 +2130,7 @@ RR_AGAINST_EOF
     # Each act the so-far line counts, from the one question that counts them, and the plan's rows against its text as
     # approved (lib/owed.sh `owed_plan_rows`), none when no approved text is kept.
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
+    poker_fold_ask RR_OVER "$RR_AGAIN" "$PV_PLAN" _reader_of overrun
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
 
     # The cap on tests and the copies, quoted from the newest check proof's log (`sitrep_check_log`); a check at an
