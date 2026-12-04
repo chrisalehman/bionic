@@ -513,8 +513,8 @@ case "$VERB" in
     case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
     ;;
   standing)
-    SG_ACT="${1:-}"; SG_ARG="${2:-}"
-    case "$#:$SG_ACT" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
+    case "$#:${1:-}" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
+    SG_ACT="$1"; SG_ARG="$2"
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)

@@ -272,27 +272,28 @@ owed_never_covered() {
   while IFS='|' read -r a g; do
     read -ra g <<< "$g"
     for e in "${g[@]}"; do
-      case "$1" in $e) ;; *) case "$e" in $1) ;; *) continue ;; esac ;; esac
-      printf '%s\n' "$a"; return 0
+      case "$1" in $e) ;; *) case "$e" in $1) ;; *) continue; esac; esac
+      echo "$a"; return
     done
   done <<< "$OWED_NEVER_COVERED"
   return 1
 }
 
 owed_scope_key() {
-  case "${1:-}" in
-    approval:[A-Za-z0-9*]*) case "${1#*:}" in *[!A-Za-z0-9._*-]*) return 1 ;; esac; echo "approve:${1#*:}" ;;
-    budget:[A-Za-z0-9]*) case "${1#*:}" in *[!A-Za-z0-9._-]*) return 1 ;; esac; echo "$1" ;;
-    *) return 1 ;;
+  case "$1" in
+    approval:[A-Za-z0-9*]*) case "${1#*:}" in *[!A-Za-z0-9._*-]*) return 1; esac; echo "approve:${1#*:}" ;;
+    budget:[A-Za-z0-9]*) case "${1#*:}" in *[!A-Za-z0-9._-]*) return 1; esac; echo "$1" ;;
+    *) return 1
   esac
 }
 
 owed_standing() {
-  reader_events "$1" | awk -F'|' "$_READER_AWK"'
+  local e; e=$(reader_events "$1") || return
+  awk -F'|' "$_READER_AWK"'
     ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
     line_kv("lifted") == "1" { delete S[k]; next }
     (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
-    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }'
+    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
 }
 
 owed_standing_asked() {
