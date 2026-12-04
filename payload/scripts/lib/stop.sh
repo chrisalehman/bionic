@@ -1295,16 +1295,13 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── the turn end's deadline ───
-#
-# A late turn end ends, silent, with one hand line on the bound run, never a refusal: what it did not judge, the loop's
-# next pass owes.
-stop_late_arm() {  # -> 0; armed for a judged session
+# ─── stop_late: a late turn end exits 0 silent, its hand line naming what the next pass owes ───
+stop_late_arm() {  # -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
   bionic_deadline_arm stop stop_late
   return 0
 }
-stop_late() {  # -> exits 0, printing nothing
+stop_late() {  # -> exits 0
   (
     bionic_need run.sh session_plan && bionic_need line.sh line_hand_event || exit 0
     plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
