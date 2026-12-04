@@ -327,6 +327,8 @@ rh_remote() {
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
 #   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
 #   pr close <sel>                          CLOSED, the remote unchanged
+#   auth token --user <u>                   the token of <u>'s `<u> <token>` line in <dir>/bin/gh.accounts, else exit 1
+# Each call's GH_TOKEN (`-` when none) and verb are appended to <dir>/bin/gh.token.
 # A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
 # with `pull`, the calling repository's <b> is then moved to the remote's. With <dir>/bin/gh.fail present, every call
 # prints that file on stderr and exits 1.
@@ -337,7 +339,7 @@ rh_host() {
   cat > "$1/bin/gh" <<'GH'
 #!/bin/bash
 me="$(cd "$(dirname "$0")" && pwd -P)"; db="$me/gh.prs"
-printf '%s\n' "$*" >> "$me/gh.log"
+printf '%s\n' "$*" >> "$me/gh.log"; printf '%s %s %s\n' "${GH_TOKEN:--}" "${1:-}" "${2:-}" >> "$me/gh.token"
 [ ! -f "$me/gh.fail" ] || { cat "$me/gh.fail" >&2; exit 1; }
 touch "$db"
 want() {  # <selector> -> the request's line: by number, by address, else the newest naming the selector as its head
@@ -387,6 +389,11 @@ case "$verb" in
     IFS='|' read -r n s b h u m <<< "$l"
     put "$n" CLOSED -
     echo "closed pull request #$n" ;;
+  "auth token")
+    u=""; while [ $# -gt 0 ]; do case "$1" in --user|-u) u="$2"; shift ;; esac; shift; done
+    t="$(awk -v u="$u" '$1 == u { print $2; exit }' "$me/gh.accounts" 2>/dev/null)"
+    [ -n "$u" ] && [ -n "$t" ] || { echo "no oauth token found for github.com account $u" >&2; exit 1; }
+    echo "$t" ;;
   *) echo "stand-in: no answer for $verb" >&2; exit 1 ;;
 esac
 GH
