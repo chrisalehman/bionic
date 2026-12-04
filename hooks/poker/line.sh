@@ -707,12 +707,12 @@ poker_verb_reviews_part() {
 
 # publish pushes the bound run's working branch to `origin`, opens its pull request against the integration branch
 # with gh, and records `part=pr url= branch= commit= base= by=publish` in the run's log (`reader <plan> pr`).
-# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`), the only
-# check its push meets: refused, exit 1, nothing pushed. `pr_title` and `pr_body` make it; a refused summary exits 2
+# The consent is the release approval at the working head: refused, exit 1, nothing pushed. A refused summary exits 2
 # before the push. A request the log holds at this head, branch and base exits 0; at a new head the branch is pushed
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
+# Its host calls are publish_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -721,6 +721,39 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   proof_owed open "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
+}
+PUB_TOKEN=""
+publish_gh() {
+  if [ -n "$PUB_TOKEN" ]; then GH_TOKEN="$PUB_TOKEN" GH_PROMPT_DISABLED=1 gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi
+}
+publish_push() {
+  (
+    if [ -n "$PUB_TOKEN" ]; then
+      n="${GIT_CONFIG_COUNT:-0}"
+      export BIONIC_PUSH_TOKEN="$PUB_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
+        "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" GIT_CONFIG_COUNT="$((n + 2))" \
+        "GIT_CONFIG_VALUE_$((n + 1))=!f() { if [ \"\$1\" = get ]; then printf 'username=x-access-token\\npassword=%s\\n' \"\$BIONIC_PUSH_TOKEN\"; fi; }; f"
+    fi
+    GIT_TERMINAL_PROMPT=0 git -C "$PV_REPO" push --quiet origin "$1:refs/heads/$2" 2>&1 >/dev/null
+  )
+}
+publish_account() {
+  local acct url ef err
+  acct="$(config_value "$PV_REPO" host-account "" 2>/dev/null)"
+  [ -n "$acct" ] || return 0
+  url="$(git -C "$PV_REPO" remote get-url --push origin 2>/dev/null)"
+  case "$url" in
+    https://github.com/*|https://*@github.com/*) ;;
+    *) die "REFUSED — the project names host-account: $acct, and origin's push address ${url:-(none)} is not https://github.com/, so a push as $acct cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+       exit 2 ;;
+  esac
+  ef="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || ef=/dev/null
+  PUB_TOKEN="$(GH_TOKEN="" GITHUB_TOKEN="" publish_gh auth token --user "$acct" 2> "$ef" < /dev/null)" || PUB_TOKEN=""
+  err="$(cat "$ef" 2>/dev/null)"; [ "$ef" = /dev/null ] || rm -f "$ef"
+  if [ -z "$PUB_TOKEN" ]; then
+    die "REFUSED — the project names host-account: $acct, and gh gave no token for it: ${err:-no cause given}. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
 }
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
@@ -782,13 +815,14 @@ poker_verb_publish() {
   fi
   git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
     || publish_failed "$wb" "$head" "no remote named origin in $PV_REPO" "add the project's remote as origin"
-  err="$(GIT_TERMINAL_PROMPT=0 git -C "$PV_REPO" push --quiet origin "$head:refs/heads/$wb" 2>&1 >/dev/null)" \
+  publish_account
+  err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && GH_PROMPT_DISABLED=1 gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && publish_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"
