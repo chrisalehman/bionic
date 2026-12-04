@@ -110,7 +110,7 @@ sweep() {  # <repo> <args...> -> sets OUT, RC; SWEEP_ERR=<file> sends stderr the
   done
   if kill -0 "$p" 2>/dev/null; then
     kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null
-    RC=124
+    RC=124  # clock-wait: a hang guard; the sweep outlived its bound and the case reports it as RC=124
   else
     wait "$p" 2>/dev/null; RC=$?
   fi
@@ -644,7 +644,6 @@ expect_absent "the ledger line carries no verdict field" "verdict=" "$ACKLINE17"
 section "Section 7: own_end — the signal asked goes to a record only while its pid is still that process"
 # A process that ignores TERM shows which signal went.
 
-own_gone() { local i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done; kill -0 "$1" 2>/dev/null && echo up || echo gone; }
 # The holder handles TERM instead of ignoring it: each TERM it receives adds a line to the marks file, and it goes on
 # running. The ready file says the handler is installed, so a signal sent before that is never a default TERM.
 OWN_MARKS="$TMPROOT/own-term.marks"; OWN_READY="$TMPROOT/own-term.ready"; : > "$OWN_MARKS"
@@ -664,6 +663,8 @@ wait_for 10 own_marked 2
 expect_true "OWN2 a record whose start is not the live process's ends nothing: a later TERM is still handled" own_marked 2
 expect_true "OWN2 …and the holder stands" kill -0 "$OWN_P"
 own_end "$OWN_REC"; wait "$OWN_P" 2>/dev/null
-expect_eq "OWN3 no signal named: the record's process is killed" "gone" "$(own_gone "$OWN_P")"
+own_dead() { ! kill -0 "$1" 2>/dev/null; }
+wait_for 10 own_dead "$OWN_P"
+expect_true "OWN3 no signal named: the record's process is killed" own_dead "$OWN_P"
 
 finish
