@@ -82,7 +82,7 @@ hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC; HF_NOKEY=1 drops the se
   fi
   p=$!
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( POKE_BOUND * 10 )) ]; do sleep 0.1; i=$((i + 1)); done
-  if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null; RC=124
+  if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null; RC=124 # clock-wait: the bound is the watchdog on a verb that must return, not a wait for an event
   else wait "$p" 2>/dev/null; RC=$?; fi
   OUT="$(cat "$TMPROOT/hf-poke.out")"
 }
