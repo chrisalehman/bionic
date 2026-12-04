@@ -26,6 +26,9 @@
 #              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
 #   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
 #              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
+#   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
+#              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
+#              size-net read the text the plan's approval kept, so an edit after it moves neither.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -335,7 +338,7 @@ expect_status "…and the commit is admitted once the person approves step 2" 0 
 section "SIZE-KINDS"
 SKP="$R/.bionic/docs/plans/epic-01-demo/wave-09-sk.plan.md"
 SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
-  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1')"
+  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1' 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
 write_to "$SKP" "$SKT"
 expect_status "a plan whose rows state the four size tags of the tests and the workshop is admitted" 0 "$HOOK_EXIT"
 printf '%s\n' "$SKT" > "$SKP"
@@ -366,5 +369,51 @@ expect_contains "…and a declared cap beside it" "peak width     2 · room for 
 wdc "$(wdt '')"
 expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
+
+section "RULE"
+RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$R/.bionic/docs/record/wave-11-rl/run.log"; mkdir -p "${RLL%/*}"
+RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1\noverrun-bar: 120'
+# rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
+rlt() { local IFS=$'\n'
+  printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: 50 · tests-adds: $1 · tools-adds: 7 |/")" \
+    '| T2 | 4 | test | The run. It proves. · point · tests-removes: 100 · tools-removes: 2 | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' \
+    | page 15 'fix-forecast: 1' 'unplanned-runs: 2' $(printf '%s\n' "$RL_RULES" | /usr/bin/grep -vE "^overrun-($2):") ${3:+"$3"}; }
+rlr() { RLR="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" "$@" 2>&1)"; RLX=$?; }
+rlc() { printf '%s\n' "$1" > "$RLP"; rlr step3 "$RLP"; }
+RLT="$(rlt 300 none)"
+write_to "$RLP" "$RLT"
+expect_status "a plan whose header states a rule for each budget is admitted at the write" 0 "$HOOK_EXIT"
+rlc "$RLT"
+expect_status "the card draws a plan stating a rule for every budget it states" 0 "$RLX"
+for l in "rows +50 -0 · net +50 · room 0 · 1 of 2 rows state a size · over by up to 400 lands, listed" "comment · net 0 · no overrun lands" \
+  "tests +300 -100 · net +200 · 2 of 2 rows state a size · over by up to 1,000" "tools +7 -2 · net +5 · 2 of 2 rows state a size · over by up to 20" \
+  "1 planned whole run · unplanned budget 2 · over by up to 1" "suite bar 600 s · over by up to 120"; do
+  expect_contains "…a budget's line with its rule: ${l%% *}" "$l" "$RLR"
+done
+for b in code tests tools runs; do
+  rlc "$(rlt 300 "$b")"
+  expect_eq "a plan stating the $b budget and no rule for it: the card exits 64, naming it" "64|1" \
+    "$RLX|$(/usr/bin/grep -c "REFUSED — the plan states the $b budget and no rule for going over it: add the header line overrun-$b: " <<< "$RLR")"
+done
+rlc "$(rlt 300 tools 'overrun-tools: some')"
+expect_eq "a rule that is no whole number: the card exits 64, naming the line" "64|1" "$RLX|$(/usr/bin/grep -c 'REFUSED — overrun-tools: reads some; it takes a whole number' <<< "$RLR")"
+rlc "$(rlt 300 'comment|bar')"
+expect_eq "the comment's and the bar's amounts are the tool's: with no rule for either the card is drawn, each saying so" "0|2" \
+  "$RLX|$(/usr/bin/grep -cE '(comment · net 0|suite bar 600 s) · no rule: none lands' <<< "$RLR")"
+
+rlc "$(rlt 300 tests)"; rlr budget-rule "$RLP" tests
+expect_eq "budget-rule reads a draft from the plan: the tests' net and, with no rule stated, exit 1 and an allowance of 0" "1|200 0 plan" "$RLX|$RLR"
+rlc "$RLT"; rlr budget-rule "$RLP" tests; RL_A="$RLX|$RLR"; rlr budget-rule "$RLP" runs; RL_A="$RL_A|$RLR"; rlr budget-rule "$RLP" bar
+expect_eq "…with the rule, exit 0; the runs from the header, the bar from the landing's constant" "0|200 1000 plan|2 1 plan|600 120 plan" "$RL_A|$RLR"
+rlr budget-rule "$RLP" size
+expect_status "…a budget of no name is refused" 2 "$RLX"
+printf 'run/v1|ev=approval|key=step3|by=f|said=yes|at=2026-11-01T00:00:00Z\n' > "$RLL"
+( cd "$R" && HOME="$HOME_DIR" . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/owed.sh" && owed_approved_keep "$RLP" ) || echo "plan-page: the approved text of $RLP was not kept"
+rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
+expect_eq "with the plan's approval standing, budget-rule and size-net read the text it kept" "200 1000 approved|200 5" "$RL_A|$RLR"
+rlc "$(rlt 9,000 tests 'overrun-tests: 50,000')"; RL_C="$RLR"
+rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
+expect_eq "…a plan edited after its approval leaves both unchanged" "200 1000 approved|200 5" "$RL_A|$RLR"
+expect_contains "…while the card, drawing the plan to approve again, reads the edit" "tests +9,000 -100 · net +8,900 · 2 of 2 rows state a size · over by up to 50,000" "$RL_C"
 
 finish
