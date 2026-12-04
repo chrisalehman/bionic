@@ -240,4 +240,41 @@ expect_eq "BA6 a plan at 15 and its epic naming one branch: the gate reads them 
 expect_eq "BA7 …naming two, it logs the finding with both" \
   "yes|plan integration-branch 'main' != epic 'epic-99-fixture' integration-branch 'trunk'" "$(mt_gate "$(make_home)" trunk)"
 
+section "§UNJUDGED: a commit no wall admitted is named, and ready and the wall refuse while it stands"
+# fails-when: the recorder writes no record (UJ-1); the wall writes no admit, so a judged commit is named (UJ-1); ready
+# or the next commit admitted over one (UJ-2, UJ-3); a bypass naming it leaves it standing (UJ-4).
+LL_HERE="$(cd "$(dirname "$0")" && pwd -P)"; ll_plan() { printf '%s/.bionic/docs/plans/epic-x/wave-x.plan.md' "$1"; }
+. "$LL_HERE/lib/world.sh"; . "$LL_HERE/lib/landing-world.sh"; ll_carrier_env
+uj_r="$(ll_world)"; ll_launch "$uj_r" T1 a.test.sh; uj_t="$uj_r/.worktrees/T1"; uj_p="$(ll_plan "$uj_r")"
+# The base the gate owes at Step 4, so the wall admits a commit in the tree.
+awk -v h="$(git -C "$uj_r" rev-parse wave/x)" '{ print } /^working-branch:/ { print "base-sha: " h }' "$uj_p" > "$uj_p.n" \
+  && mv "$uj_p.n" "$uj_p" && seal_fixture "$uj_p" "$uj_r/.bionic/docs/record/wave-x/run.log"
+uj_call() {  # <hook> <event> <id>: the call `git commit -qm <id>` in the row's tree, as the host hands it
+  jq -nc --arg e "$2" --arg i "$3" --arg d "$uj_t" --arg s "$WORLD_SID" '{session_id: $s, hook_event_name: $e,
+    tool_name: "Bash", tool_use_id: $i, tool_input: {command: ("git commit -qm " + $i)}, cwd: $d}' \
+    | ( cd "$uj_t" && CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/$1" )
+}
+uj_wall() {  # <id> -> the wall's words and exit on a commit, asked again while it answers late, as its words say
+  local n out rc
+  for n in 1 2 3; do out="$(uj_call bash-walls.sh PreToolUse "$1" 2>&1)"; rc=$?; case "$out" in *"command late"*) ;; *) break ;; esac; done
+  printf '%s' "$out"; return "$rc"
+}
+uj_commit() {  # <id> [walled] -> the commit, the wall asked first when walled
+  [ -z "${2:-}" ] || uj_wall "$1" >/dev/null
+  git -C "$uj_t" commit -q --allow-empty -m "$1" && uj_call execution-recorder.sh PostToolUse "$1" >/dev/null 2>&1
+  git -C "$uj_t" rev-parse HEAD
+}
+uj_j="$(uj_commit tu-judged walled)"; uj_c="$(uj_commit tu-cut)"
+expect_eq "UJ-1 the commit made past a cut wall is the one named unjudged, the judged one ($uj_j) not" "$uj_c" \
+  "$(sed -n 's/.*|ev=hand|what=commit-unjudged|commit=\([0-9a-f]*\)|.*/\1/p' "$uj_r/.bionic/docs/record/wave-x/run.log")"
+expect_contains "UJ-2 ready refuses, naming it" "unjudged commit $uj_c" \
+  "$(cd "$uj_t" && bash "$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh" ready 2>&1)"
+expect_contains "UJ-3 the next commit is refused, naming it" "unjudged commit $uj_c" "$(uj_wall tu-next)"
+( cd "$uj_r" && bash "$BIONIC_HOOKS_DIR/session-poker.sh" bypass "unjudged commit $uj_c" --why "read by hand" ) >/dev/null 2>&1
+uj_admits() {  # <id> -> `<exit> admitted|denied`
+  local o rc; o="$(uj_wall "$1")"; rc=$?
+  case "$o" in *'"deny"'*) echo "$rc denied" ;; *) echo "$rc admitted" ;; esac
+}
+expect_eq "UJ-4 …and once a bypass names it, the wall admits the next" "0 admitted" "$(uj_admits tu-after)"
+
 finish
