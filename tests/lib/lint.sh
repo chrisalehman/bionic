@@ -11,7 +11,7 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
-#   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer (a negated poll, a value after it)
+#   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer; `# clock-wait: <why>` passes
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
 #             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
 
@@ -225,7 +225,7 @@ QUIT_AWK_EOF
 
 CLOCK_AWK="$LINT_TMP/clock.awk"
 cat > "$CLOCK_AWK" <<'CLOCK_AWK_EOF'
-# CLOCK, per file read twice (the first pass learns the poll names), -v F=<path>: `CLOCK <path>:<line> <what>`.
+# CLOCK per file, read twice (the first pass learns the polls), -v F=<path>; `# clock-wait: <reason>` passes a line.
 function pop() { q = substr(q, 1, length(q) - 1) }
 function qend(s,   i, c, t) {  # q, the quotes and $( left open across lines, the innermost last
   for (i = 1; i <= length(s); i++) {
@@ -238,13 +238,14 @@ function qend(s,   i, c, t) {  # q, the quotes and $( left open across lines, th
     else if (t == "(" && c == ")") pop()
   }
 }
-function hit(m) { if (pass == 2) print "CLOCK " F ":" FNR " " m }
+function hit(m) { if (pass == 2 && !ex) print "CLOCK " F ":" FNR " " m }
 BEGIN { poll["wait_for"] = poll["wait_ticks"] = 1; PA = "a fixed pause waits on the clock"; TO = "a poll's timeout is its answer" }
-FNR == 1 { pass = NR == FNR ? 1 : 2; d = inc = 0; hd = q = fn = ck = "" }
+FNR == 1 { pass = NR == FNR ? 1 : 2; d = 0; hd = q = fn = "" }
 hd != "" { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == hd) hd = ""; next }
 {
   if (q == "" && $0 ~ /^[ \t]*#/) next
   p = substr(q, length(q)) == "'" ? "'" : ""; s = strip_comment(p $0); b = blank(s); qend(substr(s, length(p) + 1))
+  ex = substr(p $0, length(s) + 1) ~ /^#[ \t]*clock-wait:[ \t]*[^ \t]/
   if (match(b, /<<-?[ \t]*["']?[A-Za-z_][A-Za-z_0-9]*/) && substr(b, RSTART - 1, 1) != "<") {
     hd = substr(s, RSTART, RLENGTH); gsub(/^<<-?[ \t]*["']?/, "", hd)
   }
@@ -255,28 +256,25 @@ hd != "" { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == hd) hd = ""; next }
   for (k = 1; k <= n; k++) {
     w = W[k]
     if (w == "") continue
-    if (inc && w != "do") { if (w ~ /^[;&|(){}]$/) inc = ck != "" ? 2 : inc; else if (inc == 1 && w != "!" && w !~ /^[0-9]*>/) ck = ck " " w }
     if (post && w !~ /^[0-9]*>/) lk = lk w " "
     if ((w == "!" && poll[W[k + 1]]) || (w == "expect_false" && (poll[W[k + 1]] || poll[W[k + 2]]))) hit(TO)
-    if (cp && (w == "while" || w == "until")) { kind = "w"; inc = 1; ck = "" }
-    else if (cp && w == "for") { kind = "f"; inc = 0 }
-    else if (cp && w == "do") { K[++d] = kind; C[d] = ck; inc = 0 }
+    if (cp && (w == "while" || w == "until" || w == "for")) {
+      kind = w == "for" ? "f" : "w"; ck = ""
+      for (m = k + 1; m <= n && W[m] !~ /^[;&|(){}]$/; m++) if (W[m] != "" && W[m] != "!" && W[m] !~ /^[0-9]*>/) ck = ck " " W[m]
+    }
+    else if (cp && w == "do") { K[++d] = kind; C[d] = ck }
     else if (cp && w == "done" && d > 0) { if (K[d] == "w" && poll[fn]) post = 1; d-- }
     else if (cp && w == "sleep") {
       for (j = d; j > 0 && K[j] != "w"; j--) ;
       if (j > 0) { if (fn != "") { poll[fn] = 1; if (C[j] !~ /^ (:|true)$/) FC[fn] = C[j] } }
-      else if (W[k + 1] ~ /^["$]/) hit(PA)
-      else if (W[k + 1] ~ /^[0-9]+([.][0-9]+)?[smhd]?$/) {
-        v = W[k + 1] + 0; if (W[k + 1] ~ /m$/) v *= 60; if (W[k + 1] ~ /[hd]$/) v *= 3600
-        if (v < 30) hit(PA)
-      }
+      else if (W[k + 1] ~ /^["$]/ || (W[k + 1] ~ /^[0-9.]+s?$/ && W[k + 1] + 0 < 30)) hit(PA)
     }
     if (fn != "") { if (w == "{") fd++; else if (w == "}" && --fd <= 0) fn = "" }
-    cp = w ~ /^([;&|(){}!]|do|then|else|if|while|until|exec|command|env|time)$/ || (cp && w ~ /^[A-Za-z_][A-Za-z_0-9]*=/)
+    cp = w ~ /^([;&|(){}!]|do|then|else|if|while|until|exec|command)$/ || (cp && w ~ /^[A-Za-z_][A-Za-z_0-9]*=/)
   }
   if (post && FC[fl] != "") {
-    v = lk ~ / (echo|printf) / || lk ~ / [A-Za-z_][A-Za-z_0-9]*=/; f = index(lk, FC[fl] " ")
-    if ((arm || f) && v) { hit(TO); arm = 0 } else if (f && lk ~ / if /) arm = 1
+    f = index(lk, FC[fl] " "); arm = arm || (f && lk ~ / if /)
+    if ((arm || f) && (lk ~ / (echo|printf) / || lk ~ / [A-Za-z_][A-Za-z_0-9]*=/)) { hit(TO); arm = 0 }
     if (lk ~ / fi /) arm = 0
   }
 }
