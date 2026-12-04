@@ -92,7 +92,7 @@ kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged 
 }
 kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
 kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
-KD_ADD='s/ room "$/ room probe "/'
+KD_ADD='/^LOG_TYPES=.* "$/s/ "$/ probe "/'
 expect_eq "(k0-pre) the judge's own lib/log.sh declares no probe, and the edit declares it in the judged tree" "0 1" \
   "$(/usr/bin/grep -c ' probe ' "$REPO/payload/scripts/lib/log.sh") $(sed "$KD_ADD" "$REPO/payload/scripts/lib/log.sh" | /usr/bin/grep -c '^LOG_TYPES=.* probe "$')"
 K1="$(kd_tree k1 "$KD_ADD" 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K1"
@@ -110,8 +110,8 @@ expect_eq "(k3-pre) the judged table holds the planted line" "1" "$(/usr/bin/gre
 expect_eq "(k3) a LOG_TYPES line outside the grammar refuses the judgment: exit 2, one stderr line naming the file, no counts" \
   "2|1|yes|" "$KD_RC|$(printf '%s\n' "$KD_ERR" | wc -l | tr -d ' ')|$(case "$KD_ERR" in (*"$K3/payload/scripts/lib/log.sh"*) echo yes ;; esac)|$KD_OUT"
 KD_RCS=""
-for KD_P in 's/ room "$/ room Probe "/' 's/ room "$/ room probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
-  's/^LOG_TYPES=/  LOG_TYPES=/' 's/ room "$/ room " # kinds/' '/^LOG_TYPES=/d' '$a\
+for KD_P in '/^LOG_TYPES=.* "$/s/ "$/ Probe "/' '/^LOG_TYPES=.* "$/s/ "$/ probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
+  's/^LOG_TYPES=/  LOG_TYPES=/' '/^LOG_TYPES=.* "$/s/ "$/ " # kinds/' '/^LOG_TYPES=/d' '$a\
 read -r LOG_TYPES < x'; do
   kd_run "$(kd_tree k4 "$KD_P" 'probe_note() {' '  log_append probe what=x' '}')"; KD_RCS="$KD_RCS $KD_RC"
 done
