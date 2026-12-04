@@ -10,6 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
+. "$(dirname "$0")/lib/wait.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 # The one bound-marker builder.
@@ -127,6 +128,12 @@ run_check_nosid() {
   local home="$1" repo="$2"; shift 2
   ( cd "$repo" && HOME="$home" CLAUDE_CONFIG_DIR="$home/.claude" \
       env -u CLAUDE_CODE_SESSION_ID bash "$CHECK" "$@" 2>&1 )
+}
+
+# The claims reader's own look (lib/observe.sh observe_claims_live): the pattern in the process table. A forked marker
+# shows its argv only once it has exec'd, so a run that reads before that finds nothing; the suite waits for the exec.
+claims_see() {
+  if command -v pgrep >/dev/null 2>&1; then pgrep -f -- "$1" >/dev/null 2>&1; else ps -eo command 2>/dev/null | /usr/bin/grep -qF -- "$1"; fi
 }
 
 run_check_as() {
@@ -477,7 +484,7 @@ MARKER="$H8/claims-marker-w8"
 ln -sf "$(command -v sleep)" "$MARKER"
 "$MARKER" 30 &
 CLAIM_PID=$!
-sleep 0.3 2>/dev/null || true
+wait_for 10 claims_see "$MARKER"
 OUT8F=$(run_check_as "$OWN8" "$H8" "$R8" "ours-target" --claims "$MARKER")
 expect_contains "P2: a live matching process reports live: yes" "live:     yes" "$OUT8F"
 kill "$CLAIM_PID" 2>/dev/null
@@ -493,7 +500,7 @@ MARKER2="$H8/claims-marker-w8-roster"
 ln -sf "$(command -v sleep)" "$MARKER2"
 "$MARKER2" 30 &
 CLAIM_PID2=$!
-sleep 0.3 2>/dev/null || true
+wait_for 10 claims_see "$MARKER2"
 
 plan_fixture "$R8/.bionic/docs/plans/epic-99/wave-01.plan.md" wave > /dev/null
 printf 'version=v1\nsession_id=%s\n' "$OWN8" > "$R8/.bionic/tmp/preflight-${OWN8}.state"

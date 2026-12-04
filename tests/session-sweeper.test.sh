@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
+. "$(dirname "$0")/lib/wait.sh"
 
 # W4_SWEEPER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 SWEEPER="${W4_SWEEPER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-sweeper.sh}"
@@ -109,7 +110,7 @@ sweep() {  # <repo> <args...> -> sets OUT, RC; SWEEP_ERR=<file> sends stderr the
   done
   if kill -0 "$p" 2>/dev/null; then
     kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null
-    RC=124
+    RC=124  # clock-wait: a hang guard; the sweep outlived its bound and the case reports it as RC=124
   else
     wait "$p" 2>/dev/null; RC=$?
   fi
@@ -670,13 +671,27 @@ expect_absent "the ledger line carries no verdict field" "verdict=" "$ACKLINE17"
 section "Section 7: own_end — the signal asked goes to a record only while its pid is still that process"
 # A process that ignores TERM shows which signal went.
 
-own_gone() { local i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done; kill -0 "$1" 2>/dev/null && echo up || echo gone; }
-perl -e '$SIG{TERM} = "IGNORE"; sleep 600' & OWN_P=$!; OWN_REC="$(own_pid $OWN_P)"; BG_PIDS="$BG_PIDS $OWN_REC"
+# The holder handles TERM instead of ignoring it: each TERM it receives adds a line to the marks file, and it goes on
+# running. The ready file says the handler is installed, so a signal sent before that is never a default TERM.
+OWN_MARKS="$TMPROOT/own-term.marks"; OWN_READY="$TMPROOT/own-term.ready"; : > "$OWN_MARKS"
+own_marked() { [ "$(wc -l < "$OWN_MARKS" | tr -d ' ')" -ge "$1" ]; }
+perl -e '$SIG{TERM} = sub { open(F, ">>", $ARGV[0]); print F "TERM\n"; close F }; open(R, ">", $ARGV[1]); close R; while (1) { sleep 600 }' \
+  "$OWN_MARKS" "$OWN_READY" & OWN_P=$!
+wait_for 10 test -e "$OWN_READY"
+OWN_REC="$(own_pid $OWN_P)"; BG_PIDS="$BG_PIDS $OWN_REC"
 own_end -TERM "$OWN_REC"
-expect_eq "OWN1 -TERM is the signal sent: a process ignoring TERM stands" "up" "$(own_gone "$OWN_P")"
+wait_for 10 own_marked 1
+expect_true "OWN1 -TERM is the signal sent: the holder handled a TERM" own_marked 1
+expect_true "OWN1 …and it stands: a TERM handled is not a KILL" kill -0 "$OWN_P"
 own_end -9 "$OWN_P:Thu_Jan_1_00:00:00_1970"
-expect_eq "OWN2 a record whose start is not the live process's ends nothing" "up" "$(own_gone "$OWN_P")"
+# A signal that reaches the holder after the call is handled in its turn; one that follows a KILL is never handled.
+kill -TERM "$OWN_P"
+wait_for 10 own_marked 2
+expect_true "OWN2 a record whose start is not the live process's ends nothing: a later TERM is still handled" own_marked 2
+expect_true "OWN2 …and the holder stands" kill -0 "$OWN_P"
 own_end "$OWN_REC"; wait "$OWN_P" 2>/dev/null
-expect_eq "OWN3 no signal named: the record's process is killed" "gone" "$(own_gone "$OWN_P")"
+own_dead() { ! kill -0 "$1" 2>/dev/null; }
+wait_for 10 own_dead "$OWN_P"
+expect_true "OWN3 no signal named: the record's process is killed" own_dead "$OWN_P"
 
 finish
