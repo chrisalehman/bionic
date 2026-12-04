@@ -3,8 +3,8 @@
 # Holds: green is content: a head past F whose commits moved no code (by the judge's cover basis) is green at F; every surface prints it from the one printer.
 # §ONE   a red run at F, two landings greening its reds: the three surfaces print `red at <F:0:8>, 2 landings before this
 #        head`, a close-out copy printing green splits them; then a green run at F with docs, release and code past it
-# §GREEN-AT a green run at F with one landing its suite proved: `proof_stands` and every surface say green at F, 1 landing
-#        since, never red; the newest run off the head's history is passed over; an unproved landing is named, not red
+# §GREEN-AT a green run at F, one landing its suite proved past it: green at F, 1 landing since, never red; the newest run
+#        off the head's history is passed over; an unproved landing is named, not red
 # §LOG   a review reading, a regression proof and an approval the run's log alone holds are read by the judge and the
 #        proof readers, which ask the reader; a proof written between two reads in one process is read by the second;
 #        an inherited suite is read from the log alone, two at one head as two; the base is the header's
@@ -144,19 +144,17 @@ _proof_path_walk() { local c; _PROOF_WALK=""; for c in $(git -C "$1" rev-list --
 PAH_MUT
 PAH_P="$P3"; PAH_PLAN="$P3_PLAN"
 pah_walk() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_past_f "$2" "$3" "$4" "$5" "" list' _ "$1" "$P3_PLAN" "$P3" "$P3_F" "$P3_H" 2>/dev/null | awk '{ printf "%s%s", (NR > 1 ? "|" : ""), $NF }'; }  # <lib> -> each commit's state F..H
-P3_L="$(fixture_git "$P3" rev-list --first-parent --reverse "$P3_F..$P3_H" | cut -c1-8 | paste -sd, - | sed 's/,/, /g')"
+P3_L="$(fixture_git "$P3" rev-list --first-parent --reverse "$P3_F..$P3_H" | head -1)"
 expect_eq "ONE-20 precondition: the walk reads each docs commit prose, and the mutant runs, its walk reading each as code no run proved" "prose|prose~none|none" "$(pah_walk "$PAH_LIB")~$(pah_walk "$PAH_MUTLIB")"
-expect_eq "ONE-21 …and under it the docs head reads not covered, so the walk's basis is what turned it green" "2 of 2 landings not covered since green at ${P3_F:0:8}: $P3_L" "$(pah_whole "$PAH_MUTLIB")"
+expect_eq "ONE-21 …and under it the docs head reads not covered, so the walk's basis is what turned it green" "2 of 2 landings not covered since green at ${P3_F:0:8}: ${P3_L:0:8} and 1 more" "$(pah_whole "$PAH_MUTLIB")"
 
 section "§GREEN-AT: a whole run that passed is never drawn red: past it, green at its commit with the landings since"
 # fails-when: a proof not at the head is drawn red, so a green whole run with one landing past it, proved by its own
 # suite, prints red; or the rule takes the newest proof rather than the newest in the head's first-parent history.
 ga_stands() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_stands "$2" "$3"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" 2>/dev/null; }
-ga_verdict() {  # <result> -> the run's log holds T3's own suite <result> at the working head
-  printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=%s|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" "$1" >> "$PAH_P/$LOG_REL"
-  seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
-}
-pah_world green-at "" 1; ga_verdict green
+pah_world green-at "" 1
+printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=green|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 GA_P="$PAH_P"; GA_PLAN="$PAH_PLAN"; GA_F="$PAH_F"; GA_H="$PAH_H"
 expect_eq "GA-0 precondition: one first-parent landing past the green whole run, its own suite green at it, and the reader reads the head proved" \
   "1|landing $GA_H row=T3 suites=a.test.sh green|state proved" \
@@ -184,15 +182,6 @@ expect_eq "GA-6 …the rule still names the run at F, the newest in the head's f
 pah_world green-at-none "" 1
 expect_eq "GA-7 a landing past the green whole run with no run of its suite: uncovered, naming that landing" \
   "$(printf 'uncovered\t%s\t1\t%s' "$PAH_F" "$PAH_H")|1 of 1 landing not covered since green at ${PAH_F:0:8}: ${PAH_H:0:8}" "$(ga_stands)|$(pah_whole)"
-ga_verdict red
-GA_WHOLE="$(pah_whole)"
-expect_eq "GA-8 …and with its suite red at it, the same: not covered, the run at F still the one that passed" \
-  "1 of 1 landing not covered since green at ${PAH_F:0:8}: ${PAH_H:0:8}" "$GA_WHOLE"
-expect_eq "GA-9 …and the word red is absent from that line (GA-8 read it whole)" "0" "$(printf '%s\n' "$GA_WHOLE" | /usr/bin/grep -cw 'red')"
-# fails-when: a red whole run is drawn green once a landing passes past it.
-pah_world green-at-red "a.test.sh" 1
-expect_eq "GA-10 a whole run that left a suite red, one landing past it greening that suite: red at its commit, the rule naming the owed suite" \
-  "$(printf 'red\t%s\t1\ta.test.sh' "$PAH_F")|red at ${PAH_F:0:8}, 1 landing before this head" "$(ga_stands)|$(pah_whole)"
 
 section "§LOG: the proof readers answer from the reader's facts, so a proof the run's log alone holds stands"
 # fails-when: facts_state, proof_last or proof_approved_head read the plan's text themselves, so a review

@@ -2181,7 +2181,7 @@ proof_whole_text() {
   _proof_derive proof_whole_text "$_PROOF_TREE_KEY" _proof_whole_made "$1" "$2" "$h"
 }
 _proof_whole_made() {
-  local st f n d l k=0 names="" x rest
+  local st f n d l k names x rest
   rest="$(proof_stands "$1" "$2" "${3:-}")"
   st="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"; f="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
   n="${rest%%$'\t'*}"; d="${rest#*$'\t'}"
@@ -2194,13 +2194,8 @@ _proof_whole_made() {
         *) printf 'green at %.8s, %s since\n' "$f" "$l" ;;
       esac ;;
     uncovered)
-      [ "$d" != - ] || { printf 'the %s since green at %.8s cannot be read\n' "$l" "$f"; return 0; }
-      rest="$d"
-      while [ -n "$rest" ]; do
-        x="${rest%%,*}"; if [ "$x" = "$rest" ]; then rest=""; else rest="${rest#*,}"; fi
-        k=$((k + 1)); [ "$k" -gt 3 ] || names="${names:+$names, }${x:0:8}"
-      done
-      [ "$k" -le 3 ] || names="$names and $((k - 3)) more"
+      x="${d//[!,]/}"; k=$((${#x} + 1)); names="${d:0:8}"; [ "$k" = 1 ] || names="$names and $((k - 1)) more"
+      [ "$d" != - ] || { k='?'; names=unread; }
       printf '%s of %s not covered since green at %.8s: %s\n' "$k" "$l" "$f" "$names" ;;
     red)
       case "$n" in 0) printf 'red at %.8s\n' "$f" ;; *) printf 'red at %.8s, %s before this head\n' "$f" "$l" ;; esac ;;
