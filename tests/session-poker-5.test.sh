@@ -121,7 +121,7 @@ expect_contains "CK-8r-c …the advance opened the waiver item the judge owes, i
 ck_case "CK-8r2 current 8 from 7, the floor one commit behind the head" 8 7 1 "$(ck_floor "$CK_B")
 $(ck_reads "$CK_C")"
 expect_contains "CK-8r2-b …refused by the judge, naming the commit no run proves (the floor owes no suite: unproved, never owed)" \
-  "$(printf 'regression\tunproved\tred at %.8s, 1 landing before this head; commit %.12s (no landing row) is not proved: ' "$CK_B" "$CK_C")" "$CK_OUT"
+  "$(printf 'regression\tunproved\t1 of 1 landing not covered since green at %.8s: %.8s; commit %.12s (no landing row) is not proved: ' "$CK_B" "$CK_C" "$CK_C")" "$CK_OUT"
 
 ck_plan 6 "$CK_GOOD"; cp "$PCK" "$TMPROOT/ck-before"
 poke "$RCK" current 4 --check
