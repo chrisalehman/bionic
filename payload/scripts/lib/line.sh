@@ -277,14 +277,14 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# Every reader of the log reads through `line_lines`, the log made its copy again first; a link is read as absent.
-line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, else cat's
+# Every landing reader of the log reads through `line_lines`, which asks the one reader for its lines (lib/reader.sh
+# `reader_lines`, the log made its copy again first); a link is read as absent.
+line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, else the read's
   line_held "$1" || return 0
   # Counted, so the ceiling on a command's reads of the log holds.
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log line_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
-  [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes line_lines "$LOG_READ"
-  cat "$LOG_READ"
+  bionic_need reader.sh reader_lines || return 2
+  reader_lines "$1" line_lines
 }
 line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]

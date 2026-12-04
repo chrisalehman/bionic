@@ -20,8 +20,8 @@
 #   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and publish are refused naming the part
 #             and the id, no ask opened; repaired, each goes on.
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
-#   §KEPT     the kept place, the kept facts, then both, rewritten by hand to read delivered with plan,
-#             log and binding untouched: the commit's refusal is the one before, word for word.
+#   §KEPT     the run's kept present, rewritten by hand to read delivered with plan, log and binding untouched,
+#             serves its place and its facts so: the commit's refusal is the one before, word for word.
 #   §SHUT     a Write, an Edit or a command that writes or deletes in the tool's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
@@ -33,8 +33,8 @@
 #             move down, a record written into the record folder, step 8's wipe of the state folder, and an
 #             honest append that met a held lock: the log stays the copy's and the commit is judged by its
 #             step. A hand line beside the held append, or its bytes again, is moved aside.
-#   §JUDGED   a fact written by hand into the kept facts moves no door; written over it by its own verb, it admits.
-#   §HELD     a living command's held fold, a planted step in it too, is what its processes are served; once the
+#   §JUDGED   a fact written by hand into the kept present moves no door; written over it by its own verb, it admits.
+#   §HELD     a living command's own present, a planted step in it too, is what its deciders are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 # Every world is a real `git init`, with a real linked worktree where one is named.
 
@@ -285,20 +285,21 @@ section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 # The kept files live under TMPDIR, pointed at a folder inside this suite's own mktemp: only that folder is ever removed.
 KT="$SB/kept"; export TMPDIR="$KT"
-# The place is kept first by a hook's own process, never this shell's bind: a shell judges the place's directory once, and each world below takes it away.
+# The run's present is kept in the project (lib/present.sh); each ask is a process of its own, as a hook's is.
+pst() { bash -c '. "$1/present.sh" && present_at "$2" && printf %s "$PRESENT_FILE"' _ "$LIB" "$1"; }
 kept() {
   local f b
-  if [ "$1" = facts ]; then ( _proof_facts "$GP" >/dev/null ); else bash -c '. "$1/proof.sh" && proof_step_held "$2"' _ "$LIB" "$GP" >/dev/null; fi
-  for f in "$TMPDIR/bionic-$1-"*/*; do
-    b="$(sed '2,$ { s/^n=5$/n=9/; s/|n=5|/|n=9|/; s/^state=open$/state=delivered/; }' "$f")" && printf '%s\n' "$b" > "$f"; done
-  if [ "$1" = place ]; then proof_step_held "$GP"; else _proof_ask "$GP" reader_q_step "$GP"; fi
+  f="$(pst "$GP")" && [ -f "$f" ] || return 1
+  b="$(sed '3,$ { s/|n=5|/|n=9|/; }' "$f")" && printf '%s\n' "$b" > "$f"
+  if [ "$1" = place ]; then bash -c '. "$1/proof.sh" && proof_step_held "$2"' _ "$LIB" "$GP"
+  else bash -c '. "$1/proof.sh" && _proof_ask "$2" reader_q_step "$2"' _ "$LIB" "$GP"; fi
 }
-for k in place facts 'place facts'; do
+for k in place facts; do
   rm -rf "${KT:?}"; mkdir -p "$KT"; world; gate "git commit -m x"; gate "git commit -m x"; E0="$(cat "$SB/gate.err")"
-  expect_eq "the run as sealed, its kept $k: refused" "$OWED" "$GLINE"
-  for f in $k; do expect_contains "the kept $f rewritten by hand serves delivered" state=delivered "$(kept "$f")"; done
+  expect_eq "the run as sealed, its present kept for the $k: refused" "$OWED" "$GLINE"
+  expect_contains "the kept present rewritten by hand serves delivered to the $k" state=delivered "$(kept "$k")"
   gate "git commit -m x"
-  expect_eq "with the kept $k read delivered, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
+  expect_eq "with the kept present read delivered by the $k, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
 done
 rm -rf "${KT:?}"; mkdir -p "$KT"
 
@@ -438,8 +439,8 @@ expect_eq "the honest line's bytes appended again by hand are moved aside, the f
 section "JUDGED"
 # fails-when: a kept-facts line by hand admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
 . "$(dirname "$0")/lib/roster-row.sh"; R='. "$1/run.sh" && . "$1/proof.sh" &&'; export LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib" SB R
-keep() { local f r='. "$1/proof.sh" && _proof_facts "$2"'; bash -c "$r" _ "$LIB" "$2" >/dev/null; for f in "$TMPDIR"/bionic-facts-*/*; do
-  A="$1" awk '!d && $0 == "\036" { print ENVIRON["A"]; d = 1 } { print }' "$f" > "$SB/kf" && cat "$SB/kf" > "$f"; done; bash -c "$r" _ "$LIB" "$2"; }; export -f keep
+keep() { local f r='. "$1/proof.sh" && _proof_facts "$2"'; f="$(bash -c '. "$1/present.sh" && present_at "$2" && printf %s "$PRESENT_FILE"' _ "$LIB" "$2")" \
+  && [ -f "$f" ] && printf '%s\n' "$1" >> "$f"; bash -c "$r" _ "$LIB" "$2"; }; export -f keep
 up() { local g="git -C $G"; $g config user.name f; $g config user.email f@example.com; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; printf '.bionic/\n' > "$G/.gitignore"; printf 'true\n' > "$G/tests/a.test.sh"
   printf '#!/bin/bash\nprintf "Gating suites: a.test.sh\\n  a.test.sh  \\342\\234\\223 PASS\\nGating: 1 passed, 0 failed\\n"\n' > "$G/tests/run.sh"; chmod +x "$G/tests/run.sh"; $g add -A; $g commit -qm work; H="$($g rev-parse HEAD)"; $g checkout -q -B wave/01-fixture; sed -i.bak "s/^base-sha: .*/base-sha: $S0/" "$GP" && rm "$GP.bak"; seal_fixture "$GP" "$GL"; }
 rd() { local q="$1" t=bionic:critic c=""; [ "$q" != evidence ] || t=bionic:auditor; [ "$q" != structure ] || c="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print "check: " s " PASS the build row is one line of a library and a one-row suite" }' "$BIONIC_SCRIPTS_DIR/payload/context/checks-structure.md")"$'\n'
@@ -459,22 +460,23 @@ rm -rf "${KT:?}"; mkdir -p "$KT"; CK="$(bash -c '. "$(dirname "$0")/lib/resolve-
 expect_eq "with the regression proof given the kept facts by hand, current 8 --check and the close's facts refuse word for word; written by its writer, both admit" "1|3|same|3" "$CK"
 
 section "HELD"
-# fails-when: a command's held fold is served once the command that made it has ended, so a decider of a later command
-# reads a fold an earlier one left; or a fold in the held directory of a living command is not what its processes are
-# served, so the hold holds nothing. The held fold is planted with a step no event holds (n=9).
+# fails-when: a command's own present is served once the command that made it has ended, so a decider of a later
+# command reads a state an earlier one left; or the present in the held directory of a living command is not what its
+# deciders are served, so the hold holds nothing. Its state and facts are planted with a step no event holds (n=9).
 world
-hd_step() { sed -n '2,$ s/.*|ev=step|n=\([0-9]*\)|.*/\1/p' "$1"/fold-* 2>/dev/null | sort -n | tail -1; }
+hd_step() { sed -n 's/.*|ev=step|n=\([0-9]*\)|.*/\1/p' "$1"/present-*.facts 2>/dev/null | sort -n | tail -1; }
 hd_ask() {
   BIONIC_HELD="$1" bash -c '. "$1/proof.sh" && _PROOF_FRESH=1 _proof_ask "$2" reader_q_step "$2" | sed -n "s/^n=//p"' _ "$LIB" "$GP" 2>/dev/null
 }
 HD="$( proof_hold_begin && _PROOF_FRESH=1 _proof_facts "$GP" >/dev/null || exit 1
-  for f in "$BIONIC_HELD"/fold-*; do sed '2,$ s/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
+  for f in "$BIONIC_HELD"/present-*; do case "$f" in *.state) a=3 ;; *) a=1 ;; esac
+    sed "$a"',$ s/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
   cp -Rp "$BIONIC_HELD" "$SB/held-copy"; printf '%s|%s|%s' "$(hd_step "$BIONIC_HELD")" "$(hd_ask "$BIONIC_HELD")" "$BIONIC_HELD"; proof_hold_end )"
 sh -c 'exit 0' & HD_PID=$!; wait "$HD_PID"; HD_DEAD="$KT/bionic-held-$HD_PID.copy"; rm -rf "$HD_DEAD"; mv "$SB/held-copy" "$HD_DEAD"
-expect_eq "a process of a living command is served its command's held fold, the planted step with it" "9|9" "${HD%|*}"
+expect_eq "a process of a living command is served its command's own present, the planted step with it" "9|9" "${HD%|*}"
 expect_eq "once the command ends its held directory is gone, and a decider naming it reads the log" "absent|5" \
   "$([ -e "${HD##*|}" ] && echo there || echo absent)|$(hd_ask "${HD##*|}")"
-expect_eq "a held directory whose command is dead, the planted fold in it, serves a decider nothing: it reads the log" "9|5" \
+expect_eq "a held directory whose command is dead, the planted present in it, serves a decider nothing: it reads the log" "9|5" \
   "$(hd_step "$HD_DEAD")|$(hd_ask "$HD_DEAD")"
 rm -rf "$HD_DEAD"
 

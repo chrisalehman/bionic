@@ -92,7 +92,8 @@ kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged 
 }
 kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
 kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
-KD_ADD='s/ room "$/ room probe "/'
+# The declaration is the type table's last line, whatever type ends it: the probe is put before its closing quote.
+KD_ADD='/^LOG_TYPES=.*"$/ s/ "$/ probe "/'
 expect_eq "(k0-pre) the judge's own lib/log.sh declares no probe, and the edit declares it in the judged tree" "0 1" \
   "$(/usr/bin/grep -c ' probe ' "$REPO/payload/scripts/lib/log.sh") $(sed "$KD_ADD" "$REPO/payload/scripts/lib/log.sh" | /usr/bin/grep -c '^LOG_TYPES=.* probe "$')"
 K1="$(kd_tree k1 "$KD_ADD" 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K1"
@@ -110,8 +111,8 @@ expect_eq "(k3-pre) the judged table holds the planted line" "1" "$(/usr/bin/gre
 expect_eq "(k3) a LOG_TYPES line outside the grammar refuses the judgment: exit 2, one stderr line naming the file, no counts" \
   "2|1|yes|" "$KD_RC|$(printf '%s\n' "$KD_ERR" | wc -l | tr -d ' ')|$(case "$KD_ERR" in (*"$K3/payload/scripts/lib/log.sh"*) echo yes ;; esac)|$KD_OUT"
 KD_RCS=""
-for KD_P in 's/ room "$/ room Probe "/' 's/ room "$/ room probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
-  's/^LOG_TYPES=/  LOG_TYPES=/' 's/ room "$/ room " # kinds/' '/^LOG_TYPES=/d' '$a\
+for KD_P in '/^LOG_TYPES=.*"$/ s/ "$/ Probe "/' '/^LOG_TYPES=.*"$/ s/ "$/ probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
+  's/^LOG_TYPES=/  LOG_TYPES=/' '/^LOG_TYPES=.*"$/ s/ "$/ " # kinds/' '/^LOG_TYPES=/d' '$a\
 read -r LOG_TYPES < x'; do
   kd_run "$(kd_tree k4 "$KD_P" 'probe_note() {' '  log_append probe what=x' '}')"; KD_RCS="$KD_RCS $KD_RC"
 done
@@ -126,6 +127,16 @@ expect_eq "(k5) the check reads it and runs none of it: exit 1 (probe unruled), 
 K6="$(kd_tree k6 's/^//' 'probe_say() {' '  log_append "$1" what=x' '}' 'probe_call() {' '  probe_say indirect' '}')"; kd_run "$K6"
 expect_eq "(k6) a kind declared nowhere, written through a pass-through, is refused, named at the call" \
   "1|$(printf 'unruled\thooks/probe.sh:5\tindirect')" "$KD_RC|$(kd_line unruled)"
+# fails-when: a file outside the reader's opens the run's log itself (a cat, a redirect, an awk or a cksum of it) and
+# the check passes it; or a file that asks the reader for the same lines is refused.
+K7="$(kd_tree k7 's/^//' 'probe_cat() {' '  local log' '  log="$(reader_log "$1")" || return' '  cat "$log"' '}' \
+  'probe_sum() { cksum "$LOG_READ"; }' 'probe_in() { local l; l="$(reader_log_in "$1")"; while read -r x; do :; done < "$l"; }' \
+  'probe_awk() { local rec; rec="$(line_record "$1")"; awk -F"|" "{ n++ }" "$rec"; }')"; kd_run "$K7"
+expect_eq "(k7) a planted file that cats the run's log, sums it, reads it by redirect and by awk is refused (exit 1), each site a parse" \
+  "1|$(printf 'parser\thooks/probe.sh\tsites=4 first=4')|parsers=1" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
+expect_contains "(k7) …on stderr by its first site" "one-reader-check: refused — parser hooks/probe.sh:4" "$KD_ERR"
+K8="$(kd_tree k8 's/^//' 'probe_ask() {' '  local log' '  log="$(reader_log "$1")" || return' '  [ -f "$log" ] || return' '  log="$(reader_events "$1")" || return' '  printf "%s\\n" "$log"' '}')"; kd_run "$K8"
+expect_eq "(k8) the same lines asked of the reader pass: exit 0, no parser" "0||parsers=0" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
 
 section "§TREES: landing trees are the tool's, detached, held by a live process, reused"
 RT="$(ll_world)"

@@ -41,17 +41,18 @@
 #               withdrawal of a request for the load leaves none.
 #   §SESSION    an order, a handoff and a session are the log's, each the last of its kind; a session counts once,
 #               by its first act.
-#   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built.
+#   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built;
+#               the place is the run's kept present, a stop event folded into it and a log cut short read whole again.
 #   §FOLD-SHELL in a hold the step and an approval answer from the fold read into this shell, with no program on PATH, as
 #               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
-#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside each fold the hold makes,
-#               carries or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
+#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
+#               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
 #               head, question, criterion and scope.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
-#               a rebuild, and a grown log is read from its edge alone.
+#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -859,21 +860,26 @@ HELD="$(held)"; HN="${HELD%%|*}"
 expect_eq "the held place, the order and the sessions answer as the whole fold on every plan this suite built, a step on five or more" \
   "1 1|" "$([ "${HN% *}" -ge 20 ] && echo 1) $([ "${HN#* }" -ge 5 ] && echo 1)|${HELD#*|}"
 
-HS="$(cd "$(mktemp -d)" && pwd -P)"; HT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$HS/docs/plans/epic-x" "$HS/docs/record/held-stop"
+# A run is kept in a repository, as every real run is: outside one the present keeps no file.
+HS="$(cd "$(mktemp -d)" && pwd -P)"; HT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$HS/docs/plans/epic-x" "$HS/docs/record/held-stop"; git init -q "$HS"
 HP="$HS/docs/plans/epic-x/held-stop.plan.md"; HL="$HS/docs/record/held-stop/run.log"
 printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# held\n' > "$HP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"
 hs_ask() { TMPDIR="$HT" bash -c '. "$1/lib/proof.sh" && proof_step_held "$2" | sed -n "s/^n=//p"' _ "${READER%/*}" "$HP" 2>/dev/null; }
-hs_file() { ls -d "$HT"/bionic-place-*/[!.]* 2>/dev/null | head -1; }
-hs_plant() { local f; f="$(hs_file)"; [ -n "$f" ] || return 1; awk '$0 == "n=4" || $0 == "n=5" { $0 = "n=7" } { print }' "$f" > "$f.t" && mv "$f.t" "$f"; }
+hs_file() { ls -d "$HS"/tmp/present/held-stop.state 2>/dev/null | head -1; }
+# The state's first two lines are its head and the log's edge line, which a plant leaves as the log has them.
+hs_held() { sed -n '3,$p' "$(hs_file)" 2>/dev/null | /usr/bin/grep -c "|ev=step|n=$1|"; }
+hs_plant() { local f; f="$(hs_file)"; [ -n "$f" ] || return 1; sed '3,$ s/|ev=step|n=[45]|/|ev=step|n=7|/' "$f" > "$f.t" && mv "$f.t" "$f"; }
 hs_stop() { RUN_LOG="$HL" bash -c '. "$1/lib/log.sh" && log_append stop session=s1 turn="$2" current=4 state=ok ceiling= width=4 open=0 free=4 ready= launched= declined= missed=0 idle= room=4' _ "${READER%/*}" "$1"; }
-expect_eq "HS0 meta: the place is folded from the log and held in a file" "4|n=4" "$(hs_ask)|$(/usr/bin/grep -x 'n=4' "$(hs_file)" 2>/dev/null)"
+expect_eq "HS0 meta: the place is answered from the run's kept present, its step in the state's file" "4|held" "$(hs_ask)|$([ "$(hs_held 4)" -ge 1 ] && echo held)"
 hs_plant; hs_stop t1
-expect_eq "HS1 after a stop event the next ask is answered from the held file" "7|1" "$(hs_ask)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$HL")"
-printf 'run/v1|ev=step|n=5|at=2026-10-04T00:03:00Z\n' >> "$HL"
-expect_eq "HS2 a step event after the stop drops the held place, and the new step is read" "5" "$(hs_ask)"
-hs_plant; HS_PL="$(/usr/bin/grep -x 'n=7' "$(hs_file)" 2>/dev/null)"
-printf 'run/v1|ev=stop|session=s1|turn=t2|at=2026-10-04T00:04:00Z\n' >> "$HL"
-expect_eq "HS3 a line in no stop event's shape drops the held place too" "n=7|5" "$HS_PL|$(hs_ask)"
+expect_eq "HS1 after a stop event the next ask folds it into the kept state, whose step stands" "7|1" "$(hs_ask)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$HL")"
+RUN_LOG="$HL" bash -c '. "$1/lib/log.sh" && log_append step n=5' _ "${READER%/*}"
+expect_eq "HS2 a step event after the stop is folded in, and the new step is read" "5" "$(hs_ask)"
+hs_plant; HS_PL="$([ "$(hs_held 7)" -ge 1 ] && echo planted)"
+# The tool's copy would restore a log cut by hand, so the copy goes first: what is cut is the run's whole record.
+bash -c '. "$1/lib/log.sh" && log_copy_drop "$2"' _ "${READER%/*}" "$HP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"
+expect_eq "HS3 a log cut short of the kept offset is read again whole, and the kept state rebuilt from it" "planted|4|0" \
+  "$HS_PL|$(hs_ask)|$(hs_held 7)"
 rm -rf "$HS" "$HT"
 
 section "FOLD-SHELL"
@@ -906,7 +912,7 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
   p="$2"; ans() { printf "%s/%s/%s" "${_READER_HOT_STEP#*|ev=step|}" "$_READER_HOT_GONE" "$_READER_HOT_KEYS"; }
   _reader_hot "$(reader_facts "$p" -)"; a="$(ans)"
   wk=_reader_hot; declare -F _reader_hot_walk >/dev/null && wk=_reader_hot_walk; "$wk" "$(reader_facts "$p")"; b="$(ans)"
-  proof_facts_at "$p" || exit 3; f="$_PROOF_FACTS_FILE"; IFS= read -r m < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k < "$f.hot"
+  proof_facts_at "$p" || exit 3; f="$_PROOF_FACTS_FILE"; m="$_PROOF_FACTS_KEY"; IFS= read -r k < "$f.hot"
   IFS= read -r -d "" real < "$f.hot"
   printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|planted|\nhot/v1\n" "$m" > "$f.hot"
   READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; c="$(ans)"
@@ -917,7 +923,7 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
   printf "%s" "$real" > "$f.hot"
   export RUN_LOG="$(reader_log "$p")"; export BIONIC_COUNT="$TMPDIR/ix.count"; : > "$BIONIC_COUNT"
   LOG_AT=2026-10-04T00:00:06Z log_append step n=5 >/dev/null 2>&1 || exit 4
-  proof_facts_at "$p" || exit 5; cn="$(grep -c "^fold " "$BIONIC_COUNT") $(grep -c "^overlay " "$BIONIC_COUNT")"; BIONIC_COUNT=""; IFS= read -r m2 < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k2 < "$f.hot"
+  proof_facts_at "$p" || exit 5; cn="$(grep -c "^log reader_events" "$BIONIC_COUNT") $(grep -c "^bytes present_at " "$BIONIC_COUNT")"; BIONIC_COUNT=""; m2="$_PROOF_FACTS_KEY"; IFS= read -r k2 < "$f.hot"
   h="$(_proof_ask "$p" reader_q_step "$p" | head -1)"
   _PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" proof_facts_at "$p" || exit 6; o="$_PROOF_FACTS_FILE"
   i="$(_PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" _proof_ask "$p" reader_q_step "$p" | head -1)"
@@ -928,13 +934,13 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
 ix() { printf '%s\n' "$IX" | sed -n "s/^${1}=//p"; }
 expect_eq "IX-0 meta: the walk over the fold reads its step and both approvals" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 2)"
 expect_eq "IX-1 the fold's own pass notes the step and the approvals as the walk over its facts reads them" "$(ix 2)" "$(ix 1)"
-expect_eq "IX-2 the held fold has its index beside it, led by the key it was made under" "same" "$(ix 3)"
+expect_eq "IX-2 the held facts have their index beside them, led by the key of the present they were taken from" "same" "$(ix 3)"
 expect_eq "IX-3 a fold loaded under its index's key is answered from the index, not by a walk of its facts" "n=7|at=x//|planted|" "$(ix 4)"
 expect_eq "IX-4 a text equal to the hold's facts file is answered from that file's index" "n=7" "$(ix 5)"
 expect_eq "IX-4b …and a text that differs from it by a line is walked: the fold's own step" "n=4" "$(ix 6)"
 expect_eq "IX-5 an index under another key is not believed: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 7)"
 expect_eq "IX-5b …nor one cut short of its last line, as one read while it is written is: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 13)"
-expect_eq "IX-6 an own append carries the index over with the fold, under the fold's new key, the log folded for none" "same 0 1" "$(ix 8)"
+expect_eq "IX-6 an own append is folded forward into the present: the facts and index under its new key, the log read past its edge alone" "same 0 1" "$(ix 8)"
 expect_eq "IX-6b …and the step it appended is the one answered" "n=5" "$(ix 9)"
 expect_match "IX-7 a pending step is laid over the fold as an overlay of its own" "out-*" "$(ix 10)"
 expect_eq "IX-7b …with an index beside it under the fold's key" "same" "$(ix 11)"
@@ -970,7 +976,7 @@ expect_eq "PR-3 the reviews part at that commit still stands beside it, and the 
 section "FLAT"
 # fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
 # not a rebuild's; a grown log is read again whole, as under a checksum of the file.
-W=flat; N=0; P="$D/plans/epic-x/flat.plan.md"; ST="${D%/*}/tmp/present/flat.state"; PL="$(mktemp -d)"
+W=flat; N=0; P="$D/plans/epic-x/flat.plan.md"; ST="${D%/*}/tmp/present/flat.state"; PL="$(mktemp -d)"; git init -q "${D%/*}"
 fl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:%02d:00Z\n' "$1" "$2" $((N += 1)); }
 FA="$(fl step n=3; fl approval key=release; fl approval key=step3; fl ask 'key=approve:D1|sent=x|title=t'
   fl ask key=decide:D2; fl published "row=T1|commit=$H|kind=queue"; fl dispatch 'row=T2|name=a'
@@ -992,7 +998,7 @@ expect_eq "F3 meta: the kept state holds the facts, the cancel's approval gone" 
 expect_eq "F3-1 every answer from the kept state is the reader's own over the whole log" "$(fq whole)" "$FR"
 expect_eq "F3-2 …after a fold forward from a shorter log, the answers and the state are a rebuild's" "$FR|$SC" "$FC|$(cat "$ST")"
 printf '%s\n' 'f="$(declare -f _present_fold)"; eval "_pf${f#_present_fold}"' \
-  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$5" "$(printf %s "$6" | grep -v "|ev=cancel|")"; _pf "$@"; }' > "$PL/cancel"
+  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$(printf %s "$5" | grep -v "|ev=cancel|")"; _pf "$@"; }' > "$PL/cancel"
 PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel before its offset answers otherwise" \
   "*approved release rc=0 *" "$(PLANT="$PL/cancel" fq kept | paste -sd' ' -)"
 rm -f "$ST"; fgrow; E="$(printf '%s\n' "$FA" | tail -1)"; CT="$PL/count"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"
@@ -1002,5 +1008,23 @@ sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > 
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
   "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
+# fails-when: a reader question opens the log itself, so a log grown by n lines is read whole again at the next ask.
+# Each door asked once, the log grown, then asked again under the count: its answer is the whole reader's, and the
+# bytes it read are the edge and the lines added.
+fdoor() {  # <door> -> the step its question answers
+  case "$1" in
+    ask) bash -c '. "$1/lib/proof.sh" && _proof_ask "$2" reader_q_step "$2"' _ "${READER%/*}" "$P" ;;
+    reader) bash "$READER" "$P" step ;;
+    place) bash -c '. "$1/lib/proof.sh" && proof_step_held "$2" | grep "^n="' _ "${READER%/*}" "$P" ;;
+    facts) bash -c '. "$1/lib/proof.sh" && proof_facts_at "$2" && _proof_facts_awk "index(\$0, \"run/v1|ev=step|\") == 1"' _ "${READER%/*}" "$P" ;;
+  esac 2>/dev/null | sed -n 's/.*n=\([0-9]*\).*/\1/p' | tail -1
+}
+FW="$(printf '%s\n%s\n' "$E" "$FB" | wc -c | tr -d ' ')"
+for door in ask reader place facts; do
+  rm -f "$ST"; printf '%s\n' "$FA" | plan flat; F0="$(fdoor "$door")"; printf '%s\n' "$FB" >> "$D/record/flat/run.log"; : > "$CT"
+  F1="$(BIONIC_COUNT="$CT" fdoor "$door")"
+  expect_eq "F2-$door a question through $door, asked again after the log grew by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, answers the new step and reads the edge and those lines alone" \
+    "3|4|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print m }' "$CT")"
+done
 
 finish
