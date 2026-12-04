@@ -591,14 +591,27 @@ record_row_land() {
 # The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
-# part_target <plan> <root> sets PT_TREE (the checkout taking the commit), PT_BRANCH and PT_HEAD: the checkout's own
-# branch when it is on one, so a row's tree carries the part by its landing; else (no branch, or a protected one) the
-# working branch, in the checkout holding it, else by the ref alone in <root>. PT_HEAD empty, PT_SAID saying why, when
-# there is no commit to read.
+# part_target <plan> <root> [<row>] sets PT_TREE, PT_BRANCH and PT_HEAD: a doc or integrate row active with a tree takes
+# the part on its own branch, so its entry lands with it; else the checkout's own branch when it is on one; else (none,
+# or a protected one) the working branch, in the checkout holding it, else by the ref alone in <root>. PT_SAID says why
+# PT_HEAD is empty.
 PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
+part_target_row() {
+  local rec="$1" root="$2" kind status wt br co
+  kind="$(units_field "$rec" kind)"; status="$(units_field "$rec" status)"; wt="$(units_field "$rec" worktree)"
+  case "$kind" in doc|integrate) ;; *) return 1 ;; esac
+  [ "$status" = active ] || return 1
+  case "$wt" in "") return 1 ;; /*) ;; *) wt="$root/$wt" ;; esac
+  br="$(git -C "$wt" symbolic-ref --short -q HEAD 2>/dev/null)" || return 1
+  [ -n "$br" ] && { _wt_branch_protected "$br"; [ $? -eq 1 ]; } || return 1
+  co="$(worktree_checkout_of "$root" "$br")" || return 1
+  PT_HEAD="$(git -C "$root" rev-parse --verify -q "refs/heads/$br" 2>/dev/null)" || return 1
+  PT_TREE="$co"; PT_BRANCH="$br"
+}
 part_target() {
-  local plan="$1" root="$2" top br wb co
+  local plan="$1" root="$2" rec="${3:-}" top br wb co
   PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
+  if [ -n "$rec" ]; then part_target_row "$rec" "$root" && return 0; PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; fi
   wb="$(plan_working_branch "$plan")"
   top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null)" && top="$(cd "$top" 2>/dev/null && pwd -P)" || top=""
   br=""; [ -z "$top" ] || br="$(git -C "$top" symbolic-ref --short -q HEAD 2>/dev/null)" || br=""
@@ -802,6 +815,10 @@ poker_verb_publish() {
   publish_account
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
+  if [ -z "$pr_url" ]; then
+    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
+  fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
@@ -989,7 +1006,7 @@ poker_verb_known_limits_part() {
     say "known-limits-part — nothing to render: the plan names no release:."
     exit 0
   fi
-  part_target "$PV_PLAN" "$PV_REPO"; head="$PT_HEAD"
+  part_target "$PV_PLAN" "$PV_REPO" "$row"; head="$PT_HEAD"
   if [ -z "$head" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2

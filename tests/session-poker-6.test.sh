@@ -789,7 +789,58 @@ rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
 poke "$RVG" check-from "$RS_TWOJ"
 expect_eq "RS-9c AC-18.3 the judge moved on words quoted with their line break, recorded folded (exit 0)" "0|1" \
   "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
-export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+
+section "§REPLY: one reply is one write, and 'approved' is the release card's approval"
+# The reply reads every item and makes every decision's checks before it writes, composes each decision's lines in its
+# own process, and appends them to the run's log in one write, so once under one seal; a refusal anywhere writes
+# nothing. The word approved (approve, yes) takes every recommendation, as all recommended does.
+# fails-when: reply takes only numbered answers and the two `all` words; reply starts one verb, so one write, a decision.
+RP_KEPT="$RS_H|$RS_P"; RP_H="$(s57_commit "$VG_WT" lib/c.sh C4)"; RS_H="$RP_H"; RS_P="$VG_DIR/release-approval-${RS_H:0:8}.md"
+cat "$RS_FX/frame.jsonl" > "$RS_TX"
+rs_typed 2026-10-20T00:00:20.000Z 'approved'
+rs_page 'key=approve:release|default=approve release|other=-|pick=default|choices=approve/withhold|why=-'
+poke "$RVG" reply 'approved'
+expect_eq "RP1 AC-10.4 'approved' in reply to the release card is recorded as its approval, at the working head (exit 0)" \
+  "0|applied: approve:release approve rc=0|1" \
+  "$RC|$(rs_done)|$(rs_approval release | /usr/bin/grep -c "|head=$RP_H|said=approved|")"
+rp_waivers() { /usr/bin/grep -c '|ev=waiver|ac=AC-1.1|' "$VG_DIR/run.log"; }  # the run's waivers of the fixture's one waivable item
+rp_page() {  # <n> -> a page of <n> decisions, each waiving the fixture's one item on its default
+  local i; local -a d=()
+  for ((i = 1; i <= $1; i++)); do d+=("key=row:AC-1.1-$i|default=waive AC-1.1|$RS_ROW"); done
+  rs_page "${d[@]}"
+}
+rp_one_write() {  # <n> -> exit | appends the reply made | waivers it wrote | page lines it recorded
+  local was; was="$(rp_waivers)"; : > "$TMPROOT/rp.count"
+  rp_page "$1"
+  BIONIC_COUNT="$TMPROOT/rp.count" poke "$RVG" reply 'all default'
+  printf '%s|%s|%s|%s' "$RC" "$(/usr/bin/grep -c '^append ' "$TMPROOT/rp.count")" "$(( $(rp_waivers) - was ))" \
+    "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")"
+}
+rs_typed 2026-10-20T00:00:40.000Z 'all default'
+expect_eq "RP2 REQ-15 a reply answering 2 decisions makes one append to the run's log, holding both waivers (exit 0)" \
+  "0|1|2|2" "$(rp_one_write 2)"
+expect_eq "RP2b REQ-15 a reply answering 20 decisions makes one append, holding all 20 waivers (exit 0)" \
+  "0|1|20|20" "$(rp_one_write 20)"
+# A decision refused after others passed their checks refuses the whole reply: nothing in the log, nothing on the page.
+RP_WAS="$(rp_waivers)"
+rs_page "key=row:AC-1.1-a|default=waive AC-1.1|$RS_ROW" "key=row:AC-77.7|default=waive AC-77.7|$RS_ROW"
+poke "$RVG" reply 'all default'
+expect_eq "RP3 REQ-15 a reply whose second decision is refused writes neither, and records nothing on the page (exit 1)" \
+  "1|0|0|1" "$RC|$(( $(rp_waivers) - RP_WAS ))|$(/usr/bin/grep -c '^applied: ' "$RS_P")|$(printf '%s' "$OUT" | /usr/bin/grep -c 'AC-77.7')"
+# Inside a held command (lib/proof.sh `proof_hold_begin`) a fold is carried over a line its own process appends; a
+# finding is not, it is folded again. The reply's one write puts a waiver line first and a finding move after it.
+# fails-when: the carry tests only the first line of the text put, so the held fold keeps the findings it had before
+# the reply and the deferral is not read in the same held command.
+rs_page "key=row:AC-1.1-h|default=waive AC-1.1|$RS_ROW" \
+  "key=finding:$RS_F|default=finding-move $RS_F defer|other=-|pick=default|choices=carry/hold|why=carried this release|stated=It reads a side path."
+RP_HELDOUT="$(cd "$RVG" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1" && proof_hold_begin || exit 3
+  proof_move_line "$2" "$3" >/dev/null
+  bash "$4" reply "all default" >/dev/null 2>&1; echo "rc=$?"
+  proof_move_line "$2" "$3"; proof_hold_end' _ "$S46_LIB" "$PVG" "$RS_F" "$POKER" 2>&1)"
+expect_eq "RP4 REQ-15 inside a held command the reply's one write of a waiver and a deferral is read at once: the newest move defers (exit 0)" \
+  "rc=0|1|applied: row:AC-1.1-h waive rc=0|applied: finding:$RS_F finding-move rc=0" \
+  "$(printf '%s\n' "$RP_HELDOUT" | head -1)|$(printf '%s\n' "$RP_HELDOUT" | /usr/bin/grep -c "|to=defer|.*|words=all default|")|$(rs_done)"
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"; RS_H="${RP_KEPT%%|*}"; RS_P="${RP_KEPT#*|}"
 
 section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
 # fails-when: the card pairs the check's log by the release base, not its judge.

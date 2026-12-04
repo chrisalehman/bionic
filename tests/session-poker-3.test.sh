@@ -915,4 +915,13 @@ who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" p
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|Dana Fixture" "$WHO_D8"
 
+section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
+# fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one.
+printf 'run/v1|ev=approval|key=standing.%s|by=Dana Fixture|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
+for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
+expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
+  "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$LR_DIR/run.log")"
+expect_eq "CV-2 …and opens nothing, so no notice is due; the ask only prefixed by it and a standing ask are put, unsent" \
+  "approve:deploy-db approve:standing.3 " "$(lr_reg owed_unsent approve: 2>/dev/null | tr '\n' ' ')"
+
 finish

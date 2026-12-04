@@ -449,4 +449,31 @@ expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one runnin
 expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
   "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
 
+section "§OVERRUNS: the card lists each overrun line of the run's log with its budget, number and row"
+# fails-when: the card reads overruns from the plan's text instead of the run's log, so one the log holds is absent,
+# or lists an overrun with its budget, number or row missing.
+OV_EVS="$FC_GOOD
+run/v1|ev=overrun|budget=runs|n=7|amount=5|row=T4|at=2026-10-12T10:40:00Z
+run/v1|ev=overrun|budget=tests|n=31|amount=30|row=-|at=2026-10-12T10:41:00Z"
+fc_plan "$FC_GOOD"; fc_page --preview; OV_NONE="$(fc_under Tests | fc_flat)"
+fc_plan "$OV_EVS"; fc_page --preview; OV_T="$(fc_under Tests | fc_flat)"
+expect_eq "OV-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$OV_T" 'whole suite: ')"
+expect_eq "OV-1 a log with no overrun line: the card lists none" "" "$(fc_has "$OV_NONE" 'overrun')"
+expect_eq "OV-2 two overrun lines in the log: each is listed with its budget, number over the declared amount, and row" "yes|yes" \
+  "$(fc_has "$OV_T" 'overrun: runs 7/5, row T4')|$(fc_has "$OV_T" 'overrun: tests 31/30, no row')"
+
+section "§LATE-ENDS: the card counts the run's late turn ends in one line, and prints none when there are none"
+# fails-when: the card draws a line for each late end, counts none, or prints a line when the run had none.
+LE_EV='run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2026-10-12T10:%s:00Z'
+LE_EVS="$FC_GOOD
+run/v1|ev=hand|what=amend|why=widen the files|at=2026-10-12T10:30:00Z
+$(printf "$LE_EV\n" 41 42 43)"
+fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'late turn end')"
+fc_plan "$LE_EVS"; fc_page --preview; LE_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+LE_LINES="$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'late turn end')"
+expect_eq "LE-0 precondition: the card renders and still draws the other hand line (by hand: amend)" "0|yes" "$FC_RC|$(fc_has "$LE_OUT" 'by hand: amend')"
+expect_eq "LE-1 three late ends in the log: one line carries the count 3, and no hand line names an end" "1|yes|0" \
+  "$LE_LINES|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep 'late turn end' | awk '{ print (/ 3/ ? "yes" : "no") }')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'turn-end-unjudged')"
+expect_eq "LE-2 a run with no late end: the card renders and prints no late-end line" "0|0" "$LE_NONE"
+
 finish
