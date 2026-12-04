@@ -149,6 +149,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<their words>'   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing give <scope> | lift <n>   a standing approval of the run: give puts the person an ask stating the scope, approval:<name-glob> or budget:<name>, and approve standing.<n> '<their reply>' records it; lift <n> puts the ask that ends it, recorded the same way; a scope that names the release, a step's card, a merge, a push, a tag, a rewrite of history or a move of the judge is refused"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -510,6 +511,17 @@ case "$VERB" in
     case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
+    ;;
+  # standing give <scope> | lift <n>: the scope's grammar is lib/owed.sh `owed_scope_key`'s.
+  standing)
+    SG_ACT="${1:-}"; SG_ARG="${2:-}"
+    [ $# -eq 2 ] || usage "standing takes give <scope> or lift <n>, as in: standing give 'approval:deploy-*'."
+    case "$SG_ACT" in
+      give) declare -F owed_scope_key >/dev/null 2>&1 && owed_scope_key "$SG_ARG" >/dev/null \
+          || usage "standing give: '$SG_ARG' is no scope: approval:<name-glob> or budget:<name>, a name of letters, digits and '._-', an approval's glob also '*'." ;;
+      lift) case "$SG_ARG" in ''|0*|*[!0-9]*) usage "standing lift takes the approval's number, as in: standing lift 1." ;; esac ;;
+      *) usage "standing takes give <scope> or lift <n>." ;;
+    esac
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
@@ -1340,15 +1352,26 @@ said_load() {
 }
 
 # said_check: the one check that words are the person's own. --after names the ask's instant (ISO UTC, else none
-# known): a short quote counts only in a prompt typed after it; with none, a whole prompt counts. 0 found, SAID_SESSION naming where; else the refusal said, 1
-# (2: said.sh unloaded).
-said_check() {  # [--after <iso>] <words> <plan> <act>
-  local at="" rc
-  [ "${1:-}" != --after ] || { at="${2:-}"; shift 2; }
+# known): a short quote counts only in a prompt typed after it; with none, a whole prompt counts. --since holds every
+# quote to a prompt typed after the instant, which must be known, so words typed before an ask never answer it.
+# 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
+said_check() {  # [--after|--since <iso>] <words> <plan> <act>
+  local at="" since="" rc
+  case "${1:-}" in --after|--since) [ "$1" = --after ] || since=yes; at="${2:-}"; shift 2 ;; esac
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
+  if [ -n "$since" ] && [ -z "$at" ]; then
+    die "REFUSED — $3 is the person's reply to the ask put for it, and no such ask's instant is known; nothing was written."
+    return 1
+  fi
   said_load || return 2
+  # No quote is long enough to stand without the instant: user_said reads its floor from SAID_MIN_WORDS.
+  [ -z "$since" ] || local SAID_MIN_WORDS=999999
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
+  if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
+    die "REFUSED — the words \"$(clean "$(said_fold "$1")")\" stand only in a prompt typed before the ask was put at $at (read: ${SAID_SESSIONS:-none}); $3 is their reply to it, typed after it. Nothing was written."
+    return 1
+  fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"
   return 1
 }
@@ -1754,6 +1777,7 @@ case "$VERB" in
   end) poker_verb_end ;;
   order) poker_verb_order "$@" ;;
   instruct) poker_verb_instruct ;;
+  standing) poker_verb_standing ;;
   proof-add) poker_verb_proof_add "$@" ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
