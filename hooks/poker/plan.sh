@@ -2187,7 +2187,7 @@ RR_AGAINST_EOF
       n="${it%% *}"; c="${it#* }"
       case "$n" in ''|*[!0-9]*) n="" ;; esac
       if [ -z "$n" ] || [ "$c" = "$it" ] || [ "$c" != "${c%% *}" ]; then
-        die "REFUSED — the reply's item \"$(clean "$it")\" is not a decision number and a choice: reply \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 run, rest default\"; nothing is applied and the plan is unchanged."
+        die "REFUSED — the reply's item \"$(clean "$it")\" is not a decision number and a choice; nothing is applied and the plan is unchanged. Fix: answer \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 run, rest default\", then run again: bash $HOOK_DIR/session-poker.sh reply 'approved'"
         return 1
       fi
       row="$(printf '%s\n' "$RP_TABLE" | /usr/bin/grep -m1 -F "|dec=$n|")"
@@ -2237,7 +2237,9 @@ RR_AGAINST_EOF
   }
   rp_owed_close() {  # <register key> -> always 0, prints nothing
     declare -F owed_close >/dev/null 2>&1 || return 0
-    ! /usr/bin/grep -F -- "|ev=ask|key=$(owed_key "$1")|" "$POKER_HOLD" 2>/dev/null | /usr/bin/grep -qF '|reply=' || return 0
+    local asked
+    asked="$(/usr/bin/grep -F -- "|ev=ask|key=$(owed_key "$1")|" "$POKER_HOLD" 2>/dev/null)"
+    case "$asked" in *'|reply='*) return 0 ;; esac
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$1" "release approval reply" >/dev/null 2>&1
     return 0
   }
@@ -2317,7 +2319,7 @@ RR_AGAINST_EOF
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
     said_check --after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
     if ! poker_hold_make; then
-      die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose the reply's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written and the plan is unchanged."
+      die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose the reply's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written and the plan is unchanged. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh reply '<the same words>'"
       exit 2
     fi
     POKER_REPLY=yes
@@ -2377,7 +2379,7 @@ RP_TABLE
     fi
     # The one write of the run's log, then the page's record in one append, the reply last.
     if ! poker_hold_put; then
-      die "REFUSED — the reply's lines could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing is written and $RP_CARD is as it was."
+      die "REFUSED — the reply's lines could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing is written and $RP_CARD is as it was. Fix: make the record directory beside the plan writable, then run again: bash $HOOK_DIR/session-poker.sh reply '<the same words>'"
       exit 2
     fi
     printf '%sreplied: at=%s reply=%s words="%s"\n' "$RP_PAGE" "$(iso_now)" "$RP_HOW" "$(clean "$RP_TEXT")" >> "$RP_CARD"

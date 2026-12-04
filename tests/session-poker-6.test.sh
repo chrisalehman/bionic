@@ -803,8 +803,8 @@ poke "$RVG" reply 'approved'
 expect_eq "RP1 AC-10.4 'approved' in reply to the release card is recorded as its approval, at the working head (exit 0)" \
   "0|applied: approve:release approve rc=0|1" \
   "$RC|$(rs_done)|$(rs_approval release | /usr/bin/grep -c "|head=$RP_H|said=approved|")"
-rp_waivers() { /usr/bin/grep -c '|ev=waiver|ac=AC-1.1|' "$VG_DIR/run.log"; }  # the run's waivers of AC-1.1
-rp_page() {  # <n> -> a page of <n> decisions, each AC-1.1 waived on its default
+rp_waivers() { /usr/bin/grep -c '|ev=waiver|ac=AC-1.1|' "$VG_DIR/run.log"; }  # the run's waivers of the fixture's one waivable item
+rp_page() {  # <n> -> a page of <n> decisions, each waiving the fixture's one item on its default
   local i; local -a d=()
   for ((i = 1; i <= $1; i++)); do d+=("key=row:AC-1.1-$i|default=waive AC-1.1|$RS_ROW"); done
   rs_page "${d[@]}"
