@@ -854,7 +854,7 @@ lf_tip() { git -C "$RLF" rev-parse --verify -q "refs/heads/$1"; }
 lf_has() { git -C "$RLF" show "$(lf_tip "$1"):CHANGELOG.md" 2>/dev/null | /usr/bin/grep -c "^- $2"; }
 lf_ev() { find "$RLF/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 RLF="$(make_repo limitsfirst)"; RLF="$(cd "$RLF" && pwd -P)"
-git -C "$RLF" config user.email t@example.com; git -C "$RLF" config user.name "Dana Fixture"
+git -C "${RLF:?}" config user.email t@example.com; git -C "${RLF:?}" config user.name "Dana Fixture"
 printf '# Changelog\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' > "$RLF/CHANGELOG.md"
 ( cd "$RLF" && git add CHANGELOG.md && git commit -qm "the older entry" && git branch -M main && git checkout -qb wave/01-fixture ) >/dev/null 2>&1
 PLF="$(s34_plan "$RLF" 4)"; LF_LOG="$(plan_fixture_log "$PLF")"
