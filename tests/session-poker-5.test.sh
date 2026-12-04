@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §START, §STANDING, §ACTIVE.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §ACTIVE.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -740,8 +740,8 @@ awk -v v="$PA_V" 'NR == 1 { print; print "release: " v; next }
                print "| T4 | 8 | integrate | the pull request. The run reaches main. | — | 10 | REQ-1 | — | — |" }' \
   "$PPA" > "$PPA.n" && mv "$PPA.n" "$PPA"
 PA_H="$(pa_tip wave/01-fixture)"
-printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by=Dana Fixture|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' \
-  "$SID" "$PA_S1" >> "$PA_LOG"
+defer_finding() { printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by=Dana Fixture|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$1"; }
+defer_finding "$PA_S1" >> "$PA_LOG"
 sp_fact "$PPA" "$(pa_lib proof_waiver_line adversarial "$PA_H" 'Dana Fixture' 2026-10-25T10:00:00Z 'go on')"
 git -C "$RPA" worktree add -q -b wt/01-T3 "$TMPROOT/parts-T3" wave/01-fixture >/dev/null 2>&1
 PA_WT="$(cd "$TMPROOT/parts-T3" && pwd -P)"
@@ -842,6 +842,73 @@ GR2_LINE="$(printf '%s\n' "$OUT" | /usr/bin/grep 'poker: RECONCILE' || :)"
 expect_eq "GREW-2b the tick names the row put above the table's end, and not the last row" \
   "poker: RECONCILE — the ## Tasks table grew since the last tick: add the task-list entry 4/T9: Put the row above at the end of the list" "$GR2_LINE"
 POKE_BOUND="$GR_BOUND_WAS"
+
+section "§LIMITS-FIRST: known-limits-part renders into the doc row's own branch from any folder, with no release entry on the working branch, and the entry then lands holding the part (REQ-10 AC-10.1)"
+# fails-when: the verb takes the caller's branch or the working branch while the row is active with a tree of its own, or
+# refuses for an entry missing on the working branch; the part lands on a branch other than the row's, or the working
+# branch moves before the row lands; a second render from another folder makes a commit or moves another branch; the
+# entry's landing loses the part; reviews-part (which names no row) leaves the working branch for the row's tree.
+LF_V=9.9.9
+LF_S1='The limit the run defers, stated before the entry lands.'
+lf_tip() { git -C "$RLF" rev-parse --verify -q "refs/heads/$1"; }
+lf_has() { git -C "$RLF" show "$(lf_tip "$1"):CHANGELOG.md" 2>/dev/null | /usr/bin/grep -c "^- $2"; }
+lf_ev() { find "$RLF/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
+RLF="$(make_repo limitsfirst)"; RLF="$(cd "$RLF" && pwd -P)"
+git -C "${RLF:?}" config user.email t@example.com; git -C "${RLF:?}" config user.name "Dana Fixture"
+printf '# Changelog\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' > "$RLF/CHANGELOG.md"
+( cd "$RLF" && git add CHANGELOG.md && git commit -qm "the older entry" && git branch -M main && git checkout -qb wave/01-fixture ) >/dev/null 2>&1
+PLF="$(s34_plan "$RLF" 4)"; LF_LOG="$(plan_fixture_log "$PLF")"
+awk -v v="$LF_V" 'NR == 1 { print; print "release: " v; next }
+  { print }
+  /^\| T5 \|/ { print "| T3 | 7 | doc | the entry. The release entry is written. | — | 10 | REQ-1 | CHANGELOG.md | — |"
+               print "| T4 | 8 | integrate | the pull request. The run reaches main. | — | 10 | REQ-1 | — | — |" }' \
+  "$PLF" > "$PLF.n" && mv "$PLF.n" "$PLF"
+LF_H="$(lf_tip wave/01-fixture)"
+git -C "$RLF" worktree add -q -b wt/01-T3 "$TMPROOT/limits-T3" wave/01-fixture >/dev/null 2>&1
+git -C "$RLF" worktree add -q -b wt/01-other "$TMPROOT/limits-other" wave/01-fixture >/dev/null 2>&1
+LF_WT="$(cd "$TMPROOT/limits-T3" && pwd -P)"; LF_OT="$(cd "$TMPROOT/limits-other" && pwd -P)"
+# the doc row has written its entry in its own tree: the working branch holds no entry
+printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' "$LF_V" > "$LF_WT/CHANGELOG.md"
+( cd "$LF_WT" && git add CHANGELOG.md && git commit -qm "the entry" ) >/dev/null 2>&1
+LF_R="$(lf_tip wt/01-T3)"
+defer_finding "$LF_S1" >> "$LF_LOG"
+printf 'run/v1|ev=dispatch|row=T3|name=implementor|at=2026-10-25T09:10:00Z\nrun/v1|ev=tree|row=T3|path=%s|branch=wt/01-T3|base=%s|at=2026-10-25T09:11:00Z\n' "$LF_WT" "$LF_H" >> "$LF_LOG"
+seal_fixture "$PLF" "$LF_LOG"
+sp_fact "$PLF" "$(pa_lib proof_waiver_line adversarial "$LF_H" 'Dana Fixture' 2026-10-25T10:00:00Z 'go on')"
+expect_eq "LF-0 precondition: the working branch holds no entry (0 matches), the row's branch holds it (1), the sentence is stated (1), the row has a tree of its own (1)" \
+  "0|1|1|1" \
+  "$(git -C "$RLF" show "$LF_H:CHANGELOG.md" | /usr/bin/grep -c "^## $LF_V ")|$(git -C "$LF_WT" show "$LF_R:CHANGELOG.md" | /usr/bin/grep -c "^## $LF_V ")|$(/usr/bin/grep -c '|ev=finding|.*|to=defer|.*|stated=' "$LF_LOG" | tr -d ' ')|$(/usr/bin/grep -c "|ev=tree|row=T3|path=$LF_WT|branch=wt/01-T3|" "$LF_LOG" | tr -d ' ')"
+
+poke "$RLF" known-limits-part T3
+LF_T1="$(lf_tip wt/01-T3)"
+expect_eq "LF-1 run from the project root, known-limits-part renders into the row's branch: exit 0, a commit on the row's head" \
+  "0|$LF_R" "$RC|$(git -C "$RLF" log -1 --format='%P' "$LF_T1" 2>/dev/null)"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
+expect_eq "LF-1b …the row's tree holds the sentence in its entry and is clean; the working branch is where it was, without the entry" \
+  "1||$LF_H|0" \
+  "$(lf_has wt/01-T3 "$LF_S1")|$(git -C "$LF_WT" status --porcelain -- CHANGELOG.md)|$(lf_tip wave/01-fixture)|$(git -C "$RLF" show "$LF_H:CHANGELOG.md" | /usr/bin/grep -c "^## $LF_V ")"
+expect_contains "LF-1c the part line names the commit, the row's branch and the row's tree" \
+  "|ev=published|part=known-limits|commit=$LF_T1|branch=wt/01-T3|tree=$LF_WT|by=T3|at=" "$(lf_ev known-limits)"
+
+poke "$LF_OT" known-limits-part T3
+expect_eq "LF-2 run from another row's checkout the verb reads the row's branch too: exit 0, nothing made, that checkout's branch unmoved" \
+  "0|$LF_T1|$LF_H" "$RC|$(lf_tip wt/01-T3)|$(lf_tip wt/01-other)"
+expect_contains "LF-2b …and says it found the part on the row's branch" "on wt/01-T3 already lists" "$OUT"
+
+# the entry lands holding the part: the row adds to its entry, then its branch moves the working branch
+printf '\n- a second change the row wrote after the part\n' >> "$LF_WT/CHANGELOG.md"
+( cd "$LF_WT" && git commit -qam "the row's later work" && cd "$RLF" && git merge -q --ff-only wt/01-T3 ) >/dev/null 2>&1
+expect_eq "LF-3 the row's landing carries the entry with the part onto the working branch (1), in the working checkout (1), the entry still once (1)" \
+  "1|1|1" \
+  "$(lf_has wave/01-fixture "$LF_S1")|$(/usr/bin/grep -c "^- $LF_S1" "$RLF/CHANGELOG.md")|$(/usr/bin/grep -c "^## $LF_V " "$RLF/CHANGELOG.md")"
+
+poke "$RLF" reviews-part T4
+LF_T4="$(lf_tip wave/01-fixture)"
+expect_eq "LF-4 reviews-part, which names no row, still takes the working branch while T3 has a tree: exit 0, the working branch moved, the row's branch not" \
+  "0|1|$(lf_tip wt/01-T3)" "$RC|$([ "$LF_T4" != "$LF_H" ] && git -C "$RLF" show "$LF_T4:CHANGELOG.md" | /usr/bin/grep -c '^### The reviews')|$(git -C "$RLF" rev-parse wt/01-T3)"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
+expect_contains "LF-4b …and its part line names the working branch and the checkout holding it" \
+  "|ev=published|part=reviews|commit=$LF_T4|branch=wave/01-fixture|tree=$RLF|by=T4|at=" "$(lf_ev reviews)"
 
 
 section "§STANDING: instruct '<words>' records a standing instruction in the person's typed words as one event of the run (REQ-6 AC-6.1)"
