@@ -18,14 +18,15 @@
 #   load_guards=<n>    hand-written load-once guards and self-dirs, beside lib/loader.sh `bionic_need`
 #   git_homes=<n>      lines that look up the common git directory, beside lib/root.sh `git_common_dir`
 #   field_readers=<n>  lines that read a record's field by a key they are handed, beside lib/fields.sh
-#   unruled=<n>        log writers of a type the log does not rule, beside lib/log.sh LOG_TYPES
+#   unruled=<n>        log writers of a type the log does not rule, beside <root>'s lib/log.sh LOG_TYPES
 #   homes=<n>          lines that spell a merged concept's shape (HOME_SHAPES) outside its home
 #
 # Exit 1 when a count REFUSING names is above nought, with one stderr line per finding of it,
 # `one-reader-check: refused — <kind> <file>:<line>` (a shared type with its writers, a kept entry by the entry);
 # a count off that list refuses nothing, and tests/lib/lint.sh reads the same refusals. Exit 2 when <root> holds
-# no hooks/ and payload/scripts/; else 0. A comment line, or the comment a function line ends on, is never a parse,
-# a write or a refusal; the loader's BEGIN marker is the one comment read, and a name is read in a comment as in code.
+# no hooks/ and payload/scripts/, or no table of event types it can read; else 0. A comment line, or the comment a
+# function line ends on, is never a parse, a write or a refusal; the loader's BEGIN marker is the one comment read,
+# and a name is read in a comment as in code.
 #
 # THE DEFINITIONS, each a property of one line. A line's COMMAND, for an operand or a pattern, is the text from the
 # last `|`, `;` or `&` before it, or from the `$(` or `<(` it sits in, quotes kept whole.
@@ -47,7 +48,7 @@
 #     or put line starting `<shape>|ev=<type>` not after a `^`; in a reader's file a printed one counts only when the
 #     line appends it with `>>`. A type named by a variable is `?` and never paired; two writers of one type are a
 #     `shared` finding. A function whose `log_append` type is a variable is a PASS-THROUGH: a call of it whose first
-#     argument that is no expansion is a ruled type (lib/log.sh LOG_TYPES) makes the caller a writer of that type.
+#     argument that is no expansion is a ruled type (<root>'s lib/log.sh LOG_TYPES) makes the caller a writer of that type.
 #   - A REFUSAL is a refusal primitive called with its words (`refuse exit2|deny|block`, `fold_block`,
 #     `dp_finding`, `patrol_deny`, `dp_not_checked`, `deny`, `block`) in a file hooks/hooks.json runs.
 #   - A LOADER COPY is a file other than lib/loader.sh with the loader block's BEGIN marker.
@@ -129,9 +130,30 @@ if [ -z "$loaded_members" ]; then
   printf 'one-reader-check: %s/lib/walls.sh names no loaded set\n' "$_orc_dir" >&2
   exit 2
 fi
-# The ruled types are the log's closed list, asked of the appender beside this script as the loaded set is.
-ruled_types="$( . "$_orc_dir/lib/log.sh" >/dev/null 2>&1 && printf '%s' "${LOG_TYPES:-}")"
-case "$ruled_types" in *[a-z]*) ;; *) printf 'one-reader-check: %s/lib/log.sh names no event type\n' "$_orc_dir" >&2; exit 2 ;; esac
+# The ruled types are the judged tree's own table, read from its lib/log.sh as text and never run: a table only
+# declares, so every list that relaxes a rule stays this script's own. A line naming LOG_TYPES other than to expand
+# it is `LOG_TYPES="<words>"` (the set anew) or `LOG_TYPES="${LOG_TYPES}<words>"` (added), whole, every word [a-z]+;
+# any other such line, or none, leaves no table to read, and the check refuses to judge.
+log_table="$root/payload/scripts/lib/log.sh"
+[ -f "$log_table" ] || { printf 'one-reader-check: %s is no file, so no event type is declared\n' "$log_table" >&2; exit 2; }
+ruled_types="$(LC_ALL=C awk -v f="$log_table" '
+  /^[ \t]*#/ { next }
+  /^LOG_TYPES="([$][{]LOG_TYPES[}])?[ a-z]*"$/ {
+    v = $0; sub(/^LOG_TYPES="/, "", v); sub(/"$/, "", v)
+    if (!sub(/^[$][{]LOG_TYPES[}]/, "", v)) set = ""
+    set = set " " v; n++; next
+  }
+  { s = $0; gsub(/[$][{]LOG_TYPES(:?-[^}]*)?[}]|[$]LOG_TYPES([^A-Za-z0-9_]|$)/, " ", s) }
+  s ~ /(^|[^A-Za-z0-9_])LOG_TYPES([^A-Za-z0-9_]|$)/ {
+    printf "one-reader-check: %s:%d names LOG_TYPES outside its two shapes, so no event type is declared\n", f, FNR > "/dev/stderr"
+    bad = 1; exit 2
+  }
+  END {
+    if (bad) exit 2
+    gsub(/^ +| +$/, "", set); gsub(/ +/, " ", set)
+    if (!n || set == "") { printf "one-reader-check: %s names no event type\n", f > "/dev/stderr"; exit 2 }
+    print set
+  }' "$log_table")" || exit 2
 cd "$root" || exit 2
 
 hook_files="$(/usr/bin/grep -o -E 'hooks/[A-Za-z0-9_.-]+\.sh' hooks/hooks.json 2>/dev/null | LC_ALL=C sort -u | tr '\n' ' ')"
