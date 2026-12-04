@@ -23,6 +23,8 @@
 #   §COVER   the release row, a doc row at step 7, lands with the release and a template outside the release set:
 #            it publishes, and its landing prints the judge's cover over its own candidate naming the template. A
 #            release whose every path is in the set lands with the cover read as release; the build row, none.
+#   §COVER-RANGE a commit made between the documentation landing and a green check: every release commit since the last
+#            review holds the reviews' cover once a passing check's head descends from it.
 #   §RATIO   the tests' ceiling at the door. On the fixture, whose test characters and the release's are read and
 #            printed first, a piece adding more test characters than its room is refused `check-failed` with the
 #            `test-size` line and nothing is published; a piece adding the room's alone lands, beside it.
