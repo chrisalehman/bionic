@@ -54,11 +54,9 @@ LOG_COPY_WHY="no copy of this open run's log stood, so one was made from the log
 LOG_MEND_WHY="the log was not the tool's copy, so it was made the copy again"
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; to the copy first when the log is a run's
-  local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
-  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$@"
+  local rc
   _log_put_line "$@"; rc=$?
   _log_moved
-  [ "$rc" -ne 0 ] || [ -z "$_PROOF_OWN" ] || _proof_own_post "$1" "$_LOG_PUT_TEXT"
   return "$rc"
 }
 _log_put_line() {
@@ -255,8 +253,6 @@ log_mend_all() {
   return 0
 }
 
-# _log_moved -> inside a held command (lib/proof.sh `_proof_facts_held`) every key line is removed, so the next
-# ask sums the log again.
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   # A hold is trusted exactly as lib/proof.sh `_proof_held_dir` trusts it: this user's directory, no link,

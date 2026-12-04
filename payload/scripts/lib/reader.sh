@@ -96,21 +96,19 @@ reader_log() {  # <plan> -> its run log path; exits as reader_record
   reader_log_in "$rec"
 }
 
-# A fold key sums the log less well-formed stop lines, so a turn end alone never makes a fold stale.
-reader_log_stamp() (  # <log> -> its `cksum` less stop events; 2 unreadable
-  set -o pipefail
-  { LC_ALL=C grep -vE '^run/v1\|ev=stop\|session=[^|]*\|turn=[^|]*\|current=[^|]*\|state=[^|]*\|ceiling=[^|]*\|width=[^|]*\|open=[^|]*\|free=[^|]*\|ready=[^|]*\|launched=[^|]*\|declined=[^|]*\|missed=[^|]*\|idle=[^|]*\|room=[^|]*\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$1"
-    [ "$?" -le 1 ]; } | cksum || exit 2
-)
-
 # A run is its log, mended first (lib/log.sh log_mend); no log, no event.
 reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   local log
   [ -f "${1:-}" ] || return 2
   log="$(reader_log "$1")" || return 2
-  LOG_READ="$log"; ! bionic_need log.sh log_mend || log_mend "$log"
-  [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes reader_events "$LOG_READ"
+  reader_lines "$log" reader_events
+}
+reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
+# reader_lines <run log> [<counted as>] -> its lines, mended: the log's one read by path.
+reader_lines() {
+  LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
+  [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes "${2:-reader_lines}" "$LOG_READ"
   [ ! -f "$LOG_READ" ] || cat "$LOG_READ"
 }
 
@@ -182,15 +180,13 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
       printf 'reader: %s is not a plan in plans/ or incidents/, or one folder below\n' "$plan" >&2; return 2
     fi
     shift 2
-    # Under pipefail, so a failed fold is the exit and never a run with no fact.
+    # Under pipefail, a failed fold is the exit.
     shopt -qo pipefail || pf=off
     set -o pipefail
-    # Inside a held command the question reads that command's one fold.
-    if declare -F _proof_held_dir >/dev/null 2>&1 && _proof_held_dir && _proof_facts_held "$plan" 2>/dev/null \
-       && [ -n "$_PROOF_HELD_FOLD" ] && [ -n "$_PROOF_FACTS_LOG" ] && [ "${_PROOF_FACTS_KEY%% *}" = "$plan" ] \
-       && reader_fold_load "$_PROOF_HELD_FOLD" "$_PROOF_FACTS_KEY"; then
-      ( reader_facts() { printf '%s' "$READER_FOLD"; }
-        if [ "$form" = yes ]; then "$fn" "$plan" "$@" >/dev/null; else "$fn" "$plan" "$@"; fi )
+    # The run's kept present answers; a deciding caller's is its own (lib/proof.sh `_proof_present`).
+    if bionic_need present.sh present_at && if declare -F _proof_present >/dev/null; then _proof_present "$plan" 2>/dev/null && [ -n "$_PROOF_FACTS_KEY" ]
+       else PRESENT_STATE="${_PROOF_FRESH:+-}" present_at "$plan" 2>/dev/null; fi; then
+      if [ "$form" = yes ]; then present_answer "$fn" "$plan" "$@" >/dev/null; else present_answer "$fn" "$plan" "$@"; fi
     elif [ "$form" = yes ]; then "$fn" "$plan" "$@" >/dev/null
     else "$fn" "$plan" "$@"; fi
     rc=$?
@@ -216,7 +212,7 @@ reader_step_fields() {  # <step> -> the fields its event may carry
 }
 
 # reader_fold_load: a ready facts file is read into READER_FOLD once a path and key, the step and approvals from its
-# index, so `reader_v_step` and `reader_v_approved` answer with no process. With no key it is read each load.
+# index. With no key it is read each load.
 READER_FOLD=""; READER_FOLD_SRC=""; READER_FOLD_HOT=""; READER_STEP=""; _READER_HOT_STEP=""; _READER_HOT_GONE=""; _READER_HOT_KEYS="|"
 reader_fold_load() {  # <facts file or empty> <key> -> 0 with READER_FOLD; 1 unreadable
   if [ -z "$2" ] || [ "$READER_FOLD_SRC" != "$1 $2" ]; then

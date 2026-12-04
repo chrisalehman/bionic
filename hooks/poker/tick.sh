@@ -412,7 +412,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
     && return 0
   [ -f "${BIONIC_WATCH_STAMP:-}" ] && [ -z "$(find "$log" -newer "$BIONIC_WATCH_STAMP" 2>/dev/null)" ] && own=1
   RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" "key=$wkey" && [ -n "$own" ] \
-    && TICK_ROOM_OWN="$(wc -c < "$log" | tr -d ' ') $log" || :
+    && TICK_ROOM_OWN="$(reader_size "$log") $log" || :
 }
 
 # tick_width_key <plan> <step> <free> -> the WIDTH question's key: the waiting rows and their waits, the rows landed and
