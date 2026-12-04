@@ -218,6 +218,31 @@ expect_contains "W5.b …its line names the key" "watch-interval" "$WK_IV"
 expect_contains "W5.c …and the ceiling to set it under" "20m" "$WK_IV"
 rm -f "$RI/.bionic/config.yaml"
 
+# P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
+# from the composer's own order string, so a kind added to it is judged here.
+WK_ORDER="$(sed -n 's/.*split("\(GATE [^"]*\)", order.*/\1/p' "$WP_LIB/patrol.sh")"
+expect_regex "P-KINDS0 precondition: the composer's order string reads, from GATE to DELIVERED" '^GATE .* DELIVERED$' "$WK_ORDER"
+wk_kind() {  # <kind> -> the line the composer makes over that kind owed alone, its act `do-<kind>`
+  local l="$TMPROOT/wk-kind.list"; : > "$l"
+  bash -c '. "$1/patrol.sh" && watch_owe "$2" "$3" subj "do-$3" && watch_wake_line "$2" 2' _ "$WP_LIB" "$l" "$1" 2>/dev/null
+}
+WK_BAD=""; WK_N=0
+for wk in $WK_ORDER; do
+  WK_N=$((WK_N + 1)); WK_L="$(wk_kind "$wk")"
+  [ "$(printf '%s\n' "$WK_L" | awk 'END { print NR }')" = 1 ] && case "$WK_L" in "bionic watch: $wk subj - do-$wk") ;; *) false ;; esac || WK_BAD="$WK_BAD $wk"
+done
+expect_eq "P-KINDS1 each of the composer's $WK_N kinds, owed alone, composes one line naming it and its act" "" "$WK_BAD"
+WK_SITES="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'MERGED')"
+WK_HOLD="$(/usr/bin/grep -E '(watch_owe|tick_owe) ' "$BIONIC_HOOKS_DIR/poker/tick.sh" | /usr/bin/grep -c 'rows out')"
+expect_eq "P-KINDS2 the tick's owing sites include the MERGED close that held, and none for rows out: a writer at work is a hold (its pass, quiet: pr-route-2 MO-2)" \
+  "1|0" "$WK_SITES|$WK_HOLD"
+WK_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md" | sed 's/^.*The kinds, the person/The kinds, the person/; s/\. .*$//')"
+WK_KINDS=", ${WK_PAGE#*first: }"
+WK_MISS=""; for wk in $WK_ORDER FAILED RENEW; do case "$WK_KINDS," in *", $wk,"*) ;; *) WK_MISS="$WK_MISS $wk" ;; esac; done
+expect_eq "P-KINDS3 the dispatch page lists every kind that wakes, the composer's and the loop's FAILED and RENEW" "" "$WK_MISS"
+expect_eq "P-KINDS3.a …and RECONCILE, which no longer wakes, is not among them" "0" "$(printf '%s' "$WK_PAGE" | /usr/bin/grep -c RECONCILE)"
+expect_regex "P-KINDS3.b …the extractor found the sentence" '^The kinds, the person.s first: GATE, ' "$WK_PAGE"
+
 section "§PROMPT: the wake text over each wake fixture is one line of at most 120 characters (AC-9.3)"
 for wk in FILL SD NT IV; do
   eval "wk_text=\"\$WK_$wk\""
@@ -926,6 +951,23 @@ awk '{ print } /^\| T5 \| 5 \| verify/ { print "| T11 | 4 | test | the whole run
 s42_builds_landed "$PU"; new_roster "$RU"; bound_ago "$RU"
 wp_pass "$RU"
 expect_eq "ON6 AC-1.2 a point due wakes the pass, its line leading with the row" "$WP_WAKE|yes" \
+  "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
+# P-DUE: a whole run already started and in flight is a writer at work, not an act owed: the pass names no DUE while it runs.
+mkdir -p "$TMPROOT/shim" "$RU/.bionic/tmp/runs"
+PD_H8="$(git -C "$RU" rev-parse --short=8 wave/01-fixture)"; PD_LOG="$RU/.bionic/tmp/runs/regression@$PD_H8.log"; : > "$PD_LOG"
+printf 'sleep 600\n' > "$TMPROOT/shim/booked.sh"
+bash "$TMPROOT/shim/booked.sh" --run-log "$PD_LOG" >/dev/null 2>&1 &
+PD_PID=$!
+roster_row_fixture status=run session="$SID" name="regression@$PD_H8" agent_id= launched_at="$(iso_ago 60)" \
+  subagent_type=bionic:test-runner model= waiver="a whole run the tick started, not an agent: its log and its proof are its record" \
+  suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PU" \
+  run_log="$PD_LOG" run_pid="$PD_PID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$RU")"
+wp_pass "$RU"
+expect_eq "P-DUE the run in flight: the pass names no DUE, and the tick names the run RUNNING" "no|yes" \
+  "$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q 'DUE T11' && echo yes || echo no)|$(cd "$RU" && CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" tick 2>/dev/null | /usr/bin/grep -q '^poker: RUNNING regression@' && echo yes || echo no)"
+kill "$PD_PID" 2>/dev/null; wait "$PD_PID" 2>/dev/null; printf '0\n' > "$PD_LOG.rc"
+wp_pass "$RU"
+expect_eq "P-DUE.a …the run ended with no proof written, the same world names DUE again" "$WP_WAKE|yes" \
   "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
 
 section "§WIDTH: room, rows waiting and none ready wake from the second pass; width --why quiets it until a row lands"
