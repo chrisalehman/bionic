@@ -324,6 +324,9 @@ rh_remote() {
 # entry holding no gh. Calls are appended to <dir>/bin/gh.log; requests live in <dir>/bin/gh.prs, one
 # `<n>|<state>|<b>|<h>|<address>|<merge commit or ->` line each. It answers:
 #   pr create --base <b> --head <h> [...]   opens request <n> OPEN and prints https://example.invalid/pull/<n>
+#   pr list [--head <h>] [--base <b>] [--state open|closed|merged|all] [--json <f,...>] [--jq <expr>]
+#                                           the requests matching, newest first (open alone by default), as pr view's
+#                                           fields in one JSON array, --jq through jq -r
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
 #   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
 #   pr close <sel>                          CLOSED, the remote unchanged
@@ -357,6 +360,15 @@ case "$verb" in
     n=$(( $(wc -l < "$db") + 1 ))
     printf '%s|OPEN|%s|%s|https://example.invalid/pull/%s|-\n' "$n" "$b" "$h" "$n" >> "$db"
     echo "https://example.invalid/pull/$n" ;;
+  "pr list")
+    b=""; h=""; st=open; f=""; q=""
+    while [ $# -gt 0 ]; do case "$1" in --base|-B) b="$2"; shift ;; --head|-H) h="$2"; shift ;; --state|-s) st="$2"; shift ;; --json) f="$2"; shift ;; --jq|-q) q="$2"; shift ;; esac; shift; done
+    st="$(printf '%s' "$st" | tr '[:lower:]' '[:upper:]')"
+    o="$(awk -F'|' -v b="$b" -v h="$h" -v s="$st" '(b == "" || $3 == b) && (h == "" || $4 == h) && (s == "ALL" || $2 == s)' "$db" \
+      | jq -Rnc '[inputs | split("|") | {number: (.[0] | tonumber), state: .[1], url: .[4], baseRefName: .[2], headRefName: .[3],
+          mergeCommit: (if .[5] == "-" then null else {oid: .[5]} end)}] | reverse')"
+    [ -z "$f" ] || o="$(printf '%s' "$o" | jq -c --arg f "$f" '[.[] | . as $o | [$f | split(",")[] | {(.): $o[.]}] | add]')"
+    if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
   "pr view")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }; shift
     f=""; q=""

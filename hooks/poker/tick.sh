@@ -388,7 +388,7 @@ TICK_WAIT
 # whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves, in
 # TICK_ROOM_OWN when the log is no newer than BIONIC_WATCH_STAMP.
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
-  local n ids onrun chain split cur last log own=""
+  local n ids onrun chain split cur last log own="" wkey=""
   read -r n ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
     -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | cut -f1 | tr '\n' ' ') " '
     $1 == "" || index(ro, " " $1 " ") { next }
@@ -396,20 +396,22 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
     !index(runs, " " $3 " ") { w[$1] = 0 }
     END { for (k = 1; k <= n; k++) { a = a "," id[k]; if (w[id[k]]) b = b "," id[k] }
       print n + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
-  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ] \
-     && ! tick_width_answered "$SCHED_PLAN" "$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP" "$SCHED_GAP")"; then
-    chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
-    tick_owe WIDTH "$(printf '%s' "${ids%-}" | tr ',' ' ')" "split, reorder or width --why: chain ${chain//→/>}; on a run: ${onrun}; split: ${split:-none}" \
-      "WIDTH ${ids%-} — chain ${chain:-unknown}; waits on a run: ${onrun}; split: ${split:-none}"
+  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ]; then
+    wkey="$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP" "$SCHED_GAP")"
+    if ! tick_width_answered "$SCHED_PLAN" "$wkey"; then
+      chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
+      tick_owe WIDTH "$(printf '%s' "${ids%-}" | tr ',' ' ')" "split, reorder or width --why: chain ${chain//→/>}; on a run: ${onrun}; split: ${split:-none}" \
+        "WIDTH ${ids%-} — chain ${chain:-unknown}; waits on a run: ${onrun}; split: ${split:-none}"
+    fi
   fi
-  cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED"
+  cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED|key=$wkey"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
     && last="$(reader_events "$SCHED_PLAN" 2>/dev/null)" && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
   [ "$(printf '%s\n' "$last" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" {
-    l = "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") } END { print l }')" = "$cur" ] \
+    l = "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") } END { print l }')" = "$cur" ] \
     && return 0
   [ -f "${BIONIC_WATCH_STAMP:-}" ] && [ -z "$(find "$log" -newer "$BIONIC_WATCH_STAMP" 2>/dev/null)" ] && own=1
-  RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" && [ -n "$own" ] \
+  RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" "key=$wkey" && [ -n "$own" ] \
     && TICK_ROOM_OWN="$(wc -c < "$log" | tr -d ' ') $log" || :
 }
 
@@ -2125,16 +2127,16 @@ EOF
     exit "$WATCH_RC_QUIET"
   }
 
-  # width --why '<reason>' answers the bound run's WIDTH question as it stands: one width event at its key, read at the
-  # room the last pass wrote, after which the tick says no WIDTH until the key moves.
+  # width --why '<reason>' answers WIDTH at the key the last pass wrote on its room event: the verb holds no live head
+  # or readings to compute one, and the tick is quiet until the key moves.
   poker_verb_width() {
-    local run plan ev free
+    local run plan ev key
     run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"; plan="${run#bound-open }"
     [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-      && ev="$(reader_events "$plan" 2>/dev/null)" && free="$(printf '%s\n' "$ev" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" { f = line_kv("free") } END { print f }')" \
-      && [ -n "$free" ] && RUN_LOG="$(reader_log "$plan" 2>/dev/null)" \
-      log_append width "key=$(tick_width_key "$plan" "$(fill_step_token "$plan")" "$free")" "why=$WD_WHY" \
-      || { die "REFUSED — no WIDTH question stands: no open run bound here, or no pass has read its room; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass"; exit 1; }
+      && ev="$(reader_events "$plan" 2>/dev/null)" && key="$(printf '%s\n' "$ev" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" { k = line_kv("key") } END { print k }')" \
+      && [ -n "$key" ] && RUN_LOG="$(reader_log "$plan" 2>/dev/null)" \
+      log_append width "key=$key" "why=$WD_WHY" \
+      || { die "REFUSED — no WIDTH question stands: no open run bound here, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
     say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
     exit 0
   }

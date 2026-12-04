@@ -295,7 +295,7 @@ expect_eq "TASK-1 the card is drawn (exit 0) and puts the release approval" "0|y
 expect_eq "TASK-2 its owed rows are the gate's: at single the person's check alone, at double the auditor's row too" "AC-1.1|AC-1.1|AC-1.1 AC-1.2|AC-1.1 AC-1.2" "$(fc_owes)|$FC_TD"
 expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 2 criteria proved; 1 awaiting your confirmation" "$(fc_under Tests)"
 poke "$RFC" current 8 --check
-expect_eq "TASK-3 with the card unanswered, current 8 --check refuses (exit 0: would refuse), naming the approval" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'carries no approved: release line')"
+expect_eq "TASK-3 with the card unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
 fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_R|")"
 poke "$RFC" current 8 --check
@@ -316,6 +316,45 @@ expect_eq "TASK-9 the typed reply renews the approval at the fix's head (exit 0)
   "0|1|0|facts: every fact the run owes holds at $FC_TF" "$FC_TR|$(ck_ans)|$(fc_close)"
 git -C "$RFC" reset -q --hard "$FC_R"
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md"
+
+section "§AGREE: the card owes the gate's settles, and current 8 --check advances exactly when none is owed"
+# fails-when: a waived row reads as awaiting, or the card works the rows out beside the gate's answer.
+ag_t4() { sed 's/^| — | AC-1\.1 | T1 |/| — | AC-1.1 | T4 |/' "$1" > "$1.n" && mv "$1.n" "$1"; }
+AG_W="run/v1|ev=waiver|ac=AC-1.1|head=$FC_R|by=Dana Fixture|why=w|at=2026-10-12T14:10:00Z"
+AG_A="run/v1|ev=approval|key=release|by=Dana Fixture|head=$FC_R|said=$FC_WD|at=2026-10-12T14:20:00Z"
+ag() { fc_plan "$1" "" "${2:-}"; ag_read; }
+ag_read() {  # -> AG: the card's row and waive items|the gate's settles|the advance's answer
+  fc_page
+  AG="$(fc_keys | /usr/bin/grep -E '^(row|waive):' | sort | paste -sd' ' -)|$( (cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$CARD" early "$PFC") 2>/dev/null | sed -n 's/^settles: //p' | sort | paste -sd' ' -)"
+  poke "$RFC" current 8 --check; AG="$AG|$(ck_ans)"
+}
+ag "$FC_GOOD
+$AG_W
+$AG_A" ag_t4
+expect_eq "AGREE-A1 a waived tier-4 row: nothing owed, the advance admitted" "||0" "$AG"
+expect_contains "AGREE-A1b …drawn waived" "acceptance — 0 of 2 criteria proved; 1 waived by you, 1 owed by the close" "$(fc_under Tests | fc_flat)"
+ag "$FC_GOOD"
+expect_eq "AGREE-A2 unapproved: the card's own question is the one settle, owed by neither; the advance refuses" \
+  "|approve:release|1|yes" "$AG|$(fc_keys | /usr/bin/grep -qx approve:release && echo yes)"
+ag "$FC_GOOD
+$AG_A"
+expect_eq "AGREE-A2b …approved: nothing owed, the advance admitted" "||0" "$AG"
+ag "$FC_GOOD
+$AG_A" ag_t4
+expect_eq "AGREE-A3 one row owed by both; the advance refuses" "row:AC-1.1|row:AC-1.1|1" "$AG"
+fc_record ag-fail adversarial whole 'finding: 1 S2 on lib/x.sh:1 the value is lost'; sed -i.b 's/^result: pass/result: fail/' "$FC_REC/ag-fail.md"
+ag "$FC_GOOD
+$AG_W
+$AG_A
+$(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" ag_t4
+expect_eq "AGREE-A4 a failing review beside a waived row: the same items; the advance refuses" \
+  "waive:adversarial|waive:adversarial|1" "$AG"
+FC_RIGOR=single; ag "$AG_A
+$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read pass whole; done)" fc_task
+expect_eq "AGREE-A5 single rigor, a row awaiting its person: owed by both; the advance refuses" "row:AC-1.1|row:AC-1.1|1" "$AG"
+fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; AG_R="$RC"; rm -f "$FC_REC"/release-approval-*.md; ag_read
+expect_eq "AGREE-A5b …confirmed by the reply (exit 0): nothing owed, the advance admitted" "0|||0" "$AG_R|$AG"
+fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md "$FC_REC"/ag-fail.md*
 
 section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"
 # fails-when: the card renders over a carry with no sentence, or puts its approval first; the reply drops a decision from the move; or the Known limits refuse after the one reply.
@@ -409,5 +448,18 @@ expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one runnin
   "narrow 60 min" "$RR_OUT"
 expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
   "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
+
+section "§OVERRUNS: the card lists each overrun line of the run's log with its budget, number and row"
+# fails-when: the card reads overruns from the plan's text instead of the run's log, so one the log holds is absent,
+# or lists an overrun with its budget, number or row missing.
+OV_EVS="$FC_GOOD
+run/v1|ev=overrun|budget=runs|n=7|amount=5|row=T4|at=2026-10-12T10:40:00Z
+run/v1|ev=overrun|budget=tests|n=31|amount=30|row=-|at=2026-10-12T10:41:00Z"
+fc_plan "$FC_GOOD"; fc_page --preview; OV_NONE="$(fc_under Tests | fc_flat)"
+fc_plan "$OV_EVS"; fc_page --preview; OV_T="$(fc_under Tests | fc_flat)"
+expect_eq "OV-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$OV_T" 'whole suite: ')"
+expect_eq "OV-1 a log with no overrun line: the card lists none" "" "$(fc_has "$OV_NONE" 'overrun')"
+expect_eq "OV-2 two overrun lines in the log: each is listed with its budget, number over the declared amount, and row" "yes|yes" \
+  "$(fc_has "$OV_T" 'overrun: runs 7/5, row T4')|$(fc_has "$OV_T" 'overrun: tests 31/30, no row')"
 
 finish

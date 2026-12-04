@@ -36,17 +36,17 @@ patrol_live_sessions() {
 #
 # `<class>-<sid>.state`, one definition for the sweep (hooks/session-poker.sh) and doctor (lib/checks.sh). Writers:
 #   roster dispatch-preflight · preflight preflight-probe · engaged lib/binding · sweeper session-sweeper ·
-#   patrol none (an older build's stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
+#   patrol none (an old stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
 #   workspaces lib/worktree · gate permission-answer · start-clock execution-recorder, `start-clock-<sid>.<agent>.state`
-#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop
+#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop · admit bash-walls
 # No class is another's prefix followed by `-`, or its glob would read the other's files. The owner is the name up to
 # its first dot: a session id holds none, an agent id may. A per-start file is a regular file or nothing.
-PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said"
+PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said admit"
 PATROL_STATE_ARMED_SUFFIX=".armed"
 # The load record (`loaded-<sid>.state`) is no sweep class: close-out reads it after its session ends, and wipes it.
 PATROL_LOAD_CLASS="loaded"
 
-# patrol_state_session_ids <root> -> each session id with state here, once; a link counts, so a planted one is refused.
+# patrol_state_session_ids <root> -> each session id with state here, once; a link counts, and is refused.
 patrol_state_session_ids() {
   local d c f base sid ids=""; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0

@@ -112,8 +112,8 @@ nt_card() {
 nt_run() {
   local r p s q
   r="$(make_repo "$1")"
-  git -C "$r" config user.name "Dana Fixture"
-  git -C "$r" config user.email "dana@example.invalid"
+  git -C "${r:?}" config user.name "Dana Fixture"
+  git -C "${r:?}" config user.email "dana@example.invalid"
   p="$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
   q="$r/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"
   s="$r/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md"
@@ -445,7 +445,7 @@ export CLAUDE_CONFIG_DIR="$NS_CFG"
 channel_on "$NS_CFG"
 nk_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"
-  git -C "$r" config user.name "Dana Fixture"
+  git -C "${r:?}" config user.name "Dana Fixture"
   s47_plan "$r" 2 \
     "| T1 | 4 | build | in flight | implementor | — | 30 | REQ-x | payload/x.sh | active | |" \
     "| T4 | 4 | build | waits on the release approval | implementor | approval:release | 15 | REQ-x | payload/z.sh | pending | |" \
@@ -824,9 +824,19 @@ section "§WATCHER: a watcher's facts file in the run's environment reaches no t
 # fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries: a
 # run the watcher's pass started hands the pass's facts file to every fixture tick, which writes it and resends the ask.
 channel_on "$CLAUDE_CONFIG_DIR"
+# The watcher sends the person's ask only when the person alone can move the run, so its world holds no row in flight:
+# a row the log holds active on no roster is an orphan, and the tick then says work is still owed, not the person.
+nx_world() {
+  local r; r="$(make_repo "$1")"; new_roster "$r"
+  git -C "$r" config user.name "Dana Fixture"
+  s47_plan "$r" 2 \
+    "| T4 | 4 | build | waits on the release approval | implementor | approval:release | 15 | REQ-x | payload/z.sh | pending | |" >/dev/null
+  ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1
+  printf '%s' "$r"
+}
 NX_F="$TMPROOT/watcher.facts"; : > "$NX_F"
 NX_IN="$(BIONIC_WATCH_FACTS="$NX_F" bash -c '. "$1/suite.sh" && _bionic_suite_env "" "$2" && printf %s "${BIONIC_WATCH_FACTS-}"' _ "$NT_LIB" "$TMPROOT")"
-RX="$(nk_world nt-watcher)"; : > "$NT_CALLS"
+RX="$(nx_world nt-watcher)"; : > "$NT_CALLS"
 BIONIC_WATCH_FACTS="$NX_IN" poke_pressure "$RX" 8192 1.0 tick
 expect_eq "WF1 under what the suite's scrub passes of a watcher's facts file, the tick sends nothing by itself" "0" "$(nt_calls)"
 expect_eq "WF1a …and leaves the watcher's file empty" "" "$(cat "$NX_F")"

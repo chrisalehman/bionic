@@ -272,17 +272,22 @@ expect_absent "7g: …nor for the retired printed-FILL arm" "Patrol fill unanswe
 section "8: an amended Files: is the one the landing reads (wave-20 T9, REQ-4, AC-4.1)"
 
 S8_POKER="$(dirname "$HOOK")/session-poker.sh"
-s8_fixture() {  # -> a git project, on main, with a delivered row whose tree touched undeclared/two.sh
-  local d wt
+s8_project() {
+  local d
   d=$(mkfix)
   git -C "$d" init -q 2>/dev/null
   git -C "$d" symbolic-ref HEAD refs/heads/main
-  git -C "$d" config user.email t@example.invalid; git -C "$d" config user.name T
+  git -C "${d:?}" config user.email t@example.invalid; git -C "${d:?}" config user.name T
   printf '.bionic/\n.worktrees/\n' > "$d/.gitignore"; echo base > "$d/base.txt"
   git -C "$d" add .gitignore base.txt; git -C "$d" commit -qm base
+  printf '%s' "$d"
+}
+s8_fixture() {  # -> a git project, on main, with a delivered row whose tree touched undeclared/two.sh
+  local d wt
+  d=$(s8_project)
   wt="$d/.worktrees/s8-writer"
   git -C "$d" worktree add -q "$wt" -b wt/s8-writer >/dev/null 2>&1
-  git -C "$wt" config user.email t@example.invalid; git -C "$wt" config user.name T
+  git -C "${wt:?}" config user.email t@example.invalid; git -C "${wt:?}" config user.name T
   mkdir -p "$wt/declared" "$wt/undeclared"
   echo one > "$wt/declared/one.sh"; echo two > "$wt/undeclared/two.sh"
   git -C "$wt" add -A; git -C "$wt" commit -qm work
@@ -333,15 +338,10 @@ expect_eq "8e: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
 # 8f: a Files: path in quotes is recorded without them; the control carries the quotes and refuses the same diff.
 s8f_fixture() {  # <files= value> -> a project whose delivered tree touched only lib/a.sh
   local d wt
-  d=$(mkfix)
-  git -C "$d" init -q 2>/dev/null
-  git -C "$d" symbolic-ref HEAD refs/heads/main
-  git -C "$d" config user.email t@example.invalid; git -C "$d" config user.name T
-  printf '.bionic/\n.worktrees/\n' > "$d/.gitignore"; echo base > "$d/base.txt"
-  git -C "$d" add .gitignore base.txt; git -C "$d" commit -qm base
+  d=$(s8_project)
   wt="$d/.worktrees/s8f-writer"
   git -C "$d" worktree add -q "$wt" -b wt/s8f-writer >/dev/null 2>&1
-  git -C "$wt" config user.email t@example.invalid; git -C "$wt" config user.name T
+  git -C "${wt:?}" config user.email t@example.invalid; git -C "${wt:?}" config user.name T
   mkdir -p "$wt/lib"; echo one > "$wt/lib/a.sh"
   git -C "$wt" add -A; git -C "$wt" commit -qm work
   {

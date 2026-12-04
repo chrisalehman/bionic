@@ -793,7 +793,7 @@ poker_verb_publish() {
     say "publish — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened."
     exit 0
   fi
-  if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")")"; then
+  if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
     die "REFUSED — $body. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
@@ -802,6 +802,10 @@ poker_verb_publish() {
   publish_account
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
+  if [ -z "$pr_url" ]; then
+    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
+  fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
@@ -830,7 +834,8 @@ poker_verb_publish() {
 
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
-#   Testing           the newest whole regression's suites green of those it ran, and the Test design's criteria
+#   Testing           the whole regression that stands for the head (`proof_stands`: its landings since, its suites
+#                     green of those it ran), or none, and the Test design's criteria
 #                     discharged of all (`reader_cells`)
 #   Review            each question's newest review proof or waiver
 #   Known limits      each open deferral's stated sentence (`known_limits_part`)
@@ -839,18 +844,28 @@ poker_verb_publish() {
 # section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
 # the plan's first heading with its run's name and any such prefix taken off.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
-pr_facts() {  # <plan> <docs root> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd cells rv kl slug adr rc t c
+pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
+  local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
   vd="$(reader_q_verdicts "$plan" regression)" && rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
   cells="$(reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
   [ "$?" -ne 2 ] || return 2
-  t="$(printf '%s\n' "$vd" | awk -F'|' "$_READER_AWK"'
-    { c = line_kv("commit"); if (c == "") next; if (c != h) { h = c; n = 0; split("", w) } s = line_kv("suite"); if (!(s in w)) n++; w[s] = line_kv("result") }
-    END { if (h == "") { print "- No whole regression is recorded."; exit } g = 0; for (s in w) if (w[s] == "green") g++
-          printf "- The whole regression at `%s`: %d of %d suites green.\n", substr(h, 1, 12), g, n }')"
+  st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
+  IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
+$st
+PR_STANDS
+  case "$sst" in
+    covered|red)
+      t="$(printf '%s\n' "$vd" | awk -F'|' -v f="$sf" -v st="$sst" -v k="$sn" "$_READER_AWK"'
+        line_kv("commit") == f { s = line_kv("suite"); if (!(s in w)) n++; w[s] = line_kv("result") }
+        END { for (s in w) if (w[s] == "green") g++
+              printf "- The whole regression at `%s`%s: ", substr(f, 1, 12), (k > 0 ? ", " k (k == 1 ? " landing" : " landings") " since" : "")
+              if (n) printf "%d of %d suites green.\n", g, n
+              else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
+    *) t="- No whole regression is recorded for this head." ;;
+  esac
   [ -z "$cells" ] || t="$t"$'\n'"$(printf '%s\n' "$cells" | awk -F'\037' '{ n++; if ($2 == "discharged") d++ } END { printf "- %d of %d criteria discharged.", d, n }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
@@ -860,11 +875,11 @@ pr_facts() {  # <plan> <docs root> -> the four fact sections; rc 2, nothing prin
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="- None deferred."
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
 }
-# pr_body <plan> <docs root> -> the request's body: the summary's three written sections in their order, then the
+# pr_body <plan> <docs root> <tree> -> the request's body: the summary's three written sections in their order, then the
 # facts; rc 1, printing only the fault, when the summary is refused or the facts cannot be read
 pr_body() {
   local sum facts out c
-  sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2")" \
+  sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2" "$3")" \
     || { printf "the run's facts could not be read"; return 1; }
   [ -f "$sum" ] || { printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"; return 1; }
   out="$(awk -v parts="$PR_WRITTEN" '
@@ -890,7 +905,7 @@ pr_title() {  # <plan> <project root> -> `<project> <release>: <the plan's title
 poker_verb_pr_facts() {
   local out
   plan_verb_open pr-facts
-  if ! out="$(pr_facts "$PV_PLAN" "$(docs_root "$PV_REPO")")"; then
+  if ! out="$(pr_facts "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
     die "REFUSED — the run's facts, or the reader (lib/reader.sh) that reads them, could not be had from $BIONIC_LIB; nothing was printed. Run again: bash $HOOK_DIR/session-poker.sh pr-facts"
     exit 2
   fi

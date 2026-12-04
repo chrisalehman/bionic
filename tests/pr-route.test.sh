@@ -6,10 +6,13 @@
 #             head, publishes and opens no ask.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
-#             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept.
+#             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
+#             a request already open for the branch that the log does not hold is adopted, and none is opened.
 #   §BODY     the request opens titled `<project> <release>: <the plan's title>`, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
+#             The Testing line names the whole run that stands for the release head, with the landings since, or says none is
+#             recorded; an older commit's run is not the release's.
 #   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
@@ -106,6 +109,29 @@ expect_eq "OP-7 at a new approved head publish exits 0, the remote holds the new
 expect_contains "OP-7b …and the run's log holds the request at the new head, the same address" \
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H2|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
 
+# A request a person opened by hand for the branch, open and not in the run's log, is adopted: the head goes to it and none is opened.
+# fails-when: publish opens a second request beside one that is open, adopts a closed one, or pushes and records none.
+# FIXTURE FIDELITY: §OPEN's case with the person's requests made through the stand-in first: one closed, then one open, each
+# from the working branch against main, as `gh pr create` by hand leaves them.
+prr_case adopt
+AD_H="$(prr_head)"; prr_approve "$AD_H"
+prr_gh pr create --base main --head "$DOOR_BRANCH" --title by-hand --body - >/dev/null
+prr_gh pr close 1 >/dev/null
+prr_gh pr create --base main --head "$DOOR_BRANCH" --title by-hand --body - >/dev/null
+AD_URL="https://example.invalid/pull/2"
+expect_eq "OP-ADOPT-0 precondition: the stand-in holds the person's two creates, one closed, the run's log no request" "2|0" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_pr_events)"
+prr_publish
+expect_eq "OP-ADOPT-1 publish exits 0 and names the open request it adopted" "0|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "the pull request $AD_URL carries it" && echo yes)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "OP-ADOPT-2 …it opens none: the stand-in holds the person's two creates alone" "2" \
+  "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')"
+expect_eq "OP-ADOPT-3 the bare remote holds the working branch at the working head" "$AD_H" \
+  "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its published event" \
+  "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(log_untag < "$L")"
+
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the project, the
 # release and the plan's title, a count under Testing, Review, Known limits or Decision records differs from the
@@ -121,6 +147,8 @@ prr_case body; prr_capture
 BD_H="$(prr_head)"; prr_approve "$BD_H"
 for s in a b; do prr_put line_verdict_event row=regression "commit=$BD_H" "suite=$s.test.sh" result=green kind=regression; done
 prr_put line_verdict_event row=regression "commit=$BD_H" suite=c.test.sh result=red kind=regression
+printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+prr_put proof_event kind=regression "head=$BD_H" evidence=record/wave-x/reg.log
 prr_put proof_event kind=task "head=$BD_H" evidence=record/wave-x/T1.md ac=AC-1.1 rc=0
 prr_put proof_event kind=review "head=$BD_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
 prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured."
@@ -154,6 +182,29 @@ printf '## Summary\n\nThe change.\n\n## What changed\n\n## Upgrade notes\n\nNone
 prr_publish
 expect_eq "BD-7 a summary with an empty section is refused, naming it: exit 2, no push, no create, no request" \
   "2|yes|main||0" "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'What changed' && echo yes)|$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+
+# The Testing line names the whole run that stands for the release head (the proof on the head's first-parent
+# chain, its landings since), and says so when none does; a run at an older commit, last in the log, is not the release's.
+prr_case body-head
+bh_line() { door_run "$R" bash "$DOOR_POKER" pr-facts; printf '%s\n' "$DOOR_OUT" | sed -n '/^## Testing$/,/^## Review$/p' | /usr/bin/grep '^- The whole\|^- No whole' | head -1; }
+bh_c() { printf '`%s`' "${1:0:12}"; }
+BH_X="$(prr_head)"; prr_code; BH_F="$(prr_head)"; prr_approve "$BH_F"
+printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+prr_put proof_event kind=regression "head=$BH_F" evidence=record/wave-x/reg.log
+for s in a b; do prr_put line_verdict_event row=regression "commit=$BH_F" "suite=$s.test.sh" result=green kind=regression; done
+prr_put line_verdict_event row=regression "commit=$BH_F" suite=c.test.sh result=red kind=regression
+prr_put line_verdict_event row=regression "commit=$BH_X" suite=x.test.sh result=red kind=regression
+expect_eq "BD-H1 the run at the head stands: its commit and its suites, not the older commit's block that the log holds last" \
+  "- The whole regression at $(bh_c "$BH_F"): 2 of 3 suites green." "$(bh_line)"
+printf 'a note\n' >> "$R/README.md"; git -C "$R" add -A; git -C "$R" commit --quiet -m "a prose note"
+expect_eq "BD-H2 a prose landing past it: the same run, the landings since named" \
+  "- The whole regression at $(bh_c "$BH_F"), 1 landing since: 2 of 3 suites green." "$(bh_line)"
+prr_code; BH_G="$(prr_head)"
+expect_eq "BD-H3 a landing of code its suites did not prove past it: no run stands for the head, the older run not printed as the release's" \
+  "- No whole regression is recorded for this head." "$(bh_line)"
+prr_put proof_event kind=regression "head=$BH_G" evidence=record/wave-x/reg.log
+expect_eq "BD-H4 a regression proof at the head with no verdicts: it says the proof's result" \
+  "- The whole regression at $(bh_c "$BH_G"): its proof passed, no suite verdicts recorded." "$(bh_line)"
 
 section "§FAIL: a failed push or request exits non-zero with the cause and leaves an ask for the person"
 # fails-when: publish exits 0 on a failed push or create, prints no cause, opens no ask, opens one that waits on an
