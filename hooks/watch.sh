@@ -27,7 +27,7 @@ set -u
 command -v jq >/dev/null 2>&1 || exit 0
 if [ -t 0 ]; then BIONIC_INPUT=""; else BIONIC_INPUT="$(cat)"; fi
 
-BIONIC_LIB_WANT="patrol.sh alive.sh root.sh roots.sh run.sh detect.sh"
+BIONIC_LIB_WANT="patrol.sh alive.sh root.sh roots.sh run.sh detect.sh owed.sh notify.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -143,7 +143,7 @@ while :; do
   case "$W_RC" in
     "$WATCH_RC_WAKE")
       W_KEYS="$(sed -n 2p "$W_PO")"; W_LINE="${W_LINE%%$'\n'*}"
-      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" 2>/dev/null; then
+      if watch_owed "$W_ROOT" "$W_SID" "$$" "$W_KEYS" "$W_IV" "$W_LINE" 2>/dev/null; then
         case " $W_KEYS " in
           *" restart: "*)
             W_KEY="$(w_restart)"
