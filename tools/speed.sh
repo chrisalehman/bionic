@@ -2,7 +2,7 @@
 # tools/speed.sh — the timing protocol, on a run the generator writes
 #     bash tools/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
 #     bash tools/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
-#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
+#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced)
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
@@ -236,7 +236,7 @@ sp_count() {
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>`, then the ten most started.
+# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>`, then ten most started.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc
   shift 3
