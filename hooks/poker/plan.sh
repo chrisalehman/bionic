@@ -1727,6 +1727,7 @@ RR_MATRIX
       printf "hand\t%s\t%s\t%s\n", k, line_kv("why"), d }
       END { if (late > 0) printf "lateends\t%d\n", late }'
     [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
+    sitrep_standing "$PV_PLAN" | sed 's/^/standing\t/'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"

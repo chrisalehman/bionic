@@ -1423,6 +1423,12 @@ sitrep_so_far() {
   printf 'run.so-far: %s %s taken by hand · %s open %s%s\n' "$h" "$(english_noun "$h" act acts)" "$a" "$(english_noun "$a" ask asks)" "$o"
 }
 
+sitrep_standing() {
+  local e; e="$(reader_events "$1")" && owed_standing "$1" | E="$e" awk -F'\t' '{ print "standing: " $1 " " $2 " — " $4
+    n = split(ENVIRON["E"], l, "\n"); for (i = 1; i <= n; i++) if (index(l[i], "|by=" $1 "|")) { k = l[i]; sub(/.*\|key=/, "", k); sub(/\|.*/, "", k)
+      print "  " $1 " covered " k " · " substr(l[i], match(l[i], /\|at=/) + 4, 10) } }'
+}
+
 # sitrep_m <key> <value> <what it measures> <unit> <source: … or basis: …> -> one measured line of the sheet
 sitrep_m() { printf '%s: %s — %s · unit: %s · %s\n' "$1" "$2" "$3" "$4" "$5"; }
 
@@ -2338,6 +2344,7 @@ sitrep_tick_line() {
     # Each standing instruction in the form the start's push hands every agent.
     RS_IN="$(_sitrep_ask "$RS_PLAN" reader_instruct_lines "$RS_PLAN" 2>/dev/null)" || RS_IN=""
     printf '%s\n' "${RS_IN:-instructions: none standing}"
+    sitrep_standing "$RS_PLAN"
     if [ "$RS_PATROL" = yes ]; then printf "watch: this turn's end starts it\n"
     else printf 'watch: none — a task-scale run has no Patrol\n'; fi
     printf 'recap: %s — the task list, the rulings and open decisions, the step file and the tick\n' "$RS_RECAP_REL"

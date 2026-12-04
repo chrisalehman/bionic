@@ -52,8 +52,7 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone.
-#   §USES       an ask a standing approval answers appends one use line naming the approval and its date, and the situation
-#               report's list and the release card print the approval with those uses.
+#   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -1006,7 +1005,7 @@ expect_match "F2-1 freshness by a checksum of the file, never folding forward, r
   "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
 
 section "USES"
-# fails-when: an answered ask appends no use line, or the report's list or the card prints an approval without its uses.
+# fails-when: a use line is not logged, or a list drops its uses.
 printf 'run/v1|ev=approval|key=standing.1|by=Dana|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$AD/run.log"
 seal_fixture "$AP" "$AD/run.log"
 ao $((T0 + 700)) owed_open approve:deploy-web "t" "poker: r"
