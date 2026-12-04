@@ -802,10 +802,6 @@ poker_verb_publish() {
   publish_account
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
-  # A request already open for the working branch against the integration branch that the log does not hold (a person
-  # opened it by hand) is the run's request: the head was pushed to it above and it is recorded below, so none is opened.
-  # The host is asked only after the push, as the create is; a host that cannot answer leaves it unknown and the create
-  # says why.
   if [ -z "$pr_url" ]; then
     pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
     case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
