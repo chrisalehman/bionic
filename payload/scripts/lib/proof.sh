@@ -1452,7 +1452,7 @@ _proof_own_pre() {  # <log> <line> -> _PROOF_OWN (the appender's own), `<id> <ke
   local f m
   _PROOF_OWN=""
   # A finding, an inherited proof or a non-ASCII line is left to be folded again.
-  case "$2" in "run/v1|ev=finding|"*|"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
+  case $'\n'"$2" in *$'\n'"run/v1|ev=finding|"*|*$'\n'"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
   _proof_held_dir || return 0
   for f in "$_PROOF_HELD_DIR"/deps-*; do
     f="${f##*/deps-}"

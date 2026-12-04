@@ -92,7 +92,7 @@ kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged 
 }
 kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
 kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
-KD_ADD='s/ room "$/ room probe "/'
+KD_ADD='/^LOG_TYPES=.* "$/s/ "$/ probe "/'
 expect_eq "(k0-pre) the judge's own lib/log.sh declares no probe, and the edit declares it in the judged tree" "0 1" \
   "$(/usr/bin/grep -c ' probe ' "$REPO/payload/scripts/lib/log.sh") $(sed "$KD_ADD" "$REPO/payload/scripts/lib/log.sh" | /usr/bin/grep -c '^LOG_TYPES=.* probe "$')"
 K1="$(kd_tree k1 "$KD_ADD" 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K1"
@@ -110,8 +110,8 @@ expect_eq "(k3-pre) the judged table holds the planted line" "1" "$(/usr/bin/gre
 expect_eq "(k3) a LOG_TYPES line outside the grammar refuses the judgment: exit 2, one stderr line naming the file, no counts" \
   "2|1|yes|" "$KD_RC|$(printf '%s\n' "$KD_ERR" | wc -l | tr -d ' ')|$(case "$KD_ERR" in (*"$K3/payload/scripts/lib/log.sh"*) echo yes ;; esac)|$KD_OUT"
 KD_RCS=""
-for KD_P in 's/ room "$/ room Probe "/' 's/ room "$/ room probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
-  's/^LOG_TYPES=/  LOG_TYPES=/' 's/ room "$/ room " # kinds/' '/^LOG_TYPES=/d' '$a\
+for KD_P in '/^LOG_TYPES=.* "$/s/ "$/ Probe "/' '/^LOG_TYPES=.* "$/s/ "$/ probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
+  's/^LOG_TYPES=/  LOG_TYPES=/' '/^LOG_TYPES=.* "$/s/ "$/ " # kinds/' '/^LOG_TYPES=/d' '$a\
 read -r LOG_TYPES < x'; do
   kd_run "$(kd_tree k4 "$KD_P" 'probe_note() {' '  log_append probe what=x' '}')"; KD_RCS="$KD_RCS $KD_RC"
 done
@@ -215,7 +215,7 @@ expect_eq "(g1) asked before the first start and again as n1 ended, it starts ex
 touch "$LL_SIG"/g-n[1-7].go
 ll_wait_file "$WORLD_ROOT/g.out.rc" 600 || ll_kill_bg "$G_BG"; KG="$(ll_last_cand "$RG" T1)"
 expect_eq "(g2) the row lands on its seven suites: exit 0, the branch at its candidate" "0 $KG" "$(cat "$WORLD_ROOT/g.out.rc" 2>/dev/null) $(ll_head "$RG")"
-expect_false "(g3) x, which no brief names, never ran, though the project declares it its floor" wait_for 2 grep -q '^start x$' "$LL_SIG/g.log"
+expect_false "(g3) x, which no brief names, never ran, though the project declares it its floor (read once the landing has ended)" grep -q '^start x$' "$LL_SIG/g.log"
 ( cd "$RG" && bash tests/x.test.sh >/dev/null )
 expect_true "(g3) …while x run by hand logs its start (the control)" grep -q '^start x$' "$LL_SIG/g.log"
 ( unset LINE_WIDTH; _line_verdict_put "$(ll_plan "$RG")" T9 "$KG" z.test.sh absent - >/dev/null )
@@ -365,7 +365,6 @@ ll_verb_bg "$RW" T1 "$WORLD_ROOT/s-T1.out"
 ll_wait_lines "$LL_SIG/s-T1.runs" 1
 ll_verb_bg "$RW" T2 "$WORLD_ROOT/s-T2.out"
 expect_true "(w1-pre) T2 is queued while T1's run holds" ll_wait_ready "$RW" T2
-expect_false "(w1) T2 has no candidate in the 2 s while T1's run is open" wait_for 2 ll_has_cand "$RW" T2
 SW_KEY="$(ll_open_landing)"
 expect_eq "(w1) T1's run is the one open landing run, tagged with T1's landing key" "a.test.sh|T1" \
   "$(for f in "$BIONIC_GATE_DIR"/requests/*; do
@@ -380,6 +379,8 @@ expect_eq "(w2) both publish" "0 0" "$(cat "$WORLD_ROOT/s-T1.out.rc" 2>/dev/null
 expect_eq "(w2) …in order, T2's run on its candidate, built on the commit T1 published: one run each" \
   "T1 T2 1 1 $(ll_nth_cand "$RW" T2) $(ll_nth_cand "$RW" T1)" \
   "$(ll_ev "$RW" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ')$(ll_lines "$LL_SIG/s-T1.runs") $(ll_lines "$LL_SIG/s-T2.runs") $(head -1 "$LL_SIG/s-T2.runs" 2>/dev/null) $(git -C "$RW" rev-parse "$(ll_nth_cand "$RW" T2)^1")"
+expect_eq "(w1) T2 has no candidate while T1's run is open: its first candidate stands after T1's published event in the ledger" "yes" \
+  "$(ll_all "$RW" | awk '/^run\/v1[|]ev=published[|]/ && /[|]row=T1[|]/ && !p { p = NR } /^run\/v1[|]ev=candidate[|]/ && /[|]row=T2[|]/ && !c { c = NR } END { print (p && c && c > p) ? "yes" : "no" }')"
 expect_eq "(w2) …both carried by the one drainer the first ready started" "yes|carry T1 carry T2" \
   "$([ -n "$SW_D" ] && [ "$SW_D" = "$(ll_drainer "$RW")" ] && echo yes)|$(grep '^carry ' "$(ll_drain_log "$RW")" | cut -d' ' -f1-2 | tr '\n' ' ' | sed 's/ $//')"
 

@@ -780,7 +780,7 @@ expect_eq "(id4) a write that names its path with :? passes, exit 0" "rc=0" "$(i
 expect_eq "(id5) a git -C line that writes no identity passes" "rc=0" "$(idl tests/other.test.sh)"
 
 section "§CLOCK: a fixed pause and a poll's timeout as its answer are refused"
-# fails-when: a pause is seen only at a line's start (c1), a loop, holder or quoted text is read as one (c2, c3), clause 2 is dropped (c4), a bare marker passes (c5).
+# fails-when: a pause is seen only at a line's start (c1), a loop, holder or quoted text is read as one (c2, c3), clause 2 is dropped (c4), a bare marker passes (c5), a suite at the head keeps a clock wait nothing names (c6).
 CKR="$TMP/clock"; mkdir -p "$CKR/tests/lib"
 ck() { printf '%s\n' "$1" > "$CKR/tests/lib/c.sh"; bash "$REPO/tests/lib/lint.sh" "$CKR" tests/lib/c.sh | awk '$1 == "CLOCK" { sub(/.*:/, "", $2); printf "%s ", $2 }'; }
 expect_eq "(c1) a pause is refused anywhere on a line, and in a for" "1 2 3 " \
@@ -809,5 +809,13 @@ expect_eq "(c5) a marker with a reason passes, a bare one not" "3 4 " \
 ! wait_for 2 true # clock-wait: still up
 sleep 2 # clock-wait:
 ! wait_for 2 true # clock-wait:')"
+
+# (c6) the rule over every suite at the tree's head: tests/*.sh as git lists them, run through the same lint the cases above prove.
+CK_FILES="$(cd "$REPO" && git ls-files 'tests/*.sh')"
+CK_OUT="$(printf '%s\n' "$CK_FILES" | bash "$REPO/tests/lib/lint.sh" "$REPO" 2>&1)"; CK_RC=$?
+expect_eq "(c6-pre) the lint read the suites (this one and a shared setup among them) and ran: no exit 2" "yes 1or0" \
+  "$(printf '%s\n' "$CK_FILES" | awk '$0 == "tests/spawn-worktree.test.sh" { a = 1 } $0 == "tests/session-poker.prelude.sh" { b = 1 } END { printf "%s ", (a && b) ? "yes" : "no" }')$([ "$CK_RC" -le 1 ] && echo 1or0)"
+expect_eq "(c6) no suite at the head waits on a clock: no CLOCK line over the whole tree" "" \
+  "$(printf '%s\n' "$CK_OUT" | awk '$1 == "CLOCK"')"
 
 finish

@@ -241,7 +241,7 @@ run_gate() {  # <gate path> <payload json>
   done
   if kill -0 "$pid" 2>/dev/null; then
     kill -9 "$pid" 2>/dev/null
-    RC=124
+    RC=124 # clock-wait: the bound is the watchdog on a gate that must return, not a wait for an event
   else
     wait "$pid"; RC=$?
   fi

@@ -2428,7 +2428,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
     printf '\nPreview only: nothing is recorded, and reply cannot act on it.\n'
   elif [ "$RL_N" -gt 0 ]; then
     printf '\n'
-    _card_hang 0 "Reply \"all recommended\", \"all default\", or by number, as \"1 $RL_REPLY, rest default\"."
+    _card_hang 0 "Reply \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 $RL_REPLY, rest default\"."
   fi
 }
 
