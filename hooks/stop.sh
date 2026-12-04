@@ -95,7 +95,6 @@ case "$EVENT" in
   SubagentStop) stop_start_end; stop_agent_armed || exit 0 ;;
 esac
 
-# THE DEADLINE (lib/stop.sh stop_late).
 stop_late_arm
 # One fold for the whole turn end.
 if bionic_need proof.sh proof_hold_begin && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi
@@ -119,5 +118,4 @@ else
   _st_rc=$?
 fi
 bionic_deadline_disarm
-stop_judged
 exit $_st_rc
