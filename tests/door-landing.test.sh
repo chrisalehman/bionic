@@ -328,6 +328,39 @@ expect_eq "(v3) CONTROL the release row whose every path is in the set lands by 
 expect_contains "(v3b) CONTROL …and its landing reads the cover over its candidate as release" \
   "COVER T2 $(dl_head "$DV") release" "$DOOR_OUT"
 
+section "§COVER-RANGE: a passing check at a later head covers every release commit since the last review"
+
+# dl_range_cover <root> <from> <head> -> `<commit> <basis>` per commit past <from>, as the reviews' cover reads them.
+dl_range_cover() {
+  door_run "$1" bash -c '. "$1/roots.sh" && . "$1/proof.sh" && facts_cover "$2" "$3" "$4"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL" "$2" "$3"
+}
+# dl_range_commit <root> <text> -> a commit on the working branch changing CHANGELOG.md and plugin.json, both in the
+# release set; plugin.json keeps it from reading as prose.
+dl_range_commit() {
+  local pj="$1/payload/.claude-plugin/plugin.json"
+  printf '%s\n' "$2" >> "$1/CHANGELOG.md" && jq --arg t "$2" '.rangeNote = $t' "$pj" > "$pj.new" && mv "$pj.new" "$pj" \
+    && git -C "$1" add CHANGELOG.md payload/.claude-plugin/plugin.json && git -C "$1" commit --quiet -m "$2"
+}
+dl_cover_world cover-range
+DR_FROM="$(dl_head "$DV")"
+_door_inside "$DV" && dl_range_commit "$DV" "the documentation landing" && DR_DOC="$(dl_head "$DV")"
+dl_range_commit "$DV" "a commit made after it" && DR_LATE="$(dl_head "$DV")"
+dl_range_cover "$DV" "$DR_FROM" "$DR_LATE"
+expect_eq "(rg0) precondition: two release-set commits past the last review and no check recorded: each owes" \
+  "cover $DR_DOC owes cover $DR_LATE owes" "$(printf '%s\n' "$DOOR_OUT" | paste -sd' ' -)"
+door_run "$DV" bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_event "$2" kind=check "head=$3" evidence=record/wave-x/release-check.log' \
+  _ "$DL_LIBDIR" "$DV/$DOOR_PLAN_REL" "$DR_LATE"
+dl_range_cover "$DV" "$DR_FROM" "$DR_LATE"
+expect_eq "(rg1) a passing check at the later head: the documentation landing before it holds the cover as release, so does the head" \
+  "0 cover $DR_DOC release cover $DR_LATE release" "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | paste -sd' ' -)"
+dl_range_cover "$DV" "$DR_DOC" "$DR_LATE"
+expect_eq "(rg2) CONTROL a range that starts at the documentation landing holds the later commit alone, as release" \
+  "0 cover $DR_LATE release" "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | paste -sd' ' -)"
+dl_range_commit "$DV" "a commit past the check"; DR_PAST="$(dl_head "$DV")"
+dl_range_cover "$DV" "$DR_FROM" "$DR_PAST"
+expect_eq "(rg3) a release commit past the check, which no check judged, still owes (exit 1) beside the two it stands for" \
+  "1 cover $DR_DOC release cover $DR_LATE release cover $DR_PAST owes" "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | paste -sd' ' -)"
+
 section "§RATIO: a landing that grows the tests past their ceiling is refused at the door; one inside it lands beside it"
 
 # dl_counts <check output> -> `<tests> <ceiling>` from the check's test-size line; nothing when it has none.
