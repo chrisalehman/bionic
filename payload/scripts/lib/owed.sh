@@ -177,10 +177,11 @@ owed_approved_keep() {
 }
 
 # owed_plan_rows <plan> -> `<id> TAB added|changed|dropped` per `## Tasks` row unlike the approved text's of its id:
-# the plan's in its order, then the dropped in the approved order; rc 1 when no approved text stands.
+# the plan's in its order, then the dropped in the approved order; rc 1 until the plan's approval stands.
 owed_plan_rows() {
   local a
-  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows || return 1
+  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows && bionic_need proof.sh proof_approved \
+    && proof_approved "$1" step3 || return 1
   { plan_read_rows "$a" Tasks 2>/dev/null; printf '\034\n'; plan_read_rows "$1" Tasks 2>/dev/null; } | awk -F'\t' '
     $0 == "\034" { now = 1; next }
     { id = ""; for (i = 1; i <= NF; i++) if (index($i, "id=") == 1) id = substr($i, 4) }

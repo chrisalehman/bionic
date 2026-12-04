@@ -2847,7 +2847,8 @@ PROOF_LATER
 
 # A reading is covered to its head and extended by each later first-parent commit whose basis holds:
 #   prose        every path it touched is on the prose list (lib/prose.sh `prose_path`); a commit touching nothing too
-#   release      every path is in the release set, its check passes and its readers are green (`_proof_release_proved`)
+#   release      every path is in the release set and a passing check stands for it: one at its head or at a later
+#                commit that holds it (`_proof_release_proved`, `_facts_checked`), its readers green
 #   born-review  the landing of a row born of a registered reading's record (` born: review … of=<record>#<n>`, or a
 #                `proof_fixed` landing): it holds on every question's chain
 #   born-floor   the landing of a row whose line carries ` born: floor …`
@@ -2912,12 +2913,24 @@ _facts_born_made() {
     }'
 }
 
-# _facts_basis <commit> <prose> <born landings> [<question>] [<release>] [<release heads>] -> `cover <commit> <basis>`;
-# 1 when it owes.
+# _facts_checked <tree> <commit> <check heads> -> 0 when a head on the list is <commit> or descends from it: the check
+# judged the range up to that head, which holds <commit>.
+_facts_checked() {
+  local h
+  while IFS= read -r h; do
+    [ -z "$h" ] || ! git -C "$1" merge-base --is-ancestor "$2" "$h" 2>/dev/null || return 0
+  done <<PROOF_CHECKED
+${3:-}
+PROOF_CHECKED
+  return 1
+}
+
+# _facts_basis <commit> <prose> <born landings> [<question>] [<release>] -> `cover <commit> <basis>`, <release> 1 when
+# every path is in the release set and a check stands for the commit; 1 when it owes.
 _facts_basis() {
   local c="$1" b=owes k w qs
   if [ "$2" != 0 ]; then b=prose
-  elif [ "${5:-0}" = 1 ] && case $'\n'"${6:-}"$'\n' in *$'\n'"$c"$'\n'*) true ;; *) false ;; esac; then b=release
+  elif [ "${5:-0}" = 1 ]; then b=release
   elif [ -n "${3:-}" ]; then
     while IFS='	' read -r k w qs; do
       [ "${#k}" -ge 7 ] && [ "${c#"$k"}" != "$c" ] || continue
@@ -2944,7 +2957,8 @@ _facts_walk() {
   git -C "$tree" merge-base --is-ancestor "$lh" "$hh" 2>/dev/null || return 1
   _proof_path_walk "$tree" "$lh" "$hh" || return 1
   while IFS='	' read -r k c prose rel; do
-    [ -z "$c" ] || _facts_basis "$c" "$prose" "$born" "$q" "$rel" "$chk" || rc=1
+    [ "$rel" != 1 ] || _facts_checked "$tree" "$c" "$chk" || rel=0
+    [ -z "$c" ] || _facts_basis "$c" "$prose" "$born" "$q" "$rel" || rc=1
   done <<PROOF_DOCS_FILES
 $_PROOF_WALK
 PROOF_DOCS_FILES

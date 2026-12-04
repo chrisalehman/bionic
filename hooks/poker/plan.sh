@@ -1547,31 +1547,22 @@ BRF_EOF
   }
 
   # rr_rows <plan> <current> [head] -> `<AC>\037<tier>\037<status>\037<auditor>\037<ruled 1|0|owed:<step>>\037<person>\037<reason>`
-  # per criterion, in the reader's order. Unruled exactly when the gate at 8 asks something of the row (walls.sh's
-  # matrix functions, asked in a subshell), so the card and the gate cannot differ. A row the gate defers at <current>
-  # is `owed:<step>`. The person's part: `confirmed` for a `T4` row holding an attributed confirmation, `awaits` for
-  # one a confirmation would rule, else `-`. The reason is empty. Exit 2 when walls.sh or the facts cannot be read.
+  # per criterion, in the reader's order. Unruled exactly when the gate settles `row:<AC>` (RR_SETTLE). A row
+  # deferred at <current> is `owed:<step>`. The person's part: `confirmed`, `awaits` or `-`. The reason is empty.
+  # Exit 2 when walls.sh or the facts cannot be read.
   rr_rows() {
     [ -f "$BIONIC_LIB/walls.sh" ] || return 2
-    ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_unruled_held >/dev/null 2>&1 \
-        && declare -F matrix_row_awaits >/dev/null 2>&1 && declare -F matrix_row_deferred >/dev/null 2>&1 || exit 2
-      # The criteria load once, every owing step and openness read in one pass, and the gate's walk at 8 asks of what
-      # is loaded, so the subshell and the loop read the same rows.
+    ( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && declare -F matrix_row_awaits >/dev/null 2>&1 \
+        && declare -F matrix_row_deferred >/dev/null 2>&1 || exit 2
       PLAN="$1"
-      # shellcheck disable=SC2034  # RIGOR is read by walls.sh matrix_auditor_required inside matrix_unruled_held
-      RIGOR="$(plan_frontmatter_get "$PLAN" rigor)"
       matrix_load "$PLAN" "${3:-}" || exit 2
       matrix_owing_load "$PLAN" >/dev/null 2>&1
-      unruled="$(matrix_unruled_held "$PLAN" 8)" || exit 2
       while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
         [ -n "$ac" ] || continue
-        ruled=1; case $'\n'"$unruled"$'\n' in *$'\n'"$ac"$'\n'*) ruled=0 ;; esac
-        ! matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver" || ruled=0
+        ruled=1; case $'\n'"$RR_SETTLE"$'\n' in *$'\n'"row:$ac"$'\n'*) ruled=0 ;; esac
         person=-
-        if [ "$tier" = T4 ]; then
-          if user_confirmed_attributed "$conf"; then person=confirmed
-          elif matrix_row_ruled "$tier" "$status" "$aud" "you 1970-01-01 confirmed" "$waiver"; then person=awaits; fi
-        fi
+        if [ "$tier" = T4 ] && user_confirmed_attributed "$conf"; then person=confirmed
+        elif matrix_row_awaits "$tier" "$status" "$aud" "$conf" "$waiver"; then person=awaits; fi
         _matrix_owing "$PLAN" "$ac"; owe="$_MO_STEP"
         ! matrix_row_deferred "$PLAN" "$owe" "$2" "$status" "$_MO_OPEN" || ruled="owed:$owe"
         aud="$(placeholder_cell "$aud")"
@@ -1668,7 +1659,8 @@ RR_MATRIX
   }
 
   # rr_before -> a `before <label> <rc|-> <head|->` fact per check owed before the card, from its newest run at the
-  # card's head or past it: the release check from the last release, never a moved judge (its log's `base=`); each
+  # card's head or past it: the release check whose log's `base=` is the judge it ran from (RR_RB), passed as
+  # `proof_check_passes` reads its head; each
   # planned whole run (`units_whole_runs`), a run line answering it; each declared name (`plan_before_card`), a run
   # line whose log booked.sh named `<agent>-<name>[-<n>].log`.
   rr_before() {  # <the run's facts>
@@ -1688,6 +1680,8 @@ RR_MATRIX
         [ "$(sed -n 's/^base=\([0-9a-f]*\).*/\1/p' "$ev" 2>/dev/null)" = "$RR_RB" ] || continue
         h="$w"; rc="$(sed -n 's/^head=[0-9a-f]* rc=\([0-9]*\)$/\1/p' "$ev" 2>/dev/null | head -1)"
       done <<< "$runs"
+      if [ -n "$h" ] && /usr/bin/grep -qx "$(git -C "$PV_REPO" rev-parse -q --verify "$h^{commit}")" <<< "$(proof_check_passes "$PV_PLAN" "$PV_REPO")"; then rc=0
+      elif [ "${rc:-0}" = 0 ]; then rc=""; fi
       rr_fact before "release check over ${RR_RB:0:8}..$RR_H8" "${rc:-?}" "${h:--}"
     fi
     { units_whole_runs "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF { print "row\t" $1 "\t" $1 ", a planned " ($3 == "point" ? "point" : "whole") " run" }'
@@ -1730,6 +1724,7 @@ RR_MATRIX
     [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
       k = ev() == "published" ? "landing" : line_kv("what"); d = ev() == "published" ? line_kv("row") : line_kv("act")
       printf "hand\t%s\t%s\t%s\n", k, line_kv("why"), d }'
+    [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
@@ -1902,7 +1897,8 @@ RR_ROWS_EOF
       [ "$RR_ACR" -eq 0 ] || line="${line:+$line, }$RR_ACR not run"
       [ "$RR_ACC" -eq 0 ] || line="${line:+$line, }$RR_ACC owed by the close"
       [ "$RR_ACL" -eq 0 ] || line="${line:+$line, }$RR_ACL owed at a later step"
-      if [ -z "$RR_MISS" ]; then RR_TACC="✅"; else RR_TACC="✖️"; fi
+      # An early card holds only the settles the gate gave before it stopped, so its rows are not the gate's whole answer.
+      if [ -n "$RR_EARLY" ]; then RR_TACC="❔"; elif [ -z "$RR_MISS" ]; then RR_TACC="✅"; else RR_TACC="✖️"; fi
       RR_TACC="$RR_TACC acceptance — $RR_ACP of $(english_plural "$RR_ACT" criterion criteria) proved${line:+; $line}"
     fi
 
@@ -2134,6 +2130,7 @@ RR_AGAINST_EOF
     # Each act the so-far line counts, from the one question that counts them, and the plan's rows against its text as
     # approved (lib/owed.sh `owed_plan_rows`), none when no approved text is kept.
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
+    poker_fold_ask RR_OVER "$RR_AGAIN" "$PV_PLAN" _reader_of overrun
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
 
     # The cap on tests and the copies, quoted from the newest check proof's log (`sitrep_check_log`); a check at an
@@ -2149,7 +2146,7 @@ RR_AGAINST_EOF
     line="$(config_value "$PV_REPO" release-check "" 2>/dev/null)"
     # A judge set by the person's word (RB_WORD) is named on the Tests line, with whose word it was.
     if [ -n "$line" ] && release_base "$PV_PLAN" "$PV_REPO" "$RR_HEAD"; then
-      RR_RB="$RB_RELEASE"
+      RR_RB="$RB_BASE"
       RR_CHG="$(_wt_check_judge "$PV_REPO" "$RB_BASE" "$RR_HEAD")" || RR_CHG=""
       [ -z "$RR_TR" ] || [ -z "$RB_WORD" ] || RR_TR="$RR_TR · judged by ${RB_BASE:0:8}, set by $RB_WORD"
     fi
