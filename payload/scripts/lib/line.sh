@@ -263,6 +263,7 @@ line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, els
   # Counted, so the ceiling on a command's reads of the log holds.
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log line_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
+  [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes line_lines "$LOG_READ"
   cat "$LOG_READ"
 }
 line_held() {  # <run log> -> 0 when the log stands
