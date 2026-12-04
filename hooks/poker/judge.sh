@@ -142,9 +142,10 @@ cur7_judge() {
     die "REFUSED — current: 8 is admitted only when every matrix row is ruled, and the matrix check (walls.sh matrix_unruled) cannot be loaded from $BIONIC_LIB or the run's facts could not be read; the plan is unchanged."
     exit 2
   fi
-  # Who is awaited changes the line's words only, never the verdict.
+  # A row awaiting its person is unruled at any rigor: the commit gate asks its confirmation from 8.
   PV_AWAIT8=""
-  [ -z "$unruled" ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
+  [ "$step" != 8 ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
+  unruled="$(printf '%s\n%s\n' "$unruled" "$PV_AWAIT8" | awk 'NF && !s[$0]++')"
   out="$(facts_state "$PV_PLAN" "$PV_HEAD8" 2>"$PV_NEW.judge")"; rc=$?
   err="$(cat "$PV_NEW.judge" 2>/dev/null)"; rm -f "$PV_NEW.judge"
   # Under `--check` the ledger functions do nothing, so the check prints the advance's words and writes no ledger.
