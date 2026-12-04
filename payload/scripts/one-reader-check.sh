@@ -24,8 +24,9 @@
 # Exit 1 when a count REFUSING names is above nought, with one stderr line per finding of it,
 # `one-reader-check: refused — <kind> <file>:<line>` (a shared type with its writers, a kept entry by the entry);
 # a count off that list refuses nothing, and tests/lib/lint.sh reads the same refusals. Exit 2 when <root> holds
-# no hooks/ and payload/scripts/; else 0. A comment line, or the comment a function line ends on, is never a parse,
-# a write or a refusal; the loader's BEGIN marker is the one comment read, and a name is read in a comment as in code.
+# no hooks/ and payload/scripts/, or no kind table it can read; else 0. A comment line, or the comment a function
+# line ends on, is never a parse, a write or a refusal; the loader's BEGIN marker is the one comment read, and a
+# name is read in a comment as in code.
 #
 # THE DEFINITIONS, each a property of one line. A line's COMMAND, for an operand or a pattern, is the text from the
 # last `|`, `;` or `&` before it, or from the `$(` or `<(` it sits in, quotes kept whole.
@@ -129,9 +130,27 @@ if [ -z "$loaded_members" ]; then
   printf 'one-reader-check: %s/lib/walls.sh names no loaded set\n' "$_orc_dir" >&2
   exit 2
 fi
-# The ruled types are the log's closed list, asked of the appender beside this script as the loaded set is.
-ruled_types="$( . "$_orc_dir/lib/log.sh" >/dev/null 2>&1 && printf '%s' "${LOG_TYPES:-}")"
-case "$ruled_types" in *[a-z]*) ;; *) printf 'one-reader-check: %s/lib/log.sh names no event type\n' "$_orc_dir" >&2; exit 2 ;; esac
+# The ruled kinds: <root>'s own lib/log.sh table, read as text, never run.
+log_table="$root/payload/scripts/lib/log.sh"
+[ -f "$log_table" ] || { printf 'one-reader-check: %s is no file, so no event type is declared\n' "$log_table" >&2; exit 2; }
+ruled_types="$(LC_ALL=C awk -v f="$log_table" '
+  /^[ \t]*#/ { next }
+  /^LOG_TYPES="([$][{]LOG_TYPES[}])?[ a-z]*"$/ {
+    v = $0; sub(/^LOG_TYPES="/, "", v); sub(/"$/, "", v)
+    if (!sub(/^[$][{]LOG_TYPES[}]/, "", v)) set = ""
+    set = set " " v; n++; next
+  }
+  { s = $0; gsub(/[$][{]LOG_TYPES(:?-[^}]*)?[}]|[$]LOG_TYPES([^A-Za-z0-9_]|$)/, " ", s) }
+  s ~ /(^|[^A-Za-z0-9_])LOG_TYPES([^A-Za-z0-9_]|$)/ {
+    printf "one-reader-check: %s:%d names LOG_TYPES outside its two shapes, so no event type is declared\n", f, FNR > "/dev/stderr"
+    bad = 1; exit 2
+  }
+  END {
+    if (bad) exit 2
+    gsub(/^ +| +$/, "", set); gsub(/ +/, " ", set)
+    if (!n || set == "") { printf "one-reader-check: %s names no event type\n", f > "/dev/stderr"; exit 2 }
+    print set
+  }' "$log_table")" || exit 2
 cd "$root" || exit 2
 
 hook_files="$(/usr/bin/grep -o -E 'hooks/[A-Za-z0-9_.-]+\.sh' hooks/hooks.json 2>/dev/null | LC_ALL=C sort -u | tr '\n' ' ')"

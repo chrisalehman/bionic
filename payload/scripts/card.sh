@@ -14,7 +14,7 @@
 #     bash card.sh <requirement|decision|ownership|test-design|task>  < rows.tsv
 #     bash card.sh <step0|step1|step2|step3> <artifact> (the whole card; no stdin)
 #     bash card.sh rigor <word>                         (a rigor level, printed with its meaning)
-#     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines; with no rigor, the version line and that the triple is not yet declared)
+#     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines)
 #     bash card.sh regression <scale> [<plan>]          (the regression line the Step-0 card prints)
 #     bash card.sh inherited <requirements file>       (the inherited deferrals, tagged; close-out's)
 #     bash card.sh inherited-debt <requirements file>  (its open debt: lines, which inherited withholds; close-out's)
@@ -929,12 +929,12 @@ _card_runs_or_refuse() {  # <plan path> — returns when it holds, else exits 64
   exit 64
 }
 
-# Each planned whole run: its title, step, the rows it covers and its size; then their count and the unplanned budget.
+# Each planned whole run, their count, and the unplanned budget with its rule.
 _card_whole_runs() {  # <plan path>
   local runs id n b
   runs="$(units_whole_runs "$1")"
-  [ -n "$runs" ] || [ "$(plan_regression "$1")" = yes ] || return 0
   b="$(plan_frontmatter_get "$1" unplanned-runs)"
+  [ -n "$runs" ] || [ -n "$b" ] || [ "$(plan_regression "$1")" = yes ] || return 0
   printf '\n  Whole runs\n'
   while IFS=$'\t' read -r id _; do
     [ -n "$id" ] || continue
@@ -944,7 +944,8 @@ _card_whole_runs() {  # <plan path>
     }
   done <<< "$runs"
   n="$(printf '%s' "$runs" | awk 'END { print NR }')"
-  printf '    %s planned whole run%s · unplanned budget %s\n' "$n" "$([ "$n" = 1 ] || echo s)" "${b:-1}"
+  set -- $(_card_budget "$1" runs)
+  printf '    %s planned whole run%s · unplanned budget %s%s\n' "$n" "$([ "$n" = 1 ] || echo s)" "${b:-1}" "$(_card_rule "${2:-}")"
 }
 
 _card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
@@ -969,7 +970,7 @@ _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word t
 
 # ── Per-batch width against the rung: a batch is the rows at one depth of `units_edges`; its count is
 # `fill_ready_set`'s, asked of a copy of the plan with the earlier batches landed. No width it cannot compute.
-CARD_UROWS=""; CARD_UROWS_OF=""
+CARD_UROWS=""; CARD_UROWS_OF=""; CARD_BUDGETS=""
 _card_units_rows() {  # <plan> -> sets CARD_UROWS to its `units_rows` answer; 1 when it has no table
   if [ "$CARD_UROWS_OF" != "${1:-}" ]; then
     CARD_UROWS_OF="${1:-}"; CARD_UROWS="$(units_rows "${1:-}" 2>/dev/null)" || CARD_UROWS=""
@@ -1728,6 +1729,8 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
+  set -- "$1" "$2" $(_card_budget "$2" bar)
+  printf '    suite bar %s s%s\n' "${3:-?}" "$(_card_rule "${4:-}")"
   _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
@@ -1740,37 +1743,55 @@ _card_num() {  # <n> -> CARD_NUM: n with a comma before each group of three digi
   while [ "${#n}" -gt 3 ]; do o=",${n: -3}$o"; n="${n%???}"; done
   CARD_NUM="$n$o"
 }
-# The size tags of the task cells on stdin, one a line: ` <kind->adds: <n>` and ` <kind->removes: <n>`, the code's
-# with no kind, the tests' `tests-` and the workshop's `tools-`.
-_card_size_sum() {  # <kind- or nothing> -> `<adds> <removes> <rows stating one> <rows>`
-  LC_ALL=C awk -v p="$1" '
-    function tag(s, w) { if (!match(" " s, "[[:space:]]" p w ":[[:space:]]*[0-9][0-9,]*")) return -1
-      s = substr(" " s, RSTART, RLENGTH); sub(/^.*:[[:space:]]*/, "", s); gsub(/,/, "", s); return s + 0 }
-    { x = tag($0, "adds"); y = tag($0, "removes"); a += (x > 0) * x; r += (y > 0) * y; k += (x >= 0 || y >= 0); m++ }
-    END { print a + 0, r + 0, k + 0, m + 0 }'
+_card_rule() {  # <allowance> -> ` · <the rule>`
+  case "$1" in
+    '') ;;
+    -) printf ' · no rule: none lands' ;;
+    0) printf ' · no overrun lands' ;;
+    *) _card_num "$1"; printf ' · over by up to %s lands, listed' "$CARD_NUM" ;;
+  esac
 }
-# One line a kind, its tags summed; the code's against the room.
+_card_budget() {  # <plan> <budget> -> `<amount> <allowance>`
+  [ -n "$CARD_BUDGETS" ] || CARD_BUDGETS="$(plan_budgets "$1")"
+  printf '%s\n' "$CARD_BUDGETS" | awk -v b="$2" '$1 == b { print $2, $3; exit }'
+}
+_card_rules_or_refuse() {  # <plan path> — exits 64 naming each budget stated with no rule
+  local b n a st bad=""
+  CARD_BUDGETS="$(plan_budgets "$1")"
+  [ "$(printf '%s\n' "$CARD_BUDGETS" | awk 'NF == 4' | wc -l | tr -d ' ')" = "$(set -- $PLAN_BUDGETS; echo $#)" ] \
+    || { printf 'card.sh: step3 refused — the budgets of %s cannot be read\n' "$1" >&2; exit 1; }
+  while read -r b n a st; do
+    case "$a" in
+      '?') printf 'REFUSED — overrun-%s: reads %s; it takes a whole number, how far over the %s budget may land and be listed (0: none)\n' \
+        "$b" "$(plan_frontmatter_get "$1" "overrun-$b")" "$b" >&2; bad=1 ;;
+      -) [ "$st" = yes ] || continue
+        printf 'REFUSED — the plan states the %s budget and no rule for going over it: add the header line overrun-%s: <n>, how far over it may land and be listed (0: none)\n' \
+          "$b" "$b" >&2; bad=1 ;;
+    esac
+  done <<< "$CARD_BUDGETS"
+  [ -z "$bad" ] || exit 64
+}
+# One line a kind with its rule.
 _card_size() {  # <plan>
-  local room cells row k v a
+  local p="$1" room cells row k v a b
   cells="$(for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do _card_split "$row"; printf '%s\n' "${CARD_CELLS[6]:-}"; done)"
-  room="$(_card_size_room "$1")" || room=0
-  _card_num "${room%% *}"; room=" · room $CARD_NUM"
+  set -- $(_card_budget "$p" code)
+  _card_num "${1:-0}"; room=" · room $CARD_NUM"
   printf '\n  Size\n'
   for k in rows- tests- tools-; do
-    set -- $(printf '%s\n' "$cells" | _card_size_sum "${k#rows-}")
+    b="${k%-}"; [ "$b" != rows ] || b=code; a="$(_card_budget "$p" "$b")"
+    set -- $(printf '%s\n' "$cells" | plan_size_sum "${k#rows-}") ${a#* }
     v=$(($1 - $2)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
     _card_num "$1"; a="$CARD_NUM"; _card_num "$2"
-    printf '    %s +%s -%s · net %s%s · %s of %s rows state a size\n' "${k%-}" "$a" "$CARD_NUM" "$v" "$room" "$3" "$4"; room=""
+    printf '    %s +%s -%s · net %s%s · %s of %s rows state a size%s\n' "${k%-}" "$a" "$CARD_NUM" "$v" "$room" "$3" "$4" "$(_card_rule "$5")"; room=""
   done
+  set -- $(_card_budget "$p" comment)
+  printf '    comment · net 0%s\n' "$(_card_rule "$2")"
 }
-# The tests' and the workshop's nets a plan states, read when its Step 3 is approved; `0 0` when it is not. The plan
-# card sums the same tags, and tests/lib/release-check.sh holds each kind at the release's count plus its net above 0.
+# tests/lib/release-check.sh holds tests and tools at the release's count plus these nets above 0.
 _card_size_net() {  # <plan> -> `<tests net> <tools net>`
-  local cells t
-  _proof_reader_load && reader_q_approved "$1" step3 2>/dev/null && _card_units_rows "$1" || { echo "0 0"; return 0; }
-  cells="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' '$1 != "" { print $4 }')"
-  set -- $(printf '%s\n' "$cells" | _card_size_sum tests-); t=$(($1 - $2))
-  set -- $(printf '%s\n' "$cells" | _card_size_sum tools-); echo "$t $(($1 - $2))"
+  budget_text "$1" || { echo "0 0"; return 0; }
+  plan_budgets "$1" "$BUDGET_TEXT" | awk '$1 == "tests" { t = $2 } $1 == "tools" { w = $2 } END { print t + 0, w + 0 }'
 }
 
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
@@ -1916,15 +1937,6 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
     case "$s" in ''|*[!0-9]*) exit 1 ;; esac
     [ "$1" -lt "$s" ] )
-}
-
-# The room: the first number in the words of the latest size-room approval, then who gave them; 0 with none. The
-# card and tests/lib/release-check.sh both read it here, so they read one room.
-_card_size_room() {  # <plan> -> `<n> <who>`; 2 when the log cannot be read
-  proof_facts_at "$1" || return 2
-  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
-    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
-    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
 }
 
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
@@ -3013,8 +3025,9 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
 case "$1" in
-  size-room) _card_size_room "${2:-}"; exit ;;
+  size-room) plan_size_room "${2:-}"; exit ;;
   size-net) _card_size_net "${2:-}"; exit ;;
+  budget-rule) budget_rule "${2:-}" "${3:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0
@@ -3108,7 +3121,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; }
+    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

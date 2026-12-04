@@ -110,6 +110,7 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   [ -f "${1:-}" ] || return 2
   log="$(reader_log "$1")" || return 2
   LOG_READ="$log"; ! bionic_need log.sh log_mend || log_mend "$log"
+  [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes reader_events "$LOG_READ"
   [ ! -f "$LOG_READ" ] || cat "$LOG_READ"
 }
 
