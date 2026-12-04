@@ -2,7 +2,7 @@
 # tools/speed.sh — the timing protocol, on a run the generator writes
 #     bash tools/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
 #     bash tools/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
-#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
+#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced)
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
@@ -236,7 +236,7 @@ sp_count() {
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit>` and the ten programs started most.
+# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>`, then ten most started.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc
   shift 3
@@ -246,11 +246,12 @@ sp_traced() {
   tr="$c/out/count-$name.trace"
   # Each record opens with a mark no traced word holds, so a line cut by the other side of a pipeline is no record.
   mkdir -p "$c/plugins"
-  ( exec 9> "$tr"; sp_env "$c" env BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+  : > "$c/out/count-$name.bytes"
+  ( exec 9> "$tr"; sp_env "$c" env BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
       BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
       BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
       "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
-  LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" '
+  LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" '
     # a poll'"'"'s sleep is counted by the clock it waits on, not by the work, so it is no start here
     BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1; skip["sleep"] = 1 }
     {
@@ -264,9 +265,29 @@ sp_traced() {
         sub(/.*\//, "", p); c[p]++; t++
       }
     }
-    END { printf "starts=%d rc=%d\n", t, rc; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
+    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") lb += kv[3] }
+      printf "starts=%d rc=%d log_read=%d\n", t, rc, lb; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
   rm -f "$tr"
+}
+
+sp_parts() {
+  local rows="${1:-100}" cmds=("${@:4}") ln b d c o i x t0 t1
+  [ "${#cmds[@]}" -gt 0 ] || cmds=(tick card resume sitrep check stop wall)
+  b="${SPEED_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")}" && mkdir -p "$b" || sp_die "no folder $b"
+  for ln in "${2:-1500}" "${3:-11700}"; do
+    d="$b/l$ln"; ( SPEED_DIR="$d"; sp_build "$rows" "$ln" ) > "$b/build-$ln.log" 2>&1 || sp_die "the build at $ln lines failed"
+    for c in "${cmds[@]}"; do
+      o="$( ( SPEED_DIR="$d"; sp_count "$c"; sp_time "$c" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep -e '^starts=' -e '^median ')"
+      t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
+      awk -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v ld="$(sp_load1)" '
+        /^starts=/ { n = substr($1, 8); lr = substr($3, 10) }
+        /^median/ { for (i = 1; i <= NF; i++) if ($i ~ /^median=./) w = substr($i, 8) }
+        END { if (n == "" || lr == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300
+          printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d load1=%s\n", c, r, nl, n, m, n * m / 1000, w - n * m / 1000, w, lr, ld }' <<< "$o" \
+        || sp_die "$c at $ln lines gave no starts, log_read or wall: $o"
+    done
+  done
 }
 
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
@@ -274,5 +295,6 @@ case "${1:-}" in
   build) shift; sp_build "$@" ;;
   time) shift; sp_time "$@" ;;
   count) shift; sp_count "$@" ;;
-  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command>" >&2; exit 64 ;;
+  parts) shift; sp_parts "$@" ;;
+  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command> | parts [<rows> <short> <long> [<cmd>…]]" >&2; exit 64 ;;
 esac
