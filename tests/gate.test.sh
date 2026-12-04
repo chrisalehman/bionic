@@ -184,11 +184,8 @@ req_of() {
 }
 asked_by() { [ -n "$(req_of "$1")" ]; }
 lk() { field "$(req_of "$1")" looked; }
-# looked <name>... — rc 0 once each asker has ended or marked its look at the planted clock: it decided at that clock.
-looked() {
-  local n
-  for n in "$@"; do has "$n.rc" || [ "$(lk "$n")" = "$(sed -n 1p "$BIONIC_NOW_FILE")" ] || return 1; done
-}
+# looked <name>... — each asker ended, or decided at the planted clock.
+looked() { local n; for n in "$@"; do has "$n.rc" || [ "$(lk "$n")" = "$(cat "$BIONIC_NOW_FILE")" ] || return 1; done; }
 release() {
   touch "$D/$1.go"
   wait_for 20 has "$1.endrc"
@@ -524,14 +521,11 @@ printf -- '-\n' > "$D/ub"; expect_eq "RM.5 the same three, the busy reading unre
 
 section "§LONE — the limit holds with nothing admitted, and the order goes first when the load falls (AC-5.2, AC-5.4)"
 fresh lone; world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
-for a in w1:work w2:work l1:landing; do BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LL HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600; wait_for 20 asked_by "${a%:*}"; world_tick 5; done
-expect_true "LO.0 each ask decided at the planted 1015, or ended" wait_for 20 looked w1 w2 l1
-expect_eq "LO.1 three asks at load 16, nothing admitted: all wait (rc rc rc|asked asked asked|looked looked looked)" "none none none|1000 1005 1010|1015 1015 1015" "$(rc_of w1) $(rc_of w2) $(rc_of l1)|$(field "$(req_of w1)" asked) $(field "$(req_of w2)" asked) $(field "$(req_of l1)" asked)|$(lk w1) $(lk w2) $(lk l1)"
-printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc
-expect_true "LO.2a both work asks decided at 1016, after the load fell, or ended" wait_for 20 looked w1 w2
-expect_eq "LO.2 the load falls to 1.0: the landing is admitted before the older work asks (l1|w1|w2|looked looked)" "0|none|none|1016 1016" "$(rc_of l1)|$(rc_of w1)|$(rc_of w2)|$(lk w1) $(lk w2)"
-release l1; wait_for 20 has w1.rc; world_tick 1
-expect_true "LO.3a the newer work ask decided at 1017, after w1 was admitted, or ended" wait_for 20 looked w2
+for a in w1:work w2:work l1:landing; do BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LL HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600; wait_for 20 asked_by "${a%:*}"; world_tick 5; done; wait_for 20 looked w1 w2 l1
+expect_eq "LO.1 three asks at load 16, nothing admitted: all wait (rc rc rc|asked asked asked|looked)" "none none none|1000 1005 1010|1015 1015 1015" "$(rc_of w1) $(rc_of w2) $(rc_of l1)|$(field "$(req_of w1)" asked) $(field "$(req_of w2)" asked) $(field "$(req_of l1)" asked)|$(lk w1) $(lk w2) $(lk l1)"
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked w1 w2
+expect_eq "LO.2 the load falls to 1.0: the landing is admitted before the older work asks (l1|w1|w2|looked)" "0|none|none|1016 1016" "$(rc_of l1)|$(rc_of w1)|$(rc_of w2)|$(lk w1) $(lk w2)"
+release l1; wait_for 20 has w1.rc; world_tick 1; wait_for 20 looked w2
 expect_eq "LO.3 the landing ended: the lower asked= is admitted and the newer waits (w1|w2|looked)" "0|none|1017" "$(rc_of w1)|$(rc_of w2)|$(lk w2)"
 reap
 
@@ -616,8 +610,7 @@ wait_for 20 asked_by na
 na_id="$(req_of na)"
 expect_eq "N.2 the timed ask took a number at 1000" "1000" "$(field "$na_id" asked)"
 world_tick 2; wait_for 20 looked na
-expect_eq "N.4a the timed ask decided at 1002 and waits on" "1002" "$(lk na)"
-expect_false "N.4 at 1002 it is still waiting" has na.rc
+expect_eq "N.4 at 1002 it decided and is still waiting (rc|looked)" "none|1002" "$(rc_of na)|$(lk na)"
 world_tick 1
 wait_for 20 has na.rc
 expect_eq "N.5 at 1003 it exits 75, not 124" "75" "$(rc_of na)"
