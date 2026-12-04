@@ -78,6 +78,55 @@ expect_eq "(o2) outside the reader's files, its field reader's among them, the g
   "$( (cd "$OD/t" && /usr/bin/grep -rnE 'function [a-z_]+\(k, *i\)|"ev=|-v [a-z]+="(row|commit|suite|head|log|cause)=|\$[0-9]+ *[!=]= *"line/v1"|substr\(\$2, *4\)|\|ev=\(|index\(\$0, *"line/v1\|"\)|substr\(\$0, *1, *8\) *== *"line/v1\|"' hooks payload) \
      | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1 | uniq -c | awk -v r=" $(sed -n 's/^READER_FILES="\(.*\)"$/\1/p' payload/scripts/one-reader-check.sh) " '!index(r, " " $2 " ") { print $2 ":" $1 }' | LC_ALL=C sort | paste -sd' ' -)"
 
+section "§KINDS: the one-reader check rules the log kinds the judged tree declares, read as text and never run"
+# The judge is this tree's checker, whose own lib/log.sh lacks the kind `probe`. Each judged tree is a hooks/probe.sh
+# beside this tree's lib/log.sh with its LOG_TYPES lines edited by one sed program.
+# fails-when: the check takes its kinds from the lib/log.sh beside the checker (k1, k2b), rules a kind no table
+# declares (k2), sources the judged tree's lib/log.sh (k5), or reads a LOG_TYPES line outside its grammar (k3, k4).
+KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
+kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
+  local t="$KD/$1" p="$2"; shift 2
+  mkdir -p "$t/hooks" "$t/payload/scripts/lib"
+  sed "$p" "$REPO/payload/scripts/lib/log.sh" > "$t/payload/scripts/lib/log.sh"; printf '%s\n' "$@" > "$t/hooks/probe.sh"
+  printf '%s' "$t"
+}
+kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
+kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
+KD_ADD='s/ room "$/ room probe "/'
+expect_eq "(k0-pre) the judge's own lib/log.sh declares no probe, and the edit declares it in the judged tree" "0 1" \
+  "$(/usr/bin/grep -c ' probe ' "$REPO/payload/scripts/lib/log.sh") $(sed "$KD_ADD" "$REPO/payload/scripts/lib/log.sh" | /usr/bin/grep -c '^LOG_TYPES=.* probe "$')"
+K1="$(kd_tree k1 "$KD_ADD" 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K1"
+expect_eq "(k1) a tree declaring probe and writing it passes a judge whose own table lacks it (exit 0, unruled=0)" "0 unruled=0" \
+  "$KD_RC $(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^unruled=')"
+expect_eq "(k1) …its writer seen, of probe" "$(printf 'writer\tprobe\thooks/probe.sh:2 probe_note')" "$(kd_line writer)"
+K2="$(kd_tree k2 's/^//' 'probe_note() {' '  log_append undeclared what=x' '}')"; kd_run "$K2"
+expect_eq "(k2) a kind declared nowhere is refused (exit 1), named" "1|$(printf 'unruled\thooks/probe.sh:2\tundeclared')" "$KD_RC|$(kd_line unruled)"
+expect_contains "(k2) …on stderr by its site" "one-reader-check: refused — unruled hooks/probe.sh:2" "$KD_ERR"
+K2B="$(kd_tree k2b 's/^LOG_TYPES=" ready /LOG_TYPES=" /' 'probe_note() {' '  log_append ready what=x' '}')"; kd_run "$K2B"
+expect_eq "(k2b) a kind the judge declares and the judged tree's table dropped is refused, named" "1|$(printf 'unruled\thooks/probe.sh:2\tready')" \
+  "$KD_RC|$(kd_line unruled)"
+K3="$(kd_tree k3 '/^LOG_TYPES="\${LOG_TYPES}/s/.*/LOG_TYPES="$(cat x)"/' 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K3"
+expect_eq "(k3-pre) the judged table holds the planted line" "1" "$(/usr/bin/grep -cxF 'LOG_TYPES="$(cat x)"' "$K3/payload/scripts/lib/log.sh")"
+expect_eq "(k3) a LOG_TYPES line outside the grammar refuses the judgment: exit 2, one stderr line naming the file, no counts" \
+  "2|1|yes|" "$KD_RC|$(printf '%s\n' "$KD_ERR" | wc -l | tr -d ' ')|$(case "$KD_ERR" in (*"$K3/payload/scripts/lib/log.sh"*) echo yes ;; esac)|$KD_OUT"
+KD_RCS=""
+for KD_P in 's/ room "$/ room Probe "/' 's/ room "$/ room probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
+  's/^LOG_TYPES=/  LOG_TYPES=/' 's/ room "$/ room " # kinds/' '/^LOG_TYPES=/d' '$a\
+read -r LOG_TYPES < x'; do
+  kd_run "$(kd_tree k4 "$KD_P" 'probe_note() {' '  log_append probe what=x' '}')"; KD_RCS="$KD_RCS $KD_RC"
+done
+expect_eq "(k4) each grammar breach is exit 2: a capital, a digit, +=, an indent, a trailing comment, no line, a read" \
+  " 2 2 2 2 2 2 2" "$KD_RCS"
+K5="$(kd_tree k5 "1a\\
+: > \"$KD/k5.ran\"" 'probe_note() {' '  log_append probe what=x' '}')"
+bash "$K5/payload/scripts/lib/log.sh" >/dev/null 2>&1
+expect_true "(k5-pre) the judged lib/log.sh, run, writes its mark" test -e "$KD/k5.ran"
+rm -f "$KD/k5.ran"; kd_run "$K5"
+expect_eq "(k5) the check reads it and runs none of it: exit 1 (probe unruled), no mark" "1 no" "$KD_RC $([ -e "$KD/k5.ran" ] && echo yes || echo no)"
+K6="$(kd_tree k6 's/^//' 'probe_say() {' '  log_append "$1" what=x' '}' 'probe_call() {' '  probe_say indirect' '}')"; kd_run "$K6"
+expect_eq "(k6) a kind declared nowhere, written through a pass-through, is refused, named at the call" \
+  "1|$(printf 'unruled\thooks/probe.sh:5\tindirect')" "$KD_RC|$(kd_line unruled)"
+
 section "§TREES: landing trees are the tool's, detached, held by a live process, reused"
 RT="$(ll_world)"
 LT1="$(landing_tree_take "$RT")"
@@ -177,13 +226,13 @@ world_machine 8 8192 40 0.5
 section "§HOLDER: the landing runner asks the gate in its own shell, so the run's baseline holds what that shell had reaped"
 # gate_ask writes cpu0= from `times` in the shell that runs it and gate_end subtracts it from the same shell's count, so an
 # ask inside `$( )` baselines only the subshell's children: what the runner reaped before (a planted burn here) and the
-# subshell's own scans are charged to the run. Another process holds the gate until the runner's request is filed.
+# subshell's own scans are charged to the run. Another process holds the gate until the runner has printed that it waits.
 HD="$WORLD_ROOT/holder"; mkdir -p "$HD"
 (
   export BIONIC_GATE_DIR="$HD/gate" BIONIC_GATE_POLL=0.3; bionic_need gate.sh gate_ask || exit 1
   bash -c '. "$1/payload/scripts/lib/gate.sh"; id="$(gate_ask whole blocker)"; i=0
-    while [ ! -e "$BIONIC_GATE_DIR/requests/$((id + 1))" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-    sleep 0.5; gate_end "$id" 0' _ "$REPO" >/dev/null 2>&1 &
+    while [ "$i" -lt 600 ] && ! grep -qF "waits for its turn and room" "$2" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    gate_end "$id" 0' _ "$REPO" "$HD/err" >/dev/null 2>&1 &
   wait_ticks 50 0.1 grep -q '^admitted=' "$HD/gate/requests/1"
   awk 'BEGIN { for (i = 0; i < 1.5e7; i++) x += i }'; times > "$HD/t0"
   _line_runner a.test.sh "$HD/notree" "$HD/log" "$HD/res" $$ 2> "$HD/err"; wait
@@ -298,10 +347,12 @@ expect_eq "(a4) …the second candidate built on the moved head" "$HA3" "$(git -
 touch "$LL_SIG/d-T1.go"; ll_wait_file "$WORLD_ROOT/d-T1.out.rc" 300
 expect_eq "(a4) T1 publishes its second candidate: exit 0" "0 $(sed -n 2p "$LL_SIG/d-T1.runs")" "$(cat "$WORLD_ROOT/d-T1.out.rc" 2>/dev/null) $(ll_head "$RA3")"
 RA2="$(ll_rworld)"; ll_commit_suite "$RA2" T1 a "$(ll_block_body m-T1 a green)"
-LL_MUTANT='s/_line_replaced "\$2" "\$1" "\$3" "\$5"/false/' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
+# The mutant notes each look the drainer takes at the head, so the row waits on looks, not on seconds.
+LL_MUTANT='s|_line_replaced "\$2" "\$1" "\$3" "\$5"|{ echo look >> '"$LL_SIG"'/m-looks; false; }|' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
 expect_true "(a4m-pre) the mutant ran: T1's first run started" ll_wait_lines "$LL_SIG/m-T1.runs" 1
 ll_move_head "$RA2" m
-sleep 3
+LL_LOOKS0="$(ll_lines "$LL_SIG/m-looks")"
+expect_true "(a4m-pre) the mutant's drainer looked at the moved head three times, each look refused" ll_wait_lines "$LL_SIG/m-looks" $((LL_LOOKS0 + 3)) 600
 expect_eq "(a4m) MUTANT discard removed: no second run while the first waits (the rows can fail)" "1" "$(ll_lines "$LL_SIG/m-T1.runs")"
 expect_eq "(a4m) …and no discarded verdict" "" "$(ll_ev "$RA2" verdict | grep 'result=discarded')"
 touch "$LL_SIG/m-T1.go"; ll_wait_file "$WORLD_ROOT/m-T1.out.rc" 300

@@ -696,6 +696,7 @@ tick_waits_only_on_person() {
   TICK_REST_WHY=""
   [ "${TICK_DECISION:-}" = QUIET ] || { TICK_REST_WHY=decision; return 1; }
   [ "${OPEN_ROSTER:-1}" = 0 ] || { TICK_REST_WHY=open-row; return 1; }
+  [ -z "${TICK_ORPHANS:-}" ] || { TICK_REST_WHY=orphan-row; return 1; }
   case "${SCHED_READY_ALL:-}${SCHED_FILL:-}" in *[!\ ]*) TICK_REST_WHY=ready; return 1 ;; esac
   if [ -n "${TICK_RUNS_KEY:-}" ] || tick_runs_out || tick_drainer_out; then TICK_REST_WHY=detached-run; return 1; fi
   ! tick_run_delivered || { TICK_REST_WHY=delivered; return 1; }
@@ -713,6 +714,24 @@ tick_waits_only_on_person() {
     esac
   fi
   return 1
+}
+
+tick_orphan_report() {
+  local out rc id nm
+  TICK_ORPHANS=""
+  [ "${OPEN_ROSTER:-1}" = 0 ] && [ -n "${SCHED_PLAN:-}" ] && [ "${POKER_RUN_OPEN:-}" != unreadable ] || return 0
+  out="$(bionic_need patrol.sh patrol_rows_orphan \
+    && tick_plan_memoised patrol_rows_orphan "$SCHED_PLAN" "$(landing_carrier_names "$SCHED_PLAN")")"; rc=$?
+  [ "$rc" -ne 0 ] || [ -n "$out" ] || return 0
+  ! { bionic_need reader.sh reader_main && reader_main "$SCHED_PLAN" pr >/dev/null 2>&1; } || return 0
+  TICK_ORPHANS="${out:-unread}"
+  [ "$rc" -eq 0 ] || { tick_owe "GONE?" unread ListAgents "GONE? — the rosters cannot be read"; return 0; }
+  while IFS=$'\t' read -r id nm; do
+    id="$(clean "$id")"
+    tick_owe GONE "$id" "on no roster: dispatch it again" "GONE $id — active under $(clean "$nm"), on no roster: dispatch it again"
+  done <<EOF
+$out
+EOF
 }
 
 # tick_runs_out -> rc 0 when a row of this roster has a detached run alive. A subshell, to keep RUN_* unmoved.
@@ -1000,6 +1019,7 @@ tick_watch_facts() {  # <file>
 
     # The ranked band, shared by both arms that decide.
     tick_band() {  # -> TICK_DECISION, the band left standing once tick_conclude has run
+      tick_orphan_report
       TICK_DECISION=QUIET
       [ -n "$SD_ORDER_NAMES" ] && TICK_DECISION=STANDDOWN
       [ -n "${SCHED_FILL:-}" ] && TICK_DECISION=FILL
