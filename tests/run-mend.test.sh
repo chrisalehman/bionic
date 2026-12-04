@@ -224,7 +224,7 @@ gated "its folder moved whole" "$PG" 'mv "$G/.bionic/docs/plans/epic-x" "$G/.bio
 expect_contains "the refusal says no approved copy is kept" "Approved copy:  none is kept" "$(cat "$SB/gate.err")"
 world; AC="$G/.git/bionic-seal/wave-x.plan.md.$(cksum < "$GP" | cut -d' ' -f1).approved"; mkdir -p "${AC%/*}"; cp "$GP" "$AC"; rm "$GP"; gate "git commit -m x"
 expect_eq "with an approved copy kept, the refusal names it" "$PG|Approved copy:  $AC" "$GLINE|$(/usr/bin/grep '^Approved copy:' "$SB/gate.err")"
-world; printf 'run/v1|ev=step|n=9|at=2026-10-04T00:10:00Z\n' >> "$GL"; rm "$GP"; gate "git commit -m x"
+world; LOG_AT=2026-10-04T00:10:00Z RUN_LOG="$GL" bash -c '. "$1/log.sh" && log_append step n=9' _ "$LIB"; rm "$GP"; gate "git commit -m x"
 expect_eq "a gone plan whose log reads delivered is a closed run's: admitted, and said" "0|evidence-gate: bound plan closed — $GP; this session has no open run" "$GRC|$GLINE"
 
 section "MARKER"

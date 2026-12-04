@@ -104,6 +104,7 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   log="$(reader_log "$1")" || return 2
   reader_lines "$log" reader_events
 }
+reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
 # reader_lines <run log> [<counted as>] -> its lines, mended first: the one read of a log by path, outside its writer.
 reader_lines() {
   LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
