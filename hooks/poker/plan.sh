@@ -1721,7 +1721,6 @@ RR_MATRIX
       printf 'goal\t%s\t%s\t%s\n' "${l%%	*}" "$m" "$(printf '%s\n' "${l#*	}" | cut -f1-3)"
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
-    # A late turn end is counted, one `lateends` fact, and is no `hand` line of its own.
     [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
       k = ev() == "published" ? "landing" : line_kv("what"); d = ev() == "published" ? line_kv("row") : line_kv("act")
       if (k == "turn-end-unjudged") { late++; next }

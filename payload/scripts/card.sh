@@ -2191,7 +2191,6 @@ CF_CHECKED
 #   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each, from the run's log
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
-#   lateends    <how many turn ends ran out of time>   drawn as one line, none when 0
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
 #   unrun       <path or suite> <census>    a reviewer's note that the finding above was not run again
