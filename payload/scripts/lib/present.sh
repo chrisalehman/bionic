@@ -16,18 +16,20 @@ present_at() {
   PRESENT_FILE=""
   [ -f "$plan" ] && log="$(reader_log "$plan")" || return 2
   st="${log%/run.log}"; h="${st%/record/*}"; st="${h%/*}/tmp/present/${st##*/}.state"
+  log_mend "$log"
   [ -n "$_PRESENT_LAY" ] || { h="$(declare -f reader_facts)"; _PRESENT_LAY="${#h}.${#READER_IDENTITY}.${#PRESENT_IDS}"; }
   [ ! -f "$st" ] || { IFS= read -r h; IFS= read -r edge; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
     IFS= read -r -d $'\036' a; IFS= read -r _; IFS= read -r -d '' f || :; } < "$st"
   case "$h" in "present/v1|"*"|$_PRESENT_LAY") off="${h#present/v1|}"; off="${off%%|*}" ;; esac
   case "$off" in ''|*[!0-9]*) off="" ;; *)
-    _log_bytes "$edge"; [ "$off" = 0 ] && h=0 || h=$((_LB + 1))
-    new="$(tail -c "+$((off - h + 1))" "$log" 2>/dev/null; printf x)"; new="${new%x}"
+    _log_bytes "$edge"; [ "$off" = 0 ] && h=0 || h=$((_LB + 1)); h=$((off - h))
+    if [ -n "$LOG_EDGE_AT" ] && [ "$h" -ge "$LOG_EDGE_AT" ]; then _log_from "$LOG_EDGE_TEXT" $((h - LOG_EDGE_AT)); new="$_LF"
+    else new="$(tail -c "+$((h + 1))" "$LOG_READ" 2>/dev/null; printf x)"; new="${new%x}"; fi
     _log_bytes "$new"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_at %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
     [ "$off" = 0 ] || case "$new" in "$edge"$'\n'*) new="${new#"$edge"$'\n'}" ;; *) off="" ;; esac ;;
   esac
   if [ -z "$off" ]; then
-    new="$(set -o pipefail; reader_events "$plan" && printf x)" || return 2
+    new="$(set -o pipefail; LOG_WHOLE=1 reader_events "$plan" && printf x)" || return 2
     new="${new%x}"; off=0 i1="" i2="" i3="|" a="" f=""
   fi
   case "$new" in *$'\n'|'') ;; *$'\n'*) new="${new%$'\n'*}"$'\n' ;; *) new="" ;; esac
