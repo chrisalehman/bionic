@@ -82,7 +82,7 @@ hf_poke() {  # <repo> <stdin file> <args...> -> OUT, RC; HF_NOKEY=1 drops the se
   fi
   p=$!
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt $(( POKE_BOUND * 10 )) ]; do sleep 0.1; i=$((i + 1)); done
-  if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null; RC=124
+  if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null; RC=124 # clock-wait: the bound is the watchdog on a verb that must return, not a wait for an event
   else wait "$p" 2>/dev/null; RC=$?; fi
   OUT="$(cat "$TMPROOT/hf-poke.out")"
 }
@@ -129,7 +129,7 @@ hf_world() {
   local label="$1" roster="${2:-yes}" rd
   HF_R="$(make_repo "hf-$label")"; ( cd "$HF_R" && git commit -q --allow-empty -m init )
   printf '.bionic/\n' >> "$HF_R/.git/info/exclude"
-  git -C "$HF_R" config user.name "Dana Fixture"
+  git -C "${HF_R:?}" config user.name "Dana Fixture"
   git -C "$HF_R" branch -f trunk HEAD
   git -C "$HF_R" commit -q --allow-empty -m "work"
   git -C "$HF_R" branch -f wave/01-fixture HEAD
@@ -387,6 +387,20 @@ hf_world fifteen no
 hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "PT2 a plan at 15, which holds no state section, hands off: exit 0, the reader's handoff names the file, the plan's sum is unchanged" \
   "15|0|0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$(sed -n 's/^canonical_sdlc_version: //p' "$HF_P")|$(grep -c '^## SDLC State' "$HF_P")|$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
+
+section "§NO-TASKS: a bound run at a step before the plan's task ledger exists is handed off, its State naming the step and no open tasks"
+hf_world notasks no
+awk '/^## Tasks$/ { skip = 1; next } /^## / { skip = 0 } !skip { print }' "$HF_P" > "$HF_P.nt" && mv "$HF_P.nt" "$HF_P"
+printf 'run/v1|ev=step|n=1|at=2026-09-22T00:01:00Z\n' > "$HF_REC"
+seal_fixture "$HF_P" "$HF_REC"
+s42_snap "$HF_R" "$HF_P"
+hf_poke "$HF_R" "$HF_C" handoff
+expect_eq "NT0 precondition: the plan holds no Tasks section" "0" "$(grep -c '^## Tasks' "$HF_P")"
+expect_eq "NT1 handoff exits 0, the reader's handoff names the file, and the plan's sum is unchanged" \
+  "0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
+expect_eq "NT2 State names the step" "step: 1" "$(hf_label "$HF_F" step)"
+expect_eq "NT3 State says there are no open tasks" "open tasks: none" "$(hf_label "$HF_F" 'open tasks')"
+expect_eq "NT4 the run's log holds exactly one handoff event" "1" "$(grep -c '|ev=handoff|' "$HF_REC")"
 
 section "§CLOSED: handoff on a delivered or parked plan writes the same document, its State saying where the run closed; the reader names it"
 hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that text
