@@ -17,6 +17,11 @@
 # run's first line makes its copy; an open run found with none is copied as found, with one `hand` line `what=copy`,
 # except under a dry call (BIONIC_DRY_STEP); a log no plan names takes its line alone.
 #
+# THE EDGE. A read compares the log with its copy only from the last line it found the same (`<copy>.edge`), so a
+# command's check costs the lines added since, not the run. The whole comparison runs at a rebuild of the kept state
+# (lib/present.sh) and at the session's start (`log_mend_all`): a rewrite of the same size before the edge is found
+# there, not by the next command.
+#
 # bash 3.2 (ADR-001).
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
@@ -99,6 +104,7 @@ log_copy_take() {
   log="$_LC_LOG" copy="$_LC_COPY"
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
   plan="$(_seal_canon "$plan")"
+  rm -f "$copy.edge"
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$log" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${copy%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
   bionic_new "$_LC_HOME/.new" && { [ ! -f "$log" ] || cat "$log"; } >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$copy" || { rm -f "$BIONIC_NEW"; return 1; }
@@ -127,15 +133,42 @@ _log_copy_put() {
 }
 _log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in bytes
 
-# _log_same <file> <file> -> 0 when both hold the same bytes, read with builtins as a read asks it on every call; a NUL
-# in either reads as a difference, since the read stops there.
+# _log_same <copy> <log> -> 0 when both hold the same bytes, the copy's edge then kept at its last line; 1 not. Read
+# whole with builtins; a NUL in either reads as a difference, since the read stops there.
 _log_same() {
   local a b
   [ -f "$1" ] && [ -f "$2" ] || return 1
   ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" || return 1
   [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$a$b"; printf 'bytes _log_same %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
-  [ "$a" = "$b" ]
+  [ "$a" = "$b" ] || return 1
+  _log_edge_of "$a" 0; { printf '%s\n' "$_LE" >| "$1.edge"; } 2>/dev/null || :
 }
+
+# _log_edge <log> <copy> -> 0 both hold the same bytes from the kept edge to their ends, the edge moved to their last
+# line, LOG_EDGE_TEXT the log's bytes from LOG_EDGE_AT; 1 they differ there; 2 no edge is kept, or none stands where it
+# points. `<copy>.edge` holds one line, the byte offset where the last line found the same starts; one `tail` reads
+# both files from it. The shell drops a NUL from what it reads, so a NUL added past the edge waits for a whole check.
+_log_edge() {
+  local q t a b h1="==> $1 <==" h2=$'\n'"==> $2 <=="$'\n'
+  LOG_EDGE_TEXT="" LOG_EDGE_AT=""
+  { IFS= read -r q < "$2.edge"; } 2>/dev/null || return 2
+  case "$q" in ''|*[!0-9]*) return 2 ;; esac
+  { t="$(tail -c "+$((q + 1))" "$1" "$2"; printf x)"; } 2>/dev/null; t="${t%x}"
+  case "$t" in "$h1"$'\n'*"$h2"*) ;; *) return 1 ;; esac
+  t="${t#"$h1"$'\n'}"; a="${t%"$h2"*}"; b="${t##*"$h2"}"
+  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$a$b"; printf 'bytes _log_edge %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
+  [ -n "$b" ] || return 2
+  [ "$a" = "$b" ] || return 1
+  _log_edge_of "$a" "$q"
+  [ "$_LE" = "$q" ] || { printf '%s\n' "$_LE" >| "$2.edge"; } 2>/dev/null || :
+  LOG_EDGE_TEXT="$a" LOG_EDGE_AT="$q"
+}
+_log_edge_of() {  # <text> <its offset in the file> -> _LE, the offset where the text's last line starts
+  local LC_ALL=C b="${1%$'\n'}" c
+  c="${b%$'\n'*}"
+  if [ "$c" = "$b" ]; then _LE="$2"; else _LE=$(($2 + ${#c} + 1)); fi
+}
+_log_from() { local LC_ALL=C; _LF="${1:$2}"; }  # <text> <bytes> -> _LF, the text past its first <bytes> bytes
 
 log_count_bytes() {
   local t
@@ -144,15 +177,18 @@ log_count_bytes() {
   { _log_bytes "$t"; printf 'bytes %s %s\n' "$1" "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
 }
 
-# log_mend <log> -> 0, LOG_READ the file its reader reads. A log that is not its copy byte for byte is made the copy
-# again under the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
+# log_mend <log> -> 0, LOG_READ the file its reader reads. Compared with its copy from the kept edge (`_log_edge`), or
+# whole when no edge is kept or LOG_WHOLE is set. A log that is not its copy byte for byte is made the copy again under
+# the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
 # `what=log-mend added=<n> missing=<n>` hand line is written. While it cannot be mended LOG_READ is the copy.
 log_mend() {
-  local log copy tmp="" plan="" n=0 t live="" out="" l src=/dev/null
-  LOG_READ="$1"
+  local log copy tmp="" plan="" n=0 t live="" out="" l src=/dev/null rc=2
+  LOG_READ="$1" LOG_EDGE_TEXT="" LOG_EDGE_AT=""
   _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ] || return 0
   log="$_LC_LOG" copy="$_LC_COPY"
-  { [ -s "$copy" ] || [ -e "$log" ]; } && ! _log_same "$copy" "$log" || return 0
+  { [ -s "$copy" ] || [ -e "$log" ]; } || return 0
+  [ -n "${LOG_WHOLE:-}" ] || { _log_edge "$log" "$copy"; rc=$?; }
+  case "$rc" in 0) return 0 ;; 2) ! _log_same "$copy" "$log" || return 0 ;; esac
   LOG_READ="$copy"; [ ! -f "$log" ] || src="$log"
   _slots_lock "$_LC_HOME" || return 0
   while :; do
@@ -213,8 +249,21 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.*
+  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.* "${LOG_COPY_REC%.copy}.log.edge"
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
+}
+
+# log_mend_all <dir> -> 0; every log whose copy the home of <dir>'s repository holds is compared with it whole and
+# mended (`log_mend` under LOG_WHOLE), as a session's start asks.
+log_mend_all() {
+  local c f l k
+  c="$(git_common_dir "${1:-.}")" || return 0
+  for f in "$c/$SEAL_HOME_NAME"/*.copy; do
+    [ -f "$f" ] || continue
+    k=""; while IFS= read -r l; do case "$l" in log=*) k="${l#log=}" ;; esac; done < "$f"
+    [ -z "$k" ] || LOG_WHOLE=1 log_mend "$k"
+  done
+  return 0
 }
 
 # _log_moved -> inside a held command (lib/proof.sh `_proof_facts_held`) every key line is removed, so the next

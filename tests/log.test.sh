@@ -145,6 +145,54 @@ wait
 reader_events "$WP" >/dev/null
 expect_eq "eight appends racing all land, and a read finds the log the copy's" "9|same|0" \
   "$(wc -l < "$WL" | tr -d ' ')|$(same)|$(hands "$WL" log-mend)"
+
+section "EDGE"
+# fails-when: a read compares the log with its copy whole (freshness is a whole read), the line at the kept edge is
+# not compared, or the whole comparison does not run at the session's start and at a rebuild.
+. "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/present.sh"
+CT="$SWT/count"; PS="$SW/.bionic/tmp/present/w.state"
+grow() { local i; for i in "$@"; do RUN_LOG="$WL" log_append dispatch "row=R$i"; done; }
+counted() { : > "$CT"; BIONIC_COUNT="$CT" "$@" >/dev/null; grep '^bytes ' "$CT"; }
+ss_start() {
+  printf '{"session_id":"e5d4c3b2-1a09-4876-9b5c-4d3e2f1a0b9c","cwd":"%s","source":"startup"}' "$SW" \
+    | (cd "$SW" && env CLAUDE_PROJECT_DIR="$SW" HOME="$SWT/home" BIONIC_CLAUDE_HOME="$SWT/home/.claude" \
+        CLAUDE_CODE_SESSION_ID=e5d4c3b2-1a09-4876-9b5c-4d3e2f1a0b9c bash "$BIONIC_HOOKS_DIR/session-start.sh" >/dev/null 2>&1)
+}
+fresh; grow 1 2 3 4 5 6 7 8 9 10; reader_events "$WP" >/dev/null; grow 11 12 13
+EB="$(( 2 * $(tail -n 4 "$WL" | wc -c) ))"
+expect_eq "E1 a log grown by 3 lines is compared with its copy from the line at its edge on, and the copy is not read whole" \
+  "bytes _log_edge $EB" "$(counted reader_events "$WP" | grep '^bytes _log')"
+expect_eq "E1-1 …and the next read, nothing grown, from that edge again: the last line alone" \
+  "bytes _log_edge $(( 2 * $(tail -n 1 "$WL" | wc -c) ))" "$(counted reader_events "$WP" | grep '^bytes _log')"
+expect_match "E1-2 a plant whose freshness is a whole read reads the log and the copy whole" "*bytes _log_same *" \
+  "$( _log_edge() { return 2; }; counted reader_events "$WP")"
+
+fresh; grow 1 2 3; reader_events "$WP" >/dev/null
+sed -i '' 's/row=R3/row=R9/' "$WL"; expect_eq "E2 control: the last line read is rewritten in place" "differs|1" "$(same)|$(/usr/bin/grep -c 'row=R9' "$WL")"
+reader_events "$WP" >/dev/null
+expect_eq "E2 a rewrite of the line at the edge is found by the next read: restored, with one line that says so" \
+  "same|0|1" "$(same)|$(/usr/bin/grep -c 'row=R9' "$WL")|$(hands "$WL" log-mend)"
+
+fresh; grow 1 2 3; reader_events "$WP" >/dev/null
+sed -i '' 's/row=R2/row=R8/' "$WL"; reader_events "$WP" >/dev/null
+expect_eq "E3 a same-size rewrite before the edge is not found by the next read, which compares from the edge" \
+  "differs|1|0" "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
+ss_start
+expect_eq "E4 …it is found at the session's start: restored, with one line that says so" \
+  "same|0|1" "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
+
+fresh; grow 1 2 3; rm -f "$PS"; present_at "$WP"; rc=$?
+expect_eq "E5 control: the kept state is built" "0|$PS" "$rc|$PRESENT_FILE"
+sed -i '' 's/row=R2/row=R8/' "$WL"; present_at "$WP"
+expect_eq "E5 a read of the kept state, fresh, leaves a same-size rewrite before its edge" "differs|0" "$(same)|$(hands "$WL" log-mend)"
+rm -f "$PS"; present_at "$WP"
+expect_eq "E6 …a rebuild of the kept state finds it: restored, with one line that says so" "same|0|1" \
+  "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
+present_at "$WP"; grow 21 22; E7="$(counted present_at "$WP")"
+E7E="${E7%%$'\n'*}"; E7P="${E7#*$'\n'}"
+expect_eq "E7 a grown log read through the kept state: one comparison from the edge, the module taking the same bytes" \
+  "bytes _log_edge|bytes present_at|$(( 2 * $(tail -n 3 "$WL" | wc -c) ))|$(tail -n 3 "$WL" | wc -c | tr -d ' ')" \
+  "${E7E% *}|${E7P% *}|${E7E##* }|${E7P##* }"
 rm -rf "$SWT"
 
 finish
