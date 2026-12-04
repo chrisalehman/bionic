@@ -1019,11 +1019,11 @@ matrix_row_owes() {
 }
 
 # matrix_unruled <plan> <step> [head] [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
-# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person · 2 the facts cannot be read.
+# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person at any rigor · 2 facts unread.
 matrix_unruled() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF RIGOR
   RIGOR="$(plan_frontmatter_get "$1" rigor)"
-  matrix_auditor_required || return 0
+  matrix_auditor_required || [ -n "${4:-}" ] || return 0
   matrix_load "$PLAN" "${3:-}" || return 2
   matrix_unruled_held "$PLAN" "$2" "${4:-}"
 }
@@ -1032,7 +1032,7 @@ matrix_unruled() {
 # plan or nothing.
 matrix_unruled_held() {
   local PLAN="$1" _MO_STEP _MO_OPEN ac tier status ev aud conf waiver defer
-  matrix_auditor_required || return 0
+  matrix_auditor_required || [ -n "${3:-}" ] || return 0
   [ "${MATRIX_TASKS_OF:-}" = "$1" ] || return 2
   while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
     [ -n "$ac" ] || continue
@@ -1047,11 +1047,11 @@ MATRIX_ROWS
   return 0
 }
 
-# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when a tier-4 row holds no attributed
-# confirmation and one would rule it · 1 else.
+# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when an attributed confirmation would rule
+# an unruled tier-4 row · 1 else.
 matrix_row_awaits() {
   [ "$1" = T4 ] || return 1
-  ! user_confirmed_attributed "$4" || return 1
+  ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
   matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
 }
 
