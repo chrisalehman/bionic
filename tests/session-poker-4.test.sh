@@ -419,7 +419,11 @@ WK_ROWS=('| AC-1.1 | CONFIRMED | the card printed whole |' '| AC-1.2 | CONFIRMED
 
 ( cd "$RWK" && git add -f "$PWK" && git commit -qm settled ) >/dev/null 2>&1
 expect_eq "WK-0 precondition: the three criteria read pending" "pending  |pending  |pending  " "$(wk_cell AC-1.1)|$(wk_cell AC-1.2)|$(wk_cell AC-1.3)"
-WK_SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; sleep 1
+# The window opens at a planted instant and every line the walk's verbs write is stamped (LOG_AT) ten seconds past it, so
+# the walk's lines fall inside the window with no second to wait out and the setup's, stamped by the clock, fall before it.
+wk_iso() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+WK_SINCE="$(wk_iso "$(( $(date +%s) + 3600 ))")"; WK_AT="$(wk_iso "$(( $(date +%s) + 3610 ))")"
+export LOG_AT="$WK_AT"
 
 wk_rec walk-notable 'verdict: CONFIRMED — the cards read the judge' -
 s42_snap "$RWK" "$PWK"; wk_add walk-notable
@@ -441,6 +445,8 @@ expect_eq "WK-8 AC-8.2 one walk proof at the working head, naming the record" "1
   "$(s46_proved "$PWK" | /usr/bin/grep -c "^proved: kind=walk head=$WK_C at=[0-9TZ:-]* evidence=record/wave-01-fixture/walk.md$")"
 expect_eq "WK-9 AC-8.2 the run's log gains one ev=walk line, naming the record and the two criteria it discharged" "1" \
   "$(wk_ev walk | /usr/bin/grep -c '|record=record/wave-01-fixture/walk.md|discharged=2|at=')"
+expect_eq "WK-9a the planted stamp reaches the walk's line: it carries the instant LOG_AT names" "1" \
+  "$(wk_ev walk | /usr/bin/grep -c "|at=$WK_AT\$")"
 poke "$RWK" landing-report --hand-holds --since "$WK_SINCE"
 expect_contains "WK-10 AC-8.2 the hand-holds fold over the walk's window reads no hand-hold: registering the walk is the machine's act" "hand-holds: total=0 " "$OUT"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
@@ -461,6 +467,7 @@ wk_rec walk-nohead 'verdict: CONFIRMED — fine' "head: 012345678901234567890123
 s42_snap "$RWK" "$PWK"; wk_add walk-nohead
 s42_unchanged "WK-12 a head: line naming no commit of the working branch" 1 "$PWK"
 expect_contains "WK-12b …named in the refusal" "head: 0123456789012345678901234567890123456789" "$OUT"
+unset LOG_AT
 
 section "§HAND-HOLDS: the report of a run with no delivery says the run's log holds none yet (AC-27.1)"
 # The window ends at the delivery, read from the run's log (its Step 9 event), never from the plan; a run with no Step 9

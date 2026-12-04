@@ -36,17 +36,17 @@ patrol_live_sessions() {
 #
 # `<class>-<sid>.state`, one definition for the sweep (hooks/session-poker.sh) and doctor (lib/checks.sh). Writers:
 #   roster dispatch-preflight · preflight preflight-probe · engaged lib/binding · sweeper session-sweeper ·
-#   patrol none (an older build's stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
+#   patrol none (an old stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
 #   workspaces lib/worktree · gate permission-answer · start-clock execution-recorder, `start-clock-<sid>.<agent>.state`
-#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop
+#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop · admit bash-walls
 # No class is another's prefix followed by `-`, or its glob would read the other's files. The owner is the name up to
 # its first dot: a session id holds none, an agent id may. A per-start file is a regular file or nothing.
-PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said"
+PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said admit"
 PATROL_STATE_ARMED_SUFFIX=".armed"
 # The load record (`loaded-<sid>.state`) is no sweep class: close-out reads it after its session ends, and wipes it.
 PATROL_LOAD_CLASS="loaded"
 
-# patrol_state_session_ids <root> -> each session id with state here, once; a link counts, so a planted one is refused.
+# patrol_state_session_ids <root> -> each session id with state here, once; a link counts, and is refused.
 patrol_state_session_ids() {
   local d c f base sid ids=""; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0
@@ -157,6 +157,14 @@ patrol_rows_out() {
   declare -F fill_held_ids >/dev/null 2>&1 || return 2
   rows="$(units_rows "$plan" 2>/dev/null)" || return 2
   fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
+}
+
+patrol_rows_orphan() {
+  local rows held
+  [ -f "${1:-}" ] && bionic_need units.sh units_rows && rows="$(units_rows "$1" 2>/dev/null)" || return 2
+  case "$rows" in *$'\t'active$'\t'*) held="$(patrol_rows_out "$1")" || return 2 ;; *) return 0 ;; esac
+  printf '%s\n' "$rows" | awk -F'\t' -v h=" $(printf '%s\n' "${2:-}" "$held" | cut -f1 | tr '\n' ' ') " '
+    $10 == "active" && !index(h, " " $1 " ") && !index(h, " " $5 " ") { print $1 "\t" $5 }'
 }
 
 # patrol_transcript <sid> -> the transcript's path, scanned for (the slug rule is the CLI's), or rc 1.
@@ -442,17 +450,22 @@ WATCH_WITNESS_LIMIT=600
 
 # WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
+WATCH_FACT_MAX=40
 
-# watch_owe <list> <KIND> <subjects> <act> -> `<KIND> TAB <subjects> TAB <act>` on the one owed list.
-watch_owe() { [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0; printf '%s\t%s\t%s\n' "$2" "$3" "$4" >> "$1" 2>/dev/null || :; }
+# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list.
+watch_owe() {
+  [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
+  local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
+  printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
+}
 WATCH_RESTART_ACT="tell the person: exit claude and start it again"
 
 # watch_wake_line <owed list> [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, the lead kind in `order` and its
-# act, `; also` the rest; a kind owed twice shows its last act. BIONIC_WATCH_KEYS: line 2 keys each act whole.
+# act, `; also` the rest; a kind owed twice shows its last act. BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
-  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v room="${2:-0}" -v rooms="$WATCH_WIDTH_PASSES" '
+  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v room="${2:-0}" -v rooms="$WATCH_WIDTH_PASSES" -v fmax="$WATCH_FACT_MAX" '
     function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
     function cap(s, n,   w, i, c, out, more) {
       c = split(s, w, " "); out = ""; more = 0
@@ -462,15 +475,23 @@ watch_wake_line() {
       }
       return out (more ? " +" more : "")
     }
+    function fact(s,   h, i, n) {
+      if (s ~ /^[A-Za-z0-9._\/+-]+$/ && length(s) <= fmax) return s
+      h = 0; n = length(s)
+      for (i = 1; i <= n; i++) h = (h * 31 + ord[substr(s, i, 1)]) % 2147483647
+      return h "-" n
+    }
+    BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
     $1 == "" || ($1 == "WIDTH" && room + 0 < rooms) { next }
     { seen[$1] = 1; act[$1] = $3; n = split($2, w, " ")
-      for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } } }
+      for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
+      if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
       k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
-        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s
+        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s (facts[order[i]] == "" ? "" : "@" facts[order[i]])
         if (lead == "") {
           s = cap(subj[order[i]], 40)
           lead = "bionic watch: " order[i] (s == "" ? "" : " " s) " - " act[order[i]]
