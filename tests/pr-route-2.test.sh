@@ -254,5 +254,6 @@ expect_eq "WL-0 the reader answers a listed verb, amend, as one" "0|amend" "$(WL
 expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb only the orchestrator calls" "0|publish" \
   "$(WL 'bash hooks/session-poker.sh publish')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
+expect_eq "WL-3 …and reads standing, which opens the person's ask, as one" "0|standing" "$(WL 'bash hooks/session-poker.sh standing give approval:x')"
 
 finish
