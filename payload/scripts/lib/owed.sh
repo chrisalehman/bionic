@@ -265,7 +265,7 @@ a merge|hold:merge approve:merge
 a push|gate:* approve:push
 a tag|gate:* approve:tag
 a rewrite of history|gate:* approve:rewrite
-a move of the judge|approve:judge approve:check-from"
+the judge's move|approve:judge approve:check-from"
 
 owed_never_covered() {
   local a g e
