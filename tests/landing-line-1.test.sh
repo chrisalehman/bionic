@@ -244,12 +244,13 @@ RL5="$(ll_world)"; ll_launch "$RL5" T1 a.test.sh; tl_edit "$RL5"
 TLA="$(git -C "$RL5" rev-parse wave/x:tests/a.test.sh)"; TLR="$(git -C "$RL5" rev-parse wt/T1:tests/a.test.sh)"
 TLF="$BIONIC_GATE_DIR/cost/$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )%a.test.sh"
 tl_seed() { : > "$TLF"; for l in "$@"; do printf '%s:1:0:1:%s\n' "${l%%@*}" "${l#*@}" >> "$TLF"; done; }
+TL_PAST0="past the bar's rule of 0s: split it with amend wx-T1 --lands"
 tl_bar() {
   ( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
-      && _line_too_long a.test.sh "$RL5/.worktrees/T1" "$RL5" "$(ll_head "$RL5")" "$(git -C "$RL5" rev-parse wt/T1)" )
+      && _line_too_long a.test.sh "$RL5/.worktrees/T1" "$RL5" "$(ll_head "$RL5")" "$(git -C "$RL5" rev-parse wt/T1)" "$(ll_plan "$RL5")" wx-T1 )
 }
 tl_seed "400@$TLA" "400@$TLA" "700@$TLR"
-expect_eq "(tl3) an edit taking the suite from 400 s to 700 s: refused" "too-long a.test.sh 700s — split it" "$(tl_bar)"
+expect_eq "(tl3) an edit taking the suite from 400 s to 700 s: refused" "too-long a.test.sh 700s — $TL_PAST0 a.test.sh=<new>,<new>" "$(tl_bar)"
 tl_seed "700@$TLA" "700@$TLA" "700@$TLR"
 expect_eq "(tl3b) …from 700 s to 700 s: nothing (beside tl3)" "" "$(tl_bar)"
 # Three slow gate runs of the accepted blob; the row's own run is kept beside them.
@@ -266,6 +267,28 @@ expect_eq "(tl5-pre2) …the newest three, read with no blob, promise 1,257 s" "
   "$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 && _line_bar_seconds a.test.sh "$RL5" )"
 ll_verb "$RL5" T1
 expect_eq "(tl5) …and the row lands" "0  1" "$(tl_said "$RL5")"
+tl_rule() {
+  local p f
+  p="$(ll_plan "$1")"
+  awk -v r="$2" '{ print } /^canonical_sdlc_version:/ { print "overrun-bar: " r }' "$p" > "$p.n" && mv "$p.n" "$p" && seal_fixture "$p"
+  ll_launch "$1" T1 "${4:-a.test.sh}"; tl_edit "$1"
+  f="$BIONIC_GATE_DIR/cost/$( cd "$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )%a.test.sh"
+  printf '400:1:0:1:%s\n400:1:0:1:%s\n%s:1:0:1:%s\n' "$(git -C "$1" rev-parse wave/x:tests/a.test.sh)" \
+    "$(git -C "$1" rev-parse wave/x:tests/a.test.sh)" "$3" "$(git -C "$1" rev-parse wt/T1:tests/a.test.sh)" > "$f"
+}
+RL6="$(ll_world)"; tl_rule "$RL6" 200 700; ll_verb "$RL6" T1
+expect_eq "(tl6) an edit taking a from 400 s to 700 s, inside the plan's rule of 200 s: it lands with one overrun line of the bar" \
+  "0|1|1" "$LL_RC|$(ll_ev "$RL6" overrun | grep -c . || :)|$(ll_ev "$RL6" overrun | grep -c '|budget=bar|n=700|amount=600|row=T1|' || :)"
+RL7="$(ll_world)"; tl_rule "$RL7" 50 700; ll_verb "$RL7" T1
+expect_eq "(tl7) …past a rule of 50 s: refused, nothing readied, the refusal naming the verb that splits it" \
+  "1 too-long 0|1" "$(tl_said "$RL7")|$(printf '%s\n' "$LL_OUT" | grep -cF "too-long a.test.sh 700s — past the bar's rule of 50s: split it with amend wx-T1 --lands a.test.sh=<new>,<new>" || :)"
+RL8="$(ll_world)"; tl_rule "$RL8" 200 700 'a.test.sh, b.test.sh'; ll_redsuite "$RL8" T1 b; ll_verb "$RL8" T1
+expect_eq "(tl8) inside the rule, b red beside it: the row is returned and no overrun line is written (tl8b reads one)" \
+  "RED T1|0" "$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-2)|$(ll_ev "$RL8" overrun | grep -c . || :)"
+( cd "$RL8/.worktrees/T1" && world_suite b green >/dev/null ) && git -C "$RL8/.worktrees/T1" commit -qam "T1: b green"
+ll_verb "$RL8" T1
+expect_eq "(tl8b) …re-landed green, it publishes with exactly one overrun line, the bar's" "0|1|1" \
+  "$LL_RC|$(ll_ev "$RL8" overrun | grep -c . || :)|$(ll_ev "$RL8" overrun | grep -c '|budget=bar|n=700|amount=600|row=T1|' || :)"
 
 section "§BAR-LOAD: the bar is judged at a quiet load, so the verdict is the same at any load now"
 bl_cost() {
@@ -276,15 +299,15 @@ bl_cost() {
 bl_ask() {
   ( cd "$WORLD_ROOT" && export BIONIC_PROBE_BUSY_CORES="$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null \
       && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
-      && { _line_too_long "$2" "$RL" "$RL" "" ""; echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
+      && { _line_too_long "$2" "$RL" "$RL" "" "" "$(ll_plan "$RL")" wx-T1; echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
 }
 bl_cost "$CKEY" 400:1 400:1 700:4
 expect_eq "(bl1) a promise of 700 s at load 5 is not over the bar: judged quiet, it is 400 s" "bar=400" "$(bl_ask 5 '`bash%20c.test.sh`')"
 expect_eq "(bl2) …and at load 0 the same, nothing refused" "bar=400" "$(bl_ask 0 '`bash%20c.test.sh`')"
 bl_cost "$CKEY" 1000:1 1000:1 1000:1
-expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long \`bash%20c.test.sh\` 1000s — split it|bar=1000" \
+expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long \`bash%20c.test.sh\` 1000s — $TL_PAST0 \`bash%20c.test.sh\`=<new>,<new>|bar=1000" \
   "$(bl_ask 5 '`bash%20c.test.sh`' | paste -sd'|' -)"
-expect_eq "(bl4) …and at load 0, the same line" "too-long \`bash%20c.test.sh\` 1000s — split it|bar=1000" \
+expect_eq "(bl4) …and at load 0, the same line" "too-long \`bash%20c.test.sh\` 1000s — $TL_PAST0 \`bash%20c.test.sh\`=<new>,<new>|bar=1000" \
   "$(bl_ask 0 '`bash%20c.test.sh`' | paste -sd'|' -)"
 expect_contains "(bl5) the brief's bar reads the same quiet seconds, not the gate's promise at the load now" \
   '_line_bar_seconds "$(_line_gate_key "$e")"' "$(cat "$REPO/hooks/poker/plan.sh")"
@@ -298,7 +321,7 @@ KEYW="$(ky_key "$KWE")"; KEYH="$(ky_key "$KHE")"
 expect_regex "(ky1) the whole's key: its first 40 characters, #, the checksum of the whole" '^: flag-a{33}#[0-9]+$' "$KEYW"
 expect_ne "(ky2) the half's key is not the whole's, though both open with the same 60 characters" "$KEYW" "$KEYH"
 bl_cost "$KEYW" 1000:1 1000:1 1000:1
-expect_eq "(ky3) the whole, with history over the bar, is refused" "too-long $KWE 1000s — split it|bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
+expect_eq "(ky3) the whole, with history over the bar, is refused" "too-long $KWE 1000s — $TL_PAST0 $KWE=<new>,<new>|bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
 expect_eq "(ky4) …and the half, with no history, has no bar" "bar=0" "$(bl_ask 0 "$KHE" | paste -sd'|' -)"
 ( cd "$RL" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
 expect_true "(ky5) a run of the half by booked.sh asks the gate under the half's key" /usr/bin/grep -qsxF "key=$KEYH" "$BIONIC_GATE_DIR"/requests/*
