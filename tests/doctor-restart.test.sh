@@ -289,7 +289,10 @@ run_watch() {  # [env assignment...] -> WRC, WERR (stderr), WOUT; bounded at 60 
       BIONIC_PLUGIN_ROOT="$PAYLOAD" "$@" bash "$WATCH_HOOK" < "$TMP/watch.in" ) > "$TMP/watch.out" 2> "$TMP/watch.err" &
   p=$!
   while kill -0 "$p" 2>/dev/null && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
-  if kill -0 "$p" 2>/dev/null; then kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; WRC=124; else wait "$p" 2>/dev/null; WRC=$?; fi
+  if kill -0 "$p" 2>/dev/null; then
+    kill "$p" 2>/dev/null; wait "$p" 2>/dev/null
+    WRC=124 # clock-wait: the bound is the watchdog on a hook that must return, not a wait for an event
+  else wait "$p" 2>/dev/null; WRC=$?; fi
   WOUT="$(cat "$TMP/watch.out")"; WERR="$(cat "$TMP/watch.err")"
 }
 write_installed_plugins "$NEW"

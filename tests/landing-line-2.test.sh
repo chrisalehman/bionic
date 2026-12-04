@@ -215,7 +215,7 @@ expect_eq "(g1) asked before the first start and again as n1 ended, it starts ex
 touch "$LL_SIG"/g-n[1-7].go
 ll_wait_file "$WORLD_ROOT/g.out.rc" 600 || ll_kill_bg "$G_BG"; KG="$(ll_last_cand "$RG" T1)"
 expect_eq "(g2) the row lands on its seven suites: exit 0, the branch at its candidate" "0 $KG" "$(cat "$WORLD_ROOT/g.out.rc" 2>/dev/null) $(ll_head "$RG")"
-expect_false "(g3) x, which no brief names, never ran, though the project declares it its floor" wait_for 2 grep -q '^start x$' "$LL_SIG/g.log"
+expect_false "(g3) x, which no brief names, never ran, though the project declares it its floor (read once the landing has ended)" grep -q '^start x$' "$LL_SIG/g.log"
 ( cd "$RG" && bash tests/x.test.sh >/dev/null )
 expect_true "(g3) …while x run by hand logs its start (the control)" grep -q '^start x$' "$LL_SIG/g.log"
 ( unset LINE_WIDTH; _line_verdict_put "$(ll_plan "$RG")" T9 "$KG" z.test.sh absent - >/dev/null )
@@ -365,7 +365,6 @@ ll_verb_bg "$RW" T1 "$WORLD_ROOT/s-T1.out"
 ll_wait_lines "$LL_SIG/s-T1.runs" 1
 ll_verb_bg "$RW" T2 "$WORLD_ROOT/s-T2.out"
 expect_true "(w1-pre) T2 is queued while T1's run holds" ll_wait_ready "$RW" T2
-expect_false "(w1) T2 has no candidate in the 2 s while T1's run is open" wait_for 2 ll_has_cand "$RW" T2
 SW_KEY="$(ll_open_landing)"
 expect_eq "(w1) T1's run is the one open landing run, tagged with T1's landing key" "a.test.sh|T1" \
   "$(for f in "$BIONIC_GATE_DIR"/requests/*; do
@@ -380,6 +379,8 @@ expect_eq "(w2) both publish" "0 0" "$(cat "$WORLD_ROOT/s-T1.out.rc" 2>/dev/null
 expect_eq "(w2) …in order, T2's run on its candidate, built on the commit T1 published: one run each" \
   "T1 T2 1 1 $(ll_nth_cand "$RW" T2) $(ll_nth_cand "$RW" T1)" \
   "$(ll_ev "$RW" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ')$(ll_lines "$LL_SIG/s-T1.runs") $(ll_lines "$LL_SIG/s-T2.runs") $(head -1 "$LL_SIG/s-T2.runs" 2>/dev/null) $(git -C "$RW" rev-parse "$(ll_nth_cand "$RW" T2)^1")"
+expect_eq "(w1) T2 has no candidate while T1's run is open: its first candidate stands after T1's published event in the ledger" "yes" \
+  "$(ll_all "$RW" | awk '/^run\/v1[|]ev=published[|]/ && /[|]row=T1[|]/ && !p { p = NR } /^run\/v1[|]ev=candidate[|]/ && /[|]row=T2[|]/ && !c { c = NR } END { print (p && c && c > p) ? "yes" : "no" }')"
 expect_eq "(w2) …both carried by the one drainer the first ready started" "yes|carry T1 carry T2" \
   "$([ -n "$SW_D" ] && [ "$SW_D" = "$(ll_drainer "$RW")" ] && echo yes)|$(grep '^carry ' "$(ll_drain_log "$RW")" | cut -d' ' -f1-2 | tr '\n' ' ' | sed 's/ $//')"
 
