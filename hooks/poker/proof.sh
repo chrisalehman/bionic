@@ -35,6 +35,48 @@ poker_note_tell() {  # <line> -> the caller's note gets it, when the caller name
   [ -z "${BIONIC_NOT_ADMITTED:-}" ] || printf '%s\n' "$1" >> "$BIONIC_NOT_ADMITTED" 2>/dev/null
   return 0
 }
+
+# A verb's lines are held (`poker_held`), then put in one write; lib/log.sh loads first, or it puts its own `_log_put`.
+poker_hold_make() {
+  bionic_need log.sh log_append || return 1
+  POKER_HOLD="$(mktemp "${TMPDIR:-/tmp}/bionic-hold.XXXXXX" 2>/dev/null)" && [ -n "$POKER_HOLD" ]
+}
+poker_held() {
+  ( _log_put() {
+      local l=""
+      IFS= read -r l < "$POKER_HOLD" 2>/dev/null
+      if [ -z "$l" ]; then printf 'log=%s\n' "$1" > "$POKER_HOLD" || return 1
+      elif [ "${l#log=}" != "$1" ] && ! [ "${l#log=}" -ef "$1" ]; then return 1; fi
+      printf '%s\n' "$2" >> "$POKER_HOLD"
+    }
+    "$@" )
+}
+poker_hold_put() {
+  local log="" text=""
+  { IFS= read -r log; text="$(cat)"; } < "$POKER_HOLD" 2>/dev/null
+  rm -f "$POKER_HOLD"
+  [ -n "$text" ] || return 0
+  _log_put "${log#log=}" "$text"
+}
+poker_verb_held() {
+  local out rc
+  poker_hold_make || { die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose $2's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh $2 <the same arguments>"; exit 2; }
+  out="$(poker_held "$1")"; rc=$?
+  if [ "$rc" -ne 0 ]; then rm -f "$POKER_HOLD"; [ -z "$out" ] || printf '%s\n' "$out"; exit "$rc"; fi
+  if ! poker_hold_put; then
+    die "REFUSED — $2's lines could not be appended to the run's log of ${PV_PLAN:-the bound plan} (no record directory beside the plan, or the log cannot be written); nothing is written. Fix: make the record directory beside the plan writable, then run again: bash $HOOK_DIR/session-poker.sh $2 <the same arguments>"
+    exit 2
+  fi
+  [ -z "$out" ] || printf '%s\n' "$out"
+  exit 0
+}
+poker_lines_open() {  # A reply (POKER_REPLY) opens the plan once.
+  [ -n "${POKER_REPLY:-}" ] && [ -n "${PV_PLAN:-}" ] || plan_verb_open "$1"
+}
+poker_said() {
+  [ -z "${POKER_REPLY:-}" ] || return 0
+  said_check "$@"
+}
 # review_readings <plan> -> `<record><TAB><question><TAB><head>` per record a standing review proof names, in the
 # order first registered, from the reader's `reviews` answer; waivers are left out. Exit 2, printing nothing, when the
 # reader or the fold fails: a waiver or a ruling over no readings is refused.
@@ -278,7 +320,8 @@ whole_run_at_head() {
   #                (`decisions_rule`) in the same act: both are written or neither.
   #   copy:<id>    a copy the release check names, needing no row.
   # Every kind needs words lib/said.sh `user_said` finds the person typed; nothing is appended on a miss.
-  poker_verb_approve() {
+  poker_verb_approve() { poker_verb_held approve_lines approve; }
+  approve_lines() {
     # Whether an approval already stands is read from the run's log, never the kept facts (lib/proof.sh `_PROOF_FRESH`).
     local _PROOF_FRESH=1
     AP_REPLY="$(poker_one_line "$AP_REPLY")"
@@ -287,7 +330,7 @@ whole_run_at_head() {
         die "REFUSED — an approval is one field of the run's log, and the reply carries a line break or a '|'; give it without one. Nothing was appended."
         exit 1 ;;
     esac
-    plan_verb_open approve
+    poker_lines_open approve
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
@@ -366,7 +409,7 @@ whole_run_at_head() {
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
-    said_check "$AP_WHEN" "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
+    poker_said "$AP_WHEN" "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
     # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
     # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
     AP_SUM=""
@@ -1016,7 +1059,7 @@ PF_PAIRS_LIST
       die "REFUSED — a criterion's waiver needs lib/reader.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
       return 2
     fi
-    plan_verb_open waive
+    poker_lines_open waive
     known="$(reader_criteria "$PV_PLAN" 2>/dev/null)"
     case $'\n'"$known"$'\n' in
       *$'\n'"$ac"$'\n'*) : ;;
@@ -1035,7 +1078,7 @@ PF_PAIRS_LIST
         die "REFUSED — a waiver's words and why are fields of the run's log, which a '|' or a line break would split; give them without one. Nothing is written."
         return 1 ;;
     esac
-    said_check "$WV_REPLY" "$PV_PLAN" "a waiver" || return $?
+    poker_said "$WV_REPLY" "$PV_PLAN" "a waiver" || return $?
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     case "$head" in *[!0-9a-f]*) head="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$(said_fold "$WV_REPLY")" ${why:+"why=$why"} \
@@ -1057,7 +1100,8 @@ PF_PAIRS_LIST
   #
   # read as the criterion discharged by a waiver; the head is written when the branch names one. Its ask
   # `waive:<criterion>` closes as a question's does.
-  poker_verb_waive() {
+  poker_verb_waive() { poker_verb_held waive_lines waive; }
+  waive_lines() {
     if ! bionic_need proof.sh proof_waiver_event \
        || ! declare -F proof_waiver_event >/dev/null 2>&1; then
       die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
@@ -1074,7 +1118,7 @@ PF_PAIRS_LIST
         die "REFUSED — a waiver is one line, and the reply carries a line break; nothing is written."
         exit 1 ;;
     esac
-    plan_verb_open waive
+    poker_lines_open waive
     WV_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$WV_WHO" ] || ! plan_verb_value_ok "$WV_WHO"; then
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who waived; the plan is unchanged."
@@ -1095,7 +1139,7 @@ PF_PAIRS_LIST
         exit 1 ;;
     esac
     # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD, held to lib/said.sh `user_said` as a criterion's is.
-    said_check "$WV_REPLY" "$PV_PLAN" "a waiver" || exit $?
+    poker_said "$WV_REPLY" "$PV_PLAN" "a waiver" || exit $?
     WV_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so the findings a waiver closes are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh waive $WV_Q"; exit 2; }
     for _wv_q in $WV_QS; do
@@ -1124,7 +1168,8 @@ PF_PAIRS_LIST
   #
   # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
   # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=<who>`. Main thread only.
-  poker_verb_finding_move() {
+  poker_verb_finding_move() { poker_verb_held finding_move_lines finding-move; }
+  finding_move_lines() {
     if ! bionic_need proof.sh proof_finding_rating \
        || ! declare -F _proof_moved_to >/dev/null 2>&1; then
       die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
@@ -1142,7 +1187,7 @@ PF_PAIRS_LIST
       die "REFUSED — '-' is what the continuation writes for a deferral with no sentence, so it cannot be one; nothing is written."
       exit 1
     fi
-    plan_verb_open finding-move
+    poker_lines_open finding-move
     FM_REC="${FM_ID%#*}"; FM_N="${FM_ID##*#}"
     FM_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so the reviews it registers are not known; the plan is unchanged. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same words"; exit 2; }
@@ -1203,7 +1248,7 @@ FM_FINDING
       exit 0
     fi
     if [ -z "$FM_ROW" ]; then
-      said_check "$FM_RAW" "$PV_PLAN" "a move" || exit $?
+      poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
     fi
     if [ -n "$FM_ROW" ]; then
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"

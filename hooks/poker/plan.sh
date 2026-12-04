@@ -2180,16 +2180,13 @@ RR_AGAINST_EOF
     exit 0
   }
 
-  # reply: replays the user's one answer to the release approval card into the record. `all default`
-  # takes every default, `all recommended` every recommendation; or items split by commas: `<n> <choice>`, the choice
-  # one of the decision's two words (`choices=`), `default` or `recommended`, and a last `rest default` or
-  # `rest recommended` ("1 run, 3 fix, rest default"). Every item is read first: one naming no decision, a choice it
-  # does not offer, a decision twice, or an unnamed decision with no `rest` refuses the whole reply, naming the item.
-  # Decisions apply in the page's order as `<verb> <args…> '<the reply>' ['<why>']`; a `-` default is carried, a `-`
-  # other withheld. Each applied is written to the page's record (`applied: <key> …`) and skipped on a re-run; the
-  # reply goes last (`replied: …`), so a page is answered once.
+  # reply: replays the user's one answer to the release approval card into the record: `all default`, `all
+  # recommended` (or `approved`, `approve`, `yes`), or items split by commas, `<n> <choice>` (one of the decision's
+  # `choices=`, `default` or `recommended`), a last `rest default|recommended` ("1 run, 3 fix, rest default"). An item
+  # naming no decision, a choice not offered, a decision twice, or a decision left with no `rest` refuses the whole
+  # reply. Every decision's verb is checked, held, before one write to the log and one append to the page.
   # REFUSED (1), the plan unchanged: no page for the bound run, a page at another head than the working one, a page
-  # already answered, an unreadable reply, and words the user did not type (`user_said`, asked before any verb runs).
+  # already answered, an unreadable reply, words the user did not type (`user_said`), or a decision its verb refuses.
   rp_items() {  # <normalised reply> -> RP_PICKS (` <n>=<default|other|recommended>` per item) and RP_REST, from RP_TABLE; 1 refused
     local it n c row w dw ow last="" i=0 all left="" k
     local -a items
@@ -2210,7 +2207,7 @@ RR_AGAINST_EOF
       n="${it%% *}"; c="${it#* }"
       case "$n" in ''|*[!0-9]*) n="" ;; esac
       if [ -z "$n" ] || [ "$c" = "$it" ] || [ "$c" != "${c%% *}" ]; then
-        die "REFUSED — the reply's item \"$(clean "$it")\" is not a decision number and a choice: reply \"all recommended\", \"all default\", or by number, as \"1 run, rest default\"; nothing is applied and the plan is unchanged."
+        die "REFUSED — the reply's item \"$(clean "$it")\" is not a decision number and a choice; nothing is applied and the plan is unchanged. Fix: answer \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 run, rest default\", then run again: bash $HOOK_DIR/session-poker.sh reply 'approved'"
         return 1
       fi
       row="$(printf '%s\n' "$RP_TABLE" | /usr/bin/grep -m1 -F "|dec=$n|")"
@@ -2255,8 +2252,38 @@ RR_AGAINST_EOF
   rp_close() {  # <decision key> -> always 0, prints nothing
     local k="$1"
     case "$k" in finding:*'#'*) k="$(finding_owed_key "${k#finding:}")" ;; esac
-    declare -F owed_close >/dev/null 2>&1 && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$k" "release approval reply" >/dev/null 2>&1
+    rp_owed_close "$k"
+  }
+  rp_owed_close() {  # An ask already closed in this reply's hold is not closed twice.
+    declare -F owed_close >/dev/null 2>&1 || return 0
+    local asked
+    asked="$(/usr/bin/grep -F -- "|ev=ask|key=$(owed_key "$1")|" "$POKER_HOLD" 2>/dev/null)"
+    case "$asked" in *'|reply='*) return 0 ;; esac
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$1" "release approval reply" >/dev/null 2>&1
     return 0
+  }
+  rp_answer_no() {  # <waive:<question>>
+    declare -F owed_answer >/dev/null 2>&1 || return 0
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$1" no "review ${1#waive:} re-run" >/dev/null 2>&1
+    return 0
+  }
+
+  # rp_verb <command> -> RP_FN, its verb's lines form, and its operands; 1 for a command no card puts.
+  rp_verb() {
+    local -a a
+    read -r -a a <<< "$1"
+    RP_VERB="${a[0]:-}"; RP_FN=""
+    case "$RP_VERB:${#a[@]}" in
+      approve:2) RP_FN=approve_lines; AP_NAME="${a[1]}"; AP_REPLY="$RP_TEXT"; AP_WHY=""; [ "$RP_WHY" = - ] || AP_WHY="$RP_WHY" ;;
+      waive:2) RP_FN=waive_lines; WV_Q="${a[1]}"; WV_REPLY="$RP_TEXT"; WV_WHY_RAW=""
+        proof_question_ok "$WV_Q" waive || [ "$RP_WHY" = - ] || WV_WHY_RAW="$RP_WHY" ;;
+      finding-move:3)
+        case "${a[2]}" in fix|defer) ;; *) return 1 ;; esac
+        [ "$RP_WHY" != - ] || return 1
+        RP_FN=finding_move_lines; FM_ID="${a[1]}"; FM_TO="${a[2]}"; FM_ROW=""; FM_RAW="$RP_TEXT"; FM_WHY_RAW="$RP_WHY"
+        FM_SENT_RAW=""; [ "$FM_TO" != defer ] || FM_SENT_RAW="$RP_ST" ;;
+      *) return 1 ;;
+    esac
   }
 
   poker_verb_reply() {
@@ -2293,7 +2320,7 @@ RR_AGAINST_EOF
     RP_TABLE="$(/usr/bin/grep -E "^(release-approval|$RR_OLD_VERB)/v1\|dec=" "$RP_CARD" 2>/dev/null)"
     case "$RP_NORM" in
       'all default'|'all defaults') RP_HOW=all-default; RP_REST=default; RP_PICKS=" " ;;
-      'all recommended') RP_HOW=all-recommended; RP_REST=recommended; RP_PICKS=" " ;;
+      'all recommended'|approved|approve|yes) RP_HOW=all-recommended; RP_REST=recommended; RP_PICKS=" " ;;
       *) RP_HOW=by-number; rp_items "$RP_NORM" || exit 1 ;;
     esac
     # A move to defer with no sentence would leave Known limits refusing after the approval, so it is refused first.
@@ -2306,10 +2333,15 @@ RR_AGAINST_EOF
         "bash ${HOOK_DIR}/session-poker.sh finding-move $(clean "$RP_X") stated '<its sentence>'"
       exit 1
     done <<< "$RP_TABLE"
-    # A short reply is held to its card's instant.
+    # A short reply is held to its card's instant. The words are checked here once.
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
     said_check --after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
-    RP_DONE=0; RP_HELD=0
+    if ! poker_hold_make; then
+      die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose the reply's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written and the plan is unchanged. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh reply '<the same words>'"
+      exit 2
+    fi
+    POKER_REPLY=yes
+    RP_DONE=0; RP_HELD=0; RP_PAGE=""; RP_SAID=""
     while IFS= read -r RP_L; do
       [ -n "$RP_L" ] || continue
       RP_KEY=""; RP_DO=""; RP_ELSE=""; RP_WHY=""; RP_ST=""
@@ -2322,51 +2354,53 @@ RR_AGAINST_EOF
       done
       [ -n "$RP_KEY" ] || continue
       rp_side "$RP_L"
-      # A decision already replayed from this page is skipped, so a stopped reply is finished by the same reply.
-      RP_KEY="$RP_KEY" awk 'index($0, "applied: " ENVIRON["RP_KEY"] " ") == 1 || $0 == "withheld: " ENVIRON["RP_KEY"] { f = 1 }
-        END { exit !f }' "$RP_CARD" 2>/dev/null && continue
       if [ "$RP_S" = other ]; then RP_CMD="$RP_ELSE"; RP_SIDE=other; else RP_CMD="$RP_DO"; RP_SIDE=default; fi
       if [ "$RP_CMD" = - ]; then
         if [ "$RP_SIDE" = default ]; then RP_REC="applied: $RP_KEY carried"; RP_DONE=$((RP_DONE + 1))
         else RP_REC="withheld: $RP_KEY"; RP_HELD=$((RP_HELD + 1)); fi
         # A waiver held back is answered no: the ask stays open with that answer, waiting on the review's next run.
         case "$RP_SIDE|$RP_KEY" in
-          other\|waive:?*) declare -F owed_answer >/dev/null 2>&1 \
-            && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$RP_KEY" no "review ${RP_KEY#waive:} re-run" >/dev/null 2>&1 ;;
+          other\|waive:?*) poker_held rp_answer_no "$RP_KEY" ;;
         esac
-        printf '%s\n' "$RP_REC" >> "$RP_CARD"; say "reply — $RP_REC"
-        [ "$RP_SIDE" != default ] || rp_close "$RP_KEY"
+        [ "$RP_SIDE" != default ] || poker_held rp_close "$RP_KEY"
+        RP_PAGE="$RP_PAGE$RP_REC"$'\n'; RP_SAID="${RP_SAID}reply — $RP_REC"$'\n'
         continue
       fi
-      read -r -a RP_ARGV <<< "$RP_CMD"
-      RP_ARGV+=("$RP_TEXT")
-      [ "$RP_WHY" = - ] || RP_ARGV+=("$RP_WHY")
-      case "$RP_CMD" in "finding-move "*" defer") [ -z "$RP_ST" ] || RP_ARGV+=("$RP_ST") ;; esac
-      RP_OUT="$( cd "$PV_REPO" && "${BASH:-bash}" "$HOOK_DIR/session-poker.sh" "${RP_ARGV[@]}" 2>&1 )"; RP_RC=$?
-      [ -z "$RP_OUT" ] || printf '%s\n' "$RP_OUT"
+      if ! rp_verb "$RP_CMD"; then
+        rm -f "$POKER_HOLD"
+        die "REFUSED — decision $RP_N on $RP_CARD puts \"$(clean "$RP_CMD")\", which no reply applies (approve <name>, waive <question or criterion>, or finding-move <record>#<n> fix|defer with a why), so the reply is refused whole: nothing is written, and the plan is unchanged. Render the card again."
+        exit 1
+      fi
+      RP_OUT="$(cd "$PV_REPO" && poker_held "$RP_FN" 2>&1)"; RP_RC=$?
       if [ "$RP_RC" -ne 0 ]; then
-        die "reply — $(clean "$RP_KEY"): ${RP_ARGV[0]} refused (exit $RP_RC), and the reply stops there; $RP_DONE decision(s) applied before it are kept in $RP_CARD, and the same reply again replays the rest."
+        rm -f "$POKER_HOLD"
+        [ -z "$RP_OUT" ] || printf '%s\n' "$RP_OUT" >&2
+        die "reply — decision $RP_N: $RP_VERB refused (exit $RP_RC), so the reply is refused whole: nothing of it is written to the run's log or to $RP_CARD. Settle what the refusal names, then give the same reply again."
         exit "$RP_RC"
       fi
-      printf 'applied: %s %s rc=0\n' "$RP_KEY" "${RP_ARGV[0]}" >> "$RP_CARD"
-      rp_close "$RP_KEY"
+      poker_held rp_close "$RP_KEY"
+      RP_PAGE="${RP_PAGE}applied: $RP_KEY $RP_VERB rc=0"$'\n'; RP_SAID="$RP_SAID${RP_OUT:+$RP_OUT$'\n'}"
       RP_DONE=$((RP_DONE + 1))
     done <<RP_TABLE
 $RP_TABLE
 RP_TABLE
-    printf 'replied: at=%s reply=%s words="%s"\n' "$(iso_now)" "$RP_HOW" "$(clean "$RP_TEXT")" >> "$RP_CARD"
     # The reply rules every carry the page put, so each carry's ask closes here, and so does a finding the user
     # answered carry with no row named, which waits on this card (`ask_waits_on`).
     if declare -F owed_close >/dev/null 2>&1 && declare -F carry_owed_key >/dev/null 2>&1; then
-      sed -n 's/^carried: //p' "$RP_CARD" 2>/dev/null | while IFS= read -r RP_X; do
+      while IFS= read -r RP_X; do
         [ -n "$RP_X" ] || continue
-        OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$(carry_owed_key "$RP_X")" "release approval reply" >/dev/null 2>&1
+        poker_held rp_owed_close "$(carry_owed_key "$RP_X")"
         declare -F ask_waits_on >/dev/null 2>&1 && declare -F finding_owed_key >/dev/null 2>&1 || continue
         RP_FK="$(finding_owed_key "$RP_X")"
-        [ "$(ask_waits_on "$RP_FK" "$PV_PLAN" "$PV_REPO")" = "event release card" ] \
-          && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$RP_FK" "release approval reply" >/dev/null 2>&1
-      done
+        [ "$(ask_waits_on "$RP_FK" "$PV_PLAN" "$PV_REPO")" != "event release card" ] || poker_held rp_owed_close "$RP_FK"
+      done <<< "$(sed -n 's/^carried: //p' "$RP_CARD" 2>/dev/null)"
     fi
+    if ! poker_hold_put; then
+      die "REFUSED — the reply's lines could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing is written and $RP_CARD is as it was. Fix: make the record directory beside the plan writable, then run again: bash $HOOK_DIR/session-poker.sh reply '<the same words>'"
+      exit 2
+    fi
+    printf '%sreplied: at=%s reply=%s words="%s"\n' "$RP_PAGE" "$(iso_now)" "$RP_HOW" "$(clean "$RP_TEXT")" >> "$RP_CARD"
+    [ -z "$RP_SAID" ] || printf '%s' "$RP_SAID"
     if [ "$RP_HELD" -gt 0 ]; then
       say "reply — \"$(clean "$RP_TEXT")\" replayed from $RP_CARD on the user's words: $RP_DONE decision(s) recorded, $RP_HELD held back; render the release approval card again once what is held is settled."
     else
