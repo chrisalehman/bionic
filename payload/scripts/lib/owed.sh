@@ -175,10 +175,11 @@ owed_approved_keep() {
 }
 
 # owed_plan_rows <plan> -> `<id> TAB added|changed|dropped` per `## Tasks` row unlike the approved text's of its id:
-# the plan's in its order, then the dropped in the approved order; rc 1 when no approved text stands.
+# the plan's in its order, then the dropped in the approved order; rc 1 until the plan's approval stands.
 owed_plan_rows() {
   local a
-  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows || return 1
+  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows && bionic_need proof.sh proof_approved \
+    && proof_approved "$1" step3 || return 1
   { plan_read_rows "$a" Tasks 2>/dev/null; printf '\034\n'; plan_read_rows "$1" Tasks 2>/dev/null; } | awk -F'\t' '
     $0 == "\034" { now = 1; next }
     { id = ""; for (i = 1; i <= NF; i++) if (index($i, "id=") == 1) id = substr($i, 4) }
@@ -257,6 +258,49 @@ owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
+}
+
+OWED_NEVER_COVERED="the release|approve:release
+a step card|approve:step* approve:plan
+a merge|hold:merge approve:merge
+a push|gate:* approve:push
+a tag|gate:* approve:tag
+a rewrite of history|gate:* approve:rewrite
+the judge's move|approve:judge approve:check-from"
+
+owed_never_covered() {
+  local a g e
+  while IFS='|' read -r a g; do
+    read -ra g <<< "$g"
+    for e in "${g[@]}"; do
+      case "$1" in $e) ;; *) case "$e" in $1) ;; *) continue; esac; esac
+      echo "$a"; return
+    done
+  done <<< "$OWED_NEVER_COVERED"
+  return 1
+}
+
+owed_scope_key() {
+  case "$1" in
+    approval:[A-Za-z0-9*]*) case "${1#*:}" in *[!A-Za-z0-9._*-]*) return 1; esac; echo "approve:${1#*:}" ;;
+    budget:[A-Za-z0-9]*) case "${1#*:}" in *[!A-Za-z0-9._-]*) return 1; esac; echo "$1" ;;
+    *) return 1
+  esac
+}
+
+owed_standing() {
+  local e; e=$(reader_events "$1") || return
+  awk -F'|' "$_READER_AWK"'
+    ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
+    line_kv("lifted") == "1" { delete S[k]; next }
+    (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
+}
+
+owed_standing_asked() {
+  owed_lines "$2" "$3" | awk -F'|' -v key="approve:standing.$1" "$_READER_AWK"'
+    line_kv("key") == key { st = line_kv("state"); t = line_kv("title") }
+    END { if (st != "open" || split(t, w, " ") != 3) exit 1; print (w[1] == "lift") ? "lifted=1" : "scope=" w[3] }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.

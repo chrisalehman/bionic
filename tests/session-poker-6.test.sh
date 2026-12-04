@@ -22,7 +22,7 @@ section "§SEV §FACT-rate §FACT-table §FACT-derive §FACT-shown §FACT-old §
 SEV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 SEV_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 RSEV="$(make_repo sev-fact)"; ( cd "$RSEV" && git commit -q --allow-empty -m init )
-git -C "$RSEV" config user.name "Dana Fixture"
+git -C "${RSEV:?}" config user.name "Dana Fixture"
 SEV_B="$(git -C "$RSEV" rev-parse HEAD)"
 PSEV="$(s42_plan "$RSEV" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${SEV_B:0:8}
@@ -582,7 +582,7 @@ POKE_BOUND="$LT_BOUND_WAS"
 section "§COPIED-LOG §REVIEW-RANGE §CUR7-COVERED: what a run's close wrote by hand, a verb writes or reads"
 VG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RVG="$(make_repo verb-gaps)"; ( cd "$RVG" && git commit -q --allow-empty -m init )
-git -C "$RVG" config user.name "Dana Fixture"
+git -C "${RVG:?}" config user.name "Dana Fixture"
 VG_B="$(git -C "$RVG" rev-parse HEAD)"
 PVG="$(s42_plan "$RVG" 5 "  worktree: .worktrees/01-fixture
   base-sha: ${VG_B:0:8}
@@ -791,11 +791,21 @@ expect_eq "RS-9c AC-18.3 the judge moved on words quoted with their line break, 
   "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 
+section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
+# fails-when: the card pairs the check's log by the release base, not its judge.
+CM_M="$(s57_commit "$VG_WT" lib/b.sh M)"; CM_L="release check over ${RS_H:0:8}..${CM_M:0:8}"
+cp "$RVG/.bionic/config.yaml" "$TMPROOT/cm-cfg" 2>/dev/null; printf 'release-check: true\n' >> "$RVG/.bionic/config.yaml"
+poke "$RVG" release-check; CM_RC="$RC"
+poke "$RVG" release-approval --preview "$PVG"
+expect_eq "CM-1 the check passes (exit 0) and is drawn passed" "0|✅ $CM_L — ran rc=0 at ${CM_M:0:8}" \
+  "$CM_RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -F 'release check over' | sed 's/^ *//')"
+mv "$TMPROOT/cm-cfg" "$RVG/.bionic/config.yaml" 2>/dev/null || rm -f "$RVG/.bionic/config.yaml"
+
 section "§BRIEF-PINS: a suite declares the files it pins with one header line, and the brief names them on Files, each marked"
 # Each suite's `# pins: <path> […]` header line names the files whose changes it holds, so a brief carries them on Files;
 # the reader is the suite's own header, never a search of its text.
 BP="$(make_repo brief-pins)"; ( cd "$BP" && git commit -q --allow-empty -m init ) >/dev/null 2>&1
-git -C "$BP" config user.name "Dana Fixture"
+git -C "${BP:?}" config user.name "Dana Fixture"
 mkdir -p "$BP/tests"
 printf '#!/bin/bash\n# a scratch suite that pins two files\n# pins: tests/fixtures/x tests/fixtures/y\nset -u\n# pins: tests/fixtures/body-only\n' > "$BP/tests/pinned.test.sh"
 printf '#!/bin/bash\n# a scratch suite that declares no pins\nset -u\n' > "$BP/tests/plain.test.sh"
@@ -865,19 +875,19 @@ expect_nonempty "BP-7 setup: the search finds the pins reader in hooks/" "$(/usr
 expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_suites' hooks/ prints nothing" "" \
   "$(/usr/bin/grep -rn "reads_suites\|poker_brief_index_suites" "$BIONIC_HOOKS_DIR")"
 
-section "§AMEND-NARROW: amend --suites= narrows a live contract's suites and its lands_on= with them; the collector hands the wall the suites that exist"
+section "§AMEND-NARROW: amend --suites= narrows a live contract's suites, never its lands_on=; amend --lands… changes lands_on="
 # `--suites=<a,b>` sets the row's suite set to exactly those, each already held (a name not held widens, and `--suites+`
-# is the verb for that), and `lands_on=` keeps only the suites still in the set; a narrowing that would leave the row
-# landing on nothing is refused, and `--suites=` with `--suites+` is two instructions on one set.
+# is the verb for that), and `--suites=` with `--suites+` is two instructions on one set. The landing runs `lands_on=`
+# in its own tree, so it and the writer's suites move apart.
 AN="$(make_repo amend-narrow)"; new_roster "$AN"
 s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh" lands_on=a.test.sh,b.test.sh
 poke "$AN" amend w1 --suites=a.test.sh,b.test.sh --reason 'c is not run by this row'
 expect_eq "AN-1 narrowing to a subset exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AN-1b …the successor row holds exactly the narrower set" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AN")" suites_allowed)"
-expect_eq "AN-1c …and lands_on= is the same, both its suites still in the set" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
+expect_eq "AN-1c …and lands_on= is as it stood" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
 poke "$AN" amend w1 --suites=a.test.sh --reason 'b is not run either'
-expect_eq "AN-2 narrowing again exits 0, with the set and lands_on= both cut to a" "0|a.test.sh|a.test.sh" \
+expect_eq "AN-2 narrowing again exits 0, the set cut to a and lands_on= not following it" "0|a.test.sh|a.test.sh,b.test.sh" \
   "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)|$(s30_field "$(s30_last "$AN")" lands_on)"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
 poke "$AN" amend w1 --suites=d.test.sh --reason 'a name the row never held'
@@ -891,17 +901,18 @@ expect_eq "AN-4 --suites= beside --suites+ is a usage error (exit 2) and writes 
 poke "$AN" amend w1 --suites+ b.test.sh --reason 'b again'
 expect_eq "AN-5 a widening still works (exit 0), the set old members first" "0|a.test.sh b.test.sh" \
   "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
-expect_eq "AN-5b …and lands_on= is not widened with it" "a.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
+expect_eq "AN-5b …and lands_on= is not widened with it" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
 AN2="$(make_repo amend-narrow-lands)"; new_roster "$AN2"
-s30_row "$AN2" suites_allowed="a.test.sh b.test.sh" lands_on=b.test.sh
+s30_row "$AN2" suites_allowed="a.test.sh b.test.sh" 'lands_on=b.test.sh,`make%20check`'
 AN2_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b'
-expect_eq "AN-6 a narrowing that drops every suite the row lands on is refused (exit 1) and writes nothing" "1|$AN2_ROWS" \
-  "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
-expect_contains "AN-6b …naming the suite it would orphan" "b.test.sh" "$OUT"
 poke "$AN2" amend w1 --suites=a.test.sh,b.test.sh --reason 'the same set'
 expect_eq "AN-7 a --suites= that names the set the row already holds changes nothing, and is refused (exit 1)" "1|$AN2_ROWS" \
   "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
+poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b from the writer'
+expect_eq "AN-6 a narrowing past every suite the row lands on is admitted" "0|a.test.sh" \
+  "$RC|$(s30_field "$(s30_last "$AN2")" suites_allowed)"
+expect_eq "AN-6b …and lands_on= keeps its suite and command" 'b.test.sh,`make%20check`' \
+  "$(s30_field "$(s30_last "$AN2")" lands_on)"
 AN3="$(make_repo amend-exists)"; new_roster "$AN3"
 mkdir -p "$AN3/tests"; printf '#!/bin/bash\nexit 0\n' > "$AN3/tests/real.test.sh"
 s30_row "$AN3" suites_allowed="a.test.sh"
@@ -913,11 +924,34 @@ poke "$AN3" amend w1 --suites+ nosuch.test.sh --reason 'a suite with no file'
 expect_eq "AN-8b --suites+ naming no file under tests/ is refused (exit 1) and writes nothing" "1|$AN3_ROWS" \
   "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
 expect_contains "AN-8c …naming the entry" "nosuch.test.sh" "$OUT"
+# AL: --lands+, --lands- and --lands old=new change lands_on=, suite or command, never the writer's suites.
+AL="$(make_repo amend-lands)"; new_roster "$AL"; AL_LOG="$(plan_fixture_log "$(s34_plan "$AL" 4)")"
+s30_row "$AL" suites_allowed="a.test.sh b.test.sh" lands_on=a.test.sh row=T9
+al() { poke "$AL" amend w1 "$@"; printf '%s|%s|%s|%s' "$RC" "$(s30_field "$(s30_last "$AL")" lands_on)" \
+  "$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AL")")" "$(/usr/bin/grep -c '|ev=hand|what=amend|name=w1|row=T9|lands=' "$AL_LOG")"; }
+expect_eq "AL1 --lands+ a suite: exit 0, lands_on= gains it, one row and one hand line" "0|a.test.sh,c.test.sh|2|1" \
+  "$(al --lands+ c.test.sh --reason 'the row now edits c')"
+expect_eq "AL2 --lands+ a backticked command, no suite file" '0|a.test.sh,c.test.sh,`make%20check`|3|2' \
+  "$(al --lands+ '`make check`' --reason 'the docs build proves it too')"
+expect_eq "AL3 --lands- a suite" '0|a.test.sh,`make%20check`|4|3' "$(al --lands- c.test.sh --reason 'c is untouched')"
+expect_eq "AL4 --lands- a command" "0|a.test.sh|5|4" "$(al --lands- '`make check`' --reason 'the docs are untouched')"
+expect_eq "AL5 --lands a suite=a suite,a command, in place" '0|b.test.sh,`make%20lint`|6|5' \
+  "$(al --lands 'a.test.sh=b.test.sh,`make lint`' --reason 'a was split')"
+expect_eq "AL6 --lands a command=two suites" "0|b.test.sh,d.test.sh,tests/e.test.sh|7|6" \
+  "$(al --lands '`make lint`=d.test.sh,tests/e.test.sh' --reason 'the lint became two suites')"
+expect_eq "AL6b …and the writer's suites never moved" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AL")" suites_allowed)"
+expect_contains "AL7 the hand line names the row, the set before and after, and the reason" \
+  '|name=w1|row=T9|lands=b.test.sh,`make%20lint`>b.test.sh,d.test.sh,tests/e.test.sh|by=' \
+  "$(/usr/bin/grep -F 'why=the lint became two suites' "$AL_LOG")"
+expect_eq "AL8 an entry the row does not land on is refused, nothing written" "1|b.test.sh,d.test.sh,tests/e.test.sh|7|6" \
+  "$(al --lands- z.test.sh --reason 'never held')"
+expect_eq "AL9 removing every entry, or naming no suite or command, is refused" "1|1|b.test.sh,d.test.sh,tests/e.test.sh|7|6" \
+  "$(al --lands+ run.sh --reason x | cut -c1-2)$(al --lands- b.test.sh --lands- d.test.sh --lands- tests/e.test.sh --reason x)"
 
 section "§REVIEW-FILES §FILES-UNHELD: each verb a close meets writes its cell, or names the edit that does"
 vc_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <4 task | 8 Files | 9 artifact>
 VC="$(make_repo verb-cells)"; ( cd "$VC" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-git -C "$VC" config user.name "Dana Fixture"
+git -C "${VC:?}" config user.name "Dana Fixture"
 VC_REC=".bionic/docs/record/wave-01-fixture"
 VC_P="$(vc_plan "$VC" \
   '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
@@ -953,7 +987,7 @@ expect_eq "RF-4 control: a verify row keeps the reader-row rule, one record name
 # declared ones; the plan is at `rigor: double`, with single (VC) as the control. Every refusal leaves the plan
 # byte-identical.
 VD="$(make_repo verb-double)"; ( cd "$VD" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-git -C "$VD" config user.name "Dana Fixture"
+git -C "${VD:?}" config user.name "Dana Fixture"
 VD_P="$(vc_plan "$VD" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$VD" "$VD_P"
 sed -e 's/^rigor: .*/rigor: double/' "$VD_P" > "$VD_P.tmp" && mv "$VD_P.tmp" "$VD_P"
 ( cd "$VD" && git add -f "$VD_P" && git commit -qm "rigor double" ) >/dev/null 2>&1

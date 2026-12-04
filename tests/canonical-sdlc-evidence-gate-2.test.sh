@@ -543,13 +543,18 @@ expect_eq "UN-2 AC-3.1 inside the budget it runs (exit 0), its run line holding 
   "$OD_RC|$(od_run | /usr/bin/grep -qF '|reason=T7 changed tests/run.sh|answers=unplanned|unplanned=1/1|' && echo yes)"
 od_git commit -q --allow-empty -m 'a second head'
 od_poke regression-run --unplanned 'a second look'
-expect_eq "UN-3 AC-3.2 a second unplanned run on a budget of 1 is refused (exit 1), no run, naming the decision to put" "1||yes" \
-  "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF 'decisions put' && echo yes)"
+expect_eq "UN-3 AC-3.2 a second unplanned run, budget 1, no rule: refused (exit 1), no run, one ask budget:runs, both naming budget, number and rule" "1||1|1" \
+  "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget runs: 1 of 1 ran.*rule of 0' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 1 of 1 ran.*rule of 0' || :)"
 od_poke regression-run --starter person --reason 'run the whole suite once more'
 expect_eq "UN-4 AC-3.2 the person's start on words the session never typed is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
 od_said 'run the whole suite once more'; od_poke regression-run --starter person --reason 'run the whole suite once more'
 expect_eq "UN-4b …and on the words typed it starts past the budget (exit 0), the person its starter" "0|yes" \
   "$OD_RC|$(od_run | /usr/bin/grep -qF '|starter=person|reason=run the whole suite once more|' && echo yes)"
+od_git commit -q --allow-empty -m 'a head inside the rule'
+awk '{ print } /^base-sha: / { print "overrun-runs: 1" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
+od_poke regression-run --unplanned 'inside the rule'
+expect_eq "UN-5 AC-1.2 with overrun-runs: 1 the second unplanned run starts (exit 0) with one overrun line" "0|1|1" \
+  "$OD_RC|$(od_run | /usr/bin/grep -c '|answers=unplanned|unplanned=2/1|' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=overrun|budget=runs|n=2|amount=1|row=-|' || :)"
 od_git commit -q --allow-empty -m 'a third head'
 od_poke regression-run --for T2,T9
 expect_eq "MV-1 AC-3.4 one run for two planned rows with no --why is refused (exit 1), naming --why" "1|yes" \

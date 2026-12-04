@@ -2,8 +2,8 @@
 # payload/scripts/lib/walls.sh — the PreToolUse Bash walls, folded by lib/fold.sh in the order hooks/bash-walls.sh
 # gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_advise or fold_context
 # and returns 1, or returns 0. The walls share one shell: values are local, options restored.
-# Membership tests read a here-string, never a pipe into grep -q: under pipefail a grep quitting early sends
-# SIGPIPE to a producer past the pipe buffer, and its 141 reads a match as failure. Bash 3.2; sourced, silent.
+# Membership tests read a here-string, never a pipe into grep -q: under pipefail an early-quitting grep can SIGPIPE
+# its producer, and 141 reads a match as failure. Bash 3.2; sourced, silent.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 # [WALL: tests/farm-out-reminder.test.sh]
 # [WALL: tests/background-suite-guard.test.sh]
@@ -495,7 +495,7 @@ _eg_placed() {
   esac
 }
 
-# eg_commit_outside_root -> 0 with _EG_JUR_TOP when the one commit of the text, placed exactly, lands in another
+# eg_commit_outside_root -> 0 with _EG_JUR_TOP when the one commit, placed exactly, lands in another
 # repository · 1 else; _EG_JUR_UNPLACED names why when the reader places it outside but not exactly.
 _EG_JUR_UNPLACED=""
 eg_commit_outside_root() {
@@ -1019,11 +1019,11 @@ matrix_row_owes() {
 }
 
 # matrix_unruled <plan> <step> [head] [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
-# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person · 2 the facts cannot be read.
+# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person at any rigor · 2 facts unread.
 matrix_unruled() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF RIGOR
   RIGOR="$(plan_frontmatter_get "$1" rigor)"
-  matrix_auditor_required || return 0
+  matrix_auditor_required || [ -n "${4:-}" ] || return 0
   matrix_load "$PLAN" "${3:-}" || return 2
   matrix_unruled_held "$PLAN" "$2" "${4:-}"
 }
@@ -1032,7 +1032,7 @@ matrix_unruled() {
 # plan or nothing.
 matrix_unruled_held() {
   local PLAN="$1" _MO_STEP _MO_OPEN ac tier status ev aud conf waiver defer
-  matrix_auditor_required || return 0
+  matrix_auditor_required || [ -n "${3:-}" ] || return 0
   [ "${MATRIX_TASKS_OF:-}" = "$1" ] || return 2
   while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
     [ -n "$ac" ] || continue
@@ -1047,11 +1047,11 @@ MATRIX_ROWS
   return 0
 }
 
-# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when a tier-4 row holds no attributed
-# confirmation and one would rule it · 1 else.
+# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when an attributed confirmation would rule
+# an unruled tier-4 row · 1 else.
 matrix_row_awaits() {
   [ "$1" = T4 ] || return 1
-  ! user_confirmed_attributed "$4" || return 1
+  ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
   matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
 }
 
@@ -3709,3 +3709,11 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
+wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
+  local c="${BIONIC_UNJUDGED:-}"
+  c="${c%%$'\n'*}"
+  [ -n "$c" ] || return 0
+  fold_block exit2 commit "a commit in the range is unjudged" "commit it again, or bypass it" \
+    "unjudged commit $c: no wall admitted it. $(line_unjudged_fix "$c")"
+  return 2
+}

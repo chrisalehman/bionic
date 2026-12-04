@@ -615,13 +615,14 @@ verdict_row() {  # <roster row>
 }
 
 # One line per name, `<name> TAB <contracts> TAB <latest row>`: every writer copies the contract
-# forward, so the latest row holds it. Contracts are distinct non-empty tool_use_ids.
+# forward, so the latest row holds it. Contracts are distinct non-empty tool_use_ids. A refused dispatch
+# is no agent: pass one finds its id, two skips it.
 latest_rows() {
   [ -f "$ROSTER_FILE" ] || return 0
   awk -v pfx="roster-state/${ROSTER_VERSION}|" -v sid="$SESSION_ID" '
     index($0, pfx) != 1 { next }
     {
-      name = ""; rsession = ""; tuid = ""
+      name = ""; rsession = ""; tuid = ""; refused = index($0, "|status=refused|") > 0
       nf = split($0, f, "|")
       for (i = 1; i <= nf; i++) {
         # The first field of a key wins, so a forged later name= cannot overrule the writer.
@@ -631,6 +632,8 @@ latest_rows() {
       }
       # A row of another session only appears in a hand-edited or copied file.
       if (rsession != "" && rsession != sid) next
+      if (FNR == NR) { if (refused && tuid != "") cancelled[tuid] = 1; next }
+      if (refused || (tuid != "" && (tuid in cancelled))) next
       if (name == "") name = "(unnamed)"
       gsub(/\t/, " ", name)
       if (tuid != "" && !((name SUBSEP tuid) in seen)) {
@@ -644,7 +647,7 @@ latest_rows() {
       for (i = 1; i <= n; i++)
         printf "%s\t%d\t%s\n", order[i], contracts[order[i]] + 0, row[order[i]]
     }
-  ' "$ROSTER_FILE" 2>/dev/null
+  ' "$ROSTER_FILE" "$ROSTER_FILE" 2>/dev/null
 }
 
 # The latest row for one name, or empty, for the ack verb's UNMET warning.

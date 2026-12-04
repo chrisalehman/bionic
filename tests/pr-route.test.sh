@@ -10,6 +10,8 @@
 #   §BODY     the request opens titled `<project> <release>: <the plan's title>`, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
+#             The Testing line names the whole run that stands for the release head, with the landings since, or says none is
+#             recorded; an older commit's run is not the release's.
 #   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
@@ -121,6 +123,8 @@ prr_case body; prr_capture
 BD_H="$(prr_head)"; prr_approve "$BD_H"
 for s in a b; do prr_put line_verdict_event row=regression "commit=$BD_H" "suite=$s.test.sh" result=green kind=regression; done
 prr_put line_verdict_event row=regression "commit=$BD_H" suite=c.test.sh result=red kind=regression
+printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+prr_put proof_event kind=regression "head=$BD_H" evidence=record/wave-x/reg.log
 prr_put proof_event kind=task "head=$BD_H" evidence=record/wave-x/T1.md ac=AC-1.1 rc=0
 prr_put proof_event kind=review "head=$BD_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
 prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured."
@@ -154,6 +158,29 @@ printf '## Summary\n\nThe change.\n\n## What changed\n\n## Upgrade notes\n\nNone
 prr_publish
 expect_eq "BD-7 a summary with an empty section is refused, naming it: exit 2, no push, no create, no request" \
   "2|yes|main||0" "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'What changed' && echo yes)|$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+
+# The Testing line names the whole run that stands for the release head (the proof on the head's first-parent
+# chain, its landings since), and says so when none does; a run at an older commit, last in the log, is not the release's.
+prr_case body-head
+bh_line() { door_run "$R" bash "$DOOR_POKER" pr-facts; printf '%s\n' "$DOOR_OUT" | sed -n '/^## Testing$/,/^## Review$/p' | /usr/bin/grep '^- The whole\|^- No whole' | head -1; }
+bh_c() { printf '`%s`' "${1:0:12}"; }
+BH_X="$(prr_head)"; prr_code; BH_F="$(prr_head)"; prr_approve "$BH_F"
+printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+prr_put proof_event kind=regression "head=$BH_F" evidence=record/wave-x/reg.log
+for s in a b; do prr_put line_verdict_event row=regression "commit=$BH_F" "suite=$s.test.sh" result=green kind=regression; done
+prr_put line_verdict_event row=regression "commit=$BH_F" suite=c.test.sh result=red kind=regression
+prr_put line_verdict_event row=regression "commit=$BH_X" suite=x.test.sh result=red kind=regression
+expect_eq "BD-H1 the run at the head stands: its commit and its suites, not the older commit's block that the log holds last" \
+  "- The whole regression at $(bh_c "$BH_F"): 2 of 3 suites green." "$(bh_line)"
+printf 'a note\n' >> "$R/README.md"; git -C "$R" add -A; git -C "$R" commit --quiet -m "a prose note"
+expect_eq "BD-H2 a prose landing past it: the same run, the landings since named" \
+  "- The whole regression at $(bh_c "$BH_F"), 1 landing since: 2 of 3 suites green." "$(bh_line)"
+prr_code; BH_G="$(prr_head)"
+expect_eq "BD-H3 a landing of code its suites did not prove past it: no run stands for the head, the older run not printed as the release's" \
+  "- No whole regression is recorded for this head." "$(bh_line)"
+prr_put proof_event kind=regression "head=$BH_G" evidence=record/wave-x/reg.log
+expect_eq "BD-H4 a regression proof at the head with no verdicts: it says the proof's result" \
+  "- The whole regression at $(bh_c "$BH_G"): its proof passed, no suite verdicts recorded." "$(bh_line)"
 
 section "§FAIL: a failed push or request exits non-zero with the cause and leaves an ask for the person"
 # fails-when: publish exits 0 on a failed push or create, prints no cause, opens no ask, opens one that waits on an
