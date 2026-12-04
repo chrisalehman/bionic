@@ -12,6 +12,9 @@
 #             section, or a count the facts do not state, is refused before the push.
 #   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
+#   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
+#             other call it logs carries that token, and the push's credential is it over an inherited helper, in no
+#             argument; a token it cannot give, or an origin that is not https, refuses before the push.
 #   §STATE    `reader <plan> pr` answers nothing before the publish and the request after it; the stand-in answers a
 #             request's state, merges by a merge commit and by a squash, and closes, each on the bare remote alone.
 #   §SEEN     lib/line.sh `line_merge_seen`, the one reader of the merge: unmerged while the request is open, merged
@@ -84,6 +87,7 @@ expect_eq "OP-2 the bare remote holds the working branch at the working head" "$
   "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
 expect_eq "OP-3 the stand-in's log holds one create, against main from the working branch" "1|1" \
   "$(prr_gh_log | /usr/bin/grep -c '^pr create ' | tr -d ' ')|$(prr_gh_log | /usr/bin/grep -c "^pr create --base main --head $DOOR_BRANCH " | tr -d ' ')"
+expect_eq "OP-3b …and with no account named, no token asked of it" "0" "$(prr_gh_log | /usr/bin/grep -c '^auth token' | tr -d ' ')"
 expect_contains "OP-4 the run's log holds the request as a published event of its own part" \
   "|ev=published|part=pr|url=$PRR_URL1|branch=$DOOR_BRANCH|commit=$OP_H|base=main|by=publish|at=" "$(log_untag < "$L")"
 expect_eq "OP-5 the local integration branch points where it did before the route" "$OP_MAIN" \
@@ -185,6 +189,60 @@ rm -f "$HD/bin/gh.fail"
 prr_publish
 expect_eq "FL-3 once the host answers, publish exits 0, records the request and closes the ask" "0|1|" \
   "$DOOR_RC|$(prr_pr_events)|$(bash "$PRR_READER" "$P" asks | /usr/bin/grep '|key=pr:wave:01-x|')"
+
+section "§ACCOUNT: the account the project names makes every write publish makes (AC-10.3)"
+# fails-when: one host call publish makes is made outside publish_gh, so the stand-in logs it with no token or another;
+# the token is asked after a write or more than once, or put in an argument; the push goes out under an inherited
+# helper; or a token the stand-in cannot give, or an origin that is not https, lets the push or a create happen.
+prr_account() {  # <account> -> the project names <account>; the stand-in holds two accounts' tokens and git a helper of its own
+  printf 'host-account: %s\n' "$1" >> "$R/.bionic/config.yaml"
+  printf 'acct-own tok-own\nacct-other tok-other\n' > "$HD/bin/gh.accounts"
+  git -C "$R" config credential.helper '!f() { echo username=keychain; echo password=KEYCHAIN; }; f'
+}
+prr_git() {  # -> a stand-in git first on the host's PATH: every argv to git.argv; a push logs the credential git finds for origin's address to git.push and goes to the bare remote
+  local real
+  real="$(PATH="${PRR_GHREST#:}" command -v git)" || return 1
+  printf '%s\n' '#!/bin/bash' "real='$real'; bare='$B'" 'me="$(cd "$(dirname "$0")" && pwd -P)"; printf "%s\n" "$*" >> "$me/git.argv"' \
+    'case " $* " in *" push "*) ;; *) exec "$real" "$@" ;; esac' \
+    'a=(); for x in "$@"; do [ "$x" = origin ] && x="$bare"; a+=("$x"); done; [ "$1" = -C ] && c=(-C "$2") || c=()' \
+    'u="$("$real" "${c[@]}" remote get-url --push origin)"' \
+    'printf "url=%s\n\n" "$u" | "$real" "${c[@]}" credential fill 2>/dev/null | sed -n "s/^password=//p" >> "$me/git.push"' \
+    'exec "$real" "${a[@]}"' > "$HD/bin/git" && chmod +x "$HD/bin/git"
+}
+prr_case account; prr_account acct-own; prr_git
+git -C "$R" remote set-url origin https://github.com/example/project.git
+AC_H="$(prr_head)"; prr_approve "$AC_H"
+expect_eq "AC-0 precondition: origin is https, git on the host's PATH is the stand-in, and the inherited helper answers KEYCHAIN" \
+  "https://github.com/example/project.git|$HD/bin/git|KEYCHAIN" \
+  "$(git -C "$R" remote get-url --push origin)|$(PATH="$RH_GHPATH" bash -c 'command -v git')|$(printf 'url=https://github.com/example/project.git\n\n' | git -C "$R" credential fill 2>/dev/null | sed -n 's/^password=//p')"
+prr_publish
+expect_eq "AC-1 with acct-own named publish exits 0, the bare remote holding the working head" "0|$AC_H" \
+  "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "AC-2 …the stand-in was asked acct-own's token once, first" "1|auth token --user acct-own" \
+  "$(prr_gh_log | /usr/bin/grep -c '^auth token' | tr -d ' ')|$(prr_gh_log | head -1)"
+AC_W="$(awk '$2 " " $3 != "auth token"' "$HD/bin/gh.token")"
+expect_eq "AC-3 …every other call it logged carries tok-own: the create among them, none with another token or none" \
+  "1|0" "$(printf '%s\n' "$AC_W" | /usr/bin/grep -c '^tok-own pr create$' | tr -d ' ')|$(printf '%s\n' "$AC_W" | /usr/bin/grep -vc '^tok-own ' | tr -d ' ')"
+expect_eq "AC-4 …the push found tok-own as origin's credential, over the inherited helper's KEYCHAIN" "tok-own" \
+  "$(cat "$HD/bin/git.push" 2>/dev/null)"
+expect_eq "AC-5 …and the token is in no argument given to gh or git" "yes|0|0" \
+  "$([ -s "$HD/bin/git.argv" ] && echo yes)|$(/usr/bin/grep -c tok-own "$HD/bin/gh.log" | tr -d ' ')|$(/usr/bin/grep -c tok-own "$HD/bin/git.argv" | tr -d ' ')"
+
+prr_case account-gone; prr_account acct-gone; prr_git
+git -C "$R" remote set-url origin https://github.com/example/project.git
+prr_approve "$(prr_head)"; prr_publish
+expect_eq "AC-6 with an account the stand-in holds no token for publish exits 2, refused, naming it" "2|yes|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q REFUSED && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q acct-gone && echo yes)"
+expect_eq "AC-6b …nothing pushed, the token asked and nothing else, no request in the run's log" \
+  "main|auth token --user acct-gone|0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+
+prr_case account-path; prr_account acct-own; prr_git
+AC_U="$(git -C "$R" remote get-url origin)"; prr_approve "$(prr_head)"; prr_publish
+expect_eq "AC-7 with an account named and origin not https publish exits 2, refused, naming origin's address" "2|yes|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q REFUSED && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$AC_U" && echo yes)"
+expect_eq "AC-7b …nothing pushed, the host never called, no request in the run's log" "main||0" \
+  "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
 
 section "§STATE: the reader answers the run's request, and the stand-in answers its state and merges it three ways"
 # fails-when: `reader pr` answers before the publish or answers nothing after it; the stand-in answers a state the
