@@ -1,13 +1,7 @@
 #!/bin/bash
-# payload/scripts/lib/present.sh — a run's present, kept beside its log and folded forward.
-#   present_at <plan>                    -> 0 with PRESENT_FILE the kept state, fresh; 2 unreadable
-#   present_facts [<plan> [-]]           -> its standing facts as reader_facts prints them; `-` their index
-#   present_ask <plan> <function> [args] -> lib/proof.sh `_proof_ask`'s contract over the kept state
-# The state, `<.bionic>/tmp/present/<record name>.state`: `present/v1|<offset>|<layout>`, the log's line ending at the
-# offset, the step, abandoned and approvals index, the ask lines, a \036 line, the facts. It is fresh while the log is
-# that long and that line its edge; grown, only the bytes from the edge on are read and the new lines folded over the
-# kept facts, which the fold reads as it reads the lines that made them; else it is rebuilt from reader_events. A run
-# is one fact per log and head and a stop only the latest, so the state follows rows, suites and asks, not lines.
+# payload/scripts/lib/present.sh — a run's facts kept in <.bionic>/tmp/present/<record>.state, so a read folds only
+# the log's new lines: trusted while the log is the kept offset long with the kept edge line there; grown, the bytes
+# from that edge on are folded over the kept facts; else rebuilt from reader_events.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
@@ -23,7 +17,6 @@ present_at() {
   [ -f "$plan" ] && log="$(reader_log "$plan")" || return 2
   st="${log%/run.log}"; h="${st%/record/*}"; st="${h%/*}/tmp/present/${st##*/}.state"
   [ -n "$_PRESENT_LAY" ] || { h="$(declare -f reader_facts)"; _PRESENT_LAY="${#h}.${#READER_IDENTITY}.${#PRESENT_IDS}"; }
-  # Read line by line: a `%%` cut of a long text costs time that grows with it.
   [ ! -f "$st" ] || { IFS= read -r h; IFS= read -r edge; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
     IFS= read -r -d $'\036' a; IFS= read -r _; IFS= read -r -d '' f || :; } < "$st"
   case "$h" in "present/v1|"*"|$_PRESENT_LAY") off="${h#present/v1|}"; off="${off%%|*}" ;; esac
@@ -44,7 +37,7 @@ present_at() {
   _present_fold "$plan" "$st" "$off|$_PRESENT_LAY"$'\n'"${h##*$'\n'}" "$f" "$a" "$new" || return 2
 }
 
-_present_fold() {  # <plan> <state> <offset|layout, edge> <kept facts> <kept asks> <new lines> -> the state written; 2 not
+_present_fold() {
   local a="$5" f ix="" f2 f3 kf="$4" nw="$6"
   case "$6" in *'|ev=ask'*) f="$(printf '%s' "$6" | grep -E '\|ev=ask(\||$)')" && a="$a$f"$'\n' ;; esac
   [ -d "${2%/*}" ] || mkdir -p "${2%/*}" 2>/dev/null
