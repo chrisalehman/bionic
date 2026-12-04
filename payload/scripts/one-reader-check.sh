@@ -7,7 +7,7 @@
 # the loaded skill set. It prints one finding per line, `<kind>TAB<where>TAB<detail>`, then the twelve counts as
 # the last twelve lines, one `key=value` each, in this order:
 #
-#   parsers=<n>        files that parse a plan or a log, or open the run's log, outside the reader's own files
+#   parsers=<n>        files that parse a plan or a log, outside the reader's own files
 #   plan_writers=<n>   files that write a plan
 #   shared_types=<n>   event types appended by two or more functions
 #   hook_refusals=<n>  refusal call sites inside a registered hook's own file
@@ -38,12 +38,12 @@
 #     its line with and not in the words a printf, echo or print starts with. A text reader takes a plan or log
 #     operand when awk, sed, grep, cut, head, tail or cat is in the operand's command; when that command does not
 #     begin on the line, a reader anywhere before it counts, or a program's closing quote right before it
-#     (`' "$plan"`) on a line that is no printf or echo. So does the input of a `while read` loop. The run's log is
-#     opened by any of those, a `cksum` or a `<` redirect of a log operand; lib/log.sh, its writer, opens it freely.
+#     (`' "$plan"`) on a line that is no printf or echo. So does the input of a `while read` loop. Outside
+#     lib/log.sh, so do `cksum` and `<` of a log operand.
 #   - A PLAN OPERAND is a variable whose name holds `plan` or `PLAN` and does not end in dir, root or an `s`;
 #     `PV_NEW`, the poker's working copy of the plan; or a quoted path ending `.plan.md`. A LOG OPERAND is
-#     `RUN_LOG`, `LOG_READ` (the file lib/log.sh `log_mend` names), a path ending `run.log`, or a variable the
-#     file assigned from `reader_log`, `reader_log_in` or `line_record` on that line or one above.
+#     `RUN_LOG`, `LOG_READ`, a path ending `run.log`, or a variable the file set from `reader_log`, `reader_log_in`
+#     or `line_record` on that line or above.
 #   - A PLAN WRITE puts a plan operand where a write lands in its own command: after `>` or `>>`, as the
 #     destination of mv or cp, after tee, or after `sed -i`.
 #   - AN EVENT WRITER is the function holding a `log_append <type>` or `line_event <plan> <type>` call, or a printed

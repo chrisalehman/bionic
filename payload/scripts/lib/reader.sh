@@ -105,7 +105,7 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   reader_lines "$log" reader_events
 }
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
-# reader_lines <run log> [<counted as>] -> its lines, mended first: the one read of a log by path, outside its writer.
+# reader_lines <run log> [<counted as>] -> its lines, mended: the log's one read by path.
 reader_lines() {
   LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
   [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes "${2:-reader_lines}" "$LOG_READ"
@@ -180,11 +180,10 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
       printf 'reader: %s is not a plan in plans/ or incidents/, or one folder below\n' "$plan" >&2; return 2
     fi
     shift 2
-    # Under pipefail, so a failed fold is the exit and never a run with no fact.
+    # Under pipefail, a failed fold is the exit.
     shopt -qo pipefail || pf=off
     set -o pipefail
-    # The question is answered from the run's kept present (lib/present.sh), the log read again whole only when
-    # that cannot be kept. A deciding caller's is its own (lib/proof.sh `_proof_present`), never the file.
+    # The run's kept present answers; a deciding caller's is its own (lib/proof.sh `_proof_present`).
     if bionic_need present.sh present_at && if declare -F _proof_present >/dev/null; then _proof_present "$plan" 2>/dev/null && [ -n "$_PROOF_FACTS_KEY" ]
        else PRESENT_STATE="${_PROOF_FRESH:+-}" present_at "$plan" 2>/dev/null; fi; then
       if [ "$form" = yes ]; then present_answer "$fn" "$plan" "$@" >/dev/null; else present_answer "$fn" "$plan" "$@"; fi
@@ -213,7 +212,7 @@ reader_step_fields() {  # <step> -> the fields its event may carry
 }
 
 # reader_fold_load: a ready facts file is read into READER_FOLD once a path and key, the step and approvals from its
-# index, so `reader_v_step` and `reader_v_approved` answer with no process. With no key it is read each load.
+# index. With no key it is read each load.
 READER_FOLD=""; READER_FOLD_SRC=""; READER_FOLD_HOT=""; READER_STEP=""; _READER_HOT_STEP=""; _READER_HOT_GONE=""; _READER_HOT_KEYS="|"
 reader_fold_load() {  # <facts file or empty> <key> -> 0 with READER_FOLD; 1 unreadable
   if [ -z "$2" ] || [ "$READER_FOLD_SRC" != "$1 $2" ]; then

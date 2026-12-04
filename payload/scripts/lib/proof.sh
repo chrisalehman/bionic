@@ -1290,10 +1290,6 @@ proof_bind_awk() {
   '
 }
 
-# The run's facts have one reader, lib/reader.sh, and are kept by lib/present.sh, which folds only the log's new
-# lines: every ask loads the present state. A deciding caller (_PROOF_FRESH) never reads the state file under
-# <.bionic>/tmp, which a tool call can write: it keeps its own, in its held command's directory or in this shell.
-
 # When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it.
 _proof_count() { [ -z "${BIONIC_COUNT:-}" ] || printf '%s %s\n' "$1" "$2" 2>/dev/null >>"$BIONIC_COUNT" || :; }
 _proof_count_fresh() { [ "${_PROOF_FRESH:-}" = 1 ] || return 0; _proof_count judge _proof_facts; _PROOF_FRESH=2; }
