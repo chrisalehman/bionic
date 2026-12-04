@@ -38,10 +38,12 @@
 #     its line with and not in the words a printf, echo or print starts with. A text reader takes a plan or log
 #     operand when awk, sed, grep, cut, head, tail or cat is in the operand's command; when that command does not
 #     begin on the line, a reader anywhere before it counts, or a program's closing quote right before it
-#     (`' "$plan"`) on a line that is no printf or echo. So does the input of a `while read` loop.
+#     (`' "$plan"`) on a line that is no printf or echo. So does the input of a `while read` loop. Outside
+#     lib/log.sh, so do `cksum` and `<` of a log operand.
 #   - A PLAN OPERAND is a variable whose name holds `plan` or `PLAN` and does not end in dir, root or an `s`;
 #     `PV_NEW`, the poker's working copy of the plan; or a quoted path ending `.plan.md`. A LOG OPERAND is
-#     `RUN_LOG` or a path ending `run.log`.
+#     `RUN_LOG`, `LOG_READ`, a path ending `run.log`, or a variable the file set from `reader_log`, `reader_log_in`
+#     or `line_record` on that line or above.
 #   - A PLAN WRITE puts a plan operand where a write lands in its own command: after `>` or `>>`, as the
 #     destination of mv or cp, after tee, or after `sed -i`.
 #   - AN EVENT WRITER is the function holding a `log_append <type>` or `line_event <plan> <type>` call, or a printed
@@ -87,6 +89,7 @@
 set -uo pipefail
 
 READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/present.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/fields.sh"
+LOG_OWNER="payload/scripts/lib/log.sh"
 # Why each is kept: the first five are install roots, which find their own folder before any library, and the
 # remover must not depend on the plugin it removes; roots.sh's self-dir feeds the payload's path; checks.sh reads
 # walls.sh's path and probes the loader by its own folder. The tick's gate requests tell an empty head= from none, and the ledger counts an
@@ -189,7 +192,7 @@ names_standing() {  # -> `<file>:<line>:<text>` for each line naming a retired v
 # `\/` and `[#]` stand where the grammar has a bare character, so this file matches none of its own patterns.
 # Lines are read as bytes: a walk a character at a time stops on a line that is no valid UTF-8.
 NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_ALL=C awk -v q="'" -v admitted=" $READER_FILES " -v hooks=" $hook_files " -v ruled=" $ruled_types " \
-  -v kept=" $KEPT_COPIES " -v refusing=" $REFUSING " '
+  -v kept=" $KEPT_COPIES " -v refusing=" $REFUSING " -v owner="$LOG_OWNER" '
   function litkv(s,   x) {  # 1 when s reads a literal key at a walked field and takes the value on the same line
     if (!match(s, awklit)) return 0
     x = substr(s, RSTART + 6, RLENGTH - 6); sub(/[ \t]*,.*/, "", x)
@@ -200,7 +203,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     if (s ~ /run\.log"?$/) return 2
     gsub(/["${}]/, "", s)
     if (s == "PV_NEW") return 1
-    if (s == "RUN_LOG") return 2
+    if (s == "RUN_LOG" || s == "LOG_READ" || (s in logv)) return 2
     if (s !~ /[Pp]lan|PLAN/) return 0
     return s !~ /([Dd]ir|DIR|[Rr]oot|ROOT|[sS])$/
   }
@@ -229,6 +232,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
             || SEG ~ /(^|[^A-Za-z0-9_-])tee( +-a)? +$/ || SEG ~ /(^|[^A-Za-z0-9_-])sed +-i/)) nwrite++
         else if (cmdseg(pre) ~ rd || ((SEG !~ known || QS == 1) && (pre ~ rd || (pre ~ (q " *$") && s !~ /(^|[^A-Za-z0-9_])(printf|echo) /))) || \
                  (pre ~ /(^|[^<])< *$/ && s ~ /(^|[^A-Za-z0-9_])(done|read) /)) nread++
+        else if (o == 2 && FILENAME != owner && (cmdseg(pre) ~ rdlog || pre ~ /(^|[^<0-9])< *$/)) nread++
       }
       pre = pre tok
     }
@@ -302,7 +306,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     }
     return ""
   }
-  BEGIN { qt = "[\"" q "]"; nq = "[^\"" q "]"; rd = "(^|[^A-Za-z0-9_.-])(awk|sed|grep|cut|head|tail|cat) "
+  BEGIN { qt = "[\"" q "]"; nq = "[^\"" q "]"; rd = "(^|[^A-Za-z0-9_.-])(awk|sed|grep|cut|head|tail|cat) "; rdlog = "(^|[^A-Za-z0-9_.-])cksum "
     rt = ruled; gsub(/^ +| +$/, "", rt); gsub(/ +/, "|", rt); rre = "[ \t]\"?(" rt ")\"?([ \t;)]|$)"
     known = "^[ \t{(!]*([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*[A-Za-z_/][A-Za-z0-9_/.-]*( |$)"
     boot = ENVIRON["BOOT_LINE"]; loader = "payload/scripts/lib/loader.sh"; rootlib = "payload/scripts/lib/root.sh"
@@ -316,7 +320,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     awklit = "index[(]([$][A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*[[][A-Za-z_][A-Za-z0-9_]*[]])[ \t]*,[ \t]*\"[A-Za-z_][A-Za-z0-9_-]*=\"[)][ \t]*==[ \t]*1"
     shkv = "(^|[ \t(])\"[$][{]?[A-Za-z_0-9]+[}]?=\"[*][)]"
     lg = "use bionic_need (" loader ")" }
-  FNR == 1 { depth = 0; fn[0] = "-"; ind[0] = -1; gopen = 0; pend = ""; readf[FILENAME] = 1 }
+  FNR == 1 { depth = 0; fn[0] = "-"; ind[0] = -1; gopen = 0; pend = ""; readf[FILENAME] = 1; split("", logv) }
   /^[#] --- bionic-loader\/v2 BEGIN/ && FILENAME != "payload/scripts/lib/loader.sh" { ll[++nl] = "loader\t" FILENAME "\t:" FNR }
   /^[ \t]*#/ { next }
   {
@@ -330,6 +334,8 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     # A function whose body ends on its own line holds no line after it.
     closes = isdef && line ~ /[;{][ \t]*\}[ \t]*([;|&#].*)?$/
 
+    if (match(line, /(^|[^A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*="?[$][(](reader_log|reader_log_in|line_record) /)) {
+      t = substr(line, RSTART, RLENGTH); sub(/^[^A-Za-z_]/, "", t); sub(/=.*/, "", t); logv[t] = 1 }
     scan(line)
     if (!(index(admitted, " " FILENAME " ")) && (nread || grammar(line))) {
       if (!(FILENAME in pfirst)) { pfirst[FILENAME] = FNR; pord[++np] = FILENAME }

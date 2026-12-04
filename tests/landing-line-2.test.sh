@@ -126,6 +126,16 @@ expect_eq "(k5) the check reads it and runs none of it: exit 1 (probe unruled), 
 K6="$(kd_tree k6 's/^//' 'probe_say() {' '  log_append "$1" what=x' '}' 'probe_call() {' '  probe_say indirect' '}')"; kd_run "$K6"
 expect_eq "(k6) a kind declared nowhere, written through a pass-through, is refused, named at the call" \
   "1|$(printf 'unruled\thooks/probe.sh:5\tindirect')" "$KD_RC|$(kd_line unruled)"
+# fails-when: a file outside the reader's opens the run's log itself (a cat, a redirect, an awk or a cksum of it) and
+# the check passes it; or a file that asks the reader for the same lines is refused.
+K7="$(kd_tree k7 's/^//' 'probe_cat() {' '  local log' '  log="$(reader_log "$1")" || return' '  cat "$log"' '}' \
+  'probe_sum() { cksum "$LOG_READ"; }' 'probe_in() { local l; l="$(reader_log_in "$1")"; while read -r x; do :; done < "$l"; }' \
+  'probe_awk() { local rec; rec="$(line_record "$1")"; awk -F"|" "{ n++ }" "$rec"; }')"; kd_run "$K7"
+expect_eq "(k7) a planted file that cats the run's log, sums it, reads it by redirect and by awk is refused (exit 1), each site a parse" \
+  "1|$(printf 'parser\thooks/probe.sh\tsites=4 first=4')|parsers=1" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
+expect_contains "(k7) …on stderr by its first site" "one-reader-check: refused — parser hooks/probe.sh:4" "$KD_ERR"
+K8="$(kd_tree k8 's/^//' 'probe_ask() {' '  local log' '  log="$(reader_log "$1")" || return' '  [ -f "$log" ] || return' '  log="$(reader_events "$1")" || return' '  printf "%s\\n" "$log"' '}')"; kd_run "$K8"
+expect_eq "(k8) the same lines asked of the reader pass: exit 0, no parser" "0||parsers=0" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
 
 section "§TREES: landing trees are the tool's, detached, held by a live process, reused"
 RT="$(ll_world)"
