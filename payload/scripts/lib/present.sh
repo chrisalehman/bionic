@@ -66,8 +66,8 @@ present_at() {
 _present_fold() {
   local a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" kf="$PRESENT_FACTS" nw="$5" f ix="" f2 f3 l s="$2"
   case "$5" in *'|ev=ask'*|*'|ev=finding|'*|*'|ev=proof|kind=inherited|'*)
-    f="$(printf '%s' "$5" | awk '/\|ev=ask(\||$)/ { print "a" $0 } index($0, "run/v1|ev=finding|") == 1 { print "f" $0 }
-      index($0, "run/v1|ev=proof|kind=inherited|") == 1 { print "i" $0 }')" || return 2
+    f="$(printf '%s' "$5" | awk -F'|' '/\|ev=ask(\||$)/ { print "a" $0 } $2 == "ev=finding" && NF > 2 { print "f" $0 }
+      $2 == "ev=proof" && $3 == "kind=inherited" && NF > 3 { print "i" $0 }')" || return 2
     while IFS= read -r l; do case "$l" in a*) a="$a${l#a}"$'\n' ;; f*) fi="$fi${l#f}"$'\n' ;; i*) in="$in${l#i}"$'\n' ;; esac; done <<< "$f" ;;
   esac
   if [ "$s" = - ]; then s="${TMPDIR:-/tmp}/bionic-present"; else [ -d "${s%/*}" ] || mkdir -p "${s%/*}" 2>/dev/null; fi
