@@ -2,7 +2,12 @@
 # tools/speed.sh — the timing protocol, on a run the generator writes
 #     bash tools/speed.sh build [<rows>] [<lines>]   the copies built under SPEED_DIR (default: a new scratch folder)
 #     bash tools/speed.sh time <command> [<runs>]     one command timed on its copy, the middle of <runs> (default 3)
-#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below)
+#     bash tools/speed.sh count <command>             the programs one run of it starts (sp_traced, below) and the bytes
+#                                                     of the log its reads took (`log_read=`, from BIONIC_COUNT's `bytes` lines)
+#     bash tools/speed.sh parts [<rows> <short> <long> [<command>…]]
+#                                                     one line a command and length: its starts, the time they cost at a
+#                                                     start measured in the same run, the shell's own time (the whole less
+#                                                     the starts' cost), and the log bytes read; builds both lengths first
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
@@ -236,7 +241,8 @@ sp_count() {
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit>` and the ten programs started most.
+# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>` and the ten programs started most;
+# log_read sums the `bytes` lines the whole reads of the log append to BIONIC_COUNT (reader_events, line_lines, _log_same).
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc
   shift 3
@@ -246,11 +252,12 @@ sp_traced() {
   tr="$c/out/count-$name.trace"
   # Each record opens with a mark no traced word holds, so a line cut by the other side of a pipeline is no record.
   mkdir -p "$c/plugins"
-  ( exec 9> "$tr"; sp_env "$c" env BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+  : > "$c/out/count-$name.bytes"
+  ( exec 9> "$tr"; sp_env "$c" env BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
       BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
       BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
       "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
-  LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" '
+  LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" '
     # a poll'"'"'s sleep is counted by the clock it waits on, not by the work, so it is no start here
     BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1; skip["sleep"] = 1 }
     {
@@ -264,9 +271,45 @@ sp_traced() {
         sub(/.*\//, "", p); c[p]++; t++
       }
     }
-    END { printf "starts=%d rc=%d\n", t, rc; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
+    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") lb += kv[3] }
+      printf "starts=%d rc=%d log_read=%d\n", t, rc, lb; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
   rm -f "$tr"
+}
+
+# sp_startcost -> ms one program start costs here and now: /usr/bin/true in `x=$(...)`, the loop startcost.sh ran.
+sp_startcost() {
+  local n=300 i x t0 t1
+  t0=$EPOCHREALTIME; for ((i = 0; i < n; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
+  awk -v n="$n" -v a="$t0" -v b="$t1" 'BEGIN { printf "%.3f", (b - a) * 1000 / n }'
+}
+
+# sp_parts [<rows> <short> <long> [<command>…]] -> one `parts` line per command at each length (rows 100, lines 1500
+# and 11700, commands tick card resume sitrep check stop wall): the starts `count` finds, one start measured right after
+# the timing, the starts' cost, the shell's own time (the whole, the middle of SPEED_RUNS runs, default 3, less that cost),
+# and the bytes of the log the command's whole reads took. The copies are built under SPEED_DIR, else a new scratch folder.
+sp_parts() {
+  local rows="${1:-100}" short="${2:-1500}" long="${3:-11700}" base cmds ln dir cmd cnt tm starts lr wall st nl
+  [ "$#" -ge 3 ] && shift 3 || shift "$#"
+  cmds=("$@"); [ "${#cmds[@]}" -gt 0 ] || cmds=(tick card resume sitrep check stop wall)
+  base="${SPEED_DIR:-}"; [ -n "$base" ] || base="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
+  echo "parts head=$(git -C "$SP_ROOT" rev-parse --short=9 HEAD) rows=$rows runs=${SPEED_RUNS:-3} cores=$(sysctl -n hw.ncpu) start=$(date '+%H:%M:%S %Z') load-before=[$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')]"
+  for ln in "$short" "$long"; do
+    dir="$base/l$ln"
+    ( SPEED_DIR="$dir"; sp_build "$rows" "$ln" ) > "$base/build-$ln.log" 2>&1 || sp_die "the build at $ln lines failed: $(tail -1 "$base/build-$ln.log")"
+    nl="$(awk 'END { print NR }' "$dir/plain/proj/$SP_REC_REL/run.log")"
+    for cmd in "${cmds[@]}"; do
+      cnt="$( ( SPEED_DIR="$dir"; sp_count "$cmd" ) 2>&1 )"; cnt="${cnt%%$'\n'*}"
+      tm="$( ( SPEED_DIR="$dir"; sp_time "$cmd" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep '^median ')"
+      st="$(sp_startcost)"
+      starts="$(printf '%s\n' "$cnt" | sed -n 's/^starts=\([0-9]*\) .*/\1/p')"; lr="$(printf '%s\n' "$cnt" | sed -n 's/.* log_read=\([0-9]*\)$/\1/p')"
+      wall="$(printf '%s\n' "$tm" | sed -n 's/.* median=\([0-9.]*\) .*/\1/p')"
+      [ -n "$starts" ] && [ -n "$lr" ] && [ -n "$wall" ] || sp_die "$cmd at $ln lines gave no starts, log_read or wall: count=[$cnt] time=[$tm]"
+      awk -v c="$cmd" -v r="$rows" -v nl="$nl" -v s="$starts" -v st="$st" -v w="$wall" -v lr="$lr" -v ld="$(sp_load1)" 'BEGIN {
+        printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d load1=%s\n", c, r, nl, s, st, s * st / 1000, w - s * st / 1000, w, lr, ld }'
+    done
+  done
+  echo "parts end=$(date '+%H:%M:%S %Z') load-after=[$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')] dir=$base"
 }
 
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
@@ -274,5 +317,6 @@ case "${1:-}" in
   build) shift; sp_build "$@" ;;
   time) shift; sp_time "$@" ;;
   count) shift; sp_count "$@" ;;
-  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command>" >&2; exit 64 ;;
+  parts) shift; sp_parts "$@" ;;
+  *) echo "speed.sh: build [<rows>] [<lines>] | time <command> [<runs>] | count <command> | parts [<rows> <short> <long> [<command>…]]" >&2; exit 64 ;;
 esac

@@ -132,7 +132,19 @@ _log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in by
 _log_same() {
   local a b
   [ -f "$1" ] && [ -f "$2" ] || return 1
-  ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" && [ "$a" = "$b" ]
+  ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" || return 1
+  # Counted (`bytes`): this whole read of both files, so a command's reading of the log is measurable by its bytes.
+  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$a$b"; printf 'bytes _log_same %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
+  [ "$a" = "$b" ]
+}
+
+# log_count_bytes <function> <file> -> when BIONIC_COUNT names a file, appends `bytes <function> <n>`, n the bytes one
+# whole read of the file takes; read with builtins, so the count adds no program start.
+log_count_bytes() {
+  local t
+  [ -n "${BIONIC_COUNT:-}" ] || return 0
+  IFS= read -r -d '' t < "$2" 2>/dev/null
+  { _log_bytes "$t"; printf 'bytes %s %s\n' "$1" "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
 }
 
 # log_mend <log> -> 0, LOG_READ the file its reader reads. A log that is not its copy byte for byte is made the copy
