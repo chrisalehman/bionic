@@ -311,8 +311,8 @@ poker_brief_suites() {
 # poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES, PRS_LANDS, PRS_SLOT, PRS_NAMES and PRS_BAR.
 # The one reader of a row's suites, for the brief and for a findings row's birth line. Suites: the task section's
 # `suites:` lines, else the Files cell's *.test.sh entries; a code row naming none gets the slot. Lands-on: the
-# section's `lands-on:` line, else the suites. A suite the gate promises over LINE_SUITE_BAR leaves Lands-on, stays in
-# Suites and is named in PRS_BAR, unless the set would be empty. PRS_LANDS is what the brief prints; PRS_NAMES the
+# section's `lands-on:` line, else the suites. A command the gate promises over LINE_SUITE_BAR leaves Lands-on, stays
+# in Suites and is named in PRS_BAR, unless the set would be empty. PRS_LANDS is what the brief prints; PRS_NAMES the
 # suites that land, empty when none does.
 poker_row_suites() {
   local plan="$1" id="$2" files="$3" repo="$4" kept="" e p
@@ -334,7 +334,7 @@ poker_row_suites() {
   if bionic_need line.sh _line_bar_seconds && _gate_store >/dev/null 2>&1; then
     while IFS= read -r e; do
       e="${e#"${e%%[![:space:]]*}"}"; [ -n "$e" ] || continue
-      p="$(_line_bar_seconds "$(_line_gate_key "$e")" "$repo")"
+      p=0; ! bionic_lands_cmd "$e" >/dev/null || p="$(_line_bar_seconds "$(_line_gate_key "$e")" "$repo")"
       case "$p" in ''|*[!0-9]*) p=0 ;; esac
       if [ "$p" -gt "$LINE_SUITE_BAR" ]; then
         PRS_BAR="${PRS_BAR:+$PRS_BAR }$e promises ${p}s, over the landing bar of ${LINE_SUITE_BAR}s, so it is left out of Lands-on and stays in Suites to run in your tree."
