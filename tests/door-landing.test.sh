@@ -519,6 +519,25 @@ dl_check "$DG" "$DG_H0" "$(dl_head "$DG")" door-release
 expect_contains "(k5) with the approved plan stating the nets, the tests are held at the release's count plus 500" \
   "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
 expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
+
+section "§OVERRUN: past the tests' rule a landing is refused with one ask, never two; inside it, it lands with one overrun line"
+
+DO="$(door_copy "$DW" "$WORLD_ROOT/overrun")"; DO="${DO%% *}"; DO_P="$DO/$DOOR_PLAN_REL"
+dl_n() { dl_record "$1" | /usr/bin/grep -c "^run/v1|ev=$2" || :; }   # <root> <line head> -> its lines
+awk '{ print } /^release: / { print "overrun-tests: 3000" }' "$DO_P" > "$DO_P.n" && mv "$DO_P.n" "$DO_P" && seal_fixture "$DO_P"
+DO_H0="$(dl_head "$DO")"
+dl_ratio_piece "$DO" "$(( DA_ROOM + 4000 ))"
+door_land "$DO" "$DL_PR"
+expect_eq "(ov2) 4000 over an amount of 0, a rule of 3000: refused, the branch unmoved, the check's line past" "2 $DO_H0 1" \
+  "$DOOR_RC $(dl_head "$DO") $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cF 'overrun: tests 4000/0 · past 3000')"
+expect_eq "(ov2b) …one ask budget:tests naming budget, number and rule" "1" "$(dl_n "$DO" 'ask|key=budget:tests|.*|title=budget: tests|prompt=tests 4000/0 .*rule of 3000')"
+door_land "$DO" "$DL_PR"
+expect_eq "(ov2c) a second refusal opens none: one ask, and no overrun line (ov1 reads one)" "2|1|0" "$DOOR_RC|$(dl_n "$DO" 'ask|key=budget:')|$(dl_n "$DO" overrun)"
+dl_lines "$(( DA_ROOM + 2000 ))" > "$DL_PR/tests/big.test.sh" && dl_commit "$DL_PR" "tests cut inside the rule"
+door_land "$DO" "$DL_PR"
+expect_eq "(ov1) 2000 over, inside the rule: lands, one overrun line numbering it, no ask more" \
+  "0|1|1|1" "$DOOR_RC|$(dl_n "$DO" overrun)|$(dl_n "$DO" 'overrun|budget=tests|n=2000|amount=0|row=T1|')|$(dl_n "$DO" 'ask|key=budget:')"
+
 section "§BEFORE: a queued landing meets the release check before its suites, and publishes the commit it judged"
 
 # The landing line's model world (tests/lib/landing-world.sh), past a published release row so the line renders the
