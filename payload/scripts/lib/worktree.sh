@@ -547,8 +547,8 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
   return 0
 }
 
-# The door's run of the check over <base>..<head>: 0 none declared, or passed and left <writer tree> as found, each
-# `overrun:` line `· within` an event; 2 refused, nothing merged, each `· past` an ask.
+# The door's run of the check over <base>..<head>: 0 none declared, or passed and left <writer tree> as found; 2
+# refused, nothing merged, each `overrun: … · past` line an ask.
 _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <onto> [<row>]
   local root="$1" plan="$2" onto_head="$3" head="$4" wt_abs="$5" branch="$6" onto="$7" rc left said judged
   worktree_check_run "$root" "$plan" "" "$onto_head" "$head" "$wt_abs"; rc=$?
@@ -570,15 +570,15 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
     case " $left" in *" piece_paths="*) said="${said:+${said}; }changed the piece's checkout ${wt_abs} (git -C ${wt_abs} status)" ;; esac
     _wt_refuse "check-dirtied why=release-check checkout=${WT_CHECK_DIR} ${left} branch=${branch} ${judged} — the project's declared release-check (${WT_CHECK_CMD}) ${said}, and nothing is merged; put back what it changed, make the check change nothing, land again"; return 2
   fi
-  _wt_overruns "$root" "$plan" "${8:-}" within
+  return 0
 }
 worktree_overrun_event() {  # <root> <plan> <budget> <n> <amount> <row>
   local rec
   rec="$(_wt_proofs_path "$1" "$2")" && _wt_log_put "$rec" overrun "budget=$3" "n=$4" "amount=$5" "row=${6:--}"
 }
-_wt_overruns() {  # <root> <plan> <row> <within|past>
+_wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
   local b n a r
-  printf '%s\n' "$WT_CHECK_OUT" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
+  printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
     | while read -r b n a r; do
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
       elif bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open "budget:$b" "budget: $b" \
