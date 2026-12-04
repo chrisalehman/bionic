@@ -223,18 +223,15 @@ bionic_nothing_to_read() {
 # session stays judged whatever became of its engaged file, which BIONIC_ENGAGED alone still reports.
 bionic_judged() { [ "${BIONIC_ENGAGED:-0}" = 1 ] || [ -n "${BIONIC_BOUND_PLAN:-}" ]; }
 
-# THE DEADLINE. The host cancels a hook at its limit and runs the call unjudged, so a wall answers first, at the limit
-# less the margin (lib/ceilings.sh, read afresh); BIONIC_DEADLINE_S only lowers it. No host cuts the close's own ask, so
-# its session id arms nothing. The ALRM trap runs between commands and under the interrupted one's redirections, so the
-# handler writes to the hook's streams on fds 76 and 77, which the sleeper and lib/detach.sh close. An EXIT trap set
-# after arming calls bionic_deadline_stop.
+# THE DEADLINE: a wall answers before the host's limit (lib/ceilings.sh less the margin; BIONIC_DEADLINE_S only lowers
+# it); the close's own ask arms nothing. A trap runs under the interrupted command's redirections, so handlers write to
+# fds 76 and 77. An EXIT trap set after arming calls bionic_deadline_stop.
 BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; BIONIC_DEADLINE_SECS=""; _BIONIC_DEADLINE_RUN=()
 _bionic_deadline_hit() {
   [ "$BIONIC_DEADLINE_LIVE" = 1 ] || return 0
   BIONIC_DEADLINE_LIVE=0
   "${_BIONIC_DEADLINE_RUN[@]}" >&76 2>&77
 }
-# _bionic_deadline_close -> 0 for the close's own ask; read by a builtin match before jq has run.
 _bionic_deadline_close() {
   local sid="" re='"session_id"[[:space:]]*:[[:space:]]*"([^"]*)"'
   if [ "${_BIONIC_JQ_STATE:-}" = ok ]; then sid="$_BIONIC_JQ_SID"
@@ -242,7 +239,6 @@ _bionic_deadline_close() {
   fi
   [[ "$sid" =~ ^closeout-(preflight-|check-)?[0-9]+-[0-9]+-[0-9]+$ ]]
 }
-# _bionic_deadline_secs <key> -> BIONIC_DEADLINE_SECS; 1 when the table names no limit.
 _bionic_deadline_secs() {
   local s
   unset -f sc_deadline
@@ -254,7 +250,6 @@ _bionic_deadline_secs() {
   esac
   BIONIC_DEADLINE_SECS="$s"
 }
-# _bionic_deadline_sleeper -> BIONIC_DEADLINE_PID, which sends this shell ALRM at the deadline.
 _bionic_deadline_sleeper() {
   ( trap 'kill "$_bd_sp" 2>/dev/null; exit 0' TERM
     sleep "$BIONIC_DEADLINE_SECS" & _bd_sp=$!
@@ -277,13 +272,11 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
   return 0
 }
 
-# THE DEADLINE OVER A GROUP, for a PreToolUse wall. A trap waits for a foreground child, but `wait` returns on the
-# signal, so the body runs as a process group this shell waits on and kills at the deadline. The late answer starts no
-# program and is no refusal: exit 0, a deny the host honours, one `late` line; a detached recorder then writes the log.
-# A wall fails closed, before judgment too; only a printed pass (bionic_deadline_passed) stands.
+# A wall's body runs as a group: `wait` returns on a signal, a foreground child does not. Late, it is killed and denied
+# at exit 0, unless it printed a pass.
 _BIONIC_DEADLINE_BODY=""; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""; _BIONIC_DEADLINE_REC=""; _BIONIC_DEADLINE_SIG=0
 _BIONIC_DEADLINE_OUT=""; _BIONIC_DEADLINE_ERR=""
-bionic_deadline_group() {  # <key> <body> <recorder> <verb> <the thing judged> <fix> -> the body's exit
+bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
   local body="$2" rc
   if _bionic_deadline_close || ! _bionic_deadline_secs "${1:-}"; then "$body"; return; fi
   _bionic_deadline_words "$4" "$5" "$6"
@@ -299,7 +292,7 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <the thing judged> <
     exec 76>&- 77>&-; "$body" ) &
   _BIONIC_DEADLINE_BODY=$!
   set +m
-  # A trapped signal ends `wait` early; the next one answers the saved status.
+  # A signal ends wait early.
   while :; do
     _BIONIC_DEADLINE_SIG=0
     wait "$_BIONIC_DEADLINE_BODY"; rc=$?
@@ -312,7 +305,7 @@ bionic_deadline_passed() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || kill -USR2 "$_BI
 _bionic_deadline_late() {
   [ "$BIONIC_DEADLINE_LIVE" = 1 ] || return 0
   BIONIC_DEADLINE_LIVE=0
-  # KILL: bash 5 outlives a TERM, and the body must print nothing after this answer.
+  # KILL: bash 5 outlives a TERM.
   kill -KILL -"$_BIONIC_DEADLINE_BODY" 2>/dev/null
   [ "$_BIONIC_DEADLINE_AT" != passed ] || exit 0
   printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
@@ -324,7 +317,6 @@ _bionic_deadline_late() {
   fi
   exit 0
 }
-# _bionic_deadline_words <verb> <thing> <fix> -> the late answer, made with builtins.
 _bionic_deadline_words() {
   local j
   _BIONIC_DEADLINE_ERR="bionic: $1 late — the wall ran out of time before it judged ($3)

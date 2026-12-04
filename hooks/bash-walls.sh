@@ -5,10 +5,8 @@
 #     any block is a block · all reasons print · blocks before advisories
 #
 # The walls are independent: their order decides only how a refusal reads.
-# The command is read before the library, so a broken install still admits its repairs.
 # FAIL-CLOSED: without the library every command but the four repairs is refused, since
-# protect-main guards a push in every project. Nothing to read (no input, not JSON, no jq)
-# refuses an engaged session only. `BIONIC_LIB_WANT` is what the closed walls need; a
+# protect-main guards a push in every project. Nothing to read refuses an engaged session only. `BIONIC_LIB_WANT` is what the closed walls need; a
 # library only an advisory wall needs is loaded by that wall (`wall_libs`).
 
 set -uo pipefail
@@ -17,7 +15,6 @@ set -uo pipefail
 IFS= read -r -d '' BIONIC_INPUT || :
 BIONIC_INPUT="${BIONIC_INPUT%"${BIONIC_INPUT##*[!$'\n']}"}"
 
-# bw_read -> COMMAND; BW_NOTHING=1 when nothing can be read.
 bw_read() {
   BW_NOTHING=""; [ -n "$BIONIC_INPUT" ] || BW_NOTHING=1
   COMMAND=$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || BW_NOTHING=1
@@ -48,7 +45,6 @@ fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
 
-# THE BODY, run under the deadline at the foot.
 bw_body() {
 bw_read
 # shellcheck source=/dev/null
@@ -254,7 +250,7 @@ bw_open_asks
 exit $_bw_rc
 }
 
-# bw_late_record — after a late answer: the killed body's hold removed, one line in the run's log.
+# A killed body leaves its hold.
 bw_late_record() {
   local plan _bw_d
   if bionic_need proof.sh proof_hold_end; then
@@ -265,6 +261,6 @@ bw_late_record() {
   line_hand_event "$plan" wall-late "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
 }
 
-# THE DEADLINE (lib/context.sh), armed before the read.
+# THE DEADLINE, armed before the read.
 bionic_deadline_group wall bw_body bw_late_record command command "run the command again"
 exit $?
