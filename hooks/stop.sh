@@ -119,5 +119,4 @@ else
   _st_rc=$?
 fi
 bionic_deadline_disarm
-stop_judged
 exit $_st_rc
