@@ -126,8 +126,8 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. A key a standing approval covers is approved, nothing opened.
-# An open key is left, so a card rendered twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
+# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. A key a standing approval covers is approved, not put.
+# An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
 # new round, unsent.
 owed_open() {
   local key="${1:-}" title reply f st r s=-
