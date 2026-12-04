@@ -491,7 +491,7 @@ whole_run_at_head() {
     if [ "$SG_ACT" = give ]; then
       scope="$(owed_scope_key "$SG_ARG")" || usage "standing give takes approval:<glob> or budget:<name>."
       if act="$(owed_never_covered "$scope")"; then
-        die "REFUSED — $SG_ARG reaches $act; needs: the person — each one is theirs."; exit 1
+        die "REFUSED — $SG_ARG reaches $act; needs: the person — always theirs."; exit 1
       fi
       scope="$SG_ARG"
       n="$(owed_rounds 'approve:standing\.[0-9]+' "$PV_PLAN" "$PV_REPO" | awk '{ v = substr($1, 18) + 0; if (v > m) m = v } END { print m + 1 }')"
