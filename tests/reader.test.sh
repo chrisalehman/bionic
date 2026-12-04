@@ -52,6 +52,7 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone.
+#   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -1002,5 +1003,20 @@ sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > 
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
   "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
+
+section "USES"
+# fails-when: a use line is not logged, or a list drops its uses.
+printf 'run/v1|ev=approval|key=standing.1|by=Dana|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$AD/run.log"
+seal_fixture "$AP" "$AD/run.log"
+ao $((T0 + 700)) owed_open approve:deploy-web "t" "poker: r"
+SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n "/^sitrep_standing()/,/^}/p" "$2")"; sitrep_standing "$3"' _ \
+  "${READER%/reader.sh}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$AP")"
+UD="$(sed -n 's/.*|key=deploy-web|by=standing.1|.*|at=\(.\{10\}\).*/\1/p' "$AD/run.log")"
+expect_regex "U1 the answered ask leaves one use line naming the approval, its words and a date" '^1[|]20[0-9-]{8}$' \
+  "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$AD/run.log")|$UD"
+expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-* — deploys are yours|  standing.1 covered deploy-web · $UD" \
+  "$(printf '%s\n' "$SU" | paste -sd'|' -)"
+expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
+  "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
 
 finish

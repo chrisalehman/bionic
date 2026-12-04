@@ -2187,11 +2187,10 @@ CF_CHECKED
 #   check       <path>   aside <item>    reply <word for the first decision's other choice>
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
-#   sofar | handholds | ratio | acceptance | regression | review   <the line>
+#   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
-#   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each, from the run's log
+#   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
-#   lateends    <how many turn ends ran out of time>   drawn as one line, none when 0
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
 #   unrun       <path or suite> <census>    a reviewer's note that the finding above was not run again
@@ -2269,7 +2268,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       lateends) RL_LATE="${CARD_CELLS[1]:-0}" ;;
       plankept) RL_PKEPT=yes ;;
       planrow) RL_PROWS="${RL_PROWS:+$RL_PROWS · }${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}" ;;
-      ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
+      ratio|standing) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
       before)
