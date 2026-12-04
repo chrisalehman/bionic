@@ -149,6 +149,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<their words>'   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
+  die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -510,6 +511,10 @@ case "$VERB" in
     case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
+    ;;
+  standing)
+    case "$#:${1:-}" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
+    SG_ACT="$1"; SG_ARG="$2"
     ;;
   # The user's words, holding more than blanks, or lift and the user's words, which ends the open order.
   order)
@@ -1339,16 +1344,21 @@ said_load() {
   return 2
 }
 
-# said_check: the one check that words are the person's own. --after names the ask's instant (ISO UTC, else none
-# known): a short quote counts only in a prompt typed after it; with none, a whole prompt counts. 0 found, SAID_SESSION naming where; else the refusal said, 1
-# (2: said.sh unloaded).
-said_check() {  # [--after <iso>] <words> <plan> <act>
-  local at="" rc
-  [ "${1:-}" != --after ] || { at="${2:-}"; shift 2; }
+# said_check: the one check that words are the person's own. --after <the ask's ISO UTC, or none>: a short quote
+# counts only in a prompt typed after it, with none a whole prompt; --since: any quote. 0 found, SAID_SESSION naming
+# where; else the refusal said, 1 (2: said.sh unloaded).
+said_check() {  # [--after|--since <iso>] <words> <plan> <act>
+  local at="" since="" rc
+  case "${1:-}" in --after|--since) [ "$1" = --after ] || since=yes; at="${2:-}"; shift 2 ;; esac
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
   said_load || return 2
+  [ -z "$since" ] || { local SAID_MIN_WORDS=999999; at="${at:-9999-12-31T23:59:59Z}"; }
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
+  if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
+    die "REFUSED — \"$(clean "$1")\" was typed before the ask, at $at. Nothing was written."
+    return 1
+  fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"
   return 1
 }
@@ -1754,6 +1764,7 @@ case "$VERB" in
   end) poker_verb_end ;;
   order) poker_verb_order "$@" ;;
   instruct) poker_verb_instruct ;;
+  standing) poker_verb_standing ;;
   proof-add) poker_verb_proof_add "$@" ;;
   waive) poker_verb_waive "$@" ;;
   finding-move) poker_verb_finding_move "$@" ;;
