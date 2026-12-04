@@ -388,6 +388,20 @@ hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "PT2 a plan at 15, which holds no state section, hands off: exit 0, the reader's handoff names the file, the plan's sum is unchanged" \
   "15|0|0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$(sed -n 's/^canonical_sdlc_version: //p' "$HF_P")|$(grep -c '^## SDLC State' "$HF_P")|$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
 
+section "§NO-TASKS: a bound run at a step before the plan's task ledger exists is handed off, its State naming the step and no open tasks"
+hf_world notasks no
+awk '/^## Tasks$/ { skip = 1; next } /^## / { skip = 0 } !skip { print }' "$HF_P" > "$HF_P.nt" && mv "$HF_P.nt" "$HF_P"
+printf 'run/v1|ev=step|n=1|at=2026-09-22T00:01:00Z\n' > "$HF_REC"
+seal_fixture "$HF_P" "$HF_REC"
+s42_snap "$HF_R" "$HF_P"
+hf_poke "$HF_R" "$HF_C" handoff
+expect_eq "NT0 precondition: the plan holds no Tasks section" "0" "$(grep -c '^## Tasks' "$HF_P")"
+expect_eq "NT1 handoff exits 0, the reader's handoff names the file, and the plan's sum is unchanged" \
+  "0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
+expect_eq "NT2 State names the step" "step: 1" "$(hf_label "$HF_F" step)"
+expect_eq "NT3 State says there are no open tasks" "open tasks: none" "$(hf_label "$HF_F" 'open tasks')"
+expect_eq "NT4 the run's log holds exactly one handoff event" "1" "$(grep -c '|ev=handoff|' "$HF_REC")"
+
 section "§CLOSED: handoff on a delivered or parked plan writes the same document, its State saying where the run closed; the reader names it"
 hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that text
   printf 'run/v1|ev=step|n=9|delivered=%s|at=2026-10-08T13:00:00Z\n' "$1" >> "$HF_REC"
