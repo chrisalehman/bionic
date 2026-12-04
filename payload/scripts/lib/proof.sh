@@ -2117,9 +2117,8 @@ proof_branch_head() {
 }
 
 # proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
-# on the head's first-parent chain, <n> the commits F..head. red: the run at F left a red not inherited (<detail> the
-# suites); covered by `_proof_past_f`'s walk (`moved-no-code`, `proved`, `-` at F); uncovered (the commits it leaves, `-`
-# unread); none (F the newest proof or `-`; `failed`, `passed`, `absent`). 2 unreadable. Every whole-run reader asks it.
+# on the head's first-parent chain, <n> commits past it; red (owed suites), covered by `_proof_past_f` (`moved-no-code`,
+# `proved`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
 proof_stands() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
@@ -2140,7 +2139,6 @@ _proof_stands_made() {
     fc="$(git -C "$tree" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" || fc=""
     [ -n "$newest" ] || { newest="${fc:-$f}"; newest_owed="$o"; }
     [ -n "$fc" ] && [ -n "$c" ] || continue
-    # On the chain exactly when the chain's commit <n> steps down is F.
     n="$(git -C "$tree" rev-list --first-parent --count "$fc..$c" 2>/dev/null)" || { n=-1; continue; }
     [ "$(git -C "$tree" rev-list --first-parent --skip="$n" --max-count=1 "$c" 2>/dev/null)" = "$fc" ] && break
     n=-1
@@ -2164,7 +2162,7 @@ PROOF_STANDS_RUNS
       else printf "covered\t%s\t%s\t%s\n", f, n, (pr ? "proved" : "moved-no-code") }'
 }
 
-# _proof_less_inherited <owed> <inherited> -> the suites of <owed> not inherited.
+# _proof_less_inherited <owed> <inherited> -> <owed> less <inherited>.
 _proof_less_inherited() {
   [ -n "$1" ] && [ -n "$2" ] || { [ -z "$1" ] || printf '%s\n' "$1"; return 0; }
   PROOF_I=",$2," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; if (o != "") print o }' <<PROOF_OWED_IN
@@ -2172,8 +2170,7 @@ $1
 PROOF_OWED_IN
 }
 
-# proof_whole_text <plan> <tree> [<head>] -> `proof_stands` as one line, F in 8 hex: only a covered head reads
-# `green at <F>` first, and `red at <F>` only a run that left a red.
+# proof_whole_text <plan> <tree> [<head>] -> `proof_stands` in words: only a covered head reads `green at` first.
 proof_whole_text() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
