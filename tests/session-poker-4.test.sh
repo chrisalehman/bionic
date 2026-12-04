@@ -394,6 +394,7 @@ PWK="$(s42_plan "$RWK" 5 "  worktree: .worktrees/01-fixture
   branch: wave/01-fixture")"
 s42_builds_landed "$PWK"
 printf '| REQ-1 | fixture | AC-1.%s | hermetic | `tests/%s.test.sh` | %s is wrong |\n' 2 b b 3 c c >> "$PWK"
+printf '| REQ-1 | fixture | %s | hermetic | `tests/%s.test.sh` | %s is wrong |\n' 'card prints whole' d d 'scorecard reads judge' e e >> "$PWK"
 sed -e 's/^rigor: .*/rigor: single/' -e 's/^walk: .*/walk: required/' "$PWK" > "$PWK.tmp" && mv "$PWK.tmp" "$PWK"
 ( cd "$RWK" && git add -f "$PWK" && git commit -qm wb \
   && git worktree add -q -b wave/01-fixture "$RWK/.worktrees/01-fixture" "$WK_B" ) >/dev/null 2>&1
@@ -468,6 +469,35 @@ s42_snap "$RWK" "$PWK"; wk_add walk-nohead
 s42_unchanged "WK-12 a head: line naming no commit of the working branch" 1 "$PWK"
 expect_contains "WK-12b …named in the refusal" "head: 0123456789012345678901234567890123456789" "$OUT"
 unset LOG_AT
+
+# A criterion whose name holds spaces is one criterion to the walk, never one per word; a standing proof of an id the
+# plan names no criterion of (one an older writer cut into words) is no walked criterion and refuses no record.
+# fails-when: a confirmed criterion whose name holds spaces reads pending after its walk, a proof names one word of it
+# (WS-1, WS-2), the ev=walk line counts its words (WS-3), the verb's line names them apart (WS-4), or a standing proof
+# of an id the plan names no criterion of refuses the whole record (WS-6b).
+ws_proofs() { /usr/bin/grep -c "^run/v1|ev=proof|ac=$1|" "$WK_DIR/run.log" 2>/dev/null | tr -d ' '; }   # <id> -> proofs naming exactly it
+wk_rec walk-spaces 'verdict: REFUTED — the scorecard is refuted' "head: $WK_A" \
+  '| AC-1.1 | CONFIRMED | whole |' '| AC-1.2 | CONFIRMED | whole |' '| AC-1.3 | CONFIRMED | whole |' \
+  '| card prints whole | CONFIRMED | whole |' '| scorecard reads judge | REFUTED | the ledger |'
+wk_add walk-spaces
+expect_eq "WS-1 a record naming a criterion whose id holds a space registers (exit 0): it reads discharged by the record, the refuted one pending" \
+  "0|discharged proof record/wave-01-fixture/walk-spaces.md|pending  " "$RC|$(wk_cell 'card prints whole')|$(wk_cell 'scorecard reads judge')"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
+expect_eq "WS-2 one proof names the criterion whole, and none names a word of it" "1|0|0|0" \
+  "$(ws_proofs 'card prints whole')|$(ws_proofs card)|$(ws_proofs prints)|$(ws_proofs whole)"
+expect_eq "WS-3 the ev=walk line counts four criteria discharged, not their words" "1" \
+  "$(wk_ev walk | /usr/bin/grep -c '|record=record/wave-01-fixture/walk-spaces.md|discharged=4|at=')"
+expect_contains "WS-4 the verb's line names each criterion whole" \
+  "the walk discharged AC-1.1; AC-1.2; AC-1.3; card prints whole (4); left as they stood: scorecard reads judge;" "$OUT"
+bash -c '. "$1" && proof_event "$2" ac=card evidence=record/wave-01-fixture/walk-spaces.md' _ "$S46_LIB" "$PWK"
+wk_rec walk-spaces2 'verdict: CONFIRMED — every card read the judge' "head: $WK_A" \
+  '| AC-1.1 | CONFIRMED | again |' '| AC-1.2 | CONFIRMED | again |' '| AC-1.3 | CONFIRMED | again |' \
+  '| card prints whole | CONFIRMED | again |' '| scorecard reads judge | CONFIRMED | refixed |'
+wk_add walk-spaces2
+expect_eq "WS-6b a standing proof naming card, which the plan names no criterion of, refuses nothing: the whole record registers (exit 0), every criterion's proof names it" \
+  "0|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md|discharged proof record/wave-01-fixture/walk-spaces2.md" \
+  "$RC|$(wk_cell AC-1.1)|$(wk_cell 'card prints whole')|$(wk_cell 'scorecard reads judge')"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 
 section "§HAND-HOLDS: the report of a run with no delivery says the run's log holds none yet (AC-27.1)"
 # The window ends at the delivery, read from the run's log (its Step 9 event), never from the plan; a run with no Step 9
