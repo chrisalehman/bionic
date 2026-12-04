@@ -636,6 +636,17 @@ RUR="$( cd "$RU" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
 expect_eq "(ru5) the landing report counts one landing and the one reused verdict" "1|1" \
   "$(printf '%s\n' "$RUR" | sed -n 's/^landings: queue=\([0-9]*\) .*/\1/p')|$(printf '%s\n' "$RUR" | sed -n 's/.* reused=\([0-9]*\) .*/\1/p')"
 
+section "§LANDS: the entries amend --lands set are the ones the row's next ready runs, with its writer and tree"
+# fails-when: ready reads lands_on= from the first roster row (it runs a), or the writer or tree moves.
+LS="$(ll_world)"; ll_launch "$LS" T1 a.test.sh
+( cd "$LS" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
+  bash "$BIONIC_HOOKS_DIR/session-poker.sh" amend wx-T1 --lands a.test.sh=b.test.sh --reason 'b proves it' >/dev/null 2>&1 )
+ll_verb "$LS" T1; LSE="$(ll_ev "$LS" ready)"
+expect_eq "(ls1) ready runs b alone, green, with the launch row's writer and tree" \
+  "0|b.test.sh|wx-T1|$LS/.worktrees/T1|b.test.sh:green" "$LL_RC|$(ll_field "$LSE" suites)|$(ll_field "$LSE" name)|$(ll_field "$LSE" tree)|$(
+  ll_ev "$LS" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | paste -sd' ' -)"
+expect_contains "(ls2) …after the change's hand line" "|name=wx-T1|row=T1|lands=a.test.sh>b.test.sh|" "$(ll_ev "$LS" hand)"
+
 section "§OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land"
 # fails-when: the line is written when the check passes, before the suites, so a red writes one (ov1) and its re-land a second (ov2).
 OV="$(ll_world)"; OVT="$OV/.worktrees/T1"
