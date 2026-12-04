@@ -102,18 +102,26 @@ expect_eq "W1.c the next pass over the same fill, its digest unchanged, wakes ag
 expect_regex "W1.d …naming the row" '^bionic watch: FILL T3 ' "$WP_OUT"
 WK_G="$(plan_fixture_log "$WK_P")"; poke "$RF" tick
 printf 'run/v1|ev=%s\n' 'returned|row=T7' 'published|row=T6|kind=queue' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
-wk_told() { BIONIC_WATCH_KEYS=1 wp_pass "$RF"; grep -c "$1" <<< "$WP_OUT"; }
-WK_T="$(wk_told 'RETURNED:T7 LANDED:T6')$(wk_told 'RETURNED:T7 LANDED:T6')"; poke "$RF" tick
+wk_told() { BIONIC_WATCH_KEYS=1 wp_pass "$RF"; sed -n 2p <<< "$WP_OUT" >> "$TMPROOT/wk.keys"; grep -cE "$1" <<< "$WP_OUT"; }
+wk_rk() { tr ' ' '\n' < "$TMPROOT/wk.keys" | grep -E '^(RETURNED:T7|LANDED:T6)' | sort | uniq -c | awk '{ print $1, $2 }' | paste -sd' ' -; }
+: > "$TMPROOT/wk.keys"
+WK_T="$(wk_told 'RETURNED:T7(@[^ ]*)? LANDED:T6')$(wk_told 'RETURNED:T7(@[^ ]*)? LANDED:T6')"; poke "$RF" tick
 WK_T="$WK_T|$(grep -c '^poker: \(RETURNED T7\|LANDED T6\)' <<< "$OUT")|$(wk_told RETURNED:T7)$(wk_told LANDED:T6)"
+PF_A="$(wk_rk)"
 printf 'run/v1|ev=ready|row=T7\n' >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"
 expect_eq "W1.e a return is named by every pass until its row says ready; a landing until the orchestrator's tick tells it" \
   "11|2|10|0" "$WK_T|$(wk_told RETURNED:T7)"
 WK_W="$TMPROOT/wk-tree"; git init -q "$WK_W"; wk_c() { git -C "$WK_W" -c user.name=t -c user.email=t@t commit -q --allow-empty -m x; }; wk_c
 echo w > "$RF/p7"; add_row "$RF" name=w7 agent_id=aw7 status=intended row=T7 progress="$RF/p7" launched_at="$(iso_ago 1800)"
 printf 'run/v1|ev=ready|row=T7|commit=%s|tree=%s\nrun/v1|ev=returned|row=T7|at=%s\n' "$(git -C "$WK_W" rev-parse HEAD)" "$WK_W" \
-  "$(iso_ago 60)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"; touch "$RF/p7"; WK_T="$(wk_told RETURNED:T7)"; wk_c
+  "$(iso_ago 60)" >> "$WK_G"; seal_fixture "$WK_P" "$WK_G"; touch "$RF/p7"; : > "$TMPROOT/wk.keys"; WK_T="$(wk_told RETURNED:T7)"; wk_c
+PF_B="$(wk_rk)"
 expect_eq "W1.e2 …returned again: owed while its tree stands as queued, its writer still writing after; once the tree moved, not" \
   "10" "$WK_T$(wk_told RETURNED:T7)"
+expect_regex "P-FACTS1 a return over four passes composes one key, its fact a safe token; a landing with no fact, the bare key" \
+  '^2 LANDED:T6 4 RETURNED:T7@[0-9]+-[0-9]+$' "$PF_A"
+expect_regex "P-FACTS2 a second return of the same row composes one key…" '^1 RETURNED:T7@[0-9]+-[0-9]+$' "$PF_B"
+expect_true "P-FACTS2.a …not the first return's" test "${PF_B#* }" != "${PF_A##* }"
 wk_us() { printf 'start-unchecked/v1|event=start|agent_id=a1|role=r\n' >> "$(roster_of "$RF")"; }
 wk_panels() { local s; for s in fresh stale none; do plant_answer "$WP_TR" $s busy:running; wk_told NOTIFY:a1; done | tr -d '\n'; }
 wk_us; WK_T="$(wk_panels)"; poke "$RF" tick; WK_T="$WK_T|$(wk_told NOTIFY:a1)"
@@ -533,7 +541,8 @@ ow_at 121; wh_start "$RHW" Stop; wh_wait
 expect_eq "OW5 past two intervals it wakes, its count three" "$WP_WAKE|FILL:T3|3" "$(ow_n)"
 ow_at 0; gate_line lead leaves-the-machine "git push origin wave/99-o" >> "$(gate_of "$RHW")"
 wh_start "$RHW" Stop; wh_wait
-expect_eq "OW6 inside the gap a new key wakes at once, its count one" "$WP_WAKE|GATE:leaves-the-machine|1" "$(ow_n)"
+expect_regex "OW6 inside the gap a new key wakes at once, its count one, keyed by the request" \
+  "^$WP_WAKE[|]GATE:leaves-the-machine@[0-9]+-[0-9]+[|]1\$" "$(ow_n)"
 ow_seq() {  # <print>... -> watch_owed's rc over its wake keys, one watcher, interval 600
   rm -rf "$TMPROOT/owl"; mkdir -p "$TMPROOT/owl/.bionic/tmp"
   BIONIC_WATCH_KEYS=1 bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null

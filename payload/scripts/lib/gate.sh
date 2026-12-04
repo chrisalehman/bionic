@@ -6,7 +6,7 @@
 #                  work|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
 #                  run: landing= within= record=; handed back: holder=- left=; class=; admitted:
 #                  admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended= rc=<n|gone>,
-#                  and by= why= from stop-run. An unknown line is ignored.
+#                  and by= why= from stop-run; looked=<now> while waiting. An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last
 #                  (`/` in the key written `%`). An unkeyed 1.15.0 file is read for seconds only.
 #   leases/<landing>.lease, leases/seq   THE LEASE
@@ -884,6 +884,8 @@ _gate_landing_ok() {
   bionic_need line.sh landing_key && bionic_need line.sh line_value && landing_key_ok "${1:-}"
 }
 
+_gate_late() { [ -n "$4" ] && awk -v n="$1" -v p="$2" -v d="$(($3 + $4))" 'BEGIN { exit !(n + p > d) }'; }
+
 gate_ask() {
   local kind="${1:-}" key="${2:-}" within='' poll="${BIONIC_GATE_POLL:-2}" start now
   local who='' id='' noted=0 rc land='' rec='' class=''
@@ -932,9 +934,12 @@ gate_ask() {
         if [ "$_GATE_LINEAGE" = 1 ]; then _gate_unlock; _gate_term_disarm; printf '%s\n' "$_GATE_ID"; return 0; fi
         id="$_GATE_ID"
       fi
+      now="$(_res_now)"
       _gate_decide "$id"; rc=$?
-      # cpu0=: what this shell reaped before the run.
-      if [ "$rc" -eq 0 ]; then _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"; fi
+      if [ "$rc" -eq 0 ]; then _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"
+      elif ! _gate_late "$now" "$poll" "$start" "$within"; then
+        { grep -v ^looked= "$_GD/requests/$id"; echo "looked=$now"; } > "$_GD/requests/.$id" && mv "$_GD/requests/.$id" "$_GD/requests/$id"
+      fi
       _gate_unlock
       if [ "$rc" -eq 0 ]; then
         if [ "$_GATE_TERMED" = 1 ]; then _gate_term_end "$id" 1; return 143; fi
@@ -943,8 +948,7 @@ gate_ask() {
     fi
     if [ "$_GATE_TERMED" = 1 ]; then _gate_term_end "$id" 0; return 143; fi
     now="$(_res_now)"
-    if [ -n "$within" ] && awk -v n="$now" -v p="$poll" -v d="$((start + within))" \
-        'BEGIN { exit !(n + p > d) }'; then
+    if _gate_late "$now" "$poll" "$start" "$within"; then
       [ -z "$id" ] || { _gate_lock; _gate_holder "$id" -; _gate_unlock; }
       _gate_term_disarm
       echo "gate: request ${id:-?} not admitted within ${within}s; it keeps its turn, ask again" >&2

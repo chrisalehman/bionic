@@ -86,7 +86,7 @@
 
 set -uo pipefail
 
-READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/fields.sh"
+READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/present.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/fields.sh"
 # Why each is kept: the first five are install roots, which find their own folder before any library, and the
 # remover must not depend on the plugin it removes; roots.sh's self-dir feeds the payload's path; checks.sh reads
 # walls.sh's path and probes the loader by its own folder. The tick's gate requests tell an empty head= from none, and the ledger counts an
