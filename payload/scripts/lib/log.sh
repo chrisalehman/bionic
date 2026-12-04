@@ -17,10 +17,9 @@
 # run's first line makes its copy; an open run found with none is copied as found, with one `hand` line `what=copy`,
 # except under a dry call (BIONIC_DRY_STEP); a log no plan names takes its line alone.
 #
-# THE EDGE. A read compares the log with its copy only from the last line it found the same (`<copy>.edge`), so a
-# command's check costs the lines added since, not the run. The whole comparison runs at a rebuild of the kept state
-# (lib/present.sh) and at the session's start (`log_mend_all`): a rewrite of the same size before the edge is found
-# there, not by the next command.
+# THE EDGE. A read compares the log with its copy from the last line it found the same, so it costs the lines added
+# since. The whole comparison runs at a rebuild (lib/present.sh) and the session's start (`log_mend_all`): a same-size
+# rewrite before the edge is found there, not by the next command.
 #
 # bash 3.2 (ADR-001).
 
@@ -144,10 +143,9 @@ _log_same() {
   _log_edge_of "$a" 0; { printf '%s\n' "$_LE" >| "$1.edge"; } 2>/dev/null || :
 }
 
-# _log_edge <log> <copy> -> 0 both hold the same bytes from the kept edge to their ends, the edge moved to their last
-# line, LOG_EDGE_TEXT the log's bytes from LOG_EDGE_AT; 1 they differ there; 2 no edge is kept, or none stands where it
-# points. `<copy>.edge` holds one line, the byte offset where the last line found the same starts; one `tail` reads
-# both files from it. The shell drops a NUL from what it reads, so a NUL added past the edge waits for a whole check.
+# _log_edge <log> <copy> -> 0 the same from the edge on, the edge moved to their last line, LOG_EDGE_TEXT the log's
+# bytes from LOG_EDGE_AT; 1 they differ; 2 no edge stands. `<copy>.edge` is one line, the byte offset where the last
+# line found the same starts; one `tail` reads both from it. A NUL the shell drops waits for a whole comparison.
 _log_edge() {
   local q t a b h1="==> $1 <==" h2=$'\n'"==> $2 <=="$'\n'
   LOG_EDGE_TEXT="" LOG_EDGE_AT=""
@@ -253,8 +251,7 @@ log_copy_drop() {
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 
-# log_mend_all <dir> -> 0; every log whose copy the home of <dir>'s repository holds is compared with it whole and
-# mended (`log_mend` under LOG_WHOLE), as a session's start asks.
+# log_mend_all <dir> -> 0; every log with a copy in <dir>'s home is compared with it whole and mended.
 log_mend_all() {
   local c f l k
   c="$(git_common_dir "${1:-.}")" || return 0

@@ -163,37 +163,37 @@ ss_start() {
 }
 fresh; grow 1 2 3 4 5 6 7 8 9 10; reader_events "$WP" >/dev/null; grow 11 12 13
 EB="$(( 2 * $(tail -n 4 "$WL" | wc -c) ))"
-expect_eq "E1 a log grown by 3 lines is compared with its copy from the line at its edge on, and the copy is not read whole" \
+expect_eq "E1 a log grown by 3 lines is compared with its copy from its edge line on, never whole" \
   "bytes _log_edge $EB" "$(counted reader_events "$WP" | grep '^bytes _log')"
-expect_eq "E1-1 …and the next read, nothing grown, from that edge again: the last line alone" \
+expect_eq "E1-1 …the next read, nothing grown, compares the last line alone" \
   "bytes _log_edge $(( 2 * $(tail -n 1 "$WL" | wc -c) ))" "$(counted reader_events "$WP" | grep '^bytes _log')"
-expect_match "E1-2 a plant whose freshness is a whole read reads the log and the copy whole" "*bytes _log_same *" \
+expect_match "E1-2 a plant whose freshness is a whole read reads both whole" "*bytes _log_same *" \
   "$( _log_edge() { return 2; }; counted reader_events "$WP")"
 
 fresh; grow 1 2 3; reader_events "$WP" >/dev/null
 sed -i '' 's/row=R3/row=R9/' "$WL"; expect_eq "E2 control: the last line read is rewritten in place" "differs|1" "$(same)|$(/usr/bin/grep -c 'row=R9' "$WL")"
 reader_events "$WP" >/dev/null
-expect_eq "E2 a rewrite of the line at the edge is found by the next read: restored, with one line that says so" \
+expect_eq "E2 the edge line rewritten is found by the next read, restored and said" \
   "same|0|1" "$(same)|$(/usr/bin/grep -c 'row=R9' "$WL")|$(hands "$WL" log-mend)"
 
 fresh; grow 1 2 3; reader_events "$WP" >/dev/null
 sed -i '' 's/row=R2/row=R8/' "$WL"; reader_events "$WP" >/dev/null
-expect_eq "E3 a same-size rewrite before the edge is not found by the next read, which compares from the edge" \
+expect_eq "E3 a same-size rewrite before the edge is left by the next read" \
   "differs|1|0" "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
 ss_start
-expect_eq "E4 …it is found at the session's start: restored, with one line that says so" \
+expect_eq "E4 …and found at the session's start, restored and said" \
   "same|0|1" "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
 
 fresh; grow 1 2 3; rm -f "$PS"; present_at "$WP"; rc=$?
 expect_eq "E5 control: the kept state is built" "0|$PS" "$rc|$PRESENT_FILE"
 sed -i '' 's/row=R2/row=R8/' "$WL"; present_at "$WP"
-expect_eq "E5 a read of the kept state, fresh, leaves a same-size rewrite before its edge" "differs|0" "$(same)|$(hands "$WL" log-mend)"
+expect_eq "E5 a fresh read of the kept state leaves it too" "differs|0" "$(same)|$(hands "$WL" log-mend)"
 rm -f "$PS"; present_at "$WP"
-expect_eq "E6 …a rebuild of the kept state finds it: restored, with one line that says so" "same|0|1" \
+expect_eq "E6 …a rebuild finds it, restored and said" "same|0|1" \
   "$(same)|$(/usr/bin/grep -c 'row=R8' "$WL")|$(hands "$WL" log-mend)"
 present_at "$WP"; grow 21 22; E7="$(counted present_at "$WP")"
 E7E="${E7%%$'\n'*}"; E7P="${E7#*$'\n'}"
-expect_eq "E7 a grown log read through the kept state: one comparison from the edge, the module taking the same bytes" \
+expect_eq "E7 a grown log through the kept state: one comparison from the edge, the module taking its bytes" \
   "bytes _log_edge|bytes present_at|$(( 2 * $(tail -n 3 "$WL" | wc -c) ))|$(tail -n 3 "$WL" | wc -c | tr -d ' ')" \
   "${E7E% *}|${E7P% *}|${E7E##* }|${E7P##* }"
 rm -rf "$SWT"
