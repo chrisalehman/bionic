@@ -10,7 +10,7 @@
 # `.bionic/tmp/owed-<sid>.state`, never read as its run's. One line a round (lib/reader.sh `reader_ask_rounds`), in
 # opening order; events after the first name `round=<n>`; fields `sent=`, `title=`, `prompt=`, `answer=`, `event=`,
 # and `reply=`, which closes the round. A key (`<kind>:<id>`, letters, digits and `:._-`) holds at most one open
-# round, its last; closed rounds stay, as the run's clock. A value's `|`, tab, CR or LF is folded to a space.
+# round, its last; closed rounds stay, as the run's clock.
 #
 # The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
 # CLAUDE_CODE_SESSION_ID; the run OWED_PLAN's, else the session's bound plan. No session or root, or a linked store or
@@ -298,7 +298,7 @@ owed_standing() {
     END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
 }
 
-_owed_covered() {  # <key> -> rc 0 when a scope matches the whole key and its approval is written
+_owed_covered() {
   local n g a w
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
