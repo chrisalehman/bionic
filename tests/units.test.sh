@@ -1063,6 +1063,13 @@ bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_po
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
   "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$UB_R/.bionic/docs/$DB_OWN/run.log")|$(db_lib units_unborn "$UB_P")"
+UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}" "$UB_R/docs/record/ua"; git -C "$UB_R" init -q
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'approval|key=step2|by=me' 1Z 'step|n=3' 2Z > "$UB_R/docs/record/ua/run.log"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n' > "$UB_P"; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"
+PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 T1 b.sh; UB_A="$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
+printf 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:03Z\n' >> "$UB_R/docs/record/ua/run.log"
+expect_eq "UB-6 at Step 3 the kept text is Step 2's, with no rows: no row is unborn until the plan's own approval stands, then both are" \
+  "|T1 T2" "$UB_A|$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
 
 section "§POINT-RED — a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows"
 # fails-when: a red the point's proof owes backs no born row; the birth names no point, or not the rows the point follows; a
