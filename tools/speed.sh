@@ -293,6 +293,7 @@ sp_parts() {
   [ "$#" -ge 3 ] && shift 3 || shift "$#"
   cmds=("$@"); [ "${#cmds[@]}" -gt 0 ] || cmds=(tick card resume sitrep check stop wall)
   base="${SPEED_DIR:-}"; [ -n "$base" ] || base="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
+  mkdir -p "$base" && base="$(cd "$base" && pwd -P)" || sp_die "no folder $base"
   echo "parts head=$(git -C "$SP_ROOT" rev-parse --short=9 HEAD) rows=$rows runs=${SPEED_RUNS:-3} cores=$(sysctl -n hw.ncpu) start=$(date '+%H:%M:%S %Z') load-before=[$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')]"
   for ln in "$short" "$long"; do
     dir="$base/l$ln"
