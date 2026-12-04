@@ -22,7 +22,7 @@ section "§SEV §FACT-rate §FACT-table §FACT-derive §FACT-shown §FACT-old §
 SEV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 SEV_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 RSEV="$(make_repo sev-fact)"; ( cd "$RSEV" && git commit -q --allow-empty -m init )
-git -C "$RSEV" config user.name "Dana Fixture"
+git -C "${RSEV:?}" config user.name "Dana Fixture"
 SEV_B="$(git -C "$RSEV" rev-parse HEAD)"
 PSEV="$(s42_plan "$RSEV" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${SEV_B:0:8}
@@ -582,7 +582,7 @@ POKE_BOUND="$LT_BOUND_WAS"
 section "§COPIED-LOG §REVIEW-RANGE §CUR7-COVERED: what a run's close wrote by hand, a verb writes or reads"
 VG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RVG="$(make_repo verb-gaps)"; ( cd "$RVG" && git commit -q --allow-empty -m init )
-git -C "$RVG" config user.name "Dana Fixture"
+git -C "${RVG:?}" config user.name "Dana Fixture"
 VG_B="$(git -C "$RVG" rev-parse HEAD)"
 PVG="$(s42_plan "$RVG" 5 "  worktree: .worktrees/01-fixture
   base-sha: ${VG_B:0:8}
@@ -791,11 +791,21 @@ expect_eq "RS-9c AC-18.3 the judge moved on words quoted with their line break, 
   "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 
+section "§CHECK-MOVED: after check-from, a check passed over the moved judge is drawn passed"
+# fails-when: the card pairs the check's log by the release base, not its judge.
+CM_M="$(s57_commit "$VG_WT" lib/b.sh M)"; CM_L="release check over ${RS_H:0:8}..${CM_M:0:8}"
+cp "$RVG/.bionic/config.yaml" "$TMPROOT/cm-cfg" 2>/dev/null; printf 'release-check: true\n' >> "$RVG/.bionic/config.yaml"
+poke "$RVG" release-check; CM_RC="$RC"
+poke "$RVG" release-approval --preview "$PVG"
+expect_eq "CM-1 the check passes (exit 0) and is drawn passed" "0|✅ $CM_L — ran rc=0 at ${CM_M:0:8}" \
+  "$CM_RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -F 'release check over' | sed 's/^ *//')"
+mv "$TMPROOT/cm-cfg" "$RVG/.bionic/config.yaml" 2>/dev/null || rm -f "$RVG/.bionic/config.yaml"
+
 section "§BRIEF-PINS: a suite declares the files it pins with one header line, and the brief names them on Files, each marked"
 # Each suite's `# pins: <path> […]` header line names the files whose changes it holds, so a brief carries them on Files;
 # the reader is the suite's own header, never a search of its text.
 BP="$(make_repo brief-pins)"; ( cd "$BP" && git commit -q --allow-empty -m init ) >/dev/null 2>&1
-git -C "$BP" config user.name "Dana Fixture"
+git -C "${BP:?}" config user.name "Dana Fixture"
 mkdir -p "$BP/tests"
 printf '#!/bin/bash\n# a scratch suite that pins two files\n# pins: tests/fixtures/x tests/fixtures/y\nset -u\n# pins: tests/fixtures/body-only\n' > "$BP/tests/pinned.test.sh"
 printf '#!/bin/bash\n# a scratch suite that declares no pins\nset -u\n' > "$BP/tests/plain.test.sh"
@@ -941,7 +951,7 @@ expect_eq "AL9 removing every entry, or naming no suite or command, is refused" 
 section "§REVIEW-FILES §FILES-UNHELD: each verb a close meets writes its cell, or names the edit that does"
 vc_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <4 task | 8 Files | 9 artifact>
 VC="$(make_repo verb-cells)"; ( cd "$VC" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-git -C "$VC" config user.name "Dana Fixture"
+git -C "${VC:?}" config user.name "Dana Fixture"
 VC_REC=".bionic/docs/record/wave-01-fixture"
 VC_P="$(vc_plan "$VC" \
   '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |' \
@@ -977,7 +987,7 @@ expect_eq "RF-4 control: a verify row keeps the reader-row rule, one record name
 # declared ones; the plan is at `rigor: double`, with single (VC) as the control. Every refusal leaves the plan
 # byte-identical.
 VD="$(make_repo verb-double)"; ( cd "$VD" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-git -C "$VD" config user.name "Dana Fixture"
+git -C "${VD:?}" config user.name "Dana Fixture"
 VD_P="$(vc_plan "$VD" '| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |')"; vc_15 "$VD" "$VD_P"
 sed -e 's/^rigor: .*/rigor: double/' "$VD_P" > "$VD_P.tmp" && mv "$VD_P.tmp" "$VD_P"
 ( cd "$VD" && git add -f "$VD_P" && git commit -qm "rigor double" ) >/dev/null 2>&1

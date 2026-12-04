@@ -943,7 +943,17 @@ wd_plan() { s47_plan "$RWD" 8 "| T1 | 4 | build | a | implementor | — | 10 | R
   "| T6 | 4 | build | e | implementor | — | 5 | REQ-x | payload/e.sh | active | |"; }
 wd() { BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 wp_pass "$RWD"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
 WD_L="bionic watch: WIDTH T2 T3 T4 T5 - split, reorder or width --why: chain T1>T2>T5 (25 min); on a run: T4; split: T2"
-WD_P="$(wd_plan)"; WD_G="$RWD/.bionic/docs/record/wave-01-fixture/run.log"; printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RWD")"
+# A row the log holds active has, in life, an entry on the landing line holding it present (carrier `-`): the tick owes no GONE for it.
+wd_carry() {  # <plan> <log> <row>... -> each row queued on the landing line, present
+  local plan="$1" log="$2" r; shift 2
+  for r in "$@"; do
+    printf 'run/v1|ev=ready|row=%s|name=%s|commit=%s|branch=wt/01-%s|tree=/x/%s|suites=none|debt=-|carrier=-|at=2026-10-04T09:00:00Z\n' \
+      "$r" "$r" "$(printf 'c%.0s' $(seq 40))" "$r" "$r" >> "$log"
+  done
+  seal_fixture "$plan" "$log"
+}
+WD_P="$(wd_plan)"; WD_G="$RWD/.bionic/docs/record/wave-01-fixture/run.log"; wd_carry "$WD_P" "$WD_G" T1 T6
+printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RWD")"
 expect_eq "WD1 the first pass with room composes no WIDTH, and counts it" "|1" "$(wd)|$(wh_field "$RWD" room_n)"
 expect_eq "WD2 the second composes it" "$WD_L" "$(wd)"
 poke "$RWD" width --why 'T1 holds them'
@@ -951,6 +961,46 @@ expect_eq "WD3 width --why writes its key" "0|1" "$RC|$(/usr/bin/grep -c '|ev=wi
 expect_eq "WD4 answered: no WIDTH" "" "$(wd)"
 printf 'run/v1|ev=published|row=T6|at=%s\n' "$(date -u +%FT%TZ)" >> "$WD_G"; seal_fixture "$WD_P" "$WD_G"
 expect_eq "WD5 a landing: the next two passes ask again" "|$WD_L" "$(wd)|$(wd)"
+# A `live:head` review's wait names the head only a pass holds; record-only builds leave it that wait.
+RW2="$(make_repo wp-width2)"; new_roster "$RW2"; ( cd "$RW2" && git commit -q --allow-empty -m init && git branch -q wave/01-fixture )
+WD2_H="$(git -C "$RW2" rev-parse HEAD)"; WD2_R=".bionic/docs/record/wave-01-fixture"
+wd2_plan() { s47_plan "$RW2" 8 "| T1 | 4 | build | a | implementor | — | 10 | REQ-x | $WD2_R/a.md | active | |" \
+  "| T2 | 4 | build | b | implementor | T1 | 10 | REQ-x | $WD2_R/b.md | pending | |" \
+  "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | $WD2_R/t.md | pending | |" \
+  "| T4 | 4 | build | c | implementor | T3 | 5 | REQ-x | $WD2_R/c.md | pending | |" \
+  "| T5 | 4 | build | d | implementor | T2 | 5 | REQ-x | $WD2_R/d.md | pending | |" \
+  "| T6 | 4 | build | e | implementor | — | 5 | REQ-x | $WD2_R/e.md | active | |" \
+  "| T7 | 4 | review | the read | auditor | — | 5 | REQ-x | $WD2_R/ev.md | pending | live:head |" \
+  "| T8 | 4 | build | code | implementor | — | 5 | REQ-x | payload/z.sh | landed | |"; }
+WD2_P="$(wd2_plan)"
+sed -i.bak 's/^governing-skill: .*$/&\nworking-branch: wave\/01-fixture/' "$WD2_P" && rm -f "$WD2_P.bak"
+WD2_G="$RW2/$WD2_R/run.log"
+sp_fact "$WD2_P" "proved: kind=review head=$WD2_H at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/ev.md reader=w-aud result=pass scope=piece"
+printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW2")"
+wd2() { BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 wp_pass "$RW2"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
+wd2_waits() { bash -c '. "$1/units.sh" && units_waiting "$2" 4' _ "$WP_LIB" "$WD2_P" | /usr/bin/grep '^T7'; }
+wd2_wkey() { sed -n 's/^run\/v1|ev=width|key=\([^|]*\)|.*/\1/p' "$WD2_G" | tail -1; }
+wd2_rkey() { sed -n 's/^run\/v1|ev=room|.*|key=\([^|]*\)|at=.*/\1/p' "$WD2_G" | tail -1; }
+expect_eq "WD6 precondition: the review row's wait names the head the pass holds, and the verb's own read does not" "differ" \
+  "$(a="$(wd2_waits)"; b="$(UNITS_LIVE_HEAD="$WD2_H" wd2_waits)"; [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] && echo differ || echo "same: $a / $b")"
+WD2_L="bionic watch: WIDTH T2 T3 T4 T5 - split, reorder or width --why: chain T1>T2>T5 (25 min); on a run: T4; split: none"
+wd_carry "$WD2_P" "$WD2_G" T1 T6
+printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW2")"
+expect_eq "WD6.a the second pass over the fixture names WIDTH, and the room event carries its key" "|$WD2_L" "$(wd2)|$(wd2)"
+expect_regex "WD6.b …the key is a cksum pair" '^[0-9]+-[0-9]+$' "$(wd2_rkey)"
+poke "$RW2" width --why 'T1 holds them'
+expect_eq "WD6.c width --why answers at the key the pass wrote, not one it computed apart" "0|$(wd2_rkey)" "$RC|$(wd2_wkey)"
+expect_eq "WD6.d the next two passes over the same facts name no WIDTH" "|" "$(wd2)|$(wd2)"
+wd2_answer() { poke "$RW2" width --why "$1"; expect_eq "$2 …answered at the key the pass wrote" "0|$(wd2_rkey)" "$RC|$(wd2_wkey)"; }
+printf 'run/v1|ev=published|row=T6|at=%s\n' "$(date -u +%FT%TZ)" >> "$WD2_G"; seal_fixture "$WD2_P" "$WD2_G"
+expect_eq "WD7 a landing: WIDTH is named again from the second pass" "|$WD2_L" "$(wd2)|$(wd2)"
+wd2_answer "after the landing" "WD7.a"
+expect_eq "WD7.b …and quiet again" "|" "$(wd2)|$(wd2)"
+awk '{ print } /^\| T5 \|/ { print "| T9 | 4 | build | f | implementor | T5 | 5 | REQ-x | '"$WD2_R"'/f.md | pending | |" }' "$WD2_P" > "$WD2_P.tmp" && mv "$WD2_P.tmp" "$WD2_P"
+seal_fixture "$WD2_P" "$WD2_G"
+expect_regex "WD7.c a row waiting that was not: WIDTH is named again" '^bionic watch: WIDTH T2 T3 T4 T5 T9 ' "$(wd2; wd2)"
+wd2_answer "after the new row" "WD7.d"
+expect_eq "WD7.e …and quiet again" "|" "$(wd2)|$(wd2)"
 
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"

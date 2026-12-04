@@ -758,6 +758,27 @@ OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --b
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
+section "§IDENTITY: a changed test file writing a git identity through a path with no :? is returned LINT IDENTITY, and one with it passes"
+# A fixture write of `user.name` through an empty path lands in the shared config of the tree it runs from, so every write names its
+# path with `:?`. The fixtures are printf'd with the variable's name as an argument, so this file holds no unguarded write itself.
+# fails-when: lint.sh has no IDENTITY check, so a changed suite holding an unguarded identity write is not named, or the guarded
+# form is named too.
+IDR="$TMP/identity-lint"; mkdir -p "$IDR/tests"; cp "$REPO/tests/RUBRIC.md" "$IDR/tests/"
+printf 'git -C "$%s" config user.name x\n' R > "$IDR/tests/bad.test.sh"
+printf 'git -C "$%s" config user.email x@y.z\n' R > "$IDR/tests/bad-mail.test.sh"
+printf 'git -C "$%s" config user.name x\n' '{R}' > "$IDR/tests/bad-brace.test.sh"
+printf 'git -C "$%s:?}" config user.name x\n' '{R' > "$IDR/tests/good.test.sh"
+printf 'git -C "$%s" status\n' R > "$IDR/tests/other.test.sh"
+idl() { bash "$REPO/tests/lib/lint.sh" "$IDR" "$@" 2>&1; echo "rc=$?"; }
+expect_contains "(id0) the fixtures hold the shapes they name" 'git -C "${R:?}" config user.name x' "$(cat "$IDR/tests/good.test.sh")"
+IDO="$(idl tests/bad.test.sh)"
+expect_eq "(id1) an unguarded name write is refused by name, exit 1" "1|IDENTITY tests/bad.test.sh:1" \
+  "$(printf '%s\n' "$IDO" | sed -n 's/^rc=//p')|$(printf '%s\n' "$IDO" | awk '$1 == "IDENTITY" { print $1 " " $2 }')"
+expect_contains "(id2) …an email write too" "IDENTITY tests/bad-mail.test.sh:1" "$(idl tests/bad-mail.test.sh)"
+expect_contains "(id3) …and the braced form without :?" "IDENTITY tests/bad-brace.test.sh:1" "$(idl tests/bad-brace.test.sh)"
+expect_eq "(id4) a write that names its path with :? passes, exit 0" "rc=0" "$(idl tests/good.test.sh)"
+expect_eq "(id5) a git -C line that writes no identity passes" "rc=0" "$(idl tests/other.test.sh)"
+
 section "§CLOCK: a fixed pause and a poll's timeout as its answer are refused"
 # fails-when: a pause is seen only at a line's start (c1), a loop, holder or quoted text is read as one (c2, c3), clause 2 is dropped (c4), a bare marker passes (c5).
 CKR="$TMP/clock"; mkdir -p "$CKR/tests/lib"

@@ -59,8 +59,8 @@ make_world() {
   : > "$proj/$SID_A.jsonl"
   : > "$proj/$SID_B.jsonl"
   git -C "$repo" init -q 2>/dev/null
-  git -C "$repo" config user.email t@example.com
-  git -C "$repo" config user.name "T"
+  git -C "${repo:?}" config user.email t@example.com
+  git -C "${repo:?}" config user.name "T"
   echo seed > "$repo/README.md"
   git -C "$repo" add README.md
   git -C "$repo" commit -qm seed 2>/dev/null
