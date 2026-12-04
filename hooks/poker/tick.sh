@@ -1720,6 +1720,8 @@ EOF
       while IFS=$'\t' read -r id _ kind; do
         [ -n "$id" ] || continue
         case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
+        # A run in flight (RUNNING above) is a hold.
+        case "$TICK_RUNS_KEY" in *"RUNNING regression@$h8 "*|*"RUNNING point-$id@$h8 "*) continue ;; esac
         if [ "$kind" = point ]; then
           case "$pts" in *" $id "*) continue ;; esac
         else
@@ -2213,7 +2215,7 @@ EOF
     bionic_need line.sh line_merge_seen || return 0
     seen="$(line_merge_seen "$plan" "$root" --fetch 2>/dev/null)" || return 0
     rel="$(close_account "${CLAUDE_CODE_SESSION_ID:-}")"; acct="$root/$rel"
-    watch_rows_out "$plan" "$seen" "$acct" "$3" && return 0
+    watch_rows_out "$plan" "$seen" "$acct" && return 0
     tmp="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-close.XXXXXX" 2>/dev/null)" || return 0
     ( cd "$root" && bash "$BIONIC_LIB/../close-out.sh" "$plan" run ) > "$tmp" 2>&1 < /dev/null
     co=$?
@@ -2232,10 +2234,10 @@ EOF
     fi
   }
 
-  # watch_rows_out <plan> <merge seen> <account> <owed list> -> rc 0 while a row has a live writer, MERGED owed and the
-  # account written; rc 1 when nobody is out. The close wipes state a live writer reads, so it waits.
+  # watch_rows_out <plan> <merge seen> <account> -> rc 0 while a row has a live writer, the account written, no wake (a
+  # hold); rc 1 when nobody is out. The close wipes state a live writer reads, so it waits.
   watch_rows_out() {
-    local plan="$1" acct="$3" list="$4" held rc ids="" word room more=0
+    local plan="$1" acct="$3" held rc ids=""
     if bionic_need patrol.sh patrol_rows_out; then held="$(patrol_rows_out "$plan" 2>/dev/null)"; rc=$?; else held=""; rc=2; fi
     if [ "$rc" -ne 0 ]; then ids=unread; held="the rows or their rosters cannot be read"
     else ids="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s", (n++ ? " " : ""), $1 }')"; fi
@@ -2245,14 +2247,5 @@ EOF
         printf '%s\n' "$held" | awk -F'\t' 'NF >= 3 { printf "  %s: %s open on roster %s\n", $1, $2, substr($3, 1, 8) } NF < 3 && $0 != "" { print "  " $0 }'
       } > "$acct" 2>/dev/null
     fi
-    # The line holds as many ids as its ceiling leaves room for, and counts the rest.
-    room=$(( ${WATCH_LINE_MAX:-120} - ${#WATCH_OUT_HEAD} - ${#WATCH_OUT_TAIL} - 9 ))
-    set -- $ids; ids=""
-    for word in "$@"; do
-      if [ "$more" -eq 0 ] && [ $(( ${#ids} + ${#word} + 1 )) -le "$room" ]; then ids="${ids:+$ids }$word"; else more=$((more + 1)); fi
-    done
-    [ "$more" -eq 0 ] || ids="$ids +$more more"
-    watch_owe "$list" MERGED "" "rows out: $ids$WATCH_OUT_TAIL"
+    return 0
   }
-  WATCH_OUT_HEAD="bionic watch: MERGED - rows out: "
-  WATCH_OUT_TAIL="; the close waits until each writer is gone"
