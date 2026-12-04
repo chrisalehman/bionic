@@ -965,4 +965,40 @@ expect_eq "PR-2 the newest request answers, its fields by name, no ev= or part="
 expect_eq "PR-3 the reviews part at that commit still stands beside it, and the row's landing" "reviews pr pr|T1" \
   "$(ask landed | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^part=/) printf "%s%s", (n++ ? " " : ""), substr($i, 6) }')|$(ask landed T1 | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^row=/) print substr($i, 5) }')"
 
+section "FLAT"
+# fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
+# not a rebuild's (F3); a grown log is read again whole, as under a checksum of the file (F2).
+W=flat; N=0; P="$D/plans/epic-x/flat.plan.md"; ST="${D%/*}/tmp/present/flat.state"; PL="$(mktemp -d)"
+fl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:%02d:00Z\n' "$1" "$2" $((N += 1)); }
+FA="$(fl step n=3; fl approval key=release; fl approval key=step3; fl ask 'key=approve:D1|sent=x|title=t'
+  fl ask key=decide:D2; fl published "row=T1|commit=$H|kind=queue"; fl dispatch 'row=T2|name=a'
+  fl proof "kind=regression|head=$H|rc=0|evidence=e"; fl verdict "row=T1|commit=$H|suite=a.test.sh|result=green"
+  fl debt 'concept=c|kind=k'; fl finding 'ref=F1|to=carried'; fl order 'act=given|said=go'; fl bind session=s1
+  fl hand 'what=amend|why=w'; fl stop turn=1; fl run "log=a.log|head=$H|rc=1"; fl instruct 'id=I1|act=given|said=x')"
+FB="$(fl cancel 'of=approval|key=release'; fl ask 'key=approve:D1|reply=yes'; fl step n=4; fl stop turn=2
+  fl run "log=a.log|head=$H|rc=0"; fl cancel 'of=hand|what=amend|why=w'; fl published "row=T2|commit=$G|kind=queue")"
+pk() { ( . "${READER%/*}/lib/present.sh" && for f in ${PLANT:-}; do . "$f"; done && "$@" ) 2>/dev/null; }
+fq() {  # <whole|kept> -> each question's exit and answer
+  local q; for q in step asks holds landed debts stop order instructions hands sessions verdicts findings statuses \
+    'approved release' 'approved step3' "proof $H" "green $H"; do set -- "$1" $q
+    if [ "$1" = whole ]; then o="$(shift; ask "$@")"; else o="$(f="$2"; shift 2; pk present_ask "$P" "reader_q_$f" "$P" "$@")"; fi
+    printf '%s rc=%s %s\n' "$q" "$?" "$o"; done; }
+fgrow() { printf '%s\n' "$FA" | plan flat; pk present_at "$P"; printf '%s\n' "$FB" >> "$D/record/flat/run.log"; }
+fgrow; FC="$(fq kept)"; SC="$(cat "$ST")"; rm -f "$ST"; FR="$(fq kept)"
+expect_eq "F3 meta: the kept state holds the facts, the cancel's approval gone" "release rc=1 |step3 rc=0 " \
+  "$(printf '%s\n' "$FC" | sed -n 's/^approved //p' | paste -sd'|' -)"
+expect_eq "F3-1 every answer from the kept state is the reader's own over the whole log" "$(fq whole)" "$FR"
+expect_eq "F3-2 …after a fold forward from a shorter log, the answers and the state are a rebuild's" "$FR|$SC" "$FC|$(cat "$ST")"
+printf '%s\n' 'f="$(declare -f _present_fold)"; eval "_pf${f#_present_fold}"' \
+  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$5" "$(printf %s "$6" | grep -v "|ev=cancel|")"; _pf "$@"; }' > "$PL/cancel"
+PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel before its offset answers otherwise" \
+  "*approved release rc=0 *" "$(PLANT="$PL/cancel" fq kept | paste -sd' ' -)"
+rm -f "$ST"; fgrow; E="$(printf '%s\n' "$FA" | tail -1)"; CT="$PL/count"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"
+expect_eq "F2 grown by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, the module reads the bytes past its offset and the edge alone" \
+  "bytes present_at $(printf '%s\n%s\n' "$E" "$FB" | wc -c | tr -d ' ')" "$(grep '^bytes ' "$CT")"
+sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > "$PL/sum"; rm -f "$ST"; fgrow; : > "$CT"
+BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
+expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
+  "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
+
 finish
