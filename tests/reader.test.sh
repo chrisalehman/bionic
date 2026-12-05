@@ -55,8 +55,10 @@
 #               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through, a
 #               held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick
 #               and the release card each start as many programs on a long log as on a short one and read a grown log
-#               whole no more often than the count reached, and the release base reads every tag in one git start.
-#   §CEILING    the tick and the release card each start no more programs than the count reached.
+#               whole no more often than the count reached, and the release base reads every tag in one git start;
+#               resume and the situation report too, but the release base.
+#   §CEILING    the tick, the release card, resume and the situation report each start no more programs than the
+#               count reached.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1068,6 +1070,11 @@ expect_eq "F1 card: the release card starts the same programs on about 1,500 and
 read -r TS TSR <<< "$(sp_count "$SPS" tick)"; read -r TL TLR <<< "$(sp_count "$SPL" tick)"
 expect_regex "F1 meta: the tick's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$TS $TL"
 expect_eq "F1 tick: the same programs start on about 1,500 and about 11,700 lines" "$TS" "$TL"
+for c in resume sitrep; do
+  read -r a _ <<< "$(sp_count "$SPS" "$c")"; read -r b _ <<< "$(sp_count "$SPL" "$c")"; printf -v "SPN_$c" '%s' "$a"
+  expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
+  expect_eq "F1 $c: the same programs start on about 1,500 and about 11,700 lines" "$a" "$b"
+done
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 CW="$(sp_whole "$SPL" card "$(sp_grow "$SPL" card)")"
 expect_regex "F2 meta: the grown card's reads are counted" '^[1-9][0-9]* [0-9]+$' "$CW"
@@ -1077,6 +1084,12 @@ TW="$(sp_whole "$SPL" tick "$(sp_grow "$SPL" tick)")"
 expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9]+$' "$TW"
 expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
   "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
+for c in "resume 4 5" "sitrep 1 9"; do
+  set -- $c; w="$(sp_whole "$SPL" "$1" "$(sp_grow "$SPL" "$1")")"
+  expect_regex "F2 meta: the grown $1's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
+  expect_eq "F2 $1: the grown log is read whole at most $2 times, the count reached ($3 at d4fc46430)" "within" \
+    "$(awk -v w="${w#* }" -v n="$2" 'BEGIN { print (w <= n) ? "within" : w " whole reads" }')"
+done
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
 RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
 rbc() { git -C "$RBR/r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1"; }
@@ -1116,5 +1129,11 @@ expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count re
 # fails-when: the release card starts more programs than this row left it starting.
 expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
   "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
+# fails-when: resume or the situation report starts more programs than this row left it starting.
+for c in "C3 resume 688 752" "C4 sitrep 438 477"; do
+  set -- $c; n="SPN_$2"
+  expect_eq "$1 $2: at most $3 programs start on the 100-row copy, the count reached ($4 at d4fc46430)" "within" \
+    "$(awk -v n="${!n:-x}" -v c="$3" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= c + 0) ? "within" : "starts=" n }')"
+done
 
 finish
