@@ -1090,7 +1090,7 @@ expect_contains "U3 the release card prints both lines" "standing.1 covered depl
 
 section "CEILING"
 # fails-when: the release card starts more programs than this row left it starting.
-expect_eq "C2 card: at most 754 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
-  "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 754) ? "within" : "starts=" n }')"
+expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
+  "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
 
 finish

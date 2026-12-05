@@ -1779,10 +1779,6 @@ RR_MATRIX
     fi
     plan_verb_open release-approval
     _proof_facts_libsum || :; plan_read_hold "$PV_PLAN" || :
-    units_memoised "$PV_PLAN" rr_card
-  }
-
-  rr_card() {
     if [ -n "$RR_ARG" ]; then
       nm="$(cd "$(dirname "$RR_ARG")" 2>/dev/null && pwd -P)/$(basename "$RR_ARG")"
       line="$(cd "$(dirname "$PV_PLAN")" 2>/dev/null && pwd -P)/$(basename "$PV_PLAN")"
