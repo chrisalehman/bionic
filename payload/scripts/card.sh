@@ -1909,7 +1909,8 @@ CARD_Q_STEP3='Do you approve this plan? Reply "approved" to approve it.'
 
 _card_phys() {  # <path> -> its absolute physical path; rc 1 when its directory does not resolve
   local d
-  d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
+  case "$1" in */*) d="${1%/*}" ;; *) d=. ;; esac
+  d="$(cd "${d:-/}" 2>/dev/null && pwd -P)" || return 1
   printf '%s/%s' "$d" "${1##*/}"
 }
 _card_stem() {  # <path> -> the name without `.<kind>.md`: x.plan.md -> x
@@ -2052,13 +2053,20 @@ CF_POST
   fi
   # Only the closing `judged <N> exit <rc>` line carries a step's code; a step not closed reads as 2.
   CF_SETTLE=""
-  local judged
+  local judged b="" s x r
+  local -a jo=() jr=()
   judged="$(_card_poke judge 6 7 8)"
+  while IFS= read -r line; do
+    case "$line" in
+      "poker: judged "*) read -r _ _ s x r _ <<< "$line"
+        case "$s" in [678]) [ -n "${jo[$s]+x}" ] || jo[s]="$b"; [ "$x" != exit ] || [ -n "${jr[$s]:-}" ] || jr[s]="$r" ;; esac
+        b="" ;;
+      *) b="$b$line"$'\n' ;;
+    esac
+  done <<< "$judged"
   for n in 6 7 8; do
-    out="$(printf '%s\n' "$judged" | awk -v n="$n" '
-      index($0, "poker: judged ") == 1 { if ($3 == n) { printf "%s", b; exit } b = ""; next }
-      { b = b $0 "\n" }')"
-    rc="$(printf '%s\n' "$judged" | awk -v n="$n" 'index($0, "poker: judged ") == 1 && $3 == n && $4 == "exit" { print $5; exit }')"
+    out="${jo[$n]:-}"; rc="${jr[$n]:-}"
+    while [ "${out%$'\n'}" != "$out" ]; do out="${out%$'\n'}"; done
     [ -n "$rc" ] || { out="$judged"; rc=2; }
     [ "$rc" -eq 0 ] && continue
     _card_settles "$out" && continue
@@ -3114,7 +3122,8 @@ case "$1" in
     bionic_need owed.sh owed_list && bionic_need roster.sh roster_open_names && bionic_need refuse.sh refuse_ordinary_exit \
       || { printf 'card.sh: %s: lib/owed.sh, lib/roster.sh and lib/refuse.sh cannot be loaded beside this file\n' "$1" >&2; exit 1; }
     _card_early_ctx "$2" || { printf 'card.sh: %s: %s\n' "$1" "$CF_ERR" >&2; exit 1; }
-    if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; fi
+    if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; _proof_facts_libsum || :; fi
+    ! bionic_need plan-read.sh plan_read_hold || plan_read_hold "$CF_PLAN" || :
     if ! _card_early; then printf 'CARD-EARLY — %s\n' "$CARD_EARLY_WHY" >&2; exit "$(refuse_ordinary_exit card-early 1)"; fi
     printf '%s' "$CF_SETTLE" | awk 'NF && !seen[$0]++ { print "settles: " $0 }'
     exit 0 ;;
