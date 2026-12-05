@@ -545,7 +545,7 @@ expect_eq "(k0) precondition: the owed list reads two deferrals, and the second'
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
-expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|world <world@example.invalid>|$KL_H" \
+expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$KL_H" \
   "$KL_RC|$(git -C "$RK" log -1 --format='%an <%ae>|%P' "$KL_T" 2>/dev/null)"
 [ "$KL_RC" = 0 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -8
 expect_eq "(k2) …touching CHANGELOG.md alone" "CHANGELOG.md" "$(git -C "$RK" diff --name-only "$KL_H" "$KL_T" 2>/dev/null)"
