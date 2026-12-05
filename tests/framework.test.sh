@@ -7,7 +7,7 @@
 #   §6  a row under a speaking TF_ROW_GUARD is recorded as a fail
 #   §9  each generic expect_* helper's failing arm fails
 #   §10 the framework's code holds no producer piped into grep -q, whose SIGPIPE reads as no match
-#   §11 a suite that leaves an identity in its checkout's own config fails, naming it
+#   §11 a suite that leaves an identity in its checkout's config, or commits there as the test identity, fails, naming it
 #
 # Hermetic: each planted suite runs as a child in a mktemp'd sandbox holding a COPY of tests/lib/assert.sh.
 
@@ -226,21 +226,17 @@ expect_eq "10: no producer-into-grep -q in the framework's code" "0" \
 expect_eq "10: …and the census can see one in code when there is one (not vacuous)" "1" \
   "$(printf 'echo "$x" %s -- "$y"\n' "$F10_BANNED" | grep -v '^[[:space:]]*#' | grep -c -- "$F10_BANNED" | tr -d ' ')"
 
-section "11: a suite that leaves an identity in its checkout's own config fails, naming it"
-# fails-when: finish reads no identity from the checkout's own config, or reads git's whole config.
-F11="$SB/id-checkout"; mkdir -p "$F11/tests/lib" && cp "$FRAMEWORK" "$REPO/tests/lib/identity.sh" "$F11/tests/lib/" && git init -q "$F11"
-printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "s"\nok "a row"\n%s\nfinish\n' : > "$F11/tests/p-clean.test.sh"
-cat > "$F11/tests/p-leak.test.sh" <<'PLANT_LEAK'
-#!/bin/bash
-. "$(dirname "$0")/lib/assert.sh"
-section "s"
-ok "a row"
-R="$(cd "$(dirname "$0")/.." && pwd)"; git -C "${R:?}" config user.name planted  # fails-when: the checkout's own config is the subject
-finish
-PLANT_LEAK
-F11_CLEAN="$(cd "$F11" && bash tests/p-clean.test.sh 2>&1; echo "rc=$?")"; F11_LEAK="$(cd "$F11" && bash tests/p-leak.test.sh 2>&1; echo "rc=$?")"
-expect_eq "11: a suite that writes none passes, and one that writes user.name is red, the line naming the value" \
-  "rc=0|rc=1|1" "$(tail -n 1 <<< "$F11_CLEAN")|$(tail -n 1 <<< "$F11_LEAK")|$(grep -c "^FAIL: the checkout's own config holds identity 'user.name planted' where the suite began with ''" <<< "$F11_LEAK")"
-
+section "11: a suite that leaves an identity in its checkout's config, or commits there as the test identity, fails, naming it"
+# fails-when: finish reads no identity from the checkout's own config, or reads git's whole config, or judges no commit the suite made.
+F11="$SB/id-checkout"; mkdir -p "$F11/tests/lib" && cp "$FRAMEWORK" "$REPO/tests/lib/identity.sh" "$F11/tests/lib/" && git init -q "$F11" \
+  && git -C "$F11" commit -q --allow-empty -m base
+f11() { printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection s\nok r\nR="$(cd "$(dirname "$0")/.." && pwd)"\n%s\nfinish\n' "$2" > "$F11/tests/p-$1.test.sh"
+  (cd "$F11" && bash "tests/p-$1.test.sh" 2>&1; echo "rc=$?") | sed -En 's/^(FAIL: .*|rc=.*)$/\1/p' | tr '\n' '|'; }
+F11_OWN='n=own; GIT_AUTHOR_NAME=$n GIT_AUTHOR_EMAIL=$e GIT_COMMITTER_NAME=$n GIT_COMMITTER_EMAIL=$e git -C "$R" commit -q --allow-empty -m own'  # fails-when: the commit's identity is the subject
+F11_OUT="$(f11 clean :)$(f11 own "e=own@users.noreply.github.com; $F11_OWN")$(f11 commit 'git -C "$R" commit -q --allow-empty -m leaked')"
+F11_C="$(git -C "$F11" rev-parse --short=12 HEAD)"; F11_OUT="$F11_OUT$(f11 res "e=r@example.com; $F11_OWN")"; F11_R="$(git -C "$F11" rev-parse --short=12 HEAD)"
+F11_OUT="$F11_OUT$(f11 leak 'git -C "${R:?}" config user.name planted')"  # fails-when: the checkout's own config is the subject
+expect_eq "11: none and an ordinary commit pass; a commit as the test identity, one at a reserved address and a config write are red, named" \
+  "rc=0|rc=0|FAIL: identity: refused — commit $F11_C is by $GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>, committed by $GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|rc=1|FAIL: identity: refused — commit $F11_R is by own <r@example.com>, committed by own <r@example.com>|rc=1|FAIL: the checkout's own config holds identity 'user.name planted' where the suite began with ''|rc=1|" "$F11_OUT"
 
 finish

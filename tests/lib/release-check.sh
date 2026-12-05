@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# ELEVEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# TWELVE CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -37,6 +37,7 @@ set +x +v
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a tests/lib/starts.ceiling line above half its count needs `starts-raise: <command> <ceiling>` in the approved plan.
+#  12. the project's own git config holds no user.name or user.email; a pass prints one `identity:` line.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -494,6 +495,15 @@ dead_check() {
   return 1
 }
 dead_check; fold_rc $?
+
+# identity_check -> 1 when the project's own config holds an identity: a commit's is the contributor's, never the repository's.
+identity_check() {
+  local cfg
+  cfg="$(git config --local --get-regexp '^user\.(name|email)$' | tr '\n' ' ')"
+  [ -n "$cfg" ] || { echo "identity: the project's own config holds none"; return 0; }
+  echo "release-check: the project's own git config holds ${cfg% }: an identity is the contributor's"; return 1
+}
+identity_check; fold_rc $?
 
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
 

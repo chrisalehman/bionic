@@ -40,6 +40,7 @@
 #            The count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose
 #            tests are 500 characters over the release's count and whose workshop is 300 over it is refused on both
 #            lines, and admitted once the approved plan's rows state those nets.
+#   §IDENTITY a project whose own config holds user.name is refused by a line naming it; with none it passes.
 #   §OVERRUN a plan whose tests' rule is 3000: a piece 4000 over the tests' amount is refused, the branch unmoved, with
 #            one ask `budget:tests` naming budget, number and rule, and a second refusal opens none; cut to 2000 over,
 #            it lands and the log gains one overrun line numbering it, and no ask more.
@@ -573,6 +574,16 @@ expect_contains "(sr2) a statement added after the approval was kept is refused"
 dl_keep "$DS"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr3) CONTROL stated, it holds; tick at half is no raise" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
+
+section "§IDENTITY: an identity in the project's own config is refused by name"
+read -r DI DI_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/identity")
+EOF
+dl_check "$DI" "$DI_H0" "$DI_H0" door-release; DI_OK="$DOOR_RC|$(grep -c "^identity: the project's own config holds none" <<< "$DOOR_OUT")"
+_door_inside "$DI" && git -C "${DI:?}" config user.name planted  # fails-when: the project's own config is the subject
+dl_check "$DI" "$DI_H0" "$DI_H0" door-release
+expect_eq "(id1) with none the check passes; user.name in the project's config is refused by name (exit 1)" "0|1|1|1" \
+  "$DI_OK|$DOOR_RC|$(grep -c "^release-check: the project's own git config holds user.name planted:" <<< "$DOOR_OUT")"
 
 section "§OVERRUN: past the tests' rule a landing is refused with one ask, never two; inside it, it lands with one overrun line"
 

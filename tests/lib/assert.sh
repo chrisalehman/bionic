@@ -45,8 +45,9 @@ esac
 
 # A copy without its sibling runs under its caller's identity.
 [ ! -f "${_TF_LIB%/*}/identity.sh" ] || . "${_TF_LIB%/*}/identity.sh"
-# finish fails a suite that changes its checkout's own identity config.
+# finish fails a suite that changes its checkout's own identity config, or commits to it as the test identity.
 _TF_ID_WAS="$(git -C "${_TF_LIB%/*}" config --local --get-regexp '^user\.' 2>/dev/null)" || true
+_TF_HEAD_WAS="$(git -C "${_TF_LIB%/*}" rev-parse -q --verify HEAD 2>/dev/null)" || true
 
 _TF_SECTION=""
 _TF_SECTION_KIND=""
@@ -327,6 +328,12 @@ TF_EMPTY_SECTIONS
   if [ "$name" != "$_TF_ID_WAS" ]; then
     TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
     echo "FAIL: the checkout's own config holds identity '$(printf '%s' "$name" | tr '\n' ' ')' where the suite began with '$(printf '%s' "$_TF_ID_WAS" | tr '\n' ' ')'"
+  fi
+  name="$(git -C "${_TF_LIB%/*}" rev-parse -q --verify HEAD 2>/dev/null)" || true
+  if [ -n "$_TF_HEAD_WAS" ] && [ "$name" != "$_TF_HEAD_WAS" ] && declare -F identity_refused >/dev/null \
+    && ! name="$(cd "${_TF_LIB%/*}" && identity_refused "$_TF_HEAD_WAS..HEAD")"; then
+    TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
+    printf 'FAIL: %s\n' "$name"
   fi
   if [ "$TOTAL" -eq 0 ]; then
     TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
