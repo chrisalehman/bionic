@@ -2566,7 +2566,7 @@ _line_landing_key() {  # <root> <plan> <row> -> `<project>:<plan slug>:<row>` as
   landing_key "$p:$w:$3"
 }
 # THE LANDING KEY: A-Z a-z 0-9 . _ : / + -, at most 128, byte-wise under every locale: a byte outside is `_` (é is `__`).
-# Spelled letter by letter, so no collation widens it; pure bash, so the gate's scan forks nothing.
+# Spelled letter by letter, so no collation widens it; pure bash, so it forks nothing.
 LANDING_KEY_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:/+-'
 landing_key() {  # <text> [<var>] -> the text as a landing key; into <var> when named, else printed
   local LC_ALL=C _lk_s="${1:-}"
