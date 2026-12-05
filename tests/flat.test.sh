@@ -1,23 +1,13 @@
 #!/bin/bash
 # tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling.
-# The speed copies are generated runs of 100 rows, built once a run by tools/speed.sh and read by the sections below;
-# each takes minutes, which is why these cases have a suite of their own. §FLAT and §CEILING read sp_copy's, at 1,500
-# and 11,700 lines, handoff and all. §BUDGET reads two of its own, at 5,850 and 11,700 lines, built as the run
-# stood before its handoff is written: a handoff line in the log costs the turn end and the wall four starts more, so
-# the counts reached below hold on that copy and no other.
-#
-#   §BUDGET   on the longest copy each hook's starts at 15 ms plus its own work is at most half its own deadline, its
-#             starts and the bytes it reads the same at 5,850 lines as at 11,700, and a turn end that folds the log
-#             four times is caught.
-#   §FLAT     the kept state answers every question as the reader over the whole log, after a fold forward as after
-#             a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through, a
-#             held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick,
-#             the release card, the checked advance, resume and the situation report each start as many programs
-#             on a long log as on a short one and read a grown log whole no more often than the count reached, and
-#             the release base reads every tag in one git start.
-#   §CEILING  every timed command the ceiling file names starts no more programs than its ceiling, the file names
-#             the commands measured here and no others, and no ceiling is above half its 2.6.0 count unless its line
-#             states the raise the approved plan holds.
+# The speed copies (tools/speed.sh, 100 rows) take minutes, so these cases have a suite of their own. §BUDGET reads two
+# built before a handoff line is written, which costs the turn end and the wall four starts more; the others read sp_copy's.
+#   §BUDGET   each hook's starts at 15 ms plus its own work are at most half its deadline, and its starts and bytes read
+#             the same at 5,850 lines as at 11,700.
+#   §FLAT     the kept state answers as the reader over the whole log, and each timed command starts as many programs
+#             on a long log as on a short one and reads a grown log whole no more often than the count reached.
+#   §CEILING  each command starts no more programs than its line in tests/lib/starts.ceiling, and no ceiling is above half
+#             its 2.6.0 count unless its line states the raise.
 # Usage: bash tests/flat.test.sh
 
 set -uo pipefail
@@ -44,18 +34,11 @@ sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of th
   sp_count "$1" "$2" >/dev/null
   awk -v L="${3:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
 }
-# The ceilings, one line a timed command: `<command> <ceiling> <count at 2.6.0>`, held by tests/lib/release-check.sh
-# against the approved plan. A line above half its count ends `# raise: starts-raise: <command> <ceiling>`.
 SCF="$(dirname "$0")/lib/starts.ceiling"
 sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }  # <file> <command> -> its ceiling
-sc_judge() {  # <file> <command> <starts> -> `within`, or what holds the line from it
+sc_judge() {  # <file> <command> <starts> -> within, or none, nan, above-count, above-half (no raise stated), over
   awk -v k="$2" -v n="$3" '$1 == k { f = 1; c = $2; w = $3; r = ($0 ~ ("# raise: starts-raise: " k " " c "$")) }
-    END { if (!f) print "no line for " k
-      else if (c !~ /^[0-9]+$/ || w !~ /^[0-9]+$/) print "the ceiling or the count of " k " is no number"
-      else if (c + 0 > w + 0) print "ceiling " c " is above the 2.6.0 count " w
-      else if (2 * c > w && !r) print "ceiling " c " is above half the 2.6.0 count " w " and states no raise"
-      else if (n !~ /^[0-9]+$/ || n + 0 > c + 0) print "starts=" n " over ceiling " c
-      else print "within" }' "$1" 2>/dev/null
+    END { print !f ? "none" : (c !~ /^[0-9]+$/ || w !~ /^[0-9]+$/) ? "nan" : (c + 0 > w + 0) ? "above-count" : (2 * c > w && !r) ? "above-half" : (n !~ /^[0-9]+$/ || n + 0 > c + 0) ? "over" : "within" }' "$1" 2>/dev/null
 }
 cleanup() { rm -rf "$SANDBOX" "$SPD" "${D%/docs}"; }
 trap cleanup EXIT
@@ -339,25 +322,19 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 
 section "CEILING"
-# fails-when: a timed command starts more programs than tests/lib/starts.ceiling allows it; the file names a command
-# this suite does not measure, or leaves one out; a line's ceiling is above half its 2.6.0 count and the line states no
-# raise (C0 to C7, planted in C8).
+# fails-when: a command starts more programs than its ceiling, the file names a command not measured here or leaves one
+# out, or a ceiling above half its 2.6.0 count states no raise (C8, planted).
 expect_eq "C0 the file names the seven timed commands measured here, each once" "card check resume sitrep stop tick wall" \
   "$(awk '$1 !~ /^#/ && NF { print $1 }' "$SCF" 2>/dev/null | sort | paste -sd' ' -)"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
-  set -- $c; n="$3"
-  echo "flat: $2 starts=${!n:-none} ceiling=$(sc_ceil "$SCF" "$2") 2.6.0=$(awk -v k="$2" '$1 == k { print $3 }' "$SCF")"
-  expect_eq "$1 $2: at most $(sc_ceil "$SCF" "$2") programs start on the 100-row copy, its ceiling in tests/lib/starts.ceiling" "within" \
-    "$(sc_judge "$SCF" "$2" "${!n:-x}")"
+  set -- $c; n="$3"; echo "flat: $2 starts=${!n:-none} ceiling=$(sc_ceil "$SCF" "$2")"
+  expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCF" "$2")" within "$(sc_judge "$SCF" "$2" "${!n:-x}")"
 done
-# The judge on a planted file: each line is refused for its own reason, and the lines that hold say so beside them.
-SCP="$SANDBOX/starts.ceiling"
-printf '%s\n' 'tick 300 602' 'card 301 602' 'resume 500 782' 'sitrep 500 782 # raise: starts-raise: sitrep 500' \
+SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300 602' 'card 301 602' 'resume 500 782' 'sitrep 500 782 # raise: starts-raise: sitrep 500' \
   'check 500 782 # raise: starts-raise: check 499' 'wall 190 159 # raise: starts-raise: wall 190' > "$SCP"
 SCR=""; for c in "tick 300" "tick 301" "card 1" "resume 1" "sitrep 1" "check 1" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
-expect_eq "C8 a ceiling above half its 2.6.0 count is refused unless its line states the raise; half itself, and a stated raise, hold" \
-  "tick:within|tick:starts=301 over ceiling 300|card:within|resume:ceiling 500 is above half the 2.6.0 count 782 and states no raise|sitrep:within|check:ceiling 500 is above half the 2.6.0 count 782 and states no raise|wall:ceiling 190 is above the 2.6.0 count 159|stop:no line for stop|" \
-  "$SCR"
+expect_eq "C8 above half is refused unless the line states the raise; half itself and a stated raise hold; above the count, a count over, no line" \
+  "tick:within|tick:over|card:within|resume:above-half|sitrep:within|check:above-half|wall:above-count|stop:none|" "$SCR"
 
 
 finish

@@ -36,9 +36,8 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
-#  11. the starts ceilings: each line of tests/lib/starts.ceiling at the head, `<command> <ceiling> <count at 2.6.0>`, is a ceiling at or
-#      under half its count, or one the newest open run's plan, approved at step 3, states with a line `starts-raise: <command>
-#      <ceiling>`; a ceiling above its count is refused. A pass prints one `starts:` line; a head with no file passes with one.
+#  11. the starts ceilings: a line of tests/lib/starts.ceiling above half its count needs `starts-raise: <command> <ceiling>` in the
+#      approved plan, and one above its count is refused.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -302,7 +301,7 @@ tests_check() {
   kind_check test-size: 1 tests "$gt"; fold_rc $?
   kind_check tools-size: 5 tools "$gw"; fold_rc $?
 }
-# approved_text -> the text the newest open run's plan was approved with at step 3; 1 when it is not approved.
+# approved_text -> the newest open run's plan as step 3 approved it; 1 when it is not approved.
 approved_text() {
   local top r
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
@@ -310,17 +309,15 @@ approved_text() {
     && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null | head -n 1)" && [ -n "$r" ] \
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
-# starts_check -> check 11, tests/lib/starts.ceiling at the head: each line `<command> <ceiling> <count at 2.6.0>` is a ceiling at
-# or under half its count, or one the approved plan states with a line `starts-raise: <command> <ceiling>`. A ceiling above its
-# count is refused outright.
+# starts_check -> check 11, one `<command> <ceiling> <count at 2.6.0>` line a command at the head.
 starts_check() {
   local f n=0 r=0 bad=0 cmd c w txt="" got=0
-  f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling, so no starts ceiling is held"; return 0; }
+  f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
   while read -r cmd c w _; do
     case "$cmd" in ''|'#'*) continue ;; esac
-    case "$c$w" in ''|*[!0-9]*) echo "release-check: refused — tests/lib/starts.ceiling at $head gives $cmd a ceiling or a count that is no number"; return 2 ;; esac
+    case "$c$w" in ''|*[!0-9]*) echo "release-check: refused — tests/lib/starts.ceiling at $head gives $cmd no number"; return 2 ;; esac
     n=$(( n + 1 ))
-    [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its 2.6.0 count $w; a ceiling only falls"; bad=1; continue; }
+    [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its 2.6.0 count $w"; bad=1; continue; }
     [ $(( 2 * c )) -gt "$w" ] || continue
     r=$(( r + 1 ))
     [ "$got" -eq 1 ] || { txt="$(approved_text)"; got=1; }

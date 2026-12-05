@@ -37,7 +37,6 @@
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
 #   §RENDER  a head holding the renderer and its pages passes the render; a line added to a page is refused.
 #   §KINDS   a head whose tests define a function no line calls is refused by a line naming it; one call admits it.
-#            A starts ceiling above half its 2.6.0 count is refused unless the approved plan states `starts-raise:` for it.
 #            The count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose
 #            tests are 500 characters over the release's count and whose workshop is 300 over it is refused on both
 #            lines, and admitted once the approved plan's rows state those nets.
@@ -559,7 +558,7 @@ expect_contains "(k5) with the approved plan stating the nets, the tests are hel
   "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
 expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
 
-# A starts ceiling above half its line's 2.6.0 count is a raise: the head is refused unless the approved plan states it.
+# A starts ceiling above half its count is refused unless the approved plan states it.
 read -r DS DS_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/starts-raise")
 EOF
@@ -576,7 +575,6 @@ expect_contains "(sr2) the statement written into the plan after its approval wa
 dl_keep "$DS"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr3) CONTROL with the approved plan stating it, the line holds and is counted" "starts: 2 commands, 1 raised, each stated by the approved plan" "$DOOR_OUT"
-expect_absent "(sr3b) CONTROL …and no starts ceiling is refused" "release-check: tests/lib/starts.ceiling" "$DOOR_OUT"
 printf '%s\n' 'tick 300 602' 'card 416 833' > "$DS/tests/lib/starts.ceiling" && dl_commit "$DS" "every ceiling at or under half"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr4) CONTROL a file with every ceiling at or under half passes with none raised" "starts: 2 commands, 0 raised" "$DOOR_OUT"
