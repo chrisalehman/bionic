@@ -172,6 +172,47 @@ rm -f "$PS"; present_at "$WP"; expect_eq "E6 …a rebuild finds it, restored and
 present_at "$WP"; grow 21 22
 expect_eq "E7 a grown log through the kept state: one comparison from the edge, the module taking its bytes" \
   "bytes _log_edge $(( 2 * $(tb 3) ))"$'\n'"bytes present_at $(tb 3)" "$(counted present_at "$WP")"
+# A long gap since the edge: the cut is by position, so 1.5 MB appended to the log and the copy with no edge moved costs a
+# short gap's time, under a cap on processor time (a clock cannot fail it on a loaded machine; a killed child reads 137 or 152).
+# fails-when: the two files' new bytes are cut apart by searching the text for the second header, so a long gap spins, or a
+# line of the new bytes that reads like that header moves the cut.
+LG_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/log.sh"; LG_GAP="$SWT/gap"; LG_SH5=""
+for b in /opt/homebrew/bin/bash /usr/local/bin/bash /usr/bin/bash; do
+  [ -x "$b" ] && "$b" -c '[ "${BASH_VERSINFO[0]}${BASH_VERSINFO[1]}" -ge 50 ]' 2>/dev/null && { LG_SH5="$b"; break; }
+done
+awk 'BEGIN { for (i = 1; i <= 30000; i++) printf "run/v1|ev=dispatch|row=R%06d|at=2026-11-01T00:00:00Z\n", i }' > "$LG_GAP"
+lg_world() {  # <gap file> -> the log and its copy hold the same bytes, the gap appended to both after the edge was kept
+  fresh; grow 1 2 3; reader_events "$WP" >/dev/null; LG_C="$(copy_of)"; cat "$1" >> "$WL"; cat "$1" >> "$LG_C"
+}
+lg_mend() {  # <bash> <seconds of processor time> -> "<log_mend's answer>" of one call in a child shell under that limit, its byte lines in $CT
+  : > "$CT"; ( ulimit -t "$2"; BIONIC_COUNT="$CT" "$1" -c '. "$1" && log_mend "$2"; printf "%s" "$?"' _ "$LG_LIB" "$WL" 2>/dev/null )
+}
+lg_last() { echo $(( $(wc -c < "$WL") - $(tail -n 1 "$WL" | wc -c) )); }
+for LG_B in /bin/bash "$LG_SH5"; do
+  expect_nonempty "LG0 a bash is on this machine to run the rows below (${LG_B:-none})" "$LG_B"
+  lg_world "$LG_GAP"
+  expect_eq "LG1 1.5 MB appended to the log and its copy, no edge moved: one mend call answers 0 within 20 s of processor time ($LG_B)" "0" "$(lg_mend "$LG_B" 20)"
+  expect_eq "LG2 …by the edge, never whole" "_log_edge" "$(awk '$1 == "bytes" { print $2 }' "$CT" | sort -u | paste -sd' ' -)"
+  expect_eq "LG3 …and the edge file holds the start of the log's last line" "$(lg_last)" "$(cat "$LG_C.edge" 2>/dev/null)"
+  lg_mend "$LG_B" 20 >/dev/null
+  expect_eq "LG4 …the next call compares the last line alone" "bytes _log_edge $(( 2 * $(tb 1) ))" "$(grep '^bytes _log_edge' "$CT")"
+
+  lg_world "$LG_GAP"; printf 'X' | dd of="$LG_C" bs=1 seek=$(( $(wc -c < "$LG_C") - 700000 )) conv=notrunc 2>/dev/null
+  expect_eq "LG5 one byte of the copy changed inside the long gap: found, the log made the copy's, said once ($LG_B)" "0|same|1" \
+    "$(lg_mend "$LG_B" 20)|$(same)|$(hands "$WL" log-mend)"
+  lg_world "$LG_GAP"; LG_N=$(( $(wc -c < "$LG_C") - 700000 ))
+  { head -c "$LG_N" "$LG_C"; printf 'X'; tail -c +"$((LG_N + 1))" "$LG_C"; } > "$SWT/ins" && cat "$SWT/ins" > "$LG_C"
+  expect_eq "LG6 one byte added to the copy inside the long gap: found, the log made the copy's, said once ($LG_B)" "0|same|1" \
+    "$(lg_mend "$LG_B" 20)|$(same)|$(hands "$WL" log-mend)"
+done
+
+# New bytes holding a line that reads like the second header: the cut is where the lengths put it.
+# fails-when: the cut is where the text's last header-like line is, so both files' halves differ and the edge is not renewed.
+lg_world /dev/null; LG_Q="$(cat "$LG_C.edge")"
+printf 'run/v1|ev=dispatch|row=R7|at=2026-11-01T00:00:00Z\n==> %s <==\nrun/v1|ev=dispatch|row=R8|at=2026-11-01T00:00:00Z\n' "$LG_C" > "$SWT/hdr"
+cat "$SWT/hdr" >> "$WL"; cat "$SWT/hdr" >> "$LG_C"
+expect_eq "LG7 a new line reading like the second header is cut right: the edge answers, and moves to the log's last line" \
+  "0|bytes _log_edge $(( 2 * ($(wc -c < "$WL") - LG_Q) ))|$(lg_last)" "$(lg_mend /bin/bash 20)|$(grep '^bytes _log_edge' "$CT")|$(cat "$LG_C.edge")"
 rm -rf "$SWT"
 
 finish

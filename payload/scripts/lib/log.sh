@@ -139,13 +139,15 @@ _log_same() {
 }
 
 _log_edge() {
-  local q t a b h1="==> $1 <==" h2=$'\n'"==> $2 <=="$'\n'
+  local LC_ALL=C q t a b n h1="==> $1 <=="$'\n' h2=$'\n'"==> $2 <=="$'\n'
   LOG_EDGE_TEXT="" LOG_EDGE_AT=""
   { IFS= read -r q < "$2.edge"; } 2>/dev/null || return 2
   case "$q" in ''|*[!0-9]*) return 2 ;; esac
   { t="$(tail -c "+$((q + 1))" "$1" "$2"; printf x)"; } 2>/dev/null; t="${t%x}"
-  case "$t" in "$h1"$'\n'*"$h2"*) ;; *) return 1 ;; esac
-  t="${t#"$h1"$'\n'}"; a="${t%"$h2"*}"; b="${t##*"$h2"}"
+  [ "${t:0:${#h1}}" = "$h1" ] || return 1
+  t="${t:${#h1}}"; n=$((${#t} - ${#h2}))
+  [ "$n" -ge 0 ] && [ $((n % 2)) = 0 ] && n=$((n / 2)) && [ "${t:n:${#h2}}" = "$h2" ] || return 1
+  a="${t:0:n}"; b="${t:n + ${#h2}}"
   [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$a$b"; printf 'bytes _log_edge %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
   [ -n "$b" ] || return 2
   [ "$a" = "$b" ] || return 1
