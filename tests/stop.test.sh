@@ -948,7 +948,7 @@ sess_world() {  # <n> -> a git repository holding a run at 15 whose log has <n> 
   mkdir -p "${p%/*}" "${l%/*}"; git -C "$d" init -qb w
   printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# sess\n' > "$p"
   { printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n'
-    awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=bind|session=%08d-0000-4000-8000-000000000000|by=bind|at=2026-10-01T00:00:00Z\n", i }'; } > "$l"
+    awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=bind|session=long-%05d|by=engage|at=2026-10-02T00:00:00Z\n", i }'; } > "$l"
   seal_fixture "$p" "$l"; printf '%s' "$p"
 }
 sess_read() {  # <plan> <seconds of processor time> -> "<sessions lines>|<order answer>" of one step reading in a child shell under that limit
