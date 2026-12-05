@@ -99,11 +99,26 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
-# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG, the drainer's own log.
+# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned; a refused
+# append is written again with a fixed detail.
 line_returned_event() {
-  local p="${1:-}"; shift
+  local p="${1:-}" a n pass tab=$'\t' nl=$'\n' cr=$'\r'
+  shift
   case " $* " in *" log="*) ;; *) set -- "$@" "log=${LINE_RETURN_LOG:--}" ;; esac
-  line_event "$p" returned "$@"
+  for pass in 1 2; do
+    n=$#
+    while [ "$n" -gt 0 ]; do
+      a="$1"; shift; n=$((n - 1))
+      case "$a" in detail=*) a="${a:0:307}"; [ "$pass" = 1 ] || a="detail=unrecorded, its words in ${LINE_RETURN_LOG:-its caller}" ;; esac
+      a="${a//|//}"
+      a="${a//$tab/ }"
+      a="${a//$nl/ }"
+      a="${a//$cr/ }"
+      set -- "$@" "$a"
+    done
+    line_event "$p" returned "$@" && return 0
+  done
+  return 1
 }
 line_verdict_event() { local p="${1:-}"; shift; line_event "$p" verdict "$@"; }
 line_run_event() {  # <run log> <key=value>... -> 0 appended, 1 not
@@ -1442,6 +1457,7 @@ _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an 
 }
 _line_ended() {  # <row> <rc> -> its last line; it leaves the batch
   printf 'carried %s rc=%s\n' "$1" "$2"
+  [ "$2" = 0 ] || _LINE_ENDED="${_LINE_ENDED}${1} "
   _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$1" '$1 != r')"
 }
 
@@ -1489,15 +1505,26 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
       return 0
     fi
     _line_taken "$plan"
+    _LINE_ENDED=""
     _line_carry "$plan" "$rec" "$root" "$again"; rc=$?
     _line_carry_end
-    [ "$rc" -eq 0 ] && continue
-    for row in $(printf '%s\n' "$_LINE_BATCH" | cut -f1); do
-      _line_entries "$rec" "" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { f = 1 } END { exit !f }' \
-        && line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in $(_line_drain_log "$rec")" >/dev/null
-      printf 'carried %s rc=%s\n' "$row" "$rc"
-    done
+    if [ "$rc" -ne 0 ]; then
+      for row in $(printf '%s\n' "$_LINE_BATCH" | cut -f1); do
+        _line_entries "$rec" "" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { f = 1 } END { exit !f }' \
+          && line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in $(_line_drain_log "$rec")" >/dev/null
+        _line_ended "$row" "$rc"
+      done
+    fi
+    _line_unrecorded "$rec" "$head" || return 2
   done
+}
+_line_unrecorded() {  # <rec> <head> -> 1 and one line when a row ended unlanded is open
+  local row
+  for row in $_LINE_ENDED; do
+    _line_entries "$1" "$2" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { printf "drain: %s %s ended with nothing recorded for it; the drainer stops, and a ready starts it again\n", $1, $3; f = 1 } END { exit !f }' \
+      && return 1
+  done
+  return 0
 }
 # `drain state=start` once it holds the lock, `state=stop why=<idle|rc<n>>` before it lets go; one killed writes no stop.
 _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
@@ -2195,7 +2222,7 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
   out="$(_line_stale "$@")"
   case $? in
     0) return 0 ;;
-    1) line_returned_event "$1" "row=$2" why=stale "detail=$(printf '%s\n' "$out" | head -1 | tr '|\t' '/ ')" >/dev/null
+    1) line_returned_event "$1" "row=$2" why=stale "detail=${out%%$'\n'*}" >/dev/null
        printf '%s\n' "$out" | while IFS=$'\t' read -r c w; do
          printf 'STALE %s %s — the row deletes %s, which the test of %s cites; restate its row in the Test design of the plan, or have it waived, then land again\n' "$2" "$c" "$w" "$c"
        done
@@ -2538,19 +2565,16 @@ _line_landing_key() {  # <root> <plan> <row> -> `<project>:<plan slug>:<row>` as
   p="$(_gate_project "$1")"; w="$(proof_plan_slug "$2")"
   landing_key "$p:$w:$3"
 }
-# THE LANDING KEY: A-Z a-z 0-9 . _ : / + -, at most 128, byte-wise under every locale (tr and awk split a multibyte
-# character differently): a byte outside is `_` (é is `__`). Spelled letter by letter, so no collation widens it; pure
-# bash, so the gate's scan forks nothing.
-#   landing_key <text> [<var>]   the text as a landing key; into <var> when named, else printed
-#   landing_key_ok <key>         rc 0 when <key> is not empty and landing_key leaves it as it is
+# THE LANDING KEY: A-Z a-z 0-9 . _ : / + -, at most 128, byte-wise under every locale: a byte outside is `_` (é is `__`).
+# Spelled letter by letter, so no collation widens it; pure bash, so it forks nothing.
 LANDING_KEY_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:/+-'
-landing_key() {  # <text> [<var>]
+landing_key() {  # <text> [<var>] -> the text as a landing key; into <var> when named, else printed
   local LC_ALL=C _lk_s="${1:-}"
   _lk_s="${_lk_s//[!$LANDING_KEY_ALPHABET]/_}"
   _lk_s="${_lk_s:0:128}"
   if [ -n "${2:-}" ]; then printf -v "$2" '%s' "$_lk_s"; else printf '%s\n' "$_lk_s"; fi
 }
-landing_key_ok() {  # <key>
+landing_key_ok() {  # <key> -> 0 when it is not empty and landing_key leaves it as it is
   local _lk_k
   [ -n "${1:-}" ] || return 1
   landing_key "$1" _lk_k
