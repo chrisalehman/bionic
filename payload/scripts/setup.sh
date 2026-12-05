@@ -784,15 +784,13 @@ setup_working_principles() {
 }
 
 # Step 9: the notification channel, `<claude home>/bionic/notify`: where the topic is read (never copied) and a
-# title prefix. One question for the file and one test send; with no topic a whole pass is silent. A failed test
-# send is not a failed step.
+# title prefix. One question for the file and one test send; no topic is said. A failed test send is not a failed step.
 setup_notify() {
   _setup_wants notify || return 0
   local file src var from state
   file="$(notify_file 2>/dev/null)" || return 0
   from="$BIONIC_NOTIFY_TOPIC_FROM"; src="${from%%:*}"; var="${from#*:}"
   state="$(bionic_check_notify_state)"
-  if [ "$state" = "absent" ] && [ -z "$SETUP_ONLY" ]; then return 0; fi
   say ""
   say "9. Notifications"
   if [ "$state" = "declared" ]; then

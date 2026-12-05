@@ -689,7 +689,7 @@ expect_regex "HP2.a …its line on stderr" '^bionic watch: GATE ' "$WH_ERR"
 PATH="$TMPROOT/nr-bin:$PATH" wp_pass "$RHP"
 expect_eq "HP3 …and once its ask is sent, the next pass owes no GATE: it rests" "$WP_REST|" "$WP_RC|$WP_OUT"
 
-section "§WITNESS: a wake no watcher claims in the limit is sent once, naming the run and the act; a claim sends nothing; a killed watcher is sent once"
+section "§WITNESS: a wake no watcher claims in the limit is sent once, naming the run and the act; a claim sends nothing; a killed watcher is sent once; an act a turn took and left owed is sent once"
 # fails-when: no witness (WN1), a send each check (WN1), a claim not read (WN2), a watcher killed unsaid not read (WN3).
 wn_ended() { ! pgrep -f "watch-witness.sh .* $SID $1 " >/dev/null; }  # <watcher pid>
 wn_n() { wait_for "$WH_BOUND" wn_ended "$2"; grep -c "$1" "$TMPROOT/nr.calls"; }  # <pattern> <watcher pid> -> its sends
@@ -704,6 +704,13 @@ expect_eq "WN2 a watcher claims inside the limit, after the witness first looked
   "${WN_L:-}|$WH_SEEN|$(wn_n wave-01-fixture "$WN_FIRST")"
 kill -9 "$WH_PID"; wait "$WH_PID" 2>/dev/null
 expect_eq "WN3 …and once that watcher is killed, one send: the loop is gone" "1" "$(wn_n 'loop is gone' "$WH_PID")"
+RWO="$(wh_fill wn-once)"; wo_go() { wh_start "$RWO" Stop PATH="$TMPROOT/nr-bin:$PATH"; }; wo_go; wh_wait; WO_RC="$WH_RC"
+WO_A="$(wh_field "$RWO" owed_at)"; sed "s/^owed_at=.*/owed_at=$(( WO_A - 7200 ))/" "$(wh_rec "$RWO")" > "$TMPROOT/wo.rec"
+cat "$TMPROOT/wo.rec" > "$(wh_rec "$RWO")"; : > "$TMPROOT/nr.calls"; wo_go; wh_up "$RWO" 3
+expect_eq "W-ONCE an act a turn took, owed two hours past its wake: three passes, the watcher up and silent, one send" \
+  "$WP_WAKE|3|up||1" "$WO_RC|$WH_SEEN|$WH_UP|$WH_OUT$WH_ERR|$(grep -c 'FILL T3.*still owed' "$TMPROOT/nr.calls")"
+expect_eq "W-ONCE.a …the record marks it phoned" "FILL:T3|1" "$(wh_field "$RWO" owed)|$(wh_field "$RWO" owed_phoned)"
+wh_kill
 rm -f "$WP_CFG/bionic/notify" "$WP_CFG/cron.env"
 
 section "§ONLY-PERSON (the stop line): the turn-end hook says once, in one line, that the watch waits on the person and sends until they reply (AC-10.2)"
