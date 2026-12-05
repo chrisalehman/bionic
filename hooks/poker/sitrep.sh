@@ -1034,24 +1034,26 @@ sitrep_gather() {
   lq=""; cur=""
   rec="$(_wt_proofs_path "$root" "$plan")"
   rows="$(units_rows "$plan" 2>/dev/null)"
-  [ "$mode" = status ] || reds="$(sitrep_reds "$plan")"
-  [ "$mode" = status ] || red_rows="$(printf '%s\n' "$reds" | awk -F'\t' '$1 == "R" { print $2 }')"
   lr="$(landing_report "$rec" "$root" yes 2>/dev/null)"; lr1="${lr%%$'\n'*}"
   SG_GOALS_READ="$(plan_goals_read "$plan" "$rec" "$lr")"
   SG_ASKS="$(sitrep_asks "$plan" "$root" "$rows" "$SG_GOALS_READ" "$now")"
-  # an approval or a numbered decision the user owes holds the tasks that read it
-  [ "$mode" = status ] || approvals="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'index($1, "approve:") == 1 { print substr($1, 9) } $1 ~ /^decide:D[0-9]+$/ { print substr($1, 8) }')"
   appr_at="$(sitrep_approved_at "$plan")"
   dlv_at="$(sitrep_delivered_at "$plan")"
-  [ "$mode" = status ] || cur="$(_sitrep_ask "$plan" reader_q_step "$plan" | sed -n 's/^n=\([0-9][0-9]*\).*/\1/p')"
+  pr_url=""
+  if [ "$mode" != status ]; then
+  reds="$(sitrep_reds "$plan")"
+  red_rows="$(printf '%s\n' "$reds" | awk -F'\t' '$1 == "R" { print $2 }')"
+  # an approval or a numbered decision the user owes holds the tasks that read it
+  approvals="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'index($1, "approve:") == 1 { print substr($1, 9) } $1 ~ /^decide:D[0-9]+$/ { print substr($1, 8) }')"
+  cur="$(_sitrep_ask "$plan" reader_q_step "$plan" | sed -n 's/^n=\([0-9][0-9]*\).*/\1/p')"
 
   # ---- the tasks, in execution order
-  if [ "$mode" != status ] && bionic_need line.sh _line_fold && line_held "$rec"; then
+  if bionic_need line.sh _line_fold && line_held "$rec"; then
     lq="$(_line_fold "$rec" | awk -F'\t' 'NF >= 9 { m = 0; if ($9 != "none" && $9 != "") m = split($9, s, ","); printf "Q\t%s\t%s\t%s\t%d\t%d\n", $1, $5, $8, $12 + 0, m }')"
   fi
-  pr_url=""; lwait=""
-  if [ "$mode" != status ] && tick_run_pr_open "$plan" 2>/dev/null; then pr_url="$(_sitrep_ask "$plan" reader_q_pr "$plan" 2>/dev/null | sed -n 's/^url=//p')"; fi
-  [ "$mode" = status ] || lwait="$(units_waiting "$plan" "$cur" 2>/dev/null | awk -F'\t' 'NF >= 3 { print "W\t" $1 "\t" $2 "\t" $3 }')"
+  if tick_run_pr_open "$plan" 2>/dev/null; then pr_url="$(_sitrep_ask "$plan" reader_q_pr "$plan" 2>/dev/null | sed -n 's/^url=//p')"; fi
+  lwait="$(units_waiting "$plan" "$cur" 2>/dev/null | awk -F'\t' 'NF >= 3 { print "W\t" $1 "\t" $2 "\t" $3 }')"
+  fi
   edges="$(units_edges "$plan" 2>/dev/null)"
   if [ "$mode" = status ]; then
     sit="$(printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s != "dropped") print "R\t" ((s == "landed") ? "L" : "P") }')"
@@ -1433,7 +1435,7 @@ sitrep_so_far() {
 }
 
 sitrep_standing() {
-  owed_standing_uses "$1" | awk -F'\t' '{ print "standing: " $1 " " $2 " — " $4; n = split($5, u, " ")
+  owed_standing "$1" | awk -F'\t' '{ print "standing: " $1 " " $2 " — " $4; n = split($5, u, " ")
     for (i = 1; i <= n; i++) { k = index(u[i], "@"); print "  " $1 " covered " substr(u[i], 1, k - 1) " · " substr(u[i], k + 1) } }'
 }
 
