@@ -15,7 +15,9 @@
 #             the release card, the checked advance, resume and the situation report each start as many programs
 #             on a long log as on a short one and read a grown log whole no more often than the count reached, and
 #             the release base reads every tag in one git start.
-#   §CEILING  the same five commands each start no more programs than the count reached.
+#   §CEILING  every timed command the ceiling file names starts no more programs than its ceiling, the file names
+#             the commands measured here and no others, and no ceiling is above half its 2.6.0 count unless its line
+#             states the raise the approved plan holds.
 # Usage: bash tests/flat.test.sh
 
 set -uo pipefail
@@ -41,6 +43,19 @@ sp_grow() {  # <copy> <command> -> the command run once on its copy, the log gro
 sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of the command counted after sp_grow
   sp_count "$1" "$2" >/dev/null
   awk -v L="${3:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
+}
+# The ceilings, one line a timed command: `<command> <ceiling> <count at 2.6.0>`, held by tests/lib/release-check.sh
+# against the approved plan. A line above half its count ends `# raise: starts-raise: <command> <ceiling>`.
+SCF="$(dirname "$0")/lib/starts.ceiling"
+sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }  # <file> <command> -> its ceiling
+sc_judge() {  # <file> <command> <starts> -> `within`, or what holds the line from it
+  awk -v k="$2" -v n="$3" '$1 == k { f = 1; c = $2; w = $3; r = ($0 ~ ("# raise: starts-raise: " k " " c "$")) }
+    END { if (!f) print "no line for " k
+      else if (c !~ /^[0-9]+$/ || w !~ /^[0-9]+$/) print "the ceiling or the count of " k " is no number"
+      else if (c + 0 > w + 0) print "ceiling " c " is above the 2.6.0 count " w
+      else if (2 * c > w && !r) print "ceiling " c " is above half the 2.6.0 count " w " and states no raise"
+      else if (n !~ /^[0-9]+$/ || n + 0 > c + 0) print "starts=" n " over ceiling " c
+      else print "within" }' "$1" 2>/dev/null
 }
 cleanup() { rm -rf "$SANDBOX" "$SPD" "${D%/docs}"; }
 trap cleanup EXIT
@@ -118,15 +133,16 @@ bt_hook() {
   case "$2" in
     B0) expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $6, bytes $flat, or $3 s > $5 s" \
           awk -v n="${n:-0}" -v r="$6" -v f="$flat" -v b="$3" -v h="$5" 'BEGIN { exit !(n > r || f != "flat" || (h > 0 && b > h)) }' ;;
-    *) expect_true "$2 $1 starts no more programs than the $6 reached (before this row: stop 44, wall 189)" test "${n:-999}" -le "$6"
+    *) printf -v "BT_START_$1" '%s' "${n:-x}"
+       expect_true "$2 $1 starts no more programs than its ceiling, $6 (before this row: stop 44, wall 189)" test "${n:-999}" -le "${6:-0}"
        expect_eq "$2 $1 …as many at 5,850 lines as at 11,700" "${m:-none}" "${n:-}"
        expect_eq "$2 $1 …and reads the long log no more than the short beyond its $7 whole reads" flat "$flat"
        expect_true "$2 $1: starts at 15 ms plus own work is at most half its ${half:-?} s deadline: $3 s ≤ $5 s" \
           awk -v b="$3" -v h="$5" 'BEGIN { exit !(h > 0 && b <= h) }' ;;
   esac
 }
-bt_hook stop B1 0 SILENT 32 0
-bt_hook wall B2 2 "a fact this step owes is missing" 141 0
+bt_hook stop B1 0 SILENT "$(sc_ceil "$SCF" stop)" 0
+bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCF" wall)" 0
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {
@@ -137,7 +153,7 @@ proof_step_held() {
 PLANT
 done
 expect_true "B0 meta: the plant wraps the long copy's proof_step_held" /bin/bash -c '. "$1/proof.sh" && declare -F _bt_held' _ "$BT_L/plain/proj/payload/scripts/lib"
-bt_hook stop B0 0 SILENT 32 0
+bt_hook stop B0 0 SILENT "$(sc_ceil "$SCF" stop)" 0
 
 section "FLAT"
 # fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
@@ -323,21 +339,24 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 
 section "CEILING"
-# fails-when: the tick starts more programs than this row left it starting.
-expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count reached (685 at 4e17b862a)" "within" \
-  "$(awk -v n="${TS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 559) ? "within" : "starts=" n }')"
-# fails-when: the release card starts more programs than this row left it starting.
-expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
-  "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
-# fails-when: the checked advance starts more programs than the count reached.
-expect_eq "C3 check: at most 145 programs start on the 100-row copy, the count reached (210 at 4e17b862a)" "within" \
-  "$(awk -v n="${KS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 145) ? "within" : "starts=" n }')"
-# fails-when: resume or the situation report starts more programs than this row left it starting.
-for c in "C4 resume 686 752" "C5 sitrep 440 477"; do
-  set -- $c; n="SPN_$2"
-  expect_eq "$1 $2: at most $3 programs start on the 100-row copy, the count reached ($4 at d4fc46430)" "within" \
-    "$(awk -v n="${!n:-x}" -v c="$3" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= c + 0) ? "within" : "starts=" n }')"
+# fails-when: a timed command starts more programs than tests/lib/starts.ceiling allows it; the file names a command
+# this suite does not measure, or leaves one out; a line's ceiling is above half its 2.6.0 count and the line states no
+# raise (C0 to C7, planted in C8).
+expect_eq "C0 the file names the seven timed commands measured here, each once" "card check resume sitrep stop tick wall" \
+  "$(awk '$1 !~ /^#/ && NF { print $1 }' "$SCF" 2>/dev/null | sort | paste -sd' ' -)"
+for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
+  set -- $c; n="$3"
+  expect_eq "$1 $2: at most $(sc_ceil "$SCF" "$2") programs start on the 100-row copy, its ceiling in tests/lib/starts.ceiling" "within" \
+    "$(sc_judge "$SCF" "$2" "${!n:-x}")"
 done
+# The judge on a planted file: each line is refused for its own reason, and the lines that hold say so beside them.
+SCP="$SANDBOX/starts.ceiling"
+printf '%s\n' 'tick 300 602' 'card 301 602' 'resume 500 782' 'sitrep 500 782 # raise: starts-raise: sitrep 500' \
+  'check 500 782 # raise: starts-raise: check 499' 'wall 190 159 # raise: starts-raise: wall 190' > "$SCP"
+SCR=""; for c in "tick 300" "tick 301" "card 1" "resume 1" "sitrep 1" "check 1" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
+expect_eq "C8 a ceiling above half its 2.6.0 count is refused unless its line states the raise; half itself, and a stated raise, hold" \
+  "tick:within|tick:starts=301 over ceiling 300|card:within|resume:ceiling 500 is above half the 2.6.0 count 782 and states no raise|sitrep:within|check:ceiling 500 is above half the 2.6.0 count 782 and states no raise|wall:ceiling 190 is above the 2.6.0 count 159|stop:no line for stop|" \
+  "$SCR"
 
 
 finish

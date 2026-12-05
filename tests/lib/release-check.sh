@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# TEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# ELEVEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -36,6 +36,9 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
+#  11. the starts ceilings: each line of tests/lib/starts.ceiling at the head, `<command> <ceiling> <count at 2.6.0>`, is a ceiling at or
+#      under half its count, or one the newest open run's plan, approved at step 3, states with a line `starts-raise: <command>
+#      <ceiling>`; a ceiling above its count is refused. A pass prints one `starts:` line; a head with no file passes with one.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -299,6 +302,34 @@ tests_check() {
   kind_check test-size: 1 tests "$gt"; fold_rc $?
   kind_check tools-size: 5 tools "$gw"; fold_rc $?
 }
+# approved_text -> the text the newest open run's plan was approved with at step 3; 1 when it is not approved.
+approved_text() {
+  local top r
+  top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
+  ( set +u; cd "$top" 2>/dev/null && . "$HERE/../../payload/scripts/lib/loader.sh" >/dev/null 2>&1 \
+    && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null | head -n 1)" && [ -n "$r" ] \
+    && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
+}
+# starts_check -> check 11, tests/lib/starts.ceiling at the head: each line `<command> <ceiling> <count at 2.6.0>` is a ceiling at
+# or under half its count, or one the approved plan states with a line `starts-raise: <command> <ceiling>`. A ceiling above its
+# count is refused outright.
+starts_check() {
+  local f n=0 r=0 bad=0 cmd c w txt="" got=0
+  f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling, so no starts ceiling is held"; return 0; }
+  while read -r cmd c w _; do
+    case "$cmd" in ''|'#'*) continue ;; esac
+    case "$c$w" in ''|*[!0-9]*) echo "release-check: refused — tests/lib/starts.ceiling at $head gives $cmd a ceiling or a count that is no number"; return 2 ;; esac
+    n=$(( n + 1 ))
+    [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its 2.6.0 count $w; a ceiling only falls"; bad=1; continue; }
+    [ $(( 2 * c )) -gt "$w" ] || continue
+    r=$(( r + 1 ))
+    [ "$got" -eq 1 ] || { txt="$(approved_text)"; got=1; }
+    printf '%s\n' "$txt" | grep -qxF "starts-raise: $cmd $c" \
+      || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above half its 2.6.0 count $w, and the approved plan states no starts-raise: $cmd $c"; bad=1; }
+  done <<< "$f"
+  [ "$bad" -eq 0 ] || return 1
+  echo "starts: $n commands, $r raised$([ "$r" -eq 0 ] || echo ', each stated by the approved plan')"
+}
 fold_rc() {
   case "$1" in
     0) : ;;
@@ -386,6 +417,7 @@ fi
 rel_n=""; [ -z "$rel" ] || rel_n="$(ratio_count "$rel")" || rel_n=""
 tests_check; fold_rc $?
 size_check; fold_rc $?
+starts_check; fold_rc $?
 
 # head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
 head_tree() {
