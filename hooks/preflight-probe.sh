@@ -1,36 +1,31 @@
 #!/bin/bash
-# hooks/preflight-probe.sh — the environment check, run by hand once per session before a dispatch;
-# registered on no channel. Only when every blocking probe passes does it write this session's
-# attestation, whose existence is the start gate's whole verdict.
-#   blocking, alone: the repo and state directory are writable. No sign-in is asked: the session
-#     running it is signed in. Any failure leaves no attestation and removes an earlier one.
-#   context, never blocking: git baseline, other live sessions on this project, the machine.
+# hooks/preflight-probe.sh — the environment check before a dispatch, by hand or from the start gate; registered on
+# no channel. It writes this session's attestation, the gate's whole verdict, only when every blocking probe passes.
+#   blocking: the repo and state directory are writable. No sign-in is asked: the session running it has one.
+#     A failure leaves no attestation and removes an earlier one.
+#   context: git baseline, other live sessions on this project, the machine.
 #
-# The record, .bionic/tmp/preflight-<session_id>.state, is `key=value` lines read by key, never by
-# position; this file owns its schema. With no budget measured it is version 1.
-#     version=2                       kind=preflight-attestation
-#     session_id=<session key>        written_at=<epoch>   written_at_iso=<UTC>
-#     repo=<resolved repo root>       git_branch= git_head= git_dirty=
-#     other_sessions=<count seen by the warn-only scan>
-#     cores= mem_gb= disk_free_gb= load_1m= os=                          (v2)
-#     budget=writers=N suites=N worktrees=N test_jobs=N source=probe    (v2; caps nothing)
-# The key is `session_id`, the payload field the gate reads. `--read <file>` prints the key lines
-# of an attestation of a supported version, and writes nothing.
+# The record, .bionic/tmp/preflight-<session_id>.state, is `key=value` lines read by key; this file owns its schema.
+# With no budget measured it is version 1.
+#     version=2   kind=preflight-attestation   session_id=   written_at=<epoch>   written_at_iso=<UTC>
+#     repo=<resolved root>   git_branch=   git_head=   git_dirty=   other_sessions=<warn-only count>
+#     cores=   mem_gb=   disk_free_gb=   load_1m=   os=   budget=writers=N suites=N worktrees=N test_jobs=N source=probe
+#                                                                               (v2; the budget caps nothing)
+# `session_id` is the payload field the gate reads. `--read <file>` prints an attestation's key lines, writing nothing.
 #
-#   exit 0 — the attestation for this session is present on disk
-#   exit 1 — a blocking probe failed; no usable attestation on disk (a prior one was deleted or
-#            emptied; if neither, the message names the file to remove by hand)
-#   exit 2 — refused or could not complete; no attestation on disk
-#   exit 3 — no session key; state left untouched
-#   exit 4 — the state lock is held by another writer; state left untouched
-#   exit 5 — `--read` only: the file is not a readable attestation of a supported version
+#   exit 0 — this session's attestation is on disk
+#   exit 1 — a blocking probe failed; none usable on disk (a prior one deleted or emptied, else the message names it)
+#   exit 2 — refused or could not complete; none on disk
+#   exit 3 — no session key; state untouched
+#   exit 4 — another writer holds the state lock; state untouched
+#   exit 5 — `--read` only: not a readable attestation of a supported version
 #
-# A repo controls its own .bionic/, so each path written is checked for a symlink first and the
-# record goes in by mktemp and rename: a hostile repo can make this refuse, never attest.
+# A repo controls its own .bionic/, so each path written is checked for a symlink and the record goes in by mktemp
+# and rename: a hostile repo can make this refuse, never attest.
 
 set -u
 
-# Absolute, so the re-run line it prints works from any cwd.
+# Absolute, so its printed re-run line works from any cwd.
 HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 [ -n "$HOOK_DIR" ] || HOOK_DIR="$(dirname "$0")"
 
@@ -38,7 +33,7 @@ HOOK_DIR="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 ATTESTATION_VERSION=2
 ATTESTATION_VERSIONS_SUPPORTED="1 2"
 # The CLI version whose subagent PostToolUse payload was last seen to carry a top-level `agent_id`
-# (read by hooks/ruling-push.sh and lib/walls.sh); another version warns. Move it after a fresh check.
+# (read by hooks/ruling-push.sh and lib/walls.sh); another warns. Move it after a fresh check.
 PAYLOAD_SHAPE_VALIDATED_CLI="2.1.223"
 STATE_BASENAME_PREFIX="preflight-"
 STATE_BASENAME_SUFFIX=".state"
@@ -162,7 +157,7 @@ fail_probe() {  # <message>
 }
 pass_probe() { printf 'preflight: ok    %s\n' "$1"; }
 
-# 1. repo writable — proven by writing, not by mode bits
+# The repo, proven writable by writing, not by mode bits.
 _probe_file="$(mktemp "$REPO_REAL/.preflight-write-check.XXXXXX" 2>/dev/null)"
 if [ -n "$_probe_file" ] && [ -f "$_probe_file" ]; then
   rm -f "$_probe_file"
@@ -171,7 +166,7 @@ else
   fail_probe "repo NOT writable ($REPO_REAL)"
 fi
 
-# 2. state dir writable — created if absent, then proven by writing
+# The state directory, made if absent, then proven by writing.
 mkdir -p "$STATE_DIR" 2>/dev/null
 if [ -d "$STATE_DIR" ]; then
   _probe_file="$(mktemp "$STATE_DIR/.preflight-write-check.XXXXXX" 2>/dev/null)"
@@ -187,7 +182,7 @@ else
   fail_probe "state dir could not be created ($STATE_DIR)"
 fi
 
-# A second layer: refuses a state directory outside the repo should the symlink checks weaken.
+# A second layer, should the symlink checks weaken: no state directory outside the repo.
 if [ "$STATE_DIR_OK" -eq 1 ]; then
   STATE_DIR_REAL="$(cd "$STATE_DIR" 2>/dev/null && pwd -P)"
   case "${STATE_DIR_REAL:-}/" in
@@ -199,8 +194,8 @@ if [ "$STATE_DIR_OK" -eq 1 ]; then
   esac
 fi
 
-# Prune on every run with a usable state directory: the legacy single-slot file, and each
-# attestation whose session is dead by lib/alive.sh's rule (a transcript outlives its session).
+# With a usable state directory, prune the legacy single-slot file and each attestation whose
+# session is dead by lib/alive.sh's rule (a transcript outlives its session).
 prune_stale_attestations() {
   [ -e "$LEGACY_STATE_FILE" ] && rm -f "$LEGACY_STATE_FILE" 2>/dev/null
   local f base sid
@@ -300,8 +295,8 @@ if [ -n "$_installed_cli_version" ] && [ "$_installed_cli_version" != "$PAYLOAD_
   warn "payload shape (agent_id/D-3 discriminator) unvalidated on $_installed_cli_version; re-run the 4/1 probe method — record/w3-slice1-posttooluse-probe.md — and move the pin"
 fi
 
-# A failed state directory may still hold a prior attestation the gate would pass: delete it, or
-# empty it where deleting is forbidden (no session_id=, so refused). A symlink is only unlinked.
+# A failed state directory may hold a prior attestation the gate would pass: delete it, else empty
+# it (no session_id=, so refused). A symlink is only unlinked.
 if [ "$STATE_DIR_OK" -eq 0 ]; then
   if [ -L "$STATE_FILE" ]; then
     rm -f "$STATE_FILE" 2>/dev/null
@@ -326,7 +321,7 @@ LOCK_HELD=0
 release_lock() { [ "$LOCK_HELD" -eq 1 ] && rmdir "$LOCK_DIR" 2>/dev/null; LOCK_HELD=0; }
 trap release_lock EXIT
 
-# Break a stale lock a killed run left behind, which would wedge every later run.
+# A killed run's stale lock would wedge every later run: break it.
 if [ -d "$LOCK_DIR" ] && [ -n "$(find "$LOCK_DIR" -maxdepth 0 -mmin +2 2>/dev/null)" ]; then
   rmdir "$LOCK_DIR" 2>/dev/null
 fi
