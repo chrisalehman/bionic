@@ -284,7 +284,28 @@ line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, els
   # Counted, so the ceiling on a command's reads of the log holds.
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log line_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   bionic_need reader.sh reader_lines || return 2
+  if [ "$_LINE_KEPT_LOG" = "$1" ] && _line_kept_on "$1"; then printf '%s' "$_LINE_KEPT"; return 0; fi
   reader_lines "$1" line_lines
+}
+# line_lines_keep <run log> -> its lines kept in this shell, which a later read here or in a subshell takes with only
+# the bytes past lib/log.sh's edge added, the edge's trust the present's own; a log mended or cut is read again.
+_LINE_KEPT_LOG=""; _LINE_KEPT=""
+line_lines_keep() {
+  local t
+  line_held "$1" && bionic_need reader.sh reader_lines || return 0
+  t="$(reader_lines "$1" line_lines && printf x)" || return 0
+  _LINE_KEPT="${t%x}"; _LINE_KEPT_LOG="$1"
+}
+_line_kept_on() {
+  local LC_ALL=C n="${#_LINE_KEPT}" t
+  bionic_need log.sh log_mend && log_mend "$1" || return 1
+  [ "$LOG_READ" = "$1" ] && [ -n "$LOG_EDGE_AT" ] || return 1
+  if [ "$n" -ge "$LOG_EDGE_AT" ]; then
+    case "$LOG_EDGE_TEXT" in "${_LINE_KEPT:$LOG_EDGE_AT}"*) ;; *) return 1 ;; esac
+    _LINE_KEPT="$_LINE_KEPT${LOG_EDGE_TEXT:$((n - LOG_EDGE_AT))}"; return 0
+  fi
+  t="$(log_since "$1" "$n"; printf x)"; t="${t%x}"
+  case "$t" in *"$LOG_EDGE_TEXT") _LINE_KEPT="$_LINE_KEPT$t" ;; *) return 1 ;; esac
 }
 line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]

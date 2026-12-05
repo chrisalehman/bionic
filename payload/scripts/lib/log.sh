@@ -159,6 +159,13 @@ _log_edge_of() {
   if [ "$c" = "$b" ]; then _LE="$2"; else _LE=$(($2 + ${#c} + 1)); fi
 }
 _log_from() { local LC_ALL=C; _LF="${1:$2}"; }
+# log_since <log> <offset> -> its bytes from <offset> on, counted: a reader that holds the lines before it adds these.
+log_since() {
+  local t
+  t="$(tail -c "+$(($2 + 1))" "$1" 2>/dev/null; printf x)"; t="${t%x}"
+  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$t"; printf 'bytes log_since %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
+  printf '%s' "$t"
+}
 
 log_count_bytes() {
   local t
