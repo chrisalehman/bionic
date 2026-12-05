@@ -1311,10 +1311,10 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
   _proof_facts_out
 }
 # _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_FINDINGS, _PROOF_INHERITED and _PROOF_FACTS_KEY of its run's
-# present, all empty when the plan has no run's log, and _PROOF_FACTS_LOG 1 when a state of its own, never the run's
-# shared file, was read; 2, one line on stderr, when it cannot be read.
+# present, all empty when the plan has no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one
+# line on stderr, when it cannot be read.
 _proof_present() {
-  local plan="${1:-}" rc=0 st="" IFS=$' \t\n'
+  local plan="${1:-}" rc=0 IFS=$' \t\n'
   _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
   [ -f "$plan" ] || return 0
   bionic_need present.sh present_at || { printf '_proof_facts: lib/present.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
@@ -1324,16 +1324,13 @@ _proof_present() {
     2) return 0 ;;
     *) printf '_proof_facts: the lookup of the run log of %s exited %s, so its facts are not read\n' "$plan" "$rc" >&2; return 2 ;;
   esac
-  # The run's kept present is a file anyone can write, so it serves only a caller that decides nothing: a held command
-  # keeps its own in its directory, and a deciding caller outside one keeps its own in this shell.
-  if _proof_held_dir; then st="$_PROOF_HELD_DIR/present-$(_proof_held_id "$plan").state"; elif [ -n "${_PROOF_FRESH:-}" ]; then st=-; fi
   _proof_count_fresh
-  PRESENT_STATE="$st" present_at "$plan" \
+  present_at "$plan" \
     || { printf '_proof_facts: lib/reader.sh exited 2 folding the facts of %s; nothing is kept\n' "$plan" >&2; return 2; }
   # A sum is a fold of the whole log; a present loaded or folded forward read only the bytes past its edge.
   [ -z "$PRESENT_WHOLE" ] || _proof_count sum _proof_facts
   _PROOF_FACTS="$PRESENT_FACTS" _PROOF_FINDINGS="$PRESENT_FINDINGS" _PROOF_INHERITED="$PRESENT_INHERITED"
-  _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; _PROOF_FACTS_LOG="${st:+1}"
+  _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
 }
 _proof_held_id() {  # <plan> -> the name its files take in a held command's directory
   local id="${1//[^A-Za-z0-9._-]/%}"
