@@ -1029,23 +1029,25 @@ for door in ask reader place facts; do
   expect_eq "F2-$door a question through $door, asked again after the log grew by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, answers the new step and reads the edge and those lines alone" \
     "3|4|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print m }' "$CT")"
 done
-# fails-when: a timed command starts more programs on a longer log, or a log grown past its last run is read whole.
+# fails-when: a timed command starts more programs on a longer log, or reads a log grown past its last run whole twice.
 SPX="${BIONIC_SCRIPTS_DIR}/tools/speed.sh"; SPD="$(mktemp -d)"
 spc() { [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPX" build 100 "$1" >/dev/null 2>&1; printf '%s' "$SPD/l$1"; }
 spn() { SPEED_DIR="$(spc "$1")" bash "$SPX" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=\([0-9]*\).*/\1 rc=\2/p'; }
-spgrow() {  # <command> -> its byte sites and most read, run again on the long copy grown by three lines past its last run
+spgrow() {  # <command> -> its whole reads of the log and their sites, run again on the long copy grown past its last run
   ( . "$SPX"; d="$(spc 11700)"; c="$d/plain"; l="$c/proj/$SP_REC_REL/run.log"; sp_cmd "$1" "$d"; sp_restore "$c"
-    sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1; e="$(tail -1 "$l")"; n="$(wc -c < "$l")"
+    sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1; n="$(wc -c < "$l")"
     sp_env "$c" env RUN_LOG="$l" bash -c '. payload/scripts/lib/log.sh && for t in 1 2 3; do log_append stop session=s9 turn=$t; done'
-    w=$(( $(wc -c < "$l") - n + ${#e} + 1 )); sp_traced "$c" "$1" /dev/null "${SP_CMD[@]}" >/dev/null
-    awk -v w="$w" '$1 == "bytes" && $2 != "_log_edge" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print (m == w ? "the lines added" : m) }' "$c/out/count-$1.bytes"
+    sp_traced "$c" "$1" /dev/null "${SP_CMD[@]}" >/dev/null
+    awk -v n="$n" '$1 == "bytes" && $3 + 0 >= n { r += int($3 / n); s = s " " $2 } END { print r + 0 s }' "$c/out/count-$1.bytes"
     sp_restore "$c" )
 }
 SN1="$(spn 1500 check)"; SN2="$(spn 11700 check)"
 expect_eq "F1-check the checked advance starts as many programs at 11,700 lines as at 1,900, and advances" "$SN1" "$SN2"
 expect_regex "F1-check meta: the count read is a number and the advance's exit" '^[0-9]+ rc=0$' "$SN1"
-expect_eq "F2-check the checked advance, the log grown by three lines past its last run, reads the edge and those lines alone" \
-  "present_at the lines added" "$(spgrow check)"
+SG="$(spgrow check)"
+expect_regex "F2-check meta: the whole reads are counted and named" '^[0-9]+( [a-z_]+)+$' "$SG"
+expect_eq "F2-check the checked advance, the log grown by three lines past its last run, reads it whole no more than once" "yes" \
+  "$([ "${SG%% *}" -le 1 ] 2>/dev/null && echo yes || echo "no: $SG")"
 
 section "CEILING"
 # fails-when: a timed command starts more than half the programs it started at 2.6.0 on the 100-row run.

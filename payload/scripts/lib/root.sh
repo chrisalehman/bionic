@@ -228,9 +228,7 @@ git_common_dir_and() {
   BIONIC_GIT_COMMON="${both%%$'\n'*}"; BIONIC_GIT_ALSO="${both#*$'\n'}"
 }
 
-# git_hold <dir> -> 0 when later asks of <dir>'s common and git directory and top level, in this shell and its subshells, are
-# answered from this one `rev-parse`. Only a command that makes, moves and removes no repository holds one; a hold
-# handed in by the environment is dropped, so none is taken from outside the command.
+# git_hold <dir>: one rev-parse answers <dir>'s git asks, subshells too; only a command changing no repository holds one.
 [ -z "${_BIONIC_GIT_HELD:-}" ] || case "$(declare -p _BIONIC_GIT_HELD 2>/dev/null)" in 'declare -x'*|'declare -'?'x'*|'declare -'??'x'*) unset _BIONIC_GIT_HELD ;; esac
 _BIONIC_GIT_HELD="${_BIONIC_GIT_HELD:-}"
 git_hold() {

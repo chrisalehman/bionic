@@ -531,8 +531,8 @@ eg_plan_reads_readings() {
   case "$_PROOF_PLACE" in n=*) local n="${_PROOF_PLACE%%$'\n'*}"; eg_step_reads_readings "${n#n=}" ;; *) return 1 ;; esac
 }
 
-# plan_write_note: a call that edits the plan and then commits is judged on the plan as the call found it, so
-# name the plan when the refused command does.
+# plan_write_note: an edit then a commit in one call is judged on the plan as found, so name a plan the refused
+# command names. At file scope: the refuse shim calls it before a nested definition runs.
 plan_write_note() {
   local rel="${PLAN:-}"
   [ -n "$rel" ] || return 0
@@ -542,8 +542,6 @@ plan_write_note() {
       echo "Note: this command also writes the plan — run the edit first ($PLAN_EDIT_HOW), then commit in a separate call." ;;
   esac
 }
-# At file scope: the refuse shim in wall_evidence_gate calls it from arms that run before a nested definition
-# would exist.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 
 # _eg_owe <key> <title> <reply> stages an ask of the person beside the refusal: a wall writes no fact, so
@@ -664,7 +662,6 @@ _wg_own() {
   return 0
 }
 
-# _eg_outside -> eg_commit_outside_root's answer, the one _wg_env took in this shell when it took one.
 _eg_outside() { if _wg_own _WG_OUTSIDE; then return "$_WG_OUTSIDE"; fi; eg_commit_outside_root; }
 
 # _wg_env <repo> <session> <step> <command> -> sets the collector facts · 0 set · 1 nothing to judge · 2 the call
