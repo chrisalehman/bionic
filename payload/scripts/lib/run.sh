@@ -375,9 +375,10 @@ session_plan() {
   fi
   [ -L "$f" ] && return 1
   [ -f "$f" ] || return 1
-  local lines val
-  lines=$(_run_lines "$f")
-  val=$(grep -m1 -E '^plan=' <<< "$lines" | sed -E 's/^plan=//')
+  local val="" nl=$'\n' cr=$'\r'
+  { IFS= read -r -d '' val < "$f"; } 2>/dev/null
+  val="${val//$cr$nl/$nl}"; val="$nl${val//$cr/$nl}"
+  case "$val" in *"${nl}plan="*) val="${val#*"${nl}plan="}"; val="${val%%"$nl"*}" ;; *) val="" ;; esac
   case "$val" in
     ''|none) return 1 ;;
   esac

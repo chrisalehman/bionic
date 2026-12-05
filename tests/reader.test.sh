@@ -52,7 +52,9 @@
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
-#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through.
+#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through and
+#               by each timed command, whose starts hold at both lengths.
+#   §CEILING    each timed command starts at most half its 2.6.0 programs on the 100-row run.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1027,6 +1029,28 @@ for door in ask reader place facts; do
   expect_eq "F2-$door a question through $door, asked again after the log grew by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, answers the new step and reads the edge and those lines alone" \
     "3|4|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print m }' "$CT")"
 done
+# fails-when: a timed command starts more programs on a longer log, or a log grown past its last run is read whole.
+SPX="${BIONIC_SCRIPTS_DIR}/tools/speed.sh"; SPD="$(mktemp -d)"
+spc() { [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPX" build 100 "$1" >/dev/null 2>&1; printf '%s' "$SPD/l$1"; }
+spn() { SPEED_DIR="$(spc "$1")" bash "$SPX" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=\([0-9]*\).*/\1 rc=\2/p'; }
+spgrow() {  # <command> -> its byte sites and most read, run again on the long copy grown by three lines past its last run
+  ( . "$SPX"; d="$(spc 11700)"; c="$d/plain"; l="$c/proj/$SP_REC_REL/run.log"; sp_cmd "$1" "$d"; sp_restore "$c"
+    sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1; e="$(tail -1 "$l")"; n="$(wc -c < "$l")"
+    sp_env "$c" env RUN_LOG="$l" bash -c '. payload/scripts/lib/log.sh && for t in 1 2 3; do log_append stop session=s9 turn=$t; done'
+    w=$(( $(wc -c < "$l") - n + ${#e} + 1 )); sp_traced "$c" "$1" /dev/null "${SP_CMD[@]}" >/dev/null
+    awk -v w="$w" '$1 == "bytes" && $2 != "_log_edge" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print (m == w ? "the lines added" : m) }' "$c/out/count-$1.bytes"
+    sp_restore "$c" )
+}
+SN1="$(spn 1500 check)"; SN2="$(spn 11700 check)"
+expect_eq "F1-check the checked advance starts as many programs at 11,700 lines as at 1,900, and advances" "$SN1" "$SN2"
+expect_regex "F1-check meta: the count read is a number and the advance's exit" '^[0-9]+ rc=0$' "$SN1"
+expect_eq "F2-check the checked advance, the log grown by three lines past its last run, reads the edge and those lines alone" \
+  "present_at the lines added" "$(spgrow check)"
+
+section "CEILING"
+# fails-when: a timed command starts more than half the programs it started at 2.6.0 on the 100-row run.
+expect_eq "C-check the checked advance starts at most 93 programs, half of 186 at 2.6.0" "yes" \
+  "$(n="${SN2%% *}"; [ -n "$n" ] && [ "$n" -le 93 ] && echo yes || echo "no: ${n:-none}")"
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
