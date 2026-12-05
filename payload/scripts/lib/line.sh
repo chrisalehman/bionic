@@ -99,9 +99,9 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
-# The one writer of a return: a detail is cut, every value cleaned of what the log refuses, and a refused append is written
-# again with a fixed detail. It names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG.
-line_returned_event() {  # <plan> <key=value>... -> 0 recorded, 1 not even with the fixed detail
+# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned of what the log
+# refuses, and an append refused all the same is written again with a fixed detail.
+line_returned_event() {
   local p="${1:-}" a n pass tab=$'\t' nl=$'\n' cr=$'\r'
   shift
   case " $* " in *" log="*) ;; *) set -- "$@" "log=${LINE_RETURN_LOG:--}" ;; esac
@@ -1455,7 +1455,7 @@ _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an 
     ev == "published" || ev == "returned" { s[r] = ""; d[r] = ""; u[r] = ""; b[r] = "" }
     END { for (i = 1; i <= n; i++) { r = o[i]; printf "%s\t%s\t%s\t%s\t%s\n", r, dash(s[r]), dash(d[r]), dash(u[r]), dash(b[r]) } }' 2>/dev/null
 }
-_line_ended() {  # <row> <rc> -> its last line; it leaves the batch, and a row not landed is kept in _LINE_ENDED
+_line_ended() {  # <row> <rc> -> its last line; it leaves the batch
   printf 'carried %s rc=%s\n' "$1" "$2"
   [ "$2" = 0 ] || _LINE_ENDED="${_LINE_ENDED}${1} "
   _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$1" '$1 != r')"
@@ -1515,11 +1515,10 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
         _line_ended "$row" "$rc"
       done
     fi
-    # A row not landed whose return the log would not take is open still: carried again it would loop, so the drainer stops.
     _line_unrecorded "$rec" "$head" || return 2
   done
 }
-_line_unrecorded() {  # <rec> <head> -> 1 and one line when a row ended unlanded is still open with nothing recorded
+_line_unrecorded() {  # <rec> <head> -> 1, one line said, when a row ended unlanded is open still
   local row
   for row in $_LINE_ENDED; do
     _line_entries "$1" "$2" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { printf "drain: %s %s ended with nothing recorded for it; the drainer stops, and a ready starts it again\n", $1, $3; f = 1 } END { exit !f }' \
@@ -2566,19 +2565,16 @@ _line_landing_key() {  # <root> <plan> <row> -> `<project>:<plan slug>:<row>` as
   p="$(_gate_project "$1")"; w="$(proof_plan_slug "$2")"
   landing_key "$p:$w:$3"
 }
-# THE LANDING KEY: A-Z a-z 0-9 . _ : / + -, at most 128, byte-wise under every locale (tr and awk split a multibyte
-# character differently): a byte outside is `_` (é is `__`). Spelled letter by letter, so no collation widens it; pure
-# bash, so the gate's scan forks nothing.
-#   landing_key <text> [<var>]   the text as a landing key; into <var> when named, else printed
-#   landing_key_ok <key>         rc 0 when <key> is not empty and landing_key leaves it as it is
+# THE LANDING KEY: A-Z a-z 0-9 . _ : / + -, at most 128, byte-wise under every locale: a byte outside is `_` (é is `__`).
+# Spelled letter by letter, so no collation widens it; pure bash, so the gate's scan forks nothing.
 LANDING_KEY_ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:/+-'
-landing_key() {  # <text> [<var>]
+landing_key() {  # <text> [<var>] -> the text as a landing key; into <var> when named, else printed
   local LC_ALL=C _lk_s="${1:-}"
   _lk_s="${_lk_s//[!$LANDING_KEY_ALPHABET]/_}"
   _lk_s="${_lk_s:0:128}"
   if [ -n "${2:-}" ]; then printf -v "$2" '%s' "$_lk_s"; else printf '%s\n' "$_lk_s"; fi
 }
-landing_key_ok() {  # <key>
+landing_key_ok() {  # <key> -> 0 when it is not empty and landing_key leaves it as it is
   local _lk_k
   [ -n "${1:-}" ] || return 1
   landing_key "$1" _lk_k
