@@ -81,6 +81,7 @@ _owed_key_ok() {  # <key>
 
 # owed_key <key> -> the key the store files it under, by the reader's `ask_key`: `approve:D<n>` is `decide:D<n>`.
 owed_key() {
+  case "${1:-}" in approve:D[0-9]*) ;; *) printf '%s\n' "${1:-}"; return 0 ;; esac
   _OWED_KEY="${1:-}" awk "$_READER_KEY_AWK"'BEGIN { print ask_key(ENVIRON["_OWED_KEY"]) }'
 }
 
@@ -297,17 +298,20 @@ owed_scope_key() {
 owed_standing() {
   local e; e=$(reader_events "$1") || return
   awk -F'|' "$_READER_AWK"'
-    ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
-    line_kv("lifted") == "1" { delete S[k]; next }
-    (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
-    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
+    ev() == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
+      if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
+    index($0, "|by=standing.") { U[++m] = $0 }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) { u = ""
+        for (j = 1; j <= m; j++) if (index(U[j], "|by=" o[i] "|")) {
+          k = U[j]; sub(/.*\|key=/, "", k); sub(/\|.*/, "", k); u = u (u == "" ? "" : " ") k "@" substr(U[j], match(U[j], /\|at=/) + 4, 10) }
+        print o[i] "\t" S[o[i]] "\t" u } }' <<< "$e"
 }
 
 _owed_covered() {
   local n g a w
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
-  while IFS=$'\t' read -r n g a w; do
+  while IFS=$'\t' read -r n g a w _; do
     g="$(owed_scope_key "$g")" || continue
     case "$1" in $g) RUN_LOG="$_OWED_F" log_append approval "key=${1#*:}" "by=$n" "said=$w" >/dev/null 2>&1; return ;; esac
   done <<< "$(owed_standing "$_OWED_P")"
