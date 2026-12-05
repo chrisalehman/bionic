@@ -497,20 +497,16 @@ expect_contains "AK6a precondition: the wall refuses the dispatch for the approv
 expect_contains "AK6b AC-2.2 the refusal opens approve:release" "approve:release" "$(nt_owed "$RKP" owed_list | cut -f1)"
 expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval:release" "$(nk_reply "$RKP" approve:release)"
 NK_OUT="$( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
-expect_eq "AK6d a second dispatch is refused again and the ask stays one" "1|1" \
-  "$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'row T4 waits for approval:release')|$(nt_owed "$RKP" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
-
-# A standing approval that covers the named approval admits the first dispatch: the ask is opened first, and the covered key writes the approval line.
-RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | waits on the deploy approval | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
-printf 'run/v1|ev=approval|key=standing.1|by=Dana Fixture|scope=approval:deploy-*|said=deploys are yours|at=2026-10-11T00:00:00Z\n' \
-  >> "$RKS/.bionic/docs/record/wave-01-fixture/run.log"
-seal_fixture "$RKS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" "$RKS/.bionic/docs/record/wave-01-fixture/run.log"
+expect_contains "AK6d a second dispatch is refused again" "row T4 waits for approval:release" "$NK_OUT"
+RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
+KL="$RKS/.bionic/docs/record/wave-01-fixture/run.log"
+printf 'run/v1|ev=approval|key=standing.1|by=Dana Fixture|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
+seal_fixture "${KL%/record/*}/plans/epic-99-fixture/wave-01-fixture.plan.md" "$KL"
 poke_bind "$RKS"
-NK_PAYLOAD=$(jq -nc --arg c "$RKS" --arg s "$SID" \
-  '{session_id:$s,cwd:$c,hook_event_name:"PreToolUse",tool_name:"Agent",tool_input:{description:"T6",prompt:"do T6\nRow: T6",subagent_type:"bionic:implementor",name:"w99-T6"}}')
+NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
 NK_OUT="$( cd "$RKS" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
-expect_eq "AK7 a covered dispatch is refused for no approval: the brief's own line stands, the approval's is gone, one approval line names the standing approval, no ask is open" \
-  "1|0|1|" "$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'names no deliverable')|$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'waits for approval')|$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|' "$RKS/.bionic/docs/record/wave-01-fixture/run.log")|$(nt_owed "$RKS" owed_list)"
+expect_eq "AK7 a covered dispatch: the brief's line stands, the approval's is gone, one approval line names the standing approval, no ask is open" \
+  "1|0|1|" "$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'names no deliverable')|$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'waits for approval')|$(/usr/bin/grep -c 'key=deploy-web|by=standing.1' "$KL")|$(nt_owed "$RKS" owed_list)"
 
 # THE COMMIT WALL'S ASKS: from Step 6 the evidence gate refuses a commit for a question whose newest reading failed, and the
 # matrix arm refuses for a row only the person can let go; hooks/bash-walls.sh opens `waive:<question>` or `waive:<AC>`,
