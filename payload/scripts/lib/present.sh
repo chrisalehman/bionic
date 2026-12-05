@@ -1,8 +1,8 @@
 #!/bin/bash
-# payload/scripts/lib/present.sh — a run's facts and landing lines kept beside the tool's copy of its log,
-# `<copy>.present`, behind the seal's wall as the copy is, so every caller trusts it: fresh while the copy is the kept
-# offset long with the kept edge line there; grown, the copy's bytes from that edge on are folded in; else rebuilt
-# from the whole log. With no copy the state is kept in this shell alone (`-`). PRESENT_STATE names another, for tests.
+# payload/scripts/lib/present.sh — a run's facts and landing lines (a row's first `carry` since its batch) kept
+# beside the tool's copy of its log, `<copy>.present`, behind the seal's wall as the copy is, so every caller trusts it:
+# fresh while the copy is the kept offset long with the kept edge line there; grown, the copy's bytes from that edge on
+# are folded in; else rebuilt from the log. With no copy it is kept in this shell (`-`); PRESENT_STATE names another.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
@@ -12,8 +12,6 @@ bionic_need fields.sh line_value
 bionic_need time.sh iso_epoch
 
 PRESENT_IDS="run=log,head,key,tree,landing,request, stop="
-# Every line a landing reader compares, verbatim and in order; a `carry` only while its row has none, nor a candidate,
-# at or before its time since its batch, return or landing, the one the landing report reads.
 PRESENT_LANDING="ready candidate verdict returned published stalled standing drain hand settled admitted void batch walk run proof waiver finding stop room carry"
 _PRESENT_LAND_AWK='
   function set(r, a) { if (!(r in at)) { at[r] = a; o[sq[r] = ++q] = r } }
@@ -31,9 +29,9 @@ _PRESENT_LAND_AWK='
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_KEY=""; PRESENT_WHOLE=""
 PRESENT_LINES=""; _PRESENT_CARRY=""; _PRESENT_IX=""; _PRESENT_LAY=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
-# present_at <plan> -> 0 with the state loaded in this shell (PRESENT_FACTS, PRESENT_ASKS, PRESENT_FINDINGS,
-# PRESENT_INHERITED, PRESENT_LINES, _PRESENT_IX), PRESENT_KEY naming it, PRESENT_FILE its file and PRESENT_WHOLE 1 when
-# the log was read whole for it; 2 no run's log, or the fold failed. present_log takes the run's log.
+# present_at <plan>, present_log <log> -> 0 with the state loaded in this shell (PRESENT_FACTS, PRESENT_ASKS, PRESENT_LINES,
+# PRESENT_FINDINGS, PRESENT_INHERITED, _PRESENT_IX), PRESENT_KEY naming it, PRESENT_FILE its file and PRESENT_WHOLE 1
+# when the log was read whole for it; 2 no run's log or a failed fold.
 present_at() {
   local log
   [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2

@@ -277,8 +277,8 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# Every landing reader of the log reads through `line_lines`: the landing lines the run's present keeps
-# (lib/present.sh), folded once a shell and read from there. A link reads as absent.
+# Every landing reader of the log reads through `line_lines`: the landing lines lib/present.sh keeps, read once a
+# shell. A link reads as absent.
 line_lines() {  # <run log> -> its landing lines; rc 0 when it does not stand, 2 unread
   line_held "$1" || return 0
   # Counted, so the ceiling on a command's reads of the log holds.

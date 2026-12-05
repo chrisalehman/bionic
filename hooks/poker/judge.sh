@@ -116,7 +116,7 @@ cur8_approved_head() {
 # branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; otherwise refuses `current <step>`,
 # exit 1, printing each owed line that does not hold. At 8 every matrix row must be ruled, and a plan that integrates
 # (`units_release_asked`) also needs the release approval to hold at that head.
-# It judges on the run's log, never the kept facts the tick reads (`_PROOF_FRESH`).
+# It judges on the present beside the log's sealed copy (`_PROOF_FRESH`).
 cur7_judge() {
   local step="$1" wb out rc err _PROOF_FRESH=1
   if ! bionic_need proof.sh facts_state; then
