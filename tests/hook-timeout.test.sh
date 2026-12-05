@@ -2,8 +2,8 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE and §TURN-END read a clock: a wall
-# slowed past its own deadline answers before the platform's limit, and a turn end refused for time is refused once.
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE, §TURN-END and §BUDGET read a
+# clock: a slowed wall answers before the platform's limit, a late turn end ends, and each hook fits half its deadline.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -565,7 +565,7 @@ section "TURN-END — a turn end past its deadline ends every time, silent, with
 R_TE="$(mk_repo turn-end)"
 bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
-te_hands() { /usr/bin/grep -rh 'ev=hand|' "$R_TE/.bionic" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
+te_hands() { /usr/bin/grep -h 'ev=hand|' "$R_TE"/.bionic/docs/record/*/run.log 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
 te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
 TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
 for n in 1 2 3; do
@@ -576,5 +576,65 @@ for n in 1 2 3; do
 done
 te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
+
+section "BUDGET — on the longest fixture each hook's starts at 15 ms plus its own work is at most half its own deadline"
+# fails-when: a hook's starts at 15 ms and its own work pass half the deadline its wall cuts at (sc_deadline: the host's
+# limit less the margin) on tools/speed.sh's long copy, 100 rows and 11,700 lines (B1, B2); the turn end folds the log
+# four times, as at 2.6.0 (B0, planted in the copy); its starts grow past the count this row reached (B1, B2). Starts are the tool's `count`, own work its `time` median less the
+# starts at the start cost measured beside it, each run from the copy's snapshot. The copy runs the hooks under test.
+BT_DIR="$SANDBOX/speed"; BT_SH="$SANDBOX/budget.sh"; BT_LIB="$BT_DIR/plain/proj/payload/scripts/lib"
+cat > "$BT_SH" <<'BT'
+. "$1/tools/speed.sh" || exit 1
+SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; d="$2/plain"
+if [ "$3" = build ]; then
+  mkdir -p "$d/out" "$d/tmpdir" "$d/gate" "$d/config" "$d/bin" && git clone -q --shared "$1" "$d/proj" \
+    && git -C "$d/proj" checkout -q -B main "$(git -C "$1" rev-parse HEAD)" \
+    && cp -R "$1/payload/scripts/." "$d/proj/payload/scripts/" && cp -R "$4/." "$d/proj/hooks/" || exit 1
+  FIXTURE_LIB="$d/proj/payload/scripts/lib" FIXTURE_JOBS=16 fixture_run "$d/proj" 100 11700 > "$d/out/fixture.out" \
+    && sp_bind "$d" && sp_snap "$d"; exit
+fi
+c="$(sp_count "$3" | sed -n '/^starts=/p')"; w="$(sp_time "$3" 3 | sed -n 's/^median .* median=\([0-9.]*\) .*/\1/p')"
+t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
+printf '%s wall_s=%s start_ms=%s\n' "$c" "$w" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", (b - a) * 1000 / 300 }')"
+BT
+expect_true "BUDGET fixture: ${NEWEST_BASH:-no bash} keeps the clock the speed tool times with" \
+  "${NEWEST_BASH:-false}" -c '[ -n "${EPOCHREALTIME:-}" ]'
+"${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_DIR" build "$BIONIC_HOOKS_DIR" > "$SANDBOX/bt-build.log" 2>&1
+BT_N="$(awk 'END { print NR }' "$BT_DIR/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
+expect_true "BUDGET fixture: the long copy's log holds at least 11,700 lines (${BT_N:-none}; $(tail -1 "$SANDBOX/bt-build.log"))" \
+  test "${BT_N:-0}" -ge 11700
+# bt_hook <hook> <label> <exit> <stderr witness> [<starts reached>] -> the budget held (B1, B2) or, labelled B0, passed
+bt_hook() {
+  local l half o e sum
+  l="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_DIR" "$1" 2>&1 | tail -1)"
+  half="$(/bin/bash -c '. "$1" && sc_deadline "$2" && echo "$SC_S"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" "$1")"
+  sum="$(printf '%s\n' "$l" | awk -v d="${half:-0}" '{ for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] } }
+    END { own = v["wall_s"] - v["starts"] * v["start_ms"] / 1000; printf "%.2f %.2f %.2f", v["starts"] * 0.015 + own, own, d / 2 }')"
+  echo "hook-timeout: $2 $1: $l → starts at 15 ms plus own work, own work, half the deadline: $sum"
+  o="$(cat "$BT_DIR/plain/out/count-$1.out" 2>/dev/null)"; e="$(cat "$BT_DIR/plain/out/count-$1.err" 2>/dev/null)"
+  expect_regex "$2 $1 answered as at its far side: exit $3, the log read" "^starts=[1-9][0-9]* rc=$3 log_read=[1-9]" "$l"
+  if [ "$4" = SILENT ]; then expect_eq "$2 $1 …silent" "" "$o$e"; else expect_contains "$2 $1 …$4" "$4" "$e"; fi
+  [ -z "${5:-}" ] || expect_true "$2 $1 starts no more programs than the $5 reached (2.6.0: stop 53, wall 159)" \
+    test "$(printf '%s\n' "$l" | sed -n 's/^starts=\([0-9]*\) .*/\1/p')" -le "$5"
+  set -- "$1" "$2" ${sum:-9 9 0}
+  case "$2" in
+    B0) expect_true "$2 $1 folding the log four times passes half its ${half:-?} s deadline: $3 s > $5 s" \
+          awk -v b="$3" -v h="$5" 'BEGIN { exit !(h > 0 && b > h) }' ;;
+    *) expect_true "$2 $1: starts at 15 ms plus own work is at most half its ${half:-?} s deadline: $3 s ≤ $5 s" \
+          awk -v b="$3" -v h="$5" 'BEGIN { exit !(h > 0 && b <= h) }' ;;
+  esac
+}
+bt_hook stop B1 0 SILENT 43
+bt_hook wall B2 2 "a fact this step owes is missing" 159
+cat >> "$BT_LIB/proof.sh" <<'PLANT'
+f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
+proof_step_held() {
+  ( _proof_reader_load; ev="$(reader_events "$1")"; reader_events() { printf '%s\n' "$ev"; }
+    reader_q_step "$1"; reader_q_approved "$1" step3; reader_q_order "$1"; reader_q_sessions "$1" ) >/dev/null 2>&1
+  _bt_held "$@"
+}
+PLANT
+expect_true "B0 meta: the plant wraps the copy's proof_step_held" /bin/bash -c '. "$1/proof.sh" && declare -F _bt_held' _ "$BT_LIB"
+bt_hook stop B0 0 SILENT
 
 finish
