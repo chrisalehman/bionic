@@ -322,7 +322,7 @@ whole_run_at_head() {
   # Every kind needs words lib/said.sh `user_said` finds the person typed; nothing is appended on a miss.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
   approve_lines() {
-    # Whether an approval already stands is read from the run's log, never the kept facts (lib/proof.sh `_PROOF_FRESH`).
+    # Whether an approval already stands is read from the present beside the log's sealed copy (lib/proof.sh `_PROOF_FRESH`).
     local _PROOF_FRESH=1
     AP_REPLY="$(poker_one_line "$AP_REPLY")"
     case "$AP_REPLY$AP_WHY" in
