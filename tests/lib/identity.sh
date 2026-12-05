@@ -14,3 +14,7 @@ identity_refused() {
     bad($2, $3) || bad($4, $5) { print "identity: refused — commit " substr($1, 1, 12) " is by " $2 " <" $3 ">, committed by " $4 " <" $5 ">"; r = 1 }
     END { exit r }'
 }
+# git_reads_no_machine -> a test's git reads no config, prompt or repository of the machine's
+git_reads_no_machine() {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0; unset GIT_DIR GIT_WORK_TREE
+}

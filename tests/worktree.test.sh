@@ -25,11 +25,7 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_CONFIG_SYSTEM=/dev/null
-export GIT_CONFIG_NOSYSTEM=1
-export GIT_TERMINAL_PROMPT=0
-unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
+git_reads_no_machine
 
 # An empty fixture claude-home by default; no stand-in runner works inside any fixture outside §HOLDS and Group 7, so
 # every other landing sees "no suite running".

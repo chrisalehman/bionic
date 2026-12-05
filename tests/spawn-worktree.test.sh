@@ -18,12 +18,7 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# Global and system git config point at /dev/null.
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_CONFIG_SYSTEM=/dev/null
-export GIT_CONFIG_NOSYSTEM=1
-export GIT_TERMINAL_PROMPT=0
-unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
+git_reads_no_machine
 
 # A scratch repository shaped like a bionic-governed checkout: two commits, a `.bionic/` state directory, and a .gitignore
 # keeping `.bionic/` and `.worktrees/` untracked. `abs` uses `pwd -P`: macOS $TMPDIR is reached through a symlink and the
