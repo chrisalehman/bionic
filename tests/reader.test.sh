@@ -52,7 +52,10 @@
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
-#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through.
+#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through;
+#               the release card starts as many programs on a long log as on a short one and reads a grown log whole
+#               no more often than the count reached, and its release base reads every tag in one git start.
+#   §CEILING    the release card starts no more programs than the count reached.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1027,6 +1030,48 @@ for door in ask reader place facts; do
   expect_eq "F2-$door a question through $door, asked again after the log grew by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, answers the new step and reads the edge and those lines alone" \
     "3|4|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print m }' "$CT")"
 done
+# fails-when: a timed command starts more programs on a longer log, or reads its log whole again once it has grown.
+# Copies of a generated run, 100 rows, are built once by tools/speed.sh at two log lengths.
+SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
+sp_copy() {  # <lines> -> the copy's folder
+  [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1 || return 1
+  printf '%s' "$SPD/l$1"
+}
+sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\)$/\1 \2/p'; }
+sp_grow() {  # <copy> <command> -> the command run once on its copy, the log grown by 8 lines and snapped; prints its length
+  ( . "$SPT"; c="$1/plain"; sp_cmd "$2" "$1"; sp_restore "$c" && sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1
+    l="$c/proj/$SP_REC_REL/run.log"
+    for i in 1 2 3 4 5 6 7 8; do RUN_LOG="$l" LOG_AT="2026-12-0${i}T00:00:00Z" bash -c '. "$1/log.sh" && log_append stop "turn=$2"' _ "$c/proj/payload/scripts/lib" "9$i" || exit; done
+    wc -c < "$l"; sp_snap "$c" )
+}
+sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of the command counted after sp_grow
+  sp_count "$1" "$2" >/dev/null
+  awk -v L="${3:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
+}
+SPS="$(sp_copy 1500)" && SPL="$(sp_copy 11700)" || no "F1 meta: the copies are built" "$(tail -2 "$SPD"/build-*.log)"
+read -r CS CSR <<< "$(sp_count "$SPS" card)"; read -r CL CLR <<< "$(sp_count "$SPL" card)"
+expect_regex "F1 meta: the release card's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$CS $CL"
+expect_eq "F1 card: the release card starts the same programs on about 1,500 and about 11,700 lines" "$CS" "$CL"
+CW="$(sp_whole "$SPL" card "$(sp_grow "$SPL" card)")"
+expect_regex "F2 meta: the grown card's reads are counted" '^[1-9][0-9]* [0-9]+$' "$CW"
+expect_eq "F2 card: the grown log is read whole at most 13 times, the count reached (14 at 4e17b862a)" "within" \
+  "$(awk -v w="${CW#* }" 'BEGIN { print (w <= 13) ? "within" : w " whole reads" }')"
+# fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
+RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
+rbc() { git -C "$RBR/r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1"; }
+rbc a; git -C "$RBR/r" tag v1; rbc b; git -C "$RBR/r" -c user.name=t -c user.email=t@t tag -a v2 -m v2; rbc c
+git -C "$RBR/r" tag v3; git -C "$RBR/r" checkout -q -b side; rbc d; git -C "$RBR/r" tag v9; git -C "$RBR/r" checkout -q main
+printf -- '---\nintegration-branch: main\n---\n# w\n' > "$RBR/r/docs/plans/x/w.plan.md"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\ncase "$*" in *ahead-behind*) [ -z "${RB_OLD:-}" ] || exit 128 ;; esac\nexec "%s" "$@"\n' \
+  "$RBR" "$(command -v git)" > "$RBR/bin/git"; chmod +x "$RBR/bin/git"
+rb() {  # [old] -> the release base at the main tip and from where, then how many git starts walked the tags
+  : > "$RBR/calls"; ( PATH="$RBR/bin:$PATH"; export RB_OLD="${1:-}"; . "${READER%/*}/lib/worktree.sh" \
+    && release_base "$RBR/r/docs/plans/x/w.plan.md" "$RBR/r" "$(git -C "$RBR/r" rev-parse main)" && printf '%s|%s' "$RB_BASE" "$RB_FROM" ) 2>/dev/null
+  printf '|%s' "$(/usr/bin/grep -cE '^-C .* (for-each-ref|tag --merged|rev-parse --verify|merge-base|rev-list --count)' "$RBR/calls")"; }
+RBV="$(git -C "$RBR/r" rev-parse 'v2^{commit}')"
+expect_eq "RB-1 the nearest tag merged into the branch, the head's own and a side branch's left out, read in one git start" "$RBV|tag v2 on main|1" "$(rb)"
+expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the same base" "$RBV|tag v2 on main|yes" \
+  "$(rb old | awk -F'|' '{ print $1 "|" $2 "|" ($3 > 3 ? "yes" : $3) }')"
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
@@ -1042,5 +1087,10 @@ expect_eq "U2 the list is the approval, then its use with its date" "standing: s
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
 expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
   "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
+
+section "CEILING"
+# fails-when: the release card starts more programs than this row left it starting.
+expect_eq "C2 card: at most 754 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
+  "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 754) ? "within" : "starts=" n }')"
 
 finish
