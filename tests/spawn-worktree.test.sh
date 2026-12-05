@@ -18,13 +18,11 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# Global and system git config point at /dev/null; the identity vars let `commit` work with no config to read.
+# Global and system git config point at /dev/null.
 export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_SYSTEM=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_TERMINAL_PROMPT=0
-export GIT_AUTHOR_NAME="Bionic Test" GIT_AUTHOR_EMAIL="test@example.invalid"
-export GIT_COMMITTER_NAME="Bionic Test" GIT_COMMITTER_EMAIL="test@example.invalid"
 unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
 
 # A scratch repository shaped like a bionic-governed checkout: two commits, a `.bionic/` state directory, and a .gitignore
@@ -749,7 +747,7 @@ expect_eq "(rf2) …exit 2, and no tree, no branch, no event" "rc=2|0|0|$TRN" "$
 
 section "§ONEHOME: a row adding a load-once guard, a lookup or a field reader is returned LINT ONEHOME, naming the line and the home"
 # fails-when: the landing's lint reads no refusing count of the copy check, so the row lands. The wave holds the project's lint and check.
-mkdir -p "$LWAVE/tests/lib" "$LWAVE/payload" && cp "$REPO/tests/lib/lint.sh" "$LWAVE/tests/lib/" && cp -R "$REPO/payload/scripts" "$LWAVE/payload/"
+mkdir -p "$LWAVE/tests/lib" "$LWAVE/payload" && cp "$REPO/tests/lib/lint.sh" "$REPO/tests/lib/identity.sh" "$LWAVE/tests/lib/" && cp -R "$REPO/payload/scripts" "$LWAVE/payload/"
 git -C "$LWAVE" add tests/lib payload && git -C "$LWAVE" commit -qm lint
 OHT="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T5 | tr ' ' '\n' | sed -n 's/^path=//p')"
 printf '%s\n' '[ -n "${_F:-}" ] || . "$d/f.sh"' 'g() { git rev-parse --git-common-dir; }' "v() { awk '{ for (i = 2; i <= NF; i++) if (index(\$i, k \"=\") == 1) print }'; }" 'git rev-parse --git-dir >/dev/null' > "$OHT/payload/scripts/p.sh"
@@ -758,26 +756,29 @@ OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --b
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
-section "§IDENTITY: a changed test file writing a git identity through a path with no :? is returned LINT IDENTITY, and one with it passes"
-# A fixture write of `user.name` through an empty path lands in the shared config of the tree it runs from, so every write names its
-# path with `:?`. The fixtures are printf'd with the variable's name as an argument, so this file holds no unguarded write itself.
-# fails-when: lint.sh has no IDENTITY check, so a changed suite holding an unguarded identity write is not named, or the guarded
-# form is named too.
-IDR="$TMP/identity-lint"; mkdir -p "$IDR/tests"; cp "$REPO/tests/RUBRIC.md" "$IDR/tests/"
-printf 'git -C "$%s" config user.name x\n' R > "$IDR/tests/bad.test.sh"
-printf 'git -C "$%s" config user.email x@y.z\n' R > "$IDR/tests/bad-mail.test.sh"
-printf 'git -C "$%s" config user.name x\n' '{R}' > "$IDR/tests/bad-brace.test.sh"
-printf 'git -C "$%s:?}" config user.name x\n' '{R' > "$IDR/tests/good.test.sh"
-printf 'git -C "$%s" status\n' R > "$IDR/tests/other.test.sh"
+section "§IDENTITY: a changed test file writing a git identity, or spelling the declared one, is returned LINT IDENTITY"
+# The fixtures are printf'd with the key and values as arguments, so this file holds none of them.
+# fails-when: lint.sh passes a guarded write (id1), a --local write, a -c or an export (id2), a marked case without :? (id3), the
+# declared name or address spelt again (id5); or refuses a read, a marked case or the home (id4, id6).
+IDR="$TMP/identity-lint"; mkdir -p "$IDR/tests/lib"; cp "$REPO/tests/RUBRIC.md" "$IDR/tests/"; cp "$REPO/tests/lib/identity.sh" "$IDR/tests/lib/"
+printf 'git -C "${R:?}" config %s x\n' user.name > "$IDR/tests/bad.test.sh"
+printf 'git -C "$R" config --local %s x@y.z\ngit -c %s=x commit -q\nexport %s=x\n' user.email user.name GIT_AUTHOR_NAME > "$IDR/tests/bad-mail.test.sh"
+printf 'git -C "$R" config %s x  # fails-when: the config is the subject\n' user.name > "$IDR/tests/bad-mark.test.sh"
+printf 'git -C "${R:?}" config %s x  # fails-when: the config is the subject\n' user.name > "$IDR/tests/marked.test.sh"
+printf 'n="$(git -C "$R" config %s)"; git config --get %s 2>/dev/null\n' user.name user.email > "$IDR/tests/read.test.sh"
+printf 'echo %s\n' "$GIT_AUTHOR_NAME" > "$IDR/tests/name.test.sh"; printf 'e=%s\n' "$GIT_AUTHOR_EMAIL" > "$IDR/tests/mail.test.sh"
 idl() { bash "$REPO/tests/lib/lint.sh" "$IDR" "$@" 2>&1; echo "rc=$?"; }
-expect_contains "(id0) the fixtures hold the shapes they name" 'git -C "${R:?}" config user.name x' "$(cat "$IDR/tests/good.test.sh")"
+expect_regex "(id0) the fixtures hold the shapes they name" '^git -C "\$\{R:\?\}" config user[.]name x  # fails-when:' "$(cat "$IDR/tests/marked.test.sh")"
 IDO="$(idl tests/bad.test.sh)"
-expect_eq "(id1) an unguarded name write is refused by name, exit 1" "1|IDENTITY tests/bad.test.sh:1" \
+expect_eq "(id1) a write through a guarded path is refused by name, exit 1" "1|IDENTITY tests/bad.test.sh:1" \
   "$(printf '%s\n' "$IDO" | sed -n 's/^rc=//p')|$(printf '%s\n' "$IDO" | awk '$1 == "IDENTITY" { print $1 " " $2 }')"
-expect_contains "(id2) …an email write too" "IDENTITY tests/bad-mail.test.sh:1" "$(idl tests/bad-mail.test.sh)"
-expect_contains "(id3) …and the braced form without :?" "IDENTITY tests/bad-brace.test.sh:1" "$(idl tests/bad-brace.test.sh)"
-expect_eq "(id4) a write that names its path with :? passes, exit 0" "rc=0" "$(idl tests/good.test.sh)"
-expect_eq "(id5) a git -C line that writes no identity passes" "rc=0" "$(idl tests/other.test.sh)"
+expect_eq "(id2) …a --local email write, an identity on one command and an exported one too" "1 2 3 " \
+  "$(idl tests/bad-mail.test.sh | awk '$1 == "IDENTITY" { sub(/.*:/, "", $2); printf "%s ", $2 }')"
+expect_contains "(id3) …and a marked case whose path does not refuse empty" "IDENTITY tests/bad-mark.test.sh:1" "$(idl tests/bad-mark.test.sh)"
+expect_eq "(id4) a marked case through :? and a read pass, exit 0" "rc=0" "$(idl tests/marked.test.sh tests/read.test.sh)"
+expect_eq "(id5) the declared name and address spelt in a test are refused, naming each line" "IDENTITY tests/mail.test.sh:1|IDENTITY tests/name.test.sh:1|rc=1" \
+  "$(idl tests/name.test.sh tests/mail.test.sh | awk '$1 == "IDENTITY" { printf "%s %s|", $1, $2 } /^rc=/')"
+expect_eq "(id6) …and their one home passes" "rc=0" "$(idl tests/lib/identity.sh)"
 
 section "§CLOCK: a fixed pause and a poll's timeout as its answer are refused"
 # fails-when: a pause is seen only at a line's start (c1), a loop, holder or quoted text is read as one (c2, c3), clause 2 is dropped (c4), a bare marker passes (c5), a suite at the head keeps a clock wait nothing names (c6).

@@ -7,6 +7,7 @@
 #   §6  a row under a speaking TF_ROW_GUARD is recorded as a fail
 #   §9  each generic expect_* helper's failing arm fails
 #   §10 the framework's code holds no producer piped into grep -q, whose SIGPIPE reads as no match
+#   §11 a suite that leaves an identity in its checkout's own config fails, naming it
 #
 # Hermetic: each planted suite runs as a child in a mktemp'd sandbox holding a COPY of tests/lib/assert.sh.
 
@@ -224,5 +225,22 @@ expect_eq "10: no producer-into-grep -q in the framework's code" "0" \
   "$(printf '%s\n' "$F10_CODE" | grep -c -- "$F10_BANNED" | tr -d ' ')"
 expect_eq "10: …and the census can see one in code when there is one (not vacuous)" "1" \
   "$(printf 'echo "$x" %s -- "$y"\n' "$F10_BANNED" | grep -v '^[[:space:]]*#' | grep -c -- "$F10_BANNED" | tr -d ' ')"
+
+section "11: a suite that leaves an identity in its checkout's own config fails, naming it"
+# fails-when: finish reads no identity from the checkout's own config, or reads git's whole config.
+F11="$SB/id-checkout"; mkdir -p "$F11/tests/lib" && cp "$FRAMEWORK" "$REPO/tests/lib/identity.sh" "$F11/tests/lib/" && git init -q "$F11"
+printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "s"\nok "a row"\n%s\nfinish\n' : > "$F11/tests/p-clean.test.sh"
+cat > "$F11/tests/p-leak.test.sh" <<'PLANT_LEAK'
+#!/bin/bash
+. "$(dirname "$0")/lib/assert.sh"
+section "s"
+ok "a row"
+R="$(cd "$(dirname "$0")/.." && pwd)"; git -C "${R:?}" config user.name planted  # fails-when: the checkout's own config is the subject
+finish
+PLANT_LEAK
+F11_CLEAN="$(cd "$F11" && bash tests/p-clean.test.sh 2>&1; echo "rc=$?")"; F11_LEAK="$(cd "$F11" && bash tests/p-leak.test.sh 2>&1; echo "rc=$?")"
+expect_eq "11: a suite that writes none passes, and one that writes user.name is red, the line naming the value" \
+  "rc=0|rc=1|1" "$(tail -n 1 <<< "$F11_CLEAN")|$(tail -n 1 <<< "$F11_LEAK")|$(grep -c "^FAIL: the checkout's own config holds identity 'user.name planted' where the suite began with ''" <<< "$F11_LEAK")"
+
 
 finish

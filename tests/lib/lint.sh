@@ -11,8 +11,8 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
-#   IDENTITY  a test file (tests/*.sh) that writes a git identity through `git -C "$VAR"` with a path that does not refuse empty
-#             (`${VAR:?}`): git reads an empty -C as the current directory, so the write lands in the running tree's shared config
+#   IDENTITY  a test file (tests/*.sh) that gives git an identity (a config write, `-c user.name=`, an exported author) outside a
+#             case marked as its subject, or any file spelling the declared one outside its home, tests/lib/identity.sh
 #   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer; `# clock-wait: <why>` passes
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
 #             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
@@ -53,6 +53,8 @@ quit_roster() {
   ( cd "$1" 2>/dev/null && { find hooks payload/scripts -name '*.sh' -type f
     printf '%s\n' tests/lib/release-check.sh tests/lib/name-scan.sh tests/lib/lint.sh; } 2>/dev/null | LC_ALL=C sort )
 }
+
+LINT_ID_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/identity.sh"
 
 BLANK_AWK="$LINT_TMP/blank.awk"
 cat > "$BLANK_AWK" <<'BLANK_AWK_EOF'
@@ -693,22 +695,27 @@ lint_comment() {
   )
 }
 
-# A fixture identity write names its repository path with `:?`, so a run with the path unset ends before git runs. An unguarded write
-# through an empty path is a write into the config of the tree the run stands in, which linked trees share.
+# A test's identity is the environment's: a config write can land in the running tree's shared config. A case whose subject is
+# an identity ends its line with `# fails-when:` and writes through ${VAR:?}. The exam's sample projects keep their own.
 # called by a built name: lint_main runs "lint_$c"
 lint_identity() {
-  local p
+  local p n e
+  n="$(sed -n 's/^BIONIC_TEST_NAME=//p' "$LINT_ID_HOME")"; e="$(sed -n 's/^BIONIC_TEST_EMAIL=//p' "$LINT_ID_HOME")"
+  [ -n "$n" ] && [ -n "$e" ] || { echo "lint.sh: no identity declared in $LINT_ID_HOME" >&2; return 2; }
   while IFS= read -r p; do
-    case "$p" in (tests/*.sh) ;; (*) continue ;; esac
+    case "$p" in (*.md|tests/lib/identity.sh|tests/reader-exam/samples/*) continue ;; esac
     [ -f "$1/$p" ] || continue
-    LC_ALL=C awk -v F="$p" '
-      /^[ \t]*#/ { next }
-      { s = $0
-        while (match(s, /git -C "\$\{?[A-Za-z_][^"]*" +config +(--[a-z-]+ +)?user\.(name|email)/)) {
-          w = substr(s, RSTART, RLENGTH)
-          if (index(w, ":?") == 0) { print "IDENTITY " F ":" NR " a fixture writes a git identity through a path that does not refuse empty: use ${VAR:?}"; break }
-          s = substr(s, RSTART + RLENGTH)
-        } }' "$1/$p"
+    LC_ALL=C awk -v F="$p" -v N="$n" -v E="$e" '
+      index($0, N) || index($0, E) { print "IDENTITY " F ":" NR " spells the test identity: read it from tests/lib/identity.sh"; next }
+      F !~ /^tests\/.*\.sh$/ || /^[ \t]*#/ { next }
+      { s = $0; at = 0; mark = index($0, "# fails-when:"); hit = 0
+        if (!mark && ($0 ~ /-c +user\.(name|email)=/ || $0 ~ /GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=([^"$]|"[^$])/)) hit = 1
+        while (!hit && match(s, /config( +(--[a-z-]+|set))* +user\.(name|email)/)) {
+          w = substr(s, RSTART, RLENGTH); at += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
+          if (w ~ /--(get|unset)/ || s !~ /^[ \t]+[^ \t)|;&<>#]/ || s ~ /^[ \t]+2>/) continue
+          if (!mark || !index(substr($0, 1, at), ":?}")) hit = 1
+        }
+        if (hit) print "IDENTITY " F ":" NR " a test gives git an identity: the harness declares it, in tests/lib/identity.sh" }' "$1/$p"
   done < "$2"
 }
 

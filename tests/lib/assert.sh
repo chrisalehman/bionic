@@ -43,6 +43,11 @@ case "$_TF_LIB" in
   *)  _TF_LIB="$(cd "$(dirname "$_TF_LIB")" 2>/dev/null && pwd)/$(basename "$_TF_LIB")" ;;
 esac
 
+# A copy without its sibling runs under its caller's identity.
+[ ! -f "${_TF_LIB%/*}/identity.sh" ] || . "${_TF_LIB%/*}/identity.sh"
+# finish fails a suite that changes its checkout's own identity config.
+_TF_ID_WAS="$(git -C "${_TF_LIB%/*}" config --local --get-regexp '^user\.' 2>/dev/null)"
+
 _TF_SECTION=""
 _TF_SECTION_KIND=""
 _TF_SECTION_ROWS=0
@@ -318,6 +323,11 @@ $_TF_EMPTY
 TF_EMPTY_SECTIONS
   fi
   suite="$(basename "${0:-suite}")"
+  name="$(git -C "${_TF_LIB%/*}" config --local --get-regexp '^user\.' 2>/dev/null)"
+  if [ "$name" != "$_TF_ID_WAS" ]; then
+    TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
+    echo "FAIL: the checkout's own config holds identity '$(printf '%s' "$name" | tr '\n' ' ')' where the suite began with '$(printf '%s' "$_TF_ID_WAS" | tr '\n' ' ')'"
+  fi
   if [ "$TOTAL" -eq 0 ]; then
     TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
     echo "FAIL: suite asserted nothing: ${suite}"

@@ -1,0 +1,19 @@
+# A pull request adds no commit by the test identity or from a reserved address: the rule and the identity live in
+# tests/lib/identity.sh, which the release check reads too.
+name: identity
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: no commit by the test identity or a reserved address
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: . tests/lib/identity.sh && identity_refused "$BASE..$HEAD"
