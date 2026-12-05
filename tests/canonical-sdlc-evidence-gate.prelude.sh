@@ -50,6 +50,7 @@ eg_head_repo() {  # <dir> — makes <dir> a repository whose HEAD is $EG_HEAD (i
       -c commit.gpgsign=false -c core.hooksPath=/dev/null \
       commit -q --allow-empty -m 'fixture head' 2>/dev/null
 }
+. "$(dirname "$0")/lib/identity.sh"
 EG_HEAD="$(_d=$(mktemp -d) && eg_head_repo "$_d" && git -C "$_d" rev-parse HEAD 2>/dev/null; [ -z "${_d:-}" ] || rm -rf "$_d")"
 [ -n "$EG_HEAD" ] || { echo "canonical-sdlc-evidence-gate.prelude.sh: the fixture head was not made" >&2; exit 1; }
 eg_head_plant() {  # <dir> <plan content> — a plan naming the fixture head gets its repository

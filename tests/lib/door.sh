@@ -66,8 +66,7 @@ _door_world() (
   [ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" = "$root" ] \
     || maker_stop "$me" "git's toplevel is not $root"
   git -C "$root" symbolic-ref HEAD refs/heads/main || exit 1
-  git -C "${root:?}" config user.name door && git -C "${root:?}" config user.email door@example.invalid \
-    && git -C "$root" config commit.gpgsign false || exit 1
+  git -C "$root" config commit.gpgsign false || exit 1
 
   mkdir -p "$root/payload/.claude-plugin" "$root/tests"
   cp -R "$src/hooks" "$root/hooks" && cp -R "$src/payload/scripts" "$root/payload/scripts" \

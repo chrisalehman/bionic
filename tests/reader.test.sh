@@ -125,7 +125,7 @@ for k in duplicate unpinned-pair; do dk proof_debt_event "$DK" concept=cv kind=$
 expect_eq "two open debts of one concept and two kinds are two facts" "duplicate unpinned-pair " "$(dkinds)"
 dk proof_debt_event "$DK" concept=cv kind=duplicate sites=a.sh:1 raised-by=r.md touches=1 burned=T9
 expect_eq "a burned debt closes the debt of its own kind, and the other stays open" "unpinned-pair " "$(dkinds)"
-dk proof_decision_event "$DK" d=D4 verb=ruled said=1 by=Dana "title=the fourth"; dk proof_decision_event "$DK" d=D4 verb=put by=orchestrator "title=the fourth"
+dk proof_decision_event "$DK" d=D4 verb=ruled said=1 by="$GIT_AUTHOR_NAME" "title=the fourth"; dk proof_decision_event "$DK" d=D4 verb=put by=orchestrator "title=the fourth"
 expect_eq "a decision ruled and put again by its writer: the ledger answers each round, numbered in order, and the log is the record's one file" \
   "Δ0/ruled Δ1/put |run.log" "$(ask ledger D4 | sed -n 's/.*|entry=\([^|]*\)|.*|verb=\([a-z]*\)|.*/\1\/\2/p' | tr '\n' ' ')|$(ls "$D/record/debtkind")"
 
@@ -740,7 +740,7 @@ POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S31_STOP_HOOK="${BIONIC_HOOKS_DIR}
 AL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; POKE_BOUND=180
 al() { bash -c '. "$1/run.sh" && . "$1/binding.sh" && . "$1/owed.sh" && shift && "$@"' _ "$AL" "$@" 2>/dev/null; }
 reg() { al owed_list_plan "$2" "$1" | cut -f1 | LC_ALL=C sort | paste -sd' ' -; }
-RF="$(make_repo ask-doors)"; ( cd "$RF" && git commit -q --allow-empty -m init ); git -C "${RF:?}" config user.name "Dana Fixture"
+RF="$(make_repo ask-doors)"; ( cd "$RF" && git commit -q --allow-empty -m init )
 RF_B="$(git -C "$RF" rev-parse HEAD)"; PF="$(s42_plan "$RF" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${RF_B:0:8}
   branch: wave/01-fixture")"
@@ -767,7 +767,7 @@ expect_eq "a registered walk discharges the criterion it confirms by one proof n
 SW_KEYS="approve:step0 approve:step1 approve:step2 approve:step3"
 for a in 0 1; do
   SR="$(make_repo "sweep$a")"; new_roster "$SR"
-  SW="$(SP_APPROVED_LINE="$([ "$a" = 1 ] && echo 'approved-by: Dana Fixture 2026-10-21T12:00:00Z "approved"')" \
+  SW="$(SP_APPROVED_LINE="$([ "$a" = 1 ] && echo "approved-by: $GIT_AUTHOR_NAME 2026-10-21T12:00:00Z \"approved\"")" \
     s47_plan "$SR" 8 "| T1 | 4 | build | a work row | implementor | — | 10 | REQ-x | payload/a.sh | pending | |")"; bound_marker "$SR" "$SID" "$SW"
   for k in $SW_KEYS; do OWED_PLAN="$SW" OWED_ROOT="$SR" OWED_SID=sw-sid al owed_open "$k" "approval: $k" "Do you approve?"; done
   SB="$(reg "$SR" "$SW")"; s31_stop "$SR" "$(s31_transcript "$SR" "carry on")"
@@ -901,10 +901,10 @@ section "FOLD-INDEX"
 # fails-when: the fold's pass does not note the step and approvals; a fold lacks its index; a loaded fold is walked; a bad index is believed.
 W=ix; plan ix <<EOF2
 run/v1|ev=step|n=3|at=2026-10-04T00:00:01Z
-run/v1|ev=approval|key=step3|by=Dana|at=2026-10-04T00:00:02Z
+run/v1|ev=approval|key=step3|by=$GIT_AUTHOR_NAME|at=2026-10-04T00:00:02Z
 run/v1|ev=proof|kind=review|head=$H|question=adversarial|result=pass|evidence=r.md|at=2026-10-04T00:00:03Z
 run/v1|ev=step|n=4|at=2026-10-04T00:00:04Z
-run/v1|ev=approval|key=release|by=Dana|at=2026-10-04T00:00:05Z
+run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|at=2026-10-04T00:00:05Z
 EOF2
 seal_fixture "$D/plans/epic-x/ix.plan.md"
 IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" && _proof_reader_load && proof_hold_begin || exit 2
@@ -974,7 +974,7 @@ expect_eq "PR-3 the reviews part at that commit still stands beside it, and the 
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
-printf 'run/v1|ev=approval|key=standing.1|by=Dana|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$AD/run.log"
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$AD/run.log"
 seal_fixture "$AP" "$AD/run.log"
 ao $((T0 + 700)) owed_open approve:deploy-web "t" "poker: r"
 SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n "/^sitrep_standing()/,/^}/p" "$2")"; sitrep_standing "$3"' _ \

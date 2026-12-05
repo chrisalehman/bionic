@@ -374,10 +374,10 @@ expect_eq    "(h3) a hand landing with a reason exits 0" "0" "$RCBH"
 expect_match "(h3) …on land's own LANDED line" "*spawn-worktree: LANDED branch=wt/bh-T1 onto=wave/fixture checkout=${BH} merge=* removed=${BHT} proofs=${BHLOG}*" "$OUTBH"
 BH_PUB="$(grep '^run/v1|ev=published|' "$BHLOG" 2>/dev/null | log_untag)"
 expect_regex "(h4) the log's published line carries the user, the time and the reason" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=$(git -C "$BH" rev-parse wave/fixture)\\|kind=hand\\|by=Hand Lander\\|why=the person's why\\|branch=wt/bh-T1\\|head=[0-9a-f]{40}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$BH_PUB"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=$(git -C "$BH" rev-parse wave/fixture)\\|kind=hand\\|by=$GIT_AUTHOR_NAME\\|why=the person's why\\|branch=wt/bh-T1\\|head=[0-9a-f]{40}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$BH_PUB"
 BH_AT="${BH_PUB##*|at=}"
 expect_eq    "(h5) the plan is the landing's to leave: its bytes stand as they were, the who, when and why on the event" \
-  "${BH_SUM%|*}|Hand Lander|the person's why" "$(cksum < "$BHP")|$(printf '%s' "$BH_PUB" | tr '|' '\n' | sed -n 's/^by=//p')|$(printf '%s' "$BH_PUB" | tr '|' '\n' | sed -n 's/^why=//p')"
+  "${BH_SUM%|*}|$GIT_AUTHOR_NAME|the person's why" "$(cksum < "$BHP")|$(printf '%s' "$BH_PUB" | tr '|' '\n' | sed -n 's/^by=//p')|$(printf '%s' "$BH_PUB" | tr '|' '\n' | sed -n 's/^why=//p')"
 
 section "§HAND: a hand landing lands a row whose suite is red, writes the person's words on its line, and runs nothing"
 # A second row's suite fails and its launch line names it as the one it lands on: the hand landing merges it all the same,

@@ -68,7 +68,7 @@ section "COPY"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"
 SWT="$(cd "$(mktemp -d)" && pwd -P)"; SW="$SWT/r"; mkdir -p "$SW"
 export GIT_CEILING_DIRECTORIES="$SWT"
-git -C "$SW" init -q && git -C "$SW" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed
+git -C "$SW" init -q && git -C "$SW" commit -q --allow-empty -m seed
 D="$SW/.bionic/docs"; mkdir -p "$D/plans/e" "$D/record/w"
 WP="$D/plans/e/w.plan.md"; WL="$D/record/w/run.log"; SH="$SW/.git/bionic-seal"
 STEP4='run/v1|ev=step|n=4|at=2026-11-01T00:00:00Z'
