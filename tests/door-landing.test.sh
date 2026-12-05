@@ -567,17 +567,17 @@ mkdir -p "$DS/tests/lib" && printf '%s\n' 'tick 300 602' 'card 500 833 # raise: 
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_eq "(sr1) a raised starts ceiling the approved plan does not state is refused" "1" "$DOOR_RC"
 expect_contains "(sr1b) …naming it" \
-  "release-check: tests/lib/starts.ceiling states card 500, above half its 2.6.0 count 833, and the approved plan states no starts-raise: card 500" "$DOOR_OUT"
+  "starts.ceiling states card 500, above half its 2.6.0 count 833, and the approved plan states no starts-raise: card 500" "$DOOR_OUT"
 dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
 dl_keep "$DS"; printf 'starts-raise: card 500\n' >> "$DS/$DOOR_PLAN_REL"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr2) a statement written after the approval was kept is refused" "the approved plan states no starts-raise: card 500" "$DOOR_OUT"
 dl_keep "$DS"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
-expect_contains "(sr3) CONTROL stated by the approved plan, it holds" "starts: 2 commands, 1 raised, each stated by the approved plan" "$DOOR_OUT"
+expect_contains "(sr3) CONTROL stated by the approved plan, it holds" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
 printf '%s\n' 'tick 300 602' 'card 416 833' > "$DS/tests/lib/starts.ceiling" && dl_commit "$DS" "half"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
-expect_contains "(sr4) CONTROL ceilings at half pass, none raised" "starts: 2 commands, 0 raised" "$DOOR_OUT"
+expect_contains "(sr4) CONTROL ceilings at half pass, none raised" "starts: 2 commands, 0 raised, each stated" "$DOOR_OUT"
 
 section "§OVERRUN: past the tests' rule a landing is refused with one ask, never two; inside it, it lands with one overrun line"
 

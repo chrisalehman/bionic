@@ -36,8 +36,7 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
-#  11. the starts ceilings: a line of tests/lib/starts.ceiling above half its count needs `starts-raise: <command> <ceiling>` in the
-#      approved plan, and one above its count is refused.
+#  11. a tests/lib/starts.ceiling line above half its count needs `starts-raise: <command> <ceiling>` in the approved plan.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -309,9 +308,8 @@ approved_text() {
     && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null | head -n 1)" && [ -n "$r" ] \
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
-# starts_check -> check 11, one `<command> <ceiling> <count at 2.6.0>` line a command at the head.
 starts_check() {
-  local f n=0 r=0 bad=0 cmd c w txt="" got=0
+  local f n=0 r=0 bad=0 cmd c w txt=""
   f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
   while read -r cmd c w _; do
     case "$cmd" in ''|'#'*) continue ;; esac
@@ -320,12 +318,12 @@ starts_check() {
     [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its count $w"; bad=1; continue; }
     [ $(( 2 * c )) -gt "$w" ] || continue
     r=$(( r + 1 ))
-    [ "$got" -eq 1 ] || { txt="$(approved_text)"; got=1; }
+    [ -n "$txt" ] || txt="$(approved_text)"
     printf '%s\n' "$txt" | grep -qxF "starts-raise: $cmd $c" \
       || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above half its 2.6.0 count $w, and the approved plan states no starts-raise: $cmd $c"; bad=1; }
   done <<< "$f"
   [ "$bad" -eq 0 ] || return 1
-  echo "starts: $n commands, $r raised$([ "$r" -eq 0 ] || echo ', each stated by the approved plan')"
+  echo "starts: $n commands, $r raised, each stated"
 }
 fold_rc() {
   case "$1" in

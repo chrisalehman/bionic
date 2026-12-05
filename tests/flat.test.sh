@@ -1,11 +1,7 @@
 #!/bin/bash
-# tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling.
-# The speed copies (tools/speed.sh, 100 rows) take minutes, so these cases have a suite of their own; §BUDGET reads two
-# built before a handoff line is written, which costs the turn end and the wall four starts more.
-#   §BUDGET   each hook's starts and own work fit half its deadline, and read flat from 5,850 lines to 11,700.
-#   §FLAT     the kept state answers as the whole log does, and a timed command starts as many programs and reads a
-#             grown log whole as often on a long log as on a short one.
-#   §CEILING  each command starts no more programs than tests/lib/starts.ceiling allows; above half its 2.6.0 count a line states a raise.
+# tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (a hook's
+# starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (tests/lib/starts.ceiling).
+# The speed copies take minutes; §BUDGET reads two built before a handoff line, which costs the turn end and the wall four starts.
 # Usage: bash tests/flat.test.sh
 
 set -uo pipefail
