@@ -53,12 +53,11 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through, a
-#               held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick
-#               and the release card each start as many programs on a long log as on a short one and read a grown log
-#               whole no more often than the count reached, and the release base reads every tag in one git start;
-#               resume and the situation report too, but the release base.
-#   §CEILING    the tick, the release card, resume and the situation report each start no more programs than the
-#               count reached.
+#               held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick,
+#               the release card, the checked advance, resume and the situation report each start as many programs
+#               on a long log as on a short one and read a grown log whole no more often than the count reached, and
+#               the release base reads every tag in one git start.
+#   §CEILING    the same five commands each start no more programs than the count reached.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1070,6 +1069,10 @@ expect_eq "F1 card: the release card starts the same programs on about 1,500 and
 read -r TS TSR <<< "$(sp_count "$SPS" tick)"; read -r TL TLR <<< "$(sp_count "$SPL" tick)"
 expect_regex "F1 meta: the tick's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$TS $TL"
 expect_eq "F1 tick: the same programs start on about 1,500 and about 11,700 lines" "$TS" "$TL"
+read -r KS KSR <<< "$(sp_count "$SPS" check)"; read -r KL KLR <<< "$(sp_count "$SPL" check)"
+expect_regex "F1 meta: the checked advance's count reads, at both lengths, and it advances" '^[1-9][0-9]* [1-9][0-9]* would advance$' \
+  "$KS $KL $(sed -n 's/.*--check: //p' "$SPL/plain/out/count-check.out")"
+expect_eq "F1 check: the checked advance starts the same programs on about 1,500 and about 11,700 lines" "$KS" "$KL"
 for c in resume sitrep; do
   read -r a _ <<< "$(sp_count "$SPS" "$c")"; read -r b _ <<< "$(sp_count "$SPL" "$c")"; printf -v "SPN_$c" '%s' "$a"
   expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
@@ -1084,6 +1087,10 @@ TW="$(sp_whole "$SPL" tick "$(sp_grow "$SPL" tick)")"
 expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9]+$' "$TW"
 expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
   "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
+KW="$(sp_whole "$SPL" check "$(sp_grow "$SPL" check)")"
+expect_regex "F2 meta: the grown check's reads are counted" '^[1-9][0-9]* [0-9]+$' "$KW"
+expect_eq "F2 check: the grown log is read whole at most 2 times, the count reached (5 at 4e17b862a)" "within" \
+  "$(awk -v w="${KW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
 for c in "resume 4 5" "sitrep 1 9"; do
   set -- $c; w="$(sp_whole "$SPL" "$1" "$(sp_grow "$SPL" "$1")")"
   expect_regex "F2 meta: the grown $1's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
@@ -1129,8 +1136,11 @@ expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count re
 # fails-when: the release card starts more programs than this row left it starting.
 expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
   "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
+# fails-when: the checked advance starts more programs than the count reached.
+expect_eq "C3 check: at most 145 programs start on the 100-row copy, the count reached (210 at 4e17b862a)" "within" \
+  "$(awk -v n="${KS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 145) ? "within" : "starts=" n }')"
 # fails-when: resume or the situation report starts more programs than this row left it starting.
-for c in "C3 resume 688 752" "C4 sitrep 438 477"; do
+for c in "C4 resume 688 752" "C5 sitrep 438 477"; do
   set -- $c; n="SPN_$2"
   expect_eq "$1 $2: at most $3 programs start on the 100-row copy, the count reached ($4 at d4fc46430)" "within" \
     "$(awk -v n="${!n:-x}" -v c="$3" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= c + 0) ? "within" : "starts=" n }')"
