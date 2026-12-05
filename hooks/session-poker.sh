@@ -1794,8 +1794,11 @@ poker_hold_prime() {  # <verb's args> -> the bound run's facts folded in this sh
   # A pass whose look still holds runs no tick and reads only the merge, so it folds nothing.
   case "$VERB ${1:-}" in 'tick --watch') ! watch_pass_kept || return 0 ;; tick*|resume*|sitrep*) sitrep_zone_prime ;; esac
   declare -F _proof_facts >/dev/null 2>&1 || return 0
+  _proof_facts_libsum 2>/dev/null
   run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" || return 0
   case "$run" in 'bound-open '*) [ ! -f "${run#bound-open }" ] || { _proof_facts "${run#bound-open }" >/dev/null 2>&1 && POKER_HELD_RUN="${run#bound-open }"; } ;; esac
+  [ "$VERB" != tick ] || [ -z "$POKER_HELD_RUN" ] || { bionic_need units.sh units_plan_hold && units_plan_hold "$POKER_HELD_RUN"
+    proof_step_held "$POKER_HELD_RUN" >/dev/null 2>&1; }
   return 0
 }
 # shellcheck disable=SC2034  # read by hooks/poker/sitrep.sh, sourced below
