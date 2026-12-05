@@ -346,6 +346,7 @@ expect_eq "C0 the file names the seven timed commands measured here, each once" 
   "$(awk '$1 !~ /^#/ && NF { print $1 }' "$SCF" 2>/dev/null | sort | paste -sd' ' -)"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
   set -- $c; n="$3"
+  echo "flat: $2 starts=${!n:-none} ceiling=$(sc_ceil "$SCF" "$2") 2.6.0=$(awk -v k="$2" '$1 == k { print $3 }' "$SCF")"
   expect_eq "$1 $2: at most $(sc_ceil "$SCF" "$2") programs start on the 100-row copy, its ceiling in tests/lib/starts.ceiling" "within" \
     "$(sc_judge "$SCF" "$2" "${!n:-x}")"
 done
