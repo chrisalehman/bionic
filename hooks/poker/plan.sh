@@ -1664,13 +1664,18 @@ RR_MATRIX
   # planned whole run (`units_whole_runs`), a run line answering it; each declared name (`plan_before_card`), a run
   # line whose log booked.sh named `<agent>-<name>[-<n>].log`.
   rr_before() {  # <the run's facts>
-    local runs ok=" " h rc ev k id w
+    local runs ok=" " h rc ev k id w heads after arc
     runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
       ev() == "run" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
         print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
       proof_fact() && PROOF_KIND == "check" { print PROOF_HEAD "\t-\t" PROOF_EVIDENCE "\tcheck" }')"
-    for h in $(printf '%s\n' "$runs" | cut -f1 | sort -u); do
-      [ "$h" = "$RR_HEAD" ] || git -C "$PV_REPO" merge-base --is-ancestor "$RR_HEAD" "$h" 2>/dev/null && ok="$ok$h "
+    heads="$(printf '%s\n' "$runs" | awk -F'\t' '$1 != "" && !s[$1]++ { print $1 }')"
+    after="$(git -C "$PV_REPO" rev-list --ancestry-path "^$RR_HEAD" $heads 2>/dev/null)"; arc=$?
+    for h in $heads; do
+      case "$h" in "$RR_HEAD") ;; *) case $'\n'"$after"$'\n' in *$'\n'"$h"$'\n'*) ;; *)
+        [ "$arc" != 0 ] || [ "${#h}" != 40 ] || continue
+        git -C "$PV_REPO" merge-base --is-ancestor "$RR_HEAD" "$h" 2>/dev/null || continue ;; esac ;; esac
+      ok="$ok$h "
     done
     if [ -n "$RR_RB" ]; then
       h=""; rc=""
@@ -1773,6 +1778,11 @@ RR_MATRIX
       exit 2
     fi
     plan_verb_open release-approval
+    _proof_facts_libsum || :; plan_read_hold "$PV_PLAN" || :
+    units_memoised "$PV_PLAN" rr_card
+  }
+
+  rr_card() {  # -> the card of the bound run, inside the verb's shell, the plan's table parsed once
     if [ -n "$RR_ARG" ]; then
       nm="$(cd "$(dirname "$RR_ARG")" 2>/dev/null && pwd -P)/$(basename "$RR_ARG")"
       line="$(cd "$(dirname "$PV_PLAN")" 2>/dev/null && pwd -P)/$(basename "$PV_PLAN")"
@@ -1831,10 +1841,11 @@ RR_MATRIX
     # another session raised is owed too. A gate's ask is an aside in its own words (`owed_list_plan`).
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_asks
     RR_WAIVE="$(printf '%s\n' "$RR_ANS" | sed -n 's/.*|key=\(waive:[^|]*\)|.*/\1/p' | /usr/bin/grep -vx 'waive:regression')"
+    RR_OWEDL="$(owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
     while IFS='	' read -r key _ _ reply; do
       case "$key" in gate:?*) RR_ASIDE="${RR_ASIDE}${reply#poker: }"$'\n' ;; esac
     done <<RR_OWED
-$(owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null)
+$RR_OWEDL
 RR_OWED
     RR_WAIVE="$(printf '%s\n%s\n' "$RR_WAIVE" "$(printf '%s\n' "$RR_SETTLE" | /usr/bin/grep '^waive:' | /usr/bin/grep -vx 'waive:regression')" | awk 'NF && !seen[$0]++')"
     while IFS= read -r key; do
@@ -2033,7 +2044,7 @@ RR_DISP_EOF
       { declare -F ask_waits_on >/dev/null 2>&1 && [ "$(ask_waits_on "$key" "$PV_PLAN" "$PV_REPO")" = user ]; } || continue
       line="${line:-${ttl:-$key}}"; RR_ASIDE="${RR_ASIDE}${line#poker: }"$'\n'
     done <<RR_USER_ASKS
-$(owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null)
+$RR_OWEDL
 RR_USER_ASKS
 
     # An --against naming nothing on the page or in the run is refused before anything is written; one naming a row

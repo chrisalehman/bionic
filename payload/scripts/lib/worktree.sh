@@ -458,29 +458,35 @@ _wt_check_judge() {  # <repo dir> <base> <head> -> <path>[,<path>]
   printf '%s\n' "$ch" | LC_ALL=C sort | paste -sd, -
 }
 
+_rb_tags() {  # <checkout> <branch> <head> -> <tag>|<commit>|<peeled>|<ahead> <behind> for each tag merged into <branch>
+  git -C "$1" for-each-ref --merged "$2" --format="%(refname:strip=2)|%(objectname)|%(*objectname)|%(ahead-behind:$3)" refs/tags 2>/dev/null && return
+  local t c n
+  git -C "$1" tag --merged "$2" 2>/dev/null | while IFS= read -r t; do
+    c="$(git -C "$1" rev-parse --verify -q "refs/tags/$t^{commit}" 2>/dev/null)" && git -C "$1" merge-base --is-ancestor "$c" "$3" 2>/dev/null \
+      && n="$(git -C "$1" rev-list --count "$c..$3" 2>/dev/null)" && printf '%s|%s||0 %s\n' "$t" "$c" "$n"
+  done
+}
 # release_base <plan> <checkout> <head> — sets RB_BASE, the release range's 40-hex start: the nearest tag reachable
 # from the plan's `integration-branch:` that is a proper ancestor of <head>, else its `base-sha:`, moved to the
 # run's standing judge event (the person's words to `check-from`) when that is a proper ancestor. Sets RB_FROM (from
 # where), RB_IB and RB_BS (for a refusal), RB_RELEASE (the base without the judge) and RB_WORD; 1 when none.
 release_base() {
-  local plan="$1" co="$2" head="$3" t tc tn best="" jw
+  local plan="$1" co="$2" head="$3" t tc pc tn best="" jw
   RB_BASE=""; RB_FROM=""; RB_BS=""; RB_IB=""; RB_RELEASE=""; RB_WORD=""
   bionic_need run.sh _run_lines
   bionic_need plan.sh plan_integration_branch && bionic_need proof.sh proof_plan_base || return 1
   jw="$(bionic_need reader.sh reader_log_in && reader_main "$plan" judge 2>/dev/null)" || jw=""
   RB_IB="$(plan_integration_branch "$plan")"
   if [ -n "$RB_IB" ]; then
-    while IFS= read -r t; do
-      [ -n "$t" ] || continue
-      tc="$(git -C "$co" rev-parse --verify -q "refs/tags/$t^{commit}" 2>/dev/null)" || continue
-      [ "$tc" != "$head" ] || continue
-      git -C "$co" merge-base --is-ancestor "$tc" "$head" 2>/dev/null || continue
-      tn="$(git -C "$co" rev-list --count "$tc..$head" 2>/dev/null)" || continue
+    while IFS='|' read -r t tc pc tn; do
+      tc="${pc:-$tc}"
+      [ -n "$t" ] && [ "$tc" != "$head" ] && [ "${tn%% *}" = 0 ] || continue
+      tn="${tn#* }"
       if [ -z "$best" ] || [ "$tn" -lt "$best" ]; then
         best="$tn"; RB_BASE="$tc"; RB_FROM="tag $t on $RB_IB"
       fi
     done <<RB_TAGS
-$(git -C "$co" tag --merged "refs/heads/$RB_IB" 2>/dev/null)
+$(_rb_tags "$co" "refs/heads/$RB_IB" "$head")
 RB_TAGS
   fi
   if [ -z "$RB_BASE" ]; then
