@@ -126,6 +126,11 @@ expect_eq "KP meta: the same-length edit is made, and the fold's text keeps its 
 expect_eq "KP1 a same-length edit to the fold: the present is kept, and the next ask answers as a rebuild under the edit" "1 4 0 0" "$KE"
 KO="$(kept_ask outside 'printf "\n%s\n" "f=\"\$(declare -f _present_fold)\"; eval \"_pf_real\${f#_present_fold}\"; _present_fold() { _pf_real \"\$1\" \"\$2\" \"\$3\" \"\$4\" \"\${5//|n=4|/|n=5|}\"; }" >> "$l/present.sh"')"
 expect_eq "KP2 an edit to code outside the fold's own text: the next ask answers as a rebuild under the edit" "1 4 5 5" "$KO"
+# fails-when: a capture of the fold's text that failed becomes a key, and a present is built and served under it.
+KF="$(mk_run "$RG" plans unread.plan.md "step|n=4")"; seal_fixture "$KF"
+kf() { bash -c '. "$1/present.sh" || exit 9; [ -z "$3" ] || declare() { [ "$1" != -f ] && builtin declare "$@"; }
+  present_at "$2"; printf "%s:%s" "$?" "${PRESENT_FACTS:+facts}"' _ "${LIB%/*}" "$KF" "${1:-}"; }
+expect_eq "KP3 the fold's text unread: the ask fails as a failed fold does, where the same ask read it answers" "0:facts 2:" "$(kf) $(kf 1)"
 
 R5D="$R5/.bionic/docs/plans"
 call_run_open "$(mk_run "$R5" plans closed-abandoned.plan.md "step|n=4" "abandon|by=chris|why=superseded")"

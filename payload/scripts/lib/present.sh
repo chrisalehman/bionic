@@ -1,9 +1,8 @@
 #!/bin/bash
-# payload/scripts/lib/present.sh — a run's facts and landing lines (a row's first `carry` since its batch) kept
-# beside the tool's copy of its log, `<copy>.present`, behind the seal's wall as the copy is, so every caller trusts it:
-# fresh while the copy is the kept offset long with the kept edge line there and the code that folds it is the text it
-# was kept with; grown, the copy's bytes from that edge on are folded in; else rebuilt from the log. With no copy it is
-# kept in this shell (`-`); PRESENT_STATE names another.
+# payload/scripts/lib/present.sh — a run's facts and landing lines (a row's first `carry` since its batch) kept beside
+# the tool's copy of its log, `<copy>.present`, behind the seal's wall, so every caller trusts it: fresh while the copy
+# is the kept offset long, the kept edge line there and the fold's text its key; grown, the bytes past that edge are
+# folded in; else rebuilt from the log. With no copy it is kept in this shell (`-`); PRESENT_STATE names another.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
@@ -44,14 +43,12 @@ present_log() {
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
-  # A kept state is read only when the code that folds lines into it and writes it has this shell's text: each part,
-  # its length first so no two parts can trade text, compared whole by the shell, since a sum would start a program.
-  # What feeds the fold its lines is no part: the offset and the edge line keep those the log's.
-  [ -n "$_PRESENT_CODE" ] || { h="$(declare -f _present_fold reader_facts)"
+  # The key is each part's length and text, compared by the shell: a sum would start a program.
+  [ -n "$_PRESENT_CODE" ] || { h="$(declare -f _present_fold reader_facts)" && [ -n "$h" ] || return 2
     for k in "$READER_IDENTITY" "$PRESENT_IDS" "$PRESENT_LANDING" "$_PRESENT_LAND_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
       h="$h${#k}:$k"; done; _PRESENT_CODE="${#h}:$h"; k=""; }
   h=""
-  # A state this shell loaded last is taken from its variables while the file still leads with its head and edge.
+  # The state this shell loaded last stands while the file leads with its head and edge.
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then
     if [ "$_PRESENT_ST" = "$st" ] && [ "$_PRESENT_LOGP" = "$log" ] && [ "$h" = "$_PRESENT_HEAD" ] && [ "$edge" = "$_PRESENT_EDGE" ]; then ld=1
