@@ -476,4 +476,16 @@ expect_eq "LE-1 three late ends in the log: one line carries the count 3, and no
   "$LE_LINES|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep 'late turn end' | awk '{ print (/ 3/ ? "yes" : "no") }')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'turn-end-unjudged')"
 expect_eq "LE-2 a run with no late end: the card renders and prints no late-end line" "0|0" "$LE_NONE"
 
+section "§STANDING-USES: the card lists each standing approval with one line per use and its date, and none when the log holds none"
+# fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
+SU_EVS="$FC_GOOD
+run/v1|ev=approval|key=standing.1|by=Dana|scope=approval:deploy-*|said=deploys are yours|at=2026-10-12T10:30:00Z
+run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
+fc_plan "$FC_GOOD"; fc_page --preview; SU_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'standing\.1')"
+fc_plan "$SU_EVS"; fc_page --preview; SU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_under Tests | fc_flat)" 'whole suite: ')"
+expect_eq "SU-1 a standing approval and one use: the approval with its words, then the use with its date" "yes|yes" \
+  "$(fc_has "$SU_OUT" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$SU_OUT" 'standing.1 covered deploy-web · 2026-10-13')"
+expect_eq "SU-2 a log with no standing approval: the card renders and names none" "0|0" "$SU_NONE"
+
 finish

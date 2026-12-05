@@ -54,9 +54,9 @@
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through, a
 #               held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick
-#               starts as many programs on a long log as on a short one, and reads a grown log whole no more often
-#               than the count reached.
-#   §CEILING    the tick starts no more programs than the count reached.
+#               and the release card each start as many programs on a long log as on a short one and read a grown log
+#               whole no more often than the count reached, and the release base reads every tag in one git start.
+#   §CEILING    the tick and the release card each start no more programs than the count reached.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1051,20 +1051,48 @@ sp_copy() {  # <lines> -> the copy's folder
   printf '%s' "$SPD/l$1"
 }
 sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\)$/\1 \2/p'; }
+sp_grow() {  # <copy> <command> -> the command run once on its copy, the log grown by 8 lines and snapped; prints its length
+  ( . "$SPT"; c="$1/plain"; sp_cmd "$2" "$1"; sp_restore "$c" && sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1
+    l="$c/proj/$SP_REC_REL/run.log"
+    for i in 1 2 3 4 5 6 7 8; do RUN_LOG="$l" LOG_AT="2026-12-0${i}T00:00:00Z" bash -c '. "$1/log.sh" && log_append stop "turn=$2"' _ "$c/proj/payload/scripts/lib" "9$i" || exit; done
+    wc -c < "$l"; sp_snap "$c" )
+}
+sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of the command counted after sp_grow
+  sp_count "$1" "$2" >/dev/null
+  awk -v L="${3:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
+}
 SPS="$(sp_copy 1500)" && SPL="$(sp_copy 11700)" || no "F1 meta: the copies are built" "$(tail -2 "$SPD"/build-*.log)"
+read -r CS CSR <<< "$(sp_count "$SPS" card)"; read -r CL CLR <<< "$(sp_count "$SPL" card)"
+expect_regex "F1 meta: the release card's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$CS $CL"
+expect_eq "F1 card: the release card starts the same programs on about 1,500 and about 11,700 lines" "$CS" "$CL"
 read -r TS TSR <<< "$(sp_count "$SPS" tick)"; read -r TL TLR <<< "$(sp_count "$SPL" tick)"
 expect_regex "F1 meta: the tick's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$TS $TL"
 expect_eq "F1 tick: the same programs start on about 1,500 and about 11,700 lines" "$TS" "$TL"
-# The long copy ticked once, then grown by 8 lines: a read of at least the log's length is a whole read.
-FGL="$( . "$SPT"; c="$SPL/plain"; sp_restore "$c" && sp_env "$c" "$SP_BASH" hooks/session-poker.sh tick >/dev/null 2>&1
-  l="$c/proj/$SP_REC_REL/run.log"
-  for i in 1 2 3 4 5 6 7 8; do RUN_LOG="$l" LOG_AT="2026-12-0${i}T00:00:00Z" bash -c '. "$1/log.sh" && log_append stop "turn=$2"' _ "$c/proj/payload/scripts/lib" "9$i" || exit; done
-  wc -c < "$l"; sp_snap "$c" )"
-sp_count "$SPL" tick >/dev/null
-TW="$(awk -v L="${FGL:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$SPL/plain/out/count-tick.bytes" 2>/dev/null)"
-expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9][0-9]*$' "$TW"
+# Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
+CW="$(sp_whole "$SPL" card "$(sp_grow "$SPL" card)")"
+expect_regex "F2 meta: the grown card's reads are counted" '^[1-9][0-9]* [0-9]+$' "$CW"
+expect_eq "F2 card: the grown log is read whole at most 13 times, the count reached (14 at 4e17b862a)" "within" \
+  "$(awk -v w="${CW#* }" 'BEGIN { print (w <= 13) ? "within" : w " whole reads" }')"
+TW="$(sp_whole "$SPL" tick "$(sp_grow "$SPL" tick)")"
+expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9]+$' "$TW"
 expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
   "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
+# fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
+RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
+rbc() { git -C "$RBR/r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1"; }
+rbc a; git -C "$RBR/r" tag v1; rbc b; git -C "$RBR/r" -c user.name=t -c user.email=t@t tag -a v2 -m v2; rbc c
+git -C "$RBR/r" tag v3; git -C "$RBR/r" checkout -q -b side; rbc d; git -C "$RBR/r" tag v9; git -C "$RBR/r" checkout -q main
+printf -- '---\nintegration-branch: main\n---\n# w\n' > "$RBR/r/docs/plans/x/w.plan.md"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\ncase "$*" in *ahead-behind*) [ -z "${RB_OLD:-}" ] || exit 128 ;; esac\nexec "%s" "$@"\n' \
+  "$RBR" "$(command -v git)" > "$RBR/bin/git"; chmod +x "$RBR/bin/git"
+rb() {  # [old] -> the release base at the main tip and from where, then how many git starts walked the tags
+  : > "$RBR/calls"; ( PATH="$RBR/bin:$PATH"; export RB_OLD="${1:-}"; . "${READER%/*}/lib/worktree.sh" \
+    && release_base "$RBR/r/docs/plans/x/w.plan.md" "$RBR/r" "$(git -C "$RBR/r" rev-parse main)" && printf '%s|%s' "$RB_BASE" "$RB_FROM" ) 2>/dev/null
+  printf '|%s' "$(/usr/bin/grep -cE '^-C .* (for-each-ref|tag --merged|rev-parse --verify|merge-base|rev-list --count)' "$RBR/calls")"; }
+RBV="$(git -C "$RBR/r" rev-parse 'v2^{commit}')"
+expect_eq "RB-1 the nearest tag merged into the branch, the head's own and a side branch's left out, read in one git start" "$RBV|tag v2 on main|1" "$(rb)"
+expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the same base" "$RBV|tag v2 on main|yes" \
+  "$(rb old | awk -F'|' '{ print $1 "|" $2 "|" ($3 > 3 ? "yes" : $3) }')"
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
@@ -1085,5 +1113,8 @@ section "CEILING"
 # fails-when: the tick starts more programs than this row left it starting.
 expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count reached (685 at 4e17b862a)" "within" \
   "$(awk -v n="${TS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 559) ? "within" : "starts=" n }')"
+# fails-when: the release card starts more programs than this row left it starting.
+expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
+  "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
 
 finish
