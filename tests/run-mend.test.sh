@@ -285,7 +285,7 @@ section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 # The kept files live under TMPDIR, pointed at a folder inside this suite's own mktemp: only that folder is ever removed.
 KT="$SB/kept"; export TMPDIR="$KT"
-# Each ask is a process of its own, as a hook's is; the state is laid at the old path under .bionic/tmp.
+# Each ask is a process of its own, as a hook's is; the state is laid at the present's old path.
 pst() { bash -c '. "$1/present.sh" && present_at "$2" && printf %s "$PRESENT_FILE"' _ "$LIB" "$1"; }
 kept() {
   local f r="${GL%/run.log}" o
