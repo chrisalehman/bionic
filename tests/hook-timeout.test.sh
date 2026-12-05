@@ -639,8 +639,7 @@ bt_hook() {
   esac
 }
 bt_hook stop B1 0 SILENT 32 0
-# units_record_landings and line_unjudged each read the wall's log whole
-bt_hook wall B2 2 "a fact this step owes is missing" 143 2
+bt_hook wall B2 2 "a fact this step owes is missing" 141 0
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {
