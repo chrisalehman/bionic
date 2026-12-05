@@ -24,6 +24,7 @@
 #   §ONE     a stop is one event: the turn's end is the run's stop event, the reader's answer at 15, and a log the
 #            hook cannot write, or a plain directory, changes nothing it says
 #   §READS   one fold a turn end, at 4 or 40 rows landed
+#   §SESS    a long session list is cheap: the step reading of 1,000 sessions under a processor-time limit
 #   §GUARD   the stop guard's words, its roster writes, the verdict read and the agent guard's
 #            arming check, each a stop-library function called in a shell of its own
 #   §EVENTS  the orchestrator's stop of an agent (TaskStop's PreToolUse) and an agent's own stop
@@ -937,6 +938,27 @@ RD_4=$(rd 4)
 expect_eq "READS1 as many sums, asks and reads of the present at 40 rows as 4" "$RD_4" "$(rd 40)"
 expect_true "READS2 …at most two sums and one facts ask ($RD_4)" /bin/bash -c 'case "$1" in [012]" 1 "*) ;; *) exit 1 ;; esac' _ "$RD_4"
 expect_true "READS2b …and the counter records the turn end's reads of the present (${RD_4##* })" test "${RD_4##* }" -ge 1
+
+section "SESS: a long session list is cheap — the step reading prefixes 1,000 sessions in processor time that grows with the list, not its cube"
+# A substitution over the list took 53 s of one processor on the system bash (3.2) at 1,000 lines; the limit is processor time, not a
+# clock, so a loaded machine cannot fail the linear reading and the cubic one is killed whatever the load.
+# fails-when: the order and sessions lines are prefixed by a pattern substitution over the whole list.
+sess_world() {  # <n> -> a git repository holding a run at 15 whose log has <n> distinct bind events; prints its plan's path
+  local d p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/docs/plans/epic-x/sess.plan.md; l=$d/docs/record/sess/run.log
+  mkdir -p "${p%/*}" "${l%/*}"; git -C "$d" init -qb w
+  printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# sess\n' > "$p"
+  { printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n'
+    awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=bind|session=long-%05d|by=engage|at=2026-10-02T00:00:00Z\n", i }'; } > "$l"
+  seal_fixture "$p" "$l"; printf '%s' "$p"
+}
+sess_read() {  # <plan> <seconds of processor time> -> "<sessions lines>|<order answer>" of one step reading in a child shell under that limit
+  ( ulimit -t "$2"; TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && proof_step_held "$2" >/dev/null || exit 3
+    printf "%s|%s" "$(printf "%s\n" "$_PROOF_PLACE_SESSIONS" | /usr/bin/grep -c "|ev=bind|")" "$_PROOF_PLACE_ORDER"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts" "$1" 2>/dev/null )
+}
+SESS_P="$(sess_world 1000)"
+SESS_OUT="$(sess_read "$SESS_P" 10)"; SESS_RC=$?
+expect_eq "SESS1 control: the reading holds all 1,000 sessions lines, and the run's order answer beside them" "1000|order=none" "$SESS_OUT"
+expect_eq "SESS2 …within 10 s of processor time (a kill reads 137 or 152)" "0" "$SESS_RC"
 
 section "GUARD: the stop guard's words, its roster writes and the agent guard's check are the stop library's, each called in a shell of its own"
 

@@ -1723,7 +1723,7 @@ gate_ask() {
       tool_use_id: "toolu_closeout"}')"
   GATE_ERR="$(BIONIC_DRY_STEP="$step" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$sid" OWED_PLAN="$PLAN" bash "$hook" <<< "$input" 2>&1 >/dev/null)"
   GATE_RC=$?
-  rm -f "$marker"
+  rm -f "$marker" "${marker%/*}/admit-$sid.state"
   GATE_LINE="$(grep -m1 '^bionic: ' <<< "$GATE_ERR")"
   [ -n "$GATE_LINE" ] || GATE_LINE="$(grep -m1 '[^[:space:]]' <<< "$GATE_ERR")"
   return 0
