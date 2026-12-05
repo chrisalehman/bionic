@@ -406,7 +406,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   fi
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED|key=$wkey"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-    && last="$(reader_events "$SCHED_PLAN" 2>/dev/null)" && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
+    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && bionic_need line.sh line_lines && last="$(line_lines "$log")" || return 0
   [ "$(printf '%s\n' "$last" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" {
     l = "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") } END { print l }')" = "$cur" ] \
     && return 0
@@ -423,10 +423,12 @@ tick_width_key() {
     units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; echo "$3"; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
-tick_width_answered() {  # <plan> <key> -> rc 0 when the run's log holds a width event at <key>
-  local ev
-  bionic_need reader.sh reader_events && ev="$(reader_events "$1" 2>/dev/null)" || return 1
-  printf '%s\n' "$ev" | awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }'
+tick_width_answered() {  # <plan> <key> -> rc 0 when the facts hold a width event at <key>
+  tick_ask _tick_width_at "$2"
+}
+_tick_width_at() {
+  local f; f="$(reader_facts)" || return
+  awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }' <<< "$f"
 }
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
@@ -1021,7 +1023,8 @@ tick_watch_facts() {  # <file>
     }
 
     # The ranked band, shared by both arms that decide.
-    tick_band() {  # -> TICK_DECISION, the band left standing once tick_conclude has run
+    tick_band() { tick_plan_memoised _tick_band; }
+    _tick_band() {  # -> TICK_DECISION, the band left standing once tick_conclude has run
       tick_orphan_report
       TICK_DECISION=QUIET
       [ -n "$SD_ORDER_NAMES" ] && TICK_DECISION=STANDDOWN
@@ -1113,7 +1116,7 @@ tick_watch_facts() {  # <file>
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
-    [ -z "$LT_REC" ] || bionic_need line.sh line_lines
+    [ -z "$LT_REC" ] || { bionic_need line.sh line_lines && line_lines_keep "$LT_REC"; }
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
     LT_EVS=""; LT_SEED=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then

@@ -101,7 +101,11 @@ _owed_dir_ok() {
 
 # _owed_lines -> the one list of the store _owed_at set; rc 1 when it cannot be read. A link is not read.
 _owed_lines() {
-  if [ -f "$_OWED_P" ]; then [ ! -L "$_OWED_F" ] && reader_ask_rounds "$_OWED_P"; return; fi
+  if [ -f "$_OWED_P" ]; then
+    [ ! -L "$_OWED_F" ] || return
+    if declare -F _proof_ask >/dev/null 2>&1 && _proof_held_dir; then _proof_ask "$_OWED_P" reader_ask_rounds "$_OWED_P"; else reader_ask_rounds "$_OWED_P"; fi
+    return
+  fi
   [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ] || return 0
   reader_ask_rounds - < "$_OWED_F"
 }

@@ -242,7 +242,7 @@ _lr_plan() {  # <plan or landing record> -> the plan; a record is its plan's whe
   return 1
 }
 # A plan the reader cannot join to a record has no log, and so no line.
-_lr_lines() { ! reader_log "$1" >/dev/null 2>&1 || reader_events "$1"; }
+_lr_lines() { local l; l="$(reader_log "$1" 2>/dev/null)" || return 0; bionic_need line.sh line_lines && line_lines "$l"; }
 _lr_events() {  # <plan> [instant] -> the run's lines as the reader reads them, those written after <instant> left out
   local l
   _lr_reader || return 0
