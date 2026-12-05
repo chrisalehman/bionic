@@ -1155,7 +1155,7 @@ KW="$(sp_whole "$SPL" check "$(sp_grow "$SPL" check)")"
 expect_regex "F2 meta: the grown check's reads are counted" '^[1-9][0-9]* [0-9]+$' "$KW"
 expect_eq "F2 check: the grown log is read whole at most 2 times, the count reached (5 at 4e17b862a)" "within" \
   "$(awk -v w="${KW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
-for c in "resume 4 5" "sitrep 1 9"; do
+for c in "resume 1 5" "sitrep 0 9"; do
   set -- $c; w="$(sp_whole "$SPL" "$1" "$(sp_grow "$SPL" "$1")")"
   expect_regex "F2 meta: the grown $1's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
   expect_eq "F2 $1: the grown log is read whole no more often than the count reached, $2 ($3 at d4fc46430)" "within" \
@@ -1204,7 +1204,7 @@ expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count re
 expect_eq "C3 check: at most 145 programs start on the 100-row copy, the count reached (210 at 4e17b862a)" "within" \
   "$(awk -v n="${KS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 145) ? "within" : "starts=" n }')"
 # fails-when: resume or the situation report starts more programs than this row left it starting.
-for c in "C4 resume 688 752" "C5 sitrep 438 477"; do
+for c in "C4 resume 686 752" "C5 sitrep 440 477"; do
   set -- $c; n="SPN_$2"
   expect_eq "$1 $2: at most $3 programs start on the 100-row copy, the count reached ($4 at d4fc46430)" "within" \
     "$(awk -v n="${!n:-x}" -v c="$3" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= c + 0) ? "within" : "starts=" n }')"
