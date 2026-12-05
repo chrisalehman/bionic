@@ -1087,7 +1087,7 @@ expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reach
 for c in "resume 4 5" "sitrep 1 9"; do
   set -- $c; w="$(sp_whole "$SPL" "$1" "$(sp_grow "$SPL" "$1")")"
   expect_regex "F2 meta: the grown $1's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
-  expect_eq "F2 $1: the grown log is read whole at most $2 times, the count reached ($3 at d4fc46430)" "within" \
+  expect_eq "F2 $1: the grown log is read whole no more often than the count reached, $2 ($3 at d4fc46430)" "within" \
     "$(awk -v w="${w#* }" -v n="$2" 'BEGIN { print (w <= n) ? "within" : w " whole reads" }')"
 done
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.

@@ -81,6 +81,7 @@ _owed_key_ok() {  # <key>
 
 # owed_key <key> -> the key the store files it under, by the reader's `ask_key`: `approve:D<n>` is `decide:D<n>`.
 owed_key() {
+  case "${1:-}" in approve:D[0-9]*) ;; *) printf '%s\n' "${1:-}"; return 0 ;; esac
   _OWED_KEY="${1:-}" awk "$_READER_KEY_AWK"'BEGIN { print ask_key(ENVIRON["_OWED_KEY"]) }'
 }
 
@@ -294,13 +295,24 @@ owed_scope_key() {
   esac
 }
 
+_OWED_STANDING_AWK='
+  ev() == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
+    if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }'
 owed_standing() {
   local e; e=$(reader_events "$1") || return
-  awk -F'|' "$_READER_AWK"'
-    ev() != "approval" || (k = line_kv("key")) !~ /^standing\.[0-9]+$/ { next }
-    line_kv("lifted") == "1" { delete S[k]; next }
-    (v = line_kv("scope")) != "" { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") }
+  awk -F'|' "$_READER_AWK$_OWED_STANDING_AWK"'
     END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
+}
+# owed_standing_uses <plan> -> owed_standing's lines, each with a fifth field: the names it covered, `<name>@<YYYY-MM-DD>`
+# in log order, space-joined; a use is a line with `by=standing.<n>`.
+owed_standing_uses() {
+  local e; e=$(reader_events "$1") || return
+  awk -F'|' "$_READER_AWK$_OWED_STANDING_AWK"'
+    index($0, "|by=standing.") { U[++m] = $0 }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) { u = ""
+        for (j = 1; j <= m; j++) if (index(U[j], "|by=" o[i] "|")) {
+          k = U[j]; sub(/.*\|key=/, "", k); sub(/\|.*/, "", k); u = u (u == "" ? "" : " ") k "@" substr(U[j], match(U[j], /\|at=/) + 4, 10) }
+        print o[i] "\t" S[o[i]] "\t" u } }' <<< "$e"
 }
 
 _owed_covered() {
