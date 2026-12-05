@@ -1126,7 +1126,7 @@ expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count re
 expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
   "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
 # fails-when: the checked advance starts more programs than the count reached.
-expect_eq "C3 check: at most 147 programs start on the 100-row copy, the count reached (210 at 4e17b862a)" "within" \
-  "$(awk -v n="${KS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 147) ? "within" : "starts=" n }')"
+expect_eq "C3 check: at most 145 programs start on the 100-row copy, the count reached (210 at 4e17b862a)" "within" \
+  "$(awk -v n="${KS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 145) ? "within" : "starts=" n }')"
 
 finish
