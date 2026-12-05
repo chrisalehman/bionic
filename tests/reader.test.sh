@@ -53,10 +53,11 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through, a
-#               held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick
-#               and the release card each start as many programs on a long log as on a short one and read a grown log
-#               whole no more often than the count reached, and the release base reads every tag in one git start.
-#   §CEILING    the tick and the release card each start no more programs than the count reached.
+#               held or deciding one too; a line rewritten in the log past the kept offset never decides; the tick,
+#               the release card and the checked advance each start as many programs on a long log as on a short one
+#               and read a grown log whole no more often than the count reached, and the release base reads every tag
+#               in one git start.
+#   §CEILING    the tick, the release card and the checked advance each start no more programs than the count reached.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1068,6 +1069,10 @@ expect_eq "F1 card: the release card starts the same programs on about 1,500 and
 read -r TS TSR <<< "$(sp_count "$SPS" tick)"; read -r TL TLR <<< "$(sp_count "$SPL" tick)"
 expect_regex "F1 meta: the tick's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$TS $TL"
 expect_eq "F1 tick: the same programs start on about 1,500 and about 11,700 lines" "$TS" "$TL"
+read -r KS KSR <<< "$(sp_count "$SPS" check)"; read -r KL KLR <<< "$(sp_count "$SPL" check)"
+expect_regex "F1 meta: the checked advance's count reads, at both lengths, and it advances" '^[1-9][0-9]* [1-9][0-9]* would advance$' \
+  "$KS $KL $(sed -n 's/.*--check: //p' "$SPL/plain/out/count-check.out")"
+expect_eq "F1 check: the checked advance starts the same programs on about 1,500 and about 11,700 lines" "$KS" "$KL"
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 CW="$(sp_whole "$SPL" card "$(sp_grow "$SPL" card)")"
 expect_regex "F2 meta: the grown card's reads are counted" '^[1-9][0-9]* [0-9]+$' "$CW"
@@ -1077,6 +1082,10 @@ TW="$(sp_whole "$SPL" tick "$(sp_grow "$SPL" tick)")"
 expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9]+$' "$TW"
 expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
   "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
+KW="$(sp_whole "$SPL" check "$(sp_grow "$SPL" check)")"
+expect_regex "F2 meta: the grown check's reads are counted" '^[1-9][0-9]* [0-9]+$' "$KW"
+expect_eq "F2 check: the grown log is read whole at most 2 times, the count reached (5 at 4e17b862a)" "within" \
+  "$(awk -v w="${KW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
 RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
 rbc() { git -C "$RBR/r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1"; }
@@ -1116,5 +1125,8 @@ expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count re
 # fails-when: the release card starts more programs than this row left it starting.
 expect_eq "C2 card: at most 758 programs start on the 100-row copy, the count reached (986 at 4e17b862a)" "within" \
   "$(awk -v n="${CS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 758) ? "within" : "starts=" n }')"
+# fails-when: the checked advance starts more programs than the count reached.
+expect_eq "C3 check: at most 145 programs start on the 100-row copy, the count reached (210 at 4e17b862a)" "within" \
+  "$(awk -v n="${KS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 145) ? "within" : "starts=" n }')"
 
 finish

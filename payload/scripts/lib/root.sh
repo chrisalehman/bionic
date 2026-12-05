@@ -203,6 +203,7 @@ project_root_or_refuse() {
 git_common_dir() {
   local d c
   d="$(_bionic_root_abs "${1:-$PWD}")"
+  case "$_BIONIC_GIT_HELD" in "$d"$'\035'*) c="${_BIONIC_GIT_HELD#*$'\035'}"; _bionic_root_abs "${c%%$'\035'*}"; return ;; esac
   c="$(git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || c=""
   case "$c" in *$'\n'*) c="" ;; esac
   if [ -z "$c" ]; then
@@ -212,15 +213,31 @@ git_common_dir() {
   _bionic_root_abs "$c"
 }
 
-# git_common_dir_and <dir> <path option> -> rc 0, BIONIC_GIT_COMMON and BIONIC_GIT_ALSO set to git's absolute
-# answers from one `rev-parse`; rc 1 and both blank unless git gave two non-empty lines.
+# git_common_dir_and <dir> <path option> -> rc 0 and BIONIC_GIT_COMMON, BIONIC_GIT_ALSO: one absolute `rev-parse`'s
+# two lines; rc 1, both blank, else.
 git_common_dir_and() {
   local both
   BIONIC_GIT_COMMON=""; BIONIC_GIT_ALSO=""
+  case "$_BIONIC_GIT_HELD" in "$1"$'\035'*)
+    both="${_BIONIC_GIT_HELD#*$'\035'}"; BIONIC_GIT_COMMON="${both%%$'\035'*}"; both="${both#*$'\035'}"
+    case "$2" in --git-dir) BIONIC_GIT_ALSO="${both%$'\035'*}"; return 0 ;; --show-toplevel) BIONIC_GIT_ALSO="${both#*$'\035'}"; return 0 ;; esac ;;
+  esac
   both="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir "$2" 2>/dev/null)" || return 1
   case "$both" in *$'\n'*) ;; *) return 1 ;; esac
   [ -n "${both%%$'\n'*}" ] && [ -n "${both#*$'\n'}" ] || return 1
   BIONIC_GIT_COMMON="${both%%$'\n'*}"; BIONIC_GIT_ALSO="${both#*$'\n'}"
+}
+
+# git_hold <dir>: one rev-parse answers <dir>'s git asks, subshells too, for a command changing no repository.
+[ -z "${_BIONIC_GIT_HELD:-}" ] || case "$(declare -p _BIONIC_GIT_HELD 2>/dev/null)" in 'declare -x'*|'declare -'?'x'*|'declare -'??'x'*) unset _BIONIC_GIT_HELD ;; esac
+_BIONIC_GIT_HELD="${_BIONIC_GIT_HELD:-}"
+git_hold() {
+  local a
+  _BIONIC_GIT_HELD=""
+  a="$(git -C "$1" rev-parse --path-format=absolute --git-common-dir --git-dir --show-toplevel 2>/dev/null)" || return 1
+  case "$a" in ?*$'\n'?*$'\n'?*) ;; *) return 1 ;; esac
+  case "$a" in *$'\n'*$'\n'*$'\n'*|*$'\035'*) return 1 ;; esac
+  _BIONIC_GIT_HELD="$1"$'\035'"${a//$'\n'/$'\035'}"
 }
 
 # git_tree_lease <dir> [<root>] -> rc 0 with BIONIC_LEASE_TOP and BIONIC_LEASE_MAIN (physical) when <dir> is in a
@@ -249,7 +266,10 @@ git_linked_dir() {
 }
 
 # is_repo <dir> -> rc 0 when <dir> is a directory in a git repository; the caller's directory is kept.
-is_repo() { ( cd "${1:-/nonexistent}" 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 ); }
+is_repo() {
+  case "$_BIONIC_GIT_HELD" in "${1:-/nonexistent}"$'\035'*) return 0 ;; esac
+  ( cd "${1:-/nonexistent}" 2>/dev/null && git rev-parse --git-dir >/dev/null 2>&1 )
+}
 
 # docs_heads -> the directories a docs-root path starts with.
 docs_heads() { printf '%s\n' record specs adrs plans; }
@@ -272,10 +292,10 @@ docs_path() {
 # [INSTRUMENT]
 audit_path() {  # $1=project root → absolute audit-file path; rc 1 if no $HOME
   [ -n "${HOME:-}" ] || return 1
-  local base sum
-  base=$(basename "$1" | sed 's/[^A-Za-z0-9._-]/-/g')
-  sum=$(printf '%s' "$1" | cksum | cut -d' ' -f1)
-  printf '%s/.claude/logs/%s-%s/sdlc-audit.md' "$HOME" "$base" "$sum"
+  local base="${1%"${1##*[!/]}"}" sum
+  base="${base##*/}"; base="${base:-${1:0:1}}"
+  sum=$(printf '%s' "$1" | cksum)
+  printf '%s/.claude/logs/%s-%s/sdlc-audit.md' "$HOME" "${base//[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]/-}" "${sum%% *}"
 }
 
 # Appends to the audit file and echoes to stderr, failing open with no fallback into the project's tree. The caller
