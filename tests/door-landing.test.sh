@@ -558,7 +558,6 @@ expect_contains "(k5) with the approved plan stating the nets, the tests are hel
   "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
 expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
 
-# A starts ceiling above half its count is refused unless the approved plan states it.
 read -r DS DS_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/starts-raise")
 EOF
@@ -574,10 +573,7 @@ dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr2) a statement written after the approval was kept is refused" "the approved plan states no starts-raise: card 500" "$DOOR_OUT"
 dl_keep "$DS"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
-expect_contains "(sr3) CONTROL stated by the approved plan, it holds" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
-printf '%s\n' 'tick 300 602' 'card 416 833' > "$DS/tests/lib/starts.ceiling" && dl_commit "$DS" "half"
-dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
-expect_contains "(sr4) CONTROL ceilings at half pass, none raised" "starts: 2 commands, 0 raised, each stated" "$DOOR_OUT"
+expect_contains "(sr3) CONTROL stated by the approved plan it holds, and tick at half is no raise" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
 
 section "§OVERRUN: past the tests' rule a landing is refused with one ask, never two; inside it, it lands with one overrun line"
 

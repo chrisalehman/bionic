@@ -29,7 +29,7 @@ sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of th
   awk -v L="${3:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
 }
 SCF="$(dirname "$0")/lib/starts.ceiling"
-sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }  # <file> <command> -> its ceiling
+sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }
 sc_judge() {  # <file> <command> <starts> -> within, or none, nan, above-count, above-half (no raise stated), over
   awk -v k="$2" -v n="$3" '$1 == k { f = 1; c = $2; w = $3; r = ($0 ~ ("# raise: starts-raise: " k " " c "$")) }
     END { print !f ? "none" : (c !~ /^[0-9]+$/ || w !~ /^[0-9]+$/) ? "nan" : (c + 0 > w + 0) ? "above-count" : (2 * c > w && !r) ? "above-half" : (n !~ /^[0-9]+$/ || n + 0 > c + 0) ? "over" : "within" }' "$1" 2>/dev/null
@@ -316,7 +316,6 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 
 section "CEILING"
-# fails-when: a command starts more programs than its ceiling, the file names another command, or a ceiling above half states no raise.
 expect_eq "C0 the file names the seven timed commands measured here, each once" "card check resume sitrep stop tick wall" \
   "$(awk '$1 !~ /^#/ && NF { print $1 }' "$SCF" 2>/dev/null | sort | paste -sd' ' -)"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
