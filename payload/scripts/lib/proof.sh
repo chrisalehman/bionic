@@ -1608,7 +1608,8 @@ proof_step_held() {  # <plan> -> n=<step> when one stands, state=open|delivered|
     reader_v_approved "$plan" step3 || got="${got%1}0"
     got="$got"$'\n'"$( reader_facts() { printf '%s' "$READER_FOLD"; }
       o="$(reader_q_order "$plan")" && s="$(reader_q_sessions "$plan")" || exit
-      [ -z "$o" ] || printf 'order.%s\n' "${o//$'\n'/$'\n'order.}"; [ -z "$s" ] || printf 'sessions.%s\n' "${s//$'\n'/$'\n'sessions.}" )" || rc=$?
+      IFS=$'\n'; set -f   # one pass of a builtin over each list: a pattern substitution over it grows with the cube of its lines on bash 3.2
+      [ -z "$o" ] || printf 'order.%s\n' $o; [ -z "$s" ] || printf 'sessions.%s\n' $s )" || rc=$?
   fi
   if [ "$rc" -ne 0 ]; then
     printf 'proof_step_held: lib/reader.sh exited %s reading the place of %s; nothing is kept\n' "$rc" "$plan" >&2; return 2
