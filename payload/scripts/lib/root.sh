@@ -213,8 +213,8 @@ git_common_dir() {
   _bionic_root_abs "$c"
 }
 
-# git_common_dir_and <dir> <path option> -> rc 0, BIONIC_GIT_COMMON and BIONIC_GIT_ALSO set to git's absolute
-# answers from one `rev-parse`; rc 1 and both blank unless git gave two non-empty lines.
+# git_common_dir_and <dir> <path option> -> rc 0 and BIONIC_GIT_COMMON, BIONIC_GIT_ALSO: one absolute `rev-parse`'s
+# two lines; rc 1, both blank, else.
 git_common_dir_and() {
   local both
   BIONIC_GIT_COMMON=""; BIONIC_GIT_ALSO=""
@@ -228,7 +228,7 @@ git_common_dir_and() {
   BIONIC_GIT_COMMON="${both%%$'\n'*}"; BIONIC_GIT_ALSO="${both#*$'\n'}"
 }
 
-# git_hold <dir>: one rev-parse answers <dir>'s git asks, subshells too; only a command changing no repository holds one.
+# git_hold <dir>: one rev-parse answers <dir>'s git asks, subshells too, for a command changing no repository.
 [ -z "${_BIONIC_GIT_HELD:-}" ] || case "$(declare -p _BIONIC_GIT_HELD 2>/dev/null)" in 'declare -x'*|'declare -'?'x'*|'declare -'??'x'*) unset _BIONIC_GIT_HELD ;; esac
 _BIONIC_GIT_HELD="${_BIONIC_GIT_HELD:-}"
 git_hold() {
