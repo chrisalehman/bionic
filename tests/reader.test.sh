@@ -53,7 +53,7 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through and
-#               by each timed command, whose starts hold at both lengths.
+#               by each timed command.
 #   §CEILING    each timed command starts at most half its 2.6.0 programs on the 100-row run.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
@@ -1033,7 +1033,7 @@ done
 SPX="${BIONIC_SCRIPTS_DIR}/tools/speed.sh"; SPD="$(mktemp -d)"
 spc() { [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPX" build 100 "$1" >/dev/null 2>&1; printf '%s' "$SPD/l$1"; }
 spn() { SPEED_DIR="$(spc "$1")" bash "$SPX" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=\([0-9]*\).*/\1 rc=\2/p'; }
-spgrow() {  # <command> -> its whole reads of the log and their sites, run again on the long copy grown past its last run
+spgrow() {  # <command> -> its whole log reads, counted and named, once the log grew
   ( . "$SPX"; d="$(spc 11700)"; c="$d/plain"; l="$c/proj/$SP_REC_REL/run.log"; sp_cmd "$1" "$d"; sp_restore "$c"
     sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1; n="$(wc -c < "$l")"
     sp_env "$c" env RUN_LOG="$l" bash -c '. payload/scripts/lib/log.sh && for t in 1 2 3; do log_append stop session=s9 turn=$t; done'
