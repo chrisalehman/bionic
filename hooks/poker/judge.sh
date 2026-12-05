@@ -243,6 +243,7 @@ advance_judge() {
         die "REFUSED — step 9 is close-out's to take, with its delivery (bash <plugin-root>/scripts/close-out.sh); nothing was appended."
         exit 1 ;;
     esac
+    ! declare -F git_hold >/dev/null 2>&1 || git_hold "$(_bionic_root_abs "$PWD")" || :
     plan_verb_open current
     if [ -n "${PV_CUR_UNREAD:-}" ]; then
       die "REFUSED — the step of $PV_PLAN could not be read (the run's facts did not fold), so the advance is judged from no step; nothing was appended. run again: session-poker.sh current $PV_KEY, once the fold's own line above is mended."
