@@ -1,6 +1,6 @@
 #!/bin/bash
-# hooks/watch-witness.sh <lib> <root> <sid> <watcher pid> <claim epoch> — started detached by watch.sh at its claim,
-# with the library it loaded. Once its watcher is gone it phones once when that watcher woke and no watcher claimed the
+# hooks/watch-witness.sh <lib> <root> <sid> <watcher pid> <claim epoch> — started detached by watch.sh at its claim.
+# Once its watcher is gone it phones once when that watcher woke and no watcher claimed the
 # record within WATCH_WITNESS_LIMIT, or when it ended with no rest. It never wakes and starts nothing.
 # BIONIC_WATCH_WITNESS_LIMIT replaces the limit; BIONIC_COUNT counts looks. [WALL: tests/watch.test.sh §WITNESS]
 
@@ -23,14 +23,7 @@ while alive_run "$W_PID" "$W_START"; do
   sleep "$W_POLL"
 done
 
-w_phone() {  # <title> <body> -> an ask opened, sent and closed
-  local key="watch:$W_SID"
-  notify_declared || return 0
-  export OWED_ROOT="$W_ROOT" OWED_SID="$W_SID"
-  owed_open "$key" "$1" "$2" || return 0
-  owed_send watch:
-  owed_close "$key" witness
-}
+w_phone() { watch_phone "$W_ROOT" "$W_SID" "$@"; }
 W_RUN="$(reader_slug "$(session_plan "$W_ROOT" "$W_SID" 2>/dev/null)" 2>/dev/null)" || W_RUN="session $W_SID"
 
 w_saw() { watch_witness "$W_ROOT" "$W_SID" "$W_PID"; [ -z "${BIONIC_COUNT:-}" ] || echo "check watch_witness $W_PID" >>"$BIONIC_COUNT"; }

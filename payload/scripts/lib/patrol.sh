@@ -513,7 +513,7 @@ watch_wake_line() {
 #
 # `watch-<sid>.state`, hooks/watch.sh's: `state=watching` `pid=` `start=` [`wait=person`]; `state=resting`
 # `why=<woke|limit|cleared|lost|killed>`; `at=`; `told=` (the restart woken for); `lost=`, `said=`; `owed=` `owed_at=`
-# `owed_n=` an act; `fails=`; `room_n=`. The lock: claimed before the first pass, asked before each; all but state carry.
+# `owed_n=` [`owed_phoned=`] an act; `fails=`; `room_n=`. The lock: claimed before the first pass, asked before each.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -531,7 +531,7 @@ _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
       why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
       owed=*) _WR_OWED="$_WR_OWED${_WR_OWED:+$nl}${l#owed=}" ;;
-      owed_at=*|owed_n=*) [ -z "$_WR_OWED" ] || _WR_OWED="$_WR_OWED ${l#*=}" ;;
+      owed_at=*|owed_n=*|owed_phoned=*) [ -z "$_WR_OWED" ] || _WR_OWED="$_WR_OWED ${l#*=}" ;;
       fails=*) _WR_FAILS="${l#fails=}" ;;
       room_n=*) _WR_ROOM_N="${l#room_n=}" ;;
     esac
@@ -569,12 +569,12 @@ watch_state() {
   esac
 }
 
-_watch_carry() {  # _WR_OWED: a line `<key> <at> <n>` an act
-  local k a n
+_watch_carry() {  # _WR_OWED: a line `<key> <at> <n> [1]` an act
+  local k a n p
   _WC=()
   set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" fails "$_WR_FAILS" room_n "$_WR_ROOM_N"
   while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
-  while read -r k a n; do [ -z "$k" ] || _WC+=("owed=$k" "owed_at=$a" "owed_n=$n"); done <<EOF
+  while read -r k a n p; do [ -z "$k" ] || _WC+=("owed=$k" "owed_at=$a" "owed_n=$n" ${p:+"owed_phoned=$p"}); done <<EOF
 $_WR_OWED
 EOF
 }
@@ -655,31 +655,43 @@ watch_turn_end() {
   _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each key stamped, if one is new or past its gap (the interval
-# doubled per wake, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end. A key not given leaves.
+# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its gap (the
+# interval doubled per wake, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at
+# the cap. A key not given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local k o oa on at n g now f e=0 keep="" stamp="" rc=1 nl=$'\n' ks=()
+  local k o oa on op at n p g now f e=0 keep="" stamp="" ph="" rc=1 nl=$'\n' ks=()
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
   f="$(watch_record_path "$1" "$2")"; { read -r e < "${f%.state}.ended"; } 2>/dev/null
   case "$e" in ''|*[!0-9]*) e=0 ;; esac
   now="$(date +%s)"; read -ra ks <<< "${4:-}"
   for k in ${ks[@]+"${ks[@]}"}; do
-    at=-; n=0
-    while read -r o oa on; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; }; done <<EOF
+    at=-; n=0; p=""
+    while read -r o oa on op; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; p="$op"; }; done <<EOF
 $_WR_OWED
 EOF
     case "$at$n$5" in *[!0-9]*) rc=0; n=0 ;; *)
       g="$5"; o="$n"
       while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
       [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
-      [ "$e" -gt "$at" ] || [ "$now" -lt $(( at + g )) ] || rc=0 ;;
+      if [ "$e" -le "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
+      elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
     esac
-    keep="$keep${keep:+$nl}$k $at $n"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
+    keep="$keep${keep:+$nl}$k $at $n${p:+ $p}"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
   done
   [ "$rc" = 1 ] || keep="$stamp"
   [ "$keep" = "$_WR_OWED" ] || { _WR_OWED="$keep"; _watch_keep "$1" "$2" "$3"; }
+  [ "$rc" = 0 ] || [ -z "$ph" ] || watch_phone "$1" "$2" "watch: an act still owed" \
+    "${6:-bionic watch:$ph}; woken $(( WATCH_GAP_MAX / 60 )) min ago and taken by a turn, it is still owed: look at the session"
   return "$rc"
+}
+
+watch_phone() {  # <root> <sid> <title> <body> -> one ask, sent
+  local OWED_ROOT="$1" OWED_SID="$2"
+  bionic_need owed.sh owed_open && notify_declared || return 0
+  owed_open "watch:$2" "$3" "$4" || return 0
+  owed_send watch:
+  owed_close "watch:$2" witness
 }
 
 # watch_witness <root> <sid> <pid> -> claimed, gone, `woke <at> <owed_at> <owed;...>`, or done.
