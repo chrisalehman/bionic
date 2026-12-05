@@ -52,7 +52,9 @@
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
-#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through.
+#               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through;
+#               the tick starts as many programs on a long log as on a short one, and reads a grown log from its edge.
+#   §CEILING    the tick starts at most half its 2.6.0 programs.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
@@ -1027,6 +1029,26 @@ for door in ask reader place facts; do
   expect_eq "F2-$door a question through $door, asked again after the log grew by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, answers the new step and reads the edge and those lines alone" \
     "3|4|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" { k[$2]; if ($3 + 0 > m) m = $3 + 0 } END { for (x in k) printf "%s ", x; print m }' "$CT")"
 done
+# fails-when: a timed command starts more programs on a longer log, or reads its log whole again once it has grown.
+# Copies of a generated run, 100 rows, are built once by tools/speed.sh at two log lengths.
+SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
+sp_copy() {  # <lines> -> the copy's folder
+  [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1 || return 1
+  printf '%s' "$SPD/l$1"
+}
+sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\)$/\1 \2/p'; }
+SPS="$(sp_copy 1500)" && SPL="$(sp_copy 11700)" || no "F1 meta: the copies are built" "$(tail -2 "$SPD"/build-*.log)"
+read -r TS TSR <<< "$(sp_count "$SPS" tick)"; read -r TL TLR <<< "$(sp_count "$SPL" tick)"
+expect_regex "F1 meta: the tick's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$TS $TL"
+expect_eq "F1 tick: the same programs start on about 1,500 and about 11,700 lines" "$TS" "$TL"
+# The long copy ticked once, then grown: its next tick reads the lines added and a bound, not the log.
+FGB="$( . "$SPT"; c="$SPL/plain"; sp_restore "$c" && sp_env "$c" "$SP_BASH" hooks/session-poker.sh tick >/dev/null 2>&1
+  l="$c/proj/$SP_REC_REL/run.log"; b="$(wc -c < "$l")"
+  for i in 1 2 3 4 5 6 7 8; do RUN_LOG="$l" LOG_AT="2026-12-0${i}T00:00:00Z" bash -c '. "$1/log.sh" && log_append stop "turn=$2"' _ "$c/proj/payload/scripts/lib" "9$i" || exit; done
+  echo $(( $(wc -c < "$l") - b )); sp_snap "$c" )"
+read -r _ TGR <<< "$(sp_count "$SPL" tick)"
+expect_eq "F2 tick: grown by 8 lines ($FGB bytes), a tick reads them and at most 64 KiB more" "within" \
+  "$(awk -v r="${TGR:-x}" -v g="${FGB:-x}" 'BEGIN { print (r ~ /^[0-9]+$/ && g ~ /^[0-9]+$/ && r - g <= 65536) ? "within" : "read " r " bytes" }')"
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
@@ -1042,5 +1064,10 @@ expect_eq "U2 the list is the approval, then its use with its date" "standing: s
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
 expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
   "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
+
+section "CEILING"
+# fails-when: the tick starts more than half the programs it started at 2.6.0 (602).
+expect_eq "C1 tick: at most 301 programs start on the 100-row copy" "at most 301" \
+  "$(awk -v n="${TS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 301) ? "at most 301" : "starts=" n }')"
 
 finish
