@@ -43,7 +43,6 @@ present_log() {
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
-  # The key is each part's length and text, compared by the shell: a sum would start a program.
   [ -n "$_PRESENT_CODE" ] || { h="$(declare -f _present_fold reader_facts)" && [ -n "$h" ] || return 2
     for k in "$READER_IDENTITY" "$PRESENT_IDS" "$PRESENT_LANDING" "$_PRESENT_LAND_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
       h="$h${#k}:$k"; done; _PRESENT_CODE="${#h}:$h"; k=""; }
