@@ -97,7 +97,7 @@ Summary
 - First: rerun the timing script against a cached closure.
 
 Goal
-- "Why does current 7 take 52 s on a one-line library change, and what would under 5 s take?" (Dana Fixture, 3:19 PM)
+- "Why does current 7 take 52 s on a one-line library change, and what would under 5 s take?" ($GIT_AUTHOR_NAME, 3:19 PM)
 
 State
 - typed by hand: this line is not computed
@@ -109,7 +109,7 @@ Findings
 - Deriving once per commit saves about 22 s — unverified
 
 Decisions
-- Dana Fixture ruled "a reading, not a change" (2026-10-06 3:20 PM)
+- $GIT_AUTHOR_NAME ruled "a reading, not a change" (2026-10-06 3:20 PM)
 
 Ruled out
 
@@ -129,7 +129,6 @@ hf_world() {
   local label="$1" roster="${2:-yes}" rd
   HF_R="$(make_repo "hf-$label")"; ( cd "$HF_R" && git commit -q --allow-empty -m init )
   printf '.bionic/\n' >> "$HF_R/.git/info/exclude"
-  git -C "${HF_R:?}" config user.name "Dana Fixture"
   git -C "$HF_R" branch -f trunk HEAD
   git -C "$HF_R" commit -q --allow-empty -m "work"
   git -C "$HF_R" branch -f wave/01-fixture HEAD
@@ -167,7 +166,7 @@ hf_world() {
 
 section "§NO-RUN: with no run bound, handoff writes the document under the handoffs folder, creating the bionic folder and its ignore file; it never refuses for want of a plan"
 HF_NR="$TMPROOT/hf-norun"; mkdir -p "$HF_NR"
-( cd "$HF_NR" && git init -q . && git config user.name "Dana Fixture" && git config user.email d@example.com \
+( cd "$HF_NR" && git init -q . \
   && printf 'one\n' > a.txt && git add a.txt && git commit -qm "the first file" && printf 'two\n' >> a.txt && : > notes.txt )
 HF_NR_BR="$(git -C "$HF_NR" symbolic-ref --short HEAD)"
 HF_NR_F="$HF_NR/$HF_HOME/2026-10-06-$HF_NR_BR.md"
@@ -214,7 +213,7 @@ expect_eq "OL-1 bound: the verb exits 0 and its stdout is exactly the resume lin
 expect_eq "OL-1b …the line is the written file's last line (the read is not empty)" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 expect_eq "OL-1c …and stdout holds that one line only" "1" "$(printf '%s\n' "$OL_OUT" | grep -c . | tr -d ' ')"
 HF_OL_NR="$TMPROOT/hf-ol-norun"; mkdir -p "$HF_OL_NR"
-( cd "$HF_OL_NR" && git init -q . && git config user.name "Dana Fixture" && git config user.email d@example.com \
+( cd "$HF_OL_NR" && git init -q . \
   && printf 'one\n' > a.txt && git add a.txt && git commit -qm "the first file" )
 HF_OL_BR="$(git -C "$HF_OL_NR" symbolic-ref --short HEAD)"
 HF_OL_F="$HF_OL_NR/$HF_HOME/2026-10-06-$HF_OL_BR.md"
@@ -270,7 +269,7 @@ hf_world state
 ( cd "$HF_R" && printf 'one\n' > tracked.txt && git add tracked.txt && git commit -qm "the tracked file" \
   && printf 'two\n' >> tracked.txt && : > dirty.txt )
 mkdir -p "${HF_R}/${HF_LEDGER_REL%/*}"
-printf '# design ledger — wave-01-fixture\n\n## Δ0 — D1 ruled "1" (Dana Fixture 2026-10-05): the frame holds\n' > "$HF_R/$HF_LEDGER_REL"
+printf '# design ledger — wave-01-fixture\n\n## Δ0 — D1 ruled "1" ('"$GIT_AUTHOR_NAME"' 2026-10-05): the frame holds\n' > "$HF_R/$HF_LEDGER_REL"
 hf_shim "$HF_R" w-main-x.test.sh
 hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "T1 handoff on a bound run exits 0" "0" "$RC"
@@ -502,12 +501,12 @@ hf_world resume no
 HF_PRED="5f0e2d1c-7a6b-4c3d-9e8f-0a1b2c3d4e5f"
 HF_LEDGER="$HF_R/$HF_LEDGER_REL"
 mkdir -p "${HF_LEDGER%/*}"
-cat > "$HF_LEDGER" <<'LEDGER'
+cat > "$HF_LEDGER" <<LEDGER
 # design ledger — wave-01-fixture
 
-## Δ0 — D1 ruled "1" (Dana Fixture 2026-10-05): the frame holds
+## Δ0 — D1 ruled "1" ($GIT_AUTHOR_NAME 2026-10-05): the frame holds
 
-## Δ1 — D2 ruled "Option 2" (Dana Fixture 2026-10-06): one door
+## Δ1 — D2 ruled "Option 2" ($GIT_AUTHOR_NAME 2026-10-06): one door
 LEDGER
 hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "RS0 precondition: the document is written by the real verb while bound" "0" "$RC"

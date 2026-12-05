@@ -7,6 +7,7 @@
 #   §6  a row under a speaking TF_ROW_GUARD is recorded as a fail
 #   §9  each generic expect_* helper's failing arm fails
 #   §10 the framework's code holds no producer piped into grep -q, whose SIGPIPE reads as no match
+#   §11 a config identity or a test-identity commit left in the checkout fails
 #
 # Hermetic: each planted suite runs as a child in a mktemp'd sandbox holding a COPY of tests/lib/assert.sh.
 
@@ -224,5 +225,19 @@ expect_eq "10: no producer-into-grep -q in the framework's code" "0" \
   "$(printf '%s\n' "$F10_CODE" | grep -c -- "$F10_BANNED" | tr -d ' ')"
 expect_eq "10: …and the census can see one in code when there is one (not vacuous)" "1" \
   "$(printf 'echo "$x" %s -- "$y"\n' "$F10_BANNED" | grep -v '^[[:space:]]*#' | grep -c -- "$F10_BANNED" | tr -d ' ')"
+
+section "11: a suite leaving an identity in its checkout's config, or a commit there as the test identity, fails"
+# fails-when: finish reads git's whole config, or no commit.
+F11="$SB/id-checkout"; mkdir -p "$F11/tests/lib" && cp "$FRAMEWORK" "$REPO/tests/lib/identity.sh" "$F11/tests/lib/" && git init -q "$F11" \
+  && git -C "$F11" commit -q --allow-empty -m base
+f11() { printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection s\nok r\nR="$(cd "$(dirname "$0")/.." && pwd)"\n%s\nfinish\n' "$2" > "$F11/tests/p-$1.test.sh"
+  (cd "$F11" && bash "tests/p-$1.test.sh" 2>&1; echo "rc=$?") | grep -E '^(FAIL|rc=)' | tr '\n' '|'; }
+F11_OWN='n=own; GIT_AUTHOR_NAME=$n GIT_AUTHOR_EMAIL=$e GIT_COMMITTER_NAME=$n GIT_COMMITTER_EMAIL=$e git -C "$R" commit -q --allow-empty -m own'  # fails-when: the commit's identity is the subject
+F11_OUT="$(f11 clean :)$(f11 own "e=own@localhost; $F11_OWN")$(f11 commit 'git -C "$R" commit -q --allow-empty -m leaked')"
+F11_C="$(git -C "$F11" rev-parse --short=12 HEAD)"; F11_OUT="$F11_OUT$(f11 res "e=r@example.com; $F11_OWN")"; F11_R="$(git -C "$F11" rev-parse --short=12 HEAD)"
+F11_OUT="$F11_OUT$(f11 leak 'git -C "${R:?}" config user.name planted')"  # fails-when: the checkout's own config is the subject
+I="$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>"; F="FAIL: identity: refused — commit"
+expect_eq "11: none and an ordinary commit pass; the test identity's, a reserved address and a config write are red, named" \
+  "rc=0|rc=0|$F $F11_C is by $I, committed by $I|rc=1|$F $F11_R is by own <r@example.com>, committed by own <r@example.com>|rc=1|FAIL: the checkout's own config identity is 'user.name planted', was ''|rc=1|" "$F11_OUT"
 
 finish

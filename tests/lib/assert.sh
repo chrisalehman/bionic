@@ -43,6 +43,11 @@ case "$_TF_LIB" in
   *)  _TF_LIB="$(cd "$(dirname "$_TF_LIB")" 2>/dev/null && pwd)/$(basename "$_TF_LIB")" ;;
 esac
 
+# finish fails a suite that changes its checkout's identity config or commits there as the test identity.
+[ ! -f "${_TF_LIB%/*}/identity.sh" ] || . "${_TF_LIB%/*}/identity.sh"
+_tf_id() { git -C "${_TF_LIB%/*}" "$@" 2>/dev/null || true; }
+_TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_tf_id rev-parse -q --verify HEAD)"
+
 _TF_SECTION=""
 _TF_SECTION_KIND=""
 _TF_SECTION_ROWS=0
@@ -318,6 +323,15 @@ $_TF_EMPTY
 TF_EMPTY_SECTIONS
   fi
   suite="$(basename "${0:-suite}")"
+  name="$(_tf_id config --local --get-regexp '^user\.')"
+  if [ "$name" != "$_TF_ID_WAS" ]; then
+    TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1)); echo "FAIL: the checkout's own config identity is '${name//$'\n'/ }', was '${_TF_ID_WAS//$'\n'/ }'"
+  fi
+  name="$(_tf_id rev-parse -q --verify HEAD)"
+  if [ -n "$_TF_HEAD_WAS" ] && [ "$name" != "$_TF_HEAD_WAS" ] && declare -F identity_refused >/dev/null \
+    && ! name="$(cd "${_TF_LIB%/*}" && identity_refused "$_TF_HEAD_WAS..HEAD")"; then
+    TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1)); echo "FAIL: $name"
+  fi
   if [ "$TOTAL" -eq 0 ]; then
     TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
     echo "FAIL: suite asserted nothing: ${suite}"

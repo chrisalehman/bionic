@@ -285,7 +285,7 @@ expect_eq "9d the walk lists an incident's page at 15 named for its directory be
 call_bind_act "$R9I" "$SID" "$I9/0002-db-outage.plan.md" engage
 expect_eq "9e engagement binds the incident's page at 15 (exit 0, no refusal) and the session reads it bound-open" \
   "0||bound-open $I9/0002-db-outage.plan.md" "$BIND_ST|$BIND_WHY|$BIND_RUN"
-git -C "$R9I" -c user.name=f -c user.email=f@x.invalid -c commit.gpgsign=false commit -q --allow-empty -m seed
+git -C "$R9I" -c commit.gpgsign=false commit -q --allow-empty -m seed
 G9="$(cd "$R9I" && jq -n --arg c "git commit -m x" --arg cwd "$R9I" --arg s "$SID" '{session_id:$s, tool_input:{command:$c}, cwd:$cwd}' \
   | HOME="$R9I" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_WALL_VERBOSE=1 bash "$REPO_ROOT/hooks/bash-walls.sh" 2>&1; printf '|rc=%s' "$?")"
 expect_contains "9f a commit under the bound incident is refused (exit 2)" "|rc=2" "$G9"
@@ -343,7 +343,7 @@ expect_eq "10f one session in two roots of one repository: each root reads its o
   "0|$R10S/.bionic/docs/plans/epic-01-demo/wave-01.plan.md 0|$Q10" "$(plan_read "$R10S" "$SID") $(plan_read "$R10" "$SID")"
 
 # A writer's worktree shares the main checkout's state folder, and its agent the parent's session id.
-git -C "$R10" -c user.name=f -c user.email=f@x.invalid -c commit.gpgsign=false commit -q --allow-empty -m seed
+git -C "$R10" -c commit.gpgsign=false commit -q --allow-empty -m seed
 W10="$SANDBOX/r10-wt"; git -C "$R10" worktree add -q "$W10" -b wt/r10 2>/dev/null; ln -s "$R10/.bionic" "$W10/.bionic"
 expect_true "10g the worktree is a linked tree of the repository (non-vacuity)" test -f "$W10/.git"
 expect_eq "…and from it the session reads the record the main checkout's binding wrote" "0|$Q10" "$(plan_read "$W10" "$SID")"

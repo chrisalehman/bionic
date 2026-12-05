@@ -82,13 +82,13 @@ m32_home() {  # <step> <rigor, or - for none> <eval type> <evidence review: pass
   case "$4" in
     pass|fail) printf 'run/v1|ev=proof|kind=review|head=%s|question=evidence|result=%s|scope=piece|reader=w-read|evidence=record/generic-evidence.md|at=2026-10-04T01:00:03Z\n' "$EG_HEAD" "$4" >> "$(plan_fixture_log "$P32")" ;;
   esac
-  [ "$4" = pass ] || printf 'run/v1|ev=waiver|question=evidence|head=%s|by=Dana|said=ship it|at=2026-10-04T01:00:04Z\n' "$EG_HEAD" >> "$(plan_fixture_log "$P32")"
+  [ "$4" = pass ] || printf 'run/v1|ev=waiver|question=evidence|head=%s|by='"$GIT_AUTHOR_NAME"'|said=ship it|at=2026-10-04T01:00:04Z\n' "$EG_HEAD" >> "$(plan_fixture_log "$P32")"
   [ "$1" != 8 ] || printf 'run/v1|ev=step|n=8|cleanup=n/a|at=2026-10-04T01:00:05Z\n' >> "$(plan_fixture_log "$P32")"
   printf 'run/v1|ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md|at=2026-10-04T01:00:09Z\n' >> "$(plan_fixture_log "$P32")"
   shift 4; [ "$#" -eq 0 ] || printf '%s\n' "$@" >> "$(plan_fixture_log "$P32")"
   seal_fixture "$P32"
 }
-m32_ap='run/v1|ev=approval|key=AC-1.1|by=Dana Fixture|said=I watched it hold|at=2026-10-04T01:00:10Z'
+m32_ap='run/v1|ev=approval|key=AC-1.1|by='"$GIT_AUTHOR_NAME"'|said=I watched it hold|at=2026-10-04T01:00:10Z'
 m32_home 6 double hermetic none
 expect_block "m32-6v double rigor at 6, the evidence question waived with no review: the criterion owes the auditor's verdict" "$M32_H" 'git commit -m "x"' "get the auditor's verdict"
 m32_home 6 double hermetic fail
@@ -216,8 +216,8 @@ OD_SID="6e7f8091-2a3b-4c4d-9e0f-1a2b3c4d5e6f"; OD_LIB="${BIONIC_HOOKS_DIR}/../pa
 OD_ROOT="$(mktemp -d)"; cleanup_dirs+=("$OD_ROOT"); OD="$(cd "$OD_ROOT" && pwd -P)/repo"
 OD_RL="record/wave-01-fixture"; OD_REC="$OD/.bionic/docs/$OD_RL"; OD_PLAN="$OD/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 mkdir -p "$OD/.bionic/tmp" "$OD_REC" "${OD_PLAN%/*}" "$OD/.bionic/docs/specs/epic-99-fixture" "$OD/tests" "$OD/lib"
-od_git() { git -C "$OD" -c user.email=dana@fixture.test "$@"; }
-od_git init -q; od_git config user.name "Dana Fixture"; od_git checkout -q -b wave/01-fixture
+od_git() { git -C "$OD" "$@"; }
+od_git init -q; od_git checkout -q -b wave/01-fixture
 printf '.bionic/\n' > "$OD/.gitignore"; printf 'one\n' > "$OD/lib/b.sh"; : > "$OD/tests/red"
 printf 'true\n' > "$OD/tests/a.test.sh"; printf 'true\n' > "$OD/tests/b.test.sh"
 cat > "$OD/tests/run.sh" <<'OD_RUN'
@@ -423,7 +423,7 @@ expect_contains "HL-5 precondition: a hand landing recording none is judged by t
 expect_eq "HL-5b AC-2.2 a hand landing and a queue landing of the same row at the same commit print the same judge line" "$HL_HAND" "$HL_QUEUE"
 expect_absent "HL-5c AC-2.1 …and the queue's line does not name none as a suite" "none has no run recorded at it" "$HL_QUEUE"
 hl_s8() {  # the plan at current 8, approved at the working head, every row but integrate landed, T9's landing in the record
-  od_plan 8 "run/v1|ev=approval|key=release|by=Dana Fixture|head=$OD_M3|said=Ship it.|at=2026-10-12T14:00:00Z"$'\n'"$OD_FL" \
+  od_plan 8 "run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$OD_M3|said=Ship it.|at=2026-10-12T14:00:00Z"$'\n'"$OD_FL" \
     "$(od_rows landed landed landed)"
   od_poke current 8 --check
 }
@@ -446,7 +446,7 @@ od_reads() {  # the five readings a double wave plan is dealt, at A
     printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=%s|reader=w-read|result=pass|scope=whole|at=2026-10-12T13:00:00Z\n' "$OD_A" "$OD_RL/$q-whole.md" "$q"
   done
 }
-od_appr() { printf 'run/v1|ev=approval|key=release|by=Dana Fixture|head=%s|said=Ship it.|at=2026-10-12T14:00:00Z' "$1"; }
+od_appr() { printf 'run/v1|ev=approval|key=release|by='"$GIT_AUTHOR_NAME"'|head=%s|said=Ship it.|at=2026-10-12T14:00:00Z' "$1"; }
 od_s8() {  # <approval line> -> the plan at current: ${OD_S:-8}, every row but integrate landed
   od_plan "${OD_S:-8}" "${1:+$1$'\n'}$OD_FL"$'\n'"$(od_reads)" "$(od_rows landed landed landed)"$'\n'"$(od_row T6 5 build 'the fix' implementor lib/b.sh landed 'approval:plan')"$'\n'
 }
@@ -483,7 +483,7 @@ od_git reset -q --hard "$OD_A"
 od_s8 "$(od_appr "$OD_C")"
 od_poke current 8 --check
 expect_eq "AH-2 AC-7.2 approved head C, the working head A: current 8 --check refuses (exit 0: would refuse)" "0:refuse" "$(ck_said "$OD_RC" "$OD_OUT")"
-od_s8 'run/v1|ev=approval|key=release|by=Dana Fixture|said=Ship it.|at=2026-10-12T14:00:00Z'$'\n'"$(od_mu "$OD_A")"
+od_s8 'run/v1|ev=approval|key=release|by='"$GIT_AUTHOR_NAME"'|said=Ship it.|at=2026-10-12T14:00:00Z'$'\n'"$(od_mu "$OD_A")"
 od_poke current 8 --check
 expect_eq "AH-3 an approval line that names no head: refused (exit 0: would refuse), saying so" "0:refuse|yes" \
   "$(ck_said "$OD_RC" "$OD_OUT")|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -q "names no head" && echo yes || echo no)"

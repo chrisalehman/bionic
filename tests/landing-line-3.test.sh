@@ -374,7 +374,7 @@ section "§GROWTH: each landing names the rows planned and added against the for
 GR_RUN() { bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO/payload/scripts/lib" "$1"; }
 gr_plan() {  # <label> <keep the approved text: 1|0> <T5's born reason or empty> -> a plan of T1-T4 approved, T5 and T6 added after
   local r="$WORLD_ROOT/growth-$1" p row='| T%s | 4 | build | REQ-1: row %s. A sentence. | implementor | — | — | 30 | REQ-1 | %s.sh | — | — | pending |' log
-  mkdir -p "$r" && git -C "$r" init -q && git -C "$r" -c user.name=w -c user.email=w@x commit -q --allow-empty -m init
+  mkdir -p "$r" && git -C "$r" init -q && git -C "$r" commit -q --allow-empty -m init
   p="$(plan_fixture "$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
     "$(printf "$row" 1 1 a)" "$(printf "$row" 2 2 b)" "$(printf "$row" 3 3 c)" "$(printf "$row" 4 4 d)")"
   awk '{ print } /^rigor: / { print "fix-cap: 5" }' "$p" > "$p.n" && mv "$p.n" "$p"
@@ -408,9 +408,9 @@ section "§WORLD: a world that lies inside a checkout ends the suite that source
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
 git -C "$WL_CO" init -q && printf 'a\n' > "$WL_CO/f" && git -C "$WL_CO" add f \
-  && git -C "$WL_CO" -c user.name=w -c user.email=w@x commit -qm base && printf 'b\n' > "$WL_CO/f"
+  && git -C "$WL_CO" commit -qm base && printf 'b\n' > "$WL_CO/f"
 WL_HEAD="$(git -C "$WL_CO" rev-parse HEAD 2>/dev/null)"
-WL_OUT="$(cd "$WL_CO" && TMPDIR="$WL_CO/tmp" bash -c '. "$1"; git -C "${WL_NONE:-}" -c user.name=w -c user.email=w@x commit -qam leaked; echo went-on' \
+WL_OUT="$(cd "$WL_CO" && TMPDIR="$WL_CO/tmp" bash -c '. "$1"; git -C "${WL_NONE:-}" commit -qam leaked; echo went-on' \
   _ "$REPO/tests/lib/world.sh" 2>&1)"; WL_RC=$?
 expect_eq "WORLD-1 the suite ends at the refusal: its line, a failing exit, nothing after it run, the checkout's head unmoved" \
   "1|1|0|$WL_HEAD" "$(grep -c 'lies inside a git checkout' <<< "$WL_OUT")|$WL_RC|$(grep -c went-on <<< "$WL_OUT")|$(git -C "$WL_CO" rev-parse HEAD 2>/dev/null)"

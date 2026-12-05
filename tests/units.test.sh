@@ -500,7 +500,7 @@ section "§JUDGE — covered at the last green whole run's head; past it each co
 PROOF_LIB="$REPO_ROOT/payload/scripts/lib/proof.sh"
 LINE_LIB="$REPO_ROOT/payload/scripts/lib/line.sh"
 JR="$SANDBOX/judge-repo"
-git init -q "$JR" && git -C "${JR:?}" config user.email t@example.com && git -C "${JR:?}" config user.name t
+git init -q "$JR"
 printf 'a\n' > "$JR/a.sh"; git -C "$JR" add a.sh; git -C "$JR" commit -qm H
 JH="$(git -C "$JR" rev-parse HEAD)"
 printf 'b\n' > "$JR/b.sh"; git -C "$JR" add b.sh; git -C "$JR" commit -qm H1
@@ -525,7 +525,7 @@ expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\
 expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
 
 RR="$SANDBOX/release-repo"
-git init -q "$RR" && git -C "${RR:?}" config user.email t@example.com && git -C "${RR:?}" config user.name t
+git init -q "$RR"
 printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
 mkdir -p "$RR/payload/.claude-plugin" "$RR/payload/commands" "$RR/payload/integrity" "$RR/tests" "$RR/docs/adrs"
 for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.md payload/integrity/rendered.sha256 \
@@ -552,8 +552,8 @@ SEC_SID="5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
 SEC_ROOT="$SANDBOX/second"; mkdir -p "$SEC_ROOT"; SEC="$SEC_ROOT/repo"
 SEC_PLAN="$SEC/.bionic/docs/plans/epic-99-fixture/wave-01-second.plan.md"; SEC_REL="record/wave-01-second"
 mkdir -p "$SEC/.bionic/tmp" "${SEC_PLAN%/*}" "$SEC/.bionic/docs/$SEC_REL"
-sec_git() { git -C "$SEC" -c user.email=dana@fixture.test "$@"; }
-sec_git init -q; sec_git config user.name "Dana Fixture"; sec_git checkout -q -b wave/01-second
+sec_git() { git -C "$SEC" "$@"; }
+sec_git init -q; sec_git checkout -q -b wave/01-second
 printf '.bionic/\n' > "$SEC/.gitignore"; printf 'one\n' > "$SEC/a.sh"
 printf 'regression-command: touch %s/ran\n' "$SEC_ROOT" > "$SEC/.bionic/config.yaml"
 sec_git add -A; sec_git commit -qm base; SEC_H="$(sec_git rev-parse HEAD)"
@@ -639,7 +639,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
 db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
   local r="$DB_ROOT/$1"
   rm -rf "$r"; mkdir -p "$r/.bionic/tmp"
-  git -C "$r" init -q; git -C "$r" -c user.email=dana@fixture.test -c user.name="Dana Fixture" commit -q --allow-empty -m init
+  git -C "$r" init -q; git -C "$r" commit -q --allow-empty -m init
   : > "$r/.bionic/tmp/engaged-$DB_SID.state"
   printf '%s' "$r"
 }

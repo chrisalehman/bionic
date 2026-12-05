@@ -11,8 +11,7 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
-#   IDENTITY  a test file (tests/*.sh) that writes a git identity through `git -C "$VAR"` with a path that does not refuse empty
-#             (`${VAR:?}`): git reads an empty -C as the current directory, so the write lands in the running tree's shared config
+#   IDENTITY  a test giving git an identity outside a case marked as its subject, or a file spelling tests/lib/identity.sh's
 #   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer; `# clock-wait: <why>` passes
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
 #             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
@@ -693,22 +692,20 @@ lint_comment() {
   )
 }
 
-# A fixture identity write names its repository path with `:?`, so a run with the path unset ends before git runs. An unguarded write
-# through an empty path is a write into the config of the tree the run stands in, which linked trees share.
+# A config write can land in the running tree's shared config. A marked case writes through ${VAR:?}.
 # called by a built name: lint_main runs "lint_$c"
 lint_identity() {
-  local p
+  local p h="${BASH_SOURCE[0]%/*}/identity.sh"
+  [ -f "$h" ] || { echo "lint.sh: no identity at $h" >&2; return 2; }
   while IFS= read -r p; do
-    case "$p" in (tests/*.sh) ;; (*) continue ;; esac
+    case "$p" in (*.md|tests/lib/identity.sh|tests/reader-exam/samples/*) continue ;; esac
     [ -f "$1/$p" ] || continue
-    LC_ALL=C awk -v F="$p" '
-      /^[ \t]*#/ { next }
-      { s = $0
-        while (match(s, /git -C "\$\{?[A-Za-z_][^"]*" +config +(--[a-z-]+ +)?user\.(name|email)/)) {
-          w = substr(s, RSTART, RLENGTH)
-          if (index(w, ":?") == 0) { print "IDENTITY " F ":" NR " a fixture writes a git identity through a path that does not refuse empty: use ${VAR:?}"; break }
-          s = substr(s, RSTART + RLENGTH)
-        } }' "$1/$p"
+    LC_ALL=C awk -v F="$p" -v H="$h" '
+      BEGIN { while ((getline l < H) > 0) if (sub(/^BIONIC_TEST_(NAME|EMAIL)=/, "", l)) I[l] }
+      { for (k in I) if (index($0, k)) { print "IDENTITY " F ":" NR " spells the test identity"; next } }
+      F !~ /^tests\/.*\.sh$/ || /^[ \t]*#/ { next }
+      /config( +--[a-z]+)* +user\.(name|email)[ \t]+[^ \t)|;&<>#2]|-c +user\.(name|email)=|GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=([^"$]|"[^$])/ \
+        && (!index($0, "# fails-when:") || /config( +--[a-z]+)* +user\./ && !index($0, ":?}")) { print "IDENTITY " F ":" NR " gives git an identity" }' "$1/$p"
   done < "$2"
 }
 

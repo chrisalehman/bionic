@@ -1032,7 +1032,7 @@ set -uo pipefail
 R="$(cd "$(dirname "$0")/.." && pwd -P)/repo"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git init -q "$R" && mkdir "$R/w" && for i in $(seq 1 300); do echo "$i" > "$R/w/f$i"; done
-git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" -c user.name=gq -c user.email=gq@example.invalid \
+git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" \
   -c commit.gpgsign=false commit -qm gq
 L="$(git -C "$R" count-objects -v | sed -n 's/^count: //p')"
 T="$(awk '/"event":"start"/ && /"argv":\["git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["git","maintenance"/ { m++ }

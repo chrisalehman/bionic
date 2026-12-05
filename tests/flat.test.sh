@@ -287,8 +287,8 @@ for c in "resume 1 5" "sitrep 0 9"; do
 done
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
 RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
-rbc() { git -C "$RBR/r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1"; }
-rbc a; git -C "$RBR/r" tag v1; rbc b; git -C "$RBR/r" -c user.name=t -c user.email=t@t tag -a v2 -m v2; rbc c
+rbc() { git -C "$RBR/r" commit -q --allow-empty -m "$1"; }
+rbc a; git -C "$RBR/r" tag v1; rbc b; git -C "$RBR/r" tag -a v2 -m v2; rbc c
 git -C "$RBR/r" tag v3; git -C "$RBR/r" checkout -q -b side; rbc d; git -C "$RBR/r" tag v9; git -C "$RBR/r" checkout -q main
 printf -- '---\nintegration-branch: main\n---\n# w\n' > "$RBR/r/docs/plans/x/w.plan.md"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\ncase "$*" in *ahead-behind*) [ -z "${RB_OLD:-}" ] || exit 128 ;; esac\nexec "%s" "$@"\n' \

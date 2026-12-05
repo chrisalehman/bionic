@@ -28,7 +28,6 @@ section "§CHECK: current <N> --check runs what current <N> runs before it write
 CK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 CK_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 RCK="$(make_repo check)"
-git -C "${RCK:?}" config user.email t@example.com; git -C "${RCK:?}" config user.name "Dana Fixture"
 printf '.bionic\n' > "$RCK/.gitignore"
 mkdir -p "$RCK/tests" "$RCK/lib" "$RCK/.bionic/docs/plans" "$RCK/.bionic/docs/record/w35"
 printf '#!/bin/bash\n[ -s "$(dirname "$0")/../lib/x.sh" ]\n' > "$RCK/tests/a.test.sh"; printf '#!/bin/bash\nexit 0\n' > "$RCK/tests/b.test.sh"
@@ -182,7 +181,7 @@ rw_table() {
     print ""; skip = 1; next } skip && /^## / { skip = 0 } !skip' "$PW" > "$PW.t" && mv "$PW.t" "$PW"
 }
 rw_table 30
-printf '# design ledger\n\n## Δ0 — D1 ruled "1" (Dana Fixture 2026-10-05): the frame holds\n' > "$RW_L"
+printf '# design ledger\n\n## Δ0 — D1 ruled "1" ('"$GIT_AUTHOR_NAME"' 2026-10-05): the frame holds\n' > "$RW_L"
 RW_T="$CLAUDE_CONFIG_DIR/projects/$(cd "$RW" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${RW_T%/*}" "$RW/.bionic/tmp"; : > "$RW/.bionic/tmp/loaded-$SID.state"
 jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"carry on"}}' > "$RW_T"
 rw_rule() { poke "$RW" decisions rule D3 --own "$1"; }
@@ -619,7 +618,7 @@ awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 2" }' "$PEX" > "$PEX.
 for ex_r in "$EX_OWN structure w-rev" "$EX_CARRIED adversarial w-adv"; do set -- $ex_r
   sp_fact "$PEX" "proved: kind=review head=$EX_H at=2026-10-20T00:00:00Z evidence=$1 question=$2 reader=$3 result=fail scope=piece"; done
 for ex_i in 1 2 3; do
-  printf 'run/v1|ev=finding|ref=%s#%s|to=fix|by=Dana|words=fix it in this wave|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$EX_OWN" "$ex_i"
+  printf 'run/v1|ev=finding|ref=%s#%s|to=fix|by='"$GIT_AUTHOR_NAME"'|words=fix it in this wave|why=the user ruled it|at=2026-10-20T01:00:00Z\n' "$EX_OWN" "$ex_i"
 done >> "$(plan_fixture_log "$PEX")"
 seal_fixture "$PEX" "$(plan_fixture_log "$PEX")"
 ex_add() {
@@ -674,12 +673,12 @@ expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
 rg_ruled() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$REX" task-add "$1" --born 'review S2 on' --ruled "$2"; }
 rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
-RG_W='yes, fix shared.sh a fourth time'; git -C "${REX:?}" config user.name "Dana Fixture"
+RG_W='yes, fix shared.sh a fourth time'
 rg_ruled T25 "$RG_W"
 expect_eq "RG-3 a ruling on words the person never typed is refused (exit 1), nothing born" "1|0" "$RC|$(rg_born T25)"
 said_as typed "$REX" "$RG_W"; rg_ruled T25 "$RG_W"
 expect_eq "RG-4 after the refusal, the typed words rule the fourth fix: born (exit 0)" "0|1" "$RC|$(rg_born T25)"
-expect_contains "RG-4b …its born event carries who ruled and the words" "|by=Dana Fixture|ruled=$RG_W|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
+expect_contains "RG-4b …its born event carries who ruled and the words" "|by=$GIT_AUTHOR_NAME|ruled=$RG_W|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
 ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
 /usr/bin/grep -v 'ev=unborn|row=T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26 "$RG_W"
 expect_eq "RG-5 a ruling with no refusal of the row on record is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
@@ -689,7 +688,7 @@ section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the w
 # fails-when: an approval's only giver is the orchestrator's editor; it is given twice; the words differ; a step's is refused;
 # one is taken on words no prompt the person typed holds, or on a prompt a program sent (said_as sdk).
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init ); git -C "${RAB:?}" config user.name "Dana Fixture"
+RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init )
 PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_k() { log_untag < "$RAB/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
@@ -699,8 +698,8 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved, go ahead'; AU=
 said_as sdk "$RAB" 'approved, go ahead'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved, go ahead'; AU="$AU|$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'stand in no prompt the user typed')"
 expect_eq "AU-1 approve plan on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0|yes" "$AU"
 said_as typed "$RAB" 'approved, go ahead'; AB_BEFORE="$(cat "$PAB")"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved, go ahead'
-expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by Dana Fixture')"
-expect_regex "AB-1b …the git user, the reply verbatim, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by=Dana Fixture\|said=approved, go ahead\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
+expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by '"$GIT_AUTHOR_NAME"'')"
+expect_regex "AB-1b …the git user, the reply verbatim, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved, go ahead\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
 ab_at 3; AB_BEFORE="$(cat "$PAB")"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'
 expect_eq "AB-3 a second approve plan is refused (exit 1) as recorded once, the plan unchanged and nothing appended" "1|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
 OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" bash -c '. "$1" && owed_open approve:step1 t q' _ "${S46_LIB%/*}/owed.sh"
@@ -709,9 +708,9 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes, step1 as shown'; A
 for k in step0 step1 step2; do said_as typed "$RAB" "yes, $k as shown"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve "$k" "yes, $k as shown"; AS="$AS|$RC"; done
 expect_eq "AS-1 approve refuses a placeholder for step2 and step1 on words no prompt holds, appending nothing, then takes step0, step1 and step2 once typed" "1|0|1|0|0|0|0" "$AS"
 AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user and the reply verbatim, step1's ask closed at its instant" \
-  "run/v1|ev=approval|key=step1|by=Dana Fixture|said=yes, step1 as shown|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
+  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=yes, step1 as shown|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes again'; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
-RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture ); git -C "${RAB:?}" config user.name "Dana Fixture"
+RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 said_as typed "$RAB" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
@@ -730,7 +729,6 @@ pa_tip() { git -C "$RPA" rev-parse --verify -q "refs/heads/$1"; }
 pa_ev() { find "$RPA/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 pa_has() { /usr/bin/grep -c "^$2" "$1/CHANGELOG.md" 2>/dev/null | tr -d ' '; }
 RPA="$(make_repo parts)"; RPA="$(cd "$RPA" && pwd -P)"
-git -C "${RPA:?}" config user.email t@example.com; git -C "${RPA:?}" config user.name "Dana Fixture"
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n' "$PA_V" > "$RPA/CHANGELOG.md"
 ( cd "$RPA" && git add CHANGELOG.md && git commit -qm "the entry" && git branch -M main && git checkout -qb wave/01-fixture ) >/dev/null 2>&1
 PPA="$(s34_plan "$RPA" 4)"; PA_LOG="$(plan_fixture_log "$PPA")"
@@ -740,9 +738,9 @@ awk -v v="$PA_V" 'NR == 1 { print; print "release: " v; next }
                print "| T4 | 8 | integrate | the pull request. The run reaches main. | — | 10 | REQ-1 | — | — |" }' \
   "$PPA" > "$PPA.n" && mv "$PPA.n" "$PPA"
 PA_H="$(pa_tip wave/01-fixture)"
-defer_finding() { printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by=Dana Fixture|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$1"; }
+defer_finding() { printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$1"; }
 defer_finding "$PA_S1" >> "$PA_LOG"
-sp_fact "$PPA" "$(pa_lib proof_waiver_line adversarial "$PA_H" 'Dana Fixture' 2026-10-25T10:00:00Z 'go on')"
+sp_fact "$PPA" "$(pa_lib proof_waiver_line adversarial "$PA_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
 git -C "$RPA" worktree add -q -b wt/01-T3 "$TMPROOT/parts-T3" wave/01-fixture >/dev/null 2>&1
 PA_WT="$(cd "$TMPROOT/parts-T3" && pwd -P)"
 expect_eq "PA-0 precondition: the plan's working branch is wave/01-fixture, the sentence is stated, the waiver is a line of its own, the row's tree is on wt/01-T3 at the working branch's head" \
@@ -752,7 +750,7 @@ expect_eq "PA-0 precondition: the plan's working branch is wave/01-fixture, the 
 poke "$PA_WT" known-limits-part T3
 PA_T1="$(pa_tip wt/01-T3)"
 expect_eq "PA-1 known-limits-part run from the row's tree commits on the tree's branch: exit 0, the checkout's own author, on the tree's head, the message as before" \
-  "0|Dana Fixture <t@example.com>|$PA_H|line: the $PA_V entry's Known limits, rendered from the plan's deferrals" \
+  "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$PA_H|line: the $PA_V entry's Known limits, rendered from the plan's deferrals" \
   "$RC|$(git -C "$RPA" log -1 --format='%an <%ae>|%P|%s' "$PA_T1" 2>/dev/null)"
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
 expect_eq "PA-1b …rendered into the tree: its HEAD is the commit, its CHANGELOG.md holds the sentence and is clean" \
@@ -765,7 +763,7 @@ expect_contains "PA-3 the part line names the commit, the tree's branch and the 
 poke "$PA_WT" reviews-part T4
 PA_T2="$(pa_tip wt/01-T3)"
 expect_eq "PA-4 reviews-part run from the row's tree commits on the tree's branch: exit 0, the checkout's own author, on the tree's head, the message as before" \
-  "0|Dana Fixture <t@example.com>|$PA_T1|line: the $PA_V entry's reviews, rendered from the plan before the pull request" \
+  "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$PA_T1|line: the $PA_V entry's reviews, rendered from the plan before the pull request" \
   "$RC|$(git -C "$RPA" log -1 --format='%an <%ae>|%P|%s' "$PA_T2" 2>/dev/null)"
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
 expect_eq "PA-4b …rendered into the tree: its HEAD is the commit and its CHANGELOG.md holds the part" \
@@ -777,7 +775,7 @@ expect_contains "PA-6 the part line names the commit, the tree's branch and the 
 poke "$RPA" known-limits-part T3
 PA_T3="$(pa_tip wave/01-fixture)"
 expect_eq "PA-7 run from the checkout holding the working branch, known-limits-part moves that branch: exit 0, a commit on its old head" \
-  "0|Dana Fixture <t@example.com>|$PA_H" "$RC|$(git -C "$RPA" log -1 --format='%an <%ae>|%P' "$PA_T3" 2>/dev/null)"
+  "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$PA_H" "$RC|$(git -C "$RPA" log -1 --format='%an <%ae>|%P' "$PA_T3" 2>/dev/null)"
 expect_eq "PA-7b …by a fast-forward of that checkout, which holds the sentence; the row's branch is untouched" \
   "$PA_T3|1|$PA_T2" "$(git -C "$RPA" rev-parse HEAD)|$(pa_has "$RPA" "- $PA_S1")|$(pa_tip wt/01-T3)"
 expect_contains "PA-8 …and its part line names the working branch and its checkout" \
@@ -796,7 +794,7 @@ section "§START: start <id> records the birth, renders the brief and makes the 
 # fails-when: after start the log lacks the row's birth, or its brief or its tree is missing; the owed line names more
 # than one entry, or asks for the entries after it to be made again.
 SR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
-RSR="$(make_repo start)"; git -C "${RSR:?}" config user.email t@example.com; git -C "${RSR:?}" config user.name "Dana Fixture"
+RSR="$(make_repo start)"
 ( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |")"
@@ -854,7 +852,6 @@ lf_tip() { git -C "$RLF" rev-parse --verify -q "refs/heads/$1"; }
 lf_has() { git -C "$RLF" show "$(lf_tip "$1"):CHANGELOG.md" 2>/dev/null | /usr/bin/grep -c "^- $2"; }
 lf_ev() { find "$RLF/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 RLF="$(make_repo limitsfirst)"; RLF="$(cd "$RLF" && pwd -P)"
-git -C "${RLF:?}" config user.email t@example.com; git -C "${RLF:?}" config user.name "Dana Fixture"
 printf '# Changelog\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' > "$RLF/CHANGELOG.md"
 ( cd "$RLF" && git add CHANGELOG.md && git commit -qm "the older entry" && git branch -M main && git checkout -qb wave/01-fixture ) >/dev/null 2>&1
 PLF="$(s34_plan "$RLF" 4)"; LF_LOG="$(plan_fixture_log "$PLF")"
@@ -874,7 +871,7 @@ LF_R="$(lf_tip wt/01-T3)"
 defer_finding "$LF_S1" >> "$LF_LOG"
 printf 'run/v1|ev=dispatch|row=T3|name=implementor|at=2026-10-25T09:10:00Z\nrun/v1|ev=tree|row=T3|path=%s|branch=wt/01-T3|base=%s|at=2026-10-25T09:11:00Z\n' "$LF_WT" "$LF_H" >> "$LF_LOG"
 seal_fixture "$PLF" "$LF_LOG"
-sp_fact "$PLF" "$(pa_lib proof_waiver_line adversarial "$LF_H" 'Dana Fixture' 2026-10-25T10:00:00Z 'go on')"
+sp_fact "$PLF" "$(pa_lib proof_waiver_line adversarial "$LF_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
 expect_eq "LF-0 precondition: the working branch holds no entry (0 matches), the row's branch holds it (1), the sentence is stated (1), the row has a tree of its own (1)" \
   "0|1|1|1" \
   "$(git -C "$RLF" show "$LF_H:CHANGELOG.md" | /usr/bin/grep -c "^## $LF_V ")|$(git -C "$LF_WT" show "$LF_R:CHANGELOG.md" | /usr/bin/grep -c "^## $LF_V ")|$(/usr/bin/grep -c '|ev=finding|.*|to=defer|.*|stated=' "$LF_LOG" | tr -d ' ')|$(/usr/bin/grep -c "|ev=tree|row=T3|path=$LF_WT|branch=wt/01-T3|" "$LF_LOG" | tr -d ' ')"
@@ -913,7 +910,7 @@ expect_contains "LF-4b …and its part line names the working branch and the che
 
 section "§STANDING: instruct '<words>' records a standing instruction in the person's typed words as one event of the run (REQ-6 AC-6.1)"
 # fails-when: the verb writes its event without the check of typed words, or writes none, or numbers a second one I1.
-RST="$(make_repo standing)"; s34_plan "$RST" 4 >/dev/null; git -C "${RST:?}" config user.name "Dana Fixture"
+RST="$(make_repo standing)"; s34_plan "$RST" 4 >/dev/null
 ST_LOG="$RST/.bionic/docs/record/wave-01-fixture/run.log"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
 said_as typed "$RST" 'push as the named account only' 'keep each reply under ten lines'
@@ -929,7 +926,7 @@ expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b).
-SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; git -C "$SAR" config user.name "Dana Fixture"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
+SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2 | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
@@ -942,7 +939,7 @@ sa_ap 1 'words nobody typed at all'
 expect_eq "SA1b words typed before it or never record nothing" "1|1|1|0" "$SA_B|$RC|$(sa_n '|ev=approval|key=standing')"
 sa_ok 1 'Yes, let the deploy rows through.'
 expect_eq "SA1c the reply after it records it" "0|1|standing.1 approval:deploy-*;" \
-  "$RC|$(sa_n '|key=standing.1|by=Dana Fixture|scope=approval:deploy-\*|said=Yes')|$(sa_reg "$SAP")"
+  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=Yes')|$(sa_reg "$SAP")"
 for SA in 'release|the release' 'step2|a step' 'merge|a merge' 'push|a push' 'tag|a tag' 'rewrite|a rewrite' 'judge|the judge' 'st*|a step'; do
   sa_put give "approval:${SA%%|*}"
   expect_eq "SA4 ${SA%%|*} is refused" "1|1|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "${SA#*|}")|$(sa_n 'approve:standing.2|')"
@@ -950,7 +947,7 @@ done
 sa_put give 'budget:tests'; sa_ok 2 'Tests may run over, go on.'; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
 sa_ok 1 'Lift it, ask me each time.'
 expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-*;standing.2 budget:tests;|0|1|standing.2 budget:tests;" \
-  "$SA_L|$RC|$(sa_n '|key=standing.1|by=Dana Fixture|lifted=1|')|$(sa_reg "$SAP")"
+  "$SA_L|$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SAR" "$SAP" "$SID"
 printf 'run/v1|ev=abandon|at=2026-12-01T00:00:00Z\n' >> "$SAL"; SAB="${SAP%/*}/wave-02-fixture.plan.md"; sed 's/wave-01/wave-02/g' "$SAP" > "$SAB"
 mkdir -p "${SAL%/*/*}/wave-02-fixture"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "${SAL%/*/*}/wave-02-fixture/run.log"

@@ -399,7 +399,7 @@ section "STAMP — stamp/v1 in the tree's own git dir: head and dirty before, rc
 
 mkrepo() {
   git init -q "$1"
-  git -C "$1" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m init
+  git -C "$1" commit -q --allow-empty -m init
 }
 stamps_of() {
   printf '%s/bionic-stamps' "$(git -C "$1" rev-parse --absolute-git-dir)"

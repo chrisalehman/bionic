@@ -40,6 +40,7 @@
 #            The count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose
 #            tests are 500 characters over the release's count and whose workshop is 300 over it is refused on both
 #            lines, and admitted once the approved plan's rows state those nets.
+#   §IDENTITY a config identity is refused.
 #   §OVERRUN a plan whose tests' rule is 3000: a piece 4000 over the tests' amount is refused, the branch unmoved, with
 #            one ask `budget:tests` naming budget, number and rule, and a second refusal opens none; cut to 2000 over,
 #            it lands and the log gains one overrun line numbering it, and no ask more.
@@ -536,8 +537,7 @@ dl_check "$DD" "$DD_H0" "$(dl_head "$DD")" door-release
 expect_eq "(k2) CONTROL with one call added it passes (exit 0)" "0" "$DOOR_RC"
 expect_contains "(k2b) CONTROL …saying none is added" "dead-tests: none added since ${DD_H0:0:12}" "$DOOR_OUT"
 
-DQ="$WORLD_ROOT/kinds-count"; mkdir -p "$DQ/tests" "$DQ/tools" "$DQ/payload" && git -C "$DQ" init -q \
-  && git -C "${DQ:?}" config user.name k && git -C "${DQ:?}" config user.email k@example.invalid
+DQ="$WORLD_ROOT/kinds-count"; mkdir -p "$DQ/tests" "$DQ/tools" "$DQ/payload" && git -C "$DQ" init -q
 printf 'echo proof\n' > "$DQ/tests/a.sh"; printf 'echo workshop\n' > "$DQ/tools/a.sh"; printf 'echo product # said\n' > "$DQ/payload/a.sh"
 dl_commit "$DQ" "one shell file of each kind"
 expect_eq "(k3) --count: the tests, the code, its executable and comment characters, then the workshop, each file in its field" \
@@ -574,6 +574,14 @@ expect_contains "(sr2) a statement added after the approval was kept is refused"
 dl_keep "$DS"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr3) CONTROL stated, it holds; tick at half is no raise" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
+
+section "§IDENTITY: an identity in the project's own config is refused"
+read -r DI DI_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/identity")
+EOF
+_door_inside "$DI" && git -C "${DI:?}" config user.name planted  # fails-when: the project's own config is the subject
+dl_check "$DI" "$DI_H0" "$DI_H0" door-release
+expect_eq "(id1) user.name there is refused by name (exit 1); k2 passes with none" "1|1" "$DOOR_RC|$(grep -c "^release-check: the project's own git config holds user.name planted$" <<< "$DOOR_OUT")"
 
 section "§OVERRUN: past the tests' rule a landing is refused with one ask, never two; inside it, it lands with one overrun line"
 

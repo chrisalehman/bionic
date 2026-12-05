@@ -32,7 +32,7 @@ mkdir -p "$P/hooks" "$P/.bionic/tmp" "$P/.bionic/docs/plans/epic-99" "$P/.bionic
          "$P/.bionic/docs/record/$PLAN_BASE" "$OUT/sub" "$SANDBOX/proj-scratch"
 git -C "$P" init -q 2>/dev/null
 git -C "$P" checkout -q -b "$BRANCH" 2>/dev/null
-git -C "$P" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
+git -C "$P" commit -q --allow-empty -m init 2>/dev/null
 # The asker's tree is a real linked worktree: a recorded tree counts only when git lists it.
 git -C "$P" worktree add -q -b wt/w99-T1 "$TREE" 2>/dev/null
 mkdir -p "$TREE/a/sub" "$TREE/sub"

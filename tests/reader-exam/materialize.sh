@@ -72,7 +72,7 @@ main() {
 
   g() {
     GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-      git -C "$real" -c user.name=trellis -c user.email=trellis@example.invalid "$@"
+      git -C "$real" "$@"
   }
   local a b
   mkdir -p "$real" && cp -R "$src/tree/." "$real/" || exit 1
@@ -128,7 +128,8 @@ worktrees() {
 # The helper runs itself again under an environment made here, before any step of its own: from
 # this line on, only an absolute path is run, which no function of the caller's can stand in for.
 case "${MATERIALIZE_ENV-}" in
-  made) main "$@" ;;
-  *) /usr/bin/env -i MATERIALIZE_ENV=made PATH=/usr/bin:/bin LC_ALL=C \
+  made) _m="${BASH_SOURCE:-$0}"; [ ! -f "${_m%/*}/../lib/identity.sh" ] || . "${_m%/*}/../lib/identity.sh"; main "$@" ;;
+  *) /usr/bin/env -i MATERIALIZE_ENV=made PATH=/usr/bin:/bin LC_ALL=C GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME-}" \
+       GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL-}" GIT_COMMITTER_NAME="${GIT_COMMITTER_NAME-}" GIT_COMMITTER_EMAIL="${GIT_COMMITTER_EMAIL-}" \
        /bin/bash --noprofile --norc -- "${BASH_SOURCE:-$0}" "$@" ;;
 esac

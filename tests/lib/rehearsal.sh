@@ -386,7 +386,7 @@ case "$verb" in
     [ "$s" = OPEN ] || { echo "stand-in: pull request #$n is $s" >&2; exit 1; }
     r="$(git remote get-url origin)" || exit 1
     w="$(mktemp -d "${TMPDIR:-/tmp}/gh-merge.XXXXXX")" || exit 1
-    g() { git -C "$w" -c user.name=host -c user.email=host@example.invalid -c commit.gpgsign=false "$@"; }
+    g() { git -C "$w" -c commit.gpgsign=false "$@"; }
     git clone --quiet --branch "$b" "$r" "$w" && g fetch --quiet origin "refs/heads/$h" || { rm -rf "$w"; exit 1; }
     case "$how" in
       merge) g merge --quiet --no-ff -m "Merge pull request #$n from $h" FETCH_HEAD ;;

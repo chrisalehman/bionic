@@ -88,7 +88,7 @@ FC_J3M="${FC_J3N:-0} approve"
 fc_typed "$FC_J3M"
 poke "$RFC" reply "$FC_J3M"
 expect_eq "JUDGE-3g the card put again asks the release first, and reply ${FC_J3M} replays it (exit 0)" "1|0" "${FC_J3N:-}|$RC"
-expect_regex "JUDGE-3h AC-4.3 …writing the settlement at the working head, resting on the whole run and each landing since, with the user's words" "^run/v1\\|ev=approval\\|key=settlement\\|by=Dana Fixture\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_J3M\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$(fc_settle | log_untag)"
+expect_regex "JUDGE-3h AC-4.3 …writing the settlement at the working head, resting on the whole run and each landing since, with the user's words" "^run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_J3M\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$(fc_settle | log_untag)"
 expect_eq "JUDGE-3i …closing the release's ask on the person's ledger" "" "$(fc_owed | /usr/bin/grep -x 'approve:release')"
 FC_WD_COV=no; [ -z "$(fc_settle)" ] || FC_WD_COV=yes
 poke "$RFC" current 8 --check; FC_WY_COV="$(ck_ans)"
@@ -128,7 +128,7 @@ FC_WDM="${FC_WDN:-0} approve, rest default"
 poke "$RFC" reply "$FC_WDM"; FC_WDU="$RC|$(fc_settle)"; poke "$RFC" current 8 --check
 expect_eq "WORD-1b AC-4.3 the same reply in words the person never typed: refused (exit 1), no settlement written, and current 8 --check still refuses" "1||1" "$FC_WDU|$(ck_ans)"
 fc_typed "$FC_WDM"; poke "$RFC" reply "$FC_WDM"
-expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=Dana Fixture\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
+expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
 FC_WD_UNC=no; [ -z "$(fc_settle)" ] || FC_WD_UNC=yes
 poke "$RFC" current 8 --check; FC_WY_UNC="$(ck_ans)"
 expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
@@ -304,7 +304,7 @@ expect_eq "TASK-6 …and the close reads every fact holding" "facts: every fact 
 FC_TF="$(s57_commit "$RFC" lib/x.sh 'T5: a fix past the approval')"
 printf 'question: adversarial\nresult: fail\nscope: whole\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the value is lost\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_TF:0:10}" > "$FC_REC/adversarial-fail.md"
-fc_plan "run/v1|ev=approval|key=release|by=Dana Fixture|head=$FC_R|said=$FC_WD|at=2026-10-12T14:00:00Z
+fc_plan "run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=$FC_WD|at=2026-10-12T14:00:00Z
 $(for q in evidence adversarial structure; do fc_line review "$FC_TF" 2026-10-12T15:00:00Z "record/wave-x/$q$([ "$q" != adversarial ] || echo -fail).md" "$q" w-read "$([ "$q" = adversarial ] && echo fail || echo pass)" whole; done)" "" fc_task
 fc_page; FC_TK="$FC_RC|$(/usr/bin/grep -c '|key=approve:release|' "$FC_REC/release-approval-${FC_TF:0:8}.md" 2>/dev/null)"
 poke "$RFC" current 8 --check
@@ -320,8 +320,8 @@ fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md "$FC_REC/adver
 section "§AGREE: the card owes the gate's settles, and current 8 --check advances exactly when none is owed"
 # fails-when: a waived row reads as awaiting, or the card works the rows out beside the gate's answer.
 ag_t4() { sed 's/^| — | AC-1\.1 | T1 |/| — | AC-1.1 | T4 |/' "$1" > "$1.n" && mv "$1.n" "$1"; }
-AG_W="run/v1|ev=waiver|ac=AC-1.1|head=$FC_R|by=Dana Fixture|why=w|at=2026-10-12T14:10:00Z"
-AG_A="run/v1|ev=approval|key=release|by=Dana Fixture|head=$FC_R|said=$FC_WD|at=2026-10-12T14:20:00Z"
+AG_W="run/v1|ev=waiver|ac=AC-1.1|head=$FC_R|by=$GIT_AUTHOR_NAME|why=w|at=2026-10-12T14:10:00Z"
+AG_A="run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=$FC_WD|at=2026-10-12T14:20:00Z"
 ag() { fc_plan "$1" "" "${2:-}"; ag_read; }
 ag_read() {  # -> AG: the card's row and waive items|the gate's settles|the advance's answer
   fc_page
@@ -479,7 +479,7 @@ expect_eq "LE-2 a run with no late end: the card renders and prints no late-end 
 section "§STANDING-USES: the card lists each standing approval with one line per use and its date, and none when the log holds none"
 # fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
 SU_EVS="$FC_GOOD
-run/v1|ev=approval|key=standing.1|by=Dana|scope=approval:deploy-*|said=deploys are yours|at=2026-10-12T10:30:00Z
+run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-*|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
 fc_plan "$FC_GOOD"; fc_page --preview; SU_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'standing\.1')"
 fc_plan "$SU_EVS"; fc_page --preview; SU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"

@@ -43,7 +43,7 @@ printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0"
 RF='fork: Resource temporarily unavailable'
 printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\necho "tests/f1.test.sh: %s" >&2\nexit 1\nfinish\n' "$RF" > "$W/tests/f1.test.sh"
 printf '#!/bin/bash\n. "$(dirname "$0")/lib/resolve-roots.sh"; . "$(dirname "$0")/lib/assert.sh"\necho "FAIL: red" >&2\nexit 1\nfinish\n' > "$W/tests/f2.test.sh"
-( cd "$W" && git init -q . && git config user.name "Dana Fixture" && git config user.email d@example.com \
+( cd "$W" && git init -q . \
   && printf '.bionic/\n' > .gitignore && git add -A && git commit -qm world ) >/dev/null 2>&1
 WH="$(git -C "$W" rev-parse HEAD)"
 STAMPS="$(git -C "$W" rev-parse --absolute-git-dir)/bionic-stamps"
@@ -164,7 +164,7 @@ expect_eq "O0c the list's exit: the check's 1 and the judge's 1 are 0, the landi
 
 EX_SID=0e1d2c3b-4a59-4687-9a6b-5c4d3e2f1a0b
 O="$TMPROOT/ordinary"; mkdir -p "$O/.bionic/tmp" "$TMPROOT/ohome" "$TMPROOT/ocfg"
-( cd "$O" && git init -q . && git config user.name "Dana Fixture" && git config user.email d@example.com \
+( cd "$O" && git init -q . \
   && printf '.bionic/\n' > .gitignore && git add -A && git commit -qm base && git branch -M main ) >/dev/null 2>&1
 : > "$O/.bionic/tmp/engaged-$EX_SID.state"
 OP="$(plan_fixture --current 7 "$O/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"

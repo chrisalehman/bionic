@@ -397,9 +397,9 @@ ww_seal "$RW2"
 for t in 09:00:00 10:30:00 12:30:00 14:30:00; do
   ww_put "$RW2" "2026-10-20T${t}Z" proof_event kind=regression "head=$WW_D" "evidence=record/wave-x/floor-${t%%:*}.log"; done
 n=0; for q in adversarial structure evidence; do n=$((n + 1)); t="$(echo 10:30 12:30 14:30 | cut -d' ' -f$n)"
-  ww_put "$RW2" "2026-10-20T$t:00Z" proof_waiver_event "question=$q" "head=$WW_D" by=Dana "said=waive it"
-  ww_put "$RW2" "2026-10-20T$t:00Z" proof_waiver_event "ac=AC-1.$n" "by=Dana Fixture" "said=waive the row"
-  ww_put "$RW2" "2026-10-20T$t:00Z" proof_finding_event "ref=record/wave-x/rev.md#$n" to=fixed row=T1 by=Dana; done
+  ww_put "$RW2" "2026-10-20T$t:00Z" proof_waiver_event "question=$q" "head=$WW_D" by="$GIT_AUTHOR_NAME" "said=waive it"
+  ww_put "$RW2" "2026-10-20T$t:00Z" proof_waiver_event "ac=AC-1.$n" "by=$GIT_AUTHOR_NAME" "said=waive the row"
+  ww_put "$RW2" "2026-10-20T$t:00Z" proof_finding_event "ref=record/wave-x/rev.md#$n" to=fixed row=T1 by="$GIT_AUTHOR_NAME"; done
 expect_eq "WINDOW-1c-0 precondition: the run's log holds the four regression proofs, six waivers (three of a question, three of a criterion) and three moves to fixed" "4/3/3/3" \
   "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|question=' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|ac=' "$(ll_log "$RW2")")/$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW2")")"
 expect_eq "WINDOW-1c a wide window reads three of every kind, the adoptions placed by their events, the regressions past the first" \
@@ -459,9 +459,9 @@ section "§MOVED: a finding moved to fixed is placed by its time against the lan
 RW6="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW6")"
 ww_seal "$RW6"
-ww_put "$RW6" 2026-10-20T12:01:00Z proof_finding_event "ref=record/wave-x/rev.md#2" to=fixed row=T2 by=Dana
-ww_put "$RW6" 2026-10-20T11:59:00Z proof_finding_event "ref=record/wave-x/rev.md#1" to=fixed row=T2 by=Dana
-ww_put "$RW6" 2026-10-20T12:30:00Z proof_finding_event "ref=record/wave-x/rev.md#3" to=fixed row=T9 by=Dana
+ww_put "$RW6" 2026-10-20T12:01:00Z proof_finding_event "ref=record/wave-x/rev.md#2" to=fixed row=T2 by="$GIT_AUTHOR_NAME"
+ww_put "$RW6" 2026-10-20T11:59:00Z proof_finding_event "ref=record/wave-x/rev.md#1" to=fixed row=T2 by="$GIT_AUTHOR_NAME"
+ww_put "$RW6" 2026-10-20T12:30:00Z proof_finding_event "ref=record/wave-x/rev.md#3" to=fixed row=T9 by="$GIT_AUTHOR_NAME"
 expect_eq "MOVED-0 precondition: the run's log holds the three moves and T2's one landing" "3|1" \
   "$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW6")")|$(grep -c '|ev=published|row=T2|' "$(ll_log "$RW6")")"
 expect_eq "MOVED-1 the move a minute after T2 landed counts, the one a minute before does not, the one naming a row never landed is unplaced" \
@@ -470,14 +470,14 @@ expect_eq "MOVED-1 the move a minute after T2 landed counts, the one a minute be
 RW7="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW7")"
 ww_seal "$RW7"
-ww_put "$RW7" 2026-10-20T11:59:00Z proof_finding_event "ref=record/wave-x/rev.md#1" to=fixed row=T2 by=Dana
+ww_put "$RW7" 2026-10-20T11:59:00Z proof_finding_event "ref=record/wave-x/rev.md#1" to=fixed row=T2 by="$GIT_AUTHOR_NAME"
 expect_contains "MOVED-2 …and the move before the landing alone, inside the same window, reads fixed=0 and nothing unplaced" \
   "fixed=0 · needs-you=0 · unplaced=0" "$(ww_hh "$RW7" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 
 RW9="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW9")"
 ww_seal "$RW9"
-ww_put "$RW9" 2026-10-20T12:01:00Z proof_finding_event "ref=record/wave-x/rev.md#2" to=fixed row=T2 by=Dana
+ww_put "$RW9" 2026-10-20T12:01:00Z proof_finding_event "ref=record/wave-x/rev.md#2" to=fixed row=T2 by="$GIT_AUTHOR_NAME"
 ww_put "$RW9" 2026-10-20T12:02:00Z proof_finding_event "ref=record/wave-x/rev.md#4" to=fixed row=T2 by=landing "landing=$WW_C"
 expect_contains "MOVED-3 a move the landing wrote (by=landing) is its settlement: beside a hand move after the landing, fixed=1" \
   "fixed=1 · needs-you=0 · unplaced=0" "$(ww_hh "$RW9" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
@@ -545,7 +545,7 @@ expect_eq "(k0) precondition: the owed list reads two deferrals, and the second'
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
-expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|world <world@example.invalid>|$KL_H" \
+expect_eq "(k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head" "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$KL_H" \
   "$KL_RC|$(git -C "$RK" log -1 --format='%an <%ae>|%P' "$KL_T" 2>/dev/null)"
 [ "$KL_RC" = 0 ] || printf '%s\n' "$KL_OUT" | sed 's/^/    | /' | head -8
 expect_eq "(k2) …touching CHANGELOG.md alone" "CHANGELOG.md" "$(git -C "$RK" diff --name-only "$KL_H" "$KL_T" 2>/dev/null)"
