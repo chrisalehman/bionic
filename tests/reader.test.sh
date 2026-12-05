@@ -54,8 +54,8 @@
 #   §FLAT       the kept state answers every question as the reader over the whole log, after a fold forward as after
 #               a rebuild, and a grown log is read from its edge alone, by each door the reader is asked through, a
 #               held or deciding one too; a line rewritten in the log past the kept offset never decides. A timed
-#               command starts as many programs on a longer log.
-#   §CEILING    each timed command holds the starts and whole reads it reached on the 100-row run.
+#               command starts as many programs on a longer log and reads a grown log whole no more than it reached.
+#   §CEILING    each timed command starts no more programs on the 100-row run than it reached.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
