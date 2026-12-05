@@ -426,7 +426,10 @@ tick_width_key() {
 tick_width_answered() {  # <plan> <key> -> rc 0 when the facts hold a width event at <key>
   tick_ask _tick_width_at "$2"
 }
-_tick_width_at() { reader_facts | awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }'; }
+_tick_width_at() {
+  local f; f="$(reader_facts)" || return
+  awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }' <<< "$f"
+}
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
 #   poker: FINDING <record>#<n> <S> <reach> <fix|defer|note> "<title>"
