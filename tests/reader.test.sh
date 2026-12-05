@@ -1062,9 +1062,9 @@ FGL="$( . "$SPT"; c="$SPL/plain"; sp_restore "$c" && sp_env "$c" "$SP_BASH" hook
   wc -c < "$l"; sp_snap "$c" )"
 sp_count "$SPL" tick >/dev/null
 TW="$(awk -v L="${FGL:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$SPL/plain/out/count-tick.bytes" 2>/dev/null)"
-expect_regex "F2 meta: the grown tick's reads are counted, the present's rebuild one whole read" '^[1-9][0-9]* [1-9][0-9]*$' "$TW"
-expect_eq "F2 tick: the grown log is read whole at most 4 times, the count reached (16 on the 5,851-line copy at 4e17b862a)" "within" \
-  "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 4) ? "within" : w " whole reads" }')"
+expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9][0-9]*$' "$TW"
+expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
+  "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
 
 section "USES"
 # fails-when: a use line is not logged, or a list drops its uses.
@@ -1083,7 +1083,7 @@ expect_contains "U3 the release card prints both lines" "standing.1 covered depl
 
 section "CEILING"
 # fails-when: the tick starts more programs than this row left it starting.
-expect_eq "C1 tick: at most 566 programs start on the 100-row copy, the count reached (685 at 4e17b862a)" "within" \
-  "$(awk -v n="${TS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 566) ? "within" : "starts=" n }')"
+expect_eq "C1 tick: at most 559 programs start on the 100-row copy, the count reached (685 at 4e17b862a)" "within" \
+  "$(awk -v n="${TS:-x}" 'BEGIN { print (n ~ /^[0-9]+$/ && n <= 559) ? "within" : "starts=" n }')"
 
 finish
