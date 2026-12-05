@@ -2,10 +2,10 @@
 # tests/flat.test.sh holds every command to its ceiling and refuses a ceiling above half its count unless the line ends
 # `# raise: starts-raise: <command> <ceiling>`; tests/lib/release-check.sh refuses a head holding such a line unless the
 # approved plan states `starts-raise: <command> <ceiling>`, and a ceiling above its count always.
-tick 559 602 # raise: starts-raise: tick 559
-card 758 833 # raise: starts-raise: card 758
-resume 686 782 # raise: starts-raise: resume 686
-sitrep 440 469 # raise: starts-raise: sitrep 440
-check 145 186 # raise: starts-raise: check 145
+tick 483 602 # raise: starts-raise: tick 483
+card 622 833 # raise: starts-raise: card 622
+resume 661 782 # raise: starts-raise: resume 661
+sitrep 421 469 # raise: starts-raise: sitrep 421
+check 135 186 # raise: starts-raise: check 135
 stop 32 53 # raise: starts-raise: stop 32
 wall 141 159 # raise: starts-raise: wall 141
