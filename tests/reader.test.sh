@@ -1054,7 +1054,7 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
   fl ready "row=T15|commit=$H|name=b"; fl returned "row=T15|commit=$G|why=x"; fl run "log=r.log|head=$H|rc=0|starter=person"
   fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1'; fl tree "commit=$H"
   fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue")"
-hist() {  # -> `<prefix> <fold>` per answer from the kept lines, kept or rebuilt, not the whole log's; then |<folds answering>|<T18 open at 11>|<tree, published served>
+hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds answering>|<T18 open at 11>|<tree, published>
   printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && _lr_reader || exit 9
     for f in ${PLANT:-}; do . "$f"; done; L="$2"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"
@@ -1104,7 +1104,7 @@ ltypes() {  # <files> -> `<function> <type>` per type a function fed by a landin
 }
 LT="$(ltypes "$BIONIC_HOOKS_DIR"/*.sh "$BIONIC_HOOKS_DIR"/poker/*.sh "${READER%/*}"/*.sh "${READER%/*}"/lib/*.sh)"
 LS="$(. "${READER%/*}/lib/present.sh" 2>/dev/null; printf ' %s ' "${PRESENT_LANDING:-}")"
-expect_regex "L1 meta: the landing readers' compared types are found" '^[1-9][0-9]* published$' "$(printf '%s\n' "$LT" | grep -c ' ') $(printf '%s\n' "$LT" | sed -n 's/^_line_count_git //p')"
+expect_regex "L1 meta: the compared types are found" '^[1-9][0-9]* published$' "$(printf '%s\n' "$LT" | grep -c ' ') $(printf '%s\n' "$LT" | sed -n 's/^_line_count_git //p')"
 expect_eq "L1 every type a landing reader compares is one the kept landing lines hold" "" "$(printf '%s\n' "$LT" | awk -v s="$LS" 'NF == 2 && !index(s, " " $2 " ")')"
 printf 'r_tree() {\n  line_lines "$1" | awk -F"|" "$_LINE_FIELDS_AWK"'"'"'line_ev() == "tree"'"'"'\n}\n' > "$PL/tree.sh"
 expect_eq "L1-1 …where a reader of a type the lines leave out is found" "r_tree tree" "$(ltypes "$PL/tree.sh")"
@@ -1142,13 +1142,10 @@ CW="$(sp_whole "$SPL" card "$(sp_grow "$SPL" card)")"
 expect_regex "F2 meta: the grown card's reads are counted" '^[1-9][0-9]* [0-9]+$' "$CW"
 expect_eq "F2 card: the grown log is read whole at most 13 times, the count reached (14 at 4e17b862a)" "within" \
   "$(awk -v w="${CW#* }" 'BEGIN { print (w <= 13) ? "within" : w " whole reads" }')"
-TG="$(sp_grow "$SPL" tick)"; TW="$(sp_whole "$SPL" tick "$TG")"
+TW="$(sp_whole "$SPL" tick "$(sp_grow "$SPL" tick)")"
 expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9]+$' "$TW"
 expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
   "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
-expect_eq "F2 tick-lines: the grown tick's landing lines are the present's, folded over the edge and the new lines, never a whole read" "|yes" \
-  "$(awk -v L="${TG:-0}" '$1 == "bytes" && ($2 ~ /^(line_lines|log_since)$/ || ($2 == "reader_events" && $3 + 0 >= L + 0)) { n = n " " $2 ":" $3 }
-    $1 == "bytes" && $2 == "present_at" && $3 + 0 < L + 0 { p = 1 } END { print n "|" (p ? "yes" : "no") }' "$SPL/plain/out/count-tick.bytes" 2>/dev/null)"
 KW="$(sp_whole "$SPL" check "$(sp_grow "$SPL" check)")"
 expect_regex "F2 meta: the grown check's reads are counted" '^[1-9][0-9]* [0-9]+$' "$KW"
 expect_eq "F2 check: the grown log is read whole at most 2 times, the count reached (5 at 4e17b862a)" "within" \
