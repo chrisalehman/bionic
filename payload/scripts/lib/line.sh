@@ -99,11 +99,26 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
-# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG, the drainer's own log.
-line_returned_event() {
-  local p="${1:-}"; shift
+# The one writer of a return: a detail is cut, every value cleaned of what the log refuses, and a refused append is written
+# again with a fixed detail. It names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG.
+line_returned_event() {  # <plan> <key=value>... -> 0 recorded, 1 not even with the fixed detail
+  local p="${1:-}" a n pass tab=$'\t' nl=$'\n' cr=$'\r'
+  shift
   case " $* " in *" log="*) ;; *) set -- "$@" "log=${LINE_RETURN_LOG:--}" ;; esac
-  line_event "$p" returned "$@"
+  for pass in 1 2; do
+    n=$#
+    while [ "$n" -gt 0 ]; do
+      a="$1"; shift; n=$((n - 1))
+      case "$a" in detail=*) a="${a:0:307}"; [ "$pass" = 1 ] || a="detail=unrecorded, its words in ${LINE_RETURN_LOG:-its caller}" ;; esac
+      a="${a//|//}"
+      a="${a//$tab/ }"
+      a="${a//$nl/ }"
+      a="${a//$cr/ }"
+      set -- "$@" "$a"
+    done
+    line_event "$p" returned "$@" && return 0
+  done
+  return 1
 }
 line_verdict_event() { local p="${1:-}"; shift; line_event "$p" verdict "$@"; }
 line_run_event() {  # <run log> <key=value>... -> 0 appended, 1 not
@@ -1440,8 +1455,9 @@ _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an 
     ev == "published" || ev == "returned" { s[r] = ""; d[r] = ""; u[r] = ""; b[r] = "" }
     END { for (i = 1; i <= n; i++) { r = o[i]; printf "%s\t%s\t%s\t%s\t%s\n", r, dash(s[r]), dash(d[r]), dash(u[r]), dash(b[r]) } }' 2>/dev/null
 }
-_line_ended() {  # <row> <rc> -> its last line; it leaves the batch
+_line_ended() {  # <row> <rc> -> its last line; it leaves the batch, and a row not landed is kept in _LINE_ENDED
   printf 'carried %s rc=%s\n' "$1" "$2"
+  [ "$2" = 0 ] || _LINE_ENDED="${_LINE_ENDED}${1} "
   _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$1" '$1 != r')"
 }
 
@@ -1489,15 +1505,27 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
       return 0
     fi
     _line_taken "$plan"
+    _LINE_ENDED=""
     _line_carry "$plan" "$rec" "$root" "$again"; rc=$?
     _line_carry_end
-    [ "$rc" -eq 0 ] && continue
-    for row in $(printf '%s\n' "$_LINE_BATCH" | cut -f1); do
-      _line_entries "$rec" "" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { f = 1 } END { exit !f }' \
-        && line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in $(_line_drain_log "$rec")" >/dev/null
-      printf 'carried %s rc=%s\n' "$row" "$rc"
-    done
+    if [ "$rc" -ne 0 ]; then
+      for row in $(printf '%s\n' "$_LINE_BATCH" | cut -f1); do
+        _line_entries "$rec" "" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { f = 1 } END { exit !f }' \
+          && line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in $(_line_drain_log "$rec")" >/dev/null
+        _line_ended "$row" "$rc"
+      done
+    fi
+    # A row not landed whose return the log would not take is open still: carried again it would loop, so the drainer stops.
+    _line_unrecorded "$rec" "$head" || return 2
   done
+}
+_line_unrecorded() {  # <rec> <head> -> 1 and one line when a row ended unlanded is still open with nothing recorded
+  local row
+  for row in $_LINE_ENDED; do
+    _line_entries "$1" "$2" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { printf "drain: %s %s ended with nothing recorded for it; the drainer stops, and a ready starts it again\n", $1, $3; f = 1 } END { exit !f }' \
+      && return 1
+  done
+  return 0
 }
 # `drain state=start` once it holds the lock, `state=stop why=<idle|rc<n>>` before it lets go; one killed writes no stop.
 _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
@@ -2195,7 +2223,7 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
   out="$(_line_stale "$@")"
   case $? in
     0) return 0 ;;
-    1) line_returned_event "$1" "row=$2" why=stale "detail=$(printf '%s\n' "$out" | head -1 | tr '|\t' '/ ')" >/dev/null
+    1) line_returned_event "$1" "row=$2" why=stale "detail=${out%%$'\n'*}" >/dev/null
        printf '%s\n' "$out" | while IFS=$'\t' read -r c w; do
          printf 'STALE %s %s — the row deletes %s, which the test of %s cites; restate its row in the Test design of the plan, or have it waived, then land again\n' "$2" "$c" "$w" "$c"
        done
