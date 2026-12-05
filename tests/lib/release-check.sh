@@ -300,7 +300,7 @@ tests_check() {
   kind_check test-size: 1 tests "$gt"; fold_rc $?
   kind_check tools-size: 5 tools "$gw"; fold_rc $?
 }
-# approved_text -> the newest open run's plan as step 3 approved it; 1 when it is not approved.
+# approved_text -> the newest open run's plan as step 3 approved it.
 approved_text() {
   local top r
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
