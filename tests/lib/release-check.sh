@@ -37,7 +37,7 @@ set +x +v
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a tests/lib/starts.ceiling line above half its count needs `starts-raise: <command> <ceiling>` in the approved plan.
-#  12. the project's own git config holds no user.name or user.email; a pass prints one `identity:` line.
+#  12. the project's own git config holds no user.name or user.email: an identity is the contributor's.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -496,14 +496,8 @@ dead_check() {
 }
 dead_check; fold_rc $?
 
-# identity_check -> 1 when the project's own config holds an identity: a commit's is the contributor's, never the repository's.
-identity_check() {
-  local cfg
-  cfg="$(git config --local --get-regexp '^user\.(name|email)$' | tr '\n' ' ')"
-  [ -n "$cfg" ] || { echo "identity: the project's own config holds none"; return 0; }
-  echo "release-check: the project's own git config holds ${cfg% }: an identity is the contributor's"; return 1
-}
-identity_check; fold_rc $?
+id_c="$(git config --local --get-regexp '^user\.(name|email)$' | tr '\n' ' ')"
+if [ -z "$id_c" ]; then echo "identity: the project's own config holds none"; else echo "release-check: the project's own git config holds ${id_c% }"; fold_rc 1; fi
 
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
 

@@ -756,8 +756,7 @@ OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --b
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
 
-section "§IDENTITY: a changed test file writing a git identity, or spelling the declared one, is returned LINT IDENTITY"
-# The fixtures are printf'd with the key and values as arguments, so this file holds none of them.
+section "§IDENTITY: a test giving git an identity, or spelling the declared one, is returned LINT IDENTITY"
 # fails-when: lint.sh passes a guarded write (id1), a --local write, a -c or an export (id2), a marked case without :? (id3), the
 # declared name or address spelt again (id5); or refuses a read, a marked case or the home (id4, id6).
 IDR="$TMP/identity-lint"; mkdir -p "$IDR/tests/lib"; cp "$REPO/tests/RUBRIC.md" "$IDR/tests/"; cp "$REPO/tests/lib/identity.sh" "$IDR/tests/lib/"
@@ -772,11 +771,11 @@ expect_regex "(id0) the fixtures hold the shapes they name" '^git -C "\$\{R:\?\}
 IDO="$(idl tests/bad.test.sh)"
 expect_eq "(id1) a write through a guarded path is refused by name, exit 1" "1|IDENTITY tests/bad.test.sh:1" \
   "$(printf '%s\n' "$IDO" | sed -n 's/^rc=//p')|$(printf '%s\n' "$IDO" | awk '$1 == "IDENTITY" { print $1 " " $2 }')"
-expect_eq "(id2) …a --local email write, an identity on one command and an exported one too" "1 2 3 " \
+expect_eq "(id2) …a --local write, a -c and an export too" "1 2 3 " \
   "$(idl tests/bad-mail.test.sh | awk '$1 == "IDENTITY" { sub(/.*:/, "", $2); printf "%s ", $2 }')"
-expect_contains "(id3) …and a marked case whose path does not refuse empty" "IDENTITY tests/bad-mark.test.sh:1" "$(idl tests/bad-mark.test.sh)"
+expect_contains "(id3) …and a marked case without :?" "IDENTITY tests/bad-mark.test.sh:1" "$(idl tests/bad-mark.test.sh)"
 expect_eq "(id4) a marked case through :? and a read pass, exit 0" "rc=0" "$(idl tests/marked.test.sh tests/read.test.sh)"
-expect_eq "(id5) the declared name and address spelt in a test are refused, naming each line" "IDENTITY tests/mail.test.sh:1|IDENTITY tests/name.test.sh:1|rc=1" \
+expect_eq "(id5) the declared name and address spelt are refused" "IDENTITY tests/mail.test.sh:1|IDENTITY tests/name.test.sh:1|rc=1" \
   "$(idl tests/name.test.sh tests/mail.test.sh | awk '$1 == "IDENTITY" { printf "%s %s|", $1, $2 } /^rc=/')"
 expect_eq "(id6) …and their one home passes" "rc=0" "$(idl tests/lib/identity.sh)"
 

@@ -54,8 +54,6 @@ quit_roster() {
     printf '%s\n' tests/lib/release-check.sh tests/lib/name-scan.sh tests/lib/lint.sh; } 2>/dev/null | LC_ALL=C sort )
 }
 
-LINT_ID_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/identity.sh"
-
 BLANK_AWK="$LINT_TMP/blank.awk"
 cat > "$BLANK_AWK" <<'BLANK_AWK_EOF'
 function blank(s,   n, i, c, q, o) {  # quoted text becomes underscores, so a quoted ; | && is not read
@@ -695,27 +693,21 @@ lint_comment() {
   )
 }
 
-# A test's identity is the environment's: a config write can land in the running tree's shared config. A case whose subject is
-# an identity ends its line with `# fails-when:` and writes through ${VAR:?}. The exam's sample projects keep their own.
+# A test's identity is tests/lib/identity.sh's: a config write can land in the running tree's shared config. A case whose
+# subject is one ends its line with `# fails-when:`, writing through ${VAR:?}. The exam's sample projects keep their own.
 # called by a built name: lint_main runs "lint_$c"
 lint_identity() {
-  local p n e
-  n="$(sed -n 's/^BIONIC_TEST_NAME=//p' "$LINT_ID_HOME")"; e="$(sed -n 's/^BIONIC_TEST_EMAIL=//p' "$LINT_ID_HOME")"
-  [ -n "$n" ] && [ -n "$e" ] || { echo "lint.sh: no identity declared in $LINT_ID_HOME" >&2; return 2; }
+  local p h="${BASH_SOURCE[0]%/*}/identity.sh"
+  [ -f "$h" ] || { echo "lint.sh: no identity at $h" >&2; return 2; }
   while IFS= read -r p; do
     case "$p" in (*.md|tests/lib/identity.sh|tests/reader-exam/samples/*) continue ;; esac
     [ -f "$1/$p" ] || continue
-    LC_ALL=C awk -v F="$p" -v N="$n" -v E="$e" '
-      index($0, N) || index($0, E) { print "IDENTITY " F ":" NR " spells the test identity: read it from tests/lib/identity.sh"; next }
+    LC_ALL=C awk -v F="$p" -v H="$h" '
+      BEGIN { while ((getline l < H) > 0) if (sub(/^BIONIC_TEST_(NAME|EMAIL)=/, "", l)) I[l] }
+      { for (k in I) if (index($0, k)) { print "IDENTITY " F ":" NR " spells the test identity"; next } }
       F !~ /^tests\/.*\.sh$/ || /^[ \t]*#/ { next }
-      { s = $0; at = 0; mark = index($0, "# fails-when:"); hit = 0
-        if (!mark && ($0 ~ /-c +user\.(name|email)=/ || $0 ~ /GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=([^"$]|"[^$])/)) hit = 1
-        while (!hit && match(s, /config( +(--[a-z-]+|set))* +user\.(name|email)/)) {
-          w = substr(s, RSTART, RLENGTH); at += RSTART + RLENGTH - 1; s = substr(s, RSTART + RLENGTH)
-          if (w ~ /--(get|unset)/ || s !~ /^[ \t]+[^ \t)|;&<>#]/ || s ~ /^[ \t]+2>/) continue
-          if (!mark || !index(substr($0, 1, at), ":?}")) hit = 1
-        }
-        if (hit) print "IDENTITY " F ":" NR " a test gives git an identity: the harness declares it, in tests/lib/identity.sh" }' "$1/$p"
+      /config( +--[a-z]+)* +user\.(name|email)[ \t]+[^ \t)|;&<>#2]|-c +user\.(name|email)=|GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=([^"$]|"[^$])/ \
+        && (!index($0, "# fails-when:") || /config( +--[a-z]+)* +user\./ && !index($0, ":?}")) { print "IDENTITY " F ":" NR " gives git an identity" }' "$1/$p"
   done < "$2"
 }
 

@@ -127,7 +127,6 @@ worktrees() {
 
 # The helper runs itself again under an environment made here, before any step of its own: from
 # this line on, only an absolute path is run, which no function of the caller's can stand in for.
-# Its commits are the test identity's: tests/lib/identity.sh beside it, else its caller's.
 case "${MATERIALIZE_ENV-}" in
   made) _m="${BASH_SOURCE:-$0}"; [ ! -f "${_m%/*}/../lib/identity.sh" ] || . "${_m%/*}/../lib/identity.sh"; main "$@" ;;
   *) /usr/bin/env -i MATERIALIZE_ENV=made PATH=/usr/bin:/bin LC_ALL=C GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME-}" \
