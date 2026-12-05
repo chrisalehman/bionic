@@ -1,29 +1,51 @@
 #!/bin/bash
-# payload/scripts/lib/present.sh — a run's facts kept beside the tool's copy of its log, `<copy>.present`, behind the
-# seal's wall as the copy is, so every caller trusts it: fresh while the copy is the kept offset long with the kept edge
-# line there; grown, the copy's bytes from that edge on are folded in; else rebuilt from reader_events. With no copy
-# the state is kept in this shell alone (`-`). PRESENT_STATE names another, for tests.
+# payload/scripts/lib/present.sh — a run's facts and landing lines kept beside the tool's copy of its log,
+# `<copy>.present`, behind the seal's wall as the copy is, so every caller trusts it: fresh while the copy is the kept
+# offset long with the kept edge line there; grown, the copy's bytes from that edge on are folded in; else rebuilt
+# from the whole log. With no copy the state is kept in this shell alone (`-`). PRESENT_STATE names another, for tests.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
 bionic_need log.sh _log_bytes
 bionic_need root.sh bionic_new
+bionic_need fields.sh line_value
+bionic_need time.sh iso_epoch
 
 PRESENT_IDS="run=log,head,key,tree,landing,request, stop="
+# Every line a landing reader compares, verbatim and in order; a `carry` only while its row has none, nor a candidate,
+# at or before its time since its batch, return or landing, the one the landing report reads.
+PRESENT_LANDING="ready candidate verdict returned published stalled standing drain hand settled admitted void batch walk run proof waiver finding stop room carry"
+_PRESENT_LAND_AWK='
+  function set(r, a) { if (!(r in at)) { at[r] = a; o[sq[r] = ++q] = r } }
+  function clr(r) { if (r in at) { delete o[sq[r]]; delete at[r]; delete sq[r] } }
+  BEGIN { n = split(t, w, " "); for (i = 1; i <= n; i++) keep[w[i]] = 1
+    n = split(c, w, "|"); for (i = 1; i <= n; i++) { j = index(w[i], " "); set(substr(w[i], j + 1), substr(w[i], 1, j - 1)) } }
+  { e = line_kv("ev") } !(e in keep) { next }
+  { r = line_kv("row"); a = line_kv("at") }
+  e == "carry" && (r in at) && a >= at[r] { next }
+  (e == "carry" || e == "candidate") && iso2epoch(a) >= 0 { set(r, a) }
+  e == "batch" { n = split(line_kv("rows"), w, ","); for (i = 1; i <= n; i++) clr(w[i]) }
+  e == "returned" || e == "published" { clr(r) }
+  { print }
+  END { for (i = 1; i <= q; i++) if (i in o) s = s (s == "" ? "" : "|") at[o[i]] " " o[i]; printf "\036%s", s }'
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_KEY=""; PRESENT_WHOLE=""
-_PRESENT_IX=""; _PRESENT_LAY=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
+PRESENT_LINES=""; _PRESENT_CARRY=""; _PRESENT_IX=""; _PRESENT_LAY=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
 # present_at <plan> -> 0 with the state loaded in this shell (PRESENT_FACTS, PRESENT_ASKS, PRESENT_FINDINGS,
-# PRESENT_INHERITED, _PRESENT_IX), PRESENT_KEY naming it, PRESENT_FILE its file and PRESENT_WHOLE 1 when the log was
-# read whole for it; 2 no run's log, or the fold failed.
+# PRESENT_INHERITED, PRESENT_LINES, _PRESENT_IX), PRESENT_KEY naming it, PRESENT_FILE its file and PRESENT_WHOLE 1 when
+# the log was read whole for it; 2 no run's log, or the fold failed. present_log takes the run's log.
 present_at() {
-  local plan="${1:-}" log st=- src h="" off="" edge="" new i1="" i2="" i3="|" a="" fi="" in="" f="" ld=""
+  local log
+  [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2
+  present_log "$log"
+}
+present_log() {
+  local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" a="" fi="" in="" f="" ld="" c="" ln=""
   PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""
-  [ -f "$plan" ] && log="$(reader_log "$plan")" || return 2
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
-  [ -n "$_PRESENT_LAY" ] || { h="$(declare -f reader_facts)"; _PRESENT_LAY="${#h}.${#READER_IDENTITY}.${#PRESENT_IDS}"; }
+  [ -n "$_PRESENT_LAY" ] || { h="$(declare -f reader_facts)"; _PRESENT_LAY="${#h}.${#READER_IDENTITY}.${#PRESENT_IDS}.${#PRESENT_LANDING}.${#_PRESENT_LAND_AWK}"; }
   h=""
   # A state this shell loaded last is taken from its variables while the file still leads with its head and edge.
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
@@ -31,9 +53,10 @@ present_at() {
     if [ "$_PRESENT_ST" = "$st" ] && [ "$_PRESENT_LOGP" = "$log" ] && [ "$h" = "$_PRESENT_HEAD" ] && [ "$edge" = "$_PRESENT_EDGE" ]; then ld=1
     else { IFS= read -r h; IFS= read -r edge; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
       IFS= read -r -d $'\036' a; IFS= read -r _; IFS= read -r -d $'\036' fi; IFS= read -r _
-      IFS= read -r -d $'\036' in; IFS= read -r _; IFS= read -r -d '' f || :; } < "$st"; fi
+      IFS= read -r -d $'\036' in; IFS= read -r _; IFS= read -r c; IFS= read -r -d $'\036' ln; IFS= read -r _
+      IFS= read -r -d '' f || :; } < "$st"; fi
   fi
-  if [ -n "$ld" ]; then f="$PRESENT_FACTS" a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED"
+  if [ -n "$ld" ]; then f="$PRESENT_FACTS" a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" c="$_PRESENT_CARRY" ln="$PRESENT_LINES"
     i1="${_PRESENT_IX%%$'\n'*}"; i3="${_PRESENT_IX#*$'\n'}"; i2="${i3%%$'\n'*}"; i3="${i3#*$'\n'}"; fi
   case "$h" in "present/v2|"*"|$_PRESENT_LAY") off="${h#present/v2|}"; off="${off%%|*}" ;; esac
   case "$off" in ''|*[!0-9]*) off="" ;; *)
@@ -44,22 +67,23 @@ present_at() {
     [ "$off" = 0 ] || case "$new" in "$edge"$'\n'*) new="${new#"$edge"$'\n'}" ;; *) off="" ;; esac ;;
   esac
   if [ -z "$off" ]; then
-    new="$(set -o pipefail; LOG_WHOLE=1 reader_events "$plan" && printf x)" || return 2
-    new="${new%x}"; off=0 i1="" i2="" i3="|" a="" fi="" in="" f="" PRESENT_WHOLE=1
+    new="$(set -o pipefail; LOG_WHOLE=1 reader_lines "$log" reader_events && printf x)" || return 2
+    new="${new%x}"; off=0 i1="" i2="" i3="|" a="" fi="" in="" f="" c="" ln="" PRESENT_WHOLE=1
   fi
   case "$new" in *$'\n'|'') ;; *$'\n'*) new="${new%$'\n'*}"$'\n' ;; *) new="" ;; esac
   PRESENT_FACTS="$f"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; _PRESENT_IX="$i1"$'\n'"$i2"$'\n'"$i3"
+  PRESENT_LINES="$ln"; _PRESENT_CARRY="$c"
   if [ -z "$new" ]; then
     _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_HEAD="present/v2|$off|$_PRESENT_LAY" _PRESENT_EDGE="$edge"
     PRESENT_KEY="$st $off"; [ "$st" = - ] || PRESENT_FILE="$st"; return 0
   fi
   _log_bytes "$new"; off=$((off + _LB)); h="${new%$'\n'}"; h="${h:${#h}>8000?${#h}-8000:0}"
   _PRESENT_ST=""
-  _present_fold "$plan" "$st" "present/v2|$off|$_PRESENT_LAY" "${h##*$'\n'}" "$new" || return 2
+  _present_fold "$log" "$st" "present/v2|$off|$_PRESENT_LAY" "${h##*$'\n'}" "$new" || return 2
   _PRESENT_ST="$st" _PRESENT_LOGP="$log"; PRESENT_KEY="$st $off"
 }
 
-# _present_fold <plan> <state or -> <head> <edge> <new lines> -> the loaded state with the new lines folded in, kept.
+# _present_fold <log> <state or -> <head> <edge> <new lines> -> the loaded state with the new lines folded in, kept.
 _present_fold() {
   local a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" kf="$PRESENT_FACTS" nw="$5" f ix="" f2 f3 l s="$2"
   case "$5" in *'|ev=ask'*|*'|ev=finding|'*|*'|ev=proof|kind=inherited|'*)
@@ -67,6 +91,8 @@ _present_fold() {
       $2 == "ev=proof" && $3 == "kind=inherited" && NF > 3 { print "i" $0 }')" || return 2
     while IFS= read -r l; do case "$l" in a*) a="$a${l#a}"$'\n' ;; f*) fi="$fi${l#f}"$'\n' ;; i*) in="$in${l#i}"$'\n' ;; esac; done <<< "$f" ;;
   esac
+  f="$(printf '%s' "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_LAND_AWK" && printf x)" || return 2
+  f="${f%x}"; l="${f%$'\036'*}"; _PRESENT_CARRY="${f:$((${#l} + 1))}"; PRESENT_LINES="$PRESENT_LINES$l"
   [ "$s" != - ] || s="${TMPDIR:-/tmp}/bionic-present"
   bionic_new "$s" || { PRESENT_FACTS=""; return 2; }
   f="$( set -o pipefail; reader_events() { printf '%s%s' "$kf" "$nw"; }
@@ -75,7 +101,8 @@ _present_fold() {
   PRESENT_FACTS="${f%x}"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; _PRESENT_IX="$ix"$'\n'"$f2"$'\n'"$f3"
   _PRESENT_HEAD="$3" _PRESENT_EDGE="$4"
   if [ "$2" != - ]; then
-    printf '%s\n%s\n%s\n%s\n%s\036\n%s\036\n%s\036\n%s' "$3" "$4" "$ix" "$f2"$'\n'"$f3" "$a" "$fi" "$in" "$PRESENT_FACTS" > "$BIONIC_NEW" \
+    printf '%s\n%s\n%s\n%s\n%s\036\n%s\036\n%s\036\n%s\n%s\036\n%s' "$3" "$4" "$ix" "$f2"$'\n'"$f3" "$a" "$fi" "$in" "$_PRESENT_CARRY" \
+      "$PRESENT_LINES" "$PRESENT_FACTS" > "$BIONIC_NEW" \
       && mv -f "$BIONIC_NEW" "$2" && PRESENT_FILE="$2"
   fi
   rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"
