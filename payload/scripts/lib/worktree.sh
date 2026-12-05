@@ -458,7 +458,7 @@ _wt_check_judge() {  # <repo dir> <base> <head> -> <path>[,<path>]
   printf '%s\n' "$ch" | LC_ALL=C sort | paste -sd, -
 }
 
-_rb_tags() {  # <checkout> <branch> <head> -> <tag>|<commit>|<peeled>|<ahead> <behind> for each tag merged into <branch>
+_rb_tags() {
   git -C "$1" for-each-ref --merged "$2" --format="%(refname:strip=2)|%(objectname)|%(*objectname)|%(ahead-behind:$3)" refs/tags 2>/dev/null && return
   local t c n
   git -C "$1" tag --merged "$2" 2>/dev/null | while IFS= read -r t; do

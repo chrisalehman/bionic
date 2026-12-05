@@ -1782,7 +1782,7 @@ RR_MATRIX
     units_memoised "$PV_PLAN" rr_card
   }
 
-  rr_card() {  # -> the card of the bound run, inside the verb's shell, the plan's table parsed once
+  rr_card() {
     if [ -n "$RR_ARG" ]; then
       nm="$(cd "$(dirname "$RR_ARG")" 2>/dev/null && pwd -P)/$(basename "$RR_ARG")"
       line="$(cd "$(dirname "$PV_PLAN")" 2>/dev/null && pwd -P)/$(basename "$PV_PLAN")"
