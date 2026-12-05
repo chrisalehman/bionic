@@ -1,8 +1,9 @@
 #!/bin/bash
 # payload/scripts/lib/present.sh — a run's facts and landing lines (a row's first `carry` since its batch) kept
 # beside the tool's copy of its log, `<copy>.present`, behind the seal's wall as the copy is, so every caller trusts it:
-# fresh while the copy is the kept offset long with the kept edge line there; grown, the copy's bytes from that edge on
-# are folded in; else rebuilt from the log. With no copy it is kept in this shell (`-`); PRESENT_STATE names another.
+# fresh while the copy is the kept offset long with the kept edge line there and the code that folds it is the text it
+# was kept with; grown, the copy's bytes from that edge on are folded in; else rebuilt from the log. With no copy it is
+# kept in this shell (`-`); PRESENT_STATE names another.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
@@ -27,7 +28,7 @@ _PRESENT_LAND_AWK='
   { print }
   END { for (i = 1; i <= q; i++) if (i in o) s = s (s == "" ? "" : "|") at[o[i]] " " o[i]; printf "\036%s", s }'
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_KEY=""; PRESENT_WHOLE=""
-PRESENT_LINES=""; _PRESENT_CARRY=""; _PRESENT_IX=""; _PRESENT_LAY=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
+PRESENT_LINES=""; _PRESENT_CARRY=""; _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
 # present_at <plan>, present_log <log> -> 0 with the state loaded in this shell (PRESENT_FACTS, PRESENT_ASKS, PRESENT_LINES,
 # PRESENT_FINDINGS, PRESENT_INHERITED, _PRESENT_IX), PRESENT_KEY naming it, PRESENT_FILE its file and PRESENT_WHOLE 1
@@ -38,25 +39,30 @@ present_at() {
   present_log "$log"
 }
 present_log() {
-  local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" a="" fi="" in="" f="" ld="" c="" ln=""
+  local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" a="" fi="" in="" f="" ld="" c="" ln="" k=""
   PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
-  [ -n "$_PRESENT_LAY" ] || { h="$(declare -f reader_facts)"; _PRESENT_LAY="${#h}.${#READER_IDENTITY}.${#PRESENT_IDS}.${#PRESENT_LANDING}.${#_PRESENT_LAND_AWK}"; }
+  # A kept state is read only when the code that folds lines into it and writes it has this shell's text: each part,
+  # its length first so no two parts can trade text, compared whole by the shell, since a sum would start a program.
+  # What feeds the fold its lines is no part: the offset and the edge line keep those the log's.
+  [ -n "$_PRESENT_CODE" ] || { h="$(declare -f _present_fold reader_facts)"
+    for k in "$READER_IDENTITY" "$PRESENT_IDS" "$PRESENT_LANDING" "$_PRESENT_LAND_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
+      h="$h${#k}:$k"; done; _PRESENT_CODE="${#h}:$h"; k=""; }
   h=""
   # A state this shell loaded last is taken from its variables while the file still leads with its head and edge.
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then
     if [ "$_PRESENT_ST" = "$st" ] && [ "$_PRESENT_LOGP" = "$log" ] && [ "$h" = "$_PRESENT_HEAD" ] && [ "$edge" = "$_PRESENT_EDGE" ]; then ld=1
-    else { IFS= read -r h; IFS= read -r edge; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
+    else case "$h" in "present/v2|"*"|${#_PRESENT_CODE}") { IFS= read -r h; IFS= read -r edge; IFS= read -r -d '' k; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
       IFS= read -r -d $'\036' a; IFS= read -r _; IFS= read -r -d $'\036' fi; IFS= read -r _
       IFS= read -r -d $'\036' in; IFS= read -r _; IFS= read -r c; IFS= read -r -d $'\036' ln; IFS= read -r _
-      IFS= read -r -d '' f || :; } < "$st"; fi
+      IFS= read -r -d '' f || :; } < "$st" ;; esac; fi
   fi
   if [ -n "$ld" ]; then f="$PRESENT_FACTS" a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" c="$_PRESENT_CARRY" ln="$PRESENT_LINES"
     i1="${_PRESENT_IX%%$'\n'*}"; i3="${_PRESENT_IX#*$'\n'}"; i2="${i3%%$'\n'*}"; i3="${i3#*$'\n'}"; fi
-  case "$h" in "present/v2|"*"|$_PRESENT_LAY") off="${h#present/v2|}"; off="${off%%|*}" ;; esac
+  case "$h" in "present/v2|"*"|${#_PRESENT_CODE}") [ -z "$ld" ] && [ "$k" != "$_PRESENT_CODE" ] || { off="${h#present/v2|}"; off="${off%%|*}"; } ;; esac
   case "$off" in ''|*[!0-9]*) off="" ;; *)
     _log_bytes "$edge"; [ "$off" = 0 ] && h=0 || h=$((_LB + 1)); h=$((off - h))
     if [ -n "$LOG_EDGE_AT" ] && [ "$h" -ge "$LOG_EDGE_AT" ]; then _log_from "$LOG_EDGE_TEXT" $((h - LOG_EDGE_AT)); new="$_LF"
@@ -72,12 +78,12 @@ present_log() {
   PRESENT_FACTS="$f"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; _PRESENT_IX="$i1"$'\n'"$i2"$'\n'"$i3"
   PRESENT_LINES="$ln"; _PRESENT_CARRY="$c"
   if [ -z "$new" ]; then
-    _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_HEAD="present/v2|$off|$_PRESENT_LAY" _PRESENT_EDGE="$edge"
+    _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_HEAD="present/v2|$off|${#_PRESENT_CODE}" _PRESENT_EDGE="$edge"
     PRESENT_KEY="$st $off"; [ "$st" = - ] || PRESENT_FILE="$st"; return 0
   fi
   _log_bytes "$new"; off=$((off + _LB)); h="${new%$'\n'}"; h="${h:${#h}>8000?${#h}-8000:0}"
   _PRESENT_ST=""
-  _present_fold "$log" "$st" "present/v2|$off|$_PRESENT_LAY" "${h##*$'\n'}" "$new" || return 2
+  _present_fold "$log" "$st" "present/v2|$off|${#_PRESENT_CODE}" "${h##*$'\n'}" "$new" || return 2
   _PRESENT_ST="$st" _PRESENT_LOGP="$log"; PRESENT_KEY="$st $off"
 }
 
@@ -99,7 +105,7 @@ _present_fold() {
   PRESENT_FACTS="${f%x}"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; _PRESENT_IX="$ix"$'\n'"$f2"$'\n'"$f3"
   _PRESENT_HEAD="$3" _PRESENT_EDGE="$4"
   if [ "$2" != - ]; then
-    printf '%s\n%s\n%s\n%s\n%s\036\n%s\036\n%s\036\n%s\n%s\036\n%s' "$3" "$4" "$ix" "$f2"$'\n'"$f3" "$a" "$fi" "$in" "$_PRESENT_CARRY" \
+    printf '%s\n%s\n%s\000%s\n%s\n%s\036\n%s\036\n%s\036\n%s\n%s\036\n%s' "$3" "$4" "$_PRESENT_CODE" "$ix" "$f2"$'\n'"$f3" "$a" "$fi" "$in" "$_PRESENT_CARRY" \
       "$PRESENT_LINES" "$PRESENT_FACTS" > "$BIONIC_NEW" \
       && mv -f "$BIONIC_NEW" "$2" && PRESENT_FILE="$2"
   fi
