@@ -114,8 +114,7 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
   bionic_need reader.sh reader_q_ledger || return 0
   log="$(_sitrep_log_in "${1%/*}")"
   [ -f "$log" ] && [ ! -L "$log" ] || return 0
-  # Read from the fold already taken when it is this ledger's run: the one this shell holds (`_sitrep_hold`),
-  # else the poker's bound run (`poker_hold_prime`), so the log is not folded again for the ledger alone.
+  # The held fold, else the bound run's, else the kept present: the log is not folded for the ledger alone.
   if [ -n "${_SITREP_FACTS_PLAN:-}" ] && [ -f "$_SITREP_FACTS_PLAN" ] && [ "$(reader_log "$_SITREP_FACTS_PLAN" 2>/dev/null)" = "$log" ]; then
     ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}" _PROOF_READ_FILE="$_SITREP_FACTS_FILE"
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }; reader_q_ledger "$_SITREP_FACTS_PLAN" ); return
@@ -1021,8 +1020,8 @@ $owed
 SITREP_ASKS
 }
 
-# sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads only what the status,
-# the asks and the tasks need, `status` counts the tasks alone. rc 2 with SG_UNREAD set when the fold fails.
+# sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
+# and tasks need, `status` counts the tasks. rc 2, SG_UNREAD set, when the fold fails.
 sitrep_gather() {
   local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
@@ -1662,8 +1661,8 @@ sitrep_tick_gather() {
   SG_TICK_PLAN="$plan"
 }
 
-# sitrep_line_gather <plan> <root> -> SITREP_LINE_FACTS set in this shell, rc as sitrep_gather's `line`; inside a
-# held command one reading per fact state (lib/proof.sh `_proof_derive`), keyed so an append moves it.
+# sitrep_line_gather <plan> <root> -> SITREP_LINE_FACTS set in this shell, rc as sitrep_gather's `status`; inside a
+# held command one reading per fact state, keyed so an append moves it.
 SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE"
 _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, from one gather
   local v

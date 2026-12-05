@@ -303,8 +303,7 @@ owed_standing() {
   awk -F'|' "$_READER_AWK$_OWED_STANDING_AWK"'
     END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] }' <<< "$e"
 }
-# owed_standing_uses <plan> -> owed_standing's lines, each with a fifth field: the names it covered, `<name>@<YYYY-MM-DD>`
-# in log order, space-joined; a use is a line with `by=standing.<n>`.
+# owed_standing_uses <plan> -> owed_standing's lines, a fifth field naming each use `<name>@<date>`.
 owed_standing_uses() {
   local e; e=$(reader_events "$1") || return
   awk -F'|' "$_READER_AWK$_OWED_STANDING_AWK"'
