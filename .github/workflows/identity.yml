@@ -1,5 +1,3 @@
-# A pull request adds no commit by the test identity or from a reserved address: the rule and the identity live in
-# tests/lib/identity.sh, which the release check reads too.
 name: identity
 on: pull_request
 permissions:

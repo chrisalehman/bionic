@@ -43,8 +43,7 @@ case "$_TF_LIB" in
   *)  _TF_LIB="$(cd "$(dirname "$_TF_LIB")" 2>/dev/null && pwd)/$(basename "$_TF_LIB")" ;;
 esac
 
-# finish fails a suite that changes its checkout's identity config or commits there as the test identity; a copy alone runs
-# under its caller's identity.
+# finish fails a suite that changes its checkout's identity config or commits there as the test identity.
 [ ! -f "${_TF_LIB%/*}/identity.sh" ] || . "${_TF_LIB%/*}/identity.sh"
 _tf_id() { git -C "${_TF_LIB%/*}" "$@" 2>/dev/null || true; }
 _TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_tf_id rev-parse -q --verify HEAD)"

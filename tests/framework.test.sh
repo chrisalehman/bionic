@@ -7,7 +7,7 @@
 #   §6  a row under a speaking TF_ROW_GUARD is recorded as a fail
 #   §9  each generic expect_* helper's failing arm fails
 #   §10 the framework's code holds no producer piped into grep -q, whose SIGPIPE reads as no match
-#   §11 a suite leaving an identity in its checkout's config, or a commit there as the test identity, fails
+#   §11 a config identity or a test-identity commit left in the checkout fails
 #
 # Hermetic: each planted suite runs as a child in a mktemp'd sandbox holding a COPY of tests/lib/assert.sh.
 
@@ -227,7 +227,7 @@ expect_eq "10: …and the census can see one in code when there is one (not vacu
   "$(printf 'echo "$x" %s -- "$y"\n' "$F10_BANNED" | grep -v '^[[:space:]]*#' | grep -c -- "$F10_BANNED" | tr -d ' ')"
 
 section "11: a suite leaving an identity in its checkout's config, or a commit there as the test identity, fails"
-# fails-when: finish reads git's whole config, not the checkout's, or judges no commit the suite made.
+# fails-when: finish reads git's whole config, or no commit.
 F11="$SB/id-checkout"; mkdir -p "$F11/tests/lib" && cp "$FRAMEWORK" "$REPO/tests/lib/identity.sh" "$F11/tests/lib/" && git init -q "$F11" \
   && git -C "$F11" commit -q --allow-empty -m base
 f11() { printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection s\nok r\nR="$(cd "$(dirname "$0")/.." && pwd)"\n%s\nfinish\n' "$2" > "$F11/tests/p-$1.test.sh"

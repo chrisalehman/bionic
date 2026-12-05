@@ -11,8 +11,7 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
-#   IDENTITY  a test file (tests/*.sh) that gives git an identity (a config write, `-c user.name=`, an exported author) outside a
-#             case marked as its subject, or any file spelling the declared one outside its home, tests/lib/identity.sh
+#   IDENTITY  a test giving git an identity outside a case marked as its subject, or a file spelling tests/lib/identity.sh's
 #   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer; `# clock-wait: <why>` passes
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
 #             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
@@ -693,8 +692,7 @@ lint_comment() {
   )
 }
 
-# A test's identity is tests/lib/identity.sh's: a config write can land in the running tree's shared config. A case whose
-# subject is one ends its line with `# fails-when:`, writing through ${VAR:?}. The exam's sample projects keep their own.
+# A config write can land in the running tree's shared config. A marked case writes through ${VAR:?}.
 # called by a built name: lint_main runs "lint_$c"
 lint_identity() {
   local p h="${BASH_SOURCE[0]%/*}/identity.sh"

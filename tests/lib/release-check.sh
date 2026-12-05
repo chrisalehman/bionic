@@ -37,7 +37,7 @@ set +x +v
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a tests/lib/starts.ceiling line above half its count needs `starts-raise: <command> <ceiling>` in the approved plan.
-#  12. the project's own git config holds no user.name or user.email: an identity is the contributor's.
+#  12. the project's own git config holds no identity.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
