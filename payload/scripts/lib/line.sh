@@ -99,8 +99,8 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
 line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
-# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned of what the log
-# refuses, and an append refused all the same is written again with a fixed detail.
+# A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned; a refused
+# append is written again with a fixed detail.
 line_returned_event() {
   local p="${1:-}" a n pass tab=$'\t' nl=$'\n' cr=$'\r'
   shift
@@ -1518,7 +1518,7 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
     _line_unrecorded "$rec" "$head" || return 2
   done
 }
-_line_unrecorded() {  # <rec> <head> -> 1, one line said, when a row ended unlanded is open still
+_line_unrecorded() {  # <rec> <head> -> 1 and one line when a row ended unlanded is open
   local row
   for row in $_LINE_ENDED; do
     _line_entries "$1" "$2" | awk -F'\t' -v r="$row" '$1 == r && $7 != "stalled" { printf "drain: %s %s ended with nothing recorded for it; the drainer stops, and a ready starts it again\n", $1, $3; f = 1 } END { exit !f }' \
