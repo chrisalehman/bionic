@@ -8,6 +8,127 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.7.0 — 2026-12-05
+
+This release lets a run settle its own rules and stops a command's cost from growing with the run. A budget the plan
+states now carries its rule for going over: inside it a landing lands and the overrun is recorded with its number, and
+past it the landing is refused. Every budget is read from the plan as the person approved it, never from the plan as it
+reads now. The person can give a standing approval in reply to an ask that states its scope, and the run then answers
+the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the suite's content, so a
+suite a row does not touch never holds it back. The session is woken only for an act it can take, and not again for
+the same facts once a turn has seen it. A late turn end ends the turn quietly, and the commit wall answers inside the
+host's limit. The release card prints what the gate owes instead of working it out again, one rule names the whole run
+that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole
+or not at all. Every timed command now reads a kept present and the log's new lines, never the history again. The
+tests wait on events instead of clocks, and a test can no longer write an author into the repository's config.
+
+It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
+ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
+The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
+that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
+landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
+keeps its old deadline, and a push as the named account was not driven against the host. Nine commits of this release
+carry an author name a test invented, with the person's own address; the person ruled that history stays.
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The turn end, the commit wall and the watcher
+  changed, and a session reads its hooks when it starts.
+- **A budget the plan states needs its rule.** A plan whose rows carry `adds:`, `tests-adds:` or `tools-adds:`, or
+  whose header has `unplanned-runs:`, states that budget. Write `overrun-<budget>: <n>` in the header for each, from
+  `code`, `comment`, `tests`, `tools`, `runs` and `bar`: how far a landing may go past it and still land, `0` for not
+  at all. The plan card refuses to draw a budget stated with none, exits 64 and names the line to add. A budget is read from the text the plan's
+  approval kept, so an edit after the approval does not move it.
+- **The time bar starts again.** Each cost sample now carries the suite file's content, so history kept before it
+  matches nothing, once. A command entry is judged as before.
+- **The kept present is built once.** The first command after the upgrade rebuilds it from the log, beside the log's
+  sealed copy. A present written by other code is always rebuilt, so a later upgrade costs the same one read.
+- **New verbs.** `session-poker.sh standing give approval:<glob>|budget:<name>` puts an ask that states its scope, and
+  the person's reply, recorded with `approve standing.<n> '<their words>'`, makes it stand; `standing lift <n>` ends
+  it. A standing approval never covers the acts only the person may take. `amend <row> --lands+ <entry> --reason '<why>'`,
+  with `--lands- <entry>` or `--lands <old>=<new>[,<new>]` in its place, changes a started row's landing entries.
+- **A host account.** With `host-account: <name>` in `.bionic/config.yaml`, publish makes every host call and the push
+  as that account and writes nothing when its token cannot be had. Origin must be an https GitHub address. With none
+  named, publish behaves as before.
+- **A late turn end no longer refuses.** It exits clean and writes `hand what=turn-end-unjudged`, and the release card
+  counts late ends. A late commit wall answers with the host's own deny instead of exit 2. A commit made past a cut
+  wall is recorded as unjudged, and `ready` and the next wall refuse until it leaves the range or a `bypass` names it.
+- **A reply of `approved`** to the release card reads as the card's approval.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**A ruling is given once** (`adr-103`).
+- One `budget_rule` reader answers every budget's refusal from the approved plan text: code, comments, tests, tools,
+  unplanned runs and the landing's time bar. The plan card draws each budget with its rule.
+- Inside the rule a landing lands and leaves one `overrun` line with its budget, number and row, written when the
+  landing publishes, and the release card lists each. Past the rule the landing is refused, and for the time bar the
+  refusal names the split and `amend --lands`.
+- A standing approval is recorded only as the reply to an ask that states its scope, typed after the ask. The one place
+  an ask opens answers an ask it covers with an approval line naming it, and the dispatch wall admits a covered
+  dispatch on its first try. The situation report and the release card list each standing approval with its uses.
+- The time bar keys cost by the suite's content. Neither the landing's bar nor the brief's refuses or drops a suite the
+  row does not edit; an edited suite taken over the bar is an overrun under the bar's rule.
+- `amend --lands` changes a started row's landing entries with one `hand` line naming the row, the entries and why.
+- It extends ADR-102: the approved plan states each budget's overrun as well as its growth.
+
+**The judge holds no list** (`adr-104`).
+- The pinned release check reads the judged commit's kinds of log line as words under a strict grammar and runs none of
+  its code; a declaration it cannot read refuses. A row that adds a kind no longer waits on a move of the judge: this
+  release's `overrun` kind was admitted by a judge that does not list it.
+
+**Only an act wakes** (`adr-105`).
+- A wake's key is its act and the facts it rests on. A wake a turn has seen is not sent again until a fact moves; a
+  wake whose turn died is sent again as before. A hold, such as a row waiting on a whole run in flight, wakes nothing.
+- A quiet agent wakes the session. A taken act still owed past an hour is sent to the phone once; with no channel
+  declared, setup says so once.
+- A width answer stays while its facts hold, so the same facts do not ask again.
+- A late turn end exits clean and silent every time with one line. The commit wall's body runs as a group its parent
+  waits on, with the deadline armed before the first read, so a late wall answers inside the host's limit. A commit no
+  wall judged is named in the run's log and holds `ready` and the next wall.
+- The landing line records every return it makes. A return's words are cleaned before they are written and the log's
+  answer is read, so a lint line that quotes a pipeline no longer loops the drainer on one commit (Issue 100), and the
+  drainer stops rather than carry a commit again with nothing recorded.
+- It amends ADR-098's repeat at a gap and ADR-095's refuse-once and its deadline between commands.
+
+**One answer is read twice** (`adr-106`).
+- Who an agent is lives in the run's log: the dispatch line carries what the reviewer lookup, the sweeper and the tick
+  need, so reviews survive a restart and a refused dispatch is no agent. A row the log holds active with its agent gone
+  is named by the tick as `GONE`.
+- The release card prints the set the gate owes and works out none of its own. The plan card draws every row's
+  dependencies and the chain before the plan is approved.
+- One rule in the proof library names the whole run that stands for a head, and the scorecard, the reviews' cover and
+  the pull request's testing line read it.
+- `publish_gh` makes every host call as the project's named account. Pull request 74's two fixes, an open pull request
+  kept and a walk id that holds a space, are written against today's code with their author credited in each commit.
+- A reply is checked whole, then written in one append with one seal, or not at all.
+- The Known limits render into the doc row's own branch, and a session can be handed off before its plan has a Tasks
+  section.
+
+**The present is kept** (`adr-107`).
+- One module keeps the run's present beside the log's sealed copy and folds in only the log's new lines. The reader,
+  the tick, the release card, resume, the situation report, the checked advance, the turn end and the commit wall ask
+  it; the one-reader check refuses any other code that opens the log. ADR-091's kept fold is gone.
+- The present is keyed by the text of the code that writes it, so a changed library always reads fresh. The landing
+  history is kept verbatim in its own section, so the landing readers never read the log whole.
+- A read checks only the log's new lines and the edge of what it read before, cut by position in linear time; the
+  whole comparison with the sealed copy runs at a rebuild and at the session's start.
+- Each timed command's program starts are held in `tests/lib/starts.ceiling`, and a ceiling above half its 2.6.0 count
+  needs a `starts-raise:` line in the approved plan. All seven carry one. The speed tool prints each command's starts,
+  their cost, the shell's own time and the bytes of the log it read.
+- The tests' lint refuses a fixed pause before an assertion and an assertion that is a timed-out poll, and one case runs
+  it over every suite. A bound kept as a watchdog carries `# clock-wait: <reason>`.
+
+**A test has one declared identity** (`adr-108`).
+- One synthetic identity, `bionic-test` at a reserved address, is declared in `tests/lib/identity.sh` and carried in
+  the environment. No test writes an identity to a git config, and the lint refuses one that does.
+- Each suite's end checks that its checkout's config identity is unchanged and that no commit it made carries the test
+  identity or a reserved address. The release check refuses a project config that holds an identity, and a pull-request
+  check refuses the test identity and reserved addresses in the commits a request adds.
+
+**Smaller fixes.** The step reading on the system bash no longer takes time that grows with the cube of the session
+list; 1,000 sessions took 53 s and now take about 1.4. The close's dry-run ask of the commit wall no longer leaves a
+file behind. A handoff before the plan has a Tasks section is written instead of refused.
+
 ## 2.6.0 — 2026-12-02
 
 This release keeps a run moving while you are away. When the run owes an act, such as a row ready to start, a landing
