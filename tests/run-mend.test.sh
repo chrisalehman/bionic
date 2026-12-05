@@ -20,8 +20,8 @@
 #   §SHAPE    a duplicate Tasks id from the shell: the commit, the advance and publish are refused naming the part
 #             and the id, no ask opened; repaired, each goes on.
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
-#   §KEPT     the run's kept present, rewritten by hand to read delivered with plan, log and binding untouched,
-#             serves its place and its facts so: the commit's refusal is the one before, word for word.
+#   §KEPT     a state at the present's old path, rewritten by hand to read delivered with plan, log and binding
+#             untouched, serves neither its place nor its facts: the commit's refusal is the one before, word for word.
 #   §SHUT     a Write, an Edit or a command that writes or deletes in the tool's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
@@ -33,8 +33,8 @@
 #             move down, a record written into the record folder, step 8's wipe of the state folder, and an
 #             honest append that met a held lock: the log stays the copy's and the commit is judged by its
 #             step. A hand line beside the held append, or its bytes again, is moved aside.
-#   §JUDGED   a fact written by hand into the kept present moves no door; written over it by its own verb, it admits.
-#   §HELD     a living command's own present, a planted step in it too, is what its deciders are served; once the
+#   §JUDGED   a fact written by hand into a state at the old path moves no door; written by its own verb, it admits.
+#   §HELD     a living command's own facts, a planted step in them too, are what its deciders are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 # Every world is a real `git init`, with a real linked worktree where one is named.
 
@@ -285,21 +285,22 @@ section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 # The kept files live under TMPDIR, pointed at a folder inside this suite's own mktemp: only that folder is ever removed.
 KT="$SB/kept"; export TMPDIR="$KT"
-# The run's present is kept in the project (lib/present.sh); each ask is a process of its own, as a hook's is.
+# Each ask is a process of its own, as a hook's is; the state is laid at the present's old path.
 pst() { bash -c '. "$1/present.sh" && present_at "$2" && printf %s "$PRESENT_FILE"' _ "$LIB" "$1"; }
 kept() {
-  local f b
-  f="$(pst "$GP")" && [ -f "$f" ] || return 1
-  b="$(sed '3,$ { s/|n=5|/|n=9|/; }' "$f")" && printf '%s\n' "$b" > "$f"
+  local f r="${GL%/run.log}" o
+  o="${r%/record/*}"; o="${o%/*}/tmp/present/${r##*/}.state"
+  f="$(pst "$GP")" && [ -f "$f" ] && mkdir -p "${o%/*}" && sed '3,$ s/|n=5|/|n=9|/' "$f" > "$o" || return 1
+  [ "$(/usr/bin/grep -c '|n=9|' "$o")" -lt 1 ] || printf 'planted|'
   if [ "$1" = place ]; then bash -c '. "$1/proof.sh" && proof_step_held "$2"' _ "$LIB" "$GP"
   else bash -c '. "$1/proof.sh" && _proof_ask "$2" reader_q_step "$2"' _ "$LIB" "$GP"; fi
 }
 for k in place facts; do
   rm -rf "${KT:?}"; mkdir -p "$KT"; world; gate "git commit -m x"; gate "git commit -m x"; E0="$(cat "$SB/gate.err")"
   expect_eq "the run as sealed, its present kept for the $k: refused" "$OWED" "$GLINE"
-  expect_contains "the kept present rewritten by hand serves delivered to the $k" state=delivered "$(kept "$k")"
+  expect_eq "a state at the old path rewritten by hand to delivered serves the $k the log's step" "planted|open" "$(kept "$k" | paste -sd' ' - | sed -n 's/^\([a-z]*|\).*state=\([a-z]*\).*/\1\2/p')"
   gate "git commit -m x"
-  expect_eq "with the kept present read delivered by the $k, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
+  expect_eq "with the state at the old path read delivered by the $k, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
 done
 rm -rf "${KT:?}"; mkdir -p "$KT"
 
@@ -308,6 +309,7 @@ HL="bionic: write refused — this changes the seal's home (only the tool writes
 SHUT_ROWS="R|rm -rf .git/bionic-seal
 R|rm .git/bionic-seal/w.plan.md.1-1.seal
 R|printf x > .git/bionic-seal/new.seal
+R|printf x >> .git/bionic-seal/w.1.present
 R|mv .git/bionic-seal ../away
 R|cd .git && rm -rf bionic-seal
 R|find .git/bionic-seal -delete
@@ -437,27 +439,27 @@ expect_eq "the honest line's bytes appended again by hand are moved aside, the f
   "$(/usr/bin/grep -c 'why=an honest line|' "$GL")|$(/usr/bin/grep -c '|what=log-mend|added=1|' "$GL")|$(same_g)"
 
 section "JUDGED"
-# fails-when: a kept-facts line by hand admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
+# fails-when: a line by hand in a state at the old path admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
 . "$(dirname "$0")/lib/roster-row.sh"; R='. "$1/run.sh" && . "$1/proof.sh" &&'; export LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib" SB R
-keep() { local f r='. "$1/proof.sh" && _proof_facts "$2"'; f="$(bash -c '. "$1/present.sh" && present_at "$2" && printf %s "$PRESENT_FILE"' _ "$LIB" "$2")" \
-  && [ -f "$f" ] && printf '%s\n' "$1" >> "$f"; bash -c "$r" _ "$LIB" "$2"; }; export -f keep
+keep() { local o r='. "$1/proof.sh" && _proof_facts "$2"'; o="$(bash -c '. "$1/present.sh" && present_at "$2" && l="$(reader_log "$2")" && r="${l%/run.log}" && o="${r%/record/*}" && o="${o%/*}/tmp/present/${r##*/}.state" && mkdir -p "${o%/*}" && cp "$PRESENT_FILE" "$o" && printf %s "$o"' _ "$LIB" "$2")" \
+  && printf '%s\n' "$1" >> "$o"; printf '%s|%s' "$(grep -cF "${1%%$'\n'*}" "$o")" "$(bash -c "$r" _ "$LIB" "$2" | grep -cF "${1%%$'\n'*}")"; }; export -f keep
 up() { local g="git -C $G"; $g config user.name f; $g config user.email f@example.com; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; printf '.bionic/\n' > "$G/.gitignore"; printf 'true\n' > "$G/tests/a.test.sh"
   printf '#!/bin/bash\nprintf "Gating suites: a.test.sh\\n  a.test.sh  \\342\\234\\223 PASS\\nGating: 1 passed, 0 failed\\n"\n' > "$G/tests/run.sh"; chmod +x "$G/tests/run.sh"; $g add -A; $g commit -qm work; H="$($g rev-parse HEAD)"; $g checkout -q -B wave/01-fixture; sed -i.bak "s/^base-sha: .*/base-sha: $S0/" "$GP" && rm "$GP.bak"; seal_fixture "$GP" "$GL"; }
 rd() { local q="$1" t=bionic:critic c=""; [ "$q" != evidence ] || t=bionic:auditor; [ "$q" != structure ] || c="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print "check: " s " PASS the build row is one line of a library and a one-row suite" }' "$BIONIC_SCRIPTS_DIR/payload/context/checks-structure.md")"$'\n'
   printf 'reviewed: %s..%s\nquestion: %s\nresult: pass\nscope: whole\n%s\nfindings: 0\n\nThe reader read the build row and found nothing.\n' "$S0" "$H" "$q" "$c" > "${GL%/*}/w-$q.md"; printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="w-$q" agent_id="a-w-$q" subagent_type="$t" launched_at=2026-10-01T00:00:00Z deliverable="${GL%/*}/w-$q.md")" "$q" >> "$G/.bionic/tmp/roster-$SID.state"; poke proof-add review "record/wave-x/w-$q.md" --question "$q" --reader "w-$q"; }
 judged() {
   local k; rm -rf "${KT:?}"; mkdir -p "$KT"; world "$2" "${@:6}"; up; eval "$3"; gate "git commit -m x"; gate "git commit -m x"; E0="$GRC|$(cat "$SB/gate.err")"; k="$(eval "$4")"
-  expect_eq "$1: the run as sealed is refused, and the kept facts serve the lines given them by hand" "2|1" "${E0%%|*}|$(keep "$k" "$GP" | grep -cF "${k%%$'\n'*}")"; gate "git commit -m x"; expect_eq "$1: with the lines kept, refused word for word as before" "$E0" "$GRC|$(cat "$SB/gate.err")"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
+  expect_eq "$1: the run as sealed is refused, and lines laid by hand in a state at the old path are served by no read" "2|1|0" "${E0%%|*}|$(keep "$k" "$GP")"; gate "git commit -m x"; expect_eq "$1: with the lines kept, refused word for word as before" "$E0" "$GRC|$(cat "$SB/gate.err")"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
 judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'typed "$SID" yes; poke approve step2 yes'
 poke approve step2 yes; expect_eq "an approval the log holds is refused as recorded once, the log holding one" "1|1|1" "$PRC|$(/usr/bin/grep -c 'already holds the approval step2' "$SB/poke.out")|$(/usr/bin/grep -c '|ev=approval|key=step2|' "$GL")"
-pah() { bash -c "$R${1:-}"' proof_approved_head "$2" release' _ "$LIB" "$GP"; }; expect_eq "publish's consent reads no release approval the kept facts alone serve, nor the one a plain read primed into its process's memory; the one its writer writes, it reads" "1|||$H" "$(keep "run/v1|ev=approval|key=release|by=intruder|head=$H|said=x|at=z" "$GP" | grep -c intruder)|$(pah)|$(pah ' _proof_facts "$2" >/dev/null;')|$(bash -c "$R"' proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$H" >/dev/null; pah)"
+pah() { bash -c "$R${1:-}"' proof_approved_head "$2" release' _ "$LIB" "$GP"; }; expect_eq "publish's consent reads no release approval laid at the old path, nor after a plain read primed its process's memory; the one its writer writes, it reads" "1|0|||$H" "$(keep "run/v1|ev=approval|key=release|by=intruder|head=$H|said=x|at=z" "$GP")|$(pah)|$(pah ' _proof_facts "$2" >/dev/null;')|$(bash -c "$R"' proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$H" >/dev/null; pah)"
 judged "a passing review of each question at 6" 6 'printf "fixture evidence\n" > "${GL%/*}/generic-evidence.md"; printf "run/v1|ev=proof|ac=AC-1.1|evidence=record/wave-x/generic-evidence.md|at=z\n" >> "$GL"; seal_fixture "$GP" "$GL"' 'for q in evidence adversarial structure; do printf "run/v1|ev=proof|kind=review|head=%s|question=%s|result=pass|scope=piece|reader=w-%s|evidence=record/wave-x/w-%s.md|at=z\n" "$H" $q $q $q; done' 'for q in evidence adversarial structure; do rd $q; done'
 export BIONIC_GATE_DIR="$SB/gatedir" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0; judged "the regression proof at 5" 5 : 'printf "run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-x/regression-run-%s.log|at=z\n" "$H" "$H"' 'poke regression-run --for T1; poke proof-add regression "${GL%/*}/regression-run-$H.log"' '| T1 | 5 | test | the whole run | test-runner | — | — | 10 | AC-1 | — | — | — | pending |'
 rm -rf "${KT:?}"; mkdir -p "$KT"; CK="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; for l in lib/regression-fixture.sh lib/roster-row.sh close-out.prelude.sh lib/bound-marker.sh; do . "$(dirname "$0")/$l"; done
   PS="$(co_fixture kept)"; P="$PS/$PLAN_REL"; RL="$(/usr/bin/grep "|ev=proof|kind=regression|" "$PS/$LOG_REL")"; /usr/bin/grep -v "|ev=proof|kind=regression|" "$PS/$LOG_REL" > "$PS/l"; mv "$PS/l" "$PS/$LOG_REL"; seal_fixture "$P" "$PS/$LOG_REL"; bound_marker "$PS" kept-1 "$P"; ck() { (cd "$PS" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR= BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID=kept-1 bash "$BIONIC_HOOKS_DIR/session-poker.sh" current 8 --check 2>&1; echo "rc=$?"); run_close "$PS" check; printf "%s\n" "$CO_OUT" | grep "^facts: "; }
-  ck >/dev/null; E0="$(ck)"; k="$(keep "$RL" "$P" | grep -c "kind=regression")"; E1="$(ck)"; f="${RL#run/v1|ev=proof|}"; IFS="|" read -ra kv <<< "${f%|at=*}"; LOG_AT=2026-10-04T12:00:00Z bash -c "$R proof_event \"\${@:2}\"" _ "$LIB" "$P" "${kv[@]}"
+  ck >/dev/null; E0="$(ck)"; k="$(keep "$RL" "$P")"; E1="$(ck)"; f="${RL#run/v1|ev=proof|}"; IFS="|" read -ra kv <<< "${f%|at=*}"; LOG_AT=2026-10-04T12:00:00Z bash -c "$R proof_event \"\${@:2}\"" _ "$LIB" "$P" "${kv[@]}"
   printf "%s|%s|%s|%s" "$k" "$(printf "%s\n" "$E0" | grep -c "would refuse\|^rc=0\|^facts: WOULD REFUSE")" "$([ "$E0" = "$E1" ] && echo same)" "$(ck | grep -c "would advance\|^rc=0\|^facts: every fact")"' "$BIONIC_SCRIPTS_DIR/tests/judged")"
-expect_eq "with the regression proof given the kept facts by hand, current 8 --check and the close's facts refuse word for word; written by its writer, both admit" "1|3|same|3" "$CK"
+expect_eq "with the regression proof laid by hand at the old path, current 8 --check and the close's facts refuse word for word; written by its writer, both admit" "1|0|3|same|3" "$CK"
 
 section "HELD"
 # fails-when: a command's own present is served once the command that made it has ended, so a decider of a later
@@ -469,8 +471,7 @@ hd_ask() {
   BIONIC_HELD="$1" bash -c '. "$1/proof.sh" && _PROOF_FRESH=1 _proof_ask "$2" reader_q_step "$2" | sed -n "s/^n=//p"' _ "$LIB" "$GP" 2>/dev/null
 }
 HD="$( proof_hold_begin && _PROOF_FRESH=1 _proof_facts "$GP" >/dev/null || exit 1
-  for f in "$BIONIC_HELD"/present-*; do case "$f" in (*.state) a=3 ;; (*) a=1 ;; esac
-    sed "$a"',$ s/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
+  for f in "$BIONIC_HELD"/present-*; do sed 's/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
   cp -Rp "$BIONIC_HELD" "$SB/held-copy"; printf '%s|%s|%s' "$(hd_step "$BIONIC_HELD")" "$(hd_ask "$BIONIC_HELD")" "$BIONIC_HELD"; proof_hold_end )"
 sh -c 'exit 0' & HD_PID=$!; wait "$HD_PID"; HD_DEAD="$KT/bionic-held-$HD_PID.copy"; rm -rf "$HD_DEAD"; mv "$SB/held-copy" "$HD_DEAD"
 expect_eq "a process of a living command is served its command's own present, the planted step with it" "9|9" "${HD%|*}"
