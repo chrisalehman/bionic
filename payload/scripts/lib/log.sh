@@ -99,7 +99,7 @@ log_copy_take() {
   _log_copy_place "$2" || return 1
   log="$_LC_LOG" copy="$_LC_COPY"
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
-  plan="$(_seal_canon "$plan")"
+  plan="$(_seal_canon "$plan")"; rm -f "${copy%.log}.present"
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$log" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${copy%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
   bionic_new "$_LC_HOME/.new" && { [ ! -f "$log" ] || cat "$log"; } >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$copy" || { rm -f "$BIONIC_NEW"; return 1; }
@@ -238,7 +238,7 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.* "${LOG_COPY_REC%.copy}.log.edge"
+  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.* "${LOG_COPY_REC%.copy}.log.edge" "${LOG_COPY_REC%.copy}.present"
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 
