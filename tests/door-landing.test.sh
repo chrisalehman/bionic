@@ -568,10 +568,11 @@ dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_eq "(sr1) a head whose starts ceiling raises a line the approved plan does not state is refused (exit 1)" "1" "$DOOR_RC"
 expect_contains "(sr1b) …by a line naming the command and the ceiling" \
   "release-check: tests/lib/starts.ceiling states card 500, above half its 2.6.0 count 833, and the approved plan states no starts-raise: card 500" "$DOOR_OUT"
-printf 'starts-raise: card 500\n' >> "$DS/$DOOR_PLAN_REL"
+dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
+dl_keep "$DS"; printf 'starts-raise: card 500\n' >> "$DS/$DOOR_PLAN_REL"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
-expect_contains "(sr2) the statement written into the plan but not approved with it is still refused" "the approved plan states no starts-raise: card 500" "$DOOR_OUT"
-seal_fixture "$DS/$DOOR_PLAN_REL"
+expect_contains "(sr2) the statement written into the plan after its approval was kept is still refused" "the approved plan states no starts-raise: card 500" "$DOOR_OUT"
+dl_keep "$DS"
 dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
 expect_contains "(sr3) CONTROL with the approved plan stating it, the line holds and is counted" "starts: 2 commands, 1 raised, each stated by the approved plan" "$DOOR_OUT"
 expect_absent "(sr3b) CONTROL …and no starts ceiling is refused" "release-check: tests/lib/starts.ceiling" "$DOOR_OUT"
