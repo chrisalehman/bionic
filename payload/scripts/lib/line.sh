@@ -277,8 +277,8 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# Every landing reader of the log reads through `line_lines`, which asks the one reader for its lines (lib/reader.sh
-# `reader_lines`, the log made its copy again first); a link is read as absent.
+# Every landing reader of the log reads through `line_lines`: lib/reader.sh `reader_lines`, or the lines
+# line_lines_keep kept with the bytes past lib/log.sh's edge added. A link reads as absent.
 line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, else the read's
   line_held "$1" || return 0
   # Counted, so the ceiling on a command's reads of the log holds.
@@ -287,8 +287,6 @@ line_lines() {  # <run log> -> the log's lines; rc 0 when it does not stand, els
   if [ "$_LINE_KEPT_LOG" = "$1" ] && _line_kept_on "$1"; then printf '%s' "$_LINE_KEPT"; return 0; fi
   reader_lines "$1" line_lines
 }
-# line_lines_keep <run log> -> its lines kept in this shell, which a later read here or in a subshell takes with only
-# the bytes past lib/log.sh's edge added, the edge's trust the present's own; a log mended or cut is read again.
 _LINE_KEPT_LOG=""; _LINE_KEPT=""
 line_lines_keep() {
   local t

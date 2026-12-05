@@ -1797,7 +1797,6 @@ poker_hold_prime() {  # <verb's args> -> the bound run's facts folded in this sh
   _proof_facts_libsum 2>/dev/null
   run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" || return 0
   case "$run" in 'bound-open '*) [ ! -f "${run#bound-open }" ] || { _proof_facts "${run#bound-open }" >/dev/null 2>&1 && POKER_HELD_RUN="${run#bound-open }"; } ;; esac
-  # The tick writes no plan, so its every read of the bound plan is served from one parse.
   [ "$VERB" != tick ] || [ -z "$POKER_HELD_RUN" ] || { bionic_need units.sh units_plan_hold && units_plan_hold "$POKER_HELD_RUN"
     proof_step_held "$POKER_HELD_RUN" >/dev/null 2>&1; }
   return 0

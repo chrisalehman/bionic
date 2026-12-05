@@ -38,7 +38,6 @@ _units_sum() {
   [ -z "$_UNITS_HELD_SUM" ] || [ "$1" != "$_PLAN_READ_HELD" ] || { printf '%s' "$_UNITS_HELD_SUM"; return 0; }
   cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null
 }
-# units_plan_hold <plan> -> the plan held (lib/plan-read.sh `plan_read_hold`) with its sum, for a command that writes no plan
 _UNITS_HELD_SUM=""
 units_plan_hold() { _UNITS_HELD_SUM=""; plan_read_hold "$1" && _UNITS_HELD_SUM="$(_units_sum "$1")"; }
 _units_read() {  # <plan> [<its sum>]

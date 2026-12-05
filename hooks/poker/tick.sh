@@ -423,7 +423,7 @@ tick_width_key() {
     units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; echo "$3"; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
-tick_width_answered() {  # <plan> <key> -> rc 0 when the run's facts hold a width event at <key>
+tick_width_answered() {  # <plan> <key> -> rc 0 when the facts hold a width event at <key>
   tick_ask _tick_width_at "$2"
 }
 _tick_width_at() { reader_facts | awk -F'|' -v k="$2""${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }'; }
@@ -1020,7 +1020,7 @@ tick_watch_facts() {  # <file>
     }
 
     # The ranked band, shared by both arms that decide.
-    tick_band() { tick_plan_memoised _tick_band; }  # one parse of the plan answers the whole band
+    tick_band() { tick_plan_memoised _tick_band; }
     _tick_band() {  # -> TICK_DECISION, the band left standing once tick_conclude has run
       tick_orphan_report
       TICK_DECISION=QUIET

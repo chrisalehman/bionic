@@ -103,7 +103,6 @@ _owed_dir_ok() {
 _owed_lines() {
   if [ -f "$_OWED_P" ]; then
     [ ! -L "$_OWED_F" ] || return
-    # A held command's present is its own, so its asks answer without a read of the whole log.
     if declare -F _proof_ask >/dev/null 2>&1 && _proof_held_dir; then _proof_ask "$_OWED_P" reader_ask_rounds "$_OWED_P"; else reader_ask_rounds "$_OWED_P"; fi
     return
   fi
