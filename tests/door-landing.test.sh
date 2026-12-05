@@ -37,6 +37,7 @@
 #            door's dirtied arm cut out the piece is still refused, so the row pins the arm.
 #   §RENDER  a head holding the renderer and its pages passes the render; a line added to a page is refused.
 #   §KINDS   a head whose tests define a function no line calls is refused by a line naming it; one call admits it.
+#            A starts ceiling above half its 2.6.0 count is refused unless the approved plan states `starts-raise:` for it.
 #            The count reads one shell file each under tests/, payload/ and tools/ into its own field; a head whose
 #            tests are 500 characters over the release's count and whose workshop is 300 over it is refused on both
 #            lines, and admitted once the approved plan's rows state those nets.
