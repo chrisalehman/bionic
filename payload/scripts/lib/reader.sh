@@ -183,9 +183,9 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
     # Under pipefail, a failed fold is the exit.
     shopt -qo pipefail || pf=off
     set -o pipefail
-    # The run's kept present answers; a deciding caller's is its own (lib/proof.sh `_proof_present`).
+    # The run's kept present answers (lib/present.sh).
     if bionic_need present.sh present_at && if declare -F _proof_present >/dev/null; then _proof_present "$plan" 2>/dev/null && [ -n "$_PROOF_FACTS_KEY" ]
-       else PRESENT_STATE="${_PROOF_FRESH:+-}" present_at "$plan" 2>/dev/null; fi; then
+       else present_at "$plan" 2>/dev/null; fi; then
       if [ "$form" = yes ]; then present_answer "$fn" "$plan" "$@" >/dev/null; else present_answer "$fn" "$plan" "$@"; fi
     elif [ "$form" = yes ]; then "$fn" "$plan" "$@" >/dev/null
     else "$fn" "$plan" "$@"; fi

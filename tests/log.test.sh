@@ -150,7 +150,7 @@ expect_eq "eight appends racing all land, and a read finds the log the copy's" "
 section "EDGE"
 # fails-when: a read compares the copy whole, skips the edge line, or no whole comparison runs at a start or a rebuild.
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/present.sh"
-CT="$SWT/count"; PS="$SW/.bionic/tmp/present/w.state"
+CT="$SWT/count"; PS="$(copy_of)"; PS="${PS%.log}.present"
 grow() { local i; for i in "$@"; do RUN_LOG="$WL" log_append dispatch "row=R$i"; done; }
 r3() { fresh; grow 1 2 3; reader_events "$WP" >/dev/null; }
 st() { printf '%s|%s|%s' "$(same)" "$(/usr/bin/grep -c "row=$1" "$WL")" "$(hands "$WL" log-mend)"; }
