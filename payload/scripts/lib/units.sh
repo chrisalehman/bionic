@@ -193,8 +193,10 @@ units_row_back() {
 # units_record_stands <plan> <row> <Files cell> <root> <docs root> -> 0 when a path the Files or artifact cell names
 # is a file (`record/…` under <docs root>, else under <root>); 1 a path is named and none is; 2 none is named.
 units_record_stands() {
-  local e art root="${4:-}" docs="${5:-}" named=""
-  art="$(plan_read_row "${1:-}" Tasks id "${2:-}" 2>/dev/null | sed -n 's/^artifact=//p')"
+  local e art root="${4:-}" docs="${5:-}" named="" nl=$'\n'
+  art="$nl$(plan_read_row "${1:-}" Tasks id "${2:-}" 2>/dev/null)"
+  case "$art" in *"${nl}artifact="*) art="${art#*"${nl}artifact="}"; art="${art%%"$nl"*}" ;; *) art="" ;; esac
+  art="${3:-},$art"
   while IFS= read -r e; do
     e="${e#"${e%%[![:space:]]*}"}"; e="${e%"${e##*[![:space:]]}"}"; e="${e#!}"; e="${e#./}"
     case "$e" in
@@ -202,7 +204,7 @@ units_record_stands() {
       record/*) named=1; [ -n "$docs" ] && [ -f "$docs/$e" ] && return 0 ;;
       *[A-Za-z0-9]*) named=1; [ -f "$root/$e" ] && return 0 ;;
     esac
-  done <<< "$(printf '%s,%s\n' "${3:-}" "$art" | tr ',' '\n')"
+  done <<< "${art//,/$nl}"
   [ -z "$named" ] && return 2
   return 1
 }

@@ -406,7 +406,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   fi
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED|key=$wkey"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-    && last="$(reader_events "$SCHED_PLAN" 2>/dev/null)" && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" || return 0
+    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && bionic_need line.sh line_lines && last="$(line_lines "$log")" || return 0
   [ "$(printf '%s\n' "$last" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" {
     l = "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") } END { print l }')" = "$cur" ] \
     && return 0
@@ -426,7 +426,7 @@ tick_width_key() {
 tick_width_answered() {  # <plan> <key> -> rc 0 when the facts hold a width event at <key>
   tick_ask _tick_width_at "$2"
 }
-_tick_width_at() { reader_facts | awk -F'|' -v k="$2""${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }'; }
+_tick_width_at() { reader_facts | awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }'; }
 
 # One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
 #   poker: FINDING <record>#<n> <S> <reach> <fix|defer|note> "<title>"
