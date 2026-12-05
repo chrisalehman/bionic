@@ -305,7 +305,7 @@ approved_text() {
   local top r
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
   ( set +u; cd "$top" 2>/dev/null && . "$HERE/../../payload/scripts/lib/loader.sh" >/dev/null 2>&1 \
-    && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null | head -n 1)" && [ -n "$r" ] \
+    && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null)" && r="${r%%$'\n'*}" && [ -n "$r" ] \
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
 starts_check() {
@@ -319,7 +319,7 @@ starts_check() {
     [ $(( 2 * c )) -gt "$w" ] || continue
     r=$(( r + 1 ))
     [ -n "$txt" ] || txt="$(approved_text)"
-    printf '%s\n' "$txt" | grep -qxF "starts-raise: $cmd $c" \
+    grep -qxF "starts-raise: $cmd $c" <<< "$txt" \
       || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above half its 2.6.0 count $w, and the approved plan states no starts-raise: $cmd $c"; bad=1; }
   done <<< "$f"
   [ "$bad" -eq 0 ] || return 1
