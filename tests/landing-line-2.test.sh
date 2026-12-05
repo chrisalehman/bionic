@@ -367,6 +367,126 @@ expect_eq "(a4m) MUTANT discard removed: no second run while the first waits (th
 expect_eq "(a4m) …and no discarded verdict" "" "$(ll_ev "$RA2" verdict | grep 'result=discarded')"
 touch "$LL_SIG/m-T1.go"; ll_wait_file "$WORLD_ROOT/m-T1.out.rc" 300
 
+section "§RETURN-RECORDED: a return is cleaned and read, and the drainer never carries a commit twice with nothing recorded"
+# The driver runs line_drain, or one line_returned_event, in a process of its own. A drain's passes are counted in $PD_PASSES and
+# the sixth is ended with 98, so a loop ends the case by its count and no clock. PD_MUTANT is a sed over the function PD_MUTANT_FN;
+# mode `refuse` is a log that appends no return, `refuse-once` one that refuses the first; a $PD_CALL writes one return from $PD_DETAIL.
+LL_PD="$WORLD_ROOT/pass-driver.sh"
+cat > "$LL_PD" <<'PD'
+#!/bin/bash
+. "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
+bionic_need log.sh log_append || exit 99
+PD_MODE="$3"
+if [ -n "${PD_MUTANT:-}" ]; then eval "$(declare -f "$PD_MUTANT_FN" | sed "$PD_MUTANT")"; fi
+eval "$(declare -f _line_taken | sed '1s/^_line_taken/_pd_taken/')"
+_line_taken() { printf 'p\n' >> "$PD_PASSES"; [ "$(wc -l < "$PD_PASSES")" -le 5 ] || exit 98; _pd_taken "$@"; }
+eval "$(declare -f log_append | sed '1s/^log_append/_pd_append/')"
+log_append() {
+  if [ "$1" = returned ]; then
+    case "$PD_MODE" in
+      refuse) return 2 ;;
+      refuse-once) [ -e "$PD_PASSES.once" ] || { : > "$PD_PASSES.once"; return 2; } ;;
+    esac
+  fi
+  _pd_append "$@"
+}
+if [ -n "${PD_CALL:-}" ]; then LINE_RETURN_LOG="$PD_LOG" line_returned_event "$2" row=T1 why=lint "detail=$PD_DETAIL"; exit $?; fi
+cd "$(git rev-parse --show-toplevel)" && line_drain "$2" false
+PD
+# pd_call <world> <mode: ok|refuse|refuse-once> <detail> -> the plan's return written once; PD_RC its exit, PD_GOT the last return's detail
+pd_call() {
+  ( cd "$1" && PD_CALL=1 PD_PASSES="$WORLD_ROOT/pd-call.$$.$RANDOM" PD_LOG="$WORLD_ROOT/pd.drain.log" PD_DETAIL="$3" PD_MUTANT="${PD_MUTANT:-}" \
+      PD_MUTANT_FN="${PD_MUTANT_FN:-}" bash "$LL_PD" "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "$2" ) >/dev/null 2>&1
+  PD_RC=$?
+  PD_GOT="$(ll_field "$(ll_ev "$1" returned | tail -1)" detail)"
+}
+RR="$(ll_world)"
+pd_call "$RR" ok "a | b"
+expect_eq "(rr1) a detail holding a bar is recorded, the bar a slash (rc 0)" "0|a / b" "$PD_RC|$PD_GOT"
+pd_call "$RR" ok "a"$'\t'"b"
+expect_eq "(rr2) a tab is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+pd_call "$RR" ok "a"$'\n'"b"
+expect_eq "(rr3) a line break is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+pd_call "$RR" ok "a"$'\r'"b"
+expect_eq "(rr4) a carriage return is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+RRL="$(printf 'x%.0s' $(seq 1 1000))"
+pd_call "$RR" ok "$RRL"
+expect_eq "(rr5) a detail of a thousand characters is recorded cut to 300" "0|300" "$PD_RC|${#PD_GOT}"
+pd_call "$RR" refuse-once "a | b"
+expect_eq "(rr6) a return the log refuses once is written again with the fixed detail, and the call is recorded (rc 0)" \
+  "0|unrecorded, its words in $WORLD_ROOT/pd.drain.log" "$PD_RC|$PD_GOT"
+RRN="$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+pd_call "$RR" refuse "a | b"
+expect_eq "(rr7) a return the log refuses twice is not recorded, and the call says so (rc 1, no new return)" "1|$RRN" \
+  "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+RRM="unrecorded, its words in $WORLD_ROOT/pd.drain.log"
+anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a | b"
+expect_eq "(rr1m) MUTANT the bar not cleaned: the log refuses it and only the fixed detail is recorded (the row can fail)" "0|$RRM" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a//$tab/ }"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\t'"b"
+expect_eq "(rr2m) MUTANT the tab not cleaned: the log takes it, so the detail is recorded with its tab" "0|a"$'\t'"b" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a//$nl/ }"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\n'"b"
+expect_eq "(rr3m) MUTANT the line break not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a//$cr/ }"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\r'"b"
+expect_eq "(rr4m) MUTANT the carriage return not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a:0:307}"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "$RRL"
+expect_eq "(rr5m) MUTANT the cut dropped: a thousand characters are recorded whole" "0|1000" "$PD_RC|${#PD_GOT}"
+anchor fn payload/scripts/lib/line.sh 'for pass in 1 2' line_returned_event 'for pass in 1'
+RRN="$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" refuse-once "a | b"
+expect_eq "(rr6m) MUTANT no second write: the return the log refuses once is not recorded (rc 1, no new return)" "1|$RRN" \
+  "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+
+# pd_world -> a world whose T1 adds a line the project's lint names, a pipeline, and whose T2 adds a plain file; both ready, carried by no process
+pd_world() {
+  local r t
+  r="$(ll_rworld)" || return 1
+  t="$r/.worktrees/T1"
+  mkdir -p "$t/tests/lib"
+  printf '%s\n' '#!/bin/bash' 'hit=0' 'while read -r p; do [ "$p" != tests/hit.txt ] || { printf "BP tests/hit.txt printf x | grep -q x\n"; hit=1; }; done' 'exit "$hit"' > "$t/tests/lib/lint.sh"
+  printf 'printf x | grep -q x\n' > "$t/tests/hit.txt"
+  git -C "$t" add tests/lib/lint.sh tests/hit.txt && git -C "$t" commit -qm "T1: a line the lint names"
+  printf 'two\n' > "$r/.worktrees/T2/second.txt"
+  git -C "$r/.worktrees/T2" add second.txt && git -C "$r/.worktrees/T2" commit -qm "T2: a plain file"
+  ll_ready "$r" T1 - none >/dev/null; ll_ready "$r" T2 - none >/dev/null
+  printf '%s' "$r"
+}
+# pd_drain <world> <name> <mode> -> the drainer run once in the world; PD_RC its exit, PD_OUT its words, PD_N the passes it took
+pd_drain() {
+  PD_OUT="$WORLD_ROOT/pd-$2.out"; rm -f "$WORLD_ROOT/pd-$2.passes"
+  ( cd "$1" && PD_PASSES="$WORLD_ROOT/pd-$2.passes" PD_MUTANT="${PD_MUTANT:-}" PD_MUTANT_FN="${PD_MUTANT_FN:-}" \
+      bash "$LL_PD" "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "$3" ) > "$PD_OUT" 2>&1
+  PD_RC=$?
+  PD_N="$(ll_lines "$WORLD_ROOT/pd-$2.passes")"
+}
+RD1="$(pd_world)"; HD1="$(ll_head "$RD1")"; T2D="$(git -C "$RD1/.worktrees/T2" rev-parse HEAD)"
+pd_drain "$RD1" ok none
+expect_eq "(rd1) a row whose lint line is a pipeline is returned once, why=lint, its detail the line with the bar a slash" \
+  "1 lint BP tests/hit.txt printf x / grep -q x" \
+  "$(ll_ev "$RD1" returned | grep -c '|row=T1|') $(ll_field "$(ll_ev "$RD1" returned)" why) $(ll_field "$(ll_ev "$RD1" returned)" detail)"
+expect_eq "(rd2) …the row behind it is carried and published, the drainer ends (rc 0) after two passes" \
+  "T2 0 2" "$(ll_ev "$RD1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//') $PD_RC $PD_N"
+expect_eq "(rd3) …T1's commit carried once; T2 stood in that batch and is carried again alone, once T1's return stands" "1 2" \
+  "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c '^carry T2 ' "$PD_OUT")"
+RD2="$(pd_world)"
+pd_drain "$RD2" refused refuse
+expect_eq "(rd4) a return the log refuses twice: the drainer ends non-zero (rc 2) on the first pass" "2 1" "$PD_RC $PD_N"
+expect_eq "(rd5) …T1's commit carried once, the stop said once in one line naming the row and its commit, no return and no publish" \
+  "1 1 0 0" "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c "^drain: T1 $(git -C "$RD2/.worktrees/T1" rev-parse HEAD) " "$PD_OUT") $(ll_ev "$RD2" returned | grep -c .) $(ll_ev "$RD2" published | grep -c .)"
+anchor fn payload/scripts/lib/line.sh '_line_unrecorded "$rec" "$head" || return 2' line_drain ':'
+RD3="$(pd_world)"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_drain pd_drain "$RD3" stoploop refuse
+expect_eq "(rd4m) MUTANT the stop dropped: the drainer carries T1 again and again until the count ends the case (rc 98, six passes)" "98 6" "$PD_RC $PD_N"
+anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
+RD4="$(pd_world)"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_drain "$RD4" nobar ok
+expect_eq "(rd1m) MUTANT the bar not cleaned: the lint return holds the fixed detail, not the line (the row can fail)" \
+  "unrecorded, its words in $(ll_drain_log "$RD4")" "$(ll_field "$(ll_ev "$RD4" returned)" detail)"
+
 section "§SIDE: one drainer carries two landings in line order, the younger built on the elder's landing"
 RW="$(ll_rworld)"
 ll_commit_suite "$RW" T1 a "$(ll_block_body s-T1 a green)"

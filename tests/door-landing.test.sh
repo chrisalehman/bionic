@@ -558,6 +558,23 @@ expect_contains "(k5) with the approved plan stating the nets, the tests are hel
   "test-size: $(( DA_C + 500 ))/$(( DA_C + 500 )) · room 0" "$DOOR_OUT"
 expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 0" "$DOOR_OUT"
 
+read -r DS DS_H0 <<EOF
+$(door_copy "$DW" "$WORLD_ROOT/starts-raise")
+EOF
+mkdir -p "$DS/tests/lib" && printf '%s\n' 'tick 300 602' 'card 500 833 # raise: starts-raise: card 500' > "$DS/tests/lib/starts.ceiling" \
+  && dl_commit "$DS" "a raise"
+dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
+expect_eq "(sr1) a raised starts ceiling the approved plan does not state is refused" "1" "$DOOR_RC"
+expect_contains "(sr1b) …naming it" \
+  "card 500, above half its 2.6.0 count 833, and the approved plan states no starts-raise: card 500" "$DOOR_OUT"
+dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
+dl_keep "$DS"; printf 'starts-raise: card 500\n' >> "$DS/$DOOR_PLAN_REL"
+dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
+expect_contains "(sr2) a statement added after the approval was kept is refused" "the approved plan states no starts-raise: card 500" "$DOOR_OUT"
+dl_keep "$DS"
+dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release
+expect_contains "(sr3) CONTROL stated, it holds; tick at half is no raise" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
+
 section "§OVERRUN: past the tests' rule a landing is refused with one ask, never two; inside it, it lands with one overrun line"
 
 DO="$(door_copy "$DW" "$WORLD_ROOT/overrun")"; DO="${DO%% *}"; DO_P="$DO/$DOOR_PLAN_REL"
