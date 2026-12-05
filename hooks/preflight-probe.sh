@@ -2,8 +2,8 @@
 # hooks/preflight-probe.sh — the environment check, run by hand once per session before a dispatch;
 # registered on no channel. Only when every blocking probe passes does it write this session's
 # attestation, whose existence is the start gate's whole verdict.
-#   blocking: a credential is present (presence, not validity), the repo and state directory
-#     are writable. Any failure leaves no attestation and removes an earlier one.
+#   blocking, alone: the repo and state directory are writable. No sign-in is asked: the session
+#     running it is signed in. Any failure leaves no attestation and removes an earlier one.
 #   context, never blocking: git baseline, other live sessions on this project, the machine.
 #
 # The record, .bionic/tmp/preflight-<session_id>.state, is `key=value` lines read by key, never by
@@ -11,7 +11,6 @@
 #     version=2                       kind=preflight-attestation
 #     session_id=<session key>        written_at=<epoch>   written_at_iso=<UTC>
 #     repo=<resolved repo root>       git_branch= git_head= git_dirty=
-#     credential_source=<where the credential was found, never the credential>
 #     other_sessions=<count seen by the warn-only scan>
 #     cores= mem_gb= disk_free_gb= load_1m= os=                          (v2)
 #     budget=writers=N suites=N worktrees=N test_jobs=N source=probe    (v2; caps nothing)
@@ -163,25 +162,7 @@ fail_probe() {  # <message>
 }
 pass_probe() { printf 'preflight: ok    %s\n' "$1"; }
 
-# 1. credential present: only its existence is read, never the credential.
-CRED_SOURCE=""
-if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
-  CRED_SOURCE="environment"
-elif [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-  CRED_SOURCE="environment token"
-elif [ -s "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json" ]; then
-  CRED_SOURCE="credentials file"
-elif command -v security >/dev/null 2>&1 &&
-     security find-generic-password -s "Claude Code-credentials" >/dev/null 2>&1; then
-  CRED_SOURCE="login keychain"
-fi
-if [ -n "$CRED_SOURCE" ]; then
-  pass_probe "credential present ($CRED_SOURCE)"
-else
-  fail_probe "credential absent — no ANTHROPIC_API_KEY, no CLAUDE_CODE_OAUTH_TOKEN, no credentials file, no keychain entry"
-fi
-
-# 2. repo writable — proven by writing, not by mode bits
+# 1. repo writable — proven by writing, not by mode bits
 _probe_file="$(mktemp "$REPO_REAL/.preflight-write-check.XXXXXX" 2>/dev/null)"
 if [ -n "$_probe_file" ] && [ -f "$_probe_file" ]; then
   rm -f "$_probe_file"
@@ -190,7 +171,7 @@ else
   fail_probe "repo NOT writable ($REPO_REAL)"
 fi
 
-# 3. state dir writable — created if absent, then proven by writing
+# 2. state dir writable — created if absent, then proven by writing
 mkdir -p "$STATE_DIR" 2>/dev/null
 if [ -d "$STATE_DIR" ]; then
   _probe_file="$(mktemp "$STATE_DIR/.preflight-write-check.XXXXXX" 2>/dev/null)"
@@ -415,7 +396,6 @@ fi
   printf 'git_branch=%s\n'   "$GIT_BRANCH"
   printf 'git_head=%s\n'     "$GIT_HEAD"
   printf 'git_dirty=%s\n'    "$GIT_DIRTY"
-  printf 'credential_source=%s\n' "$CRED_SOURCE"
   printf 'other_sessions=%s\n'    "$OTHER_SESSIONS"
   if [ "$RECORD_VERSION" -ge 2 ]; then
     # The budget is one string in the plan header's `parallel-budget:` shape.
