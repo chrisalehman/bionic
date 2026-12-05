@@ -922,10 +922,10 @@ stop_owed_send() {  # <event> -> always 0
   stop_facts_load
   if [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
      && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1; then
-    # Listed once: a close reads the store whole.
-    open=$'\n'"$(owed_list 2>/dev/null)"
+    # A close reads the store whole.
+    open="$(bionic_need proof.sh _proof_ask && _proof_ask "$BIONIC_RUN_PLAN" reader_ask_rounds "$BIONIC_RUN_PLAN" 2>/dev/null)" || open=""
     for k in approve:step0 approve:step1 approve:step2 approve:step3; do
-      case "$open" in *$'\n'"$k"$'\t'*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
+      case "$open" in *"|ev=ask|key=$k|state=open|"*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
     done
   fi
   owed_send >/dev/null 2>&1

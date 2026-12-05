@@ -708,7 +708,7 @@ _wg_debts() {
   [ -n "$_WG_COLLECT" ] || return 0
   if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_debt_record >/dev/null 2>&1 \
      && _wg_rec="$(proof_debt_record "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT")"; then
-    BIONIC_DEBTS_OPEN="$(proof_debts_read "$_wg_rec")"
+    BIONIC_DEBTS_OPEN="$(proof_debts_read "$_wg_rec" "$BIONIC_DEBTS_PLAN")"
   fi
 }
 

@@ -322,10 +322,11 @@ _proof_release_proved() {
   _proof_derive _proof_release_proved "$_PROOF_TREE_KEY" _proof_release_made "$@"
 }
 _proof_release_made() {
-  local chk rec
+  local chk rec rd
   chk="$(proof_check_passes "${1:-}" "${2:-}")" || return 2
   [ -n "$chk" ] && rec="$(proof_debt_record "$1" "$2" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
-  { printf '%s\n\034\n' "$chk"; _proof_release_readers; printf '\034\n'; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
+  rd="$(_proof_release_readers)"; [ -n "$rd" ] || { printf '%s\n' "$chk"; return 0; }
+  { printf '%s\n\034\n%s\n\034\n' "$chk" "$rd"; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
     $0 == SUBSEP { part++; next }
     part == 0 { k[++n] = $0; next }
     part == 1 { rd[++m] = $0; next }
@@ -1605,8 +1606,9 @@ proof_step_held() {  # <plan> -> n=<step> when one stands, state=open|delivered|
   if [ "$rc" -eq 0 ]; then
     reader_v_step "$plan"; got="$READER_STEP"$'\n'approved=1
     reader_v_approved "$plan" step3 || got="${got%1}0"
-    got="$got"$'\n'"$( set -o pipefail; reader_facts() { printf '%s' "$READER_FOLD"; }
-      reader_q_order "$plan" | sed 's/^/order./' || exit; reader_q_sessions "$plan" | sed 's/^/sessions./' )" || rc=$?
+    got="$got"$'\n'"$( reader_facts() { printf '%s' "$READER_FOLD"; }
+      o="$(reader_q_order "$plan")" && s="$(reader_q_sessions "$plan")" || exit
+      [ -z "$o" ] || printf 'order.%s\n' "${o//$'\n'/$'\n'order.}"; [ -z "$s" ] || printf 'sessions.%s\n' "${s//$'\n'/$'\n'sessions.}" )" || rc=$?
   fi
   if [ "$rc" -ne 0 ]; then
     printf 'proof_step_held: lib/reader.sh exited %s reading the place of %s; nothing is kept\n' "$rc" "$plan" >&2; return 2
@@ -2309,7 +2311,7 @@ facts_owed() {
 proof_debts() {
   local rec
   rec="$(proof_debt_record "${1:-}" "${2:-}")" || return 0
-  proof_debts_read "$rec" | awk -F'\t' '{ print "debt\t" $1 "\t" $2 }'
+  proof_debts_read "$rec" "$1" | awk -F'\t' '{ print "debt\t" $1 "\t" $2 }'
 }
 
 # proof_debt_record <plan> [<tree>] -> `<docs-root>/record/<slug>/run.log`, lib/worktree.sh `_wt_proofs_path`'s rule;
@@ -2332,12 +2334,13 @@ proof_plan_slug() {
   reader_slug "${1:-}"
 }
 
-# proof_debts_read <record> -> `<suite><TAB><token><TAB><time>` per open `admitted` debt, the time the newest such
-# event's `at=`; an `at=` that is no ISO-UTC leaves it empty, never covered.
+# proof_debts_read <record> [<plan>] -> `<suite><TAB><token><TAB><time>` per open `admitted` debt, the time the newest
+# such event's `at=`; an `at=` that is no ISO-UTC leaves it empty, never covered.
 proof_debts_read() {
+  local p
   _proof_fields && line_held "${1:-}" || return 0
   # no field read here holds a blank, so a blank splits as a bar does
-  line_lines "$1" | awk -F'[| ]' "$_LINE_FIELDS_AWK"'
+  p="$_LINE_FIELDS_AWK"'
     { e = line_ev() }
     e == "void" { v = line_kv("id"); if (v != "") voided[v] = 1; next }
     e == "admitted" { n++; id[n] = line_kv("id"); su[n] = line_kv("suite"); tk[n] = line_kv("token"); at[n] = line_kv("at") }
@@ -2351,7 +2354,9 @@ proof_debts_read() {
         else if (at[i] > when[k]) when[k] = at[i]
       }
       for (j = 1; j <= no; j++) print ord[j] "\t" ((ord[j] in bad) ? "" : when[ord[j]])
-    }' 2>/dev/null
+    }'
+  if [ -n "${2:-}" ] && _proof_held_dir && _proof_reader_load && [ "$(reader_log "$2" 2>/dev/null)" = "$1" ] && proof_facts_at "$2"
+  then _proof_facts_awk -F'[| ]' "$p"; else line_lines "$1" | awk -F'[| ]' "$p"; fi 2>/dev/null
 }
 
 # proof_debts_open <debts> < <approval and proof lines> -> each debt left open: cleared by a floor or task proof
@@ -2623,7 +2628,7 @@ _facts_check_at() {
 _facts_debt() {
   local plan="$1" tree="$2" suite="$3" tok="$4" clear landed droot ev x pl
   x="$(proof_debt_record "$plan" "$tree")" || x=""
-  landed="$(proof_debts_read "$x" | awk -F'\t' -v s="$suite" -v t="$tok" '$1 == s && $2 == t { print $3; exit }')"
+  landed="$(proof_debts_read "$x" "$plan" | awk -F'\t' -v s="$suite" -v t="$tok" '$1 == s && $2 == t { print $3; exit }')"
   if [ -z "$landed" ]; then
     printf 'absent\tits debt line in the landing record carries no at=<ISO-UTC>, so no green run can be dated after the red landing'
     return 0

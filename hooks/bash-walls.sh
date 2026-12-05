@@ -119,7 +119,7 @@ EVENT=$(bionic_jq .hook_event_name)
 # process tree read one fold of the run's log. Opened only where lib/proof.sh is loaded.
 case "$COMMAND" in
   *commit*)
-    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi ;;
+    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end' EXIT; _proof_facts_libsum; fi ;;
 esac
 
 # THE MEMORY STORE'S TWO FACTS for `wall_memory_store`, screened on the word `memory`.
@@ -155,7 +155,7 @@ case "$COMMAND" in
       fi
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_debt_record >/dev/null 2>&1 \
          && _bw_rec="$(proof_debt_record "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT")"; then
-        BIONIC_DEBTS_OPEN="$(proof_debts_read "$_bw_rec")"
+        BIONIC_DEBTS_OPEN="$(proof_debts_read "$_bw_rec" "$BIONIC_DEBTS_PLAN")"
       fi
       if [ -n "$BIONIC_DEBTS_PLAN" ] && bionic_need line.sh line_unjudged; then
         BIONIC_UNJUDGED="$(line_unjudged "$BIONIC_DEBTS_PLAN" "$_EG_CWD")"

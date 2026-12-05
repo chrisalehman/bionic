@@ -924,18 +924,19 @@ expect_eq "ONE8 a plain directory: the same exit 0 and silence" "0||" "$STOP_RC|
 expect_eq "ONE8b …and no file is written in it (ONE6b reads the checkout's event)" "$ONE_PB" "$(cd "$ONE_P" && find . -type f | sort)"
 
 section "READS: one fold a turn end, at 4 or 40 rows landed"
-rd() {  # <landed> -> `<log sums> <facts_state asks>`
+rd() {  # <landed> -> `<log sums> <facts_state asks> <reads of the present>`
   local d n=0 h p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/.bionic/docs/plans/w.plan.md; l=$d/.bionic/docs/record/w/run.log
   mkdir -p "${p%/*}" $d/.bionic/tmp; git -C $d init -qb w; git -C $d commit -qm b --allow-empty; h=$(git -C $d rev-parse w)
   { printf -- '---\nrigor: double\nscale: wave\nbase-sha: %s\nworking-branch: w\n---\ncurrent: 5\napproved-by: f\n## Tasks\n| id | step | kind | task | deps | status |\n' $h
     while [ $((n += 1)) -le $1 ]; do echo "| T$n | 4 | build | r | - | landed |"; done
     echo '| T91 | 6 | review | r · questions: evidence | - | pending |'; echo '| T92 | 7 | doc | r | T91 | pending |'; } > $p
   sp_at15 $p; echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
-  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c)
+  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c) $(grep -c '^bytes present_at ' $d/c)
 }
 RD_4=$(rd 4)
-expect_eq "READS1 as many sums at 40 rows as 4" "$RD_4" "$(rd 40)"
-expect_true "READS2 …at most two" test "$RD_4" = "1 1" -o "$RD_4" = "2 1"
+expect_eq "READS1 as many sums, asks and reads of the present at 40 rows as 4" "$RD_4" "$(rd 40)"
+expect_true "READS2 …at most two sums and one facts ask ($RD_4)" /bin/bash -c 'case "$1" in [012]" 1 "*) ;; *) exit 1 ;; esac' _ "$RD_4"
+expect_true "READS2b …and the counter records the turn end's reads of the present (${RD_4##* })" test "${RD_4##* }" -ge 1
 
 section "GUARD: the stop guard's words, its roster writes and the agent guard's check are the stop library's, each called in a shell of its own"
 
