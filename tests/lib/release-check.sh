@@ -315,9 +315,9 @@ starts_check() {
   f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
   while read -r cmd c w _; do
     case "$cmd" in ''|'#'*) continue ;; esac
-    case "$c$w" in ''|*[!0-9]*) echo "release-check: refused — tests/lib/starts.ceiling at $head gives $cmd no number"; return 2 ;; esac
+    case "$c$w" in ''|*[!0-9]*) echo "release-check: refused — starts.ceiling gives $cmd no number"; return 2 ;; esac
     n=$(( n + 1 ))
-    [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its 2.6.0 count $w"; bad=1; continue; }
+    [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its count $w"; bad=1; continue; }
     [ $(( 2 * c )) -gt "$w" ] || continue
     r=$(( r + 1 ))
     [ "$got" -eq 1 ] || { txt="$(approved_text)"; got=1; }

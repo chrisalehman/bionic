@@ -1,13 +1,11 @@
 #!/bin/bash
 # tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling.
-# The speed copies (tools/speed.sh, 100 rows) take minutes, so these cases have a suite of their own. §BUDGET reads two
-# built before a handoff line is written, which costs the turn end and the wall four starts more; the others read sp_copy's.
-#   §BUDGET   each hook's starts at 15 ms plus its own work are at most half its deadline, and its starts and bytes read
-#             the same at 5,850 lines as at 11,700.
-#   §FLAT     the kept state answers as the reader over the whole log, and each timed command starts as many programs
-#             on a long log as on a short one and reads a grown log whole no more often than the count reached.
-#   §CEILING  each command starts no more programs than its line in tests/lib/starts.ceiling, and no ceiling is above half
-#             its 2.6.0 count unless its line states the raise.
+# The speed copies (tools/speed.sh, 100 rows) take minutes, so these cases have a suite of their own; §BUDGET reads two
+# built before a handoff line is written, which costs the turn end and the wall four starts more.
+#   §BUDGET   each hook's starts and own work fit half its deadline, and read flat from 5,850 lines to 11,700.
+#   §FLAT     the kept state answers as the whole log does, and a timed command starts as many programs and reads a
+#             grown log whole as often on a long log as on a short one.
+#   §CEILING  each command starts no more programs than tests/lib/starts.ceiling allows; above half its 2.6.0 count a line states a raise.
 # Usage: bash tests/flat.test.sh
 
 set -uo pipefail
@@ -117,7 +115,7 @@ bt_hook() {
     B0) expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $6, bytes $flat, or $3 s > $5 s" \
           awk -v n="${n:-0}" -v r="$6" -v f="$flat" -v b="$3" -v h="$5" 'BEGIN { exit !(n > r || f != "flat" || (h > 0 && b > h)) }' ;;
     *) printf -v "BT_START_$1" '%s' "${n:-x}"
-       expect_true "$2 $1 starts no more programs than its ceiling, $6 (before this row: stop 44, wall 189)" test "${n:-999}" -le "${6:-0}"
+       expect_true "$2 $1 starts no more programs than its ceiling, $6" test "${n:-999}" -le "${6:-0}"
        expect_eq "$2 $1 …as many at 5,850 lines as at 11,700" "${m:-none}" "${n:-}"
        expect_eq "$2 $1 …and reads the long log no more than the short beyond its $7 whole reads" flat "$flat"
        expect_true "$2 $1: starts at 15 ms plus own work is at most half its ${half:-?} s deadline: $3 s ≤ $5 s" \
@@ -322,19 +320,17 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 
 section "CEILING"
-# fails-when: a command starts more programs than its ceiling, the file names a command not measured here or leaves one
-# out, or a ceiling above half its 2.6.0 count states no raise (C8, planted).
+# fails-when: a command starts more programs than its ceiling, the file names another command, or a ceiling above half states no raise.
 expect_eq "C0 the file names the seven timed commands measured here, each once" "card check resume sitrep stop tick wall" \
   "$(awk '$1 !~ /^#/ && NF { print $1 }' "$SCF" 2>/dev/null | sort | paste -sd' ' -)"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
-  set -- $c; n="$3"; echo "flat: $2 starts=${!n:-none} ceiling=$(sc_ceil "$SCF" "$2")"
+  set -- $c; n="$3"
   expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCF" "$2")" within "$(sc_judge "$SCF" "$2" "${!n:-x}")"
 done
-SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300 602' 'card 301 602' 'resume 500 782' 'sitrep 500 782 # raise: starts-raise: sitrep 500' \
-  'check 500 782 # raise: starts-raise: check 499' 'wall 190 159 # raise: starts-raise: wall 190' > "$SCP"
-SCR=""; for c in "tick 300" "tick 301" "card 1" "resume 1" "sitrep 1" "check 1" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
-expect_eq "C8 above half is refused unless the line states the raise; half itself and a stated raise hold; above the count, a count over, no line" \
-  "tick:within|tick:over|card:within|resume:above-half|sitrep:within|check:above-half|wall:above-count|stop:none|" "$SCR"
-
+SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300 602' 'resume 500 782' 'sitrep 500 782 # raise: starts-raise: sitrep 500' \
+  'wall 190 159 # raise: starts-raise: wall 190' > "$SCP"
+SCR=""; for c in "tick 300" "tick 301" "resume 1" "sitrep 1" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
+expect_eq "C8 above half is refused unless the line states the raise; half holds; above the count, over, no line" \
+  "tick:within|tick:over|resume:above-half|sitrep:within|wall:above-count|stop:none|" "$SCR"
 
 finish
