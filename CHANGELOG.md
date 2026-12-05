@@ -24,11 +24,87 @@ tests wait on events instead of clocks, and a test can no longer write an author
 
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
+The tick, the release card and resume are faster than 2.6.0 and still miss their times. The run stopped for the
+person eleven times after the plan was approved, against five.
 The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
 that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
 landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
 keeps its old deadline, and a push as the named account was not driven against the host. Nine commits of this release
 carry an author name a test invented, with the person's own address; the person ruled that history stays.
+
+**The numbers the release steers by.** Each is read at `6b1cf255`, the head after the last change landed, where the
+one whole run passed 81 suites of 81. A miss lands with its number.
+
+| target | measured | verdict |
+|---|---|---|
+| the tick in 3 s at about 5,850 lines | 3.75 s (2.6.0: 6.86 s) | missed by 0.75 s |
+| the release card in 3 s | 5.36 s (2.6.0: 8.91 s) | missed by 2.36 s |
+| resume in 5 s | 5.12 s (2.6.0: 8.10 s) | missed by 0.12 s |
+| the situation report in 3 s | 2.80 s (2.6.0: 4.44 s) | met |
+| the checked advance no slower than 2.30 s | 1.31 s (2.6.0: 2.30 s) | met |
+| each timed command starts at most half its 2.6.0 programs | none of the seven; each ceiling raised to the count reached (D28) | missed by all seven |
+| each command starts the same number at 1,914 and 11,701 lines | all seven equal at both lengths | met |
+| each hook's starts at 15 ms plus its own work within half its deadline | the commit wall 3.26 s of 5.5, the turn end 0.90 s of 3.5, every other timed hook within; the dispatch wall's own work not timed | met where timed |
+| five stops or fewer after the plan's approval | 11 | missed by 6 |
+
+- **The times.** Each is the middle of three runs on a 100-row fixture of 5,851 lines, on a quiet machine. Each steers
+  and none gates. All five are faster than 2.6.0, by 37 to 45 %, and three still miss. The programs started no longer
+  grow with the log, but the shell's own time still does for the tick, the release card, resume and the situation
+  report: the tick's goes from 2.40 s at 1,914 lines to 3.45 s at 11,701. The release card and resume still read the
+  whole log, 2.63 MB at 11,701 lines, where the other five read 1.7 to 8.4 KB at either length. The misses are carried
+  with the redesign of the read path (Issue 101).
+- **The program starts.** On a 100-row run:
+
+  | command | 2.6.0 | half | ceiling and count at the head | raised above half by | fewer than 2.6.0 |
+  |---|---|---|---|---|---|
+  | tick | 602 | 301 | 483 | 182 | 20 % |
+  | release card | 833 | 416 | 622 | 206 | 25 % |
+  | resume | 782 | 391 | 661 | 270 | 15 % |
+  | situation report | 469 | 234 | 421 | 187 | 10 % |
+  | checked advance | 186 | 93 | 135 | 42 | 27 % |
+  | turn end | 53 | 26 | 32 | 6 | 40 % |
+  | commit wall | 159 | 79 | 141 | 62 | 11 % |
+
+  Every count is at its ceiling on the suite's own copies, and every ceiling is above half: the person ruled that the
+  release ships at the counts reached and states each raise in the approved plan (D28), so the halving is met by none.
+  On the speed tool's copy, which also holds a handoff, the turn end starts 36 and the commit wall 144, over their
+  ceilings by 4 and 3. The session start, which no ceiling covers, reads 2.59 MB of the log at 5,850 lines and 5.23 MB
+  at 11,700: it still grows with the log.
+- **The hooks.** The turn end's own work fell from 2.79 s at 2.6.0 to 0.26 to 0.36 s, and the commit wall's from 1.88 s
+  to 0.97 to 1.10 s. The dispatch wall's own work was not timed; its 228 starts alone take 3.42 s of its 11.
+- **The stops.** All eleven are decisions put to the person after the plan was approved. Five were the room for tests
+  or code binding (D22, D23, D26, D27, D31). One was the start ceilings (D28). Two were fixes found mid-run: install
+  the quiet late turn end into the running copy (D24) and fix the once-refused covered dispatch (D25). Two were the
+  identity leak: whether to rewrite the nine commits (D29), and whether to build the identity design here (D30). One,
+  how the walk signs in under a scratch home (D32), is open at this head. The run spent 1,040 minutes waiting on the
+  person.
+- **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
+  fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
+  line, not the number of writers. For 35 % of the time one agent or none was open.
+- **What 2.6.0 claimed, and what this run showed.** This run was the first driven by 2.6.0. One claim is contradicted:
+  2.6.0 said its false wakes were gone, and the false `NOT-LANDED` came back for a queued row, because the tick compares
+  the roster's writer name with the queue's repair name, not the row; it is carried as a finding. One claim is not
+  shown: a suite's result is never earned twice on the same tree, yet the run reused none (`reused=0`) and four results
+  the last landing had just earned were earned again at the same head by the whole run. The room is now measured: 132
+  room events, 1,514 minutes with room and rows waiting. That owed acts woke again was seen and its count not recorded;
+  whether a dead turn restarted the loop and how often the witness phoned are not in the log.
+
+**The sizes.** Read at `6b1cf255`, the head after the last change landed; this entry's own row adds no counted text.
+Before is `v2.6.0` (`513ea7a2`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
+executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2800700 2615489 1938142 677347 24661` at
+`6b1cf255`.
+
+| what | before | after | target | delta |
+|---|---|---|---|---|
+| executable code | 1,904,129 | 1,938,142 | 1,904,129 plus the 37,000 the person named (D22, D23) | +34,013, 2,987 under |
+| tests | 2,659,905 | 2,800,700 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 6,500 (D27, D31) | +140,795: over the plan by 5,795, inside the overrun |
+| workshop (`tools/`) | 23,356 | 24,661 | 23,356 plus the 1,500 the plan states | +1,305, 195 under |
+| comments | 678,785 | 677,347 | no more than before | −1,438 |
+
+The tests grew by more than four times 2.6.0's growth, and about three times the spec's estimate of 40,000 to 45,000.
+The person raised the room to 115,000 (D22), then to 135,000 (D27), and allowed 6,500 more for the tests of the last
+two fixes as an overrun of the budget's own rule (D31). The executable code grew by 34,013 against a room of 37,000
+the person named before the build, about one and a half times the spec's estimate of 20,000 to 25,000.
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The turn end, the commit wall and the watcher
