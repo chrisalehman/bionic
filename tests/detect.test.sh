@@ -26,7 +26,7 @@ sh -c 'exit 0' & DEAD_PID=$!; wait "$DEAD_PID" 2>/dev/null
 CO="$TMP/checkout"
 mkdir -p "$CO/payload/.claude-plugin"
 printf '{"name":"bionic","version":"9.9.9"}\n' > "$CO/payload/.claude-plugin/plugin.json"
-git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" -c user.email=t@t -c user.name=t commit -qm co
+git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" commit -qm co
 CO_HEAD="$(git -C "$CO" rev-parse HEAD)"
 CO_ROOT="$CO/payload"
 

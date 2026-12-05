@@ -90,7 +90,7 @@ assert_agrees() {  # $1=label $2=cwd $3=home
 gitinit() { git -c init.defaultBranch=main init -q "$1"; }
 gitcommit() {
   ( cd "$1" && : > .keep && git add .keep >/dev/null 2>&1 &&
-    git -c user.name=t -c user.email=t@example.invalid commit -q -m init >/dev/null 2>&1 )
+    git commit -q -m init >/dev/null 2>&1 )
 }
 
 export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig"

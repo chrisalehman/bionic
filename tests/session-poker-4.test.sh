@@ -29,7 +29,6 @@ section "§TICK-LANDS: the tick lands a record row on the registration its kind 
 # tick a run use the wide bound.
 TL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 TL="$(make_repo tick-lands)"; ( cd "$TL" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-git -C "${TL:?}" config user.name "Dana Fixture"
 TL_RD="record/wave-01-fixture"; TL_D=".bionic/docs/$TL_RD"
 TL_P="$(vc_plan "$TL" \
   "| T20 | 4 | build | the build the record rows read | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
@@ -75,7 +74,7 @@ expect_eq "TL-11 a landed row is not landed twice" "1 1" "$(tl_pub T22) $(tl_pub
 poke "$TL" tick --watch
 expect_eq "TL-11b …and a pass names a landed row no more, the refused still" "yes|" "$(grep -q 'NOT-LANDED T2' <<< "$OUT" && echo yes)|$(grep -o 'NOT-LANDED [^-]*' <<< "$OUT" | grep -o T22)"
 # fails-when: either names a state section, which the write hook refuses.
-TW="$(make_repo tick-wb)"; ( cd "$TW" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1; git -C "${TW:?}" config user.name "Dana Fixture"
+TW="$(make_repo tick-wb)"; ( cd "$TW" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
 TW_P="$(vc_plan "$TW" "| T20 | 4 | build | the build | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
   "| T27 | 4 | doc | the notes | — | — | 30 | REQ-1 | $TL_D/r27.md | pending | approval:plan | $TL_D/r27.md |")"
 vc_15 "$TW" "$TW_P"; new_roster "$TW"; printf 'notes\n' > "$TW/$TL_D/r27.md"
@@ -89,7 +88,6 @@ expect_absent "TL-13b …and no state section" "SDLC State" "$RC|$OUT"
 # A live review row lands only once the judge reads every question it carries covered at the working head; T12's writer
 # ends only after a code commit past the readings.
 LV="$(make_repo tick-live)"; ( cd "$LV" && git commit -q --allow-empty -m base && git branch -M main ) >/dev/null 2>&1
-git -C "${LV:?}" config user.name "Dana Fixture"
 LV_BASE="$(git -C "$LV" rev-parse main)"; LV_RD="record/wave-01-fixture"; LV_D="$LV/.bionic/docs/$LV_RD"
 LV_P="$(vc_plan "$LV" \
   "| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |" \
@@ -148,7 +146,6 @@ POKE_BOUND="$TL_BOUND_WAS"
 # fails-when: the committed writer is on no line, or its line names no landing command, or it is told at every tick,
 # or a writer with no commit, no record or an unfinished edit is named.
 UL="$(make_repo tick-unlanded)"; ( cd "$UL" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
-git -C "${UL:?}" config user.name "Dana Fixture"
 UL_RD="record/wave-01-fixture"; UL_D=".bionic/docs/$UL_RD"
 UL_P="$(vc_plan "$UL" \
   "| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | lib/a.sh | landed | — | — |" \
@@ -190,7 +187,6 @@ section "§STACK: the regression's health is the judge's answer, and no verb wri
 # covered only at a pass that left nothing owed, or once landings close what it owed.
 VT_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RVT="$(make_repo verdicts)"; ( cd "$RVT" && git commit -q --allow-empty -m init )
-git -C "${RVT:?}" config user.name "Dana Fixture"
 VT_B="$(git -C "$RVT" rev-parse HEAD)"
 PVT="$(s42_plan "$RVT" 5 "  worktree: .worktrees/01-fixture
   base-sha: ${VT_B:0:8}
@@ -240,7 +236,6 @@ section "§DUE: the tick starts no whole run; it names a planned run due, and th
 # second beside a live one; the detached side without proof-add point; the point left unlanded on its proof.
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RST="$(make_repo starter)"; ( cd "$RST" && git commit -q --allow-empty -m init )
-git -C "${RST:?}" config user.name "Dana Fixture"
 ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL" "$RST/tests"
 cat > "$RST/tests/run.sh" <<RUNNER
 #!/bin/bash
@@ -387,7 +382,6 @@ section "§WALK: a walk's record discharges each criterion it confirms by one pr
 # criterion a standing walk confirms is refused, naming the rows left out.
 WK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RWK="$(make_repo walk)"; ( cd "$RWK" && git commit -q --allow-empty -m init )
-git -C "${RWK:?}" config user.name "Dana Fixture"
 WK_B="$(git -C "$RWK" rev-parse HEAD)"
 PWK="$(s42_plan "$RWK" 5 "  worktree: .worktrees/01-fixture
   base-sha: ${WK_B:0:8}
@@ -596,7 +590,7 @@ section "§CAUSE-GROWTH: the forecast refuses no row; a task-add after the appro
 # fails-when: task-add compares the rows with fix-forecast: (CG-1); a plain task-add after the approval with no cause:
 # is born (CG-2); start holds a row the approved text has to a cause (CG-3), or births a row that text lacks with none (CG-4).
 CG_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
-RCG="$(make_repo cause-growth)"; git -C "${RCG:?}" config user.email t@example.com; git -C "${RCG:?}" config user.name "Dana Fixture"
+RCG="$(make_repo cause-growth)"
 ( cd "$RCG" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PCG="$(plan_fixture "$RCG/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | The first build. It lands. | — | — | — | 30 | REQ-1 | lib/a.sh | — | — | pending |" \

@@ -264,7 +264,7 @@ pf_tmp() { mkdir -p "$SANDBOX/t-$1"; printf '%s' "$SANDBOX/t-$1"; }  # <label> -
 pf_close() { local p; p="$(co_fixture "fold-$1")"; advance_to "$p" 8; debt_plant "$p"
   rm -f "$(pks "$p")"/*.present; SCRIPT="$PF_ST/payload/scripts/close-out.sh" TMPDIR="$(pf_tmp "$1")" PAH_IN="$2" run_close_as "pf-$1" "$p" run; pfu "$CO_RC" "$CO_OUT$(cat "$p/$CONT_REL" 2>/dev/null)" '^debt: tree_count '; }  # <label> <function the fold fails in> -> close-out's exit|debt lines|could-not-read lines
 expect_eq "FOLD-2 a fold that fails as close-out runs writes no continuation and refuses, exit 2; whole, the debt carried" "2|0|1~0|1|0" "$(pf_close c main)~$(pf_close w none)"
-pah_world fold "" 0; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-fold "$PAH_PLAN" ); fixture_git "$PAH_P" config user.name fixture
+pah_world fold "" 0; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-fold "$PAH_PLAN" )
 PF_POKE() { rm -f "$(pks "$PAH_P")"/*.present; TMPDIR="$(pf_tmp "p$RANDOM")" PAH_POKER="$PF_ST/hooks/session-poker.sh" PAH_IN="$1" pah_poke "$PAH_P" pah-fold "${@:2}"; pfu "$PAH_RC" "$PAH_OUT" "$PF_PAT"; }  # <function the fold fails in> <verb…> -> exit|PF_PAT lines|could-not-read lines
 # The poker folds a bound run once before its verb runs, so a failure planted in the verb's own function is never reached.
 PF_PAT='whole suite: '; expect_eq "FOLD-3 the release card over a fold that fails is not drawn, exit 2; whole, drawn" "2|0|1~0|1|0" "$(PF_POKE reader_facts release-approval --preview "$PAH_PLAN")~$(PF_POKE none release-approval --preview "$PAH_PLAN")"

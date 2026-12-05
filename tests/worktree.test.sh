@@ -29,8 +29,6 @@ export GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_SYSTEM=/dev/null
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_TERMINAL_PROMPT=0
-export GIT_AUTHOR_NAME="Bionic Test" GIT_AUTHOR_EMAIL="test@example.invalid"
-export GIT_COMMITTER_NAME="Bionic Test" GIT_COMMITTER_EMAIL="test@example.invalid"
 unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
 
 # An empty fixture claude-home by default; no stand-in runner works inside any fixture outside §HOLDS and Group 7, so
@@ -347,7 +345,7 @@ section "§BY-HAND: a hand landing records who, when and why; a bare land names 
 # `land <tree> --by-hand --reason '<why>'` builds the candidate, runs nothing, and publishes under the line's one lock;
 # the `published kind=hand` event carries the git user, the time and the reason, and the row's `- T<n>:` line gains the
 # same through the plan's one transaction. No reason is refused before anything is read.
-BH="$(new_repo "$TMP/by-hand")"; git -C "${BH:?}" config user.name "Hand Lander"
+BH="$(new_repo "$TMP/by-hand")"
 BHSID="by-hand-session-01"
 BHT="$(new_tree "$BH" wt/bh-T1)"
 BHP="$BH/.bionic/docs/plans/epic-x/wave-x.plan.md"; mkdir -p "${BHP%/*}" "$BH/.bionic/tmp"

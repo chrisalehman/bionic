@@ -38,8 +38,6 @@ make_world() {
   local home="$SANDBOX/$name/home" repo="$SANDBOX/$name/repo"
   mkdir -p "$home" "$repo"
   git -C "$repo" init -q 2>/dev/null
-  git -C "${repo:?}" config user.email t@example.com
-  git -C "${repo:?}" config user.name "T"
   echo "seed" > "$repo/README.md"
   git -C "$repo" add README.md
   git -C "$repo" commit -qm "seed commit" 2>/dev/null

@@ -41,7 +41,7 @@ make_project() {
            "$SANDBOX/$name-scratch"
   git -C "$dir" init -q 2>/dev/null
   git -C "$dir" checkout -q -b "$BRANCH" 2>/dev/null
-  git -C "$dir" -c user.email=fx@example.invalid -c user.name=fx commit -q --allow-empty -m init 2>/dev/null
+  git -C "$dir" commit -q --allow-empty -m init 2>/dev/null
   git -C "$dir" worktree add -q -b wt/25-T1 "$dir/.worktrees/25-T1" HEAD >/dev/null 2>&1
   git -C "$dir" worktree add -q -b wt/25-T9 "$dir/.worktrees/25-T9" HEAD >/dev/null 2>&1
   plan="$dir/.bionic/docs/plans/epic-99/$PLAN_BASE.plan.md"

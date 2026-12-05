@@ -709,7 +709,7 @@ WN_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; WN_SB=$(cd "$(mktemp -d)" &&
 WN_OWED="bionic: commit refused — a fact this step owes is missing (record each fact named)"
 wn_world() {  # a fresh world: a run at step 5 bound to the session, its plan WN_P and log WN_L with the tool's copy
   WN_N=$((WN_N + 1)); WN_G="$WN_SB/g$WN_N"; mkdir -p "$WN_G/.bionic/tmp"; git -C "$WN_G" init -q
-  git -C "$WN_G" -c user.email=t@example.com -c user.name=T commit -q --allow-empty -m seed; git -C "$WN_G" checkout -q -b wave/01-fixture
+  git -C "$WN_G" commit -q --allow-empty -m seed; git -C "$WN_G" checkout -q -b wave/01-fixture
   WN_P="$(plan_fixture --current 5 "$WN_G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"; WN_L="$(plan_fixture_log "$WN_P")"
   : > "$WN_G/.bionic/tmp/engaged-$GS_SID.state"; bound_marker "$WN_G" "$GS_SID" "$WN_P"
 }

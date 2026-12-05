@@ -118,7 +118,7 @@ prr_pass() {
 prr_side() {  # <name> -> one commit of someone else's on the bare remote's main, pushed from a clone of its own
   local c="$WORLD_ROOT/side-$1"
   git clone --quiet "$B" "$c" && printf '%s\n' "$1" > "$c/side-$1.txt" && git -C "$c" add -A \
-    && git -C "$c" -c user.name=side -c user.email=side@example.invalid commit --quiet -m "someone else's change" \
+    && git -C "$c" commit --quiet -m "someone else's change" \
     && git -C "$c" push --quiet origin HEAD:main
 }
 prr_bare_main() { git -C "$B" rev-parse --verify -q refs/heads/main; }

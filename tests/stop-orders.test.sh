@@ -31,8 +31,6 @@ make_repo() {  # <name> -> repo path
   git -C "$repo" init -q 2>/dev/null
 # The initial branch is named here: `land` refuses a protected branch, so a branch inherited from init.defaultBranch would vary by machine.
   git -C "$repo" symbolic-ref HEAD refs/heads/wave/fixture 2>/dev/null
-  git -C "${repo:?}" config user.email t@example.com
-  git -C "${repo:?}" config user.name "T"
   printf '%s\n' "$repo"
 }
 
@@ -412,7 +410,7 @@ expect_contains "…while the real still-at-it beside it is still live" "[live]"
 # substitutes into the Teammates shape, so this body is hand-built.
 plant_live_subagent() {  # <transcript> <name>
   local tr="$1" name="$2" body
-  body="This session is bionic-test [aaaaaa] — the name other sessions use to message it.
+  body="This session is stop-orders [aaaaaa] — the name other sessions use to message it.
 
 Subagents (1):
   ${name} [238027]  ·  general-purpose  ·  running  ·  started 13s ago

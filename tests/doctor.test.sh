@@ -32,7 +32,7 @@ RC_FILE="$TMP/dot.zshrc"; : > "$RC_FILE"
 
 CO="$TMP/checkout"; mkdir -p "$CO/payload/.claude-plugin"
 printf '{"name":"bionic","version":"9.9.9"}\n' > "$CO/payload/.claude-plugin/plugin.json"
-git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" -c user.email=t@t -c user.name=t commit -qm co
+git -C "$CO" init -q && git -C "$CO" add -A && git -C "$CO" commit -qm co
 C="$(git -C "$CO" rev-parse HEAD)"; R="$CO/payload"
 
 REG_SHA="0123456789abcdef0123456789abcdef01234567"

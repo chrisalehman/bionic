@@ -31,7 +31,7 @@ S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
 section "§RENDER: the brief is the row, its section and the reader's answers, and nothing typed"
-BR="$(make_repo brief-render)"; git -C "${BR:?}" config user.name "Dana Fixture"; git -C "${BR:?}" config user.email d@example.com
+BR="$(make_repo brief-render)"
 cm() { git -C "$BR" commit -q --allow-empty -m "$1" && git -C "$BR" rev-parse HEAD; }
 ( cd "$BR" && git checkout -q -b wave/01-fixture )
 O="$(cm old)"; A="$(cm a)"; B="$(cm b)"; C="$(cm c)"; HD="$(cm head)"
@@ -173,7 +173,7 @@ expect_contains "B8c …named with its promise at load 5" '`bash%20e.test.sh` pr
 expect_contains "B8d …and at load 0 the same line" '`bash%20e.test.sh` promises 1000s, over the landing bar of 600s' "$(cat "$BD/bar-calmo-T5.md")"
 
 section "§LANDS-ONE: a review-born row is born naming the suites its brief lands on (AC-3.1)"
-LR="$(make_repo lands-one)"; git -C "${LR:?}" config user.name "Dana Fixture"; git -C "${LR:?}" config user.email d@example.com
+LR="$(make_repo lands-one)"
 ( cd "$LR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 LREC="$LR/.bionic/docs/record/wave-01-fixture"; LBD="$LREC/briefs"; mkdir -p "$LBD"
 LP="$LR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${LP%/*}"
@@ -227,7 +227,7 @@ LO_OUT="$OUT"
 expect_contains "LO4 a code row that names no suite anywhere is still born saying it lands none" "task-add — T13 lands none — counts on the next green regression" "$(lo_born T13)"
 
 section "§NAMES: a dispatch that binds a plan row names its row's rendered brief file (AC-6.1)"
-NR="$(make_repo wall-names)"; git -C "${NR:?}" config user.name "Dana Fixture"; git -C "${NR:?}" config user.email d@example.com
+NR="$(make_repo wall-names)"
 ( cd "$NR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 mkdir -p "$NR/tests" "$NR/lib"; printf '#!/bin/bash\n' > "$NR/tests/n.test.sh"
 NREC="$NR/.bionic/docs/record/wave-01-fixture"; NBD="$NREC/briefs"; mkdir -p "$NBD"

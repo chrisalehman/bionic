@@ -278,7 +278,6 @@ s8_project() {
   d=$(mkfix)
   git -C "$d" init -q 2>/dev/null
   git -C "$d" symbolic-ref HEAD refs/heads/main
-  git -C "${d:?}" config user.email t@example.invalid; git -C "${d:?}" config user.name T
   printf '.bionic/\n.worktrees/\n' > "$d/.gitignore"; echo base > "$d/base.txt"
   git -C "$d" add .gitignore base.txt; git -C "$d" commit -qm base
   printf '%s' "$d"
@@ -288,7 +287,6 @@ s8_fixture() {  # -> a git project, on main, with a delivered row whose tree tou
   d=$(s8_project)
   wt="$d/.worktrees/s8-writer"
   git -C "$d" worktree add -q "$wt" -b wt/s8-writer >/dev/null 2>&1
-  git -C "${wt:?}" config user.email t@example.invalid; git -C "${wt:?}" config user.name T
   mkdir -p "$wt/declared" "$wt/undeclared"
   echo one > "$wt/declared/one.sh"; echo two > "$wt/undeclared/two.sh"
   git -C "$wt" add -A; git -C "$wt" commit -qm work
@@ -342,7 +340,6 @@ s8f_fixture() {  # <files= value> -> a project whose delivered tree touched only
   d=$(s8_project)
   wt="$d/.worktrees/s8f-writer"
   git -C "$d" worktree add -q "$wt" -b wt/s8f-writer >/dev/null 2>&1
-  git -C "${wt:?}" config user.email t@example.invalid; git -C "${wt:?}" config user.name T
   mkdir -p "$wt/lib"; echo one > "$wt/lib/a.sh"
   git -C "$wt" add -A; git -C "$wt" commit -qm work
   {
@@ -1012,7 +1009,7 @@ section "EVENTS: the orchestrator's stop of an agent and an agent's own stop are
 tworld() {  # -> TH (home), TW (repo), TTR (transcript), TSUB (subagents)
   TH=$(cd "$(mktemp -d)" && pwd -P); TW="$TH/repo"; TTR="$TH/.claude/projects/p/$SID.jsonl"; TSUB="${TTR%.jsonl}/subagents"
   mkdir -p "$TW/.bionic/tmp" "$TW/.bionic/docs/record" "$TSUB"; : > "$TTR"
-  git -C "$TW" init -q; git -C "$TW" -c user.email=t@t -c user.name=t commit -q --allow-empty -m seed
+  git -C "$TW" init -q; git -C "$TW" commit -q --allow-empty -m seed
   : > "$TW/.bionic/tmp/engaged-$SID.state"
 }
 trow() {  # <name> <agent-id> [key=value]...

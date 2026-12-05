@@ -46,7 +46,7 @@ eg_head_repo() {  # <dir> — makes <dir> a repository whose HEAD is $EG_HEAD (i
   git -C "$1" init -q 2>/dev/null && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ] \
     || maker_stop eg_head_repo "no repository of its own at '$1'"
   GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' \
-    git -C "$1" -c user.name=fixture -c user.email=fixture@example.invalid \
+    git -C "$1" \
       -c commit.gpgsign=false -c core.hooksPath=/dev/null \
       commit -q --allow-empty -m 'fixture head' 2>/dev/null
 }

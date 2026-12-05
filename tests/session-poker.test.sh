@@ -253,7 +253,7 @@ section "Section 5: the pinned root — a worktree cwd answers for the MAIN repo
 # empty and DISARM (terminal) would end supervision.
 
 R5="$(make_repo s5-worktree)"
-( cd "$R5" && git config user.email t@example.com && git config user.name T \
+( cd "$R5" \
   && echo seed > README.md && git add README.md && git commit -qm seed ) >/dev/null 2>&1
 new_roster "$R5"
 add_row "$R5" name=live-worker deliverable="$R5/absent-worker.md" \
