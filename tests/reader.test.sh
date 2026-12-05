@@ -1044,6 +1044,70 @@ sed 's/src="\$_LC_COPY"/src="$LOG_READ"/' "${READER%/*}/lib/present.sh" > "$PL/t
 expect_eq "S1 the copy's edge moved past the kept offset and a step rewritten in the log behind it: a decider answers the copy's step" \
   "1|4" "$(fgrow; pk reader_events "$P" >/dev/null; [ "$(cat "$FK.edge")" -gt "$(sed -n '1s/^present\/v2|\([0-9]*\)|.*/\1/p' "$ST")" ] && echo 1)|$(fsound fresh)"
 expect_eq "S1-1 …where a fold reading the tree's log answers the hand's" "7" "$(cmp -s "$PL/tree" "${READER%/*}/lib/present.sh" || fsound "$PL/tree")"
+# fails-when: a landing reader answers otherwise from the kept landing lines than from the whole log at some prefix, as
+# when a row made ready again after a return (line 11), or returned again after a later ready, reads through the facts.
+N=0; HP="$D/plans/epic-x/hist.plan.md"; HR="$(mktemp -d)"
+HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T18|commit=$H"; fl carry "row=T18|commit=$H"
+  fl candidate "row=T18|commit=$G|base=$H"; for v in none none red; do fl verdict "row=T18|commit=$G|suite=a.test.sh|result=$v|log=$v.log"; done
+  fl batch "id=b1|rows=T18,T15|commit=$G"; fl carry "row=T18|commit=$H"; fl returned "row=T18|commit=$H|why=red"
+  fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl ready "row=T15|commit=$G|name=b"; fl returned "row=T15|commit=$G|why=x"
+  fl ready "row=T15|commit=$H|name=b"; fl returned "row=T15|commit=$G|why=x"; fl run "log=r.log|head=$H|rc=0|starter=person"
+  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1'; fl tree "commit=$H"
+  fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue")"
+hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds answering>|<T18 open at 11>|<tree, published>
+  printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
+  printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && _lr_reader || exit 9
+    for f in ${PLANT:-}; do . "$f"; done; L="$2"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"
+    typed() { line_lines "$1" | awk -F"|" -v t=" ${PRESENT_LANDING:-} " "$_LINE_FIELDS_AWK"'\''{ e = line_kv("ev") } e != "carry" && index(t, " " e " ")'\''; }
+    hf() { local f; for f in "typed $L" "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
+      "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7"
+      do printf "%s %s\n" "${f%% *}" "$($f 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
+    n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
+      w="$(line_lines() { line_held "$1" && cat "$1"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
+      [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
+      { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
+    printf "|%s|%s|%s %s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o" "$(line_lines "$L" | grep -c "|ev=tree|")" "$(line_lines "$L" | grep -c "|ev=published|")"' \
+    _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" 2>&1; }
+expect_eq "H1 every landing fold answers the same from the kept lines, folded forward and rebuilt, as from the whole log at every prefix" \
+  "|10|T18|0 1" "$(hist | paste -sd' ' -)"
+sed 's/printf .%s. "\$PRESENT_LINES"/printf "%s" "$PRESENT_FACTS"/' "${READER%/*}/lib/line.sh" > "$PL/facts"
+expect_match "H1-1 …where lines served by the collapsing fold list nothing for the row made ready again, and answer otherwise" \
+  "*11 _line_fold*|*||*" "$(cmp -s "$PL/facts" "${READER%/*}/lib/line.sh" || PLANT="$PL/facts" hist | paste -sd' ' -)"
+# fails-when: a landing reader reads the log whole again once it has grown, where the kept landing lines hold it.
+ldoor() {  # <lines|report> -> the landings it reads
+  bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;
+    *) landing_report "$5" / no | sed -n "s/^landings: queue=\([0-9]*\).*/\1/p" ;; esac' _ "${READER%/*}" "$D/record/flat/run.log" "$BIONIC_HOOKS_DIR" "$1" "$P" 2>/dev/null
+}
+for door in lines report; do
+  fseal; F0="$(ldoor "$door")"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor "$door")"
+  expect_eq "F2-$door the landing $door, read again after the log grew, reads the edge and the new lines alone" \
+    "1|2|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
+done
+# fails-when: a reader fed by line_lines, _lr_lines or _lr_events compares an event type the kept landing lines leave out.
+ltypes() {  # <files> -> `<function> <type>` per type a function fed by a landing door compares
+  awk -v types="$(. "${READER%/*}/lib/log.sh" >/dev/null 2>&1; printf '%s settled' "$LOG_TYPES")" '
+    BEGIN { n = split(types, t, " "); for (i = 1; i <= n; i++) ty[t[i]] = 1 }
+    FNR == 1 { fn = "" }
+    /^[A-Za-z_][A-Za-z0-9_]*\(\) *\{/ { fn = $0; sub(/\(.*/, "", fn) }
+    { k = (fn == "") ? "main:" FILENAME : fn; body[k] = body[k] "\n" $0 }
+    /^}( |;|$)/ { fn = "" }
+    END {
+      for (f in body) if (f !~ /^(line_lines|_lr_lines|_lr_events|line_lines_keep)$/ && body[f] ~ /(line_lines|_lr_lines|_lr_events) "/) {
+        fed[f] = 1; s = body[f]
+        while (match(s, /\| *[A-Za-z_][A-Za-z0-9_]*/)) { g = substr(s, RSTART + 1, RLENGTH - 1); sub(/^ */, "", g); if (g in body) fed[g] = 1; s = substr(s, RSTART + RLENGTH) }
+      }
+      for (f in fed) { s = body[f]
+        while (match(s, /ev=[a-z]+|[^ ]+ *[!=]= *"[a-z]+"|[^ ]+ *!?~ *\/\^?\(?[a-z|]+\)?\$?\//)) {
+          w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+          sub(/^[^ ]+ *(!?~|[!=]=) */, "", w); gsub(/^ev=|["\/^()$]/, "", w); m = split(w, ws, "|")
+          for (i = 1; i <= m; i++) if (ws[i] in ty) print f, ws[i] } } }' "$@" | sort -u
+}
+LT="$(ltypes "$BIONIC_HOOKS_DIR"/*.sh "$BIONIC_HOOKS_DIR"/poker/*.sh "${READER%/*}"/*.sh "${READER%/*}"/lib/*.sh)"
+LS="$(. "${READER%/*}/lib/present.sh" 2>/dev/null; printf ' %s ' "${PRESENT_LANDING:-}")"
+expect_regex "L1 meta: the compared types are found" '^[1-9][0-9]* published$' "$(printf '%s\n' "$LT" | grep -c ' ') $(printf '%s\n' "$LT" | sed -n 's/^_line_count_git //p')"
+expect_eq "L1 every type a landing reader compares is one the kept landing lines hold" "" "$(printf '%s\n' "$LT" | awk -v s="$LS" 'NF == 2 && !index(s, " " $2 " ")')"
+printf 'r_tree() {\n  line_lines "$1" | awk -F"|" "$_LINE_FIELDS_AWK"'"'"'line_ev() == "tree"'"'"'\n}\n' > "$PL/tree.sh"
+expect_eq "L1-1 …where a reader of a type the lines leave out is found" "r_tree tree" "$(ltypes "$PL/tree.sh")"
 # fails-when: a timed command starts more programs on a longer log, or reads its log whole again once it has grown.
 # Copies of a generated run, 100 rows, are built once by tools/speed.sh at two log lengths.
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
