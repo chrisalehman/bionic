@@ -397,7 +397,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
     END { for (k = 1; k <= n; k++) { a = a "," id[k]; if (w[id[k]]) b = b "," id[k] }
       print n + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
   if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ]; then
-    wkey="$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP" "$SCHED_GAP")"
+    wkey="$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP")"
     if ! tick_width_answered "$SCHED_PLAN" "$wkey"; then
       chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"
       tick_owe WIDTH "$(printf '%s' "${ids%-}" | tr ',' ' ')" "split, reorder or width --why: chain ${chain//→/>}; on a run: ${onrun}; split: ${split:-none}" \
@@ -415,12 +415,12 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
     && TICK_ROOM_OWN="$(reader_size "$log") $log" || :
 }
 
-# tick_width_key <plan> <step> <free> -> the WIDTH question's key: the waiting rows and their waits, the rows landed and
-# the free room, so a landing, a moved wait or a moved room asks it again.
+# tick_width_key <plan> <step> -> the WIDTH question's key: the waiting rows, their waits and the rows landed. Not the
+# room: it is one row at every asking, so no answer is about it.
 tick_width_key() {
   local a b
   read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3
-    units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; echo "$3"; } | cksum)"
+    units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
 tick_width_answered() {  # <plan> <key> -> rc 0 when the facts hold a width event at <key>
