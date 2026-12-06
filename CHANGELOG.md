@@ -19,10 +19,11 @@ so a suite a row does not touch never holds it back. The session is woken only f
 the same facts once a turn has seen it. A late turn end ends the turn quietly, and the commit wall answers inside the
 host's limit. The release card prints what the gate owes instead of working it out again, one rule names the whole run
 that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole or
-not at all. Every timed command now reads a kept present and the log's new lines, never the history again. The tests
-wait on events instead of clocks, and a test can no longer write an author into the repository's config. The check
-before a dispatch no longer looks for a sign-in, and a start ceiling is held by the size ceilings' one rule: it may
-fall, and it rises only on the approved plan's word.
+not at all. The timed commands no longer read the log file whole: each loads a kept present and reads the log's new
+lines. The kept present holds most of the run's lines, though, so its load still grows with the run. The tests wait on
+events instead of clocks, and a test can no longer write an author into the repository's config. The check before a
+dispatch no longer looks for a sign-in, and a start ceiling is held by the size ceilings' one rule: it may fall, and
+it rises only on the approved plan's word.
 
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
@@ -31,11 +32,12 @@ wave on AC-12.2, because the release card and resume still read the whole log, t
 approvals; the person ruled it fixed in the wave (D38), and T80 keeps those lines in the present. The run stopped
 for the person eighteen times after the plan was approved, against five. Of its 82 rows, fifteen were added after the
 approval, and sixteen were fix rows, against a cap of eight.
-The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
-that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
-landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
-keeps its old deadline, and a push as the named account was not driven against the host. Nine commits of this release
-carry an author name a test invented, with the person's own address; the person ruled that history stays.
+The kept present keeps every suite run, verdict, turn end and room line as written, so it grows with every turn end
+and every suite run, that is, with the run's length (see Known limits). This run was driven by the installed 2.6.0,
+so the overrun line, the standing approval and the amended landing were never written by the run that built them;
+they are proved by their suites and the walk. The stop hook keeps its old deadline, and a push as the named account
+was not driven against the host. Nine commits of this release carry an author name a test invented, with the
+person's own address; the person ruled that history stays.
 
 **The numbers the release steers by.** Each is read at `6b1cf255`, the head after the last build row landed, where the
 one whole run passed 81 suites of 81. A miss lands with its number.
@@ -70,8 +72,11 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   passed, and the five other suites that read its files ran green in the release entry's own tree. After T80 (D38)
   one whole run more ran at `8bd7e90d`, the head holding it: 81 suites passed and none failed, started by hand while
   T81 was open and declared, with no proof registered from it. T81 changes only two suites and the census, and its
-  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head; this
-  entry's own landing runs the suites that read the files it changes.
+  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head. No
+  whole run stands at the head that holds the released version files: the tool admits none there. The whole suite
+  last ran at `8bd7e90d`, 81 passed and none failed. The 22 suites that read the files this entry changes, found by
+  searching the tests and the code they run for those files, ran green at this entry's corrected text and again at
+  its landing.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
@@ -216,8 +221,11 @@ times the spec's estimate of 20,000 to 25,000.
 **The present is kept** (`adr-107`).
 - One module keeps the run's present beside the log's sealed copy and folds in only the log's new lines. The reader,
   the tick, the release card, resume, the situation report, the checked advance, the turn end and the commit wall ask
-  it; the one-reader check refuses any other code that opens the log. ADR-091's kept fold is gone. The standing
-  approvals and their uses are one more fold of it, so the release card and resume read only the log's new lines too.
+  it. The one-reader check refuses other code that hands the log to a text reader, a `while read` loop or a
+  redirect, when the log is named by its path or by a variable set from `reader_log`. It does not see a read whose
+  path is written in place as `$(reader_log …)`, and the count of log bytes read, which counts only the readers' own
+  reads, misses that read too. ADR-091's kept fold is gone. The standing approvals and their uses are one more fold
+  of it, so the release card and resume read only the log's new lines too.
 - The present is keyed by the text of the code that writes it, so a changed library always reads fresh. The landing
   history is kept verbatim in its own section, so the landing readers never read the log whole.
 - A read checks only the log's new lines and the edge of what it read before, cut by position in linear time; the
@@ -265,10 +273,13 @@ has a Tasks section is written instead of refused.
 - Two tables of start ceilings stand and disagree: `tests/lib/starts.ceiling`, the release's gate, and
   `payload/scripts/lib/ceilings.sh`, the doctor's estimate (tick 483 against 568, the commit wall 141 against 157).
   Folding them into one is carried.
-- The shell's own time for the release card and resume still grows with the run although the log bytes they read no
-  longer do, and the kept present they load grows with the landing history (2.43 MB at 11,701 lines, 2.1 MB of it
-  landing lines) and is not counted in the bytes read; whether it is the cause is not shown, and it is carried with
-  Issue 101.
+- The timed commands no longer read the log file whole, but the kept present each one loads holds most of the run's
+  lines. At 11,701 lines it is 2,531,919 bytes against the log's 2,618,647, and it keeps 9,153 of the log's lines as
+  written, among them every suite run, verdict, turn end and room line. So it grows with every turn end and every
+  suite run, and the shell's own time still grows with the run: the release card's from 3.92 s at 1,914 lines to
+  5.04 s at 11,701. The criterion's words, the log bytes read, are met. The requirement's aim, a cost that does not
+  grow with the run, is not met for the load of the kept present, which the bytes read do not count. Whether that
+  load causes the growing time is not shown. It is carried with Issue 101.
 - The first audit, at `22d96132`, confirmed 48 of the 53 criteria, refuted AC-12.2 and AC-13.1, and found AC-6.2,
   AC-15.1 and AC-17.1 unverifiable. On the person's ruling (D38) three were answered in this release: AC-12.2 by T80,
   which keeps the standing lines in the present; AC-6.2 by a case in which a waiting row's wait moves, with no row
