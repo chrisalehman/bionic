@@ -12,7 +12,7 @@ bionic_need fields.sh line_value
 bionic_need time.sh iso_epoch
 
 PRESENT_IDS="run=log,head,key,tree,landing,request, stop="
-PRESENT_LANDING="ready candidate verdict returned published stalled standing drain hand settled admitted void batch walk run proof waiver finding stop room carry"
+PRESENT_LANDING="ready candidate verdict returned published stalled standing drain hand settled admitted void batch walk run proof waiver finding stop room carry check"
 _PRESENT_LAND_AWK='
   function set(r, a) { if (!(r in at)) { at[r] = a; o[sq[r] = ++q] = r } }
   function clr(r) { if (r in at) { delete o[sq[r]]; delete at[r]; delete sq[r] } }
