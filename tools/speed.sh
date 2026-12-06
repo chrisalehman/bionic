@@ -6,6 +6,11 @@
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
+# A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
+# that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
+# prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
+# hook's starts are counted under the tool's bash, whatever shell `time` names. The copies are built under the tool's bash: a
+# kept state it wrote is not one /bin/bash reads (its code key differs), so a hook timed under /bin/bash folds the log once.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
 # <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff); the pr copy adds a pull request, an
@@ -120,11 +125,12 @@ sp_ready_setup() {
   sp_snap "$d" && git -C "$d/tree" rev-parse HEAD > "$d/snap/tree-head"
 }
 
-# sp_shell <file> -> SP_SHELL, the path its first line names after `#!`; a hook runs under it, as the host starts it.
+# sp_shell <file> -> SP_SHELL, the path its first line names after `#!`; a hook runs under it, as the host starts it, unless
+# SPEED_HOOK_SHELL names another (the budget cases of tests/flat.test.sh set the tool's bash).
 sp_shell() {
   local l
   IFS= read -r l < "$1" || :
-  case "$l" in '#!'*) l="${l#??}"; SP_SHELL="${l%% *}" ;; *) sp_die "$1 has no shell named on its first line" ;; esac
+  case "$l" in '#!'*) l="${l#??}"; SP_SHELL="${SPEED_HOOK_SHELL:-${l%% *}}" ;; *) sp_die "$1 has no shell named on its first line" ;; esac
 }
 
 # sp_cmd <command> <copy> -> SP_CMD, the words; SP_COPY, the copy's name; SP_IN, for a hook, the jq of its payload; SP_SHELL,
@@ -240,6 +246,9 @@ sp_count() {
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
   [ "$name" != dispatch ] || { "${SP_CMD[@]}"; return; }
+  # A count is traced, and only a bash from 4.1 on writes its trace to BASH_XTRACEFD: an older one writes it to the stderr a
+  # hook redirects away, so the hook's starts are counted under the tool's bash while its time is taken under its own shell.
+  [ "${SP_CMD[0]}" != "$SP_SHELL" ] || SP_CMD[0]="$SP_BASH"
   if [ "$name" = watch-kept ]; then sp_look "$c"; else sp_restore "$c" || sp_die "the snapshot of $c was not put back"; fi
   sp_traced "$c" "$name" "$in" "${SP_CMD[@]}"
   sp_restore "$c"
@@ -291,11 +300,12 @@ sp_parts() {
     for c in "${cmds[@]}"; do
       o="$( ( SPEED_DIR="$d"; sp_count "$c"; sp_time "$c" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep -e '^starts=' -e '^median ')"
       t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
-      awk -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v ld="$(sp_load1)" '
-        /^starts=/ { n = substr($1, 8); lr = substr($3, 10) }
+      sp_cmd "$c" "$d"
+      awk -v sh="$SP_SHELL" -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v l1="$(sp_load1)" '
+        /^starts=/ { n = substr($1, 8); lr = substr($3, 10); ld = substr($4, 8) }
         /^median/ { for (i = 1; i <= NF; i++) if ($i ~ /^median=./) w = substr($i, 8) }
-        END { if (n == "" || lr == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300
-          printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d load1=%s\n", c, r, nl, n, m, n * m / 1000, w - n * m / 1000, w, lr, ld }' <<< "$o" \
+        END { if (n == "" || lr == "" || ld == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300
+          printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d shell=%s loaded=%d load1=%s\n", c, r, nl, n, m, n * m / 1000, w - n * m / 1000, w, lr, sh, ld, l1 }' <<< "$o" \
         || sp_die "$c at $ln lines gave no starts, log_read or wall: $o"
     done
   done

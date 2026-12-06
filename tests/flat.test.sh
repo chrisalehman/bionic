@@ -54,7 +54,7 @@ section "BUDGET — on the longest fixture each hook's starts at 15 ms plus its 
 BT_SH="$SANDBOX/budget.sh"; BT_L="$SPD/bare-11700"; BT_S="$SPD/bare-5850"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
-SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; d="$2/plain"
+SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; SPEED_HOOK_SHELL="$SP_BASH"; d="$2/plain"
 if [ "$3" = build ]; then
   mkdir -p "$d/out" "$d/tmpdir" "$d/gate" "$d/config" "$d/bin" && git clone -q --shared "$1" "$d/proj" \
     && git -C "$d/proj" checkout -q -B main "$(git -C "$1" rev-parse HEAD)" \
