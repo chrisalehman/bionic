@@ -122,9 +122,10 @@ bt_hook stop B0 0 SILENT "$(sc_ceil "$SCF" stop)" 0
 
 # fails-when: sp_cmd starts every hook under the tool's own shell, not the one its first line names, or the tool's time line
 # leaves the shell out (B-SHELL); the kept state's load is no `bytes` line, so loaded= does not pass log_read= by its size
-# (B-SHELL-1). The copy is the 1,500-line one; the kept state's size is read after one plain run of the command, which
-# writes it where the host would.
-SPB="$(sp_copy 1500)" || no "B-SHELL meta: the 1,500-line copy is built" "$(tail -2 "$SPD"/build-1500.log)"
+# (B-SHELL-1). The copy is a 1,500-line one of its own, so the runs made here leave the F1 counts' copy as it was built (the
+# first run on a fresh copy starts one more program than the rest); the kept state's size is read after one plain run of the
+# command, which writes it where the host would.
+SPB="$SPD/shell"; SPEED_DIR="$SPB" bash "$SPT" build 100 1500 > "$SPD/build-shell.log" 2>&1 || no "B-SHELL meta: the 1,500-line copy is built" "$(tail -2 "$SPD/build-shell.log")"
 bs_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | head -1; }  # <key> <line> -> its value
 bs_time() { SPEED_DIR="$SPB" SPEED_LOAD_WAIT=0 bash "$SPT" time "$1" 1 2>/dev/null | sed -n '/^label=/p' | head -1; }
 bs_size() {  # <command> -> the bytes of the kept state after one plain run of the command
