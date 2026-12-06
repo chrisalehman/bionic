@@ -1724,10 +1724,7 @@ RR_MATRIX
       printf 'goal\t%s\t%s\t%s\n' "${l%%	*}" "$m" "$(printf '%s\n' "${l#*	}" | cut -f1-3)"
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
-    rr_hand_acts | awk -F'\t' -v p="$RR_HAP" 'NF { if (!($1 in c)) o[++n] = $1; c[$1]++ }
-      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", o[i], c[o[i]], p }'
-    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'
-      ev() == "hand" && line_kv("what") == "turn-end-unjudged" { late++ } END { if (late > 0) printf "lateends\t%d\n", late }'
+    [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
     [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
     sitrep_standing "$PV_PLAN" | sed 's/^/standing\t/'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
@@ -1745,26 +1742,21 @@ RR_MATRIX
   }
 
   # A late turn end is no act: it has its own line on the card.
-  rr_hand_acts() {  # -> `<kind>\t<when>\t<what it was done to>\t<why>` per act in RR_HANDS
-    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
-      if (ev() == "published") { k = "landing"; d = line_kv("row") }
-      else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
-      if (k == "turn-end-unjudged") next
-      printf "%s\t%s\t%s\t%s\n", (k == "" ? "unnamed" : k), line_kv("at"), (d == "" ? "-" : d), line_kv("why") }'
-  }
-
-  rr_hand_list() {  # -> writes RR_HAP, at a preview too: a list, not a reply
-    local f="$RR_DIR/hand-acts.md"
-    mkdir -p "$RR_DIR" 2>/dev/null || return 0
-    [ ! -L "$f" ] || return 0
-    bionic_need root.sh bionic_new && bionic_new "$f.new" || return 0
-    {
-      printf '# Hand acts — %s at %s\n\n' "$(proof_plan_slug "$PV_PLAN")" "$RR_H8"
-      printf 'Each act taken by hand, from the run'"'"'s log: kind · when · what it was done to · why. The late turn ends\n'
-      printf 'are not acts and are counted on the card'"'"'s own line.\n\n'
-      rr_hand_acts | awk -F'\t' 'NF { printf "- %s · %s · %s · %s\n", $1, $2, $3, $4 }'
-    } >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" 2>/dev/null
-    rm -f "$BIONIC_NEW" 2>/dev/null
+  rr_hand_list() {  # -> writes RR_HAP, at a preview too, and RR_HFACTS, its kinds' counts and the late ends
+    local f="$RR_DIR/hand-acts.md" o=""
+    [ -d "$RR_DIR" ] || mkdir -p "$RR_DIR" 2>/dev/null
+    [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
+    RR_HFACTS="$(printf '%s\n' "${RR_HANDS:-}" | awk -F'|' -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" "$_READER_AWK"'
+      BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The late turn ends\nare not acts and are counted on the card\047s own line.\n\n", t > o }
+      NF {
+        if (ev() == "published") { k = "landing"; d = line_kv("row") }
+        else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
+        if (k == "turn-end-unjudged") { if (ev() == "hand") late++; next }
+        if (k == "") k = "unnamed"
+        if (o != "") printf "- %s · %s · %s · %s\n", k, line_kv("at"), (d == "" ? "-" : d), line_kv("why") > o
+        if (!(k in c)) ko[++n] = k; c[k]++ }
+      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", ko[i], c[ko[i]], p; if (late > 0) printf "lateends\t%d\n", late }')" \
+      && [ -n "$o" ] && mv -f "$o" "$f" 2>/dev/null || [ -z "$o" ] || rm -f "$o" 2>/dev/null
     return 0
   }
 
