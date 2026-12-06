@@ -29,8 +29,8 @@ ships with each ceiling at the count reached (D28), and half is carried with the
 The tick, the release card and resume are faster than 2.6.0 and still miss their times. The first audit failed the
 wave on AC-12.2, because the release card and resume still read the whole log, through the reader of standing
 approvals; the person ruled it fixed in the wave (D38), and T80 keeps those lines in the present. The run stopped
-for the person sixteen times after the plan was approved, against five. Of its 80 rows, thirteen were added after the
-approval, and fourteen were fix rows, against a cap of eight.
+for the person eighteen times after the plan was approved, against five. Of its 82 rows, fifteen were added after the
+approval, and sixteen were fix rows, against a cap of eight.
 The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
 that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
 landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
@@ -50,7 +50,7 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 | each timed command starts at most half its 2.6.0 programs | none of the seven; each ceiling raised to the count reached (D28) | missed by all seven |
 | each command starts the same number at 1,914 and 11,701 lines | all seven equal at both lengths | met |
 | each hook's starts at 15 ms plus its own work within half its deadline | the commit wall 3.26 s of 5.5, the turn end 0.90 s of 3.5, every other timed hook within; the dispatch wall's own work not timed | met where timed |
-| five stops or fewer after the plan's approval | 16 | missed by 11 |
+| five stops or fewer after the plan's approval | 18 | missed by 13 |
 
 - **The times.** Each is the middle of three runs on a 100-row fixture of 5,851 lines, on a quiet machine. Each steers
   and none gates. All five are faster than 2.6.0, by 37 to 45 %, and three still miss. The programs started no longer
@@ -65,9 +65,13 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 - **The whole runs.** The head's registered proof is the tool's own: the one whole run at `6b1cf255` and each later
   landing's own suites. The person asked for one whole run more after the fix rows (D36): `tests/run.sh` at
   `5b245b93`, 81 suites passed and none failed. The installed 2.6.0 refused it as a registered run, because it read
-  the head as proved, so it was started by hand and declared, and no proof was registered from it. Fix rows came after
-  it: T79's landing at `22d96132` ran the three suites that read what it changed, all green, and the release check,
-  which passed; T80's landing at `8bd7e90d` ran its six suites, all green.
+  the head as proved, so it was started by hand and declared, and no proof was registered from it. T79 came after it:
+  its landing at `22d96132` ran the three suites that read what it changed, all green, and the release check, which
+  passed, and the five other suites that read its files ran green in the release entry's own tree. After T80 (D38)
+  one whole run more ran at `8bd7e90d`, the head holding it: 81 suites passed and none failed, started by hand while
+  T81 was open and declared, with no proof registered from it. T81 changes only two suites and the census, and its
+  landing ran both at the merged head. That run and T81's landing prove the final code head; this entry's own landing
+  runs the suites that read the files it changes.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
@@ -88,7 +92,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   at 11,700: it still grows with the log.
 - **The hooks.** The turn end's own work fell from 2.79 s at 2.6.0 to 0.26 to 0.36 s, and the commit wall's from 1.88 s
   to 0.97 to 1.10 s. The dispatch wall's own work was not timed; its 228 starts alone take 3.42 s of its 11.
-- **The stops.** All sixteen are decisions put to the person after the plan was approved. Five were the room for
+- **The stops.** The stops are the rounds the person answered after the plan was approved, eighteen by the tool's
+  count. Among them are these decisions. Five were the room for
   tests or code binding (D22, D23, D26, D27, D31). One was the start ceilings (D28). Two were fixes found mid-run:
   install the quiet late turn end into the running copy (D24) and fix the once-refused covered dispatch (D25). Two were
   the identity leak: whether to rewrite the nine commits (D29), and whether to build the identity design here (D30).
@@ -97,8 +102,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   check, four criteria with no case and a raise that died with its run (D33), the standing approval's cover (D34), and
   the width answer's key, whose criterion was corrected (D35). Two came after the fix rows had landed: one whole run
   more, asked by the person (D36), and the start ceilings' rule, replaced after the review failed the first way a
-  raise was kept (D37). At `6b1cf255`, as T51 read it, the run had spent 1,040
-  minutes waiting on the person.
+  raise was kept (D37). The last came after the first audit failed the wave: fix the one cause of AC-12.2 and add the
+  two missing cases (D38). At `6b1cf255`, as T51 read it, the run had spent 1,040 minutes waiting on the person.
 - **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
   fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
   line, not the number of writers. For 35 % of the time one agent or none was open.
@@ -264,16 +269,18 @@ has a Tasks section is written instead of refused.
   longer do, and the kept present they load grows with the landing history (2.43 MB at 11,701 lines, 2.1 MB of it
   landing lines) and is not counted in the bytes read; whether it is the cause is not shown, and it is carried with
   Issue 101.
-- Of the 53 criteria, 48 are shown, 4 in part and 1 waits on the person:
-  - AC-6.2, in part: no case moves the wait of a row already waiting, with no row added or landed, so a width key
-    that dropped the waits would pass every case.
-  - AC-13.1, in part: no command reaches half its 2.6.0 start count (D28, carried); that a ceiling does not rise
-    without the approved plan's statement is shown by the start check's cases. On the speed tool's own copy the turn
-    end and the commit wall start more programs than their ceilings, which the suite's copy does not show.
-  - AC-15.1, in part: the one append of a reply is counted; its one seal is not, and the copy's count was never red
-    on its own.
-  - AC-17.1, the person's word: in the walk, the second idle window was clean for 45 minutes, and the first was woken
-    twice by a NOTIFY for a writer quiet past its cadence. The person's word on it is owed.
+- The first audit, at `22d96132`, confirmed 48 of the 53 criteria, refuted AC-12.2 and AC-13.1, and found AC-6.2,
+  AC-15.1 and AC-17.1 unverifiable. On the person's ruling (D38) three were answered in this release: AC-12.2 by T80,
+  which keeps the standing lines in the present; AC-6.2 by a case in which a waiting row's wait moves, with no row
+  added or landed, and the width is asked again; and AC-15.1 by a count of the reply's seals, one at 2 decisions and
+  one at 20 (T81). Two stand:
+  - AC-13.1: no command reaches half its 2.6.0 start count (D28, carried); that a ceiling does not rise without the
+    approved plan's statement is shown by the start check's cases. On the speed tool's own copy the turn end starts 36
+    programs against its ceiling of 32 and the commit wall 144 against 141, where the suite's own copy holds both.
+  - AC-17.1 waits on the person's word: in the walk, the second idle window was clean for 45 minutes, and the first
+    was woken twice by a NOTIFY for a writer quiet past its cadence.
+- Two things the new cases cannot see: a fault that splits the one function writing the sealed copy into several
+  writes still counts as one seal, and the fixture row of the case for a newly waiting row waits on no row.
 
 - A whole run started for two checkpoint rows and no regression row is known as running by its first row only, so the watch calls the second row due while that run is still running; starting it again is refused.
 - Two checkpoint results recorded at one commit are read as one, so only the newer is seen and the older row lands only after its result is recorded again.
