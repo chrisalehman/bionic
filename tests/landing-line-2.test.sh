@@ -176,10 +176,11 @@ KS2="$(ll_cand "$RS" T2 "$KS1")"; ll_green "$RS" T2 "$KS2"
 echo "# a hand edit" >> "$RS/tests/a.test.sh"
 git -C "$RS" commit -qam "a hand commit to a mapped file, after the verdict"
 HS2="$(ll_head "$RS")"
-ll_pub "$RS" T2
-expect_eq "(s2) a commit to the branch between verdict and publish: rc 3, rebuild" "3" "$LL_RC"
-expect_contains "(s2) …saying so" "REBUILD T2" "$LL_OUT"
-expect_eq "(s2) …nothing is published" "$HS2" "$(ll_head "$RS")"
+ll_pub "$RS" T2; KS2N="$(ll_last_cand "$RS" T2)"
+expect_eq "(s2) a commit to the branch between verdict and publish, in no file T2 changes: T2 built again on it, published" \
+  "0 $KS2N $HS2" "$LL_RC $(ll_head "$RS") $(git -C "$RS" rev-parse -q --verify "$KS2N^1")"
+VS2="$(ll_ev "$RS" verdict | grep -F "|row=T2|commit=$KS2N|" | tail -1)"
+expect_eq "(s2) …its green carried to the new candidate" "green $KS2" "$(ll_field "$VS2" result) $(ll_field "$VS2" carried)"
 
 ll_carrier_env
 
