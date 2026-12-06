@@ -530,7 +530,7 @@ whole_run_at_head() {
       case $? in
         0) ;;
         3) die "REFUSED — $IN_BY is no ruling of the person's; nothing was written. Fix: put $IN_ID's fate, rule it with their reply, then name it."; exit 1 ;;
-        4) die "REFUSED — $IN_BY's put does not name $IN_ID; nothing was written."; exit 1 ;;
+        4) die "REFUSED — $IN_BY's put does not name $IN_ID; nothing was written. Fix: name the decision whose put names $IN_ID."; exit 1 ;;
         *) die "REFUSED — the run's decisions cannot be read; nothing was written. needs: the person — the plugin's lib/ restored"; exit 2 ;;
       esac
     fi
