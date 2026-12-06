@@ -10,19 +10,19 @@ Versioning follows semver from 1.9.0 on:
 
 ## 2.7.0 — 2026-12-05
 
-This release lets a run settle its own rules and stops the programs a command starts from growing with the run. A
-budget the plan states now carries its rule for going over: inside it a landing lands and the overrun is recorded with
-its number, and past it the landing is refused. Every budget is read from the plan as the person approved it, never
-from the plan as it reads now. The person can give a standing approval in reply to an ask that states its scope, and
-the run then answers the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the
-suite's content, so a suite a row does not touch never holds it back. The session is woken only for an act it can take, and not again for
+This release lets a run settle its own rules and stops the programs a command starts from growing with the run. A budget
+the plan states now carries its rule for going over: inside it a landing lands and the overrun is recorded with its
+number, and past it the landing is refused. Every budget is read from the plan as the person approved it, never from the
+plan as it reads now. The person can give a standing approval in reply to an ask that states its scope, and the run then
+answers the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the suite's content,
+so a suite a row does not touch never holds it back. The session is woken only for an act it can take, and not again for
 the same facts once a turn has seen it. A late turn end ends the turn quietly, and the commit wall answers inside the
 host's limit. The release card prints what the gate owes instead of working it out again, one rule names the whole run
-that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole
-or not at all. Every timed command now reads a kept present and the log's new lines, never the history again. The
-tests wait on events instead of clocks, and a test can no longer write an author into the repository's config. The
-check before a dispatch no longer looks for a sign-in, and a start ceiling is held by the size ceilings' one rule: it
-may fall, and it rises only on the approved plan's word.
+that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole or
+not at all. Every timed command now reads a kept present and the log's new lines, never the history again. The tests
+wait on events instead of clocks, and a test can no longer write an author into the repository's config. The check
+before a dispatch no longer looks for a sign-in, and a start ceiling is held by the size ceilings' one rule: it may
+fall, and it rises only on the approved plan's word.
 
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
