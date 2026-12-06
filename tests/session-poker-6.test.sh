@@ -815,7 +815,7 @@ rp_one_write() {  # <n> -> exit | appends | seals | waivers its log, its copy go
     "$(( $(rp_waivers) - ${was#*|} ))|$(( $(rp_waivers "${c[@]}") - ${was%|*} ))" "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")"
 }
 cat > "$TMPROOT/rp.env" <<'E'
-set -T; trap 'case $BASH_COMMAND in "_log_copy_put "*) echo seal >> "$BIONIC_COUNT" ;; esac' DEBUG
+set -T; trap 'case $FUNCNAME:$BASH_COMMAND in "_log_copy_put:_log_copy_put "*) echo seal >> "$BIONIC_COUNT" ;; esac' DEBUG
 E
 rs_typed 2026-10-20T00:00:40.000Z 'all default'
 expect_eq "RP2 REQ-15 a reply answering 2 decisions makes one append and one seal, holding both waivers (exit 0)" \
