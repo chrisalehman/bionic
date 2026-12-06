@@ -1424,16 +1424,16 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
 _line_drain_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <record> -> the drainers' log
 _line_drain_lock() { printf '%s/drain.lock' "${1%/*}"; }   # <record> -> the drainer's lock
 
-# Unless a live holder has the drain lock, starts <drainer> (default `spawn-worktree.sh drain`) <plan> detached into
-# the drain log.
 line_drain_ensure() {  # <plan> <record> [<drainer>] -> 1 when none starts
-  local log cmd="${3:-}"
-  _line_held_live "$(_line_drain_lock "$2")" && return 0
+  _line_start "$(_line_drain_lock "$2")" "$(_line_drain_log "$2")" "${3:-$(_line_verb drain)} $(_wt_shquote "$1")"
+}
+_line_verb() { printf 'bash %s %s' "$(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh")" "$1"; }
+# Unless a live holder has <lock dir>, starts <command> detached into <log>.
+_line_start() {
+  _line_held_live "$1" && return 0
   bionic_need detach.sh detach_start && detach_able || return 1
-  log="$(_line_drain_log "$2")"
-  mkdir -p "${log%/*}" 2>/dev/null && : >> "$log" || return 1
-  [ -n "$cmd" ] || cmd="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") drain"
-  detach_start "$log" /bin/bash -c "exec ${cmd} $(_wt_shquote "$1")"
+  mkdir -p "${2%/*}" 2>/dev/null && : >> "$2" || return 1
+  detach_start "$2" /bin/bash -c "exec $3"
 }
 # THE BATCH: `row name commit suites branch tree sid debt until` per entry, the present, unstalled run of entries
 # naming no carrier. A row with a declared debt ends the batch or is it: its red cannot be told from another's.
@@ -1472,7 +1472,7 @@ _line_taken() {  # <plan>: each row of _LINE_BATCH to both logs
 # each row's words stand between `carry <row> <commit>` and `carried <row> rc=<n>` (0 landed, 1 returned, 2 refused,
 # 70 stalled). A refusal returns every row of the batch, so it is never carried forever. <itself> restarts it.
 line_drain() {  # <plan> <itself> -> 0 once no entry is open
-  local plan="${1:-}" lk rec root head row rc again c
+  local plan="${1:-}" lk rec root head row rc again
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
   cd "$root" || return 2
@@ -1484,14 +1484,8 @@ line_drain() {  # <plan> <itself> -> 0 once no entry is open
   if _line_resumed; then _LINE_DRAIN_HELD="$lk"
   else _line_drain_take "$lk" || return 0
   fi
-  # The tree this process's code stands at, when that code is the root checkout's.
-  _LINE_CODE_REF=""; _LINE_CODE_AT=""
-  c="$(git -C "${_LINE_LIB_DIR%/lib}" rev-parse --show-toplevel --show-prefix 2>/dev/null)"
-  case "$c" in "$root"$'\n'?*)
-    _LINE_CODE_REF="refs/heads/$(_line_branch "$plan"):${c#*$'\n'}"; _LINE_CODE_REF="${_LINE_CODE_REF%/}"
-    _LINE_CODE_AT="$(git -C "$root" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" ;;
-  esac
-  again="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") ready"
+  _line_code_mark "$plan" "$root"
+  again="$(_line_verb ready)"
   LINE_RETURN_LOG="${rec%/*}/line/drain.log"
   while :; do
     _line_one_head || return 2
@@ -1528,9 +1522,11 @@ _line_unrecorded() {  # <rec> <head> -> 1 and one line when a row ended unlanded
 }
 # `drain state=start` once it holds the lock, `state=stop why=<idle|rc<n>>` before it lets go; one killed writes no stop.
 _line_drain_take() {  # <lock dir> -> 0 held by this drainer, recorded in _LINE_DRAIN_HELD; 1 another holds it
-  _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" drain || return 1
-  printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_DRAIN_HELD="$1"
-  _line_drain_state start
+  _line_take "$1" drain || return 1
+  _LINE_DRAIN_HELD="$1"; _line_drain_state start
+}
+_line_take() {
+  _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" "$2" && printf '%s\n' "$LINE_ME" > "$1/holder"
 }
 _line_drain_drop() {  # <why> -> the drain lock dropped, when this drainer holds it
   [ -n "$_LINE_DRAIN_HELD" ] || return 0
@@ -1554,6 +1550,8 @@ _line_one_head() {  # -> 0 while the code's tree stands; 2 when it cannot start 
   [ -z "$_LINE_LT" ] || landing_tree_free "$_LINE_LT"
   [ -z "$_LINE_JT" ] || landing_tree_free "$_LINE_JT"
   _LINE_LT=""; _LINE_JT=""
+  [ -z "${_LINE_CHECK_COM:-}" ] || _line_check_state stop restart "row=${_LINE_CHECK_ROW}" "commit=${_LINE_CHECK_COM}"
+  _LINE_CHECK_COM=""
   export _LINE_CARRIED="$LINE_ME"
   eval "exec ${_LINE_DRAIN_SELF:-false}"
   _wt_refuse "restart-failed — the branch moved under the drainer and it could not start again; the watcher's pass starts another"
@@ -1742,7 +1740,8 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # rc ends every row left.
 _line_carry() {  # <plan> <rec> <root> <again>
   local plan="$1" rec="$2" root="$3" again="$4" head all row com cand cbase sui br tr base bbase rows
-  local top ttr suites debt c rc s said cands held="" rr rl ra
+  local top ttr suites debt c rc s said cands
+  _LINE_HELD=""
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "${_LINE_BATCH%%$'\t'*}")"   # the key every runner of this landing asks under
   _line_lease_open "${_LINE_BATCH%%$'\t'*}" || return 2
   while :; do
@@ -1769,10 +1768,7 @@ _line_carry() {  # <plan> <rec> <root> <again>
         case $rc in
           0) line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${_LINE_LT}" >/dev/null || { _line_unwritable "$rec" "$br"; return 2; }
              continue 2 ;;
-          1) if [ "$base" = "$head" ]; then
-               line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
-               printf 'CONFLICT %s %s\n' "$row" "${c:-?}"; _line_run "git -C $(_wt_shquote "$tr") merge $base"; _line_ended "$row" 1; return 0
-             fi
+          1) if [ "$base" = "$head" ]; then _line_conflict "$plan" "$row" "$c" "$tr" "$base"; _line_ended "$row" 1; return 0; fi
              _LINE_NOMERGE="$row:$base:$com"
              _LINE_BATCH="$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$row" '$1 == r { exit } { print }')"
              [ -n "$_LINE_BATCH" ] || { sleep "$LINE_POLL"; return 0; }
@@ -1798,89 +1794,26 @@ LINE_ALL
       "tree=$(git rev-parse -q --verify "$cand^{tree}")" >/dev/null; _LINE_SAID="$rows@$cand"; }
     # 2. The judgment, before any suite.
     [ "${_LINE_JUDGED%:*}" = "$bbase:$cand" ] || _line_judge "$plan" "$rec" "$root" "$top" "$bbase" "$cand" "$tr" "$br" "$(_line_branch "$plan")" 2>&1 || return 2
-    # 3. The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
-    # named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
-    _LINE_REPASS=""
-    _line_drain_init
-    for s in $(printf '%s\n' "$suites" | tr ',' ' '); do
-      [ "$s" != none ] || break
-      if c="$(_line_proved "$rec" "$s" "$cand" full)"; then
-        IFS=$'\t' read -r c rr rl ra <<< "$c"
-        [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$top" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
-        continue
-      fi
-      # A suite the row removes is recorded `absent`.
-      if _line_removed "$root" "$bbase" "$cand" "$s"; then
-        _line_verdict_put "$plan" "$top" "$cand" "$s" absent - >/dev/null
-        printf 'GONE %s %s — the row deletes the suite, so it leaves the set; nothing runs for it\n' "$top" "$s"; continue
-      fi
-      said="$(_line_none_logs "$rec" "$top" "$cand" "$s")"
-      if [ "$(printf '%s\n' "$said" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
-        said="$(printf '%s\n' "$said" | awk 'NF { l[++n] = $0 } END { print l[n - 1] "," l[n] }')"
-        line_event "$plan" stalled "row=${top}" "logs=${said}" >/dev/null
-        # A none is a log with no end line as often as a run that never started: name what was read for.
-        printf 'STALLED %s %s — neither log holds the end line ready reads: "%s: <p>/<t> passed, <f> failed"\n' "$top" "$said" "$s"; _line_ended "$top" 70; return 0
-      fi
-      _line_drain_add "$s"
-    done
-    # While the user's order stands no suite starts: the entry is returned with the user's words.
-    if [ "$_LINE_DN" -gt 0 ] && c="$(_line_order "$root")"; then
-      line_returned_event "$plan" "row=${top}" why=order "detail=${c%%$'\n'*}" >/dev/null
-      printf 'ORDER %s %s\n' "$top" "${c#*$'\n'}"; _line_run "cd $(_wt_shquote "$ttr") && ${again}"; _line_ended "$top" 1; return 0
-    fi
-    if [ "$_LINE_DN" -gt 0 ]; then
-      [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
-      # One tree per candidate, pointed once: nothing points it again while a sibling runs on it.
-      landing_tree_point "$_LINE_LT" "$cand" || { _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${cand}"; return 2; }
-    fi
-    while _line_drain_next "$plan" "$rec" "$top" "$cand" "$cbase" "$_LINE_LT"; do
-      s="$LINE_SUITE"
-      case "$LINE_RESULT" in
-        green) _line_verdict_put "$plan" "$top" "$cand" "$s" green "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-          continue ;;
-        replaced) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
-          continue 2 ;;
-        # No verdict: the entry keeps its place, the siblings end with theirs written, and the pass starts again.
-        none) _line_verdict_put "$plan" "$top" "$cand" "$s" none "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-          _line_drain_stop await "$plan" "$rec" "$top" "$cand" "$cbase"
-          continue 2 ;;
-        red) _line_verdict_put "$plan" "$top" "$cand" "$s" red "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null ;;
-        judge) : ;;
-        *) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
-          _wt_refuse "gate-unavailable row=${top} suite=${s} — ${LINE_LOG}"; return 2 ;;
-      esac
-      # A red is the row's only when new: the declared debt's, or one failing the same at the accepted head, passes.
-      c="$LINE_LOG"
-      _line_red_owner "$plan" "$rec" "$top" "$cbase" "$s" "$c" "$debt" "$cand"
-      case "$LINE_RED" in
-        declared|standing) [ -z "$_LINE_REPASS" ] || continue 2 ;;
-        replaced) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
-          continue 2 ;;
-        gate) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
-          _wt_refuse "gate-unavailable row=${top} suite=${s} — ${LINE_LOG}"; return 2 ;;
-        *) _line_drain_stop kill "$plan" "$rec" "$top" "$cand" "$cbase"
-           # A new red finds its row over the stack; the rest are stacked again in the next batch.
-           _line_bisect "$plan" "$rec" "$head" "$s" "$rows" "$cands" "$bbase"; rc=$?
-           [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && continue 2; return 2; }
-           row="$LINE_CULPRIT"; c="$LINE_LOG"
-           line_returned_event "$plan" "row=${row}" why=red "detail=${c}" "log=${c}" >/dev/null
-           printf 'RED %s %s %s\n' "$row" "$s" "$c"; _line_run "tail -n 40 $(_wt_shquote "$c")"; _line_ended "$row" 1; return 0 ;;
-      esac
-    done
+    _line_prove_all "$plan" "$rec" "$root" "$top" "$cand" "$cbase" "$bbase" "$suites" "$debt" "$ttr" "$again"; rc=$?
+    case $rc in
+      0) ;;
+      3) continue ;;
+      1|70) _line_ended "$top" "$rc"; return 0 ;;
+      # A new red finds its row over the stack; the rest are stacked again in the next batch.
+      5) s="$LINE_SUITE"
+         _line_bisect "$plan" "$rec" "$head" "$s" "$rows" "$cands" "$bbase"; rc=$?
+         [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && continue; return 2; }
+         _line_red "$plan" "$LINE_CULPRIT" "$s" "$LINE_LOG"; _line_ended "$LINE_CULPRIT" 1; return 0 ;;
+      *) return 2 ;;
+    esac
     # 4. The publish, once the batch sits on the accepted head.
     if [ "$bbase" != "$head" ]; then sleep "$LINE_POLL"; continue; fi
     _line_one_head || return 2
-    said="$(line_publish "$plan" "$top" 2>&1)"; rc=$?
+    said="$(line_publish "$plan" "$top" 2>&1)"
+    _line_answer $? "$top" "$root" "$head" "$cand" "$said"; rc=$?
     case $rc in
-      0) [ -z "$said" ] || printf '%s\n' "$said"
-         _line_gone "$plan" "$rec" "$root" "$(_line_entries "$rec" "$(line_head "$plan")")"; return 0 ;;
-      3|75) : ;;
-      4) [ -n "$held" ] || printf '%s\n' "$said"; held=1; _line_waiting "$top" held "$said" ;;
-      6) c="$(_wt_bionic_committed "$root" "$head" "$cand")"; c="${c%/}"
-         printf 'GUARD %s %s %s\n' "$top" "$(_wt_cquote "${c#* }")" "${c%% *}"
-         printf '%s\n' "$said"; return 1 ;;
-      5) printf '%s\n' "$said"; return 1 ;;
-      *) printf '%s\n' "$said"; return 2 ;;
+      0) _line_gone "$plan" "$rec" "$root" "$(_line_entries "$rec" "$(line_head "$plan")")"; return 0 ;;
+      1|2) return "$rc" ;;
     esac
     sleep "$LINE_POLL"
   done
@@ -1934,89 +1867,8 @@ _line_order() {  # <root>
   printf 'given %s\nrefused — the user'"'"'s order stands: "%s" (given %s). Nothing was run. Only the user lifts it, in their own words; ask the user.\n' "$at" "$w" "$at"
 }
 
-# --- the check of one row
-_line_check_log() { printf '%s/line/%s.check.log' "${1%/*}" "$2"; }   # <record> <row> -> the row's check log
-_line_check_lock() { printf '%s/check-%s.lock' "${1%/*}" "$2"; }   # <record> <row> -> the row's check lock
-
-# Unless a live holder has the row's check lock, starts <checker> (default `spawn-worktree.sh check`) <plan> <row>
-# detached into the row's check log.
-line_check_ensure() {  # <plan> <record> <row> [<checker>] -> 1 when none starts
-  local log cmd="${4:-}"
-  _line_held_live "$(_line_check_lock "$2" "$3")" && return 0
-  bionic_need detach.sh detach_start && detach_able || return 1
-  log="$(_line_check_log "$2" "$3")"
-  mkdir -p "${log%/*}" 2>/dev/null && : >> "$log" || return 1
-  [ -n "$cmd" ] || cmd="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") check"
-  detach_start "$log" /bin/bash -c "exec ${cmd} $(_wt_shquote "$1") $(_wt_shquote "$3")"
-}
-
-# THE CHECK: one process a row, holding that row's check lock, proving the row alone on the head and publishing it
-# alone. Its words stand between `carry <row> <commit>` and `carried <row> rc=<n>` (0 landed, 1 returned, 2 refused,
-# 70 stalled); a failure returns this row and no other. <itself> starts it again when a landing moves its code.
-line_check() {  # <plan> <row> <itself> -> 0 landed, or nothing of the row's to carry · 1 returned · 2 refused · 70 stalled
-  local plan="${1:-}" row="${2:-}" rec root lk rc name com car out tr
-  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
-  case "$row" in ''|*[!A-Za-z0-9._-]*) _wt_refuse "row-unnamed row=${row:-<none>} — spawn-worktree.sh check <plan> <row>"; return 2 ;; esac
-  bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
-  cd "$root" || return 2
-  lk="$(_line_check_lock "$rec" "$row")"; _LINE_DRAIN_SELF="${3:-}"
-  _LINE_CHECK_PLAN="$plan"; _LINE_CHECK_ROW="$row"; _LINE_CHECK_COM=""; _LINE_CHECK_HELD=""; _LINE_CHECK_SAID=""
-  # Empty, so the publish proves and publishes this row alone and every verdict is the row's own.
-  _LINE_BATCH=""; LINE_BATCH_ID=""; LINE_PROBE=""
-  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_CHECKED=""; _LINE_JUDGED=""; _LINE_OVER=""; _LINE_WAITED=""
-  trap 'set -- "$?"; _line_carry_end; _line_check_drop "rc$1"' EXIT
-  trap 'exit 143' TERM
-  _line_me
-  if _line_resumed; then _LINE_CHECK_HELD="$lk"
-  else _line_check_take "$lk" || return 0
-  fi
-  # Only an open entry that no hand landing carries and no stall holds is the check's.
-  IFS=$'\t' read -r _ name com car _ _ _ out _ _ tr _ <<< "$(_line_check_entry "$rec" "$row")"
-  if [ -z "$com" ] || [ "$car" != - ] || [ "$out" = stalled ]; then _line_check_drop; return 0; fi
-  _LINE_CHECK_COM="$com"
-  _line_check_state start "" "row=${row}" "commit=${com}"; _LINE_CHECK_SAID=1
-  _line_code_mark "$plan" "$root"
-  LINE_RETURN_LOG="$(_line_check_log "$rec" "$row")"
-  printf 'carry %s %s\n' "$row" "$com"
-  _line_check_carry "$plan" "$rec" "$root" "$row" "$name" "$tr"; rc=$?
-  _line_carry_end
-  # A failure that left the entry open returns it, refused, so it is never carried forever.
-  if [ "$rc" -ne 0 ] && [ "$rc" -ne 70 ] && [ -n "$(_line_check_entry "$rec" "$row")" ]; then
-    line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in ${LINE_RETURN_LOG}" >/dev/null
-  fi
-  printf 'carried %s rc=%s\n' "$row" "$rc"
-  return "$rc"
-}
-_line_check_entry() { _line_fold "$1" | awk -F'\t' -v r="$2" '$1 == r { print; exit }'; }   # <rec> <row> -> its open entry
-_line_check_take() {  # <lock dir> -> 0 held by this check, recorded in _LINE_CHECK_HELD; 1 another holds it
-  _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" check || return 1
-  printf '%s\n' "$LINE_ME" > "$1/holder"; _LINE_CHECK_HELD="$1"
-}
-_line_check_drop() {  # [<rc<n>>] -> the check lock dropped, when this check holds it; its stop first, when it started
-  [ -n "${_LINE_CHECK_HELD:-}" ] || return 0
-  [ -z "$_LINE_CHECK_SAID" ] \
-    || _line_check_state stop "$(_line_check_why "${1:-rc0}")" "row=${_LINE_CHECK_ROW}" "commit=${_LINE_CHECK_COM}"
-  _LINE_CHECK_SAID=""
-  _line_lock_drop "$_LINE_CHECK_HELD"; _LINE_CHECK_HELD=""
-}
-# The stop's why is what the row's entry reads after its latest ready: published, returned or stalled, else <rc<n>>.
-_line_check_why() {  # <rc<n>>
-  local rec
-  rec="$(line_record "$_LINE_CHECK_PLAN")" || { printf '%s' "$1"; return 0; }
-  line_lines "$rec" | awk -F'|' -v r="$_LINE_CHECK_ROW" -v d="$1" "$_LINE_FIELDS_AWK"'
-    { e = line_ev() } line_kv("row") != r { next }
-    e == "ready" { w = "" } e == "published" || e == "returned" || e == "stalled" { w = e }
-    END { print (w == "" ? d : w) }' 2>/dev/null || printf '%s' "$1"
-}
-_line_check_state() {  # <start|waiting|stop> [why] [<key=value>...] -> the one writer of `check`; a refused write never stops it
-  line_event "$_LINE_CHECK_PLAN" check "state=$1" "${@:3}" ${2:+"why=$2"} >/dev/null 2>&1 || :
-}
-# A run is stopped only when the row's entry closed or its commit changed: a moved head is the publish's to judge.
-_line_check_replaced() {  # <rec> <row> <commit> -> 0 when the row's open entry is gone or no longer at <commit>
-  [ "$(_line_check_entry "$1" "$2" | cut -f3)" != "$3" ]
-}
-# The tree this process's code stands at, when that code is the root checkout's, for _line_one_head to compare.
-_line_code_mark() {  # <plan> <root>
+# The tree this process's code stands at, when that code is the root checkout's.
+_line_code_mark() {
   local c
   _LINE_CODE_REF=""; _LINE_CODE_AT=""
   c="$(git -C "${_LINE_LIB_DIR%/lib}" rev-parse --show-toplevel --show-prefix 2>/dev/null)"
@@ -2025,36 +1877,159 @@ _line_code_mark() {  # <plan> <root>
     _LINE_CODE_AT="$(git -C "$2" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" ;;
   esac
 }
-# As _line_one_head; a check about to start itself again writes its stop first, why=restart, and its start again after.
-_line_check_one_head() {
-  local now
-  if [ -n "${_LINE_CODE_AT:-}" ] && now="$(git -C "$_LINE_LIB_DIR" rev-parse --verify -q "$_LINE_CODE_REF" 2>/dev/null)" \
-      && [ "$now" != "$_LINE_CODE_AT" ] && [ -n "$_LINE_CHECK_SAID" ]; then
-    _line_check_state stop restart "row=${_LINE_CHECK_ROW}" "commit=${_LINE_CHECK_COM}"; _LINE_CHECK_SAID=""
+_line_conflict() {
+  line_returned_event "$1" "row=${2}" why=conflict "detail=${3:-?}" >/dev/null
+  printf 'CONFLICT %s %s\n' "$2" "${3:-?}"; _line_run "git -C $(_wt_shquote "$4") merge $5"
+}
+_line_red() {
+  line_returned_event "$1" "row=${2}" why=red "detail=${4}" "log=${4}" >/dev/null
+  printf 'RED %s %s %s\n' "$2" "$3" "$4"; _line_run "tail -n 40 $(_wt_shquote "$4")"
+}
+# The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
+# named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
+_line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> <debt> <tree> <again> -> 3 again, 5 red
+  local plan="$1" rec="$2" root="$3" row="$4" cand="$5" cbase="$6" s c rr rl ra
+  _LINE_REPASS=""
+  _line_drain_init
+  for s in $(printf '%s\n' "$8" | tr ',' ' '); do
+    [ "$s" != none ] || break
+    if c="$(_line_proved "$rec" "$s" "$cand" full)"; then
+      IFS=$'\t' read -r c rr rl ra <<< "$c"
+      [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$row" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
+      continue
+    fi
+    if _line_removed "$root" "$7" "$cand" "$s"; then
+      _line_verdict_put "$plan" "$row" "$cand" "$s" absent - >/dev/null
+      printf 'GONE %s %s — the row deletes the suite, so it leaves the set; nothing runs for it\n' "$row" "$s"; continue
+    fi
+    c="$(_line_none_logs "$rec" "$row" "$cand" "$s")"
+    if [ "$(printf '%s\n' "$c" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
+      c="$(printf '%s\n' "$c" | awk 'NF { l[++n] = $0 } END { print l[n - 1] "," l[n] }')"
+      line_event "$plan" stalled "row=${row}" "logs=${c}" >/dev/null
+      # A none is a log with no end line as often as a run that never started: name what was read for.
+      printf 'STALLED %s %s — neither log holds the end line ready reads: "%s: <p>/<t> passed, <f> failed"\n' "$row" "$c" "$s"; return 70
+    fi
+    _line_drain_add "$s"
+  done
+  # While the user's order stands no suite starts.
+  if [ "$_LINE_DN" -gt 0 ] && c="$(_line_order "$root")"; then
+    line_returned_event "$plan" "row=${row}" why=order "detail=${c%%$'\n'*}" >/dev/null
+    printf 'ORDER %s %s\n' "$row" "${c#*$'\n'}"; _line_run "cd $(_wt_shquote "${10}") && ${11}"; return 1
   fi
-  _line_one_head
+  if [ "$_LINE_DN" -gt 0 ]; then
+    [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
+    # One tree per candidate, pointed once: nothing points it again while a sibling runs on it.
+    landing_tree_point "$_LINE_LT" "$cand" || { _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${cand}"; return 2; }
+  fi
+  while _line_drain_next "$plan" "$rec" "$row" "$cand" "$cbase" "$_LINE_LT"; do
+    s="$LINE_SUITE"
+    case "$LINE_RESULT" in
+      green) _line_verdict_put "$plan" "$row" "$cand" "$s" green "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
+        continue ;;
+      replaced) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
+      # No verdict: the siblings end with theirs written, and the pass starts again.
+      none) _line_verdict_put "$plan" "$row" "$cand" "$s" none "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
+        _line_drain_stop await "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
+      red) _line_verdict_put "$plan" "$row" "$cand" "$s" red "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null ;;
+      judge) : ;;
+      *) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
+        _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
+    esac
+    # A red is the row's only when new: the declared debt's, or one failing the same at the accepted head, passes.
+    c="$LINE_LOG"
+    _line_red_owner "$plan" "$rec" "$row" "$cbase" "$s" "$c" "$9" "$cand"
+    case "$LINE_RED" in
+      declared|standing) [ -z "$_LINE_REPASS" ] || return 3 ;;
+      replaced) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
+      gate) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
+        _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
+      *) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"; LINE_SUITE="$s"; LINE_LOG="$c"; return 5 ;;
+    esac
+  done
+  return 0
+}
+_line_answer() {  # -> 3 ask again, 4 held
+  local c
+  case $1 in
+    0) [ -z "$6" ] || printf '%s\n' "$6"; return 0 ;;
+    3|75) return 3 ;;
+    4) [ -n "$_LINE_HELD" ] || printf '%s\n' "$6"; _LINE_HELD=1; _line_waiting "$2" held "$6"; return 4 ;;
+    6) c="$(_wt_bionic_committed "$3" "$4" "$5")"; c="${c%/}"
+       printf 'GUARD %s %s %s\n' "$2" "$(_wt_cquote "${c#* }")" "${c%% *}" ;;
+  esac
+  printf '%s\n' "$6"
+  case $1 in 5|6) return 1 ;; esac
+  return 2
 }
 
-# ONE ROW, in the check's process: its candidate on the head, its checks, the judgment, its suites under its own
-# lease, and the publish of it alone. rc as line_check.
-_line_check_carry() {  # <plan> <rec> <root> <row> <name> <writer tree>
-  local plan="$1" rec="$2" root="$3" row="$4" name="$5" tr="$6" head com car cand cbase out sui br t
-  local debt c rc s said again onhead="" held="" rr rl ra
-  again="bash $(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh") ready"
-  _LINE_KEY="$(_line_landing_key "$root" "$plan" "$row")"   # the key every runner of this row asks under
+_line_check_log() { printf '%s/line/%s.check.log' "${1%/*}" "$2"; }
+_line_check_lock() { printf '%s/check-%s.lock' "${1%/*}" "$2"; }
+line_check_ensure() {
+  _line_start "$(_line_check_lock "$2" "$3")" "$(_line_check_log "$2" "$3")" "${4:-$(_line_verb check)} $(_wt_shquote "$1") $(_wt_shquote "$3")"
+}
+line_check() {
+  local plan="${1:-}" row="${2:-}" rec root lk rc name com car out tr
+  rec="$(line_record "$plan")" && root="$(_line_root "$plan")" || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
+  case "$row" in ''|*[!A-Za-z0-9._-]*) _wt_refuse "usage — spawn-worktree.sh check <plan> <row>"; return 2 ;; esac
+  bionic_need gate.sh gate_ask && cd "$root" || return 2
+  lk="$(_line_check_lock "$rec" "$row")"; _LINE_DRAIN_SELF="${3:-}"
+  _LINE_CHECK_PLAN="$plan"; _LINE_CHECK_ROW="$row"; _LINE_CHECK_COM=""; _LINE_CHECK_HELD=""; _LINE_CHECK_WHY=""
+  _LINE_BATCH=""; LINE_BATCH_ID=""; LINE_PROBE=""
+  _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_CHECKED=""; _LINE_JUDGED=""; _LINE_OVER=""; _LINE_WAITED=""; _LINE_HELD=""
+  trap 'set -- "$?"; _line_carry_end; _line_check_drop "rc$1"' EXIT
+  trap 'exit 143' TERM
+  _line_me
+  if _line_resumed; then _LINE_CHECK_HELD="$lk"
+  elif _line_take "$lk" check; then _LINE_CHECK_HELD="$lk"
+  else return 0
+  fi
+  IFS=$'\t' read -r _ name com car _ _ _ out _ _ tr _ <<< "$(_line_check_entry "$rec" "$row")"
+  if [ -z "$com" ] || [ "$car" != - ] || [ "$out" = stalled ]; then _line_check_drop; return 0; fi
+  _LINE_CHECK_COM="$com"; _line_check_state start "" "row=${row}" "commit=${com}"
+  _line_code_mark "$plan" "$root"
+  LINE_RETURN_LOG="$(_line_check_log "$rec" "$row")"
+  printf 'carry %s %s\n' "$row" "$com"
+  _line_check_carry "$plan" "$rec" "$root" "$row" "$name" "$tr"; rc=$?
+  _line_carry_end
+  case $rc in
+    0) _LINE_CHECK_WHY=published ;;
+    70) _LINE_CHECK_WHY=stalled ;;
+    *) _LINE_CHECK_WHY=returned
+       [ -z "$(_line_check_entry "$rec" "$row")" ] \
+         || line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in ${LINE_RETURN_LOG}" >/dev/null \
+         || _LINE_CHECK_WHY="" ;;
+  esac
+  printf 'carried %s rc=%s\n' "$row" "$rc"
+  return "$rc"
+}
+_line_check_entry() { _line_fold "$1" | awk -F'\t' -v r="$2" '$1 == r { print; exit }'; }
+_line_check_drop() {
+  [ -n "${_LINE_CHECK_HELD:-}" ] || return 0
+  [ -z "$_LINE_CHECK_COM" ] \
+    || _line_check_state stop "${_LINE_CHECK_WHY:-${1:-rc0}}" "row=${_LINE_CHECK_ROW}" "commit=${_LINE_CHECK_COM}"
+  _LINE_CHECK_COM=""; _line_lock_drop "$_LINE_CHECK_HELD"; _LINE_CHECK_HELD=""
+}
+_line_check_state() {
+  line_event "$_LINE_CHECK_PLAN" check "state=$1" "${@:3}" ${2:+"why=$2"} >/dev/null 2>&1 || :
+}
+# A moved head is the publish's to judge.
+_line_check_replaced() {
+  [ "$(_line_check_entry "$1" "$2" | cut -f3)" != "$3" ]
+}
+_line_check_carry() {
+  local plan="$1" rec="$2" root="$3" row="$4" name="$5" tr="$6" head com car cand cbase out sui br t debt c rc said again onhead=""
+  again="$(_line_verb ready)"
+  _LINE_KEY="$(_line_landing_key "$root" "$plan" "$row")"
   _line_lease_open "$row" || return 2
   while :; do
-    _line_check_one_head || return 2
+    _line_one_head || return 2
     head="$(line_head "$plan")"
     _line_count_git "$plan" "$rec" "$root" "$head"
     com=""; IFS=$'\t' read -r _ _ com car cand cbase _ out sui br t _ <<< "$(_line_check_entry "$rec" "$row")"
-    # The entry left the fold: published, by this check or a git merge, or returned.
     if [ -z "$com" ]; then _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $?; fi
     [ -z "$t" ] || tr="$t"; _LINE_CHECK_COM="$com"
     IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN _ <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
     [ "$LINE_SID" != - ] || LINE_SID=""
-    # 1. The candidate, on the head: built when there is none, when the row's commit changed, and when the publish
-    # asked for one on a head that has since moved. A conflict returns the row.
     if [ "$cand" = - ] || [ "$(git -C "$root" rev-parse --verify -q "${cand}^2" 2>/dev/null)" != "$com" ] \
         || { [ -n "$onhead" ] && [ "$cbase" != "$head" ]; }; then
       [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
@@ -2062,95 +2037,30 @@ _line_check_carry() {  # <plan> <rec> <root> <row> <name> <writer tree>
       case $rc in
         0) line_candidate_event "$plan" "row=${row}" "base=${head}" "commit=${c}" "tree=${_LINE_LT}" >/dev/null || { _line_unwritable "$rec" "$br"; return 2; }
            onhead=""; continue ;;
-        1) line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
-           printf 'CONFLICT %s %s\n' "$row" "${c:-?}"; _line_run "git -C $(_wt_shquote "$tr") merge $head"; return 1 ;;
+        1) _line_conflict "$plan" "$row" "$c" "$tr" "$head"; return 1 ;;
         *) _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${head}"; return 2 ;;
       esac
     fi
-    # 2. The row's checks, once a candidate.
     case " $_LINE_CHECKED " in *" $cand "*) ;; *)
       _line_checks "$plan" "$root" "$row" "$cbase" "$cand" "cd $(_wt_shquote "$tr") && ${again}"; rc=$?
       case $rc in 0) ;; 1) return 1 ;; *) return 2 ;; esac
       _LINE_CHECKED="$_LINE_CHECKED $cand" ;;
     esac
-    # 3. The judgment, once a base and candidate, before any suite.
     [ "${_LINE_JUDGED%:*}" = "$cbase:$cand" ] || _line_judge "$plan" "$rec" "$root" "$row" "$cbase" "$cand" "$tr" "$br" "$(_line_branch "$plan")" 2>&1 || return 2
-    # 4. The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
-    # named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
-    _LINE_REPASS=""
-    _line_drain_init
-    for s in $(printf '%s\n' "$sui" | tr ',' ' '); do
-      [ "$s" != none ] || break
-      if c="$(_line_proved "$rec" "$s" "$cand" full)"; then
-        IFS=$'\t' read -r c rr rl ra <<< "$c"
-        [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$row" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
-        continue
-      fi
-      if _line_removed "$root" "$cbase" "$cand" "$s"; then
-        _line_verdict_put "$plan" "$row" "$cand" "$s" absent - >/dev/null
-        printf 'GONE %s %s — the row deletes the suite, so it leaves the set; nothing runs for it\n' "$row" "$s"; continue
-      fi
-      said="$(_line_none_logs "$rec" "$row" "$cand" "$s")"
-      if [ "$(printf '%s\n' "$said" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
-        said="$(printf '%s\n' "$said" | awk 'NF { l[++n] = $0 } END { print l[n - 1] "," l[n] }')"
-        line_event "$plan" stalled "row=${row}" "logs=${said}" >/dev/null
-        printf 'STALLED %s %s — neither log holds the end line ready reads: "%s: <p>/<t> passed, <f> failed"\n' "$row" "$said" "$s"; return 70
-      fi
-      _line_drain_add "$s"
-    done
-    # While the user's order stands no suite starts: the entry is returned with the user's words.
-    if [ "$_LINE_DN" -gt 0 ] && c="$(_line_order "$root")"; then
-      line_returned_event "$plan" "row=${row}" why=order "detail=${c%%$'\n'*}" >/dev/null
-      printf 'ORDER %s %s\n' "$row" "${c#*$'\n'}"; _line_run "cd $(_wt_shquote "$tr") && ${again}"; return 1
-    fi
-    if [ "$_LINE_DN" -gt 0 ]; then
-      [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
-      landing_tree_point "$_LINE_LT" "$cand" || { _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${cand}"; return 2; }
-    fi
-    while _line_drain_next "$plan" "$rec" "$row" "$cand" "$cbase" "$_LINE_LT"; do
-      s="$LINE_SUITE"
-      case "$LINE_RESULT" in
-        green) _line_verdict_put "$plan" "$row" "$cand" "$s" green "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-          continue ;;
-        replaced) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
-          continue 2 ;;
-        none) _line_verdict_put "$plan" "$row" "$cand" "$s" none "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-          _line_drain_stop await "$plan" "$rec" "$row" "$cand" "$cbase"
-          continue 2 ;;
-        red) _line_verdict_put "$plan" "$row" "$cand" "$s" red "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null ;;
-        judge) : ;;
-        *) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
-          _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
-      esac
-      # A red is the row's only when new: the declared debt's, or one failing the same at the accepted head, passes.
-      c="$LINE_LOG"
-      _line_red_owner "$plan" "$rec" "$row" "$cbase" "$s" "$c" "$debt" "$cand"
-      case "$LINE_RED" in
-        declared|standing) [ -z "$_LINE_REPASS" ] || continue 2 ;;
-        replaced) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
-          continue 2 ;;
-        gate) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
-          _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
-        *) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
-           line_returned_event "$plan" "row=${row}" why=red "detail=${c}" "log=${c}" >/dev/null
-           printf 'RED %s %s %s\n' "$row" "$s" "$c"; _line_run "tail -n 40 $(_wt_shquote "$c")"; return 1 ;;
-      esac
-    done
-    # 5. The publish, of this row alone. A rebuild asked for is made once the head has moved; until then the publish
-    # is asked again.
-    _line_check_one_head || return 2
-    said="$(line_publish "$plan" "$row" 2>&1)"; rc=$?
+    _line_prove_all "$plan" "$rec" "$root" "$row" "$cand" "$cbase" "$cbase" "$sui" "$debt" "$tr" "$again"; rc=$?
     case $rc in
-      0) [ -z "$said" ] || printf '%s\n' "$said"
-         _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $? ;;
+      0) ;;
+      3) continue ;;
+      5) _line_red "$plan" "$row" "$LINE_SUITE" "$LINE_LOG"; return 1 ;;
+      *) return "$rc" ;;
+    esac
+    _line_one_head || return 2
+    said="$(line_publish "$plan" "$row" 2>&1)"
+    _line_answer $? "$row" "$root" "$head" "$cand" "$said"; rc=$?
+    case $rc in
+      0) _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $? ;;
       3) onhead=1 ;;
-      75) : ;;
-      4) [ -n "$held" ] || printf '%s\n' "$said"; held=1; _line_waiting "$row" held "$said" ;;
-      6) c="$(_wt_bionic_committed "$root" "$head" "$cand")"; c="${c%/}"
-         printf 'GUARD %s %s %s\n' "$row" "$(_wt_cquote "${c#* }")" "${c%% *}"
-         printf '%s\n' "$said"; return 1 ;;
-      5) printf '%s\n' "$said"; return 1 ;;
-      *) printf '%s\n' "$said"; return 2 ;;
+      1|2) return "$rc" ;;
     esac
     sleep "$LINE_POLL"
   done
@@ -2854,8 +2764,7 @@ _line_room_one() {  # <plan> <rec> <row> <cbase>
 }
 # THE VERDICT LINE: admitted= the admission instant, width= the landing's width at the start, promised= and actual=
 # the gate's promise and measure, each `-` with no run behind it; asked= and behind= on a run the drain asked room for;
-# batch= on a drainer's run; tree= on a drainer's or a check's run, the commit's tree, which _line_proved reuses by;
-# probe= on a run over a prefix of the stack; reused= the commit it rests on.
+# batch= and tree= on a drainer's run; probe= on a run over a prefix of the stack; reused= the commit it rests on.
 _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted epoch>] [<promised s>] [<actual s>]
   local tk="${LINE_BATCH_ID:-}${_LINE_CHECK_ROW:-}"
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \

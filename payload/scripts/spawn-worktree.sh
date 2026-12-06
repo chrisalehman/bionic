@@ -457,7 +457,7 @@ cmd_drain() {  # <plan>
   WORKTREE_CONTRACT_PROG="$PROG" line_drain "$1" "bash $(_wt_shquote "$self") drain $(_wt_shquote "$1")"
   exit $?
 }
-cmd_check() {  # <plan> <row>
+cmd_check() {
   local self
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || { contract "REFUSED reason=usage — spawn-worktree.sh check <plan> <row>"; exit 2; }
   line_libs
