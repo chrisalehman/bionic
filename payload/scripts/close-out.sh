@@ -1871,7 +1871,7 @@ co_instructions() {
   fi
   [ -n "$rows" ] || return 0
   rows="$(printf '%s\n' "$rows" | awk -F'|' "$_READER_AWK"'NF { printf "%s%s (\"%s\")", (n++ ? ", " : ""), line_kv("id"), line_kv("said") }')"
-  [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one with session-poker.sh instruct dispose <id> mechanism T<n>, requirement REQ-<n>, carried <path>, or file '<the person's words>' or file --by D<n>, then say the same close again"
+  [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one a home with session-poker.sh instruct dispose <id> <home>, a home its usage names, then say the same close again"
 }
 
 gate_preflight() {
