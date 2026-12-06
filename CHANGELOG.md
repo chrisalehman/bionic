@@ -27,7 +27,8 @@ may fall, and it rises only on the approved plan's word.
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
 The tick, the release card and resume are faster than 2.6.0 and still miss their times. The run stopped for the
-person sixteen times after the plan was approved, against five.
+person sixteen times after the plan was approved, against five, and fourteen of its 80 rows were fix rows, against a
+cap of eight.
 The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
 that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
 landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
@@ -59,9 +60,11 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   more programs than its ceiling and the same number at both lengths.
 - **The whole runs.** The head's registered proof is the tool's own: the one whole run at `6b1cf255` and each later
   landing's own suites. The person asked for one whole run more after the fix rows (D36): `tests/run.sh` at
-  `5b245b93`, 81 suites passed and none failed. It was started by hand and declared, because the installed 2.6.0
-  refuses a whole run at a head it reads as proved, so it stands beside that proof and is not the one the gate reads.
-  The last fix row (T79) came after it and is proved by the suites its landing runs.
+  `5b245b93`, 81 suites passed and none failed. The installed 2.6.0 refused it as a registered run, because it read
+  the head as proved, so it was started by hand and declared, and no proof was registered from it. The last fix row
+  (T79) came after it, and its landing at the final head `22d96132` ran the three suites that read what it changed,
+  all green, and the release check, which passed. That run and this landing together read everything the final head
+  holds.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling and count at the head | raised above half by | fewer than 2.6.0 |
@@ -103,16 +106,16 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   room events, 1,514 minutes with room and rows waiting. That owed acts woke again was seen and its count not recorded;
   whether a dead turn restarted the loop and how often the witness phoned are not in the log.
 
-**The sizes.** Read at `5b245b93`, the head after the last fix row landed; this entry's own row adds no counted text.
+**The sizes.** Read at `22d96132`, the head after the last fix row landed; this entry's own row adds no counted text.
 Before is `v2.6.0` (`513ea7a2`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
-executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2803394 2614612 1937668 676944 24661` at
-`5b245b93`. The five fix rows after `6b1cf255` added 2,694 to the tests and took 474 from the executable code and 403
+executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2803097 2614612 1937668 676944 24661` at
+`22d96132`. The six fix rows after `6b1cf255` added 2,397 to the tests and took 474 from the executable code and 403
 from the comments.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
 | executable code | 1,904,129 | 1,937,668 | 1,904,129 plus the 37,000 the person named (D22, D23) | +33,539, 3,461 under |
-| tests | 2,659,905 | 2,803,394 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 8,500 (D27, D31, D33) | +143,489: over the plan by 8,489, 11 inside the overrun |
+| tests | 2,659,905 | 2,803,097 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 8,500 (D27, D31, D33) | +143,192: over the plan by 8,192, 308 inside the overrun |
 | workshop (`tools/`) | 23,356 | 24,661 | 23,356 plus the 1,500 the plan states | +1,305, 195 under |
 | comments | 678,785 | 676,944 | no more than before | −1,841 |
 
@@ -212,7 +215,8 @@ times the spec's estimate of 20,000 to 25,000.
 - Each timed command's program starts are held in `tests/lib/starts.ceiling`, one ceiling a command, by the rule the
   size ceilings keep: a ceiling the release the check measures against already holds, at that number or higher, needs
   nothing, and any other is accepted only from the open run's approved plan, with a `starts-raise:` line. No tag is
-  looked up by name. 2.6.0 holds no start ceilings, so for this release all seven come from the approved plan; once
+  looked up by name. With no release named, every line counts as a rise and needs the plan, where the size ceilings
+  call theirs not held. 2.6.0 holds no start ceilings, so for this release all seven come from the approved plan; once
   the check measures against this release, its own file holds them. The speed tool prints each command's starts,
   their cost, the shell's own time and the bytes of the log it read.
 - A first design (T75) kept each raise with the release it was ruled for, and took it from any tag of that name once
