@@ -70,7 +70,7 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   passed, and the five other suites that read its files ran green in the release entry's own tree. After T80 (D38)
   one whole run more ran at `8bd7e90d`, the head holding it: 81 suites passed and none failed, started by hand while
   T81 was open and declared, with no proof registered from it. T81 changes only two suites and the census, and its
-  landing ran both at the merged head. That run and T81's landing prove the final code head; this entry's own landing
+  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head; this entry's own landing
   runs the suites that read the files it changes.
 - **The program starts.** On a 100-row run:
 
@@ -115,23 +115,23 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   room events, 1,514 minutes with room and rows waiting. That owed acts woke again was seen and its count not recorded;
   whether a dead turn restarted the loop and how often the witness phoned are not in the log.
 
-**The sizes.** Read at `22d96132`, the head after the last fix row landed; this entry's own row adds no counted text.
+**The sizes.** Read at `938cf650`, the head after the last fix row landed; this entry's own row adds no counted text.
 Before is `v2.6.0` (`513ea7a2`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
-executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2803097 2614612 1937668 676944 24661` at
-`22d96132`. The six fix rows after `6b1cf255` added 2,397 to the tests and took 474 from the executable code and 403
+executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2802871 2614982 1938043 676939 24661` at
+`938cf650`. The eight fix rows after `6b1cf255` added 2,171 to the tests and took 99 from the executable code and 408
 from the comments.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| executable code | 1,904,129 | 1,937,668 | 1,904,129 plus the 37,000 the person named (D22, D23) | +33,539, 3,461 under |
-| tests | 2,659,905 | 2,803,097 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 8,500 (D27, D31, D33) | +143,192: over the plan by 8,192, 308 inside the overrun |
+| executable code | 1,904,129 | 1,938,043 | 1,904,129 plus the 37,000 the person named (D22, D23) | +33,914, 3,086 under |
+| tests | 2,659,905 | 2,802,871 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 8,500 (D27, D31, D33) | +142,966: over the plan by 7,966, 534 inside the overrun |
 | workshop (`tools/`) | 23,356 | 24,661 | 23,356 plus the 1,500 the plan states | +1,305, 195 under |
-| comments | 678,785 | 676,944 | no more than before | −1,841 |
+| comments | 678,785 | 676,939 | no more than before | −1,846 |
 
 The tests grew by more than four times 2.6.0's growth, and about three times the spec's estimate of 40,000 to 45,000.
 The person raised the room to 115,000 (D22), then to 135,000 (D27), and allowed 6,500 more for the tests of the last
 two fixes as an overrun of the budget's own rule (D31), raised to 8,500 for the gaps closed past the fix cap (D33).
-The executable code grew by 33,539 against a room of 37,000 the person named before the build, about one and a half
+The executable code grew by 33,914 against a room of 37,000 the person named before the build, about one and a half
 times the spec's estimate of 20,000 to 25,000.
 
 **What you do when you upgrade.**
@@ -288,10 +288,10 @@ has a Tasks section is written instead of refused.
 
 ### The landing numbers
 
-`landing-report --rows` at 22d961321d343a2d616b35a161bd8c8683e6345c on 2026-12-06T02:37:40Z:
+`landing-report --rows` at 938cf650229053b095695c3853104d2c112767cc on 2026-12-06T07:16:35Z:
 
 ```
-landings: queue=67 hand=0 git=0 · ready-to-landed median=77.9m p75=324.7m max=798.1m · runs: green=151 red=6 none=0 discarded=0 red-then-green=0 run=733 absent=0 reused=0 · waited median=939s · killed=4
+landings: queue=69 hand=0 git=0 · ready-to-landed median=51.8m p75=323.8m max=798.1m · runs: green=159 red=6 none=0 discarded=0 red-then-green=0 run=763 absent=0 reused=0 · waited median=918s · killed=2
 T1 queue ready=2026-12-04T05:28:55Z landed=2026-12-04T05:45:10Z minutes=16.2 runs=3 line=0.6 build=0.1 suites=12.8 rework=2.6 publish=0.1 nodrain=0.0 gate=0.0 width=4
   landing-line-2.test.sh green promised=274s actual=378s ratio=1.38
   door-landing.test.sh green promised=449s actual=768s ratio=1.71
@@ -516,6 +516,16 @@ T79 queue ready=2026-12-06T02:11:47Z landed=2026-12-06T02:21:31Z minutes=9.7 run
   flat.test.sh green promised=220s actual=362s ratio=1.65
   door-landing.test.sh green promised=263s actual=538s ratio=2.05
   door-landing-2.test.sh green promised=279s actual=552s ratio=1.98
+T80 queue ready=2026-12-06T05:44:44Z landed=2026-12-06T05:52:47Z minutes=8.1 runs=6 line=0.5 build=0.1 suites=7.5 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=386s actual=388s ratio=1.01
+  reader.test.sh green promised=49s actual=101s ratio=2.06
+  session-poker-3.test.sh green promised=125s actual=262s ratio=2.10
+  session-poker-5.test.sh green promised=201s actual=357s ratio=1.78
+  release-approval-2.test.sh green promised=236s actual=449s ratio=1.90
+  run-predicate.test.sh green promised=10s actual=15s ratio=1.50
+T81 queue ready=2026-12-06T07:04:13Z landed=2026-12-06T07:15:49Z minutes=11.6 runs=2 line=0.4 build=0.1 suites=11.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=8
+  watch.test.sh green promised=406s actual=666s ratio=1.64
+  session-poker-6.test.sh green promised=122s actual=199s ratio=1.63
 ```
 
 ## 2.6.0 — 2026-12-02
