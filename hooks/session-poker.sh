@@ -138,7 +138,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh bind <plan>   name the open run this session is working (rewrites its binding)"
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason>   re-open a MET row for <name>: a fresh row goes on the roster, launched now, so the next tick reads it live again"
   die "  bash ${HOOK_DIR}/session-poker.sh hold <name> <reason>   answer a STANDDOWN by keeping <name> up: the tick prints it held, and orders no stop, until its launch, deliverable or messages change"
-  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' [--words '<the user's words>'] [--files+ <path>]... [--suites+ <suite>]...   record a binding ruling for a live writer: pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, widening the writer's row, and every later brief of its row carries the grant"
+  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --removes|--fences '<what it leaves>' [--words '<the user's words>'] [--files+ <path>]... [--suites+ <suite>]...   record a binding ruling for a live writer: pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --ruled '<the person's words>' admits a fourth fix on one file, once they typed those words after its refusal; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
@@ -198,7 +198,7 @@ usage() {  # [message]
 VERB="$1"; shift
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
-  rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>'" ;;
+  rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --removes" ;;
   amend) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh amend <name> --files+ <path> --reason '<why>'" ;;
 esac
 if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run."; exit 1; fi
@@ -272,21 +272,29 @@ case "$VERB" in
   # --words quotes the person, held to lib/said.sh `user_said` and carried as `words="…" session=<sid>`. --files+
   # and --suites+, each repeatable, are the grant: one event rules and widens the row as amend does.
   rule)
-    RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""
+    RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""; RULE_PARTS=(); RULE_KIND=
     if [ $# -lt 2 ] || [ -z "${1//[[:space:]]/}" ] || [ -z "${2//[[:space:]]/}" ]; then
-      usage "rule takes two arguments, the writer's roster name and the ruling's text, then optionally --words '<the user's words>', --files+ <path> and --suites+ <suite>."
+      usage "rule takes two arguments, the writer's roster name and the ruling's text, then its shape, then optionally --words '<the user's words>', --files+ <path> and --suites+ <suite>."
     fi
     RULE_WRITER="$1"; RULE_TEXT="$2"; shift 2
     while [ $# -gt 0 ]; do
-      case "$1" in --words|--files+|--suites+) ;; *) usage "unknown argument for rule: $1" ;; esac
-      { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule $1 takes a value."
       case "$1" in
+        --removes) RULE_KIND+=r; RULE_PARTS+=(kind=removes); shift; continue ;;
+        --cause|--belongs|--fences) [ $# -ge 2 ] || usage "rule $1 takes a value." ;;
+        --words|--files+|--suites+) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule $1 takes a value." ;;
+        *) usage "unknown argument for rule: $1" ;;
+      esac
+      case "$1" in
+        --cause|--belongs) RULE_PARTS+=("${1#--}=$2") ;;
+        --fences) RULE_KIND+=f; RULE_PARTS+=(kind=fences "leaves=$2") ;;
         --words) RULE_WORDS="$2" ;;
         --files+) RULE_FILES="${RULE_FILES}$2"$'\n' ;;
         --suites+) RULE_SUITES="${RULE_SUITES}$2"$'\n' ;;
       esac
       shift 2
     done
+    [ "${#RULE_KIND}" -le 1 ] || usage "rule takes one of --removes or --fences."
+    ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die_run "REFUSED — the ruling for $RULE_WRITER needs --cause, --belongs, and --removes or --fences '<what it leaves>'; nothing written." "${RUN_DEFAULT/<writer>/$RULE_WRITER}"; exit 2; }
     ;;
   ruling-ack)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "ruling-ack takes exactly one argument: the ruling's id."
