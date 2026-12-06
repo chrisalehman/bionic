@@ -29,7 +29,7 @@ bionic_need seal.sh _seal_canon
 bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun check "
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"

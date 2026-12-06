@@ -309,6 +309,60 @@ expect_eq "(x5) …no suite started and the row is returned for the order" "0 $H
 ll_order "$RO" 2026-10-20T00:01:00Z lifted "go on"; ll_verb "$RO" T1
 expect_eq "(x6) once lifted, the same ready runs the suite and lands (exit 0, a green verdict)" "0 green" "$LL_RC $(ll_field "$(ll_ev "$RO" verdict)" result)"
 
+section "§CHECK: a row's check proves and publishes that row alone, and any failure returns that row alone (AC-24.3)"
+# fails-when: `check` is no verb (ck1); the check carries every open entry (ck2); a refusal returns every open entry
+# (ck3); the check takes no lock, so a second runs beside a live one (ck4); a check's verdict carries no tree= (ck5).
+# The driver runs the check in the foreground; entries are written by `ll_ready` with no carrier (`-`).
+ll_check() { LL_OUT="$( cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" "$2" 2>&1 )"; LL_RC=$?; }   # <root> <row>
+ck_states() { ll_ev "$1" check | awk -F'|' "$_LINE_FIELDS_AWK"'{ w = line_kv("why"); printf "%s%s:%s:%s", s, line_kv("state"), line_kv("row"), (w == "" ? line_kv("commit") : w); s = " " }'; }
+ck_returned() { ll_ev "$1" returned | awk -F'|' "$_LINE_FIELDS_AWK"'{ printf "%s%s:%s", s, line_kv("row"), line_kv("why"); s = " " }'; }
+ck_gone() { ! kill -0 "$1" 2>/dev/null; }
+ck_cands() { ll_ev "$1" candidate | awk -F'|' "$_LINE_FIELDS_AWK"'{ printf "%s%s", s, line_kv("row"); s = " " }'; }
+RK="$(ll_rworld)"; HK="$(ll_head "$RK")"; TK1="$(git -C "$RK/.worktrees/T1" rev-parse HEAD)"
+ll_ready "$RK" T1 - >/dev/null
+ll_check "$RK" T1
+KK="$(ll_last_cand "$RK" T1)"
+expect_nonempty "(ck1-pre) the check built T1's candidate" "$KK"
+expect_eq "(ck1) one row green publishes: exit 0, the branch at its candidate, whose first parent is the head it began on" \
+  "0 $KK $HK" "$LL_RC $(ll_head "$RK") $(git -C "$RK" rev-parse "${KK}^1" 2>/dev/null)"
+[ "$LL_RC" = 0 ] || printf 'DIAG (ck1) the check said: %s\n' "$(printf '%s\n' "$LL_OUT" | tr '\n' ' ')"
+expect_eq "(ck1) …its check began on the row's commit and stopped published" "start:T1:$TK1 stop:T1:published" "$(ck_states "$RK")"
+expect_eq "(ck1) …its words framed: carry first, carried rc=0 last" "carry T1 $TK1|carried T1 rc=0" \
+  "$(printf '%s\n' "$LL_OUT" | head -1)|$(printf '%s\n' "$LL_OUT" | tail -1)"
+expect_eq "(ck5) its verdict carries tree=, the candidate's tree" "green $(git -C "$RK" rev-parse "${KK}^{tree}")" \
+  "$(ll_field "$(ll_ev "$RK" verdict | grep -F '|suite=a.test.sh|')" result) $(ll_field "$(ll_ev "$RK" verdict | grep -F '|suite=a.test.sh|')" tree)"
+# T1's carrier is gone, so the publish's first-in-line rule passes it by; the check must still leave it alone.
+RK2="$(ll_rworld)"; HK2="$(ll_head "$RK2")"
+ll_ready "$RK2" T1 "$(ll_dead)" >/dev/null; ll_ready "$RK2" T2 - b.test.sh >/dev/null
+ll_check "$RK2" T2
+KK2="$(ll_last_cand "$RK2" T2)"
+expect_eq "(ck2) with two rows open, the check of the second runs alone and publishes: exit 0, the branch at its candidate on the head" \
+  "0 $KK2 $HK2" "$LL_RC $(ll_head "$RK2") $(git -C "$RK2" rev-parse "${KK2}^1" 2>/dev/null)"
+expect_eq "(ck2) …T2 alone was built and checked" "T2|start:T2 stop:T2" "$(ck_cands "$RK2")|$(ck_states "$RK2" | awk '{ for (i = 1; i <= NF; i++) { split($i, a, ":"); printf "%s%s:%s", (i > 1 ? " " : ""), a[1], a[2] } }')"
+expect_eq "(ck2) …and T1 stays open with no candidate" "T1 -" "$(line_state "$(ll_plan "$RK2")" | awk -F'\t' '{ print $1, $6 }')"
+RK3="$(ll_rworld)"; HK3="$(ll_head "$RK3")"
+printf 'echo "release-check: planted failure"; exit 1\n' > "$RK3/chk.sh"; printf 'release-check: bash chk.sh\n' >> "$RK3/.bionic/config.yaml"
+git -C "$RK3" add chk.sh && git -C "$RK3" commit -qm "a release check that fails"; HK3="$(ll_head "$RK3")"
+ll_ready "$RK3" T1 - >/dev/null; ll_ready "$RK3" T2 - b.test.sh >/dev/null
+ll_check "$RK3" T1
+expect_eq "(ck3) a row whose release judgment fails is returned refused, and the other open row is not: exit 2, the head unmoved" \
+  "2 T1:refused $HK3" "$LL_RC $(ck_returned "$RK3") $(ll_head "$RK3")"
+expect_contains "(ck3) …saying the check's refusal" "check-failed why=release-check" "$LL_OUT"
+expect_eq "(ck3) …T2 still open, and T1's check stopped returned" "T2|stop:T1:returned" \
+  "$(line_state "$(ll_plan "$RK3")" | cut -f1 | paste -sd' ' -)|$(ck_states "$RK3" | awk '{ print $NF }')"
+RK4="$(ll_rworld)"; HK4="$(ll_head "$RK4")"; DK4="$RK4/.bionic/docs/record/wave-x"
+ll_ready "$RK4" T1 - >/dev/null; TK4="$(git -C "$RK4/.worktrees/T1" rev-parse HEAD)"
+CK4="$(ll_carrier)"
+_slots_take_one "$DK4" "$DK4/check-T1.lock" "${CK4%%:*}" check && printf '%s\n' "$CK4" > "$DK4/check-T1.lock/holder"
+expect_true "(ck4-pre) a live process holds T1's check lock" _line_held_live "$DK4/check-T1.lock"
+ll_check "$RK4" T1
+expect_eq "(ck4) a second check of a row whose lock a live process holds starts nothing and exits 0" "0||0|$HK4" \
+  "$LL_RC|$(ck_states "$RK4")|$(ll_ev "$RK4" candidate | grep -c . || :)|$(ll_head "$RK4")"
+own_end -TERM "$(own_pid "${CK4%%:*}")"; wait_ticks 50 0.1 ck_gone "${CK4%%:*}"
+ll_check "$RK4" T1
+expect_eq "(ck4) …and once its holder is gone the same check starts and publishes: exit 0, a start line, the branch at its candidate" \
+  "0 start:T1:$TK4 $(ll_last_cand "$RK4" T1)" "$LL_RC $(ck_states "$RK4" | cut -d' ' -f1) $(ll_head "$RK4")"
+
 section "§AHEAD-RED: a refused row holds nothing behind it (AC-1.6)"
 ll_ahead_world() {
   local r
