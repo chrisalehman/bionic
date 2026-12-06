@@ -1516,8 +1516,7 @@ BRF_EOF
   #
   # `release-approval [--preview] [--against <key>]... [<plan>]` renders from the record alone what the run reached,
   # what the machine proved, what the readers judged and what is the user's. The verb gathers the facts (`rr_facts`)
-  # and `card.sh release` draws the page: title, Bottom line, Goals, run.so-far, hand-holds, test-ratio, Tests,
-  # Reviews, Findings, then the Decisions, heaviest first (`rr_order`), and the reply line.
+  # and `card.sh release` draws the page, its Decisions heaviest first (`rr_order`).
   #
   # A decision is: every approval an open row reads not yet given; every question waiver the person owes; every
   # matrix row neither proved nor waived; and a finding only under `--against finding:<record>#<n>`. Other findings
@@ -1659,10 +1658,9 @@ RR_MATRIX
   }
 
   # rr_before -> a `before <label> <rc|-> <head|->` fact per check owed before the card, from its newest run at the
-  # card's head or past it: the release check whose log's `base=` is the judge it ran from (RR_RB), passed as
-  # `proof_check_passes` reads its head; each
-  # planned whole run (`units_whole_runs`), a run line answering it; each declared name (`plan_before_card`), a run
-  # line whose log booked.sh named `<agent>-<name>[-<n>].log`.
+  # card's head or past it: the release check whose log's `base=` is RR_RB, passed as `proof_check_passes` reads it;
+  # each planned whole run, a run line answering it; each declared name, a run line whose log booked.sh named
+  # `<agent>-<name>[-<n>].log`.
   rr_before() {  # <the run's facts>
     local runs ok=" " h rc ev k id w heads after arc
     runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
@@ -1726,11 +1724,10 @@ RR_MATRIX
       printf 'goal\t%s\t%s\t%s\n' "${l%%	*}" "$m" "$(printf '%s\n' "${l#*	}" | cut -f1-3)"
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
-    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
-      k = ev() == "published" ? "landing" : line_kv("what"); d = ev() == "published" ? line_kv("row") : line_kv("act")
-      if (k == "turn-end-unjudged") { late++; next }
-      printf "hand\t%s\t%s\t%s\n", k, line_kv("why"), d }
-      END { if (late > 0) printf "lateends\t%d\n", late }'
+    rr_hand_acts | awk -F'\t' -v p="$RR_HAP" 'NF { if (!($1 in c)) o[++n] = $1; c[$1]++ }
+      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", o[i], c[o[i]], p }'
+    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'
+      ev() == "hand" && line_kv("what") == "turn-end-unjudged" { late++ } END { if (late > 0) printf "lateends\t%d\n", late }'
     [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
     sitrep_standing "$PV_PLAN" | sed 's/^/standing\t/'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
@@ -1745,6 +1742,30 @@ RR_MATRIX
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
     printf '%s\n' "$RR_FLINES" | awk 'NF { print ($1 == "unrun" ? "" : "finding\t") $0 }'
+  }
+
+  # A late turn end is no act: it has its own line on the card.
+  rr_hand_acts() {  # -> `<kind>\t<when>\t<what it was done to>\t<why>` per act in RR_HANDS
+    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
+      if (ev() == "published") { k = "landing"; d = line_kv("row") }
+      else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
+      if (k == "turn-end-unjudged") next
+      printf "%s\t%s\t%s\t%s\n", (k == "" ? "unnamed" : k), line_kv("at"), (d == "" ? "-" : d), line_kv("why") }'
+  }
+
+  rr_hand_list() {  # -> writes RR_HAP, at a preview too: a list, not a reply
+    local f="$RR_DIR/hand-acts.md"
+    mkdir -p "$RR_DIR" 2>/dev/null || return 0
+    [ ! -L "$f" ] || return 0
+    bionic_need root.sh bionic_new && bionic_new "$f.new" || return 0
+    {
+      printf '# Hand acts — %s at %s\n\n' "$(proof_plan_slug "$PV_PLAN")" "$RR_H8"
+      printf 'Each act taken by hand, from the run'"'"'s log: kind · when · what it was done to · why. The late turn ends\n'
+      printf 'are not acts and are counted on the card'"'"'s own line.\n\n'
+      rr_hand_acts | awk -F'\t' 'NF { printf "- %s · %s · %s · %s\n", $1, $2, $3, $4 }'
+    } >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" 2>/dev/null
+    rm -f "$BIONIC_NEW" 2>/dev/null
+    return 0
   }
 
   rr_record() {  # <page text> -> writes the page and its replay table beside the run's records; prints nothing
@@ -2137,14 +2158,13 @@ RR_AGAINST_EOF
       || poker_fold_unread "$RR_AGAIN"
     # The sheet's own line (`sitrep_so_far`), asked before the render opens anything, so both count at one log.
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN")"
-    # Each act the so-far line counts, from the one question that counts them, and the plan's rows against its text as
-    # approved (lib/owed.sh `owed_plan_rows`), none when no approved text is kept.
+    # The plan's rows against its approved text, none when none is kept.
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
+    RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
     poker_fold_ask RR_OVER "$RR_AGAIN" "$PV_PLAN" _reader_of overrun
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
 
-    # The cap on tests and the copies, quoted from the newest check proof's log (`sitrep_check_log`); a check at an
-    # earlier head says which, and no check says nothing.
+    # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.
     RR_TR=""; RR_CP=""
     if sitrep_check_log "$PV_PLAN" "$PV_REPO"; then
       RR_TR="$(sitrep_check_quote test-size "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"

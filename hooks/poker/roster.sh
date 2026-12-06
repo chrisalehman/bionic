@@ -1285,7 +1285,7 @@ EOF
   # Exit 2 for a name no row carries or a closed row (`roster_open_names`), where it would never be shown;
   # 3 with no session key.
   poker_verb_rule() {
-    [ "$VERB" != rule ] || RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule $(clean "$RULE_WRITER") '<text>'"
+    [ "$VERB" != rule ] || RUN_DEFAULT="${RUN_DEFAULT/<writer>/$(clean "$RULE_WRITER")}"
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
       die "REFUSED — no session key (CLAUDE_CODE_SESSION_ID is unset or empty)."
@@ -1331,7 +1331,7 @@ EOF
           RULE_GRANT=(${RULE_GF:+"files=$RULE_GF"} ${RULE_GS:+"suites=$RULE_GS"})
           RULE_TEXT="$RULE_TEXT — granted:${RULE_GF:+ files $RULE_GF}${RULE_GS:+ suites $RULE_GS}"
         fi
-        RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_GRANT[@]+"${RULE_GRANT[@]}"})" || RULE_ID=""
+        RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" "${RULE_PARTS[@]}" by=rule ${RULE_GRANT[@]+"${RULE_GRANT[@]}"})" || RULE_ID=""
         if [ -z "$RULE_ID" ]; then
           die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to."
           exit 2

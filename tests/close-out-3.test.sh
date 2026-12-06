@@ -13,8 +13,9 @@ section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count i
 # Each kind counts only the line its verb wrote: prose saying `by-hand`, or a roster key with no event beside it, counts nothing.
 HH_C="$(printf 'd%.0s' $(seq 40))"
 # The window opens at the plan's approval (2026-09-14), before every line, so the default window counts what a window
-# opening before every line counts.
-HH_ALL="hand-holds: total=11 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+# opening before every line counts. acts= is the eight lines the hands question answers: the hand landing, the
+# stop-run, two amends, the adopt, the hold, the extend and the plumb-line.
+HH_ALL="hand-holds: total=11 · acts=8 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
 HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
@@ -83,7 +84,7 @@ awk '/^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidenc
 seal_fixture "$PHP/$PLAN_REL" "$PHP/$LOG_REL"
 HH_PROSE="$(hh_report "$PHP" --hand-holds)"
 expect_eq "HH-4 a run whose only by-hand, stop-run, decline, lift, waiver and approval are prose counts zero in every kind" \
-  "hand-holds: total=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(printf '%s\n' "$HH_PROSE" | grep '^hand-holds: ')"
 run_close "$PH" check
 expect_eq "HH-5 check prints the hand-holds line on the card" "$HH_WANT" "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
@@ -103,7 +104,7 @@ expect_eq "HH-13a precondition: the run's log holds one stop-run and one publish
   "$(/usr/bin/grep -c '^run/v1|ev=hand|what=stop-run|' "$PHS/$LOG_REL" | tr -d ' ')/$(/usr/bin/grep -c '^run/v1|ev=published|.*|kind=queue|' "$PHS/$LOG_REL" | tr -d ' ')"
 run_close "$PHS" check
 expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
-  "hand-holds: total=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
+  "hand-holds: total=1 · acts=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
 PHE="$(co_fixture handholds-existing)"; advance_to "$PHE" 8; hh_plant "$PHE"
 mkdir -p "$PHE/${CONT_REL%/*}"
 printf '# continuation — hand written\n\nmy own note on the close\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$PHE/$CONT_REL"

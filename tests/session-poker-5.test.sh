@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §ACTIVE.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -303,14 +303,14 @@ or_lease or:w01:LC; or_lease or:w01:LB; or_lease or:w01:LA
 # The widths are a gate reading, as the load is: they move no digest, so each tick below forgets it to print in full.
 expect_eq "OR-7 precondition: the gate's writer opened three lease files" "3" "$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 OR_N="$(or_ask or:w01:LC)"
-expect_eq "OR-7b precondition: the gate answers the oldest, LC, 2 by hand (8 cores at share 80 less the default reserve of 1 is 5.4; a load of 1.0 plus 1.61 a run: 2.61 and 4.22 fit, 5.83 does not) and the younger LB 0" \
-  "2|0" "$OR_N|$(or_ask or:w01:LB)"
+expect_eq "OR-7b precondition: the gate answers LC 2 by hand (8 cores at share 80 less the default reserve of 1 is 5.4; a load of 1.0 plus 1.61 a run: 2.61 and 4.22 fit, 5.83 does not) and LB, by the room alone, the same 2" \
+  "2|2" "$OR_N|$(or_ask or:w01:LB)"
 forget_digest "$ROR"; poke_pressure "$ROR" 8192 1.0 tick
-expect_eq "OR-8 AC-6.5 the gate line prints each open landing in age order with the gate's answer: the oldest its width, the others 0" \
-  "or:w01:LC=2,or:w01:LB=0,or:w01:LA=0" "$(or_gate)"
+expect_eq "OR-8 AC-6.5 the gate line prints each open landing in age order with its own width, the room's answer for each" \
+  "or:w01:LC=2,or:w01:LB=2,or:w01:LA=2" "$(or_gate)"
 expect_regex "OR-8b …on the one gate line, after room=" '^poker: gate share=.* room=(yes|no) widths: or:w01:LC=2,' "$(s47_lines gate)"
-OR_TAB="$( . "$OR_LIB/gate.sh" && IFS='	' read -r w <<< "$(gate_width_ask or:w01:LC)" && printf '%s' "$w" )"
-expect_eq "OR-8c a gate read under a tab IFS answers LC its width and keeps all three leases" \
+OR_TAB="$( . "$OR_LIB/gate.sh" && IFS='	' read -r w <<< "$(gate_width_ask or:w01:LB)" && printf '%s' "$w" )"
+expect_eq "OR-8c a gate read under a tab IFS answers LB, beside the others, its own width and keeps all three leases" \
   "2|3" "$OR_TAB|$(ls "$BIONIC_GATE_DIR/leases/" | /usr/bin/grep -c '\.lease$' | tr -d ' ')"
 rm -rf "$BIONIC_GATE_DIR/leases"
 
@@ -957,6 +957,44 @@ SAL="${SAL%/*/*}/wave-02-fixture/run.log"; printf 'run/v1|ev=approval|key=standi
 OWED_ROOT="$SAR" OWED_PLAN="$SAB" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:release t r; owed_open approve:deploy-web t r; owed_unsent approve:' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" > "$SAR/sa6"
 expect_eq "SA6 a standing approval of every approval answers the deploy and not the release, whose ask is put" "approve:release|1|0" \
   "$(cat "$SAR/sa6")|$(sa_n '|key=deploy-web|by=standing.1|')|$(sa_n '|key=release|by=standing')"
+
+section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
+# fails-when: log_append passes a control byte through (SA-RS, SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
+# hand act's, the drop's and the finding's words each hold one).
+RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C "$RSR" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$RSR" branch wave/01-fixture >/dev/null 2>&1; RSL="${RSP%/plans/*}/record/wave-01-fixture/run.log"
+RS_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
+rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
+# rs_dump <plan> <kept|whole> -> the kept state's every part and the standing answer, read in a fresh process; whole reads the whole log
+rs_dump() {
+  ( [ "$2" = whole ] && export PRESENT_STATE=-
+    bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need present.sh present_at && present_at "$2" || exit 2
+      printf "%s\n" "S:$PRESENT_STANDING" "A:$PRESENT_ASKS" "F:$PRESENT_FINDINGS" "L:$PRESENT_LINES" "K:$PRESENT_FACTS"; owed_standing "$2"' _ "$RS_LIB" "$1" )
+}
+rs_same() { rs_dump "$1" kept > "$RSR/rs.kept" 2>&1; local a=$?; rs_dump "$1" whole > "$RSR/rs.whole" 2>&1; local b=$?
+  cmp -s "$RSR/rs.kept" "$RSR/rs.whole" && echo "same|$a|$b" || echo "differ|$a|$b"; }
+rs_dump "$RSP" kept >/dev/null 2>&1
+BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-*'
+said_as typed "$RSR" "Yes${RS_B}let the deploy rows through."
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSR" approve standing.1 "Yes${RS_B}let the deploy rows through."
+expect_eq "SA-RS the approval on words holding 0x1E exits 0 and is in the log, with a space where the byte was" "0|1" \
+  "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=Yes let the deploy rows through\.|')"
+expect_eq "SA-RS1 …and it is listed (the extractor reads it), kept state or whole log" "standing.1 approval:deploy-*;" \
+  "$(rs_dump "$RSP" kept | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
+expect_eq "SA-RS3 …in a fresh process the kept state's every answer equals the whole log's (PRESENT_STATE=-)" "same|0|0" "$(rs_same "$RSP")"
+expect_eq "SA-RS4 …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
+
+# SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
+# line it read, so the zero is read through an extractor that found the line.
+said_as typed "$RSR" "Ship it${RS_B}the fix is one line." "the row${RS_B}is not needed"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSR" waive adversarial "Ship it${RS_B}the fix is one line."; RS_W="$RC"; RS_WOUT="$OUT"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSR" task-add T5 --drop "the row${RS_B}is not needed"; RS_D="$RC"
+bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
+bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
+expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
+[ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
+expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
+  "$(rs_n '|ev=waiver|question=adversarial|.*|said=Ship it the fix is one line\.|') $(rs_n '|ev=drop|row=T5|why=the row is not needed|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+expect_eq "SA-RS2c …no 0x1E is in the log, and the kept state's every answer equals the whole log's" "0|same|0|0" "$(rs_n "$RS_B")|$(rs_same "$RSP")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
 # fails-when: the tick reads this roster only, so the pass is quiet (AV-1, AV-3); a row a live roster holds is named

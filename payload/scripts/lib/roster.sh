@@ -497,10 +497,10 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 }
 
 # A ruling is the orchestrator's binding instruction to one live writer. A message is read only at idle, so it rides
-# the writer's tool calls: pushed by hooks/ruling-push.sh, guarded by the writer's commit and `ready`, which refuse
-# while it is unread. Its state is append-only events in the log of the run the writer's row names:
+# the writer's calls (hooks/ruling-push.sh), and its commit and `ready` refuse while it is unread. Its state is
+# append-only events in its row's run log:
 #
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|text=<one line>   the ruling (`rule`)
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<its shape>|text=<one line>   the ruling
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|by=<ack|commit|ready|deliver> read
 #
@@ -532,17 +532,31 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
   printf '%s' "$t"
 }
 
-# Prints the new ruling's id; 1, nothing written, for an empty text, no writer name or an unwritable roster.
-ruling_record() {  # <roster> <writer> <text> [<key=value>...: what it grants] -> the id
-  local f="${1:-}" w="${2:-}" t now id r flag
+ruling_shape() {  # <key=value>... -> 1 naming each part missing
+  local kv cause="" belongs="" kind="" leaves="" p need="cause belongs kind" rc=0
+  for kv in "$@"; do
+    case "$kv" in cause=*|belongs=*|kind=*|leaves=*) printf -v "${kv%%=*}" '%s' "$(ruling_clean "${kv#*=}")" ;; esac
+  done
+  [ "$kind" != fences ] || need="$need leaves"
+  for p in $need; do [ -n "${!p}" ] || { printf 'bionic: ruling refused — no %s=\n' "$p" >&2; rc=1; }; done
+  case "$kind" in ''|removes|fences) return "$rc" ;; esac
+  printf 'bionic: ruling refused — kind=%s is neither removes nor fences\n' "$kind" >&2; return 1
+}
+
+# Prints the new ruling's id; 1, nothing written, for no text or writer, a refused shape or an unwritable roster.
+ruling_record() {  # <roster> <writer> <text> <key=value>...: its shape and grant -> the id
+  local f="${1:-}" w="${2:-}" t now id r flag kv
+  local -a kvs=()
   t="$(ruling_clean "${3-}")"
   [ -n "$t" ] || return 1
   case "$w" in ''|*'|'*|*[[:space:]]*) return 1 ;; esac
+  for kv in "${@:4}"; do kvs+=("${kv%%=*}=$(ruling_clean "${kv#*=}")"); done
+  ruling_shape ${kvs[@]+"${kvs[@]}"} || return 1
   { [ -f "$f" ] && [ ! -L "$f" ]; } || return 1
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || return 1
   id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "${@:4}" "text=$t" || return 1
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "${kvs[@]}" "text=$t" || return 1
   for r in "${f%/*}"/roster-*.state; do
     [ "$r" = "$f" ] || /usr/bin/grep '^roster-state/' "$r" 2>/dev/null | /usr/bin/grep -F "|name=${w}|" >/dev/null || continue
     flag="$(ruling_pending_flag "$r")" && : >> "$flag" 2>/dev/null

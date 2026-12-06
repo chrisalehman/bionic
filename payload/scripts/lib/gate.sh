@@ -342,7 +342,7 @@ _gate_promise() {
 #   _G_UNF   admitted and unfinished         _G_WHOLE  one of them is whole
 #   _G_PROM  their "<mem>:<cores>:<seconds>:<admitted>" lines
 #   _G_WAIT  waiting      _G_LWAIT  of them, landings      _G_QUEUE "<kind> <asked> <id> <key>" lines
-#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"   _G_LEASE "S <landing> <first> <seq>"
+#   _G_LAND  open landing requests, "L <landing> <asked> <id> <1 if admitted>"
 # It removes spent leases, reaps, ends finished landing requests, and prunes closed ones past the keep.
 _gate_scan() {
   local f id row keep="${BIONIC_GATE_KEEP:-$_GATE_KEEP_DEFAULT}" now='' born old=()
@@ -355,16 +355,12 @@ _gate_scan() {
     fi
     keep="$_GATE_KEEP_DEFAULT"
   fi
-  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_LEASE='' _G_DONE_FOR='' _G_DONE=''
+  _G_UNF=0 _G_WHOLE=0 _G_PROM='' _G_WAIT=0 _G_LWAIT=0 _G_QUEUE='' _G_LAND='' _G_DONE_FOR='' _G_DONE=''
   if [ -d "$_GD/leases" ]; then
     for f in "$_GD"/leases/*.lease; do
       _gate_lease_read "$f" || continue
       _gate_lease_state
-      case "$_L_state" in
-        held) _G_LEASE="${_G_LEASE}S ${_L_landing} ${_L_first} ${_L_seq}
-" ;;
-        *) rm -f "$f" ;;
-      esac
+      [ "$_L_state" = held ] || rm -f "$f"
     done
   fi
   _gate_pass "$_GD"/requests/[0-9]*
@@ -1206,10 +1202,9 @@ gate_landing_close() {
 }
 
 # THE WIDTH ASK. gate_width_ask <landing> — how many runners <landing> may start now, rc 0; rc 2 usage
-# or store, rc 1 the lock. Only the oldest active landing (a held lease, by first then seq, or an
-# open request naming it, by its earliest then id) gets more than 0: the admission rule in sequence,
-# from the faded promises plus one promise per waiting landing request. None while a whole run is
-# admitted or memory is over the share or unknown.
+# or store, rc 1 the lock. Each landing is answered by the room alone, whatever other landings are
+# active: the admission rule in sequence, from the faded promises plus one promise per waiting
+# landing request. None while a whole run is admitted or memory is over the share or unknown.
 gate_width_ask() {
   local out
   if [ "$#" -ne 1 ] || ! _gate_landing_ok "${1:-}"; then
@@ -1220,7 +1215,8 @@ gate_width_ask() {
   printf '%s\n' "${out%% *}"
 }
 
-# _gate_width <landing> — "<answer> <older landing, or -> <held>", rc 0; rc 2 the store, rc 1 the lock.
+# _gate_width <landing> — "<answer> - <held>", rc 0; rc 2 the store, rc 1 the lock. The middle field stays so
+# the readers keep their shape.
 _gate_width() {
   local land="$1" reading busy
   _gate_store || return 2
@@ -1230,33 +1226,12 @@ _gate_width() {
   _gate_idle "$reading"
   _gate_unlock
   busy="$(_res_busy_cores 2>/dev/null)"
-  { printf '%s' "$_G_LAND"; printf '%s' "$_G_LEASE"; } | awk -v land="$land" \
+  printf '%s' "$_G_LAND" | awk -v land="$land" \
       -v p="$(_gate_cores_for landing)" -v r="$reading" -v u="$(gate_usage "$reading")" \
       -v share="$(gate_share)" -v lim="$(_gate_share_cores)" -v busy="$busy" -v f="$(_gate_faded "$(_res_now)" "$busy")" \
       -v whole="$_G_WHOLE" -v lwait="$_G_LWAIT" "$_GATE_FITS_AWK"'
-    function older(a, b) {
-      if (T[a] != T[b]) return T[a] < T[b]
-      if (C[a] != C[b]) return C[a] < C[b]
-      return Q[a] < Q[b]
-    }
-    $1 == "S" { S[$2] = 1; SF[$2] = $3 + 0; SQ[$2] = $4 + 0; next }
-    $1 == "L" {
-      k = $2; a = $3 + 0; i = $4 + 0
-      if (k == land && $5 == 1) held++
-      if (!(k in A) || a < A[k] || (a == A[k] && i < I[k])) { A[k] = a; I[k] = i }
-      next
-    }
+    $1 == "L" { if ($2 == land && $5 == 1) held++; next }
     END {
-      # The active landings and their age: a lease by (first, 0, seq), else (earliest, 1, id).
-      for (k in A) { act[k] = 1; T[k] = A[k]; C[k] = 1; Q[k] = I[k] }
-      for (k in S) { act[k] = 1; T[k] = SF[k]; C[k] = 0; Q[k] = SQ[k] }
-      me = (land in act)
-      ol = ""
-      for (k in act) {
-        if (k == land) continue
-        if (!me || older(k, land)) { if (ol == "" || older(k, ol)) ol = k }
-      }
-      if (ol != "") { print 0, ol, held + 0; exit }
       n = 0; p += 0
       if (!whole && r >= 0 && fits(u, share) && p > 0) {
         s = f + lwait * p

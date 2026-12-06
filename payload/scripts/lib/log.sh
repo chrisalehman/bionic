@@ -5,12 +5,12 @@
 #       run/v1|ev=<event type>|<key>=<value>|…|at=<UTC seconds>
 #
 # Fields are read by name, never by place. `ev=` and `at=` are set here, so a caller's field named either
-# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock
-# for the asks library, which honours a suite's fixed clock.
+# is refused, as is a value holding `|` or a line break; any other control byte (0x01-0x1F, 0x7F) becomes a space.
+# LOG_AT, in `at=`'s shape, overrides the clock.
 # LOG_TYPES is the closed list of event types; a type outside it is refused.
 #
 # EXITS. 0 appended; 2 refused with the file untouched; 1 the write failed. The write is one write(2) of a
-# private copy (`_wt_proofs_put`), so two writers' lines never interleave.
+# private copy, so two writers' lines never interleave.
 #
 # THE COPY. A line to a run's log goes first to the tool's copy in the home (lib/seal.sh), then to the log; a
 # line is the tool's when the copy holds it. `log_mend` makes the log the copy's again where its readers start. A
@@ -29,7 +29,10 @@ bionic_need seal.sh _seal_canon
 bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun check "
+
+# In a variable: bash 3.2 reads 0x01 and 0x7F in a pattern as quoting.
+_LOG_CTL=$'\001\002\003\004\005\006\007\010\011\013\014\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177'
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"
@@ -44,6 +47,7 @@ log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not 
     [ "$k" != "$f" ] || return 2
     case "$k" in ''|ev|at|*[!a-z0-9_-]*|[!a-z]*) return 2 ;; esac
     case "$f" in *'|'*|*$'\n'*|*$'\r'*) return 2 ;; esac
+    f="${f//[$_LOG_CTL]/ }"
     line="${line}|${f}"
   done
   mkdir -p "${RUN_LOG%/*}" 2>/dev/null || return 1
@@ -126,7 +130,7 @@ _log_copy_put() {
   : > "$tok"
   return "$rc"
 }
-_log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in bytes
+_log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB
 
 # _log_same <copy> <log> -> 0 the same bytes, read whole (a NUL reads as a difference); the edge then kept.
 _log_same() {
@@ -294,7 +298,7 @@ _log_plan() {
   return 1
 }
 
-_log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh is loaded
+_log_reader() { bionic_need reader.sh reader_main; }
 
 # _log_open <plan> -> 0 when a fresh fold reads the run open at a step 0 to 9 (lib/run.sh `run_open`'s rule).
 _log_open() {

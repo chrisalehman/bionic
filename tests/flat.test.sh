@@ -17,7 +17,7 @@ sp_copy() {  # <lines> -> the copy's folder
   [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1 || return 1
   printf '%s' "$SPD/l$1"
 }
-sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\)$/\1 \2/p'; }
+sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\) loaded=[0-9]*$/\1 \2/p'; }
 sp_grow() {  # <copy> <command> -> the command run once on its copy, the log grown by 8 lines and snapped; prints its length
   ( . "$SPT"; c="$1/plain"; sp_cmd "$2" "$1"; sp_restore "$c" && sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1
     l="$c/proj/$SP_REC_REL/run.log"
@@ -26,7 +26,7 @@ sp_grow() {  # <copy> <command> -> the command run once on its copy, the log gro
 }
 sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of the command counted after sp_grow
   sp_count "$1" "$2" >/dev/null
-  awk -v L="${3:-0}" '$1 == "bytes" { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
+  awk -v L="${3:-0}" '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load)$/ { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
 }
 SCF="$(dirname "$0")/lib/starts.ceiling"
 sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }
@@ -54,7 +54,7 @@ section "BUDGET — on the longest fixture each hook's starts at 15 ms plus its 
 BT_SH="$SANDBOX/budget.sh"; BT_L="$SPD/bare-11700"; BT_S="$SPD/bare-5850"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
-SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; d="$2/plain"
+SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; SPEED_HOOK_SHELL="$SP_BASH"; d="$2/plain"
 if [ "$3" = build ]; then
   mkdir -p "$d/out" "$d/tmpdir" "$d/gate" "$d/config" "$d/bin" && git clone -q --shared "$1" "$d/proj" \
     && git -C "$d/proj" checkout -q -B main "$(git -C "$1" rev-parse HEAD)" \
@@ -157,7 +157,7 @@ PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel 
   "*approved release rc=0 *" "$(PLANT="$PL/cancel" fq kept | paste -sd' ' -)"
 fgrow; E="$(printf '%s\n' "$FA" | tail -1)"; FW="$(printf '%s\n%s\n' "$E" "$FB" | wc -c | tr -d ' ')"; CT="$PL/count"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"
 expect_eq "F2 grown by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, the module reads the bytes past its offset and the edge alone" \
-  "bytes _log_edge $((2 * FW))|bytes present_at $FW" "$(grep '^bytes ' "$CT" | paste -sd'|' -)"
+  "bytes _log_edge $((2 * FW))|bytes present_at $FW" "$(grep '^bytes ' "$CT" | grep -v -e '^bytes present_load ' -e '^bytes reader_fold_load ' | paste -sd'|' -)"
 sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > "$PL/sum"; fgrow; : > "$CT"
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
@@ -180,7 +180,7 @@ for door in ask reader place facts held fresh; do
   fseal; F0="$(fdoor "$door")"; fadd; : > "$CT"
   F1="$(BIONIC_COUNT="$CT" fdoor "$door")"
   expect_eq "F2-$door a question through $door, asked again after the log grew by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, answers the new step and reads the edge and those lines alone" \
-    "3|4|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
+    "3|4|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
 done
 # fails-when: the fold forward reads the tree's log, not the copy, past an edge a plain read moved: a line rewritten
 # there at equal length decides.
@@ -226,7 +226,7 @@ ldoor() {  # <lines|report> -> the landings it reads
 for door in lines report; do
   fseal; F0="$(ldoor "$door")"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor "$door")"
   expect_eq "F2-$door the landing $door, read again after the log grew, reads the edge and the new lines alone" \
-    "1|2|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
+    "1|2|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
 done
 # fails-when: a reader fed by line_lines, _lr_lines or _lr_events compares an event type the kept landing lines leave out.
 ltypes() {  # <files> -> `<function> <type>` per type a function fed by a landing door compares
