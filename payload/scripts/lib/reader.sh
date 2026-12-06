@@ -219,6 +219,7 @@ reader_fold_load() {  # <facts file or empty> <key> -> 0 with READER_FOLD; 1 unr
     READER_FOLD=""; READER_FOLD_SRC=""; READER_FOLD_HOT=""
     if [ -n "$1" ]; then
       [ -r "$1" ] || return 1; IFS= read -r -d '' READER_FOLD < "$1" || :
+      [ -z "${BIONIC_COUNT:-}" ] || ! bionic_need log.sh _log_bytes || { _log_bytes "$READER_FOLD"; printf 'bytes reader_fold_load %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
     fi
     if [ -n "$1" ] && _reader_hot_index "$1" "$2"; then READER_FOLD_HOT="$_READER_HOT_IX"
     else _reader_hot_walk "$READER_FOLD"; READER_FOLD_HOT="$_READER_HOT_STEP"$'\n'"$_READER_HOT_GONE"$'\n'"$_READER_HOT_KEYS"; fi

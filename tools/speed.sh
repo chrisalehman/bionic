@@ -120,10 +120,18 @@ sp_ready_setup() {
   sp_snap "$d" && git -C "$d/tree" rev-parse HEAD > "$d/snap/tree-head"
 }
 
-# sp_cmd <command> <copy> -> SP_CMD, the words; SP_COPY, the copy's name; SP_IN, for a hook, the jq of its payload.
+# sp_shell <file> -> SP_SHELL, the path its first line names after `#!`; a hook runs under it, as the host starts it.
+sp_shell() {
+  local l
+  IFS= read -r l < "$1" || :
+  case "$l" in '#!'*) l="${l#??}"; SP_SHELL="${l%% *}" ;; *) sp_die "$1 has no shell named on its first line" ;; esac
+}
+
+# sp_cmd <command> <copy> -> SP_CMD, the words; SP_COPY, the copy's name; SP_IN, for a hook, the jq of its payload; SP_SHELL,
+# the program that starts the command (a hook's own shell, else the tool's bash; - for the kept launch).
 sp_cmd() {
   local d="$2" pk=hooks/session-poker.sh h
-  SP_IN=""
+  SP_IN=""; SP_SHELL="$SP_BASH"
   case "$1" in
     resume) SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" resume "$(ls "$d/plain/proj/.bionic/docs/record/handoffs/"*.md 2>/dev/null | head -1)") ;;
     card)   SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" release-approval --preview "$d/plain/proj/$SP_PLAN_REL") ;;
@@ -132,8 +140,8 @@ sp_cmd() {
     sitrep) SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" sitrep) ;;
     close)  SP_COPY=plain; SP_CMD=("$SP_BASH" payload/scripts/close-out.sh "$d/plain/proj/$SP_PLAN_REL" check) ;;
     wall|stop|recorder|ruling|guard|engage|opening|permission|session-start)
-      SP_COPY=plain; h="$(sp_hook "$1")"; SP_CMD=("$SP_BASH" "hooks/${h%% *}"); SP_IN="${h#* }" ;;
-    dispatch) SP_COPY=ready; SP_CMD=(cat "$d/ready/out/count-dispatch.kept") ;;
+      SP_COPY=plain; h="$(sp_hook "$1")"; sp_shell "$d/plain/proj/hooks/${h%% *}"; SP_CMD=("$SP_SHELL" "hooks/${h%% *}"); SP_IN="${h#* }" ;;
+    dispatch) SP_COPY=ready; SP_SHELL=-; SP_CMD=(cat "$d/ready/out/count-dispatch.kept") ;;
     watch-cold|watch-kept) SP_COPY=pr; SP_CMD=("$SP_BASH" "$pk" tick --watch) ;;
     ready)  SP_COPY=ready; SP_CMD=("$SP_BASH" -c 'cd "$1" && exec "$2" "$3" ready --within 1' _ "$d/ready/tree" "$SP_BASH" "$d/ready/proj/payload/scripts/spawn-worktree.sh") ;;
     *) echo "speed.sh: no command '$1' (resume card tick check sitrep close watch-cold watch-kept ready, or a hook: wall stop dispatch recorder ruling guard engage opening permission session-start)" >&2; exit 64 ;;
@@ -168,18 +176,20 @@ sp_voidness() {
 }
 
 sp_timeit() {
-  local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q
+  local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q ld
   shift 3
   half=$(( $(sysctl -n hw.ncpu 2>/dev/null || echo 8) / 2 ))
   while [ "$n" -lt "$(( ${SPEED_LOAD_WAIT:-600} / 10 ))" ] && ! awk -v l="$(sp_load1)" -v h="$half" 'BEGIN { exit !(l < h) }'; do sleep 10; n=$((n + 1)); done
   ldb="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1b="$(sp_load1)"; sb="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   cb="$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':')"; pb="$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':')"
+  : > "$d/out/$lb.bytes"
   t0=$EPOCHREALTIME
-  sp_env "$d" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
+  sp_env "$d" BIONIC_COUNT="$d/out/$lb.bytes" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
   t1=$EPOCHREALTIME
+  ld="$(awk '$1 == "bytes" { s += $3 } END { print s + 0 }' "$d/out/$lb.bytes")"
   lda="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1a="$(sp_load1)"; sa="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   q=no; awk -v a="$l1b" -v b="$l1a" -v h="$half" 'BEGIN { exit !(a < h && b < h + 1) }' && q=yes
-  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
+  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') shell=$SP_SHELL loaded=$ld quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
     | tee -a "$d/out/timings.log"
 }
 
@@ -236,7 +246,7 @@ sp_count() {
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>`, then ten most started.
+# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes>`, then ten most started.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc
   shift 3
@@ -265,8 +275,9 @@ sp_traced() {
         sub(/.*\//, "", p); c[p]++; t++
       }
     }
-    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") lb += kv[3] }
-      printf "starts=%d rc=%d log_read=%d\n", t, rc, lb; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
+    # log_read is what the command read of the log; loaded adds the kept state and the facts file it took in whole
+    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] != "present_load" && kv[2] != "reader_fold_load") lb += kv[3] } }
+      printf "starts=%d rc=%d log_read=%d loaded=%d\n", t, rc, lb, ld; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
   rm -f "$tr"
 }

@@ -54,7 +54,9 @@ present_log() {
     else case "$h" in "present/v2|"*"|${#_PRESENT_CODE}") { IFS= read -r h; IFS= read -r edge; IFS= read -r -d '' k; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
       IFS= read -r -d $'\036' a; IFS= read -r _; IFS= read -r -d $'\036' fi; IFS= read -r _
       IFS= read -r -d $'\036' in; IFS= read -r _; IFS= read -r -d $'\036' sd; IFS= read -r _; IFS= read -r c; IFS= read -r -d $'\036' ln; IFS= read -r _
-      IFS= read -r -d '' f || :; } < "$st" ;; esac; fi
+      IFS= read -r -d '' f || :; } < "$st"
+      # the file's own bytes: every section read, and the 17 delimiters the writer puts between them
+      [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$h$edge$k$i1$i2$i3$a$fi$in$sd$c$ln$f"; printf 'bytes present_load %s\n' $((_LB + 17)); } 2>/dev/null >>"$BIONIC_COUNT" || : ;; esac; fi
   fi
   if [ -n "$ld" ]; then f="$PRESENT_FACTS" a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" sd="$PRESENT_STANDING" c="$_PRESENT_CARRY" ln="$PRESENT_LINES"
     i1="${_PRESENT_IX%%$'\n'*}"; i3="${_PRESENT_IX#*$'\n'}"; i2="${i3%%$'\n'*}"; i3="${i3#*$'\n'}"; fi
