@@ -72,10 +72,11 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   passed, and the five other suites that read its files ran green in the release entry's own tree. After T80 (D38)
   one whole run more ran at `8bd7e90d`, the head holding it: 81 suites passed and none failed, started by hand while
   T81 was open and declared, with no proof registered from it. T81 changes only two suites and the census, and its
-  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head. The
-  entry's first landing ran only doctor, detect and plan-page. The landing of its corrected text ran the eleven suites
-  that read the files the entry changes: doctor, detect, plan-page, door-landing, door-landing-2, session-poker-6,
-  close-out-1, pr-route, pr-route-2, close-replay-single and rehearsal-failed-review.
+  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head. No
+  whole run stands at the head that holds the released version files: the tool admits none there. The whole suite
+  last ran at `8bd7e90d`, 81 passed and none failed. The 22 suites that read the files this entry changes, found by
+  searching the tests and the code they run for those files, ran green at this entry's corrected text and again at
+  its landing.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
