@@ -923,6 +923,26 @@ expect_eq "ST-2 words no prompt holds are refused (exit 1), naming the miss, and
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten lines'
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
+# fails-when: a disposal to the person's file takes only typed words through said_check, so a fate the person ruled by
+# number is refused; or --by takes a decision not yet ruled, or one whose put names another instruction.
+# The puts are dated before the transcript's prompts, so the typed `2` stands after D1's put.
+ST_T1="I1's fate: 1 lift it, 2 keep it in your own file, 3 carry it to the next wave"
+LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none
+LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none
+said_as typed "$RST" '2'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" decisions rule D1 2
+expect_eq "ST-4 precondition: D1, put naming I1, is ruled on the person's typed 2 (exit 0)" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=decision|.*d=D1|.*verb=ruled|" "$ST_LOG")"
+poke "$RST" instruct dispose I2 file --by D2
+expect_eq "ST-5 a disposal --by a decision not yet ruled is refused (exit 1), writing no disposal" "1|0" \
+  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
+poke "$RST" instruct dispose I2 file --by D1
+expect_eq "ST-6 a disposal --by a ruled decision whose put names another instruction is refused (exit 1), writing no disposal" "1|0" \
+  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
+poke "$RST" instruct dispose I1 file --by D1
+expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
+  "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b).
