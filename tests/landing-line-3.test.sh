@@ -10,9 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
 section "§PAIR: two publishes never interleave (AC-3.8); a verdict stands by its files (AC-24.4, AC-24.2)"
-# fails-when: the publish reads only whether the merge conflicts, so T2 sharing a file with T1 publishes on its first
-# verdict (PA-SHARED, the PA-m mutant); a row apart is not built again and carried (PA-APART); the first-in-line call is
-# kept, so a row behind an open one is refused (PA-NOTFIRST); a hand landing builds on an open row's candidate (PA-HAND).
+# fails-when: the publish reads only whether the merge conflicts (PA-m); the first-in-line call is kept (PA-NOTFIRST).
 ll_pair_world() {
   local r h k1 k2
   r="$(ll_world)" || return 1; h="$(ll_head "$r")"
@@ -72,8 +70,7 @@ ll_pub "$RN" T2
 expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the open T1: rc 0, the branch at its candidate" \
   "0 $KN" "$LL_RC $(ll_head "$RN")"
 
-# T1 and T2 change the first and the last line of one file, so they merge clean and share a path; T2 lands on b.test.sh,
-# which notes each commit it runs at in $LL_SIG/<name>.runs.
+# T1 and T2 change two ends of one file; T2's b.test.sh notes each commit it runs at.
 pa_shared_world() {  # <name> -> root
   local r t
   r="$(ll_world)" || return 1
