@@ -957,6 +957,10 @@ spawn-worktree.test.sh | §ONEHOME | keep | tests/lib/lint.sh lint_onehome: the 
 spawn-worktree.test.sh | §IDENTITY | keep | tests/lib/lint.sh lint_identity: the check dropped, or a config write of a git identity passed when guarded (id1), a --local write, a -c on one command or an exported author passed (id2), a marked case without :? passed (id3), the declared name or address spelt in a test passed (id5); or a read, a marked case or the home refused (id4, id6) | none (searched 'user.name', 'GIT_AUTHOR_NAME' and 'lint.sh' in tests/)
 spawn-worktree.test.sh | §CLOCK | keep | tests/lib/lint.sh lint_clock: a pause seen only at a line's start (c1), a loop's pause, a holder or quoted text read as a pause (c2, c3), or the second clause dropped, so a negated poll and a timeout set after a poll's loop land (c4), a bare marker let through (c5), or a suite at the tree's head holding a clock wait nothing names (c6) | none (searched 'sleep' and 'wait_for' in tests/: no other suite drives lint.sh)
 
+## speed.test.sh
+
+speed.test.sh | §SHELL | keep | tools/speed.sh sp_cmd and sp_shell: a hook started under the tool's own shell, not the one its first line names, or the time line leaving that shell out (B-SHELL); payload/scripts/lib/present.sh present_log and payload/scripts/lib/reader.sh reader_fold_load: the kept state's or the facts file's load written as no `bytes` line, so `loaded=` passes `log_read=` by less than the kept state's size on disk (B-SHELL-1) | none (searched 'speed.sh' and 'loaded=' in tests/: only flat.test.sh, whose count line it reads, and this suite)
+
 ## stop-check.test.sh
 
 stop-check.test.sh | §Section 1 | keep | payload/hooks/stop-check.sh: a typed agent id resolved to the roster's last row of that name, so the first twin's machine line records the second twin's id (target=$AIDA row) | none (searched 'twin' and 'target=' in tests/)
