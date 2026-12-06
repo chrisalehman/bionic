@@ -10,11 +10,11 @@ Versioning follows semver from 1.9.0 on:
 
 ## 2.7.0 — 2026-12-05
 
-This release lets a run settle its own rules and stops a command's cost from growing with the run. A budget the plan
-states now carries its rule for going over: inside it a landing lands and the overrun is recorded with its number, and
-past it the landing is refused. Every budget is read from the plan as the person approved it, never from the plan as it
-reads now. The person can give a standing approval in reply to an ask that states its scope, and the run then answers
-the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the suite's content, so a
+This release lets a run settle its own rules and stops the programs a command starts from growing with the run. A
+budget the plan states now carries its rule for going over: inside it a landing lands and the overrun is recorded with
+its number, and past it the landing is refused. Every budget is read from the plan as the person approved it, never
+from the plan as it reads now. The person can give a standing approval in reply to an ask that states its scope, and
+the run then answers the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the suite's content, so a
 suite a row does not touch never holds it back. The session is woken only for an act it can take, and not again for
 the same facts once a turn has seen it. A late turn end ends the turn quietly, and the commit wall answers inside the
 host's limit. The release card prints what the gate owes instead of working it out again, one rule names the whole run
@@ -26,8 +26,10 @@ may fall, and it rises only on the approved plan's word.
 
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
-The tick, the release card and resume are faster than 2.6.0 and still miss their times. The run stopped for the
-person sixteen times after the plan was approved, against five. Of its 80 rows, thirteen were added after the
+The tick, the release card and resume are faster than 2.6.0 and still miss their times. The first audit failed the
+wave on AC-12.2, because the release card and resume still read the whole log, through the reader of standing
+approvals; the person ruled it fixed in the wave (D38), and T80 keeps those lines in the present. The run stopped
+for the person sixteen times after the plan was approved, against five. Of its 80 rows, thirteen were added after the
 approval, and fourteen were fix rows, against a cap of eight.
 The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
 that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
@@ -53,31 +55,33 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 - **The times.** Each is the middle of three runs on a 100-row fixture of 5,851 lines, on a quiet machine. Each steers
   and none gates. All five are faster than 2.6.0, by 37 to 45 %, and three still miss. The programs started no longer
   grow with the log, but the shell's own time still does for the tick, the release card, resume and the situation
-  report: the tick's goes from 2.40 s at 1,914 lines to 3.45 s at 11,701. The release card and resume still read the
-  whole log, 2.63 MB at 11,701 lines, where the other five read 1.7 to 8.4 KB at either length. The misses are carried
-  with the redesign of the read path (Issue 101). Six fix rows landed after that reading, and the times were not read
-  again; in the whole run the person asked for at `5b245b93`, after the first five, every timed command started no
-  more programs than its ceiling and the same number at both lengths.
+  report: the tick's goes from 2.40 s at 1,914 lines to 3.45 s at 11,701. At that reading the release card and resume
+  still read the whole log, 2.63 MB at 11,701 lines, where the other five read 1.7 to 8.4 KB at either length. Since
+  T80 (D38) they read about 11 KB of it at either length, but the shell's own time for them still grows, the card's
+  from 3.92 s at 1,914 lines to 5.04 s at 11,701 and resume's from 3.56 s to 4.89 s. The misses are carried with the
+  redesign of the read path (Issue 101). The fix rows that landed after that reading did not read the times against
+  their targets again; in the whole run the person asked for at `5b245b93`, after the first five, every timed command
+  started no more programs than its ceiling and the same number at both lengths.
 - **The whole runs.** The head's registered proof is the tool's own: the one whole run at `6b1cf255` and each later
   landing's own suites. The person asked for one whole run more after the fix rows (D36): `tests/run.sh` at
   `5b245b93`, 81 suites passed and none failed. The installed 2.6.0 refused it as a registered run, because it read
-  the head as proved, so it was started by hand and declared, and no proof was registered from it. The last fix row
-  (T79) came after it, and its landing at the final head `22d96132` ran the three suites that read what it changed,
-  all green, and the release check, which passed. That run and this landing together read everything the final head
-  holds.
+  the head as proved, so it was started by hand and declared, and no proof was registered from it. Fix rows came after
+  it: T79's landing at `22d96132` ran the three suites that read what it changed, all green, and the release check,
+  which passed; T80's landing at `8bd7e90d` ran its six suites, all green.
 - **The program starts.** On a 100-row run:
 
-  | command | 2.6.0 | half | ceiling and count at the head | raised above half by | fewer than 2.6.0 |
-  |---|---|---|---|---|---|
-  | tick | 602 | 301 | 483 | 182 | 20 % |
-  | release card | 833 | 416 | 622 | 206 | 25 % |
-  | resume | 782 | 391 | 661 | 270 | 15 % |
-  | situation report | 469 | 234 | 421 | 187 | 10 % |
-  | checked advance | 186 | 93 | 135 | 42 | 27 % |
-  | turn end | 53 | 26 | 32 | 6 | 40 % |
-  | commit wall | 159 | 79 | 141 | 62 | 11 % |
+  | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
+  |---|---|---|---|---|---|---|
+  | tick | 602 | 301 | 483 | 483 | 182 | 20 % |
+  | release card | 833 | 416 | 622 | 621 | 206 | 25 % |
+  | resume | 782 | 391 | 661 | 660 | 270 | 16 % |
+  | situation report | 469 | 234 | 421 | 421 | 187 | 10 % |
+  | checked advance | 186 | 93 | 135 | 135 | 42 | 27 % |
+  | turn end | 53 | 26 | 32 | 32 | 6 | 40 % |
+  | commit wall | 159 | 79 | 141 | 141 | 62 | 11 % |
 
-  Every count is at its ceiling on the suite's own copies, and every ceiling is above half: the person ruled that the
+  Every count was at its ceiling at `6b1cf255`; since T80 the release card and resume start one fewer, under ceilings
+  that did not move. Every ceiling is above half: the person ruled that the
   release ships at the counts reached and states each raise in the approved plan (D28), so the halving is met by none.
   On the speed tool's copy, which also holds a handoff, the turn end starts 36 and the commit wall 144, over their
   ceilings by 4 and 3. The session start, which no ceiling covers, reads 2.59 MB of the log at 5,850 lines and 5.23 MB
@@ -207,7 +211,8 @@ times the spec's estimate of 20,000 to 25,000.
 **The present is kept** (`adr-107`).
 - One module keeps the run's present beside the log's sealed copy and folds in only the log's new lines. The reader,
   the tick, the release card, resume, the situation report, the checked advance, the turn end and the commit wall ask
-  it; the one-reader check refuses any other code that opens the log. ADR-091's kept fold is gone.
+  it; the one-reader check refuses any other code that opens the log. ADR-091's kept fold is gone. The standing
+  approvals and their uses are one more fold of it, so the release card and resume read only the log's new lines too.
 - The present is keyed by the text of the code that writes it, so a changed library always reads fresh. The landing
   history is kept verbatim in its own section, so the landing readers never read the log whole.
 - A read checks only the log's new lines and the edge of what it read before, cut by position in linear time; the
@@ -255,11 +260,13 @@ has a Tasks section is written instead of refused.
 - Two tables of start ceilings stand and disagree: `tests/lib/starts.ceiling`, the release's gate, and
   `payload/scripts/lib/ceilings.sh`, the doctor's estimate (tick 483 against 568, the commit wall 141 against 157).
   Folding them into one is carried.
+- The shell's own time for the release card and resume still grows with the run although the log bytes they read no
+  longer do, and the kept present they load grows with the landing history (2.43 MB at 11,701 lines, 2.1 MB of it
+  landing lines) and is not counted in the bytes read; whether it is the cause is not shown, and it is carried with
+  Issue 101.
 - Of the 53 criteria, 48 are shown, 4 in part and 1 waits on the person:
   - AC-6.2, in part: no case moves the wait of a row already waiting, with no row added or landed, so a width key
     that dropped the waits would pass every case.
-  - AC-12.2, in part: the release card and resume still read the whole log, and their whole reads are held at the
-    number reached, not at none.
   - AC-13.1, in part: no command reaches half its 2.6.0 start count (D28, carried); that a ceiling does not rise
     without the approved plan's statement is shown by the start check's cases. On the speed tool's own copy the turn
     end and the commit wall start more programs than their ceilings, which the suite's copy does not show.
