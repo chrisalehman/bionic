@@ -1423,8 +1423,7 @@ SITREP_SHEET_ASKS
 }
 
 # sitrep_so_far <plan> -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows born on the
-# orchestrator's own call; the sheet and the release card print this one line. A late turn end is no act: it ran out
-# of time unjudged, so the count is the hand-holds line's `acts=` and the sum of the card's lines per kind.
+# orchestrator's own call; the sheet and the release card print this one line. Late turn ends are not acts.
 sitrep_so_far() {
   local h a o
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2

@@ -2198,8 +2198,7 @@ CF_CHECKED
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
-#   handcount   <kind> <n> <path of the list of acts>   drawn `by hand: <kind> <n> — <path>`, one line per kind
-#   plankept    planrow <id> <added|changed|dropped>
+#   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
 #   unrun       <path or suite> <census>    a reviewer's note that the finding above was not run again
