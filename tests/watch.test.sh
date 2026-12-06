@@ -1076,6 +1076,8 @@ wd2_answer "after the new row" "WD7.d"
 expect_eq "WD7.e …and quiet again" "|" "$(wd2)|$(wd2)"
 wd8() { expect_eq "$1 alone moved: no WIDTH, the answer stands" "|$(wd2_wkey)" "$(wd2)$(wd2)|$(wd2_rkey)"; }
 WD_MB=4096; wd8 "WD8 the room"; WD_LD=2.0; wd8 "WD8.a the load"
+sed -i.bak '/^| T5 /s/T2/T4/' "$WD2_P" && rm "$WD2_P.bak"; seal_fixture "$WD2_P" "$WD2_G"
+expect_regex "WD9 a waiting row's wait moved, no row added or landed: WIDTH is named again" '^bionic watch: WIDTH T2 T3 T4 T5 T9 ' "$(wd2; wd2)"
 
 section "§CLEAN: a watcher a row left running ends before its world is removed, and the temp folder holds no project directory"
 RZ="$(wp_quiet_world wh-clean)"; wh_fast "$RZ"; plant_answer "$WP_TR" fresh "busy:running"
