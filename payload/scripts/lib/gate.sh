@@ -6,8 +6,8 @@
 #                  work|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
 #                  run: landing= within= record=; handed back: holder=- left=; class=; admitted:
 #                  admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended= rc=<n|gone>,
-#                  and by= why= from stop-run. An unknown line is ignored.
-#   cost/<project>%<key>  the key's last three runs, <seconds>:<epoch>:<load>:<cores>, newest last
+#                  and by= why= from stop-run; looked=<now> while waiting. An unknown line is ignored.
+#   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last
 #                  (`/` in the key written `%`). An unkeyed 1.15.0 file is read for seconds only.
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading when nothing was admitted; the lock every decision is under
@@ -284,24 +284,28 @@ function median(a, n) { return (n % 2 ? a[(n + 1) / 2] : (a[n / 2] + a[n / 2 + 1
 function pick(a, n,   k, m) { if (n < 1) return 0; sortv(a, n); k = n; if (n >= 3) { m = median(a, n); while (k > 1 && a[k] > 2 * m) k-- }; return a[k] }
 '
 
-# _gate_cost_cores <key> <project> -> the robust pick of the kept cores.
-_gate_cost_cores() {
-  awk -F: "$_GATE_PICK_AWK"'
-    NF >= 4 && $4 ~ /^[0-9]+(\.[0-9]+)?$/ { n++; v[n] = $4 + 0; t[n] = $4 }
-    END { if (n == 0) exit; p = pick(v, n); for (i = 1; i <= n; i++) if (t[i] + 0 == p) { print t[i]; exit } }' \
-    "$(_gate_cost_file "$1" "$2")" 2>/dev/null
+_gate_cost_runs() {
+  awk -F: -v b="${2:-}" 'b == "" { l[++n] = $0; next } NF >= 5 && $5 == b { l[++n] = $0 }
+    END { for (i = (b == "" && n > 3 ? n - 2 : 1); i <= n; i++) print l[i] }' "$1" 2>/dev/null
 }
 
-# _gate_seconds <key> <project> [<load now>] -> the promised whole seconds: the robust pick of the
-# kept durations, 0 with none; with three or more all loaded, the median scaled by load now over
+# _gate_cost_cores <key> <project> -> the robust pick of the kept cores.
+_gate_cost_cores() {
+  _gate_cost_runs "$(_gate_cost_file "$1" "$2")" | awk -F: "$_GATE_PICK_AWK"'
+    NF >= 4 && $4 ~ /^[0-9]+(\.[0-9]+)?$/ { n++; v[n] = $4 + 0; t[n] = $4 }
+    END { if (n == 0) exit; p = pick(v, n); for (i = 1; i <= n; i++) if (t[i] + 0 == p) { print t[i]; exit } }'
+}
+
+# _gate_seconds <key> <project> [<load now>] [<blob>] -> the promised whole seconds: the robust pick of
+# the kept durations, 0 with none; with three or more all loaded, the median scaled by load now over
 # each run's own (factor 0.5..4), at most the largest, rounded up.
-_gate_seconds() {  # <key> <project> [<load now>]
+_gate_seconds() {
   local f keyed=1 now
   f="$(_gate_cost_file "$1" "$2")"
   [ -s "$f" ] || { f="$_GD/cost/${1//\//%}"; keyed=0; }
-  [ -s "$f" ] || { echo 0; return 0; }
+  [ -s "$f" ] && { [ "$keyed" = 1 ] || [ -z "${4:-}" ]; } || { echo 0; return 0; }
   if [ "$#" -ge 3 ]; then now="$3"; else now="$(_res_busy_cores 2>/dev/null)"; fi
-  awk -F: -v keyed="$keyed" -v now="$now" "$_GATE_PICK_AWK"'
+  _gate_cost_runs "$f" "${4:-}" | awk -F: -v keyed="$keyed" -v now="$now" "$_GATE_PICK_AWK"'
     function num(s) { return s ~ /^[0-9]+(\.[0-9]+)?$/ }
     { n++
       if (keyed) { v[n] = $1 + 0; if (NF >= 3 && num($3)) { ld[n] = $3 + 0; nl++ } }
@@ -320,7 +324,7 @@ _gate_seconds() {  # <key> <project> [<load now>]
         printf "%d\n", c; exit
       }
       printf "%d\n", pick(v, n)
-    }' "$f" 2>/dev/null
+    }'
 }
 
 # _gate_promise <key> [<tree>] [<kind>] [<class>] [<busy> <faded>] -> 0:<cores>:<seconds>.
@@ -880,6 +884,8 @@ _gate_landing_ok() {
   bionic_need line.sh landing_key && bionic_need line.sh line_value && landing_key_ok "${1:-}"
 }
 
+_gate_late() { [ -n "$4" ] && awk -v n="$1" -v p="$2" -v d="$(($3 + $4))" 'BEGIN { exit !(n + p > d) }'; }
+
 gate_ask() {
   local kind="${1:-}" key="${2:-}" within='' poll="${BIONIC_GATE_POLL:-2}" start now
   local who='' id='' noted=0 rc land='' rec='' class=''
@@ -928,9 +934,12 @@ gate_ask() {
         if [ "$_GATE_LINEAGE" = 1 ]; then _gate_unlock; _gate_term_disarm; printf '%s\n' "$_GATE_ID"; return 0; fi
         id="$_GATE_ID"
       fi
+      now="$(_res_now)"
       _gate_decide "$id"; rc=$?
-      # cpu0=: what this shell reaped before the run.
-      if [ "$rc" -eq 0 ]; then _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"; fi
+      if [ "$rc" -eq 0 ]; then _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"
+      elif ! _gate_late "$now" "$poll" "$start" "$within"; then
+        { grep -v ^looked= "$_GD/requests/$id"; echo "looked=$now"; } > "$_GD/requests/.$id" && mv "$_GD/requests/.$id" "$_GD/requests/$id"
+      fi
       _gate_unlock
       if [ "$rc" -eq 0 ]; then
         if [ "$_GATE_TERMED" = 1 ]; then _gate_term_end "$id" 1; return 143; fi
@@ -939,8 +948,7 @@ gate_ask() {
     fi
     if [ "$_GATE_TERMED" = 1 ]; then _gate_term_end "$id" 0; return 143; fi
     now="$(_res_now)"
-    if [ -n "$within" ] && awk -v n="$now" -v p="$poll" -v d="$((start + within))" \
-        'BEGIN { exit !(n + p > d) }'; then
+    if _gate_late "$now" "$poll" "$start" "$within"; then
       [ -z "$id" ] || { _gate_lock; _gate_holder "$id" -; _gate_unlock; }
       _gate_term_disarm
       echo "gate: request ${id:-?} not admitted within ${within}s; it keeps its turn, ask again" >&2
@@ -964,7 +972,7 @@ _gate_cpu() {
 
 # gate_end runs in the holder's own shell, never inside `$( )`, so `times` reads the run.
 gate_end() {
-  local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores i=0 by='' why='-' waiting=''
+  local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores blob i=0 by='' why='-' waiting=''
   case "$id" in ''|*[!0-9]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
   case "$rc" in ''|*[!0-9]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
   shift 2
@@ -1002,16 +1010,20 @@ gate_end() {
     secs=$((now - _R_admitted)); [ "$secs" -ge 0 ] || secs=0
     printf 'ended=%s\nrc=%s\n' "$now" "$rc" >> "$f"
   fi
-  # A run leaves one line, newest of three: its seconds, the load it was admitted under, and its
-  # cores, the children's seconds since cpu0= over the wall seconds, 0.1 to the machine's cores.
+  # A run leaves one line: its seconds, the load it was admitted under, its cores, the children's
+  # seconds since cpu0= over the wall seconds, 0.1 to the machine's cores, and its blob.
   if [ "$secs" -gt 0 ]; then
     case "$_R_load" in ''|.|*.*.*|*[!0-9.]*) ld='' ;; *) ld="$_R_load" ;; esac
     _gate_cpu
     cores="$(awk -v u="$_G_CPU" -v u0="$_R_cpu0" -v s="$secs" -v c="$(_res_cores)" \
       'BEGIN { k = (u - u0) / s; if (c + 0 >= 1 && k > c + 0) k = c + 0; if (k < 0.1) k = 0.1; printf "%g\n", int(k * 100 + 0.5) / 100 }')"
+    case "$_R_key" in */*) blob="$_R_tree/$_R_key" ;; *) blob="$_R_tree/tests/$_R_key" ;; esac
+    if [ -f "$blob" ]; then blob="$(git hash-object -- "$blob" 2>/dev/null)"; else blob=''; fi
     { cat "$cf" 2>/dev/null
-      printf '%s:%s:%s:%s\n' "$secs" "$now" "$ld" "$cores"
-    } | tail -n 3 > "$_GD/cost/.new.$id" && mv "$_GD/cost/.new.$id" "$cf"
+      printf '%s:%s:%s:%s%s\n' "$secs" "$now" "$ld" "$cores" "${blob:+:$blob}"
+    } | awk -F: '{ l[++n] = $0; g[n] = $5 } END { for (i = n; i >= 1; i--) { if (!(g[i] in c)) { if (k++ >= 8) continue }
+        if (c[g[i]]++ < 3) keep[i] = 1 }; for (i = 1; i <= n; i++) if (keep[i]) print l[i] }' \
+      > "$_GD/cost/.new.$id" && mv "$_GD/cost/.new.$id" "$cf"
   fi
   reading="$(_gate_reading)"
   _gate_scan

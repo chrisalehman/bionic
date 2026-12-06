@@ -324,9 +324,14 @@ rh_remote() {
 # entry holding no gh. Calls are appended to <dir>/bin/gh.log; requests live in <dir>/bin/gh.prs, one
 # `<n>|<state>|<b>|<h>|<address>|<merge commit or ->` line each. It answers:
 #   pr create --base <b> --head <h> [...]   opens request <n> OPEN and prints https://example.invalid/pull/<n>
+#   pr list [--head <h>] [--base <b>] [--state open|closed|merged|all] [--json <f,...>] [--jq <expr>]
+#                                           the requests matching, newest first (open alone by default), as pr view's
+#                                           fields in one JSON array, --jq through jq -r
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
 #   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
 #   pr close <sel>                          CLOSED, the remote unchanged
+#   auth token --user <u>                   the token of <u>'s `<u> <token>` line in <dir>/bin/gh.accounts, else exit 1
+# Each call's GH_TOKEN (`-` when none) and verb are appended to <dir>/bin/gh.token.
 # A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
 # with `pull`, the calling repository's <b> is then moved to the remote's. With <dir>/bin/gh.fail present, every call
 # prints that file on stderr and exits 1.
@@ -337,7 +342,7 @@ rh_host() {
   cat > "$1/bin/gh" <<'GH'
 #!/bin/bash
 me="$(cd "$(dirname "$0")" && pwd -P)"; db="$me/gh.prs"
-printf '%s\n' "$*" >> "$me/gh.log"
+printf '%s\n' "$*" >> "$me/gh.log"; printf '%s %s %s\n' "${GH_TOKEN:--}" "${1:-}" "${2:-}" >> "$me/gh.token"
 [ ! -f "$me/gh.fail" ] || { cat "$me/gh.fail" >&2; exit 1; }
 touch "$db"
 want() {  # <selector> -> the request's line: by number, by address, else the newest naming the selector as its head
@@ -355,6 +360,15 @@ case "$verb" in
     n=$(( $(wc -l < "$db") + 1 ))
     printf '%s|OPEN|%s|%s|https://example.invalid/pull/%s|-\n' "$n" "$b" "$h" "$n" >> "$db"
     echo "https://example.invalid/pull/$n" ;;
+  "pr list")
+    b=""; h=""; st=open; f=""; q=""
+    while [ $# -gt 0 ]; do case "$1" in --base|-B) b="$2"; shift ;; --head|-H) h="$2"; shift ;; --state|-s) st="$2"; shift ;; --json) f="$2"; shift ;; --jq|-q) q="$2"; shift ;; esac; shift; done
+    st="$(printf '%s' "$st" | tr '[:lower:]' '[:upper:]')"
+    o="$(awk -F'|' -v b="$b" -v h="$h" -v s="$st" '(b == "" || $3 == b) && (h == "" || $4 == h) && (s == "ALL" || $2 == s)' "$db" \
+      | jq -Rnc '[inputs | split("|") | {number: (.[0] | tonumber), state: .[1], url: .[4], baseRefName: .[2], headRefName: .[3],
+          mergeCommit: (if .[5] == "-" then null else {oid: .[5]} end)}] | reverse')"
+    [ -z "$f" ] || o="$(printf '%s' "$o" | jq -c --arg f "$f" '[.[] | . as $o | [$f | split(",")[] | {(.): $o[.]}] | add]')"
+    if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
   "pr view")
     l="$(want "${1:-}")" || { echo "no pull requests found for ${1:-}" >&2; exit 1; }; shift
     f=""; q=""
@@ -372,7 +386,7 @@ case "$verb" in
     [ "$s" = OPEN ] || { echo "stand-in: pull request #$n is $s" >&2; exit 1; }
     r="$(git remote get-url origin)" || exit 1
     w="$(mktemp -d "${TMPDIR:-/tmp}/gh-merge.XXXXXX")" || exit 1
-    g() { git -C "$w" -c user.name=host -c user.email=host@example.invalid -c commit.gpgsign=false "$@"; }
+    g() { git -C "$w" -c commit.gpgsign=false "$@"; }
     git clone --quiet --branch "$b" "$r" "$w" && g fetch --quiet origin "refs/heads/$h" || { rm -rf "$w"; exit 1; }
     case "$how" in
       merge) g merge --quiet --no-ff -m "Merge pull request #$n from $h" FETCH_HEAD ;;
@@ -387,6 +401,11 @@ case "$verb" in
     IFS='|' read -r n s b h u m <<< "$l"
     put "$n" CLOSED -
     echo "closed pull request #$n" ;;
+  "auth token")
+    u=""; while [ $# -gt 0 ]; do case "$1" in --user|-u) u="$2"; shift ;; esac; shift; done
+    t="$(awk -v u="$u" '$1 == u { print $2; exit }' "$me/gh.accounts" 2>/dev/null)"
+    [ -n "$u" ] && [ -n "$t" ] || { echo "no oauth token found for github.com account $u" >&2; exit 1; }
+    echo "$t" ;;
   *) echo "stand-in: no answer for $verb" >&2; exit 1 ;;
 esac
 GH

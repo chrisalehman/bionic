@@ -11,7 +11,7 @@
 # EXITS. 0 built; 1 a writer refused or failed (the first refusal is named on stderr); 2 a usage fault.
 
 FX_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)/payload/scripts/lib"
-. "${BASH_SOURCE[0]%/*}/plan-fixture.sh"
+. "${BASH_SOURCE[0]%/*}/plan-fixture.sh"; . "${BASH_SOURCE[0]%/*}/identity.sh"
 FX_EPIC=epic-01-fx; FX_NAME=wave-01-fx; FX_BRANCH=wave/01-fx
 FX_SID=f1x7c0de-0000-4000-8000-00000000a001
 FX_PROSE="The writer of this row changes the one made file the row names and the test beside it, and nothing else in the tree. Its brief names the suites it may run and the record it writes; the made rulings above bind it, and a judgment it makes beyond them is logged in the run's assumptions before its last commit. When the approach is blocked it stops and says so, and when a check it runs expects no match it ends that check so that none found is a pass. Its record names what it built, the two sizes of the code, its red and green logs, each site it reused, and anything it left for another row."
@@ -54,7 +54,7 @@ _fx_commits() {
   prev="$FX_BASE"
   while [ "$i" -le "$rows" ]; do
     prev="$(GIT_AUTHOR_DATE='2026-11-01T00:00:00Z' GIT_COMMITTER_DATE='2026-11-01T00:00:00Z' \
-      git -C "$root" -c user.name=fixture -c user.email=fixture@example.invalid commit-tree -p "$prev" -m "T$i lands" "$tree")" || return 1
+      git -C "$root" commit-tree -p "$prev" -m "T$i lands" "$tree")" || return 1
     eval "FX_C$i=\$prev"
     i=$((i + 1))
   done

@@ -26,6 +26,10 @@
 #              the write, and the Step-3 card's Size block prints a line a kind, each with its sums and net.
 #   §WIDTH     a plan whose build row carries `· waits-run:` is admitted at the write; its Step-3 card prints the chain,
 #              peak, mean and the row waiting on a run with its reason; without the mark the card exits 64 naming it.
+#   §UNAPPROVED a plan at Step 3 whose kept text is Step 2's: its card draws each row's depends cell and the chain.
+#   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
+#              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
+#              size-net read the text the plan's approval kept, so an edit after it moves neither.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -143,7 +147,7 @@ evp T1 | page 15 > "$FP"; expect_eq "at 15 the reader answers a criterion's task
 evp — | page 15 > "$FP"; expect_eq "…and a dash names none" "" "$(ask_task)"
 
 section "GATE"
-git -C "$R" -c user.name=f -c user.email=f@x.invalid -c core.hooksPath=/dev/null commit -q --allow-empty -m base
+git -C "$R" -c core.hooksPath=/dev/null commit -q --allow-empty -m base
 H="$(git -C "$R" rev-parse HEAD)"; GL="$R/.bionic/docs/record/wave-01-x/run.log"
 mkdir -p "${GL%/*}"; printf 'proof\n' > "$R/.bionic/docs/record/generic-evidence.md"
 gate_as() {  # <session> <a pending step, or nothing> [the tree it commits in] [the command] -> GATE_EXIT, and GATE_SAID: the gate's words on a commit from the repository
@@ -197,7 +201,7 @@ expect_eq "…and stand once the walk's proof names them" "" "$(owed "Step 5's e
 for c in "2|approval|step1|Step 1's approval" "7|header|adrs: none — no decision this run|Step 7's document" "9|step|delivered=v1|Step 9's delivery"; do
   IFS='|' read -r n k v w <<< "$c"; ev="run/v1|ev=step|n=$n"; [ "$n" != 9 ] || ev="$ev|delivered=no"; printf '%s|at=2026-11-01T00:00:09Z\n' "$ev" >> "$L2"; gate; B="$GATE_EXIT"
   expect_eq "at $n the log lacking it, $w is owed" "owed at 15: $w" "$(owed "$w")"
-  case "$k" in approval) ( cd "$R" && git config user.name f && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$v" yes >/dev/null 2>&1 ) ;;
+  case "$k" in approval) ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$v" yes >/dev/null 2>&1 ) ;;
     header) hdr "$v" ;; step) printf 'run/v1|ev=step|n=%s|%s|at=2026-11-01T00:00:10Z\n' "$n" "$v" >> "$L2" ;; esac; gate
   [ "$k" != approval ] || expect_eq "at 2 a commit with no approval of step 1 is refused, and admitted once the approve command gives it" "2|0" "$B|$GATE_EXIT"
   expect_eq "…and not owed once it stands" "" "$(owed "$w")"; done
@@ -229,7 +233,7 @@ for v in "8|delivered=x" "8"$'\n'"approval|key=step3|by=f|said=yes" "8"$'\n'"pro
   gate_as closeout-preflight-4243 "$v"
   expect_eq "a pending line the close does not write is refused by the fold: ${v//$'\n'/ / }" "2|yes" "$GATE_EXIT|$(contains "$GATE_SAID" "the facts pending in closeout-preflight-4243 are refused")"
 done
-mkdir -p "$R/payload/.claude-plugin" "$R/agents"; printf '{"name": "bionic"}\n' > "$R/payload/.claude-plugin/plugin.json"; printf 'a\n' > "$R/agents/a.md"; git -C "$R" add payload agents; git -C "$R" -c user.name=f -c user.email=f@x.invalid -c core.hooksPath=/dev/null commit -q -m set; printf 'ab\n' > "$R/agents/a.md"; git -C "$R" add agents/a.md
+mkdir -p "$R/payload/.claude-plugin" "$R/agents"; printf '{"name": "bionic"}\n' > "$R/payload/.claude-plugin/plugin.json"; printf 'a\n' > "$R/agents/a.md"; git -C "$R" add payload agents; git -C "$R" -c core.hooksPath=/dev/null commit -q -m set; printf 'ab\n' > "$R/agents/a.md"; git -C "$R" add agents/a.md
 nz() { gate; for w in 'no approval of doctrine-growth' 'no .## Tasks. row owns'; do printf '%s\n' "$GATE_SAID" | /usr/bin/grep -q "Not admitted: .*$w" && printf 'y' || printf 'n'; done; }
 printf 'plan=%s\n' "$P2" > "$R/.bionic/tmp/engaged-$SID.state"; A="$(nz)"; printf 'run/v1|ev=approval|key=doctrine-growth|by=f|said=yes|at=2026-11-01T00:00:14Z\n' >> "$L2"
 expect_eq "growth of the loaded set names the approval while the run holds none, and not once it does; no task owns the tree" "yy|ny" "$A|$(nz)"
@@ -329,13 +333,13 @@ printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step0|by=f|said=g
 write_to "$EP" "$(cat "$EP")"; gate
 expect_eq "the epic at 15: the write is admitted; the commit owes Step 2's approval, which its older homes never held, and no requirements" "0|2|owed at 15: Step 2's approval|" \
   "$HOOK_EXIT|$GATE_EXIT|$(owed "Step 2's approval")|$(owed "Step 1's requirements")"
-( cd "$R" && git config user.name f && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 yes >/dev/null 2>&1 ); gate
+( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 yes >/dev/null 2>&1 ); gate
 expect_status "…and the commit is admitted once the person approves step 2" 0 "$GATE_EXIT"
 
 section "SIZE-KINDS"
 SKP="$R/.bionic/docs/plans/epic-01-demo/wave-09-sk.plan.md"
 SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
-  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1')"
+  '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1' 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
 write_to "$SKP" "$SKT"
 expect_status "a plan whose rows state the four size tags of the tests and the workshop is admitted" 0 "$HOOK_EXIT"
 printf '%s\n' "$SKT" > "$SKP"
@@ -366,5 +370,61 @@ expect_contains "…and a declared cap beside it" "peak width     2 · room for 
 wdc "$(wdt '')"
 expect_status "a build row waiting on a point with no reason: the card exits 64" 64 "$WDX"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
+
+section "UNAPPROVED"
+UAP="$R/.bionic/docs/plans/epic-01-demo/wave-12-ua.plan.md"; UAL="$R/.bionic/docs/record/wave-12-ua/run.log"; mkdir -p "${UAL%/*}"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step2|by=f|said=yes' 0 'step|n=3' 1 > "$UAL"
+page 15 'fix-forecast: 1' < /dev/null > "$UAP"
+( cd "$R" && HOME="$HOME_DIR" . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/owed.sh" && owed_approved_keep "$UAP" ) || echo "plan-page: the Step-2 text of $UAP was not kept"
+wdt '· waits-run: it reads the verdicts ' > "$UAP"
+UAC="$(cd "$R" && HOME="$HOME_DIR" BIONIC_GATE_DIR="$HOME_DIR/g" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=5 BIONIC_PROBE_BUSY_CORES_5M=5 CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$UAP" 2>&1)"
+expect_contains "a plan at Step 3 whose kept text is Step 2's: the card draws the chain through its rows" "longest chain  T1 → T2 → T3 · 180 min" "$UAC"
+expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 == "T3" && NF > 4 { print $(NF - 1) }')"
+
+section "RULE"
+RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$R/.bionic/docs/record/wave-11-rl/run.log"; mkdir -p "${RLL%/*}"
+RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1\noverrun-bar: 120'
+# rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
+rlt() { local IFS=$'\n'
+  printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: 50 · tests-adds: $1 · tools-adds: 7 |/")" \
+    '| T2 | 4 | test | The run. It proves. · point · tests-removes: 100 · tools-removes: 2 | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |' \
+    | page 15 'fix-forecast: 1' 'unplanned-runs: 2' $(printf '%s\n' "$RL_RULES" | /usr/bin/grep -vE "^overrun-($2):") ${3:+"$3"}; }
+rlr() { RLR="$(cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" "$@" 2>&1)"; RLX=$?; }
+rlc() { printf '%s\n' "$1" > "$RLP"; rlr step3 "$RLP"; }
+RLT="$(rlt 300 none)"
+write_to "$RLP" "$RLT"
+expect_status "a plan whose header states a rule for each budget is admitted at the write" 0 "$HOOK_EXIT"
+rlc "$RLT"
+expect_status "the card draws a plan stating a rule for every budget it states" 0 "$RLX"
+for l in "rows +50 -0 · net +50 · room 0 · 1 of 2 rows state a size · over by up to 400 lands, listed" "comment · net 0 · no overrun lands" \
+  "tests +300 -100 · net +200 · 2 of 2 rows state a size · over by up to 1,000" "tools +7 -2 · net +5 · 2 of 2 rows state a size · over by up to 20" \
+  "1 planned whole run · unplanned budget 2 · over by up to 1" "suite bar 600 s · over by up to 120"; do
+  expect_contains "…a budget's line with its rule: ${l%% *}" "$l" "$RLR"
+done
+for b in code tests tools runs; do
+  rlc "$(rlt 300 "$b")"
+  expect_eq "a plan stating the $b budget and no rule for it: the card exits 64, naming it" "64|1" \
+    "$RLX|$(/usr/bin/grep -c "REFUSED — the plan states the $b budget and no rule for going over it: add the header line overrun-$b: " <<< "$RLR")"
+done
+rlc "$(rlt 300 tools 'overrun-tools: some')"
+expect_eq "a rule that is no whole number: the card exits 64, naming the line" "64|1" "$RLX|$(/usr/bin/grep -c 'REFUSED — overrun-tools: reads some; it takes a whole number' <<< "$RLR")"
+rlc "$(rlt 300 'comment|bar')"
+expect_eq "the comment's and the bar's amounts are the tool's: with no rule for either the card is drawn, each saying so" "0|2" \
+  "$RLX|$(/usr/bin/grep -cE '(comment · net 0|suite bar 600 s) · no rule: none lands' <<< "$RLR")"
+
+rlc "$(rlt 300 tests)"; rlr budget-rule "$RLP" tests
+expect_eq "budget-rule reads a draft from the plan: the tests' net and, with no rule stated, exit 1 and an allowance of 0" "1|200 0 plan" "$RLX|$RLR"
+rlc "$RLT"; rlr budget-rule "$RLP" tests; RL_A="$RLX|$RLR"; rlr budget-rule "$RLP" runs; RL_A="$RL_A|$RLR"; rlr budget-rule "$RLP" bar
+expect_eq "…with the rule, exit 0; the runs from the header, the bar from the landing's constant" "0|200 1000 plan|2 1 plan|600 120 plan" "$RL_A|$RLR"
+rlr budget-rule "$RLP" size
+expect_status "…a budget of no name is refused" 2 "$RLX"
+printf 'run/v1|ev=approval|key=step3|by=f|said=yes|at=2026-11-01T00:00:00Z\n' > "$RLL"
+( cd "$R" && HOME="$HOME_DIR" . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/owed.sh" && owed_approved_keep "$RLP" ) || echo "plan-page: the approved text of $RLP was not kept"
+rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
+expect_eq "with the plan's approval standing, budget-rule and size-net read the text it kept" "200 1000 approved|200 5" "$RL_A|$RLR"
+rlc "$(rlt 9,000 tests 'overrun-tests: 50,000')"; RL_C="$RLR"
+rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
+expect_eq "…a plan edited after its approval leaves both unchanged" "200 1000 approved|200 5" "$RL_A|$RLR"
+expect_contains "…while the card, drawing the plan to approve again, reads the edit" "tests +9,000 -100 · net +8,900 · 2 of 2 rows state a size · over by up to 50,000" "$RL_C"
 
 finish

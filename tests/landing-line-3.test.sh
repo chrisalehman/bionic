@@ -18,13 +18,28 @@ ll_pair_world() {
   k2="$(ll_cand "$r" T2 "$k1")"; ll_green "$r" T2 "$k2"
   printf '%s' "$r"
 }
+# A publisher that notes every claim it makes on the publish lock: a second note means the first claim was refused and the
+# publisher is waiting its turn.
+LL_PUB_LOOK="$WORLD_ROOT/pub-look.sh"
+cat > "$LL_PUB_LOOK" <<'PUB'
+#!/bin/bash
+# <line.sh> <plan> <row> <looks file>: one publisher in a process of its own.
+. "$1" || exit 99
+LOOKS="$4"
+eval "$(declare -f _slots_take_one | sed '1s/_slots_take_one/_slots_take_one_real/')"
+_slots_take_one() { case "$2" in *publish.lock) echo look >> "$LOOKS" ;; esac; _slots_take_one_real "$@"; }
+line_publish "$2" "$3"
+PUB
+ll_pub_look_bg() {  # <root> <row> <out> <looks file>
+  ( cd "$1" && bash "$LL_PUB_LOOK" "$LINE" "$(ll_plan "$1")" "$2" "$4" > "$3" 2>&1; echo $? > "$3.rc" ) &
+}
 RP="$(ll_pair_world)"; KP2="$(line_state "$(ll_plan "$RP")" | awk -F'\t' '$1 == "T2" { print $6 }')"
 PAUSE="$WORLD_ROOT/pause-p1"; mkdir -p "$PAUSE"
 export BIONIC_LINE_PAUSE_BEFORE_PUBLISH="$PAUSE"
 ll_pub_bg "$RP" T1 "$WORLD_ROOT/p1-T1.out" >/dev/null
 expect_true "(p1) T1 reaches the seam" ll_wait_file "$PAUSE/T1.at-publish"
-ll_pub_bg "$RP" T2 "$WORLD_ROOT/p1-T2.out" >/dev/null
-sleep 1
+ll_pub_look_bg "$RP" T2 "$WORLD_ROOT/p1-T2.out" "$PAUSE/T2.looks"
+expect_true "(p1-pre) T2 has been refused the publish lock once and tries again" ll_wait_lines "$PAUSE/T2.looks" 2 600
 expect_false "(p1) T2 does not reach the seam while T1 holds the lock" test -e "$PAUSE/T2.at-publish"
 touch "$PAUSE/T1.go" "$PAUSE/T2.go"
 ll_wait_file "$WORLD_ROOT/p1-T1.out.rc" 300; ll_wait_file "$WORLD_ROOT/p1-T2.out.rc" 300
@@ -91,7 +106,7 @@ ll_pub_bg "$RH" T1 "$WORLD_ROOT/h-T1.out" >/dev/null
 ll_wait_file "$PAUSEH/T1.at-publish"
 ( cd "$RH" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$SPAWN" land "$RH/.worktrees/T2" --by-hand --reason 'pair' \
     > "$WORLD_ROOT/h-T2.out" 2>&1; echo $? > "$WORLD_ROOT/h-T2.out.rc" ) &
-sleep 2
+expect_true "(h1-pre) the hand landing built its candidate, the step before its publish" wait_ticks 600 0.1 ll_has_cand "$RH" T2
 expect_false "(h1) the hand landing does not reach the seam while T1 holds the lock" test -e "$PAUSEH/T2.at-publish"
 touch "$PAUSEH/T1.go" "$PAUSEH/T2.go"
 ll_wait_file "$WORLD_ROOT/h-T1.out.rc" 300; ll_wait_file "$WORLD_ROOT/h-T2.out.rc" 600
@@ -131,12 +146,17 @@ section "§MOVED: no publish after a run that moved a real checkout (AC-3.9)"
 RM="$(ll_world)"; HM="$(ll_head "$RM")"
 ll_ready "$RM" T1 "$(ll_carrier)" >/dev/null
 KM="$(ll_cand "$RM" T1 "$HM")"
-sleep 1
 LTM="$(landing_tree_take "$RM")"; landing_tree_point "$LTM" "$KM"
 printf '#!/bin/bash\ngit -C %s checkout -q -b moved-by-a-suite\n' "$RM" > "$WORLD_ROOT/mover.sh"
-( cd "$LTM" && bash "$WORLD_ROOT/mover.sh" )
+# Git's time is whole seconds and the candidate's own second is not counted, so the suite's move is stamped half a
+# minute on: after the candidate's at= by planting, with nothing to wait out.
+MV_AT="$(( $(date +%s) + 30 ))"
+( cd "$LTM" && GIT_COMMITTER_DATE="$MV_AT +0000" bash "$WORLD_ROOT/mover.sh" )
 landing_tree_free "$LTM"
 ll_green "$RM" T1 "$KM"
+MV_CAND_AT="$(ll_field "$(ll_ev "$RM" candidate | tail -1)" at)"
+expect_eq "(m1-pre) the planted stamp reaches the check: a candidate stamped before it finds the checkout moved, one stamped at it does not" \
+  "$RM|" "$(_line_moved "$RM" "" "$MV_CAND_AT")|$(_line_moved "$RM" "" "$(date -u -r "$MV_AT" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$MV_AT" +%Y-%m-%dT%H:%M:%SZ)")"
 ll_pub "$RM" T1
 expect_eq "(m1) the publish stops (rc 5)" "5" "$LL_RC"
 expect_eq "(m1) …and the report names the checkout" "MOVED $RM" "$(printf '%s\n' "$LL_OUT" | grep '^MOVED')"
@@ -354,7 +374,7 @@ section "§GROWTH: each landing names the rows planned and added against the for
 GR_RUN() { bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; _line_growth "$2"' _ "$REPO/payload/scripts/lib" "$1"; }
 gr_plan() {  # <label> <keep the approved text: 1|0> <T5's born reason or empty> -> a plan of T1-T4 approved, T5 and T6 added after
   local r="$WORLD_ROOT/growth-$1" p row='| T%s | 4 | build | REQ-1: row %s. A sentence. | implementor | — | — | 30 | REQ-1 | %s.sh | — | — | pending |' log
-  mkdir -p "$r" && git -C "$r" init -q && git -C "$r" -c user.name=w -c user.email=w@x commit -q --allow-empty -m init
+  mkdir -p "$r" && git -C "$r" init -q && git -C "$r" commit -q --allow-empty -m init
   p="$(plan_fixture "$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
     "$(printf "$row" 1 1 a)" "$(printf "$row" 2 2 b)" "$(printf "$row" 3 3 c)" "$(printf "$row" 4 4 d)")"
   awk '{ print } /^rigor: / { print "fix-cap: 5" }' "$p" > "$p.n" && mv "$p.n" "$p"
@@ -388,9 +408,9 @@ section "§WORLD: a world that lies inside a checkout ends the suite that source
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.
 WL_CO="$WORLD_ROOT/leak-co"; mkdir -p "$WL_CO/tmp"
 git -C "$WL_CO" init -q && printf 'a\n' > "$WL_CO/f" && git -C "$WL_CO" add f \
-  && git -C "$WL_CO" -c user.name=w -c user.email=w@x commit -qm base && printf 'b\n' > "$WL_CO/f"
+  && git -C "$WL_CO" commit -qm base && printf 'b\n' > "$WL_CO/f"
 WL_HEAD="$(git -C "$WL_CO" rev-parse HEAD 2>/dev/null)"
-WL_OUT="$(cd "$WL_CO" && TMPDIR="$WL_CO/tmp" bash -c '. "$1"; git -C "${WL_NONE:-}" -c user.name=w -c user.email=w@x commit -qam leaked; echo went-on' \
+WL_OUT="$(cd "$WL_CO" && TMPDIR="$WL_CO/tmp" bash -c '. "$1"; git -C "${WL_NONE:-}" commit -qam leaked; echo went-on' \
   _ "$REPO/tests/lib/world.sh" 2>&1)"; WL_RC=$?
 expect_eq "WORLD-1 the suite ends at the refusal: its line, a failing exit, nothing after it run, the checkout's head unmoved" \
   "1|1|0|$WL_HEAD" "$(grep -c 'lies inside a git checkout' <<< "$WL_OUT")|$WL_RC|$(grep -c went-on <<< "$WL_OUT")|$(git -C "$WL_CO" rev-parse HEAD 2>/dev/null)"

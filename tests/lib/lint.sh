@@ -11,6 +11,8 @@
 #   STOP      a shared setup or a tests/lib file that calls maker_stop and does not load tests/lib/maker-stop.sh
 #   REFUSALS  a refusal call, as payload/scripts/one-reader-check.sh finds one, in a registered hook's own file
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
+#   IDENTITY  a test giving git an identity outside a case marked as its subject, or a file spelling tests/lib/identity.sh's
+#   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer; `# clock-wait: <why>` passes
 #   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
 #             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
 
@@ -51,17 +53,8 @@ quit_roster() {
     printf '%s\n' tests/lib/release-check.sh tests/lib/name-scan.sh tests/lib/lint.sh; } 2>/dev/null | LC_ALL=C sort )
 }
 
-QUIT_AWK="$LINT_TMP/quit.awk"
-cat > "$QUIT_AWK" <<'QUIT_AWK_EOF'
-# QUITTING READERS. A writer piped into a reader that quits early (grep -q, -l or -m, head, an awk that
-# exits) is sent SIGPIPE once its output outruns the 64 KB pipe buffer; under pipefail the pipeline then
-# reports the writer's 141, and a test of its status reads a present line as absent.
-#
-# Run once per file with -v ALLOW=<allow file> -v ROSTER=<file listing every path swept>, the file's path
-# relative to the root as its one argument. -v REPORT=1 on a run over /dev/null prints the allow file's
-# own faults. Prints
-#   Q<TAB><path>:<line><TAB><the logical line>      a site neither allowed nor excused
-#   A<TAB><allow line number><TAB><what is wrong>   an allow line that is refused
+BLANK_AWK="$LINT_TMP/blank.awk"
+cat > "$BLANK_AWK" <<'BLANK_AWK_EOF'
 function blank(s,   n, i, c, q, o) {  # quoted text becomes underscores, so a quoted ; | && is not read
   n = length(s); q = ""; o = ""
   for (i = 1; i <= n; i++) {
@@ -85,6 +78,19 @@ function strip_comment(s,   b, n, i, c, prev) {
   }
   return s
 }
+BLANK_AWK_EOF
+
+QUIT_AWK="$LINT_TMP/quit.awk"
+cat > "$QUIT_AWK" <<'QUIT_AWK_EOF'
+# QUITTING READERS. A writer piped into a reader that quits early (grep -q, -l or -m, head, an awk that
+# exits) is sent SIGPIPE once its output outruns the 64 KB pipe buffer; under pipefail the pipeline then
+# reports the writer's 141, and a test of its status reads a present line as absent.
+#
+# Run once per file with -v ALLOW=<allow file> -v ROSTER=<file listing every path swept>, the file's path
+# relative to the root as its one argument. -v REPORT=1 on a run over /dev/null prints the allow file's
+# own faults. Prints
+#   Q<TAB><path>:<line><TAB><the logical line>      a site neither allowed nor excused
+#   A<TAB><allow line number><TAB><what is wrong>   an allow line that is refused
 function open_sq(s,   n, i, c, q) {  # does s end inside a single-quoted string
   n = length(s); q = ""
   for (i = 1; i <= n; i++) {
@@ -217,6 +223,63 @@ END {
   }
 }
 QUIT_AWK_EOF
+
+CLOCK_AWK="$LINT_TMP/clock.awk"
+cat > "$CLOCK_AWK" <<'CLOCK_AWK_EOF'
+# CLOCK per file, read twice (the first pass learns the polls), -v F=<path>; `# clock-wait: <reason>` passes a line.
+function pop() { q = substr(q, 1, length(q) - 1) }
+function qend(s,   i, c, t) {  # q, the quotes and $( left open across lines, the innermost last
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1); t = substr(q, length(q))
+    if (t == "'") { if (c == "'") pop() }
+    else if (c == "\\") i++
+    else if (c == "$" && substr(s, i + 1, 1) == "(") { q = q "("; i++ }
+    else if (t == "\"") { if (c == "\"") pop() }
+    else if (c == "'" || c == "\"") q = q c
+    else if (t == "(" && c == ")") pop()
+  }
+}
+function hit(m) { if (pass == 2 && !ex) print "CLOCK " F ":" FNR " " m }
+BEGIN { poll["wait_for"] = poll["wait_ticks"] = 1; PA = "a fixed pause waits on the clock"; TO = "a poll's timeout is its answer" }
+FNR == 1 { pass = NR == FNR ? 1 : 2; d = 0; hd = q = fn = "" }
+hd != "" { t = $0; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == hd) hd = ""; next }
+{
+  if (q == "" && $0 ~ /^[ \t]*#/) next
+  p = substr(q, length(q)) == "'" ? "'" : ""; s = strip_comment(p $0); b = blank(s); qend(substr(s, length(p) + 1))
+  ex = substr(p $0, length(s) + 1) ~ /^#[ \t]*clock-wait:[ \t]*[^ \t]/
+  if (match(b, /<<-?[ \t]*["']?[A-Za-z_][A-Za-z_0-9]*/) && substr(b, RSTART - 1, 1) != "<") {
+    hd = substr(s, RSTART, RLENGTH); gsub(/^<<-?[ \t]*["']?/, "", hd)
+  }
+  if (fn == "" && match(b, /^[ \t]*[A-Za-z_][A-Za-z_0-9]*[ \t]*\(\)[ \t]*\{/)) {
+    fn = substr(b, 1, RLENGTH); gsub(/^[ \t]+|[ \t]*\(\).*/, "", fn); fd = post = arm = 0
+  }
+  gsub(/[;&|(){}!]/, " & ", b); n = split(b, W, /[ \t]+/); cp = 1; lk = " "; fl = fn
+  for (k = 1; k <= n; k++) {
+    w = W[k]
+    if (w == "") continue
+    if (post && w !~ /^[0-9]*>/) lk = lk w " "
+    if ((w == "!" && poll[W[k + 1]]) || (w == "expect_false" && (poll[W[k + 1]] || poll[W[k + 2]]))) hit(TO)
+    if (cp && (w == "while" || w == "until" || w == "for")) {
+      kind = w == "for" ? "f" : "w"; ck = ""
+      for (m = k + 1; m <= n && W[m] !~ /^[;&|(){}]$/; m++) if (W[m] != "" && W[m] != "!" && W[m] !~ /^[0-9]*>/) ck = ck " " W[m]
+    }
+    else if (cp && w == "do") { K[++d] = kind; C[d] = ck }
+    else if (cp && w == "done" && d > 0) { if (K[d] == "w" && poll[fn]) post = 1; d-- }
+    else if (cp && w == "sleep") {
+      for (j = d; j > 0 && K[j] != "w"; j--) ;
+      if (j > 0) { if (fn != "") { poll[fn] = 1; if (C[j] !~ /^ (:|true)$/) FC[fn] = C[j] } }
+      else if (W[k + 1] ~ /^["$]/ || (W[k + 1] ~ /^[0-9.]+s?$/ && W[k + 1] + 0 < 30)) hit(PA)
+    }
+    if (fn != "") { if (w == "{") fd++; else if (w == "}" && --fd <= 0) fn = "" }
+    cp = w ~ /^([;&|(){}!]|do|then|else|if|while|until|exec|command)$/ || (cp && w ~ /^[A-Za-z_][A-Za-z_0-9]*=/)
+  }
+  if (post && FC[fl] != "") {
+    f = index(lk, FC[fl] " "); arm = arm || (f && lk ~ / if /)
+    if ((arm || f) && (lk ~ / (echo|printf) / || lk ~ / [A-Za-z_][A-Za-z_0-9]*=/)) { hit(TO); arm = 0 }
+    if (lk ~ / fi /) arm = 0
+  }
+}
+CLOCK_AWK_EOF
 
 EXIT_VERBS="finding-move known-limits-part landing-report proof-add regression-run release-approval
   release-check release-note reviews-part ruling-ack stop-run task-add"
@@ -509,9 +572,9 @@ lint_quit() {
   LC_ALL=C comm -12 "$LINT_TMP/quit.roster" "$2" > "$LINT_TMP/quit.swept"
   ( cd "$root" || exit 2
     ! lint_changed tests/lib/quitting-readers.allow "$2" \
-      || LC_ALL=C awk -v REPORT=1 -v ALLOW="$allow" -v ROSTER="$LINT_TMP/quit.roster" -f "$QUIT_AWK" /dev/null
+      || LC_ALL=C awk -v REPORT=1 -v ALLOW="$allow" -v ROSTER="$LINT_TMP/quit.roster" -f "$BLANK_AWK" -f "$QUIT_AWK" /dev/null
     while IFS= read -r f; do
-      [ ! -f "$f" ] || LC_ALL=C awk -v ALLOW="$allow" -v ROSTER="$LINT_TMP/quit.roster" -f "$QUIT_AWK" "$f"
+      [ ! -f "$f" ] || LC_ALL=C awk -v ALLOW="$allow" -v ROSTER="$LINT_TMP/quit.roster" -f "$BLANK_AWK" -f "$QUIT_AWK" "$f"
     done < "$LINT_TMP/quit.swept" ) | LC_ALL=C awk -F'\t' '
     $1 == "Q" { print "BP " $2 " " $3 }
     $1 == "A" { print "BP tests/lib/quitting-readers.allow:" $2 " " $3 }'
@@ -554,7 +617,9 @@ lint_stop() {
 lint_refusals() {
   local o="$LINT_TMP/orc" f n=0 out rc all=""
   [ -f "$1/hooks/hooks.json" ] || return 0
-  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts" || return 2
+  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts/lib" || return 2
+  # The check rules the kinds the judged tree declares, so a fragment carries the tree's own table; with none it exits 2.
+  cp "$1/payload/scripts/lib/log.sh" "$o/payload/scripts/lib/log.sh" 2>/dev/null
   ! lint_changed hooks/hooks.json "$2" || all=1
   for f in "$1"/hooks/*.sh; do
     [ -f "$f" ] || continue
@@ -574,7 +639,8 @@ lint_refusals() {
 lint_onehome() {
   local o="$LINT_TMP/onehome" p n=0 out rc
   [ -f "$1/payload/scripts/one-reader-check.sh" ] || return 0
-  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts" || return 2
+  rm -rf "$o"; mkdir -p "$o/hooks" "$o/payload/scripts/lib" || return 2
+  cp "$1/payload/scripts/lib/log.sh" "$o/payload/scripts/lib/log.sh" 2>/dev/null  # the tree's table, as above
   while IFS= read -r p; do
     case "$p" in (hooks/*.sh|payload/scripts/*.sh) ;; (*) continue ;; esac
     [ -f "$1/$p" ] || continue
@@ -626,12 +692,38 @@ lint_comment() {
   )
 }
 
+# A config write can land in the running tree's shared config. A marked case writes through ${VAR:?}.
+# called by a built name: lint_main runs "lint_$c"
+lint_identity() {
+  local p h="${BASH_SOURCE[0]%/*}/identity.sh"
+  [ -f "$h" ] || { echo "lint.sh: no identity at $h" >&2; return 2; }
+  while IFS= read -r p; do
+    case "$p" in (*.md|tests/lib/identity.sh|tests/reader-exam/samples/*) continue ;; esac
+    [ -f "$1/$p" ] || continue
+    LC_ALL=C awk -v F="$p" -v H="$h" '
+      BEGIN { while ((getline l < H) > 0) if (sub(/^BIONIC_TEST_(NAME|EMAIL)=/, "", l)) I[l] }
+      { for (k in I) if (index($0, k)) { print "IDENTITY " F ":" NR " spells the test identity"; next } }
+      F !~ /^tests\/.*\.sh$/ || /^[ \t]*#/ { next }
+      /config( +--[a-z]+)* +user\.(name|email)[ \t]+[^ \t)|;&<>#2]|-c +user\.(name|email)=|GIT_(AUTHOR|COMMITTER)_(NAME|EMAIL)=([^"$]|"[^$])/ \
+        && (!index($0, "# fails-when:") || /config( +--[a-z]+)* +user\./ && !index($0, ":?}")) { print "IDENTITY " F ":" NR " gives git an identity" }' "$1/$p"
+  done < "$2"
+}
+
+# called by a built name: lint_main runs "lint_$c"
+lint_clock() {
+  local p
+  while IFS= read -r p; do
+    case "$p" in (tests/*/*/*) continue ;; (tests/lib/*.sh) ;; (tests/*/*) continue ;; (tests/*.sh) ;; (*) continue ;; esac
+    [ ! -f "$1/$p" ] || ( cd "$1" && LC_ALL=C awk -v F="$p" -f "$BLANK_AWK" -f "$CLOCK_AWK" "$p" "$p" )
+  done < "$2"
+}
+
 lint_main() {  # <root> [<path>...] -> the hits; 0 none · 1 hits · 2 a check could not run
   local root c out hits="" rc=0
   root="$(cd "${1:-}" 2>/dev/null && pwd -P)" || { echo "lint.sh: no root ${1:-<none>}" >&2; return 2; }
   shift
   if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; else cat; fi | awk 'NF' | LC_ALL=C sort -u > "$LINT_TMP/paths"
-  for c in exit quit header setup stop refusals onehome comment; do
+  for c in exit quit header setup stop refusals onehome identity comment clock; do
     out="$("lint_$c" "$root" "$LINT_TMP/paths")" || rc=2
     [ -z "$out" ] || hits="${hits}${out}
 "

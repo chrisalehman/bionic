@@ -10,7 +10,7 @@
 # `.bionic/tmp/owed-<sid>.state`, never read as its run's. One line a round (lib/reader.sh `reader_ask_rounds`), in
 # opening order; events after the first name `round=<n>`; fields `sent=`, `title=`, `prompt=`, `answer=`, `event=`,
 # and `reply=`, which closes the round. A key (`<kind>:<id>`, letters, digits and `:._-`) holds at most one open
-# round, its last; closed rounds stay, as the run's clock. A value's `|`, tab, CR or LF is folded to a space.
+# round, its last; closed rounds stay, as the run's clock.
 #
 # The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
 # CLAUDE_CODE_SESSION_ID; the run OWED_PLAN's, else the session's bound plan. No session or root, or a linked store or
@@ -81,6 +81,7 @@ _owed_key_ok() {  # <key>
 
 # owed_key <key> -> the key the store files it under, by the reader's `ask_key`: `approve:D<n>` is `decide:D<n>`.
 owed_key() {
+  case "${1:-}" in approve:D[0-9]*) ;; *) printf '%s\n' "${1:-}"; return 0 ;; esac
   _OWED_KEY="${1:-}" awk "$_READER_KEY_AWK"'BEGIN { print ask_key(ENVIRON["_OWED_KEY"]) }'
 }
 
@@ -101,7 +102,11 @@ _owed_dir_ok() {
 
 # _owed_lines -> the one list of the store _owed_at set; rc 1 when it cannot be read. A link is not read.
 _owed_lines() {
-  if [ -f "$_OWED_P" ]; then [ ! -L "$_OWED_F" ] && reader_ask_rounds "$_OWED_P"; return; fi
+  if [ -f "$_OWED_P" ]; then
+    [ ! -L "$_OWED_F" ] || return
+    if declare -F _proof_ask >/dev/null 2>&1 && _proof_held_dir; then _proof_ask "$_OWED_P" reader_ask_rounds "$_OWED_P"; else reader_ask_rounds "$_OWED_P"; fi
+    return
+  fi
   [ -f "$_OWED_F" ] && [ ! -L "$_OWED_F" ] || return 0
   reader_ask_rounds - < "$_OWED_F"
 }
@@ -126,8 +131,9 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. An open key is left, so a card rendered twice is one ask,
-# unless it was drawn at another `plan_sum=`; a closed key opens a new round, unsent.
+# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. A key a standing approval covers is approved, not put.
+# An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
+# new round, unsent.
 owed_open() {
   local key="${1:-}" title reply f st r s=-
   _owed_key_ok "$key" || return 1
@@ -136,6 +142,7 @@ owed_open() {
   reply="$(_owed_clean "${3:-}")"
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
+  _owed_covered "$key" && return 0
   st="$(_owed_last "$key")" || return 1
   case "$st" in
     open*) [ -n "${4:-}" ] && [ "$(owed_drawn "$key")" != "$4" ] || return 0
@@ -175,10 +182,11 @@ owed_approved_keep() {
 }
 
 # owed_plan_rows <plan> -> `<id> TAB added|changed|dropped` per `## Tasks` row unlike the approved text's of its id:
-# the plan's in its order, then the dropped in the approved order; rc 1 when no approved text stands.
+# the plan's in its order, then the dropped in the approved order; rc 1 until the plan's approval stands.
 owed_plan_rows() {
   local a
-  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows || return 1
+  a="$(owed_approved "${1:-}")" && bionic_need plan-read.sh plan_read_rows && bionic_need proof.sh proof_approved \
+    && proof_approved "$1" step3 || return 1
   { plan_read_rows "$a" Tasks 2>/dev/null; printf '\034\n'; plan_read_rows "$1" Tasks 2>/dev/null; } | awk -F'\t' '
     $0 == "\034" { now = 1; next }
     { id = ""; for (i = 1; i <= NF; i++) if (index($i, "id=") == 1) id = substr($i, 4) }
@@ -257,6 +265,67 @@ owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
+}
+
+OWED_NEVER_COVERED="the release|approve:release
+a step card|approve:step* approve:plan
+a merge|hold:merge approve:merge
+a push|gate:* approve:push
+a tag|gate:* approve:tag
+a rewrite of history|gate:* approve:rewrite
+the judge's move|approve:judge approve:check-from"
+
+owed_never_covered() {
+  local a g e
+  while IFS='|' read -r a g; do
+    read -ra g <<< "$g"
+    for e in "${g[@]}"; do
+      case "$1" in $e) ;; *) case "$e" in $1) ;; *) continue; esac; esac
+      echo "$a"; return
+    done
+  done <<< "$OWED_NEVER_COVERED"
+  return 1
+}
+
+owed_scope_key() {
+  case "$1" in
+    approval:[A-Za-z0-9*]*) case "${1#*:}" in *[!A-Za-z0-9._*-]*) return 1; esac; echo "approve:${1#*:}" ;;
+    budget:[A-Za-z0-9]*) case "${1#*:}" in *[!A-Za-z0-9._-]*) return 1; esac; echo "$1" ;;
+    *) return 1
+  esac
+}
+
+owed_standing() {
+  local e
+  if bionic_need present.sh present_at && present_at "$1"; then e="$PRESENT_STANDING"; else e=$(reader_events "$1") || return; fi
+  awk -F'|' "$_READER_AWK"'
+    ev() == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
+      if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
+    index($0, "|by=standing.") { U[++m] = $0 }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) { u = ""
+        for (j = 1; j <= m; j++) if (index(U[j], "|by=" o[i] "|")) {
+          k = U[j]; sub(/.*\|key=/, "", k); sub(/\|.*/, "", k); u = u (u == "" ? "" : " ") k "@" substr(U[j], match(U[j], /\|at=/) + 4, 10) }
+        print o[i] "\t" S[o[i]] "\t" u } }' <<< "$e"
+}
+
+_owed_covered() {
+  local n g a w u st
+  case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
+  [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
+  while IFS=$'\t' read -r n g a w u; do
+    g="$(owed_scope_key "$g")" || continue
+    case "$1" in $g) ;; *) continue ;; esac
+    case " $u" in *" ${1#*:}@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=${1#*:}" "by=$n" "said=$w" >/dev/null 2>&1 || return 1 ;; esac
+    st="$(_owed_last "$1")" && case "$st" in open*) _owed_act "$_OWED_F" - "$1" "$(_owed_round "$st")" "reply=$n" ;; esac
+    return 0
+  done <<< "$(owed_standing "$_OWED_P")"
+  return 1
+}
+
+owed_standing_asked() {
+  owed_lines "$2" "$3" | awk -F'|' -v key="approve:standing.$1" "$_READER_AWK"'
+    line_kv("key") == key { st = line_kv("state"); t = line_kv("title") }
+    END { if (st != "open" || split(t, w, " ") != 3) exit 1; print (w[1] == "lift") ? "lifted=1" : "scope=" w[3] }'
 }
 
 # owed_list_plan <plan> <root> -> owed_list's lines for that run, never the caller's session; rc 1 with neither.

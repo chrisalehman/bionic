@@ -241,7 +241,7 @@ run_gate() {  # <gate path> <payload json>
   done
   if kill -0 "$pid" 2>/dev/null; then
     kill -9 "$pid" 2>/dev/null
-    RC=124
+    RC=124 # clock-wait: the bound is the watchdog on a gate that must return, not a wait for an event
   else
     wait "$pid"; RC=$?
   fi
@@ -474,6 +474,15 @@ add_row "$R8C" name=dup agent_id="$AID_A" deliverable=.bionic/docs/record/second
 run_gate "$GATE" "$(stop_payload "$R8C" "$SID" false)"
 expect_eq "8c: an ambiguous name refuses nobody" "pass" "$(lg_verdict)"
 expect_empty "8c: …silently, naming no artifact that may not be its job" "$OUT_STDERR"
+
+R8D="$(make_wave_repo r8d)"
+lg_ref() { add_row "$R8D" name=ref-one deliverable=.bionic/docs/record/never.md duration="1 minute" launched_at="$(iso_ago 600)" "$@"; }
+lg_ref status=launching tool_use_id=toolu_R1; lg_ref status=refused tool_use_id=toolu_R1
+run_gate "$GATE" "$(stop_payload "$R8D" "$SID" false)"
+expect_eq "8d: a dispatch refused at its brief, past its deadline: the turn ends naming and marking nothing" "pass||" \
+  "$(lg_verdict)|$OUT_STDERR|$(swept_lines "$R8D")"
+lg_ref tool_use_id=toolu_R2; run_gate "$GATE" "$(stop_payload "$R8D" "$SID" false)"
+expect_eq "8d: …its redispatch landed unmet is refused and marked" "duty|1" "$(lg_verdict)|$(swept_lines "$R8D" | /usr/bin/grep -c 'name=ref-one')"
 
 section "Section 9: an ACKED row is closed for every reader (epic-16 w2 S3, R2)"
 

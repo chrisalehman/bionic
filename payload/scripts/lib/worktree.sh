@@ -196,7 +196,7 @@ _wt_say() { printf '%s: %s\n' "${WORKTREE_CONTRACT_PROG:-spawn-worktree}" "$*"; 
 _wt_refuse() { _wt_say "REFUSED reason=$*"; return 2; }
 
 # <root> -> `<ref>TAB<path>` per checkout git lists, the main first, the ref `-` when detached; rc 1 when none.
-_wt_checkouts() {  # <root>
+_wt_checkouts() {
   local list line path="" ref="-" n=0
   list="$(git -C "${1:-}" worktree list --porcelain 2>/dev/null)" || return 1
   while IFS= read -r line; do
@@ -458,29 +458,35 @@ _wt_check_judge() {  # <repo dir> <base> <head> -> <path>[,<path>]
   printf '%s\n' "$ch" | LC_ALL=C sort | paste -sd, -
 }
 
+_rb_tags() {
+  git -C "$1" for-each-ref --merged "$2" --format="%(refname:strip=2)|%(objectname)|%(*objectname)|%(ahead-behind:$3)" refs/tags 2>/dev/null && return
+  local t c n
+  git -C "$1" tag --merged "$2" 2>/dev/null | while IFS= read -r t; do
+    c="$(git -C "$1" rev-parse --verify -q "refs/tags/$t^{commit}" 2>/dev/null)" && git -C "$1" merge-base --is-ancestor "$c" "$3" 2>/dev/null \
+      && n="$(git -C "$1" rev-list --count "$c..$3" 2>/dev/null)" && printf '%s|%s||0 %s\n' "$t" "$c" "$n"
+  done
+}
 # release_base <plan> <checkout> <head> — sets RB_BASE, the release range's 40-hex start: the nearest tag reachable
 # from the plan's `integration-branch:` that is a proper ancestor of <head>, else its `base-sha:`, moved to the
 # run's standing judge event (the person's words to `check-from`) when that is a proper ancestor. Sets RB_FROM (from
 # where), RB_IB and RB_BS (for a refusal), RB_RELEASE (the base without the judge) and RB_WORD; 1 when none.
-release_base() {  # <plan> <checkout> <head>
-  local plan="$1" co="$2" head="$3" t tc tn best="" jw
+release_base() {
+  local plan="$1" co="$2" head="$3" t tc pc tn best="" jw
   RB_BASE=""; RB_FROM=""; RB_BS=""; RB_IB=""; RB_RELEASE=""; RB_WORD=""
   bionic_need run.sh _run_lines
   bionic_need plan.sh plan_integration_branch && bionic_need proof.sh proof_plan_base || return 1
   jw="$(bionic_need reader.sh reader_log_in && reader_main "$plan" judge 2>/dev/null)" || jw=""
   RB_IB="$(plan_integration_branch "$plan")"
   if [ -n "$RB_IB" ]; then
-    while IFS= read -r t; do
-      [ -n "$t" ] || continue
-      tc="$(git -C "$co" rev-parse --verify -q "refs/tags/$t^{commit}" 2>/dev/null)" || continue
-      [ "$tc" != "$head" ] || continue
-      git -C "$co" merge-base --is-ancestor "$tc" "$head" 2>/dev/null || continue
-      tn="$(git -C "$co" rev-list --count "$tc..$head" 2>/dev/null)" || continue
+    while IFS='|' read -r t tc pc tn; do
+      tc="${pc:-$tc}"
+      [ -n "$t" ] && [ "$tc" != "$head" ] && [ "${tn%% *}" = 0 ] || continue
+      tn="${tn#* }"
       if [ -z "$best" ] || [ "$tn" -lt "$best" ]; then
         best="$tn"; RB_BASE="$tc"; RB_FROM="tag $t on $RB_IB"
       fi
     done <<RB_TAGS
-$(git -C "$co" tag --merged "refs/heads/$RB_IB" 2>/dev/null)
+$(_rb_tags "$co" "refs/heads/$RB_IB" "$head")
 RB_TAGS
   fi
   if [ -z "$RB_BASE" ]; then
@@ -547,9 +553,9 @@ worktree_check_run() {  # <root> <plan> <judge> <base> <head> [<tree>] [<branch>
   return 0
 }
 
-# The door's run of the check over <base>..<head>: 0 none declared, or passed and left <writer tree> as found;
-# 2 having refused, nothing merged.
-_wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <onto> [<row>] -> 0 | 2
+# The door's run of the check over <base>..<head>: 0 none declared, or passed and left <writer tree> as found; 2
+# refused, nothing merged, each `overrun: … · past` line an ask.
+_wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <onto> [<row>]
   local root="$1" plan="$2" onto_head="$3" head="$4" wt_abs="$5" branch="$6" onto="$7" rc left said judged
   worktree_check_run "$root" "$plan" "" "$onto_head" "$head" "$wt_abs"; rc=$?
   case "$rc" in
@@ -559,6 +565,7 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
   left="$WT_CHECK_LEFT"; judged="judged-by=${WT_CHECK_JUDGE:0:12}"
   if [ "$WT_CHECK_RC" -ne 0 ]; then
     [ -z "$WT_CHECK_OUT" ] || printf '%s\n' "$WT_CHECK_OUT" >&2
+    _wt_overruns "$root" "$plan" "${8:-}" past
     _wt_refuse "check-failed why=release-check rc=${WT_CHECK_RC} branch=${branch} base=${onto_head} head=${head}${left:+ ${left}} ${judged} — the project's declared release-check (${WT_CHECK_CMD}), run as the judge ${WT_CHECK_JUDGE:0:12} holds it (${WT_CHECK_FROM}), fails over this landing's range${left:+ and left changes, named before judged-by}; fix what it names on ${branch}${left:+, put back what it changed}, re-run its suites, land again"; return 2
   fi
   if [ -n "$left" ]; then
@@ -571,9 +578,23 @@ _wt_release_check() {  # <root> <plan> <base> <head> <writer tree> <branch> <ont
   fi
   return 0
 }
+worktree_overrun_event() {  # <root> <plan> <budget> <n> <amount> <row>
+  local rec
+  rec="$(_wt_proofs_path "$1" "$2")" && _wt_log_put "$rec" overrun "budget=$3" "n=$4" "amount=$5" "row=${6:--}"
+}
+_wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
+  local b n a r
+  printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
+    | while read -r b n a r; do
+      if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
+      elif bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open "budget:$b" "budget: $b" \
+        "$b $n/$a at the landing of ${3:-a row}, past its rule of $r over: nothing landed, and the person rules" >/dev/null 2>&1; fi
+    done
+  return 0
+}
 
 # <root> <plan> -> the run's log in the project's docs root (slug: lib/proof.sh `proof_plan_slug`).
-_wt_proofs_path() {  # <root> <plan> -> the record's path, the run's log
+_wt_proofs_path() {
   local slug
   bionic_need proof.sh proof_plan_slug && bionic_need reader.sh reader_log_in && slug="$(proof_plan_slug "${2:-}")" || return 1
   printf '%s' "$(reader_log_in "$(docs_root "$1")/record/$slug")"
@@ -639,7 +660,7 @@ _wt_proofs_cut() {  # <record path> -> 0 cut, 1 not
   return 1
 }
 
-# <record or log path> <type> <key=value>... -> through lib/log.sh `log_append`. RUN_LOG is never exported.
+# Through lib/log.sh `log_append`; RUN_LOG is never exported.
 _wt_log_put() {  # <record or log path> <event type> <key=value>... -> 0 appended, 1 not (proofs=unwritten)
   local log
   _WT_PROOFS_SAW=""

@@ -23,6 +23,7 @@ set -uo pipefail
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 DETECT_SH="${REPO}/payload/scripts/lib/detect.sh"
+WAIT_LIB="$(cd "$(dirname "$0")" && pwd)/lib/wait.sh"
 FIX_DIR="${REPO}/tests/fixtures"
 FIX_HEALTHY="${FIX_DIR}/plugin-list-healthy.txt"
 FIX_BROKEN="${FIX_DIR}/plugin-list-dep-broken.txt"
@@ -429,23 +430,29 @@ cat > "$TMP/t22-nogroup.sh" <<'T22NG'
 # on a stderr this driver discards and then walks straight past — the arm would then
 # measure a 40-second `wait` and read as a pass. Say so instead, and let both arms fail.
 command -v _detect_bound_kill >/dev/null 2>&1 || { echo "kill_helper=missing"; exit 3; }
-gcfile="$2"; kidscript="$3"; rm -f "$gcfile"
+gcfile="$2"; kidscript="$3"; waitlib="$4"; rm -f "$gcfile"
+. "$waitlib"
+gone() { ! kill -0 "$1" 2>/dev/null; }
 sh "$kidscript" "$gcfile" </dev/null >/dev/null 2>&1 &
 kid=$!
-sleep 1
+# The grandchild's pid is written once the kid has started it: wait for that, not for a second to pass.
+wait_for 10 [ -s "$gcfile" ]
 kid_pgid="$(ps -o pgid= -p "$kid" 2>/dev/null | tr -d ' ')"
 gc="$(cat "$gcfile" 2>/dev/null)"
 leader=no; [ "$kid_pgid" = "$kid" ] && leader=yes
 _detect_bound_kill "$kid"
 wait "$kid" 2>/dev/null
-sleep 1
+# The look is taken once the grandchild is gone, or the ceiling passes with it still there.
+[ -z "$gc" ] || wait_for 10 gone "$gc"
 alive=no
 if [ -n "$gc" ] && kill -0 "$gc" 2>/dev/null; then alive=yes; kill -TERM "$gc" 2>/dev/null; fi
 echo "kid=$kid kid_pgid=$kid_pgid leader=$leader grandchild=$gc grandchild_alive=$alive"
 T22NG
 
 T22_NG="$(PATH="$T22_BIN:$PATH" bash "$TMP/t22-nogroup.sh" \
-  "$DETECT_SH" "$TMP/t22-gc" "$TMP/t22-kid.sh" 2>/dev/null)"
+  "$DETECT_SH" "$TMP/t22-gc" "$TMP/t22-kid.sh" "$WAIT_LIB" 2>/dev/null)"
+expect_match "the stand-in started a grandchild to look at: its pid is recorded, so the reap below is not an empty read" \
+  "*grandchild=[0-9]* grandchild_alive=*" "$T22_NG"
 expect_match "the stand-in really is the no-group state: the job does not lead a group of its own" \
   "*leader=no*" "$T22_NG"
 expect_match "…and the bound reaps its grandchild there anyway, where the group signal alone reached nothing" \
@@ -455,20 +462,24 @@ echo "      (no-group arm: $T22_NG)"
 cat > "$TMP/t22-timeout.sh" <<'T22TO'
 #!/bin/bash
 . "$1" >/dev/null 2>&1 || { echo "source-failed"; exit 2; }
-gcfile="$2"; kidscript="$3"; rm -f "$gcfile"
+gcfile="$2"; kidscript="$3"; waitlib="$4"; rm -f "$gcfile"
+. "$waitlib"
+gone() { ! kill -0 "$1" 2>/dev/null; }
 start="$(date +%s)"
 detect_bounded 2 sh "$kidscript" "$gcfile" >/dev/null 2>/dev/null
 rc=$?
 elapsed=$(( $(date +%s) - start ))
 gc="$(cat "$gcfile" 2>/dev/null)"
-sleep 1
+[ -z "$gc" ] || wait_for 10 gone "$gc"
 alive=no
 if [ -n "$gc" ] && kill -0 "$gc" 2>/dev/null; then alive=yes; kill -TERM "$gc" 2>/dev/null; fi
 echo "rc=$rc elapsed=${elapsed}s grandchild=$gc grandchild_alive=$alive"
 T22TO
 
 T22_TO="$(PATH="$T22_BIN:$PATH" bash "$TMP/t22-timeout.sh" \
-  "$DETECT_SH" "$TMP/t22-gc2" "$TMP/t22-kid.sh" 2>/dev/null)"
+  "$DETECT_SH" "$TMP/t22-gc2" "$TMP/t22-kid.sh" "$WAIT_LIB" 2>/dev/null)"
+expect_match "the probe started a grandchild to look at: its pid is recorded, so the reap below is not an empty read" \
+  "*grandchild=[0-9]* grandchild_alive=*" "$T22_TO"
 expect_match "a probe that outruns its bound is cut off, and says so with 124" "*rc=124*" "$T22_TO"
 expect_true "…inside the bound rather than at the probe's own pace" \
   bash -c 'case "$1" in *elapsed=[0-9]s*) exit 0 ;; *) exit 1 ;; esac' _ "$T22_TO"

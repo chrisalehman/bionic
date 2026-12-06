@@ -242,7 +242,7 @@ _lr_plan() {  # <plan or landing record> -> the plan; a record is its plan's whe
   return 1
 }
 # A plan the reader cannot join to a record has no log, and so no line.
-_lr_lines() { ! reader_log "$1" >/dev/null 2>&1 || reader_events "$1"; }
+_lr_lines() { local l; l="$(reader_log "$1" 2>/dev/null)" || return 0; bionic_need line.sh line_lines && line_lines "$l"; }
 _lr_events() {  # <plan> [instant] -> the run's lines as the reader reads them, those written after <instant> left out
   local l
   _lr_reader || return 0
@@ -591,14 +591,27 @@ record_row_land() {
 # The landing record gains `ev=integrate|row=<row>|part=reviews|commit=<c>|branch=<b>|tree=<t>`. Nothing to render, or
 # the part already listed: exit 0. The branch leaves the machine only by the person's push.
 #
-# part_target <plan> <root> sets PT_TREE (the checkout taking the commit), PT_BRANCH and PT_HEAD: the checkout's own
-# branch when it is on one, so a row's tree carries the part by its landing; else (no branch, or a protected one) the
-# working branch, in the checkout holding it, else by the ref alone in <root>. PT_HEAD empty, PT_SAID saying why, when
-# there is no commit to read.
+# part_target <plan> <root> [<row>] sets PT_TREE, PT_BRANCH and PT_HEAD: a doc or integrate row active with a tree takes
+# the part on its own branch, so its entry lands with it; else the checkout's own branch when it is on one; else (none,
+# or a protected one) the working branch, in the checkout holding it, else by the ref alone in <root>. PT_SAID says why
+# PT_HEAD is empty.
 PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
+part_target_row() {
+  local rec="$1" root="$2" kind status wt br co
+  kind="$(units_field "$rec" kind)"; status="$(units_field "$rec" status)"; wt="$(units_field "$rec" worktree)"
+  case "$kind" in doc|integrate) ;; *) return 1 ;; esac
+  [ "$status" = active ] || return 1
+  case "$wt" in "") return 1 ;; /*) ;; *) wt="$root/$wt" ;; esac
+  br="$(git -C "$wt" symbolic-ref --short -q HEAD 2>/dev/null)" || return 1
+  [ -n "$br" ] && { _wt_branch_protected "$br"; [ $? -eq 1 ]; } || return 1
+  co="$(worktree_checkout_of "$root" "$br")" || return 1
+  PT_HEAD="$(git -C "$root" rev-parse --verify -q "refs/heads/$br" 2>/dev/null)" || return 1
+  PT_TREE="$co"; PT_BRANCH="$br"
+}
 part_target() {
-  local plan="$1" root="$2" top br wb co
+  local plan="$1" root="$2" rec="${3:-}" top br wb co
   PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; PT_SAID=""
+  if [ -n "$rec" ]; then part_target_row "$rec" "$root" && return 0; PT_TREE=""; PT_BRANCH=""; PT_HEAD=""; fi
   wb="$(plan_working_branch "$plan")"
   top="$(git -C "$PWD" rev-parse --show-toplevel 2>/dev/null)" && top="$(cd "$top" 2>/dev/null && pwd -P)" || top=""
   br=""; [ -z "$top" ] || br="$(git -C "$top" symbolic-ref --short -q HEAD 2>/dev/null)" || br=""
@@ -691,12 +704,12 @@ poker_verb_reviews_part() {
 
 # publish pushes the bound run's working branch to `origin`, opens its pull request against the integration branch
 # with gh, and records `part=pr url= branch= commit= base= by=publish` in the run's log (`reader <plan> pr`).
-# The consent is the release approval at the working head (`proof_approved_head`, `cur8_release_holds`), the only
-# check its push meets: refused, exit 1, nothing pushed. `pr_title` and `pr_body` make it; a refused summary exits 2
+# The consent is the release approval at the working head: refused, exit 1, nothing pushed. A refused summary exits 2
 # before the push. A request the log holds at this head, branch and base exits 0; at a new head the branch is pushed
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
+# Its host calls are publish_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -705,6 +718,39 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   proof_owed open "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
+}
+PUB_TOKEN=""
+publish_gh() {
+  if [ -n "$PUB_TOKEN" ]; then GH_TOKEN="$PUB_TOKEN" GH_PROMPT_DISABLED=1 gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi
+}
+publish_push() {
+  (
+    if [ -n "$PUB_TOKEN" ]; then
+      n="${GIT_CONFIG_COUNT:-0}"
+      export BIONIC_PUSH_TOKEN="$PUB_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
+        "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" GIT_CONFIG_COUNT="$((n + 2))" \
+        "GIT_CONFIG_VALUE_$((n + 1))=!f() { if [ \"\$1\" = get ]; then printf 'username=x-access-token\\npassword=%s\\n' \"\$BIONIC_PUSH_TOKEN\"; fi; }; f"
+    fi
+    GIT_TERMINAL_PROMPT=0 git -C "$PV_REPO" push --quiet origin "$1:refs/heads/$2" 2>&1 >/dev/null
+  )
+}
+publish_account() {
+  local acct url ef err
+  acct="$(config_value "$PV_REPO" host-account "" 2>/dev/null)"
+  [ -n "$acct" ] || return 0
+  url="$(git -C "$PV_REPO" remote get-url --push origin 2>/dev/null)"
+  case "$url" in
+    https://github.com/*|https://*@github.com/*) ;;
+    *) die "REFUSED — the project names host-account: $acct, and origin's push address ${url:-(none)} is not https://github.com/, so a push as $acct cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+       exit 2 ;;
+  esac
+  ef="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || ef=/dev/null
+  PUB_TOKEN="$(GH_TOKEN="" GITHUB_TOKEN="" publish_gh auth token --user "$acct" 2> "$ef" < /dev/null)" || PUB_TOKEN=""
+  err="$(cat "$ef" 2>/dev/null)"; [ "$ef" = /dev/null ] || rm -f "$ef"
+  if [ -z "$PUB_TOKEN" ]; then
+    die "REFUSED — the project names host-account: $acct, and gh gave no token for it: ${err:-no cause given}. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
 }
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
@@ -760,19 +806,24 @@ poker_verb_publish() {
     say "publish — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened."
     exit 0
   fi
-  if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")")"; then
+  if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
     die "REFUSED — $body. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
   git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
     || publish_failed "$wb" "$head" "no remote named origin in $PV_REPO" "add the project's remote as origin"
-  err="$(GIT_TERMINAL_PROMPT=0 git -C "$PV_REPO" push --quiet origin "$head:refs/heads/$wb" 2>&1 >/dev/null)" \
+  publish_account
+  err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
+  if [ -z "$pr_url" ]; then
+    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
+  fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && GH_PROMPT_DISABLED=1 gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && publish_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"
@@ -796,7 +847,8 @@ poker_verb_publish() {
 
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
-#   Testing           the newest whole regression's suites green of those it ran, and the Test design's criteria
+#   Testing           the whole regression that stands for the head (`proof_stands`: its landings since, its suites
+#                     green of those it ran), or none, and the Test design's criteria
 #                     discharged of all (`reader_cells`)
 #   Review            each question's newest review proof or waiver
 #   Known limits      each open deferral's stated sentence (`known_limits_part`)
@@ -805,18 +857,28 @@ poker_verb_publish() {
 # section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
 # the plan's first heading with its run's name and any such prefix taken off.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
-pr_facts() {  # <plan> <docs root> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd cells rv kl slug adr rc t c
+pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
+  local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
   vd="$(reader_q_verdicts "$plan" regression)" && rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
   cells="$(reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
   [ "$?" -ne 2 ] || return 2
-  t="$(printf '%s\n' "$vd" | awk -F'|' "$_READER_AWK"'
-    { c = line_kv("commit"); if (c == "") next; if (c != h) { h = c; n = 0; split("", w) } s = line_kv("suite"); if (!(s in w)) n++; w[s] = line_kv("result") }
-    END { if (h == "") { print "- No whole regression is recorded."; exit } g = 0; for (s in w) if (w[s] == "green") g++
-          printf "- The whole regression at `%s`: %d of %d suites green.\n", substr(h, 1, 12), g, n }')"
+  st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
+  IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
+$st
+PR_STANDS
+  case "$sst" in
+    covered|red)
+      t="$(printf '%s\n' "$vd" | awk -F'|' -v f="$sf" -v st="$sst" -v k="$sn" "$_READER_AWK"'
+        line_kv("commit") == f { s = line_kv("suite"); if (!(s in w)) n++; w[s] = line_kv("result") }
+        END { for (s in w) if (w[s] == "green") g++
+              printf "- The whole regression at `%s`%s: ", substr(f, 1, 12), (k > 0 ? ", " k (k == 1 ? " landing" : " landings") " since" : "")
+              if (n) printf "%d of %d suites green.\n", g, n
+              else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
+    *) t="- No whole regression is recorded for this head." ;;
+  esac
   [ -z "$cells" ] || t="$t"$'\n'"$(printf '%s\n' "$cells" | awk -F'\037' '{ n++; if ($2 == "discharged") d++ } END { printf "- %d of %d criteria discharged.", d, n }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
@@ -826,11 +888,11 @@ pr_facts() {  # <plan> <docs root> -> the four fact sections; rc 2, nothing prin
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="- None deferred."
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
 }
-# pr_body <plan> <docs root> -> the request's body: the summary's three written sections in their order, then the
+# pr_body <plan> <docs root> <tree> -> the request's body: the summary's three written sections in their order, then the
 # facts; rc 1, printing only the fault, when the summary is refused or the facts cannot be read
 pr_body() {
   local sum facts out c
-  sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2")" \
+  sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2" "$3")" \
     || { printf "the run's facts could not be read"; return 1; }
   [ -f "$sum" ] || { printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"; return 1; }
   out="$(awk -v parts="$PR_WRITTEN" '
@@ -856,7 +918,7 @@ pr_title() {  # <plan> <project root> -> `<project> <release>: <the plan's title
 poker_verb_pr_facts() {
   local out
   plan_verb_open pr-facts
-  if ! out="$(pr_facts "$PV_PLAN" "$(docs_root "$PV_REPO")")"; then
+  if ! out="$(pr_facts "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
     die "REFUSED — the run's facts, or the reader (lib/reader.sh) that reads them, could not be had from $BIONIC_LIB; nothing was printed. Run again: bash $HOOK_DIR/session-poker.sh pr-facts"
     exit 2
   fi
@@ -944,7 +1006,7 @@ poker_verb_known_limits_part() {
     say "known-limits-part — nothing to render: the plan names no release:."
     exit 0
   fi
-  part_target "$PV_PLAN" "$PV_REPO"; head="$PT_HEAD"
+  part_target "$PV_PLAN" "$PV_REPO" "$row"; head="$PT_HEAD"
   if [ -z "$head" ]; then
     die "REFUSED — $PT_SAID; nothing was rendered."
     exit 2

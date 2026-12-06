@@ -116,7 +116,7 @@ cur8_approved_head() {
 # branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; otherwise refuses `current <step>`,
 # exit 1, printing each owed line that does not hold. At 8 every matrix row must be ruled, and a plan that integrates
 # (`units_release_asked`) also needs the release approval to hold at that head.
-# It judges on the run's log, never the kept facts the tick reads (`_PROOF_FRESH`).
+# It judges on the present beside the log's sealed copy (`_PROOF_FRESH`).
 cur7_judge() {
   local step="$1" wb out rc err _PROOF_FRESH=1
   if ! bionic_need proof.sh facts_state; then
@@ -142,9 +142,10 @@ cur7_judge() {
     die "REFUSED — current: 8 is admitted only when every matrix row is ruled, and the matrix check (walls.sh matrix_unruled) cannot be loaded from $BIONIC_LIB or the run's facts could not be read; the plan is unchanged."
     exit 2
   fi
-  # Who is awaited changes the line's words only, never the verdict.
+  # A row awaiting its person is unruled at any rigor: the commit gate asks its confirmation from 8.
   PV_AWAIT8=""
-  [ -z "$unruled" ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
+  [ "$step" != 8 ] || PV_AWAIT8="$(cur8_unruled awaiting 2>/dev/null)" || PV_AWAIT8=""
+  unruled="$(printf '%s\n%s\n' "$unruled" "$PV_AWAIT8" | awk 'NF && !s[$0]++')"
   out="$(facts_state "$PV_PLAN" "$PV_HEAD8" 2>"$PV_NEW.judge")"; rc=$?
   err="$(cat "$PV_NEW.judge" 2>/dev/null)"; rm -f "$PV_NEW.judge"
   # Under `--check` the ledger functions do nothing, so the check prints the advance's words and writes no ledger.
@@ -242,6 +243,7 @@ advance_judge() {
         die "REFUSED — step 9 is close-out's to take, with its delivery (bash <plugin-root>/scripts/close-out.sh); nothing was appended."
         exit 1 ;;
     esac
+    ! declare -F git_hold >/dev/null 2>&1 || git_hold "$(_bionic_root_abs "$PWD")" || :
     plan_verb_open current
     if [ -n "${PV_CUR_UNREAD:-}" ]; then
       die "REFUSED — the step of $PV_PLAN could not be read (the run's facts did not fold), so the advance is judged from no step; nothing was appended. run again: session-poker.sh current $PV_KEY, once the fold's own line above is mended."

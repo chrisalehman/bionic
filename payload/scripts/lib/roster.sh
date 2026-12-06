@@ -453,9 +453,10 @@ roster_sessions_with_name() {  # <state dir> <name> -> "<session-id>|<status>" p
 roster_path() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$2"; }   # <project root> <session id>
 
 # One `dispatch` event in the log of the run whose `<record>/briefs/<name>.md` the launch was given; nothing for a
-# launch with no row or brief. `cancel` takes back a launch the wall refused after recording it.
+# launch with no row or brief. `cancel` takes back a launch the wall refused after recording it. It keeps the
+# questions, deliverable and files past the roster.
 roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
-  local r="$1" row brief name abs
+  local r="$1" row brief name abs q d f
   line_field_v row "$r" row; line_field_v brief "$r" brief; line_field_v name "$r" name
   [ -n "$row" ] && [ -n "$brief" ] && [ -n "$name" ] || return 0
   case "$brief" in /*) abs="$brief" ;; *) abs="$BIONIC_ROOT/$brief" ;; esac
@@ -474,9 +475,11 @@ roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
     if [ -f "$plan" ] && . "$_RULING_LIB_DIR/plan-read.sh" >/dev/null 2>&1; then
       crit="$(plan_read_criterion_sums "$plan" | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "," : ""), $1, $2 }')"
     fi
+    q="$(line_field "$r" questions)"; d="$(line_field "$r" deliverable)"; f="$(line_field "$r" files)"
     log_append dispatch "row=$row" "name=$name" \
       "role=$(line_field "$r" subagent_type)" "session=$BIONIC_SID" "tool_use_id=$(line_field "$r" tool_use_id)" \
-      "brief=$brief" "sum=$(line_field "$r" brief_sum)" ${crit:+"criteria=$crit"} ) >/dev/null 2>&1
+      "brief=$brief" "sum=$(line_field "$r" brief_sum)" ${crit:+"criteria=$crit"} \
+      ${q:+"questions=$q"} ${d:+"deliverable=$d"} ${f:+"files=$f"} ) >/dev/null 2>&1
   return 0
 }
 

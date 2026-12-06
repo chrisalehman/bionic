@@ -78,6 +78,65 @@ expect_eq "(o2) outside the reader's files, its field reader's among them, the g
   "$( (cd "$OD/t" && /usr/bin/grep -rnE 'function [a-z_]+\(k, *i\)|"ev=|-v [a-z]+="(row|commit|suite|head|log|cause)=|\$[0-9]+ *[!=]= *"line/v1"|substr\(\$2, *4\)|\|ev=\(|index\(\$0, *"line/v1\|"\)|substr\(\$0, *1, *8\) *== *"line/v1\|"' hooks payload) \
      | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1 | uniq -c | awk -v r=" $(sed -n 's/^READER_FILES="\(.*\)"$/\1/p' payload/scripts/one-reader-check.sh) " '!index(r, " " $2 " ") { print $2 ":" $1 }' | LC_ALL=C sort | paste -sd' ' -)"
 
+section "§KINDS: the one-reader check rules the log kinds the judged tree declares, read as text and never run"
+# The judge is this tree's checker, whose own lib/log.sh lacks the kind `probe`. Each judged tree is a hooks/probe.sh
+# beside this tree's lib/log.sh with its LOG_TYPES lines edited by one sed program.
+# fails-when: the check takes its kinds from the lib/log.sh beside the checker (k1, k2b), rules a kind no table
+# declares (k2), sources the judged tree's lib/log.sh (k5), or reads a LOG_TYPES line outside its grammar (k3, k4).
+KD="$WORLD_ROOT/kinds"; ORK="$REPO/payload/scripts/one-reader-check.sh"
+kd_tree() {  # <name> <sed program for lib/log.sh> <hook line>... -> the judged tree's path
+  local t="$KD/$1" p="$2"; shift 2
+  mkdir -p "$t/hooks" "$t/payload/scripts/lib"
+  sed "$p" "$REPO/payload/scripts/lib/log.sh" > "$t/payload/scripts/lib/log.sh"; printf '%s\n' "$@" > "$t/hooks/probe.sh"
+  printf '%s' "$t"
+}
+kd_run() { KD_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; KD_RC=$?; KD_ERR="$(cat "$1.err")"; }
+kd_line() { printf '%s\n' "$KD_OUT" | /usr/bin/grep -E "^$1"$'\t' | head -1; }
+KD_ADD='/^LOG_TYPES=.* "$/s/ "$/ probe "/'
+expect_eq "(k0-pre) the judge's own lib/log.sh declares no probe, and the edit declares it in the judged tree" "0 1" \
+  "$(/usr/bin/grep -c ' probe ' "$REPO/payload/scripts/lib/log.sh") $(sed "$KD_ADD" "$REPO/payload/scripts/lib/log.sh" | /usr/bin/grep -c '^LOG_TYPES=.* probe "$')"
+K1="$(kd_tree k1 "$KD_ADD" 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K1"
+expect_eq "(k1) a tree declaring probe and writing it passes a judge whose own table lacks it (exit 0, unruled=0)" "0 unruled=0" \
+  "$KD_RC $(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^unruled=')"
+expect_eq "(k1) …its writer seen, of probe" "$(printf 'writer\tprobe\thooks/probe.sh:2 probe_note')" "$(kd_line writer)"
+K2="$(kd_tree k2 's/^//' 'probe_note() {' '  log_append undeclared what=x' '}')"; kd_run "$K2"
+expect_eq "(k2) a kind declared nowhere is refused (exit 1), named" "1|$(printf 'unruled\thooks/probe.sh:2\tundeclared')" "$KD_RC|$(kd_line unruled)"
+expect_contains "(k2) …on stderr by its site" "one-reader-check: refused — unruled hooks/probe.sh:2" "$KD_ERR"
+K2B="$(kd_tree k2b 's/^LOG_TYPES=" ready /LOG_TYPES=" /' 'probe_note() {' '  log_append ready what=x' '}')"; kd_run "$K2B"
+expect_eq "(k2b) a kind the judge declares and the judged tree's table dropped is refused, named" "1|$(printf 'unruled\thooks/probe.sh:2\tready')" \
+  "$KD_RC|$(kd_line unruled)"
+K3="$(kd_tree k3 '/^LOG_TYPES="\${LOG_TYPES}/s/.*/LOG_TYPES="$(cat x)"/' 'probe_note() {' '  log_append probe what=x' '}')"; kd_run "$K3"
+expect_eq "(k3-pre) the judged table holds the planted line" "1" "$(/usr/bin/grep -cxF 'LOG_TYPES="$(cat x)"' "$K3/payload/scripts/lib/log.sh")"
+expect_eq "(k3) a LOG_TYPES line outside the grammar refuses the judgment: exit 2, one stderr line naming the file, no counts" \
+  "2|1|yes|" "$KD_RC|$(printf '%s\n' "$KD_ERR" | wc -l | tr -d ' ')|$(case "$KD_ERR" in (*"$K3/payload/scripts/lib/log.sh"*) echo yes ;; esac)|$KD_OUT"
+KD_RCS=""
+for KD_P in '/^LOG_TYPES=.* "$/s/ "$/ Probe "/' '/^LOG_TYPES=.* "$/s/ "$/ probe2 "/' 's/^LOG_TYPES="\${LOG_TYPES}/LOG_TYPES+="/' \
+  's/^LOG_TYPES=/  LOG_TYPES=/' '/^LOG_TYPES=.* "$/s/ "$/ " # kinds/' '/^LOG_TYPES=/d' '$a\
+read -r LOG_TYPES < x'; do
+  kd_run "$(kd_tree k4 "$KD_P" 'probe_note() {' '  log_append probe what=x' '}')"; KD_RCS="$KD_RCS $KD_RC"
+done
+expect_eq "(k4) each grammar breach is exit 2: a capital, a digit, +=, an indent, a trailing comment, no line, a read" \
+  " 2 2 2 2 2 2 2" "$KD_RCS"
+K5="$(kd_tree k5 "1a\\
+: > \"$KD/k5.ran\"" 'probe_note() {' '  log_append probe what=x' '}')"
+bash "$K5/payload/scripts/lib/log.sh" >/dev/null 2>&1
+expect_true "(k5-pre) the judged lib/log.sh, run, writes its mark" test -e "$KD/k5.ran"
+rm -f "$KD/k5.ran"; kd_run "$K5"
+expect_eq "(k5) the check reads it and runs none of it: exit 1 (probe unruled), no mark" "1 no" "$KD_RC $([ -e "$KD/k5.ran" ] && echo yes || echo no)"
+K6="$(kd_tree k6 's/^//' 'probe_say() {' '  log_append "$1" what=x' '}' 'probe_call() {' '  probe_say indirect' '}')"; kd_run "$K6"
+expect_eq "(k6) a kind declared nowhere, written through a pass-through, is refused, named at the call" \
+  "1|$(printf 'unruled\thooks/probe.sh:5\tindirect')" "$KD_RC|$(kd_line unruled)"
+# fails-when: a file outside the reader's opens the run's log itself (a cat, a redirect, an awk or a cksum of it) and
+# the check passes it; or a file that asks the reader for the same lines is refused.
+K7="$(kd_tree k7 's/^//' 'probe_cat() {' '  local log' '  log="$(reader_log "$1")" || return' '  cat "$log"' '}' \
+  'probe_sum() { cksum "$LOG_READ"; }' 'probe_in() { local l; l="$(reader_log_in "$1")"; while read -r x; do :; done < "$l"; }' \
+  'probe_awk() { local rec; rec="$(line_record "$1")"; awk -F"|" "{ n++ }" "$rec"; }')"; kd_run "$K7"
+expect_eq "(k7) a planted file that cats the run's log, sums it, reads it by redirect and by awk is refused (exit 1), each site a parse" \
+  "1|$(printf 'parser\thooks/probe.sh\tsites=4 first=4')|parsers=1" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
+expect_contains "(k7) …on stderr by its first site" "one-reader-check: refused — parser hooks/probe.sh:4" "$KD_ERR"
+K8="$(kd_tree k8 's/^//' 'probe_ask() {' '  local log' '  log="$(reader_log "$1")" || return' '  [ -f "$log" ] || return' '  log="$(reader_events "$1")" || return' '  printf "%s\\n" "$log"' '}')"; kd_run "$K8"
+expect_eq "(k8) the same lines asked of the reader pass: exit 0, no parser" "0||parsers=0" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
+
 section "§TREES: landing trees are the tool's, detached, held by a live process, reused"
 RT="$(ll_world)"
 LT1="$(landing_tree_take "$RT")"
@@ -166,7 +225,7 @@ expect_eq "(g1) asked before the first start and again as n1 ended, it starts ex
 touch "$LL_SIG"/g-n[1-7].go
 ll_wait_file "$WORLD_ROOT/g.out.rc" 600 || ll_kill_bg "$G_BG"; KG="$(ll_last_cand "$RG" T1)"
 expect_eq "(g2) the row lands on its seven suites: exit 0, the branch at its candidate" "0 $KG" "$(cat "$WORLD_ROOT/g.out.rc" 2>/dev/null) $(ll_head "$RG")"
-expect_false "(g3) x, which no brief names, never ran, though the project declares it its floor" wait_for 2 grep -q '^start x$' "$LL_SIG/g.log"
+expect_false "(g3) x, which no brief names, never ran, though the project declares it its floor (read once the landing has ended)" grep -q '^start x$' "$LL_SIG/g.log"
 ( cd "$RG" && bash tests/x.test.sh >/dev/null )
 expect_true "(g3) …while x run by hand logs its start (the control)" grep -q '^start x$' "$LL_SIG/g.log"
 ( unset LINE_WIDTH; _line_verdict_put "$(ll_plan "$RG")" T9 "$KG" z.test.sh absent - >/dev/null )
@@ -177,13 +236,13 @@ world_machine 8 8192 40 0.5
 section "§HOLDER: the landing runner asks the gate in its own shell, so the run's baseline holds what that shell had reaped"
 # gate_ask writes cpu0= from `times` in the shell that runs it and gate_end subtracts it from the same shell's count, so an
 # ask inside `$( )` baselines only the subshell's children: what the runner reaped before (a planted burn here) and the
-# subshell's own scans are charged to the run. Another process holds the gate until the runner's request is filed.
+# subshell's own scans are charged to the run. Another process holds the gate until the runner has printed that it waits.
 HD="$WORLD_ROOT/holder"; mkdir -p "$HD"
 (
   export BIONIC_GATE_DIR="$HD/gate" BIONIC_GATE_POLL=0.3; bionic_need gate.sh gate_ask || exit 1
   bash -c '. "$1/payload/scripts/lib/gate.sh"; id="$(gate_ask whole blocker)"; i=0
-    while [ ! -e "$BIONIC_GATE_DIR/requests/$((id + 1))" ] && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-    sleep 0.5; gate_end "$id" 0' _ "$REPO" >/dev/null 2>&1 &
+    while [ "$i" -lt 600 ] && ! grep -qF "waits for its turn and room" "$2" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    gate_end "$id" 0' _ "$REPO" "$HD/err" >/dev/null 2>&1 &
   wait_ticks 50 0.1 grep -q '^admitted=' "$HD/gate/requests/1"
   awk 'BEGIN { for (i = 0; i < 1.5e7; i++) x += i }'; times > "$HD/t0"
   _line_runner a.test.sh "$HD/notree" "$HD/log" "$HD/res" $$ 2> "$HD/err"; wait
@@ -298,13 +357,135 @@ expect_eq "(a4) …the second candidate built on the moved head" "$HA3" "$(git -
 touch "$LL_SIG/d-T1.go"; ll_wait_file "$WORLD_ROOT/d-T1.out.rc" 300
 expect_eq "(a4) T1 publishes its second candidate: exit 0" "0 $(sed -n 2p "$LL_SIG/d-T1.runs")" "$(cat "$WORLD_ROOT/d-T1.out.rc" 2>/dev/null) $(ll_head "$RA3")"
 RA2="$(ll_rworld)"; ll_commit_suite "$RA2" T1 a "$(ll_block_body m-T1 a green)"
-LL_MUTANT='s/_line_replaced "\$2" "\$1" "\$3" "\$5"/false/' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
+# The mutant notes each look the drainer takes at the head, so the row waits on looks, not on seconds.
+LL_MUTANT='s|_line_replaced "\$2" "\$1" "\$3" "\$5"|{ echo look >> '"$LL_SIG"'/m-looks; false; }|' LL_MUTANT_FN=_line_drain_next ll_drive "$RA2" T1 "$WORLD_ROOT/m-T1.out"
 expect_true "(a4m-pre) the mutant ran: T1's first run started" ll_wait_lines "$LL_SIG/m-T1.runs" 1
 ll_move_head "$RA2" m
-sleep 3
+LL_LOOKS0="$(ll_lines "$LL_SIG/m-looks")"
+expect_true "(a4m-pre) the mutant's drainer looked at the moved head three times, each look refused" ll_wait_lines "$LL_SIG/m-looks" $((LL_LOOKS0 + 3)) 600
 expect_eq "(a4m) MUTANT discard removed: no second run while the first waits (the rows can fail)" "1" "$(ll_lines "$LL_SIG/m-T1.runs")"
 expect_eq "(a4m) …and no discarded verdict" "" "$(ll_ev "$RA2" verdict | grep 'result=discarded')"
 touch "$LL_SIG/m-T1.go"; ll_wait_file "$WORLD_ROOT/m-T1.out.rc" 300
+
+section "§RETURN-RECORDED: a return is cleaned and read, and the drainer never carries a commit twice with nothing recorded"
+# The driver runs line_drain, or one line_returned_event, in a process of its own. A drain's passes are counted in $PD_PASSES and
+# the sixth is ended with 98, so a loop ends the case by its count and no clock. PD_MUTANT is a sed over the function PD_MUTANT_FN;
+# mode `refuse` is a log that appends no return, `refuse-once` one that refuses the first; a $PD_CALL writes one return from $PD_DETAIL.
+LL_PD="$WORLD_ROOT/pass-driver.sh"
+cat > "$LL_PD" <<'PD'
+#!/bin/bash
+. "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
+bionic_need log.sh log_append || exit 99
+PD_MODE="$3"
+if [ -n "${PD_MUTANT:-}" ]; then eval "$(declare -f "$PD_MUTANT_FN" | sed "$PD_MUTANT")"; fi
+eval "$(declare -f _line_taken | sed '1s/^_line_taken/_pd_taken/')"
+_line_taken() { printf 'p\n' >> "$PD_PASSES"; [ "$(wc -l < "$PD_PASSES")" -le 5 ] || exit 98; _pd_taken "$@"; }
+eval "$(declare -f log_append | sed '1s/^log_append/_pd_append/')"
+log_append() {
+  if [ "$1" = returned ]; then
+    case "$PD_MODE" in
+      refuse) return 2 ;;
+      refuse-once) [ -e "$PD_PASSES.once" ] || { : > "$PD_PASSES.once"; return 2; } ;;
+    esac
+  fi
+  _pd_append "$@"
+}
+if [ -n "${PD_CALL:-}" ]; then LINE_RETURN_LOG="$PD_LOG" line_returned_event "$2" row=T1 why=lint "detail=$PD_DETAIL"; exit $?; fi
+cd "$(git rev-parse --show-toplevel)" && line_drain "$2" false
+PD
+# pd_call <world> <mode: ok|refuse|refuse-once> <detail> -> the plan's return written once; PD_RC its exit, PD_GOT the last return's detail
+pd_call() {
+  ( cd "$1" && PD_CALL=1 PD_PASSES="$WORLD_ROOT/pd-call.$$.$RANDOM" PD_LOG="$WORLD_ROOT/pd.drain.log" PD_DETAIL="$3" PD_MUTANT="${PD_MUTANT:-}" \
+      PD_MUTANT_FN="${PD_MUTANT_FN:-}" bash "$LL_PD" "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "$2" ) >/dev/null 2>&1
+  PD_RC=$?
+  PD_GOT="$(ll_field "$(ll_ev "$1" returned | tail -1)" detail)"
+}
+RR="$(ll_world)"
+pd_call "$RR" ok "a | b"
+expect_eq "(rr1) a detail holding a bar is recorded, the bar a slash (rc 0)" "0|a / b" "$PD_RC|$PD_GOT"
+pd_call "$RR" ok "a"$'\t'"b"
+expect_eq "(rr2) a tab is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+pd_call "$RR" ok "a"$'\n'"b"
+expect_eq "(rr3) a line break is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+pd_call "$RR" ok "a"$'\r'"b"
+expect_eq "(rr4) a carriage return is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+RRL="$(printf 'x%.0s' $(seq 1 1000))"
+pd_call "$RR" ok "$RRL"
+expect_eq "(rr5) a detail of a thousand characters is recorded cut to 300" "0|300" "$PD_RC|${#PD_GOT}"
+pd_call "$RR" refuse-once "a | b"
+expect_eq "(rr6) a return the log refuses once is written again with the fixed detail, and the call is recorded (rc 0)" \
+  "0|unrecorded, its words in $WORLD_ROOT/pd.drain.log" "$PD_RC|$PD_GOT"
+RRN="$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+pd_call "$RR" refuse "a | b"
+expect_eq "(rr7) a return the log refuses twice is not recorded, and the call says so (rc 1, no new return)" "1|$RRN" \
+  "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+RRM="unrecorded, its words in $WORLD_ROOT/pd.drain.log"
+anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a | b"
+expect_eq "(rr1m) MUTANT the bar not cleaned: the log refuses it and only the fixed detail is recorded (the row can fail)" "0|$RRM" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a//$tab/ }"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\t'"b"
+expect_eq "(rr2m) MUTANT the tab not cleaned: the log takes it, so the detail is recorded with its tab" "0|a"$'\t'"b" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a//$nl/ }"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\n'"b"
+expect_eq "(rr3m) MUTANT the line break not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a//$cr/ }"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\r'"b"
+expect_eq "(rr4m) MUTANT the carriage return not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/line.sh 'a="${a:0:307}"' line_returned_event ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "$RRL"
+expect_eq "(rr5m) MUTANT the cut dropped: a thousand characters are recorded whole" "0|1000" "$PD_RC|${#PD_GOT}"
+anchor fn payload/scripts/lib/line.sh 'for pass in 1 2' line_returned_event 'for pass in 1'
+RRN="$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" refuse-once "a | b"
+expect_eq "(rr6m) MUTANT no second write: the return the log refuses once is not recorded (rc 1, no new return)" "1|$RRN" \
+  "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+
+# pd_world -> a world whose T1 adds a line the project's lint names, a pipeline, and whose T2 adds a plain file; both ready, carried by no process
+pd_world() {
+  local r t
+  r="$(ll_rworld)" || return 1
+  t="$r/.worktrees/T1"
+  mkdir -p "$t/tests/lib"
+  printf '%s\n' '#!/bin/bash' 'hit=0' 'while read -r p; do [ "$p" != tests/hit.txt ] || { printf "BP tests/hit.txt printf x | grep -q x\n"; hit=1; }; done' 'exit "$hit"' > "$t/tests/lib/lint.sh"
+  printf 'printf x | grep -q x\n' > "$t/tests/hit.txt"
+  git -C "$t" add tests/lib/lint.sh tests/hit.txt && git -C "$t" commit -qm "T1: a line the lint names"
+  printf 'two\n' > "$r/.worktrees/T2/second.txt"
+  git -C "$r/.worktrees/T2" add second.txt && git -C "$r/.worktrees/T2" commit -qm "T2: a plain file"
+  ll_ready "$r" T1 - none >/dev/null; ll_ready "$r" T2 - none >/dev/null
+  printf '%s' "$r"
+}
+# pd_drain <world> <name> <mode> -> the drainer run once in the world; PD_RC its exit, PD_OUT its words, PD_N the passes it took
+pd_drain() {
+  PD_OUT="$WORLD_ROOT/pd-$2.out"; rm -f "$WORLD_ROOT/pd-$2.passes"
+  ( cd "$1" && PD_PASSES="$WORLD_ROOT/pd-$2.passes" PD_MUTANT="${PD_MUTANT:-}" PD_MUTANT_FN="${PD_MUTANT_FN:-}" \
+      bash "$LL_PD" "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "$3" ) > "$PD_OUT" 2>&1
+  PD_RC=$?
+  PD_N="$(ll_lines "$WORLD_ROOT/pd-$2.passes")"
+}
+RD1="$(pd_world)"; HD1="$(ll_head "$RD1")"; T2D="$(git -C "$RD1/.worktrees/T2" rev-parse HEAD)"
+pd_drain "$RD1" ok none
+expect_eq "(rd1) a row whose lint line is a pipeline is returned once, why=lint, its detail the line with the bar a slash" \
+  "1 lint BP tests/hit.txt printf x / grep -q x" \
+  "$(ll_ev "$RD1" returned | grep -c '|row=T1|') $(ll_field "$(ll_ev "$RD1" returned)" why) $(ll_field "$(ll_ev "$RD1" returned)" detail)"
+expect_eq "(rd2) …the row behind it is carried and published, the drainer ends (rc 0) after two passes" \
+  "T2 0 2" "$(ll_ev "$RD1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//') $PD_RC $PD_N"
+expect_eq "(rd3) …T1's commit carried once; T2 stood in that batch and is carried again alone, once T1's return stands" "1 2" \
+  "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c '^carry T2 ' "$PD_OUT")"
+RD2="$(pd_world)"
+pd_drain "$RD2" refused refuse
+expect_eq "(rd4) a return the log refuses twice: the drainer ends non-zero (rc 2) on the first pass" "2 1" "$PD_RC $PD_N"
+expect_eq "(rd5) …T1's commit carried once, the stop said once in one line naming the row and its commit, no return and no publish" \
+  "1 1 0 0" "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c "^drain: T1 $(git -C "$RD2/.worktrees/T1" rev-parse HEAD) " "$PD_OUT") $(ll_ev "$RD2" returned | grep -c .) $(ll_ev "$RD2" published | grep -c .)"
+anchor fn payload/scripts/lib/line.sh '_line_unrecorded "$rec" "$head" || return 2' line_drain ':'
+RD3="$(pd_world)"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_drain pd_drain "$RD3" stoploop refuse
+expect_eq "(rd4m) MUTANT the stop dropped: the drainer carries T1 again and again until the count ends the case (rc 98, six passes)" "98 6" "$PD_RC $PD_N"
+anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
+RD4="$(pd_world)"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_drain "$RD4" nobar ok
+expect_eq "(rd1m) MUTANT the bar not cleaned: the lint return holds the fixed detail, not the line (the row can fail)" \
+  "unrecorded, its words in $(ll_drain_log "$RD4")" "$(ll_field "$(ll_ev "$RD4" returned)" detail)"
 
 section "§SIDE: one drainer carries two landings in line order, the younger built on the elder's landing"
 RW="$(ll_rworld)"
@@ -314,7 +495,6 @@ ll_verb_bg "$RW" T1 "$WORLD_ROOT/s-T1.out"
 ll_wait_lines "$LL_SIG/s-T1.runs" 1
 ll_verb_bg "$RW" T2 "$WORLD_ROOT/s-T2.out"
 expect_true "(w1-pre) T2 is queued while T1's run holds" ll_wait_ready "$RW" T2
-expect_false "(w1) T2 has no candidate in the 2 s while T1's run is open" wait_for 2 ll_has_cand "$RW" T2
 SW_KEY="$(ll_open_landing)"
 expect_eq "(w1) T1's run is the one open landing run, tagged with T1's landing key" "a.test.sh|T1" \
   "$(for f in "$BIONIC_GATE_DIR"/requests/*; do
@@ -329,6 +509,8 @@ expect_eq "(w2) both publish" "0 0" "$(cat "$WORLD_ROOT/s-T1.out.rc" 2>/dev/null
 expect_eq "(w2) …in order, T2's run on its candidate, built on the commit T1 published: one run each" \
   "T1 T2 1 1 $(ll_nth_cand "$RW" T2) $(ll_nth_cand "$RW" T1)" \
   "$(ll_ev "$RW" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ')$(ll_lines "$LL_SIG/s-T1.runs") $(ll_lines "$LL_SIG/s-T2.runs") $(head -1 "$LL_SIG/s-T2.runs" 2>/dev/null) $(git -C "$RW" rev-parse "$(ll_nth_cand "$RW" T2)^1")"
+expect_eq "(w1) T2 has no candidate while T1's run is open: its first candidate stands after T1's published event in the ledger" "yes" \
+  "$(ll_all "$RW" | awk '/^run\/v1[|]ev=published[|]/ && /[|]row=T1[|]/ && !p { p = NR } /^run\/v1[|]ev=candidate[|]/ && /[|]row=T2[|]/ && !c { c = NR } END { print (p && c && c > p) ? "yes" : "no" }')"
 expect_eq "(w2) …both carried by the one drainer the first ready started" "yes|carry T1 carry T2" \
   "$([ -n "$SW_D" ] && [ "$SW_D" = "$(ll_drainer "$RW")" ] && echo yes)|$(grep '^carry ' "$(ll_drain_log "$RW")" | cut -d' ' -f1-2 | tr '\n' ' ' | sed 's/ $//')"
 

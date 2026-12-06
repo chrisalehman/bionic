@@ -143,7 +143,6 @@ sp_co_root() {
   (
     cd "$d" || exit 1
     git init -q -b main 2>/dev/null || { git init -q && git checkout -q -b main; }
-    git config user.email t@example.com; git config user.name T
     echo a > f.txt; git add f.txt; git commit -qm seed
     git checkout -qb fix/x; echo b >> f.txt; git commit -qam fix; git checkout -q main
   ) >/dev/null 2>&1

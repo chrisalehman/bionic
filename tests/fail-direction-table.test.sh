@@ -30,17 +30,14 @@ cleanup() {
 trap cleanup EXIT
 export HOME="$SANDBOX/home"
 export CLAUDE_CONFIG_DIR="$SANDBOX/home/.claude"
-mkdir -p "$CLAUDE_CONFIG_DIR" "$SANDBOX/plain" "$SANDBOX/stub" "$SANDBOX/nocred/.claude"
+mkdir -p "$CLAUDE_CONFIG_DIR" "$SANDBOX/plain" "$SANDBOX/stub"
 
-# The macOS login keychain is machine-global: a real `security` would satisfy the producer's credential probe and the
-# row-5 case could never fail its blocking probe, so the command is substituted via PATH.
+# Signed in where no probe can see: no sign-in variable, no credentials file, and `security` answering 1, for the
+# machine's keychain is global. Every auto-probe here runs so, and must still attest.
+unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
 printf '#!/bin/bash\nexit 1\n' > "$SANDBOX/stub/security"
 chmod +x "$SANDBOX/stub/security"
-
-# Every `drive start:*` call may trigger the wall's auto-probe, whose credential check must succeed deterministically:
-# a non-empty `.credentials.json` under the shared CLAUDE_CONFIG_DIR satisfies credential source 2 before `security`,
-# unless a fixture breaks a different blocking probe (start:probe-refuses breaks the state-dir probe).
-printf '{}' > "$CLAUDE_CONFIG_DIR/.credentials.json"
+export PATH="$SANDBOX/stub:$PATH"
 
 SID_A="6c85684c-9588-45a0-bd26-e8c46956c94f"
 SID_B="1f4a7c02-3bd9-4e15-8a66-90c1de77b204"
@@ -252,10 +249,19 @@ IFS='|' read -r G_REPO G_TR G_SUB <<< "$(make_world progressstale yes)"
 plant_agent "$G_SUB" "aworker-1111111111111111" "worker"
 fd_roster_row "$G_REPO" "$SID_A" "worker" "aworker-1111111111111111" ".bionic/tmp/w99.progress"
 fd_live "$G_TR" worker
-printf 'stage 1\n' > "$G_REPO/.bionic/tmp/w99.progress"
+# The progress file's mtime is planted with `touch -t`, two minutes then one minute ago: the observation records the first,
+# the append moves it to the second, with no second to wait out and both inside the cadence.
+fd_stamp() { date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S; }
+G_PROG="$G_REPO/.bionic/tmp/w99.progress"; G_AT1=$(( $(date +%s) - 120 )); G_AT2=$(( G_AT1 + 60 ))
+printf 'stage 1\n' > "$G_PROG"; touch -t "$(fd_stamp "$G_AT1")" "$G_PROG"
 observe "$SID_A" "$G_TR" "$G_REPO" "worker"
-sleep 1
-printf 'stage 2\n' >> "$G_REPO/.bionic/tmp/w99.progress"
+fd_progress_mtime() {  # the progress_mtime= the observer's machine line reads off the planted file
+  ( cd "$G_REPO" && CLAUDE_CONFIG_DIR="${G_TR%/projects/*}" CLAUDE_CODE_SESSION_ID="$SID_A" bash "$OBSERVER" worker 2>/dev/null ) \
+    | sed -n 's/.*|progress_mtime=\([0-9]*\)|.*/\1/p' | tail -n 1
+}
+expect_eq "(G-pre) the observer reads the first planted mtime off the progress file" "$G_AT1" "$(fd_progress_mtime)"
+printf 'stage 2\n' >> "$G_PROG"; touch -t "$(fd_stamp "$G_AT2")" "$G_PROG"
+expect_eq "(G-pre) …and the second once the file is written again" "$G_AT2" "$(fd_progress_mtime)"
 
 IFS='|' read -r V_REPO V_TR V_SUB <<< "$(make_world badversion yes)"
 plant_agent "$V_SUB" "aworker-1111111111111111" "worker"
@@ -283,7 +289,7 @@ mkdir -p "$CLAUDE_CONFIG_DIR/projects/$Q_SLUG"
 printf '{}\n' > "$CLAUDE_CONFIG_DIR/projects/$Q_SLUG/$SID_A.jsonl"
 
 # An unattested world whose state directory is unwritable (chmod 500): the auto-probe has a real, deterministic reason
-# to refuse, the surviving REFUSE direction; no sandbox can take away the login keychain, so never an absent credential.
+# to refuse, the surviving REFUSE direction.
 IFS='|' read -r U_REPO U_TR U_SUB <<< "$(make_world probeblocked yes)"
 plant_agent "$U_SUB" "aworker-1111111111111111" "worker"
 mkdir -p "$U_REPO/.bionic/tmp"
@@ -479,6 +485,10 @@ while IFS='|' read -r surface cond want_exit want_loud row; do
 done <<EOF
 $(printf '%s' "$TABLE")
 EOF
+
+section "the probe asks no sign-in"
+expect_contains "a session signed in where no probe can see is attested" "attestation written" \
+  "$(cd "$I_REPO" && CLAUDE_CODE_SESSION_ID="$SID_A" bash "$PROBE" 2>&1)"
 
 section "the ambiguity row says WHICH fault it is (T29)"
 # The direction column cannot see a reason, and `stop|ambiguous` shares its cell (CLOSED, loud) with eleven other stop

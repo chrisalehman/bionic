@@ -3,10 +3,12 @@
 # Holds: green is content: a head past F whose commits moved no code (by the judge's cover basis) is green at F; every surface prints it from the one printer.
 # §ONE   a red run at F, two landings greening its reds: the three surfaces print `red at <F:0:8>, 2 landings before this
 #        head`, a close-out copy printing green splits them; then a green run at F with docs, release and code past it
+# §GREEN-AT a green run at F, one landing its suite proved past it: green at F, 1 landing since, never red; the newest run
+#        off the head's history is passed over; an unproved landing is named, not red
 # §LOG   a review reading, a regression proof and an approval the run's log alone holds are read by the judge and the
 #        proof readers, which ask the reader; a proof written between two reads in one process is read by the second;
 #        an inherited suite is read from the log alone, two at one head as two; the base is the header's
-# §KEEP  the kept fold is served from the user's own mode-700 directory, never from one others can write or a link; a fold that failed is kept nowhere
+# §KEEP  the run's one present, kept beside its copy, serves every caller and a state at the old path none, one file a run; a fold that failed is kept nowhere
 # §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
@@ -118,28 +120,68 @@ expect_eq "ONE-16b …and asks no release approval to settle it, on the card who
 # fails-when: a release-set commit past F is read green without its check, or red with a passing check at it.
 pah_world past-release "" 0
 P4_F="$PAH_F"; pah_past CHANGELOG.md,payload/.claude-plugin/plugin.json
-expect_eq "ONE-17 (AC-1.2) one release-set commit past F with no check recorded at it: red, the landing counted" "red at ${P4_F:0:8}, 1 landing before this head" "$(pah_whole)"
+expect_eq "ONE-17 (AC-1.2) one release-set commit past F with no check recorded at it: not covered, the landing named, the run at F not drawn red" "1 of 1 landing not covered since green at ${P4_F:0:8}: ${PAH_H:0:8}" "$(pah_whole)"
 bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2026-10-04T15:00:00Z proof_event "$2" kind=check "head=$3" evidence=record/wave-01-fixture/release-check.log' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_H"
 expect_eq "ONE-17a no suite reads the release set" "" "$(bash -c '. "$1/proof.sh" && _proof_release_readers' _ "$PAH_LIB" 2>/dev/null | paste -sd' ' -)"
 expect_eq "ONE-18 (AC-1.2) …the same commit with its release check passing at it: green at F" "green at ${P4_F:0:8}, 1 landing since moved no code" "$(pah_whole)"
 # fails-when: a commit that moved code past F is read as prose, so the head reads green with no pass at it.
 pah_world past-code "" 0
 P5="$PAH_P"; P5_F="$PAH_F"; pah_past payload/scripts/x.sh
-expect_eq "ONE-19 (AC-1.3) one code commit past F: red at F, one landing before this head" "red at ${P5_F:0:8}, 1 landing before this head" "$(pah_whole)"
+P5_C="$PAH_H"
+expect_eq "ONE-19 (AC-1.3) one code commit past F: not covered, that landing named" "1 of 1 landing not covered since green at ${P5_F:0:8}: ${P5_C:0:8}" "$(pah_whole)"
 ( in_fixture "$P5" || exit 1; bound_marker "$P5" pah-code-card "$PAH_PLAN" )
 pah_poke "$P5" pah-code-card release-approval --preview "$PAH_PLAN"
 expect_regex "ONE-19a …and its card asks the release approval, which settles that head" "^[0-9]+\. Release$" "$(pah_rel "$PAH_OUT")"
 pah_past README.md
-expect_eq "ONE-19b …and a docs commit after it leaves it red, the two landings counted" "red at ${P5_F:0:8}, 2 landings before this head" "$(pah_whole)"
+expect_eq "ONE-19b …and a docs commit after it leaves the code commit alone not covered, the two landings counted" "1 of 2 landings not covered since green at ${P5_F:0:8}: ${P5_C:0:8}" "$(pah_whole)"
 # fails-when: the judge's cover at F is not asked, so a red whole run with one docs commit past it reads green.
 pah_world past-red "$PAH_OWED" 0; P6_F="$PAH_F"; pah_past README.md
 expect_eq "ONE-19c (REQ-1) a red whole run at F and one docs-only commit past it: red, the landing counted" "red at ${P6_F:0:8}, 1 landing before this head" "$(pah_whole)"
-# THE MUTANT: `_facts_basis` reads every commit `owes`. fails-when: the printer greens past F on any other basis.
+# THE MUTANT: the gate's walk reads every commit past F as code. fails-when: the printer greens past F on any other basis.
 PAH_MUTLIB="$SANDBOX/mut-lib"; cp -R "$PAH_LIB" "$PAH_MUTLIB"
-printf '%s\n' "_facts_basis() { printf 'cover %s owes\\n' \"\$1\"; return 1; }" >> "$PAH_MUTLIB/proof.sh"
+cat >> "$PAH_MUTLIB/proof.sh" <<'PAH_MUT'
+_proof_path_walk() { local c; _PROOF_WALK=""; for c in $(git -C "$1" rev-list --first-parent --reverse "$2..$3"); do _PROOF_WALK="$_PROOF_WALK"$'\n'"C"$'\t'"$c"$'\t0\t0'; done; }
+PAH_MUT
 PAH_P="$P3"; PAH_PLAN="$P3_PLAN"
-expect_eq "ONE-20 precondition: the mutant runs, its walk reading each docs commit owes" "cover owes|cover owes" "$(pah_cover "$PAH_MUTLIB")"
-expect_eq "ONE-21 …and under it the docs head reads red, so the walk's basis is what turned it green" "red at ${P3_F:0:8}, 2 landings before this head" "$(pah_whole "$PAH_MUTLIB")"
+pah_walk() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_past_f "$2" "$3" "$4" "$5" "" list' _ "$1" "$P3_PLAN" "$P3" "$P3_F" "$P3_H" 2>/dev/null | awk '{ printf "%s%s", (NR > 1 ? "|" : ""), $NF }'; }  # <lib> -> each commit's state F..H
+P3_L="$(fixture_git "$P3" rev-list --first-parent --reverse "$P3_F..$P3_H" | head -1)"
+expect_eq "ONE-20 precondition: the walk reads each docs commit prose, and the mutant runs, its walk reading each as code no run proved" "prose|prose~none|none" "$(pah_walk "$PAH_LIB")~$(pah_walk "$PAH_MUTLIB")"
+expect_eq "ONE-21 …and under it the docs head reads not covered, so the walk's basis is what turned it green" "2 of 2 landings not covered since green at ${P3_F:0:8}: ${P3_L:0:8} and 1 more" "$(pah_whole "$PAH_MUTLIB")"
+
+section "§GREEN-AT: a whole run that passed is never drawn red: past it, green at its commit with the landings since"
+# fails-when: a proof not at the head is drawn red, so a green whole run with one landing past it, proved by its own
+# suite, prints red; or the rule takes the newest proof rather than the newest in the head's first-parent history.
+ga_stands() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_stands "$2" "$3"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" 2>/dev/null; }
+pah_world green-at "" 1
+printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=green|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
+GA_P="$PAH_P"; GA_PLAN="$PAH_PLAN"; GA_F="$PAH_F"; GA_H="$PAH_H"
+expect_eq "GA-0 precondition: one first-parent landing past the green whole run, its own suite green at it, and the reader reads the head proved" \
+  "1|landing $GA_H row=T3 suites=a.test.sh green|state proved" \
+  "$(fixture_git "$GA_P" rev-list --first-parent --count "$GA_F..$GA_H")|$(bash "$REPO_ROOT/payload/scripts/reader.sh" "$GA_PLAN" head-proof 2>/dev/null | sed -n '2,3p' | paste -sd'|' -)"
+expect_eq "GA-1 (AC-8.3) the rule: the whole run at F stands for the head, one landing since, each proved" \
+  "$(printf 'covered\t%s\t1\tproved' "$GA_F")" "$(ga_stands)"
+GA_WHOLE="$(pah_whole)"
+expect_eq "GA-2 (AC-8.3) the whole-run text: green at its commit, 1 landing since" "green at ${GA_F:0:8}, 1 landing since" "$GA_WHOLE"
+expect_eq "GA-3 …and the word red is absent from that line (GA-2 read it whole)" "0" "$(printf '%s\n' "$GA_WHOLE" | /usr/bin/grep -cw 'red')"
+( in_fixture "$GA_P" || exit 1; bound_marker "$GA_P" pah-green-at "$GA_PLAN" )
+pah_poke "$GA_P" pah-green-at landing-report --scorecard "$GA_PLAN"; GA_SCORE="$PAH_OUT"; GA_SCORE_RC="$PAH_RC"
+pah_poke "$GA_P" pah-green-at release-approval --preview "$GA_PLAN"; GA_CARD="$PAH_OUT"
+expect_eq "GA-4 (AC-8.3) the scorecard prints it (exit 0), and the card marks it green" \
+  "0|green at ${GA_F:0:8}, 1 landing since|✅ whole suite: green at ${GA_F:0:8}, 1 landing since" \
+  "$GA_SCORE_RC|$(pah_score_state "$GA_SCORE")|$(printf '%s\n' "$GA_CARD" | /usr/bin/grep -F "whole suite: " | head -1)"
+# The newest proof is off the head's history: a whole run at a commit made from F that no branch holds.
+GA_SIDE="$(fixture_git "$GA_P" commit-tree "$GA_F^{tree}" -p "$GA_F" -m 'side: off the working branch')"
+bash -c '. "$1/run.sh" && . "$1/proof.sh" && LOG_AT=2026-10-04T16:00:00Z proof_event "$2" kind=regression "head=$3" "evidence=record/wave-01-fixture/regression-run-$3.log"' \
+  _ "$PAH_LIB" "$GA_PLAN" "$GA_SIDE"
+expect_eq "GA-5 precondition: the newest regression proof is that commit, which is no ancestor of the head" "$GA_SIDE|1" \
+  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_last "$2" regression' _ "$PAH_LIB" "$GA_PLAN" 2>/dev/null)|$(fixture_git "$GA_P" merge-base --is-ancestor "$GA_SIDE" "$GA_H"; echo $?)"
+expect_eq "GA-6 …the rule still names the run at F, the newest in the head's first-parent history, and the text is unchanged" \
+  "$(printf 'covered\t%s\t1\tproved' "$GA_F")|green at ${GA_F:0:8}, 1 landing since" "$(ga_stands)|$(pah_whole)"
+# fails-when: a landing past F that no run proved is drawn green, or the run at F that passed is drawn red over it.
+pah_world green-at-none "" 1
+expect_eq "GA-7 a landing past the green whole run with no run of its suite: uncovered, naming that landing" \
+  "$(printf 'uncovered\t%s\t1\t%s' "$PAH_F" "$PAH_H")|1 of 1 landing not covered since green at ${PAH_F:0:8}: ${PAH_H:0:8}" "$(ga_stands)|$(pah_whole)"
 
 section "§LOG: the proof readers answer from the reader's facts, so a proof the run's log alone holds stands"
 # fails-when: facts_state, proof_last or proof_approved_head read the plan's text themselves, so a review
@@ -183,19 +225,26 @@ PL_B="$(sed -n 's/^base-sha: //p' "$PL_PLAN")"; printf '\n## Notes\n\n  base-sha
 expect_eq "LOG-7 the base is the header's, a commit other than the one a line of the body names" "$PL_B|$PL_H|yes" \
   "$(bash -c '. "$1/proof.sh" && proof_plan_base "$2" "$3"' _ "$PAH_LIB" "$PL_PLAN" "$PL")|$(sed -n 's/^  base-sha: //p' "$PL_PLAN")|$([ -n "$PL_B" ] && [ "$PL_B" != "$PL_H" ] && echo yes)"
 
-section "§KEEP: the kept fold is served only from a directory this user alone can write, and its files are bounded"
-# fails-when: a fold planted under the right key is served from a directory others can write or through a link, the user's own fold is not served to a second process, or a file per plan is kept for ever, or a failed fold, or a kept file pruned between two reads, is kept as the run's facts; or a fold that failed reaches the judge or a reader of it as no proof, or a lookup that died as a whole run.
-pk() { TMPDIR="$PK/$1" bash -c '. "$1/proof.sh" && _proof_approved_head "$2" release' _ "$PAH_LIB" "$PL_PLAN"; }  # <dir> -> a fresh process's `release` approval head, TMPDIR $PK/<dir>
-PK="$SANDBOX/keep"; PK_D="bionic-facts-$(id -u)"; mkdir -p "$PK/ok" "$PK/open/$PK_D" "$PK/away" "$PK/link" "$PK/full/$PK_D"; pk ok; PK_F="$(ls "$PK/ok/$PK_D")"; awk -v l="$(printf 'run/v1|ev=approval|key=release|by=intruder|head=%s|said=x|at=2026-10-04T14:00:00Z' "$PL_H")" '$0 == "\036" && !d { print l; d = 1 } { print }' "$PK/ok/$PK_D/$PK_F" > "$PK/ok.f" && cat "$PK/ok.f" > "$PK/ok/$PK_D/$PK_F"
-cp "$PK/ok/$PK_D/$PK_F" "$PK/open/$PK_D/"; chmod 777 "$PK/open/$PK_D"; cp -R "$PK/ok/$PK_D" "$PK/away/"; ln -s "$PK/away/$PK_D" "$PK/link/$PK_D"; for i in $(seq 40); do : > "$PK/full/$PK_D/$i"; done; touch -t 202601010000 "$PK/full/$PK_D"/*; chmod 700 "$PK/full/$PK_D"; pk full
-expect_eq "KEEP-1 the user's own kept fold (mode 700) is served to a second process, the approval planted in it read" "drwx------|$PL_H" "$(ls -ld "$PK/ok/$PK_D" | cut -c1-10)|$(pk ok)"
-expect_eq "KEEP-2 the same file is served neither from a directory others can write nor through a link to the user's own, each left as planted" "||1|1" "$(pk open)|$(pk link)|$(grep -c intruder "$PK/open/$PK_D/$PK_F")|$(grep -c intruder "$PK/away/$PK_D/$PK_F")"
-expect_eq "KEEP-3 a fold written beside forty older files leaves the sixteen newest, its own the newest" "16|$PK_F" "$(ls "$PK/full/$PK_D" | wc -l | tr -d ' ')|$(ls -t "$PK/full/$PK_D" | head -1)"
-pf() { rm -rf "$PK/f"; mkdir -p "$PK/f"; TMPDIR="$PK/f" bash -c '. "$1/proof.sh" && _proof_reader_load || exit 1; fn="$5" pp="$3" px="$4"; eval "$(declare -f $fn | sed 1s/$fn/pf_real/)"; eval "$fn() { printf \"\$pp\"; return \$px; }"; _proof_facts "$2" > "$TMPDIR/o" 2> "$TMPDIR/e"; rc=$?; eval "$fn() { pf_real \"\$@\"; }"
-  printf "%s|%s|%s|%s|%s|%s" $rc "$(wc -l < "$TMPDIR/o")" "${_PROOF_FACTS_KEY:+key}" "$(ls "$TMPDIR"/bionic-facts-* | wc -l)" "$(grep -cF "$2" "$TMPDIR/e")" "$(proof_last "$2" regression)" | tr -d " "' _ "$PAH_LIB" "${PF_PLAN:-$PL_PLAN}" "$2" "$3" "$1"; }  # <reader stood in> <what it prints> <its exit> -> exit|lines served|key|files kept|stderr lines naming the plan|newest regression head
-PL_R=0000000000000000000000000000000000000001; expect_eq "KEEP-4 a fold that fails, short or empty or with a stage of its pipeline killed, is an error naming the plan, is kept nowhere, and the next ask folds the whole" "2|0||0|1|$PL_R~2|0||0|1|$PL_R~2|0||0|1|$PL_R" "$(pf reader_facts 'run/v1|ev=x\n' 1)~$(pf reader_facts '' 1)~$(pf reader_events 'run/v1|ev=x\n' 128)"
+section "§KEEP: the run's one present is kept beside its copy and serves every caller, one file a run"
+# fails-when: an approval planted in a state at the old path is read, or one planted beside the copy is not what both a
+# process that decides nothing and a deciding one read; or a file per ask is kept; or a failed fold, or a kept file removed between two reads,
+# is kept as the run's facts; or a fold that failed reaches the judge
+pks() { printf '%s/bionic-seal' "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"; }  # <project> -> its seal home, where the present is kept
+PK="$SANDBOX/keep"; PK_S="$(pks "$PL")"; mkdir -p "$PK"
+pk() { TMPDIR="$PK" bash -c '. "$1/proof.sh" && _PROOF_FRESH="$3" _proof_approved_head "$2" release' _ "$PAH_LIB" "$PL_PLAN" "${1:-}"; }  # [<fresh>] -> a fresh process's `release` approval head
+pkf() { (cd "$PK_S" && ls -- *.present) 2>/dev/null; }
+rm -f "$PK_S"/*.present; pk >/dev/null; PK_F="$(pkf)"; PK_O="$PL/.bionic/tmp/present/${PL_REC##*/}.state"; mkdir -p "${PK_O%/*}"
+{ cat "$PK_S/$PK_F"; printf 'run/v1|ev=approval|key=release|by=intruder|head=%s|said=x|at=2026-10-04T14:00:00Z\n' "$PL_H"; } > "$PK_O"
+PK_1="$(grep -c intruder "$PK_O")|$(pk)|$(pk 1)"; cat "$PK_O" > "$PK_S/$PK_F"
+expect_eq "KEEP-1 an approval planted in a state at the old path is read by no process; planted in the present beside the copy, by one that decides nothing and by one that decides" \
+  "1|||$PL_H|$PL_H" "$PK_1|$(pk)|$(pk 1)"; rm -f "$PK_S/$PK_F"
+for i in 1 2 3; do pk >/dev/null; RUN_LOG="$PL_REC/run.log" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$PAH_LIB" "k$i"; done; pk >/dev/null
+expect_eq "KEEP-3 asks over a growing log keep one file for the run, its own" "1|$PK_F" "$(pkf | wc -l | tr -d ' ')|$(pkf)"
+pf() { rm -rf "$PK/f" "$PK_S"/*.present; mkdir -p "$PK/f"; TMPDIR="$PK/f" PK_S="$PK_S" bash -c '. "$1/proof.sh" && _proof_reader_load || exit 1; fn="$5" pp="$3" px="$4"; eval "$(declare -f $fn | sed 1s/$fn/pf_real/)"; eval "$fn() { printf \"\$pp\"; return \$px; }"; _proof_facts "$2" > "$TMPDIR/o" 2> "$TMPDIR/e"; rc=$?; eval "$fn() { pf_real \"\$@\"; }"
+  printf "%s|%s|%s|%s|%s|%s" $rc "$(wc -l < "$TMPDIR/o")" "${_PROOF_FACTS_KEY:+key}" "$(ls "$PK_S"/*.present 2>/dev/null | wc -l)" "$(grep -cF "$2" "$TMPDIR/e")" "$(proof_last "$2" regression)" | tr -d " "' _ "$PAH_LIB" "${PF_PLAN:-$PL_PLAN}" "$2" "$3" "$1"; }  # <reader stood in> <what it prints> <its exit> -> exit|lines served|key|files kept|stderr lines naming the plan|newest regression head
+PL_R=0000000000000000000000000000000000000001; expect_eq "KEEP-4 a fold that fails, short or empty or with a stage of its pipeline killed, is an error naming the plan, is kept nowhere, and the next ask folds the whole" "2|0||0|1|$PL_R~2|0||0|1|$PL_R~2|0||0|1|$PL_R" "$(pf reader_facts 'run/v1|ev=x\n' 1)~$(pf reader_facts '' 1)~$(pf reader_lines 'run/v1|ev=x\n' 128)"
 expect_eq "KEEP-5 an empty fold that succeeds is a run with no fact, and is kept" "0|0|key|1|0|" "$(pf reader_facts '' 0)"
-pk race; expect_eq "KEEP-6 a kept file pruned after its first read is served whole, never as an empty fold" "$PL_R" "$(TMPDIR="$PK/race" bash -c '. "$1/proof.sh" || exit 1; for c in head sed cat; do eval "$c() { command $c \"\$@\"; rm -f \"\$TMPDIR\"/bionic-facts-*/*; }"; done; proof_last "$2" regression' _ "$PAH_LIB" "$PL_PLAN")"
+rm -f "$PK_S"/*.present; pk >/dev/null; expect_eq "KEEP-6 a kept file removed after its first read is served whole, never as an empty fold" "$PL_R" "$(PK_S="$PK_S" bash -c '. "$1/proof.sh" || exit 1; for c in head sed cat tail; do eval "$c() { command $c \"\$@\"; rm -f \"\$PK_S\"/*.present; }"; done; proof_last "$2" regression' _ "$PAH_LIB" "$PL_PLAN")"
 pg() { rm -rf "$PK/g"; mkdir -p "$PK/g"; TMPDIR="$PK/g" bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_reader_load || exit 1; [ "$4" = whole ] || reader_facts() { return 1; }; p="$2" h="$3"; eval "$5"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" "$@" 2>/dev/null; }  # <whole|failing> <script over $p and $h> -> its output in a fresh process and TMPDIR
 PG_J='o="$(facts_state "$p" "$h")"; printf "%s|%s" $? "$(printf "%s" "$o" | grep -c "^review")"'; expect_eq "KEEP-7 with the reader failing the judge exits 2 and prints no chain, where whole it prints every chain" "2|0~0|5" "$(pg failing "$PG_J")~$(pg whole "$PG_J")"
 PG_5='{ proof_approved_head "$p" settlement; a=$?; _proof_floor_match "$p" "$p" "" "$h" 0; b=$?; proof_chain_head "$p" structure; c=$?; proof_last "$p" regression; d=$?; _facts_check_at "$p" "$h" "$h"; } >/dev/null; printf "%s|%s|%s|%s|%s" $a $b $c $d $?'; expect_eq "KEEP-8 …and each of the other five readers of the fold hands the failure back, exit 2, where whole it answers" "2|2|2|2|2~0|1|0|0|0" "$(pg failing "$PG_5")~$(pg whole "$PG_5")"
@@ -211,12 +260,12 @@ pfu() { printf '%s|%s' "$1" "$(printf '%s\n' "$2" | grep -c "$3")|$(printf '%s\n
 PF_RS='. "$1/run.sh"; o="$(run_step "$2")"; printf "%s|%s" $? "$o" | tr "\n" " "'
 expect_eq "FOLD-1 a reader question run in-process (run_step) hands back the fold's failure; whole, its step and 0" "128|~0|n=8 state=open" \
   "$(PAH_IN=reader_facts bash -c "$PF_RS" _ "$PF_ST/payload/scripts/lib" "$PL_PLAN")~$(bash -c "$PF_RS" _ "$PF_ST/payload/scripts/lib" "$PL_PLAN")"
-pf_tmp() { mkdir -p "$SANDBOX/t-$1/bionic-facts-$(id -u)"; chmod 777 "$SANDBOX/t-$1/bionic-facts-$(id -u)"; printf '%s' "$SANDBOX/t-$1"; }  # <label> -> a TMPDIR where no fold is kept
+pf_tmp() { mkdir -p "$SANDBOX/t-$1"; printf '%s' "$SANDBOX/t-$1"; }  # <label> -> a TMPDIR of its own
 pf_close() { local p; p="$(co_fixture "fold-$1")"; advance_to "$p" 8; debt_plant "$p"
-  SCRIPT="$PF_ST/payload/scripts/close-out.sh" TMPDIR="$(pf_tmp "$1")" PAH_IN="$2" run_close_as "pf-$1" "$p" run; pfu "$CO_RC" "$CO_OUT$(cat "$p/$CONT_REL" 2>/dev/null)" '^debt: tree_count '; }  # <label> <function the fold fails in> -> close-out's exit|debt lines|could-not-read lines
-expect_eq "FOLD-2 a fold that fails as close-out writes the continuation writes none and refuses, exit 2; whole, the debt carried" "2|0|1~0|1|0" "$(pf_close c act_continuation)~$(pf_close w none)"
-pah_world fold "" 0; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-fold "$PAH_PLAN" ); fixture_git "$PAH_P" config user.name fixture
-PF_POKE() { TMPDIR="$(pf_tmp "p$RANDOM")" PAH_POKER="$PF_ST/hooks/session-poker.sh" PAH_IN="$1" pah_poke "$PAH_P" pah-fold "${@:2}"; pfu "$PAH_RC" "$PAH_OUT" "$PF_PAT"; }  # <function the fold fails in> <verb…> -> exit|PF_PAT lines|could-not-read lines
+  rm -f "$(pks "$p")"/*.present; SCRIPT="$PF_ST/payload/scripts/close-out.sh" TMPDIR="$(pf_tmp "$1")" PAH_IN="$2" run_close_as "pf-$1" "$p" run; pfu "$CO_RC" "$CO_OUT$(cat "$p/$CONT_REL" 2>/dev/null)" '^debt: tree_count '; }  # <label> <function the fold fails in> -> close-out's exit|debt lines|could-not-read lines
+expect_eq "FOLD-2 a fold that fails as close-out runs writes no continuation and refuses, exit 2; whole, the debt carried" "2|0|1~0|1|0" "$(pf_close c main)~$(pf_close w none)"
+pah_world fold "" 0; ( in_fixture "$PAH_P" || exit 1; bound_marker "$PAH_P" pah-fold "$PAH_PLAN" )
+PF_POKE() { rm -f "$(pks "$PAH_P")"/*.present; TMPDIR="$(pf_tmp "p$RANDOM")" PAH_POKER="$PF_ST/hooks/session-poker.sh" PAH_IN="$1" pah_poke "$PAH_P" pah-fold "${@:2}"; pfu "$PAH_RC" "$PAH_OUT" "$PF_PAT"; }  # <function the fold fails in> <verb…> -> exit|PF_PAT lines|could-not-read lines
 # The poker folds a bound run once before its verb runs, so a failure planted in the verb's own function is never reached.
 PF_PAT='whole suite: '; expect_eq "FOLD-3 the release card over a fold that fails is not drawn, exit 2; whole, drawn" "2|0|1~0|1|0" "$(PF_POKE reader_facts release-approval --preview "$PAH_PLAN")~$(PF_POKE none release-approval --preview "$PAH_PLAN")"
 PF_PAT='^hand-holds: total='; expect_eq "FOLD-4 the hand-holds count over a fold that fails says it could not be read; whole, its total" "0|0|1~0|1|0" "$(PF_POKE reader_facts landing-report --hand-holds "$PAH_PLAN")~$(PF_POKE none landing-report --hand-holds "$PAH_PLAN")"
@@ -227,7 +276,7 @@ PF_PAT='question=structure head='; expect_eq "FOLD-5 a waiver over a fold that f
 PF_SS="$(sed -n '/^SS_FACTS_PLAN=/p;/^ss_ask() {/,/^}/p;/^print_bound_line() {/,/^}/p' "$BIONIC_HOOKS_DIR/session-start.sh")"
 PF_B='BIONIC_LIB="$1"; DOCS=""; HOOK_ROOT=x; . "$1/loader.sh"; eval "$2"; print_bound_line "bound-open $3"'
 PF_PAT='current: 8$'; expect_eq "FOLD-6 the bound line over a fold that fails says the facts could not be read where the step stands; whole, the step" "0|0|1~0|1|0" \
-  "$(pfu 0 "$(PAH_IN=reader_facts bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")~$(pfu 0 "$(bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")"
+  "$(rm -f "$PK_S"/*.present; pfu 0 "$(PAH_IN=reader_facts bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")~$(pfu 0 "$(bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")"
 PG_U='. "$1/units.sh"; _units_readings_state "$p"'; expect_eq "FOLD-7 the tick's words for the reviews over a fold that fails say it did not fold, not rigor and scale" \
   "the run's facts could not be read: its facts did not fold; ask again~covered" "$(pg failing "$PG_U")~$(pg whole "$PG_U")"
 

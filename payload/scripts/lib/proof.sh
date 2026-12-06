@@ -322,10 +322,11 @@ _proof_release_proved() {
   _proof_derive _proof_release_proved "$_PROOF_TREE_KEY" _proof_release_made "$@"
 }
 _proof_release_made() {
-  local chk rec
+  local chk rec rd
   chk="$(proof_check_passes "${1:-}" "${2:-}")" || return 2
   [ -n "$chk" ] && rec="$(proof_debt_record "$1" "$2" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
-  { printf '%s\n\034\n' "$chk"; _proof_release_readers; printf '\034\n'; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
+  rd="$(_proof_release_readers)"; [ -n "$rd" ] || { printf '%s\n' "$chk"; return 0; }
+  { printf '%s\n\034\n%s\n\034\n' "$chk" "$rd"; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
     $0 == SUBSEP { part++; next }
     part == 0 { k[++n] = $0; next }
     part == 1 { rd[++m] = $0; next }
@@ -1290,187 +1291,84 @@ proof_bind_awk() {
   '
 }
 
-# The run's facts have one reader, lib/reader.sh. A fold is kept in this shell and in one file per plan, served only
-# while the plan, its log and the reading libraries hash the same.
-
 # When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it.
 _proof_count() { [ -z "${BIONIC_COUNT:-}" ] || printf '%s %s\n' "$1" "$2" 2>/dev/null >>"$BIONIC_COUNT" || :; }
-_proof_count_send() {
-  [ -n "${BIONIC_COUNT:-}" ] && [ ! /dev/stdout -ef /dev/null ] && _proof_held_dir || return 0
-  _proof_count send "$1"
-}
 _proof_count_fresh() { [ "${_PROOF_FRESH:-}" = 1 ] || return 0; _proof_count judge _proof_facts; _PROOF_FRESH=2; }
 
 _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/reader.sh is loaded
 
-# The files a fold depends on: every library the reader code of a kept fold can read, then the run's log.
-_PROOF_FACTS_LIBS="reader.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
-_PROOF_FACTS_LAYOUT="facts+findings+inherited"   # the kept fold's layout, named last in every key
+# The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
+_PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
 _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
-# The kept file is served as the run's proofs under a key anyone can compute, so it lives only in a directory this
-# user owns, no link, writable by no one else; each write keeps the newest _PROOF_FACTS_KEEP files. A deciding
-# caller (_PROOF_FRESH) never reads or writes it.
-_PROOF_FACTS_KEEP=16
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
   if _proof_held_dir; then
-    _proof_facts_held "${1:-}" || return 2
-    _proof_facts_send; return
+    _proof_facts_hold "${1:-}" && _proof_out_at || return 2
+    [ -n "$_PROOF_FACTS_FILE" ] && [ ! /dev/stdout -ef /dev/null ] || return 0
+    cat "$_PROOF_FACTS_FILE"; return
   fi
-  local plan="${1:-}" log="" dir="" stamp key cdir cache="" tmp got evs rc=0 IFS=$' \t\n'
-  local -a deps
-  [ -f "$plan" ] || return 0
-  _proof_reader_load || { printf '_proof_facts: lib/reader.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
-  log="$(reader_log "$plan" 2>/dev/null)" || rc=$?
-  case "$rc" in
-    0) dir="${log%/*}" ;;
-    2) rc=0 ;;
-    *) printf '_proof_facts: the lookup of the run log of %s exited %s, so its facts are not read\n' "$plan" "$rc" >&2; return 2 ;;
-  esac
-  # A file cksum cannot read leaves the key blind to its changes, so nothing is served or kept under it.
-  deps=("$plan"); [ -z "$log" ] || [ ! -f "$log" ] || deps+=("$log")
-  _proof_facts_libsum || :
-  _proof_count_fresh; _proof_count sum _proof_facts
-  stamp=""
-  [ -z "$_PROOF_PLACE_LIBS" ] || { stamp="$(cksum "${deps[@]}" 2>/dev/null)" \
-    && stamp="$(printf '%s\n' "$stamp" "$_PROOF_PLACE_LIBS" | cksum)" || stamp=""; }
-  key="$plan $stamp $_PROOF_FACTS_LAYOUT"
-  if [ "$_PROOF_FACTS_KEY" = "$key" ] && { [ -z "${_PROOF_FRESH:-}" ] || [ -n "$_PROOF_FACTS_LOG" ]; }; then _proof_facts_out; return; fi
-  cdir="${TMPDIR:-/tmp}/bionic-facts-$(id -u 2>/dev/null)"
-  [ -d "$cdir" ] || mkdir -p -m 700 "$cdir" 2>/dev/null
-  if [ -n "$stamp" ] && [ -z "${_PROOF_FRESH:-}" ] && [ -O "$cdir" ] && [ -n "$(find "$cdir" -prune -type d ! -perm -020 ! -perm -002 2>/dev/null)" ]; then
-    cache="$cdir/$(printf '%s' "$plan" | cksum | tr -c '0-9\n' '-')"
-  fi
-  # Key and body are read at once: another process may prune the file between two reads.
-  if [ -n "$cache" ] && [ -f "$cache" ] && got="$(cat "$cache" 2>/dev/null)" && [ "${got%%$'\n'*}" = "$key" ] \
-     && _proof_kept_split "$got"; then
-    _PROOF_FACTS_LOG=""
-  else
-    evs=""; _PROOF_FACTS_LOG=1
-    # pipefail: a stage killed in the pipe would leave a short read that exits 0.
-    [ -z "$dir" ] || evs="$(set -o pipefail; reader_events "$plan")" || rc=$?
-    [ "$rc" -ne 0 ] || _PROOF_FACTS="$( set -o pipefail; reader_events() { printf '%s\n' "$evs"; }; reader_facts "$plan" )" || rc=$?
-    _PROOF_FINDINGS="$(awk -v t=finding 'index($0, "run/v1|ev=" t "|") == 1' <<PROOF_EVENTS
-$evs
-PROOF_EVENTS
-)"
-    [ -z "$_PROOF_FINDINGS" ] || _PROOF_FINDINGS="$_PROOF_FINDINGS"$'\n'
-    _PROOF_INHERITED="$(awk 'index($0, "run/v1|ev=proof|kind=inherited|") == 1' <<PROOF_EVENTS
-$evs
-PROOF_EVENTS
-)"
-    [ -z "$_PROOF_INHERITED" ] || _PROOF_INHERITED="$_PROOF_INHERITED"$'\n'
-  fi
-  # A failed fold is short or empty; kept, it would say the run has no proof. It is an error, and nothing is kept.
-  if [ "$rc" -ne 0 ]; then
-    _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""
-    printf '_proof_facts: lib/reader.sh exited %s folding the facts of %s; nothing is kept\n' "$rc" "$plan" >&2
-    return 2
-  fi
-  [ -z "$_PROOF_FACTS" ] || _PROOF_FACTS="$_PROOF_FACTS"$'\n'
-  _PROOF_FACTS_KEY="${stamp:+$key}"
-  if [ -n "$cache" ] && tmp="$(mktemp "$cdir/.facts.XXXXXX" 2>/dev/null)"; then
-    _proof_kept_write "$key" > "$tmp" && mv -f "$tmp" "$cache" 2>/dev/null || rm -f "$tmp"
-    _proof_keep_sweep "$cdir" "$_PROOF_FACTS_KEEP"
-  fi
+  _proof_present "${1:-}" || return 2
   _proof_facts_out
 }
-
-# Inside a held command a fold is written once into the command's directory as `fold-`, `findings-`, `inherited-`,
-# `made-` (its key) and `key-<id>` (the key at the last sum), read by path in every process. The log is summed only
-# at the first ask, after an append (lib/log.sh `_log_moved` removes every `key-`) and at each judgment's entry.
-_PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""
-_proof_facts_held() {  # <plan> -> 0 with _PROOF_HELD_FOLD its fold's file (empty for no plan), _PROOF_FACTS_KEY, _PROOF_FINDINGS and _PROOF_INHERITED set; 2, one line on stderr, when the fold fails
-  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" m="" log="" key="" f ev rc=0 IFS=$' \t\n'
-  _PROOF_HELD_FOLD=""
+# _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_FINDINGS, _PROOF_INHERITED and _PROOF_FACTS_KEY of its run's
+# present, all empty when the plan has no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one
+# line on stderr, when it cannot be read.
+_proof_present() {
+  local plan="${1:-}" rc=0 IFS=$' \t\n'
+  _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
   [ -f "$plan" ] || return 0
-  id="${plan//[^A-Za-z0-9._-]/%}"
-  if [ "${#id}" -gt 200 ]; then id="$(cksum <<< "$plan")"; id="${id%% *}"; fi
-  if [ "${_PROOF_FRESH:-}" != 1 ] && [ -f "$d/key-$id" ] && IFS= read -r k < "$d/key-$id" && [ -n "$k" ]; then
-    if [ "$k" = "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ]; then _PROOF_HELD_FOLD="$d/fold-$id"; return 0; fi
-    # Another process's fold is taken only when its key ends in this process's own libraries.
-    if _proof_facts_libsum && [ -n "$_PROOF_PLACE_LIBS" ] && [ "${k%" $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"}" != "$k" ] \
-       && [ -f "$d/made-$id" ] && IFS= read -r m < "$d/made-$id" && [ "$m" = "$k" ]; then _proof_held_take "$d" "$id" "$k"; return 0; fi
-  fi
-  _proof_reader_load || { printf '_proof_facts: lib/reader.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
-  log="$(reader_log "$plan" 2>/dev/null)" || rc=$?
+  bionic_need present.sh present_at || { printf '_proof_facts: lib/present.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
+  reader_log "$plan" >/dev/null 2>&1 || rc=$?
   case "$rc" in
     0) ;;
-    2) rc=0; log="" ;;
+    2) return 0 ;;
     *) printf '_proof_facts: the lookup of the run log of %s exited %s, so its facts are not read\n' "$plan" "$rc" >&2; return 2 ;;
   esac
-  _proof_count_fresh; _proof_count sum _proof_facts
-  _proof_held_key "$plan" "$log"; key="$_PROOF_KEY"
-  if [ -n "$key" ]; then
-    if [ "$key" = "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ] && [ -f "$d/fold-$id" ]; then
-      printf '%s\n' "$key" > "$d/key-$id" 2>/dev/null; _PROOF_HELD_FOLD="$d/fold-$id"; return 0
-    fi
-    if [ -f "$d/made-$id" ] && IFS= read -r m < "$d/made-$id" && [ "$m" = "$key" ]; then
-      printf '%s\n' "$key" > "$d/key-$id" 2>/dev/null; _proof_held_take "$d" "$id" "$key"; return 0
-    fi
+  _proof_count_fresh
+  present_at "$plan" \
+    || { printf '_proof_facts: lib/reader.sh exited 2 folding the facts of %s; nothing is kept\n' "$plan" >&2; return 2; }
+  # A sum is a fold of the whole log; a present loaded or folded forward read only the bytes past its edge.
+  [ -z "$PRESENT_WHOLE" ] || _proof_count sum _proof_facts
+  _PROOF_FACTS="$PRESENT_FACTS" _PROOF_FINDINGS="$PRESENT_FINDINGS" _PROOF_INHERITED="$PRESENT_INHERITED"
+  _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
+}
+_proof_held_id() {  # <plan> -> the name its files take in a held command's directory
+  local id="${1//[^A-Za-z0-9._-]/%}"
+  if [ "${#id}" -gt 200 ]; then id="$(cksum <<< "$1")"; id="${id%% *}"; fi
+  printf '%s' "$id"
+}
+
+# Inside a held command the present's facts are written once a key into the command's directory as
+# `present-<id>.facts`, with its index `.hot` beside it led by the key, and `key-<id>` names the key loaded last. A process that loaded that
+# key takes it again with no read of the log until an append (lib/log.sh `_log_moved` removes every `key-`) or a
+# judgment's entry.
+_PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""; _PROOF_TEXT_IX=""
+_proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empty for no run) and the present's facts loaded; 2, one line on stderr, when they cannot be read
+  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" ix f
+  _PROOF_HELD_FOLD=""
+  [ -f "$plan" ] || return 0
+  id="$(_proof_held_id "$plan")"
+  if [ "${_PROOF_FRESH:-}" != 1 ] && [ -n "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ] \
+     && [ -f "$d/key-$id" ] && IFS= read -r k < "$d/key-$id" && [ "$k" = "$_PROOF_FACTS_KEY" ]; then
+    _PROOF_HELD_FOLD="$d/present-$id.facts"; return 0
   fi
-  # The one fold, from one read of the log; scratch names come from an exclusive create.
-  ev=""
-  if bionic_need root.sh bionic_new && bionic_new "$d/.events-$id"; then ev="$BIONIC_NEW"; else rc=2; fi
-  if [ "$rc" -ne 0 ]; then :; elif [ -n "$log" ]; then reader_events "$plan" >| "$ev" 2>/dev/null || rc=$?; else : >| "$ev"; fi
-  [ "$rc" -ne 0 ] || ( set -o pipefail; reader_events() { cat "$ev"; }; reader_facts "$plan" "$d/fold-$id.hot" "$key" ) > "$ev.f" || rc=$?
-  [ "$rc" -ne 0 ] || { : > "$ev.n"; : > "$ev.i"; }
-  [ "$rc" -ne 0 ] || awk -v fo="$ev.n" -v io="$ev.i" 'index($0, "run/v1|ev=finding|") == 1 { print > fo }
-    index($0, "run/v1|ev=proof|kind=inherited|") == 1 { print > io }' "$ev" || rc=$?
-  if [ "$rc" -eq 0 ]; then
-    mv -f "$ev.f" "$d/fold-$id" && mv -f "$ev.n" "$d/findings-$id" && mv -f "$ev.i" "$d/inherited-$id" || rc=2
+  _PROOF_HELD_ID=""
+  _proof_present "$plan" || return 2
+  [ -n "$_PROOF_FACTS_KEY" ] || return 0
+  f="$d/present-$id.facts"; k=""; [ ! -f "$f.hot" ] || IFS= read -r k < "$f.hot" || k=""
+  if [ "$k" != "$_PROOF_FACTS_KEY" ]; then
+    # Whole on disk before the index names it: the index's key is what a reader of the file believes.
+    ix="${_PRESENT_IX}"
+    bionic_need root.sh bionic_new && bionic_new "$d/.present" && printf '%s' "$_PROOF_FACTS" >| "$BIONIC_NEW" \
+      && mv -f "$BIONIC_NEW" "$f" && bionic_new "$d/.present" \
+      && printf '%s\n%s\nhot/v1\n' "$_PROOF_FACTS_KEY" "$ix" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f.hot" \
+      || { rm -f "${BIONIC_NEW:-}" "$f.hot"
+           printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
   fi
-  [ -z "$ev" ] || rm -f "$ev" "$ev.f" "$ev.n" "$ev.i"
-  if [ "$rc" -ne 0 ]; then
-    _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_HELD_ID=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""
-    rm -f "$d/key-$id" "$d/made-$id"
-    if [ -z "$ev" ]; then printf '_proof_facts: no scratch file could be made in %s to fold the facts of %s; nothing is kept\n' "$d" "$plan" >&2
-    else printf '_proof_facts: lib/reader.sh exited %s folding the facts of %s; nothing is kept\n' "$rc" "$plan" >&2; fi
-    return 2
-  fi
-  if [ -n "$key" ]; then printf '%s\n' "$plan" "$log" > "$d/deps-$id"; printf '%s\n' "$key" > "$d/made-$id" && printf '%s\n' "$key" > "$d/key-$id"
-  else rm -f "$d/key-$id" "$d/made-$id"; fi
-  _proof_held_take "$d" "$id" "$key" fold
+  printf '%s\n' "$_PROOF_FACTS_KEY" > "$d/key-$id" 2>/dev/null
+  _PROOF_HELD_ID="$d/$id"; _PROOF_HELD_FOLD="$f"
 }
-# _proof_held_key <plan> <log> -> _PROOF_KEY and _PROOF_KEY_LEN, the last file's length; both empty when unsummable.
-_proof_held_key() {
-  local s
-  _PROOF_KEY="" _PROOF_KEY_LEN=""
-  _proof_facts_libsum || :
-  [ -f "${2:-}" ] || set -- "$1"
-  s="$(cksum "$@" 2>/dev/null)" && [ -n "$_PROOF_PLACE_LIBS" ] || return 1
-  _PROOF_KEY="$1 ${s//$'\n'/ } $_PROOF_PLACE_LIBS $_PROOF_FACTS_LAYOUT"
-  s="${s##*$'\n'}"; s="${s#* }"; _PROOF_KEY_LEN="${s%% *}"
-}
-# A held fold whose key matched before the command's own append is carried over the line written (lib/log.sh
-# `_log_put`) when the log is its kept length plus that line.
-_proof_own_key() {  # <id> <log> -> the held fold <id>'s key as its files stand now (`_proof_held_key`); 1 when it is no fold of <log>
-  local p l
-  { IFS= read -r p && IFS= read -r l; } < "$_PROOF_HELD_DIR/deps-$1" && [ "$l" -ef "$2" ] && _proof_count sum _proof_own && _proof_held_key "$p" "$l"
-} 2>/dev/null
-_proof_own_pre() {  # <log> <line> -> _PROOF_OWN (the appender's own), `<id> <kept length> <key>` for each held fold of <log> the log still matches
-  local f m
-  _PROOF_OWN=""
-  # A finding, an inherited proof or a non-ASCII line is left to be folded again.
-  case "$2" in "run/v1|ev=finding|"*|"run/v1|ev=proof|kind=inherited|"*|*[![:ascii:]]*) return 0 ;; esac
-  _proof_held_dir || return 0
-  for f in "$_PROOF_HELD_DIR"/deps-*; do
-    f="${f##*/deps-}"
-    IFS= read -r m < "$_PROOF_HELD_DIR/made-$f" && _proof_own_key "$f" "$1" && [ "$_PROOF_KEY" = "$m" ] && _PROOF_OWN="$_PROOF_OWN$f $_PROOF_KEY_LEN $m"$'\n'
-  done 2>/dev/null
-}
-_proof_own_post() {  # <log> <the line written> -> each fold _PROOF_OWN names carried over the line
-  local id m n f e="$2" d="$_PROOF_HELD_DIR"
-  while IFS=" " read -r id n m; do
-    _proof_own_key "$id" "$1" && [ "$_PROOF_KEY_LEN" = "$((n + ${#e} + 1))" ] && bionic_new "$d/.own-$id" || continue
-    f=""; IFS= read -r -d '' f < "$d/fold-$id"
-    if ( reader_events() { printf '%s%s\n' "$f" "$e"; }; reader_facts - "$d/fold-$id.hot" "$_PROOF_KEY" ) > "$BIONIC_NEW" && IFS= read -r f < "$d/made-$id" \
-       && [ "$f" = "$m" ] && mv -f "$BIONIC_NEW" "$d/fold-$id"; then
-      printf '%s\n' "$_PROOF_KEY" > "$d/made-$id"; printf '%s\n' "$_PROOF_KEY" > "$d/key-$id"
-    else rm -f "$BIONIC_NEW"; fi
-  done <<< "$_PROOF_OWN"
-}
-# _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM, _PROOF_PLACE_LIBS and _PROOF_DERIVE_LIBSUM summed once a process;
+# _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM and _PROOF_DERIVE_LIBSUM summed once a process;
 # 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively.
 _PROOF_DERIVE_LIBS="proof.sh units.sh alias.sh loader.sh prose.sh root.sh roots.sh run.sh scale.sh seal.sh slots.sh time.sh worktree.sh"
 _PROOF_DERIVE_LIBSUM=""
@@ -1494,24 +1392,19 @@ $out
 PROOF_LIBSUM
   i=0; while [ "$i" -lt "$nr" ]; do [ -n "${sums[$i]:-}" ] || return 1; sum="$sum${sum:+ }${sums[$i]}"; i=$((i + 1)); done
   _PROOF_FACTS_LIBSUM="$sum"
-  _PROOF_PLACE_LIBS="${sums[$nr]:+${sums[$nr]} $sum}"
   _PROOF_DERIVE_LIBSUM="$sum"
   while [ "$i" -lt "${#deps[@]}" ]; do [ -n "${sums[$i]:-}" ] || { _PROOF_DERIVE_LIBSUM=""; break; }; _PROOF_DERIVE_LIBSUM="$_PROOF_DERIVE_LIBSUM ${sums[$i]}"; i=$((i + 1)); done
 }
-# _proof_held_take <dir> <id> <key> [fold] -> the held fold's files named and its findings read in.
-_proof_held_take() {
-  [ -n "${4:-}" ] || _proof_count held _proof_facts
-  _PROOF_FACTS_KEY="$3"; _PROOF_FACTS_LOG=1; _PROOF_HELD_ID="$1/$2"; _PROOF_HELD_FOLD="$1/fold-$2"; _PROOF_FACTS=""
-  _PROOF_FINDINGS=""; [ ! -f "$1/findings-$2" ] || IFS= read -r -d '' _PROOF_FINDINGS < "$1/findings-$2" || :
-  _PROOF_INHERITED=""; [ ! -f "$1/inherited-$2" ] || IFS= read -r -d '' _PROOF_INHERITED < "$1/inherited-$2" || :
-}
-
 # proof_facts_at <plan> -> 0 with the facts and pending lines ready, in _PROOF_FACTS_FILE inside a held command, else
 # _PROOF_FACTS_TEXT; 2 unreadable. Runs in the caller's shell.
 proof_facts_at() {
-  _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""
-  if _proof_held_dir; then _proof_facts_held "${1:-}" && _proof_out_at || return 2; return 0; fi
-  _PROOF_FACTS_TEXT="$(_proof_facts "${1:-}")" || { _PROOF_FACTS_TEXT=""; return 2; }
+  _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_TEXT_IX=""
+  if _proof_held_dir; then _proof_facts_hold "${1:-}" && _proof_out_at || return 2; return 0; fi
+  _proof_present "${1:-}" || return 2
+  ! _proof_dry_refused || return 2
+  if [ -z "${_PROOF_PENDING:-}$_PROOF_DRY" ]; then _PROOF_FACTS_TEXT="$_PROOF_FACTS"; [ -z "$_PROOF_FACTS_KEY" ] || _PROOF_TEXT_IX="$_PRESENT_IX"; return 0; fi
+  _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
+  [ -z "$_PROOF_FACTS_TEXT" ] || _PROOF_FACTS_TEXT="$_PROOF_FACTS_TEXT"$'\n'
 }
 # _proof_facts_awk <awk args…> -> awk over the ready facts, by file or on stdin; its exit is awk's.
 _proof_facts_awk() {
@@ -1523,22 +1416,13 @@ _proof_facts_read() {
   proof_facts_at "$plan" || return 2
   _proof_facts_awk "$@"
 }
-
-# The kept file: the key, the facts, the finding events, the inherited proofs, each part after a \036 line.
-_proof_kept_write() {  # <key> -> the layout of the fold this shell holds
-  printf '%s\n' "$1"; printf '%s' "$_PROOF_FACTS"; printf '\036\n%s' "$_PROOF_FINDINGS"; printf '\036\n%s' "$_PROOF_INHERITED"
-}
-_proof_kept_split() {  # <the layout, key line first> -> 0 with _PROOF_FACTS, _PROOF_FINDINGS and _PROOF_INHERITED set; 1, none set, when it is not whole
-  local rest
-  [ -n "$(printf '%s\n' "$1" | awk '$0 == "\036" { print 1; exit }')" ] || return 1
-  # Split by awk: bash 3.2 matches `${v#*x}` over a long value in quadratic time.
-  _PROOF_FACTS="$(printf '%s\n' "$1" | awk 'NR == 1 { next } $0 == "\036" { exit } { print }')"
-  rest="$(printf '%s\n' "$1" | awk 'f { print } $0 == "\036" { f = 1 }')"
-  _PROOF_FINDINGS="${rest%%$'\036'*}"; _PROOF_FINDINGS="${_PROOF_FINDINGS%$'\n'}"
-  case "$rest" in *$'\036'*) _PROOF_INHERITED="${rest#*$'\036'}"; _PROOF_INHERITED="${_PROOF_INHERITED#$'\n'}" ;; *) _PROOF_INHERITED="" ;; esac
-  [ -z "$_PROOF_FACTS" ] || _PROOF_FACTS="$_PROOF_FACTS"$'\n'
-  [ -z "$_PROOF_FINDINGS" ] || _PROOF_FINDINGS="$_PROOF_FINDINGS"$'\n'
-  [ -z "$_PROOF_INHERITED" ] || _PROOF_INHERITED="$_PROOF_INHERITED"$'\n'
+# _proof_fold_now -> 0 with the ready facts in READER_FOLD and the step and approvals from their index; 2 unreadable
+_proof_fold_now() {
+  if [ -n "$_PROOF_FACTS_FILE" ]; then reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || return 2; return 0; fi
+  READER_FOLD="$_PROOF_FACTS_TEXT"; READER_FOLD_SRC=""
+  if [ -n "$_PROOF_TEXT_IX" ]; then READER_FOLD_HOT="$_PROOF_TEXT_IX"
+  else _reader_hot_walk "$READER_FOLD"; READER_FOLD_HOT="$_READER_HOT_STEP"$'\n'"$_READER_HOT_GONE"$'\n'"$_READER_HOT_KEYS"; fi
+  _reader_hot_take "$READER_FOLD_HOT"
 }
 
 # A held command's directory, named in BIONIC_HELD (hooks/session-poker.sh), is trusted only while its maker's pid lives
@@ -1620,7 +1504,7 @@ _proof_facts_ident() {
   local f="$1" k=""
   _PROOF_IDENT=""
   case "$f" in
-    "$_PROOF_HELD_DIR"/fold-*) [ ! -f "$_PROOF_HELD_DIR/made-${f##*/fold-}" ] || IFS= read -r k < "$_PROOF_HELD_DIR/made-${f##*/fold-}" || k="" ;;
+    "$_PROOF_HELD_DIR"/present-*.facts) [ ! -f "$f.hot" ] || IFS= read -r k < "$f.hot" || k="" ;;
     "$_PROOF_HELD_DIR"/out-*) [ ! -f "$f.key" ] || IFS= read -r -d '' k < "$f.key" || : ;;
   esac
   [ -n "$k" ] || return 1
@@ -1679,14 +1563,6 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_facts_send -> the held facts with the pending lines, printed; nothing to a caller sending them to /dev/null.
-_proof_facts_send() {
-  _proof_out_at || return 2
-  [ -n "$_PROOF_FACTS_FILE" ] && [ ! /dev/stdout -ef /dev/null ] || return 0
-  _proof_count_send _proof_facts
-  cat "$_PROOF_FACTS_FILE"
-}
-
 # _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS every finding event of the run; 2 fold failed. A held plan
 # (`_proof_findings_hold`) is answered from the hold.
 _proof_findings_load() {
@@ -1713,88 +1589,32 @@ _proof_held_facts_at() {
   else _PROOF_FACTS_TEXT="${_PROOF_HELD_FACTS:-}"; fi
 }
 
-_proof_keep_sweep() {  # <dir> <n> -> the newest <n> files of <dir> are left, the rest removed; a directory is no file
-  ls -tp "$1" 2>/dev/null | sed -e '/\/$/d' -e "1,${2}d" | while IFS= read -r f; do rm -f "$1/$f"; done
-}
-
-# The run's place, asked at session start and by every hook under a deadline: proof_step_held keeps it, with the
-# order and sessions answers (`order.`, `sessions.`), in a held file of its own directory, keyed by the plan, its log
-# and the libraries. A deciding caller (_PROOF_FRESH) never reads that file: it folds the log, kept in this shell.
-_PROOF_STEP_KEEP=128
-_PROOF_PLACE_LIBS=""; _PROOF_PLACE_DIR=""; _PROOF_PLACE_MEMO_KEY=""; _PROOF_PLACE_MEMO=""
+# The run's place, asked at session start and by every hook under a deadline: proof_step_held answers it, with the
+# order and sessions answers, from the present's facts, and keeps it in this shell for their key.
+_PROOF_PLACE_MEMO_KEY=""; _PROOF_PLACE_MEMO=""
 proof_step_held() {  # <plan> -> n=<step> when one stands, state=open|delivered|abandoned, approved=1|0; exit 2, one line on stderr, when the fold fails
-  local plan="${1:-}" log="" dir="" f stamp key held="" got ev tmp k rc=0 IFS=$' \t\n'
-  local -a deps
+  local plan="${1:-}" got rc=0 IFS=$' \t\n'
   _PROOF_PLACE=""; _PROOF_PLACE_ORDER=""; _PROOF_PLACE_SESSIONS=""
   [ -f "$plan" ] || return 0
   _proof_reader_load || { printf 'proof_step_held: lib/reader.sh cannot be loaded, so the place of %s is not read\n' "$plan" >&2; return 2; }
-  log="$(reader_log "$plan" 2>/dev/null)" || rc=$?
-  case "$rc" in
-    0) dir="${log%/*}" ;;
-    2) rc=0 ;;
-    *) printf 'proof_step_held: the lookup of the run log of %s exited %s, so its place is not read\n' "$plan" "$rc" >&2; return 2 ;;
-  esac
-  if [ -z "$_PROOF_PLACE_LIBS" ]; then
-    _proof_facts_libsum || :
-    _PROOF_PLACE_DIR="${TMPDIR:-/tmp}/bionic-place-${UID:-0}"
-    [ -d "$_PROOF_PLACE_DIR" ] || mkdir -p -m 700 "$_PROOF_PLACE_DIR" 2>/dev/null
-    [ -O "$_PROOF_PLACE_DIR" ] && [ -n "$(find "$_PROOF_PLACE_DIR" -prune -type d ! -perm -020 ! -perm -002 2>/dev/null)" ] \
-      || _PROOF_PLACE_DIR=""
-  fi
-  # Inside a held command the place is read from the command's files, kept under the fold's key.
-  if _proof_held_dir; then
-    ! _proof_dry_refused || return 2
-    _PROOF_PENDING="" proof_facts_at "$plan" || rc=$?
-    if [ "$rc" -eq 0 ] && [ -n "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_PLACE_MEMO_KEY" = "$_PROOF_FACTS_KEY|$_PROOF_DRY|held" ]; then
-      _proof_place_split "$_PROOF_PLACE_MEMO"; printf '%s\n' "$_PROOF_PLACE"; return 0
-    fi
-    [ "$rc" -ne 0 ] || reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || rc=2
-    if [ "$rc" -eq 0 ]; then
-      reader_v_step "$plan"; got="$READER_STEP"$'\n'approved=1
-      reader_v_approved "$plan" step3 || got="${got%1}0"
-      got="$got"$'\n'"$( set -o pipefail; reader_facts() { printf '%s' "$READER_FOLD"; }
-        reader_q_order "$plan" | sed 's/^/order./' || exit; reader_q_sessions "$plan" | sed 's/^/sessions./' )" || rc=$?
-    fi
-    if [ "$rc" -ne 0 ]; then
-      printf 'proof_step_held: lib/reader.sh exited %s reading the place of %s; nothing is kept\n' "$rc" "$plan" >&2; return 2
-    fi
-    [ -z "$_PROOF_FACTS_KEY" ] || { _PROOF_PLACE_MEMO_KEY="$_PROOF_FACTS_KEY|$_PROOF_DRY|held"; _PROOF_PLACE_MEMO="$got"; }
-    _proof_place_split "$got"; printf '%s\n' "$_PROOF_PLACE"; return 0
-  fi
-  # The log is summed less its turns' ends (`reader_log_stamp`): a stop event comes at every turn.
-  deps=("$plan")
-  stamp="$(cksum "${deps[@]}" 2>/dev/null)" || stamp=""
-  if [ -n "$stamp" ] && [ -n "$log" ] && [ -f "$log" ]; then
-    _proof_count sum proof_step_held
-    f="$(reader_log_stamp "$log")" && stamp="$stamp run.log less its stop events $f" || stamp=""
-  fi
-  key="$plan ${stamp//$'\n'/ } $_PROOF_PLACE_LIBS"
-  # A step pending in an advance's own judgment is neither read from the held file nor kept in it.
   ! _proof_dry_refused || return 2
-  if [ -n "$stamp" ] && [ -n "$_PROOF_PLACE_LIBS" ] && [ -n "$_PROOF_PLACE_DIR" ] && [ -z "$_PROOF_DRY" ] && [ -z "${_PROOF_FRESH:-}" ]; then
-    held="${plan//[^A-Za-z0-9._-]/%}"; [ "${#held}" -le 200 ] || { held="$(cksum <<< "$plan")"; held="${held%% *}"; }
-    held="$_PROOF_PLACE_DIR/$held"
-  fi
-  if [ -n "${_PROOF_FRESH:-}" ] && [ -n "$stamp" ] && [ "$_PROOF_PLACE_MEMO_KEY" = "$key|$_PROOF_DRY" ]; then
+  _PROOF_PENDING="" proof_facts_at "$plan" || rc=$?
+  if [ "$rc" -eq 0 ] && [ -n "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_PLACE_MEMO_KEY" = "$_PROOF_FACTS_KEY|$_PROOF_DRY" ]; then
     _proof_place_split "$_PROOF_PLACE_MEMO"; printf '%s\n' "$_PROOF_PLACE"; return 0
   fi
-  if [ -n "$held" ] && [ -f "$held" ] && { IFS= read -r k; got=""; while IFS= read -r f; do got="$got$f"$'\n'; done; } < "$held" \
-     && [ "$k" = "$key" ] && [ -n "$got" ]; then
-    _proof_place_split "$got"; printf '%s\n' "$_PROOF_PLACE"; return 0
+  [ "$rc" -ne 0 ] || _proof_fold_now || rc=2
+  if [ "$rc" -eq 0 ]; then
+    reader_v_step "$plan"; got="$READER_STEP"$'\n'approved=1
+    reader_v_approved "$plan" step3 || got="${got%1}0"
+    got="$got"$'\n'"$( reader_facts() { printf '%s' "$READER_FOLD"; }
+      o="$(reader_q_order "$plan")" && s="$(reader_q_sessions "$plan")" || exit
+      IFS=$'\n'; set -f   # one pass of a builtin over each list: a pattern substitution over it grows with the cube of its lines on bash 3.2
+      [ -z "$o" ] || printf 'order.%s\n' $o; [ -z "$s" ] || printf 'sessions.%s\n' $s )" || rc=$?
   fi
-  ev=""; [ -z "$dir" ] || ev="$(reader_events "$plan")" || rc=$?
-  [ -z "$_PROOF_DRY" ] || ev="${ev:+$ev$'\n'}$_PROOF_DRY"
-  [ "$rc" -ne 0 ] || got="$( set -o pipefail; reader_events() { printf '%s\n' "$ev"; }
-    reader_q_step "$plan" || exit; if reader_q_approved "$plan" step3; then echo approved=1; else [ "$?" -eq 1 ] || exit; echo approved=0; fi
-    reader_q_order "$plan" | sed 's/^/order./' || exit; reader_q_sessions "$plan" | sed 's/^/sessions./' )" || rc=$?
   if [ "$rc" -ne 0 ]; then
     printf 'proof_step_held: lib/reader.sh exited %s reading the place of %s; nothing is kept\n' "$rc" "$plan" >&2; return 2
   fi
-  if [ -n "$held" ] && tmp="$(mktemp "$_PROOF_PLACE_DIR/.held.XXXXXX" 2>/dev/null)"; then
-    printf '%s\n%s\n' "$key" "$got" > "$tmp" && mv -f "$tmp" "$held" 2>/dev/null || rm -f "$tmp"
-    _proof_keep_sweep "$_PROOF_PLACE_DIR" "$_PROOF_STEP_KEEP"
-  fi
-  [ -z "${_PROOF_FRESH:-}" ] || [ -z "$stamp" ] || { _PROOF_PLACE_MEMO_KEY="$key|$_PROOF_DRY"; _PROOF_PLACE_MEMO="$got"; }
+  [ -z "$_PROOF_FACTS_KEY" ] || { _PROOF_PLACE_MEMO_KEY="$_PROOF_FACTS_KEY|$_PROOF_DRY"; _PROOF_PLACE_MEMO="$got"; }
   _proof_place_split "$got"; printf '%s\n' "$_PROOF_PLACE"
 }
 _proof_place_split() {  # <held lines> -> _PROOF_PLACE, the place's lines, _PROOF_PLACE_ORDER and _PROOF_PLACE_SESSIONS, unled
@@ -1819,20 +1639,22 @@ proof_sessions_held() {  # <plan> -> the reader's sessions answer for the run, f
   [ -z "$_PROOF_PLACE_SESSIONS" ] || printf '%s\n' "$_PROOF_PLACE_SESSIONS"
 }
 
-_proof_ask() {  # <plan> <reader question's function> [args] -> its answer and exit, over the facts _proof_facts keeps
-  local plan="$1" facts; shift
+_proof_ask() {  # <plan> <reader question's function> [args] -> its answer and exit, over the present's facts
+  local plan="$1" a="" f; shift
   proof_facts_at "$plan" || return
   _proof_reader_load || return 1
-  if [ -n "$_PROOF_FACTS_FILE" ]; then
-    reader_fold_load "$_PROOF_FACTS_FILE" "$_PROOF_FACTS_KEY" || return 2
-    case "$1" in
-      reader_q_step) reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
-      reader_q_approved) reader_v_approved "$2" "${3:-}"; return ;;
-    esac
-    ( reader_facts() { printf '%s' "$READER_FOLD"; }; "$@" ); return
+  _proof_fold_now || return 2
+  case "$1" in
+    reader_q_step) reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
+    reader_q_approved) reader_v_approved "$2" "${3:-}"; return ;;
+  esac
+  # The open asks are the present's own lines when they are this run's, loaded in this shell.
+  if [ -n "$_PROOF_FACTS_KEY" ] && [ "$_PROOF_FACTS_KEY" = "$plan $PRESENT_KEY" ]; then
+    a=1; declare -F _present_rounds >/dev/null || { f="$(declare -f reader_ask_rounds)"; eval "_present_rounds${f#reader_ask_rounds}"; }
   fi
-  facts="$_PROOF_FACTS_TEXT"
-  ( reader_facts() { printf '%s' "$facts"; }; "$@" )
+  ( reader_facts() { printf '%s' "$READER_FOLD"; }
+    [ -z "$a" ] || reader_ask_rounds() { if [ "${1:-}" = - ]; then _present_rounds -; else printf '%s' "$PRESENT_ASKS" | _present_rounds -; fi; }
+    "$@" )
 }
 
 # proof_fact_awk -> awk `proof_fact()`, `proof_take` of a proof event, and `proof_fact_line()`, its `proved:` line.
@@ -2116,60 +1938,94 @@ proof_branch_head() {
   git -C "${2:-.}" rev-parse --verify -q "refs/heads/${wb}^{commit}" 2>/dev/null
 }
 
-# proof_whole_text <plan> <tree> [<head>] -> the full pass's state at <head>, one line, <F> the last regression head
-# in 8 hex: `green at <F>`, `green at <F>, <n> landings since moved no code` (every commit since prose or release by
-# `_facts_walk`), `red at <F>, <n> landings before this head`, `red at <F>, not in this head's history`, or `none`.
-# Red is the safe direction.
+# proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
+# on the head's first-parent chain, <n> commits past it; red (owed suites), covered by `_proof_past_f` (`moved-no-code`,
+# `proved`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
+proof_stands() {
+  local h="${3:-}"
+  [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
+  _proof_tree_key "$1" "$2" "$h" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
+  _proof_derive proof_stands "$_PROOF_TREE_KEY" _proof_stands_made "$1" "$2" "$h"
+}
+_proof_stands_made() {
+  local plan="$1" tree="$2" c="" pl inh runs f o fc n=-1 newest="" newest_owed="" walk x
+  [ -z "${3:-}" ] || c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
+  pl="$(proof_lines "$plan")" || return 2
+  inh="$(proof_inherited "$plan")" || return 2
+  runs="$(printf '%s\n' "$pl" | awk "$(proof_awk)"'
+    proof_fields($0) && PROOF_KIND == "regression" { r[++k] = PROOF_HEAD "\t" (PROOF_OWED == "" ? "-" : PROOF_OWED) }
+    END { for (i = k; i >= 1; i--) print r[i] }')"
+  while IFS=$'\t' read -r f o; do
+    [ -n "$f" ] || continue
+    [ "$o" != - ] || o=""
+    fc="$(git -C "$tree" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" || fc=""
+    [ -n "$newest" ] || { newest="${fc:-$f}"; newest_owed="$o"; }
+    [ -n "$fc" ] && [ -n "$c" ] || continue
+    n="$(git -C "$tree" rev-list --first-parent --count "$fc..$c" 2>/dev/null)" || { n=-1; continue; }
+    [ "$(git -C "$tree" rev-list --first-parent --skip="$n" --max-count=1 "$c" 2>/dev/null)" = "$fc" ] && break
+    n=-1
+  done <<PROOF_STANDS_RUNS
+$runs
+PROOF_STANDS_RUNS
+  if [ "$n" = -1 ]; then
+    x=absent
+    [ -z "$newest" ] || { x=passed; [ -z "$(_proof_less_inherited "$newest_owed" "$inh")" ] || x=failed; }
+    printf 'none\t%s\t-\t%s\n' "${newest:--}" "$x"; return 0
+  fi
+  o="$(_proof_less_inherited "$o" "$inh")"
+  [ -z "$o" ] || { printf 'red\t%s\t%s\t%s\n' "$fc" "$n" "$o"; return 0; }
+  [ "$n" != 0 ] || { printf 'covered\t%s\t0\t-\n' "$fc"; return 0; }
+  walk="$(_proof_past_f "$plan" "$tree" "$fc" "$c" "" list)" || walk=""
+  printf '%s\n' "$walk" | awk -v f="$fc" -v n="$n" '
+    $1 == "landing" { k++; s = $NF; if (s == "green") pr = 1; else if (s != "prose" && s != "release") u = u (u == "" ? "" : ",") $2 }
+    END {
+      if (k != n) printf "uncovered\t%s\t%s\t-\n", f, n
+      else if (u != "") printf "uncovered\t%s\t%s\t%s\n", f, n, u
+      else printf "covered\t%s\t%s\t%s\n", f, n, (pr ? "proved" : "moved-no-code") }'
+}
+
+# _proof_less_inherited <owed> <inherited> -> <owed> less <inherited>.
+_proof_less_inherited() {
+  [ -n "$1" ] && [ -n "$2" ] || { [ -z "$1" ] || printf '%s\n' "$1"; return 0; }
+  PROOF_I=",$2," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; if (o != "") print o }' <<PROOF_OWED_IN
+$1
+PROOF_OWED_IN
+}
+
+# proof_whole_text <plan> <tree> [<head>] -> `proof_stands` in words: only a covered head reads `green at` first.
 proof_whole_text() {
   local h="${3:-}"
-  # The head is read before the key, so a branch that moves is asked at its new head.
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
   _proof_tree_key "$1" "$2" "$h" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
   _proof_derive proof_whole_text "$_PROOF_TREE_KEY" _proof_whole_made "$1" "$2" "$h"
 }
 _proof_whole_made() {
-  local plan="$1" tree="$2" f fc c n
-  f="$(proof_last "$plan" regression 2>/dev/null)"
-  [ -n "$f" ] || { printf 'none\n'; return 0; }
-  if [ -n "${3:-}" ]; then c="$(git -C "$tree" rev-parse --verify -q "${3}^{commit}" 2>/dev/null)" || c=""
-  else c="$(proof_branch_head "$plan" "$tree" 2>/dev/null)" || c=""; fi
-  fc="$(git -C "$tree" rev-parse --verify -q "${f}^{commit}" 2>/dev/null)" || fc=""
-  n=""
-  if [ -n "$c" ] && [ -n "$fc" ] && git -C "$tree" merge-base --is-ancestor "$fc" "$c" 2>/dev/null; then
-    if [ "$fc" = "$c" ]; then
-      case "$(_proof_floor_judge "$plan" "$tree" "$c" 2>/dev/null)" in covered*) printf 'green at %.8s\n' "$f"; return 0 ;; esac
-    fi
-    n="$(git -C "$tree" rev-list --first-parent --count "$fc..$c" 2>/dev/null)" || n=""
-    case "$n" in
-      ''|*[!0-9]*|0) : ;;
-      *) if _proof_moved_no_code "$plan" "$tree" "$fc" "$c" "$n"; then
-           if [ "$n" = 1 ]; then printf 'green at %.8s, 1 landing since moved no code\n' "$f"
-           else printf 'green at %.8s, %s landings since moved no code\n' "$f" "$n"; fi
-           return 0
-         fi ;;
-    esac
-  fi
-  case "$n" in
-    1) printf 'red at %.8s, 1 landing before this head\n' "$f" ;;
-    ''|*[!0-9]*) printf "red at %.8s, not in this head's history\n" "$f" ;;
-    *) printf 'red at %.8s, %s landings before this head\n' "$f" "$n" ;;
+  local st f n d l k names x rest
+  rest="$(proof_stands "$1" "$2" "${3:-}")"
+  st="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"; f="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
+  n="${rest%%$'\t'*}"; d="${rest#*$'\t'}"
+  if [ "$n" = 1 ]; then l='1 landing'; else l="$n landings"; fi
+  case "$st" in
+    covered)
+      case "$n:$d" in
+        0:*) printf 'green at %.8s\n' "$f" ;;
+        *:moved-no-code) printf 'green at %.8s, %s since moved no code\n' "$f" "$l" ;;
+        *) printf 'green at %.8s, %s since\n' "$f" "$l" ;;
+      esac ;;
+    uncovered)
+      x="${d//[!,]/}"; k=$((${#x} + 1)); names="${d:0:8}"; [ "$k" = 1 ] || names="$names and $((k - 1)) more"
+      [ "$d" != - ] || { k='?'; names=unread; }
+      printf '%s of %s not covered since green at %.8s: %s\n' "$k" "$l" "$f" "$names" ;;
+    red)
+      case "$n" in 0) printf 'red at %.8s\n' "$f" ;; *) printf 'red at %.8s, %s before this head\n' "$f" "$l" ;; esac ;;
+    none)
+      case "$d" in
+        failed) printf "red at %.8s, not in this head's history\n" "$f" ;;
+        passed) printf "no whole run in this head's history; the newest, at %.8s, passed\n" "$f" ;;
+        *) printf 'none\n' ;;
+      esac ;;
+    *) printf "the run's facts cannot be read\n" ;;
   esac
-}
-
-# _proof_moved_no_code <plan> <tree> <F> <head> <n> -> 0 when the judge reads F covered and the cover walk gives each
-# of the <n> commits basis `prose` or `release`; 1 otherwise, a short walk included.
-_proof_moved_no_code() {
-  local plan="$1" tree="$2" fc="$3" c="$4" n="$5" walk fixed rel born
-  case "$(_proof_floor_judge "$plan" "$tree" "$fc" 2>/dev/null)" in covered*) : ;; *) return 1 ;; esac
-  _proof_roots_load
-  fixed="$(proof_fixed "$plan" "$tree")" && rel="$(_proof_release_proved "$plan" "$tree")" \
-    && born="$(_facts_born_landings "$plan" "$tree" "$fixed")" || return 1
-  walk="$(_facts_walk "$tree" "$(_facts_docs_prefix "$tree")" "$fc" "$c" "$born" "" "$rel")"
-  [ -n "$walk" ] || return 1
-  printf '%s\n' "$walk" | awk -v n="$n" '
-    $1 != "cover" || ($3 != "prose" && $3 != "release") { bad = 1 }
-    { k++ }
-    END { exit (bad || k != n) }'
 }
 
 # proof_settled <plan> <head> -> 0 when the newest settlement, the release approval's word that the record proves a
@@ -2194,7 +2050,8 @@ proof_merge_ask() {
   at="$(proof_part_base "$plan" "$tree" "$head")"
   proof_settled "$plan" "$head" && return 1
   [ "$at" = "$head" ] || ! proof_settled "$plan" "$at" || return 1
-  case "$(proof_whole_text "$plan" "$tree" "$at")" in "green at "*) return 1 ;; esac
+  at="$(proof_stands "$plan" "$tree" "$at")"
+  case "${at%%$'\t'*}:${at##*$'\t'}" in covered:-|covered:moved-no-code) return 1 ;; esac
   case "$st" in
     uncovered"	"?*) printf '%s; %s\n' "$(proof_whole_text "$plan" "$tree" "$head")" "${st#uncovered	}" ;;
     *) proof_whole_text "$plan" "$tree" "$head" ;;
@@ -2252,10 +2109,7 @@ _proof_floor_base() {
   _PF_H=""
   _PF_OWED="$(_proof_last_read "$plan" regression owed)"
   inh="$(proof_inherited "$plan")" || return 1
-  [ -z "$_PF_OWED" ] || [ -z "$inh" ] || _PF_OWED="$(PROOF_I=",$inh," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; print o }' <<PROOF_OWED_IN
-$_PF_OWED
-PROOF_OWED_IN
-)"
+  _PF_OWED="$(_proof_less_inherited "$_PF_OWED" "$inh")"
   h="$(proof_last "$plan" regression)"
   _PF_H="$(git -C "$tree" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || { _PF_H=""; return 1; }
   return 0
@@ -2458,7 +2312,7 @@ facts_owed() {
 proof_debts() {
   local rec
   rec="$(proof_debt_record "${1:-}" "${2:-}")" || return 0
-  proof_debts_read "$rec" | awk -F'\t' '{ print "debt\t" $1 "\t" $2 }'
+  proof_debts_read "$rec" "$1" | awk -F'\t' '{ print "debt\t" $1 "\t" $2 }'
 }
 
 # proof_debt_record <plan> [<tree>] -> `<docs-root>/record/<slug>/run.log`, lib/worktree.sh `_wt_proofs_path`'s rule;
@@ -2481,12 +2335,13 @@ proof_plan_slug() {
   reader_slug "${1:-}"
 }
 
-# proof_debts_read <record> -> `<suite><TAB><token><TAB><time>` per open `admitted` debt, the time the newest such
-# event's `at=`; an `at=` that is no ISO-UTC leaves it empty, never covered.
+# proof_debts_read <record> [<plan>] -> `<suite><TAB><token><TAB><time>` per open `admitted` debt, the time the newest
+# such event's `at=`; an `at=` that is no ISO-UTC leaves it empty, never covered.
 proof_debts_read() {
+  local p
   _proof_fields && line_held "${1:-}" || return 0
   # no field read here holds a blank, so a blank splits as a bar does
-  line_lines "$1" | awk -F'[| ]' "$_LINE_FIELDS_AWK"'
+  p="$_LINE_FIELDS_AWK"'
     { e = line_ev() }
     e == "void" { v = line_kv("id"); if (v != "") voided[v] = 1; next }
     e == "admitted" { n++; id[n] = line_kv("id"); su[n] = line_kv("suite"); tk[n] = line_kv("token"); at[n] = line_kv("at") }
@@ -2500,7 +2355,9 @@ proof_debts_read() {
         else if (at[i] > when[k]) when[k] = at[i]
       }
       for (j = 1; j <= no; j++) print ord[j] "\t" ((ord[j] in bad) ? "" : when[ord[j]])
-    }' 2>/dev/null
+    }'
+  if [ -n "${2:-}" ] && _proof_held_dir && _proof_reader_load && [ "$(reader_log "$2" 2>/dev/null)" = "$1" ] && proof_facts_at "$2"
+  then _proof_facts_awk -F'[| ]' "$p"; else line_lines "$1" | awk -F'[| ]' "$p"; fi 2>/dev/null
 }
 
 # proof_debts_open <debts> < <approval and proof lines> -> each debt left open: cleared by a floor or task proof
@@ -2772,7 +2629,7 @@ _facts_check_at() {
 _facts_debt() {
   local plan="$1" tree="$2" suite="$3" tok="$4" clear landed droot ev x pl
   x="$(proof_debt_record "$plan" "$tree")" || x=""
-  landed="$(proof_debts_read "$x" | awk -F'\t' -v s="$suite" -v t="$tok" '$1 == s && $2 == t { print $3; exit }')"
+  landed="$(proof_debts_read "$x" "$plan" | awk -F'\t' -v s="$suite" -v t="$tok" '$1 == s && $2 == t { print $3; exit }')"
   if [ -z "$landed" ]; then
     printf 'absent\tits debt line in the landing record carries no at=<ISO-UTC>, so no green run can be dated after the red landing'
     return 0
@@ -2815,7 +2672,8 @@ PROOF_LATER
 
 # A reading is covered to its head and extended by each later first-parent commit whose basis holds:
 #   prose        every path it touched is on the prose list (lib/prose.sh `prose_path`); a commit touching nothing too
-#   release      every path is in the release set, its check passes and its readers are green (`_proof_release_proved`)
+#   release      every path is in the release set and a passing check stands for it: one at its head or at a later
+#                commit that holds it (`_proof_release_proved`, `_facts_checked`), its readers green
 #   born-review  the landing of a row born of a registered reading's record (` born: review … of=<record>#<n>`, or a
 #                `proof_fixed` landing): it holds on every question's chain
 #   born-floor   the landing of a row whose line carries ` born: floor …`
@@ -2880,12 +2738,24 @@ _facts_born_made() {
     }'
 }
 
-# _facts_basis <commit> <prose> <born landings> [<question>] [<release>] [<release heads>] -> `cover <commit> <basis>`;
-# 1 when it owes.
+# _facts_checked <tree> <commit> <check heads> -> 0 when a head on the list is <commit> or descends from it: the check
+# judged the range up to that head, which holds <commit>.
+_facts_checked() {
+  local h
+  while IFS= read -r h; do
+    [ -z "$h" ] || ! git -C "$1" merge-base --is-ancestor "$2" "$h" 2>/dev/null || return 0
+  done <<PROOF_CHECKED
+${3:-}
+PROOF_CHECKED
+  return 1
+}
+
+# _facts_basis <commit> <prose> <born landings> [<question>] [<release>] -> `cover <commit> <basis>`, <release> 1 when
+# every path is in the release set and a check stands for the commit; 1 when it owes.
 _facts_basis() {
   local c="$1" b=owes k w qs
   if [ "$2" != 0 ]; then b=prose
-  elif [ "${5:-0}" = 1 ] && case $'\n'"${6:-}"$'\n' in *$'\n'"$c"$'\n'*) true ;; *) false ;; esac; then b=release
+  elif [ "${5:-0}" = 1 ]; then b=release
   elif [ -n "${3:-}" ]; then
     while IFS='	' read -r k w qs; do
       [ "${#k}" -ge 7 ] && [ "${c#"$k"}" != "$c" ] || continue
@@ -2912,7 +2782,8 @@ _facts_walk() {
   git -C "$tree" merge-base --is-ancestor "$lh" "$hh" 2>/dev/null || return 1
   _proof_path_walk "$tree" "$lh" "$hh" || return 1
   while IFS='	' read -r k c prose rel; do
-    [ -z "$c" ] || _facts_basis "$c" "$prose" "$born" "$q" "$rel" "$chk" || rc=1
+    [ "$rel" != 1 ] || _facts_checked "$tree" "$c" "$chk" || rel=0
+    [ -z "$c" ] || _facts_basis "$c" "$prose" "$born" "$q" "$rel" || rc=1
   done <<PROOF_DOCS_FILES
 $_PROOF_WALK
 PROOF_DOCS_FILES

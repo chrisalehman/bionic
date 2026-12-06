@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
+. "$(dirname "$0")/lib/wait.sh"
 
 # W4_SWEEPER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 SWEEPER="${W4_SWEEPER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-sweeper.sh}"
@@ -109,7 +110,7 @@ sweep() {  # <repo> <args...> -> sets OUT, RC; SWEEP_ERR=<file> sends stderr the
   done
   if kill -0 "$p" 2>/dev/null; then
     kill -9 "$p" 2>/dev/null; wait "$p" 2>/dev/null
-    RC=124
+    RC=124  # clock-wait: a hang guard; the sweep outlived its bound and the case reports it as RC=124
   else
     wait "$p" 2>/dev/null; RC=$?
   fi
@@ -613,6 +614,33 @@ sweep "$RVR" verdict readonly
 expect_eq "an acked row whose artifact is absent is still UNMET" "1" "$RC"
 expect_contains "…and still names the missing artifact" "missing=$RVR/never.md" "$OUT"
 
+# A dispatch refused at its brief is no agent: its launching row and its refused row are one cancelled launch, which no
+# turn end or pass names. Every negative below sits beside the positive on the same roster: the live row under the
+# same name is named, so the silence is the fold's and not a reader that never looked.
+RVF="$(make_repo vf)"; new_roster "$RVF"
+LF="$(iso_ago 600)"
+add_row "$RVF" name=refused-one status=launching tool_use_id=toolu_refA deliverable="$RVF/never.md" \
+        duration="4 hours" launched_at="$LF"
+add_row "$RVF" name=refused-one status=refused tool_use_id=toolu_refA deliverable="$RVF/never.md" \
+        duration="4 hours" launched_at="$LF"
+sweep "$RVF" verdict refused-one
+expect_eq "refused: a pass over a dispatch refused at its brief exits 0" "0" "$RC"
+expect_contains "refused: the name has no contract to hold" "no row named \"refused-one\"" "$OUT"
+expect_absent "refused: no verdict line names it" "name=refused-one|" "$OUT"
+sweep "$RVF" verdict
+expect_eq "refused: the whole-roster pass exits 0" "0" "$RC"
+expect_contains "refused: the roster has no contract row" "no contract rows" "$OUT"
+expect_absent "refused: the whole pass names no refused row" "landing-verdict/v1|" "$OUT"
+
+# The same name dispatched again and landing: one contract, judged, never AMBIGUOUS.
+echo "the redispatch's report" > "$RVF/landed.md"
+add_row "$RVF" name=refused-one status=confirmed tool_use_id=toolu_refB deliverable="$RVF/landed.md" \
+        duration="4 hours" launched_at="$LF"
+sweep "$RVF" verdict refused-one
+expect_eq "refused then redispatched: the live contract is judged MET (exit 0)" "0" "$RC"
+expect_contains "refused then redispatched: the live row is named" "name=refused-one|state=MET" "$OUT"
+expect_absent "refused then redispatched: the refused launch is no second contract" "state=AMBIGUOUS" "$OUT"
+
 RVY="$(make_repo vy)"; new_roster "$RVY"
 mv "$(roster_of "$RVY")" "$RVY/real-roster.state"
 ln -s "$RVY/real-roster.state" "$(roster_of "$RVY")"
@@ -643,13 +671,27 @@ expect_absent "the ledger line carries no verdict field" "verdict=" "$ACKLINE17"
 section "Section 7: own_end — the signal asked goes to a record only while its pid is still that process"
 # A process that ignores TERM shows which signal went.
 
-own_gone() { local i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 30 ]; do sleep 0.1; i=$((i + 1)); done; kill -0 "$1" 2>/dev/null && echo up || echo gone; }
-perl -e '$SIG{TERM} = "IGNORE"; sleep 600' & OWN_P=$!; OWN_REC="$(own_pid $OWN_P)"; BG_PIDS="$BG_PIDS $OWN_REC"
+# The holder handles TERM instead of ignoring it: each TERM it receives adds a line to the marks file, and it goes on
+# running. The ready file says the handler is installed, so a signal sent before that is never a default TERM.
+OWN_MARKS="$TMPROOT/own-term.marks"; OWN_READY="$TMPROOT/own-term.ready"; : > "$OWN_MARKS"
+own_marked() { [ "$(wc -l < "$OWN_MARKS" | tr -d ' ')" -ge "$1" ]; }
+perl -e '$SIG{TERM} = sub { open(F, ">>", $ARGV[0]); print F "TERM\n"; close F }; open(R, ">", $ARGV[1]); close R; while (1) { sleep 600 }' \
+  "$OWN_MARKS" "$OWN_READY" & OWN_P=$!
+wait_for 10 test -e "$OWN_READY"
+OWN_REC="$(own_pid $OWN_P)"; BG_PIDS="$BG_PIDS $OWN_REC"
 own_end -TERM "$OWN_REC"
-expect_eq "OWN1 -TERM is the signal sent: a process ignoring TERM stands" "up" "$(own_gone "$OWN_P")"
+wait_for 10 own_marked 1
+expect_true "OWN1 -TERM is the signal sent: the holder handled a TERM" own_marked 1
+expect_true "OWN1 …and it stands: a TERM handled is not a KILL" kill -0 "$OWN_P"
 own_end -9 "$OWN_P:Thu_Jan_1_00:00:00_1970"
-expect_eq "OWN2 a record whose start is not the live process's ends nothing" "up" "$(own_gone "$OWN_P")"
+# A signal that reaches the holder after the call is handled in its turn; one that follows a KILL is never handled.
+kill -TERM "$OWN_P"
+wait_for 10 own_marked 2
+expect_true "OWN2 a record whose start is not the live process's ends nothing: a later TERM is still handled" own_marked 2
+expect_true "OWN2 …and the holder stands" kill -0 "$OWN_P"
 own_end "$OWN_REC"; wait "$OWN_P" 2>/dev/null
-expect_eq "OWN3 no signal named: the record's process is killed" "gone" "$(own_gone "$OWN_P")"
+own_dead() { ! kill -0 "$1" 2>/dev/null; }
+wait_for 10 own_dead "$OWN_P"
+expect_true "OWN3 no signal named: the record's process is killed" own_dead "$OWN_P"
 
 finish

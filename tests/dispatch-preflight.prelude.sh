@@ -144,7 +144,7 @@ GATE_OUT=""; GATE_ERR=""; GATE_VERR=""; GATE_ST=0
 GATE_DENY=""; GATE_REASON=""; GATE_VERDICT="allow"
 # A directory here drives the gate with a sandboxed CLAUDE_CONFIG_DIR: the roster prune's liveness lookup reads it.
 GATE_CONFIG_DIR=""
-# Extra `KEY=VALUE` assignments for the gate's environment, unquoted; the inline probe reads a credential and a config dir.
+# Extra `KEY=VALUE` assignments for the gate's environment, unquoted; the inline probe reads a config dir.
 GATE_ENV=""
 # The environment mirrors the payload's session id (lib/session.sh takes ENV as primary), so a fixture id never diverges
 # from the runner's own; a payload with no session key exports an empty one. The em dash is three bytes and one column.
@@ -239,7 +239,7 @@ mkdir -p "$PROBE_ENV_PROJ"
 : > "$PROBE_ENV_PROJ/$SID_B.jsonl"
 probe_env_on() {
   GATE_CONFIG_DIR="$PROBE_ENV_HOME/.claude"
-  GATE_ENV="ANTHROPIC_API_KEY=sk-fixture-marker HOME=$PROBE_ENV_HOME"
+  GATE_ENV="HOME=$PROBE_ENV_HOME"
 }
 probe_env_on
 
@@ -268,8 +268,6 @@ make_repo_seed() {
   mkdir -p "$MAKE_REPO_SEED" \
     && git -C "$MAKE_REPO_SEED" init -q 2>/dev/null \
     && [ "$(git -C "$MAKE_REPO_SEED" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$MAKE_REPO_SEED" && pwd -P)" ] \
-    && git -C "$MAKE_REPO_SEED" config user.email t@example.com \
-    && git -C "$MAKE_REPO_SEED" config user.name "T" \
     && echo seed > "$MAKE_REPO_SEED/README.md" \
     && git -C "$MAKE_REPO_SEED" add README.md \
     || rm -rf "$MAKE_REPO_SEED"
@@ -297,8 +295,6 @@ make_repo() {
   [ -n "$name" ] && [ -d "$repo" ] && [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ] \
     || maker_stop make_repo "no repository of its own at '$repo'"
   if [ -z "$seeded" ]; then
-    git -C "$repo" config user.email t@example.com
-    git -C "$repo" config user.name "T"
     echo seed > "$repo/README.md"
     git -C "$repo" add README.md
   fi

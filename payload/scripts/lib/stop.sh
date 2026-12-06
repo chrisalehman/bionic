@@ -922,10 +922,10 @@ stop_owed_send() {  # <event> -> always 0
   stop_facts_load
   if [ "${BIONIC_RUN_WORD:-}" = bound-open ] && [ -n "${BIONIC_RUN_PLAN:-}" ] \
      && fill_plan_approved "$BIONIC_RUN_PLAN" >/dev/null 2>&1; then
-    # Listed once: a close reads the store whole.
-    open=$'\n'"$(owed_list 2>/dev/null)"
+    # A close reads the store whole.
+    open="$(bionic_need proof.sh _proof_ask && _proof_ask "$BIONIC_RUN_PLAN" reader_ask_rounds "$BIONIC_RUN_PLAN" 2>/dev/null)" || open=""
     for k in approve:step0 approve:step1 approve:step2 approve:step3; do
-      case "$open" in *$'\n'"$k"$'\t'*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
+      case "$open" in *"|ev=ask|key=$k|state=open|"*) owed_close "$k" "plan approved-by" >/dev/null 2>&1 ;; esac
     done
   fi
   owed_send >/dev/null 2>&1
@@ -1295,44 +1295,19 @@ stop_agent_armed() {  # -> 0 armed; 1 not
   [ ! -L "$roster" ] && [ -f "$roster" ]
 }
 
-# ─── the turn end's deadline ───
-#
-# A late turn end is refused once: the next late one in a row is admitted with a hand line, so time alone never holds
-# a turn open. One judged in time clears the count.
-STOP_LATE_FILE=""
-stop_late_arm() {  # -> 0; armed for a judged session
-  local a
+# ─── stop_late: a late turn end exits 0 silent, its hand line naming what the next pass owes ───
+stop_late_arm() {  # -> 0
   bionic_judged && [ -n "${BIONIC_SID:-}" ] && [ -d "${BIONIC_ROOT:-}/.bionic/tmp" ] || return 0
-  a="$(bionic_jq .agent_id)"
-  case "$a" in *[!A-Za-z0-9_-]*) a="" ;; esac
-  STOP_LATE_FILE="$BIONIC_ROOT/.bionic/tmp/stop-late-${BIONIC_SID}${a:+-$a}"
   bionic_deadline_arm stop stop_late
   return 0
 }
-stop_late() {  # -> exits 2, or 0 when the last was late too
-  local n=""
-  [ -f "$STOP_LATE_FILE" ] && read -r n < "$STOP_LATE_FILE"
-  if [ "$n" = 1 ]; then
-    rm -f "$STOP_LATE_FILE"
-    (
-      bionic_need run.sh session_plan && bionic_need line.sh line_hand_event || exit 0
-      plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
-      line_hand_event "$plan" turn-end-unjudged "ran out of time twice in a row" "deadline=${BIONIC_DEADLINE_SECS}"
-    ) >/dev/null 2>&1 || :
-    echo "bionic: this turn end was not judged in ${BIONIC_DEADLINE_SECS} s twice in a row, so it ends unjudged; the run's log records it" >&2
-    exit 0
-  fi
-  { printf '1\n' > "$STOP_LATE_FILE"; } 2>/dev/null
-  refuse exit2 stop "the turn end ran out of time before it was judged" "end the turn again" \
-"The turn end had not been judged ${BIONIC_DEADLINE_SECS} s after it began. The host cancels a hook at its limit and
-ends the turn unjudged, so the turn end is refused first.
-
-Fix: end the turn again. If that one is late too it ends unjudged, and the run's log says so."
-}
-stop_judged() {  # -> 0; the count cleared
-  [ -n "$STOP_LATE_FILE" ] && [ -f "$STOP_LATE_FILE" ] || return 0
-  rm -f "$STOP_LATE_FILE"
-  return 0
+stop_late() {  # -> exits 0
+  (
+    bionic_need run.sh session_plan && bionic_need line.sh line_hand_event || exit 0
+    plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" || exit 0
+    line_hand_event "$plan" turn-end-unjudged "ran out of time" "deadline=${BIONIC_DEADLINE_SECS}"
+  ) >/dev/null 2>&1 || :
+  exit 0
 }
 
 # ─── stop_guard ───

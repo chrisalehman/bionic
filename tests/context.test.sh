@@ -65,7 +65,7 @@ mk_wt_repo() {
   mkdir -p "$root/.bionic/tmp"
   git -c init.defaultBranch=main init -q "$root" >/dev/null 2>&1
   ( cd "$root" && : > .keep && git add .keep >/dev/null 2>&1 &&
-    git -c user.name=t -c user.email=t@example.invalid commit -q -m init >/dev/null 2>&1 )
+    git commit -q -m init >/dev/null 2>&1 )
   git -C "$root" worktree add -q -b "$name-branch" "$wt" >/dev/null 2>&1
   : > "$root/.bionic/tmp/engaged-$SID.state"
   mkdir -p "$wt/sub"

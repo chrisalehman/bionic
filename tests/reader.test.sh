@@ -41,15 +41,17 @@
 #               withdrawal of a request for the load leaves none.
 #   §SESSION    an order, a handoff and a session are the log's, each the last of its kind; a session counts once,
 #               by its first act.
-#   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built.
+#   §HELD       the run's held place, its order and its sessions answer as the whole fold over every plan this suite built;
+#               the place is the run's kept present, a stop event folded into it, and a copy made again read whole.
 #   §FOLD-SHELL in a hold the step and an approval answer from the fold read into this shell, with no program on PATH, as
 #               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
-#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside each fold the hold makes,
-#               carries or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
+#   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
+#               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
 #               head, question, criterion and scope.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
+#   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -123,7 +125,7 @@ for k in duplicate unpinned-pair; do dk proof_debt_event "$DK" concept=cv kind=$
 expect_eq "two open debts of one concept and two kinds are two facts" "duplicate unpinned-pair " "$(dkinds)"
 dk proof_debt_event "$DK" concept=cv kind=duplicate sites=a.sh:1 raised-by=r.md touches=1 burned=T9
 expect_eq "a burned debt closes the debt of its own kind, and the other stays open" "unpinned-pair " "$(dkinds)"
-dk proof_decision_event "$DK" d=D4 verb=ruled said=1 by=Dana "title=the fourth"; dk proof_decision_event "$DK" d=D4 verb=put by=orchestrator "title=the fourth"
+dk proof_decision_event "$DK" d=D4 verb=ruled said=1 by="$GIT_AUTHOR_NAME" "title=the fourth"; dk proof_decision_event "$DK" d=D4 verb=put by=orchestrator "title=the fourth"
 expect_eq "a decision ruled and put again by its writer: the ledger answers each round, numbered in order, and the log is the record's one file" \
   "Δ0/ruled Δ1/put |run.log" "$(ask ledger D4 | sed -n 's/.*|entry=\([^|]*\)|.*|verb=\([a-z]*\)|.*/\1\/\2/p' | tr '\n' ' ')|$(ls "$D/record/debtkind")"
 
@@ -738,7 +740,7 @@ POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S31_STOP_HOOK="${BIONIC_HOOKS_DIR}
 AL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; POKE_BOUND=180
 al() { bash -c '. "$1/run.sh" && . "$1/binding.sh" && . "$1/owed.sh" && shift && "$@"' _ "$AL" "$@" 2>/dev/null; }
 reg() { al owed_list_plan "$2" "$1" | cut -f1 | LC_ALL=C sort | paste -sd' ' -; }
-RF="$(make_repo ask-doors)"; ( cd "$RF" && git commit -q --allow-empty -m init ); git -C "$RF" config user.name "Dana Fixture"
+RF="$(make_repo ask-doors)"; ( cd "$RF" && git commit -q --allow-empty -m init )
 RF_B="$(git -C "$RF" rev-parse HEAD)"; PF="$(s42_plan "$RF" 4 "  worktree: .worktrees/01-fixture
   base-sha: ${RF_B:0:8}
   branch: wave/01-fixture")"
@@ -765,7 +767,7 @@ expect_eq "a registered walk discharges the criterion it confirms by one proof n
 SW_KEYS="approve:step0 approve:step1 approve:step2 approve:step3"
 for a in 0 1; do
   SR="$(make_repo "sweep$a")"; new_roster "$SR"
-  SW="$(SP_APPROVED_LINE="$([ "$a" = 1 ] && echo 'approved-by: Dana Fixture 2026-10-21T12:00:00Z "approved"')" \
+  SW="$(SP_APPROVED_LINE="$([ "$a" = 1 ] && echo "approved-by: $GIT_AUTHOR_NAME 2026-10-21T12:00:00Z \"approved\"")" \
     s47_plan "$SR" 8 "| T1 | 4 | build | a work row | implementor | — | 10 | REQ-x | payload/a.sh | pending | |")"; bound_marker "$SR" "$SID" "$SW"
   for k in $SW_KEYS; do OWED_PLAN="$SW" OWED_ROOT="$SR" OWED_SID=sw-sid al owed_open "$k" "approval: $k" "Do you approve?"; done
   SB="$(reg "$SR" "$SW")"; s31_stop "$SR" "$(s31_transcript "$SR" "carry on")"
@@ -857,21 +859,26 @@ HELD="$(held)"; HN="${HELD%%|*}"
 expect_eq "the held place, the order and the sessions answer as the whole fold on every plan this suite built, a step on five or more" \
   "1 1|" "$([ "${HN% *}" -ge 20 ] && echo 1) $([ "${HN#* }" -ge 5 ] && echo 1)|${HELD#*|}"
 
-HS="$(cd "$(mktemp -d)" && pwd -P)"; HT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$HS/docs/plans/epic-x" "$HS/docs/record/held-stop"
+# A run is kept in a repository, as every real run is: outside one the present keeps no file.
+HS="$(cd "$(mktemp -d)" && pwd -P)"; HT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$HS/docs/plans/epic-x" "$HS/docs/record/held-stop"; git init -q "$HS"
 HP="$HS/docs/plans/epic-x/held-stop.plan.md"; HL="$HS/docs/record/held-stop/run.log"
-printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# held\n' > "$HP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# held\n' > "$HP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"; seal_fixture "$HP" "$HL"
 hs_ask() { TMPDIR="$HT" bash -c '. "$1/lib/proof.sh" && proof_step_held "$2" | sed -n "s/^n=//p"' _ "${READER%/*}" "$HP" 2>/dev/null; }
-hs_file() { ls -d "$HT"/bionic-place-*/[!.]* 2>/dev/null | head -1; }
-hs_plant() { local f; f="$(hs_file)"; [ -n "$f" ] || return 1; awk '$0 == "n=4" || $0 == "n=5" { $0 = "n=7" } { print }' "$f" > "$f.t" && mv "$f.t" "$f"; }
+hs_file() { ls -d "$HS"/.git/bionic-seal/held-stop.*.present 2>/dev/null | head -1; }
+# The state's first two lines are its head and the log's edge line, which a plant leaves as the log has them.
+hs_held() { sed -n '3,$p' "$(hs_file)" 2>/dev/null | /usr/bin/grep -c "|ev=step|n=$1|"; }
+hs_plant() { local f; f="$(hs_file)"; [ -n "$f" ] || return 1; sed '3,$ s/|ev=step|n=[45]|/|ev=step|n=7|/' "$f" > "$f.t" && mv "$f.t" "$f"; }
 hs_stop() { RUN_LOG="$HL" bash -c '. "$1/lib/log.sh" && log_append stop session=s1 turn="$2" current=4 state=ok ceiling= width=4 open=0 free=4 ready= launched= declined= missed=0 idle= room=4' _ "${READER%/*}" "$1"; }
-expect_eq "HS0 meta: the place is folded from the log and held in a file" "4|n=4" "$(hs_ask)|$(/usr/bin/grep -x 'n=4' "$(hs_file)" 2>/dev/null)"
+expect_eq "HS0 meta: the place is answered from the run's kept present, its step in the state's file" "4|held" "$(hs_ask)|$([ "$(hs_held 4)" -ge 1 ] && echo held)"
 hs_plant; hs_stop t1
-expect_eq "HS1 after a stop event the next ask is answered from the held file" "7|1" "$(hs_ask)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$HL")"
-printf 'run/v1|ev=step|n=5|at=2026-10-04T00:03:00Z\n' >> "$HL"
-expect_eq "HS2 a step event after the stop drops the held place, and the new step is read" "5" "$(hs_ask)"
-hs_plant; HS_PL="$(/usr/bin/grep -x 'n=7' "$(hs_file)" 2>/dev/null)"
-printf 'run/v1|ev=stop|session=s1|turn=t2|at=2026-10-04T00:04:00Z\n' >> "$HL"
-expect_eq "HS3 a line in no stop event's shape drops the held place too" "n=7|5" "$HS_PL|$(hs_ask)"
+expect_eq "HS1 after a stop event the next ask folds it into the kept state, whose step stands" "7|1" "$(hs_ask)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$HL")"
+RUN_LOG="$HL" bash -c '. "$1/lib/log.sh" && log_append step n=5' _ "${READER%/*}"
+expect_eq "HS2 a step event after the stop is folded in, and the new step is read" "5" "$(hs_ask)"
+hs_plant; HS_PL="$([ "$(hs_held 7)" -ge 1 ] && echo planted)"
+# The tool's copy would restore a log cut by hand, so the copy goes first: what is cut is the run's whole record.
+bash -c '. "$1/lib/log.sh" && log_copy_drop "$2"' _ "${READER%/*}" "$HP"; HS_DR="$(hs_file)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"; seal_fixture "$HP" "$HL"
+expect_eq "HS3 the copy dropped, its present goes with it; made again from a log cut short, the state is rebuilt from it" "planted||4|0|1" \
+  "$HS_PL|$HS_DR|$(hs_ask)|$(hs_held 7)|$([ "$(hs_held 4)" -ge 1 ] && echo 1)"
 rm -rf "$HS" "$HT"
 
 section "FOLD-SHELL"
@@ -894,17 +901,17 @@ section "FOLD-INDEX"
 # fails-when: the fold's pass does not note the step and approvals; a fold lacks its index; a loaded fold is walked; a bad index is believed.
 W=ix; plan ix <<EOF2
 run/v1|ev=step|n=3|at=2026-10-04T00:00:01Z
-run/v1|ev=approval|key=step3|by=Dana|at=2026-10-04T00:00:02Z
+run/v1|ev=approval|key=step3|by=$GIT_AUTHOR_NAME|at=2026-10-04T00:00:02Z
 run/v1|ev=proof|kind=review|head=$H|question=adversarial|result=pass|evidence=r.md|at=2026-10-04T00:00:03Z
 run/v1|ev=step|n=4|at=2026-10-04T00:00:04Z
-run/v1|ev=approval|key=release|by=Dana|at=2026-10-04T00:00:05Z
+run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|at=2026-10-04T00:00:05Z
 EOF2
 seal_fixture "$D/plans/epic-x/ix.plan.md"
 IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" && _proof_reader_load && proof_hold_begin || exit 2
   p="$2"; ans() { printf "%s/%s/%s" "${_READER_HOT_STEP#*|ev=step|}" "$_READER_HOT_GONE" "$_READER_HOT_KEYS"; }
   _reader_hot "$(reader_facts "$p" -)"; a="$(ans)"
   wk=_reader_hot; declare -F _reader_hot_walk >/dev/null && wk=_reader_hot_walk; "$wk" "$(reader_facts "$p")"; b="$(ans)"
-  proof_facts_at "$p" || exit 3; f="$_PROOF_FACTS_FILE"; IFS= read -r m < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k < "$f.hot"
+  proof_facts_at "$p" || exit 3; f="$_PROOF_FACTS_FILE"; m="$_PROOF_FACTS_KEY"; IFS= read -r k < "$f.hot"
   IFS= read -r -d "" real < "$f.hot"
   printf "%s\nrun/v1|ev=step|n=7|at=x\n\n|planted|\nhot/v1\n" "$m" > "$f.hot"
   READER_FOLD_SRC=""; reader_fold_load "$f" "$m"; c="$(ans)"
@@ -915,7 +922,7 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
   printf "%s" "$real" > "$f.hot"
   export RUN_LOG="$(reader_log "$p")"; export BIONIC_COUNT="$TMPDIR/ix.count"; : > "$BIONIC_COUNT"
   LOG_AT=2026-10-04T00:00:06Z log_append step n=5 >/dev/null 2>&1 || exit 4
-  proof_facts_at "$p" || exit 5; cn="$(grep -c "^fold " "$BIONIC_COUNT") $(grep -c "^overlay " "$BIONIC_COUNT")"; BIONIC_COUNT=""; IFS= read -r m2 < "${f%/fold-*}/made-${f##*/fold-}"; IFS= read -r k2 < "$f.hot"
+  proof_facts_at "$p" || exit 5; cn="$(grep -c "^log reader_events" "$BIONIC_COUNT") $(grep -c "^bytes present_at " "$BIONIC_COUNT")"; BIONIC_COUNT=""; m2="$_PROOF_FACTS_KEY"; IFS= read -r k2 < "$f.hot"
   h="$(_proof_ask "$p" reader_q_step "$p" | head -1)"
   _PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" proof_facts_at "$p" || exit 6; o="$_PROOF_FACTS_FILE"
   i="$(_PROOF_PENDING="run/v1|ev=step|n=6|at=2026-10-04T00:00:07Z" _proof_ask "$p" reader_q_step "$p" | head -1)"
@@ -926,13 +933,13 @@ IX="$(TMPDIR="$(mktemp -d)" bash -c '. "$1/lib/proof.sh" && . "$1/lib/log.sh" &&
 ix() { printf '%s\n' "$IX" | sed -n "s/^${1}=//p"; }
 expect_eq "IX-0 meta: the walk over the fold reads its step and both approvals" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 2)"
 expect_eq "IX-1 the fold's own pass notes the step and the approvals as the walk over its facts reads them" "$(ix 2)" "$(ix 1)"
-expect_eq "IX-2 the held fold has its index beside it, led by the key it was made under" "same" "$(ix 3)"
+expect_eq "IX-2 the held facts have their index beside them, led by the key of the present they were taken from" "same" "$(ix 3)"
 expect_eq "IX-3 a fold loaded under its index's key is answered from the index, not by a walk of its facts" "n=7|at=x//|planted|" "$(ix 4)"
 expect_eq "IX-4 a text equal to the hold's facts file is answered from that file's index" "n=7" "$(ix 5)"
 expect_eq "IX-4b …and a text that differs from it by a line is walked: the fold's own step" "n=4" "$(ix 6)"
 expect_eq "IX-5 an index under another key is not believed: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 7)"
 expect_eq "IX-5b …nor one cut short of its last line, as one read while it is written is: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 13)"
-expect_eq "IX-6 an own append carries the index over with the fold, under the fold's new key, the log folded for none" "same 0 1" "$(ix 8)"
+expect_eq "IX-6 an own append is folded forward into the present: the facts and index under its new key, the log read past its edge alone" "same 0 1" "$(ix 8)"
 expect_eq "IX-6b …and the step it appended is the one answered" "n=5" "$(ix 9)"
 expect_match "IX-7 a pending step is laid over the fold as an overlay of its own" "out-*" "$(ix 10)"
 expect_eq "IX-7b …with an index beside it under the fold's key" "same" "$(ix 11)"
@@ -964,5 +971,20 @@ expect_eq "PR-2 the newest request answers, its fields by name, no ev= or part="
   "base=main branch=wave/x by=publish commit=$H url=https://example.invalid/pull/1 at=2026-11-03T00:00:04Z" "$(ask pr | paste -sd' ' -)"
 expect_eq "PR-3 the reviews part at that commit still stands beside it, and the row's landing" "reviews pr pr|T1" \
   "$(ask landed | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^part=/) printf "%s%s", (n++ ? " " : ""), substr($i, 6) }')|$(ask landed T1 | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^row=/) print substr($i, 5) }')"
+
+section "USES"
+# fails-when: a use line is not logged, or a list drops its uses.
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=deploys are yours|at=2026-11-02T00:09:00Z\n' >> "$AD/run.log"
+seal_fixture "$AP" "$AD/run.log"
+ao $((T0 + 700)) owed_open approve:deploy-web "t" "poker: r"
+SU="$(bash -c '. "$1/roots.sh"; . "$1/owed.sh"; . "$1/reader.sh"; eval "$(sed -n "/^sitrep_standing()/,/^}/p" "$2")"; sitrep_standing "$3"' _ \
+  "${READER%/reader.sh}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$AP")"
+UD="$(sed -n 's/.*|key=deploy-web|by=standing.1|.*|at=\(.\{10\}\).*/\1/p' "$AD/run.log")"
+expect_regex "U1 the answered ask leaves one use line naming the approval, its words and a date" '^1[|]20[0-9-]{8}$' \
+  "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$AD/run.log")|$UD"
+expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-* — deploys are yours|  standing.1 covered deploy-web · $UD" \
+  "$(printf '%s\n' "$SU" | paste -sd'|' -)"
+expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
+  "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
 
 finish

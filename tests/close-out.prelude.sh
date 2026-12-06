@@ -30,10 +30,6 @@ trap cleanup EXIT
 SB_HOME="$SANDBOX/home"
 mkdir -p "$SB_HOME/.claude"
 
-# A redirected HOME has no ~/.gitconfig, so every fixture commit is made by this identity.
-export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
-export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
-
 # contains <haystack> <needle> -> yes|no; a function, since bash 3.2 truncates a `case` in a substitution at its first `)`.
 contains() {
   case "$1" in

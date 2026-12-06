@@ -5,8 +5,8 @@
 #       run/v1|ev=<event type>|<key>=<value>|…|at=<UTC seconds>
 #
 # Fields are read by name, never by place. `ev=` and `at=` are set here, so a caller's field named either
-# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock for
-# the asks library, whose ask instants honour a suite's fixed clock; every other event keeps this clock.
+# is refused, as is a value holding `|` or a line break. LOG_AT, in `at=`'s shape, overrides the clock
+# for the asks library, which honours a suite's fixed clock.
 # LOG_TYPES is the closed list of event types; a type outside it is refused.
 #
 # EXITS. 0 appended; 2 refused with the file untouched; 1 the write failed. The write is one write(2) of a
@@ -17,6 +17,9 @@
 # run's first line makes its copy; an open run found with none is copied as found, with one `hand` line `what=copy`,
 # except under a dry call (BIONIC_DRY_STEP); a log no plan names takes its line alone.
 #
+# THE EDGE. A read compares from `<copy>.edge`, the last line found the same; with no edge, at a rebuild
+# (LOG_WHOLE) and at the session's start (`log_mend_all`) it compares whole.
+#
 # bash 3.2 (ADR-001).
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
@@ -26,7 +29,7 @@ bionic_need seal.sh _seal_canon
 bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun "
 
 log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
   local ev="${1:-}" f k line at="${LOG_AT:-}"
@@ -51,11 +54,9 @@ LOG_COPY_WHY="no copy of this open run's log stood, so one was made from the log
 LOG_MEND_WHY="the log was not the tool's copy, so it was made the copy again"
 
 _log_put() {  # <log> <line> -> 0 appended, 1 not; to the copy first when the log is a run's
-  local rc _PROOF_OWN="" _LOG_PUT_TEXT="$2"
-  ! declare -F _proof_own_pre >/dev/null || _proof_own_pre "$@"
+  local rc
   _log_put_line "$@"; rc=$?
   _log_moved
-  [ "$rc" -ne 0 ] || [ -z "$_PROOF_OWN" ] || _proof_own_post "$1" "$_LOG_PUT_TEXT"
   return "$rc"
 }
 _log_put_line() {
@@ -98,7 +99,7 @@ log_copy_take() {
   _log_copy_place "$2" || return 1
   log="$_LC_LOG" copy="$_LC_COPY"
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
-  plan="$(_seal_canon "$plan")"
+  plan="$(_seal_canon "$plan")"; rm -f "${copy%.log}.present"
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$log" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${copy%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
   bionic_new "$_LC_HOME/.new" && { [ ! -f "$log" ] || cat "$log"; } >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$copy" || { rm -f "$BIONIC_NEW"; return 1; }
@@ -127,23 +128,64 @@ _log_copy_put() {
 }
 _log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB, its length in bytes
 
-# _log_same <file> <file> -> 0 when both hold the same bytes, read with builtins as a read asks it on every call; a NUL
-# in either reads as a difference, since the read stops there.
+# _log_same <copy> <log> -> 0 the same bytes, read whole (a NUL reads as a difference); the edge then kept.
 _log_same() {
   local a b
   [ -f "$1" ] && [ -f "$2" ] || return 1
-  ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" && [ "$a" = "$b" ]
+  ! IFS= read -r -d '' a < "$1" && ! IFS= read -r -d '' b < "$2" || return 1
+  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$a$b"; printf 'bytes _log_same %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
+  [ "$a" = "$b" ] || return 1
+  _log_edge_of "$a" 0; { printf '%s\n' "$_LE" >| "$1.edge"; } 2>/dev/null || :
+}
+
+_log_edge() {
+  local LC_ALL=C q t a b n h1="==> $1 <=="$'\n' h2=$'\n'"==> $2 <=="$'\n'
+  LOG_EDGE_TEXT="" LOG_EDGE_AT=""
+  { IFS= read -r q < "$2.edge"; } 2>/dev/null || return 2
+  case "$q" in ''|*[!0-9]*) return 2 ;; esac
+  { t="$(tail -c "+$((q + 1))" "$1" "$2"; printf x)"; } 2>/dev/null; t="${t%x}"
+  [ "${t:0:${#h1}}" = "$h1" ] || return 1
+  t="${t:${#h1}}"; n=$((${#t} - ${#h2}))
+  [ "$n" -ge 0 ] && [ $((n % 2)) = 0 ] && n=$((n / 2)) && [ "${t:n:${#h2}}" = "$h2" ] || return 1
+  a="${t:0:n}"; b="${t:n + ${#h2}}"
+  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$a$b"; printf 'bytes _log_edge %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
+  [ -n "$b" ] || return 2
+  [ "$a" = "$b" ] || return 1
+  _log_edge_of "$a" "$q"
+  [ "$_LE" = "$q" ] || { printf '%s\n' "$_LE" >| "$2.edge"; } 2>/dev/null || :
+  LOG_EDGE_TEXT="$a" LOG_EDGE_AT="$q"
+}
+_log_edge_of() {
+  local LC_ALL=C b="${1%$'\n'}" c
+  c="${b%$'\n'*}"
+  if [ "$c" = "$b" ]; then _LE="$2"; else _LE=$(($2 + ${#c} + 1)); fi
+}
+_log_from() { local LC_ALL=C; _LF="${1:$2}"; }
+log_since() {
+  local t
+  t="$(tail -c "+$(($2 + 1))" "$1" 2>/dev/null; printf x)"; t="${t%x}"
+  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$t"; printf 'bytes log_since %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
+  printf '%s' "$t"
+}
+
+log_count_bytes() {
+  local t
+  [ -n "${BIONIC_COUNT:-}" ] || return 0
+  IFS= read -r -d '' t < "$2" 2>/dev/null
+  { _log_bytes "$t"; printf 'bytes %s %s\n' "$1" "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
 }
 
 # log_mend <log> -> 0, LOG_READ the file its reader reads. A log that is not its copy byte for byte is made the copy
 # again under the home's lock once no appender is in flight: its lines the copy lacks go to `<log>.hand` and one
 # `what=log-mend added=<n> missing=<n>` hand line is written. While it cannot be mended LOG_READ is the copy.
 log_mend() {
-  local log copy tmp="" plan="" n=0 t live="" out="" l src=/dev/null
-  LOG_READ="$1"
+  local log copy tmp="" plan="" n=0 t live="" out="" l src=/dev/null rc=2
+  LOG_READ="$1" LOG_EDGE_TEXT="" LOG_EDGE_AT=""
   _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ] || return 0
   log="$_LC_LOG" copy="$_LC_COPY"
-  { [ -s "$copy" ] || [ -e "$log" ]; } && ! _log_same "$copy" "$log" || return 0
+  { [ -s "$copy" ] || [ -e "$log" ]; } || return 0
+  [ -n "${LOG_WHOLE:-}" ] || { _log_edge "$log" "$copy"; rc=$?; }
+  case "$rc" in 0) return 0 ;; 2) ! _log_same "$copy" "$log" || return 0 ;; esac
   LOG_READ="$copy"; [ ! -f "$log" ] || src="$log"
   _slots_lock "$_LC_HOME" || return 0
   while :; do
@@ -204,12 +246,21 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.*
+  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}".log.w.* "${LOG_COPY_REC%.copy}.log.edge" "${LOG_COPY_REC%.copy}.present"
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 
-# _log_moved -> inside a held command (lib/proof.sh `_proof_facts_held`) every key line is removed, so the next
-# ask sums the log again. Counted (`append`) when BIONIC_COUNT names a file.
+log_mend_all() {
+  local c f l k
+  c="$(git_common_dir "${1:-.}")" || return 0
+  for f in "$c/$SEAL_HOME_NAME"/*.copy; do
+    [ -f "$f" ] || continue
+    k=""; while IFS= read -r l; do case "$l" in log=*) k="${l#log=}" ;; esac; done < "$f"
+    [ -z "$k" ] || LOG_WHOLE=1 log_mend "$k"
+  done
+  return 0
+}
+
 _log_moved() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'append _log_put\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   # A hold is trusted exactly as lib/proof.sh `_proof_held_dir` trusts it: this user's directory, no link,
@@ -243,7 +294,7 @@ _log_plan() {
   return 1
 }
 
-_log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh, beside this file, is loaded
+_log_reader() { bionic_need reader.sh reader_main; }  # -> 0 once lib/reader.sh is loaded
 
 # _log_open <plan> -> 0 when a fresh fold reads the run open at a step 0 to 9 (lib/run.sh `run_open`'s rule).
 _log_open() {

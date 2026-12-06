@@ -36,17 +36,17 @@ patrol_live_sessions() {
 #
 # `<class>-<sid>.state`, one definition for the sweep (hooks/session-poker.sh) and doctor (lib/checks.sh). Writers:
 #   roster dispatch-preflight · preflight preflight-probe · engaged lib/binding · sweeper session-sweeper ·
-#   patrol none (an older build's stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
+#   patrol none (an old stamp and `.armed`) · stop-orders stop-orders · tick-digest session-poker ·
 #   workspaces lib/worktree · gate permission-answer · start-clock execution-recorder, `start-clock-<sid>.<agent>.state`
-#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop
+#   · owed lib/owed · tick-run poker/tick · watch watch · duty lib/refuse · stop-said lib/stop · admit bash-walls
 # No class is another's prefix followed by `-`, or its glob would read the other's files. The owner is the name up to
 # its first dot: a session id holds none, an agent id may. A per-start file is a regular file or nothing.
-PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said"
+PATROL_STATE_CLASSES="roster preflight engaged sweeper patrol stop-orders tick-digest workspaces gate start-clock owed tick-run watch duty stop-said admit"
 PATROL_STATE_ARMED_SUFFIX=".armed"
 # The load record (`loaded-<sid>.state`) is no sweep class: close-out reads it after its session ends, and wipes it.
 PATROL_LOAD_CLASS="loaded"
 
-# patrol_state_session_ids <root> -> each session id with state here, once; a link counts, so a planted one is refused.
+# patrol_state_session_ids <root> -> each session id with state here, once; a link counts, and is refused.
 patrol_state_session_ids() {
   local d c f base sid ids=""; d="$(tmp_root "${1:-}")"
   [ -d "$d" ] || return 0
@@ -157,6 +157,14 @@ patrol_rows_out() {
   declare -F fill_held_ids >/dev/null 2>&1 || return 2
   rows="$(units_rows "$plan" 2>/dev/null)" || return 2
   fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
+}
+
+patrol_rows_orphan() {
+  local rows held
+  [ -f "${1:-}" ] && bionic_need units.sh units_rows && rows="$(units_rows "$1" 2>/dev/null)" || return 2
+  case "$rows" in *$'\t'active$'\t'*) held="$(patrol_rows_out "$1")" || return 2 ;; *) return 0 ;; esac
+  printf '%s\n' "$rows" | awk -F'\t' -v h=" $(printf '%s\n' "${2:-}" "$held" | cut -f1 | tr '\n' ' ') " '
+    $10 == "active" && !index(h, " " $1 " ") && !index(h, " " $5 " ") { print $1 "\t" $5 }'
 }
 
 # patrol_transcript <sid> -> the transcript's path, scanned for (the slug rule is the CLI's), or rc 1.
@@ -428,7 +436,6 @@ WATCH_RC_QUIET=0
 WATCH_RC_REFUSED=1
 WATCH_RC_WAKE=2
 WATCH_RC_REST=3
-# The wake line's ceiling.
 WATCH_LINE_MAX=120
 # `watch-interval:`, never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
@@ -442,17 +449,22 @@ WATCH_WITNESS_LIMIT=600
 
 # WIDTH wakes from this pass in a row.
 WATCH_WIDTH_PASSES=2
+WATCH_FACT_MAX=40
 
-# watch_owe <list> <KIND> <subjects> <act> -> `<KIND> TAB <subjects> TAB <act>` on the one owed list.
-watch_owe() { [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0; printf '%s\t%s\t%s\n' "$2" "$3" "$4" >> "$1" 2>/dev/null || :; }
+# watch_owe <list> <KIND> <subjects> <act> [<fact>] -> a tab-separated line on its list.
+watch_owe() {
+  [ -n "${1:-}" ] && [ ! -L "$1" ] || return 0
+  local f="${5:-}"; f="${f//$'\t'/ }"; f="${f//$'\n'/ }"
+  printf '%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$f" >> "$1" 2>/dev/null || :
+}
 WATCH_RESTART_ACT="tell the person: exit claude and start it again"
 
 # watch_wake_line <owed list> [<room_n>] -> one ASCII line of at most WATCH_LINE_MAX, the lead kind in `order` and its
-# act, `; also` the rest; a kind owed twice shows its last act. BIONIC_WATCH_KEYS: line 2 keys each act whole.
+# act, `; also` the rest; a kind owed twice shows its last act. BIONIC_WATCH_KEYS: line 2 keys each act, `@` its fact.
 watch_wake_line() {
   [ -f "${1:-}" ] || return 1
   local line
-  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v room="${2:-0}" -v rooms="$WATCH_WIDTH_PASSES" '
+  line="$(LC_ALL=C awk -F'\t' -v max="$WATCH_LINE_MAX" -v room="${2:-0}" -v rooms="$WATCH_WIDTH_PASSES" -v fmax="$WATCH_FACT_MAX" '
     function ascii(s) { gsub(/[^ -~]+/, "?", s); return s }
     function cap(s, n,   w, i, c, out, more) {
       c = split(s, w, " "); out = ""; more = 0
@@ -462,15 +474,23 @@ watch_wake_line() {
       }
       return out (more ? " +" more : "")
     }
+    function fact(s,   h, i, n) {
+      if (s ~ /^[A-Za-z0-9._\/+-]+$/ && length(s) <= fmax) return s
+      h = 0; n = length(s)
+      for (i = 1; i <= n; i++) h = (h * 31 + ord[substr(s, i, 1)]) % 2147483647
+      return h "-" n
+    }
+    BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
     $1 == "" || ($1 == "WIDTH" && room + 0 < rooms) { next }
     { seen[$1] = 1; act[$1] = $3; n = split($2, w, " ")
-      for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } } }
+      for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
+      if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
       k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
-        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s
+        s = subj[order[i]]; gsub(/ /, ",", s); keys = keys (keys == "" ? "" : " ") order[i] ":" s (facts[order[i]] == "" ? "" : "@" facts[order[i]])
         if (lead == "") {
           s = cap(subj[order[i]], 40)
           lead = "bionic watch: " order[i] (s == "" ? "" : " " s) " - " act[order[i]]
@@ -493,7 +513,7 @@ watch_wake_line() {
 #
 # `watch-<sid>.state`, hooks/watch.sh's: `state=watching` `pid=` `start=` [`wait=person`]; `state=resting`
 # `why=<woke|limit|cleared|lost|killed>`; `at=`; `told=` (the restart woken for); `lost=`, `said=`; `owed=` `owed_at=`
-# `owed_n=` an act; `fails=`; `room_n=`. The lock: claimed before the first pass, asked before each; all but state carry.
+# `owed_n=` [`owed_phoned=`] an act; `fails=`; `room_n=`. The lock: claimed before the first pass, asked before each.
 watch_record_path() {  # <root> <sid> -> path
   [ -n "${1:-}" ] && [ -n "${2:-}" ] || return 1
   case "$2" in *[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -511,7 +531,7 @@ _watch_read() {  # <record> -> the _WR_ fields; rc 1 when no record
       why=*) _WR_WHY="${l#why=}" ;; at=*) _WR_AT="${l#at=}" ;; told=*) _WR_TOLD="${l#told=}" ;;
       lost=*) _WR_LOST="${l#lost=}" ;; said=*) _WR_SAID="${l#said=}" ;; wait=*) _WR_WAIT="${l#wait=}" ;;
       owed=*) _WR_OWED="$_WR_OWED${_WR_OWED:+$nl}${l#owed=}" ;;
-      owed_at=*|owed_n=*) [ -z "$_WR_OWED" ] || _WR_OWED="$_WR_OWED ${l#*=}" ;;
+      owed_at=*|owed_n=*|owed_phoned=*) [ -z "$_WR_OWED" ] || _WR_OWED="$_WR_OWED ${l#*=}" ;;
       fails=*) _WR_FAILS="${l#fails=}" ;;
       room_n=*) _WR_ROOM_N="${l#room_n=}" ;;
     esac
@@ -549,12 +569,12 @@ watch_state() {
   esac
 }
 
-_watch_carry() {  # _WR_OWED: a line `<key> <at> <n>` an act
-  local k a n
+_watch_carry() {  # _WR_OWED: a line `<key> <at> <n> [1]` an act
+  local k a n p
   _WC=()
   set -- told "$_WR_TOLD" lost "$_WR_LOST" said "$_WR_SAID" fails "$_WR_FAILS" room_n "$_WR_ROOM_N"
   while [ "$#" -ge 2 ]; do [ -z "$2" ] || _WC+=("$1=$2"); shift 2; done
-  while read -r k a n; do [ -z "$k" ] || _WC+=("owed=$k" "owed_at=$a" "owed_n=$n"); done <<EOF
+  while read -r k a n p; do [ -z "$k" ] || _WC+=("owed=$k" "owed_at=$a" "owed_n=$n" ${p:+"owed_phoned=$p"}); done <<EOF
 $_WR_OWED
 EOF
 }
@@ -627,29 +647,51 @@ _watch_keep() {  # <root> <sid> <pid> -> the watching record rewritten from the 
     "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"} ${_WR_WAIT:+"wait=$_WR_WAIT"}
 }
 
-# watch_owed <root> <sid> <pid> <keys> <interval> -> rc 0, each key stamped, if one is new or past its gap (the interval
-# doubled per wake, to WATCH_GAP_MAX); rc 1 inside. A key not given leaves.
+# watch_turn_end <root> <sid> <epoch> -> watch-<sid>.ended, apart from the record.
+watch_turn_end() {
+  local f
+  f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
+  case "${3:-}" in ''|*[!0-9]*) return 1 ;; esac
+  _watch_write "${f%.state}.ended" "${f%/*}/.watch-$2.ended" "$3"
+}
+
+# watch_owed <root> <sid> <pid> <keys> <interval> [<line>] -> rc 0, each key stamped, if one is new or past its gap (the
+# interval doubled per wake, to WATCH_GAP_MAX); rc 1 inside, or taken: woken before a turn's end, phoned once at
+# the cap. A key not given leaves.
 WATCH_GAP_MAX=3600
 watch_owed() {
-  local k o oa on at n g now keep="" stamp="" rc=1 nl=$'\n' ks=()
+  local k o oa on op at n p g now f e=0 keep="" stamp="" ph="" rc=1 nl=$'\n' ks=()
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 0
+  f="$(watch_record_path "$1" "$2")"; { read -r e < "${f%.state}.ended"; } 2>/dev/null
+  case "$e" in ''|*[!0-9]*) e=0 ;; esac
   now="$(date +%s)"; read -ra ks <<< "${4:-}"
   for k in ${ks[@]+"${ks[@]}"}; do
-    at=-; n=0
-    while read -r o oa on; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; }; done <<EOF
+    at=-; n=0; p=""
+    while read -r o oa on op; do [ "$o" != "$k" ] || { at="${oa:--}"; n="${on:--}"; p="$op"; }; done <<EOF
 $_WR_OWED
 EOF
     case "$at$n$5" in *[!0-9]*) rc=0; n=0 ;; *)
       g="$5"; o="$n"
       while [ "$o" -gt 1 ] && [ "$g" -lt "$WATCH_GAP_MAX" ]; do g=$(( g * 2 )); o=$(( o - 1 )); done
       [ "$g" -le "$WATCH_GAP_MAX" ] || g="$WATCH_GAP_MAX"
-      [ "$now" -lt $(( at + g )) ] || rc=0 ;;
+      if [ "$e" -le "$at" ]; then [ "$now" -lt $(( at + g )) ] || rc=0
+      elif [ -z "$p" ] && [ "$now" -ge $(( at + WATCH_GAP_MAX )) ]; then p=1; ph="$ph $k"; fi ;;
     esac
-    keep="$keep${keep:+$nl}$k $at $n"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
+    keep="$keep${keep:+$nl}$k $at $n${p:+ $p}"; stamp="$stamp${stamp:+$nl}$k $now $(( n + 1 ))"
   done
   [ "$rc" = 1 ] || keep="$stamp"
   [ "$keep" = "$_WR_OWED" ] || { _WR_OWED="$keep"; _watch_keep "$1" "$2" "$3"; }
+  [ "$rc" = 0 ] || [ -z "$ph" ] || watch_phone "$1" "$2" "watch: an act still owed" \
+    "${6:-bionic watch:$ph}; woken $(( WATCH_GAP_MAX / 60 )) min ago and taken by a turn, it is still owed: look at the session"
   return "$rc"
+}
+
+watch_phone() {  # <root> <sid> <title> <body> -> one ask, sent
+  local OWED_ROOT="$1" OWED_SID="$2"
+  bionic_need owed.sh owed_open && notify_declared || return 0
+  owed_open "watch:$2" "$3" "$4" || return 0
+  owed_send watch:
+  owed_close "watch:$2" witness
 }
 
 # watch_witness <root> <sid> <pid> -> claimed, gone, `woke <at> <owed_at> <owed;...>`, or done.

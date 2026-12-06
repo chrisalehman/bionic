@@ -5,10 +5,8 @@
 #     any block is a block · all reasons print · blocks before advisories
 #
 # The walls are independent: their order decides only how a refusal reads.
-# The command is read before the library, so a broken install still admits its repairs.
 # FAIL-CLOSED: without the library every command but the four repairs is refused, since
-# protect-main guards a push in every project. Nothing to read (no input, not JSON, no jq)
-# refuses an engaged session only. `BIONIC_LIB_WANT` is what the closed walls need; a
+# protect-main guards a push in every project. Nothing to read refuses an engaged session only. `BIONIC_LIB_WANT` is what the closed walls need; a
 # library only an advisory wall needs is loaded by that wall (`wall_libs`).
 
 set -uo pipefail
@@ -16,8 +14,11 @@ set -uo pipefail
 # Read in the shell, trailing line ends cut as `$(cat)` would.
 IFS= read -r -d '' BIONIC_INPUT || :
 BIONIC_INPUT="${BIONIC_INPUT%"${BIONIC_INPUT##*[!$'\n']}"}"
-BW_NOTHING=""; [ -n "$BIONIC_INPUT" ] || BW_NOTHING=1
-COMMAND=$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || BW_NOTHING=1
+
+bw_read() {
+  BW_NOTHING=""; [ -n "$BIONIC_INPUT" ] || BW_NOTHING=1
+  COMMAND=$(printf '%s' "$BIONIC_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) || BW_NOTHING=1
+}
 
 # ---------- the library ----------
 BIONIC_LIB_WANT="context.sh fold.sh git-argv.sh refuse.sh root.sh run.sh session.sh units.sh walls.sh"
@@ -30,6 +31,7 @@ if [ -r "$_bl_l" ]; then . "$_bl_l"; bionic_load; else
   loader_fail_closed() { set -- "$1"; [ "${#1}" -le 25 ] || set -- "${1:0:24}…"; echo "bionic: load refused — $1 cannot load the bionic library (run /bionic:doctor)" >&2; exit 2; }
 fi
 if [ -n "$BIONIC_LIB_MISSING" ]; then
+  bw_read
   # No input or no jq: no repair can be read, nor engagement.
   [ -n "$BIONIC_INPUT" ] && command -v jq >/dev/null 2>&1 || exit 0
   # The four repairs pass only as whole strings, so a chained command is refused.
@@ -42,6 +44,9 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then
 fi
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/context.sh"
+
+bw_body() {
+bw_read
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/git-argv.sh"
 # shellcheck source=/dev/null
@@ -106,9 +111,6 @@ fi
 bionic_judged || exit 0
 BIONIC_ENGAGED=1
 
-# THE DEADLINE (lib/context.sh).
-bionic_deadline_arm wall bionic_deadline_refuse command command "run the command again"
-
 # No event reads as this hook's own.
 EVENT=$(bionic_jq .hook_event_name)
 [ -n "$EVENT" ] || EVENT="PreToolUse"
@@ -117,7 +119,7 @@ EVENT=$(bionic_jq .hook_event_name)
 # process tree read one fold of the run's log. Opened only where lib/proof.sh is loaded.
 case "$COMMAND" in
   *commit*)
-    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end; bionic_deadline_stop' EXIT; fi ;;
+    if declare -F proof_hold_begin >/dev/null 2>&1 && proof_hold_begin; then trap 'proof_hold_end' EXIT; _proof_facts_libsum; fi ;;
 esac
 
 # THE MEMORY STORE'S TWO FACTS for `wall_memory_store`, screened on the word `memory`.
@@ -141,26 +143,29 @@ fi
 
 # THE DECLARED DEBTS `land` WROTE, for the evidence gate, which from Step 6 holds a commit
 # while a debt is open (`proof_debts_read`). Only for a commit placed in this repository.
-BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""
+BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""; BIONIC_UNJUDGED=""
 case "$COMMAND" in
   *commit*)
     if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
       BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
       BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
-      # The readings' results, which the gate cannot read itself; only from their step, within the hook's 10 s.
+      # The readings' results, which the gate cannot read itself; only from their step.
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_readings_derived >/dev/null 2>&1 && eg_plan_reads_readings "$BIONIC_DEBTS_PLAN"; then
         BIONIC_READINGS="$(proof_readings_derived "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT" 2>/dev/null)" || BIONIC_READINGS=""
       fi
       if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_debt_record >/dev/null 2>&1 \
          && _bw_rec="$(proof_debt_record "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT")"; then
-        BIONIC_DEBTS_OPEN="$(proof_debts_read "$_bw_rec")"
+        BIONIC_DEBTS_OPEN="$(proof_debts_read "$_bw_rec" "$BIONIC_DEBTS_PLAN")"
+      fi
+      if [ -n "$BIONIC_DEBTS_PLAN" ] && bionic_need line.sh line_unjudged; then
+        BIONIC_UNJUDGED="$(line_unjudged "$BIONIC_DEBTS_PLAN" "$_EG_CWD")"
       fi
     fi ;;
 esac
 
 # THE WRITER'S UNREAD RULINGS, for `wall_ruling_unread`: a writer's commit reads and marks
 # shown each ruling of its name not yet shown (`ruling_take_unread`), so the refusal is the
-# reading and the retry passes. Nothing is gathered without roster.sh.
+# reading and the retry passes.
 BIONIC_RULINGS_UNREAD=""; BIONIC_RULINGS_WRITER=""
 case "$COMMAND" in
   *commit*)
@@ -240,8 +245,35 @@ bionic_fold "$EVENT" \
   wall_background_suite_guard \
   wall_memory_store \
   wall_ruling_unread \
-  wall_ruling_ack
+  wall_ruling_ack \
+  wall_commit_unjudged
 _bw_rc=$?
+# The admit hooks/execution-recorder.sh reads.
+if [ "$_bw_rc" = 0 ]; then
+  case "$COMMAND" in
+    *commit*) _bw_re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _bw_d="$BIONIC_ROOT/.bionic/tmp"
+      if [[ $BIONIC_INPUT =~ $_bw_re ]] && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ -d "$_bw_d" ] && [ ! -L "$_bw_d" ]; then
+        printf '%s\n' "${BASH_REMATCH[1]}" >> "$_bw_d/admit-$BIONIC_SID.state" 2>/dev/null
+      fi ;;
+  esac
+  bionic_deadline_passed
+fi
 
 bw_open_asks
 exit $_bw_rc
+}
+
+# A killed body leaves its hold.
+bw_late_record() {
+  local plan _bw_d
+  if bionic_need proof.sh proof_hold_end; then
+    for _bw_d in "${TMPDIR:-/tmp}/bionic-held-$$".*; do [ ! -d "$_bw_d" ] || BIONIC_HELD="$_bw_d" proof_hold_end; done
+  fi
+  bionic_context 2>/dev/null && bionic_need line.sh line_hand_event || return 0
+  plan="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" && [ -n "$plan" ] || return 0
+  line_hand_event "$plan" wall-late "the wall ran out of time before it judged" "deadline=$BIONIC_DEADLINE_SECS"
+}
+
+# THE DEADLINE, armed before the read.
+bionic_deadline_group wall bw_body bw_late_record command command "run the command again"
+exit $?

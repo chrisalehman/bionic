@@ -26,8 +26,7 @@ _PLAN_READ_RELEASE_AWK='
 _PLAN_READ_EOL='
     function eol(rec, out,   n) { sub(/\r$/, "", rec); n = split(rec, out, "\r"); if (!n) { n = 1; out[1] = "" } return n }'
 
-# With `all`, every line of the key answers (`goals:`).
-plan_read_header() {  # <plan> [key [all]] -> `key=value` lines in the header's order
+plan_read_header() {  # <plan> [key [all: every line of it]] -> `key=value` lines in the header's order
   [ -f "${1:-}" ] || return 2
   if [ "$1" = "$_PLAN_READ_HELD" ] && [ "${3:-}" != all ]; then
     local v=$'\n'"$_PLAN_READ_HELD_HEAD"
@@ -60,14 +59,14 @@ plan_read_headed() {  # <plan> -> 0 when its first line is `---`, which a header
     END { exit !h }' "$1"
 }
 
-# _plan_read_lines <file> -> its lines, held or read, a CR ending one.
+# <file> -> its lines, held or read, a CR ending one.
 _plan_read_lines() {
   [ -z "$1" ] || [ "$1" != "$_PLAN_READ_HELD" ] || { printf '%s' "$_PLAN_READ_HELD_LINES"; return; }
   [ -z "${BIONIC_COUNT:-}" ] || printf 'parse _plan_read_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   awk '{ sub(/\r$/, ""); gsub(/\r/, "\n"); print }' "$1"
 }
 
-# plan_read_hold <plan>: later reads of it, but a key's every line, are served from this shell, subshells too. Only a
+# <plan>: later reads of it, but a key's every line, are served from this shell, subshells too. Only a
 # reader that writes no plan holds one, inside its judgment's subshell. 1 with no file.
 _PLAN_READ_HELD=""; _PLAN_READ_HELD_HEAD=""; _PLAN_READ_HELD_LINES=""
 plan_read_hold() {
@@ -109,7 +108,7 @@ _PLAN_READ_TABLE="$_PLAN_READ_NAMED"'
     { rn = cells($0, r); if (r[kc] == "" || r[kc] ~ /^[-: ]+$/) next; row() }
     END { exit found ? 0 : seen ? 1 : 3 }'
 
-# _plan_read_walk <plan> <heading> <key> <want> <reader> -> the walk over the plan, or over its spec when the criteria
+# <plan> <heading> <key> <want> <reader> -> the walk over the plan, or over its spec when the criteria
 # heading is absent (the walk's exit 3).
 _plan_read_walk() {
   local rc spec d
@@ -142,7 +141,7 @@ plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined
     function row() { print line(); found = 1 }'
 }
 
-# plan_read_table <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
+# <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
 # row wider than the header (a raw `|`) followed by `#<TAB>over<TAB><key cell><TAB><cells>`. 0 with no rows.
 plan_read_table() {
   [ -f "${1:-}" ] || return 2
@@ -151,7 +150,7 @@ plan_read_table() {
     function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'
 }
 
-# plan_read_criterion_sums <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row,
+# <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row,
 # hashed in the old key words (`eval-type=`, `eval=`) so a sum recorded at dispatch matches in either spelling.
 plan_read_criterion_sums() {
   [ -f "${1:-}" ] || return 2
@@ -167,7 +166,7 @@ plan_read_criterion_sums() {
     END { exit !n }'
 }
 
-# plan_read_criterion_task <plan> [<criterion>] -> `<criterion><TAB><task ids, or 9>`, at version 15: its Task cell,
+# <plan> [<criterion>] -> `<criterion><TAB><task ids, or 9>`, at version 15: its Task cell,
 # else the Tasks rows whose serves names it.
 plan_read_criterion_task() {
   [ -f "${1:-}" ] || return 2
@@ -188,7 +187,7 @@ plan_read_criterion_task() {
           exit !k }'
 }
 
-# plan_read_criterion_faults <plan> -> at version 15, a line per Task-cell token naming no Tasks row; `9` only as the
+# <plan> -> at version 15, a line per Task-cell token naming no Tasks row; `9` only as the
 # whole value. 0 with faults, 1 with none.
 plan_read_criterion_faults() {
   [ -f "${1:-}" ] || return 2
@@ -205,7 +204,7 @@ plan_read_criterion_faults() {
     END { exit !n }'
 }
 
-# plan_read_waits <plan> [id] -> per row `<id><TAB>kind<TAB><kind><TAB><waits><TAB><implied>` (<implied>: those no cell
+# <plan> [id] -> per row `<id><TAB>kind<TAB><kind><TAB><waits><TAB><implied>` (<implied>: those no cell
 # wrote), then `<id><TAB>wait<TAB><token>` per wait naming no row and `<id><TAB>row<TAB><row><TAB><reads>` per row
 # waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
@@ -294,7 +293,7 @@ plan_read_waits() {
     }'
 }
 
-# plan_before_card <plan> -> each name a standing row's task cell declares with ` · before-card: <name>[,<name>]`, once.
+# <plan> -> each name a standing row's task cell declares with ` · before-card: <name>[,<name>]`, once.
 plan_before_card() {
   bionic_need units.sh units_rows || return 2
   units_rows "${1:-}" 2>/dev/null | awk -F'\t' 'tolower($10) != "dropped" && index($4, " · before-card: ") {
@@ -302,7 +301,7 @@ plan_before_card() {
     n = split(s, a, ","); for (k = 1; k <= n; k++) { t = a[k]; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t ~ /^[A-Za-z0-9._-]+$/ && !seen[t]++) print t } }'
 }
 
-# plan_read_mark <cell> <mark> -> the mark's value
+# <cell> <mark> -> the mark's value
 plan_read_mark() {
   local v=" ${1:-} "
   case "$v" in *" · ${2:-}: "*) ;; *) return 1 ;; esac
@@ -326,7 +325,7 @@ plan_read_section() {
     END { exit !(key == "" ? found : got) }' "$1"
 }
 
-# plan_read_heading <plan> <name>[|<name>...] -> `<line><TAB><name><TAB><rest>` per `## ` heading a name names.
+# <plan> <name>[|<name>...] -> `<line><TAB><name><TAB><rest>` per `## ` heading a name names.
 plan_read_heading() {
   [ -f "${1:-}" ] || return 2
   [ -n "${2:-}" ] || return 1
@@ -343,7 +342,7 @@ PLAN_READ_GONE_KEYS="abandoned cleaned current approved-by"
 PLAN_READ_GONE_SECTIONS="Verification Matrix|SDLC State|Handoff"
 PLAN_READ_NINE="id step kind task deps size serves files artifact"
 
-# plan_read_faults <plan> -> at version 15, a line per part it has no place for. 0 with faults, 1 with none.
+# <plan> -> at version 15, a line per part it has no place for. 0 with faults, 1 with none.
 plan_read_faults() {
   [ -f "${1:-}" ] || return 2
   local v secs cells keys
@@ -364,7 +363,7 @@ plan_read_faults() {
   local l; for l in "$secs" "$cells" "$keys"; do [ -z "$l" ] || printf '%s\n' "$l"; done
 }
 
-# plan_shape_faults <plan> [<origin>] -> a `<rule> TAB <part>` line per write-hook rule the plan as it stands breaks:
+# <plan> [<origin>] -> a `<rule> TAB <part>` line per write-hook rule the plan as it stands breaks:
 # at 15, version-15, criterion-task, and tasks-invalid (units_validate, <origin> its landing record) unless a task-scale
 # plan is not double and multi-agent; `gone TAB <its approved copy, or none is kept>` for a plan not on disk whose log
 # holds a step and neither a delivery nor an abandon. 0 with faults, 1 with none. Every gate reads the plan through it,
@@ -391,4 +390,57 @@ _plan_shape_gone() {
   bionic_need root.sh git_common_dir && c="$(git_common_dir "$1" 2>/dev/null)" \
     && c="$(ls -t "$c/${SEAL_HOME_NAME:-bionic-seal}/${1##*/}".*.approved 2>/dev/null | head -1)"
   printf 'gone\t%s\n' "${c:-none is kept}"
+}
+
+PLAN_BUDGETS="code comment tests tools runs bar"
+
+plan_size_sum() {  # <kind->, cells on stdin -> `<adds> <removes> <rows stating> <rows>`
+  LC_ALL=C awk -v p="$1" '
+    function tag(s, w) { if (!match(" " s, "[[:space:]]" p w ":[[:space:]]*[0-9][0-9,]*")) return -1
+      s = substr(" " s, RSTART, RLENGTH); sub(/^.*:[[:space:]]*/, "", s); gsub(/,/, "", s); return s + 0 }
+    { x = tag($0, "adds"); y = tag($0, "removes"); a += (x > 0) * x; r += (y > 0) * y; k += (x >= 0 || y >= 0); m++ }
+    END { print a + 0, r + 0, k + 0, m + 0 }'
+}
+
+plan_size_room() {
+  bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
+    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
+}
+
+plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each
+  local t="${2:-${1:-}}" room cells k
+  [ -f "${1:-}" ] && [ -f "$t" ] || return 2
+  room="$(plan_size_room "$1")" || room=0
+  [ -n "${LINE_SUITE_BAR:-}" ] || bionic_need line.sh line_log || :
+  cells="$(plan_read_rows "$t" Tasks 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) if (index($i, "task=") == 1) print substr($i, 6) }')"
+  { plan_read_header "$t" 2>/dev/null
+    for k in "" tests- tools-; do printf 'sum %s %s\n' "${k:-code-}" "$(printf '%s\n' "$cells" | plan_size_sum "$k")"; done
+  } | awk -v room="${room%% *}" -v bar="${LINE_SUITE_BAR:-?}" -v order="$PLAN_BUDGETS" '
+    /^sum / { k = substr($2, 1, length($2) - 1); amt[k] = $3 - $4; st[k] = $5 > 0 ? "yes" : "no"; next }
+    /^unplanned-runs=/ { v = substr($0, 16); runs = v; st["runs"] = "yes"; next }
+    /^overrun-[a-z]+=/ { k = substr($0, 9); v = substr(k, index(k, "=") + 1); k = substr(k, 1, index(k, "=") - 1)
+      gsub(/,/, "", v); rule[k] = v ~ /^[0-9]+$/ ? v + 0 : "?" }
+    END { amt["code"] = room + 0; amt["comment"] = 0; amt["runs"] = runs == "" ? 1 : runs; amt["bar"] = bar
+      n = split(order, b, " ")
+      for (i = 1; i <= n; i++) print b[i], amt[b[i]], ((b[i] in rule) ? rule[b[i]] : "-"), ((st[b[i]] == "yes") ? "yes" : "no") }'
+}
+
+budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 0-2 keep no rows), else the plan
+  BUDGET_TEXT="$1"; BUDGET_SOURCE=plan
+  bionic_need reader.sh reader_q_approved && reader_q_approved "$1" step3 2>/dev/null || return 1
+  bionic_need owed.sh owed_approved && BUDGET_TEXT="$(owed_approved "$1")" && BUDGET_SOURCE=approved || BUDGET_TEXT="$1"
+  return 0
+}
+
+budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <approved|plan>`
+  local l
+  [ -f "${1:-}" ] || return 2
+  case " $PLAN_BUDGETS " in *" ${2:-} "*) ;; *)
+    printf 'budget_rule: no budget named %s; one of %s\n' "${2:-}" "$PLAN_BUDGETS" >&2; return 2 ;; esac
+  budget_text "$1" || :
+  l="$(plan_budgets "$1" "$BUDGET_TEXT" | awk -v b="$2" '$1 == b')" || return 2
+  set -- $l
+  case "$3" in [0-9]*) printf '%s %s %s\n' "$2" "$3" "$BUDGET_SOURCE" ;; *) printf '%s 0 %s\n' "$2" "$BUDGET_SOURCE"; return 1 ;; esac
 }

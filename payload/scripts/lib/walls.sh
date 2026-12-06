@@ -2,8 +2,8 @@
 # payload/scripts/lib/walls.sh — the PreToolUse Bash walls, folded by lib/fold.sh in the order hooks/bash-walls.sh
 # gives. A wall never renders or exits: it stages with fold_block and returns 2, with fold_advise or fold_context
 # and returns 1, or returns 0. The walls share one shell: values are local, options restored.
-# Membership tests read a here-string, never a pipe into grep -q: under pipefail a grep quitting early sends
-# SIGPIPE to a producer past the pipe buffer, and its 141 reads a match as failure. Bash 3.2; sourced, silent.
+# Membership tests read a here-string, never a pipe into grep -q: under pipefail an early-quitting grep can SIGPIPE
+# its producer, and 141 reads a match as failure. Bash 3.2; sourced, silent.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 # [WALL: tests/farm-out-reminder.test.sh]
 # [WALL: tests/background-suite-guard.test.sh]
@@ -495,7 +495,7 @@ _eg_placed() {
   esac
 }
 
-# eg_commit_outside_root -> 0 with _EG_JUR_TOP when the one commit of the text, placed exactly, lands in another
+# eg_commit_outside_root -> 0 with _EG_JUR_TOP when the one commit, placed exactly, lands in another
 # repository · 1 else; _EG_JUR_UNPLACED names why when the reader places it outside but not exactly.
 _EG_JUR_UNPLACED=""
 eg_commit_outside_root() {
@@ -531,8 +531,8 @@ eg_plan_reads_readings() {
   case "$_PROOF_PLACE" in n=*) local n="${_PROOF_PLACE%%$'\n'*}"; eg_step_reads_readings "${n#n=}" ;; *) return 1 ;; esac
 }
 
-# plan_write_note: a call that edits the plan and then commits is judged on the plan as the call found it, so
-# name the plan when the refused command does.
+# plan_write_note: an edit then a commit in one call is judged on the plan as found, so name a plan the refused
+# command names. At file scope: the refuse shim calls it before a nested definition runs.
 plan_write_note() {
   local rel="${PLAN:-}"
   [ -n "$rel" ] || return 0
@@ -542,8 +542,6 @@ plan_write_note() {
       echo "Note: this command also writes the plan — run the edit first ($PLAN_EDIT_HOW), then commit in a separate call." ;;
   esac
 }
-# At file scope: the refuse shim in wall_evidence_gate calls it from arms that run before a nested definition
-# would exist.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 
 # _eg_owe <key> <title> <reply> stages an ask of the person beside the refusal: a wall writes no fact, so
@@ -645,11 +643,15 @@ wall_gate_judge() {
   ( set -o pipefail
     _wg_env "$1" "$2" "$3" "$4"
     case $? in 0) ;; 1) exit 0 ;; *) exit 2 ;; esac
-    _wg_readings
-    _wg_debts
-    BIONIC_RULINGS_UNREAD=""; BIONIC_RULINGS_WRITER=""
-    bionic_fold "$EVENT" wall_evidence_gate >/dev/null
+    ! declare -F _proof_facts_libsum >/dev/null || _proof_facts_libsum || :
+    if [ -n "$BIONIC_DEBTS_PLAN" ]; then units_memoised "$BIONIC_DEBTS_PLAN" _wg_judge; else _wg_judge; fi
   )
+}
+_wg_judge() {
+  _wg_readings
+  _wg_debts
+  BIONIC_RULINGS_UNREAD=""; BIONIC_RULINGS_WRITER=""
+  bionic_fold "$EVENT" wall_evidence_gate >/dev/null
 }
 
 # _wg_own <name> -> 0 when the variable is set here and not exported: an inherited one never moves a gate.
@@ -660,25 +662,29 @@ _wg_own() {
   return 0
 }
 
+_eg_outside() { if _wg_own _WG_OUTSIDE; then return "$_WG_OUTSIDE"; fi; eg_commit_outside_root; }
+
 # _wg_env <repo> <session> <step> <command> -> sets the collector facts · 0 set · 1 nothing to judge · 2 the call
 # cannot be made.
 _wg_env() {
+  unset _WG_CTX _WG_OUTSIDE
   cd "$1" 2>/dev/null || return 2
   export BIONIC_DRY_STEP="$3" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$2" BIONIC_WALL_VERBOSE=1
   COMMAND="$4"
-  BIONIC_INPUT="$(jq -n --arg s "$2" --arg cwd "$1" --arg c "$4" \
-    '{session_id: $s, cwd: $cwd, hook_event_name: "PreToolUse", tool_name: "Bash",
-      tool_input: {command: $c}, tool_use_id: "toolu_planverb"}')" || return 2
+  printf -v BIONIC_INPUT '{"session_id": "%s", "cwd": "%s", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "%s"}, "tool_use_id": "toolu_planverb"}' \
+    "$(_refuse_json_escape "$2")" "$(_refuse_json_escape "$1")" "$(_refuse_json_escape "$4")"
   unset _BIONIC_JQ_STATE
   bionic_context 2>/dev/null || return 1
   [ "$BIONIC_ENGAGED" = 1 ] || return 1
+  _WG_CTX=1
   EVENT=$(bionic_jq .hook_event_name)
   [ -n "$EVENT" ] || EVENT="PreToolUse"
   BIONIC_MEM_PROJECTS=""; BIONIC_WRITE_TARGETS=""
   BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""; _WG_COLLECT=""
   case "$COMMAND" in
     *commit*)
-      if ! eg_commit_outside_root && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
+      eg_commit_outside_root; _WG_OUTSIDE=$?
+      if [ "$_WG_OUTSIDE" != 0 ] && [ -z "$_EG_JUR_UNPLACED" ] && [ "$_EG_CWD_SRC" != moving ]; then
         _WG_COLLECT=1
         BIONIC_DEBTS_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_DEBTS_PLAN=""
         BIONIC_DEBTS_ORIGIN="$BIONIC_DEBTS_PLAN"
@@ -702,7 +708,7 @@ _wg_debts() {
   [ -n "$_WG_COLLECT" ] || return 0
   if [ -n "$BIONIC_DEBTS_PLAN" ] && declare -F proof_debt_record >/dev/null 2>&1 \
      && _wg_rec="$(proof_debt_record "$BIONIC_DEBTS_PLAN" "$BIONIC_ROOT")"; then
-    BIONIC_DEBTS_OPEN="$(proof_debts_read "$_wg_rec")"
+    BIONIC_DEBTS_OPEN="$(proof_debts_read "$_wg_rec" "$BIONIC_DEBTS_PLAN")"
   fi
 }
 
@@ -1019,11 +1025,11 @@ matrix_row_owes() {
 }
 
 # matrix_unruled <plan> <step> [head] [awaiting] -> each criterion owing a ruling or verdict at step, by the walk
-# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person · 2 the facts cannot be read.
+# of the arm (matrix_row_owes); a fourth word keeps those awaiting their person at any rigor · 2 facts unread.
 matrix_unruled() {
   local PLAN="$1" MATRIX_CELLS MATRIX_TASKS MATRIX_TASKS_OF MATRIX_UROWS MATRIX_UROWS_OF MATRIX_UROWS_RC MATRIX_OWING MATRIX_OWING_OF RIGOR
   RIGOR="$(plan_frontmatter_get "$1" rigor)"
-  matrix_auditor_required || return 0
+  matrix_auditor_required || [ -n "${4:-}" ] || return 0
   matrix_load "$PLAN" "${3:-}" || return 2
   matrix_unruled_held "$PLAN" "$2" "${4:-}"
 }
@@ -1032,7 +1038,7 @@ matrix_unruled() {
 # plan or nothing.
 matrix_unruled_held() {
   local PLAN="$1" _MO_STEP _MO_OPEN ac tier status ev aud conf waiver defer
-  matrix_auditor_required || return 0
+  matrix_auditor_required || [ -n "${3:-}" ] || return 0
   [ "${MATRIX_TASKS_OF:-}" = "$1" ] || return 2
   while IFS=$'\037' read -r ac tier status ev aud conf waiver; do
     [ -n "$ac" ] || continue
@@ -1047,11 +1053,11 @@ MATRIX_ROWS
   return 0
 }
 
-# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when a tier-4 row holds no attributed
-# confirmation and one would rule it · 1 else.
+# matrix_row_awaits <tier> <status> <auditor> <confirmed> <waiver> -> 0 when an attributed confirmation would rule
+# an unruled tier-4 row · 1 else.
 matrix_row_awaits() {
   [ "$1" = T4 ] || return 1
-  ! user_confirmed_attributed "$4" || return 1
+  ! matrix_row_ruled "$1" "$2" "$3" "$4" "$5" || return 1
   matrix_row_ruled "$1" "$2" "$3" "you 1970-01-01 confirmed" "$5"
 }
 
@@ -1106,7 +1112,7 @@ fi
 
 # The plan is the newest .md under plans/ and incidents/ of the docs root; none is no canonical-sdlc session.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
-bionic_context 2>/dev/null || exit 0
+_wg_own _WG_CTX || bionic_context 2>/dev/null || exit 0
 
 # The engagement guard: as wall_protect_main, and before plan hygiene. bionic_judged also asks of the plan the
 # session binding hands this gate.
@@ -1118,7 +1124,7 @@ bionic_judged || exit 0
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 
 # The predicate also sets _EG_CWD, _EG_CWD_SRC, _EG_MOVING, _EG_COMMITS and _EG_COMMIT_NC for every reader below.
-if eg_commit_outside_root; then
+if _eg_outside; then
   printf 'evidence-gate: %s is outside the engaged repository (%s); the evidence gate has no plan here\n' \
     "$_EG_JUR_TOP" "$BIONIC_ROOT" >&2
   exit 0
@@ -1149,7 +1155,7 @@ DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 #   bound-open <p>       enforce p          bound-closed <p>  p, not enforced
 #   bound-unreadable <p> refused            fallback <p>      announced, judged as none
 #   none                 active_plan        anything else     no plan
-# Every fact is folded from the run log the seal vouched for; a file under TMPDIR never answers (_PROOF_FRESH).
+# Every fact is read from the present beside the log's sealed copy (_PROOF_FRESH).
 _PROOF_FRESH=1
 _eg_bound="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" && _run_place "$_eg_bound" >/dev/null 2>&1 \
   && _proof_facts "$_eg_bound" >/dev/null 2>&1 || :
@@ -1377,12 +1383,14 @@ bionic_finding_root() { audit_root; }
 # suite TAB token per open debt handed for this plan, or unreadable; nothing when all are answered. A question
 # facts_owed deals needs a newest reading that does not fail, or a later waiver. An unknown rigor owes all.
 _eg_reading_gaps() {
-  local qs
+  local qs="" l q
   if ! declare -F facts_owed >/dev/null 2>&1 || ! declare -F _proof_ask >/dev/null 2>&1; then
     printf 'unreadable\n'
     return 0
   fi
-  qs="$(facts_owed "$1" task 2>/dev/null | awk -F'\t' '$1 == "review" { printf "%s ", $2 }')"
+  while IFS= read -r l; do
+    case "$l" in review$'\t'*) q="${l#review$'\t'}"; qs="$qs${q%%$'\t'*} " ;; review) qs="$qs " ;; esac
+  done <<< "$(facts_owed "$1" task 2>/dev/null)"
   [ -n "$qs" ] || qs="$PROOF_QUESTIONS"
   #   A reading a check: line re-rated is judged on the derived result the collector hands in BIONIC_READINGS.
   local der="" handed=0
@@ -1488,6 +1496,7 @@ _eg_roster_path() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 refuse_unlaunched_rows() {  # $1 = `<id>: <agent cell>` lines (the reader's launch findings)
   local rows count subject verdict
+  case "$1" in *[!$' \t\n']*) ;; *) return 0 ;; esac
   rows="$(printf '%s\n' "$1" | awk 'NF')"
   [ -n "$rows" ] || return 0
   count=$(printf '%s\n' "$rows" | wc -l | tr -d ' ')
@@ -1947,7 +1956,7 @@ validate_requirements_pointer() {
   case "$SCALE" in wave|epic) : ;; *) return 0 ;; esac
   [ "$(rigor_level "$RIGOR")" = double ] || return 0
   [ "$MULTI_AGENT" = "true" ] || return 0
-  current_num=$(echo "$CURRENT" | sed -E 's/[ab]$//')
+  current_num="${CURRENT%[ab]}"
   [ "$current_num" -ge 2 ] 2>/dev/null || return 0
   if [ "$SCALE" = epic ]; then
     raw="specs/$(frontmatter_get epic)/epic.spec.md"
@@ -2181,12 +2190,15 @@ resolve_walk_path() {  # $1 = raw walk-artifact value
 # record. Waived rows do not trigger it.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 validate_walk_artifact() {
-  local discharged raw abs
+  local discharged raw abs c2 c3
   case "${CURRENT%[ab]}" in 5|6|7|8|9) : ;; *) return 0 ;; esac
   [ "$(walk_mode)" = required ] || return 0
   #   A load that fails arms the walk gate rather than reading as nothing discharged.
   [ -n "${MATRIX_CELLS:-}" ] || _eg_matrix_once || matrix_load "$PLAN" || discharged=1
-  [ -n "${discharged:-}" ] || discharged=$(awk -F'\037' '$2 == "discharged" && $3 != "waiver" { n++ } END { print n + 0 }' <<< "${MATRIX_CELLS:-}")
+  if [ -z "${discharged:-}" ]; then
+    discharged=0
+    while IFS=$'\037' read -r _ c2 c3 _; do [ "$c2" != discharged ] || [ "$c3" = waiver ] || discharged=$((discharged + 1)); done <<< "${MATRIX_CELLS:-}"
+  fi
   [ "$discharged" -gt 0 ] || return 0
 
   #   The walk is the newest walk proof of the run; the verb registers it only after parsing its verdict table.
@@ -2198,11 +2210,11 @@ validate_walk_artifact() {
   fi
 
   #   A .. component is refused, not normalized.
-  if grep -qE '(^|/)\.\.(/|$)' <<< "$raw"; then
+  case "/${raw//$'\n'//}/" in */../*)
     block_matrix "the walk file's path climbs out of record/" "name it under record/" \
       "the walk gate: walk-artifact '${raw}' climbs out of the record directory and so does not resolve under ${DOCS_ROOT}/record/." \
-      "name the walk narration relative to the docs root, e.g. 'walk-artifact: record/<file>.md'."
-  fi
+      "name the walk narration relative to the docs root, e.g. 'walk-artifact: record/<file>.md'." ;;
+  esac
   abs=$(resolve_walk_path "$raw")
   case "$abs" in
     "$DOCS_ROOT"/record/*) : ;;
@@ -2250,7 +2262,7 @@ log_finding_quiet() {  # $1=check-id  $2=detail
   local f
   if f=$(audit_path "$(audit_root)"); then
     local line="- $(iso_now) evidence-gate $1: $2 ($PLAN)"
-    mkdir -p "${f%/*}" 2>/dev/null && printf '%s\n' "$line" >> "$f" 2>/dev/null
+    { [ -d "${f%/*}" ] || mkdir -p "${f%/*}" 2>/dev/null; } && printf '%s\n' "$line" >> "$f" 2>/dev/null
   fi
   return 0
 }
@@ -2345,7 +2357,7 @@ validate_dispatch_ledger() {
   [ "$(rigor_level "$RIGOR")" = double ] || return 0
   [ "$MULTI_AGENT" = "true" ] || return 0
 
-  local rows id findings
+  local rows id findings l w v un=""
   #   Presence is asked of the section (plan_read_heading), not of the table, so a prose line under it satisfies.
   if ! plan_read_heading "$PLAN" Tasks >/dev/null; then
     _eg_detail="canonical-sdlc double multi_agent ${SCALE} plan has no '## Tasks' dispatched-task ledger section.
@@ -2357,11 +2369,14 @@ Fix: add a '## Tasks' section (a header plus a 'none dispatched' line is fine); 
   [ -n "$rows" ] || return 0
   # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
   findings="$(units_findings "$PLAN" "$(_eg_roster_path)")"
-  for id in $(printf '%s\n' "$findings" | awk '$1 == "evidence" { print $2 }'); do
-    _eg_v15_ask "${id}'s landing or launch, which the run's log does not hold as its row reads"
-  done
-  refuse_unlaunched_rows "$(printf '%s\n' "$findings" \
-    | awk '$1 == "launch" { v = $0; sub(/^launch [^ ]+ /, "", v); print $2 ": " v }')"
+  while IFS= read -r l; do
+    read -r w id v <<< "$l"
+    case "$w" in
+      evidence) _eg_v15_ask "${id}'s landing or launch, which the run's log does not hold as its row reads" ;;
+      launch) case "$l" in "launch "[!\ ]*\ *) v="${l#launch }"; v="${v#*\ }" ;; *) v="$l" ;; esac; un="$un$id: $v"$'\n' ;;
+    esac
+  done <<< "$findings"
+  refuse_unlaunched_rows "$un"
   return 0
 }
 
@@ -2699,7 +2714,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
           return 0
         fi
         case "$_next" in
-          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct)
+          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
             _WALL_POKER_CALL="$GIT_ARGV_REST"
             _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
@@ -3709,3 +3724,11 @@ Nothing that gates or reviews this run reads the store. Reading it stays open."
   return 2
 }
 
+wall_commit_unjudged() {  # <event> -> 0 nothing · 2 block
+  local c="${BIONIC_UNJUDGED:-}"
+  c="${c%%$'\n'*}"
+  [ -n "$c" ] || return 0
+  fold_block exit2 commit "a commit in the range is unjudged" "commit it again, or bypass it" \
+    "unjudged commit $c: no wall admitted it. $(line_unjudged_fix "$c")"
+  return 2
+}

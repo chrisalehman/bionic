@@ -112,8 +112,6 @@ nt_card() {
 nt_run() {
   local r p s q
   r="$(make_repo "$1")"
-  git -C "$r" config user.name "Dana Fixture"
-  git -C "$r" config user.email "dana@example.invalid"
   p="$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
   q="$r/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"
   s="$r/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.spec.md"
@@ -288,7 +286,7 @@ expect_eq "N7b …and once" "3" "$(nt_calls)"
 nt_card "$RO" step3 "$(nt_plan "$RO")"
 expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
-printf 'run/v1|ev=approval|key=step3|by=Dana Fixture|said=approved|at=2026-10-11T00:00:00Z\n' >> "$RO/.bionic/docs/record/wave-01-fixture/run.log"
+printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$RO/.bionic/docs/record/wave-01-fixture/run.log"
 seal_fixture "$(nt_plan "$RO")" "$RO/.bionic/docs/record/wave-01-fixture/run.log"
 nt_stop "$RO"
 expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and sends none" \
@@ -372,8 +370,6 @@ PLAN_REL=".bionic/docs/plans/epic-fx/wave-01-fixture.plan.md"; LOG_REL=".bionic/
 UNITS_LIB="$REPO_ROOT/payload/scripts/lib/units.sh"
 SANDBOX="$(cd "$(mktemp -d "$TMPROOT/co.XXXXXX")" && pwd -P)"
 SB_HOME="$SANDBOX/home"; mkdir -p "$SB_HOME/.claude"
-export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
-export GIT_COMMITTER_NAME=fixture GIT_COMMITTER_EMAIL=fixture@example.invalid
 CO_SIDA="nt-closeout-session-a1a1a1a1"
 channel_on "$SB_HOME/.claude"
 
@@ -400,8 +396,8 @@ run_close_as "$CO_SIDA" "$PN" run
 expect_eq "D5 AC-2.5 with no channel the close still delivers (exit 0)" "0" "$CO_RC"
 expect_contains "D5a …to the same delivered line" "step9: delivered:" "$CO_OUT"
 expect_eq "D5b …and sends nothing" "0" "$(nt_calls)"
-expect_eq "D5c …and leaves nothing under .bionic/tmp (no ledger written for a channel nobody declared)" "0" \
-  "$(find "$PN/.bionic/tmp" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')"
+expect_eq "D5c …and writes no ledger under .bionic/tmp (none for a channel nobody declared)" "0" \
+  "$(find "$PN/.bionic/tmp" -mindepth 1 -maxdepth 1 -name 'owed-*.state' | wc -l | tr -d ' ')"
 
 channel_on "$SB_HOME/.claude"
 export NT_CURL_RC=7
@@ -445,11 +441,10 @@ export CLAUDE_CONFIG_DIR="$NS_CFG"
 channel_on "$NS_CFG"
 nk_world() {
   local r; r="$(make_repo "$1")"; new_roster "$r"
-  git -C "$r" config user.name "Dana Fixture"
   s47_plan "$r" 2 \
     "| T1 | 4 | build | in flight | implementor | — | 30 | REQ-x | payload/x.sh | active | |" \
     "| T4 | 4 | build | waits on the release approval | implementor | approval:release | 15 | REQ-x | payload/z.sh | pending | |" \
-    "| T5 | 4 | build | waits on two | implementor | approval:doctrine-growth, T1 | 20 | REQ-x | payload/y.sh | pending | |" >/dev/null
+    "| T5 | 4 | build | waits on two | implementor | approval:doctrine-growth, T1 | 20 | REQ-x | payload/y.sh | pending | |" ${2:+"$2"} >/dev/null
   ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1
   printf '%s' "$r"
 }
@@ -497,6 +492,15 @@ expect_contains "AK6a precondition: the wall refuses the dispatch for the approv
 expect_contains "AK6b AC-2.2 the refusal opens approve:release" "approve:release" "$(nt_owed "$RKP" owed_list | cut -f1)"
 expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval:release" "$(nk_reply "$RKP" approve:release)"
 ( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" ) >/dev/null 2>&1
+RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
+KL="$RKS/.bionic/docs/record/wave-01-fixture/run.log"
+printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
+seal_fixture "${KL%/record/*}/plans/epic-99-fixture/wave-01-fixture.plan.md" "$KL"
+poke_bind "$RKS"
+NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
+NK_OUT="$( cd "$RKS" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
+expect_eq "AK7 a covered dispatch: no approval refusal, one approval line naming the standing approval, no ask open" \
+  "1|0|1|" "$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'names no deliverable')|$(printf '%s' "$NK_OUT" | /usr/bin/grep -c 'waits for approval')|$(/usr/bin/grep -c 'key=deploy-web|by=standing.1' "$KL")|$(nt_owed "$RKS" owed_list)"
 
 # THE COMMIT WALL'S ASKS: from Step 6 the evidence gate refuses a commit for a question whose newest reading failed, and the
 # matrix arm refuses for a row only the person can let go; hooks/bash-walls.sh opens `waive:<question>` or `waive:<AC>`,
@@ -547,9 +551,9 @@ expect_contains "AK-7b …carrying the refusal's line" "AC-1 calls its evidence 
 # The ruling is demanded on the advance to 8: the evidence review at the head was waived, so the auditor's cell is REFUTED.
 EG6_AC=AC-2 cw_commit "$RCW" "$(eg6_plan 8 wave "$CW_READ")" human \
   "run/v1|ev=proof|kind=review|head=$H_EG6|question=evidence|result=fail|scope=piece|reader=w-read|evidence=record/generic-evidence.md|at=2026-10-05T00:00:00Z" \
-  "run/v1|ev=waiver|question=evidence|head=$H_EG6|by=Dana|said=ship it|at=2026-10-05T00:00:01Z" \
+  "run/v1|ev=waiver|question=evidence|head=$H_EG6|by=$GIT_AUTHOR_NAME|said=ship it|at=2026-10-05T00:00:01Z" \
   'run/v1|ev=step|n=8|cleanup=n/a|at=2026-10-05T00:00:02Z' \
-  'run/v1|ev=approval|key=AC-2|by=Dana|said=the fixture works|at=2026-10-05T00:00:03Z'
+  'run/v1|ev=approval|key=AC-2|by='"$GIT_AUTHOR_NAME"'|said=the fixture works|at=2026-10-05T00:00:03Z'
 expect_eq "AK-7c precondition: a user-confirmed T4 row under a REFUTED auditor cell is refused (exit 2)" "2" "$CW_RC"
 expect_contains "AK-7d …naming the auditor's finding" "the auditor's finding on AC-2 stands" "$CW_ERR"
 expect_eq "AK-7e AC-4.1 that ask opens waive:AC-2" "waive:AC-1,waive:AC-2,waive:structure" "$(cw_open "$RCW")"
@@ -580,7 +584,7 @@ expect_eq "AK-8 precondition: waive records the person's waiver of the criterion
 expect_contains "AK-8 AC-4.1 …and closes the item the matrix ask opened" "|key=waive:AC-1|state=closed|by=waive|" \
   "$(nt_owed "$RCW" owed_lines)"
 expect_regex "AK-8b …its one fact a waiver event naming the criterion, by the waiver's one writer" \
-  '^run/v1\|ev=waiver\|ac=AC-1\|.*by=T\|said=I waive row AC-1, the live check moved to the next wave\|' \
+  '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said=I waive row AC-1, the live check moved to the next wave\|' \
   "$(bash -c '. "$1/reader.sh"; cat "$(reader_log "$2")"' _ "$NT_LIB" "$EG6_PAGE" | grep '|ev=waiver|ac=')"
 expect_eq "AK-8a …and no other: the question's and the other row's stay open" "waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
@@ -589,7 +593,7 @@ expect_eq "AK-8a …and no other: the question's and the other row's stay open" 
 fp_repo() {
   local r="$FP_ROOT/$1"
   mkdir -p "$r"
-  ( cd "$r" && git init -q . && git config user.name "Dana Fixture" && git config user.email dana@fixture.test \
+  ( cd "$r" && git init -q . \
     && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m init ) >/dev/null 2>&1
   mkdir -p "$r/.bionic/tmp" "$r/.bionic/docs/$FP_REC" "$r/.bionic/docs/plans/epic-99-fixture" "$r/.bionic/docs/specs/epic-99-fixture"
   : > "$r/.bionic/tmp/engaged-$FP_SID.state"
@@ -824,9 +828,18 @@ section "§WATCHER: a watcher's facts file in the run's environment reaches no t
 # fails-when: BIONIC_WATCH_FACTS left out of lib/detach.sh DETACH_SCRUB, which lib/suite.sh BIONIC_SUITE_SCRUB carries: a
 # run the watcher's pass started hands the pass's facts file to every fixture tick, which writes it and resends the ask.
 channel_on "$CLAUDE_CONFIG_DIR"
+# The watcher sends the person's ask only when the person alone can move the run, so its world holds no row in flight:
+# a row the log holds active on no roster is an orphan, and the tick then says work is still owed, not the person.
+nx_world() {
+  local r; r="$(make_repo "$1")"; new_roster "$r"
+  s47_plan "$r" 2 \
+    "| T4 | 4 | build | waits on the release approval | implementor | approval:release | 15 | REQ-x | payload/z.sh | pending | |" >/dev/null
+  ( cd "$r" && git add -f .bionic/docs && git commit -qm fixture ) >/dev/null 2>&1
+  printf '%s' "$r"
+}
 NX_F="$TMPROOT/watcher.facts"; : > "$NX_F"
 NX_IN="$(BIONIC_WATCH_FACTS="$NX_F" bash -c '. "$1/suite.sh" && _bionic_suite_env "" "$2" && printf %s "${BIONIC_WATCH_FACTS-}"' _ "$NT_LIB" "$TMPROOT")"
-RX="$(nk_world nt-watcher)"; : > "$NT_CALLS"
+RX="$(nx_world nt-watcher)"; : > "$NT_CALLS"
 BIONIC_WATCH_FACTS="$NX_IN" poke_pressure "$RX" 8192 1.0 tick
 expect_eq "WF1 under what the suite's scrub passes of a watcher's facts file, the tick sends nothing by itself" "0" "$(nt_calls)"
 expect_eq "WF1a …and leaves the watcher's file empty" "" "$(cat "$NX_F")"

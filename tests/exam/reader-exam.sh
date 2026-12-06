@@ -1627,7 +1627,7 @@ expect_false "HT0: …and nor does the model repository before it is made one" g
 git -C "$R" init -q
 if [ "$(cd "$(git -C "$R" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P)" = "$R" ]; then
   ok "HT0: the model repository's top is the throwaway path, before anything is written there"
-  git -C "$R" add -A && git -C "$R" -c user.name=t -c user.email=t@example.invalid commit -q -m m
+  git -C "$R" add -A && git -C "$R" commit -q -m m
   git -C "$R" worktree add -q "$W" 2>/dev/null; git -C "$R" worktree add -q "$X" 2>/dev/null
 else
   no "HT0: the model repository's top is the throwaway path, before anything is written there" "it is not; nothing is committed"

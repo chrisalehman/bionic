@@ -3,8 +3,9 @@
 # and the wall. The fixture and the helpers both parts call are tests/pr-route.prelude.sh's; its fidelity is stated in
 # tests/pr-route.test.sh's header.
 #
-#   §MERGE-OUT with the merge seen and the close row's writer live, the pass runs no close and wakes once naming the
-#             row out; the writer gone, the next pass closes the run and leaves the writer's continuation as written.
+#   §MERGE-OUT with the merge seen and the close row's writer live, the pass runs no close and wakes nobody (a writer at
+#             work is a hold), its account naming the row out; the writer gone, the next pass closes the run and leaves the
+#             writer's continuation as written.
 #   §MERGE-LOOK a pass over an unchanged run with the request open runs no tick and asks the host alone, and the pass
 #             after the merge still reads the run as merged; a change to what the tick reads, a writer out, or a
 #             request closed unmerged runs the tick; over a fresh state folder, a file the tick writes in its own
@@ -21,10 +22,10 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
-section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and says which rows are out (AC-8.1, AC-8.2)"
+section "§MERGE-OUT: with the merge seen and a close row's writer live, the pass runs no close and, a writer being at work, wakes nobody (AC-8.1, AC-17.1)"
 # fails-when: the pass that sees the merge runs the close while the close row's writer is live (the integrate row lands,
-# the run reads delivered, or close-out's account is written); that pass wakes nobody, or its wake names no row; the
-# next pass over the same facts wakes again; or, the writer gone, the close writes into the continuation the close
+# the run reads delivered, or close-out's account is written); that pass wakes, or its account names no row; the
+# next pass over the same facts wakes; or, the writer gone, the close writes into the continuation the close
 # row's writer wrote.
 # §MERGE's world plus the close row, its writer a roster row launched a minute ago with four hours to run.
 # Every pass reads a machine with room: over the gate's share the tick stands the newest live writer down for load, which would decide what this section checks.
@@ -44,13 +45,11 @@ prr_gh pr merge 1 --squash
 prr_pass "${MO_ROOM[@]}"
 expect_eq "MO-1 AC-8.1 merged with the close row's writer live: the pass runs no close — nothing landed, the run at step 8, no word of close-out in its account" \
   "0|n=8 state=open|no" "$(prr_landed)|$(prr_log_step)|$(prr_close_out | /usr/bin/grep -qE '^merge: |close-out refused' && echo yes || echo no)"
-expect_eq "MO-2 AC-8.2 …that pass wakes, with one line naming the row out" "$PRR_WAKE|1|yes" \
-  "$PASS_RC|$(printf '%s\n' "$PASS_OUT" | awk 'END { print NR }')|$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -q '^bionic watch: MERGED - rows out: T4[;: ]' && echo yes)"
-expect_eq "MO-2b …within the line's ceiling" "yes" "$([ "${#PASS_OUT}" -le "$PRR_LINE_MAX" ] && echo yes)"
+expect_eq "MO-2 AC-17.1 …that pass wakes nobody: a writer at work is a hold, and its pass is quiet" "$PRR_QUIET|" "$PASS_RC|$PASS_OUT"
 expect_eq "MO-2c …and the account the pass keeps names the row and its writer" "yes|yes" \
   "$(prr_close_out | /usr/bin/grep -q '^rows out: T4 ' && echo yes)|$(prr_close_out | /usr/bin/grep -q '^  T4: w-T4 open on roster ' && echo yes)"
-MO_W="$PASS_OUT"; prr_pass "${MO_ROOM[@]}"
-expect_eq "MO-3 …the next pass over the same facts names the row out again, and still lands nothing" "$PRR_WAKE|$MO_W|0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
+prr_pass "${MO_ROOM[@]}"
+expect_eq "MO-3 …the next pass over the same facts is quiet too, and still lands nothing" "$PRR_QUIET||0" "$PASS_RC|$PASS_OUT|$(prr_landed)"
 printf '# continuation — the close row'"'"'s\n' > "$R/.bionic/docs/record/wave-x/continuation.md"
 MO_CK="$(cksum < "$R/.bionic/docs/record/wave-x/continuation.md")"
 : > "$R/.bionic/tmp/roster-$WORLD_SID.state"
@@ -254,5 +253,6 @@ expect_eq "WL-0 the reader answers a listed verb, amend, as one" "0|amend" "$(WL
 expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb only the orchestrator calls" "0|publish" \
   "$(WL 'bash hooks/session-poker.sh publish')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
+expect_eq "WL-3 …and reads standing, which opens the person's ask, as one" "0|standing" "$(WL 'bash hooks/session-poker.sh standing give approval:x')"
 
 finish

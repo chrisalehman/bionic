@@ -14,7 +14,7 @@
 #     bash card.sh <requirement|decision|ownership|test-design|task>  < rows.tsv
 #     bash card.sh <step0|step1|step2|step3> <artifact> (the whole card; no stdin)
 #     bash card.sh rigor <word>                         (a rigor level, printed with its meaning)
-#     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines; with no rigor, the version line and that the triple is not yet declared)
+#     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines)
 #     bash card.sh regression <scale> [<plan>]          (the regression line the Step-0 card prints)
 #     bash card.sh inherited <requirements file>       (the inherited deferrals, tagged; close-out's)
 #     bash card.sh inherited-debt <requirements file>  (its open debt: lines, which inherited withholds; close-out's)
@@ -929,12 +929,12 @@ _card_runs_or_refuse() {  # <plan path> — returns when it holds, else exits 64
   exit 64
 }
 
-# Each planned whole run: its title, step, the rows it covers and its size; then their count and the unplanned budget.
+# Each planned whole run, their count, and the unplanned budget with its rule.
 _card_whole_runs() {  # <plan path>
   local runs id n b
   runs="$(units_whole_runs "$1")"
-  [ -n "$runs" ] || [ "$(plan_regression "$1")" = yes ] || return 0
   b="$(plan_frontmatter_get "$1" unplanned-runs)"
+  [ -n "$runs" ] || [ -n "$b" ] || [ "$(plan_regression "$1")" = yes ] || return 0
   printf '\n  Whole runs\n'
   while IFS=$'\t' read -r id _; do
     [ -n "$id" ] || continue
@@ -944,7 +944,8 @@ _card_whole_runs() {  # <plan path>
     }
   done <<< "$runs"
   n="$(printf '%s' "$runs" | awk 'END { print NR }')"
-  printf '    %s planned whole run%s · unplanned budget %s\n' "$n" "$([ "$n" = 1 ] || echo s)" "${b:-1}"
+  set -- $(_card_budget "$1" runs)
+  printf '    %s planned whole run%s · unplanned budget %s%s\n' "$n" "$([ "$n" = 1 ] || echo s)" "${b:-1}" "$(_card_rule "${2:-}")"
 }
 
 _card_floor() {  # [<plan path>] -> the plan's regression: value, or "not declared"
@@ -969,7 +970,7 @@ _card_regression_line() {  # <scale> [<plan>] -> the line; returns 1 on a word t
 
 # ── Per-batch width against the rung: a batch is the rows at one depth of `units_edges`; its count is
 # `fill_ready_set`'s, asked of a copy of the plan with the earlier batches landed. No width it cannot compute.
-CARD_UROWS=""; CARD_UROWS_OF=""
+CARD_UROWS=""; CARD_UROWS_OF=""; CARD_BUDGETS=""
 _card_units_rows() {  # <plan> -> sets CARD_UROWS to its `units_rows` answer; 1 when it has no table
   if [ "$CARD_UROWS_OF" != "${1:-}" ]; then
     CARD_UROWS_OF="${1:-}"; CARD_UROWS="$(units_rows "${1:-}" 2>/dev/null)" || CARD_UROWS=""
@@ -1728,6 +1729,8 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
+  set -- "$1" "$2" $(_card_budget "$2" bar)
+  printf '    suite bar %s s%s\n' "${3:-?}" "$(_card_rule "${4:-}")"
   _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
@@ -1740,37 +1743,55 @@ _card_num() {  # <n> -> CARD_NUM: n with a comma before each group of three digi
   while [ "${#n}" -gt 3 ]; do o=",${n: -3}$o"; n="${n%???}"; done
   CARD_NUM="$n$o"
 }
-# The size tags of the task cells on stdin, one a line: ` <kind->adds: <n>` and ` <kind->removes: <n>`, the code's
-# with no kind, the tests' `tests-` and the workshop's `tools-`.
-_card_size_sum() {  # <kind- or nothing> -> `<adds> <removes> <rows stating one> <rows>`
-  LC_ALL=C awk -v p="$1" '
-    function tag(s, w) { if (!match(" " s, "[[:space:]]" p w ":[[:space:]]*[0-9][0-9,]*")) return -1
-      s = substr(" " s, RSTART, RLENGTH); sub(/^.*:[[:space:]]*/, "", s); gsub(/,/, "", s); return s + 0 }
-    { x = tag($0, "adds"); y = tag($0, "removes"); a += (x > 0) * x; r += (y > 0) * y; k += (x >= 0 || y >= 0); m++ }
-    END { print a + 0, r + 0, k + 0, m + 0 }'
+_card_rule() {  # <allowance> -> ` · <the rule>`
+  case "$1" in
+    '') ;;
+    -) printf ' · no rule: none lands' ;;
+    0) printf ' · no overrun lands' ;;
+    *) _card_num "$1"; printf ' · over by up to %s lands, listed' "$CARD_NUM" ;;
+  esac
 }
-# One line a kind, its tags summed; the code's against the room.
+_card_budget() {  # <plan> <budget> -> `<amount> <allowance>`
+  [ -n "$CARD_BUDGETS" ] || CARD_BUDGETS="$(plan_budgets "$1")"
+  printf '%s\n' "$CARD_BUDGETS" | awk -v b="$2" '$1 == b { print $2, $3; exit }'
+}
+_card_rules_or_refuse() {  # <plan path> — exits 64 naming each budget stated with no rule
+  local b n a st bad=""
+  CARD_BUDGETS="$(plan_budgets "$1")"
+  [ "$(printf '%s\n' "$CARD_BUDGETS" | awk 'NF == 4' | wc -l | tr -d ' ')" = "$(set -- $PLAN_BUDGETS; echo $#)" ] \
+    || { printf 'card.sh: step3 refused — the budgets of %s cannot be read\n' "$1" >&2; exit 1; }
+  while read -r b n a st; do
+    case "$a" in
+      '?') printf 'REFUSED — overrun-%s: reads %s; it takes a whole number, how far over the %s budget may land and be listed (0: none)\n' \
+        "$b" "$(plan_frontmatter_get "$1" "overrun-$b")" "$b" >&2; bad=1 ;;
+      -) [ "$st" = yes ] || continue
+        printf 'REFUSED — the plan states the %s budget and no rule for going over it: add the header line overrun-%s: <n>, how far over it may land and be listed (0: none)\n' \
+          "$b" "$b" >&2; bad=1 ;;
+    esac
+  done <<< "$CARD_BUDGETS"
+  [ -z "$bad" ] || exit 64
+}
+# One line a kind with its rule.
 _card_size() {  # <plan>
-  local room cells row k v a
+  local p="$1" room cells row k v a b
   cells="$(for row in ${WCARD_TROW[@]+"${WCARD_TROW[@]}"}; do _card_split "$row"; printf '%s\n' "${CARD_CELLS[6]:-}"; done)"
-  room="$(_card_size_room "$1")" || room=0
-  _card_num "${room%% *}"; room=" · room $CARD_NUM"
+  set -- $(_card_budget "$p" code)
+  _card_num "${1:-0}"; room=" · room $CARD_NUM"
   printf '\n  Size\n'
   for k in rows- tests- tools-; do
-    set -- $(printf '%s\n' "$cells" | _card_size_sum "${k#rows-}")
+    b="${k%-}"; [ "$b" != rows ] || b=code; a="$(_card_budget "$p" "$b")"
+    set -- $(printf '%s\n' "$cells" | plan_size_sum "${k#rows-}") ${a#* }
     v=$(($1 - $2)); _card_num "${v#-}"; case "$v" in 0) ;; -*) v="-$CARD_NUM" ;; *) v="+$CARD_NUM" ;; esac
     _card_num "$1"; a="$CARD_NUM"; _card_num "$2"
-    printf '    %s +%s -%s · net %s%s · %s of %s rows state a size\n' "${k%-}" "$a" "$CARD_NUM" "$v" "$room" "$3" "$4"; room=""
+    printf '    %s +%s -%s · net %s%s · %s of %s rows state a size%s\n' "${k%-}" "$a" "$CARD_NUM" "$v" "$room" "$3" "$4" "$(_card_rule "$5")"; room=""
   done
+  set -- $(_card_budget "$p" comment)
+  printf '    comment · net 0%s\n' "$(_card_rule "$2")"
 }
-# The tests' and the workshop's nets a plan states, read when its Step 3 is approved; `0 0` when it is not. The plan
-# card sums the same tags, and tests/lib/release-check.sh holds each kind at the release's count plus its net above 0.
+# tests/lib/release-check.sh holds tests and tools at the release's count plus these nets above 0.
 _card_size_net() {  # <plan> -> `<tests net> <tools net>`
-  local cells t
-  _proof_reader_load && reader_q_approved "$1" step3 2>/dev/null && _card_units_rows "$1" || { echo "0 0"; return 0; }
-  cells="$(printf '%s\n' "$CARD_UROWS" | awk -F'\t' '$1 != "" { print $4 }')"
-  set -- $(printf '%s\n' "$cells" | _card_size_sum tests-); t=$(($1 - $2))
-  set -- $(printf '%s\n' "$cells" | _card_size_sum tools-); echo "$t $(($1 - $2))"
+  budget_text "$1" || { echo "0 0"; return 0; }
+  plan_budgets "$1" "$BUDGET_TEXT" | awk '$1 == "tests" { t = $2 } $1 == "tools" { w = $2 } END { print t + 0, w + 0 }'
 }
 
 _card_task_rows() {  # sets CARD_ROWS[] from WCARD_TROW[]
@@ -1888,7 +1909,8 @@ CARD_Q_STEP3='Do you approve this plan? Reply "approved" to approve it.'
 
 _card_phys() {  # <path> -> its absolute physical path; rc 1 when its directory does not resolve
   local d
-  d="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
+  case "$1" in */*) d="${1%/*}" ;; *) d=. ;; esac
+  d="$(cd "${d:-/}" 2>/dev/null && pwd -P)" || return 1
   printf '%s/%s' "$d" "${1##*/}"
 }
 _card_stem() {  # <path> -> the name without `.<kind>.md`: x.plan.md -> x
@@ -1916,15 +1938,6 @@ _card_settled() {  # <step> <plan> -> 0 when the step's approval is recorded or 
     s="$(reader_q_step "$2" | sed -n 's/^n=//p')"; s="${s%[ab]}"
     case "$s" in ''|*[!0-9]*) exit 1 ;; esac
     [ "$1" -lt "$s" ] )
-}
-
-# The room: the first number in the words of the latest size-room approval, then who gave them; 0 with none. The
-# card and tests/lib/release-check.sh both read it here, so they read one room.
-_card_size_room() {  # <plan> -> `<n> <who>`; 2 when the log cannot be read
-  proof_facts_at "$1" || return 2
-  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
-    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
-    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
 }
 
 _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing; CARD_OWED=yes once it opened the ask
@@ -2040,13 +2053,20 @@ CF_POST
   fi
   # Only the closing `judged <N> exit <rc>` line carries a step's code; a step not closed reads as 2.
   CF_SETTLE=""
-  local judged
+  local judged b="" s x r
+  local -a jo=() jr=()
   judged="$(_card_poke judge 6 7 8)"
+  while IFS= read -r line; do
+    case "$line" in
+      "poker: judged "*) read -r _ _ s x r _ <<< "$line"
+        case "$s" in [678]) [ -n "${jo[$s]+x}" ] || jo[s]="$b"; [ "$x" != exit ] || [ -n "${jr[$s]:-}" ] || jr[s]="$r" ;; esac
+        b="" ;;
+      *) b="$b$line"$'\n' ;;
+    esac
+  done <<< "$judged"
   for n in 6 7 8; do
-    out="$(printf '%s\n' "$judged" | awk -v n="$n" '
-      index($0, "poker: judged ") == 1 { if ($3 == n) { printf "%s", b; exit } b = ""; next }
-      { b = b $0 "\n" }')"
-    rc="$(printf '%s\n' "$judged" | awk -v n="$n" 'index($0, "poker: judged ") == 1 && $3 == n && $4 == "exit" { print $5; exit }')"
+    out="${jo[$n]:-}"; rc="${jr[$n]:-}"
+    while [ "${out%$'\n'}" != "$out" ]; do out="${out%$'\n'}"; done
     [ -n "$rc" ] || { out="$judged"; rc=2; }
     [ "$rc" -eq 0 ] && continue
     _card_settles "$out" && continue
@@ -2175,8 +2195,9 @@ CF_CHECKED
 #   check       <path>   aside <item>    reply <word for the first decision's other choice>
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
-#   sofar | handholds | ratio | acceptance | regression | review   <the line>
+#   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
+#   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2221,7 +2242,7 @@ _card_release_dec_of() {  # <key> -> the decision number the card gives it; 1 wh
 
 _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on stderr on a fact it does not know
   local l t title=0
-  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_PKEPT=""; RL_PROWS=""
+  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_LATE=0
   RL_HAND=(); RL_FN=0; RL_FNF=0; RL_FNA=0; RL_FNC=0; RL_FROWS=""; RL_FUNL=()
   RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=(); RL_UNRUN=(); RL_CENSUS=""
   RL_DKIND=(); RL_DKEY=(); RL_DPICK=(); RL_DSUBJ=(); RL_DLAB=(); RL_OLAB=(); RL_DPH=(); RL_OPH=()
@@ -2252,15 +2273,17 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       sofar) RL_SF="${CARD_CELLS[1]:-}" ;;
       handholds) RL_HH="${CARD_CELLS[1]:-}" ;;
       hand) RL_HAND[${#RL_HAND[@]}]="${CARD_CELLS[1]:-}${CARD_CELLS[3]:+ · ${CARD_CELLS[3]}} — ${CARD_CELLS[2]:-}" ;;
+      lateends) RL_LATE="${CARD_CELLS[1]:-0}" ;;
       plankept) RL_PKEPT=yes ;;
       planrow) RL_PROWS="${RL_PROWS:+$RL_PROWS · }${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}" ;;
-      ratio) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
+      ratio|standing) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
       before)
         if [ "${CARD_CELLS[3]:--}" = - ]; then t="❔ ${CARD_CELLS[1]:-} — not run"
         else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; t="$t ${CARD_CELLS[1]:-} — ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"; fi
         RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
+      overrun) RL_OVER="${RL_OVER:+$RL_OVER$'\n'}overrun: ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}/${CARD_CELLS[3]:-}, $([ "${CARD_CELLS[4]:--}" = - ] && printf 'no row' || printf 'row %s' "${CARD_CELLS[4]}")" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
       findings)
         RL_FN="${CARD_CELLS[1]:-0}"; RL_FNF="${CARD_CELLS[2]:-0}"; RL_FNA="${CARD_CELLS[3]:-0}"; RL_FNC="${CARD_CELLS[4]:-0}"
@@ -2353,16 +2376,18 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
     while IFS= read -r g; do [ -z "$g" ] || _card_hang 3 "$g"; done <<< "$lines"
   fi
   [ -z "$RL_PKEPT$RL_PROWS" ] || RL_PROWS="plan since its approval: ${RL_PROWS:-unchanged}"
-  if [ -n "$RL_SF$RL_HH$RL_TR$RL_PROWS" ] || [ "${#RL_HAND[@]}" -gt 0 ]; then
+  if [ -n "$RL_SF$RL_HH$RL_TR$RL_PROWS" ] || [ "${#RL_HAND[@]}" -gt 0 ] || [ "$RL_LATE" -gt 0 ]; then
     printf '\n'
     [ -z "$RL_SF" ] || _card_hang 3 "$RL_SF"
     for ((i = 0; i < ${#RL_HAND[@]}; i++)); do _card_hang 3 "by hand: ${RL_HAND[$i]}"; done
+    [ "$RL_LATE" -eq 0 ] || _card_hang 3 "late turn ends: $RL_LATE, each ran out of time and was left unjudged"
     [ -z "$RL_PROWS" ] || _card_hang 3 "$RL_PROWS"
     [ -z "$RL_HH" ] || _card_hang 3 "$RL_HH"
     [ -z "$RL_TR" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TR"
   fi
   printf '\nTests\n'
   _card_hang 3 "$RL_TACC"; while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TREG"
+  [ -z "$RL_OVER" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_OVER"
   printf '\nReviews\n'
   for ((i = 0; i < ${#RL_REVIEW[@]}; i++)); do [ -z "${RL_REVIEW[$i]}" ] || _card_hang 3 "${RL_REVIEW[$i]}"; done
   printf '\n'
@@ -2413,7 +2438,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
     printf '\nPreview only: nothing is recorded, and reply cannot act on it.\n'
   elif [ "$RL_N" -gt 0 ]; then
     printf '\n'
-    _card_hang 0 "Reply \"all recommended\", \"all default\", or by number, as \"1 $RL_REPLY, rest default\"."
+    _card_hang 0 "Reply \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 $RL_REPLY, rest default\"."
   fi
 }
 
@@ -3013,8 +3038,9 @@ _card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and ev
 [ "$#" -ge 1 ] || _card_usage "no row kind"
 
 case "$1" in
-  size-room) _card_size_room "${2:-}"; exit ;;
+  size-room) plan_size_room "${2:-}"; exit ;;
   size-net) _card_size_net "${2:-}"; exit ;;
+  budget-rule) budget_rule "${2:-}" "${3:-}"; exit ;;
   rigor)
     [ "$#" -eq 2 ] || _card_usage "rigor takes exactly one word (got $(( $# - 1 )))"
     rigor_print "$2" && exit 0
@@ -3096,7 +3122,8 @@ case "$1" in
     bionic_need owed.sh owed_list && bionic_need roster.sh roster_open_names && bionic_need refuse.sh refuse_ordinary_exit \
       || { printf 'card.sh: %s: lib/owed.sh, lib/roster.sh and lib/refuse.sh cannot be loaded beside this file\n' "$1" >&2; exit 1; }
     _card_early_ctx "$2" || { printf 'card.sh: %s: %s\n' "$1" "$CF_ERR" >&2; exit 1; }
-    if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; fi
+    if declare -F _proof_facts >/dev/null 2>&1; then _proof_facts "$CF_PLAN" >/dev/null 2>&1 || :; _proof_facts_libsum || :; fi
+    ! bionic_need plan-read.sh plan_read_hold || plan_read_hold "$CF_PLAN" || :
     if ! _card_early; then printf 'CARD-EARLY — %s\n' "$CARD_EARLY_WHY" >&2; exit "$(refuse_ordinary_exit card-early 1)"; fi
     printf '%s' "$CF_SETTLE" | awk 'NF && !seen[$0]++ { print "settles: " $0 }'
     exit 0 ;;
@@ -3108,7 +3135,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; }
+    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

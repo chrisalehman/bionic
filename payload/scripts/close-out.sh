@@ -1723,7 +1723,7 @@ gate_ask() {
       tool_use_id: "toolu_closeout"}')"
   GATE_ERR="$(BIONIC_DRY_STEP="$step" CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$sid" OWED_PLAN="$PLAN" bash "$hook" <<< "$input" 2>&1 >/dev/null)"
   GATE_RC=$?
-  rm -f "$marker"
+  rm -f "$marker" "${marker%/*}/admit-$sid.state"
   GATE_LINE="$(grep -m1 '^bionic: ' <<< "$GATE_ERR")"
   [ -n "$GATE_LINE" ] || GATE_LINE="$(grep -m1 '[^[:space:]]' <<< "$GATE_ERR")"
   return 0
@@ -1774,7 +1774,7 @@ presence_missing() {
 # 2 undealt, 9 unasked), FACTS_HEAD, FACTS_LINES (what does not hold), FACTS_WHY, FACTS_SAYS (the hold's words).
 FACTS_RC=9; FACTS_HEAD=""; FACTS_LINES=""; FACTS_WHY=""; FACTS_SAYS="the run's proofs cannot be read"
 facts_judge() {
-  # The close judges on the run's log, never the kept facts the tick reads (lib/proof.sh `_PROOF_FRESH`).
+  # The close judges on the present beside the log's sealed copy (lib/proof.sh `_PROOF_FRESH`).
   local out err ah ef _PROOF_FRESH=1
   if ! declare -F facts_state >/dev/null 2>&1; then
     FACTS_WHY="the proof record (lib/proof.sh) cannot be loaded from $CO_LIB, so the facts the run owes cannot be judged"

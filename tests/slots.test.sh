@@ -214,7 +214,7 @@ expect_absent "B4b.4 …without waiting" "waits for its turn" "$B4B_OUT"
 
 newrow b7
 B7_T0=$SECONDS
-B7_OUT="$(bk --kill-after 1 -- "sleep 20 & echo \$! > $ROW/kid.kid; wait" 2>&1)"; B7_RC=$?
+B7_OUT="$(bk --kill-after 1 -- "sleep 30 & echo \$! > $ROW/kid.kid; wait" 2>&1)"; B7_RC=$?
 B7_DT=$(( SECONDS - B7_T0 ))
 expect_status "B7.1 a command past --kill-after exits 124" 124 "$B7_RC"
 expect_contains "B7.2 …and says it ran past the short limit" "short limit" "$B7_OUT"
@@ -399,7 +399,7 @@ section "STAMP — stamp/v1 in the tree's own git dir: head and dirty before, rc
 
 mkrepo() {
   git init -q "$1"
-  git -C "$1" -c user.email=t@example.invalid -c user.name=t commit -q --allow-empty -m init
+  git -C "$1" commit -q --allow-empty -m init
 }
 stamps_of() {
   printf '%s/bionic-stamps' "$(git -C "$1" rev-parse --absolute-git-dir)"

@@ -34,7 +34,12 @@ _units_keep() {
 }
 
 # _units_read's first line is the control line, then one TSV row per data row; 1 with no table.
-_units_sum() { cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null; }
+_units_sum() {
+  [ -z "$_UNITS_HELD_SUM" ] || [ "$1" != "$_PLAN_READ_HELD" ] || { printf '%s' "$_UNITS_HELD_SUM"; return 0; }
+  cksum "$1" "$_UNITS_DIR/units.sh" "$_UNITS_DIR/plan-read.sh" 2>/dev/null
+}
+_UNITS_HELD_SUM=""
+units_plan_hold() { _UNITS_HELD_SUM=""; plan_read_hold "$1" && _UNITS_HELD_SUM="$(_units_sum "$1")"; }
 _units_read() {  # <plan> [<its sum>]
   local out rc
   [ -n "${1:-}" ] && [ -f "$1" ] && declare -F plan_read_table >/dev/null 2>&1 || {
@@ -188,8 +193,10 @@ units_row_back() {
 # units_record_stands <plan> <row> <Files cell> <root> <docs root> -> 0 when a path the Files or artifact cell names
 # is a file (`record/…` under <docs root>, else under <root>); 1 a path is named and none is; 2 none is named.
 units_record_stands() {
-  local e art root="${4:-}" docs="${5:-}" named=""
-  art="$(plan_read_row "${1:-}" Tasks id "${2:-}" 2>/dev/null | sed -n 's/^artifact=//p')"
+  local e art root="${4:-}" docs="${5:-}" named="" nl=$'\n'
+  art="$nl$(plan_read_row "${1:-}" Tasks id "${2:-}" 2>/dev/null)"
+  case "$art" in *"${nl}artifact="*) art="${art#*"${nl}artifact="}"; art="${art%%"$nl"*}" ;; *) art="" ;; esac
+  art="${3:-},$art"
   while IFS= read -r e; do
     e="${e#"${e%%[![:space:]]*}"}"; e="${e%"${e##*[![:space:]]}"}"; e="${e#!}"; e="${e#./}"
     case "$e" in
@@ -197,7 +204,7 @@ units_record_stands() {
       record/*) named=1; [ -n "$docs" ] && [ -f "$docs/$e" ] && return 0 ;;
       *[A-Za-z0-9]*) named=1; [ -f "$root/$e" ] && return 0 ;;
     esac
-  done <<< "$(printf '%s,%s\n' "${3:-}" "$art" | tr ',' '\n')"
+  done <<< "${art//,/$nl}"
   [ -z "$named" ] && return 2
   return 1
 }
@@ -789,10 +796,10 @@ _units_sched_run() {
     printf '\034waits\n'; printf '%s\n' "${7:-}"
     printf '\034proofs\n'; printf '%s\n' "${8:-}"
   } | _UNITS_FLOOR_ST="$5" _UNITS_READ_ST="${6:-}" _UNITS_FACTS_ST="${UNITS_FACTS_STATE:-}" awk -F'\t' -v mode="$1" -v want="$3" \
-      -v livehead="$(printf '%s' "${UNITS_LIVE_HEAD:-}" | tr 'A-F' 'a-f')" -v evid="${_UNITS_EVIDENCE:-}" \
+      -v livehead="${UNITS_LIVE_HEAD:-}" -v evid="${_UNITS_EVIDENCE:-}" \
       -v plancur="${_UNITS_PLACE%% *}" -v planapby="${_UNITS_PLACE##* }" \
       -v liveq="${_UNITS_QUESTION:-}" -v pq="${PROOF_QUESTIONS:-}" -v regno="$(_units_regno "$2")" \
-      -v extre="$(_units_ext_re)" "$(_units_proof_awk)$(_units_files_awk)$(_units_cell_awk)$(_units_sched_awk)"
+      -v extre="$(_units_ext_re)" 'BEGIN { livehead = tolower(livehead) }'"$(_units_proof_awk)$(_units_files_awk)$(_units_cell_awk)$(_units_sched_awk)"
 }
 
 # _units_floor_state <plan> -> lib/proof.sh `proof_state` of the change since the last regression proof, one line:
@@ -2194,8 +2201,8 @@ _units_born_firsts_made() {
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'
 }
 
-# units_unborn <plan> -> `<id>\t<why>` per row the kept approved text lacks (`owed_plan_rows`) with no born event, plan
-# order, <why> its newest unborn event's or empty; nothing while no approved text stands. 2 a failed fold.
+# units_unborn <plan> -> `<id>\t<why>` per row the approved text lacks (`owed_plan_rows`) with no born event, plan order,
+# <why> its newest unborn event's or empty; nothing before the plan's approval. 2 a failed fold.
 units_unborn() {
   local plan="${1:-}" o added born why=""
   bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)" || return 0

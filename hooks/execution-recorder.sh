@@ -1,6 +1,6 @@
 #!/bin/bash
 # hooks/execution-recorder.sh — records what actually ran. One script, three registrations:
-#   PostToolUse|Bash  — nothing: it exits once the session is known to be engaged.
+#   PostToolUse|Bash  — a commit no wall admitted is named in the run's log.
 #   PostToolUse|Agent — ARM 2, the roster: a spawned dispatch's `intended` row is appended again as `confirmed`.
 #   SubagentStart     — ARM 3, the identification: the agent's transcript-form id is joined onto its row as
 #                       `identified`, and the dispatch terms and a reader's checks are pushed to it.
@@ -27,7 +27,7 @@ esac
 START_QUESTION="${1-}"
 [ -z "$START_QUESTION" ] || [ -n "$IS_START" ] || exit 0
 
-# A value written onto a roster row is folded by lib/fields.sh `line_field_clean`, as the dispatch wall folds its own:
+# A roster value is folded by lib/fields.sh `line_field_clean`, as the dispatch wall folds its own:
 # a `|` forges a field and a newline a row.
 
 # Registered on every Bash call and every dispatch: the cheap tests come before anything costly.
@@ -40,8 +40,7 @@ if [ -n "$IS_START" ]; then
   START_ID=$(_jq '.agent_id')
   [ -n "$START_ID" ] || exit 0
 elif [ "$TOOL_NAME" = "Bash" ]; then
-  # A Bash call has no business here past the engagement test.
-  : 
+  case "$BIONIC_INPUT" in *commit*) : ;; *) exit 0 ;; esac
 else
   # An async launch returns `tool_response.agentId`; a teammate spawn returns `tool_response.agent_id`.
   AGENT_ID=$(_jq '.tool_response.agentId // .tool_response.agent_id')
@@ -96,6 +95,15 @@ bionic_context 2>/dev/null || exit 0
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
 if [ -z "$IS_START" ] && [ "$TOOL_NAME" = "Bash" ]; then
+  _re='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'; _a="$BIONIC_ROOT/.bionic/tmp/admit-$BIONIC_SID.state"
+  [[ $BIONIC_INPUT =~ $_re ]] && _id="${BASH_REMATCH[1]}" && [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "${_a%/*}" ] || exit 0
+  if [ -f "$_a" ]; then while IFS= read -r _l; do [ "$_l" != "$_id" ] || exit 0; done < "$_a"; fi
+  COMMAND=$(_jq '.tool_input.command')
+  bionic_need git-argv.sh git_argv_has_sub && git_argv_has_sub "$COMMAND" commit && bionic_need walls.sh _eg_git_cwd || exit 0
+  _eg_git_cwd commit
+  _head=$(git -C "$_EG_CWD" rev-parse --verify -q HEAD 2>/dev/null) && _plan=$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null) \
+    && [ -n "$_plan" ] && bionic_need line.sh line_hand_event || exit 0
+  line_hand_event "$_plan" commit-unjudged "no wall admitted the call that made it" "commit=$_head" "tool_use_id=$_id" >/dev/null 2>&1
   exit 0
 fi
 

@@ -16,8 +16,6 @@ mk_repo() {
   # Nothing is written until git agrees the repository is the one just made, so a path inside another repository takes nothing.
   [ -n "$1" ] && [ -d "$repo" ] && [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$repo" && pwd -P)" ] \
     || maker_stop mk_repo "no repository of its own at '$repo'"
-  git -C "$repo" config user.email t@example.com
-  git -C "$repo" config user.name "T"
   printf 'seed\n' > "$repo/README.md"
   git -C "$repo" add README.md
   git -C "$repo" commit -qm seed 2>/dev/null
@@ -33,7 +31,7 @@ bw_push_tree() {
   local t="$1/.worktrees/tree"
   git -C "$1" init -q -b main 2>/dev/null && [ "$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$1" && pwd -P)" ] \
     || maker_stop bw_push_tree "no repository of its own at '$1'"
-  git -C "$1" -c user.name=T -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null \
+  git -C "$1" -c commit.gpgsign=false -c core.hooksPath=/dev/null \
     commit -q --allow-empty -m seed && git -C "$1" worktree add -q -b "$2" "$t" 2>/dev/null \
     || maker_stop bw_push_tree "no tree on '$2' in '$1'"
   printf '%s' "$t"

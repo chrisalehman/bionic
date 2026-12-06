@@ -18,14 +18,7 @@ SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
-# Global and system git config point at /dev/null; the identity vars let `commit` work with no config to read.
-export GIT_CONFIG_GLOBAL=/dev/null
-export GIT_CONFIG_SYSTEM=/dev/null
-export GIT_CONFIG_NOSYSTEM=1
-export GIT_TERMINAL_PROMPT=0
-export GIT_AUTHOR_NAME="Bionic Test" GIT_AUTHOR_EMAIL="test@example.invalid"
-export GIT_COMMITTER_NAME="Bionic Test" GIT_COMMITTER_EMAIL="test@example.invalid"
-unset GIT_DIR GIT_WORK_TREE 2>/dev/null || true
+git_reads_no_machine
 
 # A scratch repository shaped like a bionic-governed checkout: two commits, a `.bionic/` state directory, and a .gitignore
 # keeping `.bionic/` and `.worktrees/` untracked. `abs` uses `pwd -P`: macOS $TMPDIR is reached through a symlink and the
@@ -749,7 +742,7 @@ expect_eq "(rf2) …exit 2, and no tree, no branch, no event" "rc=2|0|0|$TRN" "$
 
 section "§ONEHOME: a row adding a load-once guard, a lookup or a field reader is returned LINT ONEHOME, naming the line and the home"
 # fails-when: the landing's lint reads no refusing count of the copy check, so the row lands. The wave holds the project's lint and check.
-mkdir -p "$LWAVE/tests/lib" "$LWAVE/payload" && cp "$REPO/tests/lib/lint.sh" "$LWAVE/tests/lib/" && cp -R "$REPO/payload/scripts" "$LWAVE/payload/"
+mkdir -p "$LWAVE/tests/lib" "$LWAVE/payload" && cp "$REPO/tests/lib/lint.sh" "$REPO/tests/lib/identity.sh" "$LWAVE/tests/lib/" && cp -R "$REPO/payload/scripts" "$LWAVE/payload/"
 git -C "$LWAVE" add tests/lib payload && git -C "$LWAVE" commit -qm lint
 OHT="$(spawn_out "$LR" create "$(sha_of "$LR" wave/20-demo)" wt/20-T5 | tr ' ' '\n' | sed -n 's/^path=//p')"
 printf '%s\n' '[ -n "${_F:-}" ] || . "$d/f.sh"' 'g() { git rev-parse --git-common-dir; }' "v() { awk '{ for (i = 2; i <= NF; i++) if (index(\$i, k \"=\") == 1) print }'; }" 'git rev-parse --git-dir >/dev/null' > "$OHT/payload/scripts/p.sh"
@@ -757,5 +750,67 @@ git -C "$OHT" add -A && git -C "$OHT" commit -qm copies
 OHO="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$OHT" --by-hand --reason r 2>&1 )"; OHC=$?
 expect_eq "(oh1) the row is refused, each copy named by its line and its home" \
   "2||p.sh:1 loader.sh)|p.sh:2 root.sh)|p.sh:3 fields.sh)|p.sh:4 root.sh)" "$OHC|$(printf '%s\n' "$OHO" | awk '$1 == "LINT" && $3 == "ONEHOME" { sub(/.*\//, "", $4); sub(/.*\//, "", $NF); printf "|%s %s", $4, $NF }')"
+
+section "§IDENTITY: a test giving git an identity, or spelling the declared one, is returned LINT IDENTITY"
+# fails-when: lint.sh passes a guarded write (id1), a --local write, a -c or an export (id2), a marked case without :? (id3), the
+# declared name or address spelt again (id5); or refuses a read, a marked case or the home (id4, id6).
+IDR="$TMP/identity-lint"; mkdir -p "$IDR/tests/lib"; cp "$REPO/tests/RUBRIC.md" "$IDR/tests/"; cp "$REPO/tests/lib/identity.sh" "$IDR/tests/lib/"
+printf 'git -C "${R:?}" config %s x\n' user.name > "$IDR/tests/bad.test.sh"
+printf 'git -C "$R" config --local %s x@y.z\ngit -c %s=x commit -q\nexport %s=x\n' user.email user.name GIT_AUTHOR_NAME > "$IDR/tests/bad-mail.test.sh"
+printf 'git -C "$R" config %s x  # fails-when: the config is the subject\n' user.name > "$IDR/tests/bad-mark.test.sh"
+printf 'git -C "${R:?}" config %s x  # fails-when: the config is the subject\n' user.name > "$IDR/tests/marked.test.sh"
+printf 'n="$(git -C "$R" config %s)"; git config --get %s 2>/dev/null\n' user.name user.email > "$IDR/tests/read.test.sh"
+printf 'echo %s\n' "$GIT_AUTHOR_NAME" > "$IDR/tests/name.test.sh"; printf 'e=%s\n' "$GIT_AUTHOR_EMAIL" > "$IDR/tests/mail.test.sh"
+idl() { bash "$REPO/tests/lib/lint.sh" "$IDR" "$@" 2>&1; echo "rc=$?"; }
+expect_regex "(id0) the fixtures hold the shapes they name" '^git -C "\$\{R:\?\}" config user[.]name x  # fails-when:' "$(cat "$IDR/tests/marked.test.sh")"
+IDO="$(idl tests/bad.test.sh)"
+expect_eq "(id1) a write through a guarded path is refused by name, exit 1" "1|IDENTITY tests/bad.test.sh:1" \
+  "$(printf '%s\n' "$IDO" | sed -n 's/^rc=//p')|$(printf '%s\n' "$IDO" | awk '$1 == "IDENTITY" { print $1 " " $2 }')"
+expect_eq "(id2) …a --local write, a -c and an export too" "1 2 3 " \
+  "$(idl tests/bad-mail.test.sh | awk '$1 == "IDENTITY" { sub(/.*:/, "", $2); printf "%s ", $2 }')"
+expect_contains "(id3) …and a marked case without :?" "IDENTITY tests/bad-mark.test.sh:1" "$(idl tests/bad-mark.test.sh)"
+expect_eq "(id4) a marked case through :? and a read pass, exit 0" "rc=0" "$(idl tests/marked.test.sh tests/read.test.sh)"
+expect_eq "(id5) the declared name and address spelt are refused" "IDENTITY tests/mail.test.sh:1|IDENTITY tests/name.test.sh:1|rc=1" \
+  "$(idl tests/name.test.sh tests/mail.test.sh | awk '$1 == "IDENTITY" { printf "%s %s|", $1, $2 } /^rc=/')"
+expect_eq "(id6) …and their one home passes" "rc=0" "$(idl tests/lib/identity.sh)"
+
+section "§CLOCK: a fixed pause and a poll's timeout as its answer are refused"
+# fails-when: a pause is seen only at a line's start (c1), a loop, holder or quoted text is read as one (c2, c3), clause 2 is dropped (c4), a bare marker passes (c5), a suite at the head keeps a clock wait nothing names (c6).
+CKR="$TMP/clock"; mkdir -p "$CKR/tests/lib"
+ck() { printf '%s\n' "$1" > "$CKR/tests/lib/c.sh"; bash "$REPO/tests/lib/lint.sh" "$CKR" tests/lib/c.sh | awk '$1 == "CLOCK" { sub(/.*:/, "", $2); printf "%s ", $2 }'; }
+expect_eq "(c1) a pause is refused anywhere on a line, and in a for" "1 2 3 " \
+  "$(ck 'sleep 1
+touch f; ( sleep 4; ws_wait ) &
+for i in 1 2; do sleep 0.5; done')"
+expect_eq "(c2) a loop, quoted text and a heredoc pass" "6 " \
+  "$(ck 'until [ -s f ]; do sleep 0.1; done
+printf "%s\n" "sleep 1" > prog
+cat > prog <<EOF
+sleep 1
+EOF
+sleep 2')"
+expect_eq "(c3) a holder passes" "3 " \
+  "$(ck 'sleep 30 &
+( while :; do sleep 1; done ) &
+sleep 29')"
+expect_eq "(c4) a negated poll and a printed timeout are refused" "1 3 4 " \
+  "$(ck 'g() { while kill -0 "$1"; do sleep 0.1; done; kill -0 "$1" && echo up; }
+u() { until "$@"; do sleep 0.1; done; }
+! wait_for 5 [ -s f ]
+expect_false "l" u 2 test -e f
+u 2 test -e f')"
+expect_eq "(c5) a marker with a reason passes, a bare one not" "3 4 " \
+  "$(ck 'sleep 1 # clock-wait: the bound is the subject
+! wait_for 2 true # clock-wait: still up
+sleep 2 # clock-wait:
+! wait_for 2 true # clock-wait:')"
+
+# (c6) the rule over every suite at the tree's head: tests/*.sh as git lists them, run through the same lint the cases above prove.
+CK_FILES="$(cd "$REPO" && git ls-files 'tests/*.sh')"
+CK_OUT="$(printf '%s\n' "$CK_FILES" | bash "$REPO/tests/lib/lint.sh" "$REPO" 2>&1)"; CK_RC=$?
+expect_eq "(c6-pre) the lint read the suites (this one and a shared setup among them) and ran: no exit 2" "yes 1or0" \
+  "$(printf '%s\n' "$CK_FILES" | awk '$0 == "tests/spawn-worktree.test.sh" { a = 1 } $0 == "tests/session-poker.prelude.sh" { b = 1 } END { printf "%s ", (a && b) ? "yes" : "no" }')$([ "$CK_RC" -le 1 ] && echo 1or0)"
+expect_eq "(c6) no suite at the head waits on a clock: no CLOCK line over the whole tree" "" \
+  "$(printf '%s\n' "$CK_OUT" | awk '$1 == "CLOCK"')"
 
 finish

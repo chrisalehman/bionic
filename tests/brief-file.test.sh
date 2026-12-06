@@ -5,7 +5,7 @@
 #            a row's section is its judgment, and a row with none is marked absent in words; every verb the
 #            file names is listed; a section naming no verb, or typing a contract label, is refused with
 #            nothing written; a brief this verb did not render is never rewritten.
-#   §BAR     a suite promised over the landing bar leaves Lands-on, stays in Suites and is named; a sole suite stays.
+#   §BAR     no suite leaves Lands-on for the landing bar, edited or not; a command over it leaves, stays in Suites and is named.
 #   §LANDS-ONE a review-born row is born naming the suites its brief lands on: one reader of a row's suites serves the
 #            brief and the birth line, over a table that carries no lands-on column.
 #   §NAMES   the dispatch wall: a dispatch that binds a plan row names its row's rendered brief file on the
@@ -31,7 +31,7 @@ S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
 
 section "§RENDER: the brief is the row, its section and the reader's answers, and nothing typed"
-BR="$(make_repo brief-render)"; git -C "$BR" config user.name "Dana Fixture"; git -C "$BR" config user.email d@example.com
+BR="$(make_repo brief-render)"
 cm() { git -C "$BR" commit -q --allow-empty -m "$1" && git -C "$BR" rev-parse HEAD; }
 ( cd "$BR" && git checkout -q -b wave/01-fixture )
 O="$(cm old)"; A="$(cm a)"; B="$(cm b)"; C="$(cm c)"; HD="$(cm head)"
@@ -43,10 +43,12 @@ BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '| T2 | 4 | build | the build with none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
   printf '| T4 | 4 | build | a section typing a contract | — | 30 | REQ-1 | lib/d.sh, tests/d.test.sh | — |\n'
+  printf '| T5 | 4 | build | a command lands | — | 30 | REQ-1 | lib/e.sh, tests/e2.test.sh | — |\n'
   printf '| R1 | 6 | review | the critic reads it · questions: adversarial,structure | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md, record/wave-01-fixture/critic-structure.md | — |\n\n'
   printf '## T1 — the build with a section\n\nResearch to read: record/wave-01-fixture/research.md\nRulings: render again with bash /x/hooks/session-poker.sh brief T1 once this section changes.\n\nsuites: a.test.sh, shared.test.sh\n\n'
   printf '## T3 — naming no verb\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
-  printf '## T4 — typing a contract\n\nRe-executes: `cd /tmp/x && bash tests/d.test.sh`\n'
+  printf '## T4 — typing a contract\n\nRe-executes: `cd /tmp/x && bash tests/d.test.sh`\n\n'
+  printf '## T5 — a command lands\n\nsuites: e2.test.sh\nlands-on: `bash%%20e.test.sh`, e2.test.sh\n'
 } > "$BP"
 bind_marker "$BR" "$BP"
 t=2026-11-01T00:00
@@ -129,47 +131,49 @@ done
 expect_eq "R12 setup: the six role files are read" "6" "$ROLE_N"
 expect_eq "R12b each role file that names the landing verb has the script before it (and each names it)" "" "$ROLE_BAD"
 
-section "§BAR: a suite promised over the landing bar is left out of Lands-on, kept in Suites, and named (AC-23.1)"
-# A cost line is keyed by the fixture repository's project.
+section "§BAR: no suite leaves Lands-on for the landing bar; a command over it leaves, kept in Suites, and named"
+# The landing judges a suite by the row's edit (landing-line-1 §TOO-LONG), which no brief can know.
 BPK="$(cd "$BR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project)"
+BCK="$(cd "$BR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key '`bash%20e.test.sh`')"
 bar_cost() { printf '%s:%s\n' "$2" "$(date +%s)" > "$BIONIC_GATE_DIR/cost/${BPK}%$1"; }
-bar_cost shared.test.sh 700; bar_cost a.test.sh 5
+bar_cost shared.test.sh 700; bar_cost a.test.sh 5; bar_cost e2.test.sh 5; bar_cost "$BCK" 5
 expect_contains "B0 setup: the gate promises the fixture suite 700 s, read as the brief reads it" ":700" \
   "$(bash -c '. "$1/payload/scripts/lib/gate.sh" && _gate_store && _gate_promise shared.test.sh "$2"' _ "$BIONIC_SCRIPTS_DIR" "$BR")"
 poke "$BR" brief T1 bar-T1
-expect_eq "B1 a row with one suite over the bar renders (exit 0)" "0" "$RC"
-expect_eq "B2 the suite is left out of the landing set, the one under the bar stays" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
-expect_eq "B3 …and kept in the row's suites" "Suites: a.test.sh, shared.test.sh" "$(grep '^Suites:' "$BD/bar-T1.md")"
-expect_contains "B4 …and named on a line of the brief, with its promise and the bar" \
-  "shared.test.sh promises 700s, over the landing bar of 600s" "$(cat "$BD/bar-T1.md")"
-poke "$BR" brief T2 bar-T2
-expect_eq "B5 a row whose suites are all under the bar lands on them all (beside B2, the same reader)" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
-expect_absent "B5b …and no line names a bar" "landing bar" "$(cat "$BD/bar-T2.md")"
-bar_cost b.test.sh 700; poke "$BR" brief T2 bar-T2
-expect_eq "B6 a row whose only suite is over the bar keeps it in Lands-on, which none cannot stand for" "Lands-on: b.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T2.md")"
+expect_eq "B1 a row with a suite over the bar renders (exit 0)" "0" "$RC"
+expect_eq "B2 the suite its Files do not name stays in Lands-on" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
+expect_eq "B3 …and in Suites" "Suites: a.test.sh, shared.test.sh" "$(grep '^Suites:' "$BD/bar-T1.md")"
+bar_cost shared.test.sh 5; bar_cost a.test.sh 700; poke "$BR" brief T1 bar-edit-T1
+expect_eq "B4 the suite its Files name, over the bar, stays too" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-edit-T1.md")"
+bar_cost "$BCK" 700; poke "$BR" brief T5 bar-T5
+expect_eq "B5 a command promised 700 s leaves Lands-on" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T5.md")"
+expect_contains "B5b …named with its promise and the bar" '`bash%20e.test.sh` promises 700s, over the landing bar of 600s' "$(cat "$BD/bar-T5.md")"
+expect_absent "B5c …and no suite is named so (beside B5b)" "over the landing bar" "$(cat "$BD/bar-T1.md" "$BD/bar-edit-T1.md")"
+bar_cost e2.test.sh 700; poke "$BR" brief T5 bar-all-T5
+expect_eq "B6 a suite over the bar beside it does not keep the command" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-all-T5.md")"
 # The bar is judged at a quiet load, so the same kept lines print one verdict at any load.
-bar_loaded() {  # <suite> <seconds:load>... -> the suite's three kept lines, each with its load
+bar_loaded() {  # <key> <seconds:load>... -> the key's three kept lines, each with its load
   local f="$BIONIC_GATE_DIR/cost/${BPK}%$1" l; shift; : > "$f"
   for l in "$@"; do printf '%s:%s:%s\n' "${l%%:*}" "$(date +%s)" "${l##*:}" >> "$f"; done
 }
-bar_at() {  # <busy now> <name> -> the brief of T1 rendered under that load
-  BIONIC_PROBE_BUSY_CORES="$1" poke "$BR" brief T1 "$2"
+bar_at() {  # <busy now> <name> -> the brief of T5 rendered under that load
+  BIONIC_PROBE_BUSY_CORES="$1" poke "$BR" brief T5 "$2"
 }
-bar_loaded shared.test.sh 400:1 400:1 700:4; bar_loaded a.test.sh 5:1 5:1 5:1
-bar_at 5 bar-busyq-T1; bar_at 0 bar-calmq-T1
-expect_eq "B7 a suite whose kept lines promise 700 s at load 5 stays in Lands-on at load 5: the bar asks it quiet, 400 s" \
-  "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyq-T1.md")"
-expect_eq "B7b …and at load 0 the brief is the same" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmq-T1.md")"
-expect_absent "B7c …and no line names a bar at either load" "landing bar" "$(cat "$BD/bar-busyq-T1.md" "$BD/bar-calmq-T1.md")"
-bar_loaded shared.test.sh 1000:1 1000:1 1000:1
-bar_at 5 bar-busyo-T1; bar_at 0 bar-calmo-T1
-expect_eq "B8 a suite over the bar at a quiet load is left out at load 5" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyo-T1.md")"
-expect_eq "B8b …and at load 0, the same" "Lands-on: a.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmo-T1.md")"
-expect_contains "B8c …named with its promise at load 5" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-busyo-T1.md")"
-expect_contains "B8d …and at load 0 the same line" "shared.test.sh promises 1000s, over the landing bar of 600s" "$(cat "$BD/bar-calmo-T1.md")"
+bar_loaded "$BCK" 400:1 400:1 700:4; bar_loaded e2.test.sh 5:1 5:1 5:1
+bar_at 5 bar-busyq-T5; bar_at 0 bar-calmq-T5
+expect_eq "B7 a command whose kept lines promise 700 s at load 5 stays in Lands-on at load 5: the bar asks it quiet, 400 s" \
+  'Lands-on: `bash%20e.test.sh`, e2.test.sh  # the landing runs these once' "$(grep '^Lands-on:' "$BD/bar-busyq-T5.md")"
+expect_eq "B7b …and at load 0 the brief is the same" 'Lands-on: `bash%20e.test.sh`, e2.test.sh  # the landing runs these once' "$(grep '^Lands-on:' "$BD/bar-calmq-T5.md")"
+expect_absent "B7c …and no line names a bar at either load" "landing bar" "$(cat "$BD/bar-busyq-T5.md" "$BD/bar-calmq-T5.md")"
+bar_loaded "$BCK" 1000:1 1000:1 1000:1
+bar_at 5 bar-busyo-T5; bar_at 0 bar-calmo-T5
+expect_eq "B8 a command over the bar at a quiet load is left out at load 5" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyo-T5.md")"
+expect_eq "B8b …and at load 0, the same" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmo-T5.md")"
+expect_contains "B8c …named with its promise at load 5" '`bash%20e.test.sh` promises 1000s, over the landing bar of 600s' "$(cat "$BD/bar-busyo-T5.md")"
+expect_contains "B8d …and at load 0 the same line" '`bash%20e.test.sh` promises 1000s, over the landing bar of 600s' "$(cat "$BD/bar-calmo-T5.md")"
 
 section "§LANDS-ONE: a review-born row is born naming the suites its brief lands on (AC-3.1)"
-LR="$(make_repo lands-one)"; git -C "$LR" config user.name "Dana Fixture"; git -C "$LR" config user.email d@example.com
+LR="$(make_repo lands-one)"
 ( cd "$LR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 LREC="$LR/.bionic/docs/record/wave-01-fixture"; LBD="$LREC/briefs"; mkdir -p "$LBD"
 LP="$LR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${LP%/*}"
@@ -207,9 +211,9 @@ lo_cost y.test.sh 700
 ta_add "$LR" T14 4 build "Fix T14. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l4.sh" --born "$LO_REC#2"
 LO_OUT="$OUT"
 poke "$LR" brief T14 lo-T14
-expect_eq "LO2 a suite over the landing bar leaves the brief's Lands-on" "Lands-on: x.test.sh  # the landing runs these once" "$(lo_lands lo-T14)"
-expect_contains "LO2b …and the birth names the same set" "task-add — T14 lands on x.test.sh." "$(lo_born T14)"
-expect_contains "LO2c …and says the suite left out for the bar, as the brief does" "y.test.sh promises 700s, over the landing bar of 600s" "$(lo_born T14)"
+expect_eq "LO2 a suite over the landing bar stays in the brief's Lands-on" "Lands-on: x.test.sh, y.test.sh  # the landing runs these once" "$(lo_lands lo-T14)"
+expect_contains "LO2b …and the birth names the same set" "task-add — T14 lands on x.test.sh, y.test.sh." "$(lo_born T14)"
+expect_absent "LO2c …and names no bar (beside LO2b)" "over the landing bar" "$(lo_born T14)"
 
 ta_add "$LR" T12 4 build "Fix T12. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l2.sh, tests/f.test.sh" --born "$LO_REC#3"
 LO_OUT="$OUT"
@@ -223,7 +227,7 @@ LO_OUT="$OUT"
 expect_contains "LO4 a code row that names no suite anywhere is still born saying it lands none" "task-add — T13 lands none — counts on the next green regression" "$(lo_born T13)"
 
 section "§NAMES: a dispatch that binds a plan row names its row's rendered brief file (AC-6.1)"
-NR="$(make_repo wall-names)"; git -C "$NR" config user.name "Dana Fixture"; git -C "$NR" config user.email d@example.com
+NR="$(make_repo wall-names)"
 ( cd "$NR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 mkdir -p "$NR/tests" "$NR/lib"; printf '#!/bin/bash\n' > "$NR/tests/n.test.sh"
 NREC="$NR/.bionic/docs/record/wave-01-fixture"; NBD="$NREC/briefs"; mkdir -p "$NBD"

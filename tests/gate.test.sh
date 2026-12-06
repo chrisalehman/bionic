@@ -183,6 +183,9 @@ req_of() {
   grep -l "^who=$WORLD_SID:$1\$" "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | head -n 1 | sed 's#.*/##'
 }
 asked_by() { [ -n "$(req_of "$1")" ]; }
+lk() { field "$(req_of "$1")" looked; }
+# looked <name>... — each asker ended, or decided at the planted clock.
+looked() { local n; for n in "$@"; do has "$n.rc" || [ "$(lk "$n")" = "$(cat "$BIONIC_NOW_FILE")" ] || return 1; done; }
 release() {
   touch "$D/$1.go"
   wait_for 20 has "$1.endrc"
@@ -518,12 +521,12 @@ printf -- '-\n' > "$D/ub"; expect_eq "RM.5 the same three, the busy reading unre
 
 section "§LONE — the limit holds with nothing admitted, and the order goes first when the load falls (AC-5.2, AC-5.4)"
 fresh lone; world_machine 4 4096 30 16; printf '16\n' > "$D/busy"
-for a in w1:work w2:work l1:landing; do BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LL HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600; wait_for 20 asked_by "${a%:*}"; world_tick 5; done; sleep 0.3
-expect_eq "LO.1 three asks at load 16, nothing admitted: all wait (rc rc rc|asked asked asked)" "none none none|1000 1005 1010" "$(rc_of w1) $(rc_of w2) $(rc_of l1)|$(field "$(req_of w1)" asked) $(field "$(req_of w2)" asked) $(field "$(req_of l1)" asked)"
-printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; wait_for 20 has l1.rc; sleep 0.3
-expect_eq "LO.2 the load falls to 1.0: the landing is admitted before the older work asks (l1|w1|w2)" "0|none|none" "$(rc_of l1)|$(rc_of w1)|$(rc_of w2)"
-release l1; wait_for 20 has w1.rc; sleep 0.3
-expect_eq "LO.3 the landing ended: the lower asked= is admitted and the newer waits (w1|w2)" "0|none" "$(rc_of w1)|$(rc_of w2)"
+for a in w1:work w2:work l1:landing; do BUSY_FILE="$D/busy" BIONIC_GATE_LANDING=LL HOLD=1 ask_bg "${a%:*}" "${a#*:}" "${a%:*}.test.sh" 600; wait_for 20 asked_by "${a%:*}"; world_tick 5; done; wait_for 20 looked w1 w2 l1
+expect_eq "LO.1 three asks at load 16, nothing admitted: all wait (rc rc rc|asked asked asked|looked)" "none none none|1000 1005 1010|1015 1015 1015" "$(rc_of w1) $(rc_of w2) $(rc_of l1)|$(field "$(req_of w1)" asked) $(field "$(req_of w2)" asked) $(field "$(req_of l1)" asked)|$(lk w1) $(lk w2) $(lk l1)"
+printf '1.0\n' > "$D/busy.tmp" && mv "$D/busy.tmp" "$D/busy"; world_tick 1; wait_for 20 has l1.rc; wait_for 20 looked w1 w2
+expect_eq "LO.2 the load falls to 1.0: the landing is admitted before the older work asks (l1|w1|w2|looked)" "0|none|none|1016 1016" "$(rc_of l1)|$(rc_of w1)|$(rc_of w2)|$(lk w1) $(lk w2)"
+release l1; wait_for 20 has w1.rc; world_tick 1; wait_for 20 looked w2
+expect_eq "LO.3 the landing ended: the lower asked= is admitted and the newer waits (w1|w2|looked)" "0|none|1017" "$(rc_of w1)|$(rc_of w2)|$(lk w2)"
 reap
 
 admissions() {
@@ -606,8 +609,8 @@ HOLD=1 ask_bg na work k 3
 wait_for 20 asked_by na
 na_id="$(req_of na)"
 expect_eq "N.2 the timed ask took a number at 1000" "1000" "$(field "$na_id" asked)"
-world_tick 2; sleep 0.3
-expect_false "N.4 at 1002 it is still waiting" has na.rc
+world_tick 2; wait_for 20 looked na
+expect_eq "N.4 at 1002 it decided and is still waiting (rc|looked)" "none|1002" "$(rc_of na)|$(lk na)"
 world_tick 1
 wait_for 20 has na.rc
 expect_eq "N.5 at 1003 it exits 75, not 124" "75" "$(rc_of na)"
@@ -1029,7 +1032,7 @@ set -uo pipefail
 R="$(cd "$(dirname "$0")/.." && pwd -P)/repo"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git init -q "$R" && mkdir "$R/w" && for i in $(seq 1 300); do echo "$i" > "$R/w/f$i"; done
-git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" -c user.name=gq -c user.email=gq@example.invalid \
+git -C "$R" add -A && GIT_TRACE2_EVENT="$R.trace" git -C "$R" \
   -c commit.gpgsign=false commit -qm gq
 L="$(git -C "$R" count-objects -v | sed -n 's/^count: //p')"
 T="$(awk '/"event":"start"/ && /"argv":\["git","-C",[^]]*"commit"/ { c++ } /"event":"child_start"/ && /"argv":\["git","maintenance"/ { m++ }

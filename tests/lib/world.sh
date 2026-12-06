@@ -194,8 +194,6 @@ _world_repo() (
   [ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" = "$root" ] \
     || maker_stop world_repo "git's toplevel is not $root"
   git -C "$root" symbolic-ref HEAD refs/heads/main
-  git -C "$root" config user.name "world"
-  git -C "$root" config user.email "world@example.invalid"
   git -C "$root" config commit.gpgsign false
   printf '.bionic\n.bionic/\n.worktrees/\n' > "$root/.gitignore"
   ( cd "$root" && world_suite a green >/dev/null && world_suite b green >/dev/null ) || exit 1

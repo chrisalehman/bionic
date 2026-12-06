@@ -500,7 +500,7 @@ section "§JUDGE — covered at the last green whole run's head; past it each co
 PROOF_LIB="$REPO_ROOT/payload/scripts/lib/proof.sh"
 LINE_LIB="$REPO_ROOT/payload/scripts/lib/line.sh"
 JR="$SANDBOX/judge-repo"
-git init -q "$JR" && git -C "$JR" config user.email t@example.com && git -C "$JR" config user.name t
+git init -q "$JR"
 printf 'a\n' > "$JR/a.sh"; git -C "$JR" add a.sh; git -C "$JR" commit -qm H
 JH="$(git -C "$JR" rev-parse HEAD)"
 printf 'b\n' > "$JR/b.sh"; git -C "$JR" add b.sh; git -C "$JR" commit -qm H1
@@ -525,7 +525,7 @@ expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\
 expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
 
 RR="$SANDBOX/release-repo"
-git init -q "$RR" && git -C "$RR" config user.email t@example.com && git -C "$RR" config user.name t
+git init -q "$RR"
 printf 'a\n' > "$RR/a.sh"; git -C "$RR" add a.sh; git -C "$RR" commit -qm base; RB="$(git -C "$RR" rev-parse HEAD)"
 mkdir -p "$RR/payload/.claude-plugin" "$RR/payload/commands" "$RR/payload/integrity" "$RR/tests" "$RR/docs/adrs"
 for f in CHANGELOG.md payload/.claude-plugin/plugin.json payload/commands/help.md payload/integrity/rendered.sha256 \
@@ -552,8 +552,8 @@ SEC_SID="5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"
 SEC_ROOT="$SANDBOX/second"; mkdir -p "$SEC_ROOT"; SEC="$SEC_ROOT/repo"
 SEC_PLAN="$SEC/.bionic/docs/plans/epic-99-fixture/wave-01-second.plan.md"; SEC_REL="record/wave-01-second"
 mkdir -p "$SEC/.bionic/tmp" "${SEC_PLAN%/*}" "$SEC/.bionic/docs/$SEC_REL"
-sec_git() { git -C "$SEC" -c user.email=dana@fixture.test "$@"; }
-sec_git init -q; sec_git config user.name "Dana Fixture"; sec_git checkout -q -b wave/01-second
+sec_git() { git -C "$SEC" "$@"; }
+sec_git init -q; sec_git checkout -q -b wave/01-second
 printf '.bionic/\n' > "$SEC/.gitignore"; printf 'one\n' > "$SEC/a.sh"
 printf 'regression-command: touch %s/ran\n' "$SEC_ROOT" > "$SEC/.bionic/config.yaml"
 sec_git add -A; sec_git commit -qm base; SEC_H="$(sec_git rev-parse HEAD)"
@@ -639,7 +639,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
 db_repo() {  # <label> -> a fresh repository with one commit, engaged by DB_SID
   local r="$DB_ROOT/$1"
   rm -rf "$r"; mkdir -p "$r/.bionic/tmp"
-  git -C "$r" init -q; git -C "$r" -c user.email=dana@fixture.test -c user.name="Dana Fixture" commit -q --allow-empty -m init
+  git -C "$r" init -q; git -C "$r" commit -q --allow-empty -m init
   : > "$r/.bionic/tmp/engaged-$DB_SID.state"
   printf '%s' "$r"
 }
@@ -1063,6 +1063,13 @@ bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_po
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
   "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$UB_R/.bionic/docs/$DB_OWN/run.log")|$(db_lib units_unborn "$UB_P")"
+UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}" "$UB_R/docs/record/ua"; git -C "$UB_R" init -q
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'approval|key=step2|by=me' 1Z 'step|n=3' 2Z > "$UB_R/docs/record/ua/run.log"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n' > "$UB_P"; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"
+PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 T1 b.sh; UB_A="$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
+printf 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:03Z\n' >> "$UB_R/docs/record/ua/run.log"
+expect_eq "UB-6 at Step 3 the kept text is Step 2's, with no rows: no row is unborn until the plan's own approval stands, then both are" \
+  "|T1 T2" "$UB_A|$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
 
 section "§POINT-RED — a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows"
 # fails-when: a red the point's proof owes backs no born row; the birth names no point, or not the rows the point follows; a

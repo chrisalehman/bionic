@@ -2,7 +2,7 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# TEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# TWELVE CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
@@ -36,6 +36,8 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
+#  11. a starts.ceiling line above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
+#  12. the project's own git config holds no identity.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -281,8 +283,8 @@ kind_check() {
   [ "$g" -gt 0 ] || g=0
   c=$(( CEIL + g )); [ "$g" -eq 0 ] || said=", plus $g the approved plan states"
   [ -z "$base_n" ] || bt="$(field_of "$f" $base_n)"
-  size_over "$lab" "$t" "$c" "$c" "$bt" "$CEIL_WHO" || return 1
-  echo "$lab $t/$c · room $(( c - t )) — against $CEIL_WHO$said"
+  size_over "$lab" "$t" "$c" "$c" "$bt" "$CEIL_WHO" "$nm" "$g" || return 1
+  echo "$lab $t/$c · $(room_say "$c" "$t") — against $CEIL_WHO$said"
 }
 # tests_check -> check 5, the tests' and the workshop's characters, each against its ceiling.
 tests_check() {
@@ -298,6 +300,30 @@ tests_check() {
   [[ $gt =~ ^-?[0-9]+$ ]] || gt=0; [[ $gw =~ ^-?[0-9]+$ ]] || gw=0
   kind_check test-size: 1 tests "$gt"; fold_rc $?
   kind_check tools-size: 5 tools "$gw"; fold_rc $?
+}
+# approved_text -> the newest open run's plan as step 3 approved it.
+approved_text() {
+  local top r
+  top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
+  ( set +u; cd "$top" 2>/dev/null && . "$HERE/../../payload/scripts/lib/loader.sh" >/dev/null 2>&1 \
+    && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null)" && r="${r%%$'\n'*}" && [ -n "$r" ] \
+    && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
+}
+starts_check() {
+  local f h="" n=0 r=0 bad=0 cmd c t txt=""
+  f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
+  [ -z "$relc" ] || h="$(git show "$relc:tests/lib/starts.ceiling" 2>/dev/null)"
+  while read -r cmd c _; do
+    case "$cmd" in ''|'#'*) continue ;; esac
+    case "$c" in ''|*[!0-9]*) echo "release-check: refused — starts.ceiling gives $cmd no number"; return 2 ;; esac
+    n=$(( n + 1 )) t="$(awk -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }' <<< "$h")"
+    [ "$c" -gt "${t:--1}" ] || continue
+    r=$(( r + 1 )); [ -n "$txt" ] || txt="$(approved_text)"
+    grep -qxF "starts-raise: $cmd $c" <<< "$txt" && continue
+    echo "release-check: tests/lib/starts.ceiling states $cmd $c, the release${rel:+ at ${rel:0:12}} holds ${t:-none}, and the approved plan states no starts-raise: $cmd $c"; bad=1
+  done <<< "$f"
+  [ "$bad" -eq 0 ] || return 1
+  echo "starts: $n commands, $r raised, each stated"
 }
 fold_rc() {
   case "$1" in
@@ -332,13 +358,15 @@ if [ -n "$chg_version" ]; then
   ( set +u; entry_rule lim_check known-limits "$chg_version" "$changelog" ); fold_rc $?
   ( set +u; entry_rule nums_check landing-numbers "$chg_version" "$changelog" ); fold_rc $?
 fi
-# size_card <verb> -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
+# size_card <verb> [<budget>] -> what `card.sh <verb>` prints for the newest open run under the project; 1 with none.
 size_card() {
   local top r
   top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
   r="$(set +u; . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && open_runs "$top" 2>/dev/null | head -n 1)" \
-    && [ -n "$r" ] && (cd "$top" && bash "$HERE/../../payload/scripts/card.sh" "$1" "$r" 2>/dev/null)
+    && [ -n "$r" ] && (cd "$top" && bash "$HERE/../../payload/scripts/card.sh" "$1" "$r" ${2:+"$2"} 2>/dev/null)
 }
+rule_of() { set -- $(size_card budget-rule "$1"); case "${2:-}" in ''|*[!0-9]*) echo 0 ;; *) echo "$2" ;; esac; }
+room_say() { if [ "$2" -le "$1" ]; then echo "room $(( $1 - $2 ))"; else echo "over $(( $2 - $1 ))"; fi; }
 # size_room -> `<n> <who>` of the newest open run's size-room approval, through the card's one reader; `0` when none.
 size_room() {
   local r
@@ -346,11 +374,15 @@ size_room() {
   case "${r%% *}" in ''|*[!0-9]*) r=0 ;; esac
   printf '%s\n' "$r"
 }
-# size_over <label> <n> <ceiling> <ceiling shown> <base's n> <whose ceiling> -> 1, after one line, when <n> is over the
-# ceiling and over the base's.
+# size_over <label> <n> <ceiling> <ceiling shown> <base's n> <whose ceiling> <budget> <amount> -> over the ceiling and the
+# base's, `overrun: <budget> <use>/<amount> · within|past <rule>`, the landing's protocol; past the rule, 1.
 size_over() {
+  local a u
   [ "$2" -gt "$3" ] && { [ -z "${5:-}" ] || [ "$2" -gt "$5" ]; } || return 0
+  a="$(rule_of "$7")" u=$(( $2 - $3 + $8 ))
+  [ "$2" -gt $(( $3 + a )) ] || { echo "overrun: $7 $u/$8 · within $a"; return 0; }
   echo "release-check: $1 $2/$4 · over $(( $2 - $3 )) — the landing grows it past $6$said"
+  echo "overrun: $7 $u/$8 · past $a"
   return 1
 }
 size_check() {
@@ -365,9 +397,9 @@ size_check() {
   r="$(size_room)"; cx=$(( rx + ${r%% *} )) xl="$rx"
   [ "$cx" -eq "$rx" ] || { xl="$rx+${r%% *}"; said="; room ${r%% *} named by ${r#* }"; }
   [ -z "$base_n" ] || { set -- $base_n; bx="$3" bm="$4"; }
-  size_over "size: executable" "$x" "$cx" "$xl" "$bx" "the release at ${rel:0:12}" || bad=1
-  size_over "size: comment" "$m" "$rm" "$rm" "$bm" "$CEIL_WHO" || bad=1
-  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · room $(( cx - x )) · comment $m/$rm · room $(( rm - m )) — against the release at ${rel:0:12}$cw$said"
+  size_over "size: executable" "$x" "$cx" "$xl" "$bx" "the release at ${rel:0:12}" code "${r%% *}" || bad=1
+  size_over "size: comment" "$m" "$rm" "$rm" "$bm" "$CEIL_WHO" comment 0 || bad=1
+  [ "$bad" -ne 0 ] || echo "size: executable $x/$xl · $(room_say "$cx" "$x") · comment $m/$rm · $(room_say "$rm" "$m") — against the release at ${rel:0:12}$cw$said"
   return "$bad"
 }
 rel="${BIONIC_CHECK_RELEASE:-}"
@@ -380,6 +412,7 @@ fi
 rel_n=""; [ -z "$rel" ] || rel_n="$(ratio_count "$rel")" || rel_n=""
 tests_check; fold_rc $?
 size_check; fold_rc $?
+starts_check; fold_rc $?
 
 # head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
 head_tree() {
@@ -461,6 +494,9 @@ dead_check() {
   return 1
 }
 dead_check; fold_rc $?
+
+id_c="$(git config --local --get-regexp '^user\.(name|email)$' | tr '\n' ' ')"
+if [ -z "$id_c" ]; then echo "identity: the project's own config holds none"; else echo "release-check: the project's own git config holds ${id_c% }"; fold_rc 1; fi
 
 bash "$HERE/name-scan.sh" "$list" || { rc=$?; [ "$status" -ne 0 ] || status="$rc"; }
 
