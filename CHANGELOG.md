@@ -75,8 +75,7 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head. No
   whole run stands at the head that holds the released version files: the tool admits none there. The whole suite
   last ran at `8bd7e90d`, 81 passed and none failed. The 22 suites that read the files this entry changes, found by
-  searching the tests and the code they run for those files, ran green at this entry's corrected text and again at
-  its landing.
+  searching the tests and the code they run for those files, ran green at this entry's corrected text.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
