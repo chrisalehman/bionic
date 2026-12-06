@@ -81,8 +81,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   One was how the walk signs in: the person signed its own setting in (D32). Three were gaps found by the walk and the
   criteria's map after the fix cap was spent, each closed in this release on the person's word: the dispatch's sign-in
   check, four criteria with no case and a raise that died with its run (D33), the standing approval's cover (D34), and
-  the width answer's key, whose criterion was corrected (D35). By the head these numbers are read at, the run had spent
-  1,040 minutes waiting on the person.
+  the width answer's key, whose criterion was corrected (D35). At `6b1cf255`, as T51 read it, the run had spent 1,040 minutes
+  waiting on the person.
 - **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
   fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
   line, not the number of writers. For 35 % of the time one agent or none was open.
