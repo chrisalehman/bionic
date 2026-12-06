@@ -538,8 +538,7 @@ expect_match "S18.5 no watch record after a turn end since engagement is a fix" 
 
 section "§ PASS-AGE: a live watcher whose last pass is older than three rests is drawn stopped, with its age (AC-5.2)"
 
-# fails-when: the doctor reads only whether the watcher's process lives, so a watcher four intervals past its last pass
-# is drawn watching.
+# fails-when: the doctor reads only whether the process lives, so a stale last pass draws watching.
 w18_now() { date +%s; }
 printf 'state=watching\npid=%s\nstart=%s\npass_at=%s\npass_s=2\npass_iv=300\n' "$W18_LIVE" "$W18_START" "$(( $(w18_now) - 1200 ))" > "$W18_REC"
 OUT18="$(run_doctor_only "$HOME18" "$REPO18")"

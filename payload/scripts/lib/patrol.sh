@@ -631,12 +631,12 @@ watch_wait() {
   [ "${4:-}" != "$_WR_WAIT" ] || return 0
   _WR_WAIT="${4:-}"; _watch_keep "$1" "$2" "$3"
 }
-watch_pass() {  # <root> <sid> <pid> <end epoch> <secs> <interval> -> the pass stamped, while <pid> holds the record
+watch_pass() {
   watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1
   case "${4:-}${5:-}${6:-}" in ''|*[!0-9]*) return 1 ;; esac
   _WR_PASS_AT="$4"; _WR_PASS_S="$5"; _WR_PASS_IV="$6"; _watch_keep "$1" "$2" "$3" same
 }
-watch_pass_age() {  # <root> <sid> -> `<age> <limit>`, nothing before a pass is stamped
+watch_pass_age() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" && _watch_read "$f" || return 1
   case "$_WR_PASS_AT$_WR_PASS_S$_WR_PASS_IV" in ''|*[!0-9]*) return 1 ;; esac

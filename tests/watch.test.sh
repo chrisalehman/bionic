@@ -654,9 +654,7 @@ expect_eq "HQ4 the same world with a request denied: the watcher wakes" "$WP_WAK
 expect_regex "HQ4.a …with the gate's line on stderr" '^bionic watch: GATE ' "$WH_ERR"
 
 section "§HOOK-PASS: every pass stamps the record with its end, its length and the interval, on a pass that changed nothing (AC-5.1)"
-# fails-when: the pass time is written only through the record's rewrite on a change, so an unchanged run leaves the
-# first pass's stamp standing and the second pass shows no later time.
-# hp_stamp <repo> <not this value> -> the record's pass_at once it is set and differs from <not this value>
+# fails-when: the pass time moves only on a change, so an unchanged run shows no later time on pass two.
 hp_set() { local v; v="$(wh_field "$1" pass_at)"; [ -n "$v" ] && [ "$v" != "${2:-}" ]; }
 hp_stamp() { wait_for "$WH_BOUND" hp_set "$1" "${2:-}" >/dev/null; wh_field "$1" pass_at; }
 plant_answer "$WP_TR" fresh "busy:running"
