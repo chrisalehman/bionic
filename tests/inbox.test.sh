@@ -324,6 +324,7 @@ in_refused() {  # <tag> <part named> <args after the writer...>
 }
 in_refused sh2 "no cause=" --belongs b --removes
 expect_absent "(sh2) …and no part it was given" "no belongs=" "$IN_OUT"
+expect_contains "(sh2) …and the command to run again, for its writer" "session-poker.sh rule wx-T2 '<text>' --cause" "$IN_OUT"
 in_refused sh3 "no belongs=" --cause c --removes
 expect_absent "(sh3) …and no part it was given" "no cause=" "$IN_OUT"
 in_refused sh4 "no kind=" --cause c --belongs b

@@ -294,7 +294,7 @@ case "$VERB" in
       shift 2
     done
     [ "${#RULE_KIND}" -le 1 ] || usage "rule takes one of --removes or --fences."
-    ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die "REFUSED — the ruling for $RULE_WRITER lacks its shape; nothing written."; exit 2; }
+    ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die_run "REFUSED — the ruling for $RULE_WRITER needs --cause, --belongs, and --removes or --fences '<what it leaves>'; nothing written." "${RUN_DEFAULT/<writer>/$RULE_WRITER}"; exit 2; }
     ;;
   ruling-ack)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "ruling-ack takes exactly one argument: the ruling's id."
