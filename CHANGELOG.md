@@ -29,9 +29,10 @@ It is not finished. No timed command reaches half the programs it started at 2.6
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
 The tick, the release card and resume are faster than 2.6.0 and still miss their times. The first audit failed the
 wave on AC-12.2, because the release card and resume still read the whole log, through the reader of standing
-approvals; the person ruled it fixed in the wave (D38), and T80 keeps those lines in the present. The run stopped
-for the person eighteen times after the plan was approved, against five. Of its 83 rows, seventeen were added after
-the approval, against a cap of eight on fix rows.
+approvals; the person ruled it fixed in the wave (D38), and T80 keeps those lines in the present. After the plan was
+approved the person answered seventeen rounds (D22 to D38), against five; one ask more, whether to waive the first
+audit's failed evidence result, was open when this entry was written. Of its 84 rows, eighteen were added after the
+approval, against a cap of eight on fix rows.
 The kept present keeps every suite run, verdict, turn end and room line as written, so it grows with every turn end
 and every suite run, that is, with the run's length (see Known limits). This run was driven by the installed 2.6.0,
 so the overrun line, the standing approval and the amended landing were never written by the run that built them;
@@ -52,7 +53,7 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 | each timed command starts at most half its 2.6.0 programs | none of the seven; each ceiling raised to the count reached (D28) | missed by all seven |
 | each command starts the same number at 1,914 and 11,701 lines | all seven equal at both lengths | met |
 | each hook's starts at 15 ms plus its own work within half its deadline | the commit wall 3.26 s of 5.5, the turn end 0.90 s of 3.5, every other timed hook within; the dispatch wall's own work not timed | met where timed |
-| five stops or fewer after the plan's approval | 18 | missed by 13 |
+| five stops or fewer after the plan's approval | 17 answered, 1 open at writing | missed by 12 |
 
 - **The times.** Each is the middle of three runs on a 100-row fixture of 5,851 lines, on a quiet machine. Each steers
   and none gates. All five are faster than 2.6.0, by 37 to 45 %, and three still miss. The programs started no longer
@@ -75,7 +76,9 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head. No
   whole run stands at the head that holds the released version files: the tool admits none there. The whole suite
   last ran at `8bd7e90d`, 81 passed and none failed. The 22 suites that read the files this entry changes, found by
-  searching the tests and the code they run for those files, ran green at this entry's corrected text.
+  searching the tests and the code they run for those files, ran green at this entry's corrected text. The search
+  missed three that read the version in plugin.json and the checksums in integrity/rendered.sha256 through
+  doctor.sh: doctor-patrol, doctor-restart and permission-answer. The whole run at `8bd7e90d` ran them under 2.6.0.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
@@ -96,8 +99,9 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   at 11,700: it still grows with the log.
 - **The hooks.** The turn end's own work fell from 2.79 s at 2.6.0 to 0.26 to 0.36 s, and the commit wall's from 1.88 s
   to 0.97 to 1.10 s. The dispatch wall's own work was not timed; its 228 starts alone take 3.42 s of its 11.
-- **The stops.** The stops are the rounds the person answered after the plan was approved, eighteen by the tool's
-  count. Among them are these decisions. Five were the room for
+- **The stops.** The stops are the rounds the person answered after the plan was approved: seventeen, D22 to D38.
+  One ask more was open when this entry was written, and the tool counts eighteen, because it counts an open ask
+  as a round. The seventeen are these decisions. Five were the room for
   tests or code binding (D22, D23, D26, D27, D31). One was the start ceilings (D28). Two were fixes found mid-run:
   install the quiet late turn end into the running copy (D24) and fix the once-refused covered dispatch (D25). Two were
   the identity leak: whether to rewrite the nine commits (D29), and whether to build the identity design here (D30).
@@ -107,7 +111,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   the width answer's key, whose criterion was corrected (D35). Two came after the fix rows had landed: one whole run
   more, asked by the person (D36), and the start ceilings' rule, replaced after the review failed the first way a
   raise was kept (D37). The last came after the first audit failed the wave: fix the one cause of AC-12.2 and add the
-  two missing cases (D38). At `6b1cf255`, as T51 read it, the run had spent 1,040 minutes waiting on the person.
+  two missing cases (D38). The open ask came after it: the tool asked to fix or waive the first audit's failed
+  evidence result. At `6b1cf255`, as T51 read it, the run had spent 1,040 minutes waiting on the person.
 - **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
   fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
   line, not the number of writers. For 35 % of the time one agent or none was open.
@@ -220,10 +225,12 @@ times the spec's estimate of 20,000 to 25,000.
 **The present is kept** (`adr-107`).
 - One module keeps the run's present beside the log's sealed copy and folds in only the log's new lines. The reader,
   the tick, the release card, resume, the situation report, the checked advance, the turn end and the commit wall ask
-  it. The one-reader check refuses other code that hands the log to a text reader, a `while read` loop or a
-  redirect, when the log is named by its path or by a variable set from `reader_log`. It does not see a read whose
-  path is written in place as `$(reader_log …)`, and the count of log bytes read, which counts only the readers' own
-  reads, misses that read too. ADR-091's kept fold is gone. The standing approvals and their uses are one more fold
+  it. The one-reader check refuses other code that hands the log to awk, sed, grep, cut, head, tail or cat, feeds it
+  to a `while read` loop, or reads it with `cksum` or a `<` redirect, when the log is named `RUN_LOG` or `LOG_READ`,
+  by a path ending `run.log`, or by a variable set from `reader_log`, `reader_log_in` or `line_record` on that line
+  or above. It does not see any other program given the log, such as `sort` or `perl`, nor a read whose path is
+  written in place as `$(reader_log …)`, and the count of log bytes read, which counts only the readers' own reads,
+  misses those reads too. ADR-091's kept fold is gone. The standing approvals and their uses are one more fold
   of it, so the release card and resume read only the log's new lines too.
 - The present is keyed by the text of the code that writes it, so a changed library always reads fresh. The landing
   history is kept verbatim in its own section, so the landing readers never read the log whole.
@@ -299,10 +306,10 @@ has a Tasks section is written instead of refused.
 
 ### The landing numbers
 
-`landing-report --rows` at f4a75c952691dc097f13c7dcb9df5d399a3fa15b on 2026-12-06T09:37:06Z:
+`landing-report --rows` at 3e025059ee1f510deb796fcf5ee00e7ce42b5254 on 2026-12-06T09:59:54Z:
 
 ```
-landings: queue=71 hand=0 git=0 · ready-to-landed median=49.9m p75=313.1m max=798.1m · runs: green=172 red=6 none=0 discarded=0 red-then-green=0 run=766 absent=0 reused=0 · waited median=832s · killed=2
+landings: queue=72 hand=0 git=0 · ready-to-landed median=46.3m p75=307.8m max=798.1m · runs: green=194 red=6 none=0 discarded=0 red-then-green=0 run=766 absent=0 reused=0 · waited median=819s · killed=2
 T1 queue ready=2026-12-04T05:28:55Z landed=2026-12-04T05:45:10Z minutes=16.2 runs=3 line=0.6 build=0.1 suites=12.8 rework=2.6 publish=0.1 nodrain=0.0 gate=0.0 width=4
   landing-line-2.test.sh green promised=274s actual=378s ratio=1.38
   door-landing.test.sh green promised=449s actual=768s ratio=1.71
@@ -552,6 +559,29 @@ T82 queue ready=2026-12-06T09:14:23Z landed=2026-12-06T09:30:32Z minutes=16.1 ru
   pr-route-2.test.sh green promised=377s actual=406s ratio=1.08
   close-replay-single.test.sh green promised=49s actual=51s ratio=1.04
   rehearsal-failed-review.test.sh green promised=744s actual=926s ratio=1.24
+T83 queue ready=2026-12-06T09:42:03Z landed=2026-12-06T09:58:50Z minutes=16.8 runs=22 line=0.5 build=0.1 suites=16.2 rework=0.0 publish=0.1 nodrain=0.0 gate=4.9 width=8
+  doctor.test.sh green promised=10s actual=9s ratio=0.90
+  detect.test.sh green promised=3s actual=3s ratio=1.00
+  plan-page.test.sh green promised=142s actual=153s ratio=1.08
+  door-landing.test.sh green promised=544s actual=583s ratio=1.07
+  door-landing-2.test.sh green promised=588s actual=611s ratio=1.04
+  session-poker-6.test.sh green promised=241s actual=255s ratio=1.06
+  close-out-1.test.sh green promised=426s actual=460s ratio=1.08
+  pr-route.test.sh green promised=338s actual=361s ratio=1.07
+  pr-route-2.test.sh green promised=406s actual=434s ratio=1.07
+  close-replay-single.test.sh green promised=51s actual=55s ratio=1.08
+  rehearsal-failed-review.test.sh green promised=926s actual=958s ratio=1.03
+  handoff-file.test.sh green promised=93s actual=124s ratio=1.33
+  archive.test.sh green promised=14s actual=8s ratio=0.57
+  close-out-3.test.sh green promised=368s actual=266s ratio=0.72
+  exits.test.sh green promised=49s actual=19s ratio=0.39
+  log.test.sh green promised=28s actual=10s ratio=0.36
+  notify.test.sh green promised=157s actual=189s ratio=1.20
+  patrol-stale.test.sh green promised=8s actual=4s ratio=0.50
+  proof-at-head.test.sh green promised=139s actual=136s ratio=0.98
+  release-approval-2.test.sh green promised=449s actual=393s ratio=0.88
+  run-mend.test.sh green promised=275s actual=140s ratio=0.51
+  scale-profile.test.sh green promised=89s actual=18s ratio=0.20
 ```
 
 ## 2.6.0 — 2026-12-02
