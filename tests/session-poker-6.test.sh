@@ -807,18 +807,21 @@ rp_page() {  # <n> -> a page of <n> decisions, each waiving the fixture's one it
   for ((i = 1; i <= $1; i++)); do d+=("key=row:AC-1.1-$i|default=waive AC-1.1|$RS_ROW"); done
   rs_page "${d[@]}"
 }
-rp_one_write() {  # <n> -> exit | appends the reply made | waivers its log, its copy got | page lines
+rp_one_write() {  # <n> -> exit | appends | seals | waivers its log, its copy got | page lines
   local was c=("$RVG"/.git/bionic-seal/wave-01-fixture.*.log); was="$(rp_waivers "${c[@]}")|$(rp_waivers)"; : > "$TMPROOT/rp.count"
   rp_page "$1"
-  BIONIC_COUNT="$TMPROOT/rp.count" poke "$RVG" reply 'all default'
-  printf '%s|%s|%s|%s' "$RC" "$(/usr/bin/grep -c '^append ' "$TMPROOT/rp.count")" "$(( $(rp_waivers) - ${was#*|} ))|$(( $(rp_waivers "${c[@]}") - ${was%|*} ))" \
-    "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")"
+  BASH_ENV="$TMPROOT/rp.env" BIONIC_COUNT="$TMPROOT/rp.count" poke "$RVG" reply 'all default'
+  printf '%s|%s|%s|%s|%s' "$RC" "$(/usr/bin/grep -c '^append ' "$TMPROOT/rp.count")" "$(/usr/bin/grep -c '^seal' "$TMPROOT/rp.count")" \
+    "$(( $(rp_waivers) - ${was#*|} ))|$(( $(rp_waivers "${c[@]}") - ${was%|*} ))" "$(/usr/bin/grep -c '^applied: row:AC-1.1-' "$RS_P")"
 }
+cat > "$TMPROOT/rp.env" <<'E'
+set -T; trap 'case ${FUNCNAME-}:$BASH_COMMAND in "_log_copy_put:_log_copy_put "*) echo seal >> "$BIONIC_COUNT" ;; esac' DEBUG
+E
 rs_typed 2026-10-20T00:00:40.000Z 'all default'
-expect_eq "RP2 REQ-15 a reply answering 2 decisions makes one append to the run's log, holding both waivers (exit 0)" \
-  "0|1|2|2|2" "$(rp_one_write 2)"
-expect_eq "RP2b REQ-15 a reply answering 20 decisions makes one append, holding all 20 waivers (exit 0)" \
-  "0|1|20|20|20" "$(rp_one_write 20)"
+expect_eq "RP2 REQ-15 a reply answering 2 decisions makes one append and one seal, holding both waivers (exit 0)" \
+  "0|1|1|2|2|2" "$(rp_one_write 2)"
+expect_eq "RP2b REQ-15 a reply answering 20 decisions makes one append and one seal, holding all 20 waivers (exit 0)" \
+  "0|1|1|20|20|20" "$(rp_one_write 20)"
 # A decision refused after others passed their checks refuses the whole reply: nothing in the log, nothing on the page.
 RP_WAS="$(rp_waivers)"
 rs_page "key=row:AC-1.1-a|default=waive AC-1.1|$RS_ROW" "key=row:AC-77.7|default=waive AC-77.7|$RS_ROW"
