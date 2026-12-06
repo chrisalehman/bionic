@@ -13,8 +13,8 @@
 # kept state it wrote is not one /bin/bash reads (its code key differs), so a hook timed under /bin/bash folds the log once.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
-# <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff); the pr copy adds a pull request, an
-# origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
+# <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy
+# adds a pull request, an origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
 # No verb runs against the live project. Every run has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
 # CLAUDE_PLUGIN_DATA unset), a TMPDIR, gate store and config folder of the copy's own, and starts from the snapshot
 # (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
@@ -82,6 +82,8 @@ sp_build() {
   sp_bind "$d/plain"
   printf 'Summary\n- A timing copy of a generated run, written so that resume has a handoff to read.\nGoal\n- Time resume.\nState\n- Nothing here is real work.\nNext\n- Resume the copy.\n' \
     | sp_env "$d/plain" "$SP_BASH" hooks/session-poker.sh handoff 'timing copy' > "$d/plain/out/handoff.out" 2>&1 || sp_die "no handoff was written"
+  sp_env "$d/plain" "$SP_BASH" payload/scripts/reader.sh "$d/plain/proj/$SP_PLAN_REL" step > "$d/plain/out/kept.out" 2>&1 \
+    || sp_die "the kept state was not read after the handoff: $(tail -1 "$d/plain/out/kept.out")"
   sp_snap "$d/plain" || sp_die "no snapshot of the plain copy"
   pl="$d/pr/proj/$SP_PLAN_REL"
   ( . "$d/pr/proj/payload/scripts/lib/line.sh" && . "$d/pr/proj/payload/scripts/lib/log.sh" \
@@ -126,7 +128,7 @@ sp_ready_setup() {
 }
 
 # sp_shell <file> -> SP_SHELL, the path its first line names after `#!`; a hook runs under it, as the host starts it, unless
-# SPEED_HOOK_SHELL names another (the budget cases of tests/flat.test.sh set the tool's bash).
+# SPEED_HOOK_SHELL names another.
 sp_shell() {
   local l
   IFS= read -r l < "$1" || :
