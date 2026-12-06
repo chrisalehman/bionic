@@ -56,7 +56,7 @@ unset BIONIC_LINE_PAUSE_BEFORE_PUBLISH
 RA="$(ll_pair_world)"; KA2="$(ll_last_cand "$RA" T2)"; TA2="$(git -C "$RA/.worktrees/T2" rev-parse HEAD)"
 ll_pub "$RA" T1; RCA1=$LL_RC; KA1="$(ll_head "$RA")"
 ll_pub "$RA" T2; KA2N="$(ll_last_cand "$RA" T2)"
-expect_eq "(PA-APART) T2, sharing no file with T1, publishes at once after it: both exit 0, the branch at T2's commit on T1's candidate" \
+expect_eq "(PA-APART) T2, sharing no file with T1, publishes at once after it, on T1's candidate" \
   "0 0 $KA2N $KA1 $TA2" "$RCA1 $LL_RC $(ll_head "$RA") $(pa_parents "$RA" "$KA2N")"
 expect_eq "(PA-APART) …its green written again at the new candidate, carried from the first" "green $KA2" \
   "$(ll_field "$(pa_verdict "$RA" T2 "$KA2N")" result) $(ll_field "$(pa_verdict "$RA" T2 "$KA2N")" carried)"
@@ -67,7 +67,7 @@ KN="$(ll_cand "$RN" T2 "$HN")"; ll_green "$RN" T2 "$KN"
 expect_eq "(PA-NOTFIRST-pre) T1 is open ahead of T2, with no candidate" "T1 -" \
   "$(line_state "$(ll_plan "$RN")" | awk -F'\t' '$1 == "T1" { print $1, $6 }')"
 ll_pub "$RN" T2
-expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the open T1: rc 0, the branch at its candidate" \
+expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the open T1" \
   "0 $KN" "$LL_RC $(ll_head "$RN")"
 
 # T1 and T2 change two ends of one file; T2's b.test.sh notes each commit it runs at.
@@ -99,7 +99,7 @@ expect_contains "(PA-SHARED) …naming the file both change" "REBUILD T2 — sha
 NS0="$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs")"
 pa_check "$RS" T2
 KS2N="$(ll_last_cand "$RS" T2)"
-expect_eq "(PA-SHARED) driven by its check, T2 is built again on T1's candidate and published: exit 0, the branch at it" \
+expect_eq "(PA-SHARED) its check builds T2 again on T1's candidate and publishes it" \
   "0 $KS2N $KS1 $TS2" "$LL_RC $(ll_head "$RS") $(pa_parents "$RS" "$KS2N")"
 [ "$LL_RC" = 0 ] || printf 'DIAG (PA-SHARED) the check said: %s\n' "$(printf '%s\n' "$LL_OUT" | tr '\n' ' ')"
 expect_eq "(PA-SHARED) …its suite ran again, at the new candidate" "$((NS0 + 1)) $KS2N" \
@@ -164,7 +164,7 @@ RH2="$(ll_world)"; HH2="$(ll_head "$RH2")"; TH2="$(git -C "$RH2/.worktrees/T2" r
 ll_ready "$RH2" T1 "$(ll_carrier)" >/dev/null; KH2="$(ll_cand "$RH2" T1 "$HH2")"; ll_green "$RH2" T1 "$KH2"
 LL_OUT="$( cd "$RH2" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_LINE_HAND_WAIT=5 bash "$SPAWN" land "$RH2/.worktrees/T2" \
   --by-hand --reason 'ahead' 2>&1 )"; LL_RC=$?
-expect_eq "(PA-HAND) a hand landing publishes on the head while T1 stays open with its candidate: exit 0, T2's commit on the head" \
+expect_eq "(PA-HAND) a hand landing publishes on the head while T1 stays open with its candidate" \
   "0 $HH2 $TH2" "$LL_RC $(pa_parents "$RH2" "$(ll_head "$RH2")")"
 [ "$LL_RC" = 0 ] || printf 'DIAG (PA-HAND) the landing said: %s\n' "$(printf '%s\n' "$LL_OUT" | tr '\n' ' ')"
 
