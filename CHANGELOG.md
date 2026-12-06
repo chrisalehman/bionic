@@ -268,6 +268,10 @@ has a Tasks section is written instead of refused.
   - AC-17.1, the person's word: in the walk, the second idle window was clean for 45 minutes, and the first was woken
     twice by a NOTIFY for a writer quiet past its cadence. The person's word on it is owed.
 
+- A whole run started for two checkpoint rows and no regression row is known as running by its first row only, so the watch calls the second row due while that run is still running; starting it again is refused.
+- Two checkpoint results recorded at one commit are read as one, so only the newer is seen and the older row lands only after its result is recorded again.
+- A checkpoint row that a green whole run answers is not closed by that run; its result has to be recorded under the checkpoint's own name by hand.
+
 ### The landing numbers
 
 `landing-report --rows` at 22d961321d343a2d616b35a161bd8c8683e6345c on 2026-12-06T02:37:40Z:
