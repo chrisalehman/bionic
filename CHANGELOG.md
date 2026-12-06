@@ -21,13 +21,13 @@ host's limit. The release card prints what the gate owes instead of working it o
 that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole
 or not at all. Every timed command now reads a kept present and the log's new lines, never the history again. The
 tests wait on events instead of clocks, and a test can no longer write an author into the repository's config. The
-check before a dispatch no longer looks for a sign-in, and a raised start ceiling is kept with the release it was
-ruled for.
+check before a dispatch no longer looks for a sign-in, and a start ceiling is held by the size ceilings' one rule: it
+may fall, and it rises only on the approved plan's word.
 
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
 The tick, the release card and resume are faster than 2.6.0 and still miss their times. The run stopped for the
-person fourteen times after the plan was approved, against five.
+person sixteen times after the plan was approved, against five.
 The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
 that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
 landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
@@ -47,14 +47,21 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 | each timed command starts at most half its 2.6.0 programs | none of the seven; each ceiling raised to the count reached (D28) | missed by all seven |
 | each command starts the same number at 1,914 and 11,701 lines | all seven equal at both lengths | met |
 | each hook's starts at 15 ms plus its own work within half its deadline | the commit wall 3.26 s of 5.5, the turn end 0.90 s of 3.5, every other timed hook within; the dispatch wall's own work not timed | met where timed |
-| five stops or fewer after the plan's approval | 14 | missed by 9 |
+| five stops or fewer after the plan's approval | 16 | missed by 11 |
 
 - **The times.** Each is the middle of three runs on a 100-row fixture of 5,851 lines, on a quiet machine. Each steers
   and none gates. All five are faster than 2.6.0, by 37 to 45 %, and three still miss. The programs started no longer
   grow with the log, but the shell's own time still does for the tick, the release card, resume and the situation
   report: the tick's goes from 2.40 s at 1,914 lines to 3.45 s at 11,701. The release card and resume still read the
   whole log, 2.63 MB at 11,701 lines, where the other five read 1.7 to 8.4 KB at either length. The misses are carried
-  with the redesign of the read path (Issue 101).
+  with the redesign of the read path (Issue 101). Six fix rows landed after that reading, and the times were not read
+  again; in the whole run the person asked for at `5b245b93`, after the first five, every timed command started no
+  more programs than its ceiling and the same number at both lengths.
+- **The whole runs.** The head's registered proof is the tool's own: the one whole run at `6b1cf255` and each later
+  landing's own suites. The person asked for one whole run more after the fix rows (D36): `tests/run.sh` at
+  `5b245b93`, 81 suites passed and none failed. It was started by hand and declared, because the installed 2.6.0
+  refuses a whole run at a head it reads as proved, so it stands beside that proof and is not the one the gate reads.
+  The last fix row (T79) came after it and is proved by the suites its landing runs.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling and count at the head | raised above half by | fewer than 2.6.0 |
@@ -74,14 +81,16 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   at 11,700: it still grows with the log.
 - **The hooks.** The turn end's own work fell from 2.79 s at 2.6.0 to 0.26 to 0.36 s, and the commit wall's from 1.88 s
   to 0.97 to 1.10 s. The dispatch wall's own work was not timed; its 228 starts alone take 3.42 s of its 11.
-- **The stops.** All fourteen are decisions put to the person after the plan was approved. Five were the room for
+- **The stops.** All sixteen are decisions put to the person after the plan was approved. Five were the room for
   tests or code binding (D22, D23, D26, D27, D31). One was the start ceilings (D28). Two were fixes found mid-run:
   install the quiet late turn end into the running copy (D24) and fix the once-refused covered dispatch (D25). Two were
   the identity leak: whether to rewrite the nine commits (D29), and whether to build the identity design here (D30).
   One was how the walk signs in: the person signed its own setting in (D32). Three were gaps found by the walk and the
   criteria's map after the fix cap was spent, each closed in this release on the person's word: the dispatch's sign-in
   check, four criteria with no case and a raise that died with its run (D33), the standing approval's cover (D34), and
-  the width answer's key, whose criterion was corrected (D35). At `6b1cf255`, as T51 read it, the run had spent 1,040
+  the width answer's key, whose criterion was corrected (D35). Two came after the fix rows had landed: one whole run
+  more, asked by the person (D36), and the start ceilings' rule, replaced after the review failed the first way a
+  raise was kept (D37). At `6b1cf255`, as T51 read it, the run had spent 1,040
   minutes waiting on the person.
 - **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
   fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
@@ -200,11 +209,16 @@ times the spec's estimate of 20,000 to 25,000.
   history is kept verbatim in its own section, so the landing readers never read the log whole.
 - A read checks only the log's new lines and the edge of what it read before, cut by position in linear time; the
   whole comparison with the sealed copy runs at a rebuild and at the session's start.
-- Each timed command's program starts are held in `tests/lib/starts.ceiling`. A ceiling above half its 2.6.0 count
-  names the release its raise was ruled for: while that release has no tag, the open run's approved plan states it
-  with a `starts-raise:` line; once tagged, the tag's own file proves it and no plan is asked, so the ruling outlives
-  the run. All seven name `v2.7.0`. The speed tool prints each command's starts, their cost, the shell's own time and
-  the bytes of the log it read.
+- Each timed command's program starts are held in `tests/lib/starts.ceiling`, one ceiling a command, by the rule the
+  size ceilings keep: a ceiling the release the check measures against already holds, at that number or higher, needs
+  nothing, and any other is accepted only from the open run's approved plan, with a `starts-raise:` line. No tag is
+  looked up by name. 2.6.0 holds no start ceilings, so for this release all seven come from the approved plan; once
+  the check measures against this release, its own file holds them. The speed tool prints each command's starts,
+  their cost, the shell's own time and the bytes of the log it read.
+- A first design (T75) kept each raise with the release it was ruled for, and took it from any tag of that name once
+  one stood. It landed and failed review the same day: a stray tag of the name passed every raise. It was replaced
+  (T79, D37), because a goal not yet reached, half the 2.6.0 count, had been built as a standing check with
+  exceptions. Half is the next wave's goal, and no check holds it.
 - The tests' lint refuses a fixed pause before an assertion and an assertion that is a timed-out poll, and one case runs
   it over every suite. A bound kept as a watchdog carries `# clock-wait: <reason>`.
 
