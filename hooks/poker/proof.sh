@@ -491,7 +491,7 @@ whole_run_at_head() {
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>), lifted, or disposed to its home. Given, lifted and a home in the person's file take their typed words.
+  # next I<n>), lifted, or disposed to its home. Given takes typed words; a lift or file home, them or --by a ruling.
   poker_verb_instruct() {
     local sid plan all n
     sid="$(session_id 2>/dev/null)" || sid=""
@@ -523,15 +523,27 @@ whole_run_at_head() {
       said_check "$IN_WORDS" "$plan" "$n" || exit $?
       IN_WORDS="$(said_fold "$IN_WORDS")"
     fi
+    if [ -n "$IN_BY" ]; then
+      IN_WORDS="$(bionic_need proof.sh proof_plan_slug && decisions_list "$(docs_root "${REPO_REAL:-$(project_root "$PWD")}")/record/$(proof_plan_slug "$plan")/design-ledger.md" puts \
+        | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
+          END { if (!r) exit 3; for (k = 0; k < 3; k++) l = substr(l, index(l, " · ") + length(" · "))
+            if (l !~ "(^|[^A-Za-z0-9])" i "([^0-9]|$)") exit 4; print l " — " q }')"
+      case $? in
+        0) ;;
+        3) die "REFUSED — $IN_BY is no decision the person ruled in the run of $plan; nothing was written. Fix: put $IN_ID's fate as a decision, record their reply with decisions rule, then name it."; exit 1 ;;
+        4) die "REFUSED — $IN_BY's put does not name $IN_ID; nothing was written. Fix: name the decision whose put names $IN_ID."; exit 1 ;;
+        *) die "REFUSED — the run's decisions cannot be read through lib/proof.sh; nothing was written. needs: the person — the plugin's lib/ restored"; exit 2 ;;
+      esac
+    fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
-        ${IN_WORDS:+"said=$IN_WORDS"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
+        ${IN_WORDS:+"said=$IN_WORDS"} ${IN_BY:+"by=$IN_BY"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
       die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
       exit 2
     fi
     case "$IN_ACT" in
       given) say "instruct — $IN_ID given: \"$(clean "$IN_WORDS")\"; every agent started from now on is handed it, and the close holds until it has a home." ;;
-      lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
-      *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}." ;;
+      lifted) say "instruct — $IN_ID lifted on the person's ${IN_BY:+ruling of }${IN_BY:-words}; no agent started from now on is handed it." ;;
+      *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}${IN_BY:+, by $IN_BY}." ;;
     esac
     exit 0
   }
