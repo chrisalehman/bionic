@@ -70,8 +70,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   passed, and the five other suites that read its files ran green in the release entry's own tree. After T80 (D38)
   one whole run more ran at `8bd7e90d`, the head holding it: 81 suites passed and none failed, started by hand while
   T81 was open and declared, with no proof registered from it. T81 changes only two suites and the census, and its
-  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head; this entry's own landing
-  runs the suites that read the files it changes.
+  landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head; this
+  entry's own landing runs the suites that read the files it changes.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
