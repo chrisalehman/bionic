@@ -14,8 +14,8 @@ This release lets a run settle its own rules and stops the programs a command st
 budget the plan states now carries its rule for going over: inside it a landing lands and the overrun is recorded with
 its number, and past it the landing is refused. Every budget is read from the plan as the person approved it, never
 from the plan as it reads now. The person can give a standing approval in reply to an ask that states its scope, and
-the run then answers the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the suite's content, so a
-suite a row does not touch never holds it back. The session is woken only for an act it can take, and not again for
+the run then answers the asks it covers itself, listing each use. The landing's time bar keys a suite's cost by the
+suite's content, so a suite a row does not touch never holds it back. The session is woken only for an act it can take, and not again for
 the same facts once a turn has seen it. A late turn end ends the turn quietly, and the commit wall answers inside the
 host's limit. The release card prints what the gate owes instead of working it out again, one rule names the whole run
 that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole
