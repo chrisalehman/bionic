@@ -285,6 +285,7 @@ has a Tasks section is written instead of refused.
 - A whole run started for two checkpoint rows and no regression row is known as running by its first row only, so the watch calls the second row due while that run is still running; starting it again is refused.
 - Two checkpoint results recorded at one commit are read as one, so only the newer is seen and the older row lands only after its result is recorded again.
 - A checkpoint row that a green whole run answers is not closed by that run; its result has to be recorded under the checkpoint's own name by hand.
+- If the words of a standing approval hold the control character the kept present splits its sections on (0x1E), every later load of the kept present reads the standing approvals and the landing lines wrongly until it is rebuilt; whether a typed prompt can carry that character is not verified.
 
 ### The landing numbers
 
