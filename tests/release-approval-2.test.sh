@@ -462,6 +462,31 @@ expect_eq "OV-1 a log with no overrun line: the card lists none" "" "$(fc_has "$
 expect_eq "OV-2 two overrun lines in the log: each is listed with its budget, number over the declared amount, and row" "yes|yes" \
   "$(fc_has "$OV_T" 'overrun: runs 7/5, row T4')|$(fc_has "$OV_T" 'overrun: tests 31/30, no row')"
 
+section "§COUNTS: the card prints each kind of hand act as one line with its count and the list's path, and the three counts of hand acts are one"
+# fails-when: rr_facts emits one fact per act and the card draws each; or the so-far line counts the late turn ends, so
+# it, the hand-holds line's acts= and the sum of the per-kind lines are three numbers; or the verb writes no list.
+CN_EVS="$FC_GOOD
+$(awk 'BEGIN { for (i = 0; i < 193; i++) {
+  t = sprintf("2026-10-12T14:%02d:%02dZ", int(i / 60), i % 60)
+  if (i < 164) printf "run/v1|ev=hand|what=amend|name=w-%d|by=fixture|why=widen the files|at=%s\n", i, t
+  else printf "run/v1|ev=hand|what=bypass|act=landed T%d by hand|by=fixture|why=the line was down|at=%s\n", i, t }
+  for (i = 1; i <= 3; i++) printf "run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2026-10-12T15:00:0%dZ\n", i }')"
+fc_plan "$CN_EVS"; rm -f "$FC_REC/hand-acts.md"; fc_page --preview; CN_OUT="$FC_OUT"
+CN_HAND="$(printf '%s\n' "$CN_OUT" | /usr/bin/grep 'by hand: ')"
+expect_eq "CN-0 precondition: the card renders and draws a hand line" "0|yes" "$FC_RC|$(fc_has "$CN_HAND" 'by hand: amend')"
+expect_eq "CN-1 AC-15.2 164 amends and 29 bypasses: one line per kind, each with its count and the list's path" "2|yes|yes" \
+  "$(printf '%s\n' "$CN_OUT" | /usr/bin/grep -c 'by hand: ')|$(fc_has "$CN_HAND" 'by hand: amend 164 — record/wave-x/hand-acts.md')|$(fc_has "$CN_HAND" 'by hand: bypass 29 — record/wave-x/hand-acts.md')"
+expect_eq "CN-2 …and no line above the Tests block holds a suite list or a suite's name, where the so-far line is drawn" "yes|0" \
+  "$(fc_has "$(printf '%s\n' "$CN_OUT" | sed '/^Tests$/q')" 'run.so-far: ')|$(printf '%s\n' "$CN_OUT" | sed '/^Tests$/q' | /usr/bin/grep -c -e 'suites=' -e '\.test\.sh')"
+CN_SF="$(printf '%s\n' "$CN_OUT" | sed -n 's/.*run\.so-far: \([0-9][0-9]*\) act.*/\1/p')"
+CN_ACTS="$(printf '%s\n' "$CN_OUT" | sed -n 's/.*hand-holds: .* · acts=\([0-9][0-9]*\) · .*/\1/p')"
+CN_SUM="$(printf '%s\n' "$CN_HAND" | awk '$4 ~ /^[0-9]+$/ { s += $4; n++ } END { if (n) print s }')"
+expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the hand-holds acts= and the per-kind sum are one number" \
+  "193|193|193" "$CN_SF|$CN_ACTS|$CN_SUM"
+expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
+  "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
+rm -f "$FC_REC/hand-acts.md"
+
 section "§LATE-ENDS: the card counts the run's late turn ends in one line, and prints none when there are none"
 # fails-when: the card draws a line for each late end, counts none, or prints a line when the run had none.
 LE_EV='run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2026-10-12T10:%s:00Z'
@@ -471,7 +496,7 @@ $(printf "$LE_EV\n" 41 42 43)"
 fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'late turn end')"
 fc_plan "$LE_EVS"; fc_page --preview; LE_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 LE_LINES="$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'late turn end')"
-expect_eq "LE-0 precondition: the card renders and still draws the other hand line (by hand: amend)" "0|yes" "$FC_RC|$(fc_has "$LE_OUT" 'by hand: amend')"
+expect_eq "LE-0 precondition: the card renders and still counts the other hand act (by hand: amend 1)" "0|yes" "$FC_RC|$(fc_has "$LE_OUT" 'by hand: amend 1 — record/wave-x/hand-acts.md')"
 expect_eq "LE-1 three late ends in the log: one line carries the count 3, and no hand line names an end" "1|yes|0" \
   "$LE_LINES|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep 'late turn end' | awk '{ print (/ 3/ ? "yes" : "no") }')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'turn-end-unjudged')"
 expect_eq "LE-2 a run with no late end: the card renders and prints no late-end line" "0|0" "$LE_NONE"
