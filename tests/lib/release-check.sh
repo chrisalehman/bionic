@@ -36,7 +36,7 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
-#  11. a starts.ceiling raise names a tag whose file holds it, else `starts-raise: <command> <ceiling>` in the approved plan.
+#  11. a starts.ceiling line above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
 #  12. the project's own git config holds no identity.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
@@ -310,24 +310,17 @@ approved_text() {
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
 starts_check() {
-  local f n=0 r=0 bad=0 cmd c w at t y txt=""
+  local f h="" n=0 r=0 bad=0 cmd c t txt=""
   f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
-  while read -r cmd c w at _; do
+  [ -z "$relc" ] || h="$(git show "$relc:tests/lib/starts.ceiling" 2>/dev/null)"
+  while read -r cmd c _; do
     case "$cmd" in ''|'#'*) continue ;; esac
-    case "$c$w" in ''|*[!0-9]*) echo "release-check: refused — starts.ceiling gives $cmd no number"; return 2 ;; esac
-    n=$(( n + 1 ))
-    [ "$c" -le "$w" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above its count $w"; bad=1; continue; }
-    [ $(( 2 * c )) -gt "$w" ] || continue
-    r=$(( r + 1 )) y=""
-    if [ -z "$at" ]; then y="names no release"
-    elif git rev-parse -q --verify "refs/tags/$at" >/dev/null; then
-      t="$(git show "refs/tags/$at:tests/lib/starts.ceiling" 2>/dev/null | awk -v k="$cmd" '$1 == k && 2 * $2 > $3 { print $2 }')"
-      [ "$c" -le "${t:-0}" ] || y="$at raises it to ${t:-nothing}"
-    else
-      [ -n "$txt" ] || txt="$(approved_text)"
-      grep -qxF "starts-raise: $cmd $c" <<< "$txt" || y="$at is untagged and the approved plan states no starts-raise: $cmd $c"
-    fi
-    [ -z "$y" ] || { echo "release-check: tests/lib/starts.ceiling states $cmd $c, above half its count $w, and $y"; bad=1; }
+    case "$c" in ''|*[!0-9]*) echo "release-check: refused — starts.ceiling gives $cmd no number"; return 2 ;; esac
+    n=$(( n + 1 )) t="$(awk -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }' <<< "$h")"
+    [ "$c" -gt "${t:--1}" ] || continue
+    r=$(( r + 1 )); [ -n "$txt" ] || txt="$(approved_text)"
+    grep -qxF "starts-raise: $cmd $c" <<< "$txt" && continue
+    echo "release-check: tests/lib/starts.ceiling states $cmd $c, the release${rel:+ at ${rel:0:12}} holds ${t:-none}, and the approved plan states no starts-raise: $cmd $c"; bad=1
   done <<< "$f"
   [ "$bad" -eq 0 ] || return 1
   echo "starts: $n commands, $r raised, each stated"

@@ -561,28 +561,29 @@ expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 
 read -r DS DS_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/starts-raise")
 EOF
-SRF="$BIONIC_SCRIPTS_DIR/tests/lib/starts.ceiling"; SRT="$(tail -n 1 "$SRF")"; SRT="${SRT##* }"; SR7="starts: 7 commands, 7 raised, each stated"
-sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" door-release; }
-sr_check() { cat > "$DS/tests/lib/starts.ceiling" && dl_commit "$DS" "$1"; sr_run; }
-sr_check sr1 < "$SRF"
-expect_eq "(sr1) an untagged raise the plan does not state is refused" "1" "$DOOR_RC"
-expect_contains "(sr1b) …naming it" "$SRT is untagged and the approved plan states no starts-raise: tick 483" "$DOOR_OUT"
+SRF="$BIONIC_SCRIPTS_DIR/tests/lib/starts.ceiling"; SR7="starts: 7 commands, 7 raised, each stated"
+sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" "${1:-door-release}"; }
+sr_put() { cat > "$DS/tests/lib/starts.ceiling" && dl_commit "$DS" sr; }
+sr_put < "$SRF"; sr_run
+expect_eq "(sr1) a first file the plan does not state is refused" "1" "$DOOR_RC"
+expect_contains "(sr1b) …naming it" "tick 483, the release at door-release holds none, and the approved plan states no starts-raise: tick 483" "$DOOR_OUT"
 dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
 dl_keep "$DS"; awk '!/^#/ { print "starts-raise:", $1, $2 }' "$SRF" >> "$DS/$DOOR_PLAN_REL"
 sr_run
 expect_contains "(sr2) a statement added after the approval was kept is refused" "states no starts-raise: tick 483" "$DOOR_OUT"
 dl_keep "$DS"
-sr_run
-expect_contains "(sr3) CONTROL the seven, stated, hold with the run open" "$SR7" "$DOOR_OUT"
-git -C "$DS" tag "$SRT" && printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$DS/.bionic/docs/record/wave-x/run.log" \
-  && seal_fixture "$DS/$DOOR_PLAN_REL"
-sr_run
-expect_contains "(sr4) …and, $SRT tagged, with it closed" "$SR7" "$DOOR_OUT"
-sr_check sr5 < <(printf '%s\n' "tick 484 602 $SRT" 'card 622 833 door-release' 'resume 661 782' "sitrep 400 469 $SRT" 'stop 26 53')
-expect_eq "(sr5) three refused, the two falls held" "1|3" "$DOOR_RC|$(grep -c 'starts.ceiling states' <<< "$DOOR_OUT")"
-expect_contains "(sr5b) …past the tag's" "$SRT raises it to 483" "$DOOR_OUT"
-expect_contains "(sr5c) …a tag without it" "door-release raises it to nothing" "$DOOR_OUT"
-expect_contains "(sr5d) …no tag" "and names no release" "$DOOR_OUT"
+sr_run; SRH="$(dl_head "$DS")"
+expect_contains "(sr3) CONTROL a first file the plan states holds" "$SR7" "$DOOR_OUT"
+printf '%s\n' 'tick 400' 'card 622' 'resume 661' | sr_put; SRL="$(dl_head "$DS")"
+printf '%s\n' 'tick 483' 'card 623' 'resume 600' | sr_put; sr_run "$SRL"
+expect_eq "(sr4) a rise the plan does not state is refused; a stated rise and a fall hold" "1|1" "$DOOR_RC|$(grep -c 'starts.ceiling states' <<< "$DOOR_OUT")"
+expect_contains "(sr4b) …naming it" "card 623, the release at ${SRL:0:12} holds 622" "$DOOR_OUT"
+printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$DS/.bionic/docs/record/wave-x/run.log" && seal_fixture "$DS/$DOOR_PLAN_REL"
+awk '!/^#/ { print $1, $2, $2 + 1, "v2.7.0" }' "$SRF" | sr_put && git -C "$DS" tag v2.7.0; sr_run
+expect_eq "(sr5) the run closed, a tag of the release-to-be holds nothing" "1" "$DOOR_RC"
+expect_contains "(sr5b) …naming it" "states no starts-raise: tick 483" "$DOOR_OUT"
+sr_put < "$SRF"; sr_run "$SRH"
+expect_contains "(sr6) …and the lines the release holds need no run" "starts: 7 commands, 0 raised, each stated" "$DOOR_OUT"
 
 section "§IDENTITY: an identity in the project's own config is refused"
 read -r DI DI_H0 <<EOF
