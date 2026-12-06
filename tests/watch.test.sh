@@ -68,6 +68,23 @@ wp_quiet_world() {  # <label> -> repo
   add_row "$r" name=busy deliverable="$r/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
   printf '%s' "$r"
 }
+# wp_stuck_world <label> -> repo: an open run at step 4, every row landed, no roster row, no ask; the head has no
+# whole run, and structure was read one code commit back while the other reviews were read at the head.
+wp_stuck_world() {
+  local r b c1 c2 p q
+  r="$(make_repo "$1")"; ( cd "$r" && git commit -q --allow-empty -m init ); b="$(git -C "$r" rev-parse HEAD)"
+  p="$(s42_plan "$r" 4 "  base-sha: ${b:0:8}
+  branch: wave/01-fixture")"; git -C "$r" checkout -q -b wave/01-fixture
+  s42_builds_landed "$p"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:40:00Z\n' >> "$(plan_fixture_log "$p")"
+  seal_fixture "$p" "$(plan_fixture_log "$p")"
+  c1="$(s57_commit "$r" lib/a.sh C1)"; c2="$(s57_commit "$r" lib/a.sh C2)"
+  for q in "evidence $c2 piece" "adversarial $c2 piece" "adversarial $c2 whole" "structure $c1 piece" "structure $c1 whole"; do
+    set -- $q
+    sp_fact "$p" "$(bash -c '. "$1/proof.sh" && proof_line review "$3" 2026-10-04T12:00:00Z "record/wave-01-fixture/$2.md" "$2" w-read pass "$4"' \
+      _ "$WP_LIB" "$1" "$2" "$3")"
+  done
+  new_roster "$r"; bound_ago "$r"; printf '%s' "$r"
+}
 
 expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
@@ -218,6 +235,17 @@ expect_eq "W5.a the same world with watch-interval: 30m wakes rather than taking
 expect_contains "W5.b …its line names the key" "watch-interval" "$WK_IV"
 expect_contains "W5.c …and the ceiling to set it under" "20m" "$WK_IV"
 rm -f "$RI/.bionic/config.yaml"
+# fails-when: the stuck run's QUIET only says its line and owes nothing, so the pass is quiet.
+RSK="$(wp_stuck_world wp-stuck)"; WK_SH="$(git -C "$RSK" rev-parse HEAD)"
+poke "$RSK" tick
+expect_regex "W-STUCK0 precondition: the stuck world decides QUIET, no row open" '[|]decision=QUIET[|]total=0[|]open=0' \
+  "$(printf '%s\n' "$OUT" | grep '^poker-tick/v')"
+BIONIC_WATCH_KEYS=1 wp_pass "$RSK"
+expect_eq "W-STUCK the pass over a run nothing but the person can move wakes" "$WP_WAKE" "$WP_RC"
+expect_regex "W-STUCK.a …its line names the regression and the review left uncovered, and the act" \
+  '^bionic watch: STUCK regression structure - only you can move it: run the regression' "$(sed -n 1p <<< "$WP_OUT")"
+expect_eq "W-STUCK.b …keyed on the head and that list alone: the reviews read at the head are not in it" \
+  "STUCK:regression,structure@${WK_SH:0:12}" "$(sed -n 2p <<< "$WP_OUT")"
 
 # P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
 # from the composer's own order string, so a kind added to it is judged here.
@@ -1005,6 +1033,21 @@ kill "$PD_PID" 2>/dev/null; wait "$PD_PID" 2>/dev/null; printf '0\n' > "$PD_LOG.
 wp_pass "$RU"
 expect_eq "P-DUE.a …the run ended with no proof written, the same world names DUE again" "$WP_WAKE|yes" \
   "$WP_RC|$(printf '%s\n' "$WP_OUT" | /usr/bin/grep -q '^bionic watch: DUE T11 - start it: ' && echo yes)"
+# fails-when: the STUCK key carries the pass's time, so the same facts wake the next watcher inside its gap.
+RSO="$(wp_stuck_world wh-once-stuck)"; wh_fast "$RSO"; SO_H="$(git -C "$RSO" rev-parse HEAD)"
+wh_start "$RSO" Stop; wh_wait
+expect_eq "ON-STUCK0 precondition: the stuck run wakes the watcher, its owed key the head and the list" \
+  "$WP_WAKE|STUCK:regression,structure@${SO_H:0:12}" "$WH_RC|$(wh_field "$RSO" owed)"
+printf 'watch-interval: 1m\n' > "$RSO/.bionic/config.yaml"
+wh_start "$RSO" Stop; wh_up "$RSO" 1 60
+expect_eq "ON-STUCK a second pass over the same facts inside the gap is quiet: the watcher up and silent" "1|up|" \
+  "$WH_SEEN|$WH_UP|$WH_ERR"
+wh_kill
+s57_commit "$RSO" lib/a.sh C3 >/dev/null; SO_H="$(git -C "$RSO" rev-parse HEAD)"
+wh_start "$RSO" Stop; wh_wait
+expect_regex "ON-STUCK.a the head moved: the next pass wakes at once, keyed on the new head" \
+  "^$WP_WAKE[|]bionic watch: STUCK regression .*[|]STUCK:regression,[a-z,]*structure@${SO_H:0:12}\$" \
+  "$WH_RC|$WH_ERR|$(wh_field "$RSO" owed)"
 
 section "§WIDTH: room, rows waiting and none ready wake from the second pass; width --why quiets it until a row lands"
 RWD="$(make_repo wp-width)"; new_roster "$RWD"
