@@ -388,15 +388,16 @@ TICK_WAIT
 # whole run, and the split candidate. Run by the pass, the room is appended as `room` whenever it moves, in
 # TICK_ROOM_OWN when the log is no newer than BIONIC_WATCH_STAMP.
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
-  local n ids onrun chain split cur last log own="" wkey=""
-  read -r n ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
+  local n m ids onrun chain split cur last log own="" wkey=""
+  read -r n m ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
     -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | cut -f1 | tr '\n' ' ') " '
     $1 == "" || index(ro, " " $1 " ") { next }
     !($1 in w) { id[++n] = $1; w[$1] = 1 }
+    $2 !~ /^approval:/ { c[$1] = 1 }
     !index(runs, " " $3 " ") { w[$1] = 0 }
-    END { for (k = 1; k <= n; k++) { a = a "," id[k]; if (w[id[k]]) b = b "," id[k] }
-      print n + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
-  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$n" -gt 0 ]; then
+    END { for (k = 1; k <= n; k++) if (c[id[k]]) { m++; a = a "," id[k]; if (w[id[k]]) b = b "," id[k] }
+      print n + 0, m + 0, substr(a, 2) "-", (b == "" ? "none" : substr(b, 2)) }')"
+  if [ "$SCHED_GAP" -gt 0 ] && [ "$SCHED_READY_W" = 0 ] && [ "$m" -gt 0 ]; then
     wkey="$(tick_width_key "$SCHED_PLAN" "$SCHED_STEP")"
     if ! tick_width_answered "$SCHED_PLAN" "$wkey"; then
       chain="${SCHED_CHAIN%%$'\t'*}"; split="${SCHED_CHAIN#*$'\t'}"

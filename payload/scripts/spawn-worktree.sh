@@ -457,6 +457,14 @@ cmd_drain() {  # <plan>
   WORKTREE_CONTRACT_PROG="$PROG" line_drain "$1" "bash $(_wt_shquote "$self") drain $(_wt_shquote "$1")"
   exit $?
 }
+cmd_check() {
+  local self
+  [ -n "${1:-}" ] && [ -n "${2:-}" ] || { contract "REFUSED reason=usage — spawn-worktree.sh check <plan> <row>"; exit 2; }
+  line_libs
+  self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
+  WORKTREE_CONTRACT_PROG="$PROG" line_check "$1" "$2" "bash $(_wt_shquote "$self") check $(_wt_shquote "$1") $(_wt_shquote "$2")"
+  exit $?
+}
 
 case "${1:-}" in
   create) shift; cmd_create "$@" ;;
@@ -465,6 +473,7 @@ case "${1:-}" in
   land)   shift; cmd_land "$@" ;;
   ready)  shift; cmd_ready "$@" ;;
   drain)  shift; cmd_drain "$@" ;;
+  check)  shift; cmd_check "$@" ;;
   -h|--help|help) usage; exit 0 ;;
   "") usage >&2; _wt_refuse usage ;;
   *) usage >&2; _wt_refuse unknown-verb ;;
