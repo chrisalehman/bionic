@@ -937,8 +937,8 @@ poke "$RST" instruct dispose I2 file --by D2
 expect_eq "ST-5 a disposal --by a decision not yet ruled is refused (exit 1), writing no disposal" "1|0" \
   "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
 poke "$RST" instruct dispose I2 file --by D1
-expect_eq "ST-6 a disposal --by a ruled decision whose put names another instruction is refused (exit 1), writing no disposal" "1|0" \
-  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
+expect_eq "ST-6 a disposal --by a ruled decision whose put names another instruction is refused (exit 1), writing no disposal, its refusal naming the way out" "1|0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "put does not name I2; .*Fix: ")"
 poke "$RST" instruct dispose I1 file --by D1
 expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
