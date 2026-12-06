@@ -653,6 +653,25 @@ wh_start "$RHQ" Stop; wh_wait
 expect_eq "HQ4 the same world with a request denied: the watcher wakes" "$WP_WAKE" "$WH_RC"
 expect_regex "HQ4.a …with the gate's line on stderr" '^bionic watch: GATE ' "$WH_ERR"
 
+section "§HOOK-PASS: every pass stamps the record with its end, its length and the interval, on a pass that changed nothing (AC-5.1)"
+# fails-when: the pass time is written only through the record's rewrite on a change, so an unchanged run leaves the
+# first pass's stamp standing and the second pass shows no later time.
+# hp_stamp <repo> <not this value> -> the record's pass_at once it is set and differs from <not this value>
+hp_set() { local v; v="$(wh_field "$1" pass_at)"; [ -n "$v" ] && [ "$v" != "${2:-}" ]; }
+hp_stamp() { wait_for "$WH_BOUND" hp_set "$1" "${2:-}" >/dev/null; wh_field "$1" pass_at; }
+plant_answer "$WP_TR" fresh "busy:running"
+RHS="$(wp_quiet_world wh-pass)"; wh_fast "$RHS"
+wh_start "$RHS" SessionStart
+HP_1="$(hp_stamp "$RHS")"; HP_S="$(wh_field "$RHS" pass_s)"; HP_IV="$(wh_field "$RHS" pass_iv)"
+HP_2="$(hp_stamp "$RHS" "$HP_1")"
+expect_regex "HP1 after the first pass the record holds its end as an epoch" '^[0-9]{10}$' "$HP_1"
+expect_regex "HP1.a …the pass's whole seconds" '^[0-9]+$' "$HP_S"
+expect_eq "HP1.b …and the interval that pass read" "1" "$HP_IV"
+expect_true "HP2 after the second pass over the unchanged run the pass time is later" test "${HP_2:-0}" -gt "${HP_1:-0}"
+expect_eq "HP2.a …and the watcher is still the record's holder" "watching|$WH_PID" "$(wh_field "$RHS" state)|$(wh_field "$RHS" pid)"
+wh_kill
+expect_regex "HP3 a record rested by the watcher's end keeps the stamp" '^[0-9]{10}$' "$(wh_field "$RHS" pass_at)"
+
 section "§HOOK-LOOK: the watcher keeps one file for what its passes read, for as long as it runs"
 # fails-when: the watcher names no file for its passes' look, so each pass over an open request runs the whole tick; or
 # the file outlives the watcher, so a killed watcher leaves a file in the temporary folder for every day of the watch.
