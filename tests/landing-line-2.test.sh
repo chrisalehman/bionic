@@ -172,12 +172,12 @@ expect_regex "(s1) the published event names that candidate" \
   "^run/v1\\|ev=published\\|row=T1\\|commit=${KS1}\\|kind=queue\\|by=-\\|why=-\\|branch=wt/T1\\|head=[0-9a-f]{40}\\|at=" "$(ll_ev "$RS" published | log_untag)"
 expect_eq "(s1) …and T1 leaves the fold" "" "$(line_state "$PS")"
 ll_ready "$RS" T2 "$(ll_carrier)" >/dev/null
-KS2="$(ll_cand "$RS" T2 "$KS1")"; ll_green "$RS" T2 "$KS2"
 echo "# a hand edit" >> "$RS/tests/a.test.sh"
-git -C "$RS" commit -qam "a hand commit to a mapped file, after the verdict"
+git -C "$RS" commit -qam "a hand commit to a mapped file, under the candidate"
 HS2="$(ll_head "$RS")"
+KS2="$(ll_cand "$RS" T2 "$KS1")"; ll_green "$RS" T2 "$KS2"
 ll_pub "$RS" T2; KS2N="$(ll_last_cand "$RS" T2)"
-expect_eq "(s2) a commit to the branch between verdict and publish, in no file T2 changes: T2 built again on it, published" \
+expect_eq "(s2) a commit to the branch past the candidate's base, in no file T2 changes: T2 built again on it, published" \
   "0 $KS2N $HS2" "$LL_RC $(ll_head "$RS") $(git -C "$RS" rev-parse -q --verify "$KS2N^1")"
 VS2="$(ll_ev "$RS" verdict | grep -F "|row=T2|commit=$KS2N|" | tail -1)"
 expect_eq "(s2) …its green carried to the new candidate" "green $KS2" "$(ll_field "$VS2" result) $(ll_field "$VS2" carried)"
