@@ -477,14 +477,13 @@ _line_first_in_line() {  # <first present row> <row> <lock> -> 0, or 3
   [ "$1" = "$2" ] && return 0
   _line_lock_drop "$3"; printf 'REBUILD %s — %s is first in line\n' "$2" "${1:-no entry}"; return 3
 }
-# Each row's candidate is built on the one before it, the first's on the accepted head.
-_line_on_head() {  # <entries> <accepted head> <lock> <row>... -> 0, or 3
+_line_on_head() {  # <entries> <accepted head> <lock> <row>... -> 0 each on the row before, the first on the head; 3
   local r
   r="$(printf '%s\n' "$1" | awk -F'\t' -v b="$2" -v rows=" ${*:4} " 'index(rows, " " $1 " ") { if ($6 == "-" || $10 != b) { print $1; exit } b = $6 }')"
   [ -n "$r" ] || return 0
   _line_lock_drop "$3"; printf 'REBUILD %s — its candidate is not built on the accepted head or the row before it\n' "$r"; return 3
 }
-_line_stands() {  # <root> <cbase> <head> <candidate> -> 0 no path both changed since <cbase> · 1 one (LINE_SHARED), or <cbase> off <head>
+_line_stands() {  # <root> <cbase> <head> <candidate> -> 0 apart · 1 a path shared (LINE_SHARED) or <cbase> off <head>
   local h c
   LINE_SHARED=""
   git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null && h="$(git -C "$1" diff --no-renames --name-only "$2" "$3")" \
@@ -492,7 +491,7 @@ _line_stands() {  # <root> <cbase> <head> <candidate> -> 0 no path both changed 
   LINE_SHARED="$(awk 'NR == FNR { s[$0]; next } $0 != "" && ($0 in s) { print; exit }' <(printf '%s\n' "$h") <(printf '%s\n' "$c"))"
   [ -z "$LINE_SHARED" ]
 }
-_line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_CAND on <head>, greens carried · 3 · 2
+_line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_CAND · 3 · 2
   local com cand out cbase br lt c rc why=""
   IFS=$'\t' read -r _ _ com _ _ cand out _ _ cbase _ br _ <<< "$7"
   LINE_CAND="$cand"
@@ -1023,7 +1022,7 @@ _line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <w
   _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}" _LINE_OVER="$WT_CHECK_OUT"
 }
 
-# <row> alone, or the top of the drainer's batch (_LINE_BATCH), each of whose rows is published at it in line order.
+# <row> alone, or the top of the drainer's batch (_LINE_BATCH), whose rows publish at it in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent first="" rows r
   local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape over er
@@ -1268,7 +1267,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
     if [ -z "$base" ]; then
       _wt_refuse "not-in-line branch=${branch} — the row left the line before its publish (git log ${onto})"; rc=2; break
     fi
-    # One candidate per base: a retry on the same base publishes it again.
+    # One candidate per head.
     if [ "$base" != "$lb" ]; then
       [ -n "$lt" ] || lt="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
       if ! c="$(line_build "$lt" "$base" "$head" "$branch")"; then
