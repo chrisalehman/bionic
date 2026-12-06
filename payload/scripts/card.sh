@@ -2198,7 +2198,8 @@ CF_CHECKED
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
-#   hand        <what> <why> <what it was done to>    plankept    planrow <id> <added|changed|dropped>
+#   handcount   <kind> <n> <path of the list of acts>   drawn `by hand: <kind> <n> — <path>`, one line per kind
+#   plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
 #   unrun       <path or suite> <census>    a reviewer's note that the finding above was not run again
@@ -2272,7 +2273,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       goal) RL_GOAL[${#RL_GOAL[@]}]="${l#goal"$CARD_TAB"}" ;;
       sofar) RL_SF="${CARD_CELLS[1]:-}" ;;
       handholds) RL_HH="${CARD_CELLS[1]:-}" ;;
-      hand) RL_HAND[${#RL_HAND[@]}]="${CARD_CELLS[1]:-}${CARD_CELLS[3]:+ · ${CARD_CELLS[3]}} — ${CARD_CELLS[2]:-}" ;;
+      handcount) RL_HAND[${#RL_HAND[@]}]="${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-0}${CARD_CELLS[3]:+ — ${CARD_CELLS[3]}}" ;;
       lateends) RL_LATE="${CARD_CELLS[1]:-0}" ;;
       plankept) RL_PKEPT=yes ;;
       planrow) RL_PROWS="${RL_PROWS:+$RL_PROWS · }${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}" ;;

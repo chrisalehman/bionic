@@ -425,10 +425,13 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine,
 # each kind counted from the one line its verb wrote:
 #
-#   hand-holds: total=<n> · by-hand=<n> · stop-runs=<n> · declines=<n> · lifts=<n> · amends=<n> · holds=<n> · extensions=<n> · waivers=<n> · second-regressions=<n> · adoptions=<n> · fixed=<n> · needs-you=<n>
+#   hand-holds: total=<n> · acts=<n> · by-hand=<n> · stop-runs=<n> · declines=<n> · lifts=<n> · amends=<n> · holds=<n> · extensions=<n> · waivers=<n> · second-regressions=<n> · adoptions=<n> · fixed=<n> · needs-you=<n>
 #
 # Prose is never read: anything no verb recorded counts nothing.
 #
+#   acts           every line the hands question answers (`reader_q_hands`) but a late turn end (`what=turn-end-unjudged`),
+#                  which ran out of time unjudged and is no act: the release card's so-far count and the sum of its
+#                  lines per kind. It is not a part of total=, whose kinds count a wider set.
 #   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing; `what=bypass`.
 #   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a request; `what=end`.
 #   declines       the log's `stop` events with `state=decline` and `state=lift`, history only: no verb writes either,
@@ -477,7 +480,7 @@ _HH_PLACE_AWK='
   BEGIN { HH_S = hh_norm(HH_S); HH_U = (hh_iso(HH_U) && length(HH_U) == 17) ? substr(HH_U, 1, 16) ":59Z" : hh_norm(HH_U) }
 '
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] -> the one hand-holds line; rc 0, 2 unread
-  local plan="$3" hands="" lines="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0
+  local plan="$3" hands="" lines="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0 acts=0
   local ney=0 since="" until="" u1=0
   shift 3
   while [ $# -ge 2 ]; do
@@ -486,11 +489,13 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
   done
   if [ -f "$plan" ] && [ ! -L "$plan" ] && _lr_reader; then
     hands="$(_proof_ask "$plan" reader_q_hands "$plan" 2>/dev/null)" && lines="$(_lr_events "$plan")" || return 2
-    read -r hand stp ney fl wv fix dec lif amd hld ext ado u1 <<< "$( { printf '%s\n\034\n' "$hands"; printf '%s\n' "$lines"; } \
+    read -r hand stp ney fl wv fix dec lif amd hld ext ado u1 acts <<< "$( { printf '%s\n\034\n' "$hands"; printf '%s\n' "$lines"; } \
       | awk -F'|' -v HH_S="$since" -v HH_U="$until" "$_READER_AWK$_HH_PLACE_AWK"'
       $0 == "\034" { part = 1; next }
       # the hands answer: a landing by hand, and each hand event by what its line was
       !part { e = ev(); w = line_kv("what"); t = line_kv("at")
+        # placed without counting it unplaced, which stays the count of the kinds below
+        if ((e == "hand" && w != "turn-end-unjudged" || e == "published" && line_kv("kind") == "hand") && hh_place(t) > 0) ac++
         if (e == "published" && line_kv("kind") == "hand" && hh_take(t)) n++
         else if (e != "hand") next
         else if ((w == "stop-run" || w == "end") && hh_take(t)) s++
@@ -521,10 +526,10 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
         # the first regression proof is the floor itself; each one past it whose run names no starter is a hand-hold
         for (i = 2; i <= np; i++) { m = split(pr[i], ee, ","); st = 0; for (j = 1; j <= m; j++) if (ee[j] in started) st = 1; if (!st && hh_take(pa[i])) f++ }
         for (i = 1; i <= nf; i++) if (hh_take_after(fa[i], LAND[fr[i]])) x++
-        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0 }')"
+        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0, ac + 0 }')"
   fi
-  printf 'hand-holds: total=%d · by-hand=%d · stop-runs=%d · declines=%d · lifts=%d · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
-    $(( hand + stp + dec + lif + amd + hld + ext + wv + fl + ado + fix + ney )) "$hand" "$stp" "$dec" "$lif" "$amd" "$hld" "$ext" "$wv" "$fl" "$ado" "$fix" "$ney"
+  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=%d · lifts=%d · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
+    $(( hand + stp + dec + lif + amd + hld + ext + wv + fl + ado + fix + ney )) "$acts" "$hand" "$stp" "$dec" "$lif" "$amd" "$hld" "$ext" "$wv" "$fl" "$ado" "$fix" "$ney"
   if [ -n "$since" ] || [ -n "$until" ]; then printf ' · unplaced=%d' "${u1:-0}"; fi
   printf '\n'
   return 0

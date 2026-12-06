@@ -1423,13 +1423,15 @@ SITREP_SHEET_ASKS
 }
 
 # sitrep_so_far <plan> -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows born on the
-# orchestrator's own call; the sheet and the release card print this one line.
+# orchestrator's own call; the sheet and the release card print this one line. A late turn end is no act: it ran out
+# of time unjudged, so the count is the hand-holds line's `acts=` and the sum of the card's lines per kind.
 sitrep_so_far() {
   local h a o
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
   o="$(sitrep_facts "$1" born | awk -F'|' "$_READER_AWK"'line_kv("reason") == "own" && !s[line_kv("row")]++ {
     l = l (n++ ? ", " : "") line_kv("row") } END { if (n) printf "%d\t%s", n, l }')"
-  h="$(printf '%s' "$h" | grep -c .)"; a="$(printf '%s' "$a" | grep -c .)"
+  h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") == "turn-end-unjudged") { n++ }
+    END { print n + 0 }')"; a="$(printf '%s' "$a" | grep -c .)"
   [ -z "$o" ] || o=" · ${o%%	*} $(english_noun "${o%%	*}" row rows) made on the orchestrator's own call: ${o#*	}"
   printf 'run.so-far: %s %s taken by hand · %s open %s%s\n' "$h" "$(english_noun "$h" act acts)" "$a" "$(english_noun "$a" ask asks)" "$o"
 }
