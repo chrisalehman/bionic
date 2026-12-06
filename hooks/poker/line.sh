@@ -429,16 +429,14 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #
 # Prose is never read: anything no verb recorded counts nothing.
 #
-#   acts           every line the hands question answers (`reader_q_hands`) but a late turn end (`what=turn-end-unjudged`),
-#                  which ran out of time unjudged and is no act: the release card's so-far count and the sum of its
-#                  lines per kind. It is not a part of total=, whose kinds count a wider set.
+#   acts           every hand act, late turn ends aside; not in total=.
 #   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing; `what=bypass`.
-#   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per `stop-run` that stopped a run or ended a request; `what=end`.
+#   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per run stopped or request ended; `what=end`.
 #   declines       the log's `stop` events with `state=decline` and `state=lift`, history only: no verb writes either,
 #   lifts          and the Stop hook's `stop` event carries `state=ok` or `state=hold` only.
-#   amends         the log's `run/v1|ev=hand|what=amend|…`, `what=hold` and `what=extend`, one per act. The
-#   holds          roster row each verb also writes is never a count: a close wipes the rosters, and the run's log
-#   extensions     is not.
+#   amends         the log's `run/v1|ev=hand|what=amend|…`, `what=hold` and `what=extend`, one per act; never the
+#   holds          roster rows, which a close wipes.
+#   extensions
 #   waivers        each waiver event `waive` writes, of a question or a criterion.
 #   second-regressions  a whole run a person started (`starter=person` on its `ev=run` line), past the record's
 #                  first; a run line naming no starter is counted by its regression proof past the first, unless that
@@ -446,7 +444,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 #   adoptions      the log's `run/v1|ev=hand|what=adopt|…`, one per agent `adopt` took over.
 #   fixed          the log's `finding` events `to=fixed` typed after the first `published` of the row they name (at or
 #                  before it is the landing's own business); no landing: unplaced. `by=landing` is never a hand.
-#   needs-you      the log's `run/v1|ev=hand|what=refusal|needs=person|…`: a refusal the person had to answer. Printed last.
+#   needs-you      the log's `run/v1|ev=hand|what=refusal|needs=person|…`: a refusal the person had to answer.
 # Each is placed by its `at=`. A verb act with its own field is never counted as by-hand.
 #
 # THE WINDOW. `--since <ISO>` and `--until <ISO>` count a line whose time is after the start and at or before the end;
@@ -494,7 +492,6 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
       $0 == "\034" { part = 1; next }
       # the hands answer: a landing by hand, and each hand event by what its line was
       !part { e = ev(); w = line_kv("what"); t = line_kv("at")
-        # placed without counting it unplaced, which stays the count of the kinds below
         if ((e == "hand" && w != "turn-end-unjudged" || e == "published" && line_kv("kind") == "hand") && hh_place(t) > 0) ac++
         if (e == "published" && line_kv("kind") == "hand" && hh_take(t)) n++
         else if (e != "hand") next
