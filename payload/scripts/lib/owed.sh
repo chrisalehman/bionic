@@ -296,7 +296,8 @@ owed_scope_key() {
 }
 
 owed_standing() {
-  local e; e=$(reader_events "$1") || return
+  local e
+  if bionic_need present.sh present_at && present_at "$1"; then e="$PRESENT_STANDING"; else e=$(reader_events "$1") || return; fi
   awk -F'|' "$_READER_AWK"'
     ev() == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
       if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
