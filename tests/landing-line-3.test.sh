@@ -85,9 +85,6 @@ pa_shared_world() {  # <name> -> root
   ll_ready "$r" T1 - >/dev/null; ll_ready "$r" T2 - b.test.sh >/dev/null
   printf '%s' "$r"
 }
-pa_check() {  # <root> <row>: its check in the foreground, under the carrier's environment
-  LL_OUT="$( ll_carrier_env && cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" "$2" 2>&1 )"; LL_RC=$?
-}
 RS="$(pa_shared_world pa-shared)"; HS="$(ll_head "$RS")"; TS2="$(git -C "$RS/.worktrees/T2" rev-parse HEAD)"
 KS1="$(ll_cand "$RS" T1 "$HS")"; ll_green "$RS" T1 "$KS1"
 KS2="$(ll_cand "$RS" T2 "$HS")"; ll_green "$RS" T2 "$KS2" b.test.sh
@@ -97,11 +94,10 @@ expect_eq "(PA-SHARED) T1 publishes; T2, changing the same file, is told to rebu
   "0 3 $KS1" "$RCS1 $LL_RC $(ll_head "$RS")"
 expect_contains "(PA-SHARED) …naming the file both change" "REBUILD T2 — shared.txt changed on the head since its check" "$LL_OUT"
 NS0="$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs")"
-pa_check "$RS" T2
+LL_OUT="$( ll_carrier_env && cd "$RS" && bash "$SPAWN" check "$(ll_plan "$RS")" T2 2>&1 )"; LL_RC=$?
 KS2N="$(ll_last_cand "$RS" T2)"
 expect_eq "(PA-SHARED) its check builds T2 again on T1's candidate and publishes it" \
   "0 $KS2N $KS1 $TS2" "$LL_RC $(ll_head "$RS") $(pa_parents "$RS" "$KS2N")"
-[ "$LL_RC" = 0 ] || printf 'DIAG (PA-SHARED) the check said: %s\n' "$(printf '%s\n' "$LL_OUT" | tr '\n' ' ')"
 expect_eq "(PA-SHARED) …its suite ran again, at the new candidate" "$((NS0 + 1)) $KS2N" \
   "$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs") $(tail -1 "$WORLD_ROOT/sig/pa-shared.runs" 2>/dev/null)"
 
@@ -166,7 +162,6 @@ LL_OUT="$( cd "$RH2" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_LINE_HAND_WAI
   --by-hand --reason 'ahead' 2>&1 )"; LL_RC=$?
 expect_eq "(PA-HAND) a hand landing publishes on the head while T1 stays open with its candidate" \
   "0 $HH2 $TH2" "$LL_RC $(pa_parents "$RH2" "$(ll_head "$RH2")")"
-[ "$LL_RC" = 0 ] || printf 'DIAG (PA-HAND) the landing said: %s\n' "$(printf '%s\n' "$LL_OUT" | tr '\n' ' ')"
 
 section "§BUSY: never a publish under a live run in the checkout that holds the branch (AC-3.6)"
 RB="$(ll_world)"; HB="$(ll_head "$RB")"
