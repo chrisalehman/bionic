@@ -725,6 +725,7 @@ tick_waits_only_on_person() {
 tick_stuck_report() {
   local head st q s subj="" run="" qs=""
   [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
+  tick_line_entries "$SCHED_PLAN"; [ -z "${TICK_CARRIERS:-}" ] || return 0
   bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state || return 0
   _proof_roots_load
   head="$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" || return 0
