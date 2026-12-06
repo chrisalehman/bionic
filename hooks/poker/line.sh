@@ -194,25 +194,25 @@ DELIVER_FILES
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
 #
-# and with rows, one line per landed row in the record's order, each counted run carrying promised= or actual=
-# indented under it (`-` for a missing field; ratio `-` then or over a promise of 0):
+# and with rows `parts: queued median=<m>m p75=<m>m · gate … · suites … · rework …`, then one line per landed row in
+# the record's order, each counted run carrying promised= or actual= under it (`-` for a missing field; ratio `-`
+# then or over a promise of 0):
 #
-#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> line= build= suites= rework= publish= nodrain= gate=<m|-> width=<J|->
+#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|-
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
 # The wait splits a queue landing's window (the row's first `ready` since it last landed, to its `published`; %.1f
-# minutes); each second goes to the first part that holds it, so the six sum to minutes:
-#   rework   each `returned` (red, conflict, guard) to the row's next `ready`
-#   nodrain  a `drain state=stop` to the next `drain state=start`
-#   suites   each verdict's `asked=`, else its `admitted=`, to its `at=`, shared by every row of its `batch=`'s `rows=`
-#   build    the row's `carry`, or a rebuild's `candidate`, to the next `batch` that holds the row
-#   publish  the last green verdict at the published commit to `published`
-#   line     the rest
-# gate is of suites, not beside it: its seconds that also lie from a verdict's `asked=` to its admission, or to its
-# `at=` when never admitted.
-# Read from the landing record alone (the gate's requests are pruned). A counted verdict with no `admitted=` leaves
-# every part but rework `-`; `admitted=-` adds no admitted time. width is the last numeric `width=` on the row's
-# verdicts, `-` for none. A hand or git landing, or a queue landing with no ready, prints `-` for all.
+# minutes); each second goes to the first part that holds it, so the four sum to minutes:
+#   rework   each `returned` to the row's next `ready`
+#   gate     in a check, a verdict's `asked=` to its `admitted=` (its `at=` when never admitted) while no suite of the
+#            row runs
+#   suites   the rest of each check, `check state=start` to its `stop`, `returned` or `published`: build, judgment and
+#            publish are in it
+#   queued   the rest
+# A drainer's log reads the same: a `batch` holding the row starts its check, a `drain state=stop` ends it, and a
+# verdict's `batch=` is every row of that batch's `rows=`. held-by: each verdict of another row, `admitted=` to `at=`,
+# by the minutes it overlaps the gate; an `ev=run` holds only its end, so it is never named. Read from the landing
+# record alone. width is the last numeric `width=` on the row's verdicts. A hand or git landing prints `-` for all.
 #
 # Ready-to-landed: a queue landing's `published` less its row's first `ready` since it last landed. Median and p75
 # interpolate linearly over the sorted minutes; an empty set prints 0. Runs count `verdict` events by result, a row's
@@ -221,7 +221,7 @@ DELIVER_FILES
 # verdict under its id. Red-then-green: a red then a green for one row, commit and suite, no `ready` between. Run counts
 # `ev=run` lines. Absent and reused count `result=absent`, `reused=` verdicts by inclusion, adding nothing to runs=,
 # width= or promise lines.
-# Waited median: the rows' time outside rework and outside the suites less their gate, 0 when none computes. Killed is
+# Waited median: the rows' queued and gate time, 0 when none computes. Killed is
 # read from the gate (`_gate_open` through `_gate_read`): a request ended with an exit over 128, or admitted with a
 # dead holder and no `ended`, whose `tree=` is under the project, asked at or after the record's first `line/v1` event.
 # Times are the events' own `at=`. A landing with no kind is not measured. With no `line/v1` events it prints
@@ -302,8 +302,10 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     function num(s) { return s ~ /^[0-9]+$/ }
     # put <part> <from> <to>: an interval of a part, clipped to the window [W0, W1]; its ends are bounds of the sweep.
     function put(k, a, b) { if (a < W0) a = W0; if (b > W1) b = W1; if (b > a) { nI[k]++; IS[k, nI[k]] = a; IE[k, nI[k]] = b; B[++nb] = a; B[++nb] = b } }
-    # iv <row> <part> <from> <to>: an interval of a row, part 3 its suites, 4 its build, 7 the gate inside the suites.
+    # iv <row> <part> <from> <to>: an interval of a row, part 3 its checks, 5 its suites running, 7 its asks.
     function iv(r, k, a, b) { VS[r, k, ++NV[r, k]] = a; VE[r, k, NV[r, k]] = b }
+    function open(r, a) { if (!(r in cs)) cs[r] = a }
+    function shut(r, b) { if (r in cs) { iv(r, 3, cs[r], b); delete cs[r] } }
     function held(k, x,   i) { for (i = 1; i <= nI[k]; i++) if (IS[k, i] <= x && x < IE[k, i]) return 1; return 0 }
     function sortn(a, n,   i, j, t) { for (i = 2; i <= n; i++) { t = a[i]; for (j = i - 1; j >= 1 && a[j] > t; j--) a[j + 1] = a[j]; a[j + 1] = t } }
     function pct(a, n, p,   pos, lo, fr) {
@@ -311,17 +313,15 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       sortn(a, n); pos = p * (n - 1); lo = int(pos); fr = pos - lo
       return (lo + 1 < n) ? a[lo + 1] + (a[lo + 2] - a[lo + 1]) * fr : a[lo + 1]
     }
+    function pm(j,   t, i) { for (i = 1; i <= nw; i++) t[i] = PM[j, i] / 60; return sprintf("median=%.1fm p75=%.1fm", pct(t, nw, 0.5), pct(t, nw, 0.75)) }
     phase == 0 { split($0, q, "\t"); nq++
       qa[nq] = q[1]; qd[nq] = q[2]; qt[nq] = q[3]; qx[nq] = q[4]; next }
     (et = ev()) == "" { next }
     # the kinds the landing record holds alone: the first of them opens the window the gate requests are counted in
-    et !~ /^(ready|carry|candidate|batch|verdict|returned|published|run|drain|standing|stalled|walk|hand|admitted|void)$/ { next }
+    et !~ /^(ready|carry|candidate|batch|check|verdict|returned|published|run|drain|standing|stalled|walk|hand|admitted|void)$/ { next }
     # a landing no line ran, a record row or close-out or an older plan line, is no line landing
     et == "published" && (line_kv("kind") == "" || line_kv("kind") == "record" || line_kv("kind") == "close") { next }
-    # NO DRAINER: from the stop of a drainer to the start of the next, a gap of the line, not of one row.
-    et == "drain" { e = iso2epoch(line_kv("at")); if (e < 0) next
-      if (line_kv("state") == "stop") { ds[++nd] = e; de[nd] = "" } else if (nd && de[nd] == "") de[nd] = e
-      next }
+    et == "drain" { if (line_kv("state") == "stop" && (e = iso2epoch(line_kv("at"))) >= 0) { split("", dk); for (r in cs) dk[r] = 1; for (r in dk) shut(r, e) }; next }
     {
       rk = line_kv("row"); e = iso2epoch(line_kv("at"))
       g = rk SUBSEP (gen[rk] + 0)
@@ -329,10 +329,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       if (et == "verdict" && line_kv("kind") == "regression") next   # facts of the whole run, no row ran them
       if ((et == "candidate" || et == "ready") && line_kv("commit") != "") ownc[g SUBSEP line_kv("commit")] = 1
       if (et == "candidate") hasc[g] = 1
-      if (et == "candidate" && e >= 0 && !(rk in fc)) fc[rk] = e
-      if ((et == "carry" || et == "candidate") && e >= 0 && !(rk in bs)) bs[rk] = e
+      if (et == "check" && e >= 0) { if (line_kv("state") == "start") open(rk, e); else if (line_kv("state") == "stop") shut(rk, e) }
       if (et == "batch") { brw[line_kv("id")] = line_kv("rows"); nr = split(line_kv("rows"), br, ",")
-        for (i = 1; i <= nr; i++) if (br[i] in bs) { if (e >= 0) iv(br[i], 4, bs[br[i]], e); delete bs[br[i]] } }
+        for (i = 1; i <= nr && e >= 0; i++) open(br[i], e) }
       if (et != "ready" && et != "verdict" && et != "returned" && et != "published") { if (e >= 0 && t0 == "") t0 = e; next }
       if (rk == "" || e < 0) { mal++; next }
       if (et == "verdict" && (line_kv("suite") == "" || line_kv("result") !~ /^(green|red|none|discarded|absent)$/)) { mal++; next }
@@ -340,19 +339,20 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       if (t0 == "") t0 = e
       iso[e] = line_kv("at")
       if (et == "verdict" && line_kv("result") != "absent" && line_kv("width") ~ /^[0-9]+$/) wd[rk] = line_kv("width")
+      if (et == "returned" || et == "published") shut(rk, e)
     }
-    et == "returned" { delete bs[rk]; if (e >= 0) { nrw[rk]++; rs[rk, nrw[rk]] = e; re[rk, nrw[rk]] = "" }; next }
+    et == "returned" { nrw[rk]++; rs[rk, nrw[rk]] = e; re[rk, nrw[rk]] = ""; next }
     et == "ready" {
       if (!(rk in rdy)) rdy[rk] = e
       for (i = nrw[rk]; i >= 1 && re[rk, i] == ""; i--) re[rk, i] = e
       span[rk]++; next
     }
     et == "verdict" {
-      # THE SUITES and the gate inside them, for every row of the batch.
-      ad = line_kv("admitted"); as = line_kv("asked"); s0 = (num(as) ? as : ad); ru = (line_kv("reused") ~ /^[0-9a-f]+$/)
-      nr = split((line_kv("batch") in brw) ? brw[line_kv("batch")] : rk, br, ",")
-      for (i = 1; i <= nr && !ru; i++) { if (num(s0)) iv(br[i], 3, s0 + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
-      if (line_kv("result") == "green") lgc[line_kv("commit")] = e
+      # A run holds the room from its admission to its end; a verdict of a batch belongs to every row of that batch.
+      ad = line_kv("admitted"); as = line_kv("asked"); ru = (line_kv("reused") ~ /^[0-9a-f]+$/)
+      bw = (line_kv("batch") in brw) ? brw[line_kv("batch")] : rk; nr = split(bw, br, ",")
+      if (!ru && num(ad)) { RA[++nro] = ad + 0; RB[nro] = e; RW[nro] = bw; RN[nro] = rk "/" line_kv("suite") }
+      for (i = 1; i <= nr && !ru; i++) { if (num(ad)) iv(br[i], 5, ad + 0, e); if (num(as)) iv(br[i], 7, as + 0, num(ad) ? ad + 0 : e) }
       # A PROBE judges a red and proves nothing for the row: one naming probe=, or a run at no commit of the row itself.
       if (line_kv("probe") ~ /^[^-]/ || ((g in hasc) && !((g SUBSEP line_kv("commit")) in ownc))) next
       if (ru) { cnt["reused"]++; next }
@@ -365,8 +365,6 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
         vr = ((vp != "-" && va != "-" && vp + 0 > 0) ? sprintf("%.2f", va / vp) : "-")
         sv[rk] = sv[rk] sprintf("  %s %s promised=%s actual=%s ratio=%s\n", line_kv("suite"), res, (vp == "-" ? "-" : vp "s"), (va == "-" ? "-" : va "s"), vr)
       }
-      # No admitted= at all makes the row uncomputable.
-      if (ad == "") noad[rk] = 1
       vk = rk SUBSEP span[rk] SUBSEP line_kv("commit") SUBSEP line_kv("suite")
       if (res == "red") red[vk] = 1
       else if (res == "green" && (vk in red)) { rtg++; delete red[vk] }
@@ -378,27 +376,21 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       psv[n] = sv[rk]
       pfrom[n] = ((rk in rdy) ? rdy[rk] : "")
       if (k == "queue" && pfrom[n] != "") { pmin[n] = (e - pfrom[n]) / 60; mins[++nm2] = pmin[n] }
-      # THE PARTS, over the window [first ready, published]: each second goes to the first part that holds it, rework,
-      # no drainer, suites, build, publish, and the line holds the rest; the gate is the seconds of the suites it also holds.
-      pl[n] = pbd[n] = ps[n] = prw[n] = ppb[n] = pn[n] = pg[n] = pwd[n] = "-"
+      # THE PARTS, over the window [first ready, published]: each second goes to the first part that holds it.
+      pq[n] = pg[n] = ps[n] = prw[n] = pwd[n] = "-"
       if (k == "queue" && pfrom[n] != "") {
         W0 = pfrom[n]; W1 = e; nb = 0; split("", nI); split("", P); B[++nb] = W0; B[++nb] = W1
-        for (pt = 3; pt <= 7; pt++) for (i = 1; i <= NV[rk, pt]; i++) put(pt, VS[rk, pt, i], VE[rk, pt, i])
         for (i = 1; i <= nrw[rk]; i++) put(1, rs[rk, i], re[rk, i] == "" ? e : re[rk, i])
-        for (i = 1; i <= nd; i++) put(2, ds[i], de[i] == "" ? e : de[i])
-        if (line_kv("commit") in lgc) put(5, lgc[line_kv("commit")], e)
+        for (pt = 3; pt <= 7; pt += 2) for (i = 1; i <= NV[rk, pt]; i++) put(pt, VS[rk, pt, i], VE[rk, pt, i])
         sortn(B, nb)
         for (i = 1; i < nb; i++) if (B[i + 1] > B[i]) { x = (B[i] + B[i + 1]) / 2
-          for (j = 1; j < 6 && !held(j, x); j++); P[j] += B[i + 1] - B[i]; if (j == 3 && held(7, x)) P[7] += B[i + 1] - B[i] }
-        prw[n] = sprintf("%.1f", P[1] / 60)
-        if (!(rk in noad)) {
-          pn[n] = sprintf("%.1f", P[2] / 60); ps[n] = sprintf("%.1f", P[3] / 60); pbd[n] = sprintf("%.1f", P[4] / 60)
-          ppb[n] = sprintf("%.1f", P[5] / 60); pl[n] = sprintf("%.1f", P[6] / 60); pg[n] = sprintf("%.1f", P[7] / 60)
-          wts[++nw] = W1 - W0 - P[3] + P[7] - P[1]
-        }
+          j = held(1, x) ? 1 : !held(3, x) ? 4 : (held(7, x) && !held(5, x)) ? 2 : 3; P[j] += B[i + 1] - B[i]
+          if (j == 2) { GA[n, ++ng[n]] = B[i]; GB[n, ng[n]] = B[i + 1] } }
+        prw[n] = sprintf("%.1f", P[1] / 60); pg[n] = sprintf("%.1f", P[2] / 60); ps[n] = sprintf("%.1f", P[3] / 60); pq[n] = sprintf("%.1f", P[4] / 60)
+        wts[++nw] = P[4] + P[2]; for (j = 1; j <= 4; j++) PM[j, nw] = P[j]
         if (rk in wd) pwd[n] = wd[rk]
       }
-      delete rdy[rk]; nrun[rk] = 0; delete fc[rk]; delete wd[rk]; delete noad[rk]; delete bs[rk]; nrw[rk] = NV[rk, 3] = NV[rk, 4] = NV[rk, 7] = 0
+      delete rdy[rk]; nrun[rk] = 0; delete wd[rk]; nrw[rk] = NV[rk, 3] = NV[rk, 5] = NV[rk, 7] = 0
       delete sv[rk]
       gen[rk]++
     }
@@ -411,11 +403,18 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d reused=%d · waited median=%ds · killed=%d\n",
         kinds["queue"], kinds["hand"], kinds["git"], pct(mins, nm2, 0.5), pct(mins, nm2, 0.75), pct(mins, nm2, 1),
         cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], cnt["reused"], int(wm + 0.5), killed
+      printf "parts: queued %s · gate %s · suites %s · rework %s\n", pm(4), pm(2), pm(3), pm(1)
       if (rows == "yes") for (r = 1; r <= n; r++) {
         rd = "-"; mn = "-"
         if (r in pmin) { rd = iso[pfrom[r]]; mn = sprintf("%.1f", pmin[r]) }
-        printf "%s %s ready=%s landed=%s minutes=%s runs=%d line=%s build=%s suites=%s rework=%s publish=%s nodrain=%s gate=%s width=%s\n",
-          prow[r], pk[r], rd, pat[r], mn, pruns[r], pl[r], pbd[r], ps[r], prw[r], ppb[r], pn[r], pg[r], pwd[r]
+        # HELD BY: every run of another row overlapping the gate seconds of this row, by the seconds overlapped.
+        split("", HM); nh = 0; hb = ""
+        for (i = 1; i <= ng[r]; i++) for (h = 1; h <= nro; h++) if (!index("," RW[h] ",", "," prow[r] ",")) {
+          a = (RA[h] > GA[r, i]) ? RA[h] : GA[r, i]; b = (RB[h] < GB[r, i]) ? RB[h] : GB[r, i]
+          if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } }
+        for (i = 1; i <= nh; i++) hb = hb (i > 1 ? "," : "") sprintf("%s:%.1fm", HO[i], HM[HO[i]] / 60)
+        printf "%s %s ready=%s landed=%s minutes=%s runs=%d queued=%s gate=%s suites=%s rework=%s width=%s held-by=%s\n",
+          prow[r], pk[r], rd, pat[r], mn, pruns[r], pq[r], pg[r], ps[r], prw[r], pwd[r], (hb == "" ? "-" : hb)
         if (psv[r] != "") printf "%s", psv[r]
       }
       if (mal) printf "#malformed %d\n", mal
