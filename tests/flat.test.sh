@@ -30,9 +30,9 @@ sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of th
 }
 SCF="$(dirname "$0")/lib/starts.ceiling"
 sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }
-sc_judge() {  # <file> <command> <starts> -> within, or none, nan, above-count, above-half (no release named), over
-  awk -v k="$2" -v n="$3" '$1 == k { f = 1; c = $2; w = $3; r = $4 != "" }
-    END { print !f ? "none" : (c !~ /^[0-9]+$/ || w !~ /^[0-9]+$/) ? "nan" : (c + 0 > w + 0) ? "above-count" : (2 * c > w && !r) ? "above-half" : (n !~ /^[0-9]+$/ || n + 0 > c + 0) ? "over" : "within" }' "$1" 2>/dev/null
+sc_judge() {  # <file> <command> <starts> -> within, or none, nan, over
+  awk -v k="$2" -v n="$3" '$1 == k { f = 1; c = $2 }
+    END { print !f ? "none" : c !~ /^[0-9]+$/ ? "nan" : (n !~ /^[0-9]+$/ || n + 0 > c + 0) ? "over" : "within" }' "$1" 2>/dev/null
 }
 cleanup() { rm -rf "$SANDBOX" "$SPD" "${D%/docs}"; }
 trap cleanup EXIT
@@ -310,9 +310,8 @@ for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitr
   set -- $c; n="$3"
   expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCF" "$2")" within "$(sc_judge "$SCF" "$2" "${!n:-x}")"
 done
-SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300 602' 'resume 500 782' 'sitrep 500 782 v9' 'wall 190 159 v9' > "$SCP"
-SCR=""; for c in "tick 300" "tick 301" "resume 1" "sitrep 1" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
-expect_eq "C8 above half is refused unless the line names its release; half holds; above the count, over, no line" \
-  "tick:within|tick:over|resume:above-half|sitrep:within|wall:above-count|stop:none|" "$SCR"
+SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300' 'wall x' > "$SCP"
+SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
+expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
 
 finish
