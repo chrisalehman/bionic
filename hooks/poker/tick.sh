@@ -721,6 +721,23 @@ tick_waits_only_on_person() {
   return 1
 }
 
+tick_stuck_report() {
+  local head st q s subj="" run="" qs=""
+  [ "${TICK_DECISION:-}" = QUIET ] && [ "${OPEN_ROSTER:-1}" = 0 ] && [ "${TICK_REST_WHY:-}" = no-ask ] || return 0
+  bionic_need proof.sh facts_reviews && bionic_need units.sh _units_floor_state || return 0
+  _proof_roots_load
+  head="$(proof_branch_head "$SCHED_PLAN" "$REPO_REAL" 2>/dev/null)" || return 0
+  st="$(_units_floor_state "$SCHED_PLAN")"
+  case "$st" in covered*) ;; owed"	"*) subj=regression; run="run the regression (${st#owed	})" ;;
+    *) subj=regression; run="run the regression (the whole run)" ;; esac
+  while IFS=$'\t' read -r q _ s _; do
+    case "$s" in uncovered|absent|failing) subj="${subj:+$subj }$q"; qs="${qs:+$qs }$q" ;; esac
+  done <<< "$(facts_reviews "$SCHED_PLAN" "$head" 2>/dev/null)"
+  [ -n "$subj" ] || return 0
+  [ -z "$qs" ] || run="${run:+$run, }dispatch the reviews ($qs)"
+  tick_owe STUCK "$subj" "only you can move it: $run" "STUCK at ${head:0:8} — no row open, nothing ready, no ask, and the head owes $subj: $run" "${head:0:12}"
+}
+
 tick_orphan_report() {
   local out rc id nm
   TICK_ORPHANS=""
@@ -2049,6 +2066,7 @@ EOF
       tick_on_you_say
     elif [ "$OPEN_ROSTER" -eq 0 ]; then
       say "QUIET — no open row on this roster, but the run is not delivered (${RUN_STATE_WHY}); the watch goes on."
+      tick_stuck_report
     else
       say "QUIET — $OPEN_ROSTER open row(s) on this roster, none past their declared duration and none quieter than its declared cadence."
       # WAITING only when nothing is ready; a ready row not offered has its WAIT line.
