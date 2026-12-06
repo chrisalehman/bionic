@@ -20,12 +20,14 @@ the same facts once a turn has seen it. A late turn end ends the turn quietly, a
 host's limit. The release card prints what the gate owes instead of working it out again, one rule names the whole run
 that stands for a head, publishing goes out as the account the project names, and a reply to a card is written whole
 or not at all. Every timed command now reads a kept present and the log's new lines, never the history again. The
-tests wait on events instead of clocks, and a test can no longer write an author into the repository's config.
+tests wait on events instead of clocks, and a test can no longer write an author into the repository's config. The
+check before a dispatch no longer looks for a sign-in, and a raised start ceiling is kept with the release it was
+ruled for.
 
 It is not finished. No timed command reaches half the programs it started at 2.6.0. The person ruled that the release
 ships with each ceiling at the count reached (D28), and half is carried with the redesign of the read path (Issue 101).
 The tick, the release card and resume are faster than 2.6.0 and still miss their times. The run stopped for the
-person eleven times after the plan was approved, against five.
+person fourteen times after the plan was approved, against five.
 The kept landing history grows with every landing attempt, so the present's size follows the plan for everything but
 that part. This run was driven by the installed 2.6.0, so the overrun line, the standing approval and the amended
 landing were never written by the run that built them; they are proved by their suites and the walk. The stop hook
@@ -45,7 +47,7 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 | each timed command starts at most half its 2.6.0 programs | none of the seven; each ceiling raised to the count reached (D28) | missed by all seven |
 | each command starts the same number at 1,914 and 11,701 lines | all seven equal at both lengths | met |
 | each hook's starts at 15 ms plus its own work within half its deadline | the commit wall 3.26 s of 5.5, the turn end 0.90 s of 3.5, every other timed hook within; the dispatch wall's own work not timed | met where timed |
-| five stops or fewer after the plan's approval | 11 | missed by 6 |
+| five stops or fewer after the plan's approval | 14 | missed by 9 |
 
 - **The times.** Each is the middle of three runs on a 100-row fixture of 5,851 lines, on a quiet machine. Each steers
   and none gates. All five are faster than 2.6.0, by 37 to 45 %, and three still miss. The programs started no longer
@@ -72,12 +74,15 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   at 11,700: it still grows with the log.
 - **The hooks.** The turn end's own work fell from 2.79 s at 2.6.0 to 0.26 to 0.36 s, and the commit wall's from 1.88 s
   to 0.97 to 1.10 s. The dispatch wall's own work was not timed; its 228 starts alone take 3.42 s of its 11.
-- **The stops.** All eleven are decisions put to the person after the plan was approved. Five were the room for tests
-  or code binding (D22, D23, D26, D27, D31). One was the start ceilings (D28). Two were fixes found mid-run: install
-  the quiet late turn end into the running copy (D24) and fix the once-refused covered dispatch (D25). Two were the
-  identity leak: whether to rewrite the nine commits (D29), and whether to build the identity design here (D30). One,
-  how the walk signs in under a scratch home (D32), is open at this head. The run spent 1,040 minutes waiting on the
-  person.
+- **The stops.** All fourteen are decisions put to the person after the plan was approved. Five were the room for
+  tests or code binding (D22, D23, D26, D27, D31). One was the start ceilings (D28). Two were fixes found mid-run:
+  install the quiet late turn end into the running copy (D24) and fix the once-refused covered dispatch (D25). Two were
+  the identity leak: whether to rewrite the nine commits (D29), and whether to build the identity design here (D30).
+  One was how the walk signs in: the person signed its own setting in (D32). Three were gaps found by the walk and the
+  criteria's map after the fix cap was spent, each closed in this release on the person's word: the dispatch's sign-in
+  check, four criteria with no case and a raise that died with its run (D33), the standing approval's cover (D34), and
+  the width answer's key, whose criterion was corrected (D35). By the head these numbers are read at, the run had spent
+  1,040 minutes waiting on the person.
 - **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
   fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
   line, not the number of writers. For 35 % of the time one agent or none was open.
@@ -103,7 +108,7 @@ executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `28
 
 The tests grew by more than four times 2.6.0's growth, and about three times the spec's estimate of 40,000 to 45,000.
 The person raised the room to 115,000 (D22), then to 135,000 (D27), and allowed 6,500 more for the tests of the last
-two fixes as an overrun of the budget's own rule (D31). The executable code grew by 34,013 against a room of 37,000
+two fixes as an overrun of the budget's own rule (D31), raised to 8,500 for the gaps closed past the fix cap (D33). The executable code grew by 34,013 against a room of 37,000
 the person named before the build, about one and a half times the spec's estimate of 20,000 to 25,000.
 
 **What you do when you upgrade.**
@@ -129,6 +134,8 @@ the person named before the build, about one and a half times the spec's estimat
   counts late ends. A late commit wall answers with the host's own deny instead of exit 2. A commit made past a cut
   wall is recorded as unjudged, and `ready` and the next wall refuse until it leaves the range or a `bypass` names it.
 - **A reply of `approved`** to the release card reads as the card's approval.
+- **A width answer kept before the upgrade is asked once more.** Its key held the free room and no longer does, so
+  the first WIDTH after the upgrade asks again and the answer is kept under the new key.
 - The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
 
 ### What shipped
@@ -142,6 +149,8 @@ the person named before the build, about one and a half times the spec's estimat
 - A standing approval is recorded only as the reply to an ask that states its scope, typed after the ask. The one place
   an ask opens answers an ask it covers with an approval line naming it, and the dispatch wall admits a covered
   dispatch on its first try. The situation report and the release card list each standing approval with its uses.
+- A covered ask writes one use however many rows wait on it, and an ask opened before its standing approval was given
+  is closed by it, with a reply naming the approval, so the tick no longer says the ask is on the person.
 - The time bar keys cost by the suite's content. Neither the landing's bar nor the brief's refuses or drops a suite the
   row does not edit; an edited suite taken over the bar is an overrun under the bar's rule.
 - `amend --lands` changes a started row's landing entries with one `hand` line naming the row, the entries and why.
@@ -157,7 +166,8 @@ the person named before the build, about one and a half times the spec's estimat
   wake whose turn died is sent again as before. A hold, such as a row waiting on a whole run in flight, wakes nothing.
 - A quiet agent wakes the session. A taken act still owed past an hour is sent to the phone once; with no channel
   declared, setup says so once.
-- A width answer stays while its facts hold, so the same facts do not ask again.
+- A width answer is kept by the facts it is about, the waiting rows and the landings, so the same facts do not ask
+  again. The free room is the condition for asking and is not in the key: a change of room alone asks nothing.
 - A late turn end exits clean and silent every time with one line. The commit wall's body runs as a group its parent
   waits on, with the deadline armed before the first read, so a late wall answers inside the host's limit. A commit no
   wall judged is named in the run's log and holds `ready` and the next wall.
@@ -188,9 +198,11 @@ the person named before the build, about one and a half times the spec's estimat
   history is kept verbatim in its own section, so the landing readers never read the log whole.
 - A read checks only the log's new lines and the edge of what it read before, cut by position in linear time; the
   whole comparison with the sealed copy runs at a rebuild and at the session's start.
-- Each timed command's program starts are held in `tests/lib/starts.ceiling`, and a ceiling above half its 2.6.0 count
-  needs a `starts-raise:` line in the approved plan. All seven carry one. The speed tool prints each command's starts,
-  their cost, the shell's own time and the bytes of the log it read.
+- Each timed command's program starts are held in `tests/lib/starts.ceiling`. A ceiling above half its 2.6.0 count
+  names the release its raise was ruled for: while that release has no tag, the open run's approved plan states it
+  with a `starts-raise:` line; once tagged, the tag's own file proves it and no plan is asked, so the ruling outlives
+  the run. All seven name `v2.7.0`. The speed tool prints each command's starts, their cost, the shell's own time and
+  the bytes of the log it read.
 - The tests' lint refuses a fixed pause before an assertion and an assertion that is a timed-out poll, and one case runs
   it over every suite. A bound kept as a watchdog carries `# clock-wait: <reason>`.
 
@@ -201,7 +213,10 @@ the person named before the build, about one and a half times the spec's estimat
   identity or a reserved address. The release check refuses a project config that holds an identity, and a pull-request
   check refuses the test identity and reserved addresses in the commits a request adds.
 
-**Smaller fixes.** The step reading on the system bash no longer takes time that grows with the cube of the session
+**Smaller fixes.** The environment check before a dispatch no longer looks for a sign-in: the session that asks is
+already signed in, so a session signed in where the check could not see, such as under its own `CLAUDE_CONFIG_DIR`,
+dispatches. The check had guessed another product's private sign-in store wrong twice; it now holds only its two write
+checks. Its attestation no longer writes `credential_source=`, and one written by 2.6.0 still reads. The step reading on the system bash no longer takes time that grows with the cube of the session
 list; 1,000 sessions took 53 s and now take about 1.4. The close's dry-run ask of the commit wall no longer leaves a
 file behind. A handoff before the plan has a Tasks section is written instead of refused.
 
