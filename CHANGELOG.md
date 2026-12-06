@@ -34,7 +34,7 @@ landing were never written by the run that built them; they are proved by their 
 keeps its old deadline, and a push as the named account was not driven against the host. Nine commits of this release
 carry an author name a test invented, with the person's own address; the person ruled that history stays.
 
-**The numbers the release steers by.** Each is read at `6b1cf255`, the head after the last change landed, where the
+**The numbers the release steers by.** Each is read at `6b1cf255`, the head after the last build row landed, where the
 one whole run passed 81 suites of 81. A miss lands with its number.
 
 | target | measured | verdict |
@@ -81,8 +81,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   One was how the walk signs in: the person signed its own setting in (D32). Three were gaps found by the walk and the
   criteria's map after the fix cap was spent, each closed in this release on the person's word: the dispatch's sign-in
   check, four criteria with no case and a raise that died with its run (D33), the standing approval's cover (D34), and
-  the width answer's key, whose criterion was corrected (D35). At `6b1cf255`, as T51 read it, the run had spent 1,040 minutes
-  waiting on the person.
+  the width answer's key, whose criterion was corrected (D35). At `6b1cf255`, as T51 read it, the run had spent 1,040
+  minutes waiting on the person.
 - **The width.** The mean number of agents open during the build was 3.69, against the plan card's 3.7, about two
   fewer than waves 54 to 56 (6.50, 5.90, 5.78). The limit was the landing line, with up to 14 rows queued behind its one
   line, not the number of writers. For 35 % of the time one agent or none was open.
@@ -94,22 +94,24 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   room events, 1,514 minutes with room and rows waiting. That owed acts woke again was seen and its count not recorded;
   whether a dead turn restarted the loop and how often the witness phoned are not in the log.
 
-**The sizes.** Read at `6b1cf255`, the head after the last change landed; this entry's own row adds no counted text.
+**The sizes.** Read at `5b245b93`, the head after the last fix row landed; this entry's own row adds no counted text.
 Before is `v2.6.0` (`513ea7a2`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
-executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2800700 2615489 1938142 677347 24661` at
-`6b1cf255`.
+executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2803394 2614612 1937668 676944 24661` at
+`5b245b93`. The five fix rows after `6b1cf255` added 2,694 to the tests and took 474 from the executable code and 403
+from the comments.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
-| executable code | 1,904,129 | 1,938,142 | 1,904,129 plus the 37,000 the person named (D22, D23) | +34,013, 2,987 under |
-| tests | 2,659,905 | 2,800,700 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 6,500 (D27, D31) | +140,795: over the plan by 5,795, inside the overrun |
+| executable code | 1,904,129 | 1,937,668 | 1,904,129 plus the 37,000 the person named (D22, D23) | +33,539, 3,461 under |
+| tests | 2,659,905 | 2,803,394 | 2,659,905 plus the 135,000 the approved plan states, with an overrun of 8,500 (D27, D31, D33) | +143,489: over the plan by 8,489, 11 inside the overrun |
 | workshop (`tools/`) | 23,356 | 24,661 | 23,356 plus the 1,500 the plan states | +1,305, 195 under |
-| comments | 678,785 | 677,347 | no more than before | −1,438 |
+| comments | 678,785 | 676,944 | no more than before | −1,841 |
 
 The tests grew by more than four times 2.6.0's growth, and about three times the spec's estimate of 40,000 to 45,000.
 The person raised the room to 115,000 (D22), then to 135,000 (D27), and allowed 6,500 more for the tests of the last
-two fixes as an overrun of the budget's own rule (D31), raised to 8,500 for the gaps closed past the fix cap (D33). The executable code grew by 34,013 against a room of 37,000
-the person named before the build, about one and a half times the spec's estimate of 20,000 to 25,000.
+two fixes as an overrun of the budget's own rule (D31), raised to 8,500 for the gaps closed past the fix cap (D33).
+The executable code grew by 33,539 against a room of 37,000 the person named before the build, about one and a half
+times the spec's estimate of 20,000 to 25,000.
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The turn end, the commit wall and the watcher
@@ -216,9 +218,10 @@ the person named before the build, about one and a half times the spec's estimat
 **Smaller fixes.** The environment check before a dispatch no longer looks for a sign-in: the session that asks is
 already signed in, so a session signed in where the check could not see, such as under its own `CLAUDE_CONFIG_DIR`,
 dispatches. The check had guessed another product's private sign-in store wrong twice; it now holds only its two write
-checks. Its attestation no longer writes `credential_source=`, and one written by 2.6.0 still reads. The step reading on the system bash no longer takes time that grows with the cube of the session
-list; 1,000 sessions took 53 s and now take about 1.4. The close's dry-run ask of the commit wall no longer leaves a
-file behind. A handoff before the plan has a Tasks section is written instead of refused.
+checks. Its attestation no longer writes `credential_source=`, and one written by 2.6.0 still reads. The step reading
+on the system bash no longer takes time that grows with the cube of the session list; 1,000 sessions took 53 s and now
+take about 1.4. The close's dry-run ask of the commit wall no longer leaves a file behind. A handoff before the plan
+has a Tasks section is written instead of refused.
 
 ## 2.6.0 — 2026-12-02
 
