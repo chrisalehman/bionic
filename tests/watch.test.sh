@@ -599,7 +599,7 @@ expect_eq "OW12 a pass naming nothing settles every act: the same act wakes at o
 expect_eq "OW14.c a taken return holds; the row's second return wakes, and so does the first's again once settled" "0100" \
   "$(ow_seq "$OW_A\tc1" END "$OW_A\tc1" "$OW_A\tc2" "$OW_A\tc1")"
 OW_H="$TMPROOT/ow/hooks"; mkdir -p "$OW_H"; ln -s "$WP_LIB/.." "$OW_H/../scripts"; ln -s "$WH_HOOK" "$OW_H/watch.sh"
-# The stub pass: OW_LOG logs a pass that hangs; OW_REC gives the record to another pid.
+# The stub pass: OW_LOG hangs it; OW_REC hands the record to another pid.
 cat > "$OW_H/session-poker.sh" <<'EOF'
 #!/bin/bash
 [ "$1" = tick ] || { echo 1; exit 0; }

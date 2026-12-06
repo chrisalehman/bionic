@@ -500,9 +500,8 @@ fi
 
 section "Section 18: the watch, one row per engaged session of this project"
 
-# hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory and doctor reads it through `watch_verdict`: a
-# live watcher and a rested watch are rows; a watcher that died, and a session that ended a turn since it engaged with no
-# watch at all, are each a fix line. The same session, unengaged, gets no watch row.
+# doctor reads `watch-<sid>.state` through `watch_verdict`: a live or rested watch is a row; a dead watcher, or a turn
+# ended since engaging with no watch, is a fix. An unengaged session gets no watch row.
 # fails-when: a dead watcher or a session never watched reads clean, or a live or rested watch earns a fix.
 SID18="cccccccc-1818-2222-3333-444455556666"; SHORT18="${SID18%%-*}"
 spawn_live_pid; PID18="$LIVE_PID"
