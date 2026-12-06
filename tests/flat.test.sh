@@ -125,12 +125,13 @@ section "FLAT"
 # not a rebuild's; a grown log is read again whole, as under a checksum of the file.
 W=flat; N=0; P="$D/plans/epic-x/flat.plan.md"; PL="$(mktemp -d)"; git init -q "${D%/*}"
 fl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:%02d:00Z\n' "$1" "$2" $((N += 1)); }
-FA="$(fl step n=3; fl approval key=release; fl approval key=step3; fl ask 'key=approve:D1|sent=x|title=t'
+FA="$(fl step n=3; fl approval key=release; fl approval key=step3; fl ask 'key=approve:D1|sent=x|title=t'; fl approval 'key=standing.1|scope=approval:D*'
   fl ask key=decide:D2; fl published "row=T1|commit=$H|kind=queue"; fl dispatch 'row=T2|name=a'
   fl proof "kind=regression|head=$H|rc=0|evidence=e"; fl verdict "row=T1|commit=$H|suite=a.test.sh|result=green"
   fl debt 'concept=c|kind=k'; fl finding 'ref=F1|to=carried'; fl order 'act=given|said=go'; fl bind session=s1
   fl hand 'what=amend|why=w'; fl stop turn=1; fl run "log=a.log|head=$H|rc=1"; fl instruct 'id=I1|act=given|said=x')"
-FB="$(fl cancel 'of=approval|key=release'; fl ask 'key=approve:D1|reply=yes'; fl step n=4; fl stop turn=2
+FB="$(fl cancel 'of=approval|key=release'; fl ask 'key=approve:D1|reply=yes'; fl step n=4; fl stop turn=2; fl approval 'key=D1|by=standing.1'
+  fl approval 'key=standing.1|lifted=1'
   fl run "log=a.log|head=$H|rc=0"; fl cancel 'of=hand|what=amend|why=w'; fl published "row=T2|commit=$G|kind=queue")"
 pk() { ( . "${READER%/*}/lib/present.sh" && for f in ${PLANT:-}; do . "$f"; done && "$@" ) 2>/dev/null; }
 fq() {  # <whole|kept> -> each question's exit and answer
@@ -147,6 +148,9 @@ expect_eq "F3 meta: the kept state holds the facts, the cancel's approval gone" 
   "$(printf '%s\n' "$FC" | sed -n 's/^approved //p' | paste -sd'|' -)"
 expect_eq "F3-1 every answer from the kept state is the reader's own over the whole log" "$(fq whole)" "$FR"
 expect_eq "F3-2 …after a fold forward from a shorter log, the answers and the state are a rebuild's" "$FR|$SC" "$FC|$(cat "$ST")"
+fs() { present_at "$P" && printf '%s|%s' "$PRESENT_WHOLE" "$PRESENT_STANDING"; }
+expect_eq "F3-4 the standing lines appended after the present was kept are folded forward, in log order" \
+  "|$(printf '%s\n' "$FA" "$FB" | grep standing)" "$(fgrow; pk fs)"
 printf '%s\n' 'f="$(declare -f _present_fold)"; eval "_pf${f#_present_fold}"' \
   '_present_fold() { set -- "$1" "$2" "$3" "$4" "$(printf %s "$5" | grep -v "|ev=cancel|")"; _pf "$@"; }' > "$PL/cancel"
 PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel before its offset answers otherwise" \
@@ -267,23 +271,10 @@ for c in resume sitrep; do
   expect_eq "F1 $c: the same programs start on about 1,500 and about 11,700 lines" "$a" "$b"
 done
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
-CW="$(sp_whole "$SPL" card "$(sp_grow "$SPL" card)")"
-expect_regex "F2 meta: the grown card's reads are counted" '^[1-9][0-9]* [0-9]+$' "$CW"
-expect_eq "F2 card: the grown log is read whole at most 13 times, the count reached (14 at 4e17b862a)" "within" \
-  "$(awk -v w="${CW#* }" 'BEGIN { print (w <= 13) ? "within" : w " whole reads" }')"
-TW="$(sp_whole "$SPL" tick "$(sp_grow "$SPL" tick)")"
-expect_regex "F2 meta: the grown tick's reads are counted" '^[1-9][0-9]* [0-9]+$' "$TW"
-expect_eq "F2 tick: the grown log is read whole at most 2 times, the count reached (16 in a tick at 4e17b862a)" "within" \
-  "$(awk -v w="${TW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
-KW="$(sp_whole "$SPL" check "$(sp_grow "$SPL" check)")"
-expect_regex "F2 meta: the grown check's reads are counted" '^[1-9][0-9]* [0-9]+$' "$KW"
-expect_eq "F2 check: the grown log is read whole at most 2 times, the count reached (5 at 4e17b862a)" "within" \
-  "$(awk -v w="${KW#* }" 'BEGIN { print (w <= 2) ? "within" : w " whole reads" }')"
-for c in "resume 1 5" "sitrep 0 9"; do
-  set -- $c; w="$(sp_whole "$SPL" "$1" "$(sp_grow "$SPL" "$1")")"
-  expect_regex "F2 meta: the grown $1's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
-  expect_eq "F2 $1: the grown log is read whole no more often than the count reached, $2 ($3 at d4fc46430)" "within" \
-    "$(awk -v w="${w#* }" -v n="$2" 'BEGIN { print (w <= n) ? "within" : w " whole reads" }')"
+for c in card tick check resume sitrep; do
+  w="$(sp_whole "$SPL" "$c" "$(sp_grow "$SPL" "$c")")"
+  expect_regex "F2 meta: the grown $c's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
+  expect_eq "F2 $c: the grown log is never read whole" 0 "${w#* }"
 done
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
 RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
