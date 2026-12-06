@@ -30,8 +30,8 @@ ships with each ceiling at the count reached (D28), and half is carried with the
 The tick, the release card and resume are faster than 2.6.0 and still miss their times. The first audit failed the
 wave on AC-12.2, because the release card and resume still read the whole log, through the reader of standing
 approvals; the person ruled it fixed in the wave (D38), and T80 keeps those lines in the present. The run stopped
-for the person eighteen times after the plan was approved, against five. Of its 82 rows, fifteen were added after the
-approval, and sixteen were fix rows, against a cap of eight.
+for the person eighteen times after the plan was approved, against five. Of its 83 rows, seventeen were added after
+the approval, against a cap of eight on fix rows.
 The kept present keeps every suite run, verdict, turn end and room line as written, so it grows with every turn end
 and every suite run, that is, with the run's length (see Known limits). This run was driven by the installed 2.6.0,
 so the overrun line, the standing approval and the amended landing were never written by the run that built them;
@@ -75,8 +75,7 @@ one whole run passed 81 suites of 81. A miss lands with its number.
   landing ran both at the merged head, `938cf650`, green. That run and T81's landing prove the final code head. No
   whole run stands at the head that holds the released version files: the tool admits none there. The whole suite
   last ran at `8bd7e90d`, 81 passed and none failed. The 22 suites that read the files this entry changes, found by
-  searching the tests and the code they run for those files, ran green at this entry's corrected text and again at
-  its landing.
+  searching the tests and the code they run for those files, ran green at this entry's corrected text.
 - **The program starts.** On a 100-row run:
 
   | command | 2.6.0 | half | ceiling | count at the head | raised above half by | fewer than 2.6.0 |
@@ -123,8 +122,8 @@ one whole run passed 81 suites of 81. A miss lands with its number.
 **The sizes.** Read at `938cf650`, the head after the last fix row landed; this entry's own row adds no counted text.
 Before is `v2.6.0` (`513ea7a2`), counted by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code
 executable comment tools`: `2659905 2582914 1904129 678785 23356` before and `2802871 2614982 1938043 676939 24661` at
-`938cf650`. The eight fix rows after `6b1cf255` added 2,171 to the tests and took 99 from the executable code and 408
-from the comments.
+`938cf650`. The fix rows after `6b1cf255` added 2,171 to the tests and took 99 from the executable code and 408 from
+the comments.
 
 | what | before | after | target | delta |
 |---|---|---|---|---|
@@ -300,10 +299,10 @@ has a Tasks section is written instead of refused.
 
 ### The landing numbers
 
-`landing-report --rows` at 938cf650229053b095695c3853104d2c112767cc on 2026-12-06T07:16:35Z:
+`landing-report --rows` at f4a75c952691dc097f13c7dcb9df5d399a3fa15b on 2026-12-06T09:37:06Z:
 
 ```
-landings: queue=69 hand=0 git=0 · ready-to-landed median=51.8m p75=323.8m max=798.1m · runs: green=159 red=6 none=0 discarded=0 red-then-green=0 run=763 absent=0 reused=0 · waited median=918s · killed=2
+landings: queue=71 hand=0 git=0 · ready-to-landed median=49.9m p75=313.1m max=798.1m · runs: green=172 red=6 none=0 discarded=0 red-then-green=0 run=766 absent=0 reused=0 · waited median=832s · killed=2
 T1 queue ready=2026-12-04T05:28:55Z landed=2026-12-04T05:45:10Z minutes=16.2 runs=3 line=0.6 build=0.1 suites=12.8 rework=2.6 publish=0.1 nodrain=0.0 gate=0.0 width=4
   landing-line-2.test.sh green promised=274s actual=378s ratio=1.38
   door-landing.test.sh green promised=449s actual=768s ratio=1.71
@@ -538,6 +537,21 @@ T80 queue ready=2026-12-06T05:44:44Z landed=2026-12-06T05:52:47Z minutes=8.1 run
 T81 queue ready=2026-12-06T07:04:13Z landed=2026-12-06T07:15:49Z minutes=11.6 runs=2 line=0.4 build=0.1 suites=11.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=8
   watch.test.sh green promised=406s actual=666s ratio=1.64
   session-poker-6.test.sh green promised=122s actual=199s ratio=1.63
+T56 queue ready=2026-12-06T07:23:17Z landed=2026-12-06T07:23:53Z minutes=0.6 runs=2 line=0.4 build=0.0 suites=0.1 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  doctor.test.sh green promised=41s actual=6s ratio=0.15
+  detect.test.sh green promised=17s actual=2s ratio=0.12
+T82 queue ready=2026-12-06T09:14:23Z landed=2026-12-06T09:30:32Z minutes=16.1 runs=11 line=0.5 build=0.0 suites=15.6 rework=0.0 publish=0.1 nodrain=0.0 gate=0.1 width=11
+  doctor.test.sh green promised=4s actual=10s ratio=2.50
+  detect.test.sh green promised=1s actual=4s ratio=4.00
+  plan-page.test.sh green promised=128s actual=142s ratio=1.11
+  door-landing.test.sh green promised=278s actual=544s ratio=1.96
+  door-landing-2.test.sh green promised=270s actual=588s ratio=2.18
+  session-poker-6.test.sh green promised=140s actual=241s ratio=1.72
+  close-out-1.test.sh green promised=271s actual=426s ratio=1.57
+  pr-route.test.sh green promised=154s actual=338s ratio=2.19
+  pr-route-2.test.sh green promised=377s actual=406s ratio=1.08
+  close-replay-single.test.sh green promised=49s actual=51s ratio=1.04
+  rehearsal-failed-review.test.sh green promised=744s actual=926s ratio=1.24
 ```
 
 ## 2.6.0 — 2026-12-02
