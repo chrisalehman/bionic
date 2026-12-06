@@ -267,6 +267,20 @@ on the system bash no longer takes time that grows with the cube of the session 
 take about 1.4. The close's dry-run ask of the commit wall no longer leaves a file behind. A handoff before the plan
 has a Tasks section is written instead of refused.
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: flag at 6b1cf255 by T55, 2026-12-05T21:05:22Z (`critic-adversarial.md`)
+- structure review, whole: flag at 6b1cf255 by T55, 2026-12-05T21:05:25Z (`critic-structure.md`)
+- adversarial review, piece: flag at 22d96132 by T55-r2, 2026-12-06T02:36:04Z (`critic-adversarial-r2.md`)
+- structure review, piece: flag at 22d96132 by T55-r2, 2026-12-06T02:36:06Z (`critic-structure-r2.md`)
+- evidence review, whole: fail at 22d96132 by T54, 2026-12-06T02:55:56Z (`auditor-evidence.md`)
+- adversarial review, piece: flag at cc837672 by T55-r3, 2026-12-06T07:34:10Z (`critic-adversarial-r3.md`)
+- structure review, piece: flag at cc837672 by T55-r3, 2026-12-06T07:34:12Z (`critic-structure-r3.md`)
+- evidence review, piece: flag at 14d336c5 by T54-r2, 2026-12-06T07:46:01Z (`auditor-evidence-r2.md`)
+- evidence review, piece: pass at 9e01ea94 by T54-r3, 2026-12-06T10:24:24Z (`auditor-evidence-r3.md`)
+
 ### Known limits
 
 - No release check holds a start ceiling for 2.7.0 itself. The check that judges a release is the release base's
