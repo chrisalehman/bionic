@@ -1,11 +1,11 @@
 # The ceilings on the programs each timed command starts on a 100-row run, one `<command> <ceiling> <count at 2.6.0>` a line.
-# tests/flat.test.sh holds every command to its ceiling and refuses a ceiling above half its count unless the line ends
-# `# raise: starts-raise: <command> <ceiling>`; tests/lib/release-check.sh refuses a head holding such a line unless the
-# approved plan states `starts-raise: <command> <ceiling>`, and a ceiling above its count always.
-tick 483 602 # raise: starts-raise: tick 483
-card 622 833 # raise: starts-raise: card 622
-resume 661 782 # raise: starts-raise: resume 661
-sitrep 421 469 # raise: starts-raise: sitrep 421
-check 135 186 # raise: starts-raise: check 135
-stop 32 53 # raise: starts-raise: stop 32
-wall 141 159 # raise: starts-raise: wall 141
+# tests/flat.test.sh holds every command to its ceiling; a ceiling above half its count also names the release its raise
+# was ruled for, a tag as tests/lib/size.ceiling names one: tests/lib/release-check.sh takes the raise from that tag's own
+# file, or from the approved plan's `starts-raise: <command> <ceiling>` while it is untagged, and refuses one above its count.
+tick 483 602 v2.7.0
+card 622 833 v2.7.0
+resume 661 782 v2.7.0
+sitrep 421 469 v2.7.0
+check 135 186 v2.7.0
+stop 32 53 v2.7.0
+wall 141 159 v2.7.0
