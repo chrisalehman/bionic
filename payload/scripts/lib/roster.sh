@@ -201,8 +201,8 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   return 0
 }
 
-# live_ids_of_name: the ids under an open contract of a name `roster_open_names` answers open, counted distinct; an
-# id is discharged by an ack later than its row's occupancy stamp. Reads `$ROSTER_FILE` and `$ROSTER_VERSION`.
+# The ids under an open contract of a name `roster_open_names` answers open, counted distinct; an id is discharged
+# by an ack later than its row's occupancy stamp. Reads `$ROSTER_FILE` and `$ROSTER_VERSION`.
 live_ids_of_name() {  # <name> -> the agent ids currently under an open contract, one per line
   local f="$ROSTER_FILE" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}" ledger open nl='
 '
@@ -316,7 +316,7 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
   }
 '
 
-# roster_open_names: a name is closed when an ack of it is strictly later than its latest live row's occupancy stamp,
+# A name is closed when an ack of it is strictly later than its latest live row's occupancy stamp,
 # and by nothing else: not a MET marker, not an older ack, not an unreadable stamp on either side (stamps compare
 # lexically). Open names print in first-seen order, an unnamed row as `(unnamed)`; [session id] keeps that session's
 # rows and rows with none. An unreadable roster answers nothing; an unreadable ledger reads as no ack.
@@ -364,9 +364,6 @@ roster_mark_landed() {  # <roster> <name> <40-hex commit> <ISO-UTC> -> 0 · 1 ·
 }
 
 # The name's latest row copied with its run fields replaced, before the landing's mark, appended by one `printf`.
-#
-#   roster_mark_run <roster> <name> <run_log> run_<key>=<value>...
-#
 # A start names `run_pid=` and drops the old run fields. An end names none, adds its fields, and needs the row still
 # naming <run_log>, so it never overwrites a newer start. rc 1 no row or another run; rc 2 a key, word, name or log
 # refused.
@@ -430,6 +427,20 @@ roster_landed() {  # <roster> <name> -> commit<TAB>at; 1 when the current work c
     c != "" { seen[c] = 1 }
     index($0, "|extended=") || (index($0, "|status=intended|") && !index($0, "|amended=") && !index($0, "|held=") && !index($0, "|adopted_from=")) { m = "" }
     END { if (m == "") exit 1; print m }' "$f" 2>/dev/null
+}
+
+roster_turn_ends() {  # <roster> -> name TAB agent_id TAB at TAB state, each name ended since its last (re)start
+  local f="${1:-}"
+  { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || return 0
+  awk -F'|' "$_LINE_FIELDS_AWK"'
+    index($0, "roster-state/") == 1 { n = line_kv("name"); s = line_kv("restarted_at"); l = line_kv("launched_at")
+      if (l > s) s = l
+      if (s > go[n]) go[n] = s
+      next }
+    index($0, "turn-end/v1|") == 1 { n = line_kv("name"); if (!(n in at)) o[++k] = n
+      at[n] = line_kv("at"); e[n] = line_kv("agent_id") "\t" at[n] "\t" line_kv("state") }
+    END { for (i = 1; i <= k; i++) if (at[o[i]] > go[o[i]]) print o[i] "\t" e[o[i]] }' "$f" 2>/dev/null
+  return 0
 }
 
 # Every `roster-*.state` of a state directory, this session's and a dead one's included, asked for a row of the name,
