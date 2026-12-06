@@ -76,7 +76,7 @@ expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the ope
 # which notes each commit it runs at in $LL_SIG/<name>.runs.
 pa_shared_world() {  # <name> -> root
   local r t
-  r="$(ll_rworld)" || return 1
+  r="$(ll_world)" || return 1
   printf 'first\nsecond\nthird\nfourth\nlast\n' > "$r/shared.txt"
   git -C "$r" add shared.txt && git -C "$r" commit -qm "one file both rows change" || return 1
   for t in T1 T2; do git -C "$r/.worktrees/$t" reset -q --hard wave/x || return 1; done
@@ -112,9 +112,8 @@ RSM="$(pa_shared_world pa-mutant)"; HSM="$(ll_head "$RSM")"
 KSM1="$(ll_cand "$RSM" T1 "$HSM")"; ll_green "$RSM" T1 "$KSM1"
 KSM2="$(ll_cand "$RSM" T2 "$HSM")"; ll_green "$RSM" T2 "$KSM2" b.test.sh
 ll_pub "$RSM" T1
-export LL_MUTANT='s/_line_stands /: /'
-ll_pub "$RSM" T2
-unset LL_MUTANT
+printf '%s\n' '. "$1" || exit 99' '_line_stands() { return 0; }' 'line_publish "$2" "$3"' > "$WORLD_ROOT/pub-apart.sh"
+LL_OUT="$( cd "$RSM" && bash "$WORLD_ROOT/pub-apart.sh" "$LINE" "$(ll_plan "$RSM")" T2 2>&1 )"; LL_RC=$?
 expect_eq "(PA-m) MUTANT the files never compared: T2 publishes on its first verdict, carried (the case can fail)" \
   "0 green $KSM2" "$LL_RC $(ll_field "$(pa_verdict "$RSM" T2 "$(ll_head "$RSM")")" result) $(ll_field "$(pa_verdict "$RSM" T2 "$(ll_head "$RSM")")" carried)"
 
