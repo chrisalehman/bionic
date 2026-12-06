@@ -484,8 +484,7 @@ _line_on_head() {  # <entries> <accepted head> <lock> <row>... -> 0, or 3
   [ -n "$r" ] || return 0
   _line_lock_drop "$3"; printf 'REBUILD %s — its candidate is not built on the accepted head or the row before it\n' "$r"; return 3
 }
-# A green stands on a moved head while no path the head changed since <cbase> is one the candidate changes.
-_line_stands() {  # <root> <cbase> <head> <candidate> -> 0 apart · 1 a path shared (LINE_SHARED), or <cbase> not under <head>
+_line_stands() {  # <root> <cbase> <head> <candidate> -> 0 no path both changed since <cbase> · 1 one (LINE_SHARED), or <cbase> off <head>
   local h c
   LINE_SHARED=""
   git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null && h="$(git -C "$1" diff --no-renames --name-only "$2" "$3")" \
@@ -493,8 +492,7 @@ _line_stands() {  # <root> <cbase> <head> <candidate> -> 0 apart · 1 a path sha
   LINE_SHARED="$(awk 'NR == FNR { s[$0]; next } $0 != "" && ($0 in s) { print; exit }' <(printf '%s\n' "$h") <(printf '%s\n' "$c"))"
   [ -z "$LINE_SHARED" ]
 }
-# A row alone on a moved head is built on it, its greens carried; else its check proves it again.
-_line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0, LINE_CAND on <head> · 3 · 2
+_line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_CAND on <head>, greens carried · 3 · 2
   local com cand out cbase br lt c rc why=""
   IFS=$'\t' read -r _ _ com _ _ cand out _ _ cbase _ br _ <<< "$7"
   LINE_CAND="$cand"
@@ -517,7 +515,7 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0, LINE_
   fi
   _line_lock_drop "$4"; printf 'REBUILD %s — %s\n' "$6" "$why"; return 3
 }
-_line_carry_greens() {  # <plan> <rec> <row> <old candidate> <new candidate>: its last green or absent per suite, again at <new>
+_line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
   line_lines "$2" | awk -F'|' -v r="$3" -v k="$4" "$_LINE_FIELDS_AWK"'
     function d(x) { return x == "" ? "-" : x }
@@ -1025,8 +1023,7 @@ _line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <w
   _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}" _LINE_OVER="$WT_CHECK_OUT"
 }
 
-# <row> is the top of the drainer's batch (_LINE_BATCH), else alone: the branch moves once, to the top, and each row
-# of the batch is published at it, in line order.
+# <row> alone, or the top of the drainer's batch (_LINE_BATCH), each of whose rows is published at it in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent first="" rows r
   local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape over er
@@ -1046,7 +1043,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   er="$(printf '%s\n' "$ent" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
   IFS=$'\t' read -r _ name com present base cand out sui car cbase cat br tr <<< "$er"
   rows="$row"; [ -z "${_LINE_BATCH:-}" ] || rows="$(printf '%s\n' "$_LINE_BATCH" | cut -f1 | tr '\n' ' ')"
-  # 1. A batch first in line (never a stalled entry), on the accepted head; a row alone on the head (else 3).
+  # 1. On the head; a batch first in line (else 3).
   if [ -n "${_LINE_BATCH:-}" ]; then
     first="$(printf '%s\n' "$ent" | awk -F'\t' '$4 == "yes" && $7 != "stalled" { print $1; exit }')"
     _line_first_in_line "$first" "${rows%% *}" "$lk" || return $?
