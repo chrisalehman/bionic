@@ -308,12 +308,15 @@ owed_standing() {
 }
 
 _owed_covered() {
-  local n g a w
+  local n g a w u st
   case "$1" in approve:standing.*|approve:*[!A-Za-z0-9._-]*) return 1 ;; approve:?*) ;; *) return 1 ;; esac
   [ -f "$_OWED_P" ] && ! owed_never_covered "$1" >/dev/null && bionic_need log.sh log_append || return 1
-  while IFS=$'\t' read -r n g a w _; do
+  while IFS=$'\t' read -r n g a w u; do
     g="$(owed_scope_key "$g")" || continue
-    case "$1" in $g) RUN_LOG="$_OWED_F" log_append approval "key=${1#*:}" "by=$n" "said=$w" >/dev/null 2>&1; return ;; esac
+    case "$1" in $g) ;; *) continue ;; esac
+    case " $u" in *" ${1#*:}@"*) ;; *) RUN_LOG="$_OWED_F" log_append approval "key=${1#*:}" "by=$n" "said=$w" >/dev/null 2>&1 || return 1 ;; esac
+    st="$(_owed_last "$1")" && case "$st" in open*) _owed_act "$_OWED_F" - "$1" "$(_owed_round "$st")" "reply=$n" ;; esac
+    return 0
   done <<< "$(owed_standing "$_OWED_P")"
   return 1
 }

@@ -921,5 +921,13 @@ expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the st
   "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$LR_DIR/run.log")"
 expect_eq "CV-2 …and opens nothing, so no notice is due; the ask only prefixed by it and a standing ask are put, unsent" \
   "approve:deploy-db approve:standing.3 " "$(lr_reg owed_unsent approve: 2>/dev/null | tr '\n' ' ')"
+cv() { lr_reg owed_open approve:go t r; [ $# = 0 ] || { rm -f "$RLR"/.bionic/tmp/tick-digest*; poke "$RLR" tick; CV_ON="$(sed -n 's/.*owed: \([0-9]*\) on.*/\1/p' <<< "$OUT")"; }; }
+cv_n() { lr_owed | grep -cx approve:go; }
+CVL="$LR_DIR/run.log"; cv 1; CV1="$CV_ON"; CV="$(cv_n)"
+printf 'run/v1|ev=approval|key=standing.4|scope=approval:go|said=y|at=2026-10-04T14:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"
+cv; cv 1
+expect_eq "CV-3 AC-2.2 an ask put before its standing approval is closed by it, off the register and the tick" "1|1|0|1" \
+  "$CV|$(/usr/bin/grep -c 'approve:go|reply=standing.4' "$CVL")|$(cv_n)|$((CV1 - CV_ON))"
+expect_eq "CV-4 AC-2.3 …two rows on it write one use" 1 "$(/usr/bin/grep -c '|key=go|by=standing.4|' "$CVL")"
 
 finish
