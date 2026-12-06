@@ -654,7 +654,7 @@ watch_fails() {
 }
 # watch_told <root> <sid> <pid> <key> -> `told=<key>`, the restart woken for.
 watch_told() { watch_holds "${1:-}" "${2:-}" "${3:-}" || return 1; _WR_TOLD="${4:-}"; _watch_keep "$1" "$2" "$3"; }
-_watch_keep() {  # <root> <sid> <pid> [same] -> the watching record rewritten from the _WR_ fields
+_watch_keep() {  # <root> <sid> <pid> [same] -> the record rewritten from _WR_
   local f at
   f="$(watch_record_path "$1" "$2")" || return 1
   at="$(iso_now)"; [ -z "${4:-}" ] || at="$_WR_AT"
