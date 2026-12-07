@@ -472,7 +472,7 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief holds the return
+poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row, whose brief holds it
   local d r
   bionic_need present.sh present_at && present_at "$1" || return 0
   d="$(present_read -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
@@ -480,7 +480,7 @@ poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dis
   case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
   [ "$d" -le "$r" ]
 }
-# tick_returns -> per new return: a closed writer's row goes to pending in its tree; a live one is owed it while its tree
+# tick_returns -> per new return: a closed writer's row goes to pending, tree kept; a live one is owed it while its tree
 # is clean at the ready's commit (`tick_returned_owed`).
 tick_returns() {
   local ev r nm
