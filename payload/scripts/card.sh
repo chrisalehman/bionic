@@ -2200,6 +2200,7 @@ CF_CHECKED
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
+#   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <row> <from> <to>   after the hand acts
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2245,7 +2246,7 @@ _card_release_dec_of() {  # <key> -> the decision number the card gives it; 1 wh
 
 _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on stderr on a fact it does not know
   local l t x title=0
-  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_LATE=0
+  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_LATE=0; RL_RUL=""
   RL_HAND=(); RL_FN=0; RL_FNF=0; RL_FNA=0; RL_FNC=0; RL_FROWS=""; RL_FUNL=()
   RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=(); RL_UNRUN=(); RL_CENSUS=""
   RL_DKIND=(); RL_DKEY=(); RL_DPICK=(); RL_DSUBJ=(); RL_DLAB=(); RL_OLAB=(); RL_DPH=(); RL_OPH=()
@@ -2293,6 +2294,15 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
           [ -z "${CARD_CELLS[4]:-}" ] || x="answered by the whole run at ${CARD_CELLS[3]:0:8}, rc=${CARD_CELLS[2]:-?}"; t="$t ${CARD_CELLS[1]:-} — $x"; fi
         RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       overrun) RL_OVER="${RL_OVER:+$RL_OVER$'\n'}overrun: ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}/${CARD_CELLS[3]:-}, $([ "${CARD_CELLS[4]:--}" = - ] && printf 'no row' || printf 'row %s' "${CARD_CELLS[4]}")" ;;
+      rulings|fence|instruction|raise)
+        case "$t" in
+          rulings) x=s; [ "${CARD_CELLS[1]:-0}" != 1 ] || x=""; t="${CARD_CELLS[1]:-0} ruling$x of the run's own, ${CARD_CELLS[2]:-0} fence"
+            [ "${CARD_CELLS[2]:-0}" = 1 ] || t="${t}s" ;;
+          fence) t="fence ${CARD_CELLS[1]:-}: leaves ${CARD_CELLS[2]:-}" ;;
+          instruction) t="standing instruction ${CARD_CELLS[1]:-} has no home: \"${CARD_CELLS[2]:-}\"" ;;
+          *) t="cap raised: ${CARD_CELLS[2]:-} to ${CARD_CELLS[3]:-}, row ${CARD_CELLS[1]:-}" ;;
+        esac
+        RL_RUL="${RL_RUL:+$RL_RUL$'\n'}$t" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
       findings)
         RL_FN="${CARD_CELLS[1]:-0}"; RL_FNF="${CARD_CELLS[2]:-0}"; RL_FNA="${CARD_CELLS[3]:-0}"; RL_FNC="${CARD_CELLS[4]:-0}"
@@ -2385,11 +2395,12 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
     while IFS= read -r g; do [ -z "$g" ] || _card_hang 3 "$g"; done <<< "$lines"
   fi
   [ -z "$RL_PKEPT$RL_PROWS" ] || RL_PROWS="plan since its approval: ${RL_PROWS:-unchanged}"
-  if [ -n "$RL_SF$RL_HH$RL_TR$RL_PROWS" ] || [ "${#RL_HAND[@]}" -gt 0 ] || [ "$RL_LATE" -gt 0 ]; then
+  if [ -n "$RL_SF$RL_HH$RL_TR$RL_PROWS$RL_RUL" ] || [ "${#RL_HAND[@]}" -gt 0 ] || [ "$RL_LATE" -gt 0 ]; then
     printf '\n'
     [ -z "$RL_SF" ] || _card_hang 3 "$RL_SF"
     for ((i = 0; i < ${#RL_HAND[@]}; i++)); do _card_hang 3 "by hand: ${RL_HAND[$i]}"; done
     [ "$RL_LATE" -eq 0 ] || _card_hang 3 "late turn ends: $RL_LATE, each ran out of time and was left unjudged"
+    [ -z "$RL_RUL" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_RUL"
     [ -z "$RL_PROWS" ] || _card_hang 3 "$RL_PROWS"
     [ -z "$RL_HH" ] || _card_hang 3 "$RL_HH"
     [ -z "$RL_TR" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TR"
