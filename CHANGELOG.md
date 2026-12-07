@@ -68,8 +68,16 @@ person raised their limit (D44).
   own print of the fold's functions, which bash 3.2 and bash 5 print differently, so a state one shell wrote was
   rebuilt whole by the other (T87.md).
 - **The times.** Each is the middle of three on a 100-row copy of 5,851 lines, at a 1-minute load of 4.3 to 5.2. Each
-  steers and none gates.
-  <!-- WAITS: research-slower-than-270.md, for the comparison with 2.7.0 at the same load (T73.md §4) -->
+  steers and none gates, and all three goals are missed (T73.md §4). These times are not comparable with the figures
+  2.7.0's entry published: this release's speed tool times every command with its byte counting on, and 2.7.0's tool
+  did not, so each time above includes that counting, about 0.2 s on the release card and resume.
+  Timed against 2.7.0 with counting off on both sides, alternating in one window (`research-slower-than-270.md`): the
+  release card is level, 5.68 to 5.75 s against 5.74 to 5.78 s. The tick is slower by about 0.1 s, about 2 %
+  (4.34 to 4.35 s against 4.23 to 4.28 s). Resume is slower by 0.24 to 0.33 s, about 5 % (5.86 to 6.12 s against 5.62
+  to 5.81 s). The resume gap is traced to one place this release added: the kept state's scan reads the kept file one
+  line at a time in a shell loop (`_present_scan`, payload/scripts/lib/present.sh:203-211), and the tick takes the
+  same path. Both are carried: the scan with the flat-load work (D45), and timing with the counting off with the speed
+  tool's next change.
 - **The program starts.** By the speed tool's count on its own copy, against the one table in
   `payload/scripts/lib/ceilings.sh` (T73.md §5; T90.md §3 and §4):
 
