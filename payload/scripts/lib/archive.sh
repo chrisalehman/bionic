@@ -44,8 +44,7 @@ _archive_newest_plan() {
   return 0
 }
 
-# _archive_subject <plan|run-dir> -> _ARCHIVE_DIR the folder, and _ARCHIVE_FLAT the plan when it lies in plans/ itself;
-# 1 for neither a file nor a directory.
+# _archive_subject <plan|run-dir> -> _ARCHIVE_DIR the folder, and _ARCHIVE_FLAT the plan when it lies in plans/ itself; 1 for neither.
 _archive_subject() {
   local d="${1%/*}"
   _ARCHIVE_FLAT="" _ARCHIVE_DIR=""
