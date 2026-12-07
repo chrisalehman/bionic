@@ -1391,8 +1391,8 @@ _line_lands() {  # <the roster row>
   return 0
 }
 
-line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 queued · 1 · 2
-  local target="${1:-}" root="${2:-}" sid="${3:-}" drainer="${5:-}"
+line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 queued · 1 · 2
+  local target="${1:-}" root="${2:-}" sid="${3:-}" checker="${5:-}"
   local onto plan wt branch head acc c row roster roster0="" lsid launch now key name lands suites debt rec over
   [ -n "$sid" ] || { _wt_refuse "no-session path=${target:-<none>}"; return 2; }
   bionic_need run.sh plan_working_branch || { _wt_refuse "run-library-unloadable path=${_LINE_LIB_DIR}/run.sh"; return 2; }
@@ -1455,13 +1455,13 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
     _line_unwritable "$rec" "$branch" "say ready again"; return 2
   }
   bionic_need detach.sh detach_able && detach_able \
-    || { _wt_refuse "no-detach row=${row} — the line's drainer starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
-  # The drainer is looked for after the append, so one ending as it lands reads it on its last look or is gone.
+    || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
+  # The check is started after the append; one still live for the row reads the new commit at its next look.
   line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
     "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" ${over:+"bar=${over}"} >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
-  printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_drain_log "$rec")"
-  line_drain_ensure "$plan" "$rec" "$drainer" \
-    || printf 'drainer: none started; the watcher'"'"'s pass starts one while the entry is open\n'
+  printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_check_log "$rec" "$row")"
+  line_check_ensure "$plan" "$rec" "$row" "$checker" \
+    || printf 'check: none started; the watcher'"'"'s pass starts one while the entry is open\n'
   return 0
 }
 _line_drain_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <record> -> the drainers' log

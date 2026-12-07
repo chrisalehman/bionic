@@ -1,6 +1,6 @@
 #!/bin/bash
 # spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches a
-# parallel writer makes its tree. `usage` below states each verb; `drain <plan>` is the line's drainer, which ready
+# parallel writer makes its tree. `usage` below states each verb; `check <plan> <row>` is a row's check, which ready
 # and the watcher start detached.
 # A create prints one line, only for what it read back (HEAD, branch, the link's target), and on any failure removes
 # what it made. head= and base= are both full SHAs, so a reader sees they are equal without resolving anything; the
@@ -93,11 +93,11 @@ ready   the writer's landing, run from the row's own tree. Refuses a tree
         that is dirty, detached or not ahead, and a range that commits
         .bionic (GUARD, exit 1), before any landing tree is taken. Enters
         the row in the line with the suites its launch line names
-        (lands_on=), prints QUEUED and exits 0: the line's drainer, started
-        detached when none lives, builds the candidate, runs each suite
+        (lands_on=), prints QUEUED and exits 0: the row's check, started
+        detached when none lives for it, builds the candidate, runs each suite
         there through the gate and publishes when every one is green. Its
         words, LANDED and the acts owed, or RED with its log, CONFLICT and
-        the others, go to the line's drain log. --within is accepted and
+        the others, go to the row's check log. --within is accepted and
         bounds nothing: the call ends at once.
 USAGE
 }
@@ -414,7 +414,7 @@ cmd_land() {
 }
 
 # The writer's landing, run from the row's own tree: judges the tree once, enters the row in the line and makes sure
-# the drainer (this script, `drain <plan>`, detached) runs. Exit 0 `QUEUED <row> <commit>`; 1 `GUARD` or a suite over
+# its check (this script, `check <plan> <row>`, detached) runs. Exit 0 `QUEUED <row> <commit>`; 1 `GUARD` or a suite over
 # the bar; 2 a refusal.
 cmd_ready() {
   local within="" has_within=0 sid root tree self
@@ -434,7 +434,7 @@ cmd_ready() {
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "$tree" 2>/dev/null)" || root=""
   self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
-  WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "bash $(_wt_shquote "$self") drain" || exit $?
+  WORKTREE_CONTRACT_PROG="$PROG" line_ready "$tree" "$root" "$sid" "$within" "bash $(_wt_shquote "$self") check" || exit $?
   # A queued row moves the head a running whole run proves.
   bionic_need units.sh units_void \
     && units_void "$LINE_RUN_PLAN" "$(_wt_proofs_row "$_WT_ROOT" "$LINE_RUN_PLAN" "$_WT_ABS")" "$_WT_ROOT" \
