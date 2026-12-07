@@ -142,12 +142,13 @@ the plan was approved for, and the person raised their limit (D44).
   three of that day's returns were not the row's fault (orchestrator-notes 43). The new line landed real rows only in
   the walk (walk.md; T74.md). The walk ran the tool from the checkout at `e435bc5df` in nested sessions on scratch
   projects inside this repository's `.bionic` folder; the walker repaired its own scratch set-up in the ways T74.md
-  lists, and no case was rerun. On one project five rows said ready within six seconds and each was checked in its own
-  tree. The first landed while the four other checks still ran; the two rows that shared no file with it carried their
-  verdicts to the new base, and the row that shared a file with it was checked again on top of it before it landed. On a
-  second project a row whose own change failed its suite was returned on a second red and two other rows landed, though
-  no green check ran while the red one did. A planted red that failed at the head too was judged standing and its row
-  landed: the first older defect named under "It is not finished".
+  lists, so the landings on the first project ran a second time after the walker repaired its suite runner, and the fill
+  after a stand-down ran a third round in a new session. On one project five rows said ready within six seconds and each
+  was checked in its own tree. The first landed while the four other checks still ran; the two rows that shared no file
+  with it carried their verdicts to the new base, and the row that shared a file with it was checked again on top of it
+  before it landed. On a second project a row whose own change failed its suite was returned on a second red and two
+  other rows landed, though no green check ran while the red one did. A planted red that failed at the head too was
+  judged standing and its row landed: the first older defect named under "It is not finished".
 - **The stops.** By T73's reading the person had answered ten rounds after the plan's approval, on eight decisions
   (T73.md §7): how much the code may grow (D37, D39, which set 25,000 characters), the limit on writers and then on the
   load (D40, three rounds), the landing target (D41), the release check's quadratic fold (D42), whether the instruction

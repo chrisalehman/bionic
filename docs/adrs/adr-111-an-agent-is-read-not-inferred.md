@@ -89,11 +89,11 @@ An agent is read from the platform's events and its contract, never from how lon
 - **This run's own wakes are 2.7.0's.** The run was driven by the installed 2.7.0, so none of this governed its own
   wakes and stand-downs. The new behavior is proved by its suites (stop-orders, watch, watch-hook, watch-wake,
   doctor-patrol, session-poker-5, patrol-duties-gate) and by the walk (walk.md; T74.md), nested sessions on scratch
-  projects with no case rerun. In p-idle a writer ran one 25-minute step with a 15-minute note interval and a declared
-  45 minutes: for 22 min 13 s, 7 minutes past its interval, no pass woke the session and no hook ran. In p-land, a run
-  only its orchestrator could move woke once, at 12:23:35 local, with `STUCK` naming the owed regression and review, and
-  then drew nothing for 16 minutes. In p-fill a writer that said ready was ordered stood down at its turn's end three
-  times.
+  projects whose set-up the walker repaired as T74.md lists; the fill after a stand-down ran a third round in a new
+  session. In p-idle a writer ran one 25-minute step with a 15-minute note interval and a declared 45 minutes: for 22
+  min 13 s, 7 minutes past its interval, no pass woke the session and no hook ran. In p-land, a run only its
+  orchestrator could move woke once, at 12:23:35 local, with `STUCK` naming the owed regression and review, and then
+  drew nothing for 16 minutes. In p-fill a writer that said ready was ordered stood down at its turn's end three times.
 - **The stop guard, the stop check and `adopt` keep their own reads**, which D3 did not rule.
 
 ## Alternatives rejected

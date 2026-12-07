@@ -102,12 +102,12 @@ A landing waits only on its own check.
   landings went through 2.7.0's batched line (T73.md §8). The new line is proved by its suites (landing-line-1, -2 and
   -3, gate, session-poker-5, door-landing) and by the walk (walk.md; T74.md), which ran the tool from the checkout at
   `e435bc5df` in nested sessions on scratch projects inside this repository's `.bionic` folder, with its scratch set-up
-  repaired by the walker as T74.md lists and no case rerun. On p-land five rows said ready within six seconds and each
-  was checked in its own tree; T1 landed while the four other checks ran, T5 and T2 carried their verdicts onto the new
-  base, and T3, which shares `list.txt` with T1, was checked again on top of T1 before it landed. On p-red a row whose
-  own change failed its suite was returned on a second red (`ev=returned row=T3 why=red`) and two other rows landed; no
-  green check overlapped the red one, so a red check running beside landings was seen only in p-land's T4, which was
-  judged standing (below).
+  repaired by the walker as T74.md lists, so p-land's landings ran a second time after the walker repaired its suite
+  runner. On p-land five rows said ready within six seconds and each was checked in its own tree; T1 landed while the
+  four other checks ran, T5 and T2 carried their verdicts onto the new base, and T3, which shares `list.txt` with T1,
+  was checked again on top of T1 before it landed. On p-red a row whose own change failed its suite was returned on a
+  second red (`ev=returned row=T3 why=red`) and two other rows landed; no green check overlapped the red one, so a red
+  check running beside landings was seen only in p-land's T4, which was judged standing (below).
 - **A dead suite stalls its row; one narrower case remains.** A suite that dies before printing its tally reads `none`
   twice and stalls its own row (T91, case dd1). The tally test matches any tally-shaped line in the log, so a suite that
   prints another suite's tally and then dies reads red and can be judged standing (`critic-adversarial-2.md`, finding 8;
