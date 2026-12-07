@@ -326,7 +326,7 @@ C9="$(printf 'c%.0s' {1..40})"; A9="$H"; X9="$(printf 'e%.0s' {1..40})"
 VO="$(vl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:01:00Z\n' "$1" "$2"; }; vd() { vl verdict "row=$1|commit=$C9|suite=$2|result=$3|log=l${4:+|$4}"; }
   vl ready "row=T1|commit=$X9|debt=g|name=n"; vd T1 a green admitted=-; vd T2 b green admitted=5; vd regression c green 'admitted=-|kind=regression'
   vd T3 d green; for s in e:red e:green f:green f:red g:red g:green g:red h:green h:red; do vd T1 "${s%:*}" "${s#*:}" admitted=1; done
-  vd T1 h green 'admitted=1|promised=7|actual=8'; vl returned "row=T1|commit=$X9|why=red|log=line/T1.check.log"; vl ready "row=T1|commit=$X9|debt=g|name=n"
+  vd T1 h green 'admitted=1|promised=p|actual=q'; vl returned "row=T1|commit=$X9|why=red|log=line/T1.check.log"; vl ready "row=T1|commit=$X9|debt=g|name=n"
   vl ready "row=T5|commit=$A9|name=a"; vl returned "row=T5|commit=$A9|why=red|log=line/T5.check.log"; vl ready "row=T6|commit=$A9|name=b"
   vl published "row=T6|commit=$A9|kind=queue|numbers=$N9"; vl verdict "row=T7|commit=$X9|suite=x.test.sh|result=red|log=w|whole=$X9")"
 cat > "$SANDBOX/vo.sh" <<'VOS'
@@ -353,7 +353,7 @@ expect_eq "V4 a closed entry prints RETURNED with its why and log, or LANDED wit
 expect_eq "V5 a head the line named as a landing's numbers commit is not counted as a git merge; another head is" ";row=T1" "$V6"
 expect_eq "V6 a whole run's red backs its floor at the commit it names" "$X9 T7" "$V7"
 expect_eq "V7 a green carried to a rebuilt candidate keeps its log, admission, promise and actual" \
-  "a green l - - -;e green l 1 - -;h green l 1 7 8" "$V8"
+  "a green l - - -;e green l 1 - -;h green l 1 p q" "$V8"
 expect_match "V1-1 …where the fold keeps no admitted, the unadmitted green proves" "abcdeh|*" "$(vp 's/split("admitted /split("/' adm)"
 expect_match "V2-1 …where the fold keeps no place, no verdict of the second is read" "|| rc=1|*" "$(vp 's/ as(X, "o", ag("count|of=verdict", "n"))//' ord)"
 expect_match "V5-1 …where the fold keeps no numbers commit, the line's own head is counted" "*|row=T1;row=T1|*" \

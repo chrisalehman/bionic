@@ -54,7 +54,7 @@ _PRESENT_ANSWER_AWK='
   E == "candidate" { am(X = "cand|commit=" C); as(X, "base", lv("base")) }
   E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result")) "|row=" R); ac(X, "at tree log"); as(X, "n", ag(X, "n") + 1)
     ct("count|of=verdict"); as(X, "o", ag("count|of=verdict", "n"))
-    for (i = split("admitted kind whole", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
+    for (i = split("admitted kind whole promised actual", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
     if (Z) { rb(K)
       as(K, "runs", ag(K, "runs") + 1); if (lv("result") != "absent" && (W = lv("width")) ~ /^[0-9]+$/) as(K, "width", W) } }

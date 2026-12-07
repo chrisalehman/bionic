@@ -479,14 +479,11 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  line_answers "$2" -v r="$3" -v k="$4" "$_TIME_ISO_AWK"'
+  line_answers "$2" -v r="$3" -v k="$4" '
     function nd(x) { return x == "" ? "-" : x }
-    $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k && (o = line_kv("o") + 0) > vo[s = line_kv("suite")] { if (!(s in e)) q[++n] = s
-      vo[s] = o; v[s] = line_kv("result") "\t" nd(line_kv("log")) "\t" nd(line_kv("admitted")); e[s] = iso2epoch(line_kv("at")) }
-    $1 == "row" && line_kv("row") == r { w = line_kv("ran") "," line_kv("vr") }
-    END { m = split(w, x, ","); for (i = 1; i <= n; i++) if (v[s = q[i]] ~ /^(green|absent)\t/) { p = "-\t-"
-        for (j = 1; j <= m; j++) if (split(x[j], f, ":") > 2 && f[1] == s && substr(f[2], index(f[2], "-") + 1) == e[s]) p = nd(f[4]) "\t" nd(f[5])
-        print s "\t" v[s] "\t" p } }' 2>/dev/null \
+    $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k && (o = line_kv("o") + 0) > vo[s = line_kv("suite")] { if (!(s in v)) q[++n] = s
+      vo[s] = o; v[s] = line_kv("result") "\t" nd(line_kv("log")) "\t" nd(line_kv("admitted")) "\t" nd(line_kv("promised")) "\t" nd(line_kv("actual")) }
+    END { for (i = 1; i <= n; i++) if (v[s = q[i]] ~ /^(green|absent)\t/) print s "\t" v[s] }' 2>/dev/null \
   | while IFS=$'\t' read -r s v l a p t; do
       LINE_CARRIED="$4" LINE_WIDTH=- LINE_ASKED="" LINE_REUSED="" LINE_PROBE="" \
         _line_verdict_put "$1" "$3" "$5" "$s" "$v" "$l" "$a" "$p" "$t" >/dev/null || exit 1
