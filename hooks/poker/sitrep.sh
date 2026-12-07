@@ -1994,7 +1994,7 @@ sitrep_tick_line() {
     return 1
   }
   # THE PUT: one round, by orchestrator, with its title, the rows it holds (a sealed plan cannot gain an approval
-  # read, so the put names them), its wait line and grant, then an ask on the register; prints both.
+  # read, so the put names them), its wait line and grant, then an ask on the register; prints round and wait.
   # REFUSED (1), nothing written: no D<n>, a title not one line, a row the plan lacks, a bad grant.
   decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>] [<grant>]
     local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" g="${6:-}" wait r ids=" " h rows live none="" cmd
@@ -2059,7 +2059,7 @@ sitrep_tick_line() {
   }
 
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
-  # titled as the newest put, the register settled (`decide:D<n>`), a double quote written as a single one. The reply
+  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
   # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
   # `own`, the orchestrator's, writes its shape's ruling line, which no push reads, and grants nothing. A typed reply
   # whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this ruling.
