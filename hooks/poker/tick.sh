@@ -165,7 +165,7 @@ sched_owed() {
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn`, a refusal on record) lines, said once by every arm that decides; the step holds
 # stay in `SCHED_HOLDS` for the no-FILL line. Called under `tick_plan_memoised`.
 # Set in hooks/session-poker.sh, before any part loads: SCHED_HOLDS.
-tick_plan_report() {  # -> says the HELD and LEDGER lines; sets SCHED_HOLDS
+tick_plan_report() {
   local step hold finding kind rest val
   SCHED_HOLDS=""
   [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ] || return 0
@@ -472,9 +472,7 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# poker_return_new <plan> <row> <return at> -> 0 unless the answers hold a dispatch of the row later than the return,
-# whose brief then carries it; a time that cannot be read leaves it new.
-poker_return_new() {
+poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief holds the return
   local d r
   bionic_need present.sh present_at && present_at "$1" || return 0
   d="$(present_read -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
@@ -482,8 +480,8 @@ poker_return_new() {
   case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
   [ "$d" -le "$r" ]
 }
-# tick_returns -> each held return newer than its row's dispatch: a closed writer's row goes to pending in its tree
-# (`units_row_back`); a live writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unread.
+# tick_returns -> per new return: a closed writer's row goes to pending in its tree; a live one is owed it while its tree
+# stands clean at the ready's commit (`tick_returned_owed`).
 tick_returns() {
   local ev r nm
   bionic_need units.sh units_row_back || TICK_RETURNS=""
