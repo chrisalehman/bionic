@@ -625,6 +625,16 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
   return 1
 }
 
+tick_unmet_ends() {  # -> UNMET owed for each unacked name whose newest turn end is unmet, its fact that end's at
+  local n at st
+  while IFS=$'\t' read -r n _ at st; do
+    n="$(clean "$n")"
+    case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*)
+      tick_owe UNMET "$n" "stopped without its deliverable: SendMessage it the gap, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
+    esac
+  done < <(roster_turn_ends "$ROSTER_FILE")
+}
+
 # ---------------------------------------------------------------- the decision line
 #
 # The tick's last line. `decision=` is the ranked maximum DISARM > NOTIFY > FILL > QUIET; the trailing fields print
@@ -949,6 +959,7 @@ tick_watch_facts() {  # <file>
             $2 ~ /^(STANDDOWN|held|GONE|GONE\?|DUPLICATE-SESSION|DUPLICATE-START|HELD|LEDGER|LAUNCHED|NOT-RECORDED|RANGE|NOTIFY|SPLIT|WIDTH)$/ { print $2, $3, $4 }
             $2 == "RETURNED" { print $2, $3, $4, $5 }
             $2 == "NOT-LANDED" { print }
+            $2 == "UNMET" { print $2, $3, $9 }
             $2 == "WAITING" { print $2, $3, $7 }
             # A planned whole run due is news: its row and its head are in the line.
             $2 == "DUE" { print $2, $3, $5 }
@@ -1215,6 +1226,7 @@ EOF
     done <<EOF
 $VERDICT_OUT
 EOF
+    tick_unmet_ends
 
     # The gate requests, read above every arm once the open rows are known. A symlinked gate file is refused with a note
     # and raises nothing, and closes no ask.

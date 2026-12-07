@@ -446,6 +446,8 @@ WATCH_INTERVAL_MAX=1200
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 WATCH_PASS_MIN=900
+# hooks.json gives stop.sh, beside a stop's poke, this many seconds to write its turn end.
+WATCH_POKE_WAIT=10
 WATCH_FAILS_WAKE=3
 WATCH_WITNESS_LIMIT=600
 
@@ -488,7 +490,7 @@ watch_wake_line() {
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
       if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
@@ -602,6 +604,10 @@ _watch_holder() {  # <root> <sid> -> `<pid> <start>` while a live watcher holds 
   s="$(watch_state "$1" "$2")" && case "$s" in watching\ *) printf '%s\n' "${s#watching }" ;; *) false ;; esac
 }
 
+watch_poke() {  # <root> <sid> -> SIGUSR1 to the live watcher, its start matched again
+  local h
+  h="$(_watch_holder "${1:-}" "${2:-}")" && alive_run "${h%% *}" "${h#* }" && kill -USR1 "${h%% *}" 2>/dev/null
+}
 # watch_holds <root> <sid> <pid> -> rc 0 while the record says <pid> is watching.
 watch_holds() {
   local f

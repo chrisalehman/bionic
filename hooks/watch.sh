@@ -67,7 +67,17 @@ engaged_session "$W_ROOT" "$W_SID" || [ -f "$W_ROOT/$(close_account "$W_SID")" ]
 
 W_BORN="$(date +%s)"
 [ "$W_EV" != Stop ] || watch_turn_end "$W_ROOT" "$W_SID" "$W_BORN"
-watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null || exit 0
+# A poke ends the rest, or makes the next one none, as the pass under way may have read the roster before the end.
+W_SLEEP=""; W_POKED=""
+trap 'W_POKED=1; W_HIT=1; [ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null' USR1
+# An agent's stop waits until stop.sh, run beside it, has put its turn end on the roster, or its time is out.
+if [ "$W_EV" = SubagentStop ]; then
+  W_AID="$(printf '%s' "$BIONIC_INPUT" | jq -r '.agent_id // empty' 2>/dev/null)"; W_P="$(epoch_iso $(( W_BORN - WATCH_POKE_WAIT )))"
+  until [ -z "$W_AID" ] || [ $(( $(date +%s) - W_BORN )) -ge "$WATCH_POKE_WAIT" ] || roster_turn_ends "$(roster_path "$W_ROOT" "$W_SID")" \
+    | awk -F'\t' -v a="$W_AID" -v s="$W_P" '$2 == a && $3 >= s { f = 1 } END { exit !f }'; do sleep 1; done
+fi
+watch_claim "$W_ROOT" "$W_SID" "$$" >/dev/null
+case "$?$W_EV" in 0*) ;; 1SubagentStop) watch_poke "$W_ROOT" "$W_SID"; exit 0 ;; *) exit 0 ;; esac
 
 if [ -f "$_bl_dir/watch-witness.sh" ]; then
   nohup bash "$_bl_dir/watch-witness.sh" "$BIONIC_LIB" "$W_ROOT" "$W_SID" "$$" "$W_BORN" </dev/null >/dev/null 2>&1 &
@@ -77,7 +87,7 @@ W_FLOOR=$!
 W_SPAN="${BIONIC_WATCH_DEADLINE:-$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN ))}"
 case "$W_SPAN" in ''|*[!0-9]*) W_SPAN=$(( WATCH_LIFE_MAX - WATCH_LIFE_MARGIN )) ;; esac
 W_CLI="$(alive_holder "$W_SID" 2>/dev/null)" || W_CLI=""
-W_SLEEP=""; W_WAIT=""; W_PASS=""
+W_WAIT=""; W_PASS=""
 W_PR="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-pr.XXXXXX" 2>/dev/null)" || W_PR=""
 W_LOOK="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-look.XXXXXX" 2>/dev/null)" || W_LOOK=""
 W_PO="$(mktemp "${TMPDIR:-/tmp}/bionic-watch-out.XXXXXX" 2>/dev/null)" || W_PO=/dev/null
@@ -89,8 +99,12 @@ trap '[ -z "$W_SLEEP" ] || kill "$W_SLEEP" 2>/dev/null
   watch_rest "$W_ROOT" "$W_SID" "$$" killed >/dev/null 2>&1; exit 143' TERM INT HUP
 
 w_rest() { watch_rest "$W_ROOT" "$W_SID" "$$" "$1" >/dev/null 2>&1; exit 0; }
+w_wait() {  # <pid> -> W_GOT, its exit, waited on through any poke
+  W_GOT=""
+  while [ -z "$W_GOT" ]; do W_HIT=""; wait "$1" 2>/dev/null; W_GOT=$?; [ -z "$W_HIT" ] || [ "$W_GOT" -le 128 ] || W_GOT=""; done
+}
 w_wake() {  # <line> [why]
-  wait "$W_FLOOR" 2>/dev/null
+  w_wait "$W_FLOOR"
   watch_holds "$W_ROOT" "$W_SID" "$$" || exit 0
   watch_rest "$W_ROOT" "$W_SID" "$$" "${2:-woke}" >/dev/null 2>&1
   printf '%s\n' "$1" >&2
@@ -135,10 +149,10 @@ while :; do
   case "$W_IV" in ''|*[!0-9]*) W_IV="$WATCH_INTERVAL_DEFAULT" ;; esac
   W_LIM=$(( W_IV * 3 )); [ "$W_LIM" -ge "$WATCH_PASS_MIN" ] || W_LIM="$WATCH_PASS_MIN"
   case "${BIONIC_WATCH_PASS_LIMIT:-}" in ''|*[!0-9]*) ;; *) W_LIM="$BIONIC_WATCH_PASS_LIMIT" ;; esac
-  W_T0=$SECONDS
+  W_T0=$SECONDS; W_POKED=""
   detect_bounded "$W_LIM" env BIONIC_WATCH_KEYS=1 BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch \
     >| "$W_PO" 2>| "$W_PE" &
-  W_PASS=$!; wait "$W_PASS"; W_RC=$?; W_PASS=""
+  W_PASS=$!; w_wait "$W_PASS"; W_RC=$W_GOT; W_PASS=""
   W_TOOK=$(( SECONDS - W_T0 ))
   watch_pass "$W_ROOT" "$W_SID" "$$" "$(date +%s)" "$W_TOOK" "$W_IV" >/dev/null 2>&1
   W_LINE="$(cat "$W_PO")"
@@ -179,6 +193,7 @@ while :; do
   W_REST="$W_IV"; [ "$W_RC" = 124 ] || [ "$W_TOOK" -le "$W_REST" ] || W_REST="$W_TOOK"
   sleep "$W_REST" &
   W_SLEEP=$!
+  [ -z "$W_POKED" ] || kill "$W_SLEEP" 2>/dev/null
   wait "$W_SLEEP" 2>/dev/null
   W_SLEEP=""
 done
