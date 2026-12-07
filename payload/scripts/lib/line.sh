@@ -289,8 +289,7 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# Every landing reader of the log reads through `line_lines`: the landing lines lib/present.sh keeps, read once a
-# shell. A link reads as absent.
+# The log as lib/present.sh keeps it, read once a shell: its landing lines or answers. A link reads as absent.
 line_lines() {  # <run log> -> its landing lines; rc 0 when it does not stand, 2 unread
   line_held "$1" || return 0
   # Counted, so the ceiling on a command's reads of the log holds.
@@ -304,41 +303,27 @@ line_lines_keep() {
 line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]
 }
+line_answers() {  # <run log> [awk options] <program> -> it over the answers
+  line_held "$1" && bionic_need present.sh present_read || return 0
+  present_log "$1"; present_read "${@:2}"
+}
 
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
-  line_held "$1" || return 0
-  line_lines "$1" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    { ev = line_ev() }
-    ev == "" { next }
-    {
-      row = line_kv("row")
-      if (ev == "ready") {
-        e = cur[row]
-        if (e == "" || !open[e]) { e = ++n; cur[row] = e; open[e] = 1; rowof[e] = row; cand[e] = "" }
-        stl[e] = 0
-        name[e] = line_kv("name"); com[e] = line_kv("commit"); car[e] = line_kv("carrier"); sui[e] = line_kv("suites")
-        if (car[e] == "") car[e] = (line_kv("sid") != "" ? "-" : "none")
-        debt[e] = line_kv("debt"); br[e] = line_kv("branch"); tr[e] = line_kv("tree")
-      } else if (ev == "candidate") {
-        e = cur[row]; if (e == "" || !open[e]) next
-        cand[e] = line_kv("commit"); cbase[e] = line_kv("base"); cat[e] = line_kv("at"); stl[e] = 0
-      } else if (ev == "verdict") {
-        e = cur[row]; if (e == "" || !open[e]) next
-        v[e, line_kv("commit"), line_kv("suite")] = line_kv("result")
-      } else if (ev == "stalled") {
-        e = cur[row]; if (e != "" && open[e]) stl[e] = 1
-      } else if (ev == "published" || ev == "returned") {
-        e = cur[row]; if (e != "" && open[e]) open[e] = 0
-      } else if (ev == "standing") {
-        stand[line_kv("head"), line_kv("suite")] = 1
-      }
+  line_answers "$1" '
+    $1 == "row" && (a = line_kv("open")) != "" {
+      op[++n] = a; rowof[n] = line_kv("row"); name[n] = line_kv("name"); com[n] = line_kv("commit"); car[n] = line_kv("carrier")
+      if (car[n] == "") car[n] = (line_kv("sid") != "" ? "-" : "none")
+      sui[n] = line_kv("suites"); debt[n] = line_kv("debt"); br[n] = line_kv("branch"); tr[n] = line_kv("tree"); stl[n] = line_kv("stalled") != ""
+      cand[n] = line_kv("cand"); if (cand[n] != "") { cbase[n] = line_kv("cbase"); cat[n] = line_kv("cat") }
     }
+    $1 == "seen" { v[line_kv("row"), line_kv("commit"), line_kv("suite")] = line_kv("result") }
+    $1 == "standing" { stand[line_kv("head"), line_kv("suite")] = 1 }
     END {
-      for (e = 1; e <= n; e++) {
-        if (!open[e]) continue
-        c = cand[e]
+      for (i = 1; i <= n; i++) { for (j = i; j > 1 && op[q[j - 1]] > op[i]; j--) q[j] = q[j - 1]; q[j] = i }
+      for (i = 1; i <= n; i++) {
+        e = q[i]; c = cand[e]
         if (stl[e]) out = "stalled"
         else if (c == "") out = "waiting"
         else {
@@ -347,7 +332,7 @@ _line_fold() {
           if (s != "none" && s != "") {
             m = split(s, names, ",")
             for (j = 1; j <= m; j++) {
-              r = v[e, c, names[j]]
+              r = v[rowof[e], c, names[j]]
               if (r == "green" || r == "absent") { grn[e]++; continue }
               if (r == "red") {
                 if (names[j] == debt[e]) dec = 1
@@ -1438,12 +1423,10 @@ _line_start() {
   detach_start "$2" /bin/bash -c "exec $3"
 }
 _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an open entry's latest ready, `-` for each lacking
-  line_lines "$1" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    function dash(x) { return x == "" ? "-" : x }
-    { ev = line_ev(); r = line_kv("row") } ev == "" || r == "" { next }
-    ev == "ready" { if (!(r in s)) o[++n] = r; s[r] = line_kv("sid"); d[r] = line_kv("debt"); u[r] = line_kv("until"); b[r] = line_kv("bar") }
-    ev == "published" || ev == "returned" { s[r] = ""; d[r] = ""; u[r] = ""; b[r] = "" }
-    END { for (i = 1; i <= n; i++) { r = o[i]; printf "%s\t%s\t%s\t%s\t%s\n", r, dash(s[r]), dash(d[r]), dash(u[r]), dash(b[r]) } }' 2>/dev/null
+  line_answers "$1" '
+    function dash(x) { return x == "" || o == "" ? "-" : x }
+    $1 == "row" && (r = line_kv("row")) != "" { o = line_kv("open")
+      printf "%s\t%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")), dash(line_kv("bar")) }' 2>/dev/null
 }
 _line_take() {
   _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" "$2" && printf '%s\n' "$LINE_ME" > "$1/holder"
@@ -1700,7 +1683,7 @@ _line_red() {
   printf 'RED %s %s %s\n' "$2" "$3" "$4"; _line_run "tail -n 40 $(_wt_shquote "$4")"
 }
 # The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
-# named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
+# named. A suite already red is judged from its log; one asked twice with no verdict stalls it.
 _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> <debt> <tree> <again> -> 3 again, 5 red
   local plan="$1" rec="$2" root="$3" row="$4" cand="$5" cbase="$6" s c rr rl ra
   _LINE_REPASS=""
@@ -2192,17 +2175,20 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
   esac
 }
 
-# The entry left the fold while carried: LANDED and its close when published (a git merge too), else its last line.
+# The entry left the fold while carried: LANDED when a landing is its last close (a git merge too), else RETURNED, why
+# and log.
 _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   local last
-  last="$(line_lines "$1" | awk -F'|' -v r="$2" "$_LINE_FIELDS_AWK"'
-    { e = line_ev() } line_kv("row") == r && (e == "published" || e == "returned") { l = $0 } END { print l }' 2>/dev/null)"
-  case "$(line_value "$last" ev)" in
-    published)
-      last="$(line_value "$last" commit)"
+  last="$(line_answers "$1" -v r="$2" '
+    function d(x) { return x == "" ? "-" : x }
+    line_kv("row") != r { next } $1 == "row" { c = line_kv("closed"); w = line_kv("close") == "returned" ? d(line_kv("why")) " " d(line_kv("log")) : "" }
+    $1 == "landed" { l = line_kv("commit"); a = line_kv("at") } END { print (l != "" && a >= c ? "published " l : w != "" ? "returned " w : "") }' 2>/dev/null)"
+  case "$last" in
+    published\ *)
+      last="${last#* }"
       printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
   esac
-  printf '%s\n' "${last:-RETURNED ${2}}"; return 1
+  printf 'RETURNED %s%s\n' "$2" "${last#returned}"; return 1
 }
 
 # A green proves only when the gate admitted its run (admitted= an epoch), or it is a whole run's (kind=regression) or
@@ -2220,21 +2206,15 @@ _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [resu
     END { if (!ok) exit 1; print o }' 2>/dev/null
 }
 
-# The logs of `none` verdicts since the entry was last published, returned or stalled: not since its latest `ready`,
-# which a bounded ready writes each call, so it would never stall.
+# The `none` logs since the entry's last stall or close, not its last `ready`: a bounded ready writes one each call.
 _line_none_logs() {  # <rec> <row> <candidate> <suite>
-  line_lines "$1" | awk -F'|' -v r="$2" -v c="$3" -v s="$4" "$_LINE_FIELDS_AWK"'
-    { e = line_ev() } line_kv("row") != r { next }
-    e == "stalled" || e == "published" || e == "returned" { n = 0 }
-    e == "verdict" && line_kv("commit") == c && line_kv("suite") == s && line_kv("result") == "none" { l[++n] = line_kv("log") }
-    END { for (i = 1; i <= n; i++) print l[i] }' 2>/dev/null
+  _line_seen "$@" '{ n = split(line_kv("nones"), l, ","); for (i = 1; i <= n; i++) print l[i] }'
 }
 _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log since the entry opened
-  line_lines "$1" | awk -F'|' -v r="$2" -v c="$3" -v s="$4" "$_LINE_FIELDS_AWK"'
-    { e = line_ev() } line_kv("row") != r { next }
-    e == "published" || e == "returned" { l = "" }
-    e == "verdict" && line_kv("commit") == c && line_kv("suite") == s { l = (line_kv("result") == "red" ? line_kv("log") : "") }
-    END { if (l != "") print l }' 2>/dev/null
+  _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
+}
+_line_seen() {  # <rec> <row> <candidate> <suite> <program>
+  line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (every failing line fails at the accepted head too), row,
@@ -2382,12 +2362,13 @@ _line_new_fails() {  # <candidate's log> <head's log> -> how many failing lines 
 
 # The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
-  line_lines "$1" | awk -F'|' -v r="$2" -v c="$3" "$_LINE_FIELDS_AWK"'
-    { e = line_ev() } line_kv("row") != r { next }
-    e == "published" || e == "returned" { d = "" }
-    e == "ready" { d = line_kv("debt") }
-    e == "verdict" && line_kv("commit") == c { v[line_kv("suite")] = line_kv("result") }
-    END { if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
+  line_answers "$1" -v r="$2" -v c="$3" '
+    line_kv("row") != r || $1 != "row" && line_kv("commit") != c { next }
+    $1 == "row" && line_kv("open") != "" { d = line_kv("debt") }
+    $1 == "verdict" && (s = line_kv("suite")) && line_kv("at") >= t[s] { t[s] = line_kv("at"); v[s] = line_kv("result") }
+    $1 == "seen" { w[line_kv("suite")] = line_kv("result") }
+    END { for (s in w) v[s] = w[s]
+          if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
           exit 1 }' 2>/dev/null
 }
 # One `debt:` line: row, branch, head, suite, LINE_DEBT_TOKEN, instant. Sets LINE_DEBT_ID and LINE_DEBT_SUITE (empty
