@@ -1314,7 +1314,7 @@ _card_review_field() {  # <label> <value as written, or empty> <the level's defa
   local v="$2"
   [ -n "$v" ] || v="$3"
   if [ -z "$v" ]; then _card_cfg_row 4 "$1" unknown 16
-  elif [ "$v" = "$3" ]; then _card_cfg_row 4 "$1" "$v  (from rigor)" 16
+  elif [ "$v" = "$3" ]; then _card_cfg_row 4 "$1" "$v  (${4:-from rigor})" 16
   else _card_cfg_row 4 "$1" "$v  (set)" 16
   fi
 }
@@ -1350,6 +1350,8 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
   _card_review_field fix-policy "$(plan_frontmatter_get "$CARD_CFG" fix-policy)" \
     "$([ -n "$lvl" ] && printf '%s' "$FIX_POLICY_DEFAULT")"
   _card_review_field fix-cap "$(plan_frontmatter_get "$CARD_CFG" fix-cap)" "$(fix_cap_default "$lvl" 2>/dev/null)"
+  v="$(plan_frontmatter_get "$CARD_CFG" fix-cap-raiser)"; [ "$v" = person ] || v=orchestrator
+  _card_review_field fix-cap-raiser "$v" orchestrator "default"
   rec="$(plan_frontmatter_get "$CARD_CFG" scale-recommendation)"
   _card_cfg_row 4 scale "${scale:-unknown} — ${rec:-(no recommendation recorded)}" 16
   _card_cfg_row 4 name "$(_card_stem "$CARD_CFG")" 16

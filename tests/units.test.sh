@@ -701,7 +701,7 @@ DB_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 db_cap() {  # <poker> -> green when a counted row past fix-cap: 1 is refused naming the count and its exit
   local r p
   r="$(db_repo cap)"
-  p="$(db_plan "$r" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")")"
+  p="$(db_plan "$r" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")" 'fix-cap-raiser: person')"
   db_poke "$1" "$r" T6 lib/c2.sh "$DB_CARRIED/critic.md#2"
   case "$DB_RC|$DB_OUT" in
     "1|"*"task-add refused — rows born of a review or of the orchestrator's own call: 1 of cap 1 are counted (0 exempt under fix-policy: S1,S2-on); T6 stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=2 at the card."*) echo green ;;
@@ -781,7 +781,7 @@ expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own 
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_eq "OWN-1c …and the one counter counts it against fix-cap:" "T6	own	counted" "$(db_lib units_born_counted "$OW_P")"
 OW_R="$(db_repo own-cap)"
-OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")")"
+OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-2 one past fix-cap: 1 is refused (exit 1), naming the count and the person's words that raise it" "1|yes|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "born: own is past fix-cap: 1 of cap 1 rows are counted")|$(own_has "$DB_OUT" "set fix-cap=2 at the card")"
@@ -796,7 +796,7 @@ OW_R="$(db_repo own-late)"; OW_P="$(db_plan "$OW_R" 2 "" 'approval|key=release|b
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-4 after the release approval the row is the person's: refused (exit 1)" "1|yes|" \
   "$DB_RC|$(own_has "$DB_OUT" "born: own comes after the release approval")|$(own_ev "$OW_R" T6)"
-OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)")"
+OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row then meets (exit 1)" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "1 of cap 1 are counted")"
@@ -1058,7 +1058,7 @@ expect_eq "UB-3 the plan's other readers still see T9: its row, and units_growth
   "$(call units_rows "$UB_P" | cut -f1 | /usr/bin/grep -x T9)|$(call units_growth "$UB_P" | cut -f1,2 | /usr/bin/grep '^T9')"
 printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_R/docs/record/ub/run.log"
 expect_eq "UB-4 once T9's born event stands it is ready, and T10 and the point wait on it again" "T2 T9|T2 T9" "$(ub_ask)"
-UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)")"
+UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person')"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_poke "$DB_POKER" "$UB_R" T6 a.sh own
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
   "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
