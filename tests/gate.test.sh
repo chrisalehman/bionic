@@ -44,8 +44,8 @@
 #                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
 #   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
 #   §LOAD-COST         a run's kept cores times the factor, the median of the load each end read over the idle load
-#                      per carried core (1 to 3), are its promise whatever room is free; one over the limit is admitted
-#                      alone; gate_room holds an open writer the middle of the kept costs
+#                      per carried core (1 to 3), are its promise whatever room is free; a run alone is held to the room
+#                      free; gate_room holds an open writer the middle of the kept costs
 #   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
 #                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
 #   §GIT-QUIET         a commit of 303 loose objects in a suite under tests/run.sh starts no git maintenance; the
