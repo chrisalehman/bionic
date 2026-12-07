@@ -16,9 +16,9 @@
 #       rc 75: refused by the budget or an admission it cannot confirm (one line on stderr, nothing
 #       filed), or not admitted in time (its turn kept, its holder cleared until the same who asks
 #       again). rc 143: TERM while waiting. rc 2: usage or an unwritable store.
-#   gate_end <id> <rc> [--by <sid> [--why <reason>] [--waiting]]   ends the run, recording its
+#   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its
 #       seconds and cores; rc 2 if never admitted. --by is stop-run's end, admitted or not, with no
-#       seconds; with --waiting, rc 3 and nothing written once admitted.
+#       seconds.
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
@@ -968,7 +968,7 @@ _gate_cpu() {
 
 # gate_end runs in the holder's own shell, never inside `$( )`, so `times` reads the run.
 gate_end() {
-  local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores blob i=0 by='' why='-' waiting=''
+  local id="${1:-}" rc="${2:-}" f now secs reading cf ld cores blob i=0 by='' why='-'
   case "$id" in ''|*[!0-9]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
   case "$rc" in ''|*[!0-9]*) echo "gate: usage: gate_end <id> <rc> [--by <sid> [--why <reason>]]" >&2; return 2 ;; esac
   shift 2
@@ -976,7 +976,6 @@ gate_end() {
     case "$1" in
       --by) by="${2:-}"; shift 2 2>/dev/null || shift ;;
       --why) why="${2:-}"; shift 2 2>/dev/null || shift ;;
-      --waiting) waiting=1; shift ;;
       *) echo "gate: gate_end: unknown option $1" >&2; return 2 ;;
     esac
   done
@@ -995,7 +994,6 @@ gate_end() {
     _gate_unlock; echo "gate: request $id was never admitted" >&2; return 2
   fi
   if [ -n "$_R_ended" ]; then _gate_unlock; return 0; fi
-  if [ -n "$waiting" ] && [ -n "$_R_admitted" ]; then _gate_unlock; return 3; fi
   now="$(_res_now)"
   if [ -n "$by" ]; then
     # stop-run's end: a stopped run's seconds measure the stop, so none are recorded.
