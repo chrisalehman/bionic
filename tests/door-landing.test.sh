@@ -515,13 +515,17 @@ EOF
 _door_inside "$DR" && (cd "$BIONIC_SCRIPTS_DIR" && tar -cf - agents-src agents skills/canonical-sdlc payload/commands \
   payload/context payload/integrity) | tar -xf - -C "$DR" && dl_commit "$DR" "the renderer and its pages"
 DR_H1="$(dl_head "$DR")"
-dl_check "$DR" "$DR_H0" "$DR_H1"
-expect_contains "(rn0) CONTROL the pages as rendered pass" "render: every generated page at $DR_H1 matches" "$DOOR_OUT"
 _door_inside "$DR" && printf 'a line by hand\n' >> "$DR/agents/researcher.md" && dl_commit "$DR" "a page edited by hand"
 DR_H2="$(dl_head "$DR")"
-dl_check "$DR" "$DR_H0" "$DR_H2"
-expect_eq "(rn1) one edited by hand is refused, named" "1 1" \
-  "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
+for DR_L in C en_US.UTF-8; do
+  [ "$DR_L" = C ] || [ -n "$(locale -a 2>/dev/null | /usr/bin/grep -iE '^en_US\.utf-?8$')" ] \
+    || { echo "SKIPPED: (rn0, rn1) under $DR_L — the machine has no such locale, so that arm proved nothing"; continue; }
+  LC_ALL="$DR_L" dl_check "$DR" "$DR_H0" "$DR_H1"
+  expect_contains "(rn0) CONTROL the pages as rendered pass, the check run under $DR_L" "render: every generated page at $DR_H1 matches" "$DOOR_OUT"
+  LC_ALL="$DR_L" dl_check "$DR" "$DR_H0" "$DR_H2"
+  expect_eq "(rn1) one edited by hand is refused, named, the check run under $DR_L" "1 1" \
+    "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
+done
 
 section "§KINDS: a function the tests define that no line calls is refused by name, with one call it passes; the count reads three kinds, each held at the release's count plus the approved plan's net"
 
