@@ -2678,7 +2678,7 @@ _line_prove() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree> <suite>
   _line_prove_end "$res" "${7##*/}"
 }
 _line_prove_start() {  # <rec> <row> <candidate> <tree> <suite> -> LINE_LOG, LINE_RES (result file), LINE_RP (pid)
-  LINE_RESULT=""; LINE_RP=""; LINE_RES=""; LINE_AT=-; LINE_PROMISED=-; LINE_ACTUAL=-
+  LINE_RESULT=""; LINE_RP=""; LINE_RES=""; LINE_AT=-; LINE_PROMISED=-; LINE_ACTUAL=-; LINE_STARTS=""
   LINE_LOG="$(_line_suite_log "$1" "$2" "$5" "$3")"
   # Claimed first, so a sibling started next gets the next free path.
   : > "$LINE_LOG"; LINE_RES="${LINE_LOG%.log}.run"; : > "$LINE_RES"
@@ -2693,6 +2693,7 @@ _line_prove_end() {  # <result file> [<suite>]
   local r
   LINE_AT="$(_line_run_at "$1")"
   LINE_PROMISED="$(_line_run_at "$1" promised)"; LINE_ACTUAL="$(_line_run_at "$1" actual)"
+  LINE_STARTS="$(sed -n 's/^starts=//p' "$1" 2>/dev/null | head -1)"
   r="$(sed -n 's/^gate=//p' "$1" 2>/dev/null)"
   if [ -n "$r" ]; then
     LINE_RESULT=gate; LINE_LOG="gate_ask rc ${r}"
@@ -2813,7 +2814,8 @@ _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted
     ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \
     ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID"} ${tk:+"tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"} \
     ${LINE_REUSED:+"reused=$LINE_REUSED"} \
-    ${LINE_CARRIED:+"carried=$LINE_CARRIED"}
+    ${LINE_CARRIED:+"carried=$LINE_CARRIED"} \
+    ${LINE_STARTS:+"starts=$LINE_STARTS"}
 }
 # THE PASS'S SUITES, in the order named: _LINE_DS the suite, _LINE_DP the pid (empty until started, `-` for a red
 # judged from its log), _LINE_DR result file, _LINE_DL log, _LINE_DW width, _LINE_DA and _LINE_DB its ask's first
@@ -2958,6 +2960,8 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
   id="$GATE_ASK_ID"
   [ "$rc" -eq 0 ] || { printf 'gate=%s\n' "$rc" > "$4"; return 0; }
   printf 'admitted=%s\nat=%s\npromised=%s\n' "$id" "$(_line_admitted_at "$id")" "$(_line_req_seconds "$id" promised)" > "$4"
+  c="$(bionic_need checks.sh bionic_check_start_cost_us && bionic_check_start_cost_us)"
+  [ -z "$c" ] || printf 'starts=%s\n' "$((c * 20 / 1000))" >> "$4"
   # stderr is closed, so a kill's notice is no line of ready's output. A suite under tests/ of a tree whose
   # tests/run.sh takes `--only` goes through that door. No checkout: `unstarted=`, rc 1.
   {
