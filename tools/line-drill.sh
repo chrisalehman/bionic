@@ -3,7 +3,7 @@
 #   bash tools/line-drill.sh <dir> <rows> <stagger seconds> <file>...
 # <dir>, new or empty, holds the clone (project/, branch wave/x at HEAD), each row's words (T<n>.out) and the report.
 # Row T<n> appends a no-op line to the n-th file, lands on the suites tests/CENSUS.md names for it, and says ready
-# <stagger> seconds after the row before. Ready, its check and the report are the clone's scripts, with every
+# <stagger> seconds after the row before. Ready, its drainer and the report are the clone's scripts, with every
 # variable naming another plugin root unset; the gate is the machine's. rc 1 when a row did not land. Not a suite.
 set -uo pipefail
 [ $# -ge 4 ] || { echo "usage: bash tools/line-drill.sh <dir> <rows> <stagger seconds> <file>..." >&2; exit 2; }
