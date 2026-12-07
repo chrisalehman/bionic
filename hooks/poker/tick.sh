@@ -481,7 +481,7 @@ poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dis
   [ "$d" -le "$r" ]
 }
 # tick_returns -> per new return: a closed writer's row goes to pending in its tree; a live one is owed it while its tree
-# stands clean at the ready's commit (`tick_returned_owed`).
+# is clean at the ready's commit (`tick_returned_owed`).
 tick_returns() {
   local ev r nm
   bionic_need units.sh units_row_back || TICK_RETURNS=""
