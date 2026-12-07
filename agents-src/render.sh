@@ -40,10 +40,10 @@
 # renders from HEAD and diffs against this tree's finals; red names the file whose input
 # is not committed.
 #
-# Every directory derives from this script's location, never $PWD, so a copy of the tree
-# renders against its own outputs.
+# Paths derive from this script's location, never $PWD; a glob's order is the caller's locale, so LC_ALL=C.
 
 set -uo pipefail
+export LC_ALL=C
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_DIR="$(cd "$SELF_DIR/.." && pwd -P)"
