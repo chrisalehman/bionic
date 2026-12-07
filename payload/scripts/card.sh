@@ -2198,7 +2198,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
-#   before      <check owed before the card> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
+#   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
