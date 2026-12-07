@@ -2062,7 +2062,7 @@ sitrep_tick_line() {
   # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
   # `own`, the orchestrator's, writes its shape's ruling line, which no push reads, and grants nothing. A typed reply
   # whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this ruling.
-  # 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user name); 3 the round closed.
+  # 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user); 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
     local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
@@ -2098,7 +2098,7 @@ sitrep_tick_line() {
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
     [ "${5:-}" != own ] || ruling_own "$plan" "d=$d" "${@:6}" by=decision || return 1
     if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" "via=$d"; then
-      die "REFUSED — $d is ruled, and the approval of ${g%%:*} it grants is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
+      die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
       return 1
     fi
     [ -z "$g" ] || poker_owed_close "$root" "approve:${g%%:*}" "$d"
