@@ -86,12 +86,11 @@ poker_hand() {
   line_hand_event "$POKER_RUN_PLAN" "$@" "by=$sid"
 }
 
-# stop_run_gate <id> [--waiting] -> ends gate request <id>, then TERMs its holder's group (KILL after 5 s); rc 0,
-# or 2 when the end could not be written. The end goes first, so the TERMed shim finds it ended. With --waiting
-# an admitted request is left to finish (docs/adrs/adr-077-the-gate-steers-by-the-load.md). SR_MACHINE: no hand
+# stop_run_gate <id> -> ends gate request <id>, then TERMs its holder's group (KILL after 5 s); rc 0,
+# or 2 when the end could not be written. The end goes first, so the TERMed shim finds it ended. SR_MACHINE: no hand
 # event.
 stop_run_gate() {
-  local id="$1" only="${2:-}" gd f sid who kind key state hp hs pg self what i rec="" ge
+  local id="$1" gd f sid who kind key state hp hs pg self what i rec="" ge
   gd="$(gate_dir)"; f="$gd/requests/$id"
   _gate_read "$f" 2>/dev/null || { die "stop-run — gate request $id cannot be read"; return 2; }
   who="${_R_who#*:}"; kind="$_R_kind"; key="${_R_key//|/ }"
@@ -109,11 +108,7 @@ stop_run_gate() {
     return 0
   fi
   sid="$(session_id 2>/dev/null)" || sid=""; sid="${sid:-none}"
-  gate_end "$id" 143 --by "$sid" --why "${SR_WHY:--}" ${only:+--waiting} 2>/dev/null; ge=$?
-  if [ "$ge" -eq 3 ] && [ -n "$only" ]; then
-    say "stop-run request $id ${who:--} $kind $key — admitted; left to finish, since an admitted run is never ended for the load"
-    return 0
-  fi
+  gate_end "$id" 143 --by "$sid" --why "${SR_WHY:--}" 2>/dev/null; ge=$?
   if [ "$ge" -ne 0 ]; then
     die "stop-run — gate request $id could not be ended (the gate's store or lock); nothing was sent"
     return 2
