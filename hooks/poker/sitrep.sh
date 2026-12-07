@@ -2010,7 +2010,7 @@ sitrep_tick_line() {
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
   ruling_own() {
     _ruling_log "$1" writer=- "${@:2}" && return 0
-    die "REFUSED — the own call's event stands without its ruling line; needs: a writable run's log."; return 1
+    die "REFUSED — its event is written, its ruling line is not: the run's log took no append."; return 1
   }
   decisions_append() {
     local plan="$1"; shift

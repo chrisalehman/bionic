@@ -904,8 +904,8 @@ EOF
         TA_OF="added to the plan after its approval"
       fi
     fi
-    TA_CAUSE="$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)"; TA_SHAPE=()
-    while IFS= read -r TA_T; do TA_SHAPE+=("$TA_T"); done < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ gsub(/[|]/, " "); print "cause=" $1
+    TA_CAUSE="$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)"
+    IFS=$'\n' read -r -d '' -a TA_SHAPE < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ gsub(/[|]/, " "); print "cause=" $1
       for (i = 2; i <= NF; i++) if ($i == "removes") k = k "removes"; else if (sub(/^belongs: */, "", $i)) print "belongs=" $i; else if (sub(/^fences: */, "", $i)) { k = k "fences"; print "leaves=" $i }
       print "kind=" k }')
     if [ -n "$TA_OF" ] && { [ -z "$TA_CAUSE" ] || { [ "$TA_BORN" = own ] && ! ruling_shape "${TA_SHAPE[@]}"; }; }; then
