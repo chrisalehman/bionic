@@ -26,19 +26,20 @@ release ships with it reported as not met, the work to meet it carried (D45). Th
 still miss their times, and against 2.7.0 the tick is about 2 % slower and resume about 5 %. Rows that land side by side
 are no longer proved together, and the bisect the design relied on to name the row that broke a whole run names none at
 a checkpoint run or at a wave's first regression run. The close command starts 1,021 programs against its ceiling of
-1,011, and the suite that holds the ceilings judges seven of the nineteen commands the table lists (AC-11.1, not met). A
-row whose suite fails both in its own check and at the head, and prints no line beginning `FAIL: ` either time, is taken
-as a failure the branch already carries, and lands; the release card and the watch's lines do not name that suite, and
-only the row's check log and one note to the orchestrating session do (`research-walk-observations.md`, question 2;
-older than this release, carried). When two or more of a session's agents have been kept up with the `hold` verb, the
-Stop hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that turn's end
+1,011, and the suite that holds the ceilings judges seven of the nineteen commands the table lists: AC-11.1 is not met,
+and the person ruled that the release ships with it stated as not met, the work to meet it carried (D46). A row whose
+suite fails both in its own check and at the head, and prints no line beginning `FAIL: ` either time, is taken as a
+failure the branch already carries, and lands; the release card and the watch's lines do not name that suite, and only
+the row's check log and one note to the orchestrating session do (`research-walk-observations.md`, question 2; older
+than this release, carried). When two or more of a session's agents have been kept up with the `hold` verb, the Stop
+hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that turn's end
 (`payload/scripts/lib/stop.sh:1009`; older than this release, carried). The new landing line governed none of this run's
 own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. Every suite
 last ran at once at `a295dfea9`, 83 of 85 green; the released head is proved by that run and the own suites of the four
 rows after it, which changed only tests and the speed tool; the two suites that rest on the speed tool's builder were
 run again on the release's own tree, green. After the plan's approval the person answered ten rounds by T73's reading,
-against five, and since then signed in for the walk and was asked one more decision, D46. The tests grew past the size
-the plan was approved for, and the person raised their limit (D44).
+against five, and since then signed in for the walk and ruled one more decision, D46. The tests grew past the size the
+plan was approved for, and the person raised their limit (D44).
 
 **The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
 `60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
@@ -52,9 +53,9 @@ the plan was approved for, and the person raised their limit (D44).
 | the tick in 3 s at about 5,850 lines | 4.31 s | missed by 1.31 s |
 | the release card in 3 s | 5.87 s | missed by 2.87 s |
 | resume in 5 s | 5.86 s | missed by 0.86 s |
-| every timed command within its start ceiling, by the speed tool's count, and the suite holding each to it (AC-11.1) | 18 of 19 within; close 1,013 to 1,021 against 1,011; the suite judges 7 of the 19 | not met |
+| every timed command within its start ceiling, by the speed tool's count, and the suite holding each to it (AC-11.1) | 18 of 19 within; close 1,013 to 1,021 against 1,011; the suite judges 7 of the 19 | not met (D46) |
 | the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings, all made by 2.7.0's line | met, by the old line |
-| five stops or fewer after the plan's approval | 10 at T73's reading; since then the walk's sign-in and one decision put, D46 | missed by 5 or more |
+| five stops or fewer after the plan's approval | 10 at T73's reading; since then the walk's sign-in and D46, ruled | missed by 5 or more |
 
 - **Flat load.** At 100 rows, from 1,914 to 20,001 lines, each command loads more per 1,000 lines of log: the tick
   248,447 B, the release card 228,131, resume 314,751, the situation report 225,529, the checked advance 29,323, the
@@ -112,8 +113,9 @@ the plan was approved for, and the person raised their limit (D44).
   for them on the tool's copy were the tool folding its own handoff line on every run (T4.md), so they are within on the
   tool's copy now. No ceiling was lowered to its new count. The suite that holds the ceilings, tests/flat.test.sh
   §CEILING, judges seven of the nineteen keys, cases C1 to C7; close and the kept watch pass are among the twelve it
-  does not judge, so a count over its ceiling there passes the suite. AC-11.1 is not met (T73.md §5). A hook's starts
-  are counted under the tool's bash and its time taken under `/bin/bash`, which starts more programs
+  does not judge, so a count over its ceiling there passes the suite. AC-11.1 is not met (T73.md §5), and the person
+  ruled that the release ships with it stated as not met, the fix carried to the next release (D46). A hook's starts are
+  counted under the tool's bash and its time taken under `/bin/bash`, which starts more programs
   (`critic-adversarial-2.md`, finding 10).
 - **Rows that land side by side are no longer proved together.** Two rows that share no file each land on a check that
   never saw the other, so a break that needs both reaches the working branch. The next whole run of every suite finds
@@ -155,8 +157,8 @@ the plan was approved for, and the person raised their limit (D44).
   pages may grow (D43), whether the tests may grow past their approved size (D44), and whether the release ships with
   flat load not met (D45). Two rounds of the landing goal's ask closed with no `by=` in the log; if the person answered
   both, the count is 12. Since that reading the person gave the walk's sign-in, an act recorded as the approval
-  `walk-sign-in`, and was asked one more decision, D46: whether the release ships with AC-11.1 stated not met. D46 was
-  not answered when this entry was written.
+  `walk-sign-in`, and was asked one more decision, D46: whether the release ships with AC-11.1 stated not met. The
+  person ruled that it does, the work to meet it carried to the next release.
 - **What 2.7.0 claimed, and what this run showed.** This run was the first driven by 2.7.0
   (`claims-2.7.0.md`, T79.md). Of its seven claims, two held: an overrun lands with its number, and a late turn end is
   quiet. Two failed. The session was woken for agents at work: a stand-down for the load stopped writers 21 times, and
