@@ -321,6 +321,17 @@ expect_contains "(x5) …printing the user's words" 'the user'"'"'s order stands
 expect_eq "(x5) …no suite started and the row is returned for the order" "0 $HO order" "$(ll_ev "$RO" verdict | wc -l | tr -d ' ') $(ll_head "$RO") $(ll_field "$(ll_ev "$RO" returned)" why)"
 ll_order "$RO" 2026-10-20T00:01:00Z lifted "go on"; ll_verb "$RO" T1
 expect_eq "(x6) once lifted, the same ready runs the suite and lands (exit 0, a green verdict)" "0 green" "$LL_RC $(ll_field "$(ll_ev "$RO" verdict)" result)"
+dd_world() {  # <T1's a> -> a world whose head fails one line of a, T1 on that head
+  local r; r="$(ll_rworld)"
+  ( cd "$r" && world_suite a red >/dev/null ) && git -C "$r" commit -qam "a fails one line"
+  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$1" && printf '%s' "$r"
+}
+RD="$(dd_world 'echo "PASS: a ran"; if then')"; HD="$(ll_head "$RD")"; ll_verb "$RD" T1
+expect_eq "(dd1) a dies on a head failing one line of it: no verdict twice, stalled, never standing, nothing lands" \
+  "70 none none 1 0 $HD" "$LL_RC $(ll_results "$RD" T1 "$(ll_last_cand "$RD" T1)") $(ll_ev "$RD" stalled | grep -c .) $(ll_ev "$RD" standing | grep -c .) $(ll_head "$RD")"
+RD="$(dd_world 'echo "FAIL: a planted red"; echo "a.test.sh: 0/1 passed, 1 failed"; exit 1')"; ll_verb "$RD" T1
+expect_eq "(dd2) a finishes with the head's one failing line: standing, it lands" "0 1" \
+  "$LL_RC $(ll_ev "$RD" standing | grep -c 'suite=a.test.sh')"
 
 section "§CHECK: a row's check proves and publishes that row alone, and any failure returns that row alone (AC-24.3)"
 # fails-when: `check` is no verb (ck1); the check carries every open entry (ck2); a refusal returns every open entry
