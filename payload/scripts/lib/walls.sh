@@ -773,7 +773,8 @@ matrix_auditor_required() {
 }
 
 # matrix_load <plan> [head] -> MATRIX_CELLS (reader_cells) and MATRIX_TASKS (plan_read_criterion_task) · 2 when
-# the facts cannot be read. With a head, the evidence review is read covered to the working head (facts_cover).
+# the facts cannot be read. With a head, a passing or flag evidence review is read covered to the working head
+# (facts_cover): a flag covers the rows its verdict lines confirm.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_load() {  # <plan> [head]
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
@@ -783,7 +784,7 @@ matrix_load() {  # <plan> [head]
     rv="$(_proof_ask "$rp" reader_q_reviews "$rp")" || return 2
     lh="$(printf '%s\n' "$rv" | awk -F'|' '{ q = ""; x = ""; r = ""
         for (i = 2; i <= NF; i++) { if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6); if ($i ~ /^result=/) r = substr($i, 8) }
-        if (q == "evidence") last = (r == "pass") ? x : "" } END { print last }')"
+        if (q == "evidence") last = (r == "pass" || r == "flag") ? x : "" } END { print last }')"
     if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" evidence >/dev/null 2>&1; }; then h="$lh"; fi
   fi
   MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h")" || rc=$?

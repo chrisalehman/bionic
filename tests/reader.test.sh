@@ -968,9 +968,9 @@ fl_lines() { /usr/bin/grep "^run/v1|ev=proof|kind=verdict|ac=[^|]*|verdict=[A-Z]
   | sed 's/^[^|]*|[^|]*|[^|]*|ac=\([^|]*\)|verdict=\([^|]*\)|.*/\1=\2/' | paste -sd' ' -; }
 expect_eq "FL-1 the flag review registered (exit 0) writes one verdict line per row of its record, the word in upper case" \
   "0|AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=UNVERIFIABLE" "$RC|$(fl_lines)"
-fl_cells() { bash -c '. "$1/reader.sh" && reader_cells "$2" "$3"' _ "$AL" "$PF" "$1" | awk -F'\037' '{ printf "%s%s=%s", (n++ ? " " : ""), $1, $6 }'; }
-expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none REFUTED; at the passing review's head, with no verdict line, the result's" \
-  "AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=UNVERIFIABLE|AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=CONFIRMED" "$(fl_cells "$FL_C")|$(fl_cells "$FL_P")"
+fl_cells() { bash -c '. "$1/reader.sh" && reader_cells "$2" "$3"' _ "$AL" "$PF" "$1" | awk -F'\037' '{ printf "%s%s=%s:%s", (n++ ? " " : ""), $1, $2, $6 }'; }
+expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none REFUTED, and discharges none; at the passing review's head, with no verdict line, the result's" \
+  "AC-1.1=discharged:CONFIRMED AC-1.2=pending:CONFIRMED AC-1.3=pending:UNVERIFIABLE|AC-1.1=discharged:CONFIRMED AC-1.2=pending:CONFIRMED AC-1.3=pending:CONFIRMED" "$(fl_cells "$FL_C")|$(fl_cells "$FL_P")"
 FL_D="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D1)"
 fl_ruled() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && matrix_table_rows |
   while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a" || echo "not $a"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }

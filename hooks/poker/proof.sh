@@ -146,15 +146,18 @@ release_deferrals() {
 #                 each row below the separator gives a criterion, spelled as the matrix spells it, and its verdict
 #                 (CONFIRMED, REFUTED, UNVERIFIABLE, or any words, written as given). It ends at its first non-| line.
 #   wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
+#   row lines     flush-left `<AC>: <VERDICT>` lines, the auditor's other form, read by proof_row_verdicts alone.
 # proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><verdict>` per row, exit 0; or the refusal, exit 1:
 # an empty cell, a criterion twice, no row, no verdict: line or two of them.
-proof_verdicts() {
-  local out
-  out="$(awk '
+_PROOF_VERDICTS_AWK='
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    function word(v) { v = toupper(match(v, /[A-Za-z]+/) ? substr(v, RSTART, RLENGTH) : "")
+      return (v ~ /^(CONFIRMED|REFUTED|UNVERIFIABLE|WAIVED)$/) ? v : "" }
     /^[ \t]*```/ { fence = !fence; next }
     fence { next }
     /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) wv = trim(w); next }
+    each && /^[A-Za-z]+-[0-9][0-9.]*:/ { a = substr($0, 1, index($0, ":") - 1); v = word(substr($0, length(a) + 2))
+      if (v != "" && !(a in lseen)) { lseen[a] = 1; lrows = lrows a "\t" v "\n" } ; next }
     /^[ \t]*\|/ {
       if (done) next
       n = split($0, c, "|")
@@ -173,13 +176,18 @@ proof_verdicts() {
     }
     hdr && !done { done = 1 }
     END {
+      if (each) { n = split(rows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); v = word(f[2]); if (v != "") print f[1] "\t" v }
+        n = split(lrows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); if (!(f[1] in seen)) print r[i] }; exit }
       if (!hdr) { print "E\tnotable"; exit }
       if (bad != "") { print "E\t" bad; exit }
       if (!nr) { print "E\tnorows"; exit }
       if (nv == 0 || wv == "") { print "E\tnowave"; exit }
       if (nv > 1) { print "E\twavetwice\t" nv; exit }
       printf "wave\t%s\n%s", wv, rows
-    }' "$1" 2>/dev/null)"
+    }'
+proof_verdicts() {
+  local out
+  out="$(awk "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null)"
   case "$out" in
     E$'\t'notable*) printf 'the evidence record %s carries no row-verdict table: a markdown table whose header row names the columns AC and verdict, one row per criterion' "$1"; return 1 ;;
     E$'\t'empty$'\t'*) printf 'the evidence record %s gives %s an empty cell in its row-verdict table; give each row its criterion and its verdict' "$1" "${out##*$'\t'}"; return 1 ;;
@@ -191,6 +199,9 @@ proof_verdicts() {
   esac
   printf '%s\n' "$out"
 }
+# proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per criterion, from the row-verdict table and then the row lines
+# it does not name, the verdict upper case, a row in other words left out; nothing is refused.
+proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
 # `head: <sha>` line outside fences names it and must be on the working branch's history; none is the working head.
@@ -1028,6 +1039,11 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
+    # Each criterion the evidence record gives a verdict is one proof line, so its cell reads its own verdict.
+    [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
+      [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
+        || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
+    done <<< "$(proof_row_verdicts "$PF_REAL")"
     if [ -n "$PF_PLANL" ] && ! proof_finding_deferrals "$PV_PLAN" "$PF_REL" "$PF_FINDS"; then
       die "proof-add — the $PF_KIND proof at $PF_HEAD is written, and its deferrals could not be appended to the run's log of $PV_PLAN: the findings the table defers are not deferred."
       exit 2

@@ -645,7 +645,8 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
 # reader_cells <plan> [head] -> per criterion, in order, one fold for all:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
 # approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
-# only what nothing else does. auditor: an untimed proof `auditor=`, else the evidence review at <head>. 1 for none.
+# only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict line at <head>, else the evidence
+# review at <head>. 1 for none.
 reader_cells() {
   # Its locals are prefixed so a caller's `facts` is not hidden.
   local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts
@@ -660,6 +661,7 @@ reader_cells() {
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && h != "" && line_kv("head") == h { review = (line_kv("result") == "pass") ? "CONFIRMED" : "REFUTED" }
     c == "" || !(c in seen) { next }
+    e == "proof" && line_kv("kind") == "verdict" { if (h != "" && line_kv("head") == h) vd[c] = line_kv("verdict"); next }
     e == "approval" { if (by[c] == "") by[c] = "approval"; g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
       ok[c] = g " " substr(line_kv("at"), 1, 10) " " (line_kv("said") != "" ? line_kv("said") : c) }
     e == "proof" && line_kv("at") == "" && by[c] == "waiver" && at_[c] != "" { next }
@@ -668,7 +670,7 @@ reader_cells() {
     END {
       for (i = 1; i <= n; i++) {
         c = ord[i]; b = by[c]
-        ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""; a = (b == "proof" && at_[c] == "" && aud[c] != "") ? aud[c] : review
+        ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""; a = (b == "proof" && at_[c] == "" && aud[c] != "") ? aud[c] : (c in vd) ? vd[c] : review
         print c "\037" (b == "" ? "pending" : "discharged") "\037" b "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
       }
     }'
