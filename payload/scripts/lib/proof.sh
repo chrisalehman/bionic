@@ -331,8 +331,7 @@ _proof_release_made() {
     END { n = split(ENVIRON["PROOF_K"], k, "\n"); m = split(ENVIRON["PROOF_R"], rd, "\n")
       for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
 }
-# _proof_read <record> <awk args…> -> the awk over the record's kept answers (lib/present.sh present_read), or over
-# none when the record does not stand or cannot be read.
+# _proof_read <record> <awk args…> -> the awk over its kept answers
 _proof_read() {
   local r="$1"; shift
   if line_lines_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
@@ -703,7 +702,6 @@ _proof_fixed_made() {
   [ -n "$born" ] || [ -n "$moved" ] || return 0
   rec="$(proof_debt_record "$plan" "$tree")" || return 0
   _proof_fields && line_held "$rec" || return 0
-  # `F` fixed at its newest verdict commit; `R` no verdict owed, for the regression arm.
   out="$(PROOF_B="$moved"$'\n'"$born" _proof_read "$rec" '
     BEGIN { n = split(ENVIRON["PROOF_B"], L, "\n")
       for (i = 1; i <= n; i++) if (split(L[i], b, "\t") && !(b[2] in seen1)) { seen1[b[2]] = 1; nb++; brow[nb] = b[1]; bid[nb] = b[2]; bhow[nb] = b[3]; want[b[1]] = 1 } }
@@ -986,9 +984,8 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 
 # _proof_records <checkout> [<landing record>] -> the records lib/line.sh weighs, tab-separated, landing record first:
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
-#   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   one suite's run at one commit
-# The record gives each row's newest result of a suite at a commit, in log order. A red a `cause=environment` standing
-# event disowns is left out. Suites are keyed by file name.
+#   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
+# A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name.
 _proof_records() {
   local co="$1" rec="${2:-}" gd="" f st=""
   _proof_fields || return 0
@@ -2335,7 +2332,7 @@ proof_plan_slug() {
 proof_debts_read() {
   local p
   _proof_fields && line_held "${1:-}" || return 0
-  # no field read here holds a blank, so a blank splits as a bar does; a kept debt answer reads as its admission
+  # no field read here holds a blank, so a blank splits as a bar does
   p='
     { e = line_ev() } $1 == "debt" && line_kv("void") == "" { e = "admitted" }
     e == "void" { v = line_kv("id"); if (v != "") voided[v] = 1; next }
