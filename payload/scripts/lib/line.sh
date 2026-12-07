@@ -1980,7 +1980,7 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
     # A red is the row's only when new: the declared debt's, or one failing the same at the accepted head, passes.
     c="$LINE_LOG"
     _line_red_owner "$plan" "$rec" "$row" "$cbase" "$s" "$c" "$9" "$cand"
-    # A check's new red runs once more on the same candidate, and is the row's only when that run is a new red too.
+    # A check's new red is the row's only when new again in a second run on the candidate.
     if [ "$LINE_RED" = row ] && [ -n "${_LINE_CHECK_ROW:-}" ]; then
       _line_once "$plan" "$rec" "$row" "$cand" "$cbase" "$s" "$cand"
       case "$LINE_RESULT" in
@@ -2462,8 +2462,7 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (every failing line fails at the accepted head too), row,
-# or replaced | gate (the head's run cannot be made now). The head's run is made once per head and suite, kept as a
-# `verdict` at `commit=<head>`. A standing red appends one `standing` per head, suite and cause; an environment one
+# or replaced | gate. The head's run is made once per head and suite, kept as a `verdict` at `commit=<head>`. A standing red appends one `standing` per head, suite and cause; an environment one
 # prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
   local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against
@@ -2494,9 +2493,8 @@ EOT
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
   fi
 }
-# One run of <suite> at <commit>, asked of the gate alone, its verdict written. It runs in the judge's own tree, since
-# siblings may still run in the candidate's; refused one, it lets them end, runs in the candidate's tree, and the pass
-# starts again. LINE_RESULT as `_line_prove`, or replaced | gate when it never ran.
+# One run alone through the gate, its verdict written: in the judge's tree, else in the candidate's once the siblings
+# end, and the pass starts again. LINE_RESULT as `_line_prove`'s, or replaced | gate unrun.
 _line_once() {  # <plan> <rec> <row> <commit> <cbase> <suite> <candidate>
   local jt
   [ -n "$_LINE_JT" ] || _LINE_JT="$(landing_tree_take "$(_line_root "$1")")" || _LINE_JT=""
@@ -2510,7 +2508,7 @@ _line_once() {  # <plan> <rec> <row> <commit> <cbase> <suite> <candidate>
   _line_room_one "$1" "$2" "$3" "$5" || return 0
   LINE_ASKED="$_LINE_FIRST"; LINE_BEHIND="$_LINE_WHY"; _LINE_FIRST=""; _LINE_WHY=-
   _line_prove "$1" "$2" "$3" "$4" "$5" "$jt" "$6"
-  _LINE_GRANT=0; _LINE_ASK=1   # the drain asks again: this answer is spent
+  _LINE_GRANT=0; _LINE_ASK=1   # the drain asks again
   case "$LINE_RESULT" in
     green|red|none|discarded) _line_verdict_put "$1" "$3" "$4" "$6" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null ;;
   esac
