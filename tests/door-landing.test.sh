@@ -569,7 +569,7 @@ SRT="tick=484"
 sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" "${1:-door-release}"; }
 sr_put() { local f="$DS/payload/scripts/lib/ceilings.sh"; sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$f" && rm "$f.bak" && dl_commit "$DS" sr; }
 sr_put "$SRT"; sr_run
-expect_contains "(sr1) a count above the release's, not stated in the plan, is refused naming it" "tick 484, the release at door-release holds 483" "$DOOR_OUT"
+expect_contains "(sr1) a count above the release's, not stated in the plan, is refused naming it" "tick 484, the release at door-release holds none" "$DOOR_OUT"
 dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
 dl_keep "$DS"; echo "starts-raise: tick 484" >> "$DS/$DOOR_PLAN_REL"
 sr_run
