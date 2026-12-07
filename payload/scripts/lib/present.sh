@@ -47,7 +47,7 @@ _PRESENT_ANSWER_AWK='
   E == "check" && Z { X = lv("state"); if (X == "start") aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
   E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result"))); ac(X, "at tree log row"); as(X, "n", ag(X, "n") + 1)
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
-    if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (G) aa(K, "gates", G "-" (D ? D : "")); if (D || (D = G)) aa(K, "ran", S ":" D "-" U)
+    if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (lv("reused") == "") { if (G) aa(K, "gates", G "-" (D ? D : U)); if (D) aa(K, "ran", S ":" D "-" U) }
       as(K, "runs", ag(K, "runs") + 1); if ((W = lv("width")) + 0) as(K, "width", W) } }
   E == "returned" && Y { aa(K, "returns", U "-") }
   E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T)) }
