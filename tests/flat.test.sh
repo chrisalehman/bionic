@@ -248,9 +248,9 @@ sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "
 { fl standing head=$G; fl published row=T1; fl published row=T2; } | plan old3; O3="$D/plans/epic-x/old3.plan.md"; seal_fixture "$O3"
 td() { pk eval 'present_at "$O3" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
 expect_eq "H1-3 a state of the old fold is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
-tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$D/record/old3/run.log" "${2:-}" "$1" | grep -c ev=published; }
-grep ev=published "$D/record/old3/run.log" > "$PL/told"; sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
-expect_eq "H1-4 a told file of whole published lines tells no landing twice" "0 2 2" "$(tu "$PL/told") $(tu /dev/null) $(tu "$PL/told" "$PL/tk")"
+OL="$D/record/old3/run.log"; tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$OL" "${2:-}" "$1" | grep -c ev=published; }
+sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
+expect_eq "H1-4 a told file of whole published lines tells no landing twice" "0 2 2" "$(tu "$OL") $(tu /dev/null) $(tu "$OL" "$PL/tk")"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
