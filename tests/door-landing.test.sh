@@ -122,7 +122,7 @@ DL_DRIVER="$WORLD_ROOT/door-driver.sh"
 cat > "$DL_DRIVER" <<'DRIVER'
 #!/bin/bash
 # <lib dir> <tree> <why>: `land <tree> --by-hand` as spawn-worktree.sh's land calls it; <lib dir> ready: `ready` from
-# the current tree, whose drainer is this driver again, <lib dir> drain <plan>. DOOR_MUTANT, when set, is a sed over
+# the current tree, whose check is this driver again, <lib dir> check <plan> <row>. DOOR_MUTANT, when set, is a sed over
 # DOOR_MUTANT_FN (by default _wt_release_check) in each; a sed that changes nothing exits 98, so a mutant row never
 # stands on the real function.
 . "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
@@ -132,9 +132,9 @@ if [ -n "${DOOR_MUTANT:-}" ]; then
   [ "$m" != "$(declare -f "$fn")" ] || exit 98
   eval "$m"
 fi
-me="bash $(printf '%q' "$0") $(printf '%q' "$1") drain"
+me="bash $(printf '%q' "$0") $(printf '%q' "$1") check"
 case "$2" in
-  drain) line_drain "$3" "$me $(printf '%q' "$3")" ;;
+  check) line_check "$3" "$4" "$me $(printf '%q' "$3") $(printf '%q' "$4")" ;;
   ready) t="$(git rev-parse --show-toplevel)" && line_ready "$t" "$(worktree_root "$t")" "$(session_id)" "" "$me" ;;
   *) line_land_by_hand "$2" "$(worktree_root "$2")" "$(session_id)" "$3" ;;
 esac
@@ -635,7 +635,7 @@ dl_early_world() {  # <check's exit> -> DE, its release base DE_J, T1 launched o
   ll_launch "$DE" T1 a.test.sh
 }
 dl_early() {  # <root> [<env>…] -> DE_OUT, DE_RC: T1's ready through the driver and the line's carry of it
-  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line/drain.log" 1200 env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
+  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line" 1200 env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
 }
 dl_early_n() { dl_record "$1" | /usr/bin/grep -c "^run/v1|ev=$2|row=T1|"; }   # <root> <event> -> T1's lines of it
 dl_handed() { cat "$1/.bionic/tmp/judged" 2>/dev/null; }   # <root> -> each commit the check was handed

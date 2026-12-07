@@ -89,7 +89,7 @@ _rh_do() {
 # _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh), RH_WITHIN seconds at most: 0 only on LANDED.
 _rh_ready() {
   local why
-  _rh_run "$1" carry_call "$RH_REC/line/drain.log" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" ready
+  _rh_run "$1" carry_call "$RH_REC/line" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" ready
   printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^LANDED ' && return 0
   why="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m 1 -E '^(UNCARRIED|RED|CONFLICT|STALLED|GUARD|REFUSED) ')" || why="$(printf '%s\n' "$DOOR_OUT" | tail -n 1)"
   printf 'rehearse %s: %s did not land: %s\n' "$RH_STATE" "$1" "$why" >&2
