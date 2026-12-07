@@ -410,9 +410,9 @@ poker_brief_pinned() {
     END { for (i = 1; i <= m; i++) print order[i] "  # (pinned by " by[order[i]] ")" }'
 }
 
-# `ruling()`: a ruling's id, else its decision or row; "" for a stamp or an id read before.
+# `ruling()`: a ruling's id, else its decision or row; "" for a stamp, a later line of an id.
 _POKER_RULING_AWK='function ruling(   i) {
-  if (line_kv("ev") != "ruling" || line_kv("recorded") == "" && line_kv("writer") != "-") return ""
+  if (line_kv("ev") != "ruling") return ""
   i = line_kv("id"); if (i != "" && (i in _ruled)) return ""; _ruled[i] = 1
   return i != "" ? i : line_kv("d") != "" ? line_kv("d") : line_kv("row") }'
 # poker_brief_grants <facts> <row> <files|suites> -> what <row>'s rulings granted of that kind, `, `-joined, each once.
