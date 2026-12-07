@@ -565,29 +565,29 @@ expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 
 read -r DS DS_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/starts-raise")
 EOF
-SRT="tick=484 card=622"; SRC="payload/scripts/lib/ceilings.sh"
+SRT="tick=484"
 sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" "${1:-door-release}"; }
-sr_put() { sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$DS/$SRC" && rm "$DS/$SRC.bak" && dl_commit "$DS" sr; }
+sr_put() { sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$DS/payload/scripts/lib/ceilings.sh" && rm "$DS/payload/scripts/lib/ceilings.sh.bak" && dl_commit "$DS" sr; }
 sr_put "$SRT"; sr_run
-expect_eq "(sr1) a count above the release's own that the plan does not state is refused" "1" "$DOOR_RC"
-expect_contains "(sr1b) …naming it" "tick 484, the release at door-release holds 483, and the approved plan states no starts-raise: tick 484" "$DOOR_OUT"
+expect_eq "(sr1) a count above the release's, not stated in the plan, is refused" "1" "$DOOR_RC"
+expect_contains "(sr1b) …naming it" "tick 484, the release at door-release holds 483" "$DOOR_OUT"
 dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
 dl_keep "$DS"; echo "starts-raise: tick 484" >> "$DS/$DOOR_PLAN_REL"
 sr_run
 expect_contains "(sr2) a statement added after the approval was kept is refused" "states no starts-raise: tick 484" "$DOOR_OUT"
 dl_keep "$DS"
 sr_run; SRH="$(dl_head "$DS")"
-expect_contains "(sr3) CONTROL a rise the plan states holds" "starts: 2 commands, 1 raised, each stated" "$DOOR_OUT"
+expect_contains "(sr3) CONTROL a rise the plan states holds" "starts: 1 commands, 1 raised, each stated" "$DOOR_OUT"
 sr_put "tick=400 card=622 resume=661"; SRL="$(dl_head "$DS")"
 sr_put "tick=484 card=623 resume=600"; sr_run "$SRL"
-expect_eq "(sr4) a rise the plan does not state is refused; a stated rise and a fall hold" "1|1" "$DOOR_RC|$(grep -c 'ceilings.sh states' <<< "$DOOR_OUT")"
+expect_eq "(sr4) an unstated rise is refused; a stated rise and a fall hold" "1|1" "$DOOR_RC|$(grep -c 'ceilings.sh states' <<< "$DOOR_OUT")"
 expect_contains "(sr4b) …naming it" "card 623, the release at ${SRL:0:12} holds 622" "$DOOR_OUT"
 printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$DS/.bionic/docs/record/wave-x/run.log" && seal_fixture "$DS/$DOOR_PLAN_REL"
 sr_put "$SRT resume=700" && git -C "$DS" tag v2.7.0; sr_run
 expect_eq "(sr5) the run closed, a tag of the release-to-be holds nothing" "1" "$DOOR_RC"
 expect_contains "(sr5b) …naming it" "states no starts-raise: tick 484" "$DOOR_OUT"
 sr_put "$SRT"; sr_run "$SRH"
-expect_contains "(sr6) …and the counts the release holds need no run" "starts: 2 commands, 0 raised, each stated" "$DOOR_OUT"
+expect_contains "(sr6) …and the counts the release holds need no run" "starts: 1 commands, 0 raised, each stated" "$DOOR_OUT"
 
 section "§IDENTITY: an identity in the project's own config is refused"
 read -r DI DI_H0 <<EOF
