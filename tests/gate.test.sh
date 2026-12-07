@@ -1030,6 +1030,9 @@ expect_eq "LC5b …with nothing admitted or ahead of it, it is admitted alone on
   "0|0:7.5:30" "$(ask_fg g3 work hv 0)|$(field "$(id_of g3)" promise)"
 world_machine 8 8192 30 5.6
 expect_eq "LC5c …and with under one core free it waits for the load to fall, as any ask does (rc)" "75" "$(ask_fg g4 work hv 0)"
+fresh lc5d; world_machine 8 8192 30 5.0; world_cost_cores mid 30 3.0 3.0 3.0
+expect_eq "LC5d kept 3.0, under the limit and over the 1 core free, nothing admitted: admitted as the room allows, its kept promise whole (rc|promise)" \
+  "0|0:3.0:30" "$(ask_fg g5 work mid 0)|$(field "$(id_of g5)" promise)"
 fresh lc6; world_machine 8 8192 30 0; world_cost_cores kf 30 1.5 1.5 1.5
 lc_k() { printf "$1" > "$BIONIC_GATE_DIR/ratios"; ( . "$GATE_LIB" 2>/dev/null; _gate_store && _gate_factor_put ); lcp kf; }
 expect_eq "LC6 the factor is the kept ratios' median, 1 to 3, and 1 with none: on kept 1.5, ratios 0.5 0.4; 2.0 2.4 9; 9 9; none" \
@@ -1037,6 +1040,16 @@ expect_eq "LC6 the factor is the kept ratios' median, 1 to 3, and 1 with none: o
 fresh lc6k; lc_run k1 kk; for i in $(seq 60); do echo 1; done > "$BIONIC_GATE_DIR/ratios"; release k1
 expect_eq "LC6b sixty ratios kept and one more taken: sixty stay, the newest last (lines|last)" \
   "60|2" "$(wc -l < "$BIONIC_GATE_DIR/ratios" | tr -d ' ')|$(tail -n 1 "$BIONIC_GATE_DIR/ratios")"
+lc_rs() { cat "$BIONIC_GATE_DIR/ratios" 2>/dev/null | paste -sd, -; }
+fresh lc6z; world_machine 8 8192 30 2.0; printf '2.0\n' > "$D/busy"
+BUSY_FILE="$D/busy" HOLD=1 ask_bg z0 work kz 0; wait_for 20 has z0.rc; printf '5.0\n' > "$D/busy"; release z0; R0="$(lc_rs)"
+lc_run z1 kz; release z1
+expect_eq "LC6c a run ended in the second it was admitted carries no cores and leaves no ratio; the next, a minute long, leaves 2 (after the first|after the second)" \
+  "|2" "$R0|$(lc_rs)"
+fresh lc6i; lc_run i1 ki; sed -n 1p "$BIONIC_GATE_DIR/idle" > "$D/idle1"; cp "$D/idle1" "$BIONIC_GATE_DIR/idle"; release i1; R0="$(lc_rs)"
+lc_run i2 ki; release i2
+expect_eq "LC6d with no idle load kept a run's end leaves no ratio; the next, its idle load kept at admission, leaves 2 (after the first|after the second)" \
+  "|2" "$R0|$(lc_rs)"
 reap
 
 section "§REAPED — a landing's run the gate finds killed is a run fact in its run's log"
