@@ -38,7 +38,7 @@ owed_register() {
   reader_log_in "$docs/record/$run"
 }
 
-# owed_file -> the store's path; rc 1 with no session or root, so a preview with an invalid session writes nothing.
+# owed_file -> the store's path; rc 1 with no session or root.
 owed_file() { _owed_at && printf '%s\n' "$_OWED_F"; }
 # _owed_at -> _OWED_F the store, _OWED_P the run's plan (empty for a session file), _OWED_R the root.
 _owed_at() {
