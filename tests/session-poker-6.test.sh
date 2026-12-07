@@ -374,6 +374,33 @@ expect_contains "RPC-1 the unread ruling's item is open on the session's ledger,
 ( . "$SEV_RL/roster.sh" && ruling_stamp "$SEV_ROSTER" "$SEV_RID" w-ruled shown=1 by=ack ) >/dev/null 2>&1
 expect_eq "RPC-2 …showing the ruling closes it at once: nothing left open for it" "" "$(sev_owed | cut -f1 | /usr/bin/grep "^ruling:$SEV_RID")"
 expect_contains "RPC-3 …and the register keeps the item, closed" "|key=ruling:$SEV_RID|state=closed|by=ruling read|" "$(sev_store)"
+SEV_REPO="$(cd "${BIONIC_HOOKS_DIR}/.." && pwd -P)"
+SEV_PAGE="payload/context/checks-evidence.md"
+sev_render() {
+  local t="$TMPROOT/sev-render-$1" p
+  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin payload/scripts/lib/plan-read.sh; do
+    mkdir -p "$t/$(dirname "$p")" && cp -R "$SEV_REPO/$p" "$t/$(dirname "$p")/"
+  done
+  if [ "$1" = cut ]; then
+    sed 's/ A criterion the person waived[^.]*\.//' "$t/agents-src/blocks/checks-evidence.md" > "$t/cut.md" \
+      && cat "$t/cut.md" > "$t/agents-src/blocks/checks-evidence.md"
+  fi
+  ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SEV_PAGE"
+}
+sev_waive() { /usr/bin/grep -o 'A criterion the person waived[^.]*\.' "$1" 2>/dev/null; }
+expect_contains "SEV-waive1 the auditor's page holds one sentence naming a waived criterion and result" "result" "$(sev_waive "$SEV_REPO/$SEV_PAGE")"
+expect_eq "SEV-waive1b …and it is one sentence" "1" "$(sev_waive "$SEV_REPO/$SEV_PAGE" | wc -l | tr -d ' ')"
+expect_contains "SEV-waive2 the page reads the row verdicts as the table walk reads, in its four words" \
+  "| AC | verdict |" "$(cat "$SEV_REPO/$SEV_PAGE")"
+expect_contains "SEV-waive2b …a table proof-add walk reads, WAIVED among its words" "WAIVED" \
+  "$(/usr/bin/grep -F '| AC | verdict |' "$SEV_REPO/$SEV_PAGE")"
+SEV_PLAIN="$(sev_render plain)"
+expect_eq "SEV-waive3 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
+  "${SEV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$SEV_PAGE" "${SEV_PLAIN#*|}"; echo $?)"
+SEV_CUT="$(sev_render cut)"
+expect_eq "SEV-waive4 with the sentence cut from the block, the render runs and the page differs from the committed one" "0|1" \
+  "${SEV_CUT%%|*}|$(cmp -s "$SEV_REPO/$SEV_PAGE" "${SEV_CUT#*|}"; echo $?)"
+expect_eq "SEV-waive4b …and the sentence's extractor finds nothing in it" "" "$(sev_waive "${SEV_CUT#*|}")"
 POKE_BOUND="$SEV_BOUND_WAS"
 
 section "§DEBT-PARSE §DEBT-LEDGER §DEBT-ADVISORY (the verb half): a debt: line is a flag-class finding the reader names by kind and concept, and the run's ledger holds one line per item (wave-30 T22; REQ-11 AC-11.1, AC-11.2, AC-11.3; D2, P2; A-orch-8)"
