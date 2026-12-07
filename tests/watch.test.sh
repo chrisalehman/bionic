@@ -524,6 +524,40 @@ expect_regex "ON-STUCK.a the head moved: the next pass wakes at once, keyed on t
   "^$WP_WAKE[|]bionic watch: STUCK regression .*[|]STUCK:regression,[a-z,]*structure@${SO_H:0:12}\$" \
   "$WH_RC|$WH_ERR|$(wh_field "$RSO" owed)"
 
+section "§END: an agent's stop runs the live watcher's pass at once; its unmet end wakes once, and its next end again"
+RE="$(make_repo wh-end)"; new_roster "$RE"; bound_ago "$RE"; printf 'watch-interval: 1m\n' > "$RE/.bionic/config.yaml"
+EN_AID=aend-one-eeeeeeeeeeeeeeee
+add_row "$RE" name=w1 agent_id="$EN_AID" deliverable="$RE/absent-w1.md" duration="4 hours" launched_at="$(iso_ago 60)"
+swept_marker_write "$(roster_of "$RE")" "$(iso_ago 30)" "$SID" w1 "$EN_AID" UNMET
+plant_answer "$WP_TR" fresh "w1:running"
+eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
+require_helpers turn_end_write
+# en_end: w1's turn ends unmet, and its stop reaches the hook as the platform hands it; EN_S, the seconds to the wake
+en_end() {
+  turn_end_write "$(roster_of "$RE")" "$(iso_ago 0)" "$SID" w1 "$EN_AID" UNMET; EN_T0=$SECONDS
+  jq -nc --arg s "$SID" --arg c "$RE" --arg a "$EN_AID" \
+    '{session_id:$s,cwd:$c,hook_event_name:"SubagentStop",agent_id:$a,agent_type:"w1",stop_hook_active:false}' \
+    | ( cd "$RE" && exec env -u CLAUDE_CODE_SESSION_ID bash "$WH_HOOK" ) >/dev/null 2>&1
+  wh_wait 10; EN_S=$((SECONDS - EN_T0))
+}
+wh_start "$RE" Stop; wh_up "$RE" 1 60
+expect_eq "END-0 precondition: the watcher passed once, silent, and rests its minute" "1|up|" "$WH_SEEN|$WH_UP|$WH_ERR"
+en_end
+expect_eq "END-1 the agent's stop: the resting watcher wakes within 10 s, once" "$WP_WAKE|1|yes" \
+  "$WH_RC|$(wp_lines "$WH_ERR")|$([ "$EN_S" -le 10 ] && echo yes)"
+expect_regex "END-1.a …naming the agent and its act" \
+  '^bionic watch: UNMET w1 - stopped without its deliverable: SendMessage it the gap, or stop it$' "$WH_ERR"
+EN_KEY="$(wh_field "$RE" owed)"
+wh_start "$RE" Stop; wh_up "$RE" 1 60
+expect_eq "END-2 the session's turn end: the next pass over the same end is silent, the end still owed under its key" \
+  "1|up||$EN_KEY" "$WH_SEEN|$WH_UP|$WH_ERR|$(wh_field "$RE" owed)"
+expect_regex "END-2.a …the key names the agent and its end" '^UNMET:w1@[0-9]+-[0-9]+$' "$EN_KEY"
+en_end
+expect_regex "END-3 its second end: the watcher wakes again, under a new key" \
+  "^$WP_WAKE[|]bionic watch: UNMET w1 - [^|]*[|]UNMET:w1@[0-9]+-[0-9]+[|]yes\$" \
+  "$WH_RC|$WH_ERR|$(wh_field "$RE" owed)|$([ "$(wh_field "$RE" owed)" != "$EN_KEY" ] && echo yes)"
+wh_kill
+
 section "§WIDTH: room, rows waiting and none ready wake from the second pass; width --why quiets it until a row lands"
 RWD="$(make_repo wp-width)"; new_roster "$RWD"
 wd_plan() { s47_plan "$RWD" 8 "| T1 | 4 | build | a | implementor | — | 10 | REQ-x | payload/a.sh | active | |" \

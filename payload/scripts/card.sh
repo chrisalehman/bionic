@@ -2198,7 +2198,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <subject> <default label> <other label> <default phrase> <other phrase>
 #   goal        <status> <mark> <name> <reading> <evidence>
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
-#   before      <check owed before the card> <rc|-> <head|->   drawn under Tests, `-` not run
+#   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
@@ -2289,7 +2289,8 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       landed) RL_LANDED="${RL_LANDED:+$RL_LANDED$'\n'}${CARD_CELLS[1]:--} ${CARD_CELLS[2]:--} ${CARD_CELLS[3]:--} ${CARD_CELLS[4]:--}" ;;
       before)
         if [ "${CARD_CELLS[3]:--}" = - ]; then t="❔ ${CARD_CELLS[1]:-} — not run"
-        else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; t="$t ${CARD_CELLS[1]:-} — ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"; fi
+        else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; x="ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"
+          [ -z "${CARD_CELLS[4]:-}" ] || x="answered by the whole run at ${CARD_CELLS[3]:0:8}, rc=${CARD_CELLS[2]:-?}"; t="$t ${CARD_CELLS[1]:-} — $x"; fi
         RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       overrun) RL_OVER="${RL_OVER:+$RL_OVER$'\n'}overrun: ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}/${CARD_CELLS[3]:-}, $([ "${CARD_CELLS[4]:--}" = - ] && printf 'no row' || printf 'row %s' "${CARD_CELLS[4]}")" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
