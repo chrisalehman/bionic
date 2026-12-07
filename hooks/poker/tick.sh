@@ -472,13 +472,23 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# tick_returns -> each held return: a closed writer's row goes to pending in its tree (`units_row_back`); a live
-# writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unread.
+# poker_return_new <plan> <row> <return at> -> 0 unless the answers hold a dispatch of the row later than the return,
+# whose brief then carries it; a time that cannot be read leaves it new.
+poker_return_new() {
+  local d r
+  bionic_need present.sh present_at && present_at "$1" || return 0
+  d="$(present_read -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
+  d="$(iso_epoch "$d")" r="$(iso_epoch "$3")"
+  case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
+  [ "$d" -le "$r" ]
+}
+# tick_returns -> each held return newer than its row's dispatch: a closed writer's row goes to pending in its tree
+# (`units_row_back`); a live writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unread.
 tick_returns() {
   local ev r nm
   bionic_need units.sh units_row_back || TICK_RETURNS=""
   while IFS= read -r ev; do
-    r="$(line_field "$ev" row)"; [ -n "$r" ] || continue
+    r="$(line_field "$ev" row)"; [ -n "$r" ] && poker_return_new "$POKER_RUN_PLAN" "$r" "$(line_field "$ev" at)" || continue
     nm="$(clean "$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$r" '$1 == id && $2 == "active" { print $3 }')")"
     case "$TICK_ACKED_NAMES" in *"|$nm|"*) ;; *) case $'\n'"$TICK_UNACKED_NAMES" in *$'\n'"$nm"$'\n'*) nm="" ;; esac ;; esac
     if [ -n "$nm" ] && units_row_back "$POKER_RUN_PLAN" "$r"; then
