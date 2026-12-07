@@ -55,6 +55,23 @@ wp_quiet_world() {  # <label> -> repo
   add_row "$r" name=busy deliverable="$r/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
   printf '%s' "$r"
 }
+# wp_stuck_world <label> -> repo: an open run at step 4, every row landed, no roster row, no ask; the head has no
+# whole run, and structure was read one code commit back while the other reviews were read at the head.
+wp_stuck_world() {
+  local r b c1 c2 p q
+  r="$(make_repo "$1")"; ( cd "$r" && git commit -q --allow-empty -m init ); b="$(git -C "$r" rev-parse HEAD)"
+  p="$(s42_plan "$r" 4 "  base-sha: ${b:0:8}
+  branch: wave/01-fixture")"; git -C "$r" checkout -q -b wave/01-fixture
+  s42_builds_landed "$p"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:40:00Z\n' >> "$(plan_fixture_log "$p")"
+  seal_fixture "$p" "$(plan_fixture_log "$p")"
+  c1="$(s57_commit "$r" lib/a.sh C1)"; c2="$(s57_commit "$r" lib/a.sh C2)"
+  for q in "evidence $c2 piece" "adversarial $c2 piece" "adversarial $c2 whole" "structure $c1 piece" "structure $c1 whole"; do
+    set -- $q
+    sp_fact "$p" "$(bash -c '. "$1/proof.sh" && proof_line review "$3" 2026-10-04T12:00:00Z "record/wave-01-fixture/$2.md" "$2" w-read pass "$4"' \
+      _ "$WP_LIB" "$1" "$2" "$3")"
+  done
+  new_roster "$r"; bound_ago "$r"; printf '%s' "$r"
+}
 
 wp_person_world() {  # <label>
   WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"
