@@ -8,6 +8,253 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.8.0 — 2026-12-07
+
+This release lands each row on its own check, keeps answers in place of the log's history, reads an agent from the
+platform's events, puts every ruling in one checked line, and makes the gate the one limit on the machine's load. A row
+that says ready is checked by itself as soon as the machine has room and lands as soon as its own check is green: no
+batch, no stack, no order of acceptance, and a red returns only its own row. The kept state beside the log holds
+answers in plain lines that awk reads: a record per row, key or act, and still a small entry per suite run. The three
+hooks with deadlines hold them
+under the system shell at 20,000 lines: the commit wall in 2.97 s of 11, the turn end in 0.91 s of 7, the dispatch wall
+in 1.90 s of 22. An agent is read from its turn's end and its declared time, never from silence. The release card
+prints counts and each criterion's own verdict, a finding must state its sentence for the person, and a ruling names
+its cause, where it belongs, and whether it removes the cause or fences it. Over the load limit a test run waits and no
+writer is stopped.
+
+It is not finished. What a command loads still grows with the run: AC-9.1 is not met, and the person ruled that the
+release ships with it reported as not met, the work to meet it carried (D45). The tick, the release card and resume
+still miss their times. Rows that land side by side are no longer proved together, and the bisect the design relied on
+to name the row that broke a whole run names none at a checkpoint run or at a wave's first regression run. The close
+command starts 1,021 programs against its ceiling of 1,011. The new landing line governed none of this run's own
+landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. After the plan's
+approval the person answered ten rounds, against five. The tests grew past the size the plan was approved for, and the
+person raised their limit (D44).
+
+**The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
+`60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
+
+| target | measured | verdict |
+|---|---|---|
+| each timed command loads no more on a log of about 11,700 lines than on one of about 1,900 (AC-9.1) | every command that loads the kept state loads more; per 1,000 lines, from 26,771 B (turn end) to 1,159,326 B (close) | not met (D45) |
+| the commit wall inside 11 s at 20,000 lines under `/bin/bash` | 2.97 s (2.7.0: 8.23 s) | met |
+| the turn end inside 7 s, same length and shell | 0.91 s (2.7.0: 7.84 s, past its cut) | met |
+| the dispatch wall inside 22 s, same length and shell | 1.90 s (2.7.0: not timed) | met |
+| the tick in 3 s at about 5,850 lines | 4.31 s | missed by 1.31 s |
+| the release card in 3 s | 5.87 s | missed by 2.87 s |
+| resume in 5 s | 5.86 s | missed by 0.86 s |
+| every timed command within its start ceiling, by the speed tool's count | 18 of 19; close 1,021 against 1,011 | missed by close |
+| the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings, all made by 2.7.0's line | met, by the old line |
+| five stops or fewer after the plan's approval | 10 | missed by 5 |
+
+- **Flat load.** At 100 rows, from 1,914 to 20,001 lines, each command loads more per 1,000 lines of log: the tick
+  248,447 B, the release card 228,131, resume 314,751, the situation report 225,529, the checked advance 29,323, the
+  turn end 26,771, the commit wall 33,126, close 1,159,326, a cold watch pass 323,657, ready 286,038 and the session
+  start 449,176 (T73.md §2). close, ready and the session start still read the whole log. The dispatch wall and three
+  small hooks load the same bytes from 5,850 lines on. The kept state itself still grows by a small entry for each
+  suite run and each verdict, and by one line for each new run name and kept candidate (`research-flat-bytes.md` §1;
+  `critic-adversarial.md`, finding 7), so its size follows the run's length as well as its rows. What improved, on the
+  span from about 1,900 to 11,700 lines: the wave's head before the kept file was rewritten loaded 2.41 to 38.07 MB
+  more per command, and this head loads 0.37 to 3.81 MB more (`research-flat-bytes.md` §5; T73.md §2). Between those
+  two lengths the kept file grows 193,129 B, where before it grew 2,072,206 B against the log's 2,203,524 (T18.md).
+  2.7.0 counted no loads; the one figure for it is a lower bound of 1,885,309 B more per command. Meeting AC-9.1 as
+  written takes bounded records per run and per candidate, the landing report's figures folded at landing, the kept
+  file split by kind, one read a command, and the facts' readers moved onto answers; that is carried as designed work
+  (`research-flat-bytes.md` §4).
+- **The hooks.** Each is the middle of three at 20,001 lines under `/bin/bash` 3.2.57, the shell the hooks' first line
+  names (T73.md §3). 2.7.0's figures are from `research-measure-270.md` §3, on a copy whose kept state was written
+  under bash 5, which is how a session's verbs leave it; on a copy built under `/bin/bash` 2.7.0's hooks took 4.89,
+  4.29 and 8.84 s (T19.md). The fix that made the difference is the kept state's key: 2.7.0 keyed it by the shell's
+  own print of the fold's functions, which bash 3.2 and bash 5 print differently, so a state one shell wrote was
+  rebuilt whole by the other (T87.md).
+- **The times.** Each is the middle of three on a 100-row copy of 5,851 lines, at a 1-minute load of 4.3 to 5.2. Each
+  steers and none gates.
+  <!-- WAITS: research-slower-than-270.md, for the comparison with 2.7.0 at the same load (T73.md §4) -->
+- **The program starts.** By the speed tool's count on its own copy, against the one table in
+  `payload/scripts/lib/ceilings.sh` (T73.md §5; T90.md §3 and §4):
+
+  | command | 2.7.0 | count at the head | ceiling |
+  |---|---|---|---|
+  | tick | 483 | 460 | 483 |
+  | release card | 621 | 612 | 622 |
+  | resume | 660 | 635 | 661 |
+  | situation report | 421 | 401 | 421 |
+  | checked advance | 135 | 132 | 135 |
+  | turn end | 36 | 30 | 32 |
+  | commit wall | 144 | 141 | 141 |
+  | close | 1,049 | 1,021 | 1,011 |
+  | kept watch pass | 56 | 54 | 56 |
+
+  The starts are the same at all four lengths. close reads 1,021 in the checkout where T73's clone read 1,013; the
+  cause of the 8 is not traced (T90.md §4). T73 printed 452 for the kept watch pass because the speed tool's pr copy
+  began with remote refs from the source checkout, so its first fetch moved `origin/main` and the counted run was a
+  whole pass; T90 mended the tool, and the kept pass starts 54. The turn end's and the commit wall's ceilings stay at
+  32 and 141. The 36 and 144 that 2.7.0's entry read for them on the tool's copy were the tool folding its own handoff
+  line on every run (T4.md), so they are within on the tool's copy now. No ceiling was lowered to its new count. A
+  hook's starts are counted under the tool's bash and its time taken under `/bin/bash`, which starts more programs
+  (`critic-adversarial.md`, finding 10).
+- **Rows that land side by side are no longer proved together.** Two rows that share no file each land on a check that
+  never saw the other, so a break that needs both reaches the working branch. The next whole run of every suite finds
+  it, at a checkpoint row or at Step 5. It does not name the row: the bisect over landings runs only on a whole run
+  that is not a checkpoint run, and only over landings past an earlier regression proof, so at a wave's first
+  regression run it names none (`critic-adversarial.md`, finding 2). The orchestrator traces the red to its landing by
+  hand and a fix row mends it. That is how this run's two reds were found and traced (T72.md). Rows that share a file
+  are checked again, one after the other.
+- **The whole runs.** Three whole runs of every suite ran. At the 2.7.0 head `8ad16ef6e`, 81 of 81 passed (T1.md). At
+  `52dbaa1b`, after the landing line, 84 of 85 passed; door-landing's page check failed because the renderer listed its
+  templates in the caller's locale's order, which T85 fixed (orchestrator-notes 141). At `a295dfea9`, after the last
+  build row, 83 of 85 passed (T72.md). proof-at-head failed because T87's new key no longer made its stand-in fold
+  owed, and T88 mended the cases. flat failed because the speed tool's 11,700-line copy was not built and the builder's
+  words were lost; the cause is not found, and T89 makes the builder say why the next time. No whole run was made after
+  T88 and T89: the tool refuses one at a head the first run and the fix rows' greens already prove.
+  <!-- WAITS: whether a whole run is made at the settled head, and its result -->
+- **The landings.** This run's 70 landings went through 2.7.0's batched line, so their median of 9.1 minutes from ready
+  to landed says nothing of the new line (T73.md §8). Mid-run the median read 19 minutes over 15 landings; the person
+  kept the 15-minute target and ruled the miss recorded with its cause (D41): rows waited behind one batched line, and
+  three of that day's returns were not the row's fault (orchestrator-notes 43). The new line lands real rows only in the
+  walk. <!-- WAITS: T74 (the walk's landings) -->
+- **The stops.** The person answered ten rounds after the plan's approval, on eight decisions (T73.md §7): how much the
+  code may grow (D37, D39, which set 25,000 characters), the limit on writers and then on the load (D40, three rounds),
+  the landing target (D41), the release check's quadratic fold (D42), whether the instruction pages may grow (D43),
+  whether the tests may grow past their approved size (D44), and whether the release ships with flat load not met
+  (D45). Two rounds of the landing goal's ask closed with no `by=` in the log; if the person answered both, the count
+  is 12.
+- **What 2.7.0 claimed, and what this run showed.** This run was the first driven by 2.7.0
+  (`claims-2.7.0.md`, T79.md). Of its seven claims, two held: an overrun lands with its number, and a late turn end is
+  quiet. Two failed. The session was woken for agents at work: a stand-down for the load stopped writers 21 times, and
+  the patrol woke for agents whose work was on disk. The whole-run rule and the release check failed in three places,
+  among them a regression row that cannot land once fix rows move the head. Three were not exercised: the standing
+  approval, the commit wall in time (the log is too short to show it), and the shorter release card. Of the nine issues
+  closed at 2.7.0, none came back, five were seen not to, and four were not exercised.
+
+**The sizes.** Read at `e435bc5df`, the head after the last fix row, against `v2.7.0` (`8ad16ef6e`), by
+`bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment tools`:
+`2802871 2614982 1938043 676939 24661` before and `2927023 2633317 1963026 670291 26731` at `e435bc5df`. This entry's
+own row adds no counted text.
+
+| what | before | after | limit | delta |
+|---|---|---|---|---|
+| executable code | 1,938,043 | 1,963,026 | 1,938,043 plus the 25,000 the person named (D39) | +24,983, 17 under |
+| tests | 2,802,871 | 2,927,023 | a refusal point of 125,900 over the release (D44) | +124,152, 1,748 under |
+| workshop (`tools/`) | 24,661 | 26,731 | the net of the rows' `tools-` marks | +2,070; the room was not computed |
+| comments | 676,939 | 670,291 | no more than before | −6,648 |
+
+The tests' limit was 108,900 over the release when the plan was approved. When the rows still to land needed more, the
+person raised it to 125,900 (D44); no verb raises an allowance after the plan's approval, so it was applied by hand in
+the approved plan's kept copy and declared (orchestrator-notes 194). The instruction pages a session loads grew from
+177,959 to 179,523 B on the person's ruling that they may grow where a requirement calls for page text (D43;
+orchestrator-notes 218).
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The turn end, the watch hook, the walls and the
+  landing line changed, and a session reads its hooks when it starts.
+- **The kept state is rebuilt once.** Its file is now plain lines (`present/v3`) and its key is present.sh's own text,
+  so the first command after the upgrade folds the log whole once. Any later release that edits present.sh, even a
+  comment, costs the same one read.
+- **The landing line has no drainer.** `ready` starts the row's own check, whose log is
+  `record/<wave>/line/<row>.check.log`. `spawn-worktree.sh drain` is no verb and exits 2. A returned row whose writer
+  has been stood down goes back to pending with its tree kept, for a fresh writer. Logs that hold the old `batch`,
+  `drain` and `carry` lines still read.
+- **No writer is stopped for the load.** The `LOAD` wake and the stand-down are gone; over the limit no writer is
+  offered and a run waits at the gate. The gate learns the load a run adds from the runs that end after the upgrade;
+  until it has readings, its factor is 1.
+- **A ruling needs its shape.** `rule` and `decisions rule --own` take `--cause '<why>'`, `--belongs '<where>'`, and
+  `--removes` or `--fences '<what it leaves>'`, and refuse a ruling without them. A row born on the orchestrator's own
+  call (`task-add --born own`) is refused unless its section's `cause:` line states where it belongs and whether it
+  removes the cause or fences it.
+- **A finding the table sends to fix or defer needs a `sentence:` line**, the plain sentence the person reads. A walk
+  or criteria record uses CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED, in any case; other words are refused when the
+  record is registered.
+- **Who raises the fix cap.** With no `fix-cap-raiser:` in the plan's header, the orchestrator raises it, one logged
+  line a raise, and the release card lists each. Write `fix-cap-raiser: person` to keep it the person's.
+- **New verb forms.** `decisions put D<n> '<title>' … --grants <option>=<approval>:<words>` declares the approval an
+  option grants, recorded when the person rules that option. `instruct dispose I<n> carried <path>` and
+  `--by D<n>` end a standing instruction without new typed words.
+- **A control byte typed into a logged value is recorded as a space.** Line feed and carriage return are still
+  refused.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**A row lands on its own check** (`adr-109`).
+- `ready` starts the row's own check under a lock of its own: a candidate built on the head in a landing tree, the
+  row's checks, the release judgment and its suites through the gate. The drainer, the batch, the stack, the drain
+  lock and the order of acceptance are deleted, 13,692 bytes of code (T25.md).
+- At publish, a verdict proved on an older head stands while no landing since changed a file the row changes. The
+  candidate is rebuilt on the head and its greens recorded again with `carried=` naming the commit they were proved
+  at. A shared file sends the row back to be checked again, alone.
+- A new red runs once more and returns its own row on a second red; a suite with no result twice stalls its own row;
+  no other row is returned or held. The landing calls no bisect.
+- The gate answers each landing by the room there is, not the oldest first.
+- A check that cannot record its row's return leaves a `stopped:` line, and the tick owes one `NOT-LANDED` wake and
+  starts no check for that row at that commit.
+- The landing report splits each landing's wait into queued, at the gate, suites and rework, with each part's median
+  and 75th percentile, and names the suites that held the room. Each verdict carries `starts=`, the time twenty
+  program starts took when the run began.
+- It supersedes ADR-089's one drainer, and amends ADR-045's order of acceptance and ADR-060's width for the oldest
+  landing.
+
+**The kept state holds answers** (`adr-110`).
+- One fold keeps a record per row and per landing attempt, the latest verdict per commit and suite, sets, counts,
+  running sums, the last room and stop, and one entry per ruling, dispatch, decision, birth and person's act. The same
+  fold runs over the whole log when the kept file cannot be used. The landing lines and `line_lines` are gone.
+- The kept file is one record a line: the shell reads its head lines and awk the rest. Its key is present.sh's own
+  source text, the reader's identity and the three programs other files lend the fold, so bash 3.2 and bash 5 read
+  each other's state forward.
+- The speed tool times each hook under the shell its first line names, times the dispatch wall, prints the bytes each
+  command loads beside its seconds, counts on its own copy with its own `HOME`, and a copy it cannot build says why.
+- `SC_CEILING` in `payload/scripts/lib/ceilings.sh` is the one table of start ceilings; `tests/lib/starts.ceiling` is
+  deleted, and the release check reads the table.
+- The third refusal of the wall for time in a row prints the doctor's command and the verb that declares a hand act.
+- It amends ADR-107.
+
+**An agent is read, not inferred** (`adr-111`).
+- The stop hook writes one `turn-end/v1` line a turn end, and the watch hook signals the live watcher, whose pass runs
+  at once. An unmet end is owed once.
+- Nothing is concluded from how long an agent has written nothing: the quiet arm is deleted, and an agent is named only
+  when it stops undelivered or runs past its declared time. A plan with no task table owes no reading.
+- A writer whose row waits on the line and whose turn has ended is stood down and frees its slot.
+- A run only the orchestrator can move wakes once with `STUCK`, naming the regression and the reviews it owes.
+- The watcher stamps each pass's end and length, the doctor draws one stopped past three intervals, and a slow pass is
+  followed by an equal rest.
+- The width question is not asked while every waiting row waits only on the person.
+- It amends ADR-105's quiet agent.
+
+**A ruling is one checked line** (`adr-112`).
+- A ruling states its cause, where it belongs, and whether it removes the cause or fences it, with what a fence leaves.
+  The card counts the run's rulings and names each fence.
+- The release card prints one line per kind of hand act with its count and writes the list to
+  `record/<wave>/hand-acts.md`; landings print as one line.
+- A finding the table sends to fix or defer carries its sentence, and the card prints it with no fallback.
+- Each criterion's cell reads that criterion's own verdict, and the overall result is the worst one not waived.
+- A walk or criteria record in unknown words is refused where it is registered, and a row that registers one cannot
+  land while every criterion reads pending.
+- A standing instruction ends by the person's words, a ruled decision that names it, or being carried; the cap's
+  raiser is a setting; a decision's option can grant an approval; the test for every judgment call is one paragraph
+  on the skill's page.
+
+**The load has one limit** (`adr-113`).
+- The tick's stand-down for the load, its hold test, its duty and its rank in the watcher's wake are deleted.
+- A suite is promised its kept processor cores times a factor the gate learns at each run's end, the load one kept core
+  adds on this machine. Beside an admitted run the promise is whole; alone, a run never waits on its own promise. An
+  open writer is held the middle of the kept costs times the same factor. Measured on this run's readings, the
+  promise's bias fell from +3.21 points of load to +0.14 (T83.md).
+- It supersedes decision 5 of ADR-077 and amends its decision on the promise.
+
+**Smaller fixes.** The release check's fold of white space reads line by line: the changelog, 938 KB, took over six
+minutes and a text of 1,000,000 bytes now folds in under a second (T84). The renderer lists its templates in one order
+whatever the caller's locale (T85). The three doors to the kept answers set their own word separator, so under bash
+3.2 a caller's tab separator no longer joins the options they pass on (T86). The close archives nothing of an epic
+whose plan names a wave not yet delivered (T47). A whole run answers every checkpoint row it was started for, and a
+green one closes them (T63). The one-reader check
+refuses any program given the log outside `lib/log.sh`, and a late wall's parent writes its one answer (T65, T66). The
+2.7.0 decision records, design and requirements are promoted into `docs/`; the commit wall that refused them seven
+times at the last close was out of time on wave 57's log, not refusing on a rule (T64).
+
+### The landing numbers
+
+<!-- WAITS: the block `session-poker.sh release-note` prints at the settled head, pasted whole -->
+
 ## 2.7.0 — 2026-12-05
 
 This release lets a run settle its own rules and stops the programs a command starts from growing with the run. A budget
