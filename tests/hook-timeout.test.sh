@@ -449,13 +449,16 @@ section "DEADLINE — a wall slowed past its own deadline answers before the pla
 # so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time,
 # so DL-1's refusal proves nothing (DL-0). The commit wall answers late, the guard refuses.
 # The slow seam is an awk first on PATH whose every call made while the deadline is armed holds until it fires, at most
-# 2 s; a `sleep` first on PATH marks the deadline's sleeper (its operand is BIONIC_DEADLINE_S) armed, then fired.
-HT_SLOW="$SANDBOX/slow"; mkdir -p "$HT_SLOW"
-printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
-  "$HT_SLOW" "$HT_SLOW" "$(command -v awk)" > "$HT_SLOW/awk"
+# 2 s; a `sleep` first on PATH marks the deadline's sleeper (its operand is BIONIC_DEADLINE_S) armed, then fired. HT_ONE
+# holds cat the same way; with HT_ARGS set, a seam holds only a call whose arguments match that pattern.
+HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; mkdir -p "$HT_SLOW" "$HT_ONE"
+for p in "$HT_SLOW/awk" "$HT_ONE/cat"; do
+  printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ] && [[ "$*" == ${HT_ARGS:-*} ]]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
+    "$HT_SLOW" "$HT_SLOW" "$(command -v "${p##*/}")" > "$p"
+done
 printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
   "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
-chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep"
+chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"
 HT_SECS=""
 ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
   local t0 seam="${4:-}"; t0=$(date +%s)
@@ -575,6 +578,15 @@ dl3_late 1
 expect_contains "DL-3RD the late commit after it is the first again" "ran out of time" "$HT_ERR"
 expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
 expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
+
+section "ONE-ANSWER — a wall whose deadline passes after it printed an answer prints one answer"
+# fails-when: the late deny follows a deny the fold already printed, so stdout holds two documents. The seam holds the
+# cat that replays the fold's stderr, after its stdout.
+jq -c '.tool_input.command = "make"' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-make.json"
+rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
+HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-make.json" "$R_DLW" "$HT_ONE"
+expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fired, one document on stdout, exit 0" \
+  "fired|1|0" "$([ ! -e "$HT_SLOW/fired" ] || echo fired)|$(printf '%s' "$HT_OUT" | jq -s length)|$HT_RC"
 
 section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
