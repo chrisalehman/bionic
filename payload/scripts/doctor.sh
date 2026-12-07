@@ -710,14 +710,21 @@ _p_here=""
 
 # A live or rested watch is a row; a watcher that died, or a turn ended with no watch, is a fix.
 _doctor_watch_row() {  # <sid>
-  local sid="$1" short="${1%%-*}" mark at v
+  local sid="$1" short="${1%%-*}" mark at v pid age
   engaged_session "$DOCTOR_ROOT" "$sid" || return 0
   declare -F watch_verdict >/dev/null 2>&1 || return 0
   mark="$(engaged_marker_path "$DOCTOR_ROOT" "$sid" 2>/dev/null)" || mark=""
   at=""; [ -n "$mark" ] && at="$(sed -n 's/^engaged_at=//p' "$mark" 2>/dev/null | head -1 | tr -d '\r')"
   v="$(watch_verdict "$DOCTOR_ROOT" "$sid" "$at" "$(patrol_transcript "$sid" 2>/dev/null)")"
   case "$v" in
-    watching\ *) _patrol_add "  ${DOCTOR_OK} session ${short} · watch: watching (pid $(printf '%s' "${v#watching }" | cut -d' ' -f1))" ;;
+    watching\ *)
+      pid="$(printf '%s' "${v#watching }" | cut -d' ' -f1)"
+      age="$(watch_pass_age "$DOCTOR_ROOT" "$sid" 2>/dev/null)" || age=""
+      if [ -n "$age" ] && [ "${age% *}" -gt "${age#* }" ]; then
+        fix "session ${short}: the watch has made no pass for ${age% *}s (pid ${pid}) → kill ${pid}, then end a turn"
+      else
+        _patrol_add "  ${DOCTOR_OK} session ${short} · watch: watching (pid ${pid})"
+      fi ;;
     resting\ *)  _patrol_add "  ${DOCTOR_NIL} session ${short} · watch: resting (${v#resting }) — the next turn end starts it" ;;
     unstarted)   _patrol_add "  ${DOCTOR_NIL} session ${short} · watch: none yet — this turn's end starts it" ;;
     stopped\ *)  fix "session ${short}: the watch died (pid ${v#stopped }) → end a turn; its end starts another" ;;

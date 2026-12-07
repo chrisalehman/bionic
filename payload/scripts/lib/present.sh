@@ -1,8 +1,8 @@
 #!/bin/bash
-# payload/scripts/lib/present.sh — a run's facts and landing lines (a row's first `carry` since its batch) kept beside
-# the tool's copy of its log, `<copy>.present`, behind the seal's wall, so every caller trusts it: fresh while the copy
-# is the kept offset long, the kept edge line there and the fold's text its key; grown, the bytes past that edge are
-# folded in; else rebuilt from the log. With no copy it is kept in this shell (`-`); PRESENT_STATE names another.
+# payload/scripts/lib/present.sh — a run's facts, landing lines and answers kept beside the tool's copy of its log,
+# `<copy>.present`, behind the seal's wall, so every caller trusts it: fresh while the copy is the kept offset long, the
+# kept edge line there and the fold's text its key; grown, the bytes past that edge are folded in; else rebuilt. With no
+# copy it is kept in this shell (`-`); PRESENT_STATE names another.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
@@ -26,38 +26,72 @@ _PRESENT_LAND_AWK='
   e == "returned" || e == "published" { clr(r) }
   { print }
   END { for (i = 1; i <= q; i++) if (i in o) s = s (s == "" ? "" : "|") at[o[i]] " " o[i]; printf "\036%s", s }'
+_PRESENT_ANSWER_AWK='
+  function lv(f) { return line_kv(f) }
+  function ag(k, f,   l, i) { if (!(k in A) || !(i = index(l = A[k] "|", "|" f "="))) return ""
+    l = substr(l, i + length(f) + 2); return substr(l, 1, index(l, "|") - 1) }
+  function as(k, f, v,   l, i, j) { if (i = index(l = A[k] "|", "|" f "=")) { j = index(l = substr(l, i + 1), "|")
+    A[k] = substr(A[k], 1, i - 1) substr(l, j, length(l) - j) } A[k] = A[k] "|" f "=" v }
+  function aa(k, f, v,   o) { as(k, f, (o = ag(k, f)) ? o "," v : v) }
+  function ae(k, f,   o) { if ((o = ag(k, f)) ~ /-$/) as(k, f, o U) }
+  function am(k) { if (!(k in A)) { A[k] = k; P[k] = ++Q; O[Q] = k } }
+  function ac(k, l,   i, F) { for (i = split(l, F, " "); i; i--) as(k, F[i], lv(F[i])) }
+  /^\035$/ { M = 1; next }
+  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt)$/ ? 2 : $1 ~ /^(seen|verdict|standing)$/ ? 4 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
+  { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite")
+    K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first") }
+  E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand") }
+    ac(K, "stalled bar until sid tree branch debt suites carrier commit name") }
+  E == "candidate" && Y { as(K, "cand", C); as(K, "cbase", lv("base")); as(K, "cat", T); ac(K, "stalled") }
+  E == "stalled" && Y { as(K, "stalled", T) }
+  E == "check" && Z { X = lv("state"); if (X == "start") aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
+  E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result"))); ac(X, "at tree log row"); as(X, "n", ag(X, "n") + 1)
+    if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
+    if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (lv("reused") == "") { if (G) aa(K, "gates", G "-" (D ? D : U)); if (D) aa(K, "ran", S ":" D "-" U) }
+      as(K, "runs", ag(K, "runs") + 1); if ((W = lv("width")) + 0) as(K, "width", W) } }
+  E == "returned" && Y { aa(K, "returns", U "-") }
+  E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T)) }
+  E == "published" && Z { ae(K, "checks"); X = "attempt" X
+    for (i = split("runs width ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
+  E ~ /^(returned|published)$/ && Y { for (X in A) if (index(X, "seen|row=" R "|") == 1) delete A[X]
+    as(K, "open", ""); as(K, "close", E); as(K, "closed", T) }
+  E == "standing" { am(X = "standing|head=" lv("head") "|suite=" S "|cause=" lv("cause")); ac(X, "at against log") }
+  E == "settled" { for (i = split(lv("findings") "," lv("cells"), F, ","); i; i--) if (F[i] != "") { am(X = "settled|id=" F[i]); ac(X, "at commit row") } }
+  E == "admitted" { am(X = "debt|id=" lv("id")); ac(X, "at token suite head branch row") }
+  E == "void" && (X = "debt|id=" lv("id")) in A { as(X, "void", 1) }
+  END { printf pa; for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) print A[X] }'
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_STANDING=""; PRESENT_KEY=""; PRESENT_WHOLE=""
+PRESENT_ANSWERS=""; PRESENT_LOG=""
 PRESENT_LINES=""; _PRESENT_CARRY=""; _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
-# present_at <plan>, present_log <log> -> 0 with the state loaded in this shell (PRESENT_FACTS, PRESENT_LINES, _PRESENT_IX,
-# PRESENT_<ASKS|FINDINGS|INHERITED|STANDING>), PRESENT_KEY naming it, PRESENT_FILE its file and PRESENT_WHOLE 1
-# when the log was read whole for it; 2 no run's log or a failed fold.
+# present_at <plan>, present_log <log> -> 0 with the state loaded (PRESENT_*, _PRESENT_IX), PRESENT_KEY naming it,
+# PRESENT_FILE its file and PRESENT_WHOLE 1 when it read the log whole; 2 no run's log or a failed fold.
 present_at() {
   local log
-  [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2
+  PRESENT_KEY="" PRESENT_LOG=""; [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2
   present_log "$log"
 }
 present_log() {
-  local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" a="" fi="" in="" f="" ld="" c="" ln="" k="" sd=""
-  PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""
+  local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" a="" fi="" in="" f="" ld="" c="" ln="" k="" sd="" an=""
+  PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; PRESENT_LOG="$log"
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
   [ -n "$_PRESENT_CODE" ] || { h="$(declare -f _present_fold reader_facts)" && [ -n "$h" ] || return 2
-    for k in "$READER_IDENTITY" "$PRESENT_IDS" "$PRESENT_LANDING" "$_PRESENT_LAND_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
+    for k in "$READER_IDENTITY" "$PRESENT_IDS" "$PRESENT_LANDING" "$_PRESENT_LAND_AWK" "$_PRESENT_ANSWER_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
       h="$h${#k}:$k"; done; _PRESENT_CODE="${#h}:$h"; k=""; }
   h=""
-  # The state this shell loaded last stands while the file leads with its head and edge.
+  # The state loaded last stands while the file leads with its head and edge.
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then
     if [ "$_PRESENT_ST" = "$st" ] && [ "$_PRESENT_LOGP" = "$log" ] && [ "$h" = "$_PRESENT_HEAD" ] && [ "$edge" = "$_PRESENT_EDGE" ]; then ld=1
     else case "$h" in "present/v2|"*"|${#_PRESENT_CODE}") { IFS= read -r h; IFS= read -r edge; IFS= read -r -d '' k; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3
       IFS= read -r -d $'\036' a; IFS= read -r _; IFS= read -r -d $'\036' fi; IFS= read -r _
       IFS= read -r -d $'\036' in; IFS= read -r _; IFS= read -r -d $'\036' sd; IFS= read -r _; IFS= read -r c; IFS= read -r -d $'\036' ln; IFS= read -r _
-      IFS= read -r -d '' f || :; } < "$st"
-      [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$h$edge$k$i1$i2$i3$a$fi$in$sd$c$ln$f"; printf 'bytes present_load %s\n' $((_LB + 17)); } 2>/dev/null >>"$BIONIC_COUNT" || : ;; esac; fi
+      IFS= read -r -d $'\036' an; IFS= read -r _; IFS= read -r -d '' f || :; } < "$st"
+      [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$h$edge$k$i1$i2$i3$a$fi$in$sd$c$ln$an$f"; printf 'bytes present_load %s\n' $((_LB + 19)); } 2>/dev/null >>"$BIONIC_COUNT" || : ;; esac; fi
   fi
-  if [ -n "$ld" ]; then f="$PRESENT_FACTS" a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" sd="$PRESENT_STANDING" c="$_PRESENT_CARRY" ln="$PRESENT_LINES"
+  if [ -n "$ld" ]; then f="$PRESENT_FACTS" a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" sd="$PRESENT_STANDING" c="$_PRESENT_CARRY" ln="$PRESENT_LINES" an="$PRESENT_ANSWERS"
     i1="${_PRESENT_IX%%$'\n'*}"; i3="${_PRESENT_IX#*$'\n'}"; i2="${i3%%$'\n'*}"; i3="${i3#*$'\n'}"; fi
   case "$h" in "present/v2|"*"|${#_PRESENT_CODE}") [ -z "$ld" ] && [ "$k" != "$_PRESENT_CODE" ] || { off="${h#present/v2|}"; off="${off%%|*}"; } ;; esac
   case "$off" in ''|*[!0-9]*) off="" ;; *)
@@ -69,11 +103,11 @@ present_log() {
   esac
   if [ -z "$off" ]; then
     new="$(set -o pipefail; LOG_WHOLE=1 reader_lines "$log" reader_events && printf x)" || return 2
-    new="${new%x}"; off=0 i1="" i2="" i3="|" a="" fi="" in="" sd="" f="" c="" ln="" PRESENT_WHOLE=1
+    new="${new%x}"; off=0 i1="" i2="" i3="|" a="" fi="" in="" sd="" f="" c="" ln="" an="" PRESENT_WHOLE=1
   fi
   case "$new" in *$'\n'|'') ;; *$'\n'*) new="${new%$'\n'*}"$'\n' ;; *) new="" ;; esac
   PRESENT_FACTS="$f"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; PRESENT_STANDING="$sd"; _PRESENT_IX="$i1"$'\n'"$i2"$'\n'"$i3"
-  PRESENT_LINES="$ln"; _PRESENT_CARRY="$c"
+  PRESENT_LINES="$ln"; _PRESENT_CARRY="$c"; PRESENT_ANSWERS="$an"
   if [ -z "$new" ]; then
     _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_HEAD="present/v2|$off|${#_PRESENT_CODE}" _PRESENT_EDGE="$edge"
     PRESENT_KEY="$st $off"; [ "$st" = - ] || PRESENT_FILE="$st"; return 0
@@ -84,7 +118,12 @@ present_log() {
   _PRESENT_ST="$st" _PRESENT_LOGP="$log"; PRESENT_KEY="$st $off"
 }
 
-# _present_fold <log> <state or -> <head> <edge> <new lines> -> the loaded state with the new lines folded in, kept.
+# Cut in bytes: under a multibyte locale each suffix match step rereads the rest.
+_present_cut() {
+  local LC_ALL=C
+  l="${f%$'\036'*}"; _PRESENT_CARRY="${f:$((${#l} + 1))}"; f="${l%$'\036'*}"; PRESENT_ANSWERS="${l:$((${#f} + 1))}"
+}
+# _present_fold <log> <state or -> <head> <edge> <new lines> -> them folded in, kept.
 _present_fold() {
   local a="$PRESENT_ASKS" fi="$PRESENT_FINDINGS" in="$PRESENT_INHERITED" sd="$PRESENT_STANDING" kf="$PRESENT_FACTS" nw="$5" f ix="" f2 f3 l s="$2"
   case "$5" in *'|ev=ask'*|*'|ev=finding|'*|*'|ev=proof|kind=inherited|'*|*'|key=standing.'*|*'|by=standing.'*)
@@ -93,21 +132,31 @@ _present_fold() {
       index($0, "|key=standing.") || index($0, "|by=standing.") { print "s" $0 }')" || return 2
     while IFS= read -r l; do case "$l" in a*) a="$a${l#a}"$'\n' ;; f*) fi="$fi${l#f}"$'\n' ;; i*) in="$in${l#i}"$'\n' ;; s*) sd="$sd${l#s}"$'\n' ;; esac; done <<< "$f" ;;
   esac
-  f="$(printf '%s' "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_LAND_AWK" && printf x)" || return 2
-  f="${f%x}"; l="${f%$'\036'*}"; _PRESENT_CARRY="${f:$((${#l} + 1))}"; PRESENT_LINES="$PRESENT_LINES$l"
+  f="$(printf '%s\035\n%s' "$PRESENT_ANSWERS" "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" -v pa=$'\036' \
+    "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK$_PRESENT_LAND_AWK" && printf x)" || return 2
+  f="${f%x}"; _present_cut; PRESENT_LINES="$PRESENT_LINES$f"
   [ "$s" != - ] || s="${TMPDIR:-/tmp}/bionic-present"
-  bionic_new "$s" || { PRESENT_FACTS=""; return 2; }
+  bionic_new "$s" || { PRESENT_FACTS="" PRESENT_ANSWERS=""; return 2; }
   f="$( set -o pipefail; reader_events() { printf '%s%s' "$kf" "$nw"; }
     READER_IDENTITY="$READER_IDENTITY $PRESENT_IDS" reader_facts "$1" "$BIONIC_NEW.hot" k && printf x )" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"; return 2; }
   { read -r _; IFS= read -r ix; IFS= read -r f2; IFS= read -r f3; } < "$BIONIC_NEW.hot"
   PRESENT_FACTS="${f%x}"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; PRESENT_STANDING="$sd"; _PRESENT_IX="$ix"$'\n'"$f2"$'\n'"$f3"
   _PRESENT_HEAD="$3" _PRESENT_EDGE="$4"
   if [ "$2" != - ]; then
-    printf '%s\n%s\n%s\000%s\n%s\n%s\036\n%s\036\n%s\036\n%s\036\n%s\n%s\036\n%s' "$3" "$4" "$_PRESENT_CODE" "$ix" "$f2"$'\n'"$f3" "$a" "$fi" "$in" "$sd" "$_PRESENT_CARRY" \
-      "$PRESENT_LINES" "$PRESENT_FACTS" > "$BIONIC_NEW" \
+    printf '%s\n%s\n%s\000%s\n%s\n%s\036\n%s\036\n%s\036\n%s\036\n%s\n%s\036\n%s\036\n%s' "$3" "$4" "$_PRESENT_CODE" "$ix" "$f2"$'\n'"$f3" "$a" "$fi" "$in" "$sd" "$_PRESENT_CARRY" \
+      "$PRESENT_LINES" "$PRESENT_ANSWERS" "$PRESENT_FACTS" > "$BIONIC_NEW" \
       && mv -f "$BIONIC_NEW" "$2" && PRESENT_FILE="$2"
   fi
   rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"
+}
+
+# present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
+present_read() {
+  local a="$PRESENT_ANSWERS"
+  [ -n "$PRESENT_KEY" ] || { [ -f "$PRESENT_LOG" ] && a="$( { printf '\035\n'; LOG_WHOLE=1 reader_lines "$PRESENT_LOG" reader_events; } |
+    awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK")"; } || return 2
+  _log_bytes "$a"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_read %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
+  printf '%s' "$a" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}"
 }
 
 present_facts() {
@@ -120,7 +169,7 @@ present_ask() {
   present_at "$plan" || return 2
   present_answer "$@"
 }
-# present_answer <function> [args] -> present_ask's answer over the state this shell loaded last
+# present_answer <function> [args] -> present_ask's answer over the state loaded last
 present_answer() {
   local f
   case "$1" in
