@@ -276,21 +276,14 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
 # at exit 0, unless it printed a pass.
 _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""; _BIONIC_LATE_F=""; _BIONIC_LATE_N=0
 _bionic_late_count() {
-  local re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"' sid d="$PWD" line=""
+  local re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"' d="$PWD" line=""
   _BIONIC_LATE_F=""; _BIONIC_LATE_N=0
   [[ ${BIONIC_INPUT:-} =~ $re ]] || return 1
-  sid="${BASH_REMATCH[1]}"; re='"cwd"[[:space:]]*:[[:space:]]*"([^"]+)"'
-  [[ ${BIONIC_INPUT:-} =~ $re ]] && d="${BASH_REMATCH[1]}"
-  while [ -n "$d" ] && [ "$d" != "${HOME:-}" ]; do
-    if [ -d "$d/.bionic/tmp" ]; then
-      _BIONIC_LATE_F="$d/.bionic/tmp/wall-late-$sid.state"
-      [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
-      [[ $line =~ ^n=([0-9]+)$ ]] && _BIONIC_LATE_N="${BASH_REMATCH[1]}"
-      return 0
-    fi
-    d="${d%/*}"
-  done
-  return 1
+  until [ -d "$d/.bionic/tmp" ]; do d="${d%/*}"; case "$d" in ""|"${HOME:-/}") return 1 ;; esac; done
+  _BIONIC_LATE_F="$d/.bionic/tmp/wall-late-${BASH_REMATCH[1]}.state"
+  [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
+  [[ $line =~ ^n=([0-9]+)$ ]] && _BIONIC_LATE_N="${BASH_REMATCH[1]}"
+  return 0
 }
 bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
   local body="$2" rc more=" Outside bionic, only a read that took the whole limit meets this."
