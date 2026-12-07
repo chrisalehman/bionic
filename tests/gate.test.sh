@@ -1012,10 +1012,12 @@ expect_eq "LC1 a run of 1.5 cores, admitted idle at load 2.0, ends a minute on a
   "2.0|2|1.5" "$(sed -n 2p "$BIONIC_GATE_DIR/idle")|$(cat "$BIONIC_GATE_DIR/ratios" 2>/dev/null)|$(tail -n 1 "$(costf lk)" | cut -d: -f4)"
 world_machine 8 8192 30 5.4
 expect_eq "LC2 its key is next promised 1.5 at the factor 2, so 3, with a room of 1 free (promise)" "0:3:60" "$(lcp lk)"
-expect_eq "LC2b …so at load 5.4 it waits, and at 3.4 it is admitted on that 3 (rc rc|promise)" \
-  "75 0|0:3:60" "$(ask_fg l2 work lk 0) $(world_machine 8 8192 30 3.4; ask_fg l3 work lk 0)|$(field "$(id_of l3)" promise)"
 world_machine 8 8192 30 0
 expect_eq "LC3 the room question reads the same figure: gate_room --owed 1, that key's cost the only one kept, holds 3" "promised=3 room=yes" "$(room --owed 1)"
+world_cost_cores lt 30 0.5 0.5 0.5; HOLD=1 ask_bg l0 work lt 0; wait_for 20 has l0.rc; world_tick 60; world_machine 8 8192 30 5.4
+expect_eq "LC2b …so at load 5.4, a light run admitted beside it, it waits, and at 3.4 it is admitted on that 3 (light rc|rc rc|promise)" \
+  "0|75 0|0:3:60" "$(rc_of l0)|$(ask_fg l2 work lk 0) $(world_machine 8 8192 30 3.4; ask_fg l3 work lk 0)|$(field "$(id_of l3)" promise)"
+release l0
 fresh lc4; world_machine 8 8192 30 0; for k in ka:0.5 kb:2.0; do world_cost_cores "${k%:*}" 30 "${k#*:}"; done
 PLANT_CPU=0:40 HOLD=1 ask_bg c4 work kc 0; wait_for 20 has c4.rc; world_tick 10; release c4
 expect_eq "LC4 two keys kept at 0.5 and 2.0, and a run ended at 4.0: gate_room --owed 1 holds their middle, 2" "promised=2 room=yes" "$(room --owed 1)"

@@ -556,9 +556,9 @@ _gate_decide() {
   awk -v r="$reading" -v u="$(gate_usage "$reading")" -v share="$(gate_share)" -v lim="$(_gate_share_cores)" \
       -v busy="$busy" -v f="$fd" -v p="$p" -v unf="$_G_UNF" "$_GATE_FITS_AWK"'
     BEGIN {
-      split(p, n, ":"); if (unf == 0 && n[2] > lim) n[2] = 1
+      split(p, n, ":"); x = int(lim - busy - f); if (unf == 0 && n[2] > x) n[2] = (x < 1 ? 1 : x)
       if (r >= 0 && !fits(u, share)) exit 1    # memory, the live reading: the hard limit
-      if (busy + f + n[2] > lim) exit 1        # processor, the soft limit; a promise over it alone asks one core
+      if (busy + f + n[2] > lim) exit 1        # processor, the soft limit; alone, a promise is held to the room
       exit 0
     }' || return 1
   printf 'admitted=%s\npromise=%s\n' "$now" "$p" >> "$f"
