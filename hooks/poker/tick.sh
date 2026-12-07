@@ -409,7 +409,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
     && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && last="$(tick_room_last "$log")" || return 0
   [ "$last" = "$cur" ] && return 0
-  [ -f "${BIONIC_WATCH_STAMP:-}" ] && [ -z "$(find "$log" -newer "$BIONIC_WATCH_STAMP" 2>/dev/null)" ] && own=1
+  [ -f "${BIONIC_WATCH_STAMP:-}" ] && ! log_newer "$log" "$BIONIC_WATCH_STAMP" && own=1
   RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" "key=$wkey" && [ -n "$own" ] \
     && TICK_ROOM_OWN="$(reader_size "$log") $log" || :
 }
