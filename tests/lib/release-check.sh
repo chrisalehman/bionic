@@ -272,7 +272,6 @@ ceiling() {
 }
 # field_of <n> <words...> -> the nth word, 0 when there is none.
 field_of() { shift "$1" 2>/dev/null || set --; echo "${1:-0}"; }
-# unheld <the count> <what is counted> -> the line every check prints when no release is named, and 0: none holds.
 unheld() { echo "$1 — no release named, so the $2 are not held"; }
 # kind_check <label> <field> <name> <growth> -> one kind of check 5: field <field> of the count against the ceiling
 # <name> holds it to, raised by the growth the approved plan states for it when that is above 0.

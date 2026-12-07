@@ -2,7 +2,7 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE and §TURN-END read a
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §TURN-END read a
 # clock: a slowed wall answers before the platform's limit, a late turn end ends. tests/flat.test.sh holds each hook to half its deadline.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
@@ -43,7 +43,7 @@ mkdir -p "$FAKE_HOME" "$SANDBOX/in" "$HT_TMP"
 
 # The count rows measure commands, not time: unless a hook under test is named, they run a copy of the payload whose
 # table (scripts/lib/ceilings.sh) gives both walls a limit no input here reaches, so a loaded machine cannot cut a large
-# input off at the wall's own deadline. §DEADLINE and §TURN-END drive the shipped hooks.
+# input off at the wall's own deadline. The clock sections drive the shipped hooks.
 HT_PLUG="$SANDBOX/plug"
 if [ -z "${BIONIC_BASH_WALLS_UNDER_TEST:-}${BIONIC_GOVERNING_SKILL_UNDER_TEST:-}" ]; then
   mkdir -p "$HT_PLUG" && cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$HT_PLUG/" 2>/dev/null
@@ -238,8 +238,8 @@ def quoted(size):
 def dash_seg(n):
     return 'printf %s "' + ("—" * n) + '" > out.txt'
 
-# -- e, f, g: a python3 -c body, never a heredoc, so nothing strips it before the classifier
-#    (T22). Many short lines, not a few long ones: cmd_class's line loop cost lines × length.
+# -- e, f, g: a python3 -c body, never a heredoc, so nothing strips it before the classifier.
+#    Many short lines, not a few long ones: cmd_class's line loop cost lines × length.
 def pybody(size, measure_bytes):
     b = ["import re", "p = \".bionic/docs/plans/active.md\"", "s = open(p).read()"]
     n = 0
@@ -249,8 +249,8 @@ def pybody(size, measure_bytes):
     b.append("open(p, \"w\").write(s)")
     return "\n".join(b)
 
-# -- k: many SHORT double-quoted runs, each holding a backslash, then `make` (wave-24 critic
-#    Addendum 2 B1). The quote-end scan paid per run on this shape; e/f are ONE long run. --
+# -- k: many SHORT double-quoted runs, each holding a backslash, then `make`.
+#    The quote-end scan paid per run on this shape; e/f are ONE long run. --
 def kq(runs):
     return "echo " + " ".join(['"\\""'] * runs)
 
@@ -445,12 +445,11 @@ expect_true "permission-answer [/bin/bash]: the tracer counted the carrier (${PA
 expect_eq "permission-answer [/bin/bash]: the carrier answers in as many commands at 64 KB as at 16 KB" "$PA_NS" "$PA_NL"
 
 section "DEADLINE — a wall slowed past its own deadline answers before the platform's limit and says to run again"
-# fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh,
-# so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time,
-# so DL-1's refusal proves nothing (DL-0). The commit wall answers late, the guard refuses.
-# The slow seam is an awk first on PATH whose every call made while the deadline is armed holds until it fires, at most
-# 2 s; a `sleep` first on PATH marks the deadline's sleeper (its operand is BIONIC_DEADLINE_S) armed, then fired. HT_ONE
-# holds cat the same way; with HT_ARGS set, a seam holds only a call whose arguments match that pattern.
+# fails-when: the deadline is cut from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh, so that wall,
+# slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time, so DL-1's
+# refusal proves nothing (DL-0). The commit wall answers late, the guard refuses. A seam first on PATH (awk; cat in
+# HT_ONE) holds each call, or each matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep`
+# first on PATH marks the deadline's sleeper (operand BIONIC_DEADLINE_S) armed, then fired.
 HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; mkdir -p "$HT_SLOW" "$HT_ONE"
 for p in "$HT_SLOW/awk" "$HT_ONE/cat"; do
   printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ] && [[ "$*" == ${HT_ARGS:-*} ]]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
@@ -498,7 +497,7 @@ wall bash-walls.sh $R_DLW
 guard canonical-sdlc-governing-skill.sh $R_DLG
 DL_EOF
 # fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is cut (DL-2);
-# the arm skips any id that starts like the close's, so a near form is not cut (DL-3). DL-1 is the host-shaped twin.
+# the arm skips any id that starts like the close's, so a near form is not cut (DL-3).
 for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
   jq -c --arg i "$dl_id" '.session_id = $i' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-close.json"
   ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-close.json" "$R_DLW" slow
@@ -580,8 +579,7 @@ expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
 expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
 
 section "ONE-ANSWER — a wall whose deadline passes after it printed an answer prints one answer"
-# fails-when: the late deny follows a deny the fold already printed, so stdout holds two documents. The seam holds the
-# cat that replays the fold's stderr, after its stdout.
+# fails-when: the late deny follows the fold's: two documents on stdout.
 jq -c '.tool_input.command = "make"' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-make.json"
 rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
 HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-make.json" "$R_DLW" "$HT_ONE"

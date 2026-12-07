@@ -272,9 +272,8 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
   return 0
 }
 
-# A wall's body runs as a group whose stdout is a pipe only this shell reads, so this shell prints the one answer: the
-# body's, or, late before the body passed it, the deny at exit 0. A trapped signal ends `read`; a foreground child does
-# not. The process substitution makes the group and, sent TERM, kills it.
+# A wall's body runs as a group in a process substitution, killed on TERM; this shell alone reads its stdout and prints
+# one answer: the body's, or the deny at exit 0 if late before the body passed it.
 _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""
 _bionic_late_count() {
   local d="${CLAUDE_PROJECT_DIR:-$PWD}" line=""
@@ -302,7 +301,6 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the
     [ -z "$k" ] || kill -KILL -"$b"
     wait "$b"; printf '\037%s\n' "$?" )
   _BIONIC_DEADLINE_BODY=$!
-  # The answer is what precedes the first \037: the body's pass, else the group's end, each followed by its exit.
   IFS= read -r -d $'\037' _BIONIC_DEADLINE_ANS <&75 && read -r _BIONIC_DEADLINE_RC <&75
   _BIONIC_DEADLINE_AT=passed
   IFS= read -r -d '' rc <&75
