@@ -633,7 +633,7 @@ ba_world() {
   local r p h b
   r="$(ll_rworld)" || return 1
   p="$(ll_plan "$r")"; h="$(ll_head "$r")"; b="$(git -C "$r" rev-parse main)"
-  printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T1.txt:1 the row is wrong\nshown: 1 cat T1.txt\n' \
+  printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T1.txt:1 the row is wrong\nshown: 1 cat T1.txt\nsentence: 1 the row you read is wrong\n' \
     "$b" "$h" > "$r/.bionic/docs/record/wave-x/rev.md"
   BA_B="$b" awk '{ print } /^working-branch: / && !fm { fm = 1; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["BA_B"] }' \
     "$p" > "$p.n" && mv "$p.n" "$p"

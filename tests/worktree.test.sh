@@ -529,7 +529,7 @@ SD_T3="$(sc_spawn "$SD" T3 "$WORLD_SID")"; ll_launch "$SD" T3 a.test.sh
 # one landing a judged run admits, in the shape `proof-add review` and `task-add --born` write.
 SD_H="$(git -C "$SD" rev-parse wave/x)"; SD_B="$(git -C "$SD" rev-parse main)"
 mkdir -p "$SD/.bionic/docs/record/wave-x"
-printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\n' \
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\nsentence: 1 the row you read is wrong\n' \
   "$SD_B" "$SD_H" > "$SD/.bionic/docs/record/wave-x/rev.md"
 SD_B="$SD_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["SD_B"]; next }
   { print }' "$SD_P" > "$SD_P.n" && mv "$SD_P.n" "$SD_P"
@@ -558,7 +558,7 @@ HN_T3="$(sc_spawn "$HN" T3 "$WORLD_SID")"
 HN_H="$(git -C "$HN" rev-parse wave/x)"; HN_B="$(git -C "$HN" rev-parse main)"
 HN_B="$HN_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["HN_B"]; next } { print }' \
   "$HN_P" > "$HN_P.n" && mv "$HN_P.n" "$HN_P"; seal_fixture "$HN_P" "$HN_RD/run.log"
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\n' \
+printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\nsentence: 1 the row you read is wrong\n' \
   "$HN_B" "$HN_H" > "$HN_RD/rev.md"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$WORLD_SID" name=w-rev agent_id=a-w-rev subagent_type=bionic:critic \
   launched_at=2026-10-01T00:00:00Z deliverable="$HN_RD/rev.md")" >> "$HN/.bionic/tmp/roster-$WORLD_SID.state"

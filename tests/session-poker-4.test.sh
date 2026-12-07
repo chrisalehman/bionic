@@ -562,7 +562,7 @@ JG_WAS="$POKE_BOUND"; POKE_BOUND=180
 RJG="$(make_repo judged)"; ( cd "$RJG" && git commit -q --allow-empty -m init )
 PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="record/wave-01-fixture/rev.md"
 mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
-printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\n' \
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\nsentence: 1 a defect you meet\nsentence: 2 another defect you meet\n' \
   "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
 awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
 sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
