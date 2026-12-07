@@ -428,6 +428,27 @@ OC_S="$(oc_shape)"; sed -i.bak 's/^| T4 | 5 | test |/| T4 | 5 | tset |/' "$PFC"
 expect_eq "OC-3 the write hook's shape check admits the mark, and reads a planted fault in the same row" "rc=1|yes" "$OC_S|$(fc_has "$(oc_shape)" 'kind tset is not one of')"
 mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
 rm -f "$FC_REC"/release-approval-*.md "$FC_REC/release-check-oc.log" "$PFC.bak"
+oc_back_rows() {
+  awk '/^\| T3 \| 8 \|/ { print; print "| T7 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"
+    print "| T8 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; print "| T9 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+OC_L1="$(s57_commit "$RFC" lib/x.sh 'a landing after the run')"
+OC_L2="$(s57_commit "$RFC" lib/x.sh 'a second landing after the run')"
+OC_SIDE="$(git -C "$RFC" commit-tree -p "$FC_B" -m 'a commit on a side branch' "$FC_B^{tree}")"
+oc_line() { fc_under Tests | sed 's/^ *//' | /usr/bin/grep -Fx -- "$1" || true; }
+oc_ans() { printf '%s %s — answered by the whole run at %s, rc=%s' "$@"; }
+fc_plan "$FC_GOOD
+$(oc_run main-whole "$FC_R" 0 '|answers=T7,T8,T9')" "" oc_back_rows; fc_page --preview
+expect_eq "OC-4 a whole run two landings behind the head, answering T7, T8 and T9: each reads answered by it at its head, none reads not run" \
+  "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)|$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)|$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)|" \
+  "$(oc_line "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)")|$(fc_under Tests | /usr/bin/grep 'planned.* — not run')"
+fc_plan "$FC_GOOD
+$(oc_run main-whole "$FC_R" 1 '|answers=T7')
+$(oc_run main-side "$OC_SIDE" 0 '|answers=T8')" "" oc_back_rows; fc_page --preview
+expect_eq "OC-5 a run on a side branch outside the head's history answers nothing, beside one inside it that answers and reads its failure" \
+  "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)|❔ T8, a planned point run — not run|❔ T9, a planned point run — not run" \
+  "$(oc_line "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)")|$(oc_line '❔ T8, a planned point run — not run')|$(oc_line '❔ T9, a planned point run — not run')"
+git -C "$RFC" reset -q --hard "$FC_R"
 
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
 # fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not

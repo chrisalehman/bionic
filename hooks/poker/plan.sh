@@ -1670,21 +1670,22 @@ RR_MATRIX
     printf '%s\n' "$out"
   }
 
-  # rr_before -> a `before <label> <rc|-> <head|->` fact per check owed before the card, from its newest run at the
-  # card's head or past it: the release check whose log's `base=` is RR_RB, passed as `proof_check_passes` reads it;
-  # each planned whole run, a run line answering it; each declared name, a run line whose log booked.sh named
+  # rr_before -> a `before <label> <rc|-> <head|-> [answered]` fact per check owed before the card, from its newest run
+  # at the head or past it: the release check whose log's `base=` is RR_RB, as `proof_check_passes` does; a planned
+  # run, a line answering it, or one behind the head, `answered`; a declared name, a log booked.sh named
   # `<agent>-<name>[-<n>].log`.
   rr_before() {  # <the run's facts>
-    local runs ok=" " h rc ev k id w heads after arc
+    local runs ok=" " bk=" " h rc ev k id w heads after arc notin brc
     runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
       ev() == "run" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
         print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
       proof_fact() && PROOF_KIND == "check" { print PROOF_HEAD "\t-\t" PROOF_EVIDENCE "\tcheck" }')"
     heads="$(printf '%s\n' "$runs" | awk -F'\t' '$1 != "" && !s[$1]++ { print $1 }')"
     after="$(git -C "$PV_REPO" rev-list --ancestry-path "^$RR_HEAD" $heads 2>/dev/null)"; arc=$?
+    notin="$(git -C "$PV_REPO" rev-list "^$RR_HEAD" $heads 2>/dev/null)"; brc=$?
     for h in $heads; do
       case "$h" in "$RR_HEAD") ;; *) case $'\n'"$after"$'\n' in *$'\n'"$h"$'\n'*) ;; *)
-        [ "$arc" != 0 ] || [ "${#h}" != 40 ] || continue
+        [ "$arc" != 0 ] || [ "${#h}" != 40 ] || { [ "$brc" != 0 ] || case $'\n'"$notin"$'\n' in *$'\n'"$h"$'\n'*) ;; *) bk="$bk$h " ;; esac; continue; }
         git -C "$PV_REPO" merge-base --is-ancestor "$RR_HEAD" "$h" 2>/dev/null || continue ;; esac ;; esac
       ok="$ok$h "
     done
@@ -1703,8 +1704,8 @@ RR_MATRIX
     { units_whole_runs "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF { print "row\t" $1 "\t" $1 ", a planned " ($3 == "point" ? "point" : "whole") " run" }'
       plan_before_card "$PV_PLAN" 2>/dev/null | awk 'NF { print "name\t" $0 "\t" $0 }'
     } | while IFS=$'\t' read -r k id w; do
-      rr_fact before "$w" $(printf '%s\n' "$runs" | awk -F'\t' -v ok="$ok" -v k="$k" -v w="$id" '
-        index(ok, " " $1 " ") && $4 != "check" && (k == "row" ? index($4, "," w ",") : substr($3, length($3) - length(w)) == "-" w) { r = ($2 == "" ? "?" : $2) " " $1 }
+      rr_fact before "$w" $(printf '%s\n' "$runs" | awk -F'\t' -v ok="$ok" -v bk="$bk" -v k="$k" -v w="$id" '
+        (index(ok, " " $1 " ") || (k == "row" && index(bk, " " $1 " "))) && $4 != "check" && (k == "row" ? index($4, "," w ",") : substr($3, length($3) - length(w)) == "-" w) { r = ($2 == "" ? "?" : $2) " " $1 (index(ok, " " $1 " ") ? "" : " answered") }
         END { print (r == "" ? "- -" : r) }')
     done
   }
