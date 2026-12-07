@@ -472,8 +472,6 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# tick_returned_owed <row> -> rc 0 while the writer's tree stands as its row's newest ready queued it: that event's
-# `commit=` its head, its status clean. A tree or event that cannot be read leaves the return owed.
 tick_returned_owed() {
   local ev c t
   ev="$(line_lines "$LT_REC" 2>/dev/null | /usr/bin/grep -F "|ev=ready|row=$1|" | tail -1)"
@@ -482,8 +480,8 @@ tick_returned_owed() {
   [ -d "$t" ] && [ -n "$c" ] || return 0
   [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
-# tick_returns -> per return held from the line: a writer this tick finds closed (acked, or on no unacked row) leaves
-# its row to a fresh one, pending again in its own tree (`units_row_back`); a writer still up is owed the reason.
+# tick_returns -> each held return: a closed writer's row goes back to pending in its tree (`units_row_back`); a live
+# writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unreadable.
 tick_returns() {
   local ev r nm
   bionic_need units.sh units_row_back || TICK_RETURNS=""
