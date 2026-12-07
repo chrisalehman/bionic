@@ -659,6 +659,64 @@ RUR="$( cd "$RU" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
 expect_eq "(ru5) the landing report counts one landing and the one reused verdict" "1|1" \
   "$(printf '%s\n' "$RUR" | sed -n 's/^landings: queue=\([0-9]*\) .*/\1/p')|$(printf '%s\n' "$RUR" | sed -n 's/.* reused=\([0-9]*\) .*/\1/p')"
 
+section "§PARTS: the report splits each landing's wait into queued, gate, suites and rework, and names who held the room"
+# fails-when: a return's seconds count in rework and again in queued (pt1); the parts line is missing (pt2); the gate
+# is kept without the runs that overlapped it (pg); the 2.7.0 shape's batch and drain lines read as other parts (pto).
+# THE LOG, by hand, minutes after 2026-11-03T00:00Z: T1 is checked 2-16 and runs a 3-15. T4 is checked 3-21, asks for
+# b at 4 and is admitted at 14 while T1's a holds the room. T3 runs a red 34-37, is returned, ready again at 42, green.
+pt_e() { printf '%d' $((1793664000 + $1 * 60)); }
+pt_l() { printf 'run/v1|%s|at=2026-11-03T00:%s:00Z\n' "$2" "$1"; }
+pt_v() {  # <at mm> <row> <commit> <suite> <result> <asked mm> <admitted mm> [k=v]
+  pt_l "$1" "ev=verdict|row=$2|commit=$3|suite=$4|result=$5|log=-|admitted=$(pt_e "$7")|asked=$(pt_e "$6")|behind=-|width=2|${8:-tree=-}"
+}
+pt_report() { ( cd "$1" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
+  bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --rows "$(ll_plan "$1")" 2>/dev/null ); }
+pt_parts() { printf '%s\n' "$1" | awk -v r="$2" '$1 == r { for (i = 3; i <= NF; i++) if ($i ~ /^(minutes|queued|gate|suites|rework|held-by)=/) s = s " " $i; print substr(s, 2) }'; }
+PT="$(ll_world)"
+{ pt_l 00 'ev=ready|row=T1|commit=c1'; pt_l 01 'ev=ready|row=T4|commit=c4'
+  pt_l 02 'ev=check|state=start|row=T1|commit=c1'; pt_l 02 'ev=candidate|row=T1|base=b0|commit=k1'
+  pt_l 03 'ev=check|state=start|row=T4|commit=c4'; pt_l 03 'ev=candidate|row=T4|base=b0|commit=k4'
+  pt_l 08 'ev=check|state=waiting|row=T4|on=held|req=-'
+  pt_v 15 T1 k1 a.test.sh green 03 03; pt_l 16 'ev=published|row=T1|commit=k1|kind=queue|by=-|why=-'
+  pt_l 16 'ev=check|state=stop|row=T1|commit=c1|why=published'
+  pt_v 20 T4 k4 b.test.sh green 04 14; pt_l 21 'ev=published|row=T4|commit=k4|kind=queue|by=-|why=-'
+  pt_l 21 'ev=check|state=stop|row=T4|commit=c4|why=published'
+  pt_l 30 'ev=ready|row=T3|commit=c3'; pt_l 33 'ev=check|state=start|row=T3|commit=c3'
+  pt_l 33 'ev=candidate|row=T3|base=b1|commit=k3'; pt_v 37 T3 k3 a.test.sh red 34 34
+  pt_l 37 'ev=returned|row=T3|why=red|detail=-|log=-'; pt_l 37 'ev=check|state=stop|row=T3|commit=c3|why=returned'
+  pt_l 42 'ev=ready|row=T3|commit=c3b'; pt_l 43 'ev=check|state=start|row=T3|commit=c3b'
+  pt_l 43 'ev=candidate|row=T3|base=b2|commit=k3b'; pt_v 48 T3 k3b a.test.sh green 44 44
+  pt_l 49 'ev=published|row=T3|commit=k3b|kind=queue|by=-|why=-'; pt_l 49 'ev=check|state=stop|row=T3|commit=c3b|why=published'
+} >> "$(ll_log "$PT")"
+seal_fixture "$(ll_plan "$PT")" "$(ll_log "$PT")"
+PTR="$(pt_report "$PT")"
+expect_eq "(pt1) each landing's four parts, the return's five minutes in rework alone" \
+  "minutes=16.0 queued=2.0 gate=0.0 suites=14.0 rework=0.0|minutes=20.0 queued=2.0 gate=10.0 suites=8.0 rework=0.0|minutes=19.0 queued=4.0 gate=0.0 suites=10.0 rework=5.0" \
+  "$(for r in T1 T4 T3; do pt_parts "$PTR" "$r" | sed 's/ held-by=[^ ]*//'; done | paste -sd'|' -)"
+expect_eq "(pt1b) …and on every row the four sum to its minutes within 1.0" "T1 T4 T3" \
+  "$(printf '%s\n' "$PTR" | awk '$2 == "queue" { s = 0; for (i = 3; i <= NF; i++) { split($i, kv, "=")
+    if (kv[1] == "minutes") m = kv[2]; else if (kv[1] ~ /^(queued|gate|suites|rework)$/) s += kv[2] }
+    d = s - m; if (d < 0) d = -d; if (d <= 1.0) o = o " " $1 } END { print substr(o, 2) }')"
+expect_eq "(pt2) a second line prints each part's median and 75th percentile" \
+  "parts: queued median=2.0m p75=3.0m · gate median=0.0m p75=5.0m · suites median=10.0m p75=12.0m · rework median=0.0m p75=2.5m" \
+  "$(printf '%s\n' "$PTR" | sed -n 2p)"
+expect_eq "(pg) the gate's ten minutes name T1's a, which held the room; the rows that never waited name none" \
+  "held-by=T1/a.test.sh:10.0m|held-by=-|held-by=-" \
+  "$(for r in T4 T1 T3; do pt_parts "$PTR" "$r" | sed 's/.* //'; done | paste -sd'|' -)"
+# THE 2.7.0 SHAPE: T3 again, carried by a drainer; a batch stands for the check's start, no drainer is queued.
+PO="$(ll_world)"
+{ pt_l 29 'ev=drain|state=stop|why=idle'; pt_l 30 'ev=ready|row=T3|commit=c3'; pt_l 31 'ev=drain|state=start'
+  pt_l 31 'ev=carry|row=T3|commit=c3'; pt_l 32 'ev=candidate|row=T3|base=b1|commit=k3'
+  pt_l 33 'ev=batch|id=bA|rows=T3|base=b1|commit=k3|tree=-'; pt_v 37 T3 k3 a.test.sh red 34 34 batch=bA
+  pt_l 37 'ev=returned|row=T3|why=red|detail=-|log=-'; pt_l 38 'ev=drain|state=stop|why=idle'
+  pt_l 42 'ev=ready|row=T3|commit=c3b'; pt_l 42 'ev=drain|state=start'; pt_l 42 'ev=carry|row=T3|commit=c3b'
+  pt_l 43 'ev=batch|id=bB|rows=T3|base=b2|commit=k3b|tree=-'; pt_v 48 T3 k3b a.test.sh green 44 44 batch=bB
+  pt_l 49 'ev=published|row=T3|commit=k3b|kind=queue|by=-|why=-|batch=bB'; pt_l 49 'ev=drain|state=stop|why=idle'
+} >> "$(ll_log "$PO")"
+seal_fixture "$(ll_plan "$PO")" "$(ll_log "$PO")"
+expect_eq "(pto) the same landing written by the 2.7.0 line gives the same four parts" \
+  "minutes=19.0 queued=4.0 gate=0.0 suites=10.0 rework=5.0 held-by=-" "$(pt_parts "$(pt_report "$PO")" T3)"
+
 section "§LANDS: the entries amend --lands set are the ones the row's next ready runs, with its writer and tree"
 # fails-when: ready reads lands_on= from the first roster row (it runs a), or the writer or tree moves.
 LS="$(ll_world)"; ll_launch "$LS" T1 a.test.sh

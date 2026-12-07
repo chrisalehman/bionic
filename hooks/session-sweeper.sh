@@ -211,8 +211,8 @@ ledger_write() {  # <line> — append-only; the header is written once
   printf '%s\n' "$1" >> "$LEDGER_FILE" 2>/dev/null
 }
 
-# ledger_count <pattern> -> one integer. `grep -c` prints 0 and exits 1, so a `|| printf 0`
-# fallback would answer two lines; only an all-digits answer is believed.
+# `grep -c` prints 0 and exits 1, so a `|| printf 0` fallback would answer two lines; only an all-digits
+# answer is believed.
 ledger_count() {  # <pattern> -> a single integer, on stdout
   local n
   n="$(grep -c -- "$1" "$LEDGER_FILE" 2>/dev/null)"
@@ -244,7 +244,6 @@ read_acked() {
   done < "$LEDGER_FILE"
 }
 
-# ack_stamp_of <name> -> "<at> <by> <reason>" of its latest ack, for a detail only.
 ack_stamp_of() {  # <name> -> "<at> <by> <reason>" of its latest well-formed ack
   [ -f "$LEDGER_FILE" ] && [ ! -L "$LEDGER_FILE" ] || return 0
   SWEEP_ACK_NAME="$1" awk -F'|' '
@@ -347,7 +346,7 @@ landing_conjunct() {  # <path, as the roster spells it> <launched epoch|""> <lau
 # STILL-LIVE: a claimed process that exists, or a progress artifact written inside its declared
 # cadence. A dead claim falls through to the progress check.
 LIVE_REASON=""
-row_still_live() {  # <claims> <progress> <cadence> <launched_at>
+row_still_live() {  # <claims> <progress> <cadence> <launched_at> <roster row>
   local claims="$1" prog="$2" cadence="$3" launched="$4" cad_s age mtime le p
   LIVE_REASON=""
   if [ -n "$claims" ] && claims_live "$claims"; then
@@ -367,8 +366,20 @@ row_still_live() {  # <claims> <progress> <cadence> <launched_at>
     age=$(( $(now_epoch) - le ))
   fi
   [ "$age" -le "$cad_s" ] || return 1
+  row_turn_ended "$5" && return 1
   LIVE_REASON="progress artifact $prog last changed ${age}s ago, inside the declared cadence \"$cadence\" (${cad_s}s)"
   return 0
+}
+
+# Notes are no life once the turn ended: the landing arm names its agent, or a turn-end line follows the launch.
+TURN_ENDS_READ=""; TURN_ENDS=""
+row_turn_ended() {
+  local id="" name=""
+  line_field_v id "$1" agent_id; line_field_v name "$1" name
+  [ -n "$id" ] && [ "$id" = "${BIONIC_ENDED_ID:-}" ] && return 0
+  [ -n "$TURN_ENDS_READ" ] || { TURN_ENDS="$(roster_turn_ends "$ROSTER_FILE")"; TURN_ENDS_READ=1; }
+  case $'\n'"$TURN_ENDS" in *$'\n'"$name"$'\t'*) return 0 ;; esac
+  return 1
 }
 
 # FOLLOW-UP: in the orchestrator's transcript, a name's latest SendMessage comes after its latest
@@ -603,7 +614,7 @@ verdict_row() {  # <roster row>
     verdict_followup "$row"
     return 0
   fi
-  if row_still_live "$claims" "$prog" "$cadence" "$launched"; then
+  if row_still_live "$claims" "$prog" "$cadence" "$launched" "$row"; then
     VERDICT_STATE="STILL-LIVE"
     VERDICT_DETAIL="${note:+$note; }$LIVE_REASON; outstanding: $fails${rnote:+; $rnote}"
     return 0
