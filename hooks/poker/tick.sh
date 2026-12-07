@@ -482,6 +482,22 @@ tick_returned_owed() {
   [ -d "$t" ] && [ -n "$c" ] || return 0
   [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
+# tick_returns -> per return held from the line: a writer this tick finds closed (acked, or on no unacked row) leaves
+# its row to a fresh one, pending again in its own tree (`units_row_back`); a writer still up is owed the reason.
+tick_returns() {
+  local ev r nm
+  bionic_need units.sh units_row_back || TICK_RETURNS=""
+  while IFS= read -r ev; do
+    r="$(line_field "$ev" row)"; [ -n "$r" ] || continue
+    nm="$(clean "$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$r" '$1 == id && $2 == "active" { print $3 }')")"
+    case "$TICK_ACKED_NAMES" in *"|$nm|"*) ;; *) case $'\n'"$TICK_UNACKED_NAMES" in *$'\n'"$nm"$'\n'*) nm="" ;; esac ;; esac
+    if [ -n "$nm" ] && units_row_back "$POKER_RUN_PLAN" "$r"; then
+      say "BACK $r — returned $(line_field "$ev" why), its writer stopped: pending in its own tree for a fresh writer"; continue
+    fi
+    tick_returned_owed "$r" || continue
+    tick_owe RETURNED "$r" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $r $(line_field "$ev" why) $(line_field "$ev" log)" "$ev"
+  done <<< "$TICK_RETURNS"
+}
 # tick_starts_unended -> each id's last `start-unchecked/v1|event=start` line with no `event=end` after it (hooks/stop.sh's,
 # at the agent's stop). A panel, stale or absent, says nothing of an agent's end, so none is read.
 tick_starts_unended() {
@@ -1097,7 +1113,7 @@ tick_watch_facts() {  # <file>
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || { bionic_need line.sh line_lines && line_lines_keep "$LT_REC"; }
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
-    LT_EVS=""; LT_SEED=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
+    LT_EVS=""; LT_SEED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(line_lines "$LT_REC" | awk -F'|' -v tf="$LT_TF" "${_LINE_FIELDS_AWK:-}"'
         BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
@@ -1118,9 +1134,7 @@ tick_watch_facts() {  # <file>
           standing) LT_H="$(lt_f head)"
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
-          returned) tick_returned_owed "$(lt_f row)" || continue
-            tick_owe RETURNED "$(lt_f row)" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" "$LT_EV"
-            continue ;;
+          returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) LT_E="the whole run, request $(lt_f req)"
             [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
             say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
@@ -1226,6 +1240,7 @@ EOF
 $VERDICT_OUT
 EOF
     tick_unmet_ends
+    tick_returns
 
     # The gate requests, read above every arm once the open rows are known. A symlinked gate file is refused with a note
     # and raises nothing, and closes no ask.
