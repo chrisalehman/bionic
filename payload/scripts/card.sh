@@ -2299,7 +2299,8 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
           rulings) x=s; [ "${CARD_CELLS[1]:-0}" != 1 ] || x=""; t="${CARD_CELLS[1]:-0} ruling$x of the run's own, ${CARD_CELLS[2]:-0} fence"
             [ "${CARD_CELLS[2]:-0}" = 1 ] || t="${t}s" ;;
           fence) t="fence ${CARD_CELLS[1]:-}: leaves ${CARD_CELLS[2]:-}" ;;
-          instruction) t="standing instruction ${CARD_CELLS[1]:-} has no home: \"${CARD_CELLS[2]:-}\"" ;;
+          instruction) x="${CARD_CELLS[2]:-}"; [ "${#x}" -le 100 ] || { x="${x:0:100}"; x="${x% *}…"; }
+            t="standing instruction ${CARD_CELLS[1]:-} has no home: \"$x\"" ;;
           *) t="cap raised: ${CARD_CELLS[2]:-} to ${CARD_CELLS[3]:-}, row ${CARD_CELLS[1]:-}" ;;
         esac
         RL_RUL="${RL_RUL:+$RL_RUL$'\n'}$t" ;;
