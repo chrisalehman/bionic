@@ -36,8 +36,9 @@ Stop hook prints `awk: newline in string` and silently drops any stand-down orde
 own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. Every suite
 last ran at once at `a295dfea9`, 83 of 85 green; the released head is proved by that run and the own suites of the four
 rows after it, which changed only tests and the speed tool; the two suites that rest on the speed tool's builder were
-run again on the release's own tree, green. After the plan's approval the person answered ten rounds, against five. The
-tests grew past the size the plan was approved for, and the person raised their limit (D44).
+run again on the release's own tree, green. After the plan's approval the person answered ten rounds by T73's reading,
+against five, and since then signed in for the walk and was asked one more decision, D46. The tests grew past the size
+the plan was approved for, and the person raised their limit (D44).
 
 **The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
 `60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
@@ -53,7 +54,7 @@ tests grew past the size the plan was approved for, and the person raised their 
 | resume in 5 s | 5.86 s | missed by 0.86 s |
 | every timed command within its start ceiling, by the speed tool's count, and the suite holding each to it (AC-11.1) | 18 of 19 within; close 1,013 to 1,021 against 1,011; the suite judges 7 of the 19 | not met |
 | the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings, all made by 2.7.0's line | met, by the old line |
-| five stops or fewer after the plan's approval | 10 | missed by 5 |
+| five stops or fewer after the plan's approval | 10 at T73's reading; since then the walk's sign-in and one decision put, D46 | missed by 5 or more |
 
 - **Flat load.** At 100 rows, from 1,914 to 20,001 lines, each command loads more per 1,000 lines of log: the tick
   248,447 B, the release card 228,131, resume 314,751, the situation report 225,529, the checked advance 29,323, the
@@ -147,12 +148,14 @@ tests grew past the size the plan was approved for, and the person raised their 
   second project a row whose own change failed its suite was returned on a second red and two other rows landed, though
   no green check ran while the red one did. A planted red that failed at the head too was judged standing and its row
   landed: the first older defect named under "It is not finished".
-- **The stops.** The person answered ten rounds after the plan's approval, on eight decisions (T73.md §7): how much the
-  code may grow (D37, D39, which set 25,000 characters), the limit on writers and then on the load (D40, three rounds),
-  the landing target (D41), the release check's quadratic fold (D42), whether the instruction pages may grow (D43),
-  whether the tests may grow past their approved size (D44), and whether the release ships with flat load not met
-  (D45). Two rounds of the landing goal's ask closed with no `by=` in the log; if the person answered both, the count
-  is 12.
+- **The stops.** By T73's reading the person had answered ten rounds after the plan's approval, on eight decisions
+  (T73.md §7): how much the code may grow (D37, D39, which set 25,000 characters), the limit on writers and then on the
+  load (D40, three rounds), the landing target (D41), the release check's quadratic fold (D42), whether the instruction
+  pages may grow (D43), whether the tests may grow past their approved size (D44), and whether the release ships with
+  flat load not met (D45). Two rounds of the landing goal's ask closed with no `by=` in the log; if the person answered
+  both, the count is 12. Since that reading the person gave the walk's sign-in, an act recorded as the approval
+  `walk-sign-in`, and was asked one more decision, D46: whether the release ships with AC-11.1 stated not met. D46 was
+  not answered when this entry was written.
 - **What 2.7.0 claimed, and what this run showed.** This run was the first driven by 2.7.0
   (`claims-2.7.0.md`, T79.md). Of its seven claims, two held: an overrun lands with its number, and a late turn end is
   quiet. Two failed. The session was woken for agents at work: a stand-down for the load stopped writers 21 times, and
@@ -170,7 +173,7 @@ own row adds no counted text.
 |---|---|---|---|---|
 | executable code | 1,938,043 | 1,963,026 | 1,938,043 plus the 25,000 the person named (D39) | +24,983, 17 under |
 | tests | 2,802,871 | 2,927,023 | a refusal point of 125,900 over the release (D44) | +124,152, 1,748 under |
-| workshop (`tools/`) | 24,661 | 26,731 | the net of the rows' `tools-` marks | +2,070; the room was not computed |
+| workshop (`tools/`) | 24,661 | 26,731 | the rows' `tools-` marks net to 1,850, with an overrun of 300 the plan's header allows | +2,070: 220 over the net, inside the overrun, listed |
 | comments | 676,939 | 670,291 | no more than before | −6,648 |
 
 The tests' limit was 108,900 over the release when the plan was approved. When the rows still to land needed more, the
