@@ -36,7 +36,7 @@ _PRESENT_ANSWER_AWK='
   function ae(k, f,   o) { if ((o = ag(k, f)) ~ /-$/) as(k, f, o U) }
   function am(k) { if (!(k in A)) { A[k] = k; P[k] = ++Q; O[Q] = k } }
   function ad(k, f, v) { if (!index("," ag(k, f) ",", "," v ",")) aa(k, f, v) }
-  function rb(k, b,   g, d, f, c, w, x) { g = lv("asked") + 0; d = (lv("reused") == "") * lv("admitted"); if (g && lv("reused") == "") aa(k, "gates", g "-" (d ? d : U))
+  function rb(k, b,   g, d, f, c, w, x) { if (U < 0) return; g = lv("asked") + 0; d = (lv("reused") == "") * lv("admitted"); if (g && lv("reused") == "") aa(k, "gates", g "-" (d ? d : U))
     if (b || lv("kind") == "regression" || lv("result") !~ /^(green|red|none|discarded|absent)$/ || S == "") { if (b && d) aa(k, "ran", S ":" d "-" U ":b"); return }
     f = substr(lv("result"), 1, 1) (lv("reused") ~ /^[0-9a-f]+$/ ? "u" : ""); c = substr(C, 1, 12) ":" S; x = "," ag(k, "rd") ","
     if (lv("probe") ~ /^[^-]/ || ag(k, "hc") && !index("," ag(k, "oc") ",", "," substr(C, 1, 12) ",")) f = f "p"
@@ -62,7 +62,7 @@ _PRESENT_ANSWER_AWK='
     ac(K, "stalled bar until sid tree branch debt suites carrier commit name") }
   E == "candidate" && Y { as(K, "cand", C); as(K, "cbase", lv("base")); as(K, "cat", T); ac(K, "stalled") }
   E == "stalled" && Y { as(K, "stalled", T); for (X in A) if (index(X, "seen|row=" R "|") == 1) as(X, "nones", "") }
-  E == "check" && Z { X = lv("state"); if (X == "start") aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
+  E == "check" && Z { X = lv("state"); if (X == "start" && ag(K, "checks") !~ /-$/) aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
   E == "candidate" { am(X = "cand|commit=" C); as(X, "base", lv("base")) }
   E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result")) "|row=" R); ac(X, "at tree log"); as(X, "n", ag(X, "n") + 1)
     ct("count|of=verdict"); as(X, "o", ag("count|of=verdict", "n"))
@@ -70,7 +70,7 @@ _PRESENT_ANSWER_AWK='
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
     if (Z) { rb(K)
       as(K, "runs", ag(K, "runs") + 1); if (lv("result") != "absent" && (W = lv("width")) ~ /^[0-9]+$/) as(K, "width", W) } }
-  E == "returned" && Y { aa(K, "returns", U "-"); ac(K, "why log") }
+  E == "returned" && Y { ae(K, "checks"); aa(K, "returns", U "-"); ac(K, "why log") }
   E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T)) }
   E == "published" && Z { ae(K, "checks"); X = "attempt" X
     for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
@@ -92,7 +92,7 @@ _PRESENT_ANSWER_AWK='
   E == "settled" { for (i = split(lv("findings") "," lv("cells"), F, ","); i; i--) if (F[i] != "") { am(X = "settled|id=" F[i]); ac(X, "at commit row") } }
   E == "admitted" { am(X = "debt|id=" lv("id")); ac(X, "at token suite head branch row") }
   E == "void" && (X = "debt|id=" lv("id")) in A { as(X, "void", 1) }
-  E == "run" { ct("count|of=run") } E == "hand" && lv("what") == "turn-end-unjudged" { ct("count|of=late") }
+  E == "run" { ct("count|of=run"); aa("count|of=run", "e", U) } E == "hand" && lv("what") == "turn-end-unjudged" { ct("count|of=late") }
   E == "run" && (lv("log") lv("kind") ~ /regression|point/ || lv("answers") lv("point") != "") { wl("run"); J = 1 }
   E == "proof" && lv("kind") == "inherited" { wl("inherited") }
   E == "hand" && lv("what") != "turn-end-unjudged" || E ~ /^(waiver|finding|instruct)$/ || E == "approval" && lv("key") ~ /^standing[.]/ \
