@@ -189,8 +189,8 @@ DELIVER_FILES
   RL_COMMIT="$head"; RL_AT="$(iso_now)"; RL_ARTIFACT="$art"
 }
 
-# landing_report (`landing-report [--rows]`) prints, folded from the run's log (lib/reader.sh `reader_events`) and the
-# gate's request files, and decides nothing (the tick prints it outside its digest):
+# landing_report (`landing-report [--rows]`) prints, from the run's kept answers (`_proof_read`) and the gate's request
+# files, and decides nothing (the tick prints it outside its digest):
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
 #
@@ -209,25 +209,20 @@ DELIVER_FILES
 #   suites   the rest of each check, `check state=start` to its `stop`, `returned` or `published`: build, judgment and
 #            publish are in it
 #   queued   the rest
-# A drainer's log reads the same: a `batch` holding the row starts its check, a `drain state=stop` ends it, and a
-# verdict's `batch=` is every row of that batch's `rows=`. held-by: each verdict of another row, `admitted=` to `at=`,
-# by the minutes it overlaps the gate; an `ev=run` holds only its end, so it is never named. Read from the landing
-# record alone. width is the last numeric `width=` on the row's verdicts. A hand or git landing prints `-` for all.
+# A drainer's log reads the same: the fold opens a check at a `batch` holding the row, closes it at `drain state=stop`,
+# and gives a batch's verdict to each of its rows. held-by: each run of another row, `admitted=` to `at=`, by the
+# minutes it overlaps the gate; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
+# hand or git landing prints `-` for all.
 #
-# Ready-to-landed: a queue landing's `published` less its row's first `ready` since it last landed. Median and p75
-# interpolate linearly over the sorted minutes; an empty set prints 0. Runs count `verdict` events by result, a row's
-# by inclusion: at one of its own commits since its last landing (a `ready` or `candidate` commit=); the accepted
-# head's own run and a `probe=` verdict count nowhere; a row with no candidate since its last landing counts every
-# verdict under its id. Red-then-green: a red then a green for one row, commit and suite, no `ready` between. Run counts
-# `ev=run` lines. Absent and reused count `result=absent`, `reused=` verdicts by inclusion, adding nothing to runs=,
-# width= or promise lines.
-# Waited median: the rows' queued and gate time, 0 when none computes. Killed is
-# read from the gate (`_gate_open` through `_gate_read`): a request ended with an exit over 128, or admitted with a
-# dead holder and no `ended`, whose `tree=` is under the project, asked at or after the record's first `line/v1` event.
-# Times are the events' own `at=`. A landing with no kind is not measured. With no `line/v1` events it prints
-# `landings: unmeasured — the landing record holds no line/v1 events` and no row.
-# Fail-soft: a `ready`, `verdict`, `returned` or `published` line lacking a field it needs is skipped and counted on
-# one stderr line; an unknown request field is ignored. The gate's lock is not taken.
+# Ready-to-landed: a queue landing's `published` less its first `ready`; median and p75 interpolate linearly, 0 when
+# empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=` verdict, or one at
+# a commit the row never made ready or built, counts nowhere. Red-then-green: a red then a green for one row, commit
+# and suite, no `ready` between. run= counts `ev=run` lines. absent= and reused= add nothing to runs=, width= or
+# promise lines. Waited median: the rows' queued and gate time. Killed: a gate request (`_gate_open`, lock-free) ended
+# over 128, or admitted with a dead holder and no `ended`, under the project, asked at or after the first landing line.
+# At an instant only what ended by it counts. With landings and no line of the landing line's own it prints
+# `landings: unmeasured — the landing record holds no line/v1 events`. A landing line lacking a field it needs is
+# counted on one stderr line.
 _lr_reader() {  # -> 0 once the reader (lib/reader.sh, through lib/proof.sh's loader) is loaded
   bionic_need proof.sh _proof_reader_load && _proof_reader_load
 }
@@ -295,10 +290,10 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
   done 3<<< "$_G_ROWS"
-  # The kept answers: each closed attempt, the runs of a row not landed yet, the landings in order and the counts.
+  # The answers: each closed attempt, the runs of rows not landed yet, the landings and the counts.
   LR_Q="$reqs" _proof_read "$log" -v root="$root" -v t="${3:-}" "$_TIME_ISO_AWK"'
     function num(s) { return s ~ /^[0-9]+$/ }
-    # put <part> <from> <to>: an interval of a part, clipped to the window [W0, W1]; an open end is W1.
+    # put <part> <from> <to>: clipped to the window [W0, W1]; an open end is W1.
     function put(k, a, b) { if (b == "") b = W1; if (a < W0) a = W0; if (b > W1) b = W1; if (b > a) { nI[k]++; IS[k, nI[k]] = a; IE[k, nI[k]] = b; B[++nb] = a; B[++nb] = b } }
     # ivs <attempt> <part> <from-to,…>: part 1 its returns, 3 its checks, 5 its suites running, 7 its asks.
     function ivs(a, k, s,   n, i, v, p) { n = split(s, v, ","); for (i = 1; i <= n; i++) if (p = index(v[i], "-")) {
@@ -311,8 +306,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       return (lo + 1 < n) ? a[lo + 1] + (a[lo + 2] - a[lo + 1]) * fr : a[lo + 1]
     }
     function pm(j,   t, i) { for (i = 1; i <= nw; i++) t[i] = PM[j, i] / 60; return sprintf("median=%.1fm p75=%.1fm", pct(t, nw, 0.5), pct(t, nw, 0.75)) }
-    # rv <row> <runs> <attempt, or 0>: each run ended by the instant, suite:<admitted>-<at>:<flags>[:<promised>:<actual>[:<batch rows>]].
-    # A run admitted holds the room and its rows; flag b copies it to a batch row, p a probe, u reused, t a red made green.
+    # rv <row> <runs> <attempt, or 0>: each run ended by the instant; flag b is a batch row copy, p a probe, u reused, t a red made green.
     function rv(r, s, a,   n, i, y, d, e, o) { n = split(s, RU, ",")
       for (i = 1; i <= n; i++) { split(RU[i], y, ":"); d = substr(y[2], 1, index(y[2], "-") - 1); e = substr(y[2], index(y[2], "-") + 1) + 0
         if (t != "" && e > T1) continue
@@ -358,7 +352,6 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       }
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
-      # the runs in the order they ended, as held-by names them
       for (i = 1; i <= nro; i++) { for (j = i; j > 1 && RB[HX[j - 1]] > RB[i]; j--) HX[j] = HX[j - 1]; HX[j] = i }
       wm = pct(wts, nw, 0.5)
       printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d reused=%d · waited median=%ds · killed=%d\n",
