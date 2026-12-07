@@ -206,7 +206,7 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
   fl batch "id=b1|rows=T18,T15|commit=$G"; fl carry "row=T18|commit=$H"; fl returned "row=T18|commit=$H|why=red"
   fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl ready "row=T15|commit=$G|name=b"; fl returned "row=T15|commit=$G|why=x"
   fl ready "row=T15|commit=$H|name=b|tree=/t/T15"; fl returned "row=T15|commit=$G|why=x"; fl run "log=r.log|head=$H|rc=0|starter=person"
-  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1|running=0|key=k1'; fl check "state=waiting|row=T19|on=whole|req=r1"; fl tree "commit=$H"
+  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1|running=0|key=k1'; fl check "state=waiting|row=T19|on=held|req=r"; fl verdict "row=T19|commit=$G|suite=a|result=none"; fl tree "commit=$H"
   fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue"
   fl verdict "row=regression|commit=$G|suite=a.test.sh|result=green|log=r.log|admitted=-|kind=regression"; fl admitted "id=d1|suite=a.test.sh|token=t"
   fl hand "what=commit-unjudged|commit=$H|why=w"; fl standing "head=$G|suite=a.test.sh|cause=code|against=-"
@@ -215,7 +215,7 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
   fl hand "what=bypass|act=unjudged commit $H|why=w")"
 hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds answering>|<T18 open at 11>|<tree, published>
   printf 'Gating suites:\n  a.test.sh ✓ PASS\nGating: 1\n' > "$HR/r.log"; mkdir -p "${D%/*}/.bionic"; echo 'docs-root: docs' > "${D%/*}/.bionic/config.yaml"
-  printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"; printf '%s\n' "$HX" | /usr/bin/grep -m1 'ev=standing|' > "$HR/told"
+  printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$3/poker/line.sh" && . "$1/lib/plan.sh" && . "$3/poker/plan.sh" && . "$3/poker/tick.sh" && _lr_reader || exit 9
     for f in ${PLANT:-}; do . "$f"; done; L="$2"; LT_REC="$L"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; f="$(declare -f line_lines)"; eval "_ll${f#line_lines}"; BIONIC_GATE_DIR="$7/gate"
     line_lines() { case ${FUNCNAME[1]:-} in ""|typed|_lr*) ;; *) exit 9 ;; esac; _ll "$@"; }; line_verdict_event() { echo "$*"; }
@@ -228,7 +228,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     hf() { local f; for f in "typed $L" "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
       "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
       "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" \
-      "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold $7/told"
+      "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold <(grep -m1 ev=standing\| $L)"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
       w="$(line_lines() { line_held "$1" && cat "$1"; }; line_lines_keep() { line_held "$1" && PRESENT_KEY= PRESENT_LOG=$1; }; present_log() { PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
@@ -238,16 +238,15 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" "$N9" 2>&1; rm "${D%/*}/.bionic/config.yaml"; }
 expect_eq "H1 every landing fold answers the same from the kept lines, folded forward and rebuilt, as from the whole log at every prefix" \
   "|27|T18|0 2" "$(hist | paste -sd' ' -)"
-{ sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; echo '_PLANT="${_PRESENT_ANSWER_AWK/if (!Y)/if (!(Y Z))}"'; } > "$PL/collapse"
+hp() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; printf '_o=%q; _n=%q; _PLANT="${_PRESENT_ANSWER_AWK/"$_o"/$_n}"\n' "$@"; } > "$PL/hp"; PLANT="$PL/hp" hist; }
 expect_match "H1-1 …where answers kept by a fold collapsing the row made ready again list nothing for it, and answer otherwise" \
-  "*11 _line_fold*|*||*" "$(cmp -s "$PL/collapse" "${READER%/*}/lib/present.sh" || PLANT="$PL/collapse" HO="_line_fold*" hist | paste -sd' ' -)"
-h12() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; printf '_o=%q; _n=%q; _PLANT="${_PRESENT_ANSWER_AWK/"$_o"/$_n}"\n' "$@"; } > "$PL/p12"
-  PLANT="$PL/p12" HO="tick_*" hist | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
-expect_eq "H1-2 …where a return kept past its next ready, a wait past its verdict, or a told line one byte off the log's, report the tick's reader" \
-  "tick_untold|tick_untold|tick_published_of,tick_untold" "$(h12 '/^(ready|published|returned)$/ { delete' '/^(published|returned)$/ { delete')|$(h12 '(ready|candidate|verdict|returned|published)$/ { delete A["wait' '(ready|candidate|returned|published)$/ { delete A["wait')|$(h12 '{ wl("told") }' '{ am("told" substr($0, index($0, "|")) " ") }')"
-sed -e '/"told"/d' -e '/"ret|row=/d' -e '/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"; fseal
+  "*11 _line_fold*|*||*" "$(HO="_line_fold*" hp 'if (!Y)' 'if (!(Y Z))' | paste -sd' ' -)"
+h12() { HO="tick_*" hp "$@" | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
+expect_eq "H1-2 …where a return outliving its ready, a wait its verdict, or a told line a byte off its log's, name the tick's reader" \
+  "tick_untold|tick_untold|tick_published_of,tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'wl("told")' 'am("told" substr($0, index($0, "|")) " ")')"
+sed -e '/"told"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"; fseal
 td() { pk eval 'present_at "$P" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
-expect_eq "H1-3 a state kept by the fold before these answers is rebuilt, not read" "0 1" "$(PLANT="$PL/old" td) $(td)"
+expect_eq "H1-3 a state kept before these answers is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
