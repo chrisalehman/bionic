@@ -1310,7 +1310,7 @@ FM_FINDING
   # names, its last such proof giving its question and head):
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
-  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="<the reviewer's>" title="<title>"
+  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state as the judge reads it: fixed when a row born of it landed green at or after the reading's head, or the row a
   # move to fixed names landed green (`proof_fixed`); else by the moves' priority: fix open, defer deferred, note
@@ -1351,7 +1351,7 @@ FM_FINDING
         [ -n "$DSP_N" ] || continue
         [ "$DSP_N" != debt ] || { DSP_DEBT=1; continue; }
         DSP_FID="$DSP_EV#$DSP_N"
-        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the one pass above.
+        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the pass above.
         DSP_MOVED=""; DSP_MV=""; DSP_DEF=0; DSP_ST=""; DSP_ROWS=""
         case $'\n'"$DSP_FMOVES" in
           *$'\n'"$DSP_FID"$'\t'*)
@@ -1384,7 +1384,7 @@ FM_FINDING
               defer)
                 DSP_STATE=deferred
                 # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
-                # is the person's own ruling, and owes nothing more.
+                # is the person's ruling, owing nothing more.
                 [ -n "$DSP_MOVED" ] \
                   || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                        "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
