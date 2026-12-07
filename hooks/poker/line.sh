@@ -323,8 +323,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     BEGIN { RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"; if (t != "") T1 = iso2epoch(t) }
     $1 == "count" && line_kv("of") == "run" { m = 1; c = split(line_kv("e"), RU, ","); for (i = 1; i <= c; i++) if (t == "" || RU[i] + 0 <= T1) nrl++ }
     $1 == "count" && line_kv("of") == "malformed" { mal = line_kv("n") + 0 }
-    $1 == "begin" { t0 = line_kv("at") + 0 }
     $1 ~ /^(row|cand|verdict)$/ { m = 1 }
+    # the first landing line: the earliest first ready, or verdict of a row
+    ($1 == "verdict" && line_kv("kind") != "regression" && (c = line_kv("at")) != "" || $1 ~ /^(attempt|row)$/ && (c = line_kv("first")) != "") && (c = iso2epoch(c)) >= 0 && (t0 == "" || c < t0) { t0 = c }
     $1 == "row" { rv(line_kv("row"), line_kv("ran"), 0); rv(line_kv("row"), line_kv("vr"), 0) }
     $1 == "attempt" { A[line_kv("row") SUBSEP line_kv("commit") SUBSEP line_kv("kind") SUBSEP line_kv("at")] = ++na; AF[na] = line_kv("first")
       AW[na] = line_kv("width"); ivs(na, 1, line_kv("returns")); ivs(na, 3, line_kv("checks")); ivs(na, 7, line_kv("gates"))
