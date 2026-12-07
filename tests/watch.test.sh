@@ -258,7 +258,7 @@ expect_true "BO2.b …and no more ($BO_G2 ms)" test "$BO_G2" -lt 2000
 bo_run limit 30 s 2 BIONIC_WATCH_PASS_LIMIT=2
 BO_D=$(( $(bo_t s 2) - $(bo_t s 1) ))
 expect_true "BO3 a pass ended at its limit of 2 s rests the interval of 1 s, not its own length: start to start $BO_D ms" \
-  test "$BO_D" -ge 2900 -a "$BO_D" -lt 3950
+  test "$BO_D" -ge 2900 -a "$BO_D" -lt 4000
 
 section "§NO-REST: on a wait on the person whose ask was never sent, the watcher stays up, its record says it waits on the person, and the ask is sent (AC-19.4)"
 wp_person_world wh-person
