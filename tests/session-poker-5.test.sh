@@ -224,6 +224,13 @@ poke "$R59W" decisions put D1 'the first' T1
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ran: state ')"
 
+# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one.
+RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"
+rs_owed() { OWED_ROOT="$RS" OWED_PLAN="$PS" OWED_SID=s1 bash -c '. "$1/roots.sh" && . "$1/owed.sh" && shift && "$@"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$@" 2>/dev/null; }
+rs_owed owed_open decide:D1 'the first' 'poker: r1'; rs_owed owed_close decide:D1 ruling
+rs_owed owed_open decide:D2 'the second' 'poker: r2'
+expect_eq "RD-7 owed_stops over one round ruled and one still open counts the ruled one alone" "1" "$(rs_owed owed_stops "$PS" "$RS" 0 | cut -f1)"
+
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
 # integrate row; its line is not the card's own.
