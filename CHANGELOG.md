@@ -26,17 +26,18 @@ release ships with it reported as not met, the work to meet it carried (D45). Th
 still miss their times, and against 2.7.0 the tick is about 2 % slower and resume about 5 %. Rows that land side by side
 are no longer proved together, and the bisect the design relied on to name the row that broke a whole run names none at
 a checkpoint run or at a wave's first regression run. The close command starts 1,021 programs against its ceiling of
-1,011. A row whose suite fails both in its own check and at the head, and prints no line beginning `FAIL: ` either time,
-is taken as a failure the branch already carries, and lands; the release card and the watch's lines do not name that
-suite, and only the row's check log and one note to the orchestrating session do (`research-walk-observations.md`,
-question 2; older than this release, carried). When two or more of a session's agents have been kept up with the `hold`
-verb, the Stop hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that
-turn's end (`payload/scripts/lib/stop.sh:1009`; older than this release, carried). The new landing line governed none of
-this run's own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk.
-Every suite last ran at once at `a295dfea9`, 83 of 85 green; the released head is proved by that run and the own suites
-of the four rows after it, which changed only tests and the speed tool; the two suites that rest on the speed tool's
-builder were run again on the release's own tree, green. After the plan's approval the person answered ten rounds,
-against five. The tests grew past the size the plan was approved for, and the person raised their limit (D44).
+1,011, and the suite that holds the ceilings judges seven of the nineteen commands the table lists (AC-11.1, not met). A
+row whose suite fails both in its own check and at the head, and prints no line beginning `FAIL: ` either time, is taken
+as a failure the branch already carries, and lands; the release card and the watch's lines do not name that suite, and
+only the row's check log and one note to the orchestrating session do (`research-walk-observations.md`, question 2;
+older than this release, carried). When two or more of a session's agents have been kept up with the `hold` verb, the
+Stop hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that turn's end
+(`payload/scripts/lib/stop.sh:1009`; older than this release, carried). The new landing line governed none of this run's
+own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. Every suite
+last ran at once at `a295dfea9`, 83 of 85 green; the released head is proved by that run and the own suites of the four
+rows after it, which changed only tests and the speed tool; the two suites that rest on the speed tool's builder were
+run again on the release's own tree, green. After the plan's approval the person answered ten rounds, against five. The
+tests grew past the size the plan was approved for, and the person raised their limit (D44).
 
 **The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
 `60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
@@ -50,7 +51,7 @@ against five. The tests grew past the size the plan was approved for, and the pe
 | the tick in 3 s at about 5,850 lines | 4.31 s | missed by 1.31 s |
 | the release card in 3 s | 5.87 s | missed by 2.87 s |
 | resume in 5 s | 5.86 s | missed by 0.86 s |
-| every timed command within its start ceiling, by the speed tool's count | 18 of 19; close 1,021 against 1,011 | missed by close |
+| every timed command within its start ceiling, by the speed tool's count, and the suite holding each to it (AC-11.1) | 18 of 19 within; close 1,013 to 1,021 against 1,011; the suite judges 7 of the 19 | not met |
 | the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings, all made by 2.7.0's line | met, by the old line |
 | five stops or fewer after the plan's approval | 10 | missed by 5 |
 
@@ -108,8 +109,11 @@ against five. The tests grew past the size the plan was approved for, and the pe
   so its first fetch moved `origin/main` and the counted run was a whole pass; T90 mended the tool, and the kept pass
   starts 54. The turn end's and the commit wall's ceilings stay at 32 and 141. The 36 and 144 that 2.7.0's entry read
   for them on the tool's copy were the tool folding its own handoff line on every run (T4.md), so they are within on the
-  tool's copy now. No ceiling was lowered to its new count. A hook's starts are counted under the tool's bash and its
-  time taken under `/bin/bash`, which starts more programs (`critic-adversarial-2.md`, finding 10).
+  tool's copy now. No ceiling was lowered to its new count. The suite that holds the ceilings, tests/flat.test.sh
+  §CEILING, judges seven of the nineteen keys, cases C1 to C7; close and the kept watch pass are among the twelve it
+  does not judge, so a count over its ceiling there passes the suite. AC-11.1 is not met (T73.md §5). A hook's starts
+  are counted under the tool's bash and its time taken under `/bin/bash`, which starts more programs
+  (`critic-adversarial-2.md`, finding 10).
 - **Rows that land side by side are no longer proved together.** Two rows that share no file each land on a check that
   never saw the other, so a break that needs both reaches the working branch. The next whole run of every suite finds
   it, at a checkpoint row or at Step 5. It does not name the row: the bisect over landings runs only on a whole run
@@ -134,8 +138,15 @@ against five. The tests grew past the size the plan was approved for, and the pe
 - **The landings.** This run's 70 landings went through 2.7.0's batched line, so their median of 9.1 minutes from ready
   to landed says nothing of the new line (T73.md §8). Mid-run the median read 19 minutes over 15 landings; the person
   kept the 15-minute target and ruled the miss recorded with its cause (D41): rows waited behind one batched line, and
-  three of that day's returns were not the row's fault (orchestrator-notes 43). The new line lands real rows only in the
-  walk. <!-- WAITS: T74 (the walk's landings) -->
+  three of that day's returns were not the row's fault (orchestrator-notes 43). The new line landed real rows only in
+  the walk (walk.md; T74.md). The walk ran the tool from the checkout at `e435bc5df` in nested sessions on scratch
+  projects inside this repository's `.bionic` folder; the walker repaired its own scratch set-up in the ways T74.md
+  lists, and no case was rerun. On one project five rows said ready within six seconds and each was checked in its own
+  tree. The first landed while the four other checks still ran; the two rows that shared no file with it carried their
+  verdicts to the new base, and the row that shared a file with it was checked again on top of it before it landed. On a
+  second project a row whose own change failed its suite was returned on a second red and two other rows landed, though
+  no green check ran while the red one did. A planted red that failed at the head too was judged standing and its row
+  landed: the first older defect named under "It is not finished".
 - **The stops.** The person answered ten rounds after the plan's approval, on eight decisions (T73.md §7): how much the
   code may grow (D37, D39, which set 25,000 characters), the limit on writers and then on the load (D40, three rounds),
   the landing target (D41), the release check's quadratic fold (D42), whether the instruction pages may grow (D43),
@@ -193,6 +204,10 @@ orchestrator-notes 218).
 - **New verb forms.** `decisions put D<n> '<title>' … --grants <option>=<approval>:<words>` declares the approval an
   option grants, recorded when the person rules that option. `instruct dispose I<n> carried <path>` and
   `--by D<n>` end a standing instruction without new typed words.
+- **With a limit on writers, list the agents after you stop a stood-down writer, then start the next row.** The dispatch
+  wall frees a stopped writer's slot only on a reading of the agents panel (ListAgents) taken after the stop. Without
+  one, the next row's dispatch is refused until the stopped writer's row lands, and the refusal's "land or stand down an
+  open row first" names a row already stood down.
 - **A control byte typed into a logged value is recorded as a space.** Line feed and carriage return are still
   refused.
 - The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
@@ -236,7 +251,12 @@ orchestrator-notes 218).
   at once. An unmet end is owed once.
 - Nothing is concluded from how long an agent has written nothing: the quiet arm is deleted, and an agent is named only
   when it stops undelivered or runs past its declared time. A plan with no task table owes no reading.
-- A writer whose row waits on the line and whose turn has ended is stood down and frees its slot.
+- A writer whose row waits on the line and whose turn has ended is stood down, and the tick counts its slot free. The
+  dispatch wall counts the slot free once the orchestrator has listed the agents (ListAgents) after the stop, and
+  otherwise holds it until the row lands; nothing the tool prints says so yet. In the walk a fill was admitted 3 min 34
+  s before the stopped writer's check ended with that reading, and without it waited for the landing, 4 min 01 s and 4
+  min 37 s after its refusal (walk.md, "The fill after a stand-down"). One count read by the tick, the dispatch wall and
+  the turn-end wall is carried, the first fix of the next release.
 - A run only the orchestrator can move wakes once with `STUCK`, naming the regression and the reviews it owes.
 - The watcher stamps each pass's end and length, the doctor draws one stopped past three intervals, and a slow pass is
   followed by an equal rest.
