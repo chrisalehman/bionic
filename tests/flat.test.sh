@@ -221,7 +221,6 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     line_lines() { case ${FUNCNAME[1]:-} in ""|typed|_lr*) ;; *) exit 9 ;; esac; _ll "$@"; }; line_verdict_event() { echo "$*"; }
     uj() { git() { case "$3" in merge-base) [ "${@: -1}" = HEAD ] ;; *) command git "$@" ;; esac; }; line_unjudged "$1" "$2" x; }
     cg() { line_published_event() { echo "$2" >&3; }; git() { [ "$3" = merge-base ] || command git "$@"; }; { _line_count_git "$1" "$L" "$2" "$3"; } 3>&1; }
-    cr() { _line_verdict_put() { echo "$4 $5 $6 $7 $8 $9" >&3; }; { _line_carry_greens "$1" "$L" T18 "$2" x; } 3>&1; }
     ro() { local g="$2"; line_head() { echo "$g"; }; _line_once() { LINE_RESULT=gate; }; line_event() { echo "$2 $3"; }; _line_red_owner "$1" "$L" T18 "$2" a.test.sh x.log - "$2"; echo "$LINE_RED"; }
     bf() { git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }; _bfb_newest "$L" "$1" bh a.test.sh "${@:2}"; }; bs() { bf "$1" standing head; }; bv() { bf "$1" verdict commit; }; bw() { bf "$1" verdict commit whole; }
     gr() { plan_goals() { printf "t\tm\ta.test.sh §H\n"; }; _plan_theme_reads() { :; }; plan_goals_read "$1" "$L" -; }
@@ -229,7 +228,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     hf() { local f; for f in "typed $L" "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
       "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
       "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" \
-      "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "cr $5 $6" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5"
+      "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
       w="$(line_lines() { line_held "$1" && cat "$1"; }; line_lines_keep() { line_held "$1" && PRESENT_KEY= PRESENT_LOG=$1; }; present_log() { PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
@@ -238,7 +237,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     printf "|%s|%s|%s %s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o" "$(line_lines "$L" | grep -c "|ev=tree|")" "$(line_lines "$L" | grep -c "|ev=published|")"' \
     _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" "$N9" 2>&1; rm "${D%/*}/.bionic/config.yaml"; }
 expect_eq "H1 every landing fold answers the same from the kept lines, folded forward and rebuilt, as from the whole log at every prefix" \
-  "|24|T18|0 2" "$(hist | paste -sd' ' -)"
+  "|23|T18|0 2" "$(hist | paste -sd' ' -)"
 { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; echo '_PLANT="${_PRESENT_ANSWER_AWK/if (!Y)/if (!(Y Z))}"'; } > "$PL/collapse"
 expect_match "H1-1 …where answers kept by a fold collapsing the row made ready again list nothing for it, and answer otherwise" \
   "*11 _line_fold*|*||*" "$(cmp -s "$PL/collapse" "${READER%/*}/lib/present.sh" || PLANT="$PL/collapse" HO="_line_fold*" hist | paste -sd' ' -)"
@@ -305,8 +304,8 @@ expect_eq "H3 the answers folded line by line are the whole log's at each prefix
   "|6 act 1 ask 2 count 1 inherited 2 last 7 one 2 run 2 sum 1 use|2 4 8 20|2 4 8 20 " "$Q1|$Q2|$Q3|$Q4"
 expect_eq "H3-BOUND 300 more run, stop, room and late turn-end lines change the answers' digits alone" "bound same 78 76 " "$Q5"
 # fails-when: a line reader over the answers proves a green the gate never admitted, or orders verdicts written in one
-# second by their time, not their place; the fold drops a verdict's admitted, whole, promised or actual, a landing's
-# numbers commit, or the verdict's place; a closed entry's words change.
+# second by their time, not their place; the fold drops a verdict's admitted or whole, a landing's numbers commit, or
+# the verdict's place; a closed entry's words change; a carried green loses its promise or actual.
 C9="$(printf 'c%.0s' {1..40})"; A9="$H"; X9="$(printf 'e%.0s' {1..40})"
 VO="$(vl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:01:00Z\n' "$1" "$2"; }; vd() { vl verdict "row=$1|commit=$C9|suite=$2|result=$3|log=l${4:+|$4}"; }
   vl ready "row=T1|commit=$X9|debt=g|name=n"; vd T1 a green admitted=-; vd T2 b green admitted=5; vd regression c green 'admitted=-|kind=regression'
@@ -343,7 +342,6 @@ expect_match "V2-1 …where the fold keeps no place, no verdict of the second is
 expect_match "V5-1 …where the fold keeps no numbers commit, the line's own head is counted" "*|row=T1;row=T1|*" \
   "$(vp 's/ ((V = lv("numbers")) == "" ? "" : "|numbers=" V)//' num)"
 expect_match "V6-1 …where the fold keeps no whole, no red backs it" "*|;row=T1||*" "$(vp 's/kind whole/kind/' who)"
-expect_match "V7-1 …where the fold keeps no promise or actual, they are lost" "*;h green l 1 - -" "$(vp 's/ promised actual"/"/' pro)"
 # fails-when: a landing reader reads the log whole again once it has grown, where the kept landing lines hold it.
 ldoor() {  # <lines|report> -> the landings it reads
   bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;

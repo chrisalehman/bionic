@@ -486,10 +486,9 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  line_answers "$2" -v r="$3" -v k="$4" '
+  line_lines "$2" | awk -F'|' -v r="$3" -v k="$4" "$_LINE_FIELDS_AWK"'
     function d(x) { return x == "" ? "-" : x }
-    $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k { s = line_kv("suite"); if (!(s in v)) o[++n] = s
-      if (s in b && line_kv("o") + 0 <= b[s]) next; b[s] = line_kv("o") + 0
+    line_ev() == "verdict" && line_kv("row") == r && line_kv("commit") == k { s = line_kv("suite"); if (!(s in v)) o[++n] = s
       v[s] = line_kv("result") "\t" d(line_kv("log")) "\t" d(line_kv("admitted")) "\t" d(line_kv("promised")) "\t" d(line_kv("actual")) }
     END { for (i = 1; i <= n; i++) if (v[o[i]] ~ /^(green|absent)\t/) print o[i] "\t" v[o[i]] }' 2>/dev/null \
   | while IFS=$'\t' read -r s v l a p t; do
