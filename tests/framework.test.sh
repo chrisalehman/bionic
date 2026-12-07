@@ -244,7 +244,7 @@ expect_eq "11: none and an ordinary commit pass; the test identity's, a reserved
 section "12: a branch of the checkout made, deleted or rewound fails, named; wt/ and a forward move pass"
 # fails-when: finish compares the checked-out commit alone.
 H="$(git -C "$F11" rev-parse --short=8 HEAD)"; B="FAIL: the checkout's branch refs/heads/x was"
-expect_eq "12: none and wt/ pass; a branch made, rewound, deleted is one FAIL each; moved forward passes" \
+expect_eq "12: none, wt/ and forward pass; made, rewound, deleted each FAIL" \
   "rc=0|$B none, is $H|rc=1|rc=0|$B $H, is $(git -C "$F11" rev-parse --short=8 HEAD~1)|rc=1|rc=0|$B $H, is none|rc=1|" \
   "$(f11 no :)$(f11 mk 'git -C "$R" branch x')$(f11 wt 'git -C "$R" branch wt/58-T999')$(f11 back 'git -C "$R" branch -f x HEAD~1')$(f11 fwd 'git -C "$R" branch -f x HEAD')$(f11 rm 'git -C "$R" branch -D x')"
 

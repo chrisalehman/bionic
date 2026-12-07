@@ -49,7 +49,7 @@ _tf_id() { git -C "${_TF_LIB%/*}" "$@" 2>/dev/null || true; }
 _TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_tf_id rev-parse -q --verify HEAD)"
 _TF_REFS_WAS="$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"
 _tf_at() { case "$1" in *$'\n'"$2 "*) _TF_AT="${1#*$'\n'"$2 "}"; _TF_AT="${_TF_AT%%$'\n'*}" ;; *) _TF_AT=none ;; esac; }
-# One FAIL per branch made, deleted, or moved to a commit its old one is not under; wt/ branches come and go as rows land.
+# A FAIL per branch made, deleted or moved off its own line; rows make and drop wt/ ones as they land.
 _tf_refs() {
   local now ref h p="" was=$'\n'"$_TF_REFS_WAS"$'\n'
   now=$'\n'"$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"$'\n'
