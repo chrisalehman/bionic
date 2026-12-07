@@ -334,8 +334,8 @@ ck_kinds() { ll_all "$1" | awk -F'|' "$_LINE_FIELDS_AWK"'{ e = line_ev() } index
 expect_eq "(ck6) the landing wrote its ready, candidate, verdict and published lines, and no batch, drain or carry line" \
   "candidate published ready verdict" "$(ck_kinds "$RK")"
 LL_OUT="$( cd "$RK" && bash "$SPAWN" drain "$(ll_plan "$RK")" 2>&1 )"; LL_RC=$?
-expect_eq "(ck7) drain is no verb: refused unknown-verb (exit 2), and the log still holds no drain line" "2 yes candidate published ready verdict" \
-  "$LL_RC $(case "$LL_OUT" in *'reason=unknown-verb'*) echo yes ;; esac) $(ck_kinds "$RK")"
+expect_eq "(ck7) drain is no verb: refused unknown-verb (exit 2), and the log still holds no drain line" "2 1 candidate published ready verdict" \
+  "$LL_RC $(printf '%s\n' "$LL_OUT" | grep -c 'reason=unknown-verb') $(ck_kinds "$RK")"
 # T1's carrier is gone, the check must leave it alone.
 RK2="$(ll_rworld)"; HK2="$(ll_head "$RK2")"
 ll_ready "$RK2" T1 "$(ll_dead)" >/dev/null; ll_ready "$RK2" T2 - b.test.sh >/dev/null
