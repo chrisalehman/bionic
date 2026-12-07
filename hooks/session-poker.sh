@@ -731,11 +731,16 @@ $1"; shift ;;
     ;;
   # THE REGISTER. At most one flag, --all.
   decisions)
-    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN=""
+    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT=""
     if [ $# -eq 1 ] && [ "$1" = --all ]; then DC_ALL=yes
     elif [ $# -ge 1 ] && [ "$1" = put ]; then
       [ $# -ge 3 ] || usage "decisions put takes the decision's number, what is decided and the rows it holds or --holds none, as in: decisions put D7 'which findings reach the user' T4 T5."
-      DC_PUT="$2"; DC_TITLE="$3"; shift 3; DC_HOLDS="$*"
+      DC_PUT="$2"; DC_TITLE="$3"; shift 3
+      while [ $# -gt 0 ]; do
+        [ "$1" != --grants ] && { DC_HOLDS+="${DC_HOLDS:+ }$1"; shift; continue; }
+        { [ $# -ge 2 ] && [ -z "$DC_GRANT" ]; } || usage "decisions put takes one --grants <option>=<approval>:<words>."
+        DC_GRANT="$2"; shift 2
+      done
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
       if [ $# -ge 4 ] && [ "$3" = --own ]; then
         DC_OWN=yes; ruling_flags "$2" "bash ${HOOK_DIR}/session-poker.sh decisions rule $2 --own '<rule>' --cause '<why>' --belongs '<where>' --removes" "${@:5}"

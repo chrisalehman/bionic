@@ -236,7 +236,7 @@ section "§GRANTS: a put names the approval one option grants, and the person's 
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="${PG%/plans/*}/record/wave-01-fixture/run.log"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000 characters}"; GR_P=$RC; }
-gr_rule() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c '|ev=approval|key=size-room|' "$LG")"; }
+gr_rule() { LOG_AT=2026-01-01T10:01:00Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c '|ev=approval|key=size-room|' "$LG")"; }
 said_as typed "$RG" 1 2; gr_put D1
 expect_eq "GR-1 the typed 1 rules D1 and writes the approval in the put's words, by the person, via D1, which the room reads" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME" \
   "$(gr_rule D1 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000 characters|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=22,000 characters|via=D1|" "$LG")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" size-room "$PG")"
