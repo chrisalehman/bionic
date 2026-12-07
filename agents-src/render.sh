@@ -40,7 +40,7 @@
 # renders from HEAD and diffs against this tree's finals; red names the file whose input
 # is not committed.
 #
-# Paths derive from this script's location, never $PWD; a glob's order is the caller's locale, so LC_ALL=C.
+# Paths derive from this script's location, never $PWD; templates render in C byte order, case folded.
 
 set -uo pipefail
 export LC_ALL=C
@@ -325,7 +325,7 @@ for unit in $RENDER_UNITS; do
 
   # maxdepth 1: the role unit's directory holds the other units' directories, which a
   # recursive glob would render twice. A deeper unit names its own directory in the table.
-  for tmpl in "$SRC_ROOT/$tmpl_dir"/*.md.tmpl; do
+  while IFS= read -r tmpl; do
     [ -f "$tmpl" ] || continue
     base="$(basename "$tmpl")"; base="${base%.md.tmpl}"
 
@@ -359,7 +359,7 @@ for unit in $RENDER_UNITS; do
     else
       cp "$WORK/$rel" "$OUT_ROOT/$rel" || { echo "render.sh: cannot write $rel" >&2; RC=1; }
     fi
-  done
+  done < <(printf '%s\n' "$SRC_ROOT/$tmpl_dir"/*.md.tmpl | sort -f)
 done
 
 # Skipped when a render failed: a partial manifest would report a healthy machine as
