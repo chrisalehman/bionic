@@ -272,6 +272,15 @@ Every suite runs through the door, one suite a call: `tests/run.sh --only <suite
 | REQ-22 | one case per carried finding, in the suite that owns it | AC-22.5 | hermetic | `tests/run.sh --only session-poker-3.test.sh` §COVERED new case → the kept answer and the whole-log answer each list one use per ask. Fixture: two owed_open calls at once for asks one standing approval covers, and one for another ask | the uses are listed from every use line, so two lines for one ask count twice |
 | REQ-22 | one case per carried finding, in the suite that owns it | AC-22.6 | hermetic | `tests/run.sh --only door-landing.test.sh` new case beside sr6 → the starts line and the size line both read not held, in the same words. Fixture: the release check at a head with no release named, with a start count and a size count over | `starts_check` with no release named holds every line to the approved plan |
 
+**Corrections at Step 5 (2026-12-07).** The table above is the design as approved; where the build or the proof came out otherwise, it is said here and the table is left as written.
+
+- Cases live under other names than the table gives: AC-3.2's case is `(qb)` in §QUEUED; AC-5.1's is its own section, §HOOK-PASS; AC-7.2's is `(pg)` in §PARTS; AC-9.2's B-SHELL is in `speed.test.sh` §SHELL, not `flat.test.sh`; AC-11.1's planted-start case is C6-1; AC-15.3's refusal half is in `session-poker-6.test.sh` §SEV; AC-19.4's cases are ST4, ST5 and ST6 in §STAYS; AC-20.1 and AC-20.2 are in §STANDING-CONTROL; AC-22.6's case is sr7.
+- AC-9.1 is not met: what a command loads still grows with the run, and the F-BYTES case asserts a narrower rule than the criterion. The release ships with it stated (the person's ruling D45).
+- AC-11.1 is not met: the suite judges seven of the table's nineteen keys, and the close command counts 1,013 to 1,021 starts against its ceiling of 1,011.
+- D14 holds in part. The tick stops counting a writer it has ordered stood down; the dispatch wall and the turn-end wall count it until a fresh reading of the agents panel shows it stopped, or until its row lands. The walk showed the fill refused until the landing without that reading and admitted at once with it. One count read by all three is carried to the next release.
+- The first risk's bisect names no row at a checkpoint run or at a wave's first regression run (corrected in the risk itself).
+
+
 ## Not Doing
 
 The requirements page's Not Doing stands as written. This design adds six.
