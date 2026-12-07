@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # hooks/poker/tick.sh — the tick and the watcher's pass (tick, tick --watch): the scheduler, why each row waits,
-# whether a row is too quiet, and the decision line. A part of hooks/session-poker.sh; it defines functions only.
+# whether a row's agent is running, and the decision line. A part of hooks/session-poker.sh; it defines functions only.
 
 # The digest file's path, under the root the pass resolved once (`TICK_ROOT`), never asked again at the write.
 tick_digest_file() {  # <session-id> -> absolute path, or empty
