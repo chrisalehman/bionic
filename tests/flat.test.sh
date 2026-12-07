@@ -253,6 +253,33 @@ expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answer
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
 expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
   "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"
+# fails-when: the other answers folded a line at a time are not the log's fold at a prefix; two uses of one key in one
+# second are two answers; the minutes are not _sitrep_span_minutes', as when summed in arrival order (H3); 300 more run,
+# stop, room and late turn-end lines grow the answers past their digits, as when each stop is kept (H3-BOUND).
+cat > "$SANDBOX/b3.sh" <<'B3'
+. "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
+f() { awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; }
+g() { printf 'run/v1|ev=%s|%s|at=2026-12-02T%02d:%02d:00Z\n' "$1" "$2" $((M / 60)) $((M % 60)); M=$((M + ${3:-1})); }
+x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$((i % 3))|idle=${x[i % 4]}"; done
+  for i in {1..20}; do g room "free=1|waiting=$((i % 2))" $((i == 9 ? -3 : 1)); done
+  g run "log=regression-run-1.log|head=h|rc=0|starter=person"; g run log=x.log; g run "log=p.log|answers=AC-1"; g hand what=turn-end-unjudged
+  g hand what=amend; g waiver question=q; g finding "ref=F1|to=fixed"; g instruct "id=I1|act=given"; g approval "key=standing.1|scope=approval:D*"
+  g approval "key=D1|by=standing.1|said=s" 0; g approval "key=D1|by=standing.1|said=s"; g ruling "id=R1|writer=w|recorded=1|text=t"
+  g ruling "id=R1|pushed=2|call=c"; g ruling "id=R1|pushed=3"; g dispatch "row=T1|name=a"; g dispatch "row=T1|name=b"; g decision "entry=Δ0|d=D1"
+  g born "row=T3|reason=r"; g unborn "row=T3|why=y"; g width key=k; g ask "key=approve:D1|sent=x|title=t"; g ask "key=decide:D1|answer=yes"
+  g ask "key=decide:D1|reply=yes"; g proof "kind=inherited|head=h|suite=a.test.sh|base=b")"
+while IFS= read -r l; do w="$w$l"$'\n'; a="$(printf '%s\035\n%s\n' "${a:+$a$'\n'}" "$l" | f)"; [ "$a" = "$(printf '\035\n%s' "$w" | f)" ] || p="$p ${l:10:12}"; done <<< "$y"
+eval "$(sed -n '/^_sitrep_span_minutes()/,/^}/p' "$2")"; _lr_reader() { :; }; _lr_events() { printf %s "$w"; }; run_open() { return 1; }
+_PATROL_ISO_AWK="$_TIME_ISO_AWK"; s() { printf '%s\n' "$a" | awk -F'|' "$_LINE_FIELDS_AWK$1"; }
+printf '%s|%s|%s %s|%s|' "$p" "$(s '{ print $1 }' | sort | uniq -c | xargs)" "$(_sitrep_span_minutes - stop 'line_kv("idle") != ""')" \
+  "$(_sitrep_span_minutes - room 'line_kv("free") + 0 > 0 && line_kv("waiting") + 0 > 0')" "$(s '$1 == "sum" { printf "%d %s ", (line_kv("t") + 30) / 60, line_kv("n") }')"
+b="$a"; a="$(printf '%s\n\035\n' "$a"; for i in {1..75}; do g run log=x.log; g stop "turn=1|idle=T5"; g room "free=1|waiting=0"; g hand what=turn-end-unjudged; done)"
+a="$(printf '%s\n' "$a" | f)"; printf 'bound %s %s' "$([ "$(tr -d 0-9 <<< "$a")" = "$(tr -d 0-9 <<< "$b")" ] && echo same)" "$(s '$1 == "count" { printf "%s ", line_kv("n") }')"
+B3
+IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(bash "$SANDBOX/b3.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" 2>&1)"
+expect_eq "H3 the other answers, folded a line at a time, are the log's fold at every prefix, one use a key, the sitrep's minutes" \
+  "|6 act 1 ask 2 count 1 inherited 2 last 6 one 2 run 2 sum 1 use|2 4 8 20|2 4 8 20 " "$Q1|$Q2|$Q3|$Q4"
+expect_eq "H3-BOUND 300 more run, stop, room and late turn-end lines change the answers' digits alone" "bound same 78 76 " "$Q5"
 # fails-when: a landing reader reads the log whole again once it has grown, where the kept landing lines hold it.
 ldoor() {  # <lines|report> -> the landings it reads
   bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;
