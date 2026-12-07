@@ -373,6 +373,15 @@ expect_eq "OR-11c the fresh writer's brief holds the return's reason and log" \
   "Returned: red · log $RF_RLOG" "$(/usr/bin/grep '^Returned: ' "$RF_BRIEFS/T1-r1.md" 2>&1)"
 expect_eq "OR-11d …and names no stopped writer, where the first writer's own brief names it" \
   "0|1" "$(/usr/bin/grep -c first-T1 "$RF_BRIEFS/T1-r1.md")|$(/usr/bin/grep -c -m1 first-T1 "$RF_BRIEFS/first-T1.md")"
+add_row "$RRF" name=T1-r1 agent_id=af2 row=T1 plan="$PRF" launched_at="$(iso_ago 100)"
+printf 'run/v1|ev=dispatch|row=T1|name=T1-r1|session=%s|at=%s\n' "$SID" "$(iso_ago 100)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
+forget_digest "$RRF"; poke "$RRF" tick
+expect_eq "OR-11e the fresh writer up, the return its brief holds is owed to no one and taken back no more" \
+  "|1|0" "$(s47_lines RETURNED)|$(rf_back)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: BACK ')"
+printf 'run/v1|ev=%s|at=%s\n' "ready|row=T1|commit=$(git -C "$RF_TREE" rev-parse HEAD)|tree=$RF_TREE" "$(iso_ago 50)" \
+  "returned|row=T1|why=refused|log=line/T1-b.log" "$(iso_ago 10)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
+forget_digest "$RRF"; poke "$RRF" tick
+expect_eq "OR-11f …and a return after its dispatch is told to it" "poker: RETURNED T1 refused line/T1-b.log" "$(s47_lines RETURNED)"
 POKE_BOUND="$RF_BOUND_WAS"
 
 section "§QUIET-LANDING: silence names no row, and the overdue arm reads the row's live landing carrier and the gate's open request for its agent first (wave-39 T22; REQ-16 AC-16.1; REQ-19 AC-19.1)"
