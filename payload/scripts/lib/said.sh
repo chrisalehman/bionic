@@ -89,11 +89,10 @@ said_marker() {
 # One fold for both sides of the match and every line a caller writes.
 _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; "");'
 
-# said_fold <text> -> runs of white space and controls made one space, ends trimmed. Through stdin: a changelog
-# outgrows an argument.
+# said_fold <text> -> runs of white space and controls made one space, ends trimmed. A line at a time: a whole text is quadratic.
 said_fold() {
   command -v jq >/dev/null 2>&1 || return 2
-  printf '%s' "${1:-}" | jq -Rrs "$_SAID_FOLD_JQ"' fold'
+  printf '%s' "${1:-}" | jq -Rrn "$_SAID_FOLD_JQ"' [inputs | fold | select(. != "")] | join(" ")'
 }
 
 # _said_sessions [<plan>] -> the sessions in order, one a line: witnessed bare, else `<sid> (<reason>)`; this

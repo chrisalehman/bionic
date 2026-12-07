@@ -807,6 +807,10 @@ run.test.sh | §FORK | keep | tests/run.sh _verdict: the refusal arm deleted, so
 run.test.sh | §HELD | keep | tests/run.sh: BIONIC_HELD dropped from the --serial exec's scrub (H2), or payload/scripts/lib/suite.sh _bionic_suite_env's unset that the door's --one worker runs through (H1), so a suite started from inside a held command reads and writes that command's hold | none (searched 'BIONIC_HELD' and '--serial' in tests/)
 run.test.sh | §SETTLED | keep | payload/scripts/lib/gate.sh gate_settled: the settlement not read, so the door runs at a head the person settled (S1); the proved arm not asked, or asked with a build row open, so a proved quiet head runs (S6) or an open build row is refused (S5); the admission's kind not read, so a suite's own admission passes (S2) or a landing's or whole run's is refused (S2); the branch check dropped, so a row's own tree is refused (S3); tests/run.sh: the call deleted (S1, S6) | none (searched 'settlement' and 'tests/run.sh --only' in tests/: the suites that lay a settlement drive their own stub runners or a landing under its admission)
 
+## said.test.sh
+
+said.test.sh | §FOLD | keep | payload/scripts/lib/said.sh said_fold: the join keeps the empty lines (F4-F6), a line's own ends are not trimmed (F1, F3, F4-F6), or the text is folded whole again so its time follows the square of its length (F7) | none (searched 'said_fold' in tests/; the suites that read the fold's output reach it through a match, not by its bytes)
+
 ## scale-profile.test.sh
 
 scale-profile.test.sh | §CELL | keep | payload/scripts/lib/scale.sh scale_cell: the unknown-scale arm exits 0, so "C.u1 a scale the table does not hold exits 1" goes red; a changed cell is also caught by §TASK's writer cap | none (searched 'scale_cell' and 'use task, wave or epic' in tests/)
