@@ -410,6 +410,11 @@ poker_brief_pinned() {
     END { for (i = 1; i <= m; i++) print order[i] "  # (pinned by " by[order[i]] ")" }'
 }
 
+# `ruling()`: a ruling's id, else its decision or row; "" for a stamp, a later line of an id.
+_POKER_RULING_AWK='function ruling(   i) {
+  if (line_kv("ev") != "ruling") return ""
+  i = line_kv("id"); if (i != "" && (i in _ruled)) return ""; _ruled[i] = 1
+  return i != "" ? i : line_kv("d") != "" ? line_kv("d") : line_kv("row") }'
 # poker_brief_grants <facts> <row> <files|suites> -> what <row>'s rulings granted of that kind, `, `-joined, each once.
 poker_brief_grants() {
   printf '%s\n' "$1" | awk -F'|' -v r="$2" -v k="$3" "$_LINE_FIELDS_AWK"'
@@ -1303,8 +1308,8 @@ EOF
     BRF_SUITES="$PRS_SUITES"; BRF_LANDS="$PRS_LANDS"; BRF_SUITE_SLOT="$PRS_SLOT"; BRF_BAR="$PRS_BAR"; BRF_LANDING="$PRS_NAMES"
 
     # A ruling's grants ride every later brief of the row; Lands-on stays the row's, since a grant widens a running set.
-    poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" poker_fold_all
-    BRF_GF="$(poker_brief_grants "$BRF_ANS" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ANS" "$BRF_ID" suites)"
+    poker_fold_ask BRF_ALL "brief $BRF_ID $BRF_NAME" "$PV_PLAN" poker_fold_all
+    BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi
     if [ -n "$BRF_GS" ]; then
       case "$BRF_SUITES" in none|"$BRF_SUITE_SLOT") BRF_SUITES="$BRF_GS" ;; *) BRF_SUITES="$BRF_SUITES, $BRF_GS" ;; esac
@@ -1320,7 +1325,7 @@ $BRF_PINNED"; fi
 
     # A review row's questions are its task's, held to the deal as task-add holds them; each range starts at the head
     # of the question's last review proof, else at the run's base, and ends at the working head.
-    BRF_QS=""; BRF_QLINE=""; BRF_RANGE=""
+    BRF_QS=""; BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""
     if [ "$BRF_KIND" = review ]; then
       BRF_QS="$(units_questions "$(printf '%s\t%s\t%s\t%s' "$BRF_ID" "$BRF_STEP" "$BRF_KIND" "$BRF_TASK")")"
       if [ -n "$BRF_QS" ] && ! poker_questions_dealt "$PV_PLAN" "$BRF_QS"; then
@@ -1328,6 +1333,9 @@ $BRF_PINNED"; fi
         exit 1
       fi
       BRF_QLINE="${BRF_QS//,/, }"
+      case ",$BRF_QS," in *,structure,*) BRF_RULES="$(printf '%s\n' "$BRF_ALL" | awk -F'|' "$_LINE_FIELDS_AWK$_POKER_RULING_AWK"'
+        (i = ruling()) != "" { c = line_kv("cause"); k = line_kv("kind")
+          printf "ruling %s: %s%s%s\n", i, (c != "" ? c : line_kv("text")), (k != "" ? " · " k : ""), (k == "fences" ? " · leaves " line_kv("leaves") : "") }')" ;; esac
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_header base-sha; BRF_BASE="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^base-sha=//p')"
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_reviews
       # The scope rides beside each range: whole only from the run's base (in full or the plan's prefix), else piece,
@@ -1399,6 +1407,7 @@ BRF_EOF
       printf 'Working head: %s\n' "$BRF_HEAD"
       [ -z "$BRF_RET" ] || printf 'Returned: %s\n' "$BRF_RET"
       [ -z "$BRF_RANGE" ] || printf '%s\n' "$BRF_RANGE"
+      [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
       [ -z "$BRF_BAR" ] || printf 'Landing bar: %s\n' "$BRF_BAR"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
       if [ -n "$BRF_JUDG" ]; then
@@ -1759,7 +1768,12 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
+    [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_POKER_RULING_AWK"'
+      ev() == "overrun" { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }
+      (i = ruling()) != "" { n++; if (line_kv("kind") == "fences") { f++; fe = fe "fence\t" i "\t" line_kv("leaves") "\n" } }
+      ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
+      ev() == "raise" { o = o "raise\t" line_kv("row") "\t" line_kv("from") "\t" line_kv("to") "\n" }
+      END { if (n) printf "rulings\t%d\t%d\n%s", n, f, fe; printf "%s", o }'
     sitrep_standing "$PV_PLAN" | sed 's/^/standing\t/'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
@@ -2081,7 +2095,7 @@ RR_DISP_EOF
     rr_order
 
     # Every ask waiting on the person (`ask_waits_on`) is on the page: one not numbered above is an aside in its own
-    # words, so the reply leaves open nothing unseen. Never the regression's waiver.
+    # words. Never the regression's waiver.
     while IFS='	' read -r key _ ttl line; do
       case "$key" in ''|gate:*|waive:regression) continue ;; esac
       rr_dec_of "$key" >/dev/null && continue
@@ -2192,7 +2206,8 @@ RR_AGAINST_EOF
     # The plan's rows against its approved text, none when none is kept.
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
-    poker_fold_ask RR_OVER "$RR_AGAIN" "$PV_PLAN" _reader_of overrun
+    rr_ruled() { _reader_of "$1" overrun; _reader_of "$1" ruling; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
+    poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.
@@ -2201,8 +2216,8 @@ RR_AGAINST_EOF
       RR_TR="$(sitrep_check_quote test-size "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"
     fi
 
-    # The release check's declared files (`release-check-files:`) that the range from `release_base` to the head
-    # changes (`_wt_check_judge`), so the user knows the check was changed in the release.
+    # The release check's declared files (`release-check-files:`) the range from `release_base` to the head changes
+    # (`_wt_check_judge`).
     RR_CHG=""; RR_RB=""
     line="$(config_value "$PV_REPO" release-check "" 2>/dev/null)"
     # A judge set by the person's word (RB_WORD) is named on the Tests line, with whose word it was.

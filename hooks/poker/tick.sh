@@ -530,7 +530,7 @@ tick_published_of() {
 }
 tick_untold() {
   line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
-    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if ($2 == "ev=published") t[pk()] = 1 }; close(tf) } }
+    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1 }; close(tf) } }
     $1 == "told" { l = substr($0, 6); if (!(l in t)) print l }
     $1 == "landed" { p = 1; if (!(pk() in t)) pub() }
     $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
@@ -738,11 +738,12 @@ tick_stuck_report() {
 }
 
 tick_orphan_report() {
-  local out rc id nm
+  local out rc id nm runs="${TICK_RUNS_FOR:-}"
   TICK_ORPHANS=""
   [ "${OPEN_ROSTER:-1}" = 0 ] && [ -n "${SCHED_PLAN:-}" ] && [ "${POKER_RUN_OPEN:-}" != unreadable ] || return 0
+  runs=${runs//@/$'\t'}; runs=${runs// /$'\n'}
   out="$(bionic_need patrol.sh patrol_rows_orphan \
-    && tick_plan_memoised patrol_rows_orphan "$SCHED_PLAN" "$(landing_carrier_names "$SCHED_PLAN")")"; rc=$?
+    && tick_plan_memoised patrol_rows_orphan "$SCHED_PLAN" "$(landing_carrier_names "$SCHED_PLAN")$runs")"; rc=$?
   [ "$rc" -ne 0 ] || [ -n "$out" ] || return 0
   ! { bionic_need reader.sh reader_main && reader_main "$SCHED_PLAN" pr >/dev/null 2>&1; } || return 0
   TICK_ORPHANS="${out:-unread}"
@@ -875,7 +876,7 @@ tick_watch_facts() {  # <file>
     TICK_DIGEST=""; TICK_UNCHANGED=no; TICK_SINCE=""; TICK_DECIDED=""; TICK_DUTY=owed; TICK_CHANGE=""; TICK_CHANGE_STORE=""
     TICK_REST_WHY=decision; TICK_ONYOU=""; TICK_ONYOU_KEY=""
     TICK_PLAN_CUR=""; TICK_PLAN_ROWS=""; TICK_PLAN_IDS=""
-    TICK_GATE_KEYS=""; TICK_GATE_NEW=""; TICK_GATE_FIELD=""; TICK_LANDINGS=""; TICK_RUNS_LINES=""; TICK_RUNS_KEY=""
+    TICK_GATE_KEYS=""; TICK_GATE_NEW=""; TICK_GATE_FIELD=""; TICK_LANDINGS=""; TICK_RUNS_LINES=""; TICK_RUNS_KEY=""; TICK_RUNS_FOR=""
     TICK_DIGEST_FILE="$(tick_digest_file "$SESSION_ID")" || TICK_DIGEST_FILE=""
     # doctor.sh `--restart-lines`' row for this session, said first on every tick.
     TICK_RESTART=""; TICK_RESTART_KEY=""
@@ -1118,17 +1119,20 @@ tick_watch_facts() {  # <file>
     # The line's `standing` and `stalled` events, each told once as a note, then kept in the told file.
     resolve_run "$REPO_REAL" "$SESSION_ID"
 
-    # `poker: RUNNING <name> run=<id> pid=<pid> elapsed=<s>s progress: <line>` per live detached run; hashed.
-    TICK_RUNS_LINES=""; TICK_RUNS_KEY=""
+    # `poker: RUNNING <name> run=<id> pid=<pid> elapsed=<s>s progress: <line>` per live run, hashed; TICK_RUNS_FOR its rows.
+    TICK_RUNS_LINES=""; TICK_RUNS_KEY=""; TICK_RUNS_FOR=" "
     if [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ]; then
       for TR_NAME in $(awk -F'|' "$_LINE_FIELDS_AWK"'/[|]run_log=/ && (n = line_kv("name")) != "" { print n }' "$ROSTER_FILE" | LC_ALL=C sort -u); do
-        run_load_row "$(run_row_of "$ROSTER_FILE" "$TR_NAME")" "$ROSTER_FILE" || continue
+        TR_ROW="$(run_row_of "$ROSTER_FILE" "$TR_NAME")"
+        run_load_row "$TR_ROW" "$ROSTER_FILE" || continue
         run_read
         [ "$RUN_STATE" = RUNNING ] || continue
+        line_field_v TR_FOR "$TR_ROW" for || case "$TR_NAME" in point-*@*) TR_FOR="${TR_NAME%@*}"; TR_FOR="${TR_FOR#point-}" ;; esac
+        for TR_R in ${TR_FOR//,/ }; do TICK_RUNS_FOR="$TICK_RUNS_FOR$TR_R@${TR_NAME##*@} "; done
         TICK_RUNS_LINES="${TICK_RUNS_LINES:+$TICK_RUNS_LINES
 }poker: RUNNING $TR_NAME run=$RUN_ID pid=$RUN_PID elapsed=${RUN_ELAPSED:-?}s progress: ${RUN_PROGRESS:-none yet}"
         TICK_RUNS_KEY="${TICK_RUNS_KEY:+$TICK_RUNS_KEY
-}RUNNING $TR_NAME $RUN_ID"
+}RUNNING $TR_NAME $RUN_ID${TR_FOR:+ for=$TR_FOR}"
       done
     fi
     LT_REC=""
@@ -1726,8 +1730,9 @@ EOF
       while IFS=$'\t' read -r id _ kind; do
         [ -n "$id" ] || continue
         case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
-        # A run in flight (RUNNING above) is a hold.
-        case "$TICK_RUNS_KEY" in *"RUNNING regression@$h8 "*|*"RUNNING point-$id@$h8 "*) continue ;; esac
+        # A run in flight is a hold.
+        case "$TICK_RUNS_KEY" in *"RUNNING regression@$h8 "*) continue ;; esac
+        case "${TICK_RUNS_FOR:-}" in *" $id@$h8 "*) continue ;; esac
         if [ "$kind" = point ]; then
           case "$pts" in *" $id "*) continue ;; esac
         else
