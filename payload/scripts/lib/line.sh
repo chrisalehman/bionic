@@ -1980,7 +1980,7 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
     # A red is the row's only when new: the declared debt's, or one failing the same at the accepted head, passes.
     c="$LINE_LOG"
     _line_red_owner "$plan" "$rec" "$row" "$cbase" "$s" "$c" "$9" "$cand"
-    # A check's new red is the row's only when new again in a second run on the candidate.
+    # A check's new red is the row's only when new again on a second run.
     if [ "$LINE_RED" = row ] && [ -n "${_LINE_CHECK_ROW:-}" ]; then
       _line_once "$plan" "$rec" "$row" "$cand" "$cbase" "$s" "$cand"
       case "$LINE_RESULT" in
@@ -2493,8 +2493,7 @@ EOT
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
   fi
 }
-# One run alone through the gate, its verdict written: in the judge's tree, else in the candidate's once the siblings
-# end, and the pass starts again. LINE_RESULT as `_line_prove`'s, or replaced | gate unrun.
+# One run alone through the gate, its verdict written: in the judge's tree, else the candidate's once siblings end.
 _line_once() {  # <plan> <rec> <row> <commit> <cbase> <suite> <candidate>
   local jt
   [ -n "$_LINE_JT" ] || _LINE_JT="$(landing_tree_take "$(_line_root "$1")")" || _LINE_JT=""
