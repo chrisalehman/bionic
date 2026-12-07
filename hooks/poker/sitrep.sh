@@ -2008,14 +2008,10 @@ sitrep_tick_line() {
   }
   # decisions_append <plan> <field>=<value>… -> one decision event through lib/proof.sh `proof_decision_event`; the
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
-  # An own call's ruling beside the event it rules, each value as a ruling carries it; its shape was held before.
-  ruling_own() {  # <plan> <key=value>... -> 0 written; 1 refused, said
-    local kv
-    local -a own=(writer=-)
-    for kv in "${@:2}"; do own+=("${kv%%=*}=$(ruling_clean "${kv#*=}")"); done
-    ruling_log "$1" "${own[@]}" && return 0
-    die "REFUSED — the run's log took this own call's event and not its ruling line; needs: a log the ruling can be appended to."
-    return 1
+  # An own call's ruling, no writer's, so nothing pushes it: no id, no recorded=.
+  ruling_own() {  # <plan> <key=value>...
+    ruling_log "$1" writer=- "${@:2}" && return 0
+    die "REFUSED — the own call's event stands without its ruling line; needs: a writable run's log."; return 1
   }
   decisions_append() {
     local plan="$1"; shift
@@ -2086,7 +2082,7 @@ sitrep_tick_line() {
   # orchestrator's ruling by a rule it names, recorded as `orchestrator` and never held to the user's prompts. 0 ruled,
   # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, words not the user's,
   # said.sh or the transcript unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
-  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <its shape, key=value>...|said]
+  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <shape>…|said]
     local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
@@ -2116,7 +2112,7 @@ sitrep_tick_line() {
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
-    if [ "${5:-}" = own ] && ! ruling_own "$plan" "d=$d" "${@:6}" by=decision; then return 1; fi
+    [ "${5:-}" != own ] || ruling_own "$plan" "d=$d" "${@:6}" by=decision || return 1
     REPO_REAL="$root" decisions_settle "$plan" "$led"
     printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
     return 0

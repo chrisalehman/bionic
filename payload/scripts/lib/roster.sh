@@ -601,8 +601,7 @@ _ruling_put() {  # <roster> <writer> id=<id> <key=value>...
   ruling_log "$_RULING_PLAN" "$1" "row=$_RULING_ROW" "writer=$w" "${@:2}"
 }
 
-# The one writer of a ruling line. An own call's (writer=-) carries no id and no recorded=, so nothing pushes it.
-ruling_log() {  # <plan> <key=value>... -> 0 written; 1 not
+ruling_log() {  # <plan> <key=value>...
   bionic_need log.sh log_append || return 1
   bionic_need reader.sh reader_log || return 1
   RUN_LOG="$(reader_log "$1" 2>/dev/null)" || return 1

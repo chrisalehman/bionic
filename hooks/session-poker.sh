@@ -182,7 +182,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh promote <adr|design|requirement> <path>   copy one durable record into the project's tracked home (docs-tracked: in .bionic/config.yaml, docs/ when absent) as <home>/<kind>s/<name>, the run number dropped from the name; a plan, a log or a run record is refused and nothing is copied"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions [--all]   the bound run's rulings, D<n> · \"<reply>\" · <who> <date> · <title>, from record/<wave>/design-ledger.md and the run's log as one list; --all: every run's, keyed by wave, with the ADRs (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…]   during a run, append the decision's put to the run's log and print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
-  die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n> '<reply>'   during a run, on the user's reply, append the ruling, its reply and who said it, to the run's log and close the decision's ask; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused; --own '<the rule applied>' and the ruling's shape (as rule's) is the orchestrator's own, written with one ruling line beside it"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n> '<reply>'   during a run, on the user's reply, append the ruling, its reply and who said it, to the run's log and close the decision's ask; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused; --own '<rule>' and rule's shape: the orchestrator's own, with a ruling line"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
   die "  bash ${HOOK_DIR}/session-poker.sh debt add <record> [<plan>]   append one debt to the run's log per debt: line of the record (a review's, a writer's, an assumptions.md hole line), each concept and kind once"
   die "  bash ${HOOK_DIR}/session-poker.sh debt touched \"<concept> [<concept>…]\" [<plan>]   add one to the touches of each unburned item of each <concept>, the run read once (the dispatch wall's one call)"
@@ -193,8 +193,8 @@ usage() {  # [message]
   exit 2
 }
 
-# A ruling's shape from its flags into RULE_PARTS, every other argument kept in order in RULE_REST; refused unless whole.
-ruling_flags() {  # <whose ruling> <the command to type> <args>...
+# A ruling's shape into RULE_PARTS, other arguments to RULE_REST; refused unless whole.
+ruling_flags() {  # <whose> <command to type> <args>...
   local who="$1" again="$2" kind=""
   shift 2; RULE_PARTS=(); RULE_REST=()
   while [ $# -gt 0 ]; do
@@ -204,8 +204,8 @@ ruling_flags() {  # <whose ruling> <the command to type> <args>...
       *) RULE_REST+=("$1"); shift; continue ;;
     esac
     case "$1" in
-      --fences) kind+=f; RULE_PARTS+=(kind=fences "leaves=$2") ;;
-      *) RULE_PARTS+=("${1#--}=$2") ;;
+      --fences) kind+=f; RULE_PARTS+=(kind=fences "leaves=$(ruling_clean "$2")") ;;
+      *) RULE_PARTS+=("${1#--}=$(ruling_clean "$2")") ;;
     esac
     shift 2
   done
@@ -288,9 +288,8 @@ case "$VERB" in
     HOLD_NAME="$1"
     HOLD_REASON="$2"
     ;;
-  # rule <writer> <text>, the text holding more than blanks; ruling-ack the id the push printed; rulings the writer.
-  # --words quotes the person, held to lib/said.sh `user_said` and carried as `words="…" session=<sid>`. --files+
-  # and --suites+, each repeatable, are the grant: one event rules and widens the row as amend does.
+  # rule <writer> <text> <shape>; ruling-ack the id the push printed; rulings the writer. --words quotes the person,
+  # held to lib/said.sh `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
   rule)
     RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""
     if [ $# -lt 2 ] || [ -z "${1//[[:space:]]/}" ] || [ -z "${2//[[:space:]]/}" ]; then
@@ -740,10 +739,10 @@ $1"; shift ;;
       DC_PUT="$2"; DC_TITLE="$3"; shift 3; DC_HOLDS="$*"
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
       if [ $# -ge 4 ] && [ "$3" = --own ]; then
-        DC_OWN=yes; ruling_flags "$2" "bash ${HOOK_DIR}/session-poker.sh decisions rule $2 --own '<the rule applied>' --cause '<why>' --belongs '<where>' --removes" "${@:5}"
+        DC_OWN=yes; ruling_flags "$2" "bash ${HOOK_DIR}/session-poker.sh decisions rule $2 --own '<rule>' --cause '<why>' --belongs '<where>' --removes" "${@:5}"
         set -- "$1" "$2" "$4" ${RULE_REST[@]+"${RULE_REST[@]}"}
       fi
-      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own, the rule the orchestrator applied and its shape, as in: decisions rule D7 --own 'the stop rule names it' --cause '<why>' --belongs '<where>' --removes."
+      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own, the rule the orchestrator applied and its shape, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --removes."
       DC_RULE="$2"; DC_REPLY="$3"
     elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', rule D<n> '<reply>', or rule D<n> --own '<the rule applied>' and its shape."; fi
     ;;

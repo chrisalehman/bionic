@@ -894,7 +894,7 @@ EOF
         exit 1 ;;
     esac
     # A row born of anything but a regression (its suite is its cause), or added after the approval, states its cause:
-    # line first. start's birth is held to it only for a row the kept approved text lacks.
+    # line first, a ruling's shape on an own call. start holds to it only a row the kept approved text lacks.
     TA_OF=""
     if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
     elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"
@@ -904,14 +904,11 @@ EOF
         TA_OF="added to the plan after its approval"
       fi
     fi
-    # On the orchestrator's own call the cause line is a ruling: its parts, split on ` · `, are held to ruling_shape.
     TA_CAUSE="$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)"; TA_SHAPE=()
-    while IFS= read -r TA_T; do TA_SHAPE+=("$TA_T"); done < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ print "cause=" $1
-      for (i = 2; i <= NF; i++) if ($i == "removes") { print "kind=removes"; k++ } else if (sub(/^belongs:[ ]*/, "", $i)) print "belongs=" $i
-        else if (sub(/^fences:[ ]*/, "", $i)) { print "kind=fences"; print "leaves=" $i; k++ }
-      if (k > 1) print "kind=removes and fences" }')
+    while IFS= read -r TA_T; do TA_SHAPE+=("$TA_T"); done < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ gsub(/[|]/, " "); print "cause=" $1
+      for (i = 2; i <= NF; i++) if ($i == "removes") print "kind=removes"; else if (sub(/^belongs: */, "", $i)) print "belongs=" $i; else if (sub(/^fences: */, "", $i)) print "kind=fences\nleaves=" $i }')
     if [ -n "$TA_OF" ] && { [ -z "$TA_CAUSE" ] || { [ "$TA_BORN" = own ] && ! ruling_shape "${TA_SHAPE[@]}"; }; }; then
-      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause in the shape its birth needs. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words (belongs: and removes, or fences: <what it leaves>, on the orchestrator's own call), then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removes · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
+      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause in its shape. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words (fences: <what it leaves> may stand for removes), then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removes · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1
     fi
     if [ -n "$TA_QUESTIONS" ]; then
