@@ -2201,14 +2201,13 @@ RR_AGAINST_EOF
     [ "${RR_HHS:--}" != - ] || RR_HHS=""
     RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT")" \
       || poker_fold_unread "$RR_AGAIN"
-    # The sheet's own line (`sitrep_so_far`), asked before the render opens anything, so both count at one log.
-    RR_SOFAR="$(sitrep_so_far "$PV_PLAN")"
-    # The plan's rows against its approved text, none when none is kept.
+    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
+    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
+    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
     rr_ruled() { _reader_of "$1" overrun; _reader_of "$1" ruling; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
     poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
-    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.
     RR_TR=""; RR_CP=""
