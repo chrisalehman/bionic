@@ -564,7 +564,7 @@ PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="reco
 mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
 printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\n' \
   "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
-awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
+awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1"; print "fix-cap-raiser: person" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
 sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
 jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
 jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
