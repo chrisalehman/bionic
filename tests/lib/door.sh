@@ -9,7 +9,7 @@
 # accepted head and prints its path (rows T1, T2); door_run <root> <cmd> [args] runs <cmd> as the bound session with the variables
 # naming the tree under test unset and PATH stripped of it, setting DOOR_OUT and DOOR_RC; door_land <root> <tree> [why] lands by hand
 # through the door. DOOR_VERSION, DOOR_NAME, DOOR_SEEN, DOOR_PLAN_REL, DOOR_RUNNER, DOOR_BRANCH and DOOR_LIVE_ROW=1 are the knobs.
-# The fixture commits hooks/, payload/scripts/, tests/run.sh, tests/lib/ (less starts.ceiling) and tests/RUBRIC.md from the tree under test, so a relative
+# The fixture commits hooks/, payload/scripts/, tests/run.sh, tests/lib/ and tests/RUBRIC.md from the tree under test, so a relative
 # `bash tests/lib/release-check.sh` opens the fixture's own copy, which carries one line more after the shebang: it appends where it
 # ran when DOOR_SEEN names a file. The door itself, spawn-worktree.sh and session-poker.sh are the tree under test's. The release has
 # room: main's one commit, tagged `door-release`, holds room.sh (400 executable and 400 comment characters) and tests/room.sh (400
@@ -70,7 +70,7 @@ _door_world() (
 
   mkdir -p "$root/payload/.claude-plugin" "$root/tests"
   cp -R "$src/hooks" "$root/hooks" && cp -R "$src/payload/scripts" "$root/payload/scripts" \
-    && cp -R "$src/tests/lib" "$root/tests/lib" && rm -f "$root/tests/lib/starts.ceiling" && cp "$src/tests/run.sh" "$root/tests/run.sh" \
+    && cp -R "$src/tests/lib" "$root/tests/lib" && cp "$src/tests/run.sh" "$root/tests/run.sh" \
     && cp "$src/tests/RUBRIC.md" "$root/tests/RUBRIC.md" \
     && cp "$src/payload/.claude-plugin/plugin.json" "$root/payload/.claude-plugin/plugin.json" \
     && ln -s ../hooks "$root/payload/hooks" || exit 1

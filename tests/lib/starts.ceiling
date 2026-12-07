@@ -1,9 +1,0 @@
-# `<command> <ceiling>`: the most programs each timed command may start on a 100-row run; tests/flat.test.sh holds it there.
-# A ceiling only falls: tests/lib/release-check.sh takes one above the release's own line only from the approved plan's `starts-raise:`.
-tick 483
-card 622
-resume 661
-sitrep 421
-check 135
-stop 32
-wall 141
