@@ -429,13 +429,13 @@ wave_plan_at "$RO" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
   "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |" > /dev/null
 printf 'working\n' > "$RO/progress-w1.md"; backdate "$RO/progress-w1.md" 3000
 add_row "$RO" name=w1 agent_id=aonce-one-bbbbbbbbbbbbbbbb deliverable="$RO/absent-w1.md" \
-  duration="4 hours" launched_at="$(iso_ago 3600)" progress="$RO/progress-w1.md" cadence="5 minutes"
+  duration="1 minute" launched_at="$(iso_ago 3600)" progress="$RO/progress-w1.md" cadence="5 minutes"
 plant_answer "$WP_TR" fresh "w1:running"
 poke_bind "$RO"
 wh_start "$RO" Stop; wh_wait
 wo_said() { printf '%s|%s' "$WH_RC" "$(printf '%s' "$WH_ERR" | grep -o "$1")"; }
-expect_eq "ON1 a row quiet past its cadence wakes the watcher, naming it" "$WP_WAKE|NOTIFY w1 - quiet past its cadence" \
-  "$(wo_said 'NOTIFY w1 - quiet past its cadence')"
+expect_eq "ON1 an agent quiet past its cadence and past its time wakes the watcher for its time alone, naming it" \
+  "$WP_WAKE|NOTIFY w1 - past its duration|" "$(wo_said 'NOTIFY w1 - past its duration')|$(wo_said cadence | cut -d'|' -f2)"
 add_row "$RO" name=w2 deliverable="$RO/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
 plant_answer "$WP_TR" fresh "w1:running" "w2:running"
 printf 'watch-interval: 1m\n' > "$RO/.bionic/config.yaml"

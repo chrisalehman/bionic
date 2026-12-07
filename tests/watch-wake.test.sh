@@ -11,7 +11,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 
-section "§WAKE: a ready row with room, an agent that reported and an agent quiet past its cadence each wake (AC-9.2)"
+section "§WAKE: a ready row with room, an agent that reported and an agent past its time each wake, and an agent quiet past its cadence does not (AC-9.2, AC-19.1)"
 RF="$(make_repo wp-fill)"; new_roster "$RF"; bound_ago "$RF"
 WK_P="$(sp_plan_at_step "$RF" 4 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -100,15 +100,17 @@ RN="$(make_repo wp-cadence)"; new_roster "$RN"; bound_ago "$RN"
 wave_plan_at "$RN" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
   "| T1 | 4 | build | the writer's row | implementor | — | 60 | REQ-x | a.sh | active |" > /dev/null
 printf 'working\n' > "$RN/progress-w1.md"; backdate "$RN/progress-w1.md" 3000
-add_row "$RN" name=w1 agent_id=aquiet-one-bbbbbbbbbbbbbbbb deliverable="$RN/absent-w1.md" \
-  duration="4 hours" launched_at="$(iso_ago 3600)" progress="$RN/progress-w1.md" cadence="5 minutes"
+wk_w1() { add_row "$RN" name=w1 agent_id=aquiet-one-bbbbbbbbbbbbbbbb deliverable="$RN/absent-w1.md" \
+  duration="$1" launched_at="$(iso_ago 3600)" progress="$RN/progress-w1.md" cadence="5 minutes"; }
+wk_w1 "4 hours"
 plant_answer "$WP_TR" fresh "w1:running"
 wp_pass "$RN"
+expect_eq "W3 an agent in its turn quiet past its cadence, inside its time: the pass is quiet and says nothing" "$WP_QUIET|" "$WP_RC|$WP_OUT"
+wk_w1 "1 minute"
+wp_pass "$RN"
 WK_NT="$WP_OUT"
-expect_eq "W3 an agent quiet past its cadence: the pass wakes" "$WP_WAKE" "$WP_RC"
-expect_contains "W3.a …its line names the agent" "w1" "$WK_NT"
-expect_contains "W3.b …says why" "cadence" "$WK_NT"
-expect_contains "W3.c …and the act" "ListAgents" "$WK_NT"
+expect_eq "W3.a the same agent past its time: the pass wakes, naming it past its duration" "$WP_WAKE|NOTIFY w1 - past its duration" \
+  "$WP_RC|$(printf '%s' "$WK_NT" | grep -o 'NOTIFY w1 - past its duration')"
 
 RI="$(wp_quiet_world wp-interval)"
 plant_answer "$WP_TR" fresh "busy:running"

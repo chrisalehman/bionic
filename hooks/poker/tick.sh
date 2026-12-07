@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # hooks/poker/tick.sh — the tick and the watcher's pass (tick, tick --watch): the scheduler, why each row waits,
-# whether a row is too quiet, and the decision line. A part of hooks/session-poker.sh; it defines functions only.
+# whether a row's agent is running, and the decision line. A part of hooks/session-poker.sh; it defines functions only.
 
 # The digest file's path, under the root the pass resolved once (`TICK_ROOT`), never asked again at the write.
 tick_digest_file() {  # <session-id> -> absolute path, or empty
@@ -565,10 +565,10 @@ tick_plan_memoised() {
   fi
 }
 
-# ---------------------------------------------------------------- is this row too quiet?
+# ---------------------------------------------------------------- is this row's agent running?
 
-# A live run is not a quiet one: a writer blocked in `ready --within` touches no mtime. A row with a landing
-# carrier or an open gate request is ACTIVE (`row_live_run`); otherwise the mtimes decide.
+# A writer blocked in `ready --within` is running: a row with a landing carrier or an open gate request is ACTIVE
+# (`row_live_run`).
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
 #
 # Starts a check, detached, for each open entry with a check log and no live lock holder.
@@ -615,63 +615,9 @@ row_live_run() {  # <roster-state row> -> 0 when the row's agent has a live land
   [ -n "$names" ] && printf '%s' "$names" | gate_asked >/dev/null 2>&1
 }
 
-# Set in hooks/session-poker.sh, before any part loads: TICK_QUIET_MTIME, TICK_QUIET_CHANNEL, TICK_QUIET_AGE,
-# TICK_QUIET_CAD.
-row_quiet() {  # <roster-state row> <now epoch> -> 0 quiet, 1 alive, 2 nothing to observe
-  local row="$1" now="$2" cad cad_s prog pm=0 id proj tx lm=0
-
-  TICK_QUIET_MTIME=""; TICK_QUIET_CHANNEL=""; TICK_QUIET_AGE=""; TICK_QUIET_CAD=""
-  OBS_DELIV_STATE=none
-  OBS_LOG_MTIME=0; OBS_LOG_AGE=0
-  OBS_PROGRESS_STATE=unnamed; OBS_PROGRESS_AGE=0
-  OBS_CADENCE_S="$OBSERVE_CADENCE_DEFAULT_S"
-
-  # The declared cadence, or the library's default.
-  cad="$(line_field "$row" cadence)"
-  if [ -n "$cad" ]; then
-    cad_s="$(parse_seconds "$cad")" && [ -n "$cad_s" ] && OBS_CADENCE_S="$cad_s"
-  fi
-  TICK_QUIET_CAD="$OBS_CADENCE_S"
-
-  # CHANNEL 1 — the contracted progress artifact, as the row spells it.
-  prog="$(adopt_abs "$(line_field "$row" progress)" "$REPO_REAL")"
-  if [ -n "$prog" ] && [ -f "$prog" ]; then
-    OBS_PROGRESS_STATE=present
-    pm="$(file_mtime "$prog" || echo 0)"
-    OBS_PROGRESS_AGE=$(( now - pm ))
-    [ "$OBS_PROGRESS_AGE" -lt 0 ] && OBS_PROGRESS_AGE=0
-  fi
-
-  # CHANNEL 2 — the agent's transcript.
-  tx=""
-  id="$(line_field "$row" agent_id)"
-  if [ -n "$id" ]; then
-    # The newest copy anywhere in the project: after a second `/clear` it lives under an adopter no field names.
-    proj="$(agent_project_dir_for "$SESSION_ID")" || proj=""
-    tx=""
-    [ -n "$proj" ] && { tx="$(agent_log_newest "$id" "$proj")" || tx=""; }
-    if [ -n "$tx" ]; then
-      OBS_LOG_MTIME="$(file_mtime "$tx" || echo 0)"
-      lm="$OBS_LOG_MTIME"
-      OBS_LOG_AGE=$(( now - OBS_LOG_MTIME ))
-      [ "$OBS_LOG_AGE" -lt 0 ] && OBS_LOG_AGE=0
-    fi
-  fi
-
-  [ "$OBS_PROGRESS_STATE" = present ] || [ "$lm" -gt 0 ] || return 2
-
-  # The newer mtime is shown: the row is quiet only if both channels are.
-  if [ "$lm" -gt "$pm" ]; then
-    TICK_QUIET_CHANNEL="transcript $tx"
-    TICK_QUIET_MTIME="$(epoch_iso "$lm")"
-    TICK_QUIET_AGE="$OBS_LOG_AGE"
-  else
-    TICK_QUIET_CHANNEL="progress $prog"
-    TICK_QUIET_MTIME="$(epoch_iso "$pm")"
-    TICK_QUIET_AGE="$OBS_PROGRESS_AGE"
-  fi
-
-  [ "$(observe_class)" = idle ] && return 0
+tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end since its last (re)start, read once a tick
+  [ "$TICK_ENDED_READ" = yes ] || { TICK_ENDED="|$(roster_turn_ends "$ROSTER_FILE" | awk -F'\t' '{ printf "%s|", $1 }')"; TICK_ENDED_READ=yes; }
+  case "$TICK_ENDED" in *"|$1|"*) return 0 ;; esac
   return 1
 }
 
@@ -987,7 +933,7 @@ tick_watch_facts() {  # <file>
           # The ask an ON-YOU tick names is news when it changes; its age is not.
           [ -z "$TICK_ONYOU_KEY" ] || printf 'on-you=%s\n' "$TICK_ONYOU_KEY"
           [ -z "${TICK_RUNS_KEY:-}" ] || printf '%s\n' "$TICK_RUNS_KEY"
-          # Which arm names each NOTIFY row: a second arm naming a row already named is news.
+          # Which arm names each NOTIFY row.
           [ -z "${TICK_NOTIFY_ARMS:-}" ] || printf 'arms=%s\n' "$TICK_NOTIFY_ARMS"
           printf '%s\n' "$VERDICT_OUT" | awk -F'|' "$_LINE_FIELDS_AWK"'
             $1 == "landing-verdict/v1" { print line_kv("name") "|" line_kv("state") "|" line_kv("acked") }' | LC_ALL=C sort
@@ -1191,7 +1137,6 @@ EOF
     fi
 
     TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""
-    QUIET_DETAIL=""
     # The MET rows to stand down.
     STANDDOWN_NAMES=""
     # The names the ledger closed; `clean` folded `|` out of each, so the blob cannot be forged.
@@ -1227,7 +1172,7 @@ EOF
           if [ "$RSTATE" = "MET" ]; then
             STANDDOWN_NAMES="${STANDDOWN_NAMES}${STANDDOWN_NAMES:+ }$(clean "$RNAME")"
           fi
-          ;;                                  # closed — not open
+          continue ;;                         # closed — not open
         *)          OPEN=$((OPEN + 1))        # STILL-LIVE, UNMET, AMBIGUOUS — open
                     OPEN_NAMES="${OPEN_NAMES}${RNAME}
 "
@@ -1238,18 +1183,18 @@ EOF
 "
                     ;;
       esac
-      [ "$RSTATE" = "UNMET" ] || continue
+      # An agent whose turn ended is not past its time: it stopped.
+      tick_turn_ended "$RNAME" && continue
 
       # Duration is an advisory second read, of the last roster-state/v1 line: a swept marker names the row too.
       ROW_LINE="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
         | grep -F "|name=${RNAME}|" | tail -1)"
       [ -n "$ROW_LINE" ] || continue
 
-      # ---- A live run comes first: ACTIVE, and neither arm reads its mtimes.
+      # ---- A live run comes first: ACTIVE, past its time or not.
       row_live_run "$ROW_LINE" && continue
 
-      # ---- ARM 1: past its declared DURATION.
-      ROW_OVERDUE=no
+      # ---- Past its declared DURATION.
       DUR_RAW="$(line_field "$ROW_LINE" duration)"
       LAUNCHED_RAW="$(line_field "$ROW_LINE" launched_at)"
       DUR_S="$(parse_seconds "$DUR_RAW")" || DUR_S=""
@@ -1257,20 +1202,12 @@ EOF
       if [ -n "$DUR_S" ] && [ -n "$LE" ]; then
         AGE=$(( $(now_epoch) - LE ))
         if [ "$AGE" -gt "$DUR_S" ]; then
-          ROW_OVERDUE=yes
           NOTIFY_ROWS="${NOTIFY_ROWS}${NOTIFY_ROWS:+,}$(clean "$RNAME")"
           TICK_NOTIFY_ARMS="${TICK_NOTIFY_ARMS} $(clean "$RNAME"):overdue"
           NOTIFY_DETAIL="${NOTIFY_DETAIL}${NOTIFY_DETAIL:+; }$(clean "$RNAME"): $(line_field "$LINE" detail) (elapsed ${AGE}s past declared duration \"$DUR_RAW\" (${DUR_S}s))"
         fi
       fi
 
-      # ---- ARM 2: quieter than its declared cadence; a row is named once however many arms found it.
-      if row_quiet "$ROW_LINE" "$(now_epoch)"; then
-        [ "$ROW_OVERDUE" = yes ] \
-          || NOTIFY_ROWS="${NOTIFY_ROWS}${NOTIFY_ROWS:+,}$(clean "$RNAME")"
-        TICK_NOTIFY_ARMS="${TICK_NOTIFY_ARMS} $(clean "$RNAME"):quiet"
-        QUIET_DETAIL="${QUIET_DETAIL}${QUIET_DETAIL:+; }$(clean "$RNAME"): no line for ${TICK_QUIET_AGE}s against cadence ${TICK_QUIET_CAD}s (${TICK_QUIET_CHANNEL}, mtime ${TICK_QUIET_MTIME})"
-      fi
     done <<EOF
 $VERDICT_OUT
 EOF
@@ -1969,15 +1906,13 @@ EOF
     tick_scheduler
 
     # ─────────────────────────────────────── the ranked decision
-    # Two NOTIFY contributors, both about a row: past its declared duration, or quieter than its declared cadence.
     tick_band
 
     if [ "$TICK_DECISION" = NOTIFY ]; then
       tick_gate_report
       [ -n "$NOTIFY_DETAIL" ] && tick_owe NOTIFY "${NOTIFY_ROWS//,/ }" "past its duration: ListAgents and message the agent" "NOTIFY — past declared duration: $NOTIFY_DETAIL"
-      [ -n "$QUIET_DETAIL" ] && tick_owe NOTIFY "${NOTIFY_ROWS//,/ }" "quiet past its cadence: ListAgents and message the agent" "NOTIFY — quieter than the declared cadence: $QUIET_DETAIL"
       tick_decision_line NOTIFY "$TOTAL" "$OPEN" "$NOTIFY_ROWS" \
-        "$(clean "${NOTIFY_DETAIL}${NOTIFY_DETAIL:+${QUIET_DETAIL:+; }}${QUIET_DETAIL}")" \
+        "$(clean "$NOTIFY_DETAIL")" \
         "$SCHED_FILL" "$LEASE_TREES" "$TICK_GATE_FIELD"
       # The notice is an ordinary answer (lib/refuse.sh, the list): exit 0, read from the decision line.
       exit "$(refuse_ordinary_exit tick 1)"
@@ -1994,7 +1929,7 @@ EOF
       say "QUIET — no open row on this roster, but the run is not delivered (${RUN_STATE_WHY}); the watch goes on."
       tick_stuck_report
     else
-      say "QUIET — $OPEN_ROSTER open row(s) on this roster, none past their declared duration and none quieter than its declared cadence."
+      say "QUIET — $OPEN_ROSTER open row(s) on this roster, none past their declared duration."
       # WAITING only when nothing is ready; a ready row not offered has its WAIT line.
       case "${SCHED_READY_ALL:-}" in
         *[!\ ]*) : ;;
