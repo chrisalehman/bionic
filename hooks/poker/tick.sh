@@ -250,7 +250,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
   declare -F owed_open >/dev/null 2>&1 && declare -F plan_goals_read >/dev/null 2>&1 || return 0
   OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_file >/dev/null 2>&1 || return 0
   # the suites a standing debt declares red
-  bionic_need line.sh line_lines
+  bionic_need line.sh line_answers
   reds=" $(tick_ask reader_q_debts | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_kv("ev") == "admitted" { id = line_kv("id"); s = line_kv("suite")
       sub(/.*\//, "", s); if (id != "" && s != "") printf "%s ", s }') "
   while IFS='	' read -r st t m rd; do
@@ -407,13 +407,16 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   fi
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED|key=$wkey"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && bionic_need line.sh line_lines && last="$(line_lines "$log")" || return 0
-  [ "$(printf '%s\n' "$last" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" {
-    l = "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") } END { print l }')" = "$cur" ] \
-    && return 0
+    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && last="$(tick_room_last "$log")" || return 0
+  [ "$last" = "$cur" ] && return 0
   [ -f "${BIONIC_WATCH_STAMP:-}" ] && [ -z "$(find "$log" -newer "$BIONIC_WATCH_STAMP" 2>/dev/null)" ] && own=1
   RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" "key=$wkey" && [ -n "$own" ] \
     && TICK_ROOM_OWN="$(reader_size "$log") $log" || :
+}
+
+tick_room_last() {
+  bionic_need line.sh line_answers && line_answers "$1" '$1 == "last" && line_kv("of") == "room" {
+    print "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") }'
 }
 
 # tick_width_key <plan> <step> -> the WIDTH question's key: the waiting rows, their waits and the rows landed. Not the
@@ -495,10 +498,12 @@ tick_returns() {
     tick_owe RETURNED "$r" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $r $(line_field "$ev" why) $(line_field "$ev" log)" "$ev"
   done <<< "$TICK_RETURNS"
 }
+tick_ready_of() {
+  line_answers "$LT_REC" -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
+}
 tick_returned_owed() {
-  local ev c t
-  ev="$(line_lines "$LT_REC" 2>/dev/null | /usr/bin/grep -F "|ev=ready|row=$1|" | tail -1)"
-  c="$(line_field "$ev" commit)"; t="$(line_field "$ev" tree)"
+  local c t
+  IFS=$'\t' read -r c t <<< "$(tick_ready_of "$1")"
   case "$t" in /*) ;; ''|-) return 0 ;; *) t="$REPO_REAL/${t#./}" ;; esac
   [ -d "$t" ] && [ -n "$c" ] || return 0
   [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
@@ -518,11 +523,24 @@ tick_start_acked() {
   done
   return 1
 }
+_TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) }
+  function pk() { return "P" line_kv("row") "|" line_kv("commit") "|" line_kv("kind") "|" line_kv("at") "|" line_kv("numbers") }'
+tick_published_of() {
+  line_answers "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "landed" && line_kv("row") == r { l = $0 } END { if (l != "") { $0 = l; pub() } }'
+}
+tick_untold() {
+  line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
+    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if ($2 == "ev=published") t[pk()] = 1 }; close(tf) } }
+    $1 == "told" { l = substr($0, 6); if (!(l in t)) print l }
+    $1 == "landed" { p = 1; if (!(pk() in t)) pub() }
+    $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
+    $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
+    END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
+}
 # tick_landed <row> <words> -> said and owed, and its event told by the session's own tick
 tick_landed() {
   local ev=""
-  declare -F line_lines >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] \
-    && ev="$(line_lines "$LT_REC" | /usr/bin/grep -F "|ev=published|row=$1|" | tail -1)"
+  declare -F line_answers >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
   tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 — $2" "$(line_field "$ev" commit 2>/dev/null)"
   [ -z "$ev" ] || tick_told "$ev"
 }
@@ -1116,18 +1134,11 @@ tick_watch_facts() {  # <file>
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
-    [ -z "$LT_REC" ] || { bionic_need line.sh line_lines && line_lines_keep "$LT_REC"; }
+    [ -z "$LT_REC" ] || bionic_need line.sh line_answers
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
     LT_EVS=""; LT_SEED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
-    if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
-      LT_EVS="$(line_lines "$LT_REC" | awk -F'|' -v tf="$LT_TF" "${_LINE_FIELDS_AWK:-}"'
-        BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
-        { e = line_ev() } e == "published" { p = 1 }
-        (e == "standing" || e == "stalled" || e == "published") && !($0 in t)
-        e == "ready" || e == "published" || e == "returned" { o[line_kv("row")] = (e == "returned" ? $0 : "") }
-        e == "check" && line_kv("state") == "waiting" { w[line_kv("row")] = "run/v1|ev=check|state=waiting|row=" line_kv("row") "|on=" line_kv("on") "|req=" line_kv("req") }
-        e ~ /^(ready|candidate|verdict|returned|published)$/ { delete w[line_kv("row")] }
-        END { for (r in o) if (o[r] != "") print o[r]; for (r in w) if (!(w[r] in t)) print w[r]; if (p) print "landed" }' 2>/dev/null)"
+    if [ -n "$LT_REC" ] && declare -F line_answers >/dev/null 2>&1 && line_held "$LT_REC"; then
+      LT_EVS="$(tick_untold "$LT_TF")"
       # A session's first read of the line tells no landing that stood before it.
       [ -e "$LT_TOLD" ] || { LT_SEED=1; tick_told; }
     fi
@@ -2060,12 +2071,11 @@ EOF
   # width --why '<reason>' answers WIDTH at the key the last pass wrote on its room event: the verb holds no live head
   # or readings to compute one, and the tick is quiet until the key moves.
   poker_verb_width() {
-    local run plan ev key
+    local run plan log key
     run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"; plan="${run#bound-open }"
     [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-      && ev="$(reader_events "$plan" 2>/dev/null)" && key="$(printf '%s\n' "$ev" | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_ev() == "room" { k = line_kv("key") } END { print k }')" \
-      && [ -n "$key" ] && RUN_LOG="$(reader_log "$plan" 2>/dev/null)" \
-      log_append width "key=$key" "why=$WD_WHY" \
+      && log="$(reader_log "$plan" 2>/dev/null)" && key="$(tick_room_last "$log")" && key="${key##*|key=}" \
+      && [ -n "$key" ] && RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" \
       || { die "REFUSED — no WIDTH question stands: no open run bound here, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
     say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
     exit 0
