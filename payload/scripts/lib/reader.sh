@@ -346,6 +346,10 @@ function ask_key(k) { return k ~ /^approve:D[0-9]+$/ ? "decide:" substr(k, 9) : 
 # An ask's round, by key and round (absent, 1).
 _READER_ASK_AWK="$_READER_KEY_AWK"'
 function ask_round(   r) { r = line_kv("round"); return ask_key(line_kv("key")) SUBSEP (r == "" ? 1 : r) }
+function ask_line(k, r, st, se, op, ti, pr, by, cl, rd, ad, ev) {
+  if (st == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s", k, se, op, ti, pr
+  else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s", k, by, cl, op, se
+  printf "|round=%s%s\n", r, (rd != "" ? "|answer=" rd "|answered=" ad "|event=" ev : "") }
 '
 
 reader_question asks list reader_q_asks
@@ -377,10 +381,7 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
       if ((v = line_kv("prompt")) != "") PR[i] = v
       if ((v = line_kv("answer")) != "") { RD[i] = v; AD[i] = a; EV[i] = line_kv("event") }
       if ((v = line_kv("reply")) != "") { ST[i] = "closed"; BY[i] = v; CL[i] = a } }
-    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP)
-        an = (RD[i] != "") ? "|answer=" RD[i] "|answered=" AD[i] "|event=" EV[i] : ""
-        if (ST[i] == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s|round=%s%s\n", p[1], SE[i], OP[i], TI[i], PR[i], p[2], an
-        else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s|round=%s%s\n", p[1], BY[i], CL[i], OP[i], SE[i], p[2], an } }'
+    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i]) } }'
 )
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.

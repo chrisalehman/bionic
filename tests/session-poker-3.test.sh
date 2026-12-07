@@ -914,7 +914,8 @@ poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
-# fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one.
+# fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
+# owed_standing lists a use from every use line, so an ask covered twice at once counts twice.
 printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
@@ -929,5 +930,14 @@ cv; cv 1
 expect_eq "CV-3 AC-2.2 an ask put before its standing approval is closed by it, off the register and the tick" "1|1|0|1" \
   "$CV|$(/usr/bin/grep -c 'approve:go|reply=standing.4' "$CVL")|$(cv_n)|$((CV1 - CV_ON))"
 expect_eq "CV-4 AC-2.3 …two rows on it write one use" 1 "$(/usr/bin/grep -c '|key=go|by=standing.4|' "$CVL")"
+# Three owed_open at once, each held after its read of the uses until all three have read, so ship-a's use is written twice.
+printf 'run/v1|ev=approval|key=standing.5|scope=approval:ship-*|said=s|at=2026-10-04T15:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"; CVB="$RLR/cv5"; mkdir -p "$CVB"
+cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "_cv${f#owed_standing}"
+  owed_standing() { local n=0; _cv "$@"; : > "$CVB/$BASHPID"; while set -- "$CVB"/*; [ $# -lt 3 ] && [ $((n += 1)) -le 100 ]; do sleep 0.1; done; }
+  owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
+cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
+cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
+expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer and the whole log's list each use once" \
+  "2|ship-a ship-b|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" cv_u)"
 
 finish

@@ -971,10 +971,11 @@ expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: on
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
-# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b).
+# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing empty with the
+# kept state unusable, or a key used twice listed twice.
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
-sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2 | tr '\t\n' ' ;'; }
+sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
 sa_ap() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve "standing.$1" "$2"; }
 sa_ok() { said_as typed "$SAR" "$2"; sa_ap "$@"; }
@@ -1003,6 +1004,9 @@ SAL="${SAL%/*/*}/wave-02-fixture/run.log"; printf 'run/v1|ev=approval|key=standi
 OWED_ROOT="$SAR" OWED_PLAN="$SAB" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:release t r; owed_open approve:deploy-web t r; owed_unsent approve:' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" > "$SAR/sa6"
 expect_eq "SA6 a standing approval of every approval answers the deploy and not the release, whose ask is put" "approve:release|1|0" \
   "$(cat "$SAR/sa6")|$(sa_n '|key=deploy-web|by=standing.1|')|$(sa_n '|key=release|by=standing')"
+RUN_LOG="$SAL" bash -c '. "$1/log.sh" && log_append approval key=deploy-web by=standing.1 said=y' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
+expect_eq "SA-FALLBACK the kept state unusable, owed_standing answers as it does with it loaded: the approval, each used key once" \
+  "standing.1 approval:* deploy-web;|standing.1 approval:* deploy-web;" "$(sa_reg "$SAB" 5)|$(PRESENT_STATE="$SAR/none/state" sa_reg "$SAB" 5)"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
 # fails-when: log_append passes a control byte through (SA-RS, SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the

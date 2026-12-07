@@ -99,6 +99,14 @@ bt_hook() {
 }
 bt_hook stop B1 0 SILENT "$(sc_ceil "$SCF" stop)" 0
 bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCF" wall)" 0
+# fails-when: the stop hook or the dispatch wall reads the landing lines (lib/line.sh line_lines) on the long copy, where
+# the answers serve it; a line planted in a copy of each count is read, so the zero is the count's own.
+sp_count "$BT_L" dispatch >/dev/null
+fm_n() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$1" 2>/dev/null; }
+for fm in stop/plain dispatch/dispatch; do fm_b="$BT_L/${fm#*/}/out/count-${fm%/*}.bytes"; { cat "$fm_b"; echo 'log line_lines'; } > "$SANDBOX/fm" 2>/dev/null
+  expect_eq "F-MOVED ${fm%/*}: its count on the long copy holds no line_lines read; one planted is read" "yes 0 1" \
+    "$([ -s "$fm_b" ] && echo yes) $(fm_n "$fm_b") $(fm_n "$SANDBOX/fm")"
+done
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {

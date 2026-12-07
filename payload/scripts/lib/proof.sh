@@ -90,8 +90,8 @@ proof_floor_owed() {
 proof_inherited_lines() {
   [ -f "${1:-}" ] || return 0
   _proof_facts "$1" >/dev/null || return 2
-  printf '%s' "$_PROOF_INHERITED" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
+  printf '%s' "$_PROOF_ANSWERS" | awk -F'|' "$_LINE_FIELDS_AWK"'
+    $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
 
 # proof_inherited <plan> -> the inherited suites, comma-joined, each once; exit 2 when the facts cannot be read.
@@ -1302,7 +1302,7 @@ _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/re
 
 # The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
 _PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
-_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
+_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_ANSWERS=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
   if _proof_held_dir; then
@@ -1313,12 +1313,11 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
   _proof_present "${1:-}" || return 2
   _proof_facts_out
 }
-# _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_FINDINGS, _PROOF_INHERITED and _PROOF_FACTS_KEY of its run's
-# present, all empty when the plan has no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one
-# line on stderr, when it cannot be read.
+# _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_ANSWERS and _PROOF_FACTS_KEY of its run's present, empty with
+# no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one line on stderr, unread.
 _proof_present() {
   local plan="${1:-}" rc=0 IFS=$' \t\n'
-  _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
+  _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_ANSWERS=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
   [ -f "$plan" ] || return 0
   bionic_need present.sh present_at || { printf '_proof_facts: lib/present.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
   reader_log "$plan" >/dev/null 2>&1 || rc=$?
@@ -1332,7 +1331,7 @@ _proof_present() {
     || { printf '_proof_facts: lib/reader.sh exited 2 folding the facts of %s; nothing is kept\n' "$plan" >&2; return 2; }
   # A sum is a fold of the whole log; a present loaded or folded forward read only the bytes past its edge.
   [ -z "$PRESENT_WHOLE" ] || _proof_count sum _proof_facts
-  _PROOF_FACTS="$PRESENT_FACTS" _PROOF_FINDINGS="$PRESENT_FINDINGS" _PROOF_INHERITED="$PRESENT_INHERITED"
+  _PROOF_FACTS="$PRESENT_FACTS" _PROOF_ANSWERS="$PRESENT_ANSWERS"
   _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
 }
 _proof_held_id() {  # <plan> -> the name its files take in a held command's directory
@@ -1566,12 +1565,21 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS every finding event of the run; 2 fold failed. A held plan
-# (`_proof_findings_hold`) is answered from the hold.
+# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the run's finding lines, or the hold's; 2 fold failed. They are
+# made from the answers by builtins: a program would be one more start in each wall that reads a finding.
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
-  _proof_facts "$1" >/dev/null
+  _proof_facts "$1" >/dev/null || return 2
+  [ -n "$_PROOF_FINDINGS_AT" ] || _proof_finding_lines
+}
+_proof_finding_lines() {
+  local LC_ALL=C IFS=$'\n' m=$'\003' l f="$-"
+  local -a a
+  _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=1
+  set -f; a=($_PROOF_ANSWERS); case "$f" in *f*) ;; *) set +f ;; esac; IFS=$' \t\n'; [ "${#a[@]}" != 0 ] || return 0
+  a=("${a[@]/#act|ev=finding|/${m}run/v1|ev=finding|}"); a=("${a[@]/#[!$m]*/}"); IFS=""; l="${a[*]}"; l="${l//$m/$'\n'}"
+  _PROOF_FINDINGS="${l#$'\n'}"
 }
 
 # _proof_findings_hold <plan> -> 0 with the fold and findings held in this shell, across reads that write no event.
@@ -1656,7 +1664,7 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
     a=1; declare -F _present_rounds >/dev/null || { f="$(declare -f reader_ask_rounds)"; eval "_present_rounds${f#reader_ask_rounds}"; }
   fi
   ( reader_facts() { printf '%s' "$READER_FOLD"; }
-    [ -z "$a" ] || reader_ask_rounds() { if [ "${1:-}" = - ]; then _present_rounds -; else printf '%s' "$PRESENT_ASKS" | _present_rounds -; fi; }
+    [ -z "$a" ] || reader_ask_rounds() { present_rounds "$@"; }
     "$@" )
 }
 

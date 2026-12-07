@@ -207,6 +207,11 @@ present_answer() {
   esac
   declare -F _present_rounds >/dev/null || { f="$(declare -f reader_ask_rounds)"; eval "_present_rounds${f#reader_ask_rounds}"; }
   ( reader_facts() { present_facts "" "${2:-}"; }
-    reader_ask_rounds() { if [ "${1:-}" = - ]; then _present_rounds -; else printf '%s' "$PRESENT_ASKS" | _present_rounds -; fi; }
+    reader_ask_rounds() { present_rounds "$@"; }
     "$@" )
+}
+present_rounds() {
+  [ "${1:-}" != - ] || { _present_rounds -; return; }
+  present_read "$_READER_ASK_AWK"'$1 == "ask" { ask_line(line_kv("key"), line_kv("round"), line_kv("state"), line_kv("sent"), line_kv("opened"), line_kv("title"),
+    line_kv("prompt"), line_kv("by"), line_kv("closed"), line_kv("answer"), line_kv("answered"), line_kv("event")) }'
 }
