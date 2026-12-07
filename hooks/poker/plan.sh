@@ -1921,7 +1921,8 @@ RR_WAIVES
       if [ "$st" = discharged ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
       why="$reason"
       if [ -z "$why" ]; then
-        if [ "$st" != discharged ]; then why="not run on this release"
+        if [ "$au" = REFUTED ]; then why="refuted by the auditor"
+        elif [ "$st" != discharged ]; then why="not run on this release"
         elif [ "$tier" = T4 ] && [ "$au" != - ]; then why="the auditor's finding stands ($au)"
         else why="not confirmed by the auditor on this release"; fi
       fi
