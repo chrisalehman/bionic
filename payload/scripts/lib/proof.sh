@@ -423,12 +423,11 @@ proof_word_in() {
 #
 #     findings: <n>
 #     finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>
-#     shown: <n> <command>             for a finding the table sends to fix
-#     sentence: <n> <plain sentence>   for one it sends to fix or defer, refused at registration without it
-#     debt: <kind> <concept> <path>:<line>[, <path>:<line>...]   a debt finding
+#     shown: <n> <command>         a finding to fix
+#     sentence: <n> <sentence>     one to fix or defer
+#     debt: <kind> <concept> <path>:<line>[, …]
 #
-# A debt line takes no severity or reach and is not counted in `findings:`. A `priority:` line other than the
-# table's is refused.
+# A debt line has no severity or reach, nor a count in `findings:`. A `priority:` not the table's is refused.
 
 # proof_pushed_severity <pushed> -> 0 when the roster row's `pushed=` list names `severity`.
 proof_pushed_severity() {
@@ -452,7 +451,7 @@ _proof_priority_var() {
 
 # proof_findings <record> -> the findings of the record's one pass, tab-separated, in written order:
 #
-#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <its sentence: line, or nothing>
+#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
 # then one five-field line per `debt:` line:
 #
