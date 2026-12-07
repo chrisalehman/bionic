@@ -625,7 +625,7 @@ tick_turn_ended() {  # <name> -> 0 when the roster holds the name's turn end sin
   return 1
 }
 
-tick_unmet_ends() {  # -> UNMET owed for each unacked name whose newest turn end is unmet, its fact that end's at
+tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, keyed on its at
   local n at st
   while IFS=$'\t' read -r n _ at st; do
     n="$(clean "$n")"
@@ -1154,18 +1154,17 @@ EOF
     TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""
     # The MET rows to stand down.
     STANDDOWN_NAMES=""
-    # The names the ledger closed; `clean` folded `|` out of each, so the blob cannot be forged.
+    # The names the ledger closed, each `clean`, so no `|` forges the blob.
     TICK_ACKED_NAMES="|"
-    # Read once, and matched with a quoted `case` pattern, so `*` or `?` in a name stays literal.
+    # Read once; a quoted `case` pattern keeps `*` or `?` in a name literal.
     SWEPT_ALL="$(grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null)"
     # The open rows, trimmed by the live set after the walk.
     OPEN_NAMES=""
-    # The fill's occupancy, the stop wall's predicate: every row not acked. `OPEN` drops MET rows and is trimmed
-    # by liveness.
+    # Every row not acked: the fill's occupancy, the stop wall's predicate. `OPEN` drops MET rows, trimmed by liveness.
     TICK_UNACKED_NAMES=""
     # Unacked UNMET, STILL-LIVE or AMBIGUOUS rows a fresh panel may show gone; the report never acks.
     GONE_CANDIDATE_NAMES=""
-    # `name|state|detail` per candidate, so the report can mirror what `stopped` refuses.
+    # `name|state|detail` per candidate, as `stopped` refuses.
     GONE_CANDIDATE_INFO=""
     while IFS= read -r LINE; do
       case "$LINE" in "landing-verdict/v1|"*) : ;; *) continue ;; esac
