@@ -146,7 +146,6 @@ release_deferrals() {
 #                 each row below the separator gives a criterion, spelled as the matrix spells it, and its verdict
 #                 (CONFIRMED, REFUTED, UNVERIFIABLE, or any words, written as given). It ends at its first non-| line.
 #   wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
-#   row lines     flush-left `<AC>: <VERDICT>` lines, the auditor's other form, read by proof_row_verdicts alone.
 # proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><verdict>` per row, exit 0; or the refusal, exit 1:
 # an empty cell, a criterion twice, no row, no verdict: line or two of them.
 _PROOF_VERDICTS_AWK='
@@ -199,8 +198,7 @@ proof_verdicts() {
   esac
   printf '%s\n' "$out"
 }
-# proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per criterion, from the row-verdict table and then the row lines
-# it does not name, the verdict upper case, a row in other words left out; nothing is refused.
+# proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
@@ -985,8 +983,7 @@ PF_PAIRS_LIST
     # A reading registers at the head it names whatever build rows are open: what lands after it is the cover rule's.
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
     [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE")
-    # A red whole run's reds ride on its proof as owed; its evidence= is the logs, comma-joined, and it names the
-    # recorded run it read.
+    # A red whole run's reds ride on its proof as owed=; evidence= is its logs, comma-joined; run= names the run it read.
     if [ "$PF_KIND" = regression ] || [ "$PF_KIND" = point ]; then
       [ -z "$PF_OWED" ] || PF_EV+=("owed=$PF_OWED")
       [ -z "$PF_RUNAT" ] || PF_EV+=("run=$PF_RUNAT")
@@ -1009,12 +1006,11 @@ PF_PAIRS_LIST
         exit 1
       fi
     fi
-    # A review proof returns to pending the active review row reading `live:head` whose Files hold this evidence, that
-    # row alone. With --question the read row is found by the question it read; a bare row by its Files, in both
-    # spellings. The launch is returned by its cancel in the run's log (`units_dispatch_back`), after the proof; a row
-    # whose launch the log does not hold is not returned. The next landing makes it ready again.
-    # With --reader a read row returns only to its own reader, and only once every question it carries has a reading
-    # at this head; until then PF_HELD names it.
+    # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
+    # --question the row that read it, else by its Files in either spelling. Its launch is cancelled in the
+    # run's log after the proof (`units_dispatch_back`); one the log lacks is not returned. The next landing readies it.
+    # With --reader a row returns only to its own reader, once each question it carries is read at this head;
+    # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
     PF_LIVE=""; [ "$PF_KIND" != review ] || PF_LIVE="$(_units_live "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so a review row's launch cannot be taken back; the plan is unchanged; run again: the same proof-add."; exit 1; }
@@ -1039,7 +1035,6 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
-    # Each criterion the evidence record gives a verdict is one proof line, so its cell reads its own verdict.
     [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
       [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
         || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."

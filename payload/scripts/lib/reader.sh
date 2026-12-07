@@ -642,13 +642,12 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
     END { exit !f }'
 }
 
-# reader_cells <plan> [head] -> per criterion, in order, one fold for all:
+# reader_cells <plan> [head] -> per criterion, in order, one fold:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
 # approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
-# only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict line at <head>, else the evidence
-# review at <head>. 1 for none.
+# only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict, else the review, at <head>. 1 for none.
 reader_cells() {
-  # Its locals are prefixed so a caller's `facts` is not hidden.
+  # Its locals are prefixed so they hide no caller's `facts`.
   local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts
   _rc_test="$(plan_read_rows "$_rc_plan" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
