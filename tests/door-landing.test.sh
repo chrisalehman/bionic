@@ -567,7 +567,7 @@ $(door_copy "$DW" "$WORLD_ROOT/starts-raise")
 EOF
 SRT="tick=484"
 sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" "${1:-door-release}"; }
-sr_put() { sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$DS/payload/scripts/lib/ceilings.sh" && rm "$DS/payload/scripts/lib/ceilings.sh.bak" && dl_commit "$DS" sr; }
+sr_put() { local f="$DS/payload/scripts/lib/ceilings.sh"; sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$f" && rm "$f.bak" && dl_commit "$DS" sr; }
 sr_put "$SRT"; sr_run
 expect_eq "(sr1) a count above the release's, not stated in the plan, is refused" "1" "$DOOR_RC"
 expect_contains "(sr1b) …naming it" "tick 484, the release at door-release holds 483" "$DOOR_OUT"
