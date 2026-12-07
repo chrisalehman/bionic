@@ -530,7 +530,7 @@ tick_published_of() {
 }
 tick_untold() {
   line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
-    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if ($2 == "ev=published") t[pk()] = 1 }; close(tf) } }
+    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1 }; close(tf) } }
     $1 == "told" { l = substr($0, 6); if (!(l in t)) print l }
     $1 == "landed" { p = 1; if (!(pk() in t)) pub() }
     $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
