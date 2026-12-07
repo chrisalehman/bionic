@@ -270,7 +270,7 @@ ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | 
   printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$D/record/ans/run.log" "${D%/*}" "$PL" 2>&1; }
 IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
-  "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083560,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
+  "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083500,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
 expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 2 301" "$Q4"
 expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 15" "$Q5"
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
@@ -297,12 +297,13 @@ _PATROL_ISO_AWK="$_TIME_ISO_AWK"; s() { printf '%s\n' "$a" | awk -F'|' "$_LINE_F
 printf '%s|%s|%s %s|%s|' "$p" "$(s '{ print $1 }' | sort | uniq -c | xargs)" "$(_sitrep_span_minutes - stop 'line_kv("idle") != ""')" \
   "$(_sitrep_span_minutes - room 'line_kv("free") + 0 > 0 && line_kv("waiting") + 0 > 0')" "$(s '$1 == "sum" { printf "%d %s ", (line_kv("t") + 30) / 60, line_kv("n") }')"
 b="$a"; a="$(printf '%s\n\035\n' "$a"; for i in {1..75}; do g run log=x.log; g stop "turn=1|idle=T5"; g room "free=1|waiting=0"; g hand what=turn-end-unjudged; done)"
-a="$(printf '%s\n' "$a" | f)"; printf 'bound %s %s' "$([ "$(tr -d 0-9 <<< "$a")" = "$(tr -d 0-9 <<< "$b")" ] && echo same)" "$(s '$1 == "count" { printf "%s ", line_kv("n") }')"
+a="$(printf '%s\n' "$a" | f)"; r() { sed '/^count|of=run|/s/|e=[-0-9,]*//' <<< "$1" | tr -d 0-9; }; e() { awk -F'|' "$_LINE_FIELDS_AWK"'$1 == "count" && line_kv("of") == "run" { print split(line_kv("e"), q, ",") }' <<< "$1"; }
+printf 'bound %s %s+%s' "$([ "$(r "$a")" = "$(r "$b")" ] && echo same)" "$(s '$1 == "count" { printf "%s ", line_kv("n") }')" $(($(e "$a") - $(e "$b")))
 B3
 IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(bash "$SANDBOX/b3.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" 2>&1)"
 expect_eq "H3 the answers folded line by line are the whole log's at each prefix: one use a key, the sitrep's minutes" \
   "|6 act 1 ask 2 count 1 inherited 2 last 7 one 2 run 2 sum 1 use|2 4 8 20|2 4 8 20 " "$Q1|$Q2|$Q3|$Q4"
-expect_eq "H3-BOUND 300 more run, stop, room and late turn-end lines change the answers' digits alone" "bound same 78 76 " "$Q5"
+expect_eq "H3-BOUND 300 more run, stop, room and late turn-end lines change the answers' digits alone, and add one time for each of the 75 run lines" "bound same 78 76 +75" "$Q5"
 # fails-when: a line reader over the answers proves a green the gate never admitted, or orders verdicts written in one
 # second by their time, not their place; the fold drops a verdict's admitted or whole, a landing's numbers commit, or
 # the verdict's place; a closed entry's words change; a carried green loses its promise or actual.
@@ -343,7 +344,7 @@ expect_match "V2-1 …where the fold keeps no place, no verdict of the second is
 expect_match "V5-1 …where the fold keeps no numbers commit, the line's own head is counted" "*|row=T1;row=T1|*" \
   "$(vp 's/ ((V = lv("numbers")) == "" ? "" : "|numbers=" V)//' num)"
 expect_match "V6-1 …where the fold keeps no whole, no red backs it" "*|;row=T1||*" "$(vp 's/kind whole/kind/' who)"
-# fails-when: a landing reader reads the log whole again once it has grown, where the kept landing lines hold it.
+# fails-when: a landing reader reads the log whole again once grown, or the report reads the landing lines.
 ldoor() {  # <lines|report> -> the landings it reads
   bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;
     *) landing_report "$5" / no | sed -n "s/^landings: queue=\([0-9]*\).*/\1/p" ;; esac' _ "${READER%/*}" "$D/record/flat/run.log" "$BIONIC_HOOKS_DIR" "$1" "$P" 2>/dev/null
@@ -351,7 +352,7 @@ ldoor() {  # <lines|report> -> the landings it reads
 for door in lines report; do
   fseal; F0="$(ldoor "$door")"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor "$door")"
   expect_eq "F2-$door the landing $door, read again after the log grew, reads the edge and the new lines alone" \
-    "1|2|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
+    "1|2|_log_edge $((2 * FW)) present_at $FW|$([ "$door" = lines ] && echo 1 || echo 0)" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load|present_read)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)|$(fm_n "$CT")"
 done
 # fails-when: a reader fed by line_lines, _lr_lines or _lr_events compares an event type the kept landing lines leave out.
 ltypes() {  # <files> -> `<function> <type>` per type a function fed by a landing door compares
