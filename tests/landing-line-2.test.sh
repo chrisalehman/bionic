@@ -456,9 +456,9 @@ expect_eq "(AR-THREE) T1, red twice, is returned alone while T2's and T3's runs 
 touch "$LL_SIG/t-T2.go" "$LL_SIG/t-T3.go"; ll_wait_file "$WORLD_ROOT/t-T2.out.rc" 300; ll_wait_file "$WORLD_ROOT/t-T3.out.rc" 300
 expect_eq "(AR-THREE) …and T2 and T3 publish: exit 0 each, T1 the only return" "0 0 T2 T3 T1:red" \
   "$(ar_rc t-T2) $(ar_rc t-T3) $(ar_published "$RT") $(ck_returned "$RT")"
-# The release check fails T1's landing alone, by the branch it judges; T2's run is held open.
+# The release check fails T1's landing alone, by the file its range adds; T2's run is held open.
 RJ="$(ll_rworld)"
-printf 'case "$BIONIC_CHECK_BRANCH" in */T1) echo "release-check: T1 fails"; exit 1 ;; esac\n' > "$RJ/chk.sh"
+printf '! git diff --name-only "$BIONIC_CHECK_BASE" "$BIONIC_CHECK_HEAD" | grep -qx T1.txt || { echo "release-check: T1 fails"; exit 1; }\n' > "$RJ/chk.sh"
 printf 'release-check: bash chk.sh\n' >> "$RJ/.bionic/config.yaml"; git -C "$RJ" add chk.sh && git -C "$RJ" commit -qm "a release check that fails T1"
 ll_commit_suite "$RJ" T2 b "$(ll_block_body j-T2 b green)"
 ll_verb_bg "$RJ" T2 "$WORLD_ROOT/j-T2.out"
