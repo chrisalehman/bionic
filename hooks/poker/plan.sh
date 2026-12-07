@@ -1671,7 +1671,7 @@ RR_MATRIX
   }
 
   # rr_before -> a `before <label> <rc|-> <head|-> [answered]` fact per check owed before the card, from its newest run
-  # at the head or past it: the release check whose log's `base=` is RR_RB, as `proof_check_passes` reads it; a planned
+  # at the head or past it: the release check whose log's `base=` is RR_RB, as `proof_check_passes` does; a planned
   # run, a line answering it, or one behind the head, `answered`; a declared name, a log booked.sh named
   # `<agent>-<name>[-<n>].log`.
   rr_before() {  # <the run's facts>
