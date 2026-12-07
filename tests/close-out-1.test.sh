@@ -514,6 +514,26 @@ expect_eq "IX-5 on the words the person typed, the disposal to their file is wri
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
 
+# fails-when: an instruction carried by reference is refused as a disposal; the close still names it; the continuation's
+# carry-over list (co_carried) leaves out an instruction disposed as carried.
+PC="$(co_fixture p-carried)"; advance_to "$PC" 8
+printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\n' >> "$PC/$LOG_REL"
+seal_fixture "$PC/$PLAN_REL" "$PC/$LOG_REL"
+PC_SID="c105e0a1-0000-4000-8000-0000000000c7"; PC_TO=".bionic/docs/plans/next-wave.requirements.md"
+( in_fixture "$PC" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PC" "$PC_SID" "$PC/$PLAN_REL" ) >/dev/null 2>&1
+printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PC" > "$PC/.bionic/tmp/loaded-$PC_SID.state"
+PC_OUT="$(cd "$PC" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PC_SID" CLAUDE_PROJECT_DIR= \
+  bash "$REPO_ROOT/hooks/session-poker.sh" instruct dispose I1 carried "$PC_TO" 2>&1)"; PC_RC=$?
+expect_eq "IX-CARRIED-1 instruct dispose I1 carried <path>, the orchestrator's call on no typed words, exits 0: one disposal naming the path" "0|1" \
+  "$PC_RC|$(/usr/bin/grep -c "|ev=instruct|act=disposed|id=I1|to=carried|ref=$PC_TO|" "$PC/$LOG_REL")"
+[ "$PC_RC" = 0 ] || printf '%s\n' "$PC_OUT" | tail -4 | sed 's/^/    | /'
+run_close "$PC" check
+expect_eq "IX-CARRIED-2 …then the close's check exits 0, its instructions line standing and naming no I1" "0|instructions: none stands with no home" \
+  "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -o 'instructions: .*' | /usr/bin/grep -v 'I1')"
+run_close "$PC" run
+expect_eq "IX-CARRIED-3 …and the close delivers, its continuation naming I1, its words and the path it was carried to" "0|1" \
+  "$CO_RC|$(/usr/bin/grep -cF "instruction I1 — push as the named account only → $PC_TO" "$PC/$CONT_REL" 2>/dev/null)"
+
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
 wd_read() {  # <project> -> close-out's check, the worktrees, the log the seal's copy names, config and plan; paths and heads folded

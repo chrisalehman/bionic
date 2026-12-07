@@ -967,10 +967,16 @@ co_inherited() {
   CO_REQ="$(co_requirements)"
   CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
 }
-co_carried() {  # -> every inherited deferred: line deferred again or left undisposed, as written,
-  # then every inherited debt: line the run's ledger does not hold (co_carried_debts)
+co_carried() {  # -> each inherited deferred: line deferred again or open, as written, each instruction
+  # carried, then each inherited debt: line the ledger lacks (co_carried_debts)
+  local all
   [ -z "$CO_INHERITED" ] \
     || printf '%s\n' "$CO_INHERITED" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
+  all="$(co_ask reader_q_instructions all)" || return 1
+  printf '%s\n' "$all" | awk -F'|' "$_READER_AWK"'{ i = line_kv("id"); a = line_kv("act") }
+    a == "given" { w[i] = line_kv("said") } a == "lifted" { delete w[i] }
+    a == "disposed" && line_kv("to") == "carried" { c[++n] = i; r[i] = line_kv("ref") }
+    END { for (k = 1; k <= n; k++) if (c[k] in w) print "instruction " c[k] " — " w[c[k]] " → " r[c[k]] }'
   co_carried_debts
 }
 # An inherited debt line nobody adopted is carried again, unless the ledger holds its concept and kind.
@@ -1865,7 +1871,7 @@ co_instructions() {
   fi
   [ -n "$rows" ] || return 0
   rows="$(printf '%s\n' "$rows" | awk -F'|' "$_READER_AWK"'NF { printf "%s%s (\"%s\")", (n++ ? ", " : ""), line_kv("id"), line_kv("said") }')"
-  [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one with session-poker.sh instruct dispose <id> mechanism T<n>, requirement REQ-<n> or file '<the person's words>', then say the same close again"
+  [ -z "$rows" ] || CO_INSTRUCT_WHY="standing instructions with no home: $rows — give each one a home with session-poker.sh instruct dispose <id> <home>, a home its usage names, then say the same close again"
 }
 
 gate_preflight() {
