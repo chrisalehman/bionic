@@ -274,11 +274,30 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
 
 # A wall's body runs as a group: `wait` returns on a signal, a foreground child does not. Late, it is killed and denied
 # at exit 0, unless it printed a pass.
-_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""
+_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""; _BIONIC_LATE_F=""; _BIONIC_LATE_N=0
+_bionic_late_count() {
+  local re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"' sid d="$PWD" line=""
+  _BIONIC_LATE_F=""; _BIONIC_LATE_N=0
+  [[ ${BIONIC_INPUT:-} =~ $re ]] || return 1
+  sid="${BASH_REMATCH[1]}"; re='"cwd"[[:space:]]*:[[:space:]]*"([^"]+)"'
+  [[ ${BIONIC_INPUT:-} =~ $re ]] && d="${BASH_REMATCH[1]}"
+  while [ -n "$d" ] && [ "$d" != "${HOME:-}" ]; do
+    if [ -d "$d/.bionic/tmp" ]; then
+      _BIONIC_LATE_F="$d/.bionic/tmp/wall-late-$sid.state"
+      [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
+      [[ $line =~ ^n=([0-9]+)$ ]] && _BIONIC_LATE_N="${BASH_REMATCH[1]}"
+      return 0
+    fi
+    d="${d%/*}"
+  done
+  return 1
+}
 bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
-  local body="$2" rc
+  local body="$2" rc more=" Outside bionic, only a read that took the whole limit meets this."
   if _bionic_deadline_close || ! _bionic_deadline_secs "${1:-}"; then "$body"; return; fi
-  _bionic_deadline_words "$4" "$5" "$6" " Outside bionic, only a read that took the whole limit meets this."
+  _bionic_late_count || :
+  [ "$_BIONIC_LATE_N" -lt 2 ] || more="$more This is the third refusal for time in a row. Run /bionic:doctor, which says whether this machine is slow; to go ahead by hand, declare it: bash ${BIONIC_LIB%/scripts/lib}/hooks/session-poker.sh bypass '<what was done>' --why '<reason>'."
+  _bionic_deadline_words "$4" "$5" "$6" "$more"
   _BIONIC_DEADLINE_REC="$3"; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT="$$"
   exec 76>&1 77>&2
   trap '_BIONIC_DEADLINE_SIG=1; _BIONIC_DEADLINE_AT=passed' USR2
@@ -298,6 +317,7 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the
     [ "$rc" -gt 128 ] && [ "$_BIONIC_DEADLINE_SIG" = 1 ] || break
   done
   bionic_deadline_stop
+  [ -z "$_BIONIC_LATE_F" ] || [ ! -s "$_BIONIC_LATE_F" ] || : > "$_BIONIC_LATE_F"
   return "$rc"
 }
 bionic_deadline_passed() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || kill -USR2 "$_BIONIC_DEADLINE_PARENT" 2>/dev/null || :; }

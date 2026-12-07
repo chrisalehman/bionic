@@ -266,6 +266,7 @@ exit $_bw_rc
 # A killed body leaves its hold.
 bw_late_record() {
   local plan _bw_d
+  ! _bionic_late_count || printf 'n=%s\n' "$((_BIONIC_LATE_N + 1))" > "$_BIONIC_LATE_F"
   if bionic_need proof.sh proof_hold_end; then
     for _bw_d in "${TMPDIR:-/tmp}/bionic-held-$$".*; do [ ! -d "$_bw_d" ] || BIONIC_HELD="$_bw_d" proof_hold_end; done
   fi
