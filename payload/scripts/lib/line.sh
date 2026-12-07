@@ -16,7 +16,7 @@
 # THE FOLD. `line_state` prints one tab-separated line per open entry:
 #   <row> <name> <commit> <present yes|no> <base> <candidate> <outcome> <suites>
 # A `ready` opens or replaces the row's entry; a `published` or `returned` closes it. Present: carrier `-` (the
-# row's check) or a live carrier; `none` never. The base: the accepted head. Outcome: stalled (after its candidate and latest ready), waiting (no
+# row's check) or a live carrier; `none` never. The base: the accepted head (`-` when none). Outcome: stalled (after its candidate and latest ready), waiting (no
 # candidate), green, declared (every red the declared debt), standing (every red one a `standing` names at its
 # base), else proving.
 #
@@ -372,7 +372,7 @@ _line_entries() {  # <record> <accepted head>
     [ -n "$row" ] || continue
     if [ "$car" = - ] || _line_alive "$car"; then present=yes; else present=no; fi
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$row" "$name" "$com" "$present" "$head" "$cand" "$out" "$sui" "$car" "$cbase" "$cat" "$br" "$tr"
+      "$row" "$name" "$com" "$present" "${head:--}" "$cand" "$out" "$sui" "$car" "$cbase" "$cat" "$br" "$tr"
   done <<EOF
 $(_line_fold "$rec")
 EOF
