@@ -308,19 +308,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
 - Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
 - If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
-- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
-- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
-- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
-- An agent that stops without its stop being recorded, and whose brief states no time the tool can read, can sit unnoticed with nothing reminding you of it.
-- When tests break after several changes land side by side, the tool does not say which change broke them: the first full test run of a release has nothing to compare against.
-- Once fixes land after the full test run, that run's task cannot be closed by the tool, and nothing lets you run it again for the new state.
-- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
-- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
 - A change that breaks a test suite can land as an old known failure, when that suite prints another suite's result line before it breaks and already had a failing test.
-- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
-- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
-- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
-- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
 
 ### The landing numbers
 
