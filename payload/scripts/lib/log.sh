@@ -165,6 +165,7 @@ _log_edge_of() {
   if [ "$c" = "$b" ]; then _LE="$2"; else _LE=$(($2 + ${#c} + 1)); fi
 }
 _log_from() { local LC_ALL=C; _LF="${1:$2}"; }
+log_newer() { [ -n "$(find "$1" -newer "$2" 2>/dev/null)" ]; }
 log_since() {
   local t
   t="$(tail -c "+$(($2 + 1))" "$1" 2>/dev/null; printf x)"; t="${t%x}"

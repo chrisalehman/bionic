@@ -8,6 +8,7 @@
 #   §9  each generic expect_* helper's failing arm fails
 #   §10 the framework's code holds no producer piped into grep -q, whose SIGPIPE reads as no match
 #   §11 a config identity or a test-identity commit left in the checkout fails
+#   §12 a branch of the checkout made, deleted or rewound fails
 #
 # Hermetic: each planted suite runs as a child in a mktemp'd sandbox holding a COPY of tests/lib/assert.sh.
 
@@ -239,5 +240,12 @@ F11_OUT="$F11_OUT$(f11 leak 'git -C "${R:?}" config user.name planted')"  # fail
 I="$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>"; F="FAIL: identity: refused — commit"
 expect_eq "11: none and an ordinary commit pass; the test identity's, a reserved address and a config write are red, named" \
   "rc=0|rc=0|$F $F11_C is by $I, committed by $I|rc=1|$F $F11_R is by own <r@example.com>, committed by own <r@example.com>|rc=1|FAIL: the checkout's own config identity is 'user.name planted', was ''|rc=1|" "$F11_OUT"
+
+section "12: a branch of the checkout made, deleted or rewound fails, named; wt/ and a forward move pass"
+# fails-when: finish compares the checked-out commit alone.
+H="$(git -C "$F11" rev-parse --short=8 HEAD)"; B="FAIL: the checkout's branch refs/heads/x was"
+expect_eq "12: none, wt/ and forward pass; made, rewound, deleted each FAIL" \
+  "rc=0|$B none, is $H|rc=1|rc=0|$B $H, is $(git -C "$F11" rev-parse --short=8 HEAD~1)|rc=1|rc=0|$B $H, is none|rc=1|" \
+  "$(f11 no :)$(f11 mk 'git -C "$R" branch x')$(f11 wt 'git -C "$R" branch wt/58-T999')$(f11 back 'git -C "$R" branch -f x HEAD~1')$(f11 fwd 'git -C "$R" branch -f x HEAD')$(f11 rm 'git -C "$R" branch -D x')"
 
 finish

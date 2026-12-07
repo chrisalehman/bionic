@@ -21,12 +21,11 @@
 #   unruled=<n>        log writers of a type the log does not rule, beside lib/log.sh LOG_TYPES
 #   homes=<n>          lines that spell a merged concept's shape (HOME_SHAPES) outside its home
 #
-# Exit 1 when a count REFUSING names is above nought, with one stderr line per finding of it,
+# Exit 1 when a count REFUSING names is above nought, with one stderr line per finding,
 # `one-reader-check: refused — <kind> <file>:<line>` (a shared type with its writers, a kept entry by the entry);
-# a count off that list refuses nothing, and tests/lib/lint.sh reads the same refusals. Exit 2 when <root> holds
-# no hooks/ and payload/scripts/, or no kind table it can read; else 0. A comment line, or the comment a function
-# line ends on, is never a parse, a write or a refusal; the loader's BEGIN marker is the one comment read, and a
-# name is read in a comment as in code.
+# tests/lib/lint.sh reads the same refusals. Exit 2 when <root> holds no hooks/ and payload/scripts/, or no kind
+# table it can read; else 0. A comment line, or the comment a function line ends on, is never a parse, a write or a
+# refusal; the loader's BEGIN marker is the one comment read, and a name is read in a comment as in code.
 #
 # THE DEFINITIONS, each a property of one line. A line's COMMAND, for an operand or a pattern, is the text from the
 # last `|`, `;` or `&` before it, or from the `$(` or `<(` it sits in, quotes kept whole.
@@ -39,11 +38,11 @@
 #     operand when awk, sed, grep, cut, head, tail or cat is in the operand's command; when that command does not
 #     begin on the line, a reader anywhere before it counts, or a program's closing quote right before it
 #     (`' "$plan"`) on a line that is no printf or echo. So does the input of a `while read` loop. Outside
-#     lib/log.sh, so do `cksum` and `<` of a log operand.
+#     lib/log.sh, so do `<` of a log operand and any command but a tree function or a builtin.
 #   - A PLAN OPERAND is a variable whose name holds `plan` or `PLAN` and does not end in dir, root or an `s`;
 #     `PV_NEW`, the poker's working copy of the plan; or a quoted path ending `.plan.md`. A LOG OPERAND is
 #     `RUN_LOG`, `LOG_READ`, a path ending `run.log`, or a variable the file set from `reader_log`, `reader_log_in`
-#     or `line_record` on that line or above.
+#     or `line_record` on that line or above, or such a call.
 #   - A PLAN WRITE puts a plan operand where a write lands in its own command: after `>` or `>>`, as the
 #     destination of mv or cp, after tee, or after `sed -i`.
 #   - AN EVENT WRITER is the function holding a `log_append <type>` or `line_event <plan> <type>` call, or a printed
@@ -127,7 +126,7 @@ if [ ! -d "$root/hooks" ] || [ ! -d "$root/payload/scripts" ]; then
   printf 'one-reader-check: %s holds no hooks/ and payload/scripts/\n' "$root" >&2
   exit 2
 fi
-# The loaded set is the net-zero wall's, asked of the walls library beside this script and read in <root>.
+# The loaded set is the net-zero wall's, asked of the walls library here and read in <root>.
 loaded_members="$( . "$_orc_dir/lib/walls.sh" >/dev/null 2>&1 && loaded_set)"
 if [ -z "$loaded_members" ]; then
   printf 'one-reader-check: %s/lib/walls.sh names no loaded set\n' "$_orc_dir" >&2
@@ -160,6 +159,7 @@ hook_files="$(/usr/bin/grep -o -E 'hooks/[A-Za-z0-9_.-]+\.sh' hooks/hooks.json 2
 files=()
 while IFS= read -r f; do files+=("$f"); done < <(find hooks payload/scripts -type f -name '*.sh' | LC_ALL=C sort)
 [ "${#files[@]}" -gt 0 ] || files=(/dev/null)
+tree_fns="$(/usr/bin/grep -h -o -E '^[[:space:]]*[A-Za-z_][A-Za-z0-9_:-]*[[:space:]]*\(\)' "${files[@]}" | tr -d ' \t()' | tr '\n' ' ')"
 suite_files=(); loaded_files=()
 while IFS= read -r f; do suite_files+=("$f"); done < <(find tests -type f -name '*.sh' ! -path 'tests/fixtures/*' 2>/dev/null | LC_ALL=C sort)
 # Unquoted: each member's `*` expands in <root>.
@@ -191,7 +191,7 @@ names_standing() {  # -> `<file>:<line>:<text>` for each line naming a retired v
 
 # `\/` and `[#]` stand where the grammar has a bare character, so this file matches none of its own patterns.
 # Lines are read as bytes: a walk a character at a time stops on a line that is no valid UTF-8.
-NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_ALL=C awk -v q="'" -v admitted=" $READER_FILES " -v hooks=" $hook_files " -v ruled=" $ruled_types " \
+TREE_FNS="$tree_fns" NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_ALL=C awk -v q="'" -v admitted=" $READER_FILES " -v hooks=" $hook_files " -v ruled=" $ruled_types " \
   -v kept=" $KEPT_COPIES " -v refusing=" $REFUSING " -v owner="$LOG_OWNER" '
   function litkv(s,   x) {  # 1 when s reads a literal key at a walked field and takes the value on the same line
     if (!match(s, awklit)) return 0
@@ -199,6 +199,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     return index(s, "substr(" x ",") > 0
   }
   function opname(s) {  # one operand token -> 1 when it names a plan, 2 a log
+    if (s ~ / $/) return 2
     if (s ~ /\.plan\.md"?$/) return 1
     if (s ~ /run\.log"?$/) return 2
     gsub(/["${}]/, "", s)
@@ -220,19 +221,25 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     }
     QS = st[top]; return SEG = substr(s, beg[top])
   }
+  function alien(seg) {  # 1 when the command seg starts is neither a function of the tree nor a builtin given a path
+    while (sub(/^[ \t]*((if|then|do|else|elif|while|until|time)[ \t]|[^ \t()]+([(][)]|[)])[ \t]|[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|[^ \t"]*)[ \t])/, "", seg)) ;
+    if (seg ~ /^[ \t]*[A-Za-z_][A-Za-z0-9_]*=/ || !match(seg, known)) return 0
+    seg = substr(seg, 1, RLENGTH); sub(/ $/, "", seg); sub(/.*[ \t{(!]/, "", seg)
+    return !index(" " ENVIRON["TREE_FNS"] " test printf echo read local case for ", " " seg " ")
+  }
   function scan(s, pre, rest, tok, o) {  # sets nread and nwrite: operands this line reads and writes
     nread = 0; nwrite = 0
     rest = s
-    while (match(rest, /"?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"?|"[^"$]*\$[^"]*(\.plan\.md|run\.log)"/)) {
+    while (match(rest, /"?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"?|"[^"$]*\$[^"]*(\.plan\.md|run\.log)"|[$][(](reader_log|reader_log_in|line_record) /)) {
       tok = substr(rest, RSTART, RLENGTH); pre = pre substr(rest, 1, RSTART - 1)
       rest = substr(rest, RSTART + RLENGTH)
-      if (rest != "" && rest !~ /^[ \t;)|&]/) { pre = pre tok; continue }
+      if (rest != "" && rest !~ /^[ \t;)|&]/ && tok !~ / $/) { pre = pre tok; continue }
       if (pre !~ /=$/ && (o = opname(tok))) {  # a write is of a plan, judged in the command the operand sits in
         if (o == 1 && (cmdseg(pre) ~ /(^|[^0-9<&])>>? *$/ || SEG ~ /(^|[^A-Za-z0-9_-])(mv|cp)( +-[A-Za-z]+)* +[^ ;|&-][^ ;|&]* +$/ \
             || SEG ~ /(^|[^A-Za-z0-9_-])tee( +-a)? +$/ || SEG ~ /(^|[^A-Za-z0-9_-])sed +-i/)) nwrite++
         else if (cmdseg(pre) ~ rd || ((SEG !~ known || QS == 1) && (pre ~ rd || (pre ~ (q " *$") && s !~ /(^|[^A-Za-z0-9_])(printf|echo) /))) || \
                  (pre ~ /(^|[^<])< *$/ && s ~ /(^|[^A-Za-z0-9_])(done|read) /)) nread++
-        else if (o == 2 && FILENAME != owner && (cmdseg(pre) ~ rdlog || pre ~ /(^|[^<0-9])< *$/)) nread++
+        else if (o == 2 && FILENAME != owner && (pre ~ /(^|[^<0-9])< *$/ || alien(cmdseg(pre)))) nread++
       }
       pre = pre tok
     }
@@ -306,7 +313,7 @@ NAMED="$(names_standing)" BOOT_LINE="$BOOT_LINE" HOME_SHAPES="$HOME_SHAPES" LC_A
     }
     return ""
   }
-  BEGIN { qt = "[\"" q "]"; nq = "[^\"" q "]"; rd = "(^|[^A-Za-z0-9_.-])(awk|sed|grep|cut|head|tail|cat) "; rdlog = "(^|[^A-Za-z0-9_.-])cksum "
+  BEGIN { qt = "[\"" q "]"; nq = "[^\"" q "]"; rd = "(^|[^A-Za-z0-9_.-])(awk|sed|grep|cut|head|tail|cat) "
     rt = ruled; gsub(/^ +| +$/, "", rt); gsub(/ +/, "|", rt); rre = "[ \t]\"?(" rt ")\"?([ \t;)]|$)"
     known = "^[ \t{(!]*([A-Za-z_][A-Za-z0-9_]*=[^ ]* +)*[A-Za-z_/][A-Za-z0-9_/.-]*( |$)"
     boot = ENVIRON["BOOT_LINE"]; loader = "payload/scripts/lib/loader.sh"; rootlib = "payload/scripts/lib/root.sh"
