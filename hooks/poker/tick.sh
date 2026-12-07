@@ -524,14 +524,14 @@ tick_start_acked() {
   return 1
 }
 tick_published_of() {
-  line_answers "$LT_REC" -v r="$1" '$1 == "told" && line_kv("ev") == "published" && line_kv("row") == r { l = $0 } END { if (l != "") print "run/v1" substr(l, 5) }'
+  line_answers "$LT_REC" -v r="$1" '$1 == "told" && line_kv("ev") == "published" && line_kv("row") == r { l = $0 } END { if (l != "") print substr(l, 6) }'
 }
 tick_untold() {
   line_answers "$LT_REC" -v tf="$1" '
     BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
-    $1 == "told" { l = "run/v1" substr($0, 5); if (!(l in t)) s = s l "\n" }
-    $1 == "ret" { r = r "run/v1|ev=returned" substr($0, length($1 $2) + 2) "\n" }
-    $1 == "wait" { l = "run/v1|ev=check|state=waiting|row=" line_kv("row") "|on=" line_kv("on") "|req=" line_kv("req"); if (!(l in t)) w = w l "\n" }
+    $1 == "told" { l = substr($0, 6); if (!(l in t)) s = s l "\n" }
+    $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
+    $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
     $1 == "landed" { p = 1 }
     END { printf "%s%s%s", s, r, w; if (p) print "landed" }' 2>/dev/null
 }

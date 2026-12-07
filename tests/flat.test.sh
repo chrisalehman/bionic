@@ -243,8 +243,8 @@ expect_match "H1-1 …where answers kept by a fold collapsing the row made ready
   "*11 _line_fold*|*||*" "$(HO="_line_fold*" hp 'if (!Y)' 'if (!(Y Z))' | paste -sd' ' -)"
 h12() { HO="tick_*" hp "$@" | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
 expect_eq "H1-2 …where a return outliving its ready, a wait its verdict, or a told line a byte off its log's, name the tick's reader" \
-  "tick_untold|tick_untold|tick_published_of,tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'wl("told")' 'am("told" substr($0, index($0, "|")) " ")')"
-sed -e '/"told"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"; fseal
+  "tick_untold|tick_untold|tick_published_of,tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'am("told|" $0)' 'am("told|" $0 " ")')"
+sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"; fseal
 td() { pk eval 'present_at "$P" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
 expect_eq "H1-3 a state kept before these answers is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the

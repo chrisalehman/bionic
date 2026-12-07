@@ -67,9 +67,9 @@ _PRESENT_ANSWER_AWK='
     for (i = split("runs width ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
   E ~ /^(returned|published)$/ && Y { for (X in A) if (index(X, "seen|row=" R "|") == 1) delete A[X]
     as(K, "open", ""); as(K, "close", E); as(K, "closed", T) }
-  E ~ /^(standing|stalled|published)$/ { wl("told") }
-  E ~ /^(ready|published|returned)$/ { delete A[X = "ret|row=" R]; if (E == "returned") { am(X); A[X] = X h } }
-  E == "check" && lv("state") == "waiting" { am(X = "wait|row=" R); as(X, "on", lv("on")); as(X, "req", lv("req")) }
+  E ~ /^(standing|stalled|published)$/ { am("told|" $0) }
+  E ~ /^(ready|published|returned)$/ { delete A[X = "ret|row=" R]; if (E == "returned") { am(X); A[X] = X "|" $0 } }
+  E == "check" && lv("state") == "waiting" { am(X = "wait|row=" R); A[X] = X "|run/v1|ev=check|state=waiting|row=" R "|on=" lv("on") "|req=" lv("req") }
   E ~ /^(ready|candidate|verdict|returned|published)$/ { delete A["wait|row=" R] }
   E == "standing" { am(X = "standing|head=" lv("head") "|suite=" S "|cause=" lv("cause")); ac(X, "at against log") }
   E == "settled" { for (i = split(lv("findings") "," lv("cells"), F, ","); i; i--) if (F[i] != "") { am(X = "settled|id=" F[i]); ac(X, "at commit row") } }
