@@ -106,7 +106,7 @@ ll_verb "$RM1" T1
 KM1="$(ll_field "$(ll_ev "$RM1" candidate)" commit)"
 expect_eq "(r6e) a row amended to a b, b red on the candidate: ready exits 1, RED naming b" \
   "1 RED T1 b.test.sh $RM1/.bionic/docs/record/wave-x/line/T1-b-${KM1:0:12}.log" "$LL_RC $(printf '%s\n' "$LL_OUT" | head -1)"
-expect_eq "(r6e) …proved on the amended set, both suites run" "a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" \
+expect_eq "(r6e) …proved on the amended set, both suites run" "a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" \
   "$(ll_field "$(ll_ev "$RM1" ready)" suites) $(ll_verdicts "$RM1")"
 expect_eq "(r6e) …and nothing is published" "$HM1" "$(ll_head "$RM1")"
 RM2="$(ll_world)"
@@ -120,7 +120,7 @@ ll_wrow "$RM3" status=identified suites_allowed='a.test.sh b.test.sh' adopted_fr
 ll_redsuite "$RM3" T1 b
 ll_verb "$RM3" T1
 expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its suites, b red" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" ready)" suites) $(ll_verdicts "$RM3")"
+  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" ready)" suites) $(ll_verdicts "$RM3")"
 RM3b="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3b")" > "$(ll_roster "$RM3b").n" && mv "$(ll_roster "$RM3b").n" "$(ll_roster "$RM3b")"
 ll_verb "$RM3b" T1
@@ -157,7 +157,7 @@ ll_wrow "$RM4" status=identified suites_allowed='a.test.sh b.test.sh' extended='
 ll_redsuite "$RM4" T1 b
 ll_verb "$RM4" T1
 expect_eq "(r6h) a hold and an extend after the amend: still the amended set, b red (exit 1)" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4" ready)" suites) $(ll_verdicts "$RM4")"
+  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4" ready)" suites) $(ll_verdicts "$RM4")"
 RM4b="$(ll_world)"
 ll_wrow "$RM4b" status=intended suites_allowed=a.test.sh
 ll_wrow "$RM4b" status=identified suites_allowed=a.test.sh held='2026-10-07T00:10:00Z waiting on T2'
@@ -166,7 +166,7 @@ ll_wrow "$RM4b" status=identified suites_allowed='a.test.sh b.test.sh' amended='
 ll_redsuite "$RM4b" T1 b
 ll_verb "$RM4b" T1
 expect_eq "(r6h) a hold and an extend BETWEEN the launch and the amend: the same" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4b" ready)" suites) $(ll_verdicts "$RM4b")"
+  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4b" ready)" suites) $(ll_verdicts "$RM4b")"
 RM4c="$(ll_world)"
 ll_wide "$RM4c" 'a.test.sh b.test.sh'
 ll_wrow "$RM4c" status=identified suites_allowed='a.test.sh b.test.sh' amended='2026-10-07T00:30:00Z widened' \

@@ -571,21 +571,19 @@ tick_plan_memoised() {
 # carrier or an open gate request is ACTIVE (`row_live_run`); otherwise the mtimes decide.
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
 #
-# Starts a drainer, detached, when the line holds a queued entry and no drainer holds its lock.
-tick_drain_revive() {
-  local rec ent="" r o c
-  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_drain_ensure || return 0
+# Starts a check, detached, for each open entry with a check log and no live lock holder.
+tick_check_revive() {
+  local rec r o c
+  [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_check_ensure || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && line_held "$rec" || return 0
-  [ -f "$(_line_drain_log "$rec")" ] || return 0
-  _line_held_live "$(_line_drain_lock "$rec")" && return 0
   tick_line_entries "$SCHED_PLAN"
   while IFS=$'\t' read -r r _ _ _ _ _ o _ c _; do
-    [ "$c" = - ] && [ "$o" != stalled ] && { ent="$r"; break; }
+    [ "$c" = - ] && [ "$o" != stalled ] && [ -f "$(_line_check_log "$rec" "$r")" ] || continue
+    _line_held_live "$(_line_check_lock "$rec" "$r")" && continue
+    line_check_ensure "$SCHED_PLAN" "$rec" "$r" && say "CHECK ${r} — no check was running for its open entry; pid ${DETACH_PID} checks it now"
   done <<EOF
 $TICK_CARRIERS
 EOF
-  [ -n "$ent" ] || return 0
-  line_drain_ensure "$SCHED_PLAN" "$rec" && say "DRAIN ${ent} — no drainer carried the line's open entries; pid ${DETACH_PID} carries them now"
 }
 tick_line_entries() {  # <plan> -> TICK_CARRIERS, the line's present entries as `_line_entries` prints them, read once a tick
   local rec
@@ -769,12 +767,13 @@ tick_runs_out() (
   exit 1
 )
 
-# tick_drainer_out -> rc 0 when the bound plan's line has a live drainer: a landing being proved is work out.
+# tick_drainer_out -> rc 0 when a row's check on the bound plan's line lives: a landing is work out.
 tick_drainer_out() {
-  local rec
-  [ -n "${SCHED_PLAN:-}" ] && bionic_need line.sh _line_drain_lock || return 1
+  local rec lk
+  [ -n "${SCHED_PLAN:-}" ] && bionic_need line.sh _line_held_live || return 1
   rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && [ -n "$rec" ] || return 1
-  _line_held_live "$(_line_drain_lock "$rec")"
+  for lk in "${rec%/*}"/check-*.lock; do _line_held_live "$lk" && return 0; done
+  return 1
 }
 
 # tick_run_delivered -> rc 0 when the run reads delivered, read once a tick.
@@ -1144,7 +1143,7 @@ tick_watch_facts() {  # <file>
         { e = line_ev() } e == "published" { p = 1 }
         (e == "standing" || e == "stalled" || e == "published") && !($0 in t)
         e == "ready" || e == "published" || e == "returned" { o[line_kv("row")] = (e == "returned" ? $0 : "") }
-        e == "drain" && line_kv("state") == "waiting" { w[line_kv("row")] = "run/v1|ev=drain|state=waiting|row=" line_kv("row") "|on=" line_kv("on") "|req=" line_kv("req") }
+        e == "check" && line_kv("state") == "waiting" { w[line_kv("row")] = "run/v1|ev=check|state=waiting|row=" line_kv("row") "|on=" line_kv("on") "|req=" line_kv("req") }
         e ~ /^(ready|candidate|verdict|returned|published)$/ { delete w[line_kv("row")] }
         END { for (r in o) if (o[r] != "") print o[r]; for (r in w) if (!(w[r] in t)) print w[r]; if (p) print "landed" }' 2>/dev/null)"
       # A session's first read of the line tells no landing that stood before it.
@@ -1161,7 +1160,7 @@ tick_watch_facts() {  # <file>
           returned) tick_returned_owed "$(lt_f row)" || continue
             tick_owe RETURNED "$(lt_f row)" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" "$LT_EV"
             continue ;;
-          drain) LT_E="the whole run, request $(lt_f req)"
+          check) LT_E="the whole run, request $(lt_f req)"
             [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
             say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
           *) case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)" "$(lt_f commit)" ;; esac ;;
@@ -1879,7 +1878,7 @@ EOF
       tick_finding_report
       tick_due_report
     fi
-    tick_drain_revive
+    tick_check_revive
 
     }
     tick_plan_memoised tick_schedule
