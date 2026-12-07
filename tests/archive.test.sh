@@ -123,7 +123,6 @@ expect_eq "2f: the paired positive — remove the open sibling, and the plan giv
 
 section "2w — an epic plan naming a wave with no delivered run holds the epic, with or without a plan file"
 
-# epic_w <name> <status of wave 02>: a delivered wave-01 and a delivered epic.plan.md that names wave 02 in its planned table.
 epic_w() {
   local d="$(new_project "$1")/.bionic/docs"
   fixture_plan "$d/plans/epic-w/wave-01.plan.md" 9 yes
