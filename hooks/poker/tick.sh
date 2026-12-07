@@ -472,16 +472,8 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-tick_returned_owed() {
-  local ev c t
-  ev="$(line_lines "$LT_REC" 2>/dev/null | /usr/bin/grep -F "|ev=ready|row=$1|" | tail -1)"
-  c="$(line_field "$ev" commit)"; t="$(line_field "$ev" tree)"
-  case "$t" in /*) ;; ''|-) return 0 ;; *) t="$REPO_REAL/${t#./}" ;; esac
-  [ -d "$t" ] && [ -n "$c" ] || return 0
-  [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
-}
 # tick_returns -> each held return: a closed writer's row goes back to pending in its tree (`units_row_back`); a live
-# writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unreadable.
+# writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unread.
 tick_returns() {
   local ev r nm
   bionic_need units.sh units_row_back || TICK_RETURNS=""
@@ -495,6 +487,14 @@ tick_returns() {
     tick_returned_owed "$r" || continue
     tick_owe RETURNED "$r" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $r $(line_field "$ev" why) $(line_field "$ev" log)" "$ev"
   done <<< "$TICK_RETURNS"
+}
+tick_returned_owed() {
+  local ev c t
+  ev="$(line_lines "$LT_REC" 2>/dev/null | /usr/bin/grep -F "|ev=ready|row=$1|" | tail -1)"
+  c="$(line_field "$ev" commit)"; t="$(line_field "$ev" tree)"
+  case "$t" in /*) ;; ''|-) return 0 ;; *) t="$REPO_REAL/${t#./}" ;; esac
+  [ -d "$t" ] && [ -n "$c" ] || return 0
+  [ "$(git -C "$t" rev-parse -q --verify HEAD 2>/dev/null)" = "$c" ] && [ -z "$(git -C "$t" status --porcelain --untracked-files=no 2>/dev/null)" ]
 }
 # tick_starts_unended -> each id's last `start-unchecked/v1|event=start` line with no `event=end` after it (hooks/stop.sh's,
 # at the agent's stop). A panel, stale or absent, says nothing of an agent's end, so none is read.
