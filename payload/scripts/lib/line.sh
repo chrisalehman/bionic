@@ -304,6 +304,7 @@ line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]
 }
 line_answers() {  # <run log> [awk options] <program> -> it over the answers
+  local IFS=$' \t\n'
   line_held "$1" && bionic_need present.sh present_read || return 0
   present_log "$1"; present_read "${@:2}"
 }
