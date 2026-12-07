@@ -9,17 +9,14 @@ bionic_need english.sh english_list
 # The landings in flight: a `ready` with no later published or returned whose carrier (`<pid>:<start>`) is alive
 # by lib/slots.sh's rule. A fact for the next session; nothing here estimates when a landing ends.
 handoff_landing_lines() {  # <plan> <root> -> `  - <row> landing from <tree> · ready since <time> · pid <pid>`, one per landing
-  local rec now row car tr at e
+  local rec now row car tr at e opens nl=$'\n' tb=$'\t'
   rec="$(_wt_proofs_path "$2" "$1" 2>/dev/null)" || return 0
   [ -n "$rec" ] && declare -F _line_entries >/dev/null 2>&1 && line_held "$rec" || return 0
   now="$(sitrep_now)"
+  opens="$nl$(line_answers "$rec" '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
   while IFS='|' read -r row car tr; do
     [ -n "$row" ] || continue
-    at="$(line_lines "$rec" | awk -F'|' -v r="$row" "${_LINE_FIELDS_AWK:-}"'
-      { e = line_ev() } e == "" || line_kv("row") != r { next }
-      e == "published" || e == "returned" { a = ""; next }
-      e == "ready" && a == "" { a = line_kv("at") }
-      END { print a }' 2>/dev/null)"
+    at="${opens#*"$nl$row$tb"}"; [ "$at" = "$opens" ] && at="" || at="${at%%"$nl"*}"
     e="$(iso_epoch "$at")"; [ -n "$e" ] || e="$now"
     case "$tr" in "$2"/*) tr="${tr#"$2"/}" ;; esac
     printf '  - %s landing from %s · ready since %s · pid %s\n' "$(clean "$row")" "$(clean "${tr:-—}")" \
@@ -127,8 +124,6 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
       reader_q_ledger "$plan" ); return
   fi
   if plan="$(_lr_plan "$led" 2>/dev/null)" && bionic_need present.sh present_ask; then present_ask "$plan" reader_q_ledger "$plan"; return; fi
-  bionic_need line.sh line_lines || return 0
-  ( reader_events() { line_lines "$log"; }; reader_q_ledger "$led" )
 }
 decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<reply>" · <who> <date> · <title>, in the ledger's order
   # Each round's UTC instant is put on the local clock by the held zone (`sitrep_date`) in one awk, no process a
@@ -639,7 +634,7 @@ sitrep_launches() {
   sl_self="$(session_id 2>/dev/null)" || sl_self=""
   # One line, `|a|b|self|`: bash 3.2 does not parse a newline inside a `case` word in a substitution.
   if [ -n "$sl_self" ] && [ -f "$1" ]; then sl_lineage="|$(run_bind_lineage "$1" "$sl_self" | tr '\n' '|')"; sl_scope=yes; fi
-  bionic_need line.sh line_lines
+  bionic_need line.sh line_answers
   while IFS='	' read -r p r a c; do
     [ -n "$r" ] || continue
     case "$seen" in *"|$p|"*) ;; *) seen="$seen|$p|"; pk="$p"; declare -F adopt_plan_key >/dev/null 2>&1 && pk="$(adopt_plan_key "$p")" ;; esac
@@ -850,7 +845,7 @@ sitrep_card_puts() {
 
 # sitrep_bar -> LINE_LANDING_BAR in minutes, the scorecard's target; nothing when unread.
 sitrep_bar() {
-  bionic_need line.sh line_lines
+  bionic_need line.sh line_answers
   case "${LINE_LANDING_BAR:-}" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s\n' "$LINE_LANDING_BAR"
 }
@@ -1570,40 +1565,18 @@ sitrep_blocked_on_you() {
   esac
 }
 
-# _sitrep_span_minutes <plan> <event> <awk test> -> `<minutes> <events>` over the run's <event> events (lib/line.sh
-# `_lr_events`), exit 2 when unread: folded by turn, ordered by `at=`, one meeting <test> owning the interval to the
-# next, the last to now while the run is open; each interval once.
+# _sitrep_span_minutes <plan> <stop|room> -> `<minutes> <events>` from the run's `sum` answer, exit 2 when unread: one
+# slot a turn, the last meeting the answer's test owning the interval to now while the run is open.
 _sitrep_span_minutes() {
-  local plan="$1" lines FR_OPEN=no FR_NOW FR_SPAN
+  local plan="$1" log FR_OPEN=no FR_SPAN
   _lr_reader || return 2
-  lines="$(_lr_events "$plan")" || return 2
+  log="$(reader_log "$plan" 2>/dev/null)" || log=""
   run_open "$plan" && FR_OPEN=yes
-  FR_NOW="$(time_now)"
-  FR_SPAN="$(printf '%s\n' "$lines" | awk -F'|' -v want="$2" -v open="$FR_OPEN" -v now="$FR_NOW" "$_PATROL_ISO_AWK$_READER_AWK"'
-    ev() == want {
-      e = iso2epoch(line_kv("at"))
-      if (e < 0) next
-      k = line_kv("turn")
-      if (k != "" && (k in slot)) { i = slot[k] } else { i = ++n; if (k != "") slot[k] = i }
-      ep[i] = e; on[i] = ('"$3"')
-    }
-    END {
-      for (i = 1; i <= n; i++) ord[i] = i
-      for (i = 2; i <= n; i++) {
-        v = ord[i]; j = i - 1
-        while (j >= 1 && ep[ord[j]] > ep[v]) { ord[j + 1] = ord[j]; j-- }
-        ord[j + 1] = v
-      }
-      s = 0
-      for (x = 1; x <= n; x++) {
-        i = ord[x]
-        if (!on[i]) continue
-        if (x < n) end = ep[ord[x + 1]]
-        else end = (open == "yes" ? now : ep[i])
-        if (end > ep[i]) s += end - ep[i]
-      }
-      printf "%d %d\n", s, n
-    }')"
+  FR_SPAN="$(line_answers "$log" -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
+    $1 == "sum" && line_kv("of") == want {
+      s = line_kv("t") + 0; k = line_kv("last") + 0
+      if (open == "yes" && line_kv("on") + 0 == 1 && now + 0 > k) s += now - k
+      print s, line_kv("n") }')" || return 2
   case "$FR_SPAN" in [0-9]*' '[0-9]*) ;; *) FR_SPAN="0 0" ;; esac
   printf '%d %s\n' "$(( (${FR_SPAN% *} + 30) / 60 ))" "${FR_SPAN#* }"
 }
@@ -1611,7 +1584,7 @@ _sitrep_span_minutes() {
 # sitrep_idle_minutes <plan> -> the minutes a `stop` event's idle= named a ready row left while a slot was free.
 sitrep_idle_minutes() {
   local m
-  m="$(_sitrep_span_minutes "$1" stop 'line_kv("idle") != ""')" || return 2
+  m="$(_sitrep_span_minutes "$1" stop)" || return 2
   printf '%s\n' "${m% *}"
 }
 
@@ -1619,7 +1592,7 @@ sitrep_idle_minutes() {
 # such event. free= is the room beside the writers running, so fewer run than it allows.
 sitrep_narrow_minutes() {
   local m
-  m="$(_sitrep_span_minutes "$1" room 'line_kv("free") + 0 > 0 && line_kv("waiting") + 0 > 0')" || return 2
+  m="$(_sitrep_span_minutes "$1" room)" || return 2
   [ "${m#* }" = 0 ] || printf '%s\n' "${m% *}"
 }
 
@@ -1627,14 +1600,14 @@ sitrep_narrow_minutes() {
 # unplanned`, exit 2 unread. A run is regression-run's line; one stopped (rc over 127) or whose log no whole-run proof
 # cites has no result, as has booked's copy of a stopped detached run whose verb wrote no line at its head.
 sitrep_whole_runs() {
-  local plan="$1" lines t m
+  local plan="$1" log t m p u x out
   _lr_reader || return 2
-  lines="$(_lr_events "$plan")" || return 2
+  log="$(reader_log "$plan" 2>/dev/null)" || log=""
   t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
   read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
-  printf '%s\n' "$lines" | awk -F'|' -v t="${t:-0}" -v m="${m:-1}" "$_READER_AWK"'
-    ev() == "proof" && (line_kv("kind") == "regression" || line_kv("kind") == "point") { got[line_kv("evidence")] = 1; next }
-    ev() != "run" { next }
+  out="$(line_answers "$log" '
+    $1 == "proof" { got[line_kv("evidence")] = 1; next }
+    $1 != "run" { next }
     { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
     l ~ /\/runs\/(regression|point-[^\/]*)_[0-9a-f]+-run\.sh(-[0-9]+)?\.log$/ { if (rc > 127) copy[h]++; next }
     a == "," && b !~ /^(regression|point)-run-/ { next }
@@ -1644,7 +1617,9 @@ sitrep_whole_runs() {
       for (i = 1; i <= n; i++) if (stop[i] || !(run[i] in got)) x++
       for (h in copy) if (!(h in verb)) x += copy[h]
       for (r in pl) p++
-      printf "%d planned, %d unplanned, %d without a result · target %d planned, at most %s unplanned\n", p, u, x, t, m }'
+      print p + 0, u + 0, x + 0 }')" || return 2
+  read -r p u x <<< "$out"
+  printf '%d planned, %d unplanned, %d without a result · target %d planned, at most %s unplanned\n' "${p:-0}" "${u:-0}" "${x:-0}" "${t:-0}" "${m:-1}"
 }
 
 # sitrep_ask_words -> `<title> — holds <what>` per ask, ` · waits on <what>` for an event wait
