@@ -966,6 +966,7 @@ spawn-worktree.test.sh | §CLOCK | keep | tests/lib/lint.sh lint_clock: a pause 
 ## speed.test.sh
 
 speed.test.sh | §SHELL | keep | tools/speed.sh sp_cmd and sp_shell: a hook started under the tool's own shell, not the one its first line names, or the time line leaving that shell out (B-SHELL); payload/scripts/lib/present.sh present_log and payload/scripts/lib/reader.sh reader_fold_load: the kept state's or the facts file's load written as no `bytes` line, so `loaded=` passes `log_read=` by less than the kept state's size on disk (B-SHELL-1) | none (searched 'speed.sh' and 'loaded=' in tests/: only flat.test.sh, whose count line it reads, and this suite)
+speed.test.sh | §DISPATCH | keep | tools/speed.sh sp_build, sp_ready_setup and sp_cmd: the dispatch copy not snapped before its launch, so a second run finds its roster slot taken, or the wall not started under its first line's shell (D1); `count dispatch` printing the build's kept count, not one traced from a run on the dispatch copy (D2) | none (searched 'speed.sh' and 'dispatch' in tests/: flat.test.sh drives the tool but never on the dispatch wall)
 
 ## stop-check.test.sh
 
