@@ -183,18 +183,10 @@ ll_field() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p" | head -1; }
 
 ll_nth_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | sed -n "${3:-1}p")" commit; }
 ll_has_cand() { [ "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r { n++ } END { print n + 0 }')" -ge "${3:-1}" ]; }
-ll_has_ready() { ll_ev "$1" ready | grep -qF "|row=$2|"; }
-ll_wait_ready() { wait_ticks 300 0.1 ll_has_ready "$@"; }
 ll_lease() { printf '%s/leases/%s.lease' "$BIONIC_GATE_DIR" "$(printf '%s' "$1" | tr / %)"; }
 ll_lease_field() { sed -n "s/^$2=//p" "$(ll_lease "$1")" 2>/dev/null | tail -n 1; }
 ll_lease_carried() { local c; c="$(ll_lease_field "$1" carrier)"; [ -n "$c" ] && [ "$c" != - ]; }
 ll_lease_has() { if [ -e "$(ll_lease "$1")" ]; then echo yes; else echo no; fi; }
-ll_open_landing() {
-  local f
-  for f in "$BIONIC_GATE_DIR"/requests/*; do
-    grep -q '^admitted=' "$f" && ! grep -q '^ended=' "$f" && grep -q '^kind=landing$' "$f" && sed -n 's/^landing=//p' "$f"
-  done | head -1
-}
 
 # promised= is the seconds the gate promised the run at its admission, actual= the gate's own measure, ended less admitted.
 ll_req_last() {
