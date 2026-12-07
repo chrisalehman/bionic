@@ -20,9 +20,9 @@
 #     bash card.sh inherited-debt <requirements file>  (its open debt: lines, which inherited withholds; close-out's)
 #     bash card.sh early <plan>                         (the CARD-EARLY line, or what the release approval card settles)
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
-#     bash card.sh release                 < facts      (the release approval card, from the facts its verb gathers)
-#     bash card.sh sitrep <sheet>          < judgment   (the sitrep card, from the sheet and the model's judgment)
-#     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone, over a card drawn elsewhere)
+#     bash card.sh release                 < facts      (the release approval card)
+#     bash card.sh sitrep <sheet>          < judgment   (the sitrep card)
+#     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone)
 #     bash card.sh fold                    < lines      (each `<hang> TAB <text>` folded at the shared width)
 #
 # One row per input line, cells separated by tabs. A missing trailing cell renders empty. An unknown kind, or
@@ -2200,14 +2200,14 @@ CF_CHECKED
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
-#   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <row> <from> <to>   after the hand acts
+#   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <row> <from> <to>
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
 #   unrun       <path or suite> <census>    the finding above's code not run again
 #   landings    <n> <green> <red> <none>    landed <commit> <row> <suites> <state>, unrun's, undrawn
 #
-# Lists print in the order they came. An unknown fact, or no title, refuses the card (64).
+# Lists print in the order they came. An unknown fact, or no title, refuses (64).
 
 # Folded at BIONIC_LINE_WIDTH, continuations on <hang> spaces, the line's own spaces kept.
 _card_hang() {  # <hang> <text>

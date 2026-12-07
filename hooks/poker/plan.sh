@@ -410,7 +410,7 @@ poker_brief_pinned() {
     END { for (i = 1; i <= m; i++) print order[i] "  # (pinned by " by[order[i]] ")" }'
 }
 
-# `ruling()`: a ruling line's id (else its decision or row), "" for a stamp or an id read before.
+# `ruling()`: a ruling's id, else its decision or row; "" for a stamp or an id read before.
 _POKER_RULING_AWK='function ruling(   i) {
   if (line_kv("ev") != "ruling" || line_kv("recorded") == "" && line_kv("writer") != "-") return ""
   i = line_kv("id"); if (i != "" && (i in _ruled)) return ""; _ruled[i] = 1
@@ -2095,7 +2095,7 @@ RR_DISP_EOF
     rr_order
 
     # Every ask waiting on the person (`ask_waits_on`) is on the page: one not numbered above is an aside in its own
-    # words, so the reply leaves open nothing unseen. Never the regression's waiver.
+    # words. Never the regression's waiver.
     while IFS='	' read -r key _ ttl line; do
       case "$key" in ''|gate:*|waive:regression) continue ;; esac
       rr_dec_of "$key" >/dev/null && continue
@@ -2216,8 +2216,8 @@ RR_AGAINST_EOF
       RR_TR="$(sitrep_check_quote test-size "$RR_HEAD")"; RR_CP="$(sitrep_check_quote copies "$RR_HEAD")"
     fi
 
-    # The release check's declared files (`release-check-files:`) that the range from `release_base` to the head
-    # changes (`_wt_check_judge`), so the user knows the check was changed in the release.
+    # The release check's declared files (`release-check-files:`) the range from `release_base` to the head changes
+    # (`_wt_check_judge`).
     RR_CHG=""; RR_RB=""
     line="$(config_value "$PV_REPO" release-check "" 2>/dev/null)"
     # A judge set by the person's word (RB_WORD) is named on the Tests line, with whose word it was.
