@@ -538,18 +538,18 @@ expect_match "S18.5 no watch record after a turn end since engagement is a fix" 
 section "§ PASS-AGE: a live watcher whose last pass is older than three rests is drawn stopped, with its age (AC-5.2)"
 
 # fails-when: the doctor reads only whether the process lives, so a stale last pass draws watching.
-w18_now() { date +%s; }
-printf 'state=watching\npid=%s\nstart=%s\npass_at=%s\npass_s=2\npass_iv=300\n' "$W18_LIVE" "$W18_START" "$(( $(w18_now) - 1200 ))" > "$W18_REC"
+w18_rec() { printf 'state=watching\npid=%s\nstart=%s\npass_at=%s\npass_s=%s\npass_iv=300\n' "$W18_LIVE" "$W18_START" "$(( $(date +%s) - $1 ))" "${2:-2}" > "$W18_REC"; }
+w18_rec 1200
 OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
 expect_match "PA1 a live watcher whose last pass is four intervals old is a fix naming its age and pid" \
   "*session ${SHORT18}: the watch has made no pass for 12[0-9][0-9]s (pid ${W18_LIVE}) → kill ${W18_LIVE}, then end a turn*" "$OUT18"
 expect_no_match "PA1.a …and it is not drawn watching" "*session ${SHORT18} · watch: watching*" "$(patrol_block "$OUT18")"
-printf 'state=watching\npid=%s\nstart=%s\npass_at=%s\npass_s=2\npass_iv=300\n' "$W18_LIVE" "$W18_START" "$(( $(w18_now) - 300 ))" > "$W18_REC"
+w18_rec 300
 OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
 expect_match "PA2 a live watcher whose last pass is one interval old is watching" \
   "*session ${SHORT18} · watch: watching (pid ${W18_LIVE})*" "$(patrol_block "$OUT18")"
 expect_no_match "PA2.a …with no fix" "*session ${SHORT18}: the watch has made no pass*" "$OUT18"
-printf 'state=watching\npid=%s\nstart=%s\npass_at=%s\npass_s=2000\npass_iv=300\n' "$W18_LIVE" "$W18_START" "$(( $(w18_now) - 1200 ))" > "$W18_REC"
+w18_rec 1200 2000
 OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
 expect_match "PA3 a long pass lengthens the limit: four intervals past a pass of 2000 s is still watching" \
   "*session ${SHORT18} · watch: watching (pid ${W18_LIVE})*" "$(patrol_block "$OUT18")"
