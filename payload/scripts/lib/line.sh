@@ -2188,6 +2188,7 @@ _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line
 _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [result log admitted], when proved
   local t
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
+  line_held "$1" || return 1
   t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
   line_answers "$1" -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
     $1 == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s && line_kv("o") + 0 > b {

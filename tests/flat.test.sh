@@ -316,7 +316,8 @@ VO="$(vl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:01:00Z\n' "$1" "$2"; }; vd
 cat > "$SANDBOX/vo.sh" <<'VOS'
 . "$1/line.sh" && . "$1/present.sh" && . "${PLANT:-/dev/null}" && . "$2/poker/plan.sh" || exit 9
 V="$3/run.log"; C="$4"; git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }
-for s in a b c d e f g h; do _line_proved "$V" "$s" "$C" >/dev/null && printf %s "$s"; done; printf '|'
+for s in a b c d e f g h; do _line_proved "$V" "$s" "$C" >/dev/null && printf %s "$s"; done; ln -s "$V" "$3/link.log"
+_line_proved "$3/link.log" b "$C" >/dev/null && printf '!'; printf '|'
 printf %s "$(for s in e f g h; do _line_head_verdict "$V" "$C" "$s" | cut -f1; done | paste -sd' ' -)"
 printf '|%s rc=%s' "$(_line_declared "$V" T1 "$C")" "$?"
 _line_debt() { :; }; _line_growth() { :; }; _line_stops() { :; }; _line_owed() { :; }; line_published_event() { echo "$2" >&3; }
@@ -325,10 +326,10 @@ n() { { _line_count_git "$3/p" "$V" "$3" "$1"; } 3>&1; }; printf '|%s;%s' "$(n "
 printf '|%s' "$(_bfb_newest "$V" "$3" bh x.test.sh verdict commit whole | tr '\t' ' ')"
 _line_verdict_put() { echo "$4 $5 $6 $7 $8 $9" >&3; }; printf '|%s\n' "$({ _line_carry_greens "$3/p" "$V" T1 "$C" x; } 3>&1 | paste -sd';' -)"
 VOS
-vo() { mkdir -p "$SANDBOX/v"; printf '%s\n' "$VO" > "$SANDBOX/v/run.log"; bash "$SANDBOX/vo.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR" "$SANDBOX/v" "$C9" "$N9" 2>&1; }
+vo() { rm -rf "$SANDBOX/v"; mkdir -p "$SANDBOX/v"; printf '%s\n' "$VO" > "$SANDBOX/v/run.log"; bash "$SANDBOX/vo.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR" "$SANDBOX/v" "$C9" "$N9" 2>&1; }
 vp() { sed "$1" "${READER%/*}/lib/present.sh" > "$PL/v$2"; cmp -s "$PL/v$2" "${READER%/*}/lib/present.sh" || PLANT="$PL/v$2" vo; }
 IFS='|' read -r V1 V2 V3 V4 V5 V6 V7 V8 <<< "$(vo)"
-expect_eq "V1 a green the gate never admitted proves nothing beside a whole run's, and the newest verdict of one second decides" "bcdeh" "$V1"
+expect_eq "V1 a green the gate never admitted proves nothing beside a whole run's, the newest verdict of one second decides, and a link proves nothing" "bcdeh" "$V1"
 expect_eq "V2 …the newest green or red at a commit is the last written in its second" "green red red green" "$V2"
 expect_eq "V3 a row made ready again owes its debt when the debt suite's newest verdict of one second is red" "g rc=0" "$V3"
 expect_eq "V4 a closed entry prints RETURNED with its why and log, or LANDED with its commit" \
