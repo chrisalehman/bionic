@@ -906,7 +906,8 @@ EOF
     fi
     TA_CAUSE="$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)"; TA_SHAPE=()
     while IFS= read -r TA_T; do TA_SHAPE+=("$TA_T"); done < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ gsub(/[|]/, " "); print "cause=" $1
-      for (i = 2; i <= NF; i++) if ($i == "removes") print "kind=removes"; else if (sub(/^belongs: */, "", $i)) print "belongs=" $i; else if (sub(/^fences: */, "", $i)) print "kind=fences\nleaves=" $i }')
+      for (i = 2; i <= NF; i++) if ($i == "removes") k = k "removes"; else if (sub(/^belongs: */, "", $i)) print "belongs=" $i; else if (sub(/^fences: */, "", $i)) { k = k "fences"; print "leaves=" $i }
+      print "kind=" k }')
     if [ -n "$TA_OF" ] && { [ -z "$TA_CAUSE" ] || { [ "$TA_BORN" = own ] && ! ruling_shape "${TA_SHAPE[@]}"; }; }; then
       die "REFUSED — $TA_ID is $TA_OF, and its section states no cause in its shape. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words (removes, or fences: <what it leaves>), then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removes · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1

@@ -598,10 +598,10 @@ _ruling_put() {  # <roster> <writer> id=<id> <key=value>...
   shift 2
   _ruling_run "$f" "$w"
   [ -n "$_RULING_PLAN" ] || return 1
-  ruling_log "$_RULING_PLAN" "$1" "row=$_RULING_ROW" "writer=$w" "${@:2}"
+  _ruling_log "$_RULING_PLAN" "$1" "row=$_RULING_ROW" "writer=$w" "${@:2}"
 }
 
-ruling_log() {
+_ruling_log() {
   bionic_need log.sh log_append || return 1
   bionic_need reader.sh reader_log || return 1
   RUN_LOG="$(reader_log "$1" 2>/dev/null)" || return 1

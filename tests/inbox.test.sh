@@ -358,20 +358,23 @@ SH_R="$( cd "$W" && ruling_record "$ROSTER" wx-T2 'no shape at all' 2>&1 )"; SH_
 expect_eq "(sh11) ruling_record with no parts: 1, the log unchanged" "1|$SH_RB" "$SH_RC|$(in_bytes "$REC")"
 expect_contains "(sh11) …naming the cause it lacks" "no cause=" "$SH_R"
 
-# fails-when: an own call is written with a part missing (so2-so4, ta2-ta4), or writes no ruling beside its own event (so1, ta1).
+# fails-when: an own call is written with a part missing or both kinds (so2-so4, ta2-ta5), writes no ruling beside its own event
+# (so1, ta1), or its ruling is read as a writer's (so5).
 in_poker "$W" decisions put D1 'the split the ledger takes' --holds none
 expect_eq "(so0) precondition: D1 is put on the run (exit 0)" "0" "$IN_RC"
 IN_CALL=(decisions rule D1 --own 'tabs, by the parser rule')
 in_refused so2 "no cause=" --belongs b --removes
 in_refused so3 "no belongs=" --cause c --fences l
 in_refused so4 "no kind=" --cause c --belongs b
-SH_N="$(/usr/bin/grep -c . "$REC")"
+SH_N="$(/usr/bin/grep -c . "$REC")"; SO_F="$( cd "$W" && ruling_fold "$ROSTER" )"
 in_poker "$W" "${IN_CALL[@]}" --cause 'commas split quoted cells' --belongs lib/ledger.sh --fences 'the v1 reader'
 SO_NEW="$(tail -n "+$((SH_N + 1))" "$REC")"
 expect_eq "(so1) decisions rule --own with every part is ruled (exit 0), writing its round and one ruling" "0 1 1" \
   "$IN_RC $(/usr/bin/grep -c '^run/v1|ev=decision|.*|d=D1|verb=ruled|' <<< "$SO_NEW") $(/usr/bin/grep -c '^run/v1|ev=ruling|' <<< "$SO_NEW")"
 expect_contains "(so1) …the ruling no writer's, holding its parts and the decision" \
   "|writer=-|d=D1|cause=commas split quoted cells|belongs=lib/ledger.sh|kind=fences|leaves=the v1 reader|by=decision|" "$(/usr/bin/grep '^run/v1|ev=ruling|' <<< "$SO_NEW")"
+expect_nonempty "(so5) the rulings the writers read are read" "$SO_F"
+expect_eq "(so5) …and the own ruling is none of them, so no writer holds it unread" "$SO_F" "$( cd "$W" && ruling_fold "$ROSTER" )"
 
 # A world of its own, so the row born here leaves the run above as it was.
 TW="$(world_repo)"; TP="$TW/.bionic/docs/plans/epic-x/wave-x.plan.md"; TREC="$TW/.bionic/docs/record/wave-x/run.log"
@@ -392,6 +395,7 @@ ta_refused() {  # <tag> <part named> <the cause line's value>
 ta_refused ta2 "no belongs=" 'the ledger splits on commas · removed by: the tab split · removes'
 ta_refused ta3 "no kind=" 'the ledger splits on commas · belongs: lib/ledger.sh'
 ta_refused ta4 "no leaves=" 'the ledger splits on commas · belongs: lib/ledger.sh · fences:'
+ta_refused ta5 "neither removes nor fences" 'the ledger splits on commas · belongs: lib/ledger.sh · removes · fences: the v1 reader'
 expect_contains "(ta4) …and the line to write, its new parts named" "belongs: <where the thing belongs> · removes" "$IN_OUT"
 ta_try 'the ledger splits on commas · removed by: the tab split · belongs: lib/ledger.sh · removes'
 expect_eq "(ta1) with every part T9 is born (exit 0), and one ruling beside its born event" "0|born ruling" "$IN_RC|$TA_ADDS"
