@@ -128,6 +128,7 @@ epic_w() {
   local d="$(new_project "$1")/.bionic/docs"
   fixture_plan "$d/plans/epic-w/wave-01.plan.md" 9 yes
   fixture_plan "$d/plans/epic-w/epic.plan.md" 9 yes
+  mv "$d/record/epic" "$d/record/epic-w"
   printf '## Waves — planned\n\n| wave | slug | status |\n|---|---|---|\n| 02 | `wave-02` | %s |\n' "$2" >> "$d/plans/epic-w/epic.plan.md"
   mkdir -p "$d/specs/epic-w" "$d/adrs/epic-w"
   export HOME="$SANDBOX/home-$1"; mkdir -p "$HOME"
