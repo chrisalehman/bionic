@@ -1503,16 +1503,26 @@ EOF
     # ---- END a reader started without its checks ----
 
     # ---------- the stand-down: the tick names it, and writes the order ------
-    # Off a fresh panel only. MET and still listed: named, with the stop order written (`stop-orders.sh order
-    # <name> --by patrol`). MET and gone, or a gone duplicate start: acked by the sweeper. The tick stops nothing.
+    # MET and on a fresh panel, or queued on the line with its turn ended: ordered (`stop-orders.sh order <name>
+    # --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
     TICK_ACKED_NOW="|"
-    # A hold answers a stand-down while its recorded fingerprint is the one computed now.
-    tick_hold_stands() {  # <roster row> -> 0 while its hold stands
-      local held
+    # A hold answers a stand-down while its recorded fingerprint still matches.
+    tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
+      local held rest
       held="$(line_field "$1" held)"
       [ -n "$held" ] && [ "${held##* fp=}" != "$held" ] \
-        && [ "${held##* fp=}" = "$(hold_fingerprint "$1" "$REPO_REAL" "$TICK_TR")" ]
+        && [ "${held##* fp=}" = "$(hold_fingerprint "$1" "$REPO_REAL" "$TICK_TR")" ] || return 1
+      rest="${held#* }"
+      say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
     }
+    SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"; SD_FREED="|"
+    SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
+    for SD_NAME in $STANDDOWN_NAMES; do
+      case "$SD_LINE" in
+        *$'\n'"$SD_NAME"$'\n'*) tick_turn_ended "$SD_NAME" && { SD_QUEUED="${SD_QUEUED}${SD_NAME}|"; continue; } ;;
+      esac
+      SD_PANELLED="${SD_PANELLED} ${SD_NAME}"
+    done
     if [ -n "$STANDDOWN_NAMES" ] || [ -n "$DUP_START_NAMES" ] || [ -n "$GONE_CANDIDATE_NAMES" ]; then
       # The parse primed above, or the tick's one parse.
       [ -n "$TICK_TR" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
@@ -1537,19 +1547,14 @@ EOF
 
       if [ "$SD_PANEL_KNOWN" -eq 1 ]; then
         # One ack per name per tick.
-        SD_CLOSED="|"
         for SD_NAME in $STANDDOWN_NAMES; do
           case "$SD_PANEL" in
             *"|${SD_NAME}|"*)
+              case "$SD_QUEUED" in *"|${SD_NAME}|"*) continue ;; esac
               # A held row whose hold stands prints the hold and gets no order.
               SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
                 | grep -F "|name=${SD_NAME}|" | tail -1)"
-              SD_HELD="$(line_field "$SD_ROW" held)"
-              if tick_hold_stands "$SD_ROW"; then
-                SD_HELD_REST="${SD_HELD#* }"
-                say "held ${SD_NAME} since ${SD_HELD%% *} — ${SD_HELD_REST% fp=*}"
-                continue
-              fi
+              tick_hold_stands "$SD_ROW" && continue
               # A writer is done when its row has landed; a read-only role's record is its whole work.
               if ! role_is_readonly "$(line_field "$SD_ROW" subagent_type)" \
                 && ! roster_landed "$ROSTER_FILE" "$SD_NAME" >/dev/null 2>&1; then
@@ -1638,18 +1643,26 @@ $GONE_CANDIDATE_INFO
 EOF
       else
         # A panel not fresh enough defers every candidate in one note: `stale` (rc 3) or `absent`.
-        SD_DEFERRED="$(poker_union ' ' "$STANDDOWN_NAMES" "${DUP_START_NAMES//|/ }" "$GONE_CANDIDATE_NAMES")"
+        SD_DEFERRED="$(poker_union ' ' "$SD_PANELLED" "${DUP_START_NAMES//|/ }" "$GONE_CANDIDATE_NAMES")"
         SD_WHY=absent
         [ -n "$TICK_TR" ] && [ "${SD_LRC:-4}" -eq 3 ] && SD_WHY=stale
-        note "stand-down deferred for ${SD_DEFERRED} — the panel reading is ${SD_WHY}; ListAgents and the next tick decides"
+        [ -z "$SD_DEFERRED" ] || note "stand-down deferred for ${SD_DEFERRED} — the panel reading is ${SD_WHY}; ListAgents and the next tick decides"
       fi
+      for SD_NAME in $STANDDOWN_NAMES; do
+        case "$SD_QUEUED" in *"|${SD_NAME}|"*) ;; *) continue ;; esac
+        case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
+        tick_hold_stands "$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${SD_NAME}|" | tail -1)" && continue
+        tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET, ready on the line, and its turn has ended; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
+        SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
+        SD_FREED="${SD_FREED}${SD_NAME}|"
+      done
     fi
 
-    # The fill's occupancy: the unacked names less this tick's acks, writers only (`budget_open_writers`, as the wall).
+    # The fill's occupancy: unacked names less this tick's acks and queued orders, writers by `budget_open_writers`.
     TICK_OCC_NAMES=""
     while IFS= read -r OCC_NAME; do
       [ -n "$OCC_NAME" ] || continue
-      case "$TICK_ACKED_NOW" in *"|${OCC_NAME}|"*) continue ;; esac
+      case "$TICK_ACKED_NOW$SD_FREED" in *"|${OCC_NAME}|"*) continue ;; esac
       TICK_OCC_NAMES="${TICK_OCC_NAMES}${OCC_NAME}
 "
     done <<EOF
@@ -1926,7 +1939,7 @@ EOF
     if [ "$TICK_DECISION" = FILL ]; then
       tick_fill_sentence
     elif [ "$TICK_DECISION" = STANDDOWN ]; then
-      say "STANDDOWN — ${SD_ORDER_NAMES} met and still on the panel; TaskStop each, or hold it."
+      say "STANDDOWN — ${SD_ORDER_NAMES} met, its work done; TaskStop each, or hold it."
     elif [ "$TICK_DECISION" = ON-YOU ]; then
       tick_on_you_say
     elif [ "$OPEN_ROSTER" -eq 0 ]; then
