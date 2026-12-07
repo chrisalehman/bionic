@@ -642,17 +642,17 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
     END { exit !f }'
 }
 
-# reader_cells <plan> [head] -> per criterion, in order, one fold:
+# reader_cells <plan> [head] [flag head] -> per criterion, in order:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
 # approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
-# only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict, else the review, at <head>. 1 for none.
+# only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict (at <flag head>, CONFIRMED alone),
+# else the review, at <head>. 1 for none.
 reader_cells() {
-  # Its locals are prefixed so they hide no caller's `facts`.
-  local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts
+  local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts _rc_flag="${3:-}"
   _rc_test="$(plan_read_rows "$_rc_plan" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
-  printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" "$_READER_AWK$(scale_tier_awk)"'
+  printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" -v fh="$_rc_flag" "$_READER_AWK$(scale_tier_awk)"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
     $0 == "E" || $0 == "F" { part = $0; next }
     $0 == "" { next }
@@ -660,7 +660,8 @@ reader_cells() {
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && h != "" && line_kv("head") == h { review = (line_kv("result") == "pass") ? "CONFIRMED" : "REFUTED" }
     c == "" || !(c in seen) { next }
-    e == "proof" && line_kv("kind") == "verdict" { if (h != "" && line_kv("head") == h) vd[c] = line_kv("verdict"); next }
+    e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head"); v = line_kv("verdict")
+      if (h != "" && x == h || fh != "" && x == fh && v == "CONFIRMED") vd[c] = v; next }
     e == "approval" { if (by[c] == "") by[c] = "approval"; g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
       ok[c] = g " " substr(line_kv("at"), 1, 10) " " (line_kv("said") != "" ? line_kv("said") : c) }
     e == "proof" && line_kv("at") == "" && by[c] == "waiver" && at_[c] != "" { next }

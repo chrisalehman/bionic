@@ -973,9 +973,9 @@ expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none R
   "AC-1.1=discharged:CONFIRMED AC-1.2=pending:CONFIRMED AC-1.3=pending:UNVERIFIABLE|AC-1.1=discharged:CONFIRMED AC-1.2=pending:CONFIRMED AC-1.3=pending:CONFIRMED" "$(fl_cells "$FL_C")|$(fl_cells "$FL_P")"
 FL_D="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D1)"
 fl_ruled() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && matrix_table_rows |
-  while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a" || echo "not $a"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }
-expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms, and not the one it leaves unverifiable" \
-  "ruled AC-1.1 ruled AC-1.2 not AC-1.3" "$(fl_ruled "$FL_D")"
+  while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a:$u" || echo "not $a:$u"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }
+expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms; the one it leaves unverifiable has no verdict there" \
+  "ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:" "$(fl_ruled "$FL_D")"
 printf 'result: flag\nauditor-wave: CONFIRMED\nAC-1.1: CONFIRMED — red, then green\nAC-1.2: unverifiable\nAC-1.3: shown\n' > "$RF_DIR/lines.md"
 expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wave's line and a word outside the four are not" "AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE" \
   "$(bash -c '. "$1" && proof_row_verdicts "$2"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh" "$RF_DIR/lines.md" | tr '\t' '=' | paste -sd' ' -)"
