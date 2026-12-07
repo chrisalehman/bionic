@@ -99,14 +99,13 @@ bt_hook() {
 }
 bt_hook stop B1 0 SILENT "$(sc_ceil "$SCF" stop)" 0
 bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCF" wall)" 0
-# fails-when: the stop hook or the dispatch wall reads the landing lines (lib/line.sh line_lines) on the long copy, where
-# the answers serve it; a line planted in a copy of each count is read, so the zero is the count's own.
+# fails-when: the stop hook, the dispatch wall or the checked advance reads the landing lines (lib/line.sh line_lines) on
+# the long copy, where the answers serve it; a line planted in a copy of each count is read, so the zero is the count's own.
 sp_count "$BT_L" dispatch >/dev/null
 fm_n() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$1" 2>/dev/null; }
-for fm in stop/plain dispatch/dispatch; do fm_b="$BT_L/${fm#*/}/out/count-${fm%/*}.bytes"; { cat "$fm_b"; echo 'log line_lines'; } > "$SANDBOX/fm" 2>/dev/null
-  expect_eq "F-MOVED ${fm%/*}: its count on the long copy holds no line_lines read; one planted is read" "yes 0 1" \
-    "$([ -s "$fm_b" ] && echo yes) $(fm_n "$fm_b") $(fm_n "$SANDBOX/fm")"
-done
+fm() { { cat "$1"; echo 'log line_lines'; } > "$SANDBOX/fm" 2>/dev/null
+  expect_eq "F-MOVED $2: its count on the long copy holds no line_lines read; one planted is read" "yes 0 1" "$([ -s "$1" ] && echo yes) $(fm_n "$1") $(fm_n "$SANDBOX/fm")"; }
+for f in stop/plain dispatch/dispatch; do fm "$BT_L/${f#*/}/out/count-${f%/*}.bytes" "${f%/*}"; done
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {
@@ -208,17 +207,21 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
   fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl ready "row=T15|commit=$G|name=b"; fl returned "row=T15|commit=$G|why=x"
   fl ready "row=T15|commit=$H|name=b"; fl returned "row=T15|commit=$G|why=x"; fl run "log=r.log|head=$H|rc=0|starter=person"
   fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1'; fl tree "commit=$H"
-  fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue")"
+  fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue"
+  fl verdict "row=regression|commit=$G|suite=a.test.sh|result=green|log=r.log|admitted=-|kind=regression"; fl admitted "id=d1|suite=a.test.sh|token=t")"
 hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds answering>|<T18 open at 11>|<tree, published>
+  printf 'Gating suites:\n  a.test.sh ✓ PASS\nGating: 1\n' > "$HR/r.log"
   printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && _lr_reader || exit 9
-    for f in ${PLANT:-}; do . "$f"; done; L="$2"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"
+    for f in ${PLANT:-}; do . "$f"; done; L="$2"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; f="$(declare -f line_lines)"; eval "_ll${f#line_lines}"
+    line_lines() { case ${FUNCNAME[1]} in _proof*|proof*|_facts*|units*) exit 9 ;; esac; _ll "$@"; }; line_verdict_event() { echo "$*"; }
     typed() { line_lines "$1" | awk -F"|" -v t=" ${PRESENT_LANDING:-} " "$_LINE_FIELDS_AWK"'\''{ e = line_kv("ev") } e != "carry" && index(t, " " e " ")'\''; }
     hf() { local f; for f in "typed $L" "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
-      "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7"
+      "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
+      "_proof_release_made $5 $4" "_proof_fixed_made $5 $4" "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" "_facts_born_made $5 $4"
       do printf "%s %s\n" "${f%% *}" "$($f 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
-      w="$(line_lines() { line_held "$1" && cat "$1"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
+      w="$(line_lines() { line_held "$1" && cat "$1"; }; line_lines_keep() { line_held "$1" && PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
     printf "|%s|%s|%s %s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o" "$(line_lines "$L" | grep -c "|ev=tree|")" "$(line_lines "$L" | grep -c "|ev=published|")"' \
@@ -249,7 +252,7 @@ done
 printf '|%s|%s' "$s" "$(kv '$1 == "debt" { print "void" line_kv("void") }
   $1 == "attempt" { print line_kv("row"), line_kv("first"), line_kv("returns"), line_kv("checks"), split(line_kv("gates"), g, ","), split(line_kv("ran"), g, ",") }')"
 b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; present_log "$L"; a="$PRESENT_ANSWERS"
-printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|n=[0-9]*//' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
+printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|[no]=[0-9]*//g' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
 k="$(present_log "$L"; present_read '{ print }')"; f="$(PRESENT_STATE="$4/none/state" present_log "$L"; echo "$?"; present_read '{ print }')"
 printf '|fall %s %s\n' "$([ "2"$'\n'"$k" = "$f" ] && echo same)" "$(grep -c . <<< "$k")"
 ANS
@@ -258,7 +261,7 @@ ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | 
 IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
   "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083560,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
-expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 2 302" "$Q4"
+expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 1 2 301" "$Q4"
 expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 12" "$Q5"
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
 expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
@@ -337,6 +340,7 @@ read -r KS KSR <<< "$(sp_count "$SPS" check)"; read -r KL KLR <<< "$(sp_count "$
 expect_regex "F1 meta: the checked advance's count reads, at both lengths, and it advances" '^[1-9][0-9]* [1-9][0-9]* would advance$' \
   "$KS $KL $(sed -n 's/.*--check: //p' "$SPL/plain/out/count-check.out")"
 expect_eq "F1 check: the checked advance starts the same programs on about 1,500 and about 11,700 lines" "$KS" "$KL"
+fm "$SPL/plain/out/count-check.bytes" check
 for c in resume sitrep; do
   read -r a _ <<< "$(sp_count "$SPS" "$c")"; read -r b _ <<< "$(sp_count "$SPL" "$c")"; printf -v "SPN_$c" '%s' "$a"
   expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
