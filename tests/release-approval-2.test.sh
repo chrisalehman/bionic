@@ -569,6 +569,7 @@ run/v1|ev=ruling|writer=-|d=D2|cause=a cause|belongs=lib|kind=fences|leaves=the 
 run/v1|ev=instruct|act=given|id=I1|said=keep the run moving|at=2026-10-12T10:33:00Z
 run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10:34:00Z
 run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
+run/v1|ev=instruct|act=given|id=I3|said=the run keeps moving while the person is away, staging around each item only the person can settle, and it reports once at the end|at=2026-10-12T10:35:30Z
 run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
 fc_plan "$RU_EVS"; fc_page --preview; RU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 ru_n() { printf '%s\n' "$FC_OUT" | /usr/bin/grep -c -- "$1"; }
@@ -580,6 +581,8 @@ section "§INSTRUCTIONS: the card names each standing instruction with no home, 
 # fails-when: rr_facts reads no instruction lines, or names a disposed one.
 expect_eq "IN-1 I1 given and not disposed, I2 disposed: one line names I1 and its words, none names I2" "1|0" \
   "$(ru_n 'standing instruction I1 has no home: "keep the run moving"')|$(ru_n 'instruction I2')"
+expect_eq "IN-2 words past about 100 characters are cut at a word and end in an ellipsis, the id whole" "yes" \
+  "$(fc_has "$RU_OUT" 'standing instruction I3 has no home: "the run keeps moving while the person is away, staging around each item only the person can settle,…"')"
 
 section "§RAISES: the card lists each raise of the cap with its row and the cap before and after"
 # fails-when: a raise line of the run's log is absent from the card.
