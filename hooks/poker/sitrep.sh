@@ -2010,7 +2010,8 @@ sitrep_tick_line() {
     case "${g%%=*}" in ''|0*|*[!0-9]*) h="" ;; esac
     case "$g" in *'|'*|*$'\n'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
     case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; esac
-    if [ -n "$g" ] && { [ -z "$h" ] || ! units_approval_names "$plan" 2>/dev/null | /usr/bin/grep -qxF -- "$h"; }; then
+    [ -z "$g" ] || case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac
+    if [ -n "$g" ] && [ -z "$h" ]; then
       die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, with no | or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
       exit 1
     fi
