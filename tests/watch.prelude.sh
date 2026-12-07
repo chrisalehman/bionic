@@ -101,7 +101,7 @@ wh_start() {
     > "$TMPROOT/wh.in"
   ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID BIONIC_COUNT="$TMPROOT/wh.count" "$@" bash "$WH_HOOK" < "$TMPROOT/wh.in" ) \
     > "$TMPROOT/wh.out" 2> "$TMPROOT/wh.err" &
-  WH_PID=$!; WH_ALL+="$(own_pid $WH_PID) "
+  WH_PID=$!; WH_T0=$SECONDS; WH_ALL+="$(own_pid $WH_PID) "
 }
 # A watcher left running writes its record in the nearest folder still there once its world goes, so worlds go after
 # wh_reap. A number freed as its watcher ends can go to any process: wh_live counts a record while its pid is still the
@@ -130,7 +130,7 @@ wh_passes() {
     WH_SEEN=$((WH_SEEN + 1))
   done
 }
-wh_rests() { wp_gone "$WH_PID" || pgrep -P "$WH_PID" -fl "^sleep [0-9]+$" | awk -v m="$1" '$3 + 0 >= m { f = 1 } END { exit !f }'; }
+wh_rests() { wp_gone "$WH_PID" || { [ $((SECONDS - WH_T0)) -ge 3 ] && pgrep -P "$WH_PID" -fl "^sleep [0-9]+$" | awk -v m="$1" '$3 + 0 >= m { f = 1 } END { exit !f }'; }; }
 # wh_up <repo> <n> [interval s, 1] -> WH_SEEN, WH_UP, WH_OUT, WH_ERR: <n> passes, then the watcher up in its interval's sleep
 wh_up() {
   wh_passes "$1" "$2"; WH_UP=""
