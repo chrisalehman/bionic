@@ -160,7 +160,8 @@ expect_eq "F2 grown by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, the mod
 pk present_at "$P"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"; SH="$(head -n $(($(sed -n '1s/.*|//p' "$ST") + 5)) "$ST" | wc -c)"
 expect_eq "S2 no 0x1E or NUL in the kept file, and a fresh read takes its lines before the facts alone" "clean 1 0 yes" \
   "$(LC_ALL=C tr -d '\000\036' < "$ST" | cmp -s - "$ST" && echo clean) $(grep -c '^bytes present_load ' "$CT") $(awk -v h="$SH" '$2 == "present_load" && $3 > h + 0' "$CT" | grep -c .) $([ "$SH" -lt "$(wc -c < "$ST")" ] && echo yes)"
-sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > "$PL/sum"; fgrow; : > "$CT"
+pg() { sed "$1" "${READER%/*}/lib/present.sh"; printf '_PRESENT_SRC=%q\n' "${READER%/*}/lib/present.sh"; }
+pg 's/\[ "\$off" = 0 \] || case/off=""; case/' > "$PL/sum"; fgrow; : > "$CT"
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
   "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
@@ -187,7 +188,7 @@ done
 # fails-when: the fold forward reads the tree's log, not the copy, past an edge a plain read moved: a line rewritten
 # there at equal length decides.
 fsound() { fgrow; pk reader_events "$P" >/dev/null; sed -i '' 's/|ev=step|n=4|/|ev=step|n=7|/' "$D/record/flat/run.log"; fdoor "$1"; }
-sed 's/src="\$_LC_COPY"/src="$LOG_READ"/' "${READER%/*}/lib/present.sh" > "$PL/tree"
+pg 's/src="\$_LC_COPY"/src="$LOG_READ"/' > "$PL/tree"
 expect_eq "S1 the copy's edge moved past the kept offset and a step rewritten in the log behind it: a decider answers the copy's step" \
   "1|4" "$(fgrow; pk reader_events "$P" >/dev/null; [ "$(cat "$FK.edge")" -gt "$(sed -n '1s/^present\/v3|\([0-9]*\)|.*/\1/p' "$ST")" ] && echo 1)|$(fsound fresh)"
 expect_eq "S1-1 …where a fold reading the tree's log answers the hand's" "7" "$(cmp -s "$PL/tree" "${READER%/*}/lib/present.sh" || fsound "$PL/tree")"
