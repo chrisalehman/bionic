@@ -311,9 +311,9 @@ approved_text() {
 }
 starts_check() {
   local ceil=payload/scripts/lib/ceilings.sh f h="" n=0 r=0 bad=0 w cmd c t txt=""
-  f="$(git show "$head:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p')"
-  [ -n "$f" ] || { echo "starts: $head holds no SC_CEILING in $ceil"; return 0; }
-  [ -z "$relc" ] || h="$(git show "$relc:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p')"
+  tbl() { git show "$1:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p'; }
+  f="$(tbl "$head")"; [ -n "$f" ] || { echo "starts: $head holds no table in $ceil"; return 0; }
+  [ -z "$relc" ] || h="$(tbl "$relc")"
   for w in $f; do
     cmd="${w%=*}" c="${w#*=}"
     case "$c" in ''|*[!0-9]*) echo "release-check: refused — $ceil gives $cmd no number"; return 2 ;; esac
