@@ -314,10 +314,11 @@ expect_eq "(sh1) rule with --fences and what it leaves is recorded (exit 0)" "0"
 expect_contains "(sh1) …kind=fences and leaves=, the line break folded" "|kind=fences|leaves=the comma reader for v1|" \
   "$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID2}|.*|recorded=" "$REC")"
 
-in_refused() {  # <tag> <part named> <args after the writer...>
+IN_CALL=(rule wx-T2 'a ruling missing a part')
+in_refused() {  # <tag> <part named> <args after IN_CALL...>
   local tag="$1" want="$2" lb rb; shift 2
   lb="$(in_bytes "$REC")"; rb="$(in_bytes "$ROSTER")"
-  in_poker "$W" rule wx-T2 'a ruling missing a part' "$@"
+  in_poker "$W" "${IN_CALL[@]}" "$@"
   expect_eq "($tag) refused (exit 2)" "2" "$IN_RC"
   expect_contains "($tag) …naming $want" "$want" "$IN_OUT"
   expect_eq "($tag) …the log and the roster unchanged" "$lb|$rb" "$(in_bytes "$REC")|$(in_bytes "$ROSTER")"
@@ -356,6 +357,46 @@ SH_RB="$(in_bytes "$REC")"
 SH_R="$( cd "$W" && ruling_record "$ROSTER" wx-T2 'no shape at all' 2>&1 )"; SH_RC=$?
 expect_eq "(sh11) ruling_record with no parts: 1, the log unchanged" "1|$SH_RB" "$SH_RC|$(in_bytes "$REC")"
 expect_contains "(sh11) …naming the cause it lacks" "no cause=" "$SH_R"
+
+# fails-when: an own call missing a part or of both kinds is written (so2-so4, ta2-ta5), writes no ruling (so1, ta1), or a writer's reads it (so5).
+in_poker "$W" decisions put D1 'the split' --holds none
+expect_eq "(so0) precondition: D1 is put on the run (exit 0)" "0" "$IN_RC"
+IN_CALL=(decisions rule D1 --own 'tabs')
+in_refused so2 "no cause=" --belongs b --removes
+in_refused so3 "no belongs=" --cause c --fences l
+in_refused so4 "no kind=" --cause c --belongs b
+SH_N="$(/usr/bin/grep -c . "$REC")"; SO_F="$( cd "$W" && ruling_fold "$ROSTER" )"
+in_poker "$W" "${IN_CALL[@]}" --cause c --belongs b --fences l
+SO_NEW="$(tail -n "+$((SH_N + 1))" "$REC")"
+expect_eq "(so1) decisions rule --own with every part: its round and one ruling (exit 0)" "0 1 1" \
+  "$IN_RC $(/usr/bin/grep -c '^run/v1|ev=decision|.*|d=D1|verb=ruled|' <<< "$SO_NEW") $(/usr/bin/grep -c '^run/v1|ev=ruling|' <<< "$SO_NEW")"
+expect_contains "(so1) …no writer's, holding its parts" "|writer=-|d=D1|cause=c|belongs=b|kind=fences|leaves=l|by=decision|" "$(/usr/bin/grep '^run/v1|ev=ruling|' <<< "$SO_NEW")"
+expect_nonempty "(so5) the writers' rulings are read" "$SO_F"
+expect_eq "(so5) …the own one none of them" "$SO_F" "$( cd "$W" && ruling_fold "$ROSTER" )"
+
+TW="$(world_repo)"; TP="$TW/.bionic/docs/plans/epic-x/wave-x.plan.md"; TREC="$TW/.bionic/docs/record/wave-x/run.log"
+awk '{ print } /^working-branch: / { print "fix-cap: 3" } /^\| T2 \|/ { print "| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 10 | REQ-1 | T1.txt | — |" }' \
+  "$TP" > "$TP.n" && mv "$TP.n" "$TP" && printf '\n## T9 — Fix it\n\ncause: -\n' >> "$TP"
+ta_try() {  # <cause> -> task-add T9 --born own; TA_ADDS the events it wrote but unborn
+  local n
+  awk -v c="cause: $1" '/^cause: / { $0 = c } { print }' "$TP" > "$TP.n" && mv "$TP.n" "$TP"
+  n="$(/usr/bin/grep -c . "$TREC")"; TA_PB="$(in_bytes "$TP")"
+  in_poker "$TW" task-add T9 --born own
+  TA_ADDS="$(tail -n "+$((n + 1))" "$TREC" | /usr/bin/grep -v '|ev=unborn|' | sed 's/^run\/v1|ev=\([a-z]*\)|.*/\1/' | paste -sd' ' -)"
+}
+ta_refused() {  # <tag> <part named> <cause>
+  ta_try "$3"
+  expect_eq "($1) task-add --born own refused (exit 1), nothing written" "1||$TA_PB" "$IN_RC|$TA_ADDS|$(in_bytes "$TP")"
+  expect_contains "($1) …naming $2" "$2" "$IN_OUT"
+}
+ta_refused ta2 "no belongs=" 'c · removed by: r · removes'
+ta_refused ta3 "no kind=" 'c · belongs: b'
+ta_refused ta4 "no leaves=" 'c · belongs: b · fences:'
+ta_refused ta5 "neither removes nor fences" 'c · belongs: b · removes · fences: l'
+expect_contains "(ta4) …the line to write naming them" "belongs: <where the thing belongs> · removes" "$IN_OUT"
+ta_try 'c · removed by: r · belongs: b · removes'
+expect_eq "(ta1) with every part: born and one ruling (exit 0)" "0|born ruling" "$IN_RC|$TA_ADDS"
+expect_contains "(ta1) …no writer's, holding its parts" "|writer=-|row=T9|cause=c|belongs=b|kind=removes|by=task-add|" "$(tail -1 "$TREC")"
 
 section "§ROOT: one plugin root in every ruling's acknowledgement call (wave-34 T4; debt ruling-plugin-root)"
 

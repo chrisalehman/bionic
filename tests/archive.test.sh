@@ -121,6 +121,31 @@ call_archive "$P2" "$P2/.bionic/docs/plans/epic-02/wave-01.plan.md" >/dev/null 2
 expect_eq "2f: the paired positive — remove the open sibling, and the plan given moves its folder" \
   "no" "$([ -e "$P2/.bionic/docs/plans/epic-02" ] && echo yes || echo no)"
 
+section "2w — an epic plan naming a wave with no delivered run holds the epic, with or without a plan file"
+
+epic_w() {
+  local d="$(new_project "$1")/.bionic/docs"
+  fixture_plan "$d/plans/epic-w/wave-01.plan.md" 9 yes
+  fixture_plan "$d/plans/epic-w/epic.plan.md" 9 yes
+  mv "$d/record/epic" "$d/record/epic-w"
+  printf '## Waves — planned\n\n| wave | slug | status |\n|---|---|---|\n| 02 | `wave-02` | %s |\n' "$2" >> "$d/plans/epic-w/epic.plan.md"
+  mkdir -p "$d/specs/epic-w" "$d/adrs/epic-w"
+  export HOME="$SANDBOX/home-$1"; mkdir -p "$HOME"
+}
+
+epic_w p2w CHARTERED
+OUT2W="$(call_archive "$SANDBOX/p2w" "$SANDBOX/p2w/.bionic/docs/plans/epic-w")"
+RC2W=$?
+expect_eq "2w.1: a wave named with no delivered run exits 0" "0" "$RC2W"
+expect_eq "2w.2: …and prints the one skip line naming wave 02"   "bionic: archive skipped — epic-w names wave 02, not yet delivered (epic.plan.md)" "$OUT2W"
+expect_eq "2w.3: …and plans, specs and adrs stayed" "yes" \
+  "$([ -f "$SANDBOX/p2w/.bionic/docs/plans/epic-w/wave-01.plan.md" ] && [ -d "$SANDBOX/p2w/.bionic/docs/specs/epic-w" ] && [ -d "$SANDBOX/p2w/.bionic/docs/adrs/epic-w" ] && echo yes || echo no)"
+
+epic_w p2ws SHIPPED
+call_archive "$SANDBOX/p2ws" "$SANDBOX/p2ws/.bionic/docs/plans/epic-w" >/dev/null
+expect_eq "2w.4: the paired positive — wave 02 SHIPPED, and the folder moves" "yes" \
+  "$([ -d "$HOME/bionic-archive/p2ws/.bionic/docs/plans/epic-w" ] && [ ! -e "$SANDBOX/p2ws/.bionic/docs/plans/epic-w" ] && echo yes || echo no)"
+
 section "3 — AC-C.3: an occupied destination slot refuses, source untouched"
 
 P3="$(new_project p3)"

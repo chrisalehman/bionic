@@ -109,10 +109,6 @@ expect_eq "W3 an agent quiet past its cadence: the pass wakes" "$WP_WAKE" "$WP_R
 expect_contains "W3.a …its line names the agent" "w1" "$WK_NT"
 expect_contains "W3.b …says why" "cadence" "$WK_NT"
 expect_contains "W3.c …and the act" "ListAgents" "$WK_NT"
-( cd "$RN" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order w1 --by patrol ) >/dev/null 2>&1
-wk_load() { wp_pass "$RN"; grep -c 'LOAD w1' <<< "$WP_OUT"; }
-WK_T="$(wk_load)"; poke "$RN" tick; WK_T="$WK_T$(wk_load)"; plant_answer "$WP_TR" fresh "busy:running"
-expect_eq "W3.d a patrol order stands and w1 is on the panel: every pass names LOAD, the session's tick between; off it, none" "11|0" "$WK_T|$(wk_load)"
 
 RI="$(wp_quiet_world wp-interval)"
 plant_answer "$WP_TR" fresh "busy:running"

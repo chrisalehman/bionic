@@ -2008,6 +2008,10 @@ sitrep_tick_line() {
   }
   # decisions_append <plan> <field>=<value>… -> one decision event through lib/proof.sh `proof_decision_event`; the
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
+  ruling_own() {
+    _ruling_log "$1" writer=- "${@:2}" && return 0
+    die "REFUSED — its event is written but not its ruling line; needs: the person — a writable run's log."; return 1
+  }
   decisions_append() {
     local plan="$1"; shift
     proof_decision_event "$plan" "$@" && return 0
@@ -2073,11 +2077,11 @@ sitrep_tick_line() {
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, then the register settled, closing `decide:D<n>`; a double quote is written as a single
   # one. The reply is held to `said_check` after `decisions_asked`, and recorded under the git user name; words found
-  # nowhere are refused, naming the sessions read. `said`: the caller held them so already. `own` is the
-  # orchestrator's ruling by a rule it names, recorded as `orchestrator` and never held to the user's prompts. 0 ruled,
+  # nowhere are refused, naming the sessions read. `said`: the caller held them so. `own`, the orchestrator's,
+  # is not held to the user's prompts and writes its shape's ruling line, which no push reads. 0 ruled,
   # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, words not the user's,
   # said.sh or the transcript unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
-  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own|said]
+  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
     local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
@@ -2107,6 +2111,7 @@ sitrep_tick_line() {
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
+    [ "${5:-}" != own ] || ruling_own "$plan" "d=$d" "${@:6}" by=decision || return 1
     REPO_REAL="$root" decisions_settle "$plan" "$led"
     printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
     return 0
@@ -2140,7 +2145,7 @@ sitrep_tick_line() {
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}"
     if [ -n "${DC_RULE:-}" ]; then
-      decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} && exit 0
+      decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       exit 1
     fi
     DC_OUT="$(decisions_list "$DC_LEDGER")"

@@ -546,6 +546,36 @@ ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-push.json" "$R_DLL"
 expect_eq "DL-6 a refusal by the same wall, judged in time: exit 2" "2" "$HT_RC"
 expect_contains "DL-6 …which expect_late reads as no late hook" "exit 2, not 0" "$(_tf_late_why "$HT_RC" "$HT_ERR" "$(dl_hands)")"
 
+# fails-when: the third refusal in a row says what the first two say, so it names neither the doctor nor the verb that
+# declares a hand act (DL-3RD); every refusal reads the count as two, so the first names them too; the count is not kept,
+# so the third does not; a commit judged in time leaves the count standing, so the late one after it names them.
+R_D3="$(mk_repo dl-third)"
+jq -c --arg d "$R_D3" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-3rd.json"
+DL3_F="$R_D3/.bionic/tmp/wall-late-$SID.state"
+dl3_late() {  # <n> -> one slowed commit, then its count once the recorder has written it
+  ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-3rd.json" "$R_D3" slow
+  dl_until '[ "$(cat "$DL3_F" 2>/dev/null)" = "n='"$1"'" ]'
+}
+for n in 1 2 3; do
+  dl3_late "$n"
+  expect_contains "DL-3RD late commit $n: the count is n=$n" "n=$n" "$(cat "$DL3_F" 2>/dev/null)"
+  expect_contains "DL-3RD …refused for time" "ran out of time" "$HT_ERR"
+  if [ "$n" -lt 3 ]; then
+    expect_absent "DL-3RD …no mention of /bionic:doctor before the third" "/bionic:doctor" "$HT_ERR"
+    expect_absent "DL-3RD …nor of the bypass verb" "session-poker.sh bypass" "$HT_ERR"
+  else
+    expect_contains "DL-3RD …the third names the doctor" "This is the third refusal for time in a row. Run /bionic:doctor" "$HT_ERR"
+    expect_contains "DL-3RD …and the verb that declares a hand act" "session-poker.sh bypass '<what was done>' --why '<reason>'" "$HT_ERR"
+  fi
+done
+ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-3rd.json" "$R_D3"
+expect_eq "DL-3RD a commit judged in time: it passes" "0" "$HT_RC"
+expect_true "DL-3RD …and the count is emptied" test ! -s "$DL3_F"
+dl3_late 1
+expect_contains "DL-3RD the late commit after it is the first again" "ran out of time" "$HT_ERR"
+expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
+expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
+
 section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
 # deadline is not armed, so a slowed end writes no line.

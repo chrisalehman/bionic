@@ -34,4 +34,15 @@ for c in tick card check resume sitrep stop wall; do
     awk -v g="${bs_g:-0}" -v r="${bs_r:-0}" -v n="${bs_n:-0}" 'BEGIN { exit !(n > 0 && g - r >= n) }'
 done
 
+section "DISPATCH — the dispatch wall, timed and counted on its own copy"
+# fails-when: the copy not put back between runs, or another shell (D1); the build's kept count printed (D2).
+. "$(dirname "$0")/lib/newest-bash.sh"
+sdo="$(SPEED_DIR="$SPB" SPEED_LOAD_WAIT=0 "$(ht_newest_bash)" -c '. "$1"; eval "s_$(declare -f sp_timeit)"
+  n() { cat "$1"/proj/.bionic/tmp/roster-* | grep -c intended; }
+  sp_timeit() { b=$(n "$1"); s_sp_timeit "$@"; echo "launches=$b>$(n "$1")"; }; sp_time dispatch 2' _ "$SPT" 2>&1 \
+  | sed -n -e 's/^label=.* \(rc=[0-9]*\) .* shell=\/bin\/bash loaded=[1-9].* void=no$/\1/p' -e '/^launches=/p' | paste -sd' ' -)"
+expect_eq "D1: two valid runs, rc=0 under /bin/bash, one launch each" "rc=0 launches=0>1 rc=0 launches=0>1" "$sdo"
+sdc="$(SPEED_DIR="$SPB" bash "$SPT" count dispatch | sed -n 's/^starts=[1-9].* \(rc=[0-9]*\) .* \(loaded=.*\)/\1 \2/p')"
+expect_eq "D2: the count is a run's, loaded= its bytes" "rc=0 loaded=$(awk '$1 == "bytes" { s += $3 } END { print s }' "$SPB/dispatch/out/count-dispatch.bytes")" "$sdc"
+
 finish

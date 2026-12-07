@@ -6,6 +6,7 @@
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
+# The dispatch wall runs on the dispatch copy, set up as the ready one and snapped before its launch.
 # A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
 # that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
 # prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
@@ -72,13 +73,13 @@ sp_build() {
   local rows="${1:-100}" lines="${2:-5850}" d p pl cut row
   d="${SPEED_DIR:-}"; [ -n "$d" ] || d="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
   mkdir -p "$d" && d="$(cd "$d" && pwd -P)" || sp_die "no folder $d"
-  rm -rf "$d/plain" "$d/pr" "$d/ready"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
+  rm -rf "$d/plain" "$d/pr" "$d/ready" "$d/dispatch"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
   git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$(git -C "$SP_ROOT" rev-parse HEAD)" \
     || sp_die "no checkout of $SP_ROOT"
   p="$d/plain/proj"
   FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" \
     || sp_die "the fixture was not built"
-  cp -R "$d/plain" "$d/pr" && cp -R "$d/plain" "$d/ready" || sp_die "the copies were not made"
+  cp -R "$d/plain" "$d/pr" && cp -R "$d/plain" "$d/ready" && cp -R "$d/plain" "$d/dispatch" || sp_die "the copies were not made"
   sp_bind "$d/plain"
   printf 'Summary\n- A timing copy of a generated run, written so that resume has a handoff to read.\nGoal\n- Time resume.\nState\n- Nothing here is real work.\nNext\n- Resume the copy.\n' \
     | sp_env "$d/plain" "$SP_BASH" hooks/session-poker.sh handoff 'timing copy' > "$d/plain/out/handoff.out" 2>&1 || sp_die "no handoff was written"
@@ -94,10 +95,10 @@ sp_build() {
     && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" || sp_die "no origin for the pr copy"
   printf '#!/bin/sh\nprintf "OPEN -\\n"\n' > "$d/pr/bin/gh"; chmod +x "$d/pr/bin/gh"
   sp_bind "$d/pr"; sp_snap "$d/pr" || sp_die "no snapshot of the pr copy"
-  sp_ready_setup "$d/ready" || sp_die "the ready copy was not set up"
+  sp_ready_setup "$d/ready" && sp_ready_setup "$d/dispatch" dispatch || sp_die "a ready copy was not set up"
   printf '%s\n' "$d" 2>/dev/null > "${TMPDIR:-/tmp}/bionic-speed-last" || :
   echo "built: $d"
-  for row in plain pr ready; do
+  for row in plain pr ready dispatch; do
     echo "$row: log $(awk 'END { print NR }' "$d/$row/proj/$SP_REC_REL/run.log") lines, $(wc -c < "$d/$row/proj/$SP_REC_REL/run.log" | tr -d ' ') bytes; plan $(cksum < "$d/$row/proj/$SP_PLAN_REL")"
   done
 }
@@ -119,7 +120,8 @@ sp_ready_setup() {
   [ -n "$ti" ] || { echo "speed.sh: start printed no dispatch: $(tail -3 "$d/out/start.out")" >&2; return 1; }
   jq -n --arg s "$SP_SID" --arg cwd "$p" --argjson ti "$ti" \
     '{session_id:$s, cwd:$cwd, hook_event_name:"PreToolUse", tool_name:"Agent", tool_input:$ti, tool_use_id:"toolu_dispatch"}' > "$d/dispatch.json" || return 1
-  sp_traced "$d" dispatch "$d/dispatch.json" "$SP_BASH" hooks/dispatch-preflight.sh > "$d/out/count-dispatch.kept"
+  [ "${2:-}" != dispatch ] || { sp_snap "$d"; return; }
+  sp_env "$d" "$SP_BASH" hooks/dispatch-preflight.sh < "$d/dispatch.json" > "$d/out/launch.out" 2>&1
   /usr/bin/grep -q "|name=T$n|" "$p/.bionic/tmp/roster-$SP_SID.state" || { echo "speed.sh: the dispatch wall wrote no launch line" >&2; return 1; }
   ln -s "$p/.worktrees/01-T$n" "$d/tree" 2>/dev/null || ln -s "$(ls -d "$p"/.worktrees/*T$n 2>/dev/null | head -1)" "$d/tree" || return 1
   echo "timing copy line" >> "$d/tree/README.md"
@@ -136,7 +138,7 @@ sp_shell() {
 }
 
 # sp_cmd <command> <copy> -> SP_CMD, the words; SP_COPY, the copy's name; SP_IN, for a hook, the jq of its payload; SP_SHELL,
-# the program that starts the command (a hook's own shell, else the tool's bash; - for the kept launch).
+# the program that starts the command (a hook's own shell, else the tool's bash).
 sp_cmd() {
   local d="$2" pk=hooks/session-poker.sh h
   SP_IN=""; SP_SHELL="$SP_BASH"
@@ -149,7 +151,7 @@ sp_cmd() {
     close)  SP_COPY=plain; SP_CMD=("$SP_BASH" payload/scripts/close-out.sh "$d/plain/proj/$SP_PLAN_REL" check) ;;
     wall|stop|recorder|ruling|guard|engage|opening|permission|session-start)
       SP_COPY=plain; h="$(sp_hook "$1")"; sp_shell "$d/plain/proj/hooks/${h%% *}"; SP_CMD=("$SP_SHELL" "hooks/${h%% *}"); SP_IN="${h#* }" ;;
-    dispatch) SP_COPY=ready; SP_SHELL=-; SP_CMD=(cat "$d/ready/out/count-dispatch.kept") ;;
+    dispatch) SP_COPY=dispatch; sp_shell "$d/dispatch/proj/hooks/dispatch-preflight.sh"; SP_CMD=("$SP_SHELL" hooks/dispatch-preflight.sh); SP_IN="$(cat "$d/dispatch/dispatch.json")" ;;
     watch-cold|watch-kept) SP_COPY=pr; SP_CMD=("$SP_BASH" "$pk" tick --watch) ;;
     ready)  SP_COPY=ready; SP_CMD=("$SP_BASH" -c 'cd "$1" && exec "$2" "$3" ready --within 1' _ "$d/ready/tree" "$SP_BASH" "$d/ready/proj/payload/scripts/spawn-worktree.sh") ;;
     *) echo "speed.sh: no command '$1' (resume card tick check sitrep close watch-cold watch-kept ready, or a hook: wall stop dispatch recorder ruling guard engage opening permission session-start)" >&2; exit 64 ;;
@@ -224,7 +226,6 @@ sp_time() {
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
-  [ "$name" != dispatch ] || sp_die "the launch is made once, by the build; its count is kept, and it has no time"
   [ "$name" != watch-kept ] || { sp_look "$c"; look="$c/look"; }
   while [ "$valid" -lt "$runs" ] && [ "$i" -le "$(( runs * 2 ))" ]; do
     [ -n "$look" ] || sp_restore "$c" || sp_die "the snapshot of $c was not put back"
@@ -247,7 +248,6 @@ sp_count() {
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
-  [ "$name" != dispatch ] || { "${SP_CMD[@]}"; return; }
   # A count is traced, and only a bash from 4.1 on writes its trace to BASH_XTRACEFD: an older one writes it to the stderr a
   # hook redirects away, so the hook's starts are counted under the tool's bash while its time is taken under its own shell.
   [ "${SP_CMD[0]}" != "$SP_SHELL" ] || SP_CMD[0]="$SP_BASH"
