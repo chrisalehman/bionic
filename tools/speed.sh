@@ -90,8 +90,10 @@ sp_build() {
     && line_published_event "$pl" part=pr url=https://example.invalid/pull/1 branch=wave/01-fx "commit=$(git -C "$d/pr/proj" rev-parse wave/01-fx)" base=main by=publish ) \
     || sp_die "the request was not recorded"
   FIXTURE_LIB="$d/pr/proj/payload/scripts/lib" _fx_seal "$d/pr/proj/payload/scripts/lib" "$pl" "$d/pr/proj/$SP_REC_REL/run.log"
+  # A clone's remote refs are its source's. Fetched here from the copy's own origin, the fetch a pass's merge look makes
+  # after keeping its look moves none of the refs the look's token hashes, so the next pass is kept, not a whole one.
   git init -q --bare "$d/pr/origin.git" && git -C "$d/pr/proj" push -q "$d/pr/origin.git" "$(git -C "$d/pr/proj" rev-parse main):refs/heads/main" \
-    && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" || sp_die "no origin for the pr copy"
+    && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" && git -C "$d/pr/proj" fetch -q origin || sp_die "no origin for the pr copy"
   printf '#!/bin/sh\nprintf "OPEN -\\n"\n' > "$d/pr/bin/gh"; chmod +x "$d/pr/bin/gh"
   sp_bind "$d/pr"; sp_snap "$d/pr" || sp_die "no snapshot of the pr copy"
   sp_ready_setup "$d/ready" && sp_ready_setup "$d/dispatch" dispatch || sp_die "a ready copy was not set up"
