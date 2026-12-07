@@ -248,6 +248,9 @@ expect_eq "H1-3 a state of the old fold is rebuilt" "0 1" "$(PLANT="$PL/old" td)
 OL="$D/record/old3/run.log"; tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$OL" "${2:-}" "$1" | grep -c ev=published; }
 sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
 expect_eq "H1-4 a told file of whole published lines tells no landing twice" "0 2 2" "$(tu "$OL") $(tu /dev/null) $(tu "$OL" "$PL/tk")"
+ti() { BIONIC_LIB="${READER%/*}/lib" /bin/bash -c 'for f in line proof; do . "$BIONIC_LIB/$f.sh" || exit; done; [ -z "$2" ] || IFS=$(printf \\t)
+  o=(-v a=1 -v b=2 "END { printf a b }"); line_answers "$1" "${o[@]}"; present_read "${o[@]}"; _proof_read "$1" "${o[@]}"' _ "$OL" "$@"; }
+expect_eq "H1-5 a tab IFS moves no door" "121212121212" "$(ti)$(ti tab)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }

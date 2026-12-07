@@ -208,7 +208,7 @@ _present_fold() {
 
 # present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
 present_read() {
-  local a="$PRESENT_ANSWERS"
+  local a="$PRESENT_ANSWERS" IFS=$' \t\n'
   [ -n "$PRESENT_KEY" ] || { [ -f "$PRESENT_LOG" ] && a="$( { printf '\035\n'; LOG_WHOLE=1 reader_lines "$PRESENT_LOG" reader_events; } |
     awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK")"; } || return 2
   _log_bytes "$a"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_read %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
