@@ -432,18 +432,22 @@ oc_back_rows() {  # <page> -> the page with the whole run T7 and the points T8, 
   awk '/^\| T3 \| 8 \|/ { print; print "| T7 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"
     print "| T8 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; print "| T9 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
 }
-OC_L1="$(s57_commit "$RFC" lib/x.sh 'T7: a landing after the run')"
-OC_L2="$(s57_commit "$RFC" lib/x.sh 'T8: a second landing after the run')"
+OC_L1="$(s57_commit "$RFC" lib/x.sh 'a landing after the run')"
+OC_L2="$(s57_commit "$RFC" lib/x.sh 'a second landing after the run')"
 OC_SIDE="$(git -C "$RFC" commit-tree -p "$FC_B" -m 'a commit on a side branch' "$FC_B^{tree}")"
+oc_line() { fc_under Tests | sed 's/^ *//' | /usr/bin/grep -Fx -- "$1" || true; }  # <the line> -> it, when the Tests block draws it whole
+oc_ans() { printf '%s %s — answered by the whole run at %s, rc=%s' "$@"; }  # <mark> <label> <head8> <rc>
 fc_plan "$FC_GOOD
-$(oc_run main-whole "$FC_R" 0 '|answers=T7,T8,T9')" "" oc_back_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
-expect_eq "OC-4 a whole run two landings behind the head, answering T7, T8 and T9: each reads answered by it at its head, none reads not run" "yes|yes|yes|" \
-  "$(fc_has "$OC_T" "✅ T7, a planned whole run — answered by the whole run at $FC_H8, rc=0")|$(fc_has "$OC_T" "✅ T8, a planned point run — answered by the whole run at $FC_H8, rc=0")|$(fc_has "$OC_T" "✅ T9, a planned point run — answered by the whole run at $FC_H8, rc=0")|$(fc_has "$OC_T" "a planned whole run — not run")$(fc_has "$OC_T" "a planned point run — not run")"
+$(oc_run main-whole "$FC_R" 0 '|answers=T7,T8,T9')" "" oc_back_rows; fc_page --preview
+expect_eq "OC-4 a whole run two landings behind the head, answering T7, T8 and T9: each reads answered by it at its head, none reads not run" \
+  "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)|$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)|$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)|" \
+  "$(oc_line "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)")|$(fc_under Tests | /usr/bin/grep 'planned.* — not run')"
 fc_plan "$FC_GOOD
 $(oc_run main-whole "$FC_R" 1 '|answers=T7')
-$(oc_run main-side "$OC_SIDE" 0 '|answers=T8')" "" oc_back_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
-expect_eq "OC-5 a run on a side branch outside the head's history answers nothing, beside one inside it that answers and reads its failure" "yes|yes|yes" \
-  "$(fc_has "$OC_T" "✖️ T7, a planned whole run — answered by the whole run at $FC_H8, rc=1")|$(fc_has "$OC_T" "T8, a planned point run — not run")|$(fc_has "$OC_T" "T9, a planned point run — not run")"
+$(oc_run main-side "$OC_SIDE" 0 '|answers=T8')" "" oc_back_rows; fc_page --preview
+expect_eq "OC-5 a run on a side branch outside the head's history answers nothing, beside one inside it that answers and reads its failure" \
+  "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)|❔ T8, a planned point run — not run|❔ T9, a planned point run — not run" \
+  "$(oc_line "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)")|$(oc_line '❔ T8, a planned point run — not run')|$(oc_line '❔ T9, a planned point run — not run')"
 git -C "$RFC" reset -q --hard "$FC_R"
 
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
