@@ -160,8 +160,10 @@ patrol_rows_out() {
 }
 
 patrol_rows_orphan() {
-  local rows held
-  [ -f "${1:-}" ] && bionic_need units.sh units_rows && rows="$(units_rows "$1" 2>/dev/null)" || return 2
+  local rows held rc
+  [ -f "${1:-}" ] && bionic_need units.sh units_rows || return 2
+  rows="$(units_rows "$1" 2>/dev/null)"; rc=$?
+  case "$rc" in 0) : ;; 1) return 0 ;; *) return 2 ;; esac
   case "$rows" in *$'\t'active$'\t'*) held="$(patrol_rows_out "$1")" || return 2 ;; *) return 0 ;; esac
   printf '%s\n' "$rows" | awk -F'\t' -v h=" $(printf '%s\n' "${2:-}" "$held" | cut -f1 | tr '\n' ' ') " '
     $10 == "active" && !index(h, " " $1 " ") && !index(h, " " $5 " ") { print $1 "\t" $5 }'
