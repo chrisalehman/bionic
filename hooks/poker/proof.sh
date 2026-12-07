@@ -141,20 +141,18 @@ release_deferrals() {
   done
 }
 
-# The critic's evidence record carries the verdicts its registration writes into the matrix. Outside fences:
-#   row verdicts  the first markdown table whose header names `AC` and `verdict` (any case, other columns allowed);
-#                 each row below the separator gives a criterion, spelled as the matrix spells it, and its verdict
-#                 (CONFIRMED, REFUTED, UNVERIFIABLE, or any words, written as given). It ends at its first non-| line.
-#   wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
-# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><verdict>` per row, exit 0; or the refusal, exit 1:
-# an empty cell, a criterion twice, no row, no verdict: line or two of them.
+# The critic's evidence record carries the verdicts its registration writes into the matrix: the first table whose
+# header names AC and verdict and one `verdict:` line, outside fences, as PROOF_RECORD_SHAPE says.
+# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><VERDICT>` per row, exit 0; or the refusal, exit 1:
+# an empty cell, a criterion twice, a verdict in other words, no row, no verdict: line or two of them.
+PROOF_RECORD_SHAPE='a markdown table whose header row names the columns AC and verdict, one row per criterion, each verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED in any case, and one flush-left line: verdict: <VERDICT>[ — <finding>]'
 _PROOF_VERDICTS_AWK='
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
     function word(v) { v = toupper(match(v, /[A-Za-z]+/) ? substr(v, RSTART, RLENGTH) : "")
       return (v ~ /^(CONFIRMED|REFUTED|UNVERIFIABLE|WAIVED)$/) ? v : "" }
     /^[ \t]*```/ { fence = !fence; next }
     fence { next }
-    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) wv = trim(w); next }
+    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) { wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv) } next }
     each && /^[A-Za-z]+-[0-9][0-9.]*:/ { a = substr($0, 1, index($0, ":") - 1); v = word(substr($0, length(a) + 2))
       if (v != "" && !(a in lseen)) { lseen[a] = 1; lrows = lrows a "\t" v "\n" } ; next }
     /^[ \t]*\|/ {
@@ -167,10 +165,11 @@ _PROOF_VERDICTS_AWK='
         next
       }
       if ($0 ~ /^[ \t]*\|[-|: \t]*$/) next
-      a = trim(c[ca]); v = trim(c[cv])
+      a = trim(c[ca]); v = trim(c[cv]); w = word(v)
       if (a == "" || v == "") { if (bad == "") bad = "empty\t" (a == "" ? "(no criterion)" : a); next }
       if (a in seen) { if (bad == "") bad = "twice\t" a; next }
-      seen[a] = 1; rows = rows a "\t" v "\n"; nr++
+      if (w == "" && !each) { if (bad == "") bad = "word\t" a "\t" v; next }
+      seen[a] = 1; rows = rows a "\t" (w == "" ? v : w) "\n"; nr++
       next
     }
     hdr && !done { done = 1 }
@@ -182,21 +181,25 @@ _PROOF_VERDICTS_AWK='
       if (!nr) { print "E\tnorows"; exit }
       if (nv == 0 || wv == "") { print "E\tnowave"; exit }
       if (nv > 1) { print "E\twavetwice\t" nv; exit }
+      if (ww == "") { print "E\tword\tthe wave\t" wv; exit }
       printf "wave\t%s\n%s", wv, rows
     }'
 proof_verdicts() {
-  local out
+  local out m
   out="$(awk "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null)"
   case "$out" in
-    E$'\t'notable*) printf 'the evidence record %s carries no row-verdict table: a markdown table whose header row names the columns AC and verdict, one row per criterion' "$1"; return 1 ;;
-    E$'\t'empty$'\t'*) printf 'the evidence record %s gives %s an empty cell in its row-verdict table; give each row its criterion and its verdict' "$1" "${out##*$'\t'}"; return 1 ;;
-    E$'\t'twice$'\t'*) printf 'the evidence record %s gives %s twice in its row-verdict table; give each criterion one verdict' "$1" "${out##*$'\t'}"; return 1 ;;
-    E$'\t'norows*) printf 'the evidence record %s has a verdict table, its header naming AC and verdict, with no row; give one row per criterion' "$1"; return 1 ;;
-    E$'\t'nowave*) printf 'the evidence record %s carries no verdict: line; write the wave verdict on one flush-left line, verdict: <VERDICT> — <coverage finding>' "$1"; return 1 ;;
-    E$'\t'wavetwice$'\t'*) printf 'the evidence record %s gives %s verdict: lines; the wave has one verdict, so keep the line the reviewer meant' "$1" "${out##*$'\t'}"; return 1 ;;
-    E*|'') printf 'the evidence record %s cannot be read for its verdicts' "$1"; return 1 ;;
+    E$'\t'notable*) m="the evidence record $1 carries no row-verdict table" ;;
+    E$'\t'empty$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} an empty cell in its row-verdict table" ;;
+    E$'\t'twice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} twice in its row-verdict table" ;;
+    E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is no verdict word" ;;
+    E$'\t'norows*) m="the evidence record $1 has a verdict table with no row" ;;
+    E$'\t'nowave*) m="the evidence record $1 carries no verdict: line" ;;
+    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one" ;;
+    E*|'') m="the evidence record $1 cannot be read for its verdicts" ;;
+    *) printf '%s\n' "$out"; return 0 ;;
   esac
-  printf '%s\n' "$out"
+  printf '%s; a record carries %s' "$m" "$PROOF_RECORD_SHAPE"
+  return 1
 }
 # proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
 proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
@@ -261,7 +264,7 @@ walk_register() {
   local plan="$1" real="$2" rel="$3" v
   WALK_WHY=""; WALK_HEAD=""; WALK_N=0; WALK_PLAN="$plan"; WALK_REL="$rel"
   if ! v="$(proof_verdicts "$real")"; then
-    WALK_WHY="$v; a walk record carries the critic's shape, a | AC | verdict | why | table and one verdict: line"
+    WALK_WHY="$v"
     return 1
   fi
   if ! WALK_HEAD="$(walk_head "$real" "$5" "$4")"; then WALK_WHY="$WALK_HEAD"; WALK_HEAD=""; return 1; fi
