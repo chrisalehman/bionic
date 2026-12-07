@@ -2,8 +2,7 @@
 # payload/scripts/lib/present.sh — a run's facts and answers kept beside the tool's copy of its log, `<copy>.present`,
 # behind the seal's wall, so every caller trusts it: fresh while the copy is the kept offset long, the kept edge line
 # there and the fold's text its key; grown, the bytes past that edge are folded in; else rebuilt. With no copy it is
-# kept in this shell (`-`); PRESENT_STATE names another. Lines: `present/v3|<offset>|<n>`, the edge, the fold's text in
-# <n> lines, the step and approvals index in three, then the facts and the answers, each led by its kind.
+# kept in this shell (`-`); PRESENT_STATE names another. Lines: head, edge, text, index, facts, answers.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need reader.sh reader_facts
@@ -112,8 +111,8 @@ _PRESENT_WRITE_AWK='
 PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; PRESENT_LOG=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
 _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
-# present_at <plan>, present_log <log> -> 0 with the state loaded (_PRESENT_IX, the lines before its facts), PRESENT_KEY
-# naming it, PRESENT_FILE its file and PRESENT_WHOLE 1 when it read the log whole; 2 no run's log or a failed fold.
+# present_at <plan>, present_log <log> -> 0 with the state loaded (_PRESENT_IX), PRESENT_KEY naming it,
+# PRESENT_FILE its file and PRESENT_WHOLE 1 when it read the log whole; 2 no run's log or a failed fold.
 present_at() {
   local log
   PRESENT_KEY="" PRESENT_LOG=""; [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2
@@ -129,7 +128,6 @@ present_log() {
     for k in "$READER_IDENTITY" "$PRESENT_IDS" "$_READER_FACTS_AWK" "$_PRESENT_ANSWER_AWK" "$_PRESENT_WRITE_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
       h="$h${#k}:$k"; done; _PRESENT_CODE="${#h}:$h"; k=""; }
   h=""
-  # The state loaded last stands while the file leads with its head and edge.
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then
     if [ "$_PRESENT_ST" = "$st" ] && [ "$_PRESENT_LOGP" = "$log" ] && [ "$h" = "$_PRESENT_HEAD" ] && [ "$edge" = "$_PRESENT_EDGE" ]; then ld=1
@@ -164,8 +162,7 @@ present_log() {
   _PRESENT_ST="$st" _PRESENT_LOGP="$log"; PRESENT_KEY="$st $off"
 }
 
-# _present_fold <log> <state or -> <offset> <edge> <new lines> [<lines before the kept facts>] -> them folded in, kept;
-# with no count, nothing is kept to fold them onto.
+# _present_fold <log> <state or -> <offset> <edge> <new lines> [<lines before the kept facts>] -> them folded in, kept.
 _present_fold() {
   local s="$2" f o=/dev/null
   [ "$s" != - ] || s="${TMPDIR:-/tmp}/bionic-present"
@@ -196,13 +193,12 @@ present_facts() {
   [ -z "${1:-}" ] || present_at "$1" || return 2
   if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PRESENT_IX"; else _present_facts; printf '%s' "$_PRESENT_FX"; fi
 }
-# _present_facts -> _PRESENT_FX, the facts of the state loaded last, read once a state
 _present_facts() {
   [ "$_PRESENT_FK" != "$PRESENT_KEY" ] || return 0
   _PRESENT_FX="$(_present_lines run/v1; printf x)"; _PRESENT_FX="${_PRESENT_FX%x}"; _PRESENT_FK="$PRESENT_KEY"
   [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$_PRESENT_FX"; printf 'bytes present_load %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
 }
-# _present_lines <kind> [all [<as>]] -> the kept lines of a kind, the facts that lead or with `all` any, led by <as>
+# _present_lines <kind> [all [<as>]] -> the kept lines of a kind, led by <as>
 _present_lines() {
   [ -n "$PRESENT_KEY" ] || return 0
   if [ -n "$PRESENT_FILE" ]; then _present_scan "$@" < "$PRESENT_FILE"; else _present_scan "$@" <<< "$_PRESENT_TEXT"; fi
