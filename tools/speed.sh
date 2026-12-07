@@ -6,7 +6,7 @@
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
-# The dispatch wall is fed its launch's on the dispatch copy, the ready copy snapped before that launch.
+# The dispatch wall runs on the dispatch copy, set up as the ready one and snapped before its launch.
 # A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
 # that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
 # prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
