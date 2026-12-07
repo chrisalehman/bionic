@@ -26,12 +26,17 @@ release ships with it reported as not met, the work to meet it carried (D45). Th
 still miss their times, and against 2.7.0 the tick is about 2 % slower and resume about 5 %. Rows that land side by side
 are no longer proved together, and the bisect the design relied on to name the row that broke a whole run names none at
 a checkpoint run or at a wave's first regression run. The close command starts 1,021 programs against its ceiling of
-1,011. The new landing line governed none of this run's own landings: the run was driven by the installed 2.7.0, so the
-line is proved by its suites and the walk. Every suite last ran at once at `a295dfea9`, 83 of 85 green; the released
-head is proved by that run and the own suites of the four rows after it, which changed only tests and the speed tool;
-the two suites that rest on the speed tool's builder were run again on the release's own tree, green. After the plan's
-approval the person answered ten rounds, against five. The tests grew past the size the plan was approved for, and the
-person raised their limit (D44).
+1,011. A row whose suite fails both in its own check and at the head, and prints no line beginning `FAIL: ` either time,
+is taken as a failure the branch already carries, and lands; the release card and the watch's lines do not name that
+suite, and only the row's check log and one note to the orchestrating session do (`research-walk-observations.md`,
+question 2; older than this release, carried). When two or more of a session's agents have been kept up with the `hold`
+verb, the Stop hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that
+turn's end (`payload/scripts/lib/stop.sh:1009`; older than this release, carried). The new landing line governed none of
+this run's own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk.
+Every suite last ran at once at `a295dfea9`, 83 of 85 green; the released head is proved by that run and the own suites
+of the four rows after it, which changed only tests and the speed tool; the two suites that rest on the speed tool's
+builder were run again on the release's own tree, green. After the plan's approval the person answered ten rounds,
+against five. The tests grew past the size the plan was approved for, and the person raised their limit (D44).
 
 **The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
 `60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
