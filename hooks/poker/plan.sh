@@ -893,8 +893,8 @@ EOF
         die "REFUSED — the task cell of $TA_ID says $TA_TAG, and task-add names no --born: name what it was born of (--born <record>#<n>, 'review S<n> <on|off>', own or regression:<name>), or take the tag out of the cell. Nothing is born."
         exit 1 ;;
     esac
-    # A row born of anything but a regression (its suite is its cause), or added after the approval, states its cause:
-    # line first. start's birth is held to it only for a row the kept approved text lacks.
+    # A row born of anything but a regression (its suite is its cause), or added after approval, states its cause:
+    # line first, a ruling's shape when own. start holds to it a row the approved text lacks.
     TA_OF=""
     if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
     elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"
@@ -904,8 +904,12 @@ EOF
         TA_OF="added to the plan after its approval"
       fi
     fi
-    if [ -n "$TA_OF" ] && [ -z "$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)" ]; then
-      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
+    TA_CAUSE="$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)"
+    IFS=$'\n' read -r -d '' -a TA_SHAPE < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ gsub(/[|]/, " "); print "cause=" $1
+      for (i = 2; i <= NF; i++) if ($i == "removes") k = k "removes"; else if (sub(/^belongs: */, "", $i)) print "belongs=" $i; else if (sub(/^fences: */, "", $i)) { k = k "fences"; print "leaves=" $i }
+      print "kind=" k }')
+    if [ -n "$TA_OF" ] && { [ -z "$TA_CAUSE" ] || { [ "$TA_BORN" = own ] && ! ruling_shape "${TA_SHAPE[@]}"; }; }; then
+      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause in its shape. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words (removes, or fences: <what it leaves>), then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removes · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1
     fi
     if [ -n "$TA_QUESTIONS" ]; then
@@ -1040,18 +1044,22 @@ EOF
       TA_NCOUNT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "counted" { n++ } END { print n + 0 }')"
       TA_NEXEMPT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "exempt" { n++ } END { print n + 0 }')"
       TA_CLASS="$(units_born_class "$TA_PLAN" "$TA_POL" "$TA_RATING" "${TA_BORN_MARK# }")"
-      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"
+      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""
       if [ "$TA_CLASS" = counted ]; then
         if ! TA_CAP="$(units_fix_cap "$TA_PLAN")"; then
           die "task-add refused — born: $TA_BORN has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
           exit 1
         fi
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
-          [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
-          die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
-          exit 1
+          if [ "$(plan_frontmatter_get "$TA_PLAN" fix-cap-raiser)" != person ]; then
+            TA_RAISED="$TA_NCOUNT"; TA_CAP=$((TA_NCOUNT + 1))
+          else
+            [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
+            die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
+            exit 1
+          fi
         fi
-        TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP"
+        TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP${TA_RAISED:+ (cap raised from $TA_RAISED)}"
       fi
       TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""
       # A fourth fix is the person's: their words, typed after the row's newest fourth-fix refusal, rule it.
@@ -1137,6 +1145,11 @@ EOF
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
+    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need reader.sh reader_log && bionic_need log.sh log_append && RUN_LOG="$(reader_log "$TA_PLAN")" log_append raise "from=$TA_RAISED" "to=$((TA_RAISED + 1))" "row=$TA_ID" by=orchestrator; }; then
+      die "task-add — the raise event of $TA_ID could not be appended to the run's log; the row is born, and the next task-add past the cap raises it again."
+      exit 1
+    fi
+    [ "$TA_BORN" != own ] || ruling_own "$TA_PLAN" "row=$TA_ID" "${TA_SHAPE[@]}" by=task-add || exit 1
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     [ -z "${TA_RULED_AT:-}" ] || say "task-add — $TA_ID's fourth fix is ruled by $TA_BY."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."

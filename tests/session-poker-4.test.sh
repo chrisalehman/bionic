@@ -564,7 +564,7 @@ PJG="$(s34_plan "$RJG" 4)"; JG_H="$(git -C "$RJG" rev-parse HEAD)"; JG_REC="reco
 mkdir -p "$RJG/.bionic/docs/record/wave-01-fixture"
 printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 2\nfinding: 1 S3 on lib/j1.sh:1 a plain defect\nfinding: 2 S3 on lib/j2.sh:1 another plain defect\nshown: 1 cat lib/j1.sh\nshown: 2 cat lib/j2.sh\nsentence: 1 a defect you meet\nsentence: 2 another defect you meet\n' \
   "$JG_H" "$JG_H" > "$RJG/.bionic/docs/$JG_REC"
-awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
+awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 1"; print "fix-cap-raiser: person" }' "$PJG" > "$PJG.n" && mv "$PJG.n" "$PJG"
 sp_fact "$PJG" "proved: kind=review head=$JG_H at=2026-10-20T00:00:00Z evidence=$JG_REC question=structure reader=w-rev result=fail scope=piece"
 jg_add() { ta_add "$RJG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/j$2.sh" --born "$JG_REC#$2"; }
 jg_born() { /usr/bin/grep -c "$1" "$(plan_fixture_log "$PJG")" || :; }
@@ -599,7 +599,7 @@ awk '/^fix-forecast: / { print "fix-forecast: 0"; print "fix-cap: 5"; next } { p
 CG_LOG="$(plan_fixture_log "$PCG")"; seal_fixture "$PCG" "$CG_LOG"; bind_marker "$RCG" "$PCG"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG"
 cg_born() { /usr/bin/grep -c "|ev=born|row=$1|" "$CG_LOG"; }
-cg_cause() { printf '\n## %s — %s\n\ncause: the defect · removed by: the fix\n' "$1" "$2" >> "$PCG"; }
+cg_cause() { printf '\n## %s — %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\n' "$1" "$2" >> "$PCG"; }
 expect_eq "CG-0 precondition: the plan forecasts no fix row under a cap of 5, and the approved text is kept" "fix-forecast: 0|fix-cap: 5|1" \
   "$(/usr/bin/grep '^fix-forecast:' "$PCG")|$(/usr/bin/grep '^fix-cap:' "$PCG")|$(bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null && echo 1' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$PCG")"
 ta_put "$PCG" '| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 30 | REQ-1 | lib/a.sh | — |'; cg_cause T9 'Fix it'

@@ -29,7 +29,7 @@ bionic_need seal.sh _seal_canon
 bionic_need slots.sh _slots_lock
 
 LOG_TYPES=" ready candidate verdict published returned stalled standing admitted void run walk step approval"
-LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun check "
+LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun check raise "
 
 # In a variable: bash 3.2 reads 0x01 and 0x7F in a pattern as quoting.
 _LOG_CTL=$'\001\002\003\004\005\006\007\010\011\013\014\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177'

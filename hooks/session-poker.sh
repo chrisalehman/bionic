@@ -193,6 +193,25 @@ usage() {  # [message]
   exit 2
 }
 
+ruling_flags() {  # <whose> <command to type> <args>... -> RULE_PARTS, RULE_REST
+  local who="$1" again="$2" kind=""
+  shift 2; RULE_PARTS=(); RULE_REST=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --removes) kind+=r; RULE_PARTS+=(kind=removes); shift; continue ;;
+      --cause|--belongs|--fences) [ $# -ge 2 ] || usage "$VERB $1 takes a value." ;;
+      *) RULE_REST+=("$1"); shift; continue ;;
+    esac
+    case "$1" in
+      --fences) kind+=f; RULE_PARTS+=(kind=fences "leaves=$(ruling_clean "$2")") ;;
+      *) RULE_PARTS+=("${1#--}=$(ruling_clean "$2")") ;;
+    esac
+    shift 2
+  done
+  [ "${#kind}" -le 1 ] || usage "$VERB takes one of --removes or --fences."
+  ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die_run "REFUSED — the ruling for $who needs --cause, --belongs, and --removes or --fences '<what it leaves>'; nothing written." "$again"; exit 2; }
+}
+
 [ $# -ge 1 ] || usage "a verb is required."
 # A verb's old spelling is refused; lib/alias.sh names the new one.
 VERB="$1"; shift
@@ -268,33 +287,28 @@ case "$VERB" in
     HOLD_NAME="$1"
     HOLD_REASON="$2"
     ;;
-  # rule <writer> <text>, the text holding more than blanks; ruling-ack the id the push printed; rulings the writer.
-  # --words quotes the person, held to lib/said.sh `user_said` and carried as `words="…" session=<sid>`. --files+
-  # and --suites+, each repeatable, are the grant: one event rules and widens the row as amend does.
+  # rule <writer> <text> <shape>; ruling-ack the id the push printed; rulings the writer. --words quotes the person,
+  # held to lib/said.sh `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
   rule)
-    RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""; RULE_PARTS=(); RULE_KIND=
+    RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""
     if [ $# -lt 2 ] || [ -z "${1//[[:space:]]/}" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "rule takes two arguments, the writer's roster name and the ruling's text, then its shape, then optionally --words '<the user's words>', --files+ <path> and --suites+ <suite>."
     fi
     RULE_WRITER="$1"; RULE_TEXT="$2"; shift 2
+    ruling_flags "$RULE_WRITER" "${RUN_DEFAULT/<writer>/$RULE_WRITER}" "$@"
+    set -- ${RULE_REST[@]+"${RULE_REST[@]}"}
     while [ $# -gt 0 ]; do
       case "$1" in
-        --removes) RULE_KIND+=r; RULE_PARTS+=(kind=removes); shift; continue ;;
-        --cause|--belongs|--fences) [ $# -ge 2 ] || usage "rule $1 takes a value." ;;
         --words|--files+|--suites+) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule $1 takes a value." ;;
         *) usage "unknown argument for rule: $1" ;;
       esac
       case "$1" in
-        --cause|--belongs) RULE_PARTS+=("${1#--}=$2") ;;
-        --fences) RULE_KIND+=f; RULE_PARTS+=(kind=fences "leaves=$2") ;;
         --words) RULE_WORDS="$2" ;;
         --files+) RULE_FILES="${RULE_FILES}$2"$'\n' ;;
         --suites+) RULE_SUITES="${RULE_SUITES}$2"$'\n' ;;
       esac
       shift 2
     done
-    [ "${#RULE_KIND}" -le 1 ] || usage "rule takes one of --removes or --fences."
-    ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die_run "REFUSED — the ruling for $RULE_WRITER needs --cause, --belongs, and --removes or --fences '<what it leaves>'; nothing written." "${RUN_DEFAULT/<writer>/$RULE_WRITER}"; exit 2; }
     ;;
   ruling-ack)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "ruling-ack takes exactly one argument: the ruling's id."
@@ -723,8 +737,11 @@ $1"; shift ;;
       [ $# -ge 3 ] || usage "decisions put takes the decision's number, what is decided and the rows it holds or --holds none, as in: decisions put D7 'which findings reach the user' T4 T5."
       DC_PUT="$2"; DC_TITLE="$3"; shift 3; DC_HOLDS="$*"
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
-      if [ $# -eq 4 ] && [ "$3" = --own ]; then DC_OWN=yes; set -- "$1" "$2" "$4"; fi
-      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it'."
+      if [ $# -ge 4 ] && [ "$3" = --own ]; then
+        DC_OWN=yes; ruling_flags "$2" "bash ${HOOK_DIR}/session-poker.sh decisions rule $2 --own '<rule>' --cause '<why>' --belongs '<where>' --removes" "${@:5}"
+        set -- "$1" "$2" "$4" ${RULE_REST[@]+"${RULE_REST[@]}"}
+      fi
+      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --removes."
       DC_RULE="$2"; DC_REPLY="$3"
     elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', rule D<n> '<reply>', or rule D<n> --own '<the rule applied>'."; fi
     ;;

@@ -1,17 +1,17 @@
 # The fixtures tests/watch.test.sh and tests/watch-hook.test.sh share: the poke world, the pass runner, the person's
 # world and the hook helpers. A suite sources it after `set -uo pipefail`.
 
-. "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/own-pid.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-. "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/regression-fixture.sh" || exit 1
+. "$(dirname "$0")/lib/bound-marker.sh" || exit 1
+. "$(dirname "$0")/lib/roster-row.sh" || exit 1
+. "$(dirname "$0")/lib/swept-marker.sh" || exit 1
+. "$(dirname "$0")/lib/live-answer.sh" || exit 1
+. "$(dirname "$0")/lib/own-pid.sh" || exit 1
+. "$(dirname "$0")/lib/plan-fixture.sh" || exit 1
+. "$(dirname "$0")/lib/wait.sh" || exit 1
 
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
-. "$(dirname "$0")/session-poker.prelude.sh"
+. "$(dirname "$0")/session-poker.prelude.sh" || exit 1
 
 WP_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 # The names are read from their one home: a suite that typed 2 and 120 would pass against a library that had moved them.
@@ -55,6 +55,23 @@ wp_quiet_world() {  # <label> -> repo
   add_row "$r" name=busy deliverable="$r/never-written.md" duration="4 hours" launched_at="$(iso_ago 60)"
   printf '%s' "$r"
 }
+# wp_stuck_world <label> -> repo: an open run at step 4, every row landed, no roster row, no ask; the head has no
+# whole run, and structure was read one code commit back while the other reviews were read at the head.
+wp_stuck_world() {
+  local r b c1 c2 p q
+  r="$(make_repo "$1")"; ( cd "$r" && git commit -q --allow-empty -m init ); b="$(git -C "$r" rev-parse HEAD)"
+  p="$(s42_plan "$r" 4 "  base-sha: ${b:0:8}
+  branch: wave/01-fixture")"; git -C "$r" checkout -q -b wave/01-fixture
+  s42_builds_landed "$p"; printf 'run/v1|ev=published|row=T5|at=2026-10-04T00:40:00Z\n' >> "$(plan_fixture_log "$p")"
+  seal_fixture "$p" "$(plan_fixture_log "$p")"
+  c1="$(s57_commit "$r" lib/a.sh C1)"; c2="$(s57_commit "$r" lib/a.sh C2)"
+  for q in "evidence $c2 piece" "adversarial $c2 piece" "adversarial $c2 whole" "structure $c1 piece" "structure $c1 whole"; do
+    set -- $q
+    sp_fact "$p" "$(bash -c '. "$1/proof.sh" && proof_line review "$3" 2026-10-04T12:00:00Z "record/wave-01-fixture/$2.md" "$2" w-read pass "$4"' \
+      _ "$WP_LIB" "$1" "$2" "$3")"
+  done
+  new_roster "$r"; bound_ago "$r"; printf '%s' "$r"
+}
 
 wp_person_world() {  # <label>
   WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"
@@ -84,7 +101,7 @@ wh_start() {
     > "$TMPROOT/wh.in"
   ( cd "$repo" && exec env -u CLAUDE_CODE_SESSION_ID BIONIC_COUNT="$TMPROOT/wh.count" "$@" bash "$WH_HOOK" < "$TMPROOT/wh.in" ) \
     > "$TMPROOT/wh.out" 2> "$TMPROOT/wh.err" &
-  WH_PID=$!; WH_ALL+="$(own_pid $WH_PID) "
+  WH_PID=$!; WH_T0=$SECONDS; WH_ALL+="$(own_pid $WH_PID) "
 }
 # A watcher left running writes its record in the nearest folder still there once its world goes, so worlds go after
 # wh_reap. A number freed as its watcher ends can go to any process: wh_live counts a record while its pid is still the
@@ -113,7 +130,7 @@ wh_passes() {
     WH_SEEN=$((WH_SEEN + 1))
   done
 }
-wh_rests() { wp_gone "$WH_PID" || pgrep -P "$WH_PID" -fx "sleep $1" >/dev/null; }
+wh_rests() { wp_gone "$WH_PID" || { [ $((SECONDS - WH_T0)) -ge 3 ] && pgrep -P "$WH_PID" -fl "^sleep [0-9]+$" | awk -v m="$1" '$3 + 0 >= m { f = 1 } END { exit !f }'; }; }
 # wh_up <repo> <n> [interval s, 1] -> WH_SEEN, WH_UP, WH_OUT, WH_ERR: <n> passes, then the watcher up in its interval's sleep
 wh_up() {
   wh_passes "$1" "$2"; WH_UP=""
