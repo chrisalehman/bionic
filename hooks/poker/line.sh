@@ -436,7 +436,7 @@ _HH_PLACE_AWK='
   BEGIN { HH_S = hh_norm(HH_S); HH_U = (hh_iso(HH_U) && length(HH_U) == 17) ? substr(HH_U, 1, 16) ":59Z" : hh_norm(HH_U) }
 '
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] -> the one hand-holds line; rc 0, 2 unread
-  local plan="$3" hands="" lines="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0 acts=0
+  local plan="$3" hands="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0 acts=0
   local ney=0 since="" until="" u1=0
   shift 3
   while [ $# -ge 2 ]; do
@@ -444,44 +444,41 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     shift 2
   done
   if [ -f "$plan" ] && [ ! -L "$plan" ] && _lr_reader; then
-    hands="$(_proof_ask "$plan" reader_q_hands "$plan" 2>/dev/null)" && lines="$(_lr_events "$plan")" || return 2
-    read -r hand stp ney fl wv fix dec lif amd hld ext ado u1 acts <<< "$( { printf '%s\n\034\n' "$hands"; printf '%s\n' "$lines"; } \
-      | awk -F'|' -v HH_S="$since" -v HH_U="$until" "$_READER_AWK$_HH_PLACE_AWK"'
-      $0 == "\034" { part = 1; next }
-      # the hands answer: a landing by hand, and each hand event by what its line was
-      !part { e = ev(); w = line_kv("what"); t = line_kv("at")
-        if ((e == "hand" && w != "turn-end-unjudged" || e == "published" && line_kv("kind") == "hand") && hh_place(t) > 0) ac++
-        if (e == "published" && line_kv("kind") == "hand" && hh_take(t)) n++
-        else if (e != "hand") next
-        else if ((w == "stop-run" || w == "end") && hh_take(t)) s++
+    hands="$(reader_log "$plan" 2>/dev/null)" || return 2
+    # The kept answers, each placed by its own `at`: the hand acts and landings, the regression runs and proofs.
+    hands="$(_proof_read "$hands" -v HH_S="$since" -v HH_U="$until" "$_HH_PLACE_AWK"'
+      { e = line_kv("ev"); w = line_kv("what"); t = line_kv("at") }
+      $1 == "landed" && line_kv("kind") == "hand" { if (hh_place(t) > 0) ac++; if (hh_take(t)) n++ }
+      $1 == "act" && e == "hand" { if (hh_place(t) > 0) ac++
+        if ((w == "stop-run" || w == "end") && hh_take(t)) s++
         else if (w == "bypass" && hh_take(t)) n++
         else if (w == "amend" && hh_take(t)) am++
         else if (w == "hold" && hh_take(t)) ho++
         else if (w == "extend" && hh_take(t)) ex++
         else if (w == "adopt" && hh_take(t)) ad++
         # a refusal that named a person as its exit is one the person had to answer
-        else if (w == "refusal" && line_kv("needs") == "person" && hh_take(t)) y++
-        next }
-      { e = ev() }
+        else if (w == "refusal" && line_kv("needs") == "person" && hh_take(t)) y++ }
       # the first landing of each row the line recorded: what a move to fixed is placed against
-      e == "published" && line_kv("kind") != "" && !(line_kv("row") in LAND) { LAND[line_kv("row")] = line_kv("at") }
+      $1 == "landed" && line_kv("kind") != "" && !(line_kv("row") in LAND) { LAND[line_kv("row")] = t }
       # a whole run past the first is a hand-hold only when a person started it; a proof of one whose log a run line
       # names a starter for is counted by that run line
-      e == "run" && line_kv("starter") != "" && line_kv("log") != "" { started[line_kv("log")] = 1 }
-      e == "run" && (line_kv("kind") == "regression" || index(line_kv("log"), "regression-run-")) {
-        if (++r > 1 && line_kv("starter") == "person" && hh_take(line_kv("at"))) f++
+      $1 == "run" && line_kv("starter") != "" && line_kv("log") != "" { started[line_kv("log")] = 1 }
+      $1 == "run" && (line_kv("kind") == "regression" || index(line_kv("log"), "regression-run-")) {
+        if (++r > 1 && line_kv("starter") == "person" && hh_take(t)) f++
       }
-      e == "proof" && line_kv("kind") == "regression" { pr[++np] = line_kv("evidence"); pa[np] = line_kv("at") }
+      $1 == "proof" && line_kv("kind") == "regression" { pr[++np] = line_kv("evidence"); pa[np] = t }
+      $1 != "act" { next }
       # a waiver is the event the waive verb writes, of a question or of a criterion
-      e == "waiver" && (line_kv("question") != "" || line_kv("ac") != "") && hh_take(line_kv("at")) { v++ }
-      e == "finding" && line_kv("to") == "fixed" && line_kv("by") != "landing" { fr[++nf] = line_kv("row"); fa[nf] = line_kv("at") }
-      e == "stop" && line_kv("state") == "decline" && hh_take(line_kv("at")) { d++ }
-      e == "stop" && line_kv("state") == "lift" && hh_take(line_kv("at")) { l++ }
+      e == "waiver" && (line_kv("question") != "" || line_kv("ac") != "") && hh_take(t) { v++ }
+      e == "finding" && line_kv("to") == "fixed" && line_kv("by") != "landing" { fr[++nf] = line_kv("row"); fa[nf] = t }
+      e == "stop" && line_kv("state") == "decline" && hh_take(t) { d++ }
+      e == "stop" && line_kv("state") == "lift" && hh_take(t) { l++ }
       END {
         # the first regression proof is the floor itself; each one past it whose run names no starter is a hand-hold
         for (i = 2; i <= np; i++) { m = split(pr[i], ee, ","); st = 0; for (j = 1; j <= m; j++) if (ee[j] in started) st = 1; if (!st && hh_take(pa[i])) f++ }
         for (i = 1; i <= nf; i++) if (hh_take_after(fa[i], LAND[fr[i]])) x++
-        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0, ac + 0 }')"
+        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0, ac + 0 }')" || return 2
+    read -r hand stp ney fl wv fix dec lif amd hld ext ado u1 acts <<< "$hands"
   fi
   printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=%d · lifts=%d · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
     $(( hand + stp + dec + lif + amd + hld + ext + wv + fl + ado + fix + ney )) "$acts" "$hand" "$stp" "$dec" "$lif" "$amd" "$hld" "$ext" "$wv" "$fl" "$ado" "$fix" "$ney"
