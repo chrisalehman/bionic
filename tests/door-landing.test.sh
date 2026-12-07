@@ -664,7 +664,7 @@ expect_eq "(b5b) …the numbers commit on the published candidate, named on the 
   "$(git -C "$DP" rev-parse "$DP_K^1" 2>/dev/null)|$(dl_pub_field "$DP" numbers)"
 
 dl_early_world 1; DM="$DE"
-dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[1]}" != _line_carry ] || return 0;#'
+dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[1]}" != _line_check_carry ] || return 0;#'
 expect_contains "(bm1) MUTANT the check called from the publish alone: the row is still refused check-failed" \
   "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
 expect_eq "(bm1b) MUTANT …after its suite ran: the log holds its verdict" "1" "$(dl_early_n "$DM" verdict)"
