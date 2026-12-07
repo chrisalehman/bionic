@@ -373,7 +373,7 @@ ltypes() {  # <files> -> `<function> <type>` per type a function fed by a landin
 }
 LT="$(ltypes "$BIONIC_HOOKS_DIR"/*.sh "$BIONIC_HOOKS_DIR"/poker/*.sh "${READER%/*}"/*.sh "${READER%/*}"/lib/*.sh)"
 LS="$(. "${READER%/*}/lib/present.sh" 2>/dev/null; printf ' %s ' "${PRESENT_LANDING:-}")"
-expect_regex "L1 meta: the compared types are found" '^[1-9][0-9]* published$' "$(printf '%s\n' "$LT" | grep -c ' ') $(printf '%s\n' "$LT" | sed -n 's/^_line_count_git //p')"
+expect_regex "L1 meta: the compared types are found" '^[1-9][0-9]* published$' "$(printf '%s\n' "$LT" | grep -c ' ') $(printf '%s\n' "$LT" | awk '$NF == "published" { print $NF; exit }')"
 expect_eq "L1 every type a landing reader compares is one the kept landing lines hold" "" "$(printf '%s\n' "$LT" | awk -v s="$LS" 'NF == 2 && !index(s, " " $2 " ")')"
 printf 'r_tree() {\n  line_lines "$1" | awk -F"|" "$_LINE_FIELDS_AWK"'"'"'line_ev() == "tree"'"'"'\n}\n' > "$PL/tree.sh"
 expect_eq "L1-1 …where a reader of a type the lines leave out is found" "r_tree tree" "$(ltypes "$PL/tree.sh")"
