@@ -121,3 +121,20 @@ wh_up() {
   WH_OUT="$(cat "$TMPROOT/wh.out")"; WH_ERR="$(cat "$TMPROOT/wh.err")"
 }
 wp_run_shim() { mkdir -p "$TMPROOT/shim"; printf 'sleep 600\n' > "$TMPROOT/shim/booked.sh"; }  # a detached run's stand-in
+OW_H="$TMPROOT/ow/hooks"; mkdir -p "$OW_H"; ln -s "$WP_LIB/.." "$OW_H/../scripts"; ln -s "$WH_HOOK" "$OW_H/watch.sh"
+# The stub pass: OW_LOG hangs it; OW_REC hands the record to another pid.
+cat > "$OW_H/session-poker.sh" <<'EOF'
+#!/bin/bash
+[ "$1" = tick ] || { echo 1; exit 0; }
+[ -z "${BIONIC_COUNT:-}" ] || echo 'tick stub' >> "$BIONIC_COUNT"
+[ -z "${OW_LOG:-}" ] || { echo x >> "$OW_LOG"; sleep 30; exit 0; }
+[ -z "${OW_REC:-}" ] || printf 'state=watching\npid=1\n' > "$OW_REC"
+[ -z "${OW_Q:-}" ] || exit 0
+printf 'bionic watch: FILL T3 - x\nFILL:T3\n'; exit 2
+EOF
+# The watcher's curl is a stub that keeps its arguments, and the notify topic it posts to.
+wp_ntfy_stub() {
+  mkdir -p "$TMPROOT/nr-bin"; printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$TMPROOT/nr.calls" > "$TMPROOT/nr-bin/curl"
+  chmod +x "$TMPROOT/nr-bin/curl"
+  printf 'topic-from=cron.env:BIONIC_NTFY_TOPIC\n' > "$WP_CFG/bionic/notify"; printf 'BIONIC_NTFY_TOPIC=nr-topic\n' > "$WP_CFG/cron.env"
+}
