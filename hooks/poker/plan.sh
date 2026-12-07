@@ -366,7 +366,6 @@ poker_brief_record_entry() {
   } END { if (!hit && kind == "artifact" && fb != "") print fb }'
 }
 
-# poker_brief_walk_record <artifact> <Files cell> -> rc 0 when either names `record/<wave>/walk.md`, the record a walk registers.
 poker_brief_walk_record() {
   printf '%s,%s' "$1" "$2" | awk -F',' '{ for (i = 1; i <= NF; i++) { e = $i; gsub(/[ \t`]/, "", e); n = split(e, p, "/")
     if (n >= 3 && p[n] == "walk.md" && p[n - 2] == "record") f = 1 } } END { exit !f }'
