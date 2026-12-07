@@ -143,10 +143,22 @@ DELIVER_FILES
     die "REFUSED — the plan's working-branch ${wb:-(none named)} names no commit in $PV_REPO, so there is no head to land $PV_ID at; name the branch in the plan's header (working-branch: <branch>); the next tick lands it."
     exit 2
   fi
-  if [ -n "$RL_WALK" ] && [ -z "$(printf '%s\n' "$pl" | awk -v rec="$RL_WALK" "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "walk" && PROOF_EVIDENCE == rec { print "y"; exit }')" ]; then
-    die "REFUSED — $PV_ID is the walk row and no walk proof names its record $RL_WALK; register the walk: $call proof-add walk $RL_WALK, and the next tick lands it."
-    exit 2
+  if [ -n "$RL_WALK" ]; then
+    if [ -z "$(printf '%s\n' "$pl" | awk -v rec="$RL_WALK" "$(proof_awk)"'
+        proof_fields($0) && PROOF_KIND == "walk" && PROOF_EVIDENCE == rec { print "y"; exit }')" ]; then
+      die "REFUSED — $PV_ID is the walk row and no walk proof names its record $RL_WALK; register the walk: $call proof-add walk $RL_WALK, and the next tick lands it."
+      exit 2
+    fi
+    e="$( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && matrix_load "$PV_PLAN" >/dev/null 2>&1 && printf 'ok\n%s' "$MATRIX_CELLS" )"
+    if [ -z "$e" ]; then
+      die "REFUSED — the plan's criteria cannot be read, so whether the walk $PV_ID registers discharged one is not known; run the registration again: $call proof-add walk $RL_WALK."
+      exit 2
+    fi
+    e="${e#ok}"
+    if [ -n "$e" ] && [[ "$e" != *$'\037'discharged$'\037'* ]]; then
+      die "REFUSED — $PV_ID registers $RL_WALK, and every criterion of the plan still reads pending; record a verdict table that confirms one criterion, then register it again: $call proof-add walk $RL_WALK, and the next tick lands it."
+      exit 2
+    fi
   fi
   if [ "$kind" = test ] && [ -z "$(printf '%s\n' "$pl" | awk -v h="$head" "$(proof_awk)"'
       proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "y"; exit }')" ]; then
@@ -236,25 +248,14 @@ _lr_plan() {  # <plan or landing record> -> the plan; a record is its plan's whe
   done
   return 1
 }
-# A plan the reader cannot join to a record has no log, and so no line.
-_lr_lines() { local l; l="$(reader_log "$1" 2>/dev/null)" || return 0; bionic_need line.sh line_lines && line_lines "$l"; }
-_lr_events() {  # <plan> [instant] -> the run's lines as the reader reads them, those written after <instant> left out
-  local l
-  _lr_reader || return 0
-  l="$(_lr_lines "$1" 2>/dev/null)" || return 2
-  printf '%s\n' "$l" | awk -F'|' -v t="${2:-}" "$_READER_AWK"'NF > 1 && (t == "" || line_kv("at") == "" || line_kv("at") <= t)'
-}
 landing_unmeasured() {  # <plan or landing record> -> rc 0 when its run holds landings and none the line recorded
   local plan
   _lr_reader || return 1
   plan="$(_lr_plan "$1")" || return 1
-  _lr_events "$plan" | _lr_unmeasured
-}
-_lr_unmeasured() {  # stdin: the run's lines -> rc 0 when a landing stands and no line of the landing line's own does
-  awk -F'|' "$_READER_AWK"'
-    { e = ev() } e == "published" && (line_kv("kind") == "" || line_kv("kind") == "record" || line_kv("kind") == "close") { l = 1; next }
-    e ~ /^(ready|candidate|verdict|returned|published|run)$/ { m = 1 }
-    END { exit !(l && !m) }'
+  [ "$(line_answers "$(reader_log "$plan" 2>/dev/null)" '
+    $1 == "landed" { if (line_kv("kind") ~ /^(record|close)?$/) l = 1; else m = 1 }
+    $1 ~ /^(row|cand|verdict|ret)$/ || $1 == "count" && line_kv("of") == "run" { m = 1 }
+    END { if (l && !m) print "yes" }')" = yes ]
 }
 landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0
   local plan="" out mal=""

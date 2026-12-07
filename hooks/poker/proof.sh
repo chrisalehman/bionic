@@ -1038,6 +1038,15 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
+    PF_ANS=""; [ -n "$PF_OWED" ] || case "$PF_KIND" in regression|point)
+      PF_ANS="$(_proof_facts_read "$PV_PLAN" -F'|' -v l=",$PF_REL," "$(proof_fact_awk)"'
+        ev() == "run" && index(l, "," line_kv("log") ",") { a = a "," line_kv("answers") } END { print a "," }' 2>/dev/null)" ;; esac
+    for _pf_p in $([ -z "$PF_ANS" ] || units_points "$PV_PLAN" 2>/dev/null | awk -F'\t' -v a="$PF_ANS" -v me="$PF_POINT" '
+        ($2 == "pending" || $2 == "active") && $1 != me && index(a, "," $1 ",") { print $1 }'); do
+      if proof_event "$PV_PLAN" kind=point "head=$PF_HEAD" "evidence=$PF_REL" ${PF_RUNAT:+"run=$PF_RUNAT"} ${PF_RUNRC:+"rc=$PF_RUNRC"} "point=$_pf_p"; then
+        say "proof-add — kind=point point=$_pf_p head=$PF_HEAD evidence=$PF_REL: the run answered it, written to the run's log."
+      else say "proof-add — the run answered the point $_pf_p, and its proof could not be appended to the run's log: run the same proof-add again."; fi
+    done
     [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
       [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
         || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
@@ -1758,8 +1767,8 @@ DSP_READINGS
     FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
     while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
     # --detach starts the run and returns once every refusal is asked: a roster object `regression@<h8>` or
-    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner
-    # and no reader counts it live. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
+    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner;
+    # `for=` holds its rows. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
     if [ -n "$FR_DETACH" ]; then
       FR_SID="$(session_id)" || FR_SID=""
       FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
@@ -1777,7 +1786,7 @@ DSP_READINGS
       FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
-        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN")" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
+        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN. Nothing was run."
         exit 1
       }

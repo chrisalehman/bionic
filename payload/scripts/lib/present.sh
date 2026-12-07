@@ -83,7 +83,7 @@ _PRESENT_ANSWER_AWK='
   E == "ready" { if (ag(K, "rd") != "") as(K, "rd", ""); if (C != "") ad(K, "oc", substr(C, 1, 12)) }
   E == "candidate" && (K in A) { ad(K, "oc", substr(C, 1, 12)); as(K, "hc", 1) }
   E == "published" && lv("kind") ~ /^(queue|hand|git)$/ && ag(K, "oc") ag(K, "hc") != "" { as(K, "oc", ""); as(K, "hc", "") }
-  E == "proof" && lv("kind") == "regression" { wl("proof") }
+  E == "proof" && lv("kind") ~ /^(regression|point)$/ { wl("proof") }
   { MF = E ~ /^(ready|verdict|returned|published)$/ && !(E == "published" && lv("kind") ~ /^(record|close)?$/) && !(E == "verdict" && lv("kind") == "regression") \
     && (R == "" || U < 0 || E == "verdict" && (S == "" || lv("result") !~ /^(green|red|none|discarded|absent)$/) || E == "published" && lv("kind") !~ /^(queue|hand|git)$/) }
   MF { ct("count|of=malformed") }
@@ -208,7 +208,7 @@ _present_fold() {
 
 # present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
 present_read() {
-  local a="$PRESENT_ANSWERS"
+  local a="$PRESENT_ANSWERS" IFS=$' \t\n'
   [ -n "$PRESENT_KEY" ] || { [ -f "$PRESENT_LOG" ] && a="$( { printf '\035\n'; LOG_WHOLE=1 reader_lines "$PRESENT_LOG" reader_events; } |
     awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK")"; } || return 2
   _log_bytes "$a"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_read %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
