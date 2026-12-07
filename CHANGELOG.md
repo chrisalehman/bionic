@@ -28,9 +28,10 @@ are no longer proved together, and the bisect the design relied on to name the r
 a checkpoint run or at a wave's first regression run. The close command starts 1,021 programs against its ceiling of
 1,011. The new landing line governed none of this run's own landings: the run was driven by the installed 2.7.0, so the
 line is proved by its suites and the walk. Every suite last ran at once at `a295dfea9`, 83 of 85 green; the released
-head is proved by that run and the own suites of the four rows after it, which changed only tests and the speed tool.
-After the plan's approval the person answered ten rounds, against five. The tests grew past the size the plan was
-approved for, and the person raised their limit (D44).
+head is proved by that run and the own suites of the four rows after it, which changed only tests and the speed tool;
+the two suites that rest on the speed tool's builder were run again on the release's own tree, green. After the plan's
+approval the person answered ten rounds, against five. The tests grew past the size the plan was approved for, and the
+person raised their limit (D44).
 
 **The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
 `60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
@@ -120,9 +121,11 @@ approved for, and the person raised their limit (D44).
   the released head `e435bc5df`. The proof of that head is the run at `a295dfea9` together with the landing greens of
   the four rows after it, T88, T89, T90 and T91, each on its own suites; the tool reads those as proof of the head and
   refuses a second run. Those four rows changed only tests and the speed tool; nothing under payload/ or hooks/ changed
-  after `a295dfea9` (`git diff --stat a295dfea9 e435bc5df`). The 83 suites green at `a295dfea9` were not run again, and
-  hook-timeout, which builds its copy through the builder T89 changed, was not run again as a suite (T72.md, the
-  `unrun:` line).
+  after `a295dfea9` (`git diff --stat a295dfea9 e435bc5df`). Of the 83 suites green at `a295dfea9`, two were run again:
+  speed and hook-timeout, which rest on the speed tool's builder that T89 and T90 changed, ran once each on the release's
+  own tree, `51c0249cc` (`e435bc5df` with the version and this entry), and each read `Gating: 1 passed, 0 failed`, exit
+  0 (T78.md). Besides those two, only this row's own suites, doctor, detect and plan-page, ran on that tree; the rest
+  of the 83 were not run again (T72.md, the `unrun:` line).
 - **The landings.** This run's 70 landings went through 2.7.0's batched line, so their median of 9.1 minutes from ready
   to landed says nothing of the new line (T73.md §8). Mid-run the median read 19 minutes over 15 landings; the person
   kept the 15-minute target and ruled the miss recorded with its cause (D41): rows waited behind one batched line, and
