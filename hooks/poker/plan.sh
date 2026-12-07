@@ -1356,8 +1356,8 @@ $BRF_PINNED"; fi
 
     BRF_SHAPE=""
     if poker_brief_walk_record "$BRF_ART" "$BRF_FILES"; then
-      bionic_need proof.sh proof_verdicts && BRF_SHAPE="$PROOF_RECORD_SHAPE" \
-        || { die "REFUSED — the shape of a walk's record cannot be read, so the brief of $BRF_ID cannot name it. Nothing was written."; exit 2; }
+      if bionic_need proof.sh proof_verdicts; then BRF_SHAPE="$PROOF_RECORD_SHAPE"
+      else BRF_SHAPE="<ORCHESTRATOR: proof.sh did not load; write the record's shape>"; fi
     fi
 
     # The scaffold, in the shipped order; a label with no source on this row is not written.

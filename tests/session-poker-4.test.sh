@@ -467,7 +467,7 @@ expect_contains "WK-12b …named in the refusal" "head: 012345678901234567890123
 wk_rec walk-words 'verdict: CONFIRMED — shown' - '| AC-1.1 | shown | the card printed whole |' '| AC-1.2 | CONFIRMED | again |' '| AC-1.3 | CONFIRMED | again |'
 WK_SUM2="$(cksum < "$PWK")"; wk_add walk-words
 expect_eq "WK-WORDS a row whose verdict reads shown is refused (exit 1), the plan byte for byte as it was" "1|$WK_SUM2" "$RC|$(cksum < "$PWK")"
-expect_contains "WK-WORDS-a …naming the row, the word and the four words" "AC-1.1 the verdict shown, which is none of" "$OUT"
+expect_contains "WK-WORDS-a …naming the row, the word and the four words" "AC-1.1 the verdict shown, which is no verdict word" "$OUT"
 for w in CONFIRMED REFUTED UNVERIFIABLE WAIVED; do expect_contains "WK-WORDS-a$w …$w among them" "$w" "$OUT"; done
 wk_rec walk-case 'verdict: confirmed — all three' "head: $WK_A" '| AC-1.1 | confirmed | again |' '| AC-1.2 | Confirmed | again |' '| AC-1.3 | waived | set aside |'
 wk_add walk-case

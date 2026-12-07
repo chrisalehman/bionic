@@ -191,7 +191,7 @@ proof_verdicts() {
     E$'\t'notable*) m="the evidence record $1 carries no row-verdict table" ;;
     E$'\t'empty$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} an empty cell in its row-verdict table" ;;
     E$'\t'twice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} twice in its row-verdict table" ;;
-    E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is none of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED" ;;
+    E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is no verdict word" ;;
     E$'\t'norows*) m="the evidence record $1 has a verdict table with no row" ;;
     E$'\t'nowave*) m="the evidence record $1 carries no verdict: line" ;;
     E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one" ;;
