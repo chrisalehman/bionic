@@ -1102,13 +1102,14 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   # Steps 8 to 10 per row, in line order, under its ready's session.
   while IFS=$'\t' read -r -u 3 r _ com _ _ _ _ _ _ _ _ br _; do
     case " $rows " in *" $r "*) ;; *) continue ;; esac
+    over="${_LINE_CHECK_BAR:-}"
     if [ -n "${_LINE_BATCH:-}" ]; then
       IFS=$'\t' read -r LINE_SID over <<< "$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$r" '$1 == r { print $7 "\t" $10 }')"
       [ "$LINE_SID" != - ] || LINE_SID=""
-      for over in ${over//,/ }; do
-        case "$over" in [0-9]*/[0-9]*) worktree_overrun_event "$root" "$plan" bar "${over%/*}" "${over#*/}" "$r" ;; esac
-      done
     fi
+    for over in ${over//,/ }; do
+      case "$over" in [0-9]*/[0-9]*) worktree_overrun_event "$root" "$plan" bar "${over%/*}" "${over#*/}" "$r" ;; esac
+    done
     line_published_event "$plan" "row=${r}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" "why=${LINE_WHY}" \
       ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
       ${LINE_BATCH_ID:+"batch=${LINE_BATCH_ID}" "tree=$(git -C "$root" rev-parse -q --verify "${cand}^{tree}")"} >/dev/null
@@ -2071,7 +2072,7 @@ _line_check_carry() {
     com=""; IFS=$'\t' read -r _ _ com car cand cbase _ out sui br t _ <<< "$(_line_check_entry "$rec" "$row")"
     if [ -z "$com" ]; then _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $?; fi
     [ -z "$t" ] || tr="$t"; _LINE_CHECK_COM="$com"
-    IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN _ <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
+    IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN _LINE_CHECK_BAR <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
     [ "$LINE_SID" != - ] || LINE_SID=""
     if [ "$cand" = - ] || [ "$(git -C "$root" rev-parse --verify -q "${cand}^2" 2>/dev/null)" != "$com" ] \
         || { [ -n "$onhead" ] && [ "$cbase" != "$head" ]; }; then
