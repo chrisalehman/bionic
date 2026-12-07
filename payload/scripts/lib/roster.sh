@@ -89,8 +89,8 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   local files="" suites_allowed="" suites_source="" re_executes="" amended="" extended=""
   local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" lands_on="" reason=""
   local landed="" landed_at="" has_landed=0 has_landed_at=0
-  local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at=""
-  local has_run_pid=0 has_run_log=0 has_run_head=0 has_run_cmd=0 has_run_started_at=0 has_run_rc=0 has_run_ended_at=0
+  local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at="" run_for=""
+  local has_run_pid=0 has_run_log=0 has_run_head=0 has_run_cmd=0 has_run_started_at=0 has_run_rc=0 has_run_ended_at=0 has_run_for=0
   local has_teammate_id=0 has_adopted_from=0 has_amended=0 has_extended=0
   local has_reason=0
   local has_held=0 has_done=0 has_questions=0 has_lands_red=0 has_red_evidence=0 has_pushed=0
@@ -154,6 +154,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
       run_started_at) run_started_at="$val"; has_run_started_at=1 ;;
       run_rc)         run_rc="$val";         has_run_rc=1 ;;
       run_ended_at)   run_ended_at="$val";   has_run_ended_at=1 ;;
+      for)            run_for="$val";        has_run_for=1 ;;
       files)          files="$val";          has_files=1 ;;
       suites_allowed) suites_allowed="$val"; has_suites_allowed=1 ;;
       suites_source)  suites_source="$val";  has_suites_source=1 ;;
@@ -195,6 +196,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   if [ "$has_run_started_at" -eq 1 ]; then out="$out|run_started_at=$run_started_at"; fi
   if [ "$has_run_rc" -eq 1 ]; then         out="$out|run_rc=$run_rc"; fi
   if [ "$has_run_ended_at" -eq 1 ]; then   out="$out|run_ended_at=$run_ended_at"; fi
+  if [ "$has_run_for" -eq 1 ]; then        out="$out|for=$run_for"; fi
   if [ "$has_landed" -eq 1 ]; then out="$out|landed=$landed"; fi
   if [ "$has_landed_at" -eq 1 ]; then out="$out|landed_at=$landed_at"; fi
   printf '%s\n' "$out"
