@@ -2952,9 +2952,10 @@ _line_holds() {  # <root> <commit> <suite> -> 0 when <commit> is a commit holdin
 }
 # The runner, in its own `bash -c`: ask, run, sample the gate while the suite runs (a locked read raises the peak),
 # end the request with the suite's code; stop the suite if the carrier is gone. It asks in this shell, since gate_end
-# reads this shell's `times`.
+# reads this shell's `times`, and from the landing tree, so no publish reads it as a run in the branch's checkout.
 _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<landing key>] [<record>]
   local id="" rc p c s
+  cd "$2" 2>/dev/null || :
   BIONIC_GATE_LANDING="${6:-}" BIONIC_GATE_RECORD="${7:-}" gate_ask_here line-id landing "$(_line_gate_key "$1")"; rc=$?
   id="$GATE_ASK_ID"
   [ "$rc" -eq 0 ] || { printf 'gate=%s\n' "$rc" > "$4"; return 0; }
