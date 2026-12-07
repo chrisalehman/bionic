@@ -212,7 +212,6 @@ present_answer() {
 }
 present_rounds() {
   [ "${1:-}" != - ] || { _present_rounds -; return; }
-  present_read '$1 == "ask" { r = line_kv("round"); a = line_kv("answer") == "" ? "" : "|answer=" line_kv("answer") "|answered=" line_kv("answered") "|event=" line_kv("event")
-      if (line_kv("state") == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s|round=%s%s\n", line_kv("key"), line_kv("sent"), line_kv("opened"), line_kv("title"), line_kv("prompt"), r, a
-      else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s|round=%s%s\n", line_kv("key"), line_kv("by"), line_kv("closed"), line_kv("opened"), line_kv("sent"), r, a }'
+  present_read "$_READER_ASK_AWK"'$1 == "ask" { ask_line(line_kv("key"), line_kv("round"), line_kv("state"), line_kv("sent"), line_kv("opened"), line_kv("title"),
+    line_kv("prompt"), line_kv("by"), line_kv("closed"), line_kv("answer"), line_kv("answered"), line_kv("event")) }'
 }
