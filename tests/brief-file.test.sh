@@ -5,6 +5,7 @@
 #            a row's section is its judgment, and a row with none is marked absent in words; every verb the
 #            file names is listed; a section naming no verb, or typing a contract label, is refused with
 #            nothing written; a brief this verb did not render is never rewritten.
+#   §RULINGS the brief of a review that reads structure carries every ruling of the run; no other review's does.
 #   §BAR     no suite leaves Lands-on for the landing bar, edited or not; a command over it leaves, stays in Suites and is named.
 #   §LANDS-ONE a review-born row is born naming the suites its brief lands on: one reader of a row's suites serves the
 #            brief and the birth line, over a table that carries no lands-on column.
