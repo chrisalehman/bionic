@@ -441,21 +441,13 @@ cmd_ready() {
       "$(cd "${self%/*}/../hooks" 2>/dev/null && pwd -P)/session-poker.sh"
   exit 0
 }
-line_libs() {  # the libraries ready and drain run on, beside this script, or a refusal
+line_libs() {  # the libraries ready and check run on, beside this script, or a refusal
   local lib
   for lib in "$LIB_WORKTREE" "${LIB_WORKTREE%/*}/session.sh" "${LIB_WORKTREE%/*}/line.sh"; do
     [ -f "$lib" ] || { contract "REFUSED reason=library-missing path=${lib}"; exit 2; }
     # shellcheck source=/dev/null
     . "$lib" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${lib}"; exit 2; }
   done
-}
-cmd_drain() {  # <plan>
-  local self
-  [ -n "${1:-}" ] || { contract "REFUSED reason=usage — spawn-worktree.sh drain <plan>"; exit 2; }
-  line_libs
-  self="$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)/$(basename "$0")"
-  WORKTREE_CONTRACT_PROG="$PROG" line_drain "$1" "bash $(_wt_shquote "$self") drain $(_wt_shquote "$1")"
-  exit $?
 }
 cmd_check() {
   local self
@@ -472,7 +464,6 @@ case "${1:-}" in
   mark)   shift; cmd_mark "$@" ;;
   land)   shift; cmd_land "$@" ;;
   ready)  shift; cmd_ready "$@" ;;
-  drain)  shift; cmd_drain "$@" ;;
   check)  shift; cmd_check "$@" ;;
   -h|--help|help) usage; exit 0 ;;
   "") usage >&2; _wt_refuse usage ;;
