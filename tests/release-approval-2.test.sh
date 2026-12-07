@@ -562,6 +562,7 @@ expect_eq "LE-2 a run with no late end: the card renders and prints no late-end 
 
 section "§RULINGS: the card counts the run's own rulings and names each fence with what it leaves"
 # fails-when: rr_facts emits no fact for a ruling, or counts a ruling's stamp as one.
+IN_W="the run keeps moving while the person is away, staging around each item only the person can settle,"
 RU_EVS="$FC_GOOD
 run/v1|ev=ruling|id=r1|row=T1|writer=w1|recorded=1|cause=a cause|belongs=lib|kind=removes|text=fix it|at=2026-10-12T10:30:00Z
 run/v1|ev=ruling|id=r1|row=T1|writer=w1|shown=2|by=ack|at=2026-10-12T10:31:00Z
@@ -569,20 +570,19 @@ run/v1|ev=ruling|writer=-|d=D2|cause=a cause|belongs=lib|kind=fences|leaves=the 
 run/v1|ev=instruct|act=given|id=I1|said=keep the run moving|at=2026-10-12T10:33:00Z
 run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10:34:00Z
 run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
-run/v1|ev=instruct|act=given|id=I3|said=the run keeps moving while the person is away, staging around each item only the person can settle, and it reports once at the end|at=2026-10-12T10:35:30Z
+run/v1|ev=instruct|act=given|id=I3|said=$IN_W and it reports once at the end|at=2026-10-12T10:35:30Z
 run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
 fc_plan "$RU_EVS"; fc_page --preview; RU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 ru_n() { printf '%s\n' "$FC_OUT" | /usr/bin/grep -c -- "$1"; }
 expect_eq "RU-0 precondition: the card renders (exit 0) and draws its Tests block" "0|yes" "$FC_RC|$(fc_has "$RU_OUT" 'whole suite: ')"
-expect_eq "RU-1 two rulings, one a fence, beside a stamp: one line counts 2 rulings and 1 fence, the fence named with what it leaves" \
+expect_eq "RU-1 two rulings, one a fence, and a stamp: one line counts 2 rulings and 1 fence, the fence named with what it leaves" \
   "1|1" "$(ru_n "2 rulings of the run's own, 1 fence$")|$(ru_n 'fence D2: leaves the old reader in place')"
 
 section "§INSTRUCTIONS: the card names each standing instruction with no home, and none that has one"
 # fails-when: rr_facts reads no instruction lines, or names a disposed one.
 expect_eq "IN-1 I1 given and not disposed, I2 disposed: one line names I1 and its words, none names I2" "1|0" \
   "$(ru_n 'standing instruction I1 has no home: "keep the run moving"')|$(ru_n 'instruction I2')"
-expect_eq "IN-2 words past about 100 characters are cut at a word and end in an ellipsis, the id whole" "yes" \
-  "$(fc_has "$RU_OUT" 'standing instruction I3 has no home: "the run keeps moving while the person is away, staging around each item only the person can settle,…"')"
+expect_eq "IN-2 words past about 100 characters are cut at a word, ending in an ellipsis" "yes" "$(fc_has "$RU_OUT" "instruction I3 has no home: \"${IN_W}…\"")"
 
 section "§RAISES: the card lists each raise of the cap with its row and the cap before and after"
 # fails-when: a raise line of the run's log is absent from the card.
