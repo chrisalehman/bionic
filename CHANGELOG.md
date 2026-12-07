@@ -298,6 +298,30 @@ writes its one answer (T65, T66). The 2.7.0 decision records, design and require
 commit wall that refused them seven times at the last close was out of time on wave 57's log, not refusing on a rule
 (T64).
 
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- An agent that stops without its stop being recorded, and whose brief states no time the tool can read, can sit unnoticed with nothing reminding you of it.
+- When tests break after several changes land side by side, the tool does not say which change broke them: the first full test run of a release has nothing to compare against.
+- Once fixes land after the full test run, that run's task cannot be closed by the tool, and nothing lets you run it again for the new state.
+- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
+- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
+- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
+- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
+- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
+- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
+- An agent that stops without its stop being recorded, and whose brief states no time the tool can read, can sit unnoticed with nothing reminding you of it.
+- When tests break after several changes land side by side, the tool does not say which change broke them: the first full test run of a release has nothing to compare against.
+- Once fixes land after the full test run, that run's task cannot be closed by the tool, and nothing lets you run it again for the new state.
+- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
+- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
+- A change that breaks a test suite can land as an old known failure, when that suite prints another suite's result line before it breaks and already had a failing test.
+- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
+- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
+- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
+- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
+
 ### The landing numbers
 
 `landing-report --rows` at e435bc5df6a099388536cdbd8d337801ca9edd98 on 2026-12-07T21:32:49Z:
