@@ -328,7 +328,7 @@ expect_eq "WA.3 load 6.0, nothing admitted ($(wa_seq 6.0 1) > 7.36): the oldest 
 fresh width-ask-two
 share92w
 world_machine 8 8192 30 2.0
-BIONIC_GATE_LANDING=LA HOLD=1 ask_bg la1 landing a.test.sh 0; wait_for 20 has la1.rc
+PLANT_CPU="0:$(pr 5)" BIONIC_GATE_LANDING=LA HOLD=1 ask_bg la1 landing a.test.sh 0; wait_for 20 has la1.rc
 la1_id="$(id_of la1)"
 expect_eq "WA.4 precondition: landing LA's run is admitted, tagged landing=LA, promised PROMISE (rc|landing|cores)" \
   "0|LA|$PROMISE" "$(rc_of la1)|$(field "$la1_id" landing)|$(field "$la1_id" promise | cut -d: -f2)"
@@ -341,7 +341,7 @@ expect_eq "WA.7 precondition: a run of LB is admitted beside LA's, asked later (
 expect_eq "WA.8 both active: LA is answered by the rule over both runs (1)" "1|0" "$(wask LA)"
 expect_eq "WA.9 …and LB, asked later, is answered the same (1)" "1|0" "$(wask LB)"
 release la1
-expect_eq "WA.10 once LA has finished, LB is answered by the room (2), and LA with nothing open is answered it too" "2|0 2|0" "$(wask LB) $(wask LA)"
+expect_eq "WA.10 once LA has finished, its run kept at the suite cost, LB is answered by the room (2), and LA with nothing open is answered it too" "2|0 2|0" "$(wask LB) $(wask LA)"
 reap
 fresh width-held
 share92w
@@ -366,7 +366,7 @@ fresh width-ask-mut
 share92w
 world_machine 8 8192 30 2.0
 wask_fresh() { bash -c '. "$1" 2>/dev/null; o="$(gate_width_ask LA 2>/dev/null)"; printf "%s|%s" "$o" "$?"' _ "$1"; }
-expect_eq "WA.16 the mutant whose resources.sh says one core a suite runs and promises 1.00, as planted (positive)" "1.00" \
+expect_eq "WA.16 the mutant whose resources.sh says one core a suite runs and promises 1, as planted (positive)" "1" \
   "$(bash -c '. "$1" 2>/dev/null; _gate_store && _gate_promise k 2>/dev/null | cut -d: -f2' _ "$MWA")"
 expect_eq "WA.17 …and answers 5 at load 2.0, not 3: the answer reads resources.sh's cost" "5|0" "$(wask_fresh "$MWA")"
 expect_eq "WA.17b the same fresh shell on the shipped gate answers 3 (the control)" "3|0" "$(wask_fresh "$GATE")"
@@ -1008,8 +1008,8 @@ lc_run() {  # <name> <key> — measured 1.5 cores over a minute, admitted at loa
   BUSY_FILE="$D/busy" PLANT_CPU=0:90 HOLD=1 ask_bg "$1" work "$2" 0; wait_for 20 has "$1.rc"; world_tick 60; printf '5.0\n' > "$D/busy"
 }
 fresh lc; lc_run l1 lk; release l1
-expect_eq "LC1 a run of 1.5 cores, admitted idle at load 2.0, ends a minute on at 5.0: the store keeps the idle load, the ratio (5.0 - 2.0) / 1.5 and the cores (idle load|ratios|cores)" \
-  "2.0|2|1.5" "$(sed -n 2p "$BIONIC_GATE_DIR/idle")|$(cat "$BIONIC_GATE_DIR/factor" 2>/dev/null)|$(tail -n 1 "$(costf lk)" | cut -d: -f4)"
+expect_eq "LC1 a run of 1.5 cores, admitted idle at load 2.0, ends a minute on at 5.0: the store keeps the ratio (5.0 - 2.0) / 1.5, the cores, and 5.0 as the load with nothing admitted (ratios|cores|idle load)" \
+  "2|1.5|5.0" "$(cat "$BIONIC_GATE_DIR/factor" 2>/dev/null)|$(tail -n 1 "$(costf lk)" | cut -d: -f4)|$(sed -n 2p "$BIONIC_GATE_DIR/idle")"
 world_machine 8 8192 30 5.4
 expect_eq "LC2 its key is next promised 1.5 at the factor 2, so 3, with a room of 1 free (promise)" "0:3:60" "$(lcp lk)"
 expect_eq "LC2b …so at load 5.4 it waits, and at 3.4 it is admitted on that 3 (rc rc|promise)" \
