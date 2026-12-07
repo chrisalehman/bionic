@@ -125,9 +125,9 @@ present_log() {
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
-  [ -n "$_PRESENT_CODE" ] || { IFS= read -r -d '' h < "$_PRESENT_SRC"; [ -n "$h" ] || return 2
+  [ -n "$_PRESENT_CODE" ] || { { h="$(<"$_PRESENT_SRC")"; } 2>/dev/null; [ -n "$h" ] || return 2
     _PRESENT_AWK="$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK"
-    _PRESENT_CODE="$h$READER_IDENTITY"$'\n'"$_PRESENT_AWK"; }
+    _PRESENT_CODE="$h"$'\n'"$READER_IDENTITY"$'\n'"$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK"; }
   h=""
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then

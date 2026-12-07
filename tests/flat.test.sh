@@ -397,7 +397,7 @@ xs() { ( . "$SPT"; sp_cmd stop "$SPS"; c="$SPS/plain"; i="$(sp_input "$c" stop)"
     "$(awk '$2 == "present_at" { a = 1 } $2 == "reader_events" { w++ } END { print a w + 0 }' "$c/xs")"; done; sp_restore "$c" ); }
 expect_regex "X1 a stop under /bin/bash, the tool's bash, /bin/bash reads forward the state the other wrote" '^([^ ]+ 10[|]){3}$' "$(xs)"
 pc() { : > "$CT"; BIONIC_COUNT="$CT" PLANT="${1:-}" pk present_at "$P"; grep -c '^bytes reader_events ' "$CT"; }
-echo '_PRESENT_WRITE_AWK+=" "' > "$PL/prog"; fseal; pk present_at "$P"
+echo '_READER_FACTS_AWK+=" "' > "$PL/prog"; fseal; pk present_at "$P"
 expect_eq "X2 a fold program changed, the kept state is folded whole; unchanged, read" "0 1" "$(pc) $(pc "$PL/prog")"
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 for c in card tick check resume sitrep; do

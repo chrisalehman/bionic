@@ -128,7 +128,7 @@ KO="$(kept_ask outside 'printf "\n%s\n" "f=\"\$(declare -f _present_fold)\"; eva
 expect_eq "KP2 an edit to code outside the fold's own text: the next ask answers as a rebuild under the edit" "1 4 5 5" "$KO"
 # fails-when: a capture of the fold's text that failed becomes a key, and a present is built and served under it.
 KF="$(mk_run "$RG" plans unread.plan.md "step|n=4")"; seal_fixture "$KF"
-kf() { bash -c '. "$1/present.sh" || exit 9; [ -z "$3" ] || declare() { [ "$1" != -f ] && builtin declare "$@"; }
+kf() { bash -c '. "$1/present.sh" || exit 9; [ -z "$3" ] || _PRESENT_SRC="$2.none"
   present_at "$2"; printf "%s:%s" "$?" "$(present_facts | grep -q . && echo facts)"' _ "${LIB%/*}" "$KF" "${1:-}"; }
 expect_eq "KP3 the fold's text unread: the ask fails as a failed fold does, where the same ask read it answers" "0:facts 2:" "$(kf) $(kf 1)"
 
