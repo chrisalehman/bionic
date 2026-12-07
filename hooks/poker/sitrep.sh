@@ -2077,8 +2077,8 @@ sitrep_tick_line() {
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, then the register settled, closing `decide:D<n>`; a double quote is written as a single
   # one. The reply is held to `said_check` after `decisions_asked`, and recorded under the git user name; words found
-  # nowhere are refused, naming the sessions read. `said`: the caller held them so already. `own`, the orchestrator's,
-  # is never held to the user's prompts, and writes its shape's ruling line, no id, so nothing pushes it. 0 ruled,
+  # nowhere are refused, naming the sessions read. `said`: the caller held them so. `own`, the orchestrator's,
+  # is not held to the user's prompts and writes its shape's ruling line, which no push reads. 0 ruled,
   # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, words not the user's,
   # said.sh or the transcript unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
