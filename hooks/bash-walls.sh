@@ -256,8 +256,8 @@ if [ "$_bw_rc" = 0 ]; then
         printf '%s\n' "${BASH_REMATCH[1]}" >> "$_bw_d/admit-$BIONIC_SID.state" 2>/dev/null
       fi ;;
   esac
-  bionic_deadline_passed
 fi
+bionic_deadline_passed "$_bw_rc"
 
 bw_open_asks
 exit $_bw_rc

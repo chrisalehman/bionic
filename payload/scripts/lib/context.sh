@@ -272,8 +272,9 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
   return 0
 }
 
-# A wall's body runs as a group: `wait` returns on a signal, a foreground child does not. Late, it is killed and denied
-# at exit 0, unless it printed a pass.
+# A wall's body runs as a group whose stdout is a pipe only this shell reads, so this shell prints the one answer: the
+# body's, or, late before the body passed it, the deny at exit 0. A trapped signal ends `read`; a foreground child does
+# not. The process substitution makes the group and, sent TERM, kills it.
 _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""
 _bionic_late_count() {
   local d="${CLAUDE_PROJECT_DIR:-$PWD}" line=""
@@ -289,35 +290,34 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the
   _bionic_late_count || :
   [ "${_BIONIC_LATE_N:-0}" -lt 2 ] || more="$more This is the third refusal for time in a row. Run /bionic:doctor, which says whether this machine is slow; to go ahead by hand, declare it: bash ${BIONIC_LIB%/scripts/lib}/hooks/session-poker.sh bypass '<what was done>' --why '<reason>'."
   _bionic_deadline_words "$4" "$5" "$6" "$more"
-  _BIONIC_DEADLINE_REC="$3"; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT="$$"
+  _BIONIC_DEADLINE_REC="$3"; _BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT="$$"; _BIONIC_DEADLINE_RC=1
   exec 76>&1 77>&2
-  trap '_BIONIC_DEADLINE_SIG=1; _BIONIC_DEADLINE_AT=passed' USR2
   trap _bionic_deadline_late ALRM
   trap bionic_deadline_stop EXIT
   BIONIC_DEADLINE_LIVE=1
   _bionic_deadline_sleeper
-  set -m
-  ( set +m; trap - ALRM USR2 EXIT; BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""
-    exec 76>&- 77>&-; "$body" ) &
+  exec 75< <( trap - ALRM EXIT; BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; exec 76>&- 77>&-; b="" k=""
+    trap 'k=1; [ -z "$b" ] || kill -KILL -"$b"; exit 0' TERM
+    set -m; ( set +m; trap - TERM; "$body" ) & b=$!; set +m
+    [ -z "$k" ] || kill -KILL -"$b"
+    wait "$b"; printf '\037%s\n' "$?" )
   _BIONIC_DEADLINE_BODY=$!
-  set +m
-  # A signal ends wait early.
-  while :; do
-    _BIONIC_DEADLINE_SIG=0
-    wait "$_BIONIC_DEADLINE_BODY"; rc=$?
-    [ "$rc" -gt 128 ] && [ "$_BIONIC_DEADLINE_SIG" = 1 ] || break
-  done
+  # The answer is what precedes the first \037: the body's pass, else the group's end, each followed by its exit.
+  IFS= read -r -d $'\037' _BIONIC_DEADLINE_ANS <&75 && read -r _BIONIC_DEADLINE_RC <&75
+  _BIONIC_DEADLINE_AT=passed
+  IFS= read -r -d '' rc <&75
   bionic_deadline_stop
+  exec 75<&-
+  printf '%s' "$_BIONIC_DEADLINE_ANS"
   [ ! -s "$_BIONIC_LATE_F" ] || : > "$_BIONIC_LATE_F"
-  return "$rc"
+  return "$_BIONIC_DEADLINE_RC"
 }
-bionic_deadline_passed() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || kill -USR2 "$_BIONIC_DEADLINE_PARENT" 2>/dev/null || :; }
+bionic_deadline_passed() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || printf '\037%s\n' "$1"; }
 _bionic_deadline_late() {
   [ "$BIONIC_DEADLINE_LIVE" = 1 ] || return 0
   BIONIC_DEADLINE_LIVE=0
-  # KILL: bash 5 outlives a TERM.
-  kill -KILL -"$_BIONIC_DEADLINE_BODY" 2>/dev/null
-  [ "$_BIONIC_DEADLINE_AT" != passed ] || exit 0
+  kill -TERM "$_BIONIC_DEADLINE_BODY" 2>/dev/null
+  if [ "$_BIONIC_DEADLINE_AT" = passed ]; then printf '%s' "$_BIONIC_DEADLINE_ANS" >&76; exit "$_BIONIC_DEADLINE_RC"; fi
   printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
   printf '%s\n' "$_BIONIC_DEADLINE_ERR" >&77
   if [ -n "$_BIONIC_DEADLINE_REC" ]; then

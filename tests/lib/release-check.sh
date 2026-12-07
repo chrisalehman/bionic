@@ -272,12 +272,14 @@ ceiling() {
 }
 # field_of <n> <words...> -> the nth word, 0 when there is none.
 field_of() { shift "$1" 2>/dev/null || set --; echo "${1:-0}"; }
+# unheld <the count> <what is counted> -> the line every check prints when no release is named, and 0: none holds.
+unheld() { echo "$1 — no release named, so the $2 are not held"; }
 # kind_check <label> <field> <name> <growth> -> one kind of check 5: field <field> of the count against the ceiling
 # <name> holds it to, raised by the growth the approved plan states for it when that is above 0.
 kind_check() {
   local lab="$1" f="$2" nm="$3" g="$4" t bt="" said="" c
   t="$(field_of "$f" $head_n)"
-  if [ -z "$rel" ]; then echo "$lab $t — no release named, so the $nm are not held"; return 0; fi
+  [ -n "$rel" ] || { unheld "$lab $t" "$nm"; return; }
   [ -n "$rel_n" ] || { echo "release-check: refused — $lab cannot count the release at $rel"; return 2; }
   ceiling "$nm" "$(field_of "$f" $rel_n)" || return
   [ "$g" -gt 0 ] || g=0
@@ -313,6 +315,7 @@ starts_check() {
   local ceil=payload/scripts/lib/ceilings.sh f h="" n=0 r=0 bad=0 w cmd c t txt=""
   tbl() { git show "$1:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p'; }
   f="$(tbl "$head")"; [ -n "$f" ] || { echo "starts: $head holds no table in $ceil"; return 0; }
+  [ -n "$rel" ] || { set -- $f; unheld "starts: $# commands" starts; return; }
   [ -z "$relc" ] || h="$(tbl "$relc")"
   for w in $f; do
     cmd="${w%=*}" c="${w#*=}"
@@ -390,7 +393,7 @@ size_check() {
   local x m rx rm cx xl r bx="" bm="" bad=0 said="" cw=""
   [ "$head_rc" -eq 0 ] || return 0
   set -- $head_n; x="$3" m="$4"
-  if [ -z "$rel" ]; then echo "size: executable $x · comment $m — no release named, so neither is held"; return 0; fi
+  [ -n "$rel" ] || { unheld "size: executable $x · comment $m" sizes; return; }
   [ -n "$rel_n" ] || { echo "release-check: refused — size cannot count the release at $rel"; return 2; }
   set -- $rel_n; rx="$3"
   ceiling comment "$4" || { [ $? -eq 1 ] || return 2; bad=1; }
