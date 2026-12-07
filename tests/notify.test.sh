@@ -627,10 +627,10 @@ RFW="$(fp_repo findings)"
 FW_B="$(git -C "$RFW" rev-parse HEAD)"
 FW_C1="$(fp_commit "$RFW" a.sh one)"
 fp_record "$RFW" adv.md adversarial fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 1' \
-  'finding: 1 S2 on a.sh:1 data lost on a second run' 'shown: 1 bash a.sh; bash a.sh'
+  'finding: 1 S2 on a.sh:1 data lost on a second run' 'shown: 1 bash a.sh; bash a.sh' 'sentence: 1 a second run loses your data'
 fp_record "$RFW" st.md structure fail "${FW_B:0:10}..${FW_C1:0:10}" 'findings: 2' \
-  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' \
-  'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null'
+  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data' \
+  'finding: 2 S1 on b.sh:3 the parser crashes on an empty file' 'shown: 2 bash b.sh < /dev/null' 'sentence: 2 an empty file stops the run'
 fp_plan "$RFW" "${FW_B:0:10}" "$(fp_proved "$FW_C1" adv.md adversarial fail)" "$(fp_proved "$FW_C1" st.md structure fail)"
 ( cd "$RFW" && git add -f .bionic/docs && git commit -qm "the plan and its records" ) >/dev/null 2>&1
 bound_marker "$RFW" "$SID" "$(fp_plan_path "$RFW")" >/dev/null 2>&1
@@ -654,7 +654,7 @@ expect_contains "AK-9c …each closed by the waiver" "|key=$FW_K2|state=closed|b
 # row and the turn end sends nothing for it; once the row lands it waits on the person and is sent.
 RFX="$(fp_repo fix-born)"; FX_B="$(git -C "$RFX" rev-parse HEAD)"; FX_C1="$(fp_commit "$RFX" b.sh one)"
 fp_record "$RFX" st.md structure fail "${FX_B:0:10}..${FX_C1:0:10}" 'findings: 1' \
-  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side'
+  'finding: 1 S2 on b.sh:2 a side path loses data' 'shown: 1 bash b.sh --side' 'sentence: 1 a side path loses your data'
 FP_ROW='| T2 | 4 | build | the structure fix | implementor | — | — | 30 | REQ-1 | b.sh | — | — | pending |' \
   fp_plan "$RFX" "${FX_B:0:10}" "$(fp_proved "$FX_C1" st.md structure fail)" \
   "run/v1|ev=born|row=T2|reason=review S2 on|finding=$FP_REC/st.md#1|at=2026-10-04T12:10:00Z"
