@@ -333,7 +333,7 @@ _proof_release_made() {
 }
 # _proof_read <record> <awk args…> -> the awk over its kept answers
 _proof_read() {
-  local r="$1"; shift
+  local r="$1" IFS=$' \t\n'; shift
   if line_lines_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
