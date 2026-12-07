@@ -1994,7 +1994,7 @@ sitrep_tick_line() {
     return 1
   }
   # THE PUT: one round, by orchestrator, with its title, the rows it holds (a sealed plan cannot gain an approval
-  # read, so the put names them), its wait line and grant, then an ask on the register; prints round and wait.
+  # read, so the put names them), its wait line and grant, then an ask on the register; prints both.
   # REFUSED (1), nothing written: no D<n>, a title not one line, a row the plan lacks, a bad grant.
   decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>] [<grant>]
     local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" g="${6:-}" wait r ids=" " h rows live none="" cmd
@@ -2012,7 +2012,7 @@ sitrep_tick_line() {
     case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; esac
     [ -z "$g" ] || case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac
     if [ -n "$g" ] && [ -z "$h" ]; then
-      die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, with no | or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
+      die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, no | or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
       exit 1
     fi
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
