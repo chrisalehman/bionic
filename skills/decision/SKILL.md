@@ -14,7 +14,7 @@ Typed as `/bionic:decision` with no argument, it puts what was last under discus
 
 ## Whose call it is
 
-A call is the person's when it is hard to undo, changes what the release contains, leaves this machine, or spends money. Every other call is the orchestrator's: make it and say what you chose in one line.
+A call is the person's when it is hard to undo, changes what the release contains, leaves this machine, or spends money. Every other call is the orchestrator's: make it and say what you chose in one line. Which of the orchestrator's own calls is right is decided by **The clean design first** on the `canonical-sdlc` skill's page.
 
 - A push, a tag, a merge, a rewrite of history, a change to the git identity and a change under the person's home config leave this machine or are hard to undo, so they are the person's. The release approval covers the push, the pull request and the tag of that release.
 - A waiver the tool opens is the orchestrator's to close by work. It becomes the person's only when it is put to them.
@@ -82,7 +82,7 @@ Before any label, reframe the Goal and Options at a conceptual level, in plain l
 - Frame the decision as concepts, not mechanisms: its Goal and Options carry no file, function, row, task or version identifiers.
 - The goal says what and why: what is being decided, and why it matters now, stated as that contrast. The Goal runs as long as clarity needs and no longer: one sentence when one carries it; when the options make no sense until the problem is stated, a short plain paragraph after the Goal explains the problem before any option.
 - Each option is named as an idea and says what it means for the user.
-- Before any option, ask whether the thing should exist at all, and derive the design from its purpose. That design is option 1 and the default recommendation: the most architecturally elegant choice, reasoned from first principles, naming the principle that decides it.
+- Before any option, apply the test of **The clean design first** on the `canonical-sdlc` skill's page, and derive the design from its purpose. That design is option 1 and the default recommendation, naming the principle that decides it.
 - An option that patches the existing design is labelled a fallback and says what it leaves in place.
 - A decision whose options are all patches says so in its first sentence.
 - Significance names the rule the choice sets for later work.
