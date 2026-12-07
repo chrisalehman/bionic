@@ -659,24 +659,27 @@ ex_add T11 lib/e11.sh 'review S1 off'
 expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands (exit 0): S1 is inside the policy at either reach" "0" "$RC"
 expect_contains "EX-7b …exempt" " · exempt under fix-policy: S1,S2-on" "$(ex_born_line)"
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
-xr_raises() { xr_log | /usr/bin/grep '|ev=cap-raise|' | sed 's/|at=.*$//' || :; }
+xr_raises() { xr_log | /usr/bin/grep '|ev=raise|' | sed 's/|at=.*$//' || :; }
 xr_asks() { xr_log | /usr/bin/grep -c '|ev=ask|' || :; }
 xr_own() { TA_PASTE=1 ta_add "$REX" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 lib/e6.sh --born own; }
 xr_set() { awk -v v="$1" '/^fix-cap-raiser: / { next } { print } /^fix-cap: / && v != "" { print "fix-cap-raiser: " v }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"; }
-xr_card() { bash "${BIONIC_HOOKS_DIR}/../payload/scripts/card.sh" step0 "$PEX" 2>&1 | /usr/bin/grep 'fix-cap-raiser' || :; }
+xr_card() {
+  awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal\n\nA fixture goal.\n"; g = 1 } { print }' "$PEX" > "${PEX%.plan.md}.card.plan.md"
+  bash "${BIONIC_HOOKS_DIR}/../payload/scripts/card.sh" step0 "${PEX%.plan.md}.card.plan.md" 2>&1 | /usr/bin/grep 'fix-cap-raiser' || :
+}
 xr_own T12
-expect_eq "XR-1 with fix-cap-raiser: person, a row born own past the cap is refused as ever (exit 1), no cap-raise written" "1|" "$RC|$(xr_raises)"
+expect_eq "XR-1 with fix-cap-raiser: person, a row born own past the cap is refused as ever (exit 1), no raise written" "1|" "$RC|$(xr_raises)"
 expect_contains "XR-1b …naming the count and the person's raise" "born: own is past fix-cap: 2 of cap 2 rows are counted" "$OUT"
 xr_set ""
 expect_contains "XR-2 the card draws the raiser as the orchestrator when the plan sets none" "orchestrator" "$(xr_card)"
 ex_add T13 lib/p2.sh "$EX_OWN#2"
 expect_eq "XR-3 with no fix-cap-raiser: line, a row born of a review finding past the cap lands (exit 0), the cap raised once, no ask opened" \
-  "0|run/v1|ev=cap-raise|from=2|to=3|row=T13|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
 expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
 xr_own T14
 expect_eq "XR-4 a row born own past the cap lands the same way (exit 0), the cap raised again from where it stood" \
-  "0|run/v1|ev=cap-raise|from=2|to=3|row=T13|by=orchestrator
-run/v1|ev=cap-raise|from=3|to=4|row=T14|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator
+run/v1|ev=raise|from=3|to=4|row=T14|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
 xr_set person
 ex_add T15 lib/p3.sh "$EX_OWN#3"
 expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
