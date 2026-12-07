@@ -87,7 +87,7 @@ _PRESENT_ANSWER_AWK='
   { MF = E ~ /^(ready|verdict|returned|published)$/ && !(E == "published" && lv("kind") ~ /^(record|close)?$/) && !(E == "verdict" && lv("kind") == "regression") \
     && (R == "" || U < 0 || E == "verdict" && (S == "" || lv("result") !~ /^(green|red|none|discarded|absent)$/) || E == "published" && lv("kind") !~ /^(queue|hand|git)$/) }
   MF { ct("count|of=malformed") }
-  E ~ /^(standing|stalled|published)$/ { am("told|" $0) }
+  E ~ /^(standing|stalled)$/ { am("told|" $0) }
   E ~ /^(ready|published|returned)$/ { delete A[X = "ret|row=" R]; if (E == "returned") { am(X); A[X] = X "|" $0 } }
   E == "check" && lv("state") == "waiting" { am(X = "wait|row=" R); A[X] = X "|run/v1|ev=check|state=waiting|row=" R "|on=" lv("on") "|req=" lv("req") }
   E ~ /^(ready|candidate|verdict|returned|published)$/ { delete A["wait|row=" R] }

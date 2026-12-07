@@ -243,10 +243,15 @@ expect_match "H1-1 …where answers kept by a fold collapsing the row made ready
   "*11 _line_fold*|*||*" "$(HO="_line_fold*" hp 'if (!Y)' 'if (!(Y Z))' | paste -sd' ' -)"
 h12() { HO="tick_*" hp "$@" | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
 expect_eq "H1-2 …where a return outliving its ready, a wait its verdict, or a told line a byte off its log's, name the tick's reader" \
-  "tick_untold|tick_untold|tick_published_of,tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'am("told|" $0)' 'am("told|" $0 " ")')"
-sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"; fseal
-td() { pk eval 'present_at "$P" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
+  "tick_untold|tick_untold|tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'am("told|" $0)' 'am("told|" $0 " ")')"
+sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"
+{ fl standing "head=$G|suite=a"; fl published "row=T1|commit=$G|kind=queue"; fl published "row=T2|commit=$H|kind=queue"; } | plan old3; seal_fixture "$D/plans/epic-x/old3.plan.md"
+td() { pk eval 'present_at "$D/plans/epic-x/old3.plan.md" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
 expect_eq "H1-3 a state kept before these answers is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
+tu() { bash -c '. "$1/lib/line.sh" && . "$2" && LT_REC=$3 tick_untold "$4"' _ "${READER%/*}" "$1" "$D/record/old3/run.log" "$2" | grep -c ev=published; }
+grep ev=published "$D/record/old3/run.log" > "$PL/told"; sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
+expect_eq "H1-4 a told file the base wrote, whole published lines, tells no landing twice; without the key it tells both" "0 2 2" \
+  "$(tu "$BIONIC_HOOKS_DIR/poker/tick.sh" "$PL/told") $(tu "$BIONIC_HOOKS_DIR/poker/tick.sh" /dev/null) $(tu "$PL/tk" "$PL/told")"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
@@ -278,7 +283,7 @@ IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
   "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083500,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
 expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 2 301" "$Q4"
-expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 15" "$Q5"
+expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 16" "$Q5"
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
 expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
   "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"

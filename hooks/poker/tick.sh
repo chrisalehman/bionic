@@ -523,17 +523,19 @@ tick_start_acked() {
   done
   return 1
 }
+_TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) }
+  function pk() { return "P" line_kv("row") "|" line_kv("commit") "|" line_kv("kind") "|" line_kv("at") "|" line_kv("numbers") }'
 tick_published_of() {
-  line_answers "$LT_REC" -v r="$1" '$1 == "told" && line_kv("ev") == "published" && line_kv("row") == r { l = $0 } END { if (l != "") print substr(l, 6) }'
+  line_answers "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "landed" && line_kv("row") == r { l = $0 } END { if (l != "") { $0 = l; pub() } }'
 }
 tick_untold() {
-  line_answers "$LT_REC" -v tf="$1" '
-    BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
-    $1 == "told" { l = substr($0, 6); if (!(l in t)) s = s l "\n" }
+  line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
+    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if ($2 == "ev=published") t[pk()] = 1 }; close(tf) } }
+    $1 == "told" { l = substr($0, 6); if (!(l in t)) print l }
+    $1 == "landed" { p = 1; if (!(pk() in t)) pub() }
     $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
-    $1 == "landed" { p = 1 }
-    END { printf "%s%s%s", s, r, w; if (p) print "landed" }' 2>/dev/null
+    END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
 }
 # tick_landed <row> <words> -> said and owed, and its event told by the session's own tick
 tick_landed() {
