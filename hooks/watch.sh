@@ -139,7 +139,8 @@ while :; do
   detect_bounded "$W_LIM" env BIONIC_WATCH_KEYS=1 BIONIC_WATCH_PR="$W_PR" BIONIC_WATCH_LOOK="$W_LOOK" bash "$W_POKER" tick --watch \
     >| "$W_PO" 2>| "$W_PE" &
   W_PASS=$!; wait "$W_PASS"; W_RC=$?; W_PASS=""
-  watch_pass "$W_ROOT" "$W_SID" "$$" "$(date +%s)" "$(( SECONDS - W_T0 ))" "$W_IV" >/dev/null 2>&1
+  W_TOOK=$(( SECONDS - W_T0 ))
+  watch_pass "$W_ROOT" "$W_SID" "$$" "$(date +%s)" "$W_TOOK" "$W_IV" >/dev/null 2>&1
   W_LINE="$(cat "$W_PO")"
   case "$W_RC" in "$WATCH_RC_WAKE"|"$WATCH_RC_REST"|"$WATCH_RC_QUIET") watch_fails "$W_ROOT" "$W_SID" "$$" >/dev/null 2>&1 ;; esac
   case "$W_RC" in
@@ -175,7 +176,8 @@ while :; do
     [ -n "$W_PR" ] && [ -s "$W_PR" ] || w_rest limit
     w_wake "bionic watch: RENEW - the watch has run its day with the pull request open: end this turn; its end starts a new watch"
   fi
-  sleep "$W_IV" &
+  W_REST="$W_IV"; [ "$W_RC" = 124 ] || [ "$W_TOOK" -le "$W_REST" ] || W_REST="$W_TOOK"
+  sleep "$W_REST" &
   W_SLEEP=$!
   wait "$W_SLEEP" 2>/dev/null
   W_SLEEP=""

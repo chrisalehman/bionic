@@ -35,11 +35,20 @@ _PRESENT_ANSWER_AWK='
   function aa(k, f, v,   o) { as(k, f, (o = ag(k, f)) ? o "," v : v) }
   function ae(k, f,   o) { if ((o = ag(k, f)) ~ /-$/) as(k, f, o U) }
   function am(k) { if (!(k in A)) { A[k] = k; P[k] = ++Q; O[Q] = k } }
-  function ac(k, l,   i, F) { for (i = split(l, F, " "); i; i--) as(k, F[i], lv(F[i])) }
+  function ac(k, l, e,   i, F) { for (i = split(l, F, " "); i; i--) if (!e || lv(F[i]) != "") as(k, F[i], lv(F[i])) }
+  function ct(k) { am(k); as(k, "n", ag(k, "n") + 1); as(k, "at", T) }
+  function wl(k) { am(k substr($0, index($0, "|"))) }
+  function sm(o,   k, w, n, i, j, p, s, t, l) { am(k = "sum|of=" E); n = split(ag(k, "w"), w, ","); s = ag(k, "s") + 0
+    for (i = n; i; i--) if (lv("turn") != "" && split(w[i], p, ":") && p[3] == lv("turn")) j = i
+    if (!j) as(k, "n", ag(k, "n") + 1); w[j ? j : ++n] = U * 1e6 + (j ? w[j] % 1e6 : ag(k, "n")) ":" o ":" lv("turn")
+    for (i = 2; i <= n; i++) for (j = i; j > 1 && w[j] + 0 < w[j - 1] + 0; j--) { o = w[j]; w[j] = w[j - 1]; w[j - 1] = o }
+    for (i = 1; i <= n; i++) { split(w[i], p, ":"); j = i < n && p[2] ? int(w[i + 1] / 1e6) - int(p[1] / 1e6) : 0
+      if (n - i < 16) { t += j; l = l (l == "" ? "" : ",") w[i] } else s += j }
+    as(k, "s", s); as(k, "t", s + t); as(k, "last", int(p[1] / 1e6)); as(k, "on", p[2]); as(k, "w", l) }
   /^\035$/ { M = 1; next }
-  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt)$/ ? 2 : $1 ~ /^(seen|verdict|standing)$/ ? 4 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
+  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|verdict|standing)$/ ? 4 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
   { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite")
-    K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first") }
+    K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first"); h = substr($0, length($1 $2) + 2) }
   E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand") }
     ac(K, "stalled bar until sid tree branch debt suites carrier commit name") }
   E == "candidate" && Y { as(K, "cand", C); as(K, "cbase", lv("base")); as(K, "cat", T); ac(K, "stalled") }
@@ -59,6 +68,20 @@ _PRESENT_ANSWER_AWK='
   E == "settled" { for (i = split(lv("findings") "," lv("cells"), F, ","); i; i--) if (F[i] != "") { am(X = "settled|id=" F[i]); ac(X, "at commit row") } }
   E == "admitted" { am(X = "debt|id=" lv("id")); ac(X, "at token suite head branch row") }
   E == "void" && (X = "debt|id=" lv("id")) in A { as(X, "void", 1) }
+  E == "run" { ct("count|of=run") } E == "hand" && lv("what") == "turn-end-unjudged" { ct("count|of=late") }
+  E == "run" && (lv("log") lv("kind") ~ /regression|point/ || lv("answers") lv("point") != "") { wl("run") }
+  E == "proof" && lv("kind") == "inherited" { wl("inherited") }
+  E == "hand" && lv("what") != "turn-end-unjudged" || E ~ /^(waiver|finding|instruct)$/ || E == "approval" && lv("key") ~ /^standing[.]/ \
+    || E == "stop" && lv("state") ~ /^(decline|lift)$/ { wl("act") }
+  E ~ /^(stop|room)$/ { am(X = "last|of=" E); A[X] = X h; if (U >= 0) sm(E == "stop" ? lv("idle") != "" : lv("free") + 0 > 0 && lv("waiting") + 0 > 0) }
+  (V = lv("by")) ~ /^standing[.]/ && !((X = "use|by=" V "|key=" lv("key")) in A) { am(X); ac(X, "at said") }
+  E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
+    am(X = "one|of=" E "|" f "=" lv(f)); if (E ~ /^(dispatch|decision|unborn)$/) { sub("[|]" f "=[^|]*", "", h); A[X] = X h }
+    else for (i = 3; i <= NF; i++) if (ag(X, f = substr($i, 1, index($i, "=") - 1)) == "") as(X, f, substr($i, length(f) + 2)) }
+  E == "ask" { if ((V = lv("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); am(X = "ask|key=" V "|round=" ((V = lv("round")) == "" ? 1 : V))
+    if (ag(X, "state") == "") { as(X, "state", "open"); as(X, "sent", "-") } if (ag(X, "opened") == "" && lv("reply") == "") as(X, "opened", T)
+    ac(X, "sent title prompt", 1); if (lv("answer") != "") { ac(X, "answer event"); as(X, "answered", T) }
+    if ((V = lv("reply")) != "") { as(X, "state", "closed"); as(X, "by", V); as(X, "closed", T) } }
   END { printf pa; for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) print A[X] }'
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_STANDING=""; PRESENT_KEY=""; PRESENT_WHOLE=""
 PRESENT_ANSWERS=""; PRESENT_LOG=""
