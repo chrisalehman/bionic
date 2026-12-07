@@ -1503,10 +1503,10 @@ EOF
     # ---- END a reader started without its checks ----
 
     # ---------- the stand-down: the tick names it, and writes the order ------
-    # MET and on a fresh panel, or queued on the line with its turn ended: named, the order written (`stop-orders.sh
-    # order <name> --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
+    # MET and on a fresh panel, or queued on the line with its turn ended: ordered (`stop-orders.sh order <name>
+    # --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
     TICK_ACKED_NOW="|"
-    # A hold answers a stand-down while its recorded fingerprint is computed again.
+    # A hold answers a stand-down while its recorded fingerprint still matches.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
       local held rest
       held="$(line_field "$1" held)"
