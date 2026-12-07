@@ -528,6 +528,24 @@ expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, 
   "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
 rm -f "$FC_REC/hand-acts.md"
 
+section "§OWN-ROWS: a row added to the plan by hand counts as made on the orchestrator's own call, on the card and the sheet alike, and a review-born one does not"
+# fails-when: the so-far line counts only the rows born own; or the card's line and the sheet's differ; or every added row counts.
+ow_edit() {  # <page> -> the page kept as approved, then T4 to T6 added after it
+  bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$1" || return 1
+  awk '/^\| T3 \|/ { print; for (i = 4; i <= 6; i++) printf "| T%d | 4 | build | added row %d | — | 30 | REQ-1 | lib/x.sh | — |\n", i, i; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+fc_plan "$FC_GOOD
+run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:40:00Z
+run/v1|ev=born|row=T6|reason=review S1 on|finding=$FC_FID|at=2026-10-12T10:41:00Z" "" ow_edit
+fc_page --preview; OW_CARD="$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(run\.so-far: .*\)/\1/p')"
+OW_SHEET="$(cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" sitrep "$PFC" 2>/dev/null | /usr/bin/grep '^run\.so-far: ')"
+expect_eq "OW-0 precondition: the card renders and both readers print a so-far line" "0|yes|yes" "$FC_RC|$(fc_has "$OW_CARD" 'run.so-far: ')|$(fc_has "$OW_SHEET" 'run.so-far: ')"
+expect_eq "OW-1 T4 added by hand with no born event, T5 born own, T6 born of a review: the count is 2 and names T4 and T5, once each" "yes" \
+  "$(fc_has "$OW_CARD" " · 2 rows made on the orchestrator's own call: T4, T5")"
+expect_eq "OW-2 the sheet prints the card's line, with the same two rows" "yes|yes" \
+  "$([ "$OW_SHEET" = "$OW_CARD" ] && echo yes)|$(fc_has "$OW_SHEET" " · 2 rows made on the orchestrator's own call: T4, T5")"
+expect_eq "OW-3 the review-born T6 is not counted on either" "0|0" "$(printf '%s\n' "$OW_CARD" | /usr/bin/grep -c 'T6')|$(printf '%s\n' "$OW_SHEET" | /usr/bin/grep -c 'T6')"
+
 section "§SCREEN: over 70 landings, 200 hand acts in two kinds and 50 criteria all discharged, the card is at most 100 lines"
 # fails-when: the Tests block draws one line per landing again, or the landings line keeps each landing's suite list.
 sc_criteria() {  # <page> -> the page's matrix holding fifty criteria, each discharged by its auditor's proof
