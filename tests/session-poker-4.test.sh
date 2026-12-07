@@ -234,7 +234,7 @@ section "§DUE: the tick starts no whole run; it names a planned run due, and th
 # fails-when: the tick calls a start again (a run line, an object or a whole request appears); the DUE line dropped or
 # printed for a point already proved; --starter tick taken; --detach waiting on the run, writing no object, or starting a
 # second beside a live one; the detached side without proof-add point; the point left unlanded on its proof; a run
-# started for several points matched by its name alone; a green whole run's answers= read by no point.
+# held by its name alone; answers= read by no point.
 ST_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RST="$(make_repo starter)"; ( cd "$RST" && git commit -q --allow-empty -m init )
 ST_CTL="$TMPROOT/starter-ctl"; mkdir -p "$ST_CTL" "$RST/tests"
@@ -342,20 +342,18 @@ du_rows() { DU_ROWS="$(for i in "$@"; do printf '| %s | 4 | test | a run%s | T5 
   awk '{ print } /^\| T11 \| 4 \| test/ { print ENVIRON["DU_ROWS"] }' "$PST.du" > "$PST"; }
 du_due() { forget_digest "$RST"; poke "$RST" tick; st_due | sed -n 's/^poker: DUE \(T[0-9]*\) at .*/\1/p' | paste -sd' ' -; }
 du_rows 'T14: · point' 'T15: · point'
-expect_eq "DUE-14-pre two open points, no run: both are due" "T14 T15" "$(du_due)"
-: > "$ST_CTL/hold"; poke "$RST" regression-run --detach --for T14,T15 --why 'two points, one run'
-DU_LOG="$(printf '%s\n' "$OUT" | sed -n 's/^poker: regression-run started point-T14@[0-9a-f]* (log \(.*\))$/\1/p')"
-expect_true "DUE-14-run …a run started for both is up" st_until 20 eval 'st_objects "point-T14@${DU_C:0:8}" | /usr/bin/grep "|run_pid=" | /usr/bin/grep -q "|for=T14,T15|"'
-expect_eq "DUE-14 AC-21.1 while it runs it holds both: the tick names neither due" "" "$(du_due)"
-rm -f "$ST_CTL/hold"; st_until 60 test -s "$DU_LOG.rc"
-expect_eq "DUE-15 …and once it ends green each point it ran for has its proof at its head" "T14 T15" \
-  "$(s46_proved "$PST" | sed -n "s/^proved: kind=point head=$DU_C .*point=\(T1[45]\)$/\1/p" | sort | paste -sd' ' -)"
+expect_eq "DUE-14-pre two points, no run: both due" "T14 T15" "$(du_due)"
+: > "$ST_CTL/hold"; poke "$RST" regression-run --detach --for T14,T15 --why w
+expect_true "DUE-14-run …one run for both is up" st_until 20 eval 'st_objects "point-T14@${DU_C:0:8}" | /usr/bin/grep "|run_pid=" | /usr/bin/grep -q "|for=T14,T15|"'
+expect_eq "DUE-14 AC-21.1 while it runs, neither is due" "" "$(du_due)"
+rm -f "$ST_CTL/hold"
+expect_true "DUE-15 …ended green, each has its point proof at the head" st_until 60 eval '[ "$(s46_proved "$PST" | grep -c "^proved: kind=point head=$DU_C .*point=T1[45]$")" = 2 ]'
 du_rows 'T13:' 'T16: · point'; : > "$ST_CTL/red"; DU_R="$(s57_commit "$ST_WT" lib/f.sh R)"
-du_whole() { poke "$RST" regression-run --for T16,T13 --why 'a point rides the whole run'; poke "$RST" proof-add regression "record/wave-01-fixture/regression-run-$1.log"; }
+du_whole() { poke "$RST" regression-run --for T16,T13 --why w; poke "$RST" proof-add regression "record/wave-01-fixture/regression-run-$1.log"; }
 du_whole "$DU_R"
-expect_eq "DUE-16 AC-21.3 a red whole run started for a point and the regression row, recorded: the point stays due" "0|T16" "$RC|$(du_due)"
+expect_eq "DUE-16 AC-21.3 a red whole run for a point and the regression row, recorded: the point stays due" "0|T16" "$RC|$(du_due)"
 rm -f "$ST_CTL/red"; DU_G="$(s57_commit "$ST_WT" lib/f.sh G)"; du_whole "$DU_G"
-expect_eq "DUE-17 AC-21.3 the same run green, recorded by proof-add regression alone: the point's proof stands and it is due no more" "0|1|" \
+expect_eq "DUE-17 AC-21.3 …green, by proof-add regression alone: its point proof stands, not due" "0|1|" \
   "$RC|$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$DU_G .*point=T16$")|$(du_due)"
 cp "$PST.du" "$PST"
 POKE_BOUND="$ST_BOUND_WAS"

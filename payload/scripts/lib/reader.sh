@@ -29,7 +29,7 @@ reader_identity() {  # <event type> <field>… -> the fields naming one fact
 }
 reader_identity step n
 reader_identity approval key
-# `ac=`, `scope=` and `point=` keep two criteria, scopes or points proved at one head two facts.
+# `ac=`, `scope=` and `point=` keep two proofs at one head apart.
 reader_identity proof kind head question ac scope point
 reader_identity ask key round
 # `part=` tells a release part from a row's landing at the same commit.

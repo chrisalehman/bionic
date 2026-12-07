@@ -741,7 +741,6 @@ tick_orphan_report() {
   local out rc id nm runs="${TICK_RUNS_FOR:-}"
   TICK_ORPHANS=""
   [ "${OPEN_ROSTER:-1}" = 0 ] && [ -n "${SCHED_PLAN:-}" ] && [ "${POKER_RUN_OPEN:-}" != unreadable ] || return 0
-  # A live run carries the rows it was started for, as a landing carries its row.
   runs=${runs//@/$'\t'}; runs=${runs// /$'\n'}
   out="$(bionic_need patrol.sh patrol_rows_orphan \
     && tick_plan_memoised patrol_rows_orphan "$SCHED_PLAN" "$(landing_carrier_names "$SCHED_PLAN")$runs")"; rc=$?
@@ -1120,8 +1119,7 @@ tick_watch_facts() {  # <file>
     # The line's `standing` and `stalled` events, each told once as a note, then kept in the told file.
     resolve_run "$REPO_REAL" "$SESSION_ID"
 
-    # `poker: RUNNING <name> run=<id> pid=<pid> elapsed=<s>s progress: <line>` per live detached run; hashed.
-    # TICK_RUNS_FOR, ` <row>@<h8> ` per row a live run was started for: its row's `for=`, else the point its name carries.
+    # `poker: RUNNING <name> run=<id> pid=<pid> elapsed=<s>s progress: <line>` per live run, hashed; TICK_RUNS_FOR its rows.
     TICK_RUNS_LINES=""; TICK_RUNS_KEY=""; TICK_RUNS_FOR=" "
     if [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ]; then
       for TR_NAME in $(awk -F'|' "$_LINE_FIELDS_AWK"'/[|]run_log=/ && (n = line_kv("name")) != "" { print n }' "$ROSTER_FILE" | LC_ALL=C sort -u); do
@@ -1732,7 +1730,7 @@ EOF
       while IFS=$'\t' read -r id _ kind; do
         [ -n "$id" ] || continue
         case " $SCHED_READY_ALL " in *" $id "*) ;; *) continue ;; esac
-        # A run in flight (RUNNING above) holds the rows it was started for; a whole run, every row.
+        # A run in flight is a hold.
         case "$TICK_RUNS_KEY" in *"RUNNING regression@$h8 "*) continue ;; esac
         case "${TICK_RUNS_FOR:-}" in *" $id@$h8 "*) continue ;; esac
         if [ "$kind" = point ]; then

@@ -48,7 +48,7 @@
 #   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
 #               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
-#               head, question, criterion, scope and point, so two points proved at one head are two facts.
+#               head, question, criterion, scope and point.
 #   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
@@ -957,11 +957,8 @@ expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion,
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
-W=pts; plan pts <<EOF
-run/v1|ev=proof|kind=point|head=$H|evidence=record/pts/r.log|point=T3|at=2026-11-03T00:00:01Z
-run/v1|ev=proof|kind=point|head=$H|evidence=record/pts/r.log|point=T5|at=2026-11-03T00:00:02Z
-EOF
-expect_eq "ID4 two point proofs at one head are two facts: proof_points prints T3 and T5" "T3 T5" \
+printf 'run/v1|ev=proof|kind=point|head=%s|evidence=r|point=%s|at=2026-11-03T00:00:0%s\n' "$H" T3 1 "$H" T5 2 | plan pts
+expect_eq "ID4 two point proofs at one head are both read" "T3 T5" \
   "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_points "$2"' _ "${RL%/*}" "$D/plans/epic-x/pts.plan.md" | cut -f1 | paste -sd' ' -)"
 
 section "FLAG"

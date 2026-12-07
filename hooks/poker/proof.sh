@@ -1038,7 +1038,6 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
-    # A green run answers each open point its run line's `answers=` names, at its head and on its log: one point proof each.
     PF_ANS=""; [ -n "$PF_OWED" ] || case "$PF_KIND" in regression|point)
       PF_ANS="$(_proof_facts_read "$PV_PLAN" -F'|' -v l=",$PF_REL," "$(proof_fact_awk)"'
         ev() == "run" && index(l, "," line_kv("log") ",") { a = a "," line_kv("answers") } END { print a "," }' 2>/dev/null)" ;; esac
@@ -1768,8 +1767,8 @@ DSP_READINGS
     FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
     while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
     # --detach starts the run and returns once every refusal is asked: a roster object `regression@<h8>` or
-    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner
-    # and no reader counts it live. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
+    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner;
+    # `for=` holds its rows. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
     if [ -n "$FR_DETACH" ]; then
       FR_SID="$(session_id)" || FR_SID=""
       FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
