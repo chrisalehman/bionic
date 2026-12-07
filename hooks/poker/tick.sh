@@ -571,7 +571,7 @@ tick_plan_memoised() {
 # carrier or an open gate request is ACTIVE (`row_live_run`); otherwise the mtimes decide.
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
 #
-# Starts a check, detached, for each open entry whose ready started one and none holds its lock.
+# Starts a check, detached, for each open entry with a check log and no live holder of its lock.
 tick_check_revive() {
   local rec r o c
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_check_ensure || return 0
@@ -749,7 +749,7 @@ tick_runs_out() (
   exit 1
 )
 
-# tick_drainer_out -> rc 0 when a row's check on the bound plan's line has a live holder: a landing is work out.
+# tick_drainer_out -> rc 0 when a row's check on the bound plan's line lives: a landing being proved is work out.
 tick_drainer_out() {
   local rec lk
   [ -n "${SCHED_PLAN:-}" ] && bionic_need line.sh _line_held_live || return 1

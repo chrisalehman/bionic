@@ -1,7 +1,7 @@
 #!/bin/bash
 # spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches a
-# parallel writer makes its tree. `usage` below states each verb; `check <plan> <row>` is a row's check, which ready
-# and the watcher start detached.
+# parallel writer makes its tree. `usage` below states each verb; ready and the watcher start a row's check,
+# `check <plan> <row>`, detached.
 # A create prints one line, only for what it read back (HEAD, branch, the link's target), and on any failure removes
 # what it made. head= and base= are both full SHAs, so a reader sees they are equal without resolving anything; the
 # dispatcher quotes the line into its ledger, and tests/spawn-worktree.test.sh pins it:

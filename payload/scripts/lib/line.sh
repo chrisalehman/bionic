@@ -1304,9 +1304,8 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
 }
 
 # --- the carrier
-# `ready`: the tree is judged once, `ready` appended, and the drainer carries it; only the candidate's own run
-# decides. A candidate may sit on one still proving ahead; when that base is replaced, the run is stopped and the
-# candidate rebuilt.
+# `ready`: the tree is judged once, `ready` appended, and the row's check carries it; only the candidate's own
+# run decides.
 LINE_POLL="${BIONIC_LINE_POLL:-1}"
 case "$LINE_POLL" in ''|.|*.*.*|*[!0-9.]*) LINE_POLL=1 ;; esac   # seconds, whole or decimal
 
@@ -1457,7 +1456,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
   }
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
-  # The check is started after the append; one still live for the row reads the new commit at its next look.
+  # The check starts after the append, so a live one reads the new commit at its next look.
   line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
     "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" ${over:+"bar=${over}"} >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_check_log "$rec" "$row")"
