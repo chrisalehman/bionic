@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (a hook's
-# starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (tests/lib/starts.ceiling).
+# starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (SC_CEILING).
 # The speed copies take minutes and measure the committed head.
 # Usage: bash tests/flat.test.sh
 
@@ -28,12 +28,9 @@ sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of th
   sp_count "$1" "$2" >/dev/null
   awk -v L="${3:-0}" '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load)$/ { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
 }
-SCF="$(dirname "$0")/lib/starts.ceiling"
-sc_ceil() { awk -v k="$2" '$1 == k { print $2; exit }' "$1"; }
-sc_judge() {  # <file> <command> <starts> -> within, or none, nan, over
-  awk -v k="$2" -v n="$3" '$1 == k { f = 1; c = $2 }
-    END { print !f ? "none" : c !~ /^[0-9]+$/ ? "nan" : (n !~ /^[0-9]+$/ || n + 0 > c + 0) ? "over" : "within" }' "$1" 2>/dev/null
-}
+SCT="$(. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" && printf '%s' "$SC_CEILING")"
+sc_ceil() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }'; }
+sc_judge() { local c; c="$(sc_ceil "$1" "$2")"; case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) [[ $3 =~ ^[0-9]+$ ]] && [ "$3" -le "$c" ] && echo within || echo over ;; esac; }  # <table> <command> <starts>
 cleanup() { rm -rf "$SANDBOX" "$SPD" "${D%/docs}"; }
 trap cleanup EXIT
 plan() {
@@ -97,8 +94,8 @@ bt_hook() {
           awk -v b="$3" -v h="$5" 'BEGIN { exit !(h > 0 && b <= h) }' ;;
   esac
 }
-bt_hook stop B1 0 SILENT "$(sc_ceil "$SCF" stop)" 0
-bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCF" wall)" 0
+bt_hook stop B1 0 SILENT "$(sc_ceil "$SCT" stop)" 0
+bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCT" wall)" 0
 # fails-when: the stop hook, dispatch wall, ready or checked advance reads the landing lines (lib/line.sh line_lines) on
 # the long copy, where the answers serve it; a line planted in a copy of each count is read, so the zero is the count's own.
 sp_count "$BT_L" dispatch >/dev/null; sp_count "$BT_L" ready >/dev/null; sp_count "$BT_L" tick >/dev/null
@@ -116,7 +113,7 @@ proof_step_held() {
 PLANT
 done
 expect_true "B0 meta: the plant wraps the long copy's proof_step_held" /bin/bash -c '. "$1/proof.sh" && declare -F _bt_held' _ "$BT_L/plain/proj/payload/scripts/lib"
-bt_hook stop B0 0 SILENT "$(sc_ceil "$SCF" stop)" 0
+bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)" 0
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/proof.sh; done
 
 section "FLAT"
@@ -432,20 +429,21 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 
 section "CEILING"
-expect_eq "C0 the file names the seven timed commands measured here, each once" "card check resume sitrep stop tick wall" \
-  "$(awk '$1 !~ /^#/ && NF { print $1 }' "$SCF" 2>/dev/null | sort | paste -sd' ' -)"
+expect_eq "C0 the table gives each of the seven a number" 7 "$(for c in card check resume sitrep stop tick wall; do sc_ceil "$SCT" $c; done | /usr/bin/grep -cE '^[0-9]+$')"
+expect_eq "C-ONE only ceilings.sh states a ceiling, and starts_check reads it alone" "payload/scripts/lib/ceilings.sh lib/ceilings.sh" \
+  "$(git -C "$BIONIC_SCRIPTS_DIR" grep -lE '^(SC_CEILING=|stop [0-9]+)') $(sed -n '/^starts_check()/,/^}/p' "$BIONIC_SCRIPTS_DIR/tests/lib/release-check.sh" | /usr/bin/grep -o 'lib/ceilings\.sh\|starts\.ceiling' | sort -u)"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
   set -- $c; n="$3"
-  expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCF" "$2")" within "$(sc_judge "$SCF" "$2" "${!n:-x}")"
+  expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCT" "$2")" within "$(sc_judge "$SCT" "$2" "${!n:-x}")"
 done
 # fails-when: C6 reads a copy the tool did not build.
-CN="${BT_START_stop:-}"; case "$CN" in ''|*[!0-9]*) CN=-2 ;; esac; CP="$BT_S/plain/proj/hooks/stop.sh"; printf 'stop %s\n' "$CN" > "$SANDBOX/c6"
+CN="${BT_START_stop:-}"; case "$CN" in ''|*[!0-9]*) CN=-2 ;; esac; CP="$BT_S/plain/proj/hooks/stop.sh"; SC6="stop=$CN"
 awk 'NR == 1 { print; print "/usr/bin/true"; next } 1' "$CP" > "$SANDBOX/stop.sh" && cat "$SANDBOX/stop.sh" > "$CP"
 CS6="$(bt_v starts "$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" stop count 2>&1 | tail -1)")"; read -r CT6 _ <<< "$(sp_count "$BT_S" stop)"
 git -C "$BT_S/plain/proj" checkout -q -- hooks/stop.sh
 expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: the tool's count and the suite's reading both rise by one, past a ceiling held at the unplanted count" \
-  "$((CN + 1)) $((CN + 1)) within over" "${CS6:-none} ${CT6:-none} $(sc_judge "$SANDBOX/c6" stop "$CN") $(sc_judge "$SANDBOX/c6" stop "${CS6:-x}")"
-SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300' 'wall x' > "$SCP"
+  "$((CN + 1)) $((CN + 1)) within over" "${CS6:-none} ${CT6:-none} $(sc_judge "$SC6" stop "$CN") $(sc_judge "$SC6" stop "${CS6:-x}")"
+SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
 

@@ -36,7 +36,7 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
-#  11. a starts.ceiling line above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
+#  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
 #  12. the project's own git config holds no identity.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
@@ -310,18 +310,19 @@ approved_text() {
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
 starts_check() {
-  local f h="" n=0 r=0 bad=0 cmd c t txt=""
-  f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
-  [ -z "$relc" ] || h="$(git show "$relc:tests/lib/starts.ceiling" 2>/dev/null)"
-  while read -r cmd c _; do
-    case "$cmd" in ''|'#'*) continue ;; esac
-    case "$c" in ''|*[!0-9]*) echo "release-check: refused — starts.ceiling gives $cmd no number"; return 2 ;; esac
-    n=$(( n + 1 )) t="$(awk -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }' <<< "$h")"
+  local ceil=payload/scripts/lib/ceilings.sh f h="" n=0 r=0 bad=0 w cmd c t txt=""
+  tbl() { git show "$1:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p'; }
+  f="$(tbl "$head")"; [ -n "$f" ] || { echo "starts: $head holds no table in $ceil"; return 0; }
+  [ -z "$relc" ] || h="$(tbl "$relc")"
+  for w in $f; do
+    cmd="${w%=*}" c="${w#*=}"
+    case "$c" in ''|*[!0-9]*) echo "release-check: refused — $ceil gives $cmd no number"; return 2 ;; esac
+    n=$(( n + 1 )) t="$(tr ' ' '\n' <<< "$h" | awk -F= -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }')"
     [ "$c" -gt "${t:--1}" ] || continue
     r=$(( r + 1 )); [ -n "$txt" ] || txt="$(approved_text)"
     grep -qxF "starts-raise: $cmd $c" <<< "$txt" && continue
-    echo "release-check: tests/lib/starts.ceiling states $cmd $c, the release${rel:+ at ${rel:0:12}} holds ${t:-none}, and the approved plan states no starts-raise: $cmd $c"; bad=1
-  done <<< "$f"
+    echo "release-check: $ceil states $cmd $c, the release${rel:+ at ${rel:0:12}} holds ${t:-none}, and the approved plan states no starts-raise: $cmd $c"; bad=1
+  done
   [ "$bad" -eq 0 ] || return 1
   echo "starts: $n commands, $r raised, each stated"
 }
