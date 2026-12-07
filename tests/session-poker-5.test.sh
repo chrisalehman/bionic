@@ -387,7 +387,7 @@ ql_tick
 expect_eq "QL-5c the same overdue row with a live carrier: QUIET, no row named" "QUIET|" "$(ql_decision)|$(ql_rows)"
 expect_absent "QL-5d …and no overdue detail is printed" "past declared duration" "$OUT"
 
-QL_DLOG="${QL_REC%/*}/line/drain.log"
+QL_DLOG="${QL_REC%/*}/line/T1.check.log"
 ql_queued() {
   bash -c '. "$1/line.sh" && line_event "$2" ready row=T1 "name=$3" "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T1 tree=/x/T1 suites=none debt=none ${4:+"$4"}' \
     _ "$QL_LIB" "$QL_PLAN" "$1" "${2:-}"
@@ -398,13 +398,13 @@ ql_tick
 expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \
   "QUIET|" "$(ql_decision)|$(ql_rows)"
 QL_DP="$(cat "$QL_DLOG.pid" 2>/dev/null)"
-expect_contains "QL-8b …and with no drainer alive the tick started one for the open entry" "DRAIN T1 — no drainer carried the line's open entries; pid ${QL_DP:-none} carries them now" "$OUT"
+expect_contains "QL-8b …and with no check alive the tick started one for the open entry" "CHECK T1 — no check was running for its open entry; pid ${QL_DP:-none} checks it now" "$OUT"
 kill -KILL -- "-$QL_DP"; while kill -0 "$QL_DP" 2>/dev/null; do sleep 0.1; done   # alive, it writes the record below
 ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1
 ql_tick
 expect_eq "QL-8c an entry naming neither its session nor a carrier is no live run: NOTIFY, naming w1" \
   "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
-expect_eq "QL-8d …and the tick starts no drainer for it" "0|" "$(printf '%s\n' "$OUT" | grep -c 'DRAIN T1 ')|$(cat "$QL_DLOG.pid" 2>/dev/null)"
+expect_eq "QL-8d …and the tick starts no check for it" "0|" "$(printf '%s\n' "$OUT" | grep -c 'CHECK T1 ')|$(cat "$QL_DLOG.pid" 2>/dev/null)"
 
 ql_clear
 ql_ask() {
@@ -594,9 +594,9 @@ REX="$(make_repo exempt)"; ( cd "$REX" && git commit -q --allow-empty -m init )
 PEX="$(s34_plan "$REX" 4)"; EX_H="$(git -C "$REX" rev-parse HEAD)"
 EX_OWN="record/wave-01-fixture/rev.md"; EX_CARRIED="record/wave-00-prior/critic.md"
 mkdir -p "$REX/.bionic/docs/record/wave-01-fixture" "$REX/.bionic/docs/record/wave-00-prior"
-printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 3\nfinding: 1 S3 on lib/p1.sh:1 the first promoted defect\nfinding: 2 S3 on lib/p2.sh:1 the second promoted defect\nfinding: 3 S3 on lib/p3.sh:1 the third promoted defect\nshown: 1 cat lib/p1.sh\nshown: 2 cat lib/p2.sh\nshown: 3 cat lib/p3.sh\n' \
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 3\nfinding: 1 S3 on lib/p1.sh:1 the first promoted defect\nfinding: 2 S3 on lib/p2.sh:1 the second promoted defect\nfinding: 3 S3 on lib/p3.sh:1 the third promoted defect\nshown: 1 cat lib/p1.sh\nshown: 2 cat lib/p2.sh\nshown: 3 cat lib/p3.sh\nsentence: 1 the first defect you meet\nsentence: 2 the second defect you meet\nsentence: 3 the third defect you meet\n' \
   "$EX_H" "$EX_H" > "$REX/.bionic/docs/$EX_OWN"
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S2 on lib/c1.sh:1 the carried defect\nshown: 1 cat lib/c1.sh\n' \
+printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S2 on lib/c1.sh:1 the carried defect\nshown: 1 cat lib/c1.sh\nsentence: 1 the carried defect reaches you\n' \
   "$EX_H" "$EX_H" > "$REX/.bionic/docs/$EX_CARRIED"
 awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 2"; print "fix-cap-raiser: person" }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"
 for ex_r in "$EX_OWN structure w-rev" "$EX_CARRIED adversarial w-adv"; do set -- $ex_r

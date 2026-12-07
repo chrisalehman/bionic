@@ -58,35 +58,37 @@ Three stop rules bound what a finding becomes:
 
 ## The finding lines
 
-Your record carries these lines too, flush left:
+Your record carries, flush left:
 
 ```
 findings: <n>
 finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line> <title>
 finding: <n> <S1|S2|S3|S4> <on|off> - <title>
 shown: <n> <command>
+sentence: <n> <one plain sentence the person reads: what goes wrong for them, no file or line>
 unrun: <n> <path or suite>
 ```
 
-`findings:` counts the `finding:` lines, `findings: 0` for none. Write each finding in one of its two forms: `<path>:<line>` as its site, or a lone `-` when it has none. A finding the table sends to fix has a `shown:` line, naming the command that shows it; `<n>` is the number of its `finding:` line. A finding on code or a suite the door refused to run again has an `unrun:` line naming it. Write no priority: the table gives it. `result` is `fail` when the table sends a finding to fix, `flag` when there are findings and none to fix, otherwise `pass`.
+`findings:` counts the `finding:` lines, 0 for none. A site is `<path>:<line>`, or `-` for none; `<n>` numbers the finding. One the table sends to fix has a `shown:` line, the command that shows it; one it sends to fix or defer, a `sentence:` line, which the person reads on the card for your title. One on code or a suite the door refused to rerun has an `unrun:` line. Write no priority: the table gives it. `result` is `fail` with a finding to fix, else `flag` with any finding, else `pass`.
 
 ```
 findings: 2
 finding: 1 S2 on lib/reap.sh:10 the reaper admits a dead pid
 shown: 1 grep -n 'kill -0' lib/reap.sh
+sentence: 1 A dead job reads as running.
 finding: 2 S4 off - the module header names no owner
 ```
 
 ## The debt line
 
-A debt finding is one flush-left line `findings:` does not count, in one of two forms:
+A debt finding is one flush-left line, not counted in `findings:`:
 
 ```
 debt: <kind> <concept> <path>:<line>
 debt: <kind> <concept> <path>:<line>, <path>:<line>
 ```
 
-`<concept>` is one token, such as `reap-counter`, the first site right after it, each further one after a comma and a space. A debt site is never `-`; the line has no severity or `on`/`off`.
+`<concept>` is one token, such as `reap-counter`, then its sites, joined by `, `. A site is never `-`; the line has no severity or `on`/`off`.
 
 ```
 debt: one-case-abstraction name-registry lib/naming.sh:6

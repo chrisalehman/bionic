@@ -423,11 +423,11 @@ proof_word_in() {
 #
 #     findings: <n>
 #     finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>
-#     shown: <n> <command>             for a finding the table sends to fix
-#     debt: <kind> <concept> <path>:<line>[, <path>:<line>...]   a debt finding
+#     shown: <n> <command>         a finding to fix
+#     sentence: <n> <sentence>     one to fix or defer
+#     debt: <kind> <concept> <path>:<line>[, …]
 #
-# A debt line takes no severity or reach and is not counted in `findings:`. A `priority:` line other than the
-# table's is refused.
+# A debt line has no severity or reach, nor a count in `findings:`. A `priority:` not the table's is refused.
 
 # proof_pushed_severity <pushed> -> 0 when the roster row's `pushed=` list names `severity`.
 proof_pushed_severity() {
@@ -451,7 +451,7 @@ _proof_priority_var() {
 
 # proof_findings <record> -> the findings of the record's one pass, tab-separated, in written order:
 #
-#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title>
+#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
 # then one five-field line per `debt:` line:
 #
@@ -504,10 +504,13 @@ _proof_findings_span() {
       S[id] = f[3]; R[id] = f[4]; W[id] = f[5]; T[id] = t; ord[++cnt] = id
       next
     }
-    /^shown:/ {
-      m = split($0, f, /[ \t]+/)
-      if (rest($0, 2) == "") { bad("has a shown: line with nothing after its number (" $0 "); write shown: <n> <command>"); next }
-      sh[f[2]] = 1; named[f[2]] = "shown"; next
+    /^(shown|sentence):/ {
+      m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k)
+      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : "<what goes wrong for the person>")); next }
+      if (k == "shown") sh[f[2]] = 1
+      else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
+      else said[f[2]] = rest($0, 2)
+      named[f[2]] = k; next
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
     /^debt:/ {
@@ -533,7 +536,7 @@ _proof_findings_span() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") { print "!" err; exit }
-      for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\n", id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id] }
+      for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id] }
       for (i = 1; i <= dn; i++) printf "debt\t%s\t%s\t%s\tburn\n", DK[i], DC[i], DS[i]
     }' <<< "$2")"
   case "$out" in '!'*) printf '%s' "${out#!}"; return 1 ;; esac

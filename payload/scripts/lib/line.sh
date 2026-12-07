@@ -1101,13 +1101,14 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   # Steps 8 to 10 per row, in line order, under its ready's session.
   while IFS=$'\t' read -r -u 3 r _ com _ _ _ _ _ _ _ _ br _; do
     case " $rows " in *" $r "*) ;; *) continue ;; esac
+    over="${_LINE_CHECK_BAR:-}"
     if [ -n "${_LINE_BATCH:-}" ]; then
       IFS=$'\t' read -r LINE_SID over <<< "$(printf '%s\n' "$_LINE_BATCH" | awk -F'\t' -v r="$r" '$1 == r { print $7 "\t" $10 }')"
       [ "$LINE_SID" != - ] || LINE_SID=""
-      for over in ${over//,/ }; do
-        case "$over" in [0-9]*/[0-9]*) worktree_overrun_event "$root" "$plan" bar "${over%/*}" "${over#*/}" "$r" ;; esac
-      done
     fi
+    for over in ${over//,/ }; do
+      case "$over" in [0-9]*/[0-9]*) worktree_overrun_event "$root" "$plan" bar "${over%/*}" "${over#*/}" "$r" ;; esac
+    done
     line_published_event "$plan" "row=${r}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" "why=${LINE_WHY}" \
       ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
       ${LINE_BATCH_ID:+"batch=${LINE_BATCH_ID}" "tree=$(git -C "$root" rev-parse -q --verify "${cand}^{tree}")"} >/dev/null
@@ -1302,9 +1303,8 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
 }
 
 # --- the carrier
-# `ready`: the tree is judged once, `ready` appended, and the drainer carries it; only the candidate's own run
-# decides. A candidate may sit on one still proving ahead; when that base is replaced, the run is stopped and the
-# candidate rebuilt.
+# `ready`: the tree is judged once, `ready` appended, and the row's check carries it; only the candidate's own
+# run decides.
 LINE_POLL="${BIONIC_LINE_POLL:-1}"
 case "$LINE_POLL" in ''|.|*.*.*|*[!0-9.]*) LINE_POLL=1 ;; esac   # seconds, whole or decimal
 
@@ -1390,8 +1390,8 @@ _line_lands() {  # <the roster row>
   return 0
 }
 
-line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 queued · 1 · 2
-  local target="${1:-}" root="${2:-}" sid="${3:-}" drainer="${5:-}"
+line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 queued · 1 · 2
+  local target="${1:-}" root="${2:-}" sid="${3:-}" checker="${5:-}"
   local onto plan wt branch head acc c row roster roster0="" lsid launch now key name lands suites debt rec over
   [ -n "$sid" ] || { _wt_refuse "no-session path=${target:-<none>}"; return 2; }
   bionic_need run.sh plan_working_branch || { _wt_refuse "run-library-unloadable path=${_LINE_LIB_DIR}/run.sh"; return 2; }
@@ -1454,13 +1454,13 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<drainer>] -> 0 
     _line_unwritable "$rec" "$branch" "say ready again"; return 2
   }
   bionic_need detach.sh detach_able && detach_able \
-    || { _wt_refuse "no-detach row=${row} — the line's drainer starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
-  # The drainer is looked for after the append, so one ending as it lands reads it on its last look or is gone.
+    || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
+  # The check starts after the append, so a live one reads the new commit at its next look.
   line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
     "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" ${over:+"bar=${over}"} >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
-  printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_drain_log "$rec")"
-  line_drain_ensure "$plan" "$rec" "$drainer" \
-    || printf 'drainer: none started; the watcher'"'"'s pass starts one while the entry is open\n'
+  printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_check_log "$rec" "$row")"
+  line_check_ensure "$plan" "$rec" "$row" "$checker" \
+    || printf 'check: none started; the watcher'"'"'s pass starts one while the entry is open\n'
   return 0
 }
 _line_drain_log() { printf '%s/line/drain.log' "${1%/*}"; }   # <record> -> the drainers' log
@@ -2070,7 +2070,7 @@ _line_check_carry() {
     com=""; IFS=$'\t' read -r _ _ com car cand cbase _ out sui br t _ <<< "$(_line_check_entry "$rec" "$row")"
     if [ -z "$com" ]; then _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $?; fi
     [ -z "$t" ] || tr="$t"; _LINE_CHECK_COM="$com"
-    IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN _ <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
+    IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN _LINE_CHECK_BAR <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
     [ "$LINE_SID" != - ] || LINE_SID=""
     if [ "$cand" = - ] || [ "$(git -C "$root" rev-parse --verify -q "${cand}^2" 2>/dev/null)" != "$com" ] \
         || { [ -n "$onhead" ] && [ "$cbase" != "$head" ]; }; then
@@ -2953,9 +2953,10 @@ _line_holds() {  # <root> <commit> <suite> -> 0 when <commit> is a commit holdin
 }
 # The runner, in its own `bash -c`: ask, run, sample the gate while the suite runs (a locked read raises the peak),
 # end the request with the suite's code; stop the suite if the carrier is gone. It asks in this shell, since gate_end
-# reads this shell's `times`.
+# reads this shell's `times`, and from the landing tree, so no publish reads it as a run in the branch's checkout.
 _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<landing key>] [<record>]
   local id="" rc p c s
+  cd "$2" 2>/dev/null || :
   BIONIC_GATE_LANDING="${6:-}" BIONIC_GATE_RECORD="${7:-}" gate_ask_here line-id landing "$(_line_gate_key "$1")"; rc=$?
   id="$GATE_ASK_ID"
   [ "$rc" -eq 0 ] || { printf 'gate=%s\n' "$rc" > "$4"; return 0; }
