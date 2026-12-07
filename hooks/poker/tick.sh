@@ -472,7 +472,7 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row, whose brief holds it
+poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
   local d r
   bionic_need present.sh present_at && present_at "$1" || return 0
   d="$(present_read -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
