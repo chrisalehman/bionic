@@ -2008,8 +2008,7 @@ sitrep_tick_line() {
   }
   # decisions_append <plan> <field>=<value>… -> one decision event through lib/proof.sh `proof_decision_event`; the
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
-  # An own call's ruling, no writer's, so nothing pushes it: no id, no recorded=.
-  ruling_own() {  # <plan> <key=value>...
+  ruling_own() {  # <plan> <key=value>... -> no id, no recorded=: nothing pushes it
     ruling_log "$1" writer=- "${@:2}" && return 0
     die "REFUSED — the own call's event stands without its ruling line; needs: a writable run's log."; return 1
   }
