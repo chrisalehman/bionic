@@ -374,7 +374,6 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
   local plan="$1" rec="$2" root="$3" head="$4" named last row com rec_row cell tree tip
   [ -n "$head" ] && line_held "$rec" || return 0
-  # A numbers commit is a head the line published.
   named="$(line_answers "$rec" '$1 == "landed" { c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
@@ -814,7 +813,7 @@ line_born_failing() {  # <plan> <root> <tree abs> -> 0 when the tree's row is bo
   judged="$(_line_judged "$1")" || return 1
   [ -n "$(_line_failing "$judged" "$recs")" ]
 }
-# The records a landed row answers, once each: its born marker's, and those of each finding its landing moved to fixed.
+# The records a landed row answers, once each: its born marker's, and each its landing moved to fixed.
 _line_answered_records() {  # <plan> <row>
   { _line_born_records "$1" "$2"
     _line_landing_moves "$1" | awk -F'\t' -v r="$2" '$2 == r { sub(/#[0-9]+$/, "", $1); print $1 }'
@@ -966,8 +965,7 @@ line_settled() {
   _line_carried_close "$plan" "$root" "$row"
   return 0
 }
-# line_settled_by <plan> <findings|cells> <id> -> `<row> <commit>` of the newest landing that moved <id> to fixed; 1
-# none, and for a cell. `finding-move` refuses such a finding.
+# line_settled_by <plan> findings <id> -> `<row> <commit>` of the newest landing that moved <id> to fixed; 1 none.
 line_settled_by() {
   [ "$2" = findings ] && _line_landing_moves "$1" | awk -F'\t' -v id="$3" '$1 == id { l = $2 " " $3 } END { if (l == "") exit 1; print l }'
 }
@@ -2210,8 +2208,8 @@ _line_seen() {  # <rec> <row> <candidate> <suite> <program>
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (every failing line fails at the accepted head too), row,
-# or replaced | gate. The head's run is made once per head and suite, kept as a `verdict` at `commit=<head>`. A standing red appends one `standing` per head, suite and cause; an environment one
-# prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
+# or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
+# once per head, suite and cause; an environment one prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
   local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against
   if [ "${s##*/}" = "$7" ]; then LINE_RED=declared; return 0; fi

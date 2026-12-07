@@ -321,7 +321,7 @@ plan_task_title() {
 }
 
 # plan_goals_read <plan> <landing record> <landing report> -> `<state><TAB><theme><TAB><measure><TAB><reading>` per
-# goal, the themes first. The docs root is two above the record's directory.
+# goal, the themes first.
 plan_goals_read() {
   local plan="${1:-}" rec="${2:-}" rep="${3:-}" recdir docs t m r st rd tgt v n line ev f h s hs hrow hu hst
   bionic_need fields.sh line_field_v
