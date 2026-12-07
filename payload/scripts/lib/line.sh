@@ -2050,12 +2050,16 @@ line_check() {
     *) _LINE_CHECK_WHY=returned
        [ -z "$(_line_check_entry "$rec" "$row")" ] \
          || line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in ${LINE_RETURN_LOG}" >/dev/null \
-         || _LINE_CHECK_WHY="" ;;
+         || { printf 'stopped: %s %s — its return could not be recorded; no check starts for it again at this commit\n' "$row" "$_LINE_CHECK_COM"
+              _LINE_CHECK_WHY=unrecorded; rc=2; } ;;
   esac
   printf 'carried %s rc=%s\n' "$row" "$rc"
   return "$rc"
 }
 _line_check_entry() { _line_fold "$1" | awk -F'\t' -v r="$2" '$1 == r { print; exit }'; }
+_line_check_stopped() {
+  awk -v r="$2" -v c="$3" '$1 == "carry" { s = 0 } $1 == "stopped:" { s = ($2 == r && $3 == c) } END { exit !s }' "$(_line_check_log "$1" "$2")" 2>/dev/null
+}
 _line_check_drop() {
   [ -n "${_LINE_CHECK_HELD:-}" ] || return 0
   [ -z "$_LINE_CHECK_COM" ] \
