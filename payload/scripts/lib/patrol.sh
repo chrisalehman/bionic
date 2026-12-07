@@ -442,10 +442,12 @@ WATCH_LINE_MAX=120
 # `watch-interval:`, never past the patrol period.
 WATCH_INTERVAL_DEFAULT=300
 WATCH_INTERVAL_MAX=1200
-# hooks.json's `timeout` ends the hook silently, so the watcher ends first, by a margin.
+# hooks.json's `timeout` ends the hook silently: the watcher ends first, by a margin.
 WATCH_LIFE_MAX=86400
 WATCH_LIFE_MARGIN=600
 WATCH_PASS_MIN=900
+# stop.sh's timeout in hooks.json.
+WATCH_POKE_WAIT=10
 WATCH_FAILS_WAKE=3
 WATCH_WITNESS_LIMIT=600
 
@@ -488,7 +490,7 @@ watch_wake_line() {
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
       if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE UNMET NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue
@@ -602,14 +604,18 @@ _watch_holder() {  # <root> <sid> -> `<pid> <start>` while a live watcher holds 
   s="$(watch_state "$1" "$2")" && case "$s" in watching\ *) printf '%s\n' "${s#watching }" ;; *) false ;; esac
 }
 
-# watch_holds <root> <sid> <pid> -> rc 0 while the record says <pid> is watching.
+watch_poke() {
+  local h
+  h="$(_watch_holder "${1:-}" "${2:-}")" && alive_run "${h%% *}" "${h#* }" && kill -USR1 "${h%% *}" 2>/dev/null
+}
+# watch_holds <root> <sid> <pid> -> rc 0 while <pid> watches.
 watch_holds() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
   _watch_read "$f" && [ "$_WR_STATE" = watching ] && [ "$_WR_PID" = "${3:-}" ]
 }
 
-# watch_rest <root> <sid> <pid> <why> -> the record resting, only while it names <pid>.
+# watch_rest <root> <sid> <pid> <why> -> the record resting while it names <pid>.
 watch_rest() {
   local f
   f="$(watch_record_path "${1:-}" "${2:-}")" || return 1
@@ -619,7 +625,7 @@ watch_rest() {
   _watch_write "$f" "${f%/*}/.watch-$2" "state=resting" "why=${4:-unsaid}" "at=$(iso_now)" ${_WC[@]+"${_WC[@]}"}
 }
 
-# watch_mend <root> <sid> -> watching over a dead pid rewritten `resting why=lost`.
+# watch_mend <root> <sid> -> a dead pid's watching rewritten `resting why=lost`.
 watch_mend() {
   local s
   s="$(watch_state "${1:-}" "${2:-}")" || return 1
@@ -733,7 +739,7 @@ watch_told_key() {
   return 0
 }
 
-# watch_lost <root> <sid> -> the pid of a watcher that died unsaid; rc 1 when none.
+# watch_lost <root> <sid> -> the pid of a watcher that died unsaid, or rc 1.
 watch_lost() {
   local s p
   s="$(watch_state "${1:-}" "${2:-}")" || return 1
