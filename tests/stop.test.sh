@@ -660,7 +660,7 @@ expect_eq "LO1c …no row returns to pending: the two writers' rows are active, 
 expect_eq "LO1d …no writer is offered" "0" "$(printf '%s\n' "$LOAD_T" | grep -c '^poker: FILL ')"
 expect_eq "LO1e …and neither ask of the writer, waiting or admitted, is ended" "open open " "$(load_asks)"
 LOAD_T2="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
-expect_regex "LO2 meta: a second tick reads the same gate line" 'load=14/14 of 8 .*room=no' "$(printf '%s\n' "$LOAD_T2" | grep '^poker: gate ')"
+expect_contains "LO2 meta: a second tick over the same facts prints them unchanged, its first having moved nothing" "poker: unchanged since" "$LOAD_T2"
 expect_eq "LO2a AC-26.1 the second tick, the admitted run still open, says no STANDDOWN of any kind" "0" "$(printf '%s\n' "$LOAD_T2" | grep -c 'STANDDOWN')"
 expect_eq "LO2b …writes no order" "0" "$(load_orders)"
 expect_eq "LO2c …returns no row" "T13=active T14=active T15=pending " "$(load_rows)"
