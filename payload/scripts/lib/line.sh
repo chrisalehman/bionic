@@ -289,15 +289,8 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# The log as lib/present.sh keeps it, read once a shell: its landing lines or answers. A link reads as absent.
-line_lines() {  # <run log> -> its landing lines; rc 0 when it does not stand, 2 unread
-  line_held "$1" || return 0
-  # Counted, so the ceiling on a command's reads of the log holds.
-  [ -z "${BIONIC_COUNT:-}" ] || printf 'log line_lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  line_lines_keep "$1" || return 2
-  printf '%s' "$PRESENT_LINES"
-}
-line_lines_keep() {
+# The log as lib/present.sh keeps it, read once a shell: its answers. A link reads as absent.
+line_keep() {
   line_held "$1" && bionic_need present.sh present_log && present_log "$1"
 }
 line_held() {  # <run log> -> 0 when the log stands
@@ -486,11 +479,14 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  line_lines "$2" | awk -F'|' -v r="$3" -v k="$4" "$_LINE_FIELDS_AWK"'
+  line_answers "$2" -v r="$3" -v k="$4" "$_TIME_ISO_AWK"'
     function d(x) { return x == "" ? "-" : x }
-    line_ev() == "verdict" && line_kv("row") == r && line_kv("commit") == k { s = line_kv("suite"); if (!(s in v)) o[++n] = s
-      v[s] = line_kv("result") "\t" d(line_kv("log")) "\t" d(line_kv("admitted")) "\t" d(line_kv("promised")) "\t" d(line_kv("actual")) }
-    END { for (i = 1; i <= n; i++) if (v[o[i]] ~ /^(green|absent)\t/) print o[i] "\t" v[o[i]] }' 2>/dev/null \
+    $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k && (o = line_kv("o") + 0) > vo[s = line_kv("suite")] { if (!(s in vo)) q[++n] = s
+      vo[s] = o; v[s] = line_kv("result") "\t" d(line_kv("log")) "\t" d(line_kv("admitted")); e[s] = iso2epoch(line_kv("at")) }
+    $1 == "row" && line_kv("row") == r { w = line_kv("ran") "," line_kv("vr") }
+    END { m = split(w, x, ","); for (i = 1; i <= n; i++) if (v[s = q[i]] ~ /^(green|absent)\t/) { p = "-\t-"
+        for (j = 1; j <= m; j++) if (split(x[j], f, ":") > 2 && f[1] == s && substr(f[2], index(f[2], "-") + 1) == e[s]) p = d(f[4]) "\t" d(f[5])
+        print s "\t" v[s] "\t" p } }' 2>/dev/null \
   | while IFS=$'\t' read -r s v l a p t; do
       LINE_CARRIED="$4" LINE_WIDTH=- LINE_ASKED="" LINE_REUSED="" LINE_PROBE="" \
         _line_verdict_put "$1" "$3" "$5" "$s" "$v" "$l" "$a" "$p" "$t" >/dev/null || exit 1
