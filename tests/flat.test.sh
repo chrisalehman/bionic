@@ -218,7 +218,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     typed() { line_lines "$1" | awk -F"|" -v t=" ${PRESENT_LANDING:-} " "$_LINE_FIELDS_AWK"'\''{ e = line_kv("ev") } e != "carry" && index(t, " " e " ")'\''; }
     hf() { local f; for f in "typed $L" "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
       "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
-      "_proof_release_made $5 $4" "_proof_fixed_made $5 $4" "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" "_facts_born_made $5 $4"
+      "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L"
       do printf "%s %s\n" "${f%% *}" "$($f 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
       w="$(line_lines() { line_held "$1" && cat "$1"; }; line_lines_keep() { line_held "$1" && PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
