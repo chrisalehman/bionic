@@ -1038,6 +1038,16 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
+    # A green run answers each open point its run line's `answers=` names, at its head and on its log: one point proof each.
+    PF_ANS=""; [ -n "$PF_OWED" ] || case "$PF_KIND" in regression|point)
+      PF_ANS="$(_proof_facts_read "$PV_PLAN" -F'|' -v l=",$PF_REL," "$(proof_fact_awk)"'
+        ev() == "run" && index(l, "," line_kv("log") ",") { a = a "," line_kv("answers") } END { print a "," }' 2>/dev/null)" ;; esac
+    for _pf_p in $([ -z "$PF_ANS" ] || units_points "$PV_PLAN" 2>/dev/null | awk -F'\t' -v a="$PF_ANS" -v me="$PF_POINT" '
+        ($2 == "pending" || $2 == "active") && $1 != me && index(a, "," $1 ",") { print $1 }'); do
+      if proof_event "$PV_PLAN" kind=point "head=$PF_HEAD" "evidence=$PF_REL" ${PF_RUNAT:+"run=$PF_RUNAT"} ${PF_RUNRC:+"rc=$PF_RUNRC"} "point=$_pf_p"; then
+        say "proof-add — kind=point point=$_pf_p head=$PF_HEAD evidence=$PF_REL: the run answered it, written to the run's log."
+      else say "proof-add — the run answered the point $_pf_p, and its proof could not be appended to the run's log: run the same proof-add again."; fi
+    done
     [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
       [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
         || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
