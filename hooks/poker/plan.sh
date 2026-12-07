@@ -366,6 +366,11 @@ poker_brief_record_entry() {
   } END { if (!hit && kind == "artifact" && fb != "") print fb }'
 }
 
+poker_brief_walk_record() {
+  printf '%s,%s' "$1" "$2" | awk -F',' '{ for (i = 1; i <= NF; i++) { e = $i; gsub(/[ \t`]/, "", e); n = split(e, p, "/")
+    if (n >= 3 && p[n] == "walk.md" && p[n - 2] == "record") f = 1 } } END { exit !f }'
+}
+
 # poker_brief_task_record <task text> -> the first record path the text names (a token holding record/ and ending .md); nothing when none.
 poker_brief_task_record() {
   printf '%s\n' "$1" | awk '{
@@ -1348,6 +1353,12 @@ $BRF_PINNED"; fi
       && line_kv("close") == "returned" { print line_kv("closed") "\t" line_kv("why") " · log " line_kv("log") }')"
     case "$BRF_RET" in *$'\t'*) poker_return_new "$BRF_LOG" "$BRF_ID" "${BRF_RET%%$'\t'*}" && BRF_RET="${BRF_RET#*$'\t'}" || BRF_RET="" ;; *) BRF_RET="" ;; esac
 
+    BRF_SHAPE=""
+    if poker_brief_walk_record "$BRF_ART" "$BRF_FILES"; then
+      if bionic_need proof.sh proof_verdicts; then BRF_SHAPE="$PROOF_RECORD_SHAPE"
+      else BRF_SHAPE="<ORCHESTRATOR: proof.sh did not load; write the record's shape>"; fi
+    fi
+
     # The scaffold, in the shipped order; a label with no source on this row is not written.
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
@@ -1365,7 +1376,8 @@ $BRF_PINNED"; fi
               ''|*[!0-9]*) printf '%s: <ORCHESTRATOR: the row'"'"'s size is %s; write the minutes>\n' "$BRF_L" "${BRF_SIZE:-empty}" ;;
               *) printf '%s: %s minutes\n' "$BRF_L" "$BRF_SIZE" ;;
             esac ;;
-          "Expected artifact") printf '%s: %s\n' "$BRF_L" "${BRF_ART:-<ORCHESTRATOR: the row has none; write it>}" ;;
+          "Expected artifact") printf '%s: %s\n' "$BRF_L" "${BRF_ART:-<ORCHESTRATOR: the row has none; write it>}"
+            [ -z "$BRF_SHAPE" ] || printf 'Record shape: %s\n' "$BRF_SHAPE" ;;
           "Progress artifact") [ "$BRF_BIG" = yes ] && printf '%s: %s\n' "$BRF_L" "$BRF_PROG" ;;
           "Cadence")           [ "$BRF_BIG" = yes ] && printf '%s: 15 min\n' "$BRF_L" ;;
           "Files")             poker_brief_none "$BRF_FILES_LINE" || printf '%s: %s\n' "$BRF_L" "$BRF_FILES_LINE" ;;
