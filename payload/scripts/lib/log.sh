@@ -34,7 +34,7 @@ LOG_TYPES="${LOG_TYPES} proof finding waiver decision order bind handoff dispatc
 # In a variable: bash 3.2 reads 0x01 and 0x7F in a pattern as quoting.
 _LOG_CTL=$'\001\002\003\004\005\006\007\010\011\013\014\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177'
 
-log_append() {  # <event type> <key>=<value>… -> 0 appended, 2 refused, 1 not written
+log_append() {
   local ev="${1:-}" f k line at="${LOG_AT:-}"
   case "$ev" in ''|*[!a-z]*) return 2 ;; esac
   case "$at" in '') at="$(_line_now)" ;; [0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z) ;; *) return 2 ;; esac

@@ -413,9 +413,8 @@ cmd_land() {
   exit $?
 }
 
-# The writer's landing, run from the row's own tree: judges the tree once, enters the row in the line and makes sure
-# its check (this script, `check <plan> <row>`, detached) runs. Exit 0 `QUEUED <row> <commit>`; 1 `GUARD` or a suite over
-# the bar; 2 a refusal.
+# Judges the tree once, enters the row in the line and makes sure its check runs. Exit 0 `QUEUED <row> <commit>`; 1
+# `GUARD` or a suite over the bar; 2 a refusal.
 cmd_ready() {
   local within="" has_within=0 sid root tree self
   while [ "$#" -gt 0 ]; do
@@ -441,7 +440,7 @@ cmd_ready() {
       "$(cd "${self%/*}/../hooks" 2>/dev/null && pwd -P)/session-poker.sh"
   exit 0
 }
-line_libs() {  # the libraries ready and check run on, beside this script, or a refusal
+line_libs() {
   local lib
   for lib in "$LIB_WORKTREE" "${LIB_WORKTREE%/*}/session.sh" "${LIB_WORKTREE%/*}/line.sh"; do
     [ -f "$lib" ] || { contract "REFUSED reason=library-missing path=${lib}"; exit 2; }
