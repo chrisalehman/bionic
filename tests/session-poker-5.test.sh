@@ -343,9 +343,9 @@ expect_eq "OR-10d room moved" "free=0|waiting=4|running=0" "$(or_room | tail -1)
 OR_FGW="$(bash -c '. "$1/fill.sh"; gate_room() { printf "room=yes\n"; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")|$(bash -c '. "$1/fill.sh"; gate_room() { return 1; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")"
 expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0: a yes adds one, a no adds none" "3|2" "$OR_FGW"
 
-section "§QUIET-LANDING: the quiet check reads the row's live landing carrier and the gate's open request for its agent before the mtimes (wave-39 T22; REQ-16 AC-16.1; D21)"
-# fails-when: a row with a live carrier or an open request NOTIFYs; a dead silent row does not; a carrier or a
-# request of ANOTHER agent masks this row.
+section "§QUIET-LANDING: silence names no row, and the overdue arm reads the row's live landing carrier and the gate's open request for its agent first (wave-39 T22; REQ-16 AC-16.1; REQ-19 AC-19.1)"
+# fails-when: a silent row inside its time NOTIFYs; an overdue row with a live carrier or an open request NOTIFYs; a
+# carrier or a request of ANOTHER agent masks this row.
 QL_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 QL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 QL_PIDS=""
@@ -373,24 +373,8 @@ ql_rows() { printf '%s\n' "$OUT" | sed -n 's/^.*|rows=\([^|]*\).*$/\1/p' | head 
 
 ql_clear
 ql_tick
-expect_eq "QL-1 precondition: a row with no carrier, no request and a progress file ten cadences old is NOTIFY, naming w1" \
-  "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
-expect_contains "QL-1b …and the quiet line prints the mtime it rests on" "w1: no line for " "$OUT"
-
-ql_clear; ql_sleeper; ql_ready w1 "$QL_CAR"
-ql_tick
-expect_eq "QL-2b a live ready carrier of the row's name, files quiet past cadence: the tick prints QUIET and names no row" \
+expect_eq "QL-1 an agent in its turn, its notes ten cadences old, inside its time: the tick is QUIET and names no row" \
   "QUIET|" "$(ql_decision)|$(ql_rows)"
-expect_absent "QL-2c …and no quiet line is printed for it" "w1: no line for " "$OUT"
-# the same record, the carrier dead and nothing written
-kill "${QL_CAR%%:*}" 2>/dev/null; wait "${QL_CAR%%:*}" 2>/dev/null
-ql_tick
-expect_eq "QL-3 the same row with the carrier dead and nothing written: NOTIFY, naming w1" \
-  "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
-
-ql_clear; ql_sleeper; ql_ready w2 "$QL_CAR"
-ql_tick
-expect_eq "QL-4 a live carrier whose name is w2, not w1, leaves w1 NOTIFY" "NOTIFY|w1" "$(ql_decision)|$(ql_rows)"
 
 add_row "$RQL" name=w1 agent_id=aquiet-one-bbbbbbbbbbbbbbbb deliverable="$RQL/absent-w1.md" \
   duration="1 minute" launched_at="$(iso_ago 3600)" progress="$QL_PROG" cadence="5 minutes"

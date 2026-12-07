@@ -11,7 +11,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 
-section "§WAKE: a ready row with room, an agent that reported and an agent quiet past its cadence each wake (AC-9.2)"
+section "§WAKE: a ready row with room and an agent that reported each wake, and an agent quiet past its cadence does not (AC-9.2, AC-19.1)"
 RF="$(make_repo wp-fill)"; new_roster "$RF"; bound_ago "$RF"
 WK_P="$(sp_plan_at_step "$RF" 4 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -104,11 +104,7 @@ add_row "$RN" name=w1 agent_id=aquiet-one-bbbbbbbbbbbbbbbb deliverable="$RN/abse
   duration="4 hours" launched_at="$(iso_ago 3600)" progress="$RN/progress-w1.md" cadence="5 minutes"
 plant_answer "$WP_TR" fresh "w1:running"
 wp_pass "$RN"
-WK_NT="$WP_OUT"
-expect_eq "W3 an agent quiet past its cadence: the pass wakes" "$WP_WAKE" "$WP_RC"
-expect_contains "W3.a …its line names the agent" "w1" "$WK_NT"
-expect_contains "W3.b …says why" "cadence" "$WK_NT"
-expect_contains "W3.c …and the act" "ListAgents" "$WK_NT"
+expect_eq "W3 an agent in its turn quiet past its cadence, inside its time: the pass is quiet and says nothing" "$WP_QUIET|" "$WP_RC|$WP_OUT"
 ( cd "$RN" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order w1 --by patrol ) >/dev/null 2>&1
 wk_load() { wp_pass "$RN"; grep -c 'LOAD w1' <<< "$WP_OUT"; }
 WK_T="$(wk_load)"; poke "$RN" tick; WK_T="$WK_T$(wk_load)"; plant_answer "$WP_TR" fresh "busy:running"
