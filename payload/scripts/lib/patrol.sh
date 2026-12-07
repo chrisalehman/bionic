@@ -486,7 +486,7 @@ watch_wake_line() {
       for (i = 1; i <= n; i++) { s = ascii(w[i]); if (!(($1, s) in has)) { has[$1, s] = 1; subj[$1] = subj[$1] (subj[$1] == "" ? "" : " ") s } }
       if ($4 != "") { s = fact($4); if (!(($1, s) in hasf)) { hasf[$1, s] = 1; facts[$1] = facts[$1] (facts[$1] == "" ? "" : ",") s } } }
     END {
-      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN LOAD RETURNED NOT-LANDED DUE STUCK LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
+      k = split("GATE restart GOAL DUPLICATE-SESSION DUPLICATE-START GONE? GONE NOTIFY STANDDOWN RETURNED NOT-LANDED DUE STUCK LANDED FILL WIDTH PLAN watch-interval MERGED DELIVERED", order, " ")
       lead = ""; tail = ""; keys = ""
       for (i = 1; i <= k; i++) {
         if (!(order[i] in seen)) continue

@@ -35,6 +35,8 @@
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
 #   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs;
 #                      a suite of it asked by its own name is admitted under that budget, a named budget refuses one outside it
+#   §START-COST        a suite run on the line records starts=, the milliseconds twenty program starts took when it was
+#                      admitted, read by the doctor's probe; a plant at ten times the reading records five times it or more
 #   §CARRIED           a worker carrying a live admission keeps asking for a lock it missed; one that cannot confirm it
 #                      (the lock not had in its time, an empty ancestor walk) is refused at once, filing nothing, and
 #                      gate_budget prints its line; a landing's ask and an ended admission ask as before
@@ -810,10 +812,8 @@ expect_eq "WH.2 …alone: a work ask beside it waits, and its request is filed (
 wh_open() { ( . "$GATE_LIB" 2>/dev/null; gate_whole_open "$1"; echo "$?" ); }
 expect_eq "WH.2b gate_whole_open: the checkout the admitted whole ask came from reads open, another tree does not (here|other)" \
   "0|1" "$(wh_open "$WH_P")|$(wh_open "$D")"
-WH_END="$( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wh1)" 143 --by "$WORLD_SID" --why load --waiting; echo "$?")"
-expect_eq "WH.2c gate_end --waiting on the admitted whole run: rc 3 and no end written (rc|ended)" "3|" "$WH_END|$(field "$(id_of wh1)" ended)"
-WH_END="$( . "$GATE_LIB" 2>/dev/null; gate_end "$(req_of wx)" 143 --by "$WORLD_SID" --why load --waiting; echo "$?")"
-expect_eq "WH.2d …and on the never-admitted work ask it ends it, saying who and why (rc|rc=|by|why)" "0|143|$WORLD_SID|load" \
+WH_END="$( . "$GATE_LIB" 2>/dev/null; gate_end "$(req_of wx)" 143 --by "$WORLD_SID" --why load; echo "$?")"
+expect_eq "WH.2d gate_end --by on the never-admitted work ask ends it, saying who and why (rc|rc=|by|why)" "0|143|$WORLD_SID|load" \
   "$WH_END|$(field "$(req_of wx)" rc)|$(field "$(req_of wx)" by)|$(field "$(req_of wx)" why)"
 release wh1
 expect_eq "WH.2e once the whole run ends its checkout reads no open whole run" "1" "$(wh_open "$WH_P")"
@@ -853,6 +853,35 @@ expect_eq "WH.7c …and is admitted its own a.test.sh (0)" "0" "$(rc_of wa)"
 ( . "$GATE_LIB" 2>/dev/null; gate_end "$(id_of wa)" 0 ) >/dev/null 2>&1
 cd "$WH_HERE" || exit 1
 reap
+
+section "§START-COST — each suite run on the line records starts=, the milliseconds twenty program starts took when it was admitted"
+# The runner reads the doctor's own probe once, right after admission, and the verdict line carries the reading. The plant
+# is the probe's own seam (BIONIC_DOCTOR_START_MS, one start's milliseconds), so only SC-2 proves the measured path.
+# fails-when: starts= is written from the suite's elapsed seconds, from a constant, or not at all.
+fresh startcost
+world_machine 8 8192 30 0.3
+SC_T="$D/tree"; mkdir -p "$SC_T/tests" "$SC_T/.bionic/docs/plans/epic-x"; : > "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md"
+printf '#!/bin/bash\necho "PASS: a"; echo; echo "a.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"\n' > "$SC_T/tests/a.test.sh"
+git -C "$SC_T" init -q && git -C "$SC_T" add -A && git -C "$SC_T" commit -qm fixture
+sc_verdict() {  # <name> [<planted ms>] -> the verdict line the runner's run wrote
+  ( [ -z "${2:-}" ] || export BIONIC_DOCTOR_START_MS="$2"
+    . "$REPO_ROOT/payload/scripts/lib/line.sh" && bionic_need gate.sh gate_ask || exit 1
+    LINE_LOG="$D/$1.log"; cd "$SC_T" && _line_runner a.test.sh "$SC_T" "$LINE_LOG" "$D/$1.res" $$ 2>/dev/null
+    _line_prove_end "$D/$1.res" a.test.sh
+    _line_verdict_put "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md" T1 "$(git rev-parse HEAD)" a.test.sh \
+      "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
+    tail -n 1 "$(line_log "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md")" )
+}
+sc_starts() { printf '%s\n' "$1" | tr '|' '\n' | sed -n 's/^starts=//p'; }
+SC_1="$(sc_verdict sc1)"
+SC_S1="$(sc_starts "$SC_1")"
+expect_contains "SC-0 the runner's run is a green verdict on the line (the fixture runs)" "|result=green|" "$SC_1"
+expect_regex "SC-2 the unplanted run's starts= is a whole number above 0, read by the probe" '^[1-9][0-9]*$' "$SC_S1"
+SC_2="$(sc_verdict sc2 "$(( ${SC_S1:-0} / 2 ))")"
+SC_S2="$(sc_starts "$SC_2")"
+expect_eq "SC-1 a run planted at ten times the first's reading records at least five times its starts= (second >= 5 x first)" "yes" \
+  "$([ -n "$SC_S1" ] && [ -n "$SC_S2" ] && [ "$SC_S2" -ge $((SC_S1 * 5)) ] && echo yes || echo "no: first=$SC_S1 second=$SC_S2")"
+expect_eq "SC-1b …and the plant's reading is the one written: twenty starts of $(( ${SC_S1:-0} / 2 )) ms" "$(( ${SC_S1:-0} / 2 * 20 ))" "$SC_S2"
 
 section "§CARRIED — a worker that carries its run's admission never waits on its own run"
 # A worker of an admitted run carries the run's id in BIONIC_GATE_ADMIT; when its believe fails on a busy machine with the
