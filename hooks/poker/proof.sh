@@ -524,7 +524,7 @@ whole_run_at_head() {
       IN_WORDS="$(said_fold "$IN_WORDS")"
     fi
     if [ -n "$IN_BY" ]; then
-      IN_WORDS="$(n="$(reader_log "$plan")" && decisions_list "${n%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
+      IN_WORDS="$(in_log="$(reader_log "$plan")" && decisions_list "${in_log%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
           END { if (!r) exit 3; for (k = 0; k < 3; k++) l = substr(l, index(l, " · ") + length(" · "))
             if (l !~ "(^|[^A-Za-z0-9])" i "([^0-9]|$)") exit 4; print l " — " q }')"
       case $? in
