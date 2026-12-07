@@ -96,13 +96,6 @@ bt_hook() {
 }
 bt_hook stop B1 0 SILENT "$(sc_ceil "$SCT" stop)" 0
 bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCT" wall)" 0
-# fails-when: a hook or verb here reads the landing lines (lib/line.sh line_lines) on the long copy, where the answers
-# serve it; a line planted in a copy of each count is read, so the zero is the count's own.
-for f in dispatch ready tick card resume sitrep; do sp_count "$BT_L" "$f" >/dev/null; done
-fm_n() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$1" 2>/dev/null; }
-fm() { { cat "$1"; echo 'log line_lines'; } > "$SANDBOX/fm" 2>/dev/null
-  expect_eq "F-MOVED $2: its count on the long copy holds no line_lines read; one planted is read" "yes 0 1" "$([ -s "$1" ] && echo yes) $(fm_n "$1") $(fm_n "$SANDBOX/fm")"; }
-for f in stop/plain dispatch/dispatch ready/ready tick/plain card/plain resume/plain sitrep/plain; do fm "$BT_L/${f#*/}/out/count-${f%/*}.bytes" "${f%/*}"; done
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {
@@ -149,21 +142,25 @@ expect_eq "F3 meta: the kept state holds the facts, the cancel's approval gone" 
   "$(printf '%s\n' "$FC" | sed -n 's/^approved //p' | paste -sd'|' -)"
 expect_eq "F3-1 every answer from the kept state is the reader's own over the whole log" "$(fq whole)" "$FR"
 expect_eq "F3-2 …after a fold forward from a shorter log, the answers and the state are a rebuild's" "$FR|$SC" "$FC|$(cat "$ST")"
-ff() { printf '%s\n' "$@" | plan ff; pk eval 'PRESENT_STATE=- present_at "$D/plans/epic-x/ff.plan.md" && printf "%s" "$PRESENT_FACTS"'; }
+ff() { printf '%s\n' "$@" | plan ff; pk eval 'PRESENT_STATE=- present_at "$D/plans/epic-x/ff.plan.md" && present_facts'; }
 F0="$(ff "$FA" "$FB0")"; F1="$(ff "$FA" "$FB")"
 expect_contains "F-FACTS meta: the late turn ends are one fact, their count" "|n=68|what=turn-end-unjudged|" "$F1"
 expect_eq "F-FACTS 200 run, stop and late turn-end lines change the facts' digits alone" \
   "$(tr -d 0-9 <<< "$F0" | LC_ALL=C sort)" "$(tr -d 0-9 <<< "$F1" | LC_ALL=C sort)"
-fs() { present_at "$P" && printf '%s|%s' "$PRESENT_WHOLE" "$PRESENT_STANDING"; }
-expect_eq "F3-4 the standing lines appended after the present was kept are folded forward, in log order" \
-  "|$(printf '%s\n' "$FA" "$FB" | grep standing)" "$(fgrow; pk fs)"
+fs() { present_at "$P" && printf '%s|' "$PRESENT_WHOLE" && _present_lines act all run/v1 | grep standing; }
+expect_eq "F3-4 the standing rulings appended after the present was kept are folded forward, in log order" \
+  "|$(printf '%s\n' "$FA" "$FB" | grep 'key=standing')" "$(fgrow; pk fs)"
 printf '%s\n' 'f="$(declare -f _present_fold)"; eval "_pf${f#_present_fold}"' \
-  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$(printf %s "$5" | grep -v "|ev=cancel|")"; _pf "$@"; }' > "$PL/cancel"
+  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$(printf %s "$5" | grep -v "|ev=cancel|")" "$6"; _pf "$@"; }' > "$PL/cancel"
 PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel before its offset answers otherwise" \
   "*approved release rc=0 *" "$(PLANT="$PL/cancel" fq kept | paste -sd' ' -)"
 fgrow; E="$(printf '%s\n' "$FA" | tail -1)"; FW="$(printf '%s\n%s\n' "$E" "$FB" | wc -c | tr -d ' ')"; CT="$PL/count"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"
 expect_eq "F2 grown by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, the module reads the bytes past its offset and the edge alone" \
   "bytes _log_edge $((2 * FW))|bytes present_at $FW" "$(grep '^bytes ' "$CT" | grep -v -e '^bytes present_load ' -e '^bytes reader_fold_load ' | paste -sd'|' -)"
+# fails-when: the kept file holds a 0x1E or a NUL, or a fresh read of it takes more than the lines before its facts.
+pk present_at "$P"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"; SH="$(head -n $(($(sed -n '1s/.*|//p' "$ST") + 5)) "$ST" | wc -c)"
+expect_eq "S2 no 0x1E or NUL in the kept file, and a fresh read takes its lines before the facts alone" "clean 1 0 yes" \
+  "$(LC_ALL=C tr -d '\000\036' < "$ST" | cmp -s - "$ST" && echo clean) $(grep -c '^bytes present_load ' "$CT") $(awk -v h="$SH" '$2 == "present_load" && $3 > h + 0' "$CT" | grep -c .) $([ "$SH" -lt "$(wc -c < "$ST")" ] && echo yes)"
 sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > "$PL/sum"; fgrow; : > "$CT"
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
@@ -193,7 +190,7 @@ done
 fsound() { fgrow; pk reader_events "$P" >/dev/null; sed -i '' 's/|ev=step|n=4|/|ev=step|n=7|/' "$D/record/flat/run.log"; fdoor "$1"; }
 sed 's/src="\$_LC_COPY"/src="$LOG_READ"/' "${READER%/*}/lib/present.sh" > "$PL/tree"
 expect_eq "S1 the copy's edge moved past the kept offset and a step rewritten in the log behind it: a decider answers the copy's step" \
-  "1|4" "$(fgrow; pk reader_events "$P" >/dev/null; [ "$(cat "$FK.edge")" -gt "$(sed -n '1s/^present\/v2|\([0-9]*\)|.*/\1/p' "$ST")" ] && echo 1)|$(fsound fresh)"
+  "1|4" "$(fgrow; pk reader_events "$P" >/dev/null; [ "$(cat "$FK.edge")" -gt "$(sed -n '1s/^present\/v3|\([0-9]*\)|.*/\1/p' "$ST")" ] && echo 1)|$(fsound fresh)"
 expect_eq "S1-1 …where a fold reading the tree's log answers the hand's" "7" "$(cmp -s "$PL/tree" "${READER%/*}/lib/present.sh" || fsound "$PL/tree")"
 # fails-when: a landing reader answers otherwise from the kept lines or answers than from the whole log at some prefix,
 # as when a row made ready again after a return (line 11) is folded into its closed entry; an entry reader reads lines.
@@ -214,36 +211,34 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
   printf 'Gating suites:\n  a.test.sh ✓ PASS\nGating: 1\n' > "$HR/r.log"; mkdir -p "${D%/*}/.bionic"; echo 'docs-root: docs' > "${D%/*}/.bionic/config.yaml"
   printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$3/poker/line.sh" && . "$1/lib/plan.sh" && . "$3/poker/plan.sh" && . "$3/poker/tick.sh" && _lr_reader || exit 9
-    for f in ${PLANT:-}; do . "$f"; done; L="$2"; LT_REC="$L"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; f="$(declare -f line_lines)"; eval "_ll${f#line_lines}"; BIONIC_GATE_DIR="$7/gate"
-    line_lines() { case ${FUNCNAME[1]:-} in ""|typed) ;; *) exit 9 ;; esac; _ll "$@"; }; line_verdict_event() { echo "$*"; }
+    for f in ${PLANT:-}; do . "$f"; done; L="$2"; LT_REC="$L"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; BIONIC_GATE_DIR="$7/gate"; line_verdict_event() { echo "$*"; }
     uj() { git() { case "$3" in merge-base) [ "${@: -1}" = HEAD ] ;; *) command git "$@" ;; esac; }; line_unjudged "$1" "$2" x; }
     cg() { line_published_event() { echo "$2" >&3; }; git() { [ "$3" = merge-base ] || command git "$@"; }; { _line_count_git "$1" "$L" "$2" "$3"; } 3>&1; }
     ro() { local g="$2"; line_head() { echo "$g"; }; _line_once() { LINE_RESULT=gate; }; line_event() { echo "$2 $3"; }; _line_red_owner "$1" "$L" T18 "$2" a.test.sh x.log - "$2"; echo "$LINE_RED"; }
     bf() { git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }; _bfb_newest "$L" "$1" bh a.test.sh "${@:2}"; }; bs() { bf "$1" standing head; }; bv() { bf "$1" verdict commit; }; bw() { bf "$1" verdict commit whole; }
     gr() { plan_goals() { printf "t\tm\ta.test.sh §H\n"; }; _plan_theme_reads() { :; }; plan_goals_read "$1" "$L" -; }
-    typed() { line_lines "$1" | awk -F"|" -v t=" ${PRESENT_LANDING:-} " "$_LINE_FIELDS_AWK"'\''{ e = line_kv("ev") } e != "carry" && index(t, " " e " ")'\''; }
-    hf() { local f; for f in "typed $L" "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
+    hf() { local f; for f in "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
       "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
       "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" \
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold /dev/null"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
-    n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
-      w="$(line_lines() { line_held "$1" && cat "$1"; }; line_lines_keep() { line_held "$1" && PRESENT_KEY= PRESENT_LOG=$1; }; present_log() { PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
+    n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_keep "$L"
+      w="$(present_log() { PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_keep "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
-    printf "|%s|%s|%s %s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o" "$(line_lines "$L" | grep -c "|ev=tree|")" "$(line_lines "$L" | grep -c "|ev=published|")"' \
+    printf "|%s|%s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o"' \
     _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" "$N9" 2>&1; rm "${D%/*}/.bionic/config.yaml"; }
-expect_eq "H1 every landing fold answers the same from the kept lines, folded forward and rebuilt, as from the whole log at every prefix" \
-  "|27|T18|0 2" "$(hist | paste -sd' ' -)"
-hp() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; printf 'o=%q; n=%q; _PLANT=${_PRESENT_ANSWER_AWK/"$o"/$n}\n' "$@"; } > "$PL/hp"; PLANT="$PL/hp" hist; }
+expect_eq "H1 every landing fold answers the same from the kept answers, folded forward and rebuilt, as from the whole log at every prefix" \
+  "|26|T18" "$(hist | paste -sd' ' -)"
+hp() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_WRITE_AWK#$_PLANT$_PRESENT_WRITE_AWK#' "${READER%/*}/lib/present.sh"; printf 'o=%q; n=%q; _PLANT=${_PRESENT_ANSWER_AWK/"$o"/$n}\n' "$@"; } > "$PL/hp"; PLANT="$PL/hp" hist; }
 expect_match "H1-1 …where answers kept by a fold collapsing the row made ready again list nothing for it, and answer otherwise" \
-  "*11 _line_fold*|*||*" "$(HO="_line_fold*" hp 'if (!Y)' 'if (!(Y Z))' | paste -sd' ' -)"
+  "*11 _line_fold*|*|" "$(HO="_line_fold*" hp 'if (!Y)' 'if (!(Y Z))' | paste -sd' ' -)"
 h12() { HO="tick_*" hp "$@" | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
 expect_eq "H1-2 …a stale ret, wait or told, a byte off the log's, names a tick reader" \
   "tick_untold|tick_untold|tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'am("told|" $0)' 'am("told|" $0 " ")')"
 sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"
 { fl standing head=$G; fl published row=T1; fl published row=T2; } | plan old3; O3="$D/plans/epic-x/old3.plan.md"; seal_fixture "$O3"
-td() { pk eval 'present_at "$O3" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
+td() { pk eval 'present_at "$O3" && present_read '\''$1 == "told"'\'' | grep -c .'; }
 expect_eq "H1-3 a state of the old fold is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
 OL="$D/record/old3/run.log"; tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$OL" "${2:-}" "$1" | grep -c ev=published; }
 sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
@@ -257,21 +252,21 @@ N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|
 HA="$(fl ready row=T1; fl check "state=start|row=T1"; fl candidate "row=T1|commit=$G"; fv T1 a red r 1; fl returned row=T1
   fl check "state=stop|row=T1"; fl ready row=T2; fl ready row=T1; fl check "state=start|row=T1"; fl carry row=T1
   fl candidate "row=T1|commit=$G"; fv T1 a red r2 1; fl standing "head=$H|suite=a"; fv T1 a green g 1; fv T1 b none n -
-  fl settled "row=T1|findings=F1"; fl admitted "id=d1|row=T1"; fl void id=d1; fl published "row=T1|commit=$G"
+  fl admitted "id=d1|row=T1"; fl void id=d1; fl published "row=T1|commit=$G"
   fl check "state=stop|row=T1"; fl check "state=start|row=T2"; fv T2 a green g2 1; fl published "row=T2|commit=$G")"
 cat > "$SANDBOX/ans.sh" <<'ANS'
 . "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
 L="$2"; K="$(ls "$3"/.git/bionic-seal/ans.*.log)"; add() { printf '%s\n' "$1" | tee -a "$K" >> "$L"; }
 kv() { printf '%s' "$a" | awk -F'|' -v OFS=, "$_LINE_FIELDS_AWK$1" | LC_ALL=C sort | paste -sd' ' -; }
-n=1; while IFS= read -r l; do add "$l"; _PRESENT_ST=""; present_log "$L"; a="$PRESENT_ANSWERS"
-  r="$(PRESENT_STATE=- present_log "$L" && printf '%sx' "$PRESENT_ANSWERS")"
-  w="$({ printf '\035\n'; cat "$L"; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; printf x)"
-  [ "${a}x" = "$r" ] && [ "${a}x" = "$w" ] || printf '%s ' "$n"
-  [ $((n += 1)) != 18 ] || s="$(kv '$1 == "seen" { print line_kv("suite"), line_kv("result"), line_kv("nones") }')"
+n=1; while IFS= read -r l; do add "$l"; _PRESENT_ST=""; present_log "$L"; a="$(present_read '{ print }')"
+  r="$(PRESENT_STATE=- present_log "$L" && present_read '{ print }')"
+  w="$({ printf '\035\n'; cat "$L"; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK")"
+  [ "$a" = "$r" ] && [ "$a" = "$w" ] || printf '%s ' "$n"
+  [ $((n += 1)) != 17 ] || s="$(kv '$1 == "seen" { print line_kv("suite"), line_kv("result"), line_kv("nones") }')"
 done
 printf '|%s|%s' "$s" "$(kv '$1 == "debt" { print "void" line_kv("void") }
   $1 == "attempt" { print line_kv("row"), line_kv("first"), line_kv("returns"), line_kv("checks"), split(line_kv("gates"), g, ","), split(line_kv("ran"), g, ",") }')"
-b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; present_log "$L"; a="$PRESENT_ANSWERS"
+b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; present_log "$L"; a="$(present_read '{ print }')"
 printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|[no]=[0-9]*//g' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
 k="$(present_log "$L"; present_read '{ print }')"; f="$(PRESENT_STATE="$4/none/state" present_log "$L"; echo "$?"; present_read '{ print }')"
 printf '|fall %s %s\n' "$([ "2"$'\n'"$k" = "$f" ] && echo same)" "$(grep -c . <<< "$k")"
@@ -280,9 +275,9 @@ ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | 
   printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$D/record/ans/run.log" "${D%/*}" "$PL" 2>&1; }
 IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
-  "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083500,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
+  "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083500,1796083740-1796084280,4,3 T2,2026-12-01T00:07:00Z,,1796084400-1796084520,1,1 void1" "$Q1|$Q2|$Q3"
 expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 2 301" "$Q4"
-expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 16" "$Q5"
+expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 15" "$Q5"
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
 expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
   "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"
@@ -364,41 +359,11 @@ expect_match "V2-1 …where the fold keeps no place, no verdict of the second is
 expect_match "V5-1 …where the fold keeps no numbers commit, the line's own head is counted" "*|row=T1;row=T1|*" \
   "$(vp 's/ ((V = lv("numbers")) == "" ? "" : "|numbers=" V)//' num)"
 expect_match "V6-1 …where the fold keeps no whole, no red backs it" "*|;row=T1||*" "$(vp 's/kind whole/kind/' who)"
-# fails-when: a landing reader reads the log whole again once grown, or the report reads the landing lines.
-ldoor() {  # <lines|report> -> the landings it reads
-  bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;
-    *) landing_report "$5" / no | sed -n "s/^landings: queue=\([0-9]*\).*/\1/p" ;; esac' _ "${READER%/*}" "$D/record/flat/run.log" "$BIONIC_HOOKS_DIR" "$1" "$P" 2>/dev/null
-}
-for door in lines report; do
-  fseal; F0="$(ldoor "$door")"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor "$door")"
-  expect_eq "F2-$door the landing $door, read again after the log grew, reads the edge and the new lines alone" \
-    "1|2|_log_edge $((2 * FW)) present_at $FW|$([ "$door" = lines ] && echo 1 || echo 0)" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load|present_read)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)|$(fm_n "$CT")"
-done
-# fails-when: a reader fed by line_lines compares an event type the kept landing lines leave out.
-ltypes() {  # <files> -> `<function> <type>` per type a function fed by a landing door compares
-  awk -v types="$(. "${READER%/*}/lib/log.sh" >/dev/null 2>&1; printf '%s settled' "$LOG_TYPES")" '
-    BEGIN { n = split(types, t, " "); for (i = 1; i <= n; i++) ty[t[i]] = 1 }
-    FNR == 1 { fn = "" }
-    /^[A-Za-z_][A-Za-z0-9_]*\(\) *\{/ { fn = $0; sub(/\(.*/, "", fn) }
-    { k = (fn == "") ? "main:" FILENAME : fn; body[k] = body[k] "\n" $0 }
-    /^}( |;|$)/ { fn = "" }
-    END {
-      for (f in body) if (f !~ /^line_lines(_keep)?$/ && body[f] ~ /line_lines "/) {
-        fed[f] = 1; s = body[f]
-        while (match(s, /\| *[A-Za-z_][A-Za-z0-9_]*/)) { g = substr(s, RSTART + 1, RLENGTH - 1); sub(/^ */, "", g); if (g in body) fed[g] = 1; s = substr(s, RSTART + RLENGTH) }
-      }
-      for (f in fed) { s = body[f]
-        while (match(s, /ev=[a-z]+|[^ ]+ *[!=]= *"[a-z]+"|[^ ]+ *!?~ *\/\^?\(?[a-z|]+\)?\$?\//)) {
-          w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
-          sub(/^[^ ]+ *(!?~|[!=]=) */, "", w); gsub(/^ev=|["\/^()$]/, "", w); m = split(w, ws, "|")
-          for (i = 1; i <= m; i++) if (ws[i] in ty) print f, ws[i] } } }' "$@" | sort -u
-}
-LT="$(ltypes "$BIONIC_HOOKS_DIR"/*.sh "$BIONIC_HOOKS_DIR"/poker/*.sh "${READER%/*}"/*.sh "${READER%/*}"/lib/*.sh)"
-LS="$(. "${READER%/*}/lib/present.sh" 2>/dev/null; printf ' %s ' "${PRESENT_LANDING:-}")"
-expect_regex "L1 meta: the compared types are found" '^[1-9][0-9]* verdict$' "$(printf '%s\n' "$LT" | grep -c ' ') $(printf '%s\n' "$LT" | awk '$NF == "verdict" { print $NF; exit }')"
-expect_eq "L1 every type a landing reader compares is one the kept landing lines hold" "" "$(printf '%s\n' "$LT" | awk -v s="$LS" 'NF == 2 && !index(s, " " $2 " ")')"
-printf 'r_tree() {\n  line_lines "$1" | awk -F"|" "$_LINE_FIELDS_AWK"'"'"'line_ev() == "tree"'"'"'\n}\n' > "$PL/tree.sh"
-expect_eq "L1-1 …where a reader of a type the lines leave out is found" "r_tree tree" "$(ltypes "$PL/tree.sh")"
+# fails-when: the landing report reads the log whole again once grown.
+ldoor() { bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$2/poker/line.sh" && landing_report "$3" / no | sed -n "s/^landings: queue=\([0-9]*\).*/\1/p"' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$P" 2>/dev/null; }
+fseal; F0="$(ldoor)"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor)"
+expect_eq "F2-report the landing report, read again after the log grew, reads the edge and the new lines alone" \
+  "1|2|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load|present_read)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
 # fails-when: a timed command starts more programs on a longer log, or reads its log whole again once it has grown.
 SPS="$(sp_copy 1500)" && SPL="$(sp_copy 11700)" || no "F1 meta: the copies are built" "$(tail -2 "$SPD"/build-*.log)"
 read -r CS CSR <<< "$(sp_count "$SPS" card)"; read -r CL CLR <<< "$(sp_count "$SPL" card)"
@@ -411,11 +376,20 @@ read -r KS KSR <<< "$(sp_count "$SPS" check)"; read -r KL KLR <<< "$(sp_count "$
 expect_regex "F1 meta: the checked advance's count reads, at both lengths, and it advances" '^[1-9][0-9]* [1-9][0-9]* would advance$' \
   "$KS $KL $(sed -n 's/.*--check: //p' "$SPL/plain/out/count-check.out")"
 expect_eq "F1 check: the checked advance starts the same programs on about 1,500 and about 11,700 lines" "$KS" "$KL"
-fm "$SPL/plain/out/count-check.bytes" check
 for c in resume sitrep; do
   read -r a _ <<< "$(sp_count "$SPS" "$c")"; read -r b _ <<< "$(sp_count "$SPL" "$c")"; printf -v "SPN_$c" '%s' "$a"
   expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
   expect_eq "F1 $c: the same programs start on about 1,500 and about 11,700 lines" "$a" "$b"
+done
+# fails-when: the kept file grows by more than a tenth of the log's growth between the copies, as when the fold keeps
+# each run line, or a timed command reads the kept state a different number of times on the two.
+fr() { awk '$2 ~ /^(present_load|present_read|reader_fold_load)$/ { n[$2]++ } END { print n["present_load"] + 0, n["present_read"] + 0, n["reader_fold_load"] + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null; }
+fz() { cat "$1"/plain/snap/seal/*."$2" | wc -c; }
+for c in stop wall; do sp_count "$SPS" "$c" >/dev/null; sp_count "$SPL" "$c" >/dev/null; done
+KG=$(($(fz "$SPL" present) - $(fz "$SPS" present))) LG=$(($(fz "$SPL" log) - $(fz "$SPS" log)))
+expect_true "F-BYTES the kept file grows by at most a tenth of the log's growth (kept $KG, log $LG)" test "$((KG * 10))" -le "$LG"
+for c in tick card check resume sitrep stop wall; do
+  expect_eq "F-BYTES $c reads the kept state as often on about 11,700 lines as on about 1,900" "$(fr "$SPS" "$c")" "$(fr "$SPL" "$c")"
 done
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 for c in card tick check resume sitrep; do

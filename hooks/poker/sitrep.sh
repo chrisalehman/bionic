@@ -2403,7 +2403,7 @@ sitrep_tick_line() {
     SR_ROOT="$(cd "$(project_root "${SR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$SR_ROOT" ] || SR_ROOT="$REPO_REAL"
     REPO_REAL="$SR_ROOT" decisions_settle "$SR_PLAN" "$(docs_root "$SR_ROOT")/record/$(proof_plan_slug "$SR_PLAN")/design-ledger.md"
-    [ "$SR_CARD" != no ] || ! bionic_need line.sh line_lines_keep || line_lines_keep "$(_wt_proofs_path "$SR_ROOT" "$SR_PLAN")"
+    [ "$SR_CARD" != no ] || ! bionic_need line.sh line_keep || line_keep "$(_wt_proofs_path "$SR_ROOT" "$SR_PLAN")"
     if [ "$SR_LINE" = yes ]; then
       sitrep_gather "$SR_PLAN" "$SR_ROOT" status || { sitrep_status; exit 2; }
       sitrep_status

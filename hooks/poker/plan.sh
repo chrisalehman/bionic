@@ -1241,7 +1241,7 @@ EOF
     BRF_DOCS="$(docs_root "$PV_REPO")"
     BRF_RECDIR="$BRF_DOCS/record/$BRF_WAVE"
     case "$BRF_RECDIR" in "$PV_REPO"/*) BRF_RECREL="${BRF_RECDIR#"$PV_REPO"/}" ;; *) BRF_RECREL="$BRF_RECDIR" ;; esac
-    bionic_need line.sh line_lines
+    bionic_need line.sh line_answers
 
     # A re-dispatch gets its own file, so the record keeps what each agent was given; the name must be one the
     # dispatch wall binds to this row (the id, or the id behind a prefix).

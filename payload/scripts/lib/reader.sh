@@ -11,7 +11,7 @@ _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
 # Its callers find the landing library loaded through it.
-bionic_need line.sh line_lines
+bionic_need line.sh line_answers
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }
@@ -112,55 +112,58 @@ reader_lines() {
   [ ! -f "$LOG_READ" ] || cat "$LOG_READ"
 }
 
+_READER_FACTS_AWK='
+  function rf_ids(s,   a, n, i, e) { n = split(s, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
+  function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x) {
+    n = split(l, F, "|"); if (F[1] != "run/v1") return
+    for (i = 2; i <= n; i++) {
+      e = index(F[i], "="); if (e < 2) continue
+      k = substr(F[i], 1, e - 1); if (k in f) continue
+      f[k] = substr(F[i], e + 1); key[++nk] = k
+    }
+    t = f["ev"]; if (t == "") return
+    for (i = 2; i <= nk; i++) for (j = i; j > 1 && key[j - 1] > key[j]; j--) { k = key[j]; key[j] = key[j - 1]; key[j - 1] = k }
+    for (i = 1; i <= nk; i++) if (key[i] != "ev" && key[i] != "at" && !(t == "cancel" && key[i] == "of")) body = body "|" key[i] "=" f[key[i]]
+    named = (t == "cancel") ? f["of"] : t
+    id = named
+    if (named in idk) { m = split(idk[named], ik, ","); for (i = 1; i < m; i++) id = id SUBSEP ik[i] "=" f[ik[i]] }
+    else id = id SUBSEP body
+    if (t == "tree" && f["at"] == "") id = id SUBSEP body
+    # two review records are two readings
+    if (named == "proof" && f["kind"] == "review") id = id SUBSEP "evidence=" f["evidence"]
+    # a counted hand is one fact, a timed one keyed by its time; a cancel hits each
+    if (t == "hand" && f["n"] != "") id = t SUBSEP "n"
+    else if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
+    if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
+    if (t == "cancel") { delete live[id]; return }
+    # a discarded run was killed, not judged: the verdict that stood stays
+    if (t == "verdict" && f["result"] == "discarded" && (id in live)) return
+    # a step or approval given again stands at its new place
+    if ((named == "step" || named == "approval") && (id in live) && fact[id] == body) delete live[id]
+    if ((id in live) && fact[id] == body) return
+    live[id] = 1; fact[id] = body; type[id] = t; stamp[id] = f["at"]; place[id] = ++seq
+  }
+  function rf_line(id) { return "run/v1|ev=" type[id] fact[id] "|at=" stamp[id] }
+  function rf_hot(   p, id, m, bf, i) {
+    split("", ord); for (id in live) ord[place[id]] = id
+    for (p = 1; p <= seq; p++) if (p in ord) {
+      id = ord[p]
+      if (type[id] == "step") RF_HS = rf_line(id)
+      else if (type[id] == "abandon") RF_HG = 1
+      else if (type[id] == "approval") { m = split(fact[id], bf, "|"); for (i = 1; i <= m; i++) if (index(bf[i], "key=") == 1) { RF_HK = RF_HK substr(bf[i], 5) "|"; break } }
+    }
+  }
+  function rf_print(o,   p) { for (p = 1; p <= seq; p++) if (p in ord) { if (o == "") print rf_line(ord[p]); else print rf_line(ord[p]) > o } }'
 reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> the standing facts
   # `-` overlays pending lines. The step and approvals index: with `-` it replaces the facts, led by `hot/v1`; with a
   # file it is written there, led by <key>, ended by `hot/v1`.
   [ -z "${BIONIC_COUNT:-}" ] || { if [ "${1:-}" = - ]; then printf 'overlay reader_facts\n'; else printf 'fold reader_facts\n'; fi; } 2>/dev/null >>"$BIONIC_COUNT" || :
-  reader_events "$1" | READER_HOT_KEY="${3:-}" awk -F'|' -v ids="$READER_IDENTITY" -v hot="${2:-}" '
-    BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
-    $1 != "run/v1" { next }
-    {
-      split("", f); nk = 0
-      for (i = 2; i <= NF; i++) {
-        e = index($i, "="); if (e < 2) continue
-        k = substr($i, 1, e - 1); if (k in f) continue
-        f[k] = substr($i, e + 1); key[++nk] = k
-      }
-      t = f["ev"]; if (t == "") next
-      for (i = 2; i <= nk; i++) for (j = i; j > 1 && key[j - 1] > key[j]; j--) { k = key[j]; key[j] = key[j - 1]; key[j - 1] = k }
-      body = ""
-      for (i = 1; i <= nk; i++) if (key[i] != "ev" && key[i] != "at" && !(t == "cancel" && key[i] == "of")) body = body "|" key[i] "=" f[key[i]]
-      named = (t == "cancel") ? f["of"] : t
-      id = named
-      if (named in idk) { m = split(idk[named], ik, ","); for (i = 1; i < m; i++) id = id SUBSEP ik[i] "=" f[ik[i]] }
-      else id = id SUBSEP body
-      if (t == "tree" && f["at"] == "") id = id SUBSEP body
-      # two review records are two readings
-      if (named == "proof" && f["kind"] == "review") id = id SUBSEP "evidence=" f["evidence"]
-      # a counted hand is one fact, a timed one keyed by its time; a cancel hits each
-      if (t == "hand" && f["n"] != "") id = t SUBSEP "n"
-      else if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
-      if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
-      if (t == "cancel") { delete live[id]; next }
-      # a discarded run was killed, not judged: the verdict that stood stays
-      if (t == "verdict" && f["result"] == "discarded" && (id in live)) next
-      # a step or approval given again stands at its new place
-      if ((named == "step" || named == "approval") && (id in live) && fact[id] == body) delete live[id]
-      if ((id in live) && fact[id] == body) next
-      live[id] = 1; fact[id] = body; type[id] = t; stamp[id] = f["at"]; place[id] = ++seq
-    }
+  reader_events "$1" | READER_HOT_KEY="${3:-}" awk -F'|' -v ids="$READER_IDENTITY" -v hot="${2:-}" "$_READER_FACTS_AWK"'
+    BEGIN { rf_ids(ids) } { rf($0) }
     END {
-      for (id in live) ord[place[id]] = id
-      for (p = 1; p <= seq; p++) if (p in ord) {
-        id = ord[p]; l = "run/v1|ev=" type[id] fact[id] "|at=" stamp[id]
-        if (hot != "-") print l
-        if (hot == "") continue
-        if (type[id] == "step") hs = l
-        else if (type[id] == "abandon") hg = 1
-        else if (type[id] == "approval") { m = split(fact[id], bf, "|"); for (i = 1; i <= m; i++) if (index(bf[i], "key=") == 1) { hk = hk substr(bf[i], 5) "|"; break } }
-      }
-      if (hot == "-") printf "hot/v1\n%s\n%s\n|%s\n", hs, hg, hk
-      else if (hot != "") { printf "%s\n%s\n%s\n|%s\nhot/v1\n", ENVIRON["READER_HOT_KEY"], hs, hg, hk > hot; close(hot) }
+      rf_hot(); if (hot != "-") rf_print()
+      if (hot == "-") printf "hot/v1\n%s\n%s\n|%s\n", RF_HS, RF_HG, RF_HK
+      else if (hot != "") { printf "%s\n%s\n%s\n|%s\nhot/v1\n", ENVIRON["READER_HOT_KEY"], RF_HS, RF_HG, RF_HK > hot; close(hot) }
     }'
 }
 

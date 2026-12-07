@@ -251,10 +251,7 @@ nums_check() {
     [ "$(worktree_row_kind "$plan" "$row")" != integrate ] || continue
     echo "release-check: the landing numbers of $ver are at $h12, and $row landed after them at ${c:0:12}; render them again with release-note"
     bad=1
-  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_lines "$rec" 2>/dev/null \
-    | awk -F'|' '($1 == "line/v1" || $1 == "run/v1") && $2 == "ev=published" { r = c = ""
-      for (k = 3; k <= NF; k++) { if (index($k, "row=") == 1) r = substr($k, 5); if (index($k, "commit=") == 1) c = substr($k, 8) }
-      if (r != "" && c != "") print r "|" c }')
+  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_answers "$rec" '$1 == "landed" && (r = line_kv("row")) != "" && (c = line_kv("commit")) != "" { print r "|" c }' 2>/dev/null)
   [ "$bad" -ne 0 ] || echo "landing-numbers: $ver agrees with the landing report at $h12"
   return "$bad"
 }
