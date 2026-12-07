@@ -357,13 +357,13 @@ _fx_write() {
   while [ $((s * per)) -lt "$w" ]; do
     first=$((s * per + 1))
     sed -n "${first},$((first + per - 1))p" "$stage/calls" > "$stage/calls.$s"
-    ( _fx_segment "$lib" "$stage" "$plan" "$s" "$first" < "$stage/calls.$s" ) &
+    ( _fx_segment "$lib" "$stage" "$plan" "$s" "$first" < "$stage/calls.$s" ) 2>"$stage/said.$s" &
     pids="$pids $!"
     s=$((s + 1))
   done
   for first in $pids; do wait "$first" || rc=1; done
   if [ "$rc" -ne 0 ] || [ -s "$stage/refused" ]; then
-    echo "fixture_run: a writer refused its line: $(head -1 "$stage/refused")" >&2; return 1
+    echo "fixture_run: a writer refused its line: $(cat "$stage/refused" "$stage"/said.* | head -1)" >&2; return 1
   fi
   mkdir -p "${log%/*}" && : > "$log" || return 1
   first=0; while [ "$first" -lt "$s" ]; do
@@ -375,12 +375,12 @@ _fx_write() {
 }
 
 _fx_segment() {
-  local lib="$1" stage="$2" plan="$3" sp i="$5" a x
+  local lib="$1" stage="$2" plan="$3" sp i="$5" a x said="$2/said.$4"
   local -a v
   sp="$stage/.bionic/docs/plans/$FX_EPIC/fx-seg-$4.plan.md"
   mkdir -p "${sp%/*}" "$stage/.bionic/docs/record/fx-seg-$4" "$stage/.bionic/tmp" || exit 1
   # shellcheck source=/dev/null
-  for x in proof.sh line.sh log.sh units.sh worktree.sh owed.sh; do . "$lib/$x" >/dev/null 2>&1 || exit 1; done
+  for x in proof.sh line.sh log.sh units.sh worktree.sh owed.sh; do . "$lib/$x" >/dev/null || exit 1; done
   cd "$stage" || exit 1
   local L="$stage/.bionic/docs/record/fx-seg-$4/run.log"
   while IFS= read -r a; do
@@ -393,11 +393,11 @@ _fx_segment() {
     case "$FX_WRITERS" in *" ${v[0]} "*|*" ${v[0]}
 "*) ;; *) printf 'line %s: %s is no writer\n' "$i" "${v[0]}" >> "$stage/refused"; exit 1 ;; esac
     if [ "${v[0]}" = proof_decision_event ]; then
-      cp "$plan" "$sp" && BIONIC_DRY_STEP=1 LOG_AT="$FX_AT" "${v[@]}" >/dev/null 2>&1; x=$?; rm -f "$sp"
+      cp "$plan" "$sp" && BIONIC_DRY_STEP=1 LOG_AT="$FX_AT" "${v[@]}" >/dev/null; x=$?; rm -f "$sp"
     else
-      LOG_AT="$FX_AT" "${v[@]}" >/dev/null 2>&1; x=$?
+      LOG_AT="$FX_AT" "${v[@]}" >/dev/null; x=$?
     fi
-    [ "$x" -eq 0 ] || { printf 'line %s: %s\n' "$i" "$a" >> "$stage/refused"; exit 1; }
+    [ "$x" -eq 0 ] || { printf 'line %s: %s: rc %s: %s\n' "$i" "$a" "$x" "$(tail -1 "$said")" >> "$stage/refused"; exit 1; }
     i=$((i + 1))
   done
 }
