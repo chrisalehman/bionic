@@ -35,6 +35,7 @@ _PRESENT_ANSWER_AWK='
   function aa(k, f, v,   o) { as(k, f, (o = ag(k, f)) ? o "," v : v) }
   function ae(k, f,   o) { if ((o = ag(k, f)) ~ /-$/) as(k, f, o U) }
   function am(k) { if (!(k in A)) { A[k] = k; P[k] = ++Q; O[Q] = k } }
+  function rb(k,   g, d) { g = lv("asked") + 0; d = lv("admitted") + 0; if (lv("reused") == "") { if (g) aa(k, "gates", g "-" (d ? d : U)); if (d) aa(k, "ran", S ":" d "-" U) } }
   function ac(k, l, e,   i, F) { for (i = split(l, F, " "); i; i--) if (!e || lv(F[i]) != "") as(k, F[i], lv(F[i])) }
   function ct(k) { am(k); as(k, "n", ag(k, "n") + 1); as(k, "at", T) }
   function wl(k) { am(k substr($0, index($0, "|"))) }
@@ -46,7 +47,7 @@ _PRESENT_ANSWER_AWK='
       if (n - i < 16) { t += j; l = l (l == "" ? "" : ",") w[i] } else s += j }
     as(k, "s", s); as(k, "t", s + t); as(k, "last", int(p[1] / 1e6)); as(k, "on", p[2]); as(k, "w", l) }
   /^\035$/ { M = 1; next }
-  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last|cand)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|standing)$/ ? 4 : $1 == "verdict" ? 5 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
+  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last|cand|batch)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|standing)$/ ? 4 : $1 == "verdict" ? 5 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
   { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite"); J = 0
     K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first"); h = substr($0, length($1 $2) + 2) }
   E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand") }
@@ -59,7 +60,7 @@ _PRESENT_ANSWER_AWK='
     ct("count|of=verdict"); as(X, "o", ag("count|of=verdict", "n"))
     for (i = split("admitted kind", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
-    if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (lv("reused") == "") { if (G) aa(K, "gates", G "-" (D ? D : U)); if (D) aa(K, "ran", S ":" D "-" U) }
+    if (Z) { rb(K)
       as(K, "runs", ag(K, "runs") + 1); if ((W = lv("width")) + 0) as(K, "width", W) } }
   E == "returned" && Y { aa(K, "returns", U "-"); ac(K, "why log") }
   E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T)) }
@@ -67,6 +68,11 @@ _PRESENT_ANSWER_AWK='
     for (i = split("runs width ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
   E ~ /^(returned|published)$/ && Y { for (X in A) if (index(X, "seen|row=" R "|") == 1) delete A[X]
     as(K, "open", ""); as(K, "close", E); as(K, "closed", T) }
+  E == "batch" { am(X = "batch|id=" lv("id")); as(X, "rows", lv("rows")); if (U >= 0) for (I = split(lv("rows"), N, ","); I; I--)
+    if (ag(H = "row|row=" N[I], "first") != "" && ag(H, "checks") !~ /-$/) aa(H, "checks", U "-") }
+  E == "drain" && lv("state") == "stop" && U >= 0 { for (X in A) if (index(X, "row|row=") == 1 && ag(X, "checks") ~ /-$/) ae(X, "checks") }
+  E == "verdict" && lv("batch") != "" && (X = "batch|id=" lv("batch")) in A { for (I = split(ag(X, "rows"), N, ","); I; I--) if (N[I] != R && ag(H = "row|row=" N[I], "first") != "") rb(H) }
+  E == "proof" && lv("kind") == "regression" { wl("proof") }
   E == "standing" { am(X = "standing|head=" lv("head") "|suite=" S "|cause=" lv("cause")); ac(X, "at against log") }
   E == "settled" { for (i = split(lv("findings") "," lv("cells"), F, ","); i; i--) if (F[i] != "") { am(X = "settled|id=" F[i]); ac(X, "at commit row") } }
   E == "admitted" { am(X = "debt|id=" lv("id")); ac(X, "at token suite head branch row") }
