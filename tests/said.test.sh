@@ -29,7 +29,7 @@ fold_is "F6: no last line break" 'x y z w' $'x  y\nz  w'
 fold_is "F6: only line breaks" '' $'\n\n\r\n'
 fold_is "F6: not UTF-8" $'bad\xef\xbf\xbd\xef\xbf\xbdbytes more' $'bad\xff\xfebytes\nmore'
 
-# F7: every third line 84 bytes, the rest 83, each ending in CR LF.
+# Every third line 84 bytes, the rest 83, each ending in CR LF.
 awk 'BEGIN { P = "  ab  \t"; while (length(P) < 99) P = P P
   for (i = 1; i <= 12000; i++) printf "%s\r\n", substr(P, 1, 81 + (i % 3 == 0)) }' > "$TMP/big.txt"
 expect_eq "F7: 1,000,000 bytes in 12,000 lines" "1000000 12000" "$(wc -c < "$TMP/big.txt" | tr -d ' ') $(wc -l < "$TMP/big.txt" | tr -d ' ')"
