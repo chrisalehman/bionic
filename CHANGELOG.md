@@ -300,7 +300,242 @@ commit wall that refused them seven times at the last close was out of time on w
 
 ### The landing numbers
 
-<!-- WAITS: the block `session-poker.sh release-note` prints at the settled head, pasted whole -->
+`landing-report --rows` at e435bc5df6a099388536cdbd8d337801ca9edd98 on 2026-12-07T21:32:49Z:
+
+```
+landings: queue=72 hand=0 git=0 · ready-to-landed median=9.1m p75=16.6m max=91.8m · runs: green=158 red=1 none=0 discarded=0 red-then-green=0 run=492 absent=0 reused=0 · waited median=54s · killed=6
+T22 queue ready=2026-12-06T21:30:28Z landed=2026-12-06T21:37:47Z minutes=7.3 runs=2 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=2
+  gate.test.sh green promised=70s actual=58s ratio=0.83
+  session-poker-5.test.sh green promised=307s actual=347s ratio=1.13
+T48 queue ready=2026-12-06T21:47:37Z landed=2026-12-06T22:11:07Z minutes=23.5 runs=3 line=1.4 build=0.1 suites=16.2 rework=5.7 publish=0.0 nodrain=0.0 gate=3.6 width=2
+  release-approval-2.test.sh green promised=522s actual=464s ratio=0.89
+  close-out-3.test.sh green promised=235s actual=278s ratio=1.18
+  landing-line-1.test.sh green promised=222s actual=293s ratio=1.32
+T6 queue ready=2026-12-06T22:05:33Z landed=2026-12-06T22:19:33Z minutes=14.0 runs=2 line=6.2 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=1.6 width=1
+  log.test.sh green promised=9s actual=18s ratio=2.00
+  session-poker-5.test.sh green promised=353s actual=351s ratio=0.99
+T2 queue ready=2026-12-06T22:20:50Z landed=2026-12-06T22:23:18Z minutes=2.5 runs=1 line=0.5 build=0.0 suites=1.9 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  speed.test.sh green promised=161s actual=116s ratio=0.72
+T20 queue ready=2026-12-06T21:39:51Z landed=2026-12-06T22:29:31Z minutes=49.7 runs=3 line=3.6 build=0.1 suites=5.7 rework=40.3 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh red promised=107s actual=173s ratio=1.62
+  log.test.sh green promised=5s actual=10s ratio=2.00
+  landing-line-3.test.sh green promised=80s actual=102s ratio=1.27
+T58 queue ready=2026-12-06T22:30:28Z landed=2026-12-06T22:40:02Z minutes=9.6 runs=2 line=0.5 build=0.1 suites=3.6 rework=5.4 publish=0.0 nodrain=0.0 gate=0.0 width=3
+  inbox.test.sh green promised=37s actual=40s ratio=1.08
+  session-poker-6.test.sh green promised=254s actual=212s ratio=0.83
+T45 queue ready=2026-12-06T22:37:39Z landed=2026-12-06T22:56:13Z minutes=18.6 runs=1 line=2.9 build=0.0 suites=15.6 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  watch.test.sh green promised=594s actual=936s ratio=1.58
+T36 queue ready=2026-12-06T23:09:58Z landed=2026-12-06T23:12:33Z minutes=2.6 runs=4 line=0.5 build=0.0 suites=2.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  landing-gate.test.sh green promised=13s actual=19s ratio=1.46
+  session-sweeper.test.sh green promised=10s actual=16s ratio=1.60
+  stop.test.sh green promised=87s actual=121s ratio=1.39
+  stop-orders.test.sh green promised=11s actual=18s ratio=1.64
+T27 queue ready=2026-12-06T23:49:10Z landed=2026-12-07T00:00:10Z minutes=11.0 runs=2 line=0.5 build=0.0 suites=10.4 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=3
+  landing-line-1.test.sh green promised=195s actual=215s ratio=1.10
+  door-landing-2.test.sh green promised=642s actual=624s ratio=0.97
+T21 queue ready=2026-12-06T23:55:28Z landed=2026-12-07T00:09:47Z minutes=14.3 runs=1 line=6.0 build=0.2 suites=5.8 rework=2.4 publish=0.0 nodrain=0.0 gate=3.6 width=1
+  landing-line-3.test.sh green promised=124s actual=131s ratio=1.06
+T60 queue ready=2026-12-06T23:29:40Z landed=2026-12-07T00:19:47Z minutes=50.1 runs=2 line=11.2 build=0.2 suites=7.7 rework=31.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  close-out-1.test.sh green promised=396s actual=463s ratio=1.17
+  session-poker-5.test.sh green promised=172s actual=330s ratio=1.92
+T69 queue ready=2026-12-07T00:21:09Z landed=2026-12-07T00:43:14Z minutes=22.1 runs=3 line=0.6 build=0.1 suites=21.4 rework=0.0 publish=0.0 nodrain=0.0 gate=4.5 width=6
+  flat.test.sh green promised=407s actual=394s ratio=0.97
+  release-approval-2.test.sh green promised=443s actual=409s ratio=0.92
+  close-out-3.test.sh green promised=147s actual=209s ratio=1.42
+T71 queue ready=2026-12-07T00:21:25Z landed=2026-12-07T00:51:00Z minutes=29.6 runs=0 line=22.3 build=0.1 suites=7.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=-
+T42 queue ready=2026-12-07T00:03:26Z landed=2026-12-07T00:51:00Z minutes=47.6 runs=0 line=32.4 build=0.1 suites=7.1 rework=7.9 publish=0.1 nodrain=0.0 gate=0.0 width=-
+T8 queue ready=2026-12-07T00:29:06Z landed=2026-12-07T00:51:01Z minutes=21.9 runs=6 line=14.7 build=0.1 suites=7.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  landing-line-2.test.sh green promised=189s actual=247s ratio=1.31
+  log.test.sh green promised=9s actual=14s ratio=1.56
+  watch-hook.test.sh green promised=114s actual=200s ratio=1.75
+  doctor-patrol.test.sh green promised=18s actual=50s ratio=2.78
+  watch-wake.test.sh green promised=223s actual=271s ratio=1.22
+  flat.test.sh green promised=217s actual=425s ratio=1.96
+T44 queue ready=2026-12-07T00:42:01Z landed=2026-12-07T01:28:29Z minutes=46.5 runs=3 line=9.7 build=0.1 suites=15.6 rework=21.1 publish=0.0 nodrain=0.0 gate=2.8 width=3
+  watch.test.sh green promised=630s actual=459s ratio=0.73
+  session-poker-5.test.sh green promised=418s actual=311s ratio=0.74
+  watch-wake.test.sh green promised=271s actual=235s ratio=0.87
+T4 queue ready=2026-12-07T00:59:01Z landed=2026-12-07T01:34:43Z minutes=35.7 runs=1 line=16.0 build=0.0 suites=5.7 rework=14.1 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=284s actual=337s ratio=1.19
+T61 queue ready=2026-12-07T01:27:13Z landed=2026-12-07T01:41:29Z minutes=14.3 runs=3 line=1.8 build=6.3 suites=6.2 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-5.test.sh green promised=192s actual=370s ratio=1.93
+  units.test.sh green promised=101s actual=104s ratio=1.03
+  session-poker-4.test.sh green promised=185s actual=197s ratio=1.06
+T9 queue ready=2026-12-07T01:22:19Z landed=2026-12-07T01:52:51Z minutes=30.5 runs=1 line=12.9 build=0.0 suites=6.2 rework=11.4 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  flat.test.sh green promised=288s actual=369s ratio=1.28
+T43 queue ready=2026-12-07T02:07:12Z landed=2026-12-07T02:15:33Z minutes=8.3 runs=3 line=0.5 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  watch.test.sh green promised=255s actual=468s ratio=1.84
+  watch-hook.test.sh green promised=127s actual=225s ratio=1.77
+  watch-wake.test.sh green promised=181s actual=252s ratio=1.39
+T59 queue ready=2026-12-07T02:07:18Z landed=2026-12-07T02:23:50Z minutes=16.5 runs=2 line=9.3 build=0.2 suites=5.6 rework=1.4 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  inbox.test.sh green promised=28s actual=48s ratio=1.71
+  session-poker-5.test.sh green promised=334s actual=334s ratio=1.00
+T47 queue ready=2026-12-07T02:19:34Z landed=2026-12-07T02:31:53Z minutes=12.3 runs=0 line=4.8 build=0.1 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=1.0 width=-
+T3 queue ready=2026-12-07T02:21:30Z landed=2026-12-07T02:31:53Z minutes=10.4 runs=0 line=2.9 build=0.1 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=1.0 width=-
+T7 queue ready=2026-12-07T02:23:25Z landed=2026-12-07T02:31:54Z minutes=8.5 runs=4 line=1.0 build=0.1 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=1.0 width=3
+  archive.test.sh green promised=3s actual=7s ratio=2.33
+  flat.test.sh green promised=376s actual=441s ratio=1.17
+  speed.test.sh green promised=106s actual=202s ratio=1.91
+  hook-timeout.test.sh green promised=286s actual=254s ratio=0.89
+T46 queue ready=2026-12-07T02:30:19Z landed=2026-12-07T02:34:31Z minutes=4.2 runs=2 line=2.1 build=0.0 suites=2.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  patrol-duties-gate.test.sh green promised=99s actual=69s ratio=0.70
+  stop.test.sh green promised=117s actual=118s ratio=1.01
+T28 queue ready=2026-12-07T02:55:07Z landed=2026-12-07T02:56:38Z minutes=1.5 runs=1 line=0.5 build=0.0 suites=1.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=3
+  gate.test.sh green promised=55s actual=57s ratio=1.04
+T64 queue ready=2026-12-07T02:57:41Z landed=2026-12-07T02:58:13Z minutes=0.5 runs=0 line=0.5 build=0.0 suites=0.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=-
+T82 queue ready=2026-12-07T02:56:00Z landed=2026-12-07T03:04:32Z minutes=8.5 runs=4 line=1.2 build=0.1 suites=4.0 rework=3.2 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  stop.test.sh green promised=105s actual=124s ratio=1.18
+  reader.test.sh green promised=43s actual=77s ratio=1.79
+  gate.test.sh green promised=42s actual=67s ratio=1.60
+  watch-wake.test.sh green promised=263s actual=240s ratio=0.91
+T16 queue ready=2026-12-07T03:17:57Z landed=2026-12-07T03:25:52Z minutes=7.9 runs=3 line=0.5 build=0.1 suites=7.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  flat.test.sh green promised=499s actual=402s ratio=0.81
+  reader.test.sh green promised=66s actual=91s ratio=1.38
+  release-approval-2.test.sh green promised=379s actual=439s ratio=1.16
+T23 queue ready=2026-12-07T02:14:28Z landed=2026-12-07T03:46:18Z minutes=91.8 runs=0 line=9.0 build=0.2 suites=19.7 rework=62.8 publish=0.0 nodrain=0.0 gate=2.4 width=-
+T53 queue ready=2026-12-07T03:22:01Z landed=2026-12-07T03:46:18Z minutes=24.3 runs=11 line=4.4 build=0.1 suites=19.7 rework=0.0 publish=0.0 nodrain=0.0 gate=2.4 width=3
+  landing-line-1.test.sh green promised=148s actual=247s ratio=1.67
+  landing-line-2.test.sh green promised=218s actual=213s ratio=0.98
+  landing-line-3.test.sh green promised=103s actual=151s ratio=1.47
+  door-landing.test.sh green promised=584s actual=611s ratio=1.05
+  session-poker-5.test.sh green promised=346s actual=406s ratio=1.17
+  close-replay-single.test.sh green promised=58s actual=51s ratio=0.88
+  rehearsal-failed-review.test.sh green promised=966s actual=966s ratio=1.00
+  pr-route.test.sh green promised=361s actual=370s ratio=1.02
+  release-approval-2.test.sh green promised=439s actual=517s ratio=1.18
+  session-poker-6.test.sh green promised=254s actual=248s ratio=0.98
+  session-poker-4.test.sh green promised=197s actual=188s ratio=0.95
+T38 queue ready=2026-12-07T03:30:35Z landed=2026-12-07T04:01:20Z minutes=30.8 runs=5 line=16.3 build=0.0 suites=7.2 rework=7.2 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  session-poker-5.test.sh green promised=203s actual=326s ratio=1.61
+  session-poker.test.sh green promised=16s actual=39s ratio=2.44
+  watch.test.sh green promised=230s actual=432s ratio=1.88
+  exits.test.sh green promised=9s actual=20s ratio=2.22
+  watch-wake.test.sh green promised=122s actual=241s ratio=1.98
+T24 queue ready=2026-12-07T04:11:06Z landed=2026-12-07T04:15:42Z minutes=4.6 runs=3 line=0.5 build=0.1 suites=4.1 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=134s actual=238s ratio=1.78
+  landing-line-1.test.sh green promised=181s actual=241s ratio=1.33
+  worktree.test.sh green promised=39s actual=71s ratio=1.82
+T84 queue ready=2026-12-07T04:10:32Z landed=2026-12-07T04:19:03Z minutes=8.5 runs=2 line=2.3 build=0.1 suites=2.6 rework=3.5 publish=0.0 nodrain=0.0 gate=0.5 width=1
+  said.test.sh green promised=5s actual=4s ratio=0.80
+  proof-at-head.test.sh green promised=137s actual=121s ratio=0.88
+T26 queue ready=2026-12-07T04:20:53Z landed=2026-12-07T04:27:00Z minutes=6.1 runs=2 line=0.5 build=0.1 suites=5.6 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=170s actual=197s ratio=1.16
+  session-poker-5.test.sh green promised=278s actual=332s ratio=1.19
+T83 queue ready=2026-12-07T04:22:36Z landed=2026-12-07T04:37:42Z minutes=15.1 runs=2 line=5.4 build=0.1 suites=5.1 rework=4.5 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  gate.test.sh green promised=57s actual=59s ratio=1.04
+  session-poker-5.test.sh green promised=218s actual=303s ratio=1.39
+T40 queue ready=2026-12-07T05:10:18Z landed=2026-12-07T05:18:14Z minutes=7.9 runs=3 line=0.5 build=0.0 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  stop-orders.test.sh green promised=31s actual=40s ratio=1.29
+  session-poker-5.test.sh green promised=327s actual=336s ratio=1.03
+  watch.test.sh green promised=165s actual=440s ratio=2.67
+T17 queue ready=2026-12-07T05:09:01Z landed=2026-12-07T05:25:50Z minutes=16.8 runs=4 line=5.4 build=0.1 suites=6.9 rework=4.4 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-5.test.sh green promised=243s actual=360s ratio=1.48
+  session-poker-3.test.sh green promised=192s actual=259s ratio=1.35
+  flat.test.sh green promised=259s actual=412s ratio=1.59
+  reader.test.sh green promised=74s actual=94s ratio=1.27
+T49 queue ready=2026-12-07T05:22:52Z landed=2026-12-07T05:35:16Z minutes=12.4 runs=0 line=3.5 build=0.1 suites=8.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=-
+T25 queue ready=2026-12-07T05:15:24Z landed=2026-12-07T05:35:17Z minutes=19.9 runs=5 line=4.9 build=0.1 suites=8.8 rework=6.1 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  release-approval-2.test.sh green promised=273s actual=426s ratio=1.56
+  landing-line-2.test.sh green promised=229s actual=222s ratio=0.97
+  landing-line-3.test.sh green promised=111s actual=146s ratio=1.32
+  door-landing.test.sh green promised=470s actual=527s ratio=1.12
+  log.test.sh green promised=9s actual=15s ratio=1.67
+T39 queue ready=2026-12-07T05:35:23Z landed=2026-12-07T05:43:04Z minutes=7.7 runs=1 line=0.5 build=0.0 suites=7.2 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  watch.test.sh green promised=220s actual=428s ratio=1.95
+T37 queue ready=2026-12-07T06:13:27Z landed=2026-12-07T06:22:48Z minutes=9.3 runs=3 line=0.5 build=0.0 suites=8.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  watch.test.sh green promised=455s actual=525s ratio=1.15
+  landing-gate.test.sh green promised=17s actual=20s ratio=1.18
+  session-poker-5.test.sh green promised=344s actual=397s ratio=1.15
+T50 queue ready=2026-12-07T06:28:51Z landed=2026-12-07T06:36:48Z minutes=8.0 runs=1 line=0.6 build=0.1 suites=7.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=2
+  release-approval-2.test.sh green promised=459s actual=437s ratio=0.95
+T10 queue ready=2026-12-07T06:37:40Z landed=2026-12-07T06:45:02Z minutes=7.4 runs=2 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=347s actual=406s ratio=1.17
+  landing-line-1.test.sh green promised=149s actual=239s ratio=1.60
+T11 queue ready=2026-12-07T07:09:28Z landed=2026-12-07T07:17:05Z minutes=7.6 runs=3 line=0.5 build=0.0 suites=7.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=434s actual=418s ratio=0.96
+  landing-line-2.test.sh green promised=200s actual=239s ratio=1.20
+  gate.test.sh green promised=59s actual=79s ratio=1.34
+T51 queue ready=2026-12-07T07:16:50Z landed=2026-12-07T07:26:01Z minutes=9.2 runs=2 line=0.8 build=0.0 suites=7.1 rework=1.2 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  release-approval-2.test.sh green promised=219s actual=424s ratio=1.94
+  session-poker-5.test.sh green promised=225s actual=324s ratio=1.44
+T41 queue ready=2026-12-07T07:34:37Z landed=2026-12-07T07:42:57Z minutes=8.3 runs=3 line=0.5 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  session-poker-5.test.sh green promised=275s actual=355s ratio=1.29
+  brief-file.test.sh green promised=33s actual=38s ratio=1.15
+  watch.test.sh green promised=233s actual=464s ratio=1.99
+T54 queue ready=2026-12-07T08:25:18Z landed=2026-12-07T08:32:55Z minutes=7.6 runs=2 line=0.5 build=0.1 suites=7.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=8
+  reader.test.sh green promised=31s actual=63s ratio=2.03
+  release-approval-2.test.sh green promised=255s actual=422s ratio=1.65
+T55 queue ready=2026-12-07T08:50:28Z landed=2026-12-07T08:54:13Z minutes=3.8 runs=2 line=0.5 build=0.1 suites=3.2 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-4.test.sh green promised=119s actual=188s ratio=1.58
+  brief-file.test.sh green promised=31s actual=38s ratio=1.23
+T12 queue ready=2026-12-07T09:11:25Z landed=2026-12-07T09:18:59Z minutes=7.6 runs=2 line=0.5 build=0.1 suites=7.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=274s actual=417s ratio=1.52
+  landing-line-2.test.sh green promised=157s actual=240s ratio=1.53
+T85 queue ready=2026-12-07T09:12:36Z landed=2026-12-07T09:43:35Z minutes=31.0 runs=1 line=7.5 build=0.1 suites=8.8 rework=14.5 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  door-landing.test.sh green promised=567s actual=529s ratio=0.93
+T14 queue ready=2026-12-07T09:12:36Z landed=2026-12-07T09:51:27Z minutes=38.9 runs=3 line=12.4 build=0.0 suites=7.2 rework=19.1 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  landing-line-1.test.sh green promised=184s actual=259s ratio=1.41
+  flat.test.sh green promised=411s actual=432s ratio=1.05
+  close-out-3.test.sh green promised=134s actual=253s ratio=1.89
+T5 queue ready=2026-12-07T10:35:43Z landed=2026-12-07T10:45:54Z minutes=10.2 runs=3 line=0.6 build=0.0 suites=9.6 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  flat.test.sh green promised=485s actual=447s ratio=0.92
+  door-landing.test.sh green promised=573s actual=572s ratio=1.00
+  doctor-walls.test.sh green promised=56s actual=84s ratio=1.50
+T13 queue ready=2026-12-07T11:03:10Z landed=2026-12-07T11:11:49Z minutes=8.7 runs=2 line=0.6 build=0.0 suites=8.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=457s actual=468s ratio=1.02
+  watch.test.sh green promised=331s actual=480s ratio=1.45
+T86 queue ready=2026-12-07T12:30:10Z landed=2026-12-07T12:34:47Z minutes=4.6 runs=2 line=0.5 build=0.1 suites=4.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  watch-wake.test.sh green promised=241s actual=237s ratio=0.98
+  landing-line-2.test.sh green promised=222s actual=212s ratio=0.95
+T57 queue ready=2026-12-07T12:58:53Z landed=2026-12-07T13:04:15Z minutes=5.4 runs=2 line=0.6 build=0.0 suites=4.7 rework=0.0 publish=0.0 nodrain=0.0 gate=0.1 width=3
+  session-poker-6.test.sh green promised=208s actual=281s ratio=1.35
+  scale-profile.test.sh green promised=19s actual=32s ratio=1.68
+T56 queue ready=2026-12-07T13:09:22Z landed=2026-12-07T13:13:16Z minutes=3.9 runs=1 line=0.6 build=0.0 suites=3.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-4.test.sh green promised=214s actual=196s ratio=0.92
+T15 queue ready=2026-12-07T13:12:56Z landed=2026-12-07T13:26:38Z minutes=13.7 runs=4 line=0.3 build=0.4 suites=12.9 rework=0.0 publish=0.0 nodrain=0.0 gate=0.1 width=4
+  flat.test.sh green promised=353s actual=569s ratio=1.61
+  session-poker-4.test.sh green promised=189s actual=255s ratio=1.35
+  flat.test.sh green promised=539s actual=564s ratio=1.05
+  session-poker-4.test.sh green promised=255s actual=191s ratio=0.75
+T62 queue ready=2026-12-07T13:22:09Z landed=2026-12-07T13:34:11Z minutes=12.0 runs=0 line=5.1 build=0.1 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=-
+T63 queue ready=2026-12-07T13:22:39Z landed=2026-12-07T13:34:12Z minutes=11.6 runs=4 line=4.6 build=0.1 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  release-approval-2.test.sh green promised=273s actual=409s ratio=1.50
+  brief-file.test.sh green promised=19s actual=39s ratio=2.05
+  session-poker-4.test.sh green promised=120s actual=221s ratio=1.84
+  reader.test.sh green promised=40s actual=64s ratio=1.60
+T65 queue ready=2026-12-07T13:59:38Z landed=2026-12-07T14:03:48Z minutes=4.2 runs=2 line=0.5 build=0.1 suites=3.5 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  landing-line-2.test.sh green promised=212s actual=212s ratio=1.00
+  framework.test.sh green promised=2s actual=4s ratio=2.00
+T66 queue ready=2026-12-07T14:08:57Z landed=2026-12-07T14:18:58Z minutes=10.0 runs=2 line=0.6 build=0.0 suites=9.4 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=3
+  hook-timeout.test.sh green promised=254s actual=226s ratio=0.89
+  door-landing.test.sh green promised=563s actual=562s ratio=1.00
+T68 queue ready=2026-12-07T14:16:29Z landed=2026-12-07T14:25:22Z minutes=8.9 runs=1 line=3.1 build=0.0 suites=5.7 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-5.test.sh green promised=373s actual=340s ratio=0.91
+T67 queue ready=2026-12-07T14:36:55Z landed=2026-12-07T14:37:52Z minutes=0.9 runs=1 line=0.6 build=0.0 suites=0.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  scale-profile.test.sh green promised=18s actual=20s ratio=1.11
+T52 queue ready=2026-12-07T15:07:24Z landed=2026-12-07T15:16:26Z minutes=9.0 runs=1 line=0.6 build=0.1 suites=8.3 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  release-approval-2.test.sh green promised=325s actual=499s ratio=1.54
+T18 queue ready=2026-12-07T15:58:28Z landed=2026-12-07T16:06:48Z minutes=8.3 runs=7 line=0.5 build=0.1 suites=7.7 rework=0.0 publish=0.0 nodrain=0.0 gate=3.2 width=4
+  flat.test.sh green promised=459s actual=426s ratio=0.93
+  proof-at-head.test.sh green promised=129s actual=169s ratio=1.31
+  run-predicate.test.sh green promised=15s actual=19s ratio=1.27
+  log.test.sh green promised=15s actual=21s ratio=1.40
+  run-mend.test.sh green promised=146s actual=140s ratio=0.96
+  reader.test.sh green promised=66s actual=65s ratio=0.98
+  stop.test.sh green promised=124s actual=107s ratio=0.86
+T87 queue ready=2026-12-07T16:32:17Z landed=2026-12-07T16:40:09Z minutes=7.9 runs=1 line=0.5 build=0.0 suites=7.2 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=232s actual=433s ratio=1.87
+T19 queue ready=2026-12-07T16:44:30Z landed=2026-12-07T16:51:16Z minutes=6.8 runs=1 line=0.5 build=0.0 suites=6.2 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  hook-timeout.test.sh green promised=195s actual=367s ratio=1.88
+T88 queue ready=2026-12-07T17:34:53Z landed=2026-12-07T17:38:00Z minutes=3.1 runs=1 line=0.7 build=0.1 suites=2.4 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=1
+  proof-at-head.test.sh green promised=180s actual=141s ratio=0.78
+T89 queue ready=2026-12-07T17:51:36Z landed=2026-12-07T17:59:00Z minutes=7.4 runs=1 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  flat.test.sh green promised=464s actual=407s ratio=0.88
+T90 queue ready=2026-12-07T19:24:44Z landed=2026-12-07T19:33:09Z minutes=8.4 runs=1 line=0.6 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=367s actual=463s ratio=1.26
+T91 queue ready=2026-12-07T19:26:34Z landed=2026-12-07T19:38:36Z minutes=12.0 runs=1 line=7.2 build=0.0 suites=4.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=166s actual=286s ratio=1.72
+```
 
 ## 2.7.0 — 2026-12-05
 
