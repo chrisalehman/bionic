@@ -83,7 +83,7 @@ _PRESENT_ANSWER_AWK='
   E == "ready" { if (ag(K, "rd") != "") as(K, "rd", ""); if (C != "") ad(K, "oc", substr(C, 1, 12)) }
   E == "candidate" && (K in A) { ad(K, "oc", substr(C, 1, 12)); as(K, "hc", 1) }
   E == "published" && lv("kind") ~ /^(queue|hand|git)$/ && ag(K, "oc") ag(K, "hc") != "" { as(K, "oc", ""); as(K, "hc", "") }
-  E == "proof" && lv("kind") == "regression" { wl("proof") }
+  E == "proof" && lv("kind") ~ /^(regression|point)$/ { wl("proof") }
   { MF = E ~ /^(ready|verdict|returned|published)$/ && !(E == "published" && lv("kind") ~ /^(record|close)?$/) && !(E == "verdict" && lv("kind") == "regression") \
     && (R == "" || U < 0 || E == "verdict" && (S == "" || lv("result") !~ /^(green|red|none|discarded|absent)$/) || E == "published" && lv("kind") !~ /^(queue|hand|git)$/) }
   MF { ct("count|of=malformed") }

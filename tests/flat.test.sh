@@ -96,13 +96,14 @@ bt_hook() {
 }
 bt_hook stop B1 0 SILENT "$(sc_ceil "$SCT" stop)" 0
 bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCT" wall)" 0
-# fails-when: the stop hook, dispatch wall, ready or checked advance reads the landing lines (lib/line.sh line_lines) on
-# the long copy, where the answers serve it; a line planted in a copy of each count is read, so the zero is the count's own.
-sp_count "$BT_L" dispatch >/dev/null; sp_count "$BT_L" ready >/dev/null; sp_count "$BT_L" tick >/dev/null
+# fails-when: the stop hook, dispatch wall, ready, tick, card, resume or sitrep reads the landing lines (lib/line.sh
+# line_lines) on the long copy, where the answers serve it; a line planted in a copy of each count is read, so the zero
+# is the count's own.
+for f in dispatch ready tick card resume sitrep; do sp_count "$BT_L" "$f" >/dev/null; done
 fm_n() { awk '$0 == "log line_lines" { n++ } END { print n + 0 }' "$1" 2>/dev/null; }
 fm() { { cat "$1"; echo 'log line_lines'; } > "$SANDBOX/fm" 2>/dev/null
   expect_eq "F-MOVED $2: its count on the long copy holds no line_lines read; one planted is read" "yes 0 1" "$([ -s "$1" ] && echo yes) $(fm_n "$1") $(fm_n "$SANDBOX/fm")"; }
-for f in stop/plain dispatch/dispatch ready/ready tick/plain; do fm "$BT_L/${f#*/}/out/count-${f%/*}.bytes" "${f%/*}"; done
+for f in stop/plain dispatch/dispatch ready/ready tick/plain card/plain resume/plain sitrep/plain; do fm "$BT_L/${f#*/}/out/count-${f%/*}.bytes" "${f%/*}"; done
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {
@@ -215,7 +216,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
   printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$3/poker/line.sh" && . "$1/lib/plan.sh" && . "$3/poker/plan.sh" && . "$3/poker/tick.sh" && _lr_reader || exit 9
     for f in ${PLANT:-}; do . "$f"; done; L="$2"; LT_REC="$L"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; f="$(declare -f line_lines)"; eval "_ll${f#line_lines}"; BIONIC_GATE_DIR="$7/gate"
-    line_lines() { case ${FUNCNAME[1]:-} in ""|typed|_lr*) ;; *) exit 9 ;; esac; _ll "$@"; }; line_verdict_event() { echo "$*"; }
+    line_lines() { case ${FUNCNAME[1]:-} in ""|typed) ;; *) exit 9 ;; esac; _ll "$@"; }; line_verdict_event() { echo "$*"; }
     uj() { git() { case "$3" in merge-base) [ "${@: -1}" = HEAD ] ;; *) command git "$@" ;; esac; }; line_unjudged "$1" "$2" x; }
     cg() { line_published_event() { echo "$2" >&3; }; git() { [ "$3" = merge-base ] || command git "$@"; }; { _line_count_git "$1" "$L" "$2" "$3"; } 3>&1; }
     ro() { local g="$2"; line_head() { echo "$g"; }; _line_once() { LINE_RESULT=gate; }; line_event() { echo "$2 $3"; }; _line_red_owner "$1" "$L" T18 "$2" a.test.sh x.log - "$2"; echo "$LINE_RED"; }
@@ -290,6 +291,12 @@ cat > "$SANDBOX/b3.sh" <<'B3'
 . "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
 f() { awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; }
 g() { printf 'run/v1|ev=%s|%s|at=2026-12-02T%02d:%02d:00Z\n' "$1" "$2" $((M / 60)) $((M % 60)); M=$((M + ${3:-1})); }
+_lr_reader() { :; }; reader_log() { :; }; line_answers() { printf '%s\n' "$a" | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${@: -1}"; }
+if [ -n "${RUNS:-}" ]; then
+  a="$(printf '\035\n%s\n' "$(M=0; g run 'log=record/x/regression-run-aa.log|head=h|rc=0|answers=T1'; g run 'log=record/x/point-run-T2-bb.log|head=h|rc=0|point=T2'
+    g proof 'kind=point|evidence=record/x/point-run-T2-bb.log|point=T2')" | f)"
+  eval "$(sed -n '/^sitrep_whole_runs()/,/^}/p' "$2")"; units_whole_runs() { :; }; proof_runs() { echo 0 1 -; }; sitrep_whole_runs -; exit
+fi
 x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$((i % 3))|idle=${x[i % 4]}"; done
   for i in {1..20}; do g room "free=1|waiting=$((i % 2))" $((i == 9 ? -3 : 1)); done
   g run "log=regression-run-1.log|rc=0"; g run log=x.log; g run "log=p.log|answers=AC-1"; g hand what=turn-end-unjudged
@@ -299,18 +306,27 @@ x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$(
   g born "row=T3|reason=r"; g unborn "row=T3|why=y"; g width key=k; g ask "key=approve:D1|sent=x|title=t"; g ask "key=decide:D1|answer=yes"
   g ask "key=decide:D1|reply=yes"; g proof "kind=inherited|suite=a")"
 while IFS= read -r l; do w="$w$l"$'\n'; a="$(printf '%s\035\n%s\n' "${a:+$a$'\n'}" "$l" | f)"; [ "$a" = "$(printf '\035\n%s' "$w" | f)" ] || p="$p ${l:10:12}"; done <<< "$y"
-eval "$(sed -n '/^_sitrep_span_minutes()/,/^}/p' "$2")"; _lr_reader() { :; }; _lr_events() { printf %s "$w"; }; run_open() { return 1; }
+eval "$(sed -n '/^_sitrep_span_minutes()/,/^}/p' "$2")"; run_open() { return 1; }
 _PATROL_ISO_AWK="$_TIME_ISO_AWK"; s() { printf '%s\n' "$a" | awk -F'|' "$_LINE_FIELDS_AWK$1"; }
-printf '%s|%s|%s %s|%s|' "$p" "$(s '{ print $1 }' | sort | uniq -c | xargs)" "$(_sitrep_span_minutes - stop 'line_kv("idle") != ""')" \
-  "$(_sitrep_span_minutes - room 'line_kv("free") + 0 > 0 && line_kv("waiting") + 0 > 0')" "$(s '$1 == "sum" { printf "%d %s ", (line_kv("t") + 30) / 60, line_kv("n") }')"
+printf '%s|%s|%s %s|%s|' "$p" "$(s '{ print $1 }' | sort | uniq -c | xargs)" "$(_sitrep_span_minutes - stop)" \
+  "$(_sitrep_span_minutes - room)" "$(s '$1 == "sum" { printf "%d %s ", (line_kv("t") + 30) / 60, line_kv("n") }')"
 b="$a"; a="$(printf '%s\n\035\n' "$a"; for i in {1..75}; do g run log=x.log; g stop "turn=1|idle=T5"; g room "free=1|waiting=0"; g hand what=turn-end-unjudged; done)"
 a="$(printf '%s\n' "$a" | f)"; r() { sed '/^count|of=run|/s/|e=[-0-9,]*//' <<< "$1" | tr -d 0-9; }; e() { awk -F'|' "$_LINE_FIELDS_AWK"'$1 == "count" && line_kv("of") == "run" { print split(line_kv("e"), q, ",") }' <<< "$1"; }
-printf 'bound %s %s+%s' "$([ "$(r "$a")" = "$(r "$b")" ] && echo same)" "$(s '$1 == "count" { printf "%s ", line_kv("n") }')" $(($(e "$a") - $(e "$b")))
+printf 'bound %s %s+%s|' "$([ "$(r "$a")" = "$(r "$b")" ] && echo same)" "$(s '$1 == "count" { printf "%s ", line_kv("n") }')" $(($(e "$a") - $(e "$b")))
+a="$(printf '\035\n%s\n' "$(M=0; g stop 'turn=1|idle=a' 10; g stop 'turn=2|idle=' 10; g stop 'turn=3|idle=b')" | f)"
+time_now() { awk "$_TIME_ISO_AWK"'BEGIN { print iso2epoch("2026-12-02T00:27:00Z") }'; }
+printf '%s %s' "$(_sitrep_span_minutes - stop)" "$(run_open() { return 0; }; _sitrep_span_minutes - stop)"
 B3
-IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(bash "$SANDBOX/b3.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" 2>&1)"
+IFS='|' read -r Q1 Q2 Q3 Q4 Q5 Q6 <<< "$(bash "$SANDBOX/b3.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" 2>&1)"
 expect_eq "H3 the answers folded line by line are the whole log's at each prefix: one use a key, the sitrep's minutes" \
   "|6 act 1 ask 2 count 1 inherited 2 last 7 one 2 run 2 sum 1 use|2 4 8 20|2 4 8 20 " "$Q1|$Q2|$Q3|$Q4"
 expect_eq "H3-BOUND 300 more run, stop, room and late turn-end lines change the answers' digits alone, and add one time for each of the 75 run lines" "bound same 78 76 +75" "$Q5"
+hp3() { printf 'o=%q; n=%q; _PRESENT_ANSWER_AWK=${_PRESENT_ANSWER_AWK/"$o"/$n}\n' 'lv("kind") ~ /^(regression|point)$/' 'lv("kind") == "regression"' > "$PL/pt"
+  RUNS=1 PLANT="${1:+$PL/pt}" bash "$SANDBOX/b3.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" 2>&1; }
+expect_eq "H3-RUNS the sitrep's whole runs count a point run with its point proof as having a result, and the regression run with none as without" \
+  "2 planned, 0 unplanned, 1 without a result · target 0 planned, at most 1 unplanned" "$(hp3)"
+expect_match "H3-RUNS-1 …where a fold keeping regression proofs alone reads the point run as without a result" "*2 without a result*" "$(hp3 plant)"
+expect_eq "H3-OPEN …the minutes of an open run end at now, of a closed run at its last stop: 10 over three stops, 17 at seven minutes more" "10 3 17 3" "$Q6"
 # fails-when: a line reader over the answers proves a green the gate never admitted, or orders verdicts written in one
 # second by their time, not their place; the fold drops a verdict's admitted or whole, a landing's numbers commit, or
 # the verdict's place; a closed entry's words change; a carried green loses its promise or actual.
