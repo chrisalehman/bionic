@@ -421,12 +421,15 @@ for c in resume sitrep; do
   expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
   expect_eq "F1 $c: the same programs start on about 1,500 and about 11,700 lines" "$a" "$b"
 done
-# fails-when: a timed command takes in more of the kept state on the long copy than the bytes new since its last
-# reading, as when the fold keeps each run line in place of counting it.
-fb() { awk '$1 == "bytes" { n += $3 } $2 == "present_at" { a += $3 } END { print n + 0, a + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null; }
+# fails-when: the kept file grows by more than a tenth of the log's growth between the copies, as when the fold keeps
+# each run line, or a timed command reads the kept state a different number of times on the two.
+fr() { awk '$2 ~ /^(present_load|present_read|reader_fold_load)$/ { n[$2]++ } END { print n["present_load"] + 0, n["present_read"] + 0, n["reader_fold_load"] + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null; }
+fz() { cat "$1"/plain/snap/seal/*."$2" | wc -c; }
 for c in stop wall; do sp_count "$SPS" "$c" >/dev/null; sp_count "$SPL" "$c" >/dev/null; done
-for c in tick card check resume sitrep stop wall; do read -r s _ <<< "$(fb "$SPS" "$c")"; read -r l a <<< "$(fb "$SPL" "$c")"
-  expect_true "F-BYTES $c: about 11,700 lines take in at most the new bytes more than about 1,900 (loaded $s, $l; new $a)" test "$((l - s))" -le "$a"
+KG=$(($(fz "$SPL" present) - $(fz "$SPS" present))) LG=$(($(fz "$SPL" log) - $(fz "$SPS" log)))
+expect_true "F-BYTES the kept file grows by at most a tenth of the log's growth (kept $KG, log $LG)" test "$((KG * 10))" -le "$LG"
+for c in tick card check resume sitrep stop wall; do
+  expect_eq "F-BYTES $c reads the kept state as often on about 11,700 lines as on about 1,900" "$(fr "$SPS" "$c")" "$(fr "$SPL" "$c")"
 done
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 for c in card tick check resume sitrep; do
