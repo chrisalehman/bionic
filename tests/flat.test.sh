@@ -248,10 +248,9 @@ expect_eq "H1-3 a state of the old fold is rebuilt" "0 1" "$(PLANT="$PL/old" td)
 OL="$D/record/old3/run.log"; tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$OL" "${2:-}" "$1" | grep -c ev=published; }
 sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
 expect_eq "H1-4 a told file of whole published lines tells no landing twice" "0 2 2" "$(tu "$OL") $(tu /dev/null) $(tu "$OL" "$PL/tk")"
-ti() { BIONIC_LIB="${READER%/*}/lib" /bin/bash -c '. "$1/lib/loader.sh" && . "$1/lib/line.sh" && . "$1/lib/proof.sh" || exit 9; p="\$1 == \"landed\" { n++ } END { print a b \":\" n }"
-  d() { line_answers "$1" -v a=1 -v b=2 "$p"; present_read -v a=1 -v b=2 "$p"; _proof_read "$1" -v a=1 -v b=2 "$p"; }
-  [ -z "${3:-}" ] || IFS=$(printf "\t"); d "$2"' _ "${READER%/*}" "$OL" "${1:-}" | paste -sd' ' -; }
-expect_eq "H1-5 the three doors answer under a tab separator as under the default, two -v options each" "12:2 12:2 12:2|12:2 12:2 12:2" "$(ti)|$(ti tab)"
+ti() { BIONIC_LIB="${READER%/*}/lib" /bin/bash -c '. "$1/lib/loader.sh" && . "$1/lib/line.sh" && . "$1/lib/proof.sh" || exit 9; l="$2"; [ -z "${3:-}" ] || IFS=$(printf "\t")
+  set -- -v a=1 -v b=2 "END { print a b NR }"; line_answers "$l" "$@"; present_read "$@"; _proof_read "$l" "$@"' _ "${READER%/*}" "$OL" "${1:-}" | paste -sd' ' -; }
+expect_eq "H1-5 the doors answer under a tab separator as under the default, two -v options each" "124 124 124|124 124 124" "$(ti)|$(ti tab)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
