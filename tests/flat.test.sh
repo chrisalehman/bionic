@@ -211,6 +211,41 @@ expect_eq "H1 every landing fold answers the same from the kept lines, folded fo
 sed 's/printf .%s. "\$PRESENT_LINES"/printf "%s" "$PRESENT_FACTS"/' "${READER%/*}/lib/line.sh" > "$PL/facts"
 expect_match "H1-1 …where lines served by the collapsing fold list nothing for the row made ready again, and answer otherwise" \
   "*11 _line_fold*|*||*" "$(cmp -s "$PL/facts" "${READER%/*}/lib/line.sh" || PLANT="$PL/facts" hist | paste -sd' ' -)"
+# fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
+# first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
+N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
+HA="$(fl ready row=T1; fl check "state=start|row=T1"; fl candidate "row=T1|commit=$G"; fv T1 a red r 1; fl returned row=T1
+  fl check "state=stop|row=T1"; fl ready row=T2; fl ready row=T1; fl check "state=start|row=T1"; fl carry row=T1
+  fl candidate "row=T1|commit=$G"; fv T1 a red r2 1; fl standing "head=$H|suite=a"; fv T1 a green g 1; fv T1 b none n -
+  fl settled "row=T1|findings=F1"; fl admitted "id=d1|row=T1"; fl void id=d1; fl published "row=T1|commit=$G"
+  fl check "state=stop|row=T1"; fl check "state=start|row=T2"; fv T2 a green g2 1; fl published "row=T2|commit=$G")"
+cat > "$SANDBOX/ans.sh" <<'ANS'
+. "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
+L="$2"; K="$(ls "$3"/.git/bionic-seal/ans.*.log)"; add() { printf '%s\n' "$1" | tee -a "$K" >> "$L"; }
+kv() { printf '%s' "$a" | awk -F'|' -v OFS=, "$_LINE_FIELDS_AWK$1" | LC_ALL=C sort | paste -sd' ' -; }
+n=1; while IFS= read -r l; do add "$l"; _PRESENT_ST=""; present_log "$L"; a="$PRESENT_ANSWERS"
+  r="$(PRESENT_STATE=- present_log "$L" && printf '%sx' "$PRESENT_ANSWERS")"
+  w="$({ printf '\035\n'; cat "$L"; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; printf x)"
+  [ "${a}x" = "$r" ] && [ "${a}x" = "$w" ] || printf '%s ' "$n"
+  [ $((n += 1)) != 18 ] || s="$(kv '$1 == "seen" { print line_kv("suite"), line_kv("result"), line_kv("nones") }')"
+done
+printf '|%s|%s' "$s" "$(kv '$1 == "debt" { print "void" line_kv("void") }
+  $1 == "attempt" { print line_kv("row"), line_kv("first"), line_kv("returns"), line_kv("checks"), split(line_kv("gates"), g, ","), split(line_kv("ran"), g, ",") }')"
+b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; present_log "$L"; a="$PRESENT_ANSWERS"
+printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|n=[0-9]*//' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
+k="$(present_log "$L"; present_read '{ print }')"; f="$(PRESENT_STATE="$4/none/state" present_log "$L"; echo "$?"; present_read '{ print }')"
+printf '|fall %s %s\n' "$([ "2"$'\n'"$k" = "$f" ] && echo same)" "$(grep -c . <<< "$k")"
+ANS
+ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | plan ans; seal_fixture "$D/plans/epic-x/ans.plan.md"
+  printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$D/record/ans/run.log" "${D%/*}" "$PL" 2>&1; }
+IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
+expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
+  "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083560,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
+expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 2 302" "$Q4"
+expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 12" "$Q5"
+sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
+expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
+  "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"
 # fails-when: a landing reader reads the log whole again once it has grown, where the kept landing lines hold it.
 ldoor() {  # <lines|report> -> the landings it reads
   bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;

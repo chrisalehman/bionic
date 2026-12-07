@@ -500,9 +500,8 @@ fi
 
 section "Section 18: the watch, one row per engaged session of this project"
 
-# hooks/watch.sh keeps `watch-<sid>.state` in the project's tmp directory and doctor reads it through `watch_verdict`: a
-# live watcher and a rested watch are rows; a watcher that died, and a session that ended a turn since it engaged with no
-# watch at all, are each a fix line. The same session, unengaged, gets no watch row.
+# doctor reads `watch-<sid>.state` through `watch_verdict`: a live or rested watch is a row; a dead watcher, or a turn
+# ended since engaging with no watch, is a fix. An unengaged session gets no watch row.
 # fails-when: a dead watcher or a session never watched reads clean, or a live or rested watch earns a fix.
 SID18="cccccccc-1818-2222-3333-444455556666"; SHORT18="${SID18%%-*}"
 spawn_live_pid; PID18="$LIVE_PID"
@@ -535,6 +534,30 @@ rm -f "$W18_REC"
 OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
 expect_match "S18.5 no watch record after a turn end since engagement is a fix" \
   "*session ${SHORT18}: no watch has started → exit claude and start it again*" "$OUT18"
+
+section "§ PASS-AGE: a live watcher whose last pass is older than three rests is drawn stopped, with its age (AC-5.2)"
+
+# fails-when: the doctor reads only whether the process lives, so a stale last pass draws watching.
+w18_rec() { printf 'state=watching\npid=%s\nstart=%s\npass_at=%s\npass_s=%s\npass_iv=300\n' "$W18_LIVE" "$W18_START" "$(( $(date +%s) - $1 ))" "${2:-2}" > "$W18_REC"; }
+w18_rec 1200
+OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
+expect_match "PA1 a live watcher whose last pass is four intervals old is a fix naming its age and pid" \
+  "*session ${SHORT18}: the watch has made no pass for 12[0-9][0-9]s (pid ${W18_LIVE}) → kill ${W18_LIVE}, then end a turn*" "$OUT18"
+expect_no_match "PA1.a …and it is not drawn watching" "*session ${SHORT18} · watch: watching*" "$(patrol_block "$OUT18")"
+w18_rec 300
+OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
+expect_match "PA2 a live watcher whose last pass is one interval old is watching" \
+  "*session ${SHORT18} · watch: watching (pid ${W18_LIVE})*" "$(patrol_block "$OUT18")"
+expect_no_match "PA2.a …with no fix" "*session ${SHORT18}: the watch has made no pass*" "$OUT18"
+w18_rec 1200 2000
+OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
+expect_match "PA3 a long pass lengthens the limit: four intervals past a pass of 2000 s is still watching" \
+  "*session ${SHORT18} · watch: watching (pid ${W18_LIVE})*" "$(patrol_block "$OUT18")"
+printf 'state=watching\npid=%s\nstart=%s\n' "$W18_LIVE" "$W18_START" > "$W18_REC"
+OUT18="$(run_doctor_only "$HOME18" "$REPO18")"
+expect_match "PA4 a record with no pass stamped yet is still watching" \
+  "*session ${SHORT18} · watch: watching (pid ${W18_LIVE})*" "$(patrol_block "$OUT18")"
+rm -f "$W18_REC"
 
 section "§ LOST — the turn end rewrites a watch record over a dead process"
 
