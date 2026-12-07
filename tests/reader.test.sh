@@ -49,6 +49,7 @@
 #               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
 #               head, question, criterion and scope.
+#   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
@@ -747,7 +748,7 @@ RF_B="$(git -C "$RF" rev-parse HEAD)"; PF="$(s42_plan "$RF" 4 "  worktree: .work
 RF_DIR="$RF/.bionic/docs/record/wave-01-fixture"; printf 'run/v1|ev=published|row=T2|at=2026-10-04T00:30:00Z\n' >> "$RF_DIR/run.log"
 ( cd "$RF" && git worktree add -q -b wave/01-fixture "$RF/.worktrees/01-fixture" "$RF_B" ) >/dev/null 2>&1; new_roster "$RF"
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-aud agent_id=a-w-aud subagent_type=bionic:auditor \
-  files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md)" >> "$(roster_of "$RF")"
+  files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md,.bionic/docs/record/wave-01-fixture/ev-flag.md)" >> "$(roster_of "$RF")"
 rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${RF_B:0:10}" "$2" "$3" > "$RF_DIR/$1"; }
 rec ev-fail.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C1)" fail
 RF_SUM="$(cksum < "$PF")"
@@ -956,6 +957,28 @@ expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion 
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
+
+section "FLAG"
+# fails-when: a flag review reads every criterion REFUTED, or only a pass review covers the rows its record confirms.
+printf '| REQ-1 | fixture | AC-1.%s | hermetic | `tests/a.test.sh` | the fixture is wrong |\n' 2 3 >> "$PF"; seal_fixture "$PF" "$RF_DIR/run.log"
+FL_P="$(git -C "$RF/.worktrees/01-fixture" rev-parse HEAD)"; FL_C="$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C3)"; rec ev-flag.md "$FL_C" flag
+printf '| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | red, then green |\n| AC-1.2 | confirmed | read |\n| AC-1.3 | UNVERIFIABLE | not run |\n' >> "$RF_DIR/ev-flag.md"
+poke "$RF" proof-add review record/wave-01-fixture/ev-flag.md --question evidence --reader w-aud
+fl_lines() { /usr/bin/grep "^run/v1|ev=proof|kind=verdict|ac=[^|]*|verdict=[A-Z]*|head=$FL_C|evidence=record/wave-01-fixture/ev-flag.md|at=" "$RF_DIR/run.log" \
+  | sed 's/^[^|]*|[^|]*|[^|]*|ac=\([^|]*\)|verdict=\([^|]*\)|.*/\1=\2/' | paste -sd' ' -; }
+expect_eq "FL-1 the flag review registered (exit 0) writes one verdict line per row of its record, the word in upper case" \
+  "0|AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=UNVERIFIABLE" "$RC|$(fl_lines)"
+fl_cells() { bash -c '. "$1/reader.sh" && reader_cells "$2" "$3"' _ "$AL" "$PF" "$1" | awk -F'\037' '{ printf "%s%s=%s", (n++ ? " " : ""), $1, $6 }'; }
+expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none REFUTED; at the passing review's head, with no verdict line, the result's" \
+  "AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=UNVERIFIABLE|AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=CONFIRMED" "$(fl_cells "$FL_C")|$(fl_cells "$FL_P")"
+FL_D="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D1)"
+fl_ruled() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && matrix_table_rows |
+  while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a" || echo "not $a"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }
+expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms, and not the one it leaves unverifiable" \
+  "ruled AC-1.1 ruled AC-1.2 not AC-1.3" "$(fl_ruled "$FL_D")"
+printf 'result: flag\nauditor-wave: CONFIRMED\nAC-1.1: CONFIRMED — red, then green\nAC-1.2: unverifiable\nAC-1.3: shown\n' > "$RF_DIR/lines.md"
+expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wave's line and a word outside the four are not" "AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE" \
+  "$(bash -c '. "$1" && proof_row_verdicts "$2"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh" "$RF_DIR/lines.md" | tr '\t' '=' | paste -sd' ' -)"
 
 section "PR"
 # fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.
