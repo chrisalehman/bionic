@@ -113,7 +113,7 @@ gate_report() {  # <project root> <session id> -> sets SCHED_GATE_ROOM/SCHED_OWE
   # The run's step, approval and order, loaded once for the whole tick.
   [ -z "${SCHED_PLAN:-}" ] || [ "$POKER_RUN_OPEN" = unreadable ] || [ "${_FILL_ORDER_PLAN:-}" = "$SCHED_PLAN" ] \
     || ! declare -F fill_facts_load >/dev/null 2>&1 || fill_facts_load "$SCHED_PLAN"
-  SCHED_GATE_ROOM=no; SCHED_OVER=no; SCHED_GATE_LOAD=""
+  SCHED_GATE_ROOM=no; SCHED_OVER=no
   SCHED_OWED="$(sched_owed)"
   if ! declare -F gate_room >/dev/null 2>&1 || ! declare -F fill_gate_width >/dev/null 2>&1; then
     say "gate unreadable — lib/gate.sh did not load, so no row is offered"
@@ -122,7 +122,7 @@ gate_report() {  # <project root> <session id> -> sets SCHED_GATE_ROOM/SCHED_OWE
   st="$(gate_state 2>/dev/null)"
   rm="$(gate_room --owed "$SCHED_OWED" 2>/dev/null)"
   share="$(space_field "$st" share)"; used="$(space_field "$st" used)"
-  SCHED_GATE_ROOM="$(space_field "$rm" room)"; SCHED_GATE_LOAD="$(space_field "$rm" load)"
+  SCHED_GATE_ROOM="$(space_field "$rm" room)"
   say "gate share=${share:--} used=${used:--}% load=$(space_field "$rm" load) of $(space_field "$rm" cores) promised=$(space_field "$rm" promised) admitted=$(space_field "$st" admitted) waiting=$(space_field "$st" waiting) room=${SCHED_GATE_ROOM:-no} widths: $(gate_widths)"
   case "$used$share" in *[!0-9]*|'') return 0 ;; esac
   [ "$used" -gt "$share" ] || return 0
@@ -1083,7 +1083,7 @@ tick_watch_facts() {  # <file>
     }
 
     # The stop orders, written once the decision is known; an unchanged tick showed no STANDDOWN and writes none.
-    SD_ORDER_NAMES=""; SD_LOAD_NAME=""
+    SD_ORDER_NAMES=""
     tick_write_orders() {
       local n out
       for n in $SD_ORDER_NAMES; do
@@ -1639,17 +1639,6 @@ EOF
               ;;
           esac
         done
-        # A writer stood down for the load is owed while its order, newer than its launch, stands and it is on the panel.
-        while IFS=' ' read -r SD_NAME _; do
-          case "$SD_PANEL" in *"|${SD_NAME}|"*) ;; *) continue ;; esac
-          case " $STANDDOWN_NAMES |$TICK_ACKED_NAMES$TICK_ACKED_NOW" in *" $SD_NAME "*|*"|${SD_NAME}|"*) continue ;; esac
-          SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${SD_NAME}|" | tail -1)"
-          ! tick_hold_stands "$SD_ROW" && tick_order_stands "$SD_NAME" || continue
-          tick_owe LOAD "$SD_NAME" "stood down for the load; its row is pending again: TaskStop it" \
-            "STANDDOWN ${SD_NAME} — stood down for the load and still on the panel; TaskStop it (the order is written)"
-        done <<EOF
-$(tick_patrol_orders)
-EOF
         SD_DUPS="${DUP_START_NAMES}"
         SD_DUPS="${SD_DUPS//|/ }"
         for SD_NAME in $SD_DUPS; do
@@ -1894,70 +1883,8 @@ EOF
 
     }
     tick_plan_memoised tick_schedule
-    tick_load_standdown
     }
 
-    # The dial-down: with the five-minute load over the share's line (`_gate_share_cores`) and no room, the newest
-    # live writer of an `active` row is stood down, its row returned to pending first (`units_row_back`) and its
-    # unadmitted asks withdrawn. Its admitted runs finish, and while they run no second writer is stood down.
-    tick_load_standdown() {
-      local b5 lim id name row la best="" best_id="" best_la="" out open held SR_WHY="stood down for the load" SR_MACHINE=tick SR_REPORT_ONLY=no
-      [ "${SCHED_GATE_ROOM:-}" = no ] && declare -F _gate_share_cores >/dev/null 2>&1 || return 0
-      [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && [ "$POKER_RUN_OPEN" != unreadable ] || return 0
-      b5="${SCHED_GATE_LOAD#*/}"
-      case "$b5" in ''|.*|*.|*[!0-9.]*|*.*.*) return 0 ;; esac
-      lim="$(_gate_share_cores)"
-      b5="$(awk -v b="$b5" -v l="$lim" 'BEGIN { if (b + 0 <= l + 0) exit 1; printf "%.1f", b }')" || return 0
-      open="|$(printf '%s' "$OPEN_NAMES" | tr '\n' '|')"
-      while IFS="$(printf '\t')" read -r id name; do
-        case "$open" in *"|${name}|"*) [ -n "$name" ] ;; *) false ;; esac || continue
-        case "$TICK_ACKED_NOW" in *"|${name}|"*) continue ;; esac
-        if [ "${SD_PANEL_KNOWN:-0}" -eq 1 ]; then case "$SD_PANEL" in *"|${name}|"*) ;; *) continue ;; esac; fi
-        [ "$(printf '%s\n' "$name" | budget_open_writers "$ROSTER_FILE")" = 1 ] || continue
-        ! roster_landed "$ROSTER_FILE" "$name" >/dev/null 2>&1 || continue
-        row="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${name}|" | tail -1)"
-        ! tick_hold_stands "$row" || continue
-        la="$(line_field "$row" launched_at)"
-        if [ -z "$best" ] || [ "$la" \> "$best_la" ]; then best="$name"; best_id="$id"; best_la="$la"; fi
-      done <<EOF
-$(units_rows "$SCHED_PLAN" 2>/dev/null | awk -F'\t' '$10 == "active" && $5 != "" { print $1 "\t" $5 }')
-EOF
-      [ -n "$best" ] || return 0
-      if held="$(tick_load_held)"; then
-        say "no STANDDOWN — load ${b5} over ${lim}; ${held}, stood down already, still runs an admitted run, and its load leaves when that run ends"
-        return 0
-      fi
-      if ! units_row_back "$SCHED_PLAN" "$best_id"; then
-        say "no STANDDOWN ${best} — load ${b5} over ${lim}, and its row ${best_id} could NOT be returned to pending (its launch could not be taken back), so no stop is ordered"
-        return 0
-      fi
-      tick_owe LOAD "$best" "load ${b5} over ${lim}; its row is pending again: TaskStop it" "STANDDOWN ${best} — load ${b5} over ${lim}; its row ${best_id} is pending again with its tree kept, so TaskStop it (the order is written) and FILL offers the row when the room opens"
-      SD_LOAD_NAME="$best"
-      SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${best}"
-      if declare -F stop_run_request >/dev/null 2>&1; then
-        stop_run_request "$best" >/dev/null 2>&1
-        for id in $SR_REQS; do stop_run_gate "$id" --waiting; done
-      fi
-      return 0
-    }
-
-    # tick_load_held -> the first name the tick ordered stopped that still holds an admitted request asked before
-    # its latest order; rc 1 when none.
-    tick_load_held() {
-      local t ep id
-      declare -F stop_run_request >/dev/null 2>&1 || return 1
-      while IFS=' ' read -r t ep; do
-        [ -n "$t" ] || continue
-        stop_run_request "$t" >/dev/null 2>&1
-        for id in $SR_REQS; do
-          _gate_read "$(gate_dir)/requests/$id" 2>/dev/null && [ -n "$_R_admitted" ] && _gate_num "$_R_asked" \
-            && [ "$_G_NUM" -le "$ep" ] && { printf '%s' "$t"; return 0; }
-        done
-      done <<EOF
-$(tick_patrol_orders)
-EOF
-      return 1
-    }
     # No roster is not an empty one: usually the wrong root, and DISARM is terminal.
     if [ "$TOTAL" -eq 0 ] && [ ! -e "$ROSTER_FILE" ]; then
       # Under the root the walk chose, an engaged session with nothing dispatched is QUIET; elsewhere, refused.
@@ -2060,8 +1987,6 @@ EOF
     # The QUIET line names the run state on an empty roster, keyed on the roster's count.
     if [ "$TICK_DECISION" = FILL ]; then
       tick_fill_sentence
-    elif [ "$TICK_DECISION" = STANDDOWN ] && [ -n "$SD_LOAD_NAME" ]; then
-      say "STANDDOWN — ${SD_ORDER_NAMES}: each line above says why; TaskStop each."
     elif [ "$TICK_DECISION" = STANDDOWN ]; then
       say "STANDDOWN — ${SD_ORDER_NAMES} met and still on the panel; TaskStop each, or hold it."
     elif [ "$TICK_DECISION" = ON-YOU ]; then
