@@ -48,7 +48,7 @@
 #   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
 #               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
-#               head, question, criterion and scope.
+#               head, question, criterion, scope and point, so two points proved at one head are two facts.
 #   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
@@ -953,10 +953,16 @@ id_decl() { awk '$1 == "reader_identity" { print $2 }' "$1"; }
 id_dups() { id_decl "$1" | sort | uniq -d | paste -sd' ' -; }
 expect_match "ID0 meta: the extractor reads the reader's declarations, proof among them" "* proof *" " $(id_decl "$RL" | paste -sd' ' -) "
 expect_eq "ID1 no type's identity is declared twice" "" "$(id_dups "$RL")"
-expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion and scope" "1 reader_identity proof kind head question ac scope" \
+expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion, scope and point" "1 reader_identity proof kind head question ac scope point" \
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
+W=pts; plan pts <<EOF
+run/v1|ev=proof|kind=point|head=$H|evidence=record/pts/r.log|point=T3|at=2026-11-03T00:00:01Z
+run/v1|ev=proof|kind=point|head=$H|evidence=record/pts/r.log|point=T5|at=2026-11-03T00:00:02Z
+EOF
+expect_eq "ID4 two point proofs at one head are two facts: proof_points prints T3 and T5" "T3 T5" \
+  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_points "$2"' _ "${RL%/*}" "$D/plans/epic-x/pts.plan.md" | cut -f1 | paste -sd' ' -)"
 
 section "FLAG"
 # fails-when: a flag review reads every criterion REFUTED, or only a pass review covers the rows its record confirms.

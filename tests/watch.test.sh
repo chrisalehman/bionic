@@ -228,10 +228,14 @@ wp_still() {
   wp_pass "$2"
   expect_eq "$1" "1|1|" "$(wp_ran)|$([ "$WP_RC" != "$WP_WAKE" ] && echo 1)|$WP_OUT"
 }
+# wp_names_gone <label> <repo>: a pass afresh that wakes naming the one row GONE
+wp_names_gone() {
+  forget_digest "$2"; wp_pass "$2"
+  expect_eq "$1" "$WP_WAKE|1" "$WP_RC|$(printf '%s\n' "$WP_OUT" | grep -c '^bionic watch: GONE T1 - ')"
+}
 # wp_orphaned <label> <repo> <row>: the plan holds the one row, active, with no roster row to hold it: the pass names it
 wp_orphaned() {
-  sp_plan_at_step "$2" 4 "$3" >/dev/null; new_roster "$2"; forget_digest "$2"; wp_pass "$2"
-  expect_eq "$1" "$WP_WAKE|1" "$WP_RC|$(printf '%s\n' "$WP_OUT" | grep -c '^bionic watch: GONE T1 - ')"
+  sp_plan_at_step "$2" 4 "$3" >/dev/null; new_roster "$2"; wp_names_gone "$1" "$2"
 }
 wp_tabled_world wp-stays-notable
 wp_still "ST4 a bound run whose plan has no task table and nothing dispatched: the pass stays quiet" "$WP_R"
@@ -242,6 +246,15 @@ add_row "$WP_R" name=busy row=T1 plan="$WP_PLAN" deliverable="$WP_R/never-writte
 : > "$WP_R/busy.progress.md"; plant_answer "$WP_TR" fresh "busy:running"
 wp_still "ST5 the one active row's agent at work inside its time, its notes inside their interval: the pass stays quiet" "$WP_R"
 wp_orphaned "ST5.a …and with that agent on no roster the same row wakes" "$WP_R" "$WT_ROW"
+wp_tabled_world wp-stays-run-for "$WT_ROW"
+WP_RUNLOG="$WP_R/.bionic/tmp/runs/regression-T1.log"; mkdir -p "${WP_RUNLOG%/*}"; : > "$WP_RUNLOG"
+bash "$TMPROOT/shim/booked.sh" --run-log "$WP_RUNLOG" >/dev/null 2>&1 &
+WP_RUNPID=$!
+roster_row_fixture status=run session="$SID" name=regression-T1 agent_id= launched_at="$(iso_ago 60)" waiver="a whole run, not an agent" \
+  plan="$WP_PLAN" for=T1 run_log="$WP_RUNLOG" run_pid="$WP_RUNPID" run_started_at="$(iso_ago 60)" >> "$(roster_of "$WP_R")"
+wp_still "ST6 the one active row on no agent's roster, a live whole run started for it: the pass stays quiet" "$WP_R"
+kill "$WP_RUNPID" 2>/dev/null; wait "$WP_RUNPID" 2>/dev/null; printf '0\n' > "$WP_RUNLOG.rc"
+wp_names_gone "ST6.a …and once that run has ended the same row wakes" "$WP_R"
 
 
 section "§HUNG: a pass past its limit is ended and counted, and the watcher goes on; a signal rests it killed"
