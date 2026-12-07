@@ -586,6 +586,9 @@ sr_put "$SRT resume=700" && git -C "$DS" tag v2.7.0; sr_run
 expect_contains "(sr5) the run closed, a tag of the release-to-be holds nothing" "states no starts-raise: tick 484" "$DOOR_OUT"
 sr_put "$SRT"; sr_run "$SRH"
 expect_contains "(sr6) …and a count the release holds needs none" "starts: 1 commands, 0 raised, each stated" "$DOOR_OUT"
+dl_check "$DS" "$DS_H0" "$(dl_head "$DS")"
+expect_eq "(sr7) with no release named the starts and the sizes pass not held, in the same words" "0|2" \
+  "$DOOR_RC|$(grep -cE '^(starts|size): .* — no release named, so the (starts|sizes) are not held$' <<< "$DOOR_OUT")"
 
 section "§IDENTITY: an identity in the project's own config is refused"
 read -r DI DI_H0 <<EOF

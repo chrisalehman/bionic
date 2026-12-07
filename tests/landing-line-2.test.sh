@@ -137,6 +137,18 @@ expect_contains "(k7) …on stderr by its first site" "one-reader-check: refused
 K8="$(kd_tree k8 's/^//' 'probe_ask() {' '  local log' '  log="$(reader_log "$1")" || return' '  [ -f "$log" ] || return' '  log="$(reader_events "$1")" || return' '  printf "%s\\n" "$log"' '}')"; kd_run "$K8"
 expect_eq "(k8) the same lines asked of the reader pass: exit 0, no parser" "0||parsers=0" "$KD_RC|$(kd_line parser)|$(printf '%s\n' "$KD_OUT" | /usr/bin/grep '^parsers=')"
 
+section "§READ-LOG: the one-reader check refuses any program given the log outside lib/log.sh; a function of the tree passes"
+# fails-when: the check names seven programs, not sort, or reads no nested call's log; log_newer reads whole seconds.
+rl() { kd_run "$(kd_tree "$1" 's/^//' 'probe_f() { :; }' "$2" "$3")"; printf '%s|%s|%s' "$KD_RC" "$(kd_line parser)" "${KD_ERR##*— }"; }
+RL_P="$(printf 'parser\thooks/probe.sh\tsites=1 first=')"
+expect_eq "(r1) sort given the log is refused at its site; a tree function passes" "1|${RL_P}3|parser hooks/probe.sh:3" \
+  "$(rl r1 'probe_s() { local lf=$(reader_log "$plan"); probe_f "$lf"' '  sort "$lf"; }')"
+expect_eq "(r2) so is cat given it by a nested call; a function passes" "1|${RL_P}3|parser hooks/probe.sh:3" \
+  "$(rl r2 'probe_g() { probe_f "$(reader_log "$plan")"; }' 'probe_c() { cat "$(reader_log "$plan")"; }')"
+bionic_need log.sh log_newer; : > "$KD/n.log"; : > "$KD/n.stamp"; RL_N="$(log_newer "$KD/n.log" "$KD/n.stamp"; echo $?)"; echo x >> "$KD/n.log"
+expect_eq "(r3) a log written after the stamp, in its second, is newer" "1 0" \
+  "$RL_N $(log_newer "$KD/n.log" "$KD/n.stamp"; echo $?)"
+
 section "§TREES: landing trees are the tool's, detached, held by a live process, reused"
 RT="$(ll_world)"
 LT1="$(landing_tree_take "$RT")"
