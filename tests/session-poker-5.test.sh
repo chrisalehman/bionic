@@ -1062,11 +1062,11 @@ section "§STANDING-CONTROL: a control byte in a typed word is recorded as a spa
 RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C "$RSR" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$RSR" branch wave/01-fixture >/dev/null 2>&1; RSL="${RSP%/plans/*}/record/wave-01-fixture/run.log"
 RS_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
-# rs_dump <plan> <kept|whole> -> the kept state's every part and the standing answer, read in a fresh process; whole reads the whole log
+# rs_dump <plan> <kept|whole> -> the kept facts and answers and the standing answer, read in a fresh process; whole reads the whole log
 rs_dump() {
   ( [ "$2" = whole ] && export PRESENT_STATE=-
     bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need present.sh present_at && present_at "$2" || exit 2
-      printf "%s\n" "S:$PRESENT_STANDING" "A:$PRESENT_ASKS" "F:$PRESENT_FINDINGS" "L:$PRESENT_LINES" "K:$PRESENT_FACTS"; owed_standing "$2"' _ "$RS_LIB" "$1" )
+      present_facts; present_read "{ print }"; owed_standing "$2"' _ "$RS_LIB" "$1" )
 }
 rs_same() { rs_dump "$1" kept > "$RSR/rs.kept" 2>&1; local a=$?; rs_dump "$1" whole > "$RSR/rs.whole" 2>&1; local b=$?
   cmp -s "$RSR/rs.kept" "$RSR/rs.whole" && echo "same|$a|$b" || echo "differ|$a|$b"; }
