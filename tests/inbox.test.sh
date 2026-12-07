@@ -367,10 +367,11 @@ in_refused so3 "no belongs=" --cause c --fences l
 in_refused so4 "no kind=" --cause c --belongs b
 SH_N="$(/usr/bin/grep -c . "$REC")"
 in_poker "$W" "${IN_CALL[@]}" --cause 'commas split quoted cells' --belongs lib/ledger.sh --fences 'the v1 reader'
-expect_eq "(so1) decisions rule --own with every part is ruled (exit 0): two events, its round and one ruling" "0 2 1" \
-  "$IN_RC $(( $(/usr/bin/grep -c . "$REC") - SH_N )) $(tail -2 "$REC" | /usr/bin/grep -c '^run/v1|ev=decision|.*|d=D1|verb=ruled|')"
+SO_NEW="$(tail -n "+$((SH_N + 1))" "$REC")"
+expect_eq "(so1) decisions rule --own with every part is ruled (exit 0), writing its round and one ruling" "0 1 1" \
+  "$IN_RC $(/usr/bin/grep -c '^run/v1|ev=decision|.*|d=D1|verb=ruled|' <<< "$SO_NEW") $(/usr/bin/grep -c '^run/v1|ev=ruling|' <<< "$SO_NEW")"
 expect_contains "(so1) …the ruling no writer's, holding its parts and the decision" \
-  "|writer=-|d=D1|cause=commas split quoted cells|belongs=lib/ledger.sh|kind=fences|leaves=the v1 reader|by=decision|" "$(tail -1 "$REC")"
+  "|writer=-|d=D1|cause=commas split quoted cells|belongs=lib/ledger.sh|kind=fences|leaves=the v1 reader|by=decision|" "$(/usr/bin/grep '^run/v1|ev=ruling|' <<< "$SO_NEW")"
 
 # A world of its own, so the row born here leaves the run above as it was.
 TW="$(world_repo)"; TP="$TW/.bionic/docs/plans/epic-x/wave-x.plan.md"; TREC="$TW/.bionic/docs/record/wave-x/run.log"
