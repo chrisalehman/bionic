@@ -894,7 +894,7 @@ EOF
         exit 1 ;;
     esac
     # A row born of anything but a regression (its suite is its cause), or added after approval, states its cause:
-    # line first, a ruling's shape on an own call. start holds to it a row the approved text lacks.
+    # line first, a ruling's shape when own. start holds to it a row the approved text lacks.
     TA_OF=""
     if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
     elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"
