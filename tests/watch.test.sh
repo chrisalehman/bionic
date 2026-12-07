@@ -226,6 +226,40 @@ expect_eq "HG1 a pass hung, the limit and interval 1 s: a second pass inside 3.5
 wh_kill
 expect_eq "HG2 …a signal ends the watcher: the record rests, killed" "resting|killed" "$(wh_field "$RHG" state)|$(wh_field "$RHG" why)"
 
+section "§BACKOFF: a pass longer than the interval is followed by an equal rest; a pass ended at its limit rests the interval"
+# The shipped watcher runs over its own stub pass: it logs its start and end in ms, sleeps BO_SLEEP, and exits quiet.
+BO_H="$TMPROOT/bo/hooks"; mkdir -p "$BO_H"; ln -s "$WP_LIB/.." "$BO_H/../scripts"; ln -s "$WH_HOOK" "$BO_H/watch.sh"
+cat > "$BO_H/session-poker.sh" <<'BOEOF'
+#!/bin/bash
+[ "$1" = tick ] || { echo 1; exit 0; }
+ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
+echo "s $(ms)" >> "$BO_LOG"; sleep "$BO_SLEEP"; echo "e $(ms)" >> "$BO_LOG"; exit 0
+BOEOF
+bo_n() { grep -c "^$1 " "$BO_LOG" 2>/dev/null; }
+# bo_t <s|e> <n> -> the <n>th stamp of that kind, in ms
+bo_t() { awk -v k="$1" -v n="$2" '$1 == k && ++c == n { print $2 }' "$BO_LOG"; }
+# bo_run <name> <pass seconds> <s|e> <count> [env...] -> BO_LOG: the watcher run until <count> stamps of that kind, then ended
+bo_run() {
+  local r i=0; r="$(make_repo "bo-$1")"; wh_fast "$r"; BO_LOG="$TMPROOT/bo-$1.log"; : > "$BO_LOG"
+  WH_HOOK="$BO_H/watch.sh" wh_start "$r" Stop BO_LOG="$BO_LOG" BO_SLEEP="$2" "${@:5}"
+  until [ "$(bo_n "$3")" -ge "$4" ] || [ "$i" -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
+  wh_kill
+}
+bo_run slow 2 e 3
+BO_G1=$(( $(bo_t s 2) - $(bo_t e 1) )); BO_G2=$(( $(bo_t s 3) - $(bo_t e 2) ))
+expect_eq "BO1 precondition: three passes of two seconds ran" "3" "$(bo_n e)"
+expect_true "BO1.a a pass of 2 s is followed by a rest of 2 s: pass 1 to pass 2 ($BO_G1 ms)" test "$BO_G1" -ge 2000
+expect_true "BO1.b …and pass 2 to pass 3 ($BO_G2 ms)" test "$BO_G2" -ge 2000
+bo_run quick 0.2 e 3
+BO_G1=$(( $(bo_t s 2) - $(bo_t e 1) )); BO_G2=$(( $(bo_t s 3) - $(bo_t e 2) ))
+expect_eq "BO2 precondition: three passes of 0.2 s ran" "3" "$(bo_n e)"
+expect_true "BO2.a a pass shorter than the interval rests the interval, no less ($BO_G1 ms)" test "$BO_G1" -ge 1000
+expect_true "BO2.b …and no more ($BO_G2 ms)" test "$BO_G2" -lt 2000
+bo_run limit 30 s 2 BIONIC_WATCH_PASS_LIMIT=2
+BO_D=$(( $(bo_t s 2) - $(bo_t s 1) ))
+expect_true "BO3 a pass ended at its limit of 2 s rests the interval of 1 s, not its own length: start to start $BO_D ms" \
+  test "$BO_D" -ge 2900 -a "$BO_D" -lt 3950
+
 section "§NO-REST: on a wait on the person whose ask was never sent, the watcher stays up, its record says it waits on the person, and the ask is sent (AC-19.4)"
 wp_person_world wh-person
 RHP="$WP_R"; wh_fast "$RHP"
