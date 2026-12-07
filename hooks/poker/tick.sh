@@ -1503,8 +1503,8 @@ EOF
     # ---- END a reader started without its checks ----
 
     # ---------- the stand-down: the tick names it, and writes the order ------
-    # Off a fresh panel only. MET and still listed: named, with the stop order written (`stop-orders.sh order
-    # <name> --by patrol`). MET and gone, or a gone duplicate start: acked by the sweeper. The tick stops nothing.
+    # MET and on a fresh panel, or queued on the line with its turn ended: named, the order written (`stop-orders.sh
+    # order <name> --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
     TICK_ACKED_NOW="|"
     # A hold answers a stand-down while its recorded fingerprint is the one computed now.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
@@ -1515,8 +1515,6 @@ EOF
       rest="${held#* }"
       say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
     }
-    # A MET writer whose row is open on the line and whose turn has ended waits only on the line: it is ordered on
-    # that, with no panel, unless a fresh panel shows it gone. The rest wait for a fresh panel.
     SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"; SD_FREED="|"
     for SD_NAME in $STANDDOWN_NAMES; do
       if tick_turn_ended "$SD_NAME" && landing_carrier_names "${POKER_RUN_PLAN:-}" | /usr/bin/grep -qxF -- "$SD_NAME"; then
@@ -1660,7 +1658,7 @@ EOF
       done
     fi
 
-    # The fill's occupancy: the unacked names less this tick's acks and queued orders, writers only (`budget_open_writers`).
+    # The fill's occupancy: unacked names less this tick's acks and queued orders, writers only (`budget_open_writers`).
     TICK_OCC_NAMES=""
     while IFS= read -r OCC_NAME; do
       [ -n "$OCC_NAME" ] || continue
