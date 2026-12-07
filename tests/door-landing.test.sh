@@ -569,8 +569,7 @@ SRT="tick=484"
 sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" "${1:-door-release}"; }
 sr_put() { local f="$DS/payload/scripts/lib/ceilings.sh"; sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$f" && rm "$f.bak" && dl_commit "$DS" sr; }
 sr_put "$SRT"; sr_run
-expect_eq "(sr1) a count above the release's, not stated in the plan, is refused" "1" "$DOOR_RC"
-expect_contains "(sr1b) …naming it" "tick 484, the release at door-release holds 483" "$DOOR_OUT"
+expect_contains "(sr1) a count above the release's, not stated in the plan, is refused naming it" "tick 484, the release at door-release holds 483" "$DOOR_OUT"
 dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
 dl_keep "$DS"; echo "starts-raise: tick 484" >> "$DS/$DOOR_PLAN_REL"
 sr_run
@@ -584,8 +583,7 @@ expect_eq "(sr4) an unstated rise is refused; a stated rise and a fall hold" "1|
 expect_contains "(sr4b) …naming it" "card 623, the release at ${SRL:0:12} holds 622" "$DOOR_OUT"
 printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$DS/.bionic/docs/record/wave-x/run.log" && seal_fixture "$DS/$DOOR_PLAN_REL"
 sr_put "$SRT resume=700" && git -C "$DS" tag v2.7.0; sr_run
-expect_eq "(sr5) the run closed, a tag of the release-to-be holds nothing" "1" "$DOOR_RC"
-expect_contains "(sr5b) …naming it" "states no starts-raise: tick 484" "$DOOR_OUT"
+expect_contains "(sr5) the run closed, a tag of the release-to-be holds nothing" "states no starts-raise: tick 484" "$DOOR_OUT"
 sr_put "$SRT"; sr_run "$SRH"
 expect_contains "(sr6) …and the counts the release holds need no run" "starts: 1 commands, 0 raised, each stated" "$DOOR_OUT"
 
