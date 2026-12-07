@@ -15,7 +15,7 @@
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
 # <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff); the pr copy adds a pull request, an
 # origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's; the dispatch
-# copy is set up as it is and snapped before its launch, the payload kept in dispatch.json.
+# copy is it snapped before its launch.
 # No verb runs against the live project. Every run has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
 # CLAUDE_PLUGIN_DATA unset), a TMPDIR, gate store and config folder of the copy's own, and starts from the snapshot
 # (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
@@ -93,7 +93,7 @@ sp_build() {
     && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" || sp_die "no origin for the pr copy"
   printf '#!/bin/sh\nprintf "OPEN -\\n"\n' > "$d/pr/bin/gh"; chmod +x "$d/pr/bin/gh"
   sp_bind "$d/pr"; sp_snap "$d/pr" || sp_die "no snapshot of the pr copy"
-  sp_ready_setup "$d/ready" && sp_ready_setup "$d/dispatch" dispatch || sp_die "the ready or dispatch copy was not set up"
+  sp_ready_setup "$d/ready" && sp_ready_setup "$d/dispatch" dispatch || sp_die "a ready copy was not set up"
   printf '%s\n' "$d" 2>/dev/null > "${TMPDIR:-/tmp}/bionic-speed-last" || :
   echo "built: $d"
   for row in plain pr ready dispatch; do
