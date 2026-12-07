@@ -214,6 +214,35 @@ printf '0\n' > "$WP_RUNLOG.rc"
 wp_pass "$RD"
 expect_eq "ST3 …and once the run has ended the same world rests" "$WP_REST" "$WP_RC"
 
+# wp_tabled_world <label> [<plan row>...] -> WP_R, WP_PLAN: a bound run at step 4 on a plan holding those rows, or on a
+# plan with no `## Tasks` section when given none
+wp_tabled_world() {
+  WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"; shift
+  WP_PLAN="$(sp_plan_at_step "$WP_R" 4 "$@")"
+  [ "$#" -gt 0 ] || { awk '/^## / { s = ($0 ~ /^## Tasks/) } !s' "$WP_PLAN" > "$WP_PLAN.nt" && mv "$WP_PLAN.nt" "$WP_PLAN"; }
+  bind_marker "$WP_R" "$WP_PLAN"
+}
+WT_ROW='| T1 | 4 | build | a row | busy | — | 60 | REQ-x | a.sh | active |'
+# wp_still <label> <repo>: one pass that ran its tick, did not wake and printed nothing
+wp_still() {
+  wp_pass "$2"
+  expect_eq "$1" "1|1|" "$(wp_ran)|$([ "$WP_RC" != "$WP_WAKE" ] && echo 1)|$WP_OUT"
+}
+# wp_orphaned <label> <repo> <row>: the plan holds the one row, active, with no roster row to hold it: the pass names it
+wp_orphaned() {
+  sp_plan_at_step "$2" 4 "$3" >/dev/null; new_roster "$2"; forget_digest "$2"; wp_pass "$2"
+  expect_eq "$1" "$WP_WAKE|1" "$WP_RC|$(printf '%s\n' "$WP_OUT" | grep -c '^bionic watch: GONE T1 - ')"
+}
+wp_tabled_world wp-stays-notable
+wp_still "ST4 a bound run whose plan has no task table and nothing dispatched: the pass stays quiet" "$WP_R"
+wp_orphaned "ST4.a …and the same world with one active row on no roster wakes, so the quiet was the table's absence" "$WP_R" "$WT_ROW"
+wp_tabled_world wp-stays-at-work "$WT_ROW"
+add_row "$WP_R" name=busy row=T1 plan="$WP_PLAN" deliverable="$WP_R/never-written.md" duration="4 hours" \
+  launched_at="$(iso_ago 60)" progress="$WP_R/busy.progress.md" cadence=15m
+: > "$WP_R/busy.progress.md"; plant_answer "$WP_TR" fresh "busy:running"
+wp_still "ST5 the one active row's agent at work inside its time, its notes inside their interval: the pass stays quiet" "$WP_R"
+wp_orphaned "ST5.a …and with that agent on no roster the same row wakes" "$WP_R" "$WT_ROW"
+
 
 section "§HUNG: a pass past its limit is ended and counted, and the watcher goes on; a signal rests it killed"
 RHG="$(make_repo wh-hung)"; WH_HUNG="$TMPROOT/hung.log"
