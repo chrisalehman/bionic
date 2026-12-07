@@ -55,6 +55,8 @@ ll_green "$RF" T1 "$KF1"
 expect_eq "(f3) a green verdict on every suite makes T1 green" "green" "$(line_state "$PF" | awk -F'\t' '$1 == "T1" { print $7 }')"
 line_event "$PF" verdict row=T1 "commit=$HF" suite=a.test.sh result=red log=- >/dev/null
 expect_eq "(f3b) a verdict on another commit is not this candidate's" "green" "$(line_state "$PF" | awk -F'\t' '$1 == "T1" { print $7 }')"
+IFS=$'\t' read -r _ _ _ _ FB _ FO _ FC _ <<< "$(_line_entries "$(line_record "$PF")" "" | head -1)"
+expect_eq "(f6) with no head named each base is -, so a tab-split read keeps every field: T1's outcome and carrier" "- green $CF1" "$FB $FO $FC"
 RF2="$(ll_world)"; PF2="$(ll_plan "$RF2")"; HF2="$(ll_head "$RF2")"
 ll_ready "$RF2" T1 "$(ll_dead)" >/dev/null; ll_ready "$RF2" T2 "$(ll_carrier)" >/dev/null
 ll_cand "$RF2" T1 "$HF2" >/dev/null
