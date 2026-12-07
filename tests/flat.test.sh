@@ -1,6 +1,6 @@
 #!/bin/bash
 # tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (a hook's
-# starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (SC_CEILING in payload/scripts/lib/ceilings.sh).
+# starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (SC_CEILING).
 # The speed copies take minutes and measure the committed head.
 # Usage: bash tests/flat.test.sh
 
@@ -30,10 +30,7 @@ sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of th
 }
 SCT="$(. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" && printf '%s' "$SC_CEILING")"
 sc_ceil() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }'; }
-sc_judge() {  # <table> <command> <starts> -> within, or none, nan, over
-  local c; c="$(sc_ceil "$1" "$2")"
-  case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) case "$3" in ''|*[!0-9]*) echo over ;; *) [ "$3" -gt "$c" ] && echo over || echo within ;; esac ;; esac
-}
+sc_judge() { local c; c="$(sc_ceil "$1" "$2")"; case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) [[ $3 =~ ^[0-9]+$ ]] && [ "$3" -le "$c" ] && echo within || echo over ;; esac; }  # <table> <command> <starts>
 cleanup() { rm -rf "$SANDBOX" "$SPD" "${D%/docs}"; }
 trap cleanup EXIT
 plan() {
@@ -422,12 +419,10 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 
 section "CEILING"
-CO=""; for c in card check resume sitrep stop tick wall; do case "$(sc_ceil "$SCT" "$c")" in ''|*[!0-9]*) ;; *) CO="$CO$c " ;; esac; done
-expect_eq "C0 the table names the seven timed commands measured here, each with a number" "card check resume sitrep stop tick wall " "$CO"
+expect_eq "C0 the table gives the seven timed commands a number each" 7 "$(for c in card check resume sitrep stop tick wall; do sc_ceil "$SCT" "$c"; done | /usr/bin/grep -cE '^[0-9]+$')"
 SK="$(sed -n '/^starts_check()/,/^}/p' "$BIONIC_SCRIPTS_DIR/tests/lib/release-check.sh")"
-CT="$(git -C "$BIONIC_SCRIPTS_DIR" ls-files -z | (cd "$BIONIC_SCRIPTS_DIR" && xargs -0 /usr/bin/grep -lsE '^(SC_CEILING=|stop [0-9]+)') | paste -sd' ' -)"
-expect_eq "C-ONE only ceilings.sh states a ceiling, tests/lib/starts.ceiling is gone, and starts_check reads the table: the old file kept beside it with the stop hook at another number fails here" \
-  "payload/scripts/lib/ceilings.sh|gone|names||" "$CT|$([ -e "$BIONIC_SCRIPTS_DIR/tests/lib/starts.ceiling" ] && echo kept || echo gone)|$(/usr/bin/grep -q 'lib/ceilings\.sh' <<< "$SK" && echo names)|$(/usr/bin/grep -o 'starts\.ceiling' <<< "$SK" | head -1)|"
+expect_eq "C-ONE only ceilings.sh states a ceiling, starts.ceiling is gone, starts_check reads the table (fails when the old file stands beside it)" "payload/scripts/lib/ceilings.sh|gone|1|0" \
+  "$(git -C "$BIONIC_SCRIPTS_DIR" grep -lE '^(SC_CEILING=|stop [0-9]+)')|$([ -e "$BIONIC_SCRIPTS_DIR/tests/lib/starts.ceiling" ] && echo kept || echo gone)|$(/usr/bin/grep -c 'lib/ceilings\.sh' <<< "$SK")|$(/usr/bin/grep -c 'starts\.ceiling' <<< "$SK")"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
   set -- $c; n="$3"
   expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCT" "$2")" within "$(sc_judge "$SCT" "$2" "${!n:-x}")"

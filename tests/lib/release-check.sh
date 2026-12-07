@@ -36,7 +36,7 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
-#  11. a SC_CEILING count (payload/scripts/lib/ceilings.sh) above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
+#  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
 #  12. the project's own git config holds no identity.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
