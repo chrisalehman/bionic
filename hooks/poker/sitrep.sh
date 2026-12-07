@@ -1417,11 +1417,11 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows
+# sitrep_so_far <plan> [<owed_plan_rows text>] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows
 # born own or added since the approval, none born of a review or a regression; the sheet and the card print this line.
 sitrep_so_far() {
   local h a o l n=0 ad
-  ad="$(owed_plan_rows "$1" 2>/dev/null)"
+  if [ $# -ge 2 ]; then ad="$2"; else ad="$(owed_plan_rows "$1" 2>/dev/null)"; fi
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
   o="$(sitrep_facts "$1" born | AD="$ad" awk -F'|' "$_READER_AWK"'
     line_kv("row") != "" && line_kv("reason") != "" && !(line_kv("row") in W) { W[line_kv("row")] = line_kv("reason")
