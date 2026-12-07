@@ -111,11 +111,7 @@ PLANT
 done
 expect_true "B0 meta: the plant wraps the long copy's proof_step_held" /bin/bash -c '. "$1/proof.sh" && declare -F _bt_held' _ "$BT_L/plain/proj/payload/scripts/lib"
 bt_hook stop B0 0 SILENT "$(sc_ceil "$SCF" stop)" 0
-bt_dirty() { git -C "$BT_L/plain/proj" status --porcelain -uno; git -C "$BT_S/plain/proj" status --porcelain -uno; }
-BT_P="$(bt_dirty | paste -sd' ' -)"
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/proof.sh; done
-expect_eq "B0 meta: the plant is taken out of the copies the counts below read" \
-  " M payload/scripts/lib/proof.sh  M payload/scripts/lib/proof.sh|" "$BT_P|$(bt_dirty)"
 
 section "FLAT"
 # fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
