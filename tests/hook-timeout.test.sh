@@ -2,14 +2,14 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §TURN-END read a
-# clock: a slowed wall answers before the platform's limit, a late turn end ends. tests/flat.test.sh holds each hook to half its deadline.
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LONG-RUN read a
+# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/flat.test.sh holds each hook to half its deadline.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
 # 64 KB / 200 KB plan; b2-b4, c, d, e, f, g, k bash-walls commands (heredoc, quote-dense, `&&` chain, `python3 -c`).
 # Every row runs under /bin/bash (3.2) and the newest bash on PATH, and asserts the verdict only the far side of its
-# hot path gives, so an early exit cannot count equal for the wrong reason.
+# hot path gives, so an early exit cannot count equal.
 # THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so it gets a
 # DEBUG trap that re-points fd 2 before each command. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
 # the fd and a UTF-8 grep skipped a marker after half an em dash.
@@ -261,7 +261,7 @@ for suffix, hd_size, c_size, d_n, e_size, k_runs, g_size in (
     put("b2" + suffix, bash_payload(r_agent, h + "\ngit commit -m 'T4: rewrite'", agent=True))
     # b3, b4: b2's heredoc behind a leading cd, then a commit. b3's cd is relative, so only the
     # leading-cd read runs; b4's names an absolute directory, so the scan for later cds runs
-    # too. The evidence gate's refusal of what Step 5 owes can only come after both (T28).
+    # too. The evidence gate's refusal of what Step 5 owes can only come after both.
     put("b3" + suffix, bash_payload(r_commit, "cd sub && " + h + "\ngit commit -m x"))
     put("b4" + suffix, bash_payload(r_commit, "cd " + r_commit + " && " + h + "\ngit commit -m x"))
     meta["b3" + suffix] = len("cd sub && " + h + "\ngit commit -m x")
@@ -290,7 +290,7 @@ for suffix, hd_size, c_size, d_n, e_size, k_runs, g_size in (
     meta["k" + suffix] = len(k)
     # g, g2: run where the cwd holds `memory` and the command does not. g writes inside the
     # repo, so silence; g2 writes the store after the same body, and the memory wall's refusal
-    # can only come from a tokenizer that walked past it (T28).
+    # can only come from a tokenizer that walked past it.
     gbody = pybody(g_size, True)
     gq = "python3 -c '" + gbody + "'"
     put("g" + suffix, bash_payload(r_mem, gq + " > out.md"))
@@ -396,12 +396,12 @@ row a2 "$GS_HOOK" "$R_GS" 2 "kind bogus" err
 section "2 — bash-walls: the heredoc, the quote-dense command, the long chain segment"
 row b2 "$WALLS_HOOK" "$R_AGENT"  2 "a read-only role never commits" err
 row c  "$WALLS_HOOK" "$R_COMMIT" 2 "a fact this step owes is missing" err
-# d is the input counted (silence); d2 adds a build segment behind the long one, so its deny proves the walk got past it.
+# d2 adds a build segment behind d's long one, so its deny proves the walk got past it.
 row d  "$WALLS_HOOK" "$R_CHAIN"  0 SILENT out
 row d2 "$WALLS_HOOK" "$R_CHAIN"  0 "chain-class command" out
 
 section "2b — bash-walls: a quoted python3 -c body the classifier reads whole (T22)"
-# e is counted (silence); e2 and f put `make` after the body, so their deny proves the reading walked past it.
+# e2 and f put `make` after e's body, so their deny proves the reading walked past it.
 row e  "$WALLS_HOOK" "$R_CHAIN"  0 SILENT out
 row e2 "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
 row f  "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
@@ -603,5 +603,29 @@ for n in 1 2 3; do
 done
 te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
+
+section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
+# fails-when: the wall reads the kept file whole, or the fold keeps every stop line.
+LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
+SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
+lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
+lr_run() {
+  LR_O="$(SPEED_DIR="$LR" SPEED_LOAD_WAIT=0 bash "$LR_T" time "$1" 3 2>/dev/null)"; local m; m="$(lr_kv median "$LR_O")"
+  expect_eq "LONG $1: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
+  expect_regex "LONG $1: the median is read" '^[0-9]+\.[0-9]+$' "$m"
+  expect_true "LONG $1: the median ${m:-?} s is under $2 s" awk -v m="${m:-99}" -v b="$2" 'BEGIN { exit !(m < b) }'
+}
+lr_run wall 11
+expect_eq "LONG-RUN the probe commit is judged and refused each run" "2 2 2" "$(lr_kv rc "$LR_O")"
+LR_E="$(cat "$LR"/plain/out/wall-[123].err)"
+expect_eq "LONG-RUN …the refusal names the missing fact each time" 3 "$(printf '%s\n' "$LR_E" | /usr/bin/grep -c 'a fact this step owes is missing')"
+expect_absent "LONG-RUN …and not the time" "ran out of time" "$LR_E"
+lr_run stop 7
+expect_eq "L-STOP the turn end exits 0 each run" "0 0 0" "$(lr_kv rc "$LR_O")"
+expect_regex "L-STOP the log's sum is read before each run" '^[0-9]+:[0-9]+ [0-9]+:[0-9]+ [0-9]+:[0-9]+$' "$(lr_kv log-before "$LR_O")"
+expect_eq "L-STOP …and no line is added" "$(lr_kv log-before "$LR_O")" "$(lr_kv log-after "$LR_O")"
+lr_run dispatch 22
+expect_eq "L-DISPATCH the wall admits each launch, printing nothing" "0 0 0|0 0 0" "$(lr_kv rc "$LR_O")|$(lr_kv out-bytes "$LR_O")"
+expect_eq "L-DISPATCH …and each launch wrote to the log" 3 "$(printf '%s\n' "$LR_O" | awk '/^label=/ { for (i = 1; i <= NF; i++) { sub(/^log-before=/, "B", $i); sub(/^log-after=/, "A", $i) } for (i = 1; i <= NF; i++) { if ($i ~ /^B/) b = substr($i, 2); if ($i ~ /^A/) a = substr($i, 2) } n += (a != b) } END { print n + 0 }')"
 
 finish
