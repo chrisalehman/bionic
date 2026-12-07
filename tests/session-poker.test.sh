@@ -124,6 +124,19 @@ expect_contains "…naming the row" "rows=overdue-agent" "$OUT"
 expect_absent   "…never QUIET on the same tick" "decision=QUIET" "$OUT"
 expect_absent   "…never DISARM on the same tick" "decision=DISARM" "$OUT"
 
+eval "$(grep -m1 '^TURN_END_SCHEMA=' "$BIONIC_SWEPT_SOURCE"; awk '/^turn_end_write\(\)/,/^\}/' "$BIONIC_SWEPT_SOURCE")"
+R3L="$(make_repo s3-overdue-live)"; new_roster "$R3L"
+echo "working" > "$R3L/prog-busy.md"
+add_row "$R3L" name=busy-overdue agent_id=abusy-overdue-0000000000 progress="$R3L/prog-busy.md" cadence="5 minutes" \
+  deliverable="$R3L/absent-busy.md" duration="1 minute" launched_at="$(iso_ago 120)"
+poke "$R3L" tick
+expect_contains "an agent in its turn with fresh notes, past its duration, is NOTIFY naming it" "decision=NOTIFY|total=1|open=1|rows=busy-overdue|" "$OUT"
+expect_contains "…as past its duration" "busy-overdue: " "$(printf '%s\n' "$OUT" | grep -F 'past declared duration')"
+turn_end_write "$(roster_of "$R3L")" "$(iso_ago 30)" "$SID" busy-overdue abusy-overdue-0000000000 UNMET
+poke "$R3L" tick
+expect_contains "the same agent after its turn end: the tick still reads the row open" "|total=1|open=1" "$OUT"
+expect_absent   "…and the overdue arm does not name it" "rows=busy-overdue" "$OUT"
+
 # A landing-swept/v1 marker after the roster row must not shadow it when NOTIFY reads duration=/launched_at=: the marker
 # carries neither.
 R3SW="$(make_repo s3-swept-marker)"; new_roster "$R3SW"

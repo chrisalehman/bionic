@@ -1764,7 +1764,7 @@ RR_MATRIX
       NF {
         if (ev() == "published") { k = "landing"; d = line_kv("row") }
         else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
-        if (k == "turn-end-unjudged") { if (ev() == "hand") late++; next }
+        if (k == "turn-end-unjudged") { if (ev() == "hand") late += line_kv("n") == "" ? 1 : line_kv("n"); next }
         if (k == "") k = "unnamed"
         if (o != "") printf "- %s · %s · %s · %s\n", k, line_kv("at"), (d == "" ? "-" : d), line_kv("why") > o
         if (!(k in c)) ko[++n] = k; c[k]++ }
@@ -1959,8 +1959,9 @@ RR_ROWS_EOF
       line="${line#poker: }"
       fid="$(printf '%s' "$line" | awk '{ print $2 }')"; sev="$(printf '%s' "$line" | awk '{ print $3 }')"
       state="$(rr_field "$line" state)"; rows="$(rr_field "$line" row)"; ev="$(rr_field "$line" record)"
-      stated="$(rr_field "$line" stated)"; ttl="$(rr_field "$line" title)"
-      sent="${stated:-$ttl}"; [ "$sent" != - ] || sent="$ttl"; sent="${sent%.}"
+      stated="$(rr_field "$line" stated)"; [ "$stated" != - ] || stated=""
+      sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"
+      [ -n "$sent" ] || sent="finding ${fid##*#} of $(rr_field "$line" record) states no sentence"
       IFS='	' read -r _ to h <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
       case "${to:-}" in
         deferred) state=deferred; rows="" ;;

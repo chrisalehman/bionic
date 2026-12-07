@@ -137,11 +137,12 @@ reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> the standing facts
       if (t == "tree" && f["at"] == "") id = id SUBSEP body
       # two review records are two readings
       if (named == "proof" && f["kind"] == "review") id = id SUBSEP "evidence=" f["evidence"]
-      # a timed hand is named by its time; a cancel retracts the act at every time
-      if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
+      # a counted hand is one fact, a timed one keyed by its time; a cancel hits each
+      if (t == "hand" && f["n"] != "") id = t SUBSEP "n"
+      else if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
       if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
       if (t == "cancel") { delete live[id]; next }
-      # a discarded run was killed, not judged, and keeps the verdict that stood
+      # a discarded run was killed, not judged: the verdict that stood stays
       if (t == "verdict" && f["result"] == "discarded" && (id in live)) next
       # a step or approval given again stands at its new place
       if ((named == "step" || named == "approval") && (id in live) && fact[id] == body) delete live[id]
