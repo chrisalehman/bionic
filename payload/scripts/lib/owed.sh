@@ -296,16 +296,12 @@ owed_scope_key() {
 }
 
 owed_standing() {
-  local e
-  if bionic_need present.sh present_at && present_at "$1"; then e="$PRESENT_STANDING"; else e=$(reader_events "$1") || return; fi
-  awk -F'|' "$_READER_AWK"'
-    ev() == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
+  bionic_need present.sh present_read || return 2
+  present_at "$1"
+  present_read '$1 == "act" && line_kv("ev") == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
       if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
-    index($0, "|by=standing.") { U[++m] = $0 }
-    END { for (i = 1; i <= n; i++) if (o[i] in S) { u = ""
-        for (j = 1; j <= m; j++) if (index(U[j], "|by=" o[i] "|")) {
-          k = U[j]; sub(/.*\|key=/, "", k); sub(/\|.*/, "", k); u = u (u == "" ? "" : " ") k "@" substr(U[j], match(U[j], /\|at=/) + 4, 10) }
-        print o[i] "\t" S[o[i]] "\t" u } }' <<< "$e"
+    $1 == "use" { k = line_kv("by"); U[k] = U[k] (U[k] == "" ? "" : " ") line_kv("key") "@" substr(line_kv("at"), 1, 10) }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] "\t" U[o[i]] }'
 }
 
 _owed_covered() {

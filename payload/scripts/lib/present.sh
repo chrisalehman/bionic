@@ -207,6 +207,13 @@ present_answer() {
   esac
   declare -F _present_rounds >/dev/null || { f="$(declare -f reader_ask_rounds)"; eval "_present_rounds${f#reader_ask_rounds}"; }
   ( reader_facts() { present_facts "" "${2:-}"; }
-    reader_ask_rounds() { if [ "${1:-}" = - ]; then _present_rounds -; else printf '%s' "$PRESENT_ASKS" | _present_rounds -; fi; }
+    reader_ask_rounds() { present_rounds "$@"; }
     "$@" )
+}
+# present_rounds <plan|-> -> reader_ask_rounds' lines from the ask answers loaded last; `-` folds stdin as it does
+present_rounds() {
+  [ "${1:-}" != - ] || { _present_rounds -; return; }
+  present_read '$1 == "ask" { r = line_kv("round"); a = line_kv("answer") == "" ? "" : "|answer=" line_kv("answer") "|answered=" line_kv("answered") "|event=" line_kv("event")
+      if (line_kv("state") == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s|round=%s%s\n", line_kv("key"), line_kv("sent"), line_kv("opened"), line_kv("title"), line_kv("prompt"), r, a
+      else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s|round=%s%s\n", line_kv("key"), line_kv("by"), line_kv("closed"), line_kv("opened"), line_kv("sent"), r, a }'
 }
