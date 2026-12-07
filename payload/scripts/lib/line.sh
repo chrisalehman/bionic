@@ -289,8 +289,7 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# Every landing reader of the log reads through `line_lines`: the landing lines lib/present.sh keeps, read once a
-# shell. A link reads as absent.
+# The log as lib/present.sh keeps it, read once a shell: its landing lines or answers. A link reads as absent.
 line_lines() {  # <run log> -> its landing lines; rc 0 when it does not stand, 2 unread
   line_held "$1" || return 0
   # Counted, so the ceiling on a command's reads of the log holds.
@@ -304,12 +303,12 @@ line_lines_keep() {
 line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]
 }
-line_answers() {  # <run log> [awk options] <program> -> it over the log's kept answers; nothing when the log does not stand
+line_answers() {  # <run log> [awk options] <program> -> it over the answers
   line_held "$1" && bionic_need present.sh present_read || return 0
   present_log "$1"; present_read "${@:2}"
 }
 
-# _line_fold <record> -> per open entry, in the order opened, tab-separated:
+# _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
   line_answers "$1" '
@@ -1684,7 +1683,7 @@ _line_red() {
   printf 'RED %s %s %s\n' "$2" "$3" "$4"; _line_run "tail -n 40 $(_wt_shquote "$4")"
 }
 # The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
-# named. A suite already red is judged from its log; one asked twice with no verdict since the ready stalls it.
+# named. A suite already red is judged from its log; one asked twice with no verdict stalls it.
 _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> <debt> <tree> <again> -> 3 again, 5 red
   local plan="$1" rec="$2" root="$3" row="$4" cand="$5" cbase="$6" s c rr rl ra
   _LINE_REPASS=""
@@ -2176,10 +2175,10 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
   esac
 }
 
-# The entry left the fold while carried: LANDED and its close when published (a git merge too), else its last line.
+# The entry left the fold while carried: LANDED when a landing is its last close (a git merge too), else RETURNED, why
+# and log.
 _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   local last
-  # A landing at or after the row's last close is its close: a hand merge publishes a row with no entry open.
   last="$(line_answers "$1" -v r="$2" '
     function d(x) { return x == "" ? "-" : x }
     line_kv("row") != r { next } $1 == "row" { c = line_kv("closed"); w = line_kv("close") == "returned" ? d(line_kv("why")) " " d(line_kv("log")) : "" }
@@ -2207,15 +2206,13 @@ _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [resu
     END { if (!ok) exit 1; print o }' 2>/dev/null
 }
 
-# The logs of `none` verdicts since the entry was last published, returned or stalled: not since its latest `ready`,
-# which a bounded ready writes each call, so it would never stall.
+# The `none` logs since the entry's last stall or close, not its last `ready`: a bounded ready writes one each call.
 _line_none_logs() {  # <rec> <row> <candidate> <suite>
   _line_seen "$@" '{ n = split(line_kv("nones"), l, ","); for (i = 1; i <= n; i++) print l[i] }'
 }
 _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log since the entry opened
   _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
 }
-# The open entry's `seen` answer for <row>, <candidate> and <suite>, read by <program>.
 _line_seen() {  # <rec> <row> <candidate> <suite> <program>
   line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
@@ -2363,8 +2360,7 @@ _line_new_fails() {  # <candidate's log> <head's log> -> how many failing lines 
     | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { c[k]++; if (c[k] > h[k]) n++ } END { print n + 0 }'
 }
 
-# The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red: the row's
-# latest verdict there, the open entry's first, else an earlier entry's.
+# The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
   line_answers "$1" -v r="$2" -v c="$3" '
     line_kv("row") != r || $1 != "row" && line_kv("commit") != c { next }
