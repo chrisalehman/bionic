@@ -738,7 +738,7 @@ $1"; shift ;;
       DC_PUT="$2"; DC_TITLE="$3"; shift 3
       while [ $# -gt 0 ]; do
         [ "$1" != --grants ] && { DC_HOLDS+="${DC_HOLDS:+ }$1"; shift; continue; }
-        { [ $# -ge 2 ] && [ -z "$DC_GRANT" ]; } || usage "decisions put takes one --grants <option>=<approval>:<words>."
+        { [ $# -ge 2 ] && [ -z "$DC_GRANT" ]; } || usage "decisions put takes one --grants and its value."
         DC_GRANT="$2"; shift 2
       done
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
