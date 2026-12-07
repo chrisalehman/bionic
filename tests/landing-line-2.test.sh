@@ -456,7 +456,7 @@ RR="$(ll_world)"
 pd_call "$RR" ok "a | b"
 expect_eq "(rr1) a detail holding a bar is recorded, the bar a slash (rc 0)" "0|a / b" "$PD_RC|$PD_GOT"
 pd_call "$RR" ok "a"$'\t'"b"
-expect_eq "(rr2) a tab is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
+expect_eq "(rr2) a tab is recorded as a space, by the log's writer" "0|a b" "$PD_RC|$PD_GOT"
 pd_call "$RR" ok "a"$'\n'"b"
 expect_eq "(rr3) a line break is recorded as a space" "0|a b" "$PD_RC|$PD_GOT"
 pd_call "$RR" ok "a"$'\r'"b"
@@ -475,9 +475,9 @@ RRM="unrecorded, its words in $WORLD_ROOT/pd.drain.log"
 anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a | b"
 expect_eq "(rr1m) MUTANT the bar not cleaned: the log refuses it and only the fixed detail is recorded (the row can fail)" "0|$RRM" "$PD_RC|$PD_GOT"
-anchor fn payload/scripts/lib/line.sh 'a="${a//$tab/ }"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\t'"b"
-expect_eq "(rr2m) MUTANT the tab not cleaned: the log takes it, so the detail is recorded with its tab" "0|a"$'\t'"b" "$PD_RC|$PD_GOT"
+anchor fn payload/scripts/lib/log.sh 'f="${f//[$_LOG_CTL]/ }"' log_append ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=log_append pd_call "$RR" ok "a"$'\t'"b"
+expect_eq "(rr2m) MUTANT the writer's fold dropped: no second cleaning stands, so the detail is recorded with its tab" "0|a"$'\t'"b" "$PD_RC|$PD_GOT"
 anchor fn payload/scripts/lib/line.sh 'a="${a//$nl/ }"' line_returned_event ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\n'"b"
 expect_eq "(rr3m) MUTANT the line break not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"

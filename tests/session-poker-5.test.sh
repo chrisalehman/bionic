@@ -614,7 +614,7 @@ printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfin
   "$EX_H" "$EX_H" > "$REX/.bionic/docs/$EX_OWN"
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S2 on lib/c1.sh:1 the carried defect\nshown: 1 cat lib/c1.sh\n' \
   "$EX_H" "$EX_H" > "$REX/.bionic/docs/$EX_CARRIED"
-awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 2" }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"
+awk '{ print } /^rigor: / && !fm { fm = 1; print "fix-cap: 2"; print "fix-cap-raiser: person" }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"
 for ex_r in "$EX_OWN structure w-rev" "$EX_CARRIED adversarial w-adv"; do set -- $ex_r
   sp_fact "$PEX" "proved: kind=review head=$EX_H at=2026-10-20T00:00:00Z evidence=$1 question=$2 reader=$3 result=fail scope=piece"; done
 for ex_i in 1 2 3; do
@@ -658,6 +658,36 @@ expect_eq "EX-6c …and the plan is unchanged across it" "$(cat "$TMPROOT/s42-be
 ex_add T11 lib/e11.sh 'review S1 off'
 expect_eq "EX-7 control: with the cap full, a row born review S1 off still lands (exit 0): S1 is inside the policy at either reach" "0" "$RC"
 expect_contains "EX-7b …exempt" " · exempt under fix-policy: S1,S2-on" "$(ex_born_line)"
+xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
+xr_raises() { xr_log | /usr/bin/grep '|ev=raise|' | sed 's/|at=.*$//' || :; }
+xr_asks() { xr_log | /usr/bin/grep -c '|ev=ask|' || :; }
+xr_own() { TA_PASTE=1 ta_add "$REX" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 lib/e6.sh --born own; }
+xr_set() { awk -v v="$1" '/^fix-cap-raiser: / { next } { print } /^fix-cap: / && v != "" { print "fix-cap-raiser: " v }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"; }
+xr_card() {
+  awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal\n\nA fixture goal.\n"; g = 1 } { print }' "$PEX" > "${PEX%.plan.md}.card.plan.md"
+  bash "${BIONIC_HOOKS_DIR}/../payload/scripts/card.sh" step0 "${PEX%.plan.md}.card.plan.md" 2>&1 | /usr/bin/grep 'fix-cap-raiser' || :
+}
+xr_own T12
+expect_eq "XR-1 with fix-cap-raiser: person, a row born own past the cap is refused as ever (exit 1), no raise written" "1|" "$RC|$(xr_raises)"
+expect_contains "XR-1b …naming the count and the person's raise" "born: own is past fix-cap: 2 of cap 2 rows are counted" "$OUT"
+xr_set ""
+expect_contains "XR-2 the card draws the raiser as the orchestrator when the plan sets none" "orchestrator" "$(xr_card)"
+ex_add T13 lib/p2.sh "$EX_OWN#2"
+expect_eq "XR-3 with no fix-cap-raiser: line, a row born of a review finding past the cap lands (exit 0), the cap raised once, no ask opened" \
+  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
+xr_own T14
+expect_eq "XR-4 a row born own past the cap lands the same way (exit 0), the cap raised again from where it stood" \
+  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator
+run/v1|ev=raise|from=3|to=4|row=T14|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+xr_set person
+ex_add T15 lib/p3.sh "$EX_OWN#3"
+expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
+expect_contains "XR-5b …naming the count and the person's raise" "4 of cap 2 are counted" "$OUT"
+expect_contains "XR-5c …and the card draws the person" "person" "$(xr_card)"
+xr_set anyone
+ex_add T15 lib/p3.sh "$EX_OWN#3"
+expect_eq "XR-6 any other value reads as the orchestrator: the row lands (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c 'from=4|to=5|row=T15|')"
 POKE_BOUND="$EX_BOUND_WAS"
 
 section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
@@ -923,6 +953,26 @@ expect_eq "ST-2 words no prompt holds are refused (exit 1), naming the miss, and
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'keep each reply under ten lines'
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
+# fails-when: a disposal to the person's file takes only typed words through said_check, so a fate the person ruled by
+# number is refused; or --by takes a decision not yet ruled, or one whose put names another instruction.
+# The puts are dated before the transcript's prompts, so the typed `2` stands after D1's put.
+ST_T1="I1's fate: 1 lift it, 2 keep it in your own file, 3 carry it to the next wave"
+LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none
+LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none
+said_as typed "$RST" '2'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" decisions rule D1 2
+expect_eq "ST-4 precondition: D1, put naming I1, is ruled on the person's typed 2 (exit 0)" "0|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=decision|.*d=D1|.*verb=ruled|" "$ST_LOG")"
+poke "$RST" instruct dispose I2 file --by D2
+expect_eq "ST-5 a disposal --by a decision not yet ruled is refused (exit 1), writing no disposal" "1|0" \
+  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")"
+poke "$RST" instruct dispose I2 file --by D1
+expect_eq "ST-6 a disposal --by a ruled decision whose put names another instruction is refused (exit 1), writing no disposal, its refusal naming the way out" "1|0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$ST_LOG")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "put does not name I2; .*Fix: ")"
+poke "$RST" instruct dispose I1 file --by D1
+expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
+  "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b).

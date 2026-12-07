@@ -1040,18 +1040,22 @@ EOF
       TA_NCOUNT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "counted" { n++ } END { print n + 0 }')"
       TA_NEXEMPT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "exempt" { n++ } END { print n + 0 }')"
       TA_CLASS="$(units_born_class "$TA_PLAN" "$TA_POL" "$TA_RATING" "${TA_BORN_MARK# }")"
-      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"
+      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""
       if [ "$TA_CLASS" = counted ]; then
         if ! TA_CAP="$(units_fix_cap "$TA_PLAN")"; then
           die "task-add refused — born: $TA_BORN has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
           exit 1
         fi
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
-          [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
-          die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
-          exit 1
+          if [ "$(plan_frontmatter_get "$TA_PLAN" fix-cap-raiser)" != person ]; then
+            TA_RAISED="$TA_NCOUNT"; TA_CAP=$((TA_NCOUNT + 1))
+          else
+            [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
+            die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
+            exit 1
+          fi
         fi
-        TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP"
+        TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP${TA_RAISED:+ (cap raised from $TA_RAISED)}"
       fi
       TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""
       # A fourth fix is the person's: their words, typed after the row's newest fourth-fix refusal, rule it.
@@ -1135,6 +1139,10 @@ EOF
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
          "${TA_RULED_AT:+${TA_RULED//|/%7C}}"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
+      exit 1
+    fi
+    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need reader.sh reader_log && bionic_need log.sh log_append && RUN_LOG="$(reader_log "$TA_PLAN")" log_append raise "from=$TA_RAISED" "to=$((TA_RAISED + 1))" "row=$TA_ID" by=orchestrator; }; then
+      die "task-add — the raise event of $TA_ID could not be appended to the run's log; the row is born, and the next task-add past the cap raises it again."
       exit 1
     fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
@@ -1724,10 +1732,7 @@ RR_MATRIX
       printf 'goal\t%s\t%s\t%s\n' "${l%%	*}" "$m" "$(printf '%s\n' "${l#*	}" | cut -f1-3)"
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
-    rr_hand_acts | awk -F'\t' -v p="$RR_HAP" 'NF { if (!($1 in c)) o[++n] = $1; c[$1]++ }
-      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", o[i], c[o[i]], p }'
-    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'
-      ev() == "hand" && line_kv("what") == "turn-end-unjudged" { late++ } END { if (late > 0) printf "lateends\t%d\n", late }'
+    [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
     [ -z "${RR_OVER:-}" ] || printf '%s\n' "$RR_OVER" | awk -F'|' "$_READER_AWK"'NF { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }'
     sitrep_standing "$PV_PLAN" | sed 's/^/standing\t/'
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
@@ -1745,26 +1750,21 @@ RR_MATRIX
   }
 
   # A late turn end is no act: it has its own line on the card.
-  rr_hand_acts() {  # -> `<kind>\t<when>\t<what it was done to>\t<why>` per act in RR_HANDS
-    [ -z "${RR_HANDS:-}" ] || printf '%s\n' "$RR_HANDS" | awk -F'|' "$_READER_AWK"'NF {
-      if (ev() == "published") { k = "landing"; d = line_kv("row") }
-      else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
-      if (k == "turn-end-unjudged") next
-      printf "%s\t%s\t%s\t%s\n", (k == "" ? "unnamed" : k), line_kv("at"), (d == "" ? "-" : d), line_kv("why") }'
-  }
-
-  rr_hand_list() {  # -> writes RR_HAP, at a preview too: a list, not a reply
-    local f="$RR_DIR/hand-acts.md"
-    mkdir -p "$RR_DIR" 2>/dev/null || return 0
-    [ ! -L "$f" ] || return 0
-    bionic_need root.sh bionic_new && bionic_new "$f.new" || return 0
-    {
-      printf '# Hand acts — %s at %s\n\n' "$(proof_plan_slug "$PV_PLAN")" "$RR_H8"
-      printf 'Each act taken by hand, from the run'"'"'s log: kind · when · what it was done to · why. The late turn ends\n'
-      printf 'are not acts and are counted on the card'"'"'s own line.\n\n'
-      rr_hand_acts | awk -F'\t' 'NF { printf "- %s · %s · %s · %s\n", $1, $2, $3, $4 }'
-    } >| "$BIONIC_NEW" 2>/dev/null && mv -f "$BIONIC_NEW" "$f" 2>/dev/null
-    rm -f "$BIONIC_NEW" 2>/dev/null
+  rr_hand_list() {  # -> writes RR_HAP, at a preview too, and RR_HFACTS, its kinds' counts and the late ends
+    local f="$RR_DIR/hand-acts.md" o=""
+    [ -d "$RR_DIR" ] || mkdir -p "$RR_DIR" 2>/dev/null
+    [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
+    RR_HFACTS="$(printf '%s\n' "${RR_HANDS:-}" | awk -F'|' -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" "$_READER_AWK"'
+      BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The late turn ends\nare not acts and are counted on the card\047s own line.\n\n", t > o }
+      NF {
+        if (ev() == "published") { k = "landing"; d = line_kv("row") }
+        else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
+        if (k == "turn-end-unjudged") { if (ev() == "hand") late++; next }
+        if (k == "") k = "unnamed"
+        if (o != "") printf "- %s · %s · %s · %s\n", k, line_kv("at"), (d == "" ? "-" : d), line_kv("why") > o
+        if (!(k in c)) ko[++n] = k; c[k]++ }
+      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", ko[i], c[ko[i]], p; if (late > 0) printf "lateends\t%d\n", late }')" \
+      && [ -n "$o" ] && mv -f "$o" "$f" 2>/dev/null || [ -z "$o" ] || rm -f "$o" 2>/dev/null
     return 0
   }
 

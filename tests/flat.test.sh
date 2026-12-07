@@ -1,7 +1,7 @@
 #!/bin/bash
 # tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (a hook's
 # starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (tests/lib/starts.ceiling).
-# The speed copies take minutes; §BUDGET reads two built before a handoff line, which costs the turn end and the wall four starts.
+# The speed copies take minutes and measure the committed head.
 # Usage: bash tests/flat.test.sh
 
 set -uo pipefail
@@ -51,17 +51,10 @@ section "BUDGET — on the longest fixture each hook's starts at 15 ms plus its 
 # short beyond the whole reads it is allowed (B1, B2); the turn end folds the log four times, as at 2.6.0 (B0, planted
 # in both copies). Starts and bytes are the tool's `count`; own work is the best of three `time` runs less the starts
 # at the start cost measured beside it, so a loaded machine slows the time and nothing else asserted here.
-BT_SH="$SANDBOX/budget.sh"; BT_L="$SPD/bare-11700"; BT_S="$SPD/bare-5850"
+BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
-SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; SPEED_HOOK_SHELL="$SP_BASH"; d="$2/plain"
-if [ "$3" = build ]; then
-  mkdir -p "$d/out" "$d/tmpdir" "$d/gate" "$d/config" "$d/bin" && git clone -q --shared "$1" "$d/proj" \
-    && git -C "$d/proj" checkout -q -B main "$(git -C "$1" rev-parse HEAD)" \
-    && cp -R "$1/payload/scripts/." "$d/proj/payload/scripts/" && cp -R "$4/." "$d/proj/hooks/" || exit 1
-  FIXTURE_LIB="$d/proj/payload/scripts/lib" FIXTURE_JOBS=16 fixture_run "$d/proj" 100 "$5" > "$d/out/fixture.out" \
-    && sp_bind "$d" && sp_snap "$d"; exit
-fi
+SPEED_DIR="$2"; SPEED_LOAD_WAIT=0; SPEED_HOOK_SHELL="$SP_BASH"
 c="$(sp_count "$3" | sed -n '/^starts=/p')"; [ "${4:-}" != count ] || { printf '%s\n' "$c"; exit; }
 w="$(sp_time "$3" 3 | sed -n 's/^median .* walls=\[\([0-9.]*\).*/\1/p')"
 t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
@@ -69,11 +62,10 @@ printf '%s wall_s=%s start_ms=%s\n' "$c" "$w" "$(awk -v a="$t0" -v b="$t1" 'BEGI
 BT
 expect_true "BUDGET fixture: ${NEWEST_BASH:-no bash} keeps the clock the speed tool times with" \
   "${NEWEST_BASH:-false}" -c '[ -n "${EPOCHREALTIME:-}" ]'
-for bt in "$BT_S 5850" "$BT_L 11700"; do
-  bt_d="${bt% *}"; bt_n="${bt#* }"
-  "${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$bt_d" build "$BIONIC_HOOKS_DIR" "$bt_n" > "$bt_d.build.log" 2>&1
-  BT_N="$(awk 'END { print NR }' "$bt_d/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
-  expect_true "BUDGET fixture: the copy's log holds $bt_n lines (${BT_N:-none}; $(tail -1 "$bt_d.build.log"))" \
+BT_S="$(sp_copy 5850)"; BT_L="$(sp_copy 11700)"
+for bt_n in 5850 11700; do
+  BT_N="$(awk 'END { print NR }' "$SPD/l$bt_n/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
+  expect_true "BUDGET fixture: the tool's copy's log holds $bt_n lines (${BT_N:-none}; $(tail -1 "$SPD/build-$bt_n.log"))" \
     test "${BT_N:-0}" -ge "$bt_n"
 done
 bt_v() { printf '%s\n' "$2" | sed -n "s/.*$1=\\([0-9.]*\\).*/\\1/p"; }  # <key> <count line> -> its value
@@ -119,6 +111,7 @@ PLANT
 done
 expect_true "B0 meta: the plant wraps the long copy's proof_step_held" /bin/bash -c '. "$1/proof.sh" && declare -F _bt_held' _ "$BT_L/plain/proj/payload/scripts/lib"
 bt_hook stop B0 0 SILENT "$(sc_ceil "$SCF" stop)" 0
+for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/proof.sh; done
 
 section "FLAT"
 # fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
@@ -218,6 +211,41 @@ expect_eq "H1 every landing fold answers the same from the kept lines, folded fo
 sed 's/printf .%s. "\$PRESENT_LINES"/printf "%s" "$PRESENT_FACTS"/' "${READER%/*}/lib/line.sh" > "$PL/facts"
 expect_match "H1-1 …where lines served by the collapsing fold list nothing for the row made ready again, and answer otherwise" \
   "*11 _line_fold*|*||*" "$(cmp -s "$PL/facts" "${READER%/*}/lib/line.sh" || PLANT="$PL/facts" hist | paste -sd' ' -)"
+# fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
+# first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
+N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
+HA="$(fl ready row=T1; fl check "state=start|row=T1"; fl candidate "row=T1|commit=$G"; fv T1 a red r 1; fl returned row=T1
+  fl check "state=stop|row=T1"; fl ready row=T2; fl ready row=T1; fl check "state=start|row=T1"; fl carry row=T1
+  fl candidate "row=T1|commit=$G"; fv T1 a red r2 1; fl standing "head=$H|suite=a"; fv T1 a green g 1; fv T1 b none n -
+  fl settled "row=T1|findings=F1"; fl admitted "id=d1|row=T1"; fl void id=d1; fl published "row=T1|commit=$G"
+  fl check "state=stop|row=T1"; fl check "state=start|row=T2"; fv T2 a green g2 1; fl published "row=T2|commit=$G")"
+cat > "$SANDBOX/ans.sh" <<'ANS'
+. "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
+L="$2"; K="$(ls "$3"/.git/bionic-seal/ans.*.log)"; add() { printf '%s\n' "$1" | tee -a "$K" >> "$L"; }
+kv() { printf '%s' "$a" | awk -F'|' -v OFS=, "$_LINE_FIELDS_AWK$1" | LC_ALL=C sort | paste -sd' ' -; }
+n=1; while IFS= read -r l; do add "$l"; _PRESENT_ST=""; present_log "$L"; a="$PRESENT_ANSWERS"
+  r="$(PRESENT_STATE=- present_log "$L" && printf '%sx' "$PRESENT_ANSWERS")"
+  w="$({ printf '\035\n'; cat "$L"; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; printf x)"
+  [ "${a}x" = "$r" ] && [ "${a}x" = "$w" ] || printf '%s ' "$n"
+  [ $((n += 1)) != 18 ] || s="$(kv '$1 == "seen" { print line_kv("suite"), line_kv("result"), line_kv("nones") }')"
+done
+printf '|%s|%s' "$s" "$(kv '$1 == "debt" { print "void" line_kv("void") }
+  $1 == "attempt" { print line_kv("row"), line_kv("first"), line_kv("returns"), line_kv("checks"), split(line_kv("gates"), g, ","), split(line_kv("ran"), g, ",") }')"
+b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; present_log "$L"; a="$PRESENT_ANSWERS"
+printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|n=[0-9]*//' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
+k="$(present_log "$L"; present_read '{ print }')"; f="$(PRESENT_STATE="$4/none/state" present_log "$L"; echo "$?"; present_read '{ print }')"
+printf '|fall %s %s\n' "$([ "2"$'\n'"$k" = "$f" ] && echo same)" "$(grep -c . <<< "$k")"
+ANS
+ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | plan ans; seal_fixture "$D/plans/epic-x/ans.plan.md"
+  printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$D/record/ans/run.log" "${D%/*}" "$PL" 2>&1; }
+IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
+expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
+  "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083560,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
+expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 2 302" "$Q4"
+expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 12" "$Q5"
+sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
+expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
+  "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"
 # fails-when: a landing reader reads the log whole again once it has grown, where the kept landing lines hold it.
 ldoor() {  # <lines|report> -> the landings it reads
   bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$3/poker/line.sh" && case "$4" in lines) line_lines "$2" | grep -c "|ev=published|" ;;
@@ -301,6 +329,13 @@ for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitr
   set -- $c; n="$3"
   expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCF" "$2")" within "$(sc_judge "$SCF" "$2" "${!n:-x}")"
 done
+# fails-when: C6 reads a copy the tool did not build.
+CN="${BT_START_stop:-}"; case "$CN" in ''|*[!0-9]*) CN=-2 ;; esac; CP="$BT_S/plain/proj/hooks/stop.sh"; printf 'stop %s\n' "$CN" > "$SANDBOX/c6"
+awk 'NR == 1 { print; print "/usr/bin/true"; next } 1' "$CP" > "$SANDBOX/stop.sh" && cat "$SANDBOX/stop.sh" > "$CP"
+CS6="$(bt_v starts "$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" stop count 2>&1 | tail -1)")"; read -r CT6 _ <<< "$(sp_count "$BT_S" stop)"
+git -C "$BT_S/plain/proj" checkout -q -- hooks/stop.sh
+expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: the tool's count and the suite's reading both rise by one, past a ceiling held at the unplanted count" \
+  "$((CN + 1)) $((CN + 1)) within over" "${CS6:-none} ${CT6:-none} $(sc_judge "$SANDBOX/c6" stop "$CN") $(sc_judge "$SANDBOX/c6" stop "${CS6:-x}")"
 SCP="$SANDBOX/starts.ceiling"; printf '%s\n' 'tick 300' 'wall x' > "$SCP"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"

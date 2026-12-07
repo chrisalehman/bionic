@@ -102,7 +102,7 @@ line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"
 # A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned; a refused
 # append is written again with a fixed detail.
 line_returned_event() {
-  local p="${1:-}" a n pass tab=$'\t' nl=$'\n' cr=$'\r'
+  local p="${1:-}" a n pass nl=$'\n' cr=$'\r'
   shift
   case " $* " in *" log="*) ;; *) set -- "$@" "log=${LINE_RETURN_LOG:--}" ;; esac
   for pass in 1 2; do
@@ -111,7 +111,6 @@ line_returned_event() {
       a="$1"; shift; n=$((n - 1))
       case "$a" in detail=*) a="${a:0:307}"; [ "$pass" = 1 ] || a="detail=unrecorded, its words in ${LINE_RETURN_LOG:-its caller}" ;; esac
       a="${a//|//}"
-      a="${a//$tab/ }"
       a="${a//$nl/ }"
       a="${a//$cr/ }"
       set -- "$@" "$a"
@@ -129,7 +128,7 @@ line_run_event() {  # <run log> <key=value>... -> 0 appended, 1 not
 # A reason with a bar or a line break is folded to spaces; an empty, blank or `-` one is refused.
 line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not written, 2 refused: no what or no why
   local plan="${1:-}" what="${2:-}" why="${3:-}" w
-  w="$(printf '%s' "$why" | tr '|\r\n\t' '    ')"
+  w="$(printf '%s' "$why" | tr '|\r\n' '   ')"
   case "$w" in *[![:space:]]*) ;; *) w="" ;; esac
   if [ -z "$what" ] || [ -z "$w" ] || [ "$w" = - ]; then
     printf 'line: REFUSED — a hand event names what was done and why; %s carries no reason, so nothing is written\n' "${what:-the act}" >&2
