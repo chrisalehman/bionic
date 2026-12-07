@@ -16,6 +16,7 @@ sp_copy() {  # <lines> -> the copy's folder
   [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1 || return 1
   printf '%s' "$SPD/l$1"
 }
+sp_why() { tail -1 "$SPD/build-$1.log"; }  # <lines> -> why that copy was not built
 sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\) loaded=[0-9]*$/\1 \2/p'; }
 sp_grow() {  # <copy> <command> -> the command run once on its copy, the log grown by 8 lines and snapped; prints its length
   ( . "$SPT"; c="$1/plain"; sp_cmd "$2" "$1"; sp_restore "$c" && sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1
@@ -60,9 +61,10 @@ expect_true "BUDGET fixture: ${NEWEST_BASH:-no bash} keeps the clock the speed t
 BT_S="$(sp_copy 5850)"; BT_L="$(sp_copy 11700)"
 for bt_n in 5850 11700; do
   BT_N="$(awk 'END { print NR }' "$SPD/l$bt_n/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
-  expect_true "BUDGET fixture: the tool's copy's log holds $bt_n lines (${BT_N:-none}; $(tail -1 "$SPD/build-$bt_n.log"))" \
+  expect_true "BUDGET fixture: the tool's copy's log holds $bt_n lines (${BT_N:-none: $(sp_why $bt_n)})" \
     test "${BT_N:-0}" -ge "$bt_n"
 done
+sp_copy x >/dev/null; expect_contains "B-WHY a copy not built says why in its builder's words" "are numbers" "$(sp_why x)"
 bt_v() { printf '%s\n' "$2" | sed -n "s/.*$1=\\([0-9.]*\\).*/\\1/p"; }  # <key> <count line> -> its value
 bt_log() { wc -c < "$1/plain/proj/.bionic/docs/record/wave-01-fx/run.log" | tr -d ' '; }
 # bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> held (B1, B2) or caught (B0)
