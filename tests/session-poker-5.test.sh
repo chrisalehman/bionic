@@ -224,6 +224,13 @@ poke "$R59W" decisions put D1 'the first' T1
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ran: state ')"
 
+# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one.
+RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"
+rs_owed() { OWED_ROOT="$RS" OWED_PLAN="$PS" OWED_SID=s1 bash -c '. "$1/roots.sh" && . "$1/owed.sh" && shift && "$@"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$@" 2>/dev/null; }
+rs_owed owed_open decide:D1 'the first' 'poker: r1'; rs_owed owed_close decide:D1 ruling
+rs_owed owed_open decide:D2 'the second' 'poker: r2'
+expect_eq "RD-7 owed_stops over one round ruled and one still open counts the ruled one alone" "1" "$(rs_owed owed_stops "$PS" "$RS" 0 | cut -f1)"
+
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
 # integrate row; its line is not the card's own.
@@ -342,6 +349,47 @@ BIONIC_WATCH_FACTS="$ROR/f" BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
 expect_eq "OR-10d room moved" "free=0|waiting=4|running=0" "$(or_room | tail -1)"
 OR_FGW="$(bash -c '. "$1/fill.sh"; gate_room() { printf "room=yes\n"; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")|$(bash -c '. "$1/fill.sh"; gate_room() { return 1; }; fill_gate_width 2 0 0 8' _ "$OR_LIB")"
 expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0: a yes adds one, a no adds none" "3|2" "$OR_FGW"
+
+# A row returned after its writer stopped goes back to pending in its own tree: FILL offers it, no wake names the
+# stopped writer, and the next writer's brief carries the return's reason and log. A writer still up is told.
+# fails-when: the returned wake still names the row's first writer and the row stays active.
+RF_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
+RRF="$(make_repo return-fresh)"
+( cd "$RRF" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
+PRF="$(plan_fixture "$RRF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
+  "| T1 | 4 | build | Return the row. A fresh writer takes it. · complexity: complex | — | — | — | 30 | REQ-1 | lib/r.sh | — | — | pending |")"
+RF_LOG="$(plan_fixture_log "$PRF")"; bind_marker "$RRF" "$PRF"; new_roster "$RRF"
+RF_TREE="$RRF/.worktrees/01-T1"; RF_BRIEFS="${RF_LOG%/run.log}/briefs"; RF_RLOG="line/T1-a.test.sh-0123456789ab.log"
+poke "$RRF" start T1 first-T1
+git -C "$RF_TREE" commit -q --allow-empty -m one
+add_row "$RRF" name=first-T1 agent_id=af1 row=T1 plan="$PRF" launched_at="$(iso_ago 600)"
+printf 'run/v1|ev=%s|at=%s\n' "dispatch|row=T1|name=first-T1|session=$SID" "$(iso_ago 600)" \
+  "ready|row=T1|commit=$(git -C "$RF_TREE" rev-parse HEAD)|tree=$RF_TREE" "$(iso_ago 300)" \
+  "returned|row=T1|why=red|detail=$RF_RLOG|log=$RF_RLOG" "$(iso_ago 200)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
+rf_back() { /usr/bin/grep -c '|ev=cancel|of=dispatch|row=T1|name=first-T1|' "$RF_LOG"; }
+forget_digest "$RRF"; poke "$RRF" tick
+expect_eq "OR-11 precondition: the start of the row's first writer made its tree" "wt/01-T1" "$(git -C "$RF_TREE" rev-parse --abbrev-ref HEAD 2>&1)"
+expect_eq "OR-11a a writer still up is told its row's return, and the row is not taken back" \
+  "poker: RETURNED T1 red $RF_RLOG|0" "$(s47_lines RETURNED)|$(rf_back)"
+ack_rows "$RRF" first-T1
+forget_digest "$RRF"; poke "$RRF" tick
+expect_eq "OR-11b its stop acked, the row goes back once, in its own tree, no return owed, and FILL offers it" \
+  "|1|wt/01-T1|poker: FILL T1" "$(s47_lines RETURNED)|$(rf_back)|$(git -C "$RF_TREE" rev-parse --abbrev-ref HEAD 2>&1)|$(or_fill)"
+poke "$RRF" start T1 T1-r1
+expect_eq "OR-11c the fresh writer's brief holds the return's reason and log" \
+  "Returned: red · log $RF_RLOG" "$(/usr/bin/grep '^Returned: ' "$RF_BRIEFS/T1-r1.md" 2>&1)"
+expect_eq "OR-11d …and names no stopped writer, where the first writer's own brief names it" \
+  "0|1" "$(/usr/bin/grep -c first-T1 "$RF_BRIEFS/T1-r1.md")|$(/usr/bin/grep -c -m1 first-T1 "$RF_BRIEFS/first-T1.md")"
+add_row "$RRF" name=T1-r1 agent_id=af2 row=T1 plan="$PRF" launched_at="$(iso_ago 100)"
+printf 'run/v1|ev=dispatch|row=T1|name=T1-r1|session=%s|at=%s\n' "$SID" "$(iso_ago 100)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
+forget_digest "$RRF"; poke "$RRF" tick
+expect_eq "OR-11e the fresh writer up, the return its brief holds is owed to no one and taken back no more" \
+  "|1|0" "$(s47_lines RETURNED)|$(rf_back)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: BACK ')"
+printf 'run/v1|ev=%s|at=%s\n' "ready|row=T1|commit=$(git -C "$RF_TREE" rev-parse HEAD)|tree=$RF_TREE" "$(iso_ago 50)" \
+  "returned|row=T1|why=refused|log=line/T1-b.log" "$(iso_ago 10)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
+forget_digest "$RRF"; poke "$RRF" tick
+expect_eq "OR-11f …and a return after its dispatch is told to it" "poker: RETURNED T1 refused line/T1-b.log" "$(s47_lines RETURNED)"
+POKE_BOUND="$RF_BOUND_WAS"
 
 section "§QUIET-LANDING: silence names no row, and the overdue arm reads the row's live landing carrier and the gate's open request for its agent first (wave-39 T22; REQ-16 AC-16.1; REQ-19 AC-19.1)"
 # fails-when: a silent row inside its time NOTIFYs; an overdue row with a live carrier or an open request NOTIFYs; a
@@ -971,10 +1019,11 @@ expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: on
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
-# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b).
+# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing empty with the
+# kept state unusable, or a key used twice listed twice.
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
-sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2 | tr '\t\n' ' ;'; }
+sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
 sa_ap() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve "standing.$1" "$2"; }
 sa_ok() { said_as typed "$SAR" "$2"; sa_ap "$@"; }
@@ -1003,6 +1052,9 @@ SAL="${SAL%/*/*}/wave-02-fixture/run.log"; printf 'run/v1|ev=approval|key=standi
 OWED_ROOT="$SAR" OWED_PLAN="$SAB" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:release t r; owed_open approve:deploy-web t r; owed_unsent approve:' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" > "$SAR/sa6"
 expect_eq "SA6 a standing approval of every approval answers the deploy and not the release, whose ask is put" "approve:release|1|0" \
   "$(cat "$SAR/sa6")|$(sa_n '|key=deploy-web|by=standing.1|')|$(sa_n '|key=release|by=standing')"
+RUN_LOG="$SAL" bash -c '. "$1/log.sh" && log_append approval key=deploy-web by=standing.1 said=y' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
+expect_eq "SA-FALLBACK the kept state unusable, owed_standing answers as it does with it loaded: the approval, each used key once" \
+  "standing.1 approval:* deploy-web;|standing.1 approval:* deploy-web;" "$(sa_reg "$SAB" 5)|$(PRESENT_STATE="$SAR/none/state" sa_reg "$SAB" 5)"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
 # fails-when: log_append passes a control byte through (SA-RS, SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the

@@ -346,6 +346,10 @@ function ask_key(k) { return k ~ /^approve:D[0-9]+$/ ? "decide:" substr(k, 9) : 
 # An ask's round, by key and round (absent, 1).
 _READER_ASK_AWK="$_READER_KEY_AWK"'
 function ask_round(   r) { r = line_kv("round"); return ask_key(line_kv("key")) SUBSEP (r == "" ? 1 : r) }
+function ask_line(k, r, st, se, op, ti, pr, by, cl, rd, ad, ev) {
+  if (st == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s", k, se, op, ti, pr
+  else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s", k, by, cl, op, se
+  printf "|round=%s%s\n", r, (rd != "" ? "|answer=" rd "|answered=" ad "|event=" ev : "") }
 '
 
 reader_question asks list reader_q_asks
@@ -377,10 +381,7 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
       if ((v = line_kv("prompt")) != "") PR[i] = v
       if ((v = line_kv("answer")) != "") { RD[i] = v; AD[i] = a; EV[i] = line_kv("event") }
       if ((v = line_kv("reply")) != "") { ST[i] = "closed"; BY[i] = v; CL[i] = a } }
-    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP)
-        an = (RD[i] != "") ? "|answer=" RD[i] "|answered=" AD[i] "|event=" EV[i] : ""
-        if (ST[i] == "open") printf "run/v1|ev=ask|key=%s|state=open|sent=%s|at=%s|title=%s|prompt=%s|round=%s%s\n", p[1], SE[i], OP[i], TI[i], PR[i], p[2], an
-        else printf "run/v1|ev=ask|key=%s|state=closed|by=%s|at=%s|opened=%s|sent=%s|round=%s%s\n", p[1], BY[i], CL[i], OP[i], SE[i], p[2], an } }'
+    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i]) } }'
 )
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.
@@ -641,17 +642,17 @@ reader_q_cell() {  # <plan> <criterion> -> state= and by=; 1 not in the plan
     END { exit !f }'
 }
 
-# reader_cells <plan> [head] -> per criterion, in order, one fold for all:
+# reader_cells <plan> [head] [flag head] -> per criterion, in order:
 # `<criterion>\037<state>\037<by>\037<tier>\037<evidence>\037<auditor>\037<confirmed>\037<serves>`. A standing
 # approval, waiver or passing proof naming it discharges it; an untimed proof displaces no timed waiver, an approval
-# only what nothing else does. auditor: an untimed proof `auditor=`, else the evidence review at <head>. 1 for none.
+# only what nothing else does. auditor: an untimed proof `auditor=`, else its verdict (at <flag head>, CONFIRMED alone),
+# else the review, at <head>. 1 for none.
 reader_cells() {
-  # Its locals are prefixed so a caller's `facts` is not hidden.
-  local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts
+  local _rc_plan="$1" _rc_head="${2:-}" _rc_test _rc_facts _rc_flag="${3:-}"
   _rc_test="$(plan_read_rows "$_rc_plan" "$PLAN_READ_CRITERIA" criterion 2>/dev/null)" || _rc_test=""
   [ -n "$_rc_test" ] || return 1
   _rc_facts="$(reader_facts "$_rc_plan")" || return
-  printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" "$_READER_AWK$(scale_tier_awk)"'
+  printf 'E\n%s\nF\n%s\n' "$_rc_test" "$_rc_facts" | awk -F'|' -v h="$_rc_head" -v fh="$_rc_flag" "$_READER_AWK$(scale_tier_awk)"'
     function cell(s, k,   n, i, c) { n = split(s, c, "\t"); for (i = 1; i <= n; i++) if (index(c[i], k "=") == 1) return substr(c[i], length(k) + 2); return "" }
     $0 == "E" || $0 == "F" { part = $0; next }
     $0 == "" { next }
@@ -659,6 +660,8 @@ reader_cells() {
     { e = ev(); c = (e == "approval") ? line_kv("key") : line_kv("ac") }
     e == "proof" && line_kv("kind") == "review" && line_kv("question") == "evidence" && h != "" && line_kv("head") == h { review = (line_kv("result") == "pass") ? "CONFIRMED" : "REFUTED" }
     c == "" || !(c in seen) { next }
+    e == "proof" && line_kv("kind") == "verdict" { x = line_kv("head"); v = line_kv("verdict")
+      if (h != "" && x == h || fh != "" && x == fh && v == "CONFIRMED") vd[c] = v; next }
     e == "approval" { if (by[c] == "") by[c] = "approval"; g = line_kv("by"); gsub(/[^A-Za-z0-9._-]+/, "-", g); sub(/^-+/, "", g); sub(/-+$/, "", g)
       ok[c] = g " " substr(line_kv("at"), 1, 10) " " (line_kv("said") != "" ? line_kv("said") : c) }
     e == "proof" && line_kv("at") == "" && by[c] == "waiver" && at_[c] != "" { next }
@@ -667,7 +670,7 @@ reader_cells() {
     END {
       for (i = 1; i <= n; i++) {
         c = ord[i]; b = by[c]
-        ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""; a = (b == "proof" && at_[c] == "" && aud[c] != "") ? aud[c] : review
+        ev1 = (b == "proof" || b == "waiver") ? ev_[c] : ""; a = (b == "proof" && at_[c] == "" && aud[c] != "") ? aud[c] : (c in vd) ? vd[c] : review
         print c "\037" (b == "" ? "pending" : "discharged") "\037" b "\037" tier[c] "\037" ev1 "\037" a "\037" ok[c] "\037" req[c]
       }
     }'

@@ -35,6 +35,15 @@ _PRESENT_ANSWER_AWK='
   function aa(k, f, v,   o) { as(k, f, (o = ag(k, f)) ? o "," v : v) }
   function ae(k, f,   o) { if ((o = ag(k, f)) ~ /-$/) as(k, f, o U) }
   function am(k) { if (!(k in A)) { A[k] = k; P[k] = ++Q; O[Q] = k } }
+  function ad(k, f, v) { if (!index("," ag(k, f) ",", "," v ",")) aa(k, f, v) }
+  function rb(k, b,   g, d, f, c, w, x) { if (U < 0) return; g = lv("asked") + 0; d = (lv("reused") == "") * lv("admitted"); if (g && lv("reused") == "") aa(k, "gates", g "-" (d ? d : U))
+    if (b || lv("kind") == "regression" || lv("result") !~ /^(green|red|none|discarded|absent)$/ || S == "") { if (b && d) aa(k, "ran", S ":" d "-" U ":b"); return }
+    f = substr(lv("result"), 1, 1) (lv("reused") ~ /^[0-9a-f]+$/ ? "u" : ""); c = substr(C, 1, 12) ":" S; x = "," ag(k, "rd") ","
+    if (lv("probe") ~ /^[^-]/ || ag(k, "hc") && !index("," ag(k, "oc") ",", "," substr(C, 1, 12) ",")) f = f "p"
+    else if (f == "r") ad(k, "rd", c); else if (f == "g" && (w = index(x, "," c ","))) { f = f "t"; x = substr(x, 1, w) substr(x, w + length(c) + 2); as(k, "rd", substr(x, 2, length(x) - 2)) }
+    w = (lv("batch") != "" && (x = ag("batch|id=" lv("batch"), "rows")) != "" && x != R) ? x : ""; gsub(",", "+", w)
+    x = lv("promised") lv("actual") != "" ? ":" (lv("promised") ~ /^[0-9]+$/ ? lv("promised") : "-") ":" (lv("actual") ~ /^[0-9]+$/ ? lv("actual") : "-") : w != "" ? "::" : ""
+    aa(k, d ? "ran" : "vr", S ":" (d ? d : "") "-" U ":" f x (w != "" ? ":" w : "")) }
   function ac(k, l, e,   i, F) { for (i = split(l, F, " "); i; i--) if (!e || lv(F[i]) != "") as(k, F[i], lv(F[i])) }
   function ct(k) { am(k); as(k, "n", ag(k, "n") + 1); as(k, "at", T) }
   function wl(k) { am(k substr($0, index($0, "|"))) }
@@ -46,29 +55,47 @@ _PRESENT_ANSWER_AWK='
       if (n - i < 16) { t += j; l = l (l == "" ? "" : ",") w[i] } else s += j }
     as(k, "s", s); as(k, "t", s + t); as(k, "last", int(p[1] / 1e6)); as(k, "on", p[2]); as(k, "w", l) }
   /^\035$/ { M = 1; next }
-  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|verdict|standing)$/ ? 4 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
+  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last|cand|batch|ret|wait)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|standing)$/ ? 4 : $1 == "verdict" ? 5 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
   { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite"); J = 0
     K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first"); h = substr($0, length($1 $2) + 2) }
   E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand") }
     ac(K, "stalled bar until sid tree branch debt suites carrier commit name") }
   E == "candidate" && Y { as(K, "cand", C); as(K, "cbase", lv("base")); as(K, "cat", T); ac(K, "stalled") }
-  E == "stalled" && Y { as(K, "stalled", T) }
-  E == "check" && Z { X = lv("state"); if (X == "start") aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
-  E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result"))); ac(X, "at tree log row"); as(X, "n", ag(X, "n") + 1)
+  E == "stalled" && Y { as(K, "stalled", T); for (X in A) if (index(X, "seen|row=" R "|") == 1) as(X, "nones", "") }
+  E == "check" && Z { X = lv("state"); if (X == "start" && ag(K, "checks") !~ /-$/) aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
+  E == "candidate" { am(X = "cand|commit=" C); as(X, "base", lv("base")) }
+  E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result")) "|row=" R); ac(X, "at tree log"); as(X, "n", ag(X, "n") + 1)
+    ct("count|of=verdict"); as(X, "o", ag("count|of=verdict", "n"))
+    for (i = split("admitted kind whole", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
-    if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (lv("reused") == "") { if (G) aa(K, "gates", G "-" (D ? D : U)); if (D) aa(K, "ran", S ":" D "-" U) }
-      as(K, "runs", ag(K, "runs") + 1); if ((W = lv("width")) + 0) as(K, "width", W) } }
-  E == "returned" && Y { aa(K, "returns", U "-") }
-  E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T)) }
+    if (Z) { rb(K)
+      as(K, "runs", ag(K, "runs") + 1); if (lv("result") != "absent" && (W = lv("width")) ~ /^[0-9]+$/) as(K, "width", W) } }
+  E == "returned" && Y { ae(K, "checks"); aa(K, "returns", U "-"); ac(K, "why log") }
+  E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T) ((V = lv("numbers")) == "" ? "" : "|numbers=" V)) }
   E == "published" && Z { ae(K, "checks"); X = "attempt" X
-    for (i = split("runs width ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
+    for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
   E ~ /^(returned|published)$/ && Y { for (X in A) if (index(X, "seen|row=" R "|") == 1) delete A[X]
     as(K, "open", ""); as(K, "close", E); as(K, "closed", T) }
+  E == "batch" { am(X = "batch|id=" lv("id")); as(X, "rows", lv("rows")); if (U >= 0) for (I = split(lv("rows"), N, ","); I; I--)
+    if (ag(H = "row|row=" N[I], "first") != "" && ag(H, "checks") !~ /-$/) aa(H, "checks", U "-") }
+  E == "drain" && lv("state") == "stop" && U >= 0 { for (X in A) if (index(X, "row|row=") == 1 && ag(X, "checks") ~ /-$/) ae(X, "checks") }
+  E == "verdict" && lv("batch") != "" && (X = "batch|id=" lv("batch")) in A { for (I = split(ag(X, "rows"), N, ","); I; I--) if (N[I] != R && ag(H = "row|row=" N[I], "first") != "") rb(H, 1) }
+  E == "ready" { if (ag(K, "rd") != "") as(K, "rd", ""); if (C != "") ad(K, "oc", substr(C, 1, 12)) }
+  E == "candidate" && (K in A) { ad(K, "oc", substr(C, 1, 12)); as(K, "hc", 1) }
+  E == "published" && lv("kind") ~ /^(queue|hand|git)$/ && ag(K, "oc") ag(K, "hc") != "" { as(K, "oc", ""); as(K, "hc", "") }
+  E == "proof" && lv("kind") == "regression" { wl("proof") }
+  { MF = E ~ /^(ready|verdict|returned|published)$/ && !(E == "published" && lv("kind") ~ /^(record|close)?$/) && !(E == "verdict" && lv("kind") == "regression") \
+    && (R == "" || U < 0 || E == "verdict" && (S == "" || lv("result") !~ /^(green|red|none|discarded|absent)$/) || E == "published" && lv("kind") !~ /^(queue|hand|git)$/) }
+  MF { ct("count|of=malformed") }
+  E ~ /^(standing|stalled)$/ { am("told|" $0) }
+  E ~ /^(ready|published|returned)$/ { delete A[X = "ret|row=" R]; if (E == "returned") { am(X); A[X] = X "|" $0 } }
+  E == "check" && lv("state") == "waiting" { am(X = "wait|row=" R); A[X] = X "|run/v1|ev=check|state=waiting|row=" R "|on=" lv("on") "|req=" lv("req") }
+  E ~ /^(ready|candidate|verdict|returned|published)$/ { delete A["wait|row=" R] }
   E == "standing" { am(X = "standing|head=" lv("head") "|suite=" S "|cause=" lv("cause")); ac(X, "at against log") }
   E == "settled" { for (i = split(lv("findings") "," lv("cells"), F, ","); i; i--) if (F[i] != "") { am(X = "settled|id=" F[i]); ac(X, "at commit row") } }
   E == "admitted" { am(X = "debt|id=" lv("id")); ac(X, "at token suite head branch row") }
   E == "void" && (X = "debt|id=" lv("id")) in A { as(X, "void", 1) }
-  E == "run" { ct("count|of=run") } E == "hand" && lv("what") == "turn-end-unjudged" { ct("count|of=late") }
+  E == "run" { ct("count|of=run"); aa("count|of=run", "e", U) } E == "hand" && lv("what") == "turn-end-unjudged" { ct("count|of=late") }
   E == "run" && (lv("log") lv("kind") ~ /regression|point/ || lv("answers") lv("point") != "") { wl("run"); J = 1 }
   E == "proof" && lv("kind") == "inherited" { wl("inherited") }
   E == "hand" && lv("what") != "turn-end-unjudged" || E ~ /^(waiver|finding|instruct)$/ || E == "approval" && lv("key") ~ /^standing[.]/ \
@@ -181,7 +208,7 @@ _present_fold() {
 
 # present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
 present_read() {
-  local a="$PRESENT_ANSWERS"
+  local a="$PRESENT_ANSWERS" IFS=$' \t\n'
   [ -n "$PRESENT_KEY" ] || { [ -f "$PRESENT_LOG" ] && a="$( { printf '\035\n'; LOG_WHOLE=1 reader_lines "$PRESENT_LOG" reader_events; } |
     awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK")"; } || return 2
   _log_bytes "$a"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_read %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
@@ -207,6 +234,11 @@ present_answer() {
   esac
   declare -F _present_rounds >/dev/null || { f="$(declare -f reader_ask_rounds)"; eval "_present_rounds${f#reader_ask_rounds}"; }
   ( reader_facts() { present_facts "" "${2:-}"; }
-    reader_ask_rounds() { if [ "${1:-}" = - ]; then _present_rounds -; else printf '%s' "$PRESENT_ASKS" | _present_rounds -; fi; }
+    reader_ask_rounds() { present_rounds "$@"; }
     "$@" )
+}
+present_rounds() {
+  [ "${1:-}" != - ] || { _present_rounds -; return; }
+  present_read "$_READER_ASK_AWK"'$1 == "ask" { ask_line(line_kv("key"), line_kv("round"), line_kv("state"), line_kv("sent"), line_kv("opened"), line_kv("title"),
+    line_kv("prompt"), line_kv("by"), line_kv("closed"), line_kv("answer"), line_kv("answered"), line_kv("event")) }'
 }

@@ -777,16 +777,18 @@ matrix_auditor_required() {
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 matrix_load() {  # <plan> [head]
   [ -z "${BIONIC_COUNT:-}" ] || printf 'matrix matrix_load\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  local rc=0 rp h="${2:-}" rv lh
+  local rc=0 rp h="${2:-}" rv lh fh=""
   rp="$(proof_run_plan "$1")"
   if [ -n "$h" ]; then
     rv="$(_proof_ask "$rp" reader_q_reviews "$rp")" || return 2
     lh="$(printf '%s\n' "$rv" | awk -F'|' '{ q = ""; x = ""; r = ""
         for (i = 2; i <= NF; i++) { if ($i ~ /^question=/) q = substr($i, 10); if ($i ~ /^head=/) x = substr($i, 6); if ($i ~ /^result=/) r = substr($i, 8) }
-        if (q == "evidence") last = (r == "pass") ? x : "" } END { print last }')"
-    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" evidence >/dev/null 2>&1; }; then h="$lh"; fi
+        if (q == "evidence") { last = (r == "pass") ? x : ""; fl = (r == "flag") ? x : "" } } END { print last "," fl }')"
+    fh="${lh#*,}"; lh="${lh%,*}"
+    if [ -n "$lh" ] && { [ "$lh" = "$h" ] || facts_cover "$rp" "$lh" "$h" evidence >/dev/null 2>&1; }; then h="$lh"
+    elif [ -z "$fh" ] || ! { [ "$fh" = "$h" ] || facts_cover "$rp" "$fh" "$h" evidence >/dev/null 2>&1; }; then fh=""; fi
   fi
-  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h")" || rc=$?
+  MATRIX_CELLS="$(_proof_ask "$rp" reader_cells "$1" "$h" "$fh")" || rc=$?
   case "$rc" in 0) ;; 1) MATRIX_CELLS="" ;; *) return 2 ;; esac
   MATRIX_TASKS="$(plan_read_criterion_task "$1" 2>/dev/null)" || MATRIX_TASKS=""
   MATRIX_TASKS_OF="$1"

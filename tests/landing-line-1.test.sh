@@ -669,8 +669,8 @@ pt_l() { printf 'run/v1|%s|at=2026-11-03T00:%s:00Z\n' "$2" "$1"; }
 pt_v() {  # <at mm> <row> <commit> <suite> <result> <asked mm> <admitted mm> [k=v]
   pt_l "$1" "ev=verdict|row=$2|commit=$3|suite=$4|result=$5|log=-|admitted=$(pt_e "$7")|asked=$(pt_e "$6")|behind=-|width=2|${8:-tree=-}"
 }
-pt_report() { ( cd "$1" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
-  bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report --rows "$(ll_plan "$1")" 2>/dev/null ); }
+pt_report() { ( cd "$1" && bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$2/poker/line.sh" && _lr_reader || exit 9
+  line_lines() { exit 9; }; landing_report "$3" "$PWD" yes "$4"' _ "$REPO/payload/scripts" "$BIONIC_HOOKS_DIR" "$(ll_plan "$1")" "${2:-}" 2>/dev/null ); }
 pt_parts() { printf '%s\n' "$1" | awk -v r="$2" '$1 == r { for (i = 3; i <= NF; i++) if ($i ~ /^(minutes|queued|gate|suites|rework|held-by)=/) s = s " " $i; print substr(s, 2) }'; }
 PT="$(ll_world)"
 { pt_l 00 'ev=ready|row=T1|commit=c1'; pt_l 01 'ev=ready|row=T4|commit=c4'
@@ -716,6 +716,9 @@ PO="$(ll_world)"
 seal_fixture "$(ll_plan "$PO")" "$(ll_log "$PO")"
 expect_eq "(pto) the same landing written by the 2.7.0 line gives the same four parts" \
   "minutes=19.0 queued=4.0 gate=0.0 suites=10.0 rework=5.0 held-by=-" "$(pt_parts "$(pt_report "$PO")" T3)"
+pt_run() { pt_l "$1" "ev=run|log=r$1.log|rc=0" >> "$(ll_log "$PT")"; seal_fixture "$(ll_plan "$PT")" "$(ll_log "$PT")"
+  pt_report "$PT" 2026-11-03T00:52:00Z | sed -n 's/.* run=\([0-9]*\) .*/\1/p'; }
+expect_eq "(pti) a note at an instant counts the runs to it, the same once a later run is written" "1|1" "$(pt_run 50)|$(pt_run 55)"
 
 section "§LANDS: the entries amend --lands set are the ones the row's next ready runs, with its writer and tree"
 # fails-when: ready reads lands_on= from the first roster row (it runs a), or the writer or tree moves.

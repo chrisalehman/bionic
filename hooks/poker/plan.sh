@@ -89,10 +89,12 @@ _bfb_newest() {
     git -C "$repo" merge-base --is-ancestor "$h" "$bh" 2>/dev/null || continue
     printf '%s\t%s' "$h" "$r"; return 0
   done <<BFB_EVENTS
-$(line_lines "$rec" | awk -F'|' -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" "${_LINE_FIELDS_AWK:-}"'
+$(line_answers "$rec" -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" '
     BEGIN { wb = want; sub(/.*\//, "", wb) }
-    line_ev() == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
-      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if ((s == want || b == want || s == wb) && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
+    $1 == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
+      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if (!((s == want || b == want || s == wb) && line_kv(fld) != "")) next
+      k[++n] = ev == "verdict" ? sprintf("%012d", line_kv("o")) : line_kv("at"); h[n] = line_kv(fld) "\t" line_kv("row")
+      for (i = n; i > 1 && k[i - 1] > k[i]; i--) { t = k[i]; k[i] = k[i - 1]; k[i - 1] = t; t = h[i]; h[i] = h[i - 1]; h[i - 1] = t } }
     END { for (i = n; i >= 1; i--) print h[i] }' 2>/dev/null)
 BFB_EVENTS
   return 1
@@ -364,6 +366,11 @@ poker_brief_record_entry() {
       if (fb == "") fb = e
     }
   } END { if (!hit && kind == "artifact" && fb != "") print fb }'
+}
+
+poker_brief_walk_record() {
+  printf '%s,%s' "$1" "$2" | awk -F',' '{ for (i = 1; i <= NF; i++) { e = $i; gsub(/[ \t`]/, "", e); n = split(e, p, "/")
+    if (n >= 3 && p[n] == "walk.md" && p[n - 2] == "record") f = 1 } } END { exit !f }'
 }
 
 # poker_brief_task_record <task text> -> the first record path the text names (a token holding record/ and ending .md); nothing when none.
@@ -1343,6 +1350,17 @@ $BRF_PINNED"; fi
     BRF_RED="$(printf '%s\n' "$BRF_ANS" | awk -F'|' -v r="$BRF_ID" "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "admitted" && line_kv("row") == r { l = line_kv("suite") " until " line_kv("token") } END { if (l != "") print l }')"
 
+    BRF_LOG="$(reader_log "$PV_PLAN")"
+    BRF_RET="$(line_answers "$BRF_LOG" -v r="$BRF_ID" '$1 == "row" && line_kv("row") == r && line_kv("open") == "" \
+      && line_kv("close") == "returned" { print line_kv("closed") "\t" line_kv("why") " · log " line_kv("log") }')"
+    case "$BRF_RET" in *$'\t'*) poker_return_new "$BRF_LOG" "$BRF_ID" "${BRF_RET%%$'\t'*}" && BRF_RET="${BRF_RET#*$'\t'}" || BRF_RET="" ;; *) BRF_RET="" ;; esac
+
+    BRF_SHAPE=""
+    if poker_brief_walk_record "$BRF_ART" "$BRF_FILES"; then
+      if bionic_need proof.sh proof_verdicts; then BRF_SHAPE="$PROOF_RECORD_SHAPE"
+      else BRF_SHAPE="<ORCHESTRATOR: proof.sh did not load; write the record's shape>"; fi
+    fi
+
     # The scaffold, in the shipped order; a label with no source on this row is not written.
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
@@ -1360,7 +1378,8 @@ $BRF_PINNED"; fi
               ''|*[!0-9]*) printf '%s: <ORCHESTRATOR: the row'"'"'s size is %s; write the minutes>\n' "$BRF_L" "${BRF_SIZE:-empty}" ;;
               *) printf '%s: %s minutes\n' "$BRF_L" "$BRF_SIZE" ;;
             esac ;;
-          "Expected artifact") printf '%s: %s\n' "$BRF_L" "${BRF_ART:-<ORCHESTRATOR: the row has none; write it>}" ;;
+          "Expected artifact") printf '%s: %s\n' "$BRF_L" "${BRF_ART:-<ORCHESTRATOR: the row has none; write it>}"
+            [ -z "$BRF_SHAPE" ] || printf 'Record shape: %s\n' "$BRF_SHAPE" ;;
           "Progress artifact") [ "$BRF_BIG" = yes ] && printf '%s: %s\n' "$BRF_L" "$BRF_PROG" ;;
           "Cadence")           [ "$BRF_BIG" = yes ] && printf '%s: 15 min\n' "$BRF_L" ;;
           "Files")             poker_brief_none "$BRF_FILES_LINE" || printf '%s: %s\n' "$BRF_L" "$BRF_FILES_LINE" ;;
@@ -1378,6 +1397,7 @@ BRF_EOF
       printf '\n## The row\n\n%s\n\n' "$BRF_TASK"
       printf 'Row %s: kind %s, step %s, serves %s, waits on %s, status %s.\n' "$BRF_ID" "$BRF_KIND" "$BRF_STEP" "$BRF_SERVES" "${BRF_DEPS:-—}" "${BRF_STATUS:-pending}"
       printf 'Working head: %s\n' "$BRF_HEAD"
+      [ -z "$BRF_RET" ] || printf 'Returned: %s\n' "$BRF_RET"
       [ -z "$BRF_RANGE" ] || printf '%s\n' "$BRF_RANGE"
       [ -z "$BRF_BAR" ] || printf 'Landing bar: %s\n' "$BRF_BAR"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
@@ -1670,21 +1690,22 @@ RR_MATRIX
     printf '%s\n' "$out"
   }
 
-  # rr_before -> a `before <label> <rc|-> <head|->` fact per check owed before the card, from its newest run at the
-  # card's head or past it: the release check whose log's `base=` is RR_RB, passed as `proof_check_passes` reads it;
-  # each planned whole run, a run line answering it; each declared name, a run line whose log booked.sh named
+  # rr_before -> a `before <label> <rc|-> <head|-> [answered]` fact per check owed before the card, from its newest run
+  # at the head or past it: the release check whose log's `base=` is RR_RB, as `proof_check_passes` does; a planned
+  # run, a line answering it, or one behind the head, `answered`; a declared name, a log booked.sh named
   # `<agent>-<name>[-<n>].log`.
   rr_before() {  # <the run's facts>
-    local runs ok=" " h rc ev k id w heads after arc
+    local runs ok=" " bk=" " h rc ev k id w heads after arc notin brc
     runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
       ev() == "run" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
         print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
       proof_fact() && PROOF_KIND == "check" { print PROOF_HEAD "\t-\t" PROOF_EVIDENCE "\tcheck" }')"
     heads="$(printf '%s\n' "$runs" | awk -F'\t' '$1 != "" && !s[$1]++ { print $1 }')"
     after="$(git -C "$PV_REPO" rev-list --ancestry-path "^$RR_HEAD" $heads 2>/dev/null)"; arc=$?
+    notin="$(git -C "$PV_REPO" rev-list "^$RR_HEAD" $heads 2>/dev/null)"; brc=$?
     for h in $heads; do
       case "$h" in "$RR_HEAD") ;; *) case $'\n'"$after"$'\n' in *$'\n'"$h"$'\n'*) ;; *)
-        [ "$arc" != 0 ] || [ "${#h}" != 40 ] || continue
+        [ "$arc" != 0 ] || [ "${#h}" != 40 ] || { [ "$brc" != 0 ] || case $'\n'"$notin"$'\n' in *$'\n'"$h"$'\n'*) ;; *) bk="$bk$h " ;; esac; continue; }
         git -C "$PV_REPO" merge-base --is-ancestor "$RR_HEAD" "$h" 2>/dev/null || continue ;; esac ;; esac
       ok="$ok$h "
     done
@@ -1703,8 +1724,8 @@ RR_MATRIX
     { units_whole_runs "$PV_PLAN" 2>/dev/null | awk -F'\t' 'NF { print "row\t" $1 "\t" $1 ", a planned " ($3 == "point" ? "point" : "whole") " run" }'
       plan_before_card "$PV_PLAN" 2>/dev/null | awk 'NF { print "name\t" $0 "\t" $0 }'
     } | while IFS=$'\t' read -r k id w; do
-      rr_fact before "$w" $(printf '%s\n' "$runs" | awk -F'\t' -v ok="$ok" -v k="$k" -v w="$id" '
-        index(ok, " " $1 " ") && $4 != "check" && (k == "row" ? index($4, "," w ",") : substr($3, length($3) - length(w)) == "-" w) { r = ($2 == "" ? "?" : $2) " " $1 }
+      rr_fact before "$w" $(printf '%s\n' "$runs" | awk -F'\t' -v ok="$ok" -v bk="$bk" -v k="$k" -v w="$id" '
+        (index(ok, " " $1 " ") || (k == "row" && index(bk, " " $1 " "))) && $4 != "check" && (k == "row" ? index($4, "," w ",") : substr($3, length($3) - length(w)) == "-" w) { r = ($2 == "" ? "?" : $2) " " $1 (index(ok, " " $1 " ") ? "" : " answered") }
         END { print (r == "" ? "- -" : r) }')
     done
   }
@@ -1747,7 +1768,7 @@ RR_MATRIX
     [ -z "${RR_CP:-}" ] || rr_fact ratio "$RR_CP"
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
-    printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
+    [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
@@ -1914,7 +1935,8 @@ RR_WAIVES
       if [ "$st" = discharged ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
       why="$reason"
       if [ -z "$why" ]; then
-        if [ "$st" != discharged ]; then why="not run on this release"
+        if [ "$au" = REFUTED ]; then why="refuted by the auditor"
+        elif [ "$st" != discharged ]; then why="not run on this release"
         elif [ "$tier" = T4 ] && [ "$au" != - ]; then why="the auditor's finding stands ($au)"
         else why="not confirmed by the auditor on this release"; fi
       fi
@@ -2116,8 +2138,11 @@ RR_AGAINST_EOF
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
     # Under it, what proves the head (`proof_head`), its state being the line above's.
-    RR_PROOF="$(proof_head "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null | awk '$1 != "state" {
-      for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8); print "  " $0 }')"
+    RR_PROOF="$(proof_head "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null | awk '$1 == "state" { next }
+      { for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8) }
+      $1 != "landing" { print "regression\t  " $0; next }
+      { n++; k[$5]++; print "landed\t" $2 "\t" substr($3, 5) "\t" substr($4, 8) "\t" $5 }
+      END { if (n) print "landings\t" n "\t" k["green"] + 0 "\t" k["red"] + 0 "\t" k["none"] + 0 }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only

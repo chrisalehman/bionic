@@ -141,20 +141,20 @@ release_deferrals() {
   done
 }
 
-# The critic's evidence record carries the verdicts its registration writes into the matrix. Outside fences:
-#   row verdicts  the first markdown table whose header names `AC` and `verdict` (any case, other columns allowed);
-#                 each row below the separator gives a criterion, spelled as the matrix spells it, and its verdict
-#                 (CONFIRMED, REFUTED, UNVERIFIABLE, or any words, written as given). It ends at its first non-| line.
-#   wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
-# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><verdict>` per row, exit 0; or the refusal, exit 1:
-# an empty cell, a criterion twice, no row, no verdict: line or two of them.
-proof_verdicts() {
-  local out
-  out="$(awk '
+# The critic's evidence record carries the verdicts its registration writes into the matrix: the first table whose
+# header names AC and verdict and one `verdict:` line, outside fences, as PROOF_RECORD_SHAPE says.
+# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><VERDICT>` per row, exit 0; or the refusal, exit 1:
+# an empty cell, a criterion twice, a verdict in other words, no row, no verdict: line or two of them.
+PROOF_RECORD_SHAPE='a markdown table whose header row names the columns AC and verdict, one row per criterion, each verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED in any case, and one flush-left line: verdict: <VERDICT>[ — <finding>]'
+_PROOF_VERDICTS_AWK='
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    function word(v) { v = toupper(match(v, /[A-Za-z]+/) ? substr(v, RSTART, RLENGTH) : "")
+      return (v ~ /^(CONFIRMED|REFUTED|UNVERIFIABLE|WAIVED)$/) ? v : "" }
     /^[ \t]*```/ { fence = !fence; next }
     fence { next }
-    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) wv = trim(w); next }
+    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) { wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv) } next }
+    each && /^[A-Za-z]+-[0-9][0-9.]*:/ { a = substr($0, 1, index($0, ":") - 1); v = word(substr($0, length(a) + 2))
+      if (v != "" && !(a in lseen)) { lseen[a] = 1; lrows = lrows a "\t" v "\n" } ; next }
     /^[ \t]*\|/ {
       if (done) next
       n = split($0, c, "|")
@@ -165,32 +165,44 @@ proof_verdicts() {
         next
       }
       if ($0 ~ /^[ \t]*\|[-|: \t]*$/) next
-      a = trim(c[ca]); v = trim(c[cv])
+      a = trim(c[ca]); v = trim(c[cv]); w = word(v)
       if (a == "" || v == "") { if (bad == "") bad = "empty\t" (a == "" ? "(no criterion)" : a); next }
       if (a in seen) { if (bad == "") bad = "twice\t" a; next }
-      seen[a] = 1; rows = rows a "\t" v "\n"; nr++
+      if (w == "" && !each) { if (bad == "") bad = "word\t" a "\t" v; next }
+      seen[a] = 1; rows = rows a "\t" (w == "" ? v : w) "\n"; nr++
       next
     }
     hdr && !done { done = 1 }
     END {
+      if (each) { n = split(rows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); v = word(f[2]); if (v != "") print f[1] "\t" v }
+        n = split(lrows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); if (!(f[1] in seen)) print r[i] }; exit }
       if (!hdr) { print "E\tnotable"; exit }
       if (bad != "") { print "E\t" bad; exit }
       if (!nr) { print "E\tnorows"; exit }
       if (nv == 0 || wv == "") { print "E\tnowave"; exit }
       if (nv > 1) { print "E\twavetwice\t" nv; exit }
+      if (ww == "") { print "E\tword\tthe wave\t" wv; exit }
       printf "wave\t%s\n%s", wv, rows
-    }' "$1" 2>/dev/null)"
+    }'
+proof_verdicts() {
+  local out m
+  out="$(awk "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null)"
   case "$out" in
-    E$'\t'notable*) printf 'the evidence record %s carries no row-verdict table: a markdown table whose header row names the columns AC and verdict, one row per criterion' "$1"; return 1 ;;
-    E$'\t'empty$'\t'*) printf 'the evidence record %s gives %s an empty cell in its row-verdict table; give each row its criterion and its verdict' "$1" "${out##*$'\t'}"; return 1 ;;
-    E$'\t'twice$'\t'*) printf 'the evidence record %s gives %s twice in its row-verdict table; give each criterion one verdict' "$1" "${out##*$'\t'}"; return 1 ;;
-    E$'\t'norows*) printf 'the evidence record %s has a verdict table, its header naming AC and verdict, with no row; give one row per criterion' "$1"; return 1 ;;
-    E$'\t'nowave*) printf 'the evidence record %s carries no verdict: line; write the wave verdict on one flush-left line, verdict: <VERDICT> — <coverage finding>' "$1"; return 1 ;;
-    E$'\t'wavetwice$'\t'*) printf 'the evidence record %s gives %s verdict: lines; the wave has one verdict, so keep the line the reviewer meant' "$1" "${out##*$'\t'}"; return 1 ;;
-    E*|'') printf 'the evidence record %s cannot be read for its verdicts' "$1"; return 1 ;;
+    E$'\t'notable*) m="the evidence record $1 carries no row-verdict table" ;;
+    E$'\t'empty$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} an empty cell in its row-verdict table" ;;
+    E$'\t'twice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} twice in its row-verdict table" ;;
+    E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is no verdict word" ;;
+    E$'\t'norows*) m="the evidence record $1 has a verdict table with no row" ;;
+    E$'\t'nowave*) m="the evidence record $1 carries no verdict: line" ;;
+    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one" ;;
+    E*|'') m="the evidence record $1 cannot be read for its verdicts" ;;
+    *) printf '%s\n' "$out"; return 0 ;;
   esac
-  printf '%s\n' "$out"
+  printf '%s; a record carries %s' "$m" "$PROOF_RECORD_SHAPE"
+  return 1
 }
+# proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
+proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
 # `head: <sha>` line outside fences names it and must be on the working branch's history; none is the working head.
@@ -252,7 +264,7 @@ walk_register() {
   local plan="$1" real="$2" rel="$3" v
   WALK_WHY=""; WALK_HEAD=""; WALK_N=0; WALK_PLAN="$plan"; WALK_REL="$rel"
   if ! v="$(proof_verdicts "$real")"; then
-    WALK_WHY="$v; a walk record carries the critic's shape, a | AC | verdict | why | table and one verdict: line"
+    WALK_WHY="$v"
     return 1
   fi
   if ! WALK_HEAD="$(walk_head "$real" "$5" "$4")"; then WALK_WHY="$WALK_HEAD"; WALK_HEAD=""; return 1; fi
@@ -974,8 +986,7 @@ PF_PAIRS_LIST
     # A reading registers at the head it names whatever build rows are open: what lands after it is the cover rule's.
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
     [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE")
-    # A red whole run's reds ride on its proof as owed; its evidence= is the logs, comma-joined, and it names the
-    # recorded run it read.
+    # A red whole run's reds ride on its proof as owed=; evidence= is its logs, comma-joined; run= names the run it read.
     if [ "$PF_KIND" = regression ] || [ "$PF_KIND" = point ]; then
       [ -z "$PF_OWED" ] || PF_EV+=("owed=$PF_OWED")
       [ -z "$PF_RUNAT" ] || PF_EV+=("run=$PF_RUNAT")
@@ -998,12 +1009,11 @@ PF_PAIRS_LIST
         exit 1
       fi
     fi
-    # A review proof returns to pending the active review row reading `live:head` whose Files hold this evidence, that
-    # row alone. With --question the read row is found by the question it read; a bare row by its Files, in both
-    # spellings. The launch is returned by its cancel in the run's log (`units_dispatch_back`), after the proof; a row
-    # whose launch the log does not hold is not returned. The next landing makes it ready again.
-    # With --reader a read row returns only to its own reader, and only once every question it carries has a reading
-    # at this head; until then PF_HELD names it.
+    # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
+    # --question the row that read it, else by its Files in either spelling. Its launch is cancelled in the
+    # run's log after the proof (`units_dispatch_back`); one the log lacks is not returned. The next landing readies it.
+    # With --reader a row returns only to its own reader, once each question it carries is read at this head;
+    # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
     PF_LIVE=""; [ "$PF_KIND" != review ] || PF_LIVE="$(_units_live "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so a review row's launch cannot be taken back; the plan is unchanged; run again: the same proof-add."; exit 1; }
@@ -1028,6 +1038,10 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
+    [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
+      [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
+        || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
+    done <<< "$(proof_row_verdicts "$PF_REAL")"
     if [ -n "$PF_PLANL" ] && ! proof_finding_deferrals "$PV_PLAN" "$PF_REL" "$PF_FINDS"; then
       die "proof-add — the $PF_KIND proof at $PF_HEAD is written, and its deferrals could not be appended to the run's log of $PV_PLAN: the findings the table defers are not deferred."
       exit 2

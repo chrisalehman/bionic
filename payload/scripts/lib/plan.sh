@@ -321,7 +321,7 @@ plan_task_title() {
 }
 
 # plan_goals_read <plan> <landing record> <landing report> -> `<state><TAB><theme><TAB><measure><TAB><reading>` per
-# goal, the themes first. The docs root is two above the record's directory.
+# goal, the themes first.
 plan_goals_read() {
   local plan="${1:-}" rec="${2:-}" rep="${3:-}" recdir docs t m r st rd tgt v n line ev f h s hs hrow hu hst
   bionic_need fields.sh line_field_v
@@ -401,9 +401,9 @@ plan_goals_read() {
         fi ;;
       *' §'*)
         s="${r%% §*}"; s="${s##* }"; case "$s" in *.test.sh) ;; *) s="$s.test.sh" ;; esac
-        bionic_need line.sh line_lines
-        v="$(line_lines "$rec" 2>/dev/null | awk -F'|' -v s="$s" "${_LINE_FIELDS_AWK:-}"'line_ev() == "verdict" && line_kv("suite") == s {
-               r = line_kv("result"); if (r == "green" || r == "red") l = r "\t" substr(line_kv("commit"), 1, 8) } END { if (l != "") print l }' 2>/dev/null)"
+        bionic_need line.sh line_answers
+        v="$(line_answers "$rec" -v s="$s" '$1 == "verdict" && line_kv("suite") == s && (r = line_kv("result")) ~ /^(green|red)$/ && line_kv("o") + 0 > b {
+               b = line_kv("o") + 0; l = r "\t" substr(line_kv("commit"), 1, 8) } END { if (l != "") print l }' 2>/dev/null)"
         case "${v%%	*}" in
           green) st=reached; rd="$s green at ${v#*	}" ;;
           red) st=missed; rd="$s red at ${v#*	}" ;;

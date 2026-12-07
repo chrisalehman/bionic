@@ -214,6 +214,35 @@ printf '0\n' > "$WP_RUNLOG.rc"
 wp_pass "$RD"
 expect_eq "ST3 …and once the run has ended the same world rests" "$WP_REST" "$WP_RC"
 
+# wp_tabled_world <label> [<plan row>...] -> WP_R, WP_PLAN: a bound run at step 4 on a plan holding those rows, or on a
+# plan with no `## Tasks` section when given none
+wp_tabled_world() {
+  WP_R="$(make_repo "$1")"; new_roster "$WP_R"; bound_ago "$WP_R"; shift
+  WP_PLAN="$(sp_plan_at_step "$WP_R" 4 "$@")"
+  [ "$#" -gt 0 ] || { awk '/^## / { s = ($0 ~ /^## Tasks/) } !s' "$WP_PLAN" > "$WP_PLAN.nt" && mv "$WP_PLAN.nt" "$WP_PLAN"; }
+  bind_marker "$WP_R" "$WP_PLAN"
+}
+WT_ROW='| T1 | 4 | build | a row | busy | — | 60 | REQ-x | a.sh | active |'
+# wp_still <label> <repo>: one pass that ran its tick, did not wake and printed nothing
+wp_still() {
+  wp_pass "$2"
+  expect_eq "$1" "1|1|" "$(wp_ran)|$([ "$WP_RC" != "$WP_WAKE" ] && echo 1)|$WP_OUT"
+}
+# wp_orphaned <label> <repo> <row>: the plan holds the one row, active, with no roster row to hold it: the pass names it
+wp_orphaned() {
+  sp_plan_at_step "$2" 4 "$3" >/dev/null; new_roster "$2"; forget_digest "$2"; wp_pass "$2"
+  expect_eq "$1" "$WP_WAKE|1" "$WP_RC|$(printf '%s\n' "$WP_OUT" | grep -c '^bionic watch: GONE T1 - ')"
+}
+wp_tabled_world wp-stays-notable
+wp_still "ST4 a bound run whose plan has no task table and nothing dispatched: the pass stays quiet" "$WP_R"
+wp_orphaned "ST4.a …and the same world with one active row on no roster wakes, so the quiet was the table's absence" "$WP_R" "$WT_ROW"
+wp_tabled_world wp-stays-at-work "$WT_ROW"
+add_row "$WP_R" name=busy row=T1 plan="$WP_PLAN" deliverable="$WP_R/never-written.md" duration="4 hours" \
+  launched_at="$(iso_ago 60)" progress="$WP_R/busy.progress.md" cadence=15m
+: > "$WP_R/busy.progress.md"; plant_answer "$WP_TR" fresh "busy:running"
+wp_still "ST5 the one active row's agent at work inside its time, its notes inside their interval: the pass stays quiet" "$WP_R"
+wp_orphaned "ST5.a …and with that agent on no roster the same row wakes" "$WP_R" "$WT_ROW"
+
 
 section "§HUNG: a pass past its limit is ended and counted, and the watcher goes on; a signal rests it killed"
 RHG="$(make_repo wh-hung)"; WH_HUNG="$TMPROOT/hung.log"
@@ -494,6 +523,40 @@ wh_start "$RSO" Stop; wh_wait
 expect_regex "ON-STUCK.a the head moved: the next pass wakes at once, keyed on the new head" \
   "^$WP_WAKE[|]bionic watch: STUCK regression .*[|]STUCK:regression,[a-z,]*structure@${SO_H:0:12}\$" \
   "$WH_RC|$WH_ERR|$(wh_field "$RSO" owed)"
+
+section "§END: an agent's stop runs the live watcher's pass at once; its unmet end wakes once, and its next end again"
+RE="$(make_repo wh-end)"; new_roster "$RE"; bound_ago "$RE"; printf 'watch-interval: 1m\n' > "$RE/.bionic/config.yaml"
+EN_AID=aend-one-eeeeeeeeeeeeeeee
+add_row "$RE" name=w1 agent_id="$EN_AID" deliverable="$RE/absent-w1.md" duration="4 hours" launched_at="$(iso_ago 60)"
+swept_marker_write "$(roster_of "$RE")" "$(iso_ago 30)" "$SID" w1 "$EN_AID" UNMET
+plant_answer "$WP_TR" fresh "w1:running"
+eval "$(sed -n -e '/^TURN_END_SCHEMA=/p' -e '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
+require_helpers turn_end_write
+# en_end: w1's turn ends unmet, and its stop reaches the hook as the platform hands it; EN_S, the seconds to the wake
+en_end() {
+  turn_end_write "$(roster_of "$RE")" "$(iso_ago 0)" "$SID" w1 "$EN_AID" UNMET; EN_T0=$SECONDS
+  jq -nc --arg s "$SID" --arg c "$RE" --arg a "$EN_AID" \
+    '{session_id:$s,cwd:$c,hook_event_name:"SubagentStop",agent_id:$a,agent_type:"w1",stop_hook_active:false}' \
+    | ( cd "$RE" && exec env -u CLAUDE_CODE_SESSION_ID bash "$WH_HOOK" ) >/dev/null 2>&1
+  wh_wait 10; EN_S=$((SECONDS - EN_T0))
+}
+wh_start "$RE" Stop; wh_up "$RE" 1 60
+expect_eq "END-0 precondition: the watcher passed once, silent, and rests its minute" "1|up|" "$WH_SEEN|$WH_UP|$WH_ERR"
+en_end
+expect_eq "END-1 the agent's stop: the resting watcher wakes within 10 s, once" "$WP_WAKE|1|yes" \
+  "$WH_RC|$(wp_lines "$WH_ERR")|$([ "$EN_S" -le 10 ] && echo yes)"
+expect_regex "END-1.a …naming the agent and its act" \
+  '^bionic watch: UNMET w1 - stopped without its deliverable: SendMessage it the gap, or stop it$' "$WH_ERR"
+EN_KEY="$(wh_field "$RE" owed)"
+wh_start "$RE" Stop; wh_up "$RE" 1 60
+expect_eq "END-2 the session's turn end: the next pass over the same end is silent, the end still owed under its key" \
+  "1|up||$EN_KEY" "$WH_SEEN|$WH_UP|$WH_ERR|$(wh_field "$RE" owed)"
+expect_regex "END-2.a …the key names the agent and its end" '^UNMET:w1@[0-9]+-[0-9]+$' "$EN_KEY"
+en_end
+expect_regex "END-3 its second end: the watcher wakes again, under a new key" \
+  "^$WP_WAKE[|]bionic watch: UNMET w1 - [^|]*[|]UNMET:w1@[0-9]+-[0-9]+[|]yes\$" \
+  "$WH_RC|$WH_ERR|$(wh_field "$RE" owed)|$([ "$(wh_field "$RE" owed)" != "$EN_KEY" ] && echo yes)"
+wh_kill
 
 section "§WIDTH: room, rows waiting and none ready wake from the second pass; width --why quiets it until a row lands"
 RWD="$(make_repo wp-width)"; new_roster "$RWD"

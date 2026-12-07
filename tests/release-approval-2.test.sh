@@ -109,8 +109,8 @@ $(fc_run point-T5 "$FC_B" answers=T5 10)
 $(fc_run unplanned "$FC_B" 'answers=unplanned|reason=a shared file changed' 20)
 $(fc_run merged "$FC_B" 'answers=T9,T10|why=one run serves both' 30)"
 fc_page --preview; FC_J5="$(fc_under Tests | fc_flat)"
-expect_eq "JUDGE-5 AC-4.5 the Tests block names each run with its head and what it answered, the reason or the why, then each landing since with its row" \
-  "0|yes|yes|yes|yes|yes" "$FC_RC|$(fc_has "$FC_J5" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5" "answers=T9,T10 why=one run serves both")|$(fc_has "$FC_J5" "landing ${FC_C:0:8} row=T1")|$(fc_has "$FC_J5" "landing ${FC_R:0:8} row=T2")"
+expect_eq "JUDGE-5 AC-4.5 the Tests block names each run with its head and what it answered, the reason or the why, then counts the landings since in one line with no suite list" \
+  "0|yes|yes|yes|yes|" "$FC_RC|$(fc_has "$FC_J5" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5" "answers=T9,T10 why=one run serves both")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")"
 
 section "§WORD: the release approval settles absence: it writes the settlement on exactly the floors the gate honours it on, covered or uncovered, never owed"
 # fails-when: the approval writes a settlement current 8 --check will not honour, or none where it will; words never typed write one; or the owed refusal names a reply.
@@ -428,6 +428,37 @@ OC_S="$(oc_shape)"; sed -i.bak 's/^| T4 | 5 | test |/| T4 | 5 | tset |/' "$PFC"
 expect_eq "OC-3 the write hook's shape check admits the mark, and reads a planted fault in the same row" "rc=1|yes" "$OC_S|$(fc_has "$(oc_shape)" 'kind tset is not one of')"
 mv "$TMPROOT/oc-cfg" "$RFC/.bionic/config.yaml" 2>/dev/null || rm -f "$RFC/.bionic/config.yaml"
 rm -f "$FC_REC"/release-approval-*.md "$FC_REC/release-check-oc.log" "$PFC.bak"
+oc_back_rows() {
+  awk '/^\| T3 \| 8 \|/ { print; print "| T7 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"
+    print "| T8 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; print "| T9 | 4 | test | the point · point | T1 | 30 | REQ-1 | — | — |"; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+OC_L1="$(s57_commit "$RFC" lib/x.sh 'a landing after the run')"
+OC_L2="$(s57_commit "$RFC" lib/x.sh 'a second landing after the run')"
+OC_SIDE="$(git -C "$RFC" commit-tree -p "$FC_B" -m 'a commit on a side branch' "$FC_B^{tree}")"
+oc_line() { fc_under Tests | sed 's/^ *//' | /usr/bin/grep -Fx -- "$1" || true; }
+oc_ans() { printf '%s %s — answered by the whole run at %s, rc=%s' "$@"; }
+fc_plan "$FC_GOOD
+$(oc_run main-whole "$FC_R" 0 '|answers=T7,T8,T9')" "" oc_back_rows; fc_page --preview
+expect_eq "OC-4 a whole run two landings behind the head, answering T7, T8 and T9: each reads answered by it at its head, none reads not run" \
+  "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)|$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)|$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)|" \
+  "$(oc_line "$(oc_ans ✅ 'T7, a planned whole run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T8, a planned point run' "$FC_H8" 0)")|$(oc_line "$(oc_ans ✅ 'T9, a planned point run' "$FC_H8" 0)")|$(fc_under Tests | /usr/bin/grep 'planned.* — not run')"
+fc_plan "$FC_GOOD
+$(oc_run main-whole "$FC_R" 1 '|answers=T7')
+$(oc_run main-side "$OC_SIDE" 0 '|answers=T8')" "" oc_back_rows; fc_page --preview
+expect_eq "OC-5 a run on a side branch outside the head's history answers nothing, beside one inside it that answers and reads its failure" \
+  "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)|❔ T8, a planned point run — not run|❔ T9, a planned point run — not run" \
+  "$(oc_line "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)")|$(oc_line '❔ T8, a planned point run — not run')|$(oc_line '❔ T9, a planned point run — not run')"
+git -C "$RFC" reset -q --hard "$FC_R"
+
+section "§REFUTED: a criterion the auditor refuted reads refuted on its decision line, never not run"
+# fails-when: the row's reason sets the not-run words before the auditor's cell is read, so a refuted row reads not run.
+fc_plan "$FC_GOOD
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
+RF_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"
+expect_eq "RF-0 precondition: the card renders and holds a decision for the criterion the auditor refuted, with a why" "0|yes" "$FC_RC|$(fc_has "$RF_T" '|why=')"
+expect_eq "RF-1 the refuted criterion's decision reads refuted by the auditor and holds no not-run words" "yes|" \
+  "$(fc_has "$RF_T" '|why=refuted by the auditor')|$(fc_has "$RF_T" 'not run on this release')"
+rm -f "$FC_REC"/release-approval-*.md
 
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
 # fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
@@ -496,6 +527,24 @@ expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the 
 expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
   "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
 rm -f "$FC_REC/hand-acts.md"
+
+section "§SCREEN: over 70 landings, 200 hand acts in two kinds and 50 criteria all discharged, the card is at most 100 lines"
+# fails-when: the Tests block draws one line per landing again, or the landings line keeps each landing's suite list.
+sc_criteria() {  # <page> -> the page's matrix holding fifty criteria, each discharged by its auditor's proof
+  awk '/^\| — \| AC-1\.2 \|/ { for (i = 2; i <= 50; i++) printf "| — | AC-1.%d | T1 | — | planted defect %d goes red | — |\n", i, i; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+  awk 'BEGIN { for (i = 2; i <= 50; i++) printf "run/v1|ev=proof|ac=AC-1.%d|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=\n", i }' >> "$FC_EV"
+}
+for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC" lib/x.sh "T$((100 + i)): landing $i")"; done > "$FC_SEED"
+fc_plan "$CN_EVS
+$(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
+rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
+expect_eq "SC-0 precondition: 70 landings green past the whole run, 171 amends and 29 bypasses, every criterion proved, and the card renders" \
+  "70|yes|yes|yes|0" "$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" head-proof 2>/dev/null | /usr/bin/grep -c '^landing .* green$')|$(fc_has "$SC_OUT" 'by hand: amend 171')|$(fc_has "$SC_OUT" 'by hand: bypass 29')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
+expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
+  "$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c 'suites=')"
+git -C "$RFC" reset -q --hard "$FC_R"
+rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
 section "§LATE-ENDS: the card counts the run's late turn ends in one line, and prints none when there are none"
 # fails-when: the card draws a line for each late end, counts none, or prints a line when the run had none.

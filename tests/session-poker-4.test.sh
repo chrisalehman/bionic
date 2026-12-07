@@ -462,6 +462,18 @@ wk_rec walk-nohead 'verdict: CONFIRMED — fine' "head: 012345678901234567890123
 s42_snap "$RWK" "$PWK"; wk_add walk-nohead
 s42_unchanged "WK-12 a head: line naming no commit of the working branch" 1 "$PWK"
 expect_contains "WK-12b …named in the refusal" "head: 0123456789012345678901234567890123456789" "$OUT"
+
+wk_rec walk-words 'verdict: CONFIRMED — shown' - '| AC-1.1 | shown | the card printed whole |'
+WK_SUM2="$(cksum < "$PWK")"; wk_add walk-words
+expect_eq "WK-WORDS the verdict shown is refused (exit 1), the plan as it was" "1|$WK_SUM2" "$RC|$(cksum < "$PWK")"
+expect_contains "WK-WORDS-a …naming the row and the word" "AC-1.1 the verdict shown, which is no verdict word" "$OUT"
+expect_contains "WK-WORDS-a2 …and the four words" "CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED" "$OUT"
+wk_rec walk-case 'verdict: confirmed — all three' - '| AC-1.1 | confirmed | again |' '| AC-1.2 | Confirmed | again |' '| AC-1.3 | waived | set aside |'
+wk_add walk-case
+expect_eq "WK-WORDS-b lower case registers (exit 0) as CONFIRMED: two criteria read discharged by it" \
+  "0|discharged proof record/wave-01-fixture/walk-case.md|discharged proof record/wave-01-fixture/walk-case.md" "$RC|$(wk_cell AC-1.1)|$(wk_cell AC-1.2)"
+expect_eq "WK-WORDS-c the refused record left no proof, the registered one left one" "0|1" \
+  "$(s46_proved "$PWK" | /usr/bin/grep -c 'evidence=record/wave-01-fixture/walk-words.md$')|$(s46_proved "$PWK" | /usr/bin/grep -c 'kind=walk .* evidence=record/wave-01-fixture/walk-case.md$')"
 unset LOG_AT
 
 # A criterion whose name holds spaces is one criterion to the walk, never one per word; a standing proof of an id the
