@@ -420,9 +420,8 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
 
 section "CEILING"
 expect_eq "C0 the table gives each of the seven a number" 7 "$(for c in card check resume sitrep stop tick wall; do sc_ceil "$SCT" $c; done | /usr/bin/grep -cE '^[0-9]+$')"
-SK="$(sed -n '/^starts_check()/,/^}/p' "$BIONIC_SCRIPTS_DIR/tests/lib/release-check.sh" | /usr/bin/grep -o 'lib/ceilings\.sh\|starts\.ceiling' | sort -u)"
-expect_eq "C-ONE one table: only ceilings.sh states a ceiling, and starts_check reads it alone" "payload/scripts/lib/ceilings.sh lib/ceilings.sh" \
-  "$(git -C "$BIONIC_SCRIPTS_DIR" grep -lE '^(SC_CEILING=|stop [0-9]+)') $SK"
+expect_eq "C-ONE only ceilings.sh states a ceiling, and starts_check reads it alone" "payload/scripts/lib/ceilings.sh lib/ceilings.sh" \
+  "$(git -C "$BIONIC_SCRIPTS_DIR" grep -lE '^(SC_CEILING=|stop [0-9]+)') $(sed -n '/^starts_check()/,/^}/p' "$BIONIC_SCRIPTS_DIR/tests/lib/release-check.sh" | /usr/bin/grep -o 'lib/ceilings\.sh\|starts\.ceiling' | sort -u)"
 for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
   set -- $c; n="$3"
   expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCT" "$2")" within "$(sc_judge "$SCT" "$2" "${!n:-x}")"
