@@ -206,7 +206,7 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
   fl batch "id=b1|rows=T18,T15|commit=$G"; fl carry "row=T18|commit=$H"; fl returned "row=T18|commit=$H|why=red"
   fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl ready "row=T15|commit=$G|name=b"; fl returned "row=T15|commit=$G|why=x"
   fl ready "row=T15|commit=$H|name=b|tree=/t/T15"; fl returned "row=T15|commit=$G|why=x"; fl run "log=r.log|head=$H|rc=0|starter=person"
-  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1|running=0|key=k1'; fl check "state=waiting|row=T19|on=held|req=r"; fl verdict "row=T19|commit=$G|suite=a|result=none"; fl tree "commit=$H"
+  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1|running=0|key=k1'; fl check "state=waiting|row=T19"; fl verdict "row=T19|suite=a|result=none"; fl tree "commit=$H"
   fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue"
   fl verdict "row=regression|commit=$G|suite=a.test.sh|result=green|log=r.log|admitted=-|kind=regression"; fl admitted "id=d1|suite=a.test.sh|token=t"
   fl hand "what=commit-unjudged|commit=$H|why=w"; fl standing "head=$G|suite=a.test.sh|cause=code|against=-"
@@ -242,16 +242,15 @@ hp() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_A
 expect_match "H1-1 …where answers kept by a fold collapsing the row made ready again list nothing for it, and answer otherwise" \
   "*11 _line_fold*|*||*" "$(HO="_line_fold*" hp 'if (!Y)' 'if (!(Y Z))' | paste -sd' ' -)"
 h12() { HO="tick_*" hp "$@" | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
-expect_eq "H1-2 …where a return outliving its ready, a wait its verdict, or a told line a byte off its log's, name the tick's reader" \
+expect_eq "H1-2 …a return kept past its ready, a wait past its verdict, a told line a byte off, name the tick's reader" \
   "tick_untold|tick_untold|tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'am("told|" $0)' 'am("told|" $0 " ")')"
 sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"
-{ fl standing "head=$G|suite=a"; fl published "row=T1|commit=$G|kind=queue"; fl published "row=T2|commit=$H|kind=queue"; } | plan old3; seal_fixture "$D/plans/epic-x/old3.plan.md"
+{ fl standing head=$G; fl published row=T1; fl published row=T2; } | plan old3; seal_fixture "$D/plans/epic-x/old3.plan.md"
 td() { pk eval 'present_at "$D/plans/epic-x/old3.plan.md" && printf %s "$PRESENT_ANSWERS" | grep -c "^told|"'; }
 expect_eq "H1-3 a state kept before these answers is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
-tu() { bash -c '. "$1/lib/line.sh" && . "$2" && LT_REC=$3 tick_untold "$4"' _ "${READER%/*}" "$1" "$D/record/old3/run.log" "$2" | grep -c ev=published; }
+tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$D/record/old3/run.log" "${2:-}" "$1" | grep -c ev=published; }
 grep ev=published "$D/record/old3/run.log" > "$PL/told"; sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
-expect_eq "H1-4 a told file the base wrote, whole published lines, tells no landing twice; without the key it tells both" "0 2 2" \
-  "$(tu "$BIONIC_HOOKS_DIR/poker/tick.sh" "$PL/told") $(tu "$BIONIC_HOOKS_DIR/poker/tick.sh" /dev/null) $(tu "$PL/tk" "$PL/told")"
+expect_eq "H1-4 a told file of whole published lines tells no landing twice; without the key it tells both" "0 2 2" "$(tu "$PL/told") $(tu /dev/null) $(tu "$PL/told" "$PL/tk")"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
