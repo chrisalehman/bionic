@@ -571,15 +571,19 @@ tick_plan_memoised() {
 # carrier or an open gate request is ACTIVE (`row_live_run`); otherwise the mtimes decide.
 # Set in hooks/session-poker.sh, before any part loads: TICK_CARRIERS, TICK_CARRIERS_READ.
 #
-# Starts a check, detached, for each open entry with a check log and no live lock holder.
+# Starts a check for an open entry with a check log, no live holder, no stop at its commit.
 tick_check_revive() {
-  local rec r o c
+  local rec r m o c
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] && bionic_need line.sh line_check_ensure || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$SCHED_PLAN" 2>/dev/null)" && line_held "$rec" || return 0
   tick_line_entries "$SCHED_PLAN"
-  while IFS=$'\t' read -r r _ _ _ _ _ o _ c _; do
+  while IFS=$'\t' read -r r _ m _ _ _ o _ c _; do
     [ "$c" = - ] && [ "$o" != stalled ] && [ -f "$(_line_check_log "$rec" "$r")" ] || continue
     _line_held_live "$(_line_check_lock "$rec" "$r")" && continue
+    if _line_check_stopped "$rec" "$r" "$m"; then
+      tick_owe NOT-LANDED "$r" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED ${r} — its check stopped: its return could not be recorded ($(_line_check_log "$rec" "$r")); repair the run's log, then ready again" "${m:0:12}"
+      continue
+    fi
     line_check_ensure "$SCHED_PLAN" "$rec" "$r" && say "CHECK ${r} — no check was running for its open entry; pid ${DETACH_PID} checks it now"
   done <<EOF
 $TICK_CARRIERS
