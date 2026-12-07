@@ -15,8 +15,8 @@ for v in $(compgen -e); do
 done
 export CLAUDE_CODE_SESSION_ID=dd111111-2222-4333-8444-555555555555
 P="$D/project"; PL="$P/.bionic/docs/plans/epic-x/wave-x.plan.md"; REC="$P/.bionic/docs/record/wave-x"; g() { git -C "$P" "$@"; }
-git clone -q "$SRC" "$P" && g checkout -q -b wave/x "$(git -C "$SRC" rev-parse HEAD)" && g config user.name drill \
-  && g config user.email drill@example.invalid && g config commit.gpgsign false && mkdir -p "${PL%/*}" "$REC" || exit 1
+git clone -q "$SRC" "$P" && g checkout -q -b wave/x "$(git -C "$SRC" rev-parse HEAD)" && . "$P/tests/lib/identity.sh" \
+  && g config commit.gpgsign false && mkdir -p "${PL%/*}" "$REC" || exit 1
 [ ! -f "$SRC/.bionic/config.yaml" ] || cp "$SRC/.bionic/config.yaml" "$P/.bionic/" || exit 1
 printf -- '---\nworking-branch: wave/x\ncanonical_sdlc_version: 15\n---\n# the drill\n\n## Tasks\n\n%s\n%s\n' \
   '| id | step | kind | task | deps | size | serves | Files | artifact |' '|---|---|---|---|---|---|---|---|---|' > "$PL"
@@ -42,7 +42,7 @@ done
 . "$P/tests/lib/carry.sh" || exit 1
 echo "line: $P/payload/scripts/spawn-worktree.sh at $(g rev-parse HEAD)"
 while read -r t L; do
-  ( cd "$P/.worktrees/$t" && carry_call "$REC/line/drain.log" 72000 bash "$P/payload/scripts/spawn-worktree.sh" ready ) > "$D/$t.out" 2>&1 &
+  ( cd "$P/.worktrees/$t" && carry_call "$REC/line" 72000 bash "$P/payload/scripts/spawn-worktree.sh" ready ) > "$D/$t.out" 2>&1 &
   echo "$(date +%H:%M:%S) $t ready, lands on $L"
   [ "$t" = "T$N" ] || sleep "$S"
 done < "$D/rows"
