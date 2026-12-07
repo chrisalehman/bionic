@@ -469,10 +469,10 @@ expect_eq "(AR-JUDGE) T1, whose release judgment fails, is returned refused alon
 touch "$LL_SIG/j-T2.go"; ll_wait_file "$WORLD_ROOT/j-T2.out.rc" 300
 expect_eq "(AR-JUDGE) …and T2 publishes: exit 0, T1 the only return" "0 T2 T1:refused" "$(ar_rc j-T2) $(ar_published "$RJ") $(ck_returned "$RJ")"
 
-section "§RETURN-RECORDED: a return is cleaned and read, and the drainer never carries a commit twice with nothing recorded"
-# The driver runs line_drain, or one line_returned_event, in a process of its own. A drain's passes are counted in $PD_PASSES and
-# the sixth is ended with 98, so a loop ends the case by its count and no clock. PD_MUTANT is a sed over the function PD_MUTANT_FN;
-# mode `refuse` is a log that appends no return, `refuse-once` one that refuses the first; a $PD_CALL writes one return from $PD_DETAIL.
+section "§RETURN-RECORDED: a return is cleaned and read, and no check carries a commit twice with nothing recorded"
+# The driver runs line_drain, T1's check, or one line_returned_event, in a process of its own. A drain's passes are counted in
+# $PD_PASSES and the sixth is ended with 98. A check runs twice, as the tick starts it, unless its log ends stopped at $PD_CHECK.
+# PD_MUTANT is a sed over PD_MUTANT_FN; mode `refuse` refuses every return, `refuse-once` the first; $PD_CALL writes one return.
 LL_PD="$WORLD_ROOT/pass-driver.sh"
 cat > "$LL_PD" <<'PD'
 #!/bin/bash
@@ -493,6 +493,12 @@ log_append() {
   _pd_append "$@"
 }
 if [ -n "${PD_CALL:-}" ]; then LINE_RETURN_LOG="$PD_LOG" line_returned_event "$2" row=T1 why=lint "detail=$PD_DETAIL"; exit $?; fi
+if [ -n "${PD_CHECK:-}" ]; then
+  R="$(line_record "$2")" && L="$(_line_check_log "$R" T1)" && mkdir -p "${L%/*}" && cd "$(git rev-parse --show-toplevel)" || exit 99
+  ( line_check "$2" T1 false ) >> "$L" 2>&1; r=$?
+  _line_check_stopped "$R" T1 "$PD_CHECK" || ( line_check "$2" T1 false ) >> "$L" 2>&1
+  exit "$r"
+fi
 cd "$(git rev-parse --show-toplevel)" && line_drain "$2" false
 PD
 # pd_call <world> <mode: ok|refuse|refuse-once> <detail> -> the plan's return written once; PD_RC its exit, PD_GOT the last return's detail
@@ -574,15 +580,22 @@ expect_eq "(rd2) …the row behind it is carried and published, the drainer ends
   "T2 0 2" "$(ll_ev "$RD1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//') $PD_RC $PD_N"
 expect_eq "(rd3) …T1's commit carried once; T2 stood in that batch and is carried again alone, once T1's return stands" "1 2" \
   "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c '^carry T2 ' "$PD_OUT")"
-RD2="$(pd_world)"
-pd_drain "$RD2" refused refuse
-expect_eq "(rd4) a return the log refuses twice: the drainer ends non-zero (rc 2) on the first pass" "2 1" "$PD_RC $PD_N"
-expect_eq "(rd5) …T1's commit carried once, the stop said once in one line naming the row and its commit, no return and no publish" \
-  "1 1 0 0" "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c "^drain: T1 $(git -C "$RD2/.worktrees/T1" rev-parse HEAD) " "$PD_OUT") $(ll_ev "$RD2" returned | grep -c .) $(ll_ev "$RD2" published | grep -c .)"
-anchor fn payload/scripts/lib/line.sh '_line_unrecorded "$rec" "$head" || return 2' line_drain ':'
+# pd_check <world> <name> -> T1's check run by the pass driver, every return refused; PD_RC the first's exit, PD_OUT its log
+pd_check() {
+  PD_CHECK="$(git -C "$1/.worktrees/T1" rev-parse HEAD)" pd_drain "$1" "$2" refuse
+  PD_OUT="$(_line_check_log "$(line_record "$(ll_plan "$1")")" T1)"
+}
+RD2="$(pd_world)"; TD2="$(git -C "$RD2/.worktrees/T1" rev-parse HEAD)"
+pd_check "$RD2" refused
+expect_eq "(rd4) a return the log refuses twice: the check exits 2" "2" "$PD_RC"
+expect_eq "(rd5) …T1's commit carried once, one stop line naming the row and its commit, the check stopped unrecorded, no return and no publish" \
+  "1 1 start:T1:$TD2 stop:T1:unrecorded 0 0" \
+  "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c "^stopped: T1 $TD2 " "$PD_OUT") $(ck_states "$RD2") $(ll_ev "$RD2" returned | grep -c .) $(ll_ev "$RD2" published | grep -c .)"
+anchor fn payload/scripts/lib/line.sh "printf 'stopped: " line_check ": 'stopped: "
 RD3="$(pd_world)"
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_drain pd_drain "$RD3" stoploop refuse
-expect_eq "(rd4m) MUTANT the stop dropped: the drainer carries T1 again and again until the count ends the case (rc 98, six passes)" "98 6" "$PD_RC $PD_N"
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_check pd_check "$RD3" stoploop
+expect_eq "(rd4m) MUTANT the stop dropped: no stop line, so the check carries T1 again" "2 0" \
+  "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c '^stopped: ' "$PD_OUT")"
 anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
 RD4="$(pd_world)"
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_drain "$RD4" nobar ok
