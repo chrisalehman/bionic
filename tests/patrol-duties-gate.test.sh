@@ -299,6 +299,14 @@ a_taskstop "$d" "W-ALPHA@session-11111111"
 fire "$d"; expect_allow "49b: a TaskStop by the roster address answers it too"
 
 d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-ALPHA; u_tick_out "$d" "$(sd_line W-ALPHA)"
+a_taskstop "$d" "W-ALPHA"; u_prompt "$d" "and then fix the other thing"
+fire "$d"; expect_allow "49c: a TaskStop made before the person's message still answers the stand-down"
+
+d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-ALPHA; u_tick_out "$d" "$(sd_line W-ALPHA)"
+a_text "$d" "standdown-declined: W-ALPHA is still writing its record, one more cadence."; u_prompt "$d" "and then fix the other thing"
+fire "$d"; expect_allow "50b: a decline made before the person's message still answers the stand-down"
+
+d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-ALPHA; u_tick_out "$d" "$(sd_line W-ALPHA)"
 a_text "$d" "standdown-declined: W-ALPHA is still writing its record, one more cadence."
 fire "$d"; expect_allow "50: an explicit standdown-declined line answers the stand-down"
 
