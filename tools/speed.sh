@@ -10,8 +10,7 @@
 # A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
 # that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
 # prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
-# hook's starts are counted under the tool's bash, whatever shell `time` names. The copies are built under the tool's bash: a
-# kept state it wrote is not one /bin/bash reads (its code key differs), so a hook timed under /bin/bash folds the log once.
+# hook's starts are counted under the tool's bash, whatever shell `time` names.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
 # <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy
