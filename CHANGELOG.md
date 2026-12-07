@@ -24,7 +24,7 @@ writer is stopped.
 
 It is not finished. What a command loads still grows with the run: AC-9.1 is not met, and the person ruled that the
 release ships with it reported as not met, the work to meet it carried (D45). The tick, the release card and resume
-still miss their times. Rows that land side by side are no longer proved together, and the bisect the design relied on
+still miss their times, and against 2.7.0 the tick is about 2 % slower and resume about 5 %. Rows that land side by side are no longer proved together, and the bisect the design relied on
 to name the row that broke a whole run names none at a checkpoint run or at a wave's first regression run. The close
 command starts 1,021 programs against its ceiling of 1,011. The new landing line governed none of this run's own
 landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. After the plan's
@@ -70,7 +70,8 @@ person raised their limit (D44).
 - **The times.** Each is the middle of three on a 100-row copy of 5,851 lines, at a 1-minute load of 4.3 to 5.2. Each
   steers and none gates, and all three goals are missed (T73.md §4). These times are not comparable with the figures
   2.7.0's entry published: this release's speed tool times every command with its byte counting on, and 2.7.0's tool
-  did not, so each time above includes that counting, about 0.2 s on the release card and resume.
+  did not, so each time above includes that counting, about 0.2 s on the release card and resume (on the tick its cost
+  did not resolve).
   Timed against 2.7.0 with counting off on both sides, alternating in one window (`research-slower-than-270.md`): the
   release card is level, 5.68 to 5.75 s against 5.74 to 5.78 s. The tick is slower by about 0.1 s, about 2 %
   (4.34 to 4.35 s against 4.23 to 4.28 s). Resume is slower by 0.24 to 0.33 s, about 5 % (5.86 to 6.12 s against 5.62
