@@ -154,7 +154,7 @@ DELIVER_FILES
   if [ -n "$named" ]; then
     e="$( . "$BIONIC_LIB/walls.sh" >/dev/null 2>&1 && matrix_load "$PV_PLAN" >/dev/null 2>&1 && printf 'ok\n%s' "$MATRIX_CELLS" )"
     if [ -z "$e" ]; then
-      die "REFUSED — the plan's criteria cannot be read, so whether the walk $PV_ID registers discharged one is not known; the next tick asks again."
+      die "REFUSED — the plan's criteria cannot be read, so whether the walk $PV_ID registers discharged one is not known; run the registration again: $call proof-add walk $rel."
       exit 2
     fi
     e="${e#ok}"
