@@ -210,7 +210,6 @@ present_answer() {
     reader_ask_rounds() { present_rounds "$@"; }
     "$@" )
 }
-# present_rounds <plan|-> -> reader_ask_rounds' lines from the ask answers loaded last; `-` folds stdin as it does
 present_rounds() {
   [ "${1:-}" != - ] || { _present_rounds -; return; }
   present_read '$1 == "ask" { r = line_kv("round"); a = line_kv("answer") == "" ? "" : "|answer=" line_kv("answer") "|answered=" line_kv("answered") "|event=" line_kv("event")

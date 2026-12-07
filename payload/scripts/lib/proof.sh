@@ -1313,9 +1313,8 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
   _proof_present "${1:-}" || return 2
   _proof_facts_out
 }
-# _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_ANSWERS and _PROOF_FACTS_KEY of its run's
-# present, all empty when the plan has no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one
-# line on stderr, when it cannot be read.
+# _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_ANSWERS and _PROOF_FACTS_KEY of its run's present, empty with
+# no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one line on stderr, unread.
 _proof_present() {
   local plan="${1:-}" rc=0 IFS=$' \t\n'
   _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_ANSWERS=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
@@ -1566,16 +1565,14 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS every finding event of the run; 2 fold failed. A held plan
-# (`_proof_findings_hold`) is answered from the hold.
+# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the run's finding lines, or the hold's; 2 fold failed. They are
+# made from the answers by builtins: a program would be one more start in each wall that reads a finding.
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
   _proof_facts "$1" >/dev/null || return 2
   [ -n "$_PROOF_FINDINGS_AT" ] || _proof_finding_lines
 }
-# _proof_finding_lines -> _PROOF_FINDINGS, the finding acts among _PROOF_ANSWERS as their log lines, by builtins alone:
-# a program here would be one more start in every wall that reads a finding.
 _proof_finding_lines() {
   local LC_ALL=C IFS=$'\n' m=$'\003' l f="$-"
   local -a a
