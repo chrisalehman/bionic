@@ -11,7 +11,7 @@ bionic_need root.sh bionic_new
 bionic_need fields.sh line_value
 bionic_need time.sh iso_epoch
 
-PRESENT_IDS="run=log,head,key,tree,landing,request, stop="
+PRESENT_IDS="run=log,head,key,tree,landing,request, stop= room="
 PRESENT_LANDING="ready candidate verdict returned published stalled standing drain hand settled admitted void batch walk run proof waiver finding stop room carry check"
 _PRESENT_LAND_AWK='
   function set(r, a) { if (!(r in at)) { at[r] = a; o[sq[r] = ++q] = r } }
@@ -47,7 +47,7 @@ _PRESENT_ANSWER_AWK='
     as(k, "s", s); as(k, "t", s + t); as(k, "last", int(p[1] / 1e6)); as(k, "on", p[2]); as(k, "w", l) }
   /^\035$/ { M = 1; next }
   !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|verdict|standing)$/ ? 4 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
-  { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite")
+  { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite"); J = 0
     K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first"); h = substr($0, length($1 $2) + 2) }
   E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand") }
     ac(K, "stalled bar until sid tree branch debt suites carrier commit name") }
@@ -69,19 +69,25 @@ _PRESENT_ANSWER_AWK='
   E == "admitted" { am(X = "debt|id=" lv("id")); ac(X, "at token suite head branch row") }
   E == "void" && (X = "debt|id=" lv("id")) in A { as(X, "void", 1) }
   E == "run" { ct("count|of=run") } E == "hand" && lv("what") == "turn-end-unjudged" { ct("count|of=late") }
-  E == "run" && (lv("log") lv("kind") ~ /regression|point/ || lv("answers") lv("point") != "") { wl("run") }
+  E == "run" && (lv("log") lv("kind") ~ /regression|point/ || lv("answers") lv("point") != "") { wl("run"); J = 1 }
   E == "proof" && lv("kind") == "inherited" { wl("inherited") }
   E == "hand" && lv("what") != "turn-end-unjudged" || E ~ /^(waiver|finding|instruct)$/ || E == "approval" && lv("key") ~ /^standing[.]/ \
     || E == "stop" && lv("state") ~ /^(decline|lift)$/ { wl("act") }
   E ~ /^(stop|room)$/ { am(X = "last|of=" E); A[X] = X h; if (U >= 0) sm(E == "stop" ? lv("idle") != "" : lv("free") + 0 > 0 && lv("waiting") + 0 > 0) }
   (V = lv("by")) ~ /^standing[.]/ && !((X = "use|by=" V "|key=" lv("key")) in A) { am(X); ac(X, "at said") }
   E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
-    am(X = "one|of=" E "|" f "=" lv(f)); if (E ~ /^(dispatch|decision|unborn)$/) { sub("[|]" f "=[^|]*", "", h); A[X] = X h }
-    else for (i = 3; i <= NF; i++) if (ag(X, f = substr($i, 1, index($i, "=") - 1)) == "") as(X, f, substr($i, length(f) + 2)) }
+    J = !((X = "one|of=" E "|" f "=" lv(f)) in A); am(X); if (E ~ /^(dispatch|decision|unborn)$/) { sub("[|]" f "=[^|]*", "", h); A[X] = X h }
+    else for (i = 3; i <= NF; i++) if (ag(X, f = substr($i, 1, index($i, "=") - 1)) == "") { as(X, f, substr($i, length(f) + 2)); J = J || f ~ /^(recorded|pushed|shown)$/ } }
   E == "ask" { if ((V = lv("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); am(X = "ask|key=" V "|round=" ((V = lv("round")) == "" ? 1 : V))
     if (ag(X, "state") == "") { as(X, "state", "open"); as(X, "sent", "-") } if (ag(X, "opened") == "" && lv("reply") == "") as(X, "opened", T)
     ac(X, "sent title prompt", 1); if (lv("answer") != "") { ac(X, "answer event"); as(X, "answered", T) }
     if ((V = lv("reply")) != "") { as(X, "state", "closed"); as(X, "by", V); as(X, "closed", T) } }
+  E == "run" && !J { V = lv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V)
+    B = ((X = "one|of=run|name=" V) in A) ? substr(A[X], length(X) + 1) : ""; am(X); A[X] = X; ac(X, "request landing tree key head log", 1) }
+  fs != "" { if (E == "run") print "run/v1|ev=run|n=" ag("count|of=run", "n") "|at=" T > fs
+    if (E == "hand" && lv("what") == "turn-end-unjudged") print "run/v1|ev=hand|what=turn-end-unjudged|n=" ag("count|of=late", "n") "|at=" T > fs
+    else if (E == "run" && !J) { if (B != "") print "run/v1|ev=cancel|of=run" B > fs; print > fs }
+    else if (J || E !~ /^(born|ruling|run|carry)$/) print > fs }
   END { printf pa; for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) print A[X] }'
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_STANDING=""; PRESENT_KEY=""; PRESENT_WHOLE=""
 PRESENT_ANSWERS=""; PRESENT_LOG=""
@@ -155,13 +161,13 @@ _present_fold() {
       index($0, "|key=standing.") || index($0, "|by=standing.") { print "s" $0 }')" || return 2
     while IFS= read -r l; do case "$l" in a*) a="$a${l#a}"$'\n' ;; f*) fi="$fi${l#f}"$'\n' ;; i*) in="$in${l#i}"$'\n' ;; s*) sd="$sd${l#s}"$'\n' ;; esac; done <<< "$f" ;;
   esac
-  f="$(printf '%s\035\n%s' "$PRESENT_ANSWERS" "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" -v pa=$'\036' \
-    "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK$_PRESENT_LAND_AWK" && printf x)" || return 2
-  f="${f%x}"; _present_cut; PRESENT_LINES="$PRESENT_LINES$f"
   [ "$s" != - ] || s="${TMPDIR:-/tmp}/bionic-present"
   bionic_new "$s" || { PRESENT_FACTS="" PRESENT_ANSWERS=""; return 2; }
-  f="$( set -o pipefail; reader_events() { printf '%s%s' "$kf" "$nw"; }
-    READER_IDENTITY="$READER_IDENTITY $PRESENT_IDS" reader_facts "$1" "$BIONIC_NEW.hot" k && printf x )" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"; return 2; }
+  f="$(printf '%s\035\n%s' "$PRESENT_ANSWERS" "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" -v pa=$'\036' -v fs="$BIONIC_NEW.in" \
+    "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK$_PRESENT_LAND_AWK" && printf x)" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.in"; return 2; }
+  f="${f%x}"; _present_cut; PRESENT_LINES="$PRESENT_LINES$f"
+  f="$( set -o pipefail; reader_events() { printf '%s' "$kf"; [ ! -s "$BIONIC_NEW.in" ] || printf '%s\n' "$(<"$BIONIC_NEW.in")"; }
+    READER_IDENTITY="$READER_IDENTITY $PRESENT_IDS" reader_facts "$1" "$BIONIC_NEW.hot" k && printf x )" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot" "$BIONIC_NEW.in"; return 2; }
   { read -r _; IFS= read -r ix; IFS= read -r f2; IFS= read -r f3; } < "$BIONIC_NEW.hot"
   PRESENT_FACTS="${f%x}"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; PRESENT_STANDING="$sd"; _PRESENT_IX="$ix"$'\n'"$f2"$'\n'"$f3"
   _PRESENT_HEAD="$3" _PRESENT_EDGE="$4"
@@ -170,7 +176,7 @@ _present_fold() {
       "$PRESENT_LINES" "$PRESENT_ANSWERS" "$PRESENT_FACTS" > "$BIONIC_NEW" \
       && mv -f "$BIONIC_NEW" "$2" && PRESENT_FILE="$2"
   fi
-  rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"
+  rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot" "$BIONIC_NEW.in"
 }
 
 # present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
