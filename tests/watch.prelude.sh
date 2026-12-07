@@ -1,17 +1,17 @@
 # The fixtures tests/watch.test.sh and tests/watch-hook.test.sh share: the poke world, the pass runner, the person's
 # world and the hook helpers. A suite sources it after `set -uo pipefail`.
 
-. "$(dirname "$0")/lib/regression-fixture.sh"
-. "$(dirname "$0")/lib/bound-marker.sh"
-. "$(dirname "$0")/lib/roster-row.sh"
-. "$(dirname "$0")/lib/swept-marker.sh"
-. "$(dirname "$0")/lib/live-answer.sh"
-. "$(dirname "$0")/lib/own-pid.sh"
-. "$(dirname "$0")/lib/plan-fixture.sh"
-. "$(dirname "$0")/lib/wait.sh"
+. "$(dirname "$0")/lib/regression-fixture.sh" || exit 1
+. "$(dirname "$0")/lib/bound-marker.sh" || exit 1
+. "$(dirname "$0")/lib/roster-row.sh" || exit 1
+. "$(dirname "$0")/lib/swept-marker.sh" || exit 1
+. "$(dirname "$0")/lib/live-answer.sh" || exit 1
+. "$(dirname "$0")/lib/own-pid.sh" || exit 1
+. "$(dirname "$0")/lib/plan-fixture.sh" || exit 1
+. "$(dirname "$0")/lib/wait.sh" || exit 1
 
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
-. "$(dirname "$0")/session-poker.prelude.sh"
+. "$(dirname "$0")/session-poker.prelude.sh" || exit 1
 
 WP_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 # The names are read from their one home: a suite that typed 2 and 120 would pass against a library that had moved them.
@@ -113,7 +113,7 @@ wh_passes() {
     WH_SEEN=$((WH_SEEN + 1))
   done
 }
-wh_rests() { wp_gone "$WH_PID" || pgrep -P "$WH_PID" -fx "sleep $1" >/dev/null; }
+wh_rests() { wp_gone "$WH_PID" || pgrep -P "$WH_PID" -fl "^sleep [0-9]+$" | awk -v m="$1" '$3 + 0 >= m { f = 1 } END { exit !f }'; }
 # wh_up <repo> <n> [interval s, 1] -> WH_SEEN, WH_UP, WH_OUT, WH_ERR: <n> passes, then the watcher up in its interval's sleep
 wh_up() {
   wh_passes "$1" "$2"; WH_UP=""
