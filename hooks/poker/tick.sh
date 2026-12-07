@@ -165,7 +165,7 @@ sched_owed() {
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn`, a refusal on record) lines, said once by every arm that decides; the step holds
 # stay in `SCHED_HOLDS` for the no-FILL line. Called under `tick_plan_memoised`.
 # Set in hooks/session-poker.sh, before any part loads: SCHED_HOLDS.
-tick_plan_report() {  # -> says the HELD and LEDGER lines; sets SCHED_HOLDS
+tick_plan_report() {
   local step hold finding kind rest val
   SCHED_HOLDS=""
   [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ] || return 0
@@ -472,8 +472,29 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# tick_returned_owed <row> -> rc 0 while the writer's tree stands as its row's newest ready queued it: that event's
-# `commit=` its head, its status clean. A tree or event that cannot be read leaves the return owed.
+poker_return_new() {  # <log> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
+  local d r
+  d="$(line_answers "$1" -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
+  d="$(iso_epoch "$d")" r="$(iso_epoch "$3")"
+  case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
+  [ "$d" -le "$r" ]
+}
+# tick_returns -> per new return: a closed writer's row goes to pending, tree kept; a live one is owed it while its tree
+# is clean at the ready's commit (`tick_returned_owed`).
+tick_returns() {
+  local ev r nm
+  bionic_need units.sh units_row_back || TICK_RETURNS=""
+  while IFS= read -r ev; do
+    r="$(line_field "$ev" row)"; [ -n "$r" ] && poker_return_new "$LT_REC" "$r" "$(line_field "$ev" at)" || continue
+    nm="$(clean "$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$r" '$1 == id && $2 == "active" { print $3 }')")"
+    case "$TICK_ACKED_NAMES" in *"|$nm|"*) ;; *) case $'\n'"$TICK_UNACKED_NAMES" in *$'\n'"$nm"$'\n'*) nm="" ;; esac ;; esac
+    if [ -n "$nm" ] && units_row_back "$POKER_RUN_PLAN" "$r"; then
+      say "BACK $r — returned $(line_field "$ev" why), its writer stopped: pending in its own tree for a fresh writer"; continue
+    fi
+    tick_returned_owed "$r" || continue
+    tick_owe RETURNED "$r" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $r $(line_field "$ev" why) $(line_field "$ev" log)" "$ev"
+  done <<< "$TICK_RETURNS"
+}
 tick_returned_owed() {
   local ev c t
   ev="$(line_lines "$LT_REC" 2>/dev/null | /usr/bin/grep -F "|ev=ready|row=$1|" | tail -1)"
@@ -1097,7 +1118,7 @@ tick_watch_facts() {  # <file>
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || { bionic_need line.sh line_lines && line_lines_keep "$LT_REC"; }
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
-    LT_EVS=""; LT_SEED=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
+    LT_EVS=""; LT_SEED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F line_lines >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(line_lines "$LT_REC" | awk -F'|' -v tf="$LT_TF" "${_LINE_FIELDS_AWK:-}"'
         BEGIN { if (tf != "") { while ((getline l < tf) > 0) t[l] = 1; close(tf) } }
@@ -1118,9 +1139,7 @@ tick_watch_facts() {  # <file>
           standing) LT_H="$(lt_f head)"
             note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
-          returned) tick_returned_owed "$(lt_f row)" || continue
-            tick_owe RETURNED "$(lt_f row)" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $(lt_f row) $(lt_f why) $(lt_f log)" "$LT_EV"
-            continue ;;
+          returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) LT_E="the whole run, request $(lt_f req)"
             [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
             say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
@@ -1226,6 +1245,7 @@ EOF
 $VERDICT_OUT
 EOF
     tick_unmet_ends
+    tick_returns
 
     # The gate requests, read above every arm once the open rows are known. A symlinked gate file is refused with a note
     # and raises nothing, and closes no ask.

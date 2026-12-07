@@ -1345,6 +1345,11 @@ $BRF_PINNED"; fi
     BRF_RED="$(printf '%s\n' "$BRF_ANS" | awk -F'|' -v r="$BRF_ID" "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "admitted" && line_kv("row") == r { l = line_kv("suite") " until " line_kv("token") } END { if (l != "") print l }')"
 
+    BRF_LOG="$(reader_log "$PV_PLAN")"
+    BRF_RET="$(line_answers "$BRF_LOG" -v r="$BRF_ID" '$1 == "row" && line_kv("row") == r && line_kv("open") == "" \
+      && line_kv("close") == "returned" { print line_kv("closed") "\t" line_kv("why") " · log " line_kv("log") }')"
+    case "$BRF_RET" in *$'\t'*) poker_return_new "$BRF_LOG" "$BRF_ID" "${BRF_RET%%$'\t'*}" && BRF_RET="${BRF_RET#*$'\t'}" || BRF_RET="" ;; *) BRF_RET="" ;; esac
+
     # The scaffold, in the shipped order; a label with no source on this row is not written.
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_status "$BRF_ID"; BRF_STATUS="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^state=//p')"
     # The landing script by its path, a sibling of the library's directory, so the brief's command runs as written.
@@ -1380,6 +1385,7 @@ BRF_EOF
       printf '\n## The row\n\n%s\n\n' "$BRF_TASK"
       printf 'Row %s: kind %s, step %s, serves %s, waits on %s, status %s.\n' "$BRF_ID" "$BRF_KIND" "$BRF_STEP" "$BRF_SERVES" "${BRF_DEPS:-—}" "${BRF_STATUS:-pending}"
       printf 'Working head: %s\n' "$BRF_HEAD"
+      [ -z "$BRF_RET" ] || printf 'Returned: %s\n' "$BRF_RET"
       [ -z "$BRF_RANGE" ] || printf '%s\n' "$BRF_RANGE"
       [ -z "$BRF_BAR" ] || printf 'Landing bar: %s\n' "$BRF_BAR"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
