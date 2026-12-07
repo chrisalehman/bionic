@@ -227,7 +227,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     printf "|%s|%s|%s %s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o" "$(line_lines "$L" | grep -c "|ev=tree|")" "$(line_lines "$L" | grep -c "|ev=published|")"' \
     _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" 2>&1; }
 expect_eq "H1 every landing fold answers the same from the kept lines, folded forward and rebuilt, as from the whole log at every prefix" \
-  "|10|T18|0 1" "$(hist | paste -sd' ' -)"
+  "|14|T18|0 1" "$(hist | paste -sd' ' -)"
 sed 's/printf .%s. "\$PRESENT_LINES"/printf "%s" "$PRESENT_FACTS"/' "${READER%/*}/lib/line.sh" > "$PL/facts"
 expect_match "H1-1 …where lines served by the collapsing fold list nothing for the row made ready again, and answer otherwise" \
   "*11 _line_fold*|*||*" "$(cmp -s "$PL/facts" "${READER%/*}/lib/line.sh" || PLANT="$PL/facts" hist | paste -sd' ' -)"
@@ -261,8 +261,8 @@ ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | 
 IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
   "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083560,1796083740-1796084340,4,3 T2,2026-12-01T00:07:00Z,,1796084460-1796084580,1,1 void1" "$Q1|$Q2|$Q3"
-expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 1 2 301" "$Q4"
-expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 12" "$Q5"
+expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 2 301" "$Q4"
+expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 15" "$Q5"
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
 expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
   "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"

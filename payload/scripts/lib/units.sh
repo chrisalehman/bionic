@@ -579,13 +579,11 @@ units_rows_in_range() {
 # recorded merge of 7 to 40 hex names the commit it prefixes).
 units_unrecorded() { _units_landed unrecorded "${1:-}" "" "${2:-}"; }
 
-# units_record_landings <record> -> `<line number><TAB><row><TAB><commit, lower case>` per `published` event of the
+# units_record_landings <record> -> `<place><TAB><row><TAB><commit, lower case>` per row's `published` event of the
 # run's log, in order: the one reading of a landing, so "after the release" is one order. Nothing, rc 0, with no record.
 units_record_landings() {
   declare -F _proof_fields >/dev/null 2>&1 && _proof_fields && line_held "${1:-}" || return 0
-  line_lines "$1" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    { sub(/\r$/, "") }
-    line_ev() == "published" && line_kv("row") != "" { print NR "\t" line_kv("row") "\t" tolower(line_kv("commit")) }' 2>/dev/null
+  _proof_read "$1" '{ gsub(/\r/, "") } $1 == "landed" && line_kv("row") != "" { print ++n "\t" line_kv("row") "\t" tolower(line_kv("commit")) }' 2>/dev/null
 }
 
 _units_criteria() {

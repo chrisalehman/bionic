@@ -46,7 +46,7 @@ _PRESENT_ANSWER_AWK='
       if (n - i < 16) { t += j; l = l (l == "" ? "" : ",") w[i] } else s += j }
     as(k, "s", s); as(k, "t", s + t); as(k, "last", int(p[1] / 1e6)); as(k, "on", p[2]); as(k, "w", l) }
   /^\035$/ { M = 1; next }
-  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|verdict|standing)$/ ? 4 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
+  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|settled|debt|count|sum|last|cand)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|standing)$/ ? 4 : $1 == "verdict" ? 5 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
   { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite"); J = 0
     K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first"); h = substr($0, length($1 $2) + 2) }
   E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand") }
@@ -54,7 +54,10 @@ _PRESENT_ANSWER_AWK='
   E == "candidate" && Y { as(K, "cand", C); as(K, "cbase", lv("base")); as(K, "cat", T); ac(K, "stalled") }
   E == "stalled" && Y { as(K, "stalled", T) }
   E == "check" && Z { X = lv("state"); if (X == "start") aa(K, "checks", U "-"); if (X == "stop") ae(K, "checks") }
-  E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result"))); ac(X, "at tree log row"); as(X, "n", ag(X, "n") + 1)
+  E == "candidate" { am(X = "cand|commit=" C); as(X, "base", lv("base")) }
+  E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result")) "|row=" R); ac(X, "at tree log"); as(X, "n", ag(X, "n") + 1)
+    ct("count|of=verdict"); as(X, "o", ag("count|of=verdict", "n"))
+    for (i = split("admitted kind", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
     if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (lv("reused") == "") { if (G) aa(K, "gates", G "-" (D ? D : U)); if (D) aa(K, "ran", S ":" D "-" U) }
       as(K, "runs", ag(K, "runs") + 1); if ((W = lv("width")) + 0) as(K, "width", W) } }
