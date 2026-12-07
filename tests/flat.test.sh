@@ -11,7 +11,6 @@ set -uo pipefail
 READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 D="$(mktemp -d)/docs"; H="$(printf 'a%.0s' {1..40})"; G="$(printf 'b%.0s' {1..40})"; N9="$(printf 'f%.0s' {1..40})"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/flat-test.XXXXXX")" && pwd -P)"
-# sp_copy builds the copy of a given length once a run.
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 sp_copy() {  # <lines> -> the copy's folder
   [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1 || return 1
@@ -75,7 +74,7 @@ bt_hook() {
   sum="$(printf '%s\n' "$l" | awk -v d="${half:-0}" '{ for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] } }
     END { own = v["wall_s"] - v["starts"] * v["start_ms"] / 1000; printf "%.2f %.2f %.2f", v["starts"] * 0.015 + own, own, d / 2 }')"
   n="$(bt_v starts "$l")"; m="$(bt_v starts "$s")"
-  # beyond its allowed whole reads, the long log costs no more than a tenth over the short one
+  # past its whole reads, the long log costs at most a tenth over the short one
   flat="$(awk -v a="$(bt_v log_read "$l")" -v b="$(bt_v log_read "$s")" -v k="$6" -v x="$(bt_log "$BT_L")" -v y="$(bt_log "$BT_S")" \
     'BEGIN { if (a == "" || b == "") print "unread"; else if (a - k * x <= (b - k * y) * 1.1) print "flat"; else print "grows" }')"
   echo "hook-timeout: $2 $1: long $l; short $s → bytes $flat; starts at 15 ms plus own work, own work, half the deadline: $sum"
@@ -161,7 +160,8 @@ expect_eq "F2 grown by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, the mod
 pk present_at "$P"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"; SH="$(head -n $(($(sed -n '1s/.*|//p' "$ST") + 5)) "$ST" | wc -c)"
 expect_eq "S2 no 0x1E or NUL in the kept file, and a fresh read takes its lines before the facts alone" "clean 1 0 yes" \
   "$(LC_ALL=C tr -d '\000\036' < "$ST" | cmp -s - "$ST" && echo clean) $(grep -c '^bytes present_load ' "$CT") $(awk -v h="$SH" '$2 == "present_load" && $3 > h + 0' "$CT" | grep -c .) $([ "$SH" -lt "$(wc -c < "$ST")" ] && echo yes)"
-sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > "$PL/sum"; fgrow; : > "$CT"
+pg() { sed "$1" "${READER%/*}/lib/present.sh"; printf '_PRESENT_SRC=%q\n' "${READER%/*}/lib/present.sh"; }
+pg 's/\[ "\$off" = 0 \] || case/off=""; case/' > "$PL/sum"; fgrow; : > "$CT"
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
   "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
@@ -188,7 +188,7 @@ done
 # fails-when: the fold forward reads the tree's log, not the copy, past an edge a plain read moved: a line rewritten
 # there at equal length decides.
 fsound() { fgrow; pk reader_events "$P" >/dev/null; sed -i '' 's/|ev=step|n=4|/|ev=step|n=7|/' "$D/record/flat/run.log"; fdoor "$1"; }
-sed 's/src="\$_LC_COPY"/src="$LOG_READ"/' "${READER%/*}/lib/present.sh" > "$PL/tree"
+pg 's/src="\$_LC_COPY"/src="$LOG_READ"/' > "$PL/tree"
 expect_eq "S1 the copy's edge moved past the kept offset and a step rewritten in the log behind it: a decider answers the copy's step" \
   "1|4" "$(fgrow; pk reader_events "$P" >/dev/null; [ "$(cat "$FK.edge")" -gt "$(sed -n '1s/^present\/v3|\([0-9]*\)|.*/\1/p' "$ST")" ] && echo 1)|$(fsound fresh)"
 expect_eq "S1-1 …where a fold reading the tree's log answers the hand's" "7" "$(cmp -s "$PL/tree" "${READER%/*}/lib/present.sh" || fsound "$PL/tree")"
@@ -391,6 +391,14 @@ expect_true "F-BYTES the kept file grows by at most a tenth of the log's growth 
 for c in tick card check resume sitrep stop wall; do
   expect_eq "F-BYTES $c reads the kept state as often on about 11,700 lines as on about 1,900" "$(fr "$SPS" "$c")" "$(fr "$SPL" "$c")"
 done
+# fails-when: the key is a shell's own print, or has no fold program.
+xs() { ( . "$SPT"; sp_cmd stop "$SPS"; c="$SPS/plain"; i="$(sp_input "$c" stop)"; sp_restore "$c"
+  for s in /bin/bash "$SP_BASH" /bin/bash; do : > "$c/xs"; sp_env "$c" BIONIC_COUNT="$c/xs" "$s" hooks/stop.sh < "$i" >/dev/null 2>&1; printf '%s %s|' "$("$s" -c 'echo $BASH_VERSION')" \
+    "$(awk '$2 == "present_at" { a = 1 } $2 == "reader_events" { w++ } END { print a w + 0 }' "$c/xs")"; done; sp_restore "$c" ); }
+expect_regex "X1 a stop under /bin/bash, the tool's bash, /bin/bash reads forward the state the other wrote" '^([^ ]+ 10[|]){3}$' "$(xs)"
+pc() { : > "$CT"; BIONIC_COUNT="$CT" PLANT="${1:-}" pk present_at "$P"; grep -c '^bytes reader_events ' "$CT"; }
+echo '_READER_FACTS_AWK+=" "' > "$PL/prog"; fseal; pk present_at "$P"
+expect_eq "X2 a fold program changed, the kept state is folded whole; unchanged, read" "0 1" "$(pc) $(pc "$PL/prog")"
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 for c in card tick check resume sitrep; do
   w="$(sp_whole "$SPL" "$c" "$(sp_grow "$SPL" "$c")")"
