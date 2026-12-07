@@ -529,8 +529,8 @@ expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, 
 rm -f "$FC_REC/hand-acts.md"
 
 section "§OWN-ROWS: a row added to the plan by hand counts as made on the orchestrator's own call, on the card and the sheet alike, and a review-born one does not"
-# fails-when: the so-far line counts only the rows born own; or the card's line and the sheet's differ; or every added row counts.
-ow_edit() {  # <page> -> the page kept as approved, then T4 to T6 added after it
+# fails-when: a hand-added row is not counted, the card's line and the sheet's differ, or a review-born row counts.
+ow_edit() {
   bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$1" || return 1
   awk '/^\| T3 \|/ { print; for (i = 4; i <= 6; i++) printf "| T%d | 4 | build | added row %d | — | 30 | REQ-1 | lib/x.sh | — |\n", i, i; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
 }

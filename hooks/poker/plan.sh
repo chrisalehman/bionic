@@ -2201,8 +2201,7 @@ RR_AGAINST_EOF
     [ "${RR_HHS:--}" != - ] || RR_HHS=""
     RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT")" \
       || poker_fold_unread "$RR_AGAIN"
-    # The plan's rows against its approved text, none when none is kept; the sheet's own line (`sitrep_so_far`) takes
-    # them, asked before the render opens anything, so both count at one log.
+    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands

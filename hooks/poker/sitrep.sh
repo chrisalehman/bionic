@@ -1417,8 +1417,8 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> [<owed_plan_rows text>] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows
-# born own or added since the approval, none born of a review or a regression; the sheet and the card print this line.
+# sitrep_so_far <plan> [<plan rows>] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows born
+# own or added since the approval, none of a review or regression; the card and the sheet print it.
 sitrep_so_far() {
   local h a o l n=0 ad
   if [ $# -ge 2 ]; then ad="$2"; else ad="$(owed_plan_rows "$1" 2>/dev/null)"; fi
