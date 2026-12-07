@@ -84,11 +84,11 @@ _PRESENT_ANSWER_AWK='
     if ((V = lv("reply")) != "") { as(X, "state", "closed"); as(X, "by", V); as(X, "closed", T) } }
   E == "run" && !J { V = lv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V)
     B = ((X = "one|of=run|name=" V) in A) ? substr(A[X], length(X) + 1) : ""; am(X); A[X] = X; ac(X, "request landing tree key head log", 1) }
-  pa != "" { if (E == "run") FL[++FN] = "run/v1|ev=run|n=" ag("count|of=run", "n") "|at=" T
-    if (E == "hand" && lv("what") == "turn-end-unjudged") FL[++FN] = "run/v1|ev=hand|what=turn-end-unjudged|n=" ag("count|of=late", "n") "|at=" T
-    else if (E == "run" && !J) { if (B != "") FL[++FN] = "run/v1|ev=cancel|of=run" B; FL[++FN] = $0 }
-    else if (J || E !~ /^(born|ruling|run|carry)$/) FL[++FN] = $0 }
-  END { printf pa; if (pa != "") { for (i = 1; i <= FN; i++) print FL[i]; printf pa } for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) print A[X] }'
+  fs != "" { if (E == "run") print "run/v1|ev=run|n=" ag("count|of=run", "n") "|at=" T > fs
+    if (E == "hand" && lv("what") == "turn-end-unjudged") print "run/v1|ev=hand|what=turn-end-unjudged|n=" ag("count|of=late", "n") "|at=" T > fs
+    else if (E == "run" && !J) { if (B != "") print "run/v1|ev=cancel|of=run" B > fs; print > fs }
+    else if (J || E !~ /^(born|ruling|run|carry)$/) print > fs }
+  END { printf pa; for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) print A[X] }'
 PRESENT_FILE=""; PRESENT_FACTS=""; PRESENT_ASKS=""; PRESENT_FINDINGS=""; PRESENT_INHERITED=""; PRESENT_STANDING=""; PRESENT_KEY=""; PRESENT_WHOLE=""
 PRESENT_ANSWERS=""; PRESENT_LOG=""
 PRESENT_LINES=""; _PRESENT_CARRY=""; _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
@@ -151,7 +151,6 @@ present_log() {
 _present_cut() {
   local LC_ALL=C
   l="${f%$'\036'*}"; _PRESENT_CARRY="${f:$((${#l} + 1))}"; f="${l%$'\036'*}"; PRESENT_ANSWERS="${l:$((${#f} + 1))}"
-  l="${f%$'\036'*}"; nw="${f:$((${#l} + 1))}"; f="$l"
 }
 # _present_fold <log> <state or -> <head> <edge> <new lines> -> them folded in, kept.
 _present_fold() {
@@ -162,13 +161,13 @@ _present_fold() {
       index($0, "|key=standing.") || index($0, "|by=standing.") { print "s" $0 }')" || return 2
     while IFS= read -r l; do case "$l" in a*) a="$a${l#a}"$'\n' ;; f*) fi="$fi${l#f}"$'\n' ;; i*) in="$in${l#i}"$'\n' ;; s*) sd="$sd${l#s}"$'\n' ;; esac; done <<< "$f" ;;
   esac
-  f="$(printf '%s\035\n%s' "$PRESENT_ANSWERS" "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" -v pa=$'\036' \
-    "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK$_PRESENT_LAND_AWK" && printf x)" || return 2
-  f="${f%x}"; _present_cut; PRESENT_LINES="$PRESENT_LINES$f"
   [ "$s" != - ] || s="${TMPDIR:-/tmp}/bionic-present"
   bionic_new "$s" || { PRESENT_FACTS="" PRESENT_ANSWERS=""; return 2; }
-  f="$( set -o pipefail; reader_events() { printf '%s%s' "$kf" "$nw"; }
-    READER_IDENTITY="$READER_IDENTITY $PRESENT_IDS" reader_facts "$1" "$BIONIC_NEW.hot" k && printf x )" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"; return 2; }
+  f="$(printf '%s\035\n%s' "$PRESENT_ANSWERS" "$5" | awk -F'|' -v t="$PRESENT_LANDING" -v c="$_PRESENT_CARRY" -v pa=$'\036' -v fs="$BIONIC_NEW.in" \
+    "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK$_PRESENT_LAND_AWK" && printf x)" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.in"; return 2; }
+  f="${f%x}"; _present_cut; PRESENT_LINES="$PRESENT_LINES$f"
+  f="$( set -o pipefail; reader_events() { printf '%s' "$kf"; [ ! -s "$BIONIC_NEW.in" ] || printf '%s\n' "$(<"$BIONIC_NEW.in")"; }
+    READER_IDENTITY="$READER_IDENTITY $PRESENT_IDS" reader_facts "$1" "$BIONIC_NEW.hot" k && printf x )" || { rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot" "$BIONIC_NEW.in"; return 2; }
   { read -r _; IFS= read -r ix; IFS= read -r f2; IFS= read -r f3; } < "$BIONIC_NEW.hot"
   PRESENT_FACTS="${f%x}"; PRESENT_ASKS="$a"; PRESENT_FINDINGS="$fi"; PRESENT_INHERITED="$in"; PRESENT_STANDING="$sd"; _PRESENT_IX="$ix"$'\n'"$f2"$'\n'"$f3"
   _PRESENT_HEAD="$3" _PRESENT_EDGE="$4"
@@ -177,7 +176,7 @@ _present_fold() {
       "$PRESENT_LINES" "$PRESENT_ANSWERS" "$PRESENT_FACTS" > "$BIONIC_NEW" \
       && mv -f "$BIONIC_NEW" "$2" && PRESENT_FILE="$2"
   fi
-  rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot"
+  rm -f "$BIONIC_NEW" "$BIONIC_NEW.hot" "$BIONIC_NEW.in"
 }
 
 # present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
