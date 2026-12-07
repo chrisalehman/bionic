@@ -640,7 +640,6 @@ _SD_BOUND="$_ST_PREV_END"
 _SD_SET="$(stop_standdown_set "$_SD_BOUND")"
 if [ -n "$_SD_SET" ]; then
   STANDDOWN_MISSING=$(printf '%s\n' "$STREAM" | awk -F'\t' -v want="$_SD_SET" '
-    $1 == "USER" { n = 0; answered = " "; next }
     $1 == "SD-DECLINE" { answered = answered $2 " "; next }
     $1 == "STOP"       { n++; sw[n] = $2; sid[n] = $3; next }
     $1 == "AGENTERR"   { if ($2 != "") err[$2] = 1; next }
@@ -668,7 +667,6 @@ fi
 # A decline is written as `session-poker.sh hold` writes a hold, so the tick leaves the agent while it is unchanged.
 if [ -n "$_SD_SET" ] && [ -f "${HOOK_DIR}/session-poker.sh" ]; then
   printf '%s\n' "$STREAM" | awk -F'\t' '
-    $1 == "USER" { n = 0; split("", why); next }
     $1 == "SD-DECLINE" { if (!($2 in why)) order[++n] = $2; why[$2] = $3; next }
     END { for (i = 1; i <= n; i++) printf "%s\t%s\n", order[i], why[order[i]] }
   ' | while IFS=$'\t' read -r _sd_name _sd_why; do
