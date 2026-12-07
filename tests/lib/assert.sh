@@ -47,6 +47,21 @@ esac
 [ ! -f "${_TF_LIB%/*}/identity.sh" ] || . "${_TF_LIB%/*}/identity.sh"
 _tf_id() { git -C "${_TF_LIB%/*}" "$@" 2>/dev/null || true; }
 _TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_tf_id rev-parse -q --verify HEAD)"
+_TF_REFS_WAS="$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"
+_tf_at() { case "$1" in *$'\n'"$2 "*) _TF_AT="${1#*$'\n'"$2 "}"; _TF_AT="${_TF_AT%%$'\n'*}" ;; *) _TF_AT=none ;; esac; }
+# A FAIL per branch made, deleted or moved off its own line; rows make and drop wt/ ones as they land.
+_tf_refs() {
+  local now ref h p="" was=$'\n'"$_TF_REFS_WAS"$'\n'
+  now=$'\n'"$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"$'\n'
+  while read -r ref h; do
+    [ "$ref" != - ] || { p=1; continue; }
+    case "$ref" in ''|refs/heads/wt/*) continue ;; esac
+    _tf_at "$was" "$ref"; [ -z "$p" ] || [ "$_TF_AT" = none ] || continue
+    h="$_TF_AT"; _tf_at "$now" "$ref"
+    [ "$h" = "$_TF_AT" ] || { [ "$h" != none ] && [ "$_TF_AT" != none ] && git -C "${_TF_LIB%/*}" merge-base --is-ancestor "$h" "$_TF_AT"; } \
+      || no "the checkout's branch $ref was ${h:0:8}, is ${_TF_AT:0:8}"
+  done <<< "$_TF_REFS_WAS"$'\n-'"$now"
+}
 
 _TF_SECTION=""
 _TF_SECTION_KIND=""
@@ -332,6 +347,7 @@ TF_EMPTY_SECTIONS
     && ! name="$(cd "${_TF_LIB%/*}" && identity_refused "$_TF_HEAD_WAS..HEAD")"; then
     TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1)); echo "FAIL: $name"
   fi
+  _tf_refs
   if [ "$TOTAL" -eq 0 ]; then
     TOTAL=$((TOTAL + 1)); FAIL=$((FAIL + 1))
     echo "FAIL: suite asserted nothing: ${suite}"
