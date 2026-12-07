@@ -230,7 +230,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
       "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" \
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "cr $5 $6" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5"
-      do printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
+      do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
       w="$(line_lines() { line_held "$1" && cat "$1"; }; line_lines_keep() { line_held "$1" && PRESENT_KEY= PRESENT_LOG=$1; }; present_log() { PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
@@ -241,7 +241,7 @@ expect_eq "H1 every landing fold answers the same from the kept lines, folded fo
   "|24|T18|0 2" "$(hist | paste -sd' ' -)"
 { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; echo '_PLANT="${_PRESENT_ANSWER_AWK/if (!Y)/if (!(Y Z))}"'; } > "$PL/collapse"
 expect_match "H1-1 …where answers kept by a fold collapsing the row made ready again list nothing for it, and answer otherwise" \
-  "*11 _line_fold*|*||*" "$(cmp -s "$PL/collapse" "${READER%/*}/lib/present.sh" || PLANT="$PL/collapse" hist | paste -sd' ' -)"
+  "*11 _line_fold*|*||*" "$(cmp -s "$PL/collapse" "${READER%/*}/lib/present.sh" || PLANT="$PL/collapse" HO="_line_fold*" hist | paste -sd' ' -)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
 # first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }

@@ -57,12 +57,12 @@ _PRESENT_ANSWER_AWK='
   E == "candidate" { am(X = "cand|commit=" C); as(X, "base", lv("base")) }
   E == "verdict" { am(X = "verdict|commit=" C "|suite=" S "|result=" (V = lv("result")) "|row=" R); ac(X, "at tree log"); as(X, "n", ag(X, "n") + 1)
     ct("count|of=verdict"); as(X, "o", ag("count|of=verdict", "n"))
-    for (i = split("admitted kind", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
+    for (i = split("admitted kind whole promised actual", F, " "); i; i--) { as(X, F[i], lv(F[i])); if (!index($0, "|" F[i] "=")) sub("[|]" F[i] "=$", "", A[X]) }
     if (Y) { am(X = "seen|row=" R "|commit=" C "|suite=" S); as(X, "result", V); as(X, "log", L = lv("log")); if (V == "none") aa(X, "nones", L) }
     if (Z) { G = lv("asked") + 0; D = lv("admitted") + 0; if (lv("reused") == "") { if (G) aa(K, "gates", G "-" (D ? D : U)); if (D) aa(K, "ran", S ":" D "-" U) }
       as(K, "runs", ag(K, "runs") + 1); if ((W = lv("width")) + 0) as(K, "width", W) } }
   E == "returned" && Y { aa(K, "returns", U "-"); ac(K, "why log") }
-  E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T)) }
+  E == "published" { am("landed" (X = "|row=" R "|commit=" C "|kind=" lv("kind") "|at=" T) ((V = lv("numbers")) == "" ? "" : "|numbers=" V)) }
   E == "published" && Z { ae(K, "checks"); X = "attempt" X
     for (i = split("runs width ran gates checks returns first", F, " "); i; i--) { X = X "|" F[i] "=" ag(K, F[i]); as(K, F[i], "") } am(X); as(K, "landed", C) }
   E ~ /^(returned|published)$/ && Y { for (X in A) if (index(X, "seen|row=" R "|") == 1) delete A[X]

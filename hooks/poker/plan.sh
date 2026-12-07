@@ -89,10 +89,12 @@ _bfb_newest() {
     git -C "$repo" merge-base --is-ancestor "$h" "$bh" 2>/dev/null || continue
     printf '%s\t%s' "$h" "$r"; return 0
   done <<BFB_EVENTS
-$(line_lines "$rec" | awk -F'|' -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" "${_LINE_FIELDS_AWK:-}"'
+$(line_answers "$rec" -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" '
     BEGIN { wb = want; sub(/.*\//, "", wb) }
-    line_ev() == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
-      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if ((s == want || b == want || s == wb) && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
+    $1 == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
+      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if (!((s == want || b == want || s == wb) && line_kv(fld) != "")) next
+      k[++n] = ev == "verdict" ? sprintf("%012d", line_kv("o")) : line_kv("at"); h[n] = line_kv(fld) "\t" line_kv("row")
+      for (i = n; i > 1 && k[i - 1] > k[i]; i--) { t = k[i]; k[i] = k[i - 1]; k[i - 1] = t; t = h[i]; h[i] = h[i - 1]; h[i - 1] = t } }
     END { for (i = n; i >= 1; i--) print h[i] }' 2>/dev/null)
 BFB_EVENTS
   return 1

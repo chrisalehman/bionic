@@ -139,8 +139,8 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
 line_unjudged() {  # <plan> <tree> [<accepted>] -> unjudged, unbypassed commits in <accepted>..HEAD
   local plan="${1:-}" acc="${3:-}" rec out c
   rec="$(line_record "$plan")" || return 0
-  out="$(line_lines "$rec" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    line_ev() != "hand" { next }
+  out="$(line_answers "$rec" '
+    $1 != "act" || line_kv("ev") != "hand" { next }
     line_kv("what") == "commit-unjudged" && (c = line_kv("commit")) != "" { if (!(c in s)) o[++n] = c; s[c] = 1 }
     line_kv("what") == "bypass" { a = line_kv("act"); for (i = 1; i <= n; i++) if (index(a, o[i])) s[o[i]] = 0 }
     END { for (i = 1; i <= n; i++) if (s[o[i]]) print o[i] }' 2>/dev/null)"
@@ -375,7 +375,7 @@ _line_count_git() {  # <plan> <record> <root> <accepted head>
   local plan="$1" rec="$2" root="$3" head="$4" named last row com rec_row cell tree tip
   [ -n "$head" ] && line_held "$rec" || return 0
   # A numbers commit is a head the line published.
-  named="$(line_lines "$rec" | awk -F'|' "$_LINE_FIELDS_AWK"'line_ev() == "published" { c = line_kv("commit"); if (c != "") print c
+  named="$(line_answers "$rec" '$1 == "landed" { c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
@@ -396,7 +396,7 @@ EOF
     [ -d "$tree" ] || continue
     tip="$(git -C "$tree" rev-parse --verify -q HEAD 2>/dev/null)" || continue
     [ "$tip" != "$(_line_cut_at "$root" "$(units_field "$rec_row" base)" "$tree" "$head")" ] || continue
-    line_lines "$rec" | awk -F'|' -v r="$row" "$_LINE_FIELDS_AWK"'line_ev() == "published" && line_kv("row") == r { f = 1 } END { exit !f }' 2>/dev/null && continue
+    [ -z "$(line_answers "$rec" -v r="$row" '$1 == "landed" && line_kv("row") == r { print; exit }' 2>/dev/null)" ] || continue
     git -C "$root" merge-base --is-ancestor "$tip" "$head" 2>/dev/null || continue
     [ -n "$last" ] && git -C "$root" merge-base --is-ancestor "$tip" "$last" 2>/dev/null && continue
     line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
@@ -486,9 +486,10 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  line_lines "$2" | awk -F'|' -v r="$3" -v k="$4" "$_LINE_FIELDS_AWK"'
+  line_answers "$2" -v r="$3" -v k="$4" '
     function d(x) { return x == "" ? "-" : x }
-    line_ev() == "verdict" && line_kv("row") == r && line_kv("commit") == k { s = line_kv("suite"); if (!(s in v)) o[++n] = s
+    $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k { s = line_kv("suite"); if (!(s in v)) o[++n] = s
+      if (s in b && line_kv("o") + 0 <= b[s]) next; b[s] = line_kv("o") + 0
       v[s] = line_kv("result") "\t" d(line_kv("log")) "\t" d(line_kv("admitted")) "\t" d(line_kv("promised")) "\t" d(line_kv("actual")) }
     END { for (i = 1; i <= n; i++) if (v[o[i]] ~ /^(green|absent)\t/) print o[i] "\t" v[o[i]] }' 2>/dev/null \
   | while IFS=$'\t' read -r s v l a p t; do
@@ -814,13 +815,9 @@ line_born_failing() {  # <plan> <root> <tree abs> -> 0 when the tree's row is bo
   judged="$(_line_judged "$1")" || return 1
   [ -n "$(_line_failing "$judged" "$recs")" ]
 }
-# The records a landed row answers, once each: its born marker's, and those of each finding its landing settled (a
-# move to fixed, or an older run's `ev=settled` line).
+# The records a landed row answers, once each: its born marker's, and those of each finding its landing moved to fixed.
 _line_answered_records() {  # <plan> <row>
-  local rec
   { _line_born_records "$1" "$2"
-    rec="$(line_record "$1")" && line_held "$rec" && line_lines "$rec" | awk -F'|' -v r="$2" "$_LINE_FIELDS_AWK"'
-      line_ev() == "settled" && line_kv("row") == r { n = split(line_kv("findings"), a, ","); for (i = 1; i <= n; i++) { sub(/#[0-9]+$/, "", a[i]); print a[i] } }'
     _line_landing_moves "$1" | awk -F'\t' -v r="$2" '$2 == r { sub(/#[0-9]+$/, "", $1); print $1 }'
   } | awk 'NF && !s[$0]++'
 }
@@ -970,14 +967,10 @@ line_settled() {
   _line_carried_close "$plan" "$root" "$row"
   return 0
 }
-# line_settled_by <plan> <findings|cells> <id> -> `<row> <commit>` of the newest landing that settled <id>; 1 none.
-# `finding-move` refuses such a finding. A cell is read only from older runs' `ev=settled` lines.
+# line_settled_by <plan> <findings|cells> <id> -> `<row> <commit>` of the newest landing that moved <id> to fixed; 1
+# none, and for a cell. `finding-move` refuses such a finding.
 line_settled_by() {
-  local rec
-  { rec="$(line_record "$1")" && line_lines "$rec" | awk -F'|' -v k="$2" -v id="$3" "$_LINE_FIELDS_AWK"'
-      line_ev() == "settled" { n = split(line_kv(k), a, ","); for (i = 1; i <= n; i++) if (a[i] == id) print line_kv("row") " " line_kv("commit") }'
-    [ "$2" != findings ] || _line_landing_moves "$1" | awk -F'\t' -v id="$3" '$1 == id { print $2 " " $3 }'
-  } | awk 'END { if (NR == 0) exit 1; print }'
+  [ "$2" = findings ] && _line_landing_moves "$1" | awk -F'\t' -v id="$3" '$1 == id { l = $2 " " $3 } END { if (l == "") exit 1; print l }'
 }
 
 # The numbers commit on the candidate, the tip, checked over <base>..<tip>; _LINE_JUDGED=<base>:<candidate>:<tip>.
@@ -2199,9 +2192,9 @@ _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [resu
   local t
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
   t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
-  line_lines "$1" | awk -F'|' -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
-    line_ev() == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s {
-      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green())
+  line_answers "$1" -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
+    $1 == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s && line_kv("o") + 0 > b {
+      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green()); b = line_kv("o") + 0
         o = line_kv("commit") (f == "" ? "" : "\t" v "\t" line_kv("log") "\t" line_kv("admitted")) } }
     END { if (!ok) exit 1; print o }' 2>/dev/null
 }
@@ -2242,8 +2235,8 @@ EOT
   if [ "$(_line_new_fails "$6" "$hl")" -eq 0 ]; then
     LINE_RED=standing
     cause="$(_line_cause "$plan" "$rec" "$head" "${8:-}" "$s")"; against="${cause#* }"; cause="${cause%% *}"
-    line_lines "$rec" | awk -F'|' -v h="$head" -v s="$s" -v c="$cause" "$_LINE_FIELDS_AWK"'
-      line_ev() == "standing" && line_kv("head") == h && line_kv("suite") == s && line_kv("cause") == c { f = 1 } END { exit !f }' 2>/dev/null \
+    [ -n "$(line_answers "$rec" -v h="$head" -v s="$s" -v c="$cause" '
+      $1 == "standing" && line_kv("head") == h && line_kv("suite") == s && line_kv("cause") == c { print; exit }' 2>/dev/null)" ] \
       || line_event "$plan" standing "head=${head}" "suite=${s}" "lines=$(_line_fails "$hl" | awk 'END { print NR }')" "log=${hl}" \
            "cause=${cause}" "against=${against}" >/dev/null
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
@@ -2346,9 +2339,9 @@ _line_cause() {  # <plan> <rec> <head> <candidate | empty> <suite>
 # hooks/poker/line.sh asks for lib/proof.sh by this name.
 _line_load_proof() { bionic_need proof.sh _proof_records; }
 _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its latest such verdict
-  line_lines "$1" | awk -F'|' -v c="$2" -v s="$3" "$_LINE_FIELDS_AWK"'
-    line_ev() == "verdict" && line_kv("commit") == c && line_kv("suite") == s {
-      r = line_kv("result"); if (r == "green" || r == "red") v = r "\t" line_kv("log") }
+  line_answers "$1" -v c="$2" -v s="$3" '
+    $1 == "verdict" && line_kv("commit") == c && line_kv("suite") == s && line_kv("o") + 0 > b {
+      r = line_kv("result"); if (r == "green" || r == "red") { v = r "\t" line_kv("log"); b = line_kv("o") + 0 } }
     END { if (v != "") print v }' 2>/dev/null
 }
 _line_fails() {  # <log> -> its `FAIL: <label>` lines, indent, carriage return and trailing blanks dropped
@@ -2365,7 +2358,7 @@ _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is ow
   line_answers "$1" -v r="$2" -v c="$3" '
     line_kv("row") != r || $1 != "row" && line_kv("commit") != c { next }
     $1 == "row" && line_kv("open") != "" { d = line_kv("debt") }
-    $1 == "verdict" && (s = line_kv("suite")) && line_kv("at") >= t[s] { t[s] = line_kv("at"); v[s] = line_kv("result") }
+    $1 == "verdict" && (s = line_kv("suite")) && line_kv("o") + 0 > t[s] { t[s] = line_kv("o") + 0; v[s] = line_kv("result") }
     $1 == "seen" { w[line_kv("suite")] = line_kv("result") }
     END { for (s in w) v[s] = w[s]
           if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
