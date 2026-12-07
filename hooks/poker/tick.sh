@@ -1506,7 +1506,7 @@ EOF
     # MET and on a fresh panel, or queued on the line with its turn ended: named, the order written (`stop-orders.sh
     # order <name> --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
     TICK_ACKED_NOW="|"
-    # A hold answers a stand-down while its recorded fingerprint is the one computed now.
+    # A hold answers a stand-down while its recorded fingerprint is computed again.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
       local held rest
       held="$(line_field "$1" held)"
@@ -1658,7 +1658,7 @@ EOF
       done
     fi
 
-    # The fill's occupancy: unacked names less this tick's acks and queued orders, writers only (`budget_open_writers`).
+    # The fill's occupancy: unacked names less this tick's acks and queued orders, writers by `budget_open_writers`.
     TICK_OCC_NAMES=""
     while IFS= read -r OCC_NAME; do
       [ -n "$OCC_NAME" ] || continue
