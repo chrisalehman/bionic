@@ -131,7 +131,7 @@ ll_block_body() {
 ll_drain_log() { carry_log "$(ll_log "$1")"; }
 ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }
 ll_answer() {
-  local rc d="$(ll_drainer "$1")"
+  local rc d="$(ll_drainer "$1" "$2")"
   [ -z "$d" ] || printf '%s\n' "$(own_pid "$d")" >> "$WORLD_ROOT/pids"
   carry_answer "$(ll_drain_log "$1")" "$2" "$3" "$LL_READY" "$LL_READY_RC"; rc=$?
   LL_OUT="$CARRY_OUT"; LL_RC="$CARRY_RC"; return "$rc"
@@ -152,7 +152,7 @@ ll_verb_bg() {
 LL_RD="$WORLD_ROOT/ready-driver.sh"
 cat > "$LL_RD" <<'RD'
 #!/bin/bash
-# <lib dir> [drain <plan>]: `ready` as spawn-worktree.sh calls it, or the drainer it starts, in a process of its own;
+# <lib dir> [check <plan> <row>]: `ready` as spawn-worktree.sh calls it, or the check it starts, in a process of its own;
 # LL_MUTANT is a sed over the function LL_MUTANT_FN, in both. A function line.sh loads on first use (anchors.sh's
 # reads_hashes) is loaded first, so the mutant replaces it and line.sh finds it declared.
 . "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
@@ -160,8 +160,8 @@ if [ -n "${LL_MUTANT:-}" ]; then
   declare -F "$LL_MUTANT_FN" >/dev/null 2>&1 || . "$1/anchors.sh" || exit 99
   eval "$(declare -f "$LL_MUTANT_FN" | sed "$LL_MUTANT")"
 fi
-me="bash $(printf '%q' "$0") $(printf '%q' "$1") drain"
-if [ "${2:-}" = drain ]; then line_drain "$3" "$me $(printf '%q' "$3")"; exit $?; fi
+me="bash $(printf '%q' "$0") $(printf '%q' "$1") check"
+if [ "${2:-}" = check ]; then line_check "$3" "$4" "$me $(printf '%q' "$3") $(printf '%q' "$4")"; exit $?; fi
 tree="$(git rev-parse --show-toplevel)"
 line_ready "$tree" "$(worktree_root "$tree")" "$(session_id)" "" "$me"
 RD
@@ -171,8 +171,8 @@ ll_drive() {
   ( LL_READY="$( cd "$1/.worktrees/$2" && bash "$LL_RD" "${LL_LIB:-$REPO/payload/scripts/lib}" 2>&1 )"; LL_READY_RC=$?
     ll_answer "$1" "$2" "$from"; printf '%s\n' "$LL_OUT" > "$3"; echo "$LL_RC" > "$3.rc" ) &
 }
-ll_drainer() { cat "$1/.bionic/docs/record/wave-x/line/drain.log.pid" 2>/dev/null; }
-ll_kill_drain() { local p; p="$(ll_drainer "$1")"; [ -z "$p" ] || { _line_kill_tree "$p" 2>/dev/null; kill "$p" 2>/dev/null; }; }
+ll_drainer() { cat "$1/.bionic/docs/record/wave-x/line/"${2:-*}.check.log.pid 2>/dev/null; }
+ll_kill_drain() { local p; for p in $(ll_drainer "$1"); do _line_kill_tree "$p" 2>/dev/null; kill "$p" 2>/dev/null; done; }
 ll_lines() { if [ -f "$1" ]; then awk 'END { print NR }' "$1"; else echo 0; fi; }
 ll_wait_lines() {
   local i=0
@@ -183,18 +183,10 @@ ll_field() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p" | head -1; }
 
 ll_nth_cand() { ll_field "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r' | sed -n "${3:-1}p")" commit; }
 ll_has_cand() { [ "$(ll_ev "$1" candidate | awk -F'|' -v r="row=$2" '$3 == r { n++ } END { print n + 0 }')" -ge "${3:-1}" ]; }
-ll_has_ready() { ll_ev "$1" ready | grep -qF "|row=$2|"; }
-ll_wait_ready() { wait_ticks 300 0.1 ll_has_ready "$@"; }
 ll_lease() { printf '%s/leases/%s.lease' "$BIONIC_GATE_DIR" "$(printf '%s' "$1" | tr / %)"; }
 ll_lease_field() { sed -n "s/^$2=//p" "$(ll_lease "$1")" 2>/dev/null | tail -n 1; }
 ll_lease_carried() { local c; c="$(ll_lease_field "$1" carrier)"; [ -n "$c" ] && [ "$c" != - ]; }
 ll_lease_has() { if [ -e "$(ll_lease "$1")" ]; then echo yes; else echo no; fi; }
-ll_open_landing() {
-  local f
-  for f in "$BIONIC_GATE_DIR"/requests/*; do
-    grep -q '^admitted=' "$f" && ! grep -q '^ended=' "$f" && grep -q '^kind=landing$' "$f" && sed -n 's/^landing=//p' "$f"
-  done | head -1
-}
 
 # promised= is the seconds the gate promised the run at its admission, actual= the gate's own measure, ended less admitted.
 ll_req_last() {

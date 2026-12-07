@@ -66,7 +66,7 @@ fi
 . "$BIONIC_LIB/fill.sh"
 # Sourced softly: a hook copy whose library lacks gate.sh says the gate is unreadable rather than failing to load.
 bionic_need gate.sh gate_room
-# `observe_class`, the one too-quiet predicate (a row against its own cadence), and `parse_seconds`.
+# `parse_seconds`.
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/observe.sh"
 # A row's field: `line_field` in the shell, `line_kv_of` in awk.
@@ -1643,7 +1643,7 @@ SITREP_MARK_NONE='❔'
 # the tick
 SCHED_HOLDS=""
 TICK_CARRIERS=""; TICK_CARRIERS_READ=no
-TICK_QUIET_MTIME=""; TICK_QUIET_CHANNEL=""; TICK_QUIET_AGE=""; TICK_QUIET_CAD=""
+TICK_ENDED=""; TICK_ENDED_READ=no
 # the plan verbs
 POKER_BRIEF_WORDS=""
 BFB_OF=""; BFB_OWED=""; BFB_BRANCH=""; BFB_POINT=""; BFB_ROWS=""

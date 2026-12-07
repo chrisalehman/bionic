@@ -1959,8 +1959,9 @@ RR_ROWS_EOF
       line="${line#poker: }"
       fid="$(printf '%s' "$line" | awk '{ print $2 }')"; sev="$(printf '%s' "$line" | awk '{ print $3 }')"
       state="$(rr_field "$line" state)"; rows="$(rr_field "$line" row)"; ev="$(rr_field "$line" record)"
-      stated="$(rr_field "$line" stated)"; ttl="$(rr_field "$line" title)"
-      sent="${stated:-$ttl}"; [ "$sent" != - ] || sent="$ttl"; sent="${sent%.}"
+      stated="$(rr_field "$line" stated)"; [ "$stated" != - ] || stated=""
+      sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"
+      [ -n "$sent" ] || sent="finding ${fid##*#} of $(rr_field "$line" record) states no sentence"
       IFS='	' read -r _ to h <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
       case "${to:-}" in
         deferred) state=deferred; rows="" ;;

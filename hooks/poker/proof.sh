@@ -987,11 +987,16 @@ PF_PAIRS_LIST
       die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged."
       exit 1
     fi
-    # A rated reading's table deferrals are one deferral event each, after the proof (`proof_finding_deferrals`).
+    # A rated reading's table deferrals are one event each, after the proof (`proof_finding_deferrals`).
     # No `check:`: a reader's rating is final.
     PF_FINDS=""; PF_PLANL=""
     if [ "$PF_SEV" = 1 ]; then
       PF_FINDS="$(proof_findings "$PF_REAL")"; PF_PLANL="$(proof_finding_lines "$PF_REL" "$PF_FINDS")"
+      PF_NOSAID="$(printf '%s\n' "$PF_FINDS" | awk -F'\t' '($5 == "fix" || $5 == "defer") && $8 == "" { print $1; exit }')"
+      if [ -n "$PF_NOSAID" ]; then
+        die "REFUSED — finding $PF_NOSAID of $(clean "$PF_REL") carries no sentence: line, and the person reads one for each finding to fix or defer; write sentence: $PF_NOSAID <what goes wrong for them, with no file or line> under it, then run again: the same proof-add. The plan is unchanged."
+        exit 1
+      fi
     fi
     # A review proof returns to pending the active review row reading `live:head` whose Files hold this evidence, that
     # row alone. With --question the read row is found by the question it read; a bare row by its Files, in both
@@ -1212,7 +1217,7 @@ PF_PAIRS_LIST
       die "REFUSED — the review $(clean "$FM_REC") holds no finding $FM_N (read as $(clean "$FM_DOCS/$FM_REC")); the plan is unchanged."
       exit 1
     fi
-    IFS='	' read -r _ FM_S FM_R _ _ _ FM_TITLE <<FM_FINDING
+    IFS='	' read -r _ FM_S FM_R _ _ _ FM_TITLE _ <<FM_FINDING
 $FM_F
 FM_FINDING
     FM_RATED="$(proof_finding_rating "$PV_PLAN" "$FM_ID" "$FM_S" "$FM_R")" \
@@ -1305,7 +1310,7 @@ FM_FINDING
   # names, its last such proof giving its question and head):
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
-  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] title="<title>"
+  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state as the judge reads it: fixed when a row born of it landed green at or after the reading's head, or the row a
   # move to fixed names landed green (`proof_fixed`); else by the moves' priority: fix open, defer deferred, note
@@ -1342,11 +1347,11 @@ FM_FINDING
       fi
       _proof_fixed_var "$DSP_FIXED" "$DSP_EV" "$DSP_H" "$PV_REPO"
       DSP_DEBT=0
-      while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T; do
+      while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID; do
         [ -n "$DSP_N" ] || continue
         [ "$DSP_N" != debt ] || { DSP_DEBT=1; continue; }
         DSP_FID="$DSP_EV#$DSP_N"
-        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the one pass above.
+        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the pass above.
         DSP_MOVED=""; DSP_MV=""; DSP_DEF=0; DSP_ST=""; DSP_ROWS=""
         case $'\n'"$DSP_FMOVES" in
           *$'\n'"$DSP_FID"$'\t'*)
@@ -1379,7 +1384,7 @@ FM_FINDING
               defer)
                 DSP_STATE=deferred
                 # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
-                # is the person's own ruling, and owes nothing more.
+                # is the person's ruling, owing nothing.
                 [ -n "$DSP_MOVED" ] \
                   || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                        "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
@@ -1391,7 +1396,8 @@ FM_FINDING
         if [ "$DSP_STATE" = deferred ]; then
           if [ -n "$DSP_STATED" ]; then DSP_LINE="$DSP_LINE stated=\"$DSP_STATED\""; else DSP_LINE="$DSP_LINE stated=-"; fi
         fi
-        say "$DSP_LINE title=\"$DSP_T\""
+        DSP_SAID=${DSP_SAID//\"/\'}
+        say "$DSP_LINE sentence=\"$DSP_SAID\" title=\"$DSP_T\""
       done <<DSP_FINDINGS
 $DSP_GOT
 DSP_FINDINGS

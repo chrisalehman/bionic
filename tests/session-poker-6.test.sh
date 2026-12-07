@@ -33,7 +33,8 @@ SEV_C1="$(s57_commit "$SEV_WT" lib/a.sh C1)"
 SEV_DIR="$RSEV/.bionic/docs/record/wave-01-fixture"
 SEV_RECS="r-ok r-nosev r-noreach r-s5 r-maybe r-count r-none r-twice r-where r-pri-bad r-pri-ok
 t-S1-on t-S1-off t-S2-on t-S2-off t-S3-on t-S3-off t-S4-on t-S4-off
-d-fix-flag d-defer-fail d-none-flag d-none-pass sh-dash sh-noshown sh-unsure sh-defer-unsure f-said c-fix c-later"
+d-fix-flag d-defer-fail d-none-flag d-none-pass sh-dash sh-noshown sh-unsure sh-defer-unsure f-said c-fix c-later
+r-said-none r-said-twice s-nosaid s-nofix s-said"
 sev_files() { local o="" n; for n in $1; do o="${o:+$o,}.bionic/docs/record/wave-01-fixture/$n.md"; done; printf '%s' "$o"; }
 SEV_RS="$(roster_of "$RSEV")"; new_roster "$RSEV"
 roster_row_fixture session="$SID" name=implementor agent_id=a-implementor subagent_type=implementor >> "$SEV_RS"
@@ -108,12 +109,16 @@ sev_rec r-count flag "findings: 2" "finding: 1 S3 off lib/a.sh:3 one of two"
 sev_rec r-none fail
 sev_rec r-twice flag "findings: 2" "finding: 1 S3 off lib/a.sh:3 one" "finding: 1 S4 off - again"
 sev_rec r-where flag "findings: 1" "finding: 1 S3 off lib/a.sh a path with no line"
+sev_rec r-said-none flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 one" "sentence: 2 a sentence for no finding"
+sev_rec r-said-twice flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 one" "sentence: 1 the first way to say it" "sentence: 1 the second"
 # Each case is <file>@<what it lacks>@<what the refusal says>.
 for c in "r-nosev@no severity@rates finding 1 'off'" "r-noreach@no reach@the reach 'lib/a.sh:3'" \
          "r-s5@a severity outside S1 to S4@rates finding 1 'S5'" "r-maybe@a reach outside on and off@the reach 'maybe'" \
          "r-count@a count that differs from its lines@says findings: 2 but holds 1 finding: lines" \
          "r-none@no findings: line at all@carries no findings: <n> line" "r-twice@a finding numbered twice@gives finding 1 twice" \
-         "r-where@a location that is neither path:line nor -@names 'lib/a.sh' where finding 1 takes"; do
+         "r-where@a location that is neither path:line nor -@names 'lib/a.sh' where finding 1 takes" \
+         "r-said-none@a sentence: line naming no finding@has a sentence: line for finding 2, which it does not hold" \
+         "r-said-twice@two sentence: lines for one finding@gives finding 1 two sentence: lines"; do
   f="${c%%@*}"; rest="${c#*@}"; why="${rest%%@*}"; want="${rest#*@}"
   s42_snap "$RSEV" "$PSEV"; sev_add "$f"
   s42_unchanged "SEV-rate §FACT-rate AC-8.1 a pushed reader's record with $why ($f)" 1 "$PSEV"
@@ -125,7 +130,8 @@ for c in $SEV_CELLS; do
 $c
 EOF
   case "$p" in
-    fix)   sev_rec "t-$s-$r" fail "findings: 1" "finding: 1 $s $r lib/a.sh:7 the $s $r cell" "shown: 1 bash lib/a.sh --cell" ; want=fail ;;
+    fix)   sev_rec "t-$s-$r" fail "findings: 1" "finding: 1 $s $r lib/a.sh:7 the $s $r cell" "shown: 1 bash lib/a.sh --cell" "sentence: 1 the $s $r cell fails you" ; want=fail ;;
+    defer) sev_rec "t-$s-$r" flag "findings: 1" "finding: 1 $s $r - the $s $r cell" "sentence: 1 the $s $r cell fails you" ; want=flag ;;
     *)     sev_rec "t-$s-$r" flag "findings: 1" "finding: 1 $s $r - the $s $r cell" ; want=flag ;;
   esac
   sev_add "t-$s-$r"
@@ -138,15 +144,32 @@ EOF
     *)     expect_eq "SEV-table …$s $r ($p): no deferral (beside the S2 off and S3 on rows that append one)" "" "$sevd" ;;
   esac
 done
-sev_rec r-pri-bad flag "findings: 1" "finding: 1 S2 off - written as fix" "priority: 1 fix"
+sev_rec r-pri-bad flag "findings: 1" "finding: 1 S2 off - written as fix" "priority: 1 fix" "sentence: 1 a side path fails"
 s42_snap "$RSEV" "$PSEV"; sev_add r-pri-bad
 s42_unchanged "SEV-table3 §FACT-table AC-8.3 a record that writes a priority the table does not give (S2 off as fix)" 1 "$PSEV"
-sev_rec r-pri-ok flag "findings: 1" "finding: 1 S2 off - written as the table writes it" "priority: 1 defer"
+sev_rec r-pri-ok flag "findings: 1" "finding: 1 S2 off - written as the table writes it" "priority: 1 defer" "sentence: 1 a side path fails"
 sev_add r-pri-ok
 expect_eq "SEV-table4 …and one that writes the table's own priority registers (exit 0)" "0" "$RC"
 
-sev_rec d-fix-flag flag "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose"
-sev_rec d-defer-fail fail "findings: 1" "finding: 1 S2 off - a side path broken"
+# fails-when: registration takes a finding to fix or defer with no sentence for the person, or asks one of a note.
+sev_rec s-nosaid flag "findings: 2" "finding: 1 S3 on - a side path breaks" "finding: 2 S4 off - a typo"
+sev_rec s-nofix fail "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose"
+for f in s-nosaid s-nofix; do
+  cp "$(plan_fixture_log "$PSEV")" "$TMPROOT/sev-said-log"; s42_snap "$RSEV" "$PSEV"; sev_add "$f"
+  s42_unchanged "SEV-sentence a finding the table sends to fix or defer with no sentence: line ($f)" 1 "$PSEV"
+  expect_true "SEV-sentence …$f leaves the run's log as it was" cmp -s "$TMPROOT/sev-said-log" "$(plan_fixture_log "$PSEV")"
+  expect_contains "SEV-sentence …$f names the finding and the line it lacks" "finding 1 of record/wave-01-fixture/$f.md carries no sentence: line" "$OUT"
+  [ "$f" != s-nosaid ] || SEV_NOSAID_OUT="$OUT"
+done
+expect_absent "SEV-sentence2 …and never names the note beside the deferral" "finding 2 of" "$SEV_NOSAID_OUT"
+sev_rec s-said flag "findings: 2" "finding: 1 S3 on - a side path breaks" "finding: 2 S4 off - a typo" "sentence: 1 A side path stops working for you."
+sev_add s-said
+expect_eq "SEV-sentence3 the same record with its deferral's sentence registers (exit 0), the note beside it carrying none" "0" "$RC"
+expect_eq "SEV-sentence4 proof_findings gives each sentence as the eighth field, none for the note" "1	A side path stops working for you.|2	" \
+  "$(bash -c '. "$1"; proof_findings "$2"' _ "$SEV_LIB" "$SEV_DIR/s-said.md" | awk -F'\t' '{ print $1 "\t" $8 }' | paste -sd'|' -)"
+
+sev_rec d-fix-flag flag "findings: 1" "finding: 1 S1 on lib/a.sh:2 data lost" "shown: 1 bash lib/a.sh --lose" "sentence: 1 your data is lost"
+sev_rec d-defer-fail fail "findings: 1" "finding: 1 S2 off - a side path broken" "sentence: 1 a side path fails"
 sev_rec d-none-flag flag "findings: 0"
 for c in "d-fix-flag@a finding to fix beside result: flag@its findings give fail" \
          "d-defer-fail@no finding to fix beside result: fail@its findings give flag" \
@@ -186,27 +209,27 @@ sev_st() {
     for l in "$@"; do printf '%s\n' "$l"; done; } > "$f"
 }
 sev_stread() { bash -c '. "$1"; proof_reading "$2" structure "$3" 1; echo " rc=$?"' _ "$SEV_LIB" "$SEV_DIR/$1.md" "$SEV_CK" 2>/dev/null; }
-sev_st st-agree fail FAIL "findings: 1" "finding: 1 S2 on lib/a.sh:5 the core path is wrong" "shown: 1 bash lib/a.sh"
+sev_st st-agree fail FAIL "findings: 1" "finding: 1 S2 on lib/a.sh:5 the core path is wrong" "shown: 1 bash lib/a.sh" "sentence: 1 the main path gives a wrong answer"
 expect_regex "SEV-st1 a FAIL check beside a finding to fix agrees: the reading reads as fail" "^fail piece [0-9a-f]+ rc=0$" "$(sev_stread st-agree)"
-sev_st st-failcheck fail FAIL "findings: 1" "finding: 1 S3 on - only a side path"
+sev_st st-failcheck fail FAIL "findings: 1" "finding: 1 S3 on - only a side path" "sentence: 1 a side path fails"
 SEV_OUT="$(sev_stread st-failcheck)"
 expect_eq "SEV-st2b …in one line" "1" "$(printf '%s\n' "$SEV_OUT" | wc -l | tr -d ' ')"
-sev_st st-fixflag fail FLAG "findings: 1" "finding: 1 S1 off lib/a.sh:6 data lost" "shown: 1 bash lib/a.sh --lose"
-sev_st st-flagagree flag FLAG "findings: 1" "finding: 1 S3 on - only a side path"
+sev_st st-fixflag fail FLAG "findings: 1" "finding: 1 S1 off lib/a.sh:6 data lost" "shown: 1 bash lib/a.sh --lose" "sentence: 1 your data is lost"
+sev_st st-flagagree flag FLAG "findings: 1" "finding: 1 S3 on - only a side path" "sentence: 1 a side path fails"
 expect_regex "SEV-st4 control: a FLAG check beside a deferral reads as flag" "^flag piece [0-9a-f]+ rc=0$" "$(sev_stread st-flagagree)"
 
-sev_rec sh-dash fail "findings: 1" "finding: 1 S2 on - no place named" "shown: 1 bash lib/a.sh"
-sev_rec sh-noshown fail "findings: 1" "finding: 1 S2 on lib/a.sh:4 no command"
+sev_rec sh-dash fail "findings: 1" "finding: 1 S2 on - no place named" "shown: 1 bash lib/a.sh" "sentence: 1 the main path fails"
+sev_rec sh-noshown fail "findings: 1" "finding: 1 S2 on lib/a.sh:4 no command" "sentence: 1 the main path fails"
 for f in sh-dash sh-noshown; do
   s42_snap "$RSEV" "$PSEV"; sev_add "$f"
   s42_unchanged "SEV-shown §FACT-shown AC-8.6 a finding to fix with no file, line and command ($f)" 1 "$PSEV"
 done
-sev_rec sh-unsure fail "findings: 1" "finding: 1 S1 off - cannot run it here" "unsure: 1 the race needs two machines"
+sev_rec sh-unsure fail "findings: 1" "finding: 1 S1 off - cannot run it here" "unsure: 1 the race needs two machines" "sentence: 1 two runs at once lose data"
 s42_snap "$RSEV" "$PSEV"; sev_add sh-unsure
 s42_unchanged "SEV-shown2 §FINAL-RATING a finding to fix carrying only an unsure: line (sh-unsure)" 1 "$PSEV"
 expect_contains "SEV-shown3 …is refused as a fix shown nowhere, naming the line to write" "write its <path>:<line> and shown: 1 <command>" "$OUT"
 expect_absent "SEV-shown3b …and the refusal offers no unsure: line" "unsure:" "$OUT"
-sev_rec sh-defer-unsure flag "findings: 2" 'finding: 1 S3 on - a "quoted" word wrong' "unsure: 1 which platforms" "finding: 2 S4 on - a typo"
+sev_rec sh-defer-unsure flag "findings: 2" 'finding: 1 S3 on - a "quoted" word wrong' "unsure: 1 which platforms" "sentence: 1 a word you read is wrong" "finding: 2 S4 on - a typo"
 sev_add sh-defer-unsure
 SEV_DEFER_OUT="$OUT"; SEV_DEFER_RC="$RC"
 expect_eq "SEV-shown4 a finding the table defers, beside an unsure: line, appends its deferral alone; a note appends none" \
@@ -224,7 +247,7 @@ expect_eq "SEV-said §FACT a review deferring a finding with no sentence registe
 expect_eq "SEV-said2 …the finding the table notes is not named" "1|0" \
   "$(sev_said "$SEV_DEFER_OUT" record/wave-01-fixture/sh-defer-unsure.md#1)|$(printf '%s\n' "$SEV_DEFER_OUT" | /usr/bin/grep -c 'sh-defer-unsure.md#2 is deferred')"
 printf 'run/v1|ev=finding|ref=record/wave-01-fixture/f-said.md#1|stated=A limit already said.|by='"$GIT_AUTHOR_NAME"'|at=2026-10-04T00:20:00Z\n' >> "$(plan_fixture_log "$PSEV")"; seal_fixture "$PSEV" "$(plan_fixture_log "$PSEV")"
-sev_rec f-said flag "findings: 2" "finding: 1 S3 on - the first deferral" "finding: 2 S2 off - the second deferral"
+sev_rec f-said flag "findings: 2" "finding: 1 S3 on - the first deferral" "finding: 2 S2 off - the second deferral" "sentence: 1 the first limit" "sentence: 2 the second limit"
 sev_add f-said
 expect_eq "SEV-said3 …a deferral whose sentence the run already holds is not named, and its unstated sibling is" "0|0|1" \
   "$RC|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#1)|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#2)"
@@ -282,7 +305,7 @@ sp4_rule_rows() {
 }
 sev_put "$(bash -c '. "$1" && proof_line regression "$2" 2026-10-06T12:00:00Z record/wave-01-fixture/floor.log' _ "$SEV_LIB" "$SEV_C1")"
 sev_fact review evidence piece; sev_fact review structure piece; sev_fact review structure whole; sev_fact review adversarial whole
-sev_rec c-fix fail "findings: 2" "finding: 1 S2 on lib/a.sh:9 the core path gives a wrong answer" "shown: 1 bash lib/a.sh --core" \
+sev_rec c-fix fail "findings: 2" "finding: 1 S2 on lib/a.sh:9 the core path gives a wrong answer" "shown: 1 bash lib/a.sh --core" "sentence: 1 the main path gives a wrong answer" \
   "finding: 2 S4 off - a comment misstates it"
 sev_add c-fix
 expect_eq "SEV-cur0 a reading with a finding to fix registers, result=fail derived (exit 0)" "0|fail" \
@@ -329,7 +352,7 @@ poke "$RSEV" current 8
 expect_eq "AW-4 the waiver taken back out of the run's log, the refusal is a new need: the item opens again" "1|waive:adversarial" \
   "$RC|$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
 sev_cur 4
-sev_rec c-later flag "findings: 2" "finding: 1 S2 off - a side path still wrong" "finding: 2 S4 off - a comment misstates it"
+sev_rec c-later flag "findings: 2" "finding: 1 S2 off - a side path still wrong" "sentence: 1 a side path fails" "finding: 2 S4 off - a comment misstates it"
 sev_add c-later
 expect_eq "SEV-cur3 a later pass over the fix, holding only a deferral and a note, registers as flag (exit 0)" "0|flag" \
   "$RC|$(sev_last | sed -n 's/.* result=\([a-z]*\) .*/\1/p')"
