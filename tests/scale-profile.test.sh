@@ -7,6 +7,7 @@
 #   §TABLE  SKILL.md's scale table cell for cell against the library; no integrate cell, and
 #           no page of the method, names a merge as a route
 #   §KEEP-MOVING  the skill's page: stage, carry on, report it
+#   §ONE-TEST  the skill's page states the one test, and three pages cite it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
 # person's cap, a cell of the doctrine table differing from the library, or a merge named as a
