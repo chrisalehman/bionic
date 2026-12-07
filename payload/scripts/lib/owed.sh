@@ -8,9 +8,8 @@
 # The store is the run's log (`<docs>/record/<run>/run.log`): each act on an ask is one `ask` event appended through
 # lib/log.sh, so an ask closed in one session is closed for all. A session acting for no run keeps
 # `.bionic/tmp/owed-<sid>.state`, never read as its run's. One line a round (lib/reader.sh `reader_ask_rounds`), in
-# opening order; events after the first name `round=<n>`; fields `sent=`, `title=`, `prompt=`, `answer=`, `event=`,
-# and `reply=`, which closes the round. A key (`<kind>:<id>`, letters, digits and `:._-`) holds at most one open
-# round, its last; closed rounds stay, as the run's clock.
+# opening order; events after the first name `round=<n>`, and a `reply=` closes it. A key (`<kind>:<id>`, letters,
+# digits and `:._-`) holds at most one open round, its last; closed rounds stay, as the run's clock.
 #
 # The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
 # CLAUDE_CODE_SESSION_ID; the run OWED_PLAN's, else the session's bound plan. No session or root, or a linked store or
@@ -131,7 +130,7 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. A key a standing approval covers is approved, not put.
+# owed_open <key> <title> <reply> [<plan sum>] -> rc 0.
 # An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
 # new round, unsent.
 owed_open() {

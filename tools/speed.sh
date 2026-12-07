@@ -286,7 +286,7 @@ sp_traced() {
         sub(/.*\//, "", p); c[p]++; t++
       }
     }
-    # log_read is what the command read of the log; loaded adds the kept state, its answers read and the facts file it took in whole
+    # log_read is what the command read of the log; loaded adds the kept state and the facts file it took in whole
     END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read)$/) lb += kv[3] } }
       printf "starts=%d rc=%d log_read=%d loaded=%d\n", t, rc, lb, ld; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
