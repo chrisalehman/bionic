@@ -76,8 +76,8 @@ sp_build() {
   git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$(git -C "$SP_ROOT" rev-parse HEAD)" \
     || sp_die "no checkout of $SP_ROOT"
   p="$d/plain/proj"
-  FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" \
-    || sp_die "the fixture was not built"
+  FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" 2>&1 \
+    || sp_die "the fixture was not built: $(tail -1 "$d/plain/out/fixture.out")"
   cp -R "$d/plain" "$d/pr" && cp -R "$d/plain" "$d/ready" && cp -R "$d/plain" "$d/dispatch" || sp_die "the copies were not made"
   sp_bind "$d/plain"
   printf 'Summary\n- A timing copy of a generated run, written so that resume has a handoff to read.\nGoal\n- Time resume.\nState\n- Nothing here is real work.\nNext\n- Resume the copy.\n' \
