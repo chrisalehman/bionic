@@ -9,15 +9,18 @@ set -uo pipefail
 . "$(dirname "$0")/landing-line.prelude.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
 
-section "§PAIR: two publishes never interleave (AC-3.8)"
+section "§PAIR: two publishes never interleave (AC-3.8); a verdict stands by its files (AC-24.4, AC-24.2)"
+# fails-when: the publish reads only whether the merge conflicts (PA-m); the first-in-line call is kept (PA-NOTFIRST).
 ll_pair_world() {
   local r h k1 k2
   r="$(ll_world)" || return 1; h="$(ll_head "$r")"
   ll_ready "$r" T1 "$(ll_carrier)" >/dev/null; ll_ready "$r" T2 "$(ll_carrier)" >/dev/null
   k1="$(ll_cand "$r" T1 "$h")"; ll_green "$r" T1 "$k1"
-  k2="$(ll_cand "$r" T2 "$k1")"; ll_green "$r" T2 "$k2"
+  k2="$(ll_cand "$r" T2 "$h")"; ll_green "$r" T2 "$k2"
   printf '%s' "$r"
 }
+pa_parents() { git -C "$1" rev-parse "$2^1" "$2^2" 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }   # <root> <commit>
+pa_verdict() { ll_ev "$1" verdict | grep -F "|row=$2|commit=$3|" | tail -1; }   # <root> <row> <commit>
 # A publisher that notes every claim it makes on the publish lock: a second note means the first claim was refused and the
 # publisher is waiting its turn.
 LL_PUB_LOOK="$WORLD_ROOT/pub-look.sh"
@@ -33,7 +36,8 @@ PUB
 ll_pub_look_bg() {  # <root> <row> <out> <looks file>
   ( cd "$1" && bash "$LL_PUB_LOOK" "$LINE" "$(ll_plan "$1")" "$2" "$4" > "$3" 2>&1; echo $? > "$3.rc" ) &
 }
-RP="$(ll_pair_world)"; KP2="$(line_state "$(ll_plan "$RP")" | awk -F'\t' '$1 == "T2" { print $6 }')"
+RP="$(ll_pair_world)"; KP1="$(line_state "$(ll_plan "$RP")" | awk -F'\t' '$1 == "T1" { print $6 }')"
+TP2="$(git -C "$RP/.worktrees/T2" rev-parse HEAD)"
 PAUSE="$WORLD_ROOT/pause-p1"; mkdir -p "$PAUSE"
 export BIONIC_LINE_PAUSE_BEFORE_PUBLISH="$PAUSE"
 ll_pub_bg "$RP" T1 "$WORLD_ROOT/p1-T1.out" >/dev/null
@@ -44,31 +48,67 @@ expect_false "(p1) T2 does not reach the seam while T1 holds the lock" test -e "
 touch "$PAUSE/T1.go" "$PAUSE/T2.go"
 ll_wait_file "$WORLD_ROOT/p1-T1.out.rc" 300; ll_wait_file "$WORLD_ROOT/p1-T2.out.rc" 300
 expect_eq "(p1) both exit 0" "0 0" "$(cat "$WORLD_ROOT/p1-T1.out.rc") $(cat "$WORLD_ROOT/p1-T2.out.rc")"
-expect_eq "(p1) the branch is T2's candidate, which holds T1's" "$KP2" "$(ll_head "$RP")"
+expect_eq "(p1) the branch is T2 built again on T1's candidate" "$KP1 $TP2" "$(pa_parents "$RP" "$(ll_head "$RP")")"
 expect_eq "(p1) published in order: T1, then T2" "T1 T2" \
   "$(ll_ev "$RP" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
 unset BIONIC_LINE_PAUSE_BEFORE_PUBLISH
 
-RP2="$(ll_pair_world)"; HP2="$(ll_head "$RP2")"
-ll_pub "$RP2" T2
-expect_eq "(p2) T2 asking first is told to rebuild (rc 3)" "3" "$LL_RC"
-ll_pub "$RP2" T1; RCP21=$LL_RC
-ll_pub "$RP2" T2
-expect_eq "(p2) then T1 publishes, then T2" "0 0" "$RCP21 $LL_RC"
-expect_eq "(p2) published in order: T1, then T2" "T1 T2" \
-  "$(ll_ev "$RP2" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | tr '\n' ' ' | sed 's/ $//')"
+RA="$(ll_pair_world)"; KA2="$(ll_last_cand "$RA" T2)"; TA2="$(git -C "$RA/.worktrees/T2" rev-parse HEAD)"
+ll_pub "$RA" T1; RCA1=$LL_RC; KA1="$(ll_head "$RA")"
+ll_pub "$RA" T2; KA2N="$(ll_last_cand "$RA" T2)"
+expect_eq "(PA-APART) T2, sharing no file with T1, publishes at once after it, on T1's candidate" \
+  "0 0 $KA2N $KA1 $TA2" "$RCA1 $LL_RC $(ll_head "$RA") $(pa_parents "$RA" "$KA2N")"
+expect_eq "(PA-APART) …its green written again at the new candidate, carried from the first" "green $KA2" \
+  "$(ll_field "$(pa_verdict "$RA" T2 "$KA2N")" result) $(ll_field "$(pa_verdict "$RA" T2 "$KA2N")" carried)"
 
-RP3="$(ll_world)"; HP3="$(ll_head "$RP3")"
-ll_ready "$RP3" T1 "$(ll_carrier)" >/dev/null; ll_ready "$RP3" T2 "$(ll_carrier)" >/dev/null
-KP3="$(ll_cand "$RP3" T2 "$HP3")"; ll_green "$RP3" T2 "$KP3"
-ll_pub "$RP3" T2
-expect_eq "(p3) an entry behind a present one does not publish, even on the accepted head (rc 3)" "3" "$LL_RC"
-expect_eq "(p3) …and nothing is published" "$HP3" "$(ll_head "$RP3")"
-LL_MUTANT='/_line_first_in_line/d'
-export LL_MUTANT
-ll_pub "$RP3" T2
-expect_eq "(p3m) MUTANT first-in-line skipped: T2 publishes ahead of T1 (the row can fail)" "0:$KP3" "$LL_RC:$(ll_head "$RP3")"
-unset LL_MUTANT
+RN="$(ll_world)"; HN="$(ll_head "$RN")"
+ll_ready "$RN" T1 "$(ll_carrier)" >/dev/null; ll_ready "$RN" T2 "$(ll_carrier)" >/dev/null
+KN="$(ll_cand "$RN" T2 "$HN")"; ll_green "$RN" T2 "$KN"
+expect_eq "(PA-NOTFIRST-pre) T1 is open ahead of T2, with no candidate" "T1 -" \
+  "$(line_state "$(ll_plan "$RN")" | awk -F'\t' '$1 == "T1" { print $1, $6 }')"
+ll_pub "$RN" T2
+expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the open T1" \
+  "0 $KN" "$LL_RC $(ll_head "$RN")"
+
+# T1 and T2 change two ends of one file; T2's b.test.sh notes each commit it runs at.
+pa_shared_world() {  # <name> -> root
+  local r t
+  r="$(ll_world)" || return 1
+  printf 'first\nsecond\nthird\nfourth\nlast\n' > "$r/shared.txt"
+  git -C "$r" add shared.txt && git -C "$r" commit -qm "one file both rows change" || return 1
+  for t in T1 T2; do git -C "$r/.worktrees/$t" reset -q --hard wave/x || return 1; done
+  printf 'first, by T1\nsecond\nthird\nfourth\nlast\n' > "$r/.worktrees/T1/shared.txt"
+  printf 'first\nsecond\nthird\nfourth\nlast, by T2\n' > "$r/.worktrees/T2/shared.txt"
+  git -C "$r/.worktrees/T1" commit -qam "T1: the first line" && git -C "$r/.worktrees/T2" commit -qam "T2: the last line" || return 1
+  ll_commit_suite "$r" T2 b "$(ll_block_body "$1" b green)" || return 1
+  mkdir -p "$WORLD_ROOT/sig" && : > "$WORLD_ROOT/sig/$1.go"
+  ll_ready "$r" T1 - >/dev/null; ll_ready "$r" T2 - b.test.sh >/dev/null
+  printf '%s' "$r"
+}
+RS="$(pa_shared_world pa-shared)"; HS="$(ll_head "$RS")"; TS2="$(git -C "$RS/.worktrees/T2" rev-parse HEAD)"
+KS1="$(ll_cand "$RS" T1 "$HS")"; ll_green "$RS" T1 "$KS1"
+KS2="$(ll_cand "$RS" T2 "$HS")"; ll_green "$RS" T2 "$KS2" b.test.sh
+ll_pub "$RS" T1; RCS1=$LL_RC
+ll_pub "$RS" T2
+expect_eq "(PA-SHARED) T1 publishes; T2, changing the same file, is told to rebuild (rc 3) and the branch stays at T1's" \
+  "0 3 $KS1" "$RCS1 $LL_RC $(ll_head "$RS")"
+expect_contains "(PA-SHARED) …naming the file both change" "REBUILD T2 — shared.txt changed on the head since its check" "$LL_OUT"
+NS0="$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs")"
+LL_OUT="$( ll_carrier_env && cd "$RS" && bash "$SPAWN" check "$(ll_plan "$RS")" T2 2>&1 )"; LL_RC=$?
+KS2N="$(ll_last_cand "$RS" T2)"
+expect_eq "(PA-SHARED) its check builds T2 again on T1's candidate and publishes it" \
+  "0 $KS2N $KS1 $TS2" "$LL_RC $(ll_head "$RS") $(pa_parents "$RS" "$KS2N")"
+expect_eq "(PA-SHARED) …its suite ran again, at the new candidate" "$((NS0 + 1)) $KS2N" \
+  "$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs") $(tail -1 "$WORLD_ROOT/sig/pa-shared.runs" 2>/dev/null)"
+
+RSM="$(pa_shared_world pa-mutant)"; HSM="$(ll_head "$RSM")"
+KSM1="$(ll_cand "$RSM" T1 "$HSM")"; ll_green "$RSM" T1 "$KSM1"
+KSM2="$(ll_cand "$RSM" T2 "$HSM")"; ll_green "$RSM" T2 "$KSM2" b.test.sh
+ll_pub "$RSM" T1
+printf '%s\n' '. "$1" || exit 99' '_line_stands() { return 0; }' 'line_publish "$2" "$3"' > "$WORLD_ROOT/pub-apart.sh"
+LL_OUT="$( cd "$RSM" && bash "$WORLD_ROOT/pub-apart.sh" "$LINE" "$(ll_plan "$RSM")" T2 2>&1 )"; LL_RC=$?
+expect_eq "(PA-m) MUTANT the files never compared: T2 publishes on its first verdict, carried (the case can fail)" \
+  "0 green $KSM2" "$LL_RC $(ll_field "$(pa_verdict "$RSM" T2 "$(ll_head "$RSM")")" result) $(ll_field "$(pa_verdict "$RSM" T2 "$(ll_head "$RSM")")" carried)"
 
 ll_p4() {
   local r="$1" pause="$2"
@@ -116,6 +156,12 @@ expect_eq "(h1) published in order: T1 by the queue, then T2 by hand" "T1:queue 
   "$(ll_ev "$RH" published | sed 's/.*|row=\([^|]*\)|commit=[^|]*|kind=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//')"
 expect_true "(h1) the branch holds both rows' commits" git -C "$RH" merge-base --is-ancestor wt/T2 wave/x
 expect_true "(h1) …T1's too" git -C "$RH" merge-base --is-ancestor "$KH1" wave/x
+RH2="$(ll_world)"; HH2="$(ll_head "$RH2")"; TH2="$(git -C "$RH2/.worktrees/T2" rev-parse HEAD)"
+ll_ready "$RH2" T1 "$(ll_carrier)" >/dev/null; KH2="$(ll_cand "$RH2" T1 "$HH2")"; ll_green "$RH2" T1 "$KH2"
+LL_OUT="$( cd "$RH2" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_LINE_HAND_WAIT=5 bash "$SPAWN" land "$RH2/.worktrees/T2" \
+  --by-hand --reason 'ahead' 2>&1 )"; LL_RC=$?
+expect_eq "(PA-HAND) a hand landing publishes on the head while T1 stays open with its candidate" \
+  "0 $HH2 $TH2" "$LL_RC $(pa_parents "$RH2" "$(ll_head "$RH2")")"
 
 section "§BUSY: never a publish under a live run in the checkout that holds the branch (AC-3.6)"
 RB="$(ll_world)"; HB="$(ll_head "$RB")"

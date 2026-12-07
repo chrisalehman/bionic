@@ -477,12 +477,54 @@ _line_first_in_line() {  # <first present row> <row> <lock> -> 0, or 3
   [ "$1" = "$2" ] && return 0
   _line_lock_drop "$3"; printf 'REBUILD %s — %s is first in line\n' "$2" "${1:-no entry}"; return 3
 }
-# Each row's candidate is built on the one before it, the first's on the accepted head.
-_line_on_head() {  # <entries> <accepted head> <lock> <row>... -> 0, or 3
+_line_on_head() {  # <entries> <accepted head> <lock> <row>... -> 0 each on the row before, the first on the head; 3
   local r
   r="$(printf '%s\n' "$1" | awk -F'\t' -v b="$2" -v rows=" ${*:4} " 'index(rows, " " $1 " ") { if ($6 == "-" || $10 != b) { print $1; exit } b = $6 }')"
   [ -n "$r" ] || return 0
   _line_lock_drop "$3"; printf 'REBUILD %s — its candidate is not built on the accepted head or the row before it\n' "$r"; return 3
+}
+_line_stands() {  # <root> <cbase> <head> <candidate> -> 0 apart · 1 a path shared (LINE_SHARED) or <cbase> off <head>
+  local h c
+  LINE_SHARED=""
+  git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null && h="$(git -C "$1" diff --no-renames --name-only "$2" "$3")" \
+    && c="$(git -C "$1" diff --no-renames --name-only "$2" "$4")" || return 1
+  LINE_SHARED="$(awk 'NR == FNR { s[$0]; next } $0 != "" && ($0 in s) { print; exit }' <(printf '%s\n' "$h") <(printf '%s\n' "$c"))"
+  [ -z "$LINE_SHARED" ]
+}
+_line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_CAND · 3 · 2
+  local com cand out cbase br lt c rc why=""
+  IFS=$'\t' read -r _ _ com _ _ cand out _ _ cbase _ br _ <<< "$7"
+  LINE_CAND="$cand"
+  case "$cand" in ''|-) why="it has no candidate on the line" ;; *) [ "$cbase" != "$5" ] || return 0 ;; esac
+  case "$why:$out" in
+    :declared|:standing) why="its red is judged against the head it was built on" ;;
+    :*) _line_stands "$3" "$cbase" "$5" "$cand" || why="${LINE_SHARED:-its base} changed on the head since its check" ;;
+  esac
+  if [ -z "$why" ]; then
+    lt="$(landing_tree_take "$3")" || { _line_lock_drop "$4"; _wt_refuse "landing-tree-unavailable root=${3}"; return 2; }
+    c="$(line_build "$lt" "$5" "$com" "$br")"; rc=$?
+    landing_tree_free "$lt"
+    case $rc in
+      0) line_candidate_event "$1" "row=${6}" "base=${5}" "commit=${c}" "tree=${lt}" >/dev/null && _line_carry_greens "$1" "$2" "$6" "$cand" "$c" \
+           || { _line_lock_drop "$4"; _line_unwritable "$2" "$br"; return 2; }
+         LINE_CAND="$c"; return 0 ;;
+      1) why="${c} changed on the head since its check" ;;
+      *) _line_lock_drop "$4"; _wt_refuse "landing-tree-unpointable tree=${lt} base=${5}"; return 2 ;;
+    esac
+  fi
+  _line_lock_drop "$4"; printf 'REBUILD %s — %s\n' "$6" "$why"; return 3
+}
+_line_carry_greens() {  # <plan> <rec> <row> <from> <to>
+  local s v l a p t
+  line_lines "$2" | awk -F'|' -v r="$3" -v k="$4" "$_LINE_FIELDS_AWK"'
+    function d(x) { return x == "" ? "-" : x }
+    line_ev() == "verdict" && line_kv("row") == r && line_kv("commit") == k { s = line_kv("suite"); if (!(s in v)) o[++n] = s
+      v[s] = line_kv("result") "\t" d(line_kv("log")) "\t" d(line_kv("admitted")) "\t" d(line_kv("promised")) "\t" d(line_kv("actual")) }
+    END { for (i = 1; i <= n; i++) if (v[o[i]] ~ /^(green|absent)\t/) print o[i] "\t" v[o[i]] }' 2>/dev/null \
+  | while IFS=$'\t' read -r s v l a p t; do
+      LINE_CARRIED="$4" LINE_WIDTH=- LINE_ASKED="" LINE_REUSED="" LINE_PROBE="" \
+        _line_verdict_put "$1" "$3" "$5" "$s" "$v" "$l" "$a" "$p" "$t" >/dev/null || exit 1
+    done
 }
 _line_guard() {  # <plan> <row> <root> <head> <candidate> <writer tree> <writer branch> <onto> <lock> -> 0, or 6
   local why
@@ -980,11 +1022,10 @@ _line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <w
   _LINE_JUDGED="${5}:${6}:${LINE_NUMBERS:-$6}" _LINE_OVER="$WT_CHECK_OUT"
 }
 
-# <row> is the top of the drainer's batch (_LINE_BATCH), else alone: the branch moves once, to the top, and each row
-# of the batch is published at it, in line order.
+# <row> alone, or the top of the drainer's batch (_LINE_BATCH), whose rows publish at it in line order.
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent first="" rows r
-  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape over
+  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape over er
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" && branch="$(_line_branch "$plan")" \
     || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   # 0. The plan in shape as it stands on disk (else 2).
@@ -998,16 +1039,19 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   _line_lock_take "$lk" "$row" || return $?
   head="$(line_head "$plan")"
   ent="$(_line_entries "$rec" "$head")"
-  # First in line: the first present entry, never a stalled one.
-  first="$(printf '%s\n' "$ent" | awk -F'\t' '$4 == "yes" && $7 != "stalled" { print $1; exit }')"
-  IFS=$'\t' read -r _ name com present base cand out sui car cbase cat br tr <<EOF
-$(printf '%s\n' "$ent" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')
-EOF
+  er="$(printf '%s\n' "$ent" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
+  IFS=$'\t' read -r _ name com present base cand out sui car cbase cat br tr <<< "$er"
   rows="$row"; [ -z "${_LINE_BATCH:-}" ] || rows="$(printf '%s\n' "$_LINE_BATCH" | cut -f1 | tr '\n' ' ')"
-  # 1. First in line, on the accepted head (else 3).
-  _line_first_in_line "$first" "${rows%% *}" "$lk" || return $?
-  # shellcheck disable=SC2086
-  _line_on_head "$ent" "$head" "$lk" $rows || return $?
+  # 1. On the head; a batch first in line (else 3).
+  if [ -n "${_LINE_BATCH:-}" ]; then
+    first="$(printf '%s\n' "$ent" | awk -F'\t' '$4 == "yes" && $7 != "stalled" { print $1; exit }')"
+    _line_first_in_line "$first" "${rows%% *}" "$lk" || return $?
+    # shellcheck disable=SC2086
+    _line_on_head "$ent" "$head" "$lk" $rows || return $?
+  else
+    _line_restand "$plan" "$rec" "$root" "$lk" "$head" "$row" "$er" || return $?
+    cand="$LINE_CAND"
+  fi
   # 2. The .bionic guard, naming the writer's tree, never the landing tree; the row returned (else 6).
   _line_guard "$plan" "$row" "$root" "$head" "$cand" "$tr" "$br" "$branch" "$lk" || return $?
   # 3. No live run in the branch's checkout (else 4).
@@ -1218,38 +1262,37 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   lt=""; lb=""; i=0; rc=3
   while [ "$rc" = 3 ]; do
     local base
-    base="$(_line_entries "$rec" "$(line_head "$plan")" | awk -F'\t' -v r="$row" '$1 == r { print $5; exit }')"
+    acc="$(line_head "$plan")"
+    base="$(_line_entries "$rec" "$acc" | awk -F'\t' -v r="$row" -v h="$acc" '$1 == r { print h; exit }')"
     if [ -z "$base" ]; then
       _wt_refuse "not-in-line branch=${branch} — the row left the line before its publish (git log ${onto})"; rc=2; break
     fi
-    if [ "$base" != - ]; then
-      # One candidate per base: a retry on the same base publishes it again.
-      if [ "$base" != "$lb" ]; then
-        [ -n "$lt" ] || lt="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
-        if ! c="$(line_build "$lt" "$base" "$head" "$branch")"; then
-          line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
-          _wt_refuse "conflict branch=${branch} onto=${onto} files=${c:-<unreadable>} — the row does not merge onto what is ahead of it; merge ${onto} into the tree, land again"; rc=2; break
-        fi
-        lo="$(_line_lint_all "$root" "$lt" "$base" "$c")"; lc=$?
-        case $lc in
-          0) ;;
-          1) line_returned_event "$plan" "row=${row}" why=lint "detail=$(printf '%s\n' "$lo" | head -1)" >/dev/null
-             printf '%s\n' "$lo" | while IFS= read -r s; do printf 'LINT %s %s\n' "$row" "$s"; done
-             _wt_refuse "lint branch=${branch} — a line the row adds is refused by a lint, each named on a LINT line above; fix it there, land again"; rc=2; break ;;
-          *) _wt_refuse "lint-unreadable row=${row} — ${lo:-the lint printed nothing}"; rc=2; break ;;
-        esac
-        _line_stale_say "$plan" "$row" "$root" "$base" "$c"; lc=$?
-        if [ "$lc" != 0 ]; then
-          [ "$lc" != 1 ] || _wt_refuse "stale branch=${branch} — the row deletes what the test of a criterion cites; restate the criterion or have it waived, land again"
-          rc=2; break
-        fi
-        line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" >/dev/null
-        lb="$base"
+    # One candidate per head.
+    if [ "$base" != "$lb" ]; then
+      [ -n "$lt" ] || lt="$(landing_tree_take "$root")" || { _wt_refuse "landing-tree-unavailable root=${root}"; rc=2; break; }
+      if ! c="$(line_build "$lt" "$base" "$head" "$branch")"; then
+        line_returned_event "$plan" "row=${row}" why=conflict "detail=${c:-?}" >/dev/null
+        _wt_refuse "conflict branch=${branch} onto=${onto} files=${c:-<unreadable>} — the row does not merge onto what is ahead of it; merge ${onto} into the tree, land again"; rc=2; break
       fi
-      line_publish "$plan" "$row"; rc=$?
-      [ "$rc" = 3 ] || break
+      lo="$(_line_lint_all "$root" "$lt" "$base" "$c")"; lc=$?
+      case $lc in
+        0) ;;
+        1) line_returned_event "$plan" "row=${row}" why=lint "detail=$(printf '%s\n' "$lo" | head -1)" >/dev/null
+           printf '%s\n' "$lo" | while IFS= read -r s; do printf 'LINT %s %s\n' "$row" "$s"; done
+           _wt_refuse "lint branch=${branch} — a line the row adds is refused by a lint, each named on a LINT line above; fix it there, land again"; rc=2; break ;;
+        *) _wt_refuse "lint-unreadable row=${row} — ${lo:-the lint printed nothing}"; rc=2; break ;;
+      esac
+      _line_stale_say "$plan" "$row" "$root" "$base" "$c"; lc=$?
+      if [ "$lc" != 0 ]; then
+        [ "$lc" != 1 ] || _wt_refuse "stale branch=${branch} — the row deletes what the test of a criterion cites; restate the criterion or have it waived, land again"
+        rc=2; break
+      fi
+      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" >/dev/null
+      lb="$base"
     fi
-    i=$((i + 1)); [ "$i" -le $((n * 5)) ] || { _wt_refuse "line-wait branch=${branch} — an entry ahead has not published in ${n} s; land again"; rc=2; break; }
+    line_publish "$plan" "$row"; rc=$?
+    [ "$rc" = 3 ] || break
+    i=$((i + 1)); [ "$i" -le $((n * 5)) ] || { _wt_refuse "line-wait branch=${branch} — its publish asked for a rebuild for ${n} s; land again"; rc=2; break; }
     sleep 0.2
   done
   [ -z "$lt" ] || landing_tree_free "$lt"
@@ -2770,7 +2813,8 @@ _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted
   line_verdict_event "$1" "row=$2" "commit=$3" "suite=$4" "result=$5" "log=$6" "admitted=${7:--}" \
     ${LINE_ASKED:+"asked=$LINE_ASKED" "behind=${LINE_BEHIND:--}"} "width=${LINE_WIDTH:--}" "promised=${8:--}" "actual=${9:--}" \
     ${LINE_BATCH_ID:+"batch=$LINE_BATCH_ID"} ${tk:+"tree=$(git rev-parse -q --verify "$3^{tree}")"} ${LINE_PROBE:+"probe=$LINE_PROBE"} \
-    ${LINE_REUSED:+"reused=$LINE_REUSED"}
+    ${LINE_REUSED:+"reused=$LINE_REUSED"} \
+    ${LINE_CARRIED:+"carried=$LINE_CARRIED"}
 }
 # THE PASS'S SUITES, in the order named: _LINE_DS the suite, _LINE_DP the pid (empty until started, `-` for a red
 # judged from its log), _LINE_DR result file, _LINE_DL log, _LINE_DW width, _LINE_DA and _LINE_DB its ask's first

@@ -148,7 +148,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh judge <N> [<N>…]   the advance's judgment for each step from 5 to 8 in one process: what current <N> --check prints for each, each closed by judged <N> exit <rc>, the step's code (1 would refuse), which is what a caller reads; appends nothing; exits 0 when every step answered, else the highest code a step gave"
   die "  bash ${HOOK_DIR}/session-poker.sh order '<the user's words>'   record the user's order: an order event with the words in the bound run's log, else a line in record/orders.log; while it stands tests/run.sh starts no suite"
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
-  die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<their words>'   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
+  die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>'|--by D<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file '<their words>'|file --by D<n>   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
@@ -504,16 +504,15 @@ case "$VERB" in
     [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "${1//[[:space:]]/}" ] || usage "check-from takes the person's words, quoted, as they typed them, and optionally a commit the working head holds."
     CF_WORDS="$1"; CF_AT="${2:-}"
     ;;
-  # instruct '<words>' | lift I<n> '<words>' | dispose I<n> mechanism T<n>|requirement REQ-<n>|file '<words>'
+  # instruct '<words>' | lift I<n> '<words>'|--by D<n> | dispose I<n> <home>, the homes the usage line names
   instruct)
-    IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_WORDS=""
+    IN_ACT=given; IN_ID=""; IN_TO=""; IN_REF=""; IN_WORDS=""; IN_BY=""
     case "${1:-}" in
-      lift) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] || usage "instruct lift takes the instruction's id and the person's words, as in: instruct lift I1 'drop the account rule'."
-        IN_ACT=lifted; IN_ID="$2"; IN_WORDS="$3" ;;
-      dispose) [ $# -eq 4 ] && [ -n "${4//[[:space:]]/}" ] || usage "instruct dispose takes the id, then mechanism T<n>, requirement REQ-<n> or file '<the person's words>'."
-        IN_ACT=disposed; IN_ID="$2"; IN_TO="$3"; IN_REF="$4"
-        case "$IN_TO:$IN_REF" in mechanism:T[0-9]*|requirement:REQ-[0-9]*) ;; file:*) IN_WORDS="$IN_REF"; IN_REF="" ;;
-          *) usage "instruct dispose names its home: mechanism T<n>, requirement REQ-<n> or file '<the person's words>'." ;; esac ;;
+      lift) { [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ]; } || [ "$#:${3:-}" = 4:--by ] || usage "instruct lift takes the instruction's id and the person's words or --by D<n>, as in: instruct lift I1 'drop the account rule'."
+        IN_ACT=lifted; IN_ID="$2"; IN_WORDS="$3"; [ $# -eq 3 ] || { IN_WORDS=""; IN_BY="$4"; } ;;
+      dispose) IN_ACT=disposed; IN_ID="${2:-}"; IN_TO="${3:-}"; IN_REF="${4:-}"; [ -n "${IN_REF//[[:space:]]/}" ] || IN_TO=""
+        case "$#:$IN_TO:$IN_REF" in 5:file:--by) IN_REF=""; IN_BY="$5" ;; 4:mechanism:T[0-9]*|4:requirement:REQ-[0-9]*|4:carried:*) ;; 4:file:*) IN_WORDS="$IN_REF"; IN_REF="" ;;
+          *) usage "instruct dispose takes the id and its home: mechanism T<n>, requirement REQ-<n>, carried <path>, or file '<the person's words>' or file --by D<n>." ;; esac ;;
       *) [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "instruct takes the person's words, quoted, or lift or dispose."
         IN_WORDS="$1" ;;
     esac

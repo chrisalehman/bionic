@@ -294,6 +294,49 @@ expect_eq "2a: a landed MET contract passes" "pass" "$(lg_verdict)"
 expect_empty "2a: …silently — a met contract is not news" "$OUT_STDERR"
 expect_contains "2a: …recording the state the verb computed" "state=MET" "$(swept_lines "$R2")"
 
+section "TURN-END: every agent stop the gate lets end writes one turn-end line"
+
+te_lines() { /usr/bin/grep '^turn-end/v1|' "$(roster_of "$1")" 2>/dev/null; }  # <repo>
+te_shape() { te_lines "$1" | sed 's/^\(turn-end\/v1|at=\)[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z|/\1ISO|/'; }
+te_row() {  # <repo> <name> [key=value...]
+  local r="$1" n="$2"; shift 2
+  add_row "$r" name="$n" agent_id="$AID_A" teammate_id="$n@session-3b51bef0" launched_at="$(iso_ago 600)" "$@"
+}
+te_stop() { run_gate "$GATE" "$(substop_payload "$1" "$SID" "$AID_A" "$2" "${3:-false}")"; }  # <repo> <name> [active]
+
+RTE="$(make_wave_repo rte)"
+te_row "$RTE" te-met deliverable=.bionic/docs/record/te-met.md
+deliver "$RTE" .bionic/docs/record/te-met.md
+te_stop "$RTE" te-met
+expect_eq "TE-1: a MET teammate's stop passes and writes one line, every field" \
+  "pass|turn-end/v1|at=ISO|session=$SID|name=te-met|agent_id=$AID_A|state=MET" "$(lg_verdict)|$(te_shape "$RTE")"
+te_stop "$RTE" te-met
+expect_eq "TE-2: its second stop writes a second line, and no second marker" "2|MET|1" \
+  "$(te_lines "$RTE" | /usr/bin/grep -c .)|$(te_lines "$RTE" | tail -1 | sed 's/.*|state=//')|$(swept_lines "$RTE" | /usr/bin/grep -c .)"
+
+RTE3="$(make_wave_repo rte3)"
+te_row "$RTE3" te-unmet deliverable=.bionic/docs/record/never.md
+te_stop "$RTE3" te-unmet
+expect_eq "TE-3: a stop the gate refuses writes no line" "exit2|0" "$(lg_verdict)|$(te_lines "$RTE3" | /usr/bin/grep -c .)"
+te_stop "$RTE3" te-unmet true
+expect_eq "TE-3: …and the stop it lets end next writes state=UNMET" "pass|1|state=UNMET" \
+  "$(lg_verdict)|$(te_lines "$RTE3" | /usr/bin/grep -c .)|$(te_lines "$RTE3" | sed 's/.*|//')"
+
+RTE4="$(make_wave_repo rte4)"
+printf 'working\n' > "$RTE4/te-notes.progress.md"
+te_row "$RTE4" te-notes deliverable=.bionic/docs/record/never.md progress=te-notes.progress.md cadence="5 minutes"
+te_stop "$RTE4" te-notes
+expect_eq "TE-4: fresh notes are no life at the agent's own stop: UNMET, refused" "exit2|state=UNMET" \
+  "$(lg_verdict)|$(swept_lines "$RTE4" | sed 's/.*|//')"
+te_stop "$RTE4" te-notes true
+expect_eq "TE-4: …and its turn-end line says UNMET" "state=UNMET" "$(te_lines "$RTE4" | sed 's/.*|//')"
+
+RTE5="$(make_wave_repo rte5)"
+te_row "$RTE5" te-none
+te_stop "$RTE5" te-none
+expect_eq "TE-5: a row that declares nothing writes state=NONE" \
+  "pass|turn-end/v1|at=ISO|session=$SID|name=te-none|agent_id=$AID_A|state=NONE" "$(lg_verdict)|$(te_shape "$RTE5")"
+
 section "Section 3: STILL-LIVE by the payload — a running agent is skipped, not judged"
 
 R3="$(make_wave_repo r3)"
