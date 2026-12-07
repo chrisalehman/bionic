@@ -570,7 +570,7 @@ run/v1|ev=ruling|writer=-|d=D2|cause=a cause|belongs=lib|kind=fences|leaves=the 
 run/v1|ev=instruct|act=given|id=I1|said=keep the run moving|at=2026-10-12T10:33:00Z
 run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10:34:00Z
 run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
-run/v1|ev=instruct|act=given|id=I3|said=$IN_W and it reports once at the end|at=2026-10-12T10:35:30Z
+run/v1|ev=instruct|act=given|id=I3|said=$IN_W and so on|at=2026-10-12T10:35:30Z
 run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
 fc_plan "$RU_EVS"; fc_page --preview; RU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 ru_n() { printf '%s\n' "$FC_OUT" | /usr/bin/grep -c -- "$1"; }
@@ -586,7 +586,7 @@ expect_eq "IN-2 words past about 100 characters are cut at a word, ending in an 
 
 section "§RAISES: the card lists each raise of the cap with its row and the cap before and after"
 # fails-when: a raise line of the run's log is absent from the card.
-expect_eq "RA-1 one raise line: the card lists it with its row and the cap before and after" "1" "$(ru_n 'cap raised: 2 to 3, row T9')"
+expect_eq "RA-1 one raise line: listed with its row and the cap before and after" "1" "$(ru_n 'cap raised: 2 to 3, row T9')"
 
 section "§STANDING-USES: the card lists each standing approval with one line per use and its date, and none when the log holds none"
 # fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
