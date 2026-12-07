@@ -987,7 +987,7 @@ PF_PAIRS_LIST
       die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged."
       exit 1
     fi
-    # A rated reading's table deferrals are one deferral event each, after the proof (`proof_finding_deferrals`).
+    # A rated reading's table deferrals are one event each, after the proof (`proof_finding_deferrals`).
     # No `check:`: a reader's rating is final.
     PF_FINDS=""; PF_PLANL=""
     if [ "$PF_SEV" = 1 ]; then
@@ -1384,7 +1384,7 @@ FM_FINDING
               defer)
                 DSP_STATE=deferred
                 # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
-                # is the person's ruling, owing nothing more.
+                # is the person's ruling, owing nothing.
                 [ -n "$DSP_MOVED" ] \
                   || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                        "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
