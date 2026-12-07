@@ -11,7 +11,7 @@ bionic_need root.sh bionic_new
 bionic_need fields.sh line_value
 bionic_need time.sh iso_epoch
 
-PRESENT_IDS="run=log,head,key,tree,landing,request, stop= room= dispatch=row, decision=entry,"
+PRESENT_IDS="run=log,head,key,tree,landing,request, stop= room="
 PRESENT_LANDING="ready candidate verdict returned published stalled standing drain hand settled admitted void batch walk run proof waiver finding stop room carry check"
 _PRESENT_LAND_AWK='
   function set(r, a) { if (!(r in at)) { at[r] = a; o[sq[r] = ++q] = r } }
