@@ -14,7 +14,7 @@
 #   §PERSON  a refusal only the person can act on keeps its channel, alone and beside a duty
 #   §GAP     one width fact and one refusal: the wall asks the gate as the tick does, and names
 #            every unanswered row once
-#   §LOAD    over the line, the tick stands down the newest unlanded writer, one a tick
+#   §LOAD    over the line with no room the tick only holds: no writer is stopped, no row returned, none offered
 #   §UB      unbound means no run: two plans, two sessions, the real Stop per session
 #   §WAIT    a row waits by a dependency, a read of a ruling or an order; the refusal names the
 #            three, and a waiting row is not ready, so the turn ends
@@ -615,10 +615,10 @@ expect_contains "GAP4d a gate read under a tab IFS counts the request waiting: i
 expect_eq "GAP4e …and leaves it open" "open" \
   "$(grep -q '^ended=' "$GAP4_GATE/requests/1" 2>/dev/null && echo ended || { [ -s "$GAP4_GATE/requests/1" ] && echo open; })"
 
-section "LOAD: over the line with no room, the tick stands down the newest writer whose row has not landed, one a tick; its row is pending and FILL offers it when the room opens; an admitted run is never ended"
+section "LOAD: over the line with no room, the tick only holds: no writer is stopped, no row returned, none offered, an admitted run kept"
 
-# A run that overcommitted the machine dials itself down: the stood-down agent is closed as `stopped` closes one, and the
-# next tick at a busy reading of 1 offers its row.
+# The load is limited at the door: the gate offers no row and admits no run while the room is closed. A writer's session
+# is never stopped for it, so its row stays active and its admitted run is its own.
 load_fixture() {  # <active rows> -> project dir; the first <n> of T13 T14 T15 active and rostered
   local d p n=0 id
   d="$(gap_fixture)"; p="$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
@@ -630,58 +630,58 @@ load_fixture() {  # <active rows> -> project dir; the first <n> of T13 T14 T15 a
   done
   printf '%s' "$d"
 }
+# Each holder is a disposable process in a group of its own.
 LOAD_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$LOAD_GATE/requests" "$LOAD_GATE/cost"
-printf 'key=a.test.sh\nkind=landing\nwho=%s:wx-T1\ntree=/\nasked=1000\nholder=%s:%s\nadmitted=1000\npromise=0:1.61:60\n' \
-  "$SID" "$GAP4_HOLDER" "$GAP4_START" > "$LOAD_GATE/requests/1"
-LOAD_D="$(load_fixture 2)"
-LOAD_T="$(BIONIC_WATCH_OWED="$LOAD_D/load.owed" BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
-expect_contains "LOAD1 meta: the gate line reads the machine over the line with no room" "load=14/14 of 8" "$LOAD_T"
-expect_contains "LOAD1a the newest writer is stood down for the load" "poker: STANDDOWN wl-T14 — load 14.0 over 6.36" "$LOAD_T"
-expect_eq "LOAD1b …and no other row" "1" "$(printf '%s\n' "$LOAD_T" | grep -c '^poker: STANDDOWN wl-')"
-expect_contains "LOAD1c its stop order is written" "|target=wl-T14" "$(cat "$LOAD_D/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null)"
-expect_absent "LOAD1d …and the older writer has none" "|target=wl-T13" "$(cat "$LOAD_D/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null)"
-LOAD_P="$LOAD_D/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
-expect_eq "LOAD1e the stood-down row is pending again" "pending" "$(bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" | awk -F'\t' '$1 == "T14" { print $10 }')"
-expect_eq "LOAD1f …and the older writer's row is still active" "active" "$(bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" | awk -F'\t' '$1 == "T13" { print $10 }')"
-expect_eq "LOAD1g the admitted run is not ended by the stand-down" "open" \
-  "$(grep -q '^ended=' "$LOAD_GATE/requests/1" 2>/dev/null && echo ended || { grep -q '^admitted=' "$LOAD_GATE/requests/1" && echo open; })"
-LOAD_W="$(bash -c '. "$1/patrol.sh" >/dev/null 2>&1 && watch_wake_line "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_D/load.owed")"
-expect_contains "LOAD1h the wake names the load and the writer" "LOAD wl-T14 - load 14.0 over 6.36" "$LOAD_W"
-expect_absent "LOAD1i …and does not offer the hold verb" "hold" "$LOAD_W"
-LOAD_H="$( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$S7_POKER" hold wl-T14 'kept up' 2>&1 )"; LOAD_HRC=$?
-expect_eq "LOAD1j …which refuses the stood-down row (exit 1)" "1|REFUSED" "$LOAD_HRC|$(printf '%s' "$LOAD_H" | grep -o 'REFUSED' | head -1)"
-( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-sweeper.sh" ack wl-T14 --by human --reason abandoned >/dev/null 2>&1 )
-LOAD_T2="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 1)"
-expect_contains "LOAD2 once the room opens the next tick offers the stood-down row" " T14" "$(printf '%s\n' "$LOAD_T2" | grep '^poker: FILL ')"
-expect_absent "LOAD2b …and stands nothing down" "poker: STANDDOWN wl-" "$LOAD_T2"
-LOAD_D3="$(load_fixture 3)"
-LOAD_T3="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D3" 14)"
-expect_contains "LOAD3 three writers over the line: the newest is stood down" "poker: STANDDOWN wl-T15 — load 14.0 over 6.36" "$LOAD_T3"
-expect_eq "LOAD3b …and only one on one tick" "1" "$(printf '%s\n' "$LOAD_T3" | grep -c '^poker: STANDDOWN wl-')"
-# Each holder is a disposable process in a group of its own, since a withdrawal TERMs its holder's group.
-LOAD4_GATE="$(cd "$(mktemp -d)" && pwd -P)/gate"; mkdir -p "$LOAD4_GATE/requests" "$LOAD4_GATE/cost"
-load4_holder() { ( set -m; tail -f /dev/null </dev/null >/dev/null 2>&1 & printf '%s' "$!" ); }
-LOAD4_HP="$(load4_holder)"; LOAD4_HA="$(load4_holder)"
-load4_req() {  # <id> <agent> <holder pid> [<admitted line>]
+load_holder() { ( set -m; tail -f /dev/null </dev/null >/dev/null 2>&1 & printf '%s' "$!" ); }
+LOAD_HP="$(load_holder)"; LOAD_HA="$(load_holder)"
+load_req() {  # <id> <agent> <holder pid> [<admitted line>]
   printf 'key=b.test.sh\nkind=work\nwho=%s:%s\ntree=/\nasked=1000\nholder=%s:%s\n%s' "$SID" "$2" "$3" \
-    "$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" "$3")" "${4:-}" > "$LOAD4_GATE/requests/$1"
+    "$(bash -c '. "$1/payload/scripts/lib/slots.sh" && _slots_since "$2"' _ "$BIONIC_SCRIPTS_DIR" "$3")" "${4:-}" > "$LOAD_GATE/requests/$1"
 }
-load4_req 1 wl-T14 "$LOAD4_HA" 'admitted=1000
+load_req 1 wl-T14 "$LOAD_HA" 'admitted=1000
 promise=0:1.61:60
 '
-load4_req 2 wl-T14 "$LOAD4_HP"; load4_req 3 wl-T13 "$GAP4_HOLDER"
-LOAD4_D="$(load_fixture 2)"
-LOAD4_T="$(BIONIC_GATE_DIR="$LOAD4_GATE" gap_tick "$LOAD4_D" 14)"
-expect_contains "LOAD4 meta: the newest writer is stood down for the load" "poker: STANDDOWN wl-T14 — load 14.0 over 6.36" "$LOAD4_T"
-expect_eq "LOAD4a AC-20.1 its waiting ask is withdrawn, never admitted: ended with who and why, no admitted line (ended|by|why|admitted)" \
-  "yes|yes|yes|0" "$(for k in ended by why; do grep -q "^$k=." "$LOAD4_GATE/requests/2" && printf 'yes|' || printf 'no|'; done; grep -c '^admitted=' "$LOAD4_GATE/requests/2")"
-expect_true "LOAD4b …and its holder is gone" eval '! kill -0 "$LOAD4_HP" 2>/dev/null'
-expect_eq "LOAD4c AC-20.3 its own admitted run is still in the store, open, and the older writer's waiting ask too (1|3)" "open|open" \
-  "$(grep -q '^ended=' "$LOAD4_GATE/requests/1" && echo ended || echo open)|$(grep -q '^ended=' "$LOAD4_GATE/requests/3" && echo ended || echo open)"
-LOAD4_T2="$(BIONIC_GATE_DIR="$LOAD4_GATE" gap_tick "$LOAD4_D" 14)"
-expect_contains "LOAD4d AC-20.2 the next tick, its admitted run still open, says it waits on it" "poker: no STANDDOWN — load 14.0 over 6.36; wl-T14" "$LOAD4_T2"
-expect_eq "LOAD4e …and across the two ticks one writer was stood down" "1" "$(printf '%s\n%s\n' "$LOAD4_T" "$LOAD4_T2" | grep -c '^poker: STANDDOWN wl-')"
-kill "$LOAD4_HP" "$LOAD4_HA" 2>/dev/null
+load_req 2 wl-T14 "$LOAD_HP"
+LOAD_D="$(load_fixture 2)"
+LOAD_P="$LOAD_D/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
+load_rows() {  # -> the status of T13 T14 T15 on one line
+  bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$LOAD_P" \
+    | awk -F'\t' '$1 ~ /^T1[345]$/ { s = s $1 "=" $10 " " } END { print s }'
+}
+load_orders() { cat "$LOAD_D/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null | awk 'index($0, "|target=") { n++ } END { print n + 0 }'; }
+load_asks() {  # -> the two requests, each open or ended
+  local i; for i in 1 2; do grep -q '^ended=' "$LOAD_GATE/requests/$i" && printf 'ended ' || printf 'open '; done
+}
+LOAD_T="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
+expect_regex "LO1 meta: the gate line states the load over the share's cores and no room" 'load=14/14 of 8 .*room=no' "$(printf '%s\n' "$LOAD_T" | grep '^poker: gate ')"
+expect_eq "LO1a AC-26.1 no writer is stood down for it" "0" "$(printf '%s\n' "$LOAD_T" | grep -c 'STANDDOWN')"
+expect_eq "LO1b …no stop order is written" "0" "$(load_orders)"
+expect_eq "LO1c …no row returns to pending: the two writers' rows are active, the third still pending" "T13=active T14=active T15=pending " "$(load_rows)"
+expect_eq "LO1d …no writer is offered" "0" "$(printf '%s\n' "$LOAD_T" | grep -c '^poker: FILL ')"
+expect_eq "LO1e …and neither ask of the writer, waiting or admitted, is ended" "open open " "$(load_asks)"
+LOAD_T2="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 14)"
+expect_regex "LO2 meta: a second tick reads the same gate line" 'load=14/14 of 8 .*room=no' "$(printf '%s\n' "$LOAD_T2" | grep '^poker: gate ')"
+expect_eq "LO2a AC-26.1 the second tick, the admitted run still open, says no STANDDOWN of any kind" "0" "$(printf '%s\n' "$LOAD_T2" | grep -c 'STANDDOWN')"
+expect_eq "LO2b …writes no order" "0" "$(load_orders)"
+expect_eq "LO2c …returns no row" "T13=active T14=active T15=pending " "$(load_rows)"
+expect_eq "LO2d …and offers none" "0" "$(printf '%s\n' "$LOAD_T2" | grep -c '^poker: FILL ')"
+# The readers above find what they look for: the room open offers the third row, and an order is read where one is written.
+LOAD_T3="$(BIONIC_GATE_DIR="$LOAD_GATE" gap_tick "$LOAD_D" 1)"
+expect_contains "LO2e the same fixture at an open room offers the pending row" " T15" "$(printf '%s\n' "$LOAD_T3" | grep '^poker: FILL ')"
+( cd "$LOAD_D" && CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/stop-orders.sh" order wl-T14 --by patrol >/dev/null 2>&1 )
+expect_eq "LO2f …and the order reader counts the order a patrol writes" "1" "$(load_orders)"
+kill "$LOAD_HP" "$LOAD_HA" 2>/dev/null
+# The code and the pages, read off the working tree: the composer's order of kinds is the one line of patrol.sh that splits GATE first.
+lo3_find() { grep -rIl -e "$1" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload" 2>/dev/null; }
+LO3_ORDER="$(grep -F 'split("GATE restart' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/patrol.sh")"
+LO3_PAGE="$(grep -F 'The kinds, the person' "$BIONIC_SKILLS_DIR/canonical-sdlc/dispatch.md")"
+expect_contains "LO3 meta: the search finds a name that stands, the tick's scheduler" "poker/tick.sh" "$(lo3_find tick_schedule)"
+expect_eq "LO3 AC-26.2 no file holds the stand-down for the load, its hold test, its name or its words" "" \
+  "$(lo3_find tick_load_standdown)$(lo3_find tick_load_held)$(lo3_find SD_LOAD_NAME)$(lo3_find 'stood down for the load')"
+expect_contains "LO3a meta: the composer's order reads STANDDOWN then RETURNED" " STANDDOWN RETURNED " "$LO3_ORDER"
+expect_absent "LO3b …and ranks no kind LOAD" " LOAD " "$LO3_ORDER"
+expect_contains "LO3c meta: the dispatch page lists the kinds, STANDDOWN then RETURNED" "STANDDOWN, RETURNED," "$LO3_PAGE"
+expect_absent "LO3d …and lists no kind LOAD" " LOAD," "$LO3_PAGE"
 
 section "UB: unbound means no run — two plans, two sessions, the real Stop per session (wave-23-fixit-1810, REQ-1, AC-1.1/AC-1.2)"
 
