@@ -6,6 +6,7 @@
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
+# The dispatch wall is fed its launch's on the dispatch copy, the ready copy snapped before that launch.
 # A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
 # that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
 # prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
@@ -14,8 +15,7 @@
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
 # <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff); the pr copy adds a pull request, an
-# origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's; the dispatch
-# copy is it snapped before its launch.
+# origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
 # No verb runs against the live project. Every run has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
 # CLAUDE_PLUGIN_DATA unset), a TMPDIR, gate store and config folder of the copy's own, and starts from the snapshot
 # (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
