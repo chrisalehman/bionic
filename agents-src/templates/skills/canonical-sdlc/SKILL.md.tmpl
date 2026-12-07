@@ -169,6 +169,8 @@ Committing is a cross-cutting rhythm (~once per step), not a numbered step; the 
 
 **Engagement:** a clean run has five human stops: the configuration, requirements, design and plan cards, then the release approval card. Steps 4–9 are unattended within the stop-and-wake rules.
 
+When a run reaches something only the person can settle, it does not stop there: finish and stage everything around it, then carry on with whatever else is open. Interrupt the person only when nothing can move without them. End with one report of what is done, what waits on the person and the decision each item needs.
+
 
 **Per-intent deltas.** `bugfix`: Step 4's failing test is the repro. `refactor`: the Step-2 spec is "behavior preserved"; a new acceptance criterion means reclassify as `build`. `tune`: Step 1 routes to the domain skill (`impeccable` for UX, `security-and-hardening`, `performance-optimization`) and Step 5 is the baseline→target→re-measure loop. `spike`: no plan file. `incident-response`: Step 1 compresses to triage, and triage asks first whether service can be restored NOW — if a revert restores it, revert and verify before debugging; Step 7 is an RCA (summary, timeline, root cause, contributing factors, the fix, prevention with commit links, monitoring-gap analysis); Step 9 is deploy with rollback → monitor ≥1 cycle → close the monitoring gap or prove there is none.
 
