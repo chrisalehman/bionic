@@ -110,7 +110,7 @@ $(fc_run unplanned "$FC_B" 'answers=unplanned|reason=a shared file changed' 20)
 $(fc_run merged "$FC_B" 'answers=T9,T10|why=one run serves both' 30)"
 fc_page --preview; FC_J5="$(fc_under Tests | fc_flat)"
 expect_eq "JUDGE-5 AC-4.5 the Tests block names each run with its head and what it answered, the reason or the why, then counts the landings since in one line with no suite list" \
-  "0|yes|yes|yes|yes|" "$FC_RC|$(fc_has "$FC_J5" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5" "answers=T9,T10 why=one run serves both")|$(fc_has "$FC_J5" "2 landings since the whole run: 0 green, 0 red, 1 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")"
+  "0|yes|yes|yes|yes|" "$FC_RC|$(fc_has "$FC_J5" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5" "answers=T9,T10 why=one run serves both")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")"
 
 section "§WORD: the release approval settles absence: it writes the settlement on exactly the floors the gate honours it on, covered or uncovered, never owed"
 # fails-when: the approval writes a settlement current 8 --check will not honour, or none where it will; words never typed write one; or the owed refusal names a reply.
