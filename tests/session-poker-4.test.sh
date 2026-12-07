@@ -351,9 +351,9 @@ expect_true "DUE-15 …ended green, each has its point proof at the head" st_unt
 du_rows 'T13:' 'T16: · point'; : > "$ST_CTL/red"; DU_R="$(s57_commit "$ST_WT" lib/f.sh R)"
 du_whole() { poke "$RST" regression-run --for T16,T13 --why w; poke "$RST" proof-add regression "record/wave-01-fixture/regression-run-$1.log"; }
 du_whole "$DU_R"
-expect_eq "DUE-16 AC-21.3 a red whole run for a point and the regression row, recorded: the point stays due" "0|T16" "$RC|$(du_due)"
+expect_eq "DUE-16 AC-21.3 a red whole run for a point and the regression row: the point stays due" "0|T16" "$RC|$(du_due)"
 rm -f "$ST_CTL/red"; DU_G="$(s57_commit "$ST_WT" lib/f.sh G)"; du_whole "$DU_G"
-expect_eq "DUE-17 AC-21.3 …green, by proof-add regression alone: its point proof stands, not due" "0|1|" \
+expect_eq "DUE-17 AC-21.3 …green, by proof-add regression alone: its point proved, not due" "0|1|" \
   "$RC|$(s46_proved "$PST" | /usr/bin/grep -c "^proved: kind=point head=$DU_G .*point=T16$")|$(du_due)"
 cp "$PST.du" "$PST"
 POKE_BOUND="$ST_BOUND_WAS"

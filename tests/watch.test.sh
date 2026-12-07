@@ -252,7 +252,7 @@ bash "$TMPROOT/shim/booked.sh" --run-log "$WP_RUNLOG" >/dev/null 2>&1 &
 WP_RUNPID=$!
 roster_row_fixture status=run session="$SID" name=regression-T1 agent_id= launched_at="$(iso_ago 60)" waiver="not an agent" \
   plan="$WP_PLAN" for=T1 run_log="$WP_RUNLOG" run_pid="$WP_RUNPID" >> "$(roster_of "$WP_R")"
-wp_still "ST6 the active row on no agent's roster, a live run started for it: quiet" "$WP_R"
+wp_still "ST6 a live run started for the row on no roster: quiet" "$WP_R"
 kill "$WP_RUNPID" 2>/dev/null; wait "$WP_RUNPID" 2>/dev/null; printf '0\n' > "$WP_RUNLOG.rc"
 wp_names_gone "ST6.a …that run ended: the row wakes" "$WP_R"
 
