@@ -1759,7 +1759,7 @@ RR_MATRIX
       NF {
         if (ev() == "published") { k = "landing"; d = line_kv("row") }
         else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
-        if (k == "turn-end-unjudged") { if (ev() == "hand") late++; next }
+        if (k == "turn-end-unjudged") { if (ev() == "hand") late += line_kv("n") == "" ? 1 : line_kv("n"); next }
         if (k == "") k = "unnamed"
         if (o != "") printf "- %s · %s · %s · %s\n", k, line_kv("at"), (d == "" ? "-" : d), line_kv("why") > o
         if (!(k in c)) ko[++n] = k; c[k]++ }
