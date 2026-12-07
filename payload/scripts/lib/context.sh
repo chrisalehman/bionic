@@ -274,13 +274,13 @@ bionic_deadline_arm() {  # <key> <handler> [args...] -> 1, nothing armed, when t
 
 # A wall's body runs as a group: `wait` returns on a signal, a foreground child does not. Late, it is killed and denied
 # at exit 0, unless it printed a pass.
-_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""; _BIONIC_LATE_F=""; _BIONIC_LATE_N=0
+_BIONIC_DEADLINE_AT=""; _BIONIC_DEADLINE_PARENT=""
 _bionic_late_count() {
-  local re='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"' d="$PWD" line=""
+  local d="$PWD" line=""
   _BIONIC_LATE_F=""; _BIONIC_LATE_N=0
-  [[ ${BIONIC_INPUT:-} =~ $re ]] || return 1
+  [[ ${CLAUDE_CODE_SESSION_ID:-} =~ ^[A-Za-z0-9_-]+$ ]] || return 1
   until [ -d "$d/.bionic/tmp" ]; do d="${d%/*}"; case "$d" in ""|"${HOME:-/}") return 1 ;; esac; done
-  _BIONIC_LATE_F="$d/.bionic/tmp/wall-late-${BASH_REMATCH[1]}.state"
+  _BIONIC_LATE_F="$d/.bionic/tmp/wall-late-$CLAUDE_CODE_SESSION_ID.state"
   [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
   [[ $line =~ ^n=([0-9]+)$ ]] && _BIONIC_LATE_N="${BASH_REMATCH[1]}"
   return 0
@@ -310,7 +310,7 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the
     [ "$rc" -gt 128 ] && [ "$_BIONIC_DEADLINE_SIG" = 1 ] || break
   done
   bionic_deadline_stop
-  [ -z "$_BIONIC_LATE_F" ] || [ ! -s "$_BIONIC_LATE_F" ] || : > "$_BIONIC_LATE_F"
+  [ ! -s "$_BIONIC_LATE_F" ] || : > "$_BIONIC_LATE_F"
   return "$rc"
 }
 bionic_deadline_passed() { [ -z "$_BIONIC_DEADLINE_PARENT" ] || kill -USR2 "$_BIONIC_DEADLINE_PARENT" 2>/dev/null || :; }
