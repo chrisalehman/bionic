@@ -364,7 +364,7 @@ ll_check "$RK4" T1
 expect_eq "(ck4) …and once its holder is gone the same check starts and publishes: exit 0, a start line, the branch at its candidate" \
   "0 start:T1:$TK4 $(ll_last_cand "$RK4" T1)" "$LL_RC $(ck_states "$RK4" | cut -d' ' -f1) $(ll_head "$RK4")"
 
-section "§AHEAD-RED: a refused row holds nothing behind it (AC-1.6)"
+section "§AHEAD-RED: a refused row holds nothing behind it (AC-1.6), and a red returns its own row once red twice (AC-24.3)"
 ll_ahead_world() {
   local r
   r="$(ll_rworld)" || return 1
@@ -418,6 +418,56 @@ printf 'm\n' > "$RA2/moved-m.txt" && git -C "$RA2" add moved-m.txt && git -C "$R
 am_discarded() { ll_ev "$1" verdict | grep -qF "|row=T1|commit=$(head -1 "$LL_SIG/m-T1.runs")|suite=a.test.sh|result=discarded|"; }
 expect_true "(a4m) MUTANT the files test removed: the moved head discards T1's run (the rows can fail)" wait_ticks 600 0.1 am_discarded "$RA2"
 ll_kill_bg "$M_BG" "$RA2"
+# fails-when: a check returns its row on the first new red, with no second run (AR-FLAKY, AR-THREE); a check's failure
+# returns every open entry (AR-THREE, AR-JUDGE).
+ll_t3() {  # <root> <suite>: a third row, T3, with a tree of one commit on wt/T3, in the plan, the log and the roster
+  local r="$1" p
+  p="$(ll_plan "$r")"
+  git -C "$r" worktree add --quiet -b wt/T3 "$r/.worktrees/T3" wave/x >/dev/null 2>&1 && ln -s "$r/.bionic" "$r/.worktrees/T3/.bionic" \
+    && printf 'T3 work\n' > "$r/.worktrees/T3/T3.txt" && git -C "$r/.worktrees/T3" add T3.txt && git -C "$r/.worktrees/T3" commit -qm "T3: one commit"
+  awk '{ print } /^\| T2 \|/ { print "| T3 | 4 | build | row three | — | 10 | REQ-1 | T3.txt | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
+  printf 'run/v1|ev=%s|at=2026-10-20T00:09:0%s\n' 'dispatch|row=T3|name=wx-T3' 1Z 'tree|row=T3|path=.worktrees/T3' 2Z >> "$(ll_log "$r")"; seal_fixture "$p" "$(ll_log "$r")"
+  roster_row_fixture session="$WORLD_SID" name=wx-T3 agent_id=a00T3 plan="$p" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"; ll_launch "$r" T3 "$2"
+}
+ar_rc() { cat "$WORLD_ROOT/$1.out.rc" 2>/dev/null || echo open; }
+ar_published() { ll_ev "$1" published | sed 's/.*|row=\([^|]*\)|.*/\1/' | sort | tr '\n' ' ' | sed 's/ $//'; }
+# a's first run is red and every later one green, counted in a file: the head holds the world's own green a.
+RF="$(ll_rworld)"
+ll_commit_suite "$RF" T1 a 'n=$(($(cat "$LL_SIG/f.n" 2>/dev/null || echo 0) + 1)); echo "$n" > "$LL_SIG/f.n"
+[ "$n" -gt 1 ] || { echo "FAIL: f red once"; echo; echo "a.test.sh: 0/1 passed, 1 failed  sections=1 setup=0"; exit 1; }
+echo "PASS: f"; echo; echo "a.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"'
+ll_verb "$RF" T1
+KF="$(ll_last_cand "$RF" T1)"
+expect_eq "(AR-FLAKY) a red on the first run and green on the second lands the row: exit 0, the branch at its candidate, red then green there" \
+  "0 $KF red green 2 T1" "$LL_RC $(ll_head "$RF") $(ll_results "$RF" T1 "$KF") $(cat "$LL_SIG/f.n" 2>/dev/null) $(ar_published "$RF")"
+# T1 is red on every run; T2's and T3's runs are held open until told to end.
+RT="$(ll_rworld)"; ll_t3 "$RT" c.test.sh
+ll_commit_suite "$RT" T1 a "$(ll_block_body t-T1 a red)"; touch "$LL_SIG/t-T1.go"
+ll_commit_suite "$RT" T2 b "$(ll_block_body t-T2 b green)"
+ll_commit_suite "$RT" T3 c "$(ll_block_body t-T3 c green)"
+ll_verb_bg "$RT" T2 "$WORLD_ROOT/t-T2.out"; ll_verb_bg "$RT" T3 "$WORLD_ROOT/t-T3.out"
+expect_true "(AR-THREE-pre) T2's run started" ll_wait_lines "$LL_SIG/t-T2.runs" 1
+expect_true "(AR-THREE-pre) T3's run started" ll_wait_lines "$LL_SIG/t-T3.runs" 1
+ll_verb "$RT" T1
+KT="$(ll_last_cand "$RT" T1)"
+expect_eq "(AR-THREE) T1, red twice, is returned alone while T2's and T3's runs are open: exit 1, both runs on its one candidate" \
+  "1 T1:red 1 $KT $KT open open" \
+  "$LL_RC $(ck_returned "$RT") $(ll_ev "$RT" candidate | grep -c '|row=T1|') $(tr '\n' ' ' < "$LL_SIG/t-T1.runs" 2>/dev/null)$(ar_rc t-T2) $(ar_rc t-T3)"
+touch "$LL_SIG/t-T2.go" "$LL_SIG/t-T3.go"; ll_wait_file "$WORLD_ROOT/t-T2.out.rc" 300; ll_wait_file "$WORLD_ROOT/t-T3.out.rc" 300
+expect_eq "(AR-THREE) …and T2 and T3 publish: exit 0 each, T1 the only return" "0 0 T2 T3 T1:red" \
+  "$(ar_rc t-T2) $(ar_rc t-T3) $(ar_published "$RT") $(ck_returned "$RT")"
+# The release check fails T1's landing alone, by the branch it judges; T2's run is held open.
+RJ="$(ll_rworld)"
+printf 'case "$BIONIC_CHECK_BRANCH" in */T1) echo "release-check: T1 fails"; exit 1 ;; esac\n' > "$RJ/chk.sh"
+printf 'release-check: bash chk.sh\n' >> "$RJ/.bionic/config.yaml"; git -C "$RJ" add chk.sh && git -C "$RJ" commit -qm "a release check that fails T1"
+ll_commit_suite "$RJ" T2 b "$(ll_block_body j-T2 b green)"
+ll_verb_bg "$RJ" T2 "$WORLD_ROOT/j-T2.out"
+expect_true "(AR-JUDGE-pre) T2's run started" ll_wait_lines "$LL_SIG/j-T2.runs" 1
+ll_verb "$RJ" T1
+expect_eq "(AR-JUDGE) T1, whose release judgment fails, is returned refused alone while T2's run is open: exit 2" "2 T1:refused open" \
+  "$LL_RC $(ck_returned "$RJ") $(ar_rc j-T2)"
+touch "$LL_SIG/j-T2.go"; ll_wait_file "$WORLD_ROOT/j-T2.out.rc" 300
+expect_eq "(AR-JUDGE) …and T2 publishes: exit 0, T1 the only return" "0 T2 T1:refused" "$(ar_rc j-T2) $(ar_published "$RJ") $(ck_returned "$RJ")"
 
 section "§RETURN-RECORDED: a return is cleaned and read, and the drainer never carries a commit twice with nothing recorded"
 # The driver runs line_drain, or one line_returned_event, in a process of its own. A drain's passes are counted in $PD_PASSES and
@@ -658,11 +708,7 @@ expect_contains "(ba3) …published by the queue" "|row=T1|commit=$(ll_head "$RB
 expect_eq "(ba3) …the step never moved back" "8" "$(ba_step "$PB")"
 expect_eq "(ba1-ba2) the refused rows entered nothing: the record's ready events are T1's alone (ba3 read the same extractor)" "T1" \
   "$(ba_ready_rows "$RB")"
-git -C "$RB" worktree add --quiet -b wt/T3 "$RB/.worktrees/T3" wave/x >/dev/null 2>&1 && ln -s "$RB/.bionic" "$RB/.worktrees/T3/.bionic" \
-  && printf 'T3 work\n' > "$RB/.worktrees/T3/T3.txt" && git -C "$RB/.worktrees/T3" add T3.txt && git -C "$RB/.worktrees/T3" commit -qm "T3: one commit"
-awk '{ print } /^\| T2 \|/ { print "| T3 | 4 | build | row three | — | 10 | REQ-1 | T3.txt | — |" }' "$PB" > "$PB.n" && mv "$PB.n" "$PB"
-printf 'run/v1|ev=%s|at=2026-10-20T00:09:0%s\n' 'dispatch|row=T3|name=wx-T3' 1Z 'tree|row=T3|path=.worktrees/T3' 2Z >> "$(ll_log "$RB")"; seal_fixture "$PB" "$(ll_log "$RB")"
-roster_row_fixture session="$WORLD_SID" name=wx-T3 agent_id=a00T3 plan="$PB" >> "$RB/.bionic/tmp/roster-$WORLD_SID.state"; ll_launch "$RB" T3 a.test.sh
+ll_t3 "$RB" a.test.sh
 ba_born "$RB" T3 "review S1 off" record/wave-x/rev.md#1
 ll_verb "$RB" T3
 expect_eq "(ba4) once T1 answered the review, a row born of the same finding is refused past-judgment (exit 2)" "2 yes" \
