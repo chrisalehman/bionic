@@ -109,8 +109,8 @@ $(fc_run point-T5 "$FC_B" answers=T5 10)
 $(fc_run unplanned "$FC_B" 'answers=unplanned|reason=a shared file changed' 20)
 $(fc_run merged "$FC_B" 'answers=T9,T10|why=one run serves both' 30)"
 fc_page --preview; FC_J5="$(fc_under Tests | fc_flat)"
-expect_eq "JUDGE-5 AC-4.5 the Tests block names each run with its head and what it answered, the reason or the why, then each landing since with its row" \
-  "0|yes|yes|yes|yes|yes" "$FC_RC|$(fc_has "$FC_J5" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5" "answers=T9,T10 why=one run serves both")|$(fc_has "$FC_J5" "landing ${FC_C:0:8} row=T1")|$(fc_has "$FC_J5" "landing ${FC_R:0:8} row=T2")"
+expect_eq "JUDGE-5 AC-4.5 the Tests block names each run with its head and what it answered, the reason or the why, then counts the landings since in one line with no suite list" \
+  "0|yes|yes|yes|yes|" "$FC_RC|$(fc_has "$FC_J5" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5" "answers=T9,T10 why=one run serves both")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")"
 
 section "§WORD: the release approval settles absence: it writes the settlement on exactly the floors the gate honours it on, covered or uncovered, never owed"
 # fails-when: the approval writes a settlement current 8 --check will not honour, or none where it will; words never typed write one; or the owed refusal names a reply.
@@ -496,6 +496,24 @@ expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the 
 expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
   "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
 rm -f "$FC_REC/hand-acts.md"
+
+section "§SCREEN: over 70 landings, 200 hand acts in two kinds and 50 criteria all discharged, the card is at most 100 lines"
+# fails-when: the Tests block draws one line per landing again, or the landings line keeps each landing's suite list.
+sc_criteria() {  # <page> -> the page's matrix holding fifty criteria, each discharged by its auditor's proof
+  awk '/^\| — \| AC-1\.2 \|/ { for (i = 2; i <= 50; i++) printf "| — | AC-1.%d | T1 | — | planted defect %d goes red | — |\n", i, i; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+  awk 'BEGIN { for (i = 2; i <= 50; i++) printf "run/v1|ev=proof|ac=AC-1.%d|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=\n", i }' >> "$FC_EV"
+}
+for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC" lib/x.sh "T$((100 + i)): landing $i")"; done > "$FC_SEED"
+fc_plan "$CN_EVS
+$(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
+rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
+expect_eq "SC-0 precondition: 70 landings green past the whole run, 171 amends and 29 bypasses, every criterion proved, and the card renders" \
+  "70|yes|yes|yes|0" "$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" head-proof 2>/dev/null | /usr/bin/grep -c '^landing .* green$')|$(fc_has "$SC_OUT" 'by hand: amend 171')|$(fc_has "$SC_OUT" 'by hand: bypass 29')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
+expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
+  "$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c 'suites=')"
+git -C "$RFC" reset -q --hard "$FC_R"
+rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/hand-acts.md"
 
 section "§LATE-ENDS: the card counts the run's late turn ends in one line, and prints none when there are none"
 # fails-when: the card draws a line for each late end, counts none, or prints a line when the run had none.
