@@ -409,12 +409,23 @@ ql_queued() {
     _ "$QL_LIB" "$QL_PLAN" "$1" "${2:-}"
   mkdir -p "${QL_DLOG%/*}" && : >> "$QL_DLOG"
 }
-ql_clear; ql_queued w1 "sid=$SID"
-ql_tick
+# fails-when: the tick starts a check again for an open entry whose last check stopped at its commit (QL-8b).
+ql_stopped() { printf '%s\n' "carry T1 $1" "stopped: T1 $1 — its return could not be recorded; no check starts for it again at this commit" "carried T1 rc=2" > "$QL_DLOG"; }
+QL_OWED="$TMPROOT/ql.owed"; QL_C="$(printf "c%.0s" $(seq 40))"
+ql_clear; ql_queued w1 "sid=$SID"; ql_stopped "$QL_C"; rm -f "$QL_DLOG.pid" "$QL_OWED"
+BIONIC_WATCH_OWED="$QL_OWED" ql_tick
 expect_eq "QL-8 an entry ready queued for w1, naming its session and no carrier: QUIET, no row named — open is present" \
   "QUIET|" "$(ql_decision)|$(ql_rows)"
+expect_eq "QL-8b …its check log ends stopped at the entry's commit: the tick starts no check, and owes one NOT-LANDED naming T1 and the commit" \
+  "|NOT-LANDED T1 ${QL_C:0:12}" "$(cat "$QL_DLOG.pid" 2>/dev/null)|$(cut -f1,2,4 "$QL_OWED" | tr '\t' ' ')"
+expect_contains "QL-8b …saying why and what repairs it" "NOT-LANDED T1 — its check stopped: its return could not be recorded (" "$OUT"
+BIONIC_WATCH_OWED="$QL_OWED" ql_tick
+expect_eq "QL-8e …a second tick starts none and owes the same key again, nothing new" "|2 1" \
+  "$(cat "$QL_DLOG.pid" 2>/dev/null)|$(grep -c . "$QL_OWED") $(cut -f1,2,4 "$QL_OWED" | sort -u | grep -c .)"
+ql_stopped "$(printf "d%.0s" $(seq 40))"
+ql_tick
 QL_DP="$(cat "$QL_DLOG.pid" 2>/dev/null)"
-expect_contains "QL-8b …and with no check alive the tick started one for the open entry" "CHECK T1 — no check was running for its open entry; pid ${QL_DP:-none} checks it now" "$OUT"
+expect_contains "QL-8f …its log stopped at another commit: with no check alive the tick starts one for the open entry" "CHECK T1 — no check was running for its open entry; pid ${QL_DP:-none} checks it now" "$OUT"
 kill -KILL -- "-$QL_DP"; while kill -0 "$QL_DP" 2>/dev/null; do sleep 0.1; done   # alive, it writes the record below
 ql_clear; rm -f "$QL_DLOG.pid"; ql_queued w1
 ql_tick
