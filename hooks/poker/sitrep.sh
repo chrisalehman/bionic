@@ -1994,10 +1994,10 @@ sitrep_tick_line() {
     return 1
   }
   # THE PUT: one round, by orchestrator, with its title, the rows it holds (a sealed plan cannot gain an approval
-  # read, so the put names them) and its wait line, then an ask on the register. Prints the round and the wait line.
-  # REFUSED (1), nothing written: no D<n>, a title empty or of two lines, a row the plan lacks.
-  decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>]
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" wait r ids=" " h rows live none="" cmd
+  # read, so the put names them), its wait line and grant, then an ask on the register; prints round and wait.
+  # REFUSED (1), nothing written: no D<n>, a title not one line, a row the plan lacks, a bad grant.
+  decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>] [<grant>]
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" g="${6:-}" wait r ids=" " h rows live none="" cmd
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2006,6 +2006,15 @@ sitrep_tick_line() {
     case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
     [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
     cmd="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
+    h="${g#*=}"; h="${h%%:*}"
+    case "${g%%=*}" in ''|0*|*[!0-9]*) h="" ;; esac
+    case "$g" in *'|'*|*$'\n'*|*$'\r'*|*=*:) h="" ;; *=*:*) ;; *) h="" ;; esac
+    case "$h" in plan|release|step[0-3]|D[1-9]*) h="" ;; esac
+    [ -z "$g" ] || case $'\n'"$(units_approval_names "$plan" 2>/dev/null)"$'\n' in *$'\n'"$h"$'\n'*) ;; *) h="" ;; esac
+    if [ -n "$g" ] && [ -z "$h" ]; then
+      die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, no | or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
+      exit 1
+    fi
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -2024,7 +2033,7 @@ sitrep_tick_line() {
       exit 1
     fi
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
-    decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} || exit 1
+    decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
       OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open "decide:$d" "reply to $d" "$d · $title: reply with the option number. $wait" >/dev/null 2>&1 || :
     fi
@@ -2050,14 +2059,13 @@ sitrep_tick_line() {
   }
 
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
-  # titled as the newest put, then the register settled, closing `decide:D<n>`; a double quote is written as a single
-  # one. The reply is held to `said_check` after `decisions_asked`, and recorded under the git user name; words found
-  # nowhere are refused, naming the sessions read. `said`: the caller held them so. `own`, the orchestrator's,
-  # is not held to the user's prompts and writes its shape's ruling line, which no push reads. 0 ruled,
-  # `ruled: D<n> · "<reply>" · <title>`; 1 refused (no D<n>, a reply empty or of two lines, words not the user's,
-  # said.sh or the transcript unreadable, no usable git user name); 3 refused, the last round already ruled or withdrawn.
+  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
+  # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
+  # `own`, the orchestrator's, writes its shape's ruling line, which no push reads, and grants nothing. A typed reply
+  # whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this ruling.
+  # 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user); 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
-    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw
+    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2085,10 +2093,19 @@ sitrep_tick_line() {
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
+    [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" '
+      index($0, d) && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
+      END { r = ENVIRON["R"]; gsub(/[Dd][0-9]+/, "", r); if (g != "" && match(r, /[0-9]+/) && substr(r, RSTART, RLENGTH) == g + 0) print substr(g, index(g, "=") + 1) }')"
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
     [ "${5:-}" != own ] || ruling_own "$plan" "d=$d" "${@:6}" by=decision || return 1
+    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" "via=$d"; then
+      die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
+      return 1
+    fi
+    [ -z "$g" ] || poker_owed_close "$root" "approve:${g%%:*}" "$d"
     REPO_REAL="$root" decisions_settle "$plan" "$led"
     printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
+    [ -z "$g" ] || printf 'approved: %s · "%s" · via %s\n' "${g%%:*}" "${g#*:}" "$d"
     return 0
   }
 
@@ -2118,7 +2135,7 @@ sitrep_tick_line() {
     fi
     DC_LEDGER="$DC_DOCS/record/$(proof_plan_slug "$DC_PLAN")/design-ledger.md"
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
-    [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}"
+    [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}"
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       exit 1
