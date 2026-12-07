@@ -11,7 +11,7 @@
 #                  (`/` in the key written `%`). An unkeyed 1.15.0 file is read for seconds only.
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
-#   factor         60 ratios
+#   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
 #
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
 #       rc 75: refused by the budget or an admission it cannot confirm (one line on stderr, nothing
@@ -267,13 +267,14 @@ _gate_class_heavy() {
 }
 
 # _gate_cores_for <kind> [<class>] [<key> <project>] [<busy> <faded>] — the promise: the key's kept cores (no key,
-# their middle; none, the suite cost) × `_gate_factor`; whole, or a heavy class unmeasured, the room free.
+# their middle; none, the suite cost) × k; whole, or a heavy class unmeasured, the room.
 _gate_cores_for() {
-  local c='' b f
+  local c='' b f k=1 m='' s=''
+  { read -r k m s < "$_GD/factor"; } 2>/dev/null
   if [ "${1:-work}" != whole ]; then
-    if [ -n "${3:-}" ]; then c="$(_gate_cost_cores "$3" "$4")"; else c="$(_gate_cost_middle)"; fi
+    if [ -n "${3:-}" ]; then c="$(_gate_cost_cores "$3" "$4" "$k")"; m="$s"; fi
     if [ -n "$c" ] || ! _gate_class_heavy "${2:-}"; then
-      awk -v c="${c:-$(_res_suite_cores)}" -v k="$(_gate_factor)" 'BEGIN { printf "%g\n", int(c * k * 100 + 0.5) / 100 }'
+      printf '%s\n' "${c:-${m:-$(_res_suite_cores)}}"
       return
     fi
   fi
@@ -281,23 +282,16 @@ _gate_cores_for() {
   awk -v l="$(_gate_share_cores)" -v b="$b" -v f="$f" 'BEGIN { x = int(l - b - f); print (x < 1 ? 1 : x) }'
 }
 
-# _gate_factor — the median of the kept ratios, 1 to 3; 1 with none.
-_gate_factor() {
-  [ -s "$_GD/factor" ] || { echo 1; return; }
-  awk "$_GATE_PICK_AWK"'$1 ~ /^-?[0-9]+(\.[0-9]+)?$/ { v[++n] = $1 + 0 }
-    END { k = 1; if (n) { sortv(v, n); k = median(v, n) }; print (k < 1 ? 1 : k > 3 ? 3 : k) }' "$_GD/factor"
-}
-
-# _gate_ratio <promise:admitted> — at a run's end: keeps (load - idle load) × factor ÷ the cores carried.
+# _gate_ratio <promise:admitted> — at a run's end: keeps (load - idle load) × k ÷ cores carried.
 _gate_ratio() {
-  local i='' r
+  local i='' k=1 r
   [ "$_G_WHOLE" = 0 ] || return 0
-  { { read -r r; read -r i; } < "$_GD/idle"; } 2>/dev/null
+  { { read -r r; read -r i; } < "$_GD/idle"; read -r k r < "$_GD/factor"; } 2>/dev/null
   r="$(printf '%s%s\n' "$_G_PROM" "$1" | awk -F: -v now="$(_res_now)" -v b="$(_res_busy_cores 2>/dev/null)" -v i="$i" \
-      -v k="$(_gate_factor)" 'NF >= 3 { w = (now - $NF) / 60; if (w > 1) w = 1; if (w > 0) c += $2 * w }
+      -v k="$k" 'NF >= 3 { w = (now - $NF) / 60; if (w > 1) w = 1; if (w > 0) c += $2 * w }
     END { if (c > 0 && (b "," i) ~ /^[0-9]+(\.[0-9]+)?,[0-9]+(\.[0-9]+)?$/) printf "%.3g\n", (b - i) * k / c }')"
   [ -n "$r" ] || return 0
-  { tail -n 59 "$_GD/factor" 2>/dev/null; printf '%s\n' "$r"; } > "$_GD/factor.new" && mv "$_GD/factor.new" "$_GD/factor"
+  { tail -n 59 "$_GD/ratios" 2>/dev/null; printf '%s\n' "$r"; } > "$_GD/ratios.new" && mv "$_GD/ratios.new" "$_GD/ratios"
 }
 
 # The robust pick: of three or more, the largest at or under twice their median; else the largest.
@@ -312,22 +306,24 @@ _gate_cost_runs() {
     END { for (i = (b == "" && n > 3 ? n - 2 : 1); i <= n; i++) print l[i] }' "$1" 2>/dev/null
 }
 
-# _gate_cost_cores <key> <project> -> the robust pick of the kept cores.
+# _gate_cost_cores <key> <project> [<k>] -> the kept cores' robust pick × k.
 _gate_cost_cores() {
-  _gate_cost_runs "$(_gate_cost_file "$1" "$2")" | awk -F: "$_GATE_PICK_AWK"'
+  _gate_cost_runs "$(_gate_cost_file "$1" "$2")" | awk -F: -v k="${3:-}" "$_GATE_PICK_AWK"'
     NF >= 4 && $4 ~ /^[0-9]+(\.[0-9]+)?$/ { n++; v[n] = $4 + 0; t[n] = $4 }
-    END { if (n == 0) exit; p = pick(v, n); for (i = 1; i <= n; i++) if (t[i] + 0 == p) { print t[i]; exit } }'
+    END { if (n == 0) exit; p = pick(v, n); for (i = 1; i <= n; i++) if (t[i] + 0 == p) { print (k == "" || k == 1 ? t[i] : int(p * k * 100 + 0.5) / 100); exit } }'
 }
 
-# _gate_cost_middle -> the median of this project's kept cores, one a key.
-_gate_cost_middle() {
-  set -- "$_GD/cost/$(_gate_project)%"*
-  [ -e "$1" ] || return 0
-  awk -F: "$_GATE_PICK_AWK"'
+# _gate_factor_put — at a run's end: k, the ratios' median, 1 to 3; the keys' middle, else the suite cost; that cost; each × k.
+_gate_factor_put() {
+  set -- "$_GD"/cost/*%*; [ -e "$1" ] || set --
+  awk -F: -v R="$_GD/ratios" -v s="$(_res_suite_cores)" "$_GATE_PICK_AWK"'
     function kept(  i, m) { if (!n) return; for (i = (n > 3 ? n - 2 : 1); i <= n; i++) w[++m] = v[i]; c[++nc] = pick(w, m); n = 0 }
+    function x(a) { return int(a * k * 100 + 0.5) / 100 }
     FNR == 1 { kept() }
     NF >= 4 && $4 ~ /^[0-9]+(\.[0-9]+)?$/ { v[++n] = $4 + 0 }
-    END { kept(); if (nc) { sortv(c, nc); print median(c, nc) } }' "$@"
+    END { kept(); while ((getline l < R) > 0) if (l ~ /^-?[0-9]+(\.[0-9]+)?$/) r[++nr] = l + 0
+      k = 1; if (nr) { sortv(r, nr); k = median(r, nr) }; if (k < 1) k = 1; if (k > 3) k = 3
+      if (nc) sortv(c, nc); print k, x(nc ? median(c, nc) : s), x(s) }' "$@" < /dev/null > "$_GD/factor.new" && mv "$_GD/factor.new" "$_GD/factor"
 }
 
 # _gate_seconds <key> <project> [<load now>] [<blob>] -> the promised whole seconds: the robust pick of
@@ -485,7 +481,7 @@ EOF
   printf '%s\n' "$_G_DONE" | awk -v r="$2" -v a="$3" '$1 == r && $2 + 0 > a + 0 { f = 1 } END { exit !f }'
 }
 
-# _gate_head — the id the serve order admits next, from the last scan; nothing when none.
+# _gate_head — the id the serve order admits next, from the last scan; nothing with none.
 _gate_head() {
   printf '%s' "$_G_QUEUE" | awk -v unf="$_G_UNF" '
     NF >= 3 {
@@ -503,12 +499,12 @@ _gate_reading() {  # the memory reading as a whole number, -1 when unknown
   printf '%s' "$r"
 }
 
-_gate_idle() {  # <reading> — under the lock, after a scan: the idle file, kept current
-  local v=''
+_gate_idle() {  # <reading> [<load>] — under the lock, after a scan: the idle file, kept current
+  local v='' l=''
+  { { read -r v; read -r l; } < "$_GD/idle"; } 2>/dev/null
   if [ "$_G_UNF" -eq 0 ] && [ "$1" -ge 0 ]; then
-    printf '%s\n%s\n' "$1" "$(_res_busy_cores 2>/dev/null)" > "$_GD/idle"
+    v="$1"; printf '%s\n%s\n' "$v" "${2:-$l}" > "$_GD/idle"
   fi
-  { read -r v < "$_GD/idle"; } 2>/dev/null
   case "$v" in ''|*[!0-9.]*) v=0 ;; esac
   _G_IDLE="$v"
 }
@@ -550,6 +546,7 @@ _gate_decide() {
   [ "$_G_WHOLE" -eq 0 ] || return 1
   _gate_read "$f" || return 1
   busy="$(_res_busy_cores 2>/dev/null)"
+  [ "$_G_UNF" -gt 0 ] || _gate_idle "$reading" "$busy"
   now="$(_res_now)"
   fd="$(_gate_faded "$now" "$busy")"
   p="$(_gate_promise "$_R_key" "$_R_tree" "$_R_kind" "$_R_class" "$busy" "$fd")"
@@ -1056,12 +1053,13 @@ gate_end() {
   reading="$(_gate_reading)"
   _gate_scan
   [ -z "$own" ] || _gate_ratio "$own"
+  _gate_factor_put
   _gate_idle "$reading"
   _gate_unlock
   return 0
 }
 
-# gate_state — one line, the gate as it stands, after the scan.
+# gate_state — one line, the gate as it stands after the scan.
 gate_state() {
   local reading share used room load promised
   _gate_store || return 2

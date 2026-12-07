@@ -366,7 +366,7 @@ fresh width-ask-mut
 share92w
 world_machine 8 8192 30 2.0
 wask_fresh() { bash -c '. "$1" 2>/dev/null; o="$(gate_width_ask LA 2>/dev/null)"; printf "%s|%s" "$o" "$?"' _ "$1"; }
-expect_eq "WA.16 the mutant whose resources.sh says one core a suite runs and promises 1, as planted (positive)" "1" \
+expect_eq "WA.16 the mutant whose resources.sh says one core a suite runs and promises 1.00, as planted (positive)" "1.00" \
   "$(bash -c '. "$1" 2>/dev/null; _gate_store && _gate_promise k 2>/dev/null | cut -d: -f2' _ "$MWA")"
 expect_eq "WA.17 …and answers 5 at load 2.0, not 3: the answer reads resources.sh's cost" "5|0" "$(wask_fresh "$MWA")"
 expect_eq "WA.17b the same fresh shell on the shipped gate answers 3 (the control)" "3|0" "$(wask_fresh "$GATE")"
@@ -971,7 +971,7 @@ expect_true "CO.1 booked.sh over a loop of about a processor-second, one second 
 world_cost_cores k 30 5.8 6.0 13.0
 printf '30:1000:1\n30:1001:1\n30:1002:1\n' > "$(costf old)"
 expect_eq "CO.2 kept cores 5.8, 6.0 and 13.0 promise 6.0, the largest at or under twice their median; three-field lines promise the prior, their seconds read" \
-  "0:6:30 0:$PROMISE:30" "$( . "$GATE_LIB" 2>/dev/null; _gate_store; echo "$(_gate_promise k) $(_gate_promise old)" )"
+  "0:6.0:30 0:$PROMISE:30" "$( . "$GATE_LIB" 2>/dev/null; _gate_store; echo "$(_gate_promise k) $(_gate_promise old)" )"
 world_clock 1000; for co in 400:p1 0.01:p2; do PLANT_CPU="${co%:*}" HOLD=1 ask_bg "${co#*:}" work "${co#*:}" 0; wait_for 20 has "${co#*:}.rc"; world_tick 10; release "${co#*:}"; done
 expect_eq "CO.3 a planted 400 s of processor over 10 s on 8 cores writes 8, the machine; 0.01 s writes 0.1, the floor" \
   "10:1010:0:8 10:1020:0:0.1" "$(cat "$(costf p1)") $(cat "$(costf p2)")"
@@ -979,8 +979,8 @@ PLANT_CPU=30:40 HOLD=1 ask_bg p3 work p3 0; wait_for 20 has p3.rc; world_tick 10
 expect_eq "CO.4 30 s at the ask and 40 s at the end over 10 s writes 1: the polls before admission are not the run's" "10:1030:0:1" "$(cat "$(costf p3)")"
 printf '92\n' > "$CLAUDE_CONFIG_DIR/bionic/share"; printf '1\n' > "$CLAUDE_CONFIG_DIR/bionic/reserve"; world_cost_cores hv 30 7.5 7.5 7.5; world_cost_cores m3 30 3.0 3.0 3.0
 ask_fg c5a work hv 0 >/dev/null; ask_fg c5b work m3 0 >/dev/null; world_machine 8 8192 30 2.0; ask_fg c5c work hv 0 >/dev/null
-expect_eq "CO.5 kept 7.5 past share 92 reserve 1 (6.36), nothing admitted, is admitted on its whole promise at busy 0 and at 2.0; kept 3.0 promises 3 (rc|promise)" \
-  "0|0:7.5:30 0|0:7.5:30 0|0:3:30" "$(for a in c5a c5c c5b; do printf '%s|%s ' "$(rc_of $a)" "$(field "$(id_of $a)" promise)"; done | sed 's/ $//')"
+expect_eq "CO.5 kept 7.5 past share 92 reserve 1 (6.36), nothing admitted, is admitted on its whole promise at busy 0 and at 2.0; kept 3.0 promises 3.0 (rc|promise)" \
+  "0|0:7.5:30 0|0:7.5:30 0|0:3.0:30" "$(for a in c5a c5c c5b; do printf '%s|%s ' "$(rc_of $a)" "$(field "$(id_of $a)" promise)"; done | sed 's/ $//')"
 world_machine 8 8192 30 0; sv() { ( set -u; . "$GATE_LIB" 2>/dev/null; _gate_store && _gate_promise hv; [ -z "${1:-}" ] || echo "$1" >&2 ) 2>"$D/pr.err"; }
 expect_eq "CO.5b the promise read under set -u on kept 7.5 prints the whole promise and nothing on stderr (promise|stderr)" "0:7.5:30|" "$(sv)|$(cat "$D/pr.err")"
 expect_eq "CO.5c …and the stderr read is not vacuous: a planted line reads back (promise|stderr)" "0:7.5:30|planted" "$(sv planted)|$(cat "$D/pr.err")"
@@ -1008,16 +1008,17 @@ lc_run() {  # <name> <key> — measured 1.5 cores over a minute, admitted at loa
   BUSY_FILE="$D/busy" PLANT_CPU=0:90 HOLD=1 ask_bg "$1" work "$2" 0; wait_for 20 has "$1.rc"; world_tick 60; printf '5.0\n' > "$D/busy"
 }
 fresh lc; lc_run l1 lk; release l1
-expect_eq "LC1 a run of 1.5 cores, admitted idle at load 2.0, ends a minute on at 5.0: the store keeps the ratio (5.0 - 2.0) / 1.5, the cores, and 5.0 as the load with nothing admitted (ratios|cores|idle load)" \
-  "2|1.5|5.0" "$(cat "$BIONIC_GATE_DIR/factor" 2>/dev/null)|$(tail -n 1 "$(costf lk)" | cut -d: -f4)|$(sed -n 2p "$BIONIC_GATE_DIR/idle")"
+expect_eq "LC1 a run of 1.5 cores, admitted idle at load 2.0, ends a minute on at 5.0: the store keeps the idle load, the ratio (5.0 - 2.0) / 1.5 and the cores (idle load|ratios|cores)" \
+  "2.0|2|1.5" "$(sed -n 2p "$BIONIC_GATE_DIR/idle")|$(cat "$BIONIC_GATE_DIR/ratios" 2>/dev/null)|$(tail -n 1 "$(costf lk)" | cut -d: -f4)"
 world_machine 8 8192 30 5.4
 expect_eq "LC2 its key is next promised 1.5 at the factor 2, so 3, with a room of 1 free (promise)" "0:3:60" "$(lcp lk)"
 expect_eq "LC2b …so at load 5.4 it waits, and at 3.4 it is admitted on that 3 (rc rc|promise)" \
   "75 0|0:3:60" "$(ask_fg l2 work lk 0) $(world_machine 8 8192 30 3.4; ask_fg l3 work lk 0)|$(field "$(id_of l3)" promise)"
 world_machine 8 8192 30 0
 expect_eq "LC3 the room question reads the same figure: gate_room --owed 1, that key's cost the only one kept, holds 3" "promised=3 room=yes" "$(room --owed 1)"
-fresh lc4; world_machine 8 8192 30 0; for k in ka:0.5 kb:2.0 kc:4.0; do world_cost_cores "${k%:*}" 30 "${k#*:}"; done
-expect_eq "LC4 three keys kept at 0.5, 2.0 and 4.0: gate_room --owed 1 holds their middle, 2" "promised=2 room=yes" "$(room --owed 1)"
+fresh lc4; world_machine 8 8192 30 0; for k in ka:0.5 kb:2.0; do world_cost_cores "${k%:*}" 30 "${k#*:}"; done
+PLANT_CPU=0:40 HOLD=1 ask_bg c4 work kc 0; wait_for 20 has c4.rc; world_tick 10; release c4
+expect_eq "LC4 two keys kept at 0.5 and 2.0, and a run ended at 4.0: gate_room --owed 1 holds their middle, 2" "promised=2 room=yes" "$(room --owed 1)"
 fresh lc4e; world_machine 8 8192 30 0
 expect_eq "LC4b none kept: the fixed figure, $PROMISE" "promised=$PROMISE room=yes" "$(room --owed 1)"
 fresh lc5; world_machine 8 8192 30 0; world_cost_cores hv 30 7.5 7.5 7.5
@@ -1030,12 +1031,12 @@ expect_eq "LC5b …with nothing admitted or ahead of it, it is admitted alone on
 world_machine 8 8192 30 5.6
 expect_eq "LC5c …and with under one core free it waits for the load to fall, as any ask does (rc)" "75" "$(ask_fg g4 work hv 0)"
 fresh lc6; world_machine 8 8192 30 0; world_cost_cores kf 30 1.5 1.5 1.5
-lc_k() { if [ -n "$1" ]; then printf "$1" > "$BIONIC_GATE_DIR/factor"; else rm -f "$BIONIC_GATE_DIR/factor"; fi; lcp kf; }
+lc_k() { printf "$1" > "$BIONIC_GATE_DIR/ratios"; ( . "$GATE_LIB" 2>/dev/null; _gate_store && _gate_factor_put ); lcp kf; }
 expect_eq "LC6 the factor is the kept ratios' median, 1 to 3, and 1 with none: on kept 1.5, ratios 0.5 0.4; 2.0 2.4 9; 9 9; none" \
   "0:1.5:30 0:3.6:30 0:4.5:30 0:1.5:30" "$(lc_k '0.5\n0.4\n') $(lc_k '2.0\n2.4\n9\n') $(lc_k '9\n9\n') $(lc_k '')"
-fresh lc6k; lc_run k1 kk; for i in $(seq 60); do echo 1; done > "$BIONIC_GATE_DIR/factor"; release k1
+fresh lc6k; lc_run k1 kk; for i in $(seq 60); do echo 1; done > "$BIONIC_GATE_DIR/ratios"; release k1
 expect_eq "LC6b sixty ratios kept and one more taken: sixty stay, the newest last (lines|last)" \
-  "60|2" "$(wc -l < "$BIONIC_GATE_DIR/factor" | tr -d ' ')|$(tail -n 1 "$BIONIC_GATE_DIR/factor")"
+  "60|2" "$(wc -l < "$BIONIC_GATE_DIR/ratios" | tr -d ' ')|$(tail -n 1 "$BIONIC_GATE_DIR/ratios")"
 reap
 
 section "§REAPED — a landing's run the gate finds killed is a run fact in its run's log"
