@@ -16,7 +16,7 @@
 # <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy
 # adds a pull request, an origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
 # No verb runs against the live project. Every run has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
-# CLAUDE_PLUGIN_DATA unset), a TMPDIR, gate store and config folder of the copy's own, and starts from the snapshot
+# CLAUDE_PLUGIN_DATA unset), a TMPDIR, home, gate store and config folder of the copy's own, and starts from the snapshot
 # (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
 # at most, default 600). Each run appends one line to <copy>/out/timings.log and keeps its print in <copy>/out/<label>.out
 # and .err; the runs end in a `median` line over the valid ones, which prints how many were void. A void run is run again
@@ -37,7 +37,7 @@ sp_die() { echo "speed.sh: $*" >&2; exit 1; }
 sp_env() {
   local d="$1"; shift
   ( cd "$d/proj" && exec env -u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR \
-      -u BIONIC_HOOKS_DIR PATH="$d/bin:$(dirname "$SP_BASH"):$PATH" TMPDIR="$d/tmpdir/" CLAUDE_CODE_SESSION_ID="$SP_SID" \
+      -u BIONIC_HOOKS_DIR PATH="$d/bin:$(dirname "$SP_BASH"):$PATH" TMPDIR="$d/tmpdir/" HOME="$d/home" CLAUDE_CODE_SESSION_ID="$SP_SID" \
       CLAUDE_CONFIG_DIR="$d/config" BIONIC_GATE_DIR="$d/gate" "$@" )
 }
 
@@ -59,7 +59,7 @@ sp_restore() {
   fi
   [ ! -d "$d/snap/seal" ] || cp -R "$d/snap/seal" "$p/.git/bionic-seal"
   [ ! -f "$d/snap/tree-head" ] || git -C "$d/tree" reset -q --hard "$(cat "$d/snap/tree-head")"
-  rm -rf "$d/tmpdir" "$d/gate" && mkdir -p "$d/tmpdir" "$d/gate"
+  rm -rf "$d/tmpdir" "$d/gate" "$d/home" && mkdir -p "$d/tmpdir" "$d/gate" "$d/home"
 }
 
 sp_bind() {
