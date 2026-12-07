@@ -607,7 +607,7 @@ expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$t
 section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
 # fails-when: the wall reads the kept file whole, or the fold keeps every stop line.
 LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
-SPEED_BASH=/bin/bash SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
+SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
 lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
 lr_run() {
   LR_O="$(SPEED_DIR="$LR" SPEED_LOAD_WAIT=0 bash "$LR_T" time "$1" 3 2>/dev/null)"; local m; m="$(lr_kv median "$LR_O")"
