@@ -11,7 +11,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/watch.prelude.sh"
 
-section "§WAKE: a ready row with room, an agent that reported and an agent quiet past its cadence each wake (AC-9.2)"
+section "§WAKE: a ready row with room and an agent that reported each wake, and an agent quiet past its cadence does not (AC-9.2, AC-19.1)"
 RF="$(make_repo wp-fill)"; new_roster "$RF"; bound_ago "$RF"
 WK_P="$(sp_plan_at_step "$RF" 4 \
   "| T1 | 4 | build | landed | implementor | — | 15m | REQ-x | a.sh | landed |" \
@@ -172,7 +172,7 @@ expect_eq "P-KINDS3.a …and RECONCILE, which no longer wakes, is not among them
 expect_regex "P-KINDS3.b …the extractor found the sentence" '^The kinds, the person.s first: GATE, ' "$WK_PAGE"
 
 section "§PROMPT: the wake text over each wake fixture is one line of at most 120 characters (AC-9.3)"
-for wk in FILL SD NT IV; do
+for wk in FILL SD IV; do
   eval "wk_text=\"\$WK_$wk\""
   expect_nonempty "P-$wk precondition: the $wk fixture woke with text" "$wk_text"
   expect_eq "P-$wk.a …one line" "1" "$(wp_lines "$wk_text")"
