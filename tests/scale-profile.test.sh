@@ -6,13 +6,13 @@
 #           close-out accepts `fix/x` and holds on it until the PR merges
 #   §TABLE  SKILL.md's scale table cell for cell against the library; no integrate cell, and
 #           no page of the method, names a merge as a route
+#   §KEEP-MOVING  the skill's page: stage, carry on, report it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
 # person's cap, a cell of the doctrine table differing from the library, or a merge named as a
 # route.
 # Engagement and close-out roots are SYNTHESIZED: a plan with only the keys its reader asks, in a real git repository for close-out. The dispatch fixtures are the wall's own with the plan's `scale:` line rewritten, so the wall reads the cell, not the fixture.
 # Each task-scale row has a wave-scale pair whose answer moves.
-# Usage: bash tests/run.sh --only scale-profile.test.sh
 
 set -uo pipefail
 
@@ -196,5 +196,35 @@ done
 expect_contains "B.p the step-8 page names the pull request as the route" "pull request" "$(cat "$SP_STEP8")"
 expect_eq "B.m2 …and names no local merge" "0" "$(grep -c 'local merge' "$SP_STEP8")"
 expect_eq "B.m3 the skill's page names no local merge" "0" "$(grep -c 'local merge' "$SP_SKILL")"
+
+section "§KEEP-MOVING — the skill's page says what a run does on reaching what only the person can settle"
+
+SP_SKILL_REL="skills/canonical-sdlc/SKILL.md"
+sp_keep_render() {
+  local t="$SANDBOX/keep-$1" p
+  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin payload/scripts/lib/plan-read.sh; do
+    mkdir -p "$t/$(dirname "$p")" && cp -R "$SP_REPO/$p" "$t/$(dirname "$p")/"
+  done
+  if [ "$1" = cut ]; then
+    /usr/bin/grep -v 'only the person can settle' "$t/agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl" > "$t/cut.tmpl" \
+      && cat "$t/cut.tmpl" > "$t/agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl"
+  fi
+  ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SP_SKILL_REL"
+}
+sp_keep_para() { /usr/bin/grep -F 'only the person can settle' "$1" 2>/dev/null; }
+SP_KEEP="$(sp_keep_para "$SP_SKILL")"
+expect_eq "K.1 the skill's page holds the paragraph, once" "1" "$(printf '%s\n' "$SP_KEEP" | /usr/bin/grep -c .)"
+expect_contains "K.2 stage around what only the person can settle" 'stage everything around it' "$SP_KEEP"
+expect_contains "K.3 carry on with what else is open" 'carry on with whatever else is open' "$SP_KEEP"
+expect_contains "K.4 interrupt the person only when nothing can move" 'Interrupt the person only when nothing can move' "$SP_KEEP"
+expect_contains "K.5 end with one report of what is done, what waits and the decision each needs" \
+  'one report of what is done, what waits on the person and the decision each item needs' "$SP_KEEP"
+SP_KEEP_PLAIN="$(sp_keep_render plain)"
+expect_eq "K.6 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
+  "${SP_KEEP_PLAIN%%|*}|$(cmp -s "$SP_SKILL" "${SP_KEEP_PLAIN#*|}"; echo $?)"
+SP_KEEP_CUT="$(sp_keep_render cut)"
+expect_eq "K.7 with the paragraph cut from the template, the render runs and the page differs" "0|1" \
+  "${SP_KEEP_CUT%%|*}|$(cmp -s "$SP_SKILL" "${SP_KEEP_CUT#*|}"; echo $?)"
+expect_eq "K.7b …and the paragraph's extractor finds nothing in it" "" "$(sp_keep_para "${SP_KEEP_CUT#*|}")"
 
 finish
