@@ -2101,6 +2101,7 @@ sitrep_tick_line() {
       die "REFUSED — $d is ruled, and the approval of ${g%%:*} it grants is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
       return 1
     fi
+    [ -z "$g" ] || poker_owed_close "$root" "approve:${g%%:*}" "$d"
     REPO_REAL="$root" decisions_settle "$plan" "$led"
     printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
     [ -z "$g" ] || printf 'approved: %s · "%s" · via %s\n' "${g%%:*}" "${g#*:}" "$d"
