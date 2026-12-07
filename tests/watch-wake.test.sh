@@ -142,6 +142,17 @@ expect_eq "W5.a the same world with watch-interval: 30m wakes rather than taking
 expect_contains "W5.b …its line names the key" "watch-interval" "$WK_IV"
 expect_contains "W5.c …and the ceiling to set it under" "20m" "$WK_IV"
 rm -f "$RI/.bionic/config.yaml"
+# fails-when: the stuck run's QUIET only says its line and owes nothing, so the pass is quiet.
+RSK="$(wp_stuck_world wp-stuck)"; WK_SH="$(git -C "$RSK" rev-parse HEAD)"
+poke "$RSK" tick
+expect_regex "W-STUCK0 precondition: the stuck world decides QUIET, no row open" '[|]decision=QUIET[|]total=0[|]open=0' \
+  "$(printf '%s\n' "$OUT" | grep '^poker-tick/v')"
+BIONIC_WATCH_KEYS=1 wp_pass "$RSK"
+expect_eq "W-STUCK the pass over a run nothing but the person can move wakes" "$WP_WAKE" "$WP_RC"
+expect_regex "W-STUCK.a …its line names the regression and the review left uncovered, and the act" \
+  '^bionic watch: STUCK regression structure - only you can move it: run the regression' "$(sed -n 1p <<< "$WP_OUT")"
+expect_eq "W-STUCK.b …keyed on the head and that list alone: the reviews read at the head are not in it" \
+  "STUCK:regression,structure@${WK_SH:0:12}" "$(sed -n 2p <<< "$WP_OUT")"
 
 # P-KINDS: every kind the composer orders is an act, and composes one line naming it; a hold owes nothing. The kinds are read
 # from the composer's own order string, so a kind added to it is judged here.
