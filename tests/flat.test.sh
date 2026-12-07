@@ -164,6 +164,10 @@ PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel 
 fgrow; E="$(printf '%s\n' "$FA" | tail -1)"; FW="$(printf '%s\n%s\n' "$E" "$FB" | wc -c | tr -d ' ')"; CT="$PL/count"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"
 expect_eq "F2 grown by $(printf '%s\n' "$FB" | wc -l | tr -d ' ') lines, the module reads the bytes past its offset and the edge alone" \
   "bytes _log_edge $((2 * FW))|bytes present_at $FW" "$(grep '^bytes ' "$CT" | grep -v -e '^bytes present_load ' -e '^bytes reader_fold_load ' | paste -sd'|' -)"
+# fails-when: the kept file holds a 0x1E or a NUL, or a fresh read of it takes more than the lines before its facts.
+pk present_at "$P"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"; SH="$(head -n $(($(sed -n '1s/.*|//p' "$ST") + 5)) "$ST" | wc -c)"
+expect_eq "S2 no 0x1E or NUL in the kept file, and a fresh read takes its lines before the facts alone" "clean 1 0 yes" \
+  "$(LC_ALL=C tr -d '\000\036' < "$ST" | cmp -s - "$ST" && echo clean) $(grep -c '^bytes present_load ' "$CT") $(awk -v h="$SH" '$2 == "present_load" && $3 > h + 0' "$CT" | grep -c .) $([ "$SH" -lt "$(wc -c < "$ST")" ] && echo yes)"
 sed 's/\[ "\$off" = 0 \] || case/off=""; case/' "${READER%/*}/lib/present.sh" > "$PL/sum"; fgrow; : > "$CT"
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
@@ -416,6 +420,13 @@ for c in resume sitrep; do
   read -r a _ <<< "$(sp_count "$SPS" "$c")"; read -r b _ <<< "$(sp_count "$SPL" "$c")"; printf -v "SPN_$c" '%s' "$a"
   expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
   expect_eq "F1 $c: the same programs start on about 1,500 and about 11,700 lines" "$a" "$b"
+done
+# fails-when: a timed command takes in more of the kept state on the long copy than the bytes new since its last
+# reading, as when the fold keeps each run line in place of counting it.
+fb() { awk '$1 == "bytes" { n += $3 } $2 == "present_at" { a += $3 } END { print n + 0, a + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null; }
+for c in stop wall; do sp_count "$SPS" "$c" >/dev/null; sp_count "$SPL" "$c" >/dev/null; done
+for c in tick card check resume sitrep stop wall; do read -r s _ <<< "$(fb "$SPS" "$c")"; read -r l a <<< "$(fb "$SPL" "$c")"
+  expect_true "F-BYTES $c: about 11,700 lines take in at most the new bytes more than about 1,900 (loaded $s, $l; new $a)" test "$((l - s))" -le "$a"
 done
 # Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
 for c in card tick check resume sitrep; do
