@@ -26,6 +26,8 @@ created: 2026-11-06
 
 **Proposed** (Step 7, 2026-11-06). On Chris Lehman's rulings D2 to D13 (wave-49 design-ledger, 2026-11-06). It amends three earlier sentences. ADR-051's "a `whole` admission runs alone, so landings wait for the run" holds for `whole` alone: a browser or compile run is alone by arithmetic, not by kind, and is owed its measured cost, never a quiet machine. ADR-060's "the per-run core promise is the measured suite cost" is a prior now, replaced by the key's own measurement once one exists. Wave-33 D4's "no cores or memory are read from recorded runs" holds for memory only: cores are read from recorded runs.
 
+**Amended by** ADR-113 (Proposed 2026-12-07), which supersedes decision 5, so no writer is stood down for the load, and states decision 1's promise in the unit of the one limit. The other decisions stand. The Decision below is as it was ruled; ADR-113 states what no longer holds.
+
 ## Context
 
 A user project's wave of 2026-11-06 drove an 8-core machine to a 1-minute load of 17 to 34 for eleven minutes (issue #51). Three writers typed browser test runs into Bash; the wall books only suite-class commands, so the gate never saw them. Had it seen them it would have promised each 1.61 cores and admitted the first at any load, since its processor rule binds only while something is already admitted. Its room reading, meanwhile, counted running work twice, idling writers on a free machine on another day. The share kept nothing for the person.
