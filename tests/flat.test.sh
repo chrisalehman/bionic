@@ -212,7 +212,7 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
 hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds answering>|<T18 open at 11>|<tree, published>
   printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$3/poker/line.sh" && _lr_reader || exit 9
-    for f in ${PLANT:-}; do . "$f"; done; L="$2"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; PF="$7/piped.$$"
+    for f in ${PLANT:-}; do . "$f"; done; L="$2"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; PF="$7/piped.$$" BIONIC_GATE_DIR="$7/gate"
     cut9() { PN="$1"; line_lines() { printf "%s\n" "$PN" >> "$PF"; exit 9; }; }
     typed() { line_lines "$1" | awk -F"|" -v t=" ${PRESENT_LANDING:-} " "$_LINE_FIELDS_AWK"'\''{ e = line_kv("ev") } e != "carry" && index(t, " " e " ")'\''; }
     hf() { local f; for f in "typed $L" "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "units_record_landings $L" "_lr_made $5 $7" \
@@ -220,7 +220,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done"
       do printf "%s %s\n" "${f%% *}" "$(case $f in (_line_[!ph]*|_gate*) cut9 "${f%% *}" ;; esac; eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_lines_keep "$L"
-      w="$(line_lines() { line_held "$1" && cat "$1"; }; PRESENT_STATE="$7/none/x"; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
+      w="$(line_lines() { line_held "$1" && cat "$1"; }; present_log() { PRESENT_KEY= PRESENT_LOG="$1"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_lines_keep "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
     printf "|%s|%s|%s %s|%s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o" "$(line_lines "$L" | grep -c "|ev=tree|")" "$(line_lines "$L" | grep -c "|ev=published|")" \
@@ -228,7 +228,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" 2>&1; }
 expect_eq "H1 every landing fold answers the same from the kept lines, folded forward and rebuilt, as from the whole log at every prefix" \
   "|12|T18|0 1|typed" "$(hist | paste -sd' ' -)"
-sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#${_PRESENT_ANSWER_AWK/if (!Y)/if (!(Y Z))}$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh" > "$PL/collapse"
+{ sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_LAND_AWK#$_PLANT$_PRESENT_LAND_AWK#' "${READER%/*}/lib/present.sh"; echo '_PLANT="${_PRESENT_ANSWER_AWK/if (!Y)/if (!(Y Z))}"'; } > "$PL/collapse"
 expect_match "H1-1 …where answers kept by a fold collapsing the row made ready again list nothing for it, and answer otherwise" \
   "*11 _line_fold*|*||*" "$(cmp -s "$PL/collapse" "${READER%/*}/lib/present.sh" || PLANT="$PL/collapse" hist | paste -sd' ' -)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
