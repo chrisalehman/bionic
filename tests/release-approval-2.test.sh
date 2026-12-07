@@ -450,6 +450,16 @@ expect_eq "OC-5 a run on a side branch outside the head's history answers nothin
   "$(oc_line "$(oc_ans ✖️ 'T7, a planned whole run' "$FC_H8" 1)")|$(oc_line '❔ T8, a planned point run — not run')|$(oc_line '❔ T9, a planned point run — not run')"
 git -C "$RFC" reset -q --hard "$FC_R"
 
+section "§REFUTED: a criterion the auditor refuted reads refuted on its decision line, never not run"
+# fails-when: the row's reason sets the not-run words before the auditor's cell is read, so a refuted row reads not run.
+fc_plan "$FC_GOOD
+$(fc_line review "$FC_R" 2026-10-12T14:10:00Z record/wave-x/evidence.md evidence w-read fail piece)" "" fc_owed_now; fc_page
+RF_T="$(fc_table | /usr/bin/grep -F '|key=row:AC-1.2|')"
+expect_eq "RF-0 precondition: the card renders and holds a decision for the criterion the auditor refuted, with a why" "0|yes" "$FC_RC|$(fc_has "$RF_T" '|why=')"
+expect_eq "RF-1 the refuted criterion's decision reads refuted by the auditor and holds no not-run words" "yes|" \
+  "$(fc_has "$RF_T" '|why=refuted by the auditor')|$(fc_has "$RF_T" 'not run on this release')"
+rm -f "$FC_REC"/release-approval-*.md
+
 section "§RUNS: the scorecard counts the whole runs from their run lines, and the narrow minutes from the room events"
 # fails-when: the whole runs are counted from their proofs alone, so a stopped run is missing, or its booked copy is not
 # read; or the narrow minutes are counted only while a row is ready, so an hour with rows waiting and room adds nothing.
