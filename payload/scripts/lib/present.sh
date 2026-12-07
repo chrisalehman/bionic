@@ -109,7 +109,8 @@ _PRESENT_WRITE_AWK='
     printf "present/v3|%s|%d\n%s\n%s\n%s\n%s\n|%s\n", off, n, ENVIRON["PRESENT_EDGE"], ENVIRON["PRESENT_CODE"], RF_HS, RF_HG, RF_HK > w
     rf_print(w); pa(w); close(w); printf "%d\n%s\n%s\n|%s\n", n, RF_HS, RF_HG, RF_HK }'
 PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; PRESENT_LOG=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
-_PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
+_PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_AWK=""; _PRESENT_SRC="${BASH_SOURCE[0]}"; [[ $_PRESENT_SRC == /* ]] || _PRESENT_SRC="$PWD/$_PRESENT_SRC"
+_PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
 # present_at <plan>, present_log <log> -> 0 with the state loaded (_PRESENT_IX), PRESENT_KEY naming it,
 # PRESENT_FILE its file and PRESENT_WHOLE 1 when it read the log whole; 2 no run's log or a failed fold.
@@ -124,9 +125,9 @@ present_log() {
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
-  [ -n "$_PRESENT_CODE" ] || { h="$(declare -f _present_fold reader_facts)" && [ -n "$h" ] || return 2
-    for k in "$READER_IDENTITY" "$PRESENT_IDS" "$_READER_FACTS_AWK" "$_PRESENT_ANSWER_AWK" "$_PRESENT_WRITE_AWK" "$_LINE_FIELDS_AWK" "$_TIME_ISO_AWK"; do
-      h="$h${#k}:$k"; done; _PRESENT_CODE="${#h}:$h"; k=""; }
+  [ -n "$_PRESENT_CODE" ] || { IFS= read -r -d '' h < "$_PRESENT_SRC"; [ -n "$h" ] || return 2
+    _PRESENT_AWK="$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK"
+    _PRESENT_CODE="$h$READER_IDENTITY"$'\n'"$_PRESENT_AWK"; }
   h=""
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then
@@ -170,7 +171,7 @@ _present_fold() {
   [ -z "$6" ] || [ "$2" = - ] || o="$2"
   f="$( { [ -z "$6" ] || [ "$2" != - ] || printf '%s' "$_PRESENT_TEXT"; printf '\035\n%s' "$5"; } | PRESENT_CODE="$_PRESENT_CODE" PRESENT_EDGE="$4" \
     awk -F'|' -v w="$BIONIC_NEW" -v off="$3" -v sk="${6:-0}" -v ids="$READER_IDENTITY $PRESENT_IDS" \
-    "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK" "$o" -)" || { rm -f "$BIONIC_NEW"; return 2; }
+    "$_PRESENT_AWK" "$o" -)" || { rm -f "$BIONIC_NEW"; return 2; }
   if [ "$2" = - ]; then _PRESENT_TEXT="$(<"$BIONIC_NEW")"$'\n'; rm -f "$BIONIC_NEW"
   else mv -f "$BIONIC_NEW" "$2" || { rm -f "$BIONIC_NEW"; return 2; }; PRESENT_FILE="$2"; fi
   _PRESENT_IX="${f#*$'\n'}" _PRESENT_HEAD="present/v3|$3|${f%%$'\n'*}" _PRESENT_EDGE="$4" _PRESENT_SK=$((${f%%$'\n'*} + 5)) _PRESENT_FK=""
