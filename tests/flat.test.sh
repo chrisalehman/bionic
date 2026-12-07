@@ -40,7 +40,6 @@ plan() {
   mkdir -p "$D/plans/epic-x" "$D/record/$1"; printf '# %s\n' "$1" > "$D/plans/epic-x/$1.plan.md"
   cat > "$D/record/$1/run.log"
 }
-ask() { bash "$READER" "$D/plans/epic-x/$W.plan.md" "$@"; }
 . "$(dirname "$0")/lib/newest-bash.sh"
 NEWEST_BASH="$(ht_newest_bash)"
 
@@ -114,24 +113,29 @@ bt_hook stop B0 0 SILENT "$(sc_ceil "$SCF" stop)" 0
 for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/proof.sh; done
 
 section "FLAT"
-# fails-when: an answer from the kept state is not the reader's over the whole log, or a fold forward's state is
-# not a rebuild's; a grown log is read again whole, as under a checksum of the file.
-W=flat; N=0; P="$D/plans/epic-x/flat.plan.md"; PL="$(mktemp -d)"; git init -q "${D%/*}"
+# fails-when: an answer from the kept state is not the reader's over the whole log, the late turn ends taken as their
+# count, as when a question reads a fact the answers dropped; or a fold forward's state is not a rebuild's; a grown log
+# is read again whole, as under a checksum of the file; 200 run, stop and late turn-end lines change the facts past
+# their digits, as when each run line is kept as a fact (F-FACTS).
+N=0; P="$D/plans/epic-x/flat.plan.md"; PL="$(mktemp -d)"; git init -q "${D%/*}"
 fl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:%02d:00Z\n' "$1" "$2" $((N += 1)); }
 FA="$(fl step n=3; fl approval key=release; fl approval key=step3; fl ask 'key=approve:D1|sent=x|title=t'; fl approval 'key=standing.1|scope=approval:D*'
   fl ask key=decide:D2; fl published "row=T1|commit=$H|kind=queue"; fl dispatch 'row=T2|name=a'
   fl proof "kind=regression|head=$H|rc=0|evidence=e"; fl verdict "row=T1|commit=$H|suite=a.test.sh|result=green"
   fl debt 'concept=c|kind=k'; fl finding 'ref=F1|to=carried'; fl order 'act=given|said=go'; fl bind session=s1
-  fl hand 'what=amend|why=w'; fl stop turn=1; fl run "log=a.log|head=$H|rc=1"; fl instruct 'id=I1|act=given|said=x')"
+  fl hand 'what=amend|why=w'; fl hand what=turn-end-unjudged; fl stop turn=1; fl run "log=a-1.log|head=$H|rc=1"; fl instruct 'id=I1|act=given|said=x')"
 FB="$(fl cancel 'of=approval|key=release'; fl ask 'key=approve:D1|reply=yes'; fl step n=4; fl stop turn=2; fl approval 'key=D1|by=standing.1'
   fl approval 'key=standing.1|lifted=1'
-  fl run "log=a.log|head=$H|rc=0"; fl cancel 'of=hand|what=amend|why=w'; fl published "row=T2|commit=$G|kind=queue")"
+  fl run "log=a-2.log|head=$H|rc=0"; fl cancel 'of=hand|what=amend|why=w'; fl published "row=T2|commit=$G|kind=queue")"
+FB0="$FB"; FB="$FB$(awk -v h="$H" 'BEGIN { for (i = 1; i <= 200; i++) printf "\nrun/v1|ev=%s|at=2026-12-01T01:%02d:%02dZ", (i % 3 == 0 ? "run|log=a-" i ".log|head=" h "|rc=0" \
+  : i % 3 == 1 ? "stop|turn=" i : "hand|what=turn-end-unjudged|why=late"), i / 60, i % 60 }')"
 pk() { ( . "${READER%/*}/lib/present.sh" && for f in ${PLANT:-}; do . "$f"; done && "$@" ) 2>/dev/null; }
-fq() {  # <whole|kept> -> each question's exit and answer
-  local q; for q in step asks holds landed debts stop order instructions hands sessions verdicts findings statuses \
+fq() {  # <whole|kept> -> each question's exit and answer, the late turn ends one count
+  local q r; for q in step asks holds landed debts stop order instructions hands sessions verdicts findings statuses \
     'approved release' 'approved step3' "proof $H" "green $H"; do set -- "$1" $q
-    if [ "$1" = whole ]; then o="$(shift; PRESENT_STATE=- ask "$@")"; else o="$(f="$2"; shift 2; pk present_ask "$P" "reader_q_$f" "$P" "$@")"; fi
-    printf '%s rc=%s %s\n' "$q" "$?" "$o"; done; }
+    o="$(w="$1" f="$2"; shift 2; if [ "$w" = whole ]; then pk "reader_q_$f" "$P" "$@"; else pk present_ask "$P" "reader_q_$f" "$P" "$@"; fi)"; r=$?
+    printf '%s rc=%s %s\n' "$q" "$r" "$(printf '%s\n' "$o" | awk 'index($0, "|what=turn-end-unjudged|") { n += match($0, /[|]n=[0-9]+/) ? substr($0, RSTART + 3, RLENGTH - 3) : 1; next }
+      { print } END { if (n) print "late=" n }')"; done; }
 # The log is sealed at FA and grows by FB as an append grows it, the tool's copy first; its present is kept beside the copy.
 fseal() { printf '%s\n' "$FA" | plan flat; seal_fixture "$P"; FK="$(ls "${D%/*}"/.git/bionic-seal/flat.*.log)"; ST="${FK%.log}.present"; }
 fadd() { printf '%s\n' "$FB" | tee -a "$FK" >> "$D/record/flat/run.log"; }
@@ -141,6 +145,11 @@ expect_eq "F3 meta: the kept state holds the facts, the cancel's approval gone" 
   "$(printf '%s\n' "$FC" | sed -n 's/^approved //p' | paste -sd'|' -)"
 expect_eq "F3-1 every answer from the kept state is the reader's own over the whole log" "$(fq whole)" "$FR"
 expect_eq "F3-2 …after a fold forward from a shorter log, the answers and the state are a rebuild's" "$FR|$SC" "$FC|$(cat "$ST")"
+ff() { printf '%s\n' "$@" | plan ff; pk eval 'PRESENT_STATE=- present_at "$D/plans/epic-x/ff.plan.md" && printf "%s" "$PRESENT_FACTS"'; }
+F0="$(ff "$FA" "$FB0")"; F1="$(ff "$FA" "$FB")"
+expect_contains "F-FACTS meta: the late turn ends are one fact, their count" "|n=68|what=turn-end-unjudged|" "$F1"
+expect_eq "F-FACTS 200 run, stop and late turn-end lines change the facts' digits alone" \
+  "$(tr -d 0-9 <<< "$F0" | LC_ALL=C sort)" "$(tr -d 0-9 <<< "$F1" | LC_ALL=C sort)"
 fs() { present_at "$P" && printf '%s|%s' "$PRESENT_WHOLE" "$PRESENT_STANDING"; }
 expect_eq "F3-4 the standing lines appended after the present was kept are folded forward, in log order" \
   "|$(printf '%s\n' "$FA" "$FB" | grep standing)" "$(fgrow; pk fs)"
