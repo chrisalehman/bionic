@@ -22,7 +22,7 @@
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need run.sh run_open
 
-# _archive_leaf <path> -> the last path segment, without `basename`, so no coreutils are needed.
+# _archive_leaf <path> -> the last path segment.
 _archive_leaf() {
   case "$1" in
     */) _archive_leaf "${1%/}" ;;
@@ -31,8 +31,7 @@ _archive_leaf() {
   esac
 }
 
-# _archive_newest_plan <dir> -> the newest `*.plan.md` directly under <dir>, or nothing; by `-nt`,
-# `active_plan`'s comparator, so both pick the same plan.
+# _archive_newest_plan <dir> -> the newest `*.plan.md` directly under <dir>, by `-nt` as `active_plan` does, or nothing.
 _archive_newest_plan() {
   local dir="$1" f newest=""
   [ -d "$dir" ] || return 0
