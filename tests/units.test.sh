@@ -656,7 +656,7 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   case "${DB_NO_CAUSE:-}:$5" in :regression*) ;; :*) db_cause "$p" "$3" ;; esac
   db_ta "$@"
 }
-db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · removed by: the fix\n' "$2" "$2" >> "$1"; }
+db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\n' "$2" "$2" >> "$1"; }
 db_ta() {
   DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
@@ -809,7 +809,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
   local r a
   r="$(db_repo "cause-${2%%/*}")"; db_plan "$r" 9 "" "" >/dev/null
   DB_NO_CAUSE=1 db_poke "$1" "$r" T6 a.sh "$2"
-  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · removed by: <the design that removes it>' || true)|$(cl_born "$r" T6)"
+  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · belongs: <where the thing belongs> · removes · removed by:' || true)|$(cl_born "$r" T6)"
   db_cause "$(sed -n 's/^plan=//p' "$r/.bionic/tmp/engaged-$DB_SID.state")" T6; db_ta "$1" "$r" T6 a.sh "$2"
   printf '%s %s|%s' "$a" "$DB_RC" "$(cl_born "$r" T6)"
 }
