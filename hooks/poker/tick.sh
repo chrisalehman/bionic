@@ -1516,12 +1516,12 @@ EOF
       say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
     }
     SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"; SD_FREED="|"
+    SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
     for SD_NAME in $STANDDOWN_NAMES; do
-      if tick_turn_ended "$SD_NAME" && landing_carrier_names "${POKER_RUN_PLAN:-}" | /usr/bin/grep -qxF -- "$SD_NAME"; then
-        SD_QUEUED="${SD_QUEUED}${SD_NAME}|"
-      else
-        SD_PANELLED="${SD_PANELLED} ${SD_NAME}"
-      fi
+      case "$SD_LINE" in
+        *$'\n'"$SD_NAME"$'\n'*) tick_turn_ended "$SD_NAME" && { SD_QUEUED="${SD_QUEUED}${SD_NAME}|"; continue; } ;;
+      esac
+      SD_PANELLED="${SD_PANELLED} ${SD_NAME}"
     done
     if [ -n "$STANDDOWN_NAMES" ] || [ -n "$DUP_START_NAMES" ] || [ -n "$GONE_CANDIDATE_NAMES" ]; then
       # The parse primed above, or the tick's one parse.
