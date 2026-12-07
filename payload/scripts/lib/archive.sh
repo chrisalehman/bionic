@@ -79,7 +79,7 @@ archive_binding_check() {
   return 1
 }
 
-# _archive_waves_open <plans dir> -> the first undelivered wave row of epic.plan.md's `## Waves` tables, else 1.
+# _archive_waves_open <plans dir> -> the first undelivered wave of epic.plan.md's `## Waves` tables, else 1.
 _archive_waves_open() {
   local f="$1/epic.plan.md" n st pl p r
   [ -f "$f" ] || return 1
