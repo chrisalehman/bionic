@@ -89,7 +89,7 @@ proof_floor_owed() {
 # proof; exit 2 when the facts cannot be read.
 proof_inherited_lines() {
   [ -f "${1:-}" ] || return 0
-  _proof_facts "$1" >/dev/null && present_at "$1" || return 2
+  _proof_facts "$1" >/dev/null && { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || present_at "$1"; } || return 2
   present_read '
     $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
@@ -1552,7 +1552,7 @@ _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
   _proof_facts "$1" >/dev/null || return 2
-  [ -n "$_PROOF_FINDINGS_AT" ] || { present_at "$1" || return 2; _PROOF_FINDINGS_AT=1; _PROOF_FINDINGS="$(_present_lines 'act|ev=finding' all 'run/v1|ev=finding')"; }
+  [ -n "$_PROOF_FINDINGS_AT" ] || { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || present_at "$1" || return 2; _PROOF_FINDINGS_AT=1; _PROOF_FINDINGS="$(_present_lines 'act|ev=finding' all 'run/v1|ev=finding')"; }
 }
 
 # _proof_findings_hold <plan> -> 0 with the fold and findings held in this shell, across reads that write no event.

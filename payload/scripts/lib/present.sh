@@ -155,7 +155,7 @@ present_log() {
   case "$new" in *$'\n'|'') ;; *$'\n'*) new="${new%$'\n'*}"$'\n' ;; *) new="" ;; esac
   _PRESENT_IX="$i1"$'\n'"$i2"$'\n'"$i3"
   if [ -z "$new" ]; then
-    _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_HEAD="$h" _PRESENT_EDGE="$edge" _PRESENT_SK=0
+    _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_HEAD="present/v3|$off|$c" _PRESENT_EDGE="$edge" _PRESENT_SK=0
     [ -z "$c" ] || _PRESENT_SK=$((c + 5)); PRESENT_KEY="$st $off"; [ "$st" = - ] || [ -z "$c" ] || PRESENT_FILE="$st"; return 0
   fi
   _log_bytes "$new"; off=$((off + _LB)); h="${new%$'\n'}"; h="${h:${#h}>8000?${#h}-8000:0}"
