@@ -1417,13 +1417,20 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows born on the
-# orchestrator's own call; the sheet and the release card print this one line. Late turn ends are not acts.
+# sitrep_so_far <plan> [<plan rows>] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows born
+# own or added since the approval, none of a review or regression; the card and the sheet print it.
 sitrep_so_far() {
-  local h a o l n=0
+  local h a o l n=0 ad
+  if [ $# -ge 2 ]; then ad="$2"; else ad="$(owed_plan_rows "$1" 2>/dev/null)"; fi
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
-  o="$(sitrep_facts "$1" born | awk -F'|' "$_READER_AWK"'line_kv("reason") == "own" && !s[line_kv("row")]++ {
-    l = l (n++ ? ", " : "") line_kv("row") } END { if (n) printf "%d\t%s", n, l }')"
+  o="$(sitrep_facts "$1" born | AD="$ad" awk -F'|' "$_READER_AWK"'
+    line_kv("row") != "" && line_kv("reason") != "" && !(line_kv("row") in W) { W[line_kv("row")] = line_kv("reason")
+      if (line_kv("reason") == "own") ord[++m] = line_kv("row") }
+    END { k = split(ENVIRON["AD"], A, "\n")
+      for (i = 1; i <= k; i++) { split(A[i], f, "\t"); r = f[1]
+        if (f[2] == "added" && r != "" && W[r] !~ /^(review|regression)/ && !s[r]++) l = l (c++ ? ", " : "") r }
+      for (i = 1; i <= m; i++) if (!s[ord[i]]++) l = l (c++ ? ", " : "") ord[i]
+      if (c) printf "%d\t%s", c, l }')"
   h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") == "turn-end-unjudged") { n++ }
     END { print n + 0 }')"
   while IFS= read -r l; do [ -z "$l" ] || n=$((n + 1)); done <<< "$a"; a="$n"
