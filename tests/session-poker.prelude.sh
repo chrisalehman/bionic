@@ -250,7 +250,7 @@ ta_add() {
     BEGIN { split("id step kind task agent deps size serves files reads", k, " "); split(ENVIRON["TA_V"], v, "\t"); for (i in k) val[k[i]] = v[i]; val["status"] = "pending" }
     /^## / { t = ($0 ~ /^## [Tt]asks/) } t && /^\| *id *\|/ { n = split($0, h, "|"); r = "|"
       for (c = 2; c < n; c++) { x = tolower(h[c]); gsub(/^ +| +$/, "", x); r = r " " (val[x] == "" ? "—" : val[x]) " |" }; print r; exit }' "$p")"
-  case "$b" in regression:*) ;; *) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · removed by: the fix" '
+  case "$b" in regression:*) ;; *) awk -v id="$1" -v t="$4" -v c="cause: the defect it answers · belongs: lib · removes · removed by: the fix" '
     { print } /^## / && $2 == id && !d { print ""; print c; d = 1 } END { if (!d) printf "\n## %s — %s\n\n%s\n", id, t, c }' "$p" > "$p.c" && mv "$p.c" "$p" ;; esac
   cp "$p" "$TMPROOT/s42-before"; poke "$repo" task-add "$1" ${b:+--born "$b"}
   [ "${TA_PASTE:-}$RC" = 11 ] && [ "${OUT/ is short /}" != "$OUT" ] && { ta_put "$p" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"; poke "$repo" task-add "$1" ${b:+--born "$b"}; }; :
