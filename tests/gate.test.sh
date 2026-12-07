@@ -35,6 +35,8 @@
 #                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
 #   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs;
 #                      a suite of it asked by its own name is admitted under that budget, a named budget refuses one outside it
+#   §START-COST        a suite run on the line records starts=, the milliseconds twenty program starts took when it was
+#                      admitted, read by the doctor's probe; a plant at ten times the reading records five times it or more
 #   §CARRIED           a worker carrying a live admission keeps asking for a lock it missed; one that cannot confirm it
 #                      (the lock not had in its time, an empty ancestor walk) is refused at once, filing nothing, and
 #                      gate_budget prints its line; a landing's ask and an ended admission ask as before
@@ -862,8 +864,7 @@ fresh startcost
 world_machine 8 8192 30 0.3
 SC_T="$D/tree"; mkdir -p "$SC_T/tests" "$SC_T/.bionic/docs/plans/epic-x"; : > "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md"
 printf '#!/bin/bash\necho "PASS: a"; echo; echo "a.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"\n' > "$SC_T/tests/a.test.sh"
-git -C "$SC_T" init -q && git -C "$SC_T" add -A \
-  && git -C "$SC_T" -c user.name=bionic-test -c user.email=test@bionic.invalid commit -qm fixture
+git -C "$SC_T" init -q && git -C "$SC_T" add -A && git -C "$SC_T" commit -qm fixture
 sc_verdict() {  # <name> [<planted ms>] -> the verdict line the runner's run wrote
   ( [ -z "${2:-}" ] || export BIONIC_DOCTOR_START_MS="$2"
     . "$REPO_ROOT/payload/scripts/lib/line.sh" && bionic_need gate.sh gate_ask || exit 1
