@@ -472,7 +472,7 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-# tick_returns -> each held return: a closed writer's row goes back to pending in its tree (`units_row_back`); a live
+# tick_returns -> each held return: a closed writer's row goes to pending in its tree (`units_row_back`); a live
 # writer is owed it while `tick_returned_owed`: its tree clean at the ready's commit, or unread.
 tick_returns() {
   local ev r nm
