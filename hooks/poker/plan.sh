@@ -1747,7 +1747,7 @@ RR_MATRIX
     [ -z "${RR_CP:-}" ] || rr_fact ratio "$RR_CP"
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
-    printf '%s\n' "$RR_PROOF" | while IFS= read -r l; do [ -z "$l" ] || rr_fact regression "$l"; done
+    [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
@@ -2116,8 +2116,11 @@ RR_AGAINST_EOF
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
     # Under it, what proves the head (`proof_head`), its state being the line above's.
-    RR_PROOF="$(proof_head "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null | awk '$1 != "state" {
-      for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8); print "  " $0 }')"
+    RR_PROOF="$(proof_head "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null | awk '$1 == "state" { next }
+      { for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8) }
+      $1 != "landing" { print "regression\t  " $0; next }
+      { n++; k[$5]++; print "landed\t" $2 "\t" substr($3, 5) "\t" substr($4, 8) "\t" $5 }
+      END { if (n) print "landings\t" n "\t" k["green"] + 0 "\t" k["red"] + 0 "\t" k["none"] + 0 }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only

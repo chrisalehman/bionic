@@ -2190,7 +2190,7 @@ CF_CHECKED
   [ "$held" = 0 ] && [ "$any" = 1 ]
 }
 
-# ── The release approval card, from the facts hooks/poker/plan.sh gathers, one per line on stdin, tab-separated:
+# ── The release approval card, from hooks/poker/plan.sh's facts, one per line on stdin, tab-separated:
 #
 #   title       <project> <release> <clock> <head8> <tasks landed> <tasks>
 #   early       <why>    preview    criteria <in the matrix> <waived>    miss <AC>    owed <AC> <close|later>
@@ -2203,7 +2203,8 @@ CF_CHECKED
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
-#   unrun       <path or suite> <census>    a reviewer's note that the finding above was not run again
+#   unrun       <path or suite> <census>    the finding above's code not run again
+#   landings    <n> <green> <red> <none>    landed <commit> <row> <suites> <state>, unrun's, undrawn
 #
 # Lists print in the order they came. An unknown fact, or no title, refuses the card (64).
 
@@ -2224,12 +2225,12 @@ _card_hang() {  # <hang> <text>
   printf '%s\n' "$line"
 }
 
-# The landings on the card whose suites ran <what>, or whose suites' census lines name it: the runs that read that code.
+# The landings whose suites, or their census lines, name <what>.
 _card_unrun() {  # <path or suite>
   local c="$RL_CENSUS"; [ -f "$c" ] || c=/dev/null
-  printf '%s\n' "$RL_TREG" | awk -v w="$1" -v c="$c" '
+  printf '%s\n' "$RL_LANDED" | awk -v w="$1" -v c="$c" '
     FILENAME == c { if (split($0, f, / [|] /) >= 4 && index(f[4], w)) s[f[1]] = 1; next }
-    $1 == "landing" { n = split(substr($4, 8), u, ","); for (i = 1; i <= n; i++) { sub(/^tests\//, "", u[i]); if (u[i] == w || u[i] in s) { r = r (r ? "; " : "") substr($3, 5) " at " $2 " (" u[i] ", " $5 ")"; break } } }
+    { n = split($3, u, ","); for (i = 1; i <= n; i++) { sub(/^tests\//, "", u[i]); if (u[i] == w || u[i] in s) { r = r (r ? "; " : "") $2 " at " $1 " (" u[i] ", " $4 ")"; break } } }
     END { printf "not run again: %s — %s\n", w, r ? "read since the last whole run by " r : "no landing since the last whole run reads it" }' "$c" -
 }
 
@@ -2243,8 +2244,8 @@ _card_release_dec_of() {  # <key> -> the decision number the card gives it; 1 wh
 }
 
 _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on stderr on a fact it does not know
-  local l t title=0
-  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_LATE=0
+  local l t x title=0
+  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_LATE=0
   RL_HAND=(); RL_FN=0; RL_FNF=0; RL_FNA=0; RL_FNC=0; RL_FROWS=""; RL_FUNL=()
   RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=(); RL_UNRUN=(); RL_CENSUS=""
   RL_DKIND=(); RL_DKEY=(); RL_DPICK=(); RL_DSUBJ=(); RL_DLAB=(); RL_OLAB=(); RL_DPH=(); RL_OPH=()
@@ -2254,7 +2255,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
     case "$t" in
       title)
         RL_PROJ="${CARD_CELLS[1]:-}"; RL_REL="${CARD_CELLS[2]:-}"; RL_CLOCK="${CARD_CELLS[3]:-}"; RL_H8="${CARD_CELLS[4]:-}"
-        RL_LANDED="${CARD_CELLS[5]:-0}"; RL_TOTAL="${CARD_CELLS[6]:-0}"; title=1 ;;
+        RL_TDONE="${CARD_CELLS[5]:-0}"; RL_TOTAL="${CARD_CELLS[6]:-0}"; title=1 ;;
       early) RL_EARLY="${CARD_CELLS[1]:-}" ;;
       preview) RL_PREVIEW=yes ;;
       criteria) RL_ACT="${CARD_CELLS[1]:-0}"; RL_ACW="${CARD_CELLS[2]:-0}" ;;
@@ -2281,6 +2282,11 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
       ratio|standing) RL_TR="${RL_TR:+$RL_TR$'\n'}${CARD_CELLS[1]:-}" ;;
       acceptance) RL_TACC="${CARD_CELLS[1]:-}" ;;
       regression) RL_TREG="${RL_TREG:+$RL_TREG$'\n'}${CARD_CELLS[1]:-}" ;;
+      landings)
+        t=$(( ${CARD_CELLS[1]:-0} - ${CARD_CELLS[2]:-0} - ${CARD_CELLS[3]:-0} - ${CARD_CELLS[4]:-0} )); x=landings
+        [ "${CARD_CELLS[1]:-0}" != 1 ] || x=landing; [ "$t" -le 0 ] && t="" || t=", $t prose or release"
+        RL_TREG="${RL_TREG:+$RL_TREG$'\n'}  ${CARD_CELLS[1]:-0} $x since the whole run: ${CARD_CELLS[2]:-0} green, ${CARD_CELLS[3]:-0} red, ${CARD_CELLS[4]:-0} with no run$t" ;;
+      landed) RL_LANDED="${RL_LANDED:+$RL_LANDED$'\n'}${CARD_CELLS[1]:--} ${CARD_CELLS[2]:--} ${CARD_CELLS[3]:--} ${CARD_CELLS[4]:--}" ;;
       before)
         if [ "${CARD_CELLS[3]:--}" = - ]; then t="❔ ${CARD_CELLS[1]:-} — not run"
         else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; t="$t ${CARD_CELLS[1]:-} — ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"; fi
@@ -2317,7 +2323,7 @@ _card_release_bottom() {
     fi
     _card_hang 2 "- $l."
   fi
-  # A criterion owed later is named as owed, apart from the proved line.
+  # A criterion owed later is named apart from the proved line.
   [ "${#RL_OWC[@]}" -eq 0 ] || _card_hang 2 "- $(english_plural "${#RL_OWC[@]}" criterion criteria) owed by the close: $(english_list 6 "${RL_OWC[@]}")."
   [ "${#RL_OWL[@]}" -eq 0 ] || _card_hang 2 "- $(english_plural "${#RL_OWL[@]}" criterion criteria) owed at a later step: $(english_list 6 "${RL_OWL[@]}")."
   n=$(( ${#RL_OWC[@]} + ${#RL_OWL[@]} )); l=""; [ "$n" -eq 0 ] || l=" other"
@@ -2362,7 +2368,7 @@ _card_release_bottom() {
 _card_release() {  # facts on stdin -> the release approval card; 64 when the facts refuse
   local i g lab r=0 lines="" sent
   _card_release_read || return 64
-  _card_hang 0 "Release approval · ${RL_PROJ}${RL_REL:+ $RL_REL} · $RL_CLOCK · head $RL_H8$([ "$RL_TOTAL" -gt 0 ] && printf ' · %d of %d tasks landed' "$RL_LANDED" "$RL_TOTAL")"
+  _card_hang 0 "Release approval · ${RL_PROJ}${RL_REL:+ $RL_REL} · $RL_CLOCK · head $RL_H8$([ "$RL_TOTAL" -gt 0 ] && printf ' · %d of %d tasks landed' "$RL_TDONE" "$RL_TOTAL")"
   printf '\nBottom line\n'
   _card_release_bottom
   printf '\n'
@@ -2428,7 +2434,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
   else
     for ((i = 0; i < RL_N; i++)); do
       if [ "${RL_DPICK[$i]}" = default ]; then lab="${RL_DLAB[$i]}"; else lab="${RL_OLAB[$i]}"; fi
-      # The merge without a pass has no default that acts.
+      # The unproved merge's default does not act.
       if [ "${RL_DKIND[$i]}" = unproved ]; then
         _card_hang 3 "$((i + 1)). ${RL_DSUBJ[$i]} · recommended: $lab · default: none"
         continue
