@@ -3,7 +3,7 @@
 #   bash tools/line-drill.sh <dir> <rows> <stagger seconds> <file>...
 # <dir>, new or empty, holds the clone (project/, branch wave/x at HEAD), each row's words (T<n>.out) and the report.
 # Row T<n> appends a no-op line to the n-th file, lands on the suites tests/CENSUS.md names for it, and says ready
-# <stagger> seconds after the row before. Ready, its drainer and the report are the clone's scripts, with every
+# <stagger> seconds after the row before. Ready, its check and the report are the clone's scripts, with every
 # variable naming another plugin root unset; the gate is the machine's. rc 1 when a row did not land. Not a suite.
 set -uo pipefail
 [ $# -ge 4 ] || { echo "usage: bash tools/line-drill.sh <dir> <rows> <stagger seconds> <file>..." >&2; exit 2; }
@@ -42,7 +42,7 @@ done
 . "$P/tests/lib/carry.sh" || exit 1
 echo "line: $P/payload/scripts/spawn-worktree.sh at $(g rev-parse HEAD)"
 while read -r t L; do
-  ( cd "$P/.worktrees/$t" && carry_call "$REC/line/drain.log" 72000 bash "$P/payload/scripts/spawn-worktree.sh" ready ) > "$D/$t.out" 2>&1 &
+  ( cd "$P/.worktrees/$t" && carry_call "$REC/line" 72000 bash "$P/payload/scripts/spawn-worktree.sh" ready ) > "$D/$t.out" 2>&1 &
   echo "$(date +%H:%M:%S) $t ready, lands on $L"
   [ "$t" = "T$N" ] || sleep "$S"
 done < "$D/rows"
