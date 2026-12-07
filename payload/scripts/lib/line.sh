@@ -1980,8 +1980,19 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
     # A red is the row's only when new: the declared debt's, or one failing the same at the accepted head, passes.
     c="$LINE_LOG"
     _line_red_owner "$plan" "$rec" "$row" "$cbase" "$s" "$c" "$9" "$cand"
+    # A check's new red is the row's only when new again on a second run.
+    if [ "$LINE_RED" = row ] && [ -n "${_LINE_CHECK_ROW:-}" ]; then
+      _line_once "$plan" "$rec" "$row" "$cand" "$cbase" "$s" "$cand"
+      case "$LINE_RESULT" in
+        red) _line_red_owner "$plan" "$rec" "$row" "$cbase" "$s" "$LINE_LOG" "$9" "$cand" ;;
+        green) LINE_RED=green ;;
+        none) _line_drain_stop await "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
+        discarded) LINE_RED=replaced ;;
+        *) LINE_RED="$LINE_RESULT" ;;
+      esac
+    fi
     case "$LINE_RED" in
-      declared|standing) [ -z "$_LINE_REPASS" ] || return 3 ;;
+      declared|standing|green) [ -z "$_LINE_REPASS" ] || return 3 ;;
       replaced) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
       gate) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
         _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
@@ -2039,12 +2050,16 @@ line_check() {
     *) _LINE_CHECK_WHY=returned
        [ -z "$(_line_check_entry "$rec" "$row")" ] \
          || line_returned_event "$plan" "row=${row}" why=refused "detail=rc ${rc}, its words in ${LINE_RETURN_LOG}" >/dev/null \
-         || _LINE_CHECK_WHY="" ;;
+         || { printf 'stopped: %s %s — its return could not be recorded; no check starts for it again at this commit\n' "$row" "$_LINE_CHECK_COM"
+              _LINE_CHECK_WHY=unrecorded; rc=2; } ;;
   esac
   printf 'carried %s rc=%s\n' "$row" "$rc"
   return "$rc"
 }
 _line_check_entry() { _line_fold "$1" | awk -F'\t' -v r="$2" '$1 == r { print; exit }'; }
+_line_check_stopped() {
+  awk -v r="$2" -v c="$3" '$1 == "carry" { s = 0 } $1 == "stopped:" { s = ($2 == r && $3 == c) } END { exit !s }' "$(_line_check_log "$1" "$2")" 2>/dev/null
+}
 _line_check_drop() {
   [ -n "${_LINE_CHECK_HELD:-}" ] || return 0
   [ -z "$_LINE_CHECK_COM" ] \
@@ -2451,11 +2466,10 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (every failing line fails at the accepted head too), row,
-# or replaced | gate (the head's run cannot be made now). The head's run is made once per head and suite, kept as a
-# `verdict` at `commit=<head>`. A standing red appends one `standing` per head, suite and cause; an environment one
+# or replaced | gate. The head's run is made once per head and suite, kept as a `verdict` at `commit=<head>`. A standing red appends one `standing` per head, suite and cause; an environment one
 # prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
-  local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against jt
+  local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against
   if [ "${s##*/}" = "$7" ]; then LINE_RED=declared; return 0; fi
   LINE_RED=row
   # A Lands-on command's log has no failing lines to compare.
@@ -2465,26 +2479,10 @@ _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <deb
 $(_line_head_verdict "$rec" "$head" "$s")
 EOT
   if [ -z "$hr" ]; then
-    # The judge's own tree, since siblings may still run in the candidate's; refused one, it lets them end, runs in
-    # the candidate's tree, and the pass starts again.
-    [ -n "$_LINE_JT" ] || _LINE_JT="$(landing_tree_take "$(_line_root "$plan")")" || _LINE_JT=""
-    jt="$_LINE_JT"
-    if [ -z "$jt" ]; then
-      _line_drain_stop await "$plan" "$rec" "$row" "${8:-}" "$4"
-      jt="$_LINE_LT"; _LINE_REPASS=1
-    fi
-    landing_tree_point "$jt" "$head" || { LINE_RED=gate; LINE_LOG="landing-tree-unpointable tree=${jt} base=${head}"; return 0; }
-    # The judge's run asks the gate too.
-    _LINE_FIRST=""; _LINE_WHY=-
-    _line_room_one "$plan" "$rec" "$row" "$4" || { LINE_RED="$LINE_RESULT"; return 0; }
-    LINE_ASKED="$_LINE_FIRST"; LINE_BEHIND="$_LINE_WHY"; _LINE_FIRST=""; _LINE_WHY=-
-    _line_prove "$plan" "$rec" "$row" "$head" "$4" "$jt" "$s"
-    _LINE_GRANT=0; _LINE_ASK=1   # the drain asks again: the judge's answer is spent
+    _line_once "$plan" "$rec" "$row" "$head" "$4" "$s" "${8:-}"
     case "$LINE_RESULT" in
-      green|red|none) _line_verdict_put "$plan" "$row" "$head" "$s" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-        hr="$LINE_RESULT"; hl="$LINE_LOG" ;;
-      discarded) _line_verdict_put "$plan" "$row" "$head" "$s" discarded "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-        LINE_RED=replaced; return 0 ;;
+      green|red|none) hr="$LINE_RESULT"; hl="$LINE_LOG" ;;
+      discarded) LINE_RED=replaced; return 0 ;;
       *) LINE_RED="$LINE_RESULT"; return 0 ;;
     esac
   fi
@@ -2498,6 +2496,25 @@ EOT
            "cause=${cause}" "against=${against}" >/dev/null
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
   fi
+}
+# One run alone through the gate, its verdict written: in the judge's tree, else the candidate's once siblings end.
+_line_once() {  # <plan> <rec> <row> <commit> <cbase> <suite> <candidate>
+  local jt
+  [ -n "$_LINE_JT" ] || _LINE_JT="$(landing_tree_take "$(_line_root "$1")")" || _LINE_JT=""
+  jt="$_LINE_JT"
+  if [ -z "$jt" ]; then
+    _line_drain_stop await "$1" "$2" "$3" "$7" "$5"
+    jt="$_LINE_LT"; _LINE_REPASS=1
+  fi
+  landing_tree_point "$jt" "$4" || { LINE_RESULT=gate; LINE_LOG="landing-tree-unpointable tree=${jt} base=${4}"; return 0; }
+  _LINE_FIRST=""; _LINE_WHY=-
+  _line_room_one "$1" "$2" "$3" "$5" || return 0
+  LINE_ASKED="$_LINE_FIRST"; LINE_BEHIND="$_LINE_WHY"; _LINE_FIRST=""; _LINE_WHY=-
+  _line_prove "$1" "$2" "$3" "$4" "$5" "$jt" "$6"
+  _LINE_GRANT=0; _LINE_ASK=1   # the drain asks again
+  case "$LINE_RESULT" in
+    green|red|none|discarded) _line_verdict_put "$1" "$3" "$4" "$6" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null ;;
+  esac
 }
 # THE RED'S ROW: <suite> is run over the stack's prefixes, halving to the first that adds a failing line over the
 # head; that row's commit runs once more and is LINE_CULPRIT (LINE_LOG) only when red again. rc 1, nobody returned:

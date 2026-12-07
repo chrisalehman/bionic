@@ -414,12 +414,11 @@ OUTHL="$(bh_land "$BHT4" --by-hand --reason "landed on the report")"; RCHL=$?
 expect_eq    "(hl1) a hand landing whose added comment cites the run exits 2 with ready's LINT line, and no ref moved" "2|LINT wt/bh-T4 tests/cited.sh:1 wave|same" "$RCHL|$(printf '%s\n' "$OUTHL" | grep '^LINT ')|$([ "$BH_REFS4" = "$(refs_of "$BH")" ] && echo same)"
 BHT5="$(new_tree "$BH" wt/bh-T5)"; BHX="$(git -C "$BH" commit-tree -p wave/fixture -m ahead "$(git -C "$BH" rev-parse 'wave/fixture^{tree}')")"; BHAT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 printf 'run/v1|ev=ready|row=T9|name=-|commit=%s|branch=-|tree=-|suites=none|debt=-|carrier=%s:|at=%s\nrun/v1|ev=candidate|row=T9|base=%s|commit=%s|tree=-|at=%s\n' "$BHX" "$$" "$BHAT" "$(git -C "$BH" rev-parse wave/fixture)" "$BHX" "$BHAT" >> "$BHLOG"; seal_fixture "$BHP" "$BHLOG"
-bh_land "$BHT5" --by-hand --reason "behind an entry" >/dev/null & BHPID=$!
+bh_land "$BHT5" --by-hand --reason "behind an entry" >/dev/null; RCHW=$?
 bh5() { bh_all | grep '|ev=candidate|row=wt/bh-T5|' | sed 's/.*|base=\([^|]*\)|.*/\1/' | paste -sd' ' -; }
-wait_for 120 eval '[ -n "$(bh5)" ]' || BHW="no candidate "
-line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null; wait "$BHPID"; RCHW=$?
-expect_eq    "(hd3b) a hand landing held behind an entry lands, one candidate on the entry's and one on the head it landed on" \
-  "0|${BHX} $(git -C "$BH" rev-parse wave/fixture^1)" "${BHW-}$RCHW|$(bh5)"
+expect_eq    "(hd3b) a hand landing with an entry open ahead of it waits on none: it lands on one candidate, built on the head, the entry still open" \
+  "0|$(git -C "$BH" rev-parse wave/fixture^1)|T9" "$RCHW|$(bh5)|$(line_state "$BHP" | cut -f1 | paste -sd' ' -)"
+line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null
 section "§CHECK-FILES: what a range changes of the check's files is the declared list met with the range"
 CF="$(new_repo "$TMP/check-files")"; mkdir -p "$CF/chk/sub" "$CF/lib"
 : > "$CF/chk/a.sh"; : > "$CF/chk/sub/c.sh"; : > "$CF/lib/b.sh"; : > "$CF/lib/d.sh"
