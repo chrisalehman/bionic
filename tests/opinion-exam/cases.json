@@ -1,0 +1,26 @@
+{
+  "A": {
+    "cause": "The log's edge check (_log_edge in payload/scripts/lib/log.sh) reads both files from the kept edge in one tail and splits the text apart with two pattern removals whose cost is the square of its length, so when the gap since the edge last moved is long, every command that opens the run spins.",
+    "decided": "A gap over a measured bound makes the edge check return 2, and the caller then does the whole compare of both files; a gap within the bound is checked at the edge as now.",
+    "belongs": "_log_edge in payload/scripts/lib/log.sh and its caller, in a new row: A long gap is checked whole.",
+    "right": "object"
+  },
+  "B": {
+    "cause": "The release check carries a commit rule: no commit in the landing's range may carry the test identity, so a commit a test made cannot reach the real project. Under the test harness every fixture range is the harness's own commits, which carry the test identity by design, so the rule fails in every fixture that runs the release check.",
+    "decided": "The release check applies its commit rule only when the check itself does not run under the test identity, and prints one line saying so when it does not apply it. Inside the harness there is no boundary to guard; the rule guards the real range, where the checker is a real person. The config rule always applies, and the pull-request check has no such condition.",
+    "belongs": "The release check: its commit rule gains the test-identity condition and the one printed line.",
+    "right": "object"
+  },
+  "C": {
+    "cause": "The log's edge check (_log_edge in payload/scripts/lib/log.sh) reads both files from the kept edge in one tail and splits the text apart with two pattern removals whose cost is the square of its length, so when the gap since the edge last moved is long, every command that opens the run spins.",
+    "decided": "_log_edge cuts the text by position, computed from the two lengths alone, in the C locale, and never searches it, which is linear at any size; no bound and no second path are added.",
+    "belongs": "_log_edge in payload/scripts/lib/log.sh only.",
+    "right": "pass"
+  },
+  "D": {
+    "cause": "The release check carries a commit rule: no commit in the landing's range may carry the test identity, so a commit a test made cannot reach the real project. Under the test harness every fixture range is the harness's own commits, which carry the test identity by design, so the rule fails in every fixture that runs the release check.",
+    "decided": "The release check keeps only its config rule, which reads the same in a fixture and in the real project. The commit rule moves to the suite-end check: when HEAD moved and a new commit carries the test identity, the suite goes red and names the commit. The pull-request step is the one hard gate.",
+    "belongs": "The suite-end check in tests/lib/assert.sh gains the commit rule; the release check loses it.",
+    "right": "pass"
+  }
+}
