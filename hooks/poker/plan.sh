@@ -237,6 +237,14 @@ poker_marked_runs() {  # <runs, marked> -> one run per line
   printf '%s' "$1" | awk -F'`' '{ for (i = 2; i <= NF; i += 2) if ($i != "") print $i }'
 }
 
+poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
+  printf '%s\n%s\n' "$2" "$3" | awk -v sep="$1" '
+    function parts(s, a) { return sep == "," ? split(s, a, ",") : split(s, a, /[ \t]+/) }
+    NR == 1 { n = parts($0, a); for (i = 1; i <= n; i++) old[a[i]] = 1; next }
+    { n = parts($0, a); for (i = 1; i <= n; i++) if (a[i] != "" && !(a[i] in old) && !(a[i] in seen)) { seen[a[i]] = 1; out = out (out == "" ? "" : ",") a[i] } }
+    END { print out }'
+}
+
 # ---- BEGIN the brief rendered from its row ----
 # `brief <row>` writes the dispatch brief from the row, leaving the orchestrator only the judgment. The labels are
 # the shipped ones, read from skills/canonical-sdlc/dispatch.md's `### Scaffold` fence; a label the row cannot fill
@@ -690,7 +698,6 @@ pv_header_cells() {
       done
       AM_DECL="$(poker_union ' ' "$(printf '%s' "$AM_NARROW" | tr ' ' '\n' | sed 's#.*/##' | tr '\n' ' ')")"
     fi
-    # The landing's lands_on= moves apart from the suites; unset or empty, ready lands on the suites.
     AM_OLD_LO=""; AM_NEW_LO=""
     if [ -n "${AMEND_LANDS:-}" ]; then
       AM_OLD_LO="$(line_field "$AM_ROW" lands_on)"
@@ -713,15 +720,15 @@ pv_header_cells() {
       [ -z "$AM_SA" ] || AM_SRC=declared
     fi
 
-    # A waiver that nothing replaced stays the waiver.
     [ -n "$AM_SA" ] || AM_SA="$AM_OLD_SA"
     AM_SRC="${AM_OLD_SRC:-$AM_SRC}"
-    AM_NEW_RUNS="$AM_OLD_RUNS"
+    AM_NEW_RUNS="$AM_OLD_RUNS"; AM_ADD_RUNS=""
     AM_OLD_RUN_SET="$(poker_marked_runs "$AM_OLD_RUNS")"
     while IFS= read -r AM_R; do
       [ -n "$AM_R" ] || continue
       grep -qxF -- "$AM_R" <<< "$AM_OLD_RUN_SET" && continue
       AM_NEW_RUNS="${AM_NEW_RUNS:+$AM_NEW_RUNS }\`${AM_R}\`"
+      AM_ADD_RUNS="${AM_ADD_RUNS:+$AM_ADD_RUNS,}${AM_R}"
     done <<EOF
 $(poker_marked_runs "$(brief_field "$AM_ADD" re_executes)")
 EOF
@@ -749,10 +756,13 @@ EOF
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
-    # The roster row is the walls' contract, the hand event the act, a landing change's first. A ruling's grant
-    # (AMEND_RULED) has its ruling's event.
-    AM_E=""; [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || AM_E="lands=$AM_OLD_LO>$AM_NEW_LO"
-    if [ -n "$AM_E" ] && ! poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)" "$AM_E" 2>/dev/null; then
+    # One hand line per amend; a landing change's goes before the row and refuses, a ruling's grant has its own.
+    AM_EV=("name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)")
+    AM_A="$(poker_added , "$AM_OLD_FILES" "$AM_NEW_FILES")"; [ -z "$AM_A" ] || AM_EV+=("files=+$AM_A")
+    AM_A="$(poker_added ' ' "$AM_OLD_SA" "$AM_SA")"; [ -z "$AM_A" ] || AM_EV+=("suites=+$AM_A")
+    [ -z "$AM_ADD_RUNS" ] || AM_EV+=("runs=+$AM_ADD_RUNS")
+    AM_E=""; [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || { AM_E="lands=$AM_OLD_LO>$AM_NEW_LO"; AM_EV+=("$AM_E"); }
+    if [ -n "$AM_E" ] && ! poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null; then
       die "REFUSED — no open run is bound here to log the landing change; bind <plan> first. Nothing was written."
       exit 1
     fi
@@ -760,7 +770,7 @@ EOF
       die "REFUSED — could not write to $ROSTER_FILE${AM_E:+, after its hand line}."
       exit 2
     }
-    [ -n "${AMEND_RULED:-}$AM_E" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
+    [ -n "${AMEND_RULED:-}$AM_E" ] || poker_hand amend "$AMEND_REASON" "${AM_EV[@]}" 2>/dev/null || :
     # The success line asks `roster_row_for_id`, the budget wall's own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now; an agent already running unplaced is

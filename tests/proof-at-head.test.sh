@@ -60,11 +60,11 @@ expect_eq "ONE-1 precondition: the card renders, the scorecard prints and close-
 expect_nonempty "ONE-2 precondition: the card's state is read off its whole-suite line" "$(pah_card_state "$P1_CARD")"
 expect_nonempty "ONE-3 precondition: the scorecard's state is read off its correctness line" "$(pah_score_state "$P1_SCORE")"
 expect_nonempty "ONE-4 precondition: the continuation's state is read off its regression line" "$(pah_cont_state "$P1/$CONT_REL")"
-P1_WANT="red at ${P1_F:0:8}, 2 landings before this head"
-expect_eq "ONE-5 the three surfaces print one state: red at the whole run's head, the two landings since counted" \
+P1_WANT="green at ${P1_F:0:8}, 2 landings since"
+expect_eq "ONE-5 the three surfaces print one state: green at the whole run's head, its red closed since, the two landings since counted" \
   "one: $P1_WANT" \
   "$(pah_one "$(pah_card_state "$P1_CARD")" "$(pah_score_state "$P1_SCORE")" "$(pah_cont_state "$P1/$CONT_REL")")"
-expect_eq "ONE-6 …and the card marks it not green" "✖️ whole suite: $P1_WANT" \
+expect_eq "ONE-6 …and the card marks it green" "✅ whole suite: $P1_WANT" \
   "$(printf '%s\n' "$P1_CARD" | /usr/bin/grep -F "whole suite: " | head -1)"
 expect_eq "ONE-7 …and the continuation's own scorecard carries the same correctness state" "$P1_WANT" \
   "$(pah_score_state "$(sed -n '/^## Scorecard$/,/^## /p' "$P1/$CONT_REL")")"

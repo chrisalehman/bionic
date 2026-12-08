@@ -1923,8 +1923,8 @@ proof_branch_head() {
 }
 
 # proof_stands <plan> <tree> [<head>] -> `<state>\t<F>\t<n>\t<detail>`, no field empty: F the newest regression proof
-# on the head's first-parent chain, <n> commits past it; red (owed suites), covered by `_proof_past_f` (`moved-no-code`,
-# `proved`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
+# on the head's first-parent chain, <n> commits past it; red (owed still open), covered by `_proof_past_f`
+# (`moved-no-code`, `proved`, `-`), uncovered (the commits left) or none (`failed`, `passed`, `absent`). 2 unreadable.
 proof_stands() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
@@ -1957,6 +1957,7 @@ PROOF_STANDS_RUNS
     printf 'none\t%s\t-\t%s\n' "${newest:--}" "$x"; return 0
   fi
   o="$(_proof_less_inherited "$o" "$inh")"
+  [ -z "$o" ] || [ "$n" = 0 ] || o="$(_proof_open_reds "$plan" "$tree" "$fc" "$c" "$o")"
   [ -z "$o" ] || { printf 'red\t%s\t%s\t%s\n' "$fc" "$n" "$o"; return 0; }
   [ "$n" != 0 ] || { printf 'covered\t%s\t0\t-\n' "$fc"; return 0; }
   walk="$(_proof_past_f "$plan" "$tree" "$fc" "$c" "" list)" || walk=""
@@ -2211,7 +2212,7 @@ _proof_past_f_awk() {
     }'
 }
 
-# _proof_open_reds <plan> <tree> <F> <head> <owed> -> the suites of <owed> still open past F; all when unreadable.
+# _proof_open_reds <plan> <tree> <F> <head> <owed> -> <owed>'s suites still open past F; all when unreadable.
 _proof_open_reds() {
   local open
   open="$(_proof_past_f "$@" closes)"
