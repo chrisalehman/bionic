@@ -1,7 +1,8 @@
 #!/bin/bash
 # tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (the
 # turn end folding the log four times is caught), §FLAT (the kept state and the log's edge), § LOAD (each key of
-# SC_CEILING loads as much at 11,701 lines as at 1,914 and reads no log whole), §CEILING (SC_CEILING).
+# SC_CEILING loads as much at 11,701 lines as at 1,914 and reads no log whole), §CEILING (SC_CEILING), §DOOR (a report
+# over kept answers that cannot load says it could not tell).
 # The speed copies take minutes and measure the committed head.
 # Usage: bash tests/flat.test.sh
 
@@ -234,7 +235,8 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold /dev/null"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" | tee -a "$K" >> "$L"; line_keep "$L"
-      w="$(present_log() { PRESENT_KEY= PRESENT_LOG=$1; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_keep "$L"; hf "$@")"
+      w="$(present_log() { W=$1; }; present_read() { { printf "\035\n"; cat "$W"; } | awk -F"|" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK" |
+        awk -F"|" "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'"'"'$1 == "run/v1" && !_s { NR = 0; next } { _s = 1 }'"'"'"${!#}"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_keep "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
     printf "|%s|%s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o"' \
@@ -258,7 +260,7 @@ ti() { BIONIC_LIB="${READER%/*}/lib" /bin/bash -c 'for f in line proof; do . "$B
   o=(-v a=1 -v b=2 "END { printf a b }"); line_answers "$1" "${o[@]}"; present_read "${o[@]}"; _proof_read "$1" "${o[@]}"' _ "$OL" "$@"; }
 expect_eq "H1-5 a tab IFS moves no door" "121212121212" "$(ti)$(ti tab)"
 # fails-when: the answers kept, folded forward or rebuilt, are not the log's fold at a prefix; a return resets the
-# first ready (H2-1); a verdict repeated grows them; present_read's fallback reads the kept state.
+# first ready (H2-1); a verdict repeated grows them.
 N=0; fv() { fl verdict "row=$1|commit=$G|suite=$2|result=$3|log=$4${5:+|asked=1|admitted=$5}"; }
 HA="$(fl ready row=T1; fl check "state=start|row=T1"; fl candidate "row=T1|commit=$G"; fv T1 a red r 1; fl returned row=T1
   fl check "state=stop|row=T1"; fl ready row=T2; fl ready row=T1; fl check "state=start|row=T1"; fl carry row=T1
@@ -279,16 +281,13 @@ printf '|%s|%s' "$s" "$(kv '$1 == "debt" { print "void" line_kv("void") }
   $1 == "attempt" { print line_kv("row"), line_kv("first"), line_kv("returns"), line_kv("checks"), split(line_kv("gates"), g, ","), split(line_kv("ran"), g, ",") }')"
 b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; present_log "$L"; a="$(present_read '{ print }')"
 printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|[no]=[0-9]*//g' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
-k="$(present_log "$L"; present_read '{ print }')"; f="$(PRESENT_STATE="$4/none/state" present_log "$L"; echo "$?"; present_read '{ print }')"
-printf '|fall %s %s\n' "$([ "2"$'\n'"$k" = "$f" ] && echo same)" "$(grep -c . <<< "$k")"
 ANS
 ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | plan ans; seal_fixture "$D/plans/epic-x/ans.plan.md"
   printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$D/record/ans/run.log" "${D%/*}" "$PL" 2>&1; }
-IFS='|' read -r Q1 Q2 Q3 Q4 Q5 <<< "$(ans)"
+IFS='|' read -r Q1 Q2 Q3 Q4 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
   "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083500,1796083740-1796084280,4,3 T2,2026-12-01T00:07:00Z,,1796084400-1796084520,1,1 void1" "$Q1|$Q2|$Q3"
 expect_eq "H2-BOUND 300 more verdicts on one key change only n=" "bound 0 1 1 2 301" "$Q4"
-expect_eq "H2-FALL present_read, the kept state unusable, prints the kept answers by the same fold" "fall same 15" "$Q5"
 sed 's/aa(K, "returns", U "-")/& ; as(K, "first", "")/' "${READER%/*}/lib/present.sh" > "$PL/first"
 expect_match "H2-1 …where a fold resetting the first ready at a return answers the second" "*T1,2026-12-01T00:08:00Z,*" \
   "$(cmp -s "$PL/first" "${READER%/*}/lib/present.sh" || PLANT="$PL/first" ans)"
@@ -497,6 +496,40 @@ expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|ti
 CK="$(SPEED_DIR="$FS" bash "$SPT" count watch-kept 2>/dev/null | sed -n 's/^starts=.* loaded=//p')"
 CW="$(SPEED_DIR="$FS" SPEED_LOAD_WAIT=0 bash "$SPT" time watch-kept 1 | sed -n 's/^label=.* loaded=\([0-9]*\) .*/\1/p')"
 expect_true "C9 watch-kept's count loads no more than its timed run ($CK, $CW)" test "${CK:-x}" -le "${CW:-0}"
+
+section "DOOR"
+# fails-when: a report over a run with landings whose kept answers cannot load prints an answer or exits 0, as when
+# _proof_read reads an unloaded record as no landings (D-1).
+fl_door() {  # <copy> <plant: yes|no> <command…> -> `<0|rc> <told|-> <landings>` of the command on the copy; planted, each kept file is a directory and the logs mode 000
+  local c="$1/plain" p="$1/plain/proj" pt="$2" r f; shift 2
+  ( . "$SPT"; sp_restore "$c" || exit 9
+    if [ "$pt" = yes ]; then
+      for f in "$p"/.git/bionic-seal/*.present "$p"/.git/bionic-seal/*.state "$p"/.git/bionic-seal/*.lists; do [ ! -e "$f" ] || { rm -f "$f" && mkdir "$f"; }; done
+      chmod 000 "$p/$SP_REC_REL/run.log" "$p"/.git/bionic-seal/*.log
+    fi
+    sp_env "$c" "$SP_BASH" hooks/session-poker.sh "$@" > "$c/out/door.out" 2>&1; r=$?
+    chmod 644 "$p/$SP_REC_REL/run.log" "$p"/.git/bionic-seal/*.log; sp_restore "$c"
+    printf '%s %s %s' "$([ "$r" = 0 ] && echo 0 || echo rc)" "$(/usr/bin/grep -q "could not tell: the run's kept answers did not load" "$c/out/door.out" && echo told || echo -)" \
+      "$(sed -n 's/^landings: queue=\([0-9]*\).*/\1/p' "$c/out/door.out")" )
+}
+fl_doors() {  # <copy> <plant> -> fl_door's answer for landing-report, sitrep and the card, each ended by `|`
+  local a; for a in landing-report sitrep "release-approval --preview $1/plain/proj/.bionic/docs/plans/epic-01-fx/wave-01-fx.plan.md"; do
+    fl_door "$1" "$2" $a; printf '|'; done; }
+expect_regex "D-1 meta: unplanted, each report answers, and the run has landings" '^0 - [1-9][0-9]*[|]0 - [|]0 - [|]$' "$(fl_doors "$FS" no)"
+expect_eq "D-1 the kept answers unloadable: landing-report, sitrep and the card each say could not tell and exit non-zero" \
+  "rc told |rc told |rc told |" "$(fl_doors "$FS" yes)"
+cat > "$SANDBOX/door-mut" <<'MUT'
+_proof_read() {
+  local r="$1" IFS=$' \t\n'; shift
+  if line_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
+}
+MUT
+fl_mut() {  # <copy> -> landing-report, planted, with _proof_read's /dev/null arm restored in the copy, then the copy clean again
+  local p="$1/plain/proj"
+  cat "$SANDBOX/door-mut" >> "$p/payload/scripts/lib/proof.sh"; fl_door "$1" yes landing-report
+  git -C "$p" checkout -q -- payload/scripts/lib/proof.sh; [ -z "$(git -C "$p" status --porcelain)" ] && echo " clean"
+}
+expect_eq "D-1m …where _proof_read reads an unloaded record through /dev/null, landing-report says no landings and exits 0" "0 - 0 clean" "$(fl_mut "$FS")"
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
 finish

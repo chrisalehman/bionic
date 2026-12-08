@@ -1013,7 +1013,7 @@ sitrep_gather() {
   lq=""; cur=""
   rec="$(_wt_proofs_path "$root" "$plan")"
   rows="$(units_rows "$plan" 2>/dev/null)"
-  lr="$(landing_report "$rec" "$root" yes 2>/dev/null)"; lr1="${lr%%$'\n'*}"
+  lr="$(landing_report "$rec" "$root" yes 2>/dev/null)" || return 2; lr1="${lr%%$'\n'*}"
   SG_GOALS_READ="$(plan_goals_read "$plan" "$rec" "$lr")"
   SG_ASKS="$(sitrep_asks "$plan" "$root" "$rows" "$SG_GOALS_READ" "$now")"
   appr_at="$(sitrep_approved_at "$plan")"
@@ -1957,9 +1957,9 @@ sitrep_tick_line() {
     fi
     if [ "$LR_HH" = no ]; then
       landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS"
-      exit 0
+      exit
     fi
-    LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")"
+    LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")" || exit
     printf '%s\n' "${LR_TEXT%%$'\n'*}"
     # the window's two ends: --since and --until, else the plan's approval and the release approval page
     hand_holds_verb "$(_wt_proofs_path "$LR_ROOT" "$LR_PLAN")" "$LR_ROOT" "$LR_PLAN" "$LR_SINCE" "$LR_UNTIL"
@@ -2410,7 +2410,7 @@ sitrep_tick_line() {
       exit 0
     fi
     if [ "$SR_CARD" = no ]; then
-      sitrep_gather "$SR_PLAN" "$SR_ROOT" sheet || { die "REFUSED — the run's facts could not be read, so no sheet is printed; run again: bash ${HOOK_DIR}/session-poker.sh sitrep $SR_PLAN"; exit 2; }
+      sitrep_gather "$SR_PLAN" "$SR_ROOT" sheet || { die "$(line_untold "no sheet is printed; run again: bash ${HOOK_DIR}/session-poker.sh sitrep $SR_PLAN")"; exit 2; }
       sitrep_save "$SR_ROOT" "$SR_PLAN"
       exit 0
     fi
@@ -2422,7 +2422,7 @@ sitrep_tick_line() {
       die "REFUSED — the sheet you wrote from is $((SR_AGE / 60)) min old: run sitrep again."
       exit 1
     fi
-    _sitrep_hold "$SR_PLAN" || { die "REFUSED — the run's facts could not be read, so no card is drawn; run again: bash ${HOOK_DIR}/session-poker.sh sitrep card $SR_PLAN, the judgment on its stdin"; exit 2; }
+    _sitrep_hold "$SR_PLAN" || { die "$(line_untold "no card is drawn; run again: bash ${HOOK_DIR}/session-poker.sh sitrep card $SR_PLAN, the judgment on its stdin")"; exit 2; }
     SR_SHEET="$(mktemp "${TMPDIR:-/tmp}/bionic-sheet.XXXXXX")" || { die "REFUSED — no temporary file for the sheet; no card is drawn."; exit 2; }
     # the saved sheet is the facts and only its asks are read again; a reached theme's goals are its met ones
     SR_SAVED="$(sitrep_saved "$SR_ROOT" "$SR_PLAN")"
