@@ -11,6 +11,14 @@
 #     exit 4  NONE  — no answer, no result, or a body carrying none of the section markers
 #     stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
+#   live_stops <transcript.jsonl>
+#     stdout  `<target> <ts>` per main-thread TaskStop whose result is not an error, in transcript order; the
+#             target is the first present of .input.task_id, .input.name, .input.shell_id (a roster name, an
+#             agent id, or a background shell id), tabs and newlines in it written as `_`, the ts normalised
+#             exactly as the panel's
+#     exit 0  always; nothing for an unreadable transcript
+#   The stop is read from the session's own record of it, never from a ListAgents answer, which lags it.
+#
 # An answer is a tool_result whose tool_use_id joins an assistant ListAgents tool_use, so a tool
 # that echoes the words cannot impersonate the harness. An unrecognised body is NONE, never an
 # empty set: an empty set would tell the dispatch wall the roster is clear.
@@ -49,21 +57,31 @@ _la_norm_ts() {
 
 # Pass 1, with no bodies; `fromjson?` drops a torn last line. U <id>: a ListAgents call; R <id> <ts>:
 # a tool_result; P <ts>: a prompt, a user entry whose content is a string, or an array with a
-# `text` block and no `tool_result` block.
+# `text` block and no `tool_result` block; S <id> <target> <ts>: a TaskStop call; X <id>: a tool_result
+# that is an error, beside its R line.
 _la_scan() {  # <transcript>
   jq -Rr '
     (fromjson? // empty) as $e
     | ($e.timestamp // "") as $ts
     | if ($e.type? == "assistant") and (($e.message?.content? // null) | type == "array") then
         $e.message.content[]
-        | select((.type? == "tool_use") and (.name? == "ListAgents"))
-        | "U\t" + (.id // "")
+        | select(.type? == "tool_use")
+        | if .name? == "ListAgents" then
+            "U\t" + (.id // "")
+          elif .name? == "TaskStop" then
+            "S\t" + (.id // "") + "\t"
+            + (([.input?.task_id?, .input?.name?, .input?.shell_id?]
+                | map(select(. != null) | tostring) | first // "") | gsub("[\t\n\r]"; "_"))
+            + "\t" + $ts
+          else empty
+          end
       elif ($e.type? == "user") and (($e.message?.content? // null) | type == "array") then
         ($e.message.content) as $c
         | if ([ $c[] | select(.type? == "tool_result") ] | length) > 0 then
             $c[]
             | select(.type? == "tool_result")
-            | "R\t" + (.tool_use_id // "") + "\t" + $ts
+            | ("R\t" + (.tool_use_id // "") + "\t" + $ts),
+              (if (.is_error? == true) then "X\t" + (.tool_use_id // "") else empty end)
           elif ([ $c[] | select(.type? == "text") ] | length) > 0 then
             "P\t" + $ts
           else empty
@@ -134,6 +152,10 @@ _LA_CACHE_OUT=""
 _LA_CACHE_ERR=""
 _LA_CACHE_RC=0
 _LA_CACHE_ANS_TS=""
+# The stops of the same parse, filled by _la_read beside the panel and keyed alike, so a tick that read the
+# panel scanned once.
+_LA_STOPS_KEY=""
+_LA_STOPS_OUT=""
 
 _la_cache_key() {  # <transcript> -> path|bytes|mtime, empty when the file cannot be read
   local f="${1:-}" fact
@@ -151,6 +173,7 @@ _la_ensure() {  # <transcript.jsonl>
   if [ -z "$key" ] || [ "$key" != "$_LA_CACHE_KEY" ]; then
     _la_read "${1:-}"
     _LA_CACHE_KEY="$key"
+    _LA_STOPS_KEY="$key"
   fi
   printf '%s\n' "$_LA_CACHE_ERR" >&2
   return "$_LA_CACHE_RC"
@@ -163,7 +186,25 @@ live_agents() {  # <transcript.jsonl>
   return "$rc"
 }
 
-_la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_CACHE_RC
+# The stops of one scan, on stdin -> `<target> <ts>` for each S line whose id has no X line, in order.
+_la_stops_of() {
+  local target ts
+  LC_ALL=C awk -F'\t' '
+    $1 == "S" { n++; id[n] = $2; tg[n] = $3; at[n] = $4; next }
+    $1 == "X" { bad[$2] = 1; next }
+    END { for (i = 1; i <= n; i++) if (!(id[i] in bad) && tg[i] != "") printf "%s\t%s\n", tg[i], at[i] }
+  ' | while IFS="$(printf '\t')" read -r target ts; do
+    printf '%s %s\n' "$target" "$(_la_norm_ts "$ts")"
+  done
+}
+
+live_stops() {  # <transcript.jsonl>
+  _la_ensure "${1:-}" 2>/dev/null || :
+  [ -z "$_LA_STOPS_OUT" ] || printf '%s\n' "$_LA_STOPS_OUT"
+  return 0
+}
+
+_la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_CACHE_RC / _LA_STOPS_OUT
   local transcript="${1:-}"
   local scan index ans_id ans_ts last_prompt body set_out state age epoch now prc
 
@@ -171,12 +212,14 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   _LA_CACHE_ERR="live-agents: none age=none"
   _LA_CACHE_RC=4
   _LA_CACHE_ANS_TS=""
+  _LA_STOPS_OUT=""
 
   if [ -z "$transcript" ] || [ ! -r "$transcript" ]; then
     return 0
   fi
 
   scan="$(_la_scan "$transcript")" || scan=""
+  _LA_STOPS_OUT="$(printf '%s\n' "$scan" | _la_stops_of)" || _LA_STOPS_OUT=""
 
   # Newest answer and last prompt, compared on normalised timestamps (`nts`).
   index="$(printf '%s\n' "$scan" | LC_ALL=C awk -F'\t' '

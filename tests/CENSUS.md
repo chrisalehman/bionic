@@ -562,6 +562,7 @@ live-agents.test.sh | §L | keep | payload/scripts/lib/agents.sh live_agents_sta
 live-agents.test.sh | §M | duplicate | payload/scripts/lib/agents.sh live_agents: a path writes a second stderr line or none | live-agents.test.sh §B, live-agents.test.sh §C, live-agents.test.sh §E
 live-agents.test.sh | §N | keep | payload/scripts/lib/agents.sh live_agents: an inner pipeline left to fail under a caller's set -e, so STALE aborts the caller instead of returning 3 ("set -e caller: STALE returns 3") | none (searched 'set -euo pipefail' with 'live_agents' in tests/)
 live-agents.test.sh | §P | keep | payload/scripts/lib/agents.sh live_row_open: open read as `status = running` again, so an unknown third status word frees the slot ("an UNKNOWN third status word keeps the slot — fail-closed") | none (searched 'live_row_open' and 'live_agents_status' in tests/)
+live-agents.test.sh | § STOPS — a made stop is read as made | keep | payload/scripts/lib/agents.sh _la_stops_of: the X filter dropped, so a TaskStop whose result is an error prints as a made stop (s1, s2, the grown-file count); _la_scan: the S line lost or its target read from the wrong input field, or the stop read from the ListAgents panel so a later answer changes it (s1, s3); the stops scanned apart from the panel's parse, so a tick that read both scans twice (the scan count) | none (searched 'live_stops' and 'TaskStop' in tests/: stop-guard and standdown read the stream's STOP lines in stop.sh, never this reader)
 
 ## log.test.sh
 
