@@ -161,8 +161,6 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  # A regression row lands on the judge of the head's whole run: its floor at the head (the run itself, red or green),
-  # or `covered`, every red of an earlier floor green since and every landing since green.
   if [ "$kind" = test ]; then
     st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$head" 2>/dev/null)" || st=""
     sn="$(printf '%s\n' "$st" | awk -F'\t' '{ print $3; exit }')"; st="${st%%$'\t'*}"
