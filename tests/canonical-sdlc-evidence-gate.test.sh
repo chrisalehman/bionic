@@ -9,6 +9,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/bash-walls-world.sh"
 
 # The wall runs inside hooks/bash-walls.sh.
@@ -116,9 +117,9 @@ ow_page15() {  # <Task column: yes|no> -> the page at 15, T1 landed in its log
   for x in "AC-2|T9" "AC-3|T1" "AC-4|T7" "AC-5|9" "AC-6|T1, T9" "AC-7|—"; do c=" ${x#*|} |"; [ "$1" = yes ] || c=''
     printf '| REQ-1 | a suite | %s | live | `bash payload/hooks/session-poker.sh landing-report --hand-holds` at the close | above zero |%s\n' "${x%%|*}" "$c"; done
 }
-printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-11-01T00:00:01Z\n' "$EG_HEAD" > "$ow_h15/.bionic/docs/record/wave-01-x/run.log"
 ow_owe15() { local a; for a in AC-2 AC-3 AC-4 AC-5 AC-6 AC-7; do printf '%s:%s:%s ' "$a" "$(ow_ask "$ow_15" matrix_owing_step "$ow_15" "$a" | head -1 | sed 's/^rc=.*//')" "$(ow_ask "$ow_15" matrix_owing_open "$ow_15" "$a" | head -1 | sed 's/^rc=.*//')"; done; }
 ow_page15 yes > "$ow_15"
+printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-11-01T00:00:01Z\n' "$EG_HEAD" > "$(run_log "$ow_15")"
 expect_eq "9o at 15 each criterion is owed at the step of the task its Task cell names, open while that task is not landed; a dash names none" \
   "AC-2:9:yes AC-3:4: AC-4:7:yes AC-5:9: AC-6:9:yes AC-7:: " "$(ow_owe15)"
 expect_eq "9p …so the close settles the criteria owed at 9 whose eval is its measure, and the advance to 8 owes those owed before it and none of these" \
@@ -156,11 +157,12 @@ expect_allow "26d a walk proof the run's log holds is the walk, its record's AC 
 section "Section 27: a bound epic at 15 owes its spec"
 
 ep_home() {  # [spec: yes|no] -> a sandbox whose one plan is an epic at 15, current 3, Step 2's approval in its log
-  local h p d; h=$(make_home); eg_head_repo "$h"
+  local h p d o n; h=$(make_home); eg_head_repo "$h"
   p=$(eg_page "$h" 3 'run/v1|ev=approval|key=step2|by=fixture|said=approved|at=2026-10-04T00:30:00Z'); d="${p%/plans/*}"
-  mkdir -p "$d/record/epic-99-fixture" "$d/specs/epic-99-fixture"; mv "$d/record/wave-01-fixture/run.log" "$d/record/epic-99-fixture/run.log"
+  mkdir -p "$d/specs/epic-99-fixture"; o="$(run_log "$p")"
   rm -f "$d/specs/epic-99-fixture/wave-01-fixture".*
   awk '/^wave: / { next } /^rigor: / { $0 = "rigor: double" } /^scale: / { $0 = "scale: epic" } /^multi_agent: / { $0 = "multi_agent: true" } { print }' "$p" > "${p%/*}/epic.plan.md" && rm "$p"
+  n="$(run_log "${p%/*}/epic.plan.md")"; mkdir -p "${n%/*}"; mv "$o" "$n"
   [ "${1:-yes}" = no ] || printf '# epic spec\n' > "$d/specs/epic-99-fixture/epic.spec.md"
   printf '%s' "$h"
 }
@@ -245,10 +247,10 @@ section "§UNJUDGED: a commit no wall admitted is named, and ready and the wall 
 # or the next commit admitted over one (UJ-2, UJ-3); a bypass naming it leaves it standing (UJ-4).
 LL_HERE="$(cd "$(dirname "$0")" && pwd -P)"; ll_plan() { printf '%s/.bionic/docs/plans/epic-x/wave-x.plan.md' "$1"; }
 . "$LL_HERE/lib/world.sh"; . "$LL_HERE/lib/landing-world.sh"; ll_carrier_env
-uj_r="$(ll_world)"; ll_launch "$uj_r" T1 a.test.sh; uj_t="$uj_r/.worktrees/T1"; uj_p="$(ll_plan "$uj_r")"
+uj_r="$(ll_world)"; ll_launch "$uj_r" T1 a.test.sh; uj_t="$uj_r/.worktrees/T1"; uj_p="$(ll_plan "$uj_r")"; uj_l="$(run_log "$uj_p")"
 # The base the gate owes at Step 4, so the wall admits a commit in the tree.
 awk -v h="$(git -C "$uj_r" rev-parse wave/x)" '{ print } /^working-branch:/ { print "base-sha: " h }' "$uj_p" > "$uj_p.n" \
-  && mv "$uj_p.n" "$uj_p" && seal_fixture "$uj_p" "$uj_r/.bionic/docs/record/wave-x/run.log"
+  && mv "$uj_p.n" "$uj_p" && seal_fixture "$uj_p" "$uj_l"
 uj_call() {  # <hook> <event> <id>: the call `git commit -qm <id>` in the row's tree, as the host hands it
   jq -nc --arg e "$2" --arg i "$3" --arg d "$uj_t" --arg s "$WORLD_SID" '{session_id: $s, hook_event_name: $e,
     tool_name: "Bash", tool_use_id: $i, tool_input: {command: ("git commit -qm " + $i)}, cwd: $d}' \
@@ -266,7 +268,7 @@ uj_commit() {  # <id> [walled] -> the commit, the wall asked first when walled
 }
 uj_j="$(uj_commit tu-judged walled)"; uj_c="$(uj_commit tu-cut)"
 expect_eq "UJ-1 the commit made past a cut wall is the one named unjudged, the judged one ($uj_j) not" "$uj_c" \
-  "$(sed -n 's/.*|ev=hand|what=commit-unjudged|commit=\([0-9a-f]*\)|.*/\1/p' "$uj_r/.bionic/docs/record/wave-x/run.log")"
+  "$(sed -n 's/.*|ev=hand|what=commit-unjudged|commit=\([0-9a-f]*\)|.*/\1/p' "$uj_l")"
 expect_contains "UJ-2 ready refuses, naming it" "unjudged commit $uj_c" \
   "$(cd "$uj_t" && bash "$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh" ready 2>&1)"
 expect_contains "UJ-3 the next commit is refused, naming it" "unjudged commit $uj_c" "$(uj_wall tu-next)"
