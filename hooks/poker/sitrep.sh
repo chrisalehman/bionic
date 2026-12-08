@@ -923,37 +923,21 @@ sitrep_forecast_end() {
 }
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
-# review proof with a question and a record, a repeated record and result once; <open> its S1 and S2 findings rated
-# fix with no fix landed.
+# review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
+# or defer (lib/proof.sh `proof_findings_standing`).
 sitrep_reviews() {
-  local plan="$1" root="$2" docs fixed reads q sc res at ev h got num s r n
+  local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
-  docs="$(docs_root "$root")"
-  fixed="$(proof_fixed "$plan" "$root" 2>/dev/null)"
+  stand=""; ! declare -F proof_findings_standing >/dev/null 2>&1 || stand="$(proof_findings_standing "$plan" "$root" 2>/dev/null)"
   reads="$(_sitrep_ask "$plan" reader_q_reviews "$plan" | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
       seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; at = line_kv("at"); if (at == "") at = "-"
-      printf "%s\t%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE, PROOF_HEAD
+      printf "%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE
     }')"
-  while IFS='	' read -r q sc res at ev h; do
-    [ -n "$q" ] || continue
-    n=0
-    if declare -F proof_findings >/dev/null 2>&1 && got="$(proof_findings "$docs/$ev" 2>/dev/null)"; then
-      _proof_fixed_var "$fixed" "$ev" "$h" "$root"
-      while IFS='	' read -r num s r _ _ _ _; do
-        case "$num:$s" in debt:*|:*) continue ;; *:S1|*:S2) : ;; *) continue ;; esac
-        case "$_PROOF_FIXED_IDS" in *$'\n'"$ev#$num"$'\n'*) continue ;; esac
-        # shellcheck disable=SC2046
-        set -- $(proof_finding_rating "$plan" "$ev#$num" "$s" "$r")
-        [ "${3:-}" != fix ] || n=$((n + 1))
-      done <<SITREP_FINDINGS
-$got
-SITREP_FINDINGS
-    fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$q" "$sc" "$res" "$at" "$ev" "$n"
-  done <<SITREP_REVIEWS
-$reads
-SITREP_REVIEWS
+  printf '%s\n' "$reads" | SITREP_STAND="$stand" awk -F'\t' '
+    BEGIN { n = split(ENVIRON["SITREP_STAND"], L, "\n")
+      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && (f[4] == "fix" || f[4] == "defer")) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
+    NF >= 5 { print $0 "\t" (o[$5] + 0) }'
 }
 
 # sitrep_holds <plan> <root> <units_rows output> <key> <reply> -> what waits on the ask, in words (five named, the
