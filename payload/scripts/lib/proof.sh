@@ -644,32 +644,10 @@ _proof_moved_fixed() {
     END { for (i = 1; i <= n; i++) if (last[ord[i]] == "fixed") printf "%s\t%s\n", row[ord[i]], ord[i] }'
 }
 
-# proof_findings_owed <plan> -> `<record>#<n> <S> <reach> <fix|defer|note> "<title>"` per deferred finding, at its
-# effective rating.
-proof_findings_owed() {
-  local plan="$1" ev id s r t mv IFS=$' \t\n'
-  [ -f "$plan" ] || return 0
-  _proof_findings_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
-  while IFS=$'\037' read -r id s r t mv; do
-    [ -n "$id" ] || continue
-    _proof_rating_apply "$mv" "$s" "$r"
-    set -- $_PROOF_RATING
-    [ $# -ge 3 ] && [ -n "$3" ] || continue
-    printf '%s %s %s %s "%s"\n' "$id" "$1" "$2" "$3" "$t"
-  done <<PROOF_OWED_FINDINGS
-$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
-  { id = proof_bound($0) }
-  id == "" { next }
-  proof_defers($0) && !(id in seen) { seen[id] = 1; ord[++n] = id; sv[id] = proof_fkv($0, "severity"); rc[id] = proof_fkv($0, "reach"); tt[id] = proof_fkv($0, "title") }
-  { m = proof_move_of($0); if (m != "") mv[id] = m }
-  END { for (i = 1; i <= n; i++) { id = ord[i]; printf "%s\037%s\037%s\037%s\037%s\n", id, sv[id], rc[id], tt[id], mv[id] } }')
-PROOF_OWED_FINDINGS
-}
-
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
 # each question and scope's newest pass (a pass restates what it keeps); rc 2, nothing printed, when the facts are unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" reads docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' IFS=$' \t\n'
+  local plan="${1:-}" tree="${2:-}" reads docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' sq="'" IFS=$' \t\n'
   [ -f "$plan" ] || return 0
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reader_load && _proof_roots_load || return 2
@@ -705,7 +683,7 @@ proof_findings_standing() {
           case "$nl$moves" in *"$nl$rec#$n	"*) mv="$nl$moves"; mv="${mv#*"$nl$rec#$n	"}"; mv="${mv%%"$nl"*}" ;; esac
           _proof_rating_apply "$mv" "$s" "$r" ;;
       esac
-      out="$out$rec#$n $_PROOF_RATING \"${t//\"/\'}\"$nl"
+      out="$out$rec#$n $_PROOF_RATING \"${t//\"/$sq}\"$nl"
     done <<PROOF_STANDING_FINDINGS
 $got
 PROOF_STANDING_FINDINGS
