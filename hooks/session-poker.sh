@@ -279,8 +279,7 @@ case "$VERB" in
     EXTEND_NAME="$1"
     EXTEND_REASON="$2"
     ;;
-  # A hold needs a reason holding more than blanks: the tick prints it back. `--until <fact>` holds the row for a fact
-  # the tool can check, and the reason is that fact; free text could never arrive, so it is refused here.
+  # A reason is not blank; a fact is one the tool checks.
   hold)
     HOLD_UNTIL=""
     if [ $# -eq 3 ] && [ "${2:-}" = --until ] && [ -n "$1" ]; then

@@ -577,8 +577,7 @@ tick_point_land() {
 }
 
 # tick_unlanded_tree <row> <writer> <Files cell> <tree> -> one NOT-LANDED line, on every tick, for a writer
-# whose tree holds its record and a clean commit past the working head, and that is not landing nor held for a fact
-# that has not arrived (lib/units.sh `units_held_fact`; one that cannot be read is owed as unheld).
+# whose tree holds its record and a clean commit past the working head, not landing nor held (`units_held_fact` 1).
 tick_unlanded_tree() {
   local id="$1" writer="$2" tree="$4" recs th wh n sw until rc
   case "$tree" in /*) ;; *) tree="$REPO_REAL/${tree#./}" ;; esac

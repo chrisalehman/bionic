@@ -88,10 +88,8 @@ _units_table() {
   _units_read "${1:-}"
 }
 
-# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base><TAB><fact>` per row the run's log moves
-# (lib/reader.sh `_READER_ROW_AWK`): `active` under its launch name, `landed` keeping it, or `dropped`; the newest `tree`
-# event's tree and base; the fact its newest `held` event waits for, empty when none. Nothing without a log; 2 a failed
-# fold
+# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base><TAB><held fact>` per row the log moves
+# (lib/reader.sh `_READER_ROW_AWK`): `active`, `landed` or `dropped`; the newest tree. Nothing without a log; 2 a failed fold
 _units_live() {
   local plan="${1:-}" log
   if [ -n "${_UNITS_MEMO_PLAN:-}" ] && [ "$_UNITS_MEMO_PLAN" = "$plan" ] && [ -n "${_UNITS_MEMO_LIVE_RC:-}" ]; then
@@ -110,10 +108,7 @@ _units_live_made() {
       if (s != "" || $0 != "" || _row_until[r] != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8), _row_until[r] } }'
 }
 
-# units_held_fact <plan> <fact> <root> <docs root> -> 0 the fact a held row waits for has arrived, 1 not yet; 2 it
-# names nothing the run holds; 3 the run's facts cannot be read. `row:<T>` arrives when T reads landed or dropped,
-# `record:<path>` when the record stands under <root> (`units_record_stands`), `decision:<D>` when D's newest round
-# is no open put: a ruled or withdrawn decision ends what it held, as `decisions_rounds` reads it.
+# units_held_fact <plan> <fact> <root> <docs root> -> 0 arrived, 1 not yet, 2 names nothing the run holds, 3 unreadable
 units_held_fact() {
   local plan="${1:-}" fact="${2:-}" v out
   v="${fact#*:}"

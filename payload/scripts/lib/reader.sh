@@ -407,8 +407,7 @@ function dropped(r) { return (r in _dropped) && !(r in _landed) }
 '
 
 # The row fold: per row `_row_state` (latest of dispatched, candidate, ready, returned, stalled, landed), `_row_held`,
-# `_row_name`, `_row_dispatch`, `_row_commit`, `_row_tree`, `_row_tree_nr`, `_row_tree_held` (the last timed), and
-# `_row_until`, the fact the newest `held` event waits for, which a later dispatch of the row clears.
+# `_row_name`, `_row_dispatch`, `_row_commit`, `_row_tree`, `_row_tree_nr`, `_row_tree_held` (the last timed), `_row_until`.
 _READER_ROW_AWK='
 { _r = line_kv("row"); _e = (_r == "") ? "" : ev() }
 _r != "" && !(_r in _row_seen) { _row_seen[_r] = 1; _row_order[++_rows] = _r }

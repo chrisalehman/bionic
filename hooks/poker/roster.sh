@@ -1217,12 +1217,7 @@ EOF
   # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
   # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
   # it. The launch is copied, so the row stays MET.
-  # With `--until <fact>` (HOLD_UNTIL) the hold is the row's: a `held` event of the run's log names the name's row and
-  # the fact, and the tick owes that row nothing until the fact arrives (lib/units.sh `units_held_fact`). The row need
-  # not be MET, since a writer may be held before it is done; a fact naming nothing the run holds is refused.
-  # Exit 3 no session key; 0 unengaged; 1 no row of the name, or a row not MET (without --until), already closed,
-  # with no plan row, or held for a fact naming nothing; 2 the event could not be written. The Bash wall refuses it
-  # to a subagent.
+  # `--until` logs a `held` event. Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
   poker_verb_hold() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -1246,7 +1241,6 @@ EOF
       die "REFUSED — no row named $HOLD_NAME on this session's roster ($ROSTER_FILE)."
       exit 1
     fi
-    # The sweeper verdict, as the tick reads it: only a MET, unacked row is stood down.
     SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
     HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
       bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
