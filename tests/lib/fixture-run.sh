@@ -51,6 +51,7 @@ fixture_run() {  # <root> [<rows>] [<lines>] [<last step>] -> the plan's path; s
 _fx_commits() {
   local root="$1" rows="$2" i=1 tree prev
   FX_BASE="$(git -C "$root" rev-parse HEAD)" && tree="$(git -C "$root" rev-parse 'HEAD^{tree}')" || return 1
+  FX_TREE="$tree"
   prev="$FX_BASE"
   while [ "$i" -le "$rows" ]; do
     prev="$(GIT_AUTHOR_DATE='2026-11-01T00:00:00Z' GIT_COMMITTER_DATE='2026-11-01T00:00:00Z' \
@@ -110,7 +111,6 @@ _fx_plan() {
       _fx_kind "$i" "$rows"
       if [ "$FX_KIND" = build ]; then
         printf 'Rulings: none. The row changes lib/fx-%s.sh and its test, and nothing else.\n\n' "$i"
-        printf 'suites: fx-%s.test.sh, fx-%s.test.sh, shell-lint.test.sh\nlands-on: fx-%s.test.sh, shell-lint.test.sh\n' "$i" $((i > 1 ? i - 1 : 1)) "$i"
       else
         printf 'Rulings: none. The row writes its record and nothing else.\n'
       fi
@@ -167,7 +167,7 @@ _fx_c() { local IFS='	'; printf '%s\n' "$*"; }
 _fx_sha() { local h="$1$1$1$1$1$1$1$1"; FX_SHA="${h:0:64}"; }   # <hex word> -> FX_SHA, a sum's 64 hex places
 
 _fx_calls() {
-  local rows="$1" lines="$2" last="$3" lib="$4" plan="$5" core pad per extra i f tmp
+  local rows="$1" lines="$2" last="$3" lib="$4" plan="$5" core pad per extra i f tmp n
   tmp="$(mktemp "${TMPDIR:-/tmp}/fixture-calls.XXXXXX")" || return 1
   { _fx_head
     i=1; while [ "$i" -le "$rows" ]; do _fx_kind "$i" "$rows"
@@ -180,26 +180,65 @@ _fx_calls() {
   per=$((pad / (rows - 6))); extra=$((pad % (rows - 6)))
   while IFS= read -r f; do
     case "$f" in
-      "@PAD	"*) i="${f#@PAD	}"; core=$((per + (extra > 0 ? 1 : 0))); extra=$((extra - 1))
-        while [ "$core" -gt 0 ]; do _fx_pad "$i" "$core"; core=$((core - 1)); done ;;
+      "@PAD	"*) i="${f#@PAD	}"; n=$((per + (extra > 0 ? 1 : 0))); extra=$((extra - 1)); core="$n"
+        while [ "$core" -gt 0 ]; do _fx_pad "$i" "$core" "$n" || { rm -f "$tmp"; return 1; }; core=$((core - 1)); done ;;
       *) printf '%s\n' "$f" ;;
     esac
   done < "$tmp"
   rm -f "$tmp"
 }
 
-_fx_pad() {
-  local i="$1" j="$2"; _fx_sha "$(printf '%08x' $((i * 1000 + j)))"
-  case $((j % 10)) in
-    1|3|6|9) _fx_c line_run_event @L "log=.bionic/tmp/runs/T$i-fx-$i.test.sh.log" "head=$FX_BASE" dirty=0 rc=0 "sha256=$FX_SHA" starter=orchestrator ;;
-    2|8) _fx_c line_verdict_event @P "row=T$i" "commit=$(_fx_cv "$i")" "suite=fx-$i.test.sh" result=green \
-           "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-$j.log" admitted=1795000000 width=4 promised=60 actual=58 ;;
-    4) _fx_c line_event @P stop "session=$FX_SID" "turn=f1x7-$i-$j" current=4 state=ok ceiling= width=6 open=5 free=1 \
-         ready= "launched=T$i" declined= missed=0 idle= room=1 ;;
-    5|0) _fx_c proof_debt_event @P "concept=fx-concept-$(( (i + j) % 40 ))" kind=duplicate \
-           "sites=lib/fx-$i.sh:1, lib/fx-$((i + 1)).sh:1" "raised-by=record/$FX_NAME/critic-structure.md" "touches=$j" ;;
-    7) _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$(_fx_cv "$i")" "tree=$FX_ROOTV/.bionic/tmp/landing/$(( j % 3 + 1 ))" ;;
+# A row's padding draws a real run's event mix (the histogram of a 4,346-line log): of each hundred lines, ask 21, run 16,
+# stop 15, debt 12, hand 10, verdict 7, room 6, tree 4, dispatch 3, candidate 3, finding 2, standing 1. Line j of a
+# row's padding is FX_MIX's place (j - 1) % 100. An upper-case letter opens what the lower-case ones before it close
+# (ask a b A, tree t T, finding f F), and a row's lines are written from its highest j down, so an ask is opened, sent and
+# replied, a tree added and removed and a finding raised and fixed within the row's padding; a closer whose opener lies
+# past the padding's top is a stop line in its place. The padding only repeats what the core lays and a real run
+# repeats: an ask of a kind the core asks, a hand act of the core's reason, a candidate and a standing line each a commit
+# of their own. A thing a printer prints whole, a shown ruling or a ruled decision, is the core's fixed set, so what is
+# printed is the same at any length.
+FX_MIX=srdumabAvsrdcvuabArsdtTpuabArsmdvkrsdfFuabArcvsdmxrudspabAvrsdmurssrtTdsabAruvcmrsdpkabArsudrmsdrsrv
+_fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
+  local i="$1" j="$2" n="${3:-$2}" k top t w
+  k="${FX_MIX:$(( (j - 1) % 100 )):1}"
+  case "$k" in a) top=2 ;; b|t|f) top=1 ;; *) top=0 ;; esac
+  [ $((j + top)) -le "$n" ] || k=s
+  t=$((j + top)); _fx_sha "$(printf '%08x' $((i * 1000 + j)))"
+  [ "${FX_PAD_ROW:-}" = "$i" ] || { FX_PAD_ROW="$i"; FX_PC="$(_fx_cv "$i")"; }
+  case "$k" in
+    s) _fx_c line_event @P stop "session=$FX_SID" "turn=f1x7-$i-p$j" current=4 state=hold ceiling= width=8 open=8 free=0 \
+         "ready=T$((i + 1)),T$((i + 2))" launched= declined= missed=0 idle= room=0 ;;
+    r) _fx_c line_run_event @L "log=.bionic/tmp/runs/T$i-p$j-fx-$i.test.sh.log" "head=$FX_BASE" dirty=0 rc=$((j % 4 == 0)) \
+         "sha256=$FX_SHA" starter=orchestrator ;;
+    d) _fx_c proof_debt_event @P "concept=fx-concept-$(( (i + j) % 40 ))" kind=duplicate \
+         "sites=lib/fx-$i.sh:1, lib/fx-$((i + 1)).sh:1" "raised-by=record/$FX_NAME/critic-structure.md" "touches=$j" ;;
+    u) _fx_c line_hand_event @P turn-end-unjudged "ran out of time" deadline=7 ;;
+    k) _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=T$i" ;;
+    v) _fx_c line_verdict_event @P "row=T$i" "commit=$FX_PC" "suite=fx-$i.test.sh" result=green \
+         "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-p$j.log" "admitted=$((1795000000 + i * 1000 + j))" \
+         "asked=$((1795000000 + i * 1000 + j))" behind=- width=6 promised=60 actual=58 "tree=$FX_TREE" ;;
+    m) _fx_c line_event @P room "free=$((j % 3))" "waiting=$((i % 40))" "running=$((j % 8))" key= ;;
+    p) _fx_c line_event @P dispatch "row=T$i" "name=T$i-p$j" role=bionic:implementor "session=$FX_SID" "tool_use_id=toolu_fx${i}p$j" \
+         "brief=.bionic/docs/record/$FX_NAME/briefs/T$i.md" "sum=$(printf '%064d' $((i * 1000 + j)))" ;;
+    c) FX_PC="$(_fx_commit "$i" "T$i candidate $j")" || return 1
+       _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$FX_PC" "tree=$FX_ROOTV/.bionic/tmp/landing/$(( j % 3 + 1 ))" "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh" ;;
+    x) w="$(_fx_commit "$i" "T$i head $j")" || return 1
+       _fx_c line_event @P standing "head=$w" suite=shell-lint.test.sh lines=1 \
+         "log=.bionic/docs/record/$FX_NAME/line/T$i-p$j-standing.log" cause=code against=- ;;
+    A) _fx_c _owed_act @L @AT "carry:record:$FX_NAME:pad-$i-$t.md:1" 1 sent=- "title=Carried S3 finding" \
+         "prompt=record/$FX_NAME/pad-$i-$t.md#1 S3 on: a made finding of row $i, carried, not fixed" ;;
+    b) _fx_c _owed_act @L @AT "carry:record:$FX_NAME:pad-$i-$t.md:1" 1 sent=2026-11-01T00:00:00Z ;;
+    a) _fx_c _owed_act @L @AT "carry:record:$FX_NAME:pad-$i-$t.md:1" 1 "reply=release approval reply" ;;
+    T) _fx_c worktree_tree_event @R "$FX_SID" "T$i-p$t" "@R/.worktrees/01-T$i-p$t" "wt/01-T$i-p$t" "$FX_BASE" "T$i" @P ;;
+    t) _fx_c worktree_tree_event @R "$FX_SID" "T$i-p$t" @NONE "wt/01-T$i-p$t" @NONE "T$i" @P ;;
+    F) _fx_c proof_finding_event @P "ref=record/$FX_NAME/adversarial.md#$((i * 1000 + t))" severity=S3 reach=on to=deferred \
+         "title=a made finding of row $i, padding $t" ;;
+    f) _fx_c proof_finding_event @P "ref=record/$FX_NAME/adversarial.md#$((i * 1000 + t))" to=fixed "row=T$i" by=landing "landing=$FX_PC" ;;
   esac
+}
+_fx_commit() {  # <i> <message> -> a new commit on row i's, the made run's tree
+  GIT_AUTHOR_DATE='2026-11-01T00:00:00Z' GIT_COMMITTER_DATE='2026-11-01T00:00:00Z' \
+    git -C "$FX_ROOTV" commit-tree -p "$(_fx_cv "$1")" -m "$2" "$FX_TREE"
 }
 _fx_cv() { eval "printf '%s' \"\$FX_C$1\""; }   # <i> -> the commit landing row i
 
@@ -250,18 +289,19 @@ _fx_row() {
   fi
   for j in 1 2; do
     _fx_c line_ready_event @P "row=T$i" "name=$nm" "commit=$c" "branch=$br" "tree=$tr" \
-      "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh" debt=- "carrier=1$i:Mon Nov 23 10:00:00 2026" "age=1795000000:$i"
-    _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$c" "tree=$FX_ROOTV/.bionic/tmp/landing/$j"
+      debt=- "carrier=1$i:Mon Nov 23 10:00:00 2026" "age=1795000000:$i"
+    _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$c" "tree=$FX_ROOTV/.bionic/tmp/landing/$j" \
+      "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh"
     if [ "$j" = 1 ] && [ $((i % 5)) -eq 0 ]; then
       _fx_c line_returned_event @P "row=T$i" why=lint "detail=lib/fx-$i.sh:1 wave"
       continue
     fi
     _fx_c line_verdict_event @P "row=T$i" "commit=$c" "suite=fx-$i.test.sh" "result=$([ "$j" = 1 ] && [ $((i % 7)) -eq 0 ] && echo red || echo green)" \
-      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-$j.log" "admitted=1795$i$j" width=8 promised=55 actual=48
+      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-$j.log" "admitted=1795$i$j" "asked=1795$i$j" behind=- width=8 promised=55 actual=48 "tree=$FX_TREE"
     _fx_c line_verdict_event @P "row=T$i" "commit=$c" "suite=fx-$((i > 1 ? i - 1 : 1)).test.sh" "result=$([ $((i % 4)) -eq 0 ] && [ "$j" = 1 ] && echo discarded || echo green)" \
-      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$((i > 1 ? i - 1 : 1))-$j.log" "admitted=1795$i$j" width=8 promised=40 actual=-
+      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$((i > 1 ? i - 1 : 1))-$j.log" "admitted=1795$i$j" "asked=1795$i$j" behind=- width=8 promised=40 actual=- "tree=$FX_TREE"
     _fx_c line_verdict_event @P "row=T$i" "commit=$c" suite=shell-lint.test.sh result=green \
-      "log=.bionic/docs/record/$FX_NAME/line/T$i-shell-lint-$j.log" "admitted=1795$i$j" width=8 promised=300 actual=290
+      "log=.bionic/docs/record/$FX_NAME/line/T$i-shell-lint-$j.log" "admitted=1795$i$j" "asked=1795$i$j" behind=- width=8 promised=300 actual=290 "tree=$FX_TREE"
   done
   [ $((i % 4)) -ne 0 ] || _fx_c line_run_event @L rc=137 "key=fx-$((i > 1 ? i - 1 : 1)).test.sh" kind=landing "tree=$tr" "landing=fx:$FX_NAME:T$i" "request=$i"
   [ $((i % 6)) -ne 0 ] || _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=$nm"
