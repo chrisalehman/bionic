@@ -27,6 +27,9 @@
 #                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
 #                person's line overrides it in all three; and a FILL over slots it cannot fill names
 #                the idle ones.
+#   §OWNER       lib/roster.sh roster_slot_holders gives each open name one state (holds, held,
+#                ordered, stopped, gone) from the roster, ack ledger, patrol orders, stops and panel;
+#                roster_slot_writers lists the holds and held writers.
 # Hermetic: every call sets BIONIC_GATE_DIR to a scratch root, pins memory low and the processor idle, reads load from
 # BIONIC_LOAD_NOW_FILE, and runs with cwd under the scratch root and GIT_CEILING_DIRECTORIES above it, so no stamp lands in
 # this repository's git dir. Every wait gates on a file the row touches, never a bare sleep, and has a ceiling.
@@ -823,5 +826,104 @@ expect_eq "ROOM.4f a person's cap at wave scale reads the same: one row ready ov
   "IDLE 2 of 3 writer slots — FILL names T1, every row that is ready" "$(room_get ts.out waveidle.idle)"
 expect_eq "ROOM.5 at 15 the scheduler's and the reader's state agree, row by row (scheduler/reader)" \
   "T1:active/dispatched T2:landed/landed T3:pending/pending " "$(room_get ts.out agree)"
+
+section "OWNER — one state per open name"
+
+# One roster, ack ledger and orders file hold every case, each name its own row; the owner is run in a child bash that
+# sources payload/scripts/lib/roster.sh, the mutant's copy for o-m. Launches are 10:00; times are 2026-12-07 UTC.
+newrow owner
+OWN_SID=s59
+OWN_R="$ROW/roster-$OWN_SID.state"
+OWN_LED="$ROW/sweeper-$OWN_SID.state"
+OWN_ORD="$ROW/stop-orders-$OWN_SID.state"
+own_row() {  # <key=value>... -> one roster row of this session through the production writer
+  ( . "$REPO_ROOT/tests/lib/roster-row.sh"
+    roster_row_fixture session="$OWN_SID" launched_at=2026-12-07T10:00:00Z subagent_type=bionic:implementor "$@" )
+}
+own_order() {  # <target> <epoch> <at> [by] [session]
+  printf 'stop-order/v1|at=%s|epoch=%s|session=%s|by=%s|target=%s\n' "$3" "$2" "${5-$OWN_SID}" "${4:-patrol}" "$1"
+}
+{
+  own_row name=W-hold agent_id=a01
+  own_row name=W-ord agent_id=a02
+  own_row name=W-held agent_id=a03
+  own_row name=W-held agent_id=a03 "held=2026-12-07T10:06:00Z done fp=f03"
+  own_row name=W-early-hold agent_id=a04 "held=2026-12-07T10:02:00Z early fp=f04"
+  own_row name=W-old agent_id=a05 launched_at=2026-12-07T09:00:00Z
+  own_row name=W-old agent_id=a05b
+  own_row name=W-stop agent_id=a06 "held=2026-12-07T10:06:00Z done fp=f06"
+  own_row name=W-early agent_id=a07
+  own_row name=W-gone agent_id=a08
+  own_row name=R-read agent_id=a09 subagent_type=bionic:researcher
+  own_row name=W-acked agent_id=a10
+  # The recorder appends `restarted_at=` to an identified row (hooks/execution-recorder.sh); roster_row writes none.
+  printf '%s|restarted_at=2026-12-07T10:30:00Z\n' "$(own_row name=W-restart agent_id=a11 launched_at=2026-12-07T09:00:00Z)"
+} > "$OWN_R"
+printf 'sweeper-ledger/v1|event=ack|name=W-acked|at=2026-12-07T10:01:00Z\n' > "$OWN_LED"
+{
+  printf '# bionic stop orders — schema stop-order/v1 — machine-local, safe to delete\n'
+  own_order W-ord 1000 2026-12-07T09:30:00Z
+  own_order W-ord 2300 2026-12-07T10:05:00Z
+  own_order W-held 2300 2026-12-07T10:05:00Z
+  own_order W-early-hold 2300 2026-12-07T10:05:00Z
+  own_order W-old 1000 2026-12-07T09:30:00Z
+  own_order W-stop 2300 2026-12-07T10:05:00Z
+  own_order W-restart 2000 2026-12-07T10:00:00Z
+  own_order W-hold 2300 2026-12-07T10:05:00Z orchestrator
+  own_order W-hold 2300 2026-12-07T10:05:00Z patrol other-session
+} > "$OWN_ORD"
+OWN_STOPS="a06 2026-12-07T10:07:00.500Z
+W-early 2026-12-07T09:59:00Z"
+OWN_PANEL=""
+for _n in W-hold W-ord W-held W-early-hold W-old W-early R-read W-acked W-restart; do
+  OWN_PANEL="$OWN_PANEL$_n|bionic:implementor|running
+"
+done
+own() {  # <roster.sh> <function> <args>... -> the function's output
+  bash -c '. "$1"; shift; "$@"' _ "$@" 2>/dev/null
+}
+own_state() {  # <owner output> <name> -> `<state> <at>` of that name
+  printf '%s\n' "$1" | awk -F'\t' -v n="$2" '$1 == n { print $2 " " $3 }'
+}
+OWN_LIB="$REPO_ROOT/payload/scripts/lib/roster.sh"
+OWN_OUT="$(own "$OWN_LIB" roster_slot_holders "$OWN_R" "$OWN_LED" "$OWN_SID" "$OWN_ORD" "$OWN_STOPS" "$OWN_PANEL")"
+OWN_BARE="$(own "$OWN_LIB" roster_slot_holders "$OWN_R" "$OWN_LED" "$OWN_SID" "$OWN_ORD" "$OWN_STOPS" "")"
+OWN_PO="$(own "$OWN_LIB" roster_patrol_orders "$OWN_ORD" "$OWN_SID")"
+
+expect_eq "o1 an unordered open writer reads holds" "holds -" "$(own_state "$OWN_OUT" W-hold)"
+expect_eq "o1b one line per open name, in roster_open_names' order; the acked name has none" \
+  "W-hold W-ord W-held W-early-hold W-old W-stop W-early W-gone R-read W-restart" \
+  "$(printf '%s\n' "$OWN_OUT" | awk -F'\t' 'NF == 3 { printf "%s%s", (NR > 1 ? " " : ""), $1 }')"
+expect_eq "o2 a patrol order after its launch reads ordered, at the order's at" \
+  "ordered 2026-12-07T10:05:00Z" "$(own_state "$OWN_OUT" W-ord)"
+expect_eq "o2b roster_patrol_orders keeps a target's latest patrol order by epoch" \
+  "W-ord	2300	2026-12-07T10:05:00Z" "$(printf '%s\n' "$OWN_PO" | grep '^W-ord	')"
+expect_eq "o2c …and none for an orchestrator's order or another session's" \
+  "" "$(printf '%s\n' "$OWN_PO" | grep '^W-hold	')"
+expect_eq "o3 a hold stamped after the order reads held, at the hold's stamp" \
+  "held 2026-12-07T10:06:00Z" "$(own_state "$OWN_OUT" W-held)"
+expect_eq "o3b a hold stamped before the order does not answer it: ordered" \
+  "ordered 2026-12-07T10:05:00Z" "$(own_state "$OWN_OUT" W-early-hold)"
+expect_eq "o4 an order older than the latest launch reads holds (a new launch voids it)" \
+  "holds -" "$(own_state "$OWN_OUT" W-old)"
+expect_eq "o5 a stop naming the agent id, later than the launch, reads stopped whatever the order and hold say" \
+  "stopped 2026-12-07T10:07:00.500Z" "$(own_state "$OWN_OUT" W-stop)"
+expect_eq "o6 a stop earlier than the launch reads by the other rules" "holds -" "$(own_state "$OWN_OUT" W-early)"
+expect_eq "o7 a panel lacking the name reads gone" "gone -" "$(own_state "$OWN_OUT" W-gone)"
+expect_eq "o7b an empty panel argument is no reading: the same name reads holds" "holds -" "$(own_state "$OWN_BARE" W-gone)"
+expect_eq "o8 roster_slot_writers prints the holds and held writers, not the read-only role's name" \
+  "W-hold W-held W-old W-early W-restart" \
+  "$(own "$OWN_LIB" roster_slot_writers "$OWN_R" "$OWN_LED" "$OWN_SID" "$OWN_ORD" "$OWN_STOPS" "$OWN_PANEL" | tr '\n' ' ' | sed 's/ $//')"
+expect_eq "o8b …while the owner itself reads the read-only name holds" "holds -" "$(own_state "$OWN_OUT" R-read)"
+expect_eq "o9 a restart after an ack is a launch: an order before it reads holds" "holds -" "$(own_state "$OWN_OUT" W-restart)"
+
+# o-m: the hold compared with the launch instead of the order, so a hold before the order answers it.
+OWN_M="$(mutant_tree owner-mutant)/scripts/lib/roster.sh"
+sed 's/substr(h, 1, 19) >= substr(o, 1, 19)/substr(h, 1, 19) >= l/' "$OWN_LIB" > "$OWN_M.new" && mv "$OWN_M.new" "$OWN_M"
+expect_ne "o-m.0 the mutant differs from the subject" "$(cksum < "$OWN_LIB")" "$(cksum < "$OWN_M")"
+OWN_MOUT="$(own "$OWN_M" roster_slot_holders "$OWN_R" "$OWN_LED" "$OWN_SID" "$OWN_ORD" "$OWN_STOPS" "$OWN_PANEL")"
+expect_eq "o-m.1 the mutant runs: its unordered writer reads holds" "holds -" "$(own_state "$OWN_MOUT" W-hold)"
+expect_eq "o-m.2 under the mutant the early hold reads held, so o3b fails" \
+  "held 2026-12-07T10:02:00Z" "$(own_state "$OWN_MOUT" W-early-hold)"
 
 finish
