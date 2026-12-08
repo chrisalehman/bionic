@@ -49,16 +49,17 @@ _la_norm_ts() {
   printf '%s.%s' "$base" "${frac:0:3}"
 }
 
+_LA_JQ_TOOL_USES='(fromjson? // empty) as $e
+    | ($e.timestamp // "") as $ts
+    | if ($e.type? == "assistant") and (($e.message?.content? // null) | type == "array") then
+        $e.message.content[]
+        | select(.type? == "tool_use")'
+
 # Pass 1, with no bodies; `fromjson?` drops a torn last line. U <id>: a ListAgents call; R <id> <ts>:
 # a tool_result; P <ts>: a prompt, a user entry whose content is a string, or an array with a
 # `text` block and no `tool_result` block; S <id> <target> <ts>: a TaskStop; X <id>: an error result.
 _la_scan() {  # <transcript>
-  jq -Rr '
-    (fromjson? // empty) as $e
-    | ($e.timestamp // "") as $ts
-    | if ($e.type? == "assistant") and (($e.message?.content? // null) | type == "array") then
-        $e.message.content[]
-        | select(.type? == "tool_use")
+  jq -Rr "$_LA_JQ_TOOL_USES"'
         | if .name? == "ListAgents" then
             "U\t" + (.id // "")
           elif .name? == "TaskStop" then
@@ -343,12 +344,7 @@ live_agents_since_answer() {  # <transcript.jsonl>
   local tr="${1:-}" rc=0
   _la_ensure "$tr" || rc=$?
   [ -n "$_LA_CACHE_ANS_TS" ] || return "$rc"
-  jq -Rr '
-    (fromjson? // empty) as $e
-    | ($e.timestamp // "") as $ts
-    | if ($e.type? == "assistant") and (($e.message?.content? // null) | type == "array") then
-        $e.message.content[]
-        | select(.type? == "tool_use")
+  jq -Rr "$_LA_JQ_TOOL_USES"'
         | if (.name? == "Agent") or (.name? == "Task") then "A\t" + $ts
           elif .name? == "TaskStop" then "T\t" + $ts + "\t" + (.id // "") + "\t" + ((.input?.task_id? // "") | tostring)
           else empty end
