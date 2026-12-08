@@ -305,8 +305,8 @@ commit wall that refused them seven times at the last close was out of time on w
 
 ### Known limits
 
-Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered. The five
-after them are written by hand: the limits the entry's opening states that no open deferral carries.
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered. The four
+after them are written by hand: the limits the entry's opening states that no deferral carries.
 
 - An agent that stops without its stop being recorded, and whose brief states no time the tool can read, can sit unnoticed with nothing reminding you of it.
 - When tests break after several changes land side by side, the tool does not say which change broke them: the first full test run of a release has nothing to compare against.
@@ -315,12 +315,11 @@ after them are written by hand: the limits the entry's opening states that no op
 - Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
 - If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
 - A change that breaks a test suite can land as an old known failure, when that suite prints another suite's result line before it breaks and already had a failing test.
+- A change whose test fails can still land when that test already fails on the branch and the change's own check prints no line beginning `FAIL: `; the release card does not name the test.
 - What a command loads still grows with the length of the run's log: the flat-load criterion (AC-9.1) is not met, and the release ships with it stated as not met on the person's ruling (D45), the work to meet it carried.
 - The tick, the release card and resume still miss their times at about 5,850 lines of log (4.31 s against 3, 5.87 s against 3 and 5.86 s against 5), and against 2.7.0 the tick is about 2 % slower and resume about 5 %.
 - The close command starts 1,021 programs against its ceiling of 1,011, and the test that holds the ceilings judges only seven of the nineteen commands the table lists, close not among them, so a count over its ceiling there passes: the start-ceiling criterion (AC-11.1) is not met, and the release ships with it stated as not met on the person's ruling (D46), the work to meet it carried.
-- A change whose test suite fails can still land when that suite already fails on the branch: its row lands when its own check log holds no line beginning `FAIL: ` that the log of the same suite at the branch's head lacks, so a check log with no such line lands whatever either log says; the release card does not name that suite, and only the row's check log and one note to the orchestrating session do.
 - When two or more of a session's agents have been kept up with the `hold` verb, the Stop hook prints `awk: newline in string` and drops any stand-down order still unanswered at that turn's end.
-- A change whose test fails can still land when that test already fails on the branch and the change's own check prints no line beginning `FAIL: `; the release card does not name the test.
 
 ### The landing numbers
 
