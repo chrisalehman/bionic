@@ -317,11 +317,13 @@ line_keep() {
 line_held() {  # <run log> -> 0 when the log stands
   [ -f "$1" ] && [ ! -L "$1" ]
 }
-line_answers() {  # <run log> [awk options] <program> -> it over the answers
+line_answers() {  # <run log> [awk options] <program> -> it over the kept answers; 2 and nothing unloaded
   local IFS=$' \t\n'
-  line_held "$1" && bionic_need present.sh present_read || return 0
-  present_log "$1"; present_read "${@:2}"
+  bionic_need present.sh present_read || return 2
+  line_held "$1" || { [ -n "$1" ] && _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ]; } || return 0
+  present_log "$1" 2>/dev/null && present_read "${@:2}" || return 2
 }
+line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
 
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)

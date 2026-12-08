@@ -261,7 +261,7 @@ landing_unmeasured() {  # <plan or landing record> -> rc 0 when its run holds la
     $1 ~ /^(row|cand|verdict|ret)$/ || $1 == "count" && line_kv("of") == "run" { m = 1 }
     END { if (l && !m) print "yes" }')" = yes ]
 }
-landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0
+landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0, 2 untold
   local plan="" out mal=""
   _lr_reader || { die "landing-report — the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB"; return 0; }
   plan="$(_lr_plan "$1")" || plan=""
@@ -270,7 +270,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
     out="$(_proof_derive landing_report "$POKER_HELD_RUN"$'\035'"$2"$'\035'"${4:-}" _lr_made "$POKER_HELD_RUN" "$2" "${4:-}")"
   else
     out="$(_lr_made "$plan" "$2" "${4:-}")"
-  fi
+  fi || [ $? != 2 ] || { line_untold >&2; return 2; }
   case "$out" in *$'\n#malformed '*) mal="${out##*$'\n#malformed '}"; out="${out%$'\n#malformed '*}" ;; esac
   [ "$3" = yes ] || out="${out%%$'\n'*}"
   printf '%s\n' "$out"
