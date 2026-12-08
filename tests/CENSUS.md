@@ -589,6 +589,13 @@ notify.test.sh | §UNHEARD | keep | payload/scripts/lib/owed.sh owed_unheard: th
 notify.test.sh | §SWITCH | keep | payload/scripts/lib/notify.sh notify_declared: the BIONIC_NOTIFY=off arm deleted, so a Stop under the switch sends and marks the item sent (W1, W1a), notify_declared answers yes (W1b) and notify_send makes its call (W1c); or the switch matched for any value, so =on sends nothing (W2a) | none (searched 'BIONIC_NOTIFY' in tests/; no other suite sets it)
 notify.test.sh | §WATCHER | keep | payload/scripts/lib/detach.sh DETACH_SCRUB: BIONIC_WATCH_FACTS left out, so lib/suite.sh BIONIC_SUITE_SCRUB passes a watcher's facts file to the suite and the fixture tick resends the ask it holds and writes the file (WF1, WF1a); the plant inert, so the tick handed the file sends nothing (WF2, WF2a) | none (searched 'BIONIC_WATCH_FACTS' in tests/; watch.test.sh runs the pass, which sets it itself)
 
+## opinion.test.sh
+
+opinion.test.sh | §PROMPT | keep | payload/scripts/lib/opinion.sh opinion_prompt: a line dropped or moved out of its order, or the facts quoted so an apostrophe, a quote, a dollar, a backquote or a newline no longer reads back from the command exact (O-1); a session id, transcript path or description let into the hook input (O-2) | none (searched 'opinion_prompt' and 'ruling-call' in tests/)
+opinion.test.sh | §ASK | keep | payload/scripts/lib/opinion.sh opinion_ask: the first {…} holding ok read in place of the last, or the reason left holding a tab or newline (O-4); a missing claude, a missing jq, a non-zero exit or a reply with no answer read as anything but its named none (O-5); the wait not enforced, the slow claude left running, or the shell's Terminated notice let onto stderr (O-5); a flag, the model, the system prompt or the fresh empty folder dropped (O-6) | none (searched 'opinion_ask' and 'OPINION_WAIT' in tests/)
+opinion.test.sh | §SCORE | keep | tests/opinion-exam/score.sh: C at 8 of 10 read as met, the bar at 9 of 10 read as missed, a none counted for its case, a run's folder read otherwise than the canned lines, or fewer than ten asks read as met (O-7) | none (searched 'eval: met' in tests/)
+opinion.test.sh | §EXAM | keep | tests/opinion-exam/run.sh: an ask's line not saved as <case>-<i>.tsv or latest not pointed at the run (O-8); tests/opinion-exam/figure.sh: a grant, a recorded call or a stamp asked as a text ruling, or its asks moving the eval's latest (O-8) | none (searched 'opinion-exam' in tests/)
+
 ## patrol-duties-gate.test.sh
 
 patrol-duties-gate.test.sh | §Section 1 | duplicate | payload/scripts/lib/stop.sh stop_patrol_duties: the ran-the-tick test inverted, so a tick turn that ran the tick is refused (1, 4); the stop_hook_active pass lost (6) | patrol-duties-gate.test.sh §Section 2
