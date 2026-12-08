@@ -321,7 +321,8 @@ line_answers() {  # <run log> [awk options] <program> -> it over the kept answer
   local IFS=$' \t\n'
   bionic_need present.sh present_read || return 2
   line_held "$1" || { [ -n "$1" ] && _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ]; } || return 0
-  present_log "$1" 2>/dev/null && present_read "${@:2}" || return 2
+  present_log "$1" 2>/dev/null || return 2
+  present_read "${@:2}"
 }
 line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
 
