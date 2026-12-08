@@ -11,7 +11,8 @@ set +x +v
 #      (found under BIONIC_CHECK_PROJECT, else this checkout's top; read from the working files) that states its
 #      sentence must stand under the entry's `### Known limits`, both sides folded by lib/said.sh `said_fold`. One that
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
-#      passes with one `known-limits:` line.
+#      passes with one `known-limits:` line. A sentence that cannot be read, the run's kept state unread, is one line
+#      naming its id, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
 #      Checks 3 and 4 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its entry
 #      equal to the head's, each failing line is printed after `known-limits: note — ` or `landing-numbers: note — `
 #      and the check passes.
@@ -48,9 +49,11 @@ set +x +v
 # cannot be read are each ONE line and exit 2.
 # COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment> <tools>` for the tree at <rev> and
 # exits with ratio_count's status; no revision named is a refusal, 2.
+# The whole check runs under LC_ALL=C, exported at its head, and so does every program it starts.
 # bash 3.2. Not part of the shipped plugin.
 unset BASH_ENV ENV
 set -u -o pipefail
+export LC_ALL=C
 
 HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 set +u
@@ -66,7 +69,7 @@ set -u
 ratio_count() {
   local rev="$1" lst n w
   [ -n "${_LINE_LEX_AWK:-}" ] && declare -F blob_count >/dev/null || return 4
-  lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
+  lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
       if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/)
         print m[3] (index(p, "tests/") == 1 ? " T" : index(p, "tools/") == 1 ? " W" : " C") }')" || lst=""
@@ -160,7 +163,7 @@ rel_plans() {
   done < <([ -z "$DROOT" ] || _run_candidates "$DROOT" 2>/dev/null)
 }
 lim_check() {
-  local ver="$1" cl="$2" plans plan kl id s r p t st n=0 un=0 bad=0
+  local ver="$1" cl="$2" plans plan kl id s r p t st src n=0 un=0 bad=0 unread=0 pu
   rel_load "the Known limits check" || return 2
   plans="$(rel_plans "$ver")"
   if [ -z "$plans" ]; then
@@ -170,10 +173,17 @@ lim_check() {
   kl="$(said_fold "$(entry_part "$cl" "$ver" 'Known limits')")"
   while IFS= read -r plan; do
     [ -n "$plan" ] || continue
-    n=0 un=0
+    n=0 un=0 pu=0
     while read -r id s r p t; do
       [ "$p" = defer ] || continue
-      st="$(said_fold "$(proof_finding_stated "$plan" "$id")")"
+      # Exit 2 is a load that failed: the sentence may stand, so the id is unread, never unstated.
+      src="$(proof_finding_stated "$plan" "$id")"
+      if [ "$?" -eq 2 ]; then
+        echo "release-check: $ver could not read the stated sentence of $id (the run's kept state is unread)"
+        pu=1 unread=1
+        continue
+      fi
+      st="$(said_fold "$src")"
       if ! lim_version_at_least "$ver" "$LIM_RULE_FROM"; then
         { [ -z "$st" ] || [ "$st" = - ]; } && continue
       fi
@@ -187,11 +197,13 @@ lim_check() {
       echo "release-check: Known limits of $ver omit the deferred sentence of $id: $st"
       bad=1
     done < <(proof_findings_owed "$plan" 2>/dev/null)
-    if [ "$n" -eq 0 ] && [ "$un" -eq 0 ]; then echo "known-limits: $ver — $plan states no deferred sentence"
+    if [ "$pu" -ne 0 ]; then :
+    elif [ "$n" -eq 0 ] && [ "$un" -eq 0 ]; then echo "known-limits: $ver — $plan states no deferred sentence"
     elif [ "$bad" -eq 0 ]; then echo "known-limits: $ver carries the $n deferred sentences of $plan"; fi
   done <<LIM_PLANS
 $plans
 LIM_PLANS
+  [ "$unread" -eq 0 ] || return 2
   return "$bad"
 }
 NUMS_RULE_FROM=2.3.0
@@ -465,10 +477,10 @@ render_check() {
 # it opens `# called by a built name`; status 4 with no comment lexer, else nonzero when the tree cannot be read.
 dead_fns() {
   [ -n "${_LINE_LEX_AWK:-}" ] || return 4
-  git ls-tree --full-tree -r -z "$1" -- tests hooks payload/scripts agents-src | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
+  git ls-tree --full-tree -r -z "$1" -- tests hooks payload/scripts agents-src | tr '\0' '\n' | awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
       if (m[2] == "blob" && m[1] != "120000") print m[3], (p !~ /\.sh$/ ? "R" : index(p, "tests/") == 1 ? "T" : "S"), p }' \
-  | git cat-file --batch='%(objectsize) %(rest)' | LC_ALL=C awk '
+  | git cat-file --batch='%(objectsize) %(rest)' | awk '
     function words(s,   n, w, i) { n = split(s, w, /[^A-Za-z0-9_]+/); for (i = 1; i <= n; i++) N[w[i]]++ }
     left <= 0 { left = $1 + 1; side = $2; f = substr($0, length($1 $2) + 3); ln = 0; pl = ""
       d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }

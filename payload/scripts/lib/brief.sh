@@ -1,8 +1,7 @@
 #!/bin/bash
-# payload/scripts/lib/brief.sh — a dispatch's contract, as one reader reads it: the roster value
-# filter (`sanitize`), the contract's label lines (`brief_contract`, `brief_field`), and the brief
-# file a dispatch names (`brief_sum`, `brief_mark`, `brief_named`, `brief_file_read`). A label is
-# read only at the start of its own line, in a rendered brief or a prompt; a label in prose is prose.
+# payload/scripts/lib/brief.sh — a dispatch's contract, as one reader reads it: `sanitize`, the label
+# lines (`brief_contract`, `brief_field`) and the brief file a dispatch names (`brief_sum`, `brief_mark`,
+# `brief_named`, `brief_file_read`). A label is read only at the start of its own line; in prose it is prose.
 #
 # BASH 3.2. Sourced, never executed, and silent at source time.
 #
@@ -10,15 +9,11 @@
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-# A declared run is stored through `cmdnorm_run` and a `Lands-on:` suite named by `suite_name`, the
-# rules the readers compare with.
 bionic_need cmd-class.sh _cmd_class_awk
-bionic_need suite.sh bionic_suite_start
 bionic_need fields.sh line_field_clean
 
-# sanitize: one line with no `|`, so no field forges a row; never a
-# refusal. `files=` and `suites_allowed=` are never cut, since a cut narrows a budget; `re_executes=`
-# is never cut and keeps its `|`, which roster_row escapes, as a declared run is compared as typed.
+# sanitize: one line with no `|`, so no field forges a row; never a refusal. `files=` and `suites_allowed=`
+# are never cut, since a cut narrows a budget; `re_executes=` keeps its `|`, which roster_row escapes.
 sanitize() {  # <value> <max-chars> [<field name>]
   case "${3:-}" in
     re_executes)
@@ -41,12 +36,10 @@ sanitize() {  # <value> <max-chars> [<field name>]
 #   Suites                suites        suite file names, space-joined, or `none`
 #   Re-executes           re_executes   each backticked run, through the one run rule
 #   Questions             questions     evidence, adversarial, structure, in that order
-#   Lands-on              lands_on      suites and backticked commands, comma-joined; `none <reason>`
-#                                       is lands_on=none and lands_on_reason=
 #   Lands-red, Red-evidence, Row, Kind, Throwaway tree   lands_red, red_evidence, row, kind, tree
 # A trailing ` # …` is a note and a `<slot>` no value.
 brief_contract() {
-  printf '%s\n' "${1-}" | awk "${CMD_RUN_NORM_AWK}${BIONIC_SUITE_NAME_AWK}"'
+  printf '%s\n' "${1-}" | awk "${CMD_RUN_NORM_AWK}"'
     function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
     function nonote(s) { if (match(s, /(^|[ \t])#/)) s = substr(s, 1, RSTART - 1); return trim(s) }
     function bare(s) { gsub(/^[`"(\[]+|[`")\],;:]+$/, "", s); sub(/\.$/, "", s); return s }
@@ -93,29 +86,11 @@ brief_contract() {
       a = index(v, "\342\206\222"); if (a > 0) v = substr(v, 1, a - 1)
       v = trim(v); return (slot(v) ? "" : v)
     }
-    function landson(v,   o, k, n, a, i, t) {
-      v = nonote(v); o = ""
-      if (tolower(v) ~ /^none([ \t,;:.]|$)/) {
-        v = substr(v, 5); sub(/^[^A-Za-z0-9]+/, "", v)
-        print "lands_on=none"; if (v ~ /[A-Za-z0-9]/) print "lands_on_reason=" v
-        return
-      }
-      while (v != "") {
-        k = index(v, "`")
-        n = split(k ? substr(v, 1, k - 1) : v, a, /[ \t,]+/)
-        for (i = 1; i <= n; i++) { t = suite_name(a[i]); if (t != "" && !index("," o ",", "," t ",")) o = (o == "" ? t : o "," t) }
-        if (!k) break
-        v = substr(v, k + 1); k = index(v, "`"); if (!k) break
-        t = cmdnorm_run(substr(v, 1, k - 1)); v = substr(v, k + 1)
-        if (t != "") { t = lands_cmd(t); if (!index("," o ",", "," t ",")) o = (o == "" ? t : o "," t) }
-      }
-      if (o != "") print "lands_on=" o
-    }
     BEGIN {
       K["expected artifact"] = K["expected artifacts"] = "deliverable"; K["expected duration"] = "duration"
       K["progress artifact"] = "progress"; K["cadence"] = "cadence"; K["subprocess claim"] = "claims"
       K["done marker"] = "done"; K["deliverable-waiver"] = "waiver"; K["files"] = "files"; K["suites"] = "suites"
-      K["re-executes"] = "re_executes"; K["questions"] = "questions"; K["lands-on"] = "lands_on"
+      K["re-executes"] = "re_executes"; K["questions"] = "questions"
       K["lands-red"] = "lands_red"; K["red-evidence"] = "red_evidence"; K["row"] = "row"; K["kind"] = "kind"
       K["throwaway tree"] = "tree"
     }
@@ -136,7 +111,6 @@ brief_contract() {
       else if (k == "re_executes") { v = runs(v); if (v != "") print "re_executes=" v }
       else if (k == "questions") { v = questions(v); if (v != "") print "questions=" v }
       else if (k == "claims") { v = claims(v); if (v != "") print "claims=" v }
-      else if (k == "lands_on") landson(v)
       else if (k == "row" || k == "red_evidence" || k == "kind") { v = word(v); if (v != "") print k "=" v }
       else { v = (k == "waiver" ? v : nonote(v)); gsub(/[ \t]+/, " ", v); if (v ~ /^`[^`]*`$/) v = substr(v, 2, length(v) - 2)
              if (v != "" && !slot(v)) print k "=" v }
@@ -151,8 +125,6 @@ brief_field() {
   case "$2" in
     questions|row)          sanitize "$v" 40 ;;
     lands_red|red_evidence) sanitize "$v" 300 ;;
-    lands_on)               sanitize "$v" 900 suites_allowed ;;
-    lands_on_reason)        sanitize "$v" 300 ;;
     files)                  sanitize "$v" 900 files ;;
     suites)                 sanitize "$v" 900 suites_allowed ;;
     re_executes)            sanitize "$v" 900 re_executes ;;
