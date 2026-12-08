@@ -1393,9 +1393,8 @@ said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   return 1
 }
 
-# poker_by: who signs a verb's act, decided once by lib/said.sh `said_by`: the person's name only beside words they
-# typed, else the orchestrator with this session. Called in this shell, so SAID_BY and SAID_BY_SESSION reach the caller.
-poker_by() {  # <words or empty> <plan> <act> [--after <iso>] -> said_by's lines; 1 refused here, 2 said.sh unloaded, 3 no name
+# poker_by: who signs, by lib/said.sh `said_by`, in this shell; words not found are refused here.
+poker_by() {  # <words|empty> <plan> <act> [--after <iso>] -> said_by's; 1 refused, 2 unloaded, 3 no name
   local rc
   said_load || return 2
   said_by "$1" "$2" "${@:4}"; rc=$?

@@ -77,11 +77,9 @@ land    a person's landing (the line lands a row with ready). With
         landing tree the tool owns, runs nothing, and fast-forwards the
         session's bound plan's working-branch to it under the line's one
         publish lock; then removes the tree, prunes, keeps the branch. The
-        record's published line carries who, the time and the reason.
-        Under Claude Code (CLAUDECODE=1) who is the orchestrator with its
-        session, or with --words '<their words>' the git user beside them,
-        once a prompt the person typed holds them (refused else); from
-        the person's own terminal, the git user. With --suites <a,b> --green-at
+        record's published line carries who, the time and the reason:
+        under CLAUDECODE=1 the orchestrator, or the git user on --words
+        a prompt of theirs holds. With --suites <a,b> --green-at
         <commit> --log <path>, all three or none, what the person says of
         the writer's run is recorded too: one green verdict per suite,
         keyed by that commit (one the row's head holds), its log that
@@ -376,9 +374,9 @@ cmd_remove() {
   contract "REMOVED path=${wt_abs} branch=${wt_branch} kept=yes"
 }
 
-# A hand landing: the line's publish under its lock (lib/line.sh `line_land_by_hand`), recorded with who, when and
-# why; --words are the person's, held to what they typed. The session (CLAUDE_CODE_SESSION_ID) names the bound plan
-# and its working branch. Only the main thread may run it. A bare `land` names both ways and exits 2.
+# A person's landing: the line's publish under its lock (lib/line.sh `line_land_by_hand`), recorded with who, when
+# and why; the session (CLAUDE_CODE_SESSION_ID) names the bound plan and its working branch. Only the main thread may
+# run it. A bare `land` names both ways and exits 2.
 cmd_land() {
   local target="" by_hand=0 why="" words="" suites="" at="" log="" lib_session sid root
   while [ "$#" -gt 0 ]; do

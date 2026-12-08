@@ -1195,7 +1195,7 @@ PF_PAIRS_LIST
   # session the plan records, then this one (rc 2 refuses; rc 3 refuses fewer than SAID_MIN_WORDS words unless they
   # are a whole prompt). An S1, at `proof_finding_rating`'s rating, is never deferred. One finding event, no plan write:
   #
-  #   finding ref=<record>#<n> to=<defer|fix> by=<the person's git name> words=<words> session=<sid> why=<why>
+  #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> words=<words> session=<sid> why=<why>
   #           [severity=<S> reach=<reach> title=<title> stated=<sentence>]          (the bracketed fields: a deferral)
   #
   # session= names the transcript holding the words. The words fold by `said_fold`, the why by `deferral_fold`, both
@@ -1204,8 +1204,7 @@ PF_PAIRS_LIST
   # `finding-move <record>#<n> fixed <row>` says a row of `## Tasks` fixed it, and takes no words:
   #
   # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
-  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`: no words
-  # are typed for it, so `poker_by` signs it as the orchestrator's, as it does `stated`. Main thread only.
+  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`.
   poker_verb_finding_move() { poker_verb_held finding_move_lines finding-move; }
   finding_move_lines() {
     if ! bionic_need proof.sh proof_finding_rating \
@@ -1265,12 +1264,11 @@ FM_FINDING
     FM_ROW_ST=""
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
-    # WHO SIGNS (`poker_by`): the person only on words this verb found they typed, here or in the reply that runs it.
-    # A sentence and a move to a row take no words, so they are the orchestrator's, naming its session.
+    # A sentence and a move to a row take no words, so `poker_by` signs them as the orchestrator's.
     [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
     poker_by "$FM_RAW" "$PV_PLAN" "a move" >/dev/null; FM_RC=$?
     if [ "$FM_RC" -eq 3 ]; then
-      die "REFUSED — no git user.name is set for $PV_REPO, and a move on the user's words records who made it; set it, then move again. The plan is unchanged."
+      die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
       exit 1
     fi
     [ "$FM_RC" -eq 0 ] || exit "$FM_RC"

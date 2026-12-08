@@ -35,9 +35,7 @@ bionic_need slots.sh _slots_take_one
 bionic_need suite.sh bionic_suite_start
 
 # The caller of `line_publish` names itself: the queue by default; the hand landing sets kind=hand, by, why and LINE_SID.
-LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""
-# A hand landing's signature beyond by=: the person's words (said=), or the orchestrator's session (session=).
-LINE_SAID=""; LINE_BY_SESSION=""
+LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_SAID=""; LINE_BY_SESSION=""
 LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds
 
 # The suite bar, seconds of the gate's promise, asked at load 0 so a busy machine judges as a quiet one.
@@ -1135,9 +1133,9 @@ _line_unwritable() {  # <record> <branch> [<again>] -> the refusal of an unwrita
 }
 
 # --- the hand landing
-# `land <tree> --by-hand --reason '<why>' [--words '<their words>']`: the row enters the line, its candidate is built and
-# linted, no suite runs, and it publishes; its carrier is this call's subshell. The writer's suites, the commit the
-# row's head holds that they were green at, and its log: all three or none. Who signs is `_line_hand_by`'s answer.
+# `land <tree> --by-hand --reason '<why>'`: the row enters the line, its candidate is built and linted, no suite runs,
+# and it publishes; its carrier is this call's subshell. The writer's suites, the commit the row's head holds that they
+# were green at, and its log: all three or none.
 line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<words>]] -> LANDED | REFUSED
   local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" words="${8:-}" onto plan s
   [ -n "$why" ] || { _wt_refuse "no-reason path=${target:-<none>} — a hand landing says why: land <tree> --by-hand --reason '<why>'"; return 2; }
@@ -1157,28 +1155,16 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$words" )
 }
-# Who signs a hand landing. Run under Claude Code (CLAUDECODE=1) it is the session's act, so lib/said.sh `said_by`
-# signs it: the person only beside words a prompt of theirs holds, else the orchestrator with the session. Words given
-# are held to the transcript wherever the call runs. Else it is the person's own terminal: git's name, as it has been.
-_line_hand_by() {  # <root> <plan> <words | empty> -> 0 with LINE_BY, LINE_SAID, LINE_BY_SESSION set; 2 refused
-  local by
-  LINE_SAID=""; LINE_BY_SESSION=""
-  if [ "${CLAUDECODE:-}" = 1 ] || [ -n "${3:-}" ]; then
-    bionic_need said.sh said_by || { _wt_refuse "said-library-unloadable path=${_LINE_LIB_DIR}/said.sh"; return 2; }
-    said_by "${3:-}" "$2" >/dev/null
-    case $? in
-      0) ;;
-      1) _wt_refuse "words-unfound words=\"$(printf '%s' "$3" | tr -d '|\r\n')\" sessions=${SAID_SESSIONS:-none} — the words stand in no prompt the person typed in this run (said rc ${SAID_RC}); quote their words as typed, or land without --words as the orchestrator's"; return 2 ;;
-      *) _wt_refuse "no-name root=${1} — no git user.name or author ident can be read, and a landing on the person's words names them; set user.name, land again"; return 2 ;;
-    esac
-    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"
-    [ -z "${3:-}" ] || LINE_SAID="$(said_fold "$3" 2>/dev/null | tr -d '|')"
-    return 0
+# Under Claude Code, or on --words, lib/said.sh `said_by` signs; from the person's own terminal, git's name.
+_line_hand_by() {  # <root> <plan> <words> -> LINE_BY, LINE_SAID, LINE_BY_SESSION; 2 refused
+  if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
+    bionic_need said.sh said_by && said_by "$3" "$2" >/dev/null \
+      || { _wt_refuse "words-unfound rc=${SAID_RC:-?} — no prompt the person typed holds the words, or git has no user.name; quote their words as typed"; return 2; }
+    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_fold "$3" | tr -d '|')"; return 0
   fi
-  by="$(git -C "$1" config user.name 2>/dev/null)"
-  [ -n "$by" ] || by="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
-  by="${by//|/}"; [ -n "$by" ] || by="-"
-  LINE_BY="$by"
+  LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
+  [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
+  LINE_BY="${LINE_BY//|/}"; LINE_BY="${LINE_BY:--}"
 }
 # Both precede the publish: the judge reads the ready, `_line_born_close` the verdicts. LINE_ME is the carrier.
 _line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> <suites | empty> -> 0 written

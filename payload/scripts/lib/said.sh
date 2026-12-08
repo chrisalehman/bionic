@@ -5,10 +5,8 @@
 #         1 in none; 2 no transcript can be read (every caller refuses); 3 whole words but under SAID_MIN_WORDS and no
 #         whole prompt, or with <after>, in no prompt typed after it. Prints nothing; sets SAID_SESSION (on 0),
 #         SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED (`<sid> (<reason>)` a line, never read).
-#     said_by <words or empty> <plan> [--after <iso>] -> who signs an act: the person only beside words user_said finds
-#         they typed, `by=<name>`; with no words, `by=orchestrator` then `session=<this session's id, or ->`. Sets
-#         SAID_BY and SAID_BY_SESSION as printed. 1, printing nothing, when words are given and not found (SAID_RC
-#         holds user_said's rc; the caller says the refusal); 3 found, but no name can be read.
+#     said_by <words|empty> <plan> [--after <iso>] -> `by=<git name>` on found words, else `by=orchestrator` and
+#         `session=<sid|->`; sets SAID_BY, SAID_BY_SESSION. 1 not found (SAID_RC); 3 no git name.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
@@ -185,8 +183,7 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# The words the last `user_said` in this shell found, so `said_by` signs on them without a second read. Set here at
-# load, so a value from the environment is never taken for a find.
+# What user_said last found here, reset at load so no environment plants a find.
 SAID_FOUND=""
 
 # user_said: the header's contract.
@@ -223,29 +220,20 @@ SAID_SIDS
   return 1
 }
 
-# said_by: the header's contract. The name is git's user.name where the plan stands, else its author ident's name.
 said_by() {
-  local words="${1:-}" plan="${2:-}" at="" rc dir name sid
+  local at="" dir="${2%/*}"
   [ "${3:-}" != --after ] || at="${4:-}"
-  SAID_BY=""; SAID_BY_SESSION=""; SAID_RC=0
-  if [ -z "$words" ]; then
-    sid="$(session_id 2>/dev/null)" || sid=""
-    case "$sid" in ''|*[!A-Za-z0-9_-]*) sid=- ;; esac
-    SAID_BY=orchestrator; SAID_BY_SESSION="$sid"
-    printf 'by=orchestrator\nsession=%s\n' "$sid"
-    return 0
+  SAID_BY=orchestrator; SAID_BY_SESSION="$(session_id 2>/dev/null)"; SAID_RC=0
+  if [ -z "${1:-}" ]; then
+    case "$SAID_BY_SESSION" in ''|*[!A-Za-z0-9_-]*) SAID_BY_SESSION=- ;; esac
+    printf 'by=orchestrator\nsession=%s\n' "$SAID_BY_SESSION"; return 0
   fi
-  if [ -z "$SAID_FOUND" ] || [ "$SAID_FOUND" != "$words" ]; then
-    user_said "$words" "$plan" "$at"; rc=$?
-    [ "$rc" -eq 0 ] || { SAID_RC="$rc"; return 1; }
-  fi
-  dir="${plan%/*}"; [ -n "$plan" ] && [ "$dir" != "$plan" ] && [ -d "$dir" ] || dir="$PWD"
-  name="$(git -C "$dir" config user.name 2>/dev/null)" || name=""
-  [ -n "$name" ] || name="$(git -C "$dir" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
-  name="$(printf '%s' "$name" | tr -d '|\r\n')"
-  [ -n "$name" ] || return 3
-  SAID_BY="$name"
-  printf 'by=%s\n' "$name"
+  SAID_BY=""; SAID_BY_SESSION=""
+  [ "$SAID_FOUND" = "$1" ] || { user_said "$1" "${2:-}" "$at"; SAID_RC=$?; [ "$SAID_RC" -eq 0 ] || return 1; }
+  [ -d "$dir" ] || dir=.
+  SAID_BY="$(git -C "$dir" config user.name 2>/dev/null | tr -d '|\r\n')"
+  [ -n "$SAID_BY" ] || return 3
+  printf 'by=%s\n' "$SAID_BY"
 }
 
 # said_transcripts [<plan>] -> each transcript user_said reads, each followed by its agents' (lib/stop.sh
