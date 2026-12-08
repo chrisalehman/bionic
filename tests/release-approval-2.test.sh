@@ -619,6 +619,44 @@ expect_eq "SU-1 a standing approval and one use: the approval with its words, th
   "$(fc_has "$SU_OUT" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$SU_OUT" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the card renders and names none" "0|0" "$SU_NONE"
 
+section "§STANDING-RED: a standing red is named by the tick, the sitrep and the card, each with its suite and head, until its suite next runs green"
+# fails-when: one of the three prints nothing of an open standing red, the card's `standing-red` fact is not emitted, or one of them still names it after a later green verdict of its suite.
+SD_WORDS="its failing lines fail at the accepted head too"
+SD_LINE="standing red a.test.sh at ${FC_C:0:8}: $SD_WORDS"
+SD_STAND="run/v1|ev=standing|head=$FC_C|suite=a.test.sh|lines=1|log=/fixture/standing-a.log|cause=code|against=-|at=2026-10-12T14:00:00Z"
+SD_PUB="run/v1|ev=published|row=T6|commit=$FC_F6|kind=queue|by=w-T6|why=landed|at=2026-10-12T14:10:00Z"
+sd_card() { fc_page --preview; fc_under Tests | fc_flat; }  # -> the card's Tests block
+sd_sitrep() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" sitrep "$PFC" 2>/dev/null ); }
+sd_tick() { rm -f "$RFC/.bionic/tmp/tick-digest-$SID.state" "$RFC/.bionic/tmp/line-told-$SID.state"; POKE_BOUND=180 poke_pressure "$RFC" 8192 1.0 tick; printf '%s\n' "$OUT"; }  # -> the tick's output
+sd_names() {  # <text> -> yes when the text holds the line
+  case "$(printf '%s\n' "$1" | fc_flat)" in *"$SD_LINE"*) echo yes ;; esac
+}
+fc_plan "$FC_GOOD
+$SD_STAND
+$SD_PUB" "" fc_t6_row
+SD_CARD="$(sd_card)"; SD_SR="$(sd_sitrep)"; SD_TICK="$(sd_tick)"
+expect_eq "sd0 precondition: the card renders its Tests block, the sitrep prints its suites line and the tick prints its sitrep line (the extractors read real output)" "yes|yes|yes" \
+  "$(fc_has "$SD_CARD" 'whole suite: ')|$(fc_has "$SD_SR" 'tests.suites-run: ')|$(fc_has "$SD_TICK" 'poker: sitrep ')"
+expect_eq "sd1 the tick, the sitrep and the card each print standing red a.test.sh at ${FC_C:0:8}" "yes|yes|yes" "$(sd_names "$SD_TICK")|$(sd_names "$SD_SR")|$(sd_names "$SD_CARD")"
+# sd1m: the mutant card, its `standing-red` fact not emitted
+SD_MUT="$TMPROOT/sd-mut"; rm -rf "$SD_MUT"; mkdir -p "$SD_MUT/payload"
+cp -R "$BIONIC_HOOKS_DIR" "$SD_MUT/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SD_MUT/payload/scripts"
+sed '/standing-red/d' "$BIONIC_HOOKS_DIR/poker/plan.sh" > "$SD_MUT/hooks/poker/plan.sh"
+expect_eq "sd1m-pre the plant changed the copy's plan.sh (it emits the fact today)" "1" \
+  "$(cmp -s "$BIONIC_HOOKS_DIR/poker/plan.sh" "$SD_MUT/hooks/poker/plan.sh" && echo 0 || echo 1)"
+SD_MCARD="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SD_MUT/hooks/session-poker.sh" release-approval --preview "$PFC" 2>/dev/null ) \
+  | awk 'f && $0 == "" { exit } f { print } $0 == "Tests" || index($0, "Tests — ") == 1 { f = 1 }' | fc_flat)"
+expect_eq "sd1m the card with its standing-red fact not emitted still renders its Tests block and names nothing of the standing red" "yes|" "$(fc_has "$SD_MCARD" 'whole suite: ')|$(sd_names "$SD_MCARD")"
+# sd2: a later green verdict of a.test.sh closes it
+SD_GREEN="run/v1|ev=verdict|row=T6|commit=$FC_F6|suite=a.test.sh|result=green|log=/fixture/T6-green.log|at=2026-10-12T14:20:00Z"
+fc_plan "$FC_GOOD
+$SD_STAND
+$SD_PUB
+$SD_GREEN" "" fc_t6_row
+SD_CARD2="$(sd_card)"; SD_SR2="$(sd_sitrep)"; SD_TICK2="$(sd_tick)"
+expect_eq "sd2-pre the same three surfaces still print (their extractors read real output)" "yes|yes|yes" \
+  "$(fc_has "$SD_CARD2" 'whole suite: ')|$(fc_has "$SD_SR2" 'tests.suites-run: ')|$(fc_has "$SD_TICK2" 'poker: sitrep ')"
+expect_eq "sd2 after a later green verdict of a.test.sh none of the three names it" "||" "$(sd_names "$SD_TICK2")|$(sd_names "$SD_SR2")|$(sd_names "$SD_CARD2")"
 
 section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the card, in the Known limits and in the PR facts"
 # Two passes of adversarial, registered by proof-add review: the first defers two defects, the second restates one of them in

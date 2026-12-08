@@ -2200,6 +2200,7 @@ CF_CHECKED
 #   sofar | handholds | ratio | standing | acceptance | regression | review   <the line>
 #   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
+#   standing-red <suite> <head8>   drawn under Tests
 #   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <row> <from> <to>
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
@@ -2246,7 +2247,7 @@ _card_release_dec_of() {  # <key> -> the decision number the card gives it; 1 wh
 
 _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on stderr on a fact it does not know
   local l t x title=0
-  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_LATE=0; RL_RUL=""
+  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_STRED=""; RL_LATE=0; RL_RUL=""
   RL_HAND=(); RL_FN=0; RL_FNF=0; RL_FNA=0; RL_FNC=0; RL_FROWS=""; RL_FUNL=()
   RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=(); RL_UNRUN=(); RL_CENSUS=""
   RL_DKIND=(); RL_DKEY=(); RL_DPICK=(); RL_DSUBJ=(); RL_DLAB=(); RL_OLAB=(); RL_DPH=(); RL_OPH=()
@@ -2293,6 +2294,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
         else t="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || t="✅"; x="ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"
           [ -z "${CARD_CELLS[4]:-}" ] || x="answered by the whole run at ${CARD_CELLS[3]:0:8}, rc=${CARD_CELLS[2]:-?}"; t="$t ${CARD_CELLS[1]:-} — $x"; fi
         RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
+      standing-red) RL_STRED="${RL_STRED:+$RL_STRED$'\n'}standing red ${CARD_CELLS[1]:-} at ${CARD_CELLS[2]:-}: its failing lines fail at the accepted head too" ;;
       overrun) RL_OVER="${RL_OVER:+$RL_OVER$'\n'}overrun: ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}/${CARD_CELLS[3]:-}, $([ "${CARD_CELLS[4]:--}" = - ] && printf 'no row' || printf 'row %s' "${CARD_CELLS[4]}")" ;;
       rulings|fence|instruction|raise)
         case "$t" in
@@ -2409,6 +2411,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
   printf '\nTests\n'
   _card_hang 3 "$RL_TACC"; while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TREG"
   [ -z "$RL_OVER" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_OVER"
+  [ -z "$RL_STRED" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_STRED"
   printf '\nReviews\n'
   for ((i = 0; i < ${#RL_REVIEW[@]}; i++)); do [ -z "${RL_REVIEW[$i]}" ] || _card_hang 3 "${RL_REVIEW[$i]}"; done
   printf '\n'
