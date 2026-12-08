@@ -410,7 +410,7 @@ expect_contains "(ta1) …no writer's, holding its parts" "|writer=-|row=T9|caus
 section "§DOOR: a call asks the second opinion once and records the answer before the call; a grant asks nothing (AC-8.1)"
 
 # fails-when: rule records its call without asking, or before the opinion's line (d1); a grant asks or carries a cause
-# (d3); no answer is recorded unflagged or unsaid (d4).
+# (d3); no answer is recorded unflagged or unsaid (d4); a refused grant after a recorded call is unsaid or written (d5).
 in_new() { tail -n "+$(( $1 + 1 ))" "$REC"; }  # <lines before> -> the run's lines written since
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
@@ -443,6 +443,19 @@ expect_eq "(d3) …one line, the grant, in the tool's words" \
   "$(printf '%s\n' "$DR_G" | /usr/bin/grep -c .) $(printf '%s\n' "$DR_G" | /usr/bin/grep -o '|files=.*|text=[^|]*|')"
 expect_absent "(d3) …holding no cause=" "cause=" "$DR_G"
 in_ack "$W" "$DR_GID"
+
+op_reply '{\"ok\": true}'
+DR_N="$(/usr/bin/grep -c . "$REC")"
+in_ask "$W" rule wx-T2 'keep the door path' --cause 'the reader splits' --belongs 'lib/ledger.sh' --files+ lib/door.sh
+DR_AID="$(in_rid "$IN_OUT")"
+expect_eq "(d5) a call whose grant amend refuses, the call recorded first, exits 2" "2" "$IN_RC"
+expect_nonempty "(d5) …the call's id printed" "$DR_AID"
+expect_contains "(d5) …the refusal naming the recorded call" "so it is not written (the call $DR_AID is recorded):" "$IN_OUT"
+expect_contains "(d5) …and the grant-only command" "session-poker.sh rule wx-T2 --files+ lib/door.sh" "$IN_OUT"
+expect_eq "(d5) …one ruling line written, the call, and no grant" "rule" \
+  "$(in_new "$DR_N" | /usr/bin/grep "^run/v1|ev=ruling|id=r" | sed -n 's/.*|by=\([a-z]*\)|.*/\1/p' | paste -sd' ' -)"
+expect_contains "(d5) …the call on record by its id" "|id=$DR_AID|row=T2|writer=wx-T2|" "$(in_new "$DR_N" | /usr/bin/grep '^run/v1|ev=ruling|')"
+in_ack "$W" "$DR_AID"
 
 DR_N="$(/usr/bin/grep -c . "$REC")"
 in_poker "$W" rule wx-T2 'name the reader once' --cause 'two readers' --belongs 'lib/ledger.sh'
