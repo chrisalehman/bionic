@@ -2201,7 +2201,7 @@ CF_CHECKED
 #   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   standing-red <suite> <head8>   drawn under Tests
-#   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <row> <from> <to>
+#   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <allowance> <from> <to> <row>
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2303,7 +2303,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
           fence) t="fence ${CARD_CELLS[1]:-}: leaves ${CARD_CELLS[2]:-}" ;;
           instruction) x="${CARD_CELLS[2]:-}"; [ "${#x}" -le 100 ] || { x="${x:0:100}"; x="${x% *}…"; }
             t="standing instruction ${CARD_CELLS[1]:-} has no home: \"$x\"" ;;
-          *) t="cap raised: ${CARD_CELLS[2]:-} to ${CARD_CELLS[3]:-}, row ${CARD_CELLS[1]:-}" ;;
+          *) t="raise ${CARD_CELLS[1]:-}: ${CARD_CELLS[2]:-} to ${CARD_CELLS[3]:-}${CARD_CELLS[4]:+, row ${CARD_CELLS[4]}}" ;;
         esac
         RL_RUL="${RL_RUL:+$RL_RUL$'\n'}$t" ;;
       review) RL_REVIEW[${#RL_REVIEW[@]}]="${CARD_CELLS[1]:-}" ;;
