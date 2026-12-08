@@ -1721,7 +1721,7 @@ proof_points() {
     proof_fields($0) && PROOF_KIND == "point" && PROOF_POINT != "" { printf "%s\t%s\t%s\t%s\n", PROOF_POINT, PROOF_HEAD, PROOF_EVIDENCE, PROOF_OWED }'
 }
 
-# proof_green_floor <plan> <tree> <suite> <head> -> the newest point or regression run's head below <head> green in <suite>
+# proof_green_floor <plan> <tree> <suite> <head> -> the newest whole run's head below <head> green in <suite>
 proof_green_floor() {
   local pl h
   pl="$(proof_lines "$1")" || return 2

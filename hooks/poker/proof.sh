@@ -1906,7 +1906,7 @@ DSP_READINGS
       if [ "$FR_DIRTY" -ne 0 ]; then
         say "$FR_DIRTY_SAY"
       else
-        # Each red suite is traced to its landing from the newest whole run it was green in, before this run is recorded.
+        # Each red suite is traced to its landing before this run is recorded.
         for FR_S in $([ "$FR_RC" -eq 0 ] || proof_floor_owed "$FR_LOG" | tr , ' '); do
           FR_B="$(line_whole_red "$PV_PLAN" "$FR_S" "$FR_HEAD")"; [ -z "$FR_B" ] || say "regression-run — $FR_B"; done
         if [ -n "$FR_POINT" ]; then

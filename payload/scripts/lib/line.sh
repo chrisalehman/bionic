@@ -2295,10 +2295,8 @@ _line_bisect() {  # <plan> <rec> <head> <suite> <rows, comma-joined> <their cand
   _line_new_red "$2" "${C[hi]}" "$4" "$3" || return 1
   LINE_CULPRIT="${R[hi]}"; LINE_CC="${C[hi]}"; LINE_LOG="${l#*$'\t'}"
 }
-# A WHOLE RUN'S RED: <suite>, red in the whole run at <head>, runs alone at F, the newest whole run it was green in,
-# and, green there, over the landings since by the bisect. Prints and records `<suite> red at <rows> <landing12>, green
-# at the whole run at <F12>` (a red verdict with whole=<head>, for the landing's first row) or `standing <suite>` (a
-# standing event naming no row); with no F it says no landing can be named. rc 1 none named, 2 refused.
+# A WHOLE RUN'S RED: <suite>, red at <head>, is bisected over the landings since F, the newest whole run it was green
+# in; prints and records the landing (a verdict, whole=<head>) or `standing <suite>`. rc 1 none named, 2 refused.
 line_whole_red() {  # <plan> <suite> <head>
   local rec root f rows="" cands="" all=" " w c r rc
   rec="$(line_log "$1")" && root="$(_line_root "$1")" && bionic_need proof.sh proof_green_floor || return 2
