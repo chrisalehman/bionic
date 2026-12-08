@@ -382,7 +382,7 @@ for t in 10:30 12:30 14:30; do
   printf 'run/v1|ev=hand|what=stop-run|request=2%s|who=fixture:w-T3|kind=whole|key=tests/run.sh|by=fixture|why=parked|at=2026-10-20T%s:00Z\n' "${t%%:*}" "$t"
 done >> "$(ll_log "$RW2")"
 ww_pub T1 queue 2026-10-20T10:00:00Z >> "$(ll_log "$RW2")"
-for t in 10:30 12:30 14:30; do ww_dec "2026-10-20T$t:00Z" decline; ww_dec "2026-10-20T$t:05Z" lift; done >> "$WW_RD/run.log"
+for t in 10:30 12:30 14:30; do ww_dec "2026-10-20T$t:00Z" decline; ww_dec "2026-10-20T$t:05Z" lift; done >> "$(ll_log "$RW2")"
 ww_hand() { printf 'run/v1|ev=hand|by=fixture|name=%s|what=%s|why=%s|at=%s\n' "$2${t%%:*}" "$1" "$3" "2026-10-20T$t:00Z"; }
 for t in 10:30 12:30 14:30; do
   ww_hand amend w-a "widen the files"; ww_hand hold w-b "waiting on the reader"
@@ -427,7 +427,7 @@ expect_contains "WINDOW-4a …and a window that closes before both reads neither
 
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
 { printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-20T11:00:00Z\n'; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
-ww_dec 2026-10-20T10:00:00Z decline >> "$WW_RD4/run.log"
+ww_dec 2026-10-20T10:00:00Z decline >> "$(ll_log "$RW4")"
 ww_seal "$RW4"
 ww_times() { printf '%s\n' "$1" | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{5,8}Z' | paste -sd' ' -; }
 WW_E4="$(ww_ends "$RW4")"
@@ -748,7 +748,7 @@ expect_eq "(ov2) re-landed green it publishes with exactly one overrun line, its
   "$LL_RC|$(ll_ev "$OV" overrun | grep -c . || :)|$(ll_ev "$OV" overrun | grep -c '|budget=tests|n=5|amount=0|row=T1|' || :)"
 
 section "§LOG:ready writes its acts to the run's log, and no landing record; a part is no landing"
-# fails-when: §READY leaves no ready of T1 in run.log or a second file of events beside it; a row-less part reads as a landing.
+# fails-when: §READY leaves no ready of T1 in the run's log or a second file of events beside it; a row-less part reads as a landing.
 expect_eq "(lg1) the run's log holds T1's ready event, and of the record's files run.log alone holds event lines" "T1|run.log" \
   "$(awk -F'|' '$1 == "run/v1" && $2 == "ev=ready" { print substr($3, 5); exit }' "$(ll_log "$RR")" 2>/dev/null)|$(cd "$RR/.bionic/docs/record/wave-x" 2>/dev/null && /usr/bin/grep -lE '^(line|owed|run)/v1[|]' -- * 2>/dev/null | paste -sd' ' -)"
 TW="$(ll_world)"; TWP="$(ll_plan "$TW")"; TWL="$(ll_log "$TW")"; TWC=0123456789abcdef0123456789abcdef01234567
