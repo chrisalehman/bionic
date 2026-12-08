@@ -233,7 +233,7 @@ poke "$R56" proof-add review record/wave-01-fixture/w-cut-adv.md --question adve
 s42_unchanged "R-RESTART4 a reviewer whose one dispatch was cancelled" 1 "$P56"
 expect_contains "R-RESTART4b …is a name nothing records" "names the reviewer w-cut" "$OUT"
 
-S56_IDS="reuse one-site single-job open-closed substitution narrow-interface dependency-direction"
+S56_IDS="reuse one-site first-principles single-job open-closed substitution narrow-interface dependency-direction"
 s56_tree() {
   mkdir -p "$1/hooks" "$1/scripts"
   cp "$BIONIC_HOOKS_DIR"/*.sh "$1/hooks/"; cp -R "$BIONIC_HOOKS_DIR/poker" "$1/hooks/poker"
@@ -273,20 +273,25 @@ poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structu
 s42_unchanged "56g7 a checks file that names no check id" 1 "$P56"
 POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
 poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structure --reader w-rev
-expect_eq "56g8 a structure record answering all seven registers (exit 0)" "0" "$RC"
+expect_eq "56g8 a structure record answering all eight registers (exit 0)" "0" "$RC"
 expect_contains "56g9 …as a structure reading by a critic dealt structure alone" "question=structure reader=w-rev result=pass scope=whole" \
   "$(s46_proved "$P56" | tail -1)"
 s56_rec st-crit.md "$S56_C4" "$S56_C4" structure flag piece "$S56_ALL"
 poke "$R56" proof-add review record/wave-01-fixture/st-crit.md --question structure --reader w-crit
 expect_eq "56g10 …and by a critic whose row lists it among two questions" "0" "$RC"
 POKER="$S56_POKER_REAL"
-# The shipped checks file owes a check: line for `reuse` and `one-site` only (the other checks are findings a reader may raise), so it accepts a record answering all seven or those two alone.
+# The shipped checks file owes a check: line for `reuse`, `one-site` and `first-principles` only (the others are findings a reader may raise), so it accepts a record answering all eight or those three alone.
 S56_SHIPPED="${BIONIC_HOOKS_DIR}/../payload/context/checks-structure.md"
 s56_read() { bash -c '. "$1" && proof_reading "$2" structure "$3"' _ "$S46_LIB" "$1" "$S56_SHIPPED" 2>/dev/null; }
-s56_rec st-two.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
-s56_rec st-no-onesite.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report'
-expect_eq "56g11 the shipped checks file accepts a record answering the seven ids" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-all.md")"
-expect_eq "56g11b …and one answering reuse and one-site alone" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-two.md")"
+s56_rec st-three.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report' \
+  'check: first-principles PASS the change removes its cause'
+s56_rec st-no-fp.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
+s56_rec st-no-onesite.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' \
+  'check: first-principles PASS the change removes its cause'
+expect_eq "56g11 the shipped checks file accepts a record answering the eight ids" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-all.md")"
+expect_eq "56g11b …and one answering reuse, one-site and first-principles alone" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-three.md")"
+expect_contains "56g11c …and refuses one that leaves first-principles unanswered" "leaves first-principles unanswered" \
+  "$(s56_read "$S56_REC/st-no-fp.md")"
 expect_contains "56g12 …and refuses one that leaves one-site unanswered" "leaves one-site unanswered" \
   "$(s56_read "$S56_REC/st-no-onesite.md")"
 expect_eq "56h no projection copy is left beside the plan" "" \

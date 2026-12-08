@@ -8,6 +8,7 @@
 #           no page of the method, names a merge as a route
 #   §KEEP-MOVING  the skill's page: stage, carry on, report it
 #   §ONE-TEST  the skill's page states the one test, and three pages cite it
+#   §ONE-QUESTION  the question is written once, in opinion.sh; every page and the prompt read it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
 # person's cap, a cell of the doctrine table differing from the library, or a merge named as a
@@ -201,11 +202,18 @@ expect_eq "B.m3 the skill's page names no local merge" "0" "$(grep -c 'local mer
 section "§KEEP-MOVING — the skill's page says what a run does on reaching what only the person can settle"
 
 SP_SKILL_REL="skills/canonical-sdlc/SKILL.md"
-sp_keep_render() {
+# sp_copy <name> -> a copy of what the render reads and writes, under the sandbox.
+sp_copy() {
   local t="$SANDBOX/keep-$1" p
-  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin payload/scripts/lib/plan-read.sh; do
+  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin \
+    payload/scripts/lib/plan-read.sh payload/scripts/lib/opinion.sh payload/scripts/lib/loader.sh; do
     mkdir -p "$t/$(dirname "$p")" && cp -R "$SP_REPO/$p" "$t/$(dirname "$p")/"
   done
+  printf '%s' "$t"
+}
+sp_keep_render() {
+  local t
+  t="$(sp_copy "$1")"
   if [ -n "${2:-}" ]; then
     /usr/bin/grep -vF "$2" "$t/agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl" > "$t/cut.tmpl" \
       && cat "$t/cut.tmpl" > "$t/agents-src/templates/skills/canonical-sdlc/SKILL.md.tmpl"
@@ -232,26 +240,60 @@ expect_eq "K.7b …and the paragraph's extractor finds nothing in it" "" "$(sp_k
 section "§ONE-TEST — the skill's page states the one test for every judgment call, and three pages cite it"
 
 SP_ONE="$SP_SKILL_REL skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md agents/senior-implementor.md"
+sp_fp() { sed -n "s/^FIRST_PRINCIPLES='\([^']*\)'\$/\1/p" "$1/payload/scripts/lib/opinion.sh"; }
+SP_FP="$(sp_fp "$SP_REPO")"
+expect_contains "O.0 precondition: opinion.sh's question reads, one line" "first principles" "$SP_FP"
 sp_one() {
   local p w
   for p in $SP_ONE; do
-    for w in 'architecturally elegant' 'layer where the problem lives' 'The clean design first'; do
+    for w in "$SP_FP" 'layer where the problem lives' 'The clean design first'; do
       /usr/bin/grep -qF "$w" "$1/$p" && printf 1 || printf 0
     done; printf ' '
   done
 }
-expect_eq "O.1 the test stands on the skill's page alone, and the other three cite it by name" "111 001 001 001 " "$(sp_one "$SP_REPO")"
+expect_eq "O.1 the skill's page states the test in opinion.sh's words and no inline words of its own, and the other three cite it by name" \
+  "101 001 001 001 " "$(sp_one "$SP_REPO")"
 SP_ONE_PARA="$(/usr/bin/grep -F '**The clean design first.**' "$SP_SKILL")"
 for sp_w in 'defer a concern that belongs to a later wave, and name it on the release card with its reason' \
   'mend now when later waves depend on it, or when the code is already open in this wave' \
-  'only a hard architectural call with effects beyond this wave' 'listed on the release card for the person to object to'; do
+  'listed on the release card for the person to object to'; do
   expect_contains "O.2 the paragraph holds what follows from the test: $sp_w" "$sp_w" "$SP_ONE_PARA"
 done
+sp_whose() {  # <root> -> the loaded pages that state whose call a decision is
+  (cd "$1" && /usr/bin/grep -rlE "bring to the person|is the person's when" skills agents payload/context 2>/dev/null | sort | paste -sd' ' -)
+}
+expect_eq "O.2b no page but the decision page states whose call it is" "skills/decision/SKILL.md" "$(sp_whose "$SP_REPO")"
+SP_DOCS="$(awk '/^## /{ s = ($0 == "## Whose call it is") } s && /^- / && index($0, "touches only the release'"'"'s documents")' "$SP_REPO/skills/decision/SKILL.md")"
+expect_eq "O.2c the decision page holds the documents rule once, as its own bullet outside the cap bullet" \
+  "1|- A correction that touches only the release's documents" \
+  "$(printf '%s\n' "$SP_DOCS" | /usr/bin/grep -c .)|$(printf '%s' "$SP_DOCS" | cut -c1-56)"
+expect_contains "O.2d …past the fix cap, and uncounted against it" "not counted against the cap" "$SP_DOCS"
 sp_t="${SP_KEEP_PLAIN#*|}"; sp_t="${sp_t%/$SP_SKILL_REL}"
-expect_eq "O.3 the render leaves every page as committed" "111 001 001 001 0" \
+expect_eq "O.3 the render leaves every page as committed" "101 001 001 001 0" \
   "$(sp_one "$sp_t")$(for p in $SP_ONE; do cmp -s "$SP_REPO/$p" "$sp_t/$p" || echo "$p"; done | /usr/bin/grep -c .)"
 sp_t="$(sp_keep_render one '**The clean design first.**')"; sp_r="${sp_t#*|}"
 expect_eq "O.4 with the paragraph cut from the template, the render runs and the page states no test" "0|000 001 001 001 " \
   "${sp_t%%|*}|$(sp_one "${sp_r%/$SP_SKILL_REL}")"
+
+section "§ONE-QUESTION — the question is written once, in opinion.sh, and every page and the prompt read it there"
+
+SP_Q="$(sp_copy question)"
+SP_NEW='Does the change remove its cause at the layer it lives in? A planted question for this suite.'
+awk -v q="$SP_NEW" '/^FIRST_PRINCIPLES=/ { print "FIRST_PRINCIPLES='"'"'" q "'"'"'"; next } 1' \
+  "$SP_Q/payload/scripts/lib/opinion.sh" > "$SP_Q/op.sh" && cat "$SP_Q/op.sh" > "$SP_Q/payload/scripts/lib/opinion.sh"
+expect_eq "Q.0 precondition: the copy's opinion.sh holds the planted question" "$SP_NEW" "$(sp_fp "$SP_Q")"
+expect_eq "Q.1 with the question changed and no render, the render's check is red" "1" \
+  "$(cd "$SP_Q" && bash agents-src/render.sh --check >/dev/null 2>&1; echo $?)"
+expect_eq "Q.2 …and the render runs" "0" "$(cd "$SP_Q" && bash agents-src/render.sh >/dev/null 2>&1; echo $?)"
+sp_q_words() {  # <text> -> new:old, each 1 when the text holds that question
+  printf '%s:%s' "$(printf '%s' "$1" | /usr/bin/grep -qF "$SP_NEW" && echo 1 || echo 0)" \
+    "$(printf '%s' "$1" | /usr/bin/grep -qF "$SP_FP" && echo 1 || echo 0)"
+}
+SP_QP="$(bash -c '. "$1/payload/scripts/lib/opinion.sh" && opinion_prompt "a cause" "a decision" "a place"' _ "$SP_Q" 2>/dev/null)"
+expect_eq "Q.3 the skill's page, the structure checks and the opinion's prompt carry the new question and none the old" \
+  "1:0 1:0 1:0" \
+  "$(sp_q_words "$(cat "$SP_Q/$SP_SKILL_REL")") $(sp_q_words "$(cat "$SP_Q/payload/context/checks-structure.md")") $(sp_q_words "$SP_QP")"
+expect_eq "Q.4 control: at the tree's own question each carries the old and not the planted one" "0:1 0:1" \
+  "$(sp_q_words "$(cat "$SP_SKILL")") $(sp_q_words "$(cat "$SP_REPO/payload/context/checks-structure.md")")"
 
 finish
