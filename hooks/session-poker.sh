@@ -290,7 +290,7 @@ case "$VERB" in
         record:*[A-Za-z0-9]*) HOLD_FORM=1 ;;
       esac
       if [ -z "$HOLD_FORM" ]; then
-        die "REFUSED — a hold waits for row:<T>, record:<path> or decision:<D>; \"$3\" is none of them. Nothing was written."
+        die "REFUSED — a hold waits for row:<T>, record:<path> or decision:<D>; \"$3\" is none of them. Nothing was written. Fix: name the fact in one of the three forms."
         exit 2
       fi
       HOLD_NAME="$1"

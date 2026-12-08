@@ -1253,19 +1253,19 @@ EOF
     if [ -n "$HOLD_UNTIL" ]; then
       HOLD_PLAN_ROW="$(line_field "$HOLD_ROW" row)"
       if [ -z "$HOLD_PLAN_ROW" ]; then
-        die "REFUSED — $HOLD_NAME's roster row names no plan row, so there is no row to hold for $HOLD_UNTIL. Nothing was written."
+        die "REFUSED — $HOLD_NAME's roster row names no plan row, so there is no row to hold for $HOLD_UNTIL. Nothing was written. Fix: hold it with a reason in place of --until."
         exit 1
       fi
       resolve_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null
       if [ "${POKER_RUN_OPEN:-}" != yes ] || [ -z "${POKER_RUN_PLAN:-}" ] || [ ! -f "$POKER_RUN_PLAN" ]; then
-        die "REFUSED — this session is bound to no open run, so no log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL. Nothing was written."
+        die "REFUSED — this session is bound to no open run, so no log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL. Nothing was written. Fix: bind this session to its run, then hold again."
         exit 1
       fi
       HOLD_FACT_RC=0
       units_held_fact "$POKER_RUN_PLAN" "$HOLD_UNTIL" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || HOLD_FACT_RC=$?
       case "$HOLD_FACT_RC" in
-        2) die "REFUSED — $HOLD_UNTIL names nothing this run holds: no row of the plan's Tasks table, or no decision of its register. Nothing was written."; exit 1 ;;
-        3) die "REFUSED — the run's facts cannot be read, so $HOLD_UNTIL cannot be checked. Nothing was written."; exit 2 ;;
+        2) die "REFUSED — $HOLD_UNTIL names nothing this run holds: no row of the plan's Tasks table, or no decision of its register. Nothing was written. Fix: name a row of the plan or a decision it has put."; exit 1 ;;
+        3) die "REFUSED — the run's facts cannot be read, so $HOLD_UNTIL cannot be checked. Nothing was written; run again: the same hold."; exit 2 ;;
       esac
     fi
     HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
@@ -1288,7 +1288,7 @@ EOF
     if [ -n "$HOLD_UNTIL" ]; then
       if ! { declare -F line_event >/dev/null 2>&1 || bionic_need line.sh line_event; } \
          || ! line_event "$POKER_RUN_PLAN" held "row=$HOLD_PLAN_ROW" "until=$HOLD_UNTIL" "by=$SESSION_ID"; then
-        die "REFUSED — the roster holds $HOLD_NAME, but the run's log did not take the held event: the tick still owes $HOLD_PLAN_ROW its landing; run the same hold again."
+        die "REFUSED — the roster holds $HOLD_NAME, but the run's log did not take the held event: the tick still owes $HOLD_PLAN_ROW its landing; run again: the same hold."
         exit 2
       fi
       say "held — $HOLD_PLAN_ROW ($HOLD_NAME) is held for $HOLD_UNTIL: the tick owes it no landing until that fact arrives: $(line_log "$POKER_RUN_PLAN" 2>/dev/null)"
