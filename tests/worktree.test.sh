@@ -17,6 +17,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/wait.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
@@ -63,7 +64,7 @@ bind_plan() {  # <repo> <sid> <working-branch or empty> -> echoes the plan path
   p="$r/.bionic/docs/plans/epic-x/wave-x.plan.md"
   mkdir -p "${p%/*}" "$r/.bionic/tmp" "$r/.bionic/docs/record/wave-x"
   printf -- '---\ncanonical_sdlc_version: 15\n%s---\n# fixture plan\n' "${wb:+working-branch: $wb$'\n'}" > "$p"
-  printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' >> "$r/.bionic/docs/record/wave-x/run.log"
+  printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' >> "$(run_log "$p")"
   printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$p" > "$r/.bionic/tmp/engaged-${sid}.state"
   printf '%s' "$p"
 }
@@ -347,7 +348,7 @@ BHT="$(new_tree "$BH" wt/bh-T1)"
 BHP="$BH/.bionic/docs/plans/epic-x/wave-x.plan.md"; mkdir -p "${BHP%/*}" "$BH/.bionic/tmp"
 { printf -- '---\nworking-branch: wave/fixture\ncanonical_sdlc_version: 15\n---\n# fixture plan (§BY-HAND)\n\n## Tasks\n\n'
   printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'; } > "$BHP"
-BHLOG="$BH/.bionic/docs/record/wave-x/run.log"; mkdir -p "${BHLOG%/*}"
+BHLOG="$(run_log "$BHP")"; mkdir -p "${BHLOG%/*}"
 bh_row() {  # <n> -> row T<n> on the plan, dispatched to bh-T<n> on its tree in the run's log
   printf '| T%s | 4 | build | row %s | — | 10 | REQ-1 | bh-T%s.txt | — |\n' "$1" "$1" "$1" >> "$BHP"
   printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:0%sZ\n' "dispatch|row=T$1|name=bh-T$1" "$1" 1 "tree|row=T$1|path=.worktrees/bh-T$1" "$1" 2 >> "$BHLOG"
@@ -449,7 +450,7 @@ unset -f bind_plan
 . "$(dirname "$0")/lib/world.sh"
 LL_HERE="$(cd "$(dirname "$0")" && pwd -P)"
 . "$(dirname "$0")/lib/landing-world.sh" || { echo "worktree.test.sh: cannot load lib/landing-world.sh"; exit 1; }
-ll_plan() { printf '%s/.bionic/docs/plans/epic-x/wave-x.plan.md' "$1"; }; ll_log() { printf '%s/.bionic/docs/record/wave-x/run.log' "$1"; }
+ll_plan() { printf '%s/.bionic/docs/plans/epic-x/wave-x.plan.md' "$1"; }; ll_log() { run_log "$(ll_plan "$1")"; }
 ll_carrier_env
 sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made under <sid>, its plan row, its dispatch and one commit of its own
   local r="$1" t="$2" s="$3" p out tree
@@ -500,7 +501,7 @@ expect_eq "(su4) ready from a rebound successor whose roster holds no row lands 
   "0 LANDED T4" "$SC_RC $(sc_head "$SC_OUT")"
 [ "$SC_RC" = 0 ] || printf '      ready said: %s\n' "$SC_OUT"
 expect_contains "(su4b) …proved on that launch row's suite" "|ev=ready|row=T4|" \
-  "$(grep '|suites=b.test.sh|' "$SC/.bionic/docs/record/wave-x/run.log" 2>/dev/null)"
+  "$(grep '|suites=b.test.sh|' "$(ll_log "$SC")" 2>/dev/null)"
 
 section "§MISMATCH: a tree whose record names another plan than the binding is refused naming both; close-out's own last landing on a closed plan is admitted"
 # The binding is a check on the tree's record: a session bound to a different plan than the tree's is refused, naming
@@ -508,7 +509,7 @@ section "§MISMATCH: a tree whose record names another plan than the binding is 
 # fails-when: a stale tree lands on the wrong plan silently, or close-out's last landing is refused.
 SC_Q="$SC/.bionic/docs/plans/epic-x/wave-y.plan.md"
 printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/x\n---\n# another run\n' > "$SC_Q"
-mkdir -p "$SC/.bionic/docs/record/wave-y"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$SC/.bionic/docs/record/wave-y/run.log"
+SC_QL="$(run_log "$SC_Q")"; mkdir -p "${SC_QL%/*}"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$SC_QL"
 SQ="55555555-6666-4777-8888-999999999999"
 bound_marker "$SC" "$SQ" "$SC_Q" >/dev/null
 SC_T5="$(sc_spawn "$SC" T5 "$WORLD_SID")"; ll_launch "$SC" T5 a.test.sh
@@ -552,17 +553,17 @@ section "§HAND: a hand landing writes the person's verdicts before it publishes
 # which reads the reviews the row answers again once the row reads landed. T3 is born of the one finding of a failing
 # adversarial review that `proof-add review` registered, which opened the waiver ask.
 # fails-when: the ask stays open after the hand landing's publish, or the verdicts follow the published line.
-HN="$(ll_world)"; HN_P="$(ll_plan "$HN")"; HN_RD="$HN/.bionic/docs/record/wave-x"; mkdir -p "$HN_RD"
+HN="$(ll_world)"; HN_P="$(ll_plan "$HN")"; HN_RD="$HN/.bionic/docs/record/wave-x"; HN_REC="$(run_log "$HN_P")"; mkdir -p "$HN_RD"
 HN_T3="$(sc_spawn "$HN" T3 "$WORLD_SID")"
 HN_H="$(git -C "$HN" rev-parse wave/x)"; HN_B="$(git -C "$HN" rev-parse main)"
 HN_B="$HN_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["HN_B"]; next } { print }' \
-  "$HN_P" > "$HN_P.n" && mv "$HN_P.n" "$HN_P"; seal_fixture "$HN_P" "$HN_RD/run.log"
+  "$HN_P" > "$HN_P.n" && mv "$HN_P.n" "$HN_P"; seal_fixture "$HN_P" "$HN_REC"
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\nsentence: 1 the row you read is wrong\n' \
   "$HN_B" "$HN_H" > "$HN_RD/rev.md"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$WORLD_SID" name=w-rev agent_id=a-w-rev subagent_type=bionic:critic \
   launched_at=2026-10-01T00:00:00Z deliverable="$HN_RD/rev.md")" >> "$HN/.bionic/tmp/roster-$WORLD_SID.state"
 HN_PA="$( cd "$HN" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$REPO/hooks/session-poker.sh" proof-add review record/wave-x/rev.md --question adversarial --reader w-rev 2>&1 )"; HN_PARC=$?
-printf 'run/v1|ev=born|row=T3|reason=review S1 off|finding=record/wave-x/rev.md#1|at=2026-10-20T00:00:00Z\n' >> "$HN_RD/run.log"; seal_fixture "$HN_P" "$HN_RD/run.log"
+printf 'run/v1|ev=born|row=T3|reason=review S1 off|finding=record/wave-x/rev.md#1|at=2026-10-20T00:00:00Z\n' >> "$HN_REC"; seal_fixture "$HN_P" "$HN_REC"
 hn_ask() { bash -c '. "$1/roots.sh" && . "$1/owed.sh" && owed_lines "$2" "$3"' _ "$REPO/payload/scripts/lib" "$HN_P" "$HN" 2>/dev/null \
   | awk -F'|' '{ k = s = b = ""; for (i = 2; i <= NF; i++) { if ($i ~ /^key=/) k = substr($i, 5); if ($i ~ /^state=/) s = substr($i, 7); if ($i ~ /^by=/) b = substr($i, 4) } } k == "waive:adversarial" { l = s "|" b } END { print l }'; }
 expect_eq "(hn0) proof-add registers the failing review (exit 0) and its waiver ask is open" "0|open|" "$HN_PARC|$(hn_ask)"
@@ -572,7 +573,6 @@ HN_OUT="$( cd "$HN" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$SPAWN" land "$
   --suites a.test.sh --green-at "$HN_C" --log "$HN_RD/T3-green.log" 2>&1 )"; HN_RC=$?
 expect_eq "(hn1) the hand landing of the born row exits 0" "0" "$HN_RC"
 [ "$HN_RC" = 0 ] || printf '      land said: %s\n' "$HN_OUT"
-HN_REC="$HN_RD/run.log"
 expect_eq "(hn2) the row's verdict is written before its published line" "verdict published" \
   "$(awk -F'|' '$3 == "row=T3" && ($2 == "ev=verdict" || $2 == "ev=published") { sub(/^ev=/, "", $2); printf "%s%s", s, $2; s = " " }' "$HN_REC" 2>/dev/null)"
 expect_eq "(hn3) …and the review's waiver ask is closed by the landing, with no regression and no waiver" "closed|landing T3" "$(hn_ask)"

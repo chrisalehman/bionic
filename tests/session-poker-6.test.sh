@@ -6,7 +6,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
-for l in bound-marker roster-row swept-marker live-answer regression-fixture plan-fixture; do . "$(dirname "$0")/lib/$l.sh"; done
+for l in bound-marker roster-row swept-marker live-answer regression-fixture plan-fixture run-log; do . "$(dirname "$0")/lib/$l.sh"; done
 
 # W2_POKER_UNDER_TEST=/tmp/mutant.sh runs the suite against a mutated copy.
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -444,7 +444,7 @@ expect_contains "DEBT-mut2 …and with the arm gone the debt-only pass is refuse
   "its findings give pass" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/dbt-only.md")"
 
 DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
-DBT_LOG="$RSEV/.bionic/docs/record/$DBT_SLUG/run.log"
+DBT_LOG="$(run_log "$PSEV")"
 sev_rec dbt-rec flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" \
   "debt: one-case-abstraction log_shim lib/a.sh:4" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
 rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
@@ -595,7 +595,7 @@ rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}
 RDU="$(make_repo dbt-unbound)"; ( cd "$RDU" && git commit -q --allow-empty -m init )
 DBU_PLAN="$RDU/.bionic/docs/plans/epic-99-fixture/wave-00-prior.plan.md"; mkdir -p "${DBU_PLAN%/*}"
 printf '%s\n' "---" "canonical_sdlc_version: 15" "---" "" "# prior wave" > "$DBU_PLAN"
-DBU_LED="$RDU/.bionic/docs/record/wave-00-prior/run.log"; mkdir -p "${DBU_LED%/*}"
+DBU_LED="$(run_log "$DBU_PLAN")"; mkdir -p "${DBU_LED%/*}"
 printf 'run/v1|ev=%s\n' 'step|n=9|delivered=wave-00-prior|at=2026-10-01T00:00:00Z' \
   'debt|concept=log_shim|kind=one-case-abstraction|sites=lib/a.sh:4|raised-by=record/wave-00-prior/dbt-rec.md|touches=2|at=2026-10-01T00:00:01Z' > "$DBU_LED"
 DBU_SHA="$(shasum "$DBU_LED" | awk '{ print $1 }')"
@@ -637,7 +637,7 @@ PVG="$(s42_plan "$RVG" 5 "  worktree: .worktrees/01-fixture
   branch: wave/01-fixture")"
 s42_builds_landed "$PVG"
 git -C "$RVG" worktree add -q -b wave/01-fixture "$RVG/.worktrees/01-fixture" "$VG_B" >/dev/null 2>&1
-VG_WT="$RVG/.worktrees/01-fixture"; VG_DIR="$RVG/.bionic/docs/record/wave-01-fixture"
+VG_WT="$RVG/.worktrees/01-fixture"; VG_DIR="$RVG/.bionic/docs/record/wave-01-fixture"; VG_LOG="$(run_log "$PVG")"
 VG_A="$(s57_commit "$VG_WT" lib/a.sh A)"
 new_roster "$RVG"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=vg-crit agent_id=a-vg-crit \
@@ -701,7 +701,7 @@ awk '{ print } /^\| T5 \| 5 \| verify / {
   print "| T7 | 7 | doc | the release | — | 30 | REQ-1 | CHANGELOG.md | — |"
   print "| T8 | 8 | integrate | the merge | — | 30 | REQ-1 | — | — |" }' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 printf 'run/v1|ev=%s|at=2026-10-04T00:4%s:00Z\n' 'dispatch|row=T6|name=test-runner' 0 'published|row=T6' 1 'dispatch|row=T7|name=implementor' 2 \
-  'published|row=T7' 3 >> "$VG_DIR/run.log"
+  'published|row=T7' 3 >> "$VG_LOG"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C2'
 expect_eq "VG-5 the plan is in the order, and the user approves the release at C2 (exit 0)" "0|T6|$VG_C2" \
   "$RC|$(bash -c '. "$1/units.sh" && units_order "$2"' _ "${S46_LIB%/*}" "$PVG")|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
@@ -710,12 +710,12 @@ s57_commit "$VG_WT" README.md P2 >/dev/null
 bash -c '. "$1" && proof_step_event "$2" 7' _ "$S46_LIB" "$PVG"
 sp4_rule_rows "$PVG" "$(git -C "$VG_WT" rev-parse HEAD)"
 poke "$RVG" current 8 --check
-expect_eq "VG-5b AC-20.5 the approval and the waivers at C2, two prose commits after: green by content, admitted with no word (exit 0, no settlement)" "0|yes|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'would advance' && echo yes)|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$VG_DIR/run.log")"
+expect_eq "VG-5b AC-20.5 the approval and the waivers at C2, two prose commits after: green by content, admitted with no word (exit 0, no settlement)" "0|yes|0" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'would advance' && echo yes)|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$VG_LOG")"
 expect_absent "VG-5b2 …and the judge reads no regression unproved there" "unproved" "$OUT"
 vg_mu() {
-  /usr/bin/grep -v '|ev=approval|key=settlement|' "$VG_DIR/run.log" > "$VG_DIR/run.log.n"; mv "$VG_DIR/run.log.n" "$VG_DIR/run.log"
-  [ -z "$1" ] || printf 'run/v1|ev=approval|key=settlement|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z\n' "$1" >> "$VG_DIR/run.log"
-  seal_fixture "$PVG" "$VG_DIR/run.log"
+  /usr/bin/grep -v '|ev=approval|key=settlement|' "$VG_LOG" > "$VG_LOG.n"; mv "$VG_LOG.n" "$VG_LOG"
+  [ -z "$1" ] || printf 'run/v1|ev=approval|key=settlement|by=chris|head=%s|said=merge|at=2026-10-26T00:00:00Z\n' "$1" >> "$VG_LOG"
+  seal_fixture "$PVG" "$VG_LOG"
 }
 ck_said() {
   printf '%s:%s' "$1" "$(printf '%s\n' "$2" | awk 'index($0, "--check: would advance") { print "advance"; exit }
@@ -724,8 +724,8 @@ ck_said() {
 vg_unproved() { printf '%s\n' "$OUT" | /usr/bin/grep -c 'regression.*unproved'; }
 VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
-  printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_DIR/run.log"
-seal_fixture "$PVG" "$VG_DIR/run.log"
+  printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_LOG"
+seal_fixture "$PVG" "$VG_LOG"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C3'
 expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0), settling that head" "0|$VG_C3|$VG_C3" \
   "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release && proof_approved_head "$2" settlement' _ "$S46_LIB" "$PVG" | paste -sd'|' -)"
@@ -742,7 +742,7 @@ vg_mu "$VG_C2"; poke "$RVG" current 8 --check
 expect_eq "VG-5d …the person's word at C2's head, not the working head, leaves the regression unproved" "0:refuse|1" "$(ck_said "$RC" "$OUT")|$(vg_unproved)"
 vg_mu "$(git -C "$VG_WT" rev-parse HEAD)"; poke "$RVG" current 8 --check
 expect_eq "VG-5e …and the word at the working head holds it: no regression line unproved (VG-5d read the same extractor)" "0" "$(vg_unproved)"
-vg_mu ""; /usr/bin/grep -v '|row=T10|' "$VG_DIR/run.log" > "$VG_DIR/run.log.n" && mv "$VG_DIR/run.log.n" "$VG_DIR/run.log"
+vg_mu ""; /usr/bin/grep -v '|row=T10|' "$VG_LOG" > "$VG_LOG.n" && mv "$VG_LOG.n" "$VG_LOG"
 poke "$RVG" current 8 --check
 
 POKE_BOUND="$VG_BOUND_WAS"
@@ -789,7 +789,7 @@ expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on eac
 rs_typed() {
   jq -c --arg t "$2" --arg at "$1" '.message.content = $t | .timestamp = $at' "$RS_FX/typed.jsonl" >> "$RS_TX"
 }
-rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_DIR/run.log"; }  # <key> -> the run's approval lines of it
+rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> -> the run's approval lines of it
 cat "$RS_FX/frame.jsonl" > "$RS_TX"
 RS_CARRY="${RS_FIND/pick=other/pick=default}"
 rs_page "$RS_CARRY"
@@ -813,7 +813,7 @@ expect_eq "RS-7 AC-18.3 a reply quoted with its line break is folded and applied
 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1792540800 owed_open approve:step0 "Step 0" "approve step0"' \
   _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"
 expect_eq "RS-8a precondition: the ask approve:step0 stands open in the run's log at its instant" "1" \
-  "$(/usr/bin/grep -c '|ev=ask|key=approve:step0|.*|at=2026-10-21T00:00:00Z$' "$VG_DIR/run.log")"
+  "$(/usr/bin/grep -c '|ev=ask|key=approve:step0|.*|at=2026-10-21T00:00:00Z$' "$VG_LOG")"
 rs_typed 2026-10-20T23:00:00.000Z 'approved, and keep the scope as written'
 poke "$RVG" approve step0 'approved'
 expect_eq "RS-8 control: 'approved' typed only before its ask was opened is refused as too short, no approval written" \
@@ -831,7 +831,7 @@ RS_TWOW=$'I waive the readings here.\nThey were read at the last head.'
 rs_typed 2026-10-21T00:02:00.000Z "$RS_TWOW"
 poke "$RVG" waive structure "$RS_TWOW"
 expect_eq "RS-9b AC-18.3 a question's waiver quoted with its line break is written folded (exit 0)" "0|1" \
-  "$RC|$(/usr/bin/grep -c '|ev=waiver|question=structure|.*|said=I waive the readings here. They were read at the last head.|' "$VG_DIR/run.log")"
+  "$RC|$(/usr/bin/grep -c '|ev=waiver|question=structure|.*|said=I waive the readings here. They were read at the last head.|' "$VG_LOG")"
 RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
 rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
 poke "$RVG" check-from "$RS_TWOJ"
@@ -851,7 +851,7 @@ poke "$RVG" reply 'approved'
 expect_eq "RP1 AC-10.4 'approved' in reply to the release card is recorded as its approval, at the working head (exit 0)" \
   "0|applied: approve:release approve rc=0|1" \
   "$RC|$(rs_done)|$(rs_approval release | /usr/bin/grep -c "|head=$RP_H|said=approved|")"
-rp_waivers() { cat "${@:-$VG_DIR/run.log}" | /usr/bin/grep -c '|ev=waiver|ac=AC-1.1|'; }  # the run's waivers of the fixture's one waivable item
+rp_waivers() { cat "${@:-$VG_LOG}" | /usr/bin/grep -c '|ev=waiver|ac=AC-1.1|'; }  # the run's waivers of the fixture's one waivable item
 rp_page() {  # <n> -> a page of <n> decisions, each waiving the fixture's one item on its default
   local i; local -a d=()
   for ((i = 1; i <= $1; i++)); do d+=("key=row:AC-1.1-$i|default=waive AC-1.1|$RS_ROW"); done
