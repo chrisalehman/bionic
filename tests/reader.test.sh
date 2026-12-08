@@ -834,6 +834,21 @@ seal_fixture "$LP"
 ( cd "$LR2" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SPW" land "$LT" --by-hand --reason 'no Lands-on could be read' ) >/dev/null 2>&1; LH_RC=$?
 expect_eq "a by-hand landing is one published landing of the hand kind with its reason, answered by hands (exit)" \
   "0|hand|no Lands-on could be read" "$LH_RC|$(bash "$READER" "$LP" hands | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^(kind|why)=/) printf "|%s", substr($i, index($i, "=") + 1) }' | cut -c2-)"
+# fails-when: two amends of one row for one reason in one second count once, or the hand line leaves out what the amend changed.
+H9R="$(make_repo hands9)"; H9P="$(s34_plan "$H9R" 4)"; new_roster "$H9R"
+s30_row "$H9R" suites_allowed=none "$(said "$H9R" w1)"
+export LOG_AT=2026-12-07T10:00:00Z
+poke "$H9R" amend w1 --suites+ a.test.sh --reason 'the brief missed a suite'; H9A="$RC"
+poke "$H9R" amend w1 --suites+ b.test.sh --reason 'the brief missed a suite'; H9B="$RC"
+unset LOG_AT
+H9L="$(bash "$READER" "$H9P" hands | /usr/bin/grep '|what=amend|')"
+H9S="$(printf '%s\n' "$H9L" | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "at=") == 1) print substr($i, 4) }' | sort -u | wc -l | tr -d ' ')"
+H9T="$(grep -c '|ev=hand|what=amend|' "$H9R/.bionic/docs/record/wave-01-fixture/run.log")"
+expect_eq "(h9 meta) both amends exit 0 and both lines carry one pinned second, else the clock was not pinned" "0 0 1 2" "$H9A $H9B $H9S $H9T"
+expect_eq "(h9) hands total=2 amend=2, the log's two lines" "total=2 amend=2" \
+  "total=$(bash "$READER" "$H9P" hands | /usr/bin/grep -c '^run/v1|ev=hand|') amend=$(printf '%s\n' "$H9L" | /usr/bin/grep -c .)"
+expect_contains "(h9) each hand line names what its amend added" "|suites=+b.test.sh|" "$H9L"
+
 section "SESSION"
 # fails-when: a later bind counts a session again or replaces its first act.
 E=1793606400; ut() { date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; }
