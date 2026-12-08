@@ -54,7 +54,8 @@ sev_add() {
   poke "$RSEV" proof-add review "record/wave-01-fixture/$1.md" --question adversarial --reader "${2:-sev-crit}"
 }
 sev_last() { s46_proved "$PSEV" | tail -1; }
-sev_lines() { bash -c '. "$1"; proof_findings_owed "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null; }  # the run's deferrals, rated
+sev_lines() { bash -c '. "$1"; proof_findings_standing "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null | awk '$4 == "defer"'; }  # the standing deferrals, rated
+sev_defs() { /usr/bin/grep -c '|ev=finding|.*|to=deferred|' "$(plan_fixture_log "$PSEV")"; }  # the deferral events in the run's log
 expect_regex "SEV-0 precondition: the working branch's head is C1, a 40-hex commit" '^[0-9a-f]{40}$' "$SEV_C1"
 expect_eq "SEV-0b precondition: the reader's row carries the pushed key, read by key" "checks-adversarial,severity" \
   "$(/usr/bin/grep -F '|name=sev-crit|' "$SEV_RS" | tr '|' '\n' | sed -n 's/^pushed=//p')"
@@ -252,24 +253,24 @@ sev_add f-said
 expect_eq "SEV-said3 …a deferral whose sentence the run already holds is not named, and its unstated sibling is" "0|0|1" \
   "$RC|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#1)|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#2)"
 
-SEV_OWED="$(bash -c '. "$1"; proof_findings_owed "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null)"
-expect_contains "SEV-owed proof_findings_owed prints a deferral with the table's priority" \
-  'record/wave-01-fixture/t-S2-off.md#1 S2 off defer "the S2 off cell"' "$SEV_OWED"
-expect_contains "SEV-owed2 …and the deferral beside an unsure: line at the table's priority, never as a check" \
-  "record/wave-01-fixture/sh-defer-unsure.md#1 S3 on defer \"a 'quoted' word wrong\"" "$SEV_OWED"
+SEV_OWED="$(sev_lines)"
+expect_contains "SEV-owed the standing findings print the newest pass's deferral with the table's priority" \
+  'record/wave-01-fixture/f-said.md#2 S2 off defer "the second deferral"' "$SEV_OWED"
+expect_absent "SEV-owed2 …and not a deferral of a pass the newer one superseded" "sh-defer-unsure.md#1 " "$SEV_OWED"
 expect_eq "SEV-owed3 …each finding once" "1" \
-  "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'sh-defer-unsure.md#1 ')"
+  "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'f-said.md#1 ')"
 
 sev_rec o-fail fail
 sev_add o-fail old-crit
 expect_eq "SEV-old §FACT-old AC-8.8 a record with a result and no findings, from a reader with no pushed= key, registers (exit 0)" "0" "$RC"
 expect_regex "SEV-old2 …with its result as written" "evidence=record/wave-01-fixture/o-fail.md question=adversarial reader=old-crit result=fail scope=piece$" "$(sev_last)"
-SEV_N="$(sev_lines | wc -l | tr -d ' ')"
+SEV_N="$(sev_defs)"
 sev_rec o-findings fail "findings: 1" "finding: 1 S4 off - finding lines the old reading ignores"
 sev_add o-findings old-crit
 expect_eq "SEV-old3 …finding lines in such a record are ignored: it registers (exit 0)" "0" "$RC"
 expect_regex "SEV-old4 …with result: fail as written, though S4 off alone would derive flag" "o-findings.md .* result=fail scope=piece$" "$(sev_last)"
-expect_eq "SEV-old5 …and appends no deferral (the count stands at $SEV_N, beside the deferrals SEV-table appended)" "$SEV_N" "$(sev_lines | wc -l | tr -d ' ')"
+expect_eq "SEV-old5 …and appends no deferral (the count of deferral events stands at $SEV_N, beside the ones SEV-table appended)" \
+  "$SEV_N|yes" "$(sev_defs)|$([ "${SEV_N:-0}" -gt 0 ] && echo yes)"
 sev_rec o-nopush fail
 sev_add o-nopush nosev-crit
 expect_eq "SEV-old6 a reader whose pushed= names other files, not severity, registers the old form too (exit 0)" "0" "$RC"

@@ -895,11 +895,11 @@ TASKS_LINE="mark every 4/*, 5–9 entry completed (TaskUpdate)"
 # overwritten.
 CONT_LINE=""
 
-# The deferrals carried (lib/proof.sh `proof_findings_owed`), in the form the next Step 1 card reads:
+# The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 card reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned debt (co_debts)
   local id s r p t owed said st
-  owed="$(proof_findings_owed "$PLAN" 2>/dev/null | awk '$4 == "defer"')"
+  owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
     # `<record>#<n><TAB>y<stated>` for each finding's first deferral, in event order: one read of the run's events
     said="$(reader_events "$PLAN" 2>/dev/null)" || return 2
@@ -990,13 +990,12 @@ co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the 
     $1 == "debt:" && !(($2 "\t" $3) in held) { print }'
 }
 # co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
-# adopted, each finding of this run moved fixed, and each finding a born row answers.
+# adopted, and each finding of this run moved fixed.
 co_settled_ids() {
-  local fixed born
-  fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"; born="$(units_born_findings "$PLAN" 2>/dev/null)"
+  local fixed
+  fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"
   { [ -z "$CO_INHERITED" ] || printf '%s\n' "$CO_INHERITED" | awk -F'\t' '$1 == "closed" || $1 == "adopted" { split($2, f, /[ \t]+/); print f[2] }'
     [ -z "$fixed" ] || printf '%s\n' "$fixed" | awk -F'\t' '{ print $2 }'
-    [ -z "$born" ] || printf '%s\n' "$born" | awk -F'\t' '{ print $3 }'
   }
 }
 # co_unsettled <lines> -> the lines but blank ones and each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
