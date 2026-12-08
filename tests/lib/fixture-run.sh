@@ -189,26 +189,20 @@ _fx_calls() {
   rm -f "$tmp"
 }
 
-# A row's padding draws a real run's event mix (the histogram of a 4,346-line log): of each hundred lines, ask 18, run 15,
-# stop 13, debt 12, hand 10, verdict 7, room 6, ruling 6, tree 4, dispatch 3, candidate 3, finding 2, standing 1. Line j
-# of a row's padding is FX_MIX's place (j - 1) % 100. An upper-case letter opens what the lower-case ones before it
-# close (ask a b A, ruling g h G, tree t T, finding f F), and a row's lines are written from its highest j down, so an
-# ask is opened, sent and replied, a ruling recorded, pushed and shown, a tree added and removed and a finding raised and
-# fixed within the row's padding; a closer whose opener lies past the padding's top is a stop line in its place. Each
-# instance has its own ids, a candidate and a standing line a commit of their own, so what a real run grows grows here
-# too, and what it closes is closed.
-FX_MIX=srdumabAvsrdcvughGrsdtTpuabArsmdvkrsdfFuabArcvsdmxrudspabAvrsdmughGrtTdsabAruvcmrsdpkabArsudrmsdrsrv
-FX_HAND_WHY=("amend|the release's records amend this one, and a reader of the older record must find the newer"
-  "amend|the row deletes what a line of a file this suite covers names" "amend|the prelude it edits is shared by three suites"
-  "amend|a record path registers one pass; the third reading is a second pass"
-  "stop-run|the writer was stood down for load and its suite run has no reader"
-  "stop-run|the machine was slow, so the writer was paused with its work kept"
-  "stop-run|the tool stood the writer down for load and left its suite run going"
-  "stop-run|the writer's suite run outlived its turn and holds the load")
+# A row's padding draws a real run's event mix (the histogram of a 4,346-line log): of each hundred lines, ask 21, run 16,
+# stop 15, debt 12, hand 10, verdict 7, room 6, tree 4, dispatch 3, candidate 3, finding 2, standing 1. Line j of a
+# row's padding is FX_MIX's place (j - 1) % 100. An upper-case letter opens what the lower-case ones before it close
+# (ask a b A, tree t T, finding f F), and a row's lines are written from its highest j down, so an ask is opened, sent and
+# replied, a tree added and removed and a finding raised and fixed within the row's padding; a closer whose opener lies
+# past the padding's top is a stop line in its place. The padding only repeats what the core lays and a real run
+# repeats: an ask of a kind the core asks, a hand act of the core's reason, a candidate and a standing line each a commit
+# of their own. A thing a printer prints whole, a shown ruling or a ruled decision, is the core's fixed set, so what is
+# printed is the same at any length.
+FX_MIX=srdumabAvsrdcvuabArsdtTpuabArsmdvkrsdfFuabArcvsdmxrudspabAvrsdmurssrtTdsabAruvcmrsdpkabArsudrmsdrsrv
 _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
   local i="$1" j="$2" n="${3:-$2}" k top t w
   k="${FX_MIX:$(( (j - 1) % 100 )):1}"
-  case "$k" in a|g) top=2 ;; b|h|t|f) top=1 ;; *) top=0 ;; esac
+  case "$k" in a) top=2 ;; b|t|f) top=1 ;; *) top=0 ;; esac
   [ $((j + top)) -le "$n" ] || k=s
   t=$((j + top)); _fx_sha "$(printf '%08x' $((i * 1000 + j)))"
   [ "${FX_PAD_ROW:-}" = "$i" ] || { FX_PAD_ROW="$i"; FX_PC="$(_fx_cv "$i")"; }
@@ -220,9 +214,10 @@ _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
     d) _fx_c proof_debt_event @P "concept=fx-concept-$(( (i + j) % 40 ))" kind=duplicate \
          "sites=lib/fx-$i.sh:1, lib/fx-$((i + 1)).sh:1" "raised-by=record/$FX_NAME/critic-structure.md" "touches=$j" ;;
     u) _fx_c line_hand_event @P turn-end-unjudged "ran out of time" deadline=7 ;;
-    k) w="${FX_HAND_WHY[$(( (i + j) % 8 ))]}"; _fx_c line_hand_event @P "${w%%|*}" "${w#*|}" "name=T$i" ;;
+    k) _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=T$i" ;;
     v) _fx_c line_verdict_event @P "row=T$i" "commit=$FX_PC" "suite=fx-$i.test.sh" result=green \
-         "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-p$j.log" "admitted=$((1795000000 + i * 1000 + j))" width=6 promised=60 actual=58 ;;
+         "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-p$j.log" "admitted=$((1795000000 + i * 1000 + j))" \
+         "asked=$((1795000000 + i * 1000 + j))" behind=- width=6 promised=60 actual=58 "tree=$FX_TREE" ;;
     m) _fx_c line_event @P room "free=$((j % 3))" "waiting=$((i % 40))" "running=$((j % 8))" key= ;;
     p) _fx_c line_event @P dispatch "row=T$i" "name=T$i-p$j" role=bionic:implementor "session=$FX_SID" "tool_use_id=toolu_fx${i}p$j" \
          "brief=.bionic/docs/record/$FX_NAME/briefs/T$i.md" "sum=$(printf '%064d' $((i * 1000 + j)))" ;;
@@ -231,15 +226,10 @@ _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
     x) w="$(_fx_commit "$i" "T$i head $j")" || return 1
        _fx_c line_event @P standing "head=$w" suite=shell-lint.test.sh lines=1 \
          "log=.bionic/docs/record/$FX_NAME/line/T$i-p$j-standing.log" cause=code against=- ;;
-    A) _fx_c _owed_act @L @AT "row:fx-$i-$t" 1 sent=- "title=ruling: row fx-$i-$t" \
-         "prompt=bionic: commit refused — the auditor has not confirmed fx-$i-$t (rule it: the auditor confirms it, or the row is waived)" ;;
-    b) _fx_c _owed_act @L @AT "row:fx-$i-$t" 1 sent=2026-11-01T00:00:00Z ;;
-    a) _fx_c _owed_act @L @AT "row:fx-$i-$t" 1 reply=ruled ;;
-    G) _fx_c line_event @P ruling "id=r$((1796000000 + i * 1000 + t))-1" "row=T$i" "writer=T$i" "recorded=$((1796000000 + i * 1000 + t))" \
-         "text=Hold: the machine is being measured. Start no suite until a ruling lifts this hold." ;;
-    h) _fx_c line_event @P ruling "id=r$((1796000000 + i * 1000 + t))-1" "row=T$i" "writer=T$i" "pushed=$((1796000001 + i * 1000 + t))" \
-         "call=toolu_fx${i}r$t" ;;
-    g) _fx_c line_event @P ruling "id=r$((1796000000 + i * 1000 + t))-1" "row=T$i" "writer=T$i" "shown=$((1796000002 + i * 1000 + t))" by=ack ;;
+    A) _fx_c _owed_act @L @AT "carry:record:$FX_NAME:pad-$i-$t.md:1" 1 sent=- "title=Carried S3 finding" \
+         "prompt=record/$FX_NAME/pad-$i-$t.md#1 S3 on: a made finding of row $i, carried, not fixed" ;;
+    b) _fx_c _owed_act @L @AT "carry:record:$FX_NAME:pad-$i-$t.md:1" 1 sent=2026-11-01T00:00:00Z ;;
+    a) _fx_c _owed_act @L @AT "carry:record:$FX_NAME:pad-$i-$t.md:1" 1 "reply=release approval reply" ;;
     T) _fx_c worktree_tree_event @R "$FX_SID" "T$i-p$t" "@R/.worktrees/01-T$i-p$t" "wt/01-T$i-p$t" "$FX_BASE" "T$i" @P ;;
     t) _fx_c worktree_tree_event @R "$FX_SID" "T$i-p$t" @NONE "wt/01-T$i-p$t" @NONE "T$i" @P ;;
     F) _fx_c proof_finding_event @P "ref=record/$FX_NAME/adversarial.md#$((i * 1000 + t))" severity=S3 reach=on to=deferred \
@@ -307,11 +297,11 @@ _fx_row() {
       continue
     fi
     _fx_c line_verdict_event @P "row=T$i" "commit=$c" "suite=fx-$i.test.sh" "result=$([ "$j" = 1 ] && [ $((i % 7)) -eq 0 ] && echo red || echo green)" \
-      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-$j.log" "admitted=1795$i$j" width=8 promised=55 actual=48
+      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-$j.log" "admitted=1795$i$j" "asked=1795$i$j" behind=- width=8 promised=55 actual=48 "tree=$FX_TREE"
     _fx_c line_verdict_event @P "row=T$i" "commit=$c" "suite=fx-$((i > 1 ? i - 1 : 1)).test.sh" "result=$([ $((i % 4)) -eq 0 ] && [ "$j" = 1 ] && echo discarded || echo green)" \
-      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$((i > 1 ? i - 1 : 1))-$j.log" "admitted=1795$i$j" width=8 promised=40 actual=-
+      "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$((i > 1 ? i - 1 : 1))-$j.log" "admitted=1795$i$j" "asked=1795$i$j" behind=- width=8 promised=40 actual=- "tree=$FX_TREE"
     _fx_c line_verdict_event @P "row=T$i" "commit=$c" suite=shell-lint.test.sh result=green \
-      "log=.bionic/docs/record/$FX_NAME/line/T$i-shell-lint-$j.log" "admitted=1795$i$j" width=8 promised=300 actual=290
+      "log=.bionic/docs/record/$FX_NAME/line/T$i-shell-lint-$j.log" "admitted=1795$i$j" "asked=1795$i$j" behind=- width=8 promised=300 actual=290 "tree=$FX_TREE"
   done
   [ $((i % 4)) -ne 0 ] || _fx_c line_run_event @L rc=137 "key=fx-$((i > 1 ? i - 1 : 1)).test.sh" kind=landing "tree=$tr" "landing=fx:$FX_NAME:T$i" "request=$i"
   [ $((i % 6)) -ne 0 ] || _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=$nm"
