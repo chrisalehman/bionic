@@ -331,11 +331,7 @@ _proof_release_made() {
     END { n = split(ENVIRON["PROOF_K"], k, "\n"); m = split(ENVIRON["PROOF_R"], rd, "\n")
       for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
 }
-# _proof_read <record> <awk args…> -> the awk over its kept answers
-_proof_read() {
-  local r="$1" IFS=$' \t\n'; shift
-  if line_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
-}
+_proof_read() { line_answers "$@"; }  # <record> <awk args…>
 
 # proof_reading <record> <question> [<checks file>] [<severity>] -> `<result> <scope> <from>`, or exit 1 with the
 # refusal. One pass, from its `reviewed:` line, each key once; for `structure` each `- **<id>**` of <checks file>
