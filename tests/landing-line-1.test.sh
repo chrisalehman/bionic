@@ -504,8 +504,10 @@ ww_seal "$RW8"
 expect_eq "ORDER-2 …and with the two lines swapped, T2 first, both still name D7 and units places T2 first" \
   "D7=2 T2=1|D7" "$(ww_order "$RW8")"
 section "§KNOWN: the entry's Known limits are rendered from the plan's deferrals, by the verb, on the working branch"
-# `known-limits-part <row>` renders the release entry's `### Known limits` from the plan's open deferrals, one bullet per `deferred:`
-# line whose priority is defer, its `stated=` sentence unescaped, in the order written.
+# `known-limits-part <row>` renders the release entry's `### Known limits` from the standing findings that read defer
+# (`proof_findings_standing`), one bullet each, its `stated=` sentence unescaped, in the reading's order. The deferrals are
+# findings of one adversarial pass, critic.md, registered in the shape `proof-add review` writes; the record holds each
+# finding the test defers.
 # fails-when: a stated sentence is absent from the part, out of order, still escaped; a written line is replaced or one
 # written in other spacing is listed again, or another entry's part changes; the part lands after The landing numbers; the commit is
 # not the line's, touches more than CHANGELOG.md, or no record line names it; a second render makes a commit; a
@@ -515,6 +517,12 @@ KL_S1='The first limit says "quoted" words, unescaped.'
 KL_S2='The second limit is the one registered after it.'
 kl_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$REPO/payload/scripts/lib" "$@"; }
 kl_tip() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }
+kl_rec() {  # <root> <n>... -> critic.md, an adversarial pass holding an S3 on finding numbered <n> for each, in that order
+  local r="$1" n; shift
+  { printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: %s\n' "$WW_D" "$WW_C" "$#"
+    for n in "$@"; do printf 'finding: %s S3 on lib/x.sh:1 the title of %s\nsentence: %s the limit numbered %s\n' "$n" "$n" "$n" "$n"; done
+    printf '\nwhat the reader found\n'; } > "$r/.bionic/docs/record/wave-x/critic.md"
+}
 # kl_part <root> -> the lines of the ## 9.9.9 entry's ### Known limits on the branch tip, heading excluded
 kl_part() {
   git -C "$1" show "$(kl_tip "$1"):CHANGELOG.md" 2>/dev/null | awk -v v="## $KL_V " '
@@ -534,14 +542,17 @@ kl_world() {
   awk '{ print } /^\| T2 \| 4 \|/ { print "| T3 | 7 | doc | the entry. The release entry is rendered. | — | 10 | REQ-1 | CHANGELOG.md | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
   printf '\n## T3 — the entry\n\ncause: the release owes its entry · removed by: the row\n' >> "$p"
   ww_poke "$r" task-add T3 >/dev/null || return 1
+  kl_rec "$r" 1 3
+  ww_put "$r" 2026-10-20T00:00:00Z proof_event kind=review "head=$(kl_tip "$r")" evidence=record/wave-x/critic.md question=adversarial \
+    reader=w-crit result=flag scope=piece || return 1
   ww_put "$r" 2026-10-20T00:00:01Z proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred "title=the first title" "stated=$(printf '%s' "$KL_S1" | sed 's/["\\]/\\&/g')" \
     && ww_put "$r" 2026-10-20T00:00:02Z proof_finding_event ref=record/wave-x/critic.md#3 severity=S3 reach=on to=deferred "title=the second title" "stated=$KL_S2" || return 1
   printf '%s' "$r"
 }
 RK="$(kl_world)"; PK="$(ll_plan "$RK")"; KL_H="$(kl_tip "$RK")"
-expect_eq "(k0) precondition: the owed list reads two deferrals, and the second's sentence is stated" \
+expect_eq "(k0) precondition: the standing findings read two deferrals, and the second's sentence is stated" \
   "record/wave-x/critic.md#1 defer|record/wave-x/critic.md#3 defer|$KL_S2" \
-  "$(kl_lib proof_findings_owed "$PK" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$(/usr/bin/grep -F 'critic.md#3|' "$(ll_log "$RK")" | sed -n 's/^.*|stated=\([^|]*\)|.*$/\1/p')"
+  "$(kl_lib proof_findings_standing "$PK" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$(/usr/bin/grep -F 'critic.md#3|' "$(ll_log "$RK")" | sed -n 's/^.*|stated=\([^|]*\)|.*$/\1/p')"
 expect_eq "(k0b) …and the entry on the branch carries the hand's limit" "- a limit typed by hand" "$(kl_part "$RK" | /usr/bin/grep '^- ')"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 KL_T="$(kl_tip "$RK")"
@@ -564,31 +575,58 @@ expect_eq "(k8) a second render finds the part listed: exit 0, no commit" "0|$KL
 awk '{ print } $0 == "### Known limits" && !d { getline; print; print "- a bullet typed by hand"; d = 1 }' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" \
   && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md" && git -C "$RK" commit --quiet -am h2
 KL_T="$(kl_tip "$RK")"
-expect_contains "(k9-pre) the hand's bullet is in the part on the branch" "- a bullet typed by hand" "$(kl_part "$RK")"
+expect_contains "(k12-pre) the hand's bullet is in the part on the branch" "- a bullet typed by hand" "$(kl_part "$RK")"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
-expect_eq "(k9) a typed bullet stands beside the plan's: exit 0, no commit" \
+expect_eq "(k12) a typed bullet stands beside the plan's: exit 0, no commit" \
   "0|$KL_T|- a bullet typed by hand|- a limit typed by hand|- $KL_S1|- $KL_S2" \
   "$KL_RC|$(kl_tip "$RK")|$(kl_part "$RK" | /usr/bin/grep '^- ' | paste -sd'|' -)"
 KL_S3='Third, written by hand.'; KL_S4='Fourth, absent.'
+kl_rec "$RK" 1 3 5 6
 ww_put "$RK" 2026-10-20T00:00:04Z proof_finding_event ref=record/wave-x/critic.md#5 severity=S3 reach=on to=deferred "title=t3" "stated=$KL_S3" \
   && ww_put "$RK" 2026-10-20T00:00:05Z proof_finding_event ref=record/wave-x/critic.md#6 severity=S3 reach=on to=deferred "title=t4" "stated=$KL_S4"
 awk '{ print } $0 == "- a limit typed by hand" { print "- Third,   written  by hand." }' "$RK/CHANGELOG.md" > "$RK/CHANGELOG.md.n" \
   && mv "$RK/CHANGELOG.md.n" "$RK/CHANGELOG.md" && git -C "$RK" commit --quiet -am h3
 KL_T="$(kl_tip "$RK")"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
-expect_eq "(k9b) the sentence written in other spacing is not listed again, the absent one is appended: one commit" \
+expect_eq "(k12b) the sentence written in other spacing is not listed again, the absent one is appended: one commit" \
   "0|1|- Third,   written  by hand.|- $KL_S4" \
   "$KL_RC|$(git -C "$RK" rev-list --count "$KL_T..$(kl_tip "$RK")")|$(kl_part "$RK" | /usr/bin/grep -E 'Third|Fourth' | paste -sd'|' -)"
 KL_T="$(kl_tip "$RK")"; ww_poke "$RK" known-limits-part T3 >/dev/null
-expect_eq "(k9d) a second render changes nothing" "$KL_T" "$(kl_tip "$RK")"
+expect_eq "(k12d) a second render changes nothing" "$KL_T" "$(kl_tip "$RK")"
 KL_T="$(kl_tip "$RK")"
 KL_OUT="$(ww_poke "$RK" known-limits-part T1)"; KL_RC=$?
 expect_eq "(k10) a build row is refused, the branch unmoved" "1|$KL_T" "$([ "$KL_RC" -ne 0 ] && echo 1)|$(kl_tip "$RK")"
 expect_contains "(k10b) …naming the row's kind" "T1 is a build row" "$KL_OUT"
+kl_rec "$RK" 1 3 4 5 6
 ww_put "$RK" 2026-10-20T00:00:03Z proof_finding_event ref=record/wave-x/critic.md#4 severity=S3 reach=on to=deferred "title=an unstated one"
 KL_OUT="$(ww_poke "$RK" known-limits-part T3)"; KL_RC=$?
 expect_eq "(k11) a deferral with no stated sentence is refused, the branch unmoved" "1|$KL_T" "$([ "$KL_RC" -ne 0 ] && echo 1)|$(kl_tip "$RK")"
 expect_contains "(k11b) …naming the finding and the verb that states it" "finding-move record/wave-x/critic.md#4 defer" "$KL_OUT"
+# A deferral that a row born of it answers: the row born by `task-add --born`, then landed green past the reading's head.
+# fails-when: the born-landed finding reads deferred after the landing, or its sentence is still rendered under Known limits.
+kl_lib_at() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$@"; }
+RK9="$(kl_world)"; PK9="$(ll_plan "$RK9")"
+awk '{ print } /^working-branch: / && !d { print "fix-cap: 3"; d = 1 }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
+awk '{ print } /^\| T3 \| 7 \|/ { print "| T6 | 4 | build | the first limit. The stale entry is fixed. · born: review | — | 10 | REQ-1 | lib/x.sh | — |" }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
+printf '\n## T6 — the first limit\n\ncause: the first deferral is cheap to fix · removed by: the row\n' >> "$PK9"
+KL9_ADD="$(ww_poke "$RK9" task-add T6 --born record/wave-x/critic.md#1 --judged 'the first limit is cheap to fix')"; KL9_RC=$?
+printf 'fixed\n' > "$RK9/fix.txt"; git -C "$RK9" add fix.txt && git -C "$RK9" commit --quiet -m 'T6: the first limit fixed'
+KL9_C="$(kl_tip "$RK9")"; KL9_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+printf 'run/v1|ev=dispatch|row=T6|name=implementor|at=%s\nrun/v1|ev=verdict|row=T6|commit=%s|suite=a.test.sh|result=green|log=/fixture/T6.log|at=%s\nrun/v1|ev=published|row=T6|commit=%s|kind=land|by=-|why=-|at=%s\n' \
+  "$KL9_AT" "$KL9_C" "$KL9_AT" "$KL9_C" "$KL9_AT" >> "$(ll_log "$RK9")"
+ww_seal "$RK9"
+expect_eq "(k9-pre) precondition: task-add --born writes the born event naming the deferral (exit 0), and the row reads landed" \
+  "0|1|landed" "$KL9_RC|$(/usr/bin/grep -c '|ev=born|row=T6|.*|finding=record/wave-x/critic.md#1|' "$(ll_log "$RK9")")|$( ( bionic_need units.sh units_rows && units_rows "$PK9" ) | awk -F'\t' '$1 == "T6" { print $10 }')"
+[ "$KL9_RC" = 0 ] || printf '%s\n' "$KL9_ADD" | sed 's/^/    | /' | head -6
+ww_poke "$RK9" known-limits-part T3 >/dev/null; KL9_KRC=$?
+expect_eq "(k9) the born-landed finding reads fixed and Known limits omits its sentence" \
+  "record/wave-x/critic.md#1 fixed|record/wave-x/critic.md#3 defer|0|- a limit typed by hand|- $KL_S2" \
+  "$(kl_lib proof_findings_standing "$PK9" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$KL9_KRC|$(kl_part "$RK9" | /usr/bin/grep '^- ' | paste -sd'|' -)"
+# The mutant reads the move events alone, so a finding no move fixed stays deferred after its row landed.
+KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
+sed 's/^        \*"\$nl\$rec#\$n\$nl"\*) _PROOF_RATING="\$s \$r fixed" ;;$/        "") : ;;/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
+expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
+  "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
 
 section "§HEALTH: a landing writes nothing of its row, and the judge's owed set moves with it"
 # fails-when: a landing writes its row, or the judge misses a suite it greened.
