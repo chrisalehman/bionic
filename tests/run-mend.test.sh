@@ -40,6 +40,7 @@
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/log.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/reader.sh"
@@ -51,8 +52,8 @@ M="$SB/main"
 mkdir -p "$M/.bionic/docs/plans/e" "$M/.bionic/docs/record/w" "$SB/outside"
 git -C "$M" init -q && git -C "$M" commit -q --allow-empty -m seed
 git -C "$M" worktree add -q "$SB/tree" 2>/dev/null
-P="$M/.bionic/docs/plans/e/w.plan.md"
-L="$M/.bionic/docs/record/w/run.log"
+P="$M/.bionic/docs/plans/e/w.plan.md"; printf '# plan\n' > "$P"
+L="$(run_log "$P")"
 HOME_DIR="$M/.git/bionic-seal"
 base() {
   log_copy_drop "$P"; rm -f "$L.hand"
