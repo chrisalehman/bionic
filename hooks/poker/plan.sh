@@ -1706,6 +1706,7 @@ RR_MATRIX
     [ -z "${RR_CP:-}" ] || rr_fact ratio "$RR_CP"
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
+    bionic_need line.sh line_standing_open && line_standing_open "$(line_record "$PV_PLAN")" 2>/dev/null | awk -F'\t' 'NF { print "standing-red\t" $1 "\t" substr($2, 1, 8) }'
     [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
