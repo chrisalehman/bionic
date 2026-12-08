@@ -17,11 +17,21 @@ expect_nonempty "(fixture) the world repository was made" "$RE"
 PE="$(ll_plan "$RE")"
 expect_eq "(e1) line_record names the bound plan's landing record, the run's log" "$(ll_log "$RE")" "$(line_record "$PE")"
 CE="$(ll_carrier)"
-ll_ready "$RE" T1 "$CE" >/dev/null; RCE=$?
+TE="$RE/.worktrees/T1"
+line_ready_event "$PE" row=T1 name=wx-T1 "commit=$(git -C "$TE" rev-parse HEAD)" branch=wt/T1 "tree=$TE" debt=- "carrier=$CE" >/dev/null; RCE=$?
 expect_eq "(e2) a ready event is appended (rc 0)" "0" "$RCE"
 LE1="$(ll_ev "$RE" ready | log_untag)"
-expect_regex "(e2) …as one line in the interface's shape, at= ISO-UTC last" \
-  "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=[0-9a-f]{40}\\|branch=wt/T1\\|tree=${RE}/.worktrees/T1\\|suites=a.test.sh\\|debt=-\\|carrier=${CE}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$LE1"
+expect_regex "(e2) …as one line in the interface's shape, no suites, at= ISO-UTC last" \
+  "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=[0-9a-f]{40}\\|branch=wt/T1\\|tree=${TE}\\|debt=-\\|carrier=${CE}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$LE1"
+# The candidate names the suites its change adds or changes against its base: here T1 changes a.
+printf '# a second look\n' >> "$TE/tests/a.test.sh" && git -C "$TE" commit -qam "T1: a changed"
+LTE="$(landing_tree_take "$RE")"; HE="$(ll_head "$RE")"
+KE="$(line_build "$LTE" "$HE" "$(git -C "$TE" rev-parse HEAD)" wt/T1)"; landing_tree_free "$LTE"
+expect_nonempty "(e2c-pre) T1's candidate was built" "$KE"
+line_candidate_event "$PE" row=T1 "base=$HE" "commit=$KE" "tree=$LTE" >/dev/null; RCK=$?
+expect_regex "(e2c) a candidate event, its suites last before at=: the change's own" \
+  "^0 run/v1\\|ev=candidate\\|row=T1\\|base=${HE}\\|commit=${KE}\\|tree=${LTE}\\|suites=a.test.sh\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" \
+  "$RCK $(ll_ev "$RE" candidate | log_untag)"
 line_event "$PE" verdict row=T1 "commit=$(ll_head "$RE")" "suite=a|b" result=green log=- >/dev/null 2>&1; RCB=$?
 expect_ne "(e4) a value holding | is refused" "0" "$RCB"
 expect_eq "(e5) line_head prints the working branch's head" "$(ll_head "$RE")" "$(line_head "$PE")"
@@ -39,17 +49,28 @@ expect_eq "(e8) gate.sh alone: bionic_need and gate_ask, and no private loader" 
 
 section "§FOLD: line_state prints each open entry in record order, each based on the accepted head"
 # `<row> <name> <commit> <present> <base> <candidate> <outcome> <suites>`, tab-separated; an absent entry holds nothing.
+# A candidate's suites are its change's: each row here changes a.test.sh, and an entry with no candidate names none.
+ll_cand_suites() {  # <root> <row> <base> -> the candidate, its event written by the line's own writer
+  local t lt c
+  t="$1/.worktrees/$2"
+  lt="$(landing_tree_take "$1")" || return 1
+  c="$(line_build "$lt" "$3" "$(git -C "$t" rev-parse HEAD)" "wt/$2")" || { landing_tree_free "$lt"; return 1; }
+  landing_tree_free "$lt"
+  line_candidate_event "$(ll_plan "$1")" "row=$2" "base=$3" "commit=$c" "tree=$lt" >/dev/null || return 1
+  printf '%s' "$c"
+}
 RF="$(ll_world)"; PF="$(ll_plan "$RF")"; HF="$(ll_head "$RF")"
+for FT in T1 T2; do printf '# a second look\n' >> "$RF/.worktrees/$FT/tests/a.test.sh"; git -C "$RF/.worktrees/$FT" commit -qam "$FT: a changed"; done
 CF1="$(ll_carrier)"; CF2="$(ll_carrier)"
 ll_ready "$RF" T1 "$CF1" >/dev/null; ll_ready "$RF" T2 "$CF2" >/dev/null
 T1C="$(git -C "$RF/.worktrees/T1" rev-parse HEAD)"; T2C="$(git -C "$RF/.worktrees/T2" rev-parse HEAD)"
-expect_eq "(f1) two entries waiting, each based on the accepted head" \
-  "$(printf 'T1\twx-T1\t%s\tyes\t%s\t-\twaiting\ta.test.sh\nT2\twx-T2\t%s\tyes\t%s\t-\twaiting\ta.test.sh' "$T1C" "$HF" "$T2C" "$HF")" \
+expect_eq "(f1) two entries waiting, each based on the accepted head, naming no suite before a candidate" \
+  "$(printf 'T1\twx-T1\t%s\tyes\t%s\t-\twaiting\tnone\nT2\twx-T2\t%s\tyes\t%s\t-\twaiting\tnone' "$T1C" "$HF" "$T2C" "$HF")" \
   "$(line_state "$PF")"
-KF1="$(ll_cand "$RF" T1 "$HF")"
+KF1="$(ll_cand_suites "$RF" T1 "$HF")"
 expect_nonempty "(f2-pre) T1's candidate was built" "$KF1"
 expect_eq "(f2) T1 is proving on its candidate, and T2's base is still the accepted head, not that candidate" \
-  "$(printf 'T1\twx-T1\t%s\tyes\t%s\t%s\tproving\ta.test.sh\nT2\twx-T2\t%s\tyes\t%s\t-\twaiting\ta.test.sh' "$T1C" "$HF" "$KF1" "$T2C" "$HF")" \
+  "$(printf 'T1\twx-T1\t%s\tyes\t%s\t%s\tproving\ta.test.sh\nT2\twx-T2\t%s\tyes\t%s\t-\twaiting\tnone' "$T1C" "$HF" "$KF1" "$T2C" "$HF")" \
   "$(line_state "$PF")"
 ll_green "$RF" T1 "$KF1"
 expect_eq "(f3) a green verdict on every suite makes T1 green" "green" "$(line_state "$PF" | awk -F'\t' '$1 == "T1" { print $7 }')"
@@ -181,7 +202,7 @@ expect_eq "(s1) the working branch is the proved candidate, exactly" "$KS1" "$(l
 expect_eq "(s1) …and the checkout that holds it is there, clean" "$KS1:" \
   "$(git -C "$RS" rev-parse HEAD):$(git -C "$RS" status --porcelain)"
 expect_regex "(s1) the published event names that candidate" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=${KS1}\\|kind=queue\\|by=-\\|why=-\\|branch=wt/T1\\|head=[0-9a-f]{40}\\|at=" "$(ll_ev "$RS" published | log_untag)"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=${KS1}\\|kind=queue\\|by=-\\|why=-\\|branch=wt/T1\\|head=[0-9a-f]{40}\\|suites=none\\|at=" "$(ll_ev "$RS" published | log_untag)"
 expect_eq "(s1) …and T1 leaves the fold" "" "$(line_state "$PS")"
 ll_ready "$RS" T2 "$(ll_carrier)" >/dev/null
 echo "# a hand edit" >> "$RS/tests/a.test.sh"
@@ -205,7 +226,7 @@ ll_verb "$RCL" T1
 KCL="$(ll_field "$(ll_ev "$RCL" published)" commit)"
 expect_eq "(cl0) T1 lands (exit 0)" "0" "$LL_RC"
 expect_nonempty "(cl0) …and its landing was published" "$KCL"
-expect_eq "(cl1) the owed line, last, names the stop and nothing else" "landed T1 $KCL — owed: stop wx-T1" "$(printf '%s\n' "$LL_OUT" | tail -1)"
+expect_eq "(cl1) the owed line, last, names the stop and nothing else" "landed T1 $KCL on a.test.sh — owed: stop wx-T1" "$(printf '%s\n' "$LL_OUT" | tail -1)"
 expect_contains "(cl2) the roster row is closed: acked on the sweeper's ledger, reason landed" "|name=wx-T1|by=patrol|reason=landed" \
   "$(cat "$RCL/.bionic/tmp/sweeper-$WORLD_SID.state" 2>/dev/null)"
 expect_false "(cl3) the tree is gone" test -e "$RCL/.worktrees/T1"
@@ -223,12 +244,16 @@ section "§GATE: the line runs the suites the brief names, asks the gate before 
 GT_FIX='s|_gate_width "\$1"|bash "$LL_SIG/gate-fix.sh"|'
 printf '#!/bin/bash\na=5; [ -e "$LL_SIG/g.asked" ] || { a=2; : > "$LL_SIG/g.asked"; }\necho "ask $a" >> "$LL_SIG/g.log"; echo "$a"\n' > "$LL_SIG/gate-fix.sh"
 expect_contains "(g0-pre) the fixture gate is in _line_width_ask" 'bash "$LL_SIG/gate-fix.sh"' "$(declare -f _line_width_ask | sed "$GT_FIX")"
-RG="$(ll_world)"; ll_launch "$RG" T1 'n1 n2 n3 n4 n5 n6 n7'
+# T1 adds the seven; x stands on the branch before it.
+RG="$(ll_world)"
 for s in n1 n2 n3 n4 n5 n6 n7 x; do
+  GD="$RG/.worktrees/T1"; [ "$s" != x ] || GD="$RG"
   printf '#!/bin/bash\necho "start %s" >> "$LL_SIG/g.log"\ni=0; while [ %s = 1 ] && [ ! -e "$LL_SIG/g-%s.go" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done\necho "PASS: %s"; echo; echo "%s.test.sh: 1/1 passed, 0 failed  sections=1 setup=0"\n' \
-    "$s" "$([ "$s" = x ] && echo 0 || echo 1)" "$s" "$s" "$s" > "$RG/tests/$s.test.sh"
+    "$s" "$([ "$s" = x ] && echo 0 || echo 1)" "$s" "$s" "$s" > "$GD/tests/$s.test.sh"
 done
-git -C "$RG" add tests && git -C "$RG" commit -qm "eight suites"
+git -C "$RG" add tests && git -C "$RG" commit -qm "x, the floor"
+git -C "$RG/.worktrees/T1" add tests && git -C "$RG/.worktrees/T1" commit -qm "T1: seven suites"
+ll_launch "$RG" T1 'n1 n2 n3 n4 n5 n6 n7'
 printf 'floor: bash tests/x.test.sh\nbackground-pass: on\n' > "$RG/.bionic/config.yaml"; world_machine 64 65536 40 0.5
 LL_MUTANT="$GT_FIX" LL_MUTANT_FN=_line_width_ask ll_drive "$RG" T1 "$WORLD_ROOT/g.out"; G_BG=$!
 ll_wait_lines "$LL_SIG/g.log" 3 300 && touch "$LL_SIG/g-n1.go"
@@ -322,9 +347,9 @@ expect_eq "(x5) …no suite started and the row is returned for the order" "0 $H
 ll_order "$RO" 2026-10-20T00:01:00Z lifted "go on"; ll_verb "$RO" T1
 expect_eq "(x6) once lifted, the same ready runs the suite and lands (exit 0, a green verdict)" "0 green" "$LL_RC $(ll_field "$(ll_ev "$RO" verdict)" result)"
 dd_world() {  # <T1's a> -> a world whose head fails one line of a, T1 on that head
-  local r; r="$(ll_rworld)"
+  local r; r="$(ll_world)"
   ( cd "$r" && world_suite a red >/dev/null ) && git -C "$r" commit -qam "a fails one line"
-  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$1" && printf '%s' "$r"
+  git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$1" && ll_launch "$r" T1 a.test.sh && printf '%s' "$r"
 }
 RD="$(dd_world 'echo "PASS: a ran"; if then')"; HD="$(ll_head "$RD")"; ll_verb "$RD" T1
 expect_eq "(dd1) a dies on a head failing one line of it: no verdict twice, stalled, never standing, nothing lands" \
@@ -332,6 +357,77 @@ expect_eq "(dd1) a dies on a head failing one line of it: no verdict twice, stal
 RD="$(dd_world 'echo "FAIL: a planted red"; echo "a.test.sh: 0/1 passed, 1 failed"; exit 1')"; ll_verb "$RD" T1
 expect_eq "(dd2) a finishes with the head's one failing line: standing, it lands" "0 1" \
   "$LL_RC $(ll_ev "$RD" standing | grep -c 'suite=a.test.sh')"
+
+section "§CHANGED: a landing runs the suites its change adds or changes, read off its candidate (AC-3.1, AC-3.2)"
+# fails-when: the check runs a list written before the change (the launch row's, or ready's), or a landing that ran
+# no suite says nothing of it.
+ch_row() {  # <world> [<roster field>] -> T1's launch line, naming the suites a list written before the change would
+  printf '%s|row=T1%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$1")")" \
+    "${2:+|$2}" >> "$1/.bionic/tmp/roster-$WORLD_SID.state"
+}
+ch_world() {  # -> a world whose T1 launch line names b.test.sh, and whose T1 commit changes a and adds c
+  local r t
+  r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
+  ch_row "$r" lands_on=b.test.sh
+  printf '# a second look\n' >> "$t/tests/a.test.sh"
+  ( cd "$t" && world_suite c green >/dev/null ) && git -C "$t" add tests && git -C "$t" commit -qm "T1: a changed, c added" \
+    && printf '%s' "$r"
+}
+ns_world() {  # -> a world whose T1 commit changes lib/x.sh alone
+  local r t
+  r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
+  ch_row "$r"
+  mkdir -p "$t/lib" && printf 'x=1\n' > "$t/lib/x.sh" && git -C "$t" add lib && git -C "$t" commit -qm "T1: lib/x.sh" \
+    && printf '%s' "$r"
+}
+ch_verdicts() { ll_ev "$1" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | LC_ALL=C sort | paste -sd' ' -; }
+ch_landed() { printf '%s\n' "$1" | grep '^landed ' | tail -1; }
+RCH="$(ch_world)"
+expect_nonempty "(fixture) the changed world was made" "$RCH"
+ll_verb "$RCH" T1; KCH="$(ll_last_cand "$RCH" T1)"
+expect_eq "(ch1) the candidate's suites are a.test.sh,c.test.sh: verdicts for both, none for b.test.sh" \
+  "0|a.test.sh,c.test.sh|a.test.sh:green c.test.sh:green" \
+  "$LL_RC|$(ll_field "$(ll_ev "$RCH" candidate | tail -1)" suites)|$(ch_verdicts "$RCH")"
+expect_eq "(ch2) …published with that list, and the landed line names both" \
+  "a.test.sh,c.test.sh|landed T1 $KCH on a.test.sh, c.test.sh — owed: stop wx-T1" \
+  "$(ll_field "$(ll_ev "$RCH" published)" suites)|$(ch_landed "$LL_OUT")"
+anchor fn payload/scripts/lib/line.sh '"$sui" "$debt"' _line_check_carry '"b.test.sh" "$debt"'
+RCHM="$(ch_world)"
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_check_carry ll_drive "$RCHM" T1 "$WORLD_ROOT/ch1m.out"; CH_BG=$!
+ll_wait_file "$WORLD_ROOT/ch1m.out.rc" 1200 || ll_kill_bg "$CH_BG" "$RCHM"
+expect_eq "(ch1m) MUTANT the check runs the launch line's list: it runs b.test.sh alone, so (ch1) can fail" \
+  "b.test.sh:green" "$(ch_verdicts "$RCHM")"
+RNS="$(ns_world)"
+expect_nonempty "(fixture) the lib-only world was made" "$RNS"
+ll_verb "$RNS" T1; KNS="$(ll_field "$(ll_ev "$RNS" published)" commit)"
+expect_nonempty "(ns1-pre) T1 was published" "$KNS"
+expect_eq "(ns1) landed on the quick checks alone: published suites=none and the landed line says no suite ran" \
+  "0|none|none||landed T1 $KNS on the quick checks alone: its change adds or changes no suite — owed: stop wx-T1" \
+  "$LL_RC|$(ll_field "$(ll_ev "$RNS" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RNS" published)" suites)|$(ch_verdicts "$RNS")|$(ch_landed "$LL_OUT")"
+anchor fn payload/scripts/lib/line.sh 'on the quick checks alone: its change adds or changes no suite' _line_owed ''
+RNSM="$(ns_world)"
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_owed ll_drive "$RNSM" T1 "$WORLD_ROOT/ns1m.out"; NS_BG=$!
+ll_wait_file "$WORLD_ROOT/ns1m.out.rc" 1200 || ll_kill_bg "$NS_BG" "$RNSM"
+KNSM="$(ll_field "$(ll_ev "$RNSM" published)" commit)"
+expect_nonempty "(ns1m-pre) the mutant still lands T1" "$KNSM"
+expect_eq "(ns1m) MUTANT the landed line without the no-suite words: it says nothing of the suites, so (ns1) can fail" \
+  "landed T1 $KNSM  — owed: stop wx-T1" "$(ch_landed "$(cat "$WORLD_ROOT/ns1m.out" 2>/dev/null)")"
+RNS2="$(ns_world)"; TNS2="$RNS2/.worktrees/T1"
+mkdir -p "$TNS2/tests/lib" && printf '# the wave-40 run said so\n' > "$TNS2/tests/lib/cited.sh" \
+  && git -C "$TNS2" add tests && git -C "$TNS2" commit -qm "T1: a helper whose comment cites the run"
+HNS2="$(ll_head "$RNS2")"; ll_verb "$RNS2" T1
+expect_eq "(ns2) a lint hit in the same row still returns it: why=lint, no suite run, nothing published" \
+  "lint|none||0|$HNS2" \
+  "$(ll_field "$(ll_ev "$RNS2" returned)" why)|$(ll_field "$(ll_ev "$RNS2" candidate | tail -1)" suites)|$(ch_verdicts "$RNS2")|$(ll_ev "$RNS2" published | grep -c . || :)|$(ll_head "$RNS2")"
+RCS="$(ll_world)"; TCS="$RCS/.worktrees/T1"; HCS="$(git -C "$TCS" rev-parse HEAD)"
+mkdir -p "$TCS/tests/lib" "$TCS/tests/deep"
+printf '# a second look\n' >> "$TCS/tests/a.test.sh"; printf 'x\n' > "$TCS/tests/lib/h.sh"; printf 'x\n' > "$TCS/tests/deep/d.test.sh"
+git -C "$TCS" rm -q tests/b.test.sh && git -C "$TCS" add tests && git -C "$TCS" commit -qm "T1: a changed, b deleted, a helper and a nested file"
+CS1="$(line_change_suites "$RCS" "$HCS" "$(git -C "$TCS" rev-parse HEAD)")"; CS1R=$?
+expect_eq "(cs1) a deleted suite, a helper and a file below tests/ are no suite of the change; a changed one is" "a.test.sh 0" "$CS1 $CS1R"
+CS2="$(line_change_suites "$RCS" "$(ll_head "$RCS")" "$HCS")"; CS2R=$?
+expect_eq "(cs2) a change of no suite prints none" "none 0" "$CS2 $CS2R"
+expect_eq "(cs3) a commit git cannot read: exit 1, nothing printed" "|1" "$(line_change_suites "$RCS" "$HCS" 0000000000000000000000000000000000000000; printf '|%s' $?)"
 
 section "§CHECK: a row's check proves and publishes that row alone, and any failure returns that row alone (AC-24.3)"
 # fails-when: `check` is no verb (ck1); the check carries every open entry (ck2); a refusal returns every open entry
@@ -648,9 +744,11 @@ $(ll_lines "$LL_SIG/s-T1.runs") $(git -C "$RW" rev-parse "$(ll_head "$RW")^1" 2>
 section "§WITHIN: --within bounds no landing: the call queues the row and the line carries it past the time"
 # The gate keeps each suite's duration under its project: the 600 s is planted in the fixture repository the landing
 # runs in, ten times the --within the call is given.
-RN="$(ll_world)"; ll_launch "$RN" T1 c
+RN="$(ll_world)"
 ( cd "$RN" && world_cost c.test.sh 600 )
-( cd "$RN" && world_suite c green >/dev/null ) && git -C "$RN" add tests/c.test.sh && git -C "$RN" commit -qm "suite c"
+( cd "$RN/.worktrees/T1" && world_suite c green >/dev/null ) && git -C "$RN/.worktrees/T1" add tests/c.test.sh \
+  && git -C "$RN/.worktrees/T1" commit -qm "T1: suite c"
+ll_launch "$RN" T1 c
 ll_verb "$RN" T1 --within 60
 expect_eq "(n1) a suite promising 600 s and a call given 60 s: the call says QUEUED and exits 0" "0|QUEUED T1" \
   "$LL_READY_RC|$(printf '%s\n' "$LL_READY" | head -1 | cut -d' ' -f1-2)"
