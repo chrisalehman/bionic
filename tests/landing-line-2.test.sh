@@ -333,6 +333,60 @@ RD="$(dd_world 'echo "FAIL: a planted red"; echo "a.test.sh: 0/1 passed, 1 faile
 expect_eq "(dd2) a finishes with the head's one failing line: standing, it lands" "0 1" \
   "$LL_RC $(ll_ev "$RD" standing | grep -c 'suite=a.test.sh')"
 
+section "§SAME-RED: a red stands only when it fails at least one line and every one fails at the head too (AC-2.1)"
+# fails-when: a red with no FAIL line on either side reads the same red as the head's and lands standing (sr1, sr1m); a
+# red whose failing lines are a part of the head's is called the row's (sr2); lines are not counted one for one (sr3).
+sr_world() {  # <head's a> <T1's a> -> a world whose head runs the first body as a, T1 on that head running the second
+  local r; r="$(ll_rworld)" || return 1
+  printf '#!/bin/bash\n%s\n' "$1" > "$r/tests/a.test.sh" && git -C "$r" commit -qam "a as planted at the head" \
+    && git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$2" && printf '%s' "$r"
+}
+sr_seen() {  # <root> -> `<rc> <T1's verdicts> <standing lines> <published lines> <head>`
+  printf '%s %s %s %s %s' "$LL_RC" "$(ll_results "$1" T1 "$(ll_last_cand "$1" T1)")" "$(ll_ev "$1" standing | grep -c .)" \
+    "$(ll_ev "$1" published | grep -c .)" "$(ll_head "$1")"
+}
+SR_HEAD='echo "a died at the head"; echo "a.test.sh: 0/0 passed, 0 failed"; exit 1'
+SR_ROW='echo "a died on the row"; echo "a.test.sh: 0/0 passed, 0 failed"; exit 1'
+RS="$(sr_world "$SR_HEAD" "$SR_ROW")"; HS="$(ll_head "$RS")"; ll_verb "$RS" T1
+expect_eq "(sr1) no FAIL line on either side: the row comes back, no ev=standing, nothing published" "1 red red 0 0 $HS red" \
+  "$(sr_seen "$RS") $(ll_field "$(ll_ev "$RS" returned)" why)"
+RS="$(sr_world "$SR_HEAD" "$SR_ROW")"
+anchor fn payload/scripts/lib/line.sh 'END { exit !(n > 0 && x == 0) }' _line_same_red 'END { exit !(x == 0) }'
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_same_red ll_drive "$RS" T1 "$WORLD_ROOT/sr1m.out"; wait "$!"
+LL_RC="$(cat "$WORLD_ROOT/sr1m.out.rc" 2>/dev/null)"
+expect_eq "(sr1m) MUTANT _line_same_red without its non-empty test: two empty sets read the same, so the row lands standing (sr1 can fail)" \
+  "0 red 1 1 $(ll_last_cand "$RS" T1)" "$(sr_seen "$RS")"
+RS="$(sr_world 'echo "FAIL: one"; echo "FAIL: two"; echo "a.test.sh: 0/2 passed, 2 failed"; exit 1' \
+  'echo "FAIL: two"; echo "a.test.sh: 1/2 passed, 1 failed"; exit 1')"; ll_verb "$RS" T1
+expect_eq "(sr2) a red whose one failing line is one of the head's two: standing, it lands" "0 red 1 1 $(ll_last_cand "$RS" T1)" "$(sr_seen "$RS")"
+printf 'FAIL: x\n' > "$WORLD_ROOT/sr-one.log"; printf '  FAIL: x\nFAIL: x  \n' > "$WORLD_ROOT/sr-two.log"
+sr_same() { if _line_same_red "$1" "$2" > "$WORLD_ROOT/sr.out"; then printf 'same'; else printf 'new'; fi; printf '[%s]' "$(cat "$WORLD_ROOT/sr.out")"; }
+expect_eq "(sr3) counted one for one: a line failed twice against once is new, once against twice the same, each printing nothing" \
+  "new[] same[]" "$(sr_same "$WORLD_ROOT/sr-two.log" "$WORLD_ROOT/sr-one.log") $(sr_same "$WORLD_ROOT/sr-one.log" "$WORLD_ROOT/sr-two.log")"
+
+section "§END: a run has ended only on its own suite's end line, or the runner's row for it and the runner's Gating line (AC-2.2)"
+# fails-when: another suite's end line ends the run, so a row that dies after printing it is judged (en1, en1m); the
+# runner's row and Gating line do not end a run through tests/run.sh, or end it for a suite the row does not name (en2).
+RE="$(dd_world 'echo "b.test.sh: 3/3 passed, 0 failed"; exit 1')"; HE="$(ll_head "$RE")"; ll_verb "$RE" T1
+expect_eq "(en1) another suite's end line is no end: the verdict is none, the row stalls on its second run, never green or red" \
+  "70 none none 1 0 $HE" "$LL_RC $(ll_results "$RE" T1 "$(ll_last_cand "$RE" T1)") $(ll_ev "$RE" stalled | grep -c .) $(ll_ev "$RE" standing | grep -c .) $(ll_head "$RE")"
+RE="$(dd_world 'echo "b.test.sh: 3/3 passed, 0 failed"; exit 1')"; HE="$(ll_head "$RE")"
+anchor fn payload/scripts/lib/line.sh 'index($0, s ": ") == 1 && substr($0, length(s) + 3)' _line_ended '$0 ~ /^[^ ]+: / && substr($0, index($0, ": ") + 2)'
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_ended ll_drive "$RE" T1 "$WORLD_ROOT/en1m.out"; wait "$!"
+expect_eq "(en1m) MUTANT the end line not anchored to the suite's own name: the row is judged red twice and returned (en1 can fail)" \
+  "1 red red $HE" "$(cat "$WORLD_ROOT/en1m.out.rc" 2>/dev/null) $(ll_results "$RE" T1 "$(ll_last_cand "$RE" T1)") $(ll_head "$RE")"
+en_door() {  # <suite on the runner's row> <its mark> <gating line> -> a log as tests/run.sh --only writes one
+  printf 'Gating suites:\n  %-36s %s\n──────────────\n%s\nenv: os=darwin\n' "$1" "$2" "$3" > "$WORLD_ROOT/en-door.log"
+  printf '%s' "$WORLD_ROOT/en-door.log"
+}
+expect_eq "(en2) through the runner: its row for a.test.sh and its Gating line end a's run, green on rc 0 and red on rc 1" "green red" \
+  "$(_line_verdict 0 "$(en_door a.test.sh '✓ PASS' 'Gating: 1 passed, 0 failed')" a.test.sh) $(_line_verdict 1 "$(en_door a.test.sh '✗ FAIL' 'Gating: 0 passed, 1 failed')" a.test.sh)"
+expect_eq "(en2) …the same log with b.test.sh on the row, or a's row with no Gating line after it, is no end of a's run" "none none" \
+  "$(_line_verdict 0 "$(en_door b.test.sh '✓ PASS' 'Gating: 1 passed, 0 failed')" a.test.sh) $(_line_verdict 0 "$(en_door a.test.sh '✓ PASS' 'All gating suites green')" a.test.sh)"
+printf 'a.test.sh: 2/3 passed, 1 failed  sections=1 setup=0\n' > "$WORLD_ROOT/en-own.log"
+expect_eq "(en2) …a suite's own end line ends it; the same line read for b.test.sh does not" "red none" \
+  "$(_line_verdict 1 "$WORLD_ROOT/en-own.log" a.test.sh) $(_line_verdict 1 "$WORLD_ROOT/en-own.log" b.test.sh)"
+
 section "§CHECK: a row's check proves and publishes that row alone, and any failure returns that row alone (AC-24.3)"
 # fails-when: `check` is no verb (ck1); the check carries every open entry (ck2); a refusal returns every open entry
 # (ck3); the check takes no lock, so a second runs beside a live one (ck4); a check's verdict carries no tree= (ck5).
