@@ -11,13 +11,7 @@
 #     exit 4  NONE  — no answer, no result, or a body carrying none of the section markers
 #     stderr  exactly one line: `live-agents: <fresh|stale|none> age=<seconds|none>`
 #
-#   live_stops <transcript.jsonl>
-#     stdout  `<target> <ts>` per main-thread TaskStop whose result is not an error, in transcript order; the
-#             target is the first present of .input.task_id, .input.name, .input.shell_id (a roster name, an
-#             agent id, or a background shell id), tabs and newlines in it written as `_`, the ts normalised
-#             exactly as the panel's
-#     exit 0  always; nothing for an unreadable transcript
-#   The stop is read from the session's own record of it, never from a ListAgents answer, which lags it.
+#   live_stops <transcript.jsonl>  stdout `<target> <ts>` per TaskStop that did not fail; exit 0.
 #
 # An answer is a tool_result whose tool_use_id joins an assistant ListAgents tool_use, so a tool
 # that echoes the words cannot impersonate the harness. An unrecognised body is NONE, never an
@@ -57,8 +51,7 @@ _la_norm_ts() {
 
 # Pass 1, with no bodies; `fromjson?` drops a torn last line. U <id>: a ListAgents call; R <id> <ts>:
 # a tool_result; P <ts>: a prompt, a user entry whose content is a string, or an array with a
-# `text` block and no `tool_result` block; S <id> <target> <ts>: a TaskStop call; X <id>: a tool_result
-# that is an error, beside its R line.
+# `text` block and no `tool_result` block; S <id> <target> <ts>: a TaskStop; X <id>: an error result.
 _la_scan() {  # <transcript>
   jq -Rr '
     (fromjson? // empty) as $e
@@ -152,8 +145,7 @@ _LA_CACHE_OUT=""
 _LA_CACHE_ERR=""
 _LA_CACHE_RC=0
 _LA_CACHE_ANS_TS=""
-# The stops of the same parse, filled by _la_read beside the panel and keyed alike, so a tick that read the
-# panel scanned once.
+# The stops of the panel's parse, keyed alike.
 _LA_STOPS_KEY=""
 _LA_STOPS_OUT=""
 
