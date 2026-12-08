@@ -108,7 +108,7 @@ _PRESENT_WRITE_AWK='
   END { rf_ids(ids); for (i = 1; i <= XN; i++) rf(XS[i]); rf_hot(); n = split(ENVIRON["PRESENT_CODE"], F, "\n")
     printf "present/v3|%s|%d\n%s\n%s\n%s\n%s\n|%s\n", off, n, ENVIRON["PRESENT_EDGE"], ENVIRON["PRESENT_CODE"], RF_HS, RF_HG, RF_HK > w
     rf_print(w); pa(w); close(w); printf "%d\n%s\n%s\n|%s\n", n, RF_HS, RF_HG, RF_HK }'
-PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; PRESENT_LOG=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
+PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
 _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_AWK=""; _PRESENT_SRC="${BASH_SOURCE[0]}"; [[ $_PRESENT_SRC == /* ]] || _PRESENT_SRC="$PWD/$_PRESENT_SRC"
 _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 
@@ -116,12 +116,12 @@ _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""
 # PRESENT_FILE its file and PRESENT_WHOLE 1 when it read the log whole; 2 no run's log or a failed fold.
 present_at() {
   local log
-  PRESENT_KEY="" PRESENT_LOG=""; [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2
+  PRESENT_KEY=""; [ -f "${1:-}" ] && log="$(reader_log "$1")" || return 2
   present_log "$log"
 }
 present_log() {
   local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" c=0 n k="" l ld=""
-  PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; PRESENT_LOG="$log"
+  PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""
   log_mend "$log"; src="$LOG_READ"
   ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
   st="${PRESENT_STATE:-$st}"
@@ -177,16 +177,13 @@ _present_fold() {
   _PRESENT_IX="${f#*$'\n'}" _PRESENT_HEAD="present/v3|$3|${f%%$'\n'*}" _PRESENT_EDGE="$4" _PRESENT_SK=$((${f%%$'\n'*} + 5)) _PRESENT_FK=""
 }
 
-# present_read [awk options] <program> -> it over the answers loaded last, else the log's fold; 2 unread
+# present_read [awk options] <program> -> it over the answers loaded last; 2 when none are loaded
 present_read() {
   local IFS=$' \t\n' p
+  [ -n "$PRESENT_KEY" ] || return 2
   p="$_LINE_FIELDS_AWK"'!_ps { if (++_pi <= _pk || $1 == "run/v1") { NR = 0; next } _ps = 1 } _pb != "" { _pn += length($0) + 1 }
     END { if (_pb != "") printf "bytes present_read %d\n", _pn >> _pb }'"${!#}"
-  if [ -z "$PRESENT_KEY" ]; then
-    [ -f "$PRESENT_LOG" ] || return 2
-    { printf '\035\n'; LOG_WHOLE=1 reader_lines "$PRESENT_LOG" reader_events; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK" |
-      awk -F'|' -v _pk=0 -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p"
-  elif [ -n "$PRESENT_FILE" ]; then awk -F'|' -v _pk="$_PRESENT_SK" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "$PRESENT_FILE"
+  if [ -n "$PRESENT_FILE" ]; then awk -F'|' -v _pk="$_PRESENT_SK" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "$PRESENT_FILE"
   else printf '%s' "$_PRESENT_TEXT" | awk -F'|' -v _pk="$_PRESENT_SK" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p"; fi
 }
 
