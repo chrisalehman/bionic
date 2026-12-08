@@ -248,7 +248,7 @@ poker_marked_runs() {  # <runs, marked> -> one run per line
 #   Progress artifact   the Files entry ending .progress.md, else <record dir>/<row>.progress.md, with Cadence; both
 #                       only for a size of 15 or more
 #   Files               the row's Files cell, verbatim, then each path its Suites pin, marked `(pinned by <suite>)`
-#   Suites, Lands-on    `poker_row_suites`'s answer; `none` only for a row writing no code
+#   Suites              `poker_row_suites`'s answer; `none` only for a row writing no code
 #   Row                 the row's id
 # A re-render keeps everything from `## Judgment` on, the orchestrator's; the verb writes there only the two marked
 # slots of a first render.
@@ -310,44 +310,17 @@ poker_brief_suites() {
     print out }'
 }
 
-# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES, PRS_LANDS, PRS_SLOT, PRS_NAMES and PRS_BAR.
-# The one reader of a row's suites, for the brief and for a findings row's birth line. Suites: the task section's
-# `suites:` lines, else the Files cell's *.test.sh entries; a code row naming none gets the slot. Lands-on: the
-# section's `lands-on:` line, else the suites. A command the gate promises over LINE_SUITE_BAR leaves Lands-on, stays
-# in Suites and is named in PRS_BAR, unless the set would be empty. PRS_LANDS is what the brief prints; PRS_NAMES the
-# suites that land, empty when none does.
+# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES and PRS_SLOT.
+# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries, and nothing a section says; a
+# code row naming none gets the slot, for the orchestrator to fill.
 poker_row_suites() {
-  local plan="$1" id="$2" files="$3" repo="$4" kept="" e p
-  PRS_SUITES="$(plan_read_section "$plan" "$id" suites)"
-  PRS_LANDS="$(plan_read_section "$plan" "$id" lands-on)"
-  PRS_SLOT=""; PRS_NAMES=""; PRS_BAR=""
-  poker_brief_none "$PRS_SUITES" && PRS_SUITES="$(poker_brief_suites "$files")"
+  local files="$3"
+  PRS_SUITES="$(poker_brief_suites "$files")"
+  PRS_SLOT=""
   if units_writes_head "$files"; then
     [ -n "$PRS_SUITES" ] || PRS_SLOT="<ORCHESTRATOR: the row names no suite; write the suites that pin its Files>"
-    case "$PRS_LANDS" in none|none[[:space:]]*) PRS_LANDS="" ;; esac
-  fi
-  if poker_brief_none "$PRS_LANDS"; then
-    PRS_LANDS="$PRS_SUITES"
-    [ -n "$PRS_LANDS" ] || PRS_LANDS="$PRS_SLOT"
-    [ -n "$PRS_LANDS" ] || PRS_LANDS="none the row's Files name no suite"
   fi
   [ -n "$PRS_SUITES" ] || PRS_SUITES="${PRS_SLOT:-none}"
-
-  if bionic_need line.sh _line_bar_seconds && _gate_store >/dev/null 2>&1; then
-    while IFS= read -r e; do
-      e="${e#"${e%%[![:space:]]*}"}"; [ -n "$e" ] || continue
-      p=0; ! bionic_lands_cmd "$e" >/dev/null || p="$(_line_bar_seconds "$(_line_gate_key "$e")" "$repo")"
-      case "$p" in ''|*[!0-9]*) p=0 ;; esac
-      if [ "$p" -gt "$LINE_SUITE_BAR" ]; then
-        PRS_BAR="${PRS_BAR:+$PRS_BAR }$e promises ${p}s, over the landing bar of ${LINE_SUITE_BAR}s, so it is left out of Lands-on and stays in Suites to run in your tree."
-      else kept="${kept:+$kept, }$e"; fi
-    done <<PRS_EOF
-$(printf '%s\n' "$PRS_LANDS" | tr ',' '\n')
-PRS_EOF
-    if [ -z "$kept" ]; then PRS_BAR=""; else PRS_LANDS="$kept"; fi
-  fi
-  case "$PRS_LANDS" in none|none[[:space:]]*|"$PRS_SLOT") ;; *) PRS_NAMES="$PRS_LANDS" ;; esac
-  [ -n "$PRS_LANDS" ] || PRS_NAMES=""
 }
 
 # poker_brief_record_entry <Files cell> <artifact|progress|named> <row id> -> an entry under record/ for the row, or
@@ -546,36 +519,6 @@ pv_header_cells() {
     }' "$1" 2>/dev/null
 }
 
-  # poker_lands_changed <set> <ops: +e, -e, =old=new[,new]> -> the set, or 1 and why; = and , split outside backticks.
-  _pl_split() { printf '%s\n' "$2" | awk -v s="$1" '{ q = 0; t = ""; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
-    if (c == "`") q = !q; if (c == s && !q) { print t; t = "" } else t = t c } print t }'; }
-  poker_lands_changed() {
-    local set="$1" op o n e x y out
-    while IFS= read -r op; do
-      o=""; n="${op#?}"; e=""
-      case "$op" in
-        '') continue ;;
-        -*) o="$n"; n="" ;;
-        =*) [ "$(_pl_split = "$n" | wc -l)" -eq 2 ] || { printf '%s is not <old>=<new>' "$n"; return 1; }
-            o="$(_pl_split = "$n" | head -1)"; n="$(_pl_split = "$n" | tail -1)" ;;
-      esac
-      while IFS= read -r x; do
-        y="$(brief_field "$(brief_contract "Lands-on: $x")" lands_on)"
-        case "$y" in ''|none|*,*) printf '%s is no suite or backticked command' "$x"; return 1 ;; esac
-        [ "$x" = "$o" ] && o="$y" || e="$e $y"
-      done <<< "$( [ -z "$o" ] || printf '%s\n' "$o"; [ -z "$n" ] || _pl_split , "$n")"
-      case ",$set," in *",$o,"*) ;; *) [ -z "$o" ] || { printf 'the row does not land on %s' "$o"; return 1; } ;; esac
-      [ -n "$o" ] || set="${set:+$set,}${e# }"
-      out=","
-      for x in $(printf '%s' "$set" | tr ',' ' '); do
-        [ "$x" != "$o" ] || x="$e"
-        for y in $x; do case "$out" in *",$y,"*) ;; *) out="$out$y," ;; esac; done
-      done
-      out="${out#,}"; set="${out%,}"
-    done <<< "$2"
-    printf '%s' "$set"
-  }
-
   # amend: a writer's Files:, Suites: and Re-executes: are its roster row's, captured at dispatch. `amend` appends a
   # successor row copied from the name's latest (`row_copy_args`), each addition merged in as a union, old members
   # first; its identity is the agent's latest identified self (`identity_args`), since the budget wall keys on the
@@ -690,17 +633,6 @@ pv_header_cells() {
       done
       AM_DECL="$(poker_union ' ' "$(printf '%s' "$AM_NARROW" | tr ' ' '\n' | sed 's#.*/##' | tr '\n' ' ')")"
     fi
-    # The landing's lands_on= moves apart from the suites; unset or empty, ready lands on the suites.
-    AM_OLD_LO=""; AM_NEW_LO=""
-    if [ -n "${AMEND_LANDS:-}" ]; then
-      AM_OLD_LO="$(line_field "$AM_ROW" lands_on)"
-      [ -n "$AM_OLD_LO" ] || [ "$AM_OLD_SA" = none ] || AM_OLD_LO="$(echo $AM_OLD_SA | tr ' ' ',')"
-      AM_E="$AM_OLD_LO"; case "$AM_E" in none|none\ *) AM_E="" ;; esac
-      AM_NEW_LO="$(poker_lands_changed "$AM_E" "$AMEND_LANDS")" && [ -n "$AM_NEW_LO" ] || {
-        die "REFUSED — $AMEND_NAME: ${AM_NEW_LO:-it would land on nothing}. Nothing was written."
-        exit 1
-      }
-    fi
     case " $AM_DECL " in
       *" none "*) [ "$AM_DECL" = none ] \
                     || AM_DECL="$(printf '%s' "$AM_DECL" | tr ' ' '\n' | awk '$0 != "none" && $0 != ""' | tr '\n' ' ')"
@@ -727,7 +659,7 @@ $(poker_marked_runs "$(brief_field "$AM_ADD" re_executes)")
 EOF
 
     if [ "$AM_NEW_FILES" = "$AM_OLD_FILES" ] && [ "$AM_SA" = "$AM_OLD_SA" ] \
-       && [ "$AM_NEW_RUNS" = "$AM_OLD_RUNS" ] && [ "$AM_NEW_LO" = "$AM_OLD_LO" ]; then
+       && [ "$AM_NEW_RUNS" = "$AM_OLD_RUNS" ]; then
       die "REFUSED — this amend changes nothing: every addition is already on $AMEND_NAME's row, or is not a path, suite or run a brief's contract records. Nothing was written."
       exit 1
     fi
@@ -742,25 +674,19 @@ EOF
       [ -n "$AM_SRC" ] && AM_ARGS+=("suites_source=$AM_SRC")
     fi
     { [ -n "$AM_NEW_RUNS" ] || row_has_key "$AM_ROW" re_executes; } && AM_ARGS+=("re_executes=$AM_NEW_RUNS")
-    [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || AM_ARGS+=("lands_on=$AM_NEW_LO")
     AM_ARGS+=("amended=$(iso_now) ${AMEND_BY:+widened-by: $AMEND_BY }$(clean "$AMEND_REASON")")
     AM_NEW_ROW="$(roster_row "${AM_ARGS[@]}")" || AM_NEW_ROW=""
     if [ -z "$AM_NEW_ROW" ]; then
       die "REFUSED — could not build the amended row for $AMEND_NAME."
       exit 2
     fi
-    # The roster row is the walls' contract, the hand event the act, a landing change's first. A ruling's grant
-    # (AMEND_RULED) has its ruling's event.
-    AM_E=""; [ "$AM_NEW_LO" = "$AM_OLD_LO" ] || AM_E="lands=$AM_OLD_LO>$AM_NEW_LO"
-    if [ -n "$AM_E" ] && ! poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" "row=$(line_field "$AM_ROW" row)" "$AM_E" 2>/dev/null; then
-      die "REFUSED — no open run is bound here to log the landing change; bind <plan> first. Nothing was written."
-      exit 1
-    fi
+    # The roster row is the walls' contract, the hand event the act. A ruling's grant (AMEND_RULED) has its ruling's
+    # event.
     printf '%s\n' "$AM_NEW_ROW" >> "$ROSTER_FILE" 2>/dev/null || {
-      die "REFUSED — could not write to $ROSTER_FILE${AM_E:+, after its hand line}."
+      die "REFUSED — could not write to $ROSTER_FILE."
       exit 2
     }
-    [ -n "${AMEND_RULED:-}$AM_E" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
+    [ -n "${AMEND_RULED:-}" ] || poker_hand amend "$AMEND_REASON" "name=$AMEND_NAME" 2>/dev/null || :
     # The success line asks `roster_row_for_id`, the budget wall's own pick, whether the row just written is the one
     # the wall reads for this id. No id yet: no wall keys on the agent before it is identified, and the recorder's
     # `identified` row inherits this successor, so the line says when, not now; an agent already running unplaced is
@@ -1174,17 +1100,6 @@ EOF
       poker_owed_close "$REPO_REAL" "$(finding_owed_key "$TA_BID")" "task-add $TA_ID"
       say "task-add — $TA_ID answers $(clean "$TA_BID")"
     done
-    # A row landing on no suite writes no verdict, so `proof_fixed` counts its findings fixed only once a green
-    # regression stands past its landing: said at birth, where a suite can still be named. Lands-on is
-    # `poker_row_suites`'s answer.
-    if [ -n "$TA_BORN_IDS" ]; then
-      poker_row_suites "$TA_PLAN" "$TA_ID" "$TA_FILES" "$REPO_REAL"
-      if [ -n "$PRS_NAMES" ]; then
-        say "task-add — $TA_ID lands on ${PRS_NAMES}.${PRS_BAR:+ $PRS_BAR}"
-      else
-        say "task-add — $TA_ID lands none — counts on the next green regression: no landing verdict will name it, so its findings are fixed once a green regression stands at a head past its landing (D9)."
-      fi
-    fi
     # The last line names the task-list entry the turn owes, by the row's title, appended at the end. Under start,
     # start says it last.
     [ -n "${ST_ID:-}" ] || say "task-add — owed: create the task-list entry $TA_STEP/$TA_ID: $(clean_whole "$(plan_task_title "$TA_CELL_TASK")") at the end of the list."
@@ -1262,15 +1177,15 @@ EOF
       exit 1
     fi
 
-    # The task's section: its suites: and lands-on: lines are the row's, every other line the judgment. A contract
-    # label typed there would give the agent a second answer.
+    # The task's section is the judgment, every line of it. A contract label typed there would give the agent a
+    # second answer.
     BRF_SEC="$(plan_read_section "$PV_PLAN" "$BRF_ID")" && BRF_HASSEC=1 || BRF_HASSEC=""
-    BRF_JUDG="$(printf '%s\n' "$BRF_SEC" | awk '!/^(suites|lands-on):/' | awk 'NF { n++ } n')"
+    BRF_JUDG="$(printf '%s\n' "$BRF_SEC" | awk 'NF { n++ } n')"
     BRF_TYPED="$(printf '%s\n' "$BRF_JUDG" | awk -v labs="$(printf '%s\n' "$BRF_LABELS" | tr '\n' '|')" '
       BEGIN { n = split(labs, L, "|"); for (i = 1; i <= n; i++) if (L[i] != "") lab[tolower(L[i])] = L[i] }
       { s = $0; sub(/^[ \t]*/, "", s); e = index(s, ":"); if (e > 1 && (tolower(substr(s, 1, e - 1)) in lab)) { print substr(s, 1, e); exit } }')"
     if [ -n "$BRF_TYPED" ]; then
-      die "REFUSED — the plan's section for $BRF_ID types the contract label $BRF_TYPED, and a brief's contract is rendered, never typed: take the line out of the section (suites: and lands-on: are the section's own keys; widen a live dispatch with amend <name>). Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      die "REFUSED — the plan's section for $BRF_ID types the contract label $BRF_TYPED, and a brief's contract is rendered, never typed: take the line out of the section (widen a live dispatch with amend <name>). Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
       exit 1
     fi
 
@@ -1303,9 +1218,9 @@ EOF
       if [ -n "$BRF_SHA" ]; then BRF_HEAD="$BRF_SHA ($(clean "$BRF_WB"))"; else BRF_HEAD="(no branch $(clean "$BRF_WB") in this repository)"; fi
     fi
 
-    # The suites and lands-on are `poker_row_suites`'s answer, the one the birth line asks.
+    # The suites are `poker_row_suites`'s answer: the Files cell's.
     poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
-    BRF_SUITES="$PRS_SUITES"; BRF_LANDS="$PRS_LANDS"; BRF_SUITE_SLOT="$PRS_SLOT"; BRF_BAR="$PRS_BAR"; BRF_LANDING="$PRS_NAMES"
+    BRF_SUITES="$PRS_SUITES"; BRF_SUITE_SLOT="$PRS_SLOT"
 
     # A ruling's grants ride every later brief of the row; Lands-on stays the row's, since a grant widens a running set.
     poker_fold_ask BRF_ALL "brief $BRF_ID $BRF_NAME" "$PV_PLAN" poker_fold_all
@@ -1394,7 +1309,6 @@ $BRF_PINNED"; fi
           "Suites")            printf '%s: %s\n' "$BRF_L" "$BRF_SUITES" ;;
           "Questions")         [ "$BRF_KIND" != review ] || printf '%s: %s\n' "$BRF_L" "${BRF_QLINE:-<ORCHESTRATOR: the row declares no questions>}" ;;
           "Row")               printf '%s: %s\n' "$BRF_L" "$BRF_ID" ;;
-          "Lands-on")          printf '%s: %s%s\n' "$BRF_L" "$BRF_LANDS" "${BRF_LANDING:+  # the landing runs these once}" ;;
           "Lands-by")          printf '%s: bash %s ready --within <seconds under your Bash timeout>\n' "$BRF_L" "$BRF_LANDSH" ;;
           "Lands-red")         [ -z "$BRF_RED" ] || printf '%s: %s\n' "$BRF_L" "$BRF_RED" ;;
           "Red-evidence")      [ -z "$BRF_RED" ] || printf '%s: %s/%s-red.md\n' "$BRF_L" "$BRF_RECREL" "$BRF_NAME" ;;
@@ -1408,12 +1322,11 @@ BRF_EOF
       [ -z "$BRF_RET" ] || printf 'Returned: %s\n' "$BRF_RET"
       [ -z "$BRF_RANGE" ] || printf '%s\n' "$BRF_RANGE"
       [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
-      [ -z "$BRF_BAR" ] || printf 'Landing bar: %s\n' "$BRF_BAR"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
       if [ -n "$BRF_JUDG" ]; then
         printf '%s\n' "$BRF_JUDG"
       else
-        if [ -n "$BRF_HASSEC" ]; then printf 'NO JUDGMENT: the plan'"'"'s section for %s holds nothing but its suites' "$BRF_ID"
+        if [ -n "$BRF_HASSEC" ]; then printf 'NO JUDGMENT: the plan'"'"'s section for %s holds nothing' "$BRF_ID"
         else printf 'NO JUDGMENT: the plan has no section for %s' "$BRF_ID"; fi
         printf ', so this brief carries no research to read and no rulings. Write them into the plan under a heading whose first word is %s (## %s — <title>), then render again: bash %s/session-poker.sh brief %s %s\n' \
           "$BRF_ID" "$BRF_ID" "$HOOK_DIR" "$BRF_ID" "$BRF_NAME"

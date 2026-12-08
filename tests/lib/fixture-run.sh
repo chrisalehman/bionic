@@ -110,7 +110,6 @@ _fx_plan() {
       _fx_kind "$i" "$rows"
       if [ "$FX_KIND" = build ]; then
         printf 'Rulings: none. The row changes lib/fx-%s.sh and its test, and nothing else.\n\n' "$i"
-        printf 'suites: fx-%s.test.sh, fx-%s.test.sh, shell-lint.test.sh\nlands-on: fx-%s.test.sh, shell-lint.test.sh\n' "$i" $((i > 1 ? i - 1 : 1)) "$i"
       else
         printf 'Rulings: none. The row writes its record and nothing else.\n'
       fi
