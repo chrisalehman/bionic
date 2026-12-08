@@ -603,9 +603,42 @@ expect_eq "IN-1 I1 given and not disposed, I2 disposed: one line names I1 and it
   "$(ru_n 'standing instruction I1 has no home: "keep the run moving"')|$(ru_n 'instruction I2')"
 expect_eq "IN-2 words past about 100 characters are cut at a word, ending in an ellipsis" "yes" "$(fc_has "$RU_OUT" "instruction I3 has no home: \"${IN_W}…\"")"
 
-section "§RAISES: the card lists each raise of the cap with its row and the cap before and after"
-# fails-when: a raise line of the run's log is absent from the card.
-expect_eq "RA-1 one raise line: listed with its row and the cap before and after" "1" "$(ru_n 'cap raised: 2 to 3, row T9')"
+section "§RAISES: an allowance the approved plan states is raised on the person's words, and every reader of it reads the raise"
+# fails-when: a raise line of the run's log is absent from the card; budget-rule, the code room or the fix cap reads the
+# approved text past a raise; a raise is written on words no prompt holds, for an allowance the plan does not state, or
+# names the person with no words beside it.
+expect_eq "RA-1 a raise line written before raises named their allowance reads as the fix cap's: listed with its row" "1" "$(ru_n 'raise fix-cap: 2 to 3, row T9')"
+ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
+ra_said() { /usr/bin/grep -c '|ev=raise|' "$FC_LOG" || :; }
+ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
+fc_plan "$FC_GOOD
+run/v1|ev=approval|key=size-room|by=fixture|said=47,000 characters|at=2026-10-12T10:20:00Z" "" ra_rule
+( cd "$RFC" && bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$FC_LIB" "$PFC" ) || echo "RA: the approved text of $PFC was not kept"
+RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
+expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, the person approved a room of 47,000, the cap is its rigor's default" \
+  "0 10000 approved|47000 fixture|1" "$RA_BEFORE"
+poke "$RFC" approve raise overrun-tests 'raise tests to 12000'; RA_UNSAID="$RC|$(ra_said)|$(fc_has "$OUT" 'a raise of overrun-tests is the user')"
+expect_eq "RA-3 words no prompt holds: refused (exit 1) by the words check, nothing appended" "1|0|yes" "$RA_UNSAID"
+said_as typed "$RFC" 'raise tests to 12000' 'raise tools to 900' 'room to 50,000' 'cap to 4' 'down to 9000'
+poke "$RFC" approve raise overrun-tools 'raise tools to 900'; RA_UNSTATED="$RC|$(ra_said)"
+expect_eq "RA-4 an allowance the approved plan does not state: refused (exit 1), nothing appended" "1|0" "$RA_UNSTATED"
+expect_contains "RA-4b …naming the allowance and the words" 'no overrun-tools to raise, so "raise tools to 900"' "$OUT"
+poke "$RFC" approve raise overrun-tests 'down to 9000'
+expect_eq "RA-5 a number not above the allowance's value: refused (exit 1) naming it, nothing appended" "1|0|yes" \
+  "$RC|$(ra_said)|$(fc_has "$OUT" '"down to 9000" names no number above its value, 10000')"
+poke "$RFC" approve raise overrun-tests 'raise tests to 12000'; RA_RC="$RC"
+poke "$RFC" approve raise size-room 'room to 50,000'; RA_RC="$RA_RC|$RC"
+poke "$RFC" approve raise fix-cap 'cap to 4'; RA_RC="$RA_RC|$RC"
+expect_eq "RA-6 the person's words raise each of the three kinds (exit 0 each)" "0|0|0" "$RA_RC"
+expect_eq "RA-7 AC-10.1 budget-rule tests prints 12000 approved+raise, the code room 50000 and the fix cap 4: each reader reads the raise" \
+  "0 12000 raised|50000 $GIT_AUTHOR_NAME|4" "$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
+expect_eq "RA-8 AC-9.2 the raise names the person beside the words they typed, and the allowance before and after" "1" \
+  "$(/usr/bin/grep -c "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=raise tests to 12000|at=" "$FC_LOG")"
+RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
+expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "3|2|3" "$RA_N|$RA_W|$(ra_said)"
+fc_page --preview; RA_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+expect_eq "RA-10 AC-10.1 the card lists the raise with its allowance and its value before and after" "0|yes" "$FC_RC|$(fc_has "$RA_OUT" 'raise overrun-tests: 10000 to 12000')"
+rm -f "$(bash -c '. "$1/owed.sh" && owed_approved "$2"' _ "$FC_LIB" "$PFC")"
 
 section "§STANDING-USES: the card lists each standing approval with one line per use and its date, and none when the log holds none"
 # fails-when: rr_facts stops passing the standing approvals or their uses to the card, or the card draws one for a log with none.
