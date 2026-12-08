@@ -11,7 +11,7 @@
 #   §EXAM    run.sh asks each case and points latest at its folder; figure.sh asks each text ruling of a log once (O-8).
 #
 # FIXTURE FIDELITY: the stub's replies are SYNTHESIZED in the shapes `claude -p --output-format json` printed in the trial
-# (prototype-second-opinion/raw/d-*.json: the answer in .result, bare or wrapped in prose and a fence); canned.jsonl is
+# (the answer in .result, bare or wrapped in prose and a fence); canned.jsonl is
 # SYNTHESIZED, forty answers with C passed 8 of 10. The live model is asked only by the eval, never here.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"

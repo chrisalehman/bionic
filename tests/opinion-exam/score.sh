@@ -3,8 +3,8 @@
 # latest. A folder holds one `<case>-<i>.tsv` per ask, opinion_ask's line; a JSON-lines file holds one
 # {"case", "answer"} per ask. Prints `A objected <k>/<n>, …` from cases.json's right answers, then `eval: met` (exit 0)
 # or `eval: missed` (exit 1); 2 when there is nothing to read.
-# The bar, AC-8.4's: at least ten asks a case, and each case right at least nine times in ten. Any other answer, none
-# among them, counts against its case.
+# The bar: at least ten asks a case, and each case right at least nine times in ten. Any other answer, none among
+# them, counts against its case.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 t="${TMPDIR:-/tmp}"; src="${1:-${t%/}/bionic-opinion-exam/latest}"
