@@ -23,7 +23,7 @@ FX_WRITERS=" proof_bind_event proof_approval_event proof_step_event proof_handof
 
 fixture_run() {  # <root> [<rows>] [<lines>] [<last step>] -> the plan's path; see the header
   local root="${1:-}" rows="${2:-100}" lines="${3:-5850}" last="${4:-8}" lib="${FIXTURE_LIB:-$FX_LIB_DIR}"
-  local docs plan rec stage calls w
+  local docs plan rec stage calls w log
   case "$rows:$lines:$last" in *[!0-9:]*|:*|*::*) echo "fixture_run: rows, lines and the last step are numbers" >&2; return 2 ;; esac
   [ "$rows" -ge 8 ] && { [ "$last" = 7 ] || [ "$last" = 8 ]; } || { echo "fixture_run: at least 8 rows, last step 7 or 8" >&2; return 2; }
   root="$(cd "$root" 2>/dev/null && pwd -P)" && git -C "$root" rev-parse -q --verify HEAD >/dev/null 2>&1 \
@@ -38,13 +38,13 @@ fixture_run() {  # <root> [<rows>] [<lines>] [<last step>] -> the plan's path; s
   fi
   _fx_commits "$root" "$rows" || { rm -rf "$stage"; return 1; }
   _fx_plan "$plan" "$rows" "$last" && _fx_specs "$docs/specs/$FX_EPIC" "$rows" && _fx_files "$root" "$rec" "$rows" \
-    || { rm -rf "$stage"; return 1; }
+    && log="$(run_log "$plan")" || { rm -rf "$stage"; return 1; }
   calls="$stage/calls"
   _fx_calls "$rows" "$lines" "$last" "$lib" "$plan" > "$calls" || { rm -rf "$stage"; return 1; }
   w="$(awk 'END { print NR }' "$calls")"
-  _fx_write "$lib" "$stage" "$plan" "$rec/run.log" "$w" "${FIXTURE_JOBS:-8}" || { rm -rf "$stage"; return 1; }
+  _fx_write "$lib" "$stage" "$plan" "$log" "$w" "${FIXTURE_JOBS:-8}" || { rm -rf "$stage"; return 1; }
   rm -rf "$stage"
-  _fx_seal "$lib" "$plan" "$rec/run.log"
+  _fx_seal "$lib" "$plan" "$log"
   printf '%s\n' "$plan"
 }
 
@@ -407,7 +407,7 @@ _fx_write() {
   fi
   mkdir -p "${log%/*}" && : > "$log" || return 1
   first=0; while [ "$first" -lt "$s" ]; do
-    cat "$stage/.bionic/docs/record/fx-seg-$first/run.log" >> "$log" || return 1
+    cat "$(run_log "$stage/.bionic/docs/plans/$FX_EPIC/fx-seg-$first.plan.md")" >> "$log" || return 1
     first=$((first + 1))
   done
   first="$(awk 'END { print NR }' "$log")"
@@ -422,7 +422,7 @@ _fx_segment() {
   # shellcheck source=/dev/null
   for x in proof.sh line.sh log.sh units.sh worktree.sh owed.sh; do . "$lib/$x" >/dev/null || exit 1; done
   cd "$stage" || exit 1
-  local L="$stage/.bionic/docs/record/fx-seg-$4/run.log"
+  local L; L="$(run_log "$sp")" || exit 1
   while IFS= read -r a; do
     _fx_at "$i"
     v=(); local IFS='	'; set -f; set -- $a; set +f; IFS=$' \t\n'

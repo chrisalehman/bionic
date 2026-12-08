@@ -25,6 +25,7 @@ if [ -z "${WORLD_ROOT:-}" ]; then
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/world.sh" || return 1
 fi
 declare -F world_get >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/worlds.sh" || return 1
+declare -F run_log >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh" || return 1
 if ! type -t bound_marker >/dev/null 2>&1; then
   # shellcheck source=/dev/null
   . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh" || return 1
@@ -134,7 +135,7 @@ canonical_sdlc_version: 15
 PLAN
   printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'step|n=1' 1 'step|n=2' 2 'step|n=3' 3 'step|n=4' 4 \
     'approval|key=step3|by=fixture|said=approved' 5 'dispatch|row=T1|name=dw-T1' 6 'dispatch|row=T2|name=dw-T2' 7 \
-    > "${1%/.bionic/docs/plans/*}/.bionic/docs/record/wave-x/run.log"
+    > "$(run_log "$1")"
 }
 
 door_copy() (  # <root> <dir> -> `<root> <accepted head>` of the copy

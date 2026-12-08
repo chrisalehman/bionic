@@ -51,11 +51,8 @@ plan_fixture() {
   printf '%s' "$path"
 }
 
-# plan_fixture_log <plan> -> the path of the run's log beside a plan under <docs>/plans/[<epic>/], as lib/reader.sh
-plan_fixture_log() {
-  local d="${1%/*}" n="${1##*/}"; case "${d%/*}" in */plans) d="${d%/*}" ;; esac
-  printf '%s/record/%s/run.log' "${d%/plans}" "${n%.plan.md}"
-}
+# plan_fixture_log <plan> -> the path of the run's log beside a plan under <docs>/plans/[<epic>/]: run_log's answer
+plan_fixture_log() { run_log "$1"; }
 
 # _plan_fixture_rows <log> <step> [<row>...] -> each row printed in the nine cells a version-15 row holds; the log is written whole
 # with what the other cells said: a step event for each step to <step>, the plan's approval, then per row its dispatch, tree and landing.
@@ -77,10 +74,9 @@ _plan_fixture_rows() {
 # the state section, dispatch ledger and matrix go, and the log holds a step event for each step to current:, the approval, then per
 # row its dispatch, tree and landing.
 sp_at15() {
-  local p="$1" d n
-  d="${p%/*}"; case "$d" in */plans/*) d="${d%/plans/*}" ;; *) d="${d%/plans}" ;; esac
-  n="$(basename "$p" .plan.md)"; mkdir -p "$d/record/$n" || return 1
-  awk -v lf="$d/record/$n/run.log" '
+  local p="$1" log
+  log="$(run_log "$p")" && mkdir -p "${log%/*}" || return 1
+  awk -v lf="$log" '
     function none(s) { gsub(/—|-/, "", s); return s == "" }
     function ev(s) { printf "run/v1|ev=%s|at=2026-10-04T00:%02d:00Z\n", s, ++t > lf }
     function cell(r, k) { return (k in col) ? r[col[k]] : "—" }
@@ -106,7 +102,8 @@ sp_at15() {
     { print }
     END { if (eval) { print "\n## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|"
       print "| REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | the fixture is wrong |" } }' "$p" "$p" > "$p.15" && mv "$p.15" "$p" || return
-  seal_fixture "$p" "$d/record/$n/run.log"
+  seal_fixture "$p" "$log"
 }
 
 declare -F seal_fixture >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/seal-fixture.sh"
+declare -F run_log >/dev/null 2>&1 || . "${BASH_SOURCE[0]%/*}/run-log.sh"

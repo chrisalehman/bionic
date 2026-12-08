@@ -9,6 +9,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -37,12 +38,13 @@ call_active_plan() {
   AP_ST=$?
 }
 
+# A plan three deep has no address run_log can name, so its log stays at the record's old place: the bound alone leaves it out.
 # mk_run <root> <reldir under the docs root> <name> [<event>...] -> a page at 15 and its run's log, one `run/v1` line per <event> (`step|n=4`), each with its own instant; prints the page's path.
 mk_run() {
-  local d="$1/.bionic/docs/$2" n="$3" l="$1/.bionic/docs/record/${3%.plan.md}" e t=0
-  mkdir -p "$d" "$l" && printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# fixture plan\n' > "$d/$n" || return 1
+  local d="$1/.bionic/docs/$2" n="$3" l e t=0
+  mkdir -p "$d" && printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# fixture plan\n' > "$d/$n" && { l="$(run_log "$d/$n")" || l="$1/.bionic/docs/record/${n%.plan.md}/run.log"; } && mkdir -p "${l%/*}" || return 1
   shift 3
-  for e in "$@"; do t=$((t + 1)); printf 'run/v1|ev=%s|at=2026-11-01T00:00:%02dZ\n' "$e" "$t"; done > "$l/run.log"
+  for e in "$@"; do t=$((t + 1)); printf 'run/v1|ev=%s|at=2026-11-01T00:00:%02dZ\n' "$e" "$t"; done > "$l"
   printf '%s\n' "$d/$n"
 }
 
@@ -89,14 +91,14 @@ call_run_open "$P"
 expect_eq "run_open: step 9 delivered -> exit 1 (closed)" 1 "$RO_ST"
 expect_empty "run_open: closed -> prints nothing" "$RO_OUT"
 
-P=$(mk_run "$R5" plans logged.plan.md "step|n=8"); RL="$R5/.bionic/docs/record/logged/run.log"
+P=$(mk_run "$R5" plans logged.plan.md "step|n=8"); RL="$(run_log "$P")"
 wt_cur() { bash -c '. "$1/worktree.sh" && _wt_plan_current "$2"' _ "${LIB%/*}" "$P"; }
 expect_eq "the landing's guard reads the log's step 8" "8" "$(wt_cur)"
 printf 'run/v1|ev=step|n=9|at=2026-11-01T00:00:02Z\n' >> "$RL"; call_run_open "$P"
 expect_eq "run_open: the log delivered at 9 -> exit 1 (closed)" 1 "$RO_ST"
 printf 'run/v1|ev=step|n=4|at=2026-11-01T00:00:03Z\n' >> "$RL"; call_run_open "$P"
 expect_eq "run_open: …the log taken back to 4 -> exit 0 (open), and the guard reads 4" "0 4" "$RO_ST $(wt_cur)"
-CL="$SANDBOX/lib-copy"; cp -R "${LIB%/*}" "$CL"; P=$(mk_run "$R5" plans held.plan.md "step|n=4"); RL="$R5/.bionic/docs/record/held/run.log"
+CL="$SANDBOX/lib-copy"; cp -R "${LIB%/*}" "$CL"; P=$(mk_run "$R5" plans held.plan.md "step|n=4"); RL="$(run_log "$P")"
 place() { bash -c '. "$1/run.sh" && _run_place "$2" | sed -n "s/^n=//p"' _ "$CL" "$P"; }
 a="$(place)"; printf 'run/v1|ev=step|n=6|at=2026-11-01T00:00:04Z\n' >> "$RL"; b="$(place)"; printf '\nreader_v_step() { READER_STEP="$(printf "n=7\\nstate=open")"; }\n' >> "$CL/reader.sh"
 expect_eq "held: the first ask, an appended step, a changed library, each read fresh" "4 6 7" "$a $b $(place)"
