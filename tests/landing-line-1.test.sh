@@ -46,8 +46,7 @@ ll_verb "$RR3" T1
 expect_eq "(r6) a launch line naming no suite, its change adding or changing none: it lands on the quick checks alone (exit 0), no suite run" \
   "0|none|0" "$LL_RC|$(ll_field "$(ll_ev "$RR3" published)" suites)|$(ll_ev "$RR3" verdict | grep -c . || :)"
 expect_contains "(r6) …saying so" "on the quick checks alone: its change adds or changes no suite" "$LL_OUT"
-# A RUN OPEN AT UPGRADE: a launch row 1.12.0 wrote carries `suites_allowed=` and no `row=` or `lands_on=`; the landing
-# reads no list off it.
+# A RUN OPEN AT UPGRADE: a 1.12.0 launch row carries `suites_allowed=`; the landing reads no list off it.
 RR4="$(ll_world)"
 printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR4")" \
   suites_allowed=a.test.sh suites_source=declared)" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"

@@ -359,8 +359,7 @@ expect_eq "(dd2) a finishes with the head's one failing line: standing, it lands
   "$LL_RC $(ll_ev "$RD" standing | grep -c 'suite=a.test.sh')"
 
 section "§CHANGED: a landing runs the suites its change adds or changes, read off its candidate (AC-3.1, AC-3.2)"
-# fails-when: the check runs a list written before the change (the launch row's, or ready's), or a landing that ran
-# no suite says nothing of it.
+# fails-when: the check runs a list older than the change, or a no-suite landing is silent.
 ch_row() {  # <world> [<roster field>] -> T1's launch line, naming the suites a list written before the change would
   printf '%s|row=T1%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$1")")" \
     "${2:+|$2}" >> "$1/.bionic/tmp/roster-$WORLD_SID.state"
