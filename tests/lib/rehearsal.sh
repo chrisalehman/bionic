@@ -66,16 +66,17 @@ _rh_sum() {
 # _rh_run <label> <cmd> [args] -> runs <cmd> from the sandbox root as the bound session, logging the label, command, exit
 # and output, then keeping the run's log and the plan's checksum on each side.
 _rh_run() {
-  local label="$1" t0="$SECONDS" s0 n
+  local label="$1" t0="$SECONDS" s0 n rl
   shift
+  rl="$(run_log "${RH_PLAN:-}")"
   s0="$(_rh_sum)"
   door_run "${RH_CWD:-$RH_ROOT}" "$@"
   { _rh_cmdline "$@"; printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /'; printf '  rc=%s  (%s, %s s)\n' "$DOOR_RC" "$label" "$((SECONDS - t0))"; } >> "$RH_LOG"
   printf '%s|%s|%s\n' "$label" "$s0" "$(_rh_sum)" >> "$RH_DIR/plan-sums"
   printf '%s|%s\n' "$label" "$(bash -c '. "$1/log.sh" && _log_copy_place "$2" || exit 0; [ -f "$_LC_COPY" ] || { echo none; exit 0; }
-    cmp -s "$_LC_COPY" "$2" && echo same || echo differs' _ "$RH_ROOT/payload/scripts/lib" "$RH_REC/run.log" 2>/dev/null)" >> "$RH_DIR/copies"
+    cmp -s "$_LC_COPY" "$2" && echo same || echo differs' _ "$RH_ROOT/payload/scripts/lib" "$rl" 2>/dev/null)" >> "$RH_DIR/copies"
   n="$(( $(ls "$RH_DIR/logs" | wc -l) + 1 ))"
-  cat "$RH_REC/run.log" > "$RH_DIR/logs/$n.log" 2>/dev/null || : > "$RH_DIR/logs/$n.log"
+  cat "$rl" > "$RH_DIR/logs/$n.log" 2>/dev/null || : > "$RH_DIR/logs/$n.log"
 }
 _rh_do() {
   local label="$1"
@@ -105,7 +106,7 @@ _rh_refused() {
   return 1
 }
 _rh_hand() { printf '# by hand: [%s] %s\n' "$1" "$2" >> "$RH_LOG"; }
-_rh_sealed() { seal_fixture "$RH_PLAN" "$RH_REC/run.log"; }
+_rh_sealed() { seal_fixture "$RH_PLAN" "$(run_log "$RH_PLAN")"; }
 _rh_row() { _rh_addrow "$2" "$3" "the run owes it · removed by: the row" && _rh_poker "$1" task-add "${@:3}"; }
 _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
