@@ -18,6 +18,6 @@ identity_refused() {
 git_reads_no_machine() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0; unset GIT_DIR GIT_WORK_TREE
 }
-# A silent claude first on PATH, so no suite reaches a model; a section that wants an answer puts its own first.
+# A silent claude first on PATH: no suite reaches a model.
 case "${BASH_SOURCE[0]}" in /*) _id_lib="${BASH_SOURCE[0]%/*}" ;; */*) _id_lib="$PWD/${BASH_SOURCE[0]%/*}" ;; *) _id_lib="$PWD" ;; esac
 export PATH="$_id_lib/stub-bin:$PATH"

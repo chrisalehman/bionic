@@ -1273,12 +1273,8 @@ EOF
     exit 0
   }
 
-  # `rule` records the orchestrator's binding instruction to one live writer, a `ruling` event of the writer's
-  # run (lib/roster.sh `ruling_record`); hooks/ruling-push.sh carries it on the writer's next tool result, and
-  # its commit and `ready` refuse while it is unread. `rulings` reads them; `ruling-ack` is the writer's own
-  # acknowledgement (a teammate shell carries the orchestrator's session key, so it finds this roster).
-  # Exit 2 for a name no row carries or a closed row (`roster_open_names`), where it would never be shown;
-  # 3 with no session key.
+  # The rulings of lib/roster.sh; a teammate's ack carries the orchestrator's session key, so it finds this roster.
+  # Exit 2 for a name no row carries or a closed row, where it would never be shown; 3 with no session key.
   poker_verb_rule() {
     [ "$VERB" != rule ] || RUN_DEFAULT="${RUN_DEFAULT/<writer>/$(clean "$RULE_WRITER")}"
     SESSION_ID="$(session_id)" || SESSION_ID=""
@@ -1309,8 +1305,7 @@ EOF
           said_check "$RULE_WORDS" "$RULE_PLAN" "a ruling's quote" || exit 2
           RULE_TEXT="$RULE_TEXT words=\"$(said_fold "$RULE_WORDS" | tr '"' "'")\" session=$SAID_SESSION"
         fi
-        # The call is recorded first, so an objected or refused one widens nothing; the grant then widens the row
-        # through `amend` itself, every check made and nothing written on a refusal.
+        # The call first, so an objected or refused one widens nothing; amend's checks need its write.
         rule_unwritten() { die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to${1-}."; exit 2; }
         RULE_ID=""; RULE_SAID=" — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
         if [ -n "$RULE_CALL" ]; then

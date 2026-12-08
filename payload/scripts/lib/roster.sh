@@ -592,7 +592,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 # the writer's calls (hooks/ruling-push.sh), and its commit and `ready` refuse while it is unread. Its state is
 # append-only events in its row's run log:
 #
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<facts and answer, or grant>|text=<one line>
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|by=<ack|commit|ready|deliver> read
 #
@@ -635,8 +635,8 @@ ruling_shape() {  # <key=value>... -> 1 naming each part missing
   printf 'bionic: ruling refused — kind=%s is neither removes nor fences\n' "$kind" >&2; return 1
 }
 
-# The one writer of a design call: its facts checked, the second opinion asked unless it is kept over an objection.
-ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id; 0 recorded, 1 objected, 2 refused
+# The one writer of a design call; rc 1 objected, 2 refused.
+ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
   local unwritten='the run log could not be written'
   t="$(ruling_clean "${3-}")"
@@ -684,8 +684,7 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id; 0 recorded
 }
 _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 
-# A grant widens a writer's files or suites in the tool's words; nothing judges it.
-ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id; 1 nothing written
+ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id, never judged
   local f="${1:-}" w="${2:-}" kv files="" suites="" now id
   for kv in "${@:3}"; do
     case "$kv" in files=*|suites=*) printf -v "${kv%%=*}" '%s' "$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
@@ -700,8 +699,7 @@ ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id; 1 
   printf '%s' "$id"
 }
 
-# A writer's call through the door, recorded in the run its row names; 1 objected, 2 refused, 3 no writer or run.
-ruling_record() {  # <roster> <writer> <text> <key=value>... -> the id
+ruling_record() {  # <roster> <writer> <text> <key=value>... -> the id; 3 no writer or run
   local f="${1:-}" w="${2:-}" id
   _ruling_writer "$f" "$w" || return 3
   _ruling_run "$f" "$w"
@@ -711,10 +709,8 @@ ruling_record() {  # <roster> <writer> <text> <key=value>... -> the id
   printf '%s' "$id"
 }
 
-_ruling_writer() { case "${2:-}" in ''|*'|'*|*[[:space:]]*) return 1 ;; esac; [ -f "${1:-}" ] && [ ! -L "$1" ]; }  # <roster> <writer>
-
-# The pending flag of every roster holding a row of the writer goes up.
-_ruling_raise() {  # <roster> <writer>
+_ruling_writer() { case "${2:-}" in ''|*'|'*|*[[:space:]]*) return 1 ;; esac; [ -f "${1:-}" ] && [ ! -L "$1" ]; }
+_ruling_raise() {  # <roster> <writer>: the pending flag of each roster holding the writer
   local r flag
   for r in "${1%/*}"/roster-*.state; do
     [ "$r" = "$1" ] || /usr/bin/grep '^roster-state/' "$r" 2>/dev/null | /usr/bin/grep -F "|name=${2}|" >/dev/null || continue
