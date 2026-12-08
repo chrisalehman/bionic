@@ -387,7 +387,7 @@ expect_eq "SENT-5 the one reply replays (exit 0): the approval written, the carr
   "$RC|$(fc_appr release | grep -c .)|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$FC_SC|to=defer|.*|words=$FC_SNR|.*|stated=The sentence of adversarial-whole.md#1.|" "$FC_REC/run.log")"
 s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
 poke "$RFC" known-limits-part T3
-expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order deferred" "0|- The sentence of structure.md#1.|- The sentence of structure-whole.md#1.|- The sentence of adversarial-whole.md#1." \
+expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
 git -C "$RFC" reset -q --hard "$FC_R"
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_record adversarial-whole adversarial whole
@@ -617,5 +617,53 @@ expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block hold
 expect_eq "SU-1 a standing approval and one use: the approval with its words, then the use with its date" "yes|yes" \
   "$(fc_has "$SU_OUT" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$SU_OUT" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the card renders and names none" "0|0" "$SU_NONE"
+
+
+section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the card, in the Known limits and in the PR facts"
+# Two passes of adversarial, registered by proof-add review: the first defers two defects, the second restates one of them in
+# its own words and drops the other. Each deferral states its Known-limits sentence from its record.
+# fails-when: a defect both passes registered prints twice on the card, the rendered Known limits or the PR facts, or the defect
+# the second pass dropped prints at all.
+sf_rec() {  # <name> <finding and sentence lines> <count> -> a rated adversarial pass over B..C in the readers' grammar
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: piece\nfindings: %s\n%s\n\nwhat the reader found\n' \
+    "${FC_B:0:10}" "${FC_C:0:10}" "$3" "$2" > "$FC_REC/$1.md"
+}
+SF_A=record/wave-x/critic-adversarial.md; SF_B=record/wave-x/critic-adversarial-2.md
+sf_rec critic-adversarial $'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page\nsentence: 1 A stale cache can serve you an old page.\nfinding: 2 S3 on lib/x.sh:1 the log is never rotated\nsentence: 2 A busy log is never rotated and fills the disk.' 2
+sf_rec critic-adversarial-2 $'finding: 1 S3 on lib/x.sh:1 the cache serves a page from before an edit\nsentence: 1 After an edit the cache may still show the page as it was.' 1
+fc_plan "$FC_GOOD"
+new_roster "$RFC"
+printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=sf-crit agent_id=a-sf-crit subagent_type=bionic:critic pushed=severity \
+  files=.bionic/docs/record/wave-x/critic-adversarial.md,.bionic/docs/record/wave-x/critic-adversarial-2.md)" >> "$(roster_of "$RFC")"
+poke "$RFC" proof-add review "$SF_A" --question adversarial --reader sf-crit; SF_R1="$RC"; SF_O1="$OUT"
+poke "$RFC" proof-add review "$SF_B" --question adversarial --reader sf-crit; SF_R2="$RC"; SF_O2="$OUT"
+SF_ST=""; for SF_ID in "$SF_A#1" "$SF_A#2" "$SF_B#1"; do
+  SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
+done
+expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
+  "$SF_R1|$SF_R2|$(/usr/bin/grep -c '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_REC/run.log")|$SF_ST"
+[ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
+sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each
+  local p="${1:-$POKER}" card kl pr
+  card="$( ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$p" release-approval --preview "$PFC" ) 2>/dev/null \
+    | awk 'f && $0 == "" { exit } f { print } $0 == "Findings" || index($0, "Findings — ") == 1 { f = 1 }')"
+  s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
+  ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$p" known-limits-part T3 ) >/dev/null 2>&1
+  kl="$(git -C "$RFC" show HEAD:CHANGELOG.md | awk '/^### Known limits/ { f = 1; next } /^#/ { f = 0 } f && /^- /')"
+  git -C "$RFC" reset -q --hard "$FC_R"
+  pr="$( ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$p" pr-facts ) 2>/dev/null | awk '/^## Known limits/ { f = 1; next } /^## / { f = 0 } f && /^- /')"
+  printf '%s|%s|%s~%s|%s|%s' "$(printf '%s\n' "$card" | /usr/bin/grep -ci 'cache')" "$(printf '%s\n' "$kl" | /usr/bin/grep -ci 'cache')" \
+    "$(printf '%s\n' "$pr" | /usr/bin/grep -ci 'cache')" "$(printf '%s\n' "$card" | /usr/bin/grep -ci 'rotated')" \
+    "$(printf '%s\n' "$kl" | /usr/bin/grep -ci 'rotated')" "$(printf '%s\n' "$pr" | /usr/bin/grep -ci 'rotated')"
+}
+SF_N="$(sf_count)"
+expect_eq "(sf1) one line per defect on the card, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
+# The mutant keys each pass by its record path, so the first pass is never superseded.
+SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"
+cp -R "$BIONIC_HOOKS_DIR" "$SF_M/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SF_M/payload/scripts"
+sed 's/k = q SUBSEP proof_fkv(\$0, "scope")/k = e/' "$BIONIC_HOOKS_DIR/../payload/scripts/lib/proof.sh" > "$SF_M/payload/scripts/lib/proof.sh"
+expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
+  "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../payload/scripts/lib/proof.sh" "$SF_M/payload/scripts/lib/proof.sh" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
+git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 finish
