@@ -76,10 +76,11 @@ pah_card_state() {
     i { s = substr($0, i + 13); on = 1 }
     END { print s }'
 }
-# pah_score_state <scorecard> -> the state after `whole run ` on the correctness line, to its `; `.
+# pah_score_state <scorecard> -> the state after `whole run ` on the correctness line, to the `; reviews ` after it: the
+# state holds `; ` of its own.
 pah_score_state() {
   printf '%s\n' "$1" | awk 'index($0, "correctness: ") == 1 { i = index($0, "; whole run "); if (!i) exit
-    s = substr($0, i + 12); j = index(s, "; "); print (j ? substr(s, 1, j - 1) : s); exit }'
+    s = substr($0, i + 12); j = index(s, "; reviews "); print (j ? substr(s, 1, j - 1) : s); exit }'
 }
 # pah_cont_state <continuation file> -> the state after `the regression: whole suite ` in its header, to ` (proved`.
 pah_cont_state() {
