@@ -88,9 +88,10 @@ _units_table() {
   _units_read "${1:-}"
 }
 
-# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base>` per row the run's log moves (lib/reader.sh
-# `_READER_ROW_AWK`): `active` under its launch name, `landed` keeping it, or `dropped`; the newest `tree` event's
-# tree and base. Nothing without a log; 2 a failed fold
+# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base><TAB><fact>` per row the run's log moves
+# (lib/reader.sh `_READER_ROW_AWK`): `active` under its launch name, `landed` keeping it, or `dropped`; the newest `tree`
+# event's tree and base; the fact its newest `held` event waits for, empty when none. Nothing without a log; 2 a failed
+# fold
 _units_live() {
   local plan="${1:-}" log
   if [ -n "${_UNITS_MEMO_PLAN:-}" ] && [ "$_UNITS_MEMO_PLAN" = "$plan" ] && [ -n "${_UNITS_MEMO_LIVE_RC:-}" ]; then
@@ -106,7 +107,31 @@ _units_live() {
 _units_live_made() {
   _proof_facts_awk -F'|' "$_READER_AWK$_READER_DROP_AWK$_READER_ROW_AWK"'
     END { for (i = 1; i <= _rows; i++) { r = _row_order[i]; s = dropped(r) ? "dropped" : _row_held[r]; $0 = _row_tree_held[r]
-      if (s != "" || $0 != "") printf "%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8) } }'
+      if (s != "" || $0 != "" || _row_until[r] != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8), _row_until[r] } }'
+}
+
+# units_held_fact <plan> <fact> <root> <docs root> -> 0 the fact a held row waits for has arrived, 1 not yet; 2 it
+# names nothing the run holds; 3 the run's facts cannot be read. `row:<T>` arrives when T reads landed or dropped,
+# `record:<path>` when the record stands under <root> (`units_record_stands`), `decision:<D>` when D's newest round
+# is no open put: a ruled or withdrawn decision ends what it held, as `decisions_rounds` reads it.
+units_held_fact() {
+  local plan="${1:-}" fact="${2:-}" v out
+  v="${fact#*:}"
+  case "$fact" in
+    row:T[0-9]*)
+      [ -n "$(plan_read_row "$plan" Tasks id "$v" 2>/dev/null)" ] || return 2
+      out="$(_units_live "$plan")" || return 3
+      printf '%s\n' "$out" | awk -F'\t' -v id="$v" '$1 == id && ($2 == "landed" || $2 == "dropped") { f = 1 } END { exit !f }' ;;
+    record:?*)
+      units_record_stands "$plan" "" "$v" "${3:-}" "${4:-}" && return 0
+      return 1 ;;
+    decision:D[0-9]*)
+      bionic_need proof.sh _proof_ask && bionic_need reader.sh reader_q_ledger || return 3
+      out="$(_proof_ask "$plan" reader_q_ledger "$plan" "$v")" || return 3
+      [ -n "$out" ] || return 2
+      printf '%s\n' "$out" | awk -F'|' "$_READER_AWK"'{ v = line_kv("verb") } END { exit v == "put" }' ;;
+    *) return 2 ;;
+  esac
 }
 
 # _units_proofs <plan> -> one `proved:` line per standing proof of the run, in fact order; nothing without lib/proof.sh;

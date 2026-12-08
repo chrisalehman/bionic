@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -1132,5 +1132,57 @@ expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4"
 AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RAV/none.plan.md" || AV_RC=$?
 expect_eq "AV-4 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
 POKE_BOUND="$AV_BOUND_WAS"
+
+section "§HELD-FOR: a row held for a named fact is owed nothing until that fact arrives; hold refuses a fact the tool cannot check (REQ-25 AC-25.1, AC-25.2)"
+# T2's writer met its record and committed past the working head, so the tick owes NOT-LANDED T2; held until T1
+# lands, the tick owes nothing for it, and once T1's landing is in the log the tick owes it again.
+# fails-when: the tick reads no held event (HF-1); a held row stays quiet whatever its fact reads (HF-2); a fact of no
+# known form, or a row the plan does not hold, is written (HF-3, HF-4).
+HF_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+HF="$(make_repo held-for)"; ( cd "$HF" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+HF_D=".bionic/docs/record/wave-01-fixture"
+HF_P="$(vc_plan "$HF" \
+  "| T1 | 4 | build | the row it waits on | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T2 | 4 | build | the held writer | w-T2 | — | 30 | REQ-1 | lib/z2.sh, $HF_D/T2.md | active | — | $HF_D/T2.md |")"
+vc_15 "$HF" "$HF_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$HF" rev-parse main)/" "$HF_P" > "$HF_P.t" && mv "$HF_P.t" "$HF_P"
+( cd "$HF" && git add -f "$HF_P" && git commit -qm base ) >/dev/null 2>&1; new_roster "$HF"
+HF_LOG="$(plan_fixture_log "$HF_P")"; HF_DONE="$HF/.bionic/tmp/hf-done"; mkdir -p "$HF_DONE"
+HF_T="$HF/.worktrees/01-T2"
+git -C "$HF" worktree add -q -b wt/T2 "$HF_T" main >/dev/null 2>&1
+printf 'run/v1|ev=tree|row=T2|path=.worktrees/01-T2|at=2026-10-04T01:02:00Z\n' >> "$HF_LOG"
+mkdir -p "$HF_T/$HF_D" && printf 'record of T2\n' > "$HF_T/$HF_D/T2.md"
+add_row "$HF" name=w-T2 row=T2 deliverable="$HF_T/$HF_D/T2.md" duration="4 hours" launched_at="$(iso_ago 600)" "$(said "$HF_DONE" w-T2)"
+( cd "$HF_T" && printf 'code\n' > lib-T2.sh && git add lib-T2.sh && git commit -qm "code of T2" ) >/dev/null 2>&1
+seal_fixture "$HF_P" "$HF_LOG"
+hf_tick() { forget_digest "$HF"; poke "$HF" tick; }
+hf_said() { printf '%s\n' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T2 '; }
+hf_held() { /usr/bin/grep -c '^run/v1|ev=held|' "$HF_LOG"; }
+hf_sums() { printf '%s %s' "$(cksum < "$(roster_of "$HF")")" "$(cksum < "$HF_LOG")"; }
+hf_tick
+expect_eq "HF-0 precondition: T2's writer met its record, its tree clean one commit past the head: the tick owes NOT-LANDED T2" "1" "$(hf_said)"
+
+HF_SUMS="$(hf_sums)"
+poke "$HF" hold w-T2 --until soon
+expect_eq "HF-3 hold --until a fact of no known form is refused, naming the three forms, and writes nothing" \
+  "1|1|$HF_SUMS" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'REFUSED — a hold waits for row:<T>, record:<path> or decision:<D>; "soon" is none of them. Nothing was written.')|$(hf_sums)"
+poke "$HF" hold w-T2 --until row:T9
+expect_eq "HF-4 hold --until a row the plan does not hold is refused and writes nothing" \
+  "1|1|$HF_SUMS" "$([ "$RC" -ne 0 ] && echo 1)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'REFUSED.*T9')|$(hf_sums)"
+
+poke "$HF" hold w-T2 --until row:T1
+expect_eq "HF-1a hold --until row:T1 exits 0 and writes one held event naming T2, the fact and its actor" "0|1|1" \
+  "$RC|$(hf_held)|$(/usr/bin/grep -c "^run/v1|ev=held|row=T2|until=row:T1|by=$SID|at=" "$HF_LOG")"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | head -5
+hf_tick
+expect_eq "HF-1 (AC-25.1) T2 held until T1 lands, T1 pending: the tick owes no NOT-LANDED T2" "0" "$(hf_said)"
+poke "$HF" sitrep
+expect_contains "HF-5 the sitrep lists T2 held for its fact" "held for row:T1" "$OUT"
+
+printf 'run/v1|ev=published|row=T1|commit=%s|kind=record|by=orchestrator|at=2026-10-04T02:00:00Z\n' "$(git -C "$HF" rev-parse main)" >> "$HF_LOG"
+seal_fixture "$HF_P" "$HF_LOG"
+hf_tick
+expect_eq "HF-2 (AC-25.2) once T1's landing is in the log the fact has arrived: the tick owes NOT-LANDED T2 again" "1" "$(hf_said)"
+POKE_BOUND="$HF_BOUND_WAS"
 
 finish
