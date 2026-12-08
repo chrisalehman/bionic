@@ -29,6 +29,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"; exit 1; }
 
@@ -149,7 +150,7 @@ Land the fixture's two requirements under the fixture spec's design.
 | REQ-1 | fixture | AC-1.1 | hermetic | `tests/a.test.sh` | it does not hold |
 FIXEOF
   mkdir -p "$r/.bionic/docs/record/wave-01-fixture"
-  printf 'run/v1|ev=step|n=%s|at=2026-10-11T00:0%s:00Z\n' 1 1 2 2 3 3 > "$r/.bionic/docs/record/wave-01-fixture/run.log"
+  printf 'run/v1|ev=step|n=%s|at=2026-10-11T00:0%s:00Z\n' 1 1 2 2 3 3 > "$(run_log "$p")"
   cat > "$q" <<'FIXEOF'
 ---
 sdlc-step: 1
@@ -286,8 +287,8 @@ expect_eq "N7b …and once" "3" "$(nt_calls)"
 nt_card "$RO" step3 "$(nt_plan "$RO")"
 expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
-printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$RO/.bionic/docs/record/wave-01-fixture/run.log"
-seal_fixture "$(nt_plan "$RO")" "$RO/.bionic/docs/record/wave-01-fixture/run.log"
+printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$(run_log "$(nt_plan "$RO")")"
+seal_fixture "$(nt_plan "$RO")" "$(run_log "$(nt_plan "$RO")")"
 nt_stop "$RO"
 expect_eq "N8b a plan approved before the turn ended owes nothing: the Stop closes the step items and sends none" \
   "3" "$(nt_calls)"
@@ -493,9 +494,9 @@ expect_contains "AK6b AC-2.2 the refusal opens approve:release" "approve:release
 expect_contains "AK6c …carrying the refusal's line" "row T4 waits for approval:release" "$(nk_reply "$RKP" approve:release)"
 ( cd "$RKP" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" ) >/dev/null 2>&1
 RKS="$(nk_world nt-ask-standing "| T6 | 4 | build | x | implementor | approval:deploy-web | 15 | REQ-x | payload/w.sh | pending | |")"
-KL="$RKS/.bionic/docs/record/wave-01-fixture/run.log"
+KL="$(run_log "$(nt_plan "$RKS")")"
 printf 'run/v1|ev=approval|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-*|said=yes|at=2026-10-11T00:00:00Z\n' >> "$KL"
-seal_fixture "${KL%/record/*}/plans/epic-99-fixture/wave-01-fixture.plan.md" "$KL"
+seal_fixture "$(nt_plan "$RKS")" "$KL"
 poke_bind "$RKS"
 NK_PAYLOAD="$(jq -c --arg c "$RKS" '.cwd = $c | .tool_input |= (.description = "T6" | .prompt = "do T6\nRow: T6" | .name = "w99-T6")' <<< "$NK_PAYLOAD")"
 NK_OUT="$( cd "$RKS" && env CLAUDE_PROJECT_DIR="" CLAUDE_CODE_SESSION_ID="$SID" ANTHROPIC_API_KEY=sk-fixture-marker bash "$PREFLIGHT" <<< "$NK_PAYLOAD" 2>&1 )"
@@ -585,7 +586,7 @@ expect_contains "AK-8 AC-4.1 …and closes the item the matrix ask opened" "|key
   "$(nt_owed "$RCW" owed_lines)"
 expect_regex "AK-8b …its one fact a waiver event naming the criterion, by the waiver's one writer" \
   '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said=I waive row AC-1, the live check moved to the next wave\|' \
-  "$(bash -c '. "$1/reader.sh"; cat "$(reader_log "$2")"' _ "$NT_LIB" "$EG6_PAGE" | grep '|ev=waiver|ac=')"
+  "$(cat "$(run_log "$EG6_PAGE")" | grep '|ev=waiver|ac=')"
 expect_eq "AK-8a …and no other: the question's and the other row's stay open" "waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
 # WAIVING A QUESTION SETTLES ITS FINDINGS: `waive <question>` closes the `finding:<record>#<n>` items of that question's
@@ -610,8 +611,8 @@ fp_plan() {
   p="$(plan_fixture "$(fp_plan_path "$r")" wave "${FP_ROW:-| T1 | 4 | build | the first build | implementor | — | — | 30 | REQ-1 | a.sh | — | — | landed |}")" || return 1
   awk -v b="$b" '/^rigor: /{ print "rigor: double\nreview-cadence: once\nfix-policy: S1,S2-on\nfix-cap: 4"; next }
     /^multi_agent: /{ $0 = "multi_agent: true" } /^base-sha: /{ $0 = "base-sha: " b } { print }' "$p" > "$p.t" && mv "$p.t" "$p"
-  printf '%s\n' "$@" >> "$(plan_fixture_log "$p")"
-  seal_fixture "$p" "$(plan_fixture_log "$p")"
+  printf '%s\n' "$@" >> "$(run_log "$p")"
+  seal_fixture "$p" "$(run_log "$p")"
 }
 fp_record() {
   local r="$1" f="$2" q="$3" res="$4" rg="$5"; shift 5
@@ -665,8 +666,8 @@ expect_eq "AK-10 AC-7.2 waive:structure waits on T2, open and born of its review
   "$(nt_owed "$RFX" ask_waits_on waive:structure)"
 nt_owed "$RFX" owed_send
 expect_eq "AK-10a …so the turn end sends nothing for it" "0" "$(nt_calls)"
-printf 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z\n' >> "$(plan_fixture_log "$(fp_plan_path "$RFX")")"
-seal_fixture "$(fp_plan_path "$RFX")" "$(plan_fixture_log "$(fp_plan_path "$RFX")")"
+printf 'run/v1|ev=published|row=T2|at=2026-10-04T12:20:00Z\n' >> "$(run_log "$(fp_plan_path "$RFX")")"
+seal_fixture "$(fp_plan_path "$RFX")" "$(run_log "$(fp_plan_path "$RFX")")"
 expect_eq "AK-10b once T2 lands the waiver waits on the person" "user" "$(nt_owed "$RFX" ask_waits_on waive:structure)"
 nt_owed "$RFX" owed_send
 expect_eq "AK-10c …and the turn end sends it" "1" "$(nt_calls)"

@@ -35,7 +35,7 @@ bionic_need slots.sh _slots_take_one
 bionic_need suite.sh bionic_suite_start
 
 # The caller of `line_publish` names itself: the queue by default; the hand landing sets kind=hand, by, why and LINE_SID.
-LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none
+LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none; LINE_SAID=""; LINE_BY_SESSION=""
 LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds
 
 # The suite bar, seconds of the gate's promise, asked at load 0 so a busy machine judges as a quiet one.
@@ -321,6 +321,25 @@ line_answers() {  # <run log> [awk options] <program> -> it over the answers
   local IFS=$' \t\n'
   line_held "$1" && bionic_need present.sh present_read || return 0
   present_log "$1"; present_read "${@:2}"
+}
+
+# line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per standing red no later green verdict of its suite closed; 2: unloaded
+line_standing_open() {
+  local IFS=$' \t\n'
+  line_held "${1:-}" || return 0
+  bionic_need present.sh present_read || return 2
+  present_log "$1" || return 2
+  present_read "$_LINE_GREEN_AWK"'
+    function base(s) { sub(/.*\//, "", s); return s }
+    function newer(a1, p1, a2, p2) { return (a1 != "" && a2 != "" && a1 != a2) ? a1 > a2 : p1 > p2 }
+    $1 == "standing" { k = base(line_kv("suite")) SUBSEP line_kv("head")
+      if (!(k in at)) order[++n] = k
+      sn[k] = line_kv("suite"); hd[k] = line_kv("head"); cs[k] = line_kv("cause"); lg[k] = line_kv("log"); at[k] = line_kv("at"); ps[k] = NR }
+    $1 == "verdict" && line_green() { b = base(line_kv("suite")); a = line_kv("at")
+      if (!(b in ga) || newer(a, NR, ga[b], gp[b])) { ga[b] = a; gp[b] = NR } }
+    END { for (i = 1; i <= n; i++) { k = order[i]; split(k, kk, SUBSEP)
+        if (kk[1] in ga && newer(ga[kk[1]], gp[kk[1]], at[k], ps[k])) continue
+        printf "%s\t%s\t%s\t%s\n", sn[k], hd[k], (cs[k] == "" ? "-" : cs[k]), (lg[k] == "" ? "-" : lg[k]) } }'
 }
 
 # _line_fold <record> -> per open entry, in record order, tab-separated:
@@ -1069,7 +1088,8 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   for over in ${over//,/ }; do
     case "$over" in [0-9]*/[0-9]*) worktree_overrun_event "$root" "$plan" bar "${over%/*}" "${over#*/}" "$row" ;; esac
   done
-  line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" "why=${LINE_WHY}" \
+  line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
+    ${LINE_SAID:+"said=${LINE_SAID}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
     "suites=${sui:-none}" >/dev/null
   [ -z "$LINE_DEBT_ID" ] \
@@ -1157,8 +1177,8 @@ _line_unwritable() {  # <record> <branch> [<again>] -> the refusal of an unwrita
 # `land <tree> --by-hand --reason '<why>'`: the row enters the line, its candidate is built and linted, no suite runs,
 # and it publishes; its carrier is this call's subshell. The writer's suites, the commit the row's head holds that they
 # were green at, and its log: all three or none.
-line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log>] -> LANDED | REFUSED
-  local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" onto plan s
+line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<words>]] -> LANDED | REFUSED
+  local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" words="${8:-}" onto plan s
   [ -n "$why" ] || { _wt_refuse "no-reason path=${target:-<none>} — a hand landing says why: land <tree> --by-hand --reason '<why>'"; return 2; }
   case "$why" in *'|'*|*$'\n'*|*$'\r'*) _wt_refuse "reason-unwritable path=${target:-<none>} — the reason holds a | or a line break; say it on one line without |"; return 2 ;; esac
   if [ -n "${suites}${at}${log}" ]; then
@@ -1174,7 +1194,17 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log>] -
   onto="$LINE_RUN_ONTO"; plan="$LINE_RUN_PLAN"
   for s in "$sid" "$LINE_RUN_BY"; do _line_bound_to "$root" "$s" "$plan" && break; s=""; done
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
-  ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" )
+  ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$words" )
+}
+_line_hand_by() {  # <root> <plan> <words> -> LINE_BY: said_by's under Claude Code or on --words, else git's; 2 refused
+  if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
+    bionic_need said.sh said_by && said_by "$3" "$2" >/dev/null \
+      || { _wt_refuse "words-unfound rc=${SAID_RC:-?} — no prompt the person typed holds the words, or git has no user.name; quote their words as typed"; return 2; }
+    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_fold "$3" | tr -d '|')"; return 0
+  fi
+  LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
+  [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
+  LINE_BY="${LINE_BY//|/}"; LINE_BY="${LINE_BY:--}"
 }
 # Both precede the publish: the judge reads the ready, `_line_born_close` the verdicts. LINE_ME is the carrier.
 _line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> -> 0 written
@@ -1189,7 +1219,7 @@ _line_hand_verdicts() {  # <plan> <row> <green-at> <suites> <log> -> 0 a green p
   done
 }
 _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <log> — the carrier's own subshell
-  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" wt root branch head acc rec row by c lt lb rc i n s g="" lo lc
+  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" words="${9:-}" wt root branch head acc rec row c lt lb rc i n s g="" lo lc
   _wt_land_checks "$target" "$onto" "$plan" 0 || return 2
   wt="$_WT_ABS"; root="$_WT_ROOT"; branch="$_WT_BRANCH"
   head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)"
@@ -1206,15 +1236,13 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   }
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
-  by="$(git -C "$root" config user.name 2>/dev/null)"
-  [ -n "$by" ] || by="$(git -C "$root" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
-  by="${by//|/}"; [ -n "$by" ] || by="-"
+  _line_hand_by "$root" "$plan" "$words" || return 2
   _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   if [ -n "$suites" ]; then
     _line_hand_verdicts "$plan" "$row" "$g" "$suites" "$vlog" \
       || { _wt_refuse "verdicts-unwritten row=${row} path=${rec} — the verdict for ${LINE_UNWRITTEN} at ${g} is not recorded, so nothing is published; make the record writable, land again"; return 2; }
   fi
-  LINE_KIND=hand; LINE_BY="$by"; LINE_WHY="$why"; LINE_SID="$sid"
+  LINE_KIND=hand; LINE_WHY="$why"; LINE_SID="$sid"
   n="${BIONIC_LINE_HAND_WAIT:-900}"; case "$n" in ''|*[!0-9]*) n=900 ;; esac
   lt=""; lb=""; i=0; rc=3
   while [ "$rc" = 3 ]; do

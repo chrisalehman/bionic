@@ -111,7 +111,6 @@ _fx_plan() {
       _fx_kind "$i" "$rows"
       if [ "$FX_KIND" = build ]; then
         printf 'Rulings: none. The row changes lib/fx-%s.sh and its test, and nothing else.\n\n' "$i"
-        printf 'suites: fx-%s.test.sh, fx-%s.test.sh, shell-lint.test.sh\nlands-on: fx-%s.test.sh, shell-lint.test.sh\n' "$i" $((i > 1 ? i - 1 : 1)) "$i"
       else
         printf 'Rulings: none. The row writes its record and nothing else.\n'
       fi
@@ -222,7 +221,7 @@ _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
     p) _fx_c line_event @P dispatch "row=T$i" "name=T$i-p$j" role=bionic:implementor "session=$FX_SID" "tool_use_id=toolu_fx${i}p$j" \
          "brief=.bionic/docs/record/$FX_NAME/briefs/T$i.md" "sum=$(printf '%064d' $((i * 1000 + j)))" ;;
     c) FX_PC="$(_fx_commit "$i" "T$i candidate $j")" || return 1
-       _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$FX_PC" "tree=$FX_ROOTV/.bionic/tmp/landing/$(( j % 3 + 1 ))" ;;
+       _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$FX_PC" "tree=$FX_ROOTV/.bionic/tmp/landing/$(( j % 3 + 1 ))" "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh" ;;
     x) w="$(_fx_commit "$i" "T$i head $j")" || return 1
        _fx_c line_event @P standing "head=$w" suite=shell-lint.test.sh lines=1 \
          "log=.bionic/docs/record/$FX_NAME/line/T$i-p$j-standing.log" cause=code against=- ;;
@@ -290,8 +289,9 @@ _fx_row() {
   fi
   for j in 1 2; do
     _fx_c line_ready_event @P "row=T$i" "name=$nm" "commit=$c" "branch=$br" "tree=$tr" \
-      "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh" debt=- "carrier=1$i:Mon Nov 23 10:00:00 2026" "age=1795000000:$i"
-    _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$c" "tree=$FX_ROOTV/.bionic/tmp/landing/$j"
+      debt=- "carrier=1$i:Mon Nov 23 10:00:00 2026" "age=1795000000:$i"
+    _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$c" "tree=$FX_ROOTV/.bionic/tmp/landing/$j" \
+      "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh"
     if [ "$j" = 1 ] && [ $((i % 5)) -eq 0 ]; then
       _fx_c line_returned_event @P "row=T$i" why=lint "detail=lib/fx-$i.sh:1 wave"
       continue

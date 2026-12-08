@@ -23,7 +23,7 @@ ll_cleanup() {
 trap ll_cleanup EXIT
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 LL_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-for LL_HELPER in own-pid world wait landing-world; do
+for LL_HELPER in own-pid world wait landing-world run-log; do
   [ -r "$LL_HERE/lib/$LL_HELPER.sh" ] && . "$LL_HERE/lib/$LL_HELPER.sh" \
     || { echo "landing-line.prelude.sh: cannot load $LL_HERE/lib/$LL_HELPER.sh" >&2; exit 1; }
 done
@@ -86,7 +86,7 @@ ll_wait_file() {
 ll_ev() {
   ll_all "$1" | grep -E "^run/v1[|]ev=$2[|]"
 }
-ll_log() { printf '%s/.bionic/docs/record/wave-x/run.log' "$1"; }
+ll_log() { run_log "$(ll_plan "$1")"; }
 ll_acts() { /usr/bin/grep -v '|at=2026-10-04T00:0[1-9]:00Z$' "$(ll_log "$1")" 2>/dev/null; }
 ll_all() { cat "$(ll_log "$1")" 2>/dev/null; }
 ll_head() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }

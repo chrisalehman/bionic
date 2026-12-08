@@ -13,9 +13,8 @@
 
 ROSTER_SCHEMA_VERSION="v1"
 
-# The one read-only role set, an allow-list, so an unknown type is a writer: the bionic roles whose role files
-# disallow Write and Edit, plugin-qualified, and the harness's bare `Explore` and `Plan`. A constant, since walls.sh's
-# commit arm asks on every Bash call.
+# The one read-only role set, an allow-list, so an unknown type is a writer: the bionic roles whose files disallow
+# Write and Edit, plugin-qualified, and the harness's bare `Explore` and `Plan`. A constant: walls.sh asks per Bash call.
 ROLE_READONLY_SET="bionic:researcher bionic:test-runner bionic:auditor bionic:critic Explore Plan"
 
 # No word splitting, since walls.sh moves IFS; the quoted `$want` matches literally.
@@ -26,8 +25,8 @@ role_is_readonly() {  # <subagent_type> -> 0 a read-only role · 1 anything else
   return 1
 }
 
-# The dispatch wall and the tick both count writers here, by the latest row's `subagent_type=`. A name with no row,
-# an empty or unknown type, or an unreadable roster counts as a writer.
+# The dispatch wall and the tick both count writers here, by the latest row's `subagent_type=`. A name with no row, an
+# empty or unknown type, or an unreadable roster counts as a writer.
 budget_open_writers() {  # <roster file>; stdin: the open names, one per line -> the writers among them
   local f="${1:-}" names types type nn n=0 ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   names="$(cat)"
@@ -37,7 +36,6 @@ budget_open_writers() {  # <roster file>; stdin: the open names, one per line ->
     printf '%s' "$nn"
     return 0
   fi
-  # One `T:<type>` line per name asked; any other count makes every name a writer.
   types="$(ROSTER_BOW_NAMES="$names" ROSTER_BOW_F="$f" awk -v rpfx="roster-state/${ver}|" '
     BEGIN {
       nn = split(ENVIRON["ROSTER_BOW_NAMES"], ask, "\n")
@@ -66,7 +64,6 @@ budget_open_writers() {  # <roster file>; stdin: the open names, one per line ->
   printf '%s' "$n"
 }
 
-# The roster file's first line, carrying the schema version.
 roster_header() {  # -> the roster file's first line
   printf '# bionic session roster — schema roster-state/%s — machine-local, safe to delete\n' \
     "$ROSTER_SCHEMA_VERSION"
@@ -79,22 +76,22 @@ roster_pipe_escape() {  # <plain value> -> the value as the row stores it
   printf '%s' "${v//|/%7C}"
 }
 
-# The fields holding a list or an encoded command: never cut, carried byte for byte when a successor adopts the row.
-ROSTER_LIST_FIELDS="files suites_allowed lands_on re_executes questions claims"
+# List and encoded-command fields: never cut, copied byte for byte to an adopting successor.
+ROSTER_LIST_FIELDS="files suites_allowed re_executes questions claims"
 
 roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or a bare word
   local status="" session="" name="" agent_id="" launched_at="" subagent_type=""
   local model="" deliverable="" source="" duration="" progress="" claims=""
   local cadence="" absent="" waiver="" teammate_id="" adopted_from="" tool_use_id="" plan=""
   local files="" suites_allowed="" suites_source="" re_executes="" amended="" extended=""
-  local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" lands_on="" reason=""
+  local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" reason=""
   local landed="" landed_at="" has_landed=0 has_landed_at=0
   local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at="" run_for=""
   local has_run_pid=0 has_run_log=0 has_run_head=0 has_run_cmd=0 has_run_started_at=0 has_run_rc=0 has_run_ended_at=0 has_run_for=0
   local has_teammate_id=0 has_adopted_from=0 has_amended=0 has_extended=0
   local has_reason=0
   local has_held=0 has_done=0 has_questions=0 has_lands_red=0 has_red_evidence=0 has_pushed=0
-  local has_row=0 has_lands_on=0 brief="" brief_sum="" has_brief=0 has_brief_sum=0
+  local has_row=0 brief="" brief_sum="" has_brief=0 has_brief_sum=0
   local has_files=0 has_suites_allowed=0 has_suites_source=0 has_re_executes=0
   local arg key val out
 
@@ -142,7 +139,6 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
       red_evidence)  red_evidence="$val"; has_red_evidence=1 ;;
       pushed)        pushed="$val";       has_pushed=1 ;;
       row)           row="$val";          has_row=1 ;;
-      lands_on)      lands_on="$val";     has_lands_on=1 ;;
       brief)         brief="$val";        has_brief=1 ;;
       brief_sum)     brief_sum="$val";    has_brief_sum=1 ;;
       landed)        landed="$val";       has_landed=1 ;;
@@ -186,7 +182,6 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   if [ "$has_red_evidence" -eq 1 ]; then out="$out|red_evidence=$red_evidence"; fi
   if [ "$has_pushed" -eq 1 ]; then out="$out|pushed=$pushed"; fi
   if [ "$has_row" -eq 1 ]; then      out="$out|row=$row"; fi
-  if [ "$has_lands_on" -eq 1 ]; then out="$out|lands_on=$lands_on"; fi
   if [ "$has_brief" -eq 1 ]; then    out="$out|brief=$brief"; fi
   if [ "$has_brief_sum" -eq 1 ]; then out="$out|brief_sum=$brief_sum"; fi
   if [ "$has_run_pid" -eq 1 ]; then        out="$out|run_pid=$run_pid"; fi
@@ -204,7 +199,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
 }
 
 # The ids under an open contract of a name `roster_open_names` answers open, counted distinct; an id is discharged
-# by an ack later than its row's occupancy stamp. Reads `$ROSTER_FILE` and `$ROSTER_VERSION`.
+# by an ack later than its row's occupancy stamp.
 live_ids_of_name() {  # <name> -> the agent ids currently under an open contract, one per line
   local f="$ROSTER_FILE" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}" ledger open nl='
 '
@@ -234,8 +229,7 @@ live_ids_of_name() {  # <name> -> the agent ids currently under an open contract
   return 0
 }
 
-# An id's contract is its last row, with no status filter: an amended or extended successor copies the identity.
-# An empty id, or a missing, unreadable or symlinked roster, is rc 1.
+# An id's contract is its last row, no status filter: an amended or extended successor copies the identity.
 roster_row_for_id() {  # <roster> <id> -> the last roster-state/ row whose agent_id= is <id>; 1 when none
   local f="$1" id="$2"
   [ -n "$id" ] || return 1
@@ -285,13 +279,12 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
   function _roster_discharged(born, ack) {
     return (_roster_stamp_ok(born) && _roster_stamp_ok(ack) && ack "" > born "")
   }
-  # The occupancy stamp: `restarted_at`, set when an agent restarted after an ack, else `launched_at`.
+  # A restart after an ack stamps `restarted_at`.
   function _roster_occupied_at(line,   cand) {
     cand = _roster_kv(line, "restarted_at")
     if (cand == "") cand = _roster_kv(line, "launched_at")
     return cand
   }
-  # The open names of one roster, each followed by a newline, in first-seen order.
   function _roster_open_of(f, ledger, sid, rpfx,   ACK, seen, order, born, n, line, rs, nm, i, out, cand) {
     _roster_acks(ledger, ACK)
     n = 0
@@ -335,8 +328,96 @@ roster_open_names() {  # <roster> [ack ledger] [session id] -> the open names, o
   return 0
 }
 
-# The same predicate over many rosters in one awk, for hooks/session-start.sh's hook timeout. The caller filters
-# each path to a regular file. A roster with an open name prints; no session filter.
+# Per target, its latest by=patrol order, as the tick filters them.
+roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per target
+  local f="${1:-}" sid="${2:-}"
+  { [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; } || return 0
+  ROSTER_PO_F="$f" awk -v sid="$sid" '
+    BEGIN {
+      f = ENVIRON["ROSTER_PO_F"]; n = 0
+      while ((getline line < f) > 0) {
+        if (index(line, "stop-order/v1|") != 1) continue
+        np = split(line, p, "|"); by = ""; s = ""; t = ""; e = ""; at = ""
+        for (i = 2; i <= np; i++) { j = index(p[i], "="); k = substr(p[i], 1, j - 1); v = substr(p[i], j + 1)
+          if (k == "by") by = v; else if (k == "session") s = v; else if (k == "target") t = v
+          else if (k == "epoch") e = v; else if (k == "at") at = v }
+        if (by != "patrol" || (s != "" && s != sid) || t !~ /^[A-Za-z0-9_.-]+$/ || t ~ /^[0-9]+$/ || e !~ /^[0-9]+$/) continue
+        if (!(t in m)) order[++n] = t
+        if (!(t in m) || e + 0 > m[t] + 0) { m[t] = e; a[t] = at }
+      }
+      close(f)
+      for (i = 1; i <= n; i++) printf "%s\t%s\t%s\n", order[i], m[order[i]], a[order[i]]
+    }' </dev/null 2>/dev/null
+  return 0
+}
+
+# One state per open name, the first that applies: stopped, gone (a non-empty <panel> lacks it), held, ordered,
+# holds. L, the occupancy stamp, voids an older order or stop.
+roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> <name>\t<state>\t<at|->
+  local f="${1:-}" sid="${3:-}" open ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
+  open="$(roster_open_names "$f" "${2:-}" "$sid")"
+  [ -n "$open" ] || return 0
+  ROSTER_SH_F="$f" ROSTER_SH_OPEN="$open" ROSTER_SH_ORDERS="$(roster_patrol_orders "${4:-}" "$sid")" \
+  ROSTER_SH_STOPS="${5:-}" ROSTER_SH_PANEL="${6:-}" \
+  awk -v sid="$sid" -v rpfx="roster-state/${ver}|" "$_ROSTER_OPEN_AWK"'
+    BEGIN {
+      nn = split(ENVIRON["ROSTER_SH_OPEN"], name, "\n")
+      for (i = 1; i <= nn; i++) if (name[i] != "") want[name[i]] = 1
+      f = ENVIRON["ROSTER_SH_F"]
+      while ((getline line < f) > 0) {
+        if (index(line, rpfx) != 1) continue
+        if (!_roster_live(_roster_kv(line, "status"))) continue
+        rs = _roster_kv(line, "session")
+        if (sid != "" && rs != "" && rs != sid) continue
+        k = _roster_kv(line, "name"); if (k == "") k = "(unnamed)"
+        gsub(/\t/, " ", k)
+        if (!(k in want)) continue
+        cand = _roster_occupied_at(line)
+        # A later row wins a tie, so a hold row is read.
+        if ((k in la) && !(_roster_stamp_ok(la[k]) && (!_roster_stamp_ok(cand) || cand "" >= la[k] ""))) continue
+        la[k] = cand; id[k] = _roster_kv(line, "agent_id"); hd[k] = _roster_kv(line, "held")
+      }
+      close(f)
+      n = split(ENVIRON["ROSTER_SH_ORDERS"], ol, "\n")
+      for (i = 1; i <= n; i++) if (split(ol[i], q, "\t") == 3) ord[q[1]] = q[3]
+      ns = split(ENVIRON["ROSTER_SH_STOPS"], sl, "\n")
+      for (i = 1; i <= ns; i++) { split(sl[i], q, " "); st[i] = q[1]; ts[i] = q[2] }
+      np = split(ENVIRON["ROSTER_SH_PANEL"], pl, "\n")
+      for (i = 1; i <= np; i++) if (pl[i] != "") { split(pl[i], q, "|"); onpanel[q[1]] = 1; panel = 1 }
+      for (i = 1; i <= nn; i++) {
+        k = name[i]; if (k == "") continue
+        l = substr(la[k], 1, 19); state = "holds"; at = "-"; best = ""
+        for (j = 1; j <= ns; j++) {
+          if (ts[j] == "" || !(st[j] == k || (id[k] != "" && st[j] == id[k]))) continue
+          if (substr(ts[j], 1, 19) > l && (best == "" || substr(ts[j], 1, 19) > substr(best, 1, 19))) best = ts[j]
+        }
+        o = ((k in ord) ? ord[k] : "")
+        h = hd[k]; sub(/[ \t].*$/, "", h)
+        if (best != "") { state = "stopped"; at = best }
+        else if (panel && !(k in onpanel)) state = "gone"
+        else if (o != "" && substr(o, 1, 19) >= l) {
+          if (h != "" && substr(h, 1, 19) >= substr(o, 1, 19)) { state = "held"; at = h }
+          else { state = "ordered"; at = o }
+        }
+        printf "%s\t%s\t%s\n", k, state, at
+      }
+    }' </dev/null 2>/dev/null
+  return 0
+}
+
+# The writers that take a slot: every count of them.
+roster_slot_writers() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> one name a line
+  local nm st at
+  while IFS=$'\t' read -r nm st at; do
+    case "$st" in holds|held) : ;; *) continue ;; esac
+    [ "$(printf '%s\n' "$nm" | budget_open_writers "${1:-}")" = 1 ] && printf '%s\n' "$nm"
+  done <<ROSTER_SLOT_WRITERS
+$(roster_slot_holders "$@")
+ROSTER_SLOT_WRITERS
+  return 0
+}
+
+# The same predicate over many rosters in one awk, for hooks/session-start.sh's hook timeout; no session filter.
 roster_open_counts() {  # stdin: key<TAB>roster<TAB>ledger -> key<TAB>count<TAB>roster
   local ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   awk -F'\t' -v rpfx="roster-state/${ver}|" "$_ROSTER_OPEN_AWK"'
@@ -349,8 +430,7 @@ roster_open_counts() {  # stdin: key<TAB>roster<TAB>ledger -> key<TAB>count<TAB>
   return 0
 }
 
-# The name's latest row copied with `landed=` and `landed_at=` last, appended by one `printf`. A second mark of the
-# same commit appends nothing.
+# The name's latest row copied with `landed=` and `landed_at=` last, appended by one `printf`.
 roster_mark_landed() {  # <roster> <name> <40-hex commit> <ISO-UTC> -> 0 · 1 · 2
   local f="${1:-}" name="${2:-}" c="${3:-}" at="${4:-}" last
   case "$c" in *[!0-9a-f]*|'') return 2 ;; esac
@@ -496,7 +576,6 @@ roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
   return 0
 }
 
-# The sweeper ledger beside a roster; nothing when the roster is misnamed or the ledger unreadable.
 roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
   local f="${1:-}" base ledger=""
   base="${f##*/}"
