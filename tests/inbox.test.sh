@@ -57,7 +57,7 @@ in_world() {  # -> the world root
   awk -v b="$(git -C "$r" rev-parse main)" '{ print } /^working-branch: / { print "base-sha: " b }' "$p" > "$p.n" && mv "$p.n" "$p" || return 1
   seal_fixture "$p"
   for t in T1 T2; do
-    printf '%s|row=%s|lands_on=a.test.sh\n' \
+    printf '%s|row=%s\n' \
       "$(roster_row_fixture status=intended session="$WORLD_SID" name="wx-$t" agent_id="b00$t" plan="$p")" "$t" \
       >> "$r/.bionic/tmp/roster-$WORLD_SID.state"
   done
@@ -487,7 +487,7 @@ expect_eq "(y6) …the run's log holds each" "3" "$(/usr/bin/grep -c -E "^run/v1
 section "§GRANT: one rule call grants a file and a suite; a successor of the row is born holding both (AC-24.1, AC-24.2)"
 
 # fails-when: a second command is needed for the grant, or the successor's brief, the contract its row is born from, lacks either.
-printf '%s|row=T1|lands_on=a.test.sh\n' "$(roster_row_fixture status=identified session="$WORLD_SID" name=gx-T1 agent_id=g00T1 \
+printf '%s|row=T1\n' "$(roster_row_fixture status=identified session="$WORLD_SID" name=gx-T1 agent_id=g00T1 \
   plan="$W/.bionic/docs/plans/epic-x/wave-x.plan.md" files=T1.txt suites_allowed=a.test.sh suites_source=declared)" >> "$ROSTER"
 in_walls "$W" g00T1 'bash tests/b.test.sh'
 expect_eq "(gr0) control: gx-T1's run of b.test.sh, outside its suites, is refused (exit 2)" "2" "$IN_RC"

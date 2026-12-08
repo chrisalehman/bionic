@@ -882,9 +882,8 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
-# one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
-# reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
+# known-limits-part <row> renders `### Known limits` from the standing findings at `defer`
+# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
 # Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
@@ -895,7 +894,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
   # be read.
   local plan="$1" id s r p t st n=0 body="" owed
   KL_UNSTATED=""
-  owed="$(proof_findings_owed "$plan" 2>/dev/null)" || return 2
+  owed="$(proof_findings_standing "$plan" 2>/dev/null)" || return 2
   while read -r id s r p t; do
     [ "$p" = defer ] || continue
     st="$(proof_finding_stated "$plan" "$id")"; [ "$?" -ne 2 ] || return 2
@@ -938,7 +937,7 @@ poker_verb_known_limits_part() {
   fi
   plan_verb_open known-limits-part
   if ! bionic_need line.sh line_reviews_commit \
-     || ! _line_load_proof || ! declare -F proof_findings_owed >/dev/null 2>&1; then
+     || ! _line_load_proof || ! declare -F proof_findings_standing >/dev/null 2>&1; then
     die "REFUSED — the renderer (lib/line.sh) or the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was rendered."
     exit 2
   fi
