@@ -1,6 +1,6 @@
 #!/bin/bash
-# spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches a
-# parallel writer makes its tree. `usage` below states each verb; ready and the watcher start a row's check,
+# spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches one
+# makes its tree. `usage` below states each verb; ready and the watcher start a row's check,
 # `check <plan> <row>`, detached.
 # A create prints one line, only for what it read back (HEAD, branch, the link's target), and on any failure removes
 # what it made. head= and base= are both full SHAs, so a reader sees they are equal without resolving anything; the
@@ -92,11 +92,10 @@ land    a person's landing (the line lands a row with ready). With
 ready   the writer's landing, run from the row's own tree. Refuses a tree
         that is dirty, detached or not ahead, and a range that commits
         .bionic (GUARD, exit 1), before any landing tree is taken. Enters
-        the row in the line with the suites its launch line names
-        (lands_on=), prints QUEUED and exits 0: the row's check, started
-        detached when none lives for it, builds the candidate, runs each suite
-        there through the gate and publishes when every one is green. Its
-        words, LANDED and the acts owed, or RED with its log, CONFLICT and
+        the row in the line, prints QUEUED and exits 0: the row's check, started
+        detached when none lives for it, builds the candidate, runs the suites
+        its change adds or changes through the gate and publishes when all are
+        green. Its words, LANDED and the acts owed, or RED with its log, CONFLICT and
         the others, go to the row's check log. --within is accepted and
         bounds nothing: the call ends at once.
 USAGE
