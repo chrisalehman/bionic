@@ -71,18 +71,18 @@ proof_floor_line() {
 # _proof_log_awk <args> -> awk under LC_ALL=C: a byte that is no character stops awk in a UTF-8 locale.
 _proof_log_awk() { LC_ALL=C awk "$@"; }
 
-# proof_floor_owed <log> -> the suites the log's last run left red, comma-joined by file name: the runner's `Failed:`
-# block after the last `Gating:` line after the last `head=` header. Nothing for a green run or a log ending `rc=0`.
+# proof_floor_owed <log> [owed|count] -> the suites its last run left red, comma-joined by file name (the `Failed:`
+# block after the last `Gating:` after the last `head=`; none for `rc=0`), or that `Gating:` as `<passed>/<total>`.
 proof_floor_owed() {
-  _proof_log_awk '
+  _proof_log_awk -v m="${2:-owed}" '
     NF { last = $0 }
-    /^head=([0-9a-f]+|none) dirty=([0-9]+|none)$/ { seen = 1; o = ""; inf = 0; next }
+    /^head=([0-9a-f]+|none) dirty=([0-9]+|none)$/ { seen = 1; o = g = ""; inf = 0; next }
     !seen { next }
-    /^Gating: [0-9]+ passed, [0-9]+ failed$/ { o = ""; inf = 0; v = 1; next }
+    /^Gating: [0-9]+ passed, [0-9]+ failed$/ { o = ""; inf = 0; v = 1; g = $2 "/" ($2 + $4); next }
     v && $0 == "Failed:" { inf = 1; next }
     inf && /^    - [^ ]/ { s = substr($0, 7); sub(/ .*$/, "", s); sub(/.*\//, "", s); o = o (o == "" ? "" : ",") s; next }
     inf { inf = 0 }
-    END { if (o != "" && last !~ /^rc=0[ \t\r]*$/) print o }' "${1:-/dev/null}" 2>/dev/null
+    END { if (m == "count") { if (g != "") print g } else if (o != "" && last !~ /^rc=0[ \t\r]*$/) print o }' "${1:-/dev/null}" 2>/dev/null
 }
 
 # proof_inherited_lines <plan> -> `inherited: <suite> base=<sha> head=<sha> at=<ISO-UTC> evidence=<log>` per inherited
@@ -2004,7 +2004,8 @@ $1
 PROOF_OWED_IN
 }
 
-# proof_whole_text <plan> <tree> [<head>] -> `proof_stands` in words: only a covered head reads `green at` first.
+# proof_whole_text <plan> <tree> [<head>] -> `proof_stands` in words: the run at the head with its count, or the one
+# in its place, each red it left `green since at` a landing or `not since`.
 proof_whole_text() {
   local h="${3:-}"
   [ -n "$h" ] || h="$(proof_branch_head "$1" "$2" 2>/dev/null)" || h=""
@@ -2012,24 +2013,45 @@ proof_whole_text() {
   _proof_derive proof_whole_text "$_PROOF_TREE_KEY" _proof_whole_made "$1" "$2" "$h"
 }
 _proof_whole_made() {
-  local st f n d l k names x rest
+  local st f n d l k names x rest ev o cnt c cl walk
   rest="$(proof_stands "$1" "$2" "${3:-}")"
   st="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"; f="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
   n="${rest%%$'\t'*}"; d="${rest#*$'\t'}"
   if [ "$n" = 1 ]; then l='1 landing'; else l="$n landings"; fi
   case "$st" in
-    covered)
-      case "$n:$d" in
-        0:*) printf 'green at %.8s\n' "$f" ;;
-        *:moved-no-code) printf 'green at %.8s, %s since moved no code\n' "$f" "$l" ;;
-        *) printf 'green at %.8s, %s since\n' "$f" "$l" ;;
-      esac ;;
+    covered|red)
+      x="$(_proof_last_read "$1" regression head)"
+      if [ -n "$x" ] && [ "${f#"$x"}" != "$f" ]; then
+        ev="$(_proof_last_read "$1" regression evidence)"; o="$(_proof_last_read "$1" regression owed)"
+      else
+        x="$(proof_lines "$1" | awk -v f="$f" "$(proof_awk)"'
+          proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD != "" && index(f, PROOF_HEAD) == 1 { e = PROOF_EVIDENCE; o = PROOF_OWED }
+          END { print e "\t" o }')"
+        ev="${x%%$'\t'*}"; o="${x#*$'\t'}"
+      fi
+      _proof_roots_load
+      case "$ev" in /*|'') : ;; *) ev="$(docs_root "$2" 2>/dev/null)/$ev" ;; esac
+      cnt="$(proof_floor_owed "$ev" count)"
+      [ -n "$cnt" ] || cnt='?/?'
+      if [ "$n" = 0 ]; then
+        [ "$st" = red ] || st=green
+        printf '%s at %.8s, %s\n' "$st" "$f" "$cnt"; return 0
+      fi
+      c="${3:-}"
+      o="$(_proof_less_inherited "$o" "$(proof_inherited "$1")")"
+      cl=""; [ -z "$o" ] || cl="$(_proof_past_f "$1" "$2" "$f" "$c" "$o" closes)"
+      case $? in 0|2) : ;; *) cl="" ;; esac
+      [ -n "$cl" ] || cl="$(printf '%s\n' "$o" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "") print $i "\t-" }')"
+      case "$cl" in *$'\t'[0-9a-f]*) walk="$(_proof_past_f "$1" "$2" "$f" "$c" "" list)" ;; *) walk="" ;; esac
+      [ "$st" = red ] || d=""
+      printf '%s\n%s\n' "$walk" "$cl" | awk -F'\t' -v h="${c:0:8}" -v f="${f:0:8}" -v cnt="$cnt" -v l="$l" -v open=",$d," '
+        index($0, "landing ") == 1 { split($0, a, " "); r[a[2]] = substr(a[3], 5); next }
+        NF == 2 { s = s (s == "" ? "; red there: " : "; ") $1 ($2 == "-" || index(open, "," $1 ",") ? " not since" : " green since at " substr($2, 1, 8) " (" r[$2] ")") }
+        END { printf "no whole run at %s: in its place %s at %s, %s since%s\n", h, cnt, f, l, s }' ;;
     uncovered)
       x="${d//[!,]/}"; k=$((${#x} + 1)); names="${d:0:8}"; [ "$k" = 1 ] || names="$names and $((k - 1)) more"
       [ "$d" != - ] || { k='?'; names=unread; }
       printf '%s of %s not covered since green at %.8s: %s\n' "$k" "$l" "$f" "$names" ;;
-    red)
-      case "$n" in 0) printf 'red at %.8s\n' "$f" ;; *) printf 'red at %.8s, %s before this head\n' "$f" "$l" ;; esac ;;
     none)
       case "$d" in
         failed) printf "red at %.8s, not in this head's history\n" "$f" ;;
@@ -2137,7 +2159,6 @@ _proof_floor_made() {
   h="$_PF_H"; owed="$_PF_OWED"
   c="$(git -C "$tree" rev-parse --verify -q "${c}^{commit}" 2>/dev/null)" || c=""
   [ "$based" = 0 ] || [ -z "$c" ] || [ "$h" = "$c" ] || ! git -C "$tree" merge-base --is-ancestor "$h" "$c" 2>/dev/null || behind=1
-  # Only the closes are asked: a commit no run proved must not hide a red still open.
   [ -z "$owed" ] || [ "$behind" = 0 ] || owed="$(_proof_open_reds "$plan" "$tree" "$h" "$c" "$owed")"
   [ -z "$owed" ] || { printf 'owed\t%s\n' "$owed"; return 0; }
   [ "$based" = 1 ] || { printf 'uncovered\tthe proved head is not a commit here\n'; return 0; }
@@ -2151,7 +2172,8 @@ _proof_floor_made() {
 
 # _proof_past_f <plan> <tree> <F> <head> <owed> [closes|list] -> 0 when every first-parent commit F..<head> is excused
 # (prose, or release with a check) or proved (its landing's suites newest-green at it) and every red closed by a later
-# green landing; 2 printing the open suites; 1 naming the first unproved commit. `closes` judges the closes alone;
+# green landing; 2 printing the open suites; 1 naming the first unproved commit. `closes` prints
+# `<suite>\t<its closing landing | ->` per owed suite;
 # `list` prints each commit as `landing <commit> row=<id|-> suites=<a,b|-> <prose|release|green|red|none>`, exit 0.
 _proof_past_f() {
   local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs chk
@@ -2193,7 +2215,8 @@ _proof_past_f_awk() {
   PROOF_ONLY="$1" PROOF_OWED_SET="$2" awk -F'\t' '
     $1 == "W" { n++; wc[n] = $2; wt[n] = $3; np = split($4, p, " "); wp[n] = p[1]; wq[n] = (np > 1 ? p[2] : ""); tof[$2] = $3; next }
     $1 == "K" { chk[$2] = 1; next }
-    $1 == "O" { if ($3 != "" && index($3, "—") != 1) orow[$2] = $3; if ($4 != "" && $4 != "-") osu[$2] = $4; next }
+    $1 == "O" { if ($3 != "" && index($3, "—") != 1 && !(($2 SUBSEP $3) in oseen)) { oseen[$2, $3] = 1; orow[$2] = (($2 in orow) ? orow[$2] "," : "") $3 }
+      if ($4 != "" && $4 != "-") osu[$2] = $4; next }
     $1 == "R" {
       k = $3 SUBSEP $4
       if (!(k in rat) || $2 >= rat[k]) { rat[k] = $2; rres[k] = $5 }
@@ -2228,14 +2251,19 @@ _proof_past_f_awk() {
       if (ENVIRON["PROOF_ONLY"] == "list") exit 0
       no = split(ENVIRON["PROOF_OWED_SET"], o, ","); open = ""
       for (x = 1; x <= no; x++) {
-        s = o[x]; if (s == "") continue; r = ""; w = ""
-        for (i = 1; i <= n; i++) for (j = 0; j < 2; j++) {
-          q = (j == 0) ? wc[i] : wq[i]; if (q == "" || !((q SUBSEP s) in vat)) continue
-          if (w == "" || vat[q, s] >= w) { w = vat[q, s]; r = vres[q, s] }
+        s = o[x]; if (s == "") continue; r = ""; w = ""; g = ""
+        for (i = 1; i <= n; i++) { li = ""; lw = ""
+          for (j = 0; j < 2; j++) {
+            q = (j == 0) ? wc[i] : wq[i]; if (q == "" || !((q SUBSEP s) in vat)) continue
+            if (w == "" || vat[q, s] >= w) { w = vat[q, s]; r = vres[q, s] }
+            if (lw == "" || vat[q, s] >= lw) { lw = vat[q, s]; li = vres[q, s] }
+          }
+          if (li == "red") g = ""; else if (li == "green" && g == "") g = wc[i]
         }
         if (r != "green") open = open (open == "" ? "" : ",") s
+        if (ENVIRON["PROOF_ONLY"] == "closes") print s "\t" ((r == "green" && g != "") ? g : "-")
       }
-      if (open != "") { printf "%s", open; exit 2 }
+      if (open != "") { if (ENVIRON["PROOF_ONLY"] != "closes") printf "%s", open; exit 2 }
     }'
 }
 
@@ -2243,7 +2271,11 @@ _proof_past_f_awk() {
 _proof_open_reds() {
   local open
   open="$(_proof_past_f "$@" closes)"
-  case $? in 0) : ;; 2) printf '%s\n' "$open" ;; *) printf '%s\n' "$5" ;; esac
+  case $? in
+    0) : ;;
+    2) printf '%s\n' "$open" | awk -F'\t' '$2 == "-" { o = o (o == "" ? "" : ",") $1 } END { if (o != "") print o }' ;;
+    *) printf '%s\n' "$5" ;;
+  esac
 }
 
 _proof_run_load() { bionic_need run.sh plan_working_branch; return 0; }
