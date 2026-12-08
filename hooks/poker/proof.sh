@@ -127,8 +127,8 @@ carry_owed_key() {
 }
 
 # release_deferrals <plan> <changelog file> -> a line `release-check — deferral <id>: stated|unstated|unread`
-# for each open deferral (a deferred finding whose effective priority is defer), in the order the run
-# deferred them; unread when its sentence could not be loaded. Refuses nothing: the caller's exit is not read from it.
+# for each open deferral, in the order the run deferred them; unread when its sentence could not be loaded.
+# Refuses nothing: the caller's exit is not read from it.
 release_deferrals() {
   local plan="$1" cl="$2" DS_CL="" _id _s _r _p _t DS_ST DS_ANS DS_RC
   [ -f "$cl" ] && DS_CL="$(deferral_fold "$(cat "$cl")")"
