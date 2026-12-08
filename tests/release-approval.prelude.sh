@@ -55,7 +55,7 @@ fc_reads() {  # <head> -> the five readings a double wave plan is dealt, at <hea
   fc_line review "$1" 2026-10-12T12:00:00Z record/wave-x/adversarial-whole.md adversarial w-read pass whole
   fc_line review "$1" 2026-10-12T12:00:00Z record/wave-x/structure-whole.md structure w-read pass whole
 }
-PFC="$RFC/.bionic/docs/plans/wave-x.plan.md"
+PFC="$RFC/.bionic/docs/plans/wave-x.plan.md"; FC_LOG=""  # fc_plan sets FC_LOG once the page exists
 # fc_plan's second argument is a sed edit over the page and the log; the third, a function given the page's path, edits the page and FC_EV.
 # fc_owed_now leaves the pending criterion owed now and never run, which the gate refuses at Step 6.
 FC_SEED="$TMPROOT/fc-seed.log"; FC_EV="$TMPROOT/fc-ev.log"
@@ -73,9 +73,9 @@ fc_page15() {  # -> PFC, the run's page at 15
   printf '| — | AC-1.1 | T1 | — | the planted defect this eval must go red on | — |\n| — | AC-1.2 | T1 | — | a second planted defect | 9 |\n\n'
 }
 fc_plan() {  # <events> [<sed edit>] [<edit function>] -> PFC at current: 8, bound to this session; the record and the ledger cleared
-  rm -f "$FC_REC"/release-approval-*.md "$FC_REC/${RN_W:-review}-results"-*.md "$RFC/.bionic/tmp/owed-$SID.state" "$FC_REC/run.log" \
+  fc_page15 > "$PFC"; FC_LOG="$(run_log "$PFC")"
+  rm -f "$FC_REC"/release-approval-*.md "$FC_REC/${RN_W:-review}-results"-*.md "$RFC/.bionic/tmp/owed-$SID.state" "$FC_LOG" \
     "$(roster_of "$RFC")" "$(ack_ledger_of "$RFC")" "$FC_EV"
-  fc_page15 > "$PFC"
   printf 'run/v1|ev=dispatch|row=%s|at=\n' T1\|name=implementor T2\|name=implementor T3\|name=orchestrator > "$FC_EV"
   printf 'run/v1|ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=\n' >> "$FC_EV"
   [ -z "${3:-}" ] || "$3" "$PFC" || { echo "fc_plan: the edit $3 failed on $PFC" >&2; exit 2; }
@@ -84,9 +84,9 @@ fc_plan() {  # <events> [<sed edit>] [<edit function>] -> PFC at current: 8, bou
       /usr/bin/grep -q '|ev=published|row=T1|' "$FC_SEED" 2>/dev/null || printf 'run/v1|ev=published|row=T1|commit=%s|at=2026-10-12T10:00:00Z\n' "$FC_C"
       printf 'run/v1|ev=published|row=T2|commit=%s|at=2026-10-12T13:00:00Z\n%s\n' "$FC_R" "$1"; cat "$FC_SEED" 2>/dev/null
     } | awk -F'|' 'NF { a = $NF; sub(/^at=/, "", a); printf "%s\t%06d\t%s\n", a, NR, $0 }' | LC_ALL=C sort -t "$(printf '\t')" -k1,1 -k2,2n | cut -f3-
-    cat "$FC_EV"; } | sed -e "${2:-}" > "$FC_REC/run.log"
+    cat "$FC_EV"; } | sed -e "${2:-}" > "$FC_LOG"
   sed -e "${2:-}" "$PFC" > "$PFC.new" && mv "$PFC.new" "$PFC"
-  seal_fixture "$PFC" "$FC_REC/run.log"
+  seal_fixture "$PFC" "$FC_LOG"
   bind_marker "$RFC" "$PFC"
 }
 # The whole suite ran green at R, the head: nothing about the merge is the person's to decide.
@@ -121,7 +121,7 @@ fc_page() {  # [<arg>...] -> FC_RC, FC_OUT (stdout), FC_ERR (stderr) of `release
 fc_pages() { ( cd "$FC_REC" && ls release-approval-*.md 2>/dev/null ) | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'; }
 fc_table() { /usr/bin/grep '^release-approval/v1|dec=' "$FC_REC/release-approval-$FC_H8.md" 2>/dev/null; }
 fc_keys() { fc_table | awk -F'|' '{ for (i = 2; i <= NF; i++) if (index($i, "key=") == 1) print substr($i, 5) }'; }
-fc_appr() { /usr/bin/grep -h -e "^approved: $1 " -e "^run/v1|ev=approval|key=$1|" "$PFC" "$FC_REC/run.log" 2>/dev/null; }
+fc_appr() { /usr/bin/grep -h -e "^approved: $1 " -e "^run/v1|ev=approval|key=$1|" "$PFC" "$FC_LOG" 2>/dev/null; }
 fc_owed() { bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_SID="$3" owed_list' _ "$FC_LIB" "$RFC" "$SID" 2>/dev/null | cut -f1; }
 fc_flat() { tr '\n' ' ' | tr -s ' ' | sed 's/ $//'; }
 fc_has() { case "$1" in *"$2"*) echo yes ;; esac; }  # <haystack> <needle> -> yes when it holds it
