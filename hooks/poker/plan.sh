@@ -1098,7 +1098,7 @@ EOF
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
-    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need reader.sh reader_log && bionic_need log.sh log_append && RUN_LOG="$(reader_log "$TA_PLAN")" log_append raise "from=$TA_RAISED" "to=$((TA_RAISED + 1))" "row=$TA_ID" by=orchestrator; }; then
+    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID"; }; then
       die "task-add — the raise event of $TA_ID could not be appended to the run's log; the row is born, and the next task-add past the cap raises it again."
       exit 1
     fi
@@ -1697,11 +1697,11 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_POKER_RULING_AWK"'
+    [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_POKER_RULING_AWK$_PLAN_RAISE_AWK"'
       ev() == "overrun" { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }
       (i = ruling()) != "" { n++; if (line_kv("kind") == "fences") { f++; fe = fe "fence\t" i "\t" line_kv("leaves") "\n" } }
       ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
-      ev() == "raise" { o = o "raise\t" line_kv("row") "\t" line_kv("from") "\t" line_kv("to") "\n" }
+      ev() == "raise" { o = o "raise\t" raise_of() "\t" line_kv("from") "\t" line_kv("to") "\t" line_kv("row") "\n" }
       END { if (n) printf "rulings\t%d\t%d\n%s", n, f, fe; printf "%s", o }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept

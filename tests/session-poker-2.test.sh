@@ -363,7 +363,11 @@ expect_eq "41b6 critic I4 the tick's STANDDOWN line pastes as one hold of w-1 wi
 expect_eq "41b7 …and the stop wall's refusal prints the same command for the same row" \
   "5|w-1|why it stays up" "$(s41_hold_argv "$S41B_WALL")"
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT" 2099-01-01T00:00:00.000Z)"
-expect_eq "41b8 the wall owes no stand-down the tick ordered before the previous turn ended" "" "$(s41_refused)"
+# The ordered w-1 holds no slot, so with writers=1 and R1 ready the one duty left is R1's fill.
+S41B8_WHY="$(s41_reason)"
+expect_contains "41b8 a stand-down ordered before the previous turn ended is not owed: the turn end owes the fill of R1" \
+  "ready with room: R1 (dispatch, or make each wait)" "$S41B8_WHY"
+expect_absent "41b8b …and names no stand-down" "stand-down unanswered" "$S41B8_WHY"
 
 R41H="$(s41_world s41-hold)"
 s41_transcript 1 "w-1:idle"
@@ -420,7 +424,10 @@ expect_contains "41dc precondition: the tick stands w-1 down" "poker: STANDDOWN 
 S41DC_TR="$(s41_turn "$R41DC" "$OUT")"
 jq -nc '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"text",text:"standdown-declined: w-1 is kept for a second pass"}]}}' >> "$S41DC_TR"
 s41_stop "$R41DC" "$S41DC_TR"
-expect_eq "41dc2 the declining turn ends" "" "$(s41_refused)"
+S41DC_WHY="$(s41_reason)"
+expect_contains "41dc2 the decline answers the stand-down: the turn end owes the fill of R1" \
+  "ready with room: R1 (dispatch, or make each wait)" "$S41DC_WHY"
+expect_absent "41dc2b …and names no stand-down" "stand-down unanswered" "$S41DC_WHY"
 add_row "$R41DC" name=busy2 deliverable="$R41DC/never-written-2.md" duration="4 hours" launched_at="$(iso_ago 60)"
 s41_transcript 1 "w-1:idle" "busy2:running"
 poke "$R41DC" tick
