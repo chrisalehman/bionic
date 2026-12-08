@@ -1276,9 +1276,8 @@ $(units_rows "$1" 2>/dev/null)
 EOF
   return 1
 }
-# A roster's `lands_on=` or `suites_allowed=`: `none`, or suites split by `,` or blanks, bare or by path, with or
-# without `.test.sh`, read by the grammar of brief.sh's `Lands-on:`.
-_line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a name is not a suite
+# A hand landing's `--suites`: `none`, or suites split by `,` or blanks, in brief.sh's `Lands-on:` grammar.
+_line_suites() {  # <list> -> `a.test.sh,d/b.test.sh` | none; 1 when a name is not a suite
   case "$1" in none|none[[:space:]]*) printf 'none\n'; return 0 ;; esac
   printf '%s\n' "$1" | tr ', \t' '\n\n\n' | awk "$BIONIC_SUITE_NAME_AWK"'
     NF { t = suite_name($0); if (t == "" && lands_cmd_entry($0)) t = $0; if (t == "") { bad = 1; exit }
