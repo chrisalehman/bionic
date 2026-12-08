@@ -320,6 +320,7 @@ after them are written by hand: the limits the entry's opening states that no op
 - The close command starts 1,021 programs against its ceiling of 1,011, and the test that holds the ceilings judges only seven of the nineteen commands the table lists, close not among them, so a count over its ceiling there passes: the start-ceiling criterion (AC-11.1) is not met, and the release ships with it stated as not met on the person's ruling (D46), the work to meet it carried.
 - A change whose test suite fails can still land when that suite already fails on the branch: its row lands when its own check log holds no line beginning `FAIL: ` that the log of the same suite at the branch's head lacks, so a check log with no such line lands whatever either log says; the release card does not name that suite, and only the row's check log and one note to the orchestrating session do.
 - When two or more of a session's agents have been kept up with the `hold` verb, the Stop hook prints `awk: newline in string` and drops any stand-down order still unanswered at that turn's end.
+- A change whose test fails can still land when that test already fails on the branch and the change's own check prints no line beginning `FAIL: `; the release card does not name the test.
 
 ### The landing numbers
 
