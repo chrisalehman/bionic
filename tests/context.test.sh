@@ -23,6 +23,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -39,7 +40,7 @@ SID="c0ntext1-2222-3333-4444-555555555555"
 # mk_repo <name> <state: bare|engaged|open|closed> -> a project root; open and closed hold a plan whose run is at step
 # 4 or 9.
 mk_repo() {
-  local name="$1" state="$2"
+  local name="$1" state="$2" l
   local root="$SANDBOX/repos/$name"
   mkdir -p "$root/.bionic/tmp" "$root/.bionic/docs/plans/epic-99"
   case "$state" in
@@ -49,8 +50,8 @@ mk_repo() {
   case "$state" in open) cur=4 ;; closed) cur=9 ;; esac
   if [ -n "$cur" ]; then
     printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# fixture plan\n' > "$root/.bionic/docs/plans/epic-99/wave-01.plan.md"
-    mkdir -p "$root/.bionic/docs/record/wave-01"
-    printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:00:00Z\n' "$cur" > "$root/.bionic/docs/record/wave-01/run.log"
+    l="$(run_log "$root/.bionic/docs/plans/epic-99/wave-01.plan.md")"; mkdir -p "${l%/*}"
+    printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:00:00Z\n' "$cur" > "$l"
   fi
   printf '%s' "$root"
 }
@@ -218,7 +219,7 @@ REC=$(probe "$SANDBOX" "$(payload "$R_CLOSED")" CLAUDE_CODE_SESSION_ID="$SID" BI
 expect_eq "a closed run still identifies the session (return 0)" "0" "$(field "$REC" rc)"
 expect_eq "…and reports the verdict rather than acting on it" "none" "$(field "$REC" run_word)"
 expect_eq "…with no plan path on the 'none' verdict" "" "$(field "$REC" run_plan)"
-printf 'run/v1|ev=step|n=4|at=2026-10-05T00:00:00Z\n' >> "$R_CLOSED/.bionic/docs/record/wave-01/run.log"
+printf 'run/v1|ev=step|n=4|at=2026-10-05T00:00:00Z\n' >> "$(run_log "$R_CLOSED/.bionic/docs/plans/epic-99/wave-01.plan.md")"
 REC=$(probe "$SANDBOX" "$(payload "$R_CLOSED")" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_CONTEXT_WANT_RUN=1)
 expect_eq "…the pair: the same unbound root, its run taken back to step 4, falls back to that plan" \
   "fallback $R_CLOSED/.bionic/docs/plans/epic-99/wave-01.plan.md" "$(field "$REC" run_word) $(field "$REC" run_plan)"

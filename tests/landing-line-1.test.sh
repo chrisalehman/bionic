@@ -511,6 +511,17 @@ KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
 sed 's/^        \*"\$nl\$rec#\$n\$nl"\*) _PROOF_RATING="\$s \$r fixed" ;;$/        "") : ;;/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
 expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
   "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
+# The release card, the sitrep and the tick read the same standing findings over the same world.
+# fails-when: the card draws the born-landed finding carried, the sitrep's open count is not the standing fix and defer
+# lines, or the tick names a finding that reads fixed.
+KL9_CARD="$(ww_poke "$RK9" release-approval --preview "$PK9" | awk 'f && $0 == "" { exit } index($0, "Findings — ") == 1 { f = 1 } f')"
+KL9_SR="$(ww_poke "$RK9" sitrep "$PK9" | sed -n 's/^findings\.open: \([0-9]*\) .*/\1/p')"
+KL9_TICK="$(ww_poke "$RK9" tick | sed -n 's/^poker: FINDING \([^ ]*\) .* \([a-z]*\) ".*/\1 \2/p' | paste -sd'|' -)"
+expect_eq "(k9-card) the card draws the born-landed finding fixed and the other carried" \
+  "Findings — 2: 1 fixed · 1 carried|1|1" \
+  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^Fixed')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^Carried')"
+expect_eq "(k9-sitrep) the sitrep counts one open finding, the standing deferral" "1" "$KL9_SR"
+expect_eq "(k9-tick) the tick names the standing deferral alone" "record/wave-x/critic.md#3 defer" "$KL9_TICK"
 
 section "§HEALTH: a landing writes nothing of its row, and the judge's owed set moves with it"
 # fails-when: a landing writes its row, or the judge misses a suite it greened.

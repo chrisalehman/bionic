@@ -7,6 +7,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
 . "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count is folded from the lines the escape-hatch verbs wrote"
@@ -19,29 +20,29 @@ HH_ALL="hand-holds: total=11 · acts=8 · by-hand=1 · stop-runs=1 · declines=1
 HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
-  local p="$1" plan="$1/$PLAN_REL" rec="$1/.bionic/docs/record/wave-01-fixture" h w
+  local p="$1" plan="$1/$PLAN_REL" l h w; l="$(run_log "$plan")"
   case "$p" in "$SANDBOX"/*) : ;; *) echo "hh_plant: refusing outside the sandbox: '$p'" >&2; return 1 ;; esac
-  mkdir -p "$rec"
+  mkdir -p "${l%/*}"
   {
     printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s/.worktrees/01-T1|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-06T10:00:00Z\n' "$HH_C" "$p"
     printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T10:30:00Z\n' "$HH_C"
     printf 'run/v1|ev=published|row=T2|commit=%s|kind=hand|by=Chris|why=the line was down|at=2026-10-06T10:40:00Z\n' "$HH_C"
     printf 'run/v1|ev=hand|what=stop-run|request=2156|who=fixture:w-T3|kind=whole|key=tests/run.sh|by=fixture|why=parked behind a dead holder|at=2026-10-06T10:50:00Z\n'
-  } >> "$rec/run.log"
+  } >> "$l"
   {
     printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=decline|ceiling=6|width=|open=|free=|ready=T1|launched=|declined=no room|missed=0|idle=|room=|at=2026-10-06T09:00:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=lift|ceiling=6|width=|open=|free=|ready=|launched=|declined=|missed=0|idle=|room=|at=2026-10-06T09:10:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=t1|current=4|state=hold|ceiling=|width=6|open=6|free=0|ready=T1|launched=|declined=|missed=0|idle=|room=0|at=2026-10-06T09:20:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=t2|current=4|state=ok|ceiling=|width=6|open=5|free=1|ready=|launched=T1|declined=|missed=0|idle=|room=1|at=2026-10-06T09:30:00Z\n'
-  } >> "$rec/run.log"
+  } >> "$l"
   {
     printf 'run/v1|ev=hand|by=fixture|name=w-a|what=amend|why=widen the files|at=2026-10-06T10:00:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-b|what=amend|why=add a suite|at=2026-10-06T11:00:00Z\n'
     printf 'run/v1|ev=hand|agent=ad|by=fixture|from=old-sid|name=w-d|what=adopt|why=the session was cleared|at=2026-10-06T11:30:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-a|what=hold|why=waiting on the reader|at=2026-10-06T12:00:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-c|what=extend|why=more work|at=2026-10-06T12:30:00Z\n'
-  } >> "$rec/run.log"
-  seal_fixture "$plan" "$rec/run.log"
+  } >> "$l"
+  seal_fixture "$plan" "$l"
   {
     roster_row_fixture status=identified name=w-x agent_id=ax plan="$plan" amended="2026-10-06T12:40:00Z widen the files"
     roster_row_fixture status=identified name=w-x agent_id=ax plan="$plan" held="2026-10-06T12:40:00Z waiting fp=1-2-3"
@@ -55,7 +56,7 @@ hh_plant() {
       && LOG_AT=2026-10-06T13:00:00Z proof_event "$2" kind=regression "head=$3" evidence=record/wave-01-fixture/floor-2.log \
       && LOG_AT=2026-10-06T13:10:00Z proof_waiver_event "$2" question=evidence "head=$3" "by=Chris Lehman" "said=waive it"' \
     _ "$REPO_ROOT/payload/scripts/lib" "$plan" "$h" || echo "hh_plant: a writer refused an event in '$p'" >&2
-  printf 'run/v1|ev=hand|ac=AC-1|what=plumb-line|by=Chris Lehman|said=plumb the line|at=2026-10-06\n' >> "$rec/run.log"
+  printf 'run/v1|ev=hand|ac=AC-1|what=plumb-line|by=Chris Lehman|said=plumb the line|at=2026-10-06\n' >> "$l"
   w="$(mktemp "$SANDBOX/hh-plan.XXXXXX")"
   awk '
     /^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidence; approved: regression-2 was discussed"
@@ -65,7 +66,7 @@ hh_plant() {
                   print "waived: question=adversarial head=0123456789abcdef by Someone 2026-10-06T14:00:00Z \"fenced\""; print "\140\140\140"; print ""; print; next }
     { print }' "$plan" > "$w" && mv "$w" "$plan"
   # planted after co_fixture sealed the world, so it is sealed again
-  seal_fixture "$plan" "$rec/run.log"
+  seal_fixture "$plan" "$l"
 }
 PH="$(co_fixture handholds)"; advance_to "$PH" 8
 hh_plant "$PH"
@@ -271,7 +272,7 @@ DL_BAD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=recor
 DL_GOOD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md#A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
 PDL="$(co_fixture debtlines1)"; advance_to "$PDL" 8
 debt_plant "$PDL"
-DL_LED="$PDL/.bionic/docs/record/wave-01-fixture/run.log"
+DL_LED="$(run_log "$PDL/$PLAN_REL")"
 printf '%s\n' "$DL_BAD" >> "$DL_LED"
 seal_fixture "$PDL/$PLAN_REL" "$DL_LED"
 run_close "$PDL" check

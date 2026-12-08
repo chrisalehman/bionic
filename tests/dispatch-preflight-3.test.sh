@@ -56,7 +56,7 @@ expect_contains "§combined-deny …the brief's faults ride its detail" "names n
 
 section "§approval — a writer is denied against a plan the person has not approved"
 REPO=$(make_repo rappr yes); write_attestation "$REPO" "$SID_A"
-L="$REPO/.bionic/docs/record/wave-01-test/run.log"
+L="$(run_log "$REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")"
 /usr/bin/grep -v 'key=step3' "$L" > "$L.n" && mv "$L.n" "$L"
 seal_fixture "$REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$L"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO")"
