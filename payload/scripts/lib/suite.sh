@@ -1,18 +1,14 @@
 #!/bin/bash
-# payload/scripts/lib/suite.sh — how a suite runs: one primitive, so a suite proved at a landing starts in the
-# environment the whole run starts it in. The suite runs in <tree> as `bash <suite> [args...]`, with the names in
-# BIONIC_SUITE_SCRUB unset, stdin /dev/null, and with `--admit <id>` BIONIC_GATE_ADMIT set, so a nested ask is placed
-# under the caller's admission (an empty <id> exits 2).
+# payload/scripts/lib/suite.sh — how a suite runs: one primitive, so a suite proved at a landing starts as the whole run
+# starts it: `bash <suite> [args...]` in <tree>, BIONIC_SUITE_SCRUB names unset, stdin /dev/null, and `--admit <id>`
+# setting BIONIC_GATE_ADMIT so a nested ask is placed under the caller's admission (an empty <id> exits 2).
 #
-# A job is started with job control on around its one spawn (`set -m`): without it bash starts a background command
-# with SIGINT and SIGQUIT ignored, which no shell below can reset, and a suite that traps them goes red. A job leads
-# its own process group, so a caller that stops it walks its tree (line.sh `_line_kill_tree`) or signals its group.
-# bionic_suite_exec runs in the foreground and needs none of this. bash 3.2.
+# A job is started under `set -m` around its one spawn: otherwise bash starts a background command with SIGINT and
+# SIGQUIT ignored, which a suite that traps them cannot reset. It leads its own process group. bash 3.2.
 
 # The one grammar of a suite named to a hand landing's `--suites` or a roster's `suites_allowed=`, an awk function
 # pasted before each program that reads one: `suite_name(t)` is "" for no suite, else its canonical spelling. A name is
-# `[A-Za-z0-9_][A-Za-z0-9_-]*`, `.test.sh` optional; a path keeps plain directories, never `..` or absolute, and a
-# leading `./` is dropped. So `run.sh`, `a.b` and `../x.test.sh` are no suite.
+# `[A-Za-z0-9_][A-Za-z0-9_-]*`, `.test.sh` optional; a path keeps plain directories, never `..` or absolute.
 BIONIC_SUITE_NAME_AWK='
 function suite_name(t,   n, P, i) {
   while (t ~ /^\.\/.*\//) t = substr(t, 3)
@@ -25,7 +21,7 @@ function suite_name(t,   n, P, i) {
 '
 
 # Under load `set -m` can print `child setpgid … Operation not permitted`, so the spawn's stderr is /dev/null and the
-# job gets the caller's back on fd 9. Job control is left as the caller had it.
+# job gets the caller's on fd 9.
 bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
   local had_m=""
   case $- in *m*) had_m=1 ;; esac
@@ -38,8 +34,7 @@ bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
   } 9>&2 2>/dev/null
 }
 
-# The names a suite does not inherit: the gate's store and lib/detach.sh's. tests/run.sh spells them again only for a
-# tree with no copy of this library.
+# The names a suite does not inherit: the gate's store and lib/detach.sh's.
 # shellcheck source=/dev/null
 . "${BASH_SOURCE[0]%/*}/detach.sh"
 BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR $DETACH_SCRUB"
@@ -57,8 +52,7 @@ _bionic_suite_run() {  # <admission | empty> <tree> <suite> [args...]
   shift 3
   exec bash "$suite" "$@" < /dev/null
 }
-# The arguments, read once for each entry point: sets _BIONIC_SUITE_ADMIT and _BIONIC_SUITE_SHIFT; rc 2 with one
-# line on stderr when they cannot be read.
+# The arguments, read once per entry point: sets _BIONIC_SUITE_ADMIT and _BIONIC_SUITE_SHIFT; rc 2 when unreadable.
 _bionic_suite_args() {  # <caller's name> [--admit <id>] <tree> <suite> ...
   local me="$1"
   shift
@@ -86,9 +80,8 @@ bionic_suite_exec() {  # [--admit <id>] <tree> <suite> [args...] -> the suite's 
   ( _bionic_suite_run "$_BIONIC_SUITE_ADMIT" "$@" )
 }
 
-# A run the machine refused a fork did not run: bash 3.2 prints `<script>: fork: Resource temporarily unavailable`
-# (bash 5 `fork: retry: `). Read only for a failed run: tests/run.sh reports it not run (75), line.sh `_line_verdict`
-# gives `none`. The line must be whole, so a test quoting it stays red.
+# A run the machine refused a fork did not run: tests/run.sh reports it not run (75), line.sh `_line_verdict` gives
+# `none`. Only a whole line counts (bash 3.2 `<script>: fork: Resource temporarily unavailable`, bash 5 adds `retry: `).
 bionic_fork_refused() {  # <log> -> 0 when a line of it is the shell's own refusal of a process
   LC_ALL=C grep -Eq '^[^ ]+: fork: (retry: )?Resource temporarily unavailable$' "$1" 2>/dev/null
 }
