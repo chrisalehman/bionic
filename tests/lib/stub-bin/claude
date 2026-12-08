@@ -1,0 +1,3 @@
+#!/bin/sh
+# A suite's claude: it says nothing and fails, so no suite reaches a model.
+exit 1

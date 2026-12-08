@@ -138,7 +138,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh bind <plan>   name the open run this session is working (rewrites its binding)"
   die "  bash ${HOOK_DIR}/session-poker.sh extend <name> <reason>   re-open a MET row for <name>: a fresh row goes on the roster, launched now, so the next tick reads it live again"
   die "  bash ${HOOK_DIR}/session-poker.sh hold <name> <reason>   answer a STANDDOWN by keeping <name> up: the tick prints it held, and orders no stop, until its launch, deliverable or messages change"
-  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --removes|--fences '<what it leaves>' [--words '<the user's words>'] [--files+ <path>]... [--suites+ <suite>]...   record a binding ruling for a live writer: pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, widening the writer's row, and every later brief of its row carries the grant"
+  die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' [--kept '<why the design it names does not fit>'] [--words '<the user's words>']] [--files+ <path>]... [--suites+ <suite>]...   record a binding call for a live writer once the second opinion is asked (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --ruled '<the person's words>' admits a fourth fix on one file, once they typed those words after its refusal; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
@@ -197,9 +197,10 @@ ruling_flags() {  # <whose> <command to type> <args>... -> RULE_PARTS, RULE_REST
   local who="$1" again="$2" kind=""
   shift 2; RULE_PARTS=(); RULE_REST=()
   while [ $# -gt 0 ]; do
-    case "$1" in
-      --removes) kind+=r; RULE_PARTS+=(kind=removes); shift; continue ;;
-      --cause|--belongs|--fences) [ $# -ge 2 ] || usage "$VERB $1 takes a value." ;;
+    case "$VERB:$1" in
+      decisions:--removes) kind+=r; RULE_PARTS+=(kind=removes); shift; continue ;;
+      rule:--kept) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule --kept takes why the design the objection names does not fit." ;;
+      *:--cause|*:--belongs|decisions:--fences) [ $# -ge 2 ] || usage "$VERB $1 takes a value." ;;
       *) RULE_REST+=("$1"); shift; continue ;;
     esac
     case "$1" in
@@ -208,6 +209,8 @@ ruling_flags() {  # <whose> <command to type> <args>... -> RULE_PARTS, RULE_REST
     esac
     shift 2
   done
+  # An own decision still states removes or fences; a writer's call is checked by ruling_call.
+  [ "$VERB" = decisions ] || return 0
   [ "${#kind}" -le 1 ] || usage "$VERB takes one of --removes or --fences."
   ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die_run "REFUSED — the ruling for $who needs --cause, --belongs, and --removes or --fences '<what it leaves>'; nothing written." "$again"; exit 2; }
 }
@@ -217,7 +220,7 @@ ruling_flags() {  # <whose> <command to type> <args>... -> RULE_PARTS, RULE_REST
 VERB="$1"; shift
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
-  rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --removes" ;;
+  rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>'" ;;
   amend) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh amend <name> --files+ <path> --reason '<why>'" ;;
 esac
 if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "REFUSED — $ALIAS_GONE_SAID. Nothing was run."; exit 1; fi
@@ -287,15 +290,17 @@ case "$VERB" in
     HOLD_NAME="$1"
     HOLD_REASON="$2"
     ;;
-  # rule <writer> <text> <shape>; ruling-ack the id the push printed; rulings the writer. --words quotes the person,
-  # held to lib/said.sh `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
+  # rule <writer> [<text>] <facts>; a grant alone takes no text. --words quotes the person, held to lib/said.sh
+  # `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
   rule)
-    RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""
-    if [ $# -lt 2 ] || [ -z "${1//[[:space:]]/}" ] || [ -z "${2//[[:space:]]/}" ]; then
-      usage "rule takes two arguments, the writer's roster name and the ruling's text, then its shape, then optionally --words '<the user's words>', --files+ <path> and --suites+ <suite>."
+    RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""; RULE_TEXT=""; RULE_CALL=""
+    if [ $# -lt 1 ] || [ -z "${1//[[:space:]]/}" ]; then
+      usage "rule takes the writer's roster name, then the call's text, --cause and --belongs, optionally --kept '<why>', --words '<the user's words>', --files+ <path> and --suites+ <suite>; a grant alone takes no text."
     fi
-    RULE_WRITER="$1"; RULE_TEXT="$2"; shift 2
+    RULE_WRITER="$1"; shift
+    case "${1---}" in --*) ;; *) RULE_TEXT="$1"; RULE_CALL=1; shift ;; esac
     ruling_flags "$RULE_WRITER" "${RUN_DEFAULT/<writer>/$RULE_WRITER}" "$@"
+    [ "${#RULE_PARTS[@]}" -eq 0 ] || RULE_CALL=1
     set -- ${RULE_REST[@]+"${RULE_REST[@]}"}
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -303,12 +308,13 @@ case "$VERB" in
         *) usage "unknown argument for rule: $1" ;;
       esac
       case "$1" in
-        --words) RULE_WORDS="$2" ;;
+        --words) RULE_WORDS="$2"; RULE_CALL=1 ;;
         --files+) RULE_FILES="${RULE_FILES}$2"$'\n' ;;
         --suites+) RULE_SUITES="${RULE_SUITES}$2"$'\n' ;;
       esac
       shift 2
     done
+    [ -n "$RULE_FILES$RULE_SUITES" ] || RULE_CALL=1
     ;;
   ruling-ack)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "ruling-ack takes exactly one argument: the ruling's id."

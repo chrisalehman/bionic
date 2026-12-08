@@ -1309,29 +1309,33 @@ EOF
           said_check "$RULE_WORDS" "$RULE_PLAN" "a ruling's quote" || exit 2
           RULE_TEXT="$RULE_TEXT words=\"$(said_fold "$RULE_WORDS" | tr '"' "'")\" session=$SAID_SESSION"
         fi
-        # A grant widens the row first through `amend` itself, every check made and nothing written on a refusal;
-        # the ruling then carries what it granted, where later briefs read it (`poker_brief_grants`).
-        RULE_GRANT=()
-        if [ -n "$RULE_FILES$RULE_SUITES" ]; then
-          RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_SUITES="$RULE_SUITES" AMEND_NARROW="" \
-            AMEND_RUNS="" AMEND_BY="" AMEND_RULED=1 AMEND_REASON="granted by ruling: $(ruling_clean "$RULE_TEXT")" \
-            poker_verb_amend 2>&1)"; RULE_AM_RC=$?
-          case "$RULE_AM_RC:$RULE_AM" in
-            0:*"amended — "*) : ;;
-            *) die "REFUSED — the grant could not widen $RULE_WRITER's row, so neither it nor the ruling is written:"
-               printf '%s\n' "${RULE_AM:-(amend said nothing)}" >&2
-               exit 2 ;;
+        # The call is recorded first, so an objected or refused one widens nothing; the grant then widens the row
+        # through `amend` itself, every check made and nothing written on a refusal.
+        rule_unwritten() { die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to${1-}."; exit 2; }
+        RULE_ID=""; RULE_SAID=" — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
+        if [ -n "$RULE_CALL" ]; then
+          RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=rule)"; RULE_RC=$?
+          case "$RULE_RC" in
+            0) say "ruling $RULE_ID recorded for $RULE_WRITER$RULE_SAID" ;;
+            1|2) exit "$RULE_RC" ;;
+            *) rule_unwritten ;;
           esac
-          RULE_GF="$(printf '%s' "$RULE_FILES" | awk 'NF' | paste -sd, -)"; RULE_GS="$(printf '%s' "$RULE_SUITES" | awk 'NF' | paste -sd, -)"
-          RULE_GRANT=(${RULE_GF:+"files=$RULE_GF"} ${RULE_GS:+"suites=$RULE_GS"})
-          RULE_TEXT="$RULE_TEXT — granted:${RULE_GF:+ files $RULE_GF}${RULE_GS:+ suites $RULE_GS}"
         fi
-        RULE_ID="$(ruling_record "$ROSTER_FILE" "$RULE_WRITER" "$RULE_TEXT" "${RULE_PARTS[@]}" by=rule ${RULE_GRANT[@]+"${RULE_GRANT[@]}"})" || RULE_ID=""
-        if [ -z "$RULE_ID" ]; then
-          die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to."
-          exit 2
-        fi
-        say "ruling $RULE_ID recorded for $RULE_WRITER${RULE_GRANT[0]+, its row widened by the grant} — its next tool result carries it, and its commit and ready are refused until it is shown; read it with: rulings $RULE_WRITER"
+        [ -n "$RULE_FILES$RULE_SUITES" ] || exit 0
+        RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_SUITES="$RULE_SUITES" AMEND_NARROW="" \
+          AMEND_RUNS="" AMEND_BY="" AMEND_RULED=1 AMEND_REASON="granted by ruling${RULE_ID:+ $RULE_ID}" \
+          poker_verb_amend 2>&1)"; RULE_AM_RC=$?
+        RULE_GF="$(printf '%s' "$RULE_FILES" | awk 'NF' | paste -sd, -)"; RULE_GS="$(printf '%s' "$RULE_SUITES" | awk 'NF' | paste -sd, -)"
+        case "$RULE_AM_RC:$RULE_AM" in
+          0:*"amended — "*) : ;;
+          *) die "REFUSED — the grant could not widen $RULE_WRITER's row, so it is not written${RULE_ID:+ (the call $RULE_ID is recorded)}:"
+             printf '%s\n' "${RULE_AM:-(amend said nothing)}" >&2
+             [ -z "$RULE_ID" ] || die "grant it alone once the row can carry it: bash ${HOOK_DIR}/session-poker.sh rule $RULE_WRITER${RULE_GF:+$(printf -- ' --files+ %s' ${RULE_GF//,/ })}${RULE_GS:+$(printf -- ' --suites+ %s' ${RULE_GS//,/ })}"
+             exit 2 ;;
+        esac
+        RULE_ID="$(ruling_grant "$ROSTER_FILE" "$RULE_WRITER" ${RULE_GF:+"files=$RULE_GF"} ${RULE_GS:+"suites=$RULE_GS"})" \
+          || rule_unwritten "; its row is widened, its grant unwritten"
+        say "ruling $RULE_ID recorded for $RULE_WRITER, its row widened by the grant$RULE_SAID"
         exit 0 ;;
       ruling-ack)
         RA_LINE="$(ruling_fold "$ROSTER_FILE" | awk -F"$RULING_US" -v id="$RULING_ID" '$1 == id { print; exit }')"
