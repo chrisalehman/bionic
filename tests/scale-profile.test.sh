@@ -134,6 +134,8 @@ run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "W-FOUR" "claude-son
 expect_eq "T.w2 three writers open at task scale → the fourth is REFUSED" "deny" "$GATE_VERDICT"
 expect_contains "T.w3 …by the budget wall, at the scale's cap" "writers: budget=3 open=3 with-this-dispatch=4" "$GATE_VERR"
 expect_contains "T.w4 …which names the cap's source, the scale profile" "the task scale's writer cap" "$GATE_VERR"
+expect_contains "T.w4b …and each holding writer with its state, its row - when no roster row names one" \
+  "    open: W-ONE (row -, holds) — once it has landed, close it" "$GATE_VERR"
 s22_set_budget "$REPO" "writers=5 source=user"
 run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$BRIEF_FULL" "W-FOUR" "claude-sonnet-5" "$SP_NONE" "implementor")"
 expect_eq "T.w6 a person's writers=5 line overrides the cell: the fourth is ADMITTED" "allow" "$GATE_VERDICT"
