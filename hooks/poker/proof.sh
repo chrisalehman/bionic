@@ -1205,10 +1205,8 @@ PF_PAIRS_LIST
   #
   # `finding-move <record>#<n> fixed <row>` says a row of `## Tasks` fixed it, and takes no words:
   #
-  #   moved: <record>#<n> to=fixed row=<T> by=<git user.name> at=<ISO-UTC>
-  #
   # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
-  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=<who>`. Main thread only.
+  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`.
   poker_verb_finding_move() { poker_verb_held finding_move_lines finding-move; }
   finding_move_lines() {
     if ! bionic_need proof.sh proof_finding_rating \
@@ -1268,11 +1266,14 @@ FM_FINDING
     FM_ROW_ST=""
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
-    FM_WHO="$(deferral_fold "$(git -C "$PV_REPO" config user.name 2>/dev/null)")"
-    if [ -z "$FM_WHO" ]; then
+    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
+    poker_by "$FM_RAW" "$PV_PLAN" "a move" >/dev/null; FM_RC=$?
+    if [ "$FM_RC" -eq 3 ]; then
       die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
       exit 1
     fi
+    [ "$FM_RC" -eq 0 ] || exit "$FM_RC"
+    FM_WHO="$SAID_BY"; FM_SES="$SAID_BY_SESSION"
     # A SENTENCE MOVES NOTHING: it is the orchestrator's, given before the release card, so it asks for no words. Its
     # event restates where the finding stands (its newest `to=`, which the reader's standing fact keeps): none, the
     # registration's deferral or a person's defer. A finding moved to fix or to a row is no carry, and is refused.
@@ -1283,17 +1284,14 @@ FM_FINDING
         ''|deferred|defer) : ;;
         *) die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1 ;;
       esac
-      proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" \
+      proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"} \
         || { die "REFUSED — the sentence of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same sentence"; exit 2; }
       say "finding-move — $(clean "$FM_ID") states its Known-limits sentence, by $(clean "$FM_WHO"); it stands where it stood${FM_STAND:+ ($FM_STAND)}, and the release card draws it."
       exit 0
     fi
-    if [ -z "$FM_ROW" ]; then
-      poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
-    fi
     if [ -n "$FM_ROW" ]; then
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"
-      proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO"
+      proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"}
     elif [ "$FM_TO" = defer ]; then
       FM_EV="to=defer by=$FM_WHO, its deferral${FM_SENT:+ and its sentence}"
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" to=defer "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "session=$SAID_SESSION" \
