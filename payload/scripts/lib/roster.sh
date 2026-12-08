@@ -13,9 +13,8 @@
 
 ROSTER_SCHEMA_VERSION="v1"
 
-# The one read-only role set, an allow-list, so an unknown type is a writer: the bionic roles whose role files
-# disallow Write and Edit, plugin-qualified, and the harness's bare `Explore` and `Plan`. A constant, since walls.sh's
-# commit arm asks on every Bash call.
+# The one read-only role set, an allow-list, so an unknown type is a writer: the bionic roles whose files disallow
+# Write and Edit, plugin-qualified, and the harness's bare `Explore` and `Plan`. A constant: walls.sh asks per Bash call.
 ROLE_READONLY_SET="bionic:researcher bionic:test-runner bionic:auditor bionic:critic Explore Plan"
 
 # No word splitting, since walls.sh moves IFS; the quoted `$want` matches literally.
@@ -26,8 +25,8 @@ role_is_readonly() {  # <subagent_type> -> 0 a read-only role · 1 anything else
   return 1
 }
 
-# The dispatch wall and the tick both count writers here, by the latest row's `subagent_type=`. A name with no row,
-# an empty or unknown type, or an unreadable roster counts as a writer.
+# The dispatch wall and the tick both count writers here, by the latest row's `subagent_type=`. A name with no row, an
+# empty or unknown type, or an unreadable roster counts as a writer.
 budget_open_writers() {  # <roster file>; stdin: the open names, one per line -> the writers among them
   local f="${1:-}" names types type nn n=0 ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   names="$(cat)"
@@ -77,22 +76,22 @@ roster_pipe_escape() {  # <plain value> -> the value as the row stores it
   printf '%s' "${v//|/%7C}"
 }
 
-# The fields holding a list or an encoded command: never cut, carried byte for byte when a successor adopts the row.
-ROSTER_LIST_FIELDS="files suites_allowed lands_on re_executes questions claims"
+# List and encoded-command fields: never cut, copied byte for byte to an adopting successor.
+ROSTER_LIST_FIELDS="files suites_allowed re_executes questions claims"
 
 roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or a bare word
   local status="" session="" name="" agent_id="" launched_at="" subagent_type=""
   local model="" deliverable="" source="" duration="" progress="" claims=""
   local cadence="" absent="" waiver="" teammate_id="" adopted_from="" tool_use_id="" plan=""
   local files="" suites_allowed="" suites_source="" re_executes="" amended="" extended=""
-  local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" lands_on="" reason=""
+  local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" reason=""
   local landed="" landed_at="" has_landed=0 has_landed_at=0
   local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at="" run_for=""
   local has_run_pid=0 has_run_log=0 has_run_head=0 has_run_cmd=0 has_run_started_at=0 has_run_rc=0 has_run_ended_at=0 has_run_for=0
   local has_teammate_id=0 has_adopted_from=0 has_amended=0 has_extended=0
   local has_reason=0
   local has_held=0 has_done=0 has_questions=0 has_lands_red=0 has_red_evidence=0 has_pushed=0
-  local has_row=0 has_lands_on=0 brief="" brief_sum="" has_brief=0 has_brief_sum=0
+  local has_row=0 brief="" brief_sum="" has_brief=0 has_brief_sum=0
   local has_files=0 has_suites_allowed=0 has_suites_source=0 has_re_executes=0
   local arg key val out
 
@@ -140,7 +139,6 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
       red_evidence)  red_evidence="$val"; has_red_evidence=1 ;;
       pushed)        pushed="$val";       has_pushed=1 ;;
       row)           row="$val";          has_row=1 ;;
-      lands_on)      lands_on="$val";     has_lands_on=1 ;;
       brief)         brief="$val";        has_brief=1 ;;
       brief_sum)     brief_sum="$val";    has_brief_sum=1 ;;
       landed)        landed="$val";       has_landed=1 ;;
@@ -184,7 +182,6 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   if [ "$has_red_evidence" -eq 1 ]; then out="$out|red_evidence=$red_evidence"; fi
   if [ "$has_pushed" -eq 1 ]; then out="$out|pushed=$pushed"; fi
   if [ "$has_row" -eq 1 ]; then      out="$out|row=$row"; fi
-  if [ "$has_lands_on" -eq 1 ]; then out="$out|lands_on=$lands_on"; fi
   if [ "$has_brief" -eq 1 ]; then    out="$out|brief=$brief"; fi
   if [ "$has_brief_sum" -eq 1 ]; then out="$out|brief_sum=$brief_sum"; fi
   if [ "$has_run_pid" -eq 1 ]; then        out="$out|run_pid=$run_pid"; fi
@@ -232,7 +229,7 @@ live_ids_of_name() {  # <name> -> the agent ids currently under an open contract
   return 0
 }
 
-# An id's contract is its last row, with no status filter: an amended or extended successor copies the identity.
+# An id's contract is its last row, no status filter: an amended or extended successor copies the identity.
 roster_row_for_id() {  # <roster> <id> -> the last roster-state/ row whose agent_id= is <id>; 1 when none
   local f="$1" id="$2"
   [ -n "$id" ] || return 1

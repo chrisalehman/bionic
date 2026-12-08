@@ -53,7 +53,7 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 - ` · before-card: <name>[,<name>]`: a check owed before the release card, which lists it as ran or not run.
 - ` · adds: <n>` and ` · removes: <n>` (code), `tests-` and `tools-` before each (tests, and the workshop `tools/`): the characters the row may add and remove.
 
-**The row's section.** `## T<n> — <title>` holds what a person has to say about the row — research to read, rulings — and its `suites:` and `lands-on:` lines, each defaulting to `Files`' `*.test.sh` entries. Its agent, tree, base, state and landing are events: `reader.sh <plan> status <id>`.
+**The row's section.** `## T<n> — <title>` holds what a person has to say about the row — research to read, rulings. Its agent, tree, base, state and landing are events: `reader.sh <plan> status <id>`.
 
 **Approvals and proofs a row waits on** are events in `record/<wave>/run.log`, each appended by its verb, never by a hand edit:
 

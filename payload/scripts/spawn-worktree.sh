@@ -1,6 +1,6 @@
 #!/bin/bash
-# spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches a
-# parallel writer makes its tree. `usage` below states each verb; ready and the watcher start a row's check,
+# spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches one
+# makes its tree. `usage` below states each verb; ready and the watcher start a row's check,
 # `check <plan> <row>`, detached.
 # A create prints one line, only for what it read back (HEAD, branch, the link's target), and on any failure removes
 # what it made. head= and base= are both full SHAs, so a reader sees they are equal without resolving anything; the
@@ -40,7 +40,7 @@ Usage:
   spawn-worktree.sh create <base-sha> <branch-name> [worktree-parent-dir] [--for <name>]
   spawn-worktree.sh remove <worktree-path>
   spawn-worktree.sh mark   <worktree-path> --for <name>
-  spawn-worktree.sh land   <worktree-path> --by-hand --reason '<why>' [--suites <a,b> --green-at <commit> --log <path>]
+  spawn-worktree.sh land   <worktree-path> --by-hand --reason '<why>' [--words '<their words>'] [--suites <a,b> --green-at <commit> --log <path>]
   spawn-worktree.sh ready  [--within <seconds>]
 
 create  makes the branch AND the worktree at exactly <base-sha>, verifies
@@ -77,8 +77,9 @@ land    a person's landing (the line lands a row with ready). With
         landing tree the tool owns, runs nothing, and fast-forwards the
         session's bound plan's working-branch to it under the line's one
         publish lock; then removes the tree, prunes, keeps the branch. The
-        record's published line and the row's - T<n>: line carry the git
-        user, the time and the reason. With --suites <a,b> --green-at
+        record's published line carries who, the time and the reason:
+        under CLAUDECODE=1 the orchestrator, or the git user on --words
+        a prompt of theirs holds. With --suites <a,b> --green-at
         <commit> --log <path>, all three or none, what the person says of
         the writer's run is recorded too: one green verdict per suite,
         keyed by that commit (one the row's head holds), its log that
@@ -92,11 +93,10 @@ land    a person's landing (the line lands a row with ready). With
 ready   the writer's landing, run from the row's own tree. Refuses a tree
         that is dirty, detached or not ahead, and a range that commits
         .bionic (GUARD, exit 1), before any landing tree is taken. Enters
-        the row in the line with the suites its launch line names
-        (lands_on=), prints QUEUED and exits 0: the row's check, started
-        detached when none lives for it, builds the candidate, runs each suite
-        there through the gate and publishes when every one is green. Its
-        words, LANDED and the acts owed, or RED with its log, CONFLICT and
+        the row in the line, prints QUEUED and exits 0: the row's check, started
+        detached when none lives for it, builds the candidate, runs the suites
+        its change adds or changes through the gate and publishes when all are
+        green. Its words, LANDED and the acts owed, or RED with its log, CONFLICT and
         the others, go to the row's check log. --within is accepted and
         bounds nothing: the call ends at once.
 USAGE
@@ -377,12 +377,14 @@ cmd_remove() {
 # and why; the session (CLAUDE_CODE_SESSION_ID) names the bound plan and its working branch. Only the main thread may
 # run it. A bare `land` names both ways and exits 2.
 cmd_land() {
-  local target="" by_hand=0 why="" suites="" at="" log="" lib_session sid root
+  local target="" by_hand=0 why="" words="" suites="" at="" log="" lib_session sid root
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --by-hand) by_hand=1; shift ;;
       --reason) why="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
       --reason=*) why="${1#--reason=}"; shift ;;
+      --words) words="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
+      --words=*) words="${1#--words=}"; shift ;;
       --suites) suites="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
       --suites=*) suites="${1#--suites=}"; shift ;;
       --green-at) at="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
@@ -409,7 +411,7 @@ cmd_land() {
   . "${LIB_WORKTREE%/*}/line.sh" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${LIB_WORKTREE%/*}/line.sh"; exit 2; }
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "${target:-.}" 2>/dev/null)" || root="$(worktree_root 2>/dev/null)" || root=""
-  WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log"
+  WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log" "$words"
   exit $?
 }
 

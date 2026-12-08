@@ -12,7 +12,6 @@ Suites: none  # *.test.sh names or a path-qualified run.sh; other runners: Re-ex
 Re-executes: `<cmd>`
 Questions: <q>[, <q>]  # reviewer roles only
 Row: <id>  # the plan row a writer runs; the integrate row runs reviews-part <id>
-Lands-on: <suite>[, <suite>] | none <reason>  # the landing runs these once, within Suites:
 Lands-by: bash <plugin-root>/scripts/spawn-worktree.sh ready --within <seconds>  # last act; answers QUEUED
 Lands-red: <suite> until <ext:slug | approval:name>  # optional
 Red-evidence: <path under record/>  # with Lands-red:

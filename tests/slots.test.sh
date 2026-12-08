@@ -705,6 +705,7 @@ T="$1"
 . "$T/lib/roster-row.sh"
 . "$T/lib/swept-marker.sh"
 . "$T/lib/live-answer.sh"
+. "$T/lib/run-log.sh"
 POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
@@ -712,8 +713,8 @@ S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 export BIONIC_PROBE_CORES=64
 room_plan() {  # <repo> <scale> <budget or -> <ready rows> -> the plan page at 15, its run's log at step 4, approved
   local repo="$1" scale="$2" budget="$3" n="$4" i=0
-  local f="$repo/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" l="$repo/.bionic/docs/record/wave-01-fixture/run.log"
-  mkdir -p "$(dirname "$f")" "${l%/*}"
+  local f="$repo/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" l
+  mkdir -p "$(dirname "$f")"
   {
     printf -- '---\ngoverning-skill: superpowers:writing-plans\ncanonical_sdlc_version: 15\nscale: %s\n' "$scale"
     [ "$budget" = - ] || printf 'parallel-budget: %s\n' "$budget"
@@ -723,6 +724,7 @@ room_plan() {  # <repo> <scale> <budget or -> <ready rows> -> the plan page at 1
       printf '| T%s | 4 | build | row %s | — | 10 | REQ-x | payload/f%s.sh | — |\n' "$i" "$i" "$i"
     done
   } > "$f"
+  l="$(run_log "$f")"; mkdir -p "${l%/*}"
   printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'step|n=4' 1 'approval|key=step3|by=fixture|said=approved' 2 > "$l"
   touch "$f"
 }
@@ -755,7 +757,7 @@ room_case idle2 task - 0 2
 room_case full task - 0 5
 room_case waveidle wave "$CAP3" 0 1
 r="$(make_repo agree)"; room_plan "$r" task - 3; p="$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
-printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'dispatch|row=T1|name=W-1' 3 'dispatch|row=T2|name=W-2' 4 'published|row=T2' 5 >> "$r/.bionic/docs/record/wave-01-fixture/run.log"
+printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'dispatch|row=T1|name=W-1' 3 'dispatch|row=T2|name=W-2' 4 'published|row=T2' 5 >> "$(run_log "$p")"
 printf 'agree=%s\n' "$(bash -c '. "$1/run.sh"; . "$1/units.sh"; . "$1/reader.sh"; units_rows "$2" | while IFS= read -r x; do
   printf "%s:%s/%s " "${x%%$(printf "\t")*}" "$(units_field "$x" status)" "$(reader_main "$2" status "${x%%$(printf "\t")*}" | sed -n "s/^state=//p")"; done' _ "${S46_LIB%/*}" "$p")"
 ROOM_TS_EOF
