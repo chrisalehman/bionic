@@ -26,7 +26,7 @@
 #   §ROOM        how many writers fit is one arithmetic: at task scale, with no person's cap, the
 #                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
 #                person's line overrides it in all three; and a FILL over slots it cannot fill names
-#                the idle ones.
+#                the idle ones; a writer the tick orders stopped holds no slot in that same tick.
 #   §OWNER       lib/roster.sh roster_slot_holders gives each open name one state (holds, held,
 #                ordered, stopped, gone) from the roster, ack ledger, patrol orders, stops and panel;
 #                roster_slot_writers lists the holds and held writers.
@@ -760,6 +760,20 @@ r="$(make_repo agree)"; room_plan "$r" task - 3; p="$r/.bionic/docs/plans/epic-9
 printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'dispatch|row=T1|name=W-1' 3 'dispatch|row=T2|name=W-2' 4 'published|row=T2' 5 >> "$(run_log "$p")"
 printf 'agree=%s\n' "$(bash -c '. "$1/run.sh"; . "$1/units.sh"; . "$1/reader.sh"; units_rows "$2" | while IFS= read -r x; do
   printf "%s:%s/%s " "${x%%$(printf "\t")*}" "$(units_field "$x" status)" "$(reader_main "$2" status "${x%%$(printf "\t")*}" | sed -n "s/^state=//p")"; done' _ "${S46_LIB%/*}" "$p")"
+# r-tick: writers=1, one ready row, and one writer MET, landed and on a fresh panel, which this tick orders stopped.
+r="$(make_repo r-tick)"; new_roster "$r"
+room_plan "$r" task "writers=1 suites=2 worktrees=8 test_jobs=8 source=user" 1
+echo done > "$r/w1-report.md"; backdate "$r/w1-report.md" 300
+add_row "$r" name=W-1 agent_id=aw1-66666666666666 deliverable="$r/w1-report.md" duration="4 hours" \
+  launched_at="$(iso_ago 600)" "$(said "$r" W-1)"
+bash -c '. "$1/roster.sh" && roster_mark_landed "$2" W-1 "$3" 2026-09-05T00:51:00Z' _ "${S46_LIB%/*}" "$(roster_of "$r")" \
+  "$(printf 'a%.0s' $(seq 1 40))"
+tr="$SP_CONFIG_DIR/projects/-fixture-project/$SID.jsonl"; mkdir -p "${tr%/*}"
+plant_answer "$tr" fresh W-1:idle
+forget_digest "$r"; poke "$r" tick; rm -f "$tr"
+printf 'r-tick.sd=%s\n' "$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^poker: STANDDOWN W-1 ')"
+printf 'r-tick.order=%s\n' "$(/usr/bin/grep -c '|by=patrol|.*target=W-1$' "$r/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null)"
+printf 'r-tick.fill=%s\n' "$(printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T' | sed 's/^poker: FILL //')"
 ROOM_TS_EOF
 cat > "$ROW/w.sh" <<'ROOM_W_EOF'
 set -uo pipefail
@@ -828,6 +842,10 @@ expect_eq "ROOM.4f a person's cap at wave scale reads the same: one row ready ov
   "IDLE 2 of 3 writer slots — FILL names T1, every row that is ready" "$(room_get ts.out waveidle.idle)"
 expect_eq "ROOM.5 at 15 the scheduler's and the reader's state agree, row by row (scheduler/reader)" \
   "T1:active/dispatched T2:landed/landed T3:pending/pending " "$(room_get ts.out agree)"
+expect_eq "r-tick.0 precondition: the tick stands the MET, landed writer down" 1 "$(room_get ts.out r-tick.sd)"
+expect_eq "r-tick.0b …and writes its patrol order" 1 "$(room_get ts.out r-tick.order)"
+expect_eq "r-tick a writer ordered stopped in this tick holds no slot in it: at writers=1 the FILL names the ready row" \
+  "T1" "$(room_get ts.out r-tick.fill)"
 
 section "OWNER — one state per open name"
 
