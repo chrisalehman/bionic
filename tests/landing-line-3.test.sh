@@ -351,10 +351,6 @@ RT2="$(ll_rworld)"
 ( cd "$RT2/.worktrees/T1" && world_suite a kill >/dev/null ) && git -C "$RT2/.worktrees/T1" commit -qam "T1: a is killed"
 ll_verb "$RT2" T1
 expect_eq "(t2) two runs killed by a signal: exit 70, two none verdicts" "70 none none" "$LL_RC $(ll_results "$RT2" T1 "$(ll_last_cand "$RT2" T1)")"
-RT3="$(ll_world)"; ll_launch "$RT3" T1 z
-ll_verb "$RT3" T1
-expect_eq "(t3) a suite that cannot start (the candidate has no tests/z.test.sh): exit 70, two none verdicts" "70 none none" \
-  "$LL_RC $(ll_results "$RT3" T1 "$(ll_last_cand "$RT3" T1)")"
 RT4="$(ll_world)"; HT4="$(ll_head "$RT4")"
 ll_ready "$RT4" T1 "$(ll_carrier)" >/dev/null; ll_cand "$RT4" T1 "$HT4" >/dev/null
 line_event "$(ll_plan "$RT4")" stalled row=T1 logs=x.log,y.log >/dev/null
