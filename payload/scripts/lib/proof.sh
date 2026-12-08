@@ -89,8 +89,8 @@ proof_floor_owed() {
 # proof; exit 2 when the facts cannot be read.
 proof_inherited_lines() {
   [ -f "${1:-}" ] || return 0
-  _proof_reader_load || return 2
-  line_answers "$(reader_log "$1" 2>/dev/null)" '
+  _proof_facts "$1" >/dev/null && { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || present_at "$1"; } || return 2
+  present_read '
     $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
 
