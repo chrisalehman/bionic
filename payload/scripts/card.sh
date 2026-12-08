@@ -2995,7 +2995,7 @@ _card_sitrep_check() {
 }
 
 # _card_sitrep_load <sheet> -> SR_RECS, the asks (SR_AKEY, SR_AHOLDS, SR_ATITLE, SR_ABLOCK, SR_AWAIT), SR_VALS,
-# SR_COUNTED, SR_NEXT and SR_FALSE_NONE, the count of tasks left when the sheet also says no task is open.
+# SR_COUNTED, SR_NEXT and SR_FALSE_NONE (tasks left on a sheet saying none is open).
 _card_sitrep_load() {
   local k h t b w i first="" lead="" kinds="" chain
   SR_RECS="$(_card_sitrep_sheet "$1")"; SR_AKEY=(); SR_AHOLDS=(); SR_ATITLE=(); SR_ABLOCK=(); SR_AWAIT=()
@@ -3049,7 +3049,7 @@ _card_sitrep_load() {
   SR_FALSE_NONE="${SR_VALS##*$'\t'sheet.false-none$'\t'}"; SR_FALSE_NONE="${SR_FALSE_NONE%%$'\n'*}"
 }
 
-_card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and every reason on stderr; 64 for a sheet at odds
+_card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and every reason on stderr, or 64
   local card why
   _card_sitrep_load "$1"
   if [ "$SR_FALSE_NONE" -gt 0 ]; then

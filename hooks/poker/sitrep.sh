@@ -197,11 +197,9 @@ pages_owed() {
     END { for (i = 1; i <= m; i++) if (!done[ord[i]]++) print item[ord[i]] }'
 }
 
-# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> one answer: `chain<TAB><ids,
-# comma-joined><TAB><minutes>`, the heaviest chain of open tasks by `units_chain`, each at its sized minutes or its
-# `W<TAB><id><TAB><min>` weight; `none` with no task pending or active; `cycle<TAB><ids, comma-joined>` when the open
-# tasks wait on each other. rc 2 and nothing when the chain could not be read. A verify task is made upstream of every
-# integrate task, which cannot close the run before it, unless that edge would close a cycle.
+# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
+# or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
+# weight, a verify task ahead of every integrate task unless that edge closes a cycle.
 sitrep_chain() {
   local out n="${2//[!$'\n']/}"
   out="$( { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
