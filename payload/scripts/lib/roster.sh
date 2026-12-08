@@ -25,15 +25,15 @@ role_is_readonly() {  # <subagent_type> -> 0 a read-only role · 1 anything else
   return 1
 }
 
-# The dispatch wall and the tick both count writers here, by the latest row's `subagent_type=`. A name with no row, an
-# empty or unknown type, or an unreadable roster counts as a writer.
-budget_open_writers() {  # <roster file>; stdin: the open names, one per line -> the writers among them
-  local f="${1:-}" names types type nn n=0 ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
-  names="$(cat)"
-  [ -n "$names" ] || { printf '0'; return 0; }
-  nn="$(printf '%s\n' "$names" | awk 'NF { c++ } END { printf "%d", c + 0 }')"
+# By the latest row's `subagent_type=`; no row, an empty or unknown type or an unreadable roster is a writer.
+roster_writer_names() {  # <roster file>; stdin: names, one a line -> the writers among them, in order
+  local f="${1:-}" names="" nm types type nn=0 nt=0 out="" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
+  while IFS= read -r nm || [ -n "$nm" ]; do
+    case "$nm" in *[![:space:]]*) names="${names}${nm}"$'\n'; nn=$((nn + 1)) ;; esac
+  done
+  [ "$nn" -gt 0 ] || return 0
   if [ -z "$f" ] || [ ! -f "$f" ] || [ -L "$f" ] || [ ! -r "$f" ]; then
-    printf '%s' "$nn"
+    printf '%s' "$names"
     return 0
   fi
   types="$(ROSTER_BOW_NAMES="$names" ROSTER_BOW_F="$f" awk -v rpfx="roster-state/${ver}|" '
@@ -53,14 +53,23 @@ budget_open_writers() {  # <roster file>; stdin: the open names, one per line ->
       close(f)
       for (i = 1; i <= nn; i++) if (ask[i] != "") print "T:" ((ask[i] in last) ? last[ask[i]] : "")
     }' </dev/null 2>/dev/null)"
-  if [ "$(printf '%s\n' "$types" | awk 'NF { c++ } END { printf "%d", c + 0 }')" != "$nn" ]; then
-    printf '%s' "$nn"
-    return 0
-  fi
-  while IFS= read -r type; do
-    [ -n "$type" ] || continue
-    role_is_readonly "${type#T:}" || n=$(( n + 1 ))
-  done <<< "$types"
+  while IFS= read -r nm <&3 && IFS= read -r type; do
+    case "$type" in T:*) nt=$((nt + 1)) ;; *) break ;; esac
+    role_is_readonly "${type#T:}" || out="${out}${nm}"$'\n'
+  done 3<<ROSTER_WN_NAMES <<ROSTER_WN_TYPES
+$names
+ROSTER_WN_NAMES
+$types
+ROSTER_WN_TYPES
+  [ "$nt" -eq "$nn" ] || out="$names"
+  printf '%s' "$out"
+}
+
+budget_open_writers() {  # <roster file>; stdin: the open names -> how many are writers
+  local nm n=0
+  while IFS= read -r nm; do [ -n "$nm" ] && n=$((n + 1)); done <<ROSTER_BOW
+$(roster_writer_names "${1:-}")
+ROSTER_BOW
   printf '%s' "$n"
 }
 
@@ -328,7 +337,7 @@ roster_open_names() {  # <roster> [ack ledger] [session id] -> the open names, o
   return 0
 }
 
-# Per target, its latest by=patrol order, as the tick filters them.
+# Per target, its latest by=patrol order of this session.
 roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per target
   local f="${1:-}" sid="${2:-}"
   { [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; } || return 0
@@ -407,13 +416,13 @@ roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [
 
 # The writers that take a slot: every count of them.
 roster_slot_writers() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> one name a line
-  local nm st at
+  local nm st at taking=""
   while IFS=$'\t' read -r nm st at; do
-    case "$st" in holds|held) : ;; *) continue ;; esac
-    [ "$(printf '%s\n' "$nm" | budget_open_writers "${1:-}")" = 1 ] && printf '%s\n' "$nm"
+    case "$st" in holds|held) taking="${taking}${nm}"$'\n' ;; esac
   done <<ROSTER_SLOT_WRITERS
 $(roster_slot_holders "$@")
 ROSTER_SLOT_WRITERS
+  printf '%s' "$taking" | roster_writer_names "${1:-}"
   return 0
 }
 

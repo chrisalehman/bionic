@@ -30,6 +30,8 @@
 #   §OWNER       lib/roster.sh roster_slot_holders gives each open name one state (holds, held,
 #                ordered, stopped, gone) from the roster, ack ledger, patrol orders, stops and panel;
 #                roster_slot_writers lists the holds and held writers.
+#   §ONE-PASS    roster_slot_writers and fill_gate_owed ask which names are writers once for all
+#                names: their program starts are the same at one, two and ten held.
 #   §REFUSAL-NAMES the dispatch wall counts open writers through roster_slot_writers, an idle one included, and its
 #                refusal names each holder as `open: <name> (row <T>, <holds|held>)`, an ordered one not.
 # Hermetic: every call sets BIONIC_GATE_DIR to a scratch root, pins memory low and the processor idle, reads load from
@@ -972,6 +974,83 @@ OWN_MOUT="$(own "$OWN_M" roster_slot_holders "$OWN_R" "$OWN_LED" "$OWN_SID" "$OW
 expect_eq "o-m.1 the mutant runs: its unordered writer reads holds" "holds -" "$(own_state "$OWN_MOUT" W-hold)"
 expect_eq "o-m.2 under the mutant the early hold reads held, so o3b fails" \
   "held 2026-12-07T10:02:00Z" "$(own_state "$OWN_MOUT" W-early-hold)"
+
+section "ONE-PASS — which names are writers is asked once, whatever the number held"
+
+# The turn end's two slot reads, roster_slot_writers and fill_gate_owed over its answer, on rosters of 1, 2 and 10
+# writers held since their patrol orders, beside a running writer and a read-only role. PATH shims log every program
+# the libraries start by name; a per-name question shows as starts that grow with the number held.
+OP_SHIM="$TMPROOT/one-pass-shim"
+mkdir -p "$OP_SHIM"
+for _p in awk cat grep wc tr sed sort head tail cut; do
+  printf '#!/bin/sh\necho %s >> "$OP_LOG"\nexec %s "$@"\n' "$_p" "$(PATH=/usr/bin:/bin command -v "$_p")" > "$OP_SHIM/$_p"
+  chmod +x "$OP_SHIM/$_p"
+done
+op_world() {  # <held> -> the folder holding the roster, ack ledger and orders
+  local d="$TMPROOT/one-pass-$1" i=1
+  mkdir -p "$d"
+  : > "$d/led"
+  {
+    while [ "$i" -le "$1" ]; do
+      own_row name="W-$i" agent_id="a$i"
+      own_row name="W-$i" agent_id="a$i" "held=2026-12-07T10:06:00Z kept fp=f$i"
+      i=$((i + 1))
+    done
+    own_row name=W-run agent_id=b1
+    own_row name=R-read agent_id=b2 subagent_type=bionic:researcher
+  } > "$d/roster"
+  i=1
+  while [ "$i" -le "$1" ]; do own_order "W-$i" 2300 2026-12-07T10:05:00Z; i=$((i + 1)); done > "$d/orders"
+  printf '%s' "$d"
+}
+op_read() {  # <lib dir> <world> -> `<writers>|<owed>|<starts>`
+  local out
+  : > "$2/starts"
+  out="$(OP_LOG="$2/starts" PATH="$OP_SHIM:$PATH" bash -c '. "$1/roster.sh"; . "$1/fill.sh"
+    w="$(roster_slot_writers "$2/roster" "$2/led" "$3" "$2/orders")"
+    printf "%s|%s" "$(printf "%s" "$w" | tr "\n" " ")" "$(printf "%s" "$w" | fill_gate_owed "$2/roster" "$3")"' \
+    _ "$1" "$2" "$OWN_SID" 2>/dev/null)"
+  printf '%s|%s' "$out" "$(wc -l < "$2/starts" | tr -d ' ')"
+}
+OP_LIB="$REPO_ROOT/payload/scripts/lib"
+OP_W1="$(op_world 1)"; OP_W2="$(op_world 2)"; OP_W10="$(op_world 10)"
+OP_1="$(op_read "$OP_LIB" "$OP_W1")"; OP_2="$(op_read "$OP_LIB" "$OP_W2")"; OP_10="$(op_read "$OP_LIB" "$OP_W10")"
+expect_eq "op1 one held: the held writer and the running one are the writers, both owed" "W-1 W-run|2" "${OP_1%|*}"
+expect_eq "op2 ten held: the ten and the running one, in roster order, all owed" \
+  "W-1 W-2 W-3 W-4 W-5 W-6 W-7 W-8 W-9 W-10 W-run|11" "${OP_10%|*}"
+expect_true "op3 precondition: the shims counted the reads' program starts" test "${OP_1##*|}" -gt 0
+expect_eq "op4 the starts are the same at one, two and ten held" \
+  "${OP_1##*|} ${OP_1##*|} ${OP_1##*|}" "${OP_1##*|} ${OP_2##*|} ${OP_10##*|}"
+
+# The edge answers stay: with no roster to read every name is a writer, and no names count none.
+op_edge() {  # <roster path> <names> -> `<names form, space-joined>|<count>`
+  bash -c '. "$1/roster.sh"
+    printf "%s|%s" "$(printf "%s" "$3" | roster_writer_names "$2" | tr "\n" " ")" "$(printf "%s" "$3" | budget_open_writers "$2")"' \
+    _ "$OP_LIB" "$1" "$2" 2>/dev/null
+}
+ln -s "$OP_W1/roster" "$TMPROOT/one-pass-link"
+expect_eq "op5 the roster read: the read-only role is left out of both forms" "W-1 |1" "$(op_edge "$OP_W1/roster" "W-1
+R-read")"
+expect_eq "op5b no roster file: both names are writers in both forms" "W-1 R-read |2" "$(op_edge "$TMPROOT/no-roster" "W-1
+R-read")"
+expect_eq "op5c a roster that is a link: both names are writers" "W-1 R-read |2" "$(op_edge "$TMPROOT/one-pass-link" "W-1
+R-read")"
+expect_eq "op5d no names: the names form prints none and the count is 0" "|0" "$(op_edge "$OP_W1/roster" "")"
+op_owed_bare() {  # <drop the names form: 1|0> -> fill_gate_owed over W-1 and R-read
+  bash -c '. "$1/roster.sh"; . "$1/fill.sh"; [ "$3" = 1 ] && unset -f roster_writer_names
+    printf "W-1\nR-read\n" | fill_gate_owed "$2/roster" s59' _ "$OP_LIB" "$OP_W1" "$1" 2>/dev/null
+}
+expect_eq "op6 fill_gate_owed counts the writers alone" "1" "$(op_owed_bare 0)"
+expect_eq "op6b …and without the names form every name counts, as its guard says" "2" "$(op_owed_bare 1)"
+
+# op-m: roster_slot_writers asks per name again, as it did before the one pass.
+OP_M="$(mutant_tree one-pass-mutant)/scripts/lib"
+sed 's/^  printf .%s. "\$taking" | roster_writer_names "\${1:-}"$/  printf "%s" "$taking" | while IFS= read -r nm; do printf "%s\\n" "$nm" | roster_writer_names "${1:-}"; done/' \
+  "$OP_LIB/roster.sh" > "$OP_M/roster.sh"
+expect_ne "op-m.0 the mutant differs from the subject" "$(cksum < "$OP_LIB/roster.sh")" "$(cksum < "$OP_M/roster.sh")"
+OP_M1="$(op_read "$OP_M" "$OP_W1")"; OP_M10="$(op_read "$OP_M" "$OP_W10")"
+expect_eq "op-m.1 the mutant runs: the same writers and owed at ten held" "${OP_10%|*}" "${OP_M10%|*}"
+expect_ne "op-m.2 under the mutant the starts grow with the number held, so op4 fails" "${OP_M1##*|}" "${OP_M10##*|}"
 
 section "REFUSAL-NAMES — the dispatch wall counts writers through the owner and names each holder"
 
