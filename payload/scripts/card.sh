@@ -2995,7 +2995,7 @@ _card_sitrep_check() {
 }
 
 # _card_sitrep_load <sheet> -> SR_RECS, the asks (SR_AKEY, SR_AHOLDS, SR_ATITLE, SR_ABLOCK, SR_AWAIT), SR_VALS,
-# SR_COUNTED and SR_NEXT.
+# SR_COUNTED, SR_NEXT and SR_FALSE_NONE, the count of tasks left when the sheet also says no task is open.
 _card_sitrep_load() {
   local k h t b w i first="" lead="" kinds="" chain
   SR_RECS="$(_card_sitrep_sheet "$1")"; SR_AKEY=(); SR_AHOLDS=(); SR_ATITLE=(); SR_ABLOCK=(); SR_AWAIT=()
@@ -3024,9 +3024,12 @@ _card_sitrep_load() {
   SR_NEXT="${lead:-$first}"
   if [ -z "$SR_NEXT" ]; then
     chain="$(_card_sitrep_fact close.chain)"; chain="${chain%%[ ,]*}"
-    [ "$chain" = - ] || [ -z "$chain" ] || SR_NEXT="The run waits on an event, $chain lands."
+    case "$chain" in -|''|*:) ;; *) SR_NEXT="The run waits on an event, $chain lands." ;; esac
   fi
   SR_VALS="$(awk -v counted="$SR_COUNTED" '
+    index($0, "work.left: ") == 1 { left = substr($0, 12) + 0 }
+    index($0, "close.chain: ") == 1 && index(substr($0, 1, index($0, " — ")), "no task is open") { none = 1 }
+    index($0, "close.predicted: ") == 1 && index($0, "basis: no task is open") { none = 1 }
     /^[a-z][a-z.-]*: / && index($0, " — ") {
       k = $0; sub(/: .*$/, "", k)
       if (k !~ /^(goal|task|step|ask|review)$/) { v = substr($0, length(k) + 3); print "V\t" k "\t" substr(v, 1, index(v, " — ") - 1); next } }
@@ -3034,6 +3037,7 @@ _card_sitrep_load() {
     index($0, "step: n=") == 1 { s = substr($0, 9); sub(/ .*$/, "", s); st = st (st == "" ? "" : " ") s; next }
     END {
       print "V\tsteps\t" st
+      print "V\tsheet.false-none\t" (none ? left : 0)
       if (counted != "") print "V\tasks\t" counted }' "$1")"
   SR_VALS="$SR_VALS"$'\n'"$(printf '%s\n' "$SR_RECS" | awk -F'\t' -v met="$(plan_goal_status reached)" "$_PLAN_GOAL_MEASURE_AWK"'
     $1 == "G" { if (!($3 in gc)) go[++ng] = $3; gc[$3]++; gt++
@@ -3042,11 +3046,16 @@ _card_sitrep_load() {
       s = (gc[met] + 0) " of " (gt + 0) " " met; b = ""
       for (i = 1; i <= ng; i++) if (go[i] != met) b = b (b == "" ? "" : ", ") gc[go[i]] " " go[i]
       print "V\tgoals\t" s (b == "" ? "" : ", " b) }')"
+  SR_FALSE_NONE="${SR_VALS##*$'\t'sheet.false-none$'\t'}"; SR_FALSE_NONE="${SR_FALSE_NONE%%$'\n'*}"
 }
 
-_card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and every reason on stderr
+_card_sitrep() {  # <sheet file>, the judgment on stdin -> the card, or 1 and every reason on stderr; 64 for a sheet at odds
   local card why
   _card_sitrep_load "$1"
+  if [ "$SR_FALSE_NONE" -gt 0 ]; then
+    printf 'card.sh: sitrep sheet refused: close.chain says no task is open while work.left is %s\n' "$SR_FALSE_NONE" >&2
+    return 64
+  fi
   _card_sitrep_judge
   card="$(_card_sitrep_draw)"
   why="$SJ_WHY"$'\n'"$(_card_sitrep_check "$card")"
@@ -3109,7 +3118,7 @@ case "$1" in
   sitrep|sitrep-check)
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one sheet file; the $([ "$1" = sitrep ] && echo judgment || echo card) comes on stdin (got $(( $# - 1 )))"
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable sheet at '$2'"
-    if [ "$1" = sitrep ]; then _card_sitrep "$2" || exit 1; exit 0; fi
+    if [ "$1" = sitrep ]; then _card_sitrep "$2" && exit 0; [ $? -eq 64 ] && exit 64; exit 1; fi
     _card_sitrep_load "$2"
     _card_sitrep_why="$(_card_sitrep_check "$(cat)")"
     [ -z "$_card_sitrep_why" ] || { printf '%s\n' "$_card_sitrep_why" | sed 's/^/card.sh: sitrep card refused: /' >&2; exit 1; }
