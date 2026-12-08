@@ -24,7 +24,7 @@ TOOL_NAME=$(_jq '.tool_name') || DP_NOTHING=1
 
 
 # Fail closed: a wall that cannot read its library cannot say a dispatch is safe.
-BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh agents.sh roster.sh units.sh brief.sh dispatch.sh"
+BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh roster.sh units.sh brief.sh dispatch.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -49,8 +49,6 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$DP_NOTHING" ] || exit 0; loader_fai
 . "$BIONIC_LIB/session.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/patrol.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/agents.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/roster.sh"
 # shellcheck source=/dev/null
@@ -597,110 +595,37 @@ DP_BUDGET_SOURCE=person
 [ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
 
 if [ -n "$DP_BUDGET_WRITERS" ]; then
-
-  # A deduped `intended` row is open unless this turn's ListAgents answer says its agent is idle or gone. With
-  # no fresh answer the row stays open and an ack after its launch closes it. Only writers are counted.
-  budget_roster_counts() {  # <roster file> <transcript> -> "<open>", then the open names (exit 0)
-    local f="$1" transcript="$2" nm names open=0 primed="" notfresh=""
-    local la_out la_rc row_dark dark="" still_open settled settle_rc open_names=""
-    local -a open_list=() dark_list=()
-    if [ ! -f "$f" ] || [ -L "$f" ]; then printf '0'; return 0; fi
-
-    # Each name's first `status=intended` row, in roster order.
-    names=$(/usr/bin/awk -v pfx="roster-state/${ROSTER_VERSION}|status=intended|" '
-      index($0, pfx) != 1 { next }
-      {
-        i = index($0, "|name="); if (i == 0) next
-        nm = substr($0, i + 6); j = index(nm, "|"); if (j) nm = substr(nm, 1, j - 1)
-        if (nm != "" && !(nm in seen)) { seen[nm] = 1; print nm }
-      }' < "$f")
-    while IFS= read -r nm; do
-      [ -n "$nm" ] || continue
-
-      # Once one row reads stale or none, every later row counts open unasked.
-      row_dark=""
-      if [ -n "$notfresh" ]; then
-        la_rc=0
-        row_dark=1
-      else
-        # ---- BEGIN fresh-panel branch: no closing marker is read here ----
-        # Warms the reader's cache in this shell: the per-row call runs in a subshell, whose writes die with it.
-        if [ -z "$primed" ]; then
-          primed=1
-          live_agents "$transcript" >/dev/null 2>&1 || :
-        fi
-
-        # Its stderr names a ListAgents call as the repair, which is no one's job, so it is dropped.
-        la_rc=0
-        la_out=$( { alive_agent "$BIONIC_SID" "$transcript" "$nm"; } 2>&1 ) || la_rc=$?
-        # Stale (3), none (4) or no reader (127): the row stays open.
-        case "$la_rc" in
-          3|4|127) notfresh=1; la_rc=0; row_dark=1 ;;
-        esac
-        # ---- END fresh-panel branch ----
-      fi
-      case "$la_rc" in
-        0)
-          open_list[${#open_list[@]}]="$nm"
-          [ -n "$row_dark" ] && dark_list[${#dark_list[@]}]="$nm"
-          ;;
-        1) : ;;
-      esac
-    done <<NAMES
-$names
-NAMES
-    # Joined once: appending per row is quadratic under bash 3.2.
-    [ "${#open_list[@]}" -eq 0 ] || printf -v open_names "%s\n" "${open_list[@]}"
-    [ "${#dark_list[@]}" -eq 0 ] || printf -v dark "%s\n" "${dark_list[@]}"
-
-    # A dark name no longer open is closed. The lists reach awk through its environment, since `-v` rewrites a
-    # backslash. Exit 3, nothing closed, or an awk that failed leaves the list as it is.
-    if [ -n "$dark" ]; then
-      still_open=$(roster_open_names "$f" "$ACK_LEDGER_FILE")
-      settle_rc=0
-      settled=$(DP_SETTLE_OPEN="$open_names" DP_SETTLE_DARK="$dark" DP_SETTLE_STILL="$still_open" /usr/bin/awk '
-        BEGIN {
-          n = split(ENVIRON["DP_SETTLE_STILL"], s, "\n"); for (i = 1; i <= n; i++) still[s[i]] = 1
-          n = split(ENVIRON["DP_SETTLE_DARK"], d, "\n"); c = 0
-          for (i = 1; i <= n; i++) if (d[i] != "" && !(d[i] in still)) { closed[d[i]] = 1; c++ }
-          if (c == 0) exit 3
-          n = split(ENVIRON["DP_SETTLE_OPEN"], o, "\n")
-          for (i = 1; i <= n; i++) if (o[i] != "" && !(o[i] in closed)) print o[i]
-        }' </dev/null) || settle_rc=$?
-      [ "$settle_rc" -eq 0 ] && open_names="$settled"
-    fi
-
-    open=$(printf '%s\n' "$open_names" | budget_open_writers "$f")
-    printf '%s\n%s' "$open" "$open_names"
-  }
-
-  # budget_writer_names <roster> <open names> -> the open writer rows, one a line; refusal path only.
-  DP_ACK_SCRIPT="$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")"
-  budget_writer_names() {
-    local f="$1" nm
-    while IFS= read -r nm; do
-      [ -n "$nm" ] || continue
-      [ "$(printf '%s\n' "$nm" | budget_open_writers "$f")" = "1" ] || continue
-      printf '%s\n' "$nm"
-    done <<WRITERNAMES
-$2
-WRITERNAMES
-  }
-
-  BUDGET_TRANSCRIPT=$(bionic_jq .transcript_path)
-
-  BUDGET_COUNTS=$(budget_roster_counts "$ROSTER_FILE" "$BUDGET_TRANSCRIPT")
-  BUDGET_OPEN_NAMES=""
-  case "$BUDGET_COUNTS" in *$'\n'*) BUDGET_OPEN_NAMES="${BUDGET_COUNTS#*$'\n'}" ;; esac
-  BUDGET_COUNTS="${BUDGET_COUNTS%%$'\n'*}"
-  BUDGET_OPEN="$BUDGET_COUNTS"
-  B_WRITERS="$DP_BUDGET_WRITERS"
+  # The owner is given no panel and no stop: a writer holds its slot until it is ordered or acked, idle or not.
+  DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"
+  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE")"
+  BUDGET_OPEN=0
+  if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
   BUDGET_ASK=1
   role_is_readonly "$DP_SUBAGENT" && BUDGET_ASK=0
-  [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$B_WRITERS" ] && dispatch_finding budget "$B_WRITERS" "$BUDGET_OPEN" \
-    "$(( BUDGET_OPEN + BUDGET_ASK ))" "$(budget_writer_names "$ROSTER_FILE" "$BUDGET_OPEN_NAMES")" "$DP_ACK_SCRIPT" \
-    "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" "$HOOK_DIR"
-
+  if [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$DP_BUDGET_WRITERS" ]; then
+    # Each holding writer as `<name>\t<row or ->\t<holds|held>`, its row the last one its live rows name.
+    DP_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE")"
+    DP_HOLDERS="$(DP_BH_F="$ROSTER_FILE" DP_BH_W="$BUDGET_OPEN_NAMES" DP_BH_H="$DP_HOLDERS" /usr/bin/awk \
+      -v sid="$BIONIC_SID" -v rpfx="roster-state/${ROSTER_VERSION}|" "$_ROSTER_OPEN_AWK"'
+      BEGIN {
+        n = split(ENVIRON["DP_BH_W"], w, "\n"); for (i = 1; i <= n; i++) if (w[i] != "") want[w[i]] = 1
+        f = ENVIRON["DP_BH_F"]
+        while ((getline line < f) > 0) {
+          if (index(line, rpfx) != 1 || !_roster_live(_roster_kv(line, "status"))) continue
+          rs = _roster_kv(line, "session"); if (sid != "" && rs != "" && rs != sid) continue
+          k = _roster_kv(line, "name"); if (k == "") k = "(unnamed)"
+          gsub(/\t/, " ", k); r = _roster_kv(line, "row")
+          if ((k in want) && r != "") row[k] = r
+        }
+        close(f)
+        n = split(ENVIRON["DP_BH_H"], h, "\n")
+        for (i = 1; i <= n; i++) if (split(h[i], q, "\t") >= 2 && (q[1] in want))
+          printf "%s\t%s\t%s\n", q[1], ((q[1] in row) ? row[q[1]] : "-"), q[2]
+      }' </dev/null 2>/dev/null)"
+    dispatch_finding budget "$DP_BUDGET_WRITERS" "$BUDGET_OPEN" "$(( BUDGET_OPEN + BUDGET_ASK ))" "$DP_HOLDERS" \
+      "$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")" "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" \
+      "$HOOK_DIR"
+  fi
 fi
 
 warn() { printf 'dispatch-preflight: WARN %s\n' "$1" >&2; }

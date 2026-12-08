@@ -319,7 +319,7 @@ S41B_OUT="$OUT"
 expect_contains "41b precondition: the writer's row carries its landing's mark" \
   "$(printf 'a%.0s' $(seq 1 40))" "$(s41_landed "$R41B")"
 expect_contains "41b precondition: the MET row on the panel is stood down" "poker: STANDDOWN w-1" "$S41B_OUT"
-expect_contains "41b AC-4.2 …and the decision says so" "decision=STANDDOWN" "$S41B_OUT"
+expect_contains "41b AC-4.2 …and the slot it frees is filled in the same tick: the decision is FILL" "decision=FILL" "$S41B_OUT"
 expect_absent "41b2 …never QUIET beside a STANDDOWN line" "decision=QUIET" "$S41B_OUT"
 expect_contains "41b3 …and the order is written" "target=w-1" "$(cat "$(orders_of "$R41B")" 2>/dev/null)"
 expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "hold w-1" "$S41B_OUT"
