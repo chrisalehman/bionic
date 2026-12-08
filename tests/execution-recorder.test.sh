@@ -7,6 +7,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
@@ -161,7 +162,7 @@ er_dispatch_event() {
   ( . "$lib/fields.sh"; eval "$(sed -n '/^roster_dispatch_event() {/,/^}/p' "$lib/roster.sh")"
     BIONIC_ROOT="$1" BIONIC_SID="$2" _RULING_LIB_DIR="$lib"; roster_dispatch_event "$3" )
 }
-er_dispatch_count() { grep -c '^run/v1|ev=dispatch|' "$1/.bionic/docs/record/wave-01-test/run.log" 2>/dev/null; }
+er_dispatch_count() { grep -c '^run/v1|ev=dispatch|' "$(run_log "$1/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")" 2>/dev/null; }
 IFS='|' read -r RD_REPO RD_TR RD_SUB RD_CFG <<< "$(make_world rosterdispatch yes)"
 RD_PLAN="$(plan_fixture "$RD_REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" wave \
   "| T1 | 4 | build | the build | — | — | — | 30 | REQ-1 | .bionic/docs/record/wave-01-test/T1.md | — | — | pending |")"
@@ -197,7 +198,7 @@ expect_contains "a launching row with no intended line is confirmed: the recorde
   "|status=intended|" "$(cat "$RK_ROSTER")"
 expect_contains "…then confirms it, by the id off the dispatch payload" "agent_id=$NEW_AID" \
   "$(grep 'status=confirmed' "$RK_ROSTER")"
-RK_LOG="$(grep '^run/v1|ev=dispatch|' "$RK_REPO/.bionic/docs/record/wave-01-test/run.log" | tail -1)"
+RK_LOG="$(grep '^run/v1|ev=dispatch|' "$(run_log "$RK_PLAN")" | tail -1)"
 expect_eq "the wall's one dispatch event names the row, the agent, the brief's path and its sum" "T1 w99-T1 $RK_BRIEF 5e1f" \
   "$(for k in row name brief sum; do printf '%s\n' "$RK_LOG" | tr '|' '\n' | sed -n "s/^$k=//p"; done | tr '\n' ' ' | sed 's/ $//')"
 expect_eq "…and the recorder confirming it appended no second dispatch event" "1" "$(er_dispatch_count "$RK_REPO")"
