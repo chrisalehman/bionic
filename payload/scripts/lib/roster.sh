@@ -37,7 +37,6 @@ budget_open_writers() {  # <roster file>; stdin: the open names, one per line ->
     printf '%s' "$nn"
     return 0
   fi
-  # One `T:<type>` line per name asked; any other count makes every name a writer.
   types="$(ROSTER_BOW_NAMES="$names" ROSTER_BOW_F="$f" awk -v rpfx="roster-state/${ver}|" '
     BEGIN {
       nn = split(ENVIRON["ROSTER_BOW_NAMES"], ask, "\n")
@@ -66,7 +65,6 @@ budget_open_writers() {  # <roster file>; stdin: the open names, one per line ->
   printf '%s' "$n"
 }
 
-# The roster file's first line, carrying the schema version.
 roster_header() {  # -> the roster file's first line
   printf '# bionic session roster — schema roster-state/%s — machine-local, safe to delete\n' \
     "$ROSTER_SCHEMA_VERSION"
@@ -204,7 +202,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
 }
 
 # The ids under an open contract of a name `roster_open_names` answers open, counted distinct; an id is discharged
-# by an ack later than its row's occupancy stamp. Reads `$ROSTER_FILE` and `$ROSTER_VERSION`.
+# by an ack later than its row's occupancy stamp.
 live_ids_of_name() {  # <name> -> the agent ids currently under an open contract, one per line
   local f="$ROSTER_FILE" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}" ledger open nl='
 '
@@ -235,7 +233,6 @@ live_ids_of_name() {  # <name> -> the agent ids currently under an open contract
 }
 
 # An id's contract is its last row, with no status filter: an amended or extended successor copies the identity.
-# An empty id, or a missing, unreadable or symlinked roster, is rc 1.
 roster_row_for_id() {  # <roster> <id> -> the last roster-state/ row whose agent_id= is <id>; 1 when none
   local f="$1" id="$2"
   [ -n "$id" ] || return 1
@@ -285,13 +282,12 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
   function _roster_discharged(born, ack) {
     return (_roster_stamp_ok(born) && _roster_stamp_ok(ack) && ack "" > born "")
   }
-  # The occupancy stamp: `restarted_at`, set when an agent restarted after an ack, else `launched_at`.
+  # A restart after an ack stamps `restarted_at`.
   function _roster_occupied_at(line,   cand) {
     cand = _roster_kv(line, "restarted_at")
     if (cand == "") cand = _roster_kv(line, "launched_at")
     return cand
   }
-  # The open names of one roster, each followed by a newline, in first-seen order.
   function _roster_open_of(f, ledger, sid, rpfx,   ACK, seen, order, born, n, line, rs, nm, i, out, cand) {
     _roster_acks(ledger, ACK)
     n = 0
@@ -335,7 +331,7 @@ roster_open_names() {  # <roster> [ack ledger] [session id] -> the open names, o
   return 0
 }
 
-# Per target, its latest by=patrol order by `epoch=`, under the tick's filter, kept whole.
+# Per target, its latest by=patrol order, as the tick filters them.
 roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per target
   local f="${1:-}" sid="${2:-}"
   { [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; } || return 0
@@ -359,7 +355,7 @@ roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per t
 }
 
 # One state per open name, the first that applies: stopped, gone (a non-empty <panel> lacks it), held, ordered,
-# holds. L is the latest occupancy stamp, so a restart voids an older order. The caller reads <stops> and <panel>.
+# holds. L, the occupancy stamp, voids an older order or stop.
 roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> <name>\t<state>\t<at|->
   local f="${1:-}" sid="${3:-}" open ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   open="$(roster_open_names "$f" "${2:-}" "$sid")"
@@ -412,7 +408,7 @@ roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [
   return 0
 }
 
-# The writers that take a slot; every count of them is this list's length.
+# The writers that take a slot: every count of them.
 roster_slot_writers() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> one name a line
   local nm st at
   while IFS=$'\t' read -r nm st at; do
@@ -424,8 +420,7 @@ ROSTER_SLOT_WRITERS
   return 0
 }
 
-# The same predicate over many rosters in one awk, for hooks/session-start.sh's hook timeout. The caller filters
-# each path to a regular file. A roster with an open name prints; no session filter.
+# The same predicate over many rosters in one awk, for hooks/session-start.sh's hook timeout; no session filter.
 roster_open_counts() {  # stdin: key<TAB>roster<TAB>ledger -> key<TAB>count<TAB>roster
   local ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   awk -F'\t' -v rpfx="roster-state/${ver}|" "$_ROSTER_OPEN_AWK"'
@@ -438,8 +433,7 @@ roster_open_counts() {  # stdin: key<TAB>roster<TAB>ledger -> key<TAB>count<TAB>
   return 0
 }
 
-# The name's latest row copied with `landed=` and `landed_at=` last, appended by one `printf`. A second mark of the
-# same commit appends nothing.
+# The name's latest row copied with `landed=` and `landed_at=` last, appended by one `printf`.
 roster_mark_landed() {  # <roster> <name> <40-hex commit> <ISO-UTC> -> 0 · 1 · 2
   local f="${1:-}" name="${2:-}" c="${3:-}" at="${4:-}" last
   case "$c" in *[!0-9a-f]*|'') return 2 ;; esac
@@ -585,7 +579,6 @@ roster_dispatch_event() {  # <roster row> [cancel] -> 0 always
   return 0
 }
 
-# The sweeper ledger beside a roster; nothing when the roster is misnamed or the ledger unreadable.
 roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
   local f="${1:-}" base ledger=""
   base="${f##*/}"
