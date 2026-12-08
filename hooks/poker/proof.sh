@@ -1205,10 +1205,8 @@ PF_PAIRS_LIST
   #
   # `finding-move <record>#<n> fixed <row>` says a row of `## Tasks` fixed it, and takes no words:
   #
-  #   moved: <record>#<n> to=fixed row=<T> by=<git user.name> at=<ISO-UTC>
-  #
   # The finding reads fix until the row lands green, then fixed (`proof_fixed`); it counts against no fix-cap, and its
-  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=<who>`. Main thread only.
+  # owed item closes. Its event is `finding ref=<record>#<n> to=fixed row=<T> by=orchestrator session=<sid>`.
   poker_verb_finding_move() { poker_verb_held finding_move_lines finding-move; }
   finding_move_lines() {
     if ! bionic_need proof.sh proof_finding_rating \
@@ -1268,11 +1266,14 @@ FM_FINDING
     FM_ROW_ST=""
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
-    FM_WHO="$(deferral_fold "$(git -C "$PV_REPO" config user.name 2>/dev/null)")"
-    if [ -z "$FM_WHO" ]; then
+    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
+    poker_by "$FM_RAW" "$PV_PLAN" "a move" >/dev/null; FM_RC=$?
+    if [ "$FM_RC" -eq 3 ]; then
       die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
       exit 1
     fi
+    [ "$FM_RC" -eq 0 ] || exit "$FM_RC"
+    FM_WHO="$SAID_BY"; FM_SES="$SAID_BY_SESSION"
     # A SENTENCE MOVES NOTHING: it is the orchestrator's, given before the release card, so it asks for no words. Its
     # event restates where the finding stands (its newest `to=`, which the reader's standing fact keeps): none, the
     # registration's deferral or a person's defer. A finding moved to fix or to a row is no carry, and is refused.
@@ -1283,17 +1284,14 @@ FM_FINDING
         ''|deferred|defer) : ;;
         *) die "REFUSED — $(clean "$FM_ID") stands moved to $FM_STAND, and a Known-limits sentence is a carried finding's; nothing is written. A move to fix or to a row is no carry: state the sentence of a deferred finding, or move this one again with finding-move."; exit 1 ;;
       esac
-      proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" \
+      proof_finding_event "$PV_PLAN" "ref=$FM_ID" ${FM_STAND:+"to=$FM_STAND"} "stated=$(deferral_escape "$FM_SENT")" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"} \
         || { die "REFUSED — the sentence of $(clean "$FM_ID") could not be written to the run's log of $PV_PLAN; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh finding-move with the same sentence"; exit 2; }
       say "finding-move — $(clean "$FM_ID") states its Known-limits sentence, by $(clean "$FM_WHO"); it stands where it stood${FM_STAND:+ ($FM_STAND)}, and the release card draws it."
       exit 0
     fi
-    if [ -z "$FM_ROW" ]; then
-      poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
-    fi
     if [ -n "$FM_ROW" ]; then
       FM_EV="to=$FM_TO row=$FM_ROW by=$FM_WHO"
-      proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO"
+      proof_finding_event "$PV_PLAN" "ref=$FM_ID" "to=$FM_TO" "row=$FM_ROW" "by=$FM_WHO" ${FM_SES:+"session=$FM_SES"}
     elif [ "$FM_TO" = defer ]; then
       FM_EV="to=defer by=$FM_WHO, its deferral${FM_SENT:+ and its sentence}"
       proof_finding_event "$PV_PLAN" "ref=$FM_ID" to=defer "by=$FM_WHO" "words=$(deferral_escape "$FM_WORDS")" "session=$SAID_SESSION" \
@@ -1331,22 +1329,21 @@ FM_FINDING
     exit 0
   }
 
-  # finding_disposition: one line per finding of every registered reading (each record a review proof with a question
-  # names, its last such proof giving its question and head):
+  # finding_disposition: one line per standing finding (`proof_findings_standing`), in its order:
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
-  # state as the judge reads it: fixed when a row born of it landed green at or after the reading's head, or the row a
-  # move to fixed names landed green (`proof_fixed`); else by the moves' priority: fix open, defer deferred, note
-  # accepted. An open finding no row or ruling answers gets one owed item (`finding_owed_key`), an unruled deferral its
-  # carry item. A reading's debt: lines go through `debt add`, run as a child. The plan is not written. Facts that
+  # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
+  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. Every reading's
+  # debt: lines go through `debt add`, run as a child. The plan is not written. Facts that
   # cannot be read are said on stderr, and the return is 2.
   finding_disposition() {
-    bionic_need proof.sh proof_fixed \
+    bionic_need proof.sh proof_findings_standing \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
     DSP_DOCS="$(docs_root "$PV_REPO")"
-    _proof_findings_load "$PV_PLAN" && DSP_FEV="$_PROOF_FINDINGS" && DSP_FIXED="$(proof_fixed "$PV_PLAN" "$PV_REPO")" \
+    _proof_findings_load "$PV_PLAN" && DSP_FEV="$_PROOF_FINDINGS" \
+      && DSP_STAND="$(proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
       || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
     DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
     DSP_READS="$(review_readings "$PV_PLAN")" \
@@ -1370,12 +1367,15 @@ FM_FINDING
         say "review $(clean "$DSP_EV") ($DSP_Q) cannot be read: $(clean "$DSP_GOT")"
         continue
       fi
-      _proof_fixed_var "$DSP_FIXED" "$DSP_EV" "$DSP_H" "$PV_REPO"
       DSP_DEBT=0
       while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID; do
         [ -n "$DSP_N" ] || continue
         [ "$DSP_N" != debt ] || { DSP_DEBT=1; continue; }
         DSP_FID="$DSP_EV#$DSP_N"
+        case $'\n'"$DSP_STAND" in
+          *$'\n'"$DSP_FID "*) DSP_RX=$'\n'"$DSP_STAND"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID "}"; read -r _ _ DSP_P _ <<< "${DSP_RX%%$'\n'*}" ;;
+          *) continue ;;
+        esac
         # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the pass above.
         DSP_MOVED=""; DSP_MV=""; DSP_DEF=0; DSP_ST=""; DSP_ROWS=""
         case $'\n'"$DSP_FMOVES" in
@@ -1387,35 +1387,29 @@ FM_FINDING
         case $'\n'"$DSP_BROWS" in
           *$'\n'"$DSP_FID"$'\t'*) DSP_RX=$'\n'"$DSP_BROWS"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID"$'\t'}"; DSP_ROWS="${DSP_RX%%$'\n'*}" ;;
         esac
-        _proof_rating_apply "$DSP_MOVED" "$DSP_S" "$DSP_R"
-        set -- $_PROOF_RATING
-        DSP_P="${3:-}"
         if [ "$DSP_MOVED" = fixed ]; then
           case ",$DSP_ROWS," in *",$DSP_MV,"*) : ;; *) DSP_ROWS="${DSP_ROWS:+$DSP_ROWS,}$DSP_MV" ;; esac
         fi
         DSP_STATED=""
-        case "$_PROOF_FIXED_IDS" in
-          *$'\n'"$DSP_FID"$'\n'*) DSP_STATE=fixed ;;
-          *)
-            case "$DSP_P" in
-              fix)
-                DSP_STATE=open
-                if [ -z "$DSP_ROWS" ] && [ -z "$DSP_MOVED" ] && declare -F owed_open >/dev/null 2>&1; then
-                  if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"
-                  else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; fi
-                  OWED_ROOT="$PV_REPO" owed_open "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
-                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — $DSP_DEC" >/dev/null 2>&1 || :
-                fi ;;
-              defer)
-                DSP_STATE=deferred
-                # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
-                # is the person's ruling, owing nothing.
-                [ -n "$DSP_MOVED" ] \
-                  || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
-                       "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
-                [ "$DSP_DEF" != 1 ] || DSP_STATED="$DSP_ST" ;;
-              *) DSP_STATE=accepted ;;
-            esac ;;
+        case "$DSP_P" in
+          fixed) DSP_STATE=fixed ;;
+          fix)
+            DSP_STATE=open
+            if [ -z "$DSP_ROWS" ] && [ -z "$DSP_MOVED" ] && declare -F owed_open >/dev/null 2>&1; then
+              if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"
+              else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; fi
+              OWED_ROOT="$PV_REPO" owed_open "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
+                "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — $DSP_DEC" >/dev/null 2>&1 || :
+            fi ;;
+          defer)
+            DSP_STATE=deferred
+            # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
+            # is the person's ruling, owing nothing.
+            [ -n "$DSP_MOVED" ] \
+              || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
+                   "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
+            [ "$DSP_DEF" != 1 ] || DSP_STATED="$DSP_ST" ;;
+          *) DSP_STATE=accepted ;;
         esac
         DSP_LINE="finding $DSP_FID $DSP_S user-facing=$DSP_R record=$DSP_EV at=$DSP_W row=${DSP_ROWS:-—} state=$DSP_STATE"
         if [ "$DSP_STATE" = deferred ]; then
