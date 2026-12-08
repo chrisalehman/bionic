@@ -638,7 +638,7 @@ ruling_shape() {  # <key=value>... -> 1 naming each part missing
 # The one writer of a design call; rc 1 objected, 2 refused.
 ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
-  local unwritten='the run log could not be written'
+  local unwritten='the run log could not be written' evs
   t="$(ruling_clean "${3-}")"
   for kv in "${@:4}"; do
     k="${kv%%=*}"
@@ -656,8 +656,8 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   bionic_need root.sh bionic_id && bionic_id || { _call_refused 'no id could be made'; return 2; }
   sfx="${now}-${BIONIC_ID//./-}"
   if [ -n "$kept" ]; then
-    bionic_need reader.sh reader_events || { _call_refused 'the run could not be read'; return 2; }
-    oid="$(reader_events "$plan" | awk -F'|' -v s="$sum" "$_LINE_FIELDS_AWK"'
+    { bionic_need reader.sh reader_events && evs="$(reader_events "$plan")"; } || { _call_refused 'the run could not be read'; return 2; }
+    oid="$(printf '%s\n' "$evs" | awk -F'|' -v s="$sum" "$_LINE_FIELDS_AWK"'
       index($0, "run/v1|ev=opinion|") == 1 && line_kv("sum") == s && line_kv("answer") == "object" { o = line_kv("id") }
       END { print o }')"
     [ -n "$oid" ] || { printf 'bionic: --kept needs an objection to these facts; none is recorded\n' >&2; return 2; }
@@ -677,7 +677,7 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
               "$(ruling_clean "$reason")" >&2 ;;
     esac
   fi
-  _ruling_ev "$plan" ruling "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} "recorded=$now" "cause=$cause" "belongs=$belongs" \
+  _ruling_log "$plan" "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} "recorded=$now" "cause=$cause" "belongs=$belongs" \
     "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
     || { _call_refused "$unwritten"; return 2; }
   printf '%s' "r$sfx"
