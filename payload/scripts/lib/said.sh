@@ -35,7 +35,6 @@ _said_need_slug() {
   bionic_need detect.sh project_slug
 }
 
-# _said_root -> project_root of the working directory, physical.
 _said_root() {
   local r
   declare -F project_root >/dev/null 2>&1 || return 1
@@ -43,7 +42,6 @@ _said_root() {
   [ -n "$r" ] && (cd "$r" 2>/dev/null && pwd -P)
 }
 
-# _said_loaded <sid> <root> -> the session's load record; rc 1 when none, or a link.
 _said_loaded() {
   local f="${2:-}/.bionic/tmp/loaded-${1:-}.state"
   [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 1
@@ -139,7 +137,6 @@ _said_names() {
   [ -z "$b" ] || [ "$b" = "$a" ] || printf '%s\n' "$b"
 }
 
-# _said_transcript <sid> <root> -> its transcript under exactly those names; rc 1 when none.
 _said_transcript() {
   local sid="${1:-}" dir s f
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -186,7 +183,6 @@ _said_in() {
 # What user_said last found here, reset at load so no environment plants a find.
 SAID_FOUND=""
 
-# user_said: the header's contract.
 user_said() {
   local line sid tx out short=0
   SAID_SESSION=""; SAID_SESSIONS=""; SAID_TRIED=""; SAID_REFUSED=""; SAID_FOUND=""

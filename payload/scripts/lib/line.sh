@@ -1155,7 +1155,7 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$words" )
 }
-# Under Claude Code, or on --words, lib/said.sh `said_by` signs; from the person's own terminal, git's name.
+# lib/said.sh `said_by` signs under Claude Code or on --words; else git's name.
 _line_hand_by() {  # <root> <plan> <words> -> LINE_BY, LINE_SAID, LINE_BY_SESSION; 2 refused
   if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
     bionic_need said.sh said_by && said_by "$3" "$2" >/dev/null \

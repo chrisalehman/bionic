@@ -1264,7 +1264,6 @@ FM_FINDING
     FM_ROW_ST=""
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
-    # A sentence and a move to a row take no words, so `poker_by` signs them as the orchestrator's.
     [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
     poker_by "$FM_RAW" "$PV_PLAN" "a move" >/dev/null; FM_RC=$?
     if [ "$FM_RC" -eq 3 ]; then

@@ -1349,8 +1349,7 @@ pv_next() {  # <verb> <operand>... -> the call on stderr, one line
   die "next call: $(launch_sync_hand "$@")"
 }
 
-# said_refuse: the one voice for words lib/said.sh `user_said` refused; <act> is what the words make (an approval, a
-# waiver, a move…). It names the sessions read (SAID_SESSIONS), those asked for (SAID_TRIED) and each one refused.
+# said_refuse: the one voice for words lib/said.sh `user_said` refused; <act> is what they make (an approval, a move…).
 said_refuse() {  # <user_said rc> <the words, folded> <act> -> the refusal on stderr
   local sr_l
   case "$1" in
@@ -1367,7 +1366,6 @@ $SAID_REFUSED
 SAID_REFUSE
 }
 
-# said_load -> lib/said.sh loaded, else its refusal said and 2.
 said_load() {
   bionic_need said.sh user_said && return 0
   die "REFUSED — what the user typed is read by lib/said.sh, which cannot be loaded from $BIONIC_LIB; nothing was written."
@@ -1393,8 +1391,7 @@ said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   return 1
 }
 
-# poker_by: who signs, by lib/said.sh `said_by`, in this shell; words not found are refused here.
-poker_by() {  # <words|empty> <plan> <act> [--after <iso>] -> said_by's; 1 refused, 2 unloaded, 3 no name
+poker_by() {  # <words|empty> <plan> <act> [--after <iso>] -> lib/said.sh said_by, here; 1 refused, 2 unloaded, 3 no name
   local rc
   said_load || return 2
   said_by "$1" "$2" "${@:4}"; rc=$?
