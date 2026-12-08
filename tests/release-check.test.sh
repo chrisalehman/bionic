@@ -6,13 +6,15 @@
 #            LC_ALL=en_US.UTF-8 over an entry and a test file holding non-ASCII text, among it a byte no UTF-8
 #            reader can decode, it prints the same lines and exits the same (lc1).
 #   §UNREAD  a stated sentence the check could not read is reported unread and the check exits 2; it never reads as a
-#            deferral with no stated sentence (un1). `release_deferrals` says the same id is unread.
+#            deferral with no stated sentence (un1). `release_deferrals` says the same id is unread, and reads a
+#            sentence the entry holds as stated, both sides folded alike (un1e). A second pass of the question that
+#            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
 # CHANGELOG.md with a 9.9.9 entry, payload/.claude-plugin/plugin.json at 9.9.9, a product script and two test files,
-# and a plan naming `release: 9.9.9` whose run's log holds a review proof of the record it names and two deferrals of
-# that record, each with its stated sentence. The entry's Known limits carry both sentences and its landing numbers are
+# and a plan naming `release: 9.9.9` whose run's log holds a review proof of the record it names, a rated pass holding
+# two S3 on findings, and the deferral of each, with its stated sentence. The entry's Known limits carry both sentences and its landing numbers are
 # what the judge's release-note renders. `rc_run <locale> [<env>…]` runs the check in `$P` and keeps its lines in RC_OUT
 # and its exit in RC_RC.
 # FIXTURE FIDELITY: SYNTHESIZED. What lc1 depends on is pinned in: a byte no UTF-8 reader decodes, in the entry and in a
@@ -48,13 +50,21 @@ RC_L1="$(printf '\351')"
 RC_S1="The first limit reads “café” in UTF-8 and caf${RC_L1} in Latin-1 — both stand."
 RC_S2='The second limit is plain ASCII.'
 
-# rc_lib <function> <args…> -> the judge's run.sh and proof.sh loaded in `$P`, then the call.
-rc_lib() { ( cd "$P" && bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$J/payload/scripts/lib" "$@" ); }
+# rc_lib <function> <args…> -> the judge's run.sh and proof.sh loaded in `$P`, then the call, under LC_ALL=C as the
+# check runs: the reader's fold refuses the Latin-1 byte under a UTF-8 locale.
+rc_lib() { ( cd "$P" && LC_ALL=C bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$J/payload/scripts/lib" "$@" ); }
 # rc_run <locale> [<env>…] -> the judge's check over `$P` at its HEAD: RC_OUT its lines, stderr among them; RC_RC its exit.
 rc_run() {
   local loc="$1"; shift
   RC_OUT="$(cd "$P" && env LC_ALL="$loc" BIONIC_CHECK_PROJECT="$P" BIONIC_CHECK_HEAD=HEAD "$@" \
     bash "$J/tests/lib/release-check.sh" "$RC_LIST" 2>&1)"; RC_RC=$?
+}
+# rc_rec <record> <finding line>… -> a rated adversarial pass in the readers' grammar, holding those findings
+rc_rec() {
+  local f="$P/.bionic/docs/$1"; shift
+  { printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: whole\nfindings: %s\n' "$(printf 'a%.0s' {1..40})" \
+      "$(printf 'b%.0s' {1..40})" "$#"
+    printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } > "$f"
 }
 rc_build() {
   local h0 note
@@ -70,11 +80,10 @@ rc_build() {
   plan_fixture "$RC_PLAN" wave >/dev/null || return 1
   awk -v v="$RC_V" '{ print } /^working-branch: / && !d { print "release: " v; d = 1 }' "$RC_PLAN" > "$RC_PLAN.n" \
     && mv "$RC_PLAN.n" "$RC_PLAN" || return 1
-  printf '# the review\n\nverdict: pass\n\n1. S3 on — the first limit\n2. S3 on — the second limit\n' \
-    > "$P/.bionic/docs/$RC_REF" || return 1
+  rc_rec "$RC_REF" 'finding: 1 S3 on bin/tool.sh:2 the first limit' 'finding: 2 S3 on bin/tool.sh:2 the second limit' || return 1
   git -C "$P" add -A && git -C "$P" commit -qm "the fixture" || return 1
   h0="$(git -C "$P" rev-parse HEAD)" || return 1
-  rc_lib proof_event "$RC_PLAN" kind=review "head=$h0" "evidence=$RC_REF" question=adversarial reader=fixture result=pass \
+  rc_lib proof_event "$RC_PLAN" kind=review "head=$h0" "evidence=$RC_REF" question=adversarial reader=fixture result=flag \
     scope=whole \
     && rc_lib proof_finding_event "$RC_PLAN" "ref=$RC_REF#1" severity=S3 reach=on to=deferred "title=the first limit" \
       "stated=$RC_S1" \
@@ -87,7 +96,7 @@ rc_build() {
     "$RC_V" "$RC_S1" "$RC_S2" "$note" > "$P/CHANGELOG.md"
   git -C "$P" add -A && git -C "$P" commit -qm "the entry"
 }
-require_helpers rc_lib rc_run rc_build
+require_helpers rc_lib rc_run rc_rec rc_build
 
 setup_section "§FIXTURE: the judge tree and the project the check runs in"
 rc_build || { no "the fixture is built" "rc_build failed"; finish; }
@@ -117,23 +126,50 @@ cp "$J/payload/scripts/lib/proof.sh" "$RC_ROOT/proof.sh.real"
 cat >> "$J/payload/scripts/lib/proof.sh" <<UNREAD_STUB
 proof_finding_stated() { case "\$2" in *'#2') return 2 ;; esac; printf '%s\n' '$RC_S1'; }
 UNREAD_STUB
-expect_eq "(un0) precondition: the owed list reads both deferrals" "$RC_REF#1 defer|$RC_REF#2 defer" \
-  "$(rc_lib proof_findings_owed "$RC_PLAN" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')"
+expect_eq "(un0) precondition: the standing findings read both deferrals" "$RC_REF#1 defer|$RC_REF#2 defer" \
+  "$(rc_lib proof_findings_standing "$RC_PLAN" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')"
 rc_run C
 expect_eq "(un1) could not read the stated sentence of r#2, rc 2" \
   "2|release-check: $RC_V could not read the stated sentence of $RC_REF#2 (the run's kept state is unread)" \
   "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -F 'could not read the stated sentence')"
 expect_absent "(un1b) …and no line says it has no stated sentence" "with no stated sentence" "$RC_OUT"
 expect_absent "(un1c) …nor that the plan carries its deferred sentences" "deferred sentences of" "$RC_OUT"
-UN_DEF="$( cd "$P" && bash -c '
-  set +u; . "$1/loader.sh" && . "$1/run.sh" && . "$1/proof.sh" && . "$1/said.sh" || exit 9
-  say() { printf "%s\n" "$1"; }; clean() { printf "%s" "$1"; }
-  . "$2/poker/proof.sh" || exit 9
-  release_deferrals "$3" "$4"' _ "$J/payload/scripts/lib" "$J/hooks" "$RC_PLAN" "$P/CHANGELOG.md" 2>&1 )"
+# rc_deferrals -> release_deferrals of the judge's hooks over `$RC_PLAN` and `$P`'s CHANGELOG.md, its lines and stderr,
+# under LC_ALL=C as rc_lib.
+rc_deferrals() {
+  ( cd "$P" && LC_ALL=C bash -c '
+    set +u; . "$1/loader.sh" && . "$1/run.sh" && . "$1/proof.sh" && . "$1/said.sh" || exit 9
+    say() { printf "%s\n" "$1"; }; clean() { printf "%s" "$1"; }
+    . "$2/poker/proof.sh" || exit 9
+    release_deferrals "$3" "$4"' _ "$J/payload/scripts/lib" "$J/hooks" "$RC_PLAN" "$P/CHANGELOG.md" 2>&1 )
+}
+UN_DEF="$(rc_deferrals)"
 expect_eq "(un1d) release_deferrals answers both deferrals, and #2 is unread" \
   "2|release-check — deferral $RC_REF#2: unread" \
   "$(printf '%s\n' "$UN_DEF" | /usr/bin/grep -c '^release-check — deferral ')|$(printf '%s\n' "$UN_DEF" \
     | /usr/bin/grep -F "deferral $RC_REF#2:")"
 mv "$RC_ROOT/proof.sh.real" "$J/payload/scripts/lib/proof.sh"
+# fails-when: release_deferrals folds the changelog and not the sentence, so the Latin-1 sentence the entry holds reads
+# unstated.
+expect_eq "(un1e) with the real reader, both deferrals read stated, the one holding the Latin-1 byte among them" \
+  "release-check — deferral $RC_REF#1: stated|release-check — deferral $RC_REF#2: stated" "$(rc_deferrals | paste -sd'|' -)"
+# A second pass of adversarial restates the first deferral and drops the second. It is built on a copy of the project,
+# so the sections after this one read the fixture as built.
+# fails-when: the check or release_deferrals reads every deferral the run ever made rather than the newest pass's.
+UN_P="$P" UN_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-2" && P="$RC_ROOT/project-2" && RC_PLAN="$P/${UN_PLAN#"$UN_P"/}"
+rc_rec "${RC_REF%.md}-2.md" 'finding: 1 S3 on bin/tool.sh:2 the first limit, restated'
+rc_lib proof_event "$RC_PLAN" kind=review "head=$(git -C "$P" rev-parse HEAD)" "evidence=${RC_REF%.md}-2.md" question=adversarial \
+  reader=fixture result=flag scope=whole \
+  && rc_lib proof_finding_event "$RC_PLAN" "ref=${RC_REF%.md}-2.md#1" severity=S3 reach=on to=deferred \
+    "title=the first limit, restated" "stated=$RC_S1" && seal_fixture "$RC_PLAN"
+expect_eq "(un2-pre) precondition: the standing findings read the second pass's one deferral" "${RC_REF%.md}-2.md#1 defer" \
+  "$(rc_lib proof_findings_standing "$RC_PLAN" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')"
+rc_run C
+expect_eq "(un2) the check names one deferral, not three, and passes" "0|known-limits: $RC_V carries the 1 deferred sentences of $RC_PLAN" \
+  "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^known-limits: ')"
+expect_eq "(un2b) …and release_deferrals answers that one deferral, stated" "release-check — deferral ${RC_REF%.md}-2.md#1: stated" \
+  "$(rc_deferrals | paste -sd'|' -)"
+P="$UN_P" RC_PLAN="$UN_PLAN"
 
 finish
