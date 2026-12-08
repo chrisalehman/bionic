@@ -1217,8 +1217,7 @@ EOF
   # name's row carrying `held=<at> <reason> fp=<fingerprint>`. While the fingerprint holds, the tick prints
   # `held <name>` and orders no stop; a new launch, a rewritten deliverable or a new completion message voids
   # it. The launch is copied, so the row stays MET.
-  # Exit 3 no session key; 0 unengaged; 1 no row of the name, or a row not MET or already closed. The Bash
-  # wall refuses it to a subagent.
+  # `--until` logs a `held` event. Exit 3 no session key; 0 unengaged; 1 refused; 2 unwritten. Bash wall: no subagent.
   poker_verb_hold() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
     if [ -z "$SESSION_ID" ]; then
@@ -1242,14 +1241,32 @@ EOF
       die "REFUSED — no row named $HOLD_NAME on this session's roster ($ROSTER_FILE)."
       exit 1
     fi
-    # The sweeper verdict, as the tick reads it: only a MET, unacked row is stood down.
     SWEEPER="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/session-sweeper.sh"
     HOLD_VERDICT="$( cd "$REPO_REAL" 2>/dev/null && CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
       bash "$SWEEPER" verdict "$HOLD_NAME" 2>/dev/null | grep -F "landing-verdict/v1|" | tail -1 )"
     HOLD_STATE="$(line_field "$HOLD_VERDICT" state)"
-    if [ "$HOLD_STATE" != MET ] || [ "$(line_field "$HOLD_VERDICT" acked)" = yes ]; then
+    if [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] || { [ -z "$HOLD_UNTIL" ] && [ "$HOLD_STATE" != MET ]; }; then
       die "REFUSED — $HOLD_NAME reads ${HOLD_STATE:-no verdict}$( [ "$(line_field "$HOLD_VERDICT" acked)" = yes ] && printf ', closed'); a hold answers a stand-down, and only a MET, open row is stood down."
       exit 1
+    fi
+    HOLD_PLAN_ROW=""
+    if [ -n "$HOLD_UNTIL" ]; then
+      HOLD_PLAN_ROW="$(line_field "$HOLD_ROW" row)"
+      if [ -z "$HOLD_PLAN_ROW" ]; then
+        die "REFUSED — $HOLD_NAME's roster row names no plan row, so there is no row to hold for $HOLD_UNTIL. Nothing was written. Fix: hold it with a reason in place of --until."
+        exit 1
+      fi
+      resolve_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null
+      if [ "${POKER_RUN_OPEN:-}" != yes ] || [ -z "${POKER_RUN_PLAN:-}" ] || [ ! -f "$POKER_RUN_PLAN" ]; then
+        die "REFUSED — this session is bound to no open run, so no log can hold $HOLD_PLAN_ROW for $HOLD_UNTIL. Nothing was written. Fix: bind this session to its run, then hold again."
+        exit 1
+      fi
+      HOLD_FACT_RC=0
+      units_held_fact "$POKER_RUN_PLAN" "$HOLD_UNTIL" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || HOLD_FACT_RC=$?
+      case "$HOLD_FACT_RC" in
+        2) die "REFUSED — $HOLD_UNTIL names nothing this run holds: no row of the plan's Tasks table, or no decision of its register. Nothing was written. Fix: name a row of the plan or a decision it has put."; exit 1 ;;
+        3) die "REFUSED — the run's facts cannot be read, so $HOLD_UNTIL cannot be checked. Nothing was written; run again: the same hold."; exit 2 ;;
+      esac
     fi
     HOLD_TR="$(session_transcript "$SESSION_ID")" || HOLD_TR=""
     HOLD_FP="$(hold_fingerprint "$HOLD_ROW" "$REPO_REAL" "$HOLD_TR")"
@@ -1268,6 +1285,15 @@ EOF
       die "REFUSED — could not write to $ROSTER_FILE."
       exit 2
     }
+    if [ -n "$HOLD_UNTIL" ]; then
+      if ! { declare -F line_event >/dev/null 2>&1 || bionic_need line.sh line_event; } \
+         || ! line_event "$POKER_RUN_PLAN" held "row=$HOLD_PLAN_ROW" "until=$HOLD_UNTIL" "by=$SESSION_ID"; then
+        die "REFUSED — the roster holds $HOLD_NAME, but the run's log did not take the held event: the tick still owes $HOLD_PLAN_ROW its landing; run again: the same hold."
+        exit 2
+      fi
+      say "held — $HOLD_PLAN_ROW ($HOLD_NAME) is held for $HOLD_UNTIL: the tick owes it no landing until that fact arrives: $(line_log "$POKER_RUN_PLAN" 2>/dev/null)"
+      exit 0
+    fi
     poker_hand hold "$HOLD_REASON" "name=$HOLD_NAME" 2>/dev/null || :
     say "held — $HOLD_NAME stays up while its launch, deliverable and messages are unchanged (fp=$HOLD_FP); the tick prints it held and orders no stop: $ROSTER_FILE"
     exit 0
