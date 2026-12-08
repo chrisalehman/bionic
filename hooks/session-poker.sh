@@ -1393,6 +1393,17 @@ said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   return 1
 }
 
+# poker_by: who signs a verb's act, decided once by lib/said.sh `said_by`: the person's name only beside words they
+# typed, else the orchestrator with this session. Called in this shell, so SAID_BY and SAID_BY_SESSION reach the caller.
+poker_by() {  # <words or empty> <plan> <act> [--after <iso>] -> said_by's lines; 1 refused here, 2 said.sh unloaded, 3 no name
+  local rc
+  said_load || return 2
+  said_by "$1" "$2" "${@:4}"; rc=$?
+  [ "$rc" -eq 1 ] || return "$rc"
+  said_refuse "$SAID_RC" "$(said_fold "$1")" "$3"
+  return 1
+}
+
 
 # A cell value the plan can hold: no pipe, tab or line break. 0 when it can.
 plan_verb_value_ok() {
