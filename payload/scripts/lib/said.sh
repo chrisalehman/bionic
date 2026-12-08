@@ -5,6 +5,8 @@
 #         1 in none; 2 no transcript can be read (every caller refuses); 3 whole words but under SAID_MIN_WORDS and no
 #         whole prompt, or with <after>, in no prompt typed after it. Prints nothing; sets SAID_SESSION (on 0),
 #         SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED (`<sid> (<reason>)` a line, never read).
+#     said_by <words|empty> <plan> [--after <iso>] -> `by=<git name>` on found words, else `by=orchestrator` and
+#         `session=<sid|->`; sets SAID_BY, SAID_BY_SESSION. 1 not found (SAID_RC); 3 no git name.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
 # predecessor's transcript) then this one. A `- session:` line is plan text a hand can append, so each is refused
@@ -33,7 +35,6 @@ _said_need_slug() {
   bionic_need detect.sh project_slug
 }
 
-# _said_root -> project_root of the working directory, physical.
 _said_root() {
   local r
   declare -F project_root >/dev/null 2>&1 || return 1
@@ -41,7 +42,6 @@ _said_root() {
   [ -n "$r" ] && (cd "$r" 2>/dev/null && pwd -P)
 }
 
-# _said_loaded <sid> <root> -> the session's load record; rc 1 when none, or a link.
 _said_loaded() {
   local f="${2:-}/.bionic/tmp/loaded-${1:-}.state"
   [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -f "$f" ] && [ ! -L "$f" ] || return 1
@@ -137,7 +137,6 @@ _said_names() {
   [ -z "$b" ] || [ "$b" = "$a" ] || printf '%s\n' "$b"
 }
 
-# _said_transcript <sid> <root> -> its transcript under exactly those names; rc 1 when none.
 _said_transcript() {
   local sid="${1:-}" dir s f
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
@@ -181,10 +180,12 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# user_said: the header's contract.
+# What user_said last found here, reset at load so no environment plants a find.
+SAID_FOUND=""
+
 user_said() {
   local line sid tx out short=0
-  SAID_SESSION=""; SAID_SESSIONS=""; SAID_TRIED=""; SAID_REFUSED=""
+  SAID_SESSION=""; SAID_SESSIONS=""; SAID_TRIED=""; SAID_REFUSED=""; SAID_FOUND=""
   command -v jq >/dev/null 2>&1 || return 2
   _said_need_slug || return 2
   _SAID_ROOT="$(_said_root)" || _SAID_ROOT=""
@@ -202,7 +203,7 @@ user_said() {
     out="$(_said_in "${1:-}" "${3:-}" "$tx")" || continue
     SAID_SESSIONS="${SAID_SESSIONS:+$SAID_SESSIONS }$sid"
     case "$out" in
-      said) SAID_SESSION="$sid"; return 0 ;;
+      said) SAID_SESSION="$sid"; SAID_FOUND="${1:-}"; return 0 ;;
       short) short=1 ;;
       none) : ;;
       *) return 2 ;;
@@ -213,6 +214,22 @@ SAID_SIDS
   [ -n "$SAID_SESSIONS" ] || return 2
   [ "$short" -eq 0 ] || return 3
   return 1
+}
+
+said_by() {
+  local at="" dir="${2%/*}"
+  [ "${3:-}" != --after ] || at="${4:-}"
+  SAID_BY=orchestrator; SAID_BY_SESSION="$(session_id 2>/dev/null)"; SAID_RC=0
+  if [ -z "${1:-}" ]; then
+    case "$SAID_BY_SESSION" in ''|*[!A-Za-z0-9_-]*) SAID_BY_SESSION=- ;; esac
+    printf 'by=orchestrator\nsession=%s\n' "$SAID_BY_SESSION"; return 0
+  fi
+  SAID_BY=""; SAID_BY_SESSION=""
+  [ "$SAID_FOUND" = "$1" ] || { user_said "$1" "${2:-}" "$at"; SAID_RC=$?; [ "$SAID_RC" -eq 0 ] || return 1; }
+  [ -d "$dir" ] || dir=.
+  SAID_BY="$(git -C "$dir" config user.name 2>/dev/null | tr -d '|\r\n')"
+  [ -n "$SAID_BY" ] || return 3
+  printf 'by=%s\n' "$SAID_BY"
 }
 
 # said_transcripts [<plan>] -> each transcript user_said reads, each followed by its agents' (lib/stop.sh
