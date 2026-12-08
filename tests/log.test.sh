@@ -12,6 +12,8 @@
 #            once, with one `what=copy` line; a closed run, a dry call and a log no plan names are not; an epic's log and
 #            a tree's link find their plan; racing appends leave the log the copy's.
 #   §EDGE    a read compares from the last line found the same; an earlier same-size rewrite waits for a start or rebuild.
+#   §RUN-LOG run_log prints the log's address as reader_log names it, for a plan under plans/ and one under incidents/,
+#            and prints nothing and returns 1 for no plan.
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
@@ -238,6 +240,24 @@ printf 'run/v1|ev=dispatch|row=R7|at=2026-11-01T00:00:00Z\n==> %s <==\nrun/v1|ev
 cat "$SWT/hdr" >> "$WL"; cat "$SWT/hdr" >> "$LG_C"
 expect_eq "LG7 a new line reading like the second header is cut right: the edge answers, and moves to the log's last line" \
   "0|bytes _log_edge $(( 2 * ($(wc -c < "$WL") - LG_Q) ))|$(lg_last)" "$(lg_mend /bin/bash 20)|$(grep '^bytes _log_edge' "$CT")|$(cat "$LG_C.edge")"
+
+section "RUN-LOG"
+# fails-when: run_log prints an address other than reader_log's, creates a file or directory, or answers a path for no plan.
+. "${BIONIC_SCRIPTS_DIR}/tests/lib/resolve-roots.sh"
+. "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh"
+RL="$SWT/rl"; mkdir -p "$RL/.bionic/docs/plans/e" "$RL/.bionic/docs/incidents"
+printf '# plan\n' > "$RL/.bionic/docs/plans/e/w.plan.md"; printf '# incident\n' > "$RL/.bionic/docs/incidents/i.plan.md"
+RL_BEFORE="$(cd "$RL" && find . | sort | paste -sd' ' -)"
+for RL_P in "$RL/.bionic/docs/plans/e/w.plan.md" "$RL/.bionic/docs/incidents/i.plan.md"; do
+  RL_WANT="$(reader_log "$RL_P")"; RL_GOT="$(run_log "$RL_P")"; RL_RC=$?
+  expect_nonempty "R-1 the address reader_log names for ${RL_P##*/} is not empty" "$RL_WANT"
+  expect_eq "R-1 run_log names the path reader_log names for ${RL_P##*/}, returning 0" "$RL_WANT|0" "$RL_GOT|$RL_RC"
+done
+expect_eq "R-1 …and it creates nothing" "$RL_BEFORE" "$(cd "$RL" && find . | sort | paste -sd' ' -)"
+RL_GOT="$(run_log "$RL/notes.txt")"; RL_RC=$?
+expect_eq "R-2 run_log of a file that is no plan prints nothing and returns 1" "|1" "$RL_GOT|$RL_RC"
+RL_GOT="$(run_log "")"; RL_RC=$?
+expect_eq "R-2 run_log of no argument prints nothing and returns 1" "|1" "$RL_GOT|$RL_RC"
 rm -rf "$SWT"
 
 finish

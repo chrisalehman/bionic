@@ -112,7 +112,7 @@ sp_ready_setup() {
   last="$(awk '/^## Tasks/ { t = 1; next } t && /^## / { exit } t && /^\| T[0-9]+ / { k = NR } END { print k }' "$pl")"
   awk -v k="$last" -v r="| T$n | 7 | build | The timing row. One line of README.md changes, so a writer has a tree to land; no work of the run. complexity: standard | — | 15 | REQ-1 | README.md, .bionic/docs/record/wave-01-fx/T$n.md | record/wave-01-fx/T$n.md |" \
     '{ print } NR == k { print r }' "$pl" > "$pl.new" && mv "$pl.new" "$pl" || return 1
-  printf '\n## T%s — The timing row\n\nsuites: `shell-lint.test.sh`\nlands-on: `shell-lint.test.sh`\n\nA fixture of the timing copy: the writer changes one line of README.md and lands it.\n' "$n" >> "$pl"
+  printf '\n## T%s — The timing row\n\nA fixture of the timing copy: the writer changes one line of README.md and lands it.\n' "$n" >> "$pl"
   _fx_seal "$p/payload/scripts/lib" "$pl" "$l"
   sp_bind "$d"
   sp_env "$d" "$SP_BASH" hooks/session-poker.sh start "T$n" > "$d/out/start.out" 2>&1
