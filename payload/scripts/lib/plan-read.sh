@@ -402,11 +402,47 @@ plan_size_sum() {  # <kind->, cells on stdin -> `<adds> <removes> <rows stating>
     END { print a + 0, r + 0, k + 0, m + 0 }'
 }
 
-plan_size_room() {
-  bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 2
-  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
-    ev() == "approval" && line_kv("key") == "size-room" { w = line_kv("said"); b = line_kv("by") }
-    END { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, b }'
+plan_size_room() {  # <plan> -> `<n> <by>`
+  allowance_value "$1" size-room >/dev/null; [ $? -ne 2 ] || return 2
+  printf '%s %s\n' "$ALLOWANCE_N" "$ALLOWANCE_BY"
+}
+
+# raise_of(): the allowance a raise moves; a row and no allowance is the fix cap's.
+_PLAN_RAISE_AWK='
+    function raise_of(   a) { a = line_kv("allowance"); return a != "" ? a : (line_kv("row") != "" ? "fix-cap" : "") }'
+
+# allowance_value <plan> <name> -> `<n> <raised|approved|plan>`, ALLOWANCE_N, ALLOWANCE_BY; 1 none, 2 unread
+allowance_value() {
+  local v
+  ALLOWANCE_N=0; ALLOWANCE_BY=""
+  case "${2:-}" in fix-cap|size-room) ;; overrun-*) case " $PLAN_BUDGETS " in *" ${2#overrun-} "*) ;; *) return 1 ;; esac ;; *) return 1 ;; esac
+  [ -f "${1:-}" ] && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 2
+  v="$(_proof_facts_awk -F'|' -v a="$2" "$(proof_fact_awk)$_PLAN_RAISE_AWK"'
+    ev() == "raise" && raise_of() == a { r = line_kv("to"); rb = line_kv("by") }
+    a == "size-room" && ev() == "approval" && line_kv("key") == a { w = line_kv("said"); sb = line_kv("by"); s = 1 }
+    END { if (r != "") print r + 0, "raised", rb
+      else if (s) { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, "approved", sb } }')" || return 2
+  if [ -n "$v" ]; then read -r ALLOWANCE_N v ALLOWANCE_BY <<< "$v"; set -- "$ALLOWANCE_N" "$v"
+  elif [ "$2" = size-room ]; then printf '0 plan\n'; return 1
+  else
+    budget_text "$1" || :
+    case "$2" in
+      fix-cap) bionic_need units.sh units_fix_cap_of && v="$(units_fix_cap_of "$1" "$BUDGET_TEXT")" || return 1 ;;
+      *) v="$(plan_read_header "$BUDGET_TEXT" "$2")" || return 1; v="${v#*=}"; v="${v//,/}"
+        case "$v" in ''|*[!0-9]*) return 1 ;; esac ;;
+    esac
+    set -- "$((10#$v))" "$BUDGET_SOURCE"
+  fi
+  ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
+}
+
+# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row>] -> one raise event; 2 refused
+allowance_raise() {
+  local log
+  case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
+  [ "${5:-}" = orchestrator ] || [ -n "${6:-}" ] || return 2
+  bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} || return 2
 }
 
 plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each
@@ -434,13 +470,15 @@ budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 
   return 0
 }
 
-budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <approved|plan>`
-  local l
+budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <raised|approved|plan>`
+  local l a
   [ -f "${1:-}" ] || return 2
   case " $PLAN_BUDGETS " in *" ${2:-} "*) ;; *)
     printf 'budget_rule: no budget named %s; one of %s\n' "${2:-}" "$PLAN_BUDGETS" >&2; return 2 ;; esac
   budget_text "$1" || :
   l="$(plan_budgets "$1" "$BUDGET_TEXT" | awk -v b="$2" '$1 == b')" || return 2
+  a="$(allowance_value "$1" "overrun-$2")" || a=""
   set -- $l
-  case "$3" in [0-9]*) printf '%s %s %s\n' "$2" "$3" "$BUDGET_SOURCE" ;; *) printf '%s 0 %s\n' "$2" "$BUDGET_SOURCE"; return 1 ;; esac
+  [ -n "$a" ] || { printf '%s 0 %s\n' "$2" "$BUDGET_SOURCE"; return 1; }
+  printf '%s %s\n' "$2" "$a"
 }

@@ -511,7 +511,12 @@ case "$VERB" in
     ;;
   # The name's letters are spelled out: a range is a collation range under a UTF-8 locale.
   approve)
-    if [ $# -lt 2 ] || [ $# -gt 3 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
+    AP_RAISE=""
+    if [ "${1:-}" = raise ]; then
+      case "${2:-}" in fix-cap|size-room|overrun-?*) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] ;; *) false ;; esac \
+        || usage "approve raise takes the allowance, fix-cap, size-room or overrun-<budget>, and the person's words, verbatim."
+      AP_RAISE="$2"; set -- raise "$3"
+    elif [ $# -lt 2 ] || [ $# -gt 3 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "approve takes the approval's name, the user's reply, verbatim, and optionally why."
     fi
     case "$1" in

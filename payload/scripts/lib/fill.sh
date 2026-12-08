@@ -252,16 +252,16 @@ fill_cap() {
 # fill_gate_owed <roster> <sid> -> how many open writers on stdin have no open request at the gate (`gate_asked`
 # on `<sid>:<name>`); a read-only role is no writer.
 fill_gate_owed() {  # <roster> <session id>; stdin: the open names, one per line
-  local f="${1:-}" sid="${2:-}" nm n=0 whos='' shown=0
+  local f="${1:-}" sid="${2:-}" nm n=0 whos='' shown=0 names
+  if declare -F roster_writer_names >/dev/null 2>&1; then names="$(roster_writer_names "$f")"; else names="$(cat)"; fi
   while IFS= read -r nm; do
     [ -n "$nm" ] || continue
-    if declare -F budget_open_writers >/dev/null 2>&1; then
-      [ "$(printf '%s\n' "$nm" | budget_open_writers "$f")" = 1 ] || continue
-    fi
     n=$((n + 1))
     whos="${whos}${sid}:${nm}
 "
-  done
+  done <<FILL_GATE_OWED
+$names
+FILL_GATE_OWED
   if [ "$n" -gt 0 ] && declare -F gate_asked >/dev/null 2>&1; then
     shown="$(printf '%s' "$whos" | gate_asked | wc -l | tr -d ' ')"
   fi
