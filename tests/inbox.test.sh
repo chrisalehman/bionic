@@ -341,7 +341,7 @@ expect_contains "(sh8) …saying one of them" "one of --removes or --fences" "$I
 
 in_ack "$W" "$SH_ID1"
 SH_S="$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID1}|.*|shown=" "$REC")"
-expect_contains "(sh9) the acknowledgement's stamp is written" "|by=ack|" "$SH_S"
+expect_contains "(sh9) the acknowledgement's stamp is written" "|shown-by=ack|" "$SH_S"
 expect_absent "(sh9) …with no cause=" "cause=" "$SH_S"
 in_ack "$W" "$SH_ID2"
 SH_PRED="$WORLD_ROOT/roster-predecessor.state"
