@@ -1020,6 +1020,27 @@ expect_true "op3 precondition: the shims counted the reads' program starts" test
 expect_eq "op4 the starts are the same at one, two and ten held" \
   "${OP_1##*|} ${OP_1##*|} ${OP_1##*|}" "${OP_1##*|} ${OP_2##*|} ${OP_10##*|}"
 
+# The edge answers stay: with no roster to read every name is a writer, and no names count none.
+op_edge() {  # <roster path> <names> -> `<names form, space-joined>|<count>`
+  bash -c '. "$1/roster.sh"
+    printf "%s|%s" "$(printf "%s" "$3" | roster_writer_names "$2" | tr "\n" " ")" "$(printf "%s" "$3" | budget_open_writers "$2")"' \
+    _ "$OP_LIB" "$1" "$2" 2>/dev/null
+}
+ln -s "$OP_W1/roster" "$TMPROOT/one-pass-link"
+expect_eq "op5 the roster read: the read-only role is left out of both forms" "W-1 |1" "$(op_edge "$OP_W1/roster" "W-1
+R-read")"
+expect_eq "op5b no roster file: both names are writers in both forms" "W-1 R-read |2" "$(op_edge "$TMPROOT/no-roster" "W-1
+R-read")"
+expect_eq "op5c a roster that is a link: both names are writers" "W-1 R-read |2" "$(op_edge "$TMPROOT/one-pass-link" "W-1
+R-read")"
+expect_eq "op5d no names: the names form prints none and the count is 0" "|0" "$(op_edge "$OP_W1/roster" "")"
+op_owed_bare() {  # <drop the names form: 1|0> -> fill_gate_owed over W-1 and R-read
+  bash -c '. "$1/roster.sh"; . "$1/fill.sh"; [ "$3" = 1 ] && unset -f roster_writer_names
+    printf "W-1\nR-read\n" | fill_gate_owed "$2/roster" s59' _ "$OP_LIB" "$OP_W1" "$1" 2>/dev/null
+}
+expect_eq "op6 fill_gate_owed counts the writers alone" "1" "$(op_owed_bare 0)"
+expect_eq "op6b …and without the names form every name counts, as its guard says" "2" "$(op_owed_bare 1)"
+
 # op-m: roster_slot_writers asks per name again, as it did before the one pass.
 OP_M="$(mutant_tree one-pass-mutant)/scripts/lib"
 sed 's/^  printf .%s. "\$taking" | roster_writer_names "\${1:-}"$/  printf "%s" "$taking" | while IFS= read -r nm; do printf "%s\\n" "$nm" | roster_writer_names "${1:-}"; done/' \

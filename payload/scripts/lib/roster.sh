@@ -337,7 +337,7 @@ roster_open_names() {  # <roster> [ack ledger] [session id] -> the open names, o
   return 0
 }
 
-# Per target, its latest by=patrol order, as the tick filters them.
+# Per target, its latest by=patrol order of this session.
 roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per target
   local f="${1:-}" sid="${2:-}"
   { [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; } || return 0
