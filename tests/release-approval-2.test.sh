@@ -607,10 +607,11 @@ section "§RAISES: an allowance the approved plan states is raised on the person
 # fails-when: a raise line of the run's log is absent from the card; budget-rule, the code room or the fix cap reads the
 # approved text past a raise; a raise is written on words no prompt holds, for an allowance the plan does not state, or
 # names the person with no words beside it.
-expect_eq "RA-1 a raise line written before raises named their allowance reads as the fix cap's: listed with its row" "1" "$(ru_n 'raise fix-cap: 2 to 3, row T9')"
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 ra_said() { /usr/bin/grep -c '|ev=raise|' "$FC_LOG" || :; }
 ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
+expect_eq "RA-1 a raise line written before raises named their allowance reads as the fix cap's: listed with its row, and the cap is its 3" \
+  "1|3" "$(ru_n 'raise fix-cap: 2 to 3, row T9')|$(ra_lib units_fix_cap "$PFC")"
 fc_plan "$FC_GOOD
 run/v1|ev=approval|key=size-room|by=fixture|said=47,000 characters|at=2026-10-12T10:20:00Z" "" ra_rule
 ( cd "$RFC" && bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$FC_LIB" "$PFC" ) || echo "RA: the approved text of $PFC was not kept"
