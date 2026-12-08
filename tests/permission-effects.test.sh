@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 HOOK="${PA_TEST_HOOK:-$BIONIC_HOOKS_DIR/permission-answer.sh}"
 
@@ -51,7 +52,7 @@ requirements: specs/epic-99/$PLAN_BASE.requirements.md
 
 # fixture plan
 PEPLAN
-printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$P/.bionic/docs/record/$PLAN_BASE/run.log"
+printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$(run_log "$PLAN")"
 : > "$P/.bionic/docs/specs/epic-99/$PLAN_BASE.spec.md"
 : > "$P/.bionic/docs/specs/epic-99/$PLAN_BASE.requirements.md"
 printf 'plan=%s\n' "$PLAN" > "$P/.bionic/tmp/engaged-$SID.state"

@@ -8,6 +8,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
 
 HOOK="${BIONIC_PATROL_REVIVE_UNDER_TEST:-${BIONIC_HOOKS_DIR}/stop.sh}"
@@ -24,12 +25,12 @@ SID="11111111-2222-3333-4444-555555555555"
 
 # pr_page <plan> <header lines, or ""> <event>... -> a page at 15 and its run's log; the log holds the step.
 pr_page() {
-  local p="$1" h="$2" d i=0 e; shift 2
-  d="${p%/*}"; case "$d" in */plans/*) d="${d%/plans/*}" ;; *) d="${d%/plans}" ;; esac
-  d="$d/record/$(basename "$p" .plan.md)"; mkdir -p "${p%/*}" "$d"
+  local p="$1" h="$2" l i=0 e; shift 2
+  mkdir -p "${p%/*}"
   printf -- '---\ncanonical_sdlc_version: 15\n%s---\n' "${h:+$h
 }" > "$p"
-  for e in "$@"; do i=$((i + 1)); printf 'run/v1|ev=%s|at=2026-10-04T00:%02d:00Z\n' "$e" "$i"; done > "$d/run.log"
+  l="$(run_log "$p")"; mkdir -p "${l%/*}"
+  for e in "$@"; do i=$((i + 1)); printf 'run/v1|ev=%s|at=2026-10-04T00:%02d:00Z\n' "$e" "$i"; done > "$l"
 }
 
 make_env() {  # -> project dir on stdout

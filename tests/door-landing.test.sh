@@ -581,7 +581,7 @@ sr_put "tick=400 card=622 resume=661"; SRL="$(dl_head "$DS")"
 sr_put "tick=484 card=623 resume=600"; sr_run "$SRL"
 expect_eq "(sr4) an unstated rise is refused; a stated rise and a fall hold" "1|1" "$DOOR_RC|$(grep -c 'ceilings.sh states' <<< "$DOOR_OUT")"
 expect_contains "(sr4b) …naming it" "card 623, the release at ${SRL:0:12} holds 622" "$DOOR_OUT"
-printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$DS/.bionic/docs/record/wave-x/run.log" && seal_fixture "$DS/$DOOR_PLAN_REL"
+printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$(run_log "$DS/$DOOR_PLAN_REL")" && seal_fixture "$DS/$DOOR_PLAN_REL"
 sr_put "$SRT resume=700" && git -C "$DS" tag v2.7.0; sr_run
 expect_contains "(sr5) the run closed, a tag of the release-to-be holds nothing" "states no starts-raise: tick 484" "$DOOR_OUT"
 sr_put "$SRT"; sr_run "$SRH"
@@ -636,7 +636,7 @@ dl_early_world() {  # <check's exit> -> DE, its release base DE_J, T1 launched o
   awk -v j="$DE_J" '{ print } /^working-branch: / { print "release: 9.9.9"; print "base-sha: " j }
     /^\| T2 \| 4 \| build \|/ { print "| T9 | 7 | doc | the release 9.9.9 | — | 10 | REQ-1 | CHANGELOG.md | — |" }' "$p" > "$p.n" && mv "$p.n" "$p"
   printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%s\n' 'dispatch|row=T9|name=wx-T9' 1Z 'tree|row=T9|path=.worktrees/T9' 2Z \
-    "published|row=T9|commit=$DE_J|kind=hand|by=t|why=w" 3Z >> "$DE/.bionic/docs/record/wave-x/run.log"; seal_fixture "$p" "$DE/.bionic/docs/record/wave-x/run.log"
+    "published|row=T9|commit=$DE_J|kind=hand|by=t|why=w" 3Z >> "$(run_log "$p")"; seal_fixture "$p" "$(run_log "$p")"
   ll_launch "$DE" T1 a.test.sh
 }
 dl_early() {  # <root> [<env>…] -> DE_OUT, DE_RC: T1's ready through the driver and the line's carry of it
@@ -662,7 +662,7 @@ dl_early "$DP" DOOR_MUTANT=
 DP_C="$(dl_pub_field "$DP" commit)"; DP_K="$(dl_handed "$DP")"
 expect_eq "(b4) CONTROL a release check that passes lands the row" "0" "$DE_RC"
 expect_eq "(b4b) CONTROL …with a green verdict for its suite on the candidate" "1" \
-  "$(/usr/bin/grep -c "^run/v1|ev=verdict|row=T1|commit=$DP_C|suite=a.test.sh|result=green|" "$DP/.bionic/docs/record/wave-x/run.log")"
+  "$(/usr/bin/grep -c "^run/v1|ev=verdict|row=T1|commit=$DP_C|suite=a.test.sh|result=green|" "$(run_log "$DP/$DOOR_PLAN_REL")")"
 expect_eq "(b5) the check ran once, and the working branch is the commit it judged" "1 $DP_K" \
   "$(printf '%s\n' "$DP_K" | /usr/bin/grep -c .) $(dl_head "$DP")"
 expect_eq "(b5b) …the numbers commit on the published candidate, named on the publish" "$DP_C|$DP_K" \

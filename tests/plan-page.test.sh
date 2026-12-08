@@ -36,6 +36,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
 PLAN_READ="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh"
 [ -r "$HOOK" ] && bash -n "$HOOK" || { echo "plan-page: the write hook is missing or does not parse: $HOOK"; exit 1; }
@@ -148,7 +149,7 @@ evp — | page 15 > "$FP"; expect_eq "…and a dash names none" "" "$(ask_task)"
 
 section "GATE"
 git -C "$R" -c core.hooksPath=/dev/null commit -q --allow-empty -m base
-H="$(git -C "$R" rev-parse HEAD)"; GL="$R/.bionic/docs/record/wave-01-x/run.log"
+H="$(git -C "$R" rev-parse HEAD)"; GL="$(run_log "$R/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md")"
 mkdir -p "${GL%/*}"; printf 'proof\n' > "$R/.bionic/docs/record/generic-evidence.md"
 gate_as() {  # <session> <a pending step, or nothing> [the tree it commits in] [the command] -> GATE_EXIT, and GATE_SAID: the gate's words on a commit from the repository
   local in
@@ -162,7 +163,7 @@ for q in evidence adversarial structure; do
   printf 'run/v1|ev=proof|evidence=record/%s.md|head=%s|kind=review|question=%s|reader=r|result=pass|scope=piece|at=2026-11-01T00:00:02Z\n' "$q" "$H" "$q" >> "$GL"
 done
 
-P2="$R/.bionic/docs/plans/epic-01-demo/wave-02-y.plan.md"; L2="$R/.bionic/docs/record/wave-02-y/run.log"; mkdir -p "$R/.bionic/docs/specs" "${L2%/*}"; : > "$R/.bionic/docs/specs/r.md"
+P2="$R/.bionic/docs/plans/epic-01-demo/wave-02-y.plan.md"; L2="$(run_log "$P2")"; mkdir -p "$R/.bionic/docs/specs" "${L2%/*}"; : > "$R/.bionic/docs/specs/r.md"
 { printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nmulti_agent: true\ndeploy_target: none\nuse_worktree: false\nhas_ui: false\nwalk: exempt\n---\n\n## Tasks\n\n'
   printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | One. | — | 30 | REQ-1 | a.sh | — |\n\n'
   printf '## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | x | AC-1 | unit | e | a planted defect |\n\n'
@@ -252,7 +253,7 @@ expect_eq "approve refuses launch while no task waits on it, takes it once T3 do
 cp "$L2" "$L2.k"; printf 'run/v1|ev=tree|row=T1|path=.worktrees/50-T3/|branch=wt/t3|base=%s|at=2026-11-01T00:00:16Z\n' "$H" >> "$L2"; gate_as "$SID" "" "$T3W"; mv "$L2.k" "$L2"
 expect_eq "a tree two rows' latest tree events name is judged at current, naming the rows" "evidence-gate: worktree 50-T3 is named by more than one ## Tasks row (T3, T1)" \
   "$(grep -o 'evidence-gate: worktree [^ ]* is named by more than one ## Tasks row ([^)]*)' <<< "$GATE_SAID")"
-OL="$R/.bionic/docs/record/wave-01-x/run.log"; mkdir -p "${OL%/*}"; [ ! -f "$OL" ] || mv "$OL" "$OL.kept"
+OL="$GL"; mkdir -p "${OL%/*}"; [ ! -f "$OL" ] || mv "$OL" "$OL.kept"
 for t in T1 T5 T6 T7; do printf 'run/v1|ev=published|row=%s|commit=%s|kind=queue|by=-|why=-|at=2026-11-01T00:00:0%sZ\n' "$t" "$(printf 'a%.0s' {1..40})" "${t#T}"; done > "$OL"
 OT='| id | step | kind | task | deps | size | serves | Files | artifact |
 |---|---|---|---|---|---|---|---|---|
@@ -323,7 +324,7 @@ for P6 in "$SP" "$R/.bionic/docs/plans/epic-01-demo/notes.md" "$NR6"; do
 done
 rm -f "$NR6" "$R/.bionic/docs/plans/epic-01-demo/notes.md"
 
-git -C "$R" reset -q; EP="$R/.bionic/docs/plans/epic-01-demo/epic.plan.md"; EL="$R/.bionic/docs/record/epic-01-demo/run.log"; mkdir -p "$R/.bionic/docs/specs/epic-01-demo" "${EL%/*}"; : > "$R/.bionic/docs/specs/epic-01-demo/epic.spec.md"
+git -C "$R" reset -q; EP="$R/.bionic/docs/plans/epic-01-demo/epic.plan.md"; EL="$(run_log "$EP")"; mkdir -p "$R/.bionic/docs/specs/epic-01-demo" "${EL%/*}"; : > "$R/.bionic/docs/specs/epic-01-demo/epic.spec.md"
 epic() { page "$1" | sed -e '/^wave: /d' -e 's/^scale: wave/scale: epic/'; }
 EP14="$(printf '## Waves — shipped\n\n## SDLC State\n\ncurrent: 3\n\n- Step 0: configured at 2026-11-01T00:00:00Z via f "go"\n- Step 2: spec: specs/epic-01-demo/epic.spec.md\n- Step 3: plan: this file; approved-by: f 2026-11-01 "ok"\n\n## Verification Matrix\n\n| AC | tier | status | evidence | auditor |\n|---|---|---|---|---|\n| E-1 | T1 | discharged | see E-1 | self |\n' | epic 14)"
 printf '%s\n' "$EP14" > "$EP"; printf 'plan=%s\n' "$EP" > "$R/.bionic/tmp/engaged-$SID.state"; write_to "$EP" "$EP14"; gate
@@ -372,7 +373,7 @@ expect_status "a build row waiting on a point with no reason: the card exits 64"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
 
 section "UNAPPROVED"
-UAP="$R/.bionic/docs/plans/epic-01-demo/wave-12-ua.plan.md"; UAL="$R/.bionic/docs/record/wave-12-ua/run.log"; mkdir -p "${UAL%/*}"
+UAP="$R/.bionic/docs/plans/epic-01-demo/wave-12-ua.plan.md"; UAL="$(run_log "$UAP")"; mkdir -p "${UAL%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step2|by=f|said=yes' 0 'step|n=3' 1 > "$UAL"
 page 15 'fix-forecast: 1' < /dev/null > "$UAP"
 ( cd "$R" && HOME="$HOME_DIR" . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/owed.sh" && owed_approved_keep "$UAP" ) || echo "plan-page: the Step-2 text of $UAP was not kept"
@@ -382,7 +383,7 @@ expect_contains "a plan at Step 3 whose kept text is Step 2's: the card draws th
 expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 == "T3" && NF > 4 { print $(NF - 1) }')"
 
 section "RULE"
-RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$R/.bionic/docs/record/wave-11-rl/run.log"; mkdir -p "${RLL%/*}"
+RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
 RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1\noverrun-bar: 120'
 # rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
 rlt() { local IFS=$'\n'
