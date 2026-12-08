@@ -1664,14 +1664,14 @@ RR_MATRIX
   }
 
   rr_facts() {  # -> the RR_* facts the verb gathered, in the tagged lines `card.sh release` draws the page from
-    local i l
+    local i l x o k
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "$RR_H8" "$RR_LANDED" "$RR_TOTAL"
     [ -z "$RR_EARLY" ] || rr_fact early "${RR_EARLY#CARD-EARLY — }"
     [ "$RR_PREVIEW" != yes ] || rr_fact preview
     rr_fact criteria "$RR_ACT" "$RR_ACW"
     for l in $RR_MISS; do rr_fact miss "$l"; done
     for l in $RR_OWED; do rr_fact owed "${l%:*}" "${l##*:}"; done
-    printf '%s\n' "$RR_CHG" | tr ',' '\n' | while IFS= read -r l; do [ -z "$l" ] || rr_fact check "$l"; done
+    printf '%s\n' "${RR_CHG//,/$'\n'}" | while IFS= read -r l; do [ -z "$l" ] || rr_fact check "$l"; done
     printf '%s\n' "$RR_ASIDE" | while IFS= read -r l; do [ -z "$l" ] || rr_fact aside "$l"; done
     for ((i = 0; i < RR_N; i++)); do
       rr_fact decision "${RR_KIND[$i]}" "${RR_KEY[$i]}" "${RR_PICK[$i]}" "${RR_SUBJ[$i]}" "${RR_DLAB[$i]}" "${RR_OLAB[$i]}" \
@@ -1688,7 +1688,9 @@ RR_MATRIX
         'on course') m="${SITREP_MARK_COURSE:-⬜}" ;;
         *) m="$SITREP_MARK_NONE" ;;
       esac
-      printf 'goal\t%s\t%s\t%s\n' "${l%%	*}" "$m" "$(printf '%s\n' "${l#*	}" | cut -f1-3)"
+      x="${l#*	}"; o=""
+      for k in 1 2 3; do case "$x" in *"	"*) o="$o${x%%	*}	"; x="${x#*	}" ;; *) o="$o$x	"; break ;; esac; done
+      printf 'goal\t%s\t%s\t%s\n' "${l%%	*}" "$m" "${o%	}"
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
@@ -1698,7 +1700,7 @@ RR_MATRIX
       ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
       ev() == "raise" { o = o "raise\t" line_kv("row") "\t" line_kv("from") "\t" line_kv("to") "\n" }
       END { if (n) printf "rulings\t%d\t%d\n%s", n, f, fe; printf "%s", o }'
-    sitrep_standing "$PV_PLAN" | sed 's/^/standing\t/'
+    sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
@@ -1706,12 +1708,15 @@ RR_MATRIX
     [ -z "${RR_CP:-}" ] || rr_fact ratio "$RR_CP"
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
-    bionic_need line.sh line_standing_open && line_standing_open "$(line_record "$PV_PLAN")" 2>/dev/null | awk -F'\t' 'NF { print "standing-red\t" $1 "\t" substr($2, 1, 8) }'
+    bionic_need line.sh line_standing_open && line_standing_open "$(line_record "$PV_PLAN")" 2>/dev/null | while IFS='	' read -r l x _; do [ -z "$l" ] || printf 'standing-red\t%s\t%.8s\n' "$l" "$x"; done
     [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
     rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
-    printf '%s\n' "$RR_FLINES" | awk 'NF { print ($1 == "unrun" ? "" : "finding\t") $0 }'
+    printf '%s\n' "$RR_FLINES" | while IFS= read -r l; do
+      case "$l" in *[![:space:]]*) : ;; *) continue ;; esac
+      case "$l" in unrun[[:space:]]*) printf '%s\n' "$l" ;; *) printf 'finding\t%s\n' "$l" ;; esac
+    done
   }
 
   # A late turn end is no act: it has its own line on the card.
@@ -1766,8 +1771,10 @@ RR_MATRIX
     plan_verb_open release-approval
     _proof_facts_libsum || :; plan_read_hold "$PV_PLAN" || :
     if [ -n "$RR_ARG" ]; then
-      nm="$(cd "$(dirname "$RR_ARG")" 2>/dev/null && pwd -P)/$(basename "$RR_ARG")"
-      line="$(cd "$(dirname "$PV_PLAN")" 2>/dev/null && pwd -P)/$(basename "$PV_PLAN")"
+      case "$RR_ARG" in */*) nm="${RR_ARG%/*}" ;; *) nm=. ;; esac
+      nm="$(cd "${nm:-/}" 2>/dev/null && pwd -P)/${RR_ARG##*/}"
+      case "$PV_PLAN" in */*) line="${PV_PLAN%/*}" ;; *) line=. ;; esac
+      line="$(cd "${line:-/}" 2>/dev/null && pwd -P)/${PV_PLAN##*/}"
       if [ "$nm" != "$line" ]; then
         die "REFUSED — '$(clean "$RR_ARG")' is not the run this session is bound to ($PV_PLAN); the release approval card is the bound run's, and nothing is written."
         exit 1
@@ -2064,11 +2071,11 @@ RR_AGAINST_EOF
       exit 1
     fi
 
-    # The regression is `proof_whole_text`'s line: green only where the whole suite ran green at this head; a run
-    # behind the head reads red with the landings since.
+    # The regression is `proof_whole_text`'s line: green at a green run, or in its place when its reds ran green since.
     RR_TREG="$RR_WHOLE"
     case "$RR_TREG" in
-      "green at "*) RR_TREG="✅ whole suite: $RR_TREG" ;;
+      *" not since"*) RR_TREG="✖️ whole suite: $RR_TREG" ;;
+      "green at "*|"no whole run at "*) RR_TREG="✅ whole suite: $RR_TREG" ;;
       *) RR_TREG="✖️ whole suite: ${RR_TREG:-none}" ;;
     esac
     [ -z "$RR_REDS" ] || RR_TREG="$RR_TREG · $(proof_owed_needs "$RR_REDS")"
