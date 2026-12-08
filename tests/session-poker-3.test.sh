@@ -858,8 +858,12 @@ PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\nsentence: 1 your data is lost\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
-printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
-  "$LR_REC" "$LR_H" >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
+# lr_review <record> <head> <plan> <log> -> the step and the record's adversarial review proof appended to <log>, sealed
+lr_review() {
+  printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
+    "$1" "$2" >> "$4"; seal_fixture "$3" "$4"
+}
+lr_review "$LR_REC" "$LR_H" "$PLR" "$LR_DIR/run.log"
 lr_reg() {
   bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
     shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
@@ -923,8 +927,7 @@ WF_H="$(git -C "$RWF" rev-parse wave/01-fixture)"; WF_REC="record/wave-01-fixtur
 { printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 3\n' "$WF_H" "$WF_H"
   for n in 1 2 3; do printf 'finding: %s S2 on lib/a.sh:%s data lost %s\nshown: %s bash lib/a.sh\nsentence: %s data is lost %s\n' "$n" "$n" "$n" "$n" "$n" "$n"; done
 } > "${WF_LOG%/*}/adv-who.md"
-printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
-  "$WF_REC" "$WF_H" >> "$WF_LOG"; seal_fixture "$PWF" "$WF_LOG"
+lr_review "$WF_REC" "$WF_H" "$PWF" "$WF_LOG"
 said_as typed "$RWF"
 wf_move() { CLAUDECODE=1 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWF" finding-move "$@"; }
 # who_sign <log> <grep -F pattern> -> the by=, said=, words= and session= of the newest event holding the pattern
