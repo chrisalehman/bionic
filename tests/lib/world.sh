@@ -217,14 +217,15 @@ canonical_sdlc_version: 15
 | T1 | 4 | build | row one | — | 10 | REQ-1 | T1.txt | — |
 | T2 | 4 | build | row two | — | 10 | REQ-1 | T2.txt | — |
 PLAN
-  mkdir -p "$root/.bionic/docs/record/wave-x" && printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'step|n=1' 1 'step|n=2' 2 'step|n=3' 3 'step|n=4' 4 \
+  type -t run_log >/dev/null 2>&1 || . "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh" || exit 1
+  log="$(run_log "$plan")" && mkdir -p "${log%/*}" && printf 'run/v1|ev=%s|at=2026-10-04T00:0%s:00Z\n' 'step|n=1' 1 'step|n=2' 2 'step|n=3' 3 'step|n=4' 4 \
     'approval|key=step3|by=fixture|said=approved' 5 'dispatch|row=T1|name=wx-T1' 6 'tree|row=T1|path=.worktrees/T1' 7 \
-    'dispatch|row=T2|name=wx-T2' 8 'tree|row=T2|path=.worktrees/T2' 9 > "$root/.bionic/docs/record/wave-x/run.log" || exit 1
+    'dispatch|row=T2|name=wx-T2' 8 'tree|row=T2|path=.worktrees/T2' 9 > "$log" || exit 1
   if ! type -t bound_marker >/dev/null 2>&1; then
     # shellcheck source=/dev/null
     . "${BIONIC_SCRIPTS_DIR}/tests/lib/bound-marker.sh" || exit 1
   fi
-  seal_fixture "$plan" "$root/.bionic/docs/record/wave-x/run.log"
+  seal_fixture "$plan" "$log"
   bound_marker "$root" "$WORLD_SID" "$plan" || exit 1
   if ! type -t roster_row_fixture >/dev/null 2>&1; then
     # shellcheck source=/dev/null

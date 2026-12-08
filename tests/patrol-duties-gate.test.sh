@@ -197,7 +197,7 @@ fire "$d"; expect_allow "20: malformed transcript lines do not break the read"
 
 # 23: the gate writes nothing; the one file the Stop process writes is the run's log, by the recorder of the `stop` event.
 d=$(make_env); u_tick "$d"
-_led="$d/.bionic/docs/record/${PLAN_REL%.plan.md}/run.log"
+_led="$(run_log "$d/.bionic/docs/plans/$PLAN_REL")"
 _before=$(find "$d" -type f ! -path "$_led" | sort | cksum)
 fire "$d"
 _after=$(find "$d" -type f ! -path "$_led" | sort | cksum)

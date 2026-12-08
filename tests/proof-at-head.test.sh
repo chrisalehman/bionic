@@ -188,21 +188,21 @@ section "§LOG: the proof readers answer from the reader's facts, so a proof the
 # reading, a regression proof or an approval written only as a run/v1 event reads absent; or a fact read once is
 # served after the plan changed under the same process.
 PL="$(co_fixture log)"; advance_to "$PL" 8
-PL_PLAN="$PL/$PLAN_REL"; PL_H="$(fixture_git "$PL" rev-parse wave/01-fixture)"; PL_REC="$PL/.bionic/docs/record/wave-01-fixture"
+PL_PLAN="$PL/$PLAN_REL"; PL_H="$(fixture_git "$PL" rev-parse wave/01-fixture)"; PL_REC="$PL/.bionic/docs/record/wave-01-fixture"; PL_LOG="$(run_log "$PL_PLAN")"
 for q in evidence adversarial structure; do
   printf '# %s\n\nNo findings.\n' "$q" > "$PL_REC/critic-$q.md"
   printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/wave-01-fixture/critic-%s.md|question=%s|reader=w-critic|result=pass|scope=piece|at=2026-10-04T12:00:00Z\n' \
-    "$PL_H" "$q" "$q" >> "$PL_REC/run.log"
+    "$PL_H" "$q" "$q" >> "$PL_LOG"
 done
-seal_fixture "$PL_PLAN" "$PL_REC/run.log"
+seal_fixture "$PL_PLAN" "$PL_LOG"
 pl_state() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && facts_state "$2" "$3"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" 2>/dev/null | awk -F'\t' '$1 == "review" && $4 == "piece" { printf "%s%s=%s", (n++ ? " " : ""), $2, $5 }'; }
 expect_eq "LOG-1 precondition: the three readings in the run's log are each covered at the head" \
   "evidence=covered adversarial=covered structure=covered" "$(pl_state)"
-printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-01-fixture/regression-run.log|at=2026-10-04T12:30:00Z\n' "$PL_H" >> "$PL_REC/run.log"
-printf 'run/v1|ev=approval|key=settlement|by=fixture|head=%s|said=merge it|at=2026-10-04T12:40:00Z\n' "$PL_H" >> "$PL_REC/run.log"
-seal_fixture "$PL_PLAN" "$PL_REC/run.log"
+printf 'run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-01-fixture/regression-run.log|at=2026-10-04T12:30:00Z\n' "$PL_H" >> "$PL_LOG"
+printf 'run/v1|ev=approval|key=settlement|by=fixture|head=%s|said=merge it|at=2026-10-04T12:40:00Z\n' "$PL_H" >> "$PL_LOG"
+seal_fixture "$PL_PLAN" "$PL_LOG"
 expect_eq "LOG-2 precondition: the plan holds no adversarial reading and the log holds it as an event" "0|yes" \
-  "$(/usr/bin/grep -c 'question=adversarial' "$PL_PLAN")|$(awk 'index($0, "|ev=proof|") && index($0, "|question=adversarial|") { f = 1 } END { print (f ? "yes" : "no") }' "$PL_REC/run.log")"
+  "$(/usr/bin/grep -c 'question=adversarial' "$PL_PLAN")|$(awk 'index($0, "|ev=proof|") && index($0, "|question=adversarial|") { f = 1 } END { print (f ? "yes" : "no") }' "$PL_LOG")"
 expect_eq "LOG-3 a review reading the log alone holds is covered, as the other two are" \
   "evidence=covered adversarial=covered structure=covered" "$(pl_state)"
 expect_eq "LOG-4 …the regression proof and the person's word the log alone holds are read at their head" "$PL_H|$PL_H" \
@@ -212,11 +212,11 @@ expect_eq "LOG-5 a proof written between two reads in one process is read by the
   "$(bash -c '. "$1/proof.sh" || exit 1; a="$(proof_last "$2" task)"; a="$(proof_last "$2" regression)"
     printf "run/v1|ev=proof|kind=regression|head=%s|evidence=x|at=2026-10-04T13:00:00Z\n" 0000000000000000000000000000000000000001 >> "$3"
     . "$4"; seal_fixture "$2" "$3"
-    printf "%s|%s" "$a" "$(proof_last "$2" regression)"' _ "$PAH_LIB" "$PL_PLAN" "$PL_REC/run.log" "$REPO_ROOT/tests/lib/seal-fixture.sh")"
+    printf "%s|%s" "$a" "$(proof_last "$2" regression)"' _ "$PAH_LIB" "$PL_PLAN" "$PL_LOG" "$REPO_ROOT/tests/lib/seal-fixture.sh")"
 
 # fails-when: a suite proof-add inherited writes to the log is owed again; or two suites inherited at one head read as one.
-for s in b c; do printf 'run/v1|ev=proof|kind=inherited|head=%s|evidence=record/wave-01-fixture/i-%s.log|suite=%s.test.sh|base=%s|at=2026-10-04T13:2%s:00Z\n' "$PL_H" "$s" "$s" "$PL_H" "${#s}" >> "$PL_REC/run.log"; done
-seal_fixture "$PL_PLAN" "$PL_REC/run.log"
+for s in b c; do printf 'run/v1|ev=proof|kind=inherited|head=%s|evidence=record/wave-01-fixture/i-%s.log|suite=%s.test.sh|base=%s|at=2026-10-04T13:2%s:00Z\n' "$PL_H" "$s" "$s" "$PL_H" "${#s}" >> "$PL_LOG"; done
+seal_fixture "$PL_PLAN" "$PL_LOG"
 expect_eq "LOG-6 two suites the log inherits at one head are two debts, each read once" \
   "b.test.sh,c.test.sh|2" \
   "$(bash -c '. "$1/proof.sh" && printf "%s|%s" "$(proof_inherited "$2")" "$(proof_inherited_lines "$2" | grep -c "^inherited: ")"' _ "$PAH_LIB" "$PL_PLAN")"
@@ -238,7 +238,7 @@ awk -v k="$(($(sed -n '1s/.*|//p' "$PK_S/$PK_F") + 5))" -v l="run/v1|ev=approval
 PK_1="$(grep -c intruder "$PK_O")|$(pk)|$(pk 1)"; cat "$PK_O" > "$PK_S/$PK_F"
 expect_eq "KEEP-1 an approval planted in a state at the old path is read by no process; planted in the present beside the copy, by one that decides nothing and by one that decides" \
   "1|||$PL_H|$PL_H" "$PK_1|$(pk)|$(pk 1)"; rm -f "$PK_S/$PK_F"
-for i in 1 2 3; do pk >/dev/null; RUN_LOG="$PL_REC/run.log" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$PAH_LIB" "k$i"; done; pk >/dev/null
+for i in 1 2 3; do pk >/dev/null; RUN_LOG="$PL_LOG" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$PAH_LIB" "k$i"; done; pk >/dev/null
 expect_eq "KEEP-3 asks over a growing log keep one file for the run, its own" "1|$PK_F" "$(pkf | wc -l | tr -d ' ')|$(pkf)"
 pf() { rm -rf "$PK/f" "$PK_S"/*.present; mkdir -p "$PK/f"; TMPDIR="$PK/f" PK_S="$PK_S" bash -c '. "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at || exit 1; fn="$5" pp="$3" px="$4"; eval "$(declare -f $fn | sed 1s/$fn/pf_real/)"; eval "$fn() { printf \"\$pp\"; return \$px; }"; _proof_facts "$2" > "$TMPDIR/o" 2> "$TMPDIR/e"; rc=$?; eval "$fn() { pf_real \"\$@\"; }"
   printf "%s|%s|%s|%s|%s|%s" $rc "$(wc -l < "$TMPDIR/o")" "${_PROOF_FACTS_KEY:+key}" "$(ls "$PK_S"/*.present 2>/dev/null | wc -l)" "$(grep -cF "$2" "$TMPDIR/e")" "$(proof_last "$2" regression)" | tr -d " "' _ "$PAH_LIB" "${PF_PLAN:-$PL_PLAN}" "$2" "$3" "$1"; }  # <reader stood in> <what it prints> <its exit> -> exit|lines served|key|files kept|stderr lines naming the plan|newest regression head
@@ -319,11 +319,11 @@ expect_eq "IFS-1 under a tab as the caller's only separator, the second ask read
   "$(bash -c '. "$1/proof.sh" || exit 1; IFS=$'"'"'\t'"'"'; a="$(proof_last "$2" regression)"
     printf "run/v1|ev=proof|kind=regression|head=%s|evidence=x|at=2026-10-04T13:10:00Z\n" 0000000000000000000000000000000000000002 >> "$3"
     . "$4"; seal_fixture "$2" "$3"
-    printf "%s|%s" "$a" "$(proof_last "$2" regression)"' _ "$PAH_LIB" "$PL_PLAN" "$PL_REC/run.log" "$REPO_ROOT/tests/lib/seal-fixture.sh")"
+    printf "%s|%s" "$a" "$(proof_last "$2" regression)"' _ "$PAH_LIB" "$PL_PLAN" "$PL_LOG" "$REPO_ROOT/tests/lib/seal-fixture.sh")"
 # fails-when: a rating or a run's verdict is split on the caller's IFS, so under a tab the finding drops out unrated and
 # a green run's verdict is refused as cut off.
 IFS_P="$SANDBOX/ifs/docs/plans/e/ifs.plan.md"; mkdir -p "${IFS_P%/*}" "$SANDBOX/ifs/docs/record/ifs"; printf '# ifs\n' > "$IFS_P"
-printf 'run/v1|ev=finding|ref=record/r.md#1|severity=S2|reach=off|to=deferred|title=a title|at=2026-10-04T12:00:00Z\n' > "$SANDBOX/ifs/docs/record/ifs/run.log"
+printf 'run/v1|ev=finding|ref=record/r.md#1|severity=S2|reach=off|to=deferred|title=a title|at=2026-10-04T12:00:00Z\n' > "$(run_log "$IFS_P")"
 printf 'head=%s dirty=0\nGating: 3 passed, 0 failed\n' "$PL_H" > "$SANDBOX/ifs-run.log"
 ifs_read() { bash -c '. "$1/proof.sh" || exit 1; IFS="$2"; printf "%s|%s" "$(proof_findings_owed "$3")" "$(proof_attested task "$4" "$5" "" "" "" "$6")"' \
   _ "$PAH_LIB" "$1" "$IFS_P" "$SANDBOX/ifs-run.log" "$PL" "$PL_H"; }  # <IFS> -> the finding's rated line|the head the run attests

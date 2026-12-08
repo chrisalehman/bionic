@@ -592,7 +592,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 # the writer's calls (hooks/ruling-push.sh), and its commit and `ready` refuse while it is unread. Its state is
 # append-only events in its row's run log:
 #
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<its shape>|text=<one line>
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<ack|commit|ready|deliver> read
 #
@@ -635,25 +635,88 @@ ruling_shape() {  # <key=value>... -> 1 naming each part missing
   printf 'bionic: ruling refused — kind=%s is neither removes nor fences\n' "$kind" >&2; return 1
 }
 
-# Prints the new ruling's id; 1, nothing written, for no text or writer, a refused shape or an unwritable roster.
-ruling_record() {  # <roster> <writer> <text> <key=value>...: its shape and grant -> the id
-  local f="${1:-}" w="${2:-}" t now id r flag kv
-  local -a kvs=()
+# The one writer of a design call; rc 1 objected, 2 refused.
+ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
+  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
+  local unwritten='the run log could not be written' evs
   t="$(ruling_clean "${3-}")"
-  [ -n "$t" ] || return 1
-  case "$w" in ''|*'|'*|*[[:space:]]*) return 1 ;; esac
-  for kv in "${@:4}"; do kvs+=("${kv%%=*}=$(ruling_clean "${kv#*=}")"); done
-  ruling_shape ${kvs[@]+"${kvs[@]}"} || return 1
-  { [ -f "$f" ] && [ ! -L "$f" ]; } || return 1
+  for kv in "${@:4}"; do
+    k="${kv%%=*}"
+    case "$k" in
+      cause|belongs|row|d|by|kept) printf -v "$k" '%s' "$(ruling_clean "${kv#*=}")" ;;
+      *) _call_refused "$kv is no fact of a call"; return 2 ;;
+    esac
+  done
+  [ -n "$cause" ] || { _call_refused 'no cause'; rc=2; }
+  [ -n "$t" ] || { _call_refused 'no decision'; rc=2; }
+  [ -n "$belongs" ] || { _call_refused 'no belongs'; rc=2; }
+  [ "$rc" -eq 0 ] || return 2
+  sum="$(printf '%s\n' "$cause" "$t" "$belongs" | cksum)"; sum="${sum%%[!0-9]*}"
+  now="$(date +%s)"
+  bionic_need root.sh bionic_id && bionic_id || { _call_refused 'no id could be made'; return 2; }
+  sfx="${now}-${BIONIC_ID//./-}"
+  if [ -n "$kept" ]; then
+    { bionic_need reader.sh reader_events && evs="$(reader_events "$plan")"; } || { _call_refused 'the run could not be read'; return 2; }
+    oid="$(printf '%s\n' "$evs" | awk -F'|' -v s="$sum" "$_LINE_FIELDS_AWK"'
+      index($0, "run/v1|ev=opinion|") == 1 && line_kv("sum") == s && line_kv("answer") == "object" { o = line_kv("id") }
+      END { print o }')"
+    [ -n "$oid" ] || { printf 'bionic: --kept needs an objection to these facts; none is recorded\n' >&2; return 2; }
+    ans=object
+  else
+    if bionic_need opinion.sh opinion_ask; then got="$(opinion_ask "$cause" "$t" "$belongs")"; else got=$'none\tno opinion library\t0\t-'; fi
+    IFS="$RULING_US" read -r ans reason secs model <<< "${got//$'\t'/$RULING_US}"
+    case "$ans" in pass|object) ;; *) ans=none; reason="${reason:-unreadable answer}" ;; esac
+    oid="o$sfx"
+    _ruling_ev "$plan" opinion "id=$oid" "sum=$sum" "answer=$ans" "reason=$(ruling_clean "$reason")" "model=${model:--}" \
+      "secs=${secs:-0}" || { _call_refused "$unwritten"; return 2; }
+    case "$ans" in
+      object) printf 'bionic: the second opinion objects — %s\n%s\n' "$(ruling_clean "$reason")" \
+                "change the call and run again, or keep it with --kept '<why the design it names does not fit>'" >&2
+              return 1 ;;
+      none) printf 'bionic: the second opinion gave no answer (%s); the call is recorded unchallenged and the card lists it\n' \
+              "$(ruling_clean "$reason")" >&2 ;;
+    esac
+  fi
+  _ruling_log "$plan" "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} "recorded=$now" "cause=$cause" "belongs=$belongs" \
+    "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
+    || { _call_refused "$unwritten"; return 2; }
+  printf '%s' "r$sfx"
+}
+_call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
+
+ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id, never judged
+  local f="${1:-}" w="${2:-}" kv files="" suites="" now id
+  for kv in "${@:3}"; do
+    case "$kv" in files=*|suites=*) printf -v "${kv%%=*}" '%s' "$(ruling_clean "${kv#*=}")" ;; *) return 1 ;; esac
+  done
+  [ -n "$files$suites" ] && _ruling_writer "$f" "$w" || return 1
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || return 1
   id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "${kvs[@]}" "text=$t" || return 1
-  for r in "${f%/*}"/roster-*.state; do
-    [ "$r" = "$f" ] || /usr/bin/grep '^roster-state/' "$r" 2>/dev/null | /usr/bin/grep -F "|name=${w}|" >/dev/null || continue
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" ${files:+"files=$files"} ${suites:+"suites=$suites"} by=grant \
+    "text=granted:${files:+ files $files}${suites:+ suites $suites}" || return 1
+  _ruling_raise "$f" "$w"
+  printf '%s' "$id"
+}
+
+ruling_record() {  # <roster> <writer> <text> <key=value>... -> the id; 3 no writer or run
+  local f="${1:-}" w="${2:-}" id
+  _ruling_writer "$f" "$w" || return 3
+  _ruling_run "$f" "$w"
+  [ -n "$_RULING_PLAN" ] || return 3
+  id="$(ruling_call "$_RULING_PLAN" "$w" "${3-}" "row=$_RULING_ROW" "${@:4}")" || return
+  _ruling_raise "$f" "$w"
+  printf '%s' "$id"
+}
+
+_ruling_writer() { case "${2:-}" in ''|*'|'*|*[[:space:]]*) return 1 ;; esac; [ -f "${1:-}" ] && [ ! -L "$1" ]; }
+_ruling_raise() {  # <roster> <writer>: the pending flag of each roster holding the writer
+  local r flag
+  for r in "${1%/*}"/roster-*.state; do
+    [ "$r" = "$1" ] || /usr/bin/grep '^roster-state/' "$r" 2>/dev/null | /usr/bin/grep -F "|name=${2}|" >/dev/null || continue
     flag="$(ruling_pending_flag "$r")" && : >> "$flag" 2>/dev/null
   done
-  printf '%s' "$id"
+  return 0
 }
 
 # The plan and row of the writer's last row naming a plan, else the roster's, else the session's bound plan.
@@ -682,12 +745,12 @@ _ruling_put() {  # <roster> <writer> id=<id> <key=value>...
   _ruling_log "$_RULING_PLAN" "$1" "row=$_RULING_ROW" "writer=$w" "${@:2}"
 }
 
-_ruling_log() {
+_ruling_log() { _ruling_ev "$1" ruling "${@:2}"; }
+_ruling_ev() {  # <plan> <event type> <key=value>...
   bionic_need log.sh log_append || return 1
   bionic_need reader.sh reader_log || return 1
   RUN_LOG="$(reader_log "$1" 2>/dev/null)" || return 1
-  shift
-  RUN_LOG="$RUN_LOG" log_append ruling "$@"
+  RUN_LOG="$RUN_LOG" log_append "${@:2}"
 }
 
 # A `shown=` stamp settles the flag and closes the page.
