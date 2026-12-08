@@ -26,7 +26,9 @@ created: 2026-12-07
 
 **Proposed** (Step 7, 2026-12-07). Written at Step 7 of wave 58 from the design's D18 to D22 and the person's ruling D5
 ("D5: 1"), checked against `e435bc5df`. Its flat-load criterion, AC-9.1, ships as not met on the person's ruling D45
-("D45: 1"), with the work to meet it carried. Reviewed whole at that head (`critic-adversarial-2.md`,
+("D45: 1"), with the work to meet it carried. Its start-ceiling criterion, AC-11.1, ships as not met on the person's
+ruling D46 ("D46:1"), with the work to meet it carried: close starts 1,021 programs against its ceiling of 1,011, and
+the suite judges seven of the nineteen ceilings. Reviewed whole at that head (`critic-adversarial-2.md`,
 `critic-structure-2.md`, both flag, no S1 or S2).
 
 It **amends ADR-107**. What ADR-107 decided stands: a command learns the present from a kept state and the log's new
@@ -67,8 +69,11 @@ The kept state holds answers, not history, and every number about it is read fro
    freshness and awk reads the rest. `log_append` folds each control byte in a value to a space.
 3. **A hook is timed as it runs** (D20). The speed tool starts each hook under the shell its first line names, times
    the dispatch wall from a restored copy, and prints the bytes each command loads from the same run as its seconds.
-4. **One table, the tool's count** (D21, D5). `SC_CEILING` states every ceiling, and the suite holds each to the count
-   the speed tool prints on its own copy. Halving the starts is not a target (D5).
+4. **One table, the tool's count** (D21, D5). `SC_CEILING` states every ceiling, and the speed tool prints each count
+   on its own copy. The suite judges seven of the nineteen against the table (`tests/flat.test.sh` §CEILING, cases C1
+   to C7: tick, card, check, resume, sitrep, stop, wall); the other twelve are counted and not judged, so a count over
+   its ceiling among them passes the suite. Holding every one is AC-11.1, not met and carried (D46). Halving the starts
+   is not a target (D5).
 5. **The third late refusal guides** (D22). The wall counts refusals for time in a row, and the third prints the doctor's
    command and the verb that declares a hand act.
 
@@ -119,7 +124,9 @@ The kept state holds answers, not history, and every number about it is read fro
   mended in the tool. The turn end starts 30 against 32 and the commit wall 141 against 141. 2.7.0's tool read 36 and
   144 for those two because it folded its own handoff line on every run (T4.md); they are within on the tool's copy.
   The tick, the release card and resume start 460, 612 and 635, under ceilings of 483, 622 and 661 that were not
-  lowered.
+  lowered. The suite judges seven of the nineteen keys (`tests/flat.test.sh` §CEILING, C1 to C7); close and the kept
+  watch pass are among the twelve it does not judge, so close's count over its ceiling passes the suite. AC-11.1 is not
+  met, and the person ruled that the release ships with it stated as not met, the work to meet it carried (D46).
 - **Counts and times come from different shells** (`critic-adversarial-2.md`, finding 10). A hook's starts are counted
   under the tool's bash, because only bash 4.1 and later can write a trace to a separate descriptor, and its time is
   taken under `/bin/bash`, which starts more programs.

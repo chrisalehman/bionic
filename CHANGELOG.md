@@ -28,10 +28,11 @@ are no longer proved together, and the bisect the design relied on to name the r
 a checkpoint run or at a wave's first regression run. The close command starts 1,021 programs against its ceiling of
 1,011, and the suite that holds the ceilings judges seven of the nineteen commands the table lists: AC-11.1 is not met,
 and the person ruled that the release ships with it stated as not met, the work to meet it carried (D46). A row whose
-suite fails both in its own check and at the head, and prints no line beginning `FAIL: ` either time, is taken as a
-failure the branch already carries, and lands; the release card and the watch's lines do not name that suite, and only
-the row's check log and one note to the orchestrating session do (`research-walk-observations.md`, question 2; older
-than this release, carried). When two or more of a session's agents have been kept up with the `hold` verb, the Stop
+suite fails in its own check, where that suite already fails at the head, is taken as a failure the branch already
+carries, and lands, when the row's own check log holds no line beginning `FAIL: ` that the head's log lacks; a check
+log with no such line lands so whatever the head's log says. The release card and the watch's lines do not name that
+suite, and only the row's check log and one note to the orchestrating session do (`research-walk-observations.md`,
+question 2; older than this release, carried). When two or more of a session's agents have been kept up with the `hold` verb, the Stop
 hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that turn's end
 (`payload/scripts/lib/stop.sh:1009`; older than this release, carried). The new landing line governed none of this run's
 own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. Every suite
@@ -43,6 +44,7 @@ plan was approved for, and the person raised their limit (D44).
 
 **The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
 `60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
+The landings row gives this entry's own landing numbers beside T73's reading.
 
 | target | measured | verdict |
 |---|---|---|
@@ -54,7 +56,7 @@ plan was approved for, and the person raised their limit (D44).
 | the release card in 3 s | 5.87 s | missed by 2.87 s |
 | resume in 5 s | 5.86 s | missed by 0.86 s |
 | every timed command within its start ceiling, by the speed tool's count, and the suite holding each to it (AC-11.1) | 18 of 19 within; close 1,013 to 1,021 against 1,011; the suite judges 7 of the 19 | not met (D46) |
-| the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings, all made by 2.7.0's line | met, by the old line |
+| the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings at T73's reading (`60ed666cc`); 9.0 min over 73 in this entry's landing numbers (`70a61dfe9`); all made by 2.7.0's line | met, by the old line |
 | five stops or fewer after the plan's approval | 10 at T73's reading; since then the walk's sign-in and D46, ruled | missed by 5 or more |
 
 - **Flat load.** At 100 rows, from 1,914 to 20,001 lines, each command loads more per 1,000 lines of log: the tick
@@ -138,8 +140,9 @@ plan was approved for, and the person raised their limit (D44).
   own tree, `51c0249cc` (`e435bc5df` with the version and this entry), and each read `Gating: 1 passed, 0 failed`, exit
   0 (T78.md). Besides those two, only this row's own suites, doctor, detect and plan-page, ran on that tree; the rest
   of the 83 were not run again (T72.md, the `unrun:` line).
-- **The landings.** This run's 70 landings went through 2.7.0's batched line, so their median of 9.1 minutes from ready
-  to landed says nothing of the new line (T73.md §8). Mid-run the median read 19 minutes over 15 landings; the person
+- **The landings.** Every landing of this run went through 2.7.0's batched line: 70 by T73's reading at `60ed666cc`,
+  their median 9.1 minutes from ready to landed (T73.md §8), and 73 in this entry's landing numbers at `70a61dfe9`,
+  their median 9.0 minutes. That median says nothing of the new line. Mid-run the median read 19 minutes over 15 landings; the person
   kept the 15-minute target and ruled the miss recorded with its cause (D41): rows waited behind one batched line, and
   three of that day's returns were not the row's fault (orchestrator-notes 43). The new line landed real rows only in
   the walk (walk.md; T74.md). The walk ran the tool from the checkout at `e435bc5df` in nested sessions on scratch
@@ -302,7 +305,8 @@ commit wall that refused them seven times at the last close was out of time on w
 
 ### Known limits
 
-Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered. The four
+after them are written by hand: the limits the entry's opening states that no deferral carries.
 
 - An agent that stops without its stop being recorded, and whose brief states no time the tool can read, can sit unnoticed with nothing reminding you of it.
 - When tests break after several changes land side by side, the tool does not say which change broke them: the first full test run of a release has nothing to compare against.
@@ -311,13 +315,18 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
 - If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
 - A change that breaks a test suite can land as an old known failure, when that suite prints another suite's result line before it breaks and already had a failing test.
+- A change whose test fails can still land when that test already fails on the branch and the change's own check prints no line beginning `FAIL: `; the release card does not name the test.
+- What a command loads still grows with the length of the run's log: the flat-load criterion (AC-9.1) is not met, and the release ships with it stated as not met on the person's ruling (D45), the work to meet it carried.
+- The tick, the release card and resume still miss their times at about 5,850 lines of log (4.31 s against 3, 5.87 s against 3 and 5.86 s against 5), and against 2.7.0 the tick is about 2 % slower and resume about 5 %.
+- The close command starts 1,021 programs against its ceiling of 1,011, and the test that holds the ceilings judges only seven of the nineteen commands the table lists, close not among them, so a count over its ceiling there passes: the start-ceiling criterion (AC-11.1) is not met, and the release ships with it stated as not met on the person's ruling (D46), the work to meet it carried.
+- When two or more of a session's agents have been kept up with the `hold` verb, the Stop hook prints `awk: newline in string` and drops any stand-down order still unanswered at that turn's end.
 
 ### The landing numbers
 
-`landing-report --rows` at e435bc5df6a099388536cdbd8d337801ca9edd98 on 2026-12-07T21:32:49Z:
+`landing-report --rows` at 70a61dfe9110f62c2778123e925c0ef6894f1c08 on 2026-12-08T00:00:03Z:
 
 ```
-landings: queue=72 hand=0 git=0 · ready-to-landed median=9.1m p75=16.6m max=91.8m · runs: green=158 red=1 none=0 discarded=0 red-then-green=0 run=492 absent=0 reused=0 · waited median=54s · killed=6
+landings: queue=73 hand=0 git=0 · ready-to-landed median=9.0m p75=16.5m max=91.8m · runs: green=162 red=1 none=0 discarded=0 red-then-green=0 run=494 absent=0 reused=0 · waited median=51s · killed=2
 T22 queue ready=2026-12-06T21:30:28Z landed=2026-12-06T21:37:47Z minutes=7.3 runs=2 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=2
   gate.test.sh green promised=70s actual=58s ratio=0.83
   session-poker-5.test.sh green promised=307s actual=347s ratio=1.13
@@ -549,6 +558,11 @@ T90 queue ready=2026-12-07T19:24:44Z landed=2026-12-07T19:33:09Z minutes=8.4 run
   flat.test.sh green promised=367s actual=463s ratio=1.26
 T91 queue ready=2026-12-07T19:26:34Z landed=2026-12-07T19:38:36Z minutes=12.0 runs=1 line=7.2 build=0.0 suites=4.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
   landing-line-2.test.sh green promised=166s actual=286s ratio=1.72
+T78 queue ready=2026-12-07T22:16:57Z landed=2026-12-07T22:23:30Z minutes=6.5 runs=4 line=0.4 build=0.0 suites=6.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=8
+  doctor.test.sh green promised=4s actual=10s ratio=2.50
+  detect.test.sh green promised=2s actual=5s ratio=2.50
+  speed.test.sh green promised=101s actual=141s ratio=1.40
+  hook-timeout.test.sh green promised=196s actual=362s ratio=1.85
 ```
 
 ## 2.7.0 — 2026-12-05

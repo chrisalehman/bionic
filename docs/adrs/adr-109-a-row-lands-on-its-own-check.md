@@ -98,27 +98,29 @@ A landing waits only on its own check.
     (T88 to T91); they changed only tests and the speed tool, and each landed on its own suites (T72.md, `unrun:`).
 - **Rows that share a file land one after the other.** The second is checked again on the new head. A plan whose rows
   side by side edit the same files gains little; the plan's `Files:` cells keep such rows apart at dispatch.
-- **Proved by its suites, and by the walk at small scale.** This run was driven by the installed 2.7.0, so its 70 queue
-  landings went through 2.7.0's batched line (T73.md §8). The new line is proved by its suites (landing-line-1, -2 and
-  -3, gate, session-poker-5, door-landing) and by the walk (walk.md; T74.md), which ran the tool from the checkout at
-  `e435bc5df` in nested sessions on scratch projects inside this repository's `.bionic` folder, with its scratch set-up
-  repaired by the walker as T74.md lists, so p-land's landings ran a second time after the walker repaired its suite
-  runner. On p-land five rows said ready within six seconds and each was checked in its own tree; T1 landed while the
-  four other checks ran, T5 and T2 carried their verdicts onto the new base, and T3, which shares `list.txt` with T1,
-  was checked again on top of T1 before it landed. On p-red a row whose own change failed its suite was returned on a
-  second red (`ev=returned row=T3 why=red`) and two other rows landed; no green check overlapped the red one, so a red
-  check running beside landings was seen only in p-land's T4, which was judged standing (below).
+- **Proved by its suites, and by the walk at small scale.** This run was driven by the installed 2.7.0, so its queue
+  landings went through 2.7.0's batched line: 70 at T73's reading (T73.md §8), 73 in the 2.8.0 entry's landing numbers
+  at `70a61dfe9`. The new line is proved by its suites (landing-line-1, -2 and -3, gate, session-poker-5, door-landing)
+  and by the walk (walk.md; T74.md), which ran the tool from the checkout at `e435bc5df` in nested sessions on scratch
+  projects inside this repository's `.bionic` folder, with its scratch set-up repaired by the walker as T74.md lists, so
+  p-land's landings ran a second time after the walker repaired its suite runner. On p-land five rows said ready within
+  six seconds and each was checked in its own tree; T1 landed while the four other checks ran, T5 and T2 carried their
+  verdicts onto the new base, and T3, which shares `list.txt` with T1, was checked again on top of T1 before it landed.
+  On p-red a row whose own change failed its suite was returned on a second red (`ev=returned row=T3 why=red`) and two
+  other rows landed; no green check overlapped the red one, so a red check running beside landings was seen only in
+  p-land's T4, which was judged standing (below).
 - **A dead suite stalls its row; one narrower case remains.** A suite that dies before printing its tally reads `none`
   twice and stalls its own row (T91, case dd1). The tally test matches any tally-shaped line in the log, so a suite that
   prints another suite's tally and then dies reads red and can be judged standing (`critic-adversarial-2.md`, finding 8;
   older than this release). None of this run's 163 landing logs holds more than one tally-shaped line.
-- **A red with no `FAIL: ` line on either side stands, and only the check log says so** (`research-walk-observations.md`,
-  question 2; older than this release, carried). `_line_red_owner` calls a red standing when the candidate's log adds
-  no line beginning `FAIL: ` over the head's (line.sh:2227), so two logs with none read as the same failure, whatever
-  they say. The walk's p-land row T4 landed so, `cause=environment` (walk.md). After the `standing` event, only the
-  check log, the tick's one note and the landing's `STANDING` line tell the orchestrating session; the situation report
-  counts it as a red suite unnamed, the release card reads no `standing` event, and an environment standing leaves the
-  red out of what the floor judge weighs. The red reaches the person only when a later whole run names the suite.
+- **A red whose check log adds no `FAIL: ` line over the head's stands, and only the check log says so**
+  (`research-walk-observations.md`, question 2; older than this release, carried). `_line_red_owner` calls a red
+  standing when the head is red too and the candidate's log adds no line beginning `FAIL: ` over the head's
+  (line.sh:2227, 2343-2346), so a check log with none stands against any red head, whatever either log says. The walk's
+  p-land row T4 landed so, `cause=environment` (walk.md). After the `standing` event, only the check log, the tick's one
+  note and the landing's `STANDING` line tell the orchestrating session; the situation report counts it as a red suite
+  unnamed, the release card reads no `standing` event, and an environment standing leaves the red out of what the floor
+  judge weighs. The red reaches the person only when a later whole run names the suite.
 - **A regression row cannot land once fix rows move the head** (`critic-adversarial-2.md`, finding 3; older than this
   release). The test row's landing asks for a regression proof at exactly the working head, and `regression-run`
   refuses a second run at a head the fix rows' greens already prove. This run's T72 was landed by hand for it.
