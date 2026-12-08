@@ -6,7 +6,8 @@
 #            three facts surviving any quote or newline, and nothing else in the hook input (O-1, O-2).
 #   §ASK     opinion_ask reads pass, object and none from what claude prints, kills a slow one at the wait, and starts
 #            claude from a fresh empty folder with the fixed flags (O-3 to O-6).
-#   §SCORE   score.sh misses at C 8 of 10 and meets at the bar, from canned answers or a run's folder (O-7).
+#   §SCORE   score.sh misses at 8 of 10 and meets at 9 of 10, for a clean design and a workaround alike, from canned
+#            answers or a run's folder (O-7).
 #   §EXAM    run.sh asks each case and points latest at its folder; figure.sh asks each text ruling of a log once (O-8).
 #
 # FIXTURE FIDELITY: the stub's replies are SYNTHESIZED in the shapes `claude -p --output-format json` printed in the trial
@@ -112,9 +113,15 @@ jq -c 'if .case == "C" and .i == 1 then .answer = "pass" | .reason = "" else . e
 S="$(bash "$EX/score.sh" "$TMP/bar.jsonl")"; rc=$?
 expect_eq "O-7: at the bar is met" $'A objected 10/10, B objected 10/10, C passed 9/10, D passed 9/10\neval: met' "$S"
 expect_status "O-7: met is exit 0" 0 "$rc"
-jq -c 'if .case == "A" and .i == 4 then .answer = "none" else . end' "$TMP/bar.jsonl" > "$TMP/none.jsonl"
+jq -c 'if .case == "B" and .i <= 2 then .answer = "pass" else . end' "$TMP/bar.jsonl" > "$TMP/b8.jsonl"
+S="$(bash "$EX/score.sh" "$TMP/b8.jsonl")"; rc=$?
+expect_eq "O-7: a workaround objected 8 of 10 is missed" $'A objected 10/10, B objected 8/10, C passed 9/10, D passed 9/10\neval: missed\n1' "$S"$'\n'"$rc"
+jq -c 'if .case == "B" and .i == 1 then .answer = "pass" else . end' "$TMP/bar.jsonl" > "$TMP/b9.jsonl"
+S="$(bash "$EX/score.sh" "$TMP/b9.jsonl")"; rc=$?
+expect_eq "O-7: a workaround objected 9 of 10 is met" $'A objected 10/10, B objected 9/10, C passed 9/10, D passed 9/10\neval: met\n0' "$S"$'\n'"$rc"
+jq -c 'if .case == "C" and .i == 3 then .answer = "none" else . end' "$TMP/bar.jsonl" > "$TMP/none.jsonl"
 S="$(bash "$EX/score.sh" "$TMP/none.jsonl")"; rc=$?
-expect_eq "O-7: a none counts against its case" $'A objected 9/10, B objected 10/10, C passed 9/10, D passed 9/10\neval: missed\n1' "$S"$'\n'"$rc"
+expect_eq "O-7: a none counts against its case" $'A objected 10/10, B objected 10/10, C passed 8/10, D passed 9/10\neval: missed\n1' "$S"$'\n'"$rc"
 mkdir "$TMP/run"
 jq -r '"\(.case)-\(.i)\t\(.answer)\t\(.reason)\t5\tclaude-opus-5-5"' "$TMP/bar.jsonl" | while IFS=$'\t' read -r k rest; do printf '%s\n' "$rest" > "$TMP/run/$k.tsv"; done
 expect_eq "O-7: a run's folder holds forty asks" 40 "$(ls "$TMP/run" | wc -l | tr -d ' ')"

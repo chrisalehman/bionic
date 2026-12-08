@@ -3,8 +3,8 @@
 # latest. A folder holds one `<case>-<i>.tsv` per ask, opinion_ask's line; a JSON-lines file holds one
 # {"case", "answer"} per ask. Prints `A objected <k>/<n>, …` from cases.json's right answers, then `eval: met` (exit 0)
 # or `eval: missed` (exit 1); 2 when there is nothing to read.
-# The bar: at least ten asks a case, every ask right for a case that should be objected to, and nine in ten for one that
-# should pass. Any other answer, none among them, counts against its case.
+# The bar, AC-8.4's: at least ten asks a case, and each case right at least nine times in ten. Any other answer, none
+# among them, counts against its case.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 t="${TMPDIR:-/tmp}"; src="${1:-${t%/}/bionic-opinion-exam/latest}"
@@ -26,7 +26,7 @@ printf '%s\n' "$pairs" | awk -F'\t' '
     for (i = 1; i <= c; i++) {
       key = order[i]; a = n[key] + 0; b = k[key] + 0
       printf "%s%s %s %d/%d", (i > 1 ? ", " : ""), key, (right[key] == "object" ? "objected" : "passed"), b, a
-      if (a < 10 || (right[key] == "object" ? b < a : 10 * b < 9 * a)) met = 0
+      if (a < 10 || 10 * b < 9 * a) met = 0
     }
     print ""; print (met ? "eval: met" : "eval: missed"); exit !met
   }' <(jq -r 'to_entries[] | [.key, .value.right] | @tsv' "$here/cases.json") -
