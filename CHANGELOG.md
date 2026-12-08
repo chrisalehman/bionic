@@ -303,6 +303,21 @@ writes its one answer (T65, T66). The 2.7.0 decision records, design and require
 commit wall that refused them seven times at the last close was out of time on wave 57's log, not refusing on a rule
 (T64).
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at 60ed666c by T77, 2026-12-07T19:14:12Z (`critic-adversarial.md`)
+- structure review, whole: flag at 60ed666c by T77, 2026-12-07T19:14:14Z (`critic-structure.md`)
+- adversarial review, whole: flag at e435bc5d by T77, 2026-12-07T19:48:34Z (`critic-adversarial-2.md`)
+- structure review, whole: flag at e435bc5d by T77, 2026-12-07T19:48:36Z (`critic-structure-2.md`)
+- evidence review, whole: flag at e435bc5d by T76, 2026-12-07T20:12:38Z (`auditor-evidence.md`)
+- evidence review, whole: flag at e435bc5d by T76, 2026-12-07T21:30:02Z (`auditor-evidence-2.md`)
+- evidence review, piece: flag at 70a61dfe by T76-r2, 2026-12-07T22:31:48Z (`auditor-evidence-3.md`)
+- adversarial review, piece: flag at 70a61dfe by T77-r2, 2026-12-07T22:35:35Z (`critic-adversarial-3.md`)
+- structure review, piece: flag at 70a61dfe by T77-r2, 2026-12-07T22:35:37Z (`critic-structure-3.md`)
+- evidence review, piece: pass at fef688af by T76-r3, 2026-12-08T00:18:53Z (`auditor-evidence-4.md`)
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered. The four
