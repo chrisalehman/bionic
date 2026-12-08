@@ -291,7 +291,7 @@ tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EAR
   return 0
 }
 
-tick_wait_report() {  # -> says the WAIT lines and the CHAIN line; reads SCHED_* the FILL arm set; sets SCHED_BEHIND (the ready rows parked for width), SCHED_WAITING and SCHED_CHAIN
+tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
   local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id
   SCHED_WAITING=""; SCHED_CHAIN=""
   [ -n "${SCHED_PLAN:-}" ] && [ -n "${SCHED_STEP:-}" ] || return 0

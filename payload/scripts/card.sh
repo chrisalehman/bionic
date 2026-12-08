@@ -2995,7 +2995,7 @@ _card_sitrep_check() {
 }
 
 # _card_sitrep_load <sheet> -> SR_RECS, the asks (SR_AKEY, SR_AHOLDS, SR_ATITLE, SR_ABLOCK, SR_AWAIT), SR_VALS,
-# SR_COUNTED, SR_NEXT and SR_FALSE_NONE (tasks left on a sheet saying none is open).
+# SR_COUNTED, SR_NEXT and SR_FALSE_NONE.
 _card_sitrep_load() {
   local k h t b w i first="" lead="" kinds="" chain
   SR_RECS="$(_card_sitrep_sheet "$1")"; SR_AKEY=(); SR_AHOLDS=(); SR_ATITLE=(); SR_ABLOCK=(); SR_AWAIT=()
