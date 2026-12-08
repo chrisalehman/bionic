@@ -91,7 +91,7 @@ TM_P="$(vc_plan "$TM" \
   "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TM_D/t22.md | pending | approval:plan | $TM_D/t22.md |")"
 vc_15 "$TM" "$TM_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TM" rev-parse main)/" "$TM_P" > "$TM_P.t" && mv "$TM_P.t" "$TM_P"
 ( cd "$TM" && git add -f "$TM_P" && git commit -qm base ) >/dev/null 2>&1; new_roster "$TM"
-printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$TM/$TM_D/t22.md"
+cp "$TL/$TL_D/t22.md" "$TM/$TM_D/t22.md"
 TM_H="$(s57_commit "$TM" lib/y.sh 'the build the regression reads')"
 sp_fact "$TM_P" "$(bash -c '. "$1" && proof_floor_line "$2" 2026-10-22T12:00:00Z "$3" a.test.sh' _ "$S46_LIB" "$TM_H" "$TM_RD/t22.md")"
 TM_H2="$(s57_commit "$TM" lib/a.sh 'the fix of a.test.sh')"
