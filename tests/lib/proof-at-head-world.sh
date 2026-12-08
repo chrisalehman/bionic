@@ -33,8 +33,10 @@ pah_world() {
     fixture_git "$w" add "land-$k.txt" && fixture_git "$w" commit -qm "T$((k + 2)): a fix" || return 1
     c="$(fixture_git "$w" rev-parse HEAD)"
     {
-      printf 'run/v1|ev=ready|row=T%d|name=w-T%d|commit=%s|branch=wt/01-T%d|tree=%s|suites=%s|debt=-|carrier=1:x|at=2026-10-04T13:%02d:00Z\n' \
-        "$((k + 2))" "$((k + 2))" "$c" "$((k + 2))" "$w" "${su:-a.test.sh}" "$((k * 10))"
+      printf 'run/v1|ev=ready|row=T%d|name=w-T%d|commit=%s|branch=wt/01-T%d|tree=%s|debt=-|carrier=1:x|at=2026-10-04T13:%02d:00Z\n' \
+        "$((k + 2))" "$((k + 2))" "$c" "$((k + 2))" "$w" "$((k * 10))"
+      printf 'run/v1|ev=candidate|row=T%d|base=%s|commit=%s|tree=%s|suites=%s|at=2026-10-04T13:%02d:10Z\n' \
+        "$((k + 2))" "$(fixture_git "$w" rev-parse HEAD~1)" "$c" "$w" "${su:-a.test.sh}" "$((k * 10))"
       for s in ${su//,/ }; do
         printf 'run/v1|ev=verdict|row=T%d|commit=%s|suite=%s|result=green|log=/rec/T%d-%s.log|at=2026-10-04T13:%02d:30Z\n' \
           "$((k + 2))" "$c" "$s" "$((k + 2))" "$s" "$((k * 10))"
