@@ -147,4 +147,75 @@ $SCAFFOLD_RAW" "scaffoldbot3")"
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
+section "§message — after approval the orchestrator reaches an open writer only by a line the tool wrote"
+# The same wall takes SendMessage: a message from the orchestrator to an open writer of the bound, approved run passes
+# only as one of three fixed lines; a reader, a closed or landed writer, a peer off the roster, an agent's message, a
+# structured body and any message before approval pass. FIXTURES: make_repo's approved, bound session; a roster of a
+# writer with a row, a researcher, an Explore, a writer of an unknown type, a landed writer and an acked one. SYNTHESIZED.
+# fails-when: a free body to a writer passes, a fixed line is refused, the writer test reads a list of its own instead of
+# role_is_readonly (mg-unknown, mg-explore), or a message the arm has no business with is refused.
+mg_row() {  # <repo> <name> <type> [<key=value>...] -> one launch row of the bound plan
+  local f; f="$(roster_path "$1" "$SID_A")"; mkdir -p "${f%/*}"
+  roster_row status=intended "session=$SID_A" "name=$2" "agent_id=ag-$2" launched_at=2026-09-02T00:00:00Z \
+    "subagent_type=$3" model= "deliverable=/tmp/d-$2" source=declared "duration=~10 minutes" progress= claims= \
+    cadence= absent= waiver= "tool_use_id=t-$2" "plan=$1/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" \
+    "${@:4}" >> "$f"
+}
+mk_msg_payload() {  # <cwd> <to> <message as JSON> [<agent_id>]
+  jq -n --arg s "$SID_A" --arg c "$1" --arg t "$2" --argjson m "$3" --arg a "${4:-}" \
+    '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"SendMessage",
+      tool_input:{to:$t, summary:"a note", message:$m}, tool_use_id:"toolu_msg"}
+     + (if $a == "" then {} else {agent_id:$a, agent_type:"bionic:implementor"} end)'
+}
+mg_send() {  # <to> <body> [<agent_id>] -> the verdict; the user stream in $SANDBOX/.mg.err, read by mg_err
+  run_gate "$(mk_msg_payload "$MG" "$1" "$(json_str "$2")" "${3:-}")"; printf '%s' "$GATE_ERR" > "$SANDBOX/.mg.err"
+  printf '%s' "$GATE_VERDICT"
+}
+mg_err() { cat "$SANDBOX/.mg.err"; }
+MG=$(make_repo rmsg yes)
+mg_row "$MG" w-T5 bionic:senior-implementor row=T5
+mg_row "$MG" r-scan bionic:researcher
+mg_row "$MG" x-look Explore
+mg_row "$MG" g-T8 general-purpose row=T8
+mg_row "$MG" w-T6 bionic:implementor row=T6 landed=0123456789abcdef0123456789abcdef01234567 landed_at=2026-09-02T01:00:00Z
+mg_row "$MG" w-T7 bionic:implementor row=T7
+printf 'sweeper-ledger/v1|event=ack|name=w-T7|at=2026-09-03T00:00:00Z\n' > "$MG/.bionic/tmp/sweeper-$SID_A.state"
+MG_FREE='T67 landed on your files; merge the wave head before ready'
+MG_RULE='bionic ruling r1765190000-T17x for w-T5: read it with session-poker.sh rulings w-T5'
+expect_eq "mg-free a free body to the writer is refused on exit 2" "exit2" "$(mg_send w-T5 "$MG_FREE")"
+expect_contains "mg-free …in the checkpoint voice, naming the verb that records it" \
+  "checkpoint: a message to writer w-T5 during the build is a recorded ruling — " "$(mg_err)"
+expect_contains "mg-free …and the line to send after" "session-poker.sh rule w-T5 '<text>'" "$(mg_err)"
+expect_eq "mg-rule the ruling line rule prints passes" "allow" "$(mg_send w-T5 "$MG_RULE")"
+expect_eq "mg-rule.b …the same line naming another writer is refused" "exit2" \
+  "$(mg_send w-T5 "${MG_RULE//w-T5/w-T9}")"
+expect_eq "mg-rule.c …and the line with a second, free line under it" "exit2" "$(mg_send w-T5 "$MG_RULE
+$MG_FREE")"
+expect_eq "mg-ret the tick's RETURNED line for the writer's row passes" "allow" \
+  "$(mg_send w-T5 'RETURNED T5 conflict /tmp/line/T5.check.log')"
+expect_eq "mg-ret.b …another row's is refused" "exit2" "$(mg_send w-T5 'RETURNED T9 conflict /tmp/line/T9.check.log')"
+expect_eq "mg-unmet the tick's UNMET line passes" "allow" \
+  "$(mg_send w-T5 'UNMET w-T5 — its turn ended at 2026-09-02T02:00:00Z and its contract is unmet')"
+expect_eq "mg-ref the writer named with a ref is still the writer" "exit2" "$(mg_send 'w-T5 [3fa9c1]' "$MG_FREE")"
+expect_eq "mg-id …and so is the writer named by its agent id" "exit2" "$(mg_send ag-w-T5 "$MG_FREE")"
+expect_eq "mg-unknown a writer of a type no role names is a writer" "exit2" "$(mg_send g-T8 "$MG_FREE")"
+expect_eq "mg-reader a researcher is messaged freely" "allow|" "$(mg_send r-scan "$MG_FREE")|$(mg_err)"
+expect_eq "mg-explore …so is Explore, read-only by the same set" "allow" "$(mg_send x-look "$MG_FREE")"
+expect_eq "mg-landed a writer whose work landed is messaged freely" "allow" "$(mg_send w-T6 "$MG_FREE")"
+expect_eq "mg-closed …and an acked one" "allow" "$(mg_send w-T7 "$MG_FREE")"
+expect_eq "mg-peer a name off the roster passes" "allow|" "$(mg_send other-session "$MG_FREE")|$(mg_err)"
+expect_eq "mg-agent a writer's message to the orchestrator passes" "allow" "$(mg_send main "$MG_FREE" ag-w-T5)"
+expect_eq "mg-agent.b …and an agent's to the writer" "allow" "$(mg_send w-T5 "$MG_FREE" ag-r-scan)"
+run_gate "$(mk_msg_payload "$MG" w-T5 '{"type":"shutdown_request","reason":"done"}')"
+expect_eq "mg-object a structured body passes" "allow" "$GATE_VERDICT"
+write_attestation "$MG" "$SID_A"; run_gate "$(mk_agent_payload "$SID_A" "$MG" "$BRIEF_FULL" mg-agent-call)"
+expect_eq "mg-agent-call an Agent call is recorded by the Agent arms, as before, and not judged as a message" "yes|" \
+  "$(/usr/bin/grep -q '|name=mg-agent-call|' "$(roster_path "$MG" "$SID_A")" && echo yes)|$(printf '%s' "$GATE_ERR" | /usr/bin/grep 'a message to writer' || true)"
+MG_L="$(run_log "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")"
+/usr/bin/grep -v 'key=step3' "$MG_L" > "$MG_L.n" && mv "$MG_L.n" "$MG_L"
+seal_fixture "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$MG_L"
+expect_eq "mg-before before the plan's approval the writer is messaged freely" "allow|" "$(mg_send w-T5 "$MG_FREE")|$(mg_err)"
+expect_eq "mg-json hooks.json sends SendMessage to the same wall as Agent" "Agent|SendMessage" \
+  "$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | endswith("/dispatch-preflight.sh")) | .matcher' "${BIONIC_HOOKS_DIR}/hooks.json")"
+
 finish

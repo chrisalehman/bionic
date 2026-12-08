@@ -1342,7 +1342,8 @@ EOF
             *) rule_unwritten ;;
           esac
         fi
-        [ -n "$RULE_FILES$RULE_SUITES" ] || exit 0
+        rule_line() { printf 'bionic ruling %s for %s: read it with session-poker.sh rulings %s\n' "$RULE_ID" "$RULE_WRITER" "$RULE_WRITER"; }
+        [ -n "$RULE_FILES$RULE_SUITES" ] || { [ -z "$RULE_ID" ] || rule_line; exit 0; }
         RULE_AM="$(AMEND_NAME="$RULE_WRITER" AMEND_FILES="$RULE_FILES" AMEND_SUITES="$RULE_SUITES" AMEND_NARROW="" \
           AMEND_RUNS="" AMEND_BY="" AMEND_RULED=1 AMEND_REASON="granted by ruling${RULE_ID:+ $RULE_ID}" \
           poker_verb_amend 2>&1)"; RULE_AM_RC=$?
@@ -1357,6 +1358,7 @@ EOF
         RULE_ID="$(ruling_grant "$ROSTER_FILE" "$RULE_WRITER" ${RULE_GF:+"files=$RULE_GF"} ${RULE_GS:+"suites=$RULE_GS"})" \
           || rule_unwritten "; its row is widened, its grant unwritten"
         say "ruling $RULE_ID recorded for $RULE_WRITER, its row widened by the grant$RULE_SAID"
+        rule_line
         exit 0 ;;
       ruling-ack)
         RA_LINE="$(ruling_fold "$ROSTER_FILE" | awk -F"$RULING_US" -v id="$RULING_ID" '$1 == id { print; exit }')"

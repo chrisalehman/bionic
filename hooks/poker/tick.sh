@@ -487,7 +487,7 @@ tick_returns() {
       say "BACK $r — returned $(line_field "$ev" why), its writer stopped: pending in its own tree for a fresh writer"; continue
     fi
     tick_returned_owed "$r" || continue
-    tick_owe RETURNED "$r" "SendMessage its writer the reason and the log; it fixes and says ready again" "RETURNED $r $(line_field "$ev" why) $(line_field "$ev" log)" "$ev"
+    tick_owe RETURNED "$r" "send its writer the RETURNED line; it fixes and says ready again" "RETURNED $r $(line_field "$ev" why) $(line_field "$ev" log)" "$ev"
   done <<< "$TICK_RETURNS"
 }
 tick_ready_of() {
@@ -666,7 +666,7 @@ tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, ke
   while IFS=$'\t' read -r n _ at st; do
     n="$(clean "$n")"
     case "$st|"$'\n'"$TICK_UNACKED_NAMES" in UNMET\|*$'\n'"$n"$'\n'*)
-      tick_owe UNMET "$n" "stopped without its deliverable: SendMessage it the gap, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
+      tick_owe UNMET "$n" "stopped without its deliverable: send it the UNMET line, or stop it" "UNMET $n — its turn ended at $at and its contract is unmet" "$at" ;;
     esac
   done < <(roster_turn_ends "$ROSTER_FILE")
 }
