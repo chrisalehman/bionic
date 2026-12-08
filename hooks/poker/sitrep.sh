@@ -1999,10 +1999,6 @@ sitrep_tick_line() {
   }
   # decisions_append <plan> <field>=<value>… -> one decision event through lib/proof.sh `proof_decision_event`; the
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
-  ruling_own() {
-    _ruling_log "$1" writer=- "${@:2}" && return 0
-    die "REFUSED — its event is written but not its ruling line; needs: the person — a writable run's log."; return 1
-  }
   decisions_append() {
     local plan="$1"; shift
     proof_decision_event "$plan" "$@" && return 0
@@ -2077,9 +2073,10 @@ sitrep_tick_line() {
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
   # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
-  # `own`, the orchestrator's, writes its shape's ruling line, which no push reads, and grants nothing. A typed reply
-  # whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this ruling.
-  # 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user); 3 the round closed.
+  # `own`, the orchestrator's, is a call through lib/roster.sh `ruling_call` before its round, and grants nothing. A
+  # typed reply whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this
+  # ruling. 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user) or objected; 2 the
+  # call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
     local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
@@ -2087,9 +2084,10 @@ sitrep_tick_line() {
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
       return 1
     fi
-    case "$reply" in
+    if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
+    else case "$reply" in
       ''|*$'\n'*|*$'\r'*) die "REFUSED — the reply is the user's words on one line; nothing is written."; return 1 ;;
-    esac
+    esac; fi
     raw="$reply"; sq="'"; reply="${reply//\"/$sq}"
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
@@ -2112,8 +2110,11 @@ sitrep_tick_line() {
     [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" '
       index($0, d) && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
       END { r = ENVIRON["R"]; gsub(/[Dd][0-9]+/, "", r); if (g != "" && match(r, /[0-9]+/) && substr(r, RSTART, RLENGTH) == g + 0) print substr(g, index(g, "=") + 1) }')"
+    if [ "${5:-}" = own ]; then
+      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
+      ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
+    fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
-    [ "${5:-}" != own ] || ruling_own "$plan" "d=$d" "${@:6}" by=decision || return 1
     if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" "via=$d"; then
       die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
       return 1
@@ -2154,7 +2155,7 @@ sitrep_tick_line() {
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}"
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
-      exit 1
+      [ $? -eq 2 ] && exit 2; exit 1
     fi
     DC_OUT="$(decisions_list "$DC_LEDGER")"
     if [ -z "$DC_OUT" ]; then

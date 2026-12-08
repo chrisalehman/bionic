@@ -193,26 +193,16 @@ usage() {  # [message]
   exit 2
 }
 
-ruling_flags() {  # <whose> <command to type> <args>... -> RULE_PARTS, RULE_REST
-  local who="$1" again="$2" kind=""
-  shift 2; RULE_PARTS=(); RULE_REST=()
+ruling_flags() {  # <args>... -> RULE_PARTS, RULE_REST; lib/roster.sh `ruling_call` checks the facts
+  RULE_PARTS=(); RULE_REST=()
   while [ $# -gt 0 ]; do
-    case "$VERB:$1" in
-      decisions:--removes) kind+=r; RULE_PARTS+=(kind=removes); shift; continue ;;
-      rule:--kept) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "rule --kept takes why the design the objection names does not fit." ;;
-      *:--cause|*:--belongs|decisions:--fences) [ $# -ge 2 ] || usage "$VERB $1 takes a value." ;;
+    case "$1" in
+      --kept) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "$VERB --kept takes why the design the objection names does not fit." ;;
+      --cause|--belongs) [ $# -ge 2 ] || usage "$VERB $1 takes a value." ;;
       *) RULE_REST+=("$1"); shift; continue ;;
     esac
-    case "$1" in
-      --fences) kind+=f; RULE_PARTS+=(kind=fences "leaves=$(ruling_clean "$2")") ;;
-      *) RULE_PARTS+=("${1#--}=$(ruling_clean "$2")") ;;
-    esac
-    shift 2
+    RULE_PARTS+=("${1#--}=$(ruling_clean "$2")"); shift 2
   done
-  # An own decision still states removes or fences; a writer's call is checked by ruling_call.
-  [ "$VERB" = decisions ] || return 0
-  [ "${#kind}" -le 1 ] || usage "$VERB takes one of --removes or --fences."
-  ruling_shape ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} || { die_run "REFUSED — the ruling for $who needs --cause, --belongs, and --removes or --fences '<what it leaves>'; nothing written." "$again"; exit 2; }
 }
 
 [ $# -ge 1 ] || usage "a verb is required."
@@ -315,7 +305,7 @@ case "$VERB" in
     fi
     RULE_WRITER="$1"; shift
     case "${1---}" in --*) ;; *) RULE_TEXT="$1"; RULE_CALL=1; shift ;; esac
-    ruling_flags "$RULE_WRITER" "${RUN_DEFAULT/<writer>/$RULE_WRITER}" "$@"
+    ruling_flags "$@"
     [ "${#RULE_PARTS[@]}" -eq 0 ] || RULE_CALL=1
     set -- ${RULE_REST[@]+"${RULE_REST[@]}"}
     while [ $# -gt 0 ]; do
@@ -763,10 +753,10 @@ $1"; shift ;;
       done
     elif [ $# -ge 1 ] && [ "$1" = rule ]; then
       if [ $# -ge 4 ] && [ "$3" = --own ]; then
-        DC_OWN=yes; ruling_flags "$2" "bash ${HOOK_DIR}/session-poker.sh decisions rule $2 --own '<rule>' --cause '<why>' --belongs '<where>' --removes" "${@:5}"
+        DC_OWN=yes; ruling_flags "${@:5}"
         set -- "$1" "$2" "$4" ${RULE_REST[@]+"${RULE_REST[@]}"}
       fi
-      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b --removes."
+      [ $# -eq 3 ] || usage "decisions rule takes the decision's number and the user's reply, as in: decisions rule D7 '1', or --own and the rule the orchestrator applied, as in: decisions rule D7 --own 'the stop rule names it' --cause c --belongs b."
       DC_RULE="$2"; DC_REPLY="$3"
     elif [ $# -ne 0 ]; then usage "decisions takes --all, put D<n> '<what is decided>', rule D<n> '<reply>', or rule D<n> --own '<the rule applied>'."; fi
     ;;
