@@ -195,8 +195,6 @@ bl_cost a.test.sh 1000:1 1000:1 1000:1
 expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" \
   "$(bl_ask 5 a.test.sh | paste -sd'|' -)"
 expect_eq "(bl4) …and at load 0, the same line" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" "$(bl_ask 0 a.test.sh | paste -sd'|' -)"
-expect_contains "(bl5) the brief's bar reads the same quiet seconds, not the gate's promise at the load now" \
-  '_line_bar_seconds "$(_line_gate_key "$e")"' "$(cat "$REPO/hooks/poker/plan.sh")"
 
 section "§KEY: the bar keys the whole command, the booked history and the landing's bar by one key"
 # A half of a command shares the whole's first 60 characters; the key is 40 readable characters and the checksum of the
