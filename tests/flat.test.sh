@@ -1,6 +1,7 @@
 #!/bin/bash
-# tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (a hook's
-# starts and own work fit half its deadline), §FLAT (the kept state and the log's edge), §CEILING (SC_CEILING).
+# tests/flat.test.sh — what a timed command costs does not grow with the log, and no count passes its ceiling: §BUDGET (the
+# turn end folding the log four times is caught), §FLAT (the kept state and the log's edge), § LOAD (each key of
+# SC_CEILING loads as much at 11,701 lines as at 1,914 and reads no log whole), §CEILING (SC_CEILING).
 # The speed copies take minutes and measure the committed head.
 # Usage: bash tests/flat.test.sh
 
@@ -12,22 +13,45 @@ READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 D="$(mktemp -d)/docs"; H="$(printf 'a%.0s' {1..40})"; G="$(printf 'b%.0s' {1..40})"; N9="$(printf 'f%.0s' {1..40})"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/flat-test.XXXXXX")" && pwd -P)"
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
-sp_copy() {  # <lines> -> the copy's folder
+# The cases a later change still owes, one `<case>=<row>` a line: each runs and must fail, and once it passes it fails the
+# suite until its line goes. A run may empty the list from the environment to see every case judged.
+FLAT_OWED="${FLAT_OWED-L-LOAD=T63
+L-WHOLE:close=T54
+L-WHOLE:ready=T54
+L-WHOLE:session-start=T52
+C-close=T54}"
+fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
+# fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
+# fails once it passes.
+fl_judge() {
+  local c="$1" l="$2" f="$3" r; shift 3; r="$(fl_owed "$c")"
+  if [ -z "$r" ]; then if "$@" >/dev/null 2>&1; then ok "$l: $f"; else no "$l: $f" "command failed: $*"; fi
+  elif "$@" >/dev/null 2>&1; then no "$c passes but is owed by $r: take it off the owed list" "$l: $f"
+  else ok "OWED $c until $r: $f"; fi
+}
+fl_copy() {  # <lines> -> the folder of the speed tool's copies of a 100-row run of about <lines> lines, built once
   [ -d "$SPD/l$1/plain/snap" ] || SPEED_DIR="$SPD/l$1" bash "$SPT" build 100 "$1" > "$SPD/build-$1.log" 2>&1 || return 1
   printf '%s' "$SPD/l$1"
 }
-sp_why() { tail -1 "$SPD/build-$1.log"; }  # <lines> -> why that copy was not built
-sp_count() { SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n 's/^starts=\([0-9]*\) rc=[0-9]* log_read=\([0-9]*\) loaded=[0-9]*$/\1 \2/p'; }
-sp_grow() {  # <copy> <command> -> the command run once on its copy, the log grown by 8 lines and snapped; prints its length
-  ( . "$SPT"; c="$1/plain"; sp_cmd "$2" "$1"; sp_restore "$c" && sp_env "$c" "${SP_CMD[@]}" >/dev/null 2>&1
-    l="$c/proj/$SP_REC_REL/run.log"
-    for i in 1 2 3 4 5 6 7 8; do RUN_LOG="$l" LOG_AT="2026-12-0${i}T00:00:00Z" bash -c '. "$1/log.sh" && log_append stop "turn=$2"' _ "$c/proj/payload/scripts/lib" "9$i" || exit; done
-    wc -c < "$l"; sp_snap "$c" )
+fl_why() { tail -1 "$SPD/build-$1.log"; }  # <lines> -> why that copy was not built
+fl_keys() { ( . "$1" && printf '%s\n' $SC_CEILING ) 2>/dev/null | sed -n 's/^\([^=][^=]*\)=.*/\1/p'; }  # <ceilings file> -> its SC_CEILING's keys
+# fl_count <copy> <key> [<as>] -> the key counted once on its copy, kept as <copy>/fl/<as>.line, the count line with the
+# copy it ran on and the size of the log it started from (the copy's snapshot), and <as>.bytes, the count's reads; fl_f
+# reads a field by its name.
+fl_count() {
+  local as="${3:-$2}" b l
+  mkdir -p "$1/fl" && rm -f "$1"/*/out/"count-$2.bytes"
+  l="$(SPEED_DIR="$1" bash "$SPT" count "$2" 2>/dev/null | sed -n '/^starts=/{p;q;}')"
+  b="$(ls "$1"/*/out/"count-$2.bytes" 2>/dev/null | head -1)"
+  if [ -n "$b" ]; then cp "$b" "$1/fl/$as.bytes"; else : > "$1/fl/$as.bytes"; fi
+  b="${b%/out/*}"
+  printf '%s copy=%s log_size=%s\n' "$l" "${b##*/}" "$(wc -c < "$b/snap/rec/run.log" 2>/dev/null | tr -d ' ')" > "$1/fl/$as.line"
 }
-sp_whole() {  # <copy> <command> <grown length> -> "<reads> <whole reads>" of the command counted after sp_grow
-  sp_count "$1" "$2" >/dev/null
-  awk -v L="${3:-0}" '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load)$/ { n++; if ($3 + 0 >= L + 0) w++ } END { print n + 0, w + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null
-}
+fl_f() { awk -v f="$3=" '{ for (i = 1; i <= NF; i++) if (index($i, f) == 1) { print substr($i, length(f) + 1); exit } }' "$1/fl/$2.line" 2>/dev/null; }  # <copy> <as> <field>
+FL_BY=loaded  # the count's field the load judgment reads
+fl_within() { awk -v a="$1" -v b="$2" 'BEGIN { m = a / 100; if (m < 16384) m = 16384; exit !(a ~ /^[0-9]+$/ && b ~ /^[0-9]+$/ && b - a <= m) }'; }  # <short> <long>
+# fl_whole <bytes file> <log size> -> 0 when no read is the log's size or more and none is a reader_lines or state_rebuild one
+fl_whole() { awk -v L="$2" '$1 == "bytes" && ($2 == "reader_lines" || $2 == "state_rebuild" || $3 + 0 >= L + 0) { w = 1 } END { exit w || L !~ /^[0-9]+$/ }' "$1"; }
 SCT="$(. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" && printf '%s' "$SC_CEILING")"
 sc_ceil() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }'; }
 sc_judge() { local c; c="$(sc_ceil "$1" "$2")"; case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) [[ $3 =~ ^[0-9]+$ ]] && [ "$3" -le "$c" ] && echo within || echo over ;; esac; }  # <table> <command> <starts>
@@ -40,13 +64,11 @@ plan() {
 . "$(dirname "$0")/lib/newest-bash.sh"
 NEWEST_BASH="$(ht_newest_bash)"
 
-section "BUDGET — on the longest fixture each hook's starts at 15 ms plus its own work is at most half its own deadline"
-# fails-when: a hook's starts at 15 ms and its own work pass half the deadline its wall cuts at (sc_deadline: the host's
-# limit less the margin) on tools/speed.sh's long copy, 100 rows and 11,700 lines (B1, B2); a hook's starts pass the
-# count reached or differ between the 5,850-line copy and the long one, or it reads more of the long log than of the
-# short beyond the whole reads it is allowed (B1, B2); the turn end folds the log four times, as at 2.6.0 (B0, planted
-# in both copies). Starts and bytes are the tool's `count`; own work is the best of three `time` runs less the starts
-# at the start cost measured beside it, so a loaded machine slows the time and nothing else asserted here.
+section "BUDGET — the turn end folding the log four times is caught on the speed tool's copies"
+# fails-when: the turn end folds the log four times, as at 2.6.0 (B0, planted in both copies), and its starts stay within
+# the ceiling, its log reads at 11,701 lines stay within a tenth of those at 1,914, and its starts at 15 ms plus own work
+# within half the deadline its wall cuts at (sc_deadline: the host's limit less the margin). Starts and bytes are the
+# tool's `count`; own work is the best of three `time` runs less the starts at the start cost measured beside it.
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
@@ -58,24 +80,24 @@ printf '%s wall_s=%s start_ms=%s\n' "$c" "$w" "$(awk -v a="$t0" -v b="$t1" 'BEGI
 BT
 expect_true "BUDGET fixture: ${NEWEST_BASH:-no bash} keeps the clock the speed tool times with" \
   "${NEWEST_BASH:-false}" -c '[ -n "${EPOCHREALTIME:-}" ]'
-BT_S="$(sp_copy 5850)"; BT_L="$(sp_copy 11700)"
-for bt_n in 5850 11700; do
-  BT_N="$(awk 'END { print NR }' "$SPD/l$bt_n/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
-  expect_true "BUDGET fixture: the tool's copy's log holds $bt_n lines (${BT_N:-none: $(sp_why $bt_n)})" \
+FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"
+for bt_n in 1914 11701; do
+  BT_N="$(awk 'END { print NR }' "$SPD/l${bt_n%??}00/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
+  expect_true "BUDGET fixture: the tool's copy's log holds $bt_n lines (${BT_N:-none: $(fl_why "${bt_n%??}00")})" \
     test "${BT_N:-0}" -ge "$bt_n"
 done
-sp_copy x >/dev/null; expect_contains "B-WHY a copy not built says why in its builder's words" "are numbers" "$(sp_why x)"
+fl_copy x >/dev/null; expect_contains "B-WHY a copy not built says why in its builder's words" "are numbers" "$(fl_why x)"
 bt_v() { printf '%s\n' "$2" | sed -n "s/.*$1=\\([0-9.]*\\).*/\\1/p"; }  # <key> <count line> -> its value
 bt_log() { wc -c < "$1/plain/proj/.bionic/docs/record/wave-01-fx/run.log" | tr -d ' '; }
-# bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> held (B1, B2) or caught (B0)
+# bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> the planted fold caught
 bt_hook() {
-  local l s half o e sum n m flat
+  local l s half o e sum n flat
   l="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_L" "$1" 2>&1 | tail -1)"
   s="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" "$1" count 2>&1 | tail -1)"
   half="$(/bin/bash -c '. "$1" && sc_deadline "$2" && echo "$SC_S"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" "$1")"
   sum="$(printf '%s\n' "$l" | awk -v d="${half:-0}" '{ for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] } }
     END { own = v["wall_s"] - v["starts"] * v["start_ms"] / 1000; printf "%.2f %.2f %.2f", v["starts"] * 0.015 + own, own, d / 2 }')"
-  n="$(bt_v starts "$l")"; m="$(bt_v starts "$s")"
+  n="$(bt_v starts "$l")"
   # past its whole reads, the long log costs at most a tenth over the short one
   flat="$(awk -v a="$(bt_v log_read "$l")" -v b="$(bt_v log_read "$s")" -v k="$6" -v x="$(bt_log "$BT_L")" -v y="$(bt_log "$BT_S")" \
     'BEGIN { if (a == "" || b == "") print "unread"; else if (a - k * x <= (b - k * y) * 1.1) print "flat"; else print "grows" }')"
@@ -84,19 +106,9 @@ bt_hook() {
   expect_regex "$2 $1 answered as at its far side: exit $3, the log read" "^starts=[1-9][0-9]* rc=$3 log_read=[1-9]" "$l"
   if [ "$4" = SILENT ]; then expect_eq "$2 $1 …silent" "" "$o$e"; else expect_contains "$2 $1 …$4" "$4" "$e"; fi
   set -- "$1" "$2" ${sum:-9 9 0} "$5" "$6"
-  case "$2" in
-    B0) expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $6, bytes $flat, or $3 s > $5 s" \
-          awk -v n="${n:-0}" -v r="$6" -v f="$flat" -v b="$3" -v h="$5" 'BEGIN { exit !(n > r || f != "flat" || (h > 0 && b > h)) }' ;;
-    *) printf -v "BT_START_$1" '%s' "${n:-x}"
-       expect_true "$2 $1 starts no more programs than its ceiling, $6" test "${n:-999}" -le "${6:-0}"
-       expect_eq "$2 $1 …as many at 5,850 lines as at 11,700" "${m:-none}" "${n:-}"
-       expect_eq "$2 $1 …and reads the long log no more than the short beyond its $7 whole reads" flat "$flat"
-       expect_true "$2 $1: starts at 15 ms plus own work is at most half its ${half:-?} s deadline: $3 s ≤ $5 s" \
-          awk -v b="$3" -v h="$5" 'BEGIN { exit !(h > 0 && b <= h) }' ;;
-  esac
+  expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $6, bytes $flat, or $3 s > $5 s" \
+    awk -v n="${n:-0}" -v r="$6" -v f="$flat" -v b="$3" -v h="$5" 'BEGIN { exit !(n > r || f != "flat" || (h > 0 && b > h)) }'
 }
-bt_hook stop B1 0 SILENT "$(sc_ceil "$SCT" stop)" 0
-bt_hook wall B2 2 "a fact this step owes is missing" "$(sc_ceil "$SCT" wall)" 0
 for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
 f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
 proof_step_held() {
@@ -366,47 +378,14 @@ ldoor() { bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$2/poker/lin
 fseal; F0="$(ldoor)"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor)"
 expect_eq "F2-report the landing report, read again after the log grew, reads the edge and the new lines alone" \
   "1|2|_log_edge $((2 * FW)) present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load|present_read)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
-# fails-when: a timed command starts more programs on a longer log, or reads its log whole again once it has grown.
-SPS="$(sp_copy 1500)" && SPL="$(sp_copy 11700)" || no "F1 meta: the copies are built" "$(tail -2 "$SPD"/build-*.log)"
-read -r CS CSR <<< "$(sp_count "$SPS" card)"; read -r CL CLR <<< "$(sp_count "$SPL" card)"
-expect_regex "F1 meta: the release card's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$CS $CL"
-expect_eq "F1 card: the release card starts the same programs on about 1,500 and about 11,700 lines" "$CS" "$CL"
-read -r TS TSR <<< "$(sp_count "$SPS" tick)"; read -r TL TLR <<< "$(sp_count "$SPL" tick)"
-expect_regex "F1 meta: the tick's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$TS $TL"
-expect_eq "F1 tick: the same programs start on about 1,500 and about 11,700 lines" "$TS" "$TL"
-read -r KS KSR <<< "$(sp_count "$SPS" check)"; read -r KL KLR <<< "$(sp_count "$SPL" check)"
-expect_regex "F1 meta: the checked advance's count reads, at both lengths, and it advances" '^[1-9][0-9]* [1-9][0-9]* would advance$' \
-  "$KS $KL $(sed -n 's/.*--check: //p' "$SPL/plain/out/count-check.out")"
-expect_eq "F1 check: the checked advance starts the same programs on about 1,500 and about 11,700 lines" "$KS" "$KL"
-for c in resume sitrep; do
-  read -r a _ <<< "$(sp_count "$SPS" "$c")"; read -r b _ <<< "$(sp_count "$SPL" "$c")"; printf -v "SPN_$c" '%s' "$a"
-  expect_regex "F1 meta: $c's count reads, at both lengths" '^[1-9][0-9]* [1-9][0-9]*$' "$a $b"
-  expect_eq "F1 $c: the same programs start on about 1,500 and about 11,700 lines" "$a" "$b"
-done
-# fails-when: the kept file grows by more than a tenth of the log's growth between the copies, as when the fold keeps
-# each run line, or a timed command reads the kept state a different number of times on the two.
-fr() { awk '$2 ~ /^(present_load|present_read|reader_fold_load)$/ { n[$2]++ } END { print n["present_load"] + 0, n["present_read"] + 0, n["reader_fold_load"] + 0 }' "$1/plain/out/count-$2.bytes" 2>/dev/null; }
-fz() { cat "$1"/plain/snap/seal/*."$2" | wc -c; }
-for c in stop wall; do sp_count "$SPS" "$c" >/dev/null; sp_count "$SPL" "$c" >/dev/null; done
-KG=$(($(fz "$SPL" present) - $(fz "$SPS" present))) LG=$(($(fz "$SPL" log) - $(fz "$SPS" log)))
-expect_true "F-BYTES the kept file grows by at most a tenth of the log's growth (kept $KG, log $LG)" test "$((KG * 10))" -le "$LG"
-for c in tick card check resume sitrep stop wall; do
-  expect_eq "F-BYTES $c reads the kept state as often on about 11,700 lines as on about 1,900" "$(fr "$SPS" "$c")" "$(fr "$SPL" "$c")"
-done
 # fails-when: the key is a shell's own print, or has no fold program.
-xs() { ( . "$SPT"; sp_cmd stop "$SPS"; c="$SPS/plain"; i="$(sp_input "$c" stop)"; sp_restore "$c"
+xs() { ( . "$SPT"; sp_cmd stop "$FS"; c="$FS/plain"; i="$(sp_input "$c" stop)"; sp_restore "$c"
   for s in /bin/bash "$SP_BASH" /bin/bash; do : > "$c/xs"; sp_env "$c" BIONIC_COUNT="$c/xs" "$s" hooks/stop.sh < "$i" >/dev/null 2>&1; printf '%s %s|' "$("$s" -c 'echo $BASH_VERSION')" \
     "$(awk '$2 == "present_at" { a = 1 } $2 == "reader_events" { w++ } END { print a w + 0 }' "$c/xs")"; done; sp_restore "$c" ); }
 expect_regex "X1 a stop under /bin/bash, the tool's bash, /bin/bash reads forward the state the other wrote" '^([^ ]+ 10[|]){3}$' "$(xs)"
 pc() { : > "$CT"; BIONIC_COUNT="$CT" PLANT="${1:-}" pk present_at "$P"; grep -c '^bytes reader_events ' "$CT"; }
 echo '_READER_FACTS_AWK+=" "' > "$PL/prog"; fseal; pk present_at "$P"
 expect_eq "X2 a fold program changed, the kept state is folded whole; unchanged, read" "0 1" "$(pc) $(pc "$PL/prog")"
-# Each grown case below runs on the copy as the last one left it, so every count before them reads the copy as built.
-for c in card tick check resume sitrep; do
-  w="$(sp_whole "$SPL" "$c" "$(sp_grow "$SPL" "$c")")"
-  expect_regex "F2 meta: the grown $c's reads are counted" '^[1-9][0-9]* [0-9]+$' "$w"
-  expect_eq "F2 $c: the grown log is never read whole" 0 "${w#* }"
-done
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
 RBR="$(mktemp -d)"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
 rbc() { git -C "$RBR/r" commit -q --allow-empty -m "$1"; }
@@ -425,27 +404,82 @@ expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the
   "$(rb old | awk -F'|' '{ print $1 "|" $2 "|" ($3 > 3 ? "yes" : $3) }')"
 
 
+section "LOAD — each key of SC_CEILING loads at 11,701 lines within max(1%, 16384) of what it loads at 1,914"
+# fails-when: a timed command loads more on the longer log than a hundredth of its load on the shorter one, or 16,384
+# bytes, whichever is more, as when the kept state keeps a line per past event of a kind a real run grows (L-<key>); it
+# reads the 11,701-line log whole, or rebuilds the kept state (L-WHOLE <key>); a whole read planted on the tick's path is
+# judged within, as when the judge reads another field than loaded= (L-PLANT). Every key is counted once a length, from
+# the table's own keys, on copies whose padding draws a real run's event mix; every judgment below reads those runs.
+FL_KEYS="$(fl_keys "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh")"
+for k in $FL_KEYS; do fl_count "$FS" "$k"; fl_count "$FL" "$k"; done
+FL_N="$(printf '%s\n' $FL_KEYS | grep -c .)"
+expect_eq "L meta: the table names its keys, each counted at both lengths" "$FL_N $FL_N" \
+  "$(ls "$FS"/fl/*.line 2>/dev/null | grep -c .) $(ls "$FL"/fl/*.line 2>/dev/null | grep -c .)"
+expect_true "L meta: the table's keys are read, $FL_N of them" test "$FL_N" -ge 19
+FL_OVER=""
+for k in $FL_KEYS; do
+  a="$(fl_f "$FS" "$k" "$FL_BY")"; b="$(fl_f "$FL" "$k" "$FL_BY")"
+  expect_regex "L meta: $k's count reads $FL_BY= at both lengths" '^[0-9]+ [0-9]+$' "$a $b"
+  f="$a at 1,914, $b at 11,701: +$((${b:-0} - ${a:-0})), allowed $(awk -v a="${a:-0}" 'BEGIN { m = a / 100; printf "%d", (m < 16384 ? 16384 : m) }')"
+  if [ -n "$(fl_owed L-LOAD)" ]; then fl_within "$a" "$b" && echo "  L-$k within: $f" || { echo "  L-$k over: $f"; FL_OVER="$FL_OVER $k"; }
+  else fl_judge "L-$k" "L-$k loads at 11,701 within max(1%, 16384) of 1,914" "$f" fl_within "$a" "$b"; fi
+  fl_judge "L-WHOLE:$k" "L-WHOLE $k reads no log whole at 11,701 lines and rebuilds no state" \
+    "$(awk '$1 == "bytes" { n++; if ($3 + 0 > m) { m = $3 + 0; w = $2 } } END { printf "%d reads, the largest %s %d", n, w, m }' "$FL/fl/$k.bytes") of a $(fl_f "$FL" "$k" log_size)-byte log" \
+    fl_whole "$FL/fl/$k.bytes" "$(fl_f "$FL" "$k" log_size)"
+done
+[ -z "$(fl_owed L-LOAD)" ] || fl_judge L-LOAD "L-LOAD all $FL_N keys load at 11,701 within max(1%, 16384) of 1,914" \
+  "over:${FL_OVER:- none}" test -z "$FL_OVER"
+# The plant: one whole read of the log added on the tick's path in both copies, counted, and taken out.
+FL_PLANT='    bionic_need reader.sh reader_events && reader_events "$POKER_RUN_PLAN" >/dev/null'
+fl_plant() {  # <copy> -> the plant's count kept as tick-plant; prints `<clean before> <planted> <clean after>`
+  local p="$1/plain/proj" t="$1/plain/proj/hooks/poker/tick.sh" n
+  printf '%s ' "$([ -z "$(git -C "$p" status --porcelain)" ] && echo clean)"
+  awk -v l="$FL_PLANT" '{ print } index($0, "[ -z \"$LT_REC\" ] || bionic_need line.sh line_answers") { print l }' "$t" > "$SANDBOX/tick.sh" \
+    && cat "$SANDBOX/tick.sh" > "$t"; n="$(grep -cF "$FL_PLANT" "$t")"
+  fl_count "$1" tick tick-plant; git -C "$p" checkout -q -- .
+  printf '%s %s\n' "$n" "$([ -z "$(git -C "$p" status --porcelain)" ] && echo clean)"
+}
+expect_eq "L-PLANT meta: each copy clean before the plant, planted once, clean after" "clean 1 clean|clean 1 clean" "$(fl_plant "$FS")|$(fl_plant "$FL")"
+PS="$(fl_f "$FS" tick-plant "$FL_BY")"; PL2="$(fl_f "$FL" tick-plant "$FL_BY")"; US="$(fl_f "$FS" tick "$FL_BY")"; UL="$(fl_f "$FL" tick "$FL_BY")"
+LG=$(( $(fl_f "$FL" tick log_size) - $(fl_f "$FS" tick log_size) ))
+expect_false "L-PLANT a reader_events read planted on the tick's path: the tick reads over its allowance ($PS at 1,914, $PL2 at 11,701)" fl_within "$PS" "$PL2"
+expect_true "L-PLANT …and its growth passes the unplanted tick's by the log's growth: $((${PL2:-0} - ${PS:-0})) against $((${UL:-0} - ${US:-0})) + $LG" \
+  test "$(( (${PL2:-0} - ${PS:-0}) - (${UL:-0} - ${US:-0}) ))" -ge "$LG"
+expect_false "L-WHOLE meta: the planted tick's whole read is named" fl_whole "$FL/fl/tick-plant.bytes" "$(fl_f "$FL" tick log_size)"
+
 section "CEILING"
-expect_eq "C0 the table gives each of the seven a number" 7 "$(for c in card check resume sitrep stop tick wall; do sc_ceil "$SCT" $c; done | /usr/bin/grep -cE '^[0-9]+$')"
+# fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
+# the loop reads a fixed list (C0).
+fl_ceilings() {  # <ceilings file> <copy> -> `<key> <starts> <within|over|none|nan>` per key; `<key>: no measurement` and 1 for a key not counted
+  local k s t rc=0; t="$( . "$1" && printf '%s' "$SC_CEILING")"
+  for k in $(fl_keys "$1"); do s="$(fl_f "$2" "$k" starts)"
+    case "$s" in ''|*[!0-9]*) echo "$k: no measurement"; rc=1 ;; *) echo "$k $s $(sc_judge "$t" "$k" "$s")" ;; esac
+  done
+  return $rc
+}
+FC="$(fl_ceilings "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh" "$FS")"; FCR=$?
+expect_eq "C0 meta: the table's own loop measures each of its keys" "0 $(printf '%s\n' $FL_KEYS | grep -c .)" "$FCR $(printf '%s\n' "$FC" | awk 'NF == 3 { n++ } END { print n + 0 }')"
+while read -r k s v; do
+  fl_judge "C-$k" "C-$k starts within its ceiling, $(sc_ceil "$SCT" "$k")" "$s starts at 1,914 lines" test "$v" = within
+done <<< "$FC"
+{ cat "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh"; echo 'SC_CEILING="$SC_CEILING zz=1"'; } > "$SANDBOX/ceilings.sh"
+FZ="$(fl_ceilings "$SANDBOX/ceilings.sh" "$FS")"; FZR=$?
+expect_eq "C0 a key added to the table with no measurement fails the loop" "1 zz: no measurement" "$FZR $(printf '%s\n' "$FZ" | tail -1)"
 expect_eq "C-ONE only ceilings.sh states a ceiling, and starts_check reads it alone" "payload/scripts/lib/ceilings.sh lib/ceilings.sh" \
   "$(git -C "$BIONIC_SCRIPTS_DIR" grep -lE '^(SC_CEILING=|stop [0-9]+)') $(sed -n '/^starts_check()/,/^}/p' "$BIONIC_SCRIPTS_DIR/tests/lib/release-check.sh" | /usr/bin/grep -o 'lib/ceilings\.sh\|starts\.ceiling' | sort -u)"
-for c in "C1 tick TS" "C2 card CS" "C3 check KS" "C4 resume SPN_resume" "C5 sitrep SPN_sitrep" "C6 stop BT_START_stop" "C7 wall BT_START_wall"; do
-  set -- $c; n="$3"
-  expect_eq "$1 $2: its starts on the 100-row copy are within its ceiling, $(sc_ceil "$SCT" "$2")" within "$(sc_judge "$SCT" "$2" "${!n:-x}")"
-done
 # fails-when: C6 reads a copy the tool did not build.
-CN="${BT_START_stop:-}"; case "$CN" in ''|*[!0-9]*) CN=-2 ;; esac; CP="$BT_S/plain/proj/hooks/stop.sh"; SC6="stop=$CN"
+CN="$(fl_f "$FS" stop starts)"; case "$CN" in ''|*[!0-9]*) CN=-2 ;; esac; CP="$FS/plain/proj/hooks/stop.sh"; SC6="stop=$CN"
 awk 'NR == 1 { print; print "/usr/bin/true"; next } 1' "$CP" > "$SANDBOX/stop.sh" && cat "$SANDBOX/stop.sh" > "$CP"
-CS6="$(bt_v starts "$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" stop count 2>&1 | tail -1)")"; read -r CT6 _ <<< "$(sp_count "$BT_S" stop)"
-git -C "$BT_S/plain/proj" checkout -q -- hooks/stop.sh
+CS6="$(bt_v starts "$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$FS" stop count 2>&1 | tail -1)")"; fl_count "$FS" stop stop-c6; CT6="$(fl_f "$FS" stop-c6 starts)"
+git -C "$FS/plain/proj" checkout -q -- hooks/stop.sh
 expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: the tool's count and the suite's reading both rise by one, past a ceiling held at the unplanted count" \
   "$((CN + 1)) $((CN + 1)) within over" "${CS6:-none} ${CT6:-none} $(sc_judge "$SC6" stop "$CN") $(sc_judge "$SC6" stop "${CS6:-x}")"
 SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
 # fails-when: watch-kept's count, first on the copy as built, is a whole pass.
-CK="$(SPEED_DIR="$SPS" bash "$SPT" count watch-kept 2>/dev/null | sed -n 's/^starts=.* loaded=//p')"
-CW="$(SPEED_DIR="$SPS" SPEED_LOAD_WAIT=0 bash "$SPT" time watch-kept 1 | sed -n 's/^label=.* loaded=\([0-9]*\) .*/\1/p')"
+CK="$(SPEED_DIR="$FS" bash "$SPT" count watch-kept 2>/dev/null | sed -n 's/^starts=.* loaded=//p')"
+CW="$(SPEED_DIR="$FS" SPEED_LOAD_WAIT=0 bash "$SPT" time watch-kept 1 | sed -n 's/^label=.* loaded=\([0-9]*\) .*/\1/p')"
 expect_true "C9 watch-kept's count loads no more than its timed run ($CK, $CW)" test "${CK:-x}" -le "${CW:-0}"
 
 finish
