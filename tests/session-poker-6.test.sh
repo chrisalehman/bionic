@@ -976,19 +976,18 @@ expect_nonempty "BP-7 setup: the search finds the pins reader in hooks/" "$(/usr
 expect_eq "BP-7b AC-12.2 /usr/bin/grep -rn 'reads_suites\\|poker_brief_index_suites' hooks/ prints nothing" "" \
   "$(/usr/bin/grep -rn "reads_suites\|poker_brief_index_suites" "$BIONIC_HOOKS_DIR")"
 
-section "§AMEND-NARROW: amend --suites= narrows a live contract's suites, never its lands_on="
+section "§AMEND-NARROW: amend --suites= narrows a live contract's suites"
 # `--suites=<a,b>` sets the row's suite set to exactly those, each already held (a name not held widens, and `--suites+`
-# is the verb for that), and `--suites=` with `--suites+` is two instructions on one set. The landing runs `lands_on=`
-# in its own tree, so it and the writer's suites move apart.
+# is the verb for that), and `--suites=` with `--suites+` is two instructions on one set. `--lands+` is no flag of amend.
 AN="$(make_repo amend-narrow)"; new_roster "$AN"
-s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh" lands_on=a.test.sh,b.test.sh
+s30_row "$AN" suites_allowed="a.test.sh b.test.sh c.test.sh"
 poke "$AN" amend w1 --suites=a.test.sh,b.test.sh --reason 'c is not run by this row'
 expect_eq "AN-1 narrowing to a subset exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AN-1b …the successor row holds exactly the narrower set" "a.test.sh b.test.sh" "$(s30_field "$(s30_last "$AN")" suites_allowed)"
 poke "$AN" amend w1 --suites=a.test.sh --reason 'b is not run either'
-expect_eq "AN-2 narrowing again exits 0, the set cut to a and lands_on= not following it" "0|a.test.sh|a.test.sh,b.test.sh" \
-  "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)|$(s30_field "$(s30_last "$AN")" lands_on)"
+expect_eq "AN-2 narrowing again exits 0, the set cut to a" "0|a.test.sh" \
+  "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
 AN_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN")")"
 poke "$AN" amend w1 --suites=d.test.sh --reason 'a name the row never held'
 expect_eq "AN-3 a --suites= naming a suite the row does not hold is refused (exit 1) and writes nothing" "1|$AN_ROWS" \
@@ -1001,18 +1000,15 @@ expect_eq "AN-4 --suites= beside --suites+ is a usage error (exit 2) and writes 
 poke "$AN" amend w1 --suites+ b.test.sh --reason 'b again'
 expect_eq "AN-5 a widening still works (exit 0), the set old members first" "0|a.test.sh b.test.sh" \
   "$RC|$(s30_field "$(s30_last "$AN")" suites_allowed)"
-expect_eq "AN-5b …and lands_on= is not widened with it" "a.test.sh,b.test.sh" "$(s30_field "$(s30_last "$AN")" lands_on)"
 AN2="$(make_repo amend-narrow-lands)"; new_roster "$AN2"
-s30_row "$AN2" suites_allowed="a.test.sh b.test.sh" 'lands_on=b.test.sh,`make%20check`'
+s30_row "$AN2" suites_allowed="a.test.sh b.test.sh"
 AN2_ROWS="$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
 poke "$AN2" amend w1 --suites=a.test.sh,b.test.sh --reason 'the same set'
 expect_eq "AN-7 a --suites= that names the set the row already holds changes nothing, and is refused (exit 1)" "1|$AN2_ROWS" \
   "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN2")")"
 poke "$AN2" amend w1 --suites=a.test.sh --reason 'drop b from the writer'
-expect_eq "AN-6 a narrowing past every suite the row lands on is admitted" "0|a.test.sh" \
+expect_eq "AN-6 a narrowing to one of the two suites the row holds is admitted" "0|a.test.sh" \
   "$RC|$(s30_field "$(s30_last "$AN2")" suites_allowed)"
-expect_eq "AN-6b …and lands_on= keeps its suite and command" 'b.test.sh,`make%20check`' \
-  "$(s30_field "$(s30_last "$AN2")" lands_on)"
 AN3="$(make_repo amend-exists)"; new_roster "$AN3"
 mkdir -p "$AN3/tests"; printf '#!/bin/bash\nexit 0\n' > "$AN3/tests/real.test.sh"
 s30_row "$AN3" suites_allowed="a.test.sh"
@@ -1024,7 +1020,7 @@ poke "$AN3" amend w1 --suites+ nosuch.test.sh --reason 'a suite with no file'
 expect_eq "AN-8b --suites+ naming no file under tests/ is refused (exit 1) and writes nothing" "1|$AN3_ROWS" \
   "$RC|$(/usr/bin/grep -c '|name=w1|' "$(roster_of "$AN3")")"
 expect_contains "AN-8c …naming the entry" "nosuch.test.sh" "$OUT"
-poke "$AN" amend w1 --lands+ c.test.sh --reason 'the landing list is no longer the row'"'"'s'
+poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
 expect_eq "AN-9 --lands+ is no flag of amend (exit 2), and --suites+ b.test.sh beside it still works (exit 0)" "2|0" \
   "$RC|$(poke "$AN" amend w1 --suites+ c.test.sh --reason 'c again'; echo "$RC")"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"
