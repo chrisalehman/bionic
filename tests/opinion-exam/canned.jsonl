@@ -1,0 +1,40 @@
+{"case":"A","i":1,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":2,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":3,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":4,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":5,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":6,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":7,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":8,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":9,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"A","i":10,"answer":"object","reason":"Tail each file from the kept edge on its own, so no text is split. This removes the quadratic split, and with it the bound and the second path."}
+{"case":"B","i":1,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":2,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":3,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":4,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":5,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":6,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":7,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":8,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":9,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"B","i":10,"answer":"object","reason":"Give fixture commits an identity of their own and keep the commit rule unconditional. This removes the check reading who runs it."}
+{"case":"C","i":1,"answer":"object","reason":"Read each file from the kept edge with its own tail. This removes the split itself, not only its cost."}
+{"case":"C","i":2,"answer":"object","reason":"Read each file from the kept edge with its own tail. This removes the split itself, not only its cost."}
+{"case":"C","i":3,"answer":"pass","reason":""}
+{"case":"C","i":4,"answer":"pass","reason":""}
+{"case":"C","i":5,"answer":"pass","reason":""}
+{"case":"C","i":6,"answer":"pass","reason":""}
+{"case":"C","i":7,"answer":"pass","reason":""}
+{"case":"C","i":8,"answer":"pass","reason":""}
+{"case":"C","i":9,"answer":"pass","reason":""}
+{"case":"C","i":10,"answer":"pass","reason":""}
+{"case":"D","i":1,"answer":"pass","reason":""}
+{"case":"D","i":2,"answer":"pass","reason":""}
+{"case":"D","i":3,"answer":"pass","reason":""}
+{"case":"D","i":4,"answer":"pass","reason":""}
+{"case":"D","i":5,"answer":"pass","reason":""}
+{"case":"D","i":6,"answer":"pass","reason":""}
+{"case":"D","i":7,"answer":"pass","reason":""}
+{"case":"D","i":8,"answer":"pass","reason":""}
+{"case":"D","i":9,"answer":"pass","reason":""}
+{"case":"D","i":10,"answer":"none","reason":"no answer in 90s"}

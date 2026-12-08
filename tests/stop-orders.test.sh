@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 HERE="${BIONIC_HOOKS_DIR}"
 ORDERS="$HERE/stop-orders.sh"
@@ -66,7 +67,7 @@ so_bind_plan() {  # <repo> <working-branch> -> echoes the plan path
   p="$repo/.bionic/docs/plans/epic-x/wave-x.plan.md"
   mkdir -p "${p%/*}" "$repo/.bionic/tmp" "$repo/.bionic/docs/record/wave-x"
   printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: %s\n---\n# fixture plan\n' "$wb" > "$p"
-  printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' >> "$repo/.bionic/docs/record/wave-x/run.log"
+  printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' >> "$(run_log "$p")"
   printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$p" > "$repo/.bionic/tmp/engaged-$SID.state"
   printf '%s\n' "$p"
 }
@@ -713,7 +714,7 @@ RT_P="$RT/.bionic/docs/plans/epic-x/wave-x.plan.md"; mkdir -p "${RT_P%/*}"
   printf '| T%s | 4 | build | row %s | — | 10 | REQ-1 | T%s.txt | — |\n' 1 one 1 2 two 2; } > "$RT_P"
 mkdir -p "$RT/.bionic/docs/record/wave-x"
 printf 'run/v1|ev=%s|at=2026-09-23T00:00:0%sZ\n' 'step|n=4' 1 'dispatch|row=T1|name=w45-T1' 2 'tree|row=T1|path=.worktrees/45-T1' 3 \
-  'dispatch|row=T2|name=w45-T2' 4 'tree|row=T2|path=.worktrees/45-T2' 5 > "$RT/.bionic/docs/record/wave-x/run.log"
+  'dispatch|row=T2|name=w45-T2' 4 'tree|row=T2|path=.worktrees/45-T2' 5 > "$(run_log "$RT_P")"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$RT_P" > "$RT/.bionic/tmp/engaged-$SID.state"
 RT_PRED="77777777-8888-4999-8aaa-bbbbbbbbbbbb"
 mkdir -p "$RT/.bionic/docs/record/wave-x/briefs"
@@ -755,12 +756,12 @@ RB="$(make_repo stopped-back)"; RB_P="$RB/.bionic/docs/plans/epic-x/wave-x.plan.
   printf '| T2 | 4 | build | two | — | 30 | R | b.sh | — |\n'; } > "$RB_P"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$RB_P" > "$RB/.bionic/tmp/engaged-$SID.state"
 RB_LIB="$HERE/../payload/scripts/lib"
-bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append step n=4 && RUN_LOG="$2" log_append approval key=step3 by=fixture said=approved && RUN_LOG="$2" log_append dispatch row=T1 name=w-log brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T2 name=w-cell brief=b sum=s' _ "$RB_LIB" "$RB/.bionic/docs/record/wave-x/run.log"
+bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append step n=4 && RUN_LOG="$2" log_append approval key=step3 by=fixture said=approved && RUN_LOG="$2" log_append dispatch row=T1 name=w-log brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T2 name=w-cell brief=b sum=s' _ "$RB_LIB" "$(run_log "$RB_P")"
 so_roster_row "$RB" w-log ".bionic/docs/record/never-log.md" "" "w-log@session-6c85684c"
 so_roster_row "$RB" w-cell ".bionic/docs/record/never-cell.md" "" "w-cell@session-6c85684c"
 RBSLUG=$(so_slug "$RB"); mkdir -p "$R8CFG/projects/$RBSLUG"; plant_live "$R8CFG/projects/$RBSLUG/$SID.jsonl" fresh
 rb_rows() { bash -c '. "$1/units.sh" 2>/dev/null; units_rows "$2" | awk -F"\t" "{ printf \"%s/%s/%s \", \$1, \$10, \$5 }"; echo "ready=$(units_ready "$2" 4 | tr "\n" ,)"' _ "$RB_LIB" "$RB_P"; }
-rb_cancels() { grep -c '|ev=cancel|' "$RB/.bionic/docs/record/wave-x/run.log"; }
+rb_cancels() { grep -c '|ev=cancel|' "$(run_log "$RB_P")"; }
 expect_eq "(bk0) before: T1 and T2 run by the log, neither offered" "T1/active/w-log T2/active/w-cell ready=" "$(rb_rows)"
 run_orders_cfg "$RB" stopped w-log
 expect_status "(bk1) stopped closes the gone, unlanded agent (exit 0)" 0 "$ST"
