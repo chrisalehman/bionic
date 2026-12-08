@@ -211,6 +211,13 @@ expect_eq "mg-object a structured body passes" "allow" "$GATE_VERDICT"
 write_attestation "$MG" "$SID_A"; run_gate "$(mk_agent_payload "$SID_A" "$MG" "$BRIEF_FULL" mg-agent-call)"
 expect_eq "mg-agent-call an Agent call is recorded by the Agent arms, as before, and not judged as a message" "yes|" \
   "$(/usr/bin/grep -q '|name=mg-agent-call|' "$(roster_path "$MG" "$SID_A")" && echo yes)|$(printf '%s' "$GATE_ERR" | /usr/bin/grep 'a message to writer' || true)"
+run_gate "$(jq -n --arg s "$SID_A" --arg c "$MG" '{session_id:$s, cwd:$c, tool_name:"SendMessage", tool_input:{message:"go"}}')"
+expect_eq "mg-shape a message naming no addressee passes, as the arm cannot judge it" "allow" "$GATE_VERDICT"
+MG_R="$(roster_path "$MG" "$SID_A")"; mv "$MG_R" "$MG_R.real" && ln -s "$MG_R.real" "$MG_R"
+expect_eq "mg-link a roster reached through a link is no roster: the free body to the writer passes" "allow" \
+  "$(mg_send w-T5 "$MG_FREE")"
+rm -f "$MG_R" && mv "$MG_R.real" "$MG_R"
+expect_eq "mg-link.b …and with the file back the same body is refused" "exit2" "$(mg_send w-T5 "$MG_FREE")"
 MG_L="$(run_log "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")"
 /usr/bin/grep -v 'key=step3' "$MG_L" > "$MG_L.n" && mv "$MG_L.n" "$MG_L"
 seal_fixture "$MG/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$MG_L"
