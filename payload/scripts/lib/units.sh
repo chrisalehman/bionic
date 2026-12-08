@@ -2163,14 +2163,19 @@ units_born_marks() {
     $2 ~ ("^(" balt ") [^ \t;]") { s = $2; sub(/^[^ ]+ /, "", s); sub(/[ \t;].*$/, "", s); printf "%s\tregression\t%s\n", $1, s }'
 }
 
-# units_fix_cap <plan> -> the plan's `fix-cap:` as a number (lib/run.sh `fix_cap_render`), the rigor level's default
-# when absent, a percent of every Tasks row rounded up; rc 1 when it is no count or lib/run.sh is not loaded.
+# units_fix_cap <plan> -> the fix cap (lib/plan-read.sh `allowance_value`); rc 1 none.
 units_fix_cap() {
-  local plan="${1:-}" n
+  declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
+  allowance_value "${1:-}" fix-cap >/dev/null || return 1
+  printf '%s\n' "$ALLOWANCE_N"
+}
+# units_fix_cap_of <plan> <text> -> <text>'s `fix-cap:` over the plan's rows (lib/run.sh `fix_cap_render`).
+units_fix_cap_of() {
+  local n
   declare -F fix_cap_render >/dev/null 2>&1 && declare -F plan_frontmatter_get >/dev/null 2>&1 || return 1
-  [ -n "$plan" ] && [ -r "$plan" ] || return 1
-  n="$(units_rows "$plan" 2>/dev/null | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')"
-  fix_cap_render "$(plan_frontmatter_get "$plan" fix-cap)" "$(plan_frontmatter_get "$plan" rigor)" "$n"
+  [ -r "${1:-}" ] && [ -r "${2:-}" ] || return 1
+  n="$(units_rows "$1" 2>/dev/null | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')"
+  fix_cap_render "$(plan_frontmatter_get "$2" fix-cap)" "$(plan_frontmatter_get "$2" rigor)" "$n"
 }
 
 
