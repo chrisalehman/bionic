@@ -40,6 +40,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
@@ -401,7 +402,7 @@ s9_transcript() {  # <file> [agent name]...
   } > "$f"
 }
 s9_headline() { headline_of; }
-stop_led() { /usr/bin/grep '^run/v1|ev=stop|' "$1/run.log" 2>/dev/null; }
+stop_led() { /usr/bin/grep '^run/v1|ev=stop|' "$(run_log "${1%/record/*}/plans/epic-99-fixture/${1##*/}.plan.md")" 2>/dev/null; }  # <record dir> -> its run's stop events
 require_helpers s9_fixture s9_transcript s9_headline stop_led
 
 # The width is pinned with a warm, clear ring so `pressure_level 8` answers 8 whatever this machine is doing.
@@ -624,7 +625,7 @@ load_fixture() {  # <active rows> -> project dir; the first <n> of T13 T14 T15 a
   d="$(gap_fixture)"; p="$d/.bionic/docs/plans/epic-99-fixture/wave-37-fixture.plan.md"
   for id in T13 T14 T15; do
     n=$((n + 1)); [ "$n" -le "$1" ] || break
-    bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch "row=$3" "name=wl-$3" brief=b sum=s' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$d/.bionic/docs/record/wave-37-fixture/run.log" "$id"
+    bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch "row=$3" "name=wl-$3" brief=b sum=s' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$(run_log "$p")" "$id"
     roster_row_fixture session="$SID" name="wl-$id" agent_id="a-wl-$id" launched_at="2026-11-01T00:0${n}:00Z" \
       subagent_type=bionic:senior-implementor deliverable="never-$id.md" plan="$p" >> "$d/.bionic/tmp/roster-$SID.state"
   done
@@ -782,11 +783,12 @@ wait_fire() {  # <project> -> the real Stop on an ordinary turn that dispatched 
   s7_fire "$1" "$tx"
 }
 wait15() {  # <events, one a line, or ""> <row>... -> the project
-  local d p ev="$1" e n=0; shift; d="$(wait_fixture "")"; p="$d/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md"
+  local d p l ev="$1" e n=0; shift; d="$(wait_fixture "")"; p="$d/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md"
   sp_at15 "$p" && printf '%s\n' "$@" >> "$p" || return 1
+  l="$(run_log "$p")"
   while IFS= read -r e; do [ -z "$e" ] || printf 'run/v1|ev=%s|at=2026-10-20T00:%02d:00Z\n' "$e" "$((n += 1))"; done <<< "$ev" \
-    >> "$d/.bionic/docs/record/wave-09-wait/run.log"
-  seal_fixture "$p" "$d/.bionic/docs/record/wave-09-wait/run.log"
+    >> "$l"
+  seal_fixture "$p" "$l"
   printf '%s' "$d"
 }
 wait_led() { stop_led "$1/.bionic/docs/record/wave-09-wait"; }
@@ -861,9 +863,9 @@ expect_contains "GONE2b …and says it is unknown" "unknown verb: decline" "$GON
 section "LOG: the wall reads the run's step, approval and order from its facts, as the tick does, so a fact the log alone holds moves the ready-with-room verdict"
 
 log_fixture() {  # <log line>... -> the project
-  local d; d="$(s9_fixture)"
-  mkdir -p "$d/.bionic/docs/record/wave-09-fixture"; printf '%s\n' "$@" > "$d/.bionic/docs/record/wave-09-fixture/run.log"
-  seal_fixture "$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md" "$d/.bionic/docs/record/wave-09-fixture/run.log"
+  local d p l; d="$(s9_fixture)"; p="$d/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"; l="$(run_log "$p")"
+  mkdir -p "${l%/*}"; printf '%s\n' "$@" > "$l"
+  seal_fixture "$p" "$l"
   printf '%s' "$d"
 }
 LOG_FACTS=('run/v1|ev=step|n=4|at=2026-11-01T00:00:01Z' 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:02Z')
@@ -876,8 +878,9 @@ s7_fire "$LOG_D2" "$LOG_TX"
 expect_contains "LOG2 meta: under the order the wall read a live ledger and found no row ready" "|ready=|" \
   "$(stop_led "$LOG_D2/.bionic/docs/record/wave-09-fixture" | tail -1)"
 expect_eq "LOG3 …so the turn ends: the order the log alone holds stands" "" "$(verdict_of)"
-printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-01T00:00:03Z\n' >> "$LOG_D1/.bionic/docs/record/wave-09-fixture/run.log"
-seal_fixture "$LOG_D1/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md" "$LOG_D1/.bionic/docs/record/wave-09-fixture/run.log"
+LOG_P1="$LOG_D1/.bionic/docs/plans/epic-99-fixture/wave-09-fixture.plan.md"; LOG_L1="$(run_log "$LOG_P1")"
+printf 'run/v1|ev=cancel|of=approval|key=step3|at=2026-11-01T00:00:03Z\n' >> "$LOG_L1"
+seal_fixture "$LOG_P1" "$LOG_L1"
 s7_fire "$LOG_D1" "$LOG_TX"
 expect_eq "LOG4 a cancel the log appends after LOG1's approval leaves no row ready: the turn ends unrefused" "|" \
   "$(verdict_of)|$(s9_headline)"
@@ -910,11 +913,11 @@ ONE_W="$(wait15 "" "$WT_D3")"
 one_stop "$ONE_W" u-one-w
 expect_eq "ONE6 the control: a writable log, exit 0 and silent" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 expect_contains "ONE6b …and the turn's end is recorded" "|turn=u-one-w|" "$(one_ev "$ONE_W")"
-ONE_R="$(wait15 "" "$WT_D3")"; chmod a-w "$ONE_R/.bionic/docs/record/wave-09-wait/run.log" "$ONE_R/.bionic/docs/record/wave-09-wait"
+ONE_R="$(wait15 "" "$WT_D3")"; ONE_RL="$(run_log "$ONE_R/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md")"; chmod a-w "$ONE_RL" "${ONE_RL%/*}"
 one_stop "$ONE_R" u-one-r
 expect_eq "ONE7 a log that cannot be written: the same exit 0 and silence" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 expect_eq "ONE7b …and nothing is recorded (ONE6b reads the same line)" "" "$(one_ev "$ONE_R")"
-chmod u+w "$ONE_R/.bionic/docs/record/wave-09-wait" "$ONE_R/.bionic/docs/record/wave-09-wait/run.log"
+chmod u+w "${ONE_RL%/*}" "$ONE_RL"
 ONE_P="$(wait15 "" "$WT_D3")"; rm -rf "$ONE_P/.git"
 ONE_PB="$(cd "$ONE_P" && find . -type f | sort)"
 one_stop "$ONE_P" u-one-p
@@ -923,12 +926,12 @@ expect_eq "ONE8b …and no file is written in it (ONE6b reads the checkout's eve
 
 section "READS: one fold a turn end, at 4 or 40 rows landed"
 rd() {  # <landed> -> `<log sums> <facts_state asks> <reads of the present>`
-  local d n=0 h p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/.bionic/docs/plans/w.plan.md; l=$d/.bionic/docs/record/w/run.log
+  local d n=0 h p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/.bionic/docs/plans/w.plan.md
   mkdir -p "${p%/*}" $d/.bionic/tmp; git -C $d init -qb w; git -C $d commit -qm b --allow-empty; h=$(git -C $d rev-parse w)
   { printf -- '---\nrigor: double\nscale: wave\nbase-sha: %s\nworking-branch: w\n---\ncurrent: 5\napproved-by: f\n## Tasks\n| id | step | kind | task | deps | status |\n' $h
     while [ $((n += 1)) -le $1 ]; do echo "| T$n | 4 | build | r | - | landed |"; done
     echo '| T91 | 6 | review | r · questions: evidence | - | pending |'; echo '| T92 | 7 | doc | r | T91 | pending |'; } > $p
-  sp_at15 $p; echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
+  sp_at15 $p; l=$(run_log $p); echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
   seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c) $(grep -c '^bytes present_at ' $d/c)
 }
 RD_4=$(rd 4)
@@ -941,9 +944,9 @@ section "SESS: a long session list is cheap — the step reading prefixes 1,000 
 # clock, so a loaded machine cannot fail the linear reading and the cubic one is killed whatever the load.
 # fails-when: the order and sessions lines are prefixed by a pattern substitution over the whole list.
 sess_world() {  # <n> -> a git repository holding a run at 15 whose log has <n> distinct bind events; prints its plan's path
-  local d p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/docs/plans/epic-x/sess.plan.md; l=$d/docs/record/sess/run.log
-  mkdir -p "${p%/*}" "${l%/*}"; git -C "$d" init -qb w
-  printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# sess\n' > "$p"
+  local d p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/docs/plans/epic-x/sess.plan.md
+  mkdir -p "${p%/*}"; git -C "$d" init -qb w
+  printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# sess\n' > "$p"; l="$(run_log "$p")"; mkdir -p "${l%/*}"
   { printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n'
     awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=bind|session=long-%05d|by=engage|at=2026-10-02T00:00:00Z\n", i }'; } > "$l"
   seal_fixture "$p" "$l"; printf '%s' "$p"

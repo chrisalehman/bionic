@@ -16,6 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 
 POKER="${HANDOFF_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -141,7 +142,7 @@ hf_world() {
                                print "| T6 | 4 | build | the sixth build | — | 30 | REQ-1 | d.sh | — |"; next }
     { print }
     END { print "\n## Not Doing\n\n- nothing, in this fixture" }' "$HF_P" > "$HF_P.hf" && mv "$HF_P.hf" "$HF_P"
-  HF_REC="$HF_R/.bionic/docs/record/wave-01-fixture/run.log"
+  HF_REC="$(run_log "$HF_P")"
   { for rd in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-09-22T00:0%s:00Z\n' "$rd" "$rd"; done
     printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-09-23T00:00:00Z\n'
     printf 'run/v1|ev=%s|at=2026-10-03T00:0%s:00Z\n' 'dispatch|row=T1|name=implementor' 1 'published|row=T1' 2 \
