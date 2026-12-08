@@ -335,10 +335,8 @@ roster_open_names() {  # <roster> [ack ledger] [session id] -> the open names, o
   return 0
 }
 
-# The patrol's stop orders, read once: per target, its latest `by=patrol` order by `epoch=`, of this session or of
-# none, its target a plainly spelled name or id and not a pid. The awk reads its key at the first `=` and takes a
-# repeated key's last value, as the tick always has. A missing or symlinked file answers nothing.
-roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per target, in first-ordered order
+# Per target, its latest by=patrol order by `epoch=`, under the tick's filter, kept whole.
+roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per target
   local f="${1:-}" sid="${2:-}"
   { [ -n "$f" ] && [ -f "$f" ] && [ ! -L "$f" ]; } || return 0
   ROSTER_PO_F="$f" awk -v sid="$sid" '
@@ -360,16 +358,8 @@ roster_patrol_orders() {  # <orders file> <sid> -> <target>\t<epoch>\t<at> per t
   return 0
 }
 
-# The one owner of who holds a slot: one state per name `roster_open_names` leaves open, the first rule that applies
-# winning, every stamp compared as text on its first 19 characters against L, the name's latest launch (its
-# occupancy stamp, so a restart after an ack voids what came before it):
-#   stopped  a stop whose target is the name or its latest row's agent id, later than L; <at> the stop's ts
-#   gone     <panel> is a reading (not empty) and lists no such name
-#   held     its latest patrol order is at or after L and the latest row's `held=` stamp is at or after that order
-#   ordered  that order, with no hold answering it; <at> the order's at
-#   holds    anything else
-# <stops> is `live_stops` output and <panel> `live_agents` output, both read by the caller from the transcript,
-# which this library never opens. Pass <panel> only from a fresh reading. An unreadable roster answers nothing.
+# One state per open name, the first that applies: stopped, gone (a non-empty <panel> lacks it), held, ordered,
+# holds. L is the latest occupancy stamp, so a restart voids an older order. The caller reads <stops> and <panel>.
 roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> <name>\t<state>\t<at|->
   local f="${1:-}" sid="${3:-}" open ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}"
   open="$(roster_open_names "$f" "${2:-}" "$sid")"
@@ -390,8 +380,7 @@ roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [
         gsub(/\t/, " ", k)
         if (!(k in want)) continue
         cand = _roster_occupied_at(line)
-        # The latest stamp, as `_roster_open_of` reads it, a later row winning a tie so a hold copied onto the same
-        # launch is the row read.
+        # A later row wins a tie, so a hold row is read.
         if ((k in la) && !(_roster_stamp_ok(la[k]) && (!_roster_stamp_ok(cand) || cand "" >= la[k] ""))) continue
         la[k] = cand; id[k] = _roster_kv(line, "agent_id"); hd[k] = _roster_kv(line, "held")
       }
@@ -423,8 +412,7 @@ roster_slot_holders() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [
   return 0
 }
 
-# The names that take a slot: the owner's `holds` and `held` names that `budget_open_writers` counts as writers.
-# Every count of writers in a slot is this list's line count.
+# The writers that take a slot; every count of them is this list's length.
 roster_slot_writers() {  # <roster> <ack ledger> <sid> <orders file> [<stops>] [<panel>] -> one name a line
   local nm st at
   while IFS=$'\t' read -r nm st at; do
