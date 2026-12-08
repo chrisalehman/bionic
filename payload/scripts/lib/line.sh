@@ -2202,15 +2202,13 @@ _line_seen() {  # <rec> <row> <candidate> <suite> <program>
   line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
-# Sets LINE_RED: declared (the row's debt suite), standing (every failing line fails at the accepted head too), row,
-# or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
+# Sets LINE_RED: declared (the row's debt suite), standing (the same red as the accepted head's, `_line_same_red`),
+# row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
 # once per head, suite and cause; an environment one prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
   local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against
   if [ "${s##*/}" = "$7" ]; then LINE_RED=declared; return 0; fi
   LINE_RED=row
-  # A Lands-on command's log has no failing lines to compare.
-  ! bionic_lands_cmd "$s" >/dev/null || return 0
   head="$(line_head "$plan")" || return 0
   IFS=$'\t' read -r hr hl <<EOT
 $(_line_head_verdict "$rec" "$head" "$s")
@@ -2224,7 +2222,7 @@ EOT
     esac
   fi
   [ "$hr" = red ] || return 0
-  if [ "$(_line_new_fails "$6" "$hl")" -eq 0 ]; then
+  if _line_same_red "$6" "$hl"; then
     LINE_RED=standing
     cause="$(_line_cause "$plan" "$rec" "$head" "${8:-}" "$s")"; against="${cause#* }"; cause="${cause%% *}"
     [ -n "$(line_answers "$rec" -v h="$head" -v s="$s" -v c="$cause" '
@@ -2301,14 +2299,14 @@ _line_probe() {  # <plan> <rec> <row> <commit> <suite> <the row's base>
   LINE_PROBE="$5" _line_verdict_put "$1" "$3" "$4" "$5" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
   [ "$LINE_RESULT" != discarded ]
 }
-# Any red counts when the head's run is not red or the suite is a Lands-on command.
-_line_new_red() {  # <rec> <commit> <suite> <head> -> 0 when red with a failing line the head's run lacks
+# Any red counts when the head's run is not red.
+_line_new_red() {  # <rec> <commit> <suite> <head> -> 0 when red and not the same red as the head's run
   local r l hr hl
   IFS=$'\t' read -r r l <<< "$(_line_head_verdict "$1" "$2" "$3")"
   [ "$r" = red ] || return 1
   IFS=$'\t' read -r hr hl <<< "$(_line_head_verdict "$1" "$4" "$3")"
-  [ "$hr" = red ] && ! bionic_lands_cmd "$3" >/dev/null || return 0
-  [ "$(_line_new_fails "$l" "$hl")" -gt 0 ]
+  [ "$hr" = red ] || return 0
+  ! _line_same_red "$l" "$hl"
 }
 # A standing red's cause: `environment <stamp|verdict>:<commit>@<at>`, the newest green of <suite> or whole run at a
 # commit with the head's or the candidate's tree; else `code -`.
@@ -2339,10 +2337,12 @@ _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its
 _line_fails() {  # <log> -> its `FAIL: <label>` lines, indent, carriage return and trailing blanks dropped
   awk '{ sub(/\r$/, ""); sub(/^[ \t]+/, ""); if (index($0, "FAIL: ") != 1) next; sub(/[ \t]+$/, ""); print }' "$1" 2>/dev/null
 }
-# Counted one for one: a label the head fails once and the candidate twice is one more.
-_line_new_fails() {  # <candidate's log> <head's log> -> how many failing lines the head lacks
+# The same red: the candidate fails at least one line, and every one fails in the head's log too, counted one for
+# one (a label the head fails once and the candidate twice is a new failure). A run that failed no line is no
+# evidence its red is the head's, so it never reads the same. The landing and the bisect both judge by this.
+_line_same_red() {  # <candidate's log> <head's log> -> 0 the same red, 1 not; prints nothing
   { _line_fails "$2" | sed 's/^/h /'; _line_fails "$1" | sed 's/^/c /'; } \
-    | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { c[k]++; if (c[k] > h[k]) n++ } END { print n + 0 }'
+    | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { n++; if (++c[k] > h[k]) x++ } END { exit !(n > 0 && x == 0) }'
 }
 
 # The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red.
@@ -2383,16 +2383,24 @@ _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a new `line/<row>-<sui
   printf '%s' "$p"
 }
 
-# `none` when the run ended by a signal, could not start (126, 127, no rc), or its log holds no end line (`<file>:
-# <p>/<t> passed, <f> failed` or `Gating: <p> passed, 0 failed`); else green on rc 0, red on any other. A Lands-on
-# command is judged by its exit alone.
-_line_verdict() {  # <rc> <log> [<lands_on entry>]
+# `none` when the run ended by a signal, could not start (126, 127, no rc), or its log holds no end of <suite>
+# (`_line_ended`); else green on rc 0, red on any other.
+_line_verdict() {  # <rc> <log> <suite file name>
   case "${1:-}" in ''|*[!0-9]*) echo none; return 0 ;; esac
-  if bionic_lands_cmd "${3:-}" >/dev/null; then if [ "$1" = 0 ]; then echo green; else echo red; fi; return 0; fi
   # A failed run whose log holds the shell's refusal of a fork did not run.
-  if [ "$1" -ge 126 ] || ! grep -Eq '^([^ ]+: [0-9]+/[0-9]+ passed, [0-9]+ failed( |$)|Gating: [1-9][0-9]* passed, 0 failed$)' "$2" 2>/dev/null \
-    || { [ "$1" != 0 ] && bionic_fork_refused "$2"; }; then echo none
+  if [ "$1" -ge 126 ] || ! _line_ended "$2" "${3:-}" || { [ "$1" != 0 ] && bionic_fork_refused "$2"; }; then echo none
   elif [ "$1" = 0 ]; then echo green; else echo red; fi
+}
+# A run has ended only on its own suite's end: the line tests/lib/assert.sh prints, `<suite>: <p>/<t> passed, <f>
+# failed`, or, run through tests/run.sh, the runner's row `  <suite>  ✓ PASS|✗ FAIL` and after it its `Gating: <p>
+# passed, <f> failed`. Another suite's end line, which a suite can print, ends nothing. The name is matched as text.
+_line_ended() {  # <log> <suite file name> -> 0 when the log holds that suite's end
+  [ -n "$2" ] || return 1
+  awk -v s="$2" '
+    index($0, s ": ") == 1 && substr($0, length(s) + 3) ~ /^[0-9]+\/[0-9]+ passed, [0-9]+ failed( |$)/ { e = 1; exit }
+    index($0, "  " s " ") == 1 { t = substr($0, length(s) + 3); sub(/^ +/, "", t); if (index(t, "✓ PASS") == 1 || index(t, "✗ FAIL") == 1) d = 1; next }
+    d && /^Gating: [0-9]+ passed, [0-9]+ failed$/ { e = 1; exit }
+    END { exit !e }' "$1" 2>/dev/null
 }
 
 _line_replaced() {  # <rec> <plan> <row> <cbase> -> 0 when the check's entry closed or its commit changed
@@ -2438,7 +2446,7 @@ _line_prove_start() {  # <rec> <row> <candidate> <tree> <suite> -> LINE_LOG, LIN
 }
 # An ended runner: LINE_RESULT green | red | none, or gate when not admitted (LINE_LOG says why); LINE_AT its
 # admission's epoch or `-`. Its result file is removed.
-_line_prove_end() {  # <result file> [<suite>]
+_line_prove_end() {  # <result file> <suite file name>
   local r
   LINE_AT="$(_line_run_at "$1")"
   LINE_PROMISED="$(_line_run_at "$1" promised)"; LINE_ACTUAL="$(_line_run_at "$1" actual)"
