@@ -378,7 +378,7 @@ SEV_REPO="$(cd "${BIONIC_HOOKS_DIR}/.." && pwd -P)"
 SEV_PAGE="payload/context/checks-evidence.md"
 sev_render() {
   local t="$TMPROOT/sev-render-$1" p
-  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin payload/scripts/lib/plan-read.sh; do
+  for p in agents-src agents skills payload/commands payload/context payload/integrity payload/.claude-plugin payload/scripts/lib/plan-read.sh payload/scripts/lib/opinion.sh; do
     mkdir -p "$t/$(dirname "$p")" && cp -R "$SEV_REPO/$p" "$t/$(dirname "$p")/"
   done
   if [ "$1" = cut ]; then
@@ -422,7 +422,7 @@ expect_eq "DEBT-P2 proof_findings exposes the debt line as a row: debt, kind, co
 # Fails when a debt line carries a severity or a reach, or a kind outside the table.
 for c in "dbt-sev@debt: duplicate tree_count S2 lib/b.sh:2@rates its debt line (debt: duplicate tree_count S2 lib/b.sh:2) with 'S2'" \
          "dbt-reach@debt: duplicate tree_count on lib/b.sh:2@rates its debt line (debt: duplicate tree_count on lib/b.sh:2) with 'on'" \
-         "dbt-kind@debt: smell tree_count lib/b.sh:2@has a debt line (debt: smell tree_count lib/b.sh:2) whose kind 'smell' is not one of duplicate, unpinned-pair or one-case-abstraction" \
+         "dbt-kind@debt: smell tree_count lib/b.sh:2@has a debt line (debt: smell tree_count lib/b.sh:2) whose kind 'smell' is not one of duplicate, unpinned-pair, one-case-abstraction or workaround" \
          "dbt-site@debt: duplicate tree_count lib/b.sh@has a debt line (debt: duplicate tree_count lib/b.sh) naming 'lib/b.sh' where a site takes <path>:<line>" \
          "dbt-bare@debt: duplicate tree_count@has a debt line (debt: duplicate tree_count) with no site"; do
   f="${c%%@*}"; rest="${c#*@}"; line="${rest%%@*}"; want="${rest#*@}"
