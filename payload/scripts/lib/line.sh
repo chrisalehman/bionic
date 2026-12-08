@@ -2202,8 +2202,7 @@ _line_seen() {  # <rec> <row> <candidate> <suite> <program>
   line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
-# Sets LINE_RED: declared (the row's debt suite), standing (the same red as the accepted head's, `_line_same_red`),
-# row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
+# Sets LINE_RED: declared (the row's debt suite), standing (`_line_same_red`), row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
 # once per head, suite and cause; an environment one prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
   local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against
@@ -2337,10 +2336,8 @@ _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its
 _line_fails() {  # <log> -> its `FAIL: <label>` lines, indent, carriage return and trailing blanks dropped
   awk '{ sub(/\r$/, ""); sub(/^[ \t]+/, ""); if (index($0, "FAIL: ") != 1) next; sub(/[ \t]+$/, ""); print }' "$1" 2>/dev/null
 }
-# The same red: the candidate fails at least one line, and every one fails in the head's log too, counted one for
-# one (a label the head fails once and the candidate twice is a new failure). A run that failed no line is no
-# evidence its red is the head's, so it never reads the same. The landing and the bisect both judge by this.
-_line_same_red() {  # <candidate's log> <head's log> -> 0 the same red, 1 not; prints nothing
+# A run that failed no line is no evidence its red is the head's.
+_line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing line, one for one, fails at the head
   { _line_fails "$2" | sed 's/^/h /'; _line_fails "$1" | sed 's/^/c /'; } \
     | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { n++; if (++c[k] > h[k]) x++ } END { exit !(n > 0 && x == 0) }'
 }
@@ -2383,17 +2380,14 @@ _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a new `line/<row>-<sui
   printf '%s' "$p"
 }
 
-# `none` when the run ended by a signal, could not start (126, 127, no rc), or its log holds no end of <suite>
-# (`_line_ended`); else green on rc 0, red on any other.
+# `none` when killed, unstarted (126, 127, no rc) or not ended; else green on rc 0, red on any other.
 _line_verdict() {  # <rc> <log> <suite file name>
   case "${1:-}" in ''|*[!0-9]*) echo none; return 0 ;; esac
   # A failed run whose log holds the shell's refusal of a fork did not run.
   if [ "$1" -ge 126 ] || ! _line_ended "$2" "${3:-}" || { [ "$1" != 0 ] && bionic_fork_refused "$2"; }; then echo none
   elif [ "$1" = 0 ]; then echo green; else echo red; fi
 }
-# A run has ended only on its own suite's end: the line tests/lib/assert.sh prints, `<suite>: <p>/<t> passed, <f>
-# failed`, or, run through tests/run.sh, the runner's row `  <suite>  ✓ PASS|✗ FAIL` and after it its `Gating: <p>
-# passed, <f> failed`. Another suite's end line, which a suite can print, ends nothing. The name is matched as text.
+# Only the suite's own end ends it: its assert.sh tally, or tests/run.sh's row for it, then `Gating:`.
 _line_ended() {  # <log> <suite file name> -> 0 when the log holds that suite's end
   [ -n "$2" ] || return 1
   awk -v s="$2" '
