@@ -127,17 +127,17 @@ carry_owed_key() {
 }
 
 # release_deferrals <plan> <changelog file> -> a line `release-check — deferral <id>: stated|unstated|unread`
-# for each open deferral, in the order the run deferred them; unread when its sentence could not be loaded.
-# Refuses nothing: the caller's exit is not read from it.
+# for each standing deferral (`proof_findings_standing`), its sentence and the changelog both folded by
+# `deferral_fold`; unread when its sentence could not be loaded. Refuses nothing: the caller's exit is not read from it.
 release_deferrals() {
   local plan="$1" cl="$2" DS_CL="" _id _s _r _p _t DS_ST DS_ANS DS_RC
   [ -f "$cl" ] && DS_CL="$(deferral_fold "$(cat "$cl")")"
-  proof_findings_owed "$plan" 2>/dev/null | while read -r _id _s _r _p _t; do
+  proof_findings_standing "$plan" 2>/dev/null | while read -r _id _s _r _p _t; do
     [ "$_p" = defer ] || continue
     DS_ST="$(proof_finding_stated "$plan" "$_id")"; DS_RC=$?
     if [ "$DS_RC" -eq 2 ]; then say "release-check — deferral $(clean "$_id"): unread"; continue; fi
     [ "$DS_RC" -eq 0 ] || continue
-    DS_ANS=unstated
+    DS_ANS=unstated; DS_ST="$(deferral_fold "$DS_ST")"
     [ -n "$DS_ST" ] && case "$DS_CL" in *"$DS_ST"*) DS_ANS=stated ;; esac
     say "release-check — deferral $(clean "$_id"): $DS_ANS"
   done
@@ -1093,7 +1093,7 @@ PF_PAIRS_LIST
     [ -z "$PF_PLANL" ] || printf '%s\n' "$PF_PLANL" | while IFS= read -r _pf_l; do say "proof-add — $_pf_l (in the run's log)"; done
     # A deferral with no sentence is named here with the command that states it, read at the effective priority and
     # the newest sentence. Nothing waits on it.
-    [ -z "$PF_PLANL" ] || proof_findings_owed "$PV_PLAN" 2>/dev/null | while read -r _pf_fid _ _ _pf_p _; do
+    [ -z "$PF_PLANL" ] || proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _ _ _pf_p _; do
       [ "$_pf_p" = defer ] && [ "${_pf_fid%#*}" = "$PF_REL" ] || continue
       _pf_st="$(proof_finding_stated "$PV_PLAN" "$_pf_fid" 2>/dev/null)"
       [ -z "$_pf_st" ] || [ "$_pf_st" = - ] || continue
@@ -1554,8 +1554,10 @@ DSP_READINGS
       exit 1
     fi
     say "release-check — kind=check head=$RC_AT base=$RC_BASE ($RC_FROM) evidence=$RC_REL: written to the run's log.$RC_SAID"
-    # Each finding the plan defers or owes a check for, with the table's priority (`proof_findings_owed`).
-    proof_findings_owed "$PV_PLAN" 2>/dev/null | while IFS= read -r _rc_f; do say "release-check — finding $(clean "$_rc_f")"; done
+    # Each standing finding not fixed, with its priority (`proof_findings_standing`).
+    proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS= read -r _rc_f; do
+      case "$_rc_f" in *' fixed "'*) ;; *) say "release-check — finding $(clean "$_rc_f")" ;; esac
+    done
     # Each deferral, stated or not in the head's CHANGELOG.md; it refuses nothing.
     release_deferrals "$PV_PLAN" "$RC_CO/CHANGELOG.md"
     # The run's numbers: the report's line and each landed row, printed only.

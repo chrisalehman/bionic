@@ -831,8 +831,16 @@ awk -v v="$PA_V" 'NR == 1 { print; print "release: " v; next }
                print "| T4 | 8 | integrate | the pull request. The run reaches main. | — | 10 | REQ-1 | — | — |" }' \
   "$PPA" > "$PPA.n" && mv "$PPA.n" "$PPA"
 PA_H="$(pa_tip wave/01-fixture)"
-defer_finding() { printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$1"; }
-defer_finding "$PA_S1" >> "$PA_LOG"
+# defer_finding <root> <head> <sentence> -> the run's one adversarial pass, its record holding one S3 on finding,
+# registered as proof-add registers it, then the person's move of that finding to defer with its sentence: on stdout,
+# the record written under <root>'s docs.
+defer_finding() {
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 the one title\nsentence: 1 the one limit\n' \
+    "${2:0:10}" "${2:0:10}" > "$1/.bionic/docs/record/wave-01-fixture/critic.md"
+  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/wave-01-fixture/critic.md|question=adversarial|reader=critic|result=flag|scope=whole|at=2026-10-25T08:30:00Z\n' "$2"
+  printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$3"
+}
+defer_finding "$RPA" "$PA_H" "$PA_S1" >> "$PA_LOG"
 sp_fact "$PPA" "$(pa_lib proof_waiver_line adversarial "$PA_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
 git -C "$RPA" worktree add -q -b wt/01-T3 "$TMPROOT/parts-T3" wave/01-fixture >/dev/null 2>&1
 PA_WT="$(cd "$TMPROOT/parts-T3" && pwd -P)"
@@ -961,7 +969,7 @@ LF_WT="$(cd "$TMPROOT/limits-T3" && pwd -P)"; LF_OT="$(cd "$TMPROOT/limits-other
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' "$LF_V" > "$LF_WT/CHANGELOG.md"
 ( cd "$LF_WT" && git add CHANGELOG.md && git commit -qm "the entry" ) >/dev/null 2>&1
 LF_R="$(lf_tip wt/01-T3)"
-defer_finding "$LF_S1" >> "$LF_LOG"
+defer_finding "$RLF" "$LF_H" "$LF_S1" >> "$LF_LOG"
 printf 'run/v1|ev=dispatch|row=T3|name=implementor|at=2026-10-25T09:10:00Z\nrun/v1|ev=tree|row=T3|path=%s|branch=wt/01-T3|base=%s|at=2026-10-25T09:11:00Z\n' "$LF_WT" "$LF_H" >> "$LF_LOG"
 seal_fixture "$PLF" "$LF_LOG"
 sp_fact "$PLF" "$(pa_lib proof_waiver_line adversarial "$LF_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
