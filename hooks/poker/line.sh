@@ -878,9 +878,8 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# known-limits-part <row> renders `### Known limits` from the standing findings that read `defer`
-# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`), in the order their
-# readings were registered. A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
+# known-limits-part <row> renders `### Known limits` from the standing findings at `defer`
+# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
 # Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,

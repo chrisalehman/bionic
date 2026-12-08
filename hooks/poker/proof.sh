@@ -1329,15 +1329,14 @@ FM_FINDING
     exit 0
   }
 
-  # finding_disposition: one line per standing finding (`proof_findings_standing`: each finding of the newest pass of
-  # its question and scope), in the owner's order:
+  # finding_disposition: one line per standing finding (`proof_findings_standing`), in its order:
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
-  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. Every registered reading's
-  # debt: lines go through `debt add`, run as a child, a superseded pass's too. The plan is not written. Facts that
+  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. Every reading's
+  # debt: lines go through `debt add`, run as a child. The plan is not written. Facts that
   # cannot be read are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_findings_standing \
@@ -1373,7 +1372,6 @@ FM_FINDING
         [ -n "$DSP_N" ] || continue
         [ "$DSP_N" != debt ] || { DSP_DEBT=1; continue; }
         DSP_FID="$DSP_EV#$DSP_N"
-        # The owner's state of the finding; a finding of a pass a newer one supersedes is not listed.
         case $'\n'"$DSP_STAND" in
           *$'\n'"$DSP_FID "*) DSP_RX=$'\n'"$DSP_STAND"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID "}"; read -r _ _ DSP_P _ <<< "${DSP_RX%%$'\n'*}" ;;
           *) continue ;;
