@@ -34,6 +34,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYST
 . "$(dirname "$0")/lib/world.sh"
 . "$(dirname "$0")/lib/carry.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/roster.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 
@@ -108,8 +109,9 @@ in_walls() {  # <root> <agent_id> <command>
   IN_OUT="$( printf '%s' "$p" | env CLAUDE_PROJECT_DIR="" bash "$WALLS" 2>&1 )"; IN_RC=$?
 }
 
+in_log() { run_log "$1/.bionic/docs/plans/epic-x/wave-x.plan.md"; }   # <root> -> the world's run log
 in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
-  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$1/.bionic/docs/record/wave-x/run.log")" 1200 bash "$SPAWN" ready )"; IN_RC=$?
+  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$(in_log "$1")")" 1200 bash "$SPAWN" ready )"; IN_RC=$?
 }
 
 W="$(in_world)"
@@ -173,7 +175,7 @@ expect_eq "(s3) the writer acknowledges from its own tree (exit 0)" "0" "$S_ACK_
 S_LINE2="$(in_state "$W" wx-T2 "$S_ID")"
 expect_regex "(s3) …rulings reads shown=<epoch>" "shown=[0-9]+" "$S_LINE2"
 expect_absent "(s3) …and no longer unread" "unread" "$S_LINE2"
-REC="$W/.bionic/docs/record/wave-x/run.log"
+REC="$(in_log "$W")"
 expect_eq "(s4) the ruling, its push and its showing are events of the run, named by row" "3" \
   "$(/usr/bin/grep -c "^run/v1|ev=ruling|id=${S_ID}|row=T2|writer=wx-T2|" "$REC")"
 expect_false "(s4) …and no roster carries it" /usr/bin/grep -q "id=${S_ID}|" "$ROSTER"
@@ -383,7 +385,7 @@ expect_contains "(so1) …no writer's, holding its parts" "|writer=-|d=D1|cause=
 expect_nonempty "(so5) the writers' rulings are read" "$SO_F"
 expect_eq "(so5) …the own one none of them" "$SO_F" "$( cd "$W" && ruling_fold "$ROSTER" )"
 
-TW="$(world_repo)"; TP="$TW/.bionic/docs/plans/epic-x/wave-x.plan.md"; TREC="$TW/.bionic/docs/record/wave-x/run.log"
+TW="$(world_repo)"; TP="$TW/.bionic/docs/plans/epic-x/wave-x.plan.md"; TREC="$(run_log "$TP")"
 awk '{ print } /^working-branch: / { print "fix-cap: 3" } /^\| T2 \|/ { print "| T9 | 4 | build | Fix it. The defect is gone. · born: own | — | 10 | REQ-1 | T1.txt | — |" }' \
   "$TP" > "$TP.n" && mv "$TP.n" "$TP" && printf '\n## T9 — Fix it\n\ncause: -\n' >> "$TP"
 ta_try() {  # <cause> -> task-add T9 --born own; TA_ADDS the events it wrote but unborn

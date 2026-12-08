@@ -112,7 +112,7 @@ $(door_copy "$DW" "$WORLD_ROOT/$1")
 EOF2
   awk '{ sub(/^\| T2 \| 4 \| doc \|/, "| T2 | 7 | doc |"); print }
     /^\| T2 \| 7 \| doc \|/ { print "| T3 | 4 | build | a fix after the release | — | 10 | REQ-1 | fix.sh | — |" }' "$DR/$DOOR_PLAN_REL" > "$DR/$DOOR_PLAN_REL.new" \
-    && mv "$DR/$DOOR_PLAN_REL.new" "$DR/$DOOR_PLAN_REL" && RUN_LOG="$DR/.bionic/docs/record/wave-x/run.log" bash -c '. "$1/log.sh" && log_append dispatch row=T3 name=dw-T3' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" && seal_fixture "$DR/$DOOR_PLAN_REL"
+    && mv "$DR/$DOOR_PLAN_REL.new" "$DR/$DOOR_PLAN_REL" && RUN_LOG="$(run_log "$DR/$DOOR_PLAN_REL")" bash -c '. "$1/log.sh" && log_append dispatch row=T3 name=dw-T3' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" && seal_fixture "$DR/$DOOR_PLAN_REL"
   DR_T1_RC=-; DR_T2_RC=-; DR_H2="$DR_H0"
   [ "${RR_RELEASE:-0}" = 1 ] || return 0
   dl_lib_row "$DR"; DR_T1_RC="$DOOR_RC"
