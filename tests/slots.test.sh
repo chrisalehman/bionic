@@ -976,7 +976,7 @@ expect_eq "o-m.2 under the mutant the early hold reads held, so o3b fails" \
 section "REFUSAL-NAMES — the dispatch wall counts writers through the owner and names each holder"
 
 # The real wall over tests/dispatch-preflight.prelude.sh, in a child bash that prints `key=value` lines. A person's cap of
-# one; W-A holds row T1, W-B was ordered stood down by the patrol after its launch, W-C was ordered and then held; the
+# one; W-A holds its row, W-B was ordered stood down by the patrol after its launch, W-C was ordered and then held; the
 # ListAgents answer reads W-A and W-C idle. The mutant wall counts roster_open_names in the owner's place.
 newrow refusal
 cat > "$ROW/rn.sh" <<'RN_EOF'
