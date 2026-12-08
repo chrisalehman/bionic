@@ -564,9 +564,10 @@ section "§ LOST — the turn end rewrites a watch record over a dead process"
 # fails-when: one run of hooks/stop.sh over `state=watching` and a dead pid leaves the record watching, or drops the
 # dead pid and the reason from it.
 . "$(dirname "$0")/lib/bound-marker.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 LD="$(mktemp -d -p "$TMP")"; LSID="dddddddd-1919-2222-3333-444455556666"; LP="$LD/.bionic/docs/plans/w.plan.md"
-mkdir -p "$LD/.bionic/tmp" "${LP%/*}" "$LD/.bionic/docs/record/w"
-printf -- '---\ncanonical_sdlc_version: 15\n---\n' > "$LP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$LD/.bionic/docs/record/w/run.log"
+mkdir -p "$LD/.bionic/tmp" "${LP%/*}"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n' > "$LP"; LL="$(run_log "$LP")"; mkdir -p "${LL%/*}"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$LL"
 bound_marker "$LD" "$LSID" "$LP"
 ( exit 0 ) & LDEAD=$!; wait "$LDEAD" 2>/dev/null
 printf 'state=watching\npid=%s\nstart=x\nat=2026-10-04T00:00:00Z\n' "$LDEAD" > "$LD/.bionic/tmp/watch-$LSID.state"
