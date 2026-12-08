@@ -144,6 +144,11 @@ Suites: tests/widget.test.sh' \
      + (if $tr == "-" then {} else {transcript_path:$tr} end)'
 }
 
+fd_msg_payload() {  # <cwd> -> the orchestrator's SendMessage of a free body to writer mwriter
+  jq -nc --arg s "$SID_A" --arg c "$1" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"SendMessage",
+    tool_input:{to:"mwriter", summary:"merge", message:"T4 landed under your files; merge the wave head before ready"},
+    tool_use_id:"toolu_01FIXTUREMESSAGE"}'
+}
 
 IFS='|' read -r A_REPO A_TR A_SUB <<< "$(make_world active yes)"
 plant_agent "$A_SUB" "aworker-1111111111111111" "worker"
@@ -313,6 +318,36 @@ A2PLAN
 A2_SCRATCH="$A2_ROOT/scratch/deep"
 mkdir -p "$A2_SCRATCH"
 
+# The message surface: the orchestrator's free message to an open writer of the bound, approved run is refused, and
+# every input the arm cannot judge passes. Each world holds the same writer and is sent the same free body; only the
+# condition differs.
+fd_msg_world() {  # <name> [roster] -> repo bound to its approved plan, its roster holding writer `mwriter` of row T5
+  local repo f
+  repo="$(make_world "$1" yes)"; repo="${repo%%|*}"; f="$repo/.bionic/tmp/roster-$SID_A.state"
+  [ "${2:-roster}" = roster ] || { printf '%s' "$repo"; return 0; }
+  roster_header > "$f"
+  roster_row_fixture session="$SID_A" name=mwriter agent_id=amwriter-4444444444444444 subagent_type=bionic:implementor \
+    row=T5 plan="$repo/.bionic/docs/plans/epic-99/wave-01.plan.md" >> "$f"
+  printf '%s' "$repo"
+}
+M_REPO="$(fd_msg_world message)"
+MU_REPO="$(fd_msg_world message-unbound)"; unbound_marker "$MU_REPO" "$SID_A" empty
+MN_REPO="$(fd_msg_world message-noroster none)"
+ML_REPO="$(fd_msg_world message-linked)"
+mv "$ML_REPO/.bionic/tmp/roster-$SID_A.state" "$SANDBOX/linked-roster.state"
+ln -s "$SANDBOX/linked-roster.state" "$ML_REPO/.bionic/tmp/roster-$SID_A.state"
+# A wall whose library has no fill.sh cannot read the run's approval: the same hook and library, that one file gone.
+M_NOFILL="$SANDBOX/nofill"; M_GD="$(dirname "$START_GATE")"; mkdir -p "$M_NOFILL/scripts"
+cp -R "$M_GD" "$M_NOFILL/hooks"; cp -R "$M_GD/../payload/scripts/lib" "$M_NOFILL/scripts/lib"
+rm -f "$M_NOFILL/scripts/lib/fill.sh"
+# The host ends a hook at its limit and runs the call. The arm's slot read (the one awk handed ROSTER_SH_OPEN) takes
+# two seconds, past a deadline lowered to one, and its landed read (the awk reading `landed`) four, past the cut-off at
+# four: a deadline armed over the arm answers between the two, and the arm as built is still judging when cut off.
+mkdir -p "$SANDBOX/slowawk"
+printf '#!/bin/bash\n[ -z "${ROSTER_SH_OPEN:-}" ] || sleep 2\ncase "$*" in *\x27line_kv("landed")\x27*) sleep 4 ;; esac\nexec %s "$@"\n' \
+  "$(command -v awk)" > "$SANDBOX/slowawk/awk"
+chmod +x "$SANDBOX/slowawk/awk"
+
 
 DRV_ST=0; DRV_OUT=""; DRV_ERR=""
 drive() {  # <condition>
@@ -354,6 +389,14 @@ drive() {  # <condition>
     stop:progress-stale)    p=$(payload TaskStop "$SID_A" "$G_TR" "$G_REPO" worker) ;;
     stop:observed)          p=$(payload TaskStop "$SID_A" "$O_TR" "$O_REPO" worker) ;;
     stop:unrostered-full-id) p=$(payload TaskStop "$SID_A" "$X_TR_B" "$X_REPO" "$X_FULL_ID") ;;
+    message:free-to-writer) p=$(fd_msg_payload "$M_REPO") ;;
+    message:no-run-bound)   p=$(fd_msg_payload "$MU_REPO") ;;
+    message:no-roster)      p=$(fd_msg_payload "$MN_REPO") ;;
+    message:linked-roster)  p=$(fd_msg_payload "$ML_REPO") ;;
+    message:no-addressee)   p=$(fd_msg_payload "$M_REPO" | jq -c 'del(.tool_input.to)') ;;
+    message:body-not-string) p=$(fd_msg_payload "$M_REPO" | jq -c '.tool_input.message = {type:"shutdown_request"}') ;;
+    message:approval-unread) p=$(fd_msg_payload "$M_REPO") ;;
+    message:host-cut-off)   p=$(fd_msg_payload "$M_REPO") ;;
     *) echo "unknown condition $1" >&2; return 9 ;;
   esac
   # The environment agrees with the payload: both gates take the session key from lib/session.sh, env primary, so a
@@ -366,6 +409,18 @@ drive() {  # <condition>
     stop:no-session-key) _sid="$SID_A" ;;
   esac
   case "$1" in
+    message:approval-unread)
+      DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$M_NOFILL/hooks/dispatch-preflight.sh" 2>"$SANDBOX/.err") ;;
+    message:host-cut-off)
+      # The cut-off at four seconds stands for the host's limit; a hook it ends leaves the call to the host, which runs
+      # it, so an end by the cut-off reads as 0 and any answer the hook gave first is read as given.
+      printf '%s' "$p" > "$SANDBOX/.in"
+      env CLAUDE_CODE_SESSION_ID="$_sid" BIONIC_DEADLINE_S=1 PATH="$SANDBOX/slowawk:$PATH" bash "$START_GATE" \
+        < "$SANDBOX/.in" > "$SANDBOX/.out" 2>"$SANDBOX/.err" & local gp=$!
+      sleep 4; DRV_ST=0
+      if kill -0 "$gp" 2>/dev/null; then kill -KILL "$gp" 2>/dev/null; wait "$gp" 2>/dev/null; else wait "$gp"; DRV_ST=$?; fi
+      DRV_OUT=$(cat "$SANDBOX/.out"); DRV_ERR=$(cat "$SANDBOX/.err"); return 0 ;;
+    message:*) DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$START_GATE" 2>"$SANDBOX/.err") ;;
     start:*) DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$START_GATE" 2>"$SANDBOX/.err") ;;
     stop:*)  DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$STOP_GATE"  2>"$SANDBOX/.err") ;;
   esac
@@ -393,6 +448,14 @@ start|attested|0|silent|Start gate — the positive pair: pass in silence
 start|attested-unbound|deny|loud|Start gate — engaged but UNBOUND session: the newest-plan fallback is announced and never acted on (wave-23-fixit-1810 D1), so the writer is REFUSED with the bind instruction
 start|probe-refuses|2|loud|Start gate — one of two surviving refusals under R5: the auto-probe itself genuinely fails (unwritable state dir), so the dispatch is REFUSED quoting the reason the probe gives
 start|watch-stopped|deny|loud|Start gate — the watch wall: environment sound, brief well-formed, but the session watcher died, so nothing would notice the dispatched agent dying — REFUSED
+message|free-to-writer|2|loud|Message arm — the positive pair: a free message from the orchestrator to an open writer of the bound, approved run is REFUSED, naming rule
+message|no-run-bound|0|silent|Message arm — the same message from a session bound to no run: OPEN, silent
+message|no-roster|0|silent|Message arm — no roster to say the name is a writer: OPEN, silent
+message|linked-roster|0|silent|Message arm — a roster reached through a link is no roster: OPEN, silent
+message|no-addressee|0|silent|Message arm — a message naming no one: OPEN, silent
+message|body-not-string|0|silent|Message arm — a structured body, no line to judge: OPEN, silent
+message|approval-unread|0|silent|Message arm — a library that cannot read the approval of the run: OPEN, silent
+message|host-cut-off|0|silent|Message arm — the host ends the hook at its limit mid-judgment and runs the call; no deadline answers first: OPEN, silent
 stop|irrelevant-tool|0|silent|Stop gate — before the active-wave verdict: OPEN, silent
 stop|empty-cwd|0|silent|Stop gate — before the active-wave verdict: OPEN, silent
 stop|non-git-cwd|0|silent|Stop gate — before the active-wave verdict: OPEN, silent
