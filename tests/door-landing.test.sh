@@ -122,7 +122,7 @@ DL_DRIVER="$WORLD_ROOT/door-driver.sh"
 cat > "$DL_DRIVER" <<'DRIVER'
 #!/bin/bash
 # <lib dir> <tree> <why>: `land <tree> --by-hand` as spawn-worktree.sh's land calls it; <lib dir> ready: `ready` from
-# the current tree, whose drainer is this driver again, <lib dir> drain <plan>. DOOR_MUTANT, when set, is a sed over
+# the current tree, whose check is this driver again, <lib dir> check <plan> <row>. DOOR_MUTANT, when set, is a sed over
 # DOOR_MUTANT_FN (by default _wt_release_check) in each; a sed that changes nothing exits 98, so a mutant row never
 # stands on the real function.
 . "$1/worktree.sh" && . "$1/session.sh" && . "$1/line.sh" || exit 99
@@ -132,9 +132,9 @@ if [ -n "${DOOR_MUTANT:-}" ]; then
   [ "$m" != "$(declare -f "$fn")" ] || exit 98
   eval "$m"
 fi
-me="bash $(printf '%q' "$0") $(printf '%q' "$1") drain"
+me="bash $(printf '%q' "$0") $(printf '%q' "$1") check"
 case "$2" in
-  drain) line_drain "$3" "$me $(printf '%q' "$3")" ;;
+  check) line_check "$3" "$4" "$me $(printf '%q' "$3") $(printf '%q' "$4")" ;;
   ready) t="$(git rev-parse --show-toplevel)" && line_ready "$t" "$(worktree_root "$t")" "$(session_id)" "" "$me" ;;
   *) line_land_by_hand "$2" "$(worktree_root "$2")" "$(session_id)" "$3" ;;
 esac
@@ -515,13 +515,17 @@ EOF
 _door_inside "$DR" && (cd "$BIONIC_SCRIPTS_DIR" && tar -cf - agents-src agents skills/canonical-sdlc payload/commands \
   payload/context payload/integrity) | tar -xf - -C "$DR" && dl_commit "$DR" "the renderer and its pages"
 DR_H1="$(dl_head "$DR")"
-dl_check "$DR" "$DR_H0" "$DR_H1"
-expect_contains "(rn0) CONTROL the pages as rendered pass" "render: every generated page at $DR_H1 matches" "$DOOR_OUT"
 _door_inside "$DR" && printf 'a line by hand\n' >> "$DR/agents/researcher.md" && dl_commit "$DR" "a page edited by hand"
 DR_H2="$(dl_head "$DR")"
-dl_check "$DR" "$DR_H0" "$DR_H2"
-expect_eq "(rn1) one edited by hand is refused, named" "1 1" \
-  "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
+for DR_L in C en_US.UTF-8; do
+  [ "$DR_L" = C ] || [ -n "$(locale -a 2>/dev/null | /usr/bin/grep -iE '^en_US\.utf-?8$')" ] \
+    || { echo "SKIPPED: (rn0, rn1) under $DR_L — the machine has no such locale, so that arm proved nothing"; continue; }
+  LC_ALL="$DR_L" dl_check "$DR" "$DR_H0" "$DR_H1"
+  expect_contains "(rn0) CONTROL the pages as rendered pass, the check run under $DR_L" "render: every generated page at $DR_H1 matches" "$DOOR_OUT"
+  LC_ALL="$DR_L" dl_check "$DR" "$DR_H0" "$DR_H2"
+  expect_eq "(rn1) one edited by hand is refused, named, the check run under $DR_L" "1 1" \
+    "$DOOR_RC $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cxF "release-check: a generated page differs from its render at $DR_H2: agents/researcher.md")"
+done
 
 section "§KINDS: a function the tests define that no line calls is refused by name, with one call it passes; the count reads three kinds, each held at the release's count plus the approved plan's net"
 
@@ -561,29 +565,30 @@ expect_contains "(k5b) …and the workshop at 300" "tools-size: 300/300 · room 
 read -r DS DS_H0 <<EOF
 $(door_copy "$DW" "$WORLD_ROOT/starts-raise")
 EOF
-SRF="$BIONIC_SCRIPTS_DIR/tests/lib/starts.ceiling"; SR7="starts: 7 commands, 7 raised, each stated"
+SRT="tick=484"
 sr_run() { dl_check "$DS" "$DS_H0" "$(dl_head "$DS")" "${1:-door-release}"; }
-sr_put() { cat > "$DS/tests/lib/starts.ceiling" && dl_commit "$DS" sr; }
-sr_put < "$SRF"; sr_run
-expect_eq "(sr1) a first file the plan does not state is refused" "1" "$DOOR_RC"
-expect_contains "(sr1b) …naming it" "tick 483, the release at door-release holds none, and the approved plan states no starts-raise: tick 483" "$DOOR_OUT"
+sr_put() { local f="$DS/payload/scripts/lib/ceilings.sh"; sed -i.bak "s/^SC_CEILING=.*/SC_CEILING=\"$1\"/" "$f" && rm "$f.bak" && dl_commit "$DS" sr; }
+sr_put "$SRT"; sr_run
+expect_contains "(sr1) a count above the release's, not stated in the plan, is refused naming it" "tick 484, the release at door-release holds none" "$DOOR_OUT"
 dl_keep() { door_run "$1" bash -c '. "$1/loader.sh" && bionic_need owed.sh owed_approved_keep && owed_approved_keep "$2"' _ "$DL_LIBDIR" "$1/$DOOR_PLAN_REL"; }
-dl_keep "$DS"; awk '!/^#/ { print "starts-raise:", $1, $2 }' "$SRF" >> "$DS/$DOOR_PLAN_REL"
+dl_keep "$DS"; echo "starts-raise: tick 484" >> "$DS/$DOOR_PLAN_REL"
 sr_run
-expect_contains "(sr2) a statement added after the approval was kept is refused" "states no starts-raise: tick 483" "$DOOR_OUT"
+expect_contains "(sr2) a statement added after the approval was kept does not count" "states no starts-raise: tick 484" "$DOOR_OUT"
 dl_keep "$DS"
 sr_run; SRH="$(dl_head "$DS")"
-expect_contains "(sr3) CONTROL a first file the plan states holds" "$SR7" "$DOOR_OUT"
-printf '%s\n' 'tick 400' 'card 622' 'resume 661' | sr_put; SRL="$(dl_head "$DS")"
-printf '%s\n' 'tick 483' 'card 623' 'resume 600' | sr_put; sr_run "$SRL"
-expect_eq "(sr4) a rise the plan does not state is refused; a stated rise and a fall hold" "1|1" "$DOOR_RC|$(grep -c 'starts.ceiling states' <<< "$DOOR_OUT")"
+expect_contains "(sr3) CONTROL a stated rise holds" "starts: 1 commands, 1 raised, each stated" "$DOOR_OUT"
+sr_put "tick=400 card=622 resume=661"; SRL="$(dl_head "$DS")"
+sr_put "tick=484 card=623 resume=600"; sr_run "$SRL"
+expect_eq "(sr4) an unstated rise is refused; a stated rise and a fall hold" "1|1" "$DOOR_RC|$(grep -c 'ceilings.sh states' <<< "$DOOR_OUT")"
 expect_contains "(sr4b) …naming it" "card 623, the release at ${SRL:0:12} holds 622" "$DOOR_OUT"
 printf 'run/v1|ev=step|n=9|at=2026-10-04T00:09:00Z\n' >> "$DS/.bionic/docs/record/wave-x/run.log" && seal_fixture "$DS/$DOOR_PLAN_REL"
-awk '!/^#/ { print $1, $2, $2 + 1, "v2.7.0" }' "$SRF" | sr_put && git -C "$DS" tag v2.7.0; sr_run
-expect_eq "(sr5) the run closed, a tag of the release-to-be holds nothing" "1" "$DOOR_RC"
-expect_contains "(sr5b) …naming it" "states no starts-raise: tick 483" "$DOOR_OUT"
-sr_put < "$SRF"; sr_run "$SRH"
-expect_contains "(sr6) …and the lines the release holds need no run" "starts: 7 commands, 0 raised, each stated" "$DOOR_OUT"
+sr_put "$SRT resume=700" && git -C "$DS" tag v2.7.0; sr_run
+expect_contains "(sr5) the run closed, a tag of the release-to-be holds nothing" "states no starts-raise: tick 484" "$DOOR_OUT"
+sr_put "$SRT"; sr_run "$SRH"
+expect_contains "(sr6) …and a count the release holds needs none" "starts: 1 commands, 0 raised, each stated" "$DOOR_OUT"
+dl_check "$DS" "$DS_H0" "$(dl_head "$DS")"
+expect_eq "(sr7) with no release named the starts and the sizes pass not held, in the same words" "0|2" \
+  "$DOOR_RC|$(grep -cE '^(starts|size): .* — no release named, so the (starts|sizes) are not held$' <<< "$DOOR_OUT")"
 
 section "§IDENTITY: an identity in the project's own config is refused"
 read -r DI DI_H0 <<EOF
@@ -635,7 +640,7 @@ dl_early_world() {  # <check's exit> -> DE, its release base DE_J, T1 launched o
   ll_launch "$DE" T1 a.test.sh
 }
 dl_early() {  # <root> [<env>…] -> DE_OUT, DE_RC: T1's ready through the driver and the line's carry of it
-  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line/drain.log" 1200 env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
+  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line" 1200 env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
 }
 dl_early_n() { dl_record "$1" | /usr/bin/grep -c "^run/v1|ev=$2|row=T1|"; }   # <root> <event> -> T1's lines of it
 dl_handed() { cat "$1/.bionic/tmp/judged" 2>/dev/null; }   # <root> -> each commit the check was handed
@@ -664,7 +669,7 @@ expect_eq "(b5b) …the numbers commit on the published candidate, named on the 
   "$(git -C "$DP" rev-parse "$DP_K^1" 2>/dev/null)|$(dl_pub_field "$DP" numbers)"
 
 dl_early_world 1; DM="$DE"
-dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[1]}" != _line_carry ] || return 0;#'
+dl_early "$DM" DOOR_MUTANT_FN=_line_judge 'DOOR_MUTANT=s#_LINE_JUDGED="";#_LINE_JUDGED=""; [ "${FUNCNAME[1]}" != _line_check_carry ] || return 0;#'
 expect_contains "(bm1) MUTANT the check called from the publish alone: the row is still refused check-failed" \
   "REFUSED reason=check-failed why=release-check rc=1" "$DE_OUT"
 expect_eq "(bm1b) MUTANT …after its suite ran: the log holds its verdict" "1" "$(dl_early_n "$DM" verdict)"

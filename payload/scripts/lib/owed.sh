@@ -8,9 +8,8 @@
 # The store is the run's log (`<docs>/record/<run>/run.log`): each act on an ask is one `ask` event appended through
 # lib/log.sh, so an ask closed in one session is closed for all. A session acting for no run keeps
 # `.bionic/tmp/owed-<sid>.state`, never read as its run's. One line a round (lib/reader.sh `reader_ask_rounds`), in
-# opening order; events after the first name `round=<n>`; fields `sent=`, `title=`, `prompt=`, `answer=`, `event=`,
-# and `reply=`, which closes the round. A key (`<kind>:<id>`, letters, digits and `:._-`) holds at most one open
-# round, its last; closed rounds stay, as the run's clock.
+# opening order; events after the first name `round=<n>`, and a `reply=` closes it. A key (`<kind>:<id>`, letters,
+# digits and `:._-`) holds at most one open round, its last; closed rounds stay, as the run's clock.
 #
 # The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
 # CLAUDE_CODE_SESSION_ID; the run OWED_PLAN's, else the session's bound plan. No session or root, or a linked store or
@@ -39,7 +38,7 @@ owed_register() {
   reader_log_in "$docs/record/$run"
 }
 
-# owed_file -> the store's path; rc 1 with no session or root, so a preview with an invalid session writes nothing.
+# owed_file -> the store's path; rc 1 with no session or root.
 owed_file() { _owed_at && printf '%s\n' "$_OWED_F"; }
 # _owed_at -> _OWED_F the store, _OWED_P the run's plan (empty for a session file), _OWED_R the root.
 _owed_at() {
@@ -131,7 +130,7 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> [<plan sum>] -> rc 0. A key a standing approval covers is approved, not put.
+# owed_open <key> <title> <reply> [<plan sum>] -> rc 0.
 # An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
 # new round, unsent.
 owed_open() {
@@ -245,15 +244,16 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> <root> <since epoch> -> `<n><TAB><wait minutes|unverified>` over the rounds opened after <since>.
+# owed_stops <plan> <root> <since epoch> -> `<n><TAB><minutes|unverified>` over closed rounds opened after <since>.
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
   [ "${3:-}" -ge 0 ] 2>/dev/null || return 1
   l="$(owed_lines "$1" "$2")" || return 1
-  printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" -v now="$(time_now)" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
+  printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     function round(k, r, st, o, c,   a, b) {
-      a = ep(o); b = (st == "open") ? now + 0 : ep(c)
+      if (st == "open") return
+      a = ep(o); b = ep(c)
       if (a < 0) { if (b > s) { n++; untimed = 1 } return }
       if (a > s) { n++; if (b >= a) t += b - a; else untimed = 1 }
     }'"$_OWED_ROUND_AWK"'
@@ -296,16 +296,12 @@ owed_scope_key() {
 }
 
 owed_standing() {
-  local e
-  if bionic_need present.sh present_at && present_at "$1"; then e="$PRESENT_STANDING"; else e=$(reader_events "$1") || return; fi
-  awk -F'|' "$_READER_AWK"'
-    ev() == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
+  bionic_need present.sh present_read || return 2
+  present_at "$1"
+  present_read '$1 == "act" && line_kv("ev") == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
       if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
-    index($0, "|by=standing.") { U[++m] = $0 }
-    END { for (i = 1; i <= n; i++) if (o[i] in S) { u = ""
-        for (j = 1; j <= m; j++) if (index(U[j], "|by=" o[i] "|")) {
-          k = U[j]; sub(/.*\|key=/, "", k); sub(/\|.*/, "", k); u = u (u == "" ? "" : " ") k "@" substr(U[j], match(U[j], /\|at=/) + 4, 10) }
-        print o[i] "\t" S[o[i]] "\t" u } }' <<< "$e"
+    $1 == "use" { k = line_kv("by"); U[k] = U[k] (U[k] == "" ? "" : " ") line_kv("key") "@" substr(line_kv("at"), 1, 10) }
+    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] "\t" U[o[i]] }'
 }
 
 _owed_covered() {

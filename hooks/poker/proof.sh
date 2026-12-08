@@ -141,20 +141,20 @@ release_deferrals() {
   done
 }
 
-# The critic's evidence record carries the verdicts its registration writes into the matrix. Outside fences:
-#   row verdicts  the first markdown table whose header names `AC` and `verdict` (any case, other columns allowed);
-#                 each row below the separator gives a criterion, spelled as the matrix spells it, and its verdict
-#                 (CONFIRMED, REFUTED, UNVERIFIABLE, or any words, written as given). It ends at its first non-| line.
-#   wave verdict  exactly one flush-left `verdict: <VERDICT>[ — <coverage finding>]` line.
-# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><verdict>` per row, exit 0; or the refusal, exit 1:
-# an empty cell, a criterion twice, no row, no verdict: line or two of them.
-proof_verdicts() {
-  local out
-  out="$(awk '
+# The critic's evidence record carries the verdicts its registration writes into the matrix: the first table whose
+# header names AC and verdict and one `verdict:` line, outside fences, as PROOF_RECORD_SHAPE says.
+# proof_verdicts <record> -> `wave<TAB><verdict>`, then `<AC><TAB><VERDICT>` per row, exit 0; or the refusal, exit 1:
+# an empty cell, a criterion twice, a verdict in other words, no row, no verdict: line or two of them.
+PROOF_RECORD_SHAPE='a markdown table whose header row names the columns AC and verdict, one row per criterion, each verdict one of CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED in any case, and one flush-left line: verdict: <VERDICT>[ — <finding>]'
+_PROOF_VERDICTS_AWK='
     function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
+    function word(v) { v = toupper(match(v, /[A-Za-z]+/) ? substr(v, RSTART, RLENGTH) : "")
+      return (v ~ /^(CONFIRMED|REFUTED|UNVERIFIABLE|WAIVED)$/) ? v : "" }
     /^[ \t]*```/ { fence = !fence; next }
     fence { next }
-    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) wv = trim(w); next }
+    /^verdict:/ { nv++; w = $0; sub(/^verdict:/, "", w); if (nv == 1) { wv = trim(w); ww = word(wv); if (ww != "") sub(/[A-Za-z]+/, ww, wv) } next }
+    each && /^[A-Za-z]+-[0-9][0-9.]*:/ { a = substr($0, 1, index($0, ":") - 1); v = word(substr($0, length(a) + 2))
+      if (v != "" && !(a in lseen)) { lseen[a] = 1; lrows = lrows a "\t" v "\n" } ; next }
     /^[ \t]*\|/ {
       if (done) next
       n = split($0, c, "|")
@@ -165,32 +165,44 @@ proof_verdicts() {
         next
       }
       if ($0 ~ /^[ \t]*\|[-|: \t]*$/) next
-      a = trim(c[ca]); v = trim(c[cv])
+      a = trim(c[ca]); v = trim(c[cv]); w = word(v)
       if (a == "" || v == "") { if (bad == "") bad = "empty\t" (a == "" ? "(no criterion)" : a); next }
       if (a in seen) { if (bad == "") bad = "twice\t" a; next }
-      seen[a] = 1; rows = rows a "\t" v "\n"; nr++
+      if (w == "" && !each) { if (bad == "") bad = "word\t" a "\t" v; next }
+      seen[a] = 1; rows = rows a "\t" (w == "" ? v : w) "\n"; nr++
       next
     }
     hdr && !done { done = 1 }
     END {
+      if (each) { n = split(rows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); v = word(f[2]); if (v != "") print f[1] "\t" v }
+        n = split(lrows, r, "\n"); for (i = 1; i < n; i++) { split(r[i], f, "\t"); if (!(f[1] in seen)) print r[i] }; exit }
       if (!hdr) { print "E\tnotable"; exit }
       if (bad != "") { print "E\t" bad; exit }
       if (!nr) { print "E\tnorows"; exit }
       if (nv == 0 || wv == "") { print "E\tnowave"; exit }
       if (nv > 1) { print "E\twavetwice\t" nv; exit }
+      if (ww == "") { print "E\tword\tthe wave\t" wv; exit }
       printf "wave\t%s\n%s", wv, rows
-    }' "$1" 2>/dev/null)"
+    }'
+proof_verdicts() {
+  local out m
+  out="$(awk "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null)"
   case "$out" in
-    E$'\t'notable*) printf 'the evidence record %s carries no row-verdict table: a markdown table whose header row names the columns AC and verdict, one row per criterion' "$1"; return 1 ;;
-    E$'\t'empty$'\t'*) printf 'the evidence record %s gives %s an empty cell in its row-verdict table; give each row its criterion and its verdict' "$1" "${out##*$'\t'}"; return 1 ;;
-    E$'\t'twice$'\t'*) printf 'the evidence record %s gives %s twice in its row-verdict table; give each criterion one verdict' "$1" "${out##*$'\t'}"; return 1 ;;
-    E$'\t'norows*) printf 'the evidence record %s has a verdict table, its header naming AC and verdict, with no row; give one row per criterion' "$1"; return 1 ;;
-    E$'\t'nowave*) printf 'the evidence record %s carries no verdict: line; write the wave verdict on one flush-left line, verdict: <VERDICT> — <coverage finding>' "$1"; return 1 ;;
-    E$'\t'wavetwice$'\t'*) printf 'the evidence record %s gives %s verdict: lines; the wave has one verdict, so keep the line the reviewer meant' "$1" "${out##*$'\t'}"; return 1 ;;
-    E*|'') printf 'the evidence record %s cannot be read for its verdicts' "$1"; return 1 ;;
+    E$'\t'notable*) m="the evidence record $1 carries no row-verdict table" ;;
+    E$'\t'empty$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} an empty cell in its row-verdict table" ;;
+    E$'\t'twice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} twice in its row-verdict table" ;;
+    E$'\t'word$'\t'*) out="${out#E$'\t'word$'\t'}"; m="the evidence record $1 gives ${out%%$'\t'*} the verdict ${out#*$'\t'}, which is no verdict word" ;;
+    E$'\t'norows*) m="the evidence record $1 has a verdict table with no row" ;;
+    E$'\t'nowave*) m="the evidence record $1 carries no verdict: line" ;;
+    E$'\t'wavetwice$'\t'*) m="the evidence record $1 gives ${out##*$'\t'} verdict: lines, and the wave has one" ;;
+    E*|'') m="the evidence record $1 cannot be read for its verdicts" ;;
+    *) printf '%s\n' "$out"; return 0 ;;
   esac
-  printf '%s\n' "$out"
+  printf '%s; a record carries %s' "$m" "$PROOF_RECORD_SHAPE"
+  return 1
 }
+# proof_row_verdicts <record> -> `<AC><TAB><VERDICT>` per row of that table, then of `<AC>: <VERDICT>` lines; no refusal.
+proof_row_verdicts() { awk -v each=1 "$_PROOF_VERDICTS_AWK" "$1" 2>/dev/null; }
 
 # walk_head <record> <repository> <working head> -> the 40-hex head; exit 1 printing the refusal. A flush-left
 # `head: <sha>` line outside fences names it and must be on the working branch's history; none is the working head.
@@ -252,7 +264,7 @@ walk_register() {
   local plan="$1" real="$2" rel="$3" v
   WALK_WHY=""; WALK_HEAD=""; WALK_N=0; WALK_PLAN="$plan"; WALK_REL="$rel"
   if ! v="$(proof_verdicts "$real")"; then
-    WALK_WHY="$v; a walk record carries the critic's shape, a | AC | verdict | why | table and one verdict: line"
+    WALK_WHY="$v"
     return 1
   fi
   if ! WALK_HEAD="$(walk_head "$real" "$5" "$4")"; then WALK_WHY="$WALK_HEAD"; WALK_HEAD=""; return 1; fi
@@ -491,7 +503,7 @@ whole_run_at_head() {
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>), lifted, or disposed to its home. Given, lifted and a home in the person's file take their typed words.
+  # next I<n>), lifted, or disposed to its home. Given takes typed words; a lift or file home, them or --by a ruling.
   poker_verb_instruct() {
     local sid plan all n
     sid="$(session_id 2>/dev/null)" || sid=""
@@ -523,15 +535,26 @@ whole_run_at_head() {
       said_check "$IN_WORDS" "$plan" "$n" || exit $?
       IN_WORDS="$(said_fold "$IN_WORDS")"
     fi
+    if [ -n "$IN_BY" ]; then
+      IN_WORDS="$(in_log="$(reader_log "$plan")" && decisions_list "${in_log%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
+          END { if (!r) exit 3; for (k = 0; k < 3; k++) l = substr(l, index(l, " · ") + length(" · "))
+            if (l !~ "(^|[^A-Za-z0-9])" i "([^0-9]|$)") exit 4; print l " — " q }')"
+      case $? in
+        0) ;;
+        3) die "REFUSED — $IN_BY is no ruling of the person's; nothing was written. Fix: put $IN_ID's fate, rule it with their reply, then name it."; exit 1 ;;
+        4) die "REFUSED — $IN_BY's put does not name $IN_ID; nothing was written. Fix: name the decision whose put names $IN_ID."; exit 1 ;;
+        *) die "REFUSED — the run's decisions cannot be read; nothing was written. needs: the person — the plugin's lib/ restored"; exit 2 ;;
+      esac
+    fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
-        ${IN_WORDS:+"said=$IN_WORDS"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
+        ${IN_WORDS:+"said=$IN_WORDS"} ${IN_BY:+"by=$IN_BY"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
       die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
       exit 2
     fi
     case "$IN_ACT" in
       given) say "instruct — $IN_ID given: \"$(clean "$IN_WORDS")\"; every agent started from now on is handed it, and the close holds until it has a home." ;;
       lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
-      *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}." ;;
+      *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}${IN_BY:+, by $IN_BY}." ;;
     esac
     exit 0
   }
@@ -963,8 +986,7 @@ PF_PAIRS_LIST
     # A reading registers at the head it names whatever build rows are open: what lands after it is the cover rule's.
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
     [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE")
-    # A red whole run's reds ride on its proof as owed; its evidence= is the logs, comma-joined, and it names the
-    # recorded run it read.
+    # A red whole run's reds ride on its proof as owed=; evidence= is its logs, comma-joined; run= names the run it read.
     if [ "$PF_KIND" = regression ] || [ "$PF_KIND" = point ]; then
       [ -z "$PF_OWED" ] || PF_EV+=("owed=$PF_OWED")
       [ -z "$PF_RUNAT" ] || PF_EV+=("run=$PF_RUNAT")
@@ -976,18 +998,22 @@ PF_PAIRS_LIST
       die "REFUSED — the proof's fields hold a | or a line break, which the run's log cannot hold; the plan is unchanged."
       exit 1
     fi
-    # A rated reading's table deferrals are one deferral event each, after the proof (`proof_finding_deferrals`).
+    # A rated reading's table deferrals are one event each, after the proof (`proof_finding_deferrals`).
     # No `check:`: a reader's rating is final.
     PF_FINDS=""; PF_PLANL=""
     if [ "$PF_SEV" = 1 ]; then
       PF_FINDS="$(proof_findings "$PF_REAL")"; PF_PLANL="$(proof_finding_lines "$PF_REL" "$PF_FINDS")"
+      PF_NOSAID="$(printf '%s\n' "$PF_FINDS" | awk -F'\t' '($5 == "fix" || $5 == "defer") && $8 == "" { print $1; exit }')"
+      if [ -n "$PF_NOSAID" ]; then
+        die "REFUSED — finding $PF_NOSAID of $(clean "$PF_REL") carries no sentence: line, and the person reads one for each finding to fix or defer; write sentence: $PF_NOSAID <what goes wrong for them, with no file or line> under it, then run again: the same proof-add. The plan is unchanged."
+        exit 1
+      fi
     fi
-    # A review proof returns to pending the active review row reading `live:head` whose Files hold this evidence, that
-    # row alone. With --question the read row is found by the question it read; a bare row by its Files, in both
-    # spellings. The launch is returned by its cancel in the run's log (`units_dispatch_back`), after the proof; a row
-    # whose launch the log does not hold is not returned. The next landing makes it ready again.
-    # With --reader a read row returns only to its own reader, and only once every question it carries has a reading
-    # at this head; until then PF_HELD names it.
+    # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
+    # --question the row that read it, else by its Files in either spelling. Its launch is cancelled in the
+    # run's log after the proof (`units_dispatch_back`); one the log lacks is not returned. The next landing readies it.
+    # With --reader a row returns only to its own reader, once each question it carries is read at this head;
+    # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
     PF_LIVE=""; [ "$PF_KIND" != review ] || PF_LIVE="$(_units_live "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so a review row's launch cannot be taken back; the plan is unchanged; run again: the same proof-add."; exit 1; }
@@ -1012,6 +1038,19 @@ PF_PAIRS_LIST
         index(ids, " " $1 " ") { printf "%s%s (%s)", (n++ ? ", " : ""), $1, $9 }')"
     fi
     pf_append || exit 2
+    PF_ANS=""; [ -n "$PF_OWED" ] || case "$PF_KIND" in regression|point)
+      PF_ANS="$(_proof_facts_read "$PV_PLAN" -F'|' -v l=",$PF_REL," "$(proof_fact_awk)"'
+        ev() == "run" && index(l, "," line_kv("log") ",") { a = a "," line_kv("answers") } END { print a "," }' 2>/dev/null)" ;; esac
+    for _pf_p in $([ -z "$PF_ANS" ] || units_points "$PV_PLAN" 2>/dev/null | awk -F'\t' -v a="$PF_ANS" -v me="$PF_POINT" '
+        ($2 == "pending" || $2 == "active") && $1 != me && index(a, "," $1 ",") { print $1 }'); do
+      if proof_event "$PV_PLAN" kind=point "head=$PF_HEAD" "evidence=$PF_REL" ${PF_RUNAT:+"run=$PF_RUNAT"} ${PF_RUNRC:+"rc=$PF_RUNRC"} "point=$_pf_p"; then
+        say "proof-add — kind=point point=$_pf_p head=$PF_HEAD evidence=$PF_REL: the run answered it, written to the run's log."
+      else say "proof-add — the run answered the point $_pf_p, and its proof could not be appended to the run's log: run the same proof-add again."; fi
+    done
+    [ "$PF_KIND:$PF_QUESTION" != review:evidence ] || while IFS='	' read -r _pf_ac _pf_v; do
+      [ -z "$_pf_ac" ] || proof_event "$PV_PLAN" kind=verdict "ac=$_pf_ac" "verdict=$_pf_v" "head=$PF_HEAD" "evidence=$PF_REL" \
+        || say "proof-add — the review is written, and the verdict of $(clean "$_pf_ac") could not be appended to the run's log: run the same proof-add again."
+    done <<< "$(proof_row_verdicts "$PF_REAL")"
     if [ -n "$PF_PLANL" ] && ! proof_finding_deferrals "$PV_PLAN" "$PF_REL" "$PF_FINDS"; then
       die "proof-add — the $PF_KIND proof at $PF_HEAD is written, and its deferrals could not be appended to the run's log of $PV_PLAN: the findings the table defers are not deferred."
       exit 2
@@ -1201,7 +1240,7 @@ PF_PAIRS_LIST
       die "REFUSED — the review $(clean "$FM_REC") holds no finding $FM_N (read as $(clean "$FM_DOCS/$FM_REC")); the plan is unchanged."
       exit 1
     fi
-    IFS='	' read -r _ FM_S FM_R _ _ _ FM_TITLE <<FM_FINDING
+    IFS='	' read -r _ FM_S FM_R _ _ _ FM_TITLE _ <<FM_FINDING
 $FM_F
 FM_FINDING
     FM_RATED="$(proof_finding_rating "$PV_PLAN" "$FM_ID" "$FM_S" "$FM_R")" \
@@ -1294,7 +1333,7 @@ FM_FINDING
   # names, its last such proof giving its question and head):
   #
   #   finding <record>#<n> <S> user-facing=<on|off> record=<record> at=<path:line|-> row=<T<k>[,…]|—>
-  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] title="<title>"
+  #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state as the judge reads it: fixed when a row born of it landed green at or after the reading's head, or the row a
   # move to fixed names landed green (`proof_fixed`); else by the moves' priority: fix open, defer deferred, note
@@ -1331,11 +1370,11 @@ FM_FINDING
       fi
       _proof_fixed_var "$DSP_FIXED" "$DSP_EV" "$DSP_H" "$PV_REPO"
       DSP_DEBT=0
-      while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T; do
+      while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID; do
         [ -n "$DSP_N" ] || continue
         [ "$DSP_N" != debt ] || { DSP_DEBT=1; continue; }
         DSP_FID="$DSP_EV#$DSP_N"
-        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the one pass above.
+        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the pass above.
         DSP_MOVED=""; DSP_MV=""; DSP_DEF=0; DSP_ST=""; DSP_ROWS=""
         case $'\n'"$DSP_FMOVES" in
           *$'\n'"$DSP_FID"$'\t'*)
@@ -1368,7 +1407,7 @@ FM_FINDING
               defer)
                 DSP_STATE=deferred
                 # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
-                # is the person's own ruling, and owes nothing more.
+                # is the person's ruling, owing nothing.
                 [ -n "$DSP_MOVED" ] \
                   || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                        "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
@@ -1380,7 +1419,8 @@ FM_FINDING
         if [ "$DSP_STATE" = deferred ]; then
           if [ -n "$DSP_STATED" ]; then DSP_LINE="$DSP_LINE stated=\"$DSP_STATED\""; else DSP_LINE="$DSP_LINE stated=-"; fi
         fi
-        say "$DSP_LINE title=\"$DSP_T\""
+        DSP_SAID=${DSP_SAID//\"/\'}
+        say "$DSP_LINE sentence=\"$DSP_SAID\" title=\"$DSP_T\""
       done <<DSP_FINDINGS
 $DSP_GOT
 DSP_FINDINGS
@@ -1727,8 +1767,8 @@ DSP_READINGS
     FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD.log"; FR_NTH=1
     while [ -e "$FR_DOCS/$FR_REL" ]; do FR_NTH=$((FR_NTH + 1)); FR_REL="record/$FR_WAVE/$FR_STEM-$FR_HEAD-$FR_NTH.log"; done
     # --detach starts the run and returns once every refusal is asked: a roster object `regression@<h8>` or
-    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner
-    # and no reader counts it live. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
+    # `point-<row>@<h8>`, status run, read-only, waived as no agent, its one suite run.sh, so the gate admits its runner;
+    # `for=` holds its rows. booked.sh runs `regression_detach_cmd`. A live object refuses a second.
     if [ -n "$FR_DETACH" ]; then
       FR_SID="$(session_id)" || FR_SID=""
       FR_ROSTER=""; [ -z "$FR_SID" ] || FR_ROSTER="$(roster_path "$PV_REPO" "$FR_SID")"
@@ -1746,7 +1786,7 @@ DSP_READINGS
       FR_ROW="$(roster_row status=run session="$FR_SID" name="$FR_NAME" agent_id= launched_at="$(iso_now)" \
         subagent_type=bionic:test-runner model= deliverable= source= duration= progress= claims= cadence= absent= \
         waiver="a whole run regression-run started detached, not an agent: its log and its proof are its record" \
-        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN")" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
+        suites_allowed=run.sh suites_source=DECLARED tool_use_id= plan="$PV_PLAN" ${FR_FOR:+"for=$FR_FOR"})" && printf '%s\n' "$FR_ROW" >> "$FR_ROSTER" 2>/dev/null || {
         die "REFUSED — the run's row could not be written to $FR_ROSTER; run it in the foreground: bash ${HOOK_DIR}/session-poker.sh regression-run $FR_AGAIN. Nothing was run."
         exit 1
       }

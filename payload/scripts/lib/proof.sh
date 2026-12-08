@@ -89,9 +89,9 @@ proof_floor_owed() {
 # proof; exit 2 when the facts cannot be read.
 proof_inherited_lines() {
   [ -f "${1:-}" ] || return 0
-  _proof_facts "$1" >/dev/null || return 2
-  printf '%s' "$_PROOF_INHERITED" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
+  _proof_facts "$1" >/dev/null && { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || present_at "$1"; } || return 2
+  present_read '
+    $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
 
 # proof_inherited <plan> -> the inherited suites, comma-joined, each once; exit 2 when the facts cannot be read.
@@ -326,12 +326,15 @@ _proof_release_made() {
   chk="$(proof_check_passes "${1:-}" "${2:-}")" || return 2
   [ -n "$chk" ] && rec="$(proof_debt_record "$1" "$2" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
   rd="$(_proof_release_readers)"; [ -n "$rd" ] || { printf '%s\n' "$chk"; return 0; }
-  { printf '%s\n\034\n%s\n\034\n' "$chk" "$rd"; line_lines "$rec"; } | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
-    $0 == SUBSEP { part++; next }
-    part == 0 { k[++n] = $0; next }
-    part == 1 { rd[++m] = $0; next }
-    line_ev() == "verdict" { v[line_kv("commit"), line_kv("suite")] = line_green() ? "green" : "-" }
-    END { for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
+  PROOF_K="$chk" PROOF_R="$rd" _proof_read "$rec" "$_LINE_GREEN_AWK"'
+    $1 == "verdict" && (o = line_kv("o") + 0) > vo[x = line_kv("commit") SUBSEP line_kv("suite")] { vo[x] = o; v[x] = line_green() ? "green" : "-" }
+    END { n = split(ENVIRON["PROOF_K"], k, "\n"); m = split(ENVIRON["PROOF_R"], rd, "\n")
+      for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
+}
+# _proof_read <record> <awk args…> -> the awk over its kept answers
+_proof_read() {
+  local r="$1" IFS=$' \t\n'; shift
+  if line_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
 # proof_reading <record> <question> [<checks file>] [<severity>] -> `<result> <scope> <from>`, or exit 1 with the
@@ -423,11 +426,11 @@ proof_word_in() {
 #
 #     findings: <n>
 #     finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>
-#     shown: <n> <command>             for a finding the table sends to fix
-#     debt: <kind> <concept> <path>:<line>[, <path>:<line>...]   a debt finding
+#     shown: <n> <command>         a finding to fix
+#     sentence: <n> <sentence>     one to fix or defer
+#     debt: <kind> <concept> <path>:<line>[, …]
 #
-# A debt line takes no severity or reach and is not counted in `findings:`. A `priority:` line other than the
-# table's is refused.
+# A debt line has no severity or reach, nor a count in `findings:`. A `priority:` not the table's is refused.
 
 # proof_pushed_severity <pushed> -> 0 when the roster row's `pushed=` list names `severity`.
 proof_pushed_severity() {
@@ -451,7 +454,7 @@ _proof_priority_var() {
 
 # proof_findings <record> -> the findings of the record's one pass, tab-separated, in written order:
 #
-#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title>
+#     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
 # then one five-field line per `debt:` line:
 #
@@ -504,10 +507,13 @@ _proof_findings_span() {
       S[id] = f[3]; R[id] = f[4]; W[id] = f[5]; T[id] = t; ord[++cnt] = id
       next
     }
-    /^shown:/ {
-      m = split($0, f, /[ \t]+/)
-      if (rest($0, 2) == "") { bad("has a shown: line with nothing after its number (" $0 "); write shown: <n> <command>"); next }
-      sh[f[2]] = 1; named[f[2]] = "shown"; next
+    /^(shown|sentence):/ {
+      m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k)
+      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : "<what goes wrong for the person>")); next }
+      if (k == "shown") sh[f[2]] = 1
+      else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
+      else said[f[2]] = rest($0, 2)
+      named[f[2]] = k; next
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
     /^debt:/ {
@@ -533,7 +539,7 @@ _proof_findings_span() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") { print "!" err; exit }
-      for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\n", id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id] }
+      for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id] }
       for (i = 1; i <= dn; i++) printf "debt\t%s\t%s\t%s\tburn\n", DK[i], DC[i], DS[i]
     }' <<< "$2")"
   case "$out" in '!'*) printf '%s' "${out#!}"; return 1 ;; esac
@@ -696,24 +702,18 @@ _proof_fixed_made() {
   [ -n "$born" ] || [ -n "$moved" ] || return 0
   rec="$(proof_debt_record "$plan" "$tree")" || return 0
   _proof_fields && line_held "$rec" || return 0
-  # `F` fixed at its newest verdict commit; `R` no verdict owed, for the regression arm.
-  out="$({ printf '\034born\n'; [ -z "$moved" ] || printf '%s\n' "$moved"; [ -z "$born" ] || printf '%s\n' "$born"
-    printf '\034rec\n'; line_lines "$rec" 2>/dev/null; } | awk -F'|' "$_LINE_FIELDS_AWK"'
-    $0 == SUBSEP "born" { part = 1; next }
-    $0 == SUBSEP "rec" { part = 2; next }
-    part == 1 { split($0, b, "\t"); if (b[2] in seen1) next; seen1[b[2]] = 1; nb++; brow[nb] = b[1]; bid[nb] = b[2]; bhow[nb] = b[3]; want[b[1]] = 1; next }
-    part == 2 && line_ev() == "verdict" {
-      r = line_kv("row"); if (!(r in want)) next
-      c = line_kv("commit"); s = line_kv("suite"); v = line_kv("result")
-      if (c == "" || s == "") next
-      if (lc[r] != c) { lc[r] = c; ns[r] = 0 }
-      if (!((r SUBSEP c SUBSEP s) in seen)) { seen[r, c, s] = 1; ns[r]++; sl[r, ns[r]] = s }
-      res[r, s] = v
+  out="$(PROOF_B="$moved"$'\n'"$born" _proof_read "$rec" '
+    BEGIN { n = split(ENVIRON["PROOF_B"], L, "\n")
+      for (i = 1; i <= n; i++) if (split(L[i], b, "\t") && !(b[2] in seen1)) { seen1[b[2]] = 1; nb++; brow[nb] = b[1]; bid[nb] = b[2]; bhow[nb] = b[3]; want[b[1]] = 1 } }
+    $1 == "verdict" && ((r = line_kv("row")) in want) && (c = line_kv("commit")) != "" && (s = line_kv("suite")) != "" {
+      if ((o = line_kv("o") + 0) > lo[r]) { lo[r] = o; lc[r] = c }
+      if (!((r SUBSEP c SUBSEP s) in seen)) { seen[r, c, s] = 1; sl[r, c, ++ns[r, c]] = s }
+      if (o > so[r, s]) { so[r, s] = o; res[r, s] = line_kv("result") }
     }
     END {
       for (r in lc) {
-        g = 0; bad = 0
-        for (i = 1; i <= ns[r]; i++) { v = res[r, sl[r, i]]; if (v == "green") g++; else if (v != "absent") bad = 1 }
+        g = 0; bad = 0; c = lc[r]
+        for (i = 1; i <= ns[r, c]; i++) { v = res[r, sl[r, c, i]]; if (v == "green") g++; else if (v != "absent") bad = 1 }
         ok[r] = (g > 0 && !bad); owes[r] = (g > 0 || bad)
       }
       for (i = 1; i <= nb; i++) {
@@ -763,21 +763,15 @@ _proof_regression_heads() {
   local inh pl
   _proof_fields || return 0
   inh="$(proof_inherited "$1")" && pl="$(proof_lines "$1")" || return 2
-  { printf '\034plan\n'; [ -z "$pl" ] || printf '%s\n' "$pl"
-    printf '\034rec\n'; [ -z "${2:-}" ] || line_lines "$2" 2>/dev/null; } \
-    | PROOF_I=",$inh," awk -F'|' "$(proof_awk)$_LINE_FIELDS_AWK"'
+  PROOF_I=",$inh," PROOF_PL="$pl" _proof_read "${2:-}" "$(proof_awk)"'
     function inh(s) { return index(ENVIRON["PROOF_I"], "," s ",") > 0 }
     function clean(o,   n, a, i) { n = split(o, a, ","); for (i = 1; i <= n; i++) if (a[i] != "" && !inh(a[i])) return 0; return 1 }
     function put(h) { if (!(h in out)) { out[h] = 1; print h } }
-    $0 == SUBSEP "plan" { part = 1; next }
-    $0 == SUBSEP "rec" { part = 2; next }
-    part == 1 && proof_fields($0) && PROOF_KIND == "regression" && clean(PROOF_OWED) { put(PROOF_HEAD); next }
-    part == 2 && line_ev() == "verdict" && line_kv("kind") == "regression" {
-      c = line_kv("commit"); s = line_kv("suite"); v = line_kv("result")
-      if (c == "" || s == "") next
+    BEGIN { n = split(ENVIRON["PROOF_PL"], L, "\n"); for (i = 1; i <= n; i++) if (proof_fields(L[i]) && PROOF_KIND == "regression" && clean(PROOF_OWED)) put(PROOF_HEAD) }
+    $1 == "verdict" && line_kv("kind") == "regression" && (c = line_kv("commit")) != "" && (s = line_kv("suite")) != "" {
       if (!(c in nc)) { nc[c] = 0; co[++nh] = c }
       if (!((c SUBSEP s) in w)) { nc[c]++; su[c, nc[c]] = s }
-      w[c, s] = v
+      if ((o = line_kv("o") + 0) > wo[c, s]) { wo[c, s] = o; w[c, s] = line_kv("result") }
     }
     END {
       for (k = 1; k <= nh; k++) {
@@ -990,35 +984,27 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 
 # _proof_records <checkout> [<landing record>] -> the records lib/line.sh weighs, tab-separated, landing record first:
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
-#   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   one suite's run at one commit
+#   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
 # A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name.
 _proof_records() {
-  local co="$1" rec="${2:-}" gd f
+  local co="$1" rec="${2:-}" gd="" f st=""
   _proof_fields || return 0
-  gd=""
   if [ -d "$co" ]; then
     bionic_need root.sh git_common_dir
     gd="$(git_common_dir "$co" 2>/dev/null)"
   fi
-  { if [ -n "$rec" ]; then line_lines "$rec"; fi
-    if [ -n "$gd" ]; then for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do
-      [ -f "$f" ] && cat "$f"; done; fi; } 2>/dev/null | awk -F'|' "$_LINE_FIELDS_AWK$_LINE_GREEN_AWK"'
-    function out(l) { lines[++nl] = l }
+  [ -z "$gd" ] || for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do [ ! -f "$f" ] || st="$st$f"$'\n'; done
+  PROOF_ST="$st" _proof_read "$rec" "$_LINE_GREEN_AWK"'
     function key(p) { sub(/.*\//, "", p); return p }
     function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") key(a[i]); return o }
-    (ev = line_ev()) != "" {
-      r = line_kv("row")
-      if (ev == "ready") { if (r != "") su[r] = keys(line_kv("suites")) }
-      else if (ev == "published") { c = line_kv("commit"); x = (r in su) ? su[r] : "-"; if (x == "none") x = "-"; if (c != "") out("O\t" c "\t" r "\t" x) }
-      else if (ev == "verdict") {
-        c = line_kv("commit"); s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""
-        if (c != "" && s != "" && (v == "green" || v == "red")) { out("R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict")); if (v == "red") { vc[nl] = c; vs[nl] = s } }
-      }
-      else if (ev == "candidate") { c = line_kv("commit"); if (c != "") base[c] = line_kv("base") }
-      else if (ev == "standing") { if (line_kv("cause") == "environment") env[line_kv("head"), key(line_kv("suite"))] = 1 }
-      next
-    }
-    substr($0, 1, 9) == "stamp/v1|" {
+    { r = line_kv("row"); c = line_kv("commit") }
+    $1 == "row" { su[r] = keys(line_kv("suites")) }
+    $1 == "landed" && c != "" { ol[++no] = c "\t" r }
+    $1 == "cand" && c != "" { base[c] = line_kv("base") }
+    $1 == "standing" && line_kv("cause") == "environment" { env[line_kv("head"), key(line_kv("suite"))] = 1 }
+    $1 == "verdict" { s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""; o = line_kv("o") + 0
+      if (c != "" && s != "" && (v == "green" || v == "red")) { rl[o] = "R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict"); if (o > mo) mo = o; if (v == "red") { vc[o] = c; vs[o] = s } } }
+    function stamp(   h, d, rc, s, at, nh, nd, nr, ns, i, m, a, v) {
       h = d = rc = s = at = ""; nh = nd = nr = ns = 0
       for (i = 2; i <= NF; i++) {
         if (substr($i, 1, 4) == "cmd=") break
@@ -1028,21 +1014,20 @@ _proof_records() {
         else if (substr($i, 1, 7) == "suites=") { s = substr($i, 8); ns++ }
         else if (substr($i, 1, 3) == "at=")     at = substr($i, 4)
       }
-      if (nh != 1 || nd != 1 || nr != 1 || ns > 1 || h == "" || h ~ /[^0-9a-f]/ || d != "0") next
-      if (rc == "" || rc ~ /[^0-9]/ || rc == "75" || rc == "69") next
+      if (nh != 1 || nd != 1 || nr != 1 || ns > 1 || h == "" || h ~ /[^0-9a-f]/ || d != "0") return
+      if (rc == "" || rc ~ /[^0-9]/ || rc == "75" || rc == "69") return
       v = (rc == "0") ? "green" : "red"
       m = split(s, a, ",")
       for (i = 1; i <= m; i++) {
         if (a[i] == "" || a[i] == "?") continue
-        if (a[i] == "run.sh") { out("R\t" at "\t" h "\t*\t" v "\tstamp"); continue }
-        out("R\t" at "\t" h "\t" key(a[i]) "\t" v "\tstamp")
+        if (a[i] == "run.sh") { print "R\t" at "\t" h "\t*\t" v "\tstamp"; continue }
+        print "R\t" at "\t" h "\t" key(a[i]) "\t" v "\tstamp"
       }
     }
     END {
-      for (i = 1; i <= nl; i++) {
-        if (i in vc && (((vc[i], vs[i]) in env) || ((vc[i] in base) && ((base[vc[i]], vs[i]) in env)))) continue
-        print lines[i]
-      }
+      for (i = 1; i <= no; i++) { split(ol[i], p, "\t"); x = (p[2] in su) ? su[p[2]] : "-"; print "O\t" p[1] "\t" p[2] "\t" (x == "none" ? "-" : x) }
+      for (i = 1; i <= mo; i++) if ((i in rl) && !((i in vc) && (((vc[i], vs[i]) in env) || ((vc[i] in base) && ((base[vc[i]], vs[i]) in env))))) print rl[i]
+      for (n = split(ENVIRON["PROOF_ST"], f, "\n"); ++k <= n; ) if ((j = f[k]) != "") { while ((getline < j) > 0) if (substr($0, 1, 9) == "stamp/v1|") stamp(); close(j) }
     }'
 }
 
@@ -1068,17 +1053,16 @@ proof_regression_results() {
 # proof_regression_fold <plan> <checkout> <head> <whole-run log> <log as named> -> one `kind=regression` verdict per
 # suite judged, once; exit 1 when lib/line.sh's writer cannot load.
 proof_regression_fold() {
-  local plan="$1" head="$3" log="$4" rel="$5" res rec s r
+  local plan="$1" head="$3" log="$4" rel="$5" res rec s r had=""
   _proof_line_load || return 1
   res="$(proof_regression_results "$log")"
   [ -n "$res" ] || return 0
   rec="$(line_record "$plan" 2>/dev/null)" || rec=""
+  [ -z "$rec" ] || had="$(_proof_read "$rec" -v c="$head" -v l="$rel" '
+    $1 == "verdict" && line_kv("commit") == c && line_kv("log") == l && line_kv("kind") == "regression" { print line_kv("suite") }' 2>/dev/null)"
   while IFS='	' read -r s r; do
     [ -n "$s" ] || continue
-    [ -z "$rec" ] || ! line_lines "$rec" 2>/dev/null | awk -F'|' -v c="$head" -v su="$s" -v l="$rel" "$_LINE_FIELDS_AWK"'
-      line_ev() == "verdict" && line_kv("commit") == c && line_kv("suite") == su && line_kv("log") == l && line_kv("kind") == "regression" { f = 1 }
-      END { exit !f }' 2>/dev/null \
-      || continue
+    case $'\n'"$had"$'\n' in *$'\n'"$s"$'\n'*) continue ;; esac
     line_verdict_event "$plan" "row=regression" "commit=$head" "suite=$s" "result=$r" "log=$rel" "admitted=-" "width=-" \
       "kind=regression" || return 1
   done <<PROOF_FOLD
@@ -1299,7 +1283,7 @@ _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/re
 
 # The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
 _PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
-_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
+_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
   if _proof_held_dir; then
@@ -1310,12 +1294,11 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
   _proof_present "${1:-}" || return 2
   _proof_facts_out
 }
-# _proof_present <plan> -> 0 with _PROOF_FACTS, _PROOF_FINDINGS, _PROOF_INHERITED and _PROOF_FACTS_KEY of its run's
-# present, all empty when the plan has no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one
-# line on stderr, when it cannot be read.
+# _proof_present <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY of its run's present, empty with
+# no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one line on stderr, unread.
 _proof_present() {
   local plan="${1:-}" rc=0 IFS=$' \t\n'
-  _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_INHERITED=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
+  _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
   [ -f "$plan" ] || return 0
   bionic_need present.sh present_at || { printf '_proof_facts: lib/present.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
   reader_log "$plan" >/dev/null 2>&1 || rc=$?
@@ -1329,7 +1312,7 @@ _proof_present() {
     || { printf '_proof_facts: lib/reader.sh exited 2 folding the facts of %s; nothing is kept\n' "$plan" >&2; return 2; }
   # A sum is a fold of the whole log; a present loaded or folded forward read only the bytes past its edge.
   [ -z "$PRESENT_WHOLE" ] || _proof_count sum _proof_facts
-  _PROOF_FACTS="$PRESENT_FACTS" _PROOF_FINDINGS="$PRESENT_FINDINGS" _PROOF_INHERITED="$PRESENT_INHERITED"
+  _present_facts; _PROOF_FACTS="$_PRESENT_FX"
   _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
 }
 _proof_held_id() {  # <plan> -> the name its files take in a held command's directory
@@ -1563,12 +1546,13 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS every finding event of the run; 2 fold failed. A held plan
-# (`_proof_findings_hold`) is answered from the hold.
+# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the run's finding lines, or the hold's; 2 fold failed. They are
+# made from the answers by builtins: a program would be one more start in each wall that reads a finding.
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
-  _proof_facts "$1" >/dev/null
+  _proof_facts "$1" >/dev/null || return 2
+  [ -n "$_PROOF_FINDINGS_AT" ] || { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || present_at "$1" || return 2; _PROOF_FINDINGS_AT=1; _PROOF_FINDINGS="$(_present_lines 'act|ev=finding' all 'run/v1|ev=finding')"; }
 }
 
 # _proof_findings_hold <plan> -> 0 with the fold and findings held in this shell, across reads that write no event.
@@ -1653,7 +1637,7 @@ _proof_ask() {  # <plan> <reader question's function> [args] -> its answer and e
     a=1; declare -F _present_rounds >/dev/null || { f="$(declare -f reader_ask_rounds)"; eval "_present_rounds${f#reader_ask_rounds}"; }
   fi
   ( reader_facts() { printf '%s' "$READER_FOLD"; }
-    [ -z "$a" ] || reader_ask_rounds() { if [ "${1:-}" = - ]; then _present_rounds -; else printf '%s' "$PRESENT_ASKS" | _present_rounds -; fi; }
+    [ -z "$a" ] || reader_ask_rounds() { present_rounds "$@"; }
     "$@" )
 }
 
@@ -2341,8 +2325,8 @@ proof_debts_read() {
   local p
   _proof_fields && line_held "${1:-}" || return 0
   # no field read here holds a blank, so a blank splits as a bar does
-  p="$_LINE_FIELDS_AWK"'
-    { e = line_ev() }
+  p='
+    { e = line_ev() } $1 == "debt" && line_kv("void") == "" { e = "admitted" }
     e == "void" { v = line_kv("id"); if (v != "") voided[v] = 1; next }
     e == "admitted" { n++; id[n] = line_kv("id"); su[n] = line_kv("suite"); tk[n] = line_kv("token"); at[n] = line_kv("at") }
     END {
@@ -2357,7 +2341,7 @@ proof_debts_read() {
       for (j = 1; j <= no; j++) print ord[j] "\t" ((ord[j] in bad) ? "" : when[ord[j]])
     }'
   if [ -n "${2:-}" ] && _proof_held_dir && _proof_reader_load && [ "$(reader_log "$2" 2>/dev/null)" = "$1" ] && proof_facts_at "$2"
-  then _proof_facts_awk -F'[| ]' "$p"; else line_lines "$1" | awk -F'[| ]' "$p"; fi 2>/dev/null
+  then _proof_facts_awk -F'[| ]' "$_LINE_FIELDS_AWK$p"; else _proof_read "$1" -F'[| ]' "$p"; fi 2>/dev/null
 }
 
 # proof_debts_open <debts> < <approval and proof lines> -> each debt left open: cleared by a floor or task proof
@@ -2714,8 +2698,7 @@ _facts_born_made() {
         print PROOF_EVIDENCE "\t" PROOF_QUESTION
       }')"
   fi
-  { printf '\034asks\n%s\n\034fixed\n%s\n\034marks\n%s\n\034finds\n%s\n\034rec\n' "$asks" "$fixed" "$marks" "$finds"
-    [ -z "$rec" ] || line_lines "$rec" 2>/dev/null; } | awk -F'|' "$_LINE_FIELDS_AWK"'
+  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read "$rec" '
     function rec_of(id) { return match(id, /#[0-9]+$/) ? substr(id, 1, RSTART - 1) : "" }
     function addq(cur, qs,   n, a, i) {
       n = split(qs, a, " ")
@@ -2723,19 +2706,13 @@ _facts_born_made() {
       return cur
     }
     function says(r) { return kind[r] == "review" ? rowq[r] : "" }
-    $0 == SUBSEP "asks" { part = 1; next }
-    $0 == SUBSEP "fixed" { part = 2; next }
-    $0 == SUBSEP "marks" { part = 3; next }
-    $0 == SUBSEP "finds" { part = 4; next }
-    $0 == SUBSEP "rec" { part = 5; next }
-    $0 == "" && part < 5 { next }
-    part == 1 { split($0, a, "\t"); recq[a[1]] = addq(recq[a[1]], a[2]); next }
-    part == 2 { split($0, x, "\t"); if (x[3] != "") print x[3] "\treview\t" recq[rec_of(x[1])]; next }
-    part == 3 { split($0, m, "\t"); if (m[1] != "") kind[m[1]] = m[2]; next }
-    part == 4 { split($0, f, "\t"); if (f[1] != "") rowq[f[1]] = addq(rowq[f[1]], recq[rec_of(f[3])]); next }
-    part == 5 && line_ev() == "published" {
-      r = line_kv("row"); c = line_kv("commit"); if ((r in kind) && c != "") print c "\t" kind[r] "\t" says(r)
-    }'
+    BEGIN {
+      for (n = split(ENVIRON["PROOF_A"], L, "\n"); ++i <= n; ) if (split(L[i], a, "\t")) recq[a[1]] = addq(recq[a[1]], a[2])
+      for (n = split(ENVIRON["PROOF_F"], L, "\n"); ++j <= n; ) if (split(L[j], x, "\t") && x[3] != "") print x[3] "\treview\t" recq[rec_of(x[1])]
+      for (n = split(ENVIRON["PROOF_M"], L, "\n"); ++k <= n; ) if (split(L[k], m, "\t") && m[1] != "") kind[m[1]] = m[2]
+      for (n = split(ENVIRON["PROOF_N"], L, "\n"); ++q <= n; ) if (split(L[q], f, "\t") && f[1] != "") rowq[f[1]] = addq(rowq[f[1]], recq[rec_of(f[3])])
+    }
+    $1 == "landed" && ((r = line_kv("row")) in kind) && (c = line_kv("commit")) != "" { print c "\t" kind[r] "\t" says(r) }'
 }
 
 # _facts_checked <tree> <commit> <check heads> -> 0 when a head on the list is <commit> or descends from it: the check

@@ -857,7 +857,7 @@ RLR="$(make_repo s-log-review)"; ( cd "$RLR" && git commit -q --allow-empty -m i
 PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
-printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
+printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\nsentence: 1 your data is lost\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
 printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
   "$LR_REC" "$LR_H" >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
 lr_reg() {
@@ -868,7 +868,7 @@ lr_owed() { lr_reg owed_list 2>/dev/null | cut -f1; }
 expect_eq "LR-0 precondition: the plan holds no proved: line, and the reader holds the log's review proof" "0|1" \
   "$(/usr/bin/grep -c '^proved:' "$PLR")|$(bash "${S46_LIB%/lib/*}/reader.sh" "$PLR" reviews | /usr/bin/grep -c "|evidence=$LR_REC|")"
 poke "$RLR" release-approval --preview
-expect_contains "LR-1 the release approval card lists the finding of the review the log alone holds" "data lost" "$OUT"
+expect_contains "LR-1 the release approval card lists the finding of the review the log alone holds" "your data is lost" "$OUT"
 poke "$RLR" finding-move "$LR_REC#9" fixed T1
 expect_contains "LR-3 finding-move takes the record as registered, and refuses only the finding it lacks" "holds no finding 9" "$OUT"
 lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1
@@ -892,7 +892,7 @@ who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'
 who_tx typed 02 $'D1: 1\nD2: 3\nD3: 1'; for r in 'D1: 1' 'D2: 3' 'D3: 1'; do who_act 02:10 rule "${r%%:*}" "$r"; done
 who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth'; who_act 11:01 rule D4 approved
 who_act 20:00 put D5 'the fifth'; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth'; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
-who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it'
+who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --removes
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 three replies typed in one prompt, after puts made in a loop, are each the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
@@ -914,7 +914,8 @@ poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
-# fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one.
+# fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
+# owed_standing lists a use from every use line, so an ask covered twice at once counts twice.
 printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
@@ -929,5 +930,14 @@ cv; cv 1
 expect_eq "CV-3 AC-2.2 an ask put before its standing approval is closed by it, off the register and the tick" "1|1|0|1" \
   "$CV|$(/usr/bin/grep -c 'approve:go|reply=standing.4' "$CVL")|$(cv_n)|$((CV1 - CV_ON))"
 expect_eq "CV-4 AC-2.3 …two rows on it write one use" 1 "$(/usr/bin/grep -c '|key=go|by=standing.4|' "$CVL")"
+# Three owed_open at once, each held after its read of the uses until all three have read, so ship-a's use is written twice.
+printf 'run/v1|ev=approval|key=standing.5|scope=approval:ship-*|said=s|at=2026-10-04T15:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"; CVB="$RLR/cv5"; mkdir -p "$CVB"
+cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "_cv${f#owed_standing}"
+  owed_standing() { local n=0; _cv "$@"; : > "$CVB/$BASHPID"; while set -- "$CVB"/*; [ $# -lt 3 ] && [ $((n += 1)) -le 100 ]; do sleep 0.1; done; }
+  owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
+cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
+cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
+expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer and the whole log's list each use once" \
+  "2|ship-a ship-b|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" cv_u)"
 
 finish

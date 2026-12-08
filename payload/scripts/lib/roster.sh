@@ -89,8 +89,8 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   local files="" suites_allowed="" suites_source="" re_executes="" amended="" extended=""
   local held="" done_marker="" questions="" lands_red="" red_evidence="" pushed="" row="" lands_on="" reason=""
   local landed="" landed_at="" has_landed=0 has_landed_at=0
-  local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at=""
-  local has_run_pid=0 has_run_log=0 has_run_head=0 has_run_cmd=0 has_run_started_at=0 has_run_rc=0 has_run_ended_at=0
+  local run_pid="" run_log="" run_head="" run_cmd="" run_started_at="" run_rc="" run_ended_at="" run_for=""
+  local has_run_pid=0 has_run_log=0 has_run_head=0 has_run_cmd=0 has_run_started_at=0 has_run_rc=0 has_run_ended_at=0 has_run_for=0
   local has_teammate_id=0 has_adopted_from=0 has_amended=0 has_extended=0
   local has_reason=0
   local has_held=0 has_done=0 has_questions=0 has_lands_red=0 has_red_evidence=0 has_pushed=0
@@ -154,6 +154,7 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
       run_started_at) run_started_at="$val"; has_run_started_at=1 ;;
       run_rc)         run_rc="$val";         has_run_rc=1 ;;
       run_ended_at)   run_ended_at="$val";   has_run_ended_at=1 ;;
+      for)            run_for="$val";        has_run_for=1 ;;
       files)          files="$val";          has_files=1 ;;
       suites_allowed) suites_allowed="$val"; has_suites_allowed=1 ;;
       suites_source)  suites_source="$val";  has_suites_source=1 ;;
@@ -195,14 +196,15 @@ roster_row() {  # <key>=<value> ... -> the row on stdout; 2 on an unknown key or
   if [ "$has_run_started_at" -eq 1 ]; then out="$out|run_started_at=$run_started_at"; fi
   if [ "$has_run_rc" -eq 1 ]; then         out="$out|run_rc=$run_rc"; fi
   if [ "$has_run_ended_at" -eq 1 ]; then   out="$out|run_ended_at=$run_ended_at"; fi
+  if [ "$has_run_for" -eq 1 ]; then        out="$out|for=$run_for"; fi
   if [ "$has_landed" -eq 1 ]; then out="$out|landed=$landed"; fi
   if [ "$has_landed_at" -eq 1 ]; then out="$out|landed_at=$landed_at"; fi
   printf '%s\n' "$out"
   return 0
 }
 
-# live_ids_of_name: the ids under an open contract of a name `roster_open_names` answers open, counted distinct; an
-# id is discharged by an ack later than its row's occupancy stamp. Reads `$ROSTER_FILE` and `$ROSTER_VERSION`.
+# The ids under an open contract of a name `roster_open_names` answers open, counted distinct; an id is discharged
+# by an ack later than its row's occupancy stamp. Reads `$ROSTER_FILE` and `$ROSTER_VERSION`.
 live_ids_of_name() {  # <name> -> the agent ids currently under an open contract, one per line
   local f="$ROSTER_FILE" ver="${ROSTER_VERSION:-$ROSTER_SCHEMA_VERSION}" ledger open nl='
 '
@@ -316,7 +318,7 @@ _ROSTER_OPEN_AWK="$_LINE_FIELDS_AWK"'
   }
 '
 
-# roster_open_names: a name is closed when an ack of it is strictly later than its latest live row's occupancy stamp,
+# A name is closed when an ack of it is strictly later than its latest live row's occupancy stamp,
 # and by nothing else: not a MET marker, not an older ack, not an unreadable stamp on either side (stamps compare
 # lexically). Open names print in first-seen order, an unnamed row as `(unnamed)`; [session id] keeps that session's
 # rows and rows with none. An unreadable roster answers nothing; an unreadable ledger reads as no ack.
@@ -364,9 +366,6 @@ roster_mark_landed() {  # <roster> <name> <40-hex commit> <ISO-UTC> -> 0 · 1 ·
 }
 
 # The name's latest row copied with its run fields replaced, before the landing's mark, appended by one `printf`.
-#
-#   roster_mark_run <roster> <name> <run_log> run_<key>=<value>...
-#
 # A start names `run_pid=` and drops the old run fields. An end names none, adds its fields, and needs the row still
 # naming <run_log>, so it never overwrites a newer start. rc 1 no row or another run; rc 2 a key, word, name or log
 # refused.
@@ -430,6 +429,20 @@ roster_landed() {  # <roster> <name> -> commit<TAB>at; 1 when the current work c
     c != "" { seen[c] = 1 }
     index($0, "|extended=") || (index($0, "|status=intended|") && !index($0, "|amended=") && !index($0, "|held=") && !index($0, "|adopted_from=")) { m = "" }
     END { if (m == "") exit 1; print m }' "$f" 2>/dev/null
+}
+
+roster_turn_ends() {  # <roster> -> name TAB agent_id TAB at TAB state, each name ended since its last (re)start
+  local f="${1:-}"
+  { [ -f "$f" ] && [ ! -L "$f" ] && [ -r "$f" ]; } || return 0
+  awk -F'|' "$_LINE_FIELDS_AWK"'
+    index($0, "roster-state/") == 1 { n = line_kv("name"); s = line_kv("restarted_at"); l = line_kv("launched_at")
+      if (l > s) s = l
+      if (s > go[n]) go[n] = s
+      next }
+    index($0, "turn-end/v1|") == 1 { n = line_kv("name"); if (!(n in at)) o[++k] = n
+      at[n] = line_kv("at"); e[n] = line_kv("agent_id") "\t" at[n] "\t" line_kv("state") }
+    END { for (i = 1; i <= k; i++) if (at[o[i]] > go[o[i]]) print o[i] "\t" e[o[i]] }' "$f" 2>/dev/null
+  return 0
 }
 
 # Every `roster-*.state` of a state directory, this session's and a dead one's included, asked for a row of the name,
@@ -497,10 +510,10 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 }
 
 # A ruling is the orchestrator's binding instruction to one live writer. A message is read only at idle, so it rides
-# the writer's tool calls: pushed by hooks/ruling-push.sh, guarded by the writer's commit and `ready`, which refuse
-# while it is unread. Its state is append-only events in the log of the run the writer's row names:
+# the writer's calls (hooks/ruling-push.sh), and its commit and `ready` refuse while it is unread. Its state is
+# append-only events in its row's run log:
 #
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|text=<one line>   the ruling (`rule`)
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<its shape>|text=<one line>   the ruling
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|by=<ack|commit|ready|deliver> read
 #
@@ -532,17 +545,31 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
   printf '%s' "$t"
 }
 
-# Prints the new ruling's id; 1, nothing written, for an empty text, no writer name or an unwritable roster.
-ruling_record() {  # <roster> <writer> <text> [<key=value>...: what it grants] -> the id
-  local f="${1:-}" w="${2:-}" t now id r flag
+ruling_shape() {  # <key=value>... -> 1 naming each part missing
+  local kv cause="" belongs="" kind="" leaves="" p need="cause belongs kind" rc=0
+  for kv in "$@"; do
+    case "$kv" in cause=*|belongs=*|kind=*|leaves=*) printf -v "${kv%%=*}" '%s' "$(ruling_clean "${kv#*=}")" ;; esac
+  done
+  [ "$kind" != fences ] || need="$need leaves"
+  for p in $need; do [ -n "${!p}" ] || { printf 'bionic: ruling refused — no %s=\n' "$p" >&2; rc=1; }; done
+  case "$kind" in ''|removes|fences) return "$rc" ;; esac
+  printf 'bionic: ruling refused — kind=%s is neither removes nor fences\n' "$kind" >&2; return 1
+}
+
+# Prints the new ruling's id; 1, nothing written, for no text or writer, a refused shape or an unwritable roster.
+ruling_record() {  # <roster> <writer> <text> <key=value>...: its shape and grant -> the id
+  local f="${1:-}" w="${2:-}" t now id r flag kv
+  local -a kvs=()
   t="$(ruling_clean "${3-}")"
   [ -n "$t" ] || return 1
   case "$w" in ''|*'|'*|*[[:space:]]*) return 1 ;; esac
+  for kv in "${@:4}"; do kvs+=("${kv%%=*}=$(ruling_clean "${kv#*=}")"); done
+  ruling_shape ${kvs[@]+"${kvs[@]}"} || return 1
   { [ -f "$f" ] && [ ! -L "$f" ]; } || return 1
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || return 1
   id="r${now}-${BIONIC_ID//./-}"
-  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "${@:4}" "text=$t" || return 1
+  _ruling_put "$f" "$w" "id=$id" "recorded=$now" "${kvs[@]}" "text=$t" || return 1
   for r in "${f%/*}"/roster-*.state; do
     [ "$r" = "$f" ] || /usr/bin/grep '^roster-state/' "$r" 2>/dev/null | /usr/bin/grep -F "|name=${w}|" >/dev/null || continue
     flag="$(ruling_pending_flag "$r")" && : >> "$flag" 2>/dev/null
@@ -573,10 +600,15 @@ _ruling_put() {  # <roster> <writer> id=<id> <key=value>...
   shift 2
   _ruling_run "$f" "$w"
   [ -n "$_RULING_PLAN" ] || return 1
+  _ruling_log "$_RULING_PLAN" "$1" "row=$_RULING_ROW" "writer=$w" "${@:2}"
+}
+
+_ruling_log() {
   bionic_need log.sh log_append || return 1
   bionic_need reader.sh reader_log || return 1
-  RUN_LOG="$(reader_log "$_RULING_PLAN" 2>/dev/null)" || return 1
-  RUN_LOG="$RUN_LOG" log_append ruling "$1" "row=$_RULING_ROW" "writer=$w" "${@:2}"
+  RUN_LOG="$(reader_log "$1" 2>/dev/null)" || return 1
+  shift
+  RUN_LOG="$RUN_LOG" log_append ruling "$@"
 }
 
 # A `shown=` stamp settles the flag and closes the page.

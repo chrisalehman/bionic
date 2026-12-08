@@ -26,6 +26,8 @@ created: 2026-11-27
 
 **Proposed** (Step 7, 2026-11-29). Drafted with the spec of wave 54 on 2026-11-27, from its decisions D4, D15, D16, D17, D18 and D19, before the build. Checked here against the settled head of the run, `78afdb44a0fe`, and its reviews.
 
+**Amended by** ADR-109 (Proposed 2026-12-07), which supersedes the one drainer: the drain lock, the batch stacked into one candidate and the bisect over the stack's prefixes are gone, and each row lands on its own check. `ready` printing `QUEUED`, one predicate for a green verdict, and a return carrying its reason and log still hold. The Decision below is as it was ruled; ADR-109 states what no longer holds.
+
 ## Context
 
 A landing lived exactly as long as its writer's `ready` call. The carrier was that call's own subshell, an entry counted as present only while that process lived, and every suite run stopped itself once the process was gone. Each row ran its own suites on its own candidate, and the gate gave room to one landing at a time. Wave 53's 92 landings were measured: 70% of all the minutes from ready to landed passed with no `ready` call alive, and of the time a landing was worked on, 43.5% was spent waiting while another row's landing ran. The person ruled that the landing work answers to that time ("D4: 1").

@@ -368,12 +368,12 @@ ww_pub T1 hand 2026-10-20T10:00:00Z >> "$(ll_log "$RW1")"
 ww_dec 2026-10-20T12:00:00Z decline >> "$(ll_log "$RW1")"
 ww_seal "$RW1"
 expect_eq "WINDOW-1 a hand landing before the window and a decline inside it read declines=1 by-hand=0" \
-  "hand-holds: total=1 · by-hand=0 · stop-runs=0 · declines=1 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=1 · acts=0 · by-hand=0 · stop-runs=0 · declines=1 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW1" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-1a …and a window that opens before the landing counts it: the record is read, the window moved it" \
-  "hand-holds: total=2 · by-hand=1 · stop-runs=0 · declines=1 " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T13:00:00Z)"
+  "hand-holds: total=2 · acts=1 · by-hand=1 · stop-runs=0 · declines=1 " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-1b …and one that closes before the decline drops it" \
-  "hand-holds: total=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
+  "hand-holds: total=1 · acts=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
 RW2="$(ll_world)"; WW_RD="$(dirname "$(ll_log "$RW2")")"; mkdir -p "$WW_RD"
 WW_PL="$(ll_plan "$RW2")"; WW_RO="$RW2/.bionic/tmp/roster-$WORLD_SID.state"
@@ -403,9 +403,9 @@ n=0; for q in adversarial structure evidence; do n=$((n + 1)); t="$(echo 10:30 1
 expect_eq "WINDOW-1c-0 precondition: the run's log holds the four regression proofs, six waivers (three of a question, three of a criterion) and three moves to fixed" "4/3/3/3" \
   "$(grep -c '|ev=proof|kind=regression|' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|question=' "$(ll_log "$RW2")")/$(grep -c '|ev=waiver|ac=' "$(ll_log "$RW2")")/$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW2")")"
 expect_eq "WINDOW-1c a wide window reads three of every kind, the adoptions placed by their events, the regressions past the first" \
-  "hand-holds: total=36 · by-hand=3 · stop-runs=3 · declines=3 · lifts=3 · amends=3 · holds=3 · extensions=3 · waivers=6 · second-regressions=3 · adoptions=3 · fixed=3 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=36 · acts=18 · by-hand=3 · stop-runs=3 · declines=3 · lifts=3 · amends=3 · holds=3 · extensions=3 · waivers=6 · second-regressions=3 · adoptions=3 · fixed=3 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW2" --since 2026-10-20T08:00:00Z --until 2026-10-20T16:00:00Z)"
-WW_1D="hand-holds: total=12 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=1 · holds=1 · extensions=1 · waivers=2 · second-regressions=1 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
+WW_1D="hand-holds: total=12 · acts=6 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=1 · holds=1 · extensions=1 · waivers=2 · second-regressions=1 · adoptions=1 · fixed=1 · needs-you=0 · unplaced=0"
 expect_eq "WINDOW-1d …and the window 11:00 to 13:00 reads one of each, every source filtered by its own time" \
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 rm -f "$WW_RO"
@@ -413,17 +413,17 @@ expect_eq "WINDOW-1e …and with the rosters gone, as a close leaves them, the l
   "$WW_1D" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 t=12:45; ww_hand amend w-a "widen the files" >> "$(ll_log "$RW2")"; ww_seal "$RW2"
 expect_eq "WINDOW-1f …and a second amend of one agent for one reason at another time is a second act" \
-  "$(printf '%s\n' "$WW_1D" | sed 's/total=12/total=13/; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
+  "$(printf '%s\n' "$WW_1D" | sed 's/total=12/total=13/; s/acts=6 /acts=7 /; s/amends=1 /amends=2 /')" "$(ww_hh "$RW2" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 
 RW5="$(ll_world)"
 printf 'run/v1|ev=hand|what=bypass|act=ran the gate by hand|by=fixture|why=the gate was down|at=2026-10-20T12:00:00Z\n' >> "$(ll_log "$RW5")"
 printf 'run/v1|ev=hand|what=end|why=stop the run|session=fixture|at=2026-10-20T12:10:00Z\n' >> "$(ll_log "$RW5")"
 ww_seal "$RW5"
 expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-runs=1, and total=2" \
-  "hand-holds: total=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
+  "hand-holds: total=2 · acts=2 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=0 · needs-you=0 · unplaced=0" \
   "$(ww_hh "$RW5" --since 2026-10-20T11:00:00Z --until 2026-10-20T13:00:00Z)"
 expect_contains "WINDOW-4a …and a window that closes before both reads neither" \
-  "hand-holds: total=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
+  "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
 RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
 { printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-20T11:00:00Z\n'; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
@@ -435,13 +435,13 @@ expect_contains "WINDOW-3 with no delivered: time the ends line runs the window 
 expect_eq "WINDOW-3a …and prints one time, the start: the plan's approval, never an end" \
   "2026-10-20T11:00:00Z" "$(ww_times "$WW_E4")"
 expect_contains "WINDOW-3b …and the counts read from the approval to now: the hand landing after it counts, the earlier decline does not" \
-  "hand-holds: total=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW4")"
+  "hand-holds: total=1 · acts=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW4")"
 printf '# page\n\n## Replay\n\nrelease-approval/v1|plan=%s|head=%s|at=2026-10-20T11:20:00Z|decisions=1\n' "$(ll_plan "$RW4")" "$WW_C" > "$WW_RD4/release-approval-cccccccc.md"
 WW_E4="$(ww_ends "$RW4")"
 expect_eq "WINDOW-3c a release approval page is no end: the ends line still prints the start alone and runs to now" \
   "2026-10-20T11:00:00Z|1" "$(ww_times "$WW_E4")|$(printf '%s\n' "$WW_E4" | grep -c 'until now')"
 expect_contains "WINDOW-3d …and the hand landing after the page is counted: the card does not stop the count" \
-  "hand-holds: total=1 · by-hand=1 · " "$(ww_hh "$RW4")"
+  "hand-holds: total=1 · acts=1 · by-hand=1 · " "$(ww_hh "$RW4")"
 LOG_AT=2026-10-20T11:40:00Z bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_step_event "$2" 9 "delivered=2026-10-20T11:40Z wave-x"' _ \
   "$REPO/payload/scripts/lib" "$(ll_plan "$RW4")"
 ww_pub T10 hand 2026-10-20T11:40:30Z >> "$(ll_log "$RW4")"
@@ -451,7 +451,7 @@ WW_E4="$(ww_ends "$RW4")"
 expect_eq "WINDOW-3e with a delivered: time the ends line prints both ends, the start and the plan's delivered: time, named as such" \
   "2026-10-20T11:00:00Z 2026-10-20T11:40Z|1" "$(ww_times "$WW_E4")|$(printf '%s\n' "$WW_E4" | grep -c 'until 2026-10-20T11:40Z (delivered:)')"
 expect_contains "WINDOW-3f …and the count reaches through the delivered minute: the act at 11:40:30 counts, the one at 11:41 does not" \
-  "hand-holds: total=2 · by-hand=2 · " "$(ww_hh "$RW4")"
+  "hand-holds: total=2 · acts=2 · by-hand=2 · " "$(ww_hh "$RW4")"
 section "§MOVED: a finding moved to fixed is placed by its time against the landing it names"
 # A move to fixed written before <T> lands is the landing's own business, outside the count; one written after <T> landed is a hand
 # marking a fix, inside it. The events stand after-first in the log, so a placement by line order reads them wrong.
@@ -465,7 +465,7 @@ ww_put "$RW6" 2026-10-20T12:30:00Z proof_finding_event "ref=record/wave-x/rev.md
 expect_eq "MOVED-0 precondition: the run's log holds the three moves and T2's one landing" "3|1" \
   "$(grep -c '|ev=finding|.*|to=fixed|' "$(ll_log "$RW6")")|$(grep -c '|ev=published|row=T2|' "$(ll_log "$RW6")")"
 expect_eq "MOVED-1 the move a minute after T2 landed counts, the one a minute before does not, the one naming a row never landed is unplaced" \
-  "hand-holds: total=1 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=1 · needs-you=0 · unplaced=1" \
+  "hand-holds: total=1 · acts=0 · by-hand=0 · stop-runs=0 · declines=0 · lifts=0 · amends=0 · holds=0 · extensions=0 · waivers=0 · second-regressions=0 · adoptions=0 · fixed=1 · needs-you=0 · unplaced=1" \
   "$(ww_hh "$RW6" --since 2026-10-20T09:00:00Z --until 2026-10-20T14:00:00Z)"
 RW7="$(ll_world)"
 ww_pub T2 queue 2026-10-20T12:00:00Z >> "$(ll_log "$RW7")"
@@ -659,6 +659,67 @@ RUR="$( cd "$RU" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
 expect_eq "(ru5) the landing report counts one landing and the one reused verdict" "1|1" \
   "$(printf '%s\n' "$RUR" | sed -n 's/^landings: queue=\([0-9]*\) .*/\1/p')|$(printf '%s\n' "$RUR" | sed -n 's/.* reused=\([0-9]*\) .*/\1/p')"
 
+section "§PARTS: the report splits each landing's wait into queued, gate, suites and rework, and names who held the room"
+# fails-when: a return's seconds count in rework and again in queued (pt1); the parts line is missing (pt2); the gate
+# is kept without the runs that overlapped it (pg); the 2.7.0 shape's batch and drain lines read as other parts (pto).
+# THE LOG, by hand, minutes after 2026-11-03T00:00Z: T1 is checked 2-16 and runs a 3-15. T4 is checked 3-21, asks for
+# b at 4 and is admitted at 14 while T1's a holds the room. T3 runs a red 34-37, is returned, ready again at 42, green.
+pt_e() { printf '%d' $((1793664000 + $1 * 60)); }
+pt_l() { printf 'run/v1|%s|at=2026-11-03T00:%s:00Z\n' "$2" "$1"; }
+pt_v() {  # <at mm> <row> <commit> <suite> <result> <asked mm> <admitted mm> [k=v]
+  pt_l "$1" "ev=verdict|row=$2|commit=$3|suite=$4|result=$5|log=-|admitted=$(pt_e "$7")|asked=$(pt_e "$6")|behind=-|width=2|${8:-tree=-}"
+}
+pt_report() { ( cd "$1" && bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$2/poker/line.sh" && _lr_reader || exit 9
+  landing_report "$3" "$PWD" yes "$4"' _ "$REPO/payload/scripts" "$BIONIC_HOOKS_DIR" "$(ll_plan "$1")" "${2:-}" 2>/dev/null ); }
+pt_parts() { printf '%s\n' "$1" | awk -v r="$2" '$1 == r { for (i = 3; i <= NF; i++) if ($i ~ /^(minutes|queued|gate|suites|rework|held-by)=/) s = s " " $i; print substr(s, 2) }'; }
+PT="$(ll_world)"
+{ pt_l 00 'ev=ready|row=T1|commit=c1'; pt_l 01 'ev=ready|row=T4|commit=c4'
+  pt_l 02 'ev=check|state=start|row=T1|commit=c1'; pt_l 02 'ev=candidate|row=T1|base=b0|commit=k1'
+  pt_l 03 'ev=check|state=start|row=T4|commit=c4'; pt_l 03 'ev=candidate|row=T4|base=b0|commit=k4'
+  pt_l 08 'ev=check|state=waiting|row=T4|on=held|req=-'
+  pt_v 15 T1 k1 a.test.sh green 03 03; pt_l 16 'ev=published|row=T1|commit=k1|kind=queue|by=-|why=-'
+  pt_l 16 'ev=check|state=stop|row=T1|commit=c1|why=published'
+  pt_v 20 T4 k4 b.test.sh green 04 14; pt_l 21 'ev=published|row=T4|commit=k4|kind=queue|by=-|why=-'
+  pt_l 21 'ev=check|state=stop|row=T4|commit=c4|why=published'
+  pt_l 30 'ev=ready|row=T3|commit=c3'; pt_l 33 'ev=check|state=start|row=T3|commit=c3'
+  pt_l 33 'ev=candidate|row=T3|base=b1|commit=k3'; pt_v 37 T3 k3 a.test.sh red 34 34
+  pt_l 37 'ev=returned|row=T3|why=red|detail=-|log=-'; pt_l 37 'ev=check|state=stop|row=T3|commit=c3|why=returned'
+  pt_l 42 'ev=ready|row=T3|commit=c3b'; pt_l 43 'ev=check|state=start|row=T3|commit=c3b'
+  pt_l 43 'ev=candidate|row=T3|base=b2|commit=k3b'; pt_v 48 T3 k3b a.test.sh green 44 44
+  pt_l 49 'ev=published|row=T3|commit=k3b|kind=queue|by=-|why=-'; pt_l 49 'ev=check|state=stop|row=T3|commit=c3b|why=published'
+} >> "$(ll_log "$PT")"
+seal_fixture "$(ll_plan "$PT")" "$(ll_log "$PT")"
+PTR="$(pt_report "$PT")"
+expect_eq "(pt1) each landing's four parts, the return's five minutes in rework alone" \
+  "minutes=16.0 queued=2.0 gate=0.0 suites=14.0 rework=0.0|minutes=20.0 queued=2.0 gate=10.0 suites=8.0 rework=0.0|minutes=19.0 queued=4.0 gate=0.0 suites=10.0 rework=5.0" \
+  "$(for r in T1 T4 T3; do pt_parts "$PTR" "$r" | sed 's/ held-by=[^ ]*//'; done | paste -sd'|' -)"
+expect_eq "(pt1b) …and on every row the four sum to its minutes within 1.0" "T1 T4 T3" \
+  "$(printf '%s\n' "$PTR" | awk '$2 == "queue" { s = 0; for (i = 3; i <= NF; i++) { split($i, kv, "=")
+    if (kv[1] == "minutes") m = kv[2]; else if (kv[1] ~ /^(queued|gate|suites|rework)$/) s += kv[2] }
+    d = s - m; if (d < 0) d = -d; if (d <= 1.0) o = o " " $1 } END { print substr(o, 2) }')"
+expect_eq "(pt2) a second line prints each part's median and 75th percentile" \
+  "parts: queued median=2.0m p75=3.0m · gate median=0.0m p75=5.0m · suites median=10.0m p75=12.0m · rework median=0.0m p75=2.5m" \
+  "$(printf '%s\n' "$PTR" | sed -n 2p)"
+expect_eq "(pg) the gate's ten minutes name T1's a, which held the room; the rows that never waited name none" \
+  "held-by=T1/a.test.sh:10.0m|held-by=-|held-by=-" \
+  "$(for r in T4 T1 T3; do pt_parts "$PTR" "$r" | sed 's/.* //'; done | paste -sd'|' -)"
+# THE 2.7.0 SHAPE: T3 again, carried by a drainer; a batch stands for the check's start, no drainer is queued.
+PO="$(ll_world)"
+{ pt_l 29 'ev=drain|state=stop|why=idle'; pt_l 30 'ev=ready|row=T3|commit=c3'; pt_l 31 'ev=drain|state=start'
+  pt_l 31 'ev=carry|row=T3|commit=c3'; pt_l 32 'ev=candidate|row=T3|base=b1|commit=k3'
+  pt_l 33 'ev=batch|id=bA|rows=T3|base=b1|commit=k3|tree=-'; pt_v 37 T3 k3 a.test.sh red 34 34 batch=bA
+  pt_l 37 'ev=returned|row=T3|why=red|detail=-|log=-'; pt_l 38 'ev=drain|state=stop|why=idle'
+  pt_l 42 'ev=ready|row=T3|commit=c3b'; pt_l 42 'ev=drain|state=start'; pt_l 42 'ev=carry|row=T3|commit=c3b'
+  pt_l 43 'ev=batch|id=bB|rows=T3|base=b2|commit=k3b|tree=-'; pt_v 48 T3 k3b a.test.sh green 44 44 batch=bB
+  pt_l 49 'ev=published|row=T3|commit=k3b|kind=queue|by=-|why=-|batch=bB'; pt_l 49 'ev=drain|state=stop|why=idle'
+} >> "$(ll_log "$PO")"
+seal_fixture "$(ll_plan "$PO")" "$(ll_log "$PO")"
+expect_eq "(pto) the same landing written by the 2.7.0 line gives the same four parts" \
+  "minutes=19.0 queued=4.0 gate=0.0 suites=10.0 rework=5.0 held-by=-" "$(pt_parts "$(pt_report "$PO")" T3)"
+pt_run() { pt_l "$1" "ev=run|log=r$1.log|rc=0" >> "$(ll_log "$PT")"; seal_fixture "$(ll_plan "$PT")" "$(ll_log "$PT")"
+  pt_report "$PT" 2026-11-03T00:52:00Z | sed -n 's/.* run=\([0-9]*\) .*/\1/p'; }
+expect_eq "(pti) a note at an instant counts the runs to it, the same once a later run is written" "1|1" "$(pt_run 50)|$(pt_run 55)"
+
 section "§LANDS: the entries amend --lands set are the ones the row's next ready runs, with its writer and tree"
 # fails-when: ready reads lands_on= from the first roster row (it runs a), or the writer or tree moves.
 LS="$(ll_world)"; ll_launch "$LS" T1 a.test.sh
@@ -696,7 +757,7 @@ tw_lib() { ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/pa
 printf 'run/v1|ev=published|row=T3|commit=c3|kind=queue|by=-|why=-|at=2026-11-03T00:00:03Z\n' >> "$TWL"
 printf 'run/v1|ev=published|part=reviews|commit=%s|branch=wave/x|tree=-|by=T3|at=2026-11-03T00:00:05Z\n' "$TWC" >> "$TWL"
 seal_fixture "$TWP" "$TWL"
-expect_eq "(lg3) a part is no landing: the record's landings and the reader's landed rows are T3 alone, the part still read" "T3|T3|1" \
-  "$(tw_lib units_record_landings "$TWL" | cut -f2 | paste -sd' ' -)|$(bash "$REPO/payload/scripts/reader.sh" "$TWP" landed | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | paste -sd' ' -)|$(line_lines "$TWL" | grep -c '|part=reviews|')"
+expect_eq "(lg3) a part is no landing: the record's landings and the reader's landed rows are T3 alone, the part in the log" "T3|T3|1" \
+  "$(tw_lib units_record_landings "$TWL" | cut -f2 | paste -sd' ' -)|$(bash "$REPO/payload/scripts/reader.sh" "$TWP" landed | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | paste -sd' ' -)|$(grep -c '|part=reviews|' "$TWL")"
 
 finish

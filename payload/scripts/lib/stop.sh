@@ -48,18 +48,24 @@ _stop_hook_dirname() {  # -> _STOP_HOOK_DIR_RAW, dirname "$0" without the fork
 _stop_hook_dirname
 _STOP_HOOK_DIR_ABS="$(cd "$_STOP_HOOK_DIR_RAW" 2>/dev/null && pwd)"
 
-# At column zero: tests extract swept_marker_write() and SWEPT_SCHEMA= with ^-anchored patterns.
+# The two line schemas and their writers sit at column zero, so tests extract them with ^-anchored patterns and a
+# copy of this file carries them.
 SWEPT_SCHEMA="landing-swept/v1"
+TURN_END_SCHEMA="turn-end/v1"
 # hooks/dispatch-preflight.sh's roster version, copied.
 ROSTER_VERSION="v1"
 
-# The one writer of a landing-swept/v1 marker, here so a copy of this file carries it.
 swept_marker_write() {  # <roster file> <at> <session> <name> <agent id> <state> -> 0/1
   local f="$1" at="$2" sid="$3" name="$4" aid="$5" state="$6"
   [ -n "$f" ] || return 1
   printf '%s|at=%s|session=%s|name=%s|agent_id=%s|state=%s\n' \
     "$SWEPT_SCHEMA" "$at" "$sid" "$name" "$aid" "$state" >> "$f" 2>/dev/null
   return 0
+}
+
+turn_end_write() {  # swept_marker_write's arguments
+  local SWEPT_SCHEMA="$TURN_END_SCHEMA"
+  swept_marker_write "$@"
 }
 
 # worktree_for_row lowercases the name; on a case-sensitive filesystem the scan by lowercased basename finds the tree.
@@ -213,16 +219,16 @@ return "$_adv"
 
 # ─── stop_landing_gate ───
 #
-# Stop sweeps: a row whose agent_id left background_tasks[] has landed, and each declaring a deliverable is judged once
-# (`session-sweeper.sh verdict`), marked landing-swept/v1, and refused once when UNMET and not acked. A teammate never
-# leaves background_tasks[], so SubagentStop judges it at its own stop and the sweep only rechecks it.
+# Stop judges once each landed row (its agent_id left background_tasks[]) declaring a deliverable, marks it
+# landing-swept/v1, and refuses it once when UNMET and not acked. A teammate never leaves background_tasks[]:
+# SubagentStop judges it at each stop, and writes turn-end/v1 for a stop it lets end.
 # [WALL: tests/landing-gate.test.sh]
 
 stop_landing_gate() {  # <event> -> 0 nothing · 1 advisory · 2 block
   local _ev="${1:-}" _adv=0
   local EVENT MODE STOP_AGENT_ID STOP_AGENT_NAME LIVE_IDS ROSTER_FILE SWEEPER
   local CANDIDATES LINE REFUSALS REFUSE_KIND NOW AID NAME KIND CFILES
-  local VERDICT VERDICT_RC STATE
+  local VERDICT VERDICT_RC STATE TE_NAME TE_STATE="" LG_REENTRY=""
   local LG_WT LG_MAIN_BRANCH LG_BASE LG_WHY LG_WORKING_BRANCH
   local LG_ROW_RC LG_ROW_ID LG_ROW_BASE LG_FALLBACK_WHY LG_BASE_SRC LG_RUN_PLAN
   local _LG_ROW_ID _LG_ROW_BASE
@@ -252,6 +258,7 @@ else
   case "$STOP_AGENT_ID" in *[!A-Za-z0-9_.@-]*) return "$_adv" ;; esac
   STOP_AGENT_NAME=$(bionic_jq .agent_type)
   case "$STOP_AGENT_NAME" in *[!A-Za-z0-9_-]*) STOP_AGENT_NAME="" ;; esac
+  [ "$(bionic_jq .stop_hook_active)" = true ] && LG_REENTRY=1
 fi
 [ -d "$BIONIC_ROOT" ] || return "$_adv"
 
@@ -270,9 +277,9 @@ SWEEPER="${_STOP_HOOK_DIR_ABS}/session-sweeper.sh"
 [ -f "$SWEEPER" ] || return "$_adv"
 
 # One pass over the roster, folded as `latest_rows` folds it. It prints <agent_id> TAB <name> TAB <kind> [TAB <files>],
-# kind `verdict` (a first answer) or `recheck` (a supersession).
+# kind `verdict` (a first answer), `recheck` (a supersession), `end` (judged only) or `none`.
 CANDIDATES=$(awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEMA}|" -v sid="$BIONIC_SID" \
-                 -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" '
+                 -v mode="$MODE" -v pid="$STOP_AGENT_ID" -v atype="$STOP_AGENT_NAME" -v reentry="$LG_REENTRY" '
   index($0, spfx) == 1 {
     nf = split($0, f, "|"); a = ""; mn = ""; ms = ""
     for (i = 1; i <= nf; i++) {
@@ -320,12 +327,11 @@ CANDIDATES=$(awk -v pfx="roster-state/${ROSTER_VERSION}|" -v spfx="${SWEPT_SCHEM
       if (nm == "" && atype != "" && (atype in seen) && tm[atype] != "") nm = atype
       # A stop on no row of ours, as the harness sends for its own agents, is not ours to answer.
       if (nm == "") exit
-      if (dl[nm] == "") exit                # declares nothing; MET vacuously either way
       a = ((nm in agent) && agent[nm] != "") ? agent[nm] : pid
-      if (a == "") exit
       # Both keys: the marker may carry the row id or the payload id.
-      if ((a in swept) || (pid in swept)) exit
-      printf "%s\t%s\t%s\t%s\n", a, nm, "verdict", fl[nm]
+      k = (reentry || (a in swept) || (pid in swept)) ? "end" : "verdict"
+      if (dl[nm] == "") k = "none"
+      printf "%s\t%s\t%s\t%s\n", a, nm, k, fl[nm]
       exit
     }
 
@@ -369,10 +375,13 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
   [ -n "$AID" ] && [ -n "$NAME" ] || continue
   # Still in flight: no verdict and no marker, its one answer still owed.
   case "$LIVE_IDS" in *"|$AID|"*) continue ;; esac
+  TE_NAME="$NAME"
+  [ "$KIND" = none ] && { TE_STATE=NONE; continue; }
 
   # From the repo, with the session key; a failed cd exits 9, out of the verb's exit-1 band.
   VERDICT=$( cd "$BIONIC_ROOT" 2>/dev/null || exit 9
-             CLAUDE_CODE_SESSION_ID="$BIONIC_SID" bash "$SWEEPER" verdict "$NAME" 2>/dev/null )
+             BIONIC_ENDED_ID="${STOP_AGENT_ID:+$AID}" CLAUDE_CODE_SESSION_ID="$BIONIC_SID" \
+               bash "$SWEEPER" verdict "$NAME" 2>/dev/null )
   VERDICT_RC=$?
 
   # Any code but 0 or 1 is no answer, and marks nothing.
@@ -382,6 +391,8 @@ while IFS=$'\t' read -r AID NAME KIND CFILES; do
   [ -n "$LINE" ] || continue
 
   STATE=$(_field state)
+  TE_STATE="$STATE"
+  [ "$KIND" = end ] && continue
 
   # A recheck marks only a changed answer, MET; another UNMET would repeat at every turn end.
   if [ "$KIND" = "recheck" ] && [ "$STATE" != "MET" ]; then
@@ -496,6 +507,9 @@ done <<EOF
 $CANDIDATES
 EOF
 
+if [ -z "$REFUSALS" ] && [ "$MODE" = landing ] && [ -n "$TE_STATE" ]; then
+  turn_end_write "$ROSTER_FILE" "$NOW" "$BIONIC_SID" "$TE_NAME" "$STOP_AGENT_ID" "$TE_STATE"
+fi
 [ -n "$REFUSALS" ] || return "$_adv"
 # On SubagentStop the refusal goes to the writer, on that event's one channel; on Stop it is the orchestrator's duty.
 local LG_CHANNEL=exit2
@@ -626,7 +640,6 @@ _SD_BOUND="$_ST_PREV_END"
 _SD_SET="$(stop_standdown_set "$_SD_BOUND")"
 if [ -n "$_SD_SET" ]; then
   STANDDOWN_MISSING=$(printf '%s\n' "$STREAM" | awk -F'\t' -v want="$_SD_SET" '
-    $1 == "USER" { n = 0; answered = " "; next }
     $1 == "SD-DECLINE" { answered = answered $2 " "; next }
     $1 == "STOP"       { n++; sw[n] = $2; sid[n] = $3; next }
     $1 == "AGENTERR"   { if ($2 != "") err[$2] = 1; next }
@@ -654,7 +667,6 @@ fi
 # A decline is written as `session-poker.sh hold` writes a hold, so the tick leaves the agent while it is unchanged.
 if [ -n "$_SD_SET" ] && [ -f "${HOOK_DIR}/session-poker.sh" ]; then
   printf '%s\n' "$STREAM" | awk -F'\t' '
-    $1 == "USER" { n = 0; split("", why); next }
     $1 == "SD-DECLINE" { if (!($2 in why)) order[++n] = $2; why[$2] = $3; next }
     END { for (i = 1; i <= n; i++) printf "%s\t%s\n", order[i], why[order[i]] }
   ' | while IFS=$'\t' read -r _sd_name _sd_why; do

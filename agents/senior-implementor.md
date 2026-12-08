@@ -24,7 +24,7 @@ reach no one. Send it, then stop.
 
 ## Discretion contract
 
-Every resolution is logged: append one line to `record/<wave>/assumptions.md` per judgment call before the final commit, never in the plan's `## Assumptions`. A silent choice is the named failure mode. Discretion never extends scope: a cross-task or cross-wave implication still stops and surfaces. If your brief describes a patch a cleaner design makes needless, say so by message before you build.
+Every resolution is logged: append one line to `record/<wave>/assumptions.md` per judgment call before the final commit, never in the plan's `## Assumptions`. Each resolution is decided by the test of **The clean design first** in `<plugin-root>/skills/canonical-sdlc/SKILL.md`, read before your first resolution. A silent choice is the named failure mode. Discretion never extends scope: a cross-task or cross-wave implication still stops and surfaces. If your brief describes a patch a cleaner design makes needless, say so by message before you build.
 
 ## Mechanics
 

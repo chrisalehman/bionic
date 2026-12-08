@@ -36,7 +36,7 @@ set +x +v
 #   9. the pages: the judge's agents-src/render.sh --check in `git archive` of the head; a head with none passes.
 #  10. the uncalled tests: `dead_fns` at the head, less those uncalled at BIONIC_CHECK_BASE (else the release), each
 #      refused by name; a pass prints one `dead-tests:` line.
-#  11. a starts.ceiling line above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
+#  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
 #  12. the project's own git config holds no identity.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
@@ -251,10 +251,7 @@ nums_check() {
     [ "$(worktree_row_kind "$plan" "$row")" != integrate ] || continue
     echo "release-check: the landing numbers of $ver are at $h12, and $row landed after them at ${c:0:12}; render them again with release-note"
     bad=1
-  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_lines "$rec" 2>/dev/null \
-    | awk -F'|' '($1 == "line/v1" || $1 == "run/v1") && $2 == "ev=published" { r = c = ""
-      for (k = 3; k <= NF; k++) { if (index($k, "row=") == 1) r = substr($k, 5); if (index($k, "commit=") == 1) c = substr($k, 8) }
-      if (r != "" && c != "") print r "|" c }')
+  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_answers "$rec" '$1 == "landed" && (r = line_kv("row")) != "" && (c = line_kv("commit")) != "" { print r "|" c }' 2>/dev/null)
   [ "$bad" -ne 0 ] || echo "landing-numbers: $ver agrees with the landing report at $h12"
   return "$bad"
 }
@@ -272,12 +269,13 @@ ceiling() {
 }
 # field_of <n> <words...> -> the nth word, 0 when there is none.
 field_of() { shift "$1" 2>/dev/null || set --; echo "${1:-0}"; }
+unheld() { echo "$1 — no release named, so the $2 are not held"; }
 # kind_check <label> <field> <name> <growth> -> one kind of check 5: field <field> of the count against the ceiling
 # <name> holds it to, raised by the growth the approved plan states for it when that is above 0.
 kind_check() {
   local lab="$1" f="$2" nm="$3" g="$4" t bt="" said="" c
   t="$(field_of "$f" $head_n)"
-  if [ -z "$rel" ]; then echo "$lab $t — no release named, so the $nm are not held"; return 0; fi
+  [ -n "$rel" ] || { unheld "$lab $t" "$nm"; return; }
   [ -n "$rel_n" ] || { echo "release-check: refused — $lab cannot count the release at $rel"; return 2; }
   ceiling "$nm" "$(field_of "$f" $rel_n)" || return
   [ "$g" -gt 0 ] || g=0
@@ -310,18 +308,20 @@ approved_text() {
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
 starts_check() {
-  local f h="" n=0 r=0 bad=0 cmd c t txt=""
-  f="$(git show "$head:tests/lib/starts.ceiling" 2>/dev/null)" || { echo "starts: $head holds no tests/lib/starts.ceiling"; return 0; }
-  [ -z "$relc" ] || h="$(git show "$relc:tests/lib/starts.ceiling" 2>/dev/null)"
-  while read -r cmd c _; do
-    case "$cmd" in ''|'#'*) continue ;; esac
-    case "$c" in ''|*[!0-9]*) echo "release-check: refused — starts.ceiling gives $cmd no number"; return 2 ;; esac
-    n=$(( n + 1 )) t="$(awk -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }' <<< "$h")"
+  local ceil=payload/scripts/lib/ceilings.sh f h="" n=0 r=0 bad=0 w cmd c t txt=""
+  tbl() { git show "$1:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p'; }
+  f="$(tbl "$head")"; [ -n "$f" ] || { echo "starts: $head holds no table in $ceil"; return 0; }
+  [ -n "$rel" ] || { set -- $f; unheld "starts: $# commands" starts; return; }
+  [ -z "$relc" ] || h="$(tbl "$relc")"
+  for w in $f; do
+    cmd="${w%=*}" c="${w#*=}"
+    case "$c" in ''|*[!0-9]*) echo "release-check: refused — $ceil gives $cmd no number"; return 2 ;; esac
+    n=$(( n + 1 )) t="$(tr ' ' '\n' <<< "$h" | awk -F= -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }')"
     [ "$c" -gt "${t:--1}" ] || continue
     r=$(( r + 1 )); [ -n "$txt" ] || txt="$(approved_text)"
     grep -qxF "starts-raise: $cmd $c" <<< "$txt" && continue
-    echo "release-check: tests/lib/starts.ceiling states $cmd $c, the release${rel:+ at ${rel:0:12}} holds ${t:-none}, and the approved plan states no starts-raise: $cmd $c"; bad=1
-  done <<< "$f"
+    echo "release-check: $ceil states $cmd $c, the release${rel:+ at ${rel:0:12}} holds ${t:-none}, and the approved plan states no starts-raise: $cmd $c"; bad=1
+  done
   [ "$bad" -eq 0 ] || return 1
   echo "starts: $n commands, $r raised, each stated"
 }
@@ -389,7 +389,7 @@ size_check() {
   local x m rx rm cx xl r bx="" bm="" bad=0 said="" cw=""
   [ "$head_rc" -eq 0 ] || return 0
   set -- $head_n; x="$3" m="$4"
-  if [ -z "$rel" ]; then echo "size: executable $x · comment $m — no release named, so neither is held"; return 0; fi
+  [ -n "$rel" ] || { unheld "size: executable $x · comment $m" sizes; return; }
   [ -n "$rel_n" ] || { echo "release-check: refused — size cannot count the release at $rel"; return 2; }
   set -- $rel_n; rx="$3"
   ceiling comment "$4" || { [ $? -eq 1 ] || return 2; bad=1; }

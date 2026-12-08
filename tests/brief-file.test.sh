@@ -5,6 +5,7 @@
 #            a row's section is its judgment, and a row with none is marked absent in words; every verb the
 #            file names is listed; a section naming no verb, or typing a contract label, is refused with
 #            nothing written; a brief this verb did not render is never rewritten.
+#   §RULINGS the brief of a review that reads structure carries every ruling of the run; no other review's does.
 #   §BAR     no suite leaves Lands-on for the landing bar, edited or not; a command over it leaves, stays in Suites and is named.
 #   §LANDS-ONE a review-born row is born naming the suites its brief lands on: one reader of a row's suites serves the
 #            brief and the birth line, over a table that carries no lands-on column.
@@ -44,7 +45,10 @@ BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
   printf '| T4 | 4 | build | a section typing a contract | — | 30 | REQ-1 | lib/d.sh, tests/d.test.sh | — |\n'
   printf '| T5 | 4 | build | a command lands | — | 30 | REQ-1 | lib/e.sh, tests/e2.test.sh | — |\n'
-  printf '| R1 | 6 | review | the critic reads it · questions: adversarial,structure | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md, record/wave-01-fixture/critic-structure.md | — |\n\n'
+  printf '| V1 | 5 | verify | walk | — | 30 | REQ-1 | record/wave-01-fixture/walk.md | record/wave-01-fixture/walk.md |\n'
+  printf '| V2 | 5 | verify | criteria | — | 30 | REQ-1 | record/wave-01-fixture/criteria.md, record/wave-01-fixture/walk.md | record/wave-01-fixture/criteria.md |\n'
+  printf '| R1 | 6 | review | the critic reads it · questions: adversarial,structure | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md, record/wave-01-fixture/critic-structure.md | — |\n'
+  printf '| R2 | 6 | review | the auditor reads it · questions: evidence | — | 30 | REQ-1 | record/wave-01-fixture/auditor-evidence.md | — |\n\n'
   printf '## T1 — the build with a section\n\nResearch to read: record/wave-01-fixture/research.md\nRulings: render again with bash /x/hooks/session-poker.sh brief T1 once this section changes.\n\nsuites: a.test.sh, shared.test.sh\n\n'
   printf '## T3 — naming no verb\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
   printf '## T4 — typing a contract\n\nRe-executes: `cd /tmp/x && bash tests/d.test.sh`\n\n'
@@ -97,6 +101,16 @@ expect_contains "R6c …beside the way to give it one" "brief T2 w01-T2" "$(judg
 poke "$BR" brief T2 w01-T2
 expect_eq "R6d a second render of a row not yet dispatched replaces its own file (exit 0)" "0" "$RC"
 
+BF_SHAPE="$(bash -c '. "$1" && printf %s "$PROOF_RECORD_SHAPE"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh")"
+bf_shape() { grep -cFx "Record shape: $BF_SHAPE" "$BD/$1.md"; }
+poke "$BR" brief V1 w01-V1
+expect_eq "R6e a walk row's brief carries the shape right after Expected artifact" "0|1|1" \
+  "$RC|$(bf_shape w01-V1)|$(grep -A1 '^Expected artifact:' "$BD/w01-V1.md" | grep -c '^Record shape: ')"
+expect_eq "R6f …naming the header, the four words and the verdict: line" "3" \
+  "$(grep -o 'columns AC and verdict\|UNVERIFIABLE or WAIVED\|line: verdict: <VERDICT>' <<< "$BF_SHAPE" | wc -l | tr -d ' ')"
+poke "$BR" brief V2 w01-V2
+expect_eq "R6g a row whose Files name the walk's record carries it, a build row none" "0|1|0" "$RC|$(bf_shape w01-V2)|$(bf_shape w01-T1)"
+
 VL="$(bash "$POKER" 2>&1 | sed -n 's/.*session-poker\.sh \([a-z][a-z-]*\).*/\1/p' | sort -u)"
 NAMED="$(cat "$BD/w01-T1.md" "$BD/w01-T2.md" "$BD/w01-R1.md" | grep -o 'session-poker\.sh [a-z][a-z-]*' | sed 's/^session-poker\.sh //' | sort -u)"
 expect_contains "R7 setup: the verb listing is read" "brief" "$VL"
@@ -130,6 +144,18 @@ for rf in "$BIONIC_HOOKS_DIR"/../agents/*.md; do
 done
 expect_eq "R12 setup: the six role files are read" "6" "$ROLE_N"
 expect_eq "R12b each role file that names the landing verb has the script before it (and each names it)" "" "$ROLE_BAD"
+
+section "§RULINGS: the brief of a review that reads structure carries every ruling of the run, and no other review's does"
+# fails-when: the review branch reads the run's rulings only for grants.
+cat >> "$REC/run.log" <<EOF
+run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1|cause=the cause|belongs=lib|kind=fences|leaves=the old path|text=t|at=${t}:07Z
+run/v1|ev=ruling|writer=-|d=D3|cause=no page states it|belongs=the page|kind=removes|by=decision|at=${t}:08Z
+EOF
+poke "$BR" brief R1 rul-R1; RL_RC="$RC"; poke "$BR" brief R2 rul-R2
+rl_lines() { grep '^ruling ' "$BD/$1.md" | paste -sd'|' -; }
+expect_eq "RL-1 the structure review's brief holds each ruling's id, cause and removes or fences, a fence with what it leaves" \
+  "0|ruling r1: the cause · fences · leaves the old path|ruling D3: no page states it · removes" "$RL_RC|$(rl_lines rul-R1)"
+expect_eq "RL-2 a review brief with no structure question renders (exit 0) and holds none" "0|" "$RC|$(rl_lines rul-R2)"
 
 section "§BAR: no suite leaves Lands-on for the landing bar; a command over it leaves, kept in Suites, and named"
 # The landing judges a suite by the row's edit (landing-line-1 §TOO-LONG), which no brief can know.

@@ -2,14 +2,14 @@
 # tests/hook-timeout.test.sh — HOOKS NEVER TIME OUT, asserted as a COUNT THAT MUST NOT GROW WITH THE INPUT.
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
-# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE and §TURN-END read a
-# clock: a slowed wall answers before the platform's limit, a late turn end ends. tests/flat.test.sh holds each hook to half its deadline.
+# that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LONG-RUN read a
+# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/flat.test.sh holds each hook to half its deadline.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
 # 64 KB / 200 KB plan; b2-b4, c, d, e, f, g, k bash-walls commands (heredoc, quote-dense, `&&` chain, `python3 -c`).
 # Every row runs under /bin/bash (3.2) and the newest bash on PATH, and asserts the verdict only the far side of its
-# hot path gives, so an early exit cannot count equal for the wrong reason.
+# hot path gives, so an early exit cannot count equal.
 # THE TRACER is a BASH_ENV prelude pointing xtrace at fd 87 with a marker in PS4; 3.2 lacks BASH_XTRACEFD, so it gets a
 # DEBUG trap that re-points fd 2 before each command. Markers are counted as bytes (`LC_ALL=C`): pipeline stages share
 # the fd and a UTF-8 grep skipped a marker after half an em dash.
@@ -43,7 +43,7 @@ mkdir -p "$FAKE_HOME" "$SANDBOX/in" "$HT_TMP"
 
 # The count rows measure commands, not time: unless a hook under test is named, they run a copy of the payload whose
 # table (scripts/lib/ceilings.sh) gives both walls a limit no input here reaches, so a loaded machine cannot cut a large
-# input off at the wall's own deadline. §DEADLINE and §TURN-END drive the shipped hooks.
+# input off at the wall's own deadline. The clock sections drive the shipped hooks.
 HT_PLUG="$SANDBOX/plug"
 if [ -z "${BIONIC_BASH_WALLS_UNDER_TEST:-}${BIONIC_GOVERNING_SKILL_UNDER_TEST:-}" ]; then
   mkdir -p "$HT_PLUG" && cp -RL "$BIONIC_SCRIPTS_DIR/payload/." "$HT_PLUG/" 2>/dev/null
@@ -238,8 +238,8 @@ def quoted(size):
 def dash_seg(n):
     return 'printf %s "' + ("—" * n) + '" > out.txt'
 
-# -- e, f, g: a python3 -c body, never a heredoc, so nothing strips it before the classifier
-#    (T22). Many short lines, not a few long ones: cmd_class's line loop cost lines × length.
+# -- e, f, g: a python3 -c body, never a heredoc, so nothing strips it before the classifier.
+#    Many short lines, not a few long ones: cmd_class's line loop cost lines × length.
 def pybody(size, measure_bytes):
     b = ["import re", "p = \".bionic/docs/plans/active.md\"", "s = open(p).read()"]
     n = 0
@@ -249,8 +249,8 @@ def pybody(size, measure_bytes):
     b.append("open(p, \"w\").write(s)")
     return "\n".join(b)
 
-# -- k: many SHORT double-quoted runs, each holding a backslash, then `make` (wave-24 critic
-#    Addendum 2 B1). The quote-end scan paid per run on this shape; e/f are ONE long run. --
+# -- k: many SHORT double-quoted runs, each holding a backslash, then `make`.
+#    The quote-end scan paid per run on this shape; e/f are ONE long run. --
 def kq(runs):
     return "echo " + " ".join(['"\\""'] * runs)
 
@@ -261,7 +261,7 @@ for suffix, hd_size, c_size, d_n, e_size, k_runs, g_size in (
     put("b2" + suffix, bash_payload(r_agent, h + "\ngit commit -m 'T4: rewrite'", agent=True))
     # b3, b4: b2's heredoc behind a leading cd, then a commit. b3's cd is relative, so only the
     # leading-cd read runs; b4's names an absolute directory, so the scan for later cds runs
-    # too. The evidence gate's refusal of what Step 5 owes can only come after both (T28).
+    # too. The evidence gate's refusal of what Step 5 owes can only come after both.
     put("b3" + suffix, bash_payload(r_commit, "cd sub && " + h + "\ngit commit -m x"))
     put("b4" + suffix, bash_payload(r_commit, "cd " + r_commit + " && " + h + "\ngit commit -m x"))
     meta["b3" + suffix] = len("cd sub && " + h + "\ngit commit -m x")
@@ -290,7 +290,7 @@ for suffix, hd_size, c_size, d_n, e_size, k_runs, g_size in (
     meta["k" + suffix] = len(k)
     # g, g2: run where the cwd holds `memory` and the command does not. g writes inside the
     # repo, so silence; g2 writes the store after the same body, and the memory wall's refusal
-    # can only come from a tokenizer that walked past it (T28).
+    # can only come from a tokenizer that walked past it.
     gbody = pybody(g_size, True)
     gq = "python3 -c '" + gbody + "'"
     put("g" + suffix, bash_payload(r_mem, gq + " > out.md"))
@@ -396,12 +396,12 @@ row a2 "$GS_HOOK" "$R_GS" 2 "kind bogus" err
 section "2 — bash-walls: the heredoc, the quote-dense command, the long chain segment"
 row b2 "$WALLS_HOOK" "$R_AGENT"  2 "a read-only role never commits" err
 row c  "$WALLS_HOOK" "$R_COMMIT" 2 "a fact this step owes is missing" err
-# d is the input counted (silence); d2 adds a build segment behind the long one, so its deny proves the walk got past it.
+# d2 adds a build segment behind d's long one, so its deny proves the walk got past it.
 row d  "$WALLS_HOOK" "$R_CHAIN"  0 SILENT out
 row d2 "$WALLS_HOOK" "$R_CHAIN"  0 "chain-class command" out
 
 section "2b — bash-walls: a quoted python3 -c body the classifier reads whole (T22)"
-# e is counted (silence); e2 and f put `make` after the body, so their deny proves the reading walked past it.
+# e2 and f put `make` after e's body, so their deny proves the reading walked past it.
 row e  "$WALLS_HOOK" "$R_CHAIN"  0 SILENT out
 row e2 "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
 row f  "$WALLS_HOOK" "$R_CHAIN"  0 "farm-out [deny] class=build" err
@@ -445,17 +445,19 @@ expect_true "permission-answer [/bin/bash]: the tracer counted the carrier (${PA
 expect_eq "permission-answer [/bin/bash]: the carrier answers in as many commands at 64 KB as at 16 KB" "$PA_NS" "$PA_NL"
 
 section "DEADLINE — a wall slowed past its own deadline answers before the platform's limit and says to run again"
-# fails-when: the bionic_deadline_arm call is deleted from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh,
-# so that wall, slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time,
-# so DL-1's refusal proves nothing (DL-0). The commit wall answers late, the guard refuses.
-# The slow seam is an awk first on PATH whose every call made while the deadline is armed holds until it fires, at most
-# 2 s; a `sleep` first on PATH marks the deadline's sleeper (its operand is BIONIC_DEADLINE_S) armed, then fired.
-HT_SLOW="$SANDBOX/slow"; mkdir -p "$HT_SLOW"
-printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
-  "$HT_SLOW" "$HT_SLOW" "$(command -v awk)" > "$HT_SLOW/awk"
+# fails-when: the deadline is cut from hooks/bash-walls.sh or hooks/canonical-sdlc-governing-skill.sh, so that wall,
+# slowed past a 1 s BIONIC_DEADLINE_S, admits the call (DL-1); the payload is refused when judged in time, so DL-1's
+# refusal proves nothing (DL-0). The commit wall answers late, the guard refuses. A seam first on PATH (awk; cat in
+# HT_ONE) holds each call, or each matching HT_ARGS, while the deadline is armed until it fires or 2 s pass; a `sleep`
+# first on PATH marks the deadline's sleeper (operand BIONIC_DEADLINE_S) armed, then fired.
+HT_SLOW="$SANDBOX/slow"; HT_ONE="$SANDBOX/one"; mkdir -p "$HT_SLOW" "$HT_ONE"
+for p in "$HT_SLOW/awk" "$HT_ONE/cat"; do
+  printf '#!/bin/bash\nn=0\nif [ -e "%s/armed" ] && [[ "$*" == ${HT_ARGS:-*} ]]; then until [ -e "%s/fired" ] || [ "$n" -ge 40 ]; do /bin/sleep 0.05; n=$((n + 1)); done; fi\nexec %s "$@"\n' \
+    "$HT_SLOW" "$HT_SLOW" "$(command -v "${p##*/}")" > "$p"
+done
 printf '#!/bin/bash\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/armed"\n/bin/sleep "$@"; rc=$?\n[ "$1" != "${BIONIC_DEADLINE_S:-}" ] || : > "%s/fired"\nexit $rc\n' \
   "$HT_SLOW" "$HT_SLOW" > "$HT_SLOW/sleep"
-chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep"
+chmod +x "$HT_SLOW/awk" "$HT_SLOW/sleep" "$HT_ONE/cat"; ln -s "$HT_SLOW/sleep" "$HT_ONE/sleep"
 HT_SECS=""
 ht_late() {  # <hook> <stdin-file> <cwd> [slow|<seam dir>] -> HT_RC, HT_OUT, HT_ERR, HT_SECS; a seam runs it with a 1 s deadline
   local t0 seam="${4:-}"; t0=$(date +%s)
@@ -495,7 +497,7 @@ wall bash-walls.sh $R_DLW
 guard canonical-sdlc-governing-skill.sh $R_DLG
 DL_EOF
 # fails-when: the arm ignores who wrote the input, so the close's own ask, slowed past its deadline, is cut (DL-2);
-# the arm skips any id that starts like the close's, so a near form is not cut (DL-3). DL-1 is the host-shaped twin.
+# the arm skips any id that starts like the close's, so a near form is not cut (DL-3).
 for dl_id in closeout-preflight-41-7-2 closeout-preflight-41-7-2x; do
   jq -c --arg i "$dl_id" '.session_id = $i' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-close.json"
   ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-close.json" "$R_DLW" slow
@@ -546,6 +548,44 @@ ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-push.json" "$R_DLL"
 expect_eq "DL-6 a refusal by the same wall, judged in time: exit 2" "2" "$HT_RC"
 expect_contains "DL-6 …which expect_late reads as no late hook" "exit 2, not 0" "$(_tf_late_why "$HT_RC" "$HT_ERR" "$(dl_hands)")"
 
+# fails-when: the third refusal in a row says what the first two say, so it names neither the doctor nor the verb that
+# declares a hand act (DL-3RD); every refusal reads the count as two, so the first names them too; the count is not kept,
+# so the third does not; a commit judged in time leaves the count standing, so the late one after it names them.
+R_D3="$(mk_repo dl-third)"
+jq -c --arg d "$R_D3" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-3rd.json"
+DL3_F="$R_D3/.bionic/tmp/wall-late-$SID.state"
+dl3_late() {  # <n> -> one slowed commit, then its count once the recorder has written it
+  ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-3rd.json" "$R_D3" slow
+  dl_until '[ "$(cat "$DL3_F" 2>/dev/null)" = "n='"$1"'" ]'
+}
+for n in 1 2 3; do
+  dl3_late "$n"
+  expect_contains "DL-3RD late commit $n: the count is n=$n" "n=$n" "$(cat "$DL3_F" 2>/dev/null)"
+  expect_contains "DL-3RD …refused for time" "ran out of time" "$HT_ERR"
+  if [ "$n" -lt 3 ]; then
+    expect_absent "DL-3RD …no mention of /bionic:doctor before the third" "/bionic:doctor" "$HT_ERR"
+    expect_absent "DL-3RD …nor of the bypass verb" "session-poker.sh bypass" "$HT_ERR"
+  else
+    expect_contains "DL-3RD …the third names the doctor" "This is the third refusal for time in a row. Run /bionic:doctor" "$HT_ERR"
+    expect_contains "DL-3RD …and the verb that declares a hand act" "session-poker.sh bypass '<what was done>' --why '<reason>'" "$HT_ERR"
+  fi
+done
+ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-3rd.json" "$R_D3"
+expect_eq "DL-3RD a commit judged in time: it passes" "0" "$HT_RC"
+expect_true "DL-3RD …and the count is emptied" test ! -s "$DL3_F"
+dl3_late 1
+expect_contains "DL-3RD the late commit after it is the first again" "ran out of time" "$HT_ERR"
+expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
+expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
+
+section "ONE-ANSWER — a wall whose deadline passes after it printed an answer prints one answer"
+# fails-when: the late deny follows the fold's: two documents on stdout.
+jq -c '.tool_input.command = "make"' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-make.json"
+rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
+HT_ARGS='*/bionic-fold.*' ht_late "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-make.json" "$R_DLW" "$HT_ONE"
+expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fired, one document on stdout, exit 0" \
+  "fired|1|0" "$([ ! -e "$HT_SLOW/fired" ] || echo fired)|$(printf '%s' "$HT_OUT" | jq -s length)|$HT_RC"
+
 section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
 # deadline is not armed, so a slowed end writes no line.
@@ -563,5 +603,29 @@ for n in 1 2 3; do
 done
 te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
+
+section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
+# fails-when: the wall reads the kept file whole, or the fold keeps every stop line.
+LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
+SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
+lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }
+lr_run() {
+  LR_O="$(SPEED_DIR="$LR" SPEED_LOAD_WAIT=0 bash "$LR_T" time "$1" 3 2>/dev/null)"; local m; m="$(lr_kv median "$LR_O")"
+  expect_eq "LONG $1: three runs, each under /bin/bash" "/bin/bash /bin/bash /bin/bash" "$(lr_kv shell "$LR_O")"
+  expect_regex "LONG $1: the median is read" '^[0-9]+\.[0-9]+$' "$m"
+  expect_true "LONG $1: the median ${m:-?} s is under $2 s" awk -v m="${m:-99}" -v b="$2" 'BEGIN { exit !(m < b) }'
+}
+lr_run wall 11
+expect_eq "LONG-RUN the probe commit is judged and refused each run" "2 2 2" "$(lr_kv rc "$LR_O")"
+LR_E="$(cat "$LR"/plain/out/wall-[123].err)"
+expect_eq "LONG-RUN …the refusal names the missing fact each time" 3 "$(printf '%s\n' "$LR_E" | /usr/bin/grep -c 'a fact this step owes is missing')"
+expect_absent "LONG-RUN …and not the time" "ran out of time" "$LR_E"
+lr_run stop 7
+expect_eq "L-STOP the turn end exits 0 each run" "0 0 0" "$(lr_kv rc "$LR_O")"
+expect_regex "L-STOP the log's sum is read before each run" '^[0-9]+:[0-9]+ [0-9]+:[0-9]+ [0-9]+:[0-9]+$' "$(lr_kv log-before "$LR_O")"
+expect_eq "L-STOP …and no line is added" "$(lr_kv log-before "$LR_O")" "$(lr_kv log-after "$LR_O")"
+lr_run dispatch 22
+expect_eq "L-DISPATCH the wall admits each launch, printing nothing" "0 0 0|0 0 0" "$(lr_kv rc "$LR_O")|$(lr_kv out-bytes "$LR_O")"
+expect_eq "L-DISPATCH …and each launch wrote to the log" 3 "$(printf '%s\n' "$LR_O" | awk '/^label=/ { for (i = 1; i <= NF; i++) { sub(/^log-before=/, "B", $i); sub(/^log-after=/, "A", $i) } for (i = 1; i <= NF; i++) { if ($i ~ /^B/) b = substr($i, 2); if ($i ~ /^A/) a = substr($i, 2) } n += (a != b) } END { print n + 0 }')"
 
 finish

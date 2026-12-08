@@ -11,6 +11,8 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/swept-marker.sh"
+. "$(dirname "$0")/lib/plan-fixture.sh"
 
 HERE="${BIONIC_HOOKS_DIR}"
 ORDERS="$HERE/stop-orders.sh"
@@ -765,6 +767,71 @@ expect_status "(bk1) stopped closes the gone, unlanded agent (exit 0)" 0 "$ST"
 expect_eq "(bk1b) …its row reads pending and is offered, by exactly one cancel" "T1/pending/ T2/active/w-cell ready=T1, 1" "$(rb_rows) $(rb_cancels)"
 run_orders_cfg "$RB" stopped w-log
 expect_status "(bk3) once its row is back, a closed name is refused as ever (exit 2)" 2 "$ST"
+
+section "§QUEUED: a met writer whose row is open on the line and whose turn has ended is ordered stood down, panel or not, and the fill leaves it out; an unmet one is left up (REQ-3)"
+# FIXTURE FIDELITY: the tick itself over a plan, its run's log and the line's record written by line.sh `line_event`; the
+# turn-end line by stop.sh's own `turn_end_write`; the machine, the gate and the metadata root (one a repo, since a
+# transcript is found by the session's id alone) are the sandbox's.
+# fails-when: the landed test is put back in the stand-down decision, so a queued writer gets no order (q1); the
+# stand-down takes every writer with a turn-end line, met or not (qb); the occupancy reads anything but the turn end (q2).
+eval "$(/usr/bin/grep -m1 '^TURN_END_SCHEMA=' "$BIONIC_SWEPT_SOURCE")"
+eval "$(sed -n '/^turn_end_write()/,/^}/p' "$BIONIC_SWEPT_SOURCE")"
+require_helpers turn_end_write
+QD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
+mkdir -p "$SANDBOX/queued-gate/requests"
+QD_ROW='| %s | 4 | build | row %s | %s | %s | — | 30 | REQ-1 | %s.sh | — | — | %s |'
+qd_world() {  # <label> <row spec "id name deps state turn-end">... -> the repo; each row active, its writer on the line
+  local repo spec id nm dp st te p rows=() d
+  repo="$(make_repo "queued-$1")"; shift
+  for spec in "$@"; do read -r id nm dp st te <<< "$spec"; rows+=("$(printf "$QD_ROW" "$id" "$id" "$nm" "$dp" "$id" active)"); done
+  rows+=("$(printf "$QD_ROW" T9 T9 — ext:person T9 pending)")
+  p="$(plan_fixture "$repo/.bionic/docs/plans/epic-x/wave-x.plan.md" wave "${rows[@]}")"
+  printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$p" > "$repo/.bionic/tmp/engaged-$SID.state"
+  for spec in "$@"; do
+    read -r id nm dp st te <<< "$spec"
+    d=""; [ "$st" = MET ] && { d=".bionic/docs/record/$nm.md"; echo done > "$repo/$d"; }
+    so_roster_row "$repo" "$nm" "${d:-.bionic/docs/record/never-$nm.md}" "" "$nm@session-6c85684c" "" "" "" "$([ -n "$d" ] && so_said "$repo" "$nm")"
+    bash -c '. "$1/line.sh" && line_event "$2" ready "row=$3" "name=$4" "commit=$(printf "c%.0s" $(seq 40))" "branch=wt/$3" "tree=/x/$3" suites=none debt=none "sid=$5"' \
+      _ "$QD_LIB" "$p" "$id" "$nm" "$SID"
+    [ "$te" = yes ] && turn_end_write "$repo/.bionic/tmp/roster-$SID.state" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$SID" "$nm" "a-$nm" "$st"
+  done
+  printf '%s' "$repo"
+}
+qd_tick() {  # <repo> -> OUT, the tick's lines; the owed acts in <repo>/owed, `qd_owed` those naming an agent
+  OUT=$( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$1-cfg" BIONIC_GATE_DIR="$SANDBOX/queued-gate" \
+    BIONIC_PRESSURE_RING="$SANDBOX/queued-ring" BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 \
+    BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 \
+    BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_WATCH_OWED="$1/owed" bash "$HERE/session-poker.sh" tick 2>&1 )
+}
+qd_panel() { mkdir -p "$1-cfg/projects/$(so_slug "$1")" && plant_live "$1-cfg/projects/$(so_slug "$1")/$SID.jsonl" fresh "$2"; }  # <repo> <listed name>
+qd_orders() { awk -F'|' '/\|by=patrol\|/ { sub(/^target=/, "", $NF); printf "%s%s", s, $NF; s = " " }' "$1/.bionic/tmp/stop-orders-$SID.state" 2>/dev/null; }
+qd_owed() { awk -F'\t' '$2 !~ /^T[0-9]+$/ { printf "%s%s %s", s, $1, $2; s = "; " }' "$1/owed" 2>/dev/null; }
+qd_occupied() { printf '%s\n' "$OUT" | sed -n 's/^.* occupied=\([0-9]*\) .*$/\1/p' | head -1; }
+
+RQ1="$(qd_world q1 "T1 w1 — MET yes")"
+qd_tick "$RQ1"
+expect_eq "(q1) a met writer queued on the line, its turn ended, no panel read: the pass orders it stood down" "w1" "$(qd_orders "$RQ1")"
+expect_contains "(q1) …saying why" "STANDDOWN w1 — contract MET, ready on the line, and its turn has ended" "$OUT"
+expect_eq "(q1) …and the fill's occupied count leaves it out" "0" "$(qd_occupied)"
+expect_eq "(q1) …the one act it owes is that stand-down" "STANDDOWN w1" "$(qd_owed "$RQ1")"
+RQ2="$(qd_world q2 "T1 w1 — MET no")"
+qd_tick "$RQ2"
+expect_eq "(q2) the same roster with the turn-end line removed: no order, one slot occupied, no act owed" "|1|" \
+  "$(qd_orders "$RQ2")|$(qd_occupied)|$(qd_owed "$RQ2")"
+RQB="$(qd_world qb "T2 b-dep T9 UNMET yes" "T3 b-ruling approval:D1 UNMET yes" "T4 b-person ext:person UNMET yes" "T1 w1 — MET yes")"
+qd_tick "$RQB"
+expect_eq "(qb) three unmet writers with turn ends, waiting on a row, a ruling and the person, beside one met: the order names the met one alone" \
+  "w1" "$(qd_orders "$RQB")"
+
+RQF="$(qd_world qf "T1 w1 — MET yes")"
+qd_panel "$RQF" w1
+qd_tick "$RQF"
+expect_eq "(q3) a fresh panel that lists the queued writer: ordered on its turn end, its row not landed" "w1" "$(qd_orders "$RQF")"
+RQG="$(qd_world qg "T1 w1 — MET yes")"
+qd_panel "$RQG" other
+qd_tick "$RQG"
+expect_eq "(q3b) a fresh panel that shows it gone: acked landed as before, and no order" "1|" \
+  "$(grep -c '|name=w1|by=patrol|reason=landed' "$RQG/.bionic/tmp/sweeper-$SID.state" 2>/dev/null)|$(qd_orders "$RQG")"
 
 section "§LANDED: stopped on a landed row needs no panel reading (AC-15.2)"
 # FIXTURE FIDELITY: the mark by the roster's one marker (`so_mark`); a metadata root of its own holds no transcript, so

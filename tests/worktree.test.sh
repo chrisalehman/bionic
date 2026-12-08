@@ -414,12 +414,11 @@ OUTHL="$(bh_land "$BHT4" --by-hand --reason "landed on the report")"; RCHL=$?
 expect_eq    "(hl1) a hand landing whose added comment cites the run exits 2 with ready's LINT line, and no ref moved" "2|LINT wt/bh-T4 tests/cited.sh:1 wave|same" "$RCHL|$(printf '%s\n' "$OUTHL" | grep '^LINT ')|$([ "$BH_REFS4" = "$(refs_of "$BH")" ] && echo same)"
 BHT5="$(new_tree "$BH" wt/bh-T5)"; BHX="$(git -C "$BH" commit-tree -p wave/fixture -m ahead "$(git -C "$BH" rev-parse 'wave/fixture^{tree}')")"; BHAT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 printf 'run/v1|ev=ready|row=T9|name=-|commit=%s|branch=-|tree=-|suites=none|debt=-|carrier=%s:|at=%s\nrun/v1|ev=candidate|row=T9|base=%s|commit=%s|tree=-|at=%s\n' "$BHX" "$$" "$BHAT" "$(git -C "$BH" rev-parse wave/fixture)" "$BHX" "$BHAT" >> "$BHLOG"; seal_fixture "$BHP" "$BHLOG"
-bh_land "$BHT5" --by-hand --reason "behind an entry" >/dev/null & BHPID=$!
+bh_land "$BHT5" --by-hand --reason "behind an entry" >/dev/null; RCHW=$?
 bh5() { bh_all | grep '|ev=candidate|row=wt/bh-T5|' | sed 's/.*|base=\([^|]*\)|.*/\1/' | paste -sd' ' -; }
-wait_for 120 eval '[ -n "$(bh5)" ]' || BHW="no candidate "
-line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null; wait "$BHPID"; RCHW=$?
-expect_eq    "(hd3b) a hand landing held behind an entry lands, one candidate on the entry's and one on the head it landed on" \
-  "0|${BHX} $(git -C "$BH" rev-parse wave/fixture^1)" "${BHW-}$RCHW|$(bh5)"
+expect_eq    "(hd3b) a hand landing with an entry open ahead of it waits on none: it lands on one candidate, built on the head, the entry still open" \
+  "0|$(git -C "$BH" rev-parse wave/fixture^1)|T9" "$RCHW|$(bh5)|$(line_state "$BHP" | cut -f1 | paste -sd' ' -)"
+line_returned_event "$BHP" row=T9 why=red detail=- >/dev/null
 section "§CHECK-FILES: what a range changes of the check's files is the declared list met with the range"
 CF="$(new_repo "$TMP/check-files")"; mkdir -p "$CF/chk/sub" "$CF/lib"
 : > "$CF/chk/a.sh"; : > "$CF/chk/sub/c.sh"; : > "$CF/lib/b.sh"; : > "$CF/lib/d.sh"
@@ -529,7 +528,7 @@ SD_T3="$(sc_spawn "$SD" T3 "$WORLD_SID")"; ll_launch "$SD" T3 a.test.sh
 # one landing a judged run admits, in the shape `proof-add review` and `task-add --born` write.
 SD_H="$(git -C "$SD" rev-parse wave/x)"; SD_B="$(git -C "$SD" rev-parse main)"
 mkdir -p "$SD/.bionic/docs/record/wave-x"
-printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\n' \
+printf 'reviewed: %s..%s\nquestion: structure\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\nsentence: 1 the row you read is wrong\n' \
   "$SD_B" "$SD_H" > "$SD/.bionic/docs/record/wave-x/rev.md"
 SD_B="$SD_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["SD_B"]; next }
   { print }' "$SD_P" > "$SD_P.n" && mv "$SD_P.n" "$SD_P"
@@ -558,7 +557,7 @@ HN_T3="$(sc_spawn "$HN" T3 "$WORLD_SID")"
 HN_H="$(git -C "$HN" rev-parse wave/x)"; HN_B="$(git -C "$HN" rev-parse main)"
 HN_B="$HN_B" awk '/^working-branch: / && !fm { fm = 1; print; print "rigor: single"; print "scale: task"; print "base-sha: " ENVIRON["HN_B"]; next } { print }' \
   "$HN_P" > "$HN_P.n" && mv "$HN_P.n" "$HN_P"; seal_fixture "$HN_P" "$HN_RD/run.log"
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\n' \
+printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 1\nfinding: 1 S1 off T3.txt:1 the row is wrong\nshown: 1 cat T3.txt\nsentence: 1 the row you read is wrong\n' \
   "$HN_B" "$HN_H" > "$HN_RD/rev.md"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$WORLD_SID" name=w-rev agent_id=a-w-rev subagent_type=bionic:critic \
   launched_at=2026-10-01T00:00:00Z deliverable="$HN_RD/rev.md")" >> "$HN/.bionic/tmp/roster-$WORLD_SID.state"

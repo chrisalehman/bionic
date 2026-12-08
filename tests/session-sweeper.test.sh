@@ -568,6 +568,26 @@ sweep "$RVL" verdict writer
 expect_eq "stale progress: the same row is UNMET once the promise lapses" "1" "$RC"
 expect_contains "stale progress: the state says so" "state=UNMET" "$OUT"
 
+RVT="$(make_repo vt)"; new_roster "$RVT"
+echo "still working" > "$RVT/notes.md"
+add_row "$RVT" name=ended agent_id=aended progress="$RVT/notes.md" cadence="5 minutes" \
+        deliverable="$RVT/pending.md" launched_at="$(iso_ago 600)"
+sweep "$RVT" verdict ended
+expect_contains "ended agent: before its end, fresh notes read STILL-LIVE" "state=STILL-LIVE" "$OUT"
+BIONIC_ENDED_ID=aended sweep "$RVT" verdict ended
+expect_contains "ended agent: at its own stop, the same notes are no life: UNMET" "state=UNMET" "$OUT"
+printf 'turn-end/v1|at=%s|session=%s|name=ended|agent_id=aended|state=UNMET\n' "$(iso_ago 0)" "$SID" >> "$(roster_of "$RVT")"
+sweep "$RVT" verdict ended
+expect_contains "ended agent: after its turn-end line, the same notes are no life: UNMET" "state=UNMET" "$OUT"
+CLAIMT="$TMPROOT/bionic-ended-marker-60412.sh"
+printf '#!/bin/bash\nsleep 120\n' > "$CLAIMT"; chmod +x "$CLAIMT"
+bash "$CLAIMT" & CLAIMTPID=$!; CLAIMTREC="$(own_pid $CLAIMTPID)"; BG_PIDS="$BG_PIDS $CLAIMTREC"
+add_row "$RVT" name=ended agent_id=aended claims="$CLAIMT" progress="$RVT/notes.md" cadence="5 minutes" \
+        deliverable="$RVT/pending.md" launched_at="$(iso_ago 600)"
+BIONIC_ENDED_ID=aended sweep "$RVT" verdict ended
+expect_contains "ended agent: a live claim is still STILL-LIVE" "state=STILL-LIVE" "$OUT"
+own_end "$CLAIMTREC"; wait "$CLAIMTPID" 2>/dev/null
+
 RVS="$(make_repo vs)"; new_roster "$RVS"
 echo "landed" > "$RVS/final.md"
 add_row "$RVS" name=chained status=intended  deliverable="$RVS/never.md" duration="4 hours" \

@@ -6,12 +6,17 @@
 # Commands (sp_cmd): resume, card, tick, check, sitrep, close on the plain copy; watch-cold, watch-kept on the pr copy;
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
+# The dispatch wall runs on the dispatch copy, set up as the ready one and snapped before its launch.
+# A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
+# that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
+# prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
+# hook's starts are counted under the tool's bash, whatever shell `time` names.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
-# <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff); the pr copy adds a pull request, an
-# origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
+# <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy
+# adds a pull request, an origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
 # No verb runs against the live project. Every run has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
-# CLAUDE_PLUGIN_DATA unset), a TMPDIR, gate store and config folder of the copy's own, and starts from the snapshot
+# CLAUDE_PLUGIN_DATA unset), a TMPDIR, home, gate store and config folder of the copy's own, and starts from the snapshot
 # (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
 # at most, default 600). Each run appends one line to <copy>/out/timings.log and keeps its print in <copy>/out/<label>.out
 # and .err; the runs end in a `median` line over the valid ones, which prints how many were void. A void run is run again
@@ -32,7 +37,7 @@ sp_die() { echo "speed.sh: $*" >&2; exit 1; }
 sp_env() {
   local d="$1"; shift
   ( cd "$d/proj" && exec env -u CLAUDE_PROJECT_DIR -u CLAUDE_PLUGIN_ROOT -u CLAUDE_PLUGIN_DATA -u BIONIC_SCRIPTS_DIR \
-      -u BIONIC_HOOKS_DIR PATH="$d/bin:$(dirname "$SP_BASH"):$PATH" TMPDIR="$d/tmpdir/" CLAUDE_CODE_SESSION_ID="$SP_SID" \
+      -u BIONIC_HOOKS_DIR PATH="$d/bin:$(dirname "$SP_BASH"):$PATH" TMPDIR="$d/tmpdir/" HOME="$d/home" CLAUDE_CODE_SESSION_ID="$SP_SID" \
       CLAUDE_CONFIG_DIR="$d/config" BIONIC_GATE_DIR="$d/gate" "$@" )
 }
 
@@ -54,7 +59,7 @@ sp_restore() {
   fi
   [ ! -d "$d/snap/seal" ] || cp -R "$d/snap/seal" "$p/.git/bionic-seal"
   [ ! -f "$d/snap/tree-head" ] || git -C "$d/tree" reset -q --hard "$(cat "$d/snap/tree-head")"
-  rm -rf "$d/tmpdir" "$d/gate" && mkdir -p "$d/tmpdir" "$d/gate"
+  rm -rf "$d/tmpdir" "$d/gate" "$d/home" && mkdir -p "$d/tmpdir" "$d/gate" "$d/home"
 }
 
 sp_bind() {
@@ -67,30 +72,34 @@ sp_build() {
   local rows="${1:-100}" lines="${2:-5850}" d p pl cut row
   d="${SPEED_DIR:-}"; [ -n "$d" ] || d="$(mktemp -d "${TMPDIR:-/tmp}/speed.XXXXXX")" || sp_die "no scratch folder"
   mkdir -p "$d" && d="$(cd "$d" && pwd -P)" || sp_die "no folder $d"
-  rm -rf "$d/plain" "$d/pr" "$d/ready"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
+  rm -rf "$d/plain" "$d/pr" "$d/ready" "$d/dispatch"; mkdir -p "$d/plain/out" "$d/plain/tmpdir" "$d/plain/gate" "$d/plain/config" "$d/plain/bin"
   git clone -q --shared "$SP_ROOT" "$d/plain/proj" && git -C "$d/plain/proj" checkout -q -B main "$(git -C "$SP_ROOT" rev-parse HEAD)" \
     || sp_die "no checkout of $SP_ROOT"
   p="$d/plain/proj"
-  FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" \
-    || sp_die "the fixture was not built"
-  cp -R "$d/plain" "$d/pr" && cp -R "$d/plain" "$d/ready" || sp_die "the copies were not made"
+  FIXTURE_LIB="$p/payload/scripts/lib" FIXTURE_JOBS="${FIXTURE_JOBS:-16}" fixture_run "$p" "$rows" "$lines" 8 > "$d/plain/out/fixture.out" 2>&1 \
+    || sp_die "the fixture was not built: $(tail -1 "$d/plain/out/fixture.out")"
+  cp -R "$d/plain" "$d/pr" && cp -R "$d/plain" "$d/ready" && cp -R "$d/plain" "$d/dispatch" || sp_die "the copies were not made"
   sp_bind "$d/plain"
   printf 'Summary\n- A timing copy of a generated run, written so that resume has a handoff to read.\nGoal\n- Time resume.\nState\n- Nothing here is real work.\nNext\n- Resume the copy.\n' \
     | sp_env "$d/plain" "$SP_BASH" hooks/session-poker.sh handoff 'timing copy' > "$d/plain/out/handoff.out" 2>&1 || sp_die "no handoff was written"
+  sp_env "$d/plain" "$SP_BASH" payload/scripts/reader.sh "$d/plain/proj/$SP_PLAN_REL" step > "$d/plain/out/kept.out" 2>&1 \
+    || sp_die "the kept state was not read after the handoff: $(tail -1 "$d/plain/out/kept.out")"
   sp_snap "$d/plain" || sp_die "no snapshot of the plain copy"
   pl="$d/pr/proj/$SP_PLAN_REL"
   ( . "$d/pr/proj/payload/scripts/lib/line.sh" && . "$d/pr/proj/payload/scripts/lib/log.sh" \
     && line_published_event "$pl" part=pr url=https://example.invalid/pull/1 branch=wave/01-fx "commit=$(git -C "$d/pr/proj" rev-parse wave/01-fx)" base=main by=publish ) \
     || sp_die "the request was not recorded"
   FIXTURE_LIB="$d/pr/proj/payload/scripts/lib" _fx_seal "$d/pr/proj/payload/scripts/lib" "$pl" "$d/pr/proj/$SP_REC_REL/run.log"
+  # A clone's remote refs are its source's. Fetched here from the copy's own origin, the fetch a pass's merge look makes
+  # after keeping its look moves none of the refs the look's token hashes, so the next pass is kept, not a whole one.
   git init -q --bare "$d/pr/origin.git" && git -C "$d/pr/proj" push -q "$d/pr/origin.git" "$(git -C "$d/pr/proj" rev-parse main):refs/heads/main" \
-    && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" || sp_die "no origin for the pr copy"
+    && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" && git -C "$d/pr/proj" fetch -q origin || sp_die "no origin for the pr copy"
   printf '#!/bin/sh\nprintf "OPEN -\\n"\n' > "$d/pr/bin/gh"; chmod +x "$d/pr/bin/gh"
   sp_bind "$d/pr"; sp_snap "$d/pr" || sp_die "no snapshot of the pr copy"
-  sp_ready_setup "$d/ready" || sp_die "the ready copy was not set up"
+  sp_ready_setup "$d/ready" && sp_ready_setup "$d/dispatch" dispatch || sp_die "a ready copy was not set up"
   printf '%s\n' "$d" 2>/dev/null > "${TMPDIR:-/tmp}/bionic-speed-last" || :
   echo "built: $d"
-  for row in plain pr ready; do
+  for row in plain pr ready dispatch; do
     echo "$row: log $(awk 'END { print NR }' "$d/$row/proj/$SP_REC_REL/run.log") lines, $(wc -c < "$d/$row/proj/$SP_REC_REL/run.log" | tr -d ' ') bytes; plan $(cksum < "$d/$row/proj/$SP_PLAN_REL")"
   done
 }
@@ -112,7 +121,8 @@ sp_ready_setup() {
   [ -n "$ti" ] || { echo "speed.sh: start printed no dispatch: $(tail -3 "$d/out/start.out")" >&2; return 1; }
   jq -n --arg s "$SP_SID" --arg cwd "$p" --argjson ti "$ti" \
     '{session_id:$s, cwd:$cwd, hook_event_name:"PreToolUse", tool_name:"Agent", tool_input:$ti, tool_use_id:"toolu_dispatch"}' > "$d/dispatch.json" || return 1
-  sp_traced "$d" dispatch "$d/dispatch.json" "$SP_BASH" hooks/dispatch-preflight.sh > "$d/out/count-dispatch.kept"
+  [ "${2:-}" != dispatch ] || { sp_snap "$d"; return; }
+  sp_env "$d" "$SP_BASH" hooks/dispatch-preflight.sh < "$d/dispatch.json" > "$d/out/launch.out" 2>&1
   /usr/bin/grep -q "|name=T$n|" "$p/.bionic/tmp/roster-$SP_SID.state" || { echo "speed.sh: the dispatch wall wrote no launch line" >&2; return 1; }
   ln -s "$p/.worktrees/01-T$n" "$d/tree" 2>/dev/null || ln -s "$(ls -d "$p"/.worktrees/*T$n 2>/dev/null | head -1)" "$d/tree" || return 1
   echo "timing copy line" >> "$d/tree/README.md"
@@ -120,10 +130,19 @@ sp_ready_setup() {
   sp_snap "$d" && git -C "$d/tree" rev-parse HEAD > "$d/snap/tree-head"
 }
 
-# sp_cmd <command> <copy> -> SP_CMD, the words; SP_COPY, the copy's name; SP_IN, for a hook, the jq of its payload.
+# sp_shell <file> -> SP_SHELL, the path its first line names after `#!`; a hook runs under it, as the host starts it, unless
+# SPEED_HOOK_SHELL names another.
+sp_shell() {
+  local l
+  IFS= read -r l < "$1" || :
+  case "$l" in '#!'*) l="${l#??}"; SP_SHELL="${SPEED_HOOK_SHELL:-${l%% *}}" ;; *) sp_die "$1 has no shell named on its first line" ;; esac
+}
+
+# sp_cmd <command> <copy> -> SP_CMD, the words; SP_COPY, the copy's name; SP_IN, for a hook, the jq of its payload; SP_SHELL,
+# the program that starts the command (a hook's own shell, else the tool's bash).
 sp_cmd() {
   local d="$2" pk=hooks/session-poker.sh h
-  SP_IN=""
+  SP_IN=""; SP_SHELL="$SP_BASH"
   case "$1" in
     resume) SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" resume "$(ls "$d/plain/proj/.bionic/docs/record/handoffs/"*.md 2>/dev/null | head -1)") ;;
     card)   SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" release-approval --preview "$d/plain/proj/$SP_PLAN_REL") ;;
@@ -132,8 +151,8 @@ sp_cmd() {
     sitrep) SP_COPY=plain; SP_CMD=("$SP_BASH" "$pk" sitrep) ;;
     close)  SP_COPY=plain; SP_CMD=("$SP_BASH" payload/scripts/close-out.sh "$d/plain/proj/$SP_PLAN_REL" check) ;;
     wall|stop|recorder|ruling|guard|engage|opening|permission|session-start)
-      SP_COPY=plain; h="$(sp_hook "$1")"; SP_CMD=("$SP_BASH" "hooks/${h%% *}"); SP_IN="${h#* }" ;;
-    dispatch) SP_COPY=ready; SP_CMD=(cat "$d/ready/out/count-dispatch.kept") ;;
+      SP_COPY=plain; h="$(sp_hook "$1")"; sp_shell "$d/plain/proj/hooks/${h%% *}"; SP_CMD=("$SP_SHELL" "hooks/${h%% *}"); SP_IN="${h#* }" ;;
+    dispatch) SP_COPY=dispatch; sp_shell "$d/dispatch/proj/hooks/dispatch-preflight.sh"; SP_CMD=("$SP_SHELL" hooks/dispatch-preflight.sh); SP_IN="$(cat "$d/dispatch/dispatch.json")" ;;
     watch-cold|watch-kept) SP_COPY=pr; SP_CMD=("$SP_BASH" "$pk" tick --watch) ;;
     ready)  SP_COPY=ready; SP_CMD=("$SP_BASH" -c 'cd "$1" && exec "$2" "$3" ready --within 1' _ "$d/ready/tree" "$SP_BASH" "$d/ready/proj/payload/scripts/spawn-worktree.sh") ;;
     *) echo "speed.sh: no command '$1' (resume card tick check sitrep close watch-cold watch-kept ready, or a hook: wall stop dispatch recorder ruling guard engage opening permission session-start)" >&2; exit 64 ;;
@@ -168,18 +187,20 @@ sp_voidness() {
 }
 
 sp_timeit() {
-  local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q
+  local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q ld
   shift 3
   half=$(( $(sysctl -n hw.ncpu 2>/dev/null || echo 8) / 2 ))
   while [ "$n" -lt "$(( ${SPEED_LOAD_WAIT:-600} / 10 ))" ] && ! awk -v l="$(sp_load1)" -v h="$half" 'BEGIN { exit !(l < h) }'; do sleep 10; n=$((n + 1)); done
   ldb="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1b="$(sp_load1)"; sb="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   cb="$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':')"; pb="$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':')"
+  : > "$d/out/$lb.bytes"
   t0=$EPOCHREALTIME
-  sp_env "$d" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
+  sp_env "$d" BIONIC_COUNT="$d/out/$lb.bytes" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
   t1=$EPOCHREALTIME
+  ld="$(awk '$1 == "bytes" { s += $3 } END { print s + 0 }' "$d/out/$lb.bytes")"
   lda="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1a="$(sp_load1)"; sa="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   q=no; awk -v a="$l1b" -v b="$l1a" -v h="$half" 'BEGIN { exit !(a < h && b < h + 1) }' && q=yes
-  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
+  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') shell=$SP_SHELL loaded=$ld quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
     | tee -a "$d/out/timings.log"
 }
 
@@ -206,7 +227,6 @@ sp_time() {
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
-  [ "$name" != dispatch ] || sp_die "the launch is made once, by the build; its count is kept, and it has no time"
   [ "$name" != watch-kept ] || { sp_look "$c"; look="$c/look"; }
   while [ "$valid" -lt "$runs" ] && [ "$i" -le "$(( runs * 2 ))" ]; do
     [ -n "$look" ] || sp_restore "$c" || sp_die "the snapshot of $c was not put back"
@@ -229,14 +249,16 @@ sp_count() {
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
-  [ "$name" != dispatch ] || { "${SP_CMD[@]}"; return; }
+  # A count is traced, and only a bash from 4.1 on writes its trace to BASH_XTRACEFD: an older one writes it to the stderr a
+  # hook redirects away, so the hook's starts are counted under the tool's bash while its time is taken under its own shell.
+  [ "${SP_CMD[0]}" != "$SP_SHELL" ] || SP_CMD[0]="$SP_BASH"
   if [ "$name" = watch-kept ]; then sp_look "$c"; else sp_restore "$c" || sp_die "the snapshot of $c was not put back"; fi
   sp_traced "$c" "$name" "$in" "${SP_CMD[@]}"
   sp_restore "$c"
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes>`, then ten most started.
+# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes>`, then ten most started.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc
   shift 3
@@ -265,8 +287,9 @@ sp_traced() {
         sub(/.*\//, "", p); c[p]++; t++
       }
     }
-    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") lb += kv[3] }
-      printf "starts=%d rc=%d log_read=%d\n", t, rc, lb; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
+    # log_read is what the command read of the log; loaded adds the kept state and the facts file it took in whole
+    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read)$/) lb += kv[3] } }
+      printf "starts=%d rc=%d log_read=%d loaded=%d\n", t, rc, lb, ld; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
   rm -f "$tr"
 }
@@ -280,11 +303,12 @@ sp_parts() {
     for c in "${cmds[@]}"; do
       o="$( ( SPEED_DIR="$d"; sp_count "$c"; sp_time "$c" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep -e '^starts=' -e '^median ')"
       t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
-      awk -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v ld="$(sp_load1)" '
-        /^starts=/ { n = substr($1, 8); lr = substr($3, 10) }
+      sp_cmd "$c" "$d"
+      awk -v sh="$SP_SHELL" -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v l1="$(sp_load1)" '
+        /^starts=/ { n = substr($1, 8); lr = substr($3, 10); ld = substr($4, 8) }
         /^median/ { for (i = 1; i <= NF; i++) if ($i ~ /^median=./) w = substr($i, 8) }
-        END { if (n == "" || lr == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300
-          printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d load1=%s\n", c, r, nl, n, m, n * m / 1000, w - n * m / 1000, w, lr, ld }' <<< "$o" \
+        END { if (n == "" || lr == "" || ld == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300
+          printf "parts cmd=%s rows=%d lines=%d starts=%d start_ms=%.2f starts_s=%.2f shell_s=%.2f wall_s=%.2f log_read=%d shell=%s loaded=%d load1=%s\n", c, r, nl, n, m, n * m / 1000, w - n * m / 1000, w, lr, sh, ld, l1 }' <<< "$o" \
         || sp_die "$c at $ln lines gave no starts, log_read or wall: $o"
     done
   done

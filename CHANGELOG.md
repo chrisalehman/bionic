@@ -8,6 +8,578 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.8.0 — 2026-12-07
+
+This release lands each row on its own check, keeps answers in place of the log's history, reads an agent from the
+platform's events, puts every ruling in one checked line, and makes the gate the one limit on the machine's load. A row
+that says ready is checked by itself as soon as the machine has room and lands as soon as its own check is green: no
+batch, no stack, no order of acceptance, and a red returns only its own row. The kept state beside the log holds answers
+in plain lines that awk reads: a record per row, key or act, and still a small entry per suite run. The three hooks with
+deadlines hold them under the system shell at 20,000 lines: the commit wall in 2.97 s of 11, the turn end in 0.91 s of
+7, the dispatch wall in 1.90 s of 22. An agent is read from its turn's end and its declared time, never from silence.
+The release card prints counts and each criterion's own verdict, a finding must state its sentence for the person, and a
+ruling names its cause, where it belongs, and whether it removes the cause or fences it. Over the load limit a test run
+waits and no writer is stopped.
+
+It is not finished. What a command loads still grows with the run: AC-9.1 is not met, and the person ruled that the
+release ships with it reported as not met, the work to meet it carried (D45). The tick, the release card and resume
+still miss their times, and against 2.7.0 the tick is about 2 % slower and resume about 5 %. Rows that land side by side
+are no longer proved together, and the bisect the design relied on to name the row that broke a whole run names none at
+a checkpoint run or at a wave's first regression run. The close command starts 1,021 programs against its ceiling of
+1,011, and the suite that holds the ceilings judges seven of the nineteen commands the table lists: AC-11.1 is not met,
+and the person ruled that the release ships with it stated as not met, the work to meet it carried (D46). A row whose
+suite fails in its own check, where that suite already fails at the head, is taken as a failure the branch already
+carries, and lands, when the row's own check log holds no line beginning `FAIL: ` that the head's log lacks; a check
+log with no such line lands so whatever the head's log says. The release card and the watch's lines do not name that
+suite, and only the row's check log and one note to the orchestrating session do (`research-walk-observations.md`,
+question 2; older than this release, carried). When two or more of a session's agents have been kept up with the `hold` verb, the Stop
+hook prints `awk: newline in string` and silently drops any stand-down order still unanswered at that turn's end
+(`payload/scripts/lib/stop.sh:1009`; older than this release, carried). The new landing line governed none of this run's
+own landings: the run was driven by the installed 2.7.0, so the line is proved by its suites and the walk. Every suite
+last ran at once at `a295dfea9`, 83 of 85 green; the released head is proved by that run and the own suites of the four
+rows after it, which changed only tests and the speed tool; the two suites that rest on the speed tool's builder were
+run again on the release's own tree, green. After the plan's approval the person answered ten rounds by T73's reading,
+against five, and since then signed in for the walk and ruled one more decision, D46. The tests grew past the size the
+plan was approved for, and the person raised their limit (D44).
+
+**The numbers the release steers by.** Each is read from `record/wave-58-full-width-proven/T73.md`, measured at
+`60ed666cc`, except where T90 corrected it; T90 and T91 changed only the speed tool and the tests after that reading.
+The landings row gives this entry's own landing numbers beside T73's reading.
+
+| target | measured | verdict |
+|---|---|---|
+| each timed command loads no more on a log of about 11,700 lines than on one of about 1,900 (AC-9.1) | every command that loads the kept state loads more; per 1,000 lines, from 26,771 B (turn end) to 1,159,326 B (close) | not met (D45) |
+| the commit wall inside 11 s at 20,000 lines under `/bin/bash` | 2.97 s (2.7.0: 8.23 s) | met |
+| the turn end inside 7 s, same length and shell | 0.91 s (2.7.0: 7.84 s, past its cut) | met |
+| the dispatch wall inside 22 s, same length and shell | 1.90 s (2.7.0: not timed) | met |
+| the tick in 3 s at about 5,850 lines | 4.31 s | missed by 1.31 s |
+| the release card in 3 s | 5.87 s | missed by 2.87 s |
+| resume in 5 s | 5.86 s | missed by 0.86 s |
+| every timed command within its start ceiling, by the speed tool's count, and the suite holding each to it (AC-11.1) | 18 of 19 within; close 1,013 to 1,021 against 1,011; the suite judges 7 of the 19 | not met (D46) |
+| the median landing under 15 minutes from ready to landed | 9.1 min over 70 landings at T73's reading (`60ed666cc`); 9.0 min over 73 in this entry's landing numbers (`70a61dfe9`); all made by 2.7.0's line | met, by the old line |
+| five stops or fewer after the plan's approval | 10 at T73's reading; since then the walk's sign-in and D46, ruled | missed by 5 or more |
+
+- **Flat load.** At 100 rows, from 1,914 to 20,001 lines, each command loads more per 1,000 lines of log: the tick
+  248,447 B, the release card 228,131, resume 314,751, the situation report 225,529, the checked advance 29,323, the
+  turn end 26,771, the commit wall 33,126, close 1,159,326, a cold watch pass 323,657, ready 286,038 and the session
+  start 449,176 (T73.md §2). close, ready and the session start still read the whole log. The dispatch wall and three
+  small hooks load the same bytes from 5,850 lines on. The kept state itself still grows by a small entry for each
+  suite run and each verdict, and by one line for each new run name and kept candidate (`research-flat-bytes.md` §1;
+  `critic-adversarial-2.md`, finding 7), so its size follows the run's length as well as its rows. What improved, on the
+  span from about 1,900 to 11,700 lines: the wave's head before the kept file was rewritten loaded 2.41 to 38.07 MB
+  more per command, and this head loads 0.37 to 3.81 MB more (`research-flat-bytes.md` §5; T73.md §2). Between those
+  two lengths the kept file grows 193,129 B, where before it grew 2,072,206 B against the log's 2,203,524 (T18.md).
+  2.7.0 counted no loads; the one figure for it is a lower bound of 1,885,309 B more per command. Meeting AC-9.1 as
+  written takes bounded records per run and per candidate, the landing report's figures folded at landing, the kept
+  file split by kind, one read a command, and the facts' readers moved onto answers; that is carried as designed work
+  (`research-flat-bytes.md` §4).
+- **The hooks.** Each is the middle of three at 20,001 lines under `/bin/bash` 3.2.57, the shell the hooks' first line
+  names (T73.md §3). 2.7.0's figures are from `research-measure-270.md` §3, on a copy whose kept state was written
+  under bash 5, which is how a session's verbs leave it; on a copy built under `/bin/bash` 2.7.0's hooks took 4.89,
+  4.29 and 8.84 s (T19.md). The fix that made the difference is the kept state's key: 2.7.0 keyed it by the shell's
+  own print of the fold's functions, which bash 3.2 and bash 5 print differently, so a state one shell wrote was
+  rebuilt whole by the other (T87.md).
+- **The times.** Each is the middle of three on a 100-row copy of 5,851 lines, at a 1-minute load of 4.3 to 5.2. Each
+  steers and none gates, and all three goals are missed (T73.md §4). These times are not comparable with the figures
+  2.7.0's entry published: this release's speed tool times every command with its byte counting on, and 2.7.0's tool
+  did not, so each time above includes that counting, about 0.2 s on the release card and resume (on the tick its cost
+  did not resolve).
+  Timed against 2.7.0 with counting off on both sides, alternating in one window (`research-slower-than-270.md`): the
+  release card is level, 5.68 to 5.75 s against 5.74 to 5.78 s. The tick is slower by about 0.1 s, about 2 %
+  (4.34 to 4.35 s against 4.23 to 4.28 s). Resume is slower by 0.24 to 0.33 s, about 5 % (5.86 to 6.12 s against 5.62
+  to 5.81 s). The resume gap is traced to one place this release added: the kept state's scan reads the kept file one
+  line at a time in a shell loop (`_present_scan`, payload/scripts/lib/present.sh:203-211), and the tick takes the
+  same path. Neither is fixed in this release: the scan is carried with the flat-load work (D45), and timing with the
+  counting off with the speed tool's next change.
+- **The program starts.** By the speed tool's count on its own copy, against the one table in
+  `payload/scripts/lib/ceilings.sh` (T73.md §5; T90.md §3 and §4):
+
+  | command | 2.7.0 | count at the head | ceiling |
+  |---|---|---|---|
+  | tick | 483 | 460 | 483 |
+  | release card | 621 | 612 | 622 |
+  | resume | 660 | 635 | 661 |
+  | situation report | 421 | 401 | 421 |
+  | checked advance | 135 | 132 | 135 |
+  | turn end | 36 | 30 | 32 |
+  | commit wall | 144 | 141 | 141 |
+  | close | 1,049 | 1,021 | 1,011 |
+  | kept watch pass | 56 | 54 | 56 |
+
+  The table shows nine of the nineteen keys; the other ten, among them the cold watch pass, ready and the dispatch wall,
+  are within their ceilings (T73.md §5). The starts are the same at all four lengths but ready's, 99 or 100 against 113.
+  close reads 1,021 in the checkout where T73's clone read 1,013; the cause of the 8 is not traced (T90.md §4). T73
+  printed 452 for the kept watch pass because the speed tool's pr copy began with remote refs from the source checkout,
+  so its first fetch moved `origin/main` and the counted run was a whole pass; T90 mended the tool, and the kept pass
+  starts 54. The turn end's and the commit wall's ceilings stay at 32 and 141. The 36 and 144 that 2.7.0's entry read
+  for them on the tool's copy were the tool folding its own handoff line on every run (T4.md), so they are within on the
+  tool's copy now. No ceiling was lowered to its new count. The suite that holds the ceilings, tests/flat.test.sh
+  §CEILING, judges seven of the nineteen keys, cases C1 to C7; close and the kept watch pass are among the twelve it
+  does not judge, so a count over its ceiling there passes the suite. AC-11.1 is not met (T73.md §5), and the person
+  ruled that the release ships with it stated as not met, the fix carried to the next release (D46). A hook's starts are
+  counted under the tool's bash and its time taken under `/bin/bash`, which starts more programs
+  (`critic-adversarial-2.md`, finding 10).
+- **Rows that land side by side are no longer proved together.** Two rows that share no file each land on a check that
+  never saw the other, so a break that needs both reaches the working branch. The next whole run of every suite finds
+  it, at a checkpoint row or at Step 5. It does not name the row: the bisect over landings runs only on a whole run
+  that is not a checkpoint run, and only over landings past an earlier regression proof, so at a wave's first
+  regression run it names none (`critic-adversarial-2.md`, finding 2). The orchestrator traces the red to its landing by
+  hand and a fix row mends it. That is how this run's two reds were found and traced (T72.md). Rows that share a file
+  are checked again, one after the other.
+- **The whole runs.** Three whole runs of every suite ran. At the 2.7.0 head `8ad16ef6e`, 81 of 81 passed (T1.md). At
+  `52dbaa1b`, after the landing line, 84 of 85 passed; door-landing's page check failed because the renderer listed its
+  templates in the caller's locale's order, which T85 fixed (orchestrator-notes 141). At `a295dfea9`, after the last
+  build row, 83 of 85 passed (T72.md). proof-at-head failed because T87's new key no longer made its stand-in fold
+  owed, and T88 mended the cases. flat failed because the speed tool's 11,700-line copy was not built and the builder's
+  words were lost; the cause is not found, and T89 makes the builder say why the next time. No whole run was made at
+  the released head `e435bc5df`. The proof of that head is the run at `a295dfea9` together with the landing greens of
+  the four rows after it, T88, T89, T90 and T91, each on its own suites; the tool reads those as proof of the head and
+  refuses a second run. Those four rows changed only tests and the speed tool; nothing under payload/ or hooks/ changed
+  after `a295dfea9` (`git diff --stat a295dfea9 e435bc5df`). Of the 83 suites green at `a295dfea9`, two were run again:
+  speed and hook-timeout, which rest on the speed tool's builder that T89 and T90 changed, ran once each on the release's
+  own tree, `51c0249cc` (`e435bc5df` with the version and this entry), and each read `Gating: 1 passed, 0 failed`, exit
+  0 (T78.md). Besides those two, only this row's own suites, doctor, detect and plan-page, ran on that tree; the rest
+  of the 83 were not run again (T72.md, the `unrun:` line).
+- **The landings.** Every landing of this run went through 2.7.0's batched line: 70 by T73's reading at `60ed666cc`,
+  their median 9.1 minutes from ready to landed (T73.md §8), and 73 in this entry's landing numbers at `70a61dfe9`,
+  their median 9.0 minutes. That median says nothing of the new line. Mid-run the median read 19 minutes over 15 landings; the person
+  kept the 15-minute target and ruled the miss recorded with its cause (D41): rows waited behind one batched line, and
+  three of that day's returns were not the row's fault (orchestrator-notes 43). The new line landed real rows only in
+  the walk (walk.md; T74.md). The walk ran the tool from the checkout at `e435bc5df` in nested sessions on scratch
+  projects inside this repository's `.bionic` folder; the walker repaired its own scratch set-up in the ways T74.md
+  lists, so the landings on the first project ran a second time after the walker repaired its suite runner, and the fill
+  after a stand-down ran a third round in a new session. On one project five rows said ready within six seconds and each
+  was checked in its own tree. The first landed while the four other checks still ran; the two rows that shared no file
+  with it carried their verdicts to the new base, and the row that shared a file with it was checked again on top of it
+  before it landed. On a second project a row whose own change failed its suite was returned on a second red and two
+  other rows landed, though no green check ran while the red one did. A planted red that failed at the head too was
+  judged standing and its row landed: the first older defect named under "It is not finished".
+- **The stops.** By T73's reading the person had answered ten rounds after the plan's approval, on eight decisions
+  (T73.md §7): how much the code may grow (D37, D39, which set 25,000 characters), the limit on writers and then on the
+  load (D40, three rounds), the landing target (D41), the release check's quadratic fold (D42), whether the instruction
+  pages may grow (D43), whether the tests may grow past their approved size (D44), and whether the release ships with
+  flat load not met (D45). Two rounds of the landing goal's ask closed with no `by=` in the log; if the person answered
+  both, the count is 12. Since that reading the person gave the walk's sign-in, an act recorded as the approval
+  `walk-sign-in`, and was asked one more decision, D46: whether the release ships with AC-11.1 stated not met. The
+  person ruled that it does, the work to meet it carried to the next release.
+- **What 2.7.0 claimed, and what this run showed.** This run was the first driven by 2.7.0
+  (`claims-2.7.0.md`, T79.md). Of its seven claims, two held: an overrun lands with its number, and a late turn end is
+  quiet. Two failed. The session was woken for agents at work: a stand-down for the load stopped writers 21 times, and
+  the patrol woke for agents whose work was on disk. The whole-run rule and the release check failed in three places,
+  among them a regression row that cannot land once fix rows move the head. Three were not exercised: the standing
+  approval, the commit wall in time (the log is too short to show it), and the shorter release card. Of the nine issues
+  closed at 2.7.0, none came back, five were seen not to, and four were not exercised.
+
+**The sizes.** Read at `e435bc5df`, the head after the last fix row, against `v2.7.0` (`8ad16ef6e`), by
+`bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment tools`:
+`2802871 2614982 1938043 676939 24661` before and `2927023 2633317 1963026 670291 26731` at `e435bc5df`. This entry's
+own row adds no counted text.
+
+| what | before | after | limit | delta |
+|---|---|---|---|---|
+| executable code | 1,938,043 | 1,963,026 | 1,938,043 plus the 25,000 the person named (D39) | +24,983, 17 under |
+| tests | 2,802,871 | 2,927,023 | a refusal point of 125,900 over the release (D44) | +124,152, 1,748 under |
+| workshop (`tools/`) | 24,661 | 26,731 | the rows' `tools-` marks net to 1,850, with an overrun of 300 the plan's header allows | +2,070: 220 over the net, inside the overrun, listed |
+| comments | 676,939 | 670,291 | no more than before | −6,648 |
+
+The tests' limit was 108,900 over the release when the plan was approved. When the rows still to land needed more, the
+person raised it to 125,900 (D44); no verb raises an allowance after the plan's approval, so it was applied by hand in
+the approved plan's kept copy and declared (orchestrator-notes 194). The instruction pages a session loads grew from
+177,959 to 179,523 B on the person's ruling that they may grow where a requirement calls for page text (D43;
+orchestrator-notes 218).
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The turn end, the watch hook, the walls and the
+  landing line changed, and a session reads its hooks when it starts.
+- **The kept state is rebuilt once.** Its file is now plain lines (`present/v3`) and its key is present.sh's own text,
+  so the first command after the upgrade folds the log whole once. Any later release that edits present.sh, even a
+  comment, costs the same one read.
+- **The landing line has no drainer.** `ready` starts the row's own check, whose log is
+  `record/<wave>/line/<row>.check.log`. `spawn-worktree.sh drain` is no verb and exits 2. A returned row whose writer
+  has been stood down goes back to pending with its tree kept, for a fresh writer. Logs that hold the old `batch`,
+  `drain` and `carry` lines still read.
+- **No writer is stopped for the load.** The `LOAD` wake and the stand-down are gone; over the limit no writer is
+  offered and a run waits at the gate. The gate learns the load a run adds from the runs that end after the upgrade;
+  until it has readings, its factor is 1.
+- **A ruling needs its shape.** `rule` and `decisions rule --own` take `--cause '<why>'`, `--belongs '<where>'`, and
+  `--removes` or `--fences '<what it leaves>'`, and refuse a ruling without them. A row born on the orchestrator's own
+  call (`task-add --born own`) is refused unless its section's `cause:` line states where it belongs and whether it
+  removes the cause or fences it.
+- **A finding the table sends to fix or defer needs a `sentence:` line**, the plain sentence the person reads. A walk
+  or criteria record uses CONFIRMED, REFUTED, UNVERIFIABLE or WAIVED, in any case; other words are refused when the
+  record is registered.
+- **Who raises the fix cap.** With no `fix-cap-raiser:` in the plan's header, the orchestrator raises it, one logged
+  line a raise, and the release card lists each. Write `fix-cap-raiser: person` to keep it the person's.
+- **New verb forms.** `decisions put D<n> '<title>' … --grants <option>=<approval>:<words>` declares the approval an
+  option grants, recorded when the person rules that option. `instruct dispose I<n> carried <path>` and
+  `--by D<n>` end a standing instruction without new typed words.
+- **With a limit on writers, list the agents after you stop a stood-down writer, then start the next row.** The dispatch
+  wall frees a stopped writer's slot only on a reading of the agents panel (ListAgents) taken after the stop. Without
+  one, the next row's dispatch is refused until the stopped writer's row lands, and the refusal's "land or stand down an
+  open row first" names a row already stood down.
+- **A control byte typed into a logged value is recorded as a space.** Line feed and carriage return are still
+  refused.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**A row lands on its own check** (`adr-109`).
+- `ready` starts the row's own check under a lock of its own: a candidate built on the head in a landing tree, the
+  row's checks, the release judgment and its suites through the gate. The drainer, the batch, the stack, the drain
+  lock and the order of acceptance are deleted, 13,692 bytes of code (T25.md).
+- At publish, a verdict proved on an older head stands while no landing since changed a file the row changes. The
+  candidate is rebuilt on the head and its greens recorded again with `carried=` naming the commit they were proved
+  at. A shared file sends the row back to be checked again, alone.
+- A new red runs once more and returns its own row on a second red; a suite with no result twice stalls its own row;
+  no other row is returned or held. The landing calls no bisect.
+- The gate answers each landing by the room there is, not the oldest first.
+- A check that cannot record its row's return leaves a `stopped:` line, and the tick owes one `NOT-LANDED` wake and
+  starts no check for that row at that commit.
+- The landing report splits each landing's wait into queued, at the gate, suites and rework, with each part's median
+  and 75th percentile, and names the suites that held the room. Each verdict carries `starts=`, the time twenty
+  program starts took when the run began.
+- It supersedes ADR-089's one drainer, and amends ADR-045's order of acceptance and ADR-060's width for the oldest
+  landing.
+
+**The kept state holds answers** (`adr-110`).
+- One fold keeps a record per row and per landing attempt, the latest verdict per commit and suite, sets, counts,
+  running sums, the last room and stop, and one entry per ruling, dispatch, decision, birth and person's act. The same
+  fold runs over the whole log when the kept file cannot be used. The landing lines and `line_lines` are gone.
+- The kept file is one record a line: the shell reads its head lines and awk the rest. Its key is present.sh's own
+  source text, the reader's identity and the three programs other files lend the fold, so bash 3.2 and bash 5 read
+  each other's state forward.
+- The speed tool times each hook under the shell its first line names, times the dispatch wall, prints the bytes each
+  command loads beside its seconds, counts on its own copy with its own `HOME`, and a copy it cannot build says why.
+- `SC_CEILING` in `payload/scripts/lib/ceilings.sh` is the one table of start ceilings; `tests/lib/starts.ceiling` is
+  deleted, and the release check reads the table.
+- The third refusal of the wall for time in a row prints the doctor's command and the verb that declares a hand act.
+- It amends ADR-107.
+
+**An agent is read, not inferred** (`adr-111`).
+- The stop hook writes one `turn-end/v1` line a turn end, and the watch hook signals the live watcher, whose pass runs
+  at once. An unmet end is owed once.
+- Nothing is concluded from how long an agent has written nothing: the quiet arm is deleted, and an agent is named only
+  when it stops undelivered or runs past its declared time. A plan with no task table owes no reading.
+- A writer whose row waits on the line and whose turn has ended is stood down, and the tick counts its slot free. The
+  dispatch wall counts the slot free once the orchestrator has listed the agents (ListAgents) after the stop, and
+  otherwise holds it until the row lands; nothing the tool prints says so yet. In the walk a fill was admitted 3 min 34
+  s before the stopped writer's check ended with that reading, and without it waited for the landing, 4 min 01 s and 4
+  min 37 s after its refusal (walk.md, "The fill after a stand-down"). One count read by the tick, the dispatch wall and
+  the turn-end wall is carried, the first fix of the next release.
+- A run only the orchestrator can move wakes once with `STUCK`, naming the regression and the reviews it owes.
+- The watcher stamps each pass's end and length, the doctor draws one stopped past three intervals, and a slow pass is
+  followed by an equal rest.
+- The width question is not asked while every waiting row waits only on the person.
+- It amends ADR-105's quiet agent.
+
+**A ruling is one checked line** (`adr-112`).
+- A ruling states its cause, where it belongs, and whether it removes the cause or fences it, with what a fence leaves.
+  The card counts the run's rulings and names each fence.
+- The release card prints one line per kind of hand act with its count and writes the list to
+  `record/<wave>/hand-acts.md`; landings print as one line.
+- A finding the table sends to fix or defer carries its sentence, and the card prints it with no fallback.
+- Each criterion's cell reads that criterion's own verdict, and the overall result is the worst one not waived.
+- A walk or criteria record in unknown words is refused where it is registered, and a row that registers one cannot
+  land while every criterion reads pending.
+- A standing instruction ends by the person's words, a ruled decision that names it, or being carried; the cap's
+  raiser is a setting; a decision's option can grant an approval; the test for every judgment call is one paragraph
+  on the skill's page.
+
+**The load has one limit** (`adr-113`).
+- The tick's stand-down for the load, its hold test, its duty and its rank in the watcher's wake are deleted.
+- A suite is promised its kept processor cores times a factor the gate learns at each run's end, the load one kept core
+  adds on this machine. Beside an admitted run the promise is whole; alone, a run never waits on its own promise. An
+  open writer is held the middle of the kept costs times the same factor. Measured on this run's readings, the
+  promise's bias fell from +3.21 points of load to +0.14 (T83.md).
+- It supersedes decision 5 of ADR-077 and amends its decision on the promise.
+
+**Smaller fixes.** The release check's fold of white space reads line by line: the changelog, 938 KB, took over six
+minutes and a text of 1,000,000 bytes now folds in under a second (T84). The renderer lists its templates in one order
+whatever the caller's locale (T85). The three doors to the kept answers set their own word separator, so under bash 3.2
+a caller's tab separator no longer joins the options they pass on (T86). The close archives nothing of an epic whose
+plan names a wave not yet delivered (T47). A whole run answers every checkpoint row it was started for, and a green one
+closes them (T63). The one-reader check refuses any program given the log outside `lib/log.sh`, and a late wall's parent
+writes its one answer (T65, T66). The 2.7.0 decision records, design and requirements are promoted into `docs/`; the
+commit wall that refused them seven times at the last close was out of time on wave 57's log, not refusing on a rule
+(T64).
+
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: fail at 60ed666c by T77, 2026-12-07T19:14:12Z (`critic-adversarial.md`)
+- structure review, whole: flag at 60ed666c by T77, 2026-12-07T19:14:14Z (`critic-structure.md`)
+- adversarial review, whole: flag at e435bc5d by T77, 2026-12-07T19:48:34Z (`critic-adversarial-2.md`)
+- structure review, whole: flag at e435bc5d by T77, 2026-12-07T19:48:36Z (`critic-structure-2.md`)
+- evidence review, whole: flag at e435bc5d by T76, 2026-12-07T20:12:38Z (`auditor-evidence.md`)
+- evidence review, whole: flag at e435bc5d by T76, 2026-12-07T21:30:02Z (`auditor-evidence-2.md`)
+- evidence review, piece: flag at 70a61dfe by T76-r2, 2026-12-07T22:31:48Z (`auditor-evidence-3.md`)
+- adversarial review, piece: flag at 70a61dfe by T77-r2, 2026-12-07T22:35:35Z (`critic-adversarial-3.md`)
+- structure review, piece: flag at 70a61dfe by T77-r2, 2026-12-07T22:35:37Z (`critic-structure-3.md`)
+- evidence review, piece: pass at fef688af by T76-r3, 2026-12-08T00:18:53Z (`auditor-evidence-4.md`)
+
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered. The four
+after them are written by hand: the limits the entry's opening states that no deferral carries.
+
+- An agent that stops without its stop being recorded, and whose brief states no time the tool can read, can sit unnoticed with nothing reminding you of it.
+- When tests break after several changes land side by side, the tool does not say which change broke them: the first full test run of a release has nothing to compare against.
+- Once fixes land after the full test run, that run's task cannot be closed by the tool, and nothing lets you run it again for the new state.
+- With a limit on writers, the tool names the next row to start as soon as a finished writer is stood down, then refuses that start until the writer's row has landed or you list the agents after stopping it; nothing the tool prints says to do that.
+- Two instruction pages give different tests for which decisions are the person's, so a call that was theirs can be made for them.
+- If the saved summary of the run cannot be read, some reports say nothing was landed or proved, where they should read the full record or say they could not tell.
+- A change that breaks a test suite can land as an old known failure, when that suite prints another suite's result line before it breaks and already had a failing test.
+- A change whose test fails can still land when that test already fails on the branch and the change's own check prints no line beginning `FAIL: `; the release card does not name the test.
+- What a command loads still grows with the length of the run's log: the flat-load criterion (AC-9.1) is not met, and the release ships with it stated as not met on the person's ruling (D45), the work to meet it carried.
+- The tick, the release card and resume still miss their times at about 5,850 lines of log (4.31 s against 3, 5.87 s against 3 and 5.86 s against 5), and against 2.7.0 the tick is about 2 % slower and resume about 5 %.
+- The close command starts 1,021 programs against its ceiling of 1,011, and the test that holds the ceilings judges only seven of the nineteen commands the table lists, close not among them, so a count over its ceiling there passes: the start-ceiling criterion (AC-11.1) is not met, and the release ships with it stated as not met on the person's ruling (D46), the work to meet it carried.
+- When two or more of a session's agents have been kept up with the `hold` verb, the Stop hook prints `awk: newline in string` and drops any stand-down order still unanswered at that turn's end.
+
+### The landing numbers
+
+`landing-report --rows` at 70a61dfe9110f62c2778123e925c0ef6894f1c08 on 2026-12-08T00:00:03Z:
+
+```
+landings: queue=73 hand=0 git=0 · ready-to-landed median=9.0m p75=16.5m max=91.8m · runs: green=162 red=1 none=0 discarded=0 red-then-green=0 run=494 absent=0 reused=0 · waited median=51s · killed=2
+T22 queue ready=2026-12-06T21:30:28Z landed=2026-12-06T21:37:47Z minutes=7.3 runs=2 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=2
+  gate.test.sh green promised=70s actual=58s ratio=0.83
+  session-poker-5.test.sh green promised=307s actual=347s ratio=1.13
+T48 queue ready=2026-12-06T21:47:37Z landed=2026-12-06T22:11:07Z minutes=23.5 runs=3 line=1.4 build=0.1 suites=16.2 rework=5.7 publish=0.0 nodrain=0.0 gate=3.6 width=2
+  release-approval-2.test.sh green promised=522s actual=464s ratio=0.89
+  close-out-3.test.sh green promised=235s actual=278s ratio=1.18
+  landing-line-1.test.sh green promised=222s actual=293s ratio=1.32
+T6 queue ready=2026-12-06T22:05:33Z landed=2026-12-06T22:19:33Z minutes=14.0 runs=2 line=6.2 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=1.6 width=1
+  log.test.sh green promised=9s actual=18s ratio=2.00
+  session-poker-5.test.sh green promised=353s actual=351s ratio=0.99
+T2 queue ready=2026-12-06T22:20:50Z landed=2026-12-06T22:23:18Z minutes=2.5 runs=1 line=0.5 build=0.0 suites=1.9 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  speed.test.sh green promised=161s actual=116s ratio=0.72
+T20 queue ready=2026-12-06T21:39:51Z landed=2026-12-06T22:29:31Z minutes=49.7 runs=3 line=3.6 build=0.1 suites=5.7 rework=40.3 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh red promised=107s actual=173s ratio=1.62
+  log.test.sh green promised=5s actual=10s ratio=2.00
+  landing-line-3.test.sh green promised=80s actual=102s ratio=1.27
+T58 queue ready=2026-12-06T22:30:28Z landed=2026-12-06T22:40:02Z minutes=9.6 runs=2 line=0.5 build=0.1 suites=3.6 rework=5.4 publish=0.0 nodrain=0.0 gate=0.0 width=3
+  inbox.test.sh green promised=37s actual=40s ratio=1.08
+  session-poker-6.test.sh green promised=254s actual=212s ratio=0.83
+T45 queue ready=2026-12-06T22:37:39Z landed=2026-12-06T22:56:13Z minutes=18.6 runs=1 line=2.9 build=0.0 suites=15.6 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  watch.test.sh green promised=594s actual=936s ratio=1.58
+T36 queue ready=2026-12-06T23:09:58Z landed=2026-12-06T23:12:33Z minutes=2.6 runs=4 line=0.5 build=0.0 suites=2.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  landing-gate.test.sh green promised=13s actual=19s ratio=1.46
+  session-sweeper.test.sh green promised=10s actual=16s ratio=1.60
+  stop.test.sh green promised=87s actual=121s ratio=1.39
+  stop-orders.test.sh green promised=11s actual=18s ratio=1.64
+T27 queue ready=2026-12-06T23:49:10Z landed=2026-12-07T00:00:10Z minutes=11.0 runs=2 line=0.5 build=0.0 suites=10.4 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=3
+  landing-line-1.test.sh green promised=195s actual=215s ratio=1.10
+  door-landing-2.test.sh green promised=642s actual=624s ratio=0.97
+T21 queue ready=2026-12-06T23:55:28Z landed=2026-12-07T00:09:47Z minutes=14.3 runs=1 line=6.0 build=0.2 suites=5.8 rework=2.4 publish=0.0 nodrain=0.0 gate=3.6 width=1
+  landing-line-3.test.sh green promised=124s actual=131s ratio=1.06
+T60 queue ready=2026-12-06T23:29:40Z landed=2026-12-07T00:19:47Z minutes=50.1 runs=2 line=11.2 build=0.2 suites=7.7 rework=31.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  close-out-1.test.sh green promised=396s actual=463s ratio=1.17
+  session-poker-5.test.sh green promised=172s actual=330s ratio=1.92
+T69 queue ready=2026-12-07T00:21:09Z landed=2026-12-07T00:43:14Z minutes=22.1 runs=3 line=0.6 build=0.1 suites=21.4 rework=0.0 publish=0.0 nodrain=0.0 gate=4.5 width=6
+  flat.test.sh green promised=407s actual=394s ratio=0.97
+  release-approval-2.test.sh green promised=443s actual=409s ratio=0.92
+  close-out-3.test.sh green promised=147s actual=209s ratio=1.42
+T71 queue ready=2026-12-07T00:21:25Z landed=2026-12-07T00:51:00Z minutes=29.6 runs=0 line=22.3 build=0.1 suites=7.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=-
+T42 queue ready=2026-12-07T00:03:26Z landed=2026-12-07T00:51:00Z minutes=47.6 runs=0 line=32.4 build=0.1 suites=7.1 rework=7.9 publish=0.1 nodrain=0.0 gate=0.0 width=-
+T8 queue ready=2026-12-07T00:29:06Z landed=2026-12-07T00:51:01Z minutes=21.9 runs=6 line=14.7 build=0.1 suites=7.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  landing-line-2.test.sh green promised=189s actual=247s ratio=1.31
+  log.test.sh green promised=9s actual=14s ratio=1.56
+  watch-hook.test.sh green promised=114s actual=200s ratio=1.75
+  doctor-patrol.test.sh green promised=18s actual=50s ratio=2.78
+  watch-wake.test.sh green promised=223s actual=271s ratio=1.22
+  flat.test.sh green promised=217s actual=425s ratio=1.96
+T44 queue ready=2026-12-07T00:42:01Z landed=2026-12-07T01:28:29Z minutes=46.5 runs=3 line=9.7 build=0.1 suites=15.6 rework=21.1 publish=0.0 nodrain=0.0 gate=2.8 width=3
+  watch.test.sh green promised=630s actual=459s ratio=0.73
+  session-poker-5.test.sh green promised=418s actual=311s ratio=0.74
+  watch-wake.test.sh green promised=271s actual=235s ratio=0.87
+T4 queue ready=2026-12-07T00:59:01Z landed=2026-12-07T01:34:43Z minutes=35.7 runs=1 line=16.0 build=0.0 suites=5.7 rework=14.1 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=284s actual=337s ratio=1.19
+T61 queue ready=2026-12-07T01:27:13Z landed=2026-12-07T01:41:29Z minutes=14.3 runs=3 line=1.8 build=6.3 suites=6.2 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-5.test.sh green promised=192s actual=370s ratio=1.93
+  units.test.sh green promised=101s actual=104s ratio=1.03
+  session-poker-4.test.sh green promised=185s actual=197s ratio=1.06
+T9 queue ready=2026-12-07T01:22:19Z landed=2026-12-07T01:52:51Z minutes=30.5 runs=1 line=12.9 build=0.0 suites=6.2 rework=11.4 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  flat.test.sh green promised=288s actual=369s ratio=1.28
+T43 queue ready=2026-12-07T02:07:12Z landed=2026-12-07T02:15:33Z minutes=8.3 runs=3 line=0.5 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  watch.test.sh green promised=255s actual=468s ratio=1.84
+  watch-hook.test.sh green promised=127s actual=225s ratio=1.77
+  watch-wake.test.sh green promised=181s actual=252s ratio=1.39
+T59 queue ready=2026-12-07T02:07:18Z landed=2026-12-07T02:23:50Z minutes=16.5 runs=2 line=9.3 build=0.2 suites=5.6 rework=1.4 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  inbox.test.sh green promised=28s actual=48s ratio=1.71
+  session-poker-5.test.sh green promised=334s actual=334s ratio=1.00
+T47 queue ready=2026-12-07T02:19:34Z landed=2026-12-07T02:31:53Z minutes=12.3 runs=0 line=4.8 build=0.1 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=1.0 width=-
+T3 queue ready=2026-12-07T02:21:30Z landed=2026-12-07T02:31:53Z minutes=10.4 runs=0 line=2.9 build=0.1 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=1.0 width=-
+T7 queue ready=2026-12-07T02:23:25Z landed=2026-12-07T02:31:54Z minutes=8.5 runs=4 line=1.0 build=0.1 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=1.0 width=3
+  archive.test.sh green promised=3s actual=7s ratio=2.33
+  flat.test.sh green promised=376s actual=441s ratio=1.17
+  speed.test.sh green promised=106s actual=202s ratio=1.91
+  hook-timeout.test.sh green promised=286s actual=254s ratio=0.89
+T46 queue ready=2026-12-07T02:30:19Z landed=2026-12-07T02:34:31Z minutes=4.2 runs=2 line=2.1 build=0.0 suites=2.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  patrol-duties-gate.test.sh green promised=99s actual=69s ratio=0.70
+  stop.test.sh green promised=117s actual=118s ratio=1.01
+T28 queue ready=2026-12-07T02:55:07Z landed=2026-12-07T02:56:38Z minutes=1.5 runs=1 line=0.5 build=0.0 suites=1.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=3
+  gate.test.sh green promised=55s actual=57s ratio=1.04
+T64 queue ready=2026-12-07T02:57:41Z landed=2026-12-07T02:58:13Z minutes=0.5 runs=0 line=0.5 build=0.0 suites=0.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=-
+T82 queue ready=2026-12-07T02:56:00Z landed=2026-12-07T03:04:32Z minutes=8.5 runs=4 line=1.2 build=0.1 suites=4.0 rework=3.2 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  stop.test.sh green promised=105s actual=124s ratio=1.18
+  reader.test.sh green promised=43s actual=77s ratio=1.79
+  gate.test.sh green promised=42s actual=67s ratio=1.60
+  watch-wake.test.sh green promised=263s actual=240s ratio=0.91
+T16 queue ready=2026-12-07T03:17:57Z landed=2026-12-07T03:25:52Z minutes=7.9 runs=3 line=0.5 build=0.1 suites=7.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  flat.test.sh green promised=499s actual=402s ratio=0.81
+  reader.test.sh green promised=66s actual=91s ratio=1.38
+  release-approval-2.test.sh green promised=379s actual=439s ratio=1.16
+T23 queue ready=2026-12-07T02:14:28Z landed=2026-12-07T03:46:18Z minutes=91.8 runs=0 line=9.0 build=0.2 suites=19.7 rework=62.8 publish=0.0 nodrain=0.0 gate=2.4 width=-
+T53 queue ready=2026-12-07T03:22:01Z landed=2026-12-07T03:46:18Z minutes=24.3 runs=11 line=4.4 build=0.1 suites=19.7 rework=0.0 publish=0.0 nodrain=0.0 gate=2.4 width=3
+  landing-line-1.test.sh green promised=148s actual=247s ratio=1.67
+  landing-line-2.test.sh green promised=218s actual=213s ratio=0.98
+  landing-line-3.test.sh green promised=103s actual=151s ratio=1.47
+  door-landing.test.sh green promised=584s actual=611s ratio=1.05
+  session-poker-5.test.sh green promised=346s actual=406s ratio=1.17
+  close-replay-single.test.sh green promised=58s actual=51s ratio=0.88
+  rehearsal-failed-review.test.sh green promised=966s actual=966s ratio=1.00
+  pr-route.test.sh green promised=361s actual=370s ratio=1.02
+  release-approval-2.test.sh green promised=439s actual=517s ratio=1.18
+  session-poker-6.test.sh green promised=254s actual=248s ratio=0.98
+  session-poker-4.test.sh green promised=197s actual=188s ratio=0.95
+T38 queue ready=2026-12-07T03:30:35Z landed=2026-12-07T04:01:20Z minutes=30.8 runs=5 line=16.3 build=0.0 suites=7.2 rework=7.2 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  session-poker-5.test.sh green promised=203s actual=326s ratio=1.61
+  session-poker.test.sh green promised=16s actual=39s ratio=2.44
+  watch.test.sh green promised=230s actual=432s ratio=1.88
+  exits.test.sh green promised=9s actual=20s ratio=2.22
+  watch-wake.test.sh green promised=122s actual=241s ratio=1.98
+T24 queue ready=2026-12-07T04:11:06Z landed=2026-12-07T04:15:42Z minutes=4.6 runs=3 line=0.5 build=0.1 suites=4.1 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=134s actual=238s ratio=1.78
+  landing-line-1.test.sh green promised=181s actual=241s ratio=1.33
+  worktree.test.sh green promised=39s actual=71s ratio=1.82
+T84 queue ready=2026-12-07T04:10:32Z landed=2026-12-07T04:19:03Z minutes=8.5 runs=2 line=2.3 build=0.1 suites=2.6 rework=3.5 publish=0.0 nodrain=0.0 gate=0.5 width=1
+  said.test.sh green promised=5s actual=4s ratio=0.80
+  proof-at-head.test.sh green promised=137s actual=121s ratio=0.88
+T26 queue ready=2026-12-07T04:20:53Z landed=2026-12-07T04:27:00Z minutes=6.1 runs=2 line=0.5 build=0.1 suites=5.6 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=170s actual=197s ratio=1.16
+  session-poker-5.test.sh green promised=278s actual=332s ratio=1.19
+T83 queue ready=2026-12-07T04:22:36Z landed=2026-12-07T04:37:42Z minutes=15.1 runs=2 line=5.4 build=0.1 suites=5.1 rework=4.5 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  gate.test.sh green promised=57s actual=59s ratio=1.04
+  session-poker-5.test.sh green promised=218s actual=303s ratio=1.39
+T40 queue ready=2026-12-07T05:10:18Z landed=2026-12-07T05:18:14Z minutes=7.9 runs=3 line=0.5 build=0.0 suites=7.4 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  stop-orders.test.sh green promised=31s actual=40s ratio=1.29
+  session-poker-5.test.sh green promised=327s actual=336s ratio=1.03
+  watch.test.sh green promised=165s actual=440s ratio=2.67
+T17 queue ready=2026-12-07T05:09:01Z landed=2026-12-07T05:25:50Z minutes=16.8 runs=4 line=5.4 build=0.1 suites=6.9 rework=4.4 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-5.test.sh green promised=243s actual=360s ratio=1.48
+  session-poker-3.test.sh green promised=192s actual=259s ratio=1.35
+  flat.test.sh green promised=259s actual=412s ratio=1.59
+  reader.test.sh green promised=74s actual=94s ratio=1.27
+T49 queue ready=2026-12-07T05:22:52Z landed=2026-12-07T05:35:16Z minutes=12.4 runs=0 line=3.5 build=0.1 suites=8.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=-
+T25 queue ready=2026-12-07T05:15:24Z landed=2026-12-07T05:35:17Z minutes=19.9 runs=5 line=4.9 build=0.1 suites=8.8 rework=6.1 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  release-approval-2.test.sh green promised=273s actual=426s ratio=1.56
+  landing-line-2.test.sh green promised=229s actual=222s ratio=0.97
+  landing-line-3.test.sh green promised=111s actual=146s ratio=1.32
+  door-landing.test.sh green promised=470s actual=527s ratio=1.12
+  log.test.sh green promised=9s actual=15s ratio=1.67
+T39 queue ready=2026-12-07T05:35:23Z landed=2026-12-07T05:43:04Z minutes=7.7 runs=1 line=0.5 build=0.0 suites=7.2 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  watch.test.sh green promised=220s actual=428s ratio=1.95
+T37 queue ready=2026-12-07T06:13:27Z landed=2026-12-07T06:22:48Z minutes=9.3 runs=3 line=0.5 build=0.0 suites=8.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  watch.test.sh green promised=455s actual=525s ratio=1.15
+  landing-gate.test.sh green promised=17s actual=20s ratio=1.18
+  session-poker-5.test.sh green promised=344s actual=397s ratio=1.15
+T50 queue ready=2026-12-07T06:28:51Z landed=2026-12-07T06:36:48Z minutes=8.0 runs=1 line=0.6 build=0.1 suites=7.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=2
+  release-approval-2.test.sh green promised=459s actual=437s ratio=0.95
+T10 queue ready=2026-12-07T06:37:40Z landed=2026-12-07T06:45:02Z minutes=7.4 runs=2 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=347s actual=406s ratio=1.17
+  landing-line-1.test.sh green promised=149s actual=239s ratio=1.60
+T11 queue ready=2026-12-07T07:09:28Z landed=2026-12-07T07:17:05Z minutes=7.6 runs=3 line=0.5 build=0.0 suites=7.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=434s actual=418s ratio=0.96
+  landing-line-2.test.sh green promised=200s actual=239s ratio=1.20
+  gate.test.sh green promised=59s actual=79s ratio=1.34
+T51 queue ready=2026-12-07T07:16:50Z landed=2026-12-07T07:26:01Z minutes=9.2 runs=2 line=0.8 build=0.0 suites=7.1 rework=1.2 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  release-approval-2.test.sh green promised=219s actual=424s ratio=1.94
+  session-poker-5.test.sh green promised=225s actual=324s ratio=1.44
+T41 queue ready=2026-12-07T07:34:37Z landed=2026-12-07T07:42:57Z minutes=8.3 runs=3 line=0.5 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  session-poker-5.test.sh green promised=275s actual=355s ratio=1.29
+  brief-file.test.sh green promised=33s actual=38s ratio=1.15
+  watch.test.sh green promised=233s actual=464s ratio=1.99
+T54 queue ready=2026-12-07T08:25:18Z landed=2026-12-07T08:32:55Z minutes=7.6 runs=2 line=0.5 build=0.1 suites=7.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=8
+  reader.test.sh green promised=31s actual=63s ratio=2.03
+  release-approval-2.test.sh green promised=255s actual=422s ratio=1.65
+T55 queue ready=2026-12-07T08:50:28Z landed=2026-12-07T08:54:13Z minutes=3.8 runs=2 line=0.5 build=0.1 suites=3.2 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-4.test.sh green promised=119s actual=188s ratio=1.58
+  brief-file.test.sh green promised=31s actual=38s ratio=1.23
+T12 queue ready=2026-12-07T09:11:25Z landed=2026-12-07T09:18:59Z minutes=7.6 runs=2 line=0.5 build=0.1 suites=7.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=274s actual=417s ratio=1.52
+  landing-line-2.test.sh green promised=157s actual=240s ratio=1.53
+T85 queue ready=2026-12-07T09:12:36Z landed=2026-12-07T09:43:35Z minutes=31.0 runs=1 line=7.5 build=0.1 suites=8.8 rework=14.5 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  door-landing.test.sh green promised=567s actual=529s ratio=0.93
+T14 queue ready=2026-12-07T09:12:36Z landed=2026-12-07T09:51:27Z minutes=38.9 runs=3 line=12.4 build=0.0 suites=7.2 rework=19.1 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  landing-line-1.test.sh green promised=184s actual=259s ratio=1.41
+  flat.test.sh green promised=411s actual=432s ratio=1.05
+  close-out-3.test.sh green promised=134s actual=253s ratio=1.89
+T5 queue ready=2026-12-07T10:35:43Z landed=2026-12-07T10:45:54Z minutes=10.2 runs=3 line=0.6 build=0.0 suites=9.6 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  flat.test.sh green promised=485s actual=447s ratio=0.92
+  door-landing.test.sh green promised=573s actual=572s ratio=1.00
+  doctor-walls.test.sh green promised=56s actual=84s ratio=1.50
+T13 queue ready=2026-12-07T11:03:10Z landed=2026-12-07T11:11:49Z minutes=8.7 runs=2 line=0.6 build=0.0 suites=8.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=457s actual=468s ratio=1.02
+  watch.test.sh green promised=331s actual=480s ratio=1.45
+T86 queue ready=2026-12-07T12:30:10Z landed=2026-12-07T12:34:47Z minutes=4.6 runs=2 line=0.5 build=0.1 suites=4.0 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=4
+  watch-wake.test.sh green promised=241s actual=237s ratio=0.98
+  landing-line-2.test.sh green promised=222s actual=212s ratio=0.95
+T57 queue ready=2026-12-07T12:58:53Z landed=2026-12-07T13:04:15Z minutes=5.4 runs=2 line=0.6 build=0.0 suites=4.7 rework=0.0 publish=0.0 nodrain=0.0 gate=0.1 width=3
+  session-poker-6.test.sh green promised=208s actual=281s ratio=1.35
+  scale-profile.test.sh green promised=19s actual=32s ratio=1.68
+T56 queue ready=2026-12-07T13:09:22Z landed=2026-12-07T13:13:16Z minutes=3.9 runs=1 line=0.6 build=0.0 suites=3.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-4.test.sh green promised=214s actual=196s ratio=0.92
+T15 queue ready=2026-12-07T13:12:56Z landed=2026-12-07T13:26:38Z minutes=13.7 runs=4 line=0.3 build=0.4 suites=12.9 rework=0.0 publish=0.0 nodrain=0.0 gate=0.1 width=4
+  flat.test.sh green promised=353s actual=569s ratio=1.61
+  session-poker-4.test.sh green promised=189s actual=255s ratio=1.35
+  flat.test.sh green promised=539s actual=564s ratio=1.05
+  session-poker-4.test.sh green promised=255s actual=191s ratio=0.75
+T62 queue ready=2026-12-07T13:22:09Z landed=2026-12-07T13:34:11Z minutes=12.0 runs=0 line=5.1 build=0.1 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=-
+T63 queue ready=2026-12-07T13:22:39Z landed=2026-12-07T13:34:12Z minutes=11.6 runs=4 line=4.6 build=0.1 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=7
+  release-approval-2.test.sh green promised=273s actual=409s ratio=1.50
+  brief-file.test.sh green promised=19s actual=39s ratio=2.05
+  session-poker-4.test.sh green promised=120s actual=221s ratio=1.84
+  reader.test.sh green promised=40s actual=64s ratio=1.60
+T65 queue ready=2026-12-07T13:59:38Z landed=2026-12-07T14:03:48Z minutes=4.2 runs=2 line=0.5 build=0.1 suites=3.5 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  landing-line-2.test.sh green promised=212s actual=212s ratio=1.00
+  framework.test.sh green promised=2s actual=4s ratio=2.00
+T66 queue ready=2026-12-07T14:08:57Z landed=2026-12-07T14:18:58Z minutes=10.0 runs=2 line=0.6 build=0.0 suites=9.4 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=3
+  hook-timeout.test.sh green promised=254s actual=226s ratio=0.89
+  door-landing.test.sh green promised=563s actual=562s ratio=1.00
+T68 queue ready=2026-12-07T14:16:29Z landed=2026-12-07T14:25:22Z minutes=8.9 runs=1 line=3.1 build=0.0 suites=5.7 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  session-poker-5.test.sh green promised=373s actual=340s ratio=0.91
+T67 queue ready=2026-12-07T14:36:55Z landed=2026-12-07T14:37:52Z minutes=0.9 runs=1 line=0.6 build=0.0 suites=0.3 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  scale-profile.test.sh green promised=18s actual=20s ratio=1.11
+T52 queue ready=2026-12-07T15:07:24Z landed=2026-12-07T15:16:26Z minutes=9.0 runs=1 line=0.6 build=0.1 suites=8.3 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  release-approval-2.test.sh green promised=325s actual=499s ratio=1.54
+T18 queue ready=2026-12-07T15:58:28Z landed=2026-12-07T16:06:48Z minutes=8.3 runs=7 line=0.5 build=0.1 suites=7.7 rework=0.0 publish=0.0 nodrain=0.0 gate=3.2 width=4
+  flat.test.sh green promised=459s actual=426s ratio=0.93
+  proof-at-head.test.sh green promised=129s actual=169s ratio=1.31
+  run-predicate.test.sh green promised=15s actual=19s ratio=1.27
+  log.test.sh green promised=15s actual=21s ratio=1.40
+  run-mend.test.sh green promised=146s actual=140s ratio=0.96
+  reader.test.sh green promised=66s actual=65s ratio=0.98
+  stop.test.sh green promised=124s actual=107s ratio=0.86
+T87 queue ready=2026-12-07T16:32:17Z landed=2026-12-07T16:40:09Z minutes=7.9 runs=1 line=0.5 build=0.0 suites=7.2 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  flat.test.sh green promised=232s actual=433s ratio=1.87
+T19 queue ready=2026-12-07T16:44:30Z landed=2026-12-07T16:51:16Z minutes=6.8 runs=1 line=0.5 build=0.0 suites=6.2 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=7
+  hook-timeout.test.sh green promised=195s actual=367s ratio=1.88
+T88 queue ready=2026-12-07T17:34:53Z landed=2026-12-07T17:38:00Z minutes=3.1 runs=1 line=0.7 build=0.1 suites=2.4 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=1
+  proof-at-head.test.sh green promised=180s actual=141s ratio=0.78
+T89 queue ready=2026-12-07T17:51:36Z landed=2026-12-07T17:59:00Z minutes=7.4 runs=1 line=0.5 build=0.0 suites=6.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=5
+  flat.test.sh green promised=464s actual=407s ratio=0.88
+T90 queue ready=2026-12-07T19:24:44Z landed=2026-12-07T19:33:09Z minutes=8.4 runs=1 line=0.6 build=0.0 suites=7.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  flat.test.sh green promised=367s actual=463s ratio=1.26
+T91 queue ready=2026-12-07T19:26:34Z landed=2026-12-07T19:38:36Z minutes=12.0 runs=1 line=7.2 build=0.0 suites=4.8 rework=0.0 publish=0.0 nodrain=0.0 gate=0.0 width=6
+  landing-line-2.test.sh green promised=166s actual=286s ratio=1.72
+T78 queue ready=2026-12-07T22:16:57Z landed=2026-12-07T22:23:30Z minutes=6.5 runs=4 line=0.4 build=0.0 suites=6.1 rework=0.0 publish=0.1 nodrain=0.0 gate=0.0 width=8
+  doctor.test.sh green promised=4s actual=10s ratio=2.50
+  detect.test.sh green promised=2s actual=5s ratio=2.50
+  speed.test.sh green promised=101s actual=141s ratio=1.40
+  hook-timeout.test.sh green promised=196s actual=362s ratio=1.85
+```
+
 ## 2.7.0 — 2026-12-05
 
 This release lets a run settle its own rules and stops the programs a command starts from growing with the run. A budget

@@ -3,6 +3,7 @@
 #   §SHAPE   a line matches the shape and reads back by field name; no type, a bare word, a `|` in a
 #            value and a caller's own `at=` are refused; LOG_AT stamps the line when in the shape, is refused
 #            when not, and only the files its list names set it, each for its reason.
+#   §CONTROL each control byte but LF and CR (0x01-0x1F, 0x7F) in a value is appended as a space; LF and CR are refused.
 #   §LOAD    a shell already holding the field reader and the tree library still gets the landing library from log.sh.
 #   §TYPES   a hyphenated type no list holds and a retired word are refused; each listed type is accepted, and the
 #            list holds those it drives and no more.
@@ -41,6 +42,30 @@ payload/scripts/close-out.sh:the delivery is restated with the archive line at i
 payload/scripts/lib/owed.sh:the asks library stamps a round of an ask at the instant it was raised"
 expect_eq "no file hands the appender an instant but those the list names, each for its reason" "$(printf '%s\n' "$LA_WHO" | cut -d: -f1 | paste -sd' ' -)" "$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rl 'LOG_AT=' payload hooks | LC_ALL=C sort | paste -sd' ' -)"
 
+section "CONTROL"
+# A control byte in a value is written as a space, so a typed word never splits the kept state (0x1E is its record
+# separator). Every byte 0x01-0x1F but LF and CR, and 0x7F, is proved by itself; LF and CR keep the refusal.
+# fails-when: one byte of the 33 passes through, is refused, or the fold reaches a byte beside it.
+CT_BAD=0; CT_N=0
+for CT_C in 1 2 3 4 5 6 7 8 9 11 12 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 127; do
+  CT_B="$(printf "$(printf '\\%03o' "$CT_C")")"
+  CT_BEFORE="$(wc -l < "$RUN_LOG" | tr -d ' ')"
+  log_append step "why=a${CT_B}b" 2>/dev/null; CT_RC=$?
+  CT_AFTER="$(wc -l < "$RUN_LOG" | tr -d ' ')"
+  CT_LINE="$(tail -n 1 "$RUN_LOG")"
+  CT_N=$((CT_N + 1))
+  if [ "$CT_RC" != 0 ] || [ "$CT_AFTER" != "$((CT_BEFORE + 1))" ] || [ "${CT_LINE#*|why=a b|}" = "$CT_LINE" ]; then
+    CT_BAD=$((CT_BAD + 1)); printf '  byte %d: rc=%s lines %s->%s\n' "$CT_C" "$CT_RC" "$CT_BEFORE" "$CT_AFTER"
+  fi
+done
+expect_eq "CT-1 each of the 30 bytes 0x01-0x1F but LF and CR, and 0x7F, is appended, rc 0, as a space, one line more (bytes failing)" "30|0" "$CT_N|$CT_BAD"
+log_append step "why=a${CT_B}b|x" 2>/dev/null; expect_eq "CT-2 a value holding a control byte and a bar is still refused" 2 "$?"
+refused "CT-3 a line feed in a value" step $'why=a\nb'
+refused "CT-4 a carriage return in a value" step $'why=a\rb'
+log_append step "why=a$(printf '\036')b" 2>/dev/null
+CT_LINE="$(tail -n 1 "$RUN_LOG")"
+expect_eq "CT-5 0x1E leaves the line whole: one field, no byte of it left" "a b|0" "$(line_value "$CT_LINE" why)|$(printf '%s' "$CT_LINE" | /usr/bin/grep -c "$(printf '\036')")"
+
 section "LOAD"
 # Each library log.sh loads is asked for by a function it defines, so a shell already holding some still gets the rest.
 LD_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
@@ -51,11 +76,11 @@ expect_contains "…and log.sh still brings the landing library's clock" "_line_
 
 section "TYPES"
 refused "a hyphenated type no list holds" plant-type row=T1
-refused "a retired type" settled row=T1
+for t in settled batch drain carry; do refused "$t, a retired type" "$t" row=T1; done
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
   approval proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt \
-  abandon cancel hand drop ruling batch drain carry trigger instruct width room overrun; do
+  abandon cancel hand drop ruling trigger instruct width room overrun check raise; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done
 # shellcheck disable=SC2086

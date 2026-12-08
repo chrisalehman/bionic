@@ -48,7 +48,8 @@
 #   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
 #               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
-#               head, question, criterion and scope.
+#               head, question, criterion, scope and point.
+#   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
@@ -747,7 +748,7 @@ RF_B="$(git -C "$RF" rev-parse HEAD)"; PF="$(s42_plan "$RF" 4 "  worktree: .work
 RF_DIR="$RF/.bionic/docs/record/wave-01-fixture"; printf 'run/v1|ev=published|row=T2|at=2026-10-04T00:30:00Z\n' >> "$RF_DIR/run.log"
 ( cd "$RF" && git worktree add -q -b wave/01-fixture "$RF/.worktrees/01-fixture" "$RF_B" ) >/dev/null 2>&1; new_roster "$RF"
 printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=w-aud agent_id=a-w-aud subagent_type=bionic:auditor \
-  files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md)" >> "$(roster_of "$RF")"
+  files=.bionic/docs/record/wave-01-fixture/ev-fail.md,.bionic/docs/record/wave-01-fixture/ev-pass.md,.bionic/docs/record/wave-01-fixture/ev-flag.md)" >> "$(roster_of "$RF")"
 rec() { printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: %s\nscope: piece\n\nwhat the reader found\n' "${RF_B:0:10}" "$2" "$3" > "$RF_DIR/$1"; }
 rec ev-fail.md "$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C1)" fail
 RF_SUM="$(cksum < "$PF")"
@@ -814,12 +815,12 @@ expect_eq "…and with one stops it and leaves one hand event naming it (exits)"
 mkdir -p "$BIONIC_GATE_DIR/requests"
 sg() {
   printf 'key=k%s\nkind=work\nwho=%s:w-q%s\nasked=1000\nholder=-\n' "$1" "$SID" "$1" > "$BIONIC_GATE_DIR/requests/$1"
-  ( cd "$HR" && CLAUDE_CODE_SESSION_ID="$SID" SR_WHY="$2" SR_MACHINE="${SR_MACHINE:-}" P="$HP" bash -c 'H="$1"; shift; say() { :; }; die() { :; }
+  ( cd "$HR" && CLAUDE_CODE_SESSION_ID="$SID" SR_WHY="$2" P="$HP" bash -c 'H="$1"; shift; say() { :; }; die() { :; }
     resolve_run() { POKER_RUN_PLAN="$P"; POKER_RUN_OPEN=yes; }; for l in roots session gate slots run line; do . "$H/../payload/scripts/lib/$l.sh"; done
-    . "$H/poker/roster.sh"; REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ${3:+"$3"} ) >/dev/null 2>&1
+    . "$H/poker/roster.sh"; REPO_REAL="$PWD"; SR_REPORT_ONLY=no; stop_run_gate "$@"' _ "$BIONIC_HOOKS_DIR" "$1" ) >/dev/null 2>&1
 }
-sg 901 'a person stopped it'; SR_MACHINE=tick sg 902 'stood down for the load' --waiting
-expect_eq "a request a person stops is a hand event; the tick's withdrawal for the load is none" \
+sg 901 'a person stopped it'
+expect_eq "a request a person stops is a hand event" \
   "stop-run:a person stopped it" "$(hw stop-run | tr '|' '\n' | /usr/bin/grep -v 'closed pipe')"
 LR2="$TMPROOT/hland"; git init -q "$LR2" && git -C "$LR2" commit -q --allow-empty -m init && mkdir -p "$LR2/.bionic/tmp"
 LB="$(git -C "$LR2" rev-parse HEAD)"; SPW="${BIONIC_SCRIPTS_DIR}/payload/scripts/spawn-worktree.sh"
@@ -952,10 +953,35 @@ id_decl() { awk '$1 == "reader_identity" { print $2 }' "$1"; }
 id_dups() { id_decl "$1" | sort | uniq -d | paste -sd' ' -; }
 expect_match "ID0 meta: the extractor reads the reader's declarations, proof among them" "* proof *" " $(id_decl "$RL" | paste -sd' ' -) "
 expect_eq "ID1 no type's identity is declared twice" "" "$(id_dups "$RL")"
-expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion and scope" "1 reader_identity proof kind head question ac scope" \
+expect_eq "ID2 a proof is declared once, naming kind, head, question, criterion, scope and point" "1 reader_identity proof kind head question ac scope point" \
   "$(id_decl "$RL" | grep -c '^proof$') $(grep '^reader_identity proof ' "$RL")"
 ID_PLANT="$(mktemp -d)/reader.sh"; { cat "$RL"; echo 'reader_identity proof kind head question'; } > "$ID_PLANT"
 expect_eq "ID3 a second declaration planted for proof is found" "proof" "$(id_dups "$ID_PLANT")"
+printf 'run/v1|ev=proof|kind=point|head=%s|evidence=r|point=%s|at=2026-11-03T00:00:0%s\n' "$H" T3 1 "$H" T5 2 | plan pts
+expect_eq "ID4 two point proofs at one head are both read" "T3 T5" \
+  "$(bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_points "$2"' _ "${RL%/*}" "$D/plans/epic-x/pts.plan.md" | cut -f1 | paste -sd' ' -)"
+
+section "FLAG"
+# fails-when: a flag review reads every criterion REFUTED, or only a pass review covers the rows its record confirms.
+printf '| REQ-1 | fixture | AC-1.%s | hermetic | `tests/a.test.sh` | the fixture is wrong |\n' 2 3 >> "$PF"; seal_fixture "$PF" "$RF_DIR/run.log"
+FL_P="$(git -C "$RF/.worktrees/01-fixture" rev-parse HEAD)"; FL_C="$(s57_commit "$RF/.worktrees/01-fixture" lib/a.sh C3)"; rec ev-flag.md "$FL_C" flag
+printf '| AC | verdict | why |\n|---|---|---|\n| AC-1.1 | CONFIRMED | red, then green |\n| AC-1.2 | confirmed | read |\n| AC-1.3 | UNVERIFIABLE | not run |\n' >> "$RF_DIR/ev-flag.md"
+poke "$RF" proof-add review record/wave-01-fixture/ev-flag.md --question evidence --reader w-aud
+fl_lines() { /usr/bin/grep "^run/v1|ev=proof|kind=verdict|ac=[^|]*|verdict=[A-Z]*|head=$FL_C|evidence=record/wave-01-fixture/ev-flag.md|at=" "$RF_DIR/run.log" \
+  | sed 's/^[^|]*|[^|]*|[^|]*|ac=\([^|]*\)|verdict=\([^|]*\)|.*/\1=\2/' | paste -sd' ' -; }
+expect_eq "FL-1 the flag review registered (exit 0) writes one verdict line per row of its record, the word in upper case" \
+  "0|AC-1.1=CONFIRMED AC-1.2=CONFIRMED AC-1.3=UNVERIFIABLE" "$RC|$(fl_lines)"
+fl_cells() { bash -c '. "$1/reader.sh" && reader_cells "$2" "$3"' _ "$AL" "$PF" "$1" | awk -F'\037' '{ printf "%s%s=%s:%s", (n++ ? " " : ""), $1, $2, $6 }'; }
+expect_eq "FL-2 at the flag review's head each cell is its row's verdict, none REFUTED, and discharges none; at the passing review's head, with no verdict line, the result's" \
+  "AC-1.1=discharged:CONFIRMED AC-1.2=pending:CONFIRMED AC-1.3=pending:UNVERIFIABLE|AC-1.1=discharged:CONFIRMED AC-1.2=pending:CONFIRMED AC-1.3=pending:CONFIRMED" "$(fl_cells "$FL_C")|$(fl_cells "$FL_P")"
+FL_D="$(s57_commit "$RF/.worktrees/01-fixture" .bionic/docs/record/wave-01-fixture/note.md D1)"
+fl_ruled() { bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/proof.sh" && . "$1/walls.sh" && matrix_load "$2" "$3" && matrix_table_rows |
+  while IFS=$'"'"'\037'"'"' read -r a t s e u c w; do matrix_row_ruled "$t" "$s" "$u" "$c" "$w" && echo "ruled $a:$u" || echo "not $a:$u"; done' _ "$AL" "$PF" "$1" | paste -sd' ' -; }
+expect_eq "FL-3 the gate's matrix at a later head the flag review covers rules the rows its record confirms; the one it leaves unverifiable has no verdict there" \
+  "ruled AC-1.1:CONFIRMED ruled AC-1.2:CONFIRMED not AC-1.3:" "$(fl_ruled "$FL_D")"
+printf 'result: flag\nauditor-wave: CONFIRMED\nAC-1.1: CONFIRMED — red, then green\nAC-1.2: unverifiable\nAC-1.3: shown\n' > "$RF_DIR/lines.md"
+expect_eq "FL-4 a record's AC-x: VERDICT lines are its row verdicts too; the wave's line and a word outside the four are not" "AC-1.1=CONFIRMED AC-1.2=UNVERIFIABLE" \
+  "$(bash -c '. "$1" && proof_row_verdicts "$2"' _ "$BIONIC_HOOKS_DIR/poker/proof.sh" "$RF_DIR/lines.md" | tr '\t' '=' | paste -sd' ' -)"
 
 section "PR"
 # fails-when: `pr` answers a request the log lacks, an older one over the newest, or lets a request at the reviews commit replace that part's fact.

@@ -6,8 +6,8 @@
 #                          `adrs/<slug>` to `<archive-root>/<project>/.bionic/<same path>`; `record/` never moves,
 #                          since an archived plan reads its record through the origin file. A directory names a folder.
 #
-# Nothing moves while any `*.plan.md` directly under plans/<slug>/ is `run_open` (lib/run.sh): that
-# one check tells an open epic from a closed one. `archive-on-close: false` is read first and stops
+# Nothing moves while a `*.plan.md` under plans/<slug>/ is `run_open` (lib/run.sh) or epic.plan.md names an
+# undelivered wave. `archive-on-close: false` is read first and stops
 # everything. Refused before any `mv`, so nothing moves in part: a destination that exists, or an
 # `<archive-root>/<project>/origin` naming another root. The origin file is written only once a move
 # is about to happen.
@@ -22,7 +22,7 @@
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need run.sh run_open
 
-# _archive_leaf <path> -> the last path segment, without `basename`, so no coreutils are needed.
+# _archive_leaf <path> -> the last path segment.
 _archive_leaf() {
   case "$1" in
     */) _archive_leaf "${1%/}" ;;
@@ -31,8 +31,7 @@ _archive_leaf() {
   esac
 }
 
-# _archive_newest_plan <dir> -> the newest `*.plan.md` directly under <dir>, or nothing; by `-nt`,
-# `active_plan`'s comparator, so both pick the same plan.
+# _archive_newest_plan <dir> -> the newest `*.plan.md` directly under <dir>, by `-nt` as `active_plan` does, or nothing.
 _archive_newest_plan() {
   local dir="$1" f newest=""
   [ -d "$dir" ] || return 0
@@ -45,8 +44,7 @@ _archive_newest_plan() {
   return 0
 }
 
-# _archive_subject <plan|run-dir> -> _ARCHIVE_DIR the folder, and _ARCHIVE_FLAT the plan when it lies in plans/ itself;
-# 1 for neither a file nor a directory.
+# _archive_subject <plan|run-dir> -> _ARCHIVE_DIR the folder, and _ARCHIVE_FLAT the plan when it lies in plans/ itself; 1 for neither.
 _archive_subject() {
   local d="${1%/*}"
   _ARCHIVE_FLAT="" _ARCHIVE_DIR=""
@@ -77,6 +75,31 @@ archive_binding_check() {
   [ "$approved" = "$live" ] && return 0
   printf 'bionic: archive refused — archive-root drifted: %s approved %s, this project config says %s\n' \
     "$(_archive_leaf "$plan")" "$approved" "$live"
+  return 1
+}
+
+# _archive_waves_open <plans dir> -> the first undelivered wave of epic.plan.md's `## Waves` tables, else 1.
+_archive_waves_open() {
+  local f="$1/epic.plan.md" n st pl p r
+  [ -f "$f" ] || return 1
+  while IFS='|' read -r n st pl; do
+    case "$st" in SHIPPED*|ABANDONED*|FOLDED*) continue ;; esac
+    for p in $pl; do
+      [ -f "$1/$p" ] || continue
+      run_open "$1/$p"; r=$?
+      [ "$r" = 1 ] && continue 2
+    done
+    printf '%s\n' "$n"
+    return 0
+  done < <(awk -F'|' '
+    /^#/ { w = /^## Waves/; t = 0; next }
+    !w || !/^\|/ { t = 0; next }
+    !t { t = 1; cw = cs = 0; for (i = 2; i < NF; i++) { c = tolower($i); gsub(/ /, "", c); if (c == "wave") cw = i; if (c == "status") cs = i }; next }
+    cw && cs && !/^\|[-| :]*$/ {
+      n = $cw; s = $cs; gsub(/^ +| +$/, "", n); gsub(/^ +| +$/, "", s); p = ""
+      for (i = 2; i < NF; i++) if (i != cs) { c = $i; while (match(c, /[A-Za-z0-9_.-]+\.plan\.md/)) { p = p " " substr(c, RSTART, RLENGTH); c = substr(c, RSTART + RLENGTH) } }
+      print n "|" toupper(s) "|" p
+    }' "$f")
   return 1
 }
 
@@ -131,6 +154,10 @@ archive_run() {
         return 0
       fi
     done < <(find "$plans_dir" -maxdepth 1 -type f -name '*.plan.md' -print0 2>/dev/null)
+    if f="$(_archive_waves_open "$plans_dir")"; then
+      printf 'bionic: archive skipped — %s names wave %s, not yet delivered (epic.plan.md)\n' "$slug" "$f"
+      return 0
+    fi
   fi
 
   local aroot broot project_name dest_base origin_file
