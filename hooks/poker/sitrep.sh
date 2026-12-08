@@ -1349,6 +1349,8 @@ SITREP_RUNNING
   k="$(sitrep_suites "$plan")"
   IFS='	' read -r sn sg sr <<< "$k"
   SG_T_RUN="${sn:-0}: ${sg:-0} green, ${sr:-0} red"
+  SG_T_STANDING=""
+  bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | awk -F'\t' 'NF { print "standing red " $1 " at " substr($2, 1, 8) ": its failing lines fail at the accepted head too" }')"
   nsu="$(for k in "$root"/tests/*.test.sh; do [ -f "$k" ] && printf '%s\n' "$k"; done | awk 'END { print NR }')"
   SG_T_TOTAL="$nsu"; [ "$nsu" -gt 0 ] || SG_T_TOTAL="-"
   # the whole run from lib/proof.sh `proof_whole_text`, as the release card draws it
@@ -1474,6 +1476,7 @@ sitrep_sheet() {
   sitrep_m close.unscaled "$SG_K_UNSCALED" "the same, with no scaling" "local time" "source: clock.now plus the same spans, every task at its sized minutes"
   sitrep_m close.waits-on-you "$SG_K_WAITS" "whether the prediction assumes you answer now" "yes or no, and which asks" "source: the open asks that hold a task on close.chain or the longest-running task, the release or the merge"
   sitrep_m tests.suites-run "$SG_T_RUN" "the suites run this wave, each by its last run" "count run: count green, count red" "source: the landing record's verdicts"
+  [ -z "$SG_T_STANDING" ] || printf '%s\n' "$SG_T_STANDING"
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the whole regression" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
   sitrep_m tests.whole-runs "$SG_T_RUNS" "the whole runs, each by what it answered and whether it left a result" "count planned, unplanned, without a result, against the plan's" "source: the run lines and the whole-run proofs"

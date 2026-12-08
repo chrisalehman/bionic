@@ -25,6 +25,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 WALLS_HOOK="${BIONIC_BASH_WALLS_UNDER_TEST:-${BIONIC_HOOKS_DIR}/bash-walls.sh}"
 GS_HOOK="${BIONIC_GOVERNING_SKILL_UNDER_TEST:-${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh}"
@@ -519,14 +520,14 @@ expect_contains "DL-4 …at the table's deadline, lowered to 2 s, not the functi
 # fails-when: the body runs in the foreground, so the deadline waits for a held child and the answer comes after the
 # host's limit (DL-5); the late answer takes a refusal's exit and line, so no suite can tell it from a failed gate (DL-6).
 # The seam holds the body's first awk as a 30 s holder, which only the wall's end of its group kills.
-R_DLL="$(mk_repo dl-late)"
-bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md" wave)"
+R_DLL="$(mk_repo dl-late)"; DL_PLAN="$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md"
+bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$DL_PLAN" wave)"
 jq -c --arg d "$R_DLL" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-late.json"
 jq -c '.tool_input.command = "git push origin HEAD:main"' "$SANDBOX/in/dl-late.json" > "$SANDBOX/in/dl-push.json"
 HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.}"
 printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
   "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
-dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$R_DLL"/.bionic/docs/record/*/run.log 2>/dev/null; }
+dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$(run_log "$DL_PLAN")" 2>/dev/null; }
 dl_until() {  # <shell test> -> 0 once it holds, 1 after 10 s: a poll that ends on its event
   local n=0
   until eval "$1"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
@@ -589,10 +590,10 @@ expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fi
 section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
 # deadline is not armed, so a slowed end writes no line.
-R_TE="$(mk_repo turn-end)"
-bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md" wave)"
+R_TE="$(mk_repo turn-end)"; TE_PLAN="$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md"
+bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$TE_PLAN" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
-te_hands() { /usr/bin/grep -h 'ev=hand|' "$R_TE"/.bionic/docs/record/*/run.log 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
+te_hands() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
 te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
 TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
 for n in 1 2 3; do

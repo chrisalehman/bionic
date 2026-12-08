@@ -110,7 +110,7 @@ sp_ready_setup() {
   [ -n "$cut" ] && head -n "$cut" "$l" > "$l.cut" && mv "$l.cut" "$l" || return 1
   n="$(awk '/^\| T[0-9]+ \|/ { n++ } END { print n + 1 }' "$pl")"
   last="$(awk '/^## Tasks/ { t = 1; next } t && /^## / { exit } t && /^\| T[0-9]+ / { k = NR } END { print k }' "$pl")"
-  awk -v k="$last" -v r="| T$n | 7 | build | The timing row. One line of README.md changes, so a writer has a tree to land; no work of the run. complexity: standard | — | 15 | REQ-1 | README.md, .bionic/docs/record/wave-01-fx/T$n.md | record/wave-01-fx/T$n.md |" \
+  awk -v k="$last" -v r="| T$n | 7 | build | The timing row. One line of README.md changes, so a writer has a tree to land; no work of the run. complexity: standard | — | 15 | REQ-1 | README.md, tests/shell-lint.test.sh, .bionic/docs/record/wave-01-fx/T$n.md | record/wave-01-fx/T$n.md |" \
     '{ print } NR == k { print r }' "$pl" > "$pl.new" && mv "$pl.new" "$pl" || return 1
   printf '\n## T%s — The timing row\n\nA fixture of the timing copy: the writer changes one line of README.md and lands it.\n' "$n" >> "$pl"
   _fx_seal "$p/payload/scripts/lib" "$pl" "$l"

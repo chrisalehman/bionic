@@ -858,8 +858,12 @@ PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\nsentence: 1 your data is lost\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
-printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
-  "$LR_REC" "$LR_H" >> "$(run_log "$PLR")"; seal_fixture "$PLR" "$(run_log "$PLR")"
+# lr_review <record> <head> <plan> <log> -> the step and the record's adversarial review proof appended to <log>, sealed
+lr_review() {
+  printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
+    "$1" "$2" >> "$4"; seal_fixture "$3" "$4"
+}
+lr_review "$LR_REC" "$LR_H" "$PLR" "$(run_log "$PLR")"
 lr_reg() {
   bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
     shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
@@ -912,6 +916,74 @@ expect_eq "WHO-5 D55 approve D8 on a whole prompt typed before D8 was put is ref
 who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
+# An act names who made it: the person only beside words a prompt of theirs holds, else the orchestrator with its
+# session. git user.name is the person's throughout (tests/lib/identity.sh), and every act but the last runs under
+# CLAUDECODE=1, as the session's own calls do. The transcript holds no prompt, then one.
+# fails-when: `finding-move … stated` or a move to a row signs the git name; a defer is signed without its words; a hand
+# landing under Claude Code signs the git name with no words, or takes words no prompt holds.
+RWF="$(make_repo who-findings)"; ( cd "$RWF" && git commit -q --allow-empty -m init )
+PWF="$(s42_plan "$RWF" 6)"; git -C "$RWF" branch -q wave/01-fixture
+WF_H="$(git -C "$RWF" rev-parse wave/01-fixture)"; WF_REC="record/wave-01-fixture/adv-who.md"; WF_LOG="$(plan_fixture_log "$PWF")"
+{ printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 3\n' "$WF_H" "$WF_H"
+  for n in 1 2 3; do printf 'finding: %s S2 on lib/a.sh:%s data lost %s\nshown: %s bash lib/a.sh\nsentence: %s data is lost %s\n' "$n" "$n" "$n" "$n" "$n" "$n"; done
+} > "${WF_LOG%/*}/adv-who.md"
+lr_review "$WF_REC" "$WF_H" "$PWF" "$WF_LOG"
+said_as typed "$RWF"
+wf_move() { CLAUDECODE=1 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWF" finding-move "$@"; }
+# who_sign <log> <grep -F pattern> -> the by=, said=, words= and session= of the newest event holding the pattern
+who_sign() { log_untag < "$1" | /usr/bin/grep -F -- "$2" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(by|said|words|session)=' | paste -sd' ' -; }
+wf_move "$WF_REC#1" stated 'The data is lost on a restart.'
+expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: the git name is the person's, and no prompt of theirs holds words (exit 0)" \
+  "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#1|")"
+wf_move "$WF_REC#2" fixed T1
+expect_eq "WHO-8 …and a move to a row, which takes no words, by orchestrator session=<id> (exit 0)" \
+  "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#2|")"
+WF_W='carry the data loss to the next release'
+wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'; WF_D0="$RC|$(log_untag < "$WF_LOG" | /usr/bin/grep -cF "|ref=$WF_REC#3|")"
+said_as typed "$RWF" "$WF_W"
+wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'
+expect_eq "WHO-9 a defer on words no prompt holds is refused (exit 1) and writes nothing; typed, it is the person's, beside their words (exit 0)" \
+  "1|0|0|by=$GIT_AUTHOR_NAME words=$WF_W session=$SID" "$WF_D0|$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")"
+# The hand landing, through spawn-worktree.sh land, onto a working branch a spawned tree holds.
+WL="$TMPROOT/who-land"; mkdir -p "$WL/.bionic/docs/plans/epic-x" "$WL/.bionic/docs/record/wave-x" "$WL/.bionic/tmp"
+git -C "$WL" init -q; git -C "$WL" symbolic-ref HEAD refs/heads/main
+printf '.bionic\n.bionic/\n.worktrees/\n' > "$WL/.gitignore"; echo one > "$WL/file.txt"
+git -C "$WL" add .gitignore file.txt; git -C "$WL" commit -qm c1; WL="$(cd "$WL" && pwd -P)"
+WL_SPAWN="${BIONIC_HOOKS_DIR}/../payload/scripts/spawn-worktree.sh"; WL_BASE="$(git -C "$WL" rev-parse HEAD)"
+# wl_tree <branch> -> the tree spawn-worktree.sh made for it; the shard stops when none, so no git runs in an empty path.
+wl_tree() {
+  local p; p="$( ( cd "$WL" && bash "$WL_SPAWN" create "$WL_BASE" "$1" 2>/dev/null ) | tr ' ' '\n' | sed -n 's/^path=//p')"
+  case "$p" in "$WL"/.worktrees/?*) [ -d "$p" ] && printf '%s' "$p" && return 0 ;; esac
+  maker_stop wl_tree "spawn-worktree.sh made no tree for $1"
+}
+wl_tree wave/22-who >/dev/null
+for t in 1 2 3 4; do WL_T[$t]="$(wl_tree "wt/22-T$t")" || exit 1; echo "$t" > "${WL_T[$t]}/t$t.txt"; git -C "${WL_T[$t]}" add "t$t.txt"; git -C "${WL_T[$t]}" commit -qm "T$t work"; done
+WL_PLAN="$WL/.bionic/docs/plans/epic-x/wave-x.plan.md"
+printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/22-who\n---\n# plan\n' > "$WL_PLAN"
+WL_LOG="$(run_log "$WL_PLAN")"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$WL_LOG"
+printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$WL_PLAN" > "$WL/.bionic/tmp/engaged-$SID.state"
+said_as typed "$WL"
+wl_land() {  # <n> <env…> -- <land args…> -> OUT, RC
+  local n="$1" e=(); shift; while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
+  OUT="$( cd "$WL" && env "${e[@]}" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" bash "$WL_SPAWN" land "${WL_T[$n]}" --by-hand --reason "hand $n" "$@" 2>&1 )"; RC=$?
+}
+wl_rows() { log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=published|' | tr '|' '\n' | sed -n 's/^branch=wt\/22-//p' | paste -sd' ' -; }
+wl_land 1 CLAUDECODE=1 --
+expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
+  "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
+WL_W='land the second tree by hand now'; said_as typed "$WL" "$WL_W"
+wl_land 2 CLAUDECODE=1 -- --words "$WL_W"
+expect_eq "WHO-11 …with --words a prompt of theirs holds, the person's, beside said= (exit 0)" \
+  "0|by=$GIT_AUTHOR_NAME said=$WL_W" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
+wl_land 3 CLAUDECODE=1 -- --words 'nobody typed these words at all'
+expect_eq "WHO-12 …with --words no prompt holds, refused (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
+  "2|T1 T2|yes" "$RC|$(wl_rows)|$([ -d "${WL_T[3]}" ] && echo yes)"
+WHO_EV="$(cat "$WF_LOG" "$WL_LOG" | log_untag | /usr/bin/grep -E '\|by=')"
+expect_eq "WHO-13 AC-9.2 no event names the person without said=: of the acts above, the person's 2 each carry their words, the orchestrator's 3 name the session" \
+  "2|0|3" "$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|")|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -F "|by=$GIT_AUTHOR_NAME|" | /usr/bin/grep -vcE '\|(said|words)=')|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=orchestrator|session=$SID|")"
+wl_land 4 -u CLAUDECODE --
+expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
+  "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;

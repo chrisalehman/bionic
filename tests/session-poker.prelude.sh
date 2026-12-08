@@ -106,7 +106,7 @@ mkrow() {
   local -a landing=()
   for kv in "$@"; do
     case "$kv" in
-      lands_on=*|lands_red=*|red_evidence=*|row=*) landing+=("$kv") ;;
+      lands_red=*|red_evidence=*|row=*) landing+=("$kv") ;;
       re_executes=*) rexec="${kv#*=}"; rexec_set=yes ;;
       done=*)        dmark="${kv#*=}"; dmark_set=yes ;;
       plan=*)        plan="${kv#*=}"; plan_set=yes ;;
