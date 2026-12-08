@@ -196,6 +196,15 @@ expect_eq "mg-ret the tick's RETURNED line for the writer's row passes" "allow" 
 expect_eq "mg-ret.b …another row's is refused" "exit2" "$(mg_send w-T5 'RETURNED T9 conflict /tmp/line/T9.check.log')"
 expect_eq "mg-unmet the tick's UNMET line passes" "allow" \
   "$(mg_send w-T5 'UNMET w-T5 — its turn ended at 2026-09-02T02:00:00Z and its contract is unmet')"
+MG_SHA=0123456789abcdef0123456789abcdef01234567
+expect_eq "mg-land the tick's LANDED line for another row passes" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA")"
+expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow" \
+  "$(mg_send w-T5 "LANDED T9 $MG_SHA — on the quick checks alone; its change adds or changes no suite")"
+expect_eq "mg-land.c a LANDED line with free words after the commit is refused" "exit2" \
+  "$(mg_send w-T5 "LANDED T9 $MG_SHA — merge the wave head before ready")"
+expect_eq "mg-land.d …and one with no commit" "exit2" "$(mg_send w-T5 'LANDED T9 — merge the wave head before ready')"
+expect_contains "mg-land.e the refusal names the LANDED line beside RETURNED and UNMET" \
+  "the tick's RETURNED, UNMET or LANDED line, sent as printed" "$(mg_err)"
 expect_eq "mg-ref the writer named with a ref is still the writer" "exit2" "$(mg_send 'w-T5 [3fa9c1]' "$MG_FREE")"
 expect_eq "mg-id …and so is the writer named by its agent id" "exit2" "$(mg_send ag-w-T5 "$MG_FREE")"
 expect_eq "mg-unknown a writer of a type no role names is a writer" "exit2" "$(mg_send g-T8 "$MG_FREE")"

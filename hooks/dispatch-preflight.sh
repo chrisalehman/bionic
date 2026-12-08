@@ -85,7 +85,7 @@ bionic_context 2>/dev/null || exit 0
 
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
-# == ONE CHANNEL TO A WRITER: after approval, only `rule`'s line or the tick's RETURNED or UNMET line; unread passes.
+# == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
   f="$d/roster-${BIONIC_SID}.state"
@@ -98,6 +98,8 @@ dp_message() {
   case "$b" in
     *$'\n'*) ;;
     "UNMET $to "?*) return 0 ;;
+    "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && case "${b#"${BASH_REMATCH[0]}"}" in
+      ''|' — on the quick checks alone; its change adds or changes no suite') return 0 ;; esac ;;
     "RETURNED "*) _ruling_run "$f" "$to"; [ -n "$_RULING_ROW" ] && [[ $b == "RETURNED $_RULING_ROW "?*" "?* ]] && return 0 ;;
     "bionic ruling r"*) id="${b#bionic ruling }"; id="${id%% *}"
       [[ $id =~ ^r[0-9]+-[^[:space:]]+$ ]] && [ "$b" = "bionic ruling $id for $to: read it with session-poker.sh rulings $to" ] \
@@ -106,7 +108,7 @@ dp_message() {
   ! roster_landed "$f" "$to" >/dev/null || return 0
   bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
   printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
-    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to --until <fact>; a return or an unmet contract is the tick's RETURNED or UNMET line, sent as printed." >&2
+    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to --until <fact>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
   return 2
 }
 [ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
