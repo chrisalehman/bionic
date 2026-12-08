@@ -1090,7 +1090,7 @@ EOF
       TA_DECIDED="$(plan_read_section "$TA_PLAN" "$TA_ID" | awk 'NF { sub(/\. .*/, "."); print; exit }')"
       TA_BELONGS="$(printf '%s\n' "$TA_CAUSE" | awk -F' · ' '{ for (i = 2; i <= NF; i++) if (sub(/^belongs: */, "", $i)) print $i }')"
       ruling_call "$TA_PLAN" - "$TA_DECIDED" "row=$TA_ID" "cause=${TA_CAUSE%%" · "*}" "belongs=$TA_BELONGS" by=task-add >/dev/null \
-        || { TA_RC=$?; die "REFUSED — $TA_ID's own call is not recorded, as said above; nothing is born."; exit "$TA_RC"; }
+        || { TA_RC=$?; DIE_SAID="— its own call is not recorded"; exit "$TA_RC"; }
     fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
