@@ -666,6 +666,55 @@ $(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
 PROOF_OWED_FINDINGS
 }
 
+# proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
+# each question and scope's newest pass (a pass restates what it keeps); rc 2, nothing printed, when the facts are unread.
+proof_findings_standing() {
+  local plan="${1:-}" tree="${2:-}" reads docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' IFS=$' \t\n'
+  [ -f "$plan" ] || return 0
+  [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
+  _proof_reader_load && _proof_roots_load || return 2
+  reads="$(reader_main "$plan" reviews 2>/dev/null)" || return 2
+  _proof_findings_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
+  fixed="$(proof_fixed "$plan" "$tree")" || return 2
+  docs="$(docs_root "$tree" 2>/dev/null)"
+  reads="$(printf '%s\n' "$reads" | awk "$(proof_bind_awk)"'
+    index($0, "run/v1|ev=proof|") == 1 && (q = proof_fkv($0, "question")) != "" && (e = proof_fkv($0, "evidence")) != "" {
+      if (!(e in hd)) o[++n] = e
+      hd[e] = proof_fkv($0, "head"); k = q SUBSEP proof_fkv($0, "scope"); a = proof_fkv($0, "at") ""
+      if (!(k in best) || a >= at[k]) { best[k] = e; at[k] = a }
+    }
+    END { for (k in best) keep[best[k]] = 1
+          for (i = 1; i <= n; i++) if (o[i] in keep) print o[i] "\t" hd[o[i]] }')"
+  moves="$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
+    { b = proof_bound($0); if (b == "") next; m = proof_move_of($0); if (m == "") next
+      if (!(b in to)) o[++n] = b; to[b] = m }
+    END { for (i = 1; i <= n; i++) print o[i] "\t" to[o[i]] }')"
+  while IFS='	' read -r rec h; do
+    [ -n "$rec" ] || continue
+    if ! got="$(proof_findings "$docs/$rec" 2>&1)"; then
+      printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$got" >&2
+      continue
+    fi
+    _proof_fixed_var "$fixed" "$rec" "$h" "$tree"
+    while IFS='	' read -r n s r _ _ _ t _; do
+      [ -n "$n" ] && [ "$n" != debt ] || continue
+      case "$_PROOF_FIXED_IDS" in
+        *"$nl$rec#$n$nl"*) _PROOF_RATING="$s $r fixed" ;;
+        *)
+          mv=""
+          case "$nl$moves" in *"$nl$rec#$n	"*) mv="$nl$moves"; mv="${mv#*"$nl$rec#$n	"}"; mv="${mv%%"$nl"*}" ;; esac
+          _proof_rating_apply "$mv" "$s" "$r" ;;
+      esac
+      out="$out$rec#$n $_PROOF_RATING \"${t//\"/\'}\"$nl"
+    done <<PROOF_STANDING_FINDINGS
+$got
+PROOF_STANDING_FINDINGS
+  done <<PROOF_STANDING_READS
+$reads
+PROOF_STANDING_READS
+  printf '%s' "$out"
+}
+
 # _proof_reading_result_var <plan> <docs root> <evidence> <written result> [<head> <tree> <fixed>] -> PROOF_DERIVED,
 # the result at the findings' effective ratings less the fixed ones; `_PROOF_FIXED_IDS` left set.
 _proof_reading_result_var() {

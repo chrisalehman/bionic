@@ -56,7 +56,7 @@ dispatch_keys() {
     watch-never watch-stopped \
     reviewer-retired facts-unread fill-missing unapproved unbound name-ambiguous approval-waits approval-unread \
     waits-unread nested-writer worktree budget in-flight deliverable-outside proto-row proto-tree proto-path \
-    no-deliverable no-suites row-unknown row-mismatch lands-none live-writer brief-unreadable brief-unnamed \
+    no-deliverable no-suites row-unknown row-mismatch live-writer brief-unreadable brief-unnamed \
     brief-outside brief-absent brief-unrendered brief-unsummed brief-unsummable brief-edited brief-other-name \
     brief-other-row brief-slot roster-link row-unbuilt roster-unwritable
 }
@@ -408,16 +408,6 @@ different rows. A name that matches no row may carry any Row:.
 
 Fix: name the agent for its row (the name the Patrol's FILL line printed), or give Row: the id that
 name matches, or drop Row: and let the name bind.
-
-Then retry the dispatch." ;;
-    lands-none)  # <the path that is not prose> <the brief's reason> <Files>
-      _dispatch_words "Lands-on: none, not prose: $(bionic_trunc "${1-}" 23)" "add suites or prose:" \
-"Lands-on: none on a row whose Files name ${1-}, which is not prose: only a whole run at its commit proves it; name the suites that read it in Lands-on:, or list it under prose: in .bionic/config.yaml
-    Given: Lands-on: none ${2-}
-    Files: ${3-}
-
-The prose list holds the record and the notes no suite executes. A path outside it is read by a suite or runs as code, so
-the row must land on the suites that read it.
 
 Then retry the dispatch." ;;
     live-writer)  # <row> <live writer> <its session> <dispatch name> <the row's tree> <this session>

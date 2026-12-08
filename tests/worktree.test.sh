@@ -383,7 +383,7 @@ BHT2="$(new_tree "$BH" wt/bh-T2)"; mkdir -p "$BHT2/tests"
 printf '#!/bin/bash\necho run >> "%s"\necho "FAIL: planted"; echo; echo "r.test.sh: 0/1 passed, 1 failed  sections=1 setup=0"; exit 1\n' \
   "$TMP/hand-runs" > "$BHT2/tests/r.test.sh"
 git -C "$BHT2" add tests && git -C "$BHT2" commit -qm "T2: a red suite"
-printf '%s|row=T2|lands_on=r.test.sh\n' "$(roster_row_fixture status=intended session="$BHSID" name=bh-T2 agent_id=b00T2 plan="$BHP")" \
+printf '%s|row=T2\n' "$(roster_row_fixture status=intended session="$BHSID" name=bh-T2 agent_id=b00T2 plan="$BHP")" \
   >> "$BH/.bionic/tmp/roster-${BHSID}.state"
 expect_eq    "(hd0-pre) the planted suite fails, and its run is logged" "1 1" \
   "$( cd "$BHT2" && bash tests/r.test.sh >/dev/null; echo "$? $(awk 'END { print NR }' "$TMP/hand-runs")" )"
@@ -401,7 +401,7 @@ expect_eq    "(hd3) …no suite ran, and the record holds the person's verdict, 
 
 bh_row 3; seal_fixture "$BHP" "$BHLOG"
 BHT3="$(new_tree "$BH" wt/bh-T3)"; printf 'three\n' > "$BHT3/three.txt"; git -C "$BHT3" add three.txt && git -C "$BHT3" commit -qm "T3: a row"
-printf '%s|row=T3|lands_on=a.test.sh,b.test.sh\n' "$(roster_row_fixture status=intended session="$BHSID" name=bh-T3 agent_id=b00T3 plan="$BHP")" \
+printf '%s|row=T3\n' "$(roster_row_fixture status=intended session="$BHSID" name=bh-T3 agent_id=b00T3 plan="$BHP")" \
   >> "$BH/.bionic/tmp/roster-${BHSID}.state"
 BHC3="$(git -C "$BHT3" rev-parse HEAD)"
 bh_land "$BHT3" --by-hand --reason "landed on the report" --suites a.test.sh,b.test.sh --green-at "$BHC3" --log /logs/T3-green.log >/dev/null
