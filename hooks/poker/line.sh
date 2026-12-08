@@ -30,6 +30,7 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
 #   - no ruling for the row's writer is unread.
 deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
+  local st sn
   call="bash $HOOK_DIR/session-poker.sh"
   if ! bionic_need proof.sh proof_branch_head; then
     die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
@@ -121,7 +122,7 @@ DELIVER_FILES
   if [ "$kind" = verify ]; then
     case "$rel" in record/*/walk.md) case "${rel#record/}" in */*/*) : ;; *) RL_WALK="$rel" ;; esac ;; esac
   fi
-  if [ "$kind" = review ] || [ -n "$RL_WALK" ] || [ "$kind" = test ]; then
+  if [ "$kind" = review ] || [ -n "$RL_WALK" ]; then
     pl="$(proof_lines "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so whether the registration $PV_ID owes stands is not known; the next tick asks again."; exit 2; }
   fi
@@ -160,10 +161,13 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  if [ "$kind" = test ] && [ -z "$(printf '%s\n' "$pl" | awk -v h="$head" "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "y"; exit }')" ]; then
-    die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12}; register the run: $call proof-add regression <its log>, and the next tick lands it."
-    exit 2
+  if [ "$kind" = test ]; then
+    st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$head" 2>/dev/null)" || st=""
+    sn="$(printf '%s\n' "$st" | awk -F'\t' '{ print $3; exit }')"; st="${st%%$'\t'*}"
+    if [ "$st" != covered ] && { [ "$st" != red ] || [ "$sn" != 0 ]; }; then
+      die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12} (state ${st:-unread}); register the run: $call proof-add regression <its log>, and the next tick lands it."
+      exit 2
+    fi
   fi
   # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
   # after it. Nothing to render holds nothing back.

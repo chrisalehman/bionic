@@ -126,15 +126,17 @@ carry_owed_key() {
   printf 'carry:%s' "${k#finding:}"
 }
 
-# release_deferrals <plan> <changelog file> -> a line `release-check — deferral <id>: stated|unstated`
-# for each open deferral (a deferred finding whose effective priority is defer), in the order the run
-# deferred them. Refuses nothing: the caller's exit is not read from it.
+# release_deferrals <plan> <changelog file> -> a line `release-check — deferral <id>: stated|unstated|unread`
+# for each open deferral, in the order the run deferred them; unread when its sentence could not be loaded.
+# Refuses nothing: the caller's exit is not read from it.
 release_deferrals() {
-  local plan="$1" cl="$2" DS_CL="" _id _s _r _p _t DS_ST DS_ANS
+  local plan="$1" cl="$2" DS_CL="" _id _s _r _p _t DS_ST DS_ANS DS_RC
   [ -f "$cl" ] && DS_CL="$(deferral_fold "$(cat "$cl")")"
   proof_findings_owed "$plan" 2>/dev/null | while read -r _id _s _r _p _t; do
     [ "$_p" = defer ] || continue
-    DS_ST="$(proof_finding_stated "$plan" "$_id")" || continue
+    DS_ST="$(proof_finding_stated "$plan" "$_id")"; DS_RC=$?
+    if [ "$DS_RC" -eq 2 ]; then say "release-check — deferral $(clean "$_id"): unread"; continue; fi
+    [ "$DS_RC" -eq 0 ] || continue
     DS_ANS=unstated
     [ -n "$DS_ST" ] && case "$DS_CL" in *"$DS_ST"*) DS_ANS=stated ;; esac
     say "release-check — deferral $(clean "$_id"): $DS_ANS"

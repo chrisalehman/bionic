@@ -77,6 +77,62 @@ poke "$TL" tick
 expect_eq "TL-11 a landed row is not landed twice" "1 1" "$(tl_pub T22) $(tl_pub T23)"
 poke "$TL" tick --watch
 expect_eq "TL-11b …and a pass names a landed row no more, the refused still" "yes|" "$(grep -q 'NOT-LANDED T2' <<< "$OUT" && echo yes)|$(grep -o 'NOT-LANDED [^-]*' <<< "$OUT" | grep -o T22)"
+
+section "§TEST-ROW-MOVED: the regression row lands on the head its fix rows reached, by the one judge of a proved head"
+# The regression row lands when `proof_stands` at the working head reads its floor at that head or `covered`: a red
+# floor reads red only while a suite it owes has not run green at a later landing. Fixture: a regression proof red at
+# H owing a.test.sh, then a fix row's landing at H' with a.test.sh red (tm2), then green (tm1).
+# fails-when: the row is refused once a fix row moved the head (tm1, tm1m), or lands while the floor's red is still
+# open (tm2).
+TM="$(make_repo test-row-moved)"; ( cd "$TM" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+TM_RD="record/wave-01-fixture"; TM_D=".bionic/docs/$TM_RD"
+TM_P="$(vc_plan "$TM" \
+  "| T20 | 4 | build | the build the regression reads | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
+  "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TM_D/t22.md | pending | approval:plan | $TM_D/t22.md |")"
+vc_15 "$TM" "$TM_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TM" rev-parse main)/" "$TM_P" > "$TM_P.t" && mv "$TM_P.t" "$TM_P"
+( cd "$TM" && git add -f "$TM_P" && git commit -qm base ) >/dev/null 2>&1; new_roster "$TM"
+cp "$TL/$TL_D/t22.md" "$TM/$TM_D/t22.md"
+TM_H="$(s57_commit "$TM" lib/y.sh 'the build the regression reads')"
+sp_fact "$TM_P" "$(bash -c '. "$1" && proof_floor_line "$2" 2026-10-22T12:00:00Z "$3" a.test.sh' _ "$S46_LIB" "$TM_H" "$TM_RD/t22.md")"
+TM_H2="$(s57_commit "$TM" lib/a.sh 'the fix of a.test.sh')"
+tm_add() { cat >> "$(plan_fixture_log "$TM_P")"; seal_fixture "$TM_P" "$(plan_fixture_log "$TM_P")"; }
+tm_land() {  # <result> -> a fix row's landing at H' with a.test.sh at <result>
+  printf 'run/v1|ev=verdict|row=T30|commit=%s|suite=a.test.sh|result=%s|log=/f|at=2026-10-22T13:0%s:00Z\n' "$TM_H2" "$1" "$2" | tm_add
+}
+tm_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$TM_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
+tm_pub() { /usr/bin/grep -c "^run/v1|ev=published|row=$1|commit=$TM_H2|kind=record|" "$TM/$TM_D/run.log" 2>/dev/null || :; }
+tm_hand() { /usr/bin/grep -c '|ev=hand|' "$TM/$TM_D/run.log" 2>/dev/null || :; }
+tm_land red 1
+printf 'run/v1|ev=published|row=T30|commit=%s|kind=land|by=w|at=2026-10-22T13:05:00Z\n' "$TM_H2" | tm_add
+poke "$TM" tick
+expect_nonempty "TM-0 the tick printed its decision line (the extractor reads real output)" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
+expect_eq "tm2 a.test.sh red at the fix row's landing: the row is refused naming the state red, and nothing is published" \
+  "pending|0|1" "$(tm_state T22)|$(tm_pub T22)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "NOT-LANDED T22 .*no whole run's proof stands at the working head ${TM_H2:0:12} (state red)")"
+[ "$(tm_pub T22)" = 0 ] || printf '      the tick said: %s\n' "$OUT"
+tm_land green 9
+# A copy of the poker whose test-kind check is the exact-head test alone: a regression proof whose head is the working
+# head, as the check read before one judge answered it.
+TM_MUT="$TMPROOT/tm-mutant"; mkdir -p "$TM_MUT/hooks" "$TM_MUT/scripts"
+ln -s "$(cd "$(dirname "$POKER")/../payload/scripts/lib" && pwd -P)" "$TM_MUT/scripts/lib"
+for tm_sib in "$(dirname "$POKER")"/*; do
+  case "$(basename "$tm_sib")" in session-poker.sh|poker) continue ;; esac
+  ln -s "$tm_sib" "$TM_MUT/hooks/$(basename "$tm_sib")"
+done
+cp "$POKER" "$TM_MUT/hooks/session-poker.sh"; cp -R "$(dirname "$POKER")/poker" "$TM_MUT/hooks/poker"
+TM_LINE="$(dirname "$POKER")/poker/line.sh"
+TM_EXACT='    st="$(proof_lines "$PV_PLAN" | awk -v h="$head" "$(proof_awk)"'"'"'proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "covered"; exit }'"'"')"' \
+  awk 'index($0, "st=\"$(proof_stands \"$PV_PLAN\" \"$PV_REPO\" \"$head\"") { print ENVIRON["TM_EXACT"]; n++; next }
+    { print } END { print n + 0 > "/dev/stderr" }' "$TM_LINE" > "$TM_MUT/hooks/poker/line.sh" 2> "$TMPROOT/tm-mutant.n"
+expect_eq "tm1m-0 the mutant replaces the one judge's call with the exact-head test, parses, and differs from line.sh" "1 0 differs" \
+  "$(cat "$TMPROOT/tm-mutant.n") $(bash -n "$TM_MUT/hooks/poker/line.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$TM_MUT/hooks/poker/line.sh" "$TM_LINE" && echo same || echo differs)"
+TM_REAL_POKER="$POKER"; POKER="$TM_MUT/hooks/session-poker.sh"; forget_digest "$TM"; poke "$TM" tick; POKER="$TM_REAL_POKER"
+expect_nonempty "tm1m-run the mutant ticks: its decision line printed" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker-tick/v1|')"
+expect_eq "tm1m the exact-head test alone refuses the row on the head its fix reached: still pending, nothing published" \
+  "pending|0" "$(tm_state T22)|$(tm_pub T22)"
+forget_digest "$TM"; poke "$TM" tick
+expect_eq "tm1 the regression row lands on the head its fix reached: one published, no ev=hand" "landed|1|0" \
+  "$(tm_state T22)|$(tm_pub T22)|$(tm_hand)"
+[ "$(tm_pub T22)" = 1 ] || printf '      the tick said: %s\n' "$OUT"
 # fails-when: either names a state section, which the write hook refuses.
 TW="$(make_repo tick-wb)"; ( cd "$TW" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
 TW_P="$(vc_plan "$TW" "| T20 | 4 | build | the build | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
