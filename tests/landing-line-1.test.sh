@@ -19,8 +19,8 @@ ll_verb "$RR" T1
 KR="$(ll_ev "$RR" candidate | head -1)"; KR="$(ll_field "$KR" commit)"
 expect_eq "(r1) ready exits 0" "0" "$LL_RC"
 expect_nonempty "(r1-pre) a candidate was built" "$KR"
-expect_regex "(r2) the entry: the ready event, with the row, the roster name, the suites, the debt, the session of its launch line, the debt's token and its time" \
-  "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=${T1R}\\|branch=wt/T1\\|tree=${RR}/.worktrees/T1\\|suites=a.test.sh\\|debt=-\\|sid=${WORLD_SID}\\|until=-\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" \
+expect_regex "(r2) the entry: the ready event, with the row, the roster name, the debt, the session of its launch line, the debt's token and its time" \
+  "^run/v1\\|ev=ready\\|row=T1\\|name=wx-T1\\|commit=${T1R}\\|branch=wt/T1\\|tree=${RR}/.worktrees/T1\\|debt=-\\|sid=${WORLD_SID}\\|until=-\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" \
   "$(ll_ev "$RR" ready | log_untag)"
 expect_eq "(r2) …and it is the first line the landing wrote to the log" "ready" "$(ll_acts "$RR" | head -1 | cut -d'|' -f2 | sed 's/^ev=//')"
 expect_eq "(r3) the verb log holds the one verb, ready" "ready" "$(cat "$(world_verbs)")"
@@ -35,51 +35,31 @@ expect_false "(r4) …and the landing tree's hold is freed" test -e "$RR/.bionic
 RR2="$(ll_world)"
 ll_launch "$RR2" T1 'a, b.test.sh' lands_red='b.test.sh until T9'
 ll_verb "$RR2" T1
-expect_eq "(r5) suites and the debt are read off the launch line" "a.test.sh,b.test.sh b.test.sh" \
-  "$(E="$(ll_ev "$RR2" ready)"; printf '%s %s' "$(ll_field "$E" suites)" "$(ll_field "$E" debt)")"
+expect_eq "(r5) the suites are the candidate's, the change's a and b; the debt is read off the launch line" "a.test.sh,b.test.sh b.test.sh" \
+  "$(printf '%s %s' "$(ll_field "$(ll_ev "$RR2" candidate | tail -1)" suites)" "$(ll_field "$(ll_ev "$RR2" ready)" debt)")"
 expect_eq "(r5) …and each suite is run on the candidate" "a.test.sh:green b.test.sh:green" \
   "$(ll_ev "$RR2" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//')"
 RR3="$(ll_world)"
 printf '%s|row=T1\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR3")")" \
   >> "$RR3/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR3" T1
-expect_eq "(r6) a launch line naming no lands_on is refused (exit 2)" "2" "$LL_RC"
-expect_contains "(r6) …saying so" "REFUSED reason=no-lands-on row=T1 name=wx-T1" "$LL_OUT"
-expect_eq "(r6) …and nothing is appended: the log holds the world's nine events and no act" "9|" "$(grep -c . "$(ll_log "$RR3")")|$(ll_acts "$RR3")"
-# A RUN OPEN AT UPGRADE: a launch row 1.12.0 wrote carries `suites_allowed=` and no
-# `row=` or `lands_on=`; ready reads its suites from there. A row naming none is refused, with the hand landing.
+expect_eq "(r6) a launch line naming no suite, its change adding or changing none: it lands on the quick checks alone (exit 0), no suite run" \
+  "0|none|0" "$LL_RC|$(ll_field "$(ll_ev "$RR3" published)" suites)|$(ll_ev "$RR3" verdict | grep -c . || :)"
+expect_contains "(r6) …saying so" "on the quick checks alone: its change adds or changes no suite" "$LL_OUT"
+# A RUN OPEN AT UPGRADE: a 1.12.0 launch row carries `suites_allowed=`; the landing reads no list off it.
 RR4="$(ll_world)"
 printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR4")" \
   suites_allowed=a.test.sh suites_source=declared)" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR4" T1
 expect_eq "(r6b) a 1.12.0 launch row (suites_allowed=, no row=, no lands_on=) lands by ready (exit 0)" "0" "$LL_RC"
-expect_eq "(r6b) …on the suites it allowed" "a.test.sh" "$(ll_field "$(ll_ev "$RR4" ready)" suites)"
+expect_eq "(r6b) …on the quick checks alone: the suites it allowed are not run" "none|0" \
+  "$(ll_field "$(ll_ev "$RR4" published)" suites)|$(ll_ev "$RR4" verdict | grep -c . || :)"
 RR5="$(ll_world)"
 printf '%s|row=T1|lands_on=a.test.sh\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR5")" \
   suites_allowed=b.test.sh suites_source=declared)" >> "$RR5/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR5" T1
-expect_eq "(r6c) a row naming both reads lands_on=, not suites_allowed=" "0 a.test.sh" "$LL_RC $(ll_field "$(ll_ev "$RR5" ready)" suites)"
-RR6="$(ll_world)"
-printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR6")" \
-  suites_allowed= suites_source=declared)" >> "$RR6/.bionic/tmp/roster-$WORLD_SID.state"
-ll_verb "$RR6" T1
-expect_eq "(r6d) a 1.12.0 row that names no suite (suites_allowed= empty) is refused (exit 2)" "2" "$LL_RC"
-expect_contains "(r6d) …naming the row" "REFUSED reason=no-lands-on row=T1 name=wx-T1" "$LL_OUT"
-expect_contains "(r6d) …and the hand landing" "--by-hand --reason '<why>'" "$LL_OUT"
-expect_eq "(r6d) …and nothing is appended: the log holds the world's nine events and no act" "9|" "$(grep -c . "$(ll_log "$RR6")")|$(ll_acts "$RR6")"
-ll_launch "$RR6" T1 none
-ll_verb "$RR6" T1
-expect_true "(r6d-control) …while the same tree, its launch row naming lands_on=none, lands and the log exists" test -e "$(ll_log "$RR6")"
-RR6b="$(ll_world)"
-printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR6b")" \
-  suites_allowed='none docs only' suites_source=declared)" >> "$RR6b/.bionic/tmp/roster-$WORLD_SID.state"
-ll_verb "$RR6b" T1
-expect_eq "(r6d2) suites_allowed=none on a 1.12.0 row is an absence, not a waiver: refused (exit 2), naming its key" "2 yes" \
-  "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF "REFUSED reason=no-lands-on row=T1 name=wx-T1 suites_allowed=none docs only — " && echo yes || echo no)"
-ll_launch "$RR6b" T1 'none docs only'
-ll_verb "$RR6b" T1
-expect_eq "(r6d3) …while the same tree, lands_on=none <why> (a declared waiver) publishes with no run (the one parser, the key's meaning)" "0 none 0" \
-  "$LL_RC $(ll_field "$(ll_ev "$RR6b" ready)" suites) $(ll_ev "$RR6b" verdict | awk 'END { print NR }')"
+expect_eq "(r6c) a row naming lands_on=a.test.sh and suites_allowed=b.test.sh, its change naming neither: it lands, neither run" "0|none|0" \
+  "$LL_RC|$(ll_field "$(ll_ev "$RR5" published)" suites)|$(ll_ev "$RR5" verdict | grep -c . || :)"
 
 ll_roster() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$WORLD_SID"; }
 ll_wrow() {
@@ -88,39 +68,17 @@ ll_wrow() {
   printf '%s\n' "$(roster_row_fixture session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$r")" \
     suites_source=declared "$@")" >> "$(ll_roster "$r")"
 }
-ll_wide() {
-  ll_wrow "$1" status=intended suites_allowed=a.test.sh
-  ll_wrow "$1" status=identified suites_allowed=a.test.sh
-  [ -z "${3:-}" ] || ll_wrow "$1" status=identified suites_allowed=a.test.sh "$3"
-  ll_wrow "$1" status=identified suites_allowed="$2" amended='2026-10-07T00:00:00Z widened'
-}
 ll_verdicts() {
   local k
   k="$(ll_field "$(ll_ev "$1" candidate | head -1)" commit)"
   ll_ev "$1" verdict | grep -F "|commit=${k}|" | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'
 }
-RM1="$(ll_world)"; HM1="$(ll_head "$RM1")"
-ll_wide "$RM1" 'a.test.sh b.test.sh'
-ll_redsuite "$RM1" T1 b
-ll_verb "$RM1" T1
-KM1="$(ll_field "$(ll_ev "$RM1" candidate)" commit)"
-expect_eq "(r6e) a row amended to a b, b red on the candidate: ready exits 1, RED naming b" \
-  "1 RED T1 b.test.sh $RM1/.bionic/docs/record/wave-x/line/T1-b-${KM1:0:12}.log" "$LL_RC $(printf '%s\n' "$LL_OUT" | head -1)"
-expect_eq "(r6e) …proved on the amended set, both suites run" "a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" \
-  "$(ll_field "$(ll_ev "$RM1" ready)" suites) $(ll_verdicts "$RM1")"
-expect_eq "(r6e) …and nothing is published" "$HM1" "$(ll_head "$RM1")"
-RM2="$(ll_world)"
-ll_wide "$RM2" 'a.test.sh b.test.sh'
-ll_verb "$RM2" T1
-expect_eq "(r6f) the same row, every suite green: LANDED (exit 0)" "0 LANDED" "$LL_RC $(printf '%s\n' "$LL_OUT" | head -1 | cut -d' ' -f1)"
-expect_eq "(r6f) …on both suites of the amended set, the stamp read for neither" "a.test.sh,b.test.sh a.test.sh:green b.test.sh:green" \
-  "$(ll_field "$(ll_ev "$RM2" ready)" suites) $(ll_verdicts "$RM2")"
 RM3="$(ll_world)"
 ll_wrow "$RM3" status=identified suites_allowed='a.test.sh b.test.sh' adopted_from=99999999-0000-4000-8000-000000000000
 ll_redsuite "$RM3" T1 b
 ll_verb "$RM3" T1
-expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its suites, b red" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" ready)" suites) $(ll_verdicts "$RM3")"
+expect_eq "(r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its change's b, red" \
+  "1 b.test.sh b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM3" candidate | head -1)" suites) $(ll_verdicts "$RM3")"
 RM3b="$(ll_world)"
 grep -v '|name=wx-T1|' "$(ll_roster "$RM3b")" > "$(ll_roster "$RM3b").n" && mv "$(ll_roster "$RM3b").n" "$(ll_roster "$RM3b")"
 ll_verb "$RM3b" T1
@@ -128,7 +86,7 @@ expect_eq "(r6g) …while a roster with no row of the agent is refused no-launch
 expect_contains "(r6g) …naming the row" "REFUSED reason=no-launch-row row=T1 roster=" "$LL_OUT"
 ll_wrow "$RM3b" status=identified suites_allowed=a.test.sh adopted_from=99999999-0000-4000-8000-000000000000
 ll_verb "$RM3b" T1
-expect_eq "(r6g) …and the same tree with an adopted row of the agent lands (exit 0)" "0 a.test.sh" "$LL_RC $(ll_field "$(ll_ev "$RM3b" ready)" suites)"
+expect_eq "(r6g) …and the same tree with an adopted row of the agent lands (exit 0)" "0" "$LL_RC"
 K3B="$(ll_field "$(ll_ev "$RM3b" published)" commit)"
 expect_nonempty "(r6g2-pre) the adopted row's landing was published" "$K3B"
 expect_contains "(r6g2) the adopted-only row's landing is marked on its roster row (the mark reads the row the wall reads)" "|landed=${K3B}|" \
@@ -151,77 +109,6 @@ expect_contains "(r6g3) the landing is marked on wx-T1b, the writer the landing 
   "$(grep '|name=wx-T1b|' "$(ll_roster "$RM3c")" | tail -1)"
 expect_eq "(r6g3) …and the launch line's name carries no mark (r6g3 is the positive, same roster)" "" \
   "$(grep '|name=wx-T1|' "$(ll_roster "$RM3c")" | grep -F "|landed=${K3C}|")"
-RM4="$(ll_world)"
-ll_wide "$RM4" 'a.test.sh b.test.sh' held='2026-10-07T00:10:00Z waiting on T2'
-ll_wrow "$RM4" status=identified suites_allowed='a.test.sh b.test.sh' extended='2026-10-07T00:20:00Z more time'
-ll_redsuite "$RM4" T1 b
-ll_verb "$RM4" T1
-expect_eq "(r6h) a hold and an extend after the amend: still the amended set, b red (exit 1)" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4" ready)" suites) $(ll_verdicts "$RM4")"
-RM4b="$(ll_world)"
-ll_wrow "$RM4b" status=intended suites_allowed=a.test.sh
-ll_wrow "$RM4b" status=identified suites_allowed=a.test.sh held='2026-10-07T00:10:00Z waiting on T2'
-ll_wrow "$RM4b" status=identified suites_allowed=a.test.sh extended='2026-10-07T00:20:00Z more time'
-ll_wrow "$RM4b" status=identified suites_allowed='a.test.sh b.test.sh' amended='2026-10-07T00:30:00Z widened'
-ll_redsuite "$RM4b" T1 b
-ll_verb "$RM4b" T1
-expect_eq "(r6h) a hold and an extend BETWEEN the launch and the amend: the same" \
-  "1 a.test.sh,b.test.sh a.test.sh:green b.test.sh:red b.test.sh:red" "$LL_RC $(ll_field "$(ll_ev "$RM4b" ready)" suites) $(ll_verdicts "$RM4b")"
-RM4c="$(ll_world)"
-ll_wide "$RM4c" 'a.test.sh b.test.sh'
-ll_wrow "$RM4c" status=identified suites_allowed='a.test.sh b.test.sh' amended='2026-10-07T00:30:00Z widened' \
-  landed=0123456789abcdef0123456789abcdef01234567 landed_at=2026-10-07T00:40:00Z
-ll_verb "$RM4c" T1
-expect_eq "(r6h) …and a landed mark after the amend: the same (exit 0)" "0 a.test.sh,b.test.sh" \
-  "$LL_RC $(ll_field "$(ll_ev "$RM4c" ready)" suites)"
-# One suite-name parser, the label's (brief.sh, `Lands-on:`): a bare name with or without `.test.sh`, a path by its
-# basename; `run.sh` (the budget's full-runner token) is no suite. The refusal names the key the value came from.
-RM5="$(ll_world)"
-ll_wrow "$RM5" status=intended suites_allowed='a.test.sh run.sh'
-ll_verb "$RM5" T1
-expect_eq "(r6i) suites_allowed= naming run.sh is refused, naming that key (exit 2)" "2" "$LL_RC"
-expect_contains "(r6i) …lands-on-unreadable, the row and suites_allowed=, not lands_on=" \
-  "REFUSED reason=lands-on-unreadable row=T1 suites_allowed=a.test.sh run.sh" "$LL_OUT"
-expect_contains "(r6i) …with the hand landing" "--by-hand --reason '<why>'" "$LL_OUT"
-expect_eq "(r6i) …and nothing is appended: the log holds the world's nine events and no act" "9|" "$(grep -c . "$(ll_log "$RM5")")|$(ll_acts "$RM5")"
-ll_wrow "$RM5" status=identified suites_allowed=a.test.sh amended='2026-10-07T00:30:00Z narrowed'
-ll_verb "$RM5" T1
-expect_eq "(r6i) …while the same tree, its current row naming a.test.sh, lands (exit 0)" "0 a.test.sh" \
-  "$LL_RC $(ll_field "$(ll_ev "$RM5" ready)" suites)"
-RM6="$(ll_world)"
-ll_launch "$RM6" T1 'tests/a.test.sh run.sh'
-ll_verb "$RM6" T1
-expect_eq "(r6j) lands_on= naming run.sh is refused naming lands_on= (exit 2)" "2 REFUSED reason=lands-on-unreadable row=T1 lands_on=tests/a.test.sh run.sh" \
-  "$LL_RC $(printf '%s' "$LL_OUT" | sed 's/^spawn-worktree: //; s/ — .*//')"
-expect_eq "(r6j) …and nothing is appended: the log holds the world's nine events and no act" "9|" "$(grep -c . "$(ll_log "$RM6")")|$(ll_acts "$RM6")"
-ll_launch "$RM6" T1 'tests/a.test.sh a'
-ll_verb "$RM6" T1
-expect_eq "(r6j) …while the same tree, its row naming a path and a bare name, lands on each as named, the path kept (exit 0)" "0 tests/a.test.sh,a.test.sh" \
-  "$LL_RC $(ll_field "$(ll_ev "$RM6" ready)" suites)"
-RM7="$(ll_world)"; HM7="$(ll_head "$RM7")"
-ll_wide "$RM7" 'a.test.sh b.test.sh'
-ll_redsuite "$RM7" T1 b
-anchor fn payload/scripts/lib/line.sh '_line_current_row ' line_row_writer 'false '
-LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=line_row_writer ll_drive "$RM7" T1 "$WORLD_ROOT/m7-T1.out"
-ll_wait_file "$WORLD_ROOT/m7-T1.out.rc" 300
-expect_eq "(r6em-pre) the mutant ran: the row entered the line, proved on a.test.sh alone" "a.test.sh a.test.sh:green" \
-  "$(ll_field "$(ll_ev "$RM7" ready)" suites) $(ll_verdicts "$RM7")"
-expect_eq "(r6em) MUTANT the launch-row read restored: the amended row lands with b unrun, red on the branch (the row can fail)" \
-  "0 yes" "$(cat "$WORLD_ROOT/m7-T1.out.rc" 2>/dev/null) $([ "$(ll_head "$RM7")" != "$HM7" ] && echo yes || echo no)"
-RM8="$(ll_world)"
-printf '%s|row=T1|lands_on=a.test.sh\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RM8")" \
-  suites_allowed=b.test.sh suites_source=declared)" >> "$(ll_roster "$RM8")"
-LL_MUTANT='s/\[ -n "\$v" \] || {/false || {/' LL_MUTANT_FN=_line_lands ll_drive "$RM8" T1 "$WORLD_ROOT/m8-T1.out"
-ll_wait_file "$WORLD_ROOT/m8-T1.out.rc" 300
-expect_eq "(r6cm) MUTANT suites_allowed= wins over lands_on=: the row is proved on b.test.sh (the row can fail)" "b.test.sh" \
-  "$(ll_field "$(ll_ev "$RM8" ready)" suites)"
-RM9="$(ll_world)"
-printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RM9")" \
-  suites_allowed=none suites_source=declared)" >> "$(ll_roster "$RM9")"
-LL_MUTANT='s/\[ "\$key" = lands_on \] || return 3/:/' LL_MUTANT_FN=_line_lands ll_drive "$RM9" T1 "$WORLD_ROOT/m9-T1.out"
-ll_wait_file "$WORLD_ROOT/m9-T1.out.rc" 300
-expect_eq "(r6dm) MUTANT the absence arm removed: suites_allowed=none lands with no run (the row can fail)" "0 none" \
-  "$(cat "$WORLD_ROOT/m9-T1.out.rc" 2>/dev/null) $(ll_field "$(ll_ev "$RM9" ready)" suites)"
 expect_eq "(r6k) the suite-name parser: names, paths, run.sh, none" \
   "a.test.sh|a.test.sh,b.test.sh|tests/a.test.sh|none|FAIL|FAIL|FAIL" \
   "$(_line_suites a)|$(_line_suites 'a.test.sh, b')|$(_line_suites tests/a.test.sh)|$(_line_suites 'none docs')|$(_line_suites run.sh || echo FAIL)|$(_line_suites 'a.b' || echo FAIL)|$(_line_suites -x || echo FAIL)"
@@ -229,28 +116,25 @@ expect_eq "(r6k2) …a path keeps its directories, one spelling per file; no ..,
   "tests/a.test.sh|./a.test.sh|d/x.test.sh,x.test.sh|FAIL|FAIL|FAIL|FAIL|FAIL" \
   "$(_line_suites './tests/a, tests/a.test.sh')|$(_line_suites ./a)|$(_line_suites 'd/x x')|$(_line_suites ../a.test.sh || echo FAIL)|$(_line_suites /d/a.test.sh || echo FAIL)|$(_line_suites d//a.test.sh || echo FAIL)|$(_line_suites d/./a.test.sh || echo FAIL)|$(_line_suites d/run.sh || echo FAIL)"
 
-section "§TOO-LONG: the bar judges a suite by what the row's edit does to its cost, read per blob; a command whole"
+section "§TOO-LONG: the bar judges a suite the row's change adds or changes by what the edit does to its cost, read per blob"
 ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
 tl_said() { printf '%s %s %s' "$LL_RC" "$(printf '%s\n' "$LL_OUT" | awk '/^too-long /{ print $1 }')" "$(ll_ev "$1" ready | awk 'END { print NR }')"; }
 tl_edit() { printf '# edit\n' >> "$1/.worktrees/T1/tests/a.test.sh"; git -C "$1/.worktrees/T1" commit -qam "T1: a edited"; }
-CKEY="$(ky_key '`bash%20c.test.sh`')"
-RL0="$(ll_world)"; ll_launch "$RL0" T1 a.test.sh; ( cd "$RL0" && world_cost a.test.sh 700 ); ll_verb "$RL0" T1
-expect_eq "(tl1) a row whose unedited suite is recorded at 700 s lands (rc, too-long, readies)" "0  1" "$(tl_said "$RL0")"
+RL0="$(ll_world)"; ll_launch "$RL0" T1 ''; ( cd "$RL0" && world_cost a.test.sh 700 ); ll_verb "$RL0" T1
+expect_eq "(tl1) a row that leaves a suite recorded at 700 s unedited lands (rc, too-long, readies)" "0  1" "$(tl_said "$RL0")"
 RL1="$(ll_world)"; ll_launch "$RL1" T1 a.test.sh; tl_edit "$RL1"; ( cd "$RL1" && world_cost a.test.sh 700 ); ll_verb "$RL1" T1
 expect_eq "(tl1b) …edited, no run at the row's blob: refused" "1 too-long 0" "$(tl_said "$RL1")"
-RL="$(ll_world)"; ll_launch "$RL" T1 '`bash%20c.test.sh`'; ( cd "$RL" && world_cost "$CKEY" 700 ); ll_verb "$RL" T1
-expect_eq "(tl1c) a command, no file, promising 700 s: refused" "1 too-long 0" "$(tl_said "$RL")"
 RL5="$(ll_world)"; ll_launch "$RL5" T1 a.test.sh; tl_edit "$RL5"
 TLA="$(git -C "$RL5" rev-parse wave/x:tests/a.test.sh)"; TLR="$(git -C "$RL5" rev-parse wt/T1:tests/a.test.sh)"
 TLF="$BIONIC_GATE_DIR/cost/$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )%a.test.sh"
 tl_seed() { : > "$TLF"; for l in "$@"; do printf '%s:1:0:1:%s\n' "${l%%@*}" "${l#*@}" >> "$TLF"; done; }
-TL_PAST0="past the bar's rule of 0s: split it with amend wx-T1 --lands"
+TL_PAST0="past the bar's rule of 0s: split it into new suites, which the landing then runs"
 tl_bar() {
   ( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
-      && _line_too_long a.test.sh "$RL5/.worktrees/T1" "$RL5" "$(ll_head "$RL5")" "$(git -C "$RL5" rev-parse wt/T1)" "$(ll_plan "$RL5")" wx-T1 )
+      && _line_too_long a.test.sh "$RL5/.worktrees/T1" "$RL5" "$(ll_head "$RL5")" "$(git -C "$RL5" rev-parse wt/T1)" "$(ll_plan "$RL5")" )
 }
 tl_seed "400@$TLA" "400@$TLA" "700@$TLR"
-expect_eq "(tl3) an edit taking the suite from 400 s to 700 s: refused" "too-long a.test.sh 700s — $TL_PAST0 a.test.sh=<new>,<new>" "$(tl_bar)"
+expect_eq "(tl3) an edit taking the suite from 400 s to 700 s: refused" "too-long a.test.sh 700s — $TL_PAST0" "$(tl_bar)"
 tl_seed "700@$TLA" "700@$TLA" "700@$TLR"
 expect_eq "(tl3b) …from 700 s to 700 s: nothing (beside tl3)" "" "$(tl_bar)"
 # Three slow gate runs of the accepted blob; the row's own run is kept beside them.
@@ -280,8 +164,8 @@ RL6="$(ll_world)"; tl_rule "$RL6" 200 700; ll_verb "$RL6" T1
 expect_eq "(tl6) an edit taking a from 400 s to 700 s, inside the plan's rule of 200 s: it lands with one overrun line of the bar" \
   "0|1|1" "$LL_RC|$(ll_ev "$RL6" overrun | grep -c . || :)|$(ll_ev "$RL6" overrun | grep -c '|budget=bar|n=700|amount=600|row=T1|' || :)"
 RL7="$(ll_world)"; tl_rule "$RL7" 50 700; ll_verb "$RL7" T1
-expect_eq "(tl7) …past a rule of 50 s: refused, nothing readied, the refusal naming the verb that splits it" \
-  "1 too-long 0|1" "$(tl_said "$RL7")|$(printf '%s\n' "$LL_OUT" | grep -cF "too-long a.test.sh 700s — past the bar's rule of 50s: split it with amend wx-T1 --lands a.test.sh=<new>,<new>" || :)"
+expect_eq "(tl7) …past a rule of 50 s: refused, nothing readied, the refusal naming the split" \
+  "1 too-long 0|1" "$(tl_said "$RL7")|$(printf '%s\n' "$LL_OUT" | grep -cF "too-long a.test.sh 700s — past the bar's rule of 50s: split it into new suites, which the landing then runs" || :)"
 RL8="$(ll_world)"; tl_rule "$RL8" 200 700 'a.test.sh, b.test.sh'; ll_redsuite "$RL8" T1 b; ll_verb "$RL8" T1
 expect_eq "(tl8) inside the rule, b red beside it: the row is returned and no overrun line is written (tl8b reads one)" \
   "RED T1|0" "$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-2)|$(ll_ev "$RL8" overrun | grep -c . || :)"
@@ -291,6 +175,8 @@ expect_eq "(tl8b) …re-landed green, it publishes with exactly one overrun line
   "$LL_RC|$(ll_ev "$RL8" overrun | grep -c . || :)|$(ll_ev "$RL8" overrun | grep -c '|budget=bar|n=700|amount=600|row=T1|' || :)"
 
 section "§BAR-LOAD: the bar is judged at a quiet load, so the verdict is the same at any load now"
+# T1 edits a.test.sh; the gate's history of a, with no blob, is all the bar reads.
+RL="$(ll_world)"; ll_launch "$RL" T1 a.test.sh
 bl_cost() {
   local k="$1" f pk; shift
   pk="$( cd "$RL" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )"; f="$BIONIC_GATE_DIR/cost/${pk}%${k}"; : > "$f"
@@ -299,18 +185,16 @@ bl_cost() {
 bl_ask() {
   ( cd "$WORLD_ROOT" && export BIONIC_PROBE_BUSY_CORES="$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null \
       && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
-      && { _line_too_long "$2" "$RL" "$RL" "" "" "$(ll_plan "$RL")" wx-T1; echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
+      && { _line_too_long "$2" "$RL/.worktrees/T1" "$RL" "$(ll_head "$RL")" "$(git -C "$RL" rev-parse wt/T1)" "$(ll_plan "$RL")"
+           echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
 }
-bl_cost "$CKEY" 400:1 400:1 700:4
-expect_eq "(bl1) a promise of 700 s at load 5 is not over the bar: judged quiet, it is 400 s" "bar=400" "$(bl_ask 5 '`bash%20c.test.sh`')"
-expect_eq "(bl2) …and at load 0 the same, nothing refused" "bar=400" "$(bl_ask 0 '`bash%20c.test.sh`')"
-bl_cost "$CKEY" 1000:1 1000:1 1000:1
-expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long \`bash%20c.test.sh\` 1000s — $TL_PAST0 \`bash%20c.test.sh\`=<new>,<new>|bar=1000" \
-  "$(bl_ask 5 '`bash%20c.test.sh`' | paste -sd'|' -)"
-expect_eq "(bl4) …and at load 0, the same line" "too-long \`bash%20c.test.sh\` 1000s — $TL_PAST0 \`bash%20c.test.sh\`=<new>,<new>|bar=1000" \
-  "$(bl_ask 0 '`bash%20c.test.sh`' | paste -sd'|' -)"
-expect_contains "(bl5) the brief's bar reads the same quiet seconds, not the gate's promise at the load now" \
-  '_line_bar_seconds "$(_line_gate_key "$e")"' "$(cat "$REPO/hooks/poker/plan.sh")"
+bl_cost a.test.sh 400:1 400:1 700:4
+expect_eq "(bl1) a promise of 700 s at load 5 is not over the bar: judged quiet, it is 400 s" "bar=400" "$(bl_ask 5 a.test.sh)"
+expect_eq "(bl2) …and at load 0 the same, nothing refused" "bar=400" "$(bl_ask 0 a.test.sh)"
+bl_cost a.test.sh 1000:1 1000:1 1000:1
+expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" \
+  "$(bl_ask 5 a.test.sh | paste -sd'|' -)"
+expect_eq "(bl4) …and at load 0, the same line" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" "$(bl_ask 0 a.test.sh | paste -sd'|' -)"
 
 section "§KEY: the bar keys the whole command, the booked history and the landing's bar by one key"
 # A half of a command shares the whole's first 60 characters; the key is 40 readable characters and the checksum of the
@@ -321,7 +205,7 @@ KEYW="$(ky_key "$KWE")"; KEYH="$(ky_key "$KHE")"
 expect_regex "(ky1) the whole's key: its first 40 characters, #, the checksum of the whole" '^: flag-a{33}#[0-9]+$' "$KEYW"
 expect_ne "(ky2) the half's key is not the whole's, though both open with the same 60 characters" "$KEYW" "$KEYH"
 bl_cost "$KEYW" 1000:1 1000:1 1000:1
-expect_eq "(ky3) the whole, with history over the bar, is refused" "too-long $KWE 1000s — $TL_PAST0 $KWE=<new>,<new>|bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
+expect_eq "(ky3) the whole, with history over the bar, is read under its own key" "bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
 expect_eq "(ky4) …and the half, with no history, has no bar" "bar=0" "$(bl_ask 0 "$KHE" | paste -sd'|' -)"
 ( cd "$RL" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
 expect_true "(ky5) a run of the half by booked.sh asks the gate under the half's key" /usr/bin/grep -qsxF "key=$KEYH" "$BIONIC_GATE_DIR"/requests/*
@@ -757,17 +641,6 @@ expect_eq "(pto) the same landing written by the 2.7.0 line gives the same four 
 pt_run() { pt_l "$1" "ev=run|log=r$1.log|rc=0" >> "$(ll_log "$PT")"; seal_fixture "$(ll_plan "$PT")" "$(ll_log "$PT")"
   pt_report "$PT" 2026-11-03T00:52:00Z | sed -n 's/.* run=\([0-9]*\) .*/\1/p'; }
 expect_eq "(pti) a note at an instant counts the runs to it, the same once a later run is written" "1|1" "$(pt_run 50)|$(pt_run 55)"
-
-section "§LANDS: the entries amend --lands set are the ones the row's next ready runs, with its writer and tree"
-# fails-when: ready reads lands_on= from the first roster row (it runs a), or the writer or tree moves.
-LS="$(ll_world)"; ll_launch "$LS" T1 a.test.sh
-( cd "$LS" && CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO/payload" \
-  bash "$BIONIC_HOOKS_DIR/session-poker.sh" amend wx-T1 --lands a.test.sh=b.test.sh --reason 'b proves it' >/dev/null 2>&1 )
-ll_verb "$LS" T1; LSE="$(ll_ev "$LS" ready)"
-expect_eq "(ls1) ready runs b alone, green, with the launch row's writer and tree" \
-  "0|b.test.sh|wx-T1|$LS/.worktrees/T1|b.test.sh:green" "$LL_RC|$(ll_field "$LSE" suites)|$(ll_field "$LSE" name)|$(ll_field "$LSE" tree)|$(
-  ll_ev "$LS" verdict | sed 's/.*|suite=\([^|]*\)|result=\([^|]*\)|.*/\1:\2/' | paste -sd' ' -)"
-expect_contains "(ls2) …after the change's hand line" "|name=wx-T1|row=T1|lands=a.test.sh>b.test.sh|" "$(ll_ev "$LS" hand)"
 
 section "§OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land"
 # fails-when: the line is written when the check passes, before the suites, so a red writes one (ov1) and its re-land a second (ov2).
