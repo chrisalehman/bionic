@@ -49,7 +49,7 @@ expect_eq "(e8) gate.sh alone: bionic_need and gate_ask, and no private loader" 
 
 section "§FOLD: line_state prints each open entry in record order, each based on the accepted head"
 # `<row> <name> <commit> <present> <base> <candidate> <outcome> <suites>`, tab-separated; an absent entry holds nothing.
-# A candidate's suites are its change's: each row here changes a.test.sh, and an entry with no candidate names none.
+# Each row here changes a.test.sh.
 ll_cand_suites() {  # <root> <row> <base> -> the candidate, its event written by the line's own writer
   local t lt c
   t="$1/.worktrees/$2"

@@ -96,8 +96,7 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 # plan is known.
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
-# A candidate names the suites its change adds or changes against its base, so the landing runs what the change
-# touched and no list written before it. A caller's own `suites=` (a hand landing's claimed verdicts) stands.
+# A candidate's suites are those its change adds or changes; a caller's own `suites=` stands.
 line_candidate_event() {  # <plan> <key=value>... -> 0 appended · 1 not: unwritable, or git could not read the change
   local p="${1:-}" a base="" com="" own="" s root
   shift
@@ -110,8 +109,7 @@ line_candidate_event() {  # <plan> <key=value>... -> 0 appended · 1 not: unwrit
   fi
   line_event "$p" candidate "$@"
 }
-# The suites a change adds or changes: each `tests/<name>.test.sh` the diff names, the directory being the runner's
-# roster; a deleted one runs nowhere, so it is no suite of the change.
+# Each `tests/<name>.test.sh` the change adds or changes, comma-joined, or none.
 line_change_suites() {  # <root> <base> <commit> -> `a.test.sh,b.test.sh` or none; 1 when git cannot read the change
   local paths
   paths="$(git -C "${1:-}" -c core.quotePath=false diff --name-only --no-renames --diff-filter=d "${2:-}" "${3:-}" 2>/dev/null)" \
@@ -1246,7 +1244,6 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
         [ "$lc" != 1 ] || _wt_refuse "stale branch=${branch} — the row deletes what the test of a criterion cites; restate the criterion or have it waived, land again"
         rc=2; break
       fi
-      # The writer's claimed suites are the candidate's; with none claimed it names its change's.
       line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" ${suites:+"suites=${suites}"} >/dev/null
       lb="$base"
     fi
@@ -1379,8 +1376,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
     printf '%s\n' "$c"
     return 2
   fi
-  # The suite bar, before any record: exit 1, the row's to fix. It judges the suites the writer's change adds or changes
-  # since it left the accepted head, read here and never written: the candidate writes its own.
+  # The suite bar, before any record: exit 1, the row's to fix.
   suites="$(line_change_suites "$root" "$(git -C "$root" merge-base "$acc" "$head" 2>/dev/null)" "$head")" || suites=none
   c="$(_line_too_long "$suites" "$wt" "$root" "$acc" "$head" "$plan")"
   case $'\n'"$c" in *$'\n''too-long '*) printf '%s\n' "$c" | awk '$1 == "too-long"'; return 1 ;; esac

@@ -30,8 +30,7 @@ ll_world() {  # -> a world root, a private copy of the run's one build; its plan
   printf '%s' "$r"
 }
 
-# A landing runs the suites its change adds or changes, so the row's launch line names none: each named suite the row's
-# tree holds gets one comment line, committed, and the landing runs it. A name the tree lacks adds nothing.
+# Each named suite the row's tree holds gets one committed comment line, so the landing runs it.
 ll_launch() {  # <root> <row> <suites, split by commas or blanks, bare or by path> [<roster field>...]
   local r="$1" t="$2" l="$3" s f n=0
   shift 3
