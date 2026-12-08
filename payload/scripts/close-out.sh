@@ -901,9 +901,9 @@ co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned d
   local id s r p t owed said st
   owed="$(proof_findings_owed "$PLAN" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
-    # `<record>#<n><TAB>y<stated>` for each finding's first deferral, in event order: one read of the run's events
-    said="$(reader_events "$PLAN" 2>/dev/null)" || return 2
-    said="$(printf '%s\n' "$said" | awk -F'|' "$_READER_AWK"'
+    # `<record>#<n><TAB>y<stated>` for each finding's first deferral, in event order: from the kept finding lines
+    _proof_findings_load "$PLAN" 2>/dev/null || return 2
+    said="$(printf '%s\n' "$_PROOF_FINDINGS" | awk -F'|' "$_READER_AWK"'
       ev() == "finding" { r = line_kv("ref"); if (!(r in st)) o[++n] = r; if (line_kv("stated") != "" || !(r in st)) st[r] = line_kv("stated") } END { for (i = 1; i <= n; i++) printf "%s\ty%s\n", o[i], st[o[i]] }')"
     while read -r id s r p t; do
       st="$(printf '%s\n' "$said" | CO_ID="$id" awk -F'\t' '$1 == ENVIRON["CO_ID"] { print $2; exit }')"
@@ -1168,10 +1168,9 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added;
     fi
   fi
   # The scorecard goes after ## Governed by, and is there when its heading is: a second close reads no roster.
-  [ -n "$CO_SC_LINES" ] || co_scorecard
   if ! co_cont_has_heading "## Scorecard"; then
     phr="${phr:+$phr and }the ## Scorecard section"
-    [ "$mode" != write ] || co_cont_write "## Governed by" "$(co_scorecard_section)" section
+    [ "$mode" != write ] || { [ -n "$CO_SC_LINES" ] || co_scorecard; co_cont_write "## Governed by" "$(co_scorecard_section)" section; }
   fi
   CO_SEC_MSG="$phr"
 }
@@ -1355,10 +1354,8 @@ co_cont_hh_none() {  # -> 0 when the continuation holds no `hand-holds: ` line u
 # The continuation has one writer: a close row ever dispatched whose Files name it, else the close.
 # co_rows_sent -> every row the log ever dispatched, cancelled or not; 2 unreadable.
 co_rows_sent() {
-  local said
-  bionic_need reader.sh reader_events || return 2
-  said="$(reader_events "$PLAN")" || return 2
-  printf '%s\n' "$said" | awk -F'|' "$_READER_AWK"'ev() == "dispatch" { print line_kv("row") }'
+  bionic_need reader.sh reader_log && bionic_need line.sh line_answers || return 2
+  line_answers "$(reader_log "$PLAN" 2>/dev/null)" '$1 == "one" && line_kv("of") == "dispatch" { print line_kv("row") }'
 }
 # co_cont_owner -> the close row that owns the continuation, or nothing
 co_cont_owner() {
