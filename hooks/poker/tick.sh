@@ -470,6 +470,16 @@ tick_patrol_orders() {
 }
 # tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED).
 tick_owe() { say "$4"; watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"; }
+tick_standing_lines() {
+  local s h c l
+  [ -n "${LT_REC:-}" ] && bionic_need line.sh line_standing_open || return 0
+  while IFS=$'\t' read -r s h c l; do
+    [ -n "$s" ] || continue
+    [ "$TICK_UNCHANGED" = yes ] || case "${TICK_STANDING_NAMED:-}" in *"|$s@$h|"*) continue ;; esac
+    say "standing red $s at ${h:0:8}: its failing lines fail at the accepted head too"
+  done < <(line_standing_open "$LT_REC" 2>/dev/null)
+  return 0
+}
 tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never through a link; a pass tells nothing
   [ -n "${TICK_MARKS:-}" ] && [ -n "${LT_TOLD:-}" ] && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" || return 0
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
@@ -900,6 +910,7 @@ tick_watch_facts() {  # <file>
       elif [ -z "$TICK_MARKS" ] && [ "$TICK_RESTART_KEY" = "$(watch_told_key "$TICK_ROOT" "$SESSION_ID")" ]; then say "$TICK_RESTART"
       else tick_owe restart "" "$WATCH_RESTART_ACT" "$TICK_RESTART"; fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
+      [ -z "${TICK_DECIDED:-}" ] || tick_standing_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
         # Nothing changed since this session's last print but a landing or a delivery, each marked once in its told file.
@@ -1140,19 +1151,22 @@ tick_watch_facts() {  # <file>
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
     [ -z "$LT_REC" ] || bionic_need line.sh line_answers
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
-    LT_EVS=""; LT_SEED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
+    LT_EVS=""; LT_SEED=""; LT_STOPEN=""; TICK_STANDING_NAMED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
     if [ -n "$LT_REC" ] && declare -F line_answers >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(tick_untold "$LT_TF")"
       # A session's first read of the line tells no landing that stood before it.
       [ -e "$LT_TOLD" ] || { LT_SEED=1; tick_told; }
     fi
     if [ -n "$LT_EVS" ] && [ -n "$LT_TF" ] && tmp_dir_ok "${LT_TOLD%/*}" && declare -F line_field >/dev/null 2>&1; then
+      LT_STOPEN="$(line_standing_open "$LT_REC" 2>/dev/null)"
       lt_f() { line_field "$LT_EV" "$1"; }   # <key> -> its value in the event
       while IFS= read -r LT_EV; do
         line_field_v LT_E "$LT_EV" ev || continue
         case "$LT_E" in
           standing) LT_H="$(lt_f head)"
-            note "standing $(lt_f suite) at ${LT_H:0:12} — $(lt_f lines) failing line(s) fail at the accepted head too: a red the branch carries, not one a row added; log $(lt_f log)" ;;
+            case $'\n'"$LT_STOPEN" in *$'\n'"$(lt_f suite)"$'\t'"$LT_H"$'\t'*)
+              TICK_STANDING_NAMED="$TICK_STANDING_NAMED|$(lt_f suite)@$LT_H|"
+              note "standing red $(lt_f suite) at ${LT_H:0:8}: its failing lines fail at the accepted head too; log $(lt_f log)" ;; esac ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) LT_E="the whole run, request $(lt_f req)"
@@ -1186,13 +1200,10 @@ EOF
     fi
 
     TOTAL=0; OPEN=0; NOTIFY_ROWS=""; NOTIFY_DETAIL=""; TICK_NOTIFY_ARMS=""
-    # The MET rows to stand down.
     STANDDOWN_NAMES=""
-    # The names the ledger closed, each `clean`, so no `|` forges the blob.
     TICK_ACKED_NAMES="|"
     # Read once; a quoted `case` pattern keeps `*` or `?` in a name literal.
     SWEPT_ALL="$(grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null)"
-    # The open rows, trimmed by the live set after the walk.
     OPEN_NAMES=""
     # Every row not acked: the fill's occupancy, the stop wall's predicate. `OPEN` drops MET rows, trimmed by liveness.
     TICK_UNACKED_NAMES=""
@@ -1206,7 +1217,6 @@ EOF
       RNAME="$(line_field "$LINE" name)"
       RSTATE="$(line_field "$LINE" state)"
 
-      # An acked row is closed: out of OPEN, DISARM and NOTIFY, though TOTAL still counts it.
       if [ "$(line_field "$LINE" acked)" = "yes" ]; then
         TICK_ACKED_NAMES="${TICK_ACKED_NAMES}$(clean "$RNAME")|"
         continue
@@ -1239,10 +1249,8 @@ EOF
         | grep -F "|name=${RNAME}|" | tail -1)"
       [ -n "$ROW_LINE" ] || continue
 
-      # ---- A live run comes first: ACTIVE, past its time or not.
       row_live_run "$ROW_LINE" && continue
 
-      # ---- Past its declared DURATION.
       DUR_RAW="$(line_field "$ROW_LINE" duration)"
       LAUNCHED_RAW="$(line_field "$ROW_LINE" launched_at)"
       DUR_S="$(parse_seconds "$DUR_RAW")" || DUR_S=""

@@ -302,6 +302,25 @@ line_answers() {  # <run log> [awk options] <program> -> it over the answers
   present_log "$1"; present_read "${@:2}"
 }
 
+# line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per standing red no later green verdict of its suite closed; 2: unloaded
+line_standing_open() {
+  local IFS=$' \t\n'
+  line_held "${1:-}" || return 0
+  bionic_need present.sh present_read || return 2
+  present_log "$1" || return 2
+  present_read "$_LINE_GREEN_AWK"'
+    function base(s) { sub(/.*\//, "", s); return s }
+    function newer(a1, p1, a2, p2) { return (a1 != "" && a2 != "" && a1 != a2) ? a1 > a2 : p1 > p2 }
+    $1 == "standing" { k = base(line_kv("suite")) SUBSEP line_kv("head")
+      if (!(k in at)) order[++n] = k
+      sn[k] = line_kv("suite"); hd[k] = line_kv("head"); cs[k] = line_kv("cause"); lg[k] = line_kv("log"); at[k] = line_kv("at"); ps[k] = NR }
+    $1 == "verdict" && line_green() { b = base(line_kv("suite")); a = line_kv("at")
+      if (!(b in ga) || newer(a, NR, ga[b], gp[b])) { ga[b] = a; gp[b] = NR } }
+    END { for (i = 1; i <= n; i++) { k = order[i]; split(k, kk, SUBSEP)
+        if (kk[1] in ga && newer(ga[kk[1]], gp[kk[1]], at[k], ps[k])) continue
+        printf "%s\t%s\t%s\t%s\n", sn[k], hd[k], (cs[k] == "" ? "-" : cs[k]), (lg[k] == "" ? "-" : lg[k]) } }'
+}
+
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
