@@ -987,7 +987,8 @@ expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside 
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
-# owed_standing lists a use from every use line, so an ask covered twice at once counts twice.
+# owed_standing lists a use from every use line, so an ask covered twice at once counts twice, or answers from the whole
+# log when the kept answers cannot load.
 printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
@@ -1009,7 +1010,7 @@ cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "
   owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
 cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
 cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
-expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer and the whole log's list each use once" \
-  "2|ship-a ship-b|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" cv_u)"
+expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer lists each use once, and with kept answers that cannot load owed_standing prints nothing and exits 2" \
+  "2|ship-a ship-b|rc=2" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" lr_reg owed_standing "$PLR" 2>/dev/null; echo "rc=$?")"
 
 finish
