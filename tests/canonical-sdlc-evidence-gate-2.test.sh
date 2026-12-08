@@ -10,6 +10,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib/regression-fixture.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 # The wall runs inside hooks/bash-walls.sh.
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
@@ -239,13 +240,13 @@ od_plan() {  # <current> <log lines> <row>... -> OD_PLAN at 15, bound to this se
   # run's own runs and verdicts kept, then each line given. The lines planted are the run's whole proof state.
   local cur="$1" sd="$2" keep=""; shift 2
   # A log holding only the lines dropped here leaves nothing to keep, and grep's exit 1 must not end the suite.
-  [ ! -f "$OD_REC/run.log" ] || keep="$(/usr/bin/grep -vE '^run/v1\|ev=(step|approval|proof|dispatch|tree|published)\|' "$OD_REC/run.log" || :)"
-  plan_fixture --current "$cur" "$OD_PLAN" wave "$@" > /dev/null
+  [ ! -f "${OD_LOG:-}" ] || keep="$(/usr/bin/grep -vE '^run/v1\|ev=(step|approval|proof|dispatch|tree|published)\|' "$OD_LOG" || :)"
+  plan_fixture --current "$cur" "$OD_PLAN" wave "$@" > /dev/null; OD_LOG="$(run_log "$OD_PLAN")"
   awk -v b="$OD_B" '/^rigor: single$/ { $0 = "rigor: double" } /^use_worktree: true$/ { $0 = "use_worktree: false" }
     /^base-sha: / { print "base-sha: " b; print "integration-branch: main"; print "adrs: none — no decision this run"; next } { print }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"
   { [ -z "$keep" ] || printf '%s\n' "$keep"; printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s/generic-evidence.md|at=2026-10-04T01:00:00Z\n' "$OD_RL"
-    [ -z "$sd" ] || printf '%s\n' "$sd"; } >> "$OD_REC/run.log"
-  seal_fixture "$OD_PLAN" "$OD_REC/run.log"
+    [ -z "$sd" ] || printf '%s\n' "$sd"; } >> "$OD_LOG"
+  seal_fixture "$OD_PLAN" "$OD_LOG"
   bound_marker "$OD" "$OD_SID" "$OD_PLAN" >/dev/null 2>&1 || :
 }
 od_rows() {  # <T1 status> <T2 status> <T3 and T4 status> -> the order's rows: build, regression, review, release, integrate
@@ -395,7 +396,7 @@ printf 'four\n' > "$OD/lib/c.sh"; od_git add lib/c.sh; od_git commit -qm 'T7: th
   for od_s in a.test.sh b.test.sh; do
     printf 'line/v1|ev=verdict|row=T7|commit=%s|suite=%s|result=green|log=/fixture/T7.log|at=2026-10-13T12:05:00Z\n' "$OD_PC" "$od_s"
   done; } >> "$(od_lrec)"
-printf 'run/v1|ev=published|row=T2|at=2026-10-13T12:20:00Z\n' >> "$OD_REC/run.log"; seal_fixture "$OD_PLAN" "$OD_REC/run.log"
+printf 'run/v1|ev=published|row=T2|at=2026-10-13T12:20:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
 od_regw() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && . "$1/units.sh" && units_waiting "$2" 8' _ "$OD_LIB" "$OD_PLAN" 2>/dev/null | awk -F'\t' '$1 == "T5" && $2 == "proof:regression" { print "unmet"; exit }'; }
 od_whole() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_whole_text "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null; }
 expect_eq "PP-3 a green point run and a landing past it: the integrate row's regression wait is unmet, the judge owes a whole run" \

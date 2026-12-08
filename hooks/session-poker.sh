@@ -282,13 +282,29 @@ case "$VERB" in
     EXTEND_NAME="$1"
     EXTEND_REASON="$2"
     ;;
-  # A hold needs a reason holding more than blanks: the tick prints it back.
+  # A reason is not blank; a fact is one the tool checks.
   hold)
-    if [ $# -ne 2 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
-      usage "hold takes exactly two arguments: the name to keep up and the reason."
+    HOLD_UNTIL=""
+    if [ $# -eq 3 ] && [ "${2:-}" = --until ] && [ -n "$1" ]; then
+      HOLD_FORM=""
+      case "$3" in
+        *[[:space:],\|]*) ;;
+        row:T[0-9]*|decision:D[0-9]*) case "${3#*:?}" in *[!0-9]*) ;; *) HOLD_FORM=1 ;; esac ;;
+        record:*[A-Za-z0-9]*) HOLD_FORM=1 ;;
+      esac
+      if [ -z "$HOLD_FORM" ]; then
+        die "REFUSED — a hold waits for row:<T>, record:<path> or decision:<D>; \"$3\" is none of them. Nothing was written. Fix: name the fact in one of the three forms."
+        exit 2
+      fi
+      HOLD_NAME="$1"
+      HOLD_UNTIL="$3"
+      HOLD_REASON="held for $3"
+    elif [ $# -ne 2 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
+      usage "hold takes two arguments, the name to keep up and the reason, or the name, --until and a fact: row:<T>, record:<path> or decision:<D>."
+    else
+      HOLD_NAME="$1"
+      HOLD_REASON="$2"
     fi
-    HOLD_NAME="$1"
-    HOLD_REASON="$2"
     ;;
   # rule <writer> [<text>] <facts>; a grant alone takes no text. --words quotes the person, held to lib/said.sh
   # `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
