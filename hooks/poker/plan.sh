@@ -1899,13 +1899,13 @@ RR_ROWS_EOF
       RR_TACC="$RR_TACC acceptance — $RR_ACP of $(english_plural "$RR_ACT" criterion criteria) proved${line:+; $line}"
     fi
 
-    # Findings: one sentence each, a decision only when recommended against. Where the reader holds the finding its
-    # `findings` answer gives the state (a carried deferral; fixed once the moved-to row landed, open before), and the
-    # question is its newest review proof citing the record. Otherwise the disposition's own state stands.
+    # Findings: one sentence each, a decision only when recommended against. The state is the disposition's, read from
+    # lib/proof.sh `proof_findings_standing`; the newest finding event says only whether a move was made, and the
+    # question is the newest review proof citing the record.
     RR_FN=0; RR_FNF=0; RR_FNA=0; RR_FNC=0; RR_FLINES=""; RR_FROWS=""; RR_FIDS=""; RR_CARRY=""; RR_FUNL=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_findings
     RR_RFIND="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
-      NF > 1 { print line_kv("ref") "\t" line_kv("to") "\t" line_kv("row") }')"
+      NF > 1 { print line_kv("ref") "\t" line_kv("to") }')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
     RR_QOF="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "proof" { print line_kv("evidence") "\t" line_kv("question") }')"
@@ -1923,11 +1923,7 @@ RR_ROWS_EOF
       stated="$(rr_field "$line" stated)"; [ "$stated" != - ] || stated=""
       sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"
       [ -n "$sent" ] || sent="finding ${fid##*#} of $(rr_field "$line" record) states no sentence"
-      IFS='	' read -r _ to h <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
-      case "${to:-}" in
-        deferred) state=deferred; rows="" ;;
-        fixed) rows="${h:-$rows}"; case "$RR_LANDED_IDS" in *" ${h:-?} "*) state=fixed ;; *) state=open ;; esac ;;
-      esac
+      IFS='	' read -r _ to <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
       q="$(printf '%s\n' "$RR_QOF" | awk -F'\t' -v e="$ev" '$1 == e { q = $2 } END { print q }')"; num="${fid##*#}"
       RR_FN=$((RR_FN + 1)); RR_FIDS="${RR_FIDS}finding:$fid"$'\n'
       [ "$state" != deferred ] || RR_CARRY="${RR_CARRY}$fid"$'\n'
