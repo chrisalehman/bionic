@@ -72,7 +72,7 @@ eg6_world() {
   shift; shift; [ "$#" -eq 0 ] || shift
   head="$(git -C "$repo" rev-parse HEAD)"
   cur="$(printf '%s\n' "$text" | awk '$1 == "current:" { print $2; exit }')"
-  asks="$(grep -h '|ev=ask|' "$repo/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null)"
+  asks="$(grep -h '|ev=ask|' "$(run_log "$repo/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md")" 2>/dev/null)"
   rm -rf "$repo/.bionic/docs/plans/epic-99-fixture" "$repo/.bionic/docs/record/wave-01-fixture"
   EG6_PAGE="$(plan_fixture --current "${cur:-6}" "$repo/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"
   awk -v ty="$type" -v h="$head" -v ac="$ac" '/^rigor: /{ $0 = "rigor: double" } /^base-sha: /{ $0 = "base-sha: " h } { sub(/\| AC-1\.1 \| hermetic \|/, "| AC-1.1 | " ty " |"); gsub(/AC-1\.1/, ac); print }' "$EG6_PAGE" > "$EG6_PAGE.t" \

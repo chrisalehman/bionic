@@ -150,6 +150,8 @@ prr_put line_verdict_event row=regression "commit=$BD_H" suite=c.test.sh result=
 printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
 prr_put proof_event kind=regression "head=$BD_H" evidence=record/wave-x/reg.log
 prr_put proof_event kind=task "head=$BD_H" evidence=record/wave-x/T1.md ac=AC-1.1 rc=0
+printf 'reviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 t\nsentence: 1 the cap\n' \
+  "${BD_H:0:10}" "${BD_H:0:10}" > "$R/.bionic/docs/record/wave-x/critic.md"
 prr_put proof_event kind=review "head=$BD_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
 prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on to=deferred title=t "stated=The cap is not measured."
 mkdir -p "$R/.bionic/docs/adrs/epic-x"

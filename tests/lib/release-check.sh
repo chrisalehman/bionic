@@ -7,12 +7,12 @@ set +x +v
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
 #      payload/.claude-plugin/plugin.json, both read from the tree at BIONIC_CHECK_HEAD (default HEAD) with `git show`.
-#   3. the Known limits: every OPEN deferral rated `defer` of the plan whose frontmatter says `release: <version>`
+#   3. the Known limits: every standing finding rated `defer` (lib/proof.sh `proof_findings_standing`) of the plan whose frontmatter says `release: <version>`
 #      (found under BIONIC_CHECK_PROJECT, else this checkout's top; read from the working files) that states its
 #      sentence must stand under the entry's `### Known limits`, both sides folded by lib/said.sh `said_fold`. One that
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
-#      passes with one `known-limits:` line. A sentence that cannot be read, the run's kept state unread, is one line
-#      naming its id, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
+#      passes with one `known-limits:` line. A sentence, or a plan's standing findings, that cannot be read, the run's kept
+#      state unread, is one line naming its id or plan, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
 #      Checks 3 and 4 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its entry
 #      equal to the head's, each failing line is printed after `known-limits: note — ` or `landing-numbers: note — `
 #      and the check passes.
@@ -163,7 +163,7 @@ rel_plans() {
   done < <([ -z "$DROOT" ] || _run_candidates "$DROOT" 2>/dev/null)
 }
 lim_check() {
-  local ver="$1" cl="$2" plans plan kl id s r p t st src n=0 un=0 bad=0 unread=0 pu
+  local ver="$1" cl="$2" plans plan kl id s r p t st src n=0 un=0 bad=0 unread=0 pu stand
   rel_load "the Known limits check" || return 2
   plans="$(rel_plans "$ver")"
   if [ -z "$plans" ]; then
@@ -174,6 +174,11 @@ lim_check() {
   while IFS= read -r plan; do
     [ -n "$plan" ] || continue
     n=0 un=0 pu=0
+    if ! stand="$(proof_findings_standing "$plan" "$TOP" 2>/dev/null)"; then
+      echo "release-check: $ver could not read the standing findings of $plan (the run's kept state is unread)"
+      unread=1
+      continue
+    fi
     while read -r id s r p t; do
       [ "$p" = defer ] || continue
       # Exit 2 is a load that failed: the sentence may stand, so the id is unread, never unstated.
@@ -196,7 +201,9 @@ lim_check() {
       case "$kl" in *"$st"*) continue ;; esac
       echo "release-check: Known limits of $ver omit the deferred sentence of $id: $st"
       bad=1
-    done < <(proof_findings_owed "$plan" 2>/dev/null)
+    done <<LIM_STAND
+$stand
+LIM_STAND
     if [ "$pu" -ne 0 ]; then :
     elif [ "$n" -eq 0 ] && [ "$un" -eq 0 ]; then echo "known-limits: $ver — $plan states no deferred sentence"
     elif [ "$bad" -eq 0 ]; then echo "known-limits: $ver carries the $n deferred sentences of $plan"; fi

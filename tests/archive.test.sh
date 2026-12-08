@@ -6,6 +6,7 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 LIB="$REPO_ROOT/payload/scripts/lib/archive.sh"
@@ -25,10 +26,11 @@ contains() {
 
 # fixture_plan <plan> <current> [delivered] [header line]: a plan and its run's log; 9 delivered is CLOSED, else OPEN.
 fixture_plan() {
-  local file="$1" current="$2" log="${1%/plans/*}/record/$(basename "$1" .plan.md)/run.log" held=""
+  local file="$1" current="$2" log held=""
   [ "$current" = 9 ] && [ "${3:-}" != yes ] && held="|delivered=no"
-  mkdir -p "$(dirname "$file")" "${log%/*}"
+  mkdir -p "$(dirname "$file")"
   printf -- '---\ncanonical_sdlc_version: 15\n%s---\n' "${4:+$4$'\n'}" > "$file"
+  log="$(run_log "$file")"; mkdir -p "${log%/*}"
   printf 'run/v1|ev=step|n=%s%s|at=2026-10-04T00:00:00Z\n' "$current" "$held" > "$log"
 }
 
@@ -279,7 +281,7 @@ expect_eq "4e: …and the recorded, colliding one" "yes" "$(contains "$OUT4" "so
 section "flat — a flat plan is archived by its own name; its record stays, read through the origin"
 
 PF="$(new_project pflat)"; DF="$PF/.bionic/docs"
-fixture_plan "$DF/plans/s-flat.plan.md" 9 yes
+fixture_plan "$DF/plans/s-flat.plan.md" 9 yes; SF_LOG="$(run_log "$DF/plans/s-flat.plan.md")"
 fixture_plan "$DF/plans/s-open.plan.md" 4
 mkdir -p "$DF/adrs/s-flat" && printf 'an adr\n' > "$DF/adrs/s-flat/adr-1.md"
 export HOME="$SANDBOX/home-pflat"; mkdir -p "$HOME"
@@ -292,7 +294,7 @@ expect_eq "f1: an open flat plan is skipped: rc 0, in place, the line naming it"
   act_archive' _ "$REPO_ROOT/payload/scripts" ) >/dev/null 2>&1; RCF=$?
 AF="$HOME/bionic-archive/pflat/.bionic/docs"
 expect_eq "f2: the close's act on a closed one moves it by its name with its adrs, the sibling and its record left: rc 0" "0|no|yes|yes|yes|yes" \
-  "$RCF|$([ -e "$DF/plans/s-flat.plan.md" ] && echo yes || echo no)|$([ -f "$AF/plans/s-flat.plan.md" ] && echo yes)|$([ -f "$AF/adrs/s-flat/adr-1.md" ] && echo yes)|$([ -f "$DF/plans/s-open.plan.md" ] && echo yes)|$([ -f "$DF/record/s-flat/run.log" ] && echo yes)"
+  "$RCF|$([ -e "$DF/plans/s-flat.plan.md" ] && echo yes || echo no)|$([ -f "$AF/plans/s-flat.plan.md" ] && echo yes)|$([ -f "$AF/adrs/s-flat/adr-1.md" ] && echo yes)|$([ -f "$DF/plans/s-open.plan.md" ] && echo yes)|$([ -f "$SF_LOG" ] && echo yes)"
 expect_eq "f3: …and the archived flat plan reads its log through the origin" "n=9 state=delivered" "$(step_of "$AF/plans/s-flat.plan.md")"
 
 finish

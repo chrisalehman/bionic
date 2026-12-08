@@ -923,37 +923,21 @@ sitrep_forecast_end() {
 }
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
-# review proof with a question and a record, a repeated record and result once; <open> its S1 and S2 findings rated
-# fix with no fix landed.
+# review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
+# or defer (lib/proof.sh `proof_findings_standing`).
 sitrep_reviews() {
-  local plan="$1" root="$2" docs fixed reads q sc res at ev h got num s r n
+  local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
-  docs="$(docs_root "$root")"
-  fixed="$(proof_fixed "$plan" "$root" 2>/dev/null)"
+  stand=""; ! declare -F proof_findings_standing >/dev/null 2>&1 || stand="$(proof_findings_standing "$plan" "$root" 2>/dev/null)"
   reads="$(_sitrep_ask "$plan" reader_q_reviews "$plan" | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
       seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; at = line_kv("at"); if (at == "") at = "-"
-      printf "%s\t%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE, PROOF_HEAD
+      printf "%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE
     }')"
-  while IFS='	' read -r q sc res at ev h; do
-    [ -n "$q" ] || continue
-    n=0
-    if declare -F proof_findings >/dev/null 2>&1 && got="$(proof_findings "$docs/$ev" 2>/dev/null)"; then
-      _proof_fixed_var "$fixed" "$ev" "$h" "$root"
-      while IFS='	' read -r num s r _ _ _ _; do
-        case "$num:$s" in debt:*|:*) continue ;; *:S1|*:S2) : ;; *) continue ;; esac
-        case "$_PROOF_FIXED_IDS" in *$'\n'"$ev#$num"$'\n'*) continue ;; esac
-        # shellcheck disable=SC2046
-        set -- $(proof_finding_rating "$plan" "$ev#$num" "$s" "$r")
-        [ "${3:-}" != fix ] || n=$((n + 1))
-      done <<SITREP_FINDINGS
-$got
-SITREP_FINDINGS
-    fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$q" "$sc" "$res" "$at" "$ev" "$n"
-  done <<SITREP_REVIEWS
-$reads
-SITREP_REVIEWS
+  printf '%s\n' "$reads" | SITREP_STAND="$stand" awk -F'\t' '
+    BEGIN { n = split(ENVIRON["SITREP_STAND"], L, "\n")
+      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && (f[4] == "fix" || f[4] == "defer")) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
+    NF >= 5 { print $0 "\t" (o[$5] + 0) }'
 }
 
 # sitrep_holds <plan> <root> <units_rows output> <key> <reply> -> what waits on the ask, in words (five named, the
@@ -1018,7 +1002,7 @@ SITREP_ASKS
 # sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
 # and tasks need, `status` counts the tasks. rc 2, SG_UNREAD set, when the fold fails.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges lheld edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it, as fresh as its fold
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1054,12 +1038,17 @@ sitrep_gather() {
     sit="$(printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s != "dropped") print "R\t" ((s == "landed") ? "L" : "P") }')"
   else
   ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
+  lheld="$(_units_live "$plan" 2>/dev/null | awk -F'\t' '$2 == "active" && $6 != "" { print $1 "\t" $6 }' \
+    | while IFS='	' read -r hid hfact; do
+        hrc=0; units_held_fact "$plan" "$hfact" "$root" "$(docs_root "$root" 2>/dev/null)" || hrc=$?
+        [ "$hrc" -ne 1 ] || printf 'H\t%s\t%s\n' "$hid" "$hfact"
+      done)"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             sitrep_facts "$plan" published | awk -F'|' "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'
               { r = line_kv("row"); e = ep(line_kv("at")); if (r == "" || e < 0) next; if (!(r in t)) o[++n] = r; t[r] = e; h[r] = (line_kv("kind") == "hand") }
               END { for (i = 1; i <= n; i++) print "L\t" o[i] "\t" t[o[i]] "\t" h[o[i]] }'
-            printf '%s\n' "$lq" "$lwait" "$ledges" | awk 'NF'
+            printf '%s\n' "$lq" "$lwait" "$ledges" "$lheld" | awk 'NF'
             [ -z "$pr_url" ] || printf 'Y\t%s\n' "$pr_url"
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") print x "\t" $4 }' \
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
@@ -1104,6 +1093,7 @@ sitrep_gather() {
       w = ($4 != "" && $4 != "-" && t !~ /^(step:|approval:|proof:review$|head$|merge$)/) ? "@" $4 : words($3)
       wait_on($2, w); next }
     $1 == "E" { ne++; ef[ne] = $2; et[ne] = $3; next }
+    $1 == "H" { hf[$2] = $3; next }
     $1 == "V" { na[$2]++; ap[$2, na[$2]] = $3; next }
     $1 == "U" {
       s = tolower(trim($11)); if (s == "dropped") next
@@ -1133,7 +1123,7 @@ sitrep_gather() {
         row(i, "s", note); prev = qr[q]
       }
       for (i = 1; i <= n; i++) if (st[i] == "active" && !(i in placed)) {
-        note = "building"
+        note = (id[i] in hf) ? "held for " hf[id[i]] : "building"
         if (g[i] == "X" && nb[i] > 0) note = waits("held:" id[i])
         row(i, "s", note)
       }
