@@ -319,21 +319,14 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # approve: one approval event, by `proof_approval_event`, never the plan, so an approval only lets the gate admit more:
-  #
-  #   approval  key=<name> by=<who> [head=<40-hex>] said=<the reply> [why=<why>]
-  #
-  # <who> is the git user name; a `|` in the reply is refused and its line breaks folded (`poker_one_line`). Names:
-  #   plan         Step 3's approval, key step3, given once, no placeholder; the plan's and the step cards' asks close
-  #                at its instant.
-  #   step0 step1 step2  the approval the commit gate asks at Steps 1, 2 and 3, given once, no placeholder, its own
-  #                ask closed at its instant.
-  #   a criterion  a person's confirmation, only where the reader's cells give it tier `T4`.
-  #   any other    a name an open row reads as `approval:<name>`, or the release where it writes the settlement; once a
-  #                head, again only past the head the standing one names. An approval of a decision rules it
-  #                (`decisions_rule`) in the same act: both are written or neither.
-  #   copy:<id>    a copy the release check names, needing no row.
-  # Every kind needs words lib/said.sh `user_said` finds the person typed; nothing is appended on a miss.
+  # approve: one `approval key=<name> by=<who> [head=] said=<reply> [why=]` event, never the plan; <who> is git's user.
+  #   plan, step0-2  the step approvals, key step3 for plan; given once, no placeholder; their asks close at its instant.
+  #   a criterion    a person's confirmation, only of a `T4` cell.
+  #   any other      a name an open row reads as `approval:<name>`, or the release (with its settlement); again only past
+  #                  the head the standing one names. A decision's approval rules it in the same act, both or neither.
+  #   copy:<id>      a copy the release check names.
+  #   raise <a>      one raise event: the number in the words, above allowance <a> the approved plan states.
+  # Every kind needs words the person typed (lib/said.sh `user_said`); nothing is appended on a miss.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
   approve_lines() {
     # Whether an approval already stands is read from the present beside the log's sealed copy (lib/proof.sh `_PROOF_FRESH`).
@@ -345,6 +338,7 @@ whole_run_at_head() {
         exit 1 ;;
     esac
     poker_lines_open approve
+    [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
@@ -474,6 +468,26 @@ whole_run_at_head() {
       0) printf '%s\n' "$AP_RULED" ;;
       3) say "approve — $AP_NAME: the design ledger already rules it; that ruling stands beside the approval." ;;
     esac
+    exit 0
+  }
+
+  raise_lines() {
+    local was to
+    bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was=""
+    case "${was#* }" in raised|approved) ;; *)
+      die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise, so \"$AP_REPLY\" moves nothing. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
+      exit 1 ;; esac
+    poker_said --after "" "$AP_REPLY" "$PV_PLAN" "a raise of $AP_RAISE" || exit $?
+    to=""; [[ $AP_REPLY =~ [0-9][0-9,]* ]] && to="${BASH_REMATCH[0]//,/}" && to=$((10#$to))
+    if [ -z "$to" ] || [ "$to" -le "${was%% *}" ]; then
+      die "REFUSED — raise $AP_RAISE: \"$AP_REPLY\" names no number above its value, ${was%% *}. Nothing was appended. Fix: the person names a higher number, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"
+      exit 1
+    fi
+    poker_by "$AP_REPLY" "$PV_PLAN" "a raise of $AP_RAISE" >/dev/null; case $? in 0) ;; 3)
+      die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"; exit 1 ;; *) exit 1 ;; esac
+    allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$SAID_BY" "$AP_REPLY" \
+      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"; exit 2; }
+    say "approve raise — $AP_RAISE: ${was%% *} to $to, raised by $SAID_BY, appended to the run's log of $PV_PLAN."
     exit 0
   }
 

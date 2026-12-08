@@ -737,20 +737,20 @@ xr_set ""
 expect_contains "XR-2 the card draws the raiser as the orchestrator when the plan sets none" "orchestrator" "$(xr_card)"
 ex_add T13 lib/p2.sh "$EX_OWN#2"
 expect_eq "XR-3 with no fix-cap-raiser: line, a row born of a review finding past the cap lands (exit 0), the cap raised once, no ask opened" \
-  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|0" "$RC|$(xr_raises)|$(xr_asks)"
 expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
 xr_own T14
 expect_eq "XR-4 a row born own past the cap lands the same way (exit 0), the cap raised again from where it stood" \
-  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator
-run/v1|ev=raise|from=3|to=4|row=T14|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13
+run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|0" "$RC|$(xr_raises)|$(xr_asks)"
 xr_set person
 ex_add T15 lib/p3.sh "$EX_OWN#3"
 expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
-expect_contains "XR-5b …naming the count and the person's raise" "4 of cap 2 are counted" "$OUT"
+expect_contains "XR-5b …naming the count against the cap the last raise left" "4 of cap 4 are counted" "$OUT"
 expect_contains "XR-5c …and the card draws the person" "person" "$(xr_card)"
 xr_set anyone
 ex_add T15 lib/p3.sh "$EX_OWN#3"
-expect_eq "XR-6 any other value reads as the orchestrator: the row lands (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c 'from=4|to=5|row=T15|')"
+expect_eq "XR-6 any other value reads as the orchestrator: the row lands (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c 'from=4|to=5|by=orchestrator|row=T15$')"
 POKE_BOUND="$EX_BOUND_WAS"
 
 section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
