@@ -18,6 +18,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/log.sh"
+. "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh"
 
 export RUN_LOG; RUN_LOG="$(mktemp -d)/record/w/run.log"
 refused() {
@@ -97,7 +98,7 @@ SWT="$(cd "$(mktemp -d)" && pwd -P)"; SW="$SWT/r"; mkdir -p "$SW"
 export GIT_CEILING_DIRECTORIES="$SWT"
 git -C "$SW" init -q && git -C "$SW" commit -q --allow-empty -m seed
 D="$SW/.bionic/docs"; mkdir -p "$D/plans/e" "$D/record/w"
-WP="$D/plans/e/w.plan.md"; WL="$D/record/w/run.log"; SH="$SW/.git/bionic-seal"
+WP="$D/plans/e/w.plan.md"; printf '# plan\n' > "$WP"; WL="$(run_log "$WP")"; SH="$SW/.git/bionic-seal"
 STEP4='run/v1|ev=step|n=4|at=2026-11-01T00:00:00Z'
 copy_of() { ls "$SH"/w.*.log 2>/dev/null; }
 fresh() { log_copy_drop "$WP"; printf '# plan\n' > "$WP"; rm -f "$WL" "$WL.hand"; RUN_LOG="$WL" log_append step n=4; }
@@ -156,8 +157,8 @@ RUN_LOG="$OL" log_append dispatch row=T10
 expect_regex "a log no plan names takes the append" 'row=T10\|' "$(tail -n 1 "$OL")"
 expect_eq "and has no copy" "" "$(ls "$SH"/orphan.*.log 2>/dev/null)"
 
-EP="$D/plans/epic-9/epic.plan.md"; EL="$D/record/epic-9/run.log"
-mkdir -p "${EP%/*}" "${EL%/*}"; printf '# epic\n' > "$EP"
+EP="$D/plans/epic-9/epic.plan.md"; mkdir -p "${EP%/*}"; printf '# epic\n' > "$EP"
+EL="$(run_log "$EP")"; mkdir -p "${EL%/*}"
 RUN_LOG="$EL" log_append step n=4
 expect_eq "an epic's log is joined to its plan by the folder, and copied" "$EL" "$(log_copy_of "$EP" && printf '%s' "$LOG_COPY_LOG")"
 
@@ -244,7 +245,6 @@ expect_eq "LG7 a new line reading like the second header is cut right: the edge 
 section "RUN-LOG"
 # fails-when: run_log prints an address other than reader_log's, creates a file or directory, or answers a path for no plan.
 . "${BIONIC_SCRIPTS_DIR}/tests/lib/resolve-roots.sh"
-. "${BIONIC_SCRIPTS_DIR}/tests/lib/run-log.sh"
 RL="$SWT/rl"; mkdir -p "$RL/.bionic/docs/plans/e" "$RL/.bionic/docs/incidents"
 printf '# plan\n' > "$RL/.bionic/docs/plans/e/w.plan.md"; printf '# incident\n' > "$RL/.bionic/docs/incidents/i.plan.md"
 RL_BEFORE="$(cd "$RL" && find . | sort | paste -sd' ' -)"

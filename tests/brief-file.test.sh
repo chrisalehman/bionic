@@ -56,7 +56,7 @@ BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
 } > "$BP"
 bind_marker "$BR" "$BP"
 t=2026-11-01T00:00
-cat > "$REC/run.log" <<EOF
+BLOG="$(run_log "$BP")"; cat > "$BLOG" <<EOF
 run/v1|ev=step|n=4|at=${t}:00Z
 run/v1|ev=proof|kind=review|head=$O|question=adversarial|result=pass|scope=piece|at=${t}:01Z
 run/v1|ev=proof|kind=review|head=$A|question=adversarial|result=flag|scope=piece|at=${t}:02Z
@@ -74,11 +74,11 @@ expect_eq "R1 AC-6.3 its range starts at the last proof's head of its questions 
 expect_eq "R1b a range that starts past the base prints scope: piece beside it, which a record of it registers on" \
   "Reviewed range: $A..$HD (scope: piece)" "$(grep '^Reviewed range:' "$BD/w01-R1.md")"
 expect_eq "R2 its Questions are the row's, rendered" "Questions: adversarial, structure" "$(grep '^Questions:' "$BD/w01-R1.md")"
-cp "$REC/run.log" "$TMPROOT/run.log.proofs"; printf 'run/v1|ev=step|n=4|at=%s:00Z\n' "$t" > "$REC/run.log"
+cp "$BLOG" "$TMPROOT/log.proofs"; printf 'run/v1|ev=step|n=4|at=%s:00Z\n' "$t" > "$BLOG"
 poke "$BR" brief R1 first-R1
 expect_eq "R2b with no proof held, the range starts at the base and prints scope: whole" \
   "Reviewed range: ${O:0:9}..$HD (scope: whole)" "$(grep '^Reviewed range:' "$BD/first-R1.md")"
-cp "$TMPROOT/run.log.proofs" "$REC/run.log"
+cp "$TMPROOT/log.proofs" "$BLOG"
 
 poke "$BR" brief T1 w01-T1
 expect_eq "R3 a build row with a section of its own renders (exit 0)" "0" "$RC"
@@ -147,7 +147,7 @@ expect_eq "R12b each role file that names the landing verb has the script before
 
 section "§RULINGS: the brief of a review that reads structure carries every ruling of the run, and no other review's does"
 # fails-when: the review branch reads the run's rulings only for grants.
-cat >> "$REC/run.log" <<EOF
+cat >> "$BLOG" <<EOF
 run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1|cause=the cause|belongs=lib|kind=fences|leaves=the old path|text=t|at=${t}:07Z
 run/v1|ev=ruling|writer=-|d=D3|cause=no page states it|belongs=the page|kind=removes|by=decision|at=${t}:08Z
 EOF
@@ -212,8 +212,8 @@ LP="$LR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '## T13 — a fix with no suite anywhere\n\nRulings: none.\n'
 } > "$LP"
 bind_marker "$LR" "$LP"
-for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-11-01T00:0%s:00Z\n' "$n" "$n"; done > "$LREC/run.log"
-printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-01T00:05:00Z\n' >> "$LREC/run.log"
+for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-11-01T00:0%s:00Z\n' "$n" "$n"; done > "$(run_log "$LP")"
+printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-01T00:05:00Z\n' >> "$(run_log "$LP")"
 LPK="$(cd "$LR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project)"
 lo_cost() { printf '%s:%s\n' "$2" "$(date +%s)" > "$BIONIC_GATE_DIR/cost/${LPK}%$1"; }
 lo_born() { printf '%s\n' "$LO_OUT" | /usr/bin/grep "task-add — $1 lands" | sed 's/^poker: //' || :; }
@@ -222,7 +222,7 @@ lo_cost x.test.sh 5; lo_cost y.test.sh 5
 LO_REC="record/wave-01-fixture/critic.md"; LH="$(git -C "$LR" rev-parse HEAD)"
 printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 4\n' "$LH" "$LH" > "$LR/.bionic/docs/$LO_REC"
 for n in "1 1" "2 4" "3 2" "4 3"; do set -- $n; printf 'finding: %s S2 on lib/l%s.sh:1 a defect\n' "$1" "$2" >> "$LR/.bionic/docs/$LO_REC"; done
-printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=adversarial|reader=lo-adv|result=fail|scope=piece|at=2026-11-01T00:06:00Z\n' "$LH" "$LO_REC" >> "$LREC/run.log"
+printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=adversarial|reader=lo-adv|result=fail|scope=piece|at=2026-11-01T00:06:00Z\n' "$LH" "$LO_REC" >> "$(run_log "$LP")"
 for n in "1 1" "2 4" "3 2" "4 3"; do set -- $n; printf 'shown: %s cat lib/l%s.sh\n' "$1" "$2" >> "$LR/.bionic/docs/$LO_REC"; done
 
 ta_add "$LR" T11 4 build "Fix T11. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l1.sh" --born "$LO_REC#1"
@@ -264,8 +264,8 @@ NP="$NR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '## N1 — the wall reads its brief\n\nRulings: the file is the contract.\n'
 } > "$NP"
 bind_marker "$NR" "$NP"
-for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$NREC/run.log"
-printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$NREC/run.log"
+for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$(run_log "$NP")"
+printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$(run_log "$NP")"
 printf 'version=1\nkind=preflight-attestation\nsession_id=%s\nwritten_at=1785790000\nrepo=%s\n' "$SID" "$NR" > "$NR/.bionic/tmp/preflight-$SID.state"
 chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"

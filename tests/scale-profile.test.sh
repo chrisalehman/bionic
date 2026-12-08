@@ -22,6 +22,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/dispatch-preflight.prelude.sh"
 
@@ -76,7 +77,7 @@ sp_engage_root() {
   r="$(cd "$SANDBOX/engage-$1" && pwd -P)"
   p="$r/.bionic/docs/plans/$1.plan.md"; mkdir -p "$r/.bionic/docs/record/$1"
   printf -- '---\ncanonical_sdlc_version: 15\nscale: %s\n---\n' "$2" > "$p"
-  printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$r/.bionic/docs/record/$1/run.log"
+  printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$(run_log "$p")"
   printf '%s' "$r"
 }
 sp_engage() {
@@ -150,7 +151,7 @@ sp_co_root() {
   p="$d/.bionic/docs/plans/epic-99-test/fix-x.plan.md"
   mkdir -p "${p%/*}" "$d/.bionic/tmp" "$d/.bionic/docs/record/fix-x"
   printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: %s\nintent: bugfix\nrigor: single\nscale: %s\nintegration-branch: main\nworking-branch: fix/x\n---\n\n# Fix x\n' "${3:-15}" "$2" > "$p"
-  printf 'run/v1|ev=step|n=8|at=2026-10-04T00:00:00Z\n' > "$d/.bionic/docs/record/fix-x/run.log"
+  printf 'run/v1|ev=step|n=8|at=2026-10-04T00:00:00Z\n' > "$(run_log "$p")"
   printf '%s' "$d"
 }
 SP_CT="$(sp_co_root task task)"
