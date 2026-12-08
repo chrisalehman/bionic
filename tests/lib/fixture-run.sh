@@ -416,12 +416,13 @@ _fx_write() {
 _fx_segment() {
   local lib="$1" stage="$2" plan="$3" sp i="$5" a x said="$2/said.$4"
   local -a v
+  local L
   sp="$stage/.bionic/docs/plans/$FX_EPIC/fx-seg-$4.plan.md"
-  mkdir -p "${sp%/*}" "$stage/.bionic/docs/record/fx-seg-$4" "$stage/.bionic/tmp" || exit 1
+  mkdir -p "${sp%/*}" || exit 1
+  L="$(run_log "$sp")" && mkdir -p "${L%/*}" "$stage/.bionic/tmp" || exit 1
   # shellcheck source=/dev/null
   for x in proof.sh line.sh log.sh units.sh worktree.sh owed.sh; do . "$lib/$x" >/dev/null || exit 1; done
   cd "$stage" || exit 1
-  local L; L="$(run_log "$sp")" || exit 1
   while IFS= read -r a; do
     _fx_at "$i"
     v=(); local IFS='	'; set -f; set -- $a; set +f; IFS=$' \t\n'
