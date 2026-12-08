@@ -1243,8 +1243,8 @@ row_copy_args() {  # <row> <session id> [drop-done] -> sets ROW_COPY_ARGS
   for k in files suites_allowed suites_source teammate_id adopted_from questions; do
     row_has_key "$row" "$k" && ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
-  # So are the row it binds, its lands_on suites, and its brief with the sum: the latest row is the one read.
-  for k in row lands_on brief brief_sum; do
+  # So are the row it binds and its brief with the sum: the latest row is the one read.
+  for k in row brief brief_sum; do
     row_has_key "$row" "$k" && ROW_COPY_ARGS+=("$k=$(line_field "$row" "$k")")
   done
   # `pushed=` decides how a reader's record is read; copied only where `roster_row` knows the key.

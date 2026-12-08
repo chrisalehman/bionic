@@ -24,7 +24,7 @@ TOOL_NAME=$(_jq '.tool_name') || DP_NOTHING=1
 
 
 # Fail closed: a wall that cannot read its library cannot say a dispatch is safe.
-BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh agents.sh roster.sh units.sh brief.sh prose.sh dispatch.sh"
+BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh agents.sh roster.sh units.sh brief.sh dispatch.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -57,8 +57,6 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$DP_NOTHING" ] || exit 0; loader_fai
 . "$BIONIC_LIB/units.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/brief.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/prose.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/fold.sh"
 [ -z "$DP_NOTHING" ] || { bionic_nothing_to_read dispatch-preflight; exit $?; }
@@ -317,18 +315,16 @@ case "$DP_SUBAGENT" in
   bionic:auditor|auditor|bionic:critic|critic) SUITES_ALLOWED="${C_SUITES:-none}"; SUITES_SOURCE=declared ;;
   *) [ -z "$C_SUITES" ] || { SUITES_ALLOWED="$C_SUITES"; SUITES_SOURCE=declared; } ;;
 esac
-# `Lands-red:` and `Red-evidence:`, a pair or neither: `land` honours a red suite only on a row carrying both.
+# `Lands-red:` and `Red-evidence:` come as a pair or not at all: `land` honours a red suite only with both.
 DP_LANDS_RED="$(brief_field "$DP_CONTRACT" lands_red)"; DP_RED_EVIDENCE="$(brief_field "$DP_CONTRACT" red_evidence)"
 [ -n "$DP_LANDS_RED" ] && [ -n "$DP_RED_EVIDENCE" ] || { DP_LANDS_RED=""; DP_RED_EVIDENCE=""; }
-DP_LANDS_ON="$(brief_field "$DP_CONTRACT" lands_on)"
-_lo_reason="$(brief_field "$DP_CONTRACT" lands_on_reason)"
 DP_BRIEF_REL=""; DP_BRIEF_SUM=""
 [ -n "$DP_PROTOTYPE" ] || [ "$DP_BRIEF_STATE" != ok ] || { DP_BRIEF_REL="$BRIEF_FILE_REL"; DP_BRIEF_SUM="$BRIEF_FILE_SUM"; }
-# A plan path is a filename the operator chose, so it is sanitized like every field.
+# A plan path is operator-chosen, so it is sanitized like every field.
 ROSTER_PLAN=$(dp_clean "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" 400)
 [ -n "$ROSTER_PLAN" ] || ROSTER_PLAN="none"
-# The row's shape is `roster_row`'s, which `adopt` calls too. The instrument fields are always named: an omitted
-# key would read as a row older than the suite budget.
+# The row's shape is `roster_row`'s, which `adopt` calls too; the instrument fields are always named, or the row
+# would read as older than the suite budget.
 ROW=$(roster_row \
   status=launching \
   "session=${BIONIC_SID}" \
@@ -356,7 +352,6 @@ ROW=$(roster_row \
   ${DP_LANDS_RED:+"lands_red=${DP_LANDS_RED}"} \
   ${DP_RED_EVIDENCE:+"red_evidence=${DP_RED_EVIDENCE}"} \
   ${DP_ROW:+"row=${DP_ROW}"} \
-  ${DP_LANDS_ON:+"lands_on=${DP_LANDS_ON}"} \
   ${DP_BRIEF_REL:+"brief=${DP_BRIEF_REL}"} \
   ${DP_BRIEF_SUM:+"brief_sum=${DP_BRIEF_SUM}"}) || ROW=""
 # A name in flight and a row another open writer holds are read before the record, which they leave unwritten.
@@ -459,7 +454,7 @@ if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
     # Two launches racing here may both write the header; readers skip comment lines.
     { roster_header >> "$ROSTER_FILE"; } 2>/dev/null && chmod 600 "$ROSTER_FILE" 2>/dev/null
   fi
-  # One O_APPEND write under a pipe buffer is not interleaved, so no lock; a failure's message names the reason.
+  # One O_APPEND write under a pipe buffer is not interleaved, so no lock.
   DP_WERR=$( { printf '%s\n' "$ROW" >> "$ROSTER_FILE"; } 2>&1 ) \
     || dispatch_refuse deny roster-unwritable "$ROSTER_FILE" "${DP_WERR##*: }" "$STATE_DIR"
   DP_RECORDED=1
@@ -589,7 +584,7 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
 fi
 
-# A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`). No plan, no cap.
+# A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
 PARALLEL_BUDGET=""
 [ -n "$PLAN" ] && PARALLEL_BUDGET="$(plan_budget_line "$PLAN")"
 bionic_need fill.sh fill_cap
@@ -828,8 +823,7 @@ if [ -z "$C_FILES" ] && [ -z "$C_SUITES" ] && [ -z "$C_RE_EXECUTES" ] && [ -z "$
 fi
 
 
-# == THE ROW AND THE SUITES IT LANDS ON
-# Refused: a Row: naming no plan row, a Row: the name's row contradicts, `Lands-on: none` with Files not prose.
+# == THE ROW: refused when Row: names no plan row or contradicts the name's row.
 _lo_ids=""
 [ -n "$PLAN" ] && [ -f "$PLAN" ] && _lo_ids="$(units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$1 != "" { print $1 }')"
 # Read in the shell: a quitting `grep -q` on a pipe can kill its writer with SIGPIPE.
@@ -842,16 +836,6 @@ _lo_agrees=""
 case $'\n'"$DP_NAME_ROWS"$'\n' in *$'\n'"$DP_ROW"$'\n'*) _lo_agrees=1 ;; esac
 if [ -n "$DP_ROW" ] && [ -n "$_lo_known" ] && [ -n "$DP_NAME_ROWS" ] && [ -z "$_lo_agrees" ]; then
   dispatch_finding row-mismatch "$DP_ROW" "$DP_NAME_ROW" "$DP_ROW_NAME" "$PLAN"
-fi
-if [ "$DP_LANDS_ON" = none ] && [ -n "$C_FILES" ] && declare -F prose_path >/dev/null 2>&1; then
-  _ln_list="$(prose_list "$BIONIC_ROOT" 2>/dev/null)"
-  for _ln_p in ${C_FILES//,/ }; do
-    case "$_ln_p" in none|—) continue ;; esac
-    _ln_q="$(docs_path "$BIONIC_ROOT" "$_ln_p")"; prose_path "${_ln_q#"$BIONIC_ROOT"/}" "$_ln_list" && continue
-    # The path gets 23 of the line's 100 columns; the whole sentence rides in the detail.
-    dispatch_finding lands-none "$_ln_p" "$_lo_reason" "$C_FILES"
-    break
-  done
 fi
 
 if [ -n "$DP_LIVE_WRITER" ]; then
