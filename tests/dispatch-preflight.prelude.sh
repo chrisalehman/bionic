@@ -302,7 +302,7 @@ make_repo() {
   if [ "$wave" = "yes" ]; then
                         # A live wave is watched: every wave-active fixture carries a rested watch, so the watch wall is under test alone.
     mkdir -p "$repo/.bionic/tmp"
-    local _psid
+    local _psid _plog
     for _psid in "${SID_A:-}" "${SID_B:-}" "${SID_DEAD:-}" "${SID_LIVE:-}"; do
       [ -n "$_psid" ] || continue
       watch_rested "$repo" "$_psid"
@@ -313,10 +313,10 @@ make_repo() {
     mkdir -p "$repo/.bionic/docs/plans/epic-99-test"
     printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nintegration-branch: main\n---\n\n# Test wave plan\n' \
       > "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"
-    mkdir -p "$repo/.bionic/docs/record/wave-01-test"
+    _plog="$(run_log "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md")" && mkdir -p "${_plog%/*}"
     printf 'run/v1|ev=%s|at=2026-09-07T19:0%sZ\n' 'step|n=1' 1:00 'step|n=2' 2:00 'step|n=3' 3:00 'step|n=4' 4:00 \
-      'approval|key=step3|by=dana|said=approved' 5:00 > "$repo/.bionic/docs/record/wave-01-test/run.log"
-    seal_fixture "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$repo/.bionic/docs/record/wave-01-test/run.log"
+      'approval|key=step3|by=dana|said=approved' 5:00 > "$_plog"
+    seal_fixture "$repo/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" "$_plog"
                         # A live wave's sessions are bound to it: an empty marker beside an open plan is the unbound state, whose
                         # `fallback` plan is announced and never acted on. Bound through the real `bind_plan`; S25 unbinds explicitly.
     local _pplan
@@ -391,7 +391,7 @@ s22_set_budget() {
   local plan="$1/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md" val="$2"
   awk -v v="$val" 'NR == 1 && $0 == "---" { print; print "parallel-budget: " v; next } { print }' \
     "$plan" > "$plan.tmp" && mv "$plan.tmp" "$plan" || return
-  seal_fixture "$plan" "$1/.bionic/docs/record/wave-01-test/run.log"
+  seal_fixture "$plan" "$(run_log "$plan")"
 }
 
 # s22_roster_row <repo> <sid> <name> [claims] [subagent_type] — one launch row in the shipped schema.

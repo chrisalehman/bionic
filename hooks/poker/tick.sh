@@ -587,9 +587,9 @@ tick_point_land() {
 }
 
 # tick_unlanded_tree <row> <writer> <Files cell> <tree> -> one NOT-LANDED line, on every tick, for a writer
-# whose tree holds its record and a clean commit past the working head, and that is not landing.
+# whose tree holds its record and a clean commit past the working head, not landing nor held (`units_held_fact` 1).
 tick_unlanded_tree() {
-  local id="$1" writer="$2" tree="$4" recs th wh n sw
+  local id="$1" writer="$2" tree="$4" recs th wh n sw until rc
   case "$tree" in /*) ;; *) tree="$REPO_REAL/${tree#./}" ;; esac
   [ -d "$tree" ] && [ ! -L "$tree" ] || return 0
   recs="$(printf '%s\n' "$3" | tr ',' '\n' | /usr/bin/grep 'record/' | paste -sd, -)"
@@ -601,6 +601,11 @@ tick_unlanded_tree() {
   case "$n" in ''|*[!0-9]*|0) return 0 ;; esac
   [ -z "$(git -C "$tree" status --porcelain --untracked-files=no 2>/dev/null)" ] || return 0
   landing_carrier_names "$POKER_RUN_PLAN" | /usr/bin/grep -qxF -- "$writer" && return 0
+  until="$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$id" '$1 == id { print $6 }')"
+  if [ -n "$until" ]; then
+    rc=0; units_held_fact "$POKER_RUN_PLAN" "$until" "$REPO_REAL" "$(docs_root "$REPO_REAL" 2>/dev/null)" || rc=$?
+    [ "$rc" -ne 1 ] || return 0
+  fi
   sw="$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/spawn-worktree.sh"
   tick_owe NOT-LANDED "$id" "its landing waits: read the refusal the tick prints and repair it" "NOT-LANDED $id — $(clean "$writer") met its record and committed ${th:0:12} in $(clean "$tree"), and has not landed: its last act, from that tree, is bash $sw ready --within <seconds under its Bash timeout>" "${th:0:12}"
 }
