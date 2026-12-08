@@ -435,16 +435,16 @@ _tick_width_at() {
   awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }' <<< "$f"
 }
 
-# One line per finding the plan defers or owes a check for (lib/proof.sh `proof_findings_owed`):
-#   poker: FINDING <record>#<n> <S> <reach> <fix|defer|note> "<title>"
-tick_finding_report() {  # -> says one FINDING line per finding the plan defers or owes a check for
-  local line
+# One line per standing finding the plan defers or owes a fix for (lib/proof.sh `proof_findings_standing`):
+#   poker: FINDING <record>#<n> <S> <reach> <fix|defer> "<title>"
+tick_finding_report() {  # -> says one FINDING line per standing finding rated defer or fix
+  local id s r p t
   [ -n "${SCHED_PLAN:-}" ] && [ -f "$SCHED_PLAN" ] || return 0
-  [ -n "$(tick_ask reader_q_findings)" ] && declare -F proof_findings_owed >/dev/null 2>&1 || return 0
-  while IFS= read -r line; do
-    [ -n "$line" ] && say "FINDING $(clean "$line")"
+  [ -n "$(tick_ask reader_q_findings)" ] && declare -F proof_findings_standing >/dev/null 2>&1 || return 0
+  while read -r id s r p t; do
+    case "$p" in fix|defer) say "FINDING $(clean "$id $s $r $p $t")" ;; esac
   done <<TICK_FINDINGS
-$(proof_findings_owed "$SCHED_PLAN" 2>/dev/null)
+$(proof_findings_standing "$SCHED_PLAN" 2>/dev/null)
 TICK_FINDINGS
 }
 
