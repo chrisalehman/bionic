@@ -30,12 +30,21 @@ ll_world() {  # -> a world root, a private copy of the run's one build; its plan
   printf '%s' "$r"
 }
 
-ll_launch() {
-  local r="$1" t="$2" l="$3"
+# Each named suite the row's tree holds gets one committed comment line, so the landing runs it.
+ll_launch() {  # <root> <row> <suites, split by commas or blanks, bare or by path> [<roster field>...]
+  local r="$1" t="$2" l="$3" s f n=0
   shift 3
-  printf '%s|row=%s|lands_on=%s\n' \
+  printf '%s|row=%s\n' \
     "$(roster_row_fixture status=intended session="$WORLD_SID" name="wx-$t" agent_id="b00$t" plan="$(ll_plan "$r")" "$@")" \
-    "$t" "$l" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"
+    "$t" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"
+  [ -d "$r/.worktrees/$t" ] || return 0
+  for s in $(printf '%s' "$l" | tr ',' ' '); do
+    case "$s" in */*) f="${s#./}" ;; *) f="tests/$s" ;; esac
+    f="${f%.test.sh}.test.sh"
+    [ -f "$r/.worktrees/$t/$f" ] || continue
+    printf '# touched by the landing fixture\n' >> "$r/.worktrees/$t/$f" && git -C "$r/.worktrees/$t" add -- "$f" && n=$((n + 1))
+  done
+  [ "$n" = 0 ] || git -C "$r/.worktrees/$t" commit -qm "$t: touches the suites it lands on"
 }
 
 ll_carrier_env() {

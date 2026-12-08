@@ -370,7 +370,7 @@ expect_eq    "(h3) a hand landing with a reason exits 0" "0" "$RCBH"
 expect_match "(h3) …on land's own LANDED line" "*spawn-worktree: LANDED branch=wt/bh-T1 onto=wave/fixture checkout=${BH} merge=* removed=${BHT} proofs=${BHLOG}*" "$OUTBH"
 BH_PUB="$(grep '^run/v1|ev=published|' "$BHLOG" 2>/dev/null | log_untag)"
 expect_regex "(h4) the log's published line carries the user, the time and the reason" \
-  "^run/v1\\|ev=published\\|row=T1\\|commit=$(git -C "$BH" rev-parse wave/fixture)\\|kind=hand\\|by=$GIT_AUTHOR_NAME\\|why=the person's why\\|branch=wt/bh-T1\\|head=[0-9a-f]{40}\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$BH_PUB"
+  "^run/v1\\|ev=published\\|row=T1\\|commit=$(git -C "$BH" rev-parse wave/fixture)\\|kind=hand\\|by=$GIT_AUTHOR_NAME\\|why=the person's why\\|branch=wt/bh-T1\\|head=[0-9a-f]{40}\\|suites=none\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" "$BH_PUB"
 BH_AT="${BH_PUB##*|at=}"
 expect_eq    "(h5) the plan is the landing's to leave: its bytes stand as they were, the who, when and why on the event" \
   "${BH_SUM%|*}|$GIT_AUTHOR_NAME|the person's why" "$(cksum < "$BHP")|$(printf '%s' "$BH_PUB" | tr '|' '\n' | sed -n 's/^by=//p')|$(printf '%s' "$BH_PUB" | tr '|' '\n' | sed -n 's/^why=//p')"
@@ -405,9 +405,9 @@ printf '%s|row=T3|lands_on=a.test.sh,b.test.sh\n' "$(roster_row_fixture status=i
   >> "$BH/.bionic/tmp/roster-${BHSID}.state"
 BHC3="$(git -C "$BHT3" rev-parse HEAD)"
 bh_land "$BHT3" --by-hand --reason "landed on the report" --suites a.test.sh,b.test.sh --green-at "$BHC3" --log /logs/T3-green.log >/dev/null
-expect_eq    "(hd4) …and its ready line names the suites the person named, where a landing that named none says none" \
+expect_eq    "(hd4) …and its candidate names the suites the person named, where a landing that named none names its change's, none" \
   "a.test.sh,b.test.sh|none" \
-  "$(bh_all | grep '|ev=ready|row=T3|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')|$(bh_all | grep '|ev=ready|row=T1|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')"
+  "$(bh_all | grep '|ev=candidate|row=T3|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')|$(bh_all | grep '|ev=candidate|row=T1|' | sed 's/.*|suites=\([^|]*\)|.*/\1/')"
 
 BHT4="$(new_tree "$BH" wt/bh-T4)"; mkdir -p "$BHT4/tests"; printf '# the wave-40 run said so\n' > "$BHT4/tests/cited.sh"; git -C "$BHT4" add tests && git -C "$BHT4" commit -qm "T4: a cited comment"; BH_REFS4="$(refs_of "$BH")"
 OUTHL="$(bh_land "$BHT4" --by-hand --reason "landed on the report")"; RCHL=$?
@@ -499,7 +499,7 @@ sc_ready "$SC_T4" "$SUCC2"
 expect_eq "(su4) ready from a rebound successor whose roster holds no row lands on the spawning session's launch row (exit 0)" \
   "0 LANDED T4" "$SC_RC $(sc_head "$SC_OUT")"
 [ "$SC_RC" = 0 ] || printf '      ready said: %s\n' "$SC_OUT"
-expect_contains "(su4b) …proved on that launch row's suite" "|ev=ready|row=T4|" \
+expect_contains "(su4b) …proved on its change's suite" "|ev=candidate|row=T4|" \
   "$(grep '|suites=b.test.sh|' "$SC/.bionic/docs/record/wave-x/run.log" 2>/dev/null)"
 
 section "§MISMATCH: a tree whose record names another plan than the binding is refused naming both; close-out's own last landing on a closed plan is admitted"
