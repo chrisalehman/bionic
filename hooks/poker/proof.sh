@@ -1899,20 +1899,20 @@ DSP_READINGS
       say "regression-run — this run's per-suite facts could not be written to the plan's landing record; the judge reads the run's proof line at ${FR_HEAD:0:12} alone."
     fi
     if [ -n "$FR_WHOLE" ]; then
-      FR_VERDICT="$(/usr/bin/grep '^Gating: ' "$FR_TMP" 2>/dev/null | tail -n 1)"
+      FR_VERDICT="$(proof_floor_owed "$FR_LOG" count)"
+      [ -z "$FR_VERDICT" ] || FR_VERDICT="Gating: ${FR_VERDICT%/*} passed, $((${FR_VERDICT#*/} - ${FR_VERDICT%/*})) failed"
       rm -f "$FR_TMP"
       say "regression-run — the whole run (tests/run.sh) at ${FR_HEAD:0:12} exited $FR_RC${FR_VERDICT:+ ($FR_VERDICT)}: head=$FR_HEAD dirty=$FR_DIRTY rc=$FR_RC evidence=$FR_REL"
       if [ "$FR_DIRTY" -ne 0 ]; then
         say "$FR_DIRTY_SAY"
       else
+        # Each red suite is traced to its landing from the newest whole run it was green in, before this run is recorded.
+        for FR_S in $([ "$FR_RC" -eq 0 ] || proof_floor_owed "$FR_LOG" | tr , ' '); do
+          FR_B="$(line_whole_red "$PV_PLAN" "$FR_S" "$FR_HEAD")"; [ -z "$FR_B" ] || say "regression-run — $FR_B"; done
         if [ -n "$FR_POINT" ]; then
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red run of the point $FR_POINT: proof-add point records it with its red suites owed, each a fix row's (task-add <id> --born regression:<name>)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add point $FR_REL"
         else
-          # Each red suite is traced to its landing before the run is recorded, while its landings are still past the
-          # last whole run.
-          for FR_S in $([ "$FR_RC" -eq 0 ] || proof_floor_owed "$FR_LOG" | tr , ' '); do
-            FR_B="$(line_whole_red "$PV_PLAN" "$FR_S" "$FR_HEAD")" && say "regression-run — $FR_B"; done
           [ "$FR_RC" -eq 0 ] || say "regression-run — a red whole run is the regression's candidate: proof-add regression records it with its red suites owed, each closed by a later landing that runs it green (a fix row)."
           say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add regression $FR_REL"
         fi
