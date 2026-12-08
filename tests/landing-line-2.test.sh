@@ -367,7 +367,7 @@ ch_row() {  # <world> [<roster field>] -> T1's launch line, naming the suites a 
 ch_world() {  # -> a world whose T1 launch line names b.test.sh, and whose T1 commit changes a and adds c
   local r t
   r="$(ll_world)" || return 1; t="$r/.worktrees/T1"
-  ch_row "$r" lands_on=b.test.sh
+  ch_row "$r" suites_allowed=b.test.sh
   printf '# a second look\n' >> "$t/tests/a.test.sh"
   ( cd "$t" && world_suite c green >/dev/null ) && git -C "$t" add tests && git -C "$t" commit -qm "T1: a changed, c added" \
     && printf '%s' "$r"

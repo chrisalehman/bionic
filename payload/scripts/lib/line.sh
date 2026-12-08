@@ -1304,11 +1304,11 @@ $(units_rows "$1" 2>/dev/null)
 EOF
   return 1
 }
-# A hand landing's `--suites`: `none`, or suites split by `,` or blanks, in brief.sh's `Lands-on:` grammar.
+# A hand landing's `--suites`: `none`, or suites split by `,` or blanks.
 _line_suites() {  # <list> -> `a.test.sh,d/b.test.sh` | none; 1 when a name is not a suite
   case "$1" in none|none[[:space:]]*) printf 'none\n'; return 0 ;; esac
   printf '%s\n' "$1" | tr ', \t' '\n\n\n' | awk "$BIONIC_SUITE_NAME_AWK"'
-    NF { t = suite_name($0); if (t == "" && lands_cmd_entry($0)) t = $0; if (t == "") { bad = 1; exit }
+    NF { t = suite_name($0); if (t == "") { bad = 1; exit }
          if (index("," o ",", "," t ",") == 0) o = o (o == "" ? "" : ",") t }
     END { if (bad || o == "") exit 1; print o }'
 }
@@ -1319,12 +1319,7 @@ line_cmd_key() {  # <command text> -> `<first 40 characters>#<cksum>`
   ck="$(printf '%s' "$c" | cksum)"
   printf '%s#%s' "${c:0:40}" "${ck%% *}"
 }
-# A command's gate key is its text's, so a landing and the writer's run share a history; a suite's is its name.
-_line_gate_key() {  # <lands_on entry> -> its gate key
-  local c
-  c="$(bionic_lands_cmd "${1:-}")" || { printf '%s' "${1##*/}"; return 0; }
-  line_cmd_key "$c"
-}
+_line_gate_key() { printf '%s' "${1##*/}"; }  # <suite> -> its gate key, its file name
 # THE ROW'S WRITER. The launch line is the roster's row by `row=`, else by the agent cell as `name=`; it holds the debt
 # (`lands_red=`). The suites come off the row the budget wall picks for the agent's latest id, else the launch line.
 # The writer is that row's name, else the launch line's, else the agent cell, so a run adopted after a clear is marked
@@ -1643,7 +1638,7 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # printed; 3 returned and refused; 2 refused.
 _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
   local plan="$1" root="$2" row="$3" cbase="$4" cand="$5" again="$6" c rc s
-  # 3a. Every suite's mutation anchors, even of a suite its Lands-on never runs.
+  # 3a. Every suite's mutation anchors, even of a suite the change leaves unrun.
   c="$(_line_anchors "$root" "$cand")"; rc=$?
   case $rc in
     0) ;;
@@ -1705,10 +1700,6 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
       IFS=$'\t' read -r c rr rl ra <<< "$c"
       [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$row" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
       continue
-    fi
-    if _line_removed "$root" "$7" "$cand" "$s"; then
-      _line_verdict_put "$plan" "$row" "$cand" "$s" absent - >/dev/null
-      printf 'GONE %s %s — the row deletes the suite, so it leaves the set; nothing runs for it\n' "$row" "$s"; continue
     fi
     c="$(_line_none_logs "$rec" "$row" "$cand" "$s")"
     if [ "$(printf '%s\n' "$c" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
@@ -2398,10 +2389,9 @@ _line_debt_write() {  # <rec> <row> <row commit> <candidate> <row branch> <at>
 }
 
 _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a new `line/<row>-<suite>-<12 hex>[-<n>].log` beside the record
-  local d="${1%/*}/line" b p c n=1
+  local d="${1%/*}/line" b p n=1
   mkdir -p "$d" 2>/dev/null
   b="${3##*/}"
-  ! c="$(bionic_lands_cmd "$3")" || b="cmd-$(printf '%s' "$c" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)"
   b="${d}/${2//\//-}-${b%.test.sh}-$(printf '%.12s' "$4")"
   p="${b}.log"
   while [ -e "$p" ]; do n=$((n + 1)); p="${b}-${n}.log"; done
@@ -2703,7 +2693,7 @@ _line_drain_stop() {  # kill|await <plan> <rec> <row> <candidate> <cbase>
   _LINE_DH="$_LINE_DN"; _LINE_DK="$_LINE_DN"
 }
 # A path at its path; a bare name at `tests/<name>`, else the one tracked file of that name, else `tests/<name>`.
-_line_suite_path() {  # <landing tree> <suite as lands_on= holds it> -> the suite's path in that tree
+_line_suite_path() {  # <landing tree> <suite as the hand landing or the change names it> -> the suite's path in that tree
   local tree="$1" name="$2" f hit="" n=0
   case "$name" in */*) printf '%s\n' "$name"; return 0 ;; esac
   if [ ! -e "$tree/tests/$name" ]; then
@@ -2716,10 +2706,6 @@ LINE_LS
     [ "$n" -ne 1 ] || { printf '%s\n' "$hit"; return 0; }
   fi
   printf 'tests/%s\n' "$name"
-}
-_line_removed() {  # <root> <base> <candidate> <suite> -> 0 when <base> holds the suite and the commit <candidate> does not
-  _line_holds "$1" "${2:-}" "${4:-}" && ! _line_holds "$1" "${3:-}" "${4:-}" \
-    && git -C "$1" cat-file -e "${3:-}^{commit}" 2>/dev/null
 }
 _line_holds() {  # <root> <commit> <suite> -> 0 when <commit> is a commit holding the suite
   local root="$1" c="${2:-}" name="${3:-}"
@@ -2746,9 +2732,7 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
     p=""
     if [ -e "$2/.git" ]; then
       s="$(_line_suite_path "$2" "$1")"
-      if c="$(bionic_lands_cmd "$1")"; then
-        bionic_command_start ${id:+--admit "$id"} "$2" "$c" > "$3" 2>&1 && p="$BIONIC_SUITE_PID"
-      elif [ "${s#tests/}" = "${s##*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
+      if [ "${s#tests/}" = "${s##*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
         BIONIC_SUITE_SCRUB="$DETACH_SCRUB" bionic_suite_start ${id:+--admit "$id"} "$2" tests/run.sh --only "${s#tests/}" > "$3" 2>&1 \
           && p="$BIONIC_SUITE_PID"
       else

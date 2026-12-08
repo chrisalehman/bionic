@@ -9,7 +9,7 @@
 # its own process group, so a caller that stops it walks its tree (line.sh `_line_kill_tree`) or signals its group.
 # bionic_suite_exec runs in the foreground and needs none of this. bash 3.2.
 
-# The one grammar of a suite named in `Lands-on:` or a roster's `lands_on=` / `suites_allowed=`, an awk function
+# The one grammar of a suite named to a hand landing's `--suites` or a roster's `suites_allowed=`, an awk function
 # pasted before each program that reads one: `suite_name(t)` is "" for no suite, else its canonical spelling. A name is
 # `[A-Za-z0-9_][A-Za-z0-9_-]*`, `.test.sh` optional; a path keeps plain directories, never `..` or absolute, and a
 # leading `./` is dropped. So `run.sh`, `a.b` and `../x.test.sh` are no suite.
@@ -22,33 +22,8 @@ function suite_name(t,   n, P, i) {
   sub(/\.test\.sh$/, "", t)
   return t ".test.sh"
 }
-# A Lands-on command is one entry for readers that split lands_on= on commas and blanks and cut to `${s##*/}`: its
-# text in backticks with `%`, blank, tab, `,`, `|`, `/`, `*`, `?` and `[` percent-encoded, `%` first, a bijection.
-# `lands_cmd(c)` writes it, `lands_cmd_entry(t)` is 1 for one, `bionic_lands_cmd` reads it back.
-function lands_cmd(c,   o, i, ch) {
-  o = ""
-  for (i = 1; i <= length(c); i++) {
-    ch = substr(c, i, 1)
-    if (ch == "%") ch = "%25"; else if (ch == " ") ch = "%20"; else if (ch == "\t") ch = "%09"
-    else if (ch == ",") ch = "%2C"; else if (ch == "|") ch = "%7C"; else if (ch == "/") ch = "%2F"
-    else if (ch == "*") ch = "%2A"; else if (ch == "?") ch = "%3F"; else if (ch == "[") ch = "%5B"
-    o = o ch
-  }
-  return "`" o "`"
-}
-function lands_cmd_entry(t) { return (t ~ /^`[^` \t,|\/*?[]+`$/) }
 '
 
-# bionic_lands_cmd <lands_on entry> -> the command it names, as its brief declared it; 1 when the entry is no command.
-bionic_lands_cmd() {
-  local v="${1:-}" sl=/   # `/` through a variable: bash 3.2 keeps the backslash of a `\/` replacement
-  case "$v" in '`'?*'`') ;; *) return 1 ;; esac
-  v="${v#\`}"; v="${v%\`}"
-  case "$v" in *'`'*|*[[:space:],\|/*?[]*) return 1 ;; esac
-  v="${v//\%20/ }"; v="${v//\%09/	}"; v="${v//\%2C/,}"; v="${v//\%7C/|}"; v="${v//\%2F/$sl}"
-  v="${v//\%2A/*}"; v="${v//\%3F/?}"; v="${v//\%5B/[}"
-  printf '%s' "${v//\%25/%}"
-}
 # Under load `set -m` can print `child setpgid … Operation not permitted`, so the spawn's stderr is /dev/null and the
 # job gets the caller's back on fd 9. Job control is left as the caller had it.
 bionic_job() {  # <command> [args...] -> BIONIC_JOB_PID
@@ -82,12 +57,6 @@ _bionic_suite_run() {  # <admission | empty> <tree> <suite> [args...]
   shift 3
   exec bash "$suite" "$@" < /dev/null
 }
-# A Lands-on command's own process: the same environment, then `bash -c <command>` as typed under Re-executes:.
-_bionic_command_run() {  # <admission | empty> <tree> <command>
-  _bionic_suite_env "$1" "$2"
-  exec bash -c "$3" < /dev/null
-}
-
 # The arguments, read once for each entry point: sets _BIONIC_SUITE_ADMIT and _BIONIC_SUITE_SHIFT; rc 2 with one
 # line on stderr when they cannot be read.
 _bionic_suite_args() {  # <caller's name> [--admit <id>] <tree> <suite> ...
@@ -108,14 +77,6 @@ bionic_suite_start() {  # [--admit <id>] <tree> <suite> [args...] -> BIONIC_SUIT
   _bionic_suite_args bionic_suite_start "$@" || return 2
   shift "$_BIONIC_SUITE_SHIFT"
   bionic_job _bionic_suite_run "$_BIONIC_SUITE_ADMIT" "$@"
-  BIONIC_SUITE_PID="$BIONIC_JOB_PID"
-}
-
-bionic_command_start() {  # [--admit <id>] <tree> <command> -> BIONIC_SUITE_PID
-  BIONIC_SUITE_PID=""
-  _bionic_suite_args bionic_command_start "$@" || return 2
-  shift "$_BIONIC_SUITE_SHIFT"
-  bionic_job _bionic_command_run "$_BIONIC_SUITE_ADMIT" "$1" "$2"
   BIONIC_SUITE_PID="$BIONIC_JOB_PID"
 }
 
