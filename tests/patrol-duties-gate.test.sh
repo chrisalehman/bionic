@@ -397,4 +397,20 @@ jq -nc '{type:"user",isSidechain:false,
   >> "$d/transcript.jsonl"
 fire "$d"; expect_block "SD8: a TaskStop the harness refused does not answer the stand-down" "W-ALPHA"
 
+section "TWO-HELD — two agents held since their orders leave a third's order standing"
+# The holds are written by the hold verb itself, after each order, so each held= is the shape the verb writes. A set
+# that hands the held names to awk as one many-line -v value loses every order, the third's with them, and says awk:.
+SD_POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"
+sd_hold() {  # <dir> <name>
+  ( cd "$1" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$SD_POKER" hold "$2" "kept up for its review" >/dev/null 2>&1 )
+}
+d=$(make_env); u_tick "$d"; both_duties "$d"
+sd_stood "$d" W-ONE; sd_stood "$d" W-TWO; sd_hold "$d" W-ONE; sd_hold "$d" W-TWO; sd_stood "$d" W-THREE
+expect_eq "TH0 precondition: the verb wrote both holds" "2" \
+  "$(/usr/bin/grep -c '|held=' "$d/.bionic/tmp/roster-$SID.state")"
+fire "$d"
+expect_block "TH1: the third agent's order is owed beside two held ones, and it alone is named" "W-THREE" "W-ONE"
+expect_block "TH1b: …and the other held agent is not named" "W-THREE" "W-TWO"
+expect_eq "TH2: the turn end says nothing on stderr from awk" "" "$(printf '%s\n' "$HOOK_ERR" | /usr/bin/grep '^awk:')"
+
 finish
