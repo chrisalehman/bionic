@@ -764,6 +764,11 @@ release-approval-2.test.sh | §INSTRUCTIONS | keep | hooks/poker/plan.sh rr_rule
 release-approval-2.test.sh | §RAISES | keep | hooks/poker/plan.sh rr_ruled: the `raise` lines not read, so a raise of the cap is absent from the card; payload/scripts/card.sh: the `raise` fact refused, or drawn without its row or the cap before and after (RA-1) | session-poker-5.test.sh §EXEMPT pins the raise line task-add writes, never the card
 release-approval-2.test.sh | §STANDING-USES | keep | hooks/poker/plan.sh rr_facts: the standing approvals or their uses not passed to `card.sh release`, so a log holding an approval and one use draws neither, or a log with none draws one (SU-1, SU-2) | reader.test.sh §USES U3 feeds card.sh the lines by hand, never through rr_facts
 
+## release-check.test.sh
+
+release-check.test.sh | §LOCALE | keep | tests/lib/release-check.sh: the `export LC_ALL=C` at its head deleted, so the entry's awk read, the stated sentence's read and the uncalled-tests count run in the caller's locale, and under en_US.UTF-8 a byte no UTF-8 reader decodes makes the check refuse what the C run passes (lc1) | none (searched 'LC_ALL' and 'en_US.UTF-8' in tests/: no suite runs the check under two locales)
+release-check.test.sh | §UNREAD | keep | tests/lib/release-check.sh lim_check: proof_finding_stated's exit 2 dropped, so an unread load reads as a deferral with no stated sentence and the check exits 1, not 2 (un1, un1b); hooks/poker/proof.sh release_deferrals: the unread id skipped in silence (un1d) | none (searched 'with no stated sentence', 'proof_finding_stated' and 'release_deferrals' in tests/)
+
 ## root.test.sh
 
 root.test.sh | §0 | duplicate | payload/scripts/lib/root.sh: a top-level line writes to stdout or stderr when sourced, or the file does not parse, or loses project_root | landing-gate.test.sh §Section 1, root.test.sh §1
