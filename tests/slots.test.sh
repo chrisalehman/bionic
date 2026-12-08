@@ -941,10 +941,6 @@ set -uo pipefail
 T="$1"
 . "$T/lib/resolve-roots.sh"
 . "$T/lib/assert.sh"
-. "$T/lib/bound-marker.sh"
-. "$T/lib/roster-row.sh"
-. "$T/lib/live-answer.sh"
-. "$T/lib/swept-marker.sh"
 . "$T/dispatch-preflight.prelude.sh"
 rn_row() {  # <repo> <name> <row> [held]
   roster_row_no_plan status=intended "session=$SID_A" "name=$2" agent_id= launched_at=2026-09-02T00:00:00Z \
