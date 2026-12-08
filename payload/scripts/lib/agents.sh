@@ -145,7 +145,6 @@ _LA_CACHE_OUT=""
 _LA_CACHE_ERR=""
 _LA_CACHE_RC=0
 _LA_CACHE_ANS_TS=""
-# The stops of the panel's parse, keyed alike.
 _LA_STOPS_KEY=""
 _LA_STOPS_OUT=""
 
@@ -178,7 +177,6 @@ live_agents() {  # <transcript.jsonl>
   return "$rc"
 }
 
-# The stops of one scan, on stdin -> `<target> <ts>` for each S line whose id has no X line, in order.
 _la_stops_of() {
   local target ts
   LC_ALL=C awk -F'\t' '
@@ -213,7 +211,6 @@ _la_read() {  # <transcript.jsonl> -> sets _LA_CACHE_OUT / _LA_CACHE_ERR / _LA_C
   scan="$(_la_scan "$transcript")" || scan=""
   _LA_STOPS_OUT="$(printf '%s\n' "$scan" | _la_stops_of)" || _LA_STOPS_OUT=""
 
-  # Newest answer and last prompt, compared on normalised timestamps (`nts`).
   index="$(printf '%s\n' "$scan" | LC_ALL=C awk -F'\t' '
     function nts(t,   i, base, frac) {
       if (t == "") return ""
@@ -297,7 +294,6 @@ live_agents_status() {  # <transcript.jsonl> <name>
 
   [ -n "$want" ] || return 1
 
-  # Count and status on two lines, not one joined field: a status may hold any separator.
   pair="$(printf '%s\n' "$set_out" | LC_ALL=C awk -F'|' -v want="$want" '
     NF >= 1 && $1 == want { n++; st = $3 }
     END { print n + 0; print st }
@@ -324,7 +320,6 @@ _LA_ROW_CLOSED_STATUS="idle"
 live_row_open() {  # <transcript.jsonl> <name>
   local rc
   rc=0
-  # Not `$(live_agents_status …)`: the fork would leave the cache cold.
   live_agents_status "$1" "${2:-}" >/dev/null || rc=$?
   case "$rc" in
     0)
