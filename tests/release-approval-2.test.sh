@@ -4,6 +4,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/release-approval.prelude.sh"
 
@@ -132,7 +133,7 @@ expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing th
 FC_WD_UNC=no; [ -z "$(fc_settle)" ] || FC_WD_UNC=yes
 poke "$RFC" current 8 --check; FC_WY_UNC="$(ck_ans)"
 expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
-/usr/bin/grep -v '|ev=approval|key=settlement|' "$FC_REC/run.log" > "$FC_REC/run.log.new"; mv "$FC_REC/run.log.new" "$FC_REC/run.log"; seal_fixture "$PFC" "$FC_REC/run.log"
+/usr/bin/grep -v '|ev=approval|key=settlement|' "$FC_LOG" > "$FC_LOG.new"; mv "$FC_LOG.new" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 poke "$RFC" current 8 --check; FC_WN_UNC="$(ck_ans)"
 expect_eq "WORD-1e …the settlement taken out, the release approval kept: refused (exit 0: would refuse) on the regression unproved, so the settlement is what admits" "1|unproved" "$(ck_ans)|$(fc_regline | cut -f2)"
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md
@@ -194,9 +195,9 @@ for FC_UAS in pending dropped; do
   expect_eq "UA-1 AC-4.4 integrate row $FC_UAS: the card asks the release and no merge-unproved, and the reply approving it replays (exit 0), writing the settlement at the head" \
     "yes|0|0|1" "$([ -n "$FC_UAN" ] && echo yes)|$(fc_keys | /usr/bin/grep -c merge-unproved)|$RC|$(fc_settle | /usr/bin/grep -c "|head=$FC_R|")"
 done
-FC_AT='|by=me|at=2026-10-12T14:00:00Z'; fc_ua; printf 'run/v1|ev=approval|key=%s|head=%s%s\n' release "$FC_R" "$FC_AT" settlement "$FC_R" "$FC_AT" >> "$FC_REC/run.log"; seal_fixture "$PFC" "$FC_REC/run.log"
+FC_AT='|by=me|at=2026-10-12T14:00:00Z'; fc_ua; printf 'run/v1|ev=approval|key=%s|head=%s%s\n' release "$FC_R" "$FC_AT" settlement "$FC_R" "$FC_AT" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
 FC_S0="$(cksum < "$PFC")"; poke "$RFC" approve release 'again'; FC_UA1="$RC|$(cksum < "$PFC")"
-fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_REC/run.log"; FC_S1="$(cksum < "$PFC")"; poke "$RFC" approve plan 'approved'
+fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_LOG"; FC_S1="$(cksum < "$PFC")"; poke "$RFC" approve plan 'approved'
 expect_eq "UA-1b an approval the log holds at the working head, settled there, and the plan's, is not given again (exit 1), the plan unchanged" "1|$FC_S0|1|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
 fc_typed "$FC_WD" "$FC_WR"
 rm -f "$FC_REC"/release-approval-*.md "$FC_SEED"
@@ -384,7 +385,7 @@ expect_eq "SENT-4 stated, the decision draws the sentence its carry takes, and i
   "$FC_SN|$(fc_has "$(fc_under Decisions | fc_flat)" "carried, it reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval card: fixed|stated=The sentence of adversarial-whole.md#1.")"
 poke "$RFC" reply "$FC_SNR"
 expect_eq "SENT-5 the one reply replays (exit 0): the approval written, the carry's move stating its sentence" "0|1|1" \
-  "$RC|$(fc_appr release | grep -c .)|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$FC_SC|to=defer|.*|words=$FC_SNR|.*|stated=The sentence of adversarial-whole.md#1.|" "$FC_REC/run.log")"
+  "$RC|$(fc_appr release | grep -c .)|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$FC_SC|to=defer|.*|words=$FC_SNR|.*|stated=The sentence of adversarial-whole.md#1.|" "$FC_LOG")"
 s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
@@ -618,6 +619,44 @@ expect_eq "SU-1 a standing approval and one use: the approval with its words, th
   "$(fc_has "$SU_OUT" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$SU_OUT" 'standing.1 covered deploy-web · 2026-10-13')"
 expect_eq "SU-2 a log with no standing approval: the card renders and names none" "0|0" "$SU_NONE"
 
+section "§STANDING-RED: a standing red is named by the tick, the sitrep and the card, each with its suite and head, until its suite next runs green"
+# fails-when: one of the three prints nothing of an open standing red, the card's `standing-red` fact is not emitted, or one of them still names it after a later green verdict of its suite.
+SD_WORDS="its failing lines fail at the accepted head too"
+SD_LINE="standing red a.test.sh at ${FC_C:0:8}: $SD_WORDS"
+SD_STAND="run/v1|ev=standing|head=$FC_C|suite=a.test.sh|lines=1|log=/fixture/standing-a.log|cause=code|against=-|at=2026-10-12T14:00:00Z"
+SD_PUB="run/v1|ev=published|row=T6|commit=$FC_F6|kind=queue|by=w-T6|why=landed|at=2026-10-12T14:10:00Z"
+sd_card() { fc_page --preview; fc_under Tests | fc_flat; }  # -> the card's Tests block
+sd_sitrep() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" sitrep "$PFC" 2>/dev/null ); }
+sd_tick() { rm -f "$RFC/.bionic/tmp/tick-digest-$SID.state" "$RFC/.bionic/tmp/line-told-$SID.state"; POKE_BOUND=180 poke_pressure "$RFC" 8192 1.0 tick; printf '%s\n' "$OUT"; }  # -> the tick's output
+sd_names() {  # <text> -> yes when the text holds the line
+  case "$(printf '%s\n' "$1" | fc_flat)" in *"$SD_LINE"*) echo yes ;; esac
+}
+fc_plan "$FC_GOOD
+$SD_STAND
+$SD_PUB" "" fc_t6_row
+SD_CARD="$(sd_card)"; SD_SR="$(sd_sitrep)"; SD_TICK="$(sd_tick)"
+expect_eq "sd0 precondition: the card renders its Tests block, the sitrep prints its suites line and the tick prints its sitrep line (the extractors read real output)" "yes|yes|yes" \
+  "$(fc_has "$SD_CARD" 'whole suite: ')|$(fc_has "$SD_SR" 'tests.suites-run: ')|$(fc_has "$SD_TICK" 'poker: sitrep ')"
+expect_eq "sd1 the tick, the sitrep and the card each print standing red a.test.sh at ${FC_C:0:8}" "yes|yes|yes" "$(sd_names "$SD_TICK")|$(sd_names "$SD_SR")|$(sd_names "$SD_CARD")"
+# sd1m: the mutant card, its `standing-red` fact not emitted
+SD_MUT="$TMPROOT/sd-mut"; rm -rf "$SD_MUT"; mkdir -p "$SD_MUT/payload"
+cp -R "$BIONIC_HOOKS_DIR" "$SD_MUT/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SD_MUT/payload/scripts"
+sed '/standing-red/d' "$BIONIC_HOOKS_DIR/poker/plan.sh" > "$SD_MUT/hooks/poker/plan.sh"
+expect_eq "sd1m-pre the plant changed the copy's plan.sh (it emits the fact today)" "1" \
+  "$(cmp -s "$BIONIC_HOOKS_DIR/poker/plan.sh" "$SD_MUT/hooks/poker/plan.sh" && echo 0 || echo 1)"
+SD_MCARD="$( ( cd "$RFC" && exec env CLAUDE_CODE_SESSION_ID="$SID" bash "$SD_MUT/hooks/session-poker.sh" release-approval --preview "$PFC" 2>/dev/null ) \
+  | awk 'f && $0 == "" { exit } f { print } $0 == "Tests" || index($0, "Tests — ") == 1 { f = 1 }' | fc_flat)"
+expect_eq "sd1m the card with its standing-red fact not emitted still renders its Tests block and names nothing of the standing red" "yes|" "$(fc_has "$SD_MCARD" 'whole suite: ')|$(sd_names "$SD_MCARD")"
+# sd2: a later green verdict of a.test.sh closes it
+SD_GREEN="run/v1|ev=verdict|row=T6|commit=$FC_F6|suite=a.test.sh|result=green|log=/fixture/T6-green.log|at=2026-10-12T14:20:00Z"
+fc_plan "$FC_GOOD
+$SD_STAND
+$SD_PUB
+$SD_GREEN" "" fc_t6_row
+SD_CARD2="$(sd_card)"; SD_SR2="$(sd_sitrep)"; SD_TICK2="$(sd_tick)"
+expect_eq "sd2-pre the same three surfaces still print (their extractors read real output)" "yes|yes|yes" \
+  "$(fc_has "$SD_CARD2" 'whole suite: ')|$(fc_has "$SD_SR2" 'tests.suites-run: ')|$(fc_has "$SD_TICK2" 'poker: sitrep ')"
+expect_eq "sd2 after a later green verdict of a.test.sh none of the three names it" "||" "$(sd_names "$SD_TICK2")|$(sd_names "$SD_SR2")|$(sd_names "$SD_CARD2")"
 
 section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the card, in the Known limits and in the PR facts"
 # Two passes of adversarial, registered by proof-add review: the first defers two defects, the second restates one of them in
@@ -641,7 +680,7 @@ SF_ST=""; for SF_ID in "$SF_A#1" "$SF_A#2" "$SF_B#1"; do
   SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
 done
 expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
-  "$SF_R1|$SF_R2|$(/usr/bin/grep -c '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_REC/run.log")|$SF_ST"
+  "$SF_R1|$SF_R2|$(/usr/bin/grep -c '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
 [ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
 sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each
   local p="${1:-$POKER}" card kl pr

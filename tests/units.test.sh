@@ -62,6 +62,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
@@ -367,7 +368,7 @@ ES15="$SANDBOX/esc/plans/e/esc.plan.md"; mkdir -p "${ES15%/*}" "$SANDBOX/esc/rec
 } > "$ES15"
 awk '{ gsub(/\\[|]/, "-"); print }' "$ES15" > "${ES15%/*}/esc-control.plan.md"
 printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=5' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 'published|row=T2' 4 \
-  | tee "$SANDBOX/esc/record/esc-control/run.log" > "$SANDBOX/esc/record/esc/run.log"
+  | tee "$(run_log "${ES15%/*}/esc-control.plan.md")" > "$(run_log "$ES15")"
 
 ROWS_ESC="$(call units_rows "$ES15")"
 
@@ -417,7 +418,7 @@ EL="$SANDBOX/esc/plans/e/esc-live.plan.md"; mkdir -p "$SANDBOX/esc/record/esc-li
   printf -- '\n## Verification Matrix\n'
 } > "$EL"
 awk -F'|' '/^\| T[0-9]+ / { r = $2; gsub(/ /, "", r); if (r != "T13" && r != "T14") printf "run/v1|ev=published|row=%s|commit=c|by=w|at=2026-10-20T00:00:00Z\n", r }' \
-  "$EL" > "$SANDBOX/esc/record/esc-live/run.log"
+  "$EL" > "$(run_log "$EL")"
 
 expect_eq "units_validate clears the escaped schedule too" "" \
   "$(call units_validate "$EL")"
@@ -428,9 +429,9 @@ expect_contains "T23's task cell keeps its pipe" "PreToolUse|Bash" \
   "$(printf '%s\n' "$ESC_T23" | cut -f4)"
 
 section "§ORDER — build, regression, review, release: units_validate refuses any other order naming the rows; units_order reads it"
-O5="$SANDBOX/docs/plans/e/o5.plan.md"; O5_LOG="$SANDBOX/docs/record/o5/run.log"; mkdir -p "${O5%/*}" "${O5_LOG%/*}"
+O5="$SANDBOX/docs/plans/e/o5.plan.md"; mkdir -p "${O5%/*}"
 o5() { printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$O5"; printf '| %s | %s | %s | t | %s | 30m | R | %s | — |\n' "$@" >> "$O5"; }   # <id step kind deps files>...
-o5log() { printf 'run/v1|ev=%s|at=2026-11-01T00:00:00Z\n' 'step|n=7' "$@" > "$O5_LOG"; }   # <event>... -> the run's log
+o5log() { O5_LOG="$(run_log "$O5")"; mkdir -p "${O5_LOG%/*}"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:00Z\n' 'step|n=7' "$@" > "$O5_LOG"; }   # <event>... -> the run's log
 ov() { call units_validate "$O5" > "$SANDBOX/.ov"; printf '%s|%s' "$(cat "$SANDBOX/.ov")" "$CALL_RC"; }
 O5_REG="T5 5 test — r/T5.md"; O5_REV="T6 6 review — r/T6.md"; O5_REL="T7 7 doc — CHANGELOG.md"
 OR_REGLINE='T5: the regression row comes after the review row T6; the order is build, regression, review, release: put T5 at step 5, ahead of T6'
@@ -456,13 +457,13 @@ ap_state() { printf '%s|%s|%s' "$(call units_validate "$AP_P")" "$(call_rc units
 AP_T9="$(printf 'T9\tpending\tunread')"
 PO_ORD='T7: the release row comes ahead of the review row T9; the order is build, regression, review, release: put T7 at step 7, after T9'
 
-AP_LOG="$AP_REPO/.bionic/docs/record/ap/run.log"
 ap15() {  # <published row>... -> AP_P at 15, and its log
   local r
   { printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
     printf '| %s | %s | %s | t | %s | 30 | REQ-1 | %s | — |\n' T1 4 build — 'lib/a.sh, .bionic/docs/record/w/T1.md' T5 5 test — .bionic/docs/record/w/T5.md \
       T6 6 review — .bionic/docs/record/w/T6.md T7 7 doc — CHANGELOG.md T8 4 build — 'lib/b.sh, .bionic/docs/record/w/T8.md' \
       T9 7 review T8 .bionic/docs/record/w/T9-adversarial.md; } > "$AP_P"
+  AP_LOG="$(run_log "$AP_P")"; mkdir -p "${AP_LOG%/*}"
   printf 'run/v1|ev=%s|at=2026-10-12T00:00:00Z\n' 'step|n=7' 'approval|key=step3|by=fixture|said=approved' > "$AP_LOG"
   for r in "$@"; do printf 'run/v1|ev=published|row=%s|commit=%s|kind=queue|by=-|why=-|at=2026-10-12T00:00:00Z\n' "$r" "$AP_H"; done >> "$AP_LOG"
 }
@@ -558,7 +559,7 @@ printf '.bionic/\n' > "$SEC/.gitignore"; printf 'one\n' > "$SEC/a.sh"
 printf 'regression-command: touch %s/ran\n' "$SEC_ROOT" > "$SEC/.bionic/config.yaml"
 sec_git add -A; sec_git commit -qm base; SEC_H="$(sec_git rev-parse HEAD)"
 printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nworking-branch: wave/01-second\nintegration-branch: main\n---\n# plan\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | b | — | 30 | R | a.sh | — |\n| T2 | 5 | test | the whole run | — | 30 | R | record/T2.md | — |\n| T3 | 7 | doc | rel | — | 30 | R | CHANGELOG.md | — |\n' > "$SEC_PLAN"
-printf 'run/v1|ev=step|n=5|at=2026-10-20T00:00:00Z\n' > "$SEC/.bionic/docs/$SEC_REL/run.log"
+printf 'run/v1|ev=step|n=5|at=2026-10-20T00:00:00Z\n' > "$(run_log "$SEC_PLAN")"
 bound_marker "$SEC" "$SEC_SID" "$SEC_PLAN" >/dev/null 2>&1 || :
 sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…] as the bound session, in the repository
   SEC_RC=0
@@ -608,6 +609,7 @@ section "§DEBT — the review-born count: exempt under fix-policy: or counted, 
 DB_SID="6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b"
 DB_ROOT="$SANDBOX/debt"; mkdir -p "$DB_ROOT/home" "$DB_ROOT/config/bionic" "$DB_ROOT/gate" "$DB_ROOT/no-plugins"
 DB_OWN="record/wave-01-debt"; DB_CARRIED="record/wave-00-prior"
+db_log() { run_log "$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md"; }  # <repo> -> its debt plan's log
 db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> the plan path at 15, bound to DB_SID
   local f="$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md" h e n=0
   mkdir -p "${f%/*}" "$1/.bionic/docs/specs/epic-99-fixture" "$1/.bionic/docs/$DB_OWN" "$1/.bionic/docs/$DB_CARRIED"
@@ -632,7 +634,7 @@ db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> th
       "proof|kind=review|head=$h|evidence=$DB_CARRIED/critic.md|question=adversarial|reader=w-adv|result=fail|scope=piece" \
       'dispatch|row=T1|name=implementor' 'published|row=T1' 'dispatch|row=T2|name=w-T2' 'tree|row=T2|path=.worktrees/01-T2'
     [ -z "$4" ] || printf '%s\n' "$4"
-  } | while IFS= read -r e; do n=$((n + 1)); printf 'run/v1|ev=%s|at=2026-10-20T00:00:%02dZ\n' "$e" "$n"; done > "$1/.bionic/docs/$DB_OWN/run.log"
+  } | while IFS= read -r e; do n=$((n + 1)); printf 'run/v1|ev=%s|at=2026-10-20T00:00:%02dZ\n' "$e" "$n"; done > "$(db_log "$1")"
   bound_marker "$1" "$DB_SID" "$f" >/dev/null 2>&1 || :
   printf '%s' "$f"
 }
@@ -773,7 +775,7 @@ section "§OWN — a row born on the orchestrator's own call is counted by the o
 # fails-when: an own-call row is not counted against fix-cap:, one past the cap or naming a file no other row names is
 # taken, one inside both is refused, or its born event does not say who made it.
 own_has() { case "$1" in *"$2"*) echo yes ;; esac; }
-own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$1/.bionic/docs/$DB_OWN/run.log" 2>/dev/null || true; }
+own_ev() { /usr/bin/grep -h "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
 OW_R="$(db_repo own-in)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
 expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own takes the row (exit 0) and says its count" \
@@ -804,7 +806,7 @@ expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row
 section "§CAUSE-LINE — a record or own birth with no cause line in its section is refused"
 # FIXTURE FIDELITY: §DEBT's plans and the real verb.
 # fails-when: task-add does not read the row's section, so a record or own birth with no `cause:` line is born.
-cl_born() { /usr/bin/grep -c "|ev=born|row=$2|" "$1/.bionic/docs/$DB_OWN/run.log" 2>/dev/null || true; }
+cl_born() { /usr/bin/grep -c "|ev=born|row=$2|" "$(db_log "$1")" 2>/dev/null || true; }
 cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the line, then `<rc>|<born events>` with it
   local r a
   r="$(db_repo "cause-${2%%/*}")"; db_plan "$r" 9 "" "" >/dev/null
@@ -841,7 +843,7 @@ AK_J="$SANDBOX/ask/plans/ask-judge.plan.md"; mkdir -p "${AK_J%/*}" "$SANDBOX/ask
   printf '| T2 | 6 | review | r | T1 | 30m | R | .bionic/docs/record/w/r.md | — |\n| T3 | 6 | test | the floor | — | 30m | R | .bionic/docs/record/w/f.md | — |\n'
 } > "$AK_J"
 printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=6' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 'published|row=T2' 4 \
-  "proof|kind=review|head=$(printf 'a%.0s' {1..40})|question=adversarial|result=pass|scope=piece" 5 > "$SANDBOX/ask/record/ask-judge/run.log"
+  "proof|kind=review|head=$(printf 'a%.0s' {1..40})|question=adversarial|result=pass|scope=piece" 5 > "$(run_log "$AK_J")"
 ak_ready() { ( export UNITS_READINGS_STATE="$1"; call units_ready "$AK_J" 6 ); }
 expect_eq "ASK-3 the floor row with the reviews covered at the head is ready; past the proof at an older head it is not" "T3|" \
   "$(ak_ready covered)|$(ak_ready 'review adversarial critic piece uncovered')"
@@ -850,9 +852,10 @@ expect_eq "ASK-4 a fix-policy: line below the header is not the plan's policy: t
   "$(bash -c '. "$1/units.sh" && . "$1/run.sh" && units_fix_policy "$2"' _ "${LIB%/*}" "$AK_P" 2>/dev/null)"
 
 section "§LIVE — a row's state and agent are the run's: a launch in the log, on the plan and its dry copy"
-LV_P="$SANDBOX/docs/plans/e/w.plan.md"; LV_LOG="$SANDBOX/docs/record/w/run.log"; mkdir -p "${LV_P%/*}" "${LV_LOG%/*}"
+LV_P="$SANDBOX/docs/plans/e/w.plan.md"; mkdir -p "${LV_P%/*}"
 { printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
   printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | — | 30m | R | b.sh | — |\n'; } > "$LV_P"
+LV_LOG="$(run_log "$LV_P")"; mkdir -p "${LV_LOG%/*}"
 lv() { call units_rows "${2:-$LV_P}" | awk -F'\t' -v r="$1" '$1 == r { print $10 "/" $5 }'; }
 lv_log() { bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append "${@:3}"' _ "${LIB%/*}" "$LV_LOG" "$@"; }
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z > "$LV_LOG"
@@ -883,9 +886,10 @@ expect_eq "BACK-1 a launch in the log returns to pending by one cancel, the plan
   "$(lv T2) $(grep -c '|ev=cancel|of=dispatch|row=T2|name=w-T2b|' "$LV_LOG") $([ "$(cksum < "$LV_P")" = "$BK_SUM" ] && echo same)"
 
 section "§TREE — a row's tree and base are the run's: the newest tree event in the log"
-TV_P="$SANDBOX/docs/plans/e/t.plan.md"; LV_LOG="$SANDBOX/docs/record/t/run.log"; mkdir -p "${LV_LOG%/*}"
+TV_P="$SANDBOX/docs/plans/e/t.plan.md"
 { printf -- '---\ncanonical_sdlc_version: 15\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
   printf '| T1 | 4 | build | one | — | 30m | R | a.sh | — |\n| T2 | 4 | build | two | — | 30m | R | b.sh | — |\n'; } > "$TV_P"
+LV_LOG="$(run_log "$TV_P")"; mkdir -p "${LV_LOG%/*}"
 tv() { call units_rows "$TV_P" | awk -F'\t' -v r="$1" '$1 == r { print $10 "/" $5 "/" $11 "/" $12 }'; }
 lv_log dispatch row=T1 name=a1 brief=b sum=s
 lv_log tree row=T1 path=.worktrees/t1 branch=wt/t1 base=1111aaaa by=a1
@@ -899,12 +903,13 @@ expect_eq "TREE-2 with its launch it reads active under its name in its newest t
   "active/w-T2/.worktrees/t2b/3333eeee same" "$(tv T2) $([ "$(cksum < "$TV_P")" = "$TV_SUM" ] && echo same)"
 
 section "§LEDGER — a landed row with no line of its own is the reader's to answer: admitted when it answers landed"
-LV_LOG="$SANDBOX/docs/record/w/run.log"; call units_dispatch_back "$LV_P" T1 a1; lv_log published row=T2 commit=abcdef1 by=w-T2b
+LV_LOG="$(run_log "$LV_P")"; call units_dispatch_back "$LV_P" T1 a1; lv_log published row=T2 commit=abcdef1 by=w-T2b
 expect_eq "LEDGER-1 T2 landed by its event, with no line in the plan, owes nothing: the reader answers landed" "landed|" "$(lv T2 | cut -d/ -f1)|$(call units_findings "$LV_P")"
 
 section "§DROP — a drop in the run's log is the row's one answer at 15: dropped for the reader and the fill, holding no slot, a wait on it met"
-DP="$SANDBOX/docs/plans/e/d.plan.md"; LV_LOG="$SANDBOX/docs/record/d/run.log"; mkdir -p "${LV_LOG%/*}"; dq() { bash -c '. "$1/reader.sh" && reader_main "$2" "${@:3}"' _ "${LIB%/*}" "$DP" "$@"; }
+DP="$SANDBOX/docs/plans/e/d.plan.md"; dq() { bash -c '. "$1/reader.sh" && reader_main "$2" "${@:3}"' _ "${LIB%/*}" "$DP" "$@"; }
 printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n%s\n%s\n%s\n' '| T1 | 4 | build | one | — | 30m | R | a.sh | — |' '| T2 | 4 | build | two | T1 | 30m | R | b.sh | — |' '| T3 | 4 | build | three | — | 30m | R | c.sh | — |' > "$DP"
+LV_LOG="$(run_log "$DP")"; mkdir -p "${LV_LOG%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'dispatch|row=T3|name=w-T3|brief=b|sum=s' 3Z 'drop|row=T1|why=no longer owed' 4Z 'drop|row=T3|why=no longer owed' 5Z > "$LV_LOG"
 expect_eq "DROP-1 T1 and T3, one of them launched, read dropped by the reader and the fill; T2's wait on T1 is met, the only row ready" \
   "state=dropped state=dropped dropped/ dropped/w-T3|T2|ready=T2" "$(dq status T1 | head -1) $(dq status T3 | head -1) $(lv T1 "$DP") $(lv T3 "$DP")|$(call units_ready "$DP" 4)|$(dq stop | grep '^ready=')"
@@ -926,8 +931,8 @@ expect_eq "NAMED-2 the fill and the reader hold T2 while D7 is absent and ready 
 expect_eq "NAMED-7 asked for one task, its names alone; a plan it cannot read is a failure it returns, where the whole list answers nothing" "D7 plan|1|0" "$(call units_approval_names "$DP" T2 | paste -sd' ' -)|$(call_rc units_approval_names "$DP.none" T2)|$(call_rc units_approval_names "$DP.none")"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=2' 1Z 'approval|key=step3|by=me' 2Z > "$LV_LOG"
 expect_eq "NAMED-4 every task waits on the plan's approval by its kind: with the run at step 2, the fill offers none at step 4, as the reader offers none" "|ready=" "$(call units_ready "$DP" 4)|$(dq stop | grep '^ready=')"
-RP="$SANDBOX/docs/plans/e/r.plan.md"; LV_LOG="$SANDBOX/docs/record/r/run.log"; mkdir -p "${LV_LOG%/*}"; rw() { call units_waiting "$RP" 8 | awk -F'\t' '$2 ~ /^approval:/ { print $1 " " $2 }'; }
-sed 's/| T2 | 4 | build | two | T1, approval:D7 |/| T2 | 8 | integrate | two | approval:release |/' "$DP" > "$RP"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=8' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$LV_LOG"; RW_A="$(rw)"; sed -i.bak 's/| approval:release |/| — |/' "$RP"
+RP="$SANDBOX/docs/plans/e/r.plan.md"; rw() { call units_waiting "$RP" 8 | awk -F'\t' '$2 ~ /^approval:/ { print $1 " " $2 }'; }
+sed 's/| T2 | 4 | build | two | T1, approval:D7 |/| T2 | 8 | integrate | two | approval:release |/' "$DP" > "$RP"; LV_LOG="$(run_log "$RP")"; mkdir -p "${LV_LOG%/*}"; printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=8' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$LV_LOG"; RW_A="$(rw)"; sed -i.bak 's/| approval:release |/| — |/' "$RP"
 expect_eq "NAMED-6 with no release row an integrate task waits on the release approval it names, never on the one its kind implies" "T2 approval:release|" "$RW_A|$(rw)"
 expect_eq "NAMED-3 the stop wall's edit that makes a row wait names the deps cell and a row's id at 15" "deps RID" "$(bash -c '. "$1/stop.sh" && stop_wait_cell "$2"' _ "${LIB%/*}" "$DP")"
 
@@ -963,10 +968,10 @@ expect_eq "ORD15-5 the card's question at 15, as release-approval's §POST asks 
   "T9	pending	unread|" "$O5_A|$(call units_post_readers "$O5")"
 
 section "§DEPS-15 — a row at 15 waits by its deps and its kind's default alone: no step hold, the release approval once, the questions tag judged at the write"
-W5="$SANDBOX/docs/plans/e/w5.plan.md"; mkdir -p "$SANDBOX/docs/record/w5"
+W5="$SANDBOX/docs/plans/e/w5.plan.md"; mkdir -p "${W5%/*}"
 W5_ROWS=(T2 4 build two T3 b.sh T3 4 build three — c.sh T12 4 build late — e.sh T5 5 test reg — r/T5.md T6 6 review 'rev · questions: evidence' — r/T6.md T9 7 doc rel — CHANGELOG.md T10 8 integrate merge approval:release r/T10.md)
-printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$W5"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "${W5_ROWS[@]}" >> "$W5"
-printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=6' 1Z 'approval|key=step3|by=me' 2Z > "$SANDBOX/docs/record/w5/run.log"
+printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$W5"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "${W5_ROWS[@]}" >> "$W5"; W5_LOG="$(run_log "$W5")"; mkdir -p "${W5_LOG%/*}"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=6' 1Z 'approval|key=step3|by=me' 2Z > "$W5_LOG"
 w9() { printf '%s %s' "$(call units_waiting "$1" 6 | awk -F'\t' '$1 == "T9" { print $2 }' | sort -u | paste -sd' ' -)" "$(call plan_read_waits "$1" T9 | awk -F'\t' '$2 == "wait" { print $3 }' | paste -sd' ' -)"; }
 expect_eq "DEPS-2 the release text at 15 waits on what it reads and on no step, for the fill and the reader" \
   "head approval:plan" "$(w9 "$W5")"
@@ -977,18 +982,18 @@ for v in 's/: evidence |/: evidense |/' 's/: evidence |/: |/' 's/: evidence |/: 
 expect_eq "DEPS-5 at 15 the validator holds the questions tag to the verb's rule: a word outside the set, an empty tag, a question twice, a tag on a row no review" \
   "|0 T6: task declares questions: evidense, $DQ_TAIL T6: task declares questions: (empty), $DQ_TAIL T6: task declares questions: evidence,evidence, $DQ_TAIL T3: task declares questions: structure; only a review row is dealt questions" "$DQ_OUT"
 
-CV="$SANDBOX/cover/plans/cv.plan.md"; mkdir -p "${CV%/*}" "$SANDBOX/cover/record/cv"
+CV="$SANDBOX/cover/plans/cv.plan.md"; mkdir -p "${CV%/*}"
 printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | b | — | 30m | R | src/a.sh | — |\n| T2 | 6 | review | r | T1 | 30m | R | r/T2.md | — |\n| T3 | 7 | doc | d | T2 | 30m | R | CHANGELOG.md | — |\n' > "$CV"
-printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=7' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 > "$SANDBOX/cover/record/cv/run.log"
+CV_LOG="$(run_log "$CV")"; mkdir -p "${CV_LOG%/*}"
+printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%sZ\n' 'step|n=7' 1 'approval|key=step3|by=me|said=approved' 2 'published|row=T1' 3 > "$CV_LOG"
 cv() { ( export UNITS_READINGS_STATE="$1"; call units_waiting "$CV" 7 | awk -F'\t' '$1 == "T3" && $2 == "T2"' | wc -l | tr -d ' ' ); }
-CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adversarial|result=pass|scope=piece|at=2026-10-20T00:00:05Z\n' "$(printf 'a%.0s' {1..40})" >> "$SANDBOX/cover/record/cv/run.log"
+CV_A="$(cv covered)"; printf 'run/v1|ev=proof|kind=review|head=%s|question=adversarial|result=pass|scope=piece|at=2026-10-20T00:00:05Z\n' "$(printf 'a%.0s' {1..40})" >> "$CV_LOG"
 expect_eq "COVER-1 a dep on a review row is met by cover: unregistered it waits though the judge reads covered; registered it waits while a question is uncovered and no longer once covered" \
   "1|1|0" "$CV_A|$(cv 'review adversarial critic piece uncovered')|$(cv covered)"
 
-PT="$SANDBOX/docs/plans/e/pt.plan.md"; PT_LOG="$SANDBOX/docs/record/pt/run.log"; mkdir -p "${PT%/*}" "${PT_LOG%/*}"
+PT="$SANDBOX/docs/plans/e/pt.plan.md"; mkdir -p "${PT%/*}"
 pt() { printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$PT"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "$@" >> "$PT"; }
 pw() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "kind" { k = $4 } $2 == "row" { r = r (r == "" ? "" : " ") $3 } END { printf "%s|%s", k, r }'; }
-printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 PT_TAIL=(T4 6 review rev — record/pt/T4.md T5 7 doc rel — CHANGELOG.md T6 8 integrate merge — record/pt/T6.md)
 
 section "§POINT-NONE — a plan with no point reads the order and the waits it read at 2.2.0, and the whole run's open-row refusal holds until its last build row lands"
@@ -996,6 +1001,8 @@ section "§POINT-NONE — a plan with no point reads the order and the waits it 
 # the order names another row, or the refusal of regression-run (rule 2, `units_floor_holds`) clears while a build row is
 # open. The plain page and the lookalike page differ only in their task cells; every reader must answer them alike.
 pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 5 test reg — record/pt/T3.md "${PT_TAIL[@]}"
+PT_LOG="$(run_log "$PT")"; mkdir -p "${PT_LOG%/*}"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
 PN_W="$(call plan_read_waits "$PT")"; PN_A="$(pw T3)|$(call units_order "$PT")|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)|$(call units_validate "$PT"; printf '%s' "$CALL_RC")"
 pt T1 4 build 'b1 · pointer' — a.sh T2 4 build 'b2 · point: none' — b.sh T3 5 test 'reg · points · born: regression' — record/pt/T3.md "${PT_TAIL[@]}"
 expect_true "PN-0 precondition: the reader reads the plain page (a T3 kind line and its rows)" test -n "$PN_W"
@@ -1044,30 +1051,31 @@ expect_eq "PR-4 a page whose only test row is an open point: its run is held by 
 section "§UNBORN — a row the approved plan lacks, with no born event, leaves the scheduler's input: not ready, holding no later row and no point's run"
 # fails-when: the scheduler reads the unborn T9 (UB-2 lists it); it is cut from the ready list alone, so T10 and the point
 # still wait on it (UB-2); a row is cut with no approved text (UB-1) or past its born event (UB-4); the other readers lose it (UB-3).
-UB_R="$SANDBOX/unb"; UB_P="$UB_R/docs/plans/e/ub.plan.md"; mkdir -p "${UB_P%/*}" "$UB_R/docs/record/ub"; git -C "$UB_R" init -q
-printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z 'born|row=T10|reason=own' 4Z > "$UB_R/docs/record/ub/run.log"
+UB_R="$SANDBOX/unb"; UB_P="$UB_R/docs/plans/e/ub.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
 ub_plan() { PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test "the whole run after $1 · point" "$2" record/ub/T3.md "${@:3}"; }
 ub_grown() { ub_plan 'T2 and T9' 'T2, T9' T9 4 build fix — z.sh T10 4 build later T9 c.sh; }
 ub_ask() { printf '%s|%s' "$(call units_ready "$UB_P" 4 | paste -sd' ' -)" "$(call units_floor_holds "$UB_P" T3 | cut -f1 | paste -sd' ' -)"; }
 ub_grown
+UB_L="$(run_log "$UB_P")"; mkdir -p "${UB_L%/*}"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z 'born|row=T10|reason=own' 4Z > "$UB_L"
 expect_eq "UB-1 with no approved text kept nothing is cut: T9 is ready, T10 waits on it, and the point T3's run is held by T2 and T9" "T2 T9|T2 T9" "$(ub_ask)"
 ub_plan T2 T2; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; ub_grown
 expect_eq "UB-2 AC-6.1, AC-6.2 past the approval the added T9, with no born event, is not ready; T10, which reads it, is; the point is held by T2 alone" \
   "T2 T10|T2" "$(ub_ask)"
 expect_eq "UB-3 the plan's other readers still see T9: its row, and units_growth's added" "T9|T9	added" \
   "$(call units_rows "$UB_P" | cut -f1 | /usr/bin/grep -x T9)|$(call units_growth "$UB_P" | cut -f1,2 | /usr/bin/grep '^T9')"
-printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_R/docs/record/ub/run.log"
+printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_L"
 expect_eq "UB-4 once T9's born event stands it is ready, and T10 and the point wait on it again" "T2 T9|T2 T9" "$(ub_ask)"
 UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person')"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_poke "$DB_POKER" "$UB_R" T6 a.sh own
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
   "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
-  "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$UB_R/.bionic/docs/$DB_OWN/run.log")|$(db_lib units_unborn "$UB_P")"
-UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}" "$UB_R/docs/record/ua"; git -C "$UB_R" init -q
-printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'approval|key=step2|by=me' 1Z 'step|n=3' 2Z > "$UB_R/docs/record/ua/run.log"
-printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n' > "$UB_P"; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"
+  "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$(db_log "$UB_R")")|$(db_lib units_unborn "$UB_P")"
+UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
+printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n' > "$UB_P"; UB_L="$(run_log "$UB_P")"; mkdir -p "${UB_L%/*}"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'approval|key=step2|by=me' 1Z 'step|n=3' 2Z > "$UB_L"; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"
 PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 T1 b.sh; UB_A="$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
-printf 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:03Z\n' >> "$UB_R/docs/record/ua/run.log"
+printf 'run/v1|ev=approval|key=step3|by=me|at=2026-11-01T00:00:03Z\n' >> "$UB_L"
 expect_eq "UB-6 at Step 3 the kept text is Step 2's, with no rows: no row is unborn until the plan's own approval stands, then both are" \
   "|T1 T2" "$UB_A|$(call units_unborn "$UB_P" | cut -f1 | paste -sd' ' -)"
 
@@ -1084,7 +1092,7 @@ prd_poke() {  # <id> <suite> -> DB_OUT, DB_RC: a step-4 build row an edit adds, 
   DB_RC=0; DB_OUT="$(cd "$PRD_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
     BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" task-add "$1" --born "regression:$2" 2>&1)" || DB_RC=$?
 }
-prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$PRD_R/.bionic/docs/$DB_OWN/run.log" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }
+prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$(db_log "$PRD_R")" || :; } | log_untag | sed -e 's/^run\/v1//' -e 's/|at=.*//'; }
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
 [ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"
@@ -1161,10 +1169,11 @@ section "§ONCE — inside a held command the schedule, the run's place and the 
 # fails-when: a scheduling question asked again in a held command, in the same memo or a later one, works its answer
 # out again, or works out the place or the waits again for another question; or an answer is served after the log was
 # appended to or the plan edited; or a held answer differs from the one worked out with nothing held.
-ON_P="$SANDBOX/docs/plans/e/once.plan.md"; ON_LOG="$SANDBOX/docs/record/once/run.log"; ON_C="$SANDBOX/once.count"
-mkdir -p "${ON_P%/*}" "${ON_LOG%/*}"
+ON_P="$SANDBOX/docs/plans/e/once.plan.md"; ON_C="$SANDBOX/once.count"
+mkdir -p "${ON_P%/*}"
 PT="$ON_P.grown" pt T1 4 build one — a.sh T2 4 build two T1 b.sh T3 4 build three — c.sh
 PT="$ON_P" pt T1 4 build one — a.sh T2 4 build two T1 b.sh
+ON_LOG="$(run_log "$ON_P")"; mkdir -p "${ON_LOG%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z > "$ON_LOG"
 # shellcheck disable=SC2016  # the child shell's script
 on_run() {  # <held|plain> -> each answer on a line of its own, `|`-joined; the counters in $ON_C, made empty first
