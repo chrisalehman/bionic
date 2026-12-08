@@ -431,9 +431,10 @@ section "§SAME-RED: a red stands only when it fails at least one line and every
 # fails-when: a red with no FAIL line on either side reads the same red as the head's and lands standing (sr1, sr1m); a
 # red whose failing lines are a part of the head's is called the row's (sr2); lines are not counted one for one (sr3).
 sr_world() {  # <head's a> <T1's a> -> a world whose head runs the first body as a, T1 on that head running the second
-  local r; r="$(ll_rworld)" || return 1
+  local r; r="$(ll_world)" || return 1
   printf '#!/bin/bash\n%s\n' "$1" > "$r/tests/a.test.sh" && git -C "$r" commit -qam "a as planted at the head" \
-    && git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$2" && printf '%s' "$r"
+    && git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && ll_commit_suite "$r" T1 a "$2" && ll_launch "$r" T1 a.test.sh \
+    && printf '%s' "$r"
 }
 sr_seen() {  # <root> -> `<rc> <T1's verdicts> <standing lines> <published lines> <head>`
   printf '%s %s %s %s %s' "$LL_RC" "$(ll_results "$1" T1 "$(ll_last_cand "$1" T1)")" "$(ll_ev "$1" standing | grep -c .)" \
