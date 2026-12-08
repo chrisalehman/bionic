@@ -901,7 +901,7 @@ co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned d
   local id s r p t owed said st
   owed="$(proof_findings_owed "$PLAN" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
-    # `<record>#<n><TAB>y<stated>` for each finding's first deferral, in event order: from the kept finding lines
+    # `<record>#<n><TAB>y<stated>` for each finding's first deferral: from the kept finding lines
     _proof_findings_load "$PLAN" 2>/dev/null || return 2
     said="$(printf '%s\n' "$_PROOF_FINDINGS" | awk -F'|' "$_READER_AWK"'
       ev() == "finding" { r = line_kv("ref"); if (!(r in st)) o[++n] = r; if (line_kv("stated") != "" || !(r in st)) st[r] = line_kv("stated") } END { for (i = 1; i <= n; i++) printf "%s\ty%s\n", o[i], st[o[i]] }')"
