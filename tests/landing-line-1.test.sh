@@ -51,15 +51,9 @@ RR4="$(ll_world)"
 printf '%s\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR4")" \
   suites_allowed=a.test.sh suites_source=declared)" >> "$RR4/.bionic/tmp/roster-$WORLD_SID.state"
 ll_verb "$RR4" T1
-expect_eq "(r6b) a 1.12.0 launch row (suites_allowed=, no row=, no lands_on=) lands by ready (exit 0)" "0" "$LL_RC"
+expect_eq "(r6b) a 1.12.0 launch row (suites_allowed=, no row=) lands by ready (exit 0)" "0" "$LL_RC"
 expect_eq "(r6b) …on the quick checks alone: the suites it allowed are not run" "none|0" \
   "$(ll_field "$(ll_ev "$RR4" published)" suites)|$(ll_ev "$RR4" verdict | grep -c . || :)"
-RR5="$(ll_world)"
-printf '%s|row=T1|lands_on=a.test.sh\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name=wx-T1 agent_id=b00T1 plan="$(ll_plan "$RR5")" \
-  suites_allowed=b.test.sh suites_source=declared)" >> "$RR5/.bionic/tmp/roster-$WORLD_SID.state"
-ll_verb "$RR5" T1
-expect_eq "(r6c) a row naming lands_on=a.test.sh and suites_allowed=b.test.sh, its change naming neither: it lands, neither run" "0|none|0" \
-  "$LL_RC|$(ll_field "$(ll_ev "$RR5" published)" suites)|$(ll_ev "$RR5" verdict | grep -c . || :)"
 
 ll_roster() { printf '%s/.bionic/tmp/roster-%s.state' "$1" "$WORLD_SID"; }
 ll_wrow() {
@@ -196,19 +190,16 @@ expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too
   "$(bl_ask 5 a.test.sh | paste -sd'|' -)"
 expect_eq "(bl4) …and at load 0, the same line" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" "$(bl_ask 0 a.test.sh | paste -sd'|' -)"
 
-section "§KEY: the bar keys the whole command, the booked history and the landing's bar by one key"
-# A half of a command shares the whole's first 60 characters; the key is 40 readable characters and the checksum of the
-# whole text, so the half has a history of its own, empty at first, and no bar.
-KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; KW="$KH && : done"
-KHE='`'"${KH// /%20}"'`'; KWE='`'"${KW// /%20}"'`'
-KEYW="$(ky_key "$KWE")"; KEYH="$(ky_key "$KHE")"
-expect_regex "(ky1) the whole's key: its first 40 characters, #, the checksum of the whole" '^: flag-a{33}#[0-9]+$' "$KEYW"
-expect_ne "(ky2) the half's key is not the whole's, though both open with the same 60 characters" "$KEYW" "$KEYH"
-bl_cost "$KEYW" 1000:1 1000:1 1000:1
-expect_eq "(ky3) the whole, with history over the bar, is read under its own key" "bar=1000" "$(bl_ask 0 "$KWE" | paste -sd'|' -)"
-expect_eq "(ky4) …and the half, with no history, has no bar" "bar=0" "$(bl_ask 0 "$KHE" | paste -sd'|' -)"
+section "§KEY: a suite's gate key is its file name, so the writer's run and the landing share a history; booked.sh keys a command by its text"
+KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+KHE='`'"${KH// /%20}"'`'
+expect_eq "(k-name) a suite's gate key is its file name, a path or a bare name; a backticked entry is no suite, so the hand landing refuses it" \
+  "a.test.sh|a.test.sh|FAIL" \
+  "$(ky_key a.test.sh)|$(ky_key tests/a.test.sh)|$(_line_suites "$KHE" || echo FAIL)"
+expect_eq "(k-name) …and its gate key is no command's: no checksum in it" "0" "$(ky_key "$KHE" | /usr/bin/grep -c '#' || :)"
 ( cd "$RL" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
-expect_true "(ky5) a run of the half by booked.sh asks the gate under the half's key" /usr/bin/grep -qsxF "key=$KEYH" "$BIONIC_GATE_DIR"/requests/*
+expect_true "(ky5) a run of a command by booked.sh asks the gate under its text's key, 40 readable characters and the checksum" \
+  /usr/bin/grep -qsxF "key=$(line_cmd_key "$KH")" "$BIONIC_GATE_DIR"/requests/*
 
 section "§GUARD (ready half): a row that commits .bionic is refused before any landing tree (AC-14.1)"
 RU="$(ll_rworld)"; HU="$(ll_head "$RU")"
