@@ -62,7 +62,7 @@ dispatch_keys() {
 }
 
 dispatch_say() {  # <key> [facts...]
-  local key="${1-}" a b c q p w
+  local key="${1-}" a b c q p w r s
   shift
   DISPATCH_FACT=""; DISPATCH_FIX=""; DISPATCH_DETAIL=""
   case "$key" in
@@ -245,13 +245,13 @@ working in another, and the tree's lease carries no row accounting for the orche
 
 Fix: dispatch from ${3-}. A dispatched agent working in its own tree may dispatch
 from there — this refusal is the main thread's alone." ;;
-    budget)  # <cap> <open> <with this dispatch> <open writer names, one per line> <ack script word>
+    budget)  # <cap> <open> <with this dispatch> <name TAB row TAB state per open writer> <ack script word>
              # <parallel-budget line> <plan> <person|scale> <scale> <hook dir>
       a=""
-      while IFS= read -r b; do
+      while IFS=$'\t' read -r b r s; do
         [ -n "$b" ] || continue
         a="${a:+$a
-}    open: ${b} — once it has landed, close it: bash ${5-} ack $(refuse_quote "$b")"
+}    open: ${b} (row ${r:--}, ${s}) — once it has landed, close it: bash ${5-} ack $(refuse_quote "$b")"
       done <<DISPATCH_WRITERS
 ${4-}
 DISPATCH_WRITERS

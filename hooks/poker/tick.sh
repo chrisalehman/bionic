@@ -448,26 +448,8 @@ $(proof_findings_standing "$SCHED_PLAN" 2>/dev/null)
 TICK_FINDINGS
 }
 
-# tick_order_stands <name> -> rc 0 while a patrol order newer than the name's launch names it.
-tick_order_stands() {
-  local ep la
-  ep="$(tick_patrol_orders | awk -v n="$1" '$1 == n { print $2 }')"
-  la="$(iso_epoch "$(line_field "$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=$1|" | tail -1)" launched_at)")"
-  [ -n "$ep" ] && [ "$ep" -ge "${la:-0}" ] 2>/dev/null
-}
-# tick_patrol_orders -> `<target> <epoch>` per name this session's patrol ordered stopped, its latest order.
-tick_patrol_orders() {
-  local f="$REPO_REAL/.bionic/tmp/stop-orders-${SESSION_ID}.state"
-  [ -f "$f" ] && [ ! -L "$f" ] || return 0
-  awk -v sid="$SESSION_ID" 'index($0, "stop-order/v1|") == 1 {
-    n = split($0, p, "|"); by = ""; s = ""; t = ""; e = ""
-    for (i = 2; i <= n; i++) { j = index(p[i], "="); k = substr(p[i], 1, j - 1); v = substr(p[i], j + 1)
-      if (k == "by") by = v; else if (k == "session") s = v; else if (k == "target") t = v; else if (k == "epoch") e = v }
-    if (by != "patrol" || (s != "" && s != sid) || t !~ /^[A-Za-z0-9_.-]+$/ || t ~ /^[0-9]+$/ || e !~ /^[0-9]+$/) next
-    if (!(t in m) || e + 0 > m[t] + 0) m[t] = e
-  }
-  END { for (t in m) print t " " m[t] }' "$f" 2>/dev/null
-}
+# tick_order_stands <name> -> rc 0 while the slot owner's reading (TICK_HOLDERS) has the name ordered.
+tick_order_stands() { case $'\n'"${TICK_HOLDERS:-}" in *$'\n'"$1"$'\t'ordered$'\t'*) return 0 ;; esac; return 1; }
 # tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED).
 tick_owe() { say "$4"; watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"; }
 tick_standing_lines() {
@@ -1053,7 +1035,6 @@ tick_watch_facts() {  # <file>
         TICK_DUTY=owed
         say "RECONCILE — a ## Tasks status or the ready set changed since the last tick: TaskList, and bring the task list in line with the plan"
       fi
-      tick_write_orders
       return 0
     }
 
@@ -1098,13 +1079,14 @@ tick_watch_facts() {  # <file>
       say "FILL — ${SCHED_FILL} named for dispatch; the decision line carries them${SCHED_BEHIND:+ · behind the gap: ${SCHED_BEHIND} — a FILL row made to wait frees its slot for them; dispatch them, or make each wait, in the same turn}."
     }
 
-    # The stop orders, written once the decision is known; an unchanged tick showed no STANDDOWN and writes none.
+    # The stop orders, written before the slot count so the owner reads them; a name it reads ordered gets none.
     SD_ORDER_NAMES=""
     tick_write_orders() {
       local n out
+      [ -n "$SD_ORDER_NAMES" ] || return 0
+      TICK_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS")"
       for n in $SD_ORDER_NAMES; do
-        # A pass orders a name no standing order names yet.
-        [ -n "$TICK_MARKS" ] || ! tick_order_stands "$n" || continue
+        tick_order_stands "$n" && continue
         if [ -f "$ORDERS" ]; then
           out=$( cd "$REPO_REAL" 2>/dev/null || exit 9
                  CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
@@ -1129,6 +1111,7 @@ tick_watch_facts() {  # <file>
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
+    TICK_ACKS="$REPO_REAL/.bionic/tmp/sweeper-${SESSION_ID}.state"; TICK_ORDERS="$REPO_REAL/.bionic/tmp/stop-orders-${SESSION_ID}.state"
     # A delivery is owed to the session engaged anew as to the one no run engages: engaging does none of its acts.
     tick_delivered "$REPO_REAL"
 
@@ -1211,7 +1194,7 @@ EOF
     # Read once; a quoted `case` pattern keeps `*` or `?` in a name literal.
     SWEPT_ALL="$(grep -F "$SWEPT_SCHEMA|" "$ROSTER_FILE" 2>/dev/null)"
     OPEN_NAMES=""
-    # Every row not acked: the fill's occupancy, the stop wall's predicate. `OPEN` drops MET rows, trimmed by liveness.
+    # Every row not acked, the stop wall's predicate. `OPEN` drops MET rows, trimmed by liveness.
     TICK_UNACKED_NAMES=""
     # Unacked UNMET, STILL-LIVE or AMBIGUOUS rows a fresh panel may show gone; the report never acks.
     GONE_CANDIDATE_NAMES=""
@@ -1565,7 +1548,6 @@ EOF
     # ---------- the stand-down: the tick names it, and writes the order ------
     # MET and on a fresh panel, or queued on the line with its turn ended: ordered (`stop-orders.sh order <name>
     # --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
-    TICK_ACKED_NOW="|"
     # A hold answers a stand-down while its recorded fingerprint still matches.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
       local held rest
@@ -1575,7 +1557,7 @@ EOF
       rest="${held#* }"
       say "held $(line_field "$1" name) since ${held%% *} — ${rest% fp=*}"
     }
-    SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"; SD_FREED="|"
+    SD_QUEUED="|"; SD_PANELLED=""; SD_CLOSED="|"
     SD_LINE=$'\n'"$(landing_carrier_names "${POKER_RUN_PLAN:-}")"$'\n'
     for SD_NAME in $STANDDOWN_NAMES; do
       case "$SD_LINE" in
@@ -1634,13 +1616,10 @@ EOF
               SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
                 | grep -F "|name=${SD_NAME}|" | tail -1)"
               [ -n "$(line_field "$SD_ROW" deliverable)" ] && SD_REASON=landed
-              if SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
-                           CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
-                           bash "$SWEEPER" ack "$SD_NAME" --by patrol --reason "$SD_REASON" 2>&1 ); then
-                TICK_ACKED_NOW="${TICK_ACKED_NOW}${SD_NAME}|"
-              else
-                tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — contract MET, the agent is gone, and the row could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
-              fi
+              SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
+                        CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
+                        bash "$SWEEPER" ack "$SD_NAME" --by patrol --reason "$SD_REASON" 2>&1 ) \
+                || tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — contract MET, the agent is gone, and the row could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
               ;;
           esac
         done
@@ -1651,13 +1630,10 @@ EOF
           case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
           ! tick_panel_unseen "$SD_NAME" || continue
           SD_CLOSED="${SD_CLOSED}${SD_NAME}|"
-          if SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
-                       CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
-                       bash "$SWEEPER" ack "$SD_NAME" --by patrol --reason moot-and-gone 2>&1 ); then
-            TICK_ACKED_NOW="${TICK_ACKED_NOW}${SD_NAME}|"
-          else
-            tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — a duplicate start whose agent is gone could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
-          fi
+          SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
+                    CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
+                    bash "$SWEEPER" ack "$SD_NAME" --by patrol --reason moot-and-gone 2>&1 ) \
+            || tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — a duplicate start whose agent is gone could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
         done
 
         # The GONE report, never an ack or an order: a row absent from this fresh panel. `stopped`'s refusals are
@@ -1714,21 +1690,13 @@ EOF
         tick_hold_stands "$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null | grep -F "|name=${SD_NAME}|" | tail -1)" && continue
         tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET, ready on the line, and its turn has ended; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
         SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
-        SD_FREED="${SD_FREED}${SD_NAME}|"
       done
     fi
+    tick_write_orders
 
-    # The fill's occupancy: unacked names less this tick's acks and queued orders, writers by `budget_open_writers`.
-    TICK_OCC_NAMES=""
-    while IFS= read -r OCC_NAME; do
-      [ -n "$OCC_NAME" ] || continue
-      case "$TICK_ACKED_NOW$SD_FREED" in *"|${OCC_NAME}|"*) continue ;; esac
-      TICK_OCC_NAMES="${TICK_OCC_NAMES}${OCC_NAME}
-"
-    done <<EOF
-$TICK_UNACKED_NAMES
-EOF
-    TICK_OCCUPIED="$(printf '%s' "$TICK_OCC_NAMES" | budget_open_writers "$ROSTER_FILE")"
+    # The fill's occupancy: the writers that hold a slot, as the owner counts them after this tick's acks and orders.
+    TICK_OCC_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS")"
+    TICK_OCCUPIED="$(printf '%s' "$TICK_OCC_NAMES" | /usr/bin/grep -c .)"
     case "$TICK_OCCUPIED" in ''|*[!0-9]*) TICK_OCCUPIED=0 ;; esac
 
     # tick_due_report -> one `DUE <row> at <h8>` line per planned whole run (`units_whole_runs`) ready with no proof

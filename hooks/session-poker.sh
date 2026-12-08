@@ -1589,7 +1589,7 @@ plan_verb_open() {
       if plan_unreadable "${run#bound-unreadable }" >/dev/null; then
         die "REFUSED — the run's facts could not be read: its plan ${run#bound-unreadable } is there and cannot be opened, so $verb writes nothing. Restore read access to it, then run $verb again."
       else
-        die "REFUSED — the run's facts could not be read: the facts of ${run#bound-unreadable } did not fold, so $verb writes nothing. Run $verb again."
+        die "$(bionic_need line.sh line_untold && line_untold "${run#bound-unreadable }: $verb writes nothing")"
       fi
       exit 2 ;;
   esac
