@@ -560,7 +560,7 @@ en_end
 expect_eq "END-1 the agent's stop: the resting watcher wakes within 10 s, once" "$WP_WAKE|1|yes" \
   "$WH_RC|$(wp_lines "$WH_ERR")|$([ "$EN_S" -le 10 ] && echo yes)"
 expect_regex "END-1.a …naming the agent and its act" \
-  '^bionic watch: UNMET w1 - stopped without its deliverable: SendMessage it the gap, or stop it$' "$WH_ERR"
+  '^bionic watch: UNMET w1 - stopped without its deliverable: send it the UNMET line, or stop it$' "$WH_ERR"
 EN_KEY="$(wh_field "$RE" owed)"
 wh_start "$RE" Stop; wh_up "$RE" 1 60
 expect_eq "END-2 the session's turn end: the next pass over the same end is silent, the end still owed under its key" \
