@@ -763,9 +763,7 @@ command: %s
     done <<PF_EVIDS_LIST
 $PF_EVIDS
 PF_EVIDS_LIST
-    # A reading's own flush-left lines carry its question, result and scope; `structure` answers every check id of the
-    # shipped checks file (`proof_reading`). One pass a record, each value whole, a structure result its checks bear
-    # out; the range's start comes back for the whole-read check.
+    # `proof_reading` holds the record to one pass, its checks and the calls since approval; its start comes back.
     PF_RESULT=""; PF_SCOPE=""; PF_FROM=""; PF_ROLE=""; PF_SEV=""
     if [ -n "$PF_QUESTION" ]; then
       # A reader pushed the severity scale (the `pushed=` of the last row naming it, dealt this question, past
@@ -783,10 +781,18 @@ PF_EVIDS_LIST
         [ -z "$_pf_p" ] || PF_PUSHED="${_pf_p#=}"
       done
       proof_pushed_severity "$PF_PUSHED" && PF_SEV=1
-      if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV")"; then
+      PF_CALLS=""
+      if [ "$PF_QUESTION" = structure ] && ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
+        die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
+        exit 2
+      fi
+      [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
+      if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
+        && printf '\n=%s' "$PROOF_CALLS")"; then
         die "REFUSED — $(clean "$PF_RS"). The plan is unchanged."
         exit 1
       fi
+      PF_CALLS="${PF_RS#*$'\n='}"; PF_RS="${PF_RS%%$'\n='*}"
       PF_RESULT="${PF_RS%% *}"; PF_FROM="${PF_RS#* }"; PF_SCOPE="${PF_FROM%% *}"; PF_FROM="${PF_FROM#* }"
       # The reader is a dispatched row, from the rosters, else the log's dispatches: a reader role dealt the
       # question, naming the record, or one it is a later pass of (`units_pass_of`), as deliverable= or among files=.
@@ -1002,6 +1008,7 @@ PF_PAIRS_LIST
     # A reading registers at the head it names whatever build rows are open: what lands after it is the cover rule's.
     PF_EV=("kind=$PF_KIND" "head=$PF_HEAD" "evidence=$PF_REL")
     [ -z "$PF_QUESTION" ] || PF_EV+=("question=$PF_QUESTION" "reader=$PF_READER" "result=$PF_RESULT" "scope=$PF_SCOPE")
+    [ -z "${PF_CALLS:-}" ] || PF_EV+=("calls=$PF_CALLS")
     # A red whole run's reds ride on its proof as owed=; evidence= is its logs, comma-joined; run= names the run it read.
     if [ "$PF_KIND" = regression ] || [ "$PF_KIND" = point ]; then
       [ -z "$PF_OWED" ] || PF_EV+=("owed=$PF_OWED")

@@ -548,7 +548,7 @@ ADOPT_READERS
         fi
         CAD_S="$(parse_seconds "$RCAD")" || CAD_S=""
 
-        # The newest transcript copy in any session, as `row_quiet` reads it.
+        # The newest transcript copy in any session.
         TX=""
         TX_PRESENT=no
         TX_AGE=""
