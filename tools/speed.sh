@@ -7,10 +7,10 @@
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
 # The dispatch wall runs on the dispatch copy, set up as the ready one and snapped before its launch.
-# A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all). `time` prints
-# that shell and `loaded=`, every byte the run took in, the kept state and the facts file with the log's reads; `count`
-# prints `loaded=` beside `log_read=`, the log's reads alone. A count is traced, and a trace needs a bash from 4.1 on, so a
-# hook's starts are counted under the tool's bash, whatever shell `time` names.
+# A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all), timed and
+# counted under it. `time` counts nothing and prints that shell; `count` prints it too, with `loaded=`, every byte the run took
+# in, the kept state and the facts file with the log's reads, beside `log_read=`, the log's reads alone. A bash from 4.1 on is
+# traced by xtrace; an older one by a BASH_ENV file whose DEBUG trap writes only the commands that are program starts.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
 # `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
 # <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy
@@ -187,20 +187,18 @@ sp_voidness() {
 }
 
 sp_timeit() {
-  local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q ld
+  local d="$1" lb="$2" in="$3" n=0 half t0 t1 rc l1b l1a ldb lda sb sa cb pb q
   shift 3
   half=$(( $(sysctl -n hw.ncpu 2>/dev/null || echo 8) / 2 ))
   while [ "$n" -lt "$(( ${SPEED_LOAD_WAIT:-600} / 10 ))" ] && ! awk -v l="$(sp_load1)" -v h="$half" 'BEGIN { exit !(l < h) }'; do sleep 10; n=$((n + 1)); done
   ldb="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1b="$(sp_load1)"; sb="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   cb="$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':')"; pb="$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':')"
-  : > "$d/out/$lb.bytes"
   t0=$EPOCHREALTIME
-  sp_env "$d" BIONIC_COUNT="$d/out/$lb.bytes" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
+  sp_env "$d" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
   t1=$EPOCHREALTIME
-  ld="$(awk '$1 == "bytes" { s += $3 } END { print s + 0 }' "$d/out/$lb.bytes")"
   lda="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1a="$(sp_load1)"; sa="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   q=no; awk -v a="$l1b" -v b="$l1a" -v h="$half" 'BEGIN { exit !(a < h && b < h + 1) }' && q=yes
-  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') shell=$SP_SHELL loaded=$ld quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
+  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') shell=$SP_SHELL quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
     | tee -a "$d/out/timings.log"
 }
 
@@ -249,47 +247,169 @@ sp_count() {
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
   sp_cmd "$name" "$d"; c="$d/$SP_COPY"; in="$(sp_input "$c" "$name")" || sp_die "no payload for $name"
-  # A count is traced, and only a bash from 4.1 on writes its trace to BASH_XTRACEFD: an older one writes it to the stderr a
-  # hook redirects away, so the hook's starts are counted under the tool's bash while its time is taken under its own shell.
-  [ "${SP_CMD[0]}" != "$SP_SHELL" ] || SP_CMD[0]="$SP_BASH"
   if [ "$name" = watch-kept ]; then sp_look "$c"; else sp_restore "$c" || sp_die "the snapshot of $c was not put back"; fi
   sp_traced "$c" "$name" "$in" "${SP_CMD[@]}"
   sp_restore "$c"
 }
 
-# sp_traced <copy> <label> <stdin> <command…> -> the command run once, every bash it starts tracing into one file, its
-# program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes>`, then ten most started.
+# sp_count_env <file> -> the BASH_ENV file of a bash with no BASH_XTRACEFD: its DEBUG trap decides what is a program start,
+# stepping over leading assignments, command, builtin and exec and a variable named as the command word, and writes only
+# what the shell calls a file, behind the record mark, to fd 9.
+sp_count_env() {
+  cat > "$1" <<'ENVEOF'
+set -T
+_bc_B=" $(compgen -b; compgen -k) "
+_bc_B="${_bc_B//$'\n'/ }"
+_bc_sp=$'[\\\\"\'`$()[:space:]]*'
+_bc_as='^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\+?=([^][:space:]"'"'"'\\`$()]*|"[^"\\`$]*"|'"'"'[^'"'"']*'"'"')([[:space:]]+|$)'
+_bc_an='^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?='
+_bc_word() {
+  local s="${_bc_c#"${_bc_c%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 b=0 pc="" w=""
+  _bc_w=""
+  if [ -z "$s" ]; then _bc_c=""; return 1; fi
+  r="$s"
+  while [ -n "$r" ]; do
+    if [ "$q" = "'" ]; then
+      p="${r%%\'*}"
+      if [ "$p" = "$r" ]; then w="$w$r"; r=""; break; fi
+      w="$w$p'"; r="${r:${#p}+1}"; q="$qp"; pc="'"; continue
+    fi
+    p="${r%%$_bc_sp}"
+    if [ "$p" = "$r" ]; then w="$w$r"; r=""; break; fi
+    w="$w$p"; r="${r:${#p}}"; ch="${r:0:1}"; r="${r:1}"
+    if [ -n "$p" ]; then pc="${p: -1}"; fi
+    case "$ch" in
+      \\) w="$w$ch${r:0:1}"; r="${r:1}"; pc="x" ;;
+      \') if [ -z "$q" ] || [ "$d" -gt 0 ]; then qp="$q"; q="'"; fi; w="$w$ch"; pc="$ch" ;;
+      \") if [ "$q" = '"' ]; then q=""; else q='"'; fi; w="$w$ch"; pc="$ch" ;;
+      '`') b=$((1 - b)); w="$w$ch"; pc="$ch" ;;
+      '$') nx="${r:0:1}"
+        if [ "$nx" = "(" ]; then d=$((d + 1)); w="$w\$("; r="${r:1}"
+        elif [ "$nx" = "{" ]; then p="${r%%\}*}"; w="$w\${${r:1:${#p}}"; r="${r:${#p}+1}"
+        else w="$w$ch"; fi
+        pc="$ch" ;;
+      '(') if [ "$d" -gt 0 ] || [ "$pc" = "=" ]; then d=$((d + 1)); fi; w="$w$ch"; pc="$ch" ;;
+      ')') if [ "$d" -gt 0 ]; then d=$((d - 1)); fi; w="$w$ch"; pc="$ch" ;;
+      *) if [ -z "$q" ] && [ "$d" -eq 0 ] && [ "$b" -eq 0 ]; then r="$ch$r"; break; fi; w="$w$ch"; pc="$ch" ;;
+    esac
+  done
+  _bc_w="$w"; _bc_c="$r"
+  return 0
+}
+_bc_rec() {
+  local _bc_c="$1" _bc_w _bc_x _bc_n _bc_f _bc_t _bc_k=""
+  shift
+  while [[ $_bc_c =~ $_bc_as ]]; do _bc_c="${_bc_c:${#BASH_REMATCH[0]}}"; done
+  case "$_bc_c" in '['*|'(('*|[0-9\(\{\}!\<\>]*) return 0 ;; esac
+  if [[ $_bc_c =~ ^[[:space:]]*([A-Za-z0-9_./+:@-]+)([[:space:]]|$) ]]; then
+    _bc_x="${BASH_REMATCH[1]}"
+    case "$_bc_x" in command|builtin|exec) ;; *) _bc_n="$_bc_x"; _bc_k=1 ;; esac
+  fi
+  if [ -z "$_bc_k" ]; then
+    while _bc_word; do
+      if [[ $_bc_w =~ $_bc_an ]]; then continue; fi
+      case "$_bc_w" in
+        command|builtin|exec)
+          if [ "$_bc_w" != exec ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then return 0; fi
+          while _bc_word; do
+            case "$_bc_w" in -v|-V) return 0 ;; -a) _bc_word ;; -*) ;; *) break ;; esac
+          done
+          if [ -z "$_bc_w" ] || [[ $_bc_w =~ $_bc_an ]]; then return 0; fi ;;
+      esac
+      _bc_x="$_bc_w"
+      case "$_bc_x" in *'$('*|*'`'*) return 0 ;; esac
+      _bc_t="${_bc_x:0:1}"
+      _bc_x="${_bc_x//[\"\'\\]/}"
+      while [[ $_bc_x =~ \$\{?([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*])\}? ]]; do
+        _bc_f="${BASH_REMATCH[0]}"; _bc_n="${BASH_REMATCH[1]}"
+        case "$_bc_n" in @|\*) _bc_n=1 ;; esac
+        _bc_x="${_bc_x/"$_bc_f"/${!_bc_n-}}"
+      done
+      case "$_bc_x" in *'$'*|*'{'*|*'}'*) return 0 ;; esac
+      if [ "$_bc_t" != '"' ] && [ "$_bc_t" != "'" ]; then _bc_x="${_bc_x%%[[:space:]]*}"; fi
+      if [ -n "$_bc_x" ]; then _bc_n="$_bc_x"; _bc_k=1; break; fi
+    done
+  fi
+  if [ -z "$_bc_k" ]; then return 0; fi
+  case "$_bc_n" in [0-9\<\>\(\)\{\}\!\]\[]*) return 0 ;; esac
+  case "$_bc_B" in *" $_bc_n "*) return 0 ;; esac
+  if declare -F -- "$_bc_n" >/dev/null 2>&1; then return 0; fi
+  if type -P -- "$_bc_n" >/dev/null 2>&1; then printf '\037 ;; %s\n' "$_bc_n" >&9; fi
+  return 0
+}
+trap '_bc_rec "$BASH_COMMAND" "$@"' DEBUG
+ENVEOF
+}
+
+# sp_count_awk <file> -> the reader of a trace: each record's program, past leading assignments, command, builtin and exec,
+# its words read as the shell quotes them.
+sp_count_awk() {
+  cat > "$1" <<'AWKEOF'
+function word(s, i,   n, c, q) {
+  n = length(s)
+  while (i <= n && substr(s, i, 1) == " ") i++
+  W0 = i; q = ""
+  for (; i <= n; i++) {
+    c = substr(s, i, 1)
+    if (q != "") { if (c == "\\" && q == "A") i++; else if (c == "'") q = ""; continue }
+    if (c == "\\") { i++; continue }
+    if (c == "'") { q = (substr(s, i - 1, 1) == "$") ? "A" : "S"; continue }
+    if (c == " ") break
+  }
+  WEND = i
+  return substr(s, W0, i - W0)
+}
+# a poll's sleep is counted by the clock it waits on, not by the work, so it is no start here
+BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1; skip["sleep"] = 1 }
+{
+  m = split($0, r, /\037+ ;; /)
+  for (j = 2; j <= m; j++) {
+    s = r[j]; i = 1; p = ""
+    while (1) {
+      w = word(s, i); i = WEND
+      if (w == "") break
+      if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) continue
+      if (w == "command" || w == "builtin" || w == "exec") {
+        while (1) { w = word(s, i); i = WEND; if (w == "-a") { word(s, i); i = WEND; continue }; if (w == "-v" || w == "-V") { w = ""; break }; if (w !~ /^-/) break }
+      }
+      p = w; break
+    }
+    gsub(/^'|'$/, "", p)
+    if (p == "" || (p in skip) || p ~ /^[][(){}!<>0-9]/) continue
+    sub(/.*\//, "", p); c[p]++; t++
+  }
+}
+# log_read is what the command read of the log; loaded adds the kept state and the facts file it took in whole
+END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read)$/) lb += kv[3] } }
+  printf "starts=%d rc=%d log_read=%d loaded=%d shell=%s\n", t, rc, lb, ld, S; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }
+AWKEOF
+}
+
+# sp_traced <copy> <label> <stdin> <command…> -> the command run once under SP_SHELL, every bash it starts tracing into one
+# file, its program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes> shell=<path>`,
+# then ten most started. A bash from 4.1 on writes xtrace to BASH_XTRACEFD; an older one writes it to the stderr a hook
+# redirects away, so it is traced by the BASH_ENV file of sp_count_env.
 sp_traced() {
-  local c="$1" name="$2" in="$3" tr rc
+  local c="$1" name="$2" in="$3" tr rc v ea=()
   shift 3
   /usr/bin/grep -rhoE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' "$c/proj/hooks" "$c/proj/payload/scripts" \
     | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$c/out/count-funcs"
-  "$SP_BASH" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
+  "$SP_SHELL" -c 'compgen -b; compgen -k' > "$c/out/count-builtins" 2>/dev/null || "$SP_BASH" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
+  v="$("$SP_SHELL" -c 'echo "${BASH_VERSINFO[0]:-0} ${BASH_VERSINFO[1]:-0}"' 2>/dev/null)"
+  if awk -v v="$v" 'BEGIN { split(v, a, " "); exit !(a[1] > 4 || (a[1] == 4 && a[2] >= 1)) }'; then
+    ea=(PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace)
+  else
+    sp_count_env "$c/out/count-$name.env" && ea=(-u SHELLOPTS -u BASH_XTRACEFD BASH_ENV="$c/out/count-$name.env") || sp_die "no count file"
+  fi
+  sp_count_awk "$c/out/count-$name.awk" || sp_die "no count reader"
   tr="$c/out/count-$name.trace"
   # Each record opens with a mark no traced word holds, so a line cut by the other side of a pipeline is no record.
   mkdir -p "$c/plugins"
   : > "$c/out/count-$name.bytes"
-  ( exec 9> "$tr"; sp_env "$c" env BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
+  ( exec 9> "$tr"; sp_env "$c" env "${ea[@]}" BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
       BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
-      BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace \
-      "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
-  LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" '
-    # a poll'"'"'s sleep is counted by the clock it waits on, not by the work, so it is no start here
-    BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) skip[x] = 1; skip["sleep"] = 1 }
-    {
-      m = split($0, r, /\037+ ;; /)
-      for (j = 2; j <= m; j++) {
-        n = split(r[j], w, " ")
-        for (i = 1; i <= n; i++) { if (w[i] !~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) break; if (index(w[i], "'"'"'")) { i = n + 1; break } }
-        if (i > n) continue
-        p = w[i]; gsub(/^'"'"'|'"'"'$/, "", p)
-        if (p == "" || (p in skip) || p ~ /^[][(){}!<>0-9]/) continue
-        sub(/.*\//, "", p); c[p]++; t++
-      }
-    }
-    # log_read is what the command read of the log; loaded adds the kept state and the facts file it took in whole
-    END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read)$/) lb += kv[3] } }
-      printf "starts=%d rc=%d log_read=%d loaded=%d\n", t, rc, lb, ld; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }' "$tr"
+      BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
+  LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" -v S="$SP_SHELL" -f "$c/out/count-$name.awk" "$tr"
   echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
   rm -f "$tr"
 }

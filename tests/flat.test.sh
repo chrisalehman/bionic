@@ -476,10 +476,6 @@ expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: th
 SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
-# fails-when: watch-kept's count, first on the copy as built, is a whole pass.
-CK="$(SPEED_DIR="$FS" bash "$SPT" count watch-kept 2>/dev/null | sed -n 's/^starts=.* loaded=//p')"
-CW="$(SPEED_DIR="$FS" SPEED_LOAD_WAIT=0 bash "$SPT" time watch-kept 1 | sed -n 's/^label=.* loaded=\([0-9]*\) .*/\1/p')"
-expect_true "C9 watch-kept's count loads no more than its timed run ($CK, $CW)" test "${CK:-x}" -le "${CW:-0}"
 
 section "DOOR"
 # fails-when: a report over a run with landings whose kept answers cannot load prints an answer or exits 0, as when
