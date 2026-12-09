@@ -882,8 +882,7 @@ EOF
     # The Files cell is read as the dispatch wall will read the brief's `Files:` line, so a template slot or a bare word
     # is refused now, in the grammar's words. `—` declares nothing.
     # A review row's Files are its questions' records, one each: a cell naming none owes the rendered list
-    # (`poker_review_records`); one naming a record for every question keeps its names; one naming fewer is refused with
-    # the list. The first record named is the one deliver takes.
+    # (`poker_review_records`), one naming fewer is refused with it. The first record named is the one deliver takes.
     TA_REV_ART=""
     # Declared questions (`--questions`) are judged before the records render, so a row no single reader could answer is
     # refused in the deal's words with the plan unchanged.
@@ -1082,8 +1081,8 @@ EOF
       exit 1
     fi
 
-    # The birth is one born event, through the one writer, carrying the rating and findings, or the regression and
-    # its record.
+    # The raise is written first, so a refused raise births no row; then one born event, through the one writer, carries
+    # the rating and findings, or the regression and its record.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     # An own row's call is what is decided, the section's first sentence, asked before the row is born.
     if [ "$TA_BORN" = own ]; then
@@ -1092,14 +1091,14 @@ EOF
       ruling_call "$TA_PLAN" - "$TA_DECIDED" "row=$TA_ID" "cause=${TA_CAUSE%%" · "*}" "belongs=$TA_BELONGS" by=task-add >/dev/null \
         || { TA_RC=$?; DIE_SAID="— its own call is not recorded"; exit "$TA_RC"; }
     fi
-    if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
-         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
-         "${TA_RULED_AT:+${TA_RULED//|/%7C}}"; then
-      die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
+    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID"; }; then
+      die "task-add — the raise of fix-cap for $TA_ID could not be appended to the run's log; nothing is born. Run task-add $TA_ID again."
       exit 1
     fi
-    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID"; }; then
-      die "task-add — the raise event of $TA_ID could not be appended to the run's log; the row is born, and the next task-add past the cap raises it again."
+    if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
+         "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
+         "${TA_RULED_AT:+${TA_RULED//|/%7C}}" "$(units_section_sum "$TA_PLAN" "$TA_ID")"; then
+      die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
@@ -1125,10 +1124,7 @@ EOF
   # hands the row on this session's roster). All rendered: the scaffold from the cells, the judgment from the task's
   # section (`plan_read_section`), the review range, Questions and Lands-red from the reader. A judgment the plan
   # lacks is said in words; supply it by writing the section and rendering again. The plan is never changed.
-  # REFUSED (1), nothing written: an id that is no row id, no Tasks table, a row missing or twice, a name not this
-  # row's, a file of that name this verb did not render, a section typing a contract label, a review row whose
-  # questions are not one reader's, and a file naming a session-poker verb the listing lacks. REFUSED (2): the
-  # scaffold, the plan parser or a scratch file cannot be had.
+  # A refusal writes nothing: exit 1 for what the plan, the log or the name holds, 2 for what cannot be had.
   poker_verb_brief() {
     plan_verb_open brief
     if ! plan_verb_id_ok "$BRF_ID"; then
@@ -1191,9 +1187,14 @@ EOF
       exit 1
     fi
 
-    # The task's section is the judgment, every line of it. A contract label typed there would give the agent a
-    # second answer.
+    # The section is the judgment, every line; a label typed there would be a second answer.
     BRF_SEC="$(plan_read_section "$PV_PLAN" "$BRF_ID")" && BRF_HASSEC=1 || BRF_HASSEC=""
+    units_section_kept "$PV_PLAN" "$BRF_ID"; BRF_KEPT=$?
+    [ "$BRF_KEPT" -lt 2 ] || poker_fold_unread "brief $BRF_ID $BRF_NAME"
+    if [ "$BRF_KEPT" -eq 1 ]; then
+      die "REFUSED — $BRF_ID's section differs from the one $UNITS_KEPT, and a brief is rendered only from what was approved or recorded. Nothing was written. Put the section back as it was $UNITS_KEPT and render again; a change reaches its writer as a ruling: bash ${HOOK_DIR}/session-poker.sh rule $BRF_NAME '<the change>' --cause '<why>' --belongs '$BRF_ID'"
+      exit 1
+    fi
     BRF_JUDG="$(printf '%s\n' "$BRF_SEC" | awk 'NF { n++ } n')"
     BRF_TYPED="$(printf '%s\n' "$BRF_JUDG" | awk -v labs="$(printf '%s\n' "$BRF_LABELS" | tr '\n' '|')" '
       BEGIN { n = split(labs, L, "|"); for (i = 1; i <= n; i++) if (L[i] != "") lab[tolower(L[i])] = L[i] }
@@ -1236,7 +1237,7 @@ EOF
     poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
     BRF_SUITES="$PRS_SUITES"; BRF_SUITE_SLOT="$PRS_SLOT"
 
-    # A ruling's grants ride every later brief of the row; Lands-on stays the row's, since a grant widens a running set.
+    # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
     poker_fold_ask BRF_ALL "brief $BRF_ID $BRF_NAME" "$PV_PLAN" poker_fold_all
     BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi
@@ -1262,9 +1263,15 @@ $BRF_PINNED"; fi
         exit 1
       fi
       BRF_QLINE="${BRF_QS//,/, }"
-      case ",$BRF_QS," in *,structure,*) BRF_RULES="$(printf '%s\n' "$BRF_ALL" | awk -F'|' "$_LINE_FIELDS_AWK$_POKER_RULING_AWK"'
-        (i = ruling()) != "" { c = line_kv("cause"); k = line_kv("kind")
-          printf "ruling %s: %s%s%s\n", i, (c != "" ? c : line_kv("text")), (k != "" ? " · " k : ""), (k == "fences" ? " · leaves " line_kv("leaves") : "") }')" ;; esac
+      case ",$BRF_QS," in *,structure,*)
+        BRF_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "brief $BRF_ID $BRF_NAME"
+        [ -z "$BRF_CALLS" ] || BRF_RULES="$(BRF_C="$BRF_CALLS" line_answers "$(reader_log "$PV_PLAN")" '
+          $1 == "cand" { b[line_kv("commit")] = line_kv("base") }
+          $1 == "landed" && line_kv("row") != "" { c[line_kv("row")] = line_kv("commit") }
+          END { n = split(ENVIRON["BRF_C"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); r = f[2]
+              g = (r in c) ? (b[c[r]] != "" ? substr(b[c[r]], 1, 12) ".." : "") substr(c[r], 1, 12) : "-"
+              printf "call %s: %s · %s · %s · %s\n", f[1], f[3], f[4], f[5], g } }')" || poker_fold_unread "brief $BRF_ID $BRF_NAME" ;;
+      esac
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_header base-sha; BRF_BASE="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^base-sha=//p')"
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_reviews
       # The scope rides beside each range: whole only from the run's base (in full or the plan's prefix), else piece,
@@ -1342,8 +1349,13 @@ BRF_EOF
       else
         if [ -n "$BRF_HASSEC" ]; then printf 'NO JUDGMENT: the plan'"'"'s section for %s holds nothing' "$BRF_ID"
         else printf 'NO JUDGMENT: the plan has no section for %s' "$BRF_ID"; fi
-        printf ', so this brief carries no research to read and no rulings. Write them into the plan under a heading whose first word is %s (## %s — <title>), then render again: bash %s/session-poker.sh brief %s %s\n' \
-          "$BRF_ID" "$BRF_ID" "$HOOK_DIR" "$BRF_ID" "$BRF_NAME"
+        if [ -n "$UNITS_KEPT" ]; then
+          printf ', as when %s, so this brief carries no research to read and no rulings, and a section written now is refused. Give them to its writer as a ruling once it runs: bash %s/session-poker.sh rule %s '"'"'<the change>'"'"' --cause '"'"'<why>'"'"' --belongs '"'"'%s'"'"'\n' \
+            "$UNITS_KEPT" "$HOOK_DIR" "$BRF_NAME" "$BRF_ID"
+        else
+          printf ', so this brief carries no research to read and no rulings. Write them into the plan under a heading whose first word is %s (## %s — <title>), then render again: bash %s/session-poker.sh brief %s %s\n' \
+            "$BRF_ID" "$BRF_ID" "$HOOK_DIR" "$BRF_ID" "$BRF_NAME"
+        fi
       fi
     } > "$BRF_BODY"
 
@@ -1369,7 +1381,8 @@ BRF_EOF
       die "REFUSED — $BRF_OUT cannot be written. The plan is unchanged."
       exit 2
     fi
-    if [ -n "$BRF_JUDG" ]; then BRF_SAID="the plan's section for $BRF_ID"; else BRF_SAID="NONE — the plan has no words for $BRF_ID; write its section and render again"; fi
+    if [ -n "$BRF_JUDG" ]; then BRF_SAID="the plan's section for $BRF_ID"; elif [ -n "$UNITS_KEPT" ]; then BRF_SAID="NONE — $BRF_ID had no words when $UNITS_KEPT; give its writer a ruling"
+    else BRF_SAID="NONE — the plan has no words for $BRF_ID; write its section and render again"; fi
     say "brief — $BRF_ID: written to ${BRF_OUT#"$PV_REPO"/} for the dispatch named $BRF_NAME; the dispatch prompt's first line names that file. Its judgment: $BRF_SAID."
     exit 0
   }

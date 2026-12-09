@@ -364,7 +364,7 @@ plan_read_faults() {
 }
 
 # <plan> [<origin>] -> a `<rule> TAB <part>` line per write-hook rule the plan as it stands breaks:
-# at 15, version-15, criterion-task, and tasks-invalid (units_validate, <origin> its landing record) unless a task-scale
+# at 15, version-15, criterion-task, title, and tasks-invalid (units_validate, <origin> its landing record) unless a task-scale
 # plan is not double and multi-agent; `gone TAB <its approved copy, or none is kept>` for a plan not on disk whose log
 # holds a step and neither a delivery nor an abandon. 0 with faults, 1 with none. Every gate reads the plan through it,
 # so a shell edit is judged.
@@ -376,9 +376,23 @@ plan_shape_faults() {
   case "$h" in *$'\n'scale=task$'\n'*) u=0
     case "$h" in *$'\n'rigor=double$'\n'*) case "$h" in *$'\n'multi_agent=true$'\n'*) u=1 ;; esac ;; esac ;; esac
   h="$(_plan_shape_put version-15 "$(plan_read_faults "$1")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
+    _plan_shape_put title "$(plan_read_title_faults "$1")"
     [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
       || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
   [ -n "$h" ] && printf '%s\n' "$h"
+}
+# <plan> -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
+plan_read_title_faults() {
+  local rows row c id t out="" cells
+  bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
+  rows="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1
+  while IFS= read -r row; do
+    id=""; t=""; IFS=$'\t' read -r -a cells <<< "$row"
+    for c in ${cells[@]+"${cells[@]}"}; do case "$c" in id=*) id="${c#id=}" ;; task=*) t="${c#task=}" ;; esac; done
+    t="$(plan_task_title "$t")"; _bionic_cols_into "$t"
+    [ "$BIONIC_COLS" -le "$PLAN_TITLE_CAP" ] || out="${out}${id}: its title is ${BIONIC_COLS} characters, the cap is ${PLAN_TITLE_CAP}: ${t}"$'\n'
+  done <<< "$rows"
+  [ -n "$out" ] && printf '%s' "$out"
 }
 _plan_shape_put() { [ -z "$2" ] || printf '%s\n' "$2" | awk -v k="$1" 'NF { print k "\t" $0 }'; }
 _plan_shape_gone() {
