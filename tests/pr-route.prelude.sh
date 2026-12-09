@@ -29,7 +29,7 @@ PRR_SET="$WORLD_ROOT/set"; prr_set "$PRR_BASE" "$PRR_SET"
 prr_case() {
   door_relocate "$PRR_SET" "$WORLD_ROOT/$1" || return 1
   R="$(cd "$WORLD_ROOT/$1" && pwd -P)/project"; B="$R.git"; HD="${R%/project}/h"; RH_GHPATH="$HD/bin$PRR_GHREST"
-  P="$R/$DOOR_PLAN_REL"; L="$(run_log "$P")"
+  P="$R/$DOOR_PLAN_REL"; L="$(run_log "$P")"; LA="$(run_address "$P")"
   bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
@@ -52,7 +52,7 @@ prr_main() { git -C "$R" rev-parse --verify -q refs/heads/main; }
 prr_origin() { git -C "$R" rev-parse --verify -q refs/remotes/origin/main; }
 prr_close() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" \
-    bash "$R/payload/scripts/close-out.sh" "$P" "$1"; L="$(run_log "$P")"
+    bash "$R/payload/scripts/close-out.sh" "$P" "$1"; L="$(run_log "$P")" || L="$LA"
 }
 prr_landed() { /usr/bin/grep -c '|ev=published|row=T3|' "$L" 2>/dev/null | tr -d ' '; }
 prr_ask() { bash "$PRR_READER" "$P" asks | /usr/bin/grep "|key=$1|"; }
@@ -114,7 +114,7 @@ prr_watch_world() {  # <name> [bare] -> §OPEN-ONLY's fixture armed and publishe
 prr_pass() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" "$@" \
     bash -c 'bash "$1" tick --watch 2>/dev/null; echo "rc=$?"' _ "$DOOR_POKER"
-  PASS_RC="$(printf '%s\n' "$DOOR_OUT" | sed -n '$s/^rc=//p')"; PASS_OUT="$(printf '%s\n' "$DOOR_OUT" | sed '$d')"; L="$(run_log "$P")"
+  PASS_RC="$(printf '%s\n' "$DOOR_OUT" | sed -n '$s/^rc=//p')"; PASS_OUT="$(printf '%s\n' "$DOOR_OUT" | sed '$d')"; L="$(run_log "$P")" || L="$LA"
 }
 prr_side() {  # <name> -> one commit of someone else's on the bare remote's main, pushed from a clone of its own
   local c="$WORLD_ROOT/side-$1"
