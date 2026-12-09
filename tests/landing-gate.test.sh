@@ -16,6 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/duty-read.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 HOOKS_DIR="${BIONIC_HOOKS_DIR}"
 
@@ -192,7 +193,7 @@ plan_active() {  # <repo>
   mkdir -p "$d/plans/epic-16-landing-contract" "$d/record/$w"
   printf -- '---\ngoverning-skill: superpowers:writing-plans\nsdlc-step: 4\ncanonical_sdlc_version: 15\nintegration-branch: main\n---\n\n# Wave 01 — landing contract\n' \
     > "$d/plans/epic-16-landing-contract/$w.plan.md"
-  printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$d/record/$w/run.log"
+  printf 'run/v1|ev=step|n=4|at=2026-10-04T00:00:00Z\n' > "$(run_log "$d/plans/epic-16-landing-contract/$w.plan.md")"
 }
 
 make_repo() {  # <label> -> repo path

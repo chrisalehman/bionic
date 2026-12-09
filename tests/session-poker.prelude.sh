@@ -16,6 +16,8 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$SP_HERE/lib/seal-fixture.sh"
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/maker-stop.sh" >&2; exit 1; }
 [ -r "$SP_HERE/lib/plan-fixture.sh" ] && . "$SP_HERE/lib/plan-fixture.sh" \
   || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/plan-fixture.sh" >&2; exit 1; }
+[ -r "$SP_HERE/lib/run-log.sh" ] && . "$SP_HERE/lib/run-log.sh" \
+  || { echo "session-poker.prelude.sh: cannot load $SP_HERE/lib/run-log.sh" >&2; exit 1; }
 # Under TMPDIR by name: macOS's bare `mktemp -d` ignores TMPDIR.
 TMPROOT="$(sp_t="${TMPDIR:-/tmp}"; mktemp -d "${sp_t%/}/sp.XXXXXX")" && [ -n "$TMPROOT" ] && [ -d "$TMPROOT" ] \
   || { echo "session-poker.prelude.sh: no temporary folder under ${TMPDIR:-/tmp}" >&2; exit 1; }
@@ -605,7 +607,7 @@ s60_world() {  # <label> <whole head @A|@C> <scope> -> R59W, P59W: §59's shape 
   seal_fixture "$P59W"
   ( cd "$R59W" && git add -f "$P59W" && git commit -qm matrix ) >/dev/null 2>&1
   S60_INIT="$(git -C "$R59W" rev-parse "$S59W_A~1" 2>/dev/null)"
-  S60_REC="$R59W/.bionic/docs/record/wave-01-fixture/run.log"; mkdir -p "${S60_REC%/*}"
+  S60_REC="$(run_log "$P59W")"; mkdir -p "${S60_REC%/*}"
 }
 
 s60_tick() { rm -f "$R59W/.bionic/tmp/tick-digest-$SID.state"; poke_pressure "$R59W" 8192 1.0 tick; }
