@@ -2155,7 +2155,7 @@ RR_AGAINST_EOF
     RR_ANS="$(hand_holds_window "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     IFS=$'\t' read -r RR_HHS _ _ <<< "$RR_ANS"
     [ "${RR_HHS:--}" != - ] || RR_HHS=""
-    # The calls since the approval come with them, and only a call to list reads the structure review's answer to each.
+    # The calls ride this read; only a call to list reads the review fold.
     RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT" --calls)" \
       || poker_fold_unread "$RR_AGAIN"
     RR_CALLS=""; RR_CALLP=""

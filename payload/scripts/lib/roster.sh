@@ -692,7 +692,7 @@ calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <ke
   out="$(line_answers "$log" -v at="$at" "$_ROSTER_CALL_AWK"'(c = ruling_call(at)) != "" { print c }')" || return 2
   [ -z "$out" ] || printf '%s\n' "$out"
 }
-# ruling_call(at): the kept answer's call line, as calls_since prints it, when it is a call recorded at or after <at>; else "".
+# ruling_call(at) -> the call line of a kept answer recorded at or after <at>, else "".
 _ROSTER_CALL_AWK='function ruling_call(at) {
   if ($1 != "one" || line_kv("of") != "ruling" || line_kv("id") == "" || line_kv("cause") == "" \
     || line_kv("recorded") !~ /^[0-9]+$/ || line_kv("recorded") + 0 < at + 0) return ""

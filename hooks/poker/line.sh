@@ -380,11 +380,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 }
 
 # landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine,
-# each kind counted from the one line its verb wrote:
-#
-#   hand-holds: total=<n> · acts=<n> · by-hand=<n> · stop-runs=<n> · declines=<n> · lifts=<n> · amends=<n> · holds=<n> · extensions=<n> · waivers=<n> · second-regressions=<n> · adoptions=<n> · fixed=<n> · needs-you=<n>
-#
-# Prose is never read: anything no verb recorded counts nothing.
+# each kind counted from the one line its verb wrote, in hand_holds_report's one line. Prose is never read: anything no verb recorded counts nothing.
 #
 #   acts           every hand act, late turn ends aside; not in total=.
 #   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing; `what=bypass`.
@@ -434,7 +430,7 @@ _HH_PLACE_AWK='
   function hh_take_after(t, l,   p) { p = hh_after(t, l); if (p < 0) HH_UNPLACED++; return p > 0 }
   BEGIN { HH_S = hh_norm(HH_S); HH_U = (hh_iso(HH_U) && length(HH_U) == 17) ? substr(HH_U, 1, 16) ":59Z" : hh_norm(HH_U) }
 '
-hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] -> the one hand-holds line, then each call since --since as calls_since prints it; rc 0, 2 unread
+hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
   local plan="$3" hands="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0 acts=0
   local ney=0 since="" until="" u1=0 want="" cp="" cl=""
   shift 3
