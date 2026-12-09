@@ -544,4 +544,16 @@ prr_reap
 expect_eq "SR-1 at the suite's end no regression run started by a world of this suite is alive" "" \
   "$(prr_strays | paste -sd' ' -)"
 
+section "§ANCHOR: an inherited item is adopted whatever its anchor, and a disposal of no shape is refused by name"
+# fails-when: the disposal shape takes only an id ending #<digits>, or a disposal line of no shape is dropped.
+AN="$WORLD_ROOT/anchor"; AN_REQ="$AN/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$AN/.bionic/docs/record/w1" "${AN_REQ%/*}"
+printf '## Deferrals\n\ndeferred: r/n.md#question-1-the-awk-error 2 reach "t" stated="-" from=w1\n' > "$AN/.bionic/docs/record/w1/continuation.md"
+printf '## Inherited deferrals\n\nadopted: r/n.md#question-1-the-awk-error as REQ-3\n' > "$AN_REQ"
+expect_eq "AN-1 a deferral whose id ends in a word anchor reads adopted" "adopted" \
+  "$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AN_REQ" | cut -f1)"
+printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AN_REQ"
+AN_OUT="$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AN_REQ" 2>&1)"; AN_RC=$?
+expect_eq "AN-2 a disposal line of no shape is refused, exit 2, naming the line" "2|yes" \
+  "$AN_RC|$(printf '%s\n' "$AN_OUT" | /usr/bin/grep -qF 'adopted: x#1 as req-3' && echo yes)"
+
 finish
