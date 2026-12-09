@@ -338,11 +338,12 @@ _proof_read() {
   else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
-# proof_reading <record> <question> [<checks file>] [<severity>] -> `<result> <scope> <from>`, or exit 1 with the
-# refusal. One pass, from its `reviewed:` line, each key once; for `structure` each `- **<id>**` of <checks file>
-# answered by a `check:` line and the result borne out by them; with <severity> 1 the result is the findings'.
+# proof_reading <record> <question> [<checks file>] [<severity>] [<call ids>] -> `<result> <scope> <from>`, else exit 1
+# and the refusal. One pass, each key once; `structure` answers each check by `check:` and each call by `call:`
+# (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
 proof_reading() {
-  local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst
+  local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst cmiss
+  PROOF_CALLS=""
   span="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n' "$rec" 2>/dev/null)"
   [ -n "$span" ] || { printf 'the review %s carries no reviewed: <a>..<b> line; write the range it read' "$rec"; return 1; }
   got="$(awk '/^reviewed:[ \t]/ { n++ } END { print n + 0 }' "$rec" 2>/dev/null)"
@@ -350,7 +351,7 @@ proof_reading() {
     || { printf 'the review %s holds %s passes (%s flush-left reviewed: lines); a review record holds one pass, so write each pass as a record of its own' "$rec" "$got" "$got"; return 1; }
   got="$(printf '%s\n' "$span" | awk '
     /^(question|result|scope):/ { k = $0; sub(/:.*$/, ":", k); if (seen[k]++) { print k; exit } }
-    /^check:[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 2) { k = "check: " f[2]; if (seen[k]++) { print k; exit } } }')"
+    /^(check|call):[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 2) { k = f[1] " " f[2]; if (seen[k]++) { print k; exit } } }')"
   [ -z "$got" ] \
     || { printf 'the review %s gives %s twice in its pass; a key is given once, so keep the line the reviewer meant' "$rec" "$got"; return 1; }
   got="$(printf '%s\n' "$span" | awk '
@@ -385,8 +386,16 @@ PROOF_READING
               w = split(ENVIRON["PROOF_IDS"], want, "\n") }
       /^check:[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 4 && (f[3] in ok)) done[f[2]] = 1 }
       END { for (i = 1; i <= w; i++) if (want[i] != "" && !(want[i] in done)) printf "%s%s", (c++ ? " " : ""), want[i] }')"
-    [ -z "$miss" ] \
-      || { printf 'the structure review %s leaves %s unanswered; write one line check: <id> <answer> <reason> for each, the answer PASS, FLAG, FAIL or n/a' "$rec" "$miss"; return 1; }
+    got="$(printf '%s\n' "$span" | PROOF_IDS="${5:-}" awk '
+      BEGIN { w = split(ENVIRON["PROOF_IDS"], want, " ") }
+      /^call:[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 4 && f[3] ~ /^(PASS|FAIL|n\/a)$/) a[f[2]] = f[3] }
+      END { for (i = 1; i <= w; i++) if (want[i] in a) o = o (o == "" ? "" : ",") want[i] ":" a[want[i]]; else u = u (u == "" ? "" : " ") want[i]
+            print o "\t" u }')"
+    PROOF_CALLS="${got%%$'\t'*}"; cmiss="${got#*$'\t'}"
+    [ -z "$miss$cmiss" ] \
+      || { printf 'the structure review %s leaves %s%s%s unanswered;%s%s%s' "$rec" "$miss" "${miss:+${cmiss:+ and }}" "${cmiss:+call $cmiss}" \
+             "${miss:+ write one line check: <id> <answer> <reason> for each, the answer PASS, FLAG, FAIL or n/a}" "${miss:+${cmiss:+;}}" \
+             "${cmiss:+ write one line call: <id> <answer> <reason> for each, the answer PASS, FAIL or n/a}"; return 1; }
     worst="$(printf '%s\n' "$span" | awk '
       /^check:[ \t]/ { m = split($0, f, /[ \t]+/); if (m < 3) next
                        if (f[3] == "FAIL" && fail == "") fail = f[2] " FAIL"
