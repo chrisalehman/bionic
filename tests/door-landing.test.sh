@@ -44,6 +44,8 @@
 #   §OVERRUN a plan whose tests' rule is 3000: a piece 4000 over the tests' amount is refused, the branch unmoved, with
 #            one ask `budget:tests` naming budget, number and rule, and a second refusal opens none; cut to 2000 over,
 #            it lands and the log gains one overrun line numbering it, and no ask more.
+#   §GOAL-VERDICT a row whose artifact is the record a goal reads is refused `goal-unverdicted` by the hand door while
+#            the record holds no flush-left verdict line, nothing merged; with the line written it lands.
 #   §BEFORE  a row queued by `ready` past the release, in the landing line's model world: a check that refuses returns
 #            it check-failed with no verdict in the log, the check run once on the numbers commit; one that passes
 #            lands it on the commit the check judged, run once. With the carrier's judgment skipped, the suite
@@ -615,6 +617,24 @@ dl_lines "$(( DA_ROOM + 2000 ))" > "$DL_PR/tests/big.test.sh" && dl_commit "$DL_
 door_land "$DO" "$DL_PR"
 expect_eq "(ov1) 2000 over, inside the rule: lands, one overrun line numbering it, no ask more" \
   "0|1|1|1" "$DOOR_RC|$(dl_n "$DO" overrun)|$(dl_n "$DO" 'overrun|budget=tests|n=2000|amount=0|row=T1|')|$(dl_n "$DO" 'ask|key=budget:')"
+
+section "§GOAL-VERDICT: a row whose artifact is a goal's record lands only once the record holds its verdict line"
+
+DG="$(door_copy "$DW" "$WORLD_ROOT/goal")"; DG="${DG%% *}"; DG_P="$DG/$DOOR_PLAN_REL"
+awk '{ print } /^release: / { print "goals: x · the record reads it (record/goal-x.md)" }' "$DG_P" \
+  | sed 's/^\(| T1 | .*\)| — |$/\1| record\/goal-x.md |/' > "$DG_P.n" && mv "$DG_P.n" "$DG_P" && seal_fixture "$DG_P"
+expect_eq "(gv0) the fixture: T1's artifact is the record one goal reads" "1|1" \
+  "$(/usr/bin/grep -c '^| T1 | .*| record/goal-x.md |$' "$DG_P")|$(/usr/bin/grep -c '^goals: x · .*(record/goal-x.md)$' "$DG_P")"
+DG_H0="$(dl_head "$DG")"; DG_T="$(door_piece "$DG" T1)"
+printf 'door_landed() { :; }\n' >> "$DG_T/payload/scripts/lib/said.sh" && dl_commit "$DG_T" "a library change"
+printf '# goal x\n\nresult: six stops against five\n' > "$DG/.bionic/docs/record/goal-x.md"
+door_land "$DG" "$DG_T"
+expect_eq "(gv1) with no verdict line the landing is refused goal-unverdicted, and nothing is merged" "2|1|$DG_H0" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -c "goal-unverdicted row=T1 record=record/goal-x.md — the goal 'x' reads its result from this record")|$(dl_head "$DG")"
+printf 'verdict: missed\n' >> "$DG/.bionic/docs/record/goal-x.md"
+door_land "$DG" "$DG_T"
+expect_eq "(gv1b) with the line written it lands" "0|1" "$DOOR_RC|$(dl_published "$DG" T1 | /usr/bin/grep -c .)"
+expect_ne "(gv1c) …and the branch moved" "$DG_H0" "$(dl_head "$DG")"
 
 section "§BEFORE: a queued landing meets the release check before its suites, and publishes the commit it judged"
 
