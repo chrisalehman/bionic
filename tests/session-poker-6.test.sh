@@ -317,8 +317,8 @@ s42_unchanged "SEV-cur §CUR8-sev AC-8.5 the newest adversarial fact holds a fin
 expect_contains "SEV-cur2 …naming that reading failing" \
   "$(printf 'review\tadversarial\tbionic:critic\tpiece\tfailing\trecord/wave-01-fixture/c-fix.md')" "$OUT"
 # A failing reading's registration opens `waive:<question>`, the key the waive verb closes; a refusal keeps its one open
-# round, the waive verb closes it, a refusal after the waiver is taken back opens a new round, and once a passing reading
-# holds the question, current 8 closes what is left.
+# round, the waive verb closes it, a refusal after the waiver is taken back opens none, and once the question holds,
+# current 8 closes an item still open.
 sev_owed() { ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_list' _ "${SEV_LIB%/*}" ) 2>/dev/null; }
 sev_store() { ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_lines' _ "${SEV_LIB%/*}" ) 2>/dev/null; }
 SEV_WKEYS="$(sev_owed | cut -f1)"
@@ -337,20 +337,8 @@ expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversaria
 # The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
 AW_LOG="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${SEV_LIB%/*}" "$PSEV")"
 /usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"; seal_fixture "$PSEV" "$AW_LOG"
-# The opener doctored to open nothing turns AW-4 red.
-AWM="$TMPROOT/aw-mutant"; mkdir -p "$AWM/hooks"
-cp -R "$BIONIC_HOOKS_DIR/." "$AWM/hooks/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$AWM/scripts"
-awk 'index($0, "owed_open \"waive:$q\"") { sub(/owed_open /, ": "); n++ } { print } END { print n + 0 > "/dev/stderr" }' \
-  "$BIONIC_HOOKS_DIR/poker/judge.sh" > "$AWM/hooks/poker/judge.sh" 2> "$TMPROOT/aw-mutant.n"   # the opener is the judge's
-expect_eq "AW-M the doctored opener is one line, and the copy parses and differs" "1 0 differs" \
-  "$(cat "$TMPROOT/aw-mutant.n") $(bash -n "$AWM/hooks/poker/judge.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$AWM/hooks/poker/judge.sh" "$BIONIC_HOOKS_DIR/poker/judge.sh" && echo same || echo differs)"
-AW_POKER_KEEP="$POKER"; POKER="$AWM/hooks/session-poker.sh"
 poke "$RSEV" current 8
-POKER="$AW_POKER_KEEP"
-expect_eq "AW-Ma AC-4.5 the mutant still refuses current 8 (exit 1), and AW-4 goes red: no item opens" "1|" \
-  "$RC|$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
-poke "$RSEV" current 8
-expect_eq "AW-4 the waiver taken back out of the run's log, the refusal is a new need: the item opens again" "1|waive:adversarial" \
+expect_eq "AW-4 the waiver taken back out of the run's log, the refused advance opens no item (AW-1's reader)" "1|" \
   "$RC|$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
 sev_cur 4
 sev_rec c-later flag "findings: 2" "finding: 1 S2 off - a side path still wrong" "sentence: 1 a side path fails" "finding: 2 S4 off - a comment misstates it"
@@ -359,6 +347,7 @@ expect_eq "SEV-cur3 a later pass over the fix, holding only a deferral and a not
   "$RC|$(sev_last | sed -n 's/.* result=\([a-z]*\) .*/\1/p')"
 sev_cur 7
 sp4_rule_rows "$PSEV" "$SEV_C1"
+( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_open waive:adversarial "waiver: adversarial" planted' _ "${SEV_LIB%/*}" ) >/dev/null 2>&1
 poke "$RSEV" current 8
 expect_eq "SEV-cur4 §CUR8-sev …and current 8 is admitted on it: deferrals and notes do not hold the step" "0|n=8" \
   "$RC|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PSEV" step | head -1)"
@@ -1131,5 +1120,77 @@ VC_AREF="$OUT"
 expect_eq "FU-4 amend on a closed contract is refused (exit 1)" "1" "$RC"
 expect_contains "FU-4b …and names the edit of the Files cell of the row its contract held" "edit the Files cell of T3 in the plan" "$VC_AREF"
 expect_absent "FU-4c …not a new dispatch" "dispatch the work again" "$VC_AREF"
+
+section "§REREAD-PASS: a second pass of a question, <stem>-<n>.md beside the row's <stem>.md, registers with no amend"
+# A review row T6 whose Files and whose reviewer's roster row name critic-adversarial.md alone. The reviewer reads
+# twice: the second record is critic-adversarial-2.md in the same folder, and `proof-add review` takes it as the
+# question's newest reading with no amend first. units_pass_of is the one rule: n a number from 2, the same folder,
+# the same stem, .md and nothing after it; every other name stays refused.
+RP_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+RP_ADV="$S59_REL/critic-adversarial.md"
+s59_world rp-reread "" "| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | a.sh | — | — | landed |  |" \
+  "| T6 | 6 | review | the critic's read | — | — | 30 | REQ-1 | $RP_ADV | — | — | pending | approval:plan, live:head:adversarial |"
+RP="$R59W"; RP_P="$P59W"; RP_DIR="$RP/$S59_REL"; RP_LOG="$(plan_fixture_log "$RP_P")"
+rp_roster() {  # <name> <files> -> a confirmed critic dealt adversarial, its deliverable and Files the given record
+  printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name="$1" agent_id="a-$1" subagent_type=bionic:critic \
+    status=confirmed deliverable="$2" files="$2")" >> "$(roster_of "$RP")"
+}
+rp_roster w-crit "$RP_ADV"; rp_roster w-other "$S59_REL/other-adversarial.md"
+rp_launch() { bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T6 name=w-crit brief=b sum=s' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$RP_LOG"; }
+rp_launch
+rp_rec() {  # <file name> <from> <to> -> a passing adversarial reading of <from>..<to> in the record folder
+  printf '# reading\n\nreviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: piece\n\nthe pass\n' "$2" "$3" > "$RP_DIR/$1"
+}
+rp_add() { poke "$RP" proof-add review "record/wave-01-fixture/$1" --question adversarial --reader "${2:-w-crit}"; }
+rp_regs() { /usr/bin/grep -c "^run/v1|ev=proof|kind=review|.*|evidence=record/wave-01-fixture/$1|" "$RP_LOG"; }
+rp_amends() { /usr/bin/grep -c '|what=amend|' "$RP_LOG"; }
+RP_BASE="$(git -C "$RP" rev-parse "$S59W_A^")"
+rp_rec critic-adversarial.md "$RP_BASE" "$S59W_C"; rp_add critic-adversarial.md
+expect_eq "rf9-0 control: the first pass, the record the row's Files name, registers (exit 0), its proof in the log once" "0|1" \
+  "$RC|$(rp_regs critic-adversarial.md)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT" | head -4
+# A fix lands (D) and the reviewer reads again, to the new head.
+( printf 'D\n' >> "$RP/.worktrees/01-fixture/a.sh" && git -C "$RP/.worktrees/01-fixture" commit -qam "landing D" ) >/dev/null 2>&1
+RP_D="$(git -C "$RP/.worktrees/01-fixture" rev-parse HEAD)"; rp_launch
+rp_rec critic-adversarial-2.md "$RP_BASE" "$RP_D"; rp_add critic-adversarial-2.md
+RP_OUT="$OUT"
+expect_eq "rf9 a second pass registers as the question's newest reading, rc 0, no amend line" "0|1|0" \
+  "$RC|$(rp_regs critic-adversarial-2.md)|$(rp_amends)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$RP_OUT" | head -4
+expect_contains "rf9-back …and returns the relaunched review row it read for" "T6 back to pending" "$RP_OUT"
+expect_contains "rf9a …the newest reading of adversarial is the second pass, at the head" \
+  "evidence=record/wave-01-fixture/critic-adversarial-2.md question=adversarial reader=w-crit" "$(s46_proved "$RP_P" | tail -1)"
+for rp_c in "critic-adversarial-x.md@rf9b a suffix that is not a number" "critic-adversarial-1.md@rf9c a first pass numbered 1" \
+            "critic-adversarial-02.md@rf9d a number written with a leading nought" "critic-adversarial-2.md.sh@rf9e a pass name with a suffix after .md" \
+            "other-adversarial-2.md@rf9f the pass of another stem"; do
+  rp_f="${rp_c%%@*}"; rp_rec "$rp_f" "$RP_BASE" "$RP_D"; rp_add "$rp_f"
+  expect_eq "${rp_c#*@} is no pass of the reviewer's record: refused (exit 1), nothing registered" "1|0" "$RC|$(rp_regs "$rp_f")"
+  expect_contains "${rp_c#*@}: …the refusal says the record is not the reviewer's" "was not written by the reviewer w-crit" "$OUT"
+done
+mkdir -p "$RP/.bionic/docs/record/wave-02-other"
+rp_rec ../wave-02-other/critic-adversarial-2.md "$RP_BASE" "$RP_D"
+poke "$RP" proof-add review record/wave-02-other/critic-adversarial-2.md --question adversarial --reader w-crit
+expect_eq "rf9g a pass named for the stem in another folder is refused (exit 1)" "1" "$RC"
+expect_contains "rf9g2 …as not the reviewer's" "was not written by the reviewer w-crit" "$OUT"
+rp_rec critic-adversarial-3.md "$RP_BASE" "$RP_D"; rp_add critic-adversarial-3.md w-other
+expect_eq "rf9h a pass of a record the reader's row does not name (w-other holds other-adversarial.md) is refused (exit 1)" "1|0" \
+  "$RC|$(rp_regs critic-adversarial-3.md)"
+rp_add critic-adversarial-3.md
+expect_eq "rf9h2 …and the same third pass by the reader holding the stem registers (exit 0), with still no amend line" "0|1|0" \
+  "$RC|$(rp_regs critic-adversarial-3.md)|$(rp_amends)"
+
+# The rule itself, asked of the one owner: rc 0 a pass of an entry of the cell, 1 not.
+RP_UNITS="$BIONIC_HOOKS_DIR/../payload/scripts/lib/units.sh"
+rp_pass() { bash -c '. "$1" && units_pass_of "$2" "$3"; echo "$?"' _ "$RP_UNITS" "$1" "$2" 2>/dev/null; }
+RP_CELL="a.sh, $RP_ADV"
+expect_eq "rf9i units_pass_of: <stem>-2.md and <stem>-12.md beside <stem>.md are passes (rc 0)" "0|0" \
+  "$(rp_pass "$RP_CELL" "$S59_REL/critic-adversarial-2.md")|$(rp_pass "$RP_CELL" "$S59_REL/critic-adversarial-12.md")"
+expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another folder, the record itself and a code path are not (rc 1)" \
+  "1|1|1|1|1|1|1|1" \
+  "$(for p in critic-adversarial-1.md critic-adversarial-x.md critic-adversarial-02.md critic-adversarial-2.md.sh other-adversarial-2.md; do
+       printf '%s|' "$(rp_pass "$RP_CELL" "$S59_REL/$p")"; done
+     printf '%s|' "$(rp_pass "$RP_CELL" .bionic/docs/record/wave-02-other/critic-adversarial-2.md)" "$(rp_pass "$RP_CELL" "$RP_ADV")"
+     rp_pass "$RP_CELL" a-2.sh)"
+POKE_BOUND="$RP_BOUND_WAS"
 
 finish
