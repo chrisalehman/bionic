@@ -3,7 +3,7 @@
 # lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into thirteen slots: id step kind
 # task agent deps size serves Files status worktree base reads. Slots 5 and 10 to 13 are the run's: the parse fills
 # status `pending` and the others empty, and only the run's log moves them. Sourced, never executed; silent at source
-# time, since every verb is read through `$( )`. bash 3.2 and POSIX awk.
+# time. bash 3.2 and POSIX awk.
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need plan-read.sh plan_read_table || :
@@ -229,12 +229,37 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] -> the
-# row's one `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
+# -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"}
+}
+
+# units_section_sum <plan> <row> -> the cksum of the row's section.
+units_section_sum() {
+  local s
+  s="$(plan_read_section "${1:-}" "${2:-}" 2>/dev/null)" || s=""
+  s="$(printf '%s' "$s" | cksum)"; printf '%s\n' "${s%%[!0-9]*}"
+}
+
+# units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum; UNITS_KEPT
+# names the one judging it, empty for none; 2 unread facts.
+units_section_kept() {
+  local a s
+  UNITS_KEPT=""
+  bionic_need owed.sh owed_approved && bionic_need proof.sh proof_approved || return 2
+  if proof_approved "${1:-}" step3 && a="$(owed_approved "$1")" && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
+    UNITS_KEPT=approved
+    [ "$(plan_read_section "$a" "$2" 2>/dev/null)" = "$(plan_read_section "$1" "$2" 2>/dev/null)" ]; return
+  fi
+  _proof_fields && _units_facts_at "$1" || return 2
+  s="$(_proof_facts_awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_ev() == "born" && line_kv("row") == r && line_kv("sum") != "" { s = line_kv("sum") } END { print s }')" || return 2
+  [ -n "$s" ] || return 0
+  UNITS_KEPT="born at task-add"
+  [ "$s" = "$(units_section_sum "$1" "$2")" ]
 }
 
 # units_drop_event <plan> <row> <words> [unborn] -> one `drop` event in the run's log, or an `unborn` one (a refused

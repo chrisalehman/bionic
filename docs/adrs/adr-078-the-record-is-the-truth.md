@@ -26,6 +26,8 @@ created: 2026-11-09
 
 **Proposed** (Step 7, 2026-11-16), drafted at Step 2 on 2026-11-09. On Chris Lehman's rulings: D1 of the kernel charter (2026-10-26), D2 to D20 of the kernel map (GitHub issues 38 to 40, 2026-10-26 and 27), D1 to D12 of wave 50 (record/wave-50-one-log/design-ledger.md, 2026-11-09), and the cut, D44, D48 and D49 (2026-11-15): 2.0.0 reads a run at version 15 and nothing older. It supersedes ADR-002 (the tick reads the plan), ADR-027 (the task table as the unit register), ADR-032 (the task row as the tree's record) and ADR-035 (the budget the plan carries). It amends ADR-029 and ADR-038 (the brief is a rendered file the dispatch names, not a scaffold pasted into a prompt), and the twenty the map's research marked amended, each by the one clause that named a plan line or a hook arm as a fact's home.
 
+**Amended by** ADR-080 (Proposed 2026-11-20), which amends ADR-078's rule that whether a thing is alive is a rule about its process, by adding two such things: the watch and a running tick.
+
 ## Context
 
 Through version 14 a run's facts lived in its Markdown plan and in several record files, and many places in the tool each parsed them for themselves. The kernel spike counted 142 facts, 59 of them read by two or more grammars, and 105 recorded disagreements between two readers of one fact in four runs. Twenty of the fifty tasks born mid-run in those waves existed to repair one. Each repair added a reader. The two facts that already had one writer and one reader, the landing record and the asks register, never disagreed.
