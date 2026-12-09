@@ -682,7 +682,7 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
 }
 _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 
-# Each call with an id recorded since the plan's approval, from the kept answers, tab-joined; 2 unread.
+# The calls with an id since the plan's approval, from the kept answers, tab-joined; 2 unread.
 calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <kept|-> <fallback|->
   local log at out
   { bionic_need reader.sh reader_log && bionic_need line.sh line_answers && bionic_need proof.sh proof_facts_at \
