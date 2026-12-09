@@ -26,7 +26,9 @@ created: 2026-10-25
 
 **Proposed** (Step 7, 2026-10-25). On Chris Lehman's ruling D4 (wave-46 design-ledger Δ7, 2026-10-25 12:43 PM PDT: "1"), the design frame. D14 (merge unproved is an ask) and D16 (two refusals go, one stays) were defaulted at the design step and approved with the Step-2 card (Δ15). D5 (the tick starts the pass) was ruled "provisionally, option 1" with the orchestrator allowed to start it too (Δ14). It extends ADR-070 and ADR-072 and replaces neither. It narrows what ADR-054's `covered` admits at the merge and leaves that floor rule as it is.
 
-Amended by ADR-076 (2026-11-05): the word covers absence of proof at a head, covered or uncovered by content, and never a suite the whole run left red
+**Amended by** ADR-075 (Proposed 2026-10-27), which amends ADR-074's reading of "ran here" and replaces nothing: ADR-074's rule stands for every commit that moved code.
+
+**Amended by** ADR-076 (Proposed 2026-11-05), which amends ADR-074's sentence "The word never passes a suite a whole run left red: an owed or uncovered suite stays refused", which this ADR narrows to the owed suite.
 
 ## Context
 

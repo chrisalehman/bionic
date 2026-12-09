@@ -664,7 +664,7 @@ jg_add T6 1
 expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move to fix: refused (exit 1), unborn" "1|0" "$RC|$(jg_born '|ev=born|row=T6|')"
 poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
 expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
-  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|at=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
+  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|sum=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
 jg_add T7 2; poke "$RJG" task-add T7 --born "$JG_REC#2" --judged 'another'
 expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row is refused (exit 1) at 1 of cap 1" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'are counted (0 exempt under fix-policy: S1,S2-on)')"

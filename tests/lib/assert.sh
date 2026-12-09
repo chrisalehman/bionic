@@ -49,17 +49,30 @@ _tf_id() { git -C "${_TF_LIB%/*}" "$@" 2>/dev/null || true; }
 _TF_ID_WAS="$(_tf_id config --local --get-regexp '^user\.')"; _TF_HEAD_WAS="$(_tf_id rev-parse -q --verify HEAD)"
 _TF_REFS_WAS="$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"
 _tf_at() { case "$1" in *$'\n'"$2 "*) _TF_AT="${1#*$'\n'"$2 "}"; _TF_AT="${_TF_AT%%$'\n'*}" ;; *) _TF_AT=none ;; esac; }
-# A FAIL per branch made, deleted or moved off its own line; rows make and drop wt/ ones as they land.
+# The reflog words of the landing line's moves; a branch only they moved during a suite passes.
+_tf_line_move() { case "$1" in 'line: publish '*|'reviews-part: '*|'known-limits-part: '*|'close-out: reviews'*) ;; *) return 1 ;; esac; }
+# Why the move of <ref> from <was> to <is> is not the line's alone, read from the reflog entries above <was>; nothing when it is.
+_tf_by() {
+  local c s at="" by=""
+  while IFS=$'\t' read -r c s; do
+    if [ "$c" = "$2" ]; then [ -n "$by$at" ] || by=", and its reflog holds no entry at ${3:0:8}"; printf '%s' "$by"; return; fi
+    [ "$c" != "$3" ] || at=1
+    _tf_line_move "$s" || by=", moved by \"$s\", not the landing line"
+  done <<< "$(_tf_id log -g --format='%H%x09%gs' "$1")"
+  printf ', and its reflog holds no entry at %s' "${2:0:8}"
+}
+# A FAIL per branch made, deleted or moved by anything but the landing line; rows make and drop wt/ ones as they land.
 _tf_refs() {
-  local now ref h p="" was=$'\n'"$_TF_REFS_WAS"$'\n'
+  local now ref h w p="" was=$'\n'"$_TF_REFS_WAS"$'\n'
   now=$'\n'"$(_tf_id for-each-ref --format='%(refname) %(objectname)' refs/heads)"$'\n'
   while read -r ref h; do
     [ "$ref" != - ] || { p=1; continue; }
     case "$ref" in ''|refs/heads/wt/*) continue ;; esac
     _tf_at "$was" "$ref"; [ -z "$p" ] || [ "$_TF_AT" = none ] || continue
     h="$_TF_AT"; _tf_at "$now" "$ref"
-    [ "$h" = "$_TF_AT" ] || { [ "$h" != none ] && [ "$_TF_AT" != none ] && git -C "${_TF_LIB%/*}" merge-base --is-ancestor "$h" "$_TF_AT"; } \
-      || no "the checkout's branch $ref was ${h:0:8}, is ${_TF_AT:0:8}"
+    [ "$h" != "$_TF_AT" ] || continue
+    w=""; [ "$h" = none ] || [ "$_TF_AT" = none ] || { w="$(_tf_by "$ref" "$h" "$_TF_AT")"; [ -n "$w" ] || continue; }
+    no "the checkout's branch $ref was ${h:0:8}, is ${_TF_AT:0:8}$w"
   done <<< "$_TF_REFS_WAS"$'\n-'"$now"
 }
 
