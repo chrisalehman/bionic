@@ -443,14 +443,14 @@ expect_eq "IN-6 past the push's size (I3 given, exit 0), the start keeps the ter
   "$IN_RC|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'SURVIVAL-BEGIN')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'reader.sh .* instructions')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'the long rule: every word')"
 
 section "§SCRATCH-HOME: a scratch directory lies under the temporary folder, outside every .bionic/"
-IFS='|' read -r R _ <<< "$(make_world sh yes)"; L="$SANDBOX/l"; mkdir -p "$L/x"; ln -s x "$L/bionic-scratch"
+IFS='|' read -r R _ <<< "$(make_world sh yes)"; L="$SANDBOX/l"; mkdir -p "$L/x"; ln -s x "$L/bionic-scratch-$UID"
 sh_go() {  # <tmpdir> <name> -> the scratch line
   roster_row_fixture session="$SID_A" name="$2" agent_id="a$2" subagent_type=bionic:researcher >> "$R/.bionic/tmp/roster-$SID_A.state"
   jq -n --arg s "$SID_A" --arg a "a$2" '{session_id:$s,agent_id:$a,agent_type:"bionic:researcher",hook_event_name:"SubagentStart"}' \
     | ( cd "$R" && TMPDIR="$1" CLAUDE_CODE_SESSION_ID="$SID_A" bash "$REC" 2>"$SANDBOX/e" ) | jq -r .hookSpecificOutput.additionalContext | /usr/bin/grep -o "is .*/ "
 }
 D="$(sh_go "$SANDBOX/t" n)"; D="${D#is }"; D="${D% }"
-expect_eq "SH-1 the line names an existing directory under TMPDIR, no .bionic/" "$SANDBOX/t/bionic-scratch/$SID_A/n/|1" "$D|$([ -d "$D" ] && echo 1)"
-expect_eq "SH-2 a symlinked bionic-scratch root leaves the line out and logs it" "|1" "$(sh_go "$L" m)|$(/usr/bin/grep -c 'could not be made' "$SANDBOX/e")"
+expect_eq "SH-1 the line names an existing directory under TMPDIR, no .bionic/" "$SANDBOX/t/bionic-scratch-$UID/$SID_A/n/|1" "$D|$([ -d "$D" ] && echo 1)"
+expect_eq "SH-2 a symlinked scratch home leaves the line out and logs it" "|1" "$(sh_go "$L" m)|$(/usr/bin/grep -c 'could not be made' "$SANDBOX/e")"
 
 finish

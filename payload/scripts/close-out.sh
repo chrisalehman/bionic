@@ -814,11 +814,6 @@ act_tmp() {
     # The spare set first: the full path of every entry a live session other than this one owns.
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
-      if [ "$entry" = "$TMP_DIR/scratch" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
-        _co_tmp_scratch "$entry" && { spare_list="${spare_list}${entry}
-"; sk=1; }
-        continue
-      fi
       owner="$(_co_tmp_owner "${entry##*/}")"
       [ -n "$owner" ] || continue
       [ "$owner" = "$CO_SID" ] && continue
@@ -850,11 +845,18 @@ $entry
     done <<< "$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 2>/dev/null)"
   fi
 
+  # The scratch home lies outside the project; a process that cannot judge who is live sweeps none of it.
+  scratch_home
+  if declare -F alive_sessions >/dev/null 2>&1 && [ -d "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_HOME" ] && [ -O "$SCRATCH_HOME" ]; then
+    _co_tmp_scratch "$SCRATCH_HOME" || rmdir "$SCRATCH_HOME" 2>/dev/null || :
+    sk="$CO_SCRATCH_KEPT"
+  fi
+
   after="$(tmp_count)"
-  [ "$after" = "$((spared + kept + sk))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept + sk)) expected, for a live neighbour's spared state, this session's engaged marker and the scratch of a live agent)"
+  [ "$after" = "$((spared + kept))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept)) expected, for a live neighbour's spared state and this session's engaged marker)"
   TMP_LINE="$before entries under $TMP_DIR ($removed removed, $spared spared for a live neighbour session"
   [ "$kept" -eq 0 ] || TMP_LINE="$TMP_LINE, 1 kept: this session's engaged marker, removed as close-out's last act"
-  [ "$sk" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under it"
+  [ "$sk" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $sk live folder(s) under $SCRATCH_HOME"
   TMP_LINE="$TMP_LINE; this session's own state and every dead session's are never spared)"
 }
 
