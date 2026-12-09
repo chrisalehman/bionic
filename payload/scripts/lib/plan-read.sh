@@ -342,7 +342,7 @@ PLAN_READ_GONE_KEYS="abandoned cleaned current approved-by"
 PLAN_READ_GONE_SECTIONS="Verification Matrix|SDLC State|Handoff"
 PLAN_READ_NINE="id step kind task deps size serves files artifact"
 
-# <plan> -> plan_read_faults' Tasks cell lines, a \034 line, then `<id><TAB><task>` per row whose title may pass the cap.
+# <plan> -> plan_read_faults' Tasks lines, \034, then `<id><TAB><task>` per row whose title may pass the cap.
 _plan_read_tasks_shape() {
   bionic_need plan.sh plan_task_title || :
   _plan_read_lines "$1" | LC_ALL=C awk -v sec=Tasks -v key=id -v nine=" $PLAN_READ_NINE " -v most="${PLAN_TITLE_CAP:-0}" '
@@ -354,13 +354,13 @@ _plan_read_tasks_shape() {
     function row(   t, u, v, p) {
       if (!tc) return
       t = r[tc]; gsub(/\t/, " ", t); u = t; p = index(u, ". "); if (!p) p = index(u, " \302\267 "); if (p) u = substr(u, 1, p - 1)
-      # plan_task_title lies within u unless u holds no mark but a closing dot; its columns never pass its bytes.
+      # The title lies in u unless v is bare; a column is at least a byte.
       v = u; sub(/[.]$/, "", v)
       if (length(u) > most + 0 || v !~ /[!-~]/) { p = r[kc]; gsub(/\t/, " ", p); print p "\t" t }
     }'"$_PLAN_READ_TABLE"
 }
 
-# <plan> [<its Tasks walk>] -> at version 15, a line per part it has no place for. 0 with faults, 1 with none.
+# <plan> [<tasks walk>] -> at 15, a line per part it has no place for. 0 with faults, 1 with none.
 plan_read_faults() {
   [ -f "${1:-}" ] || return 2
   local v secs cells keys
@@ -376,9 +376,9 @@ plan_read_faults() {
   local l; for l in "$secs" "$cells" "$keys"; do [ -z "$l" ] || printf '%s\n' "$l"; done
 }
 
-# <plan> [<origin>] -> `<rule> TAB <part>` per write-hook rule the plan breaks: at 15, version-15, criterion-task, title,
-# and tasks-invalid (<origin> its landing record) unless a task-scale plan is not double and multi-agent; `gone TAB <its
-# approved copy, or none is kept>` for a plan gone while its log holds an undelivered step. 0 with faults, 1 with none.
+# <plan> [<origin>] -> `<rule> TAB <part>` per write-hook rule broken: at 15, version-15, criterion-task, title and
+# tasks-invalid (<origin> its landing record; a task-scale plan only double and multi-agent); `gone TAB <its approved
+# copy, or none is kept>` for a plan gone while its log holds a step neither delivered nor abandoned. 0 faults, 1 none.
 plan_shape_faults() {
   local h u=1
   [ -e "${1:-}" ] || { _plan_shape_gone "${1:-}"; return; }
@@ -393,7 +393,7 @@ plan_shape_faults() {
       || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
   [ -n "$h" ] && printf '%s\n' "$h"
 }
-# <plan> [<its Tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
+# <plan> [<tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
 plan_read_title_faults() {
   local rows id t out=""
   bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
