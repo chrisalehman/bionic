@@ -122,8 +122,7 @@ present_at() {
 present_log() {
   local log="$1" st=- src h="" off="" edge="" new i1="" i2="" i3="|" c=0 n k="" l ld=""
   PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""
-  log_mend "$log"; src="$LOG_READ"
-  ! _log_copy_place "$log" 2>/dev/null || [ ! -f "$_LC_COPY" ] || { src="$_LC_COPY"; st="${_LC_COPY%.log}.present"; }
+  log_file "$log"; src="$_LOG_FILE"; [ "$src" = "$log" ] || st="${src%.log}.present"
   st="${PRESENT_STATE:-$st}"
   [ -n "$_PRESENT_CODE" ] || { { h="$(<"$_PRESENT_SRC")"; } 2>/dev/null; [ -n "$h" ] || return 2
     _PRESENT_AWK="$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK"
@@ -142,13 +141,12 @@ present_log() {
   case "$h" in "present/v3|"*) [ -z "$ld" ] && [ "$k" != "$_PRESENT_CODE" ] || { off="${h#present/v3|}"; c="${off#*|}"; off="${off%%|*}"; } ;; esac
   case "$off" in ''|*[!0-9]*) off="" ;; *)
     _log_bytes "$edge"; [ "$off" = 0 ] && h=0 || h=$((_LB + 1)); h=$((off - h))
-    if [ -n "$LOG_EDGE_AT" ] && [ "$h" -ge "$LOG_EDGE_AT" ]; then _log_from "$LOG_EDGE_TEXT" $((h - LOG_EDGE_AT)); new="$_LF"
-    else new="$(tail -c "+$((h + 1))" "$src" 2>/dev/null; printf x)"; new="${new%x}"; fi
+    new="$(tail -c "+$((h + 1))" "$src" 2>/dev/null; printf x)"; new="${new%x}"
     _log_bytes "$new"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_at %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
     [ "$off" = 0 ] || case "$new" in "$edge"$'\n'*) new="${new#"$edge"$'\n'}" ;; *) off="" ;; esac ;;
   esac
   if [ -z "$off" ]; then
-    new="$(set -o pipefail; LOG_WHOLE=1 reader_lines "$log" reader_events && printf x)" || return 2
+    new="$(set -o pipefail; reader_lines "$log" reader_events && printf x)" || return 2
     new="${new%x}"; off=0 i1="" i2="" i3="|" c="" PRESENT_WHOLE=1 _PRESENT_TEXT="" _PRESENT_FK=""
   fi
   case "$new" in *$'\n'|'') ;; *$'\n'*) new="${new%$'\n'*}"$'\n' ;; *) new="" ;; esac

@@ -4,7 +4,7 @@
 # `reader_facts` folds lines into facts, in the order last set: lines equal but for `at=` are one (save a step or
 # approval given again, and timed hands); a later line with the same `reader_identity` fields replaces the earlier;
 # a discarded verdict replaces none; `cancel` retracts what it names. A question's form is `yes` (exit alone),
-# `value` (`key=value` lines) or `list` (facts). An unknown question, no plan or a missing argument exits 2. bash 3.2.
+# `value` (`key=value` lines), `list` (facts) or `raw` (the log's own lines, read before any fold). An unknown question, no plan or a missing argument exits 2. bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
@@ -19,7 +19,7 @@ function is_pr() { return ev() == "published" && line_kv("part") == "pr" }
 '
 
 READER_QUESTIONS=""
-reader_question() {  # <name> <yes|value|list> <function>
+reader_question() {  # <name> <yes|value|list|raw> <function>
   READER_QUESTIONS="${READER_QUESTIONS} $1:$2:$3"
 }
 READER_IDENTITY=""
@@ -67,11 +67,11 @@ reader_record() {  # <plan> -> its record directory; 2 no run's plan; above 2 th
   printf '%s/record/%s\n' "${dir%/*}" "$READER_SLUG"
 }
 
-# _reader_lost <plan> -> 0 when its record holds a file and no run.log, or it is archived and has none.
+# _reader_lost <plan> -> 0 when its record holds a file and no log stands, or it is archived and has none.
 _reader_lost() {
   local rec f
   rec="$(reader_record "$1")" || return 1
-  [ ! -e "$(reader_log_in "$rec")" ] || return 1
+  [ ! -e "$(reader_log_in "$rec")" ] && bionic_need log.sh log_file && ! log_file "$(reader_log_in "$rec")" || return 1
   if [ -d "$rec" ]; then for f in "$rec"/* "$rec"/.[!.]*; do [ -e "$f" ] && return 0; done; fi
   _reader_archived "$1"
 }
@@ -96,7 +96,7 @@ reader_log() {  # <plan> -> its run log path; exits as reader_record
   reader_log_in "$rec"
 }
 
-# A run is its log, mended first (lib/log.sh log_mend); no log, no event.
+# A run is its log; no log, no event.
 reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   local log
@@ -105,11 +105,11 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   reader_lines "$log" reader_events
 }
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
-# reader_lines <run log> [<counted as>] -> its lines, mended: the log's one read by path.
+# reader_lines <run log> [<counted as>] -> its lines, from lib/log.sh `log_file`'s file: the log's one read by path.
 reader_lines() {
-  LOG_READ="$1"; ! bionic_need log.sh log_mend || log_mend "$1"
-  [ -z "${BIONIC_COUNT:-}" ] || [ ! -f "$LOG_READ" ] || ! bionic_need log.sh log_count_bytes || log_count_bytes "${2:-reader_lines}" "$LOG_READ"
-  [ ! -f "$LOG_READ" ] || cat "$LOG_READ"
+  bionic_need log.sh log_file && log_file "$1" || return 0
+  [ -z "${BIONIC_COUNT:-}" ] || log_count_bytes "${2:-reader_lines}" "$_LOG_FILE"
+  cat "$_LOG_FILE"
 }
 
 _READER_FACTS_AWK='
@@ -184,6 +184,7 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
       printf 'reader: %s is not a plan in plans/ or incidents/, or one folder below\n' "$plan" >&2; return 2
     fi
     shift 2
+    [ "$form" != raw ] || { "$fn" "$plan" "$@"; return; }
     # Under pipefail, a failed fold is the exit.
     shopt -qo pipefail || pf=off
     set -o pipefail
@@ -272,6 +273,26 @@ _reader_hot_walk() {  # <facts> -> the three `_reader_hot` sets, walked in the s
       "run/v1|ev=approval|"*) line_field_v k "$l" key && _READER_HOT_KEYS="$_READER_HOT_KEYS$k|" ;;
     esac
   done
+}
+
+reader_question log raw reader_q_log
+# reader_q_log <plan> [--tail <n>] [--ev <kind>[,<kind>…]] [--line <n>[-<m>]] -> the log's lines verbatim; 2 no log
+reader_q_log() {
+  local log t="" ev="" a=1 b=0
+  log="$(reader_log "$1")" || return 2; shift
+  while [ "$#" -gt 0 ]; do
+    case "$1:${2:-}" in
+      --tail:[1-9]*) t="$2" ;; --ev:[a-z]*) ev="$2" ;; --line:[1-9]*) a="${2%%-*}" b="${2#*-}" ;; *) a=x ;;
+    esac
+    case "$t:$a:$b" in *[!0-9:]*|*::*|*:) a=x ;; esac
+    case "$a:$ev" in *[!0-9a-z,:]*|x*) printf 'reader: log takes --tail <n>, --ev <kind>[,<kind>…] or --line <n>[-<m>]\n' >&2; return 2 ;; esac
+    shift 2
+  done
+  bionic_need log.sh log_file && log_file "$log" || return 2
+  reader_lines "$log" reader_q_log | LC_ALL=C awk -F'|' -v a="$a" -v b="$b" -v kinds=",$ev," -v t="$t" "$_READER_AWK"'
+    NR < a + 0 || (b + 0 && NR > b + 0) || (kinds != ",," && !index(kinds, "," ev() ",")) { next }
+    t == "" { print; next }
+    { r[++k] = $0 } END { for (i = (k > t ? k - t + 1 : 1); i <= k; i++) print r[i] }'
 }
 
 reader_question step value reader_q_step

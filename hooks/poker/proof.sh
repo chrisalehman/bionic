@@ -514,6 +514,8 @@ whole_run_at_head() {
       die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
       exit 2
     fi
+    bionic_need log.sh log_publish && log_publish "$POKER_RUN_PLAN" \
+      || { die "end — the run is ended; its log stays in the home and reads through reader.sh <plan> log: the copy to the record failed"; exit 1; }
     say "end — the run of $POKER_RUN_PLAN is ended on the person's words."
     exit 0
   }

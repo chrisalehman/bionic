@@ -98,7 +98,7 @@ _units_live() {
   plan="$(_units_origin "$plan")"
   bionic_need proof.sh _proof_facts && bionic_need reader.sh reader_log || return 0
   log="$(reader_log "$plan" 2>/dev/null)" || return 0
-  [ -s "$log" ] && [ ! -L "$log" ] || return 0
+  bionic_need line.sh line_held && line_held "$log" && [ -s "$_LOG_FILE" ] || return 0
   _units_facts_at "$plan" || return 2
   _proof_derive _units_live "$plan" _units_live_made
 }

@@ -4,7 +4,8 @@
 #   §FOLD     a repeated line counts once, a later value answers, a cancelled line is absent, a step written again answers;
 #             an act by hand taken again at another time counts again.
 #   §NAME     every answer over a planted log equals the answer over it with each line's fields moved.
-#   §FORM     a yes or no answer prints nothing; value lines are `key=value`; list lines start `run/v1|`.
+#   §FORM     a yes or no answer prints nothing; value lines are `key=value`; list lines start `run/v1|`; `log` prints
+#             the lines of the home's log verbatim.
 #   §UNKNOWN  an unlisted question exits 2 and prints the list.
 #   §REST     the twelve log-side questions each answer a planted log in their form, honour the fold, and
 #             answer the same with each line's fields moved.
@@ -182,13 +183,20 @@ expect_eq "a page at 15 whose record holds files and no log reads unlogged, with
   "state=unlogged|1|n=0 state=open|n=0 state=open" \
   "$(W=lost; ask step | paste -sd' ' -)|$LOST_OPEN|$(W=hollow; ask step | paste -sd' ' -)|$(W=bare; ask step | paste -sd' ' -)"
 
-# A log the tool holds a copy of is restored by the read, so it reads its own step and not unlogged; the copy needs a repository.
-KP="$(mktemp -d)"; git init -q "$KP"; mkdir -p "$KP/docs/plans/epic-x" "$KP/docs/record/kept"
-printf -- '---\ncanonical_sdlc_version: 15\n---\n# kept\n' > "$KP/docs/plans/epic-x/kept.plan.md"
-KL="$(run_log "$KP/docs/plans/epic-x/kept.plan.md")"; printf 'run/v1|ev=step|n=4|by=me|at=2026-11-01T00:00:01Z\n' > "$KL"; seal_fixture "$KP/docs/plans/epic-x/kept.plan.md"
-printf 'a critic record\n' > "$KP/docs/record/kept/critic.md"; rm -f "$KL"
-expect_eq "a lost log the tool holds a copy of is restored and reads its step, not unlogged" "n=4 state=open|yes" \
-  "$(bash "$READER" "$KP/docs/plans/epic-x/kept.plan.md" step | paste -sd' ' -)|$([ -f "$KL" ] && echo yes || echo no)"
+# A run's log in the tool's home, with no file at its address, reads its own step and not unlogged; the home needs a repository.
+KP="$(cd "$(mktemp -d)" && pwd -P)"; git init -q "$KP"; mkdir -p "$KP/docs/plans/epic-x" "$KP/docs/record/kept"
+KPP="$KP/docs/plans/epic-x/kept.plan.md"; printf -- '---\ncanonical_sdlc_version: 15\n---\n# kept\n' > "$KPP"
+KL="$(run_log "$KPP")"; printf 'run/v1|ev=step|n=4|by=me|at=2026-11-01T00:00:01Z\n' > "$KL"
+printf 'a critic record\n' > "$KP/docs/record/kept/critic.md"
+expect_eq "a log in the home with no file at its address reads its step, not unlogged" "n=4 state=open|no" \
+  "$(bash "$READER" "$KPP" step | paste -sd' ' -)|$([ -e "$KP/docs/record/kept/run.log" ] && echo yes || echo no)"
+# fails-when: the log question is missing from the list, takes the kept state, or reads the address while the home holds the log.
+expect_eq "the log question is listed, of form raw" "log raw" "$(W=fold; ask nosuch 2>&1 | /usr/bin/grep '^log ')"
+printf 'run/v1|ev=dispatch|row=T%s|at=2026-11-01T00:00:0%sZ\n' 1 2 2 3 3 4 4 5 >> "$KL"
+printf 'run/v1|ev=dispatch|row=X9|at=2026-11-01T00:00:09Z\n' > "$KP/docs/record/kept/run.log"
+expect_regex "control: line 3 of the home's log is the second dispatch" '\|row=T2\|' "$(sed -n 3p "$KL")"
+KQ="$(bash "$READER" "$KPP" log --line 3-4)"; KQ_RC=$?
+expect_eq "log --line 3-4 prints lines 3 and 4 of the home's log, verbatim, exit 0" "$(sed -n 3,4p "$KL")|0" "$KQ|$KQ_RC"
 
 section "UNKNOWN"
 W=fold; out="$(ask nosuch 2>&1)"; expect_status "an unlisted question exits 2" 2 "$?"

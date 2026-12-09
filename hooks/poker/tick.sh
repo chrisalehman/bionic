@@ -405,9 +405,9 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
     && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && last="$(tick_room_last "$log")" || return 0
   [ "$last" = "$cur" ] && return 0
-  [ -f "${BIONIC_WATCH_STAMP:-}" ] && ! log_newer "$log" "$BIONIC_WATCH_STAMP" && own=1
+  [ -f "${BIONIC_WATCH_STAMP:-}" ] && { ! log_file "$log" || ! log_newer "$_LOG_FILE" "$BIONIC_WATCH_STAMP"; } && own=1
   RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" "key=$wkey" && [ -n "$own" ] \
-    && TICK_ROOM_OWN="$(reader_size "$log") $log" || :
+    && log_file "$log" && TICK_ROOM_OWN="$(reader_size "$_LOG_FILE") $_LOG_FILE" || :
 }
 
 tick_room_last() {
@@ -2086,20 +2086,22 @@ EOF
     } | cksum)
     WL_TOKEN="$a-$b"
   }
-  # watch_look_docs_moved <plan> <reference file> [<bytes> <log>] -> rc 0 when anything under the plan's docs root is
-  # newer than the reference, or no root is found. The plan's own folder is left out: the judge's dry copy is made there
-  # each tick. So are a log still <bytes> long and its folder: the tick's own room append.
+  # watch_look_docs_moved <plan> <reference file> [<bytes> <log>] -> rc 0 when the run's log or anything under the plan's
+  # docs root is newer than the reference, or no root is found. The plan's own folder is left out: the judge's dry copy
+  # is made there each tick. So are a log still <bytes> long and its folder: the tick's own room append.
   watch_look_docs_moved() {
-    local docs="${1:-}" own="${3:-}"
+    local docs="${1:-}" own="${3:-}" log
     own="${own#* }"; [ -n "${3:-}" ] && [ "$(wc -c < "$own" 2>/dev/null)" -eq "${3%% *}" ] 2>/dev/null || own=""
+    bionic_need log.sh log_file && log="$(reader_log "$docs" 2>/dev/null)" && log_file "$log" && log="$_LOG_FILE" || log=.
     docs="${docs%/*}"; docs="${docs%/*}"
     [ "${docs##*/}" = plans ] || return 0
     docs="${docs%/*}"
     [ -d "$docs" ] && [ -f "${2:-}" ] || return 0
     case "$2" in /*) ;; *) return 0 ;; esac
-    own="${own:+./${own#"$docs"/}}"
+    case "$own" in "$docs"/*) own="./${own#"$docs"/}" ;; esac
+    case "$log" in "$docs"/*) log=. ;; esac
     set -- "${1%/*}" "$2" "${own:--}"
-    [ -n "$(cd "$docs" && find -H . -newer "$2" ! -path "./${1#"$docs"/}" ! -path "$3" ! -path "${3%/*}" -print -quit 2>/dev/null)" ]
+    [ -n "$(cd "$docs" && find -H . "$log" -newer "$2" ! -path "./${1#"$docs"/}" ! -path "$3" ! -path "${3%/*}" -print -quit 2>/dev/null)" ]
   }
   watch_look_keep() {  # <look> <stamp> <token> <root> <repo> <plan> <pr> <rest> <own> -> the look written, its mtime the stamp's
     { printf 'watch-look/v2\ntoken=%s\nroot=%s\nrepo=%s\nplan=%s\npr=%s\nrest=%s\nown=%s\n' "$3" "$4" "$5" "$6" "$7" "$8" "$9" > "$1" \

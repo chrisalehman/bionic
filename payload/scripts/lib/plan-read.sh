@@ -385,8 +385,8 @@ _plan_shape_gone() {
   local log c
   bionic_need reader.sh reader_log || return 1
   log="$(reader_log "$1" 2>/dev/null)" || { bionic_need log.sh log_copy_of && log_copy_of "$1" || return 1; log="$LOG_COPY_LOG"; }
-  awk -F'|' '$1 != "run/v1" { next } $2 == "ev=abandon" { x = 1 } $2 == "ev=step" { s = $0 }
-    END { exit !(s != "" && !x && (s !~ /\|n=9(\||$)/ || s ~ /\|delivered=no(\||$)/)) }' "$log" 2>/dev/null || return 1
+  reader_lines "$log" _plan_shape_gone | awk -F'|' '$1 != "run/v1" { next } $2 == "ev=abandon" { x = 1 } $2 == "ev=step" { s = $0 }
+    END { exit !(s != "" && !x && (s !~ /\|n=9(\||$)/ || s ~ /\|delivered=no(\||$)/)) }' 2>/dev/null || return 1
   bionic_need root.sh git_common_dir && c="$(git_common_dir "$1" 2>/dev/null)" \
     && c="$(ls -t "$c/${SEAL_HOME_NAME:-bionic-seal}/${1##*/}".*.approved 2>/dev/null | head -1)"
   printf 'gone\t%s\n' "${c:-none is kept}"
