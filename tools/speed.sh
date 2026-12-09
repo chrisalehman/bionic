@@ -178,7 +178,7 @@ sp_input() {
 
 sp_load1() { sysctl -n vm.loadavg 2>/dev/null | awk '{ print $2 }'; }
 
-# sp_voidness <label> <out> <err> -> yes for a ready run that printed neither a `waiting:` line nor QUEUED, else no.
+# sp_voidness <label> <out> <err> -> yes for a ready run that printed no `waiting:` line and no QUEUED, else no.
 sp_voidness() {
   case "$1" in ready-*) ;; *) echo no; return 0 ;; esac
   /usr/bin/grep -q -e '^waiting: ' -e 'QUEUED' "$2" "$3" && echo no || echo yes
@@ -207,7 +207,7 @@ sp_look() {
   SP_CMD=(env BIONIC_WATCH_LOOK="$1/look" "${SP_CMD[@]}")
 }
 
-# sp_median <name> <timing lines on stdin> -> the `median` line over the lines marked void=no, with the void ones counted.
+# sp_median <name> <timing lines on stdin> -> the `median` line over the void=no lines, the void ones counted.
 sp_median() {
   local lines walls nv nvoid
   lines="$(cat)"
@@ -252,7 +252,7 @@ sp_count() {
 
 # sp_count_env <file> -> a BASH_ENV file whose DEBUG trap writes to fd 9, behind the record mark, each command word that is a file.
 sp_count_env() {
-  cat > "$1" <<'ENVEOF'
+  cat > "$1" <<'E1'
 set -T
 exec 63>/dev/null
 _zB=" $(compgen -b; compgen -k) "
@@ -359,12 +359,12 @@ _zr() {
   _zf "$_zx"
 }
 trap 'case "$BASH_COMMAND" in [\$\"]*) _zr "$BASH_COMMAND" "$@" ;; *) _zr "$BASH_COMMAND" ;; esac' DEBUG
-ENVEOF
+E1
 }
 
 # sp_count_awk <file> -> the reader of a trace: a record's program, past assignments and exec, words read as the shell quotes.
 sp_count_awk() {
-  cat > "$1" <<'AWKEOF'
+  cat > "$1" <<'E2'
 function word(s, i,   n, j, k, b, ch) {
   n = length(s)
   while (i <= n && substr(s, i, 1) == " ") i++
@@ -408,10 +408,10 @@ BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) ski
     sub(/.*\//, "", p); c[p]++; t++
   }
 }
-# log_read is what the command read of the log; loaded adds the kept state and the facts file it took in whole
+# log_read: the command's reads of the log; loaded adds the kept state and the facts file
 END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read)$/) lb += kv[3] } }
   printf "starts=%d rc=%d log_read=%d loaded=%d shell=%s\n", t, rc, lb, ld, S; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }
-AWKEOF
+E2
 }
 
 # sp_traced <copy> <label> <stdin> <command…> -> the command run once under SP_SHELL, its program starts counted (a lower bound):
@@ -422,7 +422,7 @@ sp_traced() {
   /usr/bin/grep -rhoE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' "$c/proj/hooks" "$c/proj/payload/scripts" \
     | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$c/out/count-funcs"
   "$SP_SHELL" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
-  v="$("$SP_SHELL" -c 'echo ${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}' 2>/dev/null)"
+  v="$("$SP_SHELL" -c 'echo ${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}')"
   if [ "${v:-0}" -ge 41 ]; then
     ea=(PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace)
   else
