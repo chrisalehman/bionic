@@ -420,17 +420,15 @@ figures_ceilings() {
 }
 # figures_check <version> <changelog text> -> check 13, the three readings' lines; 1 when one differs, 2 when one cannot run.
 figures_check() {
-  local e kl k o r said="" bad=0
+  local e kl lo co go rl rc rg o
   e="$(entry_text "$2" "$1")"; kl="$(entry_part "$2" "$1" 'Known limits')"
-  for k in limits counts ceilings; do
-    o="$("figures_$k" "$e" "$kl")"; r=$?
-    [ "$r" -le 1 ] || { printf '%s\n' "$o"; return 2; }
-    [ "$r" -eq 0 ] || bad=1
-    printf '%s\n' "$o" | sed '$d'
-    said="$said, ${o##*$'\n'} $k"
-  done
-  [ "$bad" -eq 0 ] || return 1
-  echo "figures: ${said#, } agree"
+  lo="$(figures_limits "$e" "$kl")"; rl=$?
+  co="$(figures_counts "$e")"; rc=$?
+  go="$(figures_ceilings "$e")"; rg=$?
+  [ "$rc" -le 1 ] || { printf '%s\n' "$co"; return 2; }
+  for o in "$lo" "$co" "$go"; do printf '%s\n' "$o" | sed '$d'; done
+  [ $(( rl | rc | rg )) -eq 0 ] || return 1
+  echo "figures: ${lo##*$'\n'} limits, ${co##*$'\n'} counts, ${go##*$'\n'} ceilings agree"
 }
 fold_rc() {
   case "$1" in
