@@ -1172,12 +1172,12 @@ _card_chain_block() {  # <plan>
 #
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 #
-# The requirements file's `## Inherited deferrals` disposes of one, `<id>` being `<record>#<n>`, by:
+# The requirements file's `## Inherited deferrals` disposes of one, `<id>` being `<record>#<anchor>`, by:
 #
 #     adopted: <id> as REQ-<n>   ·   again: <id>   ·   closed: <id> <reason>
 #
-# A disposal naming an id not carried is refused. The predecessor is the newest continuation by mtime, never the
-# run's own. `step1` and close-out's `card.sh inherited` read through one function, so they agree.
+# A disposal naming an id not carried, or of no shape, is refused. The predecessor is the newest other continuation by
+# mtime. `step1` and close-out's `card.sh inherited` read through one function.
 _card_predecessor() {  # <docs root> <own wave slug> -> the newest other continuation, or nothing
   local f best=""
   for f in "$1"/record/*/continuation.md; do
@@ -1194,13 +1194,14 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
     { sub(/\r$/, ""); sub(/[ \t]+$/, "") }
     /^## / { s = ($0 == "## Inherited deferrals"); next }
     !s { next }
-    /^adopted:[ \t]+[^ \t]+#[0-9]+[ \t]+as[ \t]+REQ-[0-9]+$/ { split($0, f, /[ \t]+/); print "adopted\t" f[2] "\t" $0; next }
-    /^again:[ \t]+[^ \t]+#[0-9]+([ \t]+said=".+")?$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
-    /^closed:[ \t]+[^ \t]+#[0-9]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0 }' "$1"
+    /^adopted:[ \t]+[^ \t]+#[^ \t]+[ \t]+as[ \t]+REQ-[0-9]+$/ { split($0, f, /[ \t]+/); print "adopted\t" f[2] "\t" $0; next }
+    /^again:[ \t]+[^ \t]+#[^ \t]+([ \t]+said=".+")?$/ { split($0, f, /[ \t]+/); print "again\t" f[2] "\t" $0; next }
+    /^closed:[ \t]+[^ \t]+#[^ \t]+[ \t]+[^ \t]/ { split($0, f, /[ \t]+/); print "closed\t" f[2] "\t" $0; next }
+    /^(adopted|again|closed):/ { print "shapeless\t-\t" $0 }' "$1"
 }
 
 # _card_inherited <requirements file> -> `<open|adopted|again|closed>\t<deferred line>` per predecessor line, then
-# `unknown\t<disposal line>` per disposal naming none (the first disposal of an id counts). A `debt:` line prints
+# `unknown\t<disposal line>` per disposal naming none or of no shape. A `debt:` line prints
 # `open`, or `unknown` when `DEBT_LINE_ERE` refuses it.
 _card_inherit_from() {  # <requirements file> -> the continuation its run inherits from, or nothing
   local root slug
@@ -3110,8 +3111,11 @@ case "$1" in
     exit 1 ;;
   inherited)
     [ "$#" -eq 2 ] || _card_usage "inherited takes exactly one requirements file path (got $(( $# - 1 )))"
+    inh="$(_card_inherited "$2")"
+    l="$(printf '%s\n' "$inh" | awk -F '\t' '$1 == "unknown" && index($2, "debt: ") != 1 { print $2; exit }')"
+    [ -z "$l" ] || _card_inherit_refuse "$l"
     # close-out carries debt lines itself, so they are withheld here.
-    _card_inherited "$2" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^open${CARD_TAB}debt: "
+    [ -z "$inh" ] || printf '%s\n' "$inh" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^open${CARD_TAB}debt: " || true
     exit 0 ;;
   inherited-debt)
     [ "$#" -eq 2 ] || _card_usage "inherited-debt takes exactly one requirements file path (got $(( $# - 1 )))"
