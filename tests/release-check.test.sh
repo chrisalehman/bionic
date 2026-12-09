@@ -95,7 +95,7 @@ rc_build() {
     && rc_lib proof_finding_event "$RC_PLAN" "ref=$RC_REF#2" severity=S3 reach=on to=deferred "title=the second limit" \
       "stated=$RC_S2" || return 1
   seal_fixture "$RC_PLAN"
-  # Rendered under LC_ALL=C, as the check renders it: under a UTF-8 locale the reader cannot load the Latin-1 byte.
+  # Under LC_ALL=C, as the check renders it: under UTF-8 the reader cannot load the Latin-1 byte.
   note="$(cd "$P" && LC_ALL=C bash "$J/hooks/session-poker.sh" release-note --at "$h0" --on "$RC_ON" "$RC_PLAN" 2>&1)" \
     && [ -n "${note##*could not tell*}" ] || { printf '%s\n' "$note" | sed 's/^/    | /' >&2; return 1; }
   printf '# Changelog\n\n## %s — 2026-12-07\n\n### The work\n\n- one change\n\n### Known limits\n\n- %s\n- %s\n\n%s\n' \
@@ -179,10 +179,8 @@ expect_eq "(un2b) …and release_deferrals answers that one deferral, stated" "r
 P="$UN_P" RC_PLAN="$UN_PLAN"
 
 section "§FIGURES: a limit, a size count or a command ceiling stated twice is held to its other statement"
-# fails-when: the check reads no opening, so a limit Known limits omit passes (fg1); it reads the entry's counts and not
-# tests/lib/size.ceiling's (fg2), or neither (fg2b); it holds no stated ceiling to SC_CEILING (fg3); or a matching
-# entry does not pass (fg4).
-# On a copy of the project, with a ceilings table and a commit whose count the entry and size.ceiling state.
+# fails-when: the opening (fg1), size.ceiling (fg2), the entry's counts (fg2b) or SC_CEILING (fg3) is left unread; a
+# matching entry fails (fg4).
 FG_P="$P" FG_PLAN="$RC_PLAN"
 cp -R "$P" "$RC_ROOT/project-3" && P="$RC_ROOT/project-3" && RC_PLAN="$P/${FG_PLAN#"$FG_P"/}"
 mkdir -p "$P/payload/scripts/lib" "$P/tests/lib"
@@ -193,8 +191,7 @@ FG_N="$(cd "$P" && bash "$J/tests/lib/release-check.sh" --count "$FG_AT")"
 expect_true "(fg0) precondition: --count gives five numbers at the stated head: $FG_N" \
   test -n "$(printf '%s\n' "$FG_N" | /usr/bin/grep -xE '[0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+')"
 FG_T="${FG_N%% *}"
-# fg_run <opening> <Known limits line> <size.ceiling text> -> the check over a commit whose entry opens with the opening and
-# whose Known limits begin with the line; FG_OUT its figures lines, joined by `|`, and RC_RC its exit.
+# fg_run <opening> <Known limits line> <size.ceiling text> -> the check over them committed: FG_OUT its figures lines, RC_RC.
 fg_run() {
   printf '%s\n' "$FG_CL" | FG_O="$1" FG_K="$2" LC_ALL=C awk '
     { print } /^## / { print ""; print ENVIRON["FG_O"] } /^### Known limits/ { print ""; print ENVIRON["FG_K"] }' \
@@ -205,7 +202,7 @@ fg_run() {
   FG_OUT="$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -E '^figures: |^release-check: .*(Known limits omit|--count says|SC_CEILING says)' \
     | paste -sd'|' -)"
 }
-# fg_open <group> <ceiling> -> an opening that states a limit Known limits carry, the group at FG_AT and the close ceiling.
+# fg_open <group> <ceiling> -> an opening stating a limit, the group at FG_AT and close's ceiling.
 fg_open() {
   printf '%s\n' "AC-9.9 is not met, the work to meet it carried (D9). The design follows D7. The close command starts 1,000" \
     "programs against its ceiling of $2. The sizes are \`$1\` at \`$FG_AT\`."
@@ -221,20 +218,18 @@ fg_run "$FG_OK_O" "$FG_OK_K" "tests v9.9.9 $((FG_T + 1)) # at $FG_AT"
 expect_eq "(fg2) release-check: tests/lib/size.ceiling states tests $((FG_T + 1)); --count says $FG_T, rc 1" \
   "1|release-check: tests/lib/size.ceiling states tests $((FG_T + 1)); --count says $FG_T" "$RC_RC|$FG_OUT"
 fg_run "$(fg_open "$((FG_T + 1)) ${FG_N#* }" 1,011)" "$FG_OK_K" "$FG_OK_S"
-expect_eq "(fg2b) the entry's stated group differs by one: release-check: the entry states count …; --count says …, rc 1" \
+expect_eq "(fg2b) the entry's group one over is refused, rc 1" \
   "1|release-check: the entry states count $((FG_T + 1)) ${FG_N#* }; --count says $FG_N" "$RC_RC|$FG_OUT"
 fg_run "$(fg_open "$FG_N" 1,012)" "$FG_OK_K" "$FG_OK_S"
-expect_eq "(fg3) release-check: the entry states close 1012; SC_CEILING says 1011, rc 1" \
+expect_eq "(fg3) close's ceiling stated one over is refused, rc 1" \
   "1|release-check: the entry states close 1012; SC_CEILING says 1011" "$RC_RC|$FG_OUT"
 fg_run "$FG_OK_O" "$FG_OK_K" "$FG_OK_S"
-expect_eq "(fg4) all three agree, the line naming no head and the sentence stating no limit unread: figures: 2 limits, 2 counts, 1 ceilings agree, rc 0" \
+expect_eq "(fg4) all agree, a line naming no head and a sentence stating no limit unread, rc 0" \
   "0|figures: 2 limits, 2 counts, 1 ceilings agree" "$RC_RC|$FG_OUT"
-[ "$RC_RC" = 0 ] || printf '%s\n' "$RC_OUT" | sed 's/^/    | /'
-# fails-when: a head this repository does not hold is refused, as a fixture holding a copy of a real entry would be, or
-# passes with no line saying it was not held.
+# fails-when: a head the repository lacks is refused, as in a fixture copying a real entry, or passes unsaid.
 fg_run "$FG_OK_O" "$FG_OK_K" "$FG_OK_S
 tools v9.9.9 1 # at 0123456789ab"
-expect_eq "(fg5) a head that is no commit here is not held, with one line, and the rest agree, rc 0" \
+expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "0|figures: 0123456789ab is no commit here, so the counts tests/lib/size.ceiling states at it are not held|figures: 2 limits, 2 counts, 1 ceilings agree" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"

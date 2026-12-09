@@ -38,11 +38,8 @@ set +x +v
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
 #  12. the project's own git config holds no identity.
-#  13. the figures the entry states twice: an `AC-<n>.<m>` or `D<n>` in a sentence of its opening holding "not met" or
-#      "carried" must stand under its Known limits; a backticked group of `--count`'s five numbers followed by
-#      at `<hex>`, and a tests/lib/size.ceiling line whose comment holds `at <hex>`, must equal `--count` at that head;
-#      a `ceiling of <n>` in a sentence naming `the <command> command` must equal the command's SC_CEILING at the head.
-#      A pass prints `figures: <n> limits, <n> counts, <n> ceilings agree`.
+#  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
+#      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -380,9 +377,9 @@ figures_limits() {
   done
   echo "$n"; return "$bad"
 }
-# figures_counts <entry> -> each size count the entry or tests/lib/size.ceiling states at a head that differs from
-# `--count` there, then the count read. A head that is no commit here holds nothing, as a plan not found holds no
-# limit, with one line; 2 when a commit named cannot be counted.
+# figures_counts <entry> -> each `--count` group the entry states at `<hex>`, and each tests/lib/size.ceiling line whose
+# comment holds `at <hex>`, that differs from `--count` there, then the count read; a head that is no commit here is not
+# held, one line; 2 when one cannot be counted.
 figures_counts() {
   local w hex nm x y c="" ph="" n=0 bad=0
   while read -r w hex nm x; do
