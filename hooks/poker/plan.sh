@@ -788,6 +788,7 @@ EOF
     ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || said_check "$TA_DROP" "$TA_PLAN" "the drop of a planned whole run" || exit $?
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
+    worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
     say "task-add — $TA_ID is dropped: its drop is in the run's log with the words given, and $TA_PLAN is unchanged."
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0

@@ -587,9 +587,22 @@ _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
   printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
     | while read -r b n a r; do
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
-      elif bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open "budget:$b" "budget: $b" \
-        "$b $n/$a at the landing of ${3:-a row}, past its rule of $r over: nothing landed, and the person rules" >/dev/null 2>&1; fi
+      elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open "budget:$b:$3" "budget: $b of $3" \
+        "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed, and the person rules" >/dev/null 2>&1; fi
     done
+  return 0
+}
+# Closes each open budget ask of <row>; a log holding no ask that could be one is read without starting a program.
+worktree_budget_close() {  # <root> <plan> <row> <landed|dropped>
+  local log t k
+  [ -n "${3:-}" ] && bionic_need owed.sh owed_list_plan && log="$(owed_register "$1" "$2")" && [ -f "$log" ] || return 0
+  t="$(<"$log")"
+  case "$t" in *"|ev=ask|key=budget:"*":$3|"*) ;; *) return 0 ;; esac
+  while IFS=$'\t' read -r k _; do
+    t="${k#budget:}"; t="${t%:"$3"}"
+    [ "$k" = "budget:$t:$3" ] && case "$t" in ''|*[!a-z]*) false ;; esac || continue
+    OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="${LINE_SID:-line}" owed_close "$k" "$4 $3" >/dev/null 2>&1
+  done <<< "$(owed_list_plan "$2" "$1" 2>/dev/null)"
   return 0
 }
 
