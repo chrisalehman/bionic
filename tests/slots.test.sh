@@ -795,21 +795,19 @@ printf 'r-lapse.held=%s\n' "$(room_says 'held W-1 since ')"
 backdate "$r/w1-report.md" 200; poke "$r" tick; o="$o/$(room_orders "$r")"
 printf 'r-lapse.sd=%s\n' "$(room_says 'STANDDOWN W-1 ')"
 printf 'r-lapse=%s\n' "$o"
-# W-1 made to stand down: the three readers over one roster, orders file and transcript (the wall's own start row is put back).
-room_three() {  # <label> <order|stop|refused> -> stop-hook room / wall verdict / tick FILL / orders
-  local r k
+room_three() {  # <order|stop|refused>: W-1 made to stand down, then the wall, the turn end and the tick read one roster
+  local r k w
   r="$(room_met "$1")"; k="$r/kept"
-  { jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"go"}}'; cat "$tr"; } > "$tr.n" && mv "$tr.n" "$tr"
-  if [ "$2" = order ]; then poke "$r" tick; else
+  { jq -nc '{type:"user",message:{role:"user",content:"go"}}'; cat "$tr"; } > "$tr.n" && mv "$tr.n" "$tr"
+  if [ "$1" = order ]; then poke "$r" tick; else
     jq -nc --arg t "$(date -u +%FT%T.000Z)" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"s",name:"TaskStop",input:{task_id:"W-1"}}]}}' >> "$tr"
-    [ "$2" = stop ] || jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"s",is_error:true}]}}' >> "$tr"
+    [ "$1" = stop ] || jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"s",is_error:true}]}}' >> "$tr"
   fi
-  cp "$(roster_of "$r")" "$k"
-  printf '%s.wall=%s\n' "$1" "$(bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$1" "$tr" | sed -n "s/^$1.wall=//p")"
+  cp "$(roster_of "$r")" "$k"; w="$(bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$1" "$tr" | sed -n "s/^$1.wall=//p")"
   cp "$k" "$(roster_of "$r")"; s31_stop "$r" "$tr"; forget_digest "$r"; poke "$r" tick
-  printf '%s.got=%s/%s/%s\n' "$1" "$(/usr/bin/grep '|ev=stop|' "$(run_log "$r"/.bionic/docs/plans/*/*.plan.md)" | tail -n 1 | sed -n 's/.*|open=\([0-9]*\)|.*/\1/p')" "$(room_says 'FILL T1')" "$(room_orders "$r")"
+  printf '%s=%s %s/%s/%s\n' "$1" "$w" "$(/usr/bin/grep '|ev=stop|' "$(run_log "$r"/.bionic/docs/plans/*/*.plan.md)" | tail -1 | sed -n 's/.*|open=\([0-9]*\)|.*/\1/p')" "$(room_says 'FILL T1')" "$(room_orders "$r")"
 }
-room_three t3-order order; room_three t3-stop stop; room_three t3-refused refused
+room_three order; room_three stop; room_three refused
 rm -f "$tr"
 ROOM_TS_EOF
 cat > "$ROW/w.sh" <<'ROOM_W_EOF'
@@ -841,11 +839,8 @@ room_wall() {  # <label> <repo> [<transcript>] -> the verdict, and whether the r
     *) printf '%s.cap=\n' "$1" ;;
   esac
 }
-if [ "$#" -ge 6 ]; then  # <tests> <repo> <sid> <parent> <label> <transcript>: the wall over a repository another child built
-  SID_A="$3"; SANDBOX_P="$4"; write_attestation "$2" "$SID_A"; watch_rested "$2" "$SID_A"
-  p="$2/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; bound_marker "$2" "$SID_A" "$p"; seal_fixture "$p" "$(run_log "$p")"
-  room_wall "$5" "$2" "$6"; exit 0
-fi
+if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; write_attestation "$2" "$SID_A"
+  p="$2/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; bound_marker "$2" "$SID_A" "$p"; room_wall "$5" "$2" "$6"; exit 0; fi
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
@@ -896,9 +891,8 @@ expect_eq "r-lapse.0 precondition: a hold written after the order is printed" 1 
 expect_eq "r-lapse.0b …and a moved fingerprint stands W-1 down again" 1 "$(room_get ts.out r-lapse.sd)"
 expect_eq "r-lapse the held tick writes no order and the lapsed hold gets a new one" "1/1/2" "$(room_get ts.out r-lapse)"
 
-expect_eq "t3 ordered stood down: the turn end counts open=0, the wall admits, the tick fills T1 (one order)" "allow 0/1/1" "$(room_get ts.out t3-order.wall) $(room_get ts.out t3-order.got)"
-expect_eq "t3 a plain TaskStop, no order: the same, and the tick writes no order" "allow 0/1/" "$(room_get ts.out t3-stop.wall) $(room_get ts.out t3-stop.got)"
-expect_eq "t3 a refused TaskStop still counts open at the turn end and the wall (the tick then orders it)" "deny 1/1/1" "$(room_get ts.out t3-refused.wall) $(room_get ts.out t3-refused.got)"
+expect_eq "three readers: an ordered, a stopped and a refused-stop writer (wall open/stop/FILL/orders)" \
+  "allow 0/1/1 allow 0/1/ deny 1/1/1" "$(room_get ts.out order) $(room_get ts.out stop) $(room_get ts.out refused)"
 
 section "OWNER — one state per open name"
 
