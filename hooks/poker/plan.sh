@@ -1125,10 +1125,7 @@ EOF
   # hands the row on this session's roster). All rendered: the scaffold from the cells, the judgment from the task's
   # section (`plan_read_section`), the review range, Questions and Lands-red from the reader. A judgment the plan
   # lacks is said in words; supply it by writing the section and rendering again. The plan is never changed.
-  # REFUSED (1), nothing written: an id that is no row id, no Tasks table, a row missing or twice, a name not this
-  # row's, a file of that name this verb did not render, a section typing a contract label or unlike the approved or
-  # born one, a review row whose questions are not one reader's, and a file naming a session-poker verb the listing
-  # lacks. REFUSED (2): the scaffold, the plan parser or a scratch file cannot be had.
+  # A refusal writes nothing: exit 1 for what the plan, the log or the name holds, 2 for what cannot be had.
   poker_verb_brief() {
     plan_verb_open brief
     if ! plan_verb_id_ok "$BRF_ID"; then

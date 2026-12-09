@@ -3,7 +3,7 @@
 # lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into thirteen slots: id step kind
 # task agent deps size serves Files status worktree base reads. Slots 5 and 10 to 13 are the run's: the parse fills
 # status `pending` and the others empty, and only the run's log moves them. Sourced, never executed; silent at source
-# time, since every verb is read through `$( )`. bash 3.2 and POSIX awk.
+# time. bash 3.2 and POSIX awk.
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need plan-read.sh plan_read_table || :
