@@ -15,7 +15,7 @@ section "§EVENTS: each event is one line, appended by one write, to the landing
 RE="$(ll_world)"
 expect_nonempty "(fixture) the world repository was made" "$RE"
 PE="$(ll_plan "$RE")"
-expect_eq "(e1) line_record names the bound plan's landing record, the run's log" "$(ll_log "$RE")" "$(line_record "$PE")"
+expect_eq "(e1) the run's log is the home's file, and line_record's address holds no file" "home|no" "$(case "$(ll_log "$RE")" in */.git/bionic-seal/*.log) echo home ;; esac)|$([ -e "$(line_record "$PE")" ] && echo yes || echo no)"
 CE="$(ll_carrier)"
 TE="$RE/.worktrees/T1"
 line_ready_event "$PE" row=T1 name=wx-T1 "commit=$(git -C "$TE" rev-parse HEAD)" branch=wt/T1 "tree=$TE" debt=- "carrier=$CE" >/dev/null; RCE=$?

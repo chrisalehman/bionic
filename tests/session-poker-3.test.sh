@@ -931,7 +931,7 @@ PWF="$(s42_plan "$RWF" 6)"; git -C "$RWF" branch -q wave/01-fixture
 WF_H="$(git -C "$RWF" rev-parse wave/01-fixture)"; WF_REC="record/wave-01-fixture/adv-who.md"; WF_LOG="$(plan_fixture_log "$PWF")"
 { printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 3\n' "$WF_H" "$WF_H"
   for n in 1 2 3; do printf 'finding: %s S2 on lib/a.sh:%s data lost %s\nshown: %s bash lib/a.sh\nsentence: %s data is lost %s\n' "$n" "$n" "$n" "$n" "$n" "$n"; done
-} > "${WF_LOG%/*}/adv-who.md"
+} > "$RWF/.bionic/docs/$WF_REC"
 lr_review "$WF_REC" "$WF_H" "$PWF" "$WF_LOG"
 said_as typed "$RWF"
 wf_move() { CLAUDECODE=1 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWF" finding-move "$@"; }

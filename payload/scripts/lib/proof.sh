@@ -334,7 +334,7 @@ _proof_release_made() {
 # _proof_read <record> <awk args…> -> the awk over the kept answers, or over none when the record is not there, so what its program reads beside it (the suite stamps) still prints
 _proof_read() {
   local r="${1:-}"
-  if [ -n "$r" ] && { line_held "$r" || { _log_copy_place "$r" 2>/dev/null && [ -f "$_LC_COPY" ]; }; }; then line_answers "$@"
+  if line_held "$r"; then line_answers "$@"
   else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
