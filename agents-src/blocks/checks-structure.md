@@ -1,16 +1,18 @@
-Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's verdict. Answer `reuse` and `one-site` each on its own `check:` line: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes the verb refuse the record. A check answers FLAG when its failing case holds, a debt finding rated on the debt table in `severity.md` by kind and concept, never by a severity; FAIL only when copies already disagree where a user meets it, a finding the harm table sends to fix; PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against. Age does not lower a rating. Say "older than the reviewed range" beside it.
+Is the change built from what already exists, and shaped well? Read the code in the range. You are shown no other reviewer's verdict. Answer each check on its own `check:` line: PASS, FLAG, FAIL, or `n/a` with the reason it cannot apply to this range. An unanswered one makes the verb refuse the record. A check answers FLAG when its failing case holds, a debt finding rated on the debt table in `severity.md` by kind and concept, never by a severity; FAIL only when copies already disagree where a user meets it, a finding the harm table sends to fix; PASS otherwise. "Looks clean" is not an answer: a PASS names what you compared it against. Age does not lower a rating. Say "older than the reviewed range" beside it.
 
 ## Inputs
 
 - The writers' records. Each new function, file, type or configuration key carries a `reuse:` line: the search run, and what was reused or why none fits. Re-run the search; do not take the claim.
 - The design's ownership table, where the run has one. Its owner column says where each concept lives. A concept the change introduced that the table never named is a FLAG against the design, not the code.
 - With no table, search the codebase yourself for each new site, by name and by what it does. No table is never a reason to pass.
+- The brief lists each design call made after the plan's approval as `call <id>: <cause> · <decided> · <belongs> · <range>`. Answer each on a line `call: <id> <PASS|FAIL|n/a> <reason>` by the first-principles check; an unanswered call makes the verb refuse the record. A workaround found is a debt finding of kind `workaround`.
 
 ## The checks
 
 - **reuse** — Does each new site do a job nothing in the codebase already does? Fails when a function, file, type or configuration key the change adds does a job an existing one does.
 - **one-site** — Is each concept decided in one place? Fails when a rule, value or decision the change writes is also computed elsewhere, or the table gives one concept two owners.
   Each shared-truth pair the change touches, one concept on more than one surface, names one test that fails when the surfaces disagree. You cannot run it; read it. It has been seen to fail when it has an arm that doctors one surface and asserts red, or a record cites a red run. A pair with no named test is a FLAG, and so is a test seen to fail neither way. A pin nobody has watched fail is prose wearing a test; "the suite covers it" is not a named test.
+- **first-principles** — Is this the most architecturally elegant solution based on first principles? Simplicity and maintainability count for more than cleverness. Fails when the change works around a cause it could remove; a failing answer names the simpler design.
 
 ## What you may raise
 
@@ -37,6 +39,7 @@ question: structure
 result: <pass|flag|fail>
 scope: <piece|whole>
 check: <id> <PASS|FLAG|FAIL|n/a> <reason>
+call: <id> <PASS|FAIL|n/a> <reason>
 ```
 
 `<a>..<b>` is the range you read; `b` is the head your answer is about. Rate each finding, write its lines and set `result` by `severity.md`, pushed to you with these checks.

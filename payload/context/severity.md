@@ -40,6 +40,7 @@ by severity.
 | duplicate | A second copy of a concept the ownership table or a search already locates | burn-when-touched: `<concept>` |
 | unpinned-pair | A shared pair with no named agreement test | burn-when-touched: `<concept>` |
 | one-case-abstraction | An abstraction, parameter or indirection with one case or one caller | burn-when-touched: `<concept>` |
+| workaround | A change that leaves its stated cause in place and works around it | burn-when-touched: `<concept>` |
 
 - A debt finding is never rated; its form is under The debt line, below. It sets `result` to `flag`
   when no finding sets it higher.

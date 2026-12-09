@@ -633,17 +633,6 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
   printf '%s' "$t"
 }
 
-ruling_shape() {  # <key=value>... -> 1 naming each part missing
-  local kv cause="" belongs="" kind="" leaves="" p need="cause belongs kind" rc=0
-  for kv in "$@"; do
-    case "$kv" in cause=*|belongs=*|kind=*|leaves=*) printf -v "${kv%%=*}" '%s' "$(ruling_clean "${kv#*=}")" ;; esac
-  done
-  [ "$kind" != fences ] || need="$need leaves"
-  for p in $need; do [ -n "${!p}" ] || { printf 'bionic: ruling refused — no %s=\n' "$p" >&2; rc=1; }; done
-  case "$kind" in ''|removes|fences) return "$rc" ;; esac
-  printf 'bionic: ruling refused — kind=%s is neither removes nor fences\n' "$kind" >&2; return 1
-}
-
 # The one writer of a design call; rc 1 objected, 2 refused.
 ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
@@ -815,7 +804,7 @@ ruling_fold() {  # <roster> [<writer>]
   } | awk -F'|' -v want="${2:-}" -v us="$RULING_US" "$_LINE_FIELDS_AWK"'
     index($0, "ruling/v1|") != 1 && index($0, "run/v1|ev=ruling|") != 1 { next }
     { id = line_kv("id"); if (id == "") next }
-    line_kv("recorded") != "" { if (!(id in W)) { W[id] = line_kv("writer"); R[id] = line_kv("recorded"); T[id] = line_kv("text"); order[++n] = id }; next }
+    line_kv("recorded") != "" { if (!(id in W) && line_kv("writer") != "-") { W[id] = line_kv("writer"); R[id] = line_kv("recorded"); T[id] = line_kv("text"); order[++n] = id }; next }
     { p = line_kv("pushed"); if (p != "" && !(id in P)) { P[id] = p; C[id] = line_kv("call") }
       s = line_kv("shown");  if (s != "" && !(id in S)) { S[id] = s; B[id] = line_kv("by") } }
     END {
