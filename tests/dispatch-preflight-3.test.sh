@@ -147,6 +147,21 @@ $SCAFFOLD_RAW" "scaffoldbot3")"
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
+section "§DURATION — a start states a time the tool reads"
+# The tick names an agent past its time by its duration line, so the wall refuses a brief whose line is absent or unread.
+# fails-when: such a brief is admitted, or the refusal names no line or writes a roster row.
+du_run() { run_gate "$(mk_agent_payload "$SID_A" "$1" "$2" "$3")"; }
+REPO=$(make_repo rdur1 yes); write_attestation "$REPO" "$SID_A"
+du_run "$REPO" "$BRIEF_FULL" durbot
+expect_eq "du1 a brief stating a time is admitted and its row is written" "allow|1" "$GATE_VERDICT|$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+REPO=$(make_repo rdur2 yes); write_attestation "$REPO" "$SID_A"
+du_run "$REPO" "$(printf '%s\n' "$BRIEF_FULL" | /usr/bin/grep -v '^Expected duration')" durbot2
+expect_eq "du2 a brief with no duration line is denied, its row never live" "deny|0" "$GATE_VERDICT|$(roster_rows "$(roster_path "$REPO" "$SID_A")")"
+expect_contains "du2b …and the refusal names the line to add" "Expected duration:" "$GATE_REASON"
+REPO=$(make_repo rdur3 yes); write_attestation "$REPO" "$SID_A"
+du_run "$REPO" "${BRIEF_FULL//~25 minutes/soon}" durbot3
+expect_contains "du3 a duration the tool cannot read is denied with the value" "Expected duration: soon" "$GATE_REASON"
+
 section "§message — after approval the orchestrator reaches an open writer only by a line the tool wrote"
 # The same wall takes SendMessage: a message from the orchestrator to an open writer of the bound, approved run passes
 # only as one of three fixed lines; a reader, a closed or landed writer, a peer off the roster, an agent's message, a
