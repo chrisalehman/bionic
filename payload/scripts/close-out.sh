@@ -799,7 +799,7 @@ ${s##*/}
 # This session's engaged marker is its binding, which every plan verb asks: kept here and removed last
 # (act_disengage), so a refusal later in the tail leaves the person a verb to repair by.
 act_tmp() {
-  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0 sk=0
+  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0
   before="$(tmp_count)"
   if [ -n "$CO_SID" ]; then
     keep="$(engaged_marker_path "$ROOT" "$CO_SID" 2>/dev/null)" || keep=""
@@ -848,14 +848,13 @@ $entry
   scratch_home
   if declare -F alive_sessions >/dev/null 2>&1 && [ -d "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_HOME" ] && [ -O "$SCRATCH_HOME" ]; then
     _co_tmp_scratch "$SCRATCH_HOME" || rmdir "$SCRATCH_HOME" 2>/dev/null || :
-    sk="$CO_SCRATCH_KEPT"
   fi
 
   after="$(tmp_count)"
   [ "$after" = "$((spared + kept))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept)) expected, for a live neighbour's spared state and this session's engaged marker)"
   TMP_LINE="$before entries under $TMP_DIR ($removed removed, $spared spared for a live neighbour session"
   [ "$kept" -eq 0 ] || TMP_LINE="$TMP_LINE, 1 kept: this session's engaged marker, removed as close-out's last act"
-  [ "$sk" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $sk live folder(s) under $SCRATCH_HOME"
+  [ "$CO_SCRATCH_KEPT" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under $SCRATCH_HOME"
   TMP_LINE="$TMP_LINE; this session's own state and every dead session's are never spared)"
 }
 
