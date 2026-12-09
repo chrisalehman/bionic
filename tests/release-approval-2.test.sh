@@ -398,7 +398,7 @@ $AG_A
 $(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" ag_t4
 expect_eq "AGREE-A4 a failing review beside a waived row: the same items; the advance refuses" \
   "waive:adversarial|waive:adversarial|1" "$AG"
-ra_adv() {  # [<poker>] -> RA: the ledger before|current 8's exit|the ledger after, over a run owing row:AC-1.1 and a failing review
+ra_adv() {  # [<poker>] -> RA: the ledger before|current 8's exit|the ledger after, over a run owing a row ruling and a failing review
   fc_plan "$FC_GOOD
 $AG_A
 $(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" "" ag_t4
