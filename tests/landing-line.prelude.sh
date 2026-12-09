@@ -128,7 +128,7 @@ ll_block_body() {
     "$1" "$1" "$end"
 }
 # A drive reads the call's words into LL_READY and LL_READY_RC, and its answer, the carry's or the call's, into LL_OUT and LL_RC.
-ll_drain_log() { carry_log "$(ll_log "$1")"; }
+ll_drain_log() { carry_log "$(run_address "$(ll_plan "$1")")"; }
 ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }
 ll_answer() {
   local rc d="$(ll_drainer "$1" "$2")"

@@ -25,8 +25,9 @@ run_log() {  # <plan> -> the log's file; 1 and nothing for no plan
     printf '%s\n' "$out"
   )
 }
-# run_address <plan> -> the record's address of <plan>'s log (lib/reader.sh `reader_log`), the record folder's file,
-#   for a test that names the folder beside it; 1 and nothing for no plan.
+# run_address <plan> -> the record's address of <plan>'s log (lib/reader.sh `reader_log`); 1 and nothing for no plan.
+# Which to use: a writer is handed the address and finds the log itself, and so is anything that names the record's
+# folder (`${addr%/*}`); only a reader that wants the log's bytes, or a test writing them by hand, asks run_log.
 run_address() {
   [ -n "${1:-}" ] || return 1
   ( unset GIT_DIR GIT_COMMON_DIR; . "${BIONIC_SCRIPTS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)}/payload/scripts/lib/reader.sh" 2>/dev/null \

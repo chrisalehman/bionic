@@ -250,7 +250,7 @@ expect_contains "WINDOW-1a …and a window that opens before the landing counts 
 expect_contains "WINDOW-1b …and one that closes before the decline drops it" \
   "hand-holds: total=1 · acts=1 · by-hand=1 · stop-runs=0 · declines=0 " "$(ww_hh "$RW1" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
-RW2="$(ll_world)"; WW_RD="$(dirname "$(ll_log "$RW2")")"; mkdir -p "$WW_RD"
+RW2="$(ll_world)"; WW_RD="$(dirname "$(run_address "$(ll_plan "$RW2")")")"; mkdir -p "$WW_RD"
 WW_PL="$(ll_plan "$RW2")"; WW_RO="$RW2/.bionic/tmp/roster-$WORLD_SID.state"
 for t in 10:30 12:30 14:30; do
   ww_pub "T9${t%%:*}" hand "2026-10-20T$t:00Z"
@@ -300,7 +300,7 @@ expect_eq "WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-ru
 expect_contains "WINDOW-4a …and a window that closes before both reads neither" \
   "hand-holds: total=0 · acts=0 · by-hand=0 · stop-runs=0 · " "$(ww_hh "$RW5" --since 2026-10-20T09:00:00Z --until 2026-10-20T11:00:00Z)"
 
-RW4="$(ll_world)"; WW_RD4="$(dirname "$(ll_log "$RW4")")"
+RW4="$(ll_world)"; WW_RD4="$(dirname "$(run_address "$(ll_plan "$RW4")")")"
 { printf 'run/v1|ev=approval|key=step3|by=fixture|said=1|at=2026-10-20T11:00:00Z\n'; ww_pub T9 hand 2026-10-20T11:30:00Z; } >> "$(ll_log "$RW4")"
 ww_dec 2026-10-20T10:00:00Z decline >> "$(ll_log "$RW4")"
 ww_seal "$RW4"
