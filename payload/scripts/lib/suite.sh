@@ -1,10 +1,10 @@
 #!/bin/bash
-# payload/scripts/lib/suite.sh — how a suite runs: one primitive, so a suite proved at a landing starts as the whole run
-# starts it: `bash <suite> [args...]` in <tree>, BIONIC_SUITE_SCRUB names unset, stdin /dev/null, and `--admit <id>`
-# setting BIONIC_GATE_ADMIT so a nested ask is placed under the caller's admission (an empty <id> exits 2).
+# payload/scripts/lib/suite.sh — how a suite runs, one primitive for a landing's proof and the whole run: `bash <suite>
+# [args...]` in <tree>, BIONIC_SUITE_SCRUB names unset, stdin /dev/null, `--admit <id>` setting BIONIC_GATE_ADMIT so a
+# nested ask is placed under the caller's admission (an empty <id> exits 2).
 #
-# A job is started under `set -m` around its one spawn: otherwise bash starts a background command with SIGINT and
-# SIGQUIT ignored, which a suite that traps them cannot reset. It leads its own process group. bash 3.2.
+# A job runs under `set -m` around its one spawn, else bash starts it with SIGINT and SIGQUIT ignored; it leads its
+# own process group. bash 3.2.
 
 # The one grammar of a suite named to a hand landing's `--suites` or a roster's `suites_allowed=`, an awk function
 # pasted before each program that reads one: `suite_name(t)` is "" for no suite, else its canonical spelling. A name is
@@ -42,8 +42,8 @@ BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR $DETACH_SCRUB"
 # The suite's own process: the environment above, then the suite in place of this shell.
 _bionic_suite_env() {  # <admission | empty> <tree>
   cd -- "$2" || exit 126
-  # shellcheck disable=SC2086
-  unset $BIONIC_SUITE_SCRUB
+  local n
+  for n in $BIONIC_SUITE_SCRUB; do unset -v "$n" 2>/dev/null || export -n "$n"; done  # SHELLOPTS cannot be unset
   [ -z "$1" ] || export BIONIC_GATE_ADMIT="$1"
 }
 _bionic_suite_run() {  # <admission | empty> <tree> <suite> [args...]
