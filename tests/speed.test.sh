@@ -46,7 +46,7 @@ bs_h="$SPB/plain/proj/hooks/stop.sh"
 bs_plant "$bs_h"; bs_tl="$(bs_time stop)"; bs_cl="$(SPEED_DIR="$SPB" bash "$SPT" count stop 2>/dev/null | sed -n '/^starts=/p')"; git -C "$SPB/plain/proj" checkout -q -- hooks/stop.sh
 expect_eq "B-COUNT the stop hook is timed and counted under /bin/bash, and both lines say shell=/bin/bash" "3.2 3.2 /bin/bash /bin/bash" \
   "$(cut -c1-3 "$BS_VF" | paste -sd' ' -) $(bs_kv shell "$bs_tl") $(bs_kv shell "$bs_cl")"
-expect_regex "B-COUNT meta: the planted hook ran once a line, and the count reached its programs" '^3\.2\.[0-9]+.* 3\.2\.[0-9]+.* [1-9][0-9]*$' "$(paste -sd' ' "$BS_VF") $(bs_kv starts "$bs_cl")"
+expect_regex "B-COUNT meta: the planted hook ran once a line, and the count reached its programs" '^3\.2\.[0-9]+.* 3\.2\.[0-9]+.* starts=[1-9][0-9]*$' "$(paste -sd' ' "$BS_VF") ${bs_cl%% *}"
 bs_tl="$(bs_time tick)"
 expect_regex "B-TIME meta: the time line of tick has its wall" '^[0-9.]+$' "$(bs_kv wall "$bs_tl")"
 expect_true "B-TIME meta: a count of tick writes its bytes file" test -s "$SPB/plain/out/count-tick.bytes"
