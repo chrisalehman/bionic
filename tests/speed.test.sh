@@ -69,6 +69,15 @@ expect_regex "B-READY meta: a count of ready loads bytes, and the check's log wa
 expect_eq "B-READY the detached check is not counted: no trace in its log, no bytes line after the count, and two counts load the same" "0 0 same" \
   "$(printf '%s\n' "$bs_r1" | cut -d' ' -f2) $(printf '%s\n' "$bs_r1" | cut -d' ' -f3) $([ "${bs_r1%% *}" = "${bs_r2%% *}" ] && echo same || echo "differ ${bs_r1%% *} ${bs_r2%% *}")"
 
+section "SCRUB — a suite inherits none of the counter's environment, and the scrub prints nothing"
+# fails-when: lib/suite.sh's scrub leaves a name of the counter's environment standing (S-SCRUB), or prints the shell's refusal to
+# unset the read-only SHELLOPTS (S-SCRUB-1).
+sx_env() { env BIONIC_COUNT=x BASH_XTRACEFD=2 BASH_ENV=/dev/null BIONIC_WATCH_PR=x SHELLOPTS=braceexpand:hashall:interactive-comments \
+  bash -c "$1" _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/suite.sh" "$SPD" 2> "$SPD/scrub.err" | grep -cE '^(BIONIC_COUNT|BASH_XTRACEFD|BASH_ENV|BIONIC_WATCH_PR|SHELLOPTS)='; }
+expect_eq "S-SCRUB meta: the five names stand in a shell that scrubs nothing" "5" "$(sx_env 'exec /usr/bin/env')"
+expect_eq "S-SCRUB a suite's shell holds none of the five names after the scrub" "0" "$(sx_env '. "$1"; _bionic_suite_env "" "$2"; exec /usr/bin/env')"
+expect_eq "S-SCRUB-1 the scrub printed nothing" "" "$(cat "$SPD/scrub.err")"
+
 section "DISPATCH — the dispatch wall, timed and counted on its own copy"
 # fails-when: the copy not put back between runs, or another shell (D1); the build's kept count printed (D2).
 . "$(dirname "$0")/lib/newest-bash.sh"
