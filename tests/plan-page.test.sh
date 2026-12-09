@@ -30,6 +30,7 @@
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
 #              size-net read the text the plan's approval kept, so an edit after it moves neither.
+#   §TITLE     a Tasks title over thirty columns is refused at the write, naming its length; thirty is taken.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail

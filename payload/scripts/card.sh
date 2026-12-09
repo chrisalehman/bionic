@@ -2,13 +2,8 @@
 # payload/scripts/card.sh — the card renderer, the one owner of every card row width bionic prints.
 #
 # A format is parsed and padded in columns through `bionic_cols`, never handed to printf, which neither folds a
-# long value nor counts columns (an em dash is three bytes, one column). The shape is wrapped:
-#
-#     D2   A decision whose text runs well past the     REQ-a, REQ-b   none
-#          forty-four column limit
-#
-# One free cell per row folds inside its column; the trailing columns stay on the first line. Every line fits
-# BIONIC_LINE_WIDTH.
+# long value nor counts columns (an em dash is three bytes, one column). One free cell per row folds inside its
+# column, the trailing columns staying on the first line; every line fits BIONIC_LINE_WIDTH.
 #
 # USAGE
 #     bash card.sh <requirement|decision|ownership|test-design|task>  < rows.tsv
@@ -777,9 +772,8 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   return 0
 }
 
-# ── The title rule: an item opens on a title of at most PLAN_TITLE_CAP (lib/plan.sh) characters; the card prints the
-# title, and a longer one is refused, never cut. A Tasks cell's title is `plan_task_title`'s, its sentence what follows
-# up to its own end or ` · `; a Not Doing item's title is the text before `: `.
+# ── The title rule: an item opens on a title of at most PLAN_TITLE_CAP characters, refused, never cut.
+# A Tasks cell's title is `plan_task_title`'s, its sentence what follows; a Not Doing item's is the text before `: `.
 CARD_APPROACH_CAP=60
 
 _card_title() {  # <cell|item|heading> <text> -> the title, on stdout

@@ -6,8 +6,7 @@
 #       Sets WG_FACT, WG_FIX and WG_DETAIL for the refusal <key> names; the facts are the values its branch
 #       quotes, in order. rc 0; rc 2 and the three empty for an unknown key.
 #   write_gate_refuse <key> <basename> <path> [<fact>...]
-#       write_gate_say, then `refuse exit2 write` with what it set; an unknown key is refused naming the rule and
-#       its lines. It does not return.
+#       write_gate_say, then `refuse exit2 write` with what it set. It does not return.
 #
 # The words `intent:`, `rigor:` and `scale:` may take are spelt here once, for the refusals, the header check,
 # lib/scale.sh and the card; here, not in lib/scale.sh, because the write hook loads this file fail-closed.
@@ -203,10 +202,9 @@ Path: $FILE_PATH
 Fix: write in each named Task cell a task id the table holds, several joined by commas, or 9 alone for the close." ;;
     title)  # <each Tasks title over the cap>
       WG_FACT="a Tasks title is over the cap"; WG_FIX="shorten each title named"
-      WG_DETAIL="canonical-sdlc plan '$BASENAME': a Tasks title is wider than the cap:
+      WG_DETAIL="canonical-sdlc plan '$BASENAME': a Tasks title is over the cap:
 $1
-Path: $FILE_PATH
-Fix: shorten the first sentence of each named Task cell to the cap, in columns." ;;
+Path: $FILE_PATH" ;;
     design)  # <scale> <what went wrong>
       # One row for four arms: each says no design is named; <what went wrong> says which route was tried.
       WG_FACT="this spec names no '## Design' anywhere"; WG_FIX="add a '## Design' section"
