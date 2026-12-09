@@ -1309,8 +1309,8 @@ $(db_row T8 "$OD_DOCS, hooks/x.sh, tests/y.test.sh")"
 OD_LED="$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")"
 OD_R="$(db_repo od-docs)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OD_R" T6 "$OD_DOCS" own
-expect_eq "OD-1 an own-call row whose Files are CHANGELOG.md and a path in the docs home is born at the cap (exit 0), its line saying why it is exempt and not counted" \
-  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · exempt: its Files are all documents")|$(own_has "$DB_OUT" "counted")"
+expect_eq "OD-1 an own-call row whose Files are CHANGELOG.md and a path in the docs home is born at the cap (exit 0), its line saying it is a document fix, not counted" \
+  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · a document fix, not counted under fix-cap;")|$(own_has "$DB_OUT" "counted 1 of")"
 expect_eq "OD-1b …its born event is written, and the one counter says exempt for it and counted for the carried row" \
   "yes|T6 exempt|T3 counted" "$([ -n "$(own_ev "$OD_R" T6)" ] && echo yes)|T6 $(od_class "$OD_P" T6)|T3 $(od_class "$OD_P" T3)"
 OD_R="$(db_repo od-mix)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
