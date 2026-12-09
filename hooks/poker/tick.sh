@@ -2101,7 +2101,7 @@ EOF
   watch_look_docs_moved() {
     local docs="${1:-}" own="${3:-}" log
     own="${own#* }"; [ -n "${3:-}" ] && [ "$(wc -c < "$own" 2>/dev/null)" -eq "${3%% *}" ] 2>/dev/null || own=""
-    bionic_need log.sh log_file && log="$(reader_log "$docs" 2>/dev/null)" && log_file "$log" && log="$_LOG_FILE" || log=.
+    bionic_need log.sh log_file && log_file "$(reader_log "$docs" 2>/dev/null)" && log="$_LOG_FILE" || log=.
     docs="${docs%/*}"; docs="${docs%/*}"
     [ "${docs##*/}" = plans ] || return 0
     docs="${docs%/*}"
