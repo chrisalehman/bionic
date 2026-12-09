@@ -21,6 +21,8 @@
 #            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
 #   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
 #            files or after the release approval
+#   §OWN-DOCS    an own-call row whose Files are all prose by the prose list is born exempt from fix-cap:, one code or
+#            test path makes it counted and refused past the cap, read from the row's Files each time the cap is counted
 #   §CAUSE-LINE  a record or own birth with no cause line in its section is refused
 #   §ASK     a row edited by hand reads as lib/plan-read.sh's row reads it; a floor row whose review proof stands at
 #            an older head is ready only when the judge reads the reviews covered; the fix policy is the header's
@@ -1289,5 +1291,71 @@ expect_contains "WD-3 an edge into a point is into-point, one out of it after-po
 expect_contains "WD-4 a deps path is path, a shared file shared-file, a registry file alone unexplained, a named record artifact" \
   "|edge T1 T2 path|edge T1 T3 shared-file|edge T1 T4 unexplained|edge T1 T5 artifact|" "$WD_E"
 expect_eq "WD-5 the doc row waiting by its kind's head alone is implied, no row a deps cell names" "implied T6" "${WD_E##*unexplained|}"
+
+section "§OWN-DOCS — a row born on the orchestrator's own call whose Files are all prose is exempt from fix-cap:, read from its Files each time"
+# FIXTURE FIDELITY: §DEBT's plans and the real verb for the birth; the reader cases plant the born event as the verb writes
+# it and the Files cell in the plan, because an edit of the cell and an amend are what widen it afterwards.
+# fails-when: a documents-only own row is counted or refused at the cap, a row with one code or test path among its
+# documents is exempt (the first path alone asked, or the Files read after the own rule), an empty Files cell or a path
+# off the prose list is exempt, or a row widened after its birth keeps the class it was born with.
+od_cell() {  # <repo> <id> -> the plan's cell for the row
+  local p; p="$(sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$DB_SID.state")"
+  awk -F'|' -v r="$2" '$2 ~ "^ *" r " *$" { gsub(/^ +| +$/, "", $9); print $9 }' "$p"
+}
+od_class() { db_lib units_born_counted "$1" | awk -F'\t' -v r="$2" '$1 == r { print $3 }'; }
+OD_DOCS="CHANGELOG.md, docs/adrs/x.md"
+OD_ROWS="$(db_row T3 lib/c1.sh)
+$(db_row T8 "$OD_DOCS, hooks/x.sh, tests/y.test.sh")"
+OD_LED="$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")"
+OD_R="$(db_repo od-docs)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
+db_poke "$DB_POKER" "$OD_R" T6 "$OD_DOCS" own
+expect_eq "OD-1 an own-call row whose Files are CHANGELOG.md and a path in the docs home is born at the cap (exit 0), its line not saying counted" \
+  "0|" "$DB_RC|$(own_has "$DB_OUT" "counted")"
+expect_eq "OD-1b …its born event is written, and the one counter says exempt for it and counted for the carried row" \
+  "yes|T6 exempt|T3 counted" "$([ -n "$(own_ev "$OD_R" T6)" ] && echo yes)|T6 $(od_class "$OD_P" T6)|T3 $(od_class "$OD_P" T3)"
+OD_R="$(db_repo od-mix)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
+db_poke "$DB_POKER" "$OD_R" T6 "$OD_DOCS, hooks/x.sh" own
+expect_eq "OD-2 the same documents and one code file is counted, so refused past the cap (exit 1) naming the count" "1|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own is past fix-cap: 1 of cap 1 rows are counted")|$(own_ev "$OD_R" T6)"
+OD_R="$(db_repo od-test)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
+db_poke "$DB_POKER" "$OD_R" T6 "tests/y.test.sh, $OD_DOCS" own
+expect_eq "OD-2b one test file, listed first, is counted too (exit 1)" "1|yes" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own is past fix-cap: 1 of cap 1 rows are counted")"
+od_plan() {  # <label> <Files cell of T6> <extra born events> -> a plan with T3 counted and T6 born own with that cell
+  local r; r="$(db_repo "od-$1")"
+  db_plan "$r" 9 "$(db_row T3 lib/c1.sh)
+$(db_row T6 "$2")" "$OD_LED
+$(db_led T6 own)${3:+
+$3}" >/dev/null
+  printf '%s' "$r"
+}
+od_one() { od_class "$(sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$DB_SID.state")" T6; }
+OD_Q="$(od_plan empty "—")"
+expect_eq "OD-3 a row with an empty Files cell is counted, not exempt" "counted" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan code "lib/a.sh")"
+expect_eq "OD-3b a code file alone is counted" "counted" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan doc-one "README.md")"
+expect_eq "OD-3c one document alone is exempt: the answer is the prose list's, so the empty cell above is no accident" "exempt" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan rec ".bionic/docs/record/wave-01-debt/T6.md, CHANGELOG.md")"
+expect_eq "OD-4 a record file named from the root (.bionic/docs/record/...) is prose, so the row is exempt" "exempt" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan bare "record/wave-01-debt/T6.md")"
+expect_eq "OD-4b a record path written without the .bionic/docs head is no prose to the list, so the row is counted" "counted" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan cfg "docs/adrs/x.md, notes/y.txt")"
+expect_eq "OD-5 a path off the prose list (notes/y.txt) makes the row counted" "counted" "$(od_one "$OD_Q")"
+OD_R="$(db_repo od-born)"; OD_P="$(db_plan "$OD_R" 9 "$(db_row T3 CHANGELOG.md)" "$OD_LED")"
+expect_eq "OD-6 a review-born row with only a document in its Files is counted as before: the rule is for own rows" "counted" "$(od_class "$OD_P" T3)"
+OD_Q="$(od_plan widen "CHANGELOG.md")"
+OD_QP="$(sed -n 's/^plan=//p' "$OD_Q/.bionic/tmp/engaged-$DB_SID.state")"
+OD_A="$(od_class "$OD_QP" T6)"
+sed 's#^\(| T6 .*| \)CHANGELOG.md\( | — |\)$#\1CHANGELOG.md, hooks/x.sh\2#' "$OD_QP" > "$OD_QP.t" && mv "$OD_QP.t" "$OD_QP"
+expect_eq "OD-7 the class is read from the Files each time the cap is counted: widened in the plan after its birth, an exempt row is counted" \
+  "exempt|counted|CHANGELOG.md, hooks/x.sh" "$OD_A|$(od_class "$OD_QP" T6)|$(od_cell "$OD_Q" T6)"
+OD_Q="$(od_plan amend-code "CHANGELOG.md" "hand|what=amend|name=w-T6|row=T6|files=+hooks/x.sh|why=the fix needs it")"
+expect_eq "OD-8 an amend that adds a code file to the row, in the run's log, makes it counted from then on, the plan's cell unchanged" \
+  "counted|CHANGELOG.md" "$(od_one "$OD_Q")|$(od_cell "$OD_Q" T6)"
+OD_Q="$(od_plan amend-doc "CHANGELOG.md" "hand|what=amend|name=w-T6|row=T6|files=+docs/adrs/x.md|why=another document")"
+expect_eq "OD-8b an amend that adds a document only leaves it exempt" "exempt" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan amend-other "CHANGELOG.md" "hand|what=amend|name=w-T7|row=T7|files=+hooks/x.sh|why=another row")"
+expect_eq "OD-8c an amend of another row leaves it exempt" "exempt" "$(od_one "$OD_Q")"
 
 finish
