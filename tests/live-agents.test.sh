@@ -760,6 +760,21 @@ expect_eq "s5: a stop by the address name@session-… prints the name alone" \
   "$(printf 'w-addr 2026-09-05T03:11:00.000\nw-main 2026-09-05T03:11:30.000')" "$STOUT"
 expect_absent "s6: a TaskStop on a side chain or under an agent id is no stop the main thread made" "w-s" "$STOUT"
 
+# s7: the stops after the newest answer are the made stops, read once: the same main thread and the same name.
+T_SINCE="$SANDBOX/stops-since.jsonl"
+{
+  entry_prompt      "2026-09-05T03:20:00.000Z" "go on"
+  entry_stop        "2026-09-05T03:20:30.000Z" "toolu_stop_old" '{"task_id":"w-before"}'
+  entry_tool_use    "2026-09-05T03:21:00.000Z" "ListAgents" "toolu_list_since"
+  entry_tool_result "2026-09-05T03:21:01.000Z" "toolu_list_since" "$BODY_S6_RUNNING"
+  cat "$T_MAIN"
+  entry_stop        "2026-09-05T03:22:00.000Z" "toolu_stop_no" '{"task_id":"w-refused"}'
+  entry_result_error "2026-09-05T03:22:00.500Z" "toolu_stop_no" "declined"
+} > "$T_SINCE"
+SINCE_OUT="$(bash -c 'set -u; . "$1"; live_agents_since_answer "$2"' _ "$LIB" "$T_SINCE" 2>/dev/null)"
+expect_eq "s7: the stops after the newest answer are the made ones by name, none before it, none refused or off the main thread" \
+  "$(printf 'stopped\tw-addr\nstopped\tw-main')" "$(printf '%s\n' "$SINCE_OUT" | /usr/bin/grep '^stopped')"
+
 call_live_stops "$SANDBOX/does-not-exist.jsonl"
 expect_empty "an unreadable transcript prints nothing" "$STOUT"
 expect_eq "…exit 0" "0" "$STRC"

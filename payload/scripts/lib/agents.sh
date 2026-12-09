@@ -336,25 +336,18 @@ live_row_open() {  # <transcript.jsonl> <name>
 
 # The calls after the newest answer, which it cannot speak for:
 #   live_agents_since_answer <transcript.jsonl>
-#     stdout  one line per call after the newest answer, in transcript order:
+#     stdout  one line per call after the newest answer, the dispatches first:
 #               `dispatched<TAB><ts>`  an Agent (or Task) tool_use
-#               `stopped<TAB><name>`   a TaskStop whose result is no error; the task_id, its
-#                                      `@session-…` suffix taken off
+#               `stopped<TAB><name>`   a made stop, as live_stops gives it
 #     exit    live_agents' own code; nothing on stdout unless an answer exists
 live_agents_since_answer() {  # <transcript.jsonl>
   local tr="${1:-}" rc=0
   _la_ensure "$tr" || rc=$?
   [ -n "$_LA_CACHE_ANS_TS" ] || return "$rc"
-  jq -Rr "$_LA_JQ_TOOL_USES"'
-        | if (.name? == "Agent") or (.name? == "Task") then "A\t" + $ts
-          elif .name? == "TaskStop" then "T\t" + $ts + "\t" + (.id // "") + "\t" + ((.input?.task_id? // "") | tostring)
-          else empty end
-      elif ($e.type? == "user") and (($e.message?.content? // null) | type == "array") then
-        $e.message.content[]
-        | select((.type? == "tool_result") and (.is_error? == true))
-        | "E\t" + (.tool_use_id // "")
+  { jq -Rr "$_LA_JQ_TOOL_USES"'
+        | if (.name? == "Agent") or (.name? == "Task") then "A\t" + $ts else empty end
       else empty end
-  ' "$tr" 2>/dev/null | LC_ALL=C awk -F'\t' -v since="$_LA_CACHE_ANS_TS" '
+  ' "$tr" 2>/dev/null; printf '%s\n' "$_LA_STOPS_OUT"; } | LC_ALL=C awk -F'\t' -v since="$_LA_CACHE_ANS_TS" '
     function nts(t,   i, base, frac) {
       if (t == "") return ""
       i = index(t, ".")
@@ -365,10 +358,8 @@ live_agents_since_answer() {  # <transcript.jsonl>
       return base "." substr(frac, 1, 3)
     }
     BEGIN { s = nts(since) }
-    $1 == "A" { if (nts($2) > s) out[++n] = "dispatched\t" $2; next }
-    $1 == "T" { if (nts($2) > s && $4 != "") { nm = $4; sub(/@.*$/, "", nm); out[++n] = "stopped\t" nm; tid[n] = $3 } next }
-    $1 == "E" { err[$2] = 1; next }
-    END { for (i = 1; i <= n; i++) if (!((i in tid) && (tid[i] in err))) print out[i] }
+    $1 == "A" { if (nts($2) > s) print "dispatched\t" $2; next }
+    NF == 1 && (i = match($0, / [^ ]*$/)) > 1 && substr($0, i + 1) > s { print "stopped\t" substr($0, 1, i - 1) }
   '
   return "$rc"
 }
