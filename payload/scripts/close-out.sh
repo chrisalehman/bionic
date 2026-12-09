@@ -760,40 +760,25 @@ _co_tmp_owner() {
   return 0
 }
 
-# _co_tmp_scratch <root> -> rc 0 with CO_SCRATCH_KEPT folders kept: a live session's, and an open agent's in this one's.
+# _co_tmp_scratch <session folder> -> rc 0 with CO_SCRATCH_KEPT folders kept, an agent's still open on this session's
+# roster; every other folder in it is removed, then it when empty. No other session's folder is read.
 CO_SCRATCH_KEPT=0
 _co_tmp_scratch() {
-  local root="$1" live own="" s n
+  local s="$1" own n
   CO_SCRATCH_KEPT=0
-  live="$(patrol_live_session_ids 2>/dev/null)"
-  [ -z "$CO_SID" ] || own="$(roster_open_names "$(roster_path "$ROOT" "$CO_SID")" "$TMP_DIR/sweeper-$CO_SID.state" "$CO_SID")"
-  while IFS= read -r s; do
-    [ -n "$s" ] || continue
-    if [ -n "$CO_SID" ] && [ "${s##*/}" = "$CO_SID" ] && [ -d "$s" ] && [ ! -L "$s" ]; then
-      while IFS= read -r n; do
-        [ -n "$n" ] || continue
-        case "
+  own="$(roster_open_names "$(roster_path "$ROOT" "$CO_SID")" "$TMP_DIR/sweeper-$CO_SID.state" "$CO_SID")"
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    case "
 $own
 " in
-          *"
+      *"
 ${n##*/}
 "*) if [ -d "$n" ] && [ ! -L "$n" ]; then CO_SCRATCH_KEPT=$((CO_SCRATCH_KEPT + 1)); continue; fi ;;
-        esac
-        rm -rf "$n"
-      done <<< "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)"
-      [ -n "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)" ] || rm -rf "$s"
-      continue
-    fi
-    case "
-$live
-" in
-      *"
-${s##*/}
-"*) if [ -d "$s" ] && [ ! -L "$s" ]; then CO_SCRATCH_KEPT=$((CO_SCRATCH_KEPT + 1)); continue; fi ;;
     esac
-    rm -rf "$s"
-  done <<< "$(find "$root" -mindepth 1 -maxdepth 1 2>/dev/null)"
-  [ "$CO_SCRATCH_KEPT" -gt 0 ]
+    rm -rf "$n"
+  done <<< "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)"
+  [ "$CO_SCRATCH_KEPT" -gt 0 ] || rmdir "$s" 2>/dev/null || :
 }
 
 # This session's engaged marker is its binding, which every plan verb asks: kept here and removed last
@@ -844,10 +829,10 @@ $entry
     done <<< "$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 2>/dev/null)"
   fi
 
-  # With no live judgment none of the scratch home is swept.
-  scratch_home
-  if declare -F alive_sessions >/dev/null 2>&1 && [ -d "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_HOME" ] && [ -O "$SCRATCH_HOME" ]; then
-    _co_tmp_scratch "$SCRATCH_HOME" || rmdir "$SCRATCH_HOME" 2>/dev/null || :
+  scratch_home "$CO_SID"
+  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_HOME" ] \
+     && [ -O "$SCRATCH_HOME" ]; then
+    _co_tmp_scratch "$SCRATCH_SESSION"
   fi
 
   after="$(tmp_count)"
