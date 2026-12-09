@@ -38,7 +38,7 @@ make_repo() {  # <name> -> repo path
 }
 
 # Not named `roster_row`: that is the production writer (payload/scripts/lib/roster.sh), and a private copy would shadow it.
-so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims] [progress] [cadence] [done marker]
+so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims] [progress] [cadence] [done marker] [role]
   local repo="$1" name="$2" deliv="$3" waiver="${4:-}" tmid="${5:-}" claims="${6:-}"
   local progress="${7:-}" cadence="${8:-}" dmark="${9:-}"
   local f="$repo/.bionic/tmp/roster-$SID.state"
@@ -46,7 +46,7 @@ so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims]
   roster_row_fixture status=confirmed session="$SID" name="$name" agent_id= \
     launched_at=2026-08-05T00:00:00Z deliverable="$deliv" claims="$claims" \
     waiver="$waiver" teammate_id="$tmid" progress="$progress" cadence="$cadence" \
-    ${dmark:+"done=$dmark"} >> "$f"
+    ${dmark:+"done=$dmark"} ${10:+"subagent_type=${10}"} >> "$f"
   return 0
 }
 
@@ -833,6 +833,18 @@ qd_panel "$RQG" other
 qd_tick "$RQG"
 expect_eq "(q3b) a fresh panel that shows it gone: acked landed as before, and no order" "1|" \
   "$(grep -c '|name=w1|by=patrol|reason=landed' "$RQG/.bionic/tmp/sweeper-$SID.state" 2>/dev/null)|$(qd_orders "$RQG")"
+
+section "§FINISHED: stopped closes a read-only row whose deliverable stands landed, and a writer in the same state abandoned"
+# fails-when: a reader whose only fault is that no message named its record closes abandoned, or a writer in that state closes landed.
+RF="$(make_repo stopped-finished)"; RFSLUG=$(so_slug "$RF"); mkdir -p "$R8CFG/projects/$RFSLUG"
+echo read > "$RF/.bionic/docs/record/fin.md"
+so_roster_row "$RF" rdr ".bionic/docs/record/fin.md" "" rdr@session-6c85684c "" "" "" "$RF/.bionic/tmp/rdr.done" bionic:critic
+so_roster_row "$RF" wtr ".bionic/docs/record/fin.md" "" wtr@session-6c85684c "" "" "" "$RF/.bionic/tmp/wtr.done"
+plant_live "$R8CFG/projects/$RFSLUG/$SID.jsonl" fresh
+run_orders_cfg "$RF" stopped rdr
+expect_contains "(fn1) a read-only row with its deliverable, unsaid and gone, closes landed" "|name=rdr|by=human|reason=landed" "$(cat "$RF/.bionic/tmp/sweeper-$SID.state")"
+run_orders_cfg "$RF" stopped wtr
+expect_contains "(fn2) a writer in the same state closes abandoned" "|name=wtr|by=human|reason=abandoned" "$(cat "$RF/.bionic/tmp/sweeper-$SID.state")"
 
 section "§LANDED: stopped on a landed row needs no panel reading (AC-15.2)"
 # FIXTURE FIDELITY: the mark by the roster's one marker (`so_mark`); a metadata root of its own holds no transcript, so
