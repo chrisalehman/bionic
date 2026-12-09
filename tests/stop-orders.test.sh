@@ -170,8 +170,8 @@ R4="$(make_repo standdown)"
 
 echo a > "$R4/.bionic/docs/record/a.md"
 echo b > "$R4/.bionic/docs/record/b.md"
-so_roster_row "$R4" "met-one" ".bionic/docs/record/a.md" "" "met-one@session-6c85684c"
-so_roster_row "$R4" "met-two" ".bionic/docs/record/b.md" "" "met-two@session-6c85684c"
+so_roster_row "$R4" "met-one" ".bionic/docs/record/a.md" "" "met-one@session-6c85684c" "" "" "" "" bionic:critic
+so_roster_row "$R4" "met-two" ".bionic/docs/record/b.md" "" "met-two@session-6c85684c" "" "" "" "" bionic:critic
 so_roster_row "$R4" "waived-one" "" "produces nothing durable" "waived-one@session-6c85684c"
 so_roster_row "$R4" "acked-one" ".bionic/docs/record/never.md" "" "acked-one@session-6c85684c"
 ( cd "$R4" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack acked-one ) >/dev/null 2>&1
@@ -205,19 +205,30 @@ STANDDOWN_BLOCK=$(printf '%s\n' "$OUT" | sed -n '/STAND DOWN/,/LEFT ALONE/p')
 expect_absent "a vacuous MET is not a landing: not in the batch" "declares-nothing" "$STANDDOWN_BLOCK"
 ( cd "$R5" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack declares-nothing ) >/dev/null 2>&1
 run_orders "$R5" standdown
-expect_contains "…and the ack is what puts it in the batch" "1 row(s) have landed" "$OUT"
+expect_contains "…and the ack is what puts it in the batch" "1 row(s) are done (0 landed)" "$OUT"
 
 R5B="$(make_repo advanced)"
 echo landed > "$R5B/.bionic/docs/record/advanced.md"
 so_roster_row "$R5B" "advancing" "" "" "stale-address@session-6c85684c"
-so_roster_row "$R5B" "advancing" ".bionic/docs/record/advanced.md" "" "live-address@session-6c85684c"
+so_roster_row "$R5B" "advancing" ".bionic/docs/record/advanced.md" "" "live-address@session-6c85684c" "" "" "" "" bionic:critic
 run_orders "$R5B" standdown
 expect_status "a roster carrying two rows for one name still answers" 0 "$ST"
 STANDDOWN_BLOCK=$(printf '%s\n' "$OUT" | sed -n '/STAND DOWN/,/LEFT ALONE/p')
 expect_contains "the LATER row is the contract: the batch addresses it by that row" \
   "live-address@session-6c85684c" "$STANDDOWN_BLOCK"
 expect_absent "…and never by the superseded row's address" "stale-address@session-6c85684c" "$OUT"
-expect_contains "…counted once, not twice" "1 row(s) have landed" "$OUT"
+expect_contains "…counted once, not twice" "1 row(s) are done (0 landed)" "$OUT"
+
+R5C="$(make_repo met-not-landed)"
+echo m > "$R5C/.bionic/docs/record/m.md"
+echo w > "$R5C/.bionic/docs/record/w.md"
+so_roster_row "$R5C" "w-marked" ".bionic/docs/record/w.md" "" "w-marked@session-6c85684c"
+so_mark "$R5C" w-marked 1111111111111111111111111111111111111111
+so_roster_row "$R5C" "w-met" ".bionic/docs/record/m.md" "" "w-met@session-6c85684c"
+run_orders "$R5C" standdown
+expect_contains "a marked writer is landed; a MET writer with no mark is only done" "1 row(s) are done (1 landed)" "$OUT"
+expect_contains "…and the MET writer waits under LEFT ALONE as met, not landed" "w-met   (met, not landed" \
+  "$(printf '%s\n' "$OUT" | sed -n '/LEFT ALONE/,$p')"
 
 R6="$(make_repo emptyroster)"
 run_orders "$R6" standdown
@@ -289,7 +300,7 @@ git -C "$R8/.worktrees/still-working" add -A >/dev/null 2>&1
 git -C "$R8/.worktrees/still-working" commit -qm "wip" >/dev/null 2>&1
 for n in land-a land-b; do
   echo "$n" > "$R8/.bionic/docs/record/$n.md"
-  so_roster_row "$R8" "$n" ".bionic/docs/record/$n.md" "" "$n@session-6c85684c"
+  so_roster_row "$R8" "$n" ".bionic/docs/record/$n.md" "" "$n@session-6c85684c" "" "" "" "" bionic:critic
 done
 so_roster_row "$R8" "still-working" ".bionic/docs/record/nothing.md" "" "still-working@session-6c85684c"
 so_roster_row "$R8" "mark-c" ".bionic/docs/record/never.md" "" "mark-c@session-6c85684c"
@@ -355,7 +366,7 @@ run_orders_cfg() {  # <repo> <args…> — like run_orders, with the metadata ro
 
 echo landed > "$R8/.bionic/docs/record/landed.md"
 so_roster_row "$R8" "met-row"   ".bionic/docs/record/landed.md"  "" "met-row@session-6c85684c" "" "" "" \
-  "$(so_said "$R8" met-row)"
+  "$(so_said "$R8" met-row)" bionic:critic
 so_roster_row "$R8" "still-at-it" ".bionic/docs/record/nope.md"  "" "still-at-it@session-6c85684c"
 so_roster_row "$R8" "walked-off"  ".bionic/docs/record/nope2.md" "" "walked-off@session-6c85684c"
 plant_live "$R8TR" fresh "still-at-it"
