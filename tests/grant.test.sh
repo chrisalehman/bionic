@@ -814,4 +814,15 @@ expect_eq "G18.10 with the main root, a report in the record under .bionic still
 expect_eq "G18.11 a writer is not bounded by this: its record write still allows" "allow" \
   "$(dec writer "own=$T1${NL}scratch=$S${NL}record=$REC" "$(W "$REC/T1.md")")"
 
+section "§G22 every class writes and deletes in its session's folder of the scratch home, and nowhere else in the home"
+
+SH=/private/var/fx/bionic-scratch-501
+for cls in lead writer reader; do
+  f="scratch=$S${NL}record=$REC${NL}session=$SH/sid-1"
+  expect_eq "G22.$cls.1 $cls: a write in its session's folder allows" "allow" "$(dec "$cls" "$f" "$(W "$SH/sid-1/T1/f")")"
+  expect_eq "G22.$cls.2 …a delete there allows" "allow" "$(dec "$cls" "$f" "$(D "$SH/sid-1/T1/f")")"
+  expect_eq "G22.$cls.3 …a write in another session's folder is deny-fix" "deny-fix" "$(kind "$(dec "$cls" "$f" "$(W "$SH/sid-2/f")")")"
+  expect_eq "G22.$cls.4 …a write in the home itself is deny-fix" "deny-fix" "$(kind "$(dec "$cls" "$f" "$(W "$SH/f")")")"
+done
+
 finish
