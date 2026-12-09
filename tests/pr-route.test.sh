@@ -31,6 +31,7 @@
 #   §MERGE    the pass that sees the merge closes the run: the integrate row lands at the merge, the run reads delivered,
 #             and a close that holds wakes once.
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
+#   §ANCHOR   any anchor is adopted; a line of no shape is refused.
 # Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
 # Usage: bash tests/pr-route.test.sh
 
@@ -544,16 +545,14 @@ prr_reap
 expect_eq "SR-1 at the suite's end no regression run started by a world of this suite is alive" "" \
   "$(prr_strays | paste -sd' ' -)"
 
-section "§ANCHOR: an item is adopted whatever its anchor; a disposal of no shape is refused by name"
-# fails-when: the shape takes only an id ending #<digits>, or a line of no shape is dropped.
-AN="$WORLD_ROOT/anchor"; AN_REQ="$AN/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$AN/.bionic/docs/record/w1" "${AN_REQ%/*}"
-printf '## Deferrals\n\ndeferred: r/n.md#question-1-the-awk-error 2 reach "t" stated="-" from=w1\n' > "$AN/.bionic/docs/record/w1/continuation.md"
-printf '## Inherited deferrals\n\nadopted: r/n.md#question-1-the-awk-error as REQ-3\n' > "$AN_REQ"
-expect_eq "AN-1 an id ending in a word anchor reads adopted" "adopted" \
-  "$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AN_REQ" | cut -f1)"
-printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AN_REQ"
-AN_OUT="$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AN_REQ" 2>&1)"; AN_RC=$?
-expect_eq "AN-2 a line of no shape is refused, exit 2, named" "2|yes" \
-  "$AN_RC|$(printf '%s\n' "$AN_OUT" | /usr/bin/grep -qF 'adopted: x#1 as req-3' && echo yes)"
+section "§ANCHOR: any anchor is adopted; a line of no shape is refused"
+# fails-when: the shape takes only #<digits>, or a line of no shape is dropped.
+AR="$WORLD_ROOT/an/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$WORLD_ROOT/an/.bionic/docs/record/w1" "${AR%/*}"
+printf '## Deferrals\n\ndeferred: r/n.md#q-1-a 2 reach "t" stated="-" from=w1\n' > "$WORLD_ROOT/an/.bionic/docs/record/w1/continuation.md"
+an() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AR" 2>&1; echo "rc=$?"; }
+printf '## Inherited deferrals\n\nadopted: r/n.md#q-1-a as REQ-3\n' > "$AR"
+expect_eq "AN-1 a word anchor reads adopted" "adopted" "$(an | cut -f1 | head -1)"
+printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AR"
+expect_eq "AN-2 a line of no shape is named, exit 2" "yes|rc=2" "$(an | /usr/bin/grep -qF 'adopted: x#1 as req-3' && echo yes)|$(an | tail -1)"
 
 finish
