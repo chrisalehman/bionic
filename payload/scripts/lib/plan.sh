@@ -298,21 +298,17 @@ plan_goal_sheet() {
       print "G\t" fv(b, "name", "status") "\t" fv(b, "status", "measure") "\t" GR_K "\t" GR_N "\t" GR_W "\t" GR_O "\t" GR_MORE }' "$1"
 }
 
-# plan_cut <text> -> PLAN_CUT_HEAD through the first period before a space and a capital, PLAN_CUT_REST after it; 1,
-# the whole text in PLAN_CUT_HEAD, when none.
+# plan_cut <text> -> PLAN_CUT_HEAD through the first period before a space, PLAN_CUT_REST after it, whatever case
+# follows (`e.g. a` ends a sentence); 1, the whole text in PLAN_CUT_HEAD, when none.
 plan_cut() {
-  local t="${1:-}" head=""
+  local t="${1:-}"
   PLAN_CUT_HEAD="$t"; PLAN_CUT_REST=""
-  while :; do
-    case "$t" in *". "*) ;; *) return 1 ;; esac
-    head="${head}${t%%". "*}."
-    t="${t#*". "}"
-    case "$t" in
-      ''|[[:upper:]]*) PLAN_CUT_HEAD="$head"; PLAN_CUT_REST="$t"; return 0 ;;
-    esac
-    head="${head} "
-  done
+  case "$t" in *". "*) ;; *) return 1 ;; esac
+  PLAN_CUT_HEAD="${t%%". "*}."; PLAN_CUT_REST="${t#*". "}"
 }
+
+# The widest title a Tasks cell may open on, in columns; the card and the plan's write both judge by it.
+PLAN_TITLE_CAP=30
 
 # plan_task_title <Tasks cell> -> its first sentence (plan_cut), else up to its first ` · `, no closing `.`, trimmed;
 # else the whole cell trimmed.

@@ -376,9 +376,24 @@ plan_shape_faults() {
   case "$h" in *$'\n'scale=task$'\n'*) u=0
     case "$h" in *$'\n'rigor=double$'\n'*) case "$h" in *$'\n'multi_agent=true$'\n'*) u=1 ;; esac ;; esac ;; esac
   h="$(_plan_shape_put version-15 "$(plan_read_faults "$1")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
+    _plan_shape_put title "$(plan_read_title_faults "$1")"
     [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
       || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
   [ -n "$h" ] && printf '%s\n' "$h"
+}
+# <plan> -> a line per Tasks row whose title is over PLAN_TITLE_CAP columns, counted as the card counts them. 0 with
+# faults, 1 with none.
+plan_read_title_faults() {
+  local rows id t out=""
+  bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
+  rows="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1
+  rows="$(printf '%s\n' "$rows" | awk -F'\t' '{ id = t = ""; for (i = 1; i <= NF; i++) {
+    if (index($i, "id=") == 1) id = substr($i, 4); if (index($i, "task=") == 1) t = substr($i, 6) } print id "\t" t }')"
+  while IFS=$'\t' read -r id t; do
+    t="$(plan_task_title "$t")"; _bionic_cols_into "$t"
+    [ "$BIONIC_COLS" -le "$PLAN_TITLE_CAP" ] || out="${out}${id}: its title is ${BIONIC_COLS} characters, the cap is ${PLAN_TITLE_CAP}: ${t}"$'\n'
+  done <<< "$rows"
+  [ -n "$out" ] && printf '%s' "$out"
 }
 _plan_shape_put() { [ -z "$2" ] || printf '%s\n' "$2" | awk -v k="$1" 'NF { print k "\t" $0 }'; }
 _plan_shape_gone() {

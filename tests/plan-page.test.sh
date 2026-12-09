@@ -428,4 +428,13 @@ rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
 expect_eq "…a plan edited after its approval leaves both unchanged" "200 1000 approved|200 5" "$RL_A|$RLR"
 expect_contains "…while the card, drawing the plan to approve again, reads the edit" "tests +9,000 -100 · net +8,900 · 2 of 2 rows state a size · over by up to 50,000" "$RL_C"
 
+section "TITLE"
+tt() { write_plan "$(printf '## Tasks\n\n%s\n' "${NINE/the first/$1}" | page 15)"; }
+T30="$(printf '%030d' 0 | tr 0 x)"
+tt "${T30}xxxxxxxxxx."; expect_status "a Tasks title of forty characters is refused at the write" 2 "$HOOK_EXIT"
+expect_contains "…naming its length and the cap" "T1: its title is 40 characters, the cap is 30: ${T30}xxxxxxxxxx" "$HOOK_SAID"
+expect_eq "a sentence ends at its first period and a space, whatever follows" "a prints one" "$(bash -c '. "$1" && plan_task_title "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/plan.sh" 'a prints one. a.sh prints one')"
+tt "$T30."; expect_status "a title of thirty characters is taken" 0 "$HOOK_EXIT"
+tt "${T30}x."; expect_status "…and one of thirty-one is not" 2 "$HOOK_EXIT"
+
 finish

@@ -777,10 +777,9 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   return 0
 }
 
-# ── The title rule: an item opens on a title of at most CARD_TITLE_CAP characters; the card prints the title, and
-# a longer one is refused, never cut. A Tasks cell's title is `plan_task_title`'s, its sentence what follows up to
-# its own end or ` · `; a Not Doing item's title is the text before `: `.
-CARD_TITLE_CAP=30
+# ── The title rule: an item opens on a title of at most PLAN_TITLE_CAP (lib/plan.sh) characters; the card prints the
+# title, and a longer one is refused, never cut. A Tasks cell's title is `plan_task_title`'s, its sentence what follows
+# up to its own end or ` · `; a Not Doing item's title is the text before `: `.
 CARD_APPROACH_CAP=60
 
 _card_title() {  # <cell|item|heading> <text> -> the title, on stdout
@@ -836,8 +835,8 @@ _card_title_refusals() {  # <step1|step2|step3> — sets CARD_TITLE_BAD to one R
 
 _card_title_check() {  # <kind> <id> <title> — appends the REFUSED line to CARD_TITLE_BAD when it is over the cap
   _bionic_cols_into "$3"
-  [ "$BIONIC_COLS" -gt "$CARD_TITLE_CAP" ] || return 0
-  CARD_TITLE_BAD="${CARD_TITLE_BAD}REFUSED — $1 $2: title is ${BIONIC_COLS} characters, the cap is ${CARD_TITLE_CAP}: $3"$'\n'
+  [ "$BIONIC_COLS" -gt "$PLAN_TITLE_CAP" ] || return 0
+  CARD_TITLE_BAD="${CARD_TITLE_BAD}REFUSED — $1 $2: title is ${BIONIC_COLS} characters, the cap is ${PLAN_TITLE_CAP}: $3"$'\n'
 }
 
 # A missing sentence, or one carrying a backtick, is refused, never cleaned.
