@@ -89,8 +89,8 @@ sp_build() {
     && line_published_event "$pl" part=pr url=https://example.invalid/pull/1 branch=wave/01-fx "commit=$(git -C "$d/pr/proj" rev-parse wave/01-fx)" base=main by=publish ) \
     || sp_die "the request was not recorded"
   FIXTURE_LIB="$d/pr/proj/payload/scripts/lib" _fx_seal "$d/pr/proj/payload/scripts/lib" "$pl" "$d/pr/proj/$SP_REC_REL/run.log"
-  # A clone's remote refs are its source's. Fetched here from the copy's own origin, the fetch a pass's merge look makes
-  # after keeping its look moves none of the refs the look's token hashes, so the next pass is kept, not a whole one.
+  # A clone's remote refs are its source's: fetched from the copy's own origin, a pass's merge look moves none of the refs its
+  # token hashes, so the next pass is kept.
   git init -q --bare "$d/pr/origin.git" && git -C "$d/pr/proj" push -q "$d/pr/origin.git" "$(git -C "$d/pr/proj" rev-parse main):refs/heads/main" \
     && git -C "$d/pr/proj" remote set-url origin "$d/pr/origin.git" && git -C "$d/pr/proj" fetch -q origin || sp_die "no origin for the pr copy"
   printf '#!/bin/sh\nprintf "OPEN -\\n"\n' > "$d/pr/bin/gh"; chmod +x "$d/pr/bin/gh"
@@ -129,8 +129,7 @@ sp_ready_setup() {
   sp_snap "$d" && git -C "$d/tree" rev-parse HEAD > "$d/snap/tree-head"
 }
 
-# sp_shell <file> -> SP_SHELL, the path its first line names after `#!`; a hook runs under it, as the host starts it, unless
-# SPEED_HOOK_SHELL names another.
+# sp_shell <file> -> SP_SHELL, the path its first line names after `#!`, as the host starts the hook (SPEED_HOOK_SHELL: another).
 sp_shell() {
   local l
   IFS= read -r l < "$1" || :
@@ -296,13 +295,13 @@ _zw() {
   return 0
 }
 _zf() {
-  declare -F -- "$1" >&63 2>&63 && return 0
+  declare -F "$1" >&63 2>&63 && return 0
   case "$_zB" in *" $1 "*) return 0 ;; esac
-  type -P -- "$1" >&63 2>&63 && printf '\037 ;; %s\n' "$1" >&9
+  type -P "$1" >&63 2>&63 && printf '\037 ;; %s\n' "$1" >&9
   return 0
 }
 _zs() {
-  local _zc="$1" _zv _zx _zy _zn _zk=""
+  local _zc="$1" _zv _zx _zy _zn
   shift
   while _zw; do
     if _za "$_zv"; then continue; fi
@@ -329,11 +328,12 @@ _zs() {
       _zx="$_zx${!_zn-}"
     done
     _zx="${_zx%%[[:space:]]*}"
-    if [ -n "$_zx" ]; then _zn="$_zx"; _zk=1; break; fi
+    if [ -n "$_zx" ]; then
+      case "$_zx" in [0-9\<\>\(\)\{\}\!\]\[]*) ;; *) _zf "$_zx" ;; esac
+      return 0
+    fi
   done
-  if [ -z "$_zk" ]; then return 0; fi
-  case "$_zn" in [0-9\<\>\(\)\{\}\!\]\[]*) return 0 ;; esac
-  _zf "$_zn"
+  return 0
 }
 _zr() {
   _zc="$1"; shift
@@ -343,14 +343,13 @@ _zr() {
       '['|local|read|case|printf|return|shift|:) return 0 ;;
       *=*)
         case "$_zc" in *\ *) ;; *) return 0 ;; esac
-        _za "$_zx" || return 0
         case "${_zx#*=}" in
           *[\"\'\\\`\$\(\)]*)
             case "$_zc" in *[\"\'\)]\ [A-Za-z_./\$\"\']*) _zs "$_zc" "$@" ;; esac
             return 0 ;;
         esac
         _zc="${_zc#"$_zx"}"; _zc="${_zc#"${_zc%%[! ]*}"}"
-        if [ -n "$_zc" ]; then continue; fi
+        [ -n "$_zc" ] && continue
         return 0 ;;
       '[['|'(('|declare|echo|set|true|false|for|if|while|'!'|'{'|'}'|'('|')'|[0-9]*|'<'*|'>'*) return 0 ;;
     esac
@@ -423,22 +422,21 @@ sp_traced() {
   /usr/bin/grep -rhoE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' "$c/proj/hooks" "$c/proj/payload/scripts" \
     | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$c/out/count-funcs"
   "$SP_SHELL" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
-  v="$("$SP_SHELL" -c 'echo "${BASH_VERSINFO[0]:-0} ${BASH_VERSINFO[1]:-0}"' 2>/dev/null)"
-  if awk -v v="$v" 'BEGIN { split(v, a, " "); exit !(a[1] > 4 || (a[1] == 4 && a[2] >= 1)) }'; then
+  v="$("$SP_SHELL" -c 'echo ${BASH_VERSINFO[0]:-0}${BASH_VERSINFO[1]:-0}' 2>/dev/null)"
+  if [ "${v:-0}" -ge 41 ]; then
     ea=(PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace)
   else
     sp_count_env "$c/out/count-$name.env"; ea=(-u SHELLOPTS -u BASH_XTRACEFD BASH_ENV="$c/out/count-$name.env")
   fi
   sp_count_awk "$c/out/count-$name.awk"
   tr="$c/out/count-$name.trace"
-  # Each record opens with a mark no traced word holds, so a line cut by the other side of a pipeline is no record.
+  # Each record opens with a mark no traced word holds.
   mkdir -p "$c/plugins"
   : > "$c/out/count-$name.bytes"
   ( exec 9> "$tr"; sp_env "$c" env "${ea[@]}" BIONIC_COUNT="$c/out/count-$name.bytes" BIONIC_PLUGINS_DIR="$c/plugins" BIONIC_PRESSURE_RING="$c/pressure.ring" BIONIC_PROBE_FREE_MB=8192 \
       BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_SWAP_PCT=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 \
       BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 "$@" < "$in" > "$c/out/count-$name.out" 2> "$c/out/count-$name.err" ); rc=$?
   LC_ALL=C awk -v F="$c/out/count-funcs" -v B="$c/out/count-builtins" -v rc="$rc" -v K="$c/out/count-$name.bytes" -v S="$SP_SHELL" -f "$c/out/count-$name.awk" "$tr"
-  echo "trace: $(wc -l < "$tr" | tr -d ' ') lines"
   rm -f "$tr"
 }
 
