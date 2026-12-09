@@ -345,16 +345,24 @@ ENVEOF
 # its words read as the shell quotes them.
 sp_count_awk() {
   cat > "$1" <<'AWKEOF'
-function word(s, i,   n, c, q) {
+function word(s, i,   n, j, k, b, ch) {
   n = length(s)
   while (i <= n && substr(s, i, 1) == " ") i++
-  W0 = i; q = ""
-  for (; i <= n; i++) {
-    c = substr(s, i, 1)
-    if (q != "") { if (c == "\\" && q == "A") i++; else if (c == "'") q = ""; continue }
-    if (c == "\\") { i++; continue }
-    if (c == "'") { q = (substr(s, i - 1, 1) == "$") ? "A" : "S"; continue }
-    if (c == " ") break
+  W0 = i
+  while (i <= n) {
+    ch = substr(s, i, 1)
+    if (ch == " ") break
+    if (ch == "\\") { i += 2; continue }
+    if (ch != "'") { j = match(substr(s, i), /^[^ '\\]+/); i += j ? RLENGTH : 1; continue }
+    j = i + 1
+    while ((k = index(substr(s, j), "'")) > 0) {
+      j += k - 1
+      b = 0
+      if (substr(s, i - 1, 1) == "$") while (substr(s, j - 1 - b, 1) == "\\") b++
+      if (b % 2 == 0) break
+      j++
+    }
+    i = k > 0 ? j + 1 : n + 1
   }
   WEND = i
   return substr(s, W0, i - W0)
@@ -364,15 +372,19 @@ BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) ski
 {
   m = split($0, r, /\037+ ;; /)
   for (j = 2; j <= m; j++) {
-    s = r[j]; i = 1; p = ""
-    while (1) {
-      w = word(s, i); i = WEND
-      if (w == "") break
-      if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) continue
-      if (w == "command" || w == "builtin" || w == "exec") {
-        while (1) { w = word(s, i); i = WEND; if (w == "-a") { word(s, i); i = WEND; continue }; if (w == "-v" || w == "-V") { w = ""; break }; if (w !~ /^-/) break }
+    s = r[j]; p = ""
+    if (match(s, /^[A-Za-z0-9_.\/+:@-]+( |$)/)) { p = substr(s, 1, RLENGTH - (substr(s, RLENGTH, 1) == " ")); if (p == "command" || p == "builtin" || p == "exec") p = "" }
+    if (p == "") {
+      i = 1
+      while (1) {
+        w = word(s, i); i = WEND
+        if (w == "") break
+        if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) continue
+        if (w == "command" || w == "builtin" || w == "exec") {
+          while (1) { w = word(s, i); i = WEND; if (w == "-a") { word(s, i); i = WEND; continue }; if (w == "-v" || w == "-V") { w = ""; break }; if (w !~ /^-/) break }
+        }
+        p = w; break
       }
-      p = w; break
     }
     gsub(/^'|'$/, "", p)
     if (p == "" || (p in skip) || p ~ /^[][(){}!<>0-9]/) continue
