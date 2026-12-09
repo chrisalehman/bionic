@@ -1240,6 +1240,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   }
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
+  _line_goal_verdicts "$plan" "$row" || return 2
   _line_hand_by "$root" "$plan" "$words" || return 2
   _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   if [ -n "$suites" ]; then
@@ -1383,6 +1384,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
   fi
   c="$(line_unjudged "$plan" "$wt" "$acc")"; c="${c%%$'\n'*}"
   [ -z "$c" ] || { _wt_refuse "unjudged row=${row} — unjudged commit ${c} is in the range: no wall admitted it. $(line_unjudged_fix "$c")"; return 2; }
+  _line_goal_verdicts "$plan" "$row" || return 2
   # The asking session's roster first (it holds a row adopted after a clear), then the spawning session's.
   bionic_need roster.sh roster_path
   for lsid in "$sid" "$LINE_RUN_BY"; do
@@ -1424,6 +1426,19 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
   printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_check_log "$rec" "$row")"
   line_check_ensure "$plan" "$rec" "$row" "$checker" \
     || printf 'check: none started; the watcher'"'"'s pass starts one while the entry is open\n'
+  return 0
+}
+# _line_goal_verdicts <plan> <row> -> 2 refused while a record a goal reads and the row names has no verdict; else 0.
+_line_goal_verdicts() {
+  local goals cells="" l t g
+  bionic_need plan.sh plan_goal_records; bionic_need plan-read.sh plan_read_row
+  goals="$(plan_goal_records "$1")"; [ -n "$goals" ] || return 0
+  while IFS= read -r l; do case "$l" in files=*|artifact=*) cells="$cells,${l#*=}" ;; esac; done <<< "$(plan_read_row "$1" Tasks id "$2" 2>/dev/null)"
+  cells="${cells//[\` ]/},"; cells="${cells//,!/,}"; cells="${cells//,.\//,}"; cells="${cells//,.bionic\/docs\//,}"
+  while IFS='	' read -r t g; do
+    case "$cells" in *",$g,"*) plan_goal_verdict "${1%/*/*/*}/$g" >/dev/null || {
+      _wt_refuse "goal-unverdicted row=${2} record=${g} — the goal '${t}' reads its result from this record; write a flush-left line verdict: reached or verdict: missed, then say ready again"; return 2; } ;; esac
+  done <<< "$goals"
   return 0
 }
 _line_verb() { printf 'bash %s %s' "$(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh")" "$1"; }
