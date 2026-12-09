@@ -409,7 +409,7 @@ BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) ski
   }
 }
 # log_read: the command's reads of the log; loaded adds the kept state and the facts file
-END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read)$/) lb += kv[3] } }
+END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read|state_load|lists_load)$/) lb += kv[3] } }
   printf "starts=%d rc=%d log_read=%d loaded=%d shell=%s\n", t, rc, lb, ld, S; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }
 E2
 }
