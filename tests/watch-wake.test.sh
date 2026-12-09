@@ -263,7 +263,7 @@ ow_seq() {  # <print>... -> watch_owed's rc over its wake keys, one watcher, int
   BIONIC_WATCH_KEYS=1 bash -c 'for l in root alive patrol; do . "$0/$l.sh"; done; R="$1"; shift; watch_claim "$R" o $$ >/dev/null
     for x; do [ "$x" != END ] || { watch_turn_end "$R" o $(( $(date +%s) + 1 )); continue; }; printf "%b\n" "$x" >"$R/p"; watch_owed "$R" o $$ "$(watch_wake_line "$R/p" | sed 1d)" 600; printf %s $?; done' "$WP_LIB" "$TMPROOT/owl" "$@"
 }
-OW_A='RETURNED\tT12345\tSendMessage its writer the reason and the log; it fixes and says ready again'; OW_B="$OW_A\nFILL\tT7"
+OW_A='RETURNED\tT12345\tsend its writer the RETURNED line; it fixes and says ready again'; OW_B="$OW_A\nFILL\tT7"
 OW_S="$(ow_seq "$OW_A" "$OW_A" "$OW_B" "$OW_B T8" "$OW_A" "$OW_B")"
 expect_eq "OW9 the lead wakes, holds in its gap, and a new act behind it wakes at once" "010" "${OW_S:0:3}"
 expect_eq "OW9.a …a row past the cut is new" "0" "${OW_S:3:1}"
