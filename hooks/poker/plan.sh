@@ -1094,7 +1094,7 @@ EOF
     fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
-         "${TA_RULED_AT:+${TA_RULED//|/%7C}}"; then
+         "${TA_RULED_AT:+${TA_RULED//|/%7C}}" "$(units_section_sum "$TA_PLAN" "$TA_ID")"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
@@ -1125,10 +1125,7 @@ EOF
   # hands the row on this session's roster). All rendered: the scaffold from the cells, the judgment from the task's
   # section (`plan_read_section`), the review range, Questions and Lands-red from the reader. A judgment the plan
   # lacks is said in words; supply it by writing the section and rendering again. The plan is never changed.
-  # REFUSED (1), nothing written: an id that is no row id, no Tasks table, a row missing or twice, a name not this
-  # row's, a file of that name this verb did not render, a section typing a contract label, a review row whose
-  # questions are not one reader's, and a file naming a session-poker verb the listing lacks. REFUSED (2): the
-  # scaffold, the plan parser or a scratch file cannot be had.
+  # A refusal writes nothing: exit 1 for what the plan, the log or the name holds, 2 for what cannot be had.
   poker_verb_brief() {
     plan_verb_open brief
     if ! plan_verb_id_ok "$BRF_ID"; then
@@ -1191,9 +1188,14 @@ EOF
       exit 1
     fi
 
-    # The task's section is the judgment, every line of it. A contract label typed there would give the agent a
-    # second answer.
+    # The section is the judgment, every line; a label typed there would be a second answer.
     BRF_SEC="$(plan_read_section "$PV_PLAN" "$BRF_ID")" && BRF_HASSEC=1 || BRF_HASSEC=""
+    units_section_kept "$PV_PLAN" "$BRF_ID"; BRF_KEPT=$?
+    [ "$BRF_KEPT" -lt 2 ] || poker_fold_unread "brief $BRF_ID $BRF_NAME"
+    if [ "$BRF_KEPT" -eq 1 ]; then
+      die "REFUSED — $BRF_ID's section differs from the one $UNITS_KEPT, and a brief is rendered only from what was approved or recorded. Nothing was written. Put the section back as it was $UNITS_KEPT and render again; a change reaches its writer as a ruling: bash ${HOOK_DIR}/session-poker.sh rule $BRF_NAME '<the change>' --cause '<why>' --belongs '$BRF_ID'"
+      exit 1
+    fi
     BRF_JUDG="$(printf '%s\n' "$BRF_SEC" | awk 'NF { n++ } n')"
     BRF_TYPED="$(printf '%s\n' "$BRF_JUDG" | awk -v labs="$(printf '%s\n' "$BRF_LABELS" | tr '\n' '|')" '
       BEGIN { n = split(labs, L, "|"); for (i = 1; i <= n; i++) if (L[i] != "") lab[tolower(L[i])] = L[i] }
@@ -1348,8 +1350,13 @@ BRF_EOF
       else
         if [ -n "$BRF_HASSEC" ]; then printf 'NO JUDGMENT: the plan'"'"'s section for %s holds nothing' "$BRF_ID"
         else printf 'NO JUDGMENT: the plan has no section for %s' "$BRF_ID"; fi
-        printf ', so this brief carries no research to read and no rulings. Write them into the plan under a heading whose first word is %s (## %s — <title>), then render again: bash %s/session-poker.sh brief %s %s\n' \
-          "$BRF_ID" "$BRF_ID" "$HOOK_DIR" "$BRF_ID" "$BRF_NAME"
+        if [ -n "$UNITS_KEPT" ]; then
+          printf ', as when %s, so this brief carries no research to read and no rulings, and a section written now is refused. Give them to its writer as a ruling once it runs: bash %s/session-poker.sh rule %s '"'"'<the change>'"'"' --cause '"'"'<why>'"'"' --belongs '"'"'%s'"'"'\n' \
+            "$UNITS_KEPT" "$HOOK_DIR" "$BRF_NAME" "$BRF_ID"
+        else
+          printf ', so this brief carries no research to read and no rulings. Write them into the plan under a heading whose first word is %s (## %s — <title>), then render again: bash %s/session-poker.sh brief %s %s\n' \
+            "$BRF_ID" "$BRF_ID" "$HOOK_DIR" "$BRF_ID" "$BRF_NAME"
+        fi
       fi
     } > "$BRF_BODY"
 
@@ -1375,7 +1382,8 @@ BRF_EOF
       die "REFUSED — $BRF_OUT cannot be written. The plan is unchanged."
       exit 2
     fi
-    if [ -n "$BRF_JUDG" ]; then BRF_SAID="the plan's section for $BRF_ID"; else BRF_SAID="NONE — the plan has no words for $BRF_ID; write its section and render again"; fi
+    if [ -n "$BRF_JUDG" ]; then BRF_SAID="the plan's section for $BRF_ID"; elif [ -n "$UNITS_KEPT" ]; then BRF_SAID="NONE — $BRF_ID had no words when $UNITS_KEPT; give its writer a ruling"
+    else BRF_SAID="NONE — the plan has no words for $BRF_ID; write its section and render again"; fi
     say "brief — $BRF_ID: written to ${BRF_OUT#"$PV_REPO"/} for the dispatch named $BRF_NAME; the dispatch prompt's first line names that file. Its judgment: $BRF_SAID."
     exit 0
   }
