@@ -21,10 +21,10 @@
 # holds: `stop-unrostered/v1|…|by=orchestrator|why=…|target=<name>`. The guard honours it once
 # within the TTL and writes the stop onto the roster; it is never an order.
 #
-# STANDDOWN lists, with a stop address, every row whose contract landed (the mark, MET against a
-# declared artifact, WAIVED, or acked while still listed), reports each row's tree as it stands
-# under LEASES, and lists the rest as LEFT ALONE. It stops, merges and removes nothing. The landing
-# predicate is `session-sweeper.sh verdict`'s; this script parses its lines.
+# STANDDOWN lists, with a stop address, every row done: the mark, WAIVED, acked while still listed, or
+# a read-only role MET against a declared artifact. A writer MET with no mark is LEFT ALONE, as are
+# the rest; each tree is reported under LEASES. It stops, merges and removes nothing. The predicate
+# is `session-sweeper.sh verdict`'s; this script parses its lines.
 #
 # FILES, under .bionic/tmp/: roster-<session>.state and sweeper-<session>.state are read;
 # stop-orders-<session>.state, append-only, is this script's.
@@ -656,7 +656,7 @@ EOF
       _row=$(roster_row_for "$_name")
       _deliv=$(line_field "$_row" deliverable)
       _why=""; _sword="$_state"
-      # Stoppable: an ack, the mark, WAIVED, or a read-only role MET with an artifact; a writer lands only by its mark.
+      # Stoppable: an ack, the mark, WAIVED, or a read-only role MET with an artifact.
       # Acked and gone is closed: not listed, its tree still reported. FOLLOW-UP holds the row.
       if [ "$_state" = "FOLLOW-UP" ]; then
         :
