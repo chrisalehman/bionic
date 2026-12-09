@@ -321,7 +321,7 @@ mkdir -p "$A2_SCRATCH"
 # The message surface: the orchestrator's free message to an open writer of the bound, approved run is refused, and
 # every input the arm cannot judge passes. Each world holds the same writer and is sent the same free body; only the
 # condition differs.
-fd_msg_world() {  # <name> [roster] -> repo bound to its approved plan, its roster holding writer `mwriter` of row T5
+fd_msg_world() {  # <name> [roster] -> repo bound to its approved plan, its roster holding one writer, `mwriter`
   local repo f
   repo="$(make_world "$1" yes)"; repo="${repo%%|*}"; f="$repo/.bionic/tmp/roster-$SID_A.state"
   [ "${2:-roster}" = roster ] || { printf '%s' "$repo"; return 0; }
