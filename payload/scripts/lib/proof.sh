@@ -2214,7 +2214,7 @@ _proof_past_f() {
 }
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
-# first-parent commit past <from>, oldest first; 1 when git cannot list it.
+# first-parent commit past <from>, oldest first; <release> 1 when each path is a release or prose path; 1 when git fails.
 _proof_path_walk() {
   local tree="$1" files f c="" prose=1 rel=1 plist
   _PROOF_WALK=""
@@ -2226,7 +2226,7 @@ _proof_path_walk() {
       '') continue ;;
       $'\001'*) [ -z "$c" ] || _PROOF_WALK="$_PROOF_WALK"$'\n'"C	$c	$prose	$rel"; c="${f#?}"; prose=1; rel=1; continue ;;
     esac
-    [ "$rel" = 0 ] || _proof_release_path "$f" || rel=0
+    [ "$rel" = 0 ] || _proof_release_path "$f" || prose_path "$f" "$plist" || rel=0
     [ "$prose" = 0 ] || prose_path "$f" "$plist" || prose=0
   done <<PROOF_PATH_WALK
 $files
@@ -2740,8 +2740,7 @@ PROOF_LATER
 
 # A reading is covered to its head and extended by each later first-parent commit whose basis holds:
 #   prose        every path it touched is on the prose list (lib/prose.sh `prose_path`); a commit touching nothing too
-#   release      every path is in the release set and a passing check stands for it: one at its head or at a later
-#                commit that holds it (`_proof_release_proved`, `_facts_checked`), its readers green
+#   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
 #   born-review  the landing of a row born of a registered reading's record (` born: review … of=<record>#<n>`, or a
 #                `proof_fixed` landing): it holds on every question's chain
 #   born-floor   the landing of a row whose line carries ` born: floor …`
@@ -2812,7 +2811,7 @@ PROOF_CHECKED
 }
 
 # _facts_basis <commit> <prose> <born landings> [<question>] [<release>] -> `cover <commit> <basis>`, <release> 1 when
-# every path is in the release set and a check stands for the commit; 1 when it owes.
+# each path is a release or prose path and a check stands for the commit; 1 when it owes.
 _facts_basis() {
   local c="$1" b=owes k w qs
   if [ "$2" != 0 ]; then b=prose

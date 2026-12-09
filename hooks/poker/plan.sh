@@ -551,6 +551,14 @@ pv_header_cells() {
     fi
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ROSTER_FILE="$(roster_path "$REPO_REAL" "$SESSION_ID")"
+    # A plan row no roster row carries is undispatched.
+    if plan_verb_id_ok "$AMEND_NAME" && ! { [ -f "$ROSTER_FILE" ] && grep -qE "\|(name|row)=${AMEND_NAME}(\||$)" "$ROSTER_FILE"; }; then
+      AM_RUN="$(session_run "$REPO_REAL" "$SESSION_ID")"
+      if [ "${AM_RUN%% *}" = bound-open ] && plan_read_row "${AM_RUN#bound-open }" Tasks id "$AMEND_NAME" >/dev/null 2>&1; then
+        die_run "REFUSED — $AMEND_NAME is not dispatched yet: its Files cell in the plan is its contract before dispatch; edit that cell, then start it. Nothing was written." "bash ${HOOK_DIR}/session-poker.sh start $AMEND_NAME"
+        exit 1
+      fi
+    fi
     if [ ! -f "$ROSTER_FILE" ] || [ -L "$ROSTER_FILE" ]; then
       die_run "REFUSED — no row named $AMEND_NAME: this session has no roster at $ROSTER_FILE." "bash ${HOOK_DIR}/session-poker.sh adopt"
       exit 1
@@ -763,9 +771,9 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop '<the person's words>': one drop event (`units_drop_event`), the plan unwritten, so the reader
-  # and the fill read the row dropped. Only a pending row past Step-3 approval: a landed row is done, a row in flight
-  # has a writer to stand down first, and before approval a row is removed by an edit. A dropped row takes new words.
+  # task-add <id> --drop '<the person's words>': one drop event, the plan unwritten, the row's budget asks closed.
+  # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
+  # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
     local st
     [ -z "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] || { die "task-add: --drop and --born are two acts; name one."; exit 2; }
@@ -788,6 +796,7 @@ EOF
     ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || said_check "$TA_DROP" "$TA_PLAN" "the drop of a planned whole run" || exit $?
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
+    worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
     say "task-add — $TA_ID is dropped: its drop is in the run's log with the words given, and $TA_PLAN is unchanged."
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0
@@ -797,7 +806,7 @@ EOF
   # judges it as a mid-run row, appends its born event and closes the asks its findings held. A row the plan lacks is
   # refused; a row short of a cell the verb would have written (a reader row's record, a review row's records and
   # artifact, the born and questions tags, deps in a table with no reads column) is refused with the lines it would
-  # accept, ready to paste. A refused row stands unborn, the person's to remove.
+  # accept. A refused row stands unborn, the person's to remove.
   poker_verb_task_add() {
     [ -z "${TA_DROP:-}" ] || poker_verb_task_drop
     plan_verb_open task-add
@@ -988,8 +997,8 @@ EOF
       fi
       TA_NCOUNT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "counted" { n++ } END { print n + 0 }')"
       TA_NEXEMPT="$(printf '%s\n' "$TA_COUNTED" | awk -F'\t' '$3 == "exempt" { n++ } END { print n + 0 }')"
-      TA_CLASS="$(units_born_class "$TA_PLAN" "$TA_POL" "$TA_RATING" "${TA_BORN_MARK# }")"
-      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""
+      TA_CLASS="$(units_born_class "$TA_PLAN" "$TA_POL" "$TA_RATING" "${TA_BORN_MARK# }" "$TA_ID")"
+      TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""; [ "$TA_BORN" != own ] || TA_COUNT_SAID="a document fix, not counted under fix-cap"
       if [ "$TA_CLASS" = counted ]; then
         if ! TA_CAP="$(units_fix_cap "$TA_PLAN")"; then
           die "task-add refused — born: $TA_BORN has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
@@ -1397,6 +1406,10 @@ BRF_EOF
     ST_AGAIN="bash ${HOOK_DIR}/session-poker.sh start $(clean "$ST_ID")${ST_NAME:+ $(clean "$ST_NAME")}"; RUN_DEFAULT="$ST_AGAIN"
     plan_verb_open start
     if ! plan_verb_id_ok "$ST_ID" || ! ST_ROW="$(plan_read_row "$PV_PLAN" Tasks id "$ST_ID" 2>/dev/null)"; then
+      if [[ "$ST_ID" =~ ^(T[0-9]+)-r[0-9]+$ ]] && ST_B="${BASH_REMATCH[1]}" && plan_read_row "$PV_PLAN" Tasks id "$ST_B" >/dev/null 2>&1; then
+        die_run "REFUSED — $ST_ID is a name, not a row: start $ST_B $ST_ID starts row $ST_B under that name. Nothing was done." "bash ${HOOK_DIR}/session-poker.sh start $ST_B $ST_ID"
+        exit 1
+      fi
       die "REFUSED — $PV_PLAN holds no row $(clean "$ST_ID") in its ## Tasks table: write the row, then start again. Nothing was done."
       exit 1
     fi

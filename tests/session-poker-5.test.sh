@@ -918,6 +918,8 @@ expect_eq "START-3b …the brief is rendered for the new name, and the kept tree
   "$(test -s "$SR_BRIEFS/T7-r2.md" && echo 1)|$(bash -c '. "$1/worktree.sh" >/dev/null 2>&1; worktree_marker "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$SR_TREE")"
 expect_eq "START-3c …and it owes no new entry: the one it has goes in progress" \
   "poker: start — owed: mark the task-list entry 4/T7: Start the row in progress." "$(printf '%s\n' "$OUT" | tail -1)"
+poke "$RSR" start T7-r4
+expect_contains "START-4 a name typed as the row is refused, naming the form that starts it" "start T7 T7-r4 starts row T7" "$OUT"
 POKE_BOUND="$SR_BOUND_WAS"
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"

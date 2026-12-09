@@ -1014,6 +1014,11 @@ poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
 expect_eq "AN-9 --lands+ is no flag of amend (exit 2), and --suites+ b.test.sh beside it still works (exit 0)" "2|0" \
   "$RC|$(poke "$AN" amend w1 --suites+ c.test.sh --reason 'c again'; echo "$RC")"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"
+AN4="$(make_repo amend-plan-row)"; new_roster "$AN4"
+AN4_P="$(vc_plan "$AN4" '| T5 | 4 | build | the fifth build | implementor | — | 30 | REQ-1 | lib/e.sh | pending | — | — |')"; vc_15 "$AN4" "$AN4_P"
+poke "$AN4" amend T5 --files+ lib/f.sh --reason 'before dispatch'
+expect_eq "AN-10 a plan row not yet dispatched is refused (exit 1), naming the plan's Files cell" "1|1" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "is not dispatched yet: its Files cell in the plan")"
 
 section "§REVIEW-FILES §FILES-UNHELD: each verb a close meets writes its cell, or names the edit that does"
 vc_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <4 task | 8 Files | 9 artifact>
@@ -1192,5 +1197,9 @@ expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another fo
      printf '%s|' "$(rp_pass "$RP_CELL" .bionic/docs/record/wave-02-other/critic-adversarial-2.md)" "$(rp_pass "$RP_CELL" "$RP_ADV")"
      rp_pass "$RP_CELL" a-2.sh)"
 POKE_BOUND="$RP_BOUND_WAS"
+
+section "§PROOF-USAGE: proof-add's usage says where its path is read from"
+poke "$AN" proof-add
+expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
 
 finish
