@@ -233,7 +233,7 @@ poke "$R56" proof-add review record/wave-01-fixture/w-cut-adv.md --question adve
 s42_unchanged "R-RESTART4 a reviewer whose one dispatch was cancelled" 1 "$P56"
 expect_contains "R-RESTART4b …is a name nothing records" "names the reviewer w-cut" "$OUT"
 
-S56_IDS="reuse one-site single-job open-closed substitution narrow-interface dependency-direction"
+S56_IDS="reuse one-site first-principles single-job open-closed substitution narrow-interface dependency-direction"
 s56_tree() {
   mkdir -p "$1/hooks" "$1/scripts"
   cp "$BIONIC_HOOKS_DIR"/*.sh "$1/hooks/"; cp -R "$BIONIC_HOOKS_DIR/poker" "$1/hooks/poker"
@@ -273,20 +273,25 @@ poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structu
 s42_unchanged "56g7 a checks file that names no check id" 1 "$P56"
 POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
 poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structure --reader w-rev
-expect_eq "56g8 a structure record answering all seven registers (exit 0)" "0" "$RC"
+expect_eq "56g8 a structure record answering all eight registers (exit 0)" "0" "$RC"
 expect_contains "56g9 …as a structure reading by a critic dealt structure alone" "question=structure reader=w-rev result=pass scope=whole" \
   "$(s46_proved "$P56" | tail -1)"
 s56_rec st-crit.md "$S56_C4" "$S56_C4" structure flag piece "$S56_ALL"
 poke "$R56" proof-add review record/wave-01-fixture/st-crit.md --question structure --reader w-crit
 expect_eq "56g10 …and by a critic whose row lists it among two questions" "0" "$RC"
 POKER="$S56_POKER_REAL"
-# The shipped checks file owes a check: line for `reuse` and `one-site` only (the other checks are findings a reader may raise), so it accepts a record answering all seven or those two alone.
+# The shipped checks file owes a check: line for `reuse`, `one-site` and `first-principles` only (the others are findings a reader may raise), so it accepts a record answering all eight or those three alone.
 S56_SHIPPED="${BIONIC_HOOKS_DIR}/../payload/context/checks-structure.md"
 s56_read() { bash -c '. "$1" && proof_reading "$2" structure "$3"' _ "$S46_LIB" "$1" "$S56_SHIPPED" 2>/dev/null; }
-s56_rec st-two.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
-s56_rec st-no-onesite.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report'
-expect_eq "56g11 the shipped checks file accepts a record answering the seven ids" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-all.md")"
-expect_eq "56g11b …and one answering reuse and one-site alone" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-two.md")"
+s56_rec st-three.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report' \
+  'check: first-principles PASS the change removes its cause'
+s56_rec st-no-fp.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
+s56_rec st-no-onesite.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' \
+  'check: first-principles PASS the change removes its cause'
+expect_eq "56g11 the shipped checks file accepts a record answering the eight ids" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-all.md")"
+expect_eq "56g11b …and one answering reuse, one-site and first-principles alone" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-three.md")"
+expect_contains "56g11c …and refuses one that leaves first-principles unanswered" "leaves first-principles unanswered" \
+  "$(s56_read "$S56_REC/st-no-fp.md")"
 expect_contains "56g12 …and refuses one that leaves one-site unanswered" "leaves one-site unanswered" \
   "$(s56_read "$S56_REC/st-no-onesite.md")"
 expect_eq "56h no projection copy is left beside the plan" "" \
@@ -896,7 +901,7 @@ who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'
 who_tx typed 02 $'D1: 1\nD2: 3\nD3: 1'; for r in 'D1: 1' 'D2: 3' 'D3: 1'; do who_act 02:10 rule "${r%%:*}" "$r"; done
 who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth'; who_act 11:01 rule D4 approved
 who_act 20:00 put D5 'the fifth'; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth'; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
-who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --removes
+who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop'
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 three replies typed in one prompt, after puts made in a loop, are each the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
@@ -987,7 +992,8 @@ expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside 
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
-# owed_standing lists a use from every use line, so an ask covered twice at once counts twice.
+# owed_standing lists a use from every use line, so an ask covered twice at once counts twice, or answers from the whole
+# log when the kept answers cannot load.
 printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
@@ -1009,7 +1015,7 @@ cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "
   owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
 cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
 cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
-expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer and the whole log's list each use once" \
-  "2|ship-a ship-b|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" cv_u)"
+expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer lists each use once, and with kept answers that cannot load owed_standing prints nothing and exits 2" \
+  "2|ship-a ship-b|rc=2" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" lr_reg owed_standing "$PLR" 2>/dev/null; echo "rc=$?")"
 
 finish

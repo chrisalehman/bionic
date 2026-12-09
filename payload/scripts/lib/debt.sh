@@ -3,7 +3,7 @@
 #   debt: <concept> <kind> "<path>:<line>[, <path>:<line>…]" touches=<N> raised-by=<record> from=<wave>
 
 # The debt table's kinds, in payload/context/severity.md's order, then `hole`, which only a record declares.
-DEBT_TABLE_KINDS="duplicate unpinned-pair one-case-abstraction"
+DEBT_TABLE_KINDS="duplicate unpinned-pair one-case-abstraction workaround"
 DEBT_KINDS="$DEBT_TABLE_KINDS hole"
 DEBT_LINE_ERE='^debt:[[:blank:]]+[^[:blank:]|"]+[[:blank:]]+('"${DEBT_KINDS// /|}"')[[:blank:]]+"[^[:blank:],|"]+:[0-9]+(, [^[:blank:],|"]+:[0-9]+)*"[[:blank:]]+touches=[0-9]+[[:blank:]]+raised-by=[^[:blank:]|"]+[[:blank:]]+from=[^[:blank:]|"]+[[:blank:]]*$'
 
