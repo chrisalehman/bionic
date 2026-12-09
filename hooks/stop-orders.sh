@@ -13,9 +13,9 @@
 # the wall for a later dispatch that reuses the name.
 #
 # STOPPED closes a stopped agent's row through the sweeper's `ack --by human`, after the agent is
-# gone: a fresh panel must not list it. MET, WAIVED and FOLLOW-UP close `landed`, UNMET and a
-# STILL-LIVE row whose agent is gone `abandoned`; anything else, an unknown name and a stale panel
-# are refused. A row carrying the landing's mark closes `landed` and its tree is removed.
+# gone: a fresh panel must not list it. MET, WAIVED, FOLLOW-UP and a reader UNMET for want of its
+# message alone (`unsaid=`) close `landed`, other UNMET and a STILL-LIVE row whose agent is gone
+# `abandoned`; else, an unknown name and a stale panel are refused. A landing's mark closes `landed`.
 #
 # UNROSTERED records the orchestrator's word that a listed agent is one no roster of the project
 # holds: `stop-unrostered/v1|…|by=orchestrator|why=…|target=<name>`. The guard honours it once
@@ -440,14 +440,14 @@ EOF
       _acked=1
     fi
     # The reason follows the verdict. STILL-LIVE is deferred to the panel: a fresh panel that does
-    # not list the name is the stronger fact than a progress file. FOLLOW-UP's reply cannot come once
-    # its agent is gone. AMBIGUOUS is a fact about the name across rows, and is refused.
+    # not list the name outweighs a progress file. FOLLOW-UP's reply cannot come once its agent is gone.
     _state=$(line_field "$_line" state)
     _detail=$(line_field "$_line" detail)
     _still_live=0
     case "$_state" in
       MET|WAIVED|FOLLOW-UP) _reason=landed ;;
-      UNMET)        _reason=abandoned ;;
+      UNMET)        _reason=abandoned
+                    case "$_detail" in unsaid=*) fold_roster; role_is_readonly "$(line_field "$(roster_row_for "$_target")" subagent_type)" && _reason=landed ;; esac ;;
       STILL-LIVE)   _reason=abandoned; _still_live=1 ;;
       *)
         if [ "$_acked" -eq 1 ]; then _reason=landed; else
