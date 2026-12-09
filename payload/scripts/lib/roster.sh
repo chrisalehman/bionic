@@ -689,13 +689,16 @@ calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <ke
     && bionic_need owed.sh owed_approved_ready && log="$(reader_log "${1:-}" 2>/dev/null)" && proof_facts_at "$1" 2>/dev/null \
     && at="$(owed_approved_ready)"; } || return 2
   [ -n "$at" ] || return 0
-  out="$(line_answers "$log" -v at="$at" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" && line_kv("cause") != "" \
-    && line_kv("recorded") ~ /^[0-9]+$/ && line_kv("recorded") + 0 >= at + 0 {
-      printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", line_kv("id"), line_kv("row"), line_kv("cause"), line_kv("text"), line_kv("belongs"),
-        (line_kv("answer") != "" ? line_kv("answer") : "-"), (line_kv("kept") != "" ? line_kv("kept") : "-"), (line_kv("fallback") != "" ? line_kv("fallback") : "-") }')" \
-    || return 2
+  out="$(line_answers "$log" -v at="$at" "$_ROSTER_CALL_AWK"'(c = ruling_call(at)) != "" { print c }')" || return 2
   [ -z "$out" ] || printf '%s\n' "$out"
 }
+# ruling_call(at): the kept answer's call line, as calls_since prints it, when it is a call recorded at or after <at>; else "".
+_ROSTER_CALL_AWK='function ruling_call(at) {
+  if ($1 != "one" || line_kv("of") != "ruling" || line_kv("id") == "" || line_kv("cause") == "" \
+    || line_kv("recorded") !~ /^[0-9]+$/ || line_kv("recorded") + 0 < at + 0) return ""
+  return sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", line_kv("id"), line_kv("row"), line_kv("cause"), line_kv("text"), line_kv("belongs"),
+    (line_kv("answer") != "" ? line_kv("answer") : "-"), (line_kv("kept") != "" ? line_kv("kept") : "-"), (line_kv("fallback") != "" ? line_kv("fallback") : "-")) }
+'
 
 ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id, never judged
   local f="${1:-}" w="${2:-}" kv files="" suites="" now id
