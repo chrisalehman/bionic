@@ -946,11 +946,11 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
-# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` over it, read once for the carry and the settle
+# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` read once; its refusal's words are the person's to read
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
   CO_REQ="$(co_requirements)"
-  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
+  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ")"
 }
 co_carried() {  # -> each inherited deferred: line deferred again or open, as written, each instruction
   # carried, then each inherited debt: line the ledger lacks (co_carried_debts)
@@ -1880,11 +1880,15 @@ act_archive() {
   return 0
 }
 
-# co_lift_seal -> the run's copy of its log dropped, between the delivery's event and the move: left, it would name the
-# moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move would strand the copy.
+# co_lift_seal -> the run's log published to its record, then its copy dropped, between the delivery's event and the
+# move: left, it would name the moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move
+# would strand the copy.
 co_lift_seal() {
   local rc=0
-  bionic_need log.sh log_copy_drop && log_copy_drop "$PLAN" || rc=$?
+  bionic_need log.sh log_copy_drop || rc=$?
+  [ "$rc" != 0 ] || log_publish "$PLAN" \
+    || _co_refuse "the run's log could not be copied to its record (exit 1); the plan is closed and was not archived, so say the same close again"
+  [ "$rc" != 0 ] || log_copy_drop "$PLAN" || rc=$?
   case "$rc" in
     0|2) return 0 ;;
     75)  _co_refuse "the run's copy of its log could not be dropped: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;

@@ -16,7 +16,7 @@ pah_world() {
   advance_to "$p" 8
   plan="$p/$PLAN_REL"; w="$p-wave"
   PAH_F="$(fixture_git "$p" rev-parse wave/01-fixture)"
-  log="$p/$LOG_REL"
+  log="$(co_log "$p")"
   sed '/|ev=proof|kind=regression|/d' "$log" > "$log.n" && mv "$log.n" "$log"
   seal_fixture "$plan" "$log"
   bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1

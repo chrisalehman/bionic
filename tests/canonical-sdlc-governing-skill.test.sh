@@ -704,15 +704,15 @@ assert_eq "TRIPLE-6 the scale library's rows are the write gate's scales, and it
 assert_eq "TRIPLE-7 the intent list is spelt on one line of the three files, the scale list on one, the rigor words on none" "1 1 0" \
   "$(/usr/bin/grep -c 'incident-response' "$WL/write-gate.sh" | tr -d ' ') $(/usr/bin/grep -c 'WRITE_GATE_SCALES=' "$WL/write-gate.sh" | tr -d ' ') $(cat "$WL/scale.sh" "${BIONIC_SCRIPTS_DIR}/payload/scripts/card.sh" | /usr/bin/grep -c 'single or double\|single|double\|task, wave or epic\|task|wave|epic' | tr -d ' ')"
 
-section "WINDOW: a plan write the hook admitted leaves the run's log the tool's copy, a line appended in its window too"
+section "WINDOW: a plan write the hook admitted leaves the run's log one file in the home, a line appended in its window too"
 # Each tool call as the CLI makes it: the before-arm, the tool's bytes on disk, the after-arm.
 . "$(dirname "$0")/lib/plan-fixture.sh"
 WN_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"; WN_SB=$(cd "$(mktemp -d)" && pwd -P); cleanup_dirs+=("$WN_SB"); WN_N=0
 WN_OWED="bionic: commit refused — a fact this step owes is missing (record each fact named)"
-wn_world() {  # a fresh world: a run at step 5 bound to the session, its plan WN_P and log WN_L with the tool's copy
+wn_world() {  # a fresh world: a run at step 5 bound to the session, its plan WN_P, its log WN_L in the home, its address WN_A
   WN_N=$((WN_N + 1)); WN_G="$WN_SB/g$WN_N"; mkdir -p "$WN_G/.bionic/tmp"; git -C "$WN_G" init -q
   git -C "$WN_G" commit -q --allow-empty -m seed; git -C "$WN_G" checkout -q -b wave/01-fixture
-  WN_P="$(plan_fixture --current 5 "$WN_G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"; WN_L="$(plan_fixture_log "$WN_P")"
+  WN_P="$(plan_fixture --current 5 "$WN_G/.bionic/docs/plans/epic-x/wave-x.plan.md" wave)"; WN_L="$(plan_fixture_log "$WN_P")"; WN_A="$WN_G/.bionic/docs/record/wave-x/run.log"
   : > "$WN_G/.bionic/tmp/engaged-$GS_SID.state"; bound_marker "$WN_G" "$GS_SID" "$WN_P"
 }
 wn_arm() {  # <PreToolUse|PostToolUse> <Write|Edit> <tool_input json> -> WN_RC
@@ -731,29 +731,29 @@ wn_gate() {  # -> WN_GLINE: a commit's gate, its first line
     BIONIC_PLUGINS_DIR="$WN_SB/np" bash "${BIONIC_HOOKS_DIR}/bash-walls.sh" >/dev/null 2>"$WN_SB/gate.err" || :
   WN_GLINE="$(head -1 "$WN_SB/gate.err")"
 }
-wn_copy() { bash -c '. "$1/log.sh" && _log_copy_place "$2" && [ -f "$_LC_COPY" ] && { cmp -s "$_LC_COPY" "$2" && echo same || echo differs; }' _ "$WN_LIB" "$WN_L"; }
+wn_one() { [ -f "$WN_L" ] && [ ! -e "$WN_A" ] && echo one; }  # the run's log stands in the home, no file at its address
 wn_edit() {  # <old> <new> <append|none> [hand] — one admitted Edit, whole, an append or a hand log line in its window
   local in; in="$(wn_edit_in "$1" "$2")"; wn_arm PreToolUse Edit "$in"; WN_PRE="$WN_RC"; wn_made_edit "$1" "$2"
-  [ -z "${4:-}" ] || printf 'run/v1|ev=hand|what=note|why=a hand line|at=2026-10-04T00:00:00Z\n' >> "$WN_L"
+  [ -z "${4:-}" ] || printf 'run/v1|ev=hand|what=note|why=a hand line|at=2026-10-04T00:00:00Z\n' >> "$WN_A"
   [ "$3" != append ] || wn_append; wn_arm PostToolUse Edit "$in"
 }
 wn_world; wn_gate
-assert_eq "WN-0 the world is honest before any tool call" "$WN_OWED|same" "$WN_GLINE|$(wn_copy)"
+assert_eq "WN-0 the world is honest before any tool call: its log one file in the home" "$WN_OWED|one" "$WN_GLINE|$(wn_one)"
 wn_edit "fixture plan" "fixture plan, a ruling added" append
 expect_nonempty "WN-1 the log took the window's line" "$(/usr/bin/grep -F "log=.bionic/tmp/runs/x-$WN_N.log" "$WN_L")"
 wn_gate
-assert_eq "WN-1 an admitted Edit with an append in its window leaves the log the copy, its commit refused only for the fact owed" \
-  "0|same|$WN_OWED" "$WN_PRE|$(wn_copy)|$WN_GLINE"
+assert_eq "WN-1 an admitted Edit with an append in its window leaves the log one file in the home, its commit refused only for the fact owed" \
+  "0|one|$WN_OWED" "$WN_PRE|$(wn_one)|$WN_GLINE"
 wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" append; wn_edit "a ruling added" "a ruling added at 9:36" append
 WN_BODY="$(cat "$WN_P"; printf x)"; WN_BODY="${WN_BODY%x}| a line the orchestrator wrote |
 "
 WN_IN="$(jq -n --arg p "$WN_P" --arg c "$WN_BODY" '{file_path:$p, content:$c}')"
 wn_arm PreToolUse Write "$WN_IN"; WN_PRE="$WN_RC"; printf '%s' "$WN_BODY" > "$WN_P"; wn_append; wn_arm PostToolUse Write "$WN_IN"; wn_gate
-assert_eq "WN-3 two Edits back to back and a Write, each with an append in its window, leave the log the copy; the commit is not refused for them" \
-  "0|same|$WN_OWED" "$WN_PRE|$(wn_copy)|$WN_GLINE"
+assert_eq "WN-3 two Edits back to back and a Write, each with an append in its window, leave the log one file in the home; the commit is not refused for them" \
+  "0|one|$WN_OWED" "$WN_PRE|$(wn_one)|$WN_GLINE"
 wn_world; wn_edit "fixture plan" "fixture plan, a ruling added" append hand; wn_gate
-assert_eq "WN-4 a hand line in the log beside the admitted Edit's window is moved aside by the commit's read, which judges as before" \
-  "0|0|1|same|$WN_OWED" "$WN_PRE|$(/usr/bin/grep -c 'why=a hand line|' "$WN_L")|$(/usr/bin/grep -c 'why=a hand line|' "$WN_L.hand" 2>/dev/null)|$(wn_copy)|$WN_GLINE"
+assert_eq "WN-4 a hand line at the log's address beside the admitted Edit's window is read by no reader: the home's log lacks it and the commit judges as before" \
+  "0|0|1|$WN_OWED" "$WN_PRE|$(/usr/bin/grep -c 'why=a hand line|' "$WN_L")|$(/usr/bin/grep -c 'why=a hand line|' "$WN_A" 2>/dev/null)|$WN_GLINE"
 
 section "5b — the artifact wall is armed by the PROJECT, not by the run"
 # The artifact that CREATES a run is written while no run is open, so the wall is armed by the project instead: a

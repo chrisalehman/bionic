@@ -271,7 +271,7 @@ ck_said() {
     index($0, "--check: would refuse") { print "refuse"; exit }')"
 }
 od_logs() { find "$OD_REC" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
-od_lrec() { bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$OD_LIB" "$OD_PLAN" || printf '%s/none' "$OD_ROOT"; }
+od_lrec() { run_log "$OD_PLAN" || printf '%s/none' "$OD_ROOT"; }
 od_lall() { cat "$(od_lrec)" 2>/dev/null; }   # the record's lines: the run's log
 od_state() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_state "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null | cut -f1; }
 

@@ -31,6 +31,7 @@
 #   §MERGE    the pass that sees the merge closes the run: the integrate row lands at the merge, the run reads delivered,
 #             and a close that holds wakes once.
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
+#   §ANCHOR   any anchor is adopted; a line of no shape is refused.
 # Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
 # Usage: bash tests/pr-route.test.sh
 
@@ -43,6 +44,8 @@ section "§CONSENT: publish checks the release approval at the working head befo
 # fails-when: publish pushes or calls the host with no release approval, or with one at a head the working head moved
 # past with code; or it holds a run changed by hand.
 prr_case consent-none
+# fails-when: a relocation's rekey writes the log onto its own name and then removes it, so the world's run is empty.
+expect_eq "RK-1 a relocated world holds its run's log, line for line" "$(wc -l < "$(run_log "$PRR_SET/project/$DOOR_PLAN_REL")")" "$(wc -l < "$L")"
 expect_eq "CN-0 precondition: the bare remote holds main alone, the plan names the integration branch, no approval stands" \
   "main|main|1" "$(prr_remote_heads)|$(bash "$PRR_READER" "$P" header integration-branch | sed 's/^integration-branch=//')|$(bash "$PRR_READER" "$P" approved release; echo $?)"
 prr_publish
@@ -65,9 +68,9 @@ expect_eq "CN-5 …the bare remote holds main and no working branch, the stand-i
 prr_case consent-changed
 CN_H="$(prr_head)"; prr_approve "$CN_H"; seal_fixture "$P" "$L"
 printf 'run/v1|ev=hand|what=note|why=by hand|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$L"
-expect_eq "CN-6 precondition: the log is not the tool's copy, and the person approved the working head" \
-  "differs|$CN_H" \
-  "$(prr_copy)|$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")"
+expect_eq "CN-6 precondition: the log holds the hand line, and the person approved the working head" \
+  "1|$CN_H" \
+  "$(/usr/bin/grep -c 'why=by hand|' "$L")|$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")"
 prr_publish
 expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote holding the working head" "0|$CN_H" \
   "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
@@ -81,7 +84,7 @@ section "§OPEN: with the approval at the head, publish pushes, opens one reques
 # a second publish at one head pushes or opens anything, or a new approved head opens a second request.
 prr_case open
 OP_H="$(prr_head)"; OP_MAIN="$(git -C "$R" rev-parse --verify -q refs/heads/main)"; prr_approve "$OP_H"
-expect_eq "OP-0 precondition: the log of the run publish is asked of is the tool's copy" same "$(prr_copy)"
+expect_eq "OP-0 precondition: the log of the run publish is asked of is one file in the home" one "$(prr_copy)"
 prr_publish
 expect_eq "OP-1 publish exits 0 and names the request's address" "0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1" && echo yes)"
@@ -543,5 +546,16 @@ kill "$SR_PID" 2>/dev/null; wait "$SR_PID" 2>/dev/null
 prr_reap
 expect_eq "SR-1 at the suite's end no regression run started by a world of this suite is alive" "" \
   "$(prr_strays | paste -sd' ' -)"
+
+section "§ANCHOR: any anchor is adopted; a line of no shape is refused"
+# fails-when: the shape takes only #<digits>, or a line of no shape is dropped.
+AR="$WORLD_ROOT/an/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$WORLD_ROOT/an/.bionic/docs/record/w1" "${AR%/*}"
+printf '## Deferrals\n\ndeferred: r/n.md#q-1-a 2 reach "t" stated="-" from=w1\n' > "$WORLD_ROOT/an/.bionic/docs/record/w1/continuation.md"
+an() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AR" 2>&1; echo "rc=$?"; }
+printf '## Inherited deferrals\n\nadopted: r/n.md#q-1-a as REQ-3\n' > "$AR"
+expect_eq "AN-1 a word anchor reads adopted" "adopted" "$(an | cut -f1 | head -1)"
+printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AR"
+AN_OUT="$(an)"
+expect_eq "AN-2 a line of no shape is named, exit 2" "yes|rc=2" "$(/usr/bin/grep -qF 'adopted: x#1 as req-3' <<< "$AN_OUT" && echo yes)|${AN_OUT##*$'\n'}"
 
 finish

@@ -183,7 +183,7 @@ A concise paragraph describing this fixture's goal.
 |---|---|---|---|---|---|---|---|---|
 """
 def row(i):
-    return "| T%d | 4 | build | rewrite the reader so it walks the table once — row %05d | — | 30m | REQ-x | a.sh | — |\n" % (i, i)
+    return "| T%d | 4 | build | Walk the table once. Rewrite the reader so it walks it once — row %05d | — | 30m | REQ-x | a.sh | — |\n" % (i, i)
 def plan(path, size, suffix):
     body = head
     i = 0

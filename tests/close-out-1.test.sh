@@ -148,14 +148,14 @@ expect_eq "1ap: …and closed-form and the landing report's window read that one
   "$PA_CF|$(printf '%s' "$PA_HH" | sed -E 's/^([0-9-]+T[0-9]{2}:[0-9]{2})Z$/\1:00Z/')"
 pa_step() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_step_event "$2" 9 delivered=x' _ "$REPO_ROOT/payload/scripts/lib" "$1" >/dev/null 2>&1; echo $?; }
 expect_eq "1ar: the step's writer takes a run's log that is there, and refuses one that is not, making no directory" "0|2|no" \
-  "$(pa_step "$PA/$LOG_REL")|$(pa_step "$SANDBOX/p-none/record/w/run.log")|$([ -d "$SANDBOX/p-none" ] && echo yes || echo no)"
+  "$(pa_step "$(co_log "$PA")")|$(pa_step "$SANDBOX/p-none/record/w/run.log")|$([ -d "$SANDBOX/p-none" ] && echo yes || echo no)"
 
 PS="$(co_fixture p-again)"
-printf 'run/v1|ev=step|n=8|cleanup=done|tmp-wiped=7 entries under the first close|tasks-completed=%s|at=2026-10-04T12:30:00Z\n' "$TASKS_WORDS" >> "$PS/$LOG_REL"
+printf 'run/v1|ev=step|n=8|cleanup=done|tmp-wiped=7 entries under the first close|tasks-completed=%s|at=2026-10-04T12:30:00Z\n' "$TASKS_WORDS" >> "$(co_log "$PS")"
 seal_fixture "$PS/$PLAN_REL" "$PS/$LOG_REL"
 run_close "$PS" run
 expect_eq "1aq: the second close delivers on the step 8 that stood, its wipe kept: one step 8 in the log" "0|yes|1|n=9" \
-  "$CO_RC|$(contains "$(co_step_answer "$PS" 8)" "tmp-wiped=7 entries under the first close")|$(grep -c '|ev=step|n=8|' "$PS/$LOG_REL")|$(co_step_answer "$PS" | sed -n 1p)"
+  "$CO_RC|$(contains "$(co_step_answer "$PS" 8)" "tmp-wiped=7 entries under the first close")|$(grep -c '|ev=step|n=8|' "$(co_log "$PS")")|$(co_step_answer "$PS" | sed -n 1p)"
 
 # co_close_archived is read out of the script and run over the test's log, its step writer a stub.
 ca_run() {  # <the lines the writer appends> -> the function's exit
@@ -372,7 +372,7 @@ dp_close() {  # <project> <verb> [<option> <value>]... -> CO_OUT and CO_RC, as r
       bash "$SCRIPT" "$proj/$PLAN_REL" "$verb" "$@" ) > "$f" 2>&1
   CO_RC=$?; CO_OUT="$(cat "$f")"; rm -f "$f"
 }
-dp_events() { awk -F'|' '{ print $2 }' "$1/$LOG_REL" | LC_ALL=C sort -u | paste -sd' ' -; }
+dp_events() { awk -F'|' '{ print $2 }' "$(co_log "$1")" | LC_ALL=C sort -u | paste -sd' ' -; }
 DP_GIVE=(--deployed "build 7 to vercel production" --verified "the smoke walk passed on the live URL" --monitored "uptime pages on a 5xx")
 PDN="$(dp_fixture dp-none "vercel production")"
 expect_eq "DP0: the fixture's plan names its target" "vercel production" "$(sed -n 's/^deploy_target: //p' "$PDN/$PLAN_REL")"
@@ -393,7 +393,7 @@ DP_A="$(co_step_answer "$PDN")"
 expect_eq "DP5: given, the three stand on the delivery's step after the whole close, the archive's restatement kept them" "0|yes|yes|yes|yes|state=delivered" \
   "$CO_RC|$(contains "$DP_A" "deployed=build 7 to vercel production")|$(contains "$DP_A" "verified=the smoke walk passed on the live URL")|$(contains "$DP_A" "monitored=uptime pages on a 5xx")|$(contains "$DP_A" "archived=bionic: archive")|$(printf '%s\n' "$DP_A" | tail -1)"
 expect_eq "DP6: …and both of the delivery's events carry them, the first the one that delivers" "2|2" \
-  "$(grep -c '|ev=step|n=9|' "$PDN/$LOG_REL")|$(grep '|ev=step|n=9|' "$PDN/$LOG_REL" | grep -c '|deployed=build 7 to vercel production|verified=the smoke walk passed on the live URL|monitored=uptime pages on a 5xx|')"
+  "$(grep -c '|ev=step|n=9|' "$(co_log "$PDN")")|$(grep '|ev=step|n=9|' "$(co_log "$PDN")" | grep -c '|deployed=build 7 to vercel production|verified=the smoke walk passed on the live URL|monitored=uptime pages on a 5xx|')"
 PDO="$(co_fixture dp-off)"; advance_to "$PDO" 8
 dp_close "$PDO" run --deployed "build 7"
 expect_eq "DP7: a run naming no target is refused the words, with nothing done" "2|yes|yes|n=8" \
@@ -415,6 +415,7 @@ cat >> "$SPY_DIR/lib/log.sh" <<'SPY'
 eval "_spy_$(declare -f log_copy_drop)"
 log_copy_drop() {
   printf 'remove: delivered-lines=%s\n' "$(grep -c '|ev=step|n=9|.*delivered=' "$SPY_LOGFILE" 2>/dev/null)" >> "$SPY_LOG"
+  [ -e "$SPY_LOG.home" ] || cp "$SPY_LOGFILE" "$SPY_LOG.home" 2>/dev/null
   if [ -n "${SPY_HOLD:-}" ] && log_copy_of "$1"; then mkdir -p "${LOG_COPY_REC%/*}/.reap"; printf '%s\n' "$SPY_HOLD" > "${LOG_COPY_REC%/*}/.reap/pid"; fi
   _spy_log_copy_drop "$@"
 }
@@ -434,7 +435,7 @@ expect_eq "SEAL0: precondition: the fixture's run has a copy of its log, one in 
 approved_of() { bash -c '. "$1/seal.sh" && _seal_place "$2" && printf "%s" "${_SEAL_FILE%.seal}.approved"' _ "$REPO_ROOT/payload/scripts/lib" "$1"; }
 SEAL_APP="$(approved_of "$PS1/$PLAN_REL")"; cp "$PS1/$PLAN_REL" "$SEAL_APP"
 expect_true "SEAL0b: precondition: the plan's approved text stands in the home" test -f "$SEAL_APP"
-rm -f "$SPY_LOG"; export SPY_LOG SPY_LOGFILE="$PS1/$LOG_REL"; SCRIPT="$SPY_DIR/close-out.sh"
+rm -f "$SPY_LOG" "$SPY_LOG.home"; export SPY_LOG SPY_LOGFILE="$(co_log "$PS1")"; SCRIPT="$SPY_DIR/close-out.sh"
 run_close "$PS1" run
 SCRIPT="$SCRIPT_REAL"; unset SPY_LOGFILE
 expect_eq "SEAL1: the close that archives exits 0, the plan gone from the project and in the archive" "0|no|yes" \
@@ -456,7 +457,7 @@ expect_eq "SEAL6: a close whose plan stays in an open epic drops the copy too, t
 PS3="$(co_fixture seal-held)"; advance_to "$PS3" 8; rm -f "$PS3/$EPIC_REL"
 expect_eq "SEAL7: precondition: the run's copy stands, and no lock is held before the close" "1|no" \
   "$(seal_count "$PS3")|$([ -d "$PS3/.git/bionic-seal/.reap" ] && echo yes || echo no)"
-export SPY_LOG SPY_LOGFILE="$PS3/$LOG_REL" SPY_HOLD="$$"; SCRIPT="$SPY_DIR/close-out.sh"
+export SPY_LOG SPY_LOGFILE="$(co_log "$PS3")" SPY_HOLD="$$"; SCRIPT="$SPY_DIR/close-out.sh"
 run_close "$PS3" run
 SCRIPT="$SCRIPT_REAL"; unset SPY_LOGFILE SPY_HOLD
 expect_eq "SEAL8: the lock not had refuses the close (rc 2), naming the copy" "2|yes" \
@@ -483,12 +484,19 @@ for BS_ROAD in marker nomarker; do
   expect_eq "SEAL12-$BS_ROAD: the close exits 0 and the session's record is gone: unbound, as before the record existed" "0|1||1" "$CO_RC|$(bind_read "$PB" "$BS_SID")"
 done
 
+section "PUBLISH — the close copies the run's log from the tool's home into its record before it drops the home's"
+# fails-when: the close drops the home's log before it publishes it, so the record holds no log, or not the home's; the
+# archive's restated step 9 follows the published bytes.
+PB_N="$(wc -c < "$SPY_LOG.home" 2>/dev/null | tr -d ' ')"
+expect_eq "P-1 control: the home's log, as the drop found it, holds the delivery" 1 "$(grep -c '|ev=step|n=9|.*delivered=' "$SPY_LOG.home" 2>/dev/null)"
+expect_eq "P-1 after the close the record's run.log is byte for byte the home's log" same \
+  "$(head -c "${PB_N:-0}" "$PS1/$LOG_REL" 2>/dev/null | cmp -s - "$SPY_LOG.home" && echo same)"
 
 section "INSTRUCTED — REQ-6 AC-6.3: the close refuses to deliver while a standing instruction has no disposal"
 # fails-when: the close's pre-flight skips the instruction reader, so the run is delivered with I1 standing; a disposal
 # is not read; a disposal to the person's file is written on words they never typed.
 PI="$(co_fixture p-instructed)"; advance_to "$PI" 8
-printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$PI/$LOG_REL"
+printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$(co_log "$PI")"
 seal_fixture "$PI/$PLAN_REL" "$PI/$LOG_REL"
 PI_SID="c105e0a1-0000-4000-8000-0000000000c6"
 ( in_fixture "$PI" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PI" "$PI_SID" "$PI/$PLAN_REL" ) >/dev/null 2>&1
@@ -498,29 +506,29 @@ jq -c '.message.content = "put the reply rule in my own file"' "$REPO_ROOT/tests
 printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PI" > "$PI/.bionic/tmp/loaded-$PI_SID.state"
 pi_poke() { PI_OUT="$(cd "$PI" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PI_SID" CLAUDE_PROJECT_DIR= \
   bash "$REPO_ROOT/hooks/session-poker.sh" instruct "$@" 2>&1)"; PI_RC=$?; }
-pi_delivered() { /usr/bin/grep -q '|ev=step|n=9|.*delivered=' "$PI/$LOG_REL" && echo yes || echo no; }
+pi_delivered() { /usr/bin/grep -q '|ev=step|n=9|.*delivered=' "$(co_log "$PI")" && echo yes || echo no; }
 run_close "$PI" run
 expect_eq "IX-1 with I1 and I2 given and not disposed, the close is held (exit non-zero), naming each, and nothing is delivered" "yes|yes|yes|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I1")|$(contains "$CO_OUT" "I2")|$(pi_delivered)"
 pi_poke dispose I1 requirement REQ-6
 expect_eq "IX-2 instruct dispose I1 requirement REQ-6 exits 0, one disposal in the run's log" "0|1" \
-  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I1|to=requirement|ref=REQ-6|' "$PI/$LOG_REL")"
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I1|to=requirement|ref=REQ-6|' "$(co_log "$PI")")"
 pi_poke dispose I2 file 'words never typed here'
 expect_eq "IX-3 a disposal to the person's file on words never typed is refused (exit 1), writing no disposal" "1|0" \
-  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$PI/$LOG_REL")"
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
 pi_poke dispose I2 file 'put the reply rule in my own file'
 expect_eq "IX-5 on the words the person typed, the disposal to their file is written (exit 0)" "0|1" \
-  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=put the reply rule in my own file|' "$PI/$LOG_REL")"
+  "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=put the reply rule in my own file|' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"
 
 # fails-when: an instruction carried by reference is refused as a disposal; the close still names it; the continuation's
 # carry-over list (co_carried) leaves out an instruction disposed as carried.
 PC="$(co_fixture p-carried)"; advance_to "$PC" 8
-printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\n' >> "$PC/$LOG_REL"
+printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\n' >> "$(co_log "$PC")"
 seal_fixture "$PC/$PLAN_REL" "$PC/$LOG_REL"
 PC_SID="c105e0a1-0000-4000-8000-0000000000c7"; PC_TO=".bionic/docs/plans/next-wave.requirements.md"
 ( in_fixture "$PC" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$PC" "$PC_SID" "$PC/$PLAN_REL" ) >/dev/null 2>&1
@@ -528,7 +536,7 @@ printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$REPO_ROOT" "$PC" > "$
 PC_OUT="$(cd "$PC" && HOME="$SB_HOME" CLAUDE_CONFIG_DIR="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID="$PC_SID" CLAUDE_PROJECT_DIR= \
   bash "$REPO_ROOT/hooks/session-poker.sh" instruct dispose I1 carried "$PC_TO" 2>&1)"; PC_RC=$?
 expect_eq "IX-CARRIED-1 instruct dispose I1 carried <path>, the orchestrator's call on no typed words, exits 0: one disposal naming the path" "0|1" \
-  "$PC_RC|$(/usr/bin/grep -c "|ev=instruct|act=disposed|id=I1|to=carried|ref=$PC_TO|" "$PC/$LOG_REL")"
+  "$PC_RC|$(/usr/bin/grep -c "|ev=instruct|act=disposed|id=I1|to=carried|ref=$PC_TO|" "$(co_log "$PC")")"
 [ "$PC_RC" = 0 ] || printf '%s\n' "$PC_OUT" | tail -4 | sed 's/^/    | /'
 run_close "$PC" check
 expect_eq "IX-CARRIED-2 …then the close's check exits 0, its instructions line standing and naming no I1" "0|instructions: none stands with no home" \

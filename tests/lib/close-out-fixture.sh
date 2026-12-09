@@ -4,6 +4,9 @@
 
 declare -F seal_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/seal-fixture.sh" ] && . "${BASH_SOURCE[0]%/*}/seal-fixture.sh"; } \
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/seal-fixture.sh" >&2; return 1; }
+declare -F run_log >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/run-log.sh" ] && . "${BASH_SOURCE[0]%/*}/run-log.sh"; } \
+  || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/run-log.sh" >&2; return 1; }
+co_log() { run_log "$1/$PLAN_REL" || printf '%s\n' "$1/$LOG_REL"; }  # <project> -> its run's log; a plan archived away, the address
 declare -F maker_stop >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/maker-stop.sh" ] && . "${BASH_SOURCE[0]%/*}/maker-stop.sh"; } \
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/maker-stop.sh" >&2; return 1; }
 # A WORLD_ROOT for the load alone: with none, worlds.sh would load world.sh, whose exports change a suite's environment.
@@ -191,18 +194,17 @@ co_fixture() {
 
 co_world() { SANDBOX="$1"; mk_fixture fx >/dev/null; }  # <dir> -> <dir>/fx, fx-archive, fx-wave
 
-# co_world_relocate <world> <dir> -> the world's project at $CO_AS and <dir> made; the log's copy is taken again, since its
-# name and record hold the log's path.
+# co_world_relocate <world> <dir> -> the world's project at $CO_AS and <dir> made; the run's log keeps its name in the
+# home, which is its record's place in the project.
 co_world_relocate() {
   world_relocate "$1/fx" "$CO_AS" && world_relocate "$1/fx-wave" "$CO_AS-wave" && mkdir "$CO_AS-archive" && mkdir -p "$2" \
-    && git -C "$CO_AS" worktree repair "$CO_AS-wave" >/dev/null 2>&1 && rm -rf "$CO_AS/.git/bionic-seal" || return 1
-  seal_fixture "$CO_AS/$PLAN_REL" "$CO_AS/$LOG_REL"
+    && git -C "$CO_AS" worktree repair "$CO_AS-wave" >/dev/null 2>&1
 }
 
 # Every builder writes the run a version-15 plan holds: the page made the version-15 one by co_page15 <project>, and the run's log
 # beside it holding what its parts said, each in the shape its writer appends.
 co_page15() {
-  local plan="$1/$PLAN_REL" log="$1/$LOG_REL"
+  local plan="$1/$PLAN_REL" log="$(co_log "$1")"
   mkdir -p "${log%/*}" || return 1
   awk -v lf="$log" '
     function ev(s) { printf "run/v1|ev=%s|at=2026-10-04T00:%02d:00Z\n", s, ++t > lf }
@@ -259,7 +261,7 @@ plant_facts() {
 # advance_to <project> <N> -> the run stood at step N: one step event appended to its log, as the `current` verb
 advance_to() {
   case "$1" in "$SANDBOX"/*) : ;; *) echo "advance_to: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
-  printf 'run/v1|ev=step|n=%s|at=%s\n' "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$1/$LOG_REL" || return
+  printf 'run/v1|ev=step|n=%s|at=%s\n' "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$(co_log "$1")" || return
   seal_fixture "$1/$PLAN_REL" "$1/$LOG_REL"
 }
 
