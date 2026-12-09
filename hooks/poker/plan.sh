@@ -391,11 +391,6 @@ poker_brief_pinned() {
     END { for (i = 1; i <= m; i++) print order[i] "  # (pinned by " by[order[i]] ")" }'
 }
 
-# `ruling()`: a ruling's id, else its decision or row; "" for a stamp, a later line of an id.
-_POKER_RULING_AWK='function ruling(   i) {
-  if (line_kv("ev") != "ruling") return ""
-  i = line_kv("id"); if (i != "" && (i in _ruled)) return ""; _ruled[i] = 1
-  return i != "" ? i : line_kv("d") != "" ? line_kv("d") : line_kv("row") }'
 # poker_brief_grants <facts> <row> <files|suites> -> what <row>'s rulings granted of that kind, `, `-joined, each once.
 poker_brief_grants() {
   printf '%s\n' "$1" | awk -F'|' -v r="$2" -v k="$3" "$_LINE_FIELDS_AWK"'
@@ -1723,12 +1718,16 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_POKER_RULING_AWK$_PLAN_RAISE_AWK"'
+    [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_PLAN_RAISE_AWK"'
       ev() == "overrun" { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }
-      (i = ruling()) != "" { n++; if (line_kv("kind") == "fences") { f++; fe = fe "fence\t" i "\t" line_kv("leaves") "\n" } }
       ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
       ev() == "raise" { o = o "raise\t" raise_of() "\t" line_kv("from") "\t" line_kv("to") "\t" line_kv("row") "\n" }
-      END { if (n) printf "rulings\t%d\t%d\n%s", n, f, fe; printf "%s", o }'
+      END { printf "%s", o }'
+    [ -z "${RR_CALLS:-}" ] || printf '%s\n' "$RR_CALLS" | awk -F'\t' -v p="${RR_CALLP:-}" '
+      BEGIN { n = split(p, a, ","); for (i = 1; i <= n; i++) { split(a[i], b, ":"); r[b[1]] = b[2] } }
+      { v = ($1 in r) ? r[$1] : "unanswered"; c++; if ($6 == "object") o++; if (v == "FAIL") f++
+        printf "call\t%s\t%s\t%s\t%s\t%s\n", $1, $6, $7, $8, v }
+      END { if (c) printf "calls\t%d\t%d\t%d\n", c, o, f }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
@@ -2119,6 +2118,9 @@ RR_AGAINST_EOF
     # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     RR_REVIEWS=""
+    RR_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
+    poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
+    RR_CALLP="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == "structure" { c = line_kv("calls") } END { print c }')"
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" --landings 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
     for q in evidence adversarial structure; do
@@ -2163,7 +2165,7 @@ RR_AGAINST_EOF
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"
     poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
-    rr_ruled() { _reader_of "$1" overrun; _reader_of "$1" ruling; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
+    rr_ruled() { _reader_of "$1" overrun; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
     poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.
