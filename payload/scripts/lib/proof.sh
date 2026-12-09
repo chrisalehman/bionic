@@ -334,8 +334,8 @@ _proof_release_made() {
 _proof_read() { line_answers "$@"; }  # <record> <awk args…>
 
 # proof_reading <record> <question> [<checks file>] [<severity>] [<call ids>] -> `<result> <scope> <from>`, else exit 1
-# and the refusal. One pass from its `reviewed:` line, each key once; `structure` answers each `- **<id>**` of <checks
-# file> by `check:` and each call by `call:`, its result borne out, PROOF_CALLS the calls'; with <severity> 1 the findings'.
+# and the refusal. One pass, each key once; `structure` answers each check by `check:` and each call by `call:`
+# (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
 proof_reading() {
   local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst cmiss
   PROOF_CALLS=""

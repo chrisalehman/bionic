@@ -763,9 +763,8 @@ command: %s
     done <<PF_EVIDS_LIST
 $PF_EVIDS
 PF_EVIDS_LIST
-    # A reading's own flush-left lines carry its question, result and scope; `structure` answers every check id of the
-    # shipped checks file (`proof_reading`). One pass a record, each value whole, a structure result its checks bear
-    # out; the range's start comes back for the whole-read check.
+    # `proof_reading` holds the record to one pass, its structure checks and the calls since approval; the range's
+    # start comes back for the whole-read check.
     PF_RESULT=""; PF_SCOPE=""; PF_FROM=""; PF_ROLE=""; PF_SEV=""
     if [ -n "$PF_QUESTION" ]; then
       # A reader pushed the severity scale (the `pushed=` of the last row naming it, dealt this question, past
