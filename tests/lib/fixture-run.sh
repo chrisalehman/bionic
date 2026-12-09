@@ -210,16 +210,16 @@ _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
          "ready=T$((i + 1)),T$((i + 2))" launched= declined= missed=0 idle= room=0 ;;
     r) _fx_c line_run_event @L "log=.bionic/tmp/runs/T$i-p$j-fx-$i.test.sh.log" "head=$FX_BASE" dirty=0 rc=$((j % 4 == 0)) \
          "sha256=$FX_SHA" starter=orchestrator ;;
-    d) _fx_c proof_debt_event @P "concept=fx-concept-$(( (i + j) % 40 ))" kind=duplicate \
-         "sites=lib/fx-$i.sh:1, lib/fx-$((i + 1)).sh:1" "raised-by=record/$FX_NAME/critic-structure.md" "touches=$j" ;;
+    d) _fx_c proof_debt_event @P "concept=fx-concept-$((i % 40))" kind=duplicate \
+         "sites=lib/fx-$i.sh:1, lib/fx-$((i + 2)).sh:1" "raised-by=record/$FX_NAME/critic-structure.md" "touches=$i" ;;
     u) _fx_c line_hand_event @P turn-end-unjudged "ran out of time" deadline=7 ;;
     k) _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=T$i" ;;
     v) _fx_c line_verdict_event @P "row=T$i" "commit=$FX_PC" "suite=fx-$i.test.sh" result=green \
-         "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-p$j.log" "admitted=$((1795000000 + i * 1000 + j))" \
-         "asked=$((1795000000 + i * 1000 + j))" behind=- width=6 promised=60 actual=58 "tree=$FX_TREE" ;;
+         "log=.bionic/docs/record/$FX_NAME/line/T$i-fx-$i-2.log" "admitted=1795${i}2" \
+         "asked=1795${i}2" behind=- width=6 promised=60 actual=58 "tree=$FX_TREE" ;;
     m) _fx_c line_event @P room "free=$((j % 3))" "waiting=$((i % 40))" "running=$((j % 8))" key= ;;
-    p) _fx_c line_event @P dispatch "row=T$i" "name=T$i-p$j" role=bionic:implementor "session=$FX_SID" "tool_use_id=toolu_fx${i}p$j" \
-         "brief=.bionic/docs/record/$FX_NAME/briefs/T$i.md" "sum=$(printf '%064d' $((i * 1000 + j)))" ;;
+    p) _fx_c line_event @P dispatch "row=T$i" "name=T$i" role=bionic:implementor "session=$FX_SID" "tool_use_id=toolu_fx$i" \
+         "brief=.bionic/docs/record/$FX_NAME/briefs/T$i.md" "sum=$(printf '%064d' "$i")" ;;
     c) FX_PC="$(_fx_commit "$i" "T$i candidate $j")" || return 1
        _fx_c line_candidate_event @P "row=T$i" "base=$FX_BASE" "commit=$FX_PC" "tree=$FX_ROOTV/.bionic/tmp/landing/$(( j % 3 + 1 ))" "suites=fx-$i.test.sh,fx-$((i > 1 ? i - 1 : 1)).test.sh,shell-lint.test.sh" ;;
     x) w="$(_fx_commit "$i" "T$i head $j")" || return 1

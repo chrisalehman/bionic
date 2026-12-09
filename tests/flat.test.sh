@@ -17,7 +17,13 @@ SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/flat-test.XXXXXX")" && pwd -P)"
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # The cases a later change still owes, one `<case>=<row>` a line: each runs and must fail, and once it passes it fails the
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
-FLAT_OWED="${FLAT_OWED-L-LOAD=T63}"
+FLAT_OWED="${FLAT_OWED-L-LOAD=T63
+LS-proof_inherited_lines=T60
+LS-_proof_present=T61
+LS-_proof_findings_load=T60
+LS-reader_main=T61
+LS-line_standing_open=T57
+LS-_sitrep_ledger_facts=T61}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
 # fails once it passes.
@@ -291,7 +297,7 @@ cat > "$SANDBOX/b3.sh" <<'B3'
 . "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
 f() { awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; }
 g() { printf 'run/v1|ev=%s|%s|at=2026-12-02T%02d:%02d:00Z\n' "$1" "$2" $((M / 60)) $((M % 60)); M=$((M + ${3:-1})); }
-_lr_reader() { :; }; reader_log() { :; }; line_answers() { printf '%s\n' "$a" | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${@: -1}"; }
+_lr_reader() { :; }; reader_log() { :; }; line_answers_v3() { printf '%s\n' "$a" | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${@: -1}"; }
 x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$((i % 3))|idle=${x[i % 4]}"; done
   for i in {1..20}; do g room "free=1|waiting=$((i % 2))" $((i == 9 ? -3 : 1)); done
   g run "log=regression-run-1.log|rc=0"; g run log=x.log; g run "log=p.log|answers=AC-1"; g run "log=point-run-T2-b.log|point=T2"; g proof "kind=point|evidence=point-run-T2-b.log"; g hand what=turn-end-unjudged
@@ -512,7 +518,7 @@ expect_regex "D-1 meta: unplanted, each report answers, and the run has landings
 expect_eq "D-1 the kept answers unloadable: landing-report, sitrep and the card each say could not tell and exit non-zero" \
   "rc told |rc told |rc told |" "$(fl_doors "$FS" yes)"
 cat > "$SANDBOX/door-mut" <<'MUT'
-_proof_read() {
+_proof_read_v3() {
   local r="$1" IFS=$' \t\n'; shift
   if line_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
@@ -523,6 +529,66 @@ fl_mut() {  # <copy> -> landing-report, planted, with _proof_read's /dev/null ar
   git -C "$p" checkout -q -- payload/scripts/lib/proof.sh; [ -z "$(git -C "$p" status --porcelain)" ] && echo " clean"
 }
 expect_eq "D-1m …where _proof_read reads an unloaded record through /dev/null, landing-report says no landings and exits 0" "0 - 0 clean" "$(fl_mut "$FS")"
+section "STATE — the stored state and the printed lists, folded forward, equal a rebuild and keep their size"
+# fails-when: a fold forward keeps other state or lists than a rebuild at the same prefix (ST-1); the state at 11,701 lines is
+# over a hundredth larger than at 1,914, as when a told line is kept per standing or stalled event (ST-2); a spoiled edge,
+# head or offset is trusted or rebuilds more than once (ST-3); two folds at once lose a list item (ST-4); the lists hold more
+# items at 11,701 lines (ST-5); a load reads or moves the file of another fold (ST-6); a shown ruling or a ruled decision
+# round stays in the state (ST-RULED); a byte that is not UTF-8 folds otherwise by locale (ST-BYTES); a held read starts a
+# read of the log, or misses an append in its shell or a child's (ST-HOLD); a load site off the door (LS-<function>).
+cat > "$SANDBOX/st.sh" <<'ST'
+. "$1/line.sh" && bionic_need present.sh present_log && . "${PLANT:-/dev/null}" || exit 9
+A="$2"; K="${A%/run.log}"; K="$(ls "$3"/.git/bionic-seal/"${K##*/}".*.log 2>/dev/null | head -1)"; S="${K%.log}.$PRESENT_FOLD"; shift 3
+q() { [ $# != 0 ] || set -- 'END { }'; line_answers "$A" "$@"; }; kp() { cat "$S.state" "$S.lists"; }; re() { rm -f "$S.state"; q; }
+case "$1" in
+  fwd) n=$(wc -l < "$2"); head -n 100 "$2" > "$K"; q; i=100
+    while [ $i -lt "$n" ]; do s=100; [ $i -lt 1800 ] || s=1; sed -n "$((i + 1)),$((i + s))p" "$2" >> "$K"; i=$((i + s)); q
+      [ $((i % 100)) = 0 ] || [ $i = "$n" ] || continue; f="$(kp)"; re; [ "$f" = "$(kp)" ] || printf '%s ' "$i"; done; printf 'at %s' "$i" ;;
+  size) q; printf '%s %s' "$(wc -c < "$S.state" | tr -d ' ')" "$(grep -vc '^  ' "$S.lists")" ;;
+  spoil) q; f="$(kp)"; for e in 's/^edge|.*/edge|x/' "1s/fold=[0-9]*/fold=1/" "s/off=\\([0-9]*\\)/off=\\19/"; do
+      for x in state lists; do sed "$e" "$S.$x" > "$S.t" && mv "$S.t" "$S.$x"; done; : > "$3"; BIONIC_COUNT="$3" q; [ "$f" = "$(kp)" ] && printf '%s,' "$(grep -c '^bytes state_rebuild ' "$3")$(grep -c '^bytes reader_events ' "$3")"; done ;;
+  race) for r in 1 2 3 4 5; do printf '%s\n' "$(sed -n "$((1800 + r))p" "$2")" >> "$K"; q & q & wait; done; f="$(kp)"; re; [ "$f" = "$(kp)" ] && echo same ;;
+  other) for x in state lists; do echo "$x/v1|fold=1" > "${K%.log}.1.$x"; done; o="$(cat "${K%.log}.1."*)"; q
+    printf '%s|%s' "$(q '$1 == "run" { print "run" }')" "$([ "$o" = "$(cat "${K%.log}.1."*)" ] && echo kept)" ;;
+  ruled) printf '%s/%s' "$(q '$1 ~ /^(one|last)$/ && $0 ~ /ruling|decision/ { print $1 "|" $2 }' | paste -sd' ' -)" \
+      "$(present_lists "$A" '$1 ~ /^(ruling|decision)$/ { print $1 "|" $2 }' | paste -sd' ' -)" ;;
+  bytes) for l in en_US.UTF-8 C; do rm -f "$S.state"; LC_ALL=$l q >/dev/null; grep -c '^ask|' "$S.state"; cksum < "$S.state"; done | paste -sd' ' - ;;
+  hold) c="$2"; n() { : > "$c"; BIONIC_COUNT="$c" q >/dev/null; grep -c '^bytes present_at ' "$c"; }; s() { q '$1 == "run" { print line_kv("step") }'; }
+    bionic_need log.sh log_append; a="$(line_hold "$A"; n; n)"; b="$(n; n)"; e="$(line_hold "$A"; RUN_LOG="$A" log_append step n=8; s)"
+    d="$(q >/dev/null; bash -c '. "$1/line.sh" && bionic_need log.sh log_append && RUN_LOG="$2" log_append step n=9' _ "$LIB" "$A"; s)"; echo "$a $b|$e $d" | tr '\n' ' ' ;;
+esac
+ST
+st() { local n="$1"; shift; if [ "$1" = - ]; then cat; else head -n "${STN:-99999}" "$1"; fi | plan "$n"; LIB="${READER%/*}/lib" bash "$SANDBOX/st.sh" "${READER%/*}/lib" "$D/record/$n/run.log" "${D%/*}" "${@:2}" 2>&1; }
+ST4="$(run_log "$FS/plain/proj/$BT_PLAN")"; ST11="$(run_log "$FL/plain/proj/$BT_PLAN")"
+expect_eq "ST-1 the state and the lists folded forward, a hundred lines then a line at a time, equal a rebuild at every 100th prefix of the 1,914 log" \
+  "at $(wc -l < "$ST4" | tr -d ' ')" "$(STN=100 st st1 "$ST4" fwd "$ST4")"
+read -r SA SI <<< "$(st st4 "$ST4" size)"; read -r SB SJ <<< "$(st st11 "$ST11" size)"
+expect_true "ST-2 the state at 11,701 lines is at most a hundredth larger than at 1,914: $SA B, $SB B" awk -v a="${SA:-x}" -v b="${SB:-x}" 'BEGIN { exit !(a ~ /^[1-9][0-9]+$/ && b - a <= a / 100) }'
+expect_eq "ST-3 an edge that does not match, a head of another fold sum and an offset past the end each rebuild once, counted state_rebuild" "10,10,10," "$(st st3 "$ST4" spoil x "$SANDBOX/st3.count")"
+expect_eq "ST-4 two folds racing in the home lose no list item" "same" "$(STN=1800 st st5 "$ST4" race "$ST4")"
+expect_eq "ST-5 the lists hold as many items at 11,701 lines as at 1,914 (${SI:-none})" "${SI:-none}" "${SJ:-}"
+expect_eq "ST-6 a state of another fold sum stands beside this one, and a load reads its own file and leaves the other" "run|kept" "$(st st6 "$ST4" other)"
+expect_eq "ST-SUM the fold's name is the cksum of the whole program handed to awk" "$(bash -c '. "$1/present.sh" && printf %s "$PRESENT_FOLD"' _ "${READER%/*}/lib")" \
+  "$(bash -c '. "$1/present.sh" && _present_awk && printf %s "$_PRESENT_AWK" | cksum' _ "${READER%/*}/lib" | cut -d' ' -f1)"
+N=0; SR="$(fl ruling 'id=R1|recorded=1|text=t'; fl decision 'entry=Δ0|d=D1|verb=put|title=t'; fl decision 'entry=Δ1|d=D1|verb=ruled|said=yes')"
+expect_eq "ST-RULED …an unshown ruling is an answer" "last|of=decision one|of=ruling/decision|entry=Δ0 decision|entry=Δ1" "$(printf '%s\n' "$SR" | st str - ruled)"
+expect_eq "ST-RULED a ruling once shown and a ruled decision round leave the state for the lists" "last|of=decision/ruling|id=R1 decision|entry=Δ0 decision|entry=Δ1" \
+  "$(printf '%s\n%s\n' "$SR" "$(fl ruling 'id=R1|shown=2|by=x')" | st strs - ruled)"
+printf '%s\n' "$(fl ask "key=decide:D1|title=caf$(printf '\351') t")" > "$SANDBOX/latin1.log"
+expect_regex "ST-BYTES a log holding a Latin-1 byte folds to the same state under en_US.UTF-8 and under C" '^1 ([0-9]+ [0-9]+) 1 \1$' "$(st stb "$SANDBOX/latin1.log" bytes)"
+expect_eq "ST-HOLD two held reads start no read of the log, two unheld read it twice; an append in the shell and a child's append to an unheld parent are seen" \
+  "0 0 1 1|8 9 " "$(st sth "$ST4" hold "$SANDBOX/sth.count")"
+# The load sites still off the door, each owed by the row that moves it onto line_answers or present_lists.
+LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof.sh:_proof_present" "$LL/proof.sh:_proof_findings_load" \
+  "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
+  b="$(sed -n "/^${ls#*:}() {/,/^}/p" "${ls%%:*}")"
+  fl_judge "LS-${ls#*:}" "LS-${ls#*:} loads the answers through the door alone" "$(printf '%s\n' "$b" | grep -c .) lines" \
+    awk -v b="$b" 'BEGIN { exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines|line_keep/) }'
+done
+
+section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
+# fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
+
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
 finish
