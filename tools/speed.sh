@@ -258,11 +258,12 @@ sp_count() {
 sp_count_env() {
   cat > "$1" <<'ENVEOF'
 set -T
+exec 63>/dev/null
 _bc_B=" $(compgen -b; compgen -k) "
 _bc_B="${_bc_B//$'\n'/ }"
 _bc_sp=$'[\\\\"\'`$()[:space:]]*'
 _bc_as='^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\+?=([^][:space:]"'"'"'\\`$()]*|"[^"\\`$]*"|'"'"'[^'"'"']*'"'"')([[:space:]]+|$)'
-_bc_an='^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?='
+_bc_an='^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?='
 _bc_word() {
   local s="${_bc_c#"${_bc_c%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 b=0 pc="" w=""
   _bc_w=""
@@ -296,7 +297,7 @@ _bc_word() {
   _bc_w="$w"; _bc_c="$r"
   return 0
 }
-_bc_rec() {
+_bc_slow() {
   local _bc_c="$1" _bc_w _bc_x _bc_n _bc_f _bc_t _bc_k=""
   shift
   while [[ $_bc_c =~ $_bc_as ]]; do _bc_c="${_bc_c:${#BASH_REMATCH[0]}}"; done
@@ -333,11 +334,32 @@ _bc_rec() {
   if [ -z "$_bc_k" ]; then return 0; fi
   case "$_bc_n" in [0-9\<\>\(\)\{\}\!\]\[]*) return 0 ;; esac
   case "$_bc_B" in *" $_bc_n "*) return 0 ;; esac
-  if declare -F -- "$_bc_n" >/dev/null 2>&1; then return 0; fi
-  if type -P -- "$_bc_n" >/dev/null 2>&1; then printf '\037 ;; %s\n' "$_bc_n" >&9; fi
+  if declare -F -- "$_bc_n" >&63 2>&63; then return 0; fi
+  if type -P -- "$_bc_n" >&63 2>&63; then printf '\037 ;; %s\n' "$_bc_n" >&9; fi
   return 0
 }
-trap '_bc_rec "$BASH_COMMAND" "$@"' DEBUG
+_bc_rec() {
+  _bc_c="$1"; shift
+  while :; do
+    _bc_x="${_bc_c%% *}"
+    case "$_bc_x" in
+      '['|local|read|case|printf|return|shift|:) return 0 ;;
+      *=*)
+        case "$_bc_c" in *\ *) ;; *) return 0 ;; esac
+        if [[ $_bc_c =~ $_bc_as ]]; then _bc_c="${_bc_c:${#BASH_REMATCH[0]}}"; if [ -n "$_bc_c" ]; then continue; fi; return 0; fi
+        case "$_bc_c" in *[\"\'\)]\ [A-Za-z_./\$\"\']*) _bc_slow "$_bc_c" "$@" ;; esac
+        return 0 ;;
+      '[['|'(('|declare|echo|set|continue|break|true|false|test|export|unset|eval|cd|exit|for|if|while|until|function|let|readonly|trap|wait|'!'|'{'|'}'|'('|')'|[0-9]*|'<'*|'>'*) return 0 ;;
+    esac
+    break
+  done
+  case "$_bc_x" in command|builtin|exec|\"*|\'*|*\$*|*\\*|*\`*) _bc_slow "$_bc_c" "$@"; return 0 ;; esac
+  if declare -F "$_bc_x" >&63; then return 0; fi
+  case "$_bc_B" in *" $_bc_x "*) return 0 ;; esac
+  if type -P -- "$_bc_x" >&63 2>&63; then printf '\037 ;; %s\n' "$_bc_x" >&9; fi
+  return 0
+}
+trap 'case "$BASH_COMMAND" in [\$\"]*) _bc_rec "$BASH_COMMAND" "$@" ;; *) _bc_rec "$BASH_COMMAND" ;; esac' DEBUG
 ENVEOF
 }
 
