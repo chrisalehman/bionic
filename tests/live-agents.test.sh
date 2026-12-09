@@ -767,7 +767,7 @@ T_SINCE="$SANDBOX/stops-since.jsonl"
   entry_stop        "2026-09-05T03:20:30.000Z" "toolu_stop_old" '{"task_id":"w-before"}'
   entry_tool_use    "2026-09-05T03:21:00.000Z" "ListAgents" "toolu_list_since"
   entry_tool_result "2026-09-05T03:21:01.000Z" "toolu_list_since" "$BODY_S6_RUNNING"
-  cat "$T_MAIN"
+  sed 's/2026-09-05T03:11:/2026-09-05T03:22:/' "$T_MAIN"
   entry_stop        "2026-09-05T03:22:00.000Z" "toolu_stop_no" '{"task_id":"w-refused"}'
   entry_result_error "2026-09-05T03:22:00.500Z" "toolu_stop_no" "declined"
 } > "$T_SINCE"
