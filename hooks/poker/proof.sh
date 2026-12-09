@@ -794,10 +794,8 @@ PF_EVIDS_LIST
       fi
       PF_CALLS="${PF_RS#*$'\n='}"; PF_RS="${PF_RS%%$'\n='*}"
       PF_RESULT="${PF_RS%% *}"; PF_FROM="${PF_RS#* }"; PF_SCOPE="${PF_FROM%% *}"; PF_FROM="${PF_FROM#* }"
-      # The reader is a row a dispatch recorded: every roster's, or with none naming it, the run's live dispatch events
-      # (a pruned roster's reviewer; one on disk is past `intended`). Each is a reader role, one dealt the question,
-      # naming the record as `deliverable=` or among `files=` by real path. Names match through ENVIRON, never `-v`. Both
-      # sources take any write: the walls' known residual.
+      # The reader is a dispatched row, from the rosters, else the log's dispatches: a reader role dealt the
+      # question, naming the record, or one it is a later pass of (`units_pass_of`), as deliverable= or among files=.
       PF_ROWS=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] || continue
@@ -853,14 +851,16 @@ PF_EVIDS_LIST
           die "REFUSED — the reviewer $(clean "$PF_READER") dealt the $PF_QUESTION question has no roster row past status=intended: its launch was recorded and never started, so it read nothing; register the review once its agent has run. The plan is unchanged."
           exit 1 ;;
       esac
-      PF_OWN=""
+      PF_OWN=""; _pf_cell=""
       while IFS= read -r _pf_c; do
         [ -n "$_pf_c" ] || continue; _pf_p="$(docs_path "$PV_REPO" "$_pf_c")"
-        [ -f "$_pf_p" ] || continue
-        if [ "$(cd "$(dirname "$_pf_p")" 2>/dev/null && pwd -P)/$(basename "$_pf_p")" = "$PF_REAL" ]; then PF_OWN=1; break; fi
+        _pf_d="$(cd "$(dirname "$_pf_p")" 2>/dev/null && pwd -P)" || continue
+        if [ "$_pf_d/${_pf_p##*/}" = "$PF_REAL" ]; then PF_OWN=1; break; fi
+        _pf_cell="$_pf_cell,$_pf_d/${_pf_p##*/}"
       done <<PF_OWN_LIST
 $(printf '%s\n' "$PF_LOOK" | sed 1d)
 PF_OWN_LIST
+      [ -n "$PF_OWN" ] || ! units_pass_of "$_pf_cell" "$PF_REAL" || PF_OWN=1
       if [ -z "$PF_OWN" ]; then
         die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it. The plan is unchanged."
         exit 1
