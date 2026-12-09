@@ -603,7 +603,7 @@ roster_ack_ledger() {  # <roster> -> the sweeper ledger beside it, or nothing
 #
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|recorded=<epoch>|<call or grant>|text=<one line>
 #     ev=ruling|id=<id>|row=<row>|writer=<name>|pushed=<epoch>|call=<tool_use_id>  a push claimed (the hook)
-#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|by=<ack|commit|ready|deliver> read
+#     ev=ruling|id=<id>|row=<row>|writer=<name>|shown=<epoch>|shown-by=<ack|commit|ready|deliver> read
 #
 # The first stamp of each kind wins, so a push claimed by appending then reading is exactly-once. An older roster's
 # `ruling/v1` lines are still read. The flag `ruling-pending-<sid>.state`, the push hook's fast path, stands while a
@@ -797,16 +797,19 @@ ruling_fold() {  # <roster> [<writer>]
     { awk -v us="$RULING_US" "$_ROSTER_OPEN_AWK"'
         index($0, "roster-state/") == 1 { p = _roster_kv($0, "plan"); if (p != "" && p != "none") print p }' "$f"
       printf '%s\n' "$_RULING_PLAN"; } | awk 'NF && !seen[$0]++' | while IFS= read -r p; do
-      bionic_need reader.sh reader_facts || break
-      facts="$(reader_facts "$p" 2>/dev/null)" || continue
-      printf '%s\n' "$facts" | /usr/bin/grep '^run/v1|ev=ruling|'
+      bionic_need reader.sh reader_log && bionic_need line.sh line_answers || break
+      line_answers "$(reader_log "$p" 2>/dev/null)" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" {
+        i = "ruling/v1|id=" line_kv("id")
+        if (line_kv("recorded") != "") print i "|writer=" line_kv("writer") "|recorded=" line_kv("recorded") "|text=" line_kv("text")
+        if (line_kv("pushed") != "") print i "|pushed=" line_kv("pushed") "|call=" line_kv("call")
+        if (line_kv("shown") != "") print i "|shown=" line_kv("shown") "|shown-by=" line_kv("shown-by") }' 2>/dev/null
     done
   } | awk -F'|' -v want="${2:-}" -v us="$RULING_US" "$_LINE_FIELDS_AWK"'
-    index($0, "ruling/v1|") != 1 && index($0, "run/v1|ev=ruling|") != 1 { next }
+    index($0, "ruling/v1|") != 1 { next }
     { id = line_kv("id"); if (id == "") next }
     line_kv("recorded") != "" { if (!(id in W) && line_kv("writer") != "-") { W[id] = line_kv("writer"); R[id] = line_kv("recorded"); T[id] = line_kv("text"); order[++n] = id }; next }
     { p = line_kv("pushed"); if (p != "" && !(id in P)) { P[id] = p; C[id] = line_kv("call") }
-      s = line_kv("shown");  if (s != "" && !(id in S)) { S[id] = s; B[id] = line_kv("by") } }
+      s = line_kv("shown");  if (s != "" && !(id in S)) { S[id] = s; B[id] = line_kv("shown-by") } }
     END {
       for (i = 1; i <= n; i++) {
         id = order[i]
@@ -867,7 +870,7 @@ _ruling_unread() {  # <roster> <writer> <by, or empty: stamp nothing>
   now="$(date +%s)"
   while IFS="$RULING_US" read -r id wr rec p c s b t; do
     [ -n "$id" ] && [ -z "$s" ] || continue
-    [ -z "$by" ] || ruling_stamp "$f" "$id" "$w" "shown=$now" "by=$by" || continue
+    [ -z "$by" ] || ruling_stamp "$f" "$id" "$w" "shown=$now" "shown-by=$by" || continue
     ruling_render "$id" "$t"; printf '\n'
   done <<RULING_FOLD
 $(ruling_fold "$f" "$w")
