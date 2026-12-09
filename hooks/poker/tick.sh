@@ -291,7 +291,7 @@ tick_card_early() {  # <units_rows output> -> always 0; says the card's CARD-EAR
   return 0
 }
 
-tick_wait_report() {  # -> says the WAIT lines and the CHAIN line; reads SCHED_* the FILL arm set; sets SCHED_BEHIND (the ready rows parked for width), SCHED_WAITING and SCHED_CHAIN
+tick_wait_report() {  # -> says the WAIT and CHAIN lines from the FILL arm's SCHED_*; sets SCHED_BEHIND (ready rows parked for width), SCHED_WAITING, SCHED_CHAIN
   local rows waiting all offered held line chain ids mins edges split sp_id sp_sz sp_nf sp_k wl mhold mh_title mh_id
   SCHED_WAITING=""; SCHED_CHAIN=""
   [ -n "${SCHED_PLAN:-}" ] && [ -n "${SCHED_STEP:-}" ] || return 0
@@ -363,17 +363,13 @@ $(printf '\034rows\n%s\n\034wait\n%s\n\034held\n%s\n\034mhold\n%s' "$rows" "$wai
 TICK_WAIT
   tick_card_early "$rows"
   edges="$(units_edges "$SCHED_PLAN" 2>/dev/null)"
-  chain="$( { printf '%s\n' "$rows" | awk -F'\t' '$10 == "pending" || $10 == "active" {
-                m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH)
-                printf "N\t%s\t%d\n", $1, m }'
-              printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
-            } | units_chain "${SCHED_WRITERS:-$(printf '%s\n' "$rows" | grep -c .)}" 2>&1 )" || {
-    say "CHAIN unknown — $(clean "$chain")"
-    return 0
-  }
-  line="$(printf '%s\n' "$chain" | awk -F'\t' '$1 == "chain" { print $2 "\t" $3; exit }')"
-  ids="${line%%$'\t'*}"; mins="${line##*$'\t'}"
-  [ -n "$ids" ] || return 0
+  chain="$(sitrep_chain "$SCHED_PLAN" "$rows" "" "$edges")" || { say "CHAIN unknown — the chain could not be read"; return 0; }
+  case "$chain" in
+    cycle$'\t'*) say "CHAIN unknown — a cycle among ${chain#cycle$'\t'}"; return 0 ;;
+    chain$'\t'*) chain="${chain#chain$'\t'}" ;;
+    *) return 0 ;;
+  esac
+  ids="${chain%%$'\t'*}"; mins="${chain##*$'\t'}"
   say "CHAIN ${ids//,/→} (${mins} min)"
   split="$(units_split_candidate "$SCHED_PLAN" "$ids" "$edges" 2>/dev/null)"
   SCHED_CHAIN="${ids//,/→} (${mins} min)"$'\t'"${split%%$'\t'*}"
