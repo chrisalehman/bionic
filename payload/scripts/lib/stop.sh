@@ -633,21 +633,14 @@ else
   FILL_REASON=""
 fi
 
-# The stand-down duty: the set is what the tick wrote to disk since the previous turn end. A name is answered by an
-# unrefused main-thread TaskStop of it, an ack, a hold, or `standdown-declined: <name> <reason>` in the reply.
+# The stand-down duty: the names the slot owner reads ordered since the previous turn end; a decline in the reply answers.
 STANDDOWN_MISSING=""
 _SD_BOUND="$_ST_PREV_END"
 _SD_SET="$(stop_standdown_set "$_SD_BOUND")"
 if [ -n "$_SD_SET" ]; then
   STANDDOWN_MISSING=$(printf '%s\n' "$STREAM" | awk -F'\t' -v want="$_SD_SET" '
     $1 == "SD-DECLINE" { answered = answered $2 " "; next }
-    $1 == "STOP"       { n++; sw[n] = $2; sid[n] = $3; next }
-    $1 == "AGENTERR"   { if ($2 != "") err[$2] = 1; next }
     END {
-      for (i = 1; i <= n; i++) {
-        if (sid[i] != "" && (sid[i] in err)) continue
-        answered = answered sw[i] " "
-      }
       m = split(want, names, /[ \t\n]+/)
       missing = ""
       for (i = 1; i <= m; i++) {
@@ -709,22 +702,21 @@ return "$_adv"
 
 # ─── stop_turn_facts and stop_fill_ledger ───
 #
-# One computation of a turn's facts for the fill duty and the stop event, so the two cannot disagree; once per
-# process. `stop_turn_facts` returns 0 when the turn could be read, else 1, and sets:
+# A turn's facts for the fill duty and the stop event, once per process; 0 when the turn could be read, else 1. Sets:
 #   _ST_STREAM      the records below; _ST_PLAN the bound open plan or empty; _ST_LIVE 1 past Step 3
 #   _ST_PREV_END    the last turn end before this turn's prompt, else the epoch's start
 #   _ST_TURN _ST_MARK_TS   the prompt's uuid (else timestamp) and timestamp
 #   _ST_LAUNCHED    this turn's unrefused main-thread Agent names, a row's id where its roster row has row=
 #   _ST_CURRENT _ST_STATE _ST_CEILING _ST_WIDTH _ST_OPEN _ST_FREE   the ledger's numbers
-#   _ST_ROSTER _ST_ACKS _ST_ORDERS   the slot owner's files
+#   _ST_ROSTER _ST_ACKS _ST_ORDERS _ST_STOPS   the slot owner's arguments
 #   _ST_READY _ST_READY_N _ST_SENT   every ready id, untrimmed; their count; how many this turn launched
 #   _ST_MISSED      min(free, ready writers not launched) + ready read-only rows not launched
 #   _ST_GAP _ST_NAMED   the ready rows not launched, writers only while a slot is free, and their ids
 # The records, reset at every prompt, tab-separated, values squashed of tabs and newlines:
 #   USER <text> <ts> <uuid>   a user text record, less the fed-back Stop refusal (isMeta or isSynthetic, "Stop hook
 #                             feedback:") and a turnCompanion record; isMeta alone is a scheduled prompt
-#   TOOL <name> <path/cmd> <fields> · AGENT <name> <id> · STOP <task words> <id>   main-thread tool_uses
-#   AGENTERR <id>             an is_error tool_result: a refused dispatch or TaskStop
+#   TOOL <name> <path/cmd> <fields> · AGENT <name> <id>   main-thread tool_uses
+#   AGENTERR <id>             an is_error tool_result: a refused dispatch
 #   END <ts>                  a turn end (stop_hook_summary)
 #   SD-DECLINE <name> <reason>   `standdown-declined: <name> <reason>` starting a line of main-thread assistant text
 # The window holds about 7.5 times the largest turn measured.
@@ -736,7 +728,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   _ST_LAUNCHED=""; _ST_CURRENT=""; _ST_STATE=""; _ST_CEILING=""
   _ST_WIDTH=""; _ST_OPEN=""; _ST_FREE=""; _ST_READY=""; _ST_MISSED=""; _ST_NAMED=""
   _ST_READY_N=0; _ST_SENT=0
-  _ST_GAP=""; _ST_LIVE_HEAD=""; _ST_FACTS=""
+  _ST_GAP=""; _ST_LIVE_HEAD=""; _ST_FACTS=""; _ST_STOPS=""
   _ST_ROSTER="$(roster_path "$BIONIC_ROOT" "$BIONIC_SID")"
   _ST_ACKS="$BIONIC_ROOT/.bionic/tmp/sweeper-${BIONIC_SID}.state"
   _ST_ORDERS="$BIONIC_ROOT/.bionic/tmp/stop-orders-${BIONIC_SID}.state"
@@ -806,11 +798,6 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
             ( if .name == "Agent" then
                 "AGENT\t" + (((.input.name // .input.subagent_type // "agent") | tostring) | gsub("[\n\t\r|, ]"; "_"))
                 + "\t" + ((.id // "") | tostring)
-              else empty end ),
-            ( if .name == "TaskStop" then
-                "STOP\t" + (([.input.task_id?, .input.name?, .input.shell_id?]
-                              | map(select(. != null) | tostring) | join(" ")) | gsub("[\n\t\r]"; " "))
-                + "\t" + ((.id // "") | tostring)
               else empty end )
         else empty
         end
@@ -818,6 +805,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
   ' 2>/dev/null) || _ST_STREAM=""
   [ -n "$_ST_STREAM" ] || return 1
   _ST_RC=0
+  [ ! -s "$_ST_ROSTER" ] || ! bionic_need agents.sh live_stops || _ST_STOPS="$(live_stops "$tr")"
 
   # One line, its fields joined by 0x1f: a tab is whitespace to `read`, so empty fields would collapse.
   fold="$(printf '%s\n' "$_ST_STREAM" | awk -F'\t' '
@@ -875,7 +863,7 @@ stop_turn_facts() {  # -> 0 facts computed · 1 nothing to read
     _ST_LAUNCHED="$(fill_launched_rows "$_ST_ROSTER" "$BIONIC_SID" "$_ST_LAUNCHED")"
   fi
   # The writers holding a slot, by the slot owner.
-  writers="$(roster_slot_writers "$_ST_ROSTER" "$_ST_ACKS" "$BIONIC_SID" "$_ST_ORDERS")"
+  writers="$(roster_slot_writers "$_ST_ROSTER" "$_ST_ACKS" "$BIONIC_SID" "$_ST_ORDERS" "$_ST_STOPS")"
   FILL_OPEN="$(printf '%s' "$writers" | /usr/bin/grep -c .)"
   case "$FILL_OPEN" in ''|*[!0-9]*) FILL_OPEN=0 ;; esac
   _ST_OPEN="$FILL_OPEN"
@@ -983,14 +971,14 @@ stop_fill_ledger() {  # <event> -> always 0
   return 0
 }
 
-# The stand-down set: the names the slot owner reads ordered since <lower bound>, MET and unacked by the sweeper.
+# The names the slot owner reads ordered since <lower bound>, MET and unacked by the sweeper.
 stop_standdown_set() {  # <lower bound ISO, or empty> -> the names, space-joined
   local lb="${1:-}" targets="" vout one nm st at
   [ -n "$lb" ] || return 0
   while IFS=$'\t' read -r nm st at; do
     [ "$st" = ordered ] && ! [ "${at:0:19}" \< "${lb:0:19}" ] && targets="${targets}${nm} "
   done <<ST_HOLDERS
-$(roster_slot_holders "$_ST_ROSTER" "$_ST_ACKS" "$BIONIC_SID" "$_ST_ORDERS")
+$(roster_slot_holders "$_ST_ROSTER" "$_ST_ACKS" "$BIONIC_SID" "$_ST_ORDERS" "$_ST_STOPS")
 ST_HOLDERS
   [ -n "$targets" ] || return 0
   [ -f "${_STOP_HOOK_DIR_ABS}/session-sweeper.sh" ] || return 0
