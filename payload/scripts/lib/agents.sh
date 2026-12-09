@@ -1,6 +1,4 @@
-# payload/scripts/lib/agents.sh — the live-agent set: the one parser of the ListAgents answers the
-# harness records in the session transcript. Only the model can ask the harness which agents exist,
-# so every hook that needs it reads that recording through these functions.
+# payload/scripts/lib/agents.sh — the one reader of the session transcript's ListAgents answers and made stops.
 #
 #   live_agents <transcript.jsonl>
 #     stdout  one `name|type|status` line per row of the newest ListAgents answer's
