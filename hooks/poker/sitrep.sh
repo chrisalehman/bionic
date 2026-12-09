@@ -489,7 +489,7 @@ sitrep_red_count() {
 scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   local plan="$1" root="$2" start reg rounds stops="unverified" wait="unverified" merge_at agent="unverified" widest asks="unverified"
   start="$(sitrep_approved_at "$plan")"
-  reg="$(reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
+  reg="$(_proof_ask "$plan" reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
   if [ -n "$start" ] && [ -n "$reg" ]; then
     rounds="$(owed_stops "$plan" "$root" "$start")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
