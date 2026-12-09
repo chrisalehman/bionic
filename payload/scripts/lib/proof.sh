@@ -334,15 +334,16 @@ _proof_release_made() {
 # _proof_read <record> <awk args…> -> the awk over the kept answers, or over none when the record is not there, so what its program reads beside it (the suite stamps) still prints
 _proof_read() {
   local r="${1:-}"
-  if [ -n "$r" ] && { line_held "$r" || { _log_copy_place "$r" 2>/dev/null && [ -f "$_LC_COPY" ]; }; }; then line_answers "$@"
+  if line_held "$r"; then line_answers "$@"
   else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
-# proof_reading <record> <question> [<checks file>] [<severity>] -> `<result> <scope> <from>`, or exit 1 with the
-# refusal. One pass, from its `reviewed:` line, each key once; for `structure` each `- **<id>**` of <checks file>
-# answered by a `check:` line and the result borne out by them; with <severity> 1 the result is the findings'.
+# proof_reading <record> <question> [<checks file>] [<severity>] [<call ids>] -> `<result> <scope> <from>`, else exit 1
+# and the refusal. One pass, each key once; `structure` answers each check by `check:` and each call by `call:`
+# (PROOF_CALLS), its result borne out; with <severity> 1 the result is the findings'.
 proof_reading() {
-  local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst
+  local rec="$1" q="$2" ck="${3:-}" sev="${4:-}" span got rv rq rr rs ids miss worst cmiss
+  PROOF_CALLS=""
   span="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n' "$rec" 2>/dev/null)"
   [ -n "$span" ] || { printf 'the review %s carries no reviewed: <a>..<b> line; write the range it read' "$rec"; return 1; }
   got="$(awk '/^reviewed:[ \t]/ { n++ } END { print n + 0 }' "$rec" 2>/dev/null)"
@@ -350,7 +351,7 @@ proof_reading() {
     || { printf 'the review %s holds %s passes (%s flush-left reviewed: lines); a review record holds one pass, so write each pass as a record of its own' "$rec" "$got" "$got"; return 1; }
   got="$(printf '%s\n' "$span" | awk '
     /^(question|result|scope):/ { k = $0; sub(/:.*$/, ":", k); if (seen[k]++) { print k; exit } }
-    /^check:[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 2) { k = "check: " f[2]; if (seen[k]++) { print k; exit } } }')"
+    /^(check|call):[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 2) { k = f[1] " " f[2]; if (seen[k]++) { print k; exit } } }')"
   [ -z "$got" ] \
     || { printf 'the review %s gives %s twice in its pass; a key is given once, so keep the line the reviewer meant' "$rec" "$got"; return 1; }
   got="$(printf '%s\n' "$span" | awk '
@@ -385,8 +386,16 @@ PROOF_READING
               w = split(ENVIRON["PROOF_IDS"], want, "\n") }
       /^check:[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 4 && (f[3] in ok)) done[f[2]] = 1 }
       END { for (i = 1; i <= w; i++) if (want[i] != "" && !(want[i] in done)) printf "%s%s", (c++ ? " " : ""), want[i] }')"
-    [ -z "$miss" ] \
-      || { printf 'the structure review %s leaves %s unanswered; write one line check: <id> <answer> <reason> for each, the answer PASS, FLAG, FAIL or n/a' "$rec" "$miss"; return 1; }
+    got="$(printf '%s\n' "$span" | PROOF_IDS="${5:-}" awk '
+      BEGIN { w = split(ENVIRON["PROOF_IDS"], want, " ") }
+      /^call:[ \t]/ { m = split($0, f, /[ \t]+/); if (m >= 4 && f[3] ~ /^(PASS|FAIL|n\/a)$/) a[f[2]] = f[3] }
+      END { for (i = 1; i <= w; i++) if (want[i] in a) o = o (o == "" ? "" : ",") want[i] ":" a[want[i]]; else u = u (u == "" ? "" : " ") want[i]
+            print o "\t" u }')"
+    PROOF_CALLS="${got%%$'\t'*}"; cmiss="${got#*$'\t'}"
+    [ -z "$miss$cmiss" ] \
+      || { printf 'the structure review %s leaves %s%s%s unanswered;%s%s%s' "$rec" "$miss" "${miss:+${cmiss:+ and }}" "${cmiss:+call $cmiss}" \
+             "${miss:+ write one line check: <id> <answer> <reason> for each, the answer PASS, FLAG, FAIL or n/a}" "${miss:+${cmiss:+;}}" \
+             "${cmiss:+ write one line call: <id> <answer> <reason> for each, the answer PASS, FAIL or n/a}"; return 1; }
     worst="$(printf '%s\n' "$span" | awk '
       /^check:[ \t]/ { m = split($0, f, /[ \t]+/); if (m < 3) next
                        if (f[3] == "FAIL" && fail == "") fail = f[2] " FAIL"
@@ -2205,7 +2214,7 @@ _proof_past_f() {
 }
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
-# first-parent commit past <from>, oldest first; 1 when git cannot list it.
+# first-parent commit past <from>, oldest first; <release> 1 when each path is a release or prose path; 1 when git fails.
 _proof_path_walk() {
   local tree="$1" files f c="" prose=1 rel=1 plist
   _PROOF_WALK=""
@@ -2217,7 +2226,7 @@ _proof_path_walk() {
       '') continue ;;
       $'\001'*) [ -z "$c" ] || _PROOF_WALK="$_PROOF_WALK"$'\n'"C	$c	$prose	$rel"; c="${f#?}"; prose=1; rel=1; continue ;;
     esac
-    [ "$rel" = 0 ] || _proof_release_path "$f" || rel=0
+    [ "$rel" = 0 ] || _proof_release_path "$f" || prose_path "$f" "$plist" || rel=0
     [ "$prose" = 0 ] || prose_path "$f" "$plist" || prose=0
   done <<PROOF_PATH_WALK
 $files
@@ -2731,8 +2740,7 @@ PROOF_LATER
 
 # A reading is covered to its head and extended by each later first-parent commit whose basis holds:
 #   prose        every path it touched is on the prose list (lib/prose.sh `prose_path`); a commit touching nothing too
-#   release      every path is in the release set and a passing check stands for it: one at its head or at a later
-#                commit that holds it (`_proof_release_proved`, `_facts_checked`), its readers green
+#   release      every path is a release or prose path and a check stands for it, at its head or a later one that holds it
 #   born-review  the landing of a row born of a registered reading's record (` born: review … of=<record>#<n>`, or a
 #                `proof_fixed` landing): it holds on every question's chain
 #   born-floor   the landing of a row whose line carries ` born: floor …`
@@ -2803,7 +2811,7 @@ PROOF_CHECKED
 }
 
 # _facts_basis <commit> <prose> <born landings> [<question>] [<release>] -> `cover <commit> <basis>`, <release> 1 when
-# every path is in the release set and a check stands for the commit; 1 when it owes.
+# each path is a release or prose path and a check stands for the commit; 1 when it owes.
 _facts_basis() {
   local c="$1" b=owes k w qs
   if [ "$2" != 0 ]; then b=prose

@@ -41,6 +41,8 @@ sp_env() {
       CLAUDE_CONFIG_DIR="$d/config" BIONIC_GATE_DIR="$d/gate" "$@" )
 }
 
+sp_log() { ( . "$1/proj/payload/scripts/lib/log.sh" && log_home "$1/proj/$SP_PLAN_REL" ) 2>/dev/null; }  # <copy> -> the run's log, in its home
+
 sp_snap() {
   local d="$1" p="$1/proj"
   rm -rf "$d/snap" && mkdir -p "$d/snap/handoffs" || return 1
@@ -100,12 +102,12 @@ sp_build() {
   printf '%s\n' "$d" 2>/dev/null > "${TMPDIR:-/tmp}/bionic-speed-last" || :
   echo "built: $d"
   for row in plain pr ready dispatch; do
-    echo "$row: log $(awk 'END { print NR }' "$d/$row/proj/$SP_REC_REL/run.log") lines, $(wc -c < "$d/$row/proj/$SP_REC_REL/run.log" | tr -d ' ') bytes; plan $(cksum < "$d/$row/proj/$SP_PLAN_REL")"
+    echo "$row: log $(awk 'END { print NR }' "$(sp_log "$d/$row")") lines, $(wc -c < "$(sp_log "$d/$row")" | tr -d ' ') bytes; plan $(cksum < "$d/$row/proj/$SP_PLAN_REL")"
   done
 }
 
 sp_ready_setup() {
-  local d="$1" p="$1/proj" pl="$1/proj/$SP_PLAN_REL" l="$1/proj/$SP_REC_REL/run.log" cut last n ti
+  local d="$1" p="$1/proj" pl="$1/proj/$SP_PLAN_REL" l="$(sp_log "$1")" cut last n ti
   cut="$(awk '/^run\/v1\|ev=ask\|key=approve:release\|/ { print NR - 1; exit }' "$l")"
   [ -n "$cut" ] && head -n "$cut" "$l" > "$l.cut" && mv "$l.cut" "$l" || return 1
   n="$(awk '/^\| T[0-9]+ \|/ { n++ } END { print n + 1 }' "$pl")"
@@ -192,13 +194,13 @@ sp_timeit() {
   half=$(( $(sysctl -n hw.ncpu 2>/dev/null || echo 8) / 2 ))
   while [ "$n" -lt "$(( ${SPEED_LOAD_WAIT:-600} / 10 ))" ] && ! awk -v l="$(sp_load1)" -v h="$half" 'BEGIN { exit !(l < h) }'; do sleep 10; n=$((n + 1)); done
   ldb="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1b="$(sp_load1)"; sb="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
-  cb="$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':')"; pb="$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':')"
+  cb="$(cksum < "$(sp_log "$d")" | tr ' ' ':')"; pb="$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':')"
   t0=$EPOCHREALTIME
   sp_env "$d" "$@" < "$in" > "$d/out/$lb.out" 2> "$d/out/$lb.err"; rc=$?
   t1=$EPOCHREALTIME
   lda="$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ $1 = $1; print }')"; l1a="$(sp_load1)"; sa="$(pgrep -f 'tests/run.sh' | awk 'END { print NR }')"
   q=no; awk -v a="$l1b" -v b="$l1a" -v h="$half" 'BEGIN { exit !(a < h && b < h + 1) }' && q=yes
-  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$d/proj/$SP_REC_REL/run.log" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') shell=$SP_SHELL quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
+  echo "label=$lb head=$(git -C "$d/proj" rev-parse --short=9 HEAD) dirty=$(git -C "$d/proj" status --porcelain | awk 'END { print NR }') rc=$rc wall=$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }') start=$(date -r "${t0%.*}" '+%H:%M:%S %Z') waited-for-load=$((n * 10))s load-before=[$ldb] load-after=[$lda] suites=$sb,$sa log-before=$cb log-after=$(cksum < "$(sp_log "$d")" | tr ' ' ':') plan-before=$pb plan-after=$(cksum < "$d/proj/$SP_PLAN_REL" | tr ' ' ':') out-bytes=$(wc -c < "$d/out/$lb.out" | tr -d ' ') shell=$SP_SHELL quiet=$q void=$(sp_voidness "$lb" "$d/out/$lb.out" "$d/out/$lb.err")" \
     | tee -a "$d/out/timings.log"
 }
 
@@ -458,7 +460,7 @@ sp_parts() {
       o="$( ( SPEED_DIR="$d"; sp_count "$c"; sp_time "$c" "${SPEED_RUNS:-3}" ) 2>&1 | /usr/bin/grep -e '^starts=' -e '^median ')"
       t0=$EPOCHREALTIME; for ((i = 0; i < 300; i++)); do x=$(/usr/bin/true); done; t1=$EPOCHREALTIME
       sp_cmd "$c" "$d"
-      awk -v sh="$SP_SHELL" -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$d/plain/proj/$SP_REC_REL/run.log")" -v t0="$t0" -v t1="$t1" -v l1="$(sp_load1)" '
+      awk -v sh="$SP_SHELL" -v c="$c" -v r="$rows" -v nl="$(awk 'END { print NR }' "$(sp_log "$d/plain")")" -v t0="$t0" -v t1="$t1" -v l1="$(sp_load1)" '
         /^starts=/ { n = substr($1, 8); lr = substr($3, 10); ld = substr($4, 8) }
         /^median/ { for (i = 1; i <= NF; i++) if ($i ~ /^median=./) w = substr($i, 8) }
         END { if (n == "" || lr == "" || ld == "" || w == "") exit 1; m = (t1 - t0) * 1000 / 300

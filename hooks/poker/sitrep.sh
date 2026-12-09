@@ -110,7 +110,7 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
   local led="$1" log plan
   bionic_need reader.sh reader_q_ledger || return 0
   log="$(_sitrep_log_in "${1%/*}")"
-  [ -f "$log" ] && [ ! -L "$log" ] || return 0
+  line_held "$log" || return 0
   # The held fold, else the bound run's, else the kept present: the log is not folded for the ledger alone.
   if [ -n "${_SITREP_FACTS_PLAN:-}" ] && [ -f "$_SITREP_FACTS_PLAN" ] && [ "$(reader_log "$_SITREP_FACTS_PLAN" 2>/dev/null)" = "$log" ]; then
     ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}" _PROOF_READ_FILE="$_SITREP_FACTS_FILE"

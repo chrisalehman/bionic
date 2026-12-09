@@ -73,6 +73,15 @@ tmp_root() {
   printf '%s\n' "$(bionic_root "$1")/tmp"
 }
 
+# scratch_home [<session>] -> SCRATCH_HOME and its SCRATCH_SESSION folder; no subshell.
+SCRATCH_HOME=""
+SCRATCH_SESSION=""
+scratch_home() {
+  SCRATCH_HOME="${TMPDIR:-/tmp}"
+  SCRATCH_HOME="${SCRATCH_HOME%/}/bionic-scratch-$UID"
+  SCRATCH_SESSION="${1:+$SCRATCH_HOME/$1}"
+}
+
 # archive_root <root> -> where a closed run's directory is moved: the `archive-root:` value, joined onto <root> when
 # relative, else $HOME/bionic-archive.
 archive_root() {

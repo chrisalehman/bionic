@@ -46,12 +46,12 @@ printf '%s|questions=adversarial|pushed=checks-adversarial\n' \
   "$(roster_row_fixture session="$SID" name=nosev-crit agent_id=a-nosev-crit subagent_type=bionic:critic files="$(sev_files "o-nopush")")" >> "$SEV_RS"
 sev_rec() {
   local f="$SEV_DIR/$1.md" r="$2" l; shift 2
-  { printf '# reading\n\nreviewed: %s..%s\nquestion: adversarial\nresult: %s\nscope: piece\n' "${SEV_B:0:10}" "$SEV_C1" "$r"
+  { printf '# reading\n\nreviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\n' "${SEV_B:0:10}" "$SEV_C1" "${SEV_Q:-adversarial}" "$r"
     for l in "$@"; do printf '%s\n' "$l"; done
     printf '\nwhat the reader found\n'; } > "$f"
 }
 sev_add() {
-  poke "$RSEV" proof-add review "record/wave-01-fixture/$1.md" --question adversarial --reader "${2:-sev-crit}"
+  poke "$RSEV" proof-add review "record/wave-01-fixture/$1.md" --question "${SEV_Q:-adversarial}" --reader "${2:-sev-crit}"
 }
 sev_last() { s46_proved "$PSEV" | tail -1; }
 sev_lines() { bash -c '. "$1"; proof_findings_standing "$2"' _ "$SEV_LIB" "$PSEV" 2>/dev/null | awk '$4 == "defer"'; }  # the standing deferrals, rated
@@ -253,6 +253,22 @@ sev_add f-said
 expect_eq "SEV-said3 …a deferral whose sentence the run already holds is not named, and its unstated sibling is" "0|0|1" \
   "$RC|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#1)|$(sev_said "$OUT" record/wave-01-fixture/f-said.md#2)"
 
+# An evidence reader the recorder places is pushed the severity scale, so its record is rated like any review's.
+printf '%s|questions=evidence\n' "$(roster_row_fixture session="$SID" name=sev-aud agent_id=a-sev-aud subagent_type=bionic:auditor \
+  files="$(sev_files "e-ok e-nosaid")")" >> "$SEV_RS"
+jq -n --arg s "$SID" --arg c "$RSEV" '{session_id:$s, transcript_path:"/x.jsonl", cwd:$c, agent_id:"a-sev-aud", agent_type:"bionic:auditor", hook_event_name:"SubagentStart"}' \
+  | ( cd "$RSEV" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= bash "${BIONIC_HOOKS_DIR}/execution-recorder.sh" >/dev/null 2>&1 )
+SEV_Q=evidence
+sev_rec e-nosaid flag "findings: 1" "finding: 1 S3 on - a side path breaks"
+s42_snap "$RSEV" "$PSEV"; sev_add e-nosaid sev-aud
+s42_unchanged "(sev9b) an evidence deferral with no sentence: line is refused" 1 "$PSEV"
+expect_contains "(sev9b) …naming the finding" "finding 1 of record/wave-01-fixture/e-nosaid.md carries no sentence: line" "$OUT"
+sev_rec e-ok flag "findings: 1" "finding: 1 S3 on - a side path breaks" "sentence: 1 A side path stops working for you."
+sev_add e-ok sev-aud; SEV_RC9="$RC"; SEV_E9="record/wave-01-fixture/e-ok.md#1"; SEV_Q=""
+poke "$RSEV" finding-move "$SEV_E9" stated "A side path stops working for you."
+expect_eq "(sev9) to=deferred with its sentence, the one known-limits-part prints" "0|1|A side path stops working for you.|1" \
+  "$SEV_RC9|$(/usr/bin/grep -c "|ev=finding|ref=$SEV_E9|.*|to=deferred|" "$(plan_fixture_log "$PSEV")")|$(bash -c '. "$1"; proof_finding_stated "$2" "$3"' _ "$SEV_LIB" "$PSEV" "$SEV_E9")|$(sev_lines | /usr/bin/grep -c "^$SEV_E9 ")"
+
 SEV_OWED="$(sev_lines)"
 expect_contains "SEV-owed the standing findings print the newest pass's deferral with the table's priority" \
   'record/wave-01-fixture/f-said.md#2 S2 off defer "the second deferral"' "$SEV_OWED"
@@ -335,7 +351,7 @@ expect_eq "AW-3 the waive verb records the user's reply (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversarial|state=closed|by=waive|" "$(sev_store)"
 # The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
-AW_LOG="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${SEV_LIB%/*}" "$PSEV")"
+AW_LOG="$(run_log "$PSEV")"
 /usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"; seal_fixture "$PSEV" "$AW_LOG"
 poke "$RSEV" current 8
 expect_eq "AW-4 the waiver taken back out of the run's log, the refused advance opens no item (AW-1's reader)" "1|" \
@@ -646,7 +662,7 @@ poke "$RVG" proof-add regression record/wave-01-fixture/whole-copy.log
 expect_eq "VG-3c AC-20.3 a byte copy of the recorded run's log registers (exit 0), naming the run it is" "0|1" \
   "$RC|$(s46_proved "$PVG" | /usr/bin/grep -c "^proved: kind=regression head=$VG_A .* evidence=record/wave-01-fixture/whole-copy.log run=[^ ]* head=$VG_A rc=0$")"
 
-vg_waivers() { /usr/bin/grep -c "^run/v1|ev=waiver|question=[a-z]*|head=$1|" "$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${S46_LIB%/*}" "$PVG")"; }
+vg_waivers() { /usr/bin/grep -c "^run/v1|ev=waiver|question=[a-z]*|head=$1|" "$(run_log "$PVG")"; }
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" waive all 'I waive the readings at A'
 expect_eq "VG-2a a question's waiver on words no prompt the person typed holds: refused (exit 1), no waiver written" "1|0" "$RC|$(vg_waivers "$VG_A")"
 said_as typed "$RVG" 'I waive the readings at A' 'I waive the readings at C2' 'ship C2' 'ship C3'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" waive all 'I waive the readings at A'
@@ -1014,6 +1030,11 @@ poke "$AN" amend w1 --lands+ c.test.sh --reason 'no such flag'
 expect_eq "AN-9 --lands+ is no flag of amend (exit 2), and --suites+ b.test.sh beside it still works (exit 0)" "2|0" \
   "$RC|$(poke "$AN" amend w1 --suites+ c.test.sh --reason 'c again'; echo "$RC")"
 expect_contains "AN-9b …the refusal calls it unknown" "unknown argument for amend: --lands+" "$OUT"
+AN4="$(make_repo amend-plan-row)"; new_roster "$AN4"
+AN4_P="$(vc_plan "$AN4" '| T5 | 4 | build | the fifth build | implementor | — | 30 | REQ-1 | lib/e.sh | pending | — | — |')"; vc_15 "$AN4" "$AN4_P"
+poke "$AN4" amend T5 --files+ lib/f.sh --reason 'before dispatch'
+expect_eq "AN-10 a plan row not yet dispatched is refused (exit 1), naming the plan's Files cell" "1|1" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "is not dispatched yet: its Files cell in the plan")"
 
 section "§REVIEW-FILES §FILES-UNHELD: each verb a close meets writes its cell, or names the edit that does"
 vc_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <4 task | 8 Files | 9 artifact>
@@ -1192,5 +1213,9 @@ expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another fo
      printf '%s|' "$(rp_pass "$RP_CELL" .bionic/docs/record/wave-02-other/critic-adversarial-2.md)" "$(rp_pass "$RP_CELL" "$RP_ADV")"
      rp_pass "$RP_CELL" a-2.sh)"
 POKE_BOUND="$RP_BOUND_WAS"
+
+section "§PROOF-USAGE: proof-add's usage says where its path is read from"
+poke "$AN" proof-add
+expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
 
 finish

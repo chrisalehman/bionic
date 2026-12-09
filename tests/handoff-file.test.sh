@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for `hooks/session-poker.sh handoff [<purpose>]` and `resume <file>`: one self-contained handoff document, with
 # or without a run. Bound, its last line is `/bionic:canonical-sdlc <path>`; with no run it says to do Next 1.
-# Sections: §NO-RUN §ONE-LINE §SECTIONS §STATE §PORTABLE §POINTER §CLOSED §READERS §RESUME §POINTER-AGREE (which
+# Sections: §NO-RUN §ONE-LINE §SECTIONS §STATE §PORTABLE §POINTER §PUBLISH §CLOSED §READERS §RESUME §POINTER-AGREE (which
 # also holds the one test of a handoff, lib/handoff.sh handoff_is_one, and the four doors that ask it).
 # Fixture: the session-poker prelude's sandbox, one repository per world; the clock is BIONIC_NOW_EPOCH. Every absence
 # sits beside a positive on the same extractor. RED against a mutant: HANDOFF_POKER_UNDER_TEST=<mutant.sh> bash tests/handoff-file.test.sh
@@ -383,6 +383,15 @@ s42_snap "$HF_R" "$HF_P"
 BIONIC_NOW_EPOCH=$((HF_NOW + 60)) hf_poke "$HF_R" "$HF_C" handoff 'the next session reviews T2'
 expect_eq "PT1 a bound handoff with a purpose, a minute on, exits 0; the reader's handoff names the file; the plan's sum is unchanged" \
   "0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
+
+section "§PUBLISH: a handoff publishes nothing; the run goes on, its log in the tool's home"
+# fails-when: a handoff copies the log to the record's address, or the log reads otherwise through the reader after it.
+HF_ADDR="$HF_R/${HF_LEDGER_REL%/*}/run.log"; HF_RL="$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$HF_P" log)"
+expect_eq "P-2 control: the reader's log holds the handoff's line, the last of its handoffs" "$HF_DOOR" \
+  "$(printf '%s\n' "$HF_RL" | grep '|ev=handoff|' | tail -1 | sed -n 's/.*|path=\([^|]*\)|.*/\1/p')"
+expect_eq "P-2 a handoff leaves no file at the address, and the log reads the same through reader.sh after it" "no|same" \
+  "$([ -e "$HF_ADDR" ] && echo yes || echo no)|$(printf '%s\n' "$HF_RL" | cmp -s - "$HF_REC" && echo same)"
+
 hf_world fifteen no
 hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "PT2 a plan at 15, which holds no state section, hands off: exit 0, the reader's handoff names the file, the plan's sum is unchanged" \

@@ -760,48 +760,38 @@ _co_tmp_owner() {
   return 0
 }
 
-# _co_tmp_scratch <root> -> rc 0, CO_SCRATCH_KEPT folders kept: a live session's, and in this session's an agent's still
-# open on its roster; rc 1 when none was, and the caller removes the root.
+# _co_tmp_scratch <session folder> -> rc 0 with CO_SCRATCH_KEPT folders kept, an agent's still open on this session's
+# roster; every other folder in it is removed, then it when empty. No other session's folder is read.
 CO_SCRATCH_KEPT=0
 _co_tmp_scratch() {
-  local root="$1" live own="" s n
+  local s="$1" own n
   CO_SCRATCH_KEPT=0
-  live="$(patrol_live_session_ids 2>/dev/null)"
-  [ -z "$CO_SID" ] || own="$(roster_open_names "$(roster_path "$ROOT" "$CO_SID")" "$TMP_DIR/sweeper-$CO_SID.state" "$CO_SID")"
-  while IFS= read -r s; do
-    [ -n "$s" ] || continue
-    if [ -n "$CO_SID" ] && [ "${s##*/}" = "$CO_SID" ] && [ -d "$s" ] && [ ! -L "$s" ]; then
-      while IFS= read -r n; do
-        [ -n "$n" ] || continue
-        case "
+  own="$(roster_open_names "$(roster_path "$ROOT" "$CO_SID")" "$TMP_DIR/sweeper-$CO_SID.state" "$CO_SID")"
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    case "
 $own
 " in
-          *"
+      *"
 ${n##*/}
 "*) if [ -d "$n" ] && [ ! -L "$n" ]; then CO_SCRATCH_KEPT=$((CO_SCRATCH_KEPT + 1)); continue; fi ;;
-        esac
-        rm -rf "$n"
-      done <<< "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)"
-      [ -n "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)" ] || rm -rf "$s"
-      continue
-    fi
-    case "
-$live
-" in
-      *"
-${s##*/}
-"*) if [ -d "$s" ] && [ ! -L "$s" ]; then CO_SCRATCH_KEPT=$((CO_SCRATCH_KEPT + 1)); continue; fi ;;
     esac
-    rm -rf "$s"
-  done <<< "$(find "$root" -mindepth 1 -maxdepth 1 2>/dev/null)"
-  [ "$CO_SCRATCH_KEPT" -gt 0 ]
+    rm -rf "$n"
+  done <<< "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)"
+  [ "$CO_SCRATCH_KEPT" -gt 0 ] || rmdir "$s" 2>/dev/null || :
 }
 
 # This session's engaged marker is its binding, which every plan verb asks: kept here and removed last
 # (act_disengage), so a refusal later in the tail leaves the person a verb to repair by.
 act_tmp() {
-  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0 sk=0
+  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0
   before="$(tmp_count)"
+  # The roster this reads is wiped below, so the session's scratch folder is swept first.
+  scratch_home "$CO_SID"
+  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_HOME" ] \
+     && [ -O "$SCRATCH_HOME" ]; then
+    _co_tmp_scratch "$SCRATCH_SESSION"
+  fi
   if [ -n "$CO_SID" ]; then
     keep="$(engaged_marker_path "$ROOT" "$CO_SID" 2>/dev/null)" || keep=""
     [ -n "$keep" ] && [ -f "$keep" ] && [ ! -L "$keep" ] || keep=""
@@ -814,11 +804,6 @@ act_tmp() {
     # The spare set first: the full path of every entry a live session other than this one owns.
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
-      if [ "$entry" = "$TMP_DIR/scratch" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
-        _co_tmp_scratch "$entry" && { spare_list="${spare_list}${entry}
-"; sk=1; }
-        continue
-      fi
       owner="$(_co_tmp_owner "${entry##*/}")"
       [ -n "$owner" ] || continue
       [ "$owner" = "$CO_SID" ] && continue
@@ -851,10 +836,10 @@ $entry
   fi
 
   after="$(tmp_count)"
-  [ "$after" = "$((spared + kept + sk))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept + sk)) expected, for a live neighbour's spared state, this session's engaged marker and the scratch of a live agent)"
+  [ "$after" = "$((spared + kept))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept)) expected, for a live neighbour's spared state and this session's engaged marker)"
   TMP_LINE="$before entries under $TMP_DIR ($removed removed, $spared spared for a live neighbour session"
   [ "$kept" -eq 0 ] || TMP_LINE="$TMP_LINE, 1 kept: this session's engaged marker, removed as close-out's last act"
-  [ "$sk" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under it"
+  [ "$CO_SCRATCH_KEPT" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under $SCRATCH_HOME"
   TMP_LINE="$TMP_LINE; this session's own state and every dead session's are never spared)"
 }
 
@@ -961,11 +946,11 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
-# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` over it, read once for the carry and the settle
+# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` read once; its refusal's words are the person's to read
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
   CO_REQ="$(co_requirements)"
-  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
+  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ")"
 }
 co_carried() {  # -> each inherited deferred: line deferred again or open, as written, each instruction
   # carried, then each inherited debt: line the ledger lacks (co_carried_debts)
@@ -1895,11 +1880,15 @@ act_archive() {
   return 0
 }
 
-# co_lift_seal -> the run's copy of its log dropped, between the delivery's event and the move: left, it would name the
-# moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move would strand the copy.
+# co_lift_seal -> the run's log published to its record, then its copy dropped, between the delivery's event and the
+# move: left, it would name the moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move
+# would strand the copy.
 co_lift_seal() {
   local rc=0
-  bionic_need log.sh log_copy_drop && log_copy_drop "$PLAN" || rc=$?
+  bionic_need log.sh log_copy_drop || rc=$?
+  [ "$rc" != 0 ] || log_publish "$PLAN" \
+    || _co_refuse "the run's log could not be copied to its record (exit 1); the plan is closed and was not archived, so say the same close again"
+  [ "$rc" != 0 ] || log_copy_drop "$PLAN" || rc=$?
   case "$rc" in
     0|2) return 0 ;;
     75)  _co_refuse "the run's copy of its log could not be dropped: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;

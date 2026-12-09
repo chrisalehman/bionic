@@ -172,7 +172,7 @@ co_step_answer() {
   bash -c '. "$1/lib/reader.sh" || exit 9
     f="$(awk -v n="|ev=step|n=$3|" "{ l[NR] = \$0; if (index(\$0, n)) c = NR } END { for (i = 1; i <= c; i++) print l[i] }" "$2")"
     [ -n "$f" ] || exit 1
-    reader_facts() { printf "%s\n" "$f"; }; reader_q_step -' _ "$REPO_ROOT/payload/scripts" "$1/$LOG_REL" "$2" 2>/dev/null
+    reader_facts() { printf "%s\n" "$f"; }; reader_q_step -' _ "$REPO_ROOT/payload/scripts" "$(co_log "$1")" "$2" 2>/dev/null
 }
 
 
@@ -310,7 +310,7 @@ carry_plant() {
   printf '%s\n' "$@" | awk '/^deferred: / { s = substr($0, 11); split(s, w, " "); t = substr(s, index(s, "\"") + 1)
     r = substr(t, index(t, "\"") + 1); t = substr(t, 1, index(t, "\"") - 1); o = "|ref=" w[1] "|severity=" w[2] "|reach=" w[3] "|to=deferred|title=" t
     if (match(r, /stated="[^"]*"/) && !index(r, "|")) o = o "|stated=" substr(r, RSTART + 8, RLENGTH - 9)
-    print "run/v1|ev=finding" o "|at=2026-10-04T12:00:00Z" }' >> "$proj/$LOG_REL" || return
+    print "run/v1|ev=finding" o "|at=2026-10-04T12:00:00Z" }' >> "$(co_log "$proj")" || return
   seal_fixture "$proj/$PLAN_REL" "$proj/$LOG_REL"
 }
 

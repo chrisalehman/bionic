@@ -197,8 +197,8 @@ TI_PUB() { /usr/bin/grep -c "^run/v1|ev=published|row=T5|commit=$TI_H|kind=recor
 expect_eq "TL-15 precondition: the page is at 15, its integrate row pending and unlanded, its four proofs at the head" "15|pending|0|4" \
   "$(sed -n 's/^canonical_sdlc_version: //p' "$TI_P")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$TI_P" status T5 | sed -n 's/^state=//p')|$(TI_PUB)|$(/usr/bin/grep -c "|ev=proof|kind=[a-z]*|head=$TI_H|" "$(plan_fixture_log "$TI_P")")"
 poke "$TI" tick
-expect_eq "TL-16 on a page at 15 the tick lands the orchestrator's integrate row whose reviews stand: one published event of the record kind" \
-  "1|1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: LANDED T5 — the orchestrator's integrate row")|$(TI_PUB)"
+expect_eq "TL-16 on a page at 15 the tick lands the orchestrator's integrate row whose reviews stand: its LANDED line with its commit, its words, one published event of the record kind" \
+  "1|1|1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: LANDED T5 $TI_H$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: landed T5 — the orchestrator's integrate row")|$(TI_PUB)"
 POKE_BOUND="$TL_BOUND_WAS"
 
 # A writer with a tree lands through `ready`, and the tick names one that has met its record and committed but not
@@ -329,7 +329,7 @@ st_until() {
   while [ "$n" -gt 0 ]; do "$@" && return 0; n=$((n - 1)); sleep 0.1; done
   return 1
 }
-st_rec() { bash -c '. "$1/payload/scripts/lib/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$BIONIC_SCRIPTS_DIR" "$PST"; }
+st_rec() { run_log "$PST"; }
 st_runs() { /usr/bin/grep -c '|ev=run|' "$(st_rec)" 2>/dev/null || :; }
 
 ST_RUNS0="$(st_runs)"
@@ -371,7 +371,7 @@ expect_contains "DUE-6b AC-2.4 …from a run whose run line names the orchestrat
 forget_digest "$RST"; poke "$RST" tick
 expect_eq "DUE-7 the next tick lands the point on its proof, once, and names it due no more" "1||" \
   "$(/usr/bin/grep -c '|ev=published|row=T11|' "$(st_rec)" 2>/dev/null || :)|$(st_due)|$(st_started)"
-expect_contains "DUE-7b …its landing line said" "poker: LANDED T11 — " "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: LANDED T11 ' || :)"
+expect_regex "DUE-7b …its landing line said, with its commit" '^poker: LANDED T11 [0-9a-f]{40}$' "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: LANDED T11 ' || :)"
 
 st_beside() {
   rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
@@ -478,7 +478,7 @@ WK_C="$(s57_commit "$WK_WT" lib/c.sh C)"
 wk_cell() {
   bash -c '. "$1/reader.sh" && reader_cells "$2"' _ "${S46_LIB%/*}" "$PWK" 2>/dev/null | awk -F'\037' -v c="$1" '$1 == c { print $2 " " $3 " " $5 }'
 }
-wk_recfile() { bash -c '. "$1/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "${S46_LIB%/*}" "$PWK"; }
+wk_recfile() { run_log "$PWK"; }
 wk_ev() { cat "$(wk_recfile)" 2>/dev/null | /usr/bin/grep -F "|ev=$1|" | log_untag; }   # <ev> -> its lines in the record, the run's log
 wk_rec() {
   local f="$WK_DIR/$1.md" v="$2" h="$3" r; shift 3
@@ -664,7 +664,7 @@ jg_add T6 1
 expect_eq "JG-1 a finding rated S3 on, outside the default policy, with no move to fix: refused (exit 1), unborn" "1|0" "$RC|$(jg_born '|ev=born|row=T6|')"
 poke "$RJG" task-add T6 --born "$JG_REC#1" --judged 'a plain defect'
 expect_eq "JG-2 the same row with --judged '<why>' is born (exit 0): by the orchestrator, the why on the event, and not promoted" "0|1|0" \
-  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|at=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
+  "$RC|$(jg_born "|ev=born|row=T6|reason=review S3 on|finding=$JG_REC#1|by=orchestrator|judged=a plain defect|sum=")|$(jg_born '|ev=born|row=T6|.*promoted=')"
 jg_add T7 2; poke "$RJG" task-add T7 --born "$JG_REC#2" --judged 'another'
 expect_eq "JG-3 at fix-cap: 1 the judged row T6 counts, so a second judged row is refused (exit 1) at 1 of cap 1" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'are counted (0 exempt under fix-policy: S1,S2-on)')"

@@ -85,6 +85,9 @@ bionic_context 2>/dev/null || exit 0
 
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
 
+# The made stops of this session's transcript, which the owner reads: a writer stopped by a plain TaskStop holds no slot.
+dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transcript_path)"; }
+
 # == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
 dp_message() {
   local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
@@ -94,7 +97,7 @@ dp_message() {
   case "$hit" in *"|name=${to}|"*) ;; *) hit="$(roster_row_for_id "$f" "$to")" || return 0
     to="${hit#*|name=}"; to="${to%%|*}" ;; esac
   /usr/bin/grep -qxF -- "$to" <<< "$(roster_slot_writers "$f" "$d/sweeper-${BIONIC_SID}.state" "$BIONIC_SID" \
-    "$d/stop-orders-${BIONIC_SID}.state")" || return 0
+    "$d/stop-orders-${BIONIC_SID}.state" "$(dp_stops)")" || return 0
   case "$b" in
     *$'\n'*) ;;
     "UNMET $to "?*) return 0 ;;
@@ -330,7 +333,6 @@ ABSENT=""
 add_absent() { ABSENT="${ABSENT:+$ABSENT,}$1"; }
 [ -n "$AGENT_NAME" ]    || add_absent name
 [ -n "$C_DELIVERABLE" ] || add_absent deliverable
-[ -n "$C_DURATION" ]    || add_absent duration
 [ -n "$C_PROGRESS" ]    || add_absent progress
 # An auditor's or critic's questions ride the row, for execution-recorder.sh to push at start.
 DP_QUESTIONS=""
@@ -627,16 +629,16 @@ DP_BUDGET_SOURCE=person
 [ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
 
 if [ -n "$DP_BUDGET_WRITERS" ]; then
-  # The owner is given no panel and no stop: a writer holds its slot until it is ordered or acked, idle or not.
-  DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"
-  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE")"
+  # The owner is given no panel: a writer holds its slot until it is ordered, stopped or acked, idle or not.
+  DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; DP_STOPS="$(dp_stops)"
+  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
   BUDGET_OPEN=0
   if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
   BUDGET_ASK=1
   role_is_readonly "$DP_SUBAGENT" && BUDGET_ASK=0
   if [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$DP_BUDGET_WRITERS" ]; then
     # Each holding writer as `<name>\t<row or ->\t<holds|held>`, its row the last one its live rows name.
-    DP_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE")"
+    DP_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
     DP_HOLDERS="$(DP_BH_F="$ROSTER_FILE" DP_BH_W="$BUDGET_OPEN_NAMES" DP_BH_H="$DP_HOLDERS" /usr/bin/awk \
       -v sid="$BIONIC_SID" -v rpfx="roster-state/${ROSTER_VERSION}|" "$_ROSTER_OPEN_AWK"'
       BEGIN {
@@ -772,6 +774,9 @@ DP_PF
 # Every downstream check stats the deliverable, so a brief naming none is refused unless the brief waives it.
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
+fi
+if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
+  dispatch_finding duration "${C_DURATION:-absent}"
 fi
 
 

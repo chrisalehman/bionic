@@ -30,6 +30,8 @@
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
 #              size-net read the text the plan's approval kept, so an edit after it moves neither.
+#   §TITLE     a Tasks title over thirty columns is refused at the write, naming its length; thirty is taken, in
+#              any bytes.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
@@ -427,5 +429,19 @@ rlc "$(rlt 9,000 tests 'overrun-tests: 50,000')"; RL_C="$RLR"
 rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
 expect_eq "…a plan edited after its approval leaves both unchanged" "200 1000 approved|200 5" "$RL_A|$RLR"
 expect_contains "…while the card, drawing the plan to approve again, reads the edit" "tests +9,000 -100 · net +8,900 · 2 of 2 rows state a size · over by up to 50,000" "$RL_C"
+
+section "TITLE"
+tt() { write_plan "$(printf '## Tasks\n\n%s\n' "${NINE/the first/$1}" | page 15)"; }
+T30="$(printf '%030d' 0 | tr 0 x)"
+tt "${T30}xxxxxxxxxx."; expect_status "a Tasks title of forty characters is refused at the write" 2 "$HOOK_EXIT"
+expect_contains "…naming its length and the cap" "T1: its title is 40 characters, the cap is 30: ${T30}xxxxxxxxxx" "$HOOK_SAID"
+expect_eq "a sentence ends at its first period and a space, whatever follows" "a prints one" "$(bash -c '. "$1" && plan_task_title "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/plan.sh" 'a prints one. a.sh prints one')"
+tt "$T30."; expect_status "a title of thirty characters is taken" 0 "$HOOK_EXIT"
+tt "${T30}x."; expect_status "…and one of thirty-one is not" 2 "$HOOK_EXIT"
+printf '## Tasks\n\n%s\n' "${NINE/the first/${T30}x.}" | page 15 > "$R/alone.md"
+expect_eq "…and the check read alone names it the same" "T1: its title is 31 characters, the cap is 30: ${T30}x" "$(bash -c '. "$1" && plan_read_title_faults "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/plan-read.sh" "$R/alone.md")"
+E="${T30//xx/✅}"
+tt "$E."; expect_status "a title of thirty columns in forty-five bytes is taken" 0 "$HOOK_EXIT"
+tt "${E}—."; expect_status "…and one a column over is not" 2 "$HOOK_EXIT"
 
 finish

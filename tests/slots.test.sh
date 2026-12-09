@@ -795,6 +795,18 @@ printf 'r-lapse.held=%s\n' "$(room_says 'held W-1 since ')"
 backdate "$r/w1-report.md" 200; poke "$r" tick; o="$o/$(room_orders "$r")"
 printf 'r-lapse.sd=%s\n' "$(room_says 'STANDDOWN W-1 ')"
 printf 'r-lapse=%s\n' "$o"
+room_three() {  # <order|stop|refused>: W-1 stands down, then the wall, the turn end and the tick read it
+  local r k w
+  r="$(room_met "$1")"; k="$r/k"
+  if [ "$1" = order ]; then poke "$r" tick; else
+    jq -nc --arg t "$(date -u +%FT%TZ)" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"s",name:"TaskStop",input:{task_id:"W-1"}}]}}' >> "$tr"
+    [ "$1" = stop ] || jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"s",is_error:true}]}}' >> "$tr"
+  fi
+  cp "$(roster_of "$r")" "$k"; w="$(bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$1" "$tr" | sed -n "s/^$1.wall=//p")"
+  cp "$k" "$(roster_of "$r")"; s31_stop "$r" "$tr"; forget_digest "$r"; poke "$r" tick
+  printf '%s=%s %s/%s/%s\n' "$1" "$w" "$(s31_reason | /usr/bin/grep -c 'room: T1')" "$(room_says 'FILL T1')" "$(room_orders "$r")"
+}
+room_three order; room_three stop; room_three refused
 rm -f "$tr"
 ROOM_TS_EOF
 cat > "$ROW/w.sh" <<'ROOM_W_EOF'
@@ -826,6 +838,8 @@ room_wall() {  # <label> <repo> -> the verdict, and whether the refusal names th
     *) printf '%s.cap=\n' "$1" ;;
   esac
 }
+if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; NONE="$6"; write_attestation "$2" "$SID_A"
+  bound_marker "$2" "$SID_A" "$2"/.bionic/docs/plans/*/*.plan.md; room_wall "$5" "$2"; exit 0; fi
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
@@ -875,6 +889,9 @@ expect_eq "r-once one order over three ticks, the unchanged one included: a name
 expect_eq "r-lapse.0 precondition: a hold written after the order is printed" 1 "$(room_get ts.out r-lapse.held)"
 expect_eq "r-lapse.0b …and a moved fingerprint stands W-1 down again" 1 "$(room_get ts.out r-lapse.sd)"
 expect_eq "r-lapse the held tick writes no order and the lapsed hold gets a new one" "1/1/2" "$(room_get ts.out r-lapse)"
+
+expect_eq "wall, turn end, tick: ordered, stopped, stop refused" \
+  "allow 1/1/1 allow 1/1/ deny 0/1/1" "$(room_get ts.out order) $(room_get ts.out stop) $(room_get ts.out refused)"
 
 section "OWNER — one state per open name"
 

@@ -21,6 +21,8 @@
 #            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
 #   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
 #            files or after the release approval
+#   §OWN-DOCS    an own-call row whose Files are all prose by the prose list is born exempt from fix-cap:, one code or
+#            test path makes it counted and refused past the cap, read from the row's Files each time the cap is counted
 #   §CAUSE-LINE  a record or own birth with no cause line in its section is refused
 #   §ASK     a row edited by hand reads as lib/plan-read.sh's row reads it; a floor row whose review proof stands at
 #            an older head is ready only when the judge reads the reviews covered; the fix policy is the header's
@@ -568,7 +570,7 @@ sec_poke() {  # -> SEC_OUT (stdout and stderr), SEC_RC: regression-run [flags…
 }
 sec_ran() { [ -e "$SEC_ROOT/ran" ] && printf yes || printf no; }
 sec_logs() { find "$SEC/.bionic/docs/$SEC_REL" -name 'regression-run-*.log' | wc -l | tr -d ' '; }
-sec_rec() { bash -c '. "$1/payload/scripts/lib/line.sh" >/dev/null 2>&1 && line_record "$2"' _ "$BIONIC_SCRIPTS_DIR" "$SEC_PLAN"; }
+sec_rec() { run_log "$SEC_PLAN"; }
 sec_runline() { cat "$(sec_rec)" 2>/dev/null | /usr/bin/grep -F "|ev=run|log=$SEC_REL/$1|" | log_untag || :; }
 printf 'all green\n' | regression_fixture "$SEC_PLAN" "$SEC/.bionic/docs/$SEC_REL/regression-run-$SEC_H.log" "$SEC_H" 0 0
 expect_eq "SEC-0 precondition: the record holds a whole run at H, clean, and no run has started" "1|no|1" \
@@ -802,6 +804,45 @@ OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_l
 db_poke "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row then meets (exit 1)" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "1 of cap 1 are counted")"
+# The raise is recorded before the row is born: a raise the log refuses leaves no born event and no row.
+own_raises() { /usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|' "$(db_log "$1")" 2>/dev/null || true; }
+own_born_n() { /usr/bin/grep -c "|ev=born|row=T6|" "$(db_log "$1")" 2>/dev/null || true; }
+own_cap_row() {  # <label> -> a plan at its cap of 1 with T3 counted, the orchestrator raising, T6 edited in and not yet born
+  OW_R="$(db_repo "$1")"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" "")"
+  awk -v r="| T6 | 4 | build | Fix T6. The defect is gone. · born: review | — | 30 | REQ-1 | lib/c1.sh | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
+  db_cause "$OW_P" T6
+}
+own_cap_row own-raise-refused
+chmod a-w "$(db_log "$OW_R")"
+db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-6 the raise refused (the log unwritable after the cap check): exit 1, the refusal printed, no born event and no raise written" \
+  "1|yes|0|0" "$DB_RC|$(own_has "$DB_OUT" "task-add — the raise of fix-cap for T6 could not be appended to the run's log; nothing is born. Run task-add T6 again.")|$(own_born_n "$OW_R")|$(own_raises "$OW_R")"
+chmod u+w "$(db_log "$OW_R")"
+db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-6b …and with the log writable again, task-add T6 raises once and births the row (exit 0)" "0|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")"
+own_cap_row own-raise-stands
+printf 'run/v1|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|at=2026-10-20T00:01:00Z\n' >> "$(db_log "$OW_R")"
+db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-7 a raise written and no row born (the birth failed after it): task-add T6 again reads the raised cap, writes no second raise, and births the row (exit 0)" \
+  "0|1|1|yes" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(own_has "$DB_OUT" "counted 2 of 2")"
+# The mutant appends the born event before the raise: the swapped copy parses, differs, and the refused raise then names the born event.
+own_swap_mutant() {  # -> the mutant poker's path: the raise block moved to the line that says the row is born
+  local m
+  m="$(db_mutant swap 'no line matches this')"
+  awk '/^    if \[ -n "\$\{TA_RAISED:-\}" \]/ { hold = 1 } hold { buf = buf $0 "\n"; if ($0 ~ /^    fi$/) hold = 0; next }
+    { lines[++n] = $0 } END { for (i = 1; i <= n; i++) { if (lines[i] ~ /say "task-add — \$TA_ID is born:/) printf "%s", buf; print lines[i] } }' \
+    "${BIONIC_HOOKS_DIR}/poker/plan.sh" > "${m%/session-poker.sh}/poker/plan.sh"
+  printf '%s' "$m"
+}
+OW_MUT="$(own_swap_mutant)"
+expect_eq "OWN-8 precondition: the swapped copy parses and differs" "0 differs" \
+  "$(bash -n "${OW_MUT%/session-poker.sh}/poker/plan.sh" >/dev/null 2>&1; echo $?) $(cmp -s "${OW_MUT%/session-poker.sh}/poker/plan.sh" "${BIONIC_HOOKS_DIR}/poker/plan.sh" && echo same || echo differs)"
+own_cap_row own-raise-mutant
+chmod a-w "$(db_log "$OW_R")"
+db_ta "$OW_MUT" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+chmod u+w "$(db_log "$OW_R")"
+expect_eq "OWN-8b with the born event appended before the raise, OWN-6's check goes red: the refusal names the born event, not the raise" \
+  "1|" "$DB_RC|$(own_has "$DB_OUT" "the raise of fix-cap for T6 could not be appended")"
 
 section "§CAUSE-LINE — a record or own birth with no cause line in its section is refused"
 # FIXTURE FIDELITY: §DEBT's plans and the real verb.
@@ -1096,8 +1137,8 @@ prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$(db_log "$PRD_R")" || :; } 
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
 [ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"
-expect_eq "PRD-2 …and its birth names the point's red, the point and the rows it follows" \
-  "|ev=born|row=T6|reason=regression b.test.sh|finding=point@${PRD_H:0:12}|point=T3|rows=T1,T2" "$(prd_born T6)"
+expect_eq "PRD-2 …and its birth names the point's red, the point, the rows it follows and its section's sum (none: the empty text's)" \
+  "|ev=born|row=T6|reason=regression b.test.sh|finding=point@${PRD_H:0:12}|point=T3|rows=T1,T2|sum=$(printf '' | cksum | awk '{ print $1 }')" "$(prd_born T6)"
 expect_contains "PRD-3 …and the verb says which point's run it fixes" "a red of the run of point T3, after T1, T2" "$DB_OUT"
 prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \
@@ -1289,5 +1330,71 @@ expect_contains "WD-3 an edge into a point is into-point, one out of it after-po
 expect_contains "WD-4 a deps path is path, a shared file shared-file, a registry file alone unexplained, a named record artifact" \
   "|edge T1 T2 path|edge T1 T3 shared-file|edge T1 T4 unexplained|edge T1 T5 artifact|" "$WD_E"
 expect_eq "WD-5 the doc row waiting by its kind's head alone is implied, no row a deps cell names" "implied T6" "${WD_E##*unexplained|}"
+
+section "§OWN-DOCS — a row born on the orchestrator's own call whose Files are all prose is exempt from fix-cap:, read from its Files each time"
+# FIXTURE FIDELITY: §DEBT's plans and the real verb for the birth; the reader cases plant the born event as the verb writes
+# it and the Files cell in the plan, because an edit of the cell and an amend are what widen it afterwards.
+# fails-when: a documents-only own row is counted or refused at the cap, a row with one code or test path among its
+# documents is exempt (the first path alone asked, or the Files read after the own rule), an empty Files cell or a path
+# off the prose list is exempt, or a row widened after its birth keeps the class it was born with.
+od_cell() {  # <repo> <id> -> the plan's cell for the row
+  local p; p="$(sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$DB_SID.state")"
+  awk -F'|' -v r="$2" '$2 ~ "^ *" r " *$" { gsub(/^ +| +$/, "", $9); print $9 }' "$p"
+}
+od_class() { db_lib units_born_counted "$1" | awk -F'\t' -v r="$2" '$1 == r { print $3 }'; }
+OD_DOCS="CHANGELOG.md, docs/adrs/x.md"
+OD_ROWS="$(db_row T3 lib/c1.sh)
+$(db_row T8 "$OD_DOCS, hooks/x.sh, tests/y.test.sh")"
+OD_LED="$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")"
+OD_R="$(db_repo od-docs)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
+db_poke "$DB_POKER" "$OD_R" T6 "$OD_DOCS" own
+expect_eq "OD-1 an own-call row whose Files are CHANGELOG.md and a path in the docs home is born at the cap (exit 0), its line saying it is a document fix, not counted" \
+  "0|yes|" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · a document fix, not counted under fix-cap;")|$(own_has "$DB_OUT" "counted 1 of")"
+expect_eq "OD-1b …its born event is written, and the one counter says exempt for it and counted for the carried row" \
+  "yes|T6 exempt|T3 counted" "$([ -n "$(own_ev "$OD_R" T6)" ] && echo yes)|T6 $(od_class "$OD_P" T6)|T3 $(od_class "$OD_P" T3)"
+OD_R="$(db_repo od-mix)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
+db_poke "$DB_POKER" "$OD_R" T6 "$OD_DOCS, hooks/x.sh" own
+expect_eq "OD-2 the same documents and one code file is counted, so refused past the cap (exit 1) naming the count" "1|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own is past fix-cap: 1 of cap 1 rows are counted")|$(own_ev "$OD_R" T6)"
+OD_R="$(db_repo od-test)"; OD_P="$(db_plan "$OD_R" 1 "$OD_ROWS" "$OD_LED" 'fix-cap-raiser: person')"
+db_poke "$DB_POKER" "$OD_R" T6 "tests/y.test.sh, $OD_DOCS" own
+expect_eq "OD-2b one test file, listed first, is counted too (exit 1)" "1|yes" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own is past fix-cap: 1 of cap 1 rows are counted")"
+od_plan() {  # <label> <Files cell of T6> <extra born events> -> a plan with T3 counted and T6 born own with that cell
+  local r; r="$(db_repo "od-$1")"
+  db_plan "$r" 9 "$(db_row T3 lib/c1.sh)
+$(db_row T6 "$2")" "$OD_LED
+$(db_led T6 own)${3:+
+$3}" >/dev/null
+  printf '%s' "$r"
+}
+od_one() { od_class "$(sed -n 's/^plan=//p' "$1/.bionic/tmp/engaged-$DB_SID.state")" T6; }
+OD_Q="$(od_plan empty "—")"
+expect_eq "OD-3 a row with an empty Files cell is counted, not exempt" "counted" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan code "lib/a.sh")"
+expect_eq "OD-3b a code file alone is counted" "counted" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan doc-one "README.md")"
+expect_eq "OD-3c one document alone is exempt: the answer is the prose list's, so the empty cell above is no accident" "exempt" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan rec ".bionic/docs/record/wave-01-debt/T6.md, CHANGELOG.md")"
+expect_eq "OD-4 a record file named from the root (.bionic/docs/record/...) is prose, so the row is exempt" "exempt" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan bare "record/wave-01-debt/T6.md")"
+expect_eq "OD-4b a record path written without the .bionic/docs head is no prose to the list, so the row is counted" "counted" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan cfg "docs/adrs/x.md, notes/y.txt")"
+expect_eq "OD-5 a path off the prose list (notes/y.txt) makes the row counted" "counted" "$(od_one "$OD_Q")"
+OD_R="$(db_repo od-born)"; OD_P="$(db_plan "$OD_R" 9 "$(db_row T3 CHANGELOG.md)" "$OD_LED")"
+expect_eq "OD-6 a review-born row with only a document in its Files is counted as before: the rule is for own rows" "counted" "$(od_class "$OD_P" T3)"
+OD_Q="$(od_plan widen "CHANGELOG.md")"
+OD_QP="$(sed -n 's/^plan=//p' "$OD_Q/.bionic/tmp/engaged-$DB_SID.state")"
+OD_A="$(od_class "$OD_QP" T6)"
+sed 's#^\(| T6 .*| \)CHANGELOG.md\( | — |\)$#\1CHANGELOG.md, hooks/x.sh\2#' "$OD_QP" > "$OD_QP.t" && mv "$OD_QP.t" "$OD_QP"
+expect_eq "OD-7 the class is read from the Files each time the cap is counted: widened in the plan after its birth, an exempt row is counted" \
+  "exempt|counted|CHANGELOG.md, hooks/x.sh" "$OD_A|$(od_class "$OD_QP" T6)|$(od_cell "$OD_Q" T6)"
+OD_Q="$(od_plan amend-code "CHANGELOG.md" "hand|what=amend|name=w-T6|row=T6|files=+hooks/x.sh|why=the fix needs it")"
+expect_eq "OD-8 an amend that adds a code file to the row, in the run's log, makes it counted from then on, the plan's cell unchanged" \
+  "counted|CHANGELOG.md" "$(od_one "$OD_Q")|$(od_cell "$OD_Q" T6)"
+OD_Q="$(od_plan amend-doc "CHANGELOG.md" "hand|what=amend|name=w-T6|row=T6|files=+docs/adrs/x.md|why=another document")"
+expect_eq "OD-8b an amend that adds a document only leaves it exempt" "exempt" "$(od_one "$OD_Q")"
+OD_Q="$(od_plan amend-other "CHANGELOG.md" "hand|what=amend|name=w-T7|row=T7|files=+hooks/x.sh|why=another row")"
+expect_eq "OD-8c an amend of another row leaves it exempt" "exempt" "$(od_one "$OD_Q")"
 
 finish

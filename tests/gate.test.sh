@@ -873,7 +873,7 @@ sc_verdict() {  # <name> [<planted ms>] -> the verdict line the runner's run wro
     _line_prove_end "$D/$1.res" a.test.sh
     _line_verdict_put "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md" T1 "$(git rev-parse HEAD)" a.test.sh \
       "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
-    tail -n 1 "$(line_log "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md")" )
+    tail -n 1 "$(. "$REPO_ROOT/tests/lib/run-log.sh" && run_log "$SC_T/.bionic/docs/plans/epic-x/wave-x.plan.md")" )
 }
 sc_starts() { printf '%s\n' "$1" | tr '|' '\n' | sed -n 's/^starts=//p'; }
 SC_1="$(sc_verdict sc1)"

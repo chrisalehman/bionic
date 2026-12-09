@@ -420,7 +420,7 @@ _fx_segment() {
   local L
   sp="$stage/.bionic/docs/plans/$FX_EPIC/fx-seg-$4.plan.md"
   mkdir -p "${sp%/*}" || exit 1
-  L="$(run_log "$sp")" && mkdir -p "${L%/*}" "$stage/.bionic/tmp" || exit 1
+  L="$(run_address "$sp")" && mkdir -p "${L%/*}" "$stage/.bionic/tmp" || exit 1
   # shellcheck source=/dev/null
   for x in proof.sh line.sh log.sh units.sh worktree.sh owed.sh; do . "$lib/$x" >/dev/null || exit 1; done
   cd "$stage" || exit 1

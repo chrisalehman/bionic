@@ -16,7 +16,7 @@ ll_build_relocate() (  # <old> <new>
   world_relocate "$1" "$2" || exit 1
   set -- "$2"/repo.*
   [ -d "$1/.git" ] || exit 1
-  rm -rf "$1/.git/bionic-seal"
+  find "$1/.git/bionic-seal" -mindepth 1 -maxdepth 1 ! -name '*.log' ! -name '*.copy' -exec rm -rf {} +
   . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/seal.sh" && . "${BASH_SOURCE[0]%/*}/seal-fixture.sh" || exit 1
   seal_fixture "$(ll_plan "$1")" && seal_binding_put "$1" "$WORLD_SID" "$(ll_plan "$1")"
 )

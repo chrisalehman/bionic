@@ -209,8 +209,8 @@ _door_rekey() (
     h="$g/$SEAL_HOME_NAME"; [ -d "$h" ] || continue
     for f in "$h"/*.copy; do
       l="$(sed -n 's/^log=//p' "$f" 2>/dev/null)"; case "$l" in "$o"/*) ;; *) continue ;; esac
-      _LC_ASKED="" && _log_copy_place "$n${l#"$o"}" && sw "${f%.copy}.log" > "$_LC_COPY" && sw "$f" > "${_LC_COPY%.log}.copy" || exit 1
-      rm -f "$f" "${f%.copy}.log" "${f%.copy}".log.w.*
+      _LC_ASKED="" && _log_copy_place "$n${l#"$o"}" && sw "${f%.copy}.log" > "$h/.rk" && sw "$f" > "$h/.rkc" || exit 1
+      rm -f "$f" "${f%.copy}.log"; mv "$h/.rk" "$_LC_COPY" && mv "$h/.rkc" "${_LC_COPY%.log}.copy" || exit 1
     done
     for f in "$h"/*.binding; do
       s="$(sed -n 's/^state=//p' "$f" 2>/dev/null)"; case "$s" in "$o"/*/.bionic) s="$n${s#"$o"}" ;; *) continue ;; esac
