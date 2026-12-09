@@ -18,10 +18,7 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # The cases a later change still owes, one `<case>=<row>` a line: each runs and must fail, and once it passes it fails the
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
-L-WHOLE:close=T54
-L-WHOLE:ready=T54
-L-WHOLE:session-start=T52
-C-close=T54}"
+L-WHOLE:session-start=T52}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
 # fails once it passes.
@@ -446,6 +443,20 @@ expect_false "L-PLANT a reader_events read planted on the tick's path: the tick 
 expect_true "L-PLANT …and its growth passes the unplanted tick's by the log's growth: $((${PL2:-0} - ${PS:-0})) against $((${UL:-0} - ${US:-0})) + $LG" \
   test "$(( (${PL2:-0} - ${PS:-0}) - (${UL:-0} - ${US:-0}) ))" -ge "$LG"
 expect_false "L-WHOLE meta: the planted tick's whole read is named" fl_whole "$FL/fl/tick-plant.bytes" "$(fl_f "$FL" tick log_size)"
+# fl_mut <copy> <as> <line> <awk program over l> -> the close counted once with the awk program's edit of close-out.sh (l the line it
+# lays), kept as <as>, and taken out; prints `clean` before and after.
+fl_mut() {
+  local p="$1/plain/proj" t="$1/plain/proj/payload/scripts/close-out.sh"
+  printf '%s ' "$([ -z "$(git -C "$p" status --porcelain)" ] && echo clean)"
+  awk -v l="$3" "$4" "$t" > "$SANDBOX/close-out.sh" && cat "$SANDBOX/close-out.sh" > "$t"
+  fl_count "$1" close "$2"; git -C "$p" checkout -q -- .
+  printf '%s\n' "$([ -z "$(git -C "$p" status --porcelain)" ] && echo clean)"
+}
+FL_M1='  reader_events "$PLAN" >/dev/null'
+expect_eq "L-WHOLE close mutant: the copy clean before and after reader_events read again in co_rows_sent" "clean clean" \
+  "$(fl_mut "$FL" close-m1 "$FL_M1" '{ print } $0 == "co_rows_sent() {" { print l }')"
+expect_true "L-WHOLE close mutant: the close's own reads pass the judge" fl_whole "$FL/fl/close.bytes" "$(fl_f "$FL" close log_size)"
+expect_false "L-WHOLE close mutant: reader_events read again in co_rows_sent reads the log whole" fl_whole "$FL/fl/close-m1.bytes" "$(fl_f "$FL" close-m1 log_size)"
 
 section "CEILING"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
@@ -462,6 +473,11 @@ expect_eq "C0 meta: the table's own loop measures each of its keys" "0 $(printf 
 while read -r k s v; do
   fl_judge "C-$k" "C-$k starts within its ceiling, $(sc_ceil "$SCT" "$k")" "$s starts at 1,914 lines" test "$v" = within
 done <<< "$FC"
+FL_M2='  [ -n "$CO_SC_LINES" ] || co_scorecard'
+expect_eq "C-close mutant: the copy clean before and after co_scorecard called again in the check" "clean clean" \
+  "$(fl_mut "$FS" close-m2 "$FL_M2" 'index($0, "if ! co_cont_has_heading \"## Scorecard\"") { print l } { print }')"
+expect_eq "C-close mutant: the close's own count is within its ceiling and the one with the scorecard child is over" "within over" \
+  "$(sc_judge "$SCT" close "$(fl_f "$FS" close starts)") $(sc_judge "$SCT" close "$(fl_f "$FS" close-m2 starts)")"
 { cat "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh"; echo 'SC_CEILING="$SC_CEILING zz=1"'; } > "$SANDBOX/ceilings.sh"
 FZ="$(fl_ceilings "$SANDBOX/ceilings.sh" "$FS")"; FZR=$?
 expect_eq "C0 a key added to the table with no measurement fails the loop" "1 zz: no measurement" "$FZR $(printf '%s\n' "$FZ" | tail -1)"
