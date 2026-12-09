@@ -79,7 +79,7 @@ plan_read_hold() {
 
 # The table walk: `cells` splits a row, head[1..nh] holds the names, `name(i)` column i's, `line()` the
 # row as tab-joined `name=value`; the key column is kc. A reader defines `start()` at the header and `row()` per row
-# (r[1..rn]), and sets `stop` rather than exiting, since its input is a pipe. Single-quoted: no apostrophe.
+# (r[1..rn]), and sets `stop`, never exits: its input is a pipe. Single-quoted: no apostrophe.
 # `sec` is a name or several joined by `|`. `fenced(s)` is 1 on and inside a ``` block; call it on every line.
 _PLAN_READ_FENCE='
     function fenced(s) { if (s !~ /^[ \t]*```/) return fence; fence = !fence; return 1 }'
@@ -150,8 +150,8 @@ plan_read_table() {
     function row() { print line(); if (rn > nh) printf "#\tover\t%s\t%d\n", r[kc], rn }'
 }
 
-# <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row,
-# hashed in the old key words (`eval-type=`, `eval=`) so a sum kept at dispatch matches either spelling.
+# <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row
+# in the old key words (`eval-type=`, `eval=`) so a sum kept at dispatch matches either spelling.
 plan_read_criterion_sums() {
   [ -f "${1:-}" ] || return 2
   plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" '
@@ -342,7 +342,7 @@ PLAN_READ_GONE_KEYS="abandoned cleaned current approved-by"
 PLAN_READ_GONE_SECTIONS="Verification Matrix|SDLC State|Handoff"
 PLAN_READ_NINE="id step kind task deps size serves files artifact"
 
-# <plan> -> plan_read_faults' Tasks lines, \034, then `<id><TAB><task>` per row whose title may pass the cap.
+# <plan> -> plan_read_faults' Tasks lines, \034, then `<id><TAB><task>` per title that may pass the cap.
 _plan_read_tasks_shape() {
   bionic_need plan.sh plan_task_title || :
   _plan_read_lines "$1" | LC_ALL=C awk -v sec=Tasks -v key=id -v nine=" $PLAN_READ_NINE " -v most="${PLAN_TITLE_CAP:-0}" '
@@ -354,7 +354,7 @@ _plan_read_tasks_shape() {
     function row(   t, u, v, p) {
       if (!tc) return
       t = r[tc]; gsub(/\t/, " ", t); u = t; p = index(u, ". "); if (!p) p = index(u, " \302\267 "); if (p) u = substr(u, 1, p - 1)
-      # The title lies in u unless v is bare; a column is at least a byte.
+      # u holds the title unless v is bare; a column is at least a byte.
       v = u; sub(/[.]$/, "", v)
       if (length(u) > most + 0 || v !~ /[!-~]/) { p = r[kc]; gsub(/\t/, " ", p); print p "\t" t }
     }'"$_PLAN_READ_TABLE"
