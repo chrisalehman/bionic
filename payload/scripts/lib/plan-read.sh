@@ -1,5 +1,5 @@
 #!/bin/bash
-# payload/scripts/lib/plan-read.sh — the one parser of a plan's header and tables; the run's state is the log's.
+# payload/scripts/lib/plan-read.sh — the one parser of a plan's header and tables.
 # Each reader exits 0 with an answer, 1 with none, 2 when the plan is not a file.
 # The header is the leading `---` block; a key's first line answers, one outer quote each side dropped.
 # A table is the first under its `## <name>` (either case first letter, then a blank or the end), from the line
@@ -77,7 +77,7 @@ plan_read_hold() {
   _PLAN_READ_HELD="$1"
 }
 
-# The table walk: `cells` splits a row and counts it, head[1..nh] holds the names, `name(i)` column i's, `line()` the
+# The table walk: `cells` splits a row, head[1..nh] holds the names, `name(i)` column i's, `line()` the
 # row as tab-joined `name=value`; the key column is kc. A reader defines `start()` at the header and `row()` per row
 # (r[1..rn]), and sets `stop` rather than exiting, since its input is a pipe. Single-quoted: no apostrophe.
 # `sec` is a name or several joined by `|`. `fenced(s)` is 1 on and inside a ``` block; call it on every line.
@@ -142,7 +142,7 @@ plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined
 }
 
 # <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
-# row wider than the header (a raw `|`) followed by `#<TAB>over<TAB><key cell><TAB><cells>`. 0 with no rows.
+# row wider than the header followed by `#<TAB>over<TAB><key cell><TAB><cells>`. 0 with no rows.
 plan_read_table() {
   [ -f "${1:-}" ] || return 2
   _plan_read_walk "$1" "${2:-}" "${3:-id}" "" '
@@ -151,7 +151,7 @@ plan_read_table() {
 }
 
 # <plan> [test] -> `<criterion><TAB><sum>[<TAB><test cell>]`: a 32-bit hash of its first row,
-# hashed in the old key words (`eval-type=`, `eval=`) so a sum recorded at dispatch matches in either spelling.
+# hashed in the old key words (`eval-type=`, `eval=`) so a sum kept at dispatch matches either spelling.
 plan_read_criterion_sums() {
   [ -f "${1:-}" ] || return 2
   plan_read_rows "$1" "$PLAN_READ_CRITERIA" criterion 2>/dev/null | LC_ALL=C awk -F'\t' -v ev="${2:-}" '
