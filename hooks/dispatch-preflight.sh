@@ -333,7 +333,6 @@ ABSENT=""
 add_absent() { ABSENT="${ABSENT:+$ABSENT,}$1"; }
 [ -n "$AGENT_NAME" ]    || add_absent name
 [ -n "$C_DELIVERABLE" ] || add_absent deliverable
-[ -n "$C_DURATION" ]    || add_absent duration
 [ -n "$C_PROGRESS" ]    || add_absent progress
 # An auditor's or critic's questions ride the row, for execution-recorder.sh to push at start.
 DP_QUESTIONS=""
@@ -775,6 +774,10 @@ DP_PF
 # Every downstream check stats the deliverable, so a brief naming none is refused unless the brief waives it.
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
+fi
+# The tick names an agent past its time by this line, so a brief states a time `parse_seconds` reads.
+if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
+  dispatch_finding duration "${C_DURATION:-absent}"
 fi
 
 

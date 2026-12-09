@@ -111,6 +111,11 @@ wp_pass "$RN"
 WK_NT="$WP_OUT"
 expect_eq "W3.a the same agent past its time: the pass wakes, naming it past its duration" "$WP_WAKE|NOTIFY w1 - past its duration" \
   "$WP_RC|$(printf '%s' "$WK_NT" | grep -o 'NOTIFY w1 - past its duration')"
+wh_fast "$RN"; wh_start "$RN" Stop; wh_wait
+WK_NW="$WH_RC|$(printf '%s' "$WH_ERR" | grep -o 'NOTIFY w1')"
+printf 'watch-interval: 1m\n' > "$RN/.bionic/config.yaml"; wh_start "$RN" StopFailure; wh_up "$RN" 1 60; wh_kill
+expect_eq "W3.b a live agent past its time with no turn-end record wakes its watcher once, naming it; the next, inside the gap, stays silent" \
+  "$WP_WAKE|NOTIFY w1|1|up|" "$WK_NW|$WH_SEEN|$WH_UP|$WH_OUT$WH_ERR"
 
 RI="$(wp_quiet_world wp-interval)"
 plant_answer "$WP_TR" fresh "busy:running"
