@@ -686,6 +686,8 @@ wh() { bash -c '. "$1"; . "$2"; shift 2; write_gate_header_fault "$@"; echo "rc=
 assert_eq "WG-4 the header's first fault is named; a whole header has none" "rc=0 bad-scale huge|rc=0 mode|rc=1 " \
   "$(wh '' build double huge '' 0 '' 0 '' 0 '')|$(wh x build double wave '' 0 '' 0 '' 0 '')|$(wh '' build double wave '' 0 '' 0 '' 0 '')"
 assert_eq "WG-3 a key that is none of these says nothing, rc 2" "2 " "$(wg nope x /p >/dev/null; echo "$?") $(wg nope x /p 2>/dev/null)"
+WRC=0; WR="$(bash -c '. "$1"; . "$2"; write_gate_refuse zz-rule x.plan.md /p/x.plan.md "T1: its line"' _ "$WG" "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/refuse.sh" 2>&1)" || WRC=$?
+assert_eq "WG-5 a rule with no words of its own is refused, naming the rule and its line" "2|1|1" "$WRC|$(grep -c "rule 'zz-rule'" <<< "$WR")|$(grep -c 'T1: its line' <<< "$WR")"
 # Each message is asked with a list carrying a word no copy holds, so a message that spells its own list is red.
 WL="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 wl() { bash -c '. "$1"; WRITE_GATE_INTENTS="$WRITE_GATE_INTENTS zz-intent"; WRITE_GATE_SCALES="$WRITE_GATE_SCALES zz-scale"; WRITE_GATE_RIGORS="$WRITE_GATE_RIGORS zz-rigor"; shift; write_gate_say "$@"; printf "%s" "$WG_DETAIL"' _ "$WG" "$@"; }

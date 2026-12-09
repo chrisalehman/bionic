@@ -200,6 +200,11 @@ Fix: remove each part named; a version-15 run's state is read from its log, not 
 $1
 Path: $FILE_PATH
 Fix: write in each named Task cell a task id the table holds, several joined by commas, or 9 alone for the close." ;;
+    title)  # <each Tasks title over the cap>
+      WG_FACT="a Tasks title is over the cap"; WG_FIX="shorten each title named"
+      WG_DETAIL="canonical-sdlc plan '$BASENAME': a Tasks title is over the cap:
+$1
+Path: $FILE_PATH" ;;
     design)  # <scale> <what went wrong>
       # One row for four arms: each says no design is named; <what went wrong> says which route was tried.
       WG_FACT="this spec names no '## Design' anywhere"; WG_FIX="add a '## Design' section"
@@ -301,6 +306,7 @@ write_gate_in_seal_home() {
 }
 
 write_gate_refuse() {
-  write_gate_say "$@" || return 2
+  write_gate_say "$@" || { WG_FACT="this write breaks the rule ${1:-?}"; WG_FIX="repair each line named"
+    WG_DETAIL="canonical-sdlc '${2-}' breaks the rule '${1:-?}', which has no words of its own:"$'\n'"${*:4}"$'\n'"Path: ${3-}"; }
   refuse exit2 write "$WG_FACT" "$WG_FIX" "$WG_DETAIL"
 }

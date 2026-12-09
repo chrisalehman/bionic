@@ -115,8 +115,6 @@ $(ck_reads "$CK_C")"
 ck_case "CK-8g current 8 from 7, every fact the run owes holding at the head" 8 7 0 "$CK_GOOD"
 CK_8R_PROOFS="$CK_FAILREAD"
 ck_case "CK-8r current 8 from 7, both adversarial readings failing at the head" 8 7 1 "$CK_8R_PROOFS"
-expect_contains "CK-8r-c …the advance opened the waiver item the judge owes, in the store the check's tree row covers" \
-  "waive:adversarial" "$( ( cd "$RCK" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_lines' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" ) 2>/dev/null)"
 ck_case "CK-8r2 current 8 from 7, the floor one commit behind the head" 8 7 1 "$(ck_floor "$CK_B")
 $(ck_reads "$CK_C")"
 expect_contains "CK-8r2-b …refused by the judge, naming the commit no run proves (the floor owes no suite: unproved, never owed)" \
@@ -920,6 +918,8 @@ expect_eq "START-3b …the brief is rendered for the new name, and the kept tree
   "$(test -s "$SR_BRIEFS/T7-r2.md" && echo 1)|$(bash -c '. "$1/worktree.sh" >/dev/null 2>&1; worktree_marker "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$SR_TREE")"
 expect_eq "START-3c …and it owes no new entry: the one it has goes in progress" \
   "poker: start — owed: mark the task-list entry 4/T7: Start the row in progress." "$(printf '%s\n' "$OUT" | tail -1)"
+poke "$RSR" start T7-r4
+expect_contains "START-4 a name typed as the row is refused, naming the form that starts it" "start T7 T7-r4 starts row T7" "$OUT"
 POKE_BOUND="$SR_BOUND_WAS"
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"

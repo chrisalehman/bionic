@@ -314,6 +314,18 @@ fc_page --preview; FC_CV_NEW="$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/read
 expect_eq "COVERED-4 the reader's newest adversarial reading a flag, the card renders, says its result and draws no pass mark; evidence keeps ✅" \
   "0|result=flag|result flag|➖|✅" "$FC_RC|$(printf '%s' "$FC_CV_NEW" | /usr/bin/grep -o 'result=[a-z]*')|$(cv_adv | /usr/bin/grep -o 'result flag')|$(cv_mark adversarial)|$(cv_mark evidence)"
 rm -f "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-flag.md"
+# fails-when: a merge of release paths with a promoted design leaves a review question uncovered, or a path outside both lists rides it.
+cv_merge() {  # <path>... -> a merge past R whose side commit adds each <path>, a passing check at it, every question's state there
+  local p s; git -C "$RFC" checkout -q --detach "$FC_R"
+  for p in "$@"; do s="$(s57_commit "$RFC" "$p" "T3: $p")"; done
+  git -C "$RFC" checkout -q wave/01-fixture && git -C "$RFC" reset -q --hard "$FC_R" && git -C "$RFC" merge -q --no-ff -m 'the release merge' "$s" >/dev/null 2>&1
+  fc_plan "$FC_GOOD
+$(fc_line check "$(git -C "$RFC" rev-parse HEAD)" 2026-10-12T14:30:00Z record/wave-x/release-check.log)"
+  bash -c '. "$1/roots.sh"; . "$1/proof.sh"; facts_reviews "$2" "$3"' _ "$FC_LIB" "$PFC" "$(git -C "$RFC" rev-parse HEAD)" 2>/dev/null | cut -f3 | sort -u | paste -sd, -
+}
+expect_eq "COVERED-6 (cv5) every review question holds at the merge of plugin.json and a promoted design" "covered" "$(cv_merge payload/.claude-plugin/plugin.json docs/designs/x.md)"
+expect_eq "COVERED-6b (cv5b) …and a question reads uncovered when one path outside both lists rides the merge" "uncovered" "$(cv_merge payload/.claude-plugin/plugin.json docs/designs/x.md payload/scripts/lib/x.sh)"
+git -C "$RFC" reset -q --hard "$FC_R"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the card's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
@@ -398,10 +410,33 @@ $AG_A
 $(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" ag_t4
 expect_eq "AGREE-A4 a failing review beside a waived row: the same items; the advance refuses" \
   "waive:adversarial|waive:adversarial|1" "$AG"
+ra_adv() {  # [<poker>] -> RA: the ledger before|current 8's exit|the ledger after, over a run owing a row ruling and a failing review
+  fc_plan "$FC_GOOD
+$AG_A
+$(fc_line review "$FC_C" 2026-10-12T15:00:00Z record/wave-x/ag-fail.md adversarial w-read fail whole)" "" ag_t4
+  bash -c '. "$1/owed.sh"; OWED_ROOT="$2" OWED_SID="$3" owed_open approve:merge "approval: merge" planted' _ "$FC_LIB" "$RFC" "$SID" >/dev/null 2>&1
+  RA="$(fc_owed | sort | paste -sd' ' -)"; local p="$POKER"; POKER="${1:-$POKER}"; poke "$RFC" current 8; POKER="$p"
+  RA="$RA|$RC|$(fc_owed | sort | paste -sd' ' -)"
+}
+ra_adv
+expect_eq "st9 precondition: current 8 refuses on the failing review and on AC-1.1" "yes|yes" \
+  "$(fc_has "$OUT" "$(printf 'review\tadversarial\t')")|$(fc_has "$OUT" 'AC-1.1')"
+expect_eq "(st9) a refused advance leaves the ledger as it was" "approve:merge|1|approve:merge" "$RA"
+cp "$FC_LIB/proof.sh" "$IP_M/payload/scripts/lib/proof.sh"
+awk '/^cur8_owed_waivers\(\)/ { w = 1 } w && /^  \[ "\$#" -ge 2 \] \|\| return 0$/ { print; print "  for k in $2; do OWED_ROOT=\"$PV_REPO\" owed_open \"row:$k\" \"row: $k\" x >/dev/null 2>&1; done"; w = 0; n++; next }
+  { print } END { print n + 0 > "/dev/stderr" }' "$BIONIC_HOOKS_DIR/poker/judge.sh" > "$IP_M/hooks/poker/judge.sh" 2> "$TMPROOT/ra-mut.n"
+ra_adv "$IP_M/hooks/session-poker.sh"
+expect_eq "st9-mut the judge's copy opening each unruled row's ask adds one line and parses; its advance still refuses and opens row:AC-1.1, so st9 reads red" \
+  "1 0|approve:merge|1|approve:merge row:AC-1.1" "$(cat "$TMPROOT/ra-mut.n") $(bash -n "$IP_M/hooks/poker/judge.sh"; echo "$?")|$RA"
 FC_RIGOR=single; ag "$AG_A
 $(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read pass whole; done)" fc_task
 expect_eq "AGREE-A5 single rigor, a row awaiting its person: owed by both; the advance refuses" "row:AC-1.1|row:AC-1.1|1" "$AG"
-fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; AG_R="$RC"; rm -f "$FC_REC"/release-approval-*.md; ag_read
+ag_rounds() { bash -c '. "$1/owed.sh"; owed_rounds "row:AC-1\.1" "$2" "$3"' _ "$FC_LIB" "$PFC" "$RFC" 2>/dev/null | cut -f2,3 | paste -sd' ' -; }
+fc_page; AG_N="$(ag_rounds)"
+fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; AG_R="$RC"
+expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts, one round over two renders, and the reply closes it" \
+  "1	open|1	closed" "$AG_N|$(ag_rounds)"
+rm -f "$FC_REC"/release-approval-*.md; ag_read
 expect_eq "AGREE-A5b …confirmed by the reply (exit 0): nothing owed, the advance admitted" "0|||0" "$AG_R|$AG"
 fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md "$FC_REC"/ag-fail.md*
 
