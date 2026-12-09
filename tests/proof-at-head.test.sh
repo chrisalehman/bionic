@@ -283,6 +283,11 @@ PF_PAT='current: 8$'; expect_eq "FOLD-6 the bound line over a fold that fails sa
   "$(rm -f "$PK_S"/*.present; pfu 0 "$(PAH_IN=reader_facts bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")~$(pfu 0 "$(bash -c "$PF_B" _ "$PF_ST/payload/scripts/lib" "$PF_SS" "$PL_PLAN")" "$PF_PAT")"
 PG_U='. "$1/units.sh"; _units_readings_state "$p"'; expect_eq "FOLD-7 the tick's words for the reviews over a fold that fails say it did not fold, not rigor and scale" \
   "the run's facts could not be read: its facts did not fold; ask again~covered" "$(pg failing "$PG_U")~$(pg whole "$PG_U")"
+PF_W="$SANDBOX/stamps-world"; mkdir -p "$PF_W"; git -C "$PF_W" init -q .; printf '%s\n' "stamp/v1|head=$PL_H|dirty=0|rc=0|suites=x.test.sh|at=2026-10-04T14:00:00Z|cmd=x" > "$(git -C "$PF_W" rev-parse --absolute-git-dir)/bionic-stamps"
+printf 'run/v1|ev=x\n' > "$PF_W/there.log"
+PF_REC='. "$1/roots.sh" && . "$1/proof.sh" && _proof_fields && bionic_need present.sh present_read && present_log() { return 2; }; o="$(_proof_records "$2" "$3")"; printf "%s|%s" $? "$(printf "%s\n" "$o" | grep -c "^R.*stamp$")"'
+expect_eq "FOLD-8 stamps with a record that is there and cannot load give nothing and 2; with no record, or one that is absent, each stamp's line and 0" "2|0~0|1~0|1~0|1" \
+  "$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "$PF_W/there.log")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "$PF_W/absent.log")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W")"
 
 section "§HEAD: one answer proves a head: the last whole run, each landing since with its suites, then the state"
 # fails-when: the list stops after the first commit past the whole run, so one landing is printed; or the state is

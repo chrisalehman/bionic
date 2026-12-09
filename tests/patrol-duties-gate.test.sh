@@ -254,9 +254,11 @@ both_duties() {  # <dir> — the two standing duties, so §5 measures the THIRD 
 
 FILL_MARK="fill unanswered"
 
+# A made stop carries its time, after the fixture rows' launch: the slot owner reads a stop older than a launch as none.
+SD_STOP_TS="2026-09-05T01:00:00.000Z"
 a_taskstop() {  # <dir> <task-id> [tool_use id]; the id is the agent's name or its name@session-xxxxxxxx address
-  jq -nc --arg t "$2" --arg id "${3:-toolu_7}" \
-    '{type:"assistant",isSidechain:false,
+  jq -nc --arg t "$2" --arg id "${3:-toolu_7}" --arg ts "$SD_STOP_TS" \
+    '{type:"assistant",isSidechain:false,timestamp:$ts,
       message:{role:"assistant",content:[{type:"tool_use",id:$id,name:"TaskStop",
         input:{task_id:$t}}]}}' \
     >> "$1/transcript.jsonl"
@@ -338,7 +340,7 @@ fire "$d" Stop true
 expect_allow "56: stop_hook_active true passes the same unanswered stand-down"
 
 d=$(make_env); u_tick "$d"; both_duties "$d"; sd_stood "$d" W-ALPHA; u_tick_out "$d" "$(sd_line W-ALPHA)"
-jq -nc '{type:"assistant",isSidechain:true,
+jq -nc --arg ts "$SD_STOP_TS" '{type:"assistant",isSidechain:true,timestamp:$ts,
          message:{role:"assistant",content:[{type:"tool_use",id:"toolu_7",name:"TaskStop",
            input:{task_id:"W-ALPHA"}}]}}' >> "$d/transcript.jsonl"
 fire "$d"; expect_block "57: a sidechain TaskStop does not answer the orchestrator's stand-down" "W-ALPHA"
@@ -412,5 +414,102 @@ fire "$d"
 expect_block "TH1: the third agent's order is owed beside two held ones, and it alone is named" "W-THREE" "W-ONE"
 expect_block "TH1b: …and the other held agent is not named" "W-THREE" "W-TWO"
 expect_eq "TH2: the turn end says nothing on stderr from awk" "" "$(printf '%s\n' "$HOOK_ERR" | /usr/bin/grep '^awk:')"
+
+section "§ SD-OWNER — a made stop answers the stand-down"
+# The tick and the turn end pass the transcript's made stops (lib/agents.sh live_stops) to the slot owner, so a stopped
+# name is acked and owed nothing whatever the last ListAgents answer says, and its slot is free in the same tick. Driven
+# in a child bash over tests/session-poker.prelude.sh, whose make_repo and cleanup would shadow this suite's; it prints
+# `key=value` lines. The mutant is a copy of the payload whose tick reads the owner's states as empty, the panel alone.
+SDO_DIR="$(mktemp -d)"
+SDO_PAY="${PD_PLUG:-$BIONIC_SCRIPTS_DIR/payload}"
+SDO_MUT="$SDO_DIR/mutant"; mkdir -p "$SDO_MUT"; cp -RL "$SDO_PAY/." "$SDO_MUT/" 2>/dev/null
+sed -i.bak 's/^tick_holder_state() {$/tick_holder_state() { return 0/' "$SDO_MUT/hooks/poker/tick.sh"
+cat > "$SDO_DIR/sdo.sh" <<'SDO_EOF'
+set -uo pipefail
+T="$1"; HK="$2"; LIB="$3"; MUT="$4"
+for h in resolve-roots assert bound-marker roster-row swept-marker live-answer run-log; do . "$T/lib/$h.sh"; done
+POKER="$HK/session-poker.sh"; S46_LIB="$LIB/proof.sh"; S31_STOP_HOOK="$HK/stop.sh"
+. "$T/session-poker.prelude.sh"
+export BIONIC_PROBE_CORES=64
+tr="$SP_CONFIG_DIR/projects/-fixture-project/$SID.jsonl"
+now_ts() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
+sdo_world() {  # <label> <name> <met|unmet> -> the repo: one writer slot, T1 ready behind it, <name> launched ten minutes ago and running on a fresh panel
+  local r f; r="$(make_repo "$1")"; new_roster "$r"
+  f="$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${f%/*}"
+  printf -- '---\ncanonical_sdlc_version: 15\nscale: task\nparallel-budget: writers=1 suites=2 worktrees=8 test_jobs=8 source=user\n---\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | one | — | 10 | REQ-x | payload/f1.sh | — |\n' > "$f"
+  SDO_LOG="$(run_log "$f")"; mkdir -p "${SDO_LOG%/*}"
+  printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\nrun/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:02:00Z\n' > "$SDO_LOG"
+  if [ "$3" = met ]; then
+    echo done > "$r/$2.md"
+    add_row "$r" name="$2" agent_id="a-$2-666666" deliverable="$r/$2.md" duration="4 hours" launched_at="$(iso_ago 600)" "$(said "$r" "$2")"
+    bash -c '. "$1/roster.sh" && roster_mark_landed "$2" "$3" "$4" 2026-09-05T00:51:00Z' _ "$LIB" "$(roster_of "$r")" "$2" "$(printf 'a%.0s' $(seq 40))"
+  else
+    add_row "$r" name="$2" agent_id="a-$2-666666" deliverable="$r/never-$2.md" duration="4 hours" launched_at="$(iso_ago 600)"
+  fi
+  mkdir -p "${tr%/*}"; plant_answer "$tr" fresh "$2:running"
+  printf '%s' "$r"
+}
+sdo_stop() {  # <target> <ts> <plain|error> -> a main-thread TaskStop of <target> at <ts>, and its result
+  local id="toolu_sdo_$RANDOM" e=false
+  [ "$3" = error ] && e=true
+  jq -nc --arg t "$1" --arg ts "$2" --arg id "$id" \
+    '{type:"assistant",timestamp:$ts,message:{role:"assistant",content:[{type:"tool_use",id:$id,name:"TaskStop",input:{task_id:$t}}]}}' >> "$tr"
+  jq -nc --arg ts "$2" --arg id "$id" --argjson e "$e" \
+    '{type:"user",timestamp:$ts,message:{role:"user",content:[{type:"tool_result",tool_use_id:$id,is_error:$e,content:"stopped"}]}}' >> "$tr"
+}
+sdo_order() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash "$HK/stop-orders.sh" order "$2" --by patrol >/dev/null 2>&1 ); }
+sdo_tick() { forget_digest "$1"; poke "$1" tick; }
+sdo_say() {  # <key> <name> <repo> -> the tick's STANDDOWN lines for <name>, its patrol acks, its FILL, and the turn end's reason
+  printf '%s.sd=%s\n' "$1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: STANDDOWN $2 ")"
+  printf '%s.queued=%s\n' "$1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c "^poker: STANDDOWN $2 .*ready on the line")"
+  printf '%s.ack=%s\n' "$1" "$(/usr/bin/grep "|name=$2|by=patrol|" "$(ack_ledger_of "$3")" 2>/dev/null | sed -n 's/.*|reason=\([a-z-]*\).*/\1/p' | tr '\n' ' ')"
+  printf '%s.fill=%s\n' "$1" "$(printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T' | sed 's/^poker: FILL //')"
+  s31_stop "$3" "$tr"; printf '%s.turn=%s\n' "$1" "$(s31_reason | tr '\n' ' ')"
+}
+r="$(sdo_world sd1 W-1 met)"; sdo_tick "$r"; sdo_say sd1pre W-1 "$r"
+sdo_stop W-1 "$(now_ts)" plain
+P0="$POKER"; POKER="$MUT/hooks/session-poker.sh"; sdo_tick "$r"; POKER="$P0"; sdo_say sd1m W-1 "$r"
+sdo_tick "$r"; sdo_say sd1 W-1 "$r"
+r="$(sdo_world sd2 W-1 met)"; sdo_order "$r" W-1; sdo_stop W-1 "$(now_ts)" error; sdo_tick "$r"; sdo_say sd2 W-1 "$r"
+r="$(sdo_world sd3 W-1 met)"; sdo_order "$r" W-1; sdo_stop W-1 "$(iso_ago 1200 | sed 's/Z$/.000Z/')" plain
+sdo_tick "$r"; sdo_say sd3 W-1 "$r"
+r="$(sdo_world sd3r W-1-r2 met)"; sdo_order "$r" W-1-r2; sdo_stop W-1 "$(now_ts)" plain; sdo_tick "$r"; sdo_say sd3r W-1-r2 "$r"
+r="$(sdo_world sd4 W-2 unmet)"; sdo_tick "$r"; sdo_say sd4pre W-2 "$r"
+sdo_stop W-2 "$(now_ts)" plain; sdo_tick "$r"; sdo_say sd4 W-2 "$r"
+r="$(sdo_world sdq W-1 met)"
+bash -c '. "$1/line.sh" && line_event "$2" ready row=T9 name=W-1 "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T9 tree=/x/T9 suites=none debt=none "sid=$3"' \
+  _ "$LIB" "$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" "$SID"
+printf 'turn-end/v1|at=%s|session=%s|name=W-1|agent_id=a-W-1-666666|state=MET\n' "$(iso_ago 60)" "$SID" >> "$(roster_of "$r")"
+sdo_tick "$r"; sdo_say sdqpre W-1 "$r"
+sdo_stop W-1 "$(now_ts)" plain; sdo_tick "$r"; sdo_say sdq W-1 "$r"
+SDO_EOF
+( cd "$SDO_DIR" && env -u GIT_CEILING_DIRECTORIES bash sdo.sh "$BIONIC_SCRIPTS_DIR/tests" "$SDO_PAY/hooks" "$SDO_PAY/scripts/lib" "$SDO_MUT" \
+    > sdo.out 2> sdo.err ); SDO_RC=$?
+sdo() { sed -n "s/^$1=//p" "$SDO_DIR/sdo.out" | head -1; }
+expect_status "SDO0 the child ran to the end" 0 "$SDO_RC"
+expect_eq "SDO0b precondition: the mutant's tick reads no owner state" 1 "$(/usr/bin/grep -c '^tick_holder_state() { return 0' "$SDO_MUT/hooks/poker/tick.sh")"
+expect_eq "sd1 precondition: a MET writer on a fresh panel is stood down" 1 "$(sdo sd1pre.sd)"
+expect_eq "sd1 a TaskStop of it made after that panel answer: the tick prints no STANDDOWN for it" 0 "$(sdo sd1.sd)"
+expect_eq "sd1b …and acks it, landed, as a gone MET row is acked" "landed " "$(sdo sd1.ack)"
+expect_contains "sd1c the turn end after the stop owes the freed slot's fill…" "ready with room" "$(sdo sd1m.turn)"
+expect_absent "sd1d …and no stand-down" "stand-down" "$(sdo sd1m.turn)"
+expect_eq "sd1m the mutant tick that reads the panel alone stands the stopped writer down again" 1 "$(sdo sd1m.sd)"
+expect_eq "sd1m2 …and acks nothing" "" "$(sdo sd1m.ack)"
+expect_eq "sd2 a TaskStop the platform refused is no made stop: the tick still stands it down" 1 "$(sdo sd2.sd)"
+expect_contains "sd2b …and the turn end is refused naming it" "stand-down unanswered: the tick stood down W-1" "$(sdo sd2.turn)"
+expect_eq "sd3 a stop older than the writer's latest launch answers nothing: the tick stands it down" 1 "$(sdo sd3.sd)"
+expect_contains "sd3b …and the turn end is refused naming it" "stood down W-1 " "$(sdo sd3.turn)"
+expect_eq "sd3c a stop of a first name frees no writer dispatched again on its row under <name>-r2" 1 "$(sdo sd3r.sd)"
+expect_contains "sd3d …the turn end still names <name>-r2" "stood down W-1-r2 " "$(sdo sd3r.turn)"
+expect_eq "sd3e …and nothing is acked for it" "" "$(sdo sd3r.ack)"
+expect_eq "sd4 precondition: an unmet writer running holds the one slot, so the tick fills nothing" "" "$(sdo sd4pre.fill)"
+expect_absent "sd4b precondition: …nor does the turn end owe a fill" "ready with room" "$(sdo sd4pre.turn)"
+expect_eq "sd4c a raw TaskStop of it, no order and no ack: the tick's fill names the row behind it" "T1" "$(sdo sd4.fill)"
+expect_contains "sd4d …and the turn end owes that fill" "ready with room" "$(sdo sd4.turn)"
+expect_eq "sdq precondition: a MET writer queued on the line, its turn ended, is stood down as queued" 1 "$(sdo sdqpre.queued)"
+expect_eq "sdq2 stopped while its landing runs: the tick prints no STANDDOWN for it" 0 "$(sdo sdq.sd)"
+expect_eq "sdq3 …and acks it" "landed " "$(sdo sdq.ack)"
+[ "${SDO_RC:-1}" -eq 0 ] || printf 'sdo.err:\n%s\n' "$(tail -20 "$SDO_DIR/sdo.err")"
+rm -rf "$SDO_DIR"
 
 finish
