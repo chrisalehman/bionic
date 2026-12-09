@@ -1096,8 +1096,8 @@ prd_born() { { /usr/bin/grep -F "|ev=born|row=$1|" "$(db_log "$PRD_R")" || :; } 
 prd_poke T6 b.test.sh
 expect_eq "PRD-1 task-add born of b.test.sh, which the point's proof owes, exits 0" "0" "$DB_RC"
 [ "$DB_RC" = 0 ] || printf '      the verb said: %s\n' "$DB_OUT"
-expect_eq "PRD-2 …and its birth names the point's red, the point and the rows it follows" \
-  "|ev=born|row=T6|reason=regression b.test.sh|finding=point@${PRD_H:0:12}|point=T3|rows=T1,T2" "$(prd_born T6)"
+expect_eq "PRD-2 …and its birth names the point's red, the point, the rows it follows and its section's sum (none: the empty text's)" \
+  "|ev=born|row=T6|reason=regression b.test.sh|finding=point@${PRD_H:0:12}|point=T3|rows=T1,T2|sum=$(printf '' | cksum | awk '{ print $1 }')" "$(prd_born T6)"
 expect_contains "PRD-3 …and the verb says which point's run it fixes" "a red of the run of point T3, after T1, T2" "$DB_OUT"
 prd_poke T7 a.test.sh
 expect_eq "PRD-4 a suite the point's proof does not owe backs no birth: refused (exit 1), and no born event for T7 (PRD-2 read it for T6)" \

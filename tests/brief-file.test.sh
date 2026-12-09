@@ -20,8 +20,8 @@
 #   §LIFT    the library carries one reader and no lift; a row dispatch's roster contract is its brief file's
 #            as that reader reads it, and a label typed only in the prompt's prose changes nothing; amend,
 #            hold and extend keep the row's brief path and sum.
-#   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either is
-#            refused, naming rule; amend, hold and task-add leave the plan's bytes as they were.
+#   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either, a
+#            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -376,6 +376,9 @@ expect_eq "KS-1 a row whose section is as approved renders (exit 0), its words t
   "$RC|$(awk '/^## Judgment/ { f = 1; next } f && NF' "$KSBD/ks-T1.md")"
 poke "$KS" brief T3 ks-T3
 expect_eq "KS-1b a row the approved text holds with no section, and none now, renders (exit 0)" "0" "$RC"
+expect_contains "KS-1c …its judgment names rule, not a section to write, as the way its words reach the writer" \
+  "a section written now is refused. Give them to its writer as a ruling once it runs: bash" "$(cat "$KSBD/ks-T3.md")"
+expect_contains "KS-1d …with the row (beside KS-1c, the same file)" "session-poker.sh rule ks-T3 '<the change>' --cause '<why>' --belongs 'T3'" "$(cat "$KSBD/ks-T3.md")"
 awk '{ print } /^Rulings: the approved design\.$/ { print "Rulings: a design answer typed in after approval." }' "$KSP" > "$KSP.n" && mv "$KSP.n" "$KSP"
 poke "$KS" brief T2 ks-T2
 expect_eq "KS-2 a row whose section was edited after approval is refused (exit 1)" "1" "$RC"
@@ -422,5 +425,18 @@ expect_eq "KS-6 setup: amend, hold and a second task-add each exit 0" "0|0|0" "$
 expect_eq "KS-6b …and the plan's bytes are as they were" "$KS_SUM" "$(cksum < "$KSP")"
 poke "$KS" brief T2 ks-T2; KS_V="$RC"; poke "$KS" brief T5 ks-T5
 expect_eq "KS-6c …after which the approved row and the born row each render (exit 0)" "0|0" "$KS_V|$RC"
+
+# A row born with no section carries the empty text's sum, as task-add writes it for a regression-born row; a section
+# written after that birth is a change nobody recorded.
+ta_put "$KSP" '| T7 | 4 | build | A row born bare. It has no section. | — | 30 | REQ-1 | lib/g.sh, tests/g.test.sh | — |'
+printf 'run/v1|ev=born|row=T7|reason=regression g.test.sh|sum=%s|at=2026-10-04T00:09:00Z\n' "$(printf '' | cksum | awk '{ print $1 }')" >> "$KSL"
+seal_fixture "$KSP" "$KSL"
+poke "$KS" brief T7 ks-T7
+expect_eq "KS-7 a row born with no section, none now, renders (exit 0), naming rule as the way" "0|1" \
+  "$RC|$(grep -c "had no words when born at task-add\|as when born at task-add, so this brief carries no research" "$KSBD/ks-T7.md")"
+printf '\n## T7 — A row born bare\n\nRulings: a design answer written after birth.\n' >> "$KSP"
+poke "$KS" brief T7 ks-T7
+expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as differing from that birth" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | grep -c "T7's section differs from the one born at task-add")"
 
 finish
