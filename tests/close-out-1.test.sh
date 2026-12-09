@@ -101,11 +101,14 @@ section "1 — AC-4.1: run performs the tail and the gate allows the commit"
 P1="$(co_fixture p1)"; advance_to "$P1" 8
 expect_eq "1.0: the fixture starts with three entries under .bionic/tmp/" "3" "$(tmp_entries "$P1")"
 P1_SUM0="$(sha_of "$P1/$PLAN_REL")"
-run_close "$P1" run
+P1_H="$SANDBOX/p1-tmp/bionic-scratch-$UID"; mkdir -p "$P1_H/fixture/gone" "$P1_H/fixture/open" "$P1_H/ses-2/x"
+roster_row_fixture session=fixture name=open agent_id=a1 >> "$P1/.bionic/tmp/roster-fixture.state"
+TMPDIR="$SANDBOX/p1-tmp" run_close_as fixture "$P1" run
 
 expect_eq "1a: run exits 0" "0" "$CO_RC"
 expect_eq "1e: …and wt/01-x is actually gone" "no" "$(branch_exists "$P1" "wt/01-x")"
 expect_eq "1g: …and .bionic/tmp/ is empty afterwards (REQ-1: this fixture's ids read as dead, so nothing is spared — §tmp-spares below covers a live one)" "0" "$(tmp_entries "$P1")"
+expect_eq "1h: …and the closing session's closed agent's scratch folder is gone, its open agent's stays, and another session's is untouched" "no|yes|yes" "$([ -e "$P1_H/fixture/gone" ] && echo yes || echo no)|$([ -d "$P1_H/fixture/open" ] && echo yes || echo no)|$([ -d "$P1_H/ses-2/x" ] && echo yes || echo no)"
 expect_eq "1j: …and the file is there, non-empty" "yes" \
   "$([ -s "$P1/$CONT_REL" ] && echo yes || echo no)"
 expect_eq "1l: …and it leaves the orchestrator's unknowns marked" "yes" \

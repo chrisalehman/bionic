@@ -568,20 +568,22 @@ if [ -n "$IS_START" ]; then
   # found, and the EXIT trap delivers them to a start that leaves before any is.
   TERMS_DELIVERED=""
   TERMS_OWED=""
-  # The terms close with one line naming the agent's own scratch directory, made here: `<root>/.bionic/tmp/scratch/
-  # <session>/<roster name>/`, or the agent id with no row. It counts toward the cap. A name that is not one path segment,
-  # a symlink, or a directory that cannot be made is logged and the line left out.
+  # The terms close with one line naming the agent's scratch directory, made here: `<scratch home>/<session>/<roster
+  # name>/` (the agent id with no row). A name that is no path segment, a symlink, a home another user owns, or a
+  # directory that cannot be made is logged and the line left out.
   TERMS_NAME=""
   scratch_line() {  # -> the scratch line, its directory made; nothing when it cannot be
     local _sl_leaf="${TERMS_NAME:-$(line_field_clean "$START_ID" 200)}" _sl_dir
-    _sl_dir="$STATE_DIR/scratch/$BIONIC_SID/$_sl_leaf"
+    bionic_need roots.sh scratch_home
+    scratch_home "$BIONIC_SID"
+    _sl_dir="$SCRATCH_SESSION/$_sl_leaf"
     case "$_sl_leaf" in
       ''|.|..|*/*)
         echo "execution-recorder: [$_sl_leaf] is not one directory name — no scratch directory pushed to agent $START_ID" >&2
         return 0 ;;
     esac
-    if [ -L "$STATE_DIR/scratch" ] || [ -L "$STATE_DIR/scratch/$BIONIC_SID" ] || [ -L "$_sl_dir" ] \
-       || ! mkdir -p "$_sl_dir" 2>/dev/null || [ ! -d "$_sl_dir" ]; then
+    if [ -L "$SCRATCH_HOME" ] || [ -L "$SCRATCH_SESSION" ] || [ -L "$_sl_dir" ] \
+       || ! mkdir -p "$_sl_dir" 2>/dev/null || [ ! -d "$_sl_dir" ] || [ ! -O "$SCRATCH_HOME" ]; then
       echo "execution-recorder: scratch directory $_sl_dir could not be made — the scratch line is left out" >&2
       return 0
     fi

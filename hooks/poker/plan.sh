@@ -2120,9 +2120,6 @@ RR_AGAINST_EOF
     # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     RR_REVIEWS=""
-    RR_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
-    poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
-    RR_CALLP="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == "structure" { c = line_kv("calls") } END { print c }')"
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" --landings 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
     for q in evidence adversarial structure; do
@@ -2160,8 +2157,15 @@ RR_AGAINST_EOF
     RR_ANS="$(hand_holds_window "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
     IFS=$'\t' read -r RR_HHS _ _ <<< "$RR_ANS"
     [ "${RR_HHS:--}" != - ] || RR_HHS=""
-    RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT")" \
+    # The calls ride this read; only a call to list reads the review fold.
+    RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT" --calls)" \
       || poker_fold_unread "$RR_AGAIN"
+    RR_CALLS=""; RR_CALLP=""
+    case "$RR_HH" in *$'\n'*) RR_CALLS="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
+    if [ -n "$RR_CALLS" ]; then
+      poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
+      RR_CALLP="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == "structure" { c = line_kv("calls") } END { print c }')"
+    fi
     # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"

@@ -380,11 +380,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 }
 
 # landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine,
-# each kind counted from the one line its verb wrote:
-#
-#   hand-holds: total=<n> · acts=<n> · by-hand=<n> · stop-runs=<n> · declines=<n> · lifts=<n> · amends=<n> · holds=<n> · extensions=<n> · waivers=<n> · second-regressions=<n> · adoptions=<n> · fixed=<n> · needs-you=<n>
-#
-# Prose is never read: anything no verb recorded counts nothing.
+# each kind counted from the one line its verb wrote, in hand_holds_report's one line. Prose is never read: anything no verb recorded counts nothing.
 #
 #   acts           every hand act, late turn ends aside; not in total=.
 #   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing; `what=bypass`.
@@ -434,18 +430,22 @@ _HH_PLACE_AWK='
   function hh_take_after(t, l,   p) { p = hh_after(t, l); if (p < 0) HH_UNPLACED++; return p > 0 }
   BEGIN { HH_S = hh_norm(HH_S); HH_U = (hh_iso(HH_U) && length(HH_U) == 17) ? substr(HH_U, 1, 16) ":59Z" : hh_norm(HH_U) }
 '
-hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] -> the one hand-holds line; rc 0, 2 unread
+hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
   local plan="$3" hands="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0 acts=0
-  local ney=0 since="" until="" u1=0
+  local ney=0 since="" until="" u1=0 want="" cp="" cl=""
   shift 3
-  while [ $# -ge 2 ]; do
-    case "$1" in --since) since="$2" ;; --until) until="$2" ;; esac
-    shift 2
+  while [ $# -ge 1 ]; do
+    case "$1" in --since) since="${2:-}"; shift ;; --until) until="${2:-}"; shift ;; --calls) want=1 ;; esac
+    shift
   done
   if [ -f "$plan" ] && [ ! -L "$plan" ] && _lr_reader; then
     hands="$(reader_log "$plan" 2>/dev/null)" || return 2
+    if [ -n "$want" ] && [ -n "$since" ]; then
+      bionic_need roster.sh calls_since && bionic_need time.sh epoch_iso || return 2
+      cp="$_TIME_ISO_AWK$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { HH_CL = HH_CL c "\n" }'
+    fi
     # The kept answers, each placed by its own `at`: the hand acts and landings, the regression runs and proofs.
-    hands="$(_proof_read_v3 "$hands" -v HH_S="$since" -v HH_U="$until" "$_HH_PLACE_AWK"'
+    hands="$(_proof_read_v3 "$hands" -v HH_S="$since" -v HH_U="$until" -v HH_C="$since" "$_HH_PLACE_AWK$cp"'
       { e = line_kv("ev"); w = line_kv("what"); t = line_kv("at") }
       $1 == "landed" && line_kv("kind") == "hand" { if (hh_place(t) > 0) ac++; if (hh_take(t)) n++ }
       $1 == "act" && e == "hand" { if (hh_place(t) > 0) ac++
@@ -476,13 +476,15 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
         # the first regression proof is the floor itself; each one past it whose run names no starter is a hand-hold
         for (i = 2; i <= np; i++) { m = split(pr[i], ee, ","); st = 0; for (j = 1; j <= m; j++) if (ee[j] in started) st = 1; if (!st && hh_take(pa[i])) f++ }
         for (i = 1; i <= nf; i++) if (hh_take_after(fa[i], LAND[fr[i]])) x++
-        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0, ac + 0 }')" || return 2
+        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0, ac + 0; printf "%s", HH_CL }')" || return 2
     read -r hand stp ney fl wv fix dec lif amd hld ext ado u1 acts <<< "$hands"
+    case "$hands" in *$'\n'*) cl="${hands#*$'\n'}" ;; esac
   fi
   printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=%d · lifts=%d · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
     $(( hand + stp + dec + lif + amd + hld + ext + wv + fl + ado + fix + ney )) "$acts" "$hand" "$stp" "$dec" "$lif" "$amd" "$hld" "$ext" "$wv" "$fl" "$ado" "$fix" "$ney"
   if [ -n "$since" ] || [ -n "$until" ]; then printf ' · unplaced=%d' "${u1:-0}"; fi
   printf '\n'
+  [ -z "$cl" ] || printf '%s\n' "$cl"
   return 0
 }
 
