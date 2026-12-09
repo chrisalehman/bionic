@@ -662,7 +662,7 @@ expect_eq "(ov2) re-landed green it publishes with exactly one overrun line, its
 
 section "§LOG:ready writes its acts to the run's log, and no landing record; a part is no landing"
 # fails-when: §READY leaves no ready of T1 in the run's log or a second file of events beside it; a row-less part reads as a landing.
-expect_eq "(lg1) the run's log holds T1's ready event, and of the record's files run.log alone holds event lines" "T1|run.log" \
+expect_eq "(lg1) the run's log holds T1's ready event, and no file of the record holds event lines: the log is in the home" "T1|" \
   "$(awk -F'|' '$1 == "run/v1" && $2 == "ev=ready" { print substr($3, 5); exit }' "$(ll_log "$RR")" 2>/dev/null)|$(cd "$RR/.bionic/docs/record/wave-x" 2>/dev/null && /usr/bin/grep -lE '^(line|owed|run)/v1[|]' -- * 2>/dev/null | paste -sd' ' -)"
 TW="$(ll_world)"; TWP="$(ll_plan "$TW")"; TWL="$(ll_log "$TW")"; TWC=0123456789abcdef0123456789abcdef01234567
 tw_lib() { ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/payload/scripts/lib/proof.sh" >/dev/null 2>&1 \
