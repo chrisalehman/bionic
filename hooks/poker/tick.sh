@@ -528,8 +528,7 @@ tick_untold() {
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
     END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
 }
-# tick_landed <row> <words> -> `LANDED <row> <commit>` said and owed, as a writer may be sent it, the words on a line of
-# their own; its event told by the session's own tick
+# tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
   local ev="" c
   declare -F line_answers >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
