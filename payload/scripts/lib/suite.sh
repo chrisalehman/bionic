@@ -1,7 +1,7 @@
 #!/bin/bash
-# payload/scripts/lib/suite.sh — how a suite runs: one primitive, so a suite proved at a landing starts as the whole run
-# starts it: `bash <suite> [args...]` in <tree>, BIONIC_SUITE_SCRUB names unset, stdin /dev/null, and `--admit <id>`
-# setting BIONIC_GATE_ADMIT so a nested ask is placed under the caller's admission (an empty <id> exits 2).
+# payload/scripts/lib/suite.sh — how a suite runs, one primitive for a landing's proof and the whole run: `bash <suite>
+# [args...]` in <tree>, BIONIC_SUITE_SCRUB names unset, stdin /dev/null, `--admit <id>` setting BIONIC_GATE_ADMIT so a
+# nested ask is placed under the caller's admission (an empty <id> exits 2).
 #
 # A job runs under `set -m` around its one spawn, else bash starts it with SIGINT and SIGQUIT ignored, which a suite
 # that traps them cannot reset; it leads its own process group. bash 3.2.

@@ -5,8 +5,8 @@
 #                                 no inherited descriptor (a held one keeps a harness waiting); DETACH_PID from
 #                                 <log>.pid; rc 1 when none came within ten seconds
 
-# Not inherited: the hook's roots (they mislead a project's commands), the starter's held reads, the watcher's
-# files (a tick answers them), a counter's environment (its trace would fill the child's log).
+# Not inherited: the hook's roots (they mislead a project's commands), the starter's held reads, the watcher's files
+# and a counter's environment.
 DETACH_SCRUB="CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT BIONIC_HELD BIONIC_WATCH_FACTS BIONIC_WATCH_PR BIONIC_WATCH_TOLD BIONIC_WATCH_LOOK BIONIC_COUNT BASH_XTRACEFD SHELLOPTS BASH_ENV"
 DETACH_PID=""
 
