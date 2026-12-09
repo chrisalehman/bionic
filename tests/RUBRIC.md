@@ -319,7 +319,7 @@ when the fact sheet replaced it; the rule stands.
 ### The defect must be code that is there
 
 ```
-landing-line-1.test.sh | §RELEASE-ROW | duplicate | payload/scripts/lib/line.sh line_ready: every tests/*.test.sh run instead of the Lands-on suites, so other.test.sh gets a verdict beside the release check (rr1) | landing-line-1.test.sh §GATE
+landing-line-1.test.sh | §RELEASE-ROW | duplicate | payload/scripts/lib/line.sh line_ready: every tests/*.test.sh run instead of the suites the change adds or changes, so other.test.sh gets a verdict beside the release check (rr1) | landing-line-1.test.sh §GATE
 ```
 
 Split three duplicate, one keep. The keep planted a special case that widens a release row alone.

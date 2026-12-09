@@ -26,6 +26,8 @@ created: 2026-11-27
 
 **Proposed** (Step 7, 2026-11-29). Drafted with the spec of wave 54 on 2026-11-27, from its decisions D2, D3, D30, D31, D32 and D35, before the build. Checked here against the settled head of the run, `78afdb44a0fe`, and its reviews.
 
+**Amended by** ADR-096 (Proposed 2026-12-01), which amends ADR-092, "Two sizes and no copies", and turns ADR-068, "A test earns its place", into a ceiling.
+
 ## Context
 
 2.3.0 set out to make the code smaller and shipped it 39,529 characters larger. Its criterion summed only the rows that removed copies. The size research found that 35,108 of those characters were comment lines and that comments were more than half of what the count calls code, so a target on the one number can be met by cutting comments while the code grows. The person ruled for two numbers, each held at 2.3.0's level ("D2: 2"), spent as room at each landing ("D3: 3"), and added that no code may be duplicated in the wave without their approval.
