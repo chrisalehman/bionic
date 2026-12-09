@@ -44,6 +44,8 @@ section "§CONSENT: publish checks the release approval at the working head befo
 # fails-when: publish pushes or calls the host with no release approval, or with one at a head the working head moved
 # past with code; or it holds a run changed by hand.
 prr_case consent-none
+# fails-when: a relocation's rekey writes the log onto its own name and then removes it, so the world's run is empty.
+expect_eq "RK-1 a relocated world holds its run's log, line for line" "$(wc -l < "$(run_log "$PRR_SET/project/$DOOR_PLAN_REL")")" "$(wc -l < "$L")"
 expect_eq "CN-0 precondition: the bare remote holds main alone, the plan names the integration branch, no approval stands" \
   "main|main|1" "$(prr_remote_heads)|$(bash "$PRR_READER" "$P" header integration-branch | sed 's/^integration-branch=//')|$(bash "$PRR_READER" "$P" approved release; echo $?)"
 prr_publish
@@ -66,9 +68,9 @@ expect_eq "CN-5 …the bare remote holds main and no working branch, the stand-i
 prr_case consent-changed
 CN_H="$(prr_head)"; prr_approve "$CN_H"; seal_fixture "$P" "$L"
 printf 'run/v1|ev=hand|what=note|why=by hand|at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$L"
-expect_eq "CN-6 precondition: the log is not the tool's copy, and the person approved the working head" \
-  "differs|$CN_H" \
-  "$(prr_copy)|$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")"
+expect_eq "CN-6 precondition: the log holds the hand line, and the person approved the working head" \
+  "1|$CN_H" \
+  "$(/usr/bin/grep -c 'why=by hand|' "$L")|$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")"
 prr_publish
 expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote holding the working head" "0|$CN_H" \
   "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
@@ -82,7 +84,7 @@ section "§OPEN: with the approval at the head, publish pushes, opens one reques
 # a second publish at one head pushes or opens anything, or a new approved head opens a second request.
 prr_case open
 OP_H="$(prr_head)"; OP_MAIN="$(git -C "$R" rev-parse --verify -q refs/heads/main)"; prr_approve "$OP_H"
-expect_eq "OP-0 precondition: the log of the run publish is asked of is the tool's copy" same "$(prr_copy)"
+expect_eq "OP-0 precondition: the log of the run publish is asked of is one file in the home" one "$(prr_copy)"
 prr_publish
 expect_eq "OP-1 publish exits 0 and names the request's address" "0|yes" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$PRR_URL1" && echo yes)"

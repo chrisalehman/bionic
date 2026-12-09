@@ -351,7 +351,7 @@ expect_eq "AW-3 the waive verb records the user's reply (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversarial|state=closed|by=waive|" "$(sev_store)"
 # The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
-AW_LOG="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${SEV_LIB%/*}" "$PSEV")"
+AW_LOG="$(run_log "$PSEV")"
 /usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"; seal_fixture "$PSEV" "$AW_LOG"
 poke "$RSEV" current 8
 expect_eq "AW-4 the waiver taken back out of the run's log, the refused advance opens no item (AW-1's reader)" "1|" \
@@ -662,7 +662,7 @@ poke "$RVG" proof-add regression record/wave-01-fixture/whole-copy.log
 expect_eq "VG-3c AC-20.3 a byte copy of the recorded run's log registers (exit 0), naming the run it is" "0|1" \
   "$RC|$(s46_proved "$PVG" | /usr/bin/grep -c "^proved: kind=regression head=$VG_A .* evidence=record/wave-01-fixture/whole-copy.log run=[^ ]* head=$VG_A rc=0$")"
 
-vg_waivers() { /usr/bin/grep -c "^run/v1|ev=waiver|question=[a-z]*|head=$1|" "$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${S46_LIB%/*}" "$PVG")"; }
+vg_waivers() { /usr/bin/grep -c "^run/v1|ev=waiver|question=[a-z]*|head=$1|" "$(run_log "$PVG")"; }
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" waive all 'I waive the readings at A'
 expect_eq "VG-2a a question's waiver on words no prompt the person typed holds: refused (exit 1), no waiver written" "1|0" "$RC|$(vg_waivers "$VG_A")"
 said_as typed "$RVG" 'I waive the readings at A' 'I waive the readings at C2' 'ship C2' 'ship C3'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" waive all 'I waive the readings at A'

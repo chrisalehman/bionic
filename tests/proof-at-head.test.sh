@@ -113,7 +113,7 @@ expect_eq "ONE-13 (AC-1.1) two docs-only commits past a green whole run: the run
 pah_poke "$P3" pah-past-card release-approval --preview "$P3_PLAN"; P3_CARD="$PAH_OUT"
 pah_poke "$P3" pah-past-card landing-report --scorecard "$P3_PLAN"; P3_SCORE="$PAH_OUT"
 run_close_as pah-past-close "$P3" run
-expect_eq "ONE-14 …close-out delivers at that head with no word from the person (exit 0, no settlement)" "0|0" "$CO_RC|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$P3/$LOG_REL")"
+expect_eq "ONE-14 …close-out delivers at that head with no word from the person (exit 0, no settlement)" "0|0" "$CO_RC|$(/usr/bin/grep -c '|ev=approval|key=settlement|' "$(co_log "$P3")")"
 [ "$CO_RC" = 0 ] || printf '      close-out said: %s\n' "$(printf '%s\n' "$CO_OUT" | tail -3)"
 expect_eq "ONE-15 …and the card, the scorecard and the continuation print that one state" "one: $P3_WANT" \
   "$(pah_one "$(pah_card_state "$P3_CARD")" "$(pah_score_state "$P3_SCORE")" "$(pah_cont_state "$P3/$CONT_REL")")"
@@ -156,7 +156,7 @@ section "§GREEN-AT: a whole run that passed is never drawn red: past it, green 
 # suite, prints red; or the rule takes the newest proof rather than the newest in the head's first-parent history.
 ga_stands() { bash -c '. "$1/roots.sh" && . "$1/proof.sh" && proof_stands "$2" "$3"' _ "$PAH_LIB" "$PAH_PLAN" "$PAH_P" 2>/dev/null; }
 pah_world green-at "" 1
-printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=green|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=green|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$(co_log "$PAH_P")"
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 GA_P="$PAH_P"; GA_PLAN="$PAH_PLAN"; GA_F="$PAH_F"; GA_H="$PAH_H"
 expect_eq "GA-0 precondition: one first-parent landing past the green whole run, its own suite green at it, and the reader reads the head proved" \
@@ -302,7 +302,7 @@ expect_eq "HEAD-1 the reader prints the whole run, each landing with its row, su
 landing $(printf '%s\n' "$PH_L" | head -1) row=T3 suites=a.test.sh,c.test.sh green
 landing $PAH_H row=T4 suites=b.test.sh green
 state proved|rc=0" "$(ph_read)"
-printf 'run/v1|ev=verdict|row=T4|commit=%s|suite=b.test.sh|result=red|log=/rec/T4-b.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+printf 'run/v1|ev=verdict|row=T4|commit=%s|suite=b.test.sh|result=red|log=/rec/T4-b.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$(co_log "$PAH_P")"
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 expect_eq "HEAD-2 a newer red of the second landing's suite: that landing reads red and the head owed that suite (exit 1)" \
   "landing $PAH_H row=T4 suites=b.test.sh red
@@ -313,7 +313,7 @@ pah_world head-own "" 1
 expect_eq "HEAD-3 a landing whose own suite has no run recorded: none, and the head unproved naming it (exit 1)" \
   "landing $PAH_H row=T3 suites=a.test.sh none
 state unproved commit ${PAH_H:0:12} (row T3) is not proved: a.test.sh has no run recorded at it|rc=1" "$(ph_read | tail -2)"
-printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=red|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$PAH_P/$LOG_REL"
+printf 'run/v1|ev=verdict|row=T3|commit=%s|suite=a.test.sh|result=red|log=/rec/T3-a.log|at=2026-10-04T15:00:00Z\n' "$PAH_H" >> "$(co_log "$PAH_P")"
 seal_fixture "$PAH_PLAN" "$PAH_P/$LOG_REL"
 expect_eq "HEAD-3b …and red on it: red, and the head unproved naming the red (exit 1)" \
   "landing $PAH_H row=T3 suites=a.test.sh red

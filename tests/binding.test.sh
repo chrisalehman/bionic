@@ -351,10 +351,10 @@ expect_true "10g the worktree is a linked tree of the repository (non-vacuity)" 
 expect_eq "…and from it the session reads the record the main checkout's binding wrote" "0|$Q10" "$(plan_read "$W10" "$SID")"
 
 R10F="$(make_repo r10f)"; P10F="$R10F/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
-: > "$R10F/.git/bionic-seal"
+bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$P10F" step >/dev/null; chmod a-w "$R10F/.git/bionic-seal"
 call_bind "$R10F" "$SID" "$P10F"
 expect_eq "10h a seal home that cannot hold the record: exit 2, record-failed" "2|record-failed" "$BIND_ST|$BIND_WHY"
-rm -f "$R10F/.git/bionic-seal"
+chmod u+w "$R10F/.git/bionic-seal"
 call_bind "$R10F" "$SID" "$P10F"
 expect_eq "…paired: with the obstruction gone the same call writes the record (exit 0)" "0|plan=$P10F" "$BIND_ST|$(sed -n 4p "$(rec_of "$R10F")" 2>/dev/null)"
 

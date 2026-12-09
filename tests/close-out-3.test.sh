@@ -99,10 +99,10 @@ PHS="$(co_fixture handholds-stoprun)"; advance_to "$PHS" 8
   printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s/.worktrees/01-T1|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-06T10:00:00Z\n' "$HH_C" "$PHS"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T10:30:00Z\n' "$HH_C"
   printf 'run/v1|ev=hand|what=stop-run|request=2156|who=fixture:w-T1|kind=whole|key=tests/run.sh|by=fixture|why=parked behind a dead holder|at=2026-10-06T10:50:00Z\n'
-} >> "$PHS/$LOG_REL"
+} >> "$(co_log "$PHS")"
 seal_fixture "$PHS/$PLAN_REL" "$PHS/$LOG_REL"
 expect_eq "HH-13a precondition: the run's log holds one stop-run and one published line of kind queue" "1/1" \
-  "$(/usr/bin/grep -c '^run/v1|ev=hand|what=stop-run|' "$PHS/$LOG_REL" | tr -d ' ')/$(/usr/bin/grep -c '^run/v1|ev=published|.*|kind=queue|' "$PHS/$LOG_REL" | tr -d ' ')"
+  "$(/usr/bin/grep -c '^run/v1|ev=hand|what=stop-run|' "$(co_log "$PHS")" | tr -d ' ')/$(/usr/bin/grep -c '^run/v1|ev=published|.*|kind=queue|' "$(co_log "$PHS")" | tr -d ' ')"
 run_close "$PHS" check
 expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
   "hand-holds: total=1 · acts=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
@@ -169,10 +169,10 @@ section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds
 # The fixture's working head holds no tests/ directory, so only the declared floor can pass.
 PFL="$(co_fixture floor-declared)"
 FL_SID="closeout-floor-1"
-sed '/|ev=proof|kind=regression|/d' "$PFL/$LOG_REL" > "$PFL/$LOG_REL.n" && mv "$PFL/$LOG_REL.n" "$PFL/$LOG_REL"
+sed '/|ev=proof|kind=regression|/d' "$(co_log "$PFL")" > "$(co_log "$PFL").n" && mv "$(co_log "$PFL").n" "$(co_log "$PFL")"
 # The plan names its whole run, T3, which regression-run --for answers; the run's log lands it.
 awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | — | 10 | AC-1 | — | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
-printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$PFL/$LOG_REL"
+printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$(co_log "$PFL")"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
 printf 'regression-command: true\n' >> "$PFL/.bionic/config.yaml"
 ( in_fixture "$PFL" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFL" "$FL_SID" "$PFL/$PLAN_REL" )
@@ -201,7 +201,7 @@ expect_eq "FL4 AC-17.1 close-out.sh run delivers on a declared floor's proof (rc
 
 PFN="$(co_fixture floor-any)"
 FN_SID="closeout-floor-2"
-sed '/|ev=proof|kind=regression|/d' "$PFN/$LOG_REL" > "$PFN/$LOG_REL.n" && mv "$PFN/$LOG_REL.n" "$PFN/$LOG_REL"
+sed '/|ev=proof|kind=regression|/d' "$(co_log "$PFN")" > "$(co_log "$PFN").n" && mv "$(co_log "$PFN").n" "$(co_log "$PFN")"
 seal_fixture "$PFN/$PLAN_REL" "$PFN/$LOG_REL"
 ( in_fixture "$PFN" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFN" "$FN_SID" "$PFN/$PLAN_REL" )
 FN_H="$(fixture_git "$PFN" rev-parse wave/01-fixture)"

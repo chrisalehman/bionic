@@ -913,11 +913,11 @@ ONE_W="$(wait15 "" "$WT_D3")"
 one_stop "$ONE_W" u-one-w
 expect_eq "ONE6 the control: a writable log, exit 0 and silent" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 expect_contains "ONE6b …and the turn's end is recorded" "|turn=u-one-w|" "$(one_ev "$ONE_W")"
-ONE_R="$(wait15 "" "$WT_D3")"; ONE_RL="$(run_log "$ONE_R/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md")"; chmod a-w "$ONE_RL" "${ONE_RL%/*}"
+ONE_R="$(wait15 "" "$WT_D3")"; ONE_RL="$(run_log "$ONE_R/.bionic/docs/plans/epic-99-fixture/wave-09-wait.plan.md")"; chmod a-w "$ONE_RL"
 one_stop "$ONE_R" u-one-r
 expect_eq "ONE7 a log that cannot be written: the same exit 0 and silence" "0||" "$STOP_RC|$STOP_OUT|$STOP_ERR"
 expect_eq "ONE7b …and nothing is recorded (ONE6b reads the same line)" "" "$(one_ev "$ONE_R")"
-chmod u+w "${ONE_RL%/*}" "$ONE_RL"
+chmod u+w "$ONE_RL"
 ONE_P="$(wait15 "" "$WT_D3")"; rm -rf "$ONE_P/.git"
 ONE_PB="$(cd "$ONE_P" && find . -type f | sort)"
 one_stop "$ONE_P" u-one-p
