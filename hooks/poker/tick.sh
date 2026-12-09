@@ -448,8 +448,11 @@ $(proof_findings_standing "$SCHED_PLAN" 2>/dev/null)
 TICK_FINDINGS
 }
 
-# tick_order_stands <name> -> rc 0 while the slot owner's reading (TICK_HOLDERS) has the name ordered.
-tick_order_stands() { case $'\n'"${TICK_HOLDERS:-}" in *$'\n'"$1"$'\t'ordered$'\t'*) return 0 ;; esac; return 1; }
+# tick_holder_state <name> -> its state by the slot owner (TICK_HOLDERS), empty when unlisted.
+tick_holder_state() {
+  local n st at
+  while IFS=$'\t' read -r n st at; do [ "$n" != "$1" ] || { printf '%s' "$st"; return 0; }; done <<< "${TICK_HOLDERS:-}"
+}
 # tick_owe <KIND> <subjects> <act> <line> [<fact>] -> the line said, the act on the owed list (BIONIC_WATCH_OWED).
 tick_owe() { say "$4"; watch_owe "${BIONIC_WATCH_OWED:-}" "$1" "$2" "$3" "${5:-}"; }
 tick_standing_lines() {
@@ -1084,9 +1087,8 @@ tick_watch_facts() {  # <file>
     tick_write_orders() {
       local n out
       [ -n "$SD_ORDER_NAMES" ] || return 0
-      TICK_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS")"
       for n in $SD_ORDER_NAMES; do
-        tick_order_stands "$n" && continue
+        [ "$(tick_holder_state "$n")" != ordered ] || continue
         if [ -f "$ORDERS" ]; then
           out=$( cd "$REPO_REAL" 2>/dev/null || exit 9
                  CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
@@ -1547,7 +1549,7 @@ EOF
 
     # ---------- the stand-down: the tick names it, and writes the order ------
     # MET and on a fresh panel, or queued on the line with its turn ended: ordered (`stop-orders.sh order <name>
-    # --by patrol`). MET and gone, or a gone duplicate start: acked. The tick stops nothing.
+    # --by patrol`). MET and stopped or gone by the slot owner, or a gone duplicate start: acked. The tick stops nothing.
     # A hold answers a stand-down while its recorded fingerprint still matches.
     tick_hold_stands() {  # <roster row> -> 0 while its hold stands, the hold printed
       local held rest
@@ -1568,13 +1570,14 @@ EOF
     if [ -n "$STANDDOWN_NAMES" ] || [ -n "$DUP_START_NAMES" ] || [ -n "$GONE_CANDIDATE_NAMES" ]; then
       # The parse primed above, or the tick's one parse.
       [ -n "$TICK_TR" ] || TICK_TR="$(session_transcript "$SESSION_ID")" || TICK_TR=""
-      SD_PANEL=""; SD_PANEL_KNOWN=0
+      SD_PANEL=""; SD_PANEL_KNOWN=0; SD_STOPS=""; SD_ROWS=""
       if [ -n "$TICK_TR" ]; then
         SD_LRC=0
         live_agents "$TICK_TR" >/dev/null 2>&1 || SD_LRC=$?
+        SD_STOPS="$(live_stops "$TICK_TR")"
         case "$SD_LRC" in
           0)
-            SD_PANEL_KNOWN=1
+            SD_PANEL_KNOWN=1; SD_ROWS="$_LA_CACHE_OUT"
             # The cache slot, read directly.
             while IFS='|' read -r SD_PN SD_PT SD_PS; do
               [ -n "$SD_PN" ] || continue
@@ -1586,43 +1589,49 @@ EOF
             ;;
         esac
       fi
+      TICK_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS" "$SD_STOPS" "$SD_ROWS")"
+
+      # One ack per name per tick; a stopped name is acked on any panel.
+      for SD_NAME in $STANDDOWN_NAMES; do
+        SD_ST="$(tick_holder_state "$SD_NAME")"
+        [ "$SD_ST" = stopped ] || [ "$SD_PANEL_KNOWN" -eq 1 ] || continue
+        # Unlisted by the owner: the panel decides.
+        [ -n "$SD_ST" ] || case "$SD_PANEL" in *"|${SD_NAME}|"*) ;; *) SD_ST=gone ;; esac
+        case "$SD_ST" in
+          stopped|gone)
+            case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
+            [ "$SD_ST" = stopped ] || ! tick_panel_unseen "$SD_NAME" || continue
+            SD_CLOSED="${SD_CLOSED}${SD_NAME}|"; SD_PANELLED=" ${SD_PANELLED} "; SD_PANELLED="${SD_PANELLED/ ${SD_NAME} / }"
+            # The ack is the close, skipped only for a name the ledger closed.
+            case "$TICK_ACKED_NAMES" in *"|${SD_NAME}|"*) continue ;; esac
+            # A declared deliverable closes `landed`, none `moot-and-gone`.
+            SD_REASON=moot-and-gone
+            SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
+              | grep -F "|name=${SD_NAME}|" | tail -1)"
+            [ -n "$(line_field "$SD_ROW" deliverable)" ] && SD_REASON=landed
+            SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
+                      CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
+                      bash "$SWEEPER" ack "$SD_NAME" --by patrol --reason "$SD_REASON" 2>&1 ) \
+              || tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — contract MET, the agent is gone, and the row could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
+            ;;
+          *)
+            case "$SD_QUEUED" in *"|${SD_NAME}|"*) continue ;; esac
+            # A held row whose hold stands prints the hold and gets no order.
+            SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
+              | grep -F "|name=${SD_NAME}|" | tail -1)"
+            tick_hold_stands "$SD_ROW" && continue
+            # A writer is done when its row has landed; a read-only role's record is its whole work.
+            if ! role_is_readonly "$(line_field "$SD_ROW" subagent_type)" \
+              && ! roster_landed "$ROSTER_FILE" "$SD_NAME" >/dev/null 2>&1; then
+              continue
+            fi
+            tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET and the agent is still on the panel; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
+            SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
+            ;;
+        esac
+      done
 
       if [ "$SD_PANEL_KNOWN" -eq 1 ]; then
-        # One ack per name per tick.
-        for SD_NAME in $STANDDOWN_NAMES; do
-          case "$SD_PANEL" in
-            *"|${SD_NAME}|"*)
-              case "$SD_QUEUED" in *"|${SD_NAME}|"*) continue ;; esac
-              # A held row whose hold stands prints the hold and gets no order.
-              SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
-                | grep -F "|name=${SD_NAME}|" | tail -1)"
-              tick_hold_stands "$SD_ROW" && continue
-              # A writer is done when its row has landed; a read-only role's record is its whole work.
-              if ! role_is_readonly "$(line_field "$SD_ROW" subagent_type)" \
-                && ! roster_landed "$ROSTER_FILE" "$SD_NAME" >/dev/null 2>&1; then
-                continue
-              fi
-              tick_owe STANDDOWN "$SD_NAME" "met: TaskStop it, or keep it up with the hold verb" "STANDDOWN ${SD_NAME} — contract MET and the agent is still on the panel; TaskStop it (the order is written), or keep it up with: bash ${POKER_WORD} hold ${SD_NAME} ${HOLD_REASON_SLOT}"
-              SD_ORDER_NAMES="${SD_ORDER_NAMES}${SD_ORDER_NAMES:+ }${SD_NAME}"
-              ;;
-            *)
-              case "$SD_CLOSED" in *"|${SD_NAME}|"*) continue ;; esac
-              ! tick_panel_unseen "$SD_NAME" || continue
-              SD_CLOSED="${SD_CLOSED}${SD_NAME}|"
-              # The ack is the close, skipped only for a name the ledger closed.
-              case "$TICK_ACKED_NAMES" in *"|${SD_NAME}|"*) continue ;; esac
-              # A declared deliverable closes `landed`, none `moot-and-gone`.
-              SD_REASON=moot-and-gone
-              SD_ROW="$(grep -F "roster-state/v1|" "$ROSTER_FILE" 2>/dev/null \
-                | grep -F "|name=${SD_NAME}|" | tail -1)"
-              [ -n "$(line_field "$SD_ROW" deliverable)" ] && SD_REASON=landed
-              SD_OUT=$( cd "$REPO_REAL" 2>/dev/null || exit 9
-                        CLAUDE_CODE_SESSION_ID="$SESSION_ID" \
-                        bash "$SWEEPER" ack "$SD_NAME" --by patrol --reason "$SD_REASON" 2>&1 ) \
-                || tick_owe NOTIFY "$SD_NAME" "needs a look: ListAgents and message the agent" "NOTIFY ${SD_NAME} — contract MET, the agent is gone, and the row could NOT be closed: $(clean "$(printf '%s' "$SD_OUT" | head -1)")"
-              ;;
-          esac
-        done
         SD_DUPS="${DUP_START_NAMES}"
         SD_DUPS="${SD_DUPS//|/ }"
         for SD_NAME in $SD_DUPS; do
@@ -1695,7 +1704,7 @@ EOF
     tick_write_orders
 
     # The fill's occupancy: the writers that hold a slot, as the owner counts them after this tick's acks and orders.
-    TICK_OCC_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS")"
+    TICK_OCC_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$TICK_ACKS" "$SESSION_ID" "$TICK_ORDERS" "${SD_STOPS:-}")"
     TICK_OCCUPIED="$(printf '%s' "$TICK_OCC_NAMES" | /usr/bin/grep -c .)"
     case "$TICK_OCCUPIED" in ''|*[!0-9]*) TICK_OCCUPIED=0 ;; esac
 
