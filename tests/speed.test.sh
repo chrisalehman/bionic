@@ -6,6 +6,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/wait.sh"
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 trap 'rm -rf "$SPD"' EXIT
 
@@ -55,15 +56,18 @@ expect_eq "B-TIME the time of tick writes no count and prints no loaded=" "empty
 bs_marks() { LC_ALL=C /usr/bin/grep -c "$(printf '\037') ;; " "$1" 2>/dev/null; }  # <file> -> its trace records
 expect_eq "B-READY meta: the reader of a log's trace records finds one in a planted line and none in a plain one" "1 0" \
   "$(printf 'a\n\037 ;; b\n' > "$SPD/marks"; bs_marks "$SPD/marks") $(printf 'a\nb\n' > "$SPD/marks"; bs_marks "$SPD/marks")"
-# bs_ready -> ready counted once on its copy, its check let to settle and then ended before the copy is put back; prints `<loaded> <trace records
-# in the check's log> <bytes lines the count's file gained after the count>`
+# bs_still <file> -> 0 when the file's size is what the last call saw; bs_gone <copy> -> 0 when no process runs the copy's scripts
+bs_still() { local n; n="$(wc -c < "$1" 2>/dev/null | tr -d ' ')"; [ "$n" = "${BS_PREV:-}" ] || { BS_PREV="$n"; return 1; }; }
+bs_gone() { ! pgrep -f "$1/proj/payload/scripts" > /dev/null; }
+# bs_ready -> ready counted once on its copy, its check let to settle and then ended before the copy is put back; prints `<loaded>
+# <trace records in the check's log> <bytes lines the count's file gained after the count>`
 bs_ready() {
-  ( . "$SPT"; sp_cmd ready "$SPB"; c="$SPB/ready"; i=0; n=-1; in="$(sp_input "$c" ready-own)"; sp_restore "$c" || exit 9
+  ( . "$SPT"; sp_cmd ready "$SPB"; c="$SPB/ready"; in="$(sp_input "$c" ready-own)"; BS_PREV=""; sp_restore "$c" || exit 9
     o="$(sp_traced "$c" ready "$in" "${SP_CMD[@]}" | sed -n '/^starts=/p')"; l="$(sed -n 's/.*its words go to //p' "$c/out/count-ready.out")"
     a="$(wc -l < "$c/out/count-ready.bytes" | tr -d ' ')"
-    while [ "$i" -lt 60 ] && [ "$(wc -c < "$l" 2>/dev/null | tr -d ' ')" != "$n" ]; do n="$(wc -c < "$l" 2>/dev/null | tr -d ' ')"; sleep 3; i=$((i + 1)); done
+    wait_ticks 60 3 bs_still "$l"
     printf '%s %s %s' "$(bs_kv loaded "$o")" "$(bs_marks "$l")" "$(( $(wc -l < "$c/out/count-ready.bytes" | tr -d ' ') - a ))"
-    pkill -f "$c/proj/payload/scripts" 2>/dev/null; i=0; while pgrep -f "$c/proj/payload/scripts" > /dev/null && [ "$i" -lt 30 ]; do sleep 1; i=$((i + 1)); done; sp_restore "$c" )
+    pkill -f "$c/proj/payload/scripts" 2>/dev/null; wait_ticks 30 1 bs_gone "$c"; sp_restore "$c" )
 }
 bs_r1="$(bs_ready)"; bs_r2="$(bs_ready)"
 expect_regex "B-READY meta: a count of ready loads bytes, and the check's log was read" '^[1-9][0-9]* [0-9]+ [0-9]+ [1-9][0-9]* [0-9]+ [0-9]+$' "$bs_r1 $bs_r2"
