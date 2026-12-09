@@ -5,7 +5,7 @@
 #            a row's section is its judgment, and a row with none is marked absent in words; every verb the
 #            file names is listed; a section naming no verb, or typing a contract label, is refused with
 #            nothing written; a brief this verb did not render is never rewritten.
-#   §RULINGS the brief of a review that reads structure carries every ruling of the run; no other review's does.
+#   §RULINGS the brief of a review that reads structure names each call since approval, no answer; no other review's does.
 #   §FILES-SUITES a brief's Suites are its Files cell's suites; a section's `suites:` line is refused as a typed
 #            contract label, and no brief carries Lands-on or a landing-bar line.
 #   §NAMES   the dispatch wall: a dispatch that binds a plan row names its row's rendered brief file on the
@@ -142,16 +142,29 @@ done
 expect_eq "R12 setup: the six role files are read" "6" "$ROLE_N"
 expect_eq "R12b each role file that names the landing verb has the script before it (and each names it)" "" "$ROLE_BAD"
 
-section "§RULINGS: the brief of a review that reads structure carries every ruling of the run, and no other review's does"
-# fails-when: the review branch reads the run's rulings only for grants.
+section "§RULINGS: the brief of a review that reads structure names each call recorded since the plan's approval, with its facts and no answer, and no other review's does"
+# fails-when: the brief reads the run's rulings and not calls_since, so a call from before the approval, a grant or an
+# id-less own line is named, the call's facts or the landing's range are not, or the second opinion's answer is printed.
 cat >> "$BLOG" <<EOF
-run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1|cause=the cause|belongs=lib|kind=fences|leaves=the old path|text=t|at=${t}:07Z
+run/v1|ev=ruling|id=r0|row=T1|writer=w01-T1|recorded=1|cause=a cause before approval|belongs=lib|kind=fences|leaves=the old path|text=t|at=${t}:07Z
 run/v1|ev=ruling|writer=-|d=D3|cause=no page states it|belongs=the page|kind=removes|by=decision|at=${t}:08Z
+run/v1|ev=approval|key=step3|by=fixture|said=approved|at=${t}:09Z
+run/v1|ev=candidate|row=T1|base=$B|commit=$C|tree=.worktrees/01-T1|suites=a.test.sh|at=${t}:10Z
+run/v1|ev=published|row=T1|commit=$C|kind=queue|by=-|why=-|suites=a.test.sh|at=${t}:11Z
+run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1793491212|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=${t}:12Z
+run/v1|ev=ruling|id=r2|row=T2|writer=-|recorded=1793491213|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=${t}:13Z
+run/v1|ev=ruling|id=g1|row=T1|writer=w01-T1|recorded=1793491214|files=lib/z.sh|by=grant|text=granted: files lib/z.sh|at=${t}:14Z
 EOF
 poke "$BR" brief R1 rul-R1; RL_RC="$RC"; poke "$BR" brief R2 rul-R2
-rl_lines() { grep '^ruling ' "$BD/$1.md" | paste -sd'|' -; }
-expect_eq "RL-1 the structure review's brief holds each ruling's id, cause and removes or fences, a fence with what it leaves" \
-  "0|ruling r1: the cause · fences · leaves the old path|ruling D3: no page states it · removes" "$RL_RC|$(rl_lines rul-R1)"
+rl_lines() { grep '^call ' "$BD/$1.md" | paste -sd'|' -; }
+rl_has() { grep -c "$1" "$BD/rul-R1.md"; }
+expect_eq "RL-1 AC-8.5 the structure review's brief names r1 and r2 with cause, decision, belongs and the row's landed range, or - unlanded" \
+  "0|call r1: the cause · the decision · lib/a.sh · ${B:0:12}..${C:0:12}|call r2: the second cause · the second decision · lib/b.sh · -" \
+  "$RL_RC|$(rl_lines rul-R1)"
+expect_eq "RL-1b …the brief names r1 with its facts and no answer=: no answer, objection or fallback is anywhere in it" "0|0|0" \
+  "$(rl_has 'answer=')|$(rl_has 'over-objection')|$(rl_has 'the named design does not fit')"
+expect_eq "RL-1c …nor a call from before the approval, a grant or an id-less line (beside RL-1, the same file)" "0|0|0" \
+  "$(rl_has 'a cause before approval')|$(rl_has 'granted: files')|$(rl_has 'no page states it')"
 expect_eq "RL-2 a review brief with no structure question renders (exit 0) and holds none" "0|" "$RC|$(rl_lines rul-R2)"
 
 section "§FILES-SUITES: a brief's Suites are the Files cell's suites, and no brief names a landing"
