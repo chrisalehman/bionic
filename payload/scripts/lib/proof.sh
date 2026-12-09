@@ -331,7 +331,12 @@ _proof_release_made() {
     END { n = split(ENVIRON["PROOF_K"], k, "\n"); m = split(ENVIRON["PROOF_R"], rd, "\n")
       for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
 }
-_proof_read() { line_answers "$@"; }  # <record> <awk args…>
+# _proof_read <record> <awk args…> -> the awk over the kept answers, or over none when the record is not there, so what its program reads beside it (the suite stamps) still prints
+_proof_read() {
+  local r="${1:-}"
+  if [ -n "$r" ] && { line_held "$r" || { _log_copy_place "$r" 2>/dev/null && [ -f "$_LC_COPY" ]; }; }; then line_answers "$@"
+  else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
+}
 
 # proof_reading <record> <question> [<checks file>] [<severity>] [<call ids>] -> `<result> <scope> <from>`, else exit 1
 # and the refusal. One pass, each key once; `structure` answers each check by `check:` and each call by `call:`
