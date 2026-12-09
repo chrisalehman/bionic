@@ -75,19 +75,17 @@ _log_put_line() {
   _log_copy_put "$copy" "$2"
 }
 
-# _log_copy_place <log> -> _LC_LOG resolved, _LC_HOME, _LC_COPY `<home>/<record>.<sum of its path in the project>.log`,
-# so a moved project keeps it; 1 no home. Builtins alone: git only past a `.git` file.
+# _log_copy_place <log> -> _LC_LOG, _LC_HOME, _LC_COPY `<home>/<record>.<its folder in the project, / as %>.log` (a
+# moved project keeps it); 1 no home. Builtins, a fixed count: git only past a `.git` file.
 _log_copy_place() {
-  local d i h=5381 c r
+  local d r
   [ "${_LC_ASKED:-}" != "$1" ] || [ -z "${_LC_COPY:-}" ] || return 0
   _LC_COPY="" _LC_LOG="$(_seal_canon "$1")"; d="${_LC_LOG%/*}"
   while [ -n "$d" ] && [ ! -e "$d/.git" ]; do d="${d%/*}"; done
   if [ -n "$d" ] && [ -d "$d/.git" ] && [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}" ]; then _LC_HOME="$d/.git"
   else _LC_HOME="$(git_common_dir "${_LC_LOG%/*}")" || return 1; fi
-  r="${_LC_LOG#"$d"/}"
-  for ((i = 0; i < ${#r}; i++)); do printf -v c '%d' "'${r:i:1}"; h=$(( (h * 33 + c) % 4294967296 )); done
-  r="${_LC_LOG%/*}"
-  _LC_HOME="$_LC_HOME/$SEAL_HOME_NAME"; _LC_COPY="$_LC_HOME/${r##*/}.$h.log" _LC_ASKED="$1"
+  r="${_LC_LOG#"$d"/}"; r="${r%/*}"
+  _LC_HOME="$_LC_HOME/$SEAL_HOME_NAME"; _LC_COPY="$_LC_HOME/${r##*/}.${r//\//%}.log" _LC_ASKED="$1"
 }
 
 # log_copy_take <plan> <log> -> 0 the home's log made from the log as it stands, with its record; 1 not.
