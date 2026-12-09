@@ -1,7 +1,7 @@
 #!/bin/bash
 # payload/scripts/lib/roots.sh — one resolver per root, each defined once: the state, docs, tmp, archive and tracked
 # homes, the plugin root, the CLI's home and transcripts, the main checkout, and the config reader. project_root is
-# lib/root.sh's, sourced softly. Each prints one line. Sourced, never executed; bash 3.2, and no `dirname` or
+# lib/root.sh's, sourced softly. Sourced, never executed; bash 3.2, and no `dirname` or
 # `basename` in the self-locator, so it loads without coreutils.
 
 _roots_self_dir() {
@@ -82,7 +82,7 @@ scratch_home() {
   SCRATCH_SESSION="${1:+$SCRATCH_HOME/$1}"
 }
 
-# scratch_home_ours -> rc 0 when the home is the user's and it and its session are no link.
+# scratch_home_ours -> rc 0 for the user's own home, with no link.
 scratch_home_ours() {
   [ ! -L "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_SESSION" ] && [ -O "$SCRATCH_HOME" ]
 }
