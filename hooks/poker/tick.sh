@@ -528,11 +528,13 @@ tick_untold() {
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
     END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
 }
-# tick_landed <row> <words> -> said and owed, and its event told by the session's own tick
+# tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
-  local ev=""
+  local ev="" c
   declare -F line_answers >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
-  tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 — $2" "$(line_field "$ev" commit 2>/dev/null)"
+  c="$(line_field "$ev" commit 2>/dev/null)"
+  tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 ${c:-(its commit unread)}" "$c"
+  say "landed $1 — $2"
   [ -z "$ev" ] || tick_told "$ev"
 }
 
