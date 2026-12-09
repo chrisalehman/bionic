@@ -194,14 +194,11 @@ co_fixture() {
 
 co_world() { SANDBOX="$1"; mk_fixture fx >/dev/null; }  # <dir> -> <dir>/fx, fx-archive, fx-wave
 
-# co_world_relocate <world> <dir> -> the world's project at $CO_AS and <dir> made; the home's log moved to the name the new
-# place gives it, since its name and record hold the log's path, and the rest of the home dropped.
+# co_world_relocate <world> <dir> -> the world's project at $CO_AS and <dir> made; the run's log keeps its name in the
+# home, which is its record's place in the project.
 co_world_relocate() {
-  local h="$CO_AS/.git/bionic-seal" l
   world_relocate "$1/fx" "$CO_AS" && world_relocate "$1/fx-wave" "$CO_AS-wave" && mkdir "$CO_AS-archive" && mkdir -p "$2" \
-    && git -C "$CO_AS" worktree repair "$CO_AS-wave" >/dev/null 2>&1 || return 1
-  for l in "$h"/*.log; do [ ! -f "$l" ] || mv "$l" "$CO_AS/.git/co-log"; done
-  rm -rf "$h" && { [ ! -f "$CO_AS/.git/co-log" ] || mv "$CO_AS/.git/co-log" "$(co_log "$CO_AS")"; }
+    && git -C "$CO_AS" worktree repair "$CO_AS-wave" >/dev/null 2>&1
 }
 
 # Every builder writes the run a version-15 plan holds: the page made the version-15 one by co_page15 <project>, and the run's log

@@ -75,8 +75,8 @@ _log_put_line() {
   _log_copy_put "$copy" "$2"
 }
 
-# _log_copy_place <log> -> _LC_LOG resolved, _LC_HOME, _LC_COPY `<home>/<record>.<sum of _LC_LOG>.log`; 1 no home.
-# Builtins alone, as every read asks it: git is asked only past a `.git` file.
+# _log_copy_place <log> -> _LC_LOG resolved, _LC_HOME, _LC_COPY `<home>/<record>.<sum of its path in the project>.log`,
+# so a moved project keeps it; 1 no home. Builtins alone: git only past a `.git` file.
 _log_copy_place() {
   local d i h=5381 c r
   [ "${_LC_ASKED:-}" != "$1" ] || [ -z "${_LC_COPY:-}" ] || return 0
@@ -84,7 +84,8 @@ _log_copy_place() {
   while [ -n "$d" ] && [ ! -e "$d/.git" ]; do d="${d%/*}"; done
   if [ -n "$d" ] && [ -d "$d/.git" ] && [ -z "${GIT_DIR:-}${GIT_COMMON_DIR:-}" ]; then _LC_HOME="$d/.git"
   else _LC_HOME="$(git_common_dir "${_LC_LOG%/*}")" || return 1; fi
-  for ((i = 0; i < ${#_LC_LOG}; i++)); do printf -v c '%d' "'${_LC_LOG:i:1}"; h=$(( (h * 33 + c) % 4294967296 )); done
+  r="${_LC_LOG#"$d"/}"
+  for ((i = 0; i < ${#r}; i++)); do printf -v c '%d' "'${r:i:1}"; h=$(( (h * 33 + c) % 4294967296 )); done
   r="${_LC_LOG%/*}"
   _LC_HOME="$_LC_HOME/$SEAL_HOME_NAME"; _LC_COPY="$_LC_HOME/${r##*/}.$h.log" _LC_ASKED="$1"
 }
@@ -150,12 +151,15 @@ log_count_bytes() {
   { _log_bytes "$t"; printf 'bytes %s %s\n' "$1" "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
 }
 
-# log_copy_of <plan> -> 0 and LOG_COPY_LOG, LOG_COPY_REC when a record names the plan; 1 none, 2 no home.
+# log_copy_of <plan> -> 0 and LOG_COPY_LOG, LOG_COPY_REC: the record at the plan's log's name, else one naming the
+# plan; 1 none, 2 no home.
 log_copy_of() {
   local p c f l lp ll
   LOG_COPY_LOG="" LOG_COPY_REC=""
   [ -n "${1:-}" ] || return 1
   p="$(_seal_canon "$1")"; c="$(git_common_dir "${p%/*}")" || return 2
+  _log_reader && ll="$(reader_log "$p" 2>/dev/null)" && _log_copy_place "$ll" && [ -f "${_LC_COPY%.log}.copy" ] \
+    && { LOG_COPY_LOG="$_LC_LOG" LOG_COPY_REC="${_LC_COPY%.log}.copy"; return 0; }
   for f in "$c/$SEAL_HOME_NAME"/*.copy; do
     [ -f "$f" ] || continue
     lp="" ll=""

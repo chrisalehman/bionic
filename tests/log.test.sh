@@ -175,6 +175,21 @@ fresh; printf 'run/v1|ev=step|n=7|at=2026-11-01T00:00:00Z\nrun/v1|ev=dispatch|ro
 RUN_LOG="$WL" log_append dispatch row=C1
 expect_eq "C-280 a 2.8.0 run with both files answers from the home's" "4|1|0|2" \
   "$(step_of)|$(/usr/bin/grep -c 'row=C1|' "$(copy_of)")|$(hands "$(copy_of)" copy)|$(wc -l < "$WL" | tr -d ' ')"
+# fails-when: the home's file is named by the project's place on disk, so a copied or moved project reads no log, or a
+# run begun on 2.8.0, its home's file under the old name, is not taken in from its visible log.
+fresh; RUN_LOG="$WL" log_append dispatch row=M1; MV_N="$(wc -l < "$(copy_of)" | tr -d ' ')"
+mv_read() { bash "$READER" "$1/.bionic/docs/plans/e/w.plan.md" log | wc -l | tr -d ' '; }
+cp -R "$SW" "$SWT/copied"; mv "$SWT/copied" "$SWT/moved"; cp -R "$SWT/moved" "$SWT/copied"
+expect_eq "MV control: the home's log holds the run's lines" 2 "$MV_N"
+expect_eq "MV a project copied and a project moved each read their whole log, with no file at either's address" "2|2|no|no" \
+  "$(mv_read "$SWT/copied")|$(mv_read "$SWT/moved")|$([ -e "$SWT/copied/.bionic/docs/record/w/run.log" ] && echo yes || echo no)|$([ -e "$SWT/moved/.bionic/docs/record/w/run.log" ] && echo yes || echo no)"
+rm -rf "$SWT/copied" "$SWT/moved"
+found "$STEP4"; printf 'run/v1|ev=dispatch|row=F1|at=2026-11-01T00:00:01Z\n' >> "$WL"
+printf '%s\n' "$STEP4" > "$SH/w.1234567.log"; printf 'copy/v1\nplan=%s\nlog=%s\n' "$WP" "$WL" > "$SH/w.1234567.copy"
+_log_copy_place "$WL"; F_H="$_LC_COPY"; RUN_LOG="$WL" log_append dispatch row=F2
+expect_eq "C-280b a run begun on 2.8.0, its home's file under the old name, takes its visible log in once, with one hand line" \
+  "4|2|1|1" "$(step_of)|$(/usr/bin/grep -c '|ev=dispatch|' "$F_H")|$(hands "$F_H" copy)|$(/usr/bin/grep -c 'row=F1|' "$F_H")"
+rm -f "$SH"/w.1234567.*
 fresh; RUN_LOG="$WL" log_append abandon; log_publish "$WP"; rc=$?
 expect_eq "a publication copies the home's log to the record path, byte for byte, and appends nothing" "0|same|2" \
   "$rc|$(cmp -s "$WL" "$(copy_of)" && echo same)|$(wc -l < "$WL" | tr -d ' ')"
