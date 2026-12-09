@@ -10,6 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 D="$(mktemp -d)/docs"; H="$(printf 'a%.0s' {1..40})"; G="$(printf 'b%.0s' {1..40})"; N9="$(printf 'f%.0s' {1..40})"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/flat-test.XXXXXX")" && pwd -P)"
@@ -17,10 +18,7 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # The cases a later change still owes, one `<case>=<row>` a line: each runs and must fail, and once it passes it fails the
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
-L-WHOLE:close=T54
-L-WHOLE:ready=T54
-L-WHOLE:session-start=T52
-C-close=T54}"
+L-WHOLE:session-start=T52}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
 # fails once it passes.
@@ -60,7 +58,7 @@ cleanup() { rm -rf "$SANDBOX" "$SPD" "${D%/docs}"; }
 trap cleanup EXIT
 plan() {
   mkdir -p "$D/plans/epic-x" "$D/record/$1"; printf '# %s\n' "$1" > "$D/plans/epic-x/$1.plan.md"
-  cat > "$D/record/$1/run.log"
+  cat > "$(run_log "$D/plans/epic-x/$1.plan.md")"
 }
 . "$(dirname "$0")/lib/newest-bash.sh"
 NEWEST_BASH="$(ht_newest_bash)"
@@ -81,15 +79,15 @@ printf '%s wall_s=%s start_ms=%s\n' "$c" "$w" "$(awk -v a="$t0" -v b="$t1" 'BEGI
 BT
 expect_true "BUDGET fixture: ${NEWEST_BASH:-no bash} keeps the clock the speed tool times with" \
   "${NEWEST_BASH:-false}" -c '[ -n "${EPOCHREALTIME:-}" ]'
-FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"
+FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"; BT_PLAN=.bionic/docs/plans/epic-01-fx/wave-01-fx.plan.md
 for bt_n in 1914 11701; do
-  BT_N="$(awk 'END { print NR }' "$SPD/l${bt_n%??}00/plain/proj/.bionic/docs/record/wave-01-fx/run.log" 2>/dev/null)"
+  BT_N="$(awk 'END { print NR }' "$(run_log "$SPD/l${bt_n%??}00/plain/proj/$BT_PLAN")" 2>/dev/null)"
   expect_true "BUDGET fixture: the tool's copy's log holds $bt_n lines (${BT_N:-none: $(fl_why "${bt_n%??}00")})" \
     test "${BT_N:-0}" -ge "$bt_n"
 done
 fl_copy x >/dev/null; expect_contains "B-WHY a copy not built says why in its builder's words" "are numbers" "$(fl_why x)"
 bt_v() { printf '%s\n' "$2" | sed -n "s/.*$1=\\([0-9.]*\\).*/\\1/p"; }  # <key> <count line> -> its value
-bt_log() { wc -c < "$1/plain/proj/.bionic/docs/record/wave-01-fx/run.log" | tr -d ' '; }
+bt_log() { wc -c < "$(run_log "$1/plain/proj/$BT_PLAN")" | tr -d ' '; }
 # bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> the planted fold caught
 bt_hook() {
   local l s half o e sum n flat
@@ -149,7 +147,7 @@ fq() {  # <whole|kept> -> each question's exit and answer, the late turn ends on
       { print } END { if (n) print "late=" n }')"; done; }
 # The log is sealed at FA and grows by FB as an append grows it, the tool's copy first; its present is kept beside the copy.
 fseal() { printf '%s\n' "$FA" | plan flat; seal_fixture "$P"; FK="$(ls "${D%/*}"/.git/bionic-seal/flat.*.log)"; ST="${FK%.log}.present"; }
-fadd() { printf '%s\n' "$FB" | tee -a "$FK" >> "$D/record/flat/run.log"; }
+fadd() { printf '%s\n' "$FB" | tee -a "$FK" >> "$(run_log "$P")"; }
 fgrow() { fseal; pk present_at "$P"; fadd; }
 fgrow; FC="$(fq kept)"; SC="$(cat "$ST")"; rm -f "$ST"; FR="$(fq kept)"
 expect_eq "F3 meta: the kept state holds the facts, the cancel's approval gone" "release rc=1 |step3 rc=0 " \
@@ -202,7 +200,7 @@ for door in ask reader place facts held fresh; do
 done
 # fails-when: the fold forward reads the tree's log, not the copy, past an edge a plain read moved: a line rewritten
 # there at equal length decides.
-fsound() { fgrow; pk reader_events "$P" >/dev/null; sed -i '' 's/|ev=step|n=4|/|ev=step|n=7|/' "$D/record/flat/run.log"; fdoor "$1"; }
+fsound() { fgrow; pk reader_events "$P" >/dev/null; sed -i '' 's/|ev=step|n=4|/|ev=step|n=7|/' "$(run_log "$P")"; fdoor "$1"; }
 pg 's/src="\$_LC_COPY"/src="$LOG_READ"/' > "$PL/tree"
 expect_eq "S1 the copy's edge moved past the kept offset and a step rewritten in the log behind it: a decider answers the copy's step" \
   "1|4" "$(fgrow; pk reader_events "$P" >/dev/null; [ "$(cat "$FK.edge")" -gt "$(sed -n '1s/^present\/v3|\([0-9]*\)|.*/\1/p' "$ST")" ] && echo 1)|$(fsound fresh)"
@@ -243,7 +241,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
     printf "|%s|%s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o"' \
-    _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" "$N9" 2>&1; rm "${D%/*}/.bionic/config.yaml"; }
+    _ "${READER%/*}" "$(run_log "$HP")" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" "$N9" 2>&1; rm "${D%/*}/.bionic/config.yaml"; }
 expect_eq "H1 every landing fold answers the same from the kept answers, folded forward and rebuilt, as from the whole log at every prefix" \
   "|26|T18" "$(hist | paste -sd' ' -)"
 hp() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_WRITE_AWK#$_PLANT$_PRESENT_WRITE_AWK#' "${READER%/*}/lib/present.sh"; printf 'o=%q; n=%q; _PLANT=${_PRESENT_ANSWER_AWK/"$o"/$n}\n' "$@"; } > "$PL/hp"; PLANT="$PL/hp" hist; }
@@ -256,7 +254,7 @@ sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "
 { fl standing head=$G; fl published row=T1; fl published row=T2; } | plan old3; O3="$D/plans/epic-x/old3.plan.md"; seal_fixture "$O3"
 td() { pk eval 'present_at "$O3" && present_read '\''$1 == "told"'\'' | grep -c .'; }
 expect_eq "H1-3 a state of the old fold is rebuilt" "0 1" "$(PLANT="$PL/old" td) $(td)"
-OL="$D/record/old3/run.log"; tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$OL" "${2:-}" "$1" | grep -c ev=published; }
+OL="$(run_log "$O3")"; tu() { bash -c '. "$1/lib/line.sh" && . "${3:-$BIONIC_HOOKS_DIR/poker/tick.sh}" && LT_REC=$2 tick_untold "$4"' _ "${READER%/*}" "$OL" "${2:-}" "$1" | grep -c ev=published; }
 sed 's/t\[pk()\] = 1//' "$BIONIC_HOOKS_DIR/poker/tick.sh" > "$PL/tk"
 expect_eq "H1-4 a told file of whole published lines tells no landing twice" "0 2 2" "$(tu "$OL") $(tu /dev/null) $(tu "$OL" "$PL/tk")"
 ti() { BIONIC_LIB="${READER%/*}/lib" /bin/bash -c 'for f in line proof; do . "$BIONIC_LIB/$f.sh" || exit; done; [ -z "$2" ] || IFS=$(printf \\t)
@@ -286,7 +284,7 @@ b="$a"; add "$(yes "$(grep '|ev=verdict|' "$L" | tail -1)" | head -300)"; presen
 printf '|bound %s %s' "$(printf '%s\n' "$a" "$b" | sed 's/|[no]=[0-9]*//g' | sort | uniq -u | grep -c .)" "$(kv '$1 == "verdict" { print line_kv("n") }')"
 ANS
 ans() { rm -f "${D%/*}"/.git/bionic-seal/ans.*; printf '%s\n' "$HA" | head -1 | plan ans; seal_fixture "$D/plans/epic-x/ans.plan.md"
-  printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$D/record/ans/run.log" "${D%/*}" "$PL" 2>&1; }
+  printf '%s\n' "$HA" | tail -n +2 | bash "$SANDBOX/ans.sh" "${READER%/*}/lib" "$(run_log "$D/plans/epic-x/ans.plan.md")" "${D%/*}" "$PL" 2>&1; }
 IFS='|' read -r Q1 Q2 Q3 Q4 <<< "$(ans)"
 expect_eq "H2 the kept answers, folded forward and rebuilt, are the log's fold at every prefix" \
   "|a,green, b,none,n|T1,2026-12-01T00:01:00Z,1796083500-1796083680,1796083320-1796083500,1796083740-1796084280,4,3 T2,2026-12-01T00:07:00Z,,1796084400-1796084520,1,1 void1" "$Q1|$Q2|$Q3"
@@ -445,6 +443,20 @@ expect_false "L-PLANT a reader_events read planted on the tick's path: the tick 
 expect_true "L-PLANT …and its growth passes the unplanted tick's by the log's growth: $((${PL2:-0} - ${PS:-0})) against $((${UL:-0} - ${US:-0})) + $LG" \
   test "$(( (${PL2:-0} - ${PS:-0}) - (${UL:-0} - ${US:-0}) ))" -ge "$LG"
 expect_false "L-WHOLE meta: the planted tick's whole read is named" fl_whole "$FL/fl/tick-plant.bytes" "$(fl_f "$FL" tick log_size)"
+# fl_mut <copy> <as> <line> <awk program over l> -> the close counted once with the awk program's edit of close-out.sh (l the line it
+# lays), kept as <as>, and taken out; prints `clean` before and after.
+fl_mut() {
+  local p="$1/plain/proj" t="$1/plain/proj/payload/scripts/close-out.sh"
+  printf '%s ' "$([ -z "$(git -C "$p" status --porcelain)" ] && echo clean)"
+  awk -v l="$3" "$4" "$t" > "$SANDBOX/close-out.sh" && cat "$SANDBOX/close-out.sh" > "$t"
+  fl_count "$1" close "$2"; git -C "$p" checkout -q -- .
+  printf '%s\n' "$([ -z "$(git -C "$p" status --porcelain)" ] && echo clean)"
+}
+FL_M1='  reader_events "$PLAN" >/dev/null'
+expect_eq "L-WHOLE close mutant: the copy clean before and after reader_events read again in co_rows_sent" "clean clean" \
+  "$(fl_mut "$FL" close-m1 "$FL_M1" '{ print } $0 == "co_rows_sent() {" { print l }')"
+expect_true "L-WHOLE close mutant: the close's own reads pass the judge" fl_whole "$FL/fl/close.bytes" "$(fl_f "$FL" close log_size)"
+expect_false "L-WHOLE close mutant: reader_events read again in co_rows_sent reads the log whole" fl_whole "$FL/fl/close-m1.bytes" "$(fl_f "$FL" close-m1 log_size)"
 
 section "CEILING"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
@@ -461,6 +473,11 @@ expect_eq "C0 meta: the table's own loop measures each of its keys" "0 $(printf 
 while read -r k s v; do
   fl_judge "C-$k" "C-$k starts within its ceiling, $(sc_ceil "$SCT" "$k")" "$s starts at 1,914 lines" test "$v" = within
 done <<< "$FC"
+FL_M2='  [ -n "$CO_SC_LINES" ] || co_scorecard'
+expect_eq "C-close mutant: the copy clean before and after co_scorecard called again in the check" "clean clean" \
+  "$(fl_mut "$FS" close-m2 "$FL_M2" 'index($0, "if ! co_cont_has_heading \"## Scorecard\"") { print l } { print }')"
+expect_eq "C-close mutant: the close's own count is within its ceiling and the one with the scorecard child is over" "within over" \
+  "$(sc_judge "$SCT" close "$(fl_f "$FS" close starts)") $(sc_judge "$SCT" close "$(fl_f "$FS" close-m2 starts)")"
 { cat "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh"; echo 'SC_CEILING="$SC_CEILING zz=1"'; } > "$SANDBOX/ceilings.sh"
 FZ="$(fl_ceilings "$SANDBOX/ceilings.sh" "$FS")"; FZR=$?
 expect_eq "C0 a key added to the table with no measurement fails the loop" "1 zz: no measurement" "$FZR $(printf '%s\n' "$FZ" | tail -1)"

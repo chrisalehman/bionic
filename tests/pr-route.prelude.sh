@@ -3,6 +3,7 @@
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 . "$(dirname "$0")/lib/rehearsal.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/rehearsal.sh" >&2; exit 1; }
 [ -n "${WORLD_ROOT:-}" ] || . "$(dirname "$0")/lib/world.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/world.sh" >&2; exit 1; }
+. "$(dirname "$0")/lib/run-log.sh" || { echo "pr-route.prelude.sh: cannot load tests/lib/run-log.sh" >&2; exit 1; }
 PRR_LIB="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib"
 PRR_READER="${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh"
 PRR_URL1="https://example.invalid/pull/1"
@@ -28,7 +29,7 @@ PRR_SET="$WORLD_ROOT/set"; prr_set "$PRR_BASE" "$PRR_SET"
 prr_case() {
   door_relocate "$PRR_SET" "$WORLD_ROOT/$1" || return 1
   R="$(cd "$WORLD_ROOT/$1" && pwd -P)/project"; B="$R.git"; HD="${R%/project}/h"; RH_GHPATH="$HD/bin$PRR_GHREST"
-  P="$R/$DOOR_PLAN_REL"; L="$R/.bionic/docs/record/wave-x/run.log"
+  P="$R/$DOOR_PLAN_REL"; L="$(run_log "$P")"
   bound_marker "$R" "$WORLD_SID" "$P"
 }
 prr_head() { git -C "$R" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
@@ -77,7 +78,7 @@ trap 'prr_reap; ! declare -F _world_cleanup >/dev/null || _world_cleanup' EXIT
 PRR_BASE8="$(door_copy "$PRR_BASE" "$WORLD_ROOT/base8")"; PRR_BASE8="${PRR_BASE8% *}"
 awk '{ print } /^\| T2 \|/ { print "| T3 | 8 | integrate | the pull request | T1, T2 | 10 | REQ-1 | — | — |" }' "$PRR_BASE8/$DOOR_PLAN_REL" > "$PRR_BASE8/p.n" \
   && mv "$PRR_BASE8/p.n" "$PRR_BASE8/$DOOR_PLAN_REL"
-printf 'run/v1|ev=step|n=%s|at=2026-10-04T01:0%s:00Z\n' 5 1 6 2 7 3 8 4 >> "$PRR_BASE8/.bionic/docs/record/wave-x/run.log"
+printf 'run/v1|ev=step|n=%s|at=2026-10-04T01:0%s:00Z\n' 5 1 6 2 7 3 8 4 >> "$(run_log "$PRR_BASE8/$DOOR_PLAN_REL")"
 PRR_SET8="$WORLD_ROOT/set8"; prr_set "$PRR_BASE8" "$PRR_SET8"
 prr_case8() { local s="$PRR_SET"; PRR_SET="$PRR_SET8"; prr_case "$1"; PRR_SET="$s"; }
 
