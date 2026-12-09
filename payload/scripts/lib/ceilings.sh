@@ -1,6 +1,6 @@
 #!/bin/bash
 # ceilings.sh — each command's and timed hook's most program starts on the timing fixture, and each hook's limit, read
-# by doctor.sh and the walls' deadline. A count moves up only when the counter changes, by what that change explains, never to
+# by doctor.sh and the walls' deadline. A count moves up only when the counter does, by what that change explains, never to
 # admit new cost: wall 142 is the date its refusal's log line starts under the hook's own shell.
 
 SC_CEILING="resume=661 card=622 tick=483 watch-cold=633 watch-kept=56 check=135 close=1011 ready=113 sitrep=421 wall=142 stop=32 dispatch=308 recorder=6 ruling=2 guard=37 engage=52 opening=13 permission=27 session-start=63"
