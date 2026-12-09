@@ -229,12 +229,36 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] -> the
-# row's one `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
+# -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"}
+}
+
+# units_section_sum <plan> <row> -> the cksum of the row's section.
+units_section_sum() {
+  local s
+  s="$(plan_read_section "${1:-}" "${2:-}" 2>/dev/null)" || s=""
+  s="$(printf '%s' "$s" | cksum)"; printf '%s\n' "${s%%[!0-9]*}"
+}
+
+# units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum, UNITS_KEPT
+# saying which; 2 unread facts.
+units_section_kept() {
+  local a f s rc=0
+  UNITS_KEPT=""
+  bionic_need owed.sh owed_approved && bionic_need proof.sh proof_approved || return 2
+  if a="$(owed_approved "${1:-}")" && proof_approved "$1" step3 && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
+    [ "$(plan_read_section "$a" "$2" 2>/dev/null)" = "$(plan_read_section "$1" "$2" 2>/dev/null)" ] && return 0
+    UNITS_KEPT=approved; return 1
+  fi
+  f="$(_proof_ask "$1" _reader_of "$1" born row "${2:-}")" || rc=$?
+  [ "$rc" -lt 2 ] || return 2
+  s="$(printf '%s\n' "$f" | awk -F'|' "$_READER_AWK"'{ v = line_kv("sum"); if (v != "") s = v } END { print s }')"
+  [ -z "$s" ] || [ "$s" = "$(units_section_sum "$1" "$2")" ] && return 0
+  UNITS_KEPT="born at task-add"; return 1
 }
 
 # units_drop_event <plan> <row> <words> [unborn] -> one `drop` event in the run's log, or an `unborn` one (a refused

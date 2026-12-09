@@ -344,4 +344,79 @@ poke "$NR" extend w1 "more to do"
 expect_eq "L6 extend writes its row (exit 0)" "0" "$(rc_said)"
 expect_contains "L6b …and the extended row keeps them" "|brief=$NB|brief_sum=$NBS" "$(s30_last "$NR")"
 
+section "§KEPT-SECTION: a brief renders a row's section only as it was approved, or as task-add recorded it"
+# fails-when: the brief reads the live section on both sides of the compare (KS-2, KS-5), or task-add records no sum.
+KS="$(make_repo kept-section)"
+( cd "$KS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
+KSBD="$KS/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$KSBD"
+KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${KSP%/*}"
+{ printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'
+  plan_fixture_head
+  printf '| T1 | 4 | build | the row left as approved | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
+  printf '| T2 | 4 | build | the row edited after approval | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
+  printf '| T3 | 4 | build | the row with no section | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n\n'
+  printf '## T1 — the row left as approved\n\nRulings: the approved words.\n\n'
+  printf '## T2 — the row edited after approval\n\nRulings: the approved design.\n'
+} > "$KSP"
+bind_marker "$KS" "$KSP"
+KSL="$(run_log "$KSP")"
+for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$KSL"
+printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$KSL"
+KS_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$KS_LIB" "$KSP"
+cp "$KSP" "$TMPROOT/ks-approved.plan.md"
+expect_true "KS-0 setup: the approved text is kept" bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null' _ "$KS_LIB" "$KSP"
+
+poke "$KS" brief T1 ks-T1
+expect_eq "KS-1 a row whose section is as approved renders (exit 0), its words the judgment" "0|Rulings: the approved words." \
+  "$RC|$(awk '/^## Judgment/ { f = 1; next } f && NF' "$KSBD/ks-T1.md")"
+poke "$KS" brief T3 ks-T3
+expect_eq "KS-1b a row the approved text holds with no section, and none now, renders (exit 0)" "0" "$RC"
+awk '{ print } /^Rulings: the approved design\.$/ { print "Rulings: a design answer typed in after approval." }' "$KSP" > "$KSP.n" && mv "$KSP.n" "$KSP"
+poke "$KS" brief T2 ks-T2
+expect_eq "KS-2 a row whose section was edited after approval is refused (exit 1)" "1" "$RC"
+expect_contains "KS-2b …saying its section differs from the one approved" "T2's section differs from the one approved" "$OUT"
+expect_contains "KS-2c …and naming rule, with the row, as the way a change reaches its writer" \
+  "session-poker.sh rule ks-T2 '<the change>' --cause '<why>' --belongs 'T2'" "$OUT"
+expect_false "KS-2d …and nothing is written (beside KS-1's file, the same place)" test -e "$KSBD/ks-T2.md"
+cp "$TMPROOT/ks-approved.plan.md" "$KSP"
+poke "$KS" brief T2 ks-T2
+expect_eq "KS-3 put back as approved, it renders (exit 0)" "0" "$RC"
+printf '\n## T3 — the row with no section\n\nRulings: a section written after approval.\n' >> "$KSP"
+poke "$KS" brief T3 ks-T3
+expect_eq "KS-3b a section written after approval for a row approved with none is refused (exit 1)" "1" "$RC"
+cp "$TMPROOT/ks-approved.plan.md" "$KSP"
+
+# A row added after approval: task-add records its section's sum on its born event, and the brief holds to it.
+ta_put "$KSP" '| T5 | 4 | build | The row added. It is added after approval. | — | 30 | REQ-1 | lib/e.sh, tests/e.test.sh | — |'
+printf '\n## T5 — the row added after approval\n\ncause: the defect · belongs: lib/e.sh · removed by: the fix\nRulings: the words at birth.\n' >> "$KSP"
+poke "$KS" task-add T5
+KS_BORN="$(/usr/bin/grep '|ev=born|row=T5|' "$KSL" | tail -1)"
+expect_eq "KS-4 task-add of a row added after approval is born (exit 0)" "0" "$RC"
+expect_regex "KS-4b …its born event carries the section's sum" '\|sum=[0-9]+\|' "$KS_BORN|"
+cp "$KSP" "$TMPROOT/ks-born.plan.md"
+poke "$KS" brief T5 ks-T5
+expect_eq "KS-4c the born row as task-add saw it renders (exit 0)" "0" "$RC"
+awk '{ print } /^Rulings: the words at birth\.$/ { print "Rulings: a design answer typed in after birth." }' "$KSP" > "$KSP.n" && mv "$KSP.n" "$KSP"
+poke "$KS" brief T5 ks-T5
+expect_eq "KS-5 a born row whose section was edited after its birth is refused (exit 1)" "1" "$RC"
+expect_contains "KS-5b …saying its section differs from the one born at task-add" "T5's section differs from the one born at task-add" "$OUT"
+expect_contains "KS-5c …naming rule with the row" "--belongs 'T5'" "$OUT"
+cp "$TMPROOT/ks-born.plan.md" "$KSP"
+
+# The tool's own verbs write the roster and the log, never the plan: after each, both rows still render.
+KS_SUM="$(cksum < "$KSP")"
+printf "done\n" > "$KS/ks-done.md"
+new_roster "$KS"; s30_row "$KS" row=T2 "deliverable=$KS/ks-done.md" "$(said "$KS" w1)"
+poke "$KS" amend w1 --files+ lib/z.sh --reason 'one more file'; KS_V="$RC"
+poke "$KS" hold w1 "kept on purpose"; KS_V="$KS_V|$RC"
+ta_put "$KSP" '| T6 | 4 | build | Another row added. It is added too. | — | 30 | REQ-1 | lib/f.sh, tests/f.test.sh | — |'
+printf '\n## T6 — another row added\n\ncause: a second defect · belongs: lib/f.sh · removed by: the fix\n' >> "$KSP"
+cp "$KSP" "$TMPROOT/ks-six.plan.md"; KS_SUM="$(cksum < "$KSP")"
+poke "$KS" task-add T6; KS_V="$KS_V|$RC"
+expect_eq "KS-6 setup: amend, hold and a second task-add each exit 0" "0|0|0" "$KS_V"
+expect_eq "KS-6b …and the plan's bytes are as they were" "$KS_SUM" "$(cksum < "$KSP")"
+poke "$KS" brief T2 ks-T2; KS_V="$RC"; poke "$KS" brief T5 ks-T5
+expect_eq "KS-6c …after which the approved row and the born row each render (exit 0)" "0|0" "$KS_V|$RC"
+
 finish
