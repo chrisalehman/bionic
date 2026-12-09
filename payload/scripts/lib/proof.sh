@@ -2205,7 +2205,9 @@ _proof_past_f() {
 }
 
 # _proof_path_walk <tree> <from> <to> -> 0 with _PROOF_WALK a `C<TAB><commit><TAB><prose><TAB><release>` line per
-# first-parent commit past <from>, oldest first; 1 when git cannot list it.
+# first-parent commit past <from>, oldest first; 1 when git cannot list it. <prose> is 1 when every path is a prose path;
+# <release> is 1 when every path is a release path or a prose path, so a merge of plugin.json and a promoted design
+# reads as release and one path outside both lists reads as owed.
 _proof_path_walk() {
   local tree="$1" files f c="" prose=1 rel=1 plist
   _PROOF_WALK=""
@@ -2217,7 +2219,7 @@ _proof_path_walk() {
       '') continue ;;
       $'\001'*) [ -z "$c" ] || _PROOF_WALK="$_PROOF_WALK"$'\n'"C	$c	$prose	$rel"; c="${f#?}"; prose=1; rel=1; continue ;;
     esac
-    [ "$rel" = 0 ] || _proof_release_path "$f" || rel=0
+    [ "$rel" = 0 ] || _proof_release_path "$f" || prose_path "$f" "$plist" || rel=0
     [ "$prose" = 0 ] || prose_path "$f" "$plist" || prose=0
   done <<PROOF_PATH_WALK
 $files
