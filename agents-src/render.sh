@@ -18,7 +18,7 @@
 #                                <!-- NAME-END -->, NAME the block's filename upper-cased.
 #   <!-- AGENT-ROSTER -->        one table row per role, from its template's frontmatter.
 # PLACEHOLDERS, replaced inline in any template line or block:
-#   @@PLAN_EDIT_HOW@@            PLAN_EDIT_HOW of payload/scripts/lib/plan-read.sh.
+#   @@PLAN_EDIT_HOW@@, @@FIRST_PRINCIPLES@@  the constant so named, of lib/plan-read.sh and lib/opinion.sh.
 #   @@PLUGIN_VERSION@@           .version of payload/.claude-plugin/plugin.json, baked at
 #                                render time so a shipped page reads no file at run time.
 # A missing block, plugin.json or version fails the render: a final with a hole in it
@@ -36,9 +36,8 @@
 #                                        `git archive HEAD`. Implies --check; no write form.
 #
 # THE ARCHIVE ARM. --check renders from the sources on disk, so an untracked, ignored or
-# unstaged input passes there while a clone of HEAD renders something else. --archive
-# renders from HEAD and diffs against this tree's finals; red names the file whose input
-# is not committed.
+# unstaged input passes there while a clone of HEAD renders something else; --archive's
+# red names the file whose input is not committed.
 #
 # Paths derive from this script's location, never $PWD; templates render in C byte order, case folded.
 
@@ -75,6 +74,8 @@ PLUGIN_JSON_REL="payload/.claude-plugin/plugin.json"
 VERSION_PLACEHOLDER='@@PLUGIN_VERSION@@'
 HOW_PLACEHOLDER='@@PLAN_EDIT_HOW@@'
 PLAN_LIB_REL="payload/scripts/lib/plan-read.sh"
+FP_TOKEN='@@FIRST_PRINCIPLES@@'
+OPINION_LIB_REL="payload/scripts/lib/opinion.sh"
 
 # Every path a root decides. Called now, so nothing is unset under `set -u`, and again
 # after the argument parse, the only thing that moves SRC_ROOT.
@@ -83,6 +84,7 @@ derive_roots() {
   BLOCK_DIR="$SRC_DIR/blocks"
   PLUGIN_JSON="$SRC_ROOT/$PLUGIN_JSON_REL"
   PLAN_LIB="$SRC_ROOT/$PLAN_LIB_REL"
+  OPINION_LIB="$SRC_ROOT/$OPINION_LIB_REL"
   MANIFEST="$OUT_ROOT/$MANIFEST_REL"
 }
 derive_roots
@@ -109,9 +111,9 @@ plugin_version() {
 
 # fill_line <text> -> FILLED, the text with each placeholder it holds replaced; nonzero when its source cannot answer.
 # Bash's own replacement rather than sed: a value is arbitrary text, and `&` or `|` in it would be a sed metacharacter.
-# The phrase is the constant's one-line single-quoted value, read as text: the library is not sourced to render a page.
+# A phrase is its constant's one-line single-quoted value, read as text: no library is sourced to render a page.
 fill_line() {
-  local version how
+  local version how fp
   FILLED="$1"
   if [ "${FILLED#*$VERSION_PLACEHOLDER}" != "$FILLED" ]; then
     version="$(plugin_version)" || return 1
@@ -121,6 +123,11 @@ fill_line() {
     how="$(sed -n "s/^PLAN_EDIT_HOW='\([^']*\)'\$/\1/p" "$PLAN_LIB" 2>/dev/null | head -1)"
     [ -n "$how" ] || { echo "render.sh: $PLAN_LIB_REL declares no PLAN_EDIT_HOW, and a page needs the phrase from it" >&2; return 1; }
     FILLED="${FILLED//$HOW_PLACEHOLDER/$how}"
+  fi
+  if [ "${FILLED#*$FP_TOKEN}" != "$FILLED" ]; then
+    fp="$(sed -n "s/^FIRST_PRINCIPLES='\([^']*\)'\$/\1/p" "$OPINION_LIB" 2>/dev/null | head -1)"
+    [ -n "$fp" ] || { echo "render.sh: $OPINION_LIB_REL declares no FIRST_PRINCIPLES, and a page needs the question from it" >&2; return 1; }
+    FILLED="${FILLED//$FP_TOKEN/$fp}"
   fi
 }
 
