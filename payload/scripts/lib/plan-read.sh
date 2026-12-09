@@ -342,7 +342,26 @@ PLAN_READ_GONE_KEYS="abandoned cleaned current approved-by"
 PLAN_READ_GONE_SECTIONS="Verification Matrix|SDLC State|Handoff"
 PLAN_READ_NINE="id step kind task deps size serves files artifact"
 
-# <plan> -> at version 15, a line per part it has no place for. 0 with faults, 1 with none.
+# <plan> -> the Tasks table in one walk: a line per cell a version-15 row has no place for, a \034 line, then
+# `<id><TAB><task>` per row whose title can pass PLAN_TITLE_CAP: its text before the first `. `, else ` · `, is over
+# the cap in bytes (a column is at least a byte), or is blank but for one closing `.` (the title is then the cell).
+_plan_read_tasks_shape() {
+  bionic_need plan.sh plan_task_title || :
+  _plan_read_lines "$1" | LC_ALL=C awk -v sec=Tasks -v key=id -v nine=" $PLAN_READ_NINE " -v most="${PLAN_TITLE_CAP:-0}" '
+    function start(   i) {
+      for (i = 1; i <= nh; i++) { if (name(i) == "task") tc = i; if (index(nine, " " name(i) " ") == 0)
+        print "line " NR ": the Tasks table holds the cell " name(i) " — a version-15 row is its nine authored cells" }
+      print "\034"
+    }
+    function row(   t, u, v, p) {
+      if (!tc) return
+      t = r[tc]; gsub(/\t/, " ", t); u = t; p = index(u, ". "); if (!p) p = index(u, " \302\267 "); if (p) u = substr(u, 1, p - 1)
+      v = u; sub(/[.]$/, "", v)
+      if (length(u) > most + 0 || v !~ /[!-~]/) { p = r[kc]; gsub(/\t/, " ", p); print p "\t" t }
+    }'"$_PLAN_READ_TABLE"
+}
+
+# <plan> [<its Tasks walk>] -> at version 15, a line per part it has no place for. 0 with faults, 1 with none.
 plan_read_faults() {
   [ -f "${1:-}" ] || return 2
   local v secs cells keys
@@ -350,13 +369,8 @@ plan_read_faults() {
   [ "${v#*=}" = 15 ] || return 1
   secs="$(plan_read_heading "$1" "$PLAN_READ_GONE_SECTIONS" | awk -F'\t' '{
     print "line " $1 ": ## " $2 " — a version-15 plan holds no verification matrix, state or handoff section" }')" || :
-  cells="$(_plan_read_lines "$1" | awk -v sec=Tasks -v key=id -v nine=" $PLAN_READ_NINE " '
-    function start(   i) {
-      for (i = 1; i <= nh; i++) if (index(nine, " " name(i) " ") == 0)
-        print "line " NR ": the Tasks table holds the cell " name(i) " — a version-15 row is its nine authored cells"
-      stop = 1
-    }
-    function row() { }'"$_PLAN_READ_TABLE")" || :
+  if [ $# -gt 1 ]; then cells="$2"; else cells="$(_plan_read_tasks_shape "$1")" || :; fi
+  cells="${cells%%$'\034'*}"; cells="${cells%$'\n'}"
   keys="$(plan_read_header "$1" | awk -F= -v gone=" $PLAN_READ_GONE_KEYS " 'index(gone, " " $1 " ") {
     print "header key " $1 ": — the log holds this fact now, and the reader answers from no such key" }')" || :
   [ -n "$secs$cells$keys" ] || return 1
@@ -375,20 +389,21 @@ plan_shape_faults() {
   case "$h" in *$'\n'canonical_sdlc_version=15$'\n'*) ;; *) return 1 ;; esac
   case "$h" in *$'\n'scale=task$'\n'*) u=0
     case "$h" in *$'\n'rigor=double$'\n'*) case "$h" in *$'\n'multi_agent=true$'\n'*) u=1 ;; esac ;; esac ;; esac
-  h="$(_plan_shape_put version-15 "$(plan_read_faults "$1")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
-    _plan_shape_put title "$(plan_read_title_faults "$1")"
+  h="$(t="$(_plan_read_tasks_shape "$1")" || :
+    _plan_shape_put version-15 "$(plan_read_faults "$1" "$t")"; _plan_shape_put criterion-task "$(plan_read_criterion_faults "$1")"
+    _plan_shape_put title "$(plan_read_title_faults "$1" "$t")"
     [ "$u" = 0 ] || ! bionic_need units.sh units_validate || ! units_rows "$1" >/dev/null 2>&1 \
       || _plan_shape_put tasks-invalid "$(units_validate "$1" "${2:-}" 2>/dev/null)")"
   [ -n "$h" ] && printf '%s\n' "$h"
 }
-# <plan> -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
+# <plan> [<its Tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
 plan_read_title_faults() {
-  local rows row c id t out="" cells
+  local rows id t out=""
   bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
-  rows="$(plan_read_rows "$1" Tasks 2>/dev/null)" || return 1
-  while IFS= read -r row; do
-    id=""; t=""; IFS=$'\t' read -r -a cells <<< "$row"
-    for c in ${cells[@]+"${cells[@]}"}; do case "$c" in id=*) id="${c#id=}" ;; task=*) t="${c#task=}" ;; esac; done
+  if [ $# -gt 1 ]; then rows="$2"; else rows="$(_plan_read_tasks_shape "$1")" || :; fi
+  case "$rows" in *$'\034'*) rows="${rows#*$'\034'}"; rows="${rows#$'\n'}" ;; *) rows="" ;; esac
+  [ -n "$rows" ] || return 1
+  while IFS=$'\t' read -r id t; do
     t="$(plan_task_title "$t")"; _bionic_cols_into "$t"
     [ "$BIONIC_COLS" -le "$PLAN_TITLE_CAP" ] || out="${out}${id}: its title is ${BIONIC_COLS} characters, the cap is ${PLAN_TITLE_CAP}: ${t}"$'\n'
   done <<< "$rows"
