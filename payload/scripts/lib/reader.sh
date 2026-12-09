@@ -11,7 +11,7 @@ _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
 # Its callers find the landing library loaded through it.
-bionic_need line.sh line_answers
+bionic_need line.sh line_answers_v3
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }

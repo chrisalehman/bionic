@@ -4,10 +4,8 @@
 #   log_append <event type> <key>=<value>…   appends to the file RUN_LOG names:
 #       run/v1|ev=<event type>|<key>=<value>|…|at=<UTC seconds>
 #
-# Fields are read by name, never by place. `ev=` and `at=` are set here, so a caller's field named either
-# is refused, as is a value holding `|` or a line break; any other control byte (0x01-0x1F, 0x7F) becomes a space.
-# LOG_AT, in `at=`'s shape, overrides the clock.
-# LOG_TYPES is the closed list of event types; a type outside it is refused.
+# Fields are read by name. `ev=` and `at=` are set here: a caller's field named either, a value holding `|` or a line
+# break, or a type outside LOG_TYPES is refused; another control byte becomes a space; LOG_AT overrides the clock.
 #
 # EXITS. 0 appended; 2 refused with the file untouched; 1 the write failed. One write(2) a line: no interleaving.
 #
@@ -51,9 +49,9 @@ log_append() {
 
 LOG_COPY_WHY="no copy of this open run's log stood, so one was made from the log as found"
 
-_log_put() {  # <log> <line> -> 0 appended, 1 not
+_log_put() {  # <log> <line> -> 0 appended, 1 not; a hold dropped
   local rc
-  _log_put_line "$@"; rc=$?
+  _PRESENT_HOLD=""; _log_put_line "$@"; rc=$?
   _log_moved
   return "$rc"
 }
@@ -96,7 +94,7 @@ log_copy_take() {
 _log_copy_record() {  # <plan> -> the record of the log placed last written
   local plan
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
-  plan="$(_seal_canon "$1")"; rm -f "${_LC_COPY%.log}.present"
+  plan="$(_seal_canon "$1")"; rm -f "${_LC_COPY%.log}.present" "${_LC_COPY%.log}".*.state "${_LC_COPY%.log}".*.lists
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$_LC_LOG" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${_LC_COPY%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
 }
@@ -176,7 +174,8 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}.present"
+  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}.present" "${LOG_COPY_REC%.copy}".*.state \
+    "${LOG_COPY_REC%.copy}".*.lists
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 

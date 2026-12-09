@@ -326,15 +326,19 @@ _proof_release_made() {
   chk="$(proof_check_passes "${1:-}" "${2:-}")" || return 2
   [ -n "$chk" ] && rec="$(proof_debt_record "$1" "$2" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
   rd="$(_proof_release_readers)"; [ -n "$rd" ] || { printf '%s\n' "$chk"; return 0; }
-  PROOF_K="$chk" PROOF_R="$rd" _proof_read "$rec" "$_LINE_GREEN_AWK"'
+  PROOF_K="$chk" PROOF_R="$rd" _proof_read_v3 "$rec" "$_LINE_GREEN_AWK"'
     $1 == "verdict" && (o = line_kv("o") + 0) > vo[x = line_kv("commit") SUBSEP line_kv("suite")] { vo[x] = o; v[x] = line_green() ? "green" : "-" }
     END { n = split(ENVIRON["PROOF_K"], k, "\n"); m = split(ENVIRON["PROOF_R"], rd, "\n")
       for (i = 1; i <= n; i++) { ok = 1; for (j = 1; j <= m; j++) if (v[k[i], rd[j]] != "green") ok = 0; if (ok) print k[i] } }'
 }
-# _proof_read <record> <awk args…> -> the awk over the kept answers, or over none when the record is not there, so what its program reads beside it (the suite stamps) still prints
-_proof_read() {
+_proof_read() {  # <record> [awk options] <program> -> it over the stored state; no record, no answers
   local r="${1:-}"
   if line_held "$r"; then line_answers "$@"
+  else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
+}
+_proof_read_v3() {
+  local r="${1:-}"
+  if line_held "$r"; then line_answers_v3 "$@"
   else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
@@ -739,7 +743,7 @@ _proof_fixed_made() {
   [ -n "$born" ] || [ -n "$moved" ] || return 0
   rec="$(proof_debt_record "$plan" "$tree")" || return 0
   _proof_fields && line_held "$rec" || return 0
-  out="$(PROOF_B="$moved"$'\n'"$born" _proof_read "$rec" '
+  out="$(PROOF_B="$moved"$'\n'"$born" _proof_read_v3 "$rec" '
     BEGIN { n = split(ENVIRON["PROOF_B"], L, "\n")
       for (i = 1; i <= n; i++) if (split(L[i], b, "\t") && !(b[2] in seen1)) { seen1[b[2]] = 1; nb++; brow[nb] = b[1]; bid[nb] = b[2]; bhow[nb] = b[3]; want[b[1]] = 1 } }
     $1 == "verdict" && ((r = line_kv("row")) in want) && (c = line_kv("commit")) != "" && (s = line_kv("suite")) != "" {
@@ -800,7 +804,7 @@ _proof_regression_heads() {
   local inh pl
   _proof_fields || return 0
   inh="$(proof_inherited "$1")" && pl="$(proof_lines "$1")" || return 2
-  PROOF_I=",$inh," PROOF_PL="$pl" _proof_read "${2:-}" "$(proof_awk)"'
+  PROOF_I=",$inh," PROOF_PL="$pl" _proof_read_v3 "${2:-}" "$(proof_awk)"'
     function inh(s) { return index(ENVIRON["PROOF_I"], "," s ",") > 0 }
     function clean(o,   n, a, i) { n = split(o, a, ","); for (i = 1; i <= n; i++) if (a[i] != "" && !inh(a[i])) return 0; return 1 }
     function put(h) { if (!(h in out)) { out[h] = 1; print h } }
@@ -1031,7 +1035,7 @@ _proof_records() {
     gd="$(git_common_dir "$co" 2>/dev/null)"
   fi
   [ -z "$gd" ] || for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do [ ! -f "$f" ] || st="$st$f"$'\n'; done
-  PROOF_ST="$st" _proof_read "$rec" "$_LINE_GREEN_AWK"'
+  PROOF_ST="$st" _proof_read_v3 "$rec" "$_LINE_GREEN_AWK"'
     function key(p) { sub(/.*\//, "", p); return p }
     function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") key(a[i]); return o }
     { r = line_kv("row"); c = line_kv("commit") }
@@ -1095,7 +1099,7 @@ proof_regression_fold() {
   res="$(proof_regression_results "$log")"
   [ -n "$res" ] || return 0
   rec="$(line_record "$plan" 2>/dev/null)" || rec=""
-  [ -z "$rec" ] || had="$(_proof_read "$rec" -v c="$head" -v l="$rel" '
+  [ -z "$rec" ] || had="$(_proof_read_v3 "$rec" -v c="$head" -v l="$rel" '
     $1 == "verdict" && line_kv("commit") == c && line_kv("log") == l && line_kv("kind") == "regression" { print line_kv("suite") }' 2>/dev/null)"
   while IFS='	' read -r s r; do
     [ -n "$s" ] || continue
@@ -2425,7 +2429,7 @@ proof_debts_read() {
       for (j = 1; j <= no; j++) print ord[j] "\t" ((ord[j] in bad) ? "" : when[ord[j]])
     }'
   if [ -n "${2:-}" ] && _proof_held_dir && _proof_reader_load && [ "$(reader_log "$2" 2>/dev/null)" = "$1" ] && proof_facts_at "$2"
-  then _proof_facts_awk -F'[| ]' "$_LINE_FIELDS_AWK$p"; else _proof_read "$1" -F'[| ]' "$p"; fi 2>/dev/null
+  then _proof_facts_awk -F'[| ]' "$_LINE_FIELDS_AWK$p"; else _proof_read_v3 "$1" -F'[| ]' "$p"; fi 2>/dev/null
 }
 
 # proof_debts_open <debts> < <approval and proof lines> -> each debt left open: cleared by a floor or task proof
@@ -2781,7 +2785,7 @@ _facts_born_made() {
         print PROOF_EVIDENCE "\t" PROOF_QUESTION
       }')"
   fi
-  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read "$rec" '
+  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read_v3 "$rec" '
     function rec_of(id) { return match(id, /#[0-9]+$/) ? substr(id, 1, RSTART - 1) : "" }
     function addq(cur, qs,   n, a, i) {
       n = split(qs, a, " ")

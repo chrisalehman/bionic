@@ -1353,8 +1353,8 @@ co_cont_hh_none() {  # -> 0 when the continuation holds no `hand-holds: ` line u
 # The continuation has one writer: a close row ever dispatched whose Files name it, else the close.
 # co_rows_sent -> every row the log ever dispatched, cancelled or not; 2 unreadable.
 co_rows_sent() {
-  bionic_need reader.sh reader_log && bionic_need line.sh line_answers || return 2
-  line_answers "$(reader_log "$PLAN" 2>/dev/null)" '$1 == "one" && line_kv("of") == "dispatch" { print line_kv("row") }'
+  bionic_need reader.sh reader_log && bionic_need line.sh line_answers_v3 || return 2
+  line_answers_v3 "$(reader_log "$PLAN" 2>/dev/null)" '$1 == "one" && line_kv("of") == "dispatch" { print line_kv("row") }'
 }
 # co_cont_owner -> the close row that owns the continuation, or nothing
 co_cont_owner() {

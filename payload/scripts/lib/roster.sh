@@ -685,11 +685,11 @@ _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 # The calls with an id since the plan's approval, from the kept answers, tab-joined; 2 unread.
 calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <kept|-> <fallback|->
   local log at out
-  { bionic_need reader.sh reader_log && bionic_need line.sh line_answers && bionic_need proof.sh proof_facts_at \
+  { bionic_need reader.sh reader_log && bionic_need line.sh line_answers_v3 && bionic_need proof.sh proof_facts_at \
     && bionic_need owed.sh owed_approved_ready && log="$(reader_log "${1:-}" 2>/dev/null)" && proof_facts_at "$1" 2>/dev/null \
     && at="$(owed_approved_ready)"; } || return 2
   [ -n "$at" ] || return 0
-  out="$(line_answers "$log" -v at="$at" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" && line_kv("cause") != "" \
+  out="$(line_answers_v3 "$log" -v at="$at" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" && line_kv("cause") != "" \
     && line_kv("recorded") ~ /^[0-9]+$/ && line_kv("recorded") + 0 >= at + 0 {
       printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", line_kv("id"), line_kv("row"), line_kv("cause"), line_kv("text"), line_kv("belongs"),
         (line_kv("answer") != "" ? line_kv("answer") : "-"), (line_kv("kept") != "" ? line_kv("kept") : "-"), (line_kv("fallback") != "" ? line_kv("fallback") : "-") }')" \
@@ -812,8 +812,8 @@ ruling_fold() {  # <roster> [<writer>]
     { awk -v us="$RULING_US" "$_ROSTER_OPEN_AWK"'
         index($0, "roster-state/") == 1 { p = _roster_kv($0, "plan"); if (p != "" && p != "none") print p }' "$f"
       printf '%s\n' "$_RULING_PLAN"; } | awk 'NF && !seen[$0]++' | while IFS= read -r p; do
-      bionic_need reader.sh reader_log && bionic_need line.sh line_answers || break
-      line_answers "$(reader_log "$p" 2>/dev/null)" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" {
+      bionic_need reader.sh reader_log && bionic_need line.sh line_answers_v3 || break
+      line_answers_v3 "$(reader_log "$p" 2>/dev/null)" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" {
         i = "ruling/v1|id=" line_kv("id")
         if (line_kv("recorded") != "") print i "|writer=" line_kv("writer") "|recorded=" line_kv("recorded") "|text=" line_kv("text")
         if (line_kv("pushed") != "") print i "|pushed=" line_kv("pushed") "|call=" line_kv("call")

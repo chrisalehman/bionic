@@ -168,7 +168,7 @@ fs() { present_at "$P" && printf '%s|' "$PRESENT_WHOLE" && _present_lines act al
 expect_eq "F3-4 the standing rulings appended after the present was kept are folded forward, in log order" \
   "|$(printf '%s\n' "$FA" "$FB" | grep 'key=standing')" "$(fgrow; pk fs)"
 printf '%s\n' 'f="$(declare -f _present_fold)"; eval "_pf${f#_present_fold}"' \
-  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$(printf %s "$5" | grep -v "|ev=cancel|")" "$6"; _pf "$@"; }' > "$PL/cancel"
+  '_present_fold() { set -- "$1" "$2" "$3" "$4" "$(printf %s "$5" | grep -v "|ev=cancel|")" "${@:6}"; _pf "$@"; }' > "$PL/cancel"
 PLANT="$PL/cancel" fgrow; expect_match "F3-3 a fold forward that drops a cancel before its offset answers otherwise" \
   "*approved release rc=0 *" "$(PLANT="$PL/cancel" fq kept | paste -sd' ' -)"
 fgrow; E="$(printf '%s\n' "$FA" | tail -1)"; FW="$(printf '%s\n%s\n' "$E" "$FB" | wc -c | tr -d ' ')"; CT="$PL/count"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"
@@ -179,7 +179,7 @@ pk present_at "$P"; : > "$CT"; BIONIC_COUNT="$CT" pk present_at "$P"; SH="$(head
 expect_eq "S2 no 0x1E or NUL in the kept file, and a fresh read takes its lines before the facts alone" "clean 1 0 yes" \
   "$(LC_ALL=C tr -d '\000\036' < "$ST" | cmp -s - "$ST" && echo clean) $(grep -c '^bytes present_load ' "$CT") $(awk -v h="$SH" '$2 == "present_load" && $3 > h + 0' "$CT" | grep -c .) $([ "$SH" -lt "$(wc -c < "$ST")" ] && echo yes)"
 pg() { sed "$1" "${READER%/*}/lib/present.sh"; printf '_PRESENT_SRC=%q\n' "${READER%/*}/lib/present.sh"; }
-pg 's/\[ "\$off" = 0 \] || case/off=""; case/' > "$PL/sum"; fgrow; : > "$CT"
+pg 's/_present_edge "\$new" \$((pa - at)) "\$edge" "\$off" || off=""/off=""/' > "$PL/sum"; fgrow; : > "$CT"
 BIONIC_COUNT="$CT" PLANT="$PL/sum" pk present_at "$P"
 expect_match "F2-1 freshness by a checksum of the file, never folding forward, reads the log whole" "*bytes reader_events *" \
   "$(cmp -s "$PL/sum" "${READER%/*}/lib/present.sh" || grep '^bytes ' "$CT")"
@@ -233,9 +233,9 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       "_proof_regression_heads $5 $L" "_proof_records $4 $L" "proof_regression_fold $5 $4 $6 $7/r.log r.log" "proof_debts_read $L" \
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold /dev/null"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
-    n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" >> "$K"; line_keep "$L"
+    n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" >> "$K"; line_held "$L" && bionic_need present.sh present_log && present_log "$L"
       w="$(present_log() { W=$1; }; present_read() { { printf "\035\n"; cat "$K"; } | awk -F"|" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK" |
-        awk -F"|" "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'"'"'$1 == "run/v1" && !_s { NR = 0; next } { _s = 1 }'"'"'"${!#}"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_keep "$L"; hf "$@")"
+        awk -F"|" "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'"'"'$1 == "run/v1" && !_s { NR = 0; next } { _s = 1 }'"'"'"${!#}"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_held "$L" && bionic_need present.sh present_log && present_log "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
     printf "|%s|%s\n" "$(printf "%s\n" $y | sort -u | grep -c .)" "$o"' \
@@ -520,7 +520,7 @@ expect_eq "D-1 the kept answers unloadable: landing-report, sitrep and the card 
 cat > "$SANDBOX/door-mut" <<'MUT'
 _proof_read_v3() {
   local r="$1" IFS=$' \t\n'; shift
-  if line_keep "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
+  if line_held "$r" && present_log "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 MUT
 fl_mut() {  # <copy> -> landing-report, planted, with _proof_read's /dev/null arm restored in the copy, then the copy clean again
@@ -583,10 +583,10 @@ LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
   b="$(sed -n "/^${ls#*:}() {/,/^}/p" "${ls%%:*}")"
   fl_judge "LS-${ls#*:}" "LS-${ls#*:} loads the answers through the door alone" "$(printf '%s\n' "$b" | grep -c .) lines" \
-    awk -v b="$b" 'BEGIN { exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines|line_keep/) }'
+    awk -v b="$b" 'BEGIN { exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines/) }'
 done
 
-section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
+setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
