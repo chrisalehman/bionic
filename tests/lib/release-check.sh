@@ -381,12 +381,19 @@ figures_limits() {
   echo "$n"; return "$bad"
 }
 # figures_counts <entry> -> each size count the entry or tests/lib/size.ceiling states at a head that differs from
-# `--count` there, then the count read; 2 when a named head cannot be counted.
+# `--count` there, then the count read. A head that is no commit here holds nothing, as a plan not found holds no
+# limit, with one line; 2 when a commit named cannot be counted.
 figures_counts() {
   local w hex nm x y c="" ph="" n=0 bad=0
   while read -r w hex nm x; do
     [ "$w" != entry ] || w="the entry"
-    [ "$hex" = "$ph" ] || { c="$(ratio_count "$hex")" || { echo "release-check: refused — figures cannot count $hex, the head $w names"; return 2; }; ph="$hex"; }
+    if [ "$hex" != "$ph" ]; then
+      ph="$hex" c=""
+      if ! git rev-parse -q --verify "$hex^{commit}" >/dev/null; then
+        echo "figures: $hex is no commit here, so the counts $w states at it are not held"
+      else c="$(ratio_count "$hex")" || { echo "release-check: refused — figures cannot count $hex, the head $w names"; return 2; }; fi
+    fi
+    [ -n "$c" ] || continue
     case "$nm" in count) y="$c" ;; tests) y="$(field_of 1 $c)" ;; comment) y="$(field_of 4 $c)" ;; tools) y="$(field_of 5 $c)" ;; *) continue ;; esac
     n=$(( n + 1 )); [ "$x" = "$y" ] && continue
     echo "release-check: $w states $nm $x; --count says $y"; bad=1

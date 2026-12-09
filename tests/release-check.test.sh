@@ -12,7 +12,8 @@
 #   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
 #            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
-#            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4).
+#            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4); a
+#            head that is no commit here is not held, with one line (fg5).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -229,6 +230,13 @@ fg_run "$FG_OK_O" "$FG_OK_K" "$FG_OK_S"
 expect_eq "(fg4) all three agree, the line naming no head and the sentence stating no limit unread: figures: 2 limits, 2 counts, 1 ceilings agree, rc 0" \
   "0|figures: 2 limits, 2 counts, 1 ceilings agree" "$RC_RC|$FG_OUT"
 [ "$RC_RC" = 0 ] || printf '%s\n' "$RC_OUT" | sed 's/^/    | /'
+# fails-when: a head this repository does not hold is refused, as a fixture holding a copy of a real entry would be, or
+# passes with no line saying it was not held.
+fg_run "$FG_OK_O" "$FG_OK_K" "$FG_OK_S
+tools v9.9.9 1 # at 0123456789ab"
+expect_eq "(fg5) a head that is no commit here is not held, with one line, and the rest agree, rc 0" \
+  "0|figures: 0123456789ab is no commit here, so the counts tests/lib/size.ceiling states at it are not held|figures: 2 limits, 2 counts, 1 ceilings agree" \
+  "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
 
 finish
