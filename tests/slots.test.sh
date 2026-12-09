@@ -831,15 +831,15 @@ room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale 
 }
 NONE="$SANDBOX/.none.jsonl"; mk_transcript "$NONE" none
 room_wall() {  # <label> <repo> -> the verdict, and whether the refusal names the scale's cap
-  run_gate "$(mk_agent_payload "$SID_A" "$2" "$BRIEF_FULL" "W-NEW" "claude-sonnet-5" "${3:-$NONE}" "implementor")"
+  run_gate "$(mk_agent_payload "$SID_A" "$2" "$BRIEF_FULL" "W-NEW" "claude-sonnet-5" "$NONE" "implementor")"
   printf '%s.wall=%s\n' "$1" "$GATE_VERDICT"
   case "$GATE_VERR" in
     *"writers: budget=3 open=3 with-this-dispatch=4"*) printf '%s.cap=3\n' "$1" ;;
     *) printf '%s.cap=\n' "$1" ;;
   esac
 }
-if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; write_attestation "$2" "$SID_A"
-  bound_marker "$2" "$SID_A" "$2"/.bionic/docs/plans/*/*.plan.md; room_wall "$5" "$2" "$6"; exit 0; fi
+if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; NONE="$6"; write_attestation "$2" "$SID_A"
+  bound_marker "$2" "$SID_A" "$2"/.bionic/docs/plans/*/*.plan.md; room_wall "$5" "$2"; exit 0; fi
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
