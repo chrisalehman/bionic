@@ -52,11 +52,11 @@ prr_main() { git -C "$R" rev-parse --verify -q refs/heads/main; }
 prr_origin() { git -C "$R" rev-parse --verify -q refs/remotes/origin/main; }
 prr_close() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" \
-    bash "$R/payload/scripts/close-out.sh" "$P" "$1"
+    bash "$R/payload/scripts/close-out.sh" "$P" "$1"; L="$(run_log "$P")"
 }
 prr_landed() { /usr/bin/grep -c '|ev=published|row=T3|' "$L" 2>/dev/null | tr -d ' '; }
 prr_ask() { bash "$PRR_READER" "$P" asks | /usr/bin/grep "|key=$1|"; }
-prr_copy() { bash -c '. "$1/log.sh" && _log_copy_place "$2" && [ -f "$_LC_COPY" ] && { cmp -s "$_LC_COPY" "$2" && echo same || echo differs; }' _ "$PRR_LIB" "$L"; }
+prr_copy() { [ -f "$L" ] && case "$L" in (*/.git/bionic-seal/*) [ ! -e "$(run_address "$P")" ] && echo one ;; esac; }  # the log is one file in the home
 # prr_strays -> the pid of each live process naming a world of this suite and a regression run (the pattern goes through the environment, so the reading's own awk never matches it).
 prr_strays() {
   PRR_W="$WORLD_ROOT/" ps -axo pid=,command= \
@@ -114,7 +114,7 @@ prr_watch_world() {  # <name> [bare] -> §OPEN-ONLY's fixture armed and publishe
 prr_pass() {
   door_run "$R" env PATH="$RH_GHPATH" HOME="${R%/project}/home" BIONIC_CLAUDE_HOME="${R%/project}/home/.claude" "$@" \
     bash -c 'bash "$1" tick --watch 2>/dev/null; echo "rc=$?"' _ "$DOOR_POKER"
-  PASS_RC="$(printf '%s\n' "$DOOR_OUT" | sed -n '$s/^rc=//p')"; PASS_OUT="$(printf '%s\n' "$DOOR_OUT" | sed '$d')"
+  PASS_RC="$(printf '%s\n' "$DOOR_OUT" | sed -n '$s/^rc=//p')"; PASS_OUT="$(printf '%s\n' "$DOOR_OUT" | sed '$d')"; L="$(run_log "$P")"
 }
 prr_side() {  # <name> -> one commit of someone else's on the bare remote's main, pushed from a clone of its own
   local c="$WORLD_ROOT/side-$1"
