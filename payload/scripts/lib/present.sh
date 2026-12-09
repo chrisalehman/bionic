@@ -141,7 +141,7 @@ present_log() {
   case "$h" in "present/v3|"*) [ -z "$ld" ] && [ "$k" != "$_PRESENT_CODE" ] || { off="${h#present/v3|}"; c="${off#*|}"; off="${off%%|*}"; } ;; esac
   case "$off" in ''|*[!0-9]*) off="" ;; *)
     _log_bytes "$edge"; [ "$off" = 0 ] && h=0 || h=$((_LB + 1)); h=$((off - h))
-    new="$(tail -c "+$((h + 1))" "$src" 2>/dev/null; printf x)"; new="${new%x}"
+    new="$(tail -c "+$((h + 1))" "$src" 2>/dev/null; printf x)"; new="${new%x}"; [ "$st" = - ] || [ -f "$st" ] || off=""
     _log_bytes "$new"; [ -z "${BIONIC_COUNT:-}" ] || printf 'bytes present_at %s\n' "$_LB" 2>/dev/null >>"$BIONIC_COUNT" || :
     [ "$off" = 0 ] || case "$new" in "$edge"$'\n'*) new="${new#"$edge"$'\n'}" ;; *) off="" ;; esac ;;
   esac

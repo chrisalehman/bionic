@@ -387,7 +387,8 @@ expect_eq "PT1 a bound handoff with a purpose, a minute on, exits 0; the reader'
 section "§PUBLISH: a handoff publishes nothing; the run goes on, its log in the tool's home"
 # fails-when: a handoff copies the log to the record's address, or the log reads otherwise through the reader after it.
 HF_ADDR="$HF_R/${HF_LEDGER_REL%/*}/run.log"; HF_RL="$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$HF_P" log)"
-expect_eq "P-2 control: the reader's log holds the handoff's line" 1 "$(printf '%s\n' "$HF_RL" | grep -c '|ev=handoff|')"
+expect_eq "P-2 control: the reader's log holds the handoff's line, the last of its handoffs" "$HF_DOOR" \
+  "$(printf '%s\n' "$HF_RL" | grep '|ev=handoff|' | tail -1 | sed -n 's/.*|path=\([^|]*\)|.*/\1/p')"
 expect_eq "P-2 a handoff leaves no file at the address, and the log reads the same through reader.sh after it" "no|same" \
   "$([ -e "$HF_ADDR" ] && echo yes || echo no)|$(printf '%s\n' "$HF_RL" | cmp -s - "$HF_REC" && echo same)"
 

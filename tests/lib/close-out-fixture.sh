@@ -6,7 +6,7 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/seal-fix
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/seal-fixture.sh" >&2; return 1; }
 declare -F run_log >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/run-log.sh" ] && . "${BASH_SOURCE[0]%/*}/run-log.sh"; } \
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/run-log.sh" >&2; return 1; }
-co_log() { run_log "$1/$PLAN_REL"; }  # <project> -> its run's log, as run_log names it
+co_log() { run_log "$1/$PLAN_REL" || printf '%s\n' "$1/$LOG_REL"; }  # <project> -> its run's log; a plan archived away, the address
 declare -F maker_stop >/dev/null 2>&1 || { [ -r "${BASH_SOURCE[0]%/*}/maker-stop.sh" ] && . "${BASH_SOURCE[0]%/*}/maker-stop.sh"; } \
   || { echo "close-out-fixture.sh: cannot load ${BASH_SOURCE[0]%/*}/maker-stop.sh" >&2; return 1; }
 # A WORLD_ROOT for the load alone: with none, worlds.sh would load world.sh, whose exports change a suite's environment.
