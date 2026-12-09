@@ -595,8 +595,8 @@ _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
 # Each open budget ask of <row> closed; with none open, no program started.
 worktree_budget_close() {  # <root> <plan> <row> <landed|dropped>
   local log t k
-  [ -n "${3:-}" ] && bionic_need owed.sh owed_list_plan && log="$(owed_register "$1" "$2")" && [ -f "$log" ] || return 0
-  t="$(<"$log")"
+  [ -n "${3:-}" ] && bionic_need owed.sh owed_list_plan && log="$(owed_register "$1" "$2")" && bionic_need line.sh line_held && line_held "$log" || return 0
+  t="$(<"$_LOG_FILE")"
   case "$t" in *"|ev=ask|key=budget:"*":$3|"*) ;; *) return 0 ;; esac
   while IFS=$'\t' read -r k _; do
     t="${k#budget:}"; t="${t%:"$3"}"
