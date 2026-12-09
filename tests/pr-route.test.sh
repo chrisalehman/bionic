@@ -31,6 +31,7 @@
 #   §MERGE    the pass that sees the merge closes the run: the integrate row lands at the merge, the run reads delivered,
 #             and a close that holds wakes once.
 #   §STRAY    the whole run a world's tick started detached is ended before the worlds go: none is alive at the end.
+#   §ANCHOR   any anchor is adopted; a line of no shape is refused.
 # Fixture fidelity: each case copies one door fixture (tests/lib/door.sh), built once with its remote and host, whose plan header names `integration-branch: main`; the remote is a bare repository (`rh_remote`), the host the stand-in gh (`rh_host`), the only gh on the PATH; nothing reaches a real remote or host.
 # Usage: bash tests/pr-route.test.sh
 
@@ -543,5 +544,16 @@ kill "$SR_PID" 2>/dev/null; wait "$SR_PID" 2>/dev/null
 prr_reap
 expect_eq "SR-1 at the suite's end no regression run started by a world of this suite is alive" "" \
   "$(prr_strays | paste -sd' ' -)"
+
+section "§ANCHOR: any anchor is adopted; a line of no shape is refused"
+# fails-when: the shape takes only #<digits>, or a line of no shape is dropped.
+AR="$WORLD_ROOT/an/.bionic/docs/plans/e/w2.requirements.md"; mkdir -p "$WORLD_ROOT/an/.bionic/docs/record/w1" "${AR%/*}"
+printf '## Deferrals\n\ndeferred: r/n.md#q-1-a 2 reach "t" stated="-" from=w1\n' > "$WORLD_ROOT/an/.bionic/docs/record/w1/continuation.md"
+an() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AR" 2>&1; echo "rc=$?"; }
+printf '## Inherited deferrals\n\nadopted: r/n.md#q-1-a as REQ-3\n' > "$AR"
+expect_eq "AN-1 a word anchor reads adopted" "adopted" "$(an | cut -f1 | head -1)"
+printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AR"
+AN_OUT="$(an)"
+expect_eq "AN-2 a line of no shape is named, exit 2" "yes|rc=2" "$(/usr/bin/grep -qF 'adopted: x#1 as req-3' <<< "$AN_OUT" && echo yes)|${AN_OUT##*$'\n'}"
 
 finish
