@@ -9,6 +9,10 @@
 #            deferral with no stated sentence (un1). `release_deferrals` says the same id is unread, and reads a
 #            sentence the entry holds as stated, both sides folded alike (un1e). A second pass of the question that
 #            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
+#   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
+#            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
+#            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
+#            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -90,8 +94,9 @@ rc_build() {
     && rc_lib proof_finding_event "$RC_PLAN" "ref=$RC_REF#2" severity=S3 reach=on to=deferred "title=the second limit" \
       "stated=$RC_S2" || return 1
   seal_fixture "$RC_PLAN"
-  note="$(cd "$P" && bash "$J/hooks/session-poker.sh" release-note --at "$h0" --on "$RC_ON" "$RC_PLAN" 2>&1)" || {
-    printf '%s\n' "$note" | sed 's/^/    | /' >&2; return 1; }
+  # Rendered under LC_ALL=C, as the check renders it: under a UTF-8 locale the reader cannot load the Latin-1 byte.
+  note="$(cd "$P" && LC_ALL=C bash "$J/hooks/session-poker.sh" release-note --at "$h0" --on "$RC_ON" "$RC_PLAN" 2>&1)" \
+    && [ -n "${note##*could not tell*}" ] || { printf '%s\n' "$note" | sed 's/^/    | /' >&2; return 1; }
   printf '# Changelog\n\n## %s — 2026-12-07\n\n### The work\n\n- one change\n\n### Known limits\n\n- %s\n- %s\n\n%s\n' \
     "$RC_V" "$RC_S1" "$RC_S2" "$note" > "$P/CHANGELOG.md"
   git -C "$P" add -A && git -C "$P" commit -qm "the entry"
@@ -171,5 +176,59 @@ expect_eq "(un2) the check names one deferral, not three, and passes" "0|known-l
 expect_eq "(un2b) …and release_deferrals answers that one deferral, stated" "release-check — deferral ${RC_REF%.md}-2.md#1: stated" \
   "$(rc_deferrals | paste -sd'|' -)"
 P="$UN_P" RC_PLAN="$UN_PLAN"
+
+section "§FIGURES: a limit, a size count or a command ceiling stated twice is held to its other statement"
+# fails-when: the check reads no opening, so a limit Known limits omit passes (fg1); it reads the entry's counts and not
+# tests/lib/size.ceiling's (fg2), or neither (fg2b); it holds no stated ceiling to SC_CEILING (fg3); or a matching
+# entry does not pass (fg4).
+# On a copy of the project, with a ceilings table and a commit whose count the entry and size.ceiling state.
+FG_P="$P" FG_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-3" && P="$RC_ROOT/project-3" && RC_PLAN="$P/${FG_PLAN#"$FG_P"/}"
+mkdir -p "$P/payload/scripts/lib" "$P/tests/lib"
+printf 'SC_CEILING="tick=483 close=1011"\n' > "$P/payload/scripts/lib/ceilings.sh"
+git -C "$P" add -A && git -C "$P" commit -qm "the ceilings"
+FG_AT="$(git -C "$P" rev-parse --short=12 HEAD)" FG_CL="$(cat "$P/CHANGELOG.md")"
+FG_N="$(cd "$P" && bash "$J/tests/lib/release-check.sh" --count "$FG_AT")"
+expect_true "(fg0) precondition: --count gives five numbers at the stated head: $FG_N" \
+  test -n "$(printf '%s\n' "$FG_N" | /usr/bin/grep -xE '[0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+')"
+FG_T="${FG_N%% *}"
+# fg_run <opening> <Known limits line> <size.ceiling text> -> the check over a commit whose entry opens with the opening and
+# whose Known limits begin with the line; FG_OUT its figures lines, joined by `|`, and RC_RC its exit.
+fg_run() {
+  printf '%s\n' "$FG_CL" | FG_O="$1" FG_K="$2" LC_ALL=C awk '
+    { print } /^## / { print ""; print ENVIRON["FG_O"] } /^### Known limits/ { print ""; print ENVIRON["FG_K"] }' \
+    > "$P/CHANGELOG.md"
+  printf '%s\n' "$3" > "$P/tests/lib/size.ceiling"
+  git -C "$P" add -A && git -C "$P" commit -qm "the entry, restated" || return 1
+  rc_run C
+  FG_OUT="$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -E '^figures: |^release-check: .*(Known limits omit|--count says|SC_CEILING says)' \
+    | paste -sd'|' -)"
+}
+# fg_open <group> <ceiling> -> an opening that states a limit Known limits carry, the group at FG_AT and the close ceiling.
+fg_open() {
+  printf '%s\n' "AC-9.9 is not met, the work to meet it carried (D9). The design follows D7. The close command starts 1,000" \
+    "programs against its ceiling of $2. The sizes are \`$1\` at \`$FG_AT\`."
+}
+FG_OK_O="$(fg_open "$FG_N" 1,011)"
+FG_OK_K='- AC-9.9 is not met, on the ruling D9.'
+FG_OK_S="tests v9.9.9 $FG_T # at $FG_AT
+comment v9.9.9 1 # counted by hand"
+fg_run "This release ships one change. AC-9.9 is not met, the work carried." "- Nothing more." "$FG_OK_S"
+expect_eq "(fg1) release-check: the opening states AC-9.9; Known limits omit it, rc 1" \
+  "1|release-check: the opening states AC-9.9; Known limits omit it" "$RC_RC|$FG_OUT"
+fg_run "$FG_OK_O" "$FG_OK_K" "tests v9.9.9 $((FG_T + 1)) # at $FG_AT"
+expect_eq "(fg2) release-check: tests/lib/size.ceiling states tests $((FG_T + 1)); --count says $FG_T, rc 1" \
+  "1|release-check: tests/lib/size.ceiling states tests $((FG_T + 1)); --count says $FG_T" "$RC_RC|$FG_OUT"
+fg_run "$(fg_open "$((FG_T + 1)) ${FG_N#* }" 1,011)" "$FG_OK_K" "$FG_OK_S"
+expect_eq "(fg2b) the entry's stated group differs by one: release-check: the entry states count …; --count says …, rc 1" \
+  "1|release-check: the entry states count $((FG_T + 1)) ${FG_N#* }; --count says $FG_N" "$RC_RC|$FG_OUT"
+fg_run "$(fg_open "$FG_N" 1,012)" "$FG_OK_K" "$FG_OK_S"
+expect_eq "(fg3) release-check: the entry states close 1012; SC_CEILING says 1011, rc 1" \
+  "1|release-check: the entry states close 1012; SC_CEILING says 1011" "$RC_RC|$FG_OUT"
+fg_run "$FG_OK_O" "$FG_OK_K" "$FG_OK_S"
+expect_eq "(fg4) all three agree, the line naming no head and the sentence stating no limit unread: figures: 2 limits, 2 counts, 1 ceilings agree, rc 0" \
+  "0|figures: 2 limits, 2 counts, 1 ceilings agree" "$RC_RC|$FG_OUT"
+[ "$RC_RC" = 0 ] || printf '%s\n' "$RC_OUT" | sed 's/^/    | /'
+P="$FG_P" RC_PLAN="$FG_PLAN"
 
 finish
