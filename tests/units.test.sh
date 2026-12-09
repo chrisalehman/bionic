@@ -811,7 +811,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
   local r a
   r="$(db_repo "cause-${2%%/*}")"; db_plan "$r" 9 "" "" >/dev/null
   DB_NO_CAUSE=1 db_poke "$1" "$r" T6 a.sh "$2"
-  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · belongs: <where the thing belongs> · removes · removed by:' || true)|$(cl_born "$r" T6)"
+  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · belongs: <where the thing belongs> · removed by:' || true)|$(cl_born "$r" T6)"
   db_cause "$(sed -n 's/^plan=//p' "$r/.bionic/tmp/engaged-$DB_SID.state")" T6; db_ta "$1" "$r" T6 a.sh "$2"
   printf '%s %s|%s' "$a" "$DB_RC" "$(cl_born "$r" T6)"
 }
@@ -1262,7 +1262,7 @@ expect_eq "KD-5b …and the kinds in one line nowhere, so the validator's words 
   "" "$(kd_spelt 'build test verify review doc integrate close prototype')"
 
 section "§LISTS — the measured keys and the debt kinds follow their sources"
-LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"; LS_D="${LIB%/*}"; LS_K="duplicate unpinned-pair one-case-abstraction"
+LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"; LS_D="${LIB%/*}"; LS_K="duplicate unpinned-pair one-case-abstraction workaround"
 ls_k() { (. "$REPO_ROOT/tests/lib/rehearsal-read.sh"; rt_measured_keys "$1"); }
 awk '1; /^  sitrep_m waste.waiting-on-you /{print "  sitrep_m zz.planted x"}' "$LS_S" > "$SANDBOX/ls.sh"
 expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's calls ends them" "yes|$(ls_k "$LS_S") zz.planted" \
