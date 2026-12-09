@@ -143,6 +143,27 @@ expect_eq "HH-mut0 the doctored copy differs from the script in exactly one line
   "$(diff "$SCRIPT" "$HH_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
 rm -rf "$HH_MUT"
 
+# SC: the poker the close starts is a stub that logs its arguments and runs the real one, so the children a verb starts show.
+SC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/close-out-sc.XXXXXX")"
+mkdir -p "$SC_DIR/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$SC_DIR/scripts/lib"
+ln -s "$REPO_ROOT/payload/scripts/card.sh" "$SC_DIR/scripts/card.sh"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\nexec bash "%s/payload/hooks/session-poker.sh" "$@"\n' "$SC_DIR" "$REPO_ROOT" > "$SC_DIR/poker.sh"
+sed "s|^co_poker() .*|co_poker() { printf '%s' \"$SC_DIR/poker.sh\"; }|" "$SCRIPT" > "$SC_DIR/scripts/close-out.sh"
+expect_eq "SC-0 precondition: the doctored copy differs from the script in exactly the poker's line" "1" \
+  "$(diff "$SCRIPT" "$SC_DIR/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
+sc_calls() {  # <verb> -> the stub's log from one run of the doctored close over a fresh fixture holding a continuation
+  local f; f="$(co_fixture "sc-$1")"; advance_to "$f" 8; rm -f "$SC_DIR/calls"
+  mkdir -p "$f/${CONT_REL%/*}"
+  printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$f/$CONT_REL"
+  SCRIPT="$SC_DIR/scripts/close-out.sh" run_close "$f" "$1"
+  cat "$SC_DIR/calls" 2>/dev/null
+}
+SC_CK="$(sc_calls check)"; SC_RUN="$(sc_calls run)"
+expect_nonempty "SC-1 precondition: the check's children are logged by the stub" "$SC_CK"
+expect_eq "SC-2 a run starts the scorecard's child once" "1" "$(printf '%s\n' "$SC_RUN" | /usr/bin/grep -c -e '^landing-report --scorecard ')"
+expect_eq "SC-3 a check writes no scorecard child" "0" "$(printf '%s\n' "$SC_CK" | /usr/bin/grep -c -e '^landing-report --scorecard ')"
+rm -rf "$SC_DIR"
+
 
 section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds on a declared floor's log"
 # The fixture's working head holds no tests/ directory, so only the declared floor can pass.
