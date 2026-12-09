@@ -20,6 +20,8 @@
 #   §LIFT    the library carries one reader and no lift; a row dispatch's roster contract is its brief file's
 #            as that reader reads it, and a label typed only in the prompt's prose changes nothing; amend,
 #            hold and extend keep the row's brief path and sum.
+#   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either is
+#            refused, naming rule; amend, hold and task-add leave the plan's bytes as they were.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -160,8 +162,8 @@ FS="$(make_repo files-suites)"
 ( cd "$FS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 FSREC="$FS/.bionic/docs/record/wave-01-fixture"; FSBD="$FSREC/briefs"; mkdir -p "$FSBD"
 FSP="$FS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FSP%/*}"
-{ printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'
-  plan_fixture_head
+bf_top() { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'; plan_fixture_head; }
+{ bf_top
   printf '| T1 | 4 | build | a section naming another suite | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
   printf '| T2 | 4 | build | a section naming none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n\n'
   printf '## T1 — a section naming another suite\n\nRulings: none.\n\nsuites: z.test.sh\n\n'
@@ -350,8 +352,7 @@ KS="$(make_repo kept-section)"
 ( cd "$KS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
 KSBD="$KS/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$KSBD"
 KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${KSP%/*}"
-{ printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'
-  plan_fixture_head
+{ bf_top
   printf '| T1 | 4 | build | the row left as approved | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
   printf '| T2 | 4 | build | the row edited after approval | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | the row with no section | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n\n'
@@ -360,8 +361,11 @@ KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "
 } > "$KSP"
 bind_marker "$KS" "$KSP"
 KSL="$(run_log "$KSP")"
-for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$KSL"
-printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$KSL"
+cat > "$KSL" <<EOF
+run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z
+run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z
+run/v1|ev=step|n=4|at=2026-10-04T00:06:00Z
+EOF
 KS_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$KS_LIB" "$KSP"
 cp "$KSP" "$TMPROOT/ks-approved.plan.md"
