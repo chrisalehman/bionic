@@ -1372,7 +1372,7 @@ EOF
           exit 0
         fi
         RA_NOW="$(date +%s)"
-        ruling_stamp "$ROSTER_FILE" "$RA_ID" "$RA_W" "shown=$RA_NOW" "by=ack" || {
+        ruling_stamp "$ROSTER_FILE" "$RA_ID" "$RA_W" "shown=$RA_NOW" "shown-by=ack" || {
           die "REFUSED — could not write to $ROSTER_FILE."
           exit 2
         }
