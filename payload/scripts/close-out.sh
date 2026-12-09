@@ -786,6 +786,12 @@ ${n##*/}
 act_tmp() {
   local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0
   before="$(tmp_count)"
+  # The roster this reads is wiped below, so the session's scratch folder is swept first.
+  scratch_home "$CO_SID"
+  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_HOME" ] \
+     && [ -O "$SCRATCH_HOME" ]; then
+    _co_tmp_scratch "$SCRATCH_SESSION"
+  fi
   if [ -n "$CO_SID" ]; then
     keep="$(engaged_marker_path "$ROOT" "$CO_SID" 2>/dev/null)" || keep=""
     [ -n "$keep" ] && [ -f "$keep" ] && [ ! -L "$keep" ] || keep=""
@@ -827,12 +833,6 @@ $entry
       if [ "$is_spared" != "yes" ] && [ -n "$keep" ] && [ "$entry" = "$keep" ]; then kept=1; continue; fi
       [ "$is_spared" = "yes" ] || { rm -rf "$entry"; removed=$((removed + 1)); }
     done <<< "$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 2>/dev/null)"
-  fi
-
-  scratch_home "$CO_SID"
-  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_HOME" ] \
-     && [ -O "$SCRATCH_HOME" ]; then
-    _co_tmp_scratch "$SCRATCH_SESSION"
   fi
 
   after="$(tmp_count)"
