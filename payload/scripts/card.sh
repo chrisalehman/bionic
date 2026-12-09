@@ -1201,7 +1201,7 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
 }
 
 # _card_inherited <requirements file> -> `<open|adopted|again|closed>\t<deferred line>` per predecessor line, then
-# `unknown\t<disposal line>` per disposal naming none or of no shape A `debt:` line prints
+# `unknown\t<disposal line>` per disposal naming none or of no shape. A `debt:` line prints
 # `open`, or `unknown` when `DEBT_LINE_ERE` refuses it.
 _card_inherit_from() {  # <requirements file> -> the continuation its run inherits from, or nothing
   local root slug
