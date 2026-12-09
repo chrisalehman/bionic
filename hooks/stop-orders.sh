@@ -21,10 +21,10 @@
 # holds: `stop-unrostered/v1|…|by=orchestrator|why=…|target=<name>`. The guard honours it once
 # within the TTL and writes the stop onto the roster; it is never an order.
 #
-# STANDDOWN lists, with a stop address, every row whose contract landed (the mark, MET against a
-# declared artifact, WAIVED, or acked while still listed), reports each row's tree as it stands
-# under LEASES, and lists the rest as LEFT ALONE. It stops, merges and removes nothing. The landing
-# predicate is `session-sweeper.sh verdict`'s; this script parses its lines.
+# STANDDOWN lists, with a stop address, every row done: the mark, WAIVED, acked while still listed, or
+# a read-only role MET against a declared artifact. A writer MET with no mark is LEFT ALONE, as are
+# the rest; each tree is reported under LEASES. It stops, merges and removes nothing. The predicate
+# is `session-sweeper.sh verdict`'s; this script parses its lines.
 #
 # FILES, under .bionic/tmp/: roster-<session>.state and sweeper-<session>.state are read;
 # stop-orders-<session>.state, append-only, is this script's.
@@ -646,7 +646,7 @@ EOF
       esac
     }
 
-    _ready=""; _held=""; _nready=0; _nheld=0; _landed=""
+    _ready=""; _held=""; _nready=0; _nheld=0; _nlanded=0; _landed=""
     while IFS= read -r _l; do
       [ -n "$_l" ] || continue
       _name=$(line_field "$_l" name)
@@ -655,8 +655,8 @@ EOF
       [ -n "$_name" ] || continue
       _row=$(roster_row_for "$_name")
       _deliv=$(line_field "$_row" deliverable)
-      _why=""
-      # Stoppable: an ack, the mark, WAIVED, or MET against a declared artifact (stop_guard's set).
+      _why=""; _sword="$_state"
+      # Stoppable: an ack, the mark, WAIVED, or a read-only role MET with an artifact.
       # Acked and gone is closed: not listed, its tree still reported. FOLLOW-UP holds the row.
       if [ "$_state" = "FOLLOW-UP" ]; then
         :
@@ -671,10 +671,11 @@ EOF
       elif [ "$_state" = "WAIVED" ]; then
         _why="waived"
       elif [ "$_state" = "MET" ] && [ -n "$_deliv" ]; then
-        _why="met"
+        if role_is_readonly "$(line_field "$_row" subagent_type)"; then _why="met"; else _sword="met, not landed"; fi
       fi
       if [ -n "$_why" ]; then
         _nready=$((_nready + 1))
+        case "$_why" in landed*) _nlanded=$((_nlanded + 1)) ;; esac
         _ready="${_ready}  $(stop_address "$_row" "$_name")   ($_why — $_name)
 "
         _land_row_tree "$_name" "$_state"
@@ -685,7 +686,7 @@ EOF
         if [ "$_live_ok" -eq 1 ]; then
           if _is_live "$_name"; then _liveness="   [live]"; else _liveness="   [not live]"; fi
         fi
-        _held="${_held}  $_name   ($_state — $_detail)${_liveness}
+        _held="${_held}  $_name   ($_sword — $_detail)${_liveness}
 "
       fi
     done <<EOF
@@ -693,7 +694,7 @@ $_lines
 EOF
 
     if [ "$_nready" -gt 0 ]; then
-      say "STAND DOWN — $_nready row(s) have landed; stop each by the address on its left:"
+      say "STAND DOWN — $_nready row(s) are done ($_nlanded landed); stop each by the address on its left:"
       printf '%s' "$_ready"
     elif [ -n "$_landed" ]; then
       say "no row awaits a stop; the rows below are closed and their agents gone."
