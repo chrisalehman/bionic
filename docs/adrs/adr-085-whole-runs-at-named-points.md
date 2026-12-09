@@ -26,6 +26,8 @@ created: 2026-11-22
 
 **Proposed** (Step 7, 2026-11-27). Drafted with the spec of wave 53 on 2026-11-22, before the build. Checked here against the settled head of the run, `5074682017bb`, and its two reviews. It amends ADR-065 in one respect, named under Decision.
 
+**Amended by** ADR-093 (Proposed 2026-12-01), which amends ADR-085: a whole-run point and the end-of-build whole run are one concept.
+
 ## Context
 
 ADR-065 set the landing method on 2026-10-19: each row runs the suites its brief names, and one run of every suite after the build finds the rest. The person rejected a second whole run, continuous runs, runs on spare capacity and the index of tests to files that night.

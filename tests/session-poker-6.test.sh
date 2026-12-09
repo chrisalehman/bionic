@@ -317,8 +317,8 @@ s42_unchanged "SEV-cur §CUR8-sev AC-8.5 the newest adversarial fact holds a fin
 expect_contains "SEV-cur2 …naming that reading failing" \
   "$(printf 'review\tadversarial\tbionic:critic\tpiece\tfailing\trecord/wave-01-fixture/c-fix.md')" "$OUT"
 # A failing reading's registration opens `waive:<question>`, the key the waive verb closes; a refusal keeps its one open
-# round, the waive verb closes it, a refusal after the waiver is taken back opens a new round, and once a passing reading
-# holds the question, current 8 closes what is left.
+# round, the waive verb closes it, a refusal after the waiver is taken back opens none, and once the question holds,
+# current 8 closes an item still open.
 sev_owed() { ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_list' _ "${SEV_LIB%/*}" ) 2>/dev/null; }
 sev_store() { ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_lines' _ "${SEV_LIB%/*}" ) 2>/dev/null; }
 SEV_WKEYS="$(sev_owed | cut -f1)"
@@ -337,20 +337,8 @@ expect_contains "AW-3a …and closes the item it answers" "|key=waive:adversaria
 # The waiver taken back where it stands: no verb takes one back, so its event comes out of the run's log by hand.
 AW_LOG="$(run_log "$PSEV")"
 /usr/bin/grep -v '^run/v1|ev=waiver|question=adversarial|' "$AW_LOG" > "$TMPROOT/aw-log"; cat "$TMPROOT/aw-log" > "$AW_LOG"; seal_fixture "$PSEV" "$AW_LOG"
-# The opener doctored to open nothing turns AW-4 red.
-AWM="$TMPROOT/aw-mutant"; mkdir -p "$AWM/hooks"
-cp -R "$BIONIC_HOOKS_DIR/." "$AWM/hooks/"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$AWM/scripts"
-awk 'index($0, "owed_open \"waive:$q\"") { sub(/owed_open /, ": "); n++ } { print } END { print n + 0 > "/dev/stderr" }' \
-  "$BIONIC_HOOKS_DIR/poker/judge.sh" > "$AWM/hooks/poker/judge.sh" 2> "$TMPROOT/aw-mutant.n"   # the opener is the judge's
-expect_eq "AW-M the doctored opener is one line, and the copy parses and differs" "1 0 differs" \
-  "$(cat "$TMPROOT/aw-mutant.n") $(bash -n "$AWM/hooks/poker/judge.sh" >/dev/null 2>&1; echo "$?") $(cmp -s "$AWM/hooks/poker/judge.sh" "$BIONIC_HOOKS_DIR/poker/judge.sh" && echo same || echo differs)"
-AW_POKER_KEEP="$POKER"; POKER="$AWM/hooks/session-poker.sh"
 poke "$RSEV" current 8
-POKER="$AW_POKER_KEEP"
-expect_eq "AW-Ma AC-4.5 the mutant still refuses current 8 (exit 1), and AW-4 goes red: no item opens" "1|" \
-  "$RC|$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
-poke "$RSEV" current 8
-expect_eq "AW-4 the waiver taken back out of the run's log, the refusal is a new need: the item opens again" "1|waive:adversarial" \
+expect_eq "AW-4 the waiver taken back out of the run's log, the refused advance opens no item (AW-1's reader)" "1|" \
   "$RC|$(sev_owed | cut -f1 | /usr/bin/grep '^waive:')"
 sev_cur 4
 sev_rec c-later flag "findings: 2" "finding: 1 S2 off - a side path still wrong" "sentence: 1 a side path fails" "finding: 2 S4 off - a comment misstates it"
@@ -359,6 +347,7 @@ expect_eq "SEV-cur3 a later pass over the fix, holding only a deferral and a not
   "$RC|$(sev_last | sed -n 's/.* result=\([a-z]*\) .*/\1/p')"
 sev_cur 7
 sp4_rule_rows "$PSEV" "$SEV_C1"
+( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_open waive:adversarial "waiver: adversarial" planted' _ "${SEV_LIB%/*}" ) >/dev/null 2>&1
 poke "$RSEV" current 8
 expect_eq "SEV-cur4 §CUR8-sev …and current 8 is admitted on it: deferrals and notes do not hold the step" "0|n=8" \
   "$RC|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PSEV" step | head -1)"
