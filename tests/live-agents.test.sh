@@ -747,6 +747,19 @@ GROWN_OUT="$(bash -c '
 expect_eq "a grown transcript is read again: one more stop with its result missing is still a made stop" \
   "$(printf '4\n5')" "$GROWN_OUT"
 
+# s5, s6: only the main thread makes a stop, and a stop by the roster address names the agent.
+T_MAIN="$SANDBOX/stops-main.jsonl"
+{
+  entry_stop "2026-09-05T03:11:00.000Z" "toolu_stop_addr" '{"task_id":"w-addr@session-11111111"}'
+  entry_stop "2026-09-05T03:11:10.000Z" "toolu_stop_side" '{"task_id":"w-side"}' | jq -c '.isSidechain = true'
+  entry_stop "2026-09-05T03:11:20.000Z" "toolu_stop_sub" '{"task_id":"w-sub"}' | jq -c '.agentId = "a1b2c3"'
+  entry_stop "2026-09-05T03:11:30.000Z" "toolu_stop_main" '{"task_id":"w-main"}' | jq -c '.isSidechain = false'
+} > "$T_MAIN"
+call_live_stops "$T_MAIN"
+expect_eq "s5: a stop by the address name@session-… prints the name alone" \
+  "$(printf 'w-addr 2026-09-05T03:11:00.000\nw-main 2026-09-05T03:11:30.000')" "$STOUT"
+expect_absent "s6: a TaskStop on a side chain or under an agent id is no stop the main thread made" "w-s" "$STOUT"
+
 call_live_stops "$SANDBOX/does-not-exist.jsonl"
 expect_empty "an unreadable transcript prints nothing" "$STOUT"
 expect_eq "…exit 0" "0" "$STRC"
