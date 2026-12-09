@@ -775,7 +775,6 @@ DP_PF
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
 fi
-# The tick names an agent past its time by this line, so a brief states a time `parse_seconds` reads.
 if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
   dispatch_finding duration "${C_DURATION:-absent}"
 fi

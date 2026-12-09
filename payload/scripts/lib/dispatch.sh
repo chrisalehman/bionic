@@ -373,7 +373,7 @@ Or waive it — the reason is recorded on the session roster either way:
     Deliverable-waiver: <why this dispatch produces nothing durable>
 
 Then retry the dispatch." ;;
-    duration)  # <the line's value, or absent>
+    duration)
       _dispatch_words "this brief states no time the tool can read" "add Expected duration:" \
 "Expected duration: ${1:-absent} — the tick names an agent past its time by this line; write a time
 parse_seconds reads (90s, 30m, 1h).
