@@ -1,8 +1,7 @@
 #!/bin/bash
-# hooks/dispatch-preflight.sh — PreToolUse|Agent: records a launch on the session's roster, then judges it. No
-# Agent call, no root, no session key or none engaged passes silently; an engaged one given nothing to read is
-# refused. Exit 2 is the environment's refusal, for the person; a brief or state fault is a `deny` on stdout with
-# exit 0, for the model. All else is on stderr.
+# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and judges a message
+# to a writer. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
+# A brief or state fault is a `deny` on stdout, exit 0; any other refusal is exit 2. All else is on stderr.
 
 set -uo pipefail
 
@@ -20,7 +19,13 @@ _jq() { printf '%s' "$BIONIC_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
 
 DP_NOTHING=""; [ -n "$BIONIC_INPUT$DP_ADMITTED_ONLY" ] || DP_NOTHING=1
 TOOL_NAME=$(_jq '.tool_name') || DP_NOTHING=1
-[ "$TOOL_NAME" = "Agent" ] || [ -n "$DP_ADMITTED_ONLY$DP_NOTHING" ] || exit 0
+case "$TOOL_NAME" in Agent) ;; SendMessage)
+  IFS=$'\037' read -r -d '' DP_MSG_FROM DP_MSG_TO DP_MSG_BODY < <(printf '%s' "$BIONIC_INPUT" | jq -j '[.agent_id,
+    .tool_input.to, (.tool_input.message | strings)] | map(. // "" | tostring) | join("\u001f")' 2>/dev/null)
+  DP_MSG_TO="${DP_MSG_TO%% \[*}"
+  [ -z "$DP_MSG_FROM" ] && [ -n "$DP_MSG_TO" ] && [ -n "$DP_MSG_BODY" ] || exit 0 ;;
+  *) [ -n "$DP_ADMITTED_ONLY$DP_NOTHING" ] || exit 0 ;;
+esac
 
 
 # Fail closed: a wall that cannot read its library cannot say a dispatch is safe.
@@ -78,8 +83,35 @@ bionic_context 2>/dev/null || exit 0
 [ -d "$BIONIC_ROOT" ] || exit 0
 
 
-# A session that never engaged sees no refusal, advisory or state write from this hook.
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
+
+# == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
+dp_message() {
+  local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
+  f="$d/roster-${BIONIC_SID}.state"
+  [ "$BIONIC_RUN_WORD" = bound-open ] && [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  hit="$(/usr/bin/grep -m1 -F -e "|name=${to}|" -e "|agent_id=${to}|" "$f" 2>/dev/null)" || return 0
+  case "$hit" in *"|name=${to}|"*) ;; *) hit="$(roster_row_for_id "$f" "$to")" || return 0
+    to="${hit#*|name=}"; to="${to%%|*}" ;; esac
+  /usr/bin/grep -qxF -- "$to" <<< "$(roster_slot_writers "$f" "$d/sweeper-${BIONIC_SID}.state" "$BIONIC_SID" \
+    "$d/stop-orders-${BIONIC_SID}.state")" || return 0
+  case "$b" in
+    *$'\n'*) ;;
+    "UNMET $to "?*) return 0 ;;
+    "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && case "${b#"${BASH_REMATCH[0]}"}" in
+      ''|' — on the quick checks alone; its change adds or changes no suite') return 0 ;; esac ;;
+    "RETURNED "*) _ruling_run "$f" "$to"; [ -n "$_RULING_ROW" ] && [[ $b == "RETURNED $_RULING_ROW "?*" "?* ]] && return 0 ;;
+    "bionic ruling r"*) id="${b#bionic ruling }"; id="${id%% *}"
+      [[ $id =~ ^r[0-9]+-[^[:space:]]+$ ]] && [ "$b" = "bionic ruling $id for $to: read it with session-poker.sh rulings $to" ] \
+        && return 0 ;;
+  esac
+  ! roster_landed "$f" "$to" >/dev/null || return 0
+  bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
+  printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
+    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to --until <fact>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
+  return 2
+}
+[ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
 
 # THE DEADLINE (lib/context.sh).
 dp_deadline_hit() { dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"; }
