@@ -341,11 +341,11 @@ M_NOFILL="$SANDBOX/nofill"; M_GD="$(dirname "$START_GATE")"; mkdir -p "$M_NOFILL
 cp -R "$M_GD" "$M_NOFILL/hooks"; cp -R "$M_GD/../payload/scripts/lib" "$M_NOFILL/scripts/lib"
 rm -f "$M_NOFILL/scripts/lib/fill.sh"
 # The host ends a hook at its limit and runs the call. The arm's slot read (the one awk handed ROSTER_SH_OPEN) takes
-# two seconds, past a deadline lowered to one, and its landed read (the awk reading `landed`) four, past the cut-off at
-# four: a deadline armed over the arm answers between the two, and the arm as built is still judging when cut off.
+# two seconds, past a deadline lowered to one, and its landed read (the awk reading `landed`) marks that it began and
+# holds: a deadline armed over the arm answers between the two, and the arm as built is cut off still judging.
 mkdir -p "$SANDBOX/slowawk"
-printf '#!/bin/bash\n[ -z "${ROSTER_SH_OPEN:-}" ] || sleep 2\ncase "$*" in *\x27line_kv("landed")\x27*) sleep 4 ;; esac\nexec %s "$@"\n' \
-  "$(command -v awk)" > "$SANDBOX/slowawk/awk"
+printf '#!/bin/bash\n[ -z "${ROSTER_SH_OPEN:-}" ] || sleep 2\ncase "$*" in *\x27line_kv("landed")\x27*) : > %s; sleep 9 ;; esac\nexec %s "$@"\n' \
+  "$SANDBOX/slowawk/judging" "$(command -v awk)" > "$SANDBOX/slowawk/awk"
 chmod +x "$SANDBOX/slowawk/awk"
 
 
@@ -412,13 +412,14 @@ drive() {  # <condition>
     message:approval-unread)
       DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$M_NOFILL/hooks/dispatch-preflight.sh" 2>"$SANDBOX/.err") ;;
     message:host-cut-off)
-      # The cut-off at four seconds stands for the host's limit; a hook it ends leaves the call to the host, which runs
-      # it, so an end by the cut-off reads as 0 and any answer the hook gave first is read as given.
-      printf '%s' "$p" > "$SANDBOX/.in"
+      # The host's limit falls while the landed read holds; a hook it ends leaves the call to the host, which runs it,
+      # so an end by the cut-off reads as 0 and any answer the hook gave first is read as given.
+      printf '%s' "$p" > "$SANDBOX/.in"; rm -f "$SANDBOX/slowawk/judging"
       env CLAUDE_CODE_SESSION_ID="$_sid" BIONIC_DEADLINE_S=1 PATH="$SANDBOX/slowawk:$PATH" bash "$START_GATE" \
         < "$SANDBOX/.in" > "$SANDBOX/.out" 2>"$SANDBOX/.err" & local gp=$!
-      sleep 4; DRV_ST=0
-      if kill -0 "$gp" 2>/dev/null; then kill -KILL "$gp" 2>/dev/null; wait "$gp" 2>/dev/null; else wait "$gp"; DRV_ST=$?; fi
+      while kill -0 "$gp" 2>/dev/null && [ ! -e "$SANDBOX/slowawk/judging" ]; do sleep 0.2; done
+      DRV_ST=0
+      if kill -0 "$gp" 2>/dev/null; then kill -KILL "$gp" 2>/dev/null; wait "$gp" 2>/dev/null; else wait "$gp"; DRV_ST=$?; fi  # clock-wait: a hook alive at the held read is the one the host cuts off
       DRV_OUT=$(cat "$SANDBOX/.out"); DRV_ERR=$(cat "$SANDBOX/.err"); return 0 ;;
     message:*) DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$START_GATE" 2>"$SANDBOX/.err") ;;
     start:*) DRV_OUT=$(printf '%s' "$p" | env CLAUDE_CODE_SESSION_ID="$_sid" bash "$START_GATE" 2>"$SANDBOX/.err") ;;
