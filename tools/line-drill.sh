@@ -21,19 +21,21 @@ git clone -q "$SRC" "$P" && g checkout -q -b wave/x "$(git -C "$SRC" rev-parse H
 printf -- '---\nworking-branch: wave/x\ncanonical_sdlc_version: 15\n---\n# the drill\n\n## Tasks\n\n%s\n%s\n' \
   '| id | step | kind | task | deps | size | serves | Files | artifact |' '|---|---|---|---|---|---|---|---|---|' > "$PL"
 at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-for e in step\|n={1,2,3,4} 'approval|key=step3|by=drill|said=approved'; do printf 'run/v1|ev=%s|at=%s\n' "$e" "$at"; done > "$REC/run.log"
+# The log is written where the one helper says a run's log is, whichever place that is for this clone.
+BIONIC_SCRIPTS_DIR="$P" . "$P/tests/lib/run-log.sh" && LOG="$(BIONIC_SCRIPTS_DIR="$P" run_log "$PL")" && [ -n "$LOG" ] || exit 1
+for e in step\|n={1,2,3,4} 'approval|key=step3|by=drill|said=approved'; do printf 'run/v1|ev=%s|at=%s\n' "$e" "$at"; done > "$LOG"
 for i in $(seq 1 "$N"); do
   t="T$i"; f="${F[i-1]}"
   g worktree add -q -b "wt/$t" ".worktrees/$t" wave/x && ln -s "$P/.bionic" "$P/.worktrees/$t/.bionic" \
     && printf ': drill %s\n' "$t" >> "$P/.worktrees/$t/$f" && git -C "$P/.worktrees/$t" commit -qam "$t: drill" || exit 1
   printf '| %s | 4 | build | drill row %s | — | 10 | REQ-1 | %s | — |\n' "$t" "$i" "$f" >> "$PL"
-  printf 'run/v1|ev=dispatch|row=%s|name=dr-%s|at=%s\nrun/v1|ev=tree|row=%s|path=.worktrees/%s|at=%s\n' "$t" "$t" "$at" "$t" "$t" "$at" >> "$REC/run.log"
+  printf 'run/v1|ev=dispatch|row=%s|name=dr-%s|at=%s\nrun/v1|ev=tree|row=%s|path=.worktrees/%s|at=%s\n' "$t" "$t" "$at" "$t" "$t" "$at" >> "$LOG"
   printf '%s\n' "$t" >> "$D/rows"
 done
 # The fixture libraries load in a subshell, so nothing they set reaches ready or the suites the line runs.
 ( BIONIC_SCRIPTS_DIR="$P"
   . "$P/tests/lib/bound-marker.sh" && . "$P/tests/lib/roster-row.sh" || exit 1
-  seal_fixture "$PL" "$REC/run.log" && bound_marker "$P" "$CLAUDE_CODE_SESSION_ID" "$PL" || exit 1
+  seal_fixture "$PL" "$LOG" && bound_marker "$P" "$CLAUDE_CODE_SESSION_ID" "$PL" || exit 1
   while read -r t; do
     roster_row_fixture status=intended session="$CLAUDE_CODE_SESSION_ID" name="dr-$t" agent_id="a-$t" plan="$PL" row="$t"
   done < "$D/rows" >> "$(roster_path "$P" "$CLAUDE_CODE_SESSION_ID")" ) || exit 1
