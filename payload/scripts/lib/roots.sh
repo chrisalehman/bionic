@@ -82,6 +82,11 @@ scratch_home() {
   SCRATCH_SESSION="${1:+$SCRATCH_HOME/$1}"
 }
 
+# scratch_home_ours -> rc 0 when the home is the user's and it and its session are no link.
+scratch_home_ours() {
+  [ ! -L "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_SESSION" ] && [ -O "$SCRATCH_HOME" ]
+}
+
 # archive_root <root> -> where a closed run's directory is moved: the `archive-root:` value, joined onto <root> when
 # relative, else $HOME/bionic-archive.
 archive_root() {

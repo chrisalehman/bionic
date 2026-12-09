@@ -428,6 +428,7 @@ grant.test.sh | §G15 every fix line sends the asker to the one above its own cl
 grant.test.sh | §G16 every common credential store is refused by any spelling of its path | keep | payload/scripts/lib/grant.sh grant_reserved: one store dropped from the credential table (~/.gnupg), so ("G16.list … is credentials") goes red while permission-answer.test.sh's ~/.ssh rows stay green | none (searched '.gnupg' and 'credentials' in tests/)
 grant.test.sh | §G17 a read changes nothing about the roots; a read that reaches a credential store is reserved | keep | payload/scripts/lib/grant.sh grant_reserved_effects: a recursive read judged by its own path only, so RR of the home directory is no category; (G17.r4) goes red | none (searched 'grant_reserved_effects' in tests/)
 grant.test.sh | §G18 a read-only agent's report is a root only inside what the lead holds | keep | payload/scripts/lib/grant.sh grant_roots: the report bound by the lead's roots dropped, so a reader's report in the main checkout allows; (G18.4) goes red | none (searched 'report=' facts in tests/)
+grant.test.sh | §G22 every class writes and deletes in its session's folder of the scratch home, and nowhere else in the home | keep | payload/scripts/lib/grant.sh grant_roots: the session= fact granted at the home above it, so another session's folder and the home itself allow (G22.<class>.3, .4) | none (searched 'session=' and 'bionic-scratch' in tests/)
 
 ## handoff-file.test.sh
 
@@ -655,6 +656,7 @@ permission-answer.test.sh | §A19 a delete of a workspace root itself is denied;
 permission-answer.test.sh | §A20 a command with more targets than the hook reads is denied at once | keep | hooks/permission-answer.sh: the effects ceiling check deleted, so a command one effect past the number is read and not refused as too many targets (A20.1, A20.2) | none (searched 'too many targets to read' in tests/)
 permission-answer.test.sh | §A21 on and off are one reading | keep | payload/scripts/doctor.sh: the permission-answers row reads `False` as off while the hook reads it on, so the two disagree (A21.False.1) | none (searched 'permission answers' in tests/)
 permission-answer.test.sh | §A22 a read that reaches a credential store is refused, by the path it takes or the tree it walks | keep | hooks/permission-answer.sh: a recursive read's walked tree not checked for a credential store, so `grep -r` over a tree holding ~/.ssh is allowed (A22 tree rows) | none (searched 'the tree it walks' and 'credentials:' in tests/)
+permission-answer.test.sh | §A24 a session's own folder of the scratch home is granted, the temporary folder reached through a link | keep | hooks/permission-answer.sh: no session= fact handed to the grant, so the lead's write in its own folder of the scratch home is denied (A24.1); or the fact handed at the home, so another session's folder allows (A24.2) | none (searched 'bionic-scratch' and 'scratch_home' in tests/: execution-recorder and close-out-1 make and sweep the home, never ask the grant)
 
 ## permission-effects.test.sh
 

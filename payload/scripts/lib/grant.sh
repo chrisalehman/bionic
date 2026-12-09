@@ -7,6 +7,7 @@
 #       prints nothing; rc 0. rc 2, all three empty, on an unknown class, an unknown or repeated
 #       key, a value holding a newline or tab, or an unusable `main=`. Keys, each optional:
 #         scratch=<dir>    the session scratch          every class: write and delete
+#         session=<dir>    its scratch home folder      as scratch=
 #         checkout=<dir>   the wave checkout            lead: write and delete
 #         tree=<dir>       a tree this session recorded lead: write and delete (repeatable)
 #         own=<dir>        the asker's recorded tree    writer: write and delete
@@ -105,7 +106,7 @@ _grant_add() {
 
 grant_roots() {
   local cls="${1-}" kv key val p r bound=""
-  local scratch="" checkout="" own="" record="" report="" trees="" plans="" main="" seen=" "
+  local scratch="" session="" checkout="" own="" record="" report="" trees="" plans="" main="" seen=" "
   GRANT_WRITE_ROOTS=""
   GRANT_DELETE_ROOTS=""
   GRANT_MAIN_ROOT=""
@@ -126,7 +127,7 @@ grant_roots() {
         printf 'grant_roots: %s carries a newline or a tab\n' "$key" >&2; return 2 ;;
     esac
     case "$key" in
-      scratch|checkout|own|record|report|main)
+      scratch|session|checkout|own|record|report|main)
         case "$seen" in
           *" $key "*) printf 'grant_roots: %s given twice\n' "$key" >&2; return 2 ;;
         esac
@@ -135,6 +136,7 @@ grant_roots() {
     esac
     case "$key" in
       scratch) scratch="$val" ;;
+      session) session="$val" ;;
       checkout) checkout="$val" ;;
       own) own="$val" ;;
       record) record="$val" ;;
@@ -151,6 +153,7 @@ grant_roots() {
   fi
   GRANT_MAIN_ROOT="$main"
   _grant_add wd "$scratch"
+  _grant_add wd "$session"
   case "$cls" in
     lead)
       _grant_add wd "$checkout"
@@ -163,7 +166,6 @@ grant_roots() {
       _grant_add w "$record"
       ;;
     reader)
-      # Only strictly inside what the lead holds.
       r="$(_grant_clean_root "$record")" && bound="$r"
       r="$(_grant_clean_root "$scratch")" && bound="${bound:+$bound$GRANT_NL}$r"
       if r="$(_grant_clean_root "$report")" && _grant_beneath "$r" "$bound"; then
