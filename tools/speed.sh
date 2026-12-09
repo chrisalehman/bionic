@@ -264,8 +264,13 @@ exec 63>/dev/null
 _bc_B=" $(compgen -b; compgen -k) "
 _bc_B="${_bc_B//$'\n'/ }"
 _bc_sp=$'[\\\\"\'`$()[:space:]]*'
-_bc_as='^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*\+?=([^][:space:]"'"'"'\\`$()]*|"[^"\\`$]*"|'"'"'[^'"'"']*'"'"')([[:space:]]+|$)'
-_bc_an='^[A-Za-z_][A-Za-z0-9_]*(\[[^]]*\])?\+?='
+_bc_isas() {
+  local n="${1%%=*}"
+  case "$1" in [A-Za-z_]*=*) ;; *) return 1 ;; esac
+  n="${n%+}"; n="${n%%\[*}"
+  case "$n" in *[!A-Za-z0-9_]*) return 1 ;; esac
+  return 0
+}
 _bc_word() {
   local s="${_bc_c#"${_bc_c%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 b=0 pc="" w=""
   _bc_w=""
@@ -300,39 +305,39 @@ _bc_word() {
   return 0
 }
 _bc_slow() {
-  local _bc_c="$1" _bc_w _bc_x _bc_n _bc_f _bc_t _bc_k=""
+  local _bc_c="$1" _bc_w _bc_x _bc_y _bc_n _bc_t _bc_k=""
   shift
-  while [[ $_bc_c =~ $_bc_as ]]; do _bc_c="${_bc_c:${#BASH_REMATCH[0]}}"; done
-  case "$_bc_c" in '['*|'(('*|[0-9\(\{\}!\<\>]*) return 0 ;; esac
-  if [[ $_bc_c =~ ^[[:space:]]*([A-Za-z0-9_./+:@-]+)([[:space:]]|$) ]]; then
-    _bc_x="${BASH_REMATCH[1]}"
-    case "$_bc_x" in command|builtin|exec) ;; *) _bc_n="$_bc_x"; _bc_k=1 ;; esac
-  fi
-  if [ -z "$_bc_k" ]; then
-    while _bc_word; do
-      if [[ $_bc_w =~ $_bc_an ]]; then continue; fi
-      case "$_bc_w" in
-        command|builtin|exec)
-          if [ "$_bc_w" != exec ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then return 0; fi
-          while _bc_word; do
-            case "$_bc_w" in -v|-V) return 0 ;; -a) _bc_word ;; -*) ;; *) break ;; esac
-          done
-          if [ -z "$_bc_w" ] || [[ $_bc_w =~ $_bc_an ]]; then return 0; fi ;;
+  while _bc_word; do
+    if _bc_isas "$_bc_w"; then continue; fi
+    case "$_bc_w" in
+      command|builtin|exec)
+        if [ "$_bc_w" != exec ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then return 0; fi
+        while _bc_word; do
+          case "$_bc_w" in -v|-V) return 0 ;; -a) _bc_word ;; -*) ;; *) break ;; esac
+        done
+        if [ -z "$_bc_w" ] || _bc_isas "$_bc_w"; then return 0; fi ;;
+    esac
+    _bc_y="$_bc_w"
+    case "$_bc_y" in *'$('*|*'`'*) return 0 ;; esac
+    _bc_t="${_bc_y:0:1}"
+    _bc_y="${_bc_y//[\"\'\\]/}"
+    _bc_x=""
+    while :; do
+      case "$_bc_y" in *\$*) ;; *) _bc_x="$_bc_x$_bc_y"; break ;; esac
+      _bc_x="$_bc_x${_bc_y%%\$*}"; _bc_y="${_bc_y#*\$}"
+      case "$_bc_y" in
+        \{*) _bc_n="${_bc_y#\{}"; _bc_n="${_bc_n%%\}*}"; _bc_y="${_bc_y#*\}}" ;;
+        [@*]*) _bc_n=1; _bc_y="${_bc_y#?}" ;;
+        [0-9]*) _bc_n="${_bc_y:0:1}"; _bc_y="${_bc_y#?}" ;;
+        [A-Za-z_]*) _bc_n="${_bc_y%%[!A-Za-z0-9_]*}"; _bc_y="${_bc_y#"$_bc_n"}" ;;
+        *) return 0 ;;
       esac
-      _bc_x="$_bc_w"
-      case "$_bc_x" in *'$('*|*'`'*) return 0 ;; esac
-      _bc_t="${_bc_x:0:1}"
-      _bc_x="${_bc_x//[\"\'\\]/}"
-      while [[ $_bc_x =~ \$\{?([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*])\}? ]]; do
-        _bc_f="${BASH_REMATCH[0]}"; _bc_n="${BASH_REMATCH[1]}"
-        case "$_bc_n" in @|\*) _bc_n=1 ;; esac
-        _bc_x="${_bc_x/"$_bc_f"/${!_bc_n-}}"
-      done
-      case "$_bc_x" in *'$'*|*'{'*|*'}'*) return 0 ;; esac
-      if [ "$_bc_t" != '"' ] && [ "$_bc_t" != "'" ]; then _bc_x="${_bc_x%%[[:space:]]*}"; fi
-      if [ -n "$_bc_x" ]; then _bc_n="$_bc_x"; _bc_k=1; break; fi
+      case "$_bc_n" in ''|*[!A-Za-z0-9_]*) return 0 ;; esac
+      _bc_x="$_bc_x${!_bc_n-}"
     done
-  fi
+    if [ "$_bc_t" != '"' ] && [ "$_bc_t" != "'" ]; then _bc_x="${_bc_x%%[[:space:]]*}"; fi
+    if [ -n "$_bc_x" ]; then _bc_n="$_bc_x"; _bc_k=1; break; fi
+  done
   if [ -z "$_bc_k" ]; then return 0; fi
   case "$_bc_n" in [0-9\<\>\(\)\{\}\!\]\[]*) return 0 ;; esac
   case "$_bc_B" in *" $_bc_n "*) return 0 ;; esac
@@ -348,8 +353,14 @@ _bc_rec() {
       '['|local|read|case|printf|return|shift|:) return 0 ;;
       *=*)
         case "$_bc_c" in *\ *) ;; *) return 0 ;; esac
-        if [[ $_bc_c =~ $_bc_as ]]; then _bc_c="${_bc_c:${#BASH_REMATCH[0]}}"; if [ -n "$_bc_c" ]; then continue; fi; return 0; fi
-        case "$_bc_c" in *[\"\'\)]\ [A-Za-z_./\$\"\']*) _bc_slow "$_bc_c" "$@" ;; esac
+        _bc_isas "$_bc_x" || return 0
+        case "${_bc_x#*=}" in
+          *[\"\'\\\`\$\(\)]*)
+            case "$_bc_c" in *[\"\'\)]\ [A-Za-z_./\$\"\']*) _bc_slow "$_bc_c" "$@" ;; esac
+            return 0 ;;
+        esac
+        _bc_c="${_bc_c#"$_bc_x"}"; _bc_c="${_bc_c#"${_bc_c%%[! ]*}"}"
+        if [ -n "$_bc_c" ]; then continue; fi
         return 0 ;;
       '[['|'(('|declare|echo|set|continue|break|true|false|test|export|unset|eval|cd|exit|for|if|while|until|function|let|readonly|trap|wait|'!'|'{'|'}'|'('|')'|[0-9]*|'<'*|'>'*) return 0 ;;
     esac
