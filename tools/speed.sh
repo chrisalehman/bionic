@@ -7,20 +7,18 @@
 # ready on the ready copy (a run that prints neither a `waiting:` line nor QUEUED did not stop before the suites: void).
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
 # The dispatch wall runs on the dispatch copy, set up as the ready one and snapped before its launch.
-# A hook is started under the shell its first line names (the host's own; SPEED_HOOK_SHELL names another for all), timed and
-# counted under it. `time` counts nothing and prints that shell; `count` prints it too, with `loaded=`, every byte the run took
-# in, the kept state and the facts file with the log's reads, beside `log_read=`, the log's reads alone. A bash from 4.1 on is
-# traced by xtrace; an older one by a BASH_ENV file whose DEBUG trap writes only the commands that are program starts.
-# `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named.
-# `build` clones HEAD (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about
-# <lines> lines (5850): the plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy
-# adds a pull request, an origin whose main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's.
-# No verb runs against the live project. Every run has the environment scrubbed (CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT,
-# CLAUDE_PLUGIN_DATA unset), a TMPDIR, home, gate store and config folder of the copy's own, and starts from the snapshot
-# (sp_snap), one at a time, once the one-minute load is under half the cores (polled every 10 s, SPEED_LOAD_WAIT seconds
-# at most, default 600). Each run appends one line to <copy>/out/timings.log and keeps its print in <copy>/out/<label>.out
-# and .err; the runs end in a `median` line over the valid ones, which prints how many were void. A void run is run again
-# until <runs> are valid or 2 x <runs> were made.
+# A hook runs under the shell its first line names (SPEED_HOOK_SHELL names another), timed and counted under it. `time` counts
+# nothing and prints that shell; `count` prints it, `loaded=` (every byte taken in, the kept state and facts file with the log's
+# reads) and `log_read=` (the log's reads alone). A bash from 4.1 on is traced by xtrace, an older one by a BASH_ENV DEBUG trap.
+# `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named. `build` clones HEAD
+# (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about <lines> lines (5850): the
+# plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy adds a pull request, an origin whose
+# main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's. No verb runs against the live
+# project. Every run has CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT and CLAUDE_PLUGIN_DATA unset, a TMPDIR, home, gate store and
+# config folder of the copy's own, and starts from the snapshot (sp_snap), one at a time, once the one-minute load is under half
+# the cores (polled every 10 s, SPEED_LOAD_WAIT seconds at most, default 600). Each run appends a line to <copy>/out/timings.log
+# and keeps its print in <copy>/out/<label>.out and .err; the runs end in a `median` line over the valid ones, which counts the
+# void ones; a void run is run again until <runs> are valid or 2 x <runs> were made.
 # EXITS. 0 done; 1 a step failed (named on stderr); 64 a usage fault.
 
 set -u
@@ -254,130 +252,123 @@ sp_count() {
   sp_restore "$c"
 }
 
-# sp_count_env <file> -> the BASH_ENV file of a bash with no BASH_XTRACEFD: its DEBUG trap decides what is a program start,
-# stepping over leading assignments, command, builtin and exec and a variable named as the command word, and writes only
-# what the shell calls a file, behind the record mark, to fd 9.
+# sp_count_env <file> -> the BASH_ENV file of a bash with no BASH_XTRACEFD: its DEBUG trap writes to fd 9, behind the record
+# mark, each command word the shell calls a file, past assignments and exec and with a variable word expanded.
 sp_count_env() {
   cat > "$1" <<'ENVEOF'
 set -T
 exec 63>/dev/null
-_bc_B=" $(compgen -b; compgen -k) "
-_bc_B="${_bc_B//$'\n'/ }"
-_bc_sp=$'[\\\\"\'`$()[:space:]]*'
-_bc_isas() {
+_zB=" $(compgen -b; compgen -k) "
+_zB="${_zB//$'\n'/ }"
+_zp=$'[\\\\"\'`$()[:space:]]*'
+_za() {
   local n="${1%%=*}"
   case "$1" in [A-Za-z_]*=*) ;; *) return 1 ;; esac
   n="${n%+}"; n="${n%%\[*}"
   case "$n" in *[!A-Za-z0-9_]*) return 1 ;; esac
   return 0
 }
-_bc_word() {
-  local s="${_bc_c#"${_bc_c%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 b=0 pc="" w=""
-  _bc_w=""
-  if [ -z "$s" ]; then _bc_c=""; return 1; fi
+_zw() {
+  local s="${_zc#"${_zc%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 b=0 w=""
+  _zv=""
+  if [ -z "$s" ]; then _zc=""; return 1; fi
   r="$s"
   while [ -n "$r" ]; do
     if [ "$q" = "'" ]; then
       p="${r%%\'*}"
       if [ "$p" = "$r" ]; then w="$w$r"; r=""; break; fi
-      w="$w$p'"; r="${r:${#p}+1}"; q="$qp"; pc="'"; continue
+      w="$w$p'"; r="${r:${#p}+1}"; q="$qp"; continue
     fi
-    p="${r%%$_bc_sp}"
+    p="${r%%$_zp}"
     if [ "$p" = "$r" ]; then w="$w$r"; r=""; break; fi
     w="$w$p"; r="${r:${#p}}"; ch="${r:0:1}"; r="${r:1}"
-    if [ -n "$p" ]; then pc="${p: -1}"; fi
     case "$ch" in
-      \\) w="$w$ch${r:0:1}"; r="${r:1}"; pc="x" ;;
-      \') if [ -z "$q" ] || [ "$d" -gt 0 ]; then qp="$q"; q="'"; fi; w="$w$ch"; pc="$ch" ;;
-      \") if [ "$q" = '"' ]; then q=""; else q='"'; fi; w="$w$ch"; pc="$ch" ;;
-      '`') b=$((1 - b)); w="$w$ch"; pc="$ch" ;;
+      \\) w="$w$ch${r:0:1}"; r="${r:1}" ;;
+      \') if [ -z "$q" ] || [ "$d" -gt 0 ]; then qp="$q"; q="'"; fi; w="$w$ch" ;;
+      \") if [ "$q" = '"' ]; then q=""; else q='"'; fi; w="$w$ch" ;;
+      '`') b=$((1 - b)); w="$w$ch" ;;
       '$') nx="${r:0:1}"
         if [ "$nx" = "(" ]; then d=$((d + 1)); w="$w\$("; r="${r:1}"
         elif [ "$nx" = "{" ]; then p="${r%%\}*}"; w="$w\${${r:1:${#p}}"; r="${r:${#p}+1}"
-        else w="$w$ch"; fi
-        pc="$ch" ;;
-      '(') if [ "$d" -gt 0 ] || [ "$pc" = "=" ]; then d=$((d + 1)); fi; w="$w$ch"; pc="$ch" ;;
-      ')') if [ "$d" -gt 0 ]; then d=$((d - 1)); fi; w="$w$ch"; pc="$ch" ;;
-      *) if [ -z "$q" ] && [ "$d" -eq 0 ] && [ "$b" -eq 0 ]; then r="$ch$r"; break; fi; w="$w$ch"; pc="$ch" ;;
+        else w="$w$ch"; fi ;;
+      '(') case "$w" in *=) d=$((d + 1)) ;; *) if [ "$d" -gt 0 ]; then d=$((d + 1)); fi ;; esac; w="$w$ch" ;;
+      ')') if [ "$d" -gt 0 ]; then d=$((d - 1)); fi; w="$w$ch" ;;
+      *) if [ -z "$q" ] && [ "$d" -eq 0 ] && [ "$b" -eq 0 ]; then r="$ch$r"; break; fi; w="$w$ch" ;;
     esac
   done
-  _bc_w="$w"; _bc_c="$r"
+  _zv="$w"; _zc="$r"
   return 0
 }
-_bc_slow() {
-  local _bc_c="$1" _bc_w _bc_x _bc_y _bc_n _bc_t _bc_k=""
+_zf() {
+  declare -F -- "$1" >&63 2>&63 && return 0
+  case "$_zB" in *" $1 "*) return 0 ;; esac
+  type -P -- "$1" >&63 2>&63 && printf '\037 ;; %s\n' "$1" >&9
+  return 0
+}
+_zs() {
+  local _zc="$1" _zv _zx _zy _zn _zt _zk=""
   shift
-  while _bc_word; do
-    if _bc_isas "$_bc_w"; then continue; fi
-    case "$_bc_w" in
-      command|builtin|exec)
-        if [ "$_bc_w" != exec ] && [ "${BASH_VERSINFO[0]}" -lt 4 ]; then return 0; fi
-        while _bc_word; do
-          case "$_bc_w" in -v|-V) return 0 ;; -a) _bc_word ;; -*) ;; *) break ;; esac
-        done
-        if [ -z "$_bc_w" ] || _bc_isas "$_bc_w"; then return 0; fi ;;
+  while _zw; do
+    if _za "$_zv"; then continue; fi
+    case "$_zv" in
+      exec)
+        while _zw; do case "$_zv" in -*) ;; *) break ;; esac; done
+        if [ -z "$_zv" ] || _za "$_zv"; then return 0; fi ;;
     esac
-    _bc_y="$_bc_w"
-    case "$_bc_y" in *'$('*|*'`'*) return 0 ;; esac
-    _bc_t="${_bc_y:0:1}"
-    _bc_y="${_bc_y//[\"\'\\]/}"
-    _bc_x=""
+    _zy="$_zv"
+    case "$_zy" in *'$('*|*'`'*) return 0 ;; esac
+    _zt="${_zy:0:1}"
+    _zy="${_zy//[\"\'\\]/}"
+    _zx=""
     while :; do
-      case "$_bc_y" in *\$*) ;; *) _bc_x="$_bc_x$_bc_y"; break ;; esac
-      _bc_x="$_bc_x${_bc_y%%\$*}"; _bc_y="${_bc_y#*\$}"
-      case "$_bc_y" in
-        \{*) _bc_n="${_bc_y#\{}"; _bc_n="${_bc_n%%\}*}"; _bc_y="${_bc_y#*\}}" ;;
-        [@*]*) _bc_n=1; _bc_y="${_bc_y#?}" ;;
-        [0-9]*) _bc_n="${_bc_y:0:1}"; _bc_y="${_bc_y#?}" ;;
-        [A-Za-z_]*) _bc_n="${_bc_y%%[!A-Za-z0-9_]*}"; _bc_y="${_bc_y#"$_bc_n"}" ;;
+      case "$_zy" in *\$*) ;; *) _zx="$_zx$_zy"; break ;; esac
+      _zx="$_zx${_zy%%\$*}"; _zy="${_zy#*\$}"
+      case "$_zy" in
+        \{*) _zn="${_zy#\{}"; _zn="${_zn%%\}*}"; _zy="${_zy#*\}}" ;;
+        [@*]*) _zn=1; _zy="${_zy#?}" ;;
+        [0-9]*) _zn="${_zy:0:1}"; _zy="${_zy#?}" ;;
+        [A-Za-z_]*) _zn="${_zy%%[!A-Za-z0-9_]*}"; _zy="${_zy#"$_zn"}" ;;
         *) return 0 ;;
       esac
-      case "$_bc_n" in ''|*[!A-Za-z0-9_]*) return 0 ;; esac
-      _bc_x="$_bc_x${!_bc_n-}"
+      case "$_zn" in ''|*[!A-Za-z0-9_]*) return 0 ;; esac
+      _zx="$_zx${!_zn-}"
     done
-    if [ "$_bc_t" != '"' ] && [ "$_bc_t" != "'" ]; then _bc_x="${_bc_x%%[[:space:]]*}"; fi
-    if [ -n "$_bc_x" ]; then _bc_n="$_bc_x"; _bc_k=1; break; fi
+    if [ "$_zt" != '"' ] && [ "$_zt" != "'" ]; then _zx="${_zx%%[[:space:]]*}"; fi
+    if [ -n "$_zx" ]; then _zn="$_zx"; _zk=1; break; fi
   done
-  if [ -z "$_bc_k" ]; then return 0; fi
-  case "$_bc_n" in [0-9\<\>\(\)\{\}\!\]\[]*) return 0 ;; esac
-  case "$_bc_B" in *" $_bc_n "*) return 0 ;; esac
-  if declare -F -- "$_bc_n" >&63 2>&63; then return 0; fi
-  if type -P -- "$_bc_n" >&63 2>&63; then printf '\037 ;; %s\n' "$_bc_n" >&9; fi
-  return 0
+  if [ -z "$_zk" ]; then return 0; fi
+  case "$_zn" in [0-9\<\>\(\)\{\}\!\]\[]*) return 0 ;; esac
+  _zf "$_zn"
 }
-_bc_rec() {
-  _bc_c="$1"; shift
+_zr() {
+  _zc="$1"; shift
   while :; do
-    _bc_x="${_bc_c%% *}"
-    case "$_bc_x" in
+    _zx="${_zc%% *}"
+    case "$_zx" in
       '['|local|read|case|printf|return|shift|:) return 0 ;;
       *=*)
-        case "$_bc_c" in *\ *) ;; *) return 0 ;; esac
-        _bc_isas "$_bc_x" || return 0
-        case "${_bc_x#*=}" in
+        case "$_zc" in *\ *) ;; *) return 0 ;; esac
+        _za "$_zx" || return 0
+        case "${_zx#*=}" in
           *[\"\'\\\`\$\(\)]*)
-            case "$_bc_c" in *[\"\'\)]\ [A-Za-z_./\$\"\']*) _bc_slow "$_bc_c" "$@" ;; esac
+            case "$_zc" in *[\"\'\)]\ [A-Za-z_./\$\"\']*) _zs "$_zc" "$@" ;; esac
             return 0 ;;
         esac
-        _bc_c="${_bc_c#"$_bc_x"}"; _bc_c="${_bc_c#"${_bc_c%%[! ]*}"}"
-        if [ -n "$_bc_c" ]; then continue; fi
+        _zc="${_zc#"$_zx"}"; _zc="${_zc#"${_zc%%[! ]*}"}"
+        if [ -n "$_zc" ]; then continue; fi
         return 0 ;;
-      '[['|'(('|declare|echo|set|continue|break|true|false|test|export|unset|eval|cd|exit|for|if|while|until|function|let|readonly|trap|wait|'!'|'{'|'}'|'('|')'|[0-9]*|'<'*|'>'*) return 0 ;;
+      '[['|'(('|declare|echo|set|true|false|for|if|while|'!'|'{'|'}'|'('|')'|[0-9]*|'<'*|'>'*) return 0 ;;
     esac
     break
   done
-  case "$_bc_x" in command|builtin|exec|\"*|\'*|*\$*|*\\*|*\`*) _bc_slow "$_bc_c" "$@"; return 0 ;; esac
-  if declare -F "$_bc_x" >&63; then return 0; fi
-  case "$_bc_B" in *" $_bc_x "*) return 0 ;; esac
-  if type -P -- "$_bc_x" >&63 2>&63; then printf '\037 ;; %s\n' "$_bc_x" >&9; fi
-  return 0
+  case "$_zx" in exec|\"*|\'*|*\$*|*\\*|*\`*) _zs "$_zc" "$@"; return 0 ;; esac
+  _zf "$_zx"
 }
-trap 'case "$BASH_COMMAND" in [\$\"]*) _bc_rec "$BASH_COMMAND" "$@" ;; *) _bc_rec "$BASH_COMMAND" ;; esac' DEBUG
+trap 'case "$BASH_COMMAND" in [\$\"]*) _zr "$BASH_COMMAND" "$@" ;; *) _zr "$BASH_COMMAND" ;; esac' DEBUG
 ENVEOF
 }
 
-# sp_count_awk <file> -> the reader of a trace: each record's program, past leading assignments, command, builtin and exec,
-# its words read as the shell quotes them.
+# sp_count_awk <file> -> the reader of a trace: a record's program, past assignments and exec, words read as the shell quotes.
 sp_count_awk() {
   cat > "$1" <<'AWKEOF'
 function word(s, i,   n, j, k, b, ch) {
@@ -415,9 +406,7 @@ BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) ski
         w = word(s, i); i = WEND
         if (w == "") break
         if (w ~ /^[A-Za-z_][A-Za-z0-9_]*(\[.*\])?\+?=/) continue
-        if (w == "command" || w == "builtin" || w == "exec") {
-          while (1) { w = word(s, i); i = WEND; if (w == "-a") { word(s, i); i = WEND; continue }; if (w == "-v" || w == "-V") { w = ""; break }; if (w !~ /^-/) break }
-        }
+        if (w == "exec") while (w ~ /^(exec|-)/) { w = word(s, i); i = WEND }
         p = w; break
       }
     }
@@ -432,23 +421,22 @@ END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { l
 AWKEOF
 }
 
-# sp_traced <copy> <label> <stdin> <command…> -> the command run once under SP_SHELL, every bash it starts tracing into one
-# file, its program starts counted (a lower bound). Prints `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes> shell=<path>`,
-# then ten most started. A bash from 4.1 on writes xtrace to BASH_XTRACEFD; an older one writes it to the stderr a hook
-# redirects away, so it is traced by the BASH_ENV file of sp_count_env.
+# sp_traced <copy> <label> <stdin> <command…> -> the command run once under SP_SHELL, its program starts counted (a lower
+# bound): `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes> shell=<path>`, then the ten most started. A bash before 4.1
+# has no BASH_XTRACEFD (its xtrace goes to the stderr a hook redirects away), so sp_count_env's file traces it.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc v ea=()
   shift 3
   /usr/bin/grep -rhoE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(\)' "$c/proj/hooks" "$c/proj/payload/scripts" \
     | sed -E 's/^[[:space:]]*(function[[:space:]]+)?//; s/[[:space:]]*\(\)$//' | sort -u > "$c/out/count-funcs"
-  "$SP_SHELL" -c 'compgen -b; compgen -k' > "$c/out/count-builtins" 2>/dev/null || "$SP_BASH" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
+  "$SP_SHELL" -c 'compgen -b; compgen -k' > "$c/out/count-builtins"
   v="$("$SP_SHELL" -c 'echo "${BASH_VERSINFO[0]:-0} ${BASH_VERSINFO[1]:-0}"' 2>/dev/null)"
   if awk -v v="$v" 'BEGIN { split(v, a, " "); exit !(a[1] > 4 || (a[1] == 4 && a[2] >= 1)) }'; then
     ea=(PS4=$'\037 ;; ' BASH_XTRACEFD=9 SHELLOPTS=braceexpand:hashall:interactive-comments:xtrace)
   else
-    sp_count_env "$c/out/count-$name.env" && ea=(-u SHELLOPTS -u BASH_XTRACEFD BASH_ENV="$c/out/count-$name.env") || sp_die "no count file"
+    sp_count_env "$c/out/count-$name.env"; ea=(-u SHELLOPTS -u BASH_XTRACEFD BASH_ENV="$c/out/count-$name.env")
   fi
-  sp_count_awk "$c/out/count-$name.awk" || sp_die "no count reader"
+  sp_count_awk "$c/out/count-$name.awk"
   tr="$c/out/count-$name.trace"
   # Each record opens with a mark no traced word holds, so a line cut by the other side of a pipeline is no record.
   mkdir -p "$c/plugins"
