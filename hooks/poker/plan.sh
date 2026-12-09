@@ -882,8 +882,7 @@ EOF
     # The Files cell is read as the dispatch wall will read the brief's `Files:` line, so a template slot or a bare word
     # is refused now, in the grammar's words. `—` declares nothing.
     # A review row's Files are its questions' records, one each: a cell naming none owes the rendered list
-    # (`poker_review_records`); one naming a record for every question keeps its names; one naming fewer is refused with
-    # the list. The first record named is the one deliver takes.
+    # (`poker_review_records`), one naming fewer is refused with it. The first record named is the one deliver takes.
     TA_REV_ART=""
     # Declared questions (`--questions`) are judged before the records render, so a row no single reader could answer is
     # refused in the deal's words with the plan unchanged.
@@ -1082,8 +1081,8 @@ EOF
       exit 1
     fi
 
-    # The birth is one born event, through the one writer, carrying the rating and findings, or the regression and
-    # its record.
+    # The raise is written first, so a refused raise births no row; then one born event, through the one writer, carries
+    # the rating and findings, or the regression and its record.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
     # An own row's call is what is decided, the section's first sentence, asked before the row is born.
     if [ "$TA_BORN" = own ]; then
@@ -1092,14 +1091,14 @@ EOF
       ruling_call "$TA_PLAN" - "$TA_DECIDED" "row=$TA_ID" "cause=${TA_CAUSE%%" · "*}" "belongs=$TA_BELONGS" by=task-add >/dev/null \
         || { TA_RC=$?; DIE_SAID="— its own call is not recorded"; exit "$TA_RC"; }
     fi
+    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID"; }; then
+      die "task-add — the raise of fix-cap for $TA_ID could not be appended to the run's log; nothing is born. Run task-add $TA_ID again."
+      exit 1
+    fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
          "${TA_RULED_AT:+${TA_RULED//|/%7C}}" "$(units_section_sum "$TA_PLAN" "$TA_ID")"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
-      exit 1
-    fi
-    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID"; }; then
-      die "task-add — the raise event of $TA_ID could not be appended to the run's log; the row is born, and the next task-add past the cap raises it again."
       exit 1
     fi
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
@@ -1238,7 +1237,7 @@ EOF
     poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
     BRF_SUITES="$PRS_SUITES"; BRF_SUITE_SLOT="$PRS_SLOT"
 
-    # A ruling's grants ride every later brief of the row; Lands-on stays the row's, since a grant widens a running set.
+    # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
     poker_fold_ask BRF_ALL "brief $BRF_ID $BRF_NAME" "$PV_PLAN" poker_fold_all
     BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi

@@ -802,6 +802,45 @@ OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_l
 db_poke "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row then meets (exit 1)" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "1 of cap 1 are counted")"
+# The raise is recorded before the row is born: a raise the log refuses leaves no born event and no row.
+own_raises() { /usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|' "$(db_log "$1")" 2>/dev/null || true; }
+own_born_n() { /usr/bin/grep -c "|ev=born|row=T6|" "$(db_log "$1")" 2>/dev/null || true; }
+own_cap_row() {  # <label> -> a plan at its cap of 1 with T3 counted, the orchestrator raising, T6 edited in and not yet born
+  OW_R="$(db_repo "$1")"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" "")"
+  awk -v r="| T6 | 4 | build | Fix T6. The defect is gone. · born: review | — | 30 | REQ-1 | lib/c1.sh | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, T6") } { print } /^\| T5 \| 5 \|/ { print r }' "$OW_P" > "$OW_P.t" && mv "$OW_P.t" "$OW_P"
+  db_cause "$OW_P" T6
+}
+own_cap_row own-raise-refused
+chmod a-w "$(db_log "$OW_R")"
+db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-6 the raise refused (the log unwritable after the cap check): exit 1, the refusal printed, no born event and no raise written" \
+  "1|yes|0|0" "$DB_RC|$(own_has "$DB_OUT" "task-add — the raise of fix-cap for T6 could not be appended to the run's log; nothing is born. Run task-add T6 again.")|$(own_born_n "$OW_R")|$(own_raises "$OW_R")"
+chmod u+w "$(db_log "$OW_R")"
+db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-6b …and with the log writable again, task-add T6 raises once and births the row (exit 0)" "0|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")"
+own_cap_row own-raise-stands
+printf 'run/v1|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|at=2026-10-20T00:01:00Z\n' >> "$(db_log "$OW_R")"
+db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+expect_eq "OWN-7 a raise written and no row born (the birth failed after it): task-add T6 again reads the raised cap, writes no second raise, and births the row (exit 0)" \
+  "0|1|1|yes" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(own_has "$DB_OUT" "counted 2 of 2")"
+# The mutant appends the born event before the raise: the swapped copy parses, differs, and the refused raise then names the born event.
+own_swap_mutant() {  # -> the mutant poker's path: the raise block moved to the line that says the row is born
+  local m
+  m="$(db_mutant swap 'no line matches this')"
+  awk '/^    if \[ -n "\$\{TA_RAISED:-\}" \]/ { hold = 1 } hold { buf = buf $0 "\n"; if ($0 ~ /^    fi$/) hold = 0; next }
+    { lines[++n] = $0 } END { for (i = 1; i <= n; i++) { if (lines[i] ~ /say "task-add — \$TA_ID is born:/) printf "%s", buf; print lines[i] } }' \
+    "${BIONIC_HOOKS_DIR}/poker/plan.sh" > "${m%/session-poker.sh}/poker/plan.sh"
+  printf '%s' "$m"
+}
+OW_MUT="$(own_swap_mutant)"
+expect_eq "OWN-8 precondition: the swapped copy parses and differs" "0 differs" \
+  "$(bash -n "${OW_MUT%/session-poker.sh}/poker/plan.sh" >/dev/null 2>&1; echo $?) $(cmp -s "${OW_MUT%/session-poker.sh}/poker/plan.sh" "${BIONIC_HOOKS_DIR}/poker/plan.sh" && echo same || echo differs)"
+own_cap_row own-raise-mutant
+chmod a-w "$(db_log "$OW_R")"
+db_ta "$OW_MUT" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
+chmod u+w "$(db_log "$OW_R")"
+expect_eq "OWN-8b with the born event appended before the raise, OWN-6's check goes red: the refusal names the born event, not the raise" \
+  "1|" "$DB_RC|$(own_has "$DB_OUT" "the raise of fix-cap for T6 could not be appended")"
 
 section "§CAUSE-LINE — a record or own birth with no cause line in its section is refused"
 # FIXTURE FIDELITY: §DEBT's plans and the real verb.
