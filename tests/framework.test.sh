@@ -230,7 +230,7 @@ expect_eq "10: …and the census can see one in code when there is one (not vacu
 section "11: a suite leaving an identity in its checkout's config, or a commit there as the test identity, fails"
 # fails-when: finish reads git's whole config, or no commit.
 F11="$SB/id-checkout"; mkdir -p "$F11/tests/lib" && cp "$FRAMEWORK" "$REPO/tests/lib/identity.sh" "$F11/tests/lib/" && git init -q "$F11" \
-  && git -C "$F11" commit -q --allow-empty -m base
+  && git -C "$F11" commit -q --allow-empty -m base && git -C "$F11" checkout -qb wt/f11
 f11() { printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection s\nok r\nR="$(cd "$(dirname "$0")/.." && pwd)"\n%s\nfinish\n' "$2" > "$F11/tests/p-$1.test.sh"
   (cd "$F11" && bash "tests/p-$1.test.sh" 2>&1; echo "rc=$?") | grep -E '^(FAIL|rc=)' | tr '\n' '|'; }
 F11_OWN='n=own; GIT_AUTHOR_NAME=$n GIT_AUTHOR_EMAIL=$e GIT_COMMITTER_NAME=$n GIT_COMMITTER_EMAIL=$e git -C "$R" commit -q --allow-empty -m own'  # fails-when: the commit's identity is the subject
@@ -241,11 +241,12 @@ I="$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>"; F="FAIL: identity: refused — commit"
 expect_eq "11: none and an ordinary commit pass; the test identity's, a reserved address and a config write are red, named" \
   "rc=0|rc=0|$F $F11_C is by $I, committed by $I|rc=1|$F $F11_R is by own <r@example.com>, committed by own <r@example.com>|rc=1|FAIL: the checkout's own config identity is 'user.name planted', was ''|rc=1|" "$F11_OUT"
 
-section "12: a branch of the checkout made, deleted or rewound fails, named; wt/ and a forward move pass"
-# fails-when: finish compares the checked-out commit alone.
-H="$(git -C "$F11" rev-parse --short=8 HEAD)"; B="FAIL: the checkout's branch refs/heads/x was"
-expect_eq "12: none, wt/ and forward pass; made, rewound, deleted each FAIL" \
-  "rc=0|$B none, is $H|rc=1|rc=0|$B $H, is $(git -C "$F11" rev-parse --short=8 HEAD~1)|rc=1|rc=0|$B $H, is none|rc=1|" \
-  "$(f11 no :)$(f11 mk 'git -C "$R" branch x')$(f11 wt 'git -C "$R" branch wt/58-T999')$(f11 back 'git -C "$R" branch -f x HEAD~1')$(f11 fwd 'git -C "$R" branch -f x HEAD')$(f11 rm 'git -C "$R" branch -D x')"
+section "12: a branch of the checkout made, deleted, rewound or moved by anything but the landing line fails, named; wt/ and the line's moves pass"
+# fails-when: finish compares the checked-out commit alone, or passes a forward move by its ancestry.
+H="$(git -C "$F11" rev-parse --short=8 HEAD)"; P="$(git -C "$F11" rev-parse --short=8 HEAD~1)"; B="FAIL: the checkout's branch refs/heads/x was"
+L='", not the landing line|rc=1|'; U='git -C "$R" update-ref -m'
+expect_eq "12: none, wt/ and the line's moves pass; made, rewound, reset forward, deleted each FAIL" \
+  "rc=0|$B none, is $H|rc=1|rc=0|$B $H, is $P, moved by \"branch: Reset to HEAD~1${L}rc=0|rc=0|$B $P, is $H, moved by \"branch: Reset to HEAD$L$B $H, is none|rc=1|" \
+  "$(f11 no :)$(f11 mk 'git -C "$R" branch x')$(f11 wt 'git -C "$R" branch wt/58-T999')$(f11 back 'git -C "$R" branch -f x HEAD~1')$(f11 line "$U 'line: publish T999' refs/heads/x HEAD")$(f11 reviews "$U 'reviews-part: T999' refs/heads/x HEAD~1")$(f11 fwd 'git -C "$R" branch -f x HEAD')$(f11 rm 'git -C "$R" branch -D x')"
 
 finish
