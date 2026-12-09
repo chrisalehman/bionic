@@ -443,7 +443,6 @@ expect_eq "IN-6 past the push's size (I3 given, exit 0), the start keeps the ter
   "$IN_RC|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'SURVIVAL-BEGIN')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'reader.sh .* instructions')|$(printf '%s\n' "$IN_RS" | /usr/bin/grep -c 'the long rule: every word')"
 
 section "§SCRATCH-HOME: a scratch directory lies under the temporary folder, outside every .bionic/"
-# fails-when: the root is the state directory; or a symlinked bionic-scratch root is followed.
 IFS='|' read -r R _ <<< "$(make_world sh yes)"; L="$SANDBOX/l"; mkdir -p "$L/x"; ln -s x "$L/bionic-scratch"
 sh_go() {  # <tmpdir> <name> -> the scratch line
   roster_row_fixture session="$SID_A" name="$2" agent_id="a$2" subagent_type=bionic:researcher >> "$R/.bionic/tmp/roster-$SID_A.state"
