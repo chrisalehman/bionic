@@ -843,7 +843,7 @@ EOF
         exit 1 ;;
     esac
     # A row born of anything but a regression (its suite is its cause), or added after approval, states its cause:
-    # line first, a ruling's shape when own. start holds to it a row the approved text lacks.
+    # line first. start holds to it a row the approved text lacks.
     TA_OF=""
     if [ -n "$TA_BORN_IDS" ]; then TA_OF="born of $TA_BORN_IDS"
     elif [ "$TA_BORN" = own ]; then TA_OF="born of the orchestrator's own call"
@@ -854,11 +854,8 @@ EOF
       fi
     fi
     TA_CAUSE="$(plan_read_section "$TA_PLAN" "$TA_ID" cause 2>/dev/null)"
-    IFS=$'\n' read -r -d '' -a TA_SHAPE < <(printf '%s\n' "$TA_CAUSE" | LC_ALL=C awk -F' · ' '{ gsub(/[|]/, " "); print "cause=" $1
-      for (i = 2; i <= NF; i++) if ($i == "removes") k = k "removes"; else if (sub(/^belongs: */, "", $i)) print "belongs=" $i; else if (sub(/^fences: */, "", $i)) { k = k "fences"; print "leaves=" $i }
-      print "kind=" k }')
-    if [ -n "$TA_OF" ] && { [ -z "$TA_CAUSE" ] || { [ "$TA_BORN" = own ] && ! ruling_shape "${TA_SHAPE[@]}"; }; }; then
-      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause in its shape. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words (removes, or fences: <what it leaves>), then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removes · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
+    if [ -n "$TA_OF" ] && [ -z "$TA_CAUSE" ]; then
+      die "REFUSED — $TA_ID is $TA_OF, and its section states no cause line. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1
     fi
     if [ -n "$TA_QUESTIONS" ]; then
@@ -1088,6 +1085,13 @@ EOF
     # The birth is one born event, through the one writer, carrying the rating and findings, or the regression and
     # its record.
     case "$TA_BORN_MARK" in *" promoted") TA_PROMOTED=1 ;; *) TA_PROMOTED="" ;; esac
+    # An own row's call is what is decided, the section's first sentence, asked before the row is born.
+    if [ "$TA_BORN" = own ]; then
+      TA_DECIDED="$(plan_read_section "$TA_PLAN" "$TA_ID" | awk 'NF { sub(/\. .*/, "."); print; exit }')"
+      TA_BELONGS="$(printf '%s\n' "$TA_CAUSE" | awk -F' · ' '{ for (i = 2; i <= NF; i++) if (sub(/^belongs: */, "", $i)) print $i }')"
+      ruling_call "$TA_PLAN" - "$TA_DECIDED" "row=$TA_ID" "cause=${TA_CAUSE%%" · "*}" "belongs=$TA_BELONGS" by=task-add >/dev/null \
+        || { TA_RC=$?; DIE_SAID="— its own call is not recorded"; exit "$TA_RC"; }
+    fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
          "${TA_RULED_AT:+${TA_RULED//|/%7C}}"; then
@@ -1098,7 +1102,6 @@ EOF
       die "task-add — the raise event of $TA_ID could not be appended to the run's log; the row is born, and the next task-add past the cap raises it again."
       exit 1
     fi
-    [ "$TA_BORN" != own ] || ruling_own "$TA_PLAN" "row=$TA_ID" "${TA_SHAPE[@]}" by=task-add || exit 1
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     [ -z "${TA_RULED_AT:-}" ] || say "task-add — $TA_ID's fourth fix is ruled by $TA_BY."
     [ -z "$TA_ART" ] || say "task-add — $TA_ID is a $TA_KIND row: its Files carry its record artifact, $TA_ART."
