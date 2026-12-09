@@ -2318,7 +2318,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
   done
   [ "$title" = 1 ] || { printf 'card.sh: release: no title fact, so there is no card to draw\n' >&2; return 64; }
   [ "$RL_CQN" -le 6 ] || RL_CQ="$RL_CQN calls passed both readings, not listed: session-poker.sh rulings <writer> lists a writer's"
-  RL_CALLS="$(printf '%s\n' "$RL_CN" "$RL_CE" "$RL_CQ" | awk NF)"
+  for x in "$RL_CN" "$RL_CE" "$RL_CQ"; do [ -z "$x" ] || RL_CALLS="${RL_CALLS:+$RL_CALLS$'\n'}$x"; done
 }
 
 _card_release_bottom() {
