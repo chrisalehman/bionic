@@ -2194,7 +2194,8 @@ CF_CHECKED
 #   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   standing-red <suite> <head8>   drawn under Tests
-#   rulings <n> <fences>   fence <id> <leaves>   instruction <id> <words>   raise <allowance> <from> <to> <row>
+#   call <id> <opinion> <kept|-> <fallback|-> <review>   calls <n> <objected> <failed>
+#   instruction <id> <words>   raise <allowance> <from> <to> <row>
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
 #   findings    <n> <fixed> <awaiting> <carried> <fixing rows> [<findings carried by records alone, `;`-separated>]
 #   finding     <F|A|C|R> <severity> <sentence>
@@ -2289,11 +2290,11 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
         RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       standing-red) RL_STRED="${RL_STRED:+$RL_STRED$'\n'}standing red ${CARD_CELLS[1]:-} at ${CARD_CELLS[2]:-}: its failing lines fail at the accepted head too" ;;
       overrun) RL_OVER="${RL_OVER:+$RL_OVER$'\n'}overrun: ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}/${CARD_CELLS[3]:-}, $([ "${CARD_CELLS[4]:--}" = - ] && printf 'no row' || printf 'row %s' "${CARD_CELLS[4]}")" ;;
-      rulings|fence|instruction|raise)
+      call|calls|instruction|raise)
         case "$t" in
-          rulings) x=s; [ "${CARD_CELLS[1]:-0}" != 1 ] || x=""; t="${CARD_CELLS[1]:-0} ruling$x of the run's own, ${CARD_CELLS[2]:-0} fence"
-            [ "${CARD_CELLS[2]:-0}" = 1 ] || t="${t}s" ;;
-          fence) t="fence ${CARD_CELLS[1]:-}: leaves ${CARD_CELLS[2]:-}" ;;
+          call) x="${CARD_CELLS[2]:--}"; [ "$x" != - ] || x=none; t="call ${CARD_CELLS[1]:-}: opinion $x"
+            [ "${CARD_CELLS[3]:--}" = - ] || t="$t, kept over objection: ${CARD_CELLS[4]:--}"; t="$t · review ${CARD_CELLS[5]:-unanswered}" ;;
+          calls) t="calls ${CARD_CELLS[1]:-0}: the second opinion objected to ${CARD_CELLS[2]:-0}, the review failed ${CARD_CELLS[3]:-0}" ;;
           instruction) x="${CARD_CELLS[2]:-}"; [ "${#x}" -le 100 ] || { x="${x:0:100}"; x="${x% *}…"; }
             t="standing instruction ${CARD_CELLS[1]:-} has no home: \"$x\"" ;;
           *) t="raise ${CARD_CELLS[1]:-}: ${CARD_CELLS[2]:-} to ${CARD_CELLS[3]:-}${CARD_CELLS[4]:+, row ${CARD_CELLS[4]}}" ;;

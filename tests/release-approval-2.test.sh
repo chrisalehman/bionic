@@ -662,13 +662,15 @@ expect_eq "LE-1 three late ends in the log: one line carries the count 3, and no
   "$LE_LINES|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep 'late turn end' | awk '{ print (/ 3/ ? "yes" : "no") }')|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'turn-end-unjudged')"
 expect_eq "LE-2 a run with no late end: the card renders and prints no late-end line" "0|0" "$LE_NONE"
 
-section "§RULINGS: the card counts the run's own rulings and names each fence with what it leaves"
-# fails-when: rr_facts emits no fact for a ruling, or counts a ruling's stamp as one.
+section "§RULINGS: the card lists each call with the opinion's answer and the review's"
+# fails-when: rr_facts emits no fact for a call, counts a call's stamp as one, or reads a call's answer from the wrong line.
 IN_W="the run keeps moving while the person is away, staging around each item only the person can settle,"
 RU_EVS="$FC_GOOD
-run/v1|ev=ruling|id=r1|row=T1|writer=w1|recorded=1|cause=a cause|belongs=lib|kind=removes|text=fix it|at=2026-10-12T10:30:00Z
+run/v1|ev=ruling|id=r1|row=T1|writer=w1|recorded=1792000000|cause=a cause|belongs=lib|opinion=o1|answer=pass|by=rule|text=fix it|at=2026-10-12T10:30:00Z
 run/v1|ev=ruling|id=r1|row=T1|writer=w1|shown=2|by=ack|at=2026-10-12T10:31:00Z
-run/v1|ev=ruling|writer=-|d=D2|cause=a cause|belongs=lib|kind=fences|leaves=the old reader in place|by=decision|at=2026-10-12T10:32:00Z
+run/v1|ev=ruling|id=r2|row=T1|writer=-|d=D2|recorded=1792000100|cause=a cause|belongs=lib|opinion=o2|answer=object|kept=over-objection|fallback=the old reader stays|by=decision|text=keep it|at=2026-10-12T10:32:00Z
+run/v1|ev=ruling|id=r3|row=T1|writer=w1|recorded=1792000200|cause=a cause|belongs=lib|kind=removes|text=drop it|at=2026-10-12T10:32:30Z
+$(fc_line review "$FC_C" 2026-10-12T12:30:00Z 'record/wave-x/structure-whole.md|calls=r1:PASS,r2:FAIL' structure w-read pass whole)
 run/v1|ev=instruct|act=given|id=I1|said=keep the run moving|at=2026-10-12T10:33:00Z
 run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10:34:00Z
 run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
@@ -677,8 +679,14 @@ run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
 fc_plan "$RU_EVS"; fc_page --preview; RU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 ru_n() { printf '%s\n' "$FC_OUT" | /usr/bin/grep -c -- "$1"; }
 expect_eq "RU-0 precondition: the card renders (exit 0) and draws its Tests block" "0|yes" "$FC_RC|$(fc_has "$RU_OUT" 'whole suite: ')"
-expect_eq "RU-1 two rulings, one a fence, and a stamp: one line counts 2 rulings and 1 fence, the fence named with what it leaves" \
-  "1|1" "$(ru_n "2 rulings of the run's own, 1 fence$")|$(ru_n 'fence D2: leaves the old reader in place')"
+expect_eq "RU-1 r1 passed both readings; r3, written by the released version, has no opinion and no answer in the review: one line each" "1|1" \
+  "$(ru_n 'call r1: opinion pass · review PASS$')|$(ru_n 'call r3: opinion none · review unanswered$')"
+
+section "§CALLS: the card draws a call kept over an objection with both answers, and counts the objections and the failures"
+# fails-when: rr_facts lists only the calls the opinion passed, or the count line reads another count than the lines above it.
+expect_contains "CL-1 r2 kept over the second opinion's objection and failed by the review: both answers and the fallback on its line" \
+  "call r2: opinion object, kept over objection: the old reader stays · review FAIL" "$RU_OUT"
+expect_eq "CL-2 the count line: three calls, one objected to, one failed" "1" "$(ru_n 'calls 3: the second opinion objected to 1, the review failed 1$')"
 
 section "§INSTRUCTIONS: the card names each standing instruction with no home, and none that has one"
 # fails-when: rr_facts reads no instruction lines, or names a disposed one.
