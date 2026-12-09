@@ -314,7 +314,7 @@ S57_C1="$(s57_commit "$S57_WT" lib/a.sh C1)"
 S57_C2="$(s57_commit "$S57_WT" lib/a.sh C2)"
 S57_C3="$(s57_commit "$S57_WT" .bionic/docs/record/wave-01-fixture/note.md C3)"
 S57_C4="$(s57_commit "$S57_WT" lib/b.sh C4)"
-L57="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${S57_LIB%/*}" "$P57")"
+L57="$(run_log "$P57")"
 cp "$P57" "$TMPROOT/s57-clean"; cp "$L57" "$TMPROOT/s57-clean.log"
 s57_reset() { cp "$TMPROOT/s57-clean" "$P57"; cp "$TMPROOT/s57-clean.log" "$L57"; }
 s57_add() { sp_fact "$1" "$2"; }
@@ -783,7 +783,7 @@ expect_eq "59a2 AC-1.5 both read rows are offered at once" "yes yes" \
   "$(s48_fill_has T3) $(s48_fill_has T4)"
 
 s59_live() { bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$P59" | awk -F'\t' -v r="$1" '$1 == r { print $10 "|" $5 }'; }
-S59_LOG="$R59/.bionic/docs/record/wave-01-fixture/run.log"
+S59_LOG="$(run_log "$P59")"
 bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T3 name=w-aud brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T4 name=w-crit brief=b sum=s' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$S59_LOG"
 expect_eq "59c0 precondition: T3's launch is in the log alone: the run's state active under w-aud" "active|w-aud" "$(s59_live T3)"
 expect_eq "59c0b precondition: T4 is launched by the log too" "active|w-crit" "$(s59_live T4)"
@@ -868,7 +868,7 @@ lr_review() {
   printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
     "$1" "$2" >> "$4"; seal_fixture "$3" "$4"
 }
-lr_review "$LR_REC" "$LR_H" "$PLR" "$LR_DIR/run.log"
+lr_review "$LR_REC" "$LR_H" "$PLR" "$(run_log "$PLR")"
 lr_reg() {
   bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
     shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
@@ -912,7 +912,7 @@ expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 rea
 # fails-when: `approve D<n>` takes a whole prompt typed before the put and writes the approval while its ruling is refused, or
 # checks the words by another instant than the ruling's, so one of the two is written alone.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
-who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$RWHO/.bionic/docs/record/wave-01-fixture/run.log"; }
+who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
 who_tx typed 29 yes; who_act 30:00 put D8 'the eighth'
 LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes
 WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'typed before its ask')|$(who_appr)"
@@ -963,9 +963,9 @@ wl_tree() {
 }
 wl_tree wave/22-who >/dev/null
 for t in 1 2 3 4; do WL_T[$t]="$(wl_tree "wt/22-T$t")" || exit 1; echo "$t" > "${WL_T[$t]}/t$t.txt"; git -C "${WL_T[$t]}" add "t$t.txt"; git -C "${WL_T[$t]}" commit -qm "T$t work"; done
-WL_PLAN="$WL/.bionic/docs/plans/epic-x/wave-x.plan.md"; WL_LOG="$WL/.bionic/docs/record/wave-x/run.log"
+WL_PLAN="$WL/.bionic/docs/plans/epic-x/wave-x.plan.md"
 printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/22-who\n---\n# plan\n' > "$WL_PLAN"
-printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$WL_LOG"
+WL_LOG="$(run_log "$WL_PLAN")"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$WL_LOG"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$WL_PLAN" > "$WL/.bionic/tmp/engaged-$SID.state"
 said_as typed "$WL"
 wl_land() {  # <n> <env…> -- <land args…> -> OUT, RC
@@ -994,15 +994,15 @@ section "§COVERED: owed_open answers an ask a standing approval covers whole, n
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
 # owed_standing lists a use from every use line, so an ask covered twice at once counts twice, or answers from the whole
 # log when the kept answers cannot load.
-printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
+printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$(run_log "$PLR")"; seal_fixture "$PLR" "$(run_log "$PLR")"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
-  "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$LR_DIR/run.log")"
+  "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$(run_log "$PLR")")"
 expect_eq "CV-2 …and opens nothing, so no notice is due; the ask only prefixed by it and a standing ask are put, unsent" \
   "approve:deploy-db approve:standing.3 " "$(lr_reg owed_unsent approve: 2>/dev/null | tr '\n' ' ')"
 cv() { lr_reg owed_open approve:go t r; [ $# = 0 ] || { rm -f "$RLR"/.bionic/tmp/tick-digest*; poke "$RLR" tick; CV_ON="$(sed -n 's/.*owed: \([0-9]*\) on.*/\1/p' <<< "$OUT")"; }; }
 cv_n() { lr_owed | grep -cx approve:go; }
-CVL="$LR_DIR/run.log"; cv 1; CV1="$CV_ON"; CV="$(cv_n)"
+CVL="$(run_log "$PLR")"; cv 1; CV1="$CV_ON"; CV="$(cv_n)"
 printf 'run/v1|ev=approval|key=standing.4|scope=approval:go|said=y|at=2026-10-04T14:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"
 cv; cv 1
 expect_eq "CV-3 AC-2.2 an ask put before its standing approval is closed by it, off the register and the tick" "1|1|0|1" \
