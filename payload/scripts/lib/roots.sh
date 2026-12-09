@@ -73,12 +73,14 @@ tmp_root() {
   printf '%s\n' "$(bionic_root "$1")/tmp"
 }
 
-# scratch_home -> SCRATCH_HOME: the user's folder for every agent's scratch, in the temporary folder and outside every
-# project. It sets a variable and starts no program.
+# scratch_home [<session>] -> SCRATCH_HOME, the user's folder for agent scratch, and SCRATCH_SESSION, the session's folder
+# in it (empty with no session); no subshell, no program.
 SCRATCH_HOME=""
+SCRATCH_SESSION=""
 scratch_home() {
   SCRATCH_HOME="${TMPDIR:-/tmp}"
   SCRATCH_HOME="${SCRATCH_HOME%/}/bionic-scratch-$UID"
+  SCRATCH_SESSION="${1:+$SCRATCH_HOME/$1}"
 }
 
 # archive_root <root> -> where a closed run's directory is moved: the `archive-root:` value, joined onto <root> when

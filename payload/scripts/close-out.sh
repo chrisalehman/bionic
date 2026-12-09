@@ -845,7 +845,7 @@ $entry
     done <<< "$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 2>/dev/null)"
   fi
 
-  # The scratch home lies outside the project; a process that cannot judge who is live sweeps none of it.
+  # With no live judgment none of the scratch home is swept.
   scratch_home
   if declare -F alive_sessions >/dev/null 2>&1 && [ -d "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_HOME" ] && [ -O "$SCRATCH_HOME" ]; then
     _co_tmp_scratch "$SCRATCH_HOME" || rmdir "$SCRATCH_HOME" 2>/dev/null || :
