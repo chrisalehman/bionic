@@ -592,7 +592,7 @@ _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
     done
   return 0
 }
-# Closes each open budget ask of <row>; a log holding no ask that could be one is read without starting a program.
+# Each open budget ask of <row> closed; with none open, no program started.
 worktree_budget_close() {  # <root> <plan> <row> <landed|dropped>
   local log t k
   [ -n "${3:-}" ] && bionic_need owed.sh owed_list_plan && log="$(owed_register "$1" "$2")" && [ -f "$log" ] || return 0
@@ -606,7 +606,7 @@ worktree_budget_close() {  # <root> <plan> <row> <landed|dropped>
   return 0
 }
 
-# <root> <plan> -> the run's log in the project's docs root (slug: lib/proof.sh `proof_plan_slug`).
+# <root> <plan> -> the run's log in the project's docs root.
 _wt_proofs_path() {
   local slug
   bionic_need proof.sh proof_plan_slug && bionic_need reader.sh reader_log_in && slug="$(proof_plan_slug "${2:-}")" || return 1

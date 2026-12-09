@@ -763,9 +763,9 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop '<the person's words>': one drop event (`units_drop_event`), the plan unwritten, so the reader
-  # and the fill read the row dropped. Only a pending row past Step-3 approval: a landed row is done, a row in flight
-  # has a writer to stand down first, and before approval a row is removed by an edit. A dropped row takes new words.
+  # task-add <id> --drop '<the person's words>': one drop event, the plan unwritten, the row's budget asks closed.
+  # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
+  # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
     local st
     [ -z "$TA_BORN$TA_BORN_IDS$TA_BORN_SUITE" ] || { die "task-add: --drop and --born are two acts; name one."; exit 2; }
@@ -798,7 +798,7 @@ EOF
   # judges it as a mid-run row, appends its born event and closes the asks its findings held. A row the plan lacks is
   # refused; a row short of a cell the verb would have written (a reader row's record, a review row's records and
   # artifact, the born and questions tags, deps in a table with no reads column) is refused with the lines it would
-  # accept, ready to paste. A refused row stands unborn, the person's to remove.
+  # accept. A refused row stands unborn, the person's to remove.
   poker_verb_task_add() {
     [ -z "${TA_DROP:-}" ] || poker_verb_task_drop
     plan_verb_open task-add
