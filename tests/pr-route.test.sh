@@ -553,6 +553,7 @@ an() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" inherited "$AR" 2>&1; 
 printf '## Inherited deferrals\n\nadopted: r/n.md#q-1-a as REQ-3\n' > "$AR"
 expect_eq "AN-1 a word anchor reads adopted" "adopted" "$(an | cut -f1 | head -1)"
 printf '## Inherited deferrals\n\nadopted: x#1 as req-3\n' > "$AR"
-expect_eq "AN-2 a line of no shape is named, exit 2" "yes|rc=2" "$(an | /usr/bin/grep -qF 'adopted: x#1 as req-3' && echo yes)|$(an | tail -1)"
+AN_OUT="$(an)"
+expect_eq "AN-2 a line of no shape is named, exit 2" "yes|rc=2" "$(/usr/bin/grep -qF 'adopted: x#1 as req-3' <<< "$AN_OUT" && echo yes)|${AN_OUT##*$'\n'}"
 
 finish
