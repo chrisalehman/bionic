@@ -924,7 +924,7 @@ _units_files_awk() {
       }
       return 0
     }
-    # pass_of(e, p): p is <stem>-<n>.md beside the record e, <stem>.md, n a number from 2.
+    # pass_of(e, p): p is <stem>-<n>.md beside the record e, <stem>.md, n from 2.
     function pass_of(e, p,   s, n) {
       if (e !~ /\.md$/ || isglob(e)) return 0
       s = substr(e, 1, length(e) - 3) "-"
@@ -935,7 +935,7 @@ _units_files_awk() {
 '
 }
 
-# units_pass_of <Files cell> <path> -> rc 0 when the path is a later pass of a record the cell names, else 1.
+# units_pass_of <Files cell> <path> -> rc 0 when the path is a later pass of a record the cell names; else rc 1.
 units_pass_of() {
   awk -v c="${1:-}" -v p="${2:-}" "$(_units_files_awk)"'BEGIN { exit !cell_covers(c, p, 1) }'
 }
