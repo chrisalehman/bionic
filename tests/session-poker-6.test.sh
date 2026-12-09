@@ -1179,8 +1179,7 @@ for rp_c in "critic-adversarial-x.md@rf9b a suffix that is not a number" "critic
   expect_contains "${rp_c#*@}: …the refusal says the record is not the reviewer's" "was not written by the reviewer w-crit" "$OUT"
 done
 mkdir -p "$RP/.bionic/docs/record/wave-02-other"
-printf '# reading\n\nreviewed: %s..%s\nquestion: adversarial\nresult: pass\nscope: piece\n\nthe pass\n' "$RP_BASE" "$RP_D" \
-  > "$RP/.bionic/docs/record/wave-02-other/critic-adversarial-2.md"
+rp_rec ../wave-02-other/critic-adversarial-2.md "$RP_BASE" "$RP_D"
 poke "$RP" proof-add review record/wave-02-other/critic-adversarial-2.md --question adversarial --reader w-crit
 expect_eq "rf9g a pass named for the stem in another folder is refused (exit 1)" "1" "$RC"
 expect_contains "rf9g2 …as not the reviewer's" "was not written by the reviewer w-crit" "$OUT"
