@@ -11,14 +11,13 @@
 # nothing and prints that shell; `count` prints it, `loaded=` (every byte taken in, the kept state and facts file with the log's
 # reads) and `log_read=` (the log's reads alone). A bash from 4.1 on is traced by xtrace, an older one by a BASH_ENV DEBUG trap.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named. `build` clones HEAD
-# (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100) and about <lines> lines (5850): the
-# plain copy (Step 8, integrate row open, a handoff folded into its kept state); the pr copy adds a pull request, an origin whose
-# main is the run's base and a stand-in `gh` answering OPEN; the ready copy is sp_ready_setup's. No verb runs against the live
-# project. Every run has CLAUDE_PROJECT_DIR, CLAUDE_PLUGIN_ROOT and CLAUDE_PLUGIN_DATA unset, a TMPDIR, home, gate store and
-# config folder of the copy's own, and starts from the snapshot (sp_snap), one at a time, once the one-minute load is under half
-# the cores (polled every 10 s, SPEED_LOAD_WAIT seconds at most, default 600). Each run appends a line to <copy>/out/timings.log
-# and keeps its print in <copy>/out/<label>.out and .err; the runs end in a `median` line over the valid ones, which counts the
-# void ones; a void run is run again until <runs> are valid or 2 x <runs> were made.
+# (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100), about <lines> lines (5850): the plain
+# copy, the pr copy (adds a pull request, an origin whose main is the run's base, a stand-in `gh` answering OPEN), the ready copy
+# (sp_ready_setup's) and the dispatch copy. No verb runs against the live project. Every run has CLAUDE_PROJECT_DIR,
+# CLAUDE_PLUGIN_ROOT and CLAUDE_PLUGIN_DATA unset, a TMPDIR, home, gate store and config folder of the copy's own, and starts from
+# the snapshot (sp_snap), one at a time, once the one-minute load is under half the cores (SPEED_LOAD_WAIT seconds at most, default
+# 600). Each run appends a line to <copy>/out/timings.log and keeps its print in <copy>/out/<label>.out and .err; <runs> valid runs
+# end in a `median` line (void ones counted; a void run is run again, 2 x <runs> at most).
 # EXITS. 0 done; 1 a step failed (named on stderr); 64 a usage fault.
 
 set -u
@@ -252,8 +251,7 @@ sp_count() {
   sp_restore "$c"
 }
 
-# sp_count_env <file> -> the BASH_ENV file of a bash with no BASH_XTRACEFD: its DEBUG trap writes to fd 9, behind the record
-# mark, each command word the shell calls a file, past assignments and exec and with a variable word expanded.
+# sp_count_env <file> -> a BASH_ENV file whose DEBUG trap writes to fd 9, behind the record mark, each command word that is a file.
 sp_count_env() {
   cat > "$1" <<'ENVEOF'
 set -T
@@ -269,7 +267,7 @@ _za() {
   return 0
 }
 _zw() {
-  local s="${_zc#"${_zc%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 b=0 w=""
+  local s="${_zc#"${_zc%%[![:space:]]*}"}" r p ch nx q="" qp="" d=0 w=""
   _zv=""
   if [ -z "$s" ]; then _zc=""; return 1; fi
   r="$s"
@@ -286,14 +284,12 @@ _zw() {
       \\) w="$w$ch${r:0:1}"; r="${r:1}" ;;
       \') if [ -z "$q" ] || [ "$d" -gt 0 ]; then qp="$q"; q="'"; fi; w="$w$ch" ;;
       \") if [ "$q" = '"' ]; then q=""; else q='"'; fi; w="$w$ch" ;;
-      '`') b=$((1 - b)); w="$w$ch" ;;
       '$') nx="${r:0:1}"
         if [ "$nx" = "(" ]; then d=$((d + 1)); w="$w\$("; r="${r:1}"
-        elif [ "$nx" = "{" ]; then p="${r%%\}*}"; w="$w\${${r:1:${#p}}"; r="${r:${#p}+1}"
         else w="$w$ch"; fi ;;
-      '(') case "$w" in *=) d=$((d + 1)) ;; *) if [ "$d" -gt 0 ]; then d=$((d + 1)); fi ;; esac; w="$w$ch" ;;
+      '(') if [ "$d" -gt 0 ]; then d=$((d + 1)); fi; w="$w$ch" ;;
       ')') if [ "$d" -gt 0 ]; then d=$((d - 1)); fi; w="$w$ch" ;;
-      *) if [ -z "$q" ] && [ "$d" -eq 0 ] && [ "$b" -eq 0 ]; then r="$ch$r"; break; fi; w="$w$ch" ;;
+      *) if [ -z "$q" ] && [ "$d" -eq 0 ]; then r="$ch$r"; break; fi; w="$w$ch" ;;
     esac
   done
   _zv="$w"; _zc="$r"
@@ -306,7 +302,7 @@ _zf() {
   return 0
 }
 _zs() {
-  local _zc="$1" _zv _zx _zy _zn _zt _zk=""
+  local _zc="$1" _zv _zx _zy _zn _zk=""
   shift
   while _zw; do
     if _za "$_zv"; then continue; fi
@@ -317,7 +313,6 @@ _zs() {
     esac
     _zy="$_zv"
     case "$_zy" in *'$('*|*'`'*) return 0 ;; esac
-    _zt="${_zy:0:1}"
     _zy="${_zy//[\"\'\\]/}"
     _zx=""
     while :; do
@@ -333,7 +328,7 @@ _zs() {
       case "$_zn" in ''|*[!A-Za-z0-9_]*) return 0 ;; esac
       _zx="$_zx${!_zn-}"
     done
-    if [ "$_zt" != '"' ] && [ "$_zt" != "'" ]; then _zx="${_zx%%[[:space:]]*}"; fi
+    _zx="${_zx%%[[:space:]]*}"
     if [ -n "$_zx" ]; then _zn="$_zx"; _zk=1; break; fi
   done
   if [ -z "$_zk" ]; then return 0; fi
@@ -382,8 +377,7 @@ function word(s, i,   n, j, k, b, ch) {
     if (ch != "'") { j = match(substr(s, i), /^[^ '\\]+/); i += j ? RLENGTH : 1; continue }
     j = i + 1
     while ((k = index(substr(s, j), "'")) > 0) {
-      j += k - 1
-      b = 0
+      j += k - 1; b = 0
       if (substr(s, i - 1, 1) == "$") while (substr(s, j - 1 - b, 1) == "\\") b++
       if (b % 2 == 0) break
       j++
@@ -399,7 +393,7 @@ BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) ski
   m = split($0, r, /\037+ ;; /)
   for (j = 2; j <= m; j++) {
     s = r[j]; p = ""
-    if (match(s, /^[A-Za-z0-9_.\/+:@-]+( |$)/)) { p = substr(s, 1, RLENGTH - (substr(s, RLENGTH, 1) == " ")); if (p == "command" || p == "builtin" || p == "exec") p = "" }
+    if (match(s, /^[A-Za-z0-9_.\/+:@-]+( |$)/)) { p = substr(s, 1, RLENGTH - (substr(s, RLENGTH, 1) == " ")); if (p == "exec") p = "" }
     if (p == "") {
       i = 1
       while (1) {
@@ -421,9 +415,8 @@ END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { l
 AWKEOF
 }
 
-# sp_traced <copy> <label> <stdin> <command…> -> the command run once under SP_SHELL, its program starts counted (a lower
-# bound): `starts=<n> rc=<exit> log_read=<bytes> loaded=<bytes> shell=<path>`, then the ten most started. A bash before 4.1
-# has no BASH_XTRACEFD (its xtrace goes to the stderr a hook redirects away), so sp_count_env's file traces it.
+# sp_traced <copy> <label> <stdin> <command…> -> the command run once under SP_SHELL, its program starts counted (a lower bound):
+# `starts= rc= log_read= loaded= shell=`, then the ten most started. A bash before 4.1 has no BASH_XTRACEFD: sp_count_env traces it.
 sp_traced() {
   local c="$1" name="$2" in="$3" tr rc v ea=()
   shift 3
