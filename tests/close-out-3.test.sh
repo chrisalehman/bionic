@@ -326,12 +326,12 @@ expect_eq "DEBT-LINES-4 AC-7.8 the next run's card.sh step1 over the continuatio
 DL_N="$(carry_section "$PDL/$CONT_REL" | /usr/bin/grep -c -e '^deferred: ' -e '^debt: ' | tr -d ' ')"
 expect_absent "DEBT-LINES-4c …printing none of them, the corrected debt line included" "hole_x hole" "$DL_CARD"
 
-section "SHAPELESS — a disposal line of no shape makes the close refuse, naming the line"
-# fails-when: the close's read of the inherited deferrals throws away the words of the card's refusal.
+section "SHAPELESS — a disposal of no shape makes the close refuse, naming it"
+# fails-when: the close throws away the words of the card's refusal.
 PSL="$(co_fixture shapeless1)"; advance_to "$PSL" 8
 printf '\n## Inherited deferrals\n\nadopted: x#1 as req-3\n' >> "$PSL/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
 run_close "$PSL" run
-expect_eq "SHAPELESS-1 run exits 2, its words naming the disposal line" "2|yes" \
+expect_eq "SHAPELESS-1 run exits 2, naming the line" "2|yes" \
   "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -qF 'adopted: x#1 as req-3' && echo yes)"
 
 finish

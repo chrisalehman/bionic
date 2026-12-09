@@ -1176,8 +1176,8 @@ _card_chain_block() {  # <plan>
 #
 #     adopted: <id> as REQ-<n>   ·   again: <id>   ·   closed: <id> <reason>
 #
-# A disposal naming an id not carried, or of no shape, is refused. The predecessor is the newest continuation by mtime, never the
-# run's own. `step1` and close-out's `card.sh inherited` read through one function, so they agree.
+# A disposal naming an id not carried, or of no shape, is refused. The predecessor is the newest other continuation by
+# mtime. `step1` and close-out's `card.sh inherited` read through one function.
 _card_predecessor() {  # <docs root> <own wave slug> -> the newest other continuation, or nothing
   local f best=""
   for f in "$1"/record/*/continuation.md; do
@@ -1201,7 +1201,7 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
 }
 
 # _card_inherited <requirements file> -> `<open|adopted|again|closed>\t<deferred line>` per predecessor line, then
-# `unknown\t<disposal line>` per disposal naming none or of no shape (the first of an id counts). A `debt:` line prints
+# `unknown\t<disposal line>` per disposal naming none or of no shape A `debt:` line prints
 # `open`, or `unknown` when `DEBT_LINE_ERE` refuses it.
 _card_inherit_from() {  # <requirements file> -> the continuation its run inherits from, or nothing
   local root slug
