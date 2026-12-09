@@ -185,13 +185,13 @@ unplaced_carry() {  # <the placing row> <agent id> -> that row, carrying the id'
 START_CONTEXT_DIR=$(cd "$BIONIC_LIB/../../context" 2>/dev/null && pwd) \
   || START_CONTEXT_DIR="$BIONIC_LIB/../../context"
 # start_pushed: the context files a question set's registrations push, by name without `.md`, in the deal's order:
-# `checks-<q>` per question, then `severity` beside a code question; with `on-disk`, only files the plugin has. Both
+# `checks-<q>` per question, then `severity` beside every question; with `on-disk`, only files the plugin has. Both
 # placing writes ask it, since either can be the id's last row; `proof-add review` reads `severity` off `pushed=`.
 start_pushed() {  # <questions, comma-joined> [on-disk] -> the names, comma-joined; nothing for none
   local _sp_n _sp_out=""
   for _sp_n in checks-evidence checks-adversarial checks-structure severity; do
     case "$_sp_n" in
-      severity) case ",$1," in *,adversarial,*|*,structure,*) : ;; *) continue ;; esac ;;
+      severity) [ -n "$1" ] || continue ;;
       *)        case ",$1," in *",${_sp_n#checks-},"*) : ;; *) continue ;; esac ;;
     esac
     [ "${2-}" != on-disk ] || [ -r "$START_CONTEXT_DIR/$_sp_n.md" ] || continue
@@ -301,8 +301,8 @@ if [ -n "$IS_START" ]; then
   bionic_need time.sh _time_epoch
   # The push. A `bionic:*` agent_type is owed payload/context/survival.md as `additionalContext`, decided before any
   # join so delivery never needs a row; a teammate, whose agent_type is its name, is owed it by its joined row's
-  # `subagent_type=`, and it is printed at most once. A reader's row gets `context/checks-<q>.md` per question and
-  # `severity.md` beside a code question. A missing file logs one stderr line; the hook never fails.
+  # `subagent_type=`, and it is printed at most once. A reader's row gets the files `start_pushed` names. A missing
+  # file logs one stderr line; the hook never fails.
   # The harness hands a hook's additionalContext whole only up to 10,000 characters, so it is one string per file and
   # one registration per string (hooks/hooks.json): the bare one pushes survival.md and alone writes to the roster;
   # each question registration (`$START_QUESTION`) pushes its file when the row carries its question, and writes

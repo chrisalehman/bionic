@@ -56,7 +56,7 @@ dispatch_keys() {
     watch-never watch-stopped \
     reviewer-retired facts-unread fill-missing unapproved unbound name-ambiguous approval-waits approval-unread \
     waits-unread nested-writer worktree budget in-flight deliverable-outside proto-row proto-tree proto-path \
-    no-deliverable no-suites row-unknown row-mismatch live-writer brief-unreadable brief-unnamed \
+    no-deliverable duration no-suites row-unknown row-mismatch live-writer brief-unreadable brief-unnamed \
     brief-outside brief-absent brief-unrendered brief-unsummed brief-unsummable brief-edited brief-other-name \
     brief-other-row brief-slot roster-link row-unbuilt roster-unwritable
 }
@@ -371,6 +371,12 @@ Fix: declare one durable artifact path, on a line of its own —
 
 Or waive it — the reason is recorded on the session roster either way:
     Deliverable-waiver: <why this dispatch produces nothing durable>
+
+Then retry the dispatch." ;;
+    duration)
+      _dispatch_words "this brief states no time the tool can read" "add Expected duration:" \
+"Expected duration: ${1:-absent} — the tick names an agent past its time by this line; write a time
+parse_seconds reads (90s, 30m, 1h).
 
 Then retry the dispatch." ;;
     no-suites)
