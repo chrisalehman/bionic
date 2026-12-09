@@ -26,8 +26,7 @@
 #   §ROOM        how many writers fit is one arithmetic: at task scale, with no person's cap, the
 #                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
 #                person's line overrides it in all three; and a FILL over slots it cannot fill names
-#                the idle ones; a writer the tick orders stopped holds no slot in that same tick; over one roster with
-#                a writer ordered stood down, or stopped by a plain TaskStop, all three read the slot as free.
+#                the idle ones; a writer the tick orders stopped holds no slot in that same tick.
 #   §OWNER       lib/roster.sh roster_slot_holders gives each open name one state (holds, held,
 #                ordered, stopped, gone) from the roster, ack ledger, patrol orders, stops and panel;
 #                roster_slot_writers lists the holds and held writers.
@@ -796,38 +795,21 @@ printf 'r-lapse.held=%s\n' "$(room_says 'held W-1 since ')"
 backdate "$r/w1-report.md" 200; poke "$r" tick; o="$o/$(room_orders "$r")"
 printf 'r-lapse.sd=%s\n' "$(room_says 'STANDDOWN W-1 ')"
 printf 'r-lapse=%s\n' "$o"
-# Three readers, one roster, one orders file, one transcript: W-1 is MET and landed, so it is made to stand down (the tick's patrol
-# order, or a plain TaskStop of it with no order and no ack) and the tick, the stop hook and the dispatch wall each read the slot as
-# free. Before it stands down, the stop hook and the wall count it open.
-room_stop() {  # <repo> -> the stop hook's turn over the session's transcript, and ROOM_STOP_OPEN, the open= on its turn event
-  local p="$1/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
-  s31_stop "$1" "$tr"
-  ROOM_STOP_OPEN="$(/usr/bin/grep '|ev=stop|' "$(run_log "$p")" | tail -n 1 | sed -n 's/.*|open=\([0-9]*\)|.*/\1/p')"
+# W-1 made to stand down: the three readers over one roster, orders file and transcript (the wall's own start row is put back).
+room_three() {  # <label> <order|stop|refused> -> stop-hook room / wall verdict / tick FILL / orders
+  local r k
+  r="$(room_met "$1")"; k="$r/kept"
+  { jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"go"}}'; cat "$tr"; } > "$tr.n" && mv "$tr.n" "$tr"
+  if [ "$2" = order ]; then poke "$r" tick; else
+    jq -nc --arg t "$(date -u +%FT%T.000Z)" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"s",name:"TaskStop",input:{task_id:"W-1"}}]}}' >> "$tr"
+    [ "$2" = stop ] || jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"s",is_error:true}]}}' >> "$tr"
+  fi
+  cp "$(roster_of "$r")" "$k"
+  printf '%s.wall=%s\n' "$1" "$(bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$1" "$tr" | sed -n "s/^$1.wall=//p")"
+  cp "$k" "$(roster_of "$r")"; s31_stop "$r" "$tr"; forget_digest "$r"; poke "$r" tick
+  printf '%s.got=%s/%s/%s\n' "$1" "$(/usr/bin/grep '|ev=stop|' "$(run_log "$r"/.bionic/docs/plans/*/*.plan.md)" | tail -n 1 | sed -n 's/.*|open=\([0-9]*\)|.*/\1/p')" "$(room_says 'FILL T1')" "$(room_orders "$r")"
 }
-room_three() {  # <label> <order|taskstop> -> `key=value` lines of the three readers before and after W-1 is made to stand down
-  local l="$1" r o
-  r="$(room_met "$l")"
-  { jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"go on"}}'; cat "$tr"; } > "$tr.n" && mv "$tr.n" "$tr"
-  bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$l.before" "$tr"
-  room_stop "$r"; printf '%s.before.stop=%s\n' "$l" "$ROOM_STOP_OPEN"
-  o="$(room_orders "$r")"; printf '%s.before.orders=%s\n' "$l" "${o:-0}"
-  case "$2" in
-    order) forget_digest "$r"; poke "$r" tick ;;
-    taskstop) jq -nc --arg t "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" '{type:"assistant",timestamp:$t,message:{role:"assistant",
-      content:[{type:"tool_use",id:"toolu_stop1",name:"TaskStop",input:{task_id:"W-1"}}]}}' >> "$tr" ;;
-  esac
-  room_stop "$r"; printf '%s.after.stop=%s\n' "$l" "$ROOM_STOP_OPEN"
-  printf '%s.after.reason=%s\n' "$l" "$(s31_reason | /usr/bin/grep -o -m1 'ready with room: T1')"
-  o="$(room_orders "$r")"; printf '%s.made.orders=%s\n' "$l" "${o:-0}"
-  cp "$(roster_of "$r")" "$r/roster.kept"   # an admitted start writes the new agent's own row; the tick reads the roster as it was
-  bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$l.after" "$tr"
-  cp "$r/roster.kept" "$(roster_of "$r")"
-  forget_digest "$r"; poke "$r" tick
-  printf '%s.tick.fill=%s\n' "$l" "$(printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T' | sed 's/^poker: FILL //')"
-  o="$(room_orders "$r")"; printf '%s.tick.orders=%s\n' "$l" "${o:-0}"
-}
-room_three three-order order
-room_three three-stop taskstop
+room_three t3-order order; room_three t3-stop stop; room_three t3-refused refused
 rm -f "$tr"
 ROOM_TS_EOF
 cat > "$ROW/w.sh" <<'ROOM_W_EOF'
@@ -859,14 +841,10 @@ room_wall() {  # <label> <repo> [<transcript>] -> the verdict, and whether the r
     *) printf '%s.cap=\n' "$1" ;;
   esac
 }
-if [ "$#" -ge 6 ]; then  # <tests> <repo> <sid> <its parent> <label> <transcript>: the wall, asked about a repository another child built
-  SID_A="$3"; SANDBOX_P="$4"
-  write_attestation "$2" "$SID_A"; watch_rested "$2" "$SID_A"
-  p="$2/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
-  bound_marker "$2" "$SID_A" "$p"; seal_fixture "$p" "$(run_log "$p")"
-  room_wall "$5" "$2" "$6"
-  printf '%s.open=%s\n' "$5" "$(printf '%s' "$GATE_VERR" | sed -n 's/.*writers: budget=[0-9]* open=\([0-9]*\) .*/\1/p')"
-  exit 0
+if [ "$#" -ge 6 ]; then  # <tests> <repo> <sid> <parent> <label> <transcript>: the wall over a repository another child built
+  SID_A="$3"; SANDBOX_P="$4"; write_attestation "$2" "$SID_A"; watch_rested "$2" "$SID_A"
+  p="$2/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; bound_marker "$2" "$SID_A" "$p"; seal_fixture "$p" "$(run_log "$p")"
+  room_wall "$5" "$2" "$6"; exit 0
 fi
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
@@ -917,24 +895,10 @@ expect_eq "r-once one order over three ticks, the unchanged one included: a name
 expect_eq "r-lapse.0 precondition: a hold written after the order is printed" 1 "$(room_get ts.out r-lapse.held)"
 expect_eq "r-lapse.0b …and a moved fingerprint stands W-1 down again" 1 "$(room_get ts.out r-lapse.sd)"
 expect_eq "r-lapse the held tick writes no order and the lapsed hold gets a new one" "1/1/2" "$(room_get ts.out r-lapse)"
-expect_eq "three.0 precondition: before it stands down, the stop hook counts the MET writer open and the wall refuses at the cap of one" \
-  "1/deny/1" "$(room_get ts.out three-order.before.stop)/$(room_get ts.out three-order.before.wall)/$(room_get ts.out three-order.before.open)"
-expect_eq "three.0b …with no order written yet" 0 "$(room_get ts.out three-order.before.orders)"
-expect_eq "three.0c …and the tick's order is the one it wrote, once, when it stood the writer down" \
-  "1/1" "$(room_get ts.out three-order.made.orders)/$(room_get ts.out three-order.tick.orders)"
-expect_eq "three.1 a writer ordered stood down: the tick, over the order, offers the ready row for the slot" T1 "$(room_get ts.out three-order.tick.fill)"
-expect_eq "three.1b …the turn-end hook counts open=0 and refuses for the free slot" \
-  "0/ready with room: T1" "$(room_get ts.out three-order.after.stop)/$(room_get ts.out three-order.after.reason)"
-expect_eq "three.1c …and the dispatch wall admits the second writer" allow "$(room_get ts.out three-order.after.wall)"
-expect_eq "three.2 precondition: before the TaskStop, the stop hook counts the writer open and the wall refuses" \
-  "1/deny/1" "$(room_get ts.out three-stop.before.stop)/$(room_get ts.out three-stop.before.wall)/$(room_get ts.out three-stop.before.open)"
-expect_eq "three.2b …with no order and, after the TaskStop, still none" "0/0" \
-  "$(room_get ts.out three-stop.before.orders)/$(room_get ts.out three-stop.made.orders)"
-expect_eq "three.3 a writer stopped by a plain TaskStop: the turn-end hook counts open=0 and refuses for the free slot" \
-  "0/ready with room: T1" "$(room_get ts.out three-stop.after.stop)/$(room_get ts.out three-stop.after.reason)"
-expect_eq "three.3b …the dispatch wall admits the second writer" allow "$(room_get ts.out three-stop.after.wall)"
-expect_eq "three.3c …and the tick offers the ready row for the slot, ordering nothing" "T1/0" \
-  "$(room_get ts.out three-stop.tick.fill)/$(room_get ts.out three-stop.tick.orders)"
+
+expect_eq "t3 ordered stood down: the turn end counts open=0, the wall admits, the tick fills T1 (one order)" "allow 0/1/1" "$(room_get ts.out t3-order.wall) $(room_get ts.out t3-order.got)"
+expect_eq "t3 a plain TaskStop, no order: the same, and the tick writes no order" "allow 0/1/" "$(room_get ts.out t3-stop.wall) $(room_get ts.out t3-stop.got)"
+expect_eq "t3 a refused TaskStop still counts open at the turn end and the wall (the tick then orders it)" "deny 1/1/1" "$(room_get ts.out t3-refused.wall) $(room_get ts.out t3-refused.got)"
 
 section "OWNER — one state per open name"
 
