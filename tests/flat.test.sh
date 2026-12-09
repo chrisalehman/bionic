@@ -228,7 +228,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold /dev/null"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" >> "$K"; line_keep "$L"
-      w="$(present_log() { W=$1; }; present_read() { { printf "\035\n"; cat "$W"; } | awk -F"|" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK" |
+      w="$(present_log() { W=$1; }; present_read() { { printf "\035\n"; cat "$K"; } | awk -F"|" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK" |
         awk -F"|" "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'"'"'$1 == "run/v1" && !_s { NR = 0; next } { _s = 1 }'"'"'"${!#}"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_keep "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
