@@ -16,7 +16,7 @@ set +x +v
 #      Checks 3, 4 and 13 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
 #      entry equal to the head's, each failing line is printed after `<prefix>: note — ` and the check passes.
 #   4. the landing numbers: the entry's `### The landing numbers` fenced block must equal, field for field except
-#      `killed=`, what `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
+#      `killed=`, what the head's own `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
 #      holds and the entry's head does not is refused unless it carried the entry. An entry naming no head is refused for
 #      a release at or past NUMS_RULE_FROM.
 #   5. the tests' and the workshop's sizes: non-whitespace characters of the tracked `*.sh` files under tests/, and under
@@ -214,6 +214,13 @@ LIM_PLANS
   [ "$unread" -eq 0 ] || return 2
   return "$bad"
 }
+# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
+head_tree() {
+  t="$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" || { echo "release-check: refused — no scratch directory for $1"; return 2; }
+  trap 'rm -rf "$t"' EXIT
+  mkdir "$t/tree" && git archive "$head" | tar -x -C "$t/tree" \
+    || { echo "release-check: refused — the tree at $head cannot be written out for $1"; return 2; }
+}
 NUMS_RULE_FROM=2.3.0
 nums_fence() {
   printf '%s\n' "$1" | awk '
@@ -243,7 +250,9 @@ nums_check() {
     return 0
   fi
   h12="${at:0:12}"
-  rep="$(cd "$TOP" && bash "$HERE/../../hooks/session-poker.sh" release-note --at "$at" --on "$on" "$plan" 2>&1)" || {
+  head_tree "the landing numbers check" || return 2
+  [ -f "$t/tree/hooks/session-poker.sh" ] || { echo "release-check: refused — the head $h12 holds no release-note verb (hooks/session-poker.sh)"; return 2; }
+  rep="$(cd "$TOP" && bash "$t/tree/hooks/session-poker.sh" release-note --at "$at" --on "$on" "$plan" 2>&1)" || {
     echo "release-check: refused — release-note cannot render the landing report at $h12: $(printf '%s\n' "$rep" | head -n 1)"; return 2; }
   said="$(nums_fence "$(entry_part "$cl" "$ver" 'The landing numbers')")"
   rep="$(nums_fence "$rep")"
@@ -520,13 +529,6 @@ size_check; fold_rc $?
 starts_check; fold_rc $?
 [ -z "$chg_version" ] || { ( set +u; entry_rule figures_check figures "$chg_version" "$changelog" ); fold_rc $?; }
 
-# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
-head_tree() {
-  t="$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" || { echo "release-check: refused — no scratch directory for $1"; return 2; }
-  trap 'rm -rf "$t"' EXIT
-  mkdir "$t/tree" && git archive "$head" | tar -x -C "$t/tree" \
-    || { echo "release-check: refused — the tree at $head cannot be written out for $1"; return 2; }
-}
 # copies_check -> the judge's copy check over the head's tree; 0 passes, 1 a refused copy, 2 not run. In a subshell, so its scratch goes with it.
 copies_check() {
   local orc="$HERE/../../payload/scripts/one-reader-check.sh" t out rc

@@ -9,6 +9,8 @@
 #            deferral with no stated sentence (un1). `release_deferrals` says the same id is unread, and reads a
 #            sentence the entry holds as stated, both sides folded alike (un1e). A second pass of the question that
 #            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
+#   §LANDING the check renders the entry's landing numbers with the head's own release-note verb, not the judge's: an entry
+#            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2).
 #   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
 #            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
@@ -71,11 +73,18 @@ rc_rec() {
       "$(printf 'b%.0s' {1..40})" "$#"
     printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } > "$f"
 }
+# rc_verb <tree> <body> -> <tree>'s hooks/session-poker.sh, whose release-note prints the entry's block around <body>.
+rc_verb() {
+  mkdir -p "$1/hooks" && printf '%s\n' "$2" > "$1/hooks/landing.body" && printf '%s\n' '#!/bin/bash' \
+    'printf "### The landing numbers\n\n\`landing-report --rows\` at %s on %s:\n\n\`\`\`\n%s\n\`\`\`\n" "$3" "$5" "$(cat "${0%/*}/landing.body")"' \
+    > "$1/hooks/session-poker.sh"
+}
 rc_build() {
   local h0 note
   mkdir -p "$J/tests/lib" "$J/payload/scripts" "$P/payload/.claude-plugin" "$P/bin" "$P/tests" || return 1
   cp "$SRC/tests/lib/release-check.sh" "$SRC/tests/lib/lint.sh" "$SRC/tests/lib/name-scan.sh" "$SRC/tests/lib/copies.sh" \
-    "$J/tests/lib/" && cp -R "$SRC/payload/scripts/lib" "$J/payload/scripts/lib" && cp -R "$SRC/hooks" "$J/hooks" || return 1
+    "$J/tests/lib/" && cp -R "$SRC/payload/scripts/lib" "$J/payload/scripts/lib" && cp -R "$SRC/hooks" "$J/hooks" \
+    && echo copies=0 > "$J/payload/scripts/one-reader-check.sh" || return 1
   : > "$RC_LIST"
   git -C "$P" init -q -b main || return 1
   printf '{ "name": "fixture", "version": "%s" }\n' "$RC_V" > "$P/payload/.claude-plugin/plugin.json"
@@ -98,11 +107,12 @@ rc_build() {
   # Under LC_ALL=C, as the check renders it: under UTF-8 the reader cannot load the Latin-1 byte.
   note="$(cd "$P" && LC_ALL=C bash "$J/hooks/session-poker.sh" release-note --at "$h0" --on "$RC_ON" "$RC_PLAN" 2>&1)" \
     && [ -n "${note##*could not tell*}" ] || { printf '%s\n' "$note" | sed 's/^/    | /' >&2; return 1; }
+  rc_verb "$P" "$(printf '%s\n' "$note" | LC_ALL=C awk '/^```/ { if (f) exit; f = 1; next } f')" || return 1
   printf '# Changelog\n\n## %s — 2026-12-07\n\n### The work\n\n- one change\n\n### Known limits\n\n- %s\n- %s\n\n%s\n' \
     "$RC_V" "$RC_S1" "$RC_S2" "$note" > "$P/CHANGELOG.md"
   git -C "$P" add -A && git -C "$P" commit -qm "the entry"
 }
-require_helpers rc_lib rc_run rc_rec rc_build
+require_helpers rc_lib rc_run rc_rec rc_verb rc_build
 
 setup_section "§FIXTURE: the judge tree and the project the check runs in"
 rc_build || { no "the fixture is built" "rc_build failed"; finish; }
@@ -177,6 +187,25 @@ expect_eq "(un2) the check names one deferral, not three, and passes" "0|known-l
 expect_eq "(un2b) …and release_deferrals answers that one deferral, stated" "release-check — deferral ${RC_REF%.md}-2.md#1: stated" \
   "$(rc_deferrals | paste -sd'|' -)"
 P="$UN_P" RC_PLAN="$UN_PLAN"
+
+section "§LANDING: check 4 renders the entry's block with the head's own verb, not the judge's"
+# fails-when: nums_check renders with the judge's verb, so an entry the head's verb rendered is refused against it.
+LN_P="$P" LN_PLAN="$RC_PLAN" LN_J="$J"
+cp -R "$P" "$RC_ROOT/project-4" && P="$RC_ROOT/project-4" && RC_PLAN="$P/${LN_PLAN#"$LN_P"/}"
+cp -R "$J" "$RC_ROOT/judge-2" && J="$RC_ROOT/judge-2"
+LN_AT="$(git -C "$P" rev-parse HEAD~1)"
+rc_verb "$P" width=3 && rc_verb "$J" width=2
+{ LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"; bash "$P/hooks/session-poker.sh" release-note --at "$LN_AT" --on "$RC_ON" x; } \
+  > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb"
+rc_run C
+expect_eq "(ln1) landing-numbers holds" "landing-numbers: $RC_V agrees with the landing report at ${LN_AT:0:12}" \
+  "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^landing-numbers: ')"
+git -C "$P" rm -q hooks/session-poker.sh && git -C "$P" commit -qm "no verb"
+rc_run C
+expect_eq "(ln2) a head holding no release-note verb is refused, rc 2" \
+  "2|release-check: refused — the head ${LN_AT:0:12} holds no release-note verb (hooks/session-poker.sh)" \
+  "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -F 'holds no release-note verb')"
+P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
 
 section "§FIGURES: a limit, a size count or a command ceiling stated twice is held to its other statement"
 # fails-when: the opening (fg1), size.ceiling (fg2), the entry's counts (fg2b) or SC_CEILING (fg3) is left unread; a
