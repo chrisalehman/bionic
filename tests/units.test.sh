@@ -811,7 +811,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
   local r a
   r="$(db_repo "cause-${2%%/*}")"; db_plan "$r" 9 "" "" >/dev/null
   DB_NO_CAUSE=1 db_poke "$1" "$r" T6 a.sh "$2"
-  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · belongs: <where the thing belongs> · removes · removed by:' || true)|$(cl_born "$r" T6)"
+  a="$DB_RC|$(printf '%s\n' "$DB_OUT" | /usr/bin/grep -c '^cause: <the cause> · belongs: <where the thing belongs> · removed by:' || true)|$(cl_born "$r" T6)"
   db_cause "$(sed -n 's/^plan=//p' "$r/.bionic/tmp/engaged-$DB_SID.state")" T6; db_ta "$1" "$r" T6 a.sh "$2"
   printf '%s %s|%s' "$a" "$DB_RC" "$(cl_born "$r" T6)"
 }
