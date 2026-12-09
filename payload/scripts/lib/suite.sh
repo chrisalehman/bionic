@@ -42,8 +42,8 @@ BIONIC_SUITE_SCRUB="BIONIC_GATE_DIR $DETACH_SCRUB"
 # The suite's own process: the environment above, then the suite in place of this shell.
 _bionic_suite_env() {  # <admission | empty> <tree>
   cd -- "$2" || exit 126
-  # shellcheck disable=SC2086
-  unset $BIONIC_SUITE_SCRUB
+  local n
+  for n in $BIONIC_SUITE_SCRUB; do unset -v "$n" 2>/dev/null || export -n "$n"; done  # a read-only name (SHELLOPTS) loses its export
   [ -z "$1" ] || export BIONIC_GATE_ADMIT="$1"
 }
 _bionic_suite_run() {  # <admission | empty> <tree> <suite> [args...]
