@@ -569,8 +569,8 @@ if [ -n "$IS_START" ]; then
   TERMS_DELIVERED=""
   TERMS_OWED=""
   # The terms close with one line naming the agent's own scratch directory, made here: `$TMPDIR/bionic-scratch/<session>/
-  # <roster name>/`, or the agent id with no row, outside every project's `.bionic/`. It counts toward the cap. A name
-  # that is not one path segment, a symlink, or a directory that cannot be made is logged and the line left out.
+  # <roster name>/` (the agent id with no row), outside every `.bionic/`. A name that is not one path segment, a symlink,
+  # or a directory that cannot be made is logged and the line left out.
   TERMS_NAME=""
   scratch_line() {  # -> the scratch line, its directory made; nothing when it cannot be
     local _sl_leaf="${TERMS_NAME:-$(line_field_clean "$START_ID" 200)}" _sl_dir _sl_root="${TMPDIR:-/tmp}"
