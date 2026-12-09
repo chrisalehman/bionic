@@ -2099,18 +2099,18 @@ EOF
   # docs root is newer than the reference, or no root is found. The plan's own folder is left out: the judge's dry copy
   # is made there each tick. So are a log still <bytes> long and its folder: the tick's own room append.
   watch_look_docs_moved() {
-    local docs="${1:-}" own="${3:-}" log
+    local docs="${1:-}" own="${3:-}" hl
     own="${own#* }"; [ -n "${3:-}" ] && [ "$(wc -c < "$own" 2>/dev/null)" -eq "${3%% *}" ] 2>/dev/null || own=""
-    bionic_need log.sh log_file && log_file "$(reader_log "$docs" 2>/dev/null)" && log="$_LOG_FILE" || log=.
+    bionic_need log.sh log_file && log_file "$(reader_log "$docs" 2>/dev/null)" && hl="$_LOG_FILE" || hl=.
     docs="${docs%/*}"; docs="${docs%/*}"
     [ "${docs##*/}" = plans ] || return 0
     docs="${docs%/*}"
     [ -d "$docs" ] && [ -f "${2:-}" ] || return 0
     case "$2" in /*) ;; *) return 0 ;; esac
     case "$own" in "$docs"/*) own="./${own#"$docs"/}" ;; esac
-    case "$log" in "$docs"/*) log=. ;; esac
+    case "$hl" in "$docs"/*) hl=. ;; esac
     set -- "${1%/*}" "$2" "${own:--}"
-    [ -n "$(cd "$docs" && find -H . "$log" -newer "$2" ! -path "./${1#"$docs"/}" ! -path "$3" ! -path "${3%/*}" -print -quit 2>/dev/null)" ]
+    [ -n "$(cd "$docs" && find -H . "$hl" -newer "$2" ! -path "./${1#"$docs"/}" ! -path "$3" ! -path "${3%/*}" -print -quit 2>/dev/null)" ]
   }
   watch_look_keep() {  # <look> <stamp> <token> <root> <repo> <plan> <pr> <rest> <own> -> the look written, its mtime the stamp's
     { printf 'watch-look/v2\ntoken=%s\nroot=%s\nrepo=%s\nplan=%s\npr=%s\nrest=%s\nown=%s\n' "$3" "$4" "$5" "$6" "$7" "$8" "$9" > "$1" \
