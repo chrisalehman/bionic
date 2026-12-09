@@ -438,6 +438,8 @@ expect_contains "…naming its length and the cap" "T1: its title is 40 characte
 expect_eq "a sentence ends at its first period and a space, whatever follows" "a prints one" "$(bash -c '. "$1" && plan_task_title "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/plan.sh" 'a prints one. a.sh prints one')"
 tt "$T30."; expect_status "a title of thirty characters is taken" 0 "$HOOK_EXIT"
 tt "${T30}x."; expect_status "…and one of thirty-one is not" 2 "$HOOK_EXIT"
+printf '## Tasks\n\n%s\n' "${NINE/the first/${T30}x.}" | page 15 > "$R/alone.md"
+expect_eq "…and the check read alone names it the same" "T1: its title is 31 characters, the cap is 30: ${T30}x" "$(bash -c '. "$1" && plan_read_title_faults "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/plan-read.sh" "$R/alone.md")"
 E="${T30//xx/✅}"
 tt "$E."; expect_status "a title of thirty columns in forty-five bytes is taken" 0 "$HOOK_EXIT"
 tt "${E}—."; expect_status "…and one a column over is not" 2 "$HOOK_EXIT"
