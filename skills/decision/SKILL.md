@@ -19,6 +19,7 @@ A call is the person's when it is hard to undo, changes what the release contain
 - A push, a tag, a merge, a rewrite of history, a change to the git identity and a change under the person's home config leave this machine or are hard to undo, so they are the person's. The release approval covers the push, the pull request and the tag of that release.
 - A waiver the tool opens is the orchestrator's to close by work. It becomes the person's only when it is put to them.
 - A fix you recommend before the release approval, on the working branch, inside the files the plan's rows name and under `fix-cap:`, is yours although it changes what the release contains: make it as a row born on your own call (`task-add <id> --born own`, once its section's first sentence says what is decided and it holds the line `cause: <the cause> · belongs: <where the thing belongs>`; or `--born <record>#<n> --judged '<why>'` for a finding outside `fix-policy:`), and the release card lists it. A fix you recommend but do not make goes on the card as `release-approval --against row:<id>`, which recommends withholding the approvals until it is made.
+- A correction that touches only the release's documents and makes their text accurate is yours, past `fix-cap:` too; born on your own call it is not counted against the cap.
 - This is the one test. No other page states its own.
 
 ## The short form
