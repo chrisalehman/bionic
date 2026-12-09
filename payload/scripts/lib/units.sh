@@ -914,8 +914,7 @@ _units_files_awk() {
       }
       return 0
     }
-    # cell_covers(cell, p[, pass]): an entry of the comma-separated Files cell covers p, or with pass has p as a later
-    # pass; backticks, ./ and blanks dropped.
+    # cell_covers(cell, p[, pass]): an entry of the Files cell covers p, or with pass has p as a later pass.
     function cell_covers(cell, p, pass,   a, m, k, e) {
       sub(/^\.\//, "", p)
       m = split(cell, a, /[ \t]*,[ \t]*/)
@@ -925,7 +924,7 @@ _units_files_awk() {
       }
       return 0
     }
-    # pass_of(e, p): p is a later reading of the record e, <stem>-<n>.md beside <stem>.md with n a number from 2.
+    # pass_of(e, p): p is <stem>-<n>.md beside the record e, <stem>.md, n a number from 2.
     function pass_of(e, p,   s, n) {
       if (e !~ /\.md$/ || isglob(e)) return 0
       s = substr(e, 1, length(e) - 3) "-"

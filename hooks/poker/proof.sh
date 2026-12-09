@@ -788,10 +788,8 @@ PF_EVIDS_LIST
         exit 1
       fi
       PF_RESULT="${PF_RS%% *}"; PF_FROM="${PF_RS#* }"; PF_SCOPE="${PF_FROM%% *}"; PF_FROM="${PF_FROM#* }"
-      # The reader is a row a dispatch recorded: every roster's, or with none naming it, the run's live dispatch events
-      # (a pruned roster's reviewer; one on disk is past `intended`). Each is a reader role, one dealt the question,
-      # naming the record as `deliverable=` or among `files=` by real path. Names match through ENVIRON, never `-v`. Both
-      # sources take any write: the walls' known residual.
+      # The reader is a row a dispatch recorded, from the rosters or else the log's dispatches: a reader role dealt the
+      # question, naming the record, or one it is a later pass of (`units_pass_of`), as deliverable= or among files=.
       PF_ROWS=""
       for _pf_rf in "$PV_REPO/.bionic/tmp"/roster-*.state; do
         [ -f "$_pf_rf" ] && [ ! -L "$_pf_rf" ] || continue
