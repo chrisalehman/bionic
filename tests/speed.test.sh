@@ -62,7 +62,7 @@ bs_ready() {
     o="$(sp_traced "$c" ready "$in" "${SP_CMD[@]}" | sed -n '/^starts=/p')"; l="$(sed -n 's/.*its words go to //p' "$c/out/count-ready.out")"
     a="$(wc -l < "$c/out/count-ready.bytes" | tr -d ' ')"
     while [ "$i" -lt 60 ] && [ "$(wc -c < "$l" 2>/dev/null | tr -d ' ')" != "$n" ]; do n="$(wc -c < "$l" 2>/dev/null | tr -d ' ')"; sleep 3; i=$((i + 1)); done
-    printf '%s %s %s' "$(bs_kv loaded "$o")" "$(bs_marks "$l")" "$(( $(wc -l < "$c/out/count-ready.bytes" | tr -d ' ') - a ))"; sleep 2; sp_restore "$c" )
+    printf '%s %s %s' "$(bs_kv loaded "$o")" "$(bs_marks "$l")" "$(( $(wc -l < "$c/out/count-ready.bytes" | tr -d ' ') - a ))"; sp_restore "$c" )
 }
 bs_r1="$(bs_ready)"; bs_r2="$(bs_ready)"
 expect_regex "B-READY meta: a count of ready loads bytes, and the check's log was read" '^[1-9][0-9]* [0-9]+ [0-9]+ [1-9][0-9]* [0-9]+ [0-9]+$' "$bs_r1 $bs_r2"
