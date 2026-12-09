@@ -247,16 +247,16 @@ units_section_sum() {
 # units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum, UNITS_KEPT
 # saying which; 2 unread facts.
 units_section_kept() {
-  local a f s rc=0
+  local a s
   UNITS_KEPT=""
   bionic_need owed.sh owed_approved && bionic_need proof.sh proof_approved || return 2
-  if a="$(owed_approved "${1:-}")" && proof_approved "$1" step3 && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
+  if proof_approved "${1:-}" step3 && a="$(owed_approved "$1")" && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
     [ "$(plan_read_section "$a" "$2" 2>/dev/null)" = "$(plan_read_section "$1" "$2" 2>/dev/null)" ] && return 0
     UNITS_KEPT=approved; return 1
   fi
-  f="$(_proof_ask "$1" _reader_of "$1" born row "${2:-}")" || rc=$?
-  [ "$rc" -lt 2 ] || return 2
-  s="$(printf '%s\n' "$f" | awk -F'|' "$_READER_AWK"'{ v = line_kv("sum"); if (v != "") s = v } END { print s }')"
+  _proof_fields && _units_facts_at "$1" || return 2
+  s="$(_proof_facts_awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_ev() == "born" && line_kv("row") == r && line_kv("sum") != "" { s = line_kv("sum") } END { print s }')" || return 2
   [ -z "$s" ] || [ "$s" = "$(units_section_sum "$1" "$2")" ] && return 0
   UNITS_KEPT="born at task-add"; return 1
 }
