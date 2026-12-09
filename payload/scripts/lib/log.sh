@@ -94,10 +94,13 @@ log_copy_take() {
 _log_copy_record() {  # <plan> -> the record of the log placed last written
   local plan
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
-  plan="$(_seal_canon "$1")"; rm -f "${_LC_COPY%.log}.present" "${_LC_COPY%.log}".*.state "${_LC_COPY%.log}".*.lists
+  plan="$(_seal_canon "$1")"; log_answers_drop "$_LC_COPY"
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$_LC_LOG" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${_LC_COPY%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
 }
+
+# log_answers_drop <home log> [<file>…] -> the run's kept answers beside it gone (present, state, lists), the files too
+log_answers_drop() { rm -f "${1%.log}.present" "${1%.log}".*.state "${1%.log}".*.lists "${@:2}"; }
 
 # log_home <plan> -> the run's log in the home, its record written when none stands; 1 no home.
 log_home() {
@@ -174,8 +177,7 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || rm -f "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log" "${LOG_COPY_REC%.copy}.present" "${LOG_COPY_REC%.copy}".*.state \
-    "${LOG_COPY_REC%.copy}".*.lists
+  [ -z "$LOG_COPY_REC" ] || log_answers_drop "${LOG_COPY_REC%.copy}.log" "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log"
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 
