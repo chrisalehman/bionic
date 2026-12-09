@@ -234,4 +234,43 @@ expect_eq "mg-before before the plan's approval the writer is messaged freely" "
 expect_eq "mg-json hooks.json sends SendMessage to the same wall as Agent" "Agent|SendMessage" \
   "$(jq -r '.hooks.PreToolUse[] | select(.hooks[0].command | endswith("/dispatch-preflight.sh")) | .matcher' "${BIONIC_HOOKS_DIR}/hooks.json")"
 
+section "§landed-sent — every LANDED line the tick prints passes the message arm as printed"
+# The tick's LANDED line is one of the three a writer may be sent, so each printer of it gives the form the arm passes:
+# `LANDED <row> <commit>`. A real tick lands an integrate row whose proofs stand (tick_landed's printer), in a child bash
+# over tests/session-poker.prelude.sh, whose make_repo would shadow this suite's; each `poker: LANDED` line it prints is
+# sent as printed, the `poker: ` taken off, to the open writer above. fails-when: a LANDED printer drops the commit.
+LS_DIR="$(mktemp -d)"
+cat > "$LS_DIR/ls.sh" <<'LS_EOF'
+set -uo pipefail
+T="$1"
+for h in resolve-roots run-log assert bound-marker roster-row swept-marker live-answer plan-fixture; do . "$T/lib/$h.sh"; done
+POKER="${BIONIC_HOOKS_DIR}/session-poker.sh"; S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
+. "$T/session-poker.prelude.sh"
+POKE_BOUND=180
+r="$(make_repo landed-sent)"; new_roster "$r"
+git -C "$r" commit -q --allow-empty -m base && git -C "$r" branch -M main && git -C "$r" branch wave/01-fixture
+h="$(git -C "$r" rev-parse wave/01-fixture)"; rd=record/wave-01-fixture
+p="$(plan_fixture --current 8 "$r/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" task \
+  "| T1 | 4 | build | built | implementor | — | — | 30 | REQ-1 | lib/a.sh | — | — | landed |" \
+  "| T5 | 8 | integrate | into main | — | — | — | 10 | REQ-1 | .bionic/docs/$rd/T5-pr.md | — | — | pending |")"
+sed -i '' "s/^base-sha: .*/base-sha: $h/" "$p"
+echo '# T5' > "$r/.bionic/docs/$rd/T5-pr.md"
+LOG_AT=2026-10-04T12:00:00Z bash -c '. "$1" && proof_event "$2" kind=regression "head=$3" "evidence=$4/floor.log" &&
+  for q in evidence adversarial structure; do proof_event "$2" kind=review "head=$3" "evidence=$4/$q.md" "question=$q" \
+    reader=w-read result=pass scope=piece || exit 1; done' _ "$S46_LIB" "$p" "$h" "$rd"
+poke "$r" tick
+printf '%s\n' "$OUT" | /usr/bin/grep '^poker: LANDED ' | sed 's/^poker: //'
+LS_EOF
+LS_LINES="$(cd "$LS_DIR" && env -u GIT_CEILING_DIRECTORIES bash ls.sh "$BIONIC_SCRIPTS_DIR/tests" 2> ls.err)"
+expect_nonempty "ls0 precondition: the tick landed the integrate row and printed its LANDED line" "$LS_LINES"
+MG=$(make_repo rmsg-landed yes); mg_row "$MG" w-T5 bionic:senior-implementor row=T5
+expect_eq "ls0b precondition: on this approved run the arm refuses a LANDED line with no commit" "exit2" \
+  "$(mg_send w-T5 "LANDED T5 — the orchestrator's integrate row")"
+LS_V=""
+while IFS= read -r LS_L; do [ -n "$LS_L" ] && LS_V="${LS_V}$(mg_send w-T5 "$LS_L") "; done <<< "$LS_LINES"
+expect_eq "ls1 each LANDED line the tick printed, sent to the writer as printed, passes the arm" \
+  "$(printf '%s\n' "$LS_LINES" | awk 'NF { printf "allow " }')" "$LS_V"
+[ -n "$LS_LINES" ] || tail -20 "$LS_DIR/ls.err"
+rm -rf "$LS_DIR"
+
 finish
