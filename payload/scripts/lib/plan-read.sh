@@ -396,10 +396,10 @@ plan_shape_faults() {
 # <plan> [<tasks walk>] -> a line per Tasks title over PLAN_TITLE_CAP columns. 0 with faults, 1 with none.
 plan_read_title_faults() {
   local rows id t out=""
-  bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
   if [ $# -gt 1 ]; then rows="$2"; else rows="$(_plan_read_tasks_shape "$1")" || :; fi
   case "$rows" in *$'\034'*) rows="${rows#*$'\034'}"; rows="${rows#$'\n'}" ;; *) rows="" ;; esac
   [ -n "$rows" ] || return 1
+  bionic_need plan.sh plan_task_title && bionic_need width.sh _bionic_cols_into || return 1
   while IFS=$'\t' read -r id t; do
     t="$(plan_task_title "$t")"; _bionic_cols_into "$t"
     [ "$BIONIC_COLS" -le "$PLAN_TITLE_CAP" ] || out="${out}${id}: its title is ${BIONIC_COLS} characters, the cap is ${PLAN_TITLE_CAP}: ${t}"$'\n'
