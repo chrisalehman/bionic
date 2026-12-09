@@ -53,6 +53,8 @@
 #   §PR         the run's pull request is the newest published fact of part pr; a reviews part at the same commit is a
 #               fact of its own, and a run with no request answers nothing.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
+#   §GOALS      a goal's target written as a number word reads as its number; a goal record's result is its first
+#               flush-left verdict line, a prose result: line before it read as none.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -1032,5 +1034,40 @@ expect_eq "U2 the list is the approval, then its use with its date" "standing: s
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
 expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
   "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
+
+section "GOALS"
+# fails-when: a target written as a number word reads as no target, or a prose result: line hides the record's verdict line.
+mkdir -p "$D/plans/epic-x" "$D/record/gl"
+printf -- '---\ngoals: hand-holds · five stops or fewer (landing-report) ; speed · median under ten minutes (landing-report) ; x · the record reads it (record/goal-x.md)\n---\n# gl\n' > "$D/plans/epic-x/gl.plan.md"
+printf '# goal x\n\nresult: six stops against a target of five\n\nverdict: missed\n' > "$D/record/goal-x.md"
+# <hand-holds total> <queue minutes> [<number awk>] -> `<state>:<reading>` per goal, the hand-holds count and report planted
+gl_read() {
+  ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" || exit 1
+    [ -z "${3:-}" ] || { [ "$3" != "$_PLAN_GOAL_NUMBER_AWK" ] || { echo "the mutant did not change the table"; exit 1; }; _PLAN_GOAL_NUMBER_AWK="$3"; }
+    hand_holds_window() { printf -- '-\t-\topen\n'; }
+    hand_holds_report() { printf 'hand-holds total=%s\n' "$GL_HH"; }
+    GL_HH="$1" plan_goals_read "$D/plans/epic-x/gl.plan.md" "$D/record/gl/run.log" "$(printf 'row kind\nT1 queue minutes=%s\n' "$2")" \
+      | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "|" : ""), $1, $4 }' )
+}
+GL_5="$(gl_read 5 9)"; GL_6="$(gl_read 6 10)"
+expect_eq "(g1) a word target reads 5: five holds reach it, six miss it" "reached|missed" \
+  "$(printf '%s\n' "$GL_5" | cut -d'|' -f1 | cut -d: -f1)|$(printf '%s\n' "$GL_6" | cut -d'|' -f1 | cut -d: -f1)"
+expect_eq "(g1b) under ten minutes reads 10: a median of 9 reaches it, 10 misses it" "reached|missed" \
+  "$(printf '%s\n' "$GL_5" | cut -d'|' -f2 | cut -d: -f1)|$(printf '%s\n' "$GL_6" | cut -d'|' -f2 | cut -d: -f1)"
+expect_eq "(g2) the record says missed" "missed:the record says missed" "$(printf '%s\n' "$GL_5" | cut -d'|' -f3)"
+GL_M="$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && printf '%s' "${_PLAN_GOAL_NUMBER_AWK/zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty/}")"
+expect_eq "(g1-mutant) the number-word table dropped: the word target reads as none" \
+  "unmeasured:the measure names no target count|unmeasured:the measure names no target in minutes" \
+  "$(gl_read 5 9 "$GL_M" | cut -d'|' -f1,2)"
+GL_V() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_verdict "$1"; echo "rc=$?" ) | paste -sd' ' -; }
+printf 'Result: PASS, all six\n' > "$D/record/gl/old.md"; printf '# none\n verdict: reached\nno verdict: here\n' > "$D/record/gl/none.md"
+expect_eq "(g3) the verdict reader: missed rc 0, an old result: pass reads reached, an indented or prose line is none rc 1, no file rc 2" \
+  "missed rc=0|reached rc=0|rc=1|rc=2" \
+  "$(GL_V "$D/record/goal-x.md")|$(GL_V "$D/record/gl/old.md")|$(GL_V "$D/record/gl/none.md")|$(GL_V "$D/record/gl/absent.md")"
+expect_eq "(g4) the goals read from a record: theme and the record named" "x	record/goal-x.md" \
+  "$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_records "$D/plans/epic-x/gl.plan.md")"
+printf -- '---\ngoals: x · a mixed set (record/goal-x.md, landing-report)\n---\n' > "$D/plans/epic-x/gm.plan.md"
+expect_eq "(g4b) a goal its landing-report reader names is not read from a record" "" \
+  "$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_records "$D/plans/epic-x/gm.plan.md")"
 
 finish
