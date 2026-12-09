@@ -358,7 +358,7 @@ in_refused sh8b "unknown argument for rule: --fences" --cause c --belongs b --fe
 
 in_ack "$W" "$SH_ID1"
 SH_S="$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID1}|.*|shown=" "$REC")"
-expect_contains "(sh9) the acknowledgement's stamp is written" "|by=ack|" "$SH_S"
+expect_contains "(sh9) the acknowledgement's stamp is written" "|shown-by=ack|" "$SH_S"
 expect_absent "(sh9) …with no cause=" "cause=" "$SH_S"
 in_ack "$W" "$SH_ID2"
 SH_PRED="$WORLD_ROOT/roster-predecessor.state"
