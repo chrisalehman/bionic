@@ -1262,9 +1262,15 @@ $BRF_PINNED"; fi
         exit 1
       fi
       BRF_QLINE="${BRF_QS//,/, }"
-      case ",$BRF_QS," in *,structure,*) BRF_RULES="$(printf '%s\n' "$BRF_ALL" | awk -F'|' "$_LINE_FIELDS_AWK$_POKER_RULING_AWK"'
-        (i = ruling()) != "" { c = line_kv("cause"); k = line_kv("kind")
-          printf "ruling %s: %s%s%s\n", i, (c != "" ? c : line_kv("text")), (k != "" ? " · " k : ""), (k == "fences" ? " · leaves " line_kv("leaves") : "") }')" ;; esac
+      case ",$BRF_QS," in *,structure,*)
+        BRF_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "brief $BRF_ID $BRF_NAME"
+        [ -z "$BRF_CALLS" ] || BRF_RULES="$(BRF_C="$BRF_CALLS" line_answers "$(reader_log "$PV_PLAN")" '
+          $1 == "cand" { b[line_kv("commit")] = line_kv("base") }
+          $1 == "landed" && line_kv("row") != "" { c[line_kv("row")] = line_kv("commit") }
+          END { n = split(ENVIRON["BRF_C"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); r = f[2]
+              g = (r in c) ? (b[c[r]] != "" ? substr(b[c[r]], 1, 12) ".." : "") substr(c[r], 1, 12) : "-"
+              printf "call %s: %s · %s · %s · %s\n", f[1], f[3], f[4], f[5], g } }')" || poker_fold_unread "brief $BRF_ID $BRF_NAME" ;;
+      esac
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_header base-sha; BRF_BASE="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^base-sha=//p')"
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_reviews
       # The scope rides beside each range: whole only from the run's base (in full or the plan's prefix), else piece,

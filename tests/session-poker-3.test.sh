@@ -1018,4 +1018,73 @@ cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
 expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer lists each use once, and with kept answers that cannot load owed_standing prints nothing and exits 2" \
   "2|ship-a ship-b|rc=2" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" lr_reg owed_standing "$PLR" 2>/dev/null; echo "rc=$?")"
 
+
+section "§CALLS-ANSWERED: a structure review answers by name each call recorded since the plan's approval, and its proof keeps the answers"
+# fails-when: proof_reading takes no call list or proof-add review passes none, so a structure record that skips a call
+# registers; calls_since lists a call from before the approval, a grant, a stamp or an id-less line, or answers from the
+# rosters; or the proof event carries no calls=. The call lines are planted in ruling_call's shape (rules: Call line).
+CA_R="$(make_repo calls-answered)"; ( cd "$CA_R" && git commit -q --allow-empty -m init )
+CA_B="$(git -C "$CA_R" rev-parse HEAD)"
+CA_P="$(s42_plan "$CA_R" 4 "  worktree: .worktrees/01-fixture
+  base-sha: ${CA_B:0:8}
+  branch: wave/01-fixture")"
+s42_builds_landed "$CA_P"
+git -C "$CA_R" worktree add -q -b wave/01-fixture "$CA_R/.worktrees/01-fixture" "$CA_B" >/dev/null 2>&1
+git -C "$CA_R/.worktrees/01-fixture" commit -q --allow-empty -m C1 >/dev/null 2>&1
+CA_C="$(git -C "$CA_R/.worktrees/01-fixture" rev-parse HEAD)"
+CA_REC="$CA_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CA_REC"; CA_LOG="$(run_log "$CA_P")"
+ca_rec() {
+  local f="$CA_REC/$1.md" l; shift
+  { printf '# reading\n\nreviewed: %s..%s\nquestion: structure\nresult: pass\nscope: whole\n' "${CA_B:0:10}" "$CA_C"
+    printf 'check: %s PASS nothing to report\n' reuse one-site first-principles; for l in "$@"; do printf '%s\n' "$l"; done; } > "$f"
+}
+ca_log() { printf '%s\n' "$@" >> "$CA_LOG" && seal_fixture "$CA_P" "$CA_LOG"; }
+ca_calls() { bash -c '. "$1/roster.sh" && calls_since "$2"; echo "rc=$?"' _ "${S46_LIB%/*}" "$CA_P" 2>/dev/null | paste -sd'|' -; }
+ca_proof() { log_untag < "$CA_LOG" | /usr/bin/grep -F '|ev=proof|' | /usr/bin/grep -F "evidence=record/wave-01-fixture/$1.md" | tail -1; }
+new_roster "$CA_R"
+s56_row "$(roster_of "$CA_R")" w-st0 bionic:critic structure "$(s56_files ca-bare)"
+s56_row "$(roster_of "$CA_R")" w-st bionic:critic structure "$(s56_files ca-none ca-r2 ca-both)"
+CA_A="$(/usr/bin/grep -F '|ev=approval|key=step3|' "$CA_LOG" | sed -n 's/.*|at=\([^|]*\)$/\1/p')"
+expect_eq "CA-0 setup: the run's plan approval is in its log" "2026-10-04T00:05:00Z" "$CA_A"
+# Before any call since the approval: one from before it, a grant and an id-less own line written as 2.8.0 wrote them.
+ca_log "run/v1|ev=ruling|id=r0|row=T1|writer=w-a|recorded=1791000000|cause=a cause before approval|belongs=lib/a.sh|opinion=o0|answer=pass|by=rule|text=before|at=2026-10-03T00:00:00Z" \
+  "run/v1|ev=ruling|id=g1|row=T1|writer=w-a|recorded=1791080000|files=lib/z.sh|by=grant|text=granted: files lib/z.sh|at=2026-10-04T02:13:20Z" \
+  "run/v1|ev=ruling|writer=-|d=D3|cause=an own call with no id|belongs=the page|kind=removes|by=decision|at=2026-10-04T02:13:30Z"
+expect_eq "CA-0b with no call since the approval but a grant and an id-less own line, calls_since prints nothing and exits 0" "rc=0" "$(ca_calls)"
+ca_rec ca-bare
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-bare.md --question structure --reader w-st0
+expect_eq "CA-0c …and a structure record with no call: line registers (exit 0), its proof carrying no calls=" "0|0" \
+  "$RC|$(ca_proof ca-bare | /usr/bin/grep -c 'calls=')"
+expect_contains "CA-0d …the proof line is there (beside CA-0c, the same extractor)" "question=structure" "$(ca_proof ca-bare)"
+
+# Two calls since the approval, one kept over an objection; a stamp of the first written by the writer's second name.
+ca_log "run/v1|ev=ruling|id=r1|row=T1|writer=w-a|recorded=1791080100|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=2026-10-04T02:15:00Z" \
+  "run/v1|ev=ruling|id=r2|row=T2|writer=-|d=D4|recorded=1791080200|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=2026-10-04T02:16:40Z" \
+  "run/v1|ev=ruling|id=r1|row=T1|writer=w-a-r2|shown=1791080300|shown-by=ack|at=2026-10-04T02:18:20Z"
+CA_WANT="r1	T1	the cause	the decision	lib/a.sh	pass	-	-|r2	T2	the second cause	the second decision	lib/b.sh	object	over-objection	the named design does not fit|rc=0"
+expect_eq "CA-1 calls_since lists r1 and r2 once each, in written order, with their facts and the opinion's answer, and nothing else" \
+  "$CA_WANT" "$(ca_calls)"
+ca_rec ca-none; ca_rec ca-r2 'call: r2 FAIL the design it named fits'
+ca_rec ca-both 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+s42_snap "$CA_R" "$CA_P"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-none.md --question structure --reader w-st
+s42_unchanged "CA-2 a structure record answering no call" 1 "$CA_P"
+expect_contains "CA-2b …refused: leaves call r1 r2 unanswered, naming the line to write" "leaves call r1 r2 unanswered; write one line call: <id> <answer> <reason>" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-r2.md --question structure --reader w-st
+s42_unchanged "CA-3 AC-8.5 a structure record answering r2 alone" 1 "$CA_P"
+expect_contains "CA-3b AC-8.5 …refused: leaves call r1 unanswered" "leaves call r1 unanswered" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-both.md --question structure --reader w-st
+expect_eq "CA-4 AC-8.5 with both lines it registers (exit 0), and the proof event holds calls=r1:PASS,r2:FAIL" "0|1" \
+  "$RC|$(ca_proof ca-both | /usr/bin/grep -c '|calls=r1:PASS,r2:FAIL|')"
+
+# A restart: the kept state rebuilt from the log and no roster left; and a ruling in 2.8.0's shape after the approval.
+rm -f "$(roster_of "$CA_R")"
+expect_eq "CA-5 with the kept answers rebuilt and the rosters gone, calls_since lists the same calls" "$CA_WANT" \
+  "$(PRESENT_STATE="$TMPROOT/ca-fresh.state" ca_calls)"
+ca_log "run/v1|ev=ruling|id=r3|row=T5|writer=w-b|recorded=1791080400|cause=a fence|belongs=lib/c.sh|kind=fences|leaves=the old path|text=the third decision|at=2026-10-04T02:20:00Z"
+expect_eq "CA-6 a ruling in 2.8.0's shape since the approval is a call, its opinion's answer -" \
+  "r3	T5	a fence	the third decision	lib/c.sh	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
+expect_eq "CA-7 with kept answers that cannot load, calls_since prints nothing and exits 2" "rc=2" \
+  "$(PRESENT_STATE="$CA_R/none/state" ca_calls)"
+
 finish

@@ -682,6 +682,21 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
 }
 _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 
+# The calls with an id recorded since the plan's approval, in written order, from the kept answers; 2 unread.
+calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <kept|-> <fallback|->, tab-joined
+  local log at out
+  { bionic_need reader.sh reader_log && bionic_need line.sh line_answers && bionic_need proof.sh proof_facts_at \
+    && bionic_need owed.sh owed_approved_ready && log="$(reader_log "${1:-}" 2>/dev/null)" && proof_facts_at "$1" 2>/dev/null \
+    && at="$(owed_approved_ready)"; } || return 2
+  [ -n "$at" ] || return 0
+  out="$(line_answers "$log" -v at="$at" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" && line_kv("cause") != "" \
+    && line_kv("recorded") ~ /^[0-9]+$/ && line_kv("recorded") + 0 >= at + 0 {
+      printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", line_kv("id"), line_kv("row"), line_kv("cause"), line_kv("text"), line_kv("belongs"),
+        (line_kv("answer") != "" ? line_kv("answer") : "-"), (line_kv("kept") != "" ? line_kv("kept") : "-"), (line_kv("fallback") != "" ? line_kv("fallback") : "-") }')" \
+    || return 2
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
 ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id, never judged
   local f="${1:-}" w="${2:-}" kv files="" suites="" now id
   for kv in "${@:3}"; do
