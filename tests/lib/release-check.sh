@@ -214,7 +214,8 @@ LIM_PLANS
   [ "$unread" -eq 0 ] || return 2
   return "$bad"
 }
-# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
+# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it. A caller never declares `t` local:
+# the exit trap reads it after the caller has returned, and a local one is gone by then.
 head_tree() {
   t="$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" || { echo "release-check: refused — no scratch directory for $1"; return 2; }
   trap 'rm -rf "$t"' EXIT
@@ -531,7 +532,7 @@ starts_check; fold_rc $?
 
 # copies_check -> the judge's copy check over the head's tree; 0 passes, 1 a refused copy, 2 not run. In a subshell, so its scratch goes with it.
 copies_check() {
-  local orc="$HERE/../../payload/scripts/one-reader-check.sh" t out rc
+  local orc="$HERE/../../payload/scripts/one-reader-check.sh" out rc
   if ! git cat-file -e "$head:hooks" 2>/dev/null || ! git cat-file -e "$head:payload/scripts" 2>/dev/null; then
     echo "one-reader: $head holds no hooks/ and payload/scripts/, so no copy to count"; return 0
   fi
@@ -558,7 +559,7 @@ text_copies_check; fold_rc $?
 
 # render_check -> 0 passes, 1 a page differs, 2 not run. In a subshell.
 render_check() {
-  local r="$HERE/../../agents-src/render.sh" t out
+  local r="$HERE/../../agents-src/render.sh" out
   git cat-file -e "$head:agents-src/render.sh" 2>/dev/null || { echo "render: $head holds no agents-src/render.sh"; return 0; }
   head_tree "the render check" || return 2
   cp "$r" "$t/tree/agents-src/render.sh" 2>/dev/null || { echo "release-check: refused — the judge holds no renderer at $r"; return 2; }

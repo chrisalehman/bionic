@@ -10,7 +10,7 @@
 #            sentence the entry holds as stated, both sides folded alike (un1e). A second pass of the question that
 #            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
 #   §LANDING the check renders the entry's landing numbers with the head's own release-note verb, not the judge's: an entry
-#            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2).
+#            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2); a run leaves no scratch tree under its TMPDIR (ln3).
 #   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
 #            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
@@ -195,11 +195,17 @@ cp -R "$P" "$RC_ROOT/project-4" && P="$RC_ROOT/project-4" && RC_PLAN="$P/${LN_PL
 cp -R "$J" "$RC_ROOT/judge-2" && J="$RC_ROOT/judge-2"
 LN_AT="$(git -C "$P" rev-parse HEAD~1)"
 rc_verb "$P" width=3 && rc_verb "$J" width=2
+mkdir -p "$P/agents-src" "$J/agents-src" "$P/payload/scripts" "$RC_ROOT/scratch" && echo : > "$P/payload/scripts/keep" \
+  && echo 'exit 0' | tee "$P/agents-src/render.sh" > "$J/agents-src/render.sh"
 { LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"; bash "$P/hooks/session-poker.sh" release-note --at "$LN_AT" --on "$RC_ON" x; } \
   > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb"
 rc_run C
 expect_eq "(ln1) landing-numbers holds" "landing-numbers: $RC_V agrees with the landing report at ${LN_AT:0:12}" \
   "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^landing-numbers: ')"
+# fails-when: a check holds its head tree in a variable its exit trap cannot read, so the tree stays under TMPDIR.
+rc_run C TMPDIR="$RC_ROOT/scratch"
+expect_eq "(ln3) the copy, render and numbers checks ran over the head's tree and left nothing under TMPDIR" "3|" \
+  "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -c '^one-reader: \|^render: every generated\|^landing-numbers: ')|$(ls -A "$RC_ROOT/scratch")"
 git -C "$P" rm -q hooks/session-poker.sh && git -C "$P" commit -qm "no verb"
 rc_run C
 expect_eq "(ln2) a head holding no release-note verb is refused, rc 2" \
