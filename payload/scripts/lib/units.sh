@@ -869,7 +869,7 @@ _units_floor_kept() {
 }
 
 # _units_files_awk -> the one Files matcher, as awk functions: `in_docs(e)` (under `.bionic/` or a docs head), and
-# `writes_head`, `covers`, `overlap`, `cell_covers`. No apostrophe inside it: it is single-quoted.
+# `writes_head`, `covers`, `overlap`, `pass_of`, `cell_covers`. No apostrophe inside it: it is single-quoted.
 _units_files_awk() {
   local h
   bionic_need root.sh docs_heads
@@ -914,17 +914,31 @@ _units_files_awk() {
       }
       return 0
     }
-    # cell_covers(cell, p): an entry of the comma-separated Files cell covers p; backticks, ./ and blanks dropped.
-    function cell_covers(cell, p,   a, m, k, e) {
+    # cell_covers(cell, p[, pass]): an entry of the comma-separated Files cell covers p, or with pass has p as a later
+    # pass; backticks, ./ and blanks dropped.
+    function cell_covers(cell, p, pass,   a, m, k, e) {
       sub(/^\.\//, "", p)
       m = split(cell, a, /[ \t]*,[ \t]*/)
       for (k = 1; k <= m; k++) {
         e = a[k]; gsub(/`/, "", e); sub(/^[ \t]+/, "", e); sub(/[ \t]+$/, "", e); sub(/^\.\//, "", e)
-        if (e != "" && covers(e, p)) return 1
+        if (e != "" && (pass ? pass_of(e, p) : covers(e, p))) return 1
       }
       return 0
     }
+    # pass_of(e, p): p is a later reading of the record e, <stem>-<n>.md beside <stem>.md with n a number from 2.
+    function pass_of(e, p,   s, n) {
+      if (e !~ /\.md$/ || isglob(e)) return 0
+      s = substr(e, 1, length(e) - 3) "-"
+      if (index(p, s) != 1) return 0
+      n = substr(p, length(s) + 1)
+      return (n ~ /^([2-9]|[1-9][0-9]+)\.md$/)
+    }
 '
+}
+
+# units_pass_of <Files cell> <path> -> rc 0 when the path is a later pass of a record the cell names, else 1.
+units_pass_of() {
+  awk -v c="${1:-}" -v p="${2:-}" "$(_units_files_awk)"'BEGIN { exit !cell_covers(c, p, 1) }'
 }
 
 # _units_cell_awk -> awk `marked(t)`, whether task cell t carries the whole-run point tag ` · point` (by `index`: it
@@ -1105,7 +1119,7 @@ _units_sched_awk() {
       return (nm in appr)
     }
     function writes(j, p,   k) {
-      for (k = 1; k <= nfe[j]; k++) if (overlap(fe[j, k], p)) return 1
+      for (k = 1; k <= nfe[j]; k++) if (overlap(fe[j, k], p) || (knd[j] == "review" && pass_of(fe[j, k], p))) return 1
       return 0
     }
 

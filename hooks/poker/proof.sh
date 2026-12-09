@@ -847,14 +847,16 @@ PF_EVIDS_LIST
           die "REFUSED — the reviewer $(clean "$PF_READER") dealt the $PF_QUESTION question has no roster row past status=intended: its launch was recorded and never started, so it read nothing; register the review once its agent has run. The plan is unchanged."
           exit 1 ;;
       esac
-      PF_OWN=""
+      PF_OWN=""; _pf_cell=""
       while IFS= read -r _pf_c; do
         [ -n "$_pf_c" ] || continue; _pf_p="$(docs_path "$PV_REPO" "$_pf_c")"
-        [ -f "$_pf_p" ] || continue
-        if [ "$(cd "$(dirname "$_pf_p")" 2>/dev/null && pwd -P)/$(basename "$_pf_p")" = "$PF_REAL" ]; then PF_OWN=1; break; fi
+        _pf_d="$(cd "$(dirname "$_pf_p")" 2>/dev/null && pwd -P)" || continue
+        if [ "$_pf_d/${_pf_p##*/}" = "$PF_REAL" ]; then PF_OWN=1; break; fi
+        _pf_cell="$_pf_cell,$_pf_d/${_pf_p##*/}"
       done <<PF_OWN_LIST
 $(printf '%s\n' "$PF_LOOK" | sed 1d)
 PF_OWN_LIST
+      [ -n "$PF_OWN" ] || ! units_pass_of "$_pf_cell" "$PF_REAL" || PF_OWN=1
       if [ -z "$PF_OWN" ]; then
         die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it. The plan is unchanged."
         exit 1
