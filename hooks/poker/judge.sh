@@ -2,9 +2,8 @@
 # hooks/poker/judge.sh — the judge and the verbs that ask it (current, judge, cover). A part of
 # hooks/session-poker.sh, which sets every global and loads it; defines functions only.
 
-# cur8_owed_waivers settles the ledger (lib/owed.sh) by closing; the release card opens. A question with no `failing`
-# review line closes its `waive:<question>` item; with the unruled AC ids, every `row:` item not among them closes, and
-# without them the row items stay. Prints nothing; never changes the verdict.
+# cur8_owed_waivers settles the ledger (lib/owed.sh) by closing; the release card opens. A question not `failing`
+# closes `waive:<question>`; given the unruled AC ids, each other `row:` item closes. Prints nothing.
 cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0
   local q k
   for q in $PROOF_QUESTIONS; do
