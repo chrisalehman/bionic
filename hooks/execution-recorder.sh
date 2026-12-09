@@ -220,8 +220,8 @@ pushed_onto() {  # <a placing row> -> that row, carrying `pushed=`
 # `teammate_id=` and `agent_id=` stays empty until ARM 3 brings the transcript form, since a wrong-namespace id would
 # turn the foreign-session wall's "unknown" into "wrong".
 # Completion is an append, never a rewrite: the dispatch wall appends without a lock, so a read-modify-write here would
-# drop a row appended meanwhile. Readers take the last row for a `tool_use_id`. Every field is copied from the row on
-# disk or read from this payload. A dispatch with no `intended` row is never confirmed.
+# drop a row appended meanwhile. Readers take the last row for a `tool_use_id`. A dispatch with no `intended` row is never
+# confirmed.
 if [ "$TOOL_NAME" = "Agent" ]; then
   [ -f "$ROSTER_FILE" ] || exit 0
   [ -L "$ROSTER_FILE" ] && exit 0
@@ -294,9 +294,8 @@ fi
 # ARM 3 — the identification (SubagentStart). The transcript-form id first appears here. The join is by that id,
 # within this session's roster and re-checked against `session=`. An `intended` row has no id until ARM 2 completes
 # it, so a plain dispatch whose call has not returned is joined by its type, and a teammate, whose confirmed row has
-# no id, by its name; lib/roster.sh `roster_row_for_id` holds the rule for the rows after. The latest row for an id
-# speaks for it. A start on no row of ours writes nothing. Every field is copied forward: the sweeper reads the
-# whole contract off a name's latest row.
+# no id, by its name; lib/roster.sh `roster_row_for_id` holds the rule for the rows after. A start on no row of ours
+# writes nothing.
 if [ -n "$IS_START" ]; then
   bionic_need time.sh _time_epoch
   # The push. A `bionic:*` agent_type is owed payload/context/survival.md as `additionalContext`, decided before any

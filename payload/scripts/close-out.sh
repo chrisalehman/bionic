@@ -760,8 +760,7 @@ _co_tmp_owner() {
   return 0
 }
 
-# _co_tmp_scratch <root> -> rc 0, CO_SCRATCH_KEPT folders kept: a live session's, and in this session's an agent's still
-# open on its roster; rc 1 when none was, and the caller removes the root.
+# _co_tmp_scratch <root> -> rc 0 with CO_SCRATCH_KEPT folders kept: a live session's, and an open agent's in this one's.
 CO_SCRATCH_KEPT=0
 _co_tmp_scratch() {
   local root="$1" live own="" s n
