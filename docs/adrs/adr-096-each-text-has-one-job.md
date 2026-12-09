@@ -26,6 +26,8 @@ created: 2026-11-29
 
 **Proposed** (Step 7, 2026-12-01). Drafted with the spec of wave 55 on 2026-11-29, from its decisions D5, D6, D9, D13, D31 to D34 and D47 to D50, before the build. Checked here against the settled head of the run, `50c55515`, and its reviews. It amends ADR-092, "Two sizes and no copies", and turns ADR-068, "A test earns its place", into a ceiling. Of its five numbers, the release meets one, the tests' target, and meets it by the means this record rejected; it misses the other four. Each is stated under Consequences.
 
+**Amended by** ADR-102 (Proposed 2026-12-02), which amends wave 55's D6 (ADR-096), under which the tests' ceiling only moved down.
+
 ## Context
 
 The tool is 1,901,653 characters of executable code, 2,570,045 of comments and 5,589,266 of tests. Every row adds, and removal is nobody's row. Each fix leaves a paragraph about the bug it fixed and a test that pins it. The ceilings counted characters after the fact; none said what a comment or a test is for. Wave 54 measured 1,021,894 characters of comment paragraphs that narrate an earlier version. The tests were held by a ratio of 1.25 to the code, which lets them grow whenever the code grows.
