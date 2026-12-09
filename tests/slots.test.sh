@@ -26,7 +26,8 @@
 #   §ROOM        how many writers fit is one arithmetic: at task scale, with no person's cap, the
 #                tick's FILL, the stop wall and the dispatch wall each stop at the scale's three; a
 #                person's line overrides it in all three; and a FILL over slots it cannot fill names
-#                the idle ones; a writer the tick orders stopped holds no slot in that same tick.
+#                the idle ones; a writer the tick orders stopped holds no slot in that same tick; over one roster with
+#                a writer ordered stood down, or stopped by a plain TaskStop, all three read the slot as free.
 #   §OWNER       lib/roster.sh roster_slot_holders gives each open name one state (holds, held,
 #                ordered, stopped, gone) from the roster, ack ledger, patrol orders, stops and panel;
 #                roster_slot_writers lists the holds and held writers.
