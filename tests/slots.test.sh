@@ -795,11 +795,11 @@ printf 'r-lapse.held=%s\n' "$(room_says 'held W-1 since ')"
 backdate "$r/w1-report.md" 200; poke "$r" tick; o="$o/$(room_orders "$r")"
 printf 'r-lapse.sd=%s\n' "$(room_says 'STANDDOWN W-1 ')"
 printf 'r-lapse=%s\n' "$o"
-room_three() {  # <order|stop|refused>: W-1 made to stand down, then the wall, the turn end and the tick read one roster
+room_three() {  # <order|stop|refused>: W-1 stands down, then the wall, the turn end and the tick read it
   local r k w
-  r="$(room_met "$1")"; k="$r/kept"
+  r="$(room_met "$1")"; k="$r/k"
   if [ "$1" = order ]; then poke "$r" tick; else
-    jq -nc --arg t "$(date -u +%FT%T.000Z)" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"s",name:"TaskStop",input:{task_id:"W-1"}}]}}' >> "$tr"
+    jq -nc --arg t "$(date -u +%FT%TZ)" '{type:"assistant",timestamp:$t,message:{role:"assistant",content:[{type:"tool_use",id:"s",name:"TaskStop",input:{task_id:"W-1"}}]}}' >> "$tr"
     [ "$1" = stop ] || jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"s",is_error:true}]}}' >> "$tr"
   fi
   cp "$(roster_of "$r")" "$k"; w="$(bash ./w.sh "$T" "$r" "$SID" "$TMPROOT" "$1" "$tr" | sed -n "s/^$1.wall=//p")"
@@ -830,7 +830,7 @@ room_wall_repo() {  # <name> <open writers> <budget line or ""> -> a task-scale 
   printf '%s' "$r"
 }
 NONE="$SANDBOX/.none.jsonl"; mk_transcript "$NONE" none
-room_wall() {  # <label> <repo> [<transcript>] -> the verdict, and whether the refusal names the scale's cap
+room_wall() {  # <label> <repo> -> the verdict, and whether the refusal names the scale's cap
   run_gate "$(mk_agent_payload "$SID_A" "$2" "$BRIEF_FULL" "W-NEW" "claude-sonnet-5" "${3:-$NONE}" "implementor")"
   printf '%s.wall=%s\n' "$1" "$GATE_VERDICT"
   case "$GATE_VERR" in
@@ -839,7 +839,7 @@ room_wall() {  # <label> <repo> [<transcript>] -> the verdict, and whether the r
   esac
 }
 if [ "$#" -ge 6 ]; then SID_A="$3"; SANDBOX_P="$4"; write_attestation "$2" "$SID_A"
-  p="$2/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; bound_marker "$2" "$SID_A" "$p"; room_wall "$5" "$2" "$6"; exit 0; fi
+  bound_marker "$2" "$SID_A" "$2"/.bionic/docs/plans/*/*.plan.md; room_wall "$5" "$2" "$6"; exit 0; fi
 room_wall two "$(room_wall_repo room-two 2 "")"
 room_wall three "$(room_wall_repo room-three 3 "")"
 room_wall person "$(room_wall_repo room-person 3 "writers=5 source=user")"
@@ -890,7 +890,7 @@ expect_eq "r-lapse.0 precondition: a hold written after the order is printed" 1 
 expect_eq "r-lapse.0b …and a moved fingerprint stands W-1 down again" 1 "$(room_get ts.out r-lapse.sd)"
 expect_eq "r-lapse the held tick writes no order and the lapsed hold gets a new one" "1/1/2" "$(room_get ts.out r-lapse)"
 
-expect_eq "three readers: an ordered, a stopped and a refused-stop writer (wall, turn end refuses for room, FILL, orders)" \
+expect_eq "wall, turn end, tick: ordered, stopped, stop refused" \
   "allow 1/1/1 allow 1/1/ deny 0/1/1" "$(room_get ts.out order) $(room_get ts.out stop) $(room_get ts.out refused)"
 
 section "OWNER — one state per open name"
