@@ -935,7 +935,7 @@ _units_files_awk() {
 '
 }
 
-# units_pass_of <Files cell> <path> -> rc 0 when the path is a later pass of a record the cell names; else rc 1.
+# units_pass_of <Files cell> <path> -> rc 0 if the path is a later pass of a record the cell names.
 units_pass_of() {
   awk -v c="${1:-}" -v p="${2:-}" "$(_units_files_awk)"'BEGIN { exit !cell_covers(c, p, 1) }'
 }
