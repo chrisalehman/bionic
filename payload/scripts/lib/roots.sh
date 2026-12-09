@@ -73,8 +73,7 @@ tmp_root() {
   printf '%s\n' "$(bionic_root "$1")/tmp"
 }
 
-# scratch_home [<session>] -> SCRATCH_HOME, the user's folder for agent scratch, and SCRATCH_SESSION, the session's folder
-# in it (empty with no session); no subshell, no program.
+# scratch_home [<session>] -> SCRATCH_HOME and its SCRATCH_SESSION folder; no subshell.
 SCRATCH_HOME=""
 SCRATCH_SESSION=""
 scratch_home() {
