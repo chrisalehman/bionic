@@ -197,12 +197,12 @@ pages_owed() {
     END { for (i = 1; i <= m; i++) if (!done[ord[i]]++) print item[ord[i]] }'
 }
 
-# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `<ids, comma-joined><TAB><minutes>`, the
-# heaviest chain of open tasks by `units_chain`, each at its sized minutes or its `W<TAB><id><TAB><min>` weight. A
-# verify task is made upstream of every integrate task, which cannot close the run before it, unless that edge would
-# close a cycle.
+# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
+# or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
+# weight, a verify task ahead of every integrate task unless that edge closes a cycle.
 sitrep_chain() {
-  { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
+  local out n="${2//[!$'\n']/}"
+  out="$( { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
       m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); printf "U\t%s\t%d\t%s\n", $1, m, k }'
     printf '%s\n' "${3:-}"
     if [ -n "${4+x}" ]; then printf '%s\n' "$4"; else units_edges "$1" 2>/dev/null; fi | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
@@ -228,8 +228,13 @@ sitrep_chain() {
             if (v == g || (v SUBSEP g) in has || reach(g, v)) continue
             printf "E\t%s\t%s\n", v, g; adj[v] = adj[v] " " g; has[v SUBSEP g] = 1
           }
-      }' | units_chain "$(printf '%s\n' "$2" | grep -c . | awk '{ print ($1 > 0) ? $1 : 1 }')" 2>/dev/null \
-    | awk -F'\t' '$1 == "chain" { print $2 "\t" $3; exit }'
+      }' | units_chain "$(( ${#n} + 1 ))" 2>&1 )"
+  case "$out" in
+    chain$'\t\t'*) printf 'none\n' ;;
+    chain$'\t'*) printf '%s\n' "${out%%$'\n'*}" ;;
+    *'cycle among: '*) out="${out##*cycle among: }"; out="${out%%$'\n'*}"; printf 'cycle\t%s\n' "${out// /,}" ;;
+    *) return 2 ;;
+  esac
 }
 
 # sitrep_close_weights <units_rows output> <now epoch> <ratio n/d> <held tokens> <launches> -> `W<TAB><id><TAB><min>`
@@ -277,15 +282,20 @@ decision_writers() {
 # agree. A waiter on the longest chain, the release or the merge moves the close; one off it starts an hour later. The
 # waiters whose writer is open end it: `1 writer waits: T3.`
 decision_wait() {  # <plan> <D<n>> [<root>] [<rows the put names>] [<live writers, one a line>] -> one sentence
-  local rows waits chain cids w line live=" ${5:-}"
+  local rows waits chain cids w line="" live=" ${5:-}"
   rows="$(units_rows "$1" 2>/dev/null)"
   waits="$(decision_waiters "${@:1:4}")"
   if [ -z "$rows" ] && [ -z "$waits" ]; then printf 'Answered now or in an hour, no task moves: the plan has no task yet.\n'; return 0; fi
-  chain="$(sitrep_chain "$1" "$rows")"; cids="${chain%%$'\t'*}"
+  chain="$(sitrep_chain "$1" "$rows")" || chain=unread
+  cids=""; case "$chain" in chain$'\t'*) cids="${chain#chain$'\t'}"; cids="${cids%%$'\t'*}" ;; esac
   live="${live//$'\n'/ } "
   w="$(printf '%s\n' "$waits" | awk -v l="$live" 'NF && index(l, " " $0 " ") { n++; o = o (n > 1 ? ", " : "") $0 }
     END { if (n) printf "%d writer%s %s: %s.", n, (n > 1) ? "s" : "", (n > 1) ? "wait" : "waits", o }')"
-  line="$(printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
+  case "$chain" in
+    cycle*) line="The predicted close is unknown: a cycle among ${chain#cycle$'\t'}." ;;
+    unread) line="The predicted close is unknown: the chain could not be read." ;;
+  esac
+  [ -n "$line" ] || line="$(printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
     function list(a, m) { return english_join(a, m, m) }
     $0 == "release" || $0 == "merge" { hd[++hn] = "the " $0; next }
     NF { if (index(c, "," $0 ",")) on[++a] = $0; else off[++b] = $0 }
@@ -1242,7 +1252,13 @@ SITREP_SIT
   # only an ask waiting on the user holds a task on you
   held="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); for (i = 1; i <= m; i++) print w[i] }')"
   wts="$(sitrep_close_weights "$rows" "$now" "$ratio" "$held" "$launches")"
-  chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
+  chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")" || chain=""
+  cids=""; cmins=0; SG_K_CHAIN="unknown: the chain could not be read"
+  case "$chain" in
+    chain$'\t'*) cids="${chain#chain$'\t'}"; cmins="${cids#*$'\t'}"; cids="${cids%%$'\t'*}" ;;
+    cycle$'\t'*) SG_K_CHAIN="unknown: a cycle among ${chain#cycle$'\t'}" ;;
+    none) SG_K_CHAIN="none: no task is open"; [ "${fn:-0}" -eq 0 ] || SG_K_CHAIN="unknown: none of the $fn tasks left is pending or active" ;;
+  esac
   amin="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $2 }')"; aid="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $3 }')"
   hrow="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "H" { print $2 }')"
   clab=""
@@ -1250,7 +1266,7 @@ SITREP_SIT
     clab="$(printf '%s\n' "$cids" | tr ',' '\n' | while IFS= read -r k; do [ -z "$k" ] || sitrep_task_label "$rows" "$k"; done | awk 'NF' | paste -sd' ' - | sed 's/ / → /g')"
     csz="$(printf '%s\n' "$rows" | awk -F'\t' -v c=",$cids," 'index(c, "," $1 ",") { m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); t += m } END { print t + 0 }')"
     SG_K_CHAIN="$clab, $csz min"
-  else SG_K_CHAIN="none: no task is open"; fi
+  fi
   SG_K_UNSCALED="-"; SG_K_WAITS="no"
   SG_BASIS="clock.now plus the longer of close.chain and the longest remaining time of a running task, a running task at its size less its elapsed, build tasks"
   if [ "${bn:-0}" -ge 3 ] && [ "${bs:-0}" -gt 0 ]; then
@@ -1263,6 +1279,8 @@ SITREP_SIT
     cl="$(sitrep_clock "$dlv_at" "$now")"; SG_PREDICTED="$cl"; SG_BASIS="delivered at $cl; nothing is left to forecast"
   elif [ -z "$appr_at" ]; then
     SG_PREDICTED="-"; SG_BASIS="no forecast until the plan is approved at Step 3"
+  elif [ "${SG_K_CHAIN%%:*}" = unknown ]; then
+    SG_PREDICTED="-"; SG_BASIS="the chain is $SG_K_CHAIN"
   elif [ -z "$cids" ]; then
     SG_PREDICTED="$SG_C_NOW"; SG_BASIS="no task is open; nothing is left to forecast"
   else
@@ -1270,7 +1288,8 @@ SITREP_SIT
     SG_PREDICTED="$(sitrep_clock "$(awk -v n="$now" -v m="$top" 'BEGIN { printf "%d", int((n + m * 60) / 60 + 0.5) * 60 }')" "$now")"
     [ "$mode" = sheet ] || { SG_LINE_CLOSE="$SG_PREDICTED"; return 0; }
     wun="$(sitrep_close_weights "$rows" "$now" "1/1" "" "$launches")"
-    chain1="$(sitrep_chain "$plan" "$rows" "$wun" "$edges")"; cmins1="${chain1##*$'\t'}"
+    chain1="$(sitrep_chain "$plan" "$rows" "$wun" "$edges")"; cmins1=0
+    case "$chain1" in chain$'\t'*) cmins1="${chain1##*$'\t'}" ;; esac
     top1="$cmins1"; atop="$(printf '%s\n' "$wun" | awk -F'\t' '$1 == "A" { print $2 }')"; [ "${atop:-0}" -le "$top1" ] || top1="$atop"
     SG_K_UNSCALED="$(sitrep_clock "$(( (now + top1 * 60 + 30) / 60 * 60 ))" "$now")"
     # an ask on the user holding a task the prediction rests on, the release or the merge: assumed answered now
@@ -1283,6 +1302,7 @@ SITREP_SIT
     [ -z "$k" ] || SG_K_WAITS="yes: $(english_list 99 $k)"
   fi
   SG_LINE_CLOSE="$SG_PREDICTED"; [ "$SG_PREDICTED" != - ] || SG_LINE_CLOSE="not forecast"
+  [ -z "$appr_at" ] || [ "${SG_K_CHAIN%%:*}" != unknown ] || SG_LINE_CLOSE="$SG_K_CHAIN"
   SG_P_TIME="$SG_C_SHARE"; SG_P_WORK="$SG_W_SHARE"
   [ "$mode" = sheet ] || return 0
   SG_SO_FAR="$(sitrep_so_far "$plan")"
