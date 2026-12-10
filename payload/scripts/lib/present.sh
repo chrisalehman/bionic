@@ -388,13 +388,12 @@ present_read() {
 present_state() { _present_kept state 2 "$@"; }
 present_lists_read() { _present_kept lists 1 "$@"; }
 _present_kept() {
-  local IFS=$' \t\n' k="$1" h="$2" p; shift 2
+  local IFS=$' \t\n' k="$1" h="$2" p f=- t="$_PRESENT_STEXT"; shift 2
   [ -n "$PRESENT_KEY" ] && [ "$_PRESENT_SLOG" = "$_PRESENT_LOGP" ] || return 2
   p="$_LINE_FIELDS_AWK"'_pb != "" { _pn += length($0) + 1 } !_ps { if (++_pi <= _pk) { NR = 0; next } _ps = 1 }
     END { if (_pb != "") printf "bytes %s_load %d\n", _pw, _pn >> _pb }'"${!#}"
-  if [ -n "$_PRESENT_SFILE" ]; then awk -F'|' -v _pk="$h" -v _pw="$k" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "${_PRESENT_SFILE%.state}.$k"
-  elif [ "$k" = state ]; then printf '%s' "$_PRESENT_STEXT" | awk -F'|' -v _pk="$h" -v _pw="$k" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p"
-  else printf '%s' "$_PRESENT_LTEXT" | awk -F'|' -v _pk="$h" -v _pw="$k" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p"; fi
+  [ "$k" = state ] || t="$_PRESENT_LTEXT"; [ -z "$_PRESENT_SFILE" ] || f="${_PRESENT_SFILE%.state}.$k" t=""
+  printf '%s' "$t" | awk -F'|' -v _pk="$h" -v _pw="$k" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "$f"
 }
 # present_lists <log> [awk options] <program> -> it over the lists brought forward; 2 unloaded
 present_lists() {
