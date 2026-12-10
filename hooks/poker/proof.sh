@@ -1380,7 +1380,7 @@ FM_FINDING
     if (!(b in seen)) { seen[b] = 1; ord[++n] = b }
     m = proof_move_of($0); if (m != "") { to[b] = m; r[b] = proof_move_row($0) }
     if (proof_defers($0)) d[b] = 1
-    v = proof_fkv($0, "stated"); if (v != "") st[b] = v }
+    v = proof_fkv($0, "said"); if (v != "") st[b] = v }
   END { for (i = 1; i <= n; i++) { b = ord[i]; print b "\t" to[b] "\t" r[b] "\t" ((b in d) ? 1 : 0) "\t" unesc(st[b]) } }')"
     DSP_BROWS="$(printf '%s\n' "$DSP_BORN" | awk -F'\t' '$3 != "" { if ($3 in v) v[$3] = v[$3] "," $1; else { v[$3] = $1; ord[++n] = $3 } }
   END { for (i = 1; i <= n; i++) print ord[i] "\t" v[ord[i]] }')"
