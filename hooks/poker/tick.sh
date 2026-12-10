@@ -250,7 +250,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
   declare -F owed_open >/dev/null 2>&1 && declare -F plan_goals_read >/dev/null 2>&1 || return 0
   OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_file >/dev/null 2>&1 || return 0
   # the suites a standing debt declares red
-  bionic_need line.sh line_answers_v3
+  bionic_need line.sh line_answers
   reds=" $(tick_ask reader_q_debts | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_kv("ev") == "admitted" { id = line_kv("id"); s = line_kv("suite")
       sub(/.*\//, "", s); if (id != "" && s != "") printf "%s ", s }') "
   while IFS='	' read -r st t m rd; do
@@ -411,7 +411,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
 }
 
 tick_room_last() {
-  bionic_need line.sh line_answers_v3 && line_answers_v3 "$1" '$1 == "last" && line_kv("of") == "room" {
+  bionic_need line.sh line_answers && line_answers "$1" '$1 == "last" && line_kv("of") == "room" {
     print "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") }'
 }
 
@@ -423,12 +423,9 @@ tick_width_key() {
     units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
-tick_width_answered() {  # <plan> <key> -> rc 0 when the facts hold a width event at <key>
-  tick_ask _tick_width_at "$2"
-}
-_tick_width_at() {
-  local f; f="$(reader_facts)" || return
-  awk -F'|' -v k="$2" "${_LINE_FIELDS_AWK:-}"'line_ev() == "width" && line_kv("key") == k { f = 1 } END { exit !f }' <<< "$f"
+tick_width_answered() {  # <plan> <key> -> rc 0 when the state holds a width answer at <key>
+  [ "${POKER_RUN_OPEN:-}" != unreadable ] && bionic_need line.sh line_answers && bionic_need reader.sh reader_log \
+    && [ -n "$(line_answers "$(reader_log "$1")" -v k="$2" '$1 == "one" && line_kv("of") == "width" && line_kv("key") == k')" ]
 }
 
 # One line per standing finding the plan defers or owes a fix for (lib/proof.sh `proof_findings_standing`):
@@ -468,7 +465,7 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
 }
 poker_return_new() {  # <log> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
   local d r
-  d="$(line_answers_v3 "$1" -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
+  d="$(line_answers "$1" -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
   d="$(iso_epoch "$d")" r="$(iso_epoch "$3")"
   case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
   [ "$d" -le "$r" ]
@@ -490,7 +487,7 @@ tick_returns() {
   done <<< "$TICK_RETURNS"
 }
 tick_ready_of() {
-  line_answers_v3 "$LT_REC" -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
+  line_answers "$LT_REC" -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
 }
 tick_returned_owed() {
   local c t
