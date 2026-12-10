@@ -9,7 +9,7 @@ SC_HOOK_FILE="wall=bash-walls stop=stop dispatch=dispatch-preflight recorder=exe
 SC_LIMIT="wall=14 stop=10 dispatch=25 recorder=10 ruling=10 guard=10 engage=10 opening=10 permission=10 session-start=10"
 SC_MARGIN_S=3
 
-# sc_deadline <key> -> SC_S, the limit less the margin; 1 none.
+# sc_deadline <key> -> SC_S, the limit less the margin; 1 if none.
 sc_deadline() {
   local w
   for w in $SC_LIMIT; do [ "${w%=*}" != "$1" ] || { SC_S=$(( ${w#*=} - SC_MARGIN_S )); return 0; }; done
