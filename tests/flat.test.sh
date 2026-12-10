@@ -589,7 +589,7 @@ cat > "$SANDBOX/mv.sh" <<'M'
 T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/epic-x/m.plan.md"; L="$T/payload/scripts/lib"; export TZ=UTC
 mkdir -p "$D/plans/epic-x" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
 for b in line time patrol run worktree; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
-for f in clean sitrep_clock sitrep_date _sitrep_local; do eval "$(sed -n "/^$f() {/,/^}/p" "$T/hooks/session-poker.sh")"; done
+for f in clean sitrep_clock sitrep_date _sitrep_local; do eval "$(sed -n "/^$f()/,/^}/p" "$T/hooks/session-poker.sh")"; done
 eval "$(sed -n '/^co_rows_sent() {/,/^}/p' "$T/payload/scripts/close-out.sh")"; PLAN="$P"
 sitrep_now() { echo 1796171220; }; time_now() { sitrep_now; }; _line_alive() { :; }; g="$D/record/m/design-ledger.md"
 c() { sed -E 's/ from .* ·/ ·/; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
