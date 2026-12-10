@@ -312,17 +312,16 @@ present_log() {
   log_file "$log"; src="$_LOG_FILE"; [ "$src" = "$log" ] || st="${src%.log}.present"
   st="${PRESENT_STATE:-$st}"; [ "$st" = - ] || sf="${st%.present}.$PRESENT_FOLD"
   [ -n "$_PRESENT_CODE" ] || { { h="$(<"$_PRESENT_SRC")"; } 2>/dev/null; [ -n "$h" ] || return 2; _present_awk
-    _PRESENT_CODE="$h"$'\n'"$READER_IDENTITY"$'\n'"$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK"
+    _present_key "$h"$'\n'"$READER_IDENTITY"$'\n'"$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK"
     while IFS= read -r l; do case "$l" in *'"version"'*) l="${l#*\"version\"*\"}"; _PRESENT_PLUGIN="${l%%\"*}"; break ;; esac
     done 2>/dev/null < "${_PRESENT_SRC%/scripts/lib/*}/.claude-plugin/plugin.json"; }
   h=""; l=""
   if [ "$st" = - ]; then [ "$_PRESENT_ST" != - ] || [ "$_PRESENT_LOGP" != "$log" ] || { h="$_PRESENT_HEAD"; edge="$_PRESENT_EDGE"; ld=1; }
   elif [ -f "$st" ] && { IFS= read -r h; IFS= read -r edge; } < "$st"; then
     if [ "$_PRESENT_ST" = "$st" ] && [ "$_PRESENT_LOGP" = "$log" ] && [ "$h" = "$_PRESENT_HEAD" ] && [ "$edge" = "$_PRESENT_EDGE" ]; then ld=1
-    else case "$h" in "present/v3|"*"|"[1-9]*) n="${h##*|}"; case "$n" in *[!0-9]*) ;; *)
-      { IFS= read -r h; IFS= read -r edge; IFS= read -r k; while [ "$((n -= 1))" -gt 0 ] && IFS= read -r l; do k="$k"$'\n'"$l"; done
-        IFS= read -r i1; IFS= read -r i2; IFS= read -r i3; } < "$st"
-      [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$h$edge$k$i1$i2$i3"; printf 'bytes present_load %s\n' $((_LB + 6)); } 2>/dev/null >>"$BIONIC_COUNT" || : ;; esac ;; esac; fi
+    else case "$h" in "present/v3|"*"|1")
+      { IFS= read -r h; IFS= read -r edge; IFS= read -r k; IFS= read -r i1; IFS= read -r i2; IFS= read -r i3; } < "$st"
+      [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$h$edge$k$i1$i2$i3"; printf 'bytes present_load %s\n' $((_LB + 6)); } 2>/dev/null >>"$BIONIC_COUNT" || : ;; esac; fi
   fi
   [ -n "$ld" ] || _PRESENT_FK=""
   if [ -n "$ld" ]; then i1="${_PRESENT_IX%%$'\n'*}"; i3="${_PRESENT_IX#*$'\n'}"; i2="${i3%%$'\n'*}"; i3="${i3#*$'\n'}"; fi
@@ -359,6 +358,12 @@ present_log() {
   _PRESENT_ST="" _PRESENT_SLOG=""
   _present_fold "$log" "$st" "$n" "${h##*$'\n'}" "$new" "${c:+$((c + 5))}" "$at" "$off" "$so" "$sn" "$sw" || return 2
   _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_SLOG="$log"; PRESENT_KEY="$st $n"
+}
+# _present_key <code> -> _PRESENT_CODE, the older answers' key: the code's bytes and its lines on one line, so a load
+# reads the key back in one read, whatever the code's length
+_present_key() {
+  local IFS=$'\n' LC_ALL=C a g=1; case $- in *f*) g="" ;; esac
+  set -f; a=($1); [ -z "$g" ] || set +f; IFS=$'\037'; _PRESENT_CODE="${#1}|${a[*]}"
 }
 _present_awk() { _PRESENT_AWK="$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_MF_AWK$_PRESENT_STATE_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK"; }  # -> the program the fold hands awk
 _present_edge() {  # <bytes> <at> <edge> <offset> -> 0 when the edge line ends there
