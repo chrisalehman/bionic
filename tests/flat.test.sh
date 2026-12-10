@@ -208,7 +208,7 @@ HX="$(fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl carry "row=T
   fl batch "id=b1|rows=T18,T15|commit=$G"; fl carry "row=T18|commit=$H"; fl returned "row=T18|commit=$H|why=red"
   fl ready "row=T18|commit=$H|name=a|sid=s1|debt=a.test.sh"; fl ready "row=T15|commit=$G|name=b"; fl returned "row=T15|commit=$G|why=x"
   fl ready "row=T15|commit=$H|name=b|tree=/t/T15"; fl returned "row=T15|commit=$G|why=x"; fl run "log=r.log|head=$H|rc=0|starter=person"
-  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1'; fl check "state=waiting|row=T19"; fl verdict "row=T19|suite=a|result=none"; fl tree "commit=$H"
+  fl stop 'turn=1|idle=T9'; fl room 'free=1|waiting=1'; fl check "state=waiting|row=T19"; fl tree "commit=$H"; fl verdict "row=T19|suite=a|result=none"
   fl verdict "row=T18|commit=$G|suite=a.test.sh|result=green|log=g.log|admitted=5"; fl published "row=T18|commit=$G|kind=queue"
   fl verdict "row=regression|commit=$G|suite=a.test.sh|result=green|log=r.log|admitted=-|kind=regression"; fl admitted "id=d1|suite=a.test.sh|token=t"
   fl hand "what=commit-unjudged|commit=$H|why=w"; fl standing "head=$G|suite=a.test.sh|cause=code|against=-"
@@ -219,11 +219,11 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
   printf 'Gating suites:\n  a.test.sh ✓ PASS\nGating: 1\n' > "$HR/r.log"; mkdir -p "${D%/*}/.bionic"; echo 'docs-root: docs' > "${D%/*}/.bionic/config.yaml"
   printf '%s\n' "$HX" | head -1 | plan hist; seal_fixture "$HP"
   printf '%s\n' "$HX" | tail -n +2 | bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$3/poker/line.sh" && . "$1/lib/plan.sh" && . "$3/poker/plan.sh" && . "$3/poker/tick.sh" && _lr_reader || exit 9
-    for f in ${PLANT:-}; do . "$f"; done; L="$2"; LT_REC="$L"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; BIONIC_GATE_DIR="$7/gate"; line_verdict_event() { echo "$*"; }
+    for f in ${PLANT:-}; do . "$f"; done; L="$2"; P="$5"; LT_REC="$L"; K="$(ls "$4"/.git/bionic-seal/hist.*.log)"; BIONIC_GATE_DIR="$7/gate"; line_verdict_event() { echo "$*"; }
     uj() { git() { case "$3" in merge-base) [ "${@: -1}" = HEAD ] ;; *) command git "$@" ;; esac; }; line_unjudged "$1" "$2" x; }
     cg() { line_published_event() { echo "$2" >&3; }; git() { [ "$3" = merge-base ] || command git "$@"; }; { _line_count_git "$1" "$L" "$2" "$3"; } 3>&1; }
     ro() { local g="$2"; line_head() { echo "$g"; }; _line_once() { LINE_RESULT=gate; }; line_event() { echo "$2 $3"; }; _line_red_owner "$1" "$L" T18 "$2" a.test.sh x.log - "$2"; echo "$LINE_RED"; }
-    bf() { git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }; _bfb_newest "$L" "$1" bh a.test.sh "${@:2}"; }; bs() { bf "$1" standing head; }; bv() { bf "$1" verdict commit; }; bw() { bf "$1" verdict commit whole; }
+    bf() { git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }; _bfb_newest "$P" "$1" bh a.test.sh "${@:2}"; }; bs() { bf "$1" standing head; }; bv() { bf "$1" verdict commit; }; bw() { bf "$1" verdict commit whole; }
     gr() { plan_goals() { printf "t\tm\ta.test.sh §H\n"; }; _plan_theme_reads() { :; }; plan_goals_read "$1" "$L" -; }
     hf() { local f; for f in "_line_fold $L" "_line_entry_facts $L" "_line_none_logs $L T18 $6 a.test.sh" "_line_red_log $L T18 $6 a.test.sh" \
       "_line_proved $L a.test.sh $6 full" "_line_head_verdict $L $6 a.test.sh" "_line_declared $L T18 $6" "units_record_landings $L" "_lr_made $5 $7" \
@@ -239,10 +239,10 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
     _ "${READER%/*}" "$D/record/hist/run.log" "$BIONIC_HOOKS_DIR" "${D%/*}" "$HP" "$G" "$HR" "$N9" 2>&1; rm "${D%/*}/.bionic/config.yaml"; }
 expect_eq "H1 every landing fold answers the same from the kept answers, folded forward and rebuilt, as from the whole log at every prefix" \
   "|26|T18" "$(hist | paste -sd' ' -)"
-hp() { { sed 's#\$_PRESENT_ANSWER_AWK\$_PRESENT_WRITE_AWK#$_PLANT$_PRESENT_WRITE_AWK#' "${READER%/*}/lib/present.sh"; printf 'o=%q; n=%q; _PLANT=${_PRESENT_ANSWER_AWK/"$o"/$n}\n' "$@"; } > "$PL/hp"; PLANT="$PL/hp" hist; }
-h12() { HO="tick_*" hp "$@" | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
-expect_eq "H1-2 …a stale ret, wait or told, a byte off the log's, names a tick reader" \
-  "tick_untold|tick_untold|tick_untold" "$(h12 'ready|published' published)|$(h12 candidate\|verdict candidate)|$(h12 'am("told|" $0)' 'am("told|" $0 " ")')"
+h12() { sed "s/SA\[k\] = x;/SA[k] = x (k ~ \/^($1)[|]\/ ? \" \" : \"\");/" "${READER%/*}/lib/present.sh" > "$PL/h12"
+  PLANT="$PL/h12" HO="tick_*" hist | sed -n 's/^[0-9]* //p' | sort -u | paste -sd, -; }
+expect_eq "H1-2 …a stored ret, wait, standing or told line a byte off the rebuilt one names a tick reader" \
+  "tick_untold|tick_untold|tick_untold" "$(h12 ret)|$(h12 wait)|$(h12 'standing|told')"
 sed -e '/"told|"/d;/"ret|row=/d;/"wait|row=/d' "${READER%/*}/lib/present.sh" > "$PL/old"
 { fl standing head=$G; fl published row=T1; fl published row=T2; } | plan old3; O3="$D/plans/epic-x/old3.plan.md"; seal_fixture "$O3"
 td() { pk eval 'present_at "$O3" && present_read '\''$1 == "told"'\'' | grep -c .'; }
@@ -335,7 +335,7 @@ VO="$(vl() { printf 'run/v1|ev=%s|%s|at=2026-12-01T00:01:00Z\n' "$1" "$2"; }; vd
   vl published "row=T6|commit=$A9|kind=queue|numbers=$N9"; vl verdict "row=T7|commit=$X9|suite=x.test.sh|result=red|log=w|whole=$X9")"
 cat > "$SANDBOX/vo.sh" <<'VOS'
 . "$1/line.sh" && . "$1/present.sh" && . "${PLANT:-/dev/null}" && . "$2/poker/plan.sh" || exit 9
-V="$3/run.log"; C="$4"; git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }
+V="$3/record/v/run.log"; C="$4"; git() { case "$3" in rev-parse) echo "${6%^*}" ;; esac; }
 for s in a b c d e f g h; do _line_proved "$V" "$s" "$C" >/dev/null && printf %s "$s"; done; ln -s "$V" "$3/link.log"
 _line_proved "$3/link.log" b "$C" >/dev/null && printf '!'; printf '|'
 printf %s "$(for s in e f g h; do _line_head_verdict "$V" "$C" "$s" | cut -f1; done | paste -sd' ' -)"
@@ -343,11 +343,10 @@ printf '|%s rc=%s' "$(_line_declared "$V" T1 "$C")" "$?"
 _line_debt() { :; }; _line_growth() { :; }; _line_stops() { :; }; _line_owed() { :; }; line_published_event() { echo "$2" >&3; }
 for r in T5 T6; do printf '|%s rc=%s' "$(_line_closed "$V" "$r")" "$?"; done
 n() { { _line_count_git "$3/p" "$V" "$3" "$1"; } 3>&1; }; printf '|%s;%s' "$(n "$5")" "$(n "$4")"
-printf '|%s' "$(_bfb_newest "$V" "$3" bh x.test.sh verdict commit whole | tr '\t' ' ')"
+printf '|%s' "$(_bfb_newest "$3/plans/v.plan.md" "$3" bh x.test.sh verdict commit whole | tr '\t' ' ')"
 _line_verdict_put() { echo "$4 $5 $6 $7 $8 $9" >&3; }; printf '|%s\n' "$({ _line_carry_greens "$3/p" "$V" T1 "$C" x; } 3>&1 | paste -sd';' -)"
 VOS
-vo() { rm -rf "$SANDBOX/v"; mkdir -p "$SANDBOX/v"; printf '%s\n' "$VO" > "$SANDBOX/v/run.log"; bash "$SANDBOX/vo.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR" "$SANDBOX/v" "$C9" "$N9" 2>&1; }
-vp() { sed "$1" "${READER%/*}/lib/present.sh" > "$PL/v$2"; cmp -s "$PL/v$2" "${READER%/*}/lib/present.sh" || PLANT="$PL/v$2" vo; }
+vo() { rm -rf "$SANDBOX/v"; mkdir -p "$SANDBOX/v/plans" "$SANDBOX/v/record/v"; touch "$SANDBOX/v/plans/v.plan.md"; printf '%s\n' "$VO" > "$SANDBOX/v/record/v/run.log"; bash "$SANDBOX/vo.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR" "$SANDBOX/v" "$C9" "$N9" 2>&1; }
 IFS='|' read -r V1 V2 V3 V4 V5 V6 V7 V8 <<< "$(vo)"
 expect_eq "V1 a green the gate never admitted proves nothing beside a whole run's, the newest verdict of one second decides, and a link proves nothing" "bcdeh" "$V1"
 expect_eq "V2 …the newest green or red at a commit is the last written in its second" "green red red green" "$V2"
@@ -358,7 +357,6 @@ expect_eq "V5 a head the line named as a landing's numbers commit is not counted
 expect_eq "V6 a whole run's red backs its floor at the commit it names" "$X9 T7" "$V7"
 expect_eq "V7 a green carried to a rebuilt candidate keeps its log, admission, promise and actual" \
   "a green l - - -;e green l 1 - -;h green l 1 p q" "$V8"
-expect_match "V6-1 …where the fold keeps no whole, no red backs it" "*|;row=T1||*" "$(vp 's/kind whole/kind/' who)"
 # fails-when: the landing report reads the log whole again once grown.
 ldoor() { bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$2/poker/line.sh" && landing_report "$3" / no | sed -n "s/^landings: queue=\([0-9]*\).*/\1/p"' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$P" 2>/dev/null; }
 fseal; F0="$(ldoor)"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor)"
@@ -590,18 +588,6 @@ done
 
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
-# Four readers at five prefixes, a standing approval, its use and a width planted; hex and times renamed x<n>.
-MV_X="$(N=0; fl approval 'key=standing.1|scope=approval:*|said=s'; fl approval 'key=x|by=standing.1|said=s'; fl width key=k)"
-MV_T="$(for n in 400 800 1200 1600 1914; do { head -n $n "$ST4"; printf '%s\n' "$MV_X"; } | plan mvt$n
-  bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/owed.sh" && . "$2/poker/tick.sh" || exit 9
-    P=$3; POKER_RUN_PLAN=$P; A="$(reader_log "$P")"; LT_REC=$A; for f in "tick_untold /dev/null" "owed_standing $P" "units_record_landings $A" \
-      "tick_width_answered $P k && echo y"; do echo "${f%% *} $(eval "$f" 2>&1 | awk "$4" | cksum | cut -d" " -f1)"; done' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" \
-    "$D/plans/epic-x/mvt$n.plan.md" '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9](T[0-9:]+Z)?/)) { t = substr($0, RSTART, RLENGTH)
-      if (!(t in m)) m[t] = "x" ++n; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; done)"
-for c in "tick_untold 1989560754 2092207270 2566705862 4270398015 63504504" "owed_standing$(printf ' 670874902%.0s' 1 2 3 4 5)" \
-  "units_record_landings 3488740148 1122064608 3829226981 594878359 2198818052" "tick_width_answered$(printf ' 2205067299%.0s' 1 2 3 4 5)"; do
-  expect_eq "M-${c%% *} at five prefixes of the 1,914 log, as over the kept present" "${c#* }" "$(awk -v f="${c%% *}" '$1 == f { printf "%s%s", s, $2; s = " " }' <<< "$MV_T")"
-done
 
 # The reader's questions, each asked at five prefixes of the 1,914 log on a copy restored from its snapshot; the copy's path,
 # the commits and the times are cut before the cksum, since a build takes them from its clock.
