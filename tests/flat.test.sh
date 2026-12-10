@@ -21,8 +21,7 @@ FLAT_OWED="${FLAT_OWED-L-LOAD=T63
 LS-_proof_present=later
 LS-_proof_findings_load=later
 LS-reader_main=later
-LS-line_standing_open=later
-LS-_sitrep_ledger_facts=T61}"
+LS-line_standing_open=later}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
 # fails once it passes.
@@ -296,7 +295,7 @@ cat > "$SANDBOX/b3.sh" <<'B3'
 . "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
 f() { awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_MF_AWK$_PRESENT_ANSWER_AWK"; }
 g() { printf 'run/v1|ev=%s|%s|at=2026-12-02T%02d:%02d:00Z\n' "$1" "$2" $((M / 60)) $((M % 60)); M=$((M + ${3:-1})); }
-_lr_reader() { :; }; reader_log() { :; }; line_answers_v3() { printf '%s\n' "$a" | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${@: -1}"; }
+_lr_reader() { :; }; reader_log() { :; }; line_answers_v3() { printf '%s\n' "$a" | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${@: -1}"; }; line_answers() { line_answers_v3 "$@"; }
 x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$((i % 3))|idle=${x[i % 4]}"; done
   for i in {1..20}; do g room "free=1|waiting=$((i % 2))" $((i == 9 ? -3 : 1)); done
   g run "log=regression-run-1.log|rc=0"; g run log=x.log; g run "log=p.log|answers=AC-1"; g run "log=point-run-T2-b.log|point=T2"; g proof "kind=point|evidence=point-run-T2-b.log"; g hand what=turn-end-unjudged
@@ -676,6 +675,26 @@ mv_sum() {  # -> the cksum of what landing_report prints at each of five prefixe
         o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }' | cksum | cut -d' ' -f1; done | paste -sd' ' -; }
 expect_eq "M-landing_report its line and rows at five prefixes of the 1,914 log are as over the kept present" \
   "319031833 597204344 2893689632 2357859171 1417040397" "$(mv_sum)"
+
+# The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
+cat > "$SANDBOX/pr.sh" <<'M'
+T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/m.plan.md"; L="$T/payload/scripts/lib"
+mkdir -p "$D/plans" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
+for b in line time patrol run worktree; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
+eval "$(sed -n '/^clean()/,/^}/p' "$T/hooks/session-poker.sh")"
+eval "$(sed -n '/^co_rows_sent() {/,/^}/p' "$T/payload/scripts/close-out.sh")"; PLAN="$P"; g="$D/record/m/design-ledger.md"
+sitrep_now() { iso_epoch "$(tail -1 "$D/record/m/run.log" | sed 's/.*at=//')"; }; sitrep_clock() { echo $(($2 - $1)); }; _line_alive() { :; }
+c() { sed -E 's/ from [^ ]* / /; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
+decisions_list "$g" puts | c; { _sitrep_span_minutes "$P" stop; _sitrep_span_minutes "$P" room; } | c
+handoff_landing_lines "$P" "$W" | c; co_rows_sent | c
+M
+MP="$(for n in 40 80 800 1600 99999; do bash "$SANDBOX/pr.sh" "$BIONIC_SCRIPTS_DIR" "$ST4" $n "$SANDBOX" 2>/dev/null | cut -d' ' -f1 | paste -sd' ' -; done)"; i=0
+while read -r f p; do i=$((i + 1)); expect_eq "M-$f prints what it printed before" "$p" "$(cut -d' ' -f$i <<< "$MP" | paste -sd' ' -)"; done <<'P'
+_sitrep_ledger_facts 3905212768 3052562318 3926873250 3926873250 3926873250
+_sitrep_span_minutes 158717005 158717005 2741511979 1802060136 893006758
+handoff_landing_lines 4294967295 4294967295 551271921 3561186008 4294967295
+co_rows_sent 4294967295 4294967295 3752116308 3731413094 1829095819
+P
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
