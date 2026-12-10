@@ -229,7 +229,7 @@ expect_eq "LOG-7 the base is the header's, a commit other than the one a line of
   "$(bash -c '. "$1/proof.sh" && proof_plan_base "$2" "$3"' _ "$PAH_LIB" "$PL_PLAN" "$PL")|$(sed -n 's/^  base-sha: //p' "$PL_PLAN")|$([ -n "$PL_B" ] && [ "$PL_B" != "$PL_H" ] && echo yes)"
 # fails-when: a judge of the findings reads their moves elsewhere than the review proof the state keeps.
 R=record/wave-01-fixture/mv.md; printf 'reviewed: a..b\nfindings: 1\nfinding: 1 S3 on c.sh:1 t\nsentence: 1 s\n' > "$PL/.bionic/docs/$R"
-for e in "proof|kind=review|evidence=$R|question=mv|result=pass" "finding|ref=$R#1|to=fix|by=o|words=w|why=y" "finding|ref=$R#2|to=fixed|row=T7|by=o" \
+for e in "proof|kind=review|head=$PL_H|evidence=$R|question=mv|result=pass" "finding|ref=$R#1|to=fix|by=o|words=w|why=y" "finding|ref=$R#2|to=fixed|row=T7|by=o" \
   "finding|ref=$R#3|to=fixed|row=T1|by=o"; do echo "run/v1|ev=$e|at=2026-10-04T14:00:00Z" >> "$PL_LOG"; done; seal_fixture "$PL_PLAN" "$PL_LOG"
 expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|pass fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
   _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
