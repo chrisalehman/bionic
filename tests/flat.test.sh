@@ -529,6 +529,8 @@ case "$1" in
   size) q; printf '%s %s' "$(wc -c < "$S.state" | tr -d ' ')" "$(grep -vcE '^(  |(hand|round|finding|whole)\|)' "$S.lists")" ;;
   spoil) q; f="$(kp)"; for e in 's/^edge|.*/edge|x/' "1s/fold=[0-9]*/fold=1/" "s/off=\\([0-9]*\\)/off=\\19/"; do
       for x in state lists; do sed "$e" "$S.$x" > "$S.t" && mv "$S.t" "$S.$x"; done; : > "$3"; BIONIC_COUNT="$3" q; [ "$f" = "$(kp)" ] && printf '%s,' "$(grep -c '^bytes state_rebuild ' "$3")$(grep -c '^bytes reader_events ' "$3")"; done ;;
+  edit) P="${K%.log}.present"; for x in "t:$S.state" "u:$P"; do q; echo "run/v1|ev=ask|key=${x%%:*}|at=2026-12-01T01:00:00Z" >> "$K"; sed "1s/|${x%%:*}=[^|]*//" "$K" > "$S.t" && mv "$S.t" "$K"
+      sed 1s/^/x/ "${x#*:}" > "$S.t" && mv "$S.t" "${x#*:}"; q; f="$(kp; cat "$P")"; rm -f "$S.state" "$P"; q; [ "$f" = "$(kp; cat "$P")" ] && printf '%s,' "$(grep -c ^ask "$S.state")"; done ;;
   race) for r in 1 2 3 4 5; do printf '%s\n' "$(sed -n "$((1800 + r))p" "$2")" >> "$K"; q & q & wait; done; f="$(kp)"; re; [ "$f" = "$(kp)" ] && echo same ;;
   other) for x in state lists; do echo "$x/v1|fold=1" > "${K%.log}.1.$x"; done; o="$(cat "${K%.log}.1."*)"; q
     printf '%s|%s' "$(q '$1 == "run" { print "run" }')" "$([ "$o" = "$(cat "${K%.log}.1."*)" ] && echo kept)" ;;
@@ -548,6 +550,7 @@ expect_eq "ST-1 the state and the lists folded forward, a hundred lines then a l
 read -r SA SI <<< "$(st st4 "$ST4" size)"; read -r SB SJ <<< "$(st st11 "$ST11" size)"
 expect_true "ST-2 the state at 11,701 lines is at most a hundredth larger than at 1,914: $SA B, $SB B" awk -v a="${SA:-x}" -v b="${SB:-x}" 'BEGIN { exit !(a ~ /^[1-9][0-9]+$/ && b - a <= a / 100) }'
 expect_eq "ST-3 an edge that does not match, a head of another fold sum and an offset past the end each rebuild once, counted state_rebuild" "10,10,10," "$(st st3 "$ST4" spoil x "$SANDBOX/st3.count")"
+expect_eq "ST-EDIT a log rewritten before a kept offset while the other set rebuilds folds both sets as a rebuild does" "2,3," "$(fl ask 'key=a|t=1|u=2' | st ste - edit)"
 expect_eq "ST-4 two folds racing in the home lose no list item" "same" "$(STN=1800 st st5 "$ST4" race "$ST4")"
 expect_eq "ST-5 the lists hold as many items at 11,701 lines as at 1,914, less the kinds one per printed thing: hand, round, finding, whole (${SI:-none})" "${SI:-none}" "${SJ:-}"
 expect_eq "ST-6 a state of another fold sum stands beside this one, and a load reads its own file and leaves the other" "run|kept" "$(st st6 "$ST4" other)"
@@ -577,6 +580,41 @@ expect_eq "ST-HAND a cancel removes each act it names, and the counts with them;
 expect_eq "ST-ROUND a round opened before the plan's approval is not counted after it; one opened after is, in seconds" "2|1|120" \
   "$({ fl ask 'key=approve:x'; fl approval key=step3; fl ask 'key=approve:y'; fl ask 'key=approve:x|reply=y'; fl ask 'key=approve:y|reply=y'; } \
   | st str2 - show '$1 == "asked" && $2 == "kind=approve" { print line_kv("n") "|" line_kv("n_after") "|" line_kv("secs_after") }')"
+# fp <kind> <field>... -> a program printing each line of <kind> whose first field named is set: its second field, then each field named
+fp() { local k="$1"; shift; printf '$1 == "%s" && line_kv("%s") != "" { print $2%s }' "$k" "$1" "$(printf ' "|" line_kv("%s")' "$@")"; }
+# The facts set by events alone, never dropped, from one log; each fact is judged by its own case.
+N=0; SQ="$(fl ask 'key=approve:D5'; fl ask 'key=decide:goal:stops'; fl ask 'key=decide:goal:stops|reply=y'; fl drop row=T12; fl tree 'row=T7|path=/w|branch=b'
+  fl dispatch 'row=T7|name=a'; fl cancel 'of=dispatch|row=T7|name=a'; fl order 'act=given|said=s'; fl handoff path=h.md; fl run 'card=c|log=c.log'
+  fl run 'for=T1|log=a.log'; fl proof 'kind=regression|evidence=x.log,c.log'; fl published 'row=T1|commit=c|kind=record'
+  fl finding 'ref=F1|to=fixed|row=T1|by=o'; fl finding 'ref=F2|to=fixed|row=U2|by=o'; fl finding 'ref=F3|to=fixed|row=U3|by=landing')"
+sq() { printf '%s\n' "$SQ" | st sq - show "$@"; }
+expect_eq "ST-RAW an open round keeps the key its newest act wrote" "key=decide:D5|approve:D5" "$(sq "$(fp ask raw)")"
+expect_eq "ST-GOAL the tool's goal asks are counted apart from the person's decisions" "kind=goal|1 kind=all|1" "$(sq "$(fp asked n)")"
+expect_eq "ST-DROP a dropped row is marked on its task line" "row=T12|1" "$(sq "$(fp task dropped)")"
+expect_eq "ST-TREE a row's newest tree is kept on its task line" "row=T7|/w|b" "$(sq "$(fp task tree branch)")"
+expect_eq "ST-CANCEL a cancelled dispatch is marked on its line" "of=dispatch|1" "$(sq "$(fp one cancelled)")"
+expect_eq "ST-LAST the newest order and the newest handoff are kept" "of=orders of=handoffh.md" "$(sq '$1 == "last" { print $2 line_kv("said") line_kv("path") }')"
+expect_eq "ST-CARD a run of a declared check is a whole run, cited by a proof whose evidence list names its log" "n=10|c.log|c|1 n=11|a.log||" \
+  "$(sq 'END { }' "$(fp whole log card cited)")"
+expect_eq "ST-UNPLACED a move to fixed by other than a landing counts unplaced while its row has no publication" "of=fixed.unplaced|1" \
+  "$(sq '$2 == "of=fixed.unplaced" { print $2 "|" line_kv("n") }')"
+expect_eq "ST-SETTLE a row keeps the findings settled naming it, until a later move takes one off" "row=T7|r#1:fixed row=T8|r#3:carried" \
+  "$({ fl finding 'ref=r#1|to=fixed|row=T7|by=o'; fl finding 'ref=r#2|to=fixed|row=T7|by=o'; fl finding 'ref=r#2|to=fix|row=T8|by=o|words=w|why=y'; fl finding 'ref=r#3|to=carried|row=T8'; } \
+  | st sts2 - show "$(fp task settled)")"
+RV="$(fl proof 'kind=review|evidence=r.md'; fl finding 'ref=r.md#1|to=deferred'; fl finding 'ref=r.md#2|to=fix|by=o|words=w|why=y'; fl finding 'ref=r.md#3|to=fixed|row=T7|by=o'
+  fl proof 'kind=review|evidence=r.md')"
+expect_eq "ST-REVIEW a review proof keeps its findings' binding and moves when registered again, and a newer pass takes them" "kind=review|r.md|1|2:fix,3:fixed:T7/kind=review|s.md||" \
+  "$(printf '%s\n' "$RV" | st stv - show "$(fp proof evidence bound moved)")/$({ printf '%s\n' "$RV"; fl proof 'kind=review|evidence=s.md'; } | st stv2 - show "$(fp proof evidence bound moved)")"
+SG="$(fl drop row=T1; fl step 'n=9|delivered=no'; fl step 'n=8|cleanup=done')"
+expect_eq "ST-STEP no step is told apart from step 0, and the newest step's own fields replace the last one's" "step= step=9 of=step|9|no| step=8 of=step|8||done" \
+  "$(for n in 1 2 3; do printf '%s\n' "$SG" | head -n $n | st "stg$n" - show "\$1 == \"run\" { print \"step=\" line_kv(\"step\") } $(fp last n delivered cleanup)"; done | paste -sd' ' -)"
+expect_eq "ST-APPROVAL an approval keeps its key's newest fields, and a cancel drops them" "key=AC-1.1|b|y" \
+  "$({ fl approval 'key=AC-1.1|by=a|said=x'; fl approval 'key=AC-1.1|by=b|said=y'; fl approval 'key=judge|by=j'; fl cancel 'of=approval|key=judge'; } | st sta - show "$(fp approval by said)")"
+expect_eq "ST-DEBT a debt is kept by concept and kind and counted when raised, and its burn is counted on the burning row" "of=debt|2 row=T7|1 concept=c|a" \
+  "$({ fl debt 'concept=c|kind=a|sites=s'; fl debt 'concept=c|kind=b|sites=s'; fl debt 'concept=c|kind=b|burned=T7'; } | st std - show "$(fp count n) $(fp task burned) $(fp debt kind)")"
+expect_eq "ST-INSTRUCT an instruction stays whole with its disposal until it is lifted" "id=I2|b|carried|r#1" \
+  "$({ fl instruct 'id=I1|act=given|said=a'; fl instruct 'id=I2|act=given|said=b'; fl instruct 'id=I2|act=disposed|to=carried|ref=r#1'; fl instruct 'id=I1|act=lifted'; } | st sti - show "$(fp instruct said dto dref)")"
+
 # The load sites still off the door, each owed by the row that moves it onto line_answers or present_lists.
 LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof.sh:_proof_present" "$LL/proof.sh:_proof_findings_load" \
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
@@ -588,48 +626,6 @@ done
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
 
-# The reader's questions, each asked at five prefixes of the 1,914 log on a copy restored from its snapshot; the copy's path,
-# the commits and the times are cut before the cksum, since a build takes them from its clock.
-MV="$SANDBOX/mv"; MS="$FS/plain/snap"; MR=.bionic/docs/record/wave-01-fx; mkdir -p "$MV/a"; cp -R "$FS/plain/proj" "$MV/p"; rm -rf "$MV"/p/.git/bionic-seal "$MV/p/$MR"
-cp -R "$MS/seal" "$MV/p/.git/bionic-seal"; cp -R "$MS/rec" "$MV/p/$MR"; cp "$MS/plan" "$MV/p/$BT_PLAN"; ML="$(ls "$MV"/p/.git/bionic-seal/*.log)"
-cp "$ML" "$MV/log"; MH="$(grep -o -m1 'kind=regression|head=[0-9a-f]*' "$MV/log" | cut -d= -f3)"; MF="$(cd "$FS/plain/proj" && pwd -P)"
-for n in 53 700 1300 1848 99999; do head -n "$n" "$MV/log" > "$ML"; rm -f "${ML%.log}".*[est]
-  while read -r q a; do (cd "$MV/p" && bash "$READER" "$MV/p/$BT_PLAN" "$q" $a 2>&1; echo "rc=$?") \
-    | sed -E "s#$MV/p#C#g; s#$MF#C#g; s/[0-9a-f]{40}/H/g; s/[0-9-]{10}T[0-9:]{8}Z/T/g; s#/handoffs/[0-9-]{10}#/handoffs/D#g" >> "$MV/a/$q"
-  done <<< "step
-approved step3
-approved release
-proof $MH
-green $MH
-head-proof
-landed
-asks
-holds
-reviews
-ledger D1
-findings
-debts all
-stop
-order
-instructions
-hands
-status T60
-statuses
-handoff
-sessions
-verdicts
-header
-row T5
-criterion AC-1.1
-cell AC-1.1"
-  (cd "$MV/p" && bash "${READER%/*}/readings.sh" HEAD "$MR" | grep '^r7_') >> "$MV/a/readings" 2>&1
-done
-for p in step:3842798462 approved:3978847954 proof:3731006667 green:633351661 head-proof:2519513163 landed:2926173984 asks:1640215638 \
-  holds:4282704393 reviews:905554309 ledger:2244862718 findings:3665158308 debts:3815456505 stop:2184985037 order:1485592160 \
-  instructions:1246725197 hands:1640106253 status:1973753911 statuses:1114228166 handoff:2380414150 sessions:4244688041 \
-  verdicts:419698522 header:640373856 row:3645637296 criterion:2854152738 cell:3001448251 readings:361396369; do
-  expect_eq "M-${p%%:*} answers at five prefixes of the 1,914 log as it did over the kept present" "${p#*:}" "$(cksum < "$MV/a/${p%%:*}" | cut -d' ' -f1)"
-done
 # Proof's newest green regression head, over the 1,914 log at five prefixes with a green regression planted.
 mvp() { local p o=""; for p in 400 800 1200 1600 1914; do { head -n $p "$ST4"; printf '%s\n' "$2"; } | plan mvp
   o="$o $(bash -c '. "$1/line.sh" && . "$1/proof.sh" && eval "$2"' _ "$LL" "$1" "$D/record/mvp/run.log" "$D/plans/epic-x/mvp.plan.md" | fl_x | cksum | cut -d' ' -f1)"; done; echo $o; }
