@@ -407,7 +407,8 @@ present_read() {
   else printf '%s' "$_PRESENT_TEXT" | awk -F'|' -v _pk="$_PRESENT_SK" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p"; fi
 }
 
-# present_state, present_lists_read [awk options] <program> -> it over the state or lists loaded last; 2 none loaded
+# present_state, present_lists_read [awk options] <program>, and present_lists, present_both <log> [...] after a load:
+# it over the state, the lists, or both (_pl is 1 on a list item); 2 none loaded
 present_state() { _present_kept state 2 "$@"; }
 present_lists_read() { _present_kept lists 1 "$@"; }
 _present_kept() {
@@ -419,7 +420,6 @@ _present_kept() {
   [ -z "$_PRESENT_SFILE" ] || { f="${_PRESENT_SFILE%.state}" t=""; a=("$f.$k"); [ "$k" != both ] || a=("$f.state" "$f.lists"); }
   printf '%s' "$t" | awk -F'|' -v _pk="$h" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "${a[@]}"
 }
-# present_lists, present_both <log> [awk options] <program> -> it over the lists, or the state then the lists (_pl is 1 on a list item), brought forward; 2 unloaded
 present_lists() { _present_fwd lists 1 "$@"; }
 present_both() { _present_fwd both 2 "$@"; }
 _present_fwd() { log_file "$3" || return 0; present_log "$3" 2>/dev/null || return 2; _present_kept "$1" "$2" "${@:4}"; }
