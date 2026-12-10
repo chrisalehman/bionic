@@ -353,6 +353,8 @@ present_log() {
   if [ -z "$off" ] || [ -z "$so" ]; then
     [ -z "$off" ] && h=reader_events || h=state_rebuild
     new="$(set -o pipefail; reader_lines "$log" "$h" && printf x)" || return 2; new="${new%x}"; at=0
+    [ -z "$off" ] || { _log_bytes "$edge"; _present_edge "$new" $((off - _LB - 1)) "$edge" "$off" || off=""; }
+    [ -z "$so" ] || { _log_bytes "$se"; _present_edge "$new" $((so - _LB - 1)) "$se" "$so" || so=""; }
     [ -n "$off" ] || { off=0 i1="" i2="" i3="|" c="" PRESENT_WHOLE=1 _PRESENT_TEXT="" _PRESENT_FK=""; }
     [ -n "$so" ] || so=0 sn=0 sw=1
   fi
