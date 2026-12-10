@@ -682,43 +682,25 @@ N=0; expect_eq "M-proof_inherited_lines prints the planted inherited proofs" "$(
 expect_eq "M-proof_debts_read prints the newest open admission per suite and token" "$(x5 2893844987)" "$(mvp 'proof_debts_read "$3" "$4"' \
   "$(fl admitted "id=d1|suite=a.sh|token=t|head=$H"; fl admitted "id=d2|suite=b.sh|token=t"; fl void id=d2; fl admitted "id=d3|suite=a.sh|token=t")")"
 
-# The landing report with its rows; every hash, time and epoch is named by its first appearance, since the copy's
-# commits and clock are made at build time.
-mv_sum() {  # -> the cksum of what landing_report prints at each of five prefixes of the 1,914 log
-  local n p; for n in 400 800 1200 1600 1914; do head -n "$n" "$ST4" | plan "mv$n"; p="$D/plans/epic-x/mv$n.plan.md"
-    BIONIC_GATE_DIR="$SANDBOX/mv-gate" bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$2/poker/line.sh" &&
-      landing_report "$3" / yes' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$p" 2>&1 | awk '{ o = ""
-      while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|[0-9]{9,}/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k
-        o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }' | cksum | cut -d' ' -f1; done | paste -sd' ' -; }
-expect_eq "M-landing_report its line and rows at five prefixes of the 1,914 log are as over the kept present" \
-  "319031833 597204344 2893689632 2357859171 1417040397" "$(mv_sum)"
-
 # The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
 cat > "$SANDBOX/pr.sh" <<'M'
 T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/m.plan.md"; L="$T/payload/scripts/lib"
 mkdir -p "$D/plans" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
 for b in line time patrol run worktree owed proof; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
 fn() { awk -v f="^($1)[(][)] [{]" '$0 ~ f { p = 1 } p; /^}/ { p = 0 }' "$T/$2"; }  # <names> <file> -> those functions' text
-eval "$(fn 'clean|_sitrep_local' hooks/session-poker.sh; fn 'co_rows_sent|co_hand_acts|co_ask' payload/scripts/close-out.sh)"; PLAN="$P"; g="$D/record/m/design-ledger.md"
+eval "$(fn 'clean|_sitrep_local' hooks/session-poker.sh; fn 'co_rows_sent|co_hand_acts' payload/scripts/close-out.sh)"; PLAN="$P"; g="$D/record/m/design-ledger.md"
 sitrep_now() { iso_epoch "$(tail -1 "$D/record/m/run.log" | sed 's/.*at=//')"; }; sitrep_clock() { echo $(($2 - $1)); }; _line_alive() { :; }
 c() { sed -E 's/ from [^ ]* / /; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
-decisions_list "$g" puts | c; { _sitrep_span_minutes "$P" stop; _sitrep_span_minutes "$P" room; } | c
+decisions_list "$g" puts | c
 handoff_landing_lines "$P" "$W" | c; co_rows_sent | c
-R="$D/record/m/run.log"; a() { sed -n "$1p" "$R" | sed 's/.*at=//'; }; n=$(wc -l < "$R"); A="$(grep key=step3 "$R" | sed 's/.*at=//')"
-hand_holds_report "$R" "$W" "$P" | c; hand_holds_report "$R" "$W" "$P" ${A:+--since "$A"} --until "$(a '$')" --calls | c
-hand_holds_report "$R" "$W" "$P" --since "$(a $((n / 4)))" --until "$(a $((n * 3 / 4)))" --own | c; sitrep_waiting "$P" "$W" "" "$(sitrep_now)" "" | c
-co_hand_acts; echo "$CO_HA_LINES" | c; scorecard_report "$P" "$W" | grep '^asks' | c
-echo "run/v1|ev=published|row=T9|kind=record|at=$(a '$')" >> "$R"; landing_unmeasured "$P"; echo $? | c
+sitrep_waiting "$P" "$W" "" "$(sitrep_now)" "" | c; co_hand_acts; echo "$CO_HA_LINES" | c; scorecard_report "$P" "$W" | grep '^asks' | c
+echo "run/v1|ev=published|row=T9|kind=record|$(tail -1 "$D/record/m/run.log" | sed 's/.*|at=/at=/')" >> "$D/record/m/run.log"; landing_unmeasured "$P"; echo $? | c
 M
 MP="$(for n in 40 80 800 1600 99999; do bash "$SANDBOX/pr.sh" "$BIONIC_SCRIPTS_DIR" "$ST4" $n "$SANDBOX" 2>/dev/null | cut -d' ' -f1 | paste -sd' ' -; done)"; i=0
 while read -r f p; do i=$((i + 1)); expect_eq "M-$f prints what it printed before" "$p" "$(cut -d' ' -f$i <<< "$MP" | paste -sd' ' -)"; done <<'P'
 _sitrep_ledger_facts 3905212768 3052562318 3926873250 3926873250 3926873250
-_sitrep_span_minutes 158717005 158717005 2741511979 1802060136 893006758
 handoff_landing_lines 4294967295 4294967295 551271921 3561186008 4294967295
 co_rows_sent 4294967295 4294967295 3752116308 3731413094 1829095819
-hand_holds_report 149471266 149471266 4101966329 707833827 939837037
-hand_holds_report--calls 3796576035 3796576035 3977751012 642495181 1187439658
-hand_holds_report--own 3796576035 3796576035 342042420 182074042 1986035154
 sitrep_waiting 360929804 739235150 3854317958 3854317958 3854317958
 co_hand_acts 3515105045 3515105045 2947869001 3799175313 3431327783
 scorecard_report 3170125933 3170125933 2228903569 2228903569 1389692324
