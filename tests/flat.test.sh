@@ -674,13 +674,32 @@ done
 # Proof's readers of inherited proofs and admitted debts, each over the 1,914 log at five prefixes with its events planted.
 mvp() { local p o=""; for p in 400 800 1200 1600 1914; do { head -n $p "$ST4"; printf '%s\n' "$2"; } | plan mvp
   o="$o $(bash -c '. "$1/line.sh" && . "$1/proof.sh" && eval "$2"' _ "$LL" "$1" "$D/record/mvp/run.log" "$D/plans/epic-x/mvp.plan.md" | fl_x | cksum | cut -d' ' -f1)"; done; echo $o; }
-# fl_x: hex tokens of eight or more, ISO times and epochs renamed x<n> by first appearance; a copy makes its commits and clock at its build
-fl_x() { awk '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9]T[0-9:]{8}Z/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; }
+# fl_x: hex tokens of eight or more, ISO times, dates and epochs renamed x<n> by first appearance; a copy makes its commits and clock at its build
+fl_x() { awk '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9](T[0-9:]{8}Z)?/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; }
 x5() { echo $1 $1 $1 $1 $1; }
 N=0; expect_eq "M-proof_inherited_lines prints the planted inherited proofs" "$(x5 1704797185)" "$(mvp 'proof_inherited_lines "$4"' \
   "$(fl proof "kind=inherited|suite=t/a.sh|base=$H|head=$G|evidence=e"; fl proof "kind=inherited|suite=b.sh|base=$G|head=$H")")"
 expect_eq "M-proof_debts_read prints the newest open admission per suite and token" "$(x5 2893844987)" "$(mvp 'proof_debts_read "$3" "$4"' \
   "$(fl admitted "id=d1|suite=a.sh|token=t|head=$H"; fl admitted "id=d2|suite=b.sh|token=t"; fl void id=d2; fl admitted "id=d3|suite=a.sh|token=t")")"
+# Proof's readers of findings, publications, regression heads and approvals, over one plant: a deferral with its sentence,
+# a move to defer, a move to fixed, a landing's fix, a review proof, a green regression, an approval and a record.
+MV_F="$(N=0; fl finding 'ref=r.md#1|to=deferred|severity=S3|reach=on|title=t1|stated=It is\, kept.|by=fixture'
+  fl finding 'ref=r.md#2|to=defer|by=person|words=w|why=y'; fl finding 'ref=r.md#3|to=fixed|row=T5|by=person|words=w|why=y'
+  fl finding "ref=r.md#4|to=fixed|row=T6|by=landing|landing=$H"; fl finding 'ref=q.md#1|severity=S2|title=t'
+  fl proof "kind=review|question=q1|scope=s|head=$G|evidence=r.md|result=pass|reader=x"
+  fl verdict "kind=regression|commit=$H|suite=a.sh|result=green"; fl approval key=step3; fl published "row=T5|commit=$G|kind=record")"
+while IFS=: read -r f p c; do expect_eq "M-$f prints over the planted 1,914 log at five prefixes as before" "$p" "$(mvp "$c" "$MV_F")"; done <<'MVP'
+proof_finding_stated:2073951409 2073951409 2073951409 2073951409 2073951409:proof_finding_stated "$4" "r.md#1"; echo $?
+_proof_moved_to:446305782 446305782 446305782 446305782 446305782:_proof_moved_to "$4" "r.md#2"
+proof_move_line:694656001 694656001 694656001 694656001 694656001:proof_move_line "$4" "r.md#2"
+_proof_moved_fixed:252504673 252504673 252504673 252504673 252504673:_proof_moved_fixed "$4"
+_proof_binding_table:1284494964 1284494964 1284494964 1284494964 1284494964:_proof_binding_table "$4" r.md | sort
+proof_pass_conflict:710707774 710707774 710707774 710707774 710707774:proof_pass_conflict "$4" r.md x
+proof_readings_derived:3329073577 3329073577 3329073577 3329073577 3181536729:proof_readings_derived "$4"
+_proof_regression_heads:3393557345 3393557345 3393557345 3393557345 14028005:_proof_regression_heads "$4" "$3"
+_proof_records:3154750455 2744137501 3574832124 566644623 1288515958:_proof_records "" "$3"
+proof_approved:2756746158 2756746158 2756746158 2756746158 2756746158:proof_approved "$4" step3; echo $?; proof_approved "$4" x; echo $?; proof_hold_begin; proof_approved "$4" step3; echo $?
+MVP
 
 # The landing report with its rows; every hash, time and epoch is named by its first appearance, since the copy's
 # commits and clock are made at build time.
