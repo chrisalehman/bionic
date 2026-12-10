@@ -536,7 +536,7 @@ booked_starter() {  # -> the run line's starter
 }
 
 booked_run_line() {
-  local r sid="${CLAUDE_CODE_SESSION_ID:-}" plan sha c="${run_log##*/}" n card=""
+  local r sid="${CLAUDE_CODE_SESSION_ID:-}" plan sha n card=""
   case "$stamp_head" in ''|*[!0-9a-f]*) return 0 ;; esac
   [ "${#stamp_head}" -eq 40 ] || return 0
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
@@ -546,8 +546,8 @@ booked_run_line() {
   plan="$(session_plan "$r" "$sid" 2>/dev/null)" || return 0
   [ -n "$plan" ] && [ -f "$plan" ] || return 0
   sha="$(_detect_sha256 "$run_log")" || return 0
-  c="${c%.log}"; [[ $c =~ -[0-9]+$ ]] && c="${c%-*}"
-  for n in $(bionic_need plan-read.sh plan_before_card && plan_before_card "$plan" 2>/dev/null); do case "$c" in *-"$n") card="card=$n"; break ;; esac; done
+  for n in $(bionic_need plan-read.sh plan_before_card && plan_before_card "$plan" 2>/dev/null); do
+    case "${run_log%.log}" in *-"$n"|*-"$n"-[0-9]*) card="card=$n"; break ;; esac; done
   line_run_event "$(line_log "$plan")" "log=${run_log#"$r"/}" "head=$stamp_head" "dirty=${stamp_dirty:-0}" "rc=$1" "sha256=$sha" \
     "starter=$(booked_starter)" ${card:+"$card"} 2>/dev/null
   return 0

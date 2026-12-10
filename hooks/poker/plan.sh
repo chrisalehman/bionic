@@ -81,12 +81,12 @@ born_floor_backing() {
 # names on an <ev> line of the run's log for <suite> that is an ancestor of the branch head, rc 0; rc 1 when none. A
 # verdict counts only red: the regression's own, or one with <mark>; the newest line is the last.
 _bfb_newest() {
-  local bh="$3" h r l
+  local h r l
   bionic_need reader.sh reader_q_log && l="$(reader_q_log "$1" --ev "$5")" || return 1
   while IFS=$'\t' read -r h r; do
     [ -n "$h" ] || continue
     h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || continue
-    git -C "$2" merge-base --is-ancestor "$h" "$bh" 2>/dev/null || continue
+    git -C "$2" merge-base --is-ancestor "$h" "$3" 2>/dev/null || continue
     printf '%s\t%s' "$h" "$r"; return 0
   done <<BFB_EVENTS
 $(printf '%s\n' "$l" | awk -F'|' -v want="$4" -v ev="$5" -v fld="$6" -v m="${7:-}" "$_LINE_FIELDS_AWK"'
