@@ -556,20 +556,20 @@ co_hand_holds() {  # -> sets CO_HH_LINE
   if [ -n "$out" ]; then CO_HH_LINE="$out"
   else CO_HH_LINE="hand-holds: not read — session-poker.sh landing-report --hand-holds $PLAN could not be read"; fi
 }
-# The hand acts: per kind, its count and each distinct reason once; none, no section.
+# The hand acts, from the lists' items: per kind, its count and each distinct reason once; none, no section.
 CO_HA_LINES=""
 CO_HA_READ=no
 co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
-  local ans
   CO_HA_READ=yes
-  ans="$(co_ask reader_q_hands)" || { CO_HA_LINES="hand acts: not read — the run's facts could not be read"; return 0; }
-  CO_HA_LINES="$(printf '%s\n' "$ans" | awk -F'|' "$_READER_AWK"'
-    { k = (ev() == "published") ? "landing by hand" : line_kv("what") }
+  CO_HA_LINES="$(bionic_need present.sh present_lists && present_lists "$(reader_log "$PLAN" 2>/dev/null)" '
+    $1 != "hand" { next }
+    { k = (line_kv("ev") == "published") ? "landing by hand" : line_kv("what") }
     k == "" { next }
     { if (!(k in n)) o[++m] = k; n[k]++
       w = line_kv("why"); if (w == "" || w == "-") w = "no reason given"
       if (!((k SUBSEP w) in seen)) { seen[k SUBSEP w] = 1; r[k] = r[k] (r[k] == "" ? "" : "; ") w } }
-    END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')"
+    END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')" \
+    || CO_HA_LINES="hand acts: not read — the run's facts could not be read"
 }
 # co_hand_acts_section -> `## Hand acts` and its lines, fenced; a failed read unfenced; nothing with no act
 co_hand_acts_section() {
@@ -885,10 +885,9 @@ co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned d
   local id s r p t owed said st
   owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
-    # `<record>#<n><TAB>y<stated>` for each finding's first deferral: from the kept finding lines
-    _proof_findings_load "$PLAN" 2>/dev/null || return 2
-    said="$(printf '%s\n' "$_PROOF_FINDINGS" | awk -F'|' "$_READER_AWK"'
-      ev() == "finding" { r = line_kv("ref"); if (!(r in st)) o[++n] = r; if (line_kv("stated") != "" || !(r in st)) st[r] = line_kv("stated") } END { for (i = 1; i <= n; i++) printf "%s\ty%s\n", o[i], st[o[i]] }')"
+    # `<record>#<n><TAB>y<sentence>` per finding, its newest from the lists
+    said="$(bionic_need present.sh present_lists && present_lists "$(reader_log "$PLAN" 2>/dev/null)" '
+      $1 == "finding" { printf "%s\ty%s\n", line_kv("ref"), line_kv("said") }')" || return 2
     while read -r id s r p t; do
       st="$(printf '%s\n' "$said" | CO_ID="$id" awk -F'\t' '$1 == ENVIRON["CO_ID"] { print $2; exit }')"
       [ -n "$st" ] || continue
