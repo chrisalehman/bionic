@@ -106,11 +106,24 @@ _sitrep_log_in() {  # <record directory> -> the run's log in it, as the reader n
   reader_log_in "$1"
 }
 _sitrep_file() { local t=""; IFS= read -r -d '' t < "$1"; printf '%s' "$t"; }
-_sitrep_ledger_facts() {  # <ledger> -> one decision fact per round, from the printed lists of the ledger's run
-  local log
+_sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledger's run, one decision fact per round
+  local log plan
+  bionic_need reader.sh reader_q_ledger || return 0
   log="$(_sitrep_log_in "${1%/*}")"
-  line_held "$log" && bionic_need present.sh present_lists || return 0
-  present_lists "$log" '$1 == "decision" { print "run/v1|ev=decision" substr($0, 9) }'
+  line_held "$log" || return 0
+  # The held fold, else the bound run's, else the printed lists: the log is not folded for the ledger alone.
+  if [ -n "${_SITREP_FACTS_PLAN:-}" ] && [ -f "$_SITREP_FACTS_PLAN" ] && [ "$(reader_log "$_SITREP_FACTS_PLAN" 2>/dev/null)" = "$log" ]; then
+    ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}" _PROOF_READ_FILE="$_SITREP_FACTS_FILE"
+      reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }; reader_q_ledger "$_SITREP_FACTS_PLAN" ); return
+  fi
+  plan="${POKER_HELD_RUN:-}"
+  if [ -n "$plan" ] && [ -f "$plan" ] && declare -F _proof_facts >/dev/null 2>&1 && [ "$(reader_log "$plan" 2>/dev/null)" = "$log" ] \
+     && _proof_facts "$plan" >/dev/null 2>&1; then
+    ( f="$_PROOF_FACTS" _PROOF_READ_FILE="$_PROOF_HELD_FOLD"
+      reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }
+      reader_q_ledger "$plan" ); return
+  fi
+  bionic_need present.sh present_lists && present_lists "$log" '$1 == "decision" { print "run/v1|ev=decision" substr($0, 9) }'
 }
 decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<reply>" · <who> <date> · <title>, in the ledger's order
   # Each round's UTC instant is put on the local clock by the held zone (`sitrep_date`) in one awk, no process a
