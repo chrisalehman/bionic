@@ -19,7 +19,6 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
 LS-_proof_present=later
-LS-_proof_findings_load=later
 LS-reader_main=later
 LS-line_standing_open=later}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
@@ -696,8 +695,8 @@ _proof_moved_fixed:252504673 252504673 252504673 252504673 252504673:_proof_move
 _proof_binding_table:1284494964 1284494964 1284494964 1284494964 1284494964:_proof_binding_table "$4" r.md | sort
 proof_pass_conflict:710707774 710707774 710707774 710707774 710707774:proof_pass_conflict "$4" r.md x
 proof_readings_derived:3329073577 3329073577 3329073577 3329073577 3181536729:proof_readings_derived "$4"
-_proof_regression_heads:3393557345 3393557345 3393557345 3393557345 14028005:_proof_regression_heads "$4" "$3"
-_proof_records:3154750455 2744137501 3574832124 566644623 1288515958:_proof_records "" "$3"
+_proof_regression_heads:3393557345 3393557345 3393557345 3393557345 3393557345:_proof_regression_heads "$4" "$3"
+_proof_records:1506353579 968400060 542154181 1576934269 691592978:_proof_records "" "$3"
 proof_approved:2756746158 2756746158 2756746158 2756746158 2756746158:proof_approved "$4" step3; echo $?; proof_approved "$4" x; echo $?; proof_hold_begin; proof_approved "$4" step3; echo $?
 MVP
 

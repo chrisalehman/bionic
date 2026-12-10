@@ -86,12 +86,11 @@ proof_floor_owed() {
 }
 
 # proof_inherited_lines <plan> -> `inherited: <suite> base=<sha> head=<sha> at=<ISO-UTC> evidence=<log>` per inherited
-# proof; exit 2 when the lists cannot be read.
+# proof; exit 2 when the stored state cannot be read.
 proof_inherited_lines() {
-  local log
   [ -f "${1:-}" ] || return 0
-  _proof_reader_load && log="$(reader_log "$1")" && bionic_need present.sh present_lists || return 2
-  present_lists "$log" '
+  _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
+  present_state '
     $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
 
@@ -593,13 +592,18 @@ proof_finding_rating() {
 # proof_finding_stated <plan> <record>#<n> -> the newest changelog sentence over the finding's events; 1 never
 # deferred, 2 fold failed.
 proof_finding_stated() {
-  local ev l rc
-  _proof_findings_load "$1" || return 2; ev="$_PROOF_FINDINGS"
-  l="$(printf '%s\n' "$ev" | awk -v id="$2" "$(proof_bind_awk)"'
-    proof_bound($0) == id { if (proof_defers($0)) d = 1; v = proof_fkv($0, "stated"); if (v != "") st = v }
-    END { print st; exit !d }')"; rc=$?
+  local l d
+  _proof_finding_item "$1" "$2" || return 2
+  line_field_v l "$_PROOF_ITEM" said; line_field_v d "$_PROOF_ITEM" deferred
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
-  return "$rc"
+  [ -n "$d" ]
+}
+# _proof_finding_item <plan> <record>#<n> -> 0 with _PROOF_ITEM the fields of its finding item, empty for none; 2 unread
+_proof_finding_item() {
+  local l
+  _proof_findings_load "$1" || return 2
+  l=$'\n'"$_PROOF_FINDINGS"; _PROOF_ITEM=""
+  case "$l" in *$'\n'"finding|ref=$2|"*) l="${l#*$'\n'"finding|ref=$2|"}"; _PROOF_ITEM="|${l%%$'\n'*}" ;; esac
 }
 
 # proof_finding_deferrals <plan> <record path> <proof_findings lines> -> one `to=deferred` event per deferral.
@@ -625,55 +629,50 @@ _proof_rating_apply() {
 
 # _proof_moved_to <plan> <record>#<n> -> `defer`, `fix` or `fixed`, the finding's last whole move; 2 fold failed.
 _proof_moved_to() {
-  local ev
-  _proof_findings_load "$1" || return 2; ev="$_PROOF_FINDINGS"
-  printf '%s\n' "$ev" | awk -v id="$2" "$(proof_bind_awk)"'
-    proof_bound($0) == id { m = proof_move_of($0); if (m != "") to = m }
-    END { if (to != "") print to }'
+  local m
+  _proof_finding_item "$1" "$2" || return 2
+  line_field_v m "$_PROOF_ITEM" mto; [ -z "$m" ] || printf '%s\n' "$m"
 }
 
-# proof_move_line <plan> <record>#<n> -> that move's event, verbatim.
+# proof_move_line <plan> <record>#<n> -> that move's event, verbatim, from the log.
 proof_move_line() {
-  local ev
-  _proof_findings_load "$1" || return 2; ev="$_PROOF_FINDINGS"
-  printf '%s\n' "$ev" | awk -v id="$2" "$(proof_bind_awk)"'
-    proof_bound($0) == id && proof_move_of($0) != "" { l = $0 }
+  local at to ev
+  _proof_finding_item "$1" "$2" || return 2
+  line_field_v at "$_PROOF_ITEM" mat; line_field_v to "$_PROOF_ITEM" mto
+  [ -n "$to" ] || return 0
+  _proof_reader_load && ev="$(reader_q_log "$1" --ev finding)" || return 2
+  printf '%s\n' "$ev" | awk -F'|' -v id="$2" -v at="$at" -v to="$to" "$_LINE_FIELDS_AWK"'
+    line_kv("ref") == id && line_kv("at") == at && line_kv("to") == to { l = $0 }
     END { if (l != "") print l }'
 }
 
 # _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding whose newest whole move is to fixed.
 _proof_moved_fixed() {
-  local ev
-  _proof_findings_load "$1" || return 2; ev="$_PROOF_FINDINGS"
-  printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
-    {
-      id = proof_bound($0); m = proof_move_of($0)
-      if (id == "" || m == "") next
-      if (!(id in last)) ord[++n] = id
-      last[id] = m; row[id] = proof_move_row($0)
-    }
-    END { for (i = 1; i <= n; i++) if (last[ord[i]] == "fixed") printf "%s\t%s\n", row[ord[i]], ord[i] }'
+  local l r id
+  _proof_findings_load "$1" || return 2
+  while IFS= read -r l; do
+    case "$l" in *"|mto=fixed|"*|*"|mto=fixed") line_field_v r "$l" mrow; line_field_v id "$l" ref; printf '%s\t%s\n' "$r" "$id" ;; esac
+  done <<< "$_PROOF_FINDINGS"
 }
 
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
 # each question and scope's newest pass (a pass restates what it keeps); rc 2, nothing printed, when the facts are unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" reads docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' sq="'" IFS=$' \t\n'
+  local plan="${1:-}" tree="${2:-}" log reads docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' sq="'" IFS=$' \t\n'
   [ -f "$plan" ] || return 0
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
-  _proof_reader_load && _proof_roots_load || return 2
-  reads="$(reader_main "$plan" reviews 2>/dev/null)" || return 2
+  _proof_reader_load && _proof_roots_load && _proof_fields && log="$(reader_log "$plan")" || return 2
   _proof_findings_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
-  fixed="$(proof_fixed "$plan" "$tree")" || return 2
-  docs="$(docs_root "$tree" 2>/dev/null)"
-  reads="$(printf '%s\n' "$reads" | awk "$(proof_bind_awk)"'
-    index($0, "run/v1|ev=proof|") == 1 && (q = proof_fkv($0, "question")) != "" && (e = proof_fkv($0, "evidence")) != "" {
+  reads="$(line_answers "$log" "$_PROOF_BIND_AWK"'
+    $1 == "proof" && line_kv("kind") == "review" && (q = proof_fkv($0, "question")) != "" && (e = proof_fkv($0, "evidence")) != "" {
       if (!(e in hd)) o[++n] = e
       hd[e] = proof_fkv($0, "head"); k = q SUBSEP proof_fkv($0, "scope"); a = proof_fkv($0, "at") ""
       if (!(k in best) || a >= at[k]) { best[k] = e; at[k] = a }
     }
     END { for (k in best) keep[best[k]] = 1
-          for (i = 1; i <= n; i++) if (o[i] in keep) print o[i] "\t" hd[o[i]] }')"
+          for (i = 1; i <= n; i++) if (o[i] in keep) print o[i] "\t" hd[o[i]] }')" || return 2
+  fixed="$(proof_fixed "$plan" "$tree")" || return 2
+  docs="$(docs_root "$tree" 2>/dev/null)"
   moves="$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
     { b = proof_bound($0); if (b == "") next; m = proof_move_of($0); if (m == "") next
       if (!(b in to)) o[++n] = b; to[b] = m }
@@ -710,6 +709,7 @@ _proof_reading_result_var() {
   local plan="$1" droot="$2" ev="$3" res="$4" tab
   PROOF_DERIVED="$res"; _PROOF_FIXED_IDS=""
   [ -n "$droot" ] && [ -n "$ev" ] && [ -f "$droot/$ev" ] || return 0
+  _proof_findings_load "$plan" || return 2
   tab="$(_proof_binding_table "$plan" "$ev")" || { [ "$?" -eq 1 ] || return 2; tab=""; }
   _proof_fixed_var "${7:-}" "$ev" "${5:-}" "${6:-}"
   [ -n "$tab" ] || [ -n "$_PROOF_FIXED_IDS" ] || return 0
@@ -790,28 +790,11 @@ PROOF_REG_HEADS
   return 1
 }
 
-# _proof_regression_heads <plan> <landing record> -> each green regression head once, inherited reds not counted.
+# _proof_regression_heads <plan> <landing record> -> the newest head whose regression verdicts are all green, inherited
+# reds not counted: on one branch it descends from every older one.
 _proof_regression_heads() {
-  local inh pl
   _proof_fields || return 0
-  inh="$(proof_inherited "$1")" && pl="$(proof_lines "$1")" || return 2
-  PROOF_I=",$inh," PROOF_PL="$pl" _proof_read_v3 "${2:-}" "$(proof_awk)"'
-    function inh(s) { return index(ENVIRON["PROOF_I"], "," s ",") > 0 }
-    function clean(o,   n, a, i) { n = split(o, a, ","); for (i = 1; i <= n; i++) if (a[i] != "" && !inh(a[i])) return 0; return 1 }
-    function put(h) { if (!(h in out)) { out[h] = 1; print h } }
-    BEGIN { n = split(ENVIRON["PROOF_PL"], L, "\n"); for (i = 1; i <= n; i++) if (proof_fields(L[i]) && PROOF_KIND == "regression" && clean(PROOF_OWED)) put(PROOF_HEAD) }
-    $1 == "verdict" && line_kv("kind") == "regression" && (c = line_kv("commit")) != "" && (s = line_kv("suite")) != "" {
-      if (!(c in nc)) { nc[c] = 0; co[++nh] = c }
-      if (!((c SUBSEP s) in w)) { nc[c]++; su[c, nc[c]] = s }
-      if ((o = line_kv("o") + 0) > wo[c, s]) { wo[c, s] = o; w[c, s] = line_kv("result") }
-    }
-    END {
-      for (k = 1; k <= nh; k++) {
-        c = co[k]; g = 0; bad = 0
-        for (i = 1; i <= nc[c]; i++) { s = su[c, i]; v = w[c, s]; if (v == "green") g++; else if (v != "absent" && !inh(s)) bad = 1 }
-        if (g > 0 && !bad) put(c)
-      }
-    }'
+  _proof_read "${2:-}" '$1 == "regress" && line_kv("of") == "green" && line_kv("head") != "" { print line_kv("head") }'
 }
 
 # _proof_fixed_var <proof_fixed lines> <record> <reading head> <tree> -> `_PROOF_FIXED_IDS`, the findings of <record>
@@ -834,18 +817,14 @@ PROOF_FIXED_LINES
 # _proof_binding_table <plan> <record> -> `<record>#<n><TAB><moved to|->` per finding of <record> a finding event
 # names; exit 1 when none does, 2 when the fold fails.
 _proof_binding_table() {
-  local ev
+  local l id m hit=""
   [ -f "$1" ] || return 1
-  _proof_findings_load "$1" || return 2; ev="$_PROOF_FINDINGS"
-  printf '%s\n' "$ev" | awk -v rec="$2" "$(proof_bind_awk)"'
-    proof_binds($0, rec) {
-      hit = 1; id = proof_bound($0); ids[id] = 1
-      m = proof_move_of($0); if (m != "") mv[id] = m
-    }
-    END {
-      if (!hit) exit 1
-      for (id in ids) print id "\t" (id in mv ? mv[id] : "-")
-    }'
+  _proof_findings_load "$1" || return 2
+  while IFS= read -r l; do
+    case "$l" in "finding|ref=$2#"*) line_field_v m "$l" to && [ -n "$m" ] || continue ;; *) continue ;; esac
+    line_field_v id "$l" ref; line_field_v m "$l" mto; hit=1; printf '%s\t%s\n' "$id" "${m:--}"
+  done <<< "$_PROOF_FINDINGS"
+  [ -n "$hit" ]
 }
 
 # _proof_reading_derive <docs root> <evidence> <written result> <binding table> [<fixed ids>] -> PROOF_DERIVED.
@@ -1026,13 +1005,12 @@ _proof_records() {
     gd="$(git_common_dir "$co" 2>/dev/null)"
   fi
   [ -z "$gd" ] || for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do [ ! -f "$f" ] || st="$st$f"$'\n'; done
-  PROOF_ST="$st" _proof_read_v3 "$rec" "$_LINE_GREEN_AWK"'
+  PROOF_ST="$st" _proof_read "$rec" "$_LINE_GREEN_AWK"'
     function key(p) { sub(/.*\//, "", p); return p }
     function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") key(a[i]); return o }
     { r = line_kv("row"); c = line_kv("commit") }
-    $1 == "row" { su[r] = keys(line_kv("suites")) }
-    $1 == "landed" && c != "" { ol[++no] = c "\t" r }
-    $1 == "cand" && c != "" { base[c] = line_kv("base") }
+    $1 == "row" { su[r] = keys(line_kv("suites")); lc[r] = line_kv("l_commit"); if ((c = line_kv("cand")) != "") base[c] = line_kv("cbase") }
+    $1 == "pub" && c != "" { if (lc[r] != "" && lc[r] != c) ol[++no] = lc[r] "\t" r; ol[++no] = c "\t" r }
     $1 == "standing" && line_kv("cause") == "environment" { env[line_kv("head"), key(line_kv("suite"))] = 1 }
     $1 == "verdict" { s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""; o = line_kv("o") + 0
       if (c != "" && s != "" && (v == "green" || v == "red")) { rl[o] = "R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict"); if (o > mo) mo = o; if (v == "red") { vc[o] = c; vs[o] = s } } }
@@ -1275,36 +1253,27 @@ proof_awk() {
   '
 }
 
-# proof_bind_awk -> awk source over the finding events (`ref=<record>#<n>`) that bind a record's pass:
+# proof_bind_awk -> awk source over the lists' finding items (`finding|ref=<record>#<n>|…`), one a finding:
 #
-#     proof_fkv(line, key)    the value of a field of a finding event, else ""
-#     proof_bound(line)       the `<record>#<n>` a finding event is keyed to, else ""
+#     proof_fkv(line, key)    the value of a field of a finding item, else ""
+#     proof_bound(line)       the `<record>#<n>` a finding item is keyed to, else ""
 #     proof_binding(line)     1 when keyed to a finding and saying where it goes (`to=`)
 #     proof_binds(line, rec)  1 when binding and keyed to a finding of <rec>
-#     proof_defers(line)      1 for a deferral: the registration's, or a move to defer carrying the rating
-#     proof_move_of(line)     `defer`, `fix` or `fixed` for a whole move, else ""
-#     proof_move_row(line)    the <T> of a move to fixed, else ""
-proof_bind_awk() {
-  [ -n "${_LINE_FIELDS_AWK:-}" ] || bionic_need fields.sh line_value >/dev/null 2>&1
-  printf '%s%s' "${_LINE_FIELDS_AWK:-}" '
+#     proof_defers(line)      1 once deferred: the registration's, or a move to defer carrying the rating
+#     proof_move_of(line)     `defer`, `fix` or `fixed`, its newest whole move, else ""
+#     proof_move_row(line)    the <T> of that move to fixed, else ""
+_PROOF_BIND_AWK='
     function proof_fkv(s, k) { return line_kv_of(s, k) }
-    function proof_bound(s) { return (index(s, "run/v1|ev=finding|") == 1) ? proof_fkv(s, "ref") : "" }
+    function proof_bound(s) { return (index(s, "finding|") == 1) ? proof_fkv(s, "ref") : "" }
     function proof_binding(s) { return proof_bound(s) != "" && proof_fkv(s, "to") != "" }
     function proof_binds(s, rec) { return proof_binding(s) && index(proof_bound(s), rec "#") == 1 }
-    function proof_defers(s,   t) {
-      t = proof_fkv(s, "to")
-      return proof_bound(s) != "" && (t == "deferred" || (t == "defer" && proof_fkv(s, "severity") != ""))
-    }
-    function proof_move_of(s,   t) {
-      if (proof_bound(s) == "") return ""
-      t = proof_fkv(s, "to")
-      if (proof_fkv(s, "by") == "" || proof_fkv(s, "at") !~ /^[0-9][0-9][0-9][0-9]-/) return ""
-      if (t == "fixed") return (proof_fkv(s, "row") ~ /^T[0-9]+$/) ? "fixed" : ""
-      if (t != "defer" && t != "fix") return ""
-      return (proof_fkv(s, "words") != "" && proof_fkv(s, "why") != "") ? t : ""
-    }
-    function proof_move_row(s) { return (proof_fkv(s, "to") == "fixed" && proof_fkv(s, "row") ~ /^T[0-9]+$/) ? proof_fkv(s, "row") : "" }
+    function proof_defers(s) { return proof_bound(s) != "" && proof_fkv(s, "deferred") != "" }
+    function proof_move_of(s) { return proof_bound(s) != "" ? proof_fkv(s, "mto") : "" }
+    function proof_move_row(s) { return proof_move_of(s) == "fixed" ? proof_fkv(s, "mrow") : "" }
   '
+proof_bind_awk() {
+  [ -n "${_LINE_FIELDS_AWK:-}" ] || bionic_need fields.sh line_value >/dev/null 2>&1
+  printf '%s%s' "${_LINE_FIELDS_AWK:-}" "$_PROOF_BIND_AWK"
 }
 
 # When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it.
@@ -1315,7 +1284,7 @@ _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/re
 
 # The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
 _PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
-_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
+_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""; _PROOF_IX=""
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
   if _proof_held_dir; then
@@ -1329,8 +1298,8 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
 # _proof_present <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY of its run's present, empty with
 # no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one line on stderr, unread.
 _proof_present() {
-  local plan="${1:-}" rc=0 IFS=$' \t\n'
-  _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
+  local plan="${1:-}" rc=0 a IFS=$' \t\n'
+  _PROOF_FACTS=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
   [ -f "$plan" ] || return 0
   bionic_need present.sh present_at || { printf '_proof_facts: lib/present.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
   reader_log "$plan" >/dev/null 2>&1 || rc=$?
@@ -1346,6 +1315,9 @@ _proof_present() {
   [ -z "$PRESENT_WHOLE" ] || _proof_count sum _proof_facts
   _present_facts; _PROOF_FACTS="$_PRESENT_FX"
   _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
+  # The index hands on the stored state's approvals, read from its run line, the third, by builtins.
+  if [ -n "$_PRESENT_SFILE" ]; then { read -r a; read -r a; read -r a; } < "$_PRESENT_SFILE"; else a="${_PRESENT_STEXT#*$'\n'*$'\n'}"; a="${a%%$'\n'*}"; fi
+  line_field_v a "$a" approved; _PROOF_IX="${_PRESENT_IX%$'\n'*}"$'\n'"${a:+|${a//,/|}}|"
 }
 _proof_held_id() {  # <plan> -> the name its files take in a held command's directory
   local id="${1//[^A-Za-z0-9._-]/%}"
@@ -1373,7 +1345,7 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   f="$d/present-$id.facts"; k=""; [ ! -f "$f.hot" ] || IFS= read -r k < "$f.hot" || k=""
   if [ "$k" != "$_PROOF_FACTS_KEY" ]; then
     # Whole on disk before the index names it: the index's key is what a reader of the file believes.
-    ix="${_PRESENT_IX}"
+    ix="$_PROOF_IX"
     bionic_need root.sh bionic_new && bionic_new "$d/.present" && printf '%s' "$_PROOF_FACTS" >| "$BIONIC_NEW" \
       && mv -f "$BIONIC_NEW" "$f" && bionic_new "$d/.present" \
       && printf '%s\n%s\nhot/v1\n' "$_PROOF_FACTS_KEY" "$ix" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f.hot" \
@@ -1417,7 +1389,7 @@ proof_facts_at() {
   if _proof_held_dir; then _proof_facts_hold "${1:-}" && _proof_out_at || return 2; return 0; fi
   _proof_present "${1:-}" || return 2
   ! _proof_dry_refused || return 2
-  if [ -z "${_PROOF_PENDING:-}$_PROOF_DRY" ]; then _PROOF_FACTS_TEXT="$_PROOF_FACTS"; [ -z "$_PROOF_FACTS_KEY" ] || _PROOF_TEXT_IX="$_PRESENT_IX"; return 0; fi
+  if [ -z "${_PROOF_PENDING:-}$_PROOF_DRY" ]; then _PROOF_FACTS_TEXT="$_PROOF_FACTS"; [ -z "$_PROOF_FACTS_KEY" ] || _PROOF_TEXT_IX="$_PROOF_IX"; return 0; fi
   _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
   [ -z "$_PROOF_FACTS_TEXT" ] || _PROOF_FACTS_TEXT="$_PROOF_FACTS_TEXT"$'\n'
 }
@@ -1578,13 +1550,20 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the run's finding lines, or the hold's; 2 fold failed. They are
-# made from the answers by builtins: a program would be one more start in each wall that reads a finding.
+# _proof_state_at <plan> -> 0 with the stored state and lists of its run loaded in this shell, _PROOF_FACTS_KEY empty
+# for no run; 2 unread. A held command loads them once, so a read over them starts no read of the log.
+_proof_state_at() {
+  _proof_reader_load && _proof_facts "$1" >/dev/null && { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || _proof_present "$1"; }
+}
+# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, or the hold's; 2 unread. They are read
+# once a load: each read is a program started, in every command that judges a finding.
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
-  _proof_facts "$1" >/dev/null || return 2
-  [ -n "$_PROOF_FINDINGS_AT" ] || { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || present_at "$1" || return 2; _PROOF_FINDINGS_AT=1; _PROOF_FINDINGS="$(_present_lines 'act|ev=finding' all 'run/v1|ev=finding')"; }
+  _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
+  [ "$_PROOF_FINDINGS_AT" = "$_PROOF_FACTS_KEY" ] && return
+  _PROOF_FINDINGS="$(present_lists_read '$1 == "finding"')" || return 2
+  _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
 
 # _proof_findings_hold <plan> -> 0 with the fold and findings held in this shell, across reads that write no event.
@@ -2776,7 +2755,7 @@ _facts_born_made() {
         print PROOF_EVIDENCE "\t" PROOF_QUESTION
       }')"
   fi
-  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read_v3 "$rec" '
+  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read "$rec" '
     function rec_of(id) { return match(id, /#[0-9]+$/) ? substr(id, 1, RSTART - 1) : "" }
     function addq(cur, qs,   n, a, i) {
       n = split(qs, a, " ")
@@ -2790,7 +2769,11 @@ _facts_born_made() {
       for (n = split(ENVIRON["PROOF_M"], L, "\n"); ++k <= n; ) if (split(L[k], m, "\t") && m[1] != "") kind[m[1]] = m[2]
       for (n = split(ENVIRON["PROOF_N"], L, "\n"); ++q <= n; ) if (split(L[q], f, "\t") && f[1] != "") rowq[f[1]] = addq(rowq[f[1]], recq[rec_of(f[3])])
     }
-    $1 == "landed" && ((r = line_kv("row")) in kind) && (c = line_kv("commit")) != "" { print c "\t" kind[r] "\t" says(r) }'
+    $1 == "row" { lc[line_kv("row")] = line_kv("l_commit") }
+    $1 == "pub" && ((r = line_kv("row")) in kind) && (c = line_kv("commit")) != "" {
+      if (lc[r] != "" && lc[r] != c) print lc[r] "\t" kind[r] "\t" says(r)
+      print c "\t" kind[r] "\t" says(r)
+    }'
 }
 
 # _facts_checked <tree> <commit> <check heads> -> 0 when a head on the list is <commit> or descends from it: the check
