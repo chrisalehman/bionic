@@ -494,9 +494,7 @@ reader_q_reviews() {  # <plan> [head] -> review proofs and question waivers
 
 reader_question ledger list reader_q_ledger
 reader_q_ledger() {  # <plan> [d] -> each decision round, of <d> when named
-  local log; log="$(reader_log "$1")" || return
-  present_lists "$log" -v d="${2:-}" -v ids="$READER_IDENTITY" "$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) }
-    $1 == "decision" && (d == "" || line_kv("d") == d) { rf("run/v1|ev=" $0) } END { rf_hot(); rf_print() }'
+  _reader_of "$1" decision d "${2:-}"
 }
 
 reader_question findings list reader_q_findings
