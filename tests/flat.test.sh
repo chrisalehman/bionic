@@ -371,7 +371,7 @@ expect_match "V6-1 …where the fold keeps no whole, no red backs it" "*|;row=T1
 ldoor() { bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$2/poker/line.sh" && landing_report "$3" / no | sed -n "s/^landings: queue=\([0-9]*\).*/\1/p"' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$P" 2>/dev/null; }
 fseal; F0="$(ldoor)"; fadd; : > "$CT"; F1="$(BIONIC_COUNT="$CT" ldoor)"
 expect_eq "F2-report the landing report, read again after the log grew, reads the edge and the new lines alone" \
-  "1|2|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load|present_read)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
+  "1|2|present_at $FW" "$F0|$F1|$(awk '$1 == "bytes" && $2 !~ /^(present_load|reader_fold_load|present_read|state_load|lists_load)$/ && $3 + 0 > m[$2] { m[$2] = $3 + 0 } END { for (x in m) print x, m[x] }' "$CT" | sort | paste -sd' ' -)"
 # fails-when: the key is a shell's own print, or has no fold program.
 xs() { ( . "$SPT"; sp_cmd stop "$FS"; c="$FS/plain"; i="$(sp_input "$c" stop)"; sp_restore "$c"
   for s in /bin/bash "$SP_BASH" /bin/bash; do : > "$c/xs"; sp_env "$c" BIONIC_COUNT="$c/xs" "$s" hooks/stop.sh < "$i" >/dev/null 2>&1; printf '%s %s|' "$("$s" -c 'echo $BASH_VERSION')" \
@@ -513,17 +513,15 @@ expect_regex "D-1 meta: unplanted, each report answers, and the run has landings
 expect_eq "D-1 the kept answers unloadable: landing-report, sitrep and the card each say could not tell and exit non-zero" \
   "rc told |rc told |rc told |" "$(fl_doors "$FS" yes)"
 cat > "$SANDBOX/door-mut" <<'MUT'
-_proof_read_v3() {
-  local r="$1" IFS=$' \t\n'; shift
-  if line_held "$r" && present_log "$r" 2>/dev/null; then present_read "$@"; else awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
-}
+line_answers() { line_held "$1" || return 0; present_log "$1" 2>/dev/null && present_state "${@:2}" || awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; }
+present_lists() { log_file "$1" || return 0; present_log "$1" 2>/dev/null && present_lists_read "${@:2}" || awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; }
 MUT
-fl_mut() {  # <copy> -> landing-report, planted, with _proof_read's /dev/null arm restored in the copy, then the copy clean again
+fl_mut() {  # <copy> -> landing-report, planted, with the doors' /dev/null arm restored in the copy, then the copy clean again
   local p="$1/plain/proj"
-  cat "$SANDBOX/door-mut" >> "$p/payload/scripts/lib/proof.sh"; fl_door "$1" yes landing-report
-  git -C "$p" checkout -q -- payload/scripts/lib/proof.sh; [ -z "$(git -C "$p" status --porcelain)" ] && echo " clean"
+  cat "$SANDBOX/door-mut" >> "$p/payload/scripts/lib/present.sh"; fl_door "$1" yes landing-report
+  git -C "$p" checkout -q -- payload/scripts/lib/present.sh; [ -z "$(git -C "$p" status --porcelain)" ] && echo " clean"
 }
-expect_eq "D-1m …where _proof_read reads an unloaded record through /dev/null, landing-report says no landings and exits 0" "0 - 0 clean" "$(fl_mut "$FS")"
+expect_eq "D-1m …where the doors read an unloaded record through /dev/null, landing-report says no landings and exits 0" "0 - 0 clean" "$(fl_mut "$FS")"
 section "STATE — the stored state and the printed lists, folded forward, equal a rebuild and keep their size"
 # fails-when: a fold forward keeps other state or lists than a rebuild at the same prefix (ST-1); the state at 11,701 lines is
 # over a hundredth larger than at 1,914, as when a told line is kept per standing or stalled event (ST-2); a spoiled edge,
@@ -667,6 +665,17 @@ N=0; expect_eq "M-proof_inherited_lines prints the planted inherited proofs" "$(
   "$(fl proof "kind=inherited|suite=t/a.sh|base=$H|head=$G|evidence=e"; fl proof "kind=inherited|suite=b.sh|base=$G|head=$H")")"
 expect_eq "M-proof_debts_read prints the newest open admission per suite and token" "$(x5 2893844987)" "$(mvp 'proof_debts_read "$3" "$4"' \
   "$(fl admitted "id=d1|suite=a.sh|token=t|head=$H"; fl admitted "id=d2|suite=b.sh|token=t"; fl void id=d2; fl admitted "id=d3|suite=a.sh|token=t")")"
+
+# The landing report with its rows; every hash, time and epoch is named by its first appearance, since the copy's
+# commits and clock are made at build time.
+mv_sum() {  # -> the cksum of what landing_report prints at each of five prefixes of the 1,914 log
+  local n p; for n in 400 800 1200 1600 1914; do head -n "$n" "$ST4" | plan "mv$n"; p="$D/plans/epic-x/mv$n.plan.md"
+    BIONIC_GATE_DIR="$SANDBOX/mv-gate" bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$2/poker/line.sh" &&
+      landing_report "$3" / yes' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$p" 2>&1 | awk '{ o = ""
+      while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|[0-9]{9,}/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k
+        o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }' | cksum | cut -d' ' -f1; done | paste -sd' ' -; }
+expect_eq "M-landing_report its line and rows at five prefixes of the 1,914 log are as over the kept present" \
+  "319031833 597204344 2893689632 2357859171 1417040397" "$(mv_sum)"
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
