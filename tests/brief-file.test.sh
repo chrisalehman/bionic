@@ -168,6 +168,8 @@ expect_eq "RL-1b …the brief names r1 with its facts and no answer=: no answer,
 expect_eq "RL-1c …nor a call from before the approval, a grant or an id-less line (beside RL-1, the same file)" "0|0|0" \
   "$(rl_has 'a cause before approval')|$(rl_has 'granted: files')|$(rl_has 'no page states it')"
 expect_eq "RL-2 a review brief with no structure question renders (exit 0) and holds none" "0|" "$RC|$(rl_lines rul-R2)"
+poke "$BR" brief T1 gr-T1
+expect_contains "RL-3 a ruling that grants a file to a row puts it on the row's brief's Files line" "lib/z.sh" "$(grep '^Files:' "$BD/gr-T1.md")"
 
 section "§FILES-SUITES: a brief's Suites are the Files cell's suites, and no brief names a landing"
 # fails-when: the section's `suites:` line is read in place of the Files cell, or a brief prints Lands-on.
