@@ -327,7 +327,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       if (C["malformed"]) printf "#malformed %d\n", C["malformed"]
     }')"; rc=$?
   [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
-  case "$s" in "#none"$'\n'*) s="${s#*$'\n'}"; ! landing_unmeasured "$1" || s="landings: unmeasured — the landing record holds no line/v1 events" ;; esac
+  case "$s" in "#none"$'\n'*) s="${s#*$'\n'}"; ! landing_unmeasured "$1" || { echo "landings: unmeasured — the landing record holds no line/v1 events"; return 0; } ;; esac
   printf '%s\n' "$s"
 }
 
