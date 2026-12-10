@@ -578,6 +578,40 @@ expect_eq "ST-HAND a cancel removes each act it names, and the counts with them;
 expect_eq "ST-ROUND a round opened before the plan's approval is not counted after it; one opened after is, in seconds" "2|1|120" \
   "$({ fl ask 'key=approve:x'; fl approval key=step3; fl ask 'key=approve:y'; fl ask 'key=approve:x|reply=y'; fl ask 'key=approve:y|reply=y'; } \
   | st str2 - show '$1 == "asked" && $2 == "kind=approve" { print line_kv("n") "|" line_kv("n_after") "|" line_kv("secs_after") }')"
+# fp <kind> <field>... -> a program printing each line of <kind> whose first field named is set: its second field, then each field named
+fp() { local k="$1"; shift; printf '$1 == "%s" && line_kv("%s") != "" { print $2%s }' "$k" "$1" "$(printf ' "|" line_kv("%s")' "$@")"; }
+# The facts set by events alone, never dropped, from one log; each fact is judged by its own case.
+N=0; SQ="$(fl ask 'key=approve:D5'; fl ask 'key=decide:goal:stops'; fl ask 'key=decide:goal:stops|reply=y'; fl drop row=T12; fl tree 'row=T7|path=/w|branch=b'
+  fl dispatch 'row=T7|name=a'; fl cancel 'of=dispatch|row=T7|name=a'; fl order 'act=given|said=s'; fl handoff path=h.md; fl run 'card=c|log=c.log'
+  fl run 'for=T1|log=a.log'; fl proof 'kind=regression|evidence=x.log,c.log'; fl published 'row=T1|commit=c|kind=record'
+  fl finding 'ref=F1|to=fixed|row=T1|by=o'; fl finding 'ref=F2|to=fixed|row=U2|by=o'; fl finding 'ref=F3|to=fixed|row=U3|by=landing')"
+sq() { printf '%s\n' "$SQ" | st sq - show "$@"; }
+expect_eq "ST-RAW an open round keeps the key its newest act wrote" "key=decide:D5|approve:D5" "$(sq "$(fp ask raw)")"
+expect_eq "ST-GOAL the tool's goal asks are counted apart from the person's decisions" "kind=goal|1 kind=all|1" "$(sq "$(fp asked n)")"
+expect_eq "ST-DROP a dropped row is marked on its task line" "row=T12|1" "$(sq "$(fp task dropped)")"
+expect_eq "ST-TREE a row's newest tree is kept on its task line" "row=T7|/w|b" "$(sq "$(fp task tree branch)")"
+expect_eq "ST-CANCEL a cancelled dispatch is marked on its line" "of=dispatch|1" "$(sq "$(fp one cancelled)")"
+expect_eq "ST-LAST the newest order and the newest handoff are kept" "of=orders of=handoffh.md" "$(sq '$1 == "last" { print $2 line_kv("said") line_kv("path") }')"
+expect_eq "ST-CARD a run of a declared check is a whole run" "n=10|c" "$(sq 'END { }' "$(fp whole card)")"
+expect_eq "ST-CITED a whole run is cited by a proof whose evidence list names its log" "n=10|1|c.log" "$(sq 'END { }' "$(fp whole cited log)")"
+expect_eq "ST-UNPLACED a move to fixed by other than a landing counts unplaced while its row has no publication" "of=fixed.unplaced|1" \
+  "$(sq '$2 == "of=fixed.unplaced" { print $2 "|" line_kv("n") }')"
+expect_eq "ST-SETTLE a row keeps the findings fixed and settled naming it, until a later move takes one off" "row=T7|r#1:fixed|r#1 row=T8|r#3:carried|" \
+  "$({ fl finding 'ref=r#1|to=fixed|row=T7|by=o'; fl finding 'ref=r#2|to=fixed|row=T7|by=o'; fl finding 'ref=r#2|to=fix|row=T8|by=o|words=w|why=y'; fl finding 'ref=r#3|to=carried|row=T8'; } \
+  | st sts2 - show "$(fp task settled fixed)")"
+RV="$(fl proof 'kind=review|evidence=r.md'; fl finding 'ref=r.md#1|to=deferred'; fl finding 'ref=r.md#2|to=fix|by=o|words=w|why=y'; fl proof 'kind=review|evidence=r.md')"
+expect_eq "ST-REVIEW a review proof keeps its findings' binding and moves when registered again, and a newer pass takes them" "kind=review|r.md|1|2:fix/kind=review|s.md||" \
+  "$(printf '%s\n' "$RV" | st stv - show "$(fp proof evidence bound moved)")/$({ printf '%s\n' "$RV"; fl proof 'kind=review|evidence=s.md'; } | st stv2 - show "$(fp proof evidence bound moved)")"
+SG="$(fl drop row=T1; fl step 'n=9|delivered=no'; fl step 'n=8|cleanup=done')"
+expect_eq "ST-STEP no step is told apart from step 0, and the newest step's own fields replace the last one's" "step= step=9 of=step|9|no| step=8 of=step|8||done" \
+  "$(for n in 1 2 3; do printf '%s\n' "$SG" | head -n $n | st "stg$n" - show "\$1 == \"run\" { print \"step=\" line_kv(\"step\") } $(fp last n delivered cleanup)"; done | paste -sd' ' -)"
+expect_eq "ST-APPROVAL an approval keeps its key's newest fields, and a cancel drops them" "key=AC-1.1|b|y" \
+  "$({ fl approval 'key=AC-1.1|by=a|said=x'; fl approval 'key=AC-1.1|by=b|said=y'; fl approval 'key=judge|by=j'; fl cancel 'of=approval|key=judge'; } | st sta - show "$(fp approval by said)")"
+expect_eq "ST-DEBT a debt is kept by concept and kind and counted when raised, and its burn is counted on the burning row" "of=debt|2 row=T7|1 concept=c|a" \
+  "$({ fl debt 'concept=c|kind=a|sites=s'; fl debt 'concept=c|kind=b|sites=s'; fl debt 'concept=c|kind=b|burned=T7'; } | st std - show "$(fp count n) $(fp task burned) $(fp debt kind)")"
+expect_eq "ST-INSTRUCT an instruction stays whole with its disposal until it is lifted" "id=I2|b|carried|r#1" \
+  "$({ fl instruct 'id=I1|act=given|said=a'; fl instruct 'id=I2|act=given|said=b'; fl instruct 'id=I2|act=disposed|to=carried|ref=r#1'; fl instruct 'id=I1|act=lifted'; } | st sti - show "$(fp instruct said dto dref)")"
+
 # The load sites still off the door, each owed by the row that moves it onto line_answers or present_lists.
 LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof.sh:_proof_present" "$LL/proof.sh:_proof_findings_load" \
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
