@@ -419,12 +419,12 @@ tick_room_last() {
 # room: it is one row at every asking, so no answer is about it.
 tick_width_key() {
   local a b l n=0
-  while IFS= read -r l; do [[ $l =~ ^([^$'\t']*$'\t'){9}landed($'\t'|$) ]] && n=$((n + 1)); done <<< "$(units_rows "$1" 2>/dev/null)"
+  while IFS= read -r l; do [[ $l =~ ^([^$'\t']*$'\t'){9}landed($'\t'|$) ]] && ((++n)); done <<< "$(units_rows "$1" 2>/dev/null)"
   read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3; echo "$n"; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
-tick_width_answered() {  # <plan> <key> -> rc 0 when the state holds a width answer at <key>
-  [ "${POKER_RUN_OPEN:-}" != unreadable ] && bionic_need line.sh line_answers && bionic_need reader.sh reader_log \
+tick_width_answered() {  # <plan> <key> -> rc 0 when the run answered WIDTH at <key>
+  bionic_need line.sh line_answers && bionic_need reader.sh reader_log \
     && [ -n "$(line_answers "$(reader_log "$1")" -v k="$2" '$1 == "one" && line_kv("of") == "width" && line_kv("key") == k')" ]
 }
 
