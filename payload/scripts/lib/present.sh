@@ -353,6 +353,7 @@ present_log() {
   if [ -z "$off" ] || [ -z "$so" ]; then
     [ -z "$off" ] && h=reader_events || h=state_rebuild
     new="$(set -o pipefail; reader_lines "$log" "$h" && printf x)" || return 2; new="${new%x}"; at=0
+    # The whole log is read because one set rebuilds, so the other's kept offset is proved by its edge here, or it rebuilds too.
     [ -z "$off" ] || { _log_bytes "$edge"; _present_edge "$new" $((off - _LB - 1)) "$edge" "$off" || off=""; }
     [ -z "$so" ] || { _log_bytes "$se"; _present_edge "$new" $((so - _LB - 1)) "$se" "$so" || so=""; }
     [ -n "$off" ] || { off=0 i1="" i2="" i3="|" c="" PRESENT_WHOLE=1 _PRESENT_TEXT="" _PRESENT_FK=""; }
@@ -371,6 +372,8 @@ present_log() {
   _present_fold "$log" "$st" "$n" "${h##*$'\n'}" "$new" "${c:+$((c + 5))}" "$at" "$off" "$so" "$sn" "$sw" || return 2
   _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_SLOG="$log"; PRESENT_KEY="$st $n"
 }
+# _present_key <code> -> _PRESENT_CODE, the older answers' key: the code's bytes and its lines on one line, so a load
+# reads the key back in one read, whatever the code's length
 _present_key() {
   local IFS=$'\n' LC_ALL=C a g=1; case $- in *f*) g="" ;; esac
   set -f; a=($1); [ -z "$g" ] || set +f; IFS=$'\037'; _PRESENT_CODE="${#1}|${a[*]}"

@@ -594,8 +594,8 @@ expect_eq "ST-DROP a dropped row is marked on its task line" "row=T12|1" "$(sq "
 expect_eq "ST-TREE a row's newest tree is kept on its task line" "row=T7|/w|b" "$(sq "$(fp task tree branch)")"
 expect_eq "ST-CANCEL a cancelled dispatch is marked on its line" "of=dispatch|1" "$(sq "$(fp one cancelled)")"
 expect_eq "ST-LAST the newest order and the newest handoff are kept" "of=orders of=handoffh.md" "$(sq '$1 == "last" { print $2 line_kv("said") line_kv("path") }')"
-expect_eq "ST-CARD a run of a declared check is a whole run" "n=10|c" "$(sq 'END { }' "$(fp whole card)")"
-expect_eq "ST-CITED a whole run is cited by a proof whose evidence list names its log" "n=10|1|c.log" "$(sq 'END { }' "$(fp whole cited log)")"
+expect_eq "ST-CARD a run of a declared check is a whole run, cited by a proof whose evidence list names its log" "n=10|c.log|c|1 n=11|a.log||" \
+  "$(sq 'END { }' "$(fp whole log card cited)")"
 expect_eq "ST-UNPLACED a move to fixed by other than a landing counts unplaced while its row has no publication" "of=fixed.unplaced|1" \
   "$(sq '$2 == "of=fixed.unplaced" { print $2 "|" line_kv("n") }')"
 expect_eq "ST-SETTLE a row keeps the findings settled naming it, until a later move takes one off" "row=T7|r#1:fixed row=T8|r#3:carried" \
