@@ -601,7 +601,7 @@ for n in 400 800 1200 1600 1914; do head -n "$n" "$K.all" > "$K"; rm -f "${K%.lo
     $2 == "ev=verdict" && line_kv("row") == r && line_kv("commit") == c { s = line_kv("suite") } END { print r, c, s }' "$K")"
   ( case $4 in _line_entry_facts) _line_entry_facts "$A" ;; _line_seen) _line_seen "$A" "$R" "$C" "$S" '{ print }' ;;
     line_standing_open|_line_fold) $4 "$A" ;; _line_proved) _line_proved "$A" "$S" "$C" full ;; _line_head_verdict) _line_head_verdict "$A" "$C" "$S" ;;
-    _line_closed) _line_closed "$A" "$R" ;; _gate_row_done) _gate_row_done "$A" "$R" 0 && echo done ;; plan_goals_read) plan_goals_read - "$A" - ;; esac ) 2>&1 | awk -v p="$P" -v q="$(pwd -P)" '{ gsub(p, "P"); gsub(q, "P"); o = ""
+    _line_closed) _line_closed "$A" "$R" ;; _gate_row_done) _gate_row_done "$A" "$R" 0 && echo done ;; plan_goals_read) plan_goals_read - "$A" - ;; esac ) 2>&1 | awk -v p="$P" -v q="$(pwd -P)" '{ gsub(q, "P"); gsub(p, "P"); o = ""
     while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|[0-9]{9,}/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++n
       o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }' | cksum | cut -d' ' -f1
 done | paste -sd' ' -; mv "$K.all" "$K"
