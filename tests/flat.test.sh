@@ -596,11 +596,12 @@ expect_eq "ST-CARD a run of a declared check is a whole run" "n=10|c" "$(sq 'END
 expect_eq "ST-CITED a whole run is cited by a proof whose evidence list names its log" "n=10|1|c.log" "$(sq 'END { }' "$(fp whole cited log)")"
 expect_eq "ST-UNPLACED a move to fixed by other than a landing counts unplaced while its row has no publication" "of=fixed.unplaced|1" \
   "$(sq '$2 == "of=fixed.unplaced" { print $2 "|" line_kv("n") }')"
-expect_eq "ST-SETTLE a row keeps the findings fixed and settled naming it, until a later move takes one off" "row=T7|r#1:fixed|r#1 row=T8|r#3:carried|" \
+expect_eq "ST-SETTLE a row keeps the findings settled naming it, until a later move takes one off" "row=T7|r#1:fixed row=T8|r#3:carried" \
   "$({ fl finding 'ref=r#1|to=fixed|row=T7|by=o'; fl finding 'ref=r#2|to=fixed|row=T7|by=o'; fl finding 'ref=r#2|to=fix|row=T8|by=o|words=w|why=y'; fl finding 'ref=r#3|to=carried|row=T8'; } \
-  | st sts2 - show "$(fp task settled fixed)")"
-RV="$(fl proof 'kind=review|evidence=r.md'; fl finding 'ref=r.md#1|to=deferred'; fl finding 'ref=r.md#2|to=fix|by=o|words=w|why=y'; fl proof 'kind=review|evidence=r.md')"
-expect_eq "ST-REVIEW a review proof keeps its findings' binding and moves when registered again, and a newer pass takes them" "kind=review|r.md|1|2:fix/kind=review|s.md||" \
+  | st sts2 - show "$(fp task settled)")"
+RV="$(fl proof 'kind=review|evidence=r.md'; fl finding 'ref=r.md#1|to=deferred'; fl finding 'ref=r.md#2|to=fix|by=o|words=w|why=y'; fl finding 'ref=r.md#3|to=fixed|row=T7|by=o'
+  fl proof 'kind=review|evidence=r.md')"
+expect_eq "ST-REVIEW a review proof keeps its findings' binding and moves when registered again, and a newer pass takes them" "kind=review|r.md|1|2:fix,3:fixed:T7/kind=review|s.md||" \
   "$(printf '%s\n' "$RV" | st stv - show "$(fp proof evidence bound moved)")/$({ printf '%s\n' "$RV"; fl proof 'kind=review|evidence=s.md'; } | st stv2 - show "$(fp proof evidence bound moved)")"
 SG="$(fl drop row=T1; fl step 'n=9|delivered=no'; fl step 'n=8|cleanup=done')"
 expect_eq "ST-STEP no step is told apart from step 0, and the newest step's own fields replace the last one's" "step= step=9 of=step|9|no| step=8 of=step|8||done" \
