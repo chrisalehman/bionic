@@ -585,6 +585,18 @@ done
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
 
+# Four readers, a standing approval, its use, a room and a width line planted at each prefix; commits, times, paths cut.
+MV_X="$(N=0; fl approval 'key=standing.1|scope=approval:*|said=s'; fl approval 'key=x|by=standing.1|said=s'; fl room 'free=1|waiting=1|key=k'; fl width key=k)"
+MV_T="$(for n in 400 800 1200 1600 1914; do { head -n $n "$ST4"; printf '%s\n' "$MV_X"; } | plan mvt$n
+  bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/owed.sh" && . "$2/poker/tick.sh" || exit 9
+    P=$3; POKER_RUN_PLAN=$P; A="$(reader_log "$P")"; LT_REC=$A; for f in "tick_untold /dev/null" "owed_standing $P" "units_record_landings $A" \
+      "tick_width_answered $P k && echo y"; do echo "${f%% *} $(eval "$f" 2>&1 | sed -E "s/[0-9a-f]{40}/H/g; s/[0-9-]{10}(T[0-9:]{8}Z)?/T/g; s#(^|[=[:space:]])/[^[:space:]|]*#\1P#g" |
+      cksum | cut -d" " -f1)"; done' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$D/plans/epic-x/mvt$n.plan.md"; done)"
+for c in "tick_untold 4137169186 2790297618 2676520232 957954562 3900624408" "owed_standing$(printf ' 2735930260%.0s' 1 2 3 4 5)" \
+  "units_record_landings 1019646771 3670962534 4052358464 3024238002 1431272156" "tick_width_answered$(printf ' 2205067299%.0s' 1 2 3 4 5)"; do
+  expect_eq "M-${c%% *} answers at five prefixes of the 1,914 log as over the kept present" "${c#* }" "$(awk -v f="${c%% *}" '$1 == f { printf "%s%s", s, $2; s = " " }' <<< "$MV_T")"
+done
+
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
 finish
