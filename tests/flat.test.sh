@@ -536,7 +536,7 @@ case "$1" in
   fwd) n=$(wc -l < "$2"); head -n 100 "$2" > "$K"; q; i=100
     while [ $i -lt "$n" ]; do s=100; [ $i -lt 1800 ] || s=1; sed -n "$((i + 1)),$((i + s))p" "$2" >> "$K"; i=$((i + s)); q
       [ $((i % 100)) = 0 ] || [ $i = "$n" ] || continue; f="$(kp)"; re; [ "$f" = "$(kp)" ] || printf '%s ' "$i"; done; printf 'at %s' "$i" ;;
-  size) q; printf '%s %s' "$(wc -c < "$S.state" | tr -d ' ')" "$(grep -vc '^  ' "$S.lists")" ;;
+  size) q; printf '%s %s' "$(wc -c < "$S.state" | tr -d ' ')" "$(grep -vcE '^(  |(hand|round|finding|whole)\|)' "$S.lists")" ;;
   spoil) q; f="$(kp)"; for e in 's/^edge|.*/edge|x/' "1s/fold=[0-9]*/fold=1/" "s/off=\\([0-9]*\\)/off=\\19/"; do
       for x in state lists; do sed "$e" "$S.$x" > "$S.t" && mv "$S.t" "$S.$x"; done; : > "$3"; BIONIC_COUNT="$3" q; [ "$f" = "$(kp)" ] && printf '%s,' "$(grep -c '^bytes state_rebuild ' "$3")$(grep -c '^bytes reader_events ' "$3")"; done ;;
   race) for r in 1 2 3 4 5; do printf '%s\n' "$(sed -n "$((1800 + r))p" "$2")" >> "$K"; q & q & wait; done; f="$(kp)"; re; [ "$f" = "$(kp)" ] && echo same ;;
@@ -548,6 +548,7 @@ case "$1" in
   hold) c="$2"; n() { : > "$c"; BIONIC_COUNT="$c" q >/dev/null; grep -c '^bytes present_at ' "$c"; }; s() { q '$1 == "run" { print line_kv("step") }'; }
     bionic_need log.sh log_append; a="$(line_hold "$A"; n; n)"; b="$(n; n)"; e="$(line_hold "$A"; RUN_LOG="$A" log_append step n=8; s)"
     d="$(q >/dev/null; bash -c '. "$1/line.sh" && bionic_need log.sh log_append && RUN_LOG="$2" log_append step n=9' _ "$LIB" "$A"; s)"; echo "$a $b|$e $d" | tr '\n' ' ' ;;
+  show) l='END { }'; { q "$2"; present_lists "$A" "${3:-$l}"; } | paste -sd' ' - ;;
 esac
 ST
 st() { local n="$1"; shift; if [ "$1" = - ]; then cat; else head -n "${STN:-99999}" "$1"; fi | plan "$n"; LIB="${READER%/*}/lib" bash "$SANDBOX/st.sh" "${READER%/*}/lib" "$D/record/$n/run.log" "${D%/*}" "${@:2}" 2>&1; }
@@ -558,7 +559,7 @@ read -r SA SI <<< "$(st st4 "$ST4" size)"; read -r SB SJ <<< "$(st st11 "$ST11" 
 expect_true "ST-2 the state at 11,701 lines is at most a hundredth larger than at 1,914: $SA B, $SB B" awk -v a="${SA:-x}" -v b="${SB:-x}" 'BEGIN { exit !(a ~ /^[1-9][0-9]+$/ && b - a <= a / 100) }'
 expect_eq "ST-3 an edge that does not match, a head of another fold sum and an offset past the end each rebuild once, counted state_rebuild" "10,10,10," "$(st st3 "$ST4" spoil x "$SANDBOX/st3.count")"
 expect_eq "ST-4 two folds racing in the home lose no list item" "same" "$(STN=1800 st st5 "$ST4" race "$ST4")"
-expect_eq "ST-5 the lists hold as many items at 11,701 lines as at 1,914 (${SI:-none})" "${SI:-none}" "${SJ:-}"
+expect_eq "ST-5 the lists hold as many items at 11,701 lines as at 1,914, less the kinds one per printed thing: hand, round, finding, whole (${SI:-none})" "${SI:-none}" "${SJ:-}"
 expect_eq "ST-6 a state of another fold sum stands beside this one, and a load reads its own file and leaves the other" "run|kept" "$(st st6 "$ST4" other)"
 expect_eq "ST-SUM the fold's name is the cksum of the whole program handed to awk" "$(bash -c '. "$1/present.sh" && printf %s "$PRESENT_FOLD"' _ "${READER%/*}/lib")" \
   "$(bash -c '. "$1/present.sh" && _present_awk && printf %s "$_PRESENT_AWK" | cksum' _ "${READER%/*}/lib" | cut -d' ' -f1)"
@@ -570,6 +571,22 @@ printf '%s\n' "$(fl ask "key=decide:D1|title=caf$(printf '\351') t")" > "$SANDBO
 expect_regex "ST-BYTES a log holding a Latin-1 byte folds to the same state under en_US.UTF-8 and under C" '^1 ([0-9]+ [0-9]+) 1 \1$' "$(st stb "$SANDBOX/latin1.log" bytes)"
 expect_eq "ST-HOLD two held reads start no read of the log, two unheld read it twice; an append in the shell and a child's append to an unheld parent are seen" \
   "0 0 1 1|8 9 " "$(st sth "$ST4" hold "$SANDBOX/sth.count")"
+N=0; SS="$(fl standing 'suite=s.test.sh|head=h1'; fl verdict "suite=s.test.sh|result=green|admitted=x")"
+SP='$1 == "standing" { print line_kv("head") }'
+expect_eq "ST-STAND a standing red stays open past a green that is not admitted, closes at the admitted green, and at one logged before it with a later time" "h1//h3" \
+  "$(printf '%s\n' "$SS" | st sts - show "$SP")/$(printf '%s\n%s\n' "$SS" "$(N=5; fl verdict "suite=tests/s.test.sh|result=green|admitted=1")" | st stc - show "$SP")/$(N=8
+  { fl verdict "suite=s.test.sh|result=green"; N=2; fl standing 'suite=s.test.sh|head=h2'; N=9; fl standing 'suite=s.test.sh|head=h3'; } | st sto - show "$SP")"
+expect_eq "ST-PUB a record row's newest publication is kept by row, and makes no row line" "pub|row=T9|c2" \
+  "$({ fl published 'row=T9|commit=c1|kind=record'; fl published 'row=T9|commit=c2|kind=record'; } | st stp - show '$1 ~ /^(pub|row)$/ { print $1 "|" $2 "|" line_kv("commit") }')"
+expect_eq "ST-FIX a fixed finding stays an item with its sentence and the landing that fixed it" "fixed|The sentence.|T1" \
+  "$({ fl finding 'ref=F1|stated=The sentence.|to=deferred'; fl finding 'ref=F1|to=fixed|row=T1|by=landing|landing=c1'; } \
+  | st stf - show 'END { }' '$1 == "finding" { print line_kv("state") "|" line_kv("said") "|" line_kv("lrow") }')"
+expect_eq "ST-HAND a cancel removes each act it names, and the counts with them; another act stays an item of its own" "of=hand.amend:0 of=hand.hold:1 hold@1" \
+  "$({ fl hand 'what=amend|why=w'; fl hand 'what=amend|why=w'; fl hand 'what=hold|why=v'; fl cancel 'of=hand|what=amend|why=w'; } | st sth2 - show \
+  '$1 == "count" && $2 ~ /hand/ { print $2 ":" line_kv("n") }' '$1 == "hand" { print line_kv("what") "@" (line_kv("at") != "") }')"
+expect_eq "ST-ROUND a round opened before the plan's approval is not counted after it; one opened after is, in seconds" "2|1|120" \
+  "$({ fl ask 'key=approve:x'; fl approval key=step3; fl ask 'key=approve:y'; fl ask 'key=approve:x|reply=y'; fl ask 'key=approve:y|reply=y'; } \
+  | st str2 - show '$1 == "asked" && $2 == "kind=approve" { print line_kv("n") "|" line_kv("n_after") "|" line_kv("secs_after") }')"
 # The load sites still off the door, each owed by the row that moves it onto line_answers or present_lists.
 LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof.sh:_proof_present" "$LL/proof.sh:_proof_findings_load" \
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
@@ -619,7 +636,7 @@ cp -R "$MS/seal" "$MV/p/.git/bionic-seal"; cp -R "$MS/rec" "$MV/p/$MR"; cp "$MS/
 cp "$ML" "$MV/log"; MH="$(grep -o -m1 'kind=regression|head=[0-9a-f]*' "$MV/log" | cut -d= -f3)"; MF="$(cd "$FS/plain/proj" && pwd -P)"
 for n in 53 700 1300 1848 99999; do head -n "$n" "$MV/log" > "$ML"; rm -f "${ML%.log}".*[est]
   while read -r q a; do (cd "$MV/p" && bash "$READER" "$MV/p/$BT_PLAN" "$q" $a 2>&1; echo "rc=$?") \
-    | sed -E "s#$MV/p#C#g; s#$MF#C#g; s/[0-9a-f]{40}/H/g; s/[0-9-]{10}T[0-9:]{8}Z/T/g" >> "$MV/a/$q"
+    | sed -E "s#$MV/p#C#g; s#$MF#C#g; s/[0-9a-f]{40}/H/g; s/[0-9-]{10}T[0-9:]{8}Z/T/g; s#/handoffs/[0-9-]{10}#/handoffs/D#g" >> "$MV/a/$q"
   done <<< "step
 approved step3
 approved release
@@ -650,7 +667,7 @@ cell AC-1.1"
 done
 for p in step:3842798462 approved:3978847954 proof:3731006667 green:633351661 head-proof:2519513163 landed:2926173984 asks:1640215638 \
   holds:4282704393 reviews:905554309 ledger:2244862718 findings:3665158308 debts:3815456505 stop:2184985037 order:1485592160 \
-  instructions:1246725197 hands:1640106253 status:1973753911 statuses:1114228166 handoff:1144236869 sessions:4244688041 \
+  instructions:1246725197 hands:1640106253 status:1973753911 statuses:1114228166 handoff:2380414150 sessions:4244688041 \
   verdicts:419698522 header:640373856 row:3645637296 criterion:2854152738 cell:3001448251 readings:361396369; do
   expect_eq "M-${p%%:*} answers at five prefixes of the 1,914 log as it did over the kept present" "${p#*:}" "$(cksum < "$MV/a/${p%%:*}" | cut -d' ' -f1)"
 done
