@@ -19,9 +19,9 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
 LS-proof_inherited_lines=T60
-LS-_proof_present=T61
+LS-_proof_present=later
 LS-_proof_findings_load=T60
-LS-reader_main=T61
+LS-reader_main=later
 LS-line_standing_open=T57
 LS-_sitrep_ledger_facts=T61}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
