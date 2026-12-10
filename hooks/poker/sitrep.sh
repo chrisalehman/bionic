@@ -489,12 +489,13 @@ sitrep_red_count() {
 scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   local plan="$1" root="$2" start reg rounds stops="unverified" wait="unverified" merge_at agent="unverified" widest asks="unverified"
   start="$(sitrep_approved_at "$plan")"
-  reg="$(_proof_ask "$plan" reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
+  reg="$(reader_q_log "$plan" --ev ask 2>/dev/null | reader_ask_rounds -)" || reg=""
   if [ -n "$start" ] && [ -n "$reg" ]; then
     rounds="$(owed_stops "$plan" "$root" "$start")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
-        owed_rounds 'approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+' "$plan" "$root" | awk '{ print "R\t" $0 }'
+        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
+          function round(k, r, st, o, c) { print "R\t" k "\t" r "\t" st "\t" o "\t" c }'"$_OWED_ROUND_AWK"
       } | awk -F'\t' -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
       function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
       function ep(x) { return (x == "" || x == "-") ? -1 : iso2epoch(norm(x)) }
@@ -758,11 +759,14 @@ sitrep_record_spans() {
 # ask no record can start is counted as untimed, and the minutes said `partial`.
 sitrep_waiting() {
   local plan="$1" root="$2" rows="$3" now="$4" asks="$5" reg="" led out m k spans waits
-  reg="$(_proof_ask "$plan" reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
+  # Each ask round as `R`, the lists' closed ones before the state's open ones: a key's last round is its newest.
+  reg="$(bionic_need present.sh present_both && present_both "$(reader_log "$plan" 2>/dev/null)" '
+    $1 == "ask" { o = o "R\t" line_kv("key") "\topen\t" line_kv("opened") "\t\t" line_kv("answered") "\n" }
+    $1 == "round" { print "R\t" line_kv("key") "\tclosed\t" line_kv("at") "\t" line_kv("opened") "\t" line_kv("answered") } END { printf "%s", o }' 2>/dev/null)" || reg=""
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
   spans="$(sitrep_record_spans "$plan")"
   waits="$( { printf '%s\n' "$spans" | cut -f1
-      { [ -n "$reg" ] && printf '%s\n' "$reg" | awk -F'|' "$_READER_AWK"'line_kv("state") == "closed" { print line_kv("key") }'; } 2>/dev/null
+      printf '%s\n' "$reg" | awk -F'\t' '$3 == "closed" { print $2 }'
     } | awk 'NF && !s[$0]++' | while IFS= read -r k; do printf 'W\t%s\t%s\n' "$k" "$(ask_waits_on "$k" "$plan" "$root")"; done)"
   out="$( { printf '%s\n' "$asks" | awk -F'\t' 'NF >= 2 && $1 != "" { print "O\t" $1 "\t" $2 "\t" $5 }'
       printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k)
@@ -775,8 +779,7 @@ sitrep_waiting() {
       sitrep_ledger_times "$led" | awk -F'\t' '{ print "D\tdecide:" $1 "\t" $2 "\t" $3 }'
       printf '%s\n' "$spans" | awk -F'\t' 'NF { print "S\t" $1 "\t" $2 "\t" $3 }'
       printf '%s\n' "$waits" | awk 'NF'
-      { [ -n "$reg" ] && printf '%s\n' "$reg" | awk -F'|' "$_READER_AWK"'
-          line_kv("key") != "" { print "R\t" line_kv("key") "\t" line_kv("state") "\t" line_kv("at") "\t" line_kv("opened") "\t" line_kv("answered") }'; } 2>/dev/null
+      printf '%s\n' "$reg"
     } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK"'
       function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
       function ep(s) { if (s == "" || s == "-") return -1; return iso2epoch(norm(s)) }

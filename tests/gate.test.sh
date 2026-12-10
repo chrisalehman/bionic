@@ -646,15 +646,16 @@ expect_eq "SS.2 the runner's own spelling is the library's list, byte for byte" 
 mkdir -p "$WORLD_ROOT/ss"
 printf '%s\n' 'for n in "$@"; do printf "%s=%s " "$n" "$(printenv "$n" || echo unset)"; done' > "$WORLD_ROOT/ss/ss.test.sh"; : > "$WORLD_ROOT/ss/e"
 # The library's list is the set: each name gets a value a bash child takes without running otherwise, BASH_ENV an empty
-# file, SHELLOPTS the options a script's bash has on already, BASH_XTRACEFD the error stream; the probe reads the
-# environment, which holds a name only if the suite inherited it.
+# file, SHELLOPTS the options the same bash starts with, BASH_XTRACEFD fd 9, open on /dev/null in both commands, so the
+# library's unset closes a stream the suite does not use; the probe reads the environment, which holds a name only if
+# the suite inherited it.
 SS_ENV=(); SS_X=""; SS_U=""
-for n in $SS_HOME; do case $n in BASH_ENV) v="$WORLD_ROOT/ss/e" ;; SHELLOPTS) v=braceexpand:hashall:interactive-comments ;; BASH_XTRACEFD) v=2 ;; *) v=x ;; esac
+for n in $SS_HOME; do case $n in BASH_ENV) v="$WORLD_ROOT/ss/e" ;; SHELLOPTS) v="$(bash -c 'printf %s "$SHELLOPTS"')" ;; BASH_XTRACEFD) v=9 ;; *) v=x ;; esac
   SS_ENV+=("$n=$v"); SS_X="$SS_X$n=$v "; SS_U="$SS_U$n=unset "; done
 # shellcheck disable=SC2086
-SS_BARE="$(cd "$WORLD_ROOT/ss" && env "${SS_ENV[@]}" bash ss.test.sh $SS_HOME)"
+SS_BARE="$(cd "$WORLD_ROOT/ss" && env "${SS_ENV[@]}" bash ss.test.sh $SS_HOME 9>/dev/null)"
 # shellcheck disable=SC2086
-SS_SEEN="$(env "${SS_ENV[@]}" bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh $SS_HOME 2>&1)"
+SS_SEEN="$(env "${SS_ENV[@]}" bash -c '. "$1" 2>/dev/null; shift; bionic_suite_exec "$@"' _ "$REPO_ROOT/payload/scripts/lib/suite.sh" "$WORLD_ROOT/ss" ss.test.sh $SS_HOME 9>/dev/null 2>&1)"
 expect_eq "SS.3 bare, a suite sees every name of the list set, the watcher's four files among them; started through the library, unset" "$SS_X|$SS_U" "$SS_BARE|$SS_SEEN"
 
 section "§RESUME-KIND — the gate ends what it cannot resume (wave-36 T11; D8, AC-2.1; C2, C3)"
