@@ -583,15 +583,15 @@ done
 
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
-# The sitrep's and the close's printers over five prefixes of the 1,914 log; the copy's clocks and folder are cut.
+# The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
 cat > "$SANDBOX/mv.sh" <<'M'
 T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/epic-x/m.plan.md"; L="$T/payload/scripts/lib"; export TZ=UTC
 mkdir -p "$D/plans/epic-x" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
 for b in line time patrol run worktree; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
-for f in clean sitrep_clock sitrep_date _sitrep_local; do eval "$(sed -n "/^$f()/,/^}/p" "$T/hooks/session-poker.sh")"; done
-eval "$(sed -n '/^co_rows_sent() {/,/^}/p' "$T/payload/scripts/close-out.sh")"; PLAN="$P"
-sitrep_now() { echo 1796171220; }; time_now() { sitrep_now; }; _line_alive() { :; }; g="$D/record/m/design-ledger.md"
-c() { sed -E 's/ from .* ·/ ·/; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
+for f in clean sitrep_date _sitrep_local; do eval "$(sed -n "/^$f()/,/^}/p" "$T/hooks/session-poker.sh")"; done
+eval "$(sed -n '/^co_rows_sent() {/,/^}/p' "$T/payload/scripts/close-out.sh")"; PLAN="$P"; g="$D/record/m/design-ledger.md"
+sitrep_now() { iso_epoch "$(tail -1 "$D/record/m/run.log" | sed 's/.*at=//')"; }; time_now() { sitrep_now; }; sitrep_clock() { echo $(($2 - $1)); }; _line_alive() { :; }
+c() { sed -E 's/ from [^ ]* / /; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
 decisions_list "$g" puts | c; { _sitrep_span_minutes "$P" stop; _sitrep_span_minutes "$P" room; } | c
 handoff_landing_lines "$P" "$W" | c; co_rows_sent | c
 M
@@ -599,7 +599,7 @@ MV="$(for n in 40 80 800 1600 99999; do bash "$SANDBOX/mv.sh" "$BIONIC_SCRIPTS_D
 while read -r f p; do i=$((i + 1)); expect_eq "M-$f prints what it printed before" "$p" "$(cut -d' ' -f$i <<< "$MV" | paste -sd' ' -)"; done <<'P'
 _sitrep_ledger_facts 3905212768 3052562318 3926873250 3926873250 3926873250
 _sitrep_span_minutes 158717005 158717005 2741511979 1802060136 893006758
-handoff_landing_lines 4294967295 4294967295 2445923655 167164144 4294967295
+handoff_landing_lines 4294967295 4294967295 551271921 3561186008 4294967295
 co_rows_sent 4294967295 4294967295 3752116308 3731413094 1829095819
 P
 
