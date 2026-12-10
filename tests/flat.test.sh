@@ -585,8 +585,8 @@ setup_section "MOVE — each reader moved onto the stored state answers as it di
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
 # The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
 cat > "$SANDBOX/mv.sh" <<'M'
-T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/epic-x/m.plan.md"; L="$T/payload/scripts/lib"
-mkdir -p "$D/plans/epic-x" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
+T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/m.plan.md"; L="$T/payload/scripts/lib"
+mkdir -p "$D/plans" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
 for b in line time patrol run worktree; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
 eval "$(sed -n '/^clean()/,/^}/p' "$T/hooks/session-poker.sh")"
 eval "$(sed -n '/^co_rows_sent() {/,/^}/p' "$T/payload/scripts/close-out.sh")"; PLAN="$P"; g="$D/record/m/design-ledger.md"
