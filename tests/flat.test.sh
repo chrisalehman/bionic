@@ -234,7 +234,7 @@ hist() {  # -> `<prefix> <fold>` per kept answer not the whole log's; |<folds an
       "_line_closed $L T18" "_gate_row_done $L T18 0 && echo done" "uj $5 $4" "cg $5 $4 $8" "ro $5 $6" "bs $4" "bv $4" "bw $4" "gr $5" "tick_room_last $L" "tick_ready_of T15" "tick_published_of T18" "tick_untold /dev/null"
       do case "$f" in ${HO:-*}) ;; *) continue ;; esac; printf "%s %s\n" "${f%% *}" "$(eval "$f" 2>/dev/null | sed "s/^[0-9]*	//" | paste -sd";" -)"; done; }
     n=1; while IFS= read -r l; do n=$((n + 1)); printf "%s\n" "$l" >> "$K"; line_held "$L" && bionic_need present.sh present_log && present_log "$L"
-      w="$(present_log() { W=$1; }; present_read() { { printf "\035\n"; cat "$K"; } | awk -F"|" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK" |
+      w="$(present_log() { W=$1; }; present_read() { { printf "\035\n"; cat "$K"; } | awk -F"|" "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_MF_AWK$_PRESENT_ANSWER_AWK" |
         awk -F"|" "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'"'"'$1 == "run/v1" && !_s { NR = 0; next } { _s = 1 }'"'"'"${!#}"; }; hf "$@")"; a="$(hf "$@")"; r="$(_PRESENT_ST=""; PRESENT_STATE=-; line_held "$L" && bionic_need present.sh present_log && present_log "$L"; hf "$@")"
       [ "$n" != 11 ] || o="$(_line_fold "$L" | cut -f1 | paste -sd, -)"; y="$y $(printf "%s\n" "$a" | sed -n "s/^\([^ ]*\) ..*/\1/p" | paste -sd" " -)"
       { diff <(printf "%s\n" "$w") <(printf "%s\n" "$a"); diff <(printf "%s\n" "$w") <(printf "%s\n" "$r"); } | sed -n "s/^> \([^ ]*\).*/$n \1/p" | sort -u; done
@@ -272,7 +272,7 @@ L="$2"; K="$(ls "$3"/.git/bionic-seal/ans.*.log)"; add() { printf '%s\n' "$1" >>
 kv() { printf '%s' "$a" | awk -F'|' -v OFS=, "$_LINE_FIELDS_AWK$1" | LC_ALL=C sort | paste -sd' ' -; }
 n=1; while IFS= read -r l; do add "$l"; _PRESENT_ST=""; present_log "$L"; a="$(present_read '{ print }')"
   r="$(PRESENT_STATE=- present_log "$L" && present_read '{ print }')"
-  w="$({ printf '\035\n'; cat "$K"; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK")"
+  w="$({ printf '\035\n'; cat "$K"; } | awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_MF_AWK$_PRESENT_ANSWER_AWK")"
   [ "$a" = "$r" ] && [ "$a" = "$w" ] || printf '%s ' "$n"
   [ $((n += 1)) != 17 ] || s="$(kv '$1 == "seen" { print line_kv("suite"), line_kv("result"), line_kv("nones") }')"
 done
@@ -295,7 +295,7 @@ expect_match "H2-1 …where a fold resetting the first ready at a return answers
 # stop, room and late turn-end lines grow the answers past their digits, as when each stop is kept (H3-BOUND).
 cat > "$SANDBOX/b3.sh" <<'B3'
 . "$1/present.sh" && . "${PLANT:-/dev/null}" || exit 9
-f() { awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_ANSWER_AWK"; }
+f() { awk -F'|' "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_PRESENT_MF_AWK$_PRESENT_ANSWER_AWK"; }
 g() { printf 'run/v1|ev=%s|%s|at=2026-12-02T%02d:%02d:00Z\n' "$1" "$2" $((M / 60)) $((M % 60)); M=$((M + ${3:-1})); }
 _lr_reader() { :; }; reader_log() { :; }; line_answers_v3() { printf '%s\n' "$a" | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${@: -1}"; }
 x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$((i % 3))|idle=${x[i % 4]}"; done

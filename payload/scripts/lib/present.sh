@@ -70,8 +70,6 @@ _PRESENT_ANSWER_AWK='
   E == "candidate" && (K in A) { ad(K, "oc", substr(C, 1, 12)); as(K, "hc", 1) }
   E == "published" && lv("kind") ~ /^(queue|hand|git)$/ && ag(K, "oc") ag(K, "hc") != "" { as(K, "oc", ""); as(K, "hc", "") }
   E == "proof" && lv("kind") ~ /^(regression|point)$/ { wl("proof") }
-  { MF = E ~ /^(ready|verdict|returned|published)$/ && !(E == "published" && lv("kind") ~ /^(record|close)?$/) && !(E == "verdict" && lv("kind") == "regression") \
-    && (R == "" || U < 0 || E == "verdict" && (S == "" || lv("result") !~ /^(green|red|none|discarded|absent)$/) || E == "published" && lv("kind") !~ /^(queue|hand|git)$/) }
   MF { ct("count|of=malformed") }
   E ~ /^(standing|stalled)$/ { am("told|" $0) }
   E ~ /^(ready|published|returned)$/ { delete A[X = "ret|row=" R]; if (E == "returned") { am(X); A[X] = X "|" $0 } }
@@ -106,6 +104,10 @@ _PRESENT_WRITE_AWK='
   END { rf_ids(ids); for (i = 1; i <= XN; i++) rf(XS[i]); rf_hot(); n = split(ENVIRON["PRESENT_CODE"], F, "\n")
     printf "present/v3|%s|%d\n%s\n%s\n%s\n%s\n|%s\n", off, n, ENVIRON["PRESENT_EDGE"], ENVIRON["PRESENT_CODE"], RF_HS, RF_HG, RF_HK > w
     rf_print(w); pa(w); close(w); printf "%d\n%s\n%s\n|%s\n", n, RF_HS, RF_HG, RF_HK }'
+# _PRESENT_MF_AWK: MF, the line is a landing event short of a field its readers need; both folds count it
+_PRESENT_MF_AWK='
+  { _e = line_kv("ev"); _k = line_kv("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
+    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && (line_kv("suite") == "" || line_kv("result") !~ /^(green|red|none|discarded|absent)$/) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
 # PRESENT_FOLD names the stored state and lists: the cksum of the program handed to awk.
 _PRESENT_STATE_AWK='
   function vf(f) { return line_kv(f) }
@@ -216,8 +218,7 @@ _PRESENT_STATE_AWK='
     if (sE == "proof" && vf("kind") == "inherited") sn("\001inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
       SA[X] = X; for (i = 3; i <= NF; i++) if ($i !~ /^(kind|question|ac|scope|point)=/) SA[X] = SA[X] "|" $i }
-    if (sE ~ /^(ready|verdict|returned|published)$/ && !(sE == "published" && vf("kind") ~ /^(record|close)?$/) && !(sE == "verdict" && vf("kind") == "regression") \
-      && (sR == "" || sU < 0 || sE == "verdict" && (sS == "" || vf("result") !~ /^(green|red|none|discarded|absent)$/) || sE == "published" && vf("kind") !~ /^(queue|hand|git)$/)) st("malformed")
+    if (MF) st("malformed")
     if (sE ~ /^(ready|published|returned)$/) { delete SA[X = "ret|row=" sR]; if (sE == "returned") { sn(X); SA[X] = X "|" $0 } }
     if (sE == "check" && vf("state") == "waiting") { sn(X = "wait|row=" sR); SA[X] = X "|run/v1|ev=check|state=waiting|row=" sR "|on=" vf("on") "|req=" vf("req") }
     if (sE ~ /^(ready|candidate|verdict|returned|published)$/) delete SA["wait|row=" sR]
@@ -269,7 +270,7 @@ _PRESENT_STATE_AWK='
     close(so); printf "lists/v1|plugin=%s|fold=%s|off=%d\n", plugin, fold, SEND > lo
     n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) > lo
     close(lo) } }'
-PRESENT_FOLD=1732158468
+PRESENT_FOLD=173848302
 PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
 _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_AWK=""; _PRESENT_SRC="${BASH_SOURCE[0]}"; [[ $_PRESENT_SRC == /* ]] || _PRESENT_SRC="$PWD/$_PRESENT_SRC"
 _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""; _PRESENT_PLUGIN=""
@@ -336,7 +337,7 @@ present_log() {
   _present_fold "$log" "$st" "$n" "${h##*$'\n'}" "$new" "${c:+$((c + 5))}" "$at" "$off" "$so" "$sn" "$sw" || return 2
   _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_SLOG="$log"; PRESENT_KEY="$st $n"
 }
-_present_awk() { _PRESENT_AWK="$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_STATE_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK"; }  # -> the program the fold hands awk
+_present_awk() { _PRESENT_AWK="$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_MF_AWK$_PRESENT_STATE_AWK$_PRESENT_ANSWER_AWK$_PRESENT_WRITE_AWK"; }  # -> the program the fold hands awk
 _present_edge() {  # <bytes> <at> <edge> <offset> -> 0 when the edge line ends there
   local LC_ALL=C; [ "$4" = 0 ] || [ "${1:$2:$((${#3} + 1))}" = "$3"$'\n' ]
 }
