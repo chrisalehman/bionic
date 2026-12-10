@@ -56,14 +56,13 @@ poker_additions_judged() {
 # the newest regression proof owes the suite; (a2) the newest point proof owes it, setting BFB_POINT and BFB_ROWS, the
 # rows it follows; (b) the landing record holds an `ev=standing` event for it at a commit on the working branch, newest
 # first; (c) it holds the `ev=verdict row=regression result=red` line a whole run left for it at such a commit.
-# `_bfb_newest` reads the record and the run's log as one.
 born_floor_backing() {
   local plan="$1" repo="$2" suite="$3" rec bh h
   BFB_OF=""; BFB_OWED="$(_proof_last_read "$plan" regression owed)"; BFB_BRANCH="$(plan_working_branch "$plan" 2>/dev/null)"
   BFB_POINT=""; BFB_ROWS=""
   bionic_need line.sh line_held
   rec="$(proof_debt_record "$plan" "$repo" 2>/dev/null)" && line_held "$rec" 2>/dev/null && bh="$(proof_branch_head "$plan" "$repo")" || rec=""
-  [ -z "$rec" ] || ! h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" verdict commit whole)" \
+  [ -z "$rec" ] || ! h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" verdict commit whole)" \
     || { BFB_OF="landing@${h:0:12}"; BFB_ROWS="${h#*$'\t'}"; return 0; }
   case ",$BFB_OWED," in *",$suite,"*|*",${suite##*/},"*) BFB_OF=regression; return 0 ;; esac
   h="$(proof_points "$plan" 2>/dev/null | awk -F'\t' -v s="$suite" -v b="${suite##*/}" 'index("," $4 ",", "," s ",") || index("," $4 ",", "," b ",") { r = $1; h = $2 } END { if (r != "") print r "\t" h }')"
@@ -73,29 +72,28 @@ born_floor_backing() {
     return 0
   fi
   [ -n "$rec" ] || return 1
-  h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" standing head)" && { BFB_OF="standing@${h:0:12}"; return 0; }
-  h="$(_bfb_newest "$rec" "$repo" "$bh" "$suite" verdict commit)" && { BFB_OF="run@${h:0:12}"; return 0; }
+  h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" standing head)" && { BFB_OF="standing@${h:0:12}"; return 0; }
+  h="$(_bfb_newest "$plan" "$repo" "$bh" "$suite" verdict commit)" && { BFB_OF="run@${h:0:12}"; return 0; }
   return 1
 }
 
-# _bfb_newest <record> <repo> <branch head> <suite> <ev> <field> [<mark>] -> `<commit>\t<row>`, the newest commit
-# <field> names on an <ev> line for <suite> that is an ancestor of the branch head, rc 0; rc 1 when none. A verdict
-# counts only red: the regression's own, or one with <mark>; the newest line is the last.
+# _bfb_newest <plan> <repo> <branch head> <suite> <ev> <field> [<mark>] -> `<commit>\t<row>`, the newest commit <field>
+# names on an <ev> line of the run's log for <suite> that is an ancestor of the branch head, rc 0; rc 1 when none. A
+# verdict counts only red: the regression's own, or one with <mark>; the newest line is the last.
 _bfb_newest() {
-  local rec="$1" repo="$2" bh="$3" suite="$4" ev="$5" field="$6" h r
+  local bh="$3" h r l
+  bionic_need reader.sh reader_q_log && l="$(reader_q_log "$1" --ev "$5")" || return 1
   while IFS=$'\t' read -r h r; do
     [ -n "$h" ] || continue
-    h="$(git -C "$repo" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || continue
-    git -C "$repo" merge-base --is-ancestor "$h" "$bh" 2>/dev/null || continue
+    h="$(git -C "$2" rev-parse --verify -q "${h}^{commit}" 2>/dev/null)" || continue
+    git -C "$2" merge-base --is-ancestor "$h" "$bh" 2>/dev/null || continue
     printf '%s\t%s' "$h" "$r"; return 0
   done <<BFB_EVENTS
-$(line_answers_v3 "$rec" -v want="$suite" -v ev="$ev" -v fld="$field" -v m="${7:-}" '
+$(printf '%s\n' "$l" | awk -F'|' -v want="$4" -v ev="$5" -v fld="$6" -v m="${7:-}" "$_LINE_FIELDS_AWK"'
     BEGIN { wb = want; sub(/.*\//, "", wb) }
-    $1 == ev && (ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red")) {
-      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if (!((s == want || b == want || s == wb) && line_kv(fld) != "")) next
-      k[++n] = ev == "verdict" ? sprintf("%012d", line_kv("o")) : line_kv("at"); h[n] = line_kv(fld) "\t" line_kv("row")
-      for (i = n; i > 1 && k[i - 1] > k[i]; i--) { t = k[i]; k[i] = k[i - 1]; k[i - 1] = t; t = h[i]; h[i] = h[i - 1]; h[i - 1] = t } }
-    END { for (i = n; i >= 1; i--) print h[i] }' 2>/dev/null)
+    ev != "verdict" || ((m == "" ? line_kv("row") == "regression" : line_kv(m) != "") && line_kv("result") == "red") {
+      s = line_kv("suite"); b = s; sub(/.*\//, "", b); if ((s == want || b == want || s == wb) && line_kv(fld) != "") h[++n] = line_kv(fld) "\t" line_kv("row") }
+    END { for (i = n; i; i--) if (!d[h[i]]++) print h[i] }')
 BFB_EVENTS
   return 1
 }
@@ -1170,7 +1168,7 @@ EOF
     BRF_DOCS="$(docs_root "$PV_REPO")"
     BRF_RECDIR="$BRF_DOCS/record/$BRF_WAVE"
     case "$BRF_RECDIR" in "$PV_REPO"/*) BRF_RECREL="${BRF_RECDIR#"$PV_REPO"/}" ;; *) BRF_RECREL="$BRF_RECDIR" ;; esac
-    bionic_need line.sh line_answers_v3
+    bionic_need line.sh line_answers
 
     # A re-dispatch gets its own file, so the record keeps what each agent was given; the name must be one the
     # dispatch wall binds to this row (the id, or the id behind a prefix).
@@ -1242,7 +1240,7 @@ EOF
     BRF_SUITES="$PRS_SUITES"; BRF_SUITE_SLOT="$PRS_SLOT"
 
     # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
-    poker_fold_ask BRF_ALL "brief $BRF_ID $BRF_NAME" "$PV_PLAN" poker_fold_all
+    BRF_ALL="$(reader_q_log "$PV_PLAN" --ev ruling 2>/dev/null)" || BRF_ALL=""
     BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi
     if [ -n "$BRF_GS" ]; then
@@ -1269,12 +1267,13 @@ $BRF_PINNED"; fi
       BRF_QLINE="${BRF_QS//,/, }"
       case ",$BRF_QS," in *,structure,*)
         BRF_CALLS="$(calls_since "$PV_PLAN")" || poker_fold_unread "brief $BRF_ID $BRF_NAME"
-        [ -z "$BRF_CALLS" ] || BRF_RULES="$(BRF_C="$BRF_CALLS" line_answers_v3 "$(reader_log "$PV_PLAN")" '
-          $1 == "cand" { b[line_kv("commit")] = line_kv("base") }
-          $1 == "landed" && line_kv("row") != "" { c[line_kv("row")] = line_kv("commit") }
+        [ -z "$BRF_CALLS" ] || BRF_RULES="$(reader_q_log "$PV_PLAN" --ev candidate,published)" || poker_fold_unread "brief $BRF_ID $BRF_NAME"
+        [ -z "$BRF_CALLS" ] || BRF_RULES="$(printf '%s\n' "$BRF_RULES" | BRF_C="$BRF_CALLS" awk -F'|' "$_READER_AWK"'
+          ev() == "candidate" { b[line_kv("commit")] = line_kv("base") }
+          ev() == "published" && line_kv("row") != "" { c[line_kv("row")] = line_kv("commit") }
           END { n = split(ENVIRON["BRF_C"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); r = f[2]
               g = (r in c) ? (b[c[r]] != "" ? substr(b[c[r]], 1, 12) ".." : "") substr(c[r], 1, 12) : "-"
-              printf "call %s: %s · %s · %s · %s\n", f[1], f[3], f[4], f[5], g } }')" || poker_fold_unread "brief $BRF_ID $BRF_NAME" ;;
+              printf "call %s: %s · %s · %s · %s\n", f[1], f[3], f[4], f[5], g } }')" ;;
       esac
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_header base-sha; BRF_BASE="$(printf '%s\n' "$BRF_ANS" | sed -n 's/^base-sha=//p')"
       poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_reviews
@@ -1752,17 +1751,17 @@ RR_MATRIX
     local f="$RR_DIR/hand-acts.md" o=""
     [ -d "$RR_DIR" ] || mkdir -p "$RR_DIR" 2>/dev/null
     [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
-    RR_HFACTS="$(printf '%s\n' "${RR_HANDS:-}" | awk -F'|' -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" "$_READER_AWK"'
+    RR_HFACTS="$(bionic_need present.sh present_both && present_both "$(reader_log "$PV_PLAN")" -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" '
       BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The late turn ends\nare not acts and are counted on the card\047s own line.\n\n", t > o }
-      NF {
-        if (ev() == "published") { k = "landing"; d = line_kv("row") }
+      !_pl && $1 == "count" && $2 == "of=late" { late = line_kv("n") }
+      _pl && $1 == "hand" {
+        if (line_kv("ev") == "published") { k = "landing"; d = line_kv("row") }
         else { k = line_kv("what"); d = line_kv("act"); if (d == "") d = line_kv("name"); if (d == "") d = line_kv("row"); if (d == "") d = line_kv("who") }
-        if (k == "turn-end-unjudged") { if (ev() == "hand") late += line_kv("n") == "" ? 1 : line_kv("n"); next }
         if (k == "") k = "unnamed"
         if (o != "") printf "- %s · %s · %s · %s\n", k, line_kv("at"), (d == "" ? "-" : d), line_kv("why") > o
         if (!(k in c)) ko[++n] = k; c[k]++ }
-      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", ko[i], c[ko[i]], p; if (late > 0) printf "lateends\t%d\n", late }')" \
-      && [ -n "$o" ] && mv -f "$o" "$f" 2>/dev/null || [ -z "$o" ] || rm -f "$o" 2>/dev/null
+      END { for (i = 1; i <= n; i++) printf "handcount\t%s\t%d\t%s\n", ko[i], c[ko[i]], p; if (late > 0) printf "lateends\t%d\n", late }')" || { [ -z "$o" ] || rm -f "$o"; poker_fold_unread "$RR_AGAIN"; }
+    [ -n "$o" ] && mv -f "$o" "$f" 2>/dev/null || [ -z "$o" ] || rm -f "$o" 2>/dev/null
     return 0
   }
 
@@ -2169,7 +2168,6 @@ RR_AGAINST_EOF
     # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"
-    poker_fold_ask RR_HANDS "$RR_AGAIN" "$PV_PLAN" reader_q_hands
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
     rr_ruled() { _reader_of "$1" overrun; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
     poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled

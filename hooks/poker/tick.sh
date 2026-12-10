@@ -514,13 +514,13 @@ tick_start_acked() {
 _TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) (line_kv("suites") == "" ? "" : "|suites=" line_kv("suites")) }
   function pk() { return "P" line_kv("row") "|" line_kv("commit") "|" line_kv("kind") "|" line_kv("at") "|" line_kv("numbers") }'
 tick_published_of() {
-  line_answers_v3 "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "landed" && line_kv("row") == r { l = $0 } END { if (l != "") { $0 = l; pub() } }'
+  line_answers "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "pub" && line_kv("row") == r { pub() }'
 }
 tick_untold() {
-  line_answers_v3 "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
-    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1 }; close(tf) } }
-    $1 == "told" { l = substr($0, 6); if (!(l in t)) print l }
-    $1 == "landed" { p = 1; if (!(pk() in t)) pub() }
+  line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
+    BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1; else t["S" line_kv("seq")] = 1 }; close(tf) } }
+    $1 ~ /^(standing|told)$/ && !(("S" line_kv("seq")) in t) { print ($1 == "told" ? substr($0, index($0, "|run/v1|") + 1) "|seq=" line_kv("seq") : "run/v1|ev=standing|" substr($0, 10)) }
+    $1 == "pub" { p = 1; if (!(pk() in t)) pub() }
     $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
     END { printf "%s%s", r, w; if (p) print "landed" }' 2>/dev/null
@@ -528,7 +528,7 @@ tick_untold() {
 # tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
   local ev="" c
-  declare -F line_answers_v3 >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
+  declare -F line_answers >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
   c="$(line_field "$ev" commit 2>/dev/null)"
   tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 ${c:-(its commit unread)}" "$c"
   say "landed $1 — $2"
@@ -1134,10 +1134,10 @@ tick_watch_facts() {  # <file>
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
-    [ -z "$LT_REC" ] || bionic_need line.sh line_answers_v3
+    [ -z "$LT_REC" ] || bionic_need line.sh line_answers
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
     LT_EVS=""; LT_SEED=""; LT_STOPEN=""; TICK_STANDING_NAMED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
-    if [ -n "$LT_REC" ] && declare -F line_answers_v3 >/dev/null 2>&1 && line_held "$LT_REC"; then
+    if [ -n "$LT_REC" ] && declare -F line_answers >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(tick_untold "$LT_TF")"
       # A session's first read of the line tells no landing that stood before it.
       [ -e "$LT_TOLD" ] || { LT_SEED=1; tick_told; }
