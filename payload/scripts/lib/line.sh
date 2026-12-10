@@ -929,11 +929,11 @@ _line_review_sites() {  # <plan> <docs root> -> `<record>#<n> TAB <path> TAB <li
   return 0
 }
 # _line_same_site <root> <answered sites> <moves> -> each finding on stdin at an answered site carried to its head; one
-# a person moved to defer or fixed is left.
+# a person moved to defer or fixed is left, and so is one of a review the state no longer keeps, whose moves went with it.
 _line_same_site() {
   local id p l h op ol oh mv
   while IFS='	' read -r id p l h; do
-    [ -n "$id" ] || continue
+    case $'\n'"$3"$'\n' in *$'\n'"${id%#*}	kept"$'\n'*) ;; *) continue ;; esac
     mv="$(printf '%s\n' "$3" | awk -F'\t' -v i="$id" '$1 == i { print $2; exit }')"
     if [ "$mv" = defer ] || [ "$mv" = fixed ]; then continue; fi
     while IFS='	' read -r op ol oh; do
@@ -944,9 +944,16 @@ $2
 LINE_OWN_SITES
   done
 }
-# _line_moves <plan> -> `<record>#<n> TAB <to> TAB <row>`, each finding's newest move (a deferral is none); 2 unread
+# _line_moves <plan> <row> -> `<record>#<n> TAB <fixed|carried> TAB <row>` per finding the row's landing has still to
+# settle, `<record>#<n> TAB <defer|fix|fixed>` per finding of a kept review moved whole, `<record> TAB kept` per kept review
 _line_moves() {
-  _line_findings "$1" '(t = line_kv("xto")) != "" { print line_kv("ref") "\t" t "\t" line_kv("xrow") }'
+  local log
+  bionic_need reader.sh reader_log || return 2
+  log="$(reader_log "$1")" || return 0
+  line_answers "$log" -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
+      for (i = 1; i <= n; i++) { j = match(s[i], /:[a-z]+$/); print substr(s[i], 1, j - 1) "\t" substr(s[i], j + 1) "\t" r } }
+    $1 == "proof" && $2 == "kind=review" && (e = line_kv("evidence")) != "" { print e "\tkept"; n = split(line_kv("moved"), s, ",")
+      for (i = 1; i <= n; i++) { split(s[i], f, ":"); print e "#" f[1] "\t" f[2] } }'
 }
 # line_settle <plan> <row> <commit> <copy> <at> -> 0, LINE_SETTLED_F the settled findings space-separated; 1 unread.
 # <copy> is the plan text read for what the row answers.
@@ -956,7 +963,7 @@ line_settle() {
   root="$(_line_root "$plan")" || return 0
   bionic_need proof.sh _proof_records || return 0
   _proof_roots_load; docs="$(docs_root "$root" 2>/dev/null)"
-  moves="$(_line_moves "$plan")" || return 1
+  moves="$(_line_moves "$plan" "$row")" || return 1
   bionic_need units.sh units_rows >/dev/null 2>&1
   own="$( { units_born_findings "$copy" 2>/dev/null | awk -F'\t' -v r="$row" '$1 == r { print $3 }'
             printf '%s\n' "$moves" | awk -F'\t' -v r="$row" '($2 == "fixed" || $2 == "carried") && $3 == r { print $1 }'; } | awk 'NF && !s[$0]++')"

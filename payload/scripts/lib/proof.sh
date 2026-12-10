@@ -645,13 +645,11 @@ proof_move_line() {
     END { if (l != "") print l }'
 }
 
-# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding whose newest whole move is to fixed.
+# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding of a kept review whose newest whole move is to fixed.
 _proof_moved_fixed() {
-  local l r id
-  _proof_findings_load "$1" || return 2
-  while IFS= read -r l; do
-    case "$l" in *"|mto=fixed|"*|*"|mto=fixed") line_field_v r "$l" mrow; line_field_v id "$l" ref; printf '%s\t%s\n' "$r" "$id" ;; esac
-  done <<< "$_PROOF_FINDINGS"
+  local k a b c
+  _proof_reviews_load "$1" || return 2
+  while IFS='	' read -r k a b c; do [ "$k$b" != Mfixed ] || printf '%s\t%s\n' "$c" "$a"; done <<< "$_PROOF_REVIEWS"
 }
 
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
@@ -700,13 +698,13 @@ PROOF_STANDING_READS
 # _proof_reading_result_var <plan> <docs root> <evidence> <written result> [<head> <tree> <fixed>] -> PROOF_DERIVED,
 # the result at the findings' effective ratings less the fixed ones; `_PROOF_FIXED_IDS` left set.
 _proof_reading_result_var() {
-  local plan="$1" droot="$2" ev="$3" res="$4" tab
+  local plan="$1" droot="$2" ev="$3" res="$4" tab b=1
   PROOF_DERIVED="$res"; _PROOF_FIXED_IDS=""
   [ -n "$droot" ] && [ -n "$ev" ] && [ -f "$droot/$ev" ] || return 0
-  _proof_findings_load "$plan" || return 2
-  tab="$(_proof_binding_table "$plan" "$ev")" || { [ "$?" -eq 1 ] || return 2; tab=""; }
+  _proof_reviews_load "$plan" || return 2
+  tab="$(_proof_binding_table "$plan" "$ev")" || { [ "$?" -eq 1 ] || return 2; b=""; }
   _proof_fixed_var "${7:-}" "$ev" "${5:-}" "${6:-}"
-  [ -n "$tab" ] || [ -n "$_PROOF_FIXED_IDS" ] || return 0
+  [ -n "$b$_PROOF_FIXED_IDS" ] || return 0
   _proof_reading_derive "$droot" "$ev" "$res" "$tab" "$_PROOF_FIXED_IDS"
 }
 
@@ -807,15 +805,15 @@ PROOF_FIXED_LINES
   [ -z "$_PROOF_FIXED_IDS" ] || _PROOF_FIXED_IDS="$_PROOF_FIXED_IDS$nl"
 }
 
-# _proof_binding_table <plan> <record> -> `<record>#<n><TAB><moved to|->` per bound finding of <record>; 1 none, 2 unread.
+# _proof_binding_table <plan> <record> -> `<record>#<n><TAB><moved to>` per finding of <record> moved whole; 1 when no
+# finding binds <record>, 2 unread.
 _proof_binding_table() {
-  local l id m hit=""
+  local k a b d hit=""
   [ -f "$1" ] || return 1
-  _proof_findings_load "$1" || return 2
-  while IFS= read -r l; do
-    case "$l" in "finding|ref=$2#"*) line_field_v m "$l" to && [ -n "$m" ] || continue ;; *) continue ;; esac
-    line_field_v id "$l" ref; line_field_v m "$l" mto; hit=1; printf '%s\t%s\n' "$id" "${m:--}"
-  done <<< "$_PROOF_FINDINGS"
+  _proof_reviews_load "$1" || return 2
+  while IFS='	' read -r k a b _ d; do
+    case "$k$a" in "R$2") [ "$d" != 1 ] || hit=1 ;; "M$2#"*) printf '%s\t%s\n' "$a" "$b" ;; esac
+  done <<< "$_PROOF_REVIEWS"
   [ -n "$hit" ]
 }
 
@@ -830,11 +828,7 @@ _proof_reading_derive() {
 "; continue; }
     case "$fixed" in *"$nl$ev#$n$nl"*) continue ;; esac
     mv=""
-    case "$tab" in
-      *"$nl$ev#$n$tb"*)
-        mv="${tab#*"$nl$ev#$n$tb"}"; mv="${mv%%"$nl"*}"
-        [ "$mv" != - ] || mv="" ;;
-    esac
+    case "$tab" in *"$nl$ev#$n$tb"*) mv="${tab#*"$nl$ev#$n$tb"}"; mv="${mv%%"$nl"*}" ;; esac
     _proof_rating_apply "$mv" "$s" "$r"
     set -- $_PROOF_RATING
     [ $# -ge 3 ] || continue
@@ -1275,7 +1269,7 @@ _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/re
 
 # The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
 _PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
-_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""; _PROOF_IX=""
+_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_REVIEWS=""; _PROOF_REVIEWS_AT=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""; _PROOF_IX=""
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
   if _proof_held_dir; then
@@ -1553,6 +1547,17 @@ _proof_findings_load() {
   _PROOF_FINDINGS="$(present_lists_read '$1 == "finding"')" || return 2
   _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
+# _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
+# <TAB><head><TAB><bound>` then `M<TAB><evidence>#<n><TAB><to><TAB><row>` per finding moved whole; read once a load; 2 unread
+_proof_reviews_load() {
+  [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
+  _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
+  [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
+  _PROOF_REVIEWS="$(present_state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
+    print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" line_kv("bound")
+    n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); print "M\t" e "#" f[1] "\t" f[2] "\t" f[3] } }')" || return 2
+  _PROOF_REVIEWS_AT="$_PROOF_FACTS_KEY"
+}
 
 # _proof_findings_hold <plan> -> 0 with the fold and findings held in this shell, across reads that write no event.
 _proof_findings_hold() {
@@ -1791,51 +1796,26 @@ proof_pass_conflict() {
     END { if (other != "") print "head " other; else if (child) print "settled " head }'
 }
 
-# proof_readings_derived <plan> <tree> -> `<evidence><TAB><written result><TAB><derived result>` per reading, nothing
-# when no finding event binds and none is fixed; 2 unreadable. The commit wall is handed these, so wall and judge agree.
+# proof_readings_derived <plan> <tree> -> `<evidence><TAB><written result><TAB><derived result>` per review proof the state
+# keeps, nothing when none is bound and none is fixed; 2 unreadable. The commit wall is handed these, so wall and judge agree.
 proof_readings_derived() {
   # What the gate is handed is part of its verdict, so it is read from the log.
-  local _PROOF_FRESH=1 plan="${1:-}" tree="${2:-}" droot="" k a b c d tab="" nl fixed="" ev pl
+  local _PROOF_FRESH=1 plan="${1:-}" tree="${2:-}" droot="" k e r h b any="" fixed="" out=""
   [ -f "$plan" ] || return 0
-  nl=$'\n'
-  _proof_findings_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
-  pl="$(proof_lines "$plan")" || return 2
+  _proof_reviews_load "$plan" || return 2
   if [ -n "$tree" ]; then
     _proof_roots_load
     ! declare -F docs_root >/dev/null 2>&1 || droot="$(docs_root "$tree" 2>/dev/null)"
     fixed="$(proof_fixed "$plan" "$tree")" || return 2
   fi
-  while IFS='	' read -r k a b c d; do
-    case "$k" in
-      S) tab="$tab$a	$b$nl" ;;
-      R) PROOF_DERIVED="$c"
-         _proof_fixed_var "$fixed" "$a" "$d" "$tree"
-         if { [ "$b" = 1 ] || [ -n "$_PROOF_FIXED_IDS" ]; } && [ -n "$droot" ] && [ -f "$droot/$a" ]; then
-           _proof_reading_derive "$droot" "$a" "$c" "$tab" "$_PROOF_FIXED_IDS"
-         fi
-         printf '%s\t%s\t%s\n' "$a" "$c" "$PROOF_DERIVED"; tab="" ;;
-    esac
-  done <<PROOF_READINGS
-$(printf '%s\n\034\n%s\n' "$ev" "$pl" | PROOF_HAS_FIXED="${fixed:+1}" awk "$(proof_awk)$(proof_bind_awk)"'
-    $0 == "\034" { proofs = 1; next }
-    !proofs {
-      if (!proof_binding($0)) next
-      nbind++; id = proof_bound($0); ids[id] = 1
-      m = proof_move_of($0); if (m != "") mv[id] = m
-      next
-    }
-    proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
-      seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; nr++; rev[nr] = PROOF_EVIDENCE; rres[nr] = PROOF_RESULT; rhead[nr] = PROOF_HEAD
-    }
-    END {
-      if (!nbind && ENVIRON["PROOF_HAS_FIXED"] == "") exit
-      for (i = 1; i <= nr; i++) {
-        hit = 0; p = rev[i] "#"
-        for (id in ids) if (index(id, p) == 1) { hit = 1; print "S\t" id "\t" (id in mv ? mv[id] : "-") }
-        print "R\t" rev[i] "\t" hit "\t" rres[i] "\t" rhead[i]
-      }
-    }')
-PROOF_READINGS
+  while IFS='	' read -r k e r h b; do
+    [ "$k" = R ] || continue
+    any="$any$b"
+    _proof_reading_result_var "$plan" "$droot" "$e" "$r" "$h" "$tree" "$fixed" || return 2
+    out="$out$e	$r	$PROOF_DERIVED
+"
+  done <<< "$_PROOF_REVIEWS"
+  [ -z "$any$fixed" ] || printf '%s' "$out"
 }
 
 _proof_roots_load() { bionic_need roots.sh docs_root; bionic_need roots.sh config_value; return 0; }
