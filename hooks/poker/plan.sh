@@ -1299,7 +1299,7 @@ $BRF_PINNED"; fi
       line_kv("ev") == "admitted" && line_kv("row") == r { l = line_kv("suite") " until " line_kv("token") } END { if (l != "") print l }')"
 
     BRF_LOG="$(reader_log "$PV_PLAN")"
-    BRF_RET="$(line_answers_v3 "$BRF_LOG" -v r="$BRF_ID" '$1 == "row" && line_kv("row") == r && line_kv("open") == "" \
+    BRF_RET="$(line_answers "$BRF_LOG" -v r="$BRF_ID" '$1 == "row" && line_kv("row") == r && line_kv("open") == "" \
       && line_kv("close") == "returned" { print line_kv("closed") "\t" line_kv("why") " · log " line_kv("log") }')"
     case "$BRF_RET" in *$'\t'*) poker_return_new "$BRF_LOG" "$BRF_ID" "${BRF_RET%%$'\t'*}" && BRF_RET="${BRF_RET#*$'\t'}" || BRF_RET="" ;; *) BRF_RET="" ;; esac
 
