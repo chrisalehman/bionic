@@ -584,6 +584,14 @@ done
 
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
+# Proof's readers of inherited proofs and admitted debts, each over the 1,914 log at five prefixes with its events planted.
+mvp() { local p o=""; for p in 400 800 1200 1600 1914; do { head -n $p "$ST4"; printf '%s\n' "$2"; } | plan mvp
+  o="$o $(bash -c '. "$1/line.sh" && . "$1/proof.sh" && eval "$2"' _ "$LL" "$1" "$D/record/mvp/run.log" "$D/plans/epic-x/mvp.plan.md" | cksum | cut -d' ' -f1)"; done; echo $o; }
+x5() { echo $1 $1 $1 $1 $1; }
+N=0; expect_eq "M-proof_inherited_lines prints the planted inherited proofs" "$(x5 308488792)" "$(mvp 'proof_inherited_lines "$4"' \
+  "$(fl proof "kind=inherited|suite=t/a.sh|base=$H|head=$G|evidence=e"; fl proof "kind=inherited|suite=b.sh|base=$G|head=$H")")"
+expect_eq "M-proof_debts_read prints the newest open admission per suite and token" "$(x5 4211818306)" "$(mvp 'proof_debts_read "$3" "$4"' \
+  "$(fl admitted "id=d1|suite=a.sh|token=t|head=$H"; fl admitted "id=d2|suite=b.sh|token=t"; fl void id=d2; fl admitted "id=d3|suite=a.sh|token=t")")"
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
