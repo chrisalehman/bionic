@@ -526,8 +526,8 @@ booked_run_open() {  # at the start of the tail, in the detached side
 
 # booked_run_line <rc> — after the log's rc line and before `<log>.rc`, one line in the run log of
 # the plan this session is bound to (lib/run.sh `session_plan`), which lib/proof.sh reads:
-#   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<name>]|at=<ISO>
-# starter is the command's own `--starter orchestrator|person`, else orchestrator; card the plan's before-card name the log ends in. No head, no
+#   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<before-card name>]|at=<ISO>
+# starter is the command's own `--starter orchestrator|person`, else orchestrator. No head, no
 # valid CLAUDE_CODE_SESSION_ID or no bound plan: nothing is written.
 booked_starter() {  # -> the run line's starter
   local v=" $cmd "
