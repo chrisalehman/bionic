@@ -1458,7 +1458,7 @@ _line_start() {
   detach_start "$2" /bin/bash -c "exec $3"
 }
 _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an open entry's latest ready, `-` for each lacking
-  line_answers_v3 "$1" '
+  line_answers "$1" '
     function dash(x) { return x == "" || o == "" ? "-" : x }
     $1 == "row" && (r = line_kv("row")) != "" { o = line_kv("open")
       printf "%s\t%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")), dash(line_kv("bar")) }' 2>/dev/null
@@ -2245,7 +2245,7 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
   _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
 }
 _line_seen() {  # <rec> <row> <candidate> <suite> <program>
-  line_answers_v3 "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
+  line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (`_line_same_red`), row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
