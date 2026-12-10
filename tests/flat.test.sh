@@ -22,7 +22,7 @@ LS-proof_inherited_lines=T60
 LS-_proof_present=later
 LS-_proof_findings_load=T60
 LS-reader_main=later
-LS-line_standing_open=T57
+LS-line_standing_open=later
 LS-_sitrep_ledger_facts=T61}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
@@ -584,6 +584,37 @@ done
 
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
+# The landing line's readers: what each prints at five prefixes of the 1,914 log, as a cksum taken after the copy's path
+# and every hash, time and epoch are named by their first appearance, so a build at another hour or head pins the same.
+cat > "$SANDBOX/mv.sh" <<'MV'
+. "$1/line.sh" && . "${PLANT:-/dev/null}" || exit 9
+P="$2"; K="$3"; A="$P/.bionic/docs/record/wave-01-fx/run.log"; cd "$P" && cp "$K" "$K.all" || exit 9
+for n in 400 800 1200 1600 1914; do head -n "$n" "$K.all" > "$K"; rm -f "${K%.log}".*.state "${K%.log}".*.lists "${K%.log}.present"
+  read -r R C S <<< "$(awk -F'|' "$_LINE_FIELDS_AWK"'$2 == "ev=candidate" { r = line_kv("row"); c = line_kv("commit") }
+    $2 == "ev=verdict" && line_kv("row") == r && line_kv("commit") == c { s = line_kv("suite") } END { print r, c, s }' "$K")"
+  ( case $4 in _line_entry_facts) _line_entry_facts "$A" ;; _line_seen) _line_seen "$A" "$R" "$C" "$S" '{ print }' ;; esac ) 2>&1 | awk -v p="$P" '{ gsub(p, "P"); o = ""
+    while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|[0-9]{9,}/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++n
+      o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }' | cksum | cut -d' ' -f1
+done | paste -sd' ' -; mv "$K.all" "$K"
+MV
+while read -r f p; do expect_eq "M-$f answers on the 1,914 copy as before at five prefixes" "$p" \
+  "$(bash "$SANDBOX/mv.sh" "${READER%/*}/lib" "$FS/plain/proj" "$ST4" "$f" 2>&1)"; done <<'PIN'
+_line_entry_facts 921338800 2598575623 3362433007 2701544211 141629914
+_line_seen 4294967295 4294967295 4294967295 4038815358 4294967295
+PIN
+
+# Four readers at five prefixes, a standing approval, its use and a width planted; hex and times renamed x<n>.
+MV_X="$(N=0; fl approval 'key=standing.1|scope=approval:*|said=s'; fl approval 'key=x|by=standing.1|said=s'; fl width key=k)"
+MV_T="$(for n in 400 800 1200 1600 1914; do { head -n $n "$ST4"; printf '%s\n' "$MV_X"; } | plan mvt$n
+  bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/owed.sh" && . "$2/poker/tick.sh" || exit 9
+    P=$3; POKER_RUN_PLAN=$P; A="$(reader_log "$P")"; LT_REC=$A; for f in "tick_untold /dev/null" "owed_standing $P" "units_record_landings $A" \
+      "tick_width_answered $P k && echo y"; do echo "${f%% *} $(eval "$f" 2>&1 | awk "$4" | cksum | cut -d" " -f1)"; done' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" \
+    "$D/plans/epic-x/mvt$n.plan.md" '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9](T[0-9:]+Z)?/)) { t = substr($0, RSTART, RLENGTH)
+      if (!(t in m)) m[t] = "x" ++n; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; done)"
+for c in "tick_untold 1989560754 2092207270 2566705862 4270398015 63504504" "owed_standing$(printf ' 670874902%.0s' 1 2 3 4 5)" \
+  "units_record_landings 3488740148 1122064608 3829226981 594878359 2198818052" "tick_width_answered$(printf ' 2205067299%.0s' 1 2 3 4 5)"; do
+  expect_eq "M-${c%% *} at five prefixes of the 1,914 log, as over the kept present" "${c#* }" "$(awk -v f="${c%% *}" '$1 == f { printf "%s%s", s, $2; s = " " }' <<< "$MV_T")"
+done
 
 # The reader's questions, each asked at five prefixes of the 1,914 log on a copy restored from its snapshot; the copy's path,
 # the commits and the times are cut before the cksum, since a build takes them from its clock.
