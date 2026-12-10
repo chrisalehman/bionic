@@ -600,12 +600,15 @@ setup_section "MOVE — each reader moved onto the stored state answers as it di
 # The landing line's readers: what each prints at five prefixes of the 1,914 log, as a cksum taken after the copy's path
 # and every hash, time and epoch are named by their first appearance, so a build at another hour or head pins the same.
 cat > "$SANDBOX/mv.sh" <<'MV'
-. "$1/line.sh" && . "${PLANT:-/dev/null}" || exit 9
+. "$1/line.sh" && . "$1/gate.sh" && . "$1/plan.sh" && . "${PLANT:-/dev/null}" || exit 9
 P="$2"; K="$3"; A="$P/.bionic/docs/record/wave-01-fx/run.log"; cd "$P" && cp "$K" "$K.all" || exit 9
+_line_debt() { :; }; _line_growth() { :; }; _line_stops() { :; }; _line_owed() { :; }; plan_goals() { printf 't\tm\t%s §H\n' "$S"; }; _plan_theme_reads() { :; }
 for n in 400 800 1200 1600 1914; do head -n "$n" "$K.all" > "$K"; rm -f "${K%.log}".*.state "${K%.log}".*.lists "${K%.log}.present"
   read -r R C S <<< "$(awk -F'|' "$_LINE_FIELDS_AWK"'$2 == "ev=candidate" { r = line_kv("row"); c = line_kv("commit") }
     $2 == "ev=verdict" && line_kv("row") == r && line_kv("commit") == c { s = line_kv("suite") } END { print r, c, s }' "$K")"
-  ( case $4 in _line_entry_facts) _line_entry_facts "$A" ;; _line_seen) _line_seen "$A" "$R" "$C" "$S" '{ print }' ;; esac ) 2>&1 | awk -v p="$P" '{ gsub(p, "P"); o = ""
+  ( case $4 in _line_entry_facts) _line_entry_facts "$A" ;; _line_seen) _line_seen "$A" "$R" "$C" "$S" '{ print }' ;;
+    line_standing_open|_line_fold) $4 "$A" ;; _line_proved) _line_proved "$A" "$S" "$C" full ;; _line_head_verdict) _line_head_verdict "$A" "$C" "$S" ;;
+    _line_closed) _line_closed "$A" "$R" ;; _gate_row_done) _gate_row_done "$A" "$R" 0 && echo done ;; plan_goals_read) plan_goals_read - "$A" - ;; esac ) 2>&1 | awk -v p="$P" '{ gsub(p, "P"); o = ""
     while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z|[0-9]{9,}/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++n
       o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }' | cksum | cut -d' ' -f1
 done | paste -sd' ' -; mv "$K.all" "$K"
@@ -614,6 +617,13 @@ while read -r f p; do expect_eq "M-$f answers on the 1,914 copy as before at fiv
   "$(bash "$SANDBOX/mv.sh" "${READER%/*}/lib" "$FS/plain/proj" "$ST4" "$f" 2>&1)"; done <<'PIN'
 _line_entry_facts 921338800 2598575623 3362433007 2701544211 141629914
 _line_seen 4294967295 4294967295 4294967295 4038815358 4294967295
+line_standing_open 4294967295 4294967295 4294967295 4294967295 322688009
+_line_fold 4294967295 3142756560 4294967295 2664920630 4294967295
+_line_proved 150640268 1144377644 466560431 3968122776 18309843
+_line_head_verdict 2079099619 4294967295 3461047271 399575606 1685872916
+_line_closed 2351277718 2037937625 331914190 1673790998 1736742104
+_gate_row_done 3761851752 4294967295 3761851752 3761851752 3761851752
+plan_goals_read 1974730298 1974730298 1974730298 1408767157 1974730298
 PIN
 
 # Four readers at five prefixes, a standing approval, its use and a width planted; hex and times renamed x<n>.
