@@ -22,7 +22,7 @@ LS-proof_inherited_lines=T60
 LS-_proof_present=T61
 LS-_proof_findings_load=T60
 LS-reader_main=T61
-LS-line_standing_open=T57
+LS-line_standing_open=later
 LS-_sitrep_ledger_facts=T61}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
