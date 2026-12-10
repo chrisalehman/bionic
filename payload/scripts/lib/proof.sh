@@ -2776,7 +2776,7 @@ _facts_born_made() {
         print PROOF_EVIDENCE "\t" PROOF_QUESTION
       }')"
   fi
-  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read "$rec" '
+  PROOF_A="$asks" PROOF_F="$fixed" PROOF_M="$marks" PROOF_N="$finds" _proof_read_v3 "$rec" '
     function rec_of(id) { return match(id, /#[0-9]+$/) ? substr(id, 1, RSTART - 1) : "" }
     function addq(cur, qs,   n, a, i) {
       n = split(qs, a, " ")
@@ -2790,7 +2790,7 @@ _facts_born_made() {
       for (n = split(ENVIRON["PROOF_M"], L, "\n"); ++k <= n; ) if (split(L[k], m, "\t") && m[1] != "") kind[m[1]] = m[2]
       for (n = split(ENVIRON["PROOF_N"], L, "\n"); ++q <= n; ) if (split(L[q], f, "\t") && f[1] != "") rowq[f[1]] = addq(rowq[f[1]], recq[rec_of(f[3])])
     }
-    $1 == "row" && ((r = line_kv("row")) in kind) && (c = line_kv("l_commit")) != "" { print c "\t" kind[r] "\t" says(r) }'
+    $1 == "landed" && ((r = line_kv("row")) in kind) && (c = line_kv("commit")) != "" { print c "\t" kind[r] "\t" says(r) }'
 }
 
 # _facts_checked <tree> <commit> <check heads> -> 0 when a head on the list is <commit> or descends from it: the check
