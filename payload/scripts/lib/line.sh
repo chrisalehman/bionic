@@ -330,14 +330,14 @@ line_answers_v3() {  # <run log> [awk options] <program> -> it over the kept pre
 }
 line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
 
-# _line_log <run log> <events, comma-joined> [awk options] <program> -> it over those events of the whole log, written order
+# _line_log <run log> <events> [awk options] <program> -> it over those events of the whole log
 _line_log() {
   local IFS=$' \t\n'
   line_held "$1" && bionic_need reader.sh reader_lines || return 0
-  reader_lines "$1" _line_log | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}"
+  reader_lines "$1" "${FUNCNAME[1]}" | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}"
 }
 
-# line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per standing red no later green verdict of its suite closed; 2: unloaded
+# line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per open standing red; 2: unloaded
 line_standing_open() {
   line_answers "${1:-}" '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
 }
@@ -854,8 +854,7 @@ _line_answered_records() {  # <plan> <row>
     _line_landing_moves "$1" | awk -F'\t' -v r="$2" '$2 == r { sub(/#[0-9]+$/, "", $1); print $1 }'
   } | awk 'NF && !s[$0]++'
 }
-# _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>` per move to fixed a landing wrote (`by=landing`)
-# among the run's finding events; exit 2 when the fold fails.
+# _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding's newest fix by a landing; 2 unread
 _line_landing_moves() {
   _line_findings "$1" 'line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
@@ -2209,7 +2208,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
 }
 
 # A green proves only when the gate admitted its run (admitted= an epoch), or it is a whole run's (kind=regression) or
-# an older line with no admitted=. Every reader of a green reads it here, so a person's word proves nothing.
+# an older line with no admitted=.
 _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
 # Proved: the latest green, red or absent verdict at <commit> or its tree=, of any row, is a proving green or absent.
 _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [result log admitted], when proved
