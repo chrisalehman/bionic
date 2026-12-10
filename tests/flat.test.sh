@@ -552,6 +552,7 @@ case "$1" in
   hold) c="$2"; n() { : > "$c"; BIONIC_COUNT="$c" q >/dev/null; grep -c '^bytes present_at ' "$c"; }; s() { q '$1 == "run" { print line_kv("step") }'; }
     bionic_need log.sh log_append; a="$(line_hold "$A"; n; n)"; b="$(n; n)"; e="$(line_hold "$A"; RUN_LOG="$A" log_append step n=8; s)"
     d="$(q >/dev/null; bash -c '. "$1/line.sh" && bionic_need log.sh log_append && RUN_LOG="$2" log_append step n=9' _ "$LIB" "$A"; s)"; echo "$a $b|$e $d" | tr '\n' ' ' ;;
+  show) l='END { }'; { q "$2"; present_lists "$A" "${3:-$l}"; } | paste -sd' ' - ;;
 esac
 ST
 st() { local n="$1"; shift; if [ "$1" = - ]; then cat; else head -n "${STN:-99999}" "$1"; fi | plan "$n"; LIB="${READER%/*}/lib" bash "$SANDBOX/st.sh" "${READER%/*}/lib" "$D/record/$n/run.log" "${D%/*}" "${@:2}" 2>&1; }
@@ -574,6 +575,21 @@ printf '%s\n' "$(fl ask "key=decide:D1|title=caf$(printf '\351') t")" > "$SANDBO
 expect_regex "ST-BYTES a log holding a Latin-1 byte folds to the same state under en_US.UTF-8 and under C" '^1 ([0-9]+ [0-9]+) 1 \1$' "$(st stb "$SANDBOX/latin1.log" bytes)"
 expect_eq "ST-HOLD two held reads start no read of the log, two unheld read it twice; an append in the shell and a child's append to an unheld parent are seen" \
   "0 0 1 1|8 9 " "$(st sth "$ST4" hold "$SANDBOX/sth.count")"
+N=0; SS="$(fl standing 'suite=s.test.sh|head=h1|cause=code'; fl verdict "row=T1|commit=$H|suite=s.test.sh|result=green|admitted=x")"
+SP='$1 == "standing" { print line_kv("head") }'
+expect_eq "ST-STAND a standing red stays open past a green that is not admitted and closes at the admitted green" "h1/" \
+  "$(printf '%s\n' "$SS" | st sts - show "$SP")/$(printf '%s\n%s\n' "$SS" "$(fl verdict "row=T1|commit=$H|suite=tests/s.test.sh|result=green|admitted=1")" | st stc - show "$SP")"
+expect_eq "ST-PUB a record row's newest publication is kept by row, and makes no row line" "pub|row=T9|c2" \
+  "$(N=0; { fl published 'row=T9|commit=c1|kind=record'; fl published 'row=T9|commit=c2|kind=record'; } | st stp - show '$1 ~ /^(pub|row)$/ { print $1 "|" $2 "|" line_kv("commit") }')"
+expect_eq "ST-FIX a fixed finding stays an item with its sentence and the landing that fixed it" "fixed|The sentence.|T1" \
+  "$(N=0; { fl finding 'ref=F1|stated=The sentence.|to=deferred|severity=S3|title=t|by=r'; fl finding 'ref=F1|to=fixed|row=T1|by=landing|landing=c1'; } \
+  | st stf - show 'END { }' '$1 == "finding" { print line_kv("state") "|" line_kv("said") "|" line_kv("lrow") }')"
+expect_eq "ST-HAND a cancel removes each act it names, and the counts with them; another act stays an item of its own" "of=hand.amend:0 of=hand.hold:1 hold@1" \
+  "$(N=0; { fl hand 'what=amend|why=w'; fl hand 'what=amend|why=w'; fl hand 'what=hold|why=v'; fl cancel 'of=hand|what=amend|why=w'; } | st sth2 - show \
+  '$1 == "count" && $2 ~ /hand/ { print $2 ":" line_kv("n") }' '$1 == "hand" { print line_kv("what") "@" (line_kv("at") != "") }')"
+expect_eq "ST-ROUND a round opened before the plan's approval is not counted after it; one opened after is, in seconds" "2|1|120" \
+  "$(N=0; { fl ask 'key=approve:x|title=t'; fl approval key=step3; fl ask 'key=approve:y|title=t'; fl ask 'key=approve:x|reply=y'; fl ask 'key=approve:y|reply=y'; } \
+  | st str2 - show '$1 == "asked" && $2 == "kind=approve" { print line_kv("n") "|" line_kv("n_after") "|" line_kv("secs_after") }')"
 # The load sites still off the door, each owed by the row that moves it onto line_answers or present_lists.
 LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof.sh:_proof_present" "$LL/proof.sh:_proof_findings_load" \
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
