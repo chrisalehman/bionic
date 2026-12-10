@@ -19,7 +19,6 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
 LS-_proof_present=later
-LS-_proof_findings_load=later
 LS-reader_main=later}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
 # fl_judge <case> <label> <figures> <command…> -> the case judged by the command; owed, the command must fail, and the case
@@ -631,16 +630,13 @@ for p in step:3842798462 approved:3978847954 proof:3731006667 green:633351661 he
   verdicts:419698522 header:640373856 row:3645637296 criterion:2854152738 cell:3001448251 readings:361396369; do
   expect_eq "M-${p%%:*} answers at five prefixes of the 1,914 log as it did over the kept present" "${p#*:}" "$(cksum < "$MV/a/${p%%:*}" | cut -d' ' -f1)"
 done
-# Proof's readers of inherited proofs and admitted debts, each over the 1,914 log at five prefixes with its events planted.
+# Proof's newest green regression head, over the 1,914 log at five prefixes with a green regression planted.
 mvp() { local p o=""; for p in 400 800 1200 1600 1914; do { head -n $p "$ST4"; printf '%s\n' "$2"; } | plan mvp
   o="$o $(bash -c '. "$1/line.sh" && . "$1/proof.sh" && eval "$2"' _ "$LL" "$1" "$D/record/mvp/run.log" "$D/plans/epic-x/mvp.plan.md" | fl_x | cksum | cut -d' ' -f1)"; done; echo $o; }
-# fl_x: hex tokens of eight or more, ISO times and epochs renamed x<n> by first appearance; a copy makes its commits and clock at its build
-fl_x() { awk '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9]T[0-9:]{8}Z/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; }
-x5() { echo $1 $1 $1 $1 $1; }
-N=0; expect_eq "M-proof_inherited_lines prints the planted inherited proofs" "$(x5 1704797185)" "$(mvp 'proof_inherited_lines "$4"' \
-  "$(fl proof "kind=inherited|suite=t/a.sh|base=$H|head=$G|evidence=e"; fl proof "kind=inherited|suite=b.sh|base=$G|head=$H")")"
-expect_eq "M-proof_debts_read prints the newest open admission per suite and token" "$(x5 2893844987)" "$(mvp 'proof_debts_read "$3" "$4"' \
-  "$(fl admitted "id=d1|suite=a.sh|token=t|head=$H"; fl admitted "id=d2|suite=b.sh|token=t"; fl void id=d2; fl admitted "id=d3|suite=a.sh|token=t")")"
+# fl_x: hex tokens of eight or more, ISO times, dates and epochs renamed x<n> by first appearance; a copy makes its commits and clock at its build
+fl_x() { awk '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9](T[0-9:]{8}Z)?/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; }
+expect_eq "M-_proof_regression_heads prints the newest green regression head" "$(x() { echo $1 $1 $1 $1 $1; }; x 3393557345)" \
+  "$(mvp '_proof_regression_heads "$4" "$3"' "$(N=0; fl verdict "kind=regression|commit=$H|suite=a.sh|result=green")")"
 
 # The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
 cat > "$SANDBOX/pr.sh" <<'M'

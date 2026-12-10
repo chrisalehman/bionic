@@ -832,12 +832,13 @@ sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines na
 }
 SF_N="$(sf_count)"
 expect_eq "(sf1) one line per defect on the card, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
-# The mutant keys each pass by its record path, so the first pass is never superseded.
-SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"
+# The mutant keys each pass by its record path in the stored state, under a fold name of its own, so the first pass is
+# never superseded.
+SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"; SF_P=payload/scripts/lib/present.sh
 cp -R "$BIONIC_HOOKS_DIR" "$SF_M/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SF_M/payload/scripts"
-sed 's/k = q SUBSEP proof_fkv(\$0, "scope")/k = e/' "$BIONIC_HOOKS_DIR/../payload/scripts/lib/proof.sh" > "$SF_M/payload/scripts/lib/proof.sh"
+sed 's/"|scope=" vf("scope")/"|scope=" vf("evidence")/; s/^PRESENT_FOLD=/&1/' "$BIONIC_HOOKS_DIR/../$SF_P" > "$SF_M/$SF_P"
 expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
-  "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../payload/scripts/lib/proof.sh" "$SF_M/payload/scripts/lib/proof.sh" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
+  "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../$SF_P" "$SF_M/$SF_P" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
 git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 finish
