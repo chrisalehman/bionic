@@ -379,7 +379,11 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
       bionic_new "${TMPDIR:-/tmp}/bionic-hh" && f="$BIONIC_NEW" && dlu="$(awk -F'|' -v s="$since" -v u="$until" -v f="$f" "$_LINE_FIELDS_AWK"'
         function z(t, e) { return length(t) == 17 ? substr(t, 1, 16) e "Z" : t }
         BEGIN { s = z(s, ":00"); u = z(u, ":59"); if (s != "") print "run/v1|ev=approval|key=step3|at=" s > f }
-        { e = line_kv("ev"); t = z(line_kv("at"), ":00"); w = t != "" && t > s && (u == "" || t <= u) }
+        { e = line_kv("ev"); t = z(line_kv("at"), ":00"); d = t }
+        # a day is inside when all of it is, placed at its last second; a waiver across an end is unplaced
+        d ~ /^[0-9-]+$/ { t = d "T23:59:59Z"; if (d "T00:00:00Z" > s && (u == "" || t <= u)) sub("[|]at=" d, "|at=" t)
+          else if (t > s && (u == "" || d "T00:00:00Z" <= u)) { x += e == "waiver"; next } else t = d }
+        { w = t != "" && t > s && (u == "" || t <= u) }
         e == "published" && line_kv("kind") != "" { L[line_kv("row")] = 1 }
         e == "stop" && w { D[line_kv("state")]++ }
         e == "finding" && w && line_kv("to") == "fixed" && line_kv("by") != "landing" { F[line_kv("row")]++ }
