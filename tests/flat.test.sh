@@ -585,12 +585,12 @@ setup_section "MOVE — each reader moved onto the stored state answers as it di
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
 # The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
 cat > "$SANDBOX/mv.sh" <<'M'
-T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/epic-x/m.plan.md"; L="$T/payload/scripts/lib"; export TZ=UTC
+T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/epic-x/m.plan.md"; L="$T/payload/scripts/lib"
 mkdir -p "$D/plans/epic-x" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
 for b in line time patrol run worktree; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
-for f in clean sitrep_date _sitrep_local; do eval "$(sed -n "/^$f()/,/^}/p" "$T/hooks/session-poker.sh")"; done
+eval "$(sed -n '/^clean()/,/^}/p' "$T/hooks/session-poker.sh")"
 eval "$(sed -n '/^co_rows_sent() {/,/^}/p' "$T/payload/scripts/close-out.sh")"; PLAN="$P"; g="$D/record/m/design-ledger.md"
-sitrep_now() { iso_epoch "$(tail -1 "$D/record/m/run.log" | sed 's/.*at=//')"; }; time_now() { sitrep_now; }; sitrep_clock() { echo $(($2 - $1)); }; _line_alive() { :; }
+sitrep_now() { iso_epoch "$(tail -1 "$D/record/m/run.log" | sed 's/.*at=//')"; }; sitrep_clock() { echo $(($2 - $1)); }; _line_alive() { :; }
 c() { sed -E 's/ from [^ ]* / /; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
 decisions_list "$g" puts | c; { _sitrep_span_minutes "$P" stop; _sitrep_span_minutes "$P" room; } | c
 handoff_landing_lines "$P" "$W" | c; co_rows_sent | c
