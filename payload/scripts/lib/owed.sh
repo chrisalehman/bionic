@@ -12,8 +12,7 @@
 # digits and `:._-`) holds at most one open round, its last; closed rounds stay, as the run's clock.
 #
 # The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
-# CLAUDE_CODE_SESSION_ID; the run OWED_PLAN's, else the session's bound plan. No session or root, or a linked store or
-# directory: rc 1, nothing written. Nothing on stderr. Bash 3.2.
+# CLAUDE_CODE_SESSION_ID. Nothing on stderr. Bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh project_root || :
