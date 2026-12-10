@@ -585,6 +585,20 @@ done
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
 # fails-when: a reader moved by its row answers otherwise than before; each reader row adds its rows here.
 
+# The landing report with its rows, and the hand-holds line over a window with its calls; ready= and landed= carry the
+# copy's clock and are cut.
+mv_at() { sed -n "$1p" "$ST4" | sed 's/.*|at=\([^|]*\).*/\1/'; }  # <line> -> the 1,914 log's line's time
+MV_W="--since $(mv_at 900) --until $(mv_at 1700) --calls"
+mv_sum() {  # <function: lr|hh> -> the cksum of what it prints at each of five prefixes of the 1,914 log
+  local n p; for n in 400 800 1200 1600 1914; do head -n "$n" "$ST4" | plan "mv$1$n"; p="$D/plans/epic-x/mv$1$n.plan.md"
+    BIONIC_GATE_DIR="$SANDBOX/mv-gate" bash -c '. "$1/lib/line.sh" && . "$1/lib/patrol.sh" && . "$1/lib/gate.sh" && . "$2/poker/line.sh" || exit 9
+      if [ "$4" = lr ]; then landing_report "$3" / yes; else hand_holds_report - / "$3" $5; fi' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" "$p" "$1" "$MV_W" 2>&1 |
+    sed -E 's/ (ready|landed)=[^ ]*//g' | cksum | cut -d' ' -f1; done | paste -sd' ' -; }
+expect_eq "M-landing_report its line and rows at five prefixes of the 1,914 log are as over the kept present" \
+  "784753911 851783575 1357636084 3472623695 860719542" "$(mv_sum lr)"
+expect_eq "M-hand_holds_report its line and calls over a window at five prefixes of the 1,914 log are as over the kept present" \
+  "3796576035 3796576035 1736830619 2444095116 182074042" "$(mv_sum hh)"
+
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
 finish
