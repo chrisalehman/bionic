@@ -121,7 +121,10 @@ _PRESENT_STATE_AWK='
   function sn(k) { if (!(k in SA)) { SA[k] = k; SP[k] = ++SQ; SO[SQ] = k } }
   function sd(k, f, v) { if (!index("," sg(k, f) ",", "," v ",")) sx(k, f, v) }
   function sc(k, l, e,   i, F) { for (i = split(l, F, " "); i; i--) if (!e || vf(F[i]) != "") ss(k, F[i], vf(F[i])) }
-  function st(k, d) { sn(k = "count|of=" k); ss(k, "n", sg(k, "n") + (d == "" ? 1 : d)); ss(k, "at", sT) }
+  function st(k, d,   a) { sn(k = "count|of=" k); d = d == "" ? 1 : d; ss(k, "n", sg(k, "n") + d); ss(k, "at", sT)
+    if ((a = sg("run", "step3")) != "" && sU > a + 0) ss(k, "after", sg(k, "after") + d) }
+  function sdr(l, v,   i) { l = "," l ","; if (i = index(l, "," v ",")) l = substr(l, 1, i) substr(l, i + length(v) + 2); return substr(l, 2, length(l) - 2) }
+  function sinh(s,   X, b) { for (X in SA) if (index(X, "inherited|") == 1) { b = sg(X, "suite"); sub(/.*\//, "", b); if (b == s) return 1 } return 0 }
   function skey(l,   n, p, k, i, m) { n = split(l, p, "|"); m = p[1] in KF ? KF[p[1]] : n
     if (p[1] == "one" && p[2] == "of=held") m = 3; k = p[1]; for (i = 2; i <= m; i++) k = k "|" p[i]; return k }
   function sdel(p,   X) { for (X in SA) if (index(X, p) == 1) delete SA[X] }
@@ -178,7 +181,7 @@ _PRESENT_STATE_AWK='
     sn(X = "\001landing|row=" sR "|kind=" K "|ready=" (m == "-" ? "-" : sZ) "|landed=" sT)
     SA[X] = X "|minutes=" m "|runs=" nr "|queued=" (m == "-" ? "-" : sprintf("%.1f", P[4] / 60)) "|gate=" (m == "-" ? "-" : sprintf("%.1f", P[2] / 60)) \
       "|suites=" (m == "-" ? "-" : sprintf("%.1f", P[3] / 60)) "|rework=" (m == "-" ? "-" : sprintf("%.1f", P[1] / 60)) "|width=" sg(k, "l_width") "|held-by=" (hb == "" ? "-" : hb) sv }
-  function sf(   X, V, W, N, i, n, F, o, H) {
+  function sf(   X, V, W, N, i, n, F, o, H, R, Y) {
     if ($1 != "run/v1") return
     sE = vf("ev"); sR = vf("row"); sT = vf("at"); sU = iso2epoch(sT); sC = vf("commit"); sS = vf("suite")
     sK = "row|row=" sR; sY = sg(sK, "open"); sZ = sg(sK, "first"); sh = substr($0, length($1 $2) + 3)
@@ -186,11 +189,11 @@ _PRESENT_STATE_AWK='
     if (sE == "step") ss("run", "step", vf("n"))
     else if (sE == "abandon") ss("run", "gone", 1)
     else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
-    else if (sE == "approval" && V != "") sd("run", "approved", V)
-    else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; o = "," sg("run", "approved") ","
-      if (i = index(o, "," V ",")) { o = substr(o, 1, i) substr(o, i + length(V) + 2); ss("run", "approved", substr(o, 2, length(o) - 2)) } }
-    else if (sE == "cancel" && vf("of") == "hand" && (X = "\001hand|what=" vf("what") "|reason=" vf("why")) in SA) { st("hand." vf("what"), -1)
-      if (sg(X, "n") > 1) ss(X, "n", sg(X, "n") - 1); else delete SA[X] }
+    else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", sU) }
+    else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; ss("run", "approved", sdr(sg("run", "approved"), V)) }
+    else if (sE == "cancel" && vf("of") == "hand") { W = substr(sh, 9); gsub(/\|at=[^|]*/, "", W)
+      for (X in SA) if (index(X, "\001hand|") == 1 && (i = index(SA[X], "|ev=hand|"))) { V = substr(SA[X], i + 9); gsub(/\|at=[^|]*/, "", V)
+        if (V == W) { sU = iso2epoch(sg(X, "at")); st("hand." sg(X, "what"), -1); delete SA[X] } } }
     if (sE == "ready") { sn(sK); se(sK, "returns"); if (sZ == "") ss(sK, "first", sT); if (sY == "") { ss(sK, "open", sT); sc(sK, "cand"); ss(sK, "suites", "") }
       sc(sK, "stalled bar until sid tree branch debt carrier commit name"); ss(sK, "rd", ""); if (sC != "") sd(sK, "oc", substr(sC, 1, 12)) }
     if (sE == "candidate") { if (sY != "") { ss(sK, "cand", sC); ss(sK, "cbase", vf("base")); ss(sK, "cat", sT); sc(sK, "stalled suites") }
@@ -204,10 +207,18 @@ _PRESENT_STATE_AWK='
       for (i = split("admitted kind whole promised actual", F, " "); i; i--) if (index($0, "|" F[i] "=")) ss(X, F[i], vf(F[i])); else su(X, F[i])
       if (sY != "") { sn(X = "seen|row=" sR "|commit=" sC "|suite=" sS); ss(X, "result", V); ss(X, "log", W = vf("log")); if (V == "none") sx(X, "nones", W) }
       if (sZ != "") { srb(sK); ss(sK, "runs", sg(sK, "runs") + 1); if (V != "absent" && (W = vf("width")) ~ /^[0-9]+$/) ss(sK, "width", W) }
-      if (vf("batch") != "" && (X = "batch|id=" vf("batch")) in SA) for (i = split(sg(X, "rows"), F, ","); i; i--) if (F[i] != sR && sg(H = "row|row=" F[i], "first") != "") srb(H, 1) }
+      if (vf("batch") != "" && (X = "batch|id=" vf("batch")) in SA) for (i = split(sg(X, "rows"), F, ","); i; i--) if (F[i] != sR && sg(H = "row|row=" F[i], "first") != "") srb(H, 1)
+      W = sS; sub(/.*\//, "", W); X = "gr|suite=" W; if (V ~ /^(green|red)$/) { sn(X); ss(X, "result", V); ss(X, "commit", sC); ss(X, "o", sg("count|of=verdict", "n")) }
+      if (V == "green" && (vf("admitted") ~ /^[0-9]+$/ || !index($0, "|admitted=") || vf("kind") == "regression") && !((o = sg(X, "gat")) != "" && sT != "" && sT < o)) { sn(X); ss(X, "gat", sT); ss(X, "gn", SLN) }
+      if (vf("kind") == "regression" && sC != "" && sS != "") { X = "regress|of=tally"; if (sg(X, "head") != sC) { sn(X); SA[X] = X "|head=" sC "|green=|bad=" }
+        ss(X, "green", sdr(sg(X, "green"), sS)); ss(X, "bad", sdr(sg(X, "bad"), sS)); if (V == "green") sx(X, "green", sS); else if (V != "absent" && !sinh(sS)) sx(X, "bad", sS)
+        Y = "regress|of=green"; if (sg(X, "green") != "" && sg(X, "bad") == "") { if (sg(Y, "head") != sC) { sn(Y); ss(Y, "was", sg(Y, "head")); ss(Y, "head", sC) } }
+        else if (sg(Y, "head") == sC) ss(Y, "head", sg(Y, "was")) } }
     if (sE == "returned" && sY != "") { se(sK, "checks"); sx(sK, "returns", sU "-"); sc(sK, "why log") }
     if (sE ~ /^(returned|published)$/) { sdel("seen|row=" sR "|"); if (sY != "") { ss(sK, "open", ""); ss(sK, "close", sE); ss(sK, "closed", sT); delete SA["told|row=" sR] } }
-    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); sdel("one|of=width|"); ss(sK, "oc", ""); ss(sK, "hc", "") }
+    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); sdel("one|of=width|"); ss(sK, "oc", ""); ss(sK, "hc", "")
+        if (vf("kind") == "hand") { st("landed.hand"); sn("\001hand|n=" SLN "|" $2 "|" sh) } }
+      X = "pub|" (sR != "" ? "row=" sR : "part=" vf("part")); W = sg(X, "first"); if (W == "" && vf("kind") != "") W = sT; sn(X); SA[X] = X "|first=" W "|n=" SLN "|" sh
       if (sZ != "") { se(sK, "checks"); for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) ss(sK, F[i], ""); ss(sK, "landed", sC) } }
     if (sE == "published" && sY != "") { o = -1; for (X in SA) if (index(X, "row|row=") == 1 && sg(X, "open") != "" && (W = iso2epoch(sg(X, "first"))) >= 0 && (o < 0 || W < o)) o = W
       for (X in SA) if (index(X, "iv|row=") == 1) { n = split(sg(X, "runs"), F, ","); split(F[n], H, "-"); if (o < 0 || substr(H[2], 1, index(H[2] ":", ":") - 1) + 0 < o) delete SA[X] }
@@ -215,27 +226,36 @@ _PRESENT_STATE_AWK='
     if (sE == "batch") { sn(X = "batch|id=" vf("id")); ss(X, "rows", vf("rows")); if (sU >= 0) for (i = split(vf("rows"), F, ","); i; i--)
       if (sg(H = "row|row=" F[i], "first") != "" && sg(H, "checks") !~ /-$/) sx(H, "checks", sU "-") }
     if (sE == "drain" && vf("state") == "stop" && sU >= 0) for (X in SA) if (index(X, "row|row=") == 1 && sg(X, "checks") ~ /-$/) se(X, "checks")
-    if (sE == "proof" && vf("kind") == "inherited") sn("\001inherited|" sh)
+    if (sE == "proof" && vf("kind") == "regression") { st("regproof"); if (sg("count|of=regproof", "n") + 0 > 1 && !index("," vf("evidence") ",", "," sg("last|of=regrun", "log") ",")) st("second") }
+    if (sE == "proof" && vf("kind") == "inherited") sn("inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
       SA[X] = X; for (i = 3; i <= NF; i++) if ($i !~ /^(kind|question|ac|scope|point)=/) SA[X] = SA[X] "|" $i }
     if (MF) st("malformed")
     if (sE ~ /^(ready|published|returned)$/) { delete SA[X = "ret|row=" sR]; if (sE == "returned") { sn(X); SA[X] = X "|" $0 } }
     if (sE == "check" && vf("state") == "waiting") { sn(X = "wait|row=" sR); SA[X] = X "|run/v1|ev=check|state=waiting|row=" sR "|on=" vf("on") "|req=" vf("req") }
     if (sE ~ /^(ready|candidate|verdict|returned|published)$/) delete SA["wait|row=" sR]
-    if (sE == "standing") { ss("run", "told", N = sg("run", "told") + 1); sn(X = "standing|suite=" sS); SA[X] = X; sc(X, "head cause at against log"); ss(X, "seq", N) }
+    if (sE == "standing") { ss("run", "told", N = sg("run", "told") + 1); sn(X = "standing|suite=" sS "|head=" vf("head")); sc(X, "cause at against log"); ss(X, "seq", N); ss(X, "n", SLN) }
     if (sE == "admitted") { sn(X = "debt|id=" vf("id")); sc(X, "at token suite head branch row") }
     if (sE == "void") delete SA["debt|id=" vf("id")]
     if (sE == "debt") { X = "debt|concept=" vf("concept"); if (vf("burned") != "") delete SA[X]; else { sn(X); SA[X] = X; for (i = 3; i <= NF; i++) if ($i !~ /^concept=/) SA[X] = SA[X] "|" $i } }
-    if (sE == "run") st("run")
+    if (sE == "run") { st("run"); if (vf("answers") vf("for") vf("point") != "" || vf("log") ~ /(regression|point)[^\/]*(-run-|_[0-9a-f]+-run\.sh)/) sn("\001whole|n=" SLN "|" sh) }
+    if (sE == "run" && (vf("kind") == "regression" || index(vf("log"), "regression-run-"))) { st("regrun"); if (sg("count|of=regrun", "n") + 0 > 1 && vf("starter") == "person") st("second")
+      if (vf("starter") != "") { sn(X = "last|of=regrun"); ss(X, "log", vf("log")) } }
     if (sE == "hand" && (W = vf("what")) == "turn-end-unjudged") st("late")
-    else if (sE == "hand") { st("hand." W); sn(X = "\001hand|what=" W "|reason=" vf("why")); ss(X, "n", sg(X, "n") + 1); if (sg(X, "first") == "") ss(X, "first", sT); ss(X, "last", sT) }
+    else if (sE == "hand") { st("hand." W); sn("\001hand|n=" SLN "|" $2 "|" sh); if (vf("needs") == "person") st("needs")
+      if (W == "commit-unjudged" && sC != "") { sn(X = "unjudged|commit=" sC); ss(X, "at", sT) }
+      if (W == "bypass") for (X in SA) if (index(X, "unjudged|") == 1 && index(vf("act"), sg(X, "commit"))) delete SA[X] }
     if (sE == "waiver") { st("waiver"); sn("\001waiver|" sh) }
-    if (sE == "finding") { st("finding"); X = "\001finding|ref=" vf("ref")
-      if (vf("to") == "fixed") delete SA[X]
-      else { sn(X); ss(X, "state", vf("to") ~ /^defer/ ? "deferred" : "open"); if (sg(X, "stated") == "") ss(X, "stated", sT); sc(X, "to severity reach title by row", 1) } }
+    if (sE == "finding") { st("finding"); sn(X = "\001finding|ref=" vf("ref")); W = vf("to")
+      ss(X, "state", W == "fixed" ? "fixed" : W ~ /^defer/ ? "deferred" : "open"); if (sg(X, "stated") == "") ss(X, "stated", sT); sc(X, "to severity reach title by row", 1)
+      if (vf("stated") != "") ss(X, "said", vf("stated")); if (W == "deferred" || W == "defer" && vf("severity") != "") ss(X, "deferred", 1)
+      if (vf("by") != "" && sT ~ /^[0-9][0-9][0-9][0-9]-/ && (W == "fixed" ? sR ~ /^T[0-9]+$/ : W ~ /^(defer|fix)$/ && vf("words") != "" && vf("why") != "")) {
+        for (i = split("to by words why row", F, " "); i; i--) ss(X, "m" F[i], vf(F[i])); ss(X, "mat", sT) }
+      if (W != "" && W != "deferred") { ss(X, "xto", W); ss(X, "xrow", sR) } if (W == "fixed" && vf("by") == "landing") { ss(X, "lrow", sR); ss(X, "landing", vf("landing")) }
+      if (W == "fixed" && vf("by") != "landing" && (o = sg("pub|row=" sR, "first")) != "" && sT > o) st("fixed") }
     if (sE == "instruct") { X = "instruct|id=" vf("id"); if (vf("act") == "given") { sn(X); sc(X, "said at") } else delete SA[X] }
     if (sE ~ /^(stop|room)$/) { sn(X = "last|of=" sE); SA[X] = X "|" sh; if (sU >= 0) ssm(sE == "stop" ? vf("idle") != "" : vf("free") + 0 > 0 && vf("waiting") + 0 > 0) }
-    if ((V = vf("by")) ~ /^standing[.]/ && (X = "rule|key=" V) in SA) { ss(X, "uses", sg(X, "uses") + 1); ss(X, "last", sT) }
+    if ((V = vf("by")) ~ /^standing[.]/ && (X = "rule|key=" V) in SA) { ss(X, "uses", sg(X, "uses") + 1); ss(X, "last", sT); if (!index("," sg(X, "used"), "," (W = vf("key")) "@")) sx(X, "used", W "@" substr(sT, 1, 10)) }
     if (sE == "decision") { sn(X = "\001decision|entry=" vf("entry")); SA[X] = X; for (i = 3; i <= NF; i++) if ($i !~ /^entry=/) SA[X] = SA[X] "|" $i
       sn(X = "last|of=decision"); V = vf("d"); W = vf("entry"); sub(/^D/, "", V); sub(/^[^0-9]*/, "", W)
       if (V ~ /^[0-9]+$/ && V + 0 >= substr(sg(X, "d"), 2) + 0) ss(X, "d", "D" V); if (W ~ /^[0-9]+$/ && W + 0 >= sg(X, "entry") + 0) ss(X, "entry", W) }
@@ -244,33 +264,36 @@ _PRESENT_STATE_AWK='
       sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn|held)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
       else for (i = 3; i <= NF; i++) if (sg(X, V = substr($i, 1, index($i, "=") - 1)) == "") ss(X, V, substr($i, length(V) + 2))
       if (sE == "ruling" && sg(X, "shown") != "") { W = "\001ruling|id=" vf("id"); sn(W); SA[W] = W substr(SA[X], length(X) + 1); delete SA[X] } }
-    if (sE == "ask") { if ((V = vf("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); sn(X = "ask|key=" V "|round=" ((W = vf("round")) == "" ? 1 : W))
+    if (sE == "ask") { if ((V = vf("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); sn(X = "ask|key=" V "|round=" (R = (W = vf("round")) == "" ? 1 : W))
       if (sg(X, "state") == "") { ss(X, "state", "open"); ss(X, "sent", "-") } if (sg(X, "opened") == "" && vf("reply") == "") ss(X, "opened", sT)
-      sc(X, "sent title prompt", 1)
-      if (vf("reply") != "") { W = V; sub(/:.*/, "", W); sn(H = "asked|kind=" W); ss(H, "n", sg(H, "n") + 1); o = iso2epoch(sg(X, "opened"))
+      sc(X, "sent title prompt", 1); if (vf("answer") != "") ss(X, "answered", sT)
+      if (vf("reply") != "") { sn(W = "\001round|key=" V "|round=" R); SA[W] = W "|opened=" sg(X, "opened") "|at=" sT "|answered=" sg(X, "answered") "|by=" vf("reply"); W = V; sub(/:.*/, "", W); sn(H = "asked|kind=" W); ss(H, "n", sg(H, "n") + 1); o = iso2epoch(sg(X, "opened"))
         if (o >= 0 && sU >= 0) ss(H, "wait", sg(H, "wait") + int((sU - o) / 60)); ss(H, "stops", sg(H, "stops") + (sg(X, "sent") != "-"))
+        if ((Y = sg("run", "step3")) != "" && (o < 0 ? sU > Y + 0 : o > Y + 0)) { ss(H, "n_after", sg(H, "n_after") + 1); if (o >= 0 && sU >= o) ss(H, "secs_after", sg(H, "secs_after") + sU - o); else ss(H, "untimed", 1) }
         sn(H = "asked|kind=all"); ss(H, "n", sg(H, "n") + 1)
         if (o >= 0 && sU >= 0) { W = sg(H, "wend") + 0; if (o < W) o = W; if (sU > o) ss(H, "secs", sg(H, "secs") + sU - o); if (sU > W) ss(H, "wend", sU); ss(H, "wait", int(sg(H, "secs") / 60)) }
         delete SA[X] } } }
   function sls(x,   k) { if (++SLC == 2) SEDGE = substr(x, 6); if (SLC > 2) { k = skey(x); SA[k] = x; SP[k] = ++SQ; SO[SQ] = k } }
   function sll(x,   p, n, i) { if (++LLC == 1) return; if (substr(x, 1, 2) == "  ") { SA[LK] = SA[LK] "\n" x; return }
     n = split(x, p, "|"); LK = "\001" p[1]; for (i = 2; i <= (p[1] in KL ? KL[p[1]] : n); i++) LK = LK "|" p[i]; SA[LK] = "\001" x; SP[LK] = ++SQ; SO[SQ] = LK }
-  BEGIN { n = split("run:1 count:2 asked:2 sum:2 last:2 row:2 seen:4 ret:2 wait:2 iv:2 batch:2 verdict:3 standing:2 told:2 proof:6 ask:3 rule:2 instruct:2 debt:2 one:3", z, " ")
-    for (i = 1; i <= n; i++) { split(z[i], y, ":"); KF[y[1]] = y[2] } KL["finding"] = 2; KL["hand"] = 3; KL["landing"] = 4; KL["ruling"] = 2; KL["decision"] = 2
+  BEGIN { n = split("run:1 count:2 asked:2 sum:2 last:2 row:2 pub:2 seen:4 ret:2 wait:2 iv:2 batch:2 verdict:3 gr:2 standing:3 told:2 proof:6 ask:3 rule:2 instruct:2 debt:2 one:3 regress:2 unjudged:2", z, " ")
+    for (i = 1; i <= n; i++) { split(z[i], y, ":"); KF[y[1]] = y[2] } KL["finding"] = 2; KL["hand"] = 2; KL["landing"] = 4; KL["ruling"] = 2; KL["decision"] = 2; KL["round"] = 3; KL["whole"] = 2
     RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"
-    SKINDS = "run count asked sum last row seen ret wait iv batch verdict standing told proof ask rule instruct debt one"; LKINDS = "finding hand landing waiver inherited ruling decision"
+    SKINDS = "run count asked sum last row pub seen ret wait iv batch verdict gr standing told proof inherited ask rule instruct debt one regress unjudged"
+    LKINDS = "finding hand landing waiver ruling decision round whole"
     SEND = sof + 0; SLN = sln + 0; if (si != "") { while ((getline x < si) > 0) sls(x); while ((getline x < li) > 0) sll(x) } if (!("run" in SA)) { sn("run"); ss("run", "step", 0); ss("run", "gone", 0); ss("run", "approved", ""); ss("run", "told", 0) } }
   /^\035$/ && !M { M = 1; POS = at + 0; SIN = kin != ""; next }
   SIN == 1 { if ($0 == "\036") SIN = 2; else sls($0); next }
   SIN == 2 { if ($0 == "\037") SIN = 3; else sll($0); next }
   M { _p = POS; POS += length($0) + 1; if (_p >= SEND) { SEND = POS; SLN++; SEDGE = $0; SNEW = 1; sf() } if (_p < pof) next }
-  END { if (so != "") {
+  END { if (so != "") { for (X in SA) if (index(X, "standing|") == 1) { zb = sg(X, "suite"); sub(/.*\//, "", zb); zg = sg(zy = "gr|suite=" zb, "gat"); zs = sg(X, "at")
+      if (sg(zy, "gn") != "" && (zg != "" && zs != "" && zg != zs ? zg > zs : sg(zy, "gn") + 0 > sg(X, "n") + 0)) delete SA[X] }
     printf "state/v1|plugin=%s|fold=%s|off=%d|lines=%d\nedge|%s\n", plugin, fold, SEND, SLN, SEDGE > so
     n = split(SKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && (index(X, F[j] "|") == 1 || X == F[j])) print SA[X] > so
     close(so); printf "lists/v1|plugin=%s|fold=%s|off=%d\n", plugin, fold, SEND > lo
     n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) > lo
     close(lo) } }'
-PRESENT_FOLD=173848302
+PRESENT_FOLD=1115582622
 PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
 _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_AWK=""; _PRESENT_SRC="${BASH_SOURCE[0]}"; [[ $_PRESENT_SRC == /* ]] || _PRESENT_SRC="$PWD/$_PRESENT_SRC"
 _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""; _PRESENT_PLUGIN=""
@@ -388,19 +411,18 @@ present_read() {
 present_state() { _present_kept state 2 "$@"; }
 present_lists_read() { _present_kept lists 1 "$@"; }
 _present_kept() {
-  local IFS=$' \t\n' k="$1" h="$2" p f=- t="$_PRESENT_STEXT"; shift 2
+  local IFS=$' \t\n' k="$1" h="$2" p f t="$_PRESENT_STEXT" a=(-); shift 2
   [ -n "$PRESENT_KEY" ] && [ "$_PRESENT_SLOG" = "$_PRESENT_LOGP" ] || return 2
-  p="$_LINE_FIELDS_AWK"'_pb != "" { _pn += length($0) + 1 } !_ps { if (++_pi <= _pk) { NR = 0; next } _ps = 1 }
-    END { if (_pb != "") printf "bytes %s_load %d\n", _pw, _pn >> _pb }'"${!#}"
-  [ "$k" = state ] || t="$_PRESENT_LTEXT"; [ -z "$_PRESENT_SFILE" ] || f="${_PRESENT_SFILE%.state}.$k" t=""
-  printf '%s' "$t" | awk -F'|' -v _pk="$h" -v _pw="$k" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "$f"
+  p="$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; _ps = _pi = 0; _pk = 1 } _pb != "" { _pn[_pl] += length($0) + 1 } !_ps { if (++_pi <= _pk) { NR = 0; next } _ps = 1 }
+    END { if (_pb != "") for (_i in _pn) printf "bytes %s_load %d\n", _i ? "lists" : "state", _pn[_i] >> _pb }'"${!#}"
+  case $k in lists) t="$_PRESENT_LTEXT" ;; both) t="$t$_PRESENT_LTEXT" ;; esac
+  [ -z "$_PRESENT_SFILE" ] || { f="${_PRESENT_SFILE%.state}" t=""; a=("$f.$k"); [ "$k" != both ] || a=("$f.state" "$f.lists"); }
+  printf '%s' "$t" | awk -F'|' -v _pk="$h" -v _pb="${BIONIC_COUNT:-}" "${@:1:$#-1}" "$p" "${a[@]}"
 }
-# present_lists <log> [awk options] <program> -> it over the lists brought forward; 2 unloaded
-present_lists() {
-  log_file "$1" || return 0
-  present_log "$1" 2>/dev/null || return 2
-  present_lists_read "${@:2}"
-}
+# present_lists, present_both <log> [awk options] <program> -> it over the lists, or the state then the lists (_pl is 1 on a list item), brought forward; 2 unloaded
+present_lists() { _present_fwd lists 1 "$@"; }
+present_both() { _present_fwd both 2 "$@"; }
+_present_fwd() { log_file "$3" || return 0; present_log "$3" 2>/dev/null || return 2; _present_kept "$1" "$2" "${@:4}"; }
 # present_hold <log> -> 0 loaded and held until an append in this shell; 2 not loaded
 present_hold() {
   _PRESENT_HOLD=""; present_log "$1" || return 2
