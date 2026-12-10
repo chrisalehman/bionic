@@ -18,10 +18,9 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # The cases a later change still owes, one `<case>=<row>` a line: each runs and must fail, and once it passes it fails the
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
-LS-proof_inherited_lines=T60
-LS-_proof_present=T61
-LS-_proof_findings_load=T60
-LS-reader_main=T61
+LS-_proof_present=later
+LS-_proof_findings_load=later
+LS-reader_main=later
 LS-line_standing_open=later
 LS-_sitrep_ledger_facts=T61}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
@@ -595,7 +594,7 @@ LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
   b="$(sed -n "/^${ls#*:}() {/,/^}/p" "${ls%%:*}")"
   fl_judge "LS-${ls#*:}" "LS-${ls#*:} loads the answers through the door alone" "$(printf '%s\n' "$b" | grep -c .) lines" \
-    awk -v b="$b" 'BEGIN { exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines/) }'
+    env B="$b" awk 'BEGIN { b = ENVIRON["B"]; exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines/) }'
 done
 
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
@@ -631,6 +630,59 @@ for c in "tick_untold 1989560754 2092207270 2566705862 4270398015 63504504" "owe
   "units_record_landings 3488740148 1122064608 3829226981 594878359 2198818052" "tick_width_answered$(printf ' 2205067299%.0s' 1 2 3 4 5)"; do
   expect_eq "M-${c%% *} at five prefixes of the 1,914 log, as over the kept present" "${c#* }" "$(awk -v f="${c%% *}" '$1 == f { printf "%s%s", s, $2; s = " " }' <<< "$MV_T")"
 done
+
+# The reader's questions, each asked at five prefixes of the 1,914 log on a copy restored from its snapshot; the copy's path,
+# the commits and the times are cut before the cksum, since a build takes them from its clock.
+MV="$SANDBOX/mv"; MS="$FS/plain/snap"; MR=.bionic/docs/record/wave-01-fx; mkdir -p "$MV/a"; cp -R "$FS/plain/proj" "$MV/p"; rm -rf "$MV"/p/.git/bionic-seal "$MV/p/$MR"
+cp -R "$MS/seal" "$MV/p/.git/bionic-seal"; cp -R "$MS/rec" "$MV/p/$MR"; cp "$MS/plan" "$MV/p/$BT_PLAN"; ML="$(ls "$MV"/p/.git/bionic-seal/*.log)"
+cp "$ML" "$MV/log"; MH="$(grep -o -m1 'kind=regression|head=[0-9a-f]*' "$MV/log" | cut -d= -f3)"; MF="$(cd "$FS/plain/proj" && pwd -P)"
+for n in 53 700 1300 1848 99999; do head -n "$n" "$MV/log" > "$ML"; rm -f "${ML%.log}".*[est]
+  while read -r q a; do (cd "$MV/p" && bash "$READER" "$MV/p/$BT_PLAN" "$q" $a 2>&1; echo "rc=$?") \
+    | sed -E "s#$MV/p#C#g; s#$MF#C#g; s/[0-9a-f]{40}/H/g; s/[0-9-]{10}T[0-9:]{8}Z/T/g" >> "$MV/a/$q"
+  done <<< "step
+approved step3
+approved release
+proof $MH
+green $MH
+head-proof
+landed
+asks
+holds
+reviews
+ledger D1
+findings
+debts all
+stop
+order
+instructions
+hands
+status T60
+statuses
+handoff
+sessions
+verdicts
+header
+row T5
+criterion AC-1.1
+cell AC-1.1"
+  (cd "$MV/p" && bash "${READER%/*}/readings.sh" HEAD "$MR" | grep '^r7_') >> "$MV/a/readings" 2>&1
+done
+for p in step:3842798462 approved:3978847954 proof:3731006667 green:633351661 head-proof:2519513163 landed:2926173984 asks:1640215638 \
+  holds:4282704393 reviews:905554309 ledger:2244862718 findings:3665158308 debts:3815456505 stop:2184985037 order:1485592160 \
+  instructions:1246725197 hands:1640106253 status:1973753911 statuses:1114228166 handoff:1144236869 sessions:4244688041 \
+  verdicts:419698522 header:640373856 row:3645637296 criterion:2854152738 cell:3001448251 readings:361396369; do
+  expect_eq "M-${p%%:*} answers at five prefixes of the 1,914 log as it did over the kept present" "${p#*:}" "$(cksum < "$MV/a/${p%%:*}" | cut -d' ' -f1)"
+done
+# Proof's readers of inherited proofs and admitted debts, each over the 1,914 log at five prefixes with its events planted.
+mvp() { local p o=""; for p in 400 800 1200 1600 1914; do { head -n $p "$ST4"; printf '%s\n' "$2"; } | plan mvp
+  o="$o $(bash -c '. "$1/line.sh" && . "$1/proof.sh" && eval "$2"' _ "$LL" "$1" "$D/record/mvp/run.log" "$D/plans/epic-x/mvp.plan.md" | fl_x | cksum | cut -d' ' -f1)"; done; echo $o; }
+# fl_x: hex tokens of eight or more, ISO times and epochs renamed x<n> by first appearance; a copy makes its commits and clock at its build
+fl_x() { awk '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9]T[0-9:]{8}Z/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; }
+x5() { echo $1 $1 $1 $1 $1; }
+N=0; expect_eq "M-proof_inherited_lines prints the planted inherited proofs" "$(x5 1704797185)" "$(mvp 'proof_inherited_lines "$4"' \
+  "$(fl proof "kind=inherited|suite=t/a.sh|base=$H|head=$G|evidence=e"; fl proof "kind=inherited|suite=b.sh|base=$G|head=$H")")"
+expect_eq "M-proof_debts_read prints the newest open admission per suite and token" "$(x5 2893844987)" "$(mvp 'proof_debts_read "$3" "$4"' \
+  "$(fl admitted "id=d1|suite=a.sh|token=t|head=$H"; fl admitted "id=d2|suite=b.sh|token=t"; fl void id=d2; fl admitted "id=d3|suite=a.sh|token=t")")"
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
