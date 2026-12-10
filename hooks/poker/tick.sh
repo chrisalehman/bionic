@@ -386,7 +386,7 @@ TICK_WAIT
 tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   local n m ids onrun chain split cur last log own="" wkey=""
   read -r n m ids onrun <<< "$(printf '%s\n' "$SCHED_WAITING" | awk -F'\t' -v ro=" $(fill_readonly_ids "$SCHED_PLAN" 2>/dev/null) " \
-    -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | cut -f1 | tr '\n' ' ') " '
+    -v runs=" $(units_whole_runs "$SCHED_PLAN" 2>/dev/null | awk -F'\t' '{ printf "%s ", $1 }') " '
     $1 == "" || index(ro, " " $1 " ") { next }
     !($1 in w) { id[++n] = $1; w[$1] = 1 }
     $2 !~ /^approval:/ { c[$1] = 1 }
@@ -419,8 +419,8 @@ tick_room_last() {
 # room: it is one row at every asking, so no answer is about it.
 tick_width_key() {
   local a b
-  read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null; printf '\034\n'; units_rows "$1" 2>/dev/null; } | awk -F'\t' '
-    !p { if ($0 == "\034") p = 1; else print (NF > 3 ? $1 FS $2 FS $3 : $0); next } $10 == "landed" { n++ } END { print n + 0 }' | cksum)"
+  read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3
+    units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
 tick_width_answered() {  # <plan> <key> -> rc 0 when the run answered WIDTH at <key>
