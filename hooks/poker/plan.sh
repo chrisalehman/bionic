@@ -19,7 +19,6 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
   die "REFUSED — the run's facts could not be read, so nothing is written from them; run again: bash ${HOOK_DIR}/session-poker.sh $1"
   exit 2
 }
-poker_fold_all() { reader_facts "$1"; }  # <plan> -> every standing fact, a question for poker_fold_ask
 
 # poker_additions_judged <files lines> <suites lines> <runs lines> <root> <held suites> <files held> -> rc 0, or
 # rc 1 with POKER_BRIEF_WORDS one line per addition no contract could carry, named as typed: a Files value the reader
@@ -1650,12 +1649,12 @@ RR_MATRIX
   # at the head or past it: the release check whose log's `base=` is RR_RB, as `proof_check_passes` does; a planned
   # run, a line answering it, or one behind the head, `answered`; a declared name, a log booked.sh named
   # `<agent>-<name>[-<n>].log`.
-  rr_before() {  # <the run's facts>
+  rr_before() {
     local runs ok=" " bk=" " h rc ev k id w heads after arc notin brc
-    runs="$(printf '%s\n' "$1" | awk -F'|' "$(proof_fact_awk)"'
-      ev() == "run" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
+    runs="$(bionic_need present.sh present_both && present_both "$(reader_log "$PV_PLAN")" '
+      _pl && $1 == "whole" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
         print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
-      proof_fact() && PROOF_KIND == "check" { print PROOF_HEAD "\t-\t" PROOF_EVIDENCE "\tcheck" }')"
+      !_pl && $1 == "proof" && line_kv("kind") == "check" { print line_kv("head") "\t-\t" line_kv("evidence") "\tcheck" }')" || return 2
     heads="$(printf '%s\n' "$runs" | awk -F'\t' '$1 != "" && !s[$1]++ { print $1 }')"
     after="$(git -C "$PV_REPO" rev-list --ancestry-path "^$RR_HEAD" $heads 2>/dev/null)"; arc=$?
     notin="$(git -C "$PV_REPO" rev-list "^$RR_HEAD" $heads 2>/dev/null)"; brc=$?
@@ -2188,7 +2187,7 @@ RR_AGAINST_EOF
       RR_CHG="$(_wt_check_judge "$PV_REPO" "$RB_BASE" "$RR_HEAD")" || RR_CHG=""
       [ -z "$RR_TR" ] || [ -z "$RB_WORD" ] || RR_TR="$RR_TR · judged by ${RB_BASE:0:8}, set by $RB_WORD"
     fi
-    poker_fold_ask RR_ALL "$RR_AGAIN" "$PV_PLAN" poker_fold_all; RR_BEFORE="$(rr_before "$RR_ALL")"
+    RR_BEFORE="$(rr_before)" || poker_fold_unread "$RR_AGAIN"
 
     # The page is `card.sh release`'s; a page it refuses is never written.
     if ! RR_TEXT="$(rr_facts | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" release)"; then
