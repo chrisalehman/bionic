@@ -243,8 +243,7 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> -> `<n><TAB><minutes|unverified>` over the closed rounds opened after the plan's approval, the
-# tool's own goal asks left out; rc 1 with no approval.
+# owed_stops <plan> -> `<n> <minutes>`: the person's asks since step 3
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
