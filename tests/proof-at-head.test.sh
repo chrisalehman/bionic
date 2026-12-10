@@ -227,6 +227,15 @@ expect_eq "LOG-6 two suites the log inherits at one head are two debts, each rea
 PL_B="$(sed -n 's/^base-sha: //p' "$PL_PLAN")"; printf '\n## Notes\n\n  base-sha: %s\n' "$PL_H" >> "$PL_PLAN"
 expect_eq "LOG-7 the base is the header's, a commit other than the one a line of the body names" "$PL_B|$PL_H|yes" \
   "$(bash -c '. "$1/proof.sh" && proof_plan_base "$2" "$3"' _ "$PAH_LIB" "$PL_PLAN" "$PL")|$(sed -n 's/^  base-sha: //p' "$PL_PLAN")|$([ -n "$PL_B" ] && [ "$PL_B" != "$PL_H" ] && echo yes)"
+# fails-when: a judge reads a finding's moves elsewhere than the review proof the state keeps: a move to fixed loses its
+# row, a move to fix leaves its reading passing, or a landing row's own settled finding goes unread.
+R=record/wave-01-fixture/mv.md; printf 'reviewed: %s..%s\nfindings: 1\nfinding: 1 S3 on lib/c.sh:1 t\nsentence: 1 s\n' "$PL_H" "$PL_H" > "$PL/.bionic/docs/$R"
+for e in "proof|kind=review|head=$PL_H|evidence=$R|question=mv|result=pass|scope=piece" "finding|ref=$R#1|to=fix|by=o|words=w|why=y" \
+  "finding|ref=$R#2|to=fixed|row=T7|by=o" "finding|ref=$R#3|to=fixed|row=T1|by=o"; do printf 'run/v1|ev=%s|at=2026-10-04T14:00:00Z\n' "$e" >> "$PL_LOG"; done
+seal_fixture "$PL_PLAN" "$PL_LOG"
+expect_eq "LOG-8 the judges read the moves the log alone holds: each move to fixed by its row, a move to fix failing its reading, T7's own" \
+  "T1 #3|T7 #2|pass fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && { _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4"
+  _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
 
 section "§KEEP: the run's one present is kept beside its copy and serves every caller, one file a run"
 # fails-when: an approval planted in a state at the old path is read, or one planted beside the copy is not what both a
