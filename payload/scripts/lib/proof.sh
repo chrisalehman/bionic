@@ -655,22 +655,22 @@ _proof_moved_fixed() {
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
 # each question and scope's newest pass (a pass restates what it keeps); rc 2, nothing printed, when the facts are unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" log reads docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' sq="'" IFS=$' \t\n'
+  local plan="${1:-}" tree="${2:-}" k seen="" docs ev fixed moves rec h got n s r t mv out="" nl=$'\n' sq="'" IFS=$' \t\n'
   [ -f "$plan" ] || return 0
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
-  _proof_reader_load && _proof_roots_load && _proof_fields && log="$(reader_log "$plan")" || return 2
-  _proof_findings_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
-  reads="$(line_answers "$log" '
-    $1 == "proof" && line_kv("kind") == "review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" { if (!(e in hd)) o[++n] = e; hd[e] = line_kv("head") }
-    END { for (i = 1; i <= n; i++) print o[i] "\t" hd[o[i]] }')" || return 2
+  _proof_reader_load && _proof_roots_load && _proof_fields || return 2
+  _proof_findings_load "$plan" && _proof_reviews_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
   fixed="$(proof_fixed "$plan" "$tree")" || return 2
   docs="$(docs_root "$tree" 2>/dev/null)"
   moves="$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
     { b = proof_bound($0); if (b == "") next; m = proof_move_of($0); if (m == "") next
       if (!(b in to)) o[++n] = b; to[b] = m }
     END { for (i = 1; i <= n; i++) print o[i] "\t" to[o[i]] }')"
-  while IFS='	' read -r rec h; do
-    [ -n "$rec" ] || continue
+  while IFS='	' read -r k rec _; do
+    [ "$k" = R ] || continue
+    # Each record once, at the newest head its scopes give.
+    case "$nl$seen" in *"$nl$rec$nl"*) continue ;; esac; seen="$seen$rec$nl"
+    h="$nl$_PROOF_REVIEWS"; h="${h##*"$nl"R	"$rec"	}"; h="${h#*	}"; h="${h%%	*}"
     if ! got="$(proof_findings "$docs/$rec" 2>&1)"; then
       printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$got" >&2
       continue
@@ -689,9 +689,7 @@ proof_findings_standing() {
     done <<PROOF_STANDING_FINDINGS
 $got
 PROOF_STANDING_FINDINGS
-  done <<PROOF_STANDING_READS
-$reads
-PROOF_STANDING_READS
+  done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
 }
 
@@ -1269,7 +1267,7 @@ _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/re
 
 # The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
 _PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
-_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_REVIEWS=""; _PROOF_REVIEWS_AT=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""; _PROOF_IX=""
+_PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_REVIEWS=""; _PROOF_REVIEWS_AT=""; _PROOF_HELD_REVIEWS=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""; _PROOF_IX=""
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
   if _proof_held_dir; then
@@ -1548,14 +1546,17 @@ _proof_findings_load() {
   _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
-# <TAB><head><TAB><bound>` then `M<TAB><evidence>#<n><TAB><to><TAB><row>` per finding moved whole; read once a load; 2 unread
+# <TAB><head><TAB><bound>`, and once per finding moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; read once a load;
+# 2 unread. A record kept under two scopes gives each moved finding once.
 _proof_reviews_load() {
   [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
+  if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_REVIEWS="$_PROOF_HELD_REVIEWS"; return 0; fi
   _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
   [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_REVIEWS="$(present_state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
     print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" line_kv("bound")
-    n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); print "M\t" e "#" f[1] "\t" f[2] "\t" f[3] } }')" || return 2
+    n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); id = e "#" f[1]
+      if (!(id in s)) { s[id] = 1; print "M\t" id "\t" f[2] "\t" f[3] } } }')" || return 2
   _PROOF_REVIEWS_AT="$_PROOF_FACTS_KEY"
 }
 
@@ -1563,8 +1564,8 @@ _proof_reviews_load() {
 _proof_findings_hold() {
   _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""
   [ -n "${1:-}" ] || return 0
-  _proof_findings_load "$1" || return 2
-  _PROOF_HELD_FINDINGS="$_PROOF_FINDINGS"; _PROOF_HELD_FACTS="$_PROOF_FACTS"; _PROOF_HELD_PLAN="$1"
+  _proof_findings_load "$1" && _proof_reviews_load "$1" || return 2
+  _PROOF_HELD_FINDINGS="$_PROOF_FINDINGS"; _PROOF_HELD_REVIEWS="$_PROOF_REVIEWS"; _PROOF_HELD_FACTS="$_PROOF_FACTS"; _PROOF_HELD_PLAN="$1"
   _PROOF_HELD_FACTS_FILE=""; ! _proof_held_dir || _PROOF_HELD_FACTS_FILE="$_PROOF_HELD_FOLD"
 }
 # _proof_held_facts_at <plan> -> 0 with the held facts ready; 1 when none are held or a proof is pending.
@@ -1800,7 +1801,7 @@ proof_pass_conflict() {
 # keeps, nothing when none is bound and none is fixed; 2 unreadable. The commit wall is handed these, so wall and judge agree.
 proof_readings_derived() {
   # What the gate is handed is part of its verdict, so it is read from the log.
-  local _PROOF_FRESH=1 plan="${1:-}" tree="${2:-}" droot="" k e r h b any="" fixed="" out=""
+  local _PROOF_FRESH=1 plan="${1:-}" tree="${2:-}" droot="" k e r h b any="" fixed="" out="" nl=$'\n'
   [ -f "$plan" ] || return 0
   _proof_reviews_load "$plan" || return 2
   if [ -n "$tree" ]; then
@@ -1811,6 +1812,7 @@ proof_readings_derived() {
   while IFS='	' read -r k e r h b; do
     [ "$k" = R ] || continue
     any="$any$b"
+    case "$nl$out" in *"$nl$e	$r	"*) continue ;; esac
     _proof_reading_result_var "$plan" "$droot" "$e" "$r" "$h" "$tree" "$fixed" || return 2
     out="$out$e	$r	$PROOF_DERIVED
 "
@@ -2511,7 +2513,7 @@ review	"*)
       for (i = 1; i <= n; i++) { q = Q[i]; printf "%s|%s|%s|%s|%s|%s|%s|%s|%s\n", q, pt[q], pr[q], ph[q], pe[q], wt[q], wr[q], we[q], wh[q] }
     }')"
   case "$owed" in review"	"*|*"
-review	"*) fixed="$(proof_fixed "$plan" "$tree")" || { _facts_unread "$plan"; return; }; born="$(_facts_born_landings "$plan" "$tree" "$fixed")" || { _facts_unread "$plan"; return; }
+review	"*) _proof_reviews_load "$plan" && fixed="$(proof_fixed "$plan" "$tree")" || { _facts_unread "$plan"; return; }; born="$(_facts_born_landings "$plan" "$tree" "$fixed")" || { _facts_unread "$plan"; return; }
                    chk="$(_proof_release_proved "$plan" "$tree")" || { _facts_unread "$plan"; return; } ;; esac
   while IFS= read -r fact; do
     [ -n "$fact" ] || continue
