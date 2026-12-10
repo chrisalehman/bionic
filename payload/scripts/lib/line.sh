@@ -856,13 +856,13 @@ _line_answered_records() {  # <plan> <row>
 }
 # _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding's newest fix by a landing; 2 unread
 _line_landing_moves() {
-  _line_findings "$1" 'line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
+  _line_kept "$1" present_lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
-_line_findings() {  # <plan> <program> -> it over the lists' finding items; 2 unread
+_line_kept() {  # <plan> <present_lists|line_answers> <awk options> <program> -> it over the run's lists or state; 2 unread
   local log
   bionic_need reader.sh reader_log && bionic_need present.sh present_lists || return 2
   log="$(reader_log "$1")" || return 0
-  present_lists "$log" '$1 != "finding" { next } '"$2"
+  "$2" "$log" "${@:3}"
 }
 # Closes the ask of each question whose review proof names one of the row's records and no longer fails.
 _line_born_close() {  # <plan> <root> <row>
@@ -945,14 +945,11 @@ LINE_OWN_SITES
   done
 }
 # _line_moves <plan> <row> -> `<record>#<n> TAB <fixed|carried> TAB <row>` per finding the row's landing has still to
-# settle, `<record>#<n> TAB <defer|fix|fixed>` per finding of a kept review moved whole, `<record> TAB kept` per kept review
+# settle; per kept proof `<record> TAB kept`, then `<record>#<n> TAB <defer|fix|fixed>` per finding it moved whole
 _line_moves() {
-  local log
-  bionic_need reader.sh reader_log || return 2
-  log="$(reader_log "$1")" || return 0
-  line_answers "$log" -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
+  _line_kept "$1" line_answers -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
       for (i = 1; i <= n; i++) { j = match(s[i], /:[a-z]+$/); print substr(s[i], 1, j - 1) "\t" substr(s[i], j + 1) "\t" r } }
-    $1 == "proof" && $2 == "kind=review" && (e = line_kv("evidence")) != "" { print e "\tkept"; n = split(line_kv("moved"), s, ",")
+    $1 == "proof" && (e = line_kv("evidence")) != "" { print e "\tkept"; n = split(line_kv("moved"), s, ",")
       for (i = 1; i <= n; i++) { split(s[i], f, ":"); print e "#" f[1] "\t" f[2] } }'
 }
 # line_settle <plan> <row> <commit> <copy> <at> -> 0, LINE_SETTLED_F the settled findings space-separated; 1 unread.
