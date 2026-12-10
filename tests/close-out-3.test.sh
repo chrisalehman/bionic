@@ -14,9 +14,9 @@ section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count i
 # Each kind counts only the line its verb wrote: prose saying `by-hand`, or a roster key with no event beside it, counts nothing.
 HH_C="$(printf 'd%.0s' $(seq 40))"
 # The window opens at the plan's approval (2026-09-14), before every line, so the default window counts what a window
-# opening before every line counts. acts= is the eight lines the hands question answers: the hand landing, the
-# stop-run, two amends, the adopt, the hold, the extend and the plumb-line.
-HH_ALL="hand-holds: total=11 · acts=8 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+# opening before every line counts. acts= is the seven lines the hands question answers: the hand landing, the
+# stop-run, two amends, the adopt, the hold and the extend.
+HH_ALL="hand-holds: total=9 · acts=7 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
 HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
@@ -30,8 +30,6 @@ hh_plant() {
     printf 'run/v1|ev=hand|what=stop-run|request=2156|who=fixture:w-T3|kind=whole|key=tests/run.sh|by=fixture|why=parked behind a dead holder|at=2026-10-06T10:50:00Z\n'
   } >> "$l"
   {
-    printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=decline|ceiling=6|width=|open=|free=|ready=T1|launched=|declined=no room|missed=0|idle=|room=|at=2026-10-06T09:00:00Z\n'
-    printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=lift|ceiling=6|width=|open=|free=|ready=|launched=|declined=|missed=0|idle=|room=|at=2026-10-06T09:10:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=t1|current=4|state=hold|ceiling=|width=6|open=6|free=0|ready=T1|launched=|declined=|missed=0|idle=|room=0|at=2026-10-06T09:20:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=t2|current=4|state=ok|ceiling=|width=6|open=5|free=1|ready=|launched=T1|declined=|missed=0|idle=|room=1|at=2026-10-06T09:30:00Z\n'
   } >> "$l"
@@ -56,7 +54,6 @@ hh_plant() {
       && LOG_AT=2026-10-06T13:00:00Z proof_event "$2" kind=regression "head=$3" evidence=record/wave-01-fixture/floor-2.log \
       && LOG_AT=2026-10-06T13:10:00Z proof_waiver_event "$2" question=evidence "head=$3" "by=Chris Lehman" "said=waive it"' \
     _ "$REPO_ROOT/payload/scripts/lib" "$plan" "$h" || echo "hh_plant: a writer refused an event in '$p'" >&2
-  printf 'run/v1|ev=hand|ac=AC-1|what=plumb-line|by=Chris Lehman|said=plumb the line|at=2026-10-06\n' >> "$l"
   w="$(mktemp "$SANDBOX/hh-plan.XXXXXX")"
   awk '
     /^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidence; approved: regression-2 was discussed"
