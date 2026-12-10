@@ -633,6 +633,20 @@ mvp() { local p o=""; for p in 400 800 1200 1600 1914; do { head -n $p "$ST4"; p
 fl_x() { awk '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9](T[0-9:]{8}Z)?/)) { t = substr($0, RSTART, RLENGTH); if (!(t in m)) m[t] = "x" ++k; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; }
 expect_eq "M-_proof_regression_heads prints the newest green regression head" "$(x() { echo $1 $1 $1 $1 $1; }; x 3393557345)" \
   "$(mvp '_proof_regression_heads "$4" "$3"' "$(N=0; fl verdict "kind=regression|commit=$H|suite=a.sh|result=green")")"
+# The findings judges over two planted reviews: a finding of each moved to fixed for T7 (not landed) and for T1 (handed
+# as landed), a carry to T7 and a defer; mvr writes the two records and a tree whose docs are the log's.
+MF="$(N=0; R=record/mvp/r.md; Q=record/mvp/s.md; fl proof "kind=review|question=structure|scope=piece|result=pass|head=$H|evidence=$R"
+  fl proof "kind=review|question=adversarial|scope=piece|result=pass|head=$H|evidence=$Q"
+  fl finding "ref=$R#1|to=deferred"; fl finding "ref=$R#2|to=fixed|row=T7|by=o"; fl finding "ref=$R#3|to=fixed|row=T1|by=o"; fl finding "ref=$R#4|to=carried|row=T7"
+  fl finding "ref=$Q#1|to=fixed|row=T1|by=o"; fl finding "ref=$Q#2|to=defer|by=o|words=w|why=y")"
+MR='W="$(mktemp -d)"; mkdir -p "$W/.bionic"; ln -s "${3%/record/mvp/run.log}" "$W/.bionic/docs"; for r in r s; do printf "reviewed: %s..%s\nquestion: q\nresult: pass\nscope: piece\nfindings: 4\n" aaaaaaaaaa bbbbbbbbbb > "${3%/*}/$r.md"; for n in 1 2 3 4; do printf "finding: %s S3 on lib/x.sh:%s t%s\nsentence: %s The sentence.\n" $n $n $n $n >> "${3%/*}/$r.md"; done; done; '
+x() { echo $1 $1 $1 $1 $1; }
+expect_eq "M-_proof_binding_table derives each review: T7's fix still fails r.md, T1's landed fix drops from s.md" "$(x 2036737584)" \
+  "$(mvp "$MR"'for r in r s; do _proof_reading_result_var "$4" "$W/.bionic/docs" record/mvp/$r.md pass "" "" ""; printf "%s:%s " $r "$PROOF_DERIVED"; _proof_reading_result_var "$4" "$W/.bionic/docs" record/mvp/$r.md pass x "$W" "$(printf "record/mvp/r.md#3\tT1\tc\tmoved\nrecord/mvp/s.md#1\tT1\tc\tmoved")"; printf "%s " "$PROOF_DERIVED"; done; echo' "$MF")"
+expect_eq "M-proof_readings_derived hands the wall each planted reading's derived result" "$(x 3236071061)" "$(mvp "$MR"'proof_readings_derived "$4" "$W" | grep record/mvp/ | sort' "$MF")"
+expect_eq "M-_proof_moved_fixed names each planted move to fixed with its row" "$(x 2726131995)" "$(mvp '_proof_moved_fixed "$4" | grep record/mvp/ | sort' "$MF")"
+expect_eq "M-_line_moves gives T7's landing its own fixed and carried, and the moves a site match skips" "$(x 389407918)" \
+  "$(mvp '_line_moves "$4" T7 | grep record/mvp/ | awk -F"\t" '"'"'$3 == "T7" && $2 ~ /^(fixed|carried)$/ { print "own " $1 " " $2 } $2 ~ /^(defer|fixed)$/ { print "skip " $1 }'"'"' | sort -u' "$MF")"
 
 # The sitrep's and the close's printers over five prefixes of the 1,914 log; dates, clocks and the copy's folder are cut.
 cat > "$SANDBOX/pr.sh" <<'M'
