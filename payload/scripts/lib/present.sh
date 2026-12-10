@@ -231,7 +231,7 @@ _PRESENT_STATE_AWK='
       if (sg(H = "row|row=" F[i], "first") != "" && sg(H, "checks") !~ /-$/) sx(H, "checks", sU "-") }
     if (sE == "drain" && vf("state") == "stop" && sU >= 0) for (X in SA) if (index(X, "row|row=") == 1 && sg(X, "checks") ~ /-$/) se(X, "checks")
     if (sE == "proof" && vf("kind") == "regression") { st("regproof"); if (sg("count|of=regproof", "n") + 0 > 1 && !index("," vf("evidence") ",", "," sg("last|of=regrun", "log") ",")) st("second") }
-    if (sE == "proof" && vf("kind") == "inherited") { sn("inherited|" sh); sn("\001inherited|" sh) }
+    if (sE == "proof" && vf("kind") == "inherited") sn("inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
       srw(X, "^(kind|question|ac|scope|point)=", sg(X, "evidence") == vf("evidence") ? "bound moved" : ""); ss(X, "n", SLN) }
     if (sE == "proof" && (V = vf("evidence")) != "") for (X in SA) if (index(X, "\001whole|") == 1 && (W = sg(X, "log")) != "" && index("," V ",", "," W ",")) ss(X, "cited", 1)
@@ -290,7 +290,7 @@ _PRESENT_STATE_AWK='
     for (i = 1; i <= n; i++) { split(z[i], y, ":"); KF[y[1]] = y[2] } KL["finding"] = 2; KL["hand"] = 2; KL["landing"] = 4; KL["ruling"] = 2; KL["decision"] = 2; KL["round"] = 3; KL["whole"] = 2
     RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"
     SKINDS = "run count asked sum last row task pub seen ret wait iv batch verdict gr standing told proof inherited ask rule approval instruct debt one regress unjudged"
-    LKINDS = "finding hand landing waiver inherited ruling decision round whole"
+    LKINDS = "finding hand landing waiver ruling decision round whole"
     SEND = sof + 0; SLN = sln + 0; if (si != "") { while ((getline x < si) > 0) sls(x); while ((getline x < li) > 0) sll(x) } if (!("run" in SA)) { sn("run"); ss("run", "step", ""); ss("run", "gone", 0); ss("run", "approved", ""); ss("run", "told", 0) } }
   /^\035$/ && !M { M = 1; POS = at + 0; SIN = kin != ""; next }
   SIN == 1 { if ($0 == "\036") SIN = 2; else sls($0); next }
@@ -303,7 +303,7 @@ _PRESENT_STATE_AWK='
     close(so); printf "lists/v1|plugin=%s|fold=%s|off=%d\n", plugin, fold, SEND > lo
     n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) > lo
     close(lo) } }'
-PRESENT_FOLD=3953239823
+PRESENT_FOLD=3124615347
 PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
 _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_AWK=""; _PRESENT_SRC="${BASH_SOURCE[0]}"; [[ $_PRESENT_SRC == /* ]] || _PRESENT_SRC="$PWD/$_PRESENT_SRC"
 _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""; _PRESENT_PLUGIN=""
@@ -371,8 +371,6 @@ present_log() {
   _present_fold "$log" "$st" "$n" "${h##*$'\n'}" "$new" "${c:+$((c + 5))}" "$at" "$off" "$so" "$sn" "$sw" || return 2
   _PRESENT_ST="$st" _PRESENT_LOGP="$log" _PRESENT_SLOG="$log"; PRESENT_KEY="$st $n"
 }
-# _present_key <code> -> _PRESENT_CODE, the older answers' key: the code's bytes and its lines on one line, so a load
-# reads the key back in one read, whatever the code's length
 _present_key() {
   local IFS=$'\n' LC_ALL=C a g=1; case $- in *f*) g="" ;; esac
   set -f; a=($1); [ -z "$g" ] || set +f; IFS=$'\037'; _PRESENT_CODE="${#1}|${a[*]}"
