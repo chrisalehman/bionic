@@ -358,7 +358,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # ` · unplaced=0`, since the fold places each line it counts. Read-only; an absent source counts zero.
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
   local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
-  local since="" until="" want="" own="" cp="" f="" r=line_answers rc
+  local since="" until="" want="" own="" cp="" f="" r=line_answers rc dlu dec=0 lif=0 u1=0
   shift 3
   while [ $# -ge 1 ]; do
     case "$1" in --since) since="${2:-}"; shift ;; --until) until="${2:-}"; shift ;; --calls) want=1 ;; --own) own=1 ;; esac
@@ -373,12 +373,21 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
         HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
           CR[i] = line_kv("recorded") + 0; CC[i] = c "\n" }'
     fi
+    # A window of its own is counted over a copy of the log cut at its end, its step-3 approval at its start; the
+    # declines and lifts, history no verb writes now, and the moves to fixed of rows never published are read there.
     if [ -n "$own" ] && log_file "$log"; then
-      bionic_new "${TMPDIR:-/tmp}/bionic-hh" && f="$BIONIC_NEW" && awk -F'|' -v s="$since" -v u="$until" "$_LINE_FIELDS_AWK"'
+      bionic_new "${TMPDIR:-/tmp}/bionic-hh" && f="$BIONIC_NEW" && dlu="$(awk -F'|' -v s="$since" -v u="$until" -v f="$f" "$_LINE_FIELDS_AWK"'
         function z(t, e) { return length(t) == 17 ? substr(t, 1, 16) e "Z" : t }
-        BEGIN { if (s != "") print "run/v1|ev=approval|key=step3|at=" z(s, ":00"); u = z(u, ":59") }
-        $2 == "ev=approval" && line_kv("key") == "step3" { next }
-        u == "" || (a = line_kv("at")) == "" || a <= u' "$_LOG_FILE" > "$f" && log="$f" || { rm -f "$f"; return 2; }
+        BEGIN { s = z(s, ":00"); u = z(u, ":59"); if (s != "") print "run/v1|ev=approval|key=step3|at=" s > f }
+        { e = line_kv("ev"); t = z(line_kv("at"), ":00"); w = t != "" && t > s && (u == "" || t <= u) }
+        e == "published" && line_kv("kind") != "" { L[line_kv("row")] = 1 }
+        e == "stop" && w { D[line_kv("state")]++ }
+        e == "finding" && w && line_kv("to") == "fixed" && line_kv("by") != "landing" { F[line_kv("row")]++ }
+        e == "approval" && line_kv("key") == "step3" { next }
+        u == "" || t == "" || t <= u { print > f }
+        END { for (r in F) if (!(r in L)) x += F[r]; print D["decline"] + 0, D["lift"] + 0, x + 0 }' "$_LOG_FILE")" \
+        && log="$f" || { rm -f "$f"; return 2; }
+      read -r dec lif u1 <<< "$dlu"
     fi
     hands="$("$r" "$log" -v HH_C="$since" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
       $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
@@ -387,9 +396,9 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     rc=$?; [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
     read -r hand stp ney fl wv fix amd hld ext ado acts <<< "$hands"
   fi
-  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=0 · lifts=0 · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
-    $(( hand + stp + amd + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "${amd:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
-  if [ -n "$since" ] || [ -n "$until" ]; then printf ' · unplaced=0'; fi
+  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=%d · lifts=%d · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
+    $(( hand + stp + dec + lif + amd + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "$dec" "$lif" "${amd:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
+  if [ -n "$since" ] || [ -n "$until" ]; then printf ' · unplaced=%d' "$u1"; fi
   printf '\n'
   case "$hands" in *$'\n'*) printf '%s\n' "${hands#*$'\n'}" ;; esac
   return 0
@@ -414,7 +423,7 @@ hand_holds_window() {
 # hand_holds_verb <landing record> <project root> <plan> <since> <until> -> the counts over the window, then the ends
 # that bound it, read from records (hand_holds_window) when neither is named; before delivery it runs to now and says so.
 hand_holds_verb() {
-  local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s u st sw uw no="hand-holds: not read — the run's facts could not be read"
+  local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s u st sw uw own="" no="hand-holds: not read — the run's facts could not be read"
   if [ -n "$since" ] || [ -n "$until" ]; then
     hand_holds_report "$rec" "$root" "$plan" ${since:+--since "$since"} ${until:+--until "$until"} --own || { printf '%s\n' "$no"; return 2; }
     printf 'hand-holds window: since %s · until %s\n' "${since:-the first line}" "${until:-now}"
@@ -424,7 +433,9 @@ hand_holds_verb() {
   IFS=$'\t' read -r s u st <<< "$e"
   [ "$s" != - ] || s=""
   [ "$u" != - ] || u=""
-  if [ -n "$s" ] || [ -n "$u" ]; then hand_holds_report "$rec" "$root" "$plan" ${s:+--since "$s"} ${u:+--until "$u"}
+  # a delivered run's window ends at its delivery, read as a window of its own
+  [ "$st" != delivered ] || own=--own
+  if [ -n "$s" ] || [ -n "$u" ]; then hand_holds_report "$rec" "$root" "$plan" ${s:+--since "$s"} ${u:+--until "$u"} $own
   else hand_holds_report "$rec" "$root" "$plan"; fi || { printf '%s\n' "$no"; return 2; }
   if [ -n "$s" ]; then sw="since $s (the plan's approval)"; else sw="since the first line (the plan has no approval)"; fi
   if [ "$st" = delivered ]; then uw="until $u (delivered:)"; else uw="until now: the run's log holds no delivery yet"; fi
