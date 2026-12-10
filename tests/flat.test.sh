@@ -578,7 +578,7 @@ LL="${READER%/*}/lib"; for ls in "$LL/proof.sh:proof_inherited_lines" "$LL/proof
   "$LL/reader.sh:reader_main" "$LL/line.sh:line_standing_open" "$BIONIC_HOOKS_DIR/poker/sitrep.sh:_sitrep_ledger_facts"; do
   b="$(sed -n "/^${ls#*:}() {/,/^}/p" "${ls%%:*}")"
   fl_judge "LS-${ls#*:}" "LS-${ls#*:} loads the answers through the door alone" "$(printf '%s\n' "$b" | grep -c .) lines" \
-    awk -v b="$b" 'BEGIN { exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines/) }'
+    env B="$b" awk 'BEGIN { b = ENVIRON["B"]; exit !(b != "" && b !~ /present_(at|ask|log|read)|_present_lines/) }'
 done
 
 setup_section "MOVE — each reader moved onto the stored state answers as it did over the kept present"
