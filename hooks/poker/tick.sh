@@ -519,7 +519,7 @@ tick_published_of() {
 tick_untold() {
   line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
     BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1; else t["S" line_kv("seq")] = 1 }; close(tf) } }
-    $1 ~ /^(standing|told)$/ && !(("S" line_kv("seq")) in t) { print ($1 == "told" ? substr($0, index($0, "|run/v1|") + 1) "|seq=" line_kv("seq") : "run/v1|ev=standing|" substr($0, 10)) }
+    $1 ~ /^(standing|told)$/ && !(("S" line_kv("seq")) in t) { print ($1 == "told" ? "" : "ev=standing|") $0 }
     $1 == "pub" { p = 1; if (!(pk() in t)) pub() }
     $1 == "ret" { r = r substr($0, length($1 $2) + 3) "\n" }
     $1 == "wait" { l = substr($0, length($1 $2) + 3); if (!(l in t)) w = w l "\n" }
