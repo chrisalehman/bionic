@@ -493,17 +493,17 @@ oc_rows() {  # <page> -> the page with the integrate row declaring copies and a 
   awk '/^\| T3 \| 8 \|/ { sub(/merge into main/, "merge into main · before-card: copies"); print
     print "| T4 | 5 | test | the whole run | T1 | 30 | REQ-1 | — | — |"; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
 }
-oc_run() { printf 'run/v1|ev=run|log=.bionic/tmp/runs/%s.log|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator%s|at=2026-10-12T14:30:00Z\n' "$@"; }  # <name> <head> <rc> [|answers=<row>]
+oc_run() { printf 'run/v1|ev=run|log=.bionic/tmp/runs/%s.log|head=%s|dirty=0|rc=%s|sha256=0|starter=orchestrator%s|at=2026-10-12T14:30:00Z\n' "$@"; }  # <name> <head> <rc> [|<field>=<value>]
 cp "$RFC/.bionic/config.yaml" "$TMPROOT/oc-cfg" 2>/dev/null; printf 'release-check: bash tests/a.test.sh\n' >> "$RFC/.bionic/config.yaml"
 printf 'head=%s rc=0\nbase=%s (base-sha)\n' "$FC_R" "$FC_B" > "$FC_REC/release-check-oc.log"
 OC_L="release check over ${FC_B:0:8}..$FC_H8"
 fc_plan "$FC_GOOD
-$(oc_run main-copies "$FC_C" 0)" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
+$(oc_run main-copies "$FC_C" 0 "|card=copies")" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
 expect_eq "OC-1 no run at the head: the release check, the planned whole run and the declared name each read not run, a run behind the head not counted" \
   "yes|yes|yes|" "$(fc_has "$OC_T" "$OC_L — not run")|$(fc_has "$OC_T" "T4, a planned whole run — not run")|$(fc_has "$OC_T" "copies — not run")|$(fc_has "$OC_T" "copies — ran")"
 fc_plan "$FC_GOOD
 $(fc_line check "$FC_R" 2026-10-12T14:20:00Z record/wave-x/release-check-oc.log)
-$(oc_run main-copies-2 "$FC_R" 0)
+$(oc_run main-copies-2 "$FC_R" 0 "|card=copies")
 $(oc_run main-a.test.sh "$FC_R" 1 '|answers=T4')" "" oc_rows; fc_page --preview; OC_T="$(fc_under Tests | fc_flat)"
 expect_eq "OC-2 each run at the head: read as run with its result and head" "yes|yes|yes" \
   "$(fc_has "$OC_T" "✅ $OC_L — ran rc=0 at $FC_H8")|$(fc_has "$OC_T" "✖️ T4, a planned whole run — ran rc=1 at $FC_H8")|$(fc_has "$OC_T" "✅ copies — ran rc=0 at $FC_H8")"
