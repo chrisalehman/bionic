@@ -191,8 +191,8 @@ _PRESENT_STATE_AWK='
       if (sg(X, "n") > 1) ss(X, "n", sg(X, "n") - 1); else delete SA[X] }
     if (sE == "ready") { sn(sK); se(sK, "returns"); if (sZ == "") ss(sK, "first", sT); if (sY == "") { ss(sK, "open", sT); sc(sK, "cand"); ss(sK, "suites", "") }
       sc(sK, "stalled bar until sid tree branch debt carrier commit name"); ss(sK, "rd", ""); if (sC != "") sd(sK, "oc", substr(sC, 1, 12)) }
-    if (sE == "candidate" && sY != "") { ss(sK, "cand", sC); ss(sK, "cbase", vf("base")); ss(sK, "cat", sT); sc(sK, "stalled suites") }
-    if (sE == "candidate" && (sK in SA)) { sd(sK, "oc", substr(sC, 1, 12)); ss(sK, "hc", 1) }
+    if (sE == "candidate") { if (sY != "") { ss(sK, "cand", sC); ss(sK, "cbase", vf("base")); ss(sK, "cat", sT); sc(sK, "stalled suites") }
+      if (sK in SA) { sd(sK, "oc", substr(sC, 1, 12)); ss(sK, "hc", 1) } }
     if (sE == "stalled" && sY != "") { ss(sK, "stalled", sT); for (X in SA) if (index(X, "seen|row=" sR "|") == 1) ss(X, "nones", "")
       ss("run", "told", N = sg("run", "told") + 1); sn(X = "told|row=" sR); SA[X] = X "|seq=" N "|" $0 }
     if (sE == "check" && sZ != "") { X = vf("state"); if (X == "start" && sg(sK, "checks") !~ /-$/) sx(sK, "checks", sU "-"); if (X == "stop") se(sK, "checks") }
@@ -204,10 +204,9 @@ _PRESENT_STATE_AWK='
       if (sZ != "") { srb(sK); ss(sK, "runs", sg(sK, "runs") + 1); if (V != "absent" && (W = vf("width")) ~ /^[0-9]+$/) ss(sK, "width", W) }
       if (vf("batch") != "" && (X = "batch|id=" vf("batch")) in SA) for (i = split(sg(X, "rows"), F, ","); i; i--) if (F[i] != sR && sg(H = "row|row=" F[i], "first") != "") srb(H, 1) }
     if (sE == "returned" && sY != "") { se(sK, "checks"); sx(sK, "returns", sU "-"); sc(sK, "why log") }
-    if (sE == "published" && (W = vf("kind")) ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK)
-      sdel("one|of=width|"); ss(sK, "oc", ""); ss(sK, "hc", "") }
-    if (sE == "published" && sZ != "") { se(sK, "checks"); for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) ss(sK, F[i], ""); ss(sK, "landed", sC) }
     if (sE ~ /^(returned|published)$/) { sdel("seen|row=" sR "|"); if (sY != "") { ss(sK, "open", ""); ss(sK, "close", sE); ss(sK, "closed", sT); delete SA["told|row=" sR] } }
+    if (sE == "published") { if (vf("kind") ~ /^(queue|hand|git)$/ && sR != "" && sU >= 0) { st("landed"); sland(sK); sdel("one|of=width|"); ss(sK, "oc", ""); ss(sK, "hc", "") }
+      if (sZ != "") { se(sK, "checks"); for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) ss(sK, F[i], ""); ss(sK, "landed", sC) } }
     if (sE == "published" && sY != "") { o = -1; for (X in SA) if (index(X, "row|row=") == 1 && sg(X, "open") != "" && (W = iso2epoch(sg(X, "first"))) >= 0 && (o < 0 || W < o)) o = W
       for (X in SA) if (index(X, "iv|row=") == 1) { n = split(sg(X, "runs"), F, ","); split(F[n], H, "-"); if (o < 0 || substr(H[2], 1, index(H[2] ":", ":") - 1) + 0 < o) delete SA[X] }
       for (X in SA) if (index(X, "batch|id=") == 1) { n = split(sg(X, "rows"), F, ","); for (i = 1; i <= n; i++) if (sg("row|row=" F[i], "open") != "") break; if (i > n) delete SA[X] } }
@@ -270,7 +269,7 @@ _PRESENT_STATE_AWK='
     close(so); printf "lists/v1|plugin=%s|fold=%s|off=%d\n", plugin, fold, SEND > lo
     n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) > lo
     close(lo) } }'
-PRESENT_FOLD=2144635521
+PRESENT_FOLD=1732158468
 PRESENT_FILE=""; PRESENT_KEY=""; PRESENT_WHOLE=""; _PRESENT_TEXT=""; _PRESENT_SK=0; _PRESENT_FX=""; _PRESENT_FK=""
 _PRESENT_IX=""; _PRESENT_CODE=""; _PRESENT_AWK=""; _PRESENT_SRC="${BASH_SOURCE[0]}"; [[ $_PRESENT_SRC == /* ]] || _PRESENT_SRC="$PWD/$_PRESENT_SRC"
 _PRESENT_ST=""; _PRESENT_LOGP=""; _PRESENT_HEAD=""; _PRESENT_EDGE=""; _PRESENT_PLUGIN=""
