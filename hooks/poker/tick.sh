@@ -418,9 +418,9 @@ tick_room_last() {
 # tick_width_key <plan> <step> -> the WIDTH question's key: the waiting rows, their waits and the rows landed. Not the
 # room: it is one row at every asking, so no answer is about it.
 tick_width_key() {
-  local a b
-  read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3
-    units_rows "$1" 2>/dev/null | awk -F'\t' '$10 == "landed" { n++ } END { print n + 0 }'; } | cksum)"
+  local a b l n=0
+  while IFS= read -r l; do [[ $l =~ ^([^$'\t']*$'\t'){9}landed($'\t'|$) ]] && n=$((n + 1)); done <<< "$(units_rows "$1" 2>/dev/null)"
+  read -r a b _ <<< "$( { units_waiting "$1" "$2" 2>/dev/null | cut -f1-3; echo "$n"; } | cksum)"
   printf '%s-%s' "$a" "$b"
 }
 tick_width_answered() {  # <plan> <key> -> rc 0 when the state holds a width answer at <key>
