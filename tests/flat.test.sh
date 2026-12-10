@@ -18,7 +18,6 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # The cases a later change still owes, one `<case>=<row>` a line: each runs and must fail, and once it passes it fails the
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
-LS-proof_inherited_lines=T60
 LS-_proof_present=T61
 LS-_proof_findings_load=T60
 LS-reader_main=T61
