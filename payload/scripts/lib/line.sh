@@ -860,8 +860,8 @@ _line_landing_moves() {
 }
 _line_findings() {  # <plan> <program> -> it over the lists' finding items; 2 unread
   local log
-  log="$(line_record "$1")" || return 0
-  bionic_need present.sh present_lists || return 2
+  bionic_need reader.sh reader_log && bionic_need present.sh present_lists || return 2
+  log="$(reader_log "$1")" || return 0
   present_lists "$log" '$1 != "finding" { next } '"$2"
 }
 # Closes the ask of each question whose review proof names one of the row's records and no longer fails.
