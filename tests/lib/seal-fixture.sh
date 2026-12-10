@@ -8,7 +8,7 @@ seal_fixture() {  # [--found] <plan> [<log>]
     set +e +u
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
     lib="${BIONIC_SCRIPTS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)}/payload/scripts/lib"
-    . "$lib/reader.sh" && . "$lib/log.sh" && _log_copy_place "$(reader_log "$1")" && rm -f "${_LC_COPY%.log}.present"
+    . "$lib/reader.sh" && . "$lib/log.sh" && _log_copy_place "$(reader_log "$1")" && log_answers_drop "$_LC_COPY"
   ) >/dev/null 2>&1 || :
   return 0
 }

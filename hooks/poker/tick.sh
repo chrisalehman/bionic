@@ -80,7 +80,7 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
     }' "$1" 2>/dev/null
 }
 
-# ---------------------------------------------------------------- the scheduler
+# --- the scheduler
 #
 # FILL is sized at the gate (`fill_gate_width`, lib/fill.sh), and every tick prints one gate line:
 #   gate share=<n> used=<n>% load=<1m>/<5m> of <cores> promised=<n> admitted=<n> waiting=<n> room=<yes|no> widths: <key>=<n>[,<key>=<n>…]|none
@@ -90,7 +90,7 @@ gate_requests() {  # <gate file> <session id> <sent keys, comma-separated> <stan
 tick_words() { local x; x="$("$@" 2>/dev/null)"; x="${x//$'\n'/ }"; printf '%s' "${x:+$x }"; }
 space_field() { line_field "${1// /|}" "$2"; }  # <record> <key> -> value on stdout, empty if absent
 
-# ---------------------------------------------------------------- the gate report
+# --- the gate report
 
 # No row is offered before Step 4. A wrapper of lib/fill.sh's reader, kept by name: the suites drive it as text.
 _sched_plan_current_field() {  # <plan path> -> the run's step as the reader answers it, or ""
@@ -160,7 +160,7 @@ sched_owed() {
   printf '%s' "${TICK_OCC_NAMES:-}" | fill_gate_owed "${ROSTER_FILE:-}" "${SESSION_ID:-}"
 }
 
-# ---------------------------------------------------------------- the plan report
+# --- the plan report
 #
 # The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn`, a refusal on record) lines, said once by every arm that decides; the step holds
 # stay in `SCHED_HOLDS` for the no-FILL line. Called under `tick_plan_memoised`.
@@ -196,7 +196,7 @@ EOF
   return 0
 }
 
-# ---------------------------------------------------------------- the run's facts
+# --- the run's facts
 # The bound run's facts are lib/reader.sh's answers over lib/proof.sh's fold.
 tick_ask() {  # <reader question's function> [args] -> its answer over the bound run; rc 1 when no run or no reader
   [ -n "${POKER_RUN_PLAN:-}" ] && [ -f "$POKER_RUN_PLAN" ] && [ "${POKER_RUN_OPEN:-}" != unreadable ] || return 1
@@ -220,7 +220,7 @@ tick_open_asks() {  # <prefix> -> one key a line
   OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_list 2>/dev/null | cut -f1 | /usr/bin/grep "^$1"
 }
 
-# ---------------------------------------------------------------- why each row waits
+# --- why each row waits
 
 # A WAIT on nothing but `approval:<name>` opens `approve:<name>` on the person's ledger, once per key.
 tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
@@ -250,7 +250,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
   declare -F owed_open >/dev/null 2>&1 && declare -F plan_goals_read >/dev/null 2>&1 || return 0
   OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_file >/dev/null 2>&1 || return 0
   # the suites a standing debt declares red
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_answers_v3
   reds=" $(tick_ask reader_q_debts | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_kv("ev") == "admitted" { id = line_kv("id"); s = line_kv("suite")
       sub(/.*\//, "", s); if (id != "" && s != "") printf "%s ", s }') "
   while IFS='	' read -r st t m rd; do
@@ -411,7 +411,7 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
 }
 
 tick_room_last() {
-  bionic_need line.sh line_answers && line_answers "$1" '$1 == "last" && line_kv("of") == "room" {
+  bionic_need line.sh line_answers_v3 && line_answers_v3 "$1" '$1 == "last" && line_kv("of") == "room" {
     print "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") }'
 }
 
@@ -468,7 +468,7 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
 }
 poker_return_new() {  # <log> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
   local d r
-  d="$(line_answers "$1" -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
+  d="$(line_answers_v3 "$1" -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
   d="$(iso_epoch "$d")" r="$(iso_epoch "$3")"
   case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
   [ "$d" -le "$r" ]
@@ -490,7 +490,7 @@ tick_returns() {
   done <<< "$TICK_RETURNS"
 }
 tick_ready_of() {
-  line_answers "$LT_REC" -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
+  line_answers_v3 "$LT_REC" -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
 }
 tick_returned_owed() {
   local c t
@@ -517,10 +517,10 @@ tick_start_acked() {
 _TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) (line_kv("suites") == "" ? "" : "|suites=" line_kv("suites")) }
   function pk() { return "P" line_kv("row") "|" line_kv("commit") "|" line_kv("kind") "|" line_kv("at") "|" line_kv("numbers") }'
 tick_published_of() {
-  line_answers "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "landed" && line_kv("row") == r { l = $0 } END { if (l != "") { $0 = l; pub() } }'
+  line_answers_v3 "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "landed" && line_kv("row") == r { l = $0 } END { if (l != "") { $0 = l; pub() } }'
 }
 tick_untold() {
-  line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
+  line_answers_v3 "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
     BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1 }; close(tf) } }
     $1 == "told" { l = substr($0, 6); if (!(l in t)) print l }
     $1 == "landed" { p = 1; if (!(pk() in t)) pub() }
@@ -531,7 +531,7 @@ tick_untold() {
 # tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
   local ev="" c
-  declare -F line_answers >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
+  declare -F line_answers_v3 >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
   c="$(line_field "$ev" commit 2>/dev/null)"
   tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 ${c:-(its commit unread)}" "$c"
   say "landed $1 — $2"
@@ -602,7 +602,7 @@ tick_plan_memoised() {
   fi
 }
 
-# ---------------------------------------------------------------- is this row's agent running?
+# --- is this row's agent running?
 
 # A writer blocked in `ready --within` is running: a row with a landing carrier or an open gate request is ACTIVE
 # (`row_live_run`).
@@ -672,7 +672,7 @@ tick_unmet_ends() {  # -> UNMET owed per unacked name whose turn ended unmet, ke
   done < <(roster_turn_ends "$ROSTER_FILE")
 }
 
-# ---------------------------------------------------------------- the decision line
+# --- the decision line
 #
 # The tick's last line. `decision=` is the ranked maximum DISARM > NOTIFY > FILL > QUIET; the trailing fields print
 # only when they carry something, so the `decision=|total=|open=` run stays adjacent for its readers.
@@ -688,7 +688,7 @@ tick_decision_line() {  # <decision> <total> <open> [rows] [detail] [fill ids] [
   printf '%s\n' "$line"
 }
 
-# ---------------------------------------------------------------- the run waits only on the person
+# --- the run waits only on the person
 #
 # tick_waits_only_on_person -> rc 0 when only the person can move the run: QUIET, nothing open, ready, filled or
 # detached, undelivered, its plan readable, no pull request open, and every open ask on the person (the sitrep's
@@ -1137,10 +1137,10 @@ tick_watch_facts() {  # <file>
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
-    [ -z "$LT_REC" ] || bionic_need line.sh line_answers
+    [ -z "$LT_REC" ] || bionic_need line.sh line_answers_v3
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
     LT_EVS=""; LT_SEED=""; LT_STOPEN=""; TICK_STANDING_NAMED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
-    if [ -n "$LT_REC" ] && declare -F line_answers >/dev/null 2>&1 && line_held "$LT_REC"; then
+    if [ -n "$LT_REC" ] && declare -F line_answers_v3 >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(tick_untold "$LT_TF")"
       # A session's first read of the line tells no landing that stood before it.
       [ -e "$LT_TOLD" ] || { LT_SEED=1; tick_told; }
@@ -1993,7 +1993,7 @@ EOF
     exit 0
   }
 
-  # ---------------------------------------------------------------- the watcher's pass
+  # --- the watcher's pass
   #
   # One pass of the tick with no model, exiting with lib/patrol.sh's codes: a wake prints its one line composed from the
   # owed list (`watch_wake_line`), which the tick, then the pass, put each act on; a refused tick is a refused pass, a
@@ -2075,7 +2075,7 @@ EOF
     exit 0
   }
 
-  # ---------------------------------------------------------------- the look a pass keeps over a still run
+  # --- the look a pass keeps over a still run
   #
   # Over a run no clock can move, the pass keeps a token of what the tick reads (git, the state directory but the
   # tick's and watcher's own files, the config), stamped before the tick began; a later pass with the same token

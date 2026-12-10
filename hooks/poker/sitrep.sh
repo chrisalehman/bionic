@@ -13,7 +13,7 @@ handoff_landing_lines() {  # <plan> <root> -> `  - <row> landing from <tree> · 
   rec="$(_wt_proofs_path "$2" "$1" 2>/dev/null)" || return 0
   [ -n "$rec" ] && declare -F _line_entries >/dev/null 2>&1 && line_held "$rec" || return 0
   now="$(sitrep_now)"
-  opens="$nl$(line_answers "$rec" '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
+  opens="$nl$(line_answers_v3 "$rec" '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
   while IFS='|' read -r row car tr; do
     [ -n "$row" ] || continue
     at="${opens#*"$nl$row$tb"}"; [ "$at" = "$opens" ] && at="" || at="${at%%"$nl"*}"
@@ -644,7 +644,7 @@ sitrep_launches() {
   sl_self="$(session_id 2>/dev/null)" || sl_self=""
   # One line, `|a|b|self|`: bash 3.2 does not parse a newline inside a `case` word in a substitution.
   if [ -n "$sl_self" ] && [ -f "$1" ]; then sl_lineage="|$(run_bind_lineage "$1" "$sl_self" | tr '\n' '|')"; sl_scope=yes; fi
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_answers_v3
   while IFS='	' read -r p r a c; do
     [ -n "$r" ] || continue
     case "$seen" in *"|$p|"*) ;; *) seen="$seen|$p|"; pk="$p"; declare -F adopt_plan_key >/dev/null 2>&1 && pk="$(adopt_plan_key "$p")" ;; esac
@@ -855,7 +855,7 @@ sitrep_card_puts() {
 
 # sitrep_bar -> LINE_LANDING_BAR in minutes, the scorecard's target; nothing when unread.
 sitrep_bar() {
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_answers_v3
   case "${LINE_LANDING_BAR:-}" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s\n' "$LINE_LANDING_BAR"
 }
@@ -1592,7 +1592,7 @@ _sitrep_span_minutes() {
   _lr_reader || return 2
   log="$(reader_log "$plan" 2>/dev/null)" || log=""
   run_open "$plan" && FR_OPEN=yes
-  FR_SPAN="$(line_answers "$log" -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
+  FR_SPAN="$(line_answers_v3 "$log" -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
     $1 == "sum" && line_kv("of") == want {
       s = line_kv("t") + 0; k = line_kv("last") + 0
       if (open == "yes" && line_kv("on") + 0 == 1 && now + 0 > k) s += now - k
@@ -1625,7 +1625,7 @@ sitrep_whole_runs() {
   log="$(reader_log "$plan" 2>/dev/null)" || log=""
   t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
   read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
-  out="$(line_answers "$log" '
+  out="$(line_answers_v3 "$log" '
     $1 == "proof" { got[line_kv("evidence")] = 1; next }
     $1 != "run" { next }
     { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
@@ -1966,6 +1966,7 @@ sitrep_tick_line() {
     fi
     LR_ROOT="$(cd "$(project_root "${LR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$LR_ROOT" ] || LR_ROOT="$REPO_REAL"
+    ! bionic_need line.sh line_hold || line_hold "$(_wt_proofs_path "$LR_ROOT" "$LR_PLAN")" || :
     # the scorecard reads the proof record, loaded as the sitrep verb loads it
     if [ "$LR_SC" = yes ]; then
       if ! bionic_need proof.sh proof_plan_slug; then
@@ -2424,7 +2425,7 @@ sitrep_tick_line() {
     SR_ROOT="$(cd "$(project_root "${SR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$SR_ROOT" ] || SR_ROOT="$REPO_REAL"
     REPO_REAL="$SR_ROOT" decisions_settle "$SR_PLAN" "$(docs_root "$SR_ROOT")/record/$(proof_plan_slug "$SR_PLAN")/design-ledger.md"
-    [ "$SR_CARD" != no ] || ! bionic_need line.sh line_keep || line_keep "$(_wt_proofs_path "$SR_ROOT" "$SR_PLAN")"
+    ! bionic_need line.sh line_hold || line_hold "$(_wt_proofs_path "$SR_ROOT" "$SR_PLAN")" || :
     if [ "$SR_LINE" = yes ]; then
       sitrep_gather "$SR_PLAN" "$SR_ROOT" status || { sitrep_status; exit 2; }
       sitrep_status

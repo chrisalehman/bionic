@@ -205,7 +205,7 @@ DELIVER_FILES
   RL_COMMIT="$head"; RL_AT="$(iso_now)"; RL_ARTIFACT="$art"
 }
 
-# landing_report (`landing-report [--rows]`) prints, from the run's kept answers (`_proof_read`) and the gate's request
+# landing_report (`landing-report [--rows]`) prints, from the run's kept answers (`_proof_read_v3`) and the gate's request
 # files, and decides nothing (the tick prints it outside its digest):
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
@@ -256,7 +256,7 @@ landing_unmeasured() {  # <plan or landing record> -> rc 0 when its run holds la
   local plan
   _lr_reader || return 1
   plan="$(_lr_plan "$1")" || return 1
-  [ "$(line_answers "$(reader_log "$plan" 2>/dev/null)" '
+  [ "$(line_answers_v3 "$(reader_log "$plan" 2>/dev/null)" '
     $1 == "landed" { if (line_kv("kind") ~ /^(record|close)?$/) l = 1; else m = 1 }
     $1 ~ /^(row|cand|verdict|ret)$/ || $1 == "count" && line_kv("of") == "run" { m = 1 }
     END { if (l && !m) print "yes" }')" = yes ]
@@ -296,7 +296,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 "
   done 3<<< "$_G_ROWS"
   # The answers: each closed attempt, the runs of rows not landed yet, the landings and the counts.
-  LR_Q="$reqs" _proof_read "$log" -v root="$root" -v t="${3:-}" "$_TIME_ISO_AWK"'
+  LR_Q="$reqs" _proof_read_v3 "$log" -v root="$root" -v t="${3:-}" "$_TIME_ISO_AWK"'
     function num(s) { return s ~ /^[0-9]+$/ }
     # put <part> <from> <to>: clipped to the window [W0, W1]; an open end is W1.
     function put(k, a, b) { if (b == "") b = W1; if (a < W0) a = W0; if (b > W1) b = W1; if (b > a) { nI[k]++; IS[k, nI[k]] = a; IE[k, nI[k]] = b; B[++nb] = a; B[++nb] = b } }
@@ -445,7 +445,7 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
       cp="$_TIME_ISO_AWK$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { HH_CL = HH_CL c "\n" }'
     fi
     # The kept answers, each placed by its own `at`: the hand acts and landings, the regression runs and proofs.
-    hands="$(_proof_read "$hands" -v HH_S="$since" -v HH_U="$until" -v HH_C="$since" "$_HH_PLACE_AWK$cp"'
+    hands="$(_proof_read_v3 "$hands" -v HH_S="$since" -v HH_U="$until" -v HH_C="$since" "$_HH_PLACE_AWK$cp"'
       { e = line_kv("ev"); w = line_kv("what"); t = line_kv("at") }
       $1 == "landed" && line_kv("kind") == "hand" { if (hh_place(t) > 0) ac++; if (hh_take(t)) n++ }
       $1 == "act" && e == "hand" { if (hh_place(t) > 0) ac++

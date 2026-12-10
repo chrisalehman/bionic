@@ -297,7 +297,7 @@ owed_scope_key() {
 
 owed_standing() {
   bionic_need present.sh present_read || return 2
-  line_answers "$(reader_log "$1" 2>/dev/null)" '$1 == "act" && line_kv("ev") == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
+  line_answers_v3 "$(reader_log "$1" 2>/dev/null)" '$1 == "act" && line_kv("ev") == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
       if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
     $1 == "use" { k = line_kv("by"); U[k] = U[k] (U[k] == "" ? "" : " ") line_kv("key") "@" substr(line_kv("at"), 1, 10) }
     END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] "\t" U[o[i]] }'

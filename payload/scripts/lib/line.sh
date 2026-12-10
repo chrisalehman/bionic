@@ -160,7 +160,7 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
 line_unjudged() {  # <plan> <tree> [<accepted>] -> unjudged, unbypassed commits in <accepted>..HEAD
   local plan="${1:-}" acc="${3:-}" rec out c
   rec="$(line_record "$plan")" || return 0
-  out="$(line_answers "$rec" '
+  out="$(line_answers_v3 "$rec" '
     $1 != "act" || line_kv("ev") != "hand" { next }
     line_kv("what") == "commit-unjudged" && (c = line_kv("commit")) != "" { if (!(c in s)) o[++n] = c; s[c] = 1 }
     line_kv("what") == "bypass" { a = line_kv("act"); for (i = 1; i <= n; i++) if (index(a, o[i])) s[o[i]] = 0 }
@@ -310,14 +310,22 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# The log as lib/present.sh keeps it, read once a shell: its answers. A link reads as absent.
-line_keep() {
-  line_held "$1" && bionic_need present.sh present_log && present_log "$1"
-}
 line_held() {  # <run log> -> 0 when the log stands, in the home or at its address (lib/log.sh `log_file`), no link
   [ -n "$1" ] && bionic_need log.sh log_file && log_file "$1" && [ ! -L "$_LOG_FILE" ]
 }
-line_answers() {  # <run log> [awk options] <program> -> it over the kept answers; 2 and nothing unloaded
+line_answers() {  # <run log> [awk options] <program> -> it over the stored state; 2 and nothing unloaded
+  local IFS=$' \t\n'
+  bionic_need present.sh present_state || return 2
+  line_held "$1" || return 0
+  present_log "$1" 2>/dev/null || return 2
+  present_state "${@:2}"
+}
+# line_hold <run log> -> it loaded and held for a shell that appends nothing; 2 not loaded
+line_hold() {
+  line_held "${1:-}" && bionic_need present.sh present_hold || return 0
+  present_hold "$1" 2>/dev/null || return 2
+}
+line_answers_v3() {  # <run log> [awk options] <program> -> it over the kept present; 2 and nothing unloaded
   local IFS=$' \t\n'
   bionic_need present.sh present_read || return 2
   line_held "$1" || return 0
@@ -348,7 +356,7 @@ line_standing_open() {
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
-  line_answers "$1" '
+  line_answers_v3 "$1" '
     $1 == "row" && (a = line_kv("open")) != "" {
       op[++n] = a; rowof[n] = line_kv("row"); name[n] = line_kv("name"); com[n] = line_kv("commit"); car[n] = line_kv("carrier")
       if (car[n] == "") car[n] = (line_kv("sid") != "" ? "-" : "none")
@@ -411,7 +419,7 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
   local plan="$1" rec="$2" root="$3" head="$4" named last row com rec_row cell tree tip
   [ -n "$head" ] && line_held "$rec" || return 0
-  named="$(line_answers "$rec" '$1 == "landed" { c = line_kv("commit"); if (c != "") print c
+  named="$(line_answers_v3 "$rec" '$1 == "landed" { c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
@@ -432,7 +440,7 @@ EOF
     [ -d "$tree" ] || continue
     tip="$(git -C "$tree" rev-parse --verify -q HEAD 2>/dev/null)" || continue
     [ "$tip" != "$(_line_cut_at "$root" "$(units_field "$rec_row" base)" "$tree" "$head")" ] || continue
-    [ -z "$(line_answers "$rec" -v r="$row" '$1 == "landed" && line_kv("row") == r { print; exit }' 2>/dev/null)" ] || continue
+    [ -z "$(line_answers_v3 "$rec" -v r="$row" '$1 == "landed" && line_kv("row") == r { print; exit }' 2>/dev/null)" ] || continue
     git -C "$root" merge-base --is-ancestor "$tip" "$head" 2>/dev/null || continue
     [ -n "$last" ] && git -C "$root" merge-base --is-ancestor "$tip" "$last" 2>/dev/null && continue
     line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
@@ -522,7 +530,7 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  line_answers "$2" -v r="$3" -v k="$4" '
+  line_answers_v3 "$2" -v r="$3" -v k="$4" '
     function nd(x) { return x == "" ? "-" : x }
     $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k && (o = line_kv("o") + 0) > vo[s = line_kv("suite")] { if (!(s in v)) q[++n] = s
       vo[s] = o; v[s] = line_kv("result") "\t" nd(line_kv("log")) "\t" nd(line_kv("admitted")) "\t" nd(line_kv("promised")) "\t" nd(line_kv("actual")) }
@@ -1450,7 +1458,7 @@ _line_start() {
   detach_start "$2" /bin/bash -c "exec $3"
 }
 _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an open entry's latest ready, `-` for each lacking
-  line_answers "$1" '
+  line_answers_v3 "$1" '
     function dash(x) { return x == "" || o == "" ? "-" : x }
     $1 == "row" && (r = line_kv("row")) != "" { o = line_kv("open")
       printf "%s\t%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")), dash(line_kv("bar")) }' 2>/dev/null
@@ -2200,7 +2208,7 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
 # and log.
 _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   local last s
-  last="$(line_answers "$1" -v r="$2" '
+  last="$(line_answers_v3 "$1" -v r="$2" '
     function d(x) { return x == "" ? "-" : x }
     line_kv("row") != r { next } $1 == "row" { c = line_kv("closed"); w = line_kv("close") == "returned" ? d(line_kv("why")) " " d(line_kv("log")) : "" }
     $1 == "landed" { l = line_kv("commit"); a = line_kv("at"); s = d(line_kv("suites")) }
@@ -2222,7 +2230,7 @@ _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [resu
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
   line_held "$1" || return 1
   t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
-  line_answers "$1" -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
+  line_answers_v3 "$1" -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
     $1 == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s && line_kv("o") + 0 > b {
       v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green()); b = line_kv("o") + 0
         o = line_kv("commit") (f == "" ? "" : "\t" v "\t" line_kv("log") "\t" line_kv("admitted")) } }
@@ -2237,7 +2245,7 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
   _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
 }
 _line_seen() {  # <rec> <row> <candidate> <suite> <program>
-  line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
+  line_answers_v3 "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (`_line_same_red`), row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
@@ -2262,7 +2270,7 @@ EOT
   if _line_same_red "$6" "$hl"; then
     LINE_RED=standing
     cause="$(_line_cause "$plan" "$rec" "$head" "${8:-}" "$s")"; against="${cause#* }"; cause="${cause%% *}"
-    [ -n "$(line_answers "$rec" -v h="$head" -v s="$s" -v c="$cause" '
+    [ -n "$(line_answers_v3 "$rec" -v h="$head" -v s="$s" -v c="$cause" '
       $1 == "standing" && line_kv("head") == h && line_kv("suite") == s && line_kv("cause") == c { print; exit }' 2>/dev/null)" ] \
       || line_event "$plan" standing "head=${head}" "suite=${s}" "lines=$(_line_fails "$hl" | awk 'END { print NR }')" "log=${hl}" \
            "cause=${cause}" "against=${against}" >/dev/null
@@ -2370,7 +2378,7 @@ _line_cause() {  # <plan> <rec> <head> <candidate | empty> <suite>
 # hooks/poker/line.sh asks for lib/proof.sh by this name.
 _line_load_proof() { bionic_need proof.sh _proof_records; }
 _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its latest such verdict
-  line_answers "$1" -v c="$2" -v s="$3" '
+  line_answers_v3 "$1" -v c="$2" -v s="$3" '
     $1 == "verdict" && line_kv("commit") == c && line_kv("suite") == s && line_kv("o") + 0 > b {
       r = line_kv("result"); if (r == "green" || r == "red") { v = r "\t" line_kv("log"); b = line_kv("o") + 0 } }
     END { if (v != "") print v }' 2>/dev/null
@@ -2386,7 +2394,7 @@ _line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing lin
 
 # The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
-  line_answers "$1" -v r="$2" -v c="$3" '
+  line_answers_v3 "$1" -v r="$2" -v c="$3" '
     line_kv("row") != r || $1 != "row" && line_kv("commit") != c { next }
     $1 == "row" && line_kv("open") != "" { d = line_kv("debt") }
     $1 == "verdict" && (s = line_kv("suite")) && line_kv("o") + 0 > t[s] { t[s] = line_kv("o") + 0; v[s] = line_kv("result") }
