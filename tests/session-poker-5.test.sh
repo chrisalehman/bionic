@@ -222,12 +222,16 @@ poke "$R59W" decisions put D1 'the first' T1
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ran: state ')"
 
-# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one.
+# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one; or counts the
+# tool's own goal ask, or a round's minutes wrong.
 RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"
 rs_owed() { OWED_ROOT="$RS" OWED_PLAN="$PS" OWED_SID=s1 bash -c '. "$1/roots.sh" && . "$1/owed.sh" && shift && "$@"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$@" 2>/dev/null; }
 rs_owed owed_open decide:D1 'the first' 'poker: r1'; rs_owed owed_close decide:D1 ruling
 rs_owed owed_open decide:D2 'the second' 'poker: r2'
-expect_eq "RD-7 owed_stops over one round ruled and one still open counts the ruled one alone" "1" "$(rs_owed owed_stops "$PS" "$RS" 0 | cut -f1)"
+expect_eq "RD-7 owed_stops over one round ruled and one still open counts the ruled one alone" "1" "$(rs_owed owed_stops "$PS" | cut -f1)"
+RS_T=$(($(date +%s) + 3600)); rs_at() { BIONIC_NOW_EPOCH=$((RS_T + $1)) rs_owed "${@:2}"; }
+for k in decide:D3:600 gate:push:300 decide:goal:stops:1200; do rs_at 0 owed_open "${k%:*}" t r; rs_at "${k##*:}" owed_close "${k%:*}" ruling; done
+expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: three stops, 15 minutes" "3 15" "$(rs_owed owed_stops "$PS" | tr '\t' ' ')"
 
 section "§GRANTS: a put names the approval one option grants, and the person's typed ruling of that option records it in the put's words, via the decision"
 # fails-when: an approval is written for the ruling alone, another option, the orchestrator's call or words not typed; a bad grant is put.
