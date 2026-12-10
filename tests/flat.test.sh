@@ -513,7 +513,7 @@ expect_eq "D-1 the kept answers unloadable: landing-report, sitrep and the card 
   "rc told |rc told |rc told |" "$(fl_doors "$FS" yes)"
 cat > "$SANDBOX/door-mut" <<'MUT'
 line_answers() { line_held "$1" || return 0; present_log "$1" 2>/dev/null && present_state "${@:2}" || awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; }
-present_lists() { log_file "$1" || return 0; present_log "$1" 2>/dev/null && present_lists_read "${@:2}" || awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; }
+present_both() { log_file "$1" || return 0; present_log "$1" 2>/dev/null && _present_kept both 2 "${@:2}" || awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; }
 MUT
 fl_mut() {  # <copy> -> landing-report, planted, with the doors' /dev/null arm restored in the copy, then the copy clean again
   local p="$1/plain/proj"
@@ -698,8 +698,8 @@ cat > "$SANDBOX/pr.sh" <<'M'
 T="$1"; W="$(mktemp -d "$4/m.XXXX")"; D="$W/.bionic/docs"; P="$D/plans/m.plan.md"; L="$T/payload/scripts/lib"
 mkdir -p "$D/plans" "$D/record/m"; echo '# m' > "$P"; head -n "$3" "$2" > "$D/record/m/run.log"
 for b in line time patrol run worktree owed proof; do . "$L/$b.sh"; done; . "$T/hooks/poker/line.sh"; . "$T/hooks/poker/sitrep.sh"
-for f in clean _sitrep_local; do eval "$(sed -n "/^$f() {/,/^}/p" "$T/hooks/session-poker.sh")"; done
-for f in co_rows_sent co_hand_acts co_ask; do eval "$(sed -n "/^$f() {/,/^}/p" "$T/payload/scripts/close-out.sh")"; done; PLAN="$P"; g="$D/record/m/design-ledger.md"
+fn() { awk -v f="^($1)[(][)] [{]" '$0 ~ f { p = 1 } p; /^}/ { p = 0 }' "$T/$2"; }  # <names> <file> -> those functions' text
+eval "$(fn 'clean|_sitrep_local' hooks/session-poker.sh; fn 'co_rows_sent|co_hand_acts|co_ask' payload/scripts/close-out.sh)"; PLAN="$P"; g="$D/record/m/design-ledger.md"
 sitrep_now() { iso_epoch "$(tail -1 "$D/record/m/run.log" | sed 's/.*at=//')"; }; sitrep_clock() { echo $(($2 - $1)); }; _line_alive() { :; }
 c() { sed -E 's/ from [^ ]* / /; s/[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}:[0-9]{2}( [AP]M)?|[0-9]{10}//g' | cksum; }
 decisions_list "$g" puts | c; { _sitrep_span_minutes "$P" stop; _sitrep_span_minutes "$P" room; } | c
