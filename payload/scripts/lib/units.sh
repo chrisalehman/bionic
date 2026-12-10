@@ -628,7 +628,8 @@ units_unrecorded() { _units_landed unrecorded "${1:-}" "" "${2:-}"; }
 # run's log, in order: the one reading of a landing, so "after the release" is one order. Nothing, rc 0, with no record.
 units_record_landings() {
   declare -F _proof_fields >/dev/null 2>&1 && _proof_fields && line_held "${1:-}" || return 0
-  _proof_read_v3 "$1" '{ gsub(/\r/, "") } $1 == "landed" && line_kv("row") != "" { print ++n "\t" line_kv("row") "\t" tolower(line_kv("commit")) }' 2>/dev/null
+  _proof_read "$1" '{ gsub(/\r/, "") } $1 == "pub" && line_kv("row") != "" { L[v = line_kv("n") + 0] = line_kv("row") "\t" tolower(line_kv("commit")); if (v > m) m = v }
+    END { for (i = 1; i <= m; i++) if (i in L) print ++k "\t" L[i] }' 2>/dev/null
 }
 
 _units_criteria() {
