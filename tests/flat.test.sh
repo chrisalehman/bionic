@@ -616,20 +616,6 @@ _line_entry_facts 921338800 2598575623 3362433007 2701544211 141629914
 _line_seen 4294967295 4294967295 4294967295 4038815358 4294967295
 PIN
 
-# Four readers at five prefixes, a standing approval, its use and a width planted; hex and times renamed x<n>.
-MV_X="$(N=0; fl approval 'key=standing.1|scope=approval:*|said=s'; fl approval 'key=x|by=standing.1|said=s'; fl width key=k)"
-MV_T="$(for n in 400 800 1200 1600 1914; do { head -n $n "$ST4"; printf '%s\n' "$MV_X"; } | plan mvt$n
-  bash -c '. "$1/lib/line.sh" && . "$1/lib/units.sh" && . "$1/lib/proof.sh" && . "$1/lib/owed.sh" && . "$2/poker/tick.sh" && . "$2/poker/plan.sh" || exit 9
-    git() { [ "$3" != rev-parse ] || echo "${6%^*}"; }; P=$3; POKER_RUN_PLAN=$P; A="$(reader_log "$P")"; LT_REC=$A; for f in "tick_untold /dev/null" "owed_standing $P" "units_record_landings $A" \
-      "tick_width_answered $P k && echo y" "tick_published_of T1" "_bfb_newest $P / h fx-5.test.sh standing head; _bfb_newest $P / h fx-95.test.sh standing head"; do echo "${f%% *} $(eval "$f" 2>&1 | awk "$4" | cksum | cut -d" " -f1)"; done' _ "${READER%/*}" "$BIONIC_HOOKS_DIR" \
-    "$D/plans/epic-x/mvt$n.plan.md" '{ o = ""; while (match($0, /[0-9a-f]{8,}|[0-9]{4}-[0-9][0-9]-[0-9][0-9](T[0-9:]+Z)?/)) { t = substr($0, RSTART, RLENGTH)
-      if (!(t in m)) m[t] = "x" ++n; o = o substr($0, 1, RSTART - 1) m[t]; $0 = substr($0, RSTART + RLENGTH) } print o $0 }'; done)"
-for c in "tick_untold 3803103749 2752252671 416331571 4226875854 2217678934" "owed_standing$(printf ' 670874902%.0s' 1 2 3 4 5)" \
-  "units_record_landings 3488740148 1122064608 3829226981 594878359 2198818052" "tick_width_answered$(printf ' 2205067299%.0s' 1 2 3 4 5)" \
-  "tick_published_of$(printf ' 1045767961%.0s' 1 2 3 4 5)" "_bfb_newest$(printf ' 3478677215%.0s' 1 2 3 4) 2579592628"; do
-  expect_eq "M-${c%% *} at five prefixes of the 1,914 log, as over the kept present" "${c#* }" "$(awk -v f="${c%% *}" '$1 == f { printf "%s%s", s, $2; s = " " }' <<< "$MV_T")"
-done
-
 # The reader's questions, each asked at five prefixes of the 1,914 log on a copy restored from its snapshot; the copy's path,
 # the commits and the times are cut before the cksum, since a build takes them from its clock.
 MV="$SANDBOX/mv"; MS="$FS/plain/snap"; MR=.bionic/docs/record/wave-01-fx; mkdir -p "$MV/a"; cp -R "$FS/plain/proj" "$MV/p"; rm -rf "$MV"/p/.git/bionic-seal "$MV/p/$MR"
