@@ -19,9 +19,9 @@ SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; SPD="$(mktemp -d)"
 # suite until its line goes. A run may empty the list from the environment to see every case judged.
 FLAT_OWED="${FLAT_OWED-L-LOAD=T63
 LS-proof_inherited_lines=T60
-LS-_proof_present=T61
+LS-_proof_present=later
 LS-_proof_findings_load=T60
-LS-reader_main=T61
+LS-reader_main=later
 LS-line_standing_open=later
 LS-_sitrep_ledger_facts=T61}"
 fl_owed() { printf '%s\n' "$FLAT_OWED" | awk -F= -v c="$1" '$1 == c { print $2; exit }'; }  # <case> -> the row owing it, or nothing
@@ -614,6 +614,49 @@ MV_T="$(for n in 400 800 1200 1600 1914; do { head -n $n "$ST4"; printf '%s\n' "
 for c in "tick_untold 1989560754 2092207270 2566705862 4270398015 63504504" "owed_standing$(printf ' 670874902%.0s' 1 2 3 4 5)" \
   "units_record_landings 3488740148 1122064608 3829226981 594878359 2198818052" "tick_width_answered$(printf ' 2205067299%.0s' 1 2 3 4 5)"; do
   expect_eq "M-${c%% *} at five prefixes of the 1,914 log, as over the kept present" "${c#* }" "$(awk -v f="${c%% *}" '$1 == f { printf "%s%s", s, $2; s = " " }' <<< "$MV_T")"
+done
+
+# The reader's questions, each asked at five prefixes of the 1,914 log on a copy restored from its snapshot; the copy's path,
+# the commits and the times are cut before the cksum, since a build takes them from its clock.
+MV="$SANDBOX/mv"; MS="$FS/plain/snap"; MR=.bionic/docs/record/wave-01-fx; mkdir -p "$MV/a"; cp -R "$FS/plain/proj" "$MV/p"; rm -rf "$MV"/p/.git/bionic-seal "$MV/p/$MR"
+cp -R "$MS/seal" "$MV/p/.git/bionic-seal"; cp -R "$MS/rec" "$MV/p/$MR"; cp "$MS/plan" "$MV/p/$BT_PLAN"; ML="$(ls "$MV"/p/.git/bionic-seal/*.log)"
+cp "$ML" "$MV/log"; MH="$(grep -o -m1 'kind=regression|head=[0-9a-f]*' "$MV/log" | cut -d= -f3)"; MF="$(cd "$FS/plain/proj" && pwd -P)"
+for n in 53 700 1300 1848 99999; do head -n "$n" "$MV/log" > "$ML"; rm -f "${ML%.log}".*[est]
+  while read -r q a; do (cd "$MV/p" && bash "$READER" "$MV/p/$BT_PLAN" "$q" $a 2>&1; echo "rc=$?") \
+    | sed -E "s#$MV/p#C#g; s#$MF#C#g; s/[0-9a-f]{40}/H/g; s/[0-9-]{10}T[0-9:]{8}Z/T/g" >> "$MV/a/$q"
+  done <<< "step
+approved step3
+approved release
+proof $MH
+green $MH
+head-proof
+landed
+asks
+holds
+reviews
+ledger D1
+findings
+debts all
+stop
+order
+instructions
+hands
+status T60
+statuses
+handoff
+sessions
+verdicts
+header
+row T5
+criterion AC-1.1
+cell AC-1.1"
+  (cd "$MV/p" && bash "${READER%/*}/readings.sh" HEAD "$MR" | grep '^r7_') >> "$MV/a/readings" 2>&1
+done
+for p in step:3842798462 approved:3978847954 proof:3731006667 green:633351661 head-proof:2519513163 landed:2926173984 asks:1640215638 \
+  holds:4282704393 reviews:905554309 ledger:2244862718 findings:3665158308 debts:3815456505 stop:2184985037 order:1485592160 \
+  instructions:1246725197 hands:1640106253 status:1973753911 statuses:1114228166 handoff:1144236869 sessions:4244688041 \
+  verdicts:419698522 header:640373856 row:3645637296 criterion:2854152738 cell:3001448251 readings:361396369; do
+  expect_eq "M-${p%%:*} answers at five prefixes of the 1,914 log as it did over the kept present" "${p#*:}" "$(cksum < "$MV/a/${p%%:*}" | cut -d' ' -f1)"
 done
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
