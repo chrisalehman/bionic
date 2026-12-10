@@ -647,6 +647,16 @@ decisions_list "$g" puts | c
 handoff_landing_lines "$P" "$W" | c; co_rows_sent | c
 sitrep_waiting "$P" "$W" "" "$(sitrep_now)" "" | c; co_hand_acts; echo "$CO_HA_LINES" | c; scorecard_report "$P" "$W" | grep '^asks' | c
 echo "run/v1|ev=published|row=T9|kind=record|$(tail -1 "$D/record/m/run.log" | sed 's/.*|at=/at=/')" >> "$D/record/m/run.log"; landing_unmeasured "$P"; echo $? | c
+K="$(printf 'e%.0s' {1..40})"; A="$(tail -1 "$D/record/m/run.log" | sed 's/.*|at=/at=/')"; R=.bionic/tmp/runs; S3="$(sed -n 's/.*|ev=approval|key=step3|.*|at=//p' "$D/record/m/run.log")"
+{ echo "run/v1|ev=run|log=record/m/regression-run-T7.log|head=$K|rc=0|answers=T7|$A"; echo "run/v1|ev=run|log=$R/regression_${K:0:8}-run.sh.log|head=$K|rc=143|$A"
+  echo "run/v1|ev=run|log=$R/w-copies.log|head=$K|rc=0|card=copies|$A"; echo "run/v1|ev=proof|kind=regression|head=$K|evidence=record/m/regression-run-T7.log|$A"
+  echo "run/v1|ev=proof|kind=check|head=$K|evidence=record/m/c.log|$A"; echo "run/v1|ev=finding|ref=record/m/r.md#1|to=fixed|row=T99|by=o|$A"; } >> "$D/record/m/run.log"
+printf 'head=%s rc=0\nbase=%s\n' "$K" "$K" > "$D/record/m/c.log"
+owed_stops "$P" "$W" "$(sitrep_approved_at "$P")" | c; sitrep_whole_runs "$P" | c
+{ hand_holds_verb "" "$W" "$P" "" ""; hand_holds_report "" "$W" "$P"; hand_holds_verb "" "$W" "$P" "$S3" "${A#at=}"; } | grep "^hand-holds:" | c
+printf '# m\n\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T7 | 5 | test | the whole run | — | 30 | REQ-1 | — | — |\n| T8 | 8 | integrate | merge · before-card: copies | — | 10 | REQ-1 | — | — |\n' > "$P"
+. "$L/units.sh"; eval "$(awk '/^  rr_(before|fact)\(\) \{/ { p = 1 } p; p && /^  }$/ { p = 0 }' "$T/hooks/poker/plan.sh")"; PV_REPO="$W" PV_PLAN="$P" RR_HEAD="$K" RR_H8="${K:0:8}" RR_RB="$K"
+rr_before "$(_proof_ask "$P" reader_facts "$P" 2>/dev/null)" | c
 M
 MP="$(for n in 40 80 800 1600 99999; do bash "$SANDBOX/pr.sh" "$BIONIC_SCRIPTS_DIR" "$ST4" $n "$SANDBOX" 2>/dev/null | cut -d' ' -f1 | paste -sd' ' -; done)"; i=0
 while read -r f p; do i=$((i + 1)); expect_eq "M-$f prints what it printed before" "$p" "$(cut -d' ' -f$i <<< "$MP" | paste -sd' ' -)"; done <<'P'
@@ -657,6 +667,10 @@ sitrep_waiting 360929804 739235150 3854317958 3854317958 3854317958
 co_hand_acts 3515105045 3515105045 2947869001 3799175313 3431327783
 scorecard_report 3170125933 3170125933 2228903569 2228903569 1389692324
 landing_unmeasured 4200087900 4200087900 4219530715 4219530715 4219530715
+owed_stops 4294967295 4294967295 1173225968 1173225968 243962868
+sitrep_whole_runs 2141612405 2141612405 2141612405 2141612405 2141612405
+hand_holds_report 340370634 340370634 2602890012 4099279020 3103884383
+rr_before 955047828 955047828 955047828 955047828 955047828
 P
 
 echo "flat.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
