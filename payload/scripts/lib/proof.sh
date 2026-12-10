@@ -589,8 +589,7 @@ proof_finding_rating() {
   printf '%s' "$_PROOF_RATING"
 }
 
-# proof_finding_stated <plan> <record>#<n> -> the newest changelog sentence over the finding's events; 1 never
-# deferred, 2 fold failed.
+# proof_finding_stated <plan> <record>#<n> -> the finding's newest changelog sentence; 1 never deferred, 2 unread.
 proof_finding_stated() {
   local l d
   _proof_finding_item "$1" "$2" || return 2
@@ -598,7 +597,7 @@ proof_finding_stated() {
   [ -z "$l" ] || printf '%s\n' "$l" | LC_ALL=C sed -e 's/\\\(.\)/\1/g'
   [ -n "$d" ]
 }
-# _proof_finding_item <plan> <record>#<n> -> 0 with _PROOF_ITEM the fields of its finding item, empty for none; 2 unread
+# _proof_finding_item <plan> <record>#<n> -> 0, _PROOF_ITEM its finding item's fields or empty; 2 unread
 _proof_finding_item() {
   local l
   _proof_findings_load "$1" || return 2
@@ -634,7 +633,7 @@ _proof_moved_to() {
   line_field_v m "$_PROOF_ITEM" mto; [ -z "$m" ] || printf '%s\n' "$m"
 }
 
-# proof_move_line <plan> <record>#<n> -> that move's event, verbatim, from the log.
+# proof_move_line <plan> <record>#<n> -> that move's event, verbatim.
 proof_move_line() {
   local at to ev
   _proof_finding_item "$1" "$2" || return 2
@@ -790,8 +789,7 @@ PROOF_REG_HEADS
   return 1
 }
 
-# _proof_regression_heads <plan> <landing record> -> the newest head whose regression verdicts are all green, inherited
-# reds not counted: on one branch it descends from every older one.
+# _proof_regression_heads <plan> <landing record> -> the newest green regression head, inherited reds not counted.
 _proof_regression_heads() {
   _proof_fields || return 0
   _proof_read "${2:-}" '$1 == "regress" && line_kv("of") == "green" && line_kv("head") != "" { print line_kv("head") }'
@@ -814,8 +812,7 @@ PROOF_FIXED_LINES
   [ -z "$_PROOF_FIXED_IDS" ] || _PROOF_FIXED_IDS="$_PROOF_FIXED_IDS$nl"
 }
 
-# _proof_binding_table <plan> <record> -> `<record>#<n><TAB><moved to|->` per finding of <record> a finding event
-# names; exit 1 when none does, 2 when the fold fails.
+# _proof_binding_table <plan> <record> -> `<record>#<n><TAB><moved to|->` per bound finding of <record>; 1 none, 2 unread.
 _proof_binding_table() {
   local l id m hit=""
   [ -f "$1" ] || return 1
@@ -1253,13 +1250,13 @@ proof_awk() {
   '
 }
 
-# proof_bind_awk -> awk source over the lists' finding items (`finding|ref=<record>#<n>|…`), one a finding:
+# proof_bind_awk -> awk source over the lists' finding items (`finding|ref=<record>#<n>|…`):
 #
 #     proof_fkv(line, key)    the value of a field of a finding item, else ""
 #     proof_bound(line)       the `<record>#<n>` a finding item is keyed to, else ""
 #     proof_binding(line)     1 when keyed to a finding and saying where it goes (`to=`)
 #     proof_binds(line, rec)  1 when binding and keyed to a finding of <rec>
-#     proof_defers(line)      1 once deferred: the registration's, or a move to defer carrying the rating
+#     proof_defers(line)      1 once deferred
 #     proof_move_of(line)     `defer`, `fix` or `fixed`, its newest whole move, else ""
 #     proof_move_row(line)    the <T> of that move to fixed, else ""
 _PROOF_BIND_AWK='
@@ -1315,7 +1312,6 @@ _proof_present() {
   [ -z "$PRESENT_WHOLE" ] || _proof_count sum _proof_facts
   _present_facts; _PROOF_FACTS="$_PRESENT_FX"
   _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
-  # The index hands on the stored state's approvals, read from its run line, the third, by builtins.
   if [ -n "$_PRESENT_SFILE" ]; then { read -r a; read -r a; read -r a; } < "$_PRESENT_SFILE"; else a="${_PRESENT_STEXT#*$'\n'*$'\n'}"; a="${a%%$'\n'*}"; fi
   line_field_v a "$a" approved; _PROOF_IX="${_PRESENT_IX%$'\n'*}"$'\n'"${a:+|${a//,/|}}|"
 }
@@ -1550,13 +1546,11 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_state_at <plan> -> 0 with the stored state and lists of its run loaded in this shell, _PROOF_FACTS_KEY empty
-# for no run; 2 unread. A held command loads them once, so a read over them starts no read of the log.
+# _proof_state_at <plan> -> 0 with its run's stored state and lists loaded in this shell; 2 unread
 _proof_state_at() {
   _proof_reader_load && _proof_facts "$1" >/dev/null && { [ "$_PROOF_FACTS_KEY" = "$1 $PRESENT_KEY" ] || _proof_present "$1"; }
 }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, or the hold's; 2 unread. They are read
-# once a load: each read is a program started, in every command that judges a finding.
+# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, read once a load, or the hold's; 2 unread
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
