@@ -539,7 +539,7 @@ case "$1" in
   fwd) n=$(wc -l < "$2"); head -n 100 "$2" > "$K"; q; i=100
     while [ $i -lt "$n" ]; do s=100; [ $i -lt 1800 ] || s=1; sed -n "$((i + 1)),$((i + s))p" "$2" >> "$K"; i=$((i + s)); q
       [ $((i % 100)) = 0 ] || [ $i = "$n" ] || continue; f="$(kp)"; re; [ "$f" = "$(kp)" ] || printf '%s ' "$i"; done; printf 'at %s' "$i" ;;
-  size) q; printf '%s %s' "$(wc -c < "$S.state" | tr -d ' ')" "$(grep -vc '^  ' "$S.lists")" ;;
+  size) q; printf '%s %s' "$(wc -c < "$S.state" | tr -d ' ')" "$(grep -vcE '^(  |(hand|round|finding|whole)\|)' "$S.lists")" ;;
   spoil) q; f="$(kp)"; for e in 's/^edge|.*/edge|x/' "1s/fold=[0-9]*/fold=1/" "s/off=\\([0-9]*\\)/off=\\19/"; do
       for x in state lists; do sed "$e" "$S.$x" > "$S.t" && mv "$S.t" "$S.$x"; done; : > "$3"; BIONIC_COUNT="$3" q; [ "$f" = "$(kp)" ] && printf '%s,' "$(grep -c '^bytes state_rebuild ' "$3")$(grep -c '^bytes reader_events ' "$3")"; done ;;
   race) for r in 1 2 3 4 5; do printf '%s\n' "$(sed -n "$((1800 + r))p" "$2")" >> "$K"; q & q & wait; done; f="$(kp)"; re; [ "$f" = "$(kp)" ] && echo same ;;
@@ -562,7 +562,7 @@ read -r SA SI <<< "$(st st4 "$ST4" size)"; read -r SB SJ <<< "$(st st11 "$ST11" 
 expect_true "ST-2 the state at 11,701 lines is at most a hundredth larger than at 1,914: $SA B, $SB B" awk -v a="${SA:-x}" -v b="${SB:-x}" 'BEGIN { exit !(a ~ /^[1-9][0-9]+$/ && b - a <= a / 100) }'
 expect_eq "ST-3 an edge that does not match, a head of another fold sum and an offset past the end each rebuild once, counted state_rebuild" "10,10,10," "$(st st3 "$ST4" spoil x "$SANDBOX/st3.count")"
 expect_eq "ST-4 two folds racing in the home lose no list item" "same" "$(STN=1800 st st5 "$ST4" race "$ST4")"
-expect_eq "ST-5 the lists hold as many items at 11,701 lines as at 1,914 (${SI:-none})" "${SI:-none}" "${SJ:-}"
+expect_eq "ST-5 the lists hold as many items at 11,701 lines as at 1,914, less the kinds one per printed thing: hand, round, finding, whole (${SI:-none})" "${SI:-none}" "${SJ:-}"
 expect_eq "ST-6 a state of another fold sum stands beside this one, and a load reads its own file and leaves the other" "run|kept" "$(st st6 "$ST4" other)"
 expect_eq "ST-SUM the fold's name is the cksum of the whole program handed to awk" "$(bash -c '. "$1/present.sh" && printf %s "$PRESENT_FOLD"' _ "${READER%/*}/lib")" \
   "$(bash -c '. "$1/present.sh" && _present_awk && printf %s "$_PRESENT_AWK" | cksum' _ "${READER%/*}/lib" | cut -d' ' -f1)"
@@ -576,8 +576,9 @@ expect_eq "ST-HOLD two held reads start no read of the log, two unheld read it t
   "0 0 1 1|8 9 " "$(st sth "$ST4" hold "$SANDBOX/sth.count")"
 N=0; SS="$(fl standing 'suite=s.test.sh|head=h1|cause=code'; fl verdict "row=T1|commit=$H|suite=s.test.sh|result=green|admitted=x")"
 SP='$1 == "standing" { print line_kv("head") }'
-expect_eq "ST-STAND a standing red stays open past a green that is not admitted and closes at the admitted green" "h1/" \
-  "$(printf '%s\n' "$SS" | st sts - show "$SP")/$(printf '%s\n%s\n' "$SS" "$(fl verdict "row=T1|commit=$H|suite=tests/s.test.sh|result=green|admitted=1")" | st stc - show "$SP")"
+expect_eq "ST-STAND a standing red stays open past a green that is not admitted, closes at the admitted green, and at one logged before it with a later time" "h1//h3" \
+  "$(printf '%s\n' "$SS" | st sts - show "$SP")/$(printf '%s\n%s\n' "$SS" "$(N=5; fl verdict "row=T1|commit=$H|suite=tests/s.test.sh|result=green|admitted=1")" | st stc - show "$SP")/$(N=8
+  { fl verdict "row=T1|commit=$H|suite=s.test.sh|result=green"; N=2; fl standing 'suite=s.test.sh|head=h2'; N=9; fl standing 'suite=s.test.sh|head=h3'; } | st sto - show "$SP")"
 expect_eq "ST-PUB a record row's newest publication is kept by row, and makes no row line" "pub|row=T9|c2" \
   "$(N=0; { fl published 'row=T9|commit=c1|kind=record'; fl published 'row=T9|commit=c2|kind=record'; } | st stp - show '$1 ~ /^(pub|row)$/ { print $1 "|" $2 "|" line_kv("commit") }')"
 expect_eq "ST-FIX a fixed finding stays an item with its sentence and the landing that fixed it" "fixed|The sentence.|T1" \
