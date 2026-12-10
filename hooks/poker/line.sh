@@ -205,8 +205,8 @@ DELIVER_FILES
   RL_COMMIT="$head"; RL_AT="$(iso_now)"; RL_ARTIFACT="$art"
 }
 
-# landing_report (`landing-report [--rows]`) prints, from the run's kept answers (`_proof_read_v3`) and the gate's request
-# files, and decides nothing (the tick prints it outside its digest):
+# landing_report (`landing-report [--rows]`) prints, from the run's stored state and lists and the gate's request files,
+# and decides nothing (the tick prints it outside its digest):
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
 #
@@ -230,15 +230,15 @@ DELIVER_FILES
 # minutes it overlaps the gate; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
 #
-# Ready-to-landed: a queue landing's `published` less its first `ready`; median and p75 interpolate linearly, 0 when
-# empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=` verdict, or one at
-# a commit the row never made ready or built, counts nowhere. Red-then-green: a red then a green for one row, commit
-# and suite, no `ready` between. run= counts `ev=run` lines. absent= and reused= add nothing to runs=, width= or
-# promise lines. Waited median: the rows' queued and gate time. Killed: a gate request (`_gate_open`, lock-free) ended
-# over 128, or admitted with a dead holder and no `ended`, under the project, asked at or after the first landing line.
-# At an instant only what ended by it counts. With landings and no line of the landing line's own it prints
-# `landings: unmeasured — the landing record holds no line/v1 events`. A landing line lacking a field it needs is
-# counted on one stderr line.
+# Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
+# linearly, 0 when empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=`
+# verdict, or one at a commit the row never made ready or built, counts nowhere. Red-then-green: a red then a green for
+# one row, commit and suite, no `ready` between. run= counts `ev=run` lines. absent= and reused= add nothing to runs=,
+# width= or promise lines. Waited median: the rows' queued and gate time. Killed: a gate request (`_gate_open`,
+# lock-free) ended over 128, or admitted with a dead holder and no `ended`, under the project, asked at or after the
+# first landing line. At an instant only the log's lines written by it, or naming no time, count. With landings and no
+# line of the landing line's own it prints `landings: unmeasured — the landing record holds no line/v1 events`. A
+# landing line lacking a field it needs is counted on one stderr line.
 _lr_reader() {  # -> 0 once the reader (lib/reader.sh, through lib/proof.sh's loader) is loaded
   bionic_need proof.sh _proof_reader_load && _proof_reader_load
 }
@@ -278,7 +278,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
   return 0
 }
 _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
-  local root="$2" log="" dead reqs="" row
+  local root="$2" log="" dead reqs="" row f="" l s rc
   [ -z "$1" ] || log="$(reader_log "$1" 2>/dev/null)" || log=""
   # lib/gate.sh's reader and rule (`_gate_open`), lock-free. No gate library, no requests.
   _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
@@ -295,88 +295,40 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
   done 3<<< "$_G_ROWS"
-  # The answers: each closed attempt, the runs of rows not landed yet, the landings and the counts.
-  LR_Q="$reqs" _proof_read_v3 "$log" -v root="$root" -v t="${3:-}" "$_TIME_ISO_AWK"'
+  bionic_need present.sh present_lists || return 2
+  if [ -n "${3:-}" ] && [ -n "$log" ] && log_file "$log"; then
+    bionic_new "${TMPDIR:-/tmp}/bionic-lr" && f="$BIONIC_NEW" && awk -F'|' -v t="$3" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t' "$_LOG_FILE" > "$f" \
+      && log="$f" || { rm -f "$f"; return 2; }
+  fi
+  # The landings from the lists, then the figures from the state, led by `#none` when nothing was measured.
+  l="$(present_lists "$log" '$1 == "landing" { K[line_kv("kind")]++; r = substr($0, 13); sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width= /, " width=- ", r); R = R r "\n" }
+    /^  / { R = R $0 "\n" } END { printf "%d %d %d\n%s", K["queue"], K["hand"], K["git"], R }')" \
+  && s="$(LR_Q="$reqs" LR_L="$l" _proof_read "$log" -v root="$root" '
     function num(s) { return s ~ /^[0-9]+$/ }
-    # put <part> <from> <to>: clipped to the window [W0, W1]; an open end is W1.
-    function put(k, a, b) { if (b == "") b = W1; if (a < W0) a = W0; if (b > W1) b = W1; if (b > a) { nI[k]++; IS[k, nI[k]] = a; IE[k, nI[k]] = b; B[++nb] = a; B[++nb] = b } }
-    # ivs <attempt> <part> <from-to,…>: part 1 its returns, 3 its checks, 5 its suites running, 7 its asks.
-    function ivs(a, k, s,   n, i, v, p) { n = split(s, v, ","); for (i = 1; i <= n; i++) if (p = index(v[i], "-")) {
-      VS[a, k, ++NV[a, k]] = substr(v[i], 1, p - 1) + 0; VE[a, k, NV[a, k]] = (p == length(v[i]) ? "" : substr(v[i], p + 1) + 0) } }
-    function held(k, x,   i) { for (i = 1; i <= nI[k]; i++) if (IS[k, i] <= x && x < IE[k, i]) return 1; return 0 }
-    function sortn(a, n,   i, j, t) { for (i = 2; i <= n; i++) { t = a[i]; for (j = i - 1; j >= 1 && a[j] > t; j--) a[j + 1] = a[j]; a[j + 1] = t } }
-    function pct(a, n, p,   pos, lo, fr) {
+    function pct(a, n, p,   i, j, x, pos, lo, fr) {
       if (n == 0) return 0
-      sortn(a, n); pos = p * (n - 1); lo = int(pos); fr = pos - lo
+      for (i = 2; i <= n; i++) { x = a[i]; for (j = i - 1; j >= 1 && a[j] > x; j--) a[j + 1] = a[j]; a[j + 1] = x }
+      pos = p * (n - 1); lo = int(pos); fr = pos - lo
       return (lo + 1 < n) ? a[lo + 1] + (a[lo + 2] - a[lo + 1]) * fr : a[lo + 1]
     }
     function pm(j,   t, i) { for (i = 1; i <= nw; i++) t[i] = PM[j, i] / 60; return sprintf("median=%.1fm p75=%.1fm", pct(t, nw, 0.5), pct(t, nw, 0.75)) }
-    # rv <row> <runs> <attempt, or 0>: each run ended by the instant; flag b is a batch row copy, p a probe, u reused, t a red made green.
-    function rv(r, s, a,   n, i, y, d, e, o) { n = split(s, RU, ",")
-      for (i = 1; i <= n; i++) { split(RU[i], y, ":"); d = substr(y[2], 1, index(y[2], "-") - 1); e = substr(y[2], index(y[2], "-") + 1) + 0
-        if (t != "" && e > T1) continue
-        if (d != "" && a) { VS[a, 5, ++NV[a, 5]] = d + 0; VE[a, 5, NV[a, 5]] = e }
-        if (y[3] == "b") continue
-        if (d != "") { RA[++nro] = d + 0; RB[nro] = e; o = y[6]; gsub(/[+]/, ",", o); RW[nro] = (o == "" ? r : o); RN[nro] = r "/" y[1] }
-        if (y[3] ~ /p/) continue
-        if (y[3] ~ /u/) { cnt["reused"]++; continue }
-        cnt[o = RZ[substr(y[3], 1, 1)]]++
-        if (o == "absent") continue
-        nr[a]++; if (y[3] ~ /t/) rtg++
-        if (a && y[4] y[5] != "") sv[a] = sv[a] sprintf("  %s %s promised=%s actual=%s ratio=%s\n", y[1], o, (y[4] == "-" ? "-" : y[4] "s"),
-          (y[5] == "-" ? "-" : y[5] "s"), (y[4] != "-" && y[5] != "-" && y[4] + 0 > 0) ? sprintf("%.2f", y[5] / y[4]) : "-") } }
-    BEGIN { RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"; if (t != "") T1 = iso2epoch(t) }
-    $1 == "count" && line_kv("of") == "run" { m = 1; c = split(line_kv("e"), RU, ","); for (i = 1; i <= c; i++) if (t == "" || RU[i] + 0 <= T1) nrl++ }
-    $1 == "count" && line_kv("of") == "malformed" { mal = line_kv("n") + 0 }
-    $1 ~ /^(row|cand|verdict)$/ { m = 1 }
-    # the first landing line: the earliest first ready, or verdict of a row
-    ($1 == "verdict" && line_kv("kind") != "regression" && (c = line_kv("at")) != "" || $1 ~ /^(attempt|row)$/ && (c = line_kv("first")) != "") && (c = iso2epoch(c)) >= 0 && (t0 == "" || c < t0) { t0 = c }
-    $1 == "row" { rv(line_kv("row"), line_kv("ran"), 0); rv(line_kv("row"), line_kv("vr"), 0) }
-    $1 == "attempt" { A[line_kv("row") SUBSEP line_kv("commit") SUBSEP line_kv("kind") SUBSEP line_kv("at")] = ++na; AF[na] = line_kv("first")
-      AW[na] = line_kv("width"); ivs(na, 1, line_kv("returns")); ivs(na, 3, line_kv("checks")); ivs(na, 7, line_kv("gates"))
-      rv(line_kv("row"), line_kv("ran"), na); rv(line_kv("row"), line_kv("vr"), na) }
-    # a landing no line ran, a record row or close-out or an older plan line, is no line landing
-    $1 == "landed" && (k = line_kv("kind")) ~ /^(record|close)?$/ { l = 1; next }
-    $1 == "landed" { m = 1; if (line_kv("row") != "" && k ~ /^(queue|hand|git)$/ && (e = iso2epoch(c = line_kv("at"))) >= 0 && (t == "" || c <= t)) {
-      LK[++n] = line_kv("row") SUBSEP line_kv("commit") SUBSEP k SUBSEP c; prow[n] = line_kv("row"); pk[n] = k; pat[n] = c; pe[n] = e; kinds[k]++ } }
+    $1 == "count" { C[k = line_kv("of")] = line_kv("n"); if (k ~ /^(run|landed|malformed)$/) m = 1 }
+    $1 == "run" { t0 = line_kv("t0") }
+    $1 ~ /^(row|verdict)$/ { m = 1 }
+    $1 == "row" && split(line_kv("l_parts"), p, ":") == 4 { mins[++nw] = line_kv("l_min") / 60; wts[nw] = p[1] + p[2]; for (j = 1; j <= 4; j++) PM[j, nw] = p[j] }
     END {
-      if (l && !m) { print "landings: unmeasured — the landing record holds no line/v1 events"; exit }
-      # THE PARTS, over the window [first ready, published]: each second goes to the first part that holds it.
-      for (r = 1; r <= n; r++) {
-        a = A[LK[r]]; pruns[r] = nr[a] + 0; psv[r] = sv[a]; pq[r] = pg[r] = ps[r] = prw[r] = pwd[r] = "-"
-        if (pk[r] != "queue" || !a || AF[a] == "") continue
-        W0 = iso2epoch(AF[a]); W1 = pe[r]; pfrom[r] = AF[a]; pmin[r] = (W1 - W0) / 60; mins[++nm2] = pmin[r]
-        nb = 0; split("", nI); split("", P); B[++nb] = W0; B[++nb] = W1
-        for (k = 1; k <= 7; k += 2) for (i = 1; i <= NV[a, k]; i++) put(k, VS[a, k, i], VE[a, k, i])
-        sortn(B, nb)
-        for (i = 1; i < nb; i++) if (B[i + 1] > B[i]) { x = (B[i] + B[i + 1]) / 2
-          j = held(1, x) ? 1 : !held(3, x) ? 4 : (held(7, x) && !held(5, x)) ? 2 : 3; P[j] += B[i + 1] - B[i]
-          if (j == 2) { GA[r, ++ng[r]] = B[i]; GB[r, ng[r]] = B[i + 1] } }
-        prw[r] = sprintf("%.1f", P[1] / 60); pg[r] = sprintf("%.1f", P[2] / 60); ps[r] = sprintf("%.1f", P[3] / 60); pq[r] = sprintf("%.1f", P[4] / 60)
-        wts[++nw] = P[4] + P[2]; for (j = 1; j <= 4; j++) PM[j, nw] = P[j]
-        if (num(AW[a])) pwd[r] = AW[a]
-      }
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
-      for (i = 1; i <= nro; i++) { for (j = i; j > 1 && RB[HX[j - 1]] > RB[i]; j--) HX[j] = HX[j - 1]; HX[j] = i }
-      wm = pct(wts, nw, 0.5)
+      L = ENVIRON["LR_L"]; split(L, K, " "); n = index(L, "\n"); if (!m) print "#none"
       printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d reused=%d · waited median=%ds · killed=%d\n",
-        kinds["queue"], kinds["hand"], kinds["git"], pct(mins, nm2, 0.5), pct(mins, nm2, 0.75), pct(mins, nm2, 1),
-        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], cnt["reused"], int(wm + 0.5), killed
-      printf "parts: queued %s · gate %s · suites %s · rework %s\n", pm(4), pm(2), pm(3), pm(1)
-      for (r = 1; r <= n; r++) {
-        # HELD BY: every run of another row overlapping the gate seconds of this row, by the seconds overlapped.
-        split("", HM); nh = 0; hb = ""
-        for (i = 1; i <= ng[r]; i++) for (j = 1; j <= nro; j++) if (!index("," RW[h = HX[j]] ",", "," prow[r] ",")) {
-          a = (RA[h] > GA[r, i]) ? RA[h] : GA[r, i]; b = (RB[h] < GB[r, i]) ? RB[h] : GB[r, i]
-          if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } }
-        for (i = 1; i <= nh; i++) hb = hb (i > 1 ? "," : "") sprintf("%s:%.1fm", HO[i], HM[HO[i]] / 60)
-        printf "%s %s ready=%s landed=%s minutes=%s runs=%d queued=%s gate=%s suites=%s rework=%s width=%s held-by=%s\n",
-          prow[r], pk[r], (r in pmin) ? pfrom[r] : "-", pat[r], (r in pmin) ? sprintf("%.1f", pmin[r]) : "-", pruns[r], pq[r], pg[r], ps[r], prw[r], pwd[r], (hb == "" ? "-" : hb)
-        if (psv[r] != "") printf "%s", psv[r]
-      }
-      if (mal) printf "#malformed %d\n", mal
-    }'
+        K[1], K[2], K[3], pct(mins, nw, 0.5), pct(mins, nw, 0.75), pct(mins, nw, 1), C["green"], C["red"], C["none"], C["discarded"], C["rtg"], C["run"], C["absent"], C["reused"],
+        int(pct(wts, nw, 0.5) + 0.5), killed
+      printf "parts: queued %s · gate %s · suites %s · rework %s\n%s", pm(1), pm(2), pm(3), pm(4), n ? substr(L, n + 1) "\n" : ""
+      if (C["malformed"]) printf "#malformed %d\n", C["malformed"]
+    }')"; rc=$?
+  [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
+  case "$s" in "#none"$'\n'*) s="${s#*$'\n'}"; ! landing_unmeasured "$1" || { echo "landings: unmeasured — the landing record holds no line/v1 events"; return 0; } ;; esac
+  printf '%s\n' "$s"
 }
 
 # landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine,
