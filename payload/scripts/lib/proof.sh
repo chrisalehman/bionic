@@ -662,14 +662,9 @@ proof_findings_standing() {
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reader_load && _proof_roots_load && _proof_fields && log="$(reader_log "$plan")" || return 2
   _proof_findings_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
-  reads="$(line_answers "$log" "$_PROOF_BIND_AWK"'
-    $1 == "proof" && line_kv("kind") == "review" && (q = proof_fkv($0, "question")) != "" && (e = proof_fkv($0, "evidence")) != "" {
-      if (!(e in hd)) o[++n] = e
-      hd[e] = proof_fkv($0, "head"); k = q SUBSEP proof_fkv($0, "scope"); a = proof_fkv($0, "at") ""
-      if (!(k in best) || a >= at[k]) { best[k] = e; at[k] = a }
-    }
-    END { for (k in best) keep[best[k]] = 1
-          for (i = 1; i <= n; i++) if (o[i] in keep) print o[i] "\t" hd[o[i]] }')" || return 2
+  reads="$(line_answers "$log" '
+    $1 == "proof" && line_kv("kind") == "review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" { if (!(e in hd)) o[++n] = e; hd[e] = line_kv("head") }
+    END { for (i = 1; i <= n; i++) print o[i] "\t" hd[o[i]] }')" || return 2
   fixed="$(proof_fixed "$plan" "$tree")" || return 2
   docs="$(docs_root "$tree" 2>/dev/null)"
   moves="$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
@@ -1259,7 +1254,9 @@ proof_awk() {
 #     proof_defers(line)      1 once deferred
 #     proof_move_of(line)     `defer`, `fix` or `fixed`, its newest whole move, else ""
 #     proof_move_row(line)    the <T> of that move to fixed, else ""
-_PROOF_BIND_AWK='
+proof_bind_awk() {
+  [ -n "${_LINE_FIELDS_AWK:-}" ] || bionic_need fields.sh line_value >/dev/null 2>&1
+  printf '%s%s' "${_LINE_FIELDS_AWK:-}" '
     function proof_fkv(s, k) { return line_kv_of(s, k) }
     function proof_bound(s) { return (index(s, "finding|") == 1) ? proof_fkv(s, "ref") : "" }
     function proof_binding(s) { return proof_bound(s) != "" && proof_fkv(s, "to") != "" }
@@ -1268,9 +1265,6 @@ _PROOF_BIND_AWK='
     function proof_move_of(s) { return proof_bound(s) != "" ? proof_fkv(s, "mto") : "" }
     function proof_move_row(s) { return proof_move_of(s) == "fixed" ? proof_fkv(s, "mrow") : "" }
   '
-proof_bind_awk() {
-  [ -n "${_LINE_FIELDS_AWK:-}" ] || bionic_need fields.sh line_value >/dev/null 2>&1
-  printf '%s%s' "${_LINE_FIELDS_AWK:-}" "$_PROOF_BIND_AWK"
 }
 
 # When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it.
