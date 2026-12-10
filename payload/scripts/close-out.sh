@@ -788,8 +788,7 @@ act_tmp() {
   before="$(tmp_count)"
   # The roster this reads is wiped below, so the session's scratch folder is swept first.
   scratch_home "$CO_SID"
-  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_SESSION" ] && [ ! -L "$SCRATCH_HOME" ] \
-     && [ -O "$SCRATCH_HOME" ]; then
+  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && scratch_home_ours; then
     _co_tmp_scratch "$SCRATCH_SESSION"
   fi
   if [ -n "$CO_SID" ]; then

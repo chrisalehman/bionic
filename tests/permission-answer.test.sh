@@ -734,4 +734,13 @@ expect_eq "A23.a a failure key quotes its facts in the reason and the message" \
   "failure: the decision could not be made (grant_decide rc 3)|bionic could not answer this permission question, so it is denied: the decision could not be made (grant_decide rc 3). Tell the lead (the human, if you are the lead) what failed; /bionic:doctor checks the install.|" \
   "$(pw grant_fail_words decide 3)"
 expect_eq "A23.b a reason with a mark and a fix make one message" "||bionic: outside the grant fix it" "$(pw grant_deny_words deny-fix $'outside\tthe grant\tfix it')"
+
+section "§A24 a session's own folder of the scratch home is granted, the temporary folder reached through a link"
+
+mkdir -p "$SANDBOX/tmpreal/bionic-scratch-$UID/$SID"
+ln -s "$SANDBOX/tmpreal" "$SANDBOX/tmplink"
+drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$SANDBOX/tmplink/bionic-scratch-$UID/$SID/T1/f")")" TMPDIR="$SANDBOX/tmplink"
+expect_eq "A24.1 the lead's write in its session's folder: allow" "allow" "$(behavior "$OUT")"
+drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$SANDBOX/tmplink/bionic-scratch-$UID/sid-2/f")")" TMPDIR="$SANDBOX/tmplink"
+expect_eq "A24.2 …in another session's folder of the same home: deny" "deny" "$(behavior "$OUT")"
 finish

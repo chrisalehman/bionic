@@ -237,6 +237,8 @@ _pa_record_dir() {  # <plan> -> the run's record directory
 }
 
 _pa_root scratch "$PA_SCRATCH"
+scratch_home "$BIONIC_SID"
+scratch_home_ours && _pa_root session "$SCRATCH_SESSION"
 case "$PA_CLASS" in
   lead)
     PA_PLAN="$BIONIC_RUN_PLAN"
@@ -356,7 +358,6 @@ if [ "$PA_BIG" = 0 ]; then
     Bash)
       PA_CAT="$(grant_reserved Bash "$PA_CMD")" || _pa_fail reserved $?
       if [ -z "$PA_CAT" ] && [ "$PA_MANY" = 0 ] && [ -n "$PA_RAW" ]; then
-        # Home is resolved only when the reader printed an RR line.
         PA_HOME=""
         case "$PA_NL$PA_RAW" in
           *"${PA_NL}RR$PA_TAB"*)
@@ -382,7 +383,7 @@ PA_VERDICT="$(grant_decide "$PA_CLASS" "$GRANT_WRITE_ROOTS" "$GRANT_DELETE_ROOTS
 
 # _pa_gate <category> — the gate request for the lead: one line per distinct request
 # (same asker, category and head), appended to .bionic/tmp/gate-<lead sid>.state. A symlink at
-# any level of that path is refused, never followed, as the roster files are.
+# any level of that path is refused, never followed.
 _pa_gate() {
   local f="$BIONIC_ROOT/.bionic/tmp/gate-$BIONIC_SID.state" head key
   { [ ! -L "$BIONIC_ROOT/.bionic" ] && [ ! -L "$BIONIC_ROOT/.bionic/tmp" ] && [ ! -L "$f" ]; } || return 1
