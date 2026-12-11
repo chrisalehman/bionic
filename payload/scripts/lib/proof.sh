@@ -86,11 +86,11 @@ proof_floor_owed() {
 }
 
 # proof_inherited_lines <plan> -> `inherited: <suite> base=<sha> head=<sha> at=<ISO-UTC> evidence=<log>` per inherited
-# proof; exit 2 when the stored state cannot be read.
+# proof; exit 2 when the run's state cannot be read.
 proof_inherited_lines() {
   [ -f "${1:-}" ] || return 0
-  _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
-  present_state '
+  _proof_state_at "$1" || return 2
+  reader_kept_read "$1" state '
     $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
 
@@ -327,14 +327,9 @@ _proof_release_made() {
   [ -n "$chk" ] && rec="$(proof_debt_record "$1" "$2" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
   printf '%s\n' "$chk"
 }
-_proof_read() {  # <record> [awk options] <program> -> it over the stored state; no record, no answers
+_proof_read() {  # <record> [awk options] <program> -> it over the run's state; no record, no answers
   local r="${1:-}"
-  if line_held "$r"; then line_answers "$@"
-  else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
-}
-_proof_read_v3() {
-  local r="${1:-}"
-  if line_held "$r"; then line_answers_v3 "$@"
+  if line_held "$r"; then _proof_reader_load || return 2; reader_kept_read "$r" state "${@:2}"
   else shift; awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK${!#}" < /dev/null; fi
 }
 
@@ -1597,17 +1592,15 @@ _proof_out_at() {
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
 }
-# _proof_state_at <plan> -> 0 with its run's stored state and lists loaded in this shell; 2 unread
-_proof_state_at() {
-  _proof_reader_load && _proof_facts "$1" >/dev/null && bionic_need present.sh present_at && present_at "$1" 2>/dev/null
-}
+# _proof_state_at <plan> -> 0 with _PROOF_FACTS_KEY its run's facts' key; 2 unread or no run
+_proof_state_at() { _proof_reader_load && _proof_facts "$1" >/dev/null && [ -n "$_PROOF_FACTS_KEY" ]; }
 # _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, read once a load, or the hold's; 2 unread
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
-  _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
+  _proof_state_at "$1" || return 2
   [ "$_PROOF_FINDINGS_AT" = "$_PROOF_FACTS_KEY" ] && return
-  _PROOF_FINDINGS="$(present_lists_read '$1 == "finding"')" || return 2
+  _PROOF_FINDINGS="$(reader_kept_read "$1" lists '$1 == "finding"')" || return 2
   _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
@@ -1616,9 +1609,9 @@ _proof_findings_load() {
 _proof_reviews_load() {
   [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_REVIEWS="$_PROOF_HELD_REVIEWS"; return 0; fi
-  _proof_state_at "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 2
+  _proof_state_at "$1" || return 2
   [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
-  _PROOF_REVIEWS="$(present_state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
+  _PROOF_REVIEWS="$(reader_kept_read "$1" state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
     print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" line_kv("bound")
     n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); id = e "#" f[1]
       if (!(id in s)) { s[id] = 1; print "M\t" id "\t" f[2] "\t" f[3] } } }')" || return 2

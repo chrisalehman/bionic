@@ -281,7 +281,7 @@ nums_check() {
     [ "$(worktree_row_kind "$plan" "$row")" != integrate ] || continue
     echo "release-check: the landing numbers of $ver are at $h12, and $row landed after them at ${c:0:12}; render them again with release-note"
     bad=1
-  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_answers_v3 "$rec" '$1 == "landed" && (r = line_kv("row")) != "" && (c = line_kv("commit")) != "" { print r "|" c }' 2>/dev/null)
+  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && bionic_need reader.sh reader_kept_read && reader_kept_read "$rec" answers '$1 == "landed" && (r = line_kv("row")) != "" && (c = line_kv("commit")) != "" { print r "|" c }' 2>/dev/null)
   [ "$bad" -ne 0 ] || echo "landing-numbers: $ver agrees with the landing report at $h12"
   return "$bad"
 }
