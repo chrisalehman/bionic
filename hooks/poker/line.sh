@@ -295,6 +295,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
   done 3<<< "$_G_ROWS"
+  bionic_need log.sh log_file && bionic_need root.sh bionic_new || return 2
   if [ -n "${3:-}" ] && [ -n "$log" ] && log_file "$log"; then
     bionic_new "${TMPDIR:-/tmp}/bionic-lr" && f="$BIONIC_NEW" && awk -F'|' -v t="$3" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t' "$_LOG_FILE" > "$f" \
       && src=- || { rm -f "$f"; return 2; }
@@ -365,7 +366,7 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     shift
   done
   if [ -f "$plan" ] && [ ! -L "$plan" ] && _lr_reader; then
-    log="$(reader_log "$plan" 2>/dev/null)" && bionic_need time.sh epoch_iso || return 2
+    log="$(reader_log "$plan" 2>/dev/null)" && bionic_need time.sh epoch_iso && bionic_need log.sh log_file && bionic_need root.sh bionic_new || return 2
     # The calls are the state's unshown rulings and the lists' shown ones, in the order they were recorded.
     if [ -n "$want" ] && [ -n "$since" ]; then
       bionic_need roster.sh calls_since || return 2
