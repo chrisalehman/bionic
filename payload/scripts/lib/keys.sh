@@ -1,15 +1,14 @@
 #!/bin/bash
-# keys.sh — the run's step and state beside its log, `<copy>.keys`, so the per-call checks read them with no
-# program. The log is the truth: the file is mended from each fold and moves with a key event under the home's lock.
+# keys.sh — the run's step and state in `<copy>.keys`, read by the per-call checks with no program; the log is the truth.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 
-# A key is admitted only when run_open, which every tool call reaches, reads it (bash 3.2, ADR-001).
+# A key needs a reader in run_open, which every tool call reaches.
 KEYS_LIST="step state"
 
 _KEYS_FILE=""; _KEYS_HOME=""; _KEYS_SEEN=""; KEYS_STEP=""; KEYS_STATE=""
 
-# keys_at <log> -> _KEYS_FILE, _KEYS_HOME; 1 when the home holds no log of it, so a dropped run leaves no file.
+# keys_at <log> -> _KEYS_FILE, _KEYS_HOME; 1 when the home holds no log of it.
 keys_at() {
   _KEYS_FILE="" _KEYS_HOME=""
   [ -n "${1:-}" ] && bionic_need log.sh _log_copy_place && _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ] || return 1
@@ -38,7 +37,7 @@ keys_split() {
   line_field_v KEYS_STATE "${1:-}" state && [ -n "$KEYS_STATE" ]
 }
 
-# keys_write <step> <state> -> the file, renamed in whole, under the caller's lock. A run with no log keeps none.
+# keys_write <step> <state> -> the file renamed in whole; a run with no log keeps none.
 keys_write() {
   case "${2:-}" in
     open|delivered|abandoned) ;;
@@ -70,8 +69,7 @@ keys_mend() {
   _KEYS_SEEN="$seen"
 }
 
-# keys_apply <lines put> -> the file moved by their key events, by the reader's rule; an abandon stands for good. A file
-# not whole is dropped, to be made again from the log. The caller holds the lock.
+# keys_apply <lines put> -> the file moved by their key events, by the reader's rule; a file not whole is dropped.
 keys_apply() {
   local READER_STEP _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS n s
   if ! keys_read "$_KEYS_FILE" || ! bionic_need reader.sh _reader_hot_walk; then rm -f "$_KEYS_FILE"; return 0; fi
