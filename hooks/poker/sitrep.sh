@@ -11,9 +11,9 @@ bionic_need english.sh english_list
 handoff_landing_lines() {  # <plan> <root> -> `  - <row> landing from <tree> · ready since <time> · pid <pid>`, one per landing
   local rec now row car tr at e opens nl=$'\n' tb=$'\t'
   rec="$(_wt_proofs_path "$2" "$1" 2>/dev/null)" || return 0
-  [ -n "$rec" ] && declare -F _line_entries >/dev/null 2>&1 && line_held "$rec" || return 0
+  [ -n "$rec" ] && declare -F _line_entries >/dev/null 2>&1 && line_held "$rec" && bionic_need reader.sh reader_kept_read || return 0
   now="$(sitrep_now)"
-  opens="$nl$(line_answers "$rec" '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
+  opens="$nl$(reader_kept_read "$1" state '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
   while IFS='|' read -r row car tr; do
     [ -n "$row" ] || continue
     at="${opens#*"$nl$row$tb"}"; [ "$at" = "$opens" ] && at="" || at="${at%%"$nl"*}"
@@ -111,7 +111,7 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
   bionic_need reader.sh reader_q_ledger || return 0
   log="$(_sitrep_log_in "${1%/*}")"
   line_held "$log" || return 0
-  # The held fold, else the bound run's, else the lists: the log is not folded for the ledger alone.
+  # The held fold, else the bound run's, else the reader's lists: a fold shared with the command before one of its own.
   if [ -n "${_SITREP_FACTS_PLAN:-}" ] && [ -f "$_SITREP_FACTS_PLAN" ] && [ "$(reader_log "$_SITREP_FACTS_PLAN" 2>/dev/null)" = "$log" ]; then
     ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}" _PROOF_READ_FILE="$_SITREP_FACTS_FILE"
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }; reader_q_ledger "$_SITREP_FACTS_PLAN" ); return
@@ -123,7 +123,7 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }
       reader_q_ledger "$plan" ); return
   fi
-  bionic_need present.sh present_lists && present_lists "$log" '$1 == "decision" { print "run/v1|ev=decision" substr($0, 9) }'
+  reader_kept_read "$log" lists '$1 == "decision" { print "run/v1|ev=decision" substr($0, 9) }'
 }
 decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<reply>" · <who> <date> · <title>, in the ledger's order
   # Each round's UTC instant is put on the local clock by the held zone (`sitrep_date`) in one awk, no process a
@@ -646,7 +646,7 @@ sitrep_launches() {
   sl_self="$(session_id 2>/dev/null)" || sl_self=""
   # One line, `|a|b|self|`: bash 3.2 does not parse a newline inside a `case` word in a substitution.
   if [ -n "$sl_self" ] && [ -f "$1" ]; then sl_lineage="|$(run_bind_lineage "$1" "$sl_self" | tr '\n' '|')"; sl_scope=yes; fi
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_held
   while IFS='	' read -r p r a c; do
     [ -n "$r" ] || continue
     case "$seen" in *"|$p|"*) ;; *) seen="$seen|$p|"; pk="$p"; declare -F adopt_plan_key >/dev/null 2>&1 && pk="$(adopt_plan_key "$p")" ;; esac
@@ -761,7 +761,7 @@ sitrep_record_spans() {
 sitrep_waiting() {
   local plan="$1" root="$2" rows="$3" now="$4" asks="$5" reg="" led out m k spans waits
   # Each ask round as `R`, the lists' closed ones before the state's open ones: a key's last round is its newest.
-  reg="$(bionic_need present.sh present_both && present_both "$(reader_log "$plan" 2>/dev/null)" '
+  reg="$(reader_kept_read "$plan" both '
     $1 == "ask" { o = o "R\t" line_kv("key") "\topen\t" line_kv("opened") "\t\t" line_kv("answered") "\n" }
     $1 == "round" { print "R\t" line_kv("key") "\tclosed\t" line_kv("at") "\t" line_kv("opened") "\t" line_kv("answered") } END { printf "%s", o }' 2>/dev/null)" || reg=""
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
@@ -859,7 +859,7 @@ sitrep_card_puts() {
 
 # sitrep_bar -> LINE_LANDING_BAR in minutes, the scorecard's target; nothing when unread.
 sitrep_bar() {
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_held
   case "${LINE_LANDING_BAR:-}" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s\n' "$LINE_LANDING_BAR"
 }
@@ -1592,11 +1592,10 @@ sitrep_blocked_on_you() {
 # _sitrep_span_minutes <plan> <stop|room> -> `<minutes> <events>` from the run's `sum` answer, exit 2 when unread: one
 # slot a turn, the last meeting the answer's test owning the interval to now while the run is open.
 _sitrep_span_minutes() {
-  local plan="$1" log FR_OPEN=no FR_SPAN
+  local plan="$1" FR_OPEN=no FR_SPAN
   _lr_reader || return 2
-  log="$(reader_log "$plan" 2>/dev/null)" || log=""
   run_open "$plan" && FR_OPEN=yes
-  FR_SPAN="$(line_answers "$log" -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
+  FR_SPAN="$(reader_kept_read "$plan" state -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
     $1 == "sum" && line_kv("of") == want {
       s = line_kv("t") + 0; k = line_kv("last") + 0
       if (open == "yes" && line_kv("on") + 0 == 1 && now + 0 > k) s += now - k
@@ -1624,12 +1623,11 @@ sitrep_narrow_minutes() {
 # unplanned`, exit 2 unread. A run is regression-run's line; one stopped (rc over 127) or whose log no whole-run proof
 # cites has no result, as has booked's copy of a stopped detached run whose verb wrote no line at its head.
 sitrep_whole_runs() {
-  local plan="$1" log t m p u x out
+  local plan="$1" t m p u x out
   _lr_reader || return 2
-  log="$(reader_log "$plan" 2>/dev/null)" || log=""
   t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
   read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
-  out="$(bionic_need present.sh present_lists && present_lists "$log" '
+  out="$(reader_kept_read "$plan" lists '
     $1 != "whole" { next }
     { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
     l ~ /\/runs\/(regression|point-[^\/]*)_[0-9a-f]+-run\.sh(-[0-9]+)?\.log$/ { if (rc > 127) copy[h]++; next }
@@ -1969,7 +1967,6 @@ sitrep_tick_line() {
     fi
     LR_ROOT="$(cd "$(project_root "${LR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$LR_ROOT" ] || LR_ROOT="$REPO_REAL"
-    ! bionic_need line.sh line_hold || line_hold "$(_wt_proofs_path "$LR_ROOT" "$LR_PLAN")" || :
     # the scorecard reads the proof record, loaded as the sitrep verb loads it
     if [ "$LR_SC" = yes ]; then
       if ! bionic_need proof.sh proof_plan_slug; then
@@ -2428,7 +2425,6 @@ sitrep_tick_line() {
     SR_ROOT="$(cd "$(project_root "${SR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$SR_ROOT" ] || SR_ROOT="$REPO_REAL"
     REPO_REAL="$SR_ROOT" decisions_settle "$SR_PLAN" "$(docs_root "$SR_ROOT")/record/$(proof_plan_slug "$SR_PLAN")/design-ledger.md"
-    ! bionic_need line.sh line_hold || line_hold "$(_wt_proofs_path "$SR_ROOT" "$SR_PLAN")" || :
     if [ "$SR_LINE" = yes ]; then
       sitrep_gather "$SR_PLAN" "$SR_ROOT" status || { sitrep_status; exit 2; }
       sitrep_status

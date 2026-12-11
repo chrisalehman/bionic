@@ -561,10 +561,19 @@ $(fc_line regression "$FC_C" 2026-10-12T10:21:00Z $RR_W/regression-run-T9.log)
 $(fc_line regression "$FC_C" 2026-10-12T10:31:00Z $RR_W/regression-run-u.log)
 run/v1|ev=room|free=4|waiting=3|running=1|at=2026-10-12T11:00:00Z
 run/v1|ev=room|free=0|waiting=3|running=5|at=2026-10-12T12:00:00Z"
+rr_score() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" landing-report --scorecard "$PFC" 2>/dev/null ) | /usr/bin/grep -E '^(whole runs|waste):'; }
 rr_card() {  # <the stopped run's line> -> the scorecard's whole-runs and waste lines over the log holding it
   fc_plan "$RR_EVS
 $1" "" rr_rows
-  ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" landing-report --scorecard "$PFC" 2>/dev/null ) | /usr/bin/grep -E '^(whole runs|waste):'
+  rr_score
+}
+# rp_plant <state|lists> <awk program> -> the path of lib/present.sh's stored part of PFC's run, made beside the copy and
+# rewritten through the program; nothing when no store was made
+rp_plant() {
+  local s
+  s="$(cd "$RFC" && bash -c '. "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at && present_at "$2" && present_at "$2" && printf "%s" "$_PRESENT_SFILE"' _ "$FC_LIB" "$PFC" 2>/dev/null)"
+  s="${s%.state}.$1"; [ -f "$s" ] || return 0
+  awk "$2" "$s" > "$s.new" && mv "$s.new" "$s" && printf '%s\n' "$s"
 }
 RR_OUT="$(rr_card "$(rr_run $RR_W/point-run-T5-a.log "$FC_B" 143 'answers=T5|' 10)")"
 expect_contains "RUNS-1 AC-13.1 two planned rows run, one unplanned run and one stopped, three proofs: the stopped run is without a result" \
@@ -573,6 +582,11 @@ expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one runnin
   "narrow 60 min" "$RR_OUT"
 expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
   "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
+fc_plan "$RR_EVS" "" rr_rows
+RR_PL="$(rp_plant lists '1; /^whole[|]/ && /answers=unplanned/')"; RR_PS="$(rp_plant state '/^sum[|]of=room[|]/ { sub(/[|]t=[0-9]+/, "|t=36000") } 1')"
+expect_eq "RUNS-4 an unplanned run doubled in the stored lists beside the copy and ten hours of room in its stored state change neither scorecard line" \
+  "2|1|whole runs: 2 planned, 1 unplanned, 0 without a result · target 2 planned, at most 1 unplanned|yes" \
+  "$(/usr/bin/grep -c '^whole|.*answers=unplanned' "$RR_PL" 2>/dev/null)|$(/usr/bin/grep -c '^sum|of=room|.*t=36000' "$RR_PS" 2>/dev/null)|$(rr_score | tee "$TMPROOT/rr4" | /usr/bin/grep '^whole runs:')|$(fc_has "$(cat "$TMPROOT/rr4")" 'narrow 60 min')"
 
 section "§OVERRUNS: the card lists each overrun line of the run's log with its budget, number and row"
 # fails-when: the card reads overruns from the plan's text instead of the run's log, so one the log holds is absent,
@@ -610,6 +624,9 @@ expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the 
   "193|193|193" "$CN_SF|$CN_ACTS|$CN_SUM"
 expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
   "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
+CN_P="$(rp_plant lists '1; END { print "hand|what=intruder|act=planted|why=a stored item|at=2026-10-12T16:00:00Z" }')"; fc_page --preview
+expect_eq "CN-5 a hand act planted in the stored lists beside the copy is drawn by no card, where the log's acts are" "1|yes|" \
+  "$(/usr/bin/grep -c '^hand|what=intruder' "$CN_P" 2>/dev/null)|$(fc_has "$FC_OUT" 'by hand: amend 164')|$(fc_has "$FC_OUT" 'intruder')"
 rm -f "$FC_REC/hand-acts.md"
 
 section "§OWN-ROWS: a row added by hand counts as the orchestrator's own call, on the card and the sheet alike, and a review-born one does not"
@@ -762,7 +779,8 @@ SD_STAND="run/v1|ev=standing|head=$FC_C|suite=a.test.sh|lines=1|log=/fixture/sta
 SD_PUB="run/v1|ev=published|row=T6|commit=$FC_F6|kind=queue|by=w-T6|why=landed|at=2026-10-12T14:10:00Z"
 sd_card() { fc_page --preview; fc_under Tests | fc_flat; }  # -> the card's Tests block
 sd_sitrep() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" sitrep "$PFC" 2>/dev/null ); }
-sd_tick() { rm -f "$RFC/.bionic/tmp/tick-digest-$SID.state" "$RFC/.bionic/tmp/line-told-$SID.state"; POKE_BOUND=180 poke_pressure "$RFC" 8192 1.0 tick; printf '%s\n' "$OUT"; }  # -> the tick's output
+sd_tick() { rm -f "$RFC/.bionic/tmp/tick-digest-$SID.state" "$RFC/.bionic/tmp/line-told-$SID.state"; sd_tick_on; }  # -> the tick's output, as a session's first
+sd_tick_on() { POKE_BOUND=180 poke_pressure "$RFC" 8192 1.0 tick; printf '%s\n' "$OUT"; }  # -> the tick's output, past what the session was told
 sd_names() {  # <text> -> yes when the text holds the line
   case "$(printf '%s\n' "$1" | fc_flat)" in *"$SD_LINE"*) echo yes ;; esac
 }
@@ -792,6 +810,10 @@ SD_CARD2="$(sd_card)"; SD_SR2="$(sd_sitrep)"; SD_TICK2="$(sd_tick)"
 expect_eq "sd2-pre the same three surfaces still print (their extractors read real output)" "yes|yes|yes" \
   "$(fc_has "$SD_CARD2" 'whole suite: ')|$(fc_has "$SD_SR2" 'tests.suites-run: ')|$(fc_has "$SD_TICK2" 'poker: sitrep ')"
 expect_eq "sd2 after a later green verdict of a.test.sh none of the three names it" "||" "$(sd_names "$SD_TICK2")|$(sd_names "$SD_SR2")|$(sd_names "$SD_CARD2")"
+printf 'run/v1|ev=published|row=T7|commit=%s|kind=queue|by=w-T7|why=landed|at=2026-10-12T14:30:00Z\n' "$FC_F6" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
+SD_P="$(rp_plant state '1; /^pub[|]row=T7[|]/ { sub(/row=T7/, "row=T8"); print }')"; SD_TICK3="$(sd_tick_on)"
+expect_eq "sd3 a landing copied in the stored state beside the copy is owed by no tick, where the log's new landing is" "1|yes|" \
+  "$(/usr/bin/grep -c '^pub|row=T8|' "$SD_P" 2>/dev/null)|$(fc_has "$SD_TICK3" "LANDED T7 $FC_F6")|$(fc_has "$SD_TICK3" 'LANDED T8')"
 
 section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the card, in the Known limits and in the PR facts"
 # Two passes of adversarial, registered by proof-add review: the first defers two defects, the second restates one of them in

@@ -1167,7 +1167,7 @@ EOF
     BRF_DOCS="$(docs_root "$PV_REPO")"
     BRF_RECDIR="$BRF_DOCS/record/$BRF_WAVE"
     case "$BRF_RECDIR" in "$PV_REPO"/*) BRF_RECREL="${BRF_RECDIR#"$PV_REPO"/}" ;; *) BRF_RECREL="$BRF_RECDIR" ;; esac
-    bionic_need line.sh line_answers
+    bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read
 
     # A re-dispatch gets its own file, so the record keeps what each agent was given; the name must be one the
     # dispatch wall binds to this row (the id, or the id behind a prefix).
@@ -1296,10 +1296,9 @@ $BRF_PINNED"; fi
     BRF_RED="$(printf '%s\n' "$BRF_ANS" | awk -F'|' -v r="$BRF_ID" "$_LINE_FIELDS_AWK"'
       line_kv("ev") == "admitted" && line_kv("row") == r { l = line_kv("suite") " until " line_kv("token") } END { if (l != "") print l }')"
 
-    BRF_LOG="$(reader_log "$PV_PLAN")"
-    BRF_RET="$(line_answers "$BRF_LOG" -v r="$BRF_ID" '$1 == "row" && line_kv("row") == r && line_kv("open") == "" \
+    BRF_RET="$(reader_kept_read "$PV_PLAN" state -v r="$BRF_ID" '$1 == "row" && line_kv("row") == r && line_kv("open") == "" \
       && line_kv("close") == "returned" { print line_kv("closed") "\t" line_kv("why") " · log " line_kv("log") }')"
-    case "$BRF_RET" in *$'\t'*) poker_return_new "$BRF_LOG" "$BRF_ID" "${BRF_RET%%$'\t'*}" && BRF_RET="${BRF_RET#*$'\t'}" || BRF_RET="" ;; *) BRF_RET="" ;; esac
+    case "$BRF_RET" in *$'\t'*) poker_return_new "$PV_PLAN" "$BRF_ID" "${BRF_RET%%$'\t'*}" && BRF_RET="${BRF_RET#*$'\t'}" || BRF_RET="" ;; *) BRF_RET="" ;; esac
 
     BRF_SHAPE=""
     if poker_brief_walk_record "$BRF_ART" "$BRF_FILES"; then
@@ -1651,7 +1650,7 @@ RR_MATRIX
   # `<agent>-<name>[-<n>].log`.
   rr_before() {
     local runs ok=" " bk=" " h rc ev k id w heads after arc notin brc
-    runs="$(bionic_need present.sh present_both && present_both "$(reader_log "$PV_PLAN")" '
+    runs="$(reader_kept_read "$PV_PLAN" both '
       _pl && $1 == "whole" { n = line_kv("log"); sub(/.*\//, "", n); sub(/\.log$/, "", n); sub(/-[0-9]+$/, "", n)
         print line_kv("head") "\t" line_kv("rc") "\t-" n "\t," line_kv("answers") "," line_kv("for") "," line_kv("point") "," }
       !_pl && $1 == "proof" && line_kv("kind") == "check" { print line_kv("head") "\t-\t" line_kv("evidence") "\tcheck" }')" || return 2
@@ -1751,7 +1750,7 @@ RR_MATRIX
     local f="$RR_DIR/hand-acts.md" o=""
     [ -d "$RR_DIR" ] || mkdir -p "$RR_DIR" 2>/dev/null
     [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
-    RR_HFACTS="$(bionic_need present.sh present_both && present_both "$(reader_log "$PV_PLAN")" -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" '
+    RR_HFACTS="$(reader_kept_read "$PV_PLAN" both -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" '
       BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The late turn ends\nare not acts and are counted on the card\047s own line.\n\n", t > o }
       !_pl && $1 == "count" && $2 == "of=late" { late = line_kv("n") }
       _pl && $1 == "hand" {
@@ -1816,8 +1815,6 @@ RR_MATRIX
     RR_DIR="$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")"
     # The three facts are `card.sh early`'s, asked as this session in the run's root.
     RR_EOUT="$( cd "$PV_REPO" && "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" early "$PV_PLAN" 2>&1 )"; RR_ERC=$?
-    # A preview writes nothing past `card.sh early`, so its reads share one load.
-    [ "$RR_PREVIEW" != yes ] || line_hold "$(reader_log "$PV_PLAN" 2>/dev/null)" || :
     # Early is read from the card's line: `card.sh early` exits 0 on CARD-EARLY, and non-zero only when it could not
     # ask, its first line the reason.
     RR_EARLY=""
