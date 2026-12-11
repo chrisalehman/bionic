@@ -63,7 +63,7 @@ tt_bounds() {
       for (j = 1; j <= n; j++) {
         k = K[j]
         if (k in t) print k, t[k]
-        else { print k ": no target"; if (!bad || bad == 3) bad = 1 }
+        else { print k ": no target"; if (!bad) bad = 1 }
       }
       if (bad == 2) print "unit: the first line is not `unit<TAB>s`"
       exit bad
