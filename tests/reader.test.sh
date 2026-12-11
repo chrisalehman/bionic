@@ -1012,7 +1012,7 @@ FLS="$(TMPDIR="$FLT" bash -c '. "$1/lib/proof.sh" && _proof_reader_load && bioni
     "2=$([ -n "$nkey" ] && [ "$nh" = "$(printf "%s\n%s\n%s\nhot/v1" "$nkey" "$op" "$(printf "%s\n" "$oi" | tail -1)")" ] && echo same)" \
     "3=$([ "$os" = "$ns" ] && echo same)/$([ "$ol" = "$nl" ] && echo same)/$([ "$oa" = "$na" ] && echo same)" "4=$nk/$(printf "%s\n" "$ol" | grep -c "^[a-z]")" \
     "5=$(cmp -s "$TMPDIR/oq" "$TMPDIR/nq" && echo same) $(grep -c "^run/v1|" "$TMPDIR/nq")" "6=$(grep -c "^log reader_events" "$BIONIC_COUNT") $(grep -c "^bytes present_\|^bytes state_load\|^bytes lists_load" "$BIONIC_COUNT")" \
-    "7=$(ls "$3" | grep -c "present\|state\|lists")" "8=$(printf "%s\n" "$o" | grep -c .) $(printf "%s\n" "$os" | grep -c .) $(printf "%s\n" "$oa" | grep -c .)"' \
+    "7=$(ls "$3" | grep -c "present\|state\|lists")" "9=$(cat "$3"/*.keys 2>/dev/null | tr "\n" " ")" "8=$(printf "%s\n" "$o" | grep -c .) $(printf "%s\n" "$os" | grep -c .) $(printf "%s\n" "$oa" | grep -c .)"' \
   _ "${READER%/*}" "$FP" "$FL/.git/bionic-seal" "$READER" 2>&1)"
 fls() { printf '%s\n' "$FLS" | sed -n "s/^${1}=//p"; }
 expect_eq "FL-0 meta: the store's fold of the planted log holds facts, state and answers" "1 1 1" "$(fls 8 | awk '{ print ($1 > 30) " " ($2 > 20) " " ($3 > 20) }')"
@@ -1023,6 +1023,7 @@ expect_eq "FL-3b …and read through the door, a list item is told from a state 
 expect_eq "FL-4 each reader question answers as it did over the store: step, landed, asks, hands, debts, ledger, findings, verdicts, sessions, order, statuses, reviews, instructions, pr, judge, handoff" "same 1" "$(fls 5 | awk '{ print $1, ($2 > 10) }')"
 expect_eq "FL-5 one held command reads the log once, its folds and questions in other processes, and loads no stored file" "1 0" "$(fls 6)"
 expect_eq "FL-6 …and keeps nothing beside the copy" "0" "$(fls 7)"
+expect_eq "FL-7 …but the keys file, which the fill mends to the step and state it read" "step=4 state=open " "$(fls 9)"
 rm -rf "$FL" "$FLT"
 
 section "IDENTITY"

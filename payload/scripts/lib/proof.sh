@@ -1355,7 +1355,7 @@ _proof_held_id() {  # <plan> -> the name its files take in a held command's dire
 # their key's.
 _PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""; _PROOF_TEXT_IX=""
 _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empty for no run) and _PROOF_FACTS_KEY its key; 2, one line on stderr, when they cannot be read
-  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h fresh=""
+  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h g fresh=""
   _PROOF_HELD_FOLD=""
   [ -f "$plan" ] || { _proof_facts_clear; return 0; }
   id="$(_proof_held_id "$plan")"; f="$d/present-$id.facts"
@@ -1376,12 +1376,14 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
   h="$BIONIC_NEW"; rm -f "$d/key-$id"
   bionic_new "$d/.present" || { rm -f "$h"; printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
-  _proof_fill "$plan" "$h" "$BIONIC_NEW" || { rm -f "$h" "$BIONIC_NEW"; return 2; }
+  # The fill's own writes (the keys file's mend) take names of their own, so the facts' name is kept here.
+  g="$BIONIC_NEW"
+  _proof_fill "$plan" "$h" "$g" || { rm -f "$h" "$g"; return 2; }
   # Whole on disk before the key names them: the key is what a reader of the files believes.
-  mv -f "$h" "$d/lines-$id" && mv -f "$BIONIC_NEW" "$f" && bionic_new "$d/.present" \
+  mv -f "$h" "$d/lines-$id" && mv -f "$g" "$f" && bionic_new "$d/.present" \
     && printf '%s\n%s\n%s\nhot/v1\n' "$_PROOF_FACTS_KEY" "$_PROOF_IX" "${_PROOF_RF_IX##*$'\n'}" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f.hot" \
     && printf '%s\n' "$_PROOF_FACTS_KEY" > "$d/key-$id" 2>/dev/null \
-    || { rm -f "$h" "${BIONIC_NEW:-}" "$f.hot" "$d/key-$id"
+    || { rm -f "$h" "$g" "${BIONIC_NEW:-}" "$f.hot" "$d/key-$id"
          printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
   _PROOF_HELD_ID="$d/$id"; _PROOF_HELD_FOLD="$f"
 }
