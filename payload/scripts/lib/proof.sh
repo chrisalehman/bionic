@@ -1397,7 +1397,7 @@ _proof_kept() {
   if _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ]; then _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"; else _PROOF_FACTS_FILE=""; fi
   _proof_derive "kept-$p" "$1" _proof_kept_made "$1" "$p"
 }
-_proof_kept_made() { _reader_lines_at "$1" && _reader_kept_fold "$2" "$_READER_FILE"; }
+_proof_kept_made() { _reader_fold_lines "$1" "$2"; }
 # _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
 _proof_kept_had() {
   local _PROOF_FACTS_FILE=""

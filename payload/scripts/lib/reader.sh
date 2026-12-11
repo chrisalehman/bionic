@@ -104,16 +104,6 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   log="$(reader_log "$1")" || return 2
   reader_lines "$log" reader_events
 }
-_reader_events_at() {  # <plan> -> 0 with _READER_FILE the file of the run's log, its read counted, /dev/null for none; 2 no plan
-  [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  local log
-  _READER_FILE=/dev/null
-  [ -f "${1:-}" ] || return 2
-  log="$(reader_log "$1")" || return 2
-  bionic_need log.sh log_file && log_file "$log" || return 0
-  [ -z "${BIONIC_COUNT:-}" ] || log_count_bytes reader_events "$_LOG_FILE"
-  _READER_FILE="$_LOG_FILE"
-}
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
 # reader_lines <run log> [<counted as>] -> its lines, from lib/log.sh `log_file`'s file: the log's one read by path.
 reader_lines() {
@@ -273,7 +263,7 @@ reader_filter() {
     t="$(printf '%s' "$t" | _reader_kept_pick "$part"; printf x)"
   else
     [ -z "${BIONIC_COUNT:-}" ] || printf 'filter lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-    t="$(set -o pipefail; _reader_lines_at "$plan" && _reader_kept_fold state "$_READER_FILE" "$ev" | _reader_kept_pick "$part" && printf x)" || return 2
+    t="$(set -o pipefail; _reader_fold_lines "$plan" state "$ev" | _reader_kept_pick "$part" && printf x)" || return 2
   fi
   t="${t%x}"
   printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
@@ -286,13 +276,13 @@ _reader_kept_text() {
   plan="$(_reader_plan_of "$1")" || return 2
   [ -f "$plan" ] || return 0
   if declare -F _proof_kept >/dev/null 2>&1; then _proof_kept "$plan" "$2"; return; fi
-  _reader_events_at "$plan" && _reader_kept_fold "$2" "$_READER_FILE"
+  _reader_fold_lines "$plan" "$2"
 }
-# _reader_lines_at <plan> -> 0 with _READER_FILE the file of the run's lines: the hold's copy (lib/proof.sh
-# `_proof_lines_at`), else the log's; 2 no plan
-_reader_lines_at() {
-  if declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; then return 0; fi
-  _reader_events_at "$1"
+# _reader_fold_lines <plan> <part> [<event,…>] -> the kept fold over the run's lines, of those events alone when named: in a
+# filled hold one program reading its copy (lib/proof.sh `_proof_lines_at`), else over the log as reader_events reads it
+_reader_fold_lines() {
+  if declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; then _reader_kept_fold "$2" "$_READER_FILE" "${3:-}"; return; fi
+  ( set -o pipefail; reader_events "$1" | _reader_kept_fold "$2" "" "${3:-}" )
 }
 # _reader_plan_of <plan or run log> -> the plan (lib/log.sh `_log_plan`); 2 for a log it joins to none, which is unread,
 # not a run with no lines
@@ -876,8 +866,9 @@ reader_q_asks() {  # <plan> -> each ask whose round is open
 
 # reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin.
 reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
+  set -o pipefail
   _READER_FILE=-
-  [ "${1:-}" = - ] || _reader_lines_at "$1" || exit
+  if [ "${1:-}" != - ] && ! { declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; }; then reader_events "$1" | reader_ask_rounds -; exit; fi
   awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
     ev() == "ask" { i = ask_round(); a = line_kv("at")
       if (!(i in ST)) { ord[++m] = i; ST[i] = "open"; SE[i] = "-" }
