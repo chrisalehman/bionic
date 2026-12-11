@@ -98,8 +98,11 @@ reader_log() {  # <plan> -> its run log path; exits as reader_record
 
 # A run is its log; no log, no event.
 reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
-  _reader_events_at "$1" || return
-  [ "$_READER_FILE" = /dev/null ] || cat "$_READER_FILE"
+  [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+  local log
+  [ -f "${1:-}" ] || return 2
+  log="$(reader_log "$1")" || return 2
+  reader_lines "$log" reader_events
 }
 _reader_events_at() {  # <plan> -> 0 with _READER_FILE the file of the run's log, its read counted, /dev/null for none; 2 no plan
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
