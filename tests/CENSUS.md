@@ -1043,7 +1043,7 @@ speed.test.sh | §DISPATCH | keep | tools/speed.sh sp_build, sp_ready_setup and 
 
 stash-wall.test.sh | §w1 | keep | hooks/bash-walls.sh: the stash collector moved inside the `*commit*` arms or behind the roster, so a worker's `git stash list` with no roster passes (w1a-w1o); payload/scripts/lib/walls.sh _wall_stash_run: the update-ref arm dropped, so `git update-ref -d refs/stash` passes (w1d, w1e, w1o), or the stripped-text screen dropped, so `git 'sta'sh list` passes (w1m, w1n) | none (searched 'stash' in tests/)
 stash-wall.test.sh | §w2 | keep | payload/scripts/lib/walls.sh _wall_stash_run: the argv reading replaced by the plain-text screen alone, so a worker's `git commit -m "git stash"` and `grep -n "git stash"` are refused (w2a, w2b, w2h); the update-ref arm matching any update-ref, so `git update-ref refs/heads/stash-notes` is refused (w2e) | none (searched 'stash' in tests/)
-stash-wall.test.sh | §w3 | keep | hooks/bash-walls.sh: the agent-id condition dropped, so the orchestrator's own `git stash list` is refused (w3a, w3b); the collector placed ahead of the engagement guard, so a worker in an unengaged session is refused (w3c) | none (searched 'stash' in tests/)
+stash-wall.test.sh | §w3 | keep | hooks/bash-walls.sh: the agent-id condition dropped, so the orchestrator's own `git stash list` and `git update-ref -d refs/stash` are refused (w3a, w3b); w3c holds that a session with no engaged run is never judged | none (searched 'stash' in tests/)
 
 ## stop-check.test.sh
 
