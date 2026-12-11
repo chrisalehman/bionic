@@ -925,19 +925,22 @@ expect_eq "ONE8 a plain directory: the same exit 0 and silence" "0||" "$STOP_RC|
 expect_eq "ONE8b …and no file is written in it (ONE6b reads the checkout's event)" "$ONE_PB" "$(cd "$ONE_P" && find . -type f | sort)"
 
 section "READS: one fold a turn end, at 4 or 40 rows landed"
-rd() {  # <landed> -> `<log sums> <facts_state asks> <reads of the present>`
+rd() {  # <landed> -> `<log sums> <facts_state asks> <reads of the present> <whole reads of the log>`
   local d n=0 h p l; d=$(cd "$(mktemp -d)" && pwd -P); p=$d/.bionic/docs/plans/w.plan.md
   mkdir -p "${p%/*}" $d/.bionic/tmp; git -C $d init -qb w; git -C $d commit -qm b --allow-empty; h=$(git -C $d rev-parse w)
   { printf -- '---\nrigor: double\nscale: wave\nbase-sha: %s\nworking-branch: w\n---\ncurrent: 5\napproved-by: f\n## Tasks\n| id | step | kind | task | deps | status |\n' $h
     while [ $((n += 1)) -le $1 ]; do echo "| T$n | 4 | build | r | - | landed |"; done
     echo '| T91 | 6 | review | r · questions: evidence | - | pending |'; echo '| T92 | 7 | doc | r | T91 | pending |'; } > $p
   sp_at15 $p; l=$(run_log $p); echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
-  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c) $(grep -c '^bytes present_at ' $d/c)
+  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c) $(grep -c '^bytes present_at ' $d/c) $(grep -Ec '^bytes (reader_events|reader_q_log|log_since) ' $d/c)
 }
 RD_4=$(rd 4)
-expect_eq "READS1 as many sums, asks and reads of the present at 40 rows as 4" "$RD_4" "$(rd 40)"
+expect_eq "READS1 as many sums, asks, reads of the present and reads of the log at 40 rows as 4" "$RD_4" "$(rd 40)"
 expect_true "READS2 …at most two sums and one facts ask ($RD_4)" /bin/bash -c 'case "$1" in [012]" 1 "*) ;; *) exit 1 ;; esac' _ "$RD_4"
-expect_true "READS2b …and the counter records the turn end's reads of the present (${RD_4##* })" test "${RD_4##* }" -ge 1
+# The turn end asks the log, never a stored present: a read of the present is a summary come back.
+RD_L=${RD_4##* } RD_P=${RD_4% *}; RD_P=${RD_P##* }
+expect_true "READS2b …and the counter records the turn end's whole reads of the log, one or two ($RD_L)" /bin/bash -c 'case "$1" in [12]) ;; *) exit 1 ;; esac' _ "$RD_L"
+expect_eq "READS2c …and no read of a stored present beside them" "0" "$RD_P"
 
 section "SESS: a long session list is cheap — the step reading prefixes 1,000 sessions in processor time that grows with the list, not its cube"
 # A substitution over the list took 53 s of one processor on the system bash (3.2) at 1,000 lines; the limit is processor time, not a
