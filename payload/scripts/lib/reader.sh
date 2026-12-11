@@ -191,13 +191,14 @@ _READER_FILL_AWK='
   E == "run" && !J { if (B != "") rf("run/v1|ev=cancel|of=run" B); rf($0); next }
   J || E !~ /^(born|ruling|run|carry)$/ { rf($0) }
   END { if (cp != "") close(cp); rf_hot(); s = AP; gsub(",", "|", s)
-    printf "%d\n%s\n%s\n|%s\n|%s\n", RB, RF_HS, RF_HG, (s == "" ? "" : s "|"), RF_HK; rf_print() }'
-# reader_fill <plan> [<copy>] -> one read of the run's log and one fold: the bytes read, then the index (the step, 1 when
-# abandoned, the approvals standing as `|key|…|` with standing rules left out, then as the facts hold them), then the
-# facts a command holds; the lines read are written to <copy> when named. 2 when the read or the fold fails.
+    printf "%d\n%s\n%s\n|%s\n|%s\n", RB, RF_HS, RF_HG, (s == "" ? "" : s "|"), RF_HK; rf_print(ff); if (ff != "") close(ff) }'
+# reader_fill <plan> [<copy>] [<facts file>] -> one read of the run's log and one fold: the bytes read, then the index (the
+# step, 1 when abandoned, the approvals standing as `|key|…|` with standing rules left out, then as the facts hold them),
+# then the facts a command holds, or with <facts file> named the facts written there; the lines read are written to
+# <copy> when named. 2 when the read or the fold fails.
 reader_fill() (
   set -o pipefail
-  reader_events "$1" | LC_ALL=C awk -F'|' -v ids="$READER_IDENTITY $READER_HOLD_IDS" -v cp="${2:-}" \
+  reader_events "$1" | LC_ALL=C awk -F'|' -v ids="$READER_IDENTITY $READER_HOLD_IDS" -v cp="${2:-}" -v ff="${3:-}" \
     "$_LINE_FIELDS_AWK$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) }'"$_READER_FILL_AWK"
 )
 

@@ -1311,20 +1311,27 @@ _proof_log_at() {
   bionic_need log.sh log_file && log_file "$_PROOF_LOG" || :
 }
 _proof_log_size() { if [ -f "$_LOG_FILE" ]; then reader_size "$_LOG_FILE"; else printf 0; fi; }  # -> the bytes of the file _proof_log_at found
-# _proof_fill <plan> <copy|""> -> 0 with the facts, their key and both indexes of one read and one fold of the log, the
-# lines written to <copy> when named; 2, one line on stderr, when the fold fails. _proof_log_at went first.
+# _proof_fill <plan> <copy|""> [<facts file>] -> 0 with the facts' key and both indexes of one read and one fold of the
+# log, and the facts in _PROOF_FACTS or, named, in <facts file>; the lines written to <copy> when named. 2, one line on
+# stderr, when the fold fails. _proof_log_at went first.
 _proof_fill() {
   local plan="$1" out n s g a k
   # The keys file is read before the fold, so the mend after it never writes over a key event appended in between.
   if bionic_need keys.sh keys_at && keys_at "$_PROOF_LOG"; then keys_read "$_KEYS_FILE" || :; else _KEYS_FILE=""; fi
-  out="$(reader_fill "$plan" "$2" && printf x)" || { _proof_facts_clear
+  out="$(reader_fill "$plan" "$2" "${3:-}" && printf x)" || { _proof_facts_clear
     printf '_proof_facts: lib/reader.sh exited 2 folding the facts of %s; nothing is kept\n' "$plan" >&2; return 2; }
-  n="${out%%$'\n'*}"; out="${out#*$'\n'}"; s="${out%%$'\n'*}"; out="${out#*$'\n'}"; g="${out%%$'\n'*}"; out="${out#*$'\n'}"
-  a="${out%%$'\n'*}"; out="${out#*$'\n'}"; k="${out%%$'\n'*}"; out="${out#*$'\n'}"
-  _PROOF_FACTS="${out%x}"; _PROOF_FACTS_IN=1; _PROOF_FACTS_LOG=1
-  _PROOF_FACTS_KEY="$plan $_LOG_FILE $n"; _PROOF_IX="$s"$'\n'"$g"$'\n'"$a"; _PROOF_RF_IX="$s"$'\n'"$g"$'\n'"$k"
+  _proof_fill_split "$out"
+  _PROOF_FACTS_LOG=1; _PROOF_FACTS_KEY="$plan $_LOG_FILE $n"; _PROOF_IX="$s"$'\n'"$g"$'\n'"$a"; _PROOF_RF_IX="$s"$'\n'"$g"$'\n'"$k"
+  if [ -n "${3:-}" ]; then _PROOF_FACTS=""; _PROOF_FACTS_IN=""; else _PROOF_FACTS_IN=1; fi
   _proof_count sum _proof_facts
   _proof_keys_mend "$plan"
+}
+# _proof_fill_split <fill> -> n, s, g, a, k of the caller and _PROOF_FACTS: bytes, step, abandoned, approvals twice, facts.
+# Split bytewise: a pattern over the fill's text in a multibyte locale costs a pass of the whole text each time.
+_proof_fill_split() {
+  local LC_ALL=C o="$1"
+  n="${o%%$'\n'*}"; o="${o#*$'\n'}"; s="${o%%$'\n'*}"; o="${o#*$'\n'}"; g="${o%%$'\n'*}"; o="${o#*$'\n'}"
+  a="${o%%$'\n'*}"; o="${o#*$'\n'}"; k="${o%%$'\n'*}"; o="${o#*$'\n'}"; _PROOF_FACTS="${o%x}"
 }
 # _proof_keys_mend <plan> -> every fold of the log mends the run's keys file (lib/keys.sh `keys_mend`) from the step
 # and state it just read, so a file that went wrong is right again by the next command that reads the log.
@@ -1368,10 +1375,10 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   _proof_log_at "$plan" || { [ "$?" = 1 ] && return 0; return 2; }
   bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
   h="$BIONIC_NEW"; rm -f "$d/key-$id"
-  _proof_fill "$plan" "$h" || { rm -f "$h"; return 2; }
+  bionic_new "$d/.present" || { rm -f "$h"; printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
+  _proof_fill "$plan" "$h" "$BIONIC_NEW" || { rm -f "$h" "$BIONIC_NEW"; return 2; }
   # Whole on disk before the key names them: the key is what a reader of the files believes.
-  mv -f "$h" "$d/lines-$id" && bionic_new "$d/.present" && printf '%s' "$_PROOF_FACTS" >| "$BIONIC_NEW" \
-    && mv -f "$BIONIC_NEW" "$f" && bionic_new "$d/.present" \
+  mv -f "$h" "$d/lines-$id" && mv -f "$BIONIC_NEW" "$f" && bionic_new "$d/.present" \
     && printf '%s\n%s\n%s\nhot/v1\n' "$_PROOF_FACTS_KEY" "$_PROOF_IX" "${_PROOF_RF_IX##*$'\n'}" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f.hot" \
     && printf '%s\n' "$_PROOF_FACTS_KEY" > "$d/key-$id" 2>/dev/null \
     || { rm -f "$h" "${BIONIC_NEW:-}" "$f.hot" "$d/key-$id"
