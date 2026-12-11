@@ -556,7 +556,7 @@ co_hand_holds() {  # -> sets CO_HH_LINE
   if [ -n "$out" ]; then CO_HH_LINE="$out"
   else CO_HH_LINE="hand-holds: not read — session-poker.sh landing-report --hand-holds $PLAN could not be read"; fi
 }
-# The hand acts, from the lists' items: per kind, its count and each distinct reason once; none, no section.
+# The hand acts: per kind, its count and each distinct reason once; none, no section.
 CO_HA_LINES=""
 CO_HA_READ=no
 co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
