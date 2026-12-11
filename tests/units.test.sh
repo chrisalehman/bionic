@@ -54,6 +54,7 @@
 #              rule and the kind words are spelt in that library alone
 #   §LISTS     the measured keys and the debt kinds follow their sources
 #   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
+#   §ASKS      the readers in units, plans, asks and walls ask the run's log; a stored summary that cannot load changes none
 # Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
 # `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
 # tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
