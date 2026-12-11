@@ -1373,9 +1373,9 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   _PROOF_HELD_ID=""
   _proof_count_fresh
   _proof_log_at "$plan" || { [ "$?" = 1 ] && return 0; return 2; }
-  bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
+  bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { _proof_hold_unmade "$d" "$plan"; return; }
   h="$BIONIC_NEW"; rm -f "$d/key-$id"
-  bionic_new "$d/.present" || { rm -f "$h"; printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
+  bionic_new "$d/.present" || { rm -f "$h"; _proof_hold_unmade "$d" "$plan"; return; }
   # The fill's own writes (the keys file's mend) take names of their own, so the facts' name is kept here.
   g="$BIONIC_NEW"
   _proof_fill "$plan" "$h" "$g" || { rm -f "$h" "$g"; return 2; }
@@ -1383,9 +1383,11 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   mv -f "$h" "$d/lines-$id" && mv -f "$g" "$f" && bionic_new "$d/.present" \
     && printf '%s\n%s\n%s\nhot/v1\n' "$_PROOF_FACTS_KEY" "$_PROOF_IX" "${_PROOF_RF_IX##*$'\n'}" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f.hot" \
     && printf '%s\n' "$_PROOF_FACTS_KEY" > "$d/key-$id" 2>/dev/null \
-    || { rm -f "$h" "$g" "${BIONIC_NEW:-}" "$f.hot" "$d/key-$id"
-         printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$d" "$plan" >&2; return 2; }
+    || { rm -f "$h" "$g" "${BIONIC_NEW:-}" "$f.hot" "$d/key-$id"; _proof_hold_unmade "$d" "$plan"; return; }
   _PROOF_HELD_ID="$d/$id"; _PROOF_HELD_FOLD="$f"
+}
+_proof_hold_unmade() {  # <hold> <plan> -> 2, one line on stderr: the hold's files could not be made
+  printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$1" "$2" >&2; return 2
 }
 # _proof_lines <plan> -> the run's lines: inside a held command the copy its fill made, so no question reads the log a
 # second time; else one read of the log.
