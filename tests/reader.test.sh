@@ -1080,14 +1080,17 @@ FTH="$(TMPDIR="$FTO" bash -c '. "$1/lib/proof.sh" && _proof_reader_load || exit 
   printf "1=%s %s\n" "$(printf "%s" "$a" | paste -sd, -)" "$(grep -c "^log reader_events" "$BIONIC_COUNT")"; [ "$a" = "$b" ] && echo "2=same"
   : > "$BIONIC_COUNT"; proof_hold_begin || exit 8; _proof_facts "$2" >/dev/null || exit 7; : > "$BIONIC_COUNT"
   c="$(reader_filter "$2" published state "$p")"; reader_filter "$2" published state "$p" >/dev/null
-  printf "3=%s %s %s\n" "$(printf "%s" "$c" | paste -sd, -)" "$(grep -c "^log reader_events\|^bytes " "$BIONIC_COUNT")" "$(grep -c "^derive " "$BIONIC_COUNT")"; proof_hold_end
+  printf "3=%s %s %s %s\n" "$(printf "%s" "$c" | paste -sd, -)" "$(grep -c "^log reader_events\|^bytes " "$BIONIC_COUNT")" "$(grep -c "^derive " "$BIONIC_COUNT")" "$(grep -c "^filter lines" "$BIONIC_COUNT")"
+  reader_kept "$2" state >/dev/null; : > "$BIONIC_COUNT"; e="$(reader_filter "$2" published state "$p")"
+  printf "9=%s %s %s\n" "$(printf "%s" "$e" | paste -sd, -)" "$(grep -c "^filter kept" "$BIONIC_COUNT")" "$(grep -c "^filter lines\|^derive \|^log reader_events" "$BIONIC_COUNT")"; proof_hold_end
   d="$(reader_kept_read "$4" state "$p")"; printf "4=%s|%s\n" "$?" "$d"; d="$(reader_kept "$4" state)"; printf "5=%s|%s\n" "$?" "$d"
   d="$(reader_filter "$4" published state "$p")"; printf "6=%s|%s\n" "$?" "$d"; d="$(reader_filter "$2" "" state "$p" 2>&1)"; printf "7=%s|%s\n" "$?" "$d"
   d="$(reader_filter "$2" published answers "$p" 2>&1)"; printf "8=%s\n" "$?"' _ "${READER%/*}" "$FTP" "$FTR" "$FTL" 2>&1)"
 fth() { printf '%s\n' "$FTH" | sed -n "s/^${1}=//p"; }
 expect_eq "FT-3 a filter outside a hold reads the log once an ask, and answers each landing in the log's order" "T3,T4 2" "$(fth 1)"
 expect_eq "FT-3b …the plan and its record's log answer alike" "same" "$(fth 2)"
-expect_eq "FT-4 in a held command a filter reads the hold's copy: the same answer, no read of the log, nothing kept" "T3,T4 0 0" "$(fth 3)"
+expect_eq "FT-4 in a held command a filter reads the hold's copy: the same answer, no read of the log, nothing kept" "T3,T4 0 0 2" "$(fth 3)"
+expect_eq "FT-4b …and once the command has made the whole kept fold, the filter reads that fold: the same answer, no line read" "T3,T4 1 0" "$(fth 9)"
 expect_eq "FT-5 a kept read of the log at its home's path, which joins to no plan, is unread: exit 2 and nothing" "2|" "$(fth 4)"
 expect_eq "FT-5b …so is the kept fold's records" "2|" "$(fth 5)"
 expect_eq "FT-5c …and the filter's" "2|" "$(fth 6)"

@@ -251,15 +251,22 @@ reader_kept_read() {
 }
 # reader_filter <plan or run log> <event,…> <state|lists|both> [awk options] <program> -> it over the records the kept fold
 # makes of only those events' lines, read at each ask (the hold's copy in a held command) and kept nowhere: a question
-# pays for its own kinds of line, not the whole log's. The events must be every kind its records are made from. 2 unread
+# pays for its own kinds of line, not the whole log's. The events must be every kind its records are made from, so the
+# whole fold a held report has made already answers alike and is read instead. 2 unread
 reader_filter() {
   local IFS=$' \t\n' src="$1" ev="$2" part="$3" plan t; shift 3
   case "$part" in state|lists|both) ;; *) printf 'reader: filter takes state, lists or both\n' >&2; return 2 ;; esac
   case "$ev" in ''|*[!a-z_,-]*) printf 'reader: filter takes events as a comma list\n' >&2; return 2 ;; esac
   plan="$(_reader_plan_of "$src")" || return 2
   [ -f "$plan" ] || return 0
-  t="$(set -o pipefail; _reader_lines_of "$plan" | { LC_ALL=C grep -E "^run/v1[|]ev=(${ev//,/|})[|]" || [ $? = 1 ]; } \
-    | _reader_kept_fold state | _reader_kept_pick "$part" && printf x)" || return 2
+  if declare -F _proof_kept_had >/dev/null 2>&1 && t="$(_proof_kept_had "$plan")"; then
+    [ -z "${BIONIC_COUNT:-}" ] || printf 'filter kept\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+    t="$(printf '%s' "$t" | _reader_kept_pick "$part"; printf x)"
+  else
+    [ -z "${BIONIC_COUNT:-}" ] || printf 'filter lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+    t="$(set -o pipefail; _reader_lines_of "$plan" | { LC_ALL=C grep -E "^run/v1[|]ev=(${ev//,/|})[|]" || [ $? = 1 ]; } \
+      | _reader_kept_fold state | _reader_kept_pick "$part" && printf x)" || return 2
+  fi
   t="${t%x}"
   printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
 }

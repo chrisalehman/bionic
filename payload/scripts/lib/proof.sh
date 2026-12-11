@@ -1397,6 +1397,14 @@ _proof_kept() {
   _proof_derive "kept-$p" "$1" _proof_kept_made "$1" "$p"
 }
 _proof_kept_made() { ( set -o pipefail; _proof_lines "$1" | _reader_kept_fold "$2" ); }
+# _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
+_proof_kept_had() {
+  local _PROOF_FACTS_FILE=""
+  _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ] || return 1
+  _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"
+  [ -f "$_PROOF_HELD_DIR/derive-kept-state" ] && _proof_derive_key "$1" || return 1
+  _proof_derive_got "$_PROOF_HELD_DIR/derive-kept-state" "kept-state"$'\035'"$_PROOF_DERIVE_KEY" && cat "$_PROOF_DERIVE_GOT"
+}
 # _proof_facts_libsum -> 0 with _PROOF_FACTS_LIBSUM and _PROOF_DERIVE_LIBSUM summed once a process;
 # 1 when a reader library cannot be read. _PROOF_DERIVE_LIBS is what `_proof_derive`'s functions read, transitively.
 _PROOF_DERIVE_LIBS="proof.sh units.sh alias.sh loader.sh prose.sh root.sh roots.sh run.sh scale.sh seal.sh slots.sh time.sh worktree.sh"
@@ -1486,16 +1494,13 @@ proof_hold_end() {  # -> the directory proof_hold_begin opened removed, and noth
 # _proof_derive <name> <key> <function> <args…> -> what <function> prints, and its exit; an empty <key> computes.
 _PROOF_DERIVE_KEY=""; _PROOF_IDENT=""
 _proof_derive() {
-  local name="$1" key="$2" fn="$3" idx="" k p got="" out rc
+  local name="$1" key="$2" fn="$3" idx="" out rc
   shift 3
   if [ -n "$key" ] && _proof_held_dir && _proof_derive_key "$key"; then
     key="$name"$'\035'"$_PROOF_DERIVE_KEY"; idx="$_PROOF_HELD_DIR/derive-$name"
-    if [ -f "$idx" ]; then
-      while IFS=$'\t' read -r k p; do [ "$k" != "$key" ] || got="$p"; done < "$idx"
-      if [ -n "$got" ] && [ -f "$got" ]; then
-        out=""; IFS= read -r -d '' out < "$got" || :
-        printf '%s' "$out"; return 0
-      fi
+    if _proof_derive_got "$idx" "$key"; then
+      out=""; IFS= read -r -d '' out < "$_PROOF_DERIVE_GOT" || :
+      printf '%s' "$out"; return 0
     fi
   fi
   _proof_count derive "$name ${idx:+${key//[[:space:]]/_}}${idx:--}"
@@ -1506,6 +1511,15 @@ _proof_derive() {
     printf '%s\t%s\n' "$key" "$_PROOF_DERIVE_FILE" >> "$idx" 2>/dev/null || rm -f "$_PROOF_DERIVE_FILE"
   fi
   printf '%s' "$out"; return "$rc"
+}
+# _proof_derive_got <index> <full key> -> 0 with _PROOF_DERIVE_GOT the file a kept answer stands in; 1 none kept
+_PROOF_DERIVE_GOT=""
+_proof_derive_got() {
+  local k p
+  _PROOF_DERIVE_GOT=""
+  [ -f "$1" ] || return 1
+  while IFS=$'\t' read -r k p; do [ "$k" != "$2" ] || _PROOF_DERIVE_GOT="$p"; done < "$1"
+  [ -n "$_PROOF_DERIVE_GOT" ] && [ -f "$_PROOF_DERIVE_GOT" ]
 }
 # _proof_derive_file <index> <answer> -> 0 with _PROOF_DERIVE_FILE a new file holding <answer>, made by lib/root.sh
 # `bionic_new`: sibling subshells share $$ and, under bash 3.2, the same $RANDOM.
