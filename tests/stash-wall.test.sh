@@ -1,0 +1,123 @@
+#!/bin/bash
+# tests/stash-wall.test.sh — hooks/bash-walls.sh refuses a dispatched agent's git stash: the stash is one shelf in the
+# person's repository, shared by every worker. Any real `git stash` (list and create included) and a `git update-ref`
+# naming refs/stash are refused in an engaged session for a call that carries an agent id, with no roster needed; a
+# command that only names the words passes, and the orchestrator's own call passes.
+# Every command here is a payload the hook judges; none is run. HOME, CLAUDE_CONFIG_DIR and BIONIC_PLUGINS_DIR point
+# into the sandbox so the loader cannot reach the installed plugin.
+# FIXTURE FIDELITY: each repository is a real `git init` with the engaged marker the wall's engagement guard reads, and
+# no roster file, so a refusal cannot come from a wall that needs one. The payload's shape (agent_id with agent_type,
+# tool_input.command) is tests/background-suite-guard.test.sh's mk_payload.
+# ANTI-VACUITY: every section that asserts a pass first refuses a real stash in the same fixture, on the same stderr.
+
+set -uo pipefail
+
+. "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/assert.sh"
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
+WALLS="$REPO_ROOT/payload/hooks/bash-walls.sh"
+
+SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/stash-wall-test.XXXXXX")" && pwd -P)"
+cleanup() { rm -rf "$SANDBOX"; }
+trap cleanup EXIT
+
+SID="7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f"
+ACTOR="as60worker-9f8e7d6c5b4a3210"
+REFUSED="bionic: stash refused — the stash is one shelf shared by every worker (commit on your own branch)"
+
+FAKE_HOME="$SANDBOX/home"
+mkdir -p "$FAKE_HOME/.claude/projects/-sandbox"
+: > "$FAKE_HOME/.claude/projects/-sandbox/$SID.jsonl"
+
+# mk_repo <name> [engaged:yes|no] — a fixture repository with one commit and no roster: the stash arm needs none.
+mk_repo() {
+  local repo="$SANDBOX/$1/repo"
+  mkdir -p "$repo/.bionic/tmp"
+  git -C "$repo" init -q 2>/dev/null
+  [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$repo" ] || { echo "mk_repo: no repository of its own at $repo" >&2; exit 1; }
+  echo seed > "$repo/README.md"
+  git -C "$repo" add README.md
+  git -C "$repo" -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm seed 2>/dev/null
+  [ "${2:-yes}" = yes ] && : > "$repo/.bionic/tmp/engaged-$SID.state"
+  printf '%s' "$repo"
+}
+
+# mk_payload <cwd> <command> [agent_id] — a PreToolUse Bash payload; an agent id brings its agent type with it.
+mk_payload() {
+  jq -n --arg s "$SID" --arg c "$1" --arg cmd "$2" --arg a "${3:-}" \
+    '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c,
+      permission_mode:"bypassPermissions",
+      hook_event_name:"PreToolUse", tool_name:"Bash",
+      tool_input:{command:$cmd, timeout: 86400000},
+      tool_use_id:"toolu_01stashwall"}
+     + (if $a == "" then {} else {agent_id:$a, agent_type:"bionic:senior-implementor"} end)'
+}
+
+ERR=""; ST=0
+EXTRA_ENV=""
+walled() {  # <repo> <command> [agent_id] — runs the wall on that call; sets ST and ERR
+  # shellcheck disable=SC2086  # EXTRA_ENV is this file's own space-free assignments
+  mk_payload "$1" "$2" "${3-$ACTOR}" | env HOME="$FAKE_HOME" CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude" \
+    BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= $EXTRA_ENV \
+    bash "$WALLS" >/dev/null 2>"$SANDBOX/.err"
+  ST=$?
+  ERR=$(cat "$SANDBOX/.err")
+}
+
+refused() {  # <label> <repo> <command> [agent_id]
+  walled "$2" "$3" "${4-$ACTOR}"
+  expect_status "$1: exit 2" 2 "$ST"
+  expect_contains "$1: the stash line" "$REFUSED" "$ERR"
+}
+
+passes() {  # <label> <repo> <command> [agent_id] — the stash wall says nothing and the call runs
+  walled "$2" "$3" "${4-$ACTOR}"
+  expect_status "$1: exit 0" 0 "$ST"
+  expect_absent "$1: no stash line" "stash refused" "$ERR"
+}
+
+section "w1 — a worker's real stash, in any form, is refused before it runs"
+R1=$(mk_repo w1)
+expect_false "w1: the fixture has no roster" test -e "$R1/.bionic/tmp/roster-$SID.state"
+refused "w1a git stash" "$R1" "git stash"
+refused "w1b git stash list" "$R1" "git stash list"
+refused "w1c git -C <dir> stash push" "$R1" "git -C $R1 stash push -u -m keep"
+refused "w1d git update-ref -d refs/stash" "$R1" "git update-ref -d refs/stash"
+refused "w1e update-ref writing refs/stash" "$R1" "git update-ref refs/stash HEAD"
+refused "w1f git stash create, chained" "$R1" "git stash create >/dev/null 2>&1 || true"
+refused "w1g a stash list behind a tidy step" "$R1" "git add -A; git stash list >/dev/null 2>&1; echo; git diff --cached README.md"
+refused "w1h git stash list piped" "$R1" "git stash list 2>/dev/null | head -0"
+refused "w1i a stash after an add" "$R1" "git add -N . 2>/dev/null; git stash 2>/dev/null; true"
+refused "w1j prefixes" "$R1" "FOO=1 command /usr/bin/git --no-pager stash show"
+refused "w1k a subshell" "$R1" "(cd $R1 && git stash pop)"
+refused "w1l bash -c" "$R1" "bash -c 'git stash drop'"
+refused "w1m quotes inside the word" "$R1" "git 'sta'sh list"
+refused "w1n a backslash inside the word" "$R1" 'git st\ash list'
+refused "w1o a quoted ref" "$R1" 'git update-ref -d "refs/stash"'
+EXTRA_ENV="BIONIC_WALL_VERBOSE=1"
+walled "$R1" "git stash list"
+expect_contains "w1: the detail names the person's repository" "one shelf in the person's repository, shared by every worker" "$ERR"
+EXTRA_ENV=""
+
+section "w2 — a worker's command that only names the words passes"
+R2=$(mk_repo w2)
+refused "w2 control: git stash in the same fixture" "$R2" "git stash"
+passes "w2a git commit -m \"git stash\"" "$R2" 'git commit -m "git stash"'
+passes "w2b grep -n \"git stash\" f" "$R2" 'grep -n "git stash" README.md'
+passes "w2c a heredoc body" "$R2" $'cat <<\'EOF\'\ngit stash\nEOF'
+passes "w2d git log --grep=stash" "$R2" "git log --grep=stash --oneline"
+passes "w2e update-ref of another ref" "$R2" "git update-ref refs/heads/stash-notes HEAD"
+passes "w2f a branch named for the word" "$R2" "git branch stash-notes"
+passes "w2g reading the ref file" "$R2" "cat .git/refs/stash 2>/dev/null; true"
+passes "w2h echo" "$R2" "echo git stash"
+
+section "w3 — the orchestrator's own call passes"
+R3=$(mk_repo w3)
+refused "w3 control: a worker's git stash in the same fixture" "$R3" "git stash list"
+passes "w3a the orchestrator's git stash list" "$R3" "git stash list" ""
+passes "w3b the orchestrator's git update-ref -d refs/stash" "$R3" "git update-ref -d refs/stash" ""
+R4=$(mk_repo w3-unengaged no)
+passes "w3c a worker in a session with no engaged run" "$R4" "git stash list"
+
+finish
