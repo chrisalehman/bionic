@@ -6,7 +6,8 @@
 #            no log, and lib/run.sh `run_open` starts no program to answer it; with the file gone the same calls read the
 #            log and start programs, so the two extractors see what they would catch.
 #   §MEND    (k2) a keys file saying step 7 over a log at step 4 says step 4 after one tick, the command that reads the log.
-#   §GONE    (k3) with the keys file gone the run reads open, and the file is back with the log's step and state.
+#   §GONE    (k3) with the keys file gone the run reads open, and the file is back with the log's step and state; a run
+#            whose log has left the home is read from the log and keeps no file.
 #   §ADMIT   (k4) every key in keys.sh's list is read by `run_open`, which each of the three per-call checks reaches, and
 #            `run_open` reads no key the list lacks; the file the writer makes holds the list's keys in its order.
 #   §EVENT   a key event's line and the keys file change in one put: a step moves the step, a step 9 delivers unless
@@ -157,6 +158,10 @@ printf 'step=4\nstate=' > "$KEYS"
 lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1; K3_RC=$?
 expect_eq "k3.5 a file cut short reads open, from the log" 0 "$K3_RC"
 expect_eq "k3.6 and is made whole" "step=4${NL}state=open" "$(keys_text)"
+K3_ADDR="$(run_address "$PLAN")"; mkdir -p "${K3_ADDR%/*}" && mv "$LOG" "$K3_ADDR" && rm -f "$KEYS"
+lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1; K3_RC=$?
+expect_eq "k3.7 a run whose log has left the home reads open from the log at its address" 0 "$K3_RC"
+expect_eq "k3.8 and no keys file is made beside a log the home no longer holds" none "$(keys_text)"
 
 section "§ADMIT (k4) every key in the list is read by a per-call check, and none other is"
 

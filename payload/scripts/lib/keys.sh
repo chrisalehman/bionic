@@ -22,10 +22,12 @@ KEYS_LIST="step state"
 
 _KEYS_FILE=""; _KEYS_HOME=""; _KEYS_SEEN=""; KEYS_STEP=""; KEYS_STATE=""
 
-# keys_at <log> -> _KEYS_FILE and _KEYS_HOME for the run whose log it is; 1 when the log has no home.
+# keys_at <log> -> _KEYS_FILE and _KEYS_HOME for the run whose log it is; 1 when its log is not in the home. The file
+# stands only beside the home's log: a run closed and dropped, or one whose log is still at its address, keeps none, so
+# nothing is left in the home once its log is gone from it, and its state is read from the log.
 keys_at() {
   _KEYS_FILE="" _KEYS_HOME=""
-  [ -n "${1:-}" ] && bionic_need log.sh _log_copy_place && _log_copy_place "$1" 2>/dev/null || return 1
+  [ -n "${1:-}" ] && bionic_need log.sh _log_copy_place && _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ] || return 1
   _KEYS_HOME="$_LC_HOME" _KEYS_FILE="${_LC_COPY%.log}.keys"
 }
 
