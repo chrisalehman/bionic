@@ -186,20 +186,34 @@ plan_parked_why() {
   printf '%s\n' "$r"
 }
 
-# run_open <plan> -> silent; 0 open (lib/proof.sh `proof_step_held`: step 0-9, a sub-step letter off), 1 closed or
-# gone, 3 unreadable, never closed: that would drop a live run's walls.
+# run_open <plan> -> silent; 0 open (state open, step 0-9, a sub-step letter off), 1 closed or gone, 3 unreadable, never
+# closed: that would drop a live run's walls. Every tool call asks it, so it reads the run's keys file (lib/keys.sh)
+# with no program and no read of the log; only a missing or unreadable file folds the log, and makes the file again.
 run_open() {
-  local plan="$1" place n step
+  local plan="$1" step
   [ -n "$plan" ] || return 1
   plan_unreadable "$plan" >/dev/null && return 3
   [ -f "$plan" ] || return 1
-  _run_place "$plan" >/dev/null || return 3
-  place="$_PROOF_PLACE"
-  case "$place" in *state=open*) : ;; *) return 1 ;; esac
-  n=""; case "$place" in n=*) n="${place%%$'\n'*}"; n="${n#n=}" ;; esac
-  step="${n%[ab]}"
+  _run_keys "$plan" || return 3
+  [ "$KEYS_STATE" = open ] || return 1
+  step="${KEYS_STEP%[ab]}"
   case "$step" in ''|*[!0-9]*) return 1 ;; esac
   [ "$((10#$step))" -le 9 ]
+}
+
+# _run_keys <plan> -> KEYS_STEP and KEYS_STATE of its run: the keys file's when whole, else lib/proof.sh
+# `proof_step_held`'s fold with the file mended from it; 1 when neither can be read.
+_run_keys() {
+  local log
+  bionic_need keys.sh keys_read || return 1
+  if bionic_need reader.sh reader_log && log="$(reader_log "$1" 2>/dev/null)" && keys_at "$log"; then
+    keys_read "$_KEYS_FILE" && return 0
+  else
+    _KEYS_FILE=""
+  fi
+  _run_place "$1" >/dev/null && keys_split "$_PROOF_PLACE" || return 1
+  keys_mend "$KEYS_STEP" "$KEYS_STATE"
+  keys_split "$_PROOF_PLACE"
 }
 
 # run_open_member <root> <canonical plan> -> 0 iff `open_runs <root>` would list it; a symlinked folder holds none.
