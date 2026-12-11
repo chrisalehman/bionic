@@ -1281,16 +1281,18 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
 # _proof_present <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY of its run's present, empty with
 # no run's log, and _PROOF_FACTS_LOG 1 when the run's own state was read; 2, one line on stderr, unread.
 _proof_present() {
-  local plan="${1:-}" rc=0 a IFS=$' \t\n'
+  local plan="${1:-}" rc=0 a log IFS=$' \t\n'
   _PROOF_FACTS=""; _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""
   [ -f "$plan" ] || return 0
   bionic_need present.sh present_at || { printf '_proof_facts: lib/present.sh cannot be loaded, so the facts of %s are not read\n' "$plan" >&2; return 2; }
-  reader_log "$plan" >/dev/null 2>&1 || rc=$?
+  log="$(reader_log "$plan" 2>/dev/null)" || rc=$?
   case "$rc" in
     0) ;;
     2) return 0 ;;
     *) printf '_proof_facts: the lookup of the run log of %s exited %s, so its facts are not read\n' "$plan" "$rc" >&2; return 2 ;;
   esac
+  # The keys file is read before the fold, so the mend after it never writes over a key event appended in between.
+  if bionic_need keys.sh keys_at && keys_at "$log"; then keys_read "$_KEYS_FILE" || :; else _KEYS_FILE=""; fi
   _proof_count_fresh
   present_at "$plan" \
     || { printf '_proof_facts: lib/reader.sh exited 2 folding the facts of %s; nothing is kept\n' "$plan" >&2; return 2; }
@@ -1300,6 +1302,16 @@ _proof_present() {
   _PROOF_FACTS_KEY="$plan $PRESENT_KEY"; [ "${PRESENT_STATE:--}" != - ] || _PROOF_FACTS_LOG=1
   if [ -n "$_PRESENT_SFILE" ]; then { read -r a; read -r a; read -r a; } < "$_PRESENT_SFILE"; else a="${_PRESENT_STEXT#*$'\n'*$'\n'}"; a="${a%%$'\n'*}"; fi
   line_field_v a "$a" approved; _PROOF_IX="${_PRESENT_IX%$'\n'*}"$'\n'"${a:+|${a//,/|}}|"
+  _proof_keys_mend "$plan"
+}
+# _proof_keys_mend <plan> -> every fold of the log mends the run's keys file (lib/keys.sh `keys_mend`) from the step
+# and state it just read, so a file that went wrong is right again by the next command that reads the log.
+_proof_keys_mend() {
+  local READER_STEP _READER_HOT_STEP _READER_HOT_GONE _READER_HOT_KEYS KEYS_STEP KEYS_STATE
+  [ -n "${_KEYS_FILE:-}" ] && declare -F keys_mend >/dev/null || return 0
+  _reader_hot_take "$_PROOF_IX"; reader_v_step "$1"
+  keys_split "$READER_STEP" && keys_mend "$KEYS_STEP" "$KEYS_STATE"
+  return 0
 }
 _proof_held_id() {  # <plan> -> the name its files take in a held command's directory
   local id="${1//[^A-Za-z0-9._-]/%}"
