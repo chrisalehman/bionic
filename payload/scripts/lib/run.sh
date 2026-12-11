@@ -187,7 +187,7 @@ plan_parked_why() {
 }
 
 # run_open <plan> -> silent; 0 open (state open, step 0-9, a sub-step letter off), 1 closed or gone, 3 unreadable, never
-# closed: that would drop a live run's walls. It reads the keys file (lib/keys.sh): every tool call asks.
+# closed: that would drop a live run's walls. It reads lib/keys.sh's file: every tool call asks.
 run_open() {
   local plan="$1" step
   [ -n "$plan" ] || return 1
@@ -200,7 +200,7 @@ run_open() {
   [ "$((10#$step))" -le 9 ]
 }
 
-# _run_keys <plan> -> KEYS_STEP, KEYS_STATE: the file's, else the fold's with the file mended; 1 neither.
+# _run_keys <plan> -> KEYS_STEP, KEYS_STATE: the file's, else the fold's, the file mended.
 _run_keys() {
   local log
   bionic_need keys.sh keys_read || return 1
