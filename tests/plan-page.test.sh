@@ -386,7 +386,7 @@ expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 
 
 section "RULE"
 RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
-RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1\noverrun-bar: 120'
+RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1'
 # rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
 rlt() { local IFS=$'\n'
   printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed "s/| the first |/| The first. It grows. · adds: 50 · tests-adds: $1 · tools-adds: 7 |/")" \
@@ -401,7 +401,7 @@ rlc "$RLT"
 expect_status "the card draws a plan stating a rule for every budget it states" 0 "$RLX"
 for l in "rows +50 -0 · net +50 · room 0 · 1 of 2 rows state a size · over by up to 400 lands, listed" "comment · net 0 · no overrun lands" \
   "tests +300 -100 · net +200 · 2 of 2 rows state a size · over by up to 1,000" "tools +7 -2 · net +5 · 2 of 2 rows state a size · over by up to 20" \
-  "1 planned whole run · unplanned budget 2 · over by up to 1" "suite bar 600 s · over by up to 120"; do
+  "1 planned whole run · unplanned budget 2 · over by up to 1"; do
   expect_contains "…a budget's line with its rule: ${l%% *}" "$l" "$RLR"
 done
 for b in code tests tools runs; do
@@ -411,14 +411,14 @@ for b in code tests tools runs; do
 done
 rlc "$(rlt 300 tools 'overrun-tools: some')"
 expect_eq "a rule that is no whole number: the card exits 64, naming the line" "64|1" "$RLX|$(/usr/bin/grep -c 'REFUSED — overrun-tools: reads some; it takes a whole number' <<< "$RLR")"
-rlc "$(rlt 300 'comment|bar')"
-expect_eq "the comment's and the bar's amounts are the tool's: with no rule for either the card is drawn, each saying so" "0|2" \
-  "$RLX|$(/usr/bin/grep -cE '(comment · net 0|suite bar 600 s) · no rule: none lands' <<< "$RLR")"
+rlc "$(rlt 300 comment)"
+expect_eq "the comment's amount is the tool's: with no rule for it the card is drawn, saying so" "0|1" \
+  "$RLX|$(/usr/bin/grep -c 'comment · net 0 · no rule: none lands' <<< "$RLR")"
 
 rlc "$(rlt 300 tests)"; rlr budget-rule "$RLP" tests
 expect_eq "budget-rule reads a draft from the plan: the tests' net and, with no rule stated, exit 1 and an allowance of 0" "1|200 0 plan" "$RLX|$RLR"
-rlc "$RLT"; rlr budget-rule "$RLP" tests; RL_A="$RLX|$RLR"; rlr budget-rule "$RLP" runs; RL_A="$RL_A|$RLR"; rlr budget-rule "$RLP" bar
-expect_eq "…with the rule, exit 0; the runs from the header, the bar from the landing's constant" "0|200 1000 plan|2 1 plan|600 120 plan" "$RL_A|$RLR"
+rlc "$RLT"; rlr budget-rule "$RLP" tests; RL_A="$RLX|$RLR"; rlr budget-rule "$RLP" runs
+expect_eq "…with the rule, exit 0; the runs from the header" "0|200 1000 plan|2 1 plan" "$RL_A|$RLR"
 rlr budget-rule "$RLP" size
 expect_status "…a budget of no name is refused" 2 "$RLX"
 printf 'run/v1|ev=approval|key=step3|by=f|said=yes|at=2026-11-01T00:00:00Z\n' > "$RLL"
