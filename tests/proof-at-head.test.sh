@@ -233,6 +233,12 @@ for e in "proof|kind=review|head=$PL_H|evidence=$R|question=mv|result=pass" "fin
   "finding|ref=$R#3|to=fixed|row=T1|by=o"; do echo "run/v1|ev=$e|at=2026-10-04T14:00:00Z" >> "$PL_LOG"; done; seal_fixture "$PL_PLAN" "$PL_LOG"
 expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|pass fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
   _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
+# fails-when: the inherited debts, the findings, the review proofs or a record's state are read from the stored state.
+LG9='. "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at || exit 9; [ -z "$4" ] || for f in present_at present_log present_state present_lists_read; do eval "$f() { return 2; }"; done
+  _proof_findings_load "$2" && _proof_reviews_load "$2" && printf "%s|%s|%s|%s" "$(proof_inherited "$2")" "$(printf "%s\n" "$_PROOF_FINDINGS" | grep -c "^finding|")" "$(printf "%s\n" "$_PROOF_REVIEWS" | cut -f1 | sort | uniq -c | tr -s " " | paste -sd, -)" \
+    "$(_proof_read "$3" "\$1 == \"inherited\" { n++ } END { print n + 0 }")"'
+expect_eq "LOG-9 the inherited debts, the findings, the review proofs and a record's state are asked of the log, the stored state unloadable" \
+  "b.test.sh,c.test.sh|3| 3 M, 6 R|2~b.test.sh,c.test.sh|3| 3 M, 6 R|2" "$(bash -c "$LG9" _ "$PAH_LIB" "$PL_PLAN" "$PL_REC/run.log" "")~$(bash -c "$LG9" _ "$PAH_LIB" "$PL_PLAN" "$PL_REC/run.log" 1)"
 
 section "§KEEP: nothing is kept beside the copy, and every caller is served from the log"
 # fails-when: an approval planted in a stored state, at the old path or beside the copy, is read by a process that decides
@@ -293,10 +299,9 @@ PF_PAT='current: 8$'; expect_eq "FOLD-6 the bound line over a fold that fails sa
 PG_U='. "$1/units.sh"; _units_readings_state "$p"'; expect_eq "FOLD-7 the tick's words for the reviews over a fold that fails say it did not fold, not rigor and scale" \
   "the run's facts could not be read: its facts did not fold; ask again~covered" "$(pg failing "$PG_U")~$(pg whole "$PG_U")"
 PF_W="$SANDBOX/stamps-world"; mkdir -p "$PF_W"; git -C "$PF_W" init -q .; printf '%s\n' "stamp/v1|head=$PL_H|dirty=0|rc=0|suites=x.test.sh|at=2026-10-04T14:00:00Z|cmd=x" > "$(git -C "$PF_W" rev-parse --absolute-git-dir)/bionic-stamps"
-printf 'run/v1|ev=x\n' > "$PF_W/there.log"
-PF_REC='. "$1/roots.sh" && . "$1/proof.sh" && _proof_fields && bionic_need present.sh present_read && present_log() { return 2; }; o="$(_proof_records "$2" "$3")"; printf "%s|%s" $? "$(printf "%s\n" "$o" | grep -c "^R.*stamp$")"'
+PF_REC='. "$1/roots.sh" && . "$1/proof.sh" && _proof_fields && _proof_reader_load && _reader_kept_fold() { return 2; }; o="$(_proof_records "$2" "$3")"; printf "%s|%s" $? "$(printf "%s\n" "$o" | grep -c "^R.*stamp$")"'
 expect_eq "FOLD-8 stamps with a record that is there and cannot load give nothing and 2; with no record, or one that is absent, each stamp's line and 0" "2|0~0|1~0|1~0|1" \
-  "$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "$PF_W/there.log")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "$PF_W/absent.log")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W")"
+  "$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "$PL_REC/run.log")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W" "$PF_W/absent.log")~$(bash -c "$PF_REC" _ "$PAH_LIB" "$PF_W")"
 
 section "§HEAD: one answer proves a head: the last whole run, each landing since with its suites, then the state"
 # fails-when: the list stops after the first commit past the whole run, so one landing is printed; or the state is

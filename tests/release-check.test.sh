@@ -16,6 +16,7 @@
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
 #            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4); a
 #            head that is no commit here is not held, with one line (fg5).
+#   §BASE    release_base: the nearest tag merged into the branch, read in one git start (RB-1) or tag by tag (RB-2).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -268,5 +269,23 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "0|figures: 0123456789ab is no commit here, so the counts tests/lib/size.ceiling states at it are not held|figures: 2 limits, 2 counts, 1 ceilings agree" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
+
+section "§BASE: the release base is the nearest tag merged into the branch"
+# fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
+RBR="$RC_ROOT/rb"; mkdir -p "$RBR/bin" "$RBR/r/docs/plans/x"; git -C "$RBR/r" init -q -b main
+rbc() { git -C "$RBR/r" commit -q --allow-empty -m "$1"; }
+rbc a; git -C "$RBR/r" tag v1; rbc b; git -C "$RBR/r" tag -a v2 -m v2; rbc c
+git -C "$RBR/r" tag v3; git -C "$RBR/r" checkout -q -b side; rbc d; git -C "$RBR/r" tag v9; git -C "$RBR/r" checkout -q main
+printf -- '---\nintegration-branch: main\n---\n# w\n' > "$RBR/r/docs/plans/x/w.plan.md"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\ncase "$*" in *ahead-behind*) [ -z "${RB_OLD:-}" ] || exit 128 ;; esac\nexec "%s" "$@"\n' \
+  "$RBR" "$(command -v git)" > "$RBR/bin/git"; chmod +x "$RBR/bin/git"
+rb() {  # [old] -> the release base at the main tip and from where, then how many git starts walked the tags
+  : > "$RBR/calls"; ( PATH="$RBR/bin:$PATH"; export RB_OLD="${1:-}"; . "$SRC/payload/scripts/lib/worktree.sh" \
+    && release_base "$RBR/r/docs/plans/x/w.plan.md" "$RBR/r" "$(git -C "$RBR/r" rev-parse main)" && printf '%s|%s' "$RB_BASE" "$RB_FROM" ) 2>/dev/null
+  printf '|%s' "$(/usr/bin/grep -cE '^-C .* (for-each-ref|tag --merged|rev-parse --verify|merge-base|rev-list --count)' "$RBR/calls")"; }
+RBV="$(git -C "$RBR/r" rev-parse 'v2^{commit}')"
+expect_eq "RB-1 the nearest tag merged into the branch, the head's own and a side branch's left out, read in one git start" "$RBV|tag v2 on main|1" "$(rb)"
+expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the same base" "$RBV|tag v2 on main|yes" \
+  "$(rb old | awk -F'|' '{ print $1 "|" $2 "|" ($3 > 3 ? "yes" : $3) }')"
 
 finish

@@ -104,30 +104,25 @@ a="$(place)"; printf 'run/v1|ev=step|n=6|at=2026-11-01T00:00:04Z\n' >> "$RL"; b=
 expect_eq "held: the first ask, an appended step, a changed library, each read fresh" "4 6 7" "$a $b $(place)"
 printf '\nreader_lines() { return 3; }\n' >> "$CL/reader.sh"; bash -c '. "$1/run.sh" && run_open "$2"' _ "$CL" "$P" 2>/dev/null
 expect_eq "a place whose fold fails is not read: run_open answers 3, never a held or guessed step" 3 "$?"
-# fails-when: the kept present beside the seal's copy is keyed by less than the text of the code that writes it, so a
-# changed library is answered from a present the old code wrote.
+# fails-when: a place is answered from a fold an older library made, so an edit to the fold or around it is not read.
 . "$(dirname "$0")/lib/seal-fixture.sh"
 RG="$SANDBOX/rg"; mkdir -p "$RG/.bionic"; git init -q "$RG"
-# kept_ask <name> <edit> -> "<kept> <first ask> <ask after the edit> <ask after the present is removed>", on a run whose
-# present is kept beside its seal's copy and a copy of the library the edit then changes.
+# kept_ask <name> <edit> -> "<first ask> <ask after the edit>", on a sealed run and a copy of the library the edit changes.
 kept_ask() {
-  local p k a b c l="$SANDBOX/lib-$1"
+  local p a b l="$SANDBOX/lib-$1"
   rm -rf "$l"; cp -R "${LIB%/*}" "$l"; p="$(mk_run "$RG" plans "$1.plan.md" "step|n=4")"; seal_fixture "$p"
   a="$(bash -c '. "$1/run.sh" && _run_place "$2" | sed -n "s/^n=//p"' _ "$l" "$p")"
-  k="$(ls "$RG"/.git/bionic-seal/"$1".*.present 2>/dev/null | wc -l | tr -d ' ')"
   eval "$2"
   b="$(bash -c '. "$1/run.sh" && _run_place "$2" | sed -n "s/^n=//p"' _ "$l" "$p")"
-  rm -f "$RG"/.git/bionic-seal/"$1".*.present
-  c="$(bash -c '. "$1/run.sh" && _run_place "$2" | sed -n "s/^n=//p"' _ "$l" "$p")"
-  printf '%s %s %s %s' "$k" "$a" "${b:-none}" "${c:-none}"
+  printf '%s %s' "$a" "${b:-none}"
 }
-fl() { bash -c '. "$1/present.sh" && printf %s "${#_READER_FACTS_AWK}"' _ "$1"; }
+fl() { bash -c '. "$1/reader.sh" && printf %s "${#_READER_FACTS_AWK}"' _ "$1"; }
 KE="$(kept_ask same 'sed -i "" "s/if (type\[id\] == \"step\") RF_HS/if (type[id] == \"stop\") RF_HS/" "$l/reader.sh"')"
 expect_eq "KP meta: the same-length edit is made, and the fold's text keeps its length" "1 $(fl "${LIB%/*}")" \
   "$(/usr/bin/grep -c 'if (type\[id\] == "stop") RF_HS' "$SANDBOX/lib-same/reader.sh") $(fl "$SANDBOX/lib-same")"
-expect_eq "KP1 a same-length edit to the fold: the present is kept, and the next ask answers as a rebuild under the edit" "1 4 0 0" "$KE"
-KO="$(kept_ask outside 'printf "\n%s\n" "f=\"\$(declare -f _present_fold)\"; eval \"_pf_real\${f#_present_fold}\"; _present_fold() { _pf_real \"\$1\" \"\$2\" \"\$3\" \"\$4\" \"\${5//|n=4|/|n=5|}\" \"\$6\"; }" >> "$l/present.sh"')"
-expect_eq "KP2 an edit to code outside the fold's own text: the next ask answers as a rebuild under the edit" "1 4 5 5" "$KO"
+expect_eq "KP1 a same-length edit to the fold: the next ask answers under the edit" "4 0" "$KE"
+KO="$(kept_ask outside 'printf "\n%s\n" "f=\"\$(declare -f reader_lines)\"; eval \"_rl_real\${f#reader_lines}\"; reader_lines() { _rl_real \"\$@\" | sed \"s/|n=4|/|n=5|/\"; }" >> "$l/reader.sh"')"
+expect_eq "KP2 an edit to code outside the fold's own text: the next ask answers under the edit" "4 5" "$KO"
 # fails-when: a capture of the fold's text that failed becomes a key, and a present is built and served under it.
 KF="$(mk_run "$RG" plans unread.plan.md "step|n=4")"; seal_fixture "$KF"
 kf() { bash -c '. "$1/present.sh" || exit 9; [ -z "$3" ] || _PRESENT_SRC="$2.none"
