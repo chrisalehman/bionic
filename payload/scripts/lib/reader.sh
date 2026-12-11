@@ -98,11 +98,18 @@ reader_log() {  # <plan> -> its run log path; exits as reader_record
 
 # A run is its log; no log, no event.
 reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
+  _reader_events_at "$1" || return
+  [ "$_READER_FILE" = /dev/null ] || cat "$_READER_FILE"
+}
+_reader_events_at() {  # <plan> -> 0 with _READER_FILE the file of the run's log, its read counted, /dev/null for none; 2 no plan
   [ -z "${BIONIC_COUNT:-}" ] || printf 'log reader_events\n' 2>/dev/null >>"$BIONIC_COUNT" || :
   local log
+  _READER_FILE=/dev/null
   [ -f "${1:-}" ] || return 2
   log="$(reader_log "$1")" || return 2
-  reader_lines "$log" reader_events
+  bionic_need log.sh log_file && log_file "$log" || return 0
+  [ -z "${BIONIC_COUNT:-}" ] || log_count_bytes reader_events "$_LOG_FILE"
+  _READER_FILE="$_LOG_FILE"
 }
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
 # reader_lines <run log> [<counted as>] -> its lines, from lib/log.sh `log_file`'s file: the log's one read by path.
@@ -263,8 +270,7 @@ reader_filter() {
     t="$(printf '%s' "$t" | _reader_kept_pick "$part"; printf x)"
   else
     [ -z "${BIONIC_COUNT:-}" ] || printf 'filter lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-    t="$(set -o pipefail; _reader_lines_of "$plan" | { LC_ALL=C grep -E "^run/v1[|]ev=(${ev//,/|})[|]" || [ $? = 1 ]; } \
-      | _reader_kept_fold state | _reader_kept_pick "$part" && printf x)" || return 2
+    t="$(set -o pipefail; _reader_lines_at "$plan" && _reader_kept_fold state "$_READER_FILE" "$ev" | _reader_kept_pick "$part" && printf x)" || return 2
   fi
   t="${t%x}"
   printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
@@ -277,12 +283,13 @@ _reader_kept_text() {
   plan="$(_reader_plan_of "$1")" || return 2
   [ -f "$plan" ] || return 0
   if declare -F _proof_kept >/dev/null 2>&1; then _proof_kept "$plan" "$2"; return; fi
-  ( set -o pipefail; reader_events "$plan" | _reader_kept_fold "$2" )
+  _reader_events_at "$plan" && _reader_kept_fold "$2" "$_READER_FILE"
 }
-# _reader_lines_of <plan> -> the run's lines: the hold's copy (lib/proof.sh `_proof_lines`), else the log
-_reader_lines_of() {
-  if declare -F _proof_lines >/dev/null 2>&1; then _proof_lines "$1"; return; fi
-  reader_events "$1"
+# _reader_lines_at <plan> -> 0 with _READER_FILE the file of the run's lines: the hold's copy (lib/proof.sh
+# `_proof_lines_at`), else the log's; 2 no plan
+_reader_lines_at() {
+  if declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; then return 0; fi
+  _reader_events_at "$1"
 }
 # _reader_plan_of <plan or run log> -> the plan (lib/log.sh `_log_plan`); 2 for a log it joins to none, which is unread,
 # not a run with no lines
@@ -580,14 +587,17 @@ _READER_STATE_AWK='
     close(so); printf "lists/v1|plugin=%s|fold=%s|off=%d\n", plugin, fold, SEND > lo
     n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) > lo
     close(lo) } }'
-# _reader_kept_fold <part> -> the kept fold over the lines on stdin
+# _reader_kept_fold <part> [<file> [<event,…>]] -> the kept fold over the lines on stdin, or the file's, or the file's lines
+# of those events alone: one program, reading the file itself, the events its first rule.
 _reader_kept_fold() {
+  local g=""
   bionic_need time.sh iso_epoch || return 2
+  [ -z "${3:-}" ] || g='substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",") { next } '
   case "$1" in
-    answers) { printf '\035\n'; cat; } | LC_ALL=C awk -F'|' -v w= -v sk=0 \
-      "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_ANSWERS_AWK" ;;
-    *) { printf '\035\n'; cat; } | LC_ALL=C awk -F'|' -v at=0 -v pof=0 -v sof=0 -v sln=0 -v so=/dev/fd/1 -v lo=/dev/fd/1 \
-      -v plugin=- -v fold=- "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ;;
+    answers) LC_ALL=C awk -F'|' -v M=1 -v w= -v sk=0 -v _fe=",${3:-}," \
+      "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_ANSWERS_AWK" ${2:+"$2"} ;;
+    *) LC_ALL=C awk -F'|' -v M=1 -v at=0 -v pof=0 -v sof=0 -v sln=0 -v so=/dev/fd/1 -v lo=/dev/fd/1 -v _fe=",${3:-}," \
+      -v plugin=- -v fold=- "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"} ;;
   esac
 }
 
@@ -863,9 +873,9 @@ reader_q_asks() {  # <plan> -> each ask whose round is open
 
 # reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin.
 reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
-  set -o pipefail
-  { if [ "${1:-}" = - ]; then cat; else _reader_lines_of "$1"; fi; } \
-  | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
+  _READER_FILE=-
+  [ "${1:-}" = - ] || _reader_lines_at "$1" || exit
+  awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
     ev() == "ask" { i = ask_round(); a = line_kv("at")
       if (!(i in ST)) { ord[++m] = i; ST[i] = "open"; SE[i] = "-" }
       # opened is the first act that is no close
@@ -875,7 +885,7 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
       if ((v = line_kv("prompt")) != "") PR[i] = v
       if ((v = line_kv("answer")) != "") { RD[i] = v; AD[i] = a; EV[i] = line_kv("event") }
       if ((v = line_kv("reply")) != "") { ST[i] = "closed"; BY[i] = v; CL[i] = a } }
-    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i]) } }'
+    END { for (j = 1; j <= m; j++) { i = ord[j]; split(i, p, SUBSEP); ask_line(p[1], p[2], ST[i], SE[i], OP[i], TI[i], PR[i], BY[i], CL[i], RD[i], AD[i], EV[i]) } }' "$_READER_FILE"
 )
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.

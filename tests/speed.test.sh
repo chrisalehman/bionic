@@ -55,10 +55,9 @@ expect_eq "B-TIME the time of tick writes no count and prints no loaded=" "empty
 bs_marks() { LC_ALL=C /usr/bin/grep -c "$(printf '\037') ;; " "$1" 2>/dev/null; }  # <file> -> its trace records
 expect_eq "B-READY meta: the reader of a log's trace records finds one in a planted line and none in a plain one" "1 0" \
   "$(printf 'a\n\037 ;; b\n' > "$SPD/marks"; bs_marks "$SPD/marks") $(printf 'a\nb\n' > "$SPD/marks"; bs_marks "$SPD/marks")"
-# bs_still <file> -> 0 when the file's size is what the last call saw; bs_gone <copy> -> 0 when no process runs the copy's scripts
+# bs_still <file> -> 0 when the file's size is what the last call saw
 bs_still() { local n; n="$(wc -c < "$1" 2>/dev/null | tr -d ' ')"; [ "$n" = "${BS_PREV:-}" ] || { BS_PREV="$n"; return 1; }; }
-bs_gone() { ! pgrep -f "$1/proj/payload/scripts" > /dev/null; }
-# bs_ready -> ready counted once on its copy, its check let to settle and then ended before the copy is put back; prints `<loaded>
+# bs_ready -> ready counted once on its copy, its check let to settle, and the copy put back once the check ends; prints `<loaded>
 # <trace records in the check's log> <bytes lines the count's file gained after the count>`
 bs_ready() {
   ( . "$SPT"; sp_cmd ready "$SPB"; c="$SPB/ready"; in="$(sp_input "$c" ready-own)"; BS_PREV=""; sp_restore "$c" || exit 9
@@ -66,7 +65,7 @@ bs_ready() {
     a="$(wc -l < "$c/out/count-ready.bytes" | tr -d ' ')"
     wait_ticks 60 3 bs_still "$l"
     printf '%s %s %s' "$(bs_kv loaded "$o")" "$(bs_marks "$l")" "$(( $(wc -l < "$c/out/count-ready.bytes" | tr -d ' ') - a ))"
-    pkill -f "$c/proj/payload/scripts" 2>/dev/null; wait_ticks 30 1 bs_gone "$c"; sp_restore "$c" )
+    sp_restore "$c" )
 }
 bs_r1="$(bs_ready)"; bs_r2="$(bs_ready)"
 expect_regex "B-READY meta: a count of ready loads bytes, and the check's log was read" '^[1-9][0-9]* [0-9]+ [0-9]+ [1-9][0-9]* [0-9]+ [0-9]+$' "$bs_r1 $bs_r2"
@@ -75,19 +74,26 @@ expect_eq "B-READY the detached check is not counted: no trace in its log, no by
 
 section "SETTLE — the snapshot is put back once nothing the copy started still runs"
 # fails-when: sp_restore puts the snapshot back while a process the copy started, as ready's detached check, still runs, so the
-# next run finds its launch row gone and is void (B-SETTLE); or it waits with nothing running (B-SETTLE meta).
-# bs_settle <seconds a stand-in runs the copy's code> -> `<stand-in alive after the restore> <whole seconds the restore took>`
+# next run finds its launch row gone and is void (B-SETTLE); it waits with nothing running (B-SETTLE meta); or past SPEED_SETTLE
+# it ends what still runs, or puts the snapshot back, or fails without naming it (B-SETTLE-2).
+# bs_settle <seconds a stand-in runs the copy's code> [<SPEED_SETTLE>] -> `<stand-in alive after the restore> <whole seconds the
+# restore took> <its exit> <stderr lines naming the stand-in>`; a stand-in still alive is ended by its own pid
 bs_runs() { pgrep -f "$1/proj/" > /dev/null; }  # <copy> -> 0 while a process runs the copy's code
 bs_settle() {
   ( . "$SPT"; c="$SPB/plain"; p=""
     [ "$1" = 0 ] || { bash -c 'sleep "$1"; :' "$c/proj/payload/scripts/stand-in" "$1" & p=$!; wait_ticks 40 0.05 bs_runs "$c"; }
-    t0=$SECONDS; sp_restore "$c"; t1=$SECONDS
-    printf '%s %s' "$([ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo alive || echo ended)" "$((t1 - t0))" )
+    t0=$SECONDS; SPEED_SETTLE="${2:-300}" sp_restore "$c" 2> "$SPD/settle.err"; r=$?; t1=$SECONDS
+    printf '%s %s %s %s' "$([ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo alive || echo ended)" "$((t1 - t0))" "$r" \
+      "$(grep -c 'still running: .*stand-in' "$SPD/settle.err")"
+    [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || { kill "$p"; wait "$p"; } 2>/dev/null )
 }
-BS_S0="$(bs_settle 0)"; BS_S3="$(bs_settle 3)"
-expect_true "B-SETTLE meta: with nothing of the copy's running the restore waits under two seconds ($BS_S0)" test "${BS_S0#* }" -lt 2
+BS_S0="$(bs_settle 0)"; BS_S3="$(bs_settle 3)"; BS_SF="$(bs_settle 8 1)"
+expect_eq "B-SETTLE meta: with nothing of the copy's running the restore puts the snapshot back at once (exit 0, under two seconds)" \
+  "ended yes 0" "$(set -- $BS_S0; echo "$1 $([ "$2" -lt 2 ] && echo yes || echo "no: $2 s") $3")"
 expect_eq "B-SETTLE a stand-in of the copy's code running three seconds has ended when the restore returns, two seconds or more on" \
-  "ended yes" "${BS_S3% *} $([ "${BS_S3#* }" -ge 2 ] && echo yes || echo "no: ${BS_S3#* } s")"
+  "ended yes 0" "$(set -- $BS_S3; echo "$1 $([ "$2" -ge 2 ] && echo yes || echo "no: $2 s") $3")"
+expect_eq "B-SETTLE-2 one still running past SPEED_SETTLE fails the restore, named on stderr, and is left running" "alive 1 1" \
+  "$(set -- $BS_SF; echo "$1 $3 $4")"
 
 section "SCRUB — a suite inherits none of the counter's environment, and the scrub prints nothing"
 # fails-when: lib/suite.sh's scrub leaves a name of the counter's environment standing (S-SCRUB), or prints the shell's refusal to

@@ -1347,14 +1347,16 @@ _proof_held_id() {  # <plan> -> the name its files take in a held command's dire
 # their key's.
 _PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""; _PROOF_TEXT_IX=""
 _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empty for no run) and _PROOF_FACTS_KEY its key; 2, one line on stderr, when they cannot be read
-  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h g fresh=""
+  local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h g fresh="" z
   _PROOF_HELD_FOLD=""
   [ -f "$plan" ] || { _proof_facts_clear; return 0; }
   id="$(_proof_held_id "$plan")"; f="$d/fold-$id"
   [ "${_PROOF_FRESH:-}" != 1 ] || fresh=1
   [ ! -f "$d/key-$id" ] || IFS= read -r k < "$d/key-$id" || k=""
-  if [ -n "$k" ] && [ -n "$fresh" ]; then _proof_log_at "$plan" 2>/dev/null && _proof_count_fresh && [ "${k% *}" = "$plan $_LOG_FILE" ] \
-    && [ "$(_proof_log_size)" = "${k##* }" ] || k=""; fi
+  # A judgment's entry checks the log's size against the key once a hold, then trusts the hold: `sized-<id>` names the key checked.
+  if [ -n "$k" ] && [ -n "$fresh" ]; then _proof_count_fresh; z=""; [ ! -f "$d/sized-$id" ] || IFS= read -r z < "$d/sized-$id" || z=""
+    [ "$z" = "$k" ] || { _proof_log_at "$plan" 2>/dev/null && [ "${k% *}" = "$plan $_LOG_FILE" ] && [ "$(_proof_log_size)" = "${k##* }" ] \
+      && { { printf '%s\n' "$k" > "$d/sized-$id"; } 2>/dev/null || :; }; } || k=""; fi
   if [ -n "$k" ] && [ "$_PROOF_HELD_ID" = "$d/$id" ] && [ "$k" = "$_PROOF_FACTS_KEY" ]; then _PROOF_HELD_FOLD="$f"; return 0; fi
   if [ -n "$k" ] && [ -f "$f" ] && [ -f "$f.hot" ] && h="$(<"$f.hot")"; then
     case "$h" in "$k"$'\n'*$'\n'*$'\n'*$'\n'*$'\n'hot/v1)
@@ -1382,11 +1384,10 @@ _proof_hold_unmade() {  # <hold> <plan> -> 2, one line on stderr: the hold's fil
   printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$1" "$2" >&2; return 2
 }
 # _proof_lines <plan> -> the run's lines: in a hold its fill's copy, so the log is read once; else the log.
-_proof_lines() {
-  if _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] && [ -f "${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}" ]; then
-    cat "${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; return
-  fi
-  reader_events "${1:-}"
+_proof_lines() { if _proof_lines_at "${1:-}"; then cat "$_READER_FILE"; else reader_events "${1:-}"; fi; }
+_proof_lines_at() {  # <plan> -> 0 with _READER_FILE the hold's copy of the run's lines; 1 outside a filled hold
+  _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] || return 1
+  _READER_FILE="${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; [ -f "$_READER_FILE" ]
 }
 # _proof_kept <plan> <state|lists|both|answers> -> lib/reader.sh `reader_kept`'s fold over the run's lines, kept once a
 # held command per facts key (`_proof_derive`): the state and lists are one fold, the answers another.
@@ -1396,7 +1397,7 @@ _proof_kept() {
   if _proof_held_dir && _proof_facts_hold "$1" && [ -n "$_PROOF_HELD_FOLD" ]; then _PROOF_FACTS_FILE="$_PROOF_HELD_FOLD"; else _PROOF_FACTS_FILE=""; fi
   _proof_derive "kept-$p" "$1" _proof_kept_made "$1" "$p"
 }
-_proof_kept_made() { ( set -o pipefail; _proof_lines "$1" | _reader_kept_fold "$2" ); }
+_proof_kept_made() { _reader_lines_at "$1" && _reader_kept_fold "$2" "$_READER_FILE"; }
 # _proof_kept_had <plan> -> 0 and the kept state and lists when this held command has folded them already; 1 when not
 _proof_kept_had() {
   local _PROOF_FACTS_FILE=""

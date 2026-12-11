@@ -50,7 +50,7 @@ sp_snap() {
 }
 sp_restore() {
   local d="$1" p="$1/proj" t
-  sp_settle "$d"
+  sp_settle "$d" || return 1
   for t in "$p"/.bionic/tmp/landing/*; do [ ! -e "$t" ] || git -C "$p" worktree remove --force "$t" >/dev/null 2>&1; done
   rm -rf "$p/$SP_REC_REL" "$p/.bionic/docs/record/handoffs" "$p/.bionic/tmp" "$p/.git/bionic-seal"
   git -C "$p" worktree prune
@@ -63,13 +63,14 @@ sp_restore() {
   rm -rf "$d/tmpdir" "$d/gate" "$d/home" && mkdir -p "$d/tmpdir" "$d/gate" "$d/home"
 }
 
-# sp_settle <copy> -> once no process runs the copy's code, as the check a ready run detaches, or SPEED_SETTLE seconds (300) on,
-# when what still runs is ended: the snapshot is put back under no live writer.
+# sp_settle <copy> -> 0 once no process runs the copy's code, as the check a ready run detaches, so the snapshot is put back
+# under no live writer; 1 when one still runs SPEED_SETTLE seconds (300) on, each named on stderr. It ends nothing.
 sp_settle() {
   local n=0
-  while pgrep -f "$1/proj/" > /dev/null && [ "$n" -lt "$(( ${SPEED_SETTLE:-300} * 5 ))" ]; do sleep 0.2; n=$((n + 1)); done
-  ! pgrep -f "$1/proj/" > /dev/null || { pkill -f "$1/proj/"; sleep 1; }
-  return 0
+  while pgrep -f "$1/proj/" > /dev/null; do
+    [ "$n" -lt "$(( ${SPEED_SETTLE:-300} * 5 ))" ] || { pgrep -lf "$1/proj/" | sed 's/^/speed.sh: still running: /' >&2; return 1; }
+    sleep 0.2; n=$((n + 1))
+  done
 }
 
 sp_bind() {
