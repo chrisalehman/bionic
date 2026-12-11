@@ -1278,10 +1278,8 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
   _proof_present "${1:-}" || return 2
   _proof_facts_out
 }
-# _proof_present <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY of its run, empty with no run's log, and
-# _PROOF_FACTS_LOG 1: the facts of one read and one fold of the log (lib/reader.sh `reader_fill`), taken from the hold
-# inside a held command; 2, one line on stderr, unread. Facts this shell folded are taken again while the log's size is
-# the one they were folded at, the last word of their key.
+# _proof_present <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY from one fold of the log (lib/reader.sh
+# `reader_fill`), or the hold's; empty with no run's log; 2 unread. A shell's fold stands while the log's size is its key's.
 _PROOF_RF_IX=""; _PROOF_FACTS_IN=""; _PROOF_LOG=""
 _proof_present() {
   local plan="${1:-}" IFS=$' \t\n'
@@ -1311,9 +1309,8 @@ _proof_log_at() {
   bionic_need log.sh log_file && log_file "$_PROOF_LOG" || :
 }
 _proof_log_size() { if [ -f "$_LOG_FILE" ]; then reader_size "$_LOG_FILE"; else printf 0; fi; }  # -> the bytes of the file _proof_log_at found
-# _proof_fill <plan> <copy|""> [<facts file>] -> 0 with the facts' key and both indexes of one read and one fold of the
-# log, and the facts in _PROOF_FACTS or, named, in <facts file>; the lines written to <copy> when named. 2, one line on
-# stderr, when the fold fails. _proof_log_at went first.
+# _proof_fill <plan> <copy|""> [<facts file>] -> 0 with the key, both indexes and the facts (in <facts file> when named)
+# of one fold of the log, after _proof_log_at; 2 failed.
 _proof_fill() {
   local plan="$1" out n s g a k
   # The keys file is read before the fold, so the mend after it never writes over a key event appended in between.
@@ -1389,8 +1386,7 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
 _proof_hold_unmade() {  # <hold> <plan> -> 2, one line on stderr: the hold's files could not be made
   printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$1" "$2" >&2; return 2
 }
-# _proof_lines <plan> -> the run's lines: inside a held command the copy its fill made, so no question reads the log a
-# second time; else one read of the log.
+# _proof_lines <plan> -> the run's lines: in a hold its fill's copy, so the log is read once; else the log.
 _proof_lines() {
   if _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] && [ -f "${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}" ]; then
     cat "${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; return
