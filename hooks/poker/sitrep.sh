@@ -491,7 +491,7 @@ scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   start="$(sitrep_approved_at "$plan")"
   reg="$(reader_q_log "$plan" --ev ask 2>/dev/null | reader_ask_rounds -)" || reg=""
   if [ -n "$start" ] && [ -n "$reg" ]; then
-    rounds="$(owed_stops "$plan" "$root" "$start")"
+    rounds="$(owed_stops "$plan")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
         printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
@@ -1232,7 +1232,7 @@ SITREP_SIT
     SG_C_EL="$(sitrep_dur "$el")"
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
-  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan" "$root" "$appr_at")"; SG_STOPS="${SG_STOPS%%	*}"; }
+  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
   launches="$(sitrep_launches "$plan" "$root")"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
@@ -1628,16 +1628,15 @@ sitrep_whole_runs() {
   log="$(reader_log "$plan" 2>/dev/null)" || log=""
   t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
   read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
-  out="$(line_answers_v3 "$log" '
-    $1 == "proof" { got[line_kv("evidence")] = 1; next }
-    $1 != "run" { next }
+  out="$(bionic_need present.sh present_lists && present_lists "$log" '
+    $1 != "whole" { next }
     { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
     l ~ /\/runs\/(regression|point-[^\/]*)_[0-9a-f]+-run\.sh(-[0-9]+)?\.log$/ { if (rc > 127) copy[h]++; next }
     a == "," && b !~ /^(regression|point)-run-/ { next }
-    { n++; run[n] = l; stop[n] = rc > 127; if (rc > 127) verb[h] = 1
+    { n++; got[n] = line_kv("cited") != "" && rc <= 127; if (rc > 127) verb[h] = 1
       k = split(a, w, ","); for (i = 1; i <= k; i++) if (w[i] == "unplanned") u++; else if (w[i] != "") pl[w[i]] = 1 }
     END {
-      for (i = 1; i <= n; i++) if (stop[i] || !(run[i] in got)) x++
+      for (i = 1; i <= n; i++) if (!got[i]) x++
       for (h in copy) if (!(h in verb)) x += copy[h]
       for (r in pl) p++
       print p + 0, u + 0, x + 0 }')" || return 2

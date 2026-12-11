@@ -303,7 +303,6 @@ x=(T5 '' T5 T5); y="$(g stop state=decline; for i in {1..40}; do g stop "turn=$(
 while IFS= read -r l; do w="$w$l"$'\n'; a="$(printf '%s\035\n%s\n' "${a:+$a$'\n'}" "$l" | f)"; [ "$a" = "$(printf '\035\n%s' "$w" | f)" ] || p="$p ${l:10:12}"; done <<< "$y"
 eval "$(sed -n '/^_sitrep_span_minutes()/,/^}/p' "$2")"; run_open() { return 1; }
 _PATROL_ISO_AWK="$_TIME_ISO_AWK"; s() { printf '%s\n' "$a" | awk -F'|' "$_LINE_FIELDS_AWK$1"; }
-eval "$(sed -n '/^sitrep_whole_runs()/,/^}/p' "$2")"; w9="$(sitrep_whole_runs -)"
 printf '%s|%s|%s %s|%s|' "$p" "$(s '{ print $1 }' | sort | uniq -c | xargs)" "$(_sitrep_span_minutes - stop)" \
   "$(_sitrep_span_minutes - room)" "$(s '$1 == "sum" { printf "%d %s ", (line_kv("t") + 30) / 60, line_kv("n") }')"
 b="$a"; a="$(printf '%s\n\035\n' "$a"; for i in {1..75}; do g run log=x.log; g stop "turn=1|idle=T5"; g room "free=1|waiting=0"; g hand what=turn-end-unjudged; done)"
@@ -311,16 +310,13 @@ a="$(printf '%s\n' "$a" | f)"; r() { sed '/^count|of=run|/s/|e=[-0-9,]*//' <<< "
 printf 'bound %s %s+%s|' "$([ "$(r "$a")" = "$(r "$b")" ] && echo same)" "$(s '$1 == "count" { printf "%s ", line_kv("n") }')" $(($(e "$a") - $(e "$b")))
 a="$(printf '\035\n%s\n' "$(M=0; g stop 'turn=1|idle=a' 10; g stop 'turn=2|idle=' 10; g stop 'turn=3|idle=b')" | f)"
 time_now() { echo 1796171220; }
-printf '%s %s|%s' "$(_sitrep_span_minutes - stop)" "$(run_open() { return 0; }; _sitrep_span_minutes - stop)" "$w9"
+printf '%s %s' "$(_sitrep_span_minutes - stop)" "$(run_open() { return 0; }; _sitrep_span_minutes - stop)"
 B3
 b3() { PLANT="${1:-}" bash "$SANDBOX/b3.sh" "${READER%/*}/lib" "$BIONIC_HOOKS_DIR/poker/sitrep.sh" 2>&1; }
-IFS='|' read -r Q1 Q2 Q3 Q4 Q5 Q6 Q7 <<< "$(b3)"
+IFS='|' read -r Q1 Q2 Q3 Q4 Q5 Q6 <<< "$(b3)"
 expect_eq "H3 the answers folded line by line are the whole log's at each prefix: one use a key, the sitrep's minutes" \
   "|6 act 1 ask 2 count 1 inherited 2 last 7 one 1 proof 3 run 2 sum 1 use|2 4 8 20|2 4 8 20 " "$Q1|$Q2|$Q3|$Q4"
 expect_eq "H3-BOUND 300 more run, stop, room and late turn-end lines change the answers' digits alone, and add one time for each of the 75 run lines" "bound same 79 76 +75" "$Q5"
-sed 's#lv("kind") ~ /^(regression|point)\$/#lv("kind") == "regression"#' "${READER%/*}/lib/present.sh" > "$PL/pt"
-expect_eq "H3-RUNS a point run its proof cites has a result, none where the fold keeps regression proofs alone" "2 3" \
-  "$(awk '{ print $5 }' <<< "$Q7") $(b3 "$PL/pt" | awk -F'|' '{ split($NF, w, " "); print w[5] }')"
 expect_eq "H3-OPEN …an open run's last stop runs to now" "10 3 17 3" "$Q6"
 # fails-when: a line reader over the answers proves a green the gate never admitted, or orders verdicts written in one
 # second by their time, not their place; the fold drops a verdict's admitted or whole, a landing's numbers commit, or

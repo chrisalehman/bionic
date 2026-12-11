@@ -243,20 +243,13 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> <root> <since epoch> -> `<n><TAB><minutes|unverified>` over closed rounds opened after <since>.
+# owed_stops <plan> -> `<n> <minutes>`: the person's asks since step 3
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
-  [ "${3:-}" -ge 0 ] 2>/dev/null || return 1
-  l="$(owed_lines "$1" "$2")" || return 1
-  printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
-    function round(k, r, st, o, c,   a, b) {
-      if (st == "open") return
-      a = ep(o); b = ep(c)
-      if (a < 0) { if (b > s) { n++; untimed = 1 } return }
-      if (a > s) { n++; if (b >= a) t += b - a; else untimed = 1 }
-    }'"$_OWED_ROUND_AWK"'
-    END { printf "%d\t%s\n", n, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
+  bionic_need line.sh line_answers && l="$(line_answers "$(reader_log "$1" 2>/dev/null)" '$1 == "run" { a = line_kv("step3") }
+    $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ { n += line_kv("n_after"); t += line_kv("secs_after"); u += line_kv("untimed") }
+    END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
 # owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.
