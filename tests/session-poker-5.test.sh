@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CHAIN-LINEAR.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -1246,5 +1246,43 @@ expect_eq "CY-5 (AC-27.3) the card refuses a sheet whose chain says no task is o
   "64|1" "$CY_R2_RC|$(printf '%s\n' "$CY_R2" | /usr/bin/grep -c '^card\.sh: sitrep sheet refused: close\.chain says no task is open while work\.left is 2$')"
 expect_eq "CY-5b …the same sheet with work.left 0 is not refused so (exit not 64, no such line)" "yes|0" \
   "$([ "$CY_R0_RC" -ne 64 ] && echo yes)|$(printf '%s\n' "$CY_R0" | /usr/bin/grep -c 'sitrep sheet refused')"
+
+section "§CHAIN-LINEAR: sitrep_chain counts its rows' lines with no program started and in time that grows with the bytes, so rows past 64,000 bytes are read in under two seconds and print the chain they printed before, and the scheduler's writer ceiling is the rows' line count, 1 for none"
+# fails-when: the line count is a pattern substitution over the rows, which bash runs in time that grows with the square of
+# the bytes, so the call over 130 KB of rows takes seconds (CL-2); or the count drifts from the rows' lines, so units_chain
+# is handed a ceiling other than the line count, or other than 1 for no rows (CL-3 to CL-3c).
+CL_SH="$TMPROOT/cl-chain.sh"
+# The newest bash on PATH is the shell the hooks run under; the pattern substitution is slow beyond use under macOS's 3.2.
+. "$(dirname "$0")/lib/newest-bash.sh"; CL_BASH="$(ht_newest_bash)"
+cat > "$CL_SH" <<'CL'
+# <hooks dir> <lib dir> chain -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, and the seconds it took
+# <hooks dir> <lib dir> ceiling <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
+export LC_ALL=en_US.UTF-8
+. "$2/loader.sh" 2>/dev/null; export BIONIC_LIB="$2"
+bionic_need units.sh units_chain || exit 9
+eval "$(awk '/^sitrep_chain[(][)] [{]/ { p = 1 } p; p && /^}/ { exit }' "$1/poker/sitrep.sh")"
+now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
+case "$3" in
+chain)
+  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s10%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
+  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"
+  t0="$(now)"; out="$(sitrep_chain p "$rows" "" "$edges")"; rc=$?; t1="$(now)"
+  printf '%s|%s|%s|%s\n' "${#rows}" "$rc" "$out" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')" ;;
+ceiling)
+  CF="$4"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
+  sitrep_chain p "$5" "" "" > /dev/null ;;
+esac
+CL
+CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" chain)"
+CL_BYTES="${CL_OUT%%|*}"; CL_REST="${CL_OUT#*|}"; CL_SECS="${CL_OUT##*|}"
+expect_true "CL-1 precondition: the rows are past 64,000 bytes (${CL_BYTES:-none: $CL_OUT})" test "${CL_BYTES:-0}" -ge 64000
+expect_eq "CL-1b …and sitrep_chain over them exits 0 and prints the chain the old count printed: R1 to R4, 40 min" \
+  "0|chain	R1,R2,R3,R4	40" "${CL_REST%|*}"
+expect_true "CL-2 the call over the rows answers in under two seconds (took ${CL_SECS:-none}s)" \
+  awk -v s="${CL_SECS:-99}" 'BEGIN { exit !(s < 2) }'
+cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" ceiling "$TMPROOT/cl-ceiling" "$1"; cat "$TMPROOT/cl-ceiling" 2>/dev/null; }
+expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
+expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
+expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
 
 finish
