@@ -49,9 +49,24 @@ log_append() {
 
 LOG_COPY_WHY="no copy of this open run's log stood, so one was made from the log as found"
 
-_log_put() {  # <log> <line> -> 0 appended, 1 not; a hold dropped
+# _log_put <log> <lines> -> 0 appended, 1 not; a hold dropped. A step or abandon moves the keys file with it, locked.
+_log_put() {
   local rc
-  _PRESENT_HOLD=""; _log_put_line "$@"; rc=$?
+  _PRESENT_HOLD=""
+  case "$2" in
+    *"|ev=step|"*|*"|ev=abandon|"*) ;;
+    *) _log_put_line "$@"; rc=$?; _log_moved; return "$rc" ;;
+  esac
+  if ! bionic_need keys.sh keys_at || ! keys_at "$1"; then
+    _log_put_line "$@"; rc=$?
+  elif keys_lock; then
+    _log_put_line "$@"; rc=$?
+    [ "$rc" -ne 0 ] || keys_apply "$2"
+    keys_unlock
+  else
+    _log_put_line "$@"; rc=$?
+    rm -f "$_KEYS_FILE"
+  fi
   _log_moved
   return "$rc"
 }
@@ -99,8 +114,8 @@ _log_copy_record() {  # <plan> -> the record of the log placed last written
     && mv -f "$BIONIC_NEW" "${_LC_COPY%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
 }
 
-# log_answers_drop <home log> [<file>…] -> the run's kept answers beside it gone (present, state, lists), the files too
-log_answers_drop() { rm -f "${1%.log}.present" "${1%.log}".*.state "${1%.log}".*.lists "${@:2}"; }
+# log_answers_drop <home log> [<file>…] -> the run's kept answers beside it gone, the files too
+log_answers_drop() { rm -f "${1%.log}.present" "${1%.log}".*.state "${1%.log}".*.lists "${1%.log}.keys" "${@:2}"; }
 
 # log_home <plan> -> the run's log in the home, its record written when none stands; 1 no home.
 log_home() {

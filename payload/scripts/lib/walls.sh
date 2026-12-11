@@ -3704,6 +3704,37 @@ _bsg_stage_input yes && return 1
 return 0
 }
 
+# _wall_stash_run: the first segment that runs `git stash` or a `git update-ref` naming refs/stash.
+_wall_stash_run() {  # <command> -> it, 0 · 1 none
+  local _line _a
+  while IFS= read -r _line; do
+    [ -n "$_line" ] || continue
+    git_argv_parse "$_line" || continue
+    case "$GIT_SUB" in
+      stash)
+        _a="${GIT_ARGS%%"$GIT_ARGV_US"*}"
+        case "$_a" in ""|-*) printf 'git stash' ;; *) printf 'git stash %s' "$_a" ;; esac
+        return 0 ;;
+      update-ref)
+        case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in
+          *"${GIT_ARGV_US}refs/stash${GIT_ARGV_US}"*) printf 'git update-ref refs/stash'; return 0 ;;
+        esac ;;
+    esac
+  done <<< "$(git_argv_expand "$1")"
+  return 1
+}
+
+# wall_stash: an agent never touches the stash, one shelf every worker shares. Handed BIONIC_STASH_RUN.
+# [WALL: tests/stash-wall.test.sh]
+wall_stash() {  # <event> -> 0 nothing · 2 block
+  [ -n "${BIONIC_STASH_RUN:-}" ] || return 0
+  fold_block exit2 stash "the stash is one shelf shared by every worker" "commit on your own branch" \
+    "This call runs \`$BIONIC_STASH_RUN\`. The stash is one shelf in the person's repository, shared by every worker:
+reading it, adding to it or emptying it reaches every other worker's tree. Keep your work as a commit on your own
+branch, and tell the orchestrator if you need a change set aside."
+  return 2
+}
+
 # wall_memory_store: an engaged session never writes under <projects>/*/memory. It reads BIONIC_MEM_PROJECTS and
 # BIONIC_WRITE_TARGETS (cmd_write_targets), handed by the collector; either empty judges nothing. The Write and
 # Edit half is in hooks/canonical-sdlc-governing-skill.sh.
