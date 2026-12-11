@@ -114,16 +114,22 @@ reader_lines() {
 
 _READER_FACTS_AWK='
   function rf_ids(s,   a, n, i, e) { n = split(s, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
-  function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x) {
+  # A body is its fields in name order, less ev, at and the of of a cancel; the order is worked out once a line shape.
+  function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x, sig) {
     n = split(l, F, "|"); if (F[1] != "run/v1") return
     for (i = 2; i <= n; i++) {
       e = index(F[i], "="); if (e < 2) continue
       k = substr(F[i], 1, e - 1); if (k in f) continue
-      f[k] = substr(F[i], e + 1); key[++nk] = k
+      f[k] = substr(F[i], e + 1); key[++nk] = k; sig = sig "|" k
     }
     t = f["ev"]; if (t == "") return
-    for (i = 2; i <= nk; i++) for (j = i; j > 1 && key[j - 1] > key[j]; j--) { k = key[j]; key[j] = key[j - 1]; key[j - 1] = k }
-    for (i = 1; i <= nk; i++) if (key[i] != "ev" && key[i] != "at" && !(t == "cancel" && key[i] == "of")) body = body "|" key[i] "=" f[key[i]]
+    if (t == "cancel") sig = sig "|"
+    if (!(sig in RF_ORD)) {
+      for (i = 2; i <= nk; i++) for (j = i; j > 1 && key[j - 1] > key[j]; j--) { k = key[j]; key[j] = key[j - 1]; key[j - 1] = k }
+      x = ""; for (i = 1; i <= nk; i++) if (key[i] != "ev" && key[i] != "at" && !(t == "cancel" && key[i] == "of")) x = x "|" key[i]
+      RF_ORD[sig] = substr(x, 2) }
+    m = split(RF_ORD[sig], key, "|"); for (i = 1; i <= m; i++) body = body "|" key[i] "=" f[key[i]]
+    x = ""
     named = (t == "cancel") ? f["of"] : t
     id = named
     if (named in idk) { m = split(idk[named], ik, ","); for (i = 1; i < m; i++) id = id SUBSEP ik[i] "=" f[ik[i]] }
