@@ -3,7 +3,7 @@
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
 # that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LONG-RUN read a
-# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/flat.test.sh holds each hook to half its deadline.
+# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/time-target.test.sh holds each hook within its target.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -606,7 +606,7 @@ te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
 
 section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
-# fails-when: the wall reads the kept file whole, or the fold keeps every stop line.
+# fails-when: the wall reads the log whole, or the fold keeps every stop line.
 LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
 SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
 lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }

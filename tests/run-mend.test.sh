@@ -224,19 +224,18 @@ section "KEPT"
 . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh"
 # The kept files live under TMPDIR, pointed at a folder inside this suite's own mktemp: only that folder is ever removed.
 KT="$SB/kept"; export TMPDIR="$KT"
-# Each ask is a process of its own, as a hook's is; the state is laid at the present's old path.
-pst() { bash -c '. "$1/present.sh" && present_at "$2" && printf %s "$PRESENT_FILE"' _ "$LIB" "$1"; }
+# Each ask is a process of its own, as a hook's is; a leftover state is laid at an older version's path, the log's lines in it.
 kept() {
   local f r="$GR" o
   o="${r%/record/*}"; o="${o%/*}/tmp/present/${r##*/}.state"
-  f="$(pst "$GP")" && [ -f "$f" ] && mkdir -p "${o%/*}" && sed '3,$ s/|n=5|/|n=9|/' "$f" > "$o" || return 1
+  f="$(_seal_copy "$GP")" && [ -f "$f" ] && mkdir -p "${o%/*}" && sed 's/|n=5|/|n=9|/' "$f" > "$o" || return 1
   [ "$(/usr/bin/grep -c '|n=9|' "$o")" -lt 1 ] || printf 'planted|'
   if [ "$1" = place ]; then bash -c '. "$1/proof.sh" && proof_step_held "$2"' _ "$LIB" "$GP"
   else bash -c '. "$1/proof.sh" && _proof_ask "$2" reader_q_step "$2"' _ "$LIB" "$GP"; fi
 }
 for k in place facts; do
   rm -rf "${KT:?}"; mkdir -p "$KT"; world; gate "git commit -m x"; gate "git commit -m x"; E0="$(cat "$SB/gate.err")"
-  expect_eq "the run as sealed, its present kept for the $k: refused" "$OWED" "$GLINE"
+  expect_eq "the run as sealed, asked for the $k: refused" "$OWED" "$GLINE"
   expect_eq "a state at the old path rewritten by hand to delivered serves the $k the log's step" "planted|open" "$(kept "$k" | paste -sd' ' - | sed -n 's/^\([a-z]*|\).*state=\([a-z]*\).*/\1\2/p')"
   gate "git commit -m x"
   expect_eq "with the state at the old path read delivered by the $k, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
@@ -351,7 +350,7 @@ expect_eq "the record's heredoc was admitted and written" "0|# T1: the build" "$
 section "JUDGED"
 # fails-when: a line by hand in a state at the old path admits a commit, reaches publish, current 8 or the close, or refuses approve; or its verb's fact does not admit.
 . "$(dirname "$0")/lib/roster-row.sh"; R='. "$1/run.sh" && . "$1/proof.sh" &&'; export LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib" SB R
-keep() { local o r='. "$1/proof.sh" && _proof_facts "$2"'; o="$(bash -c '. "$1/present.sh" && present_at "$2" && l="$(reader_log "$2")" && r="${l%/run.log}" && o="${r%/record/*}" && o="${o%/*}/tmp/present/${r##*/}.state" && mkdir -p "${o%/*}" && cp "$PRESENT_FILE" "$o" && printf %s "$o"' _ "$LIB" "$2")" \
+keep() { local o r='. "$1/proof.sh" && _proof_facts "$2"'; o="$(bash -c '. "$1/reader.sh" && . "$1/log.sh" && l="$(reader_log "$2")" && log_file "$l" && r="${l%/run.log}" && o="${r%/record/*}" && o="${o%/*}/tmp/present/${r##*/}.state" && mkdir -p "${o%/*}" && cp "$_LOG_FILE" "$o" && printf %s "$o"' _ "$LIB" "$2")" \
   && printf '%s\n' "$1" >> "$o"; printf '%s|%s' "$(grep -cF "${1%%$'\n'*}" "$o")" "$(bash -c "$r" _ "$LIB" "$2" | grep -cF "${1%%$'\n'*}")"; }; export -f keep
 up() { local g="git -C $G"; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; printf '.bionic/\n' > "$G/.gitignore"; printf 'true\n' > "$G/tests/a.test.sh"
   printf '#!/bin/bash\nprintf "Gating suites: a.test.sh\\n  a.test.sh  \\342\\234\\223 PASS\\nGating: 1 passed, 0 failed\\n"\n' > "$G/tests/run.sh"; chmod +x "$G/tests/run.sh"; $g add -A; $g commit -qm work; H="$($g rev-parse HEAD)"; $g checkout -q -B wave/01-fixture; sed -i.bak "s/^base-sha: .*/base-sha: $S0/" "$GP" && rm "$GP.bak"; seal_fixture "$GP" "$GL"; }
@@ -372,22 +371,22 @@ rm -rf "${KT:?}"; mkdir -p "$KT"; CK="$(bash -c '. "$(dirname "$0")/lib/resolve-
 expect_eq "with the regression proof laid by hand at the old path, current 8 --check and the close's facts refuse word for word; written by its writer, both admit" "1|0|3|same|3" "$CK"
 
 section "HELD"
-# fails-when: a command's own present is served once the command that made it has ended, so a decider of a later
-# command reads a state an earlier one left; or the present in the held directory of a living command is not what its
+# fails-when: a command's own fold is served once the command that made it has ended, so a decider of a later
+# command reads a state an earlier one left; or the fold in the held directory of a living command is not what its
 # deciders are served, so the hold holds nothing. Its state and facts are planted with a step no event holds (n=9).
 world
-hd_step() { sed -n 's/.*|ev=step|n=\([0-9]*\)|.*/\1/p' "$1"/present-*.facts 2>/dev/null | sort -n | tail -1; }
+hd_step() { sed -n 's/.*|ev=step|n=\([0-9]*\)|.*/\1/p' "$1"/fold-* 2>/dev/null | sort -n | tail -1; }
 hd_ask() {
   BIONIC_HELD="$1" bash -c '. "$1/proof.sh" && _PROOF_FRESH=1 _proof_ask "$2" reader_q_step "$2" | sed -n "s/^n=//p"' _ "$LIB" "$GP" 2>/dev/null
 }
 HD="$( proof_hold_begin && _PROOF_FRESH=1 _proof_facts "$GP" >/dev/null || exit 1
-  for f in "$BIONIC_HELD"/present-*; do sed 's/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
+  for f in "$BIONIC_HELD"/fold-*; do sed 's/|ev=step|n=5|/|ev=step|n=9|/' "$f" > "$f.t" && mv "$f.t" "$f"; done
   cp -Rp "$BIONIC_HELD" "$SB/held-copy"; printf '%s|%s|%s' "$(hd_step "$BIONIC_HELD")" "$(hd_ask "$BIONIC_HELD")" "$BIONIC_HELD"; proof_hold_end )"
 sh -c 'exit 0' & HD_PID=$!; wait "$HD_PID"; HD_DEAD="$KT/bionic-held-$HD_PID.copy"; rm -rf "$HD_DEAD"; mv "$SB/held-copy" "$HD_DEAD"
-expect_eq "a process of a living command is served its command's own present, the planted step with it" "9|9" "${HD%|*}"
+expect_eq "a process of a living command is served its command's own fold, the planted step with it" "9|9" "${HD%|*}"
 expect_eq "once the command ends its held directory is gone, and a decider naming it reads the log" "absent|5" \
   "$([ -e "${HD##*|}" ] && echo there || echo absent)|$(hd_ask "${HD##*|}")"
-expect_eq "a held directory whose command is dead, the planted present in it, serves a decider nothing: it reads the log" "9|5" \
+expect_eq "a held directory whose command is dead, the planted fold in it, serves a decider nothing: it reads the log" "9|5" \
   "$(hd_step "$HD_DEAD")|$(hd_ask "$HD_DEAD")"
 rm -rf "$HD_DEAD"
 

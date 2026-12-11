@@ -1,20 +1,21 @@
 unit	s
-resume	6.7	12.4
-card	6.6	8.2
-tick	4.8	10.3
-watch-cold	5.9	11.9
-watch-kept	0.5	0.7
-check	1.6	2.3
+# A target is 2.8.0 over the run this suite generates, times 1.25; a change to the generator means the baseline is taken again.
+resume	11.0
+card	10.8
+tick	8.3
+watch-cold	10.4
+watch-kept	0.5
+check	1.6
 close	10.9
-ready	1.9	2.9
-sitrep	2.9	8.3
-wall	4.4	4.7
-stop	1.2	2.0
-dispatch	2.4	3.4
+ready	1.9
+sitrep	5.7
+wall	4.4
+stop	1.2
+dispatch	2.4
 recorder	0.3
 ruling	0.3
 guard	0.4
-engage	0.4	0.6
+engage	0.4
 opening	0.3
 permission	0.3
 session-start	3.2

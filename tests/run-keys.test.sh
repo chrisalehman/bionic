@@ -13,6 +13,7 @@
 #   §EVENT   a key event's line and the keys file change in one put: a step moves the step, a step 9 delivers unless
 #            `delivered=no`, an abandon abandons for good, a held put of several lines is read whole, and the lock is gone
 #            after it; a line of another kind leaves the file as it stood.
+#   §LEFTOVER (k5) 2.8.0's files left beside a log at step 4, each saying step 9, change no answer: a mutant that reads one does.
 # FIXTURE FIDELITY: each run is a plan at version 15 and its log written by tests/lib/plan-fixture.sh, padded by hand to
 # about 200 lines of a kind no key reads, in a git checkout whose `.git` is a folder, so the log's home is found as in a
 # project's main tree. The session is bound by its engaged marker. SYNTHESIZED: no real run is read.
@@ -57,7 +58,7 @@ mk_run() {
 keys_text() { if [ -f "$KEYS" ]; then cat "$KEYS"; else printf 'none'; fi; }
 
 # lib_run <code> [<arg>…] -> the code run in a shell with lib/run.sh loaded, in the project, its args as $1…
-lib_run() { ( cd "$PROJ" && HOME="$FX_HOME" bash -c '. "$1/run.sh" || exit 70; c="$2"; shift 2; eval "$c"' _ "$LIB" "$@" ); }
+lib_run() { ( cd "$PROJ" && HOME="$FX_HOME" bash -c '. "$1/run.sh" || exit 70; c="$2"; shift 2; eval "$c"' _ "${K_LIB:-$LIB}" "$@" ); }
 
 # k1_hook <hook file> <payload> <count file> -> the hook run once with BIONIC_COUNT naming <count file>
 k1_hook() {
@@ -216,5 +217,35 @@ lib_run 'bionic_need proof.sh proof_step_event && proof_step_event "$1" 5' "$PLA
 expect_eq "ev.10 an abandoned run stays abandoned past a later step" "step=5${NL}state=abandoned" "$(keys_text)"
 lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1; EV_RC=$?
 expect_eq "ev.11 an abandoned run reads closed" 1 "$EV_RC"
+
+section "LEFTOVER — (k5) a leftover summary saying step 9 changes no answer"
+# fails-when: a reader opens a file an older version left beside the log, so 2.8.0's `.present`, its fold's state or lists, or a
+# writer's empty token moves the step, the state, the keys file or the tick's answer.
+mk_run k5 || { echo "FAIL: the k5 fixture could not be built"; exit 1; }
+# k5_ask -> the reader's step answer, run_open's keys with the keys file gone, the held step, then the keys file after a tick
+k5_ask() {
+  rm -f "$KEYS"
+  lib_run 'bionic_need reader.sh reader_main && bionic_need proof.sh proof_step_held || exit 70; reader_main "$1" step | paste -sd" " -; run_open "$1"; echo "keys $KEYS_STEP $KEYS_STATE"; proof_step_held "$1" | paste -sd" " -' "$PLAN" 2>/dev/null
+  ( cd "$PROJ" && env HOME="$FX_HOME" CLAUDE_PROJECT_DIR="$PROJ" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_PLUGINS_DIR="$SANDBOX/plugins" \
+      bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick >/dev/null 2>&1 )
+  printf 'tick %s\n' "$(keys_text | paste -sd' ' -)"
+}
+K5_BEFORE="$(k5_ask)"
+expect_contains "k5.0 the reader reads the fixture's run at step 4" "keys 4 open" "$K5_BEFORE"
+K5_END="$(tail -1 "$LOG")"; K5_OFF="$(wc -c < "$LOG" | tr -d ' ')"; K5_N="$(awk 'END { print NR }' "$LOG")"
+K5_S9="run/v1|ev=step|n=9|at=2026-10-04T02:00:00Z"
+K5_F="$(seal_leftover "$PLAN" .present "present/v3|$K5_OFF|1" "$K5_END" code "|" "|" "|" "$K5_S9")
+$(seal_leftover "$PLAN" .3124615347.state "state/v1|plugin=2.8.0|fold=3124615347|off=$K5_OFF|lines=$K5_N" "edge|$K5_END" "run|step=9|gone=0|approved=|told=0")
+$(seal_leftover "$PLAN" .3124615347.lists "lists/v1|plugin=2.8.0|fold=3124615347|off=$K5_OFF")
+$(seal_leftover "$PLAN" .log.w.4242)"
+expect_eq "k5.1 the four leftovers stand beside the log, two of them saying step 9" "4 2" \
+  "$(printf '%s\n' "$K5_F" | while read -r f; do [ -f "$f" ] && echo x; done | grep -c x) $(cat $K5_F | grep -c 'step=9\|n=9')"
+expect_eq "k5.2 a leftover summary saying step 9 changes no answer" "$K5_BEFORE" "$(k5_ask)"
+# The mutant's reader of the log also reads the leftover's lines, as a reader that opened one would.
+cp -R "$LIB" "$SANDBOX/lib-k5"
+anchor file payload/scripts/lib/reader.sh 'cat "$_LOG_FILE"' 'cat "$_LOG_FILE"; grep -h "^run/v1|" "${_LOG_FILE%.log}.present" 2>/dev/null' "$SANDBOX/lib-k5/reader.sh"
+expect_contains "k5.3 a reader that opens the leftover reads step 9" "keys 9 delivered" "$(K_LIB="$SANDBOX/lib-k5" k5_ask)"
+printf '%s\n' "$K5_S9" >> "$LOG"
+expect_contains "k5.4 the same answers say step 9 once the log does" "keys 9 delivered" "$(k5_ask)"
 
 finish

@@ -311,25 +311,6 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
 line_held() {  # <run log> -> 0 when the log stands, in the home or at its address (lib/log.sh `log_file`), no link
   [ -n "$1" ] && bionic_need log.sh log_file && log_file "$1" && [ ! -L "$_LOG_FILE" ]
 }
-line_answers() {  # <run log> [awk options] <program> -> it over the stored state; 2 and nothing unloaded
-  local IFS=$' \t\n'
-  bionic_need present.sh present_state || return 2
-  line_held "$1" || return 0
-  present_log "$1" 2>/dev/null || return 2
-  present_state "${@:2}"
-}
-# line_hold <run log> -> it loaded and held for a shell that appends nothing; 2 not loaded
-line_hold() {
-  line_held "${1:-}" && bionic_need present.sh present_hold || return 0
-  present_hold "$1" 2>/dev/null || return 2
-}
-line_answers_v3() {  # <run log> [awk options] <program> -> it over the kept present; 2 and nothing unloaded
-  local IFS=$' \t\n'
-  bionic_need present.sh present_read || return 2
-  line_held "$1" || return 0
-  present_log "$1" 2>/dev/null || return 2
-  present_read "${@:2}"
-}
 line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
 
 # _line_log <run log> <events> [awk options] <program> -> it over those events of the whole log

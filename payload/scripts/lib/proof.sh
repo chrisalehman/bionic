@@ -1261,7 +1261,7 @@ _proof_count_fresh() { [ "${_PROOF_FRESH:-}" = 1 ] || return 0; _proof_count jud
 _proof_reader_load() { bionic_need reader.sh reader_facts; }  # -> 0 once lib/reader.sh is loaded
 
 # The libraries a derived answer's code reads, summed into its key (`_proof_derive_key`).
-_PROOF_FACTS_LIBS="reader.sh present.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
+_PROOF_FACTS_LIBS="reader.sh plan-read.sh log.sh line.sh fields.sh loader.sh proof.sh root.sh roots.sh seal.sh slots.sh time.sh units.sh worktree.sh"
 _PROOF_FACTS_KEY=""; _PROOF_FACTS_LOG=""; _PROOF_FACTS=""; _PROOF_FINDINGS=""; _PROOF_FINDINGS_AT=""; _PROOF_REVIEWS=""; _PROOF_REVIEWS_AT=""; _PROOF_HELD_REVIEWS=""; _PROOF_HELD_PLAN=""; _PROOF_HELD_FINDINGS=""; _PROOF_HELD_FACTS=""; _PROOF_IX=""
 
 _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one `run/v1` line each, in fact order; exit 2 with one line on stderr when the fold fails
@@ -1270,13 +1270,13 @@ _proof_facts() {  # <plan> -> the reader's standing facts of the plan's run, one
     [ -n "$_PROOF_FACTS_FILE" ] && [ ! /dev/stdout -ef /dev/null ] || return 0
     cat "$_PROOF_FACTS_FILE"; return
   fi
-  _proof_present "${1:-}" || return 2
+  _proof_folded "${1:-}" || return 2
   _proof_facts_out
 }
-# _proof_present <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY from one fold of the log (lib/reader.sh
+# _proof_folded <plan> -> 0 with _PROOF_FACTS and _PROOF_FACTS_KEY from one fold of the log (lib/reader.sh
 # `reader_fill`), or the hold's; empty with no run's log; 2 unread. A shell's fold stands while the log's size is its key's.
 _PROOF_RF_IX=""; _PROOF_FACTS_IN=""; _PROOF_LOG=""
-_proof_present() {
+_proof_folded() {
   local plan="${1:-}" IFS=$' \t\n'
   if _proof_held_dir; then
     _proof_facts_hold "$plan" || return 2
@@ -1340,7 +1340,7 @@ _proof_held_id() {  # <plan> -> the name its files take in a held command's dire
   printf '%s' "$id"
 }
 
-# Inside a held command the first ask fills the hold from one read and one fold of the log: `present-<id>.facts` with
+# Inside a held command the first ask fills the hold from one read and one fold of the log: `fold-<id>` with
 # its index `.hot` beside it led by the key, the lines it read as `lines-<id>`, and `key-<id>` naming the key, written
 # last. Every later ask of the command, in any process, takes those files by path until an append (lib/log.sh
 # `_log_moved` removes every `key-`); a judgment's entry (`_PROOF_FRESH`) takes them only while the log's size is
@@ -1350,7 +1350,7 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h g fresh=""
   _PROOF_HELD_FOLD=""
   [ -f "$plan" ] || { _proof_facts_clear; return 0; }
-  id="$(_proof_held_id "$plan")"; f="$d/present-$id.facts"
+  id="$(_proof_held_id "$plan")"; f="$d/fold-$id"
   [ "${_PROOF_FRESH:-}" != 1 ] || fresh=1
   [ ! -f "$d/key-$id" ] || IFS= read -r k < "$d/key-$id" || k=""
   if [ -n "$k" ] && [ -n "$fresh" ]; then _proof_log_at "$plan" 2>/dev/null && _proof_count_fresh && [ "${k% *}" = "$plan $_LOG_FILE" ] \
@@ -1367,12 +1367,12 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
   _proof_log_at "$plan" || { [ "$?" = 1 ] && return 0; return 2; }
   bionic_need root.sh bionic_new && bionic_new "$d/.lines" || { _proof_hold_unmade "$d" "$plan"; return; }
   h="$BIONIC_NEW"; rm -f "$d/key-$id"
-  bionic_new "$d/.present" || { rm -f "$h"; _proof_hold_unmade "$d" "$plan"; return; }
+  bionic_new "$d/.facts" || { rm -f "$h"; _proof_hold_unmade "$d" "$plan"; return; }
   # The fill's own writes (the keys file's mend) take names of their own, so the facts' name is kept here.
   g="$BIONIC_NEW"
   _proof_fill "$plan" "$h" "$g" || { rm -f "$h" "$g"; return 2; }
   # Whole on disk before the key names them: the key is what a reader of the files believes.
-  mv -f "$h" "$d/lines-$id" && mv -f "$g" "$f" && bionic_new "$d/.present" \
+  mv -f "$h" "$d/lines-$id" && mv -f "$g" "$f" && bionic_new "$d/.facts" \
     && printf '%s\n%s\n%s\nhot/v1\n' "$_PROOF_FACTS_KEY" "$_PROOF_IX" "${_PROOF_RF_IX##*$'\n'}" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$f.hot" \
     && printf '%s\n' "$_PROOF_FACTS_KEY" > "$d/key-$id" 2>/dev/null \
     || { rm -f "$h" "$g" "${BIONIC_NEW:-}" "$f.hot" "$d/key-$id"; _proof_hold_unmade "$d" "$plan"; return; }
@@ -1437,7 +1437,7 @@ PROOF_LIBSUM
 proof_facts_at() {
   _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_TEXT_IX=""
   if _proof_held_dir; then _proof_facts_hold "${1:-}" && _proof_out_at || return 2; return 0; fi
-  _proof_present "${1:-}" || return 2
+  _proof_folded "${1:-}" || return 2
   ! _proof_dry_refused || return 2
   if [ -z "${_PROOF_PENDING:-}$_PROOF_DRY" ]; then _PROOF_FACTS_TEXT="$_PROOF_FACTS"; [ -z "$_PROOF_FACTS_KEY" ] || _PROOF_TEXT_IX="$_PROOF_IX"; return 0; fi
   _PROOF_FACTS_TEXT="$(_proof_facts_out)" || { _PROOF_FACTS_TEXT=""; return 2; }
@@ -1547,7 +1547,7 @@ _proof_facts_ident() {
   local f="$1" k=""
   _PROOF_IDENT=""
   case "$f" in
-    "$_PROOF_HELD_DIR"/present-*.facts) [ ! -f "$f.hot" ] || IFS= read -r k < "$f.hot" || k="" ;;
+    "$_PROOF_HELD_DIR"/fold-*) [ ! -f "$f.hot" ] || IFS= read -r k < "$f.hot" || k="" ;;
     "$_PROOF_HELD_DIR"/out-*) [ ! -f "$f.key" ] || IFS= read -r -d '' k < "$f.key" || : ;;
   esac
   [ -n "$k" ] || return 1
@@ -1649,7 +1649,7 @@ _proof_held_facts_at() {
 }
 
 # The run's place, asked at session start and by every hook under a deadline: proof_step_held answers it, with the
-# order and sessions answers, from the present's facts, and keeps it in this shell for their key.
+# order and sessions answers, from the run's facts, and keeps it in this shell for their key.
 _PROOF_PLACE_MEMO_KEY=""; _PROOF_PLACE_MEMO=""
 proof_step_held() {  # <plan> -> n=<step> when one stands, state=open|delivered|abandoned, approved=1|0; exit 2, one line on stderr, when the fold fails
   local plan="${1:-}" got rc=0 IFS=$' \t\n'
