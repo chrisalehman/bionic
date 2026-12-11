@@ -101,9 +101,10 @@ while read -r k b t i; do
     tt_within "$w" "$b"
 done <<< "$TT_B"
 expect_true "(t1) every timed command is within its target" test -z "$TT_OVER" -a "$TT_BR" = 0
-# The plant: the tick folds the log whole, twelve times, where it reads the record. One fold costs the tick about half a second
-# here, inside the margin a bound keeps over the tick's own time; twelve are about as many whole passes as a 2.6.0 command made.
-TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
+# The plant: the tick folds the log whole twenty times where it reads the record, about as many folds as a 2.6.0 command
+# made. One fold costs the tick about half a second here, inside the margin a bound keeps over the tick's own time, so twenty
+# pass the bound whether the tick stands at its interim ceiling's measure or at its target.
+TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
 anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || bionic_need line.sh line_answers' "$TT_PLANT" "$SANDBOX/tick.sh"
 TT_TB="$(printf '%s\n' "$TT_B" | awk '$1 == "tick" { print $2 }')"
 tt_plant() {  # <copy> -> `<clean before> <planted> <clean after>`; the planted tick timed as tick-plant
@@ -148,10 +149,11 @@ expect_eq "W-TREE the tree the launch made is linked whatever its wave's prefix,
   ".worktrees/01-T7 rc=0|.worktrees/60-T7 rc=0|none rc=1" "$(tt_tree 01-T7)|$(tt_tree 60-T7)|$(tt_tree none)"
 
 section "BUDGET — the turn end folding the log four times is caught on the speed tool's copies"
-# fails-when: the turn end folds the log four times, as at 2.6.0 (B0, planted in both copies), and its starts stay within
-# the ceiling, its log reads at 11,701 lines stay within a tenth of those at 1,914, and its starts at 15 ms plus own work
-# within half the deadline its wall cuts at (sc_deadline: the host's limit less the margin). Starts and bytes are the
-# tool's `count`; own work is the best of three `time` runs less the starts at the start cost measured beside it.
+# fails-when: the turn end folds the log four times, as at 2.6.0 (B0, planted in both copies where it reads the run's step,
+# lib/run.sh `run_open`), and its starts stay within the ceiling, its log reads at 11,701 lines stay within a tenth of those
+# at 1,914, and its starts at 15 ms plus own work within half the deadline its wall cuts at (sc_deadline: the host's limit
+# less the margin). Starts and bytes are the tool's `count`; own work is the best of three `time` runs less the starts at the
+# start cost measured beside it. A plant the turn end no longer reaches is caught by its reads (B0 meta).
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
@@ -174,7 +176,7 @@ bt_log() { wc -c < "$(run_log "$1/plain/proj/$BT_PLAN")" | tr -d ' '; }
 # bt_hook <hook> <label> <exit> <stderr witness> <starts reached> <whole reads> -> the planted fold caught
 bt_hook() {
   local l s half o e sum n flat
-  l="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_L" "$1" 2>&1 | tail -1)"
+  l="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_L" "$1" 2>&1 | tail -1)"; printf '%s\n' "$l" > "$SANDBOX/bt-long.line"
   s="$("${NEWEST_BASH:-false}" "$BT_SH" "$BIONIC_SCRIPTS_DIR" "$BT_S" "$1" count 2>&1 | tail -1)"
   half="$(/bin/bash -c '. "$1" && sc_deadline "$2" && echo "$SC_S"' _ "$CEILINGS" "$1")"
   sum="$(printf '%s\n' "$l" | awk -v d="${half:-0}" '{ for (i = 1; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] } }
@@ -191,18 +193,20 @@ bt_hook() {
   expect_true "$2 $1 folding the log four times is caught: ${n:-?} starts > $6, bytes $flat, or $3 s > $5 s" \
     awk -v n="${n:-0}" -v r="$6" -v f="$flat" -v b="$3" -v h="$5" 'BEGIN { exit !(n > r || f != "flat" || (h > 0 && b > h)) }'
 }
-for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/proof.sh" <<'PLANT'
-f="$(declare -f proof_step_held)"; eval "_bt_held${f#proof_step_held}"
-proof_step_held() {
-  ( _proof_reader_load; ev="$(reader_events "$1")"; reader_events() { printf '%s\n' "$ev"; }
+for bt in "$BT_L" "$BT_S"; do cat >> "$bt/plain/proj/payload/scripts/lib/run.sh" <<'PLANT'
+f="$(declare -f run_open)"; eval "_bt_open${f#run_open}"
+run_open() {
+  ( bionic_need reader.sh reader_facts && ev="$(reader_events "$1")" && reader_events() { printf '%s\n' "$ev"; }
     for i in 1 2 3 4; do reader_facts "$1"; done ) >/dev/null 2>&1
-  _bt_held "$@"
+  _bt_open "$@"
 }
 PLANT
 done
-expect_true "B0 meta: the plant wraps the long copy's proof_step_held" /bin/bash -c '. "$1/proof.sh" && declare -F _bt_held' _ "$BT_L/plain/proj/payload/scripts/lib"
+expect_true "B0 meta: the plant wraps the long copy's run_open" /bin/bash -c '. "$1/run.sh" && declare -F _bt_open' _ "$BT_L/plain/proj/payload/scripts/lib"
 bt_hook stop B0 0 SILENT "$(sc_ceil "$SCT" stop)" 0
-for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/proof.sh; done
+BT_R="$(bt_v log_read "$(cat "$SANDBOX/bt-long.line" 2>/dev/null)")"
+expect_true "B0 meta: the planted turn end reads the long log whole, ${BT_R:-none} bytes of $(bt_log "$BT_L")" test "${BT_R:-0}" -ge "$(bt_log "$BT_L")"
+for bt in "$BT_L" "$BT_S"; do git -C "$bt/plain/proj" checkout -q -- payload/scripts/lib/run.sh; done
 
 section "CEILING — each key's program starts at 1,914 lines within its ceiling"
 # fails-when: a key's starts at 1,914 lines pass its ceiling (C-<key>); a key added to the table goes unmeasured, as when
