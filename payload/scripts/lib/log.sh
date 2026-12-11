@@ -180,8 +180,8 @@ log_copy_of() {
   return 1
 }
 
-# log_copy_drop <plan> -> 0 every file whose name begins with the copy's, and the approved text, gone; 2 no home; 75 the
-# lock not had. What an older version left beside the log goes with it, so nothing beside a closed run is read.
+# log_copy_drop <plan> -> 0 every file named for the copy, an older version's too, and the approved text gone; 2 no
+# home; 75 the lock not had.
 log_copy_drop() {
   local rc=0 a
   log_copy_of "${1:-}" || { rc=$?; [ "$rc" -ne 2 ] || return 2; }

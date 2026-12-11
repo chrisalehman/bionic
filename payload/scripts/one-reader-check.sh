@@ -79,7 +79,7 @@
 #     `loaded_set`, asked) it is also a deleted plan section, by its `##` heading or the deletion list's words
 #     (`the verificatio[n] matrix`), admitted nowhere, as under tests/. A pattern brackets a hyphen or a letter
 #     (`[-]`, `[t]`) so that no name stands whole in this file.
-#     The stored summaries' file names (`.presen[t]`, the fold's `.state` and `.lists`) are admitted under tests/ alone, to plant a leftover.
+#     The stored summaries' file names are admitted under tests/ alone, to plant a leftover.
 #
 # READER_FILES are the reader's files: a parse inside one is admitted. KEPT_COPIES are `<file>:<function>` entries
 # in which a load guard, a self-dir, a lookup, a field reader or a home's shape is admitted; an entry whose file is
