@@ -179,12 +179,11 @@ reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> the standing facts
 # are folded again and the rest keep their place as read. Step, abandon and approval are folded always: the index is theirs.
 reader_overlay() {
   [ -z "${BIONIC_COUNT:-}" ] || printf 'overlay reader_overlay\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  READER_HOT_KEY="$3" READER_PENDING="$1" LC_ALL=C awk -F'|' -v ids="$READER_IDENTITY" -v hot="$2" "$_READER_FACTS_AWK"'
-    BEGIN { rf_ids(ids); np = split(ENVIRON["READER_PENDING"], PL, "\n"); for (i = 1; i <= np; i++) { n = split(PL[i], G, "|"); t = ""; of = ""
-        for (j = 2; j <= n; j++) if (index(G[j], "ev=") == 1) t = substr(G[j], 4); else if (index(G[j], "of=") == 1) of = substr(G[j], 4)
-        if (t == "cancel") t = of; if (t != "") TOUCH[t] = 1 }
+  READER_HOT_KEY="$3" READER_PENDING="$1" LC_ALL=C awk -F'|' -v ids="$READER_IDENTITY" -v hot="$2" "$_LINE_FIELDS_AWK$_READER_FACTS_AWK"'
+    BEGIN { rf_ids(ids); np = split(ENVIRON["READER_PENDING"], PL, "\n")
+      for (i = 1; i <= np; i++) { $0 = PL[i]; t = line_kv("ev"); if (t == "cancel") t = line_kv("of"); if (t != "") TOUCH[t] = 1 }
       TOUCH["step"] = TOUCH["abandon"] = TOUCH["approval"] = 1 }
-    $1 == "run/v1" && index($2, "ev=") == 1 && !(substr($2, 4) in TOUCH) { KEPT[++seq] = $0; next }
+    $1 == "run/v1" && (t = line_kv("ev")) != "" && !(t in TOUCH) { KEPT[++seq] = $0; next }
     { rf($0) }
     END { for (i = 1; i <= np; i++) rf(PL[i]); rf_hot()
       for (q = 1; q <= seq; q++) if (q in KEPT) print KEPT[q]; else if (q in ord) print rf_line(ord[q])
