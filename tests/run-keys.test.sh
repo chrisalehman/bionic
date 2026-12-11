@@ -98,7 +98,7 @@ k1_starts() {
       printf "rc=%s\n" "$r" >> "$K1_OUT"' _ "$LIB" "$PLAN" "${2:-}" )
 }
 
-section "§READ (k1) the three per-call checks read the run's state from the keys file, and run_open starts no program"
+section "READ — (k1) the three per-call checks read the run's state from the keys file, and run_open starts no program"
 
 mk_run k1 || { echo "FAIL: the k1 fixture could not be built"; exit 1; }
 expect_eq "k1.0 the fixture's log holds about 200 lines" 1 "$( n=$(wc -l < "$LOG"); [ "$n" -ge 195 ] && [ "$n" -le 210 ] && echo 1 )"
@@ -131,7 +131,7 @@ k1_starts "$SANDBOX/k1-read.starts" 'reader_lines "$(reader_log "$2")" >/dev/nul
 expect_contains "k1.6 run_open, traced beside a read of the log, reads the run open" "rc=0" "$(cat "$SANDBOX/k1-read.starts")"
 expect_contains "k1.7 the trace names the program a read of the log starts" cat "$(/usr/bin/grep -v '^rc=' "$SANDBOX/k1-read.starts")"
 
-section "§MEND (k2) a keys file saying another step is rewritten by the next command that reads the log"
+section "MEND — (k2) a keys file saying another step is rewritten by the next command that reads the log"
 
 mk_run k2 || { echo "FAIL: the k2 fixture could not be built"; exit 1; }
 lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1
@@ -144,7 +144,7 @@ expect_eq "k2.2 before the tick a per-call read believes the file" "7 open" "$(c
 expect_eq "k2.3 the tick ran" 0 "$K2_RC"
 expect_eq "k2.4 a keys file saying step 7 over a log at step 4 reads step 4 after the tick" "step=4${NL}state=open" "$(keys_text)"
 
-section "§GONE (k3) with the keys file gone the run reads open, and the file is back"
+section "GONE — (k3) with the keys file gone the run reads open, and the file is back"
 
 mk_run k3 || { echo "FAIL: the k3 fixture could not be built"; exit 1; }
 lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1
@@ -163,7 +163,7 @@ lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1; K3_RC=$?
 expect_eq "k3.7 a run whose log has left the home reads open from the log at its address" 0 "$K3_RC"
 expect_eq "k3.8 and no keys file is made beside a log the home no longer holds" none "$(keys_text)"
 
-section "§ADMIT (k4) every key in the list is read by a per-call check, and none other is"
+section "ADMIT — (k4) every key in the list is read by a per-call check, and none other is"
 
 # k4_unread <keys.sh> -> each key of its KEYS_LIST that run_open's reading does not name, then each KEYS_ value it names
 # that the list lacks, prefixed `extra `
@@ -187,7 +187,7 @@ lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1
 expect_eq "k4.7 the file holds the list's keys, in its order" "$( ( bash -c '. "$1" && printf "%s" "$KEYS_LIST"' _ "$LIB/keys.sh" ) 2>/dev/null)" \
   "$(awk -F= '{ printf "%s%s", s, $1; s = " " }' "$KEYS")"
 
-section "§EVENT a key event's line and the keys file change in one put"
+section "EVENT — a key event's line and the keys file change in one put"
 
 mk_run ev || { echo "FAIL: the event fixture could not be built"; exit 1; }
 lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1
