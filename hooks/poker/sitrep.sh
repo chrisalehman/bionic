@@ -1259,7 +1259,7 @@ SITREP_SIT
   chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")" || chain=""
   cids=""; cmins=0; SG_K_CHAIN="unknown: the chain could not be read"
   case "$chain" in
-    chain$'\t'*) cids="${chain#chain$'\t'}"; cmins="${cids#*$'\t'}"; cids="${cids%%$'\t'*}" ;;
+    chain$'\t'*) cids="${chain#chain$'\t'}"; cmins="${cids#*$'\t'}"; cids="${cids%%$'\t'*}"; SG_K_CHAIN="$cids, $cmins min" ;;  # a chain read is never unknown; the sheet names it by label below
     cycle$'\t'*) SG_K_CHAIN="unknown: a cycle among ${chain#cycle$'\t'}" ;;
     none) SG_K_CHAIN="none: no task is open"; [ "${fn:-0}" -eq 0 ] || SG_K_CHAIN="unknown: none of the $fn tasks left is pending or active" ;;
   esac

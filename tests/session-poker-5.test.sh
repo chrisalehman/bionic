@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CHAIN-LINEAR.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -1246,6 +1246,30 @@ expect_eq "CY-5 (AC-27.3) the card refuses a sheet whose chain says no task is o
   "64|1" "$CY_R2_RC|$(printf '%s\n' "$CY_R2" | /usr/bin/grep -c '^card\.sh: sitrep sheet refused: close\.chain says no task is open while work\.left is 2$')"
 expect_eq "CY-5b …the same sheet with work.left 0 is not refused so (exit not 64, no such line)" "yes|0" \
   "$([ "$CY_R0_RC" -ne 64 ] && echo yes)|$(printf '%s\n' "$CY_R0" | /usr/bin/grep -c 'sitrep sheet refused')"
+
+section "§CLOSE-LINE: the pass's status line prints the close it worked out whenever the chain was read, and says the chain could not be read only when sitrep_chain says unread, a cycle keeping its own words"
+# fails-when: sitrep_gather leaves the unread default over a chain that read, so the tick's status line says the chain could not be read beside a CHAIN line that names it (CLL-1); or the fix reads an unread chain as read (CLL-2).
+CLL="$(make_repo closeline)"; ( cd "$CLL" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CLL_P="$(vc_plan "$CLL" \
+  "| T1 | 4 | build | the head of a chain | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T2 | 4 | build | the tail of a chain | implementor | T1 | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
+vc_15 "$CLL" "$CLL_P"; new_roster "$CLL"
+mkdir -p "$CLL/.bionic/docs/record/wave-01-fixture"; printf '# design ledger\n' > "$CLL/.bionic/docs/record/wave-01-fixture/design-ledger.md"
+forget_digest "$CLL"; poke "$CLL" tick; CLL_TICK="$OUT"
+expect_eq "CLL-0 precondition: the tick names the chain it read, T1 then T2, 60 min" "1" \
+  "$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c 'CHAIN T1→T2 (60 min)')"
+expect_eq "CLL-1 the status line over a chain that read prints a close time, and not that the chain could not be read" "1|0" \
+  "$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')|$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c 'the chain could not be read')"
+# Two rows of one id make units_chain refuse its nodes, which is the one way a plan that binds leaves the chain unread.
+CLU="$(make_repo closeline-unread)"; ( cd "$CLU" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CLU_P="$(vc_plan "$CLU" \
+  "| T1 | 4 | build | the head of a chain | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T1 | 4 | build | the same id again | implementor | — | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
+vc_15 "$CLU" "$CLU_P"; new_roster "$CLU"
+mkdir -p "$CLU/.bionic/docs/record/wave-01-fixture"; printf '# design ledger\n' > "$CLU/.bionic/docs/record/wave-01-fixture/design-ledger.md"
+forget_digest "$CLU"; poke "$CLU" tick; CLU_TICK="$OUT"
+expect_eq "CLL-2 the status line over a chain sitrep_chain could not read says so, with no close time" "1|0" \
+  "$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: the chain could not be read$')|$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')"
 
 section "§CHAIN-LINEAR: sitrep_chain counts its rows' lines with no program started and in time that grows with the bytes, so rows past 64,000 bytes are read in under two seconds and print the chain they printed before, and the scheduler's writer ceiling is the rows' line count, 1 for none"
 # fails-when: the line count is a pattern substitution over the rows, which bash runs in time that grows with the square of
