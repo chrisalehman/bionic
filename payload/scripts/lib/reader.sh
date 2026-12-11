@@ -114,16 +114,22 @@ reader_lines() {
 
 _READER_FACTS_AWK='
   function rf_ids(s,   a, n, i, e) { n = split(s, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
-  function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x) {
+  # A body is its fields in name order, less ev, at and the of of a cancel; the order is worked out once a line shape.
+  function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x, sig) {
     n = split(l, F, "|"); if (F[1] != "run/v1") return
     for (i = 2; i <= n; i++) {
       e = index(F[i], "="); if (e < 2) continue
       k = substr(F[i], 1, e - 1); if (k in f) continue
-      f[k] = substr(F[i], e + 1); key[++nk] = k
+      f[k] = substr(F[i], e + 1); key[++nk] = k; sig = sig "|" k
     }
     t = f["ev"]; if (t == "") return
-    for (i = 2; i <= nk; i++) for (j = i; j > 1 && key[j - 1] > key[j]; j--) { k = key[j]; key[j] = key[j - 1]; key[j - 1] = k }
-    for (i = 1; i <= nk; i++) if (key[i] != "ev" && key[i] != "at" && !(t == "cancel" && key[i] == "of")) body = body "|" key[i] "=" f[key[i]]
+    if (t == "cancel") sig = sig "|"
+    if (!(sig in RF_ORD)) {
+      for (i = 2; i <= nk; i++) for (j = i; j > 1 && key[j - 1] > key[j]; j--) { k = key[j]; key[j] = key[j - 1]; key[j - 1] = k }
+      x = ""; for (i = 1; i <= nk; i++) if (key[i] != "ev" && key[i] != "at" && !(t == "cancel" && key[i] == "of")) x = x "|" key[i]
+      RF_ORD[sig] = substr(x, 2) }
+    m = split(RF_ORD[sig], key, "|"); for (i = 1; i <= m; i++) body = body "|" key[i] "=" f[key[i]]
+    x = ""
     named = (t == "cancel") ? f["of"] : t
     id = named
     if (named in idk) { m = split(idk[named], ik, ","); for (i = 1; i < m; i++) id = id SUBSEP ik[i] "=" f[ik[i]] }
@@ -167,6 +173,23 @@ reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> the standing facts
     }'
 }
 
+# reader_overlay <pending lines> <index file> <key> -> the standing facts on stdin with the pending lines folded in after
+# them, as `reader_facts <file>` gives them over both; the index written as it writes it. Each standing fact stands alone
+# under its identity, and a line changes only facts of its own event (a cancel, of the event it names), so only those
+# are folded again and the rest keep their place as read. Step, abandon and approval are folded always: the index is theirs.
+reader_overlay() {
+  [ -z "${BIONIC_COUNT:-}" ] || printf 'overlay reader_overlay\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+  READER_HOT_KEY="$3" READER_PENDING="$1" LC_ALL=C awk -F'|' -v ids="$READER_IDENTITY" -v hot="$2" "$_LINE_FIELDS_AWK$_READER_FACTS_AWK"'
+    BEGIN { rf_ids(ids); np = split(ENVIRON["READER_PENDING"], PL, "\n")
+      for (i = 1; i <= np; i++) { $0 = PL[i]; t = line_kv("ev"); if (t == "cancel") t = line_kv("of"); if (t != "") TOUCH[t] = 1 }
+      TOUCH["step"] = TOUCH["abandon"] = TOUCH["approval"] = 1 }
+    $1 == "run/v1" && (t = line_kv("ev")) != "" && !(t in TOUCH) { KEPT[++seq] = $0; next }
+    { rf($0) }
+    END { for (i = 1; i <= np; i++) rf(PL[i]); rf_hot()
+      for (q = 1; q <= seq; q++) if (q in KEPT) print KEPT[q]; else if (q in ord) print rf_line(ord[q])
+      printf "%s\n%s\n%s\n|%s\nhot/v1\n", ENVIRON["READER_HOT_KEY"], RF_HS, RF_HG, RF_HK > hot; close(hot) }'
+}
+
 # A command holds only the facts its readers ask for: one stop, room and late-turn count, a run by its log and head, a
 # ruling, born or width line that first sets a field; the kept folds read every line.
 READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
@@ -206,7 +229,12 @@ reader_kept() {
   shift 2
   t="$(set -o pipefail; _reader_kept_text "$src" "$part" && printf x)" || return 2
   t="${t%x}"; [ -n "$t" ] || return 0
-  printf '%s' "$t" | LC_ALL=C awk -F'|' -v part="$part" -v kinds=" $* " '
+  printf '%s' "$t" | _reader_kept_pick "$part" "$@"
+}
+# _reader_kept_pick <part> [<kind>…] -> the records of that part, and of those kinds, of the fold's output on stdin
+_reader_kept_pick() {
+  local part="$1"; shift
+  LC_ALL=C awk -F'|' -v part="$part" -v kinds=" $* " '
     $1 ~ /^(state|lists)\/v1$/ { if ($1 == "lists/v1") { pl = 1; if (part == "both") print }; next }
     !pl && $1 == "edge" { next }
     substr($0, 1, 2) == "  " { if (keep) print; next }
@@ -217,6 +245,27 @@ reader_kept() {
 reader_kept_read() {
   local IFS=$' \t\n' src="$1" part="$2" t; shift 2
   t="$(set -o pipefail; reader_kept "$src" "$part" && printf x)" || return 2
+  t="${t%x}"
+  printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
+}
+# reader_filter <plan or run log> <event,…> <state|lists|both> [awk options] <program> -> it over the records the kept fold
+# makes of only those events' lines, read at each ask (the hold's copy in a held command) and kept nowhere: a question
+# pays for its own kinds of line, not the whole log's. The events must be every kind its records are made from, so the
+# whole fold a held report has made already answers alike and is read instead. 2 unread
+reader_filter() {
+  local IFS=$' \t\n' src="$1" ev="$2" part="$3" plan t; shift 3
+  case "$part" in state|lists|both) ;; *) printf 'reader: filter takes state, lists or both\n' >&2; return 2 ;; esac
+  case "$ev" in ''|*[!a-z_,-]*) printf 'reader: filter takes events as a comma list\n' >&2; return 2 ;; esac
+  plan="$(_reader_plan_of "$src")" || return 2
+  [ -f "$plan" ] || return 0
+  if declare -F _proof_kept_had >/dev/null 2>&1 && t="$(_proof_kept_had "$plan")"; then
+    [ -z "${BIONIC_COUNT:-}" ] || printf 'filter kept\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+    t="$(printf '%s' "$t" | _reader_kept_pick "$part"; printf x)"
+  else
+    [ -z "${BIONIC_COUNT:-}" ] || printf 'filter lines\n' 2>/dev/null >>"$BIONIC_COUNT" || :
+    t="$(set -o pipefail; _reader_lines_of "$plan" | { LC_ALL=C grep -E "^run/v1[|]ev=(${ev//,/|})[|]" || [ $? = 1 ]; } \
+      | _reader_kept_fold state | _reader_kept_pick "$part" && printf x)" || return 2
+  fi
   t="${t%x}"
   printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
 }
@@ -235,10 +284,11 @@ _reader_lines_of() {
   if declare -F _proof_lines >/dev/null 2>&1; then _proof_lines "$1"; return; fi
   reader_events "$1"
 }
-# _reader_plan_of <plan or run log> -> the plan (lib/log.sh `_log_plan`)
+# _reader_plan_of <plan or run log> -> the plan (lib/log.sh `_log_plan`); 2 for a log it joins to none, which is unread,
+# not a run with no lines
 _reader_plan_of() {
   case "$1" in *.md) printf '%s\n' "$1"; return 0 ;; esac
-  bionic_need log.sh _log_plan && bionic_need seal.sh _seal_canon && _log_plan "$(_seal_canon "$1")" || return 0
+  bionic_need log.sh _log_plan && bionic_need seal.sh _seal_canon && _log_plan "$(_seal_canon "$1")" || return 2
   printf '%s\n' "$_LOG_PLAN"
 }
 # _reader_kept_fold <part> -> lib/present.sh's fold over the lines on stdin

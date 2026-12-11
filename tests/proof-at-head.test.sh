@@ -269,12 +269,13 @@ expect_eq "KEEP-9 a lookup of the run log that dies is a failed fold, never a ru
 section "§FOLD: a caller of the fold hears it fail: what writes from the facts writes nothing and exits 2, what shows them says they could not be read"
 # fails-when: a reader question asked in-process, close-out's continuation, the release card, a waiver, the bound line,
 # the tick's words, the hand-holds count or a checked ask reads a fold that failed as a run with no fact.
-# The stand-in copies hooks/ and payload/scripts/, its reader_facts, the log's fill and the stored fold exiting 128 inside any
+# The stand-in copies hooks/ and payload/scripts/, its reader_facts, the log's fill, the kept fold and the stored fold exiting 128 inside any
 # function PAH_IN names.
 PF_ST="$SANDBOX/stand"; mkdir -p "$PF_ST/payload"; cp -R "$BIONIC_HOOKS_DIR" "$PF_ST/hooks"; cp -R "$REPO_ROOT/payload/scripts" "$PF_ST/payload/scripts"; ln -s ../hooks "$PF_ST/payload/hooks"
 printf '%s\n' 'eval "pf_whole_$(declare -f reader_facts)"; reader_facts() { case " ${FUNCNAME[*]} " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_reader_facts "$@"; }' >> "$PF_ST/payload/scripts/lib/reader.sh"
 printf '%s\n' 'eval "pf_whole$(declare -f _present_fold)"; _present_fold() { case " ${FUNCNAME[*]} reader_facts " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_present_fold "$@"; }' >> "$PF_ST/payload/scripts/lib/present.sh"
 printf '%s\n' 'eval "pf_whole_$(declare -f reader_fill)"; reader_fill() { case " ${FUNCNAME[*]} reader_facts " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_reader_fill "$@"; }' >> "$PF_ST/payload/scripts/lib/reader.sh"
+printf '%s\n' 'eval "pf_whole$(declare -f _reader_kept_fold)"; _reader_kept_fold() { case " ${FUNCNAME[*]} reader_facts " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_reader_kept_fold "$@"; }' >> "$PF_ST/payload/scripts/lib/reader.sh"
 pfu() { printf '%s|%s' "$1" "$(printf '%s\n' "$2" | grep -c "$3")|$(printf '%s\n' "$2" | grep -c "could not be read\|could not tell: the run's kept answers did not load")"; }  # <exit> <output> <fact's pattern> -> exit|fact lines|could-not-read lines
 PF_RS='. "$1/run.sh"; o="$(run_step "$2")"; printf "%s|%s" $? "$o" | tr "\n" " "'
 expect_eq "FOLD-1 a reader question run in-process (run_step) exits 2 over a fold that fails; whole, its step and 0" "2|~0|n=8 state=open" \

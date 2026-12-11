@@ -339,10 +339,12 @@ _line_log() {
   reader_lines "$1" "${FUNCNAME[1]}" | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}"
 }
 
+# The events a landing entry's records are made of: its row, the verdicts seen at its candidate, the standing reds.
+LINE_ENTRY_EVENTS=ready,candidate,stalled,verdict,returned,published,standing
 # line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per open standing red; 2: unloaded
 line_standing_open() {
-  bionic_need reader.sh reader_kept_read || return 2
-  reader_kept_read "${1:-}" state '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "${1:-}" standing,verdict state '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
 }
 # line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
 # LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
@@ -357,8 +359,8 @@ line_slow_open() {
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
-  bionic_need reader.sh reader_kept_read || return 2
-  reader_kept_read "$1" state '
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" "$LINE_ENTRY_EVENTS" state '
     $1 == "row" && (a = line_kv("open")) != "" {
       op[++n] = a; rowof[n] = line_kv("row"); name[n] = line_kv("name"); com[n] = line_kv("commit"); car[n] = line_kv("carrier")
       if (car[n] == "") car[n] = (line_kv("sid") != "" ? "-" : "none")
@@ -869,8 +871,8 @@ _line_answered_records() {  # <plan> <row>
 }
 # _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding's newest fix by a landing; 2 unread
 _line_landing_moves() {
-  bionic_need reader.sh reader_kept_read || return 2
-  reader_kept_read "$1" lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" finding lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
 # Closes the ask of each question whose review proof names one of the row's records and no longer fails.
 _line_born_close() {  # <plan> <root> <row>
@@ -955,8 +957,8 @@ LINE_OWN_SITES
 # _line_moves <plan> <row> -> `<record>#<n> TAB <fixed|carried> TAB <row>` per finding the row's landing has still to
 # settle; per kept proof `<record> TAB kept`, then `<record>#<n> TAB <defer|fix|fixed>` per finding it moved whole
 _line_moves() {
-  bionic_need reader.sh reader_kept_read || return 2
-  reader_kept_read "$1" state -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" proof,finding state -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
       for (i = 1; i <= n; i++) { j = match(s[i], /:[a-z]+$/); print substr(s[i], 1, j - 1) "\t" substr(s[i], j + 1) "\t" r } }
     $1 == "proof" && (e = line_kv("evidence")) != "" { print e "\tkept"; n = split(line_kv("moved"), s, ",")
       for (i = 1; i <= n; i++) { split(s[i], f, ":"); print e "#" f[1] "\t" f[2] } }'
@@ -1454,8 +1456,8 @@ _line_start() {
   detach_start "$2" /bin/bash -c "exec $3"
 }
 _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until>` from an open entry's latest ready, `-` for each lacking
-  bionic_need reader.sh reader_kept_read || return 2
-  reader_kept_read "$1" state '
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" "$LINE_ENTRY_EVENTS" state '
     function dash(x) { return x == "" || o == "" ? "-" : x }
     $1 == "row" && (r = line_kv("row")) != "" { o = line_kv("open")
       printf "%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")) }' 2>/dev/null
@@ -2198,8 +2200,8 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
   _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
 }
 _line_seen() {  # <rec> <row> <candidate> <suite> <program>
-  bionic_need reader.sh reader_kept_read || return 2
-  reader_kept_read "$1" state -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" "$LINE_ENTRY_EVENTS" state -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (`_line_same_red`), row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
