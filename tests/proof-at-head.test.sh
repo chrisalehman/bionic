@@ -234,27 +234,28 @@ for e in "proof|kind=review|head=$PL_H|evidence=$R|question=mv|result=pass" "fin
 expect_eq "LOG-8 each judge reads a review's moves from the log alone" "T1 #3|T7 #2|pass fail|#2 fixed T7" "$(bash -c '. "$1/proof.sh" && . "$1/line.sh" && {
   _proof_moved_fixed "$2" | sort; proof_readings_derived "$2" "$3" | grep "$4"; _line_moves "$2" T7 | grep T7; } | sed "s#$4##; s#\t# #g; s#^ ##" | paste -sd"|" -' _ "$PAH_LIB" "$PL_PLAN" "$PL" "$R")"
 
-section "§KEEP: the run's one present is kept beside its copy and serves every caller, one file a run"
-# fails-when: an approval planted in a state at the old path is read, or one planted beside the copy is not what both a
-# process that decides nothing and a deciding one read; or a file per ask is kept; or a failed fold, or a kept file removed between two reads,
-# is kept as the run's facts; or a fold that failed reaches the judge
-pks() { printf '%s/bionic-seal' "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"; }  # <project> -> its seal home, where the present is kept
+section "§KEEP: nothing is kept beside the copy, and every caller is served from the log"
+# fails-when: an approval planted in a stored state, at the old path or beside the copy, is read by a process that decides
+# nothing or by a deciding one; or an ask keeps a file beside the copy; or a failed fold, or a stored file removed between two
+# reads, is taken as the run's facts; or a fold that failed reaches the judge
+pks() { printf '%s/bionic-seal' "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)"; }  # <project> -> its seal home, beside the copy
 PK="$SANDBOX/keep"; PK_S="$(pks "$PL")"; mkdir -p "$PK"
 pk() { TMPDIR="$PK" bash -c '. "$1/proof.sh" && _PROOF_FRESH="$3" _proof_approved_head "$2" release' _ "$PAH_LIB" "$PL_PLAN" "${1:-}"; }  # [<fresh>] -> a fresh process's `release` approval head
 pkf() { (cd "$PK_S" && ls -- *.present) 2>/dev/null; }
-rm -f "$PK_S"/*.present; pk >/dev/null; PK_F="$(pkf)"; PK_O="$PL/.bionic/tmp/present/${PL_REC##*/}.state"; mkdir -p "${PK_O%/*}"
+pk_store() { TMPDIR="$PK" bash -c '. "$1/reader.sh" && bionic_need present.sh present_at && present_at "$2"' _ "$PAH_LIB" "$PL_PLAN"; }  # -> lib/present.sh's stored file made beside the copy
+rm -f "$PK_S"/*.present; pk_store; PK_F="$(pkf)"; PK_O="$PL/.bionic/tmp/present/${PL_REC##*/}.state"; mkdir -p "${PK_O%/*}"
 awk -v k="$(($(sed -n '1s/.*|//p' "$PK_S/$PK_F") + 5))" -v l="run/v1|ev=approval|key=release|by=intruder|head=$PL_H|said=x|at=2026-10-04T14:00:00Z" '1; NR == k { print l }' "$PK_S/$PK_F" > "$PK_O"
 PK_1="$(grep -c intruder "$PK_O")|$(pk)|$(pk 1)"; cat "$PK_O" > "$PK_S/$PK_F"
-expect_eq "KEEP-1 an approval planted in a state at the old path is read by no process; planted in the present beside the copy, by one that decides nothing and by one that decides" \
-  "1|||$PL_H|$PL_H" "$PK_1|$(pk)|$(pk 1)"; rm -f "$PK_S/$PK_F"
+expect_eq "KEEP-1 an approval planted in a stored state, at the old path or beside the copy, is read by no process, deciding or not" \
+  "1|||1||" "$PK_1|$(grep -c intruder "$PK_S/$PK_F")|$(pk)|$(pk 1)"; rm -f "$PK_S/$PK_F"
 for i in 1 2 3; do pk >/dev/null; RUN_LOG="$PL_LOG" bash -c '. "$1/log.sh" && log_append hand what=note "why=$2"' _ "$PAH_LIB" "k$i"; done; pk >/dev/null
-expect_eq "KEEP-3 asks over a growing log keep one file for the run, its own" "1|$PK_F" "$(pkf | wc -l | tr -d ' ')|$(pkf)"
+expect_eq "KEEP-3 asks over a growing log keep no file beside the copy, where the copy stands" "0|1" "$(pkf | wc -l | tr -d ' ')|$(ls "$PK_S" | grep -c '\.log$')"
 pf() { rm -rf "$PK/f" "$PK_S"/*.present; mkdir -p "$PK/f"; TMPDIR="$PK/f" PK_S="$PK_S" bash -c '. "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at || exit 1; fn="$5" pp="$3" px="$4"; eval "$(declare -f $fn | sed 1s/$fn/pf_real/)"; eval "$fn() { printf \"\$pp\"; return \$px; }"; _proof_facts "$2" > "$TMPDIR/o" 2> "$TMPDIR/e"; rc=$?; eval "$fn() { pf_real \"\$@\"; }"
   printf "%s|%s|%s|%s|%s|%s" $rc "$(wc -l < "$TMPDIR/o")" "${_PROOF_FACTS_KEY:+key}" "$(ls "$PK_S"/*.present 2>/dev/null | wc -l)" "$(grep -cF "$2" "$TMPDIR/e")" "$(proof_last "$2" regression)" | tr -d " "' _ "$PAH_LIB" "${PF_PLAN:-$PL_PLAN}" "$2" "$3" "$1"; }  # <reader stood in> <what it prints> <its exit> -> exit|lines served|key|files kept|stderr lines naming the plan|newest regression head
-PL_R=0000000000000000000000000000000000000001; expect_eq "KEEP-4 a fold that fails, or with a stage of its pipeline killed, is an error naming the plan, is kept nowhere, and the next ask folds the whole" "2|0||0|1|$PL_R~2|0||0|1|$PL_R" "$(pf _present_fold '' 2)~$(pf reader_lines 'run/v1|ev=x\n' 128)"
-expect_eq "KEEP-5 an empty read that succeeds is a run with no fact, and is kept, the next ask folding on from it" "0|0|key|1|0|$PL_R" "$(pf reader_lines '' 0)"
-rm -f "$PK_S"/*.present; pk >/dev/null; expect_eq "KEEP-6 a kept file removed after its first read is served whole, never as an empty fold" "$PL_R" "$(PK_S="$PK_S" bash -c '. "$1/proof.sh" || exit 1; for c in head sed cat tail; do eval "$c() { command $c \"\$@\"; rm -f \"\$PK_S\"/*.present; }"; done; proof_last "$2" regression' _ "$PAH_LIB" "$PL_PLAN")"
-pg() { rm -rf "$PK/g" "$PK_S"/*.present; mkdir -p "$PK/g"; TMPDIR="$PK/g" bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at || exit 1; [ "$4" = whole ] || { reader_facts() { return 1; }; _present_fold() { return 1; }; }; p="$2" h="$3"; eval "$5"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" "$@" 2>/dev/null; }  # <whole|failing> <script over $p and $h> -> its output in a fresh process and TMPDIR
+PL_R=0000000000000000000000000000000000000001; expect_eq "KEEP-4 a fold that fails, or with a stage of its pipeline killed, is an error naming the plan, is kept nowhere, and the next ask folds the whole" "2|0||0|1|$PL_R~2|0||0|1|$PL_R" "$(pf reader_fill '' 2)~$(pf reader_lines 'run/v1|ev=x\n' 128)"
+expect_eq "KEEP-5 an empty read that succeeds is a run with no fact, under a key, kept nowhere" "0|0|key|0|0|$PL_R" "$(pf reader_lines '' 0)"
+rm -f "$PK_S"/*.present; pk_store; expect_eq "KEEP-6 a stored file removed after its first read is no part of the answer: served whole, never as an empty fold" "$PL_R" "$(PK_S="$PK_S" bash -c '. "$1/proof.sh" || exit 1; for c in head sed cat tail; do eval "$c() { command $c \"\$@\"; rm -f \"\$PK_S\"/*.present; }"; done; proof_last "$2" regression' _ "$PAH_LIB" "$PL_PLAN")"
+pg() { rm -rf "$PK/g" "$PK_S"/*.present; mkdir -p "$PK/g"; TMPDIR="$PK/g" bash -c '. "$1/roots.sh" && . "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at || exit 1; [ "$4" = whole ] || { reader_facts() { return 1; }; reader_fill() { return 1; }; }; p="$2" h="$3"; eval "$5"' _ "$PAH_LIB" "$PL_PLAN" "$PL_H" "$@" 2>/dev/null; }  # <whole|failing> <script over $p and $h> -> its output in a fresh process and TMPDIR
 PG_J='o="$(facts_state "$p" "$h")"; printf "%s|%s" $? "$(printf "%s" "$o" | grep -c "^review")"'; expect_eq "KEEP-7 with the reader failing the judge exits 2 and prints no chain, where whole it prints every chain" "2|0~0|5" "$(pg failing "$PG_J")~$(pg whole "$PG_J")"
 PG_5='{ proof_approved_head "$p" settlement; a=$?; _proof_floor_match "$p" "$p" "" "$h" 0; b=$?; proof_chain_head "$p" structure; c=$?; proof_last "$p" regression; d=$?; _facts_check_at "$p" "$h" "$h"; } >/dev/null; printf "%s|%s|%s|%s|%s" $a $b $c $d $?'; expect_eq "KEEP-8 …and each of the other five readers of the fold hands the failure back, exit 2, where whole it answers" "2|2|2|2|2~0|1|0|0|0" "$(pg failing "$PG_5")~$(pg whole "$PG_5")"
 expect_eq "KEEP-9 a lookup of the run log that dies is a failed fold, never a run with no log" "2|0||0|1|$PL_R" "$(pf reader_record '' 128)"
@@ -262,10 +263,12 @@ expect_eq "KEEP-9 a lookup of the run log that dies is a failed fold, never a ru
 section "§FOLD: a caller of the fold hears it fail: what writes from the facts writes nothing and exits 2, what shows them says they could not be read"
 # fails-when: a reader question asked in-process, close-out's continuation, the release card, a waiver, the bound line,
 # the tick's words, the hand-holds count or a checked ask reads a fold that failed as a run with no fact.
-# The stand-in copies hooks/ and payload/scripts/, its reader_facts and fold exiting 128 inside any function PAH_IN names.
+# The stand-in copies hooks/ and payload/scripts/, its reader_facts, the log's fill and the stored fold exiting 128 inside any
+# function PAH_IN names.
 PF_ST="$SANDBOX/stand"; mkdir -p "$PF_ST/payload"; cp -R "$BIONIC_HOOKS_DIR" "$PF_ST/hooks"; cp -R "$REPO_ROOT/payload/scripts" "$PF_ST/payload/scripts"; ln -s ../hooks "$PF_ST/payload/hooks"
 printf '%s\n' 'eval "pf_whole_$(declare -f reader_facts)"; reader_facts() { case " ${FUNCNAME[*]} " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_reader_facts "$@"; }' >> "$PF_ST/payload/scripts/lib/reader.sh"
 printf '%s\n' 'eval "pf_whole$(declare -f _present_fold)"; _present_fold() { case " ${FUNCNAME[*]} reader_facts " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_present_fold "$@"; }' >> "$PF_ST/payload/scripts/lib/present.sh"
+printf '%s\n' 'eval "pf_whole_$(declare -f reader_fill)"; reader_fill() { case " ${FUNCNAME[*]} reader_facts " in *" ${PAH_IN:-} "*) return 128 ;; esac; pf_whole_reader_fill "$@"; }' >> "$PF_ST/payload/scripts/lib/reader.sh"
 pfu() { printf '%s|%s' "$1" "$(printf '%s\n' "$2" | grep -c "$3")|$(printf '%s\n' "$2" | grep -c "could not be read\|could not tell: the run's kept answers did not load")"; }  # <exit> <output> <fact's pattern> -> exit|fact lines|could-not-read lines
 PF_RS='. "$1/run.sh"; o="$(run_step "$2")"; printf "%s|%s" $? "$o" | tr "\n" " "'
 expect_eq "FOLD-1 a reader question run in-process (run_step) exits 2 over a fold that fails; whole, its step and 0" "2|~0|n=8 state=open" \

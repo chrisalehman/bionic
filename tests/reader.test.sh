@@ -890,26 +890,25 @@ HELD="$(held)"; HN="${HELD%%|*}"
 expect_eq "the held place, the order and the sessions answer as the whole fold on every plan this suite built, a step on five or more" \
   "1 1|" "$([ "${HN% *}" -ge 20 ] && echo 1) $([ "${HN#* }" -ge 5 ] && echo 1)|${HELD#*|}"
 
-# A run is kept in a repository, as every real run is: outside one the present keeps no file.
+# A run is kept in a repository, as every real run is: there a stored file could stand beside the copy.
 HS="$(cd "$(mktemp -d)" && pwd -P)"; HT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$HS/docs/plans/epic-x" "$HS/docs/record/held-stop"; git init -q "$HS"
 HP="$HS/docs/plans/epic-x/held-stop.plan.md"
 printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# held\n' > "$HP"; HL="$(run_log "$HP")"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"; seal_fixture "$HP" "$HL"
 hs_ask() { TMPDIR="$HT" bash -c '. "$1/lib/proof.sh" && proof_step_held "$2" | sed -n "s/^n=//p"' _ "${READER%/*}" "$HP" 2>/dev/null; }
 hs_file() { ls -d "$HS"/.git/bionic-seal/held-stop.*.present 2>/dev/null | head -1; }
-# The state's first two lines are its head and the log's edge line, which a plant leaves as the log has them.
+# The store's first two lines are its head and the log's edge line, which a plant leaves as the log has them.
 hs_held() { sed -n '3,$p' "$(hs_file)" 2>/dev/null | /usr/bin/grep -c "|ev=step|n=$1|"; }
-hs_plant() { local f; f="$(hs_file)"; [ -n "$f" ] || return 1; sed '3,$ s/|ev=step|n=[45]|/|ev=step|n=7|/' "$f" > "$f.t" && mv "$f.t" "$f"; }
+hs_store() { TMPDIR="$HT" bash -c '. "$1/lib/reader.sh" && bionic_need present.sh present_at && present_at "$2"' _ "${READER%/*}" "$HP" 2>/dev/null; }
+hs_plant() { local f; hs_store; f="$(hs_file)"; [ -n "$f" ] || return 1; sed '3,$ s/|ev=step|n=[45]|/|ev=step|n=7|/' "$f" > "$f.t" && mv "$f.t" "$f"; }
 hs_stop() { RUN_LOG="$HL" bash -c '. "$1/lib/log.sh" && log_append stop session=s1 turn="$2" current=4 state=ok ceiling= width=4 open=0 free=4 ready= launched= declined= missed=0 idle= room=4' _ "${READER%/*}" "$1"; }
-expect_eq "HS0 meta: the place is answered from the run's kept present, its step in the state's file" "4|held" "$(hs_ask)|$([ "$(hs_held 4)" -ge 1 ] && echo held)"
-hs_plant; hs_stop t1
-expect_eq "HS1 after a stop event the next ask folds it into the kept state, whose step stands" "7|1" "$(hs_ask)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$HL")"
+expect_eq "HS0 the place is answered from the run's log, and asking keeps no file beside the copy" "4|0" "$(hs_ask)|$(ls "$HS"/.git/bionic-seal/ | /usr/bin/grep -c 'present\|state\|lists')"
+hs_plant; HS_PL="$([ "$(hs_held 7)" -ge 1 ] && echo planted)"; hs_stop t1
+expect_eq "HS1 a stored file beside the copy holding another step is read by no ask: the log's step answers, past a stop event" "planted|4|1" "$HS_PL|$(hs_ask)|$(/usr/bin/grep -c '^run/v1|ev=stop|' "$HL")"
 RUN_LOG="$HL" bash -c '. "$1/lib/log.sh" && log_append step n=5' _ "${READER%/*}"
-expect_eq "HS2 a step event after the stop is folded in, and the new step is read" "5" "$(hs_ask)"
-hs_plant; HS_PL="$([ "$(hs_held 7)" -ge 1 ] && echo planted)"
+expect_eq "HS2 a step event after the stop is read" "5" "$(hs_ask)"
 # The tool's copy would restore a log cut by hand, so the copy goes first: what is cut is the run's whole record.
-bash -c '. "$1/lib/log.sh" && log_copy_drop "$2"' _ "${READER%/*}" "$HP"; HS_DR="$(hs_file)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"; seal_fixture "$HP" "$HL"
-expect_eq "HS3 the copy dropped, its present goes with it; made again from a log cut short, the state is rebuilt from it" "planted||4|0|1" \
-  "$HS_PL|$HS_DR|$(hs_ask)|$(hs_held 7)|$([ "$(hs_held 4)" -ge 1 ] && echo 1)"
+bash -c '. "$1/lib/log.sh" && log_copy_drop "$2"' _ "${READER%/*}" "$HP"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:01:00Z\n' > "$HL"; seal_fixture "$HP" "$HL"
+expect_eq "HS3 the copy dropped and made again from a log cut short, the place is the cut log's" "4" "$(hs_ask)"
 rm -rf "$HS" "$HT"
 
 section "FOLD-SHELL"
@@ -970,11 +969,62 @@ expect_eq "IX-4 a text equal to the hold's facts file is answered from that file
 expect_eq "IX-4b …and a text that differs from it by a line is walked: the fold's own step" "n=4" "$(ix 6)"
 expect_eq "IX-5 an index under another key is not believed: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 7)"
 expect_eq "IX-5b …nor one cut short of its last line, as one read while it is written is: the facts are walked" "n=4|at=2026-10-04T00:00:04Z//|step3|release|" "$(ix 13)"
-expect_eq "IX-6 an own append is folded forward into the present: the facts and index under its new key, the log read past its edge alone" "same 0 1" "$(ix 8)"
+expect_eq "IX-6 an own append drops the hold: the facts and index under a new key, from one read of the whole log and no stored file" "same 1 0" "$(ix 8)"
 expect_eq "IX-6b …and the step it appended is the one answered" "n=5" "$(ix 9)"
 expect_match "IX-7 a pending step is laid over the fold as an overlay of its own" "out-*" "$(ix 10)"
 expect_eq "IX-7b …with an index beside it under the fold's key" "same" "$(ix 11)"
 expect_eq "IX-7c …and the pending step is the one answered" "n=6" "$(ix 12)"
+
+# fails-when: the hold is filled from a stored file, or holds other facts than the store's facts part; a kept fold answers
+# otherwise than lib/present.sh's state, lists or answers; a reader question answers otherwise than over the store; a
+# command reads the log more than once; a question over a kind the hold leaves out reads the log again.
+FL="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$FL/docs/plans/epic-x" "$FL/docs/record/fill"; git init -q "$FL"
+FP="$FL/docs/plans/epic-x/fill.plan.md"; printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# fill\n' > "$FP"; FLOG="$(run_log "$FP")"
+fl() { printf 'run/v1|ev=%s|at=2026-10-04T00:%s\n' "$1" "$2" >> "$FLOG"; }
+fl 'step|n=3' 00:01; fl 'approval|key=step3|by=me' 00:02; fl 'approval|key=standing.1|scope=tests|said=s' 00:03; fl 'approval|key=release|by=me' 00:04
+fl 'cancel|of=approval|key=release' 00:05; fl 'step|n=4' 00:06; fl 'run|log=/r/x/regression-run-1.log|head=h1|rc=0' 00:07
+fl 'run|log=/r/x/T1-a-1.log|head=h1|rc=0' 00:08; fl 'run|log=/r/x/T1-a-2.log|head=h2|rc=1' 00:09; fl 'run|log=/r/x/T1-a-2.log|head=h2|rc=1' 00:10
+fl 'hand|what=turn-end-unjudged|why=w' 00:11; fl 'hand|what=turn-end-unjudged|why=w' 00:12; fl 'hand|what=amend|name=w1|why=a reason' 00:13
+fl 'ruling|id=R1|writer=T1|text=t' 00:14; fl 'ruling|id=R1|recorded=2026-10-04' 00:15; fl 'ruling|id=R1|recorded=again' 00:16; fl 'ruling|id=R1|shown=1' 00:17
+fl 'born|row=T9|reason=r' 00:18; fl 'born|row=T9|reason=again' 00:19; fl 'width|key=w1|n=2' 00:20; fl 'width|key=w1|n=3' 00:21; fl 'carry|row=T2' 00:22
+fl 'dispatch|row=T1|name=a1' 00:23; fl 'dispatch|row=T1|name=a2' 00:24; fl 'decision|entry=E1|d=D1|verb=put' 00:25; fl 'decision|entry=E1|d=D1|verb=ruled' 00:26
+fl 'unborn|row=T8' 00:27; fl 'stop|session=s1|turn=t1|idle=1' 00:28; fl 'stop|session=s1|turn=t2' 00:29; fl 'room|free=1|waiting=2' 00:30; fl 'room|free=0|waiting=0' 00:31
+fl 'ask|key=approve:D1|sent=s|title=t' 00:32; fl 'ask|key=approve:D1|reply=yes' 00:33; fl 'ask|key=decide:D2|sent=s' 00:34
+fl 'ready|row=T1|commit=c1|tree=/t1' 00:35; fl 'candidate|row=T1|commit=c1|base=b' 00:36; fl 'verdict|row=T1|commit=c1|suite=a.test.sh|result=green|log=/r/T1-a-1.log' 00:37
+fl 'published|row=T1|commit=c1|kind=queue' 00:38; fl 'finding|ref=r.md#1|to=fixed|row=T1|by=o' 00:39; fl 'instruct|id=I1|act=given|said=s' 00:40
+fl 'admitted|id=a1|suite=b.test.sh|row=T1' 00:41; fl 'void|id=a1' 00:42; fl 'debt|concept=c|kind=duplicate' 00:43; fl 'order|act=given|said=go' 00:44
+fl 'handoff|path=h.md' 00:45; fl 'bind|session=s1' 00:46; fl 'proof|kind=review|head=h2|question=adversarial|result=pass|evidence=rv.md' 00:47
+fl 'waiver|question=structure|head=h2|said=w' 00:48; printf 'line/v1|ev=born|row=T7|at=2026-10-04T00:00:49Z\n' >> "$FLOG"; fl 'born|row=T7|reason=r' 00:50
+FLT="$(cd "$(mktemp -d)" && pwd -P)"
+FLS="$(TMPDIR="$FLT" bash -c '. "$1/lib/proof.sh" && _proof_reader_load && bionic_need present.sh present_at || exit 9
+  present_at "$2" && _present_facts || exit 8; o="$_PRESENT_FX"; oi="$_PRESENT_IX"; os="$(present_state "{ print }")" && ol="$(present_lists_read "{ print }")" && oa="$(present_read "{ print }")" || exit 7
+  a="$(present_state "\$1 == \"run\" { print line_kv(\"approved\") }")"; op="${_PRESENT_IX%$'"'\n'"'*}"$'"'\n'"'"${a:+|${a//,/|}}|"
+  printf "%s\n" step landed asks hands debts ledger findings verdicts sessions order statuses reviews instructions pr judge handoff > "$TMPDIR/q"
+  while read -r q; do f="$(reader_list >/dev/null; printf "%s" "$READER_QUESTIONS" | tr " " "\n" | sed -n "s/^$q:[a-z]*://p")"; printf "%s\n" "$(present_answer "$f" "$2" 2>&1; echo "rc=$?")"; done < "$TMPDIR/q" > "$TMPDIR/oq"
+  for f in "$3"/*.present "$3"/*.state "$3"/*.lists; do rm -f "$f"; done
+  export BIONIC_COUNT="$TMPDIR/c"; : > "$BIONIC_COUNT"; proof_hold_begin || exit 6
+  _proof_facts "$2" > "$TMPDIR/nf" || exit 5; nh="$(cat "$_PROOF_HELD_FOLD.hot")"; nkey="$_PROOF_FACTS_KEY"
+  ns="$(reader_kept "$2" state)" && nl="$(reader_kept "$2" lists)" && na="$(reader_kept "$2" answers)" || exit 4
+  nk="$(reader_kept_read "$2" both "_pl { n++ } END { print n + 0 }")"
+  while read -r q; do printf "%s\n" "$(bash "$4" "$2" "$q" 2>&1; echo "rc=$?")"; done < "$TMPDIR/q" > "$TMPDIR/nq"
+  ( reader_kept "$2" state >/dev/null; reader_ask_rounds "$2" >/dev/null; reader_kept "$2" answers > /dev/null ); proof_hold_end
+  printf "%s\n" "1=$([ "$o" = "$(cat "$TMPDIR/nf"; printf x)" ] || [ "$o"x = "$(cat "$TMPDIR/nf"; printf x)" ] && echo same)" \
+    "2=$([ -n "$nkey" ] && [ "$nh" = "$(printf "%s\n%s\n%s\nhot/v1" "$nkey" "$op" "$(printf "%s\n" "$oi" | tail -1)")" ] && echo same)" \
+    "3=$([ "$os" = "$ns" ] && echo same)/$([ "$ol" = "$nl" ] && echo same)/$([ "$oa" = "$na" ] && echo same)" "4=$nk/$(printf "%s\n" "$ol" | grep -c "^[a-z]")" \
+    "5=$(cmp -s "$TMPDIR/oq" "$TMPDIR/nq" && echo same) $(grep -c "^run/v1|" "$TMPDIR/nq")" "6=$(grep -c "^log reader_events" "$BIONIC_COUNT") $(grep -c "^bytes present_\|^bytes state_load\|^bytes lists_load" "$BIONIC_COUNT")" \
+    "7=$(ls "$3" | grep -c "present\|state\|lists")" "9=$(cat "$3"/*.keys 2>/dev/null | tr "\n" " ")" "8=$(printf "%s\n" "$o" | grep -c .) $(printf "%s\n" "$os" | grep -c .) $(printf "%s\n" "$oa" | grep -c .)"' \
+  _ "${READER%/*}" "$FP" "$FL/.git/bionic-seal" "$READER" 2>&1)"
+fls() { printf '%s\n' "$FLS" | sed -n "s/^${1}=//p"; }
+expect_eq "FL-0 meta: the store's fold of the planted log holds facts, state and answers" "1 1 1" "$(fls 8 | awk '{ print ($1 > 30) " " ($2 > 20) " " ($3 > 20) }')"
+expect_eq "FL-1 the hold's facts are the store's facts part, line for line" "same" "$(fls 1)"
+expect_eq "FL-2 the hold's index is the store's: the step, abandoned, the state's approvals, then the facts' approvals, under its key" "same" "$(fls 2)"
+expect_eq "FL-3 the kept state, lists and answers are the store's, line for line" "same/same/same" "$(fls 3)"
+expect_eq "FL-3b …and read through the door, a list item is told from a state record" "$(fls 4 | cut -d/ -f2)/$(fls 4 | cut -d/ -f2)" "$(fls 4)"
+expect_eq "FL-4 each reader question answers as it did over the store: step, landed, asks, hands, debts, ledger, findings, verdicts, sessions, order, statuses, reviews, instructions, pr, judge, handoff" "same 1" "$(fls 5 | awk '{ print $1, ($2 > 10) }')"
+expect_eq "FL-5 one held command reads the log once, its folds and questions in other processes, and loads no stored file" "1 0" "$(fls 6)"
+expect_eq "FL-6 …and keeps nothing beside the copy" "0" "$(fls 7)"
+expect_eq "FL-7 …but the keys file, which the fill mends to the step and state it read" "step=4 state=open " "$(fls 9)"
+rm -rf "$FL" "$FLT"
 
 section "IDENTITY"
 # fails-when: a type's identity is declared twice, or the proof's lacks a field.

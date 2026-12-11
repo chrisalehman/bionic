@@ -167,6 +167,89 @@ reader_facts() {  # <plan> [<index: - or a file> [<key>]] -> the standing facts
     }'
 }
 
+# A command holds only the facts its readers ask for: one stop, room and late-turn count, a run by its log and head, a
+# ruling, born or width line that first sets a field; the kept folds read every line.
+READER_HOLD_IDS="run=log,head,key,tree,landing,request, stop= room="
+_READER_FILL_AWK='
+  { RB += length($0) + 1; if (cp != "") print > cp; E = line_kv("ev"); T = line_kv("at"); J = 0 }
+  E == "run" { RN++ }
+  E == "hand" && line_kv("what") == "turn-end-unjudged" { LN++ }
+  E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
+  E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
+    X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; OV[X, "of"] = E; OV[X, f] = line_kv(f) }
+    if (E !~ /^(dispatch|decision|unborn)$/) for (i = 3; i <= NF; i++) if (OV[X, g = substr($i, 1, index($i, "=") - 1)] == "") {
+      OV[X, g] = substr($i, length(g) + 2); J = J || g ~ /^(recorded|pushed|shown)$/ } }
+  E == "run" && !J { V = line_kv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V); B = (V in RF_RUN) ? RF_RUN[V] : ""
+    s = ""; n = split("log head key tree landing request", F, " "); for (i = 1; i <= n; i++) if ((v = line_kv(F[i])) != "") s = s "|" F[i] "=" v; RF_RUN[V] = s }
+  $1 == "run/v1" && E == "approval" && (V = line_kv("key")) !~ /^standing[.]/ && V != "" && !index("," AP ",", "," V ",") { AP = AP (AP == "" ? "" : ",") V }
+  $1 == "run/v1" && E == "cancel" && line_kv("of") == "approval" { s = "," AP ","; V = line_kv("key")
+    if (i = index(s, "," V ",")) s = substr(s, 1, i) substr(s, i + length(V) + 2); AP = substr(s, 2, length(s) - 2) }
+  E == "run" { rf("run/v1|ev=run|n=" RN "|at=" T) }
+  E == "hand" && line_kv("what") == "turn-end-unjudged" { rf("run/v1|ev=hand|what=turn-end-unjudged|n=" LN "|at=" T); next }
+  E == "run" && !J { if (B != "") rf("run/v1|ev=cancel|of=run" B); rf($0); next }
+  J || E !~ /^(born|ruling|run|carry)$/ { rf($0) }
+  END { if (cp != "") close(cp); rf_hot(); s = AP; gsub(",", "|", s)
+    printf "%d\n%s\n%s\n|%s\n|%s\n", RB, RF_HS, RF_HG, (s == "" ? "" : s "|"), RF_HK; rf_print(ff); if (ff != "") close(ff) }'
+# reader_fill <plan> [<copy>] [<facts file>] -> one read and one fold of the log: bytes, step, abandoned, the state's and the
+# facts' approvals, then the facts (or into <facts file>); the lines into <copy>. 2 failed.
+reader_fill() (
+  set -o pipefail
+  reader_events "$1" | LC_ALL=C awk -F'|' -v ids="$READER_IDENTITY $READER_HOLD_IDS" -v cp="${2:-}" -v ff="${3:-}" \
+    "$_LINE_FIELDS_AWK$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) }'"$_READER_FILL_AWK"
+)
+
+# reader_kept <plan or run log> <state|lists|both|answers> [<kind>…] -> the stored state's, lists' or answers' records,
+# folded from the log's lines; `both` puts a `lists/v1` line between. 2 unread
+reader_kept() {
+  local src="${1:-}" part="${2:-}" t IFS=$' \t\n'
+  case "$part" in state|lists|both|answers) ;; *) printf 'reader: kept takes state, lists, both or answers\n' >&2; return 2 ;; esac
+  shift 2
+  t="$(set -o pipefail; _reader_kept_text "$src" "$part" && printf x)" || return 2
+  t="${t%x}"; [ -n "$t" ] || return 0
+  printf '%s' "$t" | LC_ALL=C awk -F'|' -v part="$part" -v kinds=" $* " '
+    $1 ~ /^(state|lists)\/v1$/ { if ($1 == "lists/v1") { pl = 1; if (part == "both") print }; next }
+    !pl && $1 == "edge" { next }
+    substr($0, 1, 2) == "  " { if (keep) print; next }
+    { keep = (part == "both" || (part == "lists") == pl || part == "answers") && (kinds == "  " || index(kinds, " " $1 " ")) }
+    keep'
+}
+# reader_kept_read <plan or run log> <part> [awk options] <program> -> it over those records, `_pl` 1 on a list item
+reader_kept_read() {
+  local IFS=$' \t\n' src="$1" part="$2" t; shift 2
+  t="$(set -o pipefail; reader_kept "$src" "$part" && printf x)" || return 2
+  t="${t%x}"
+  printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
+}
+# _reader_kept_text <plan or run log> <part> -> the fold's output, kept by lib/proof.sh `_proof_kept` when it is loaded
+_reader_kept_text() {
+  local plan
+  plan="$(_reader_plan_of "$1")" || return 2
+  [ -f "$plan" ] || return 0
+  if declare -F _proof_kept >/dev/null 2>&1; then _proof_kept "$plan" "$2"; return; fi
+  ( set -o pipefail; reader_events "$plan" | _reader_kept_fold "$2" )
+}
+# _reader_lines_of <plan> -> the run's lines: the hold's copy (lib/proof.sh `_proof_lines`), else the log
+_reader_lines_of() {
+  if declare -F _proof_lines >/dev/null 2>&1; then _proof_lines "$1"; return; fi
+  reader_events "$1"
+}
+# _reader_plan_of <plan or run log> -> the plan (lib/log.sh `_log_plan`)
+_reader_plan_of() {
+  case "$1" in *.md) printf '%s\n' "$1"; return 0 ;; esac
+  bionic_need log.sh _log_plan && bionic_need seal.sh _seal_canon && _log_plan "$(_seal_canon "$1")" || return 0
+  printf '%s\n' "$_LOG_PLAN"
+}
+# _reader_kept_fold <part> -> lib/present.sh's fold over the lines on stdin
+_reader_kept_fold() {
+  bionic_need present.sh present_at && bionic_need time.sh iso_epoch || return 2
+  case "$1" in
+    answers) { printf '\035\n'; cat; } | LC_ALL=C awk -F'|' -v w= -v sk=0 \
+      "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_MF_AWK$_PRESENT_ANSWER_AWK" ;;
+    *) { printf '\035\n'; cat; } | LC_ALL=C awk -F'|' -v at=0 -v pof=0 -v sof=0 -v sln=0 -v so=/dev/fd/1 -v lo=/dev/fd/1 \
+      -v plugin=- -v fold=- "$_LINE_FIELDS_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_PRESENT_MF_AWK$_PRESENT_STATE_AWK" ;;
+  esac
+}
+
 # Split on blanks whatever IFS the caller holds.
 reader_list() {  # -> `<name> <form>` per question
   local e IFS=$' \t\n'
@@ -188,9 +271,8 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
     # Under pipefail, a failed fold is the exit.
     shopt -qo pipefail || pf=off
     set -o pipefail
-    if bionic_need present.sh present_at && if declare -F _proof_present >/dev/null; then _proof_present "$plan" 2>/dev/null && [ -n "$_PROOF_FACTS_KEY" ]
-       else present_at "$plan" 2>/dev/null; fi; then
-      if [ "$form" = yes ]; then present_answer "$fn" "$plan" "$@" >/dev/null; else present_answer "$fn" "$plan" "$@"; fi
+    if _reader_at "$plan" 2>/dev/null; then
+      if [ "$form" = yes ]; then _reader_answer "$fn" "$plan" "$@" >/dev/null; else _reader_answer "$fn" "$plan" "$@"; fi
     else line_untold >&2; fi
     rc=$?
     [ "$pf" = on ] || set +o pipefail
@@ -201,10 +283,58 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
   return 2
 }
 
+# _reader_at <plan> -> 0 with the facts ready: _READER_AT_FILE in a hold, else _PROOF_FACTS, and _PROOF_RF_IX; 1 unread
+_READER_AT_FILE=""
+_reader_at() {
+  _READER_AT_FILE=""
+  bionic_need proof.sh _proof_facts_hold || return 1
+  if _proof_held_dir; then _proof_facts_hold "$1" && [ -n "$_PROOF_FACTS_KEY" ] || return 1; _READER_AT_FILE="$_PROOF_HELD_FOLD"; return 0; fi
+  _proof_present "$1" && [ -n "$_PROOF_FACTS_KEY" ]
+}
+_reader_answer() {  # <function> <plan> [args] -> its answer over those facts
+  case "$1" in
+    reader_q_step) _reader_hot_take "$_PROOF_RF_IX"; reader_v_step "$2"; printf '%s\n' "$READER_STEP"; return 0 ;;
+    reader_q_approved) _reader_hot_take "$_PROOF_RF_IX"; reader_v_approved "$2" "${3:-}"; return ;;
+  esac
+  ( reader_facts() { if [ "${2:-}" = - ]; then printf 'hot/v1\n%s\n' "$_PROOF_RF_IX"; elif [ -n "$_READER_AT_FILE" ]; then cat "$_READER_AT_FILE"
+      else printf '%s' "$_PROOF_FACTS"; fi; }
+    "$@" )
+}
+
 _reader_needs() {  # <question> <usage> <value> -> 0 given, else 2 with the usage
   [ -n "$3" ] && return 0
   printf 'reader: usage: reader <plan> %s %s\n' "$1" "$2" >&2; return 2
 }
+
+# The folds over many events, each a question in the stored records' shape.
+reader_question kept list reader_q_kept
+reader_q_kept() { _reader_needs kept '<state|lists|both|answers> [kind…]' "${2:-}" || return 2; reader_kept "$@"; }
+reader_question rounds list reader_q_rounds
+reader_q_rounds() { reader_ask_rounds "$1"; }
+reader_question run list reader_q_run
+reader_q_run() { reader_kept "$1" state run approval; }
+reader_question rows list reader_q_rows
+reader_q_rows() { reader_kept "$1" state row task; }
+reader_question asked list reader_q_asked
+reader_q_asked() { reader_kept "$1" both asked round; }
+reader_question debt list reader_q_debt
+reader_q_debt() { reader_kept "$1" state debt; }
+reader_question instructs list reader_q_instructs
+reader_q_instructs() { reader_kept "$1" state instruct; }
+reader_question landings list reader_q_landings
+reader_q_landings() { reader_kept "$1" both count landing; }
+reader_question settled list reader_q_settled
+reader_q_settled() { reader_kept "$1" both task finding; }
+reader_question review-proofs list reader_q_review_proofs
+reader_q_review_proofs() { reader_kept "$1" state proof; }
+reader_question greens list reader_q_greens
+reader_q_greens() { reader_kept "$1" state gr regress; }
+reader_question standings list reader_q_standings
+reader_q_standings() { reader_kept "$1" state standing; }
+reader_question rules list reader_q_rules
+reader_q_rules() { reader_kept "$1" state rule; }
+reader_question sums list reader_q_sums
+reader_q_sums() { reader_kept "$1" state sum; }
 
 # A step's own fields; lib/proof.sh `proof_step_event` refuses others.
 READER_STEP_FIELDS="8:cleanup,tmp-wiped,tasks-completed 9:delivered,archived,deployed,verified,monitored"
@@ -221,7 +351,8 @@ reader_fold_load() {  # <facts file or empty> <key> -> 0 with READER_FOLD; 1 unr
   if [ -z "$2" ] || [ "$READER_FOLD_SRC" != "$1 $2" ]; then
     READER_FOLD=""; READER_FOLD_SRC=""; READER_FOLD_HOT=""
     if [ -n "$1" ]; then
-      [ -r "$1" ] || return 1; IFS= read -r -d '' READER_FOLD < "$1" || :
+      # The shell's `read` takes a file a byte at a time.
+      [ -r "$1" ] || return 1; READER_FOLD="$(<"$1")"; [ -z "$READER_FOLD" ] || READER_FOLD="$READER_FOLD"$'\n'
       [ -z "${BIONIC_COUNT:-}" ] || ! bionic_need log.sh _log_bytes || { _log_bytes "$READER_FOLD"; printf 'bytes reader_fold_load %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
     fi
     if [ -n "$1" ] && _reader_hot_index "$1" "$2"; then READER_FOLD_HOT="$_READER_HOT_IX"
@@ -392,7 +523,7 @@ reader_q_asks() {  # <plan> -> each ask whose round is open
 # reader_ask_rounds <plan|-> -> each ask round (key, round) as one line, open until its reply. `-` reads stdin.
 reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
   set -o pipefail
-  { if [ "${1:-}" = - ]; then cat; else reader_events "$1"; fi; } \
+  { if [ "${1:-}" = - ]; then cat; else _reader_lines_of "$1"; fi; } \
   | awk -F'|' "$_READER_AWK$_READER_ASK_AWK"'
     ev() == "ask" { i = ask_round(); a = line_kv("at")
       if (!(i in ST)) { ord[++m] = i; ST[i] = "open"; SE[i] = "-" }
