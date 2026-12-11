@@ -247,12 +247,12 @@ _OWED_ROUND_AWK='
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
-  bionic_need line.sh line_answers && l="$(line_answers "$(reader_log "$1" 2>/dev/null)" '$1 == "run" { a = line_kv("step3") }
+  bionic_need reader.sh reader_kept_read && l="$(reader_kept_read "$1" state '$1 == "run" { a = line_kv("step3") }
     $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ { n += line_kv("n_after"); t += line_kv("secs_after"); u += line_kv("untimed") }
     END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
-# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.
+# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
@@ -288,8 +288,8 @@ owed_scope_key() {
 }
 
 owed_standing() {
-  bionic_need line.sh line_answers || return 2
-  line_answers "$(reader_log "$1" 2>/dev/null)" '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" state '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
       print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u }'
 }
 

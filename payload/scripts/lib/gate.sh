@@ -460,7 +460,7 @@ _gate_row_done() {
   local l ep
   if [ "$_G_DONE_FOR" != "$1" ]; then
     _G_DONE_FOR="$1"; _G_DONE=''
-    bionic_need line.sh landing_key && [ -n "${_TIME_ISO_AWK:-}" ] || return 1
+    bionic_need line.sh landing_key && bionic_need reader.sh reader_kept_read && [ -n "${_TIME_ISO_AWK:-}" ] || return 1
     while IFS= read -r l; do
       [ -n "$l" ] || continue
       ep="${l%%$'\t'*}"
@@ -468,7 +468,7 @@ _gate_row_done() {
       _G_DONE="${_G_DONE}${l} ${ep}
 "
     done <<EOF
-$(line_answers "$1" "$_TIME_ISO_AWK"'
+$(reader_kept_read "$1" state "$_TIME_ISO_AWK"'
       function at(f,   e) { e = iso2epoch(line_kv(f)); if ((r = line_kv("row")) != "" && e >= 0 && (!(r in last) || e > last[r])) last[r] = e }
       $1 == "row" { at("closed"); at("stalled") } $1 == "pub" { at("at") }
       END { for (r in last) printf "%d\t%s\n", last[r], r }' 2>/dev/null)

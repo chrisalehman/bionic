@@ -992,8 +992,8 @@ expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside 
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
-# owed_standing lists a use from every use line, so an ask covered twice at once counts twice, or answers from the whole
-# log when the kept answers cannot load.
+# owed_standing lists a use from every use line, so an ask covered twice at once counts twice, or answers nothing when
+# a stored summary cannot load.
 printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$(run_log "$PLR")"; seal_fixture "$PLR" "$(run_log "$PLR")"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
@@ -1015,8 +1015,8 @@ cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "
   owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
 cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
 cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
-expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer lists each use once, and with kept answers that cannot load owed_standing prints nothing and exits 2" \
-  "2|ship-a ship-b|rc=2" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" lr_reg owed_standing "$PLR" 2>/dev/null; echo "rc=$?")"
+expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the answer lists each use once, and a stored summary that cannot load changes it not" \
+  "2|ship-a ship-b|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" cv_u)"
 
 
 section "§CALLS-ANSWERED: a structure review answers by name each call recorded since the plan's approval, and its proof keeps the answers"
@@ -1084,7 +1084,14 @@ expect_eq "CA-5 with the kept answers rebuilt and the rosters gone, calls_since 
 ca_log "run/v1|ev=ruling|id=r3|row=T5|writer=w-b|recorded=1791080400|cause=a fence|belongs=lib/c.sh|kind=fences|leaves=the old path|text=the third decision|at=2026-10-04T02:20:00Z"
 expect_eq "CA-6 a ruling in 2.8.0's shape since the approval is a call, its opinion's answer -" \
   "r3	T5	a fence	the third decision	lib/c.sh	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
-expect_eq "CA-7 with kept answers that cannot load, calls_since prints nothing and exits 2" "rc=2" \
+CA_ALL="$(ca_calls)"
+expect_eq "CA-7 calls_since asks the run's log: a stored summary that cannot load changes no call it lists (r1, r2, r3, rc=0 above)" "$CA_ALL" \
   "$(PRESENT_STATE="$CA_R/none/state" ca_calls)"
+# ruling_fold, the reader of each ruling a writer has not been shown, reads the run's log the same way.
+new_roster "$CA_R"
+ca_fold() { bash -c '. "$1/roster.sh" && ruling_fold "$2" w-a' _ "${S46_LIB%/*}" "$(roster_of "$CA_R")" 2>/dev/null | tr '\037' ':' | cut -d: -f1-3,6-7 | paste -sd'|' -; }
+expect_eq "CA-8 ruling_fold lists w-a's rulings from the run's log, r1 with its shown stamp, and a stored summary that cannot load changes none" \
+  "r0:w-a:1791000000::|g1:w-a:1791080000::|r1:w-a:1791080100:1791080300:ack|same" \
+  "$(ca_fold)|$([ "$(ca_fold)" = "$(PRESENT_STATE="$CA_R/none/state" ca_fold)" ] && echo same)"
 
 finish

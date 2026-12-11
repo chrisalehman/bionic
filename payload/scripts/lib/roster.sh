@@ -685,14 +685,23 @@ _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 # The calls with an id since the plan's approval, from the kept answers, tab-joined; 2 unread.
 calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <kept|-> <fallback|->
   local log at out
-  { bionic_need reader.sh reader_log && bionic_need line.sh line_answers_v3 && bionic_need proof.sh proof_facts_at \
-    && bionic_need owed.sh owed_approved_ready && log="$(reader_log "${1:-}" 2>/dev/null)" && proof_facts_at "$1" 2>/dev/null \
+  { bionic_need proof.sh proof_facts_at && bionic_need owed.sh owed_approved_ready && proof_facts_at "${1:-}" 2>/dev/null \
     && at="$(owed_approved_ready)"; } || return 2
   [ -n "$at" ] || return 0
-  out="$(line_answers_v3 "$log" -v at="$at" "$_ROSTER_CALL_AWK"'(c = ruling_call(at)) != "" { print c }')" || return 2
+  out="$(_ruling_ones "$1" -v at="$at" "$_ROSTER_CALL_AWK"'(c = ruling_call(at)) != "" { print c }')" || return 2
   [ -z "$out" ] || printf '%s\n' "$out"
 }
 # ruling_call(at) -> the call line of a kept answer recorded at or after <at>, else "".
+# _ruling_ones <plan> [awk options] <program> -> it over a `one|of=ruling|id=<id>` record per ruling, each field its first value; 2 unread
+_ruling_ones() {
+  local log
+  bionic_need reader.sh reader_log && bionic_need line.sh _line_log || return 2
+  log="$(reader_log "$1" 2>/dev/null)" || return 0
+  ( set -o pipefail
+    _line_log "$log" ruling '(i = line_kv("id")) != "" { if (!(i in R)) { o[++n] = i; R[i] = "one|of=ruling|id=" i }
+        for (f = 3; f <= NF; f++) if ((k = index($f, "=")) > 1 && k < length($f) && !index(R[i] "|", "|" substr($f, 1, k))) R[i] = R[i] "|" $f }
+      END { for (j = 1; j <= n; j++) print R[o[j]] }' | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" )
+}
 _ROSTER_CALL_AWK='function ruling_call(at) {
   if ($1 != "one" || line_kv("of") != "ruling" || line_kv("id") == "" || line_kv("cause") == "" \
     || line_kv("recorded") !~ /^[0-9]+$/ || line_kv("recorded") + 0 < at + 0) return ""
@@ -815,8 +824,7 @@ ruling_fold() {  # <roster> [<writer>]
     { awk -v us="$RULING_US" "$_ROSTER_OPEN_AWK"'
         index($0, "roster-state/") == 1 { p = _roster_kv($0, "plan"); if (p != "" && p != "none") print p }' "$f"
       printf '%s\n' "$_RULING_PLAN"; } | awk 'NF && !seen[$0]++' | while IFS= read -r p; do
-      bionic_need reader.sh reader_log && bionic_need line.sh line_answers_v3 || break
-      line_answers_v3 "$(reader_log "$p" 2>/dev/null)" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" {
+      _ruling_ones "$p" '$1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" {
         i = "ruling/v1|id=" line_kv("id")
         if (line_kv("recorded") != "") print i "|writer=" line_kv("writer") "|recorded=" line_kv("recorded") "|text=" line_kv("text")
         if (line_kv("pushed") != "") print i "|pushed=" line_kv("pushed") "|call=" line_kv("call")
