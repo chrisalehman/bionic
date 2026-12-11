@@ -3704,10 +3704,8 @@ _bsg_stage_input yes && return 1
 return 0
 }
 
-# _wall_stash_run: the git command of the first segment, runner strings included, that runs `git stash` in any form
-# or a `git update-ref` naming refs/stash, the one other command that empties the stash. A stash inside a command
-# substitution or behind a git alias is not seen.
-_wall_stash_run() {  # <command> -> prints the command, 0 · 1 none
+# _wall_stash_run: the first segment that runs `git stash` or a `git update-ref` naming refs/stash.
+_wall_stash_run() {  # <command> -> it, 0 · 1 none
   local _line _a
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
@@ -3726,9 +3724,7 @@ _wall_stash_run() {  # <command> -> prints the command, 0 · 1 none
   return 1
 }
 
-# wall_stash: a dispatched agent never touches the stash, the one shelf in the person's repository that every worker
-# shares; a worker keeps its work as a commit on its own branch. It reads BIONIC_STASH_RUN (_wall_stash_run), handed
-# by the collector only for a call that carries an agent id; empty judges nothing.
+# wall_stash: an agent never touches the stash, one shelf every worker shares. Handed BIONIC_STASH_RUN.
 # [WALL: tests/stash-wall.test.sh]
 wall_stash() {  # <event> -> 0 nothing · 2 block
   [ -n "${BIONIC_STASH_RUN:-}" ] || return 0

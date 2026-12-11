@@ -141,8 +141,7 @@ if [ "$_bw_mem" = 1 ] && wall_libs memory-store cmd-class.sh; then
   BIONIC_MEM_PROJECTS="$_bw_ch/projects"
 fi
 
-# THE STASH a dispatched agent's call reaches, for `wall_stash`, screened on the word so an ordinary call starts no
-# program. Every call is read, a commit or not; no roster is asked, so an agent without a row is judged too.
+# THE STASH, for `wall_stash`: any agent's call, no roster asked; the word screen starts no program.
 BIONIC_STASH_RUN=""; _bw_st=0
 case "$COMMAND" in *stash*) _bw_st=1 ;; esac
 if [ "$_bw_st" = 0 ]; then
