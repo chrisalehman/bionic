@@ -179,7 +179,8 @@ expect_contains "k4.5 the context's run read asks session_run" 'session_run "$BI
 expect_contains "k4.6 session_run asks run_open" 'run_open "$plan"' "$(lib_run 'declare -f session_run')"
 mk_run k4 || { echo "FAIL: the k4 fixture could not be built"; exit 1; }
 lib_run 'run_open "$1"' "$PLAN" >/dev/null 2>&1
-expect_eq "k4.7 the file holds the list's keys, in its order" "step state" "$(awk -F= '{ printf "%s%s", s, $1; s = " " }' "$KEYS")"
+expect_eq "k4.7 the file holds the list's keys, in its order" "$( ( bash -c '. "$1" && printf "%s" "$KEYS_LIST"' _ "$LIB/keys.sh" ) 2>/dev/null)" \
+  "$(awk -F= '{ printf "%s%s", s, $1; s = " " }' "$KEYS")"
 
 section "§EVENT a key event's line and the keys file change in one put"
 
