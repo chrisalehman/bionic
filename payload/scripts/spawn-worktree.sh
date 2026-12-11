@@ -416,7 +416,7 @@ cmd_land() {
 }
 
 # Judges the tree once, enters the row in the line and makes sure its check runs. Exit 0 `QUEUED <row> <commit>`; 1
-# `GUARD`, a committed .bionic path the row must take out; 2 a refusal. A suite's time refuses nothing.
+# `GUARD`; 2 a refusal.
 cmd_ready() {
   local within="" has_within=0 sid root tree self
   while [ "$#" -gt 0 ]; do
