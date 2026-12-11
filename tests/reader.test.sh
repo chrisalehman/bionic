@@ -48,6 +48,9 @@
 #               the questions do; a fold loaded for a path and key is served from the shell, another key reads the file again.
 #   §FOLD-INDEX the step and the approvals are noted by the fold's own pass and kept beside the facts the hold takes from
 #               the present or lays over, under its key; a loaded fold or the hold's facts text is answered from it, no walk.
+#   §FILTER     each narrow asker's filter answers as the whole kept fold of its records, its first event load-bearing;
+#               a filter reads the hold's copy in a held command and keeps nothing; a log joined to no plan is unread;
+#               the overlay of a pending line is the fold of the facts and the line.
 #   §IDENTITY   the reader declares each event type's identifying fields once; a proof's is one line naming its kind,
 #               head, question, criterion, scope and point.
 #   §FLAG       a flag review's rows read their own verdicts, and the gate rules those it confirms.
@@ -1028,6 +1031,81 @@ expect_eq "FL-5 one held command reads the log once, its folds and questions in 
 expect_eq "FL-6 …and keeps nothing beside the copy" "0" "$(fls 7)"
 expect_eq "FL-7 …but the keys file, which the fill mends to the step and state it read" "step=4 state=open " "$(fls 9)"
 rm -rf "$FL" "$FLT"
+
+section "FILTER"
+# fails-when: a narrow asker answers otherwise than the whole kept fold of its records; its filter's first event is not
+# load-bearing; a filter reads the log again in a held command or keeps its answer; a kept read or filter answers a log it
+# cannot join to a plan with nothing and exit 0; the overlay answers otherwise than the fold of the facts and the pending line.
+FT="$(cd "$(mktemp -d)" && pwd -P)"; mkdir -p "$FT/docs/plans/epic-x" "$FT/docs/record/flt"; git init -q "$FT"
+FTP="$FT/docs/plans/epic-x/flt.plan.md"; printf -- '---\ncanonical_sdlc_version: 15\n---\n\n# flt\n' > "$FTP"; FTL="$(run_log "$FTP")"
+ft() { printf 'run/v1|ev=%s|at=2026-10-04T00:%s\n' "$1" "$2" >> "$FTL"; }
+ft 'step|n=4' 00:01; ft 'stop|session=s1|turn=t1|idle=1' 00:02; ft 'room|free=1|waiting=2' 00:03; ft 'hand|what=amend|name=w1|why=r' 00:04
+ft 'ready|row=T1|commit=c1|tree=/t1|sid=s1|debt=b.test.sh|until=u1' 00:05; ft 'candidate|row=T1|commit=c1|base=b0' 00:06
+ft 'verdict|row=T1|commit=c1|suite=a.test.sh|result=red|log=/r/T1-a-1.log' 00:07; ft 'standing|suite=a.test.sh|head=h0|cause=environment|log=/r/s.log' 00:08
+ft 'ready|row=T2|commit=c2|tree=/t2' 00:09; ft 'candidate|row=T2|commit=c2|base=b0' 00:10; ft 'verdict|row=T2|commit=c2|suite=a.test.sh|result=none|log=/r/T2-a-1.log' 00:11
+ft 'published|row=T3|commit=C3|kind=queue' 00:12; ft 'ruling|id=R1|writer=T1|text=t' 00:13; ft 'dispatch|row=T1|name=a1' 00:14
+ft 'proof|kind=review|head=h2|question=adversarial|result=fail|evidence=rv.md' 00:15; ft 'proof|kind=inherited|suite=c.test.sh|base=b0|head=h2|evidence=/r/c.log' 00:16
+ft 'finding|ref=rv.md#1|to=fixed|row=T3|by=o|severity=high' 00:17; ft 'finding|ref=rv.md#2|to=fixed|row=T3|by=landing|landing=C3' 00:18
+ft 'finding|ref=rv.md#3|to=defer|by=o|words=w|why=y' 00:19; ft 'standing|suite=d.test.sh|head=h0|cause=code' 00:22
+ft 'verdict|row=T2|commit=c2|suite=d.test.sh|result=green|admitted=1|log=/r/T2-d-1.log' 00:23; ft 'published|row=T4|commit=c4|kind=hand' 00:20; ft 'ask|key=approve:D1|sent=s|title=t' 00:21
+seal_fixture "$FTP" "$FTL"; FTR="$FT/docs/record/flt/run.log"; FTO="$(cd "$(mktemp -d)" && pwd -P)"
+FT_KS="reviews findings inherited landings fold entry standing seen moves landmoves"
+# Each narrow asker's answer, a file each under <dir>.
+cat > "$FTO/askers.sh" <<'EOF2'
+asks() {  # <plan> <record> <dir>
+  mkdir -p "$3"; ( _proof_reviews_load "$1" && printf '%s\n' "$_PROOF_REVIEWS" ) > "$3/reviews"; ( _proof_findings_load "$1" && printf '%s\n' "$_PROOF_FINDINGS" ) > "$3/findings"
+  proof_inherited_lines "$1" > "$3/inherited"; units_record_landings "$2" > "$3/landings"; _line_fold "$2" > "$3/fold"; _line_entry_facts "$2" > "$3/entry"
+  line_standing_open "$2" > "$3/standing"; { _line_seen "$2" T1 c1 a.test.sh '{ print line_kv("result") }'; _line_seen "$2" T2 c2 a.test.sh '{ print line_kv("nones") }'; } > "$3/seen"
+  _line_moves "$1" T3 > "$3/moves"; _line_landing_moves "$1" > "$3/landmoves"
+}
+EOF2
+FTS="$(bash -c '. "$1/lib/proof.sh" && _proof_reader_load && bionic_need units.sh units_record_landings && bionic_need line.sh _line_fold || exit 9; . "$4/askers.sh"
+  asks "$2" "$3" "$4/narrow" 2>/dev/null
+  ( reader_filter() { local s="$1"; shift 2; reader_kept_read "$s" "$@"; }; asks "$2" "$3" "$4/whole" ) 2>/dev/null
+  ( eval "_ft_$(declare -f reader_filter)"; reader_filter() { local s="$1" e="$2"; shift 2; case "$e" in *,*) e="${e#*,}" ;; *) e="" ;; esac; _ft_reader_filter "$s" "$e" "$@"; }
+    asks "$2" "$3" "$4/short" ) 2>/dev/null
+  ( eval "_ft_$(declare -f reader_filter)"; reader_filter() { local s="$1" e="$2"; shift 2; _ft_reader_filter "$s" "${e%,*}" "$@"; }; asks "$2" "$3" "$4/last" ) 2>/dev/null
+  for k in $5; do printf "%s=%s %s %s %s\n" "$k" "$(grep -c . < "$4/whole/$k")" "$(cmp -s "$4/whole/$k" "$4/narrow/$k" && echo same)" "$(cmp -s "$4/whole/$k" "$4/short/$k" || echo moved)" \
+    "$(cmp -s "$4/whole/$k" "$4/last/$k" || echo moved)"; done' \
+  _ "${READER%/*}" "$FTP" "$FTR" "$FTO" "$FT_KS" 2>&1)"
+fts() { printf '%s\n' "$FTS" | sed -n "s/^${1}=//p"; }
+for k in $FT_KS; do
+  expect_true "FT-0 $k: meta: the whole kept fold answers it over the fixture ($(fts $k | cut -d' ' -f1) lines)" test "$(fts $k | cut -d' ' -f1)" -ge 1
+  expect_eq "FT-1 $k: the narrow asker's filter answers as the whole kept fold, over a log holding its events and others" "same" "$(fts $k | cut -d' ' -f2)"
+  expect_eq "FT-2 $k: …and with the filter's first event left out its answer moves" "moved" "$(fts $k | cut -d' ' -f3)"
+done
+for k in reviews standing moves; do expect_eq "FT-2b $k: …and so it does with its last event left out" "moved" "$(fts $k | cut -d' ' -f4)"; done
+FTH="$(TMPDIR="$FTO" bash -c '. "$1/lib/proof.sh" && _proof_reader_load || exit 9; export BIONIC_COUNT="$TMPDIR/c1"; : > "$BIONIC_COUNT"
+  p="\$1 == \"pub\" { print line_kv(\"row\") }"; a="$(reader_filter "$2" published state "$p")"; b="$(reader_filter "$3" published state "$p")"
+  printf "1=%s %s\n" "$(printf "%s" "$a" | paste -sd, -)" "$(grep -c "^log reader_events" "$BIONIC_COUNT")"; [ "$a" = "$b" ] && echo "2=same"
+  : > "$BIONIC_COUNT"; proof_hold_begin || exit 8; _proof_facts "$2" >/dev/null || exit 7; : > "$BIONIC_COUNT"
+  c="$(reader_filter "$2" published state "$p")"; reader_filter "$2" published state "$p" >/dev/null
+  printf "3=%s %s %s\n" "$(printf "%s" "$c" | paste -sd, -)" "$(grep -c "^log reader_events\|^bytes " "$BIONIC_COUNT")" "$(grep -c "^derive " "$BIONIC_COUNT")"; proof_hold_end
+  d="$(reader_kept_read "$4" state "$p")"; printf "4=%s|%s\n" "$?" "$d"; d="$(reader_kept "$4" state)"; printf "5=%s|%s\n" "$?" "$d"
+  d="$(reader_filter "$4" published state "$p")"; printf "6=%s|%s\n" "$?" "$d"; d="$(reader_filter "$2" "" state "$p" 2>&1)"; printf "7=%s|%s\n" "$?" "$d"
+  d="$(reader_filter "$2" published answers "$p" 2>&1)"; printf "8=%s\n" "$?"' _ "${READER%/*}" "$FTP" "$FTR" "$FTL" 2>&1)"
+fth() { printf '%s\n' "$FTH" | sed -n "s/^${1}=//p"; }
+expect_eq "FT-3 a filter outside a hold reads the log once an ask, and answers each landing in the log's order" "T3,T4 2" "$(fth 1)"
+expect_eq "FT-3b …the plan and its record's log answer alike" "same" "$(fth 2)"
+expect_eq "FT-4 in a held command a filter reads the hold's copy: the same answer, no read of the log, nothing kept" "T3,T4 0 0" "$(fth 3)"
+expect_eq "FT-5 a kept read of the log at its home's path, which joins to no plan, is unread: exit 2 and nothing" "2|" "$(fth 4)"
+expect_eq "FT-5b …so is the kept fold's records" "2|" "$(fth 5)"
+expect_eq "FT-5c …and the filter's" "2|" "$(fth 6)"
+expect_eq "FT-6 a filter naming no event is refused" "2|reader: filter takes events as a comma list" "$(fth 7)"
+expect_eq "FT-6b …so is one asking the answers part, which no filter makes" "2" "$(fth 8)"
+# The overlay against the fold it replaces: the held facts and each pending line folded whole by reader_facts.
+FTV="$(TMPDIR="$FTO" bash -c '. "$1/lib/proof.sh" && _proof_reader_load && proof_hold_begin || exit 9; _proof_facts "$2" >/dev/null || exit 8; f="$_PROOF_HELD_FOLD"
+  for pend in "run/v1|ev=step|n=5|at=2026-10-04T01:00:01Z" "run/v1|ev=cancel|of=hand|what=amend|name=w1|why=r" \
+    "run/v1|ev=verdict|row=T1|commit=c1|suite=a.test.sh|result=discarded|log=/r/T1-a-2.log|at=2026-10-04T01:00:02Z" \
+    "run/v1|ev=approval|key=release|by=me|at=2026-10-04T01:00:03Z"$'"'\n'"'"run/v1|ev=published|row=T3|commit=C3|kind=queue|at=2026-10-04T01:00:04Z" \
+    "run/v1|ev=ready|row=T1|commit=c9|tree=/t1|at=2026-10-04T01:00:05Z"; do
+    o="$(reader_overlay "$pend" "$TMPDIR/o.hot" k < "$f")" || exit 6
+    w="$( _w() { cat "$1"; printf "%s\n" "$2"; }; reader_events() { _w "$F" "$P"; }; F="$f" P="$pend" reader_facts - "$TMPDIR/w.hot" k )" || exit 5
+    printf "%s %s %s\n" "$([ "$o" = "$w" ] && echo same)" "$(cmp -s "$TMPDIR/o.hot" "$TMPDIR/w.hot" && echo same)" "$([ "$o" != "$(cat "$f")" ] && echo moved || echo kept)"; done
+  proof_hold_end' _ "${READER%/*}" "$FTP" 2>&1)"
+expect_eq "FT-7 the overlay of a step, a hand's cancel, a discarded verdict, an approval with a landing again, and a ready gives the fold's facts and index; the discarded verdict alone moves none" \
+  "same same moved|same same moved|same same kept|same same moved|same same moved" "$(printf '%s\n' "$FTV" | paste -sd'|' -)"
+rm -rf "$FT" "$FTO"
 
 section "IDENTITY"
 # fails-when: a type's identity is declared twice, or the proof's lacks a field.

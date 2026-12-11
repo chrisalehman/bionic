@@ -90,7 +90,7 @@ proof_floor_owed() {
 proof_inherited_lines() {
   [ -f "${1:-}" ] || return 0
   _proof_state_at "$1" || return 2
-  reader_kept_read "$1" state '
+  reader_filter "$1" proof state '
     $1 == "inherited" && line_kv("suite") != "" { printf "inherited: %s base=%s head=%s at=%s evidence=%s\n", line_kv("suite"), line_kv("base"), line_kv("head"), line_kv("at"), line_kv("evidence") }'
 }
 
@@ -1585,9 +1585,7 @@ _proof_out_at() {
   if [ "$got" != "$k" ] || [ ! -f "$o" ]; then
     _proof_reader_load || return 2
     tmp="$(mktemp "$o.XXXXXX" 2>/dev/null)" || return 2
-    ( set -o pipefail; _PROOF_READ_FILE="$_PROOF_HELD_FOLD" _PROOF_READ_PENDING="$p"
-      reader_events() { cat "$_PROOF_READ_FILE"; printf '%s\n' "$_PROOF_READ_PENDING"; }; reader_facts - "$o.hot" "$_PROOF_FACTS_KEY" ) > "$tmp" \
-      || { rm -f "$tmp"; return 2; }
+    reader_overlay "$p" "$o.hot" "$_PROOF_FACTS_KEY" < "$_PROOF_HELD_FOLD" > "$tmp" || { rm -f "$tmp"; return 2; }
     mv -f "$tmp" "$o" 2>/dev/null && printf '%s' "$k" > "$o.key" 2>/dev/null || { rm -f "$tmp"; return 2; }
   fi
   _PROOF_OUT_KEY="$k"; _PROOF_OUT_FILE="$o"; _PROOF_FACTS_FILE="$o"; READER_HELD_FILE="$o" READER_HELD_KEY="$_PROOF_FACTS_KEY"
@@ -1600,7 +1598,7 @@ _proof_findings_load() {
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
   _proof_state_at "$1" || return 2
   [ "$_PROOF_FINDINGS_AT" = "$_PROOF_FACTS_KEY" ] && return
-  _PROOF_FINDINGS="$(reader_kept_read "$1" lists '$1 == "finding"')" || return 2
+  _PROOF_FINDINGS="$(reader_filter "$1" finding lists '$1 == "finding"')" || return 2
   _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
@@ -1611,7 +1609,7 @@ _proof_reviews_load() {
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_REVIEWS="$_PROOF_HELD_REVIEWS"; return 0; fi
   _proof_state_at "$1" || return 2
   [ "$_PROOF_REVIEWS_AT" = "$_PROOF_FACTS_KEY" ] && return
-  _PROOF_REVIEWS="$(reader_kept_read "$1" state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
+  _PROOF_REVIEWS="$(reader_filter "$1" proof,finding state '$1 == "proof" && $2 == "kind=review" && line_kv("question") != "" && (e = line_kv("evidence")) != "" {
     print "R\t" e "\t" line_kv("result") "\t" line_kv("head") "\t" line_kv("bound")
     n = split(line_kv("moved"), m, ","); for (i = 1; i <= n; i++) { split(m[i], f, ":"); id = e "#" f[1]
       if (!(id in s)) { s[id] = 1; print "M\t" id "\t" f[2] "\t" f[3] } } }')" || return 2
