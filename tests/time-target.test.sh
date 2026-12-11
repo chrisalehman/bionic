@@ -105,7 +105,7 @@ expect_true "(t1) every timed command is within its target" test -z "$TT_OVER" -
 # made. One fold costs the tick about half a second here, inside the margin a bound keeps over the tick's own time, so twenty
 # pass the bound whether the tick stands at its interim ceiling's measure or at its target.
 TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
-anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || bionic_need line.sh line_answers' "$TT_PLANT" "$SANDBOX/tick.sh"
+anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }' "$TT_PLANT" "$SANDBOX/tick.sh"
 TT_TB="$(printf '%s\n' "$TT_B" | awk '$1 == "tick" { print $2 }')"
 tt_plant() {  # <copy> -> `<clean before> <planted> <clean after>`; the planted tick timed as tick-plant
   local p="$1/plain/proj" n

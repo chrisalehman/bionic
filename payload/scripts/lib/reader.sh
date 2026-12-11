@@ -198,7 +198,7 @@ reader_fill() (
     "$_LINE_FIELDS_AWK$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) }'"$_READER_FILL_AWK"
 )
 
-# reader_kept <plan or run log> <state|lists|both|answers> [<kind>…] -> the stored state's, lists' or answers' records,
+# reader_kept <plan, run log or -> <state|lists|both|answers> [<kind>…] -> the stored state's, lists' or answers' records,
 # folded from the log's lines; `both` puts a `lists/v1` line between. 2 unread
 reader_kept() {
   local src="${1:-}" part="${2:-}" t IFS=$' \t\n'
@@ -213,16 +213,18 @@ reader_kept() {
     { keep = (part == "both" || (part == "lists") == pl || part == "answers") && (kinds == "  " || index(kinds, " " $1 " ")) }
     keep'
 }
-# reader_kept_read <plan or run log> <part> [awk options] <program> -> it over those records, `_pl` 1 on a list item
+# reader_kept_read <plan, run log or -> <part> [awk options] <program> -> it over those records, `_pl` 1 on a list item
 reader_kept_read() {
   local IFS=$' \t\n' src="$1" part="$2" t; shift 2
   t="$(set -o pipefail; reader_kept "$src" "$part" && printf x)" || return 2
   t="${t%x}"
   printf '%s' "$t" | awk -F'|' "${@:1:$#-1}" "$_LINE_FIELDS_AWK"'$1 == "lists/v1" { _pl = 1; next } '"${!#}"
 }
-# _reader_kept_text <plan or run log> <part> -> the fold's output, kept by lib/proof.sh `_proof_kept` when it is loaded
+# _reader_kept_text <plan, run log or -> <part> -> the fold's output, kept by lib/proof.sh `_proof_kept` when it is loaded;
+# - folds the lines on stdin, for a caller holding a cut of the log
 _reader_kept_text() {
   local plan
+  [ "$1" != - ] || { _reader_kept_fold "$2"; return; }
   plan="$(_reader_plan_of "$1")" || return 2
   [ -f "$plan" ] || return 0
   if declare -F _proof_kept >/dev/null 2>&1; then _proof_kept "$plan" "$2"; return; fi

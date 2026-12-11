@@ -1020,6 +1020,9 @@ expect_eq "FL-1 the hold's facts are the store's facts part, line for line" "sam
 expect_eq "FL-2 the hold's index is the store's: the step, abandoned, the state's approvals, then the facts' approvals, under its key" "same" "$(fls 2)"
 expect_eq "FL-3 the kept state, lists and answers are the store's, line for line" "same/same/same" "$(fls 3)"
 expect_eq "FL-3b …and read through the door, a list item is told from a state record" "$(fls 4 | cut -d/ -f2)/$(fls 4 | cut -d/ -f2)" "$(fls 4)"
+FLC="$(bash -c '. "$1/lib/proof.sh" && _proof_reader_load || exit 9; p="{ print }"; w="$(reader_kept_read "$2" both "$p")" && s="$(reader_events "$2" | reader_kept_read - both "$p")" \
+  && c="$(reader_events "$2" | head -20 | reader_kept_read - both "$p")" || exit 8; printf "%s|%s|%s" "$(printf "%s\n" "$w" | grep -c .)" "$([ "$w" = "$s" ] && echo same)" "$([ -n "$c" ] && [ "$c" != "$w" ] && echo cut)"' _ "${READER%/*}" "$FP" 2>&1)"
+expect_eq "FL-3c a source of - folds the lines on stdin: the log's lines answer as the plan does, the first twenty as a cut" "1|same|cut" "$(printf '%s' "$FLC" | awk -F'|' '{ print ($1 > 20) "|" $2 "|" $3 }')"
 expect_eq "FL-4 each reader question answers as it did over the store: step, landed, asks, hands, debts, ledger, findings, verdicts, sessions, order, statuses, reviews, instructions, pr, judge, handoff" "same 1" "$(fls 5 | awk '{ print $1, ($2 > 10) }')"
 expect_eq "FL-5 one held command reads the log once, its folds and questions in other processes, and loads no stored file" "1 0" "$(fls 6)"
 expect_eq "FL-6 …and keeps nothing beside the copy" "0" "$(fls 7)"

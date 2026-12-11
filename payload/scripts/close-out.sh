@@ -556,12 +556,12 @@ co_hand_holds() {  # -> sets CO_HH_LINE
   if [ -n "$out" ]; then CO_HH_LINE="$out"
   else CO_HH_LINE="hand-holds: not read — session-poker.sh landing-report --hand-holds $PLAN could not be read"; fi
 }
-# The hand acts, from the lists' items: per kind, its count and each distinct reason once; none, no section.
+# The hand acts: per kind, its count and each distinct reason once; none, no section.
 CO_HA_LINES=""
 CO_HA_READ=no
 co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
   CO_HA_READ=yes
-  CO_HA_LINES="$(bionic_need present.sh present_lists && present_lists "$(reader_log "$PLAN" 2>/dev/null)" '
+  CO_HA_LINES="$(reader_kept_read "$PLAN" lists '
     $1 != "hand" { next }
     { k = (line_kv("ev") == "published") ? "landing by hand" : line_kv("what") }
     k == "" { next }
@@ -886,7 +886,7 @@ co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned d
   owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
     # `<record>#<n><TAB>y<sentence>` per finding, its newest from the lists
-    said="$(bionic_need present.sh present_lists && present_lists "$(reader_log "$PLAN" 2>/dev/null)" '
+    said="$(reader_kept_read "$PLAN" lists '
       $1 == "finding" { printf "%s\ty%s\n", line_kv("ref"), line_kv("said") }')" || return 2
     while read -r id s r p t; do
       st="$(printf '%s\n' "$said" | CO_ID="$id" awk -F'\t' '$1 == ENVIRON["CO_ID"] { print $2; exit }')"
@@ -1336,8 +1336,8 @@ co_cont_hh_none() {  # -> 0 when the continuation holds no `hand-holds: ` line u
 # The continuation has one writer: a close row ever dispatched whose Files name it, else the close.
 # co_rows_sent -> every row the log ever dispatched, cancelled or not; 2 unreadable.
 co_rows_sent() {
-  bionic_need reader.sh reader_log && bionic_need line.sh line_answers || return 2
-  line_answers "$(reader_log "$PLAN" 2>/dev/null)" '$1 == "one" && line_kv("of") == "dispatch" { print line_kv("row") }'
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$PLAN" state '$1 == "one" && line_kv("of") == "dispatch" { print line_kv("row") }'
 }
 # co_cont_owner -> the close row that owns the continuation, or nothing
 co_cont_owner() {
@@ -1759,7 +1759,7 @@ presence_missing() {
 # 2 undealt, 9 unasked), FACTS_HEAD, FACTS_LINES (what does not hold), FACTS_WHY, FACTS_SAYS (the hold's words).
 FACTS_RC=9; FACTS_HEAD=""; FACTS_LINES=""; FACTS_WHY=""; FACTS_SAYS="the run's proofs cannot be read"
 facts_judge() {
-  # The close judges on the present beside the log's sealed copy (lib/proof.sh `_PROOF_FRESH`).
+  # The close judges on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
   local out err ah ef _PROOF_FRESH=1
   if ! declare -F facts_state >/dev/null 2>&1; then
     FACTS_WHY="the proof record (lib/proof.sh) cannot be loaded from $CO_LIB, so the facts the run owes cannot be judged"

@@ -205,7 +205,7 @@ DELIVER_FILES
   RL_COMMIT="$head"; RL_AT="$(iso_now)"; RL_ARTIFACT="$art"
 }
 
-# landing_report (`landing-report [--rows]`) prints, from the run's stored state and lists and the gate's request files,
+# landing_report (`landing-report [--rows]`) prints, from the reader's kept state and lists and the gate's request files,
 # and decides nothing (the tick prints it outside its digest):
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
@@ -256,7 +256,7 @@ landing_unmeasured() {  # <plan or landing record> -> rc 0 when its run holds la
   local plan
   _lr_reader || return 1
   plan="$(_lr_plan "$1")" || return 1
-  [ "$(line_answers "$(reader_log "$plan" 2>/dev/null)" '
+  [ "$(reader_kept_read "$plan" state '
     $1 == "pub" { if (line_kv("kind") ~ /^(record|close)?$/) l = 1; else m = 1 }
     $1 ~ /^(row|verdict|ret)$/ || $1 == "count" && line_kv("of") == "run" { m = 1 }
     END { if (l && !m) print "yes" }')" = yes ]
@@ -278,7 +278,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
   return 0
 }
 _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
-  local root="$2" log="" dead reqs="" row f="" l s rc
+  local root="$2" log="" src="$1" dead reqs="" row f="" l s rc
   [ -z "$1" ] || log="$(reader_log "$1" 2>/dev/null)" || log=""
   # lib/gate.sh's reader and rule (`_gate_open`), lock-free. No gate library, no requests.
   _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
@@ -295,10 +295,10 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
   done 3<<< "$_G_ROWS"
-  bionic_need present.sh present_both || return 2
+  bionic_need log.sh log_file && bionic_need root.sh bionic_new || return 2
   if [ -n "${3:-}" ] && [ -n "$log" ] && log_file "$log"; then
     bionic_new "${TMPDIR:-/tmp}/bionic-lr" && f="$BIONIC_NEW" && awk -F'|' -v t="$3" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t' "$_LOG_FILE" > "$f" \
-      && log="$f" || { rm -f "$f"; return 2; }
+      && src=- || { rm -f "$f"; return 2; }
   fi
   # The figures from the state and the landings from the lists, in one read, led by `#none` when nothing was measured;
   # with no log, the same program over nothing.
@@ -327,7 +327,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       printf "parts: queued %s · gate %s · suites %s · rework %s\n%s", pm(1), pm(2), pm(3), pm(4), R
       if (C["malformed"]) printf "#malformed %d\n", C["malformed"]
     }'
-  s="$(LR_Q="$reqs" present_both "$log" -v root="$root" "$l")"; rc=$?
+  s="$(LR_Q="$reqs" reader_kept_read "$src" both -v root="$root" "$l" < "${f:-/dev/null}")"; rc=$?
   [ -n "$s" ] || s="$(LR_Q="$reqs" awk -F'|' -v root="$root" "$_LINE_FIELDS_AWK$l" < /dev/null)"
   [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
   case "$s" in "#none"$'\n'*) s="${s#*$'\n'}"; ! landing_unmeasured "$1" || { echo "landings: unmeasured — the landing record holds no line/v1 events"; return 0; } ;; esac
@@ -359,18 +359,18 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # ` · unplaced=<n>`. Read-only; an absent source counts zero.
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
   local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
-  local since="" until="" want="" own="" cp="" f="" r=line_answers rc u1=0
+  local since="" until="" want="" own="" cp="" f="" src="$plan" part=state rc u1=0
   shift 3
   while [ $# -ge 1 ]; do
     case "$1" in --since) since="${2:-}"; shift ;; --until) until="${2:-}"; shift ;; --calls) want=1 ;; --own) own=1 ;; esac
     shift
   done
   if [ -f "$plan" ] && [ ! -L "$plan" ] && _lr_reader; then
-    log="$(reader_log "$plan" 2>/dev/null)" && bionic_need present.sh present_both && bionic_need time.sh epoch_iso || return 2
+    log="$(reader_log "$plan" 2>/dev/null)" && bionic_need time.sh epoch_iso && bionic_need log.sh log_file && bionic_need root.sh bionic_new || return 2
     # The calls are the state's unshown rulings and the lists' shown ones, in the order they were recorded.
     if [ -n "$want" ] && [ -n "$since" ]; then
       bionic_need roster.sh calls_since || return 2
-      r=present_both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } $1 == "ruling" { $0 = "one|of=" $0 }
+      part=both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } $1 == "ruling" { $0 = "one|of=" $0 }
         HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
           CR[i] = line_kv("recorded") + 0; CC[i] = c "\n" }'
     fi
@@ -380,12 +380,12 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
         function z(t, e) { return length(t) == 17 ? substr(t, 1, 16) e "Z" : t }
         BEGIN { s = z(s, ":00"); u = z(u, ":59"); if (s != "") print "run/v1|ev=approval|key=step3|at=" s > f }
         line_kv("ev") == "approval" && line_kv("key") == "step3" { next }
-        u == "" || (t = z(line_kv("at"), ":00")) == "" || t <= u { print > f }' "$_LOG_FILE" && log="$f" || { rm -f "$f"; return 2; }
+        u == "" || (t = z(line_kv("at"), ":00")) == "" || t <= u { print > f }' "$_LOG_FILE" && src=- || { rm -f "$f"; return 2; }
     fi
-    hands="$("$r" "$log" -v HH_C="$since" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
+    hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
       $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
       END { printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
-        C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }')"
+        C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
     rc=$?; [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
     read -r hand stp ney fl wv fix amd hld ext ado acts u1 <<< "$hands"
     [ -n "$since$until" ] || fix=$(( fix + u1 ))

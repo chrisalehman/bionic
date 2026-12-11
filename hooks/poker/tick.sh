@@ -250,7 +250,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
   declare -F owed_open >/dev/null 2>&1 && declare -F plan_goals_read >/dev/null 2>&1 || return 0
   OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_file >/dev/null 2>&1 || return 0
   # the suites a standing debt declares red
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_held
   reds=" $(tick_ask reader_q_debts | awk -F'|' "${_LINE_FIELDS_AWK:-}"'line_kv("ev") == "admitted" { id = line_kv("id"); s = line_kv("suite")
       sub(/.*\//, "", s); if (id != "" && s != "") printf "%s ", s }') "
   while IFS='	' read -r st t m rd; do
@@ -403,15 +403,15 @@ tick_width_report() {  # -> reads SCHED_* the FILL arm and tick_wait_report set
   fi
   cur="free=$SCHED_GAP|waiting=$n|running=$TICK_OCCUPIED|key=$wkey"
   [ -n "${BIONIC_WATCH_FACTS:-}" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && last="$(tick_room_last "$log")" || return 0
+    && log="$(reader_log "$SCHED_PLAN" 2>/dev/null)" && last="$(tick_room_last "$SCHED_PLAN")" || return 0
   [ "$last" = "$cur" ] && return 0
   [ -f "${BIONIC_WATCH_STAMP:-}" ] && { ! log_file "$log" || ! log_newer "$_LOG_FILE" "$BIONIC_WATCH_STAMP"; } && own=1
   RUN_LOG="$log" log_append room "free=$SCHED_GAP" "waiting=$n" "running=$TICK_OCCUPIED" "key=$wkey" && [ -n "$own" ] \
     && log_file "$log" && TICK_ROOM_OWN="$(reader_size "$_LOG_FILE") $_LOG_FILE" || :
 }
 
-tick_room_last() {
-  bionic_need line.sh line_answers && line_answers "$1" '$1 == "last" && line_kv("of") == "room" {
+tick_room_last() {  # <plan> -> the run's newest room event, its four fields
+  bionic_need reader.sh reader_kept_read && reader_kept_read "$1" state '$1 == "last" && line_kv("of") == "room" {
     print "free=" line_kv("free") "|waiting=" line_kv("waiting") "|running=" line_kv("running") "|key=" line_kv("key") }'
 }
 
@@ -424,8 +424,7 @@ tick_width_key() {
   printf '%s-%s' "$a" "$b"
 }
 tick_width_answered() {  # <plan> <key> -> rc 0 when the run answered WIDTH at <key>
-  bionic_need line.sh line_answers && bionic_need reader.sh reader_log \
-    && [ -n "$(line_answers "$(reader_log "$1")" -v k="$2" '$1 == "one" && line_kv("of") == "width" && line_kv("key") == k')" ]
+  bionic_need reader.sh reader_kept_read && [ -n "$(reader_kept_read "$1" state -v k="$2" '$1 == "one" && line_kv("of") == "width" && line_kv("key") == k')" ]
 }
 
 # One line per standing finding the plan defers or owes a fix for (lib/proof.sh `proof_findings_standing`):
@@ -472,9 +471,9 @@ tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never th
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
   return 0
 }
-poker_return_new() {  # <log> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
+poker_return_new() {  # <plan> <row> <at> -> 1 when the answers hold a later dispatch of the row: its brief has it
   local d r
-  d="$(line_answers "$1" -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
+  d="$(reader_kept_read "$1" state -v r="$2" '$1 == "one" && line_kv("of") == "dispatch" && line_kv("row") == r { print line_kv("at") }')"
   d="$(iso_epoch "$d")" r="$(iso_epoch "$3")"
   case "$d:$r" in *[!0-9:]*|:*|*:) return 0 ;; esac
   [ "$d" -le "$r" ]
@@ -485,7 +484,7 @@ tick_returns() {
   local ev r nm
   bionic_need units.sh units_row_back || TICK_RETURNS=""
   while IFS= read -r ev; do
-    r="$(line_field "$ev" row)"; [ -n "$r" ] && poker_return_new "$LT_REC" "$r" "$(line_field "$ev" at)" || continue
+    r="$(line_field "$ev" row)"; [ -n "$r" ] && poker_return_new "$POKER_RUN_PLAN" "$r" "$(line_field "$ev" at)" || continue
     nm="$(clean "$(_units_live "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' -v id="$r" '$1 == id && $2 == "active" { print $3 }')")"
     case "$TICK_ACKED_NAMES" in *"|$nm|"*) ;; *) case $'\n'"$TICK_UNACKED_NAMES" in *$'\n'"$nm"$'\n'*) nm="" ;; esac ;; esac
     if [ -n "$nm" ] && units_row_back "$POKER_RUN_PLAN" "$r"; then
@@ -496,7 +495,7 @@ tick_returns() {
   done <<< "$TICK_RETURNS"
 }
 tick_ready_of() {
-  line_answers "$LT_REC" -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
+  reader_kept_read "$POKER_RUN_PLAN" state -v r="$1" '$1 == "row" && line_kv("row") == r { print line_kv("commit") "\t" line_kv("tree") }' 2>/dev/null
 }
 tick_returned_owed() {
   local c t
@@ -523,10 +522,10 @@ tick_start_acked() {
 _TICK_PUB_AWK='function pub() { print "run/v1|ev=published|row=" line_kv("row") "|commit=" line_kv("commit") "|kind=" line_kv("kind") "|at=" line_kv("at") (line_kv("numbers") == "" ? "" : "|numbers=" line_kv("numbers")) (line_kv("suites") == "" ? "" : "|suites=" line_kv("suites")) }
   function pk() { return "P" line_kv("row") "|" line_kv("commit") "|" line_kv("kind") "|" line_kv("at") "|" line_kv("numbers") }'
 tick_published_of() {
-  line_answers "$LT_REC" -v r="$1" "$_TICK_PUB_AWK"'$1 == "pub" && line_kv("row") == r { pub() }'
+  reader_kept_read "$POKER_RUN_PLAN" state -v r="$1" "$_TICK_PUB_AWK"'$1 == "pub" && line_kv("row") == r { pub() }'
 }
 tick_untold() {
-  line_answers "$LT_REC" -v tf="$1" "$_TICK_PUB_AWK"'
+  reader_kept_read "$POKER_RUN_PLAN" state -v tf="$1" "$_TICK_PUB_AWK"'
     BEGIN { if (tf != "") { while ((getline < tf) > 0) { t[$0] = 1; if (line_ev() == "published") t[pk()] = 1; else t["S" line_kv("seq")] = 1 }; close(tf) } }
     $1 ~ /^(standing|told)$/ && !(("S" line_kv("seq")) in t) { print ($1 == "told" ? "" : "run/v1|ev=standing|") $0 }
     $1 == "pub" { p = 1; if (!(pk() in t)) pub() }
@@ -537,7 +536,7 @@ tick_untold() {
 # tick_landed <row> <words> -> `LANDED <row> <commit>` owed, as a writer is sent it; its words said apart
 tick_landed() {
   local ev="" c
-  declare -F line_answers >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
+  declare -F reader_kept_read >/dev/null 2>&1 && [ -n "${LT_REC:-}" ] && ev="$(tick_published_of "$1")"
   c="$(line_field "$ev" commit 2>/dev/null)"
   tick_owe LANDED "$1" "mark its task completed: TaskUpdate, then TaskList" "LANDED $1 ${c:-(its commit unread)}" "$c"
   say "landed $1 — $2"
@@ -1144,10 +1143,10 @@ tick_watch_facts() {  # <file>
     LT_REC=""
     [ -z "$POKER_RUN_PLAN" ] \
       || LT_REC="$(proof_debt_record "$POKER_RUN_PLAN" "$REPO_REAL" 2>/dev/null)" || LT_REC=""
-    [ -z "$LT_REC" ] || bionic_need line.sh line_answers
+    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }
     # One read of the record: standing, stalled and published events and unanswered returns, less those told.
     LT_EVS=""; LT_SEED=""; LT_STOPEN=""; TICK_STANDING_NAMED=""; TICK_RETURNS=""; LT_TF="$LT_TOLD"; [ ! -L "$LT_TOLD" ] || LT_TF=""
-    if [ -n "$LT_REC" ] && declare -F line_answers >/dev/null 2>&1 && line_held "$LT_REC"; then
+    if [ -n "$LT_REC" ] && declare -F reader_kept_read >/dev/null 2>&1 && line_held "$LT_REC"; then
       LT_EVS="$(tick_untold "$LT_TF")"
       # A session's first read of the line tells no landing that stood before it.
       [ -e "$LT_TOLD" ] || { LT_SEED=1; tick_told; }
@@ -2075,7 +2074,7 @@ EOF
     local run plan log key
     run="$(session_run "$(project_root "$PWD")" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)"; plan="${run#bound-open }"
     [ "$plan" != "$run" ] && bionic_need reader.sh reader_log && bionic_need log.sh log_append \
-      && log="$(reader_log "$plan" 2>/dev/null)" && key="$(tick_room_last "$log")" && key="${key##*|key=}" \
+      && log="$(reader_log "$plan" 2>/dev/null)" && key="$(tick_room_last "$plan")" && key="${key##*|key=}" \
       && [ -n "$key" ] && RUN_LOG="$log" log_append width "key=$key" "why=$WD_WHY" \
       || { die "REFUSED — no WIDTH question stands: no open run bound here, or the last pass asked none; nothing was written. run again: session-poker.sh width --why '<reason>' after a pass that names WIDTH"; exit 1; }
     say "width — answered: $WD_WHY; WIDTH is quiet until a row lands, a wait moves or the room does."
