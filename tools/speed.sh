@@ -17,7 +17,8 @@
 # CLAUDE_PLUGIN_ROOT and CLAUDE_PLUGIN_DATA unset, a TMPDIR, home, gate store and config folder of the copy's own, and starts from
 # the snapshot (sp_snap), one at a time, once the one-minute load is under half the cores (SPEED_LOAD_WAIT seconds at most, default
 # 600). Each run appends a line to <copy>/out/timings.log and keeps its print in <copy>/out/<label>.out and .err; <runs> valid runs
-# end in a `median` line (void ones counted; a void run is run again, 2 x <runs> at most).
+# end in a `median` line with the least of them (void ones counted; a void run is run again, 2 x <runs> at most). SPEED_WITHIN=<s>
+# ends the runs at the first valid one at or under <s> seconds: the least can only fall, so a verdict on it is already given.
 # EXITS. 0 done; 1 a step failed (named on stderr); 64 a usage fault.
 
 set -u
@@ -123,10 +124,18 @@ sp_ready_setup() {
   [ "${2:-}" != dispatch ] || { sp_snap "$d"; return; }
   sp_env "$d" "$SP_BASH" hooks/dispatch-preflight.sh < "$d/dispatch.json" > "$d/out/launch.out" 2>&1
   /usr/bin/grep -q "|name=T$n|" "$p/.bionic/tmp/roster-$SP_SID.state" || { echo "speed.sh: the dispatch wall wrote no launch line" >&2; return 1; }
-  ln -s "$p/.worktrees/01-T$n" "$d/tree" 2>/dev/null || ln -s "$(ls -d "$p"/.worktrees/*T$n 2>/dev/null | head -1)" "$d/tree" || return 1
+  sp_tree_link "$p" "$n" "$d/tree" || return 1
   echo "timing copy line" >> "$d/tree/README.md"
   git -C "$d/tree" -c user.name='Timing Copy' -c user.email=timing@example.invalid commit -qam "T$n: one line of README.md" || return 1
   sp_snap "$d" && git -C "$d/tree" rev-parse HEAD > "$d/snap/tree-head"
+}
+
+# sp_tree_link <proj> <n> <link> -> <link> made to the tree the launch of T<n> made, whatever its wave's prefix; 1, and no link,
+# when it made none: a link may dangle, so it is made only to a folder that is there.
+sp_tree_link() {
+  local t
+  t="$(ls -d "$1"/.worktrees/*-T"$2" 2>/dev/null | head -1)"
+  [ -n "$t" ] && [ -d "$t" ] && ln -s "$t" "$3"
 }
 
 # sp_shell <file> -> SP_SHELL, the path its first line names after `#!`, as the host starts the hook (SPEED_HOOK_SHELL: another).
@@ -207,18 +216,18 @@ sp_look() {
   SP_CMD=(env BIONIC_WATCH_LOOK="$1/look" "${SP_CMD[@]}")
 }
 
-# sp_median <name> <timing lines on stdin> -> the `median` line over the void=no lines, the void ones counted.
+# sp_median <name> <timing lines on stdin> -> the `median` line over the void=no lines, with their least, the void ones counted.
 sp_median() {
   local lines walls nv nvoid
   lines="$(cat)"
   walls="$(printf '%s\n' "$lines" | /usr/bin/grep ' void=no' | sed 's/.* wall=\([0-9.]*\) .*/\1/' | sort -n)"
   nv="$(printf '%s\n' "$walls" | awk 'NF { n++ } END { print n + 0 }')"
   nvoid="$(printf '%s\n' "$lines" | /usr/bin/grep -c ' void=yes')"
-  echo "median name=$1 runs=$nv void=$nvoid walls=[$(printf '%s\n' "$walls" | paste -sd' ' -)] median=$(printf '%s\n' "$walls" | sed -n "$(( (nv + 1) / 2 ))p") quiet-runs=$(printf '%s\n' "$lines" | /usr/bin/grep ' void=no' | /usr/bin/grep -c 'quiet=yes')"
+  echo "median name=$1 runs=$nv void=$nvoid walls=[$(printf '%s\n' "$walls" | paste -sd' ' -)] median=$(printf '%s\n' "$walls" | sed -n "$(( (nv + 1) / 2 ))p") least=$(printf '%s\n' "$walls" | sed -n 1p) quiet-runs=$(printf '%s\n' "$lines" | /usr/bin/grep ' void=no' | /usr/bin/grep -c 'quiet=yes')"
 }
 
 sp_time() {
-  local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=1 valid=0 line all=""
+  local name="${1:-}" runs="${2:-3}" d c in=/dev/null look="" i=1 valid=0 line all="" within=""
   [ -n "$name" ] || { echo "speed.sh: time <command> [<runs>]" >&2; exit 64; }
   d="${SPEED_DIR:-$(cat "${TMPDIR:-/tmp}/bionic-speed-last" 2>/dev/null)}"
   [ -d "${d:-}/plain/snap" ] || sp_die "no copies built at '${d:-}'; run: bash tools/speed.sh build"
@@ -229,12 +238,14 @@ sp_time() {
     line="$(sp_timeit "$c" "$name-$i" "$in" "${SP_CMD[@]}")"; printf '%s\n' "$line"; all="$all$line"$'\n'
     case "$line" in
       *' void=yes'*) echo "speed.sh: $name-$i printed no 'waiting:' or QUEUED line, so it did not stop before its suites; the run is void" ;;
-      *) valid=$((valid + 1)) ;;
+      *) valid=$((valid + 1))
+         if [ -n "${SPEED_WITHIN:-}" ] && awk -v w="$(printf '%s\n' "$line" | sed -n 's/.* wall=\([0-9.]*\) .*/\1/p')" -v b="$SPEED_WITHIN" \
+           'BEGIN { exit !(w != "" && w + 0 <= b + 0) }'; then within=1; break; fi ;;
     esac
     i=$((i + 1))
   done
   sp_restore "$c"
-  [ "$valid" -ge "$runs" ] || echo "speed.sh: $name made $valid valid runs of the $runs asked in $(( i - 1 )) tries"
+  [ "$valid" -ge "$runs" ] || [ -n "$within" ] || echo "speed.sh: $name made $valid valid runs of the $runs asked in $(( i - 1 )) tries"
   printf '%s' "$all" | sp_median "$name" | tee -a "$c/out/timings.log"
 }
 
