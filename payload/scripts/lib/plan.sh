@@ -398,8 +398,8 @@ plan_goals_read() {
         fi ;;
       *' §'*)
         s="${r%% §*}"; s="${s##* }"; case "$s" in *.test.sh) ;; *) s="$s.test.sh" ;; esac
-        bionic_need line.sh line_answers
-        v="$(line_answers "$rec" -v s="${s##*/}" '$1 == "gr" && line_kv("suite") == s { print line_kv("result") "\t" substr(line_kv("commit"), 1, 8) }' 2>/dev/null)"
+        bionic_need reader.sh reader_kept_read
+        v="$(reader_kept_read "$rec" state -v s="${s##*/}" '$1 == "gr" && line_kv("suite") == s { print line_kv("result") "\t" substr(line_kv("commit"), 1, 8) }' 2>/dev/null)"
         case "${v%%	*}" in
           green) st=reached; rd="$s green at ${v#*	}" ;;
           red) st=missed; rd="$s red at ${v#*	}" ;;

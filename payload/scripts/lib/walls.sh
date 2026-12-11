@@ -2270,7 +2270,7 @@ log_finding_quiet() {  # $1=check-id  $2=detail
 }
 
 _eg_v15_walk_envs() {  # <plan> -> the newest walk proof's environments= field, read by lib/proof.sh `proof_take`; asked through _proof_ask
-  line_answers "$(reader_log "$1")" "$_PROOF_TAKE_AWK"'$1 == "proof" && proof_take(F, split($0, F, "|")) && PROOF_KIND == "walk" { e = line_kv("environments") } END { print e }'
+  reader_kept_read "$1" state "$_PROOF_TAKE_AWK"'$1 == "proof" && proof_take(F, split($0, F, "|")) && PROOF_KIND == "walk" { e = line_kv("environments") } END { print e }'
 }
 validate_environments() {
   local raw entries name desc cure covered_names fog_names fog_missing_cure

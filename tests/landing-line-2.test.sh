@@ -87,6 +87,38 @@ expect_eq "(f4) …and every open entry's base is the accepted head" "$HF2 $HF2"
 line_event "$PF2" returned row=T1 why=red detail=- >/dev/null
 expect_eq "(f5) a returned entry leaves the fold" "T2" "$(line_state "$PF2" | cut -f1 | tr '\n' ' ' | sed 's/ $//')"
 
+section "§ASKS: the line's readers ask the reader over the run's log, so a stored summary that cannot load changes no answer"
+# PRESENT_STATE naming no folder is a stored summary that cannot load: a reader of it answers nothing and exits 2.
+ll_bare() { PRESENT_STATE="$RF/none/state" "$@"; }
+RCF="$(line_record "$PF")"; TU="$RF/.worktrees/T1"
+for FT in u1 u2; do printf '%s\n' "$FT" > "$TU/$FT.txt"; git -C "$TU" add "$FT.txt"; git -C "$TU" commit -qm "T1: $FT"; done
+U2="$(git -C "$TU" rev-parse HEAD)"; U1="$(git -C "$TU" rev-parse HEAD^)"
+for FT in "$U1" "$U2"; do line_event "$PF" hand what=commit-unjudged "commit=$FT" why=a >/dev/null; done
+line_event "$PF" hand what=bypass "act=unjudged commit $U1" why=b >/dev/null
+expect_eq "(as1) line_unjudged: each unjudged commit in the range that no bypass names" "$U2" "$(ll_bare line_unjudged "$PF" "$TU" "$HF")"
+line_event "$PF" standing suite=tests/b.test.sh "head=$HF" cause=lines against=- log=/b.log >/dev/null
+expect_eq "(as2) line_standing_open: the open standing red" "$(printf 'tests/b.test.sh\t%s\tlines\t/b.log' "$HF")" "$(ll_bare line_standing_open "$RCF")"
+line_event "$PF" ready row=T2 name=wx-T2 "commit=$T2C" branch=wt/T2 "tree=$RF/.worktrees/T2" debt=d.test.sh sid=S8 until=tok8 "carrier=$CF2" >/dev/null
+expect_eq "(as3) _line_entry_facts: each open entry's sid, debt and until" "$(printf 'T1\t-\t-\t-\nT2\tS8\td.test.sh\ttok8')" "$(ll_bare _line_entry_facts "$RCF")"
+line_event "$PF" verdict row=T1 "commit=$KF1" suite=b.test.sh result=red log=/red.log >/dev/null
+expect_eq "(as4) _line_red_log: the entry's red verdict's log" "/red.log" "$(ll_bare _line_red_log "$RCF" T1 "$KF1" b.test.sh)"
+expect_eq "(as5) line_state: each open entry and its outcome" "T1:green T2:waiting" "$(ll_bare line_state "$PF" | awk -F'\t' '{ printf "%s%s:%s", s, $1, $7; s = " " }')"
+line_event "$PF" finding 'ref=r.md#1' to=fixed by=landing landing=L1 row=T1 >/dev/null
+line_event "$PF" finding 'ref=r.md#2' to=fixed by=T1 row=T1 >/dev/null
+expect_eq "(as6) _line_landing_moves: the finding a landing fixed" "$(printf 'r.md#1\tT1\tL1')" "$(ll_bare _line_landing_moves "$PF")"
+expect_eq "(as7) _line_moves: the finding the row settles" "$(printf 'r.md#2\tfixed\tT1')" "$(ll_bare _line_moves "$PF" T1)"
+bionic_need gate.sh _gate_row_done
+# Its caller, the gate's pass, clears what it read once a pass.
+ll_done() { _G_DONE_FOR=''; ll_bare _gate_row_done "$(line_record "$PF2")" T1 "$1"; printf '%s' "$?"; }
+expect_eq "(as8) _gate_row_done: a returned row is done after the epoch 0 and not after the far future" "0 1" "$(ll_done 0) $(ll_done 9999999999)"
+# `ready` is one short command: its asks share one fill of the log in a hold, and the check it starts holds none.
+expect_eq "(as9) line_ready runs its body inside a hold it opened, and ends it" "held none" \
+  "$(bash -c '. "$1" || exit 9; _line_ready() { printf "%s" "${BIONIC_HELD:+held}"; }; line_ready; printf " %s" "${BIONIC_HELD:-none}"' _ "$LINE" 2>/dev/null)"
+LLH="$WORLD_ROOT/held"; mkdir -p "$LLH"
+BIONIC_HELD="$LLH" line_check_ensure "$PF" "$RCF" T9 "sh -c 'env > $LLH/env.t && mv $LLH/env.t $LLH/env.out' #" >/dev/null 2>&1; ll_wait_file "$LLH/env.out"
+expect_eq "(as10) the check line_check_ensure starts keeps the starter's PATH and not its hold" "1 0" \
+  "$(/usr/bin/grep -c '^PATH=' "$LLH/env.out") $(/usr/bin/grep -c '^BIONIC_HELD=' "$LLH/env.out")"
+
 section "§ONE-READER: every reader reads a landing line's fields by name, through lib/line.sh line_kv"
 # Every line here carries a field ahead of its own, as a writer that adds one writes it.
 # fails-when: a reader reads a field by its place, or a grep of hooks/ and payload/scripts/ finds a second parser beside the planted one.

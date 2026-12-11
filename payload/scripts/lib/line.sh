@@ -160,7 +160,9 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
 line_unjudged() {  # <plan> <tree> [<accepted>] -> unjudged, unbypassed commits in <accepted>..HEAD
   local plan="${1:-}" acc="${3:-}" rec out c
   rec="$(line_record "$plan")" || return 0
-  out="$(line_answers "$rec" '$1 == "unjudged" { print line_kv("commit") }' 2>/dev/null)"
+  out="$(_line_log "$rec" hand '(w = line_kv("what")) == "commit-unjudged" && (c = line_kv("commit")) != "" && !(c in p) { p[c] = ++q; s[q] = c }
+    w == "bypass" { a = line_kv("act"); for (c in p) if (index(a, c)) delete p[c] }
+    END { for (i = 1; i <= q; i++) if ((c = s[i]) in p && p[c] == i) print c }' 2>/dev/null)"
   [ -n "$out" ] || return 0
   [ -n "$acc" ] || acc="$(line_head "$plan" 2>/dev/null)" || acc=""
   for c in $out; do
@@ -339,7 +341,8 @@ _line_log() {
 
 # line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per open standing red; 2: unloaded
 line_standing_open() {
-  line_answers "${1:-}" '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "${1:-}" state '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
 }
 # line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
 # LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
@@ -354,7 +357,8 @@ line_slow_open() {
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
-  line_answers "$1" '
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" state '
     $1 == "row" && (a = line_kv("open")) != "" {
       op[++n] = a; rowof[n] = line_kv("row"); name[n] = line_kv("name"); com[n] = line_kv("commit"); car[n] = line_kv("carrier")
       if (car[n] == "") car[n] = (line_kv("sid") != "" ? "-" : "none")
@@ -865,13 +869,8 @@ _line_answered_records() {  # <plan> <row>
 }
 # _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding's newest fix by a landing; 2 unread
 _line_landing_moves() {
-  _line_kept "$1" present_lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
-}
-_line_kept() {  # <plan> <present_lists|line_answers> <awk options> <program> -> it over the run's lists or state; 2 unread
-  local log
-  bionic_need reader.sh reader_log && bionic_need present.sh present_lists || return 2
-  log="$(reader_log "$1")" || return 0
-  "$2" "$log" "${@:3}"
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
 # Closes the ask of each question whose review proof names one of the row's records and no longer fails.
 _line_born_close() {  # <plan> <root> <row>
@@ -956,7 +955,8 @@ LINE_OWN_SITES
 # _line_moves <plan> <row> -> `<record>#<n> TAB <fixed|carried> TAB <row>` per finding the row's landing has still to
 # settle; per kept proof `<record> TAB kept`, then `<record>#<n> TAB <defer|fix|fixed>` per finding it moved whole
 _line_moves() {
-  _line_kept "$1" line_answers -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" state -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
       for (i = 1; i <= n; i++) { j = match(s[i], /:[a-z]+$/); print substr(s[i], 1, j - 1) "\t" substr(s[i], j + 1) "\t" r } }
     $1 == "proof" && (e = line_kv("evidence")) != "" { print e "\tkept"; n = split(line_kv("moved"), s, ",")
       for (i = 1; i <= n; i++) { split(s[i], f, ":"); print e "#" f[1] "\t" f[2] } }'
@@ -1361,7 +1361,15 @@ _line_current_row() {  # <roster> <name> -> the row the walls read for that agen
   roster_row_for_id "$roster" "$id"
 }
 
+# One short command, so its asks share one fill of the log in a hold; lib/detach.sh scrubs it from the check it starts.
 line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 queued · 1 · 2
+  local rc held=""
+  bionic_need proof.sh proof_hold_begin && proof_hold_begin && held=1
+  _line_ready "$@"; rc=$?
+  [ -z "$held" ] || proof_hold_end
+  return "$rc"
+}
+_line_ready() {
   local target="${1:-}" root="${2:-}" sid="${3:-}" checker="${5:-}"
   local onto plan wt branch head acc c row roster roster0="" lsid launch now name debt rec
   [ -n "$sid" ] || { _wt_refuse "no-session path=${target:-<none>}"; return 2; }
@@ -1446,7 +1454,8 @@ _line_start() {
   detach_start "$2" /bin/bash -c "exec $3"
 }
 _line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until>` from an open entry's latest ready, `-` for each lacking
-  line_answers "$1" '
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" state '
     function dash(x) { return x == "" || o == "" ? "-" : x }
     $1 == "row" && (r = line_kv("row")) != "" { o = line_kv("open")
       printf "%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")) }' 2>/dev/null
@@ -2189,7 +2198,8 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
   _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
 }
 _line_seen() {  # <rec> <row> <candidate> <suite> <program>
-  line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" state -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
 # Sets LINE_RED: declared (the row's debt suite), standing (`_line_same_red`), row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
