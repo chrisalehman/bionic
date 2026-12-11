@@ -418,7 +418,7 @@ _plan_shape_gone() {
   printf 'gone\t%s\n' "${c:-none is kept}"
 }
 
-PLAN_BUDGETS="code comment tests tools runs bar"
+PLAN_BUDGETS="code comment tests tools runs"
 
 plan_size_sum() {  # <kind->, cells on stdin -> `<adds> <removes> <rows stating> <rows>`
   LC_ALL=C awk -v p="$1" '
@@ -475,16 +475,15 @@ plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` e
   local t="${2:-${1:-}}" room cells k
   [ -f "${1:-}" ] && [ -f "$t" ] || return 2
   room="$(plan_size_room "$1")" || room=0
-  [ -n "${LINE_SUITE_BAR:-}" ] || bionic_need line.sh line_log || :
   cells="$(plan_read_rows "$t" Tasks 2>/dev/null | awk -F'\t' '{ for (i = 1; i <= NF; i++) if (index($i, "task=") == 1) print substr($i, 6) }')"
   { plan_read_header "$t" 2>/dev/null
     for k in "" tests- tools-; do printf 'sum %s %s\n' "${k:-code-}" "$(printf '%s\n' "$cells" | plan_size_sum "$k")"; done
-  } | awk -v room="${room%% *}" -v bar="${LINE_SUITE_BAR:-?}" -v order="$PLAN_BUDGETS" '
+  } | awk -v room="${room%% *}" -v order="$PLAN_BUDGETS" '
     /^sum / { k = substr($2, 1, length($2) - 1); amt[k] = $3 - $4; st[k] = $5 > 0 ? "yes" : "no"; next }
     /^unplanned-runs=/ { v = substr($0, 16); runs = v; st["runs"] = "yes"; next }
     /^overrun-[a-z]+=/ { k = substr($0, 9); v = substr(k, index(k, "=") + 1); k = substr(k, 1, index(k, "=") - 1)
       gsub(/,/, "", v); rule[k] = v ~ /^[0-9]+$/ ? v + 0 : "?" }
-    END { amt["code"] = room + 0; amt["comment"] = 0; amt["runs"] = runs == "" ? 1 : runs; amt["bar"] = bar
+    END { amt["code"] = room + 0; amt["comment"] = 0; amt["runs"] = runs == "" ? 1 : runs
       n = split(order, b, " ")
       for (i = 1; i <= n; i++) print b[i], amt[b[i]], ((b[i] in rule) ? rule[b[i]] : "-"), ((st[b[i]] == "yes") ? "yes" : "no") }'
 }

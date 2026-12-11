@@ -1735,6 +1735,7 @@ RR_MATRIX
     rr_fact acceptance "$RR_TACC"
     rr_fact regression "$RR_TREG"
     bionic_need line.sh line_standing_open && line_standing_open "$(line_record "$PV_PLAN")" 2>/dev/null | while IFS='	' read -r l x _; do [ -z "$l" ] || printf 'standing-red\t%s\t%.8s\n' "$l" "$x"; done
+    bionic_need line.sh line_slow_open && line_slow_open "$(line_record "$PV_PLAN")" 2>/dev/null | while IFS='	' read -r l x; do [ -z "$l" ] || printf 'slow-suite\t%s\t%s\n' "$l" "$x"; done
     [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done

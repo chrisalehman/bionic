@@ -1725,8 +1725,6 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_size "$2"
   printf '\n  Verification\n    %s matrix rows · regression %s · walk %s\n    %s\n    fix rows: forecast %s · cap %s\n' \
     "$WCARD_MROWS" "$(_card_floor "$2")" "${WCARD_WALK:-not declared}" "$(_card_rigor_line "$WCARD_RIGOR")" "$fcast" "$cap"
-  set -- "$1" "$2" $(_card_budget "$2" bar)
-  printf '    suite bar %s s%s\n' "${3:-?}" "$(_card_rule "${4:-}")"
   _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
@@ -2195,6 +2193,7 @@ CF_CHECKED
 #   before      <check owed> <rc|-> <head|-> [answered]   drawn under Tests, `-` not run
 #   overrun     <budget> <number> <declared> <row|->   drawn under Tests, one line each
 #   standing-red <suite> <head8>   drawn under Tests
+#   slow-suite  <suite> <seconds>   drawn under Tests, its last landing run past the limit
 #   call <id> <opinion> <kept|-> <fallback|-> <review>   calls <n> <objected> <failed>
 #   instruction <id> <words>   raise <allowance> <from> <to> <row>
 #   handcount   <kind> <n> <list>    plankept    planrow <id> <added|changed|dropped>
@@ -2242,7 +2241,7 @@ _card_release_dec_of() {  # <key> -> the decision number the card gives it; 1 wh
 
 _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on stderr on a fact it does not know
   local l t x title=0
-  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_STRED=""; RL_LATE=0; RL_RUL=""; RL_CN=""; RL_CE=""; RL_CQ=""; RL_CQN=0; RL_CALLS=""
+  RL_EARLY=""; RL_PREVIEW=no; RL_ACT=0; RL_ACW=0; RL_REPLY=""; RL_N=0; RL_SF=""; RL_HH=""; RL_TR=""; RL_TACC=""; RL_TREG=""; RL_LANDED=""; RL_PKEPT=""; RL_PROWS=""; RL_OVER=""; RL_STRED=""; RL_SLOW=""; RL_LATE=0; RL_RUL=""; RL_CN=""; RL_CE=""; RL_CQ=""; RL_CQN=0; RL_CALLS=""
   RL_HAND=(); RL_FN=0; RL_FNF=0; RL_FNA=0; RL_FNC=0; RL_FROWS=""; RL_FUNL=()
   RL_MISS=(); RL_OWC=(); RL_OWL=(); RL_CHK=(); RL_ASIDE=(); RL_GOAL=(); RL_REVIEW=(); RL_FIND=(); RL_UNRUN=(); RL_CENSUS=""
   RL_DKIND=(); RL_DKEY=(); RL_DPICK=(); RL_DSUBJ=(); RL_DLAB=(); RL_OLAB=(); RL_DPH=(); RL_OPH=()
@@ -2290,6 +2289,7 @@ _card_release_read() {  # facts on stdin -> the RL_* facts; 64 and a line on std
           [ -z "${CARD_CELLS[4]:-}" ] || x="answered by the whole run at ${CARD_CELLS[3]:0:8}, rc=${CARD_CELLS[2]:-?}"; t="$t ${CARD_CELLS[1]:-} — $x"; fi
         RL_TREG="${RL_TREG:+$RL_TREG$'\n'}$t" ;;
       standing-red) RL_STRED="${RL_STRED:+$RL_STRED$'\n'}standing red ${CARD_CELLS[1]:-} at ${CARD_CELLS[2]:-}: its failing lines fail at the accepted head too" ;;
+      slow-suite) RL_SLOW="${RL_SLOW:+$RL_SLOW$'\n'}slow ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}s at its last landing: over ten minutes, split it" ;;
       overrun) RL_OVER="${RL_OVER:+$RL_OVER$'\n'}overrun: ${CARD_CELLS[1]:-} ${CARD_CELLS[2]:-}/${CARD_CELLS[3]:-}, $([ "${CARD_CELLS[4]:--}" = - ] && printf 'no row' || printf 'row %s' "${CARD_CELLS[4]}")" ;;
       call)
         x="${CARD_CELLS[2]:--}"; [ "$x" != - ] || x=none; t="call ${CARD_CELLS[1]:-}: opinion $x"
@@ -2415,6 +2415,7 @@ _card_release() {  # facts on stdin -> the release approval card; 64 when the fa
   _card_hang 3 "$RL_TACC"; while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_TREG"
   [ -z "$RL_OVER" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_OVER"
   [ -z "$RL_STRED" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_STRED"
+  [ -z "$RL_SLOW" ] || while IFS= read -r g; do _card_hang 3 "$g"; done <<< "$RL_SLOW"
   printf '\nReviews\n'
   for ((i = 0; i < ${#RL_REVIEW[@]}; i++)); do [ -z "${RL_REVIEW[$i]}" ] || _card_hang 3 "${RL_REVIEW[$i]}"; done
   printf '\n'

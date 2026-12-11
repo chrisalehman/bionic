@@ -110,94 +110,16 @@ expect_eq "(r6k2) …a path keeps its directories, one spelling per file; no ..,
   "tests/a.test.sh|./a.test.sh|d/x.test.sh,x.test.sh|FAIL|FAIL|FAIL|FAIL|FAIL" \
   "$(_line_suites './tests/a, tests/a.test.sh')|$(_line_suites ./a)|$(_line_suites 'd/x x')|$(_line_suites ../a.test.sh || echo FAIL)|$(_line_suites /d/a.test.sh || echo FAIL)|$(_line_suites d//a.test.sh || echo FAIL)|$(_line_suites d/./a.test.sh || echo FAIL)|$(_line_suites d/run.sh || echo FAIL)"
 
-section "§TOO-LONG: the bar judges a suite the row's change adds or changes by what the edit does to its cost, read per blob"
-ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
-tl_said() { printf '%s %s %s' "$LL_RC" "$(printf '%s\n' "$LL_OUT" | awk '/^too-long /{ print $1 }')" "$(ll_ev "$1" ready | awk 'END { print NR }')"; }
-tl_edit() { printf '# edit\n' >> "$1/.worktrees/T1/tests/a.test.sh"; git -C "$1/.worktrees/T1" commit -qam "T1: a edited"; }
-RL0="$(ll_world)"; ll_launch "$RL0" T1 ''; ( cd "$RL0" && world_cost a.test.sh 700 ); ll_verb "$RL0" T1
-expect_eq "(tl1) a row that leaves a suite recorded at 700 s unedited lands (rc, too-long, readies)" "0  1" "$(tl_said "$RL0")"
-RL1="$(ll_world)"; ll_launch "$RL1" T1 a.test.sh; tl_edit "$RL1"; ( cd "$RL1" && world_cost a.test.sh 700 ); ll_verb "$RL1" T1
-expect_eq "(tl1b) …edited, no run at the row's blob: refused" "1 too-long 0" "$(tl_said "$RL1")"
-RL5="$(ll_world)"; ll_launch "$RL5" T1 a.test.sh; tl_edit "$RL5"
-TLA="$(git -C "$RL5" rev-parse wave/x:tests/a.test.sh)"; TLR="$(git -C "$RL5" rev-parse wt/T1:tests/a.test.sh)"
-TLF="$BIONIC_GATE_DIR/cost/$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )%a.test.sh"
-tl_seed() { : > "$TLF"; for l in "$@"; do printf '%s:1:0:1:%s\n' "${l%%@*}" "${l#*@}" >> "$TLF"; done; }
-TL_PAST0="past the bar's rule of 0s: split it into new suites, which the landing then runs"
-tl_bar() {
-  ( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
-      && _line_too_long a.test.sh "$RL5/.worktrees/T1" "$RL5" "$(ll_head "$RL5")" "$(git -C "$RL5" rev-parse wt/T1)" "$(ll_plan "$RL5")" )
-}
-tl_seed "400@$TLA" "400@$TLA" "700@$TLR"
-expect_eq "(tl3) an edit taking the suite from 400 s to 700 s: refused" "too-long a.test.sh 700s — $TL_PAST0" "$(tl_bar)"
-tl_seed "700@$TLA" "700@$TLA" "700@$TLR"
-expect_eq "(tl3b) …from 700 s to 700 s: nothing (beside tl3)" "" "$(tl_bar)"
-# Three slow gate runs of the accepted blob; the row's own run is kept beside them.
-tl_run() {
-  ( cd "$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && gate_ask_here tl-id work a.test.sh >/dev/null 2>&1 \
-      && [ -n "$GATE_ASK_ID" ] && world_tick "$2" && gate_end "$GATE_ASK_ID" 0 )
-}
-: > "$TLF"; cp "$BIONIC_NOW_FILE" "$WORLD_ROOT/clock.tl"
-tl_run "$RL5/.worktrees/T1" 400; for i in 1 2 3; do tl_run "$RL5" 1257; done
-cp "$WORLD_ROOT/clock.tl" "$BIONIC_NOW_FILE"
-expect_eq "(tl5-pre) gate_end writes each run's blob and keeps three a blob" "400:$TLR 1257:$TLA 1257:$TLA 1257:$TLA" \
-  "$(awk -F: '{ printf "%s%s:%s", (NR > 1 ? " " : ""), $1, $5 }' "$TLF")"
-expect_eq "(tl5-pre2) …the newest three, read with no blob, promise 1,257 s" "1257" \
-  "$( cd "$RL5" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 && _line_bar_seconds a.test.sh "$RL5" )"
-ll_verb "$RL5" T1
-expect_eq "(tl5) …and the row lands" "0  1" "$(tl_said "$RL5")"
-tl_rule() {
-  local p f
-  p="$(ll_plan "$1")"
-  awk -v r="$2" '{ print } /^canonical_sdlc_version:/ { print "overrun-bar: " r }' "$p" > "$p.n" && mv "$p.n" "$p" && seal_fixture "$p"
-  ll_launch "$1" T1 "${4:-a.test.sh}"; tl_edit "$1"
-  f="$BIONIC_GATE_DIR/cost/$( cd "$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )%a.test.sh"
-  printf '400:1:0:1:%s\n400:1:0:1:%s\n%s:1:0:1:%s\n' "$(git -C "$1" rev-parse wave/x:tests/a.test.sh)" \
-    "$(git -C "$1" rev-parse wave/x:tests/a.test.sh)" "$3" "$(git -C "$1" rev-parse wt/T1:tests/a.test.sh)" > "$f"
-}
-RL6="$(ll_world)"; tl_rule "$RL6" 200 700; ll_verb "$RL6" T1
-expect_eq "(tl6) an edit taking a from 400 s to 700 s, inside the plan's rule of 200 s: it lands with one overrun line of the bar" \
-  "0|1|1" "$LL_RC|$(ll_ev "$RL6" overrun | grep -c . || :)|$(ll_ev "$RL6" overrun | grep -c '|budget=bar|n=700|amount=600|row=T1|' || :)"
-RL7="$(ll_world)"; tl_rule "$RL7" 50 700; ll_verb "$RL7" T1
-expect_eq "(tl7) …past a rule of 50 s: refused, nothing readied, the refusal naming the split" \
-  "1 too-long 0|1" "$(tl_said "$RL7")|$(printf '%s\n' "$LL_OUT" | grep -cF "too-long a.test.sh 700s — past the bar's rule of 50s: split it into new suites, which the landing then runs" || :)"
-RL8="$(ll_world)"; tl_rule "$RL8" 200 700 'a.test.sh, b.test.sh'; ll_redsuite "$RL8" T1 b; ll_verb "$RL8" T1
-expect_eq "(tl8) inside the rule, b red beside it: the row is returned and no overrun line is written (tl8b reads one)" \
-  "RED T1|0" "$(printf '%s\n' "$LL_OUT" | grep '^RED ' | cut -d' ' -f1-2)|$(ll_ev "$RL8" overrun | grep -c . || :)"
-( cd "$RL8/.worktrees/T1" && world_suite b green >/dev/null ) && git -C "$RL8/.worktrees/T1" commit -qam "T1: b green"
-ll_verb "$RL8" T1
-expect_eq "(tl8b) …re-landed green, it publishes with exactly one overrun line, the bar's" "0|1|1" \
-  "$LL_RC|$(ll_ev "$RL8" overrun | grep -c . || :)|$(ll_ev "$RL8" overrun | grep -c '|budget=bar|n=700|amount=600|row=T1|' || :)"
-
-section "§BAR-LOAD: the bar is judged at a quiet load, so the verdict is the same at any load now"
-# T1 edits a.test.sh; the gate's history of a, with no blob, is all the bar reads.
-RL="$(ll_world)"; ll_launch "$RL" T1 a.test.sh
-bl_cost() {
-  local k="$1" f pk; shift
-  pk="$( cd "$RL" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project )"; f="$BIONIC_GATE_DIR/cost/${pk}%${k}"; : > "$f"
-  for s in "$@"; do printf '%s:%s:%s\n' "${s%%:*}" "$(date +%s)" "${s##*:}" >> "$f"; done
-}
-bl_ask() {
-  ( cd "$WORLD_ROOT" && export BIONIC_PROBE_BUSY_CORES="$1" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null \
-      && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _gate_store >/dev/null 2>&1 \
-      && { _line_too_long "$2" "$RL/.worktrees/T1" "$RL" "$(ll_head "$RL")" "$(git -C "$RL" rev-parse wt/T1)" "$(ll_plan "$RL")"
-           echo "bar=$(_line_bar_seconds "$(_line_gate_key "$2")" "$RL")"; } )
-}
-bl_cost a.test.sh 400:1 400:1 700:4
-expect_eq "(bl1) a promise of 700 s at load 5 is not over the bar: judged quiet, it is 400 s" "bar=400" "$(bl_ask 5 a.test.sh)"
-expect_eq "(bl2) …and at load 0 the same, nothing refused" "bar=400" "$(bl_ask 0 a.test.sh)"
-bl_cost a.test.sh 1000:1 1000:1 1000:1
-expect_eq "(bl3) a suite over the bar at a quiet load is refused at load 5" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" \
-  "$(bl_ask 5 a.test.sh | paste -sd'|' -)"
-expect_eq "(bl4) …and at load 0, the same line" "too-long a.test.sh 1000s — $TL_PAST0|bar=1000" "$(bl_ask 0 a.test.sh | paste -sd'|' -)"
-
 section "§KEY: a suite's gate key is its file name, so the writer's run and the landing share a history; booked.sh keys a command by its text"
+ky_key() { ( cd "$WORLD_ROOT" && . "$REPO/payload/scripts/lib/gate.sh" 2>/dev/null && . "$REPO/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key "$1" ); }
+KW="$(ll_world)"
 KH=": flag-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 KHE='`'"${KH// /%20}"'`'
 expect_eq "(k-name) a suite's gate key is its file name, a path or a bare name; a backticked entry is no suite, so the hand landing refuses it" \
   "a.test.sh|a.test.sh|FAIL" \
   "$(ky_key a.test.sh)|$(ky_key tests/a.test.sh)|$(_line_suites "$KHE" || echo FAIL)"
 expect_eq "(k-name) …and its gate key is no command's: no checksum in it" "0" "$(ky_key "$KHE" | /usr/bin/grep -c '#' || :)"
-( cd "$RL" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
+( cd "$KW" && bash "$REPO/payload/scripts/booked.sh" -- "$KH" >/dev/null 2>&1 )
 expect_true "(ky5) a run of a command by booked.sh asks the gate under its text's key, 40 readable characters and the checksum" \
   /usr/bin/grep -qsxF "key=$(line_cmd_key "$KH")" "$BIONIC_GATE_DIR"/requests/*
 

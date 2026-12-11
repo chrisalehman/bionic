@@ -458,6 +458,15 @@ tick_standing_lines() {
   done < <(line_standing_open "$LT_REC" 2>/dev/null)
   return 0
 }
+# One line each pass per suite whose last landing run went past the limit: it lands, and the line asks the split.
+tick_slow_lines() {
+  local s n
+  [ -n "${LT_REC:-}" ] && bionic_need line.sh line_slow_open || return 0
+  while IFS=$'\t' read -r s n; do
+    [ -z "$s" ] || say "slow $s ${n}s at its last landing: over ten minutes, split it"
+  done < <(line_slow_open "$LT_REC" 2>/dev/null)
+  return 0
+}
 tick_told() {  # [<line>] -> told in LT_TOLD by the session's own tick, never through a link; a pass tells nothing
   [ -n "${TICK_MARKS:-}" ] && [ -n "${LT_TOLD:-}" ] && [ ! -L "$LT_TOLD" ] && tmp_dir_ok "${LT_TOLD%/*}" || return 0
   { [ -z "${1:-}" ] || printf '%s\n' "$1"; } >> "$LT_TOLD" 2>/dev/null
@@ -896,6 +905,7 @@ tick_watch_facts() {  # <file>
       else tick_owe restart "" "$WATCH_RESTART_ACT" "$TICK_RESTART"; fi
       [ -z "${TICK_DECIDED:-}" ] || sitrep_tick_line "${SCHED_PLAN:-}"  # THE TICK'S ONE-LINE SITREP, EVERY TICK
       [ -z "${TICK_DECIDED:-}" ] || tick_standing_lines
+      [ -z "${TICK_DECIDED:-}" ] || tick_slow_lines
       [ -z "${BIONIC_WATCH_FACTS:-}" ] || [ -z "${TICK_DECIDED:-}" ] || tick_watch_facts "$BIONIC_WATCH_FACTS" >/dev/null 2>&1
       if [ "$TICK_UNCHANGED" = yes ]; then
         # Nothing changed since this session's last print but a landing or a delivery, each marked once in its told file.
