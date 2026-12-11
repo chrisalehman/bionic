@@ -77,9 +77,10 @@ section "SETTLE — the snapshot is put back once nothing the copy started still
 # fails-when: sp_restore puts the snapshot back while a process the copy started, as ready's detached check, still runs, so the
 # next run finds its launch row gone and is void (B-SETTLE); or it waits with nothing running (B-SETTLE meta).
 # bs_settle <seconds a stand-in runs the copy's code> -> `<stand-in alive after the restore> <whole seconds the restore took>`
+bs_runs() { pgrep -f "$1/proj/" > /dev/null; }  # <copy> -> 0 while a process runs the copy's code
 bs_settle() {
   ( . "$SPT"; c="$SPB/plain"; p=""
-    [ "$1" = 0 ] || { bash -c 'sleep "$1"; :' "$c/proj/payload/scripts/stand-in" "$1" & p=$!; sleep 0.3; }
+    [ "$1" = 0 ] || { bash -c 'sleep "$1"; :' "$c/proj/payload/scripts/stand-in" "$1" & p=$!; wait_ticks 40 0.05 bs_runs "$c"; }
     t0=$SECONDS; sp_restore "$c"; t1=$SECONDS
     printf '%s %s' "$([ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo alive || echo ended)" "$((t1 - t0))" )
 }
