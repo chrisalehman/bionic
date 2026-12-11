@@ -1085,9 +1085,11 @@ OWED_ROOT="$SAR" OWED_PLAN="$SAB" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/
 expect_eq "SA6 a standing approval of every approval answers the deploy and not the release, whose ask is put" "approve:release|1|0" \
   "$(cat "$SAR/sa6")|$(sa_n '|key=deploy-web|by=standing.1|')|$(sa_n '|key=release|by=standing')"
 RUN_LOG="$SAL" bash -c '. "$1/log.sh" && log_append approval key=deploy-web by=standing.1 said=y' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
-sa_rc() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" | grep -c "^standing\."; echo "rc=${PIPESTATUS[0]}"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | paste -sd' ' -; }
-expect_eq "SA-UNTOLD owed_standing answers the standing approval loaded; the kept state unusable, nothing and exit 2" \
-  "1 rc=0|0 rc=2" "$(sa_rc "$SAB")|$(PRESENT_STATE="$SAR/none/state" sa_rc "$SAB")"
+sa_rc() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" | grep -c "^standing\."; echo "rc=${PIPESTATUS[0]}"' _ "${SA_LIB:-$BIONIC_SCRIPTS_DIR/payload/scripts/lib}" "$1" | paste -sd' ' -; }
+# A copy of the library whose reader of the log fails stands in for a log that cannot be read.
+SA_CL="$SAR/lib-unread"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SA_CL"; printf '\nreader_lines() { return 3; }\n' >> "$SA_CL/reader.sh"
+expect_eq "SA-UNTOLD owed_standing answers the standing approval from the log; the log unread, nothing and exit 2" \
+  "1 rc=0|0 rc=2" "$(sa_rc "$SAB")|$(SA_LIB="$SA_CL" sa_rc "$SAB")"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
 # fails-when: log_append passes a control byte through (SA-RS, SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
@@ -1095,23 +1097,14 @@ section "§STANDING-CONTROL: a control byte in a typed word is recorded as a spa
 RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C "$RSR" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$RSR" branch wave/01-fixture >/dev/null 2>&1; RSL="$(run_log "$RSP")"
 RS_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
-# rs_dump <plan> <kept|whole> -> the kept facts and answers and the standing answer, read in a fresh process; whole reads the whole log
-rs_dump() {
-  ( [ "$2" = whole ] && export PRESENT_STATE=-
-    bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need present.sh present_at && present_at "$2" || exit 2
-      present_facts; present_read "{ print }"; owed_standing "$2"' _ "$RS_LIB" "$1" )
-}
-rs_same() { rs_dump "$1" kept > "$RSR/rs.kept" 2>&1; local a=$?; rs_dump "$1" whole > "$RSR/rs.whole" 2>&1; local b=$?
-  cmp -s "$RSR/rs.kept" "$RSR/rs.whole" && echo "same|$a|$b" || echo "differ|$a|$b"; }
-rs_dump "$RSP" kept >/dev/null 2>&1
+rs_dump() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$RS_LIB" "$1"; }  # <plan> -> the standing answer, in a fresh process
 BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-*'
 said_as typed "$RSR" "Yes${RS_B}let the deploy rows through."
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSR" approve standing.1 "Yes${RS_B}let the deploy rows through."
 expect_eq "SA-RS the approval on words holding 0x1E exits 0 and is in the log, with a space where the byte was" "0|1" \
   "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=Yes let the deploy rows through\.|')"
-expect_eq "SA-RS1 …and it is listed (the extractor reads it), kept state or whole log" "standing.1 approval:deploy-*;" \
-  "$(rs_dump "$RSP" kept | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
-expect_eq "SA-RS3 …in a fresh process the kept state's every answer equals the whole log's (PRESENT_STATE=-)" "same|0|0" "$(rs_same "$RSP")"
+expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-*;" \
+  "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
 expect_eq "SA-RS4 …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
@@ -1125,7 +1118,7 @@ expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the fin
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
   "$(rs_n '|ev=waiver|question=adversarial|.*|said=Ship it the fix is one line\.|') $(rs_n '|ev=drop|row=T5|why=the row is not needed|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
-expect_eq "SA-RS2c …no 0x1E is in the log, and the kept state's every answer equals the whole log's" "0|same|0|0" "$(rs_n "$RS_B")|$(rs_same "$RSP")"
+expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
 # fails-when: the tick reads this roster only, so the pass is quiet (AV-1, AV-3); a row a live roster holds is named

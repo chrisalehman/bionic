@@ -8,8 +8,8 @@
 # Hooks with a registered limit are fed on the plain copy the payload the host hands them (sp_hook).
 # The dispatch wall runs on the dispatch copy, set up as the ready one and snapped before its launch.
 # A hook runs under the shell its first line names (SPEED_HOOK_SHELL names another), timed and counted under it. `time` counts
-# nothing and prints that shell; `count` prints it, `loaded=` (every byte taken in, the kept state and facts file with the log's
-# reads) and `log_read=` (the log's reads alone). A bash from 4.1 on is traced by xtrace, an older one by a BASH_ENV DEBUG trap.
+# nothing and prints that shell; `count` prints it, `loaded=` (every byte taken in, the hold's facts file with the log's reads)
+# and `log_read=` (the log's reads alone). A bash from 4.1 on is traced by xtrace, an older one by a BASH_ENV DEBUG trap.
 # `time` and `count` read the copies at SPEED_DIR, else the folder the last `build` under this TMPDIR named. `build` clones HEAD
 # (sharing objects) and writes in it the run of tests/lib/fixture-run.sh, <rows> rows (100), about <lines> lines (5850): the plain
 # copy, the pr copy (adds a pull request, an origin whose main is the run's base, a stand-in `gh` answering OPEN), the ready copy
@@ -50,6 +50,7 @@ sp_snap() {
 }
 sp_restore() {
   local d="$1" p="$1/proj" t
+  sp_settle "$d" || return 1
   for t in "$p"/.bionic/tmp/landing/*; do [ ! -e "$t" ] || git -C "$p" worktree remove --force "$t" >/dev/null 2>&1; done
   rm -rf "$p/$SP_REC_REL" "$p/.bionic/docs/record/handoffs" "$p/.bionic/tmp" "$p/.git/bionic-seal"
   git -C "$p" worktree prune
@@ -60,6 +61,16 @@ sp_restore() {
   [ ! -d "$d/snap/seal" ] || cp -R "$d/snap/seal" "$p/.git/bionic-seal"
   [ ! -f "$d/snap/tree-head" ] || git -C "$d/tree" reset -q --hard "$(cat "$d/snap/tree-head")"
   rm -rf "$d/tmpdir" "$d/gate" "$d/home" && mkdir -p "$d/tmpdir" "$d/gate" "$d/home"
+}
+
+# sp_settle <copy> -> 0 once no process runs the copy's code, as the check a ready run detaches, so the snapshot is put back
+# under no live writer; 1 when one still runs SPEED_SETTLE seconds (300) on, each named on stderr. It ends nothing.
+sp_settle() {
+  local n=0
+  while pgrep -f "$1/proj/" > /dev/null; do
+    [ "$n" -lt "$(( ${SPEED_SETTLE:-300} * 5 ))" ] || { pgrep -lf "$1/proj/" | sed 's/^/speed.sh: still running: /' >&2; return 1; }
+    sleep 0.2; n=$((n + 1))
+  done
 }
 
 sp_bind() {
@@ -82,8 +93,8 @@ sp_build() {
   sp_bind "$d/plain"
   printf 'Summary\n- A timing copy of a generated run, written so that resume has a handoff to read.\nGoal\n- Time resume.\nState\n- Nothing here is real work.\nNext\n- Resume the copy.\n' \
     | sp_env "$d/plain" "$SP_BASH" hooks/session-poker.sh handoff 'timing copy' > "$d/plain/out/handoff.out" 2>&1 || sp_die "no handoff was written"
-  sp_env "$d/plain" "$SP_BASH" payload/scripts/reader.sh "$d/plain/proj/$SP_PLAN_REL" step > "$d/plain/out/kept.out" 2>&1 \
-    || sp_die "the kept state was not read after the handoff: $(tail -1 "$d/plain/out/kept.out")"
+  sp_env "$d/plain" "$SP_BASH" payload/scripts/reader.sh "$d/plain/proj/$SP_PLAN_REL" step > "$d/plain/out/step.out" 2>&1 \
+    || sp_die "the run's step was not read after the handoff: $(tail -1 "$d/plain/out/step.out")"
   sp_snap "$d/plain" || sp_die "no snapshot of the plain copy"
   pl="$d/pr/proj/$SP_PLAN_REL"
   ( . "$d/pr/proj/payload/scripts/lib/line.sh" && . "$d/pr/proj/payload/scripts/lib/log.sh" \
@@ -419,8 +430,8 @@ BEGIN { while ((getline x < F) > 0) skip[x] = 1; while ((getline x < B) > 0) ski
     sub(/.*\//, "", p); c[p]++; t++
   }
 }
-# log_read: the command's reads of the log; loaded adds the kept state and the facts file
-END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] !~ /^(present_load|reader_fold_load|present_read|state_load|lists_load)$/) lb += kv[3] } }
+# log_read: the command's reads of the log; loaded adds the hold's facts file
+END { while ((getline x < K) > 0) { split(x, kv, " "); if (kv[1] == "bytes") { ld += kv[3]; if (kv[2] != "reader_fold_load") lb += kv[3] } }
   printf "starts=%d rc=%d log_read=%d loaded=%d shell=%s\n", t, rc, lb, ld, S; for (p in c) printf "%d %s\n", c[p], p | "sort -rn | head -10"; close("sort -rn | head -10") }
 E2
 }

@@ -49,10 +49,9 @@ log_append() {
 
 LOG_COPY_WHY="no copy of this open run's log stood, so one was made from the log as found"
 
-# _log_put <log> <lines> -> 0 appended, 1 not; a hold dropped. A step or abandon moves the keys file with it, locked.
+# _log_put <log> <lines> -> 0 appended, 1 not. A step or abandon moves the keys file with it, locked.
 _log_put() {
   local rc
-  _PRESENT_HOLD=""
   case "$2" in
     *"|ev=step|"*|*"|ev=abandon|"*) ;;
     *) _log_put_line "$@"; rc=$?; _log_moved; return "$rc" ;;
@@ -109,13 +108,10 @@ log_copy_take() {
 _log_copy_record() {  # <plan> -> the record of the log placed last written
   local plan
   mkdir -p "$_LC_HOME" 2>/dev/null && bionic_need root.sh bionic_new || return 1
-  plan="$(_seal_canon "$1")"; log_answers_drop "$_LC_COPY"
+  plan="$(_seal_canon "$1")"; rm -f "${_LC_COPY%.log}.keys"
   bionic_new "$_LC_HOME/.new" && printf 'copy/v1\nplan=%s\nlog=%s\n' "$plan" "$_LC_LOG" >| "$BIONIC_NEW" \
     && mv -f "$BIONIC_NEW" "${_LC_COPY%.log}.copy" || { rm -f "$BIONIC_NEW"; return 1; }
 }
-
-# log_answers_drop <home log> [<file>…] -> the run's kept answers beside it gone, the files too
-log_answers_drop() { rm -f "${1%.log}.present" "${1%.log}".*.state "${1%.log}".*.lists "${1%.log}.keys" "${@:2}"; }
 
 # log_home <plan> -> the run's log in the home, its record written when none stands; 1 no home.
 log_home() {
@@ -184,7 +180,8 @@ log_copy_of() {
   return 1
 }
 
-# log_copy_drop <plan> -> 0 the home's log, record and approved text gone; 2 no home; 75 the lock not had.
+# log_copy_drop <plan> -> 0 every file named for the copy, an older version's too, and the approved text gone; 2 no
+# home; 75 the lock not had.
 log_copy_drop() {
   local rc=0 a
   log_copy_of "${1:-}" || { rc=$?; [ "$rc" -ne 2 ] || return 2; }
@@ -192,7 +189,7 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || log_answers_drop "${LOG_COPY_REC%.copy}.log" "$LOG_COPY_REC" "${LOG_COPY_REC%.copy}.log"
+  [ -z "$LOG_COPY_REC" ] || rm -f "${LOG_COPY_REC%.copy}".*
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 

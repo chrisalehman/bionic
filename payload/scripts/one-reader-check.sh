@@ -79,6 +79,7 @@
 #     `loaded_set`, asked) it is also a deleted plan section, by its `##` heading or the deletion list's words
 #     (`the verificatio[n] matrix`), admitted nowhere, as under tests/. A pattern brackets a hyphen or a letter
 #     (`[-]`, `[t]`) so that no name stands whole in this file.
+#     The stored summaries' file names are admitted under tests/ alone, to plant a leftover.
 #
 # READER_FILES are the reader's files: a parse inside one is admitted. KEPT_COPIES are `<file>:<function>` entries
 # in which a load guard, a self-dir, a lookup, a field reader or a home's shape is admitted; an entry whose file is
@@ -87,7 +88,7 @@
 
 set -uo pipefail
 
-READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/present.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/fields.sh"
+READER_FILES="payload/scripts/lib/reader.sh payload/scripts/lib/plan-read.sh payload/scripts/lib/fields.sh"
 LOG_OWNER="payload/scripts/lib/log.sh"
 # Why each is kept: the first five are install roots, which find their own folder before any library, and the
 # remover must not depend on the plugin it removes; roots.sh's self-dir feeds the payload's path; checks.sh reads
@@ -176,8 +177,9 @@ names_found() {  # <file or directory>... -> `<file>:<line>:<text>` for each lin
   /usr/bin/grep -rnE '(^|[^A-Za-z0-9_])(landing[-]proofs\.log|asks\.stat[e])([^A-Za-z0-9_]|$)' "$@" \
     | awk -F: -v r=" $READER_FILES " '!index(r, " " $1 " ")'
   /usr/bin/grep -rnE '(^|[^A-Za-z0-9_])(stop[-]guard|agent[-]context[-]guard|bring[-]forward|translat[e])\.sh([^A-Za-z0-9_]|$)' "$@"
+  /usr/bin/grep -rnE '[.]presen[t]([^A-Za-z0-9_]|$)|[.]312461534[7][.]|bionic-presen[t]' "$@" | awk -F: '$1 !~ /^tests\//'
   /usr/bin/grep -rnE '(^|[^A-Za-z0-9_-])translat[e] +("[^"]*"|[$][^ ]*) +(events|gaps)([^A-Za-z0-9_]|$)|declare -F translat[e]([^A-Za-z0-9_]|$)' "$@"
-  /usr/bin/grep -rnE '(^|[^A-Za-z0-9_])(plan_verb_swa[p]|plan_bring_forwar[d]|ensure_walk_pointe[r]|walk_pointer_wante[d]|lift_contract_field[s]|brief_validate_field[s]|brief_body_advisorie[s]|dp_scaffold_marke[d]|scale_branch_numbe[r]|units_step_fiel[d]|bf_mai[n]|matrix_bloc[k]|matrix_hea[d]|matrix_row_waive[r]|matrix_v1[5]|units_suspec[t]|suspect_line[s]|_units_dep_aw[k]|units_thread_row[s]|alias_gone_cel[l]|reader_brough[t]|reader_brought_a[t]|log_men[d]|log_mend_al[l]|_log_sam[e]|_log_edg[e]|_log_edge_o[f]|_log_fro[m]|LOG_MEND_WH[Y]|LOG_WHOL[E]|LOG_EDGE_TEX[T]|LOG_EDGE_A[T]|reader_landing_recor[d]|reader_sessio[n]|plan_read_droppe[d]|plan_read_block[s]|proof_debt_ledger_pat[h]|co_debt_gap[s]|co_debt_gaps_loa[d]|co_debt_note[s]|_run_translatio[n]|translate_has_stat[e]|translate_state_ke[y]|translate_ledge[r]|TRANSLATE_HOME[S]|finding[-]stated|continuation[-]fill|interval[-]default|fill[-]report)([^A-Za-z0-9_]|$)' "$@"
+  /usr/bin/grep -rnE '(^|[^A-Za-z0-9_])(plan_verb_swa[p]|plan_bring_forwar[d]|ensure_walk_pointe[r]|walk_pointer_wante[d]|lift_contract_field[s]|brief_validate_field[s]|brief_body_advisorie[s]|dp_scaffold_marke[d]|scale_branch_numbe[r]|units_step_fiel[d]|bf_mai[n]|matrix_bloc[k]|matrix_hea[d]|matrix_row_waive[r]|matrix_v1[5]|units_suspec[t]|suspect_line[s]|_units_dep_aw[k]|units_thread_row[s]|alias_gone_cel[l]|reader_brough[t]|reader_brought_a[t]|log_men[d]|log_mend_al[l]|_log_sam[e]|_log_edg[e]|_log_edge_o[f]|_log_fro[m]|LOG_MEND_WH[Y]|LOG_WHOL[E]|LOG_EDGE_TEX[T]|LOG_EDGE_A[T]|reader_landing_recor[d]|reader_sessio[n]|presen[t]_(at|log|read|state|lists|lists_read|both|hold|facts|ask|answer|rounds)|_presen[t]_[a-z_]+|_?PRESEN[T]_[A-Z_]+|log_answers_dro[p]|line_answer[s](_v3)?|line_hol[d]|_proof_presen[t]|presen[t]\.sh|plan_read_droppe[d]|plan_read_block[s]|proof_debt_ledger_pat[h]|co_debt_gap[s]|co_debt_gaps_loa[d]|co_debt_note[s]|_run_translatio[n]|translate_has_stat[e]|translate_state_ke[y]|translate_ledge[r]|TRANSLATE_HOME[S]|finding[-]stated|continuation[-]fill|interval[-]default|fill[-]report)([^A-Za-z0-9_]|$)' "$@"
 }
 
 names_standing() {  # -> `<file>:<line>:<text>` for each line naming a retired verb or, in the loaded set, a deleted plan section

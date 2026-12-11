@@ -1,14 +1,15 @@
 #!/bin/bash
 # tests/time-target.test.sh — each timed command of payload/scripts/lib/ceilings.sh SC_CEILING, over the long generated log,
 # within its target in tests/lib/time.target and within its program-start ceiling:
-#   §TIME     (t1) each key's least wall of up to TT_RUNS runs over `fixture_run 100 11700` within its bound; (t2) the log
-#             folded whole on the tick's path turns the tick red; (t3) a key with no target turns the judge red
+#   §TIME     (t1) each key's least wall of up to TT_RUNS runs over `fixture_run 100 11700` within its target; (t2) the log
+#             folded whole on the tick's path turns the tick red; (t3) a key with no target turns the judge red; (t4) a line
+#             with a third field turns it red; (o1) beside the log stand only the keys file and the copy's record, and no empty file
 #   §TOOL     tools/speed.sh: the least= of its median line, the stop at a run within SPEED_WITHIN, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
-# A key's bound is the third field of its line in tests/lib/time.target, its interim ceiling, while one is written, else its
-# target. The least of several runs is the figure, because a run is slowed by the machine and never sped up by it; the runs
-# stop at the first one within the bound, which leaves the verdict the least of all of them would give.
+# A key's bound is its target, the second field of its line in tests/lib/time.target. The least of several runs is the figure,
+# because a run is slowed by the machine and never sped up by it; the runs stop at the first one within the bound, which leaves
+# the verdict the least of all of them would give.
 # FIXTURE FIDELITY: every figure is the speed tool's own run of the command, under the shell the host starts it with, on copies
 # of a 100-row run the generator writes with each event's own writer (tests/lib/fixture-run.sh). The copies live under the
 # suite's TMPDIR, outside any `.bionic` path, so the governing-skill wall answers the guard key's edit on its usual path.
@@ -21,6 +22,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/seal-fixture.sh"
 . "$(dirname "$0")/lib/newest-bash.sh"
 SPT="$BIONIC_SCRIPTS_DIR/tools/speed.sh"; TARGETS="$BIONIC_SCRIPTS_DIR/tests/lib/time.target"
 CEILINGS="$BIONIC_SCRIPTS_DIR/payload/scripts/lib/ceilings.sh"
@@ -46,19 +48,21 @@ SCT="$(. "$CEILINGS" && printf '%s' "$SC_CEILING")"
 sc_ceil() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }'; }
 sc_judge() { local c; c="$(sc_ceil "$1" "$2")"; case "$c" in '') echo none ;; *[!0-9]*) echo nan ;; *) [[ $3 =~ ^[0-9]+$ ]] && [ "$3" -le "$c" ] && echo within || echo over ;; esac; }  # <table> <command> <starts>
 
-# tt_bounds <ceilings file> <target file> -> `<key> <bound> <target> <interim or ->` per key of the ceilings' SC_CEILING, or
-# `<key>: no target` for a key the targets leave out or give no number; 1 when one is left out, 2 when the first line names a
-# unit other than seconds.
+# tt_bounds <ceilings file> <target file> -> `<key> <target>` per key of the ceilings' SC_CEILING, or `<key>: no target` for a key
+# the targets leave out or give no number; 1 when one is left out, 2 when the first line names a unit other than seconds, 3 when
+# a key's line holds a third field, as an interim ceiling over its target would.
 tt_bounds() {
   awk -F'\t' -v keys="$(fl_keys "$1" | paste -sd' ' -)" '
     function num(s) { return s ~ /^[0-9]+(\.[0-9]+)?$/ }
     NR == 1 { if ($1 != "unit" || $2 != "s" || NF != 2) bad = 2; next }
-    num($2) && (NF == 2 || NF == 3 && num($3)) { t[$1] = $2; i[$1] = NF == 3 ? $3 : "-" }
+    /^#/ { next }
+    NF > 2 { print $1 ": a third field"; if (!bad) bad = 3; next }
+    num($2) { t[$1] = $2 }
     END {
       n = split(keys, K, " ")
       for (j = 1; j <= n; j++) {
         k = K[j]
-        if (k in t) print k, (i[k] == "-" ? t[k] : i[k]), t[k], i[k]
+        if (k in t) print k, t[k]
         else { print k ": no target"; if (!bad) bad = 1 }
       }
       if (bad == 2) print "unit: the first line is not `unit<TAB>s`"
@@ -81,7 +85,7 @@ tt_build 1900 & tt_build 11700 & wait
 FS="$(fl_copy 1900)"; FL="$(fl_copy 11700)"; BT_S="$FS"; BT_L="$FL"; BT_PLAN=.bionic/docs/plans/epic-01-fx/wave-01-fx.plan.md
 
 section "TIME — each timed command over the 11,701-line log within its bound"
-# fails-when: a key's least wall over the long log passes its interim ceiling, or its target where none is written (T-<key>);
+# fails-when: a key's least wall over the long log passes its target (T-<key>);
 # the log folded whole on the tick's path goes uncaught, as when the judge reads another command, another field than least=,
 # or compares the other way (t2, planted); a key of the table with no target, or a target that is no number, passes, as when the
 # loop reads the targets' keys and not the table's (t3).
@@ -90,20 +94,19 @@ expect_true "T fixture: the timed copy's log holds 11,701 lines (${TT_N:-none: $
 TT_B="$(tt_bounds "$CEILINGS" "$TARGETS")"; TT_BR=$?
 TT_KEYS="$(fl_keys "$CEILINGS")"; TT_KN="$(printf '%s\n' $TT_KEYS | grep -c .)"
 expect_eq "T meta: every key of the table has a number for its target, read from a file in seconds" "0 $TT_KN" \
-  "$TT_BR $(printf '%s\n' "$TT_B" | awk 'NF == 4 { n++ } END { print n + 0 }')"
+  "$TT_BR $(printf '%s\n' "$TT_B" | awk 'NF == 2 { n++ } END { print n + 0 }')"
 expect_true "T meta: the table's keys are read, $TT_KN of them" test "$TT_KN" -ge 19
 TT_OVER=""
-while read -r k b t i; do
-  [ -n "${t:-}" ] || continue
-  l="$(tt_time "$FL" "$k" "$b" "$k")"; w="$(tt_kv least "$l")"
-  tt_within "$w" "$b" || TT_OVER="$TT_OVER $k"
-  expect_true "T-$k least ${w:-none} s of $(tt_kv runs "$l") run(s) within ${b} s (target $t s$([ "$i" = - ] || echo ", interim ceiling $i s"))" \
-    tt_within "$w" "$b"
+while read -r k t; do
+  case "$k" in *:) continue ;; esac
+  l="$(tt_time "$FL" "$k" "$t" "$k")"; w="$(tt_kv least "$l")"
+  tt_within "$w" "$t" || TT_OVER="$TT_OVER $k"
+  expect_true "T-$k least ${w:-none} s of $(tt_kv runs "$l") run(s) within its target ${t} s" tt_within "$w" "$t"
 done <<< "$TT_B"
 expect_true "(t1) every timed command is within its target" test -z "$TT_OVER" -a "$TT_BR" = 0
 # The plant: the tick folds the log whole twenty times where it reads the record, about as many folds as a 2.6.0 command
-# made. One fold costs the tick about half a second here, inside the margin a bound keeps over the tick's own time, so twenty
-# pass the bound whether the tick stands at its interim ceiling's measure or at its target.
+# made. One fold costs the tick about half a second here, inside the margin a target keeps over the tick's own time, so twenty
+# pass it.
 TT_PLANT='    bionic_need reader.sh reader_facts && for _tt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do reader_facts "$POKER_RUN_PLAN" >/dev/null; done'
 anchor insert hooks/poker/tick.sh '    [ -z "$LT_REC" ] || { bionic_need line.sh line_held && bionic_need reader.sh reader_kept_read; }' "$TT_PLANT" "$SANDBOX/tick.sh"
 TT_TB="$(printf '%s\n' "$TT_B" | awk '$1 == "tick" { print $2 }')"
@@ -128,6 +131,36 @@ expect_eq "(t3) a key with no target fails" "1 zz: no target|1 tick: no target|1
   "$TT_ZR $(printf '%s\n' "$TT_Z" | grep -F ': no target')|$TT_TR $(printf '%s\n' "$TT_T" | grep -F ': no target')|$TT_XR $(printf '%s\n' "$TT_X" | grep -F ': no target')"
 printf 'unit\tms\n' > "$SANDBOX/ms.target"; tail -n +2 "$TARGETS" >> "$SANDBOX/ms.target"
 expect_eq "t3 a first line naming another unit fails" 2 "$(tt_bounds "$CEILINGS" "$SANDBOX/ms.target" >/dev/null; echo $?)"
+# fails-when: a line holds an interim ceiling past its target and the judge reads either field, so the key passes (t4).
+awk -F'\t' 'BEGIN { OFS = "\t" } $1 == "tick" { $3 = $2 * 2 } 1' "$TARGETS" > "$SANDBOX/interim.target"
+TT_I="$(tt_bounds "$CEILINGS" "$SANDBOX/interim.target")"; TT_IR=$?
+expect_eq "(t4) a line with a third field fails, where the table as written passes" "3 tick: a third field|0" \
+  "$TT_IR $(printf '%s\n' "$TT_I" | grep -F ': a third field')|$TT_BR"
+# fails-when: a command writes a file of answers beside the log, or leaves an empty file in the home (o1); the reader of the home
+# misses a planted leftover and an empty token (o1 meta).
+# tt_leave <copies> -> each of the nineteen commands run once on its copy from the snapshot, then per copy `<copy> <file>` for each
+# file in its home named for the run's log, or empty
+tt_leave() {
+  ( . "$SPT" || exit 9; for c in plain pr ready dispatch; do sp_restore "$1/$c" || exit 9; done
+    for k in $TT_KEYS; do sp_cmd "$k" "$1"; in="$(sp_input "$1/$SP_COPY" "$k-leave")"; sp_env "$1/$SP_COPY" "${SP_CMD[@]}" < "$in" > /dev/null 2>&1; done
+    for c in plain pr ready dispatch; do sp_settle "$1/$c"; tt_home "$1/$c" "$c"; done )
+}
+tt_home() {  # <copy> <name> -> `<name> <file>` for each file of the copy's home named for its log, or empty
+  local h="$1/proj/.git/bionic-seal" f s
+  s="$(cd "$h" && ls -- *.copy 2>/dev/null | head -1)"; s="${s%.copy}"
+  for f in "$h"/* "$h"/.[!.]*; do [ -f "$f" ] || continue
+    case "${f##*/}" in "$s".*) printf '%s %s\n' "$2" "${f##*/}" ;; *) [ -s "$f" ] || printf '%s %s\n' "$2" "${f##*/}" ;; esac
+  done | sed "s|$s|<log>|"
+}
+tt_left() { /usr/bin/grep -v -E ' <log>\.(log|keys|copy)$' || true; }  # <tt_home lines on stdin> -> what is beside the log but its own three files
+TT_L="$(tt_leave "$FL")"
+expect_eq "o1 meta: each copy's home holds the log, its keys and its record" "4 4 4" \
+  "$(for x in log keys copy; do printf '%s\n' "$TT_L" | grep -c " <log>\.$x\$"; done | paste -sd' ' -)"
+expect_eq "(o1) beside the log stand only the keys file and the copy's record, and no empty file" "" "$(printf '%s\n' "$TT_L" | tt_left)"
+TT_PL="$(seal_leftover "$FL/plain/proj/$BT_PLAN" .present x)"; TT_PE="$(seal_leftover "$FL/plain/proj/$BT_PLAN" .log.w.4242)"
+expect_eq "o1 meta: a planted leftover and an empty token are both read" "plain <log>.log.w.4242|plain <log>.present" \
+  "$(tt_home "$FL/plain" plain | tt_left | sort | paste -sd'|' -)"
+rm -f "$TT_PL" "$TT_PE"
 
 section "TOOL — the speed tool's least, its stop at a run within, and the ready copy's tree"
 # fails-when: the median line's least= is not the least of its valid walls (W-LEAST); SPEED_WITHIN stops before a run within

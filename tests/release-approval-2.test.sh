@@ -567,13 +567,13 @@ rr_card() {  # <the stopped run's line> -> the scorecard's whole-runs and waste 
 $1" "" rr_rows
   rr_score
 }
-# rp_plant <state|lists> <awk program> -> the path of lib/present.sh's stored part of PFC's run, made beside the copy and
-# rewritten through the program; nothing when no store was made
+# rp_plant <state|lists> <record>… -> the path of a leftover of 2.8.0's fold beside PFC's log, its head naming the log's end
 rp_plant() {
-  local s
-  s="$(cd "$RFC" && bash -c '. "$1/proof.sh" && _proof_reader_load && bionic_need present.sh present_at && present_at "$2" && present_at "$2" && printf "%s" "$_PRESENT_SFILE"' _ "$FC_LIB" "$PFC" 2>/dev/null)"
-  s="${s%.state}.$1"; [ -f "$s" ] || return 0
-  awk "$2" "$s" > "$s.new" && mv "$s.new" "$s" && printf '%s\n' "$s"
+  local c h
+  c="$(_seal_copy "$PFC")" && [ -f "$c" ] || return 0
+  h="off=$(wc -c < "$c" | tr -d ' ')"; [ "$1" = lists ] || h="$h|lines=$(awk 'END { print NR }' "$c")"
+  if [ "$1" = state ]; then seal_leftover "$PFC" ".3124615347.$1" "state/v1|plugin=2.8.0|fold=3124615347|$h" "edge|$(tail -1 "$c")" "${@:2}"
+  else seal_leftover "$PFC" ".3124615347.$1" "lists/v1|plugin=2.8.0|fold=3124615347|$h" "${@:2}"; fi
 }
 RR_OUT="$(rr_card "$(rr_run $RR_W/point-run-T5-a.log "$FC_B" 143 'answers=T5|' 10)")"
 expect_contains "RUNS-1 AC-13.1 two planned rows run, one unplanned run and one stopped, three proofs: the stopped run is without a result" \
@@ -583,8 +583,9 @@ expect_contains "RUNS-2 AC-13.4 room for four, three rows waiting and one runnin
 expect_contains "RUNS-3 a detached run stopped before its verb wrote its line is read from its booked copy, without a result" \
   "whole runs: 2 planned, 1 unplanned, 1 without a result" "$(rr_card "$(rr_run ".bionic/tmp/runs/point-T5_${FC_B:0:8}-run.sh.log" "$FC_B" 143 '' 10)")"
 fc_plan "$RR_EVS" "" rr_rows
-RR_PL="$(rp_plant lists '1; /^whole[|]/ && /answers=unplanned/')"; RR_PS="$(rp_plant state '/^sum[|]of=room[|]/ { sub(/[|]t=[0-9]+/, "|t=36000") } 1')"
-expect_eq "RUNS-4 an unplanned run doubled in the stored lists beside the copy and ten hours of room in its stored state change neither scorecard line" \
+RR_U="whole|n=9|run/v1|ev=run|log=$RR_W/point-run-T5-b.log|answers=unplanned|at=2026-10-12T10:50:00Z"
+RR_PL="$(rp_plant lists "$RR_U" "$RR_U")"; RR_PS="$(rp_plant state 'sum|of=room|n=2|s=0|t=36000|last=1|on=1|w=')"
+expect_eq "RUNS-4 an unplanned run doubled in a leftover of the lists beside the copy and ten hours of room in a leftover state change neither scorecard line" \
   "2|1|whole runs: 2 planned, 1 unplanned, 0 without a result · target 2 planned, at most 1 unplanned|yes" \
   "$(/usr/bin/grep -c '^whole|.*answers=unplanned' "$RR_PL" 2>/dev/null)|$(/usr/bin/grep -c '^sum|of=room|.*t=36000' "$RR_PS" 2>/dev/null)|$(rr_score | tee "$TMPROOT/rr4" | /usr/bin/grep '^whole runs:')|$(fc_has "$(cat "$TMPROOT/rr4")" 'narrow 60 min')"
 
@@ -624,8 +625,8 @@ expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the 
   "193|193|193" "$CN_SF|$CN_ACTS|$CN_SUM"
 expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
   "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
-CN_P="$(rp_plant lists '1; END { print "hand|what=intruder|act=planted|why=a stored item|at=2026-10-12T16:00:00Z" }')"; fc_page --preview
-expect_eq "CN-5 a hand act planted in the stored lists beside the copy is drawn by no card, where the log's acts are" "1|yes|" \
+CN_P="$(rp_plant lists 'hand|what=intruder|act=planted|why=a stored item|at=2026-10-12T16:00:00Z')"; fc_page --preview
+expect_eq "CN-5 a hand act planted in a leftover of the lists beside the copy is drawn by no card, where the log's acts are" "1|yes|" \
   "$(/usr/bin/grep -c '^hand|what=intruder' "$CN_P" 2>/dev/null)|$(fc_has "$FC_OUT" 'by hand: amend 164')|$(fc_has "$FC_OUT" 'intruder')"
 rm -f "$FC_REC/hand-acts.md"
 
@@ -811,8 +812,8 @@ expect_eq "sd2-pre the same three surfaces still print (their extractors read re
   "$(fc_has "$SD_CARD2" 'whole suite: ')|$(fc_has "$SD_SR2" 'tests.suites-run: ')|$(fc_has "$SD_TICK2" 'poker: sitrep ')"
 expect_eq "sd2 after a later green verdict of a.test.sh none of the three names it" "||" "$(sd_names "$SD_TICK2")|$(sd_names "$SD_SR2")|$(sd_names "$SD_CARD2")"
 printf 'run/v1|ev=published|row=T7|commit=%s|kind=queue|by=w-T7|why=landed|at=2026-10-12T14:30:00Z\n' "$FC_F6" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-SD_P="$(rp_plant state '1; /^pub[|]row=T7[|]/ { sub(/row=T7/, "row=T8"); print }')"; SD_TICK3="$(sd_tick_on)"
-expect_eq "sd3 a landing copied in the stored state beside the copy is owed by no tick, where the log's new landing is" "1|yes|" \
+SD_P="$(rp_plant state "pub|row=T8|first=2026-10-12T14:30:00Z|n=1|ev=published|row=T8|commit=$FC_F6|kind=queue|by=w-T8|why=landed|at=2026-10-12T14:30:00Z")"; SD_TICK3="$(sd_tick_on)"
+expect_eq "sd3 a landing in a leftover state beside the copy is owed by no tick, where the log's new landing is" "1|yes|" \
   "$(/usr/bin/grep -c '^pub|row=T8|' "$SD_P" 2>/dev/null)|$(fc_has "$SD_TICK3" "LANDED T7 $FC_F6")|$(fc_has "$SD_TICK3" 'LANDED T8')"
 
 section "§STANDING-FINDINGS: a question's newest pass is its whole reading: a defect two passes registered is listed once on the card, in the Known limits and in the PR facts"
@@ -854,11 +855,10 @@ sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines na
 }
 SF_N="$(sf_count)"
 expect_eq "(sf1) one line per defect on the card, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
-# The mutant keys each pass by its record path in the stored state, under a fold name of its own, so the first pass is
-# never superseded.
-SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"; SF_P=payload/scripts/lib/present.sh
+# The mutant keys each pass by its record path in the kept fold, so the first pass is never superseded.
+SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"; SF_P=payload/scripts/lib/reader.sh
 cp -R "$BIONIC_HOOKS_DIR" "$SF_M/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SF_M/payload/scripts"
-sed 's/"|scope=" vf("scope")/"|scope=" vf("evidence")/; s/^PRESENT_FOLD=/&1/' "$BIONIC_HOOKS_DIR/../$SF_P" > "$SF_M/$SF_P"
+anchor file payload/scripts/lib/reader.sh '"|scope=" vf("scope")' '"|scope=" vf("evidence")' "$SF_M/$SF_P"
 expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
   "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../$SF_P" "$SF_M/$SF_P" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
 git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"

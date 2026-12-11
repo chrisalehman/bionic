@@ -229,8 +229,8 @@ RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 # Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
 # rows' kinds, and never written.
 _proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
-# `check` holds one fold for its process tree (proof_hold_begin); `run` writes the plan, so it holds nothing.
-if [ "$VERB" = check ] && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
+# A short command: its process tree reads one fold of the log (proof_hold_begin), dropped at an append and at the exit.
+if proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
 co_ask() {  # <reader question's function> [args] -> its answer, over the kept fold of this run
   local q="$1"; shift
   _proof_ask "$PLAN" "$q" "$PLAN" "$@"
