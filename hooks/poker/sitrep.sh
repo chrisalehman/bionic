@@ -201,7 +201,8 @@ pages_owed() {
 # or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
 # weight, a verify task ahead of every integrate task unless that edge closes a cycle.
 sitrep_chain() {
-  local out n="${2//[!$'\n']/}"
+  local out n=0 l
+  while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
   out="$( { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
       m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); printf "U\t%s\t%d\t%s\n", $1, m, k }'
     printf '%s\n' "${3:-}"
@@ -228,7 +229,7 @@ sitrep_chain() {
             if (v == g || (v SUBSEP g) in has || reach(g, v)) continue
             printf "E\t%s\t%s\n", v, g; adj[v] = adj[v] " " g; has[v SUBSEP g] = 1
           }
-      }' | units_chain "$(( ${#n} + 1 ))" 2>&1 )"
+      }' | units_chain "$n" 2>&1 )"
   case "$out" in
     chain$'\t\t'*) printf 'none\n' ;;
     chain$'\t'*) printf '%s\n' "${out%%$'\n'*}" ;;
