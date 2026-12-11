@@ -5,8 +5,8 @@
 # command that only names the words passes, and the orchestrator's own call passes.
 # Every command here is a payload the hook judges; none is run. HOME, CLAUDE_CONFIG_DIR and BIONIC_PLUGINS_DIR point
 # into the sandbox so the loader cannot reach the installed plugin.
-# FIXTURE FIDELITY: each repository is a real `git init` with the engaged marker the wall's engagement guard reads, and
-# no roster file, so a refusal cannot come from a wall that needs one. The payload's shape (agent_id with agent_type,
+# FIXTURE FIDELITY: each repository is tests/lib/bash-walls-world.sh's real `git init` with the engaged marker the
+# wall's engagement guard reads, and no roster file, so a refusal cannot come from a wall that needs one. The payload's shape (agent_id with agent_type,
 # tool_input.command) is tests/background-suite-guard.test.sh's mk_payload.
 # ANTI-VACUITY: every section that asserts a pass first refuses a real stash in the same fixture, on the same stderr.
 
@@ -14,6 +14,8 @@ set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+# mk_repo <name> [engaged:yes|no]: a fixture repository with one commit, and no roster, because the stash arm needs none.
+. "$(dirname "$0")/lib/bash-walls-world.sh" || { echo "stash-wall.test.sh: cannot load lib/bash-walls-world.sh"; exit 1; }
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 WALLS="$REPO_ROOT/payload/hooks/bash-walls.sh"
@@ -29,19 +31,6 @@ REFUSED="bionic: stash refused — the stash is one shelf shared by every worker
 FAKE_HOME="$SANDBOX/home"
 mkdir -p "$FAKE_HOME/.claude/projects/-sandbox"
 : > "$FAKE_HOME/.claude/projects/-sandbox/$SID.jsonl"
-
-# mk_repo <name> [engaged:yes|no] — a fixture repository with one commit and no roster: the stash arm needs none.
-mk_repo() {
-  local repo="$SANDBOX/$1/repo"
-  mkdir -p "$repo/.bionic/tmp"
-  git -C "$repo" init -q 2>/dev/null
-  [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$repo" ] || { echo "mk_repo: no repository of its own at $repo" >&2; exit 1; }
-  echo seed > "$repo/README.md"
-  git -C "$repo" add README.md
-  git -C "$repo" -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm seed 2>/dev/null
-  [ "${2:-yes}" = yes ] && : > "$repo/.bionic/tmp/engaged-$SID.state"
-  printf '%s' "$repo"
-}
 
 # mk_payload <cwd> <command> [agent_id] — a PreToolUse Bash payload; an agent id brings its agent type with it.
 mk_payload() {
