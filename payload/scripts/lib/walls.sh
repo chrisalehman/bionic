@@ -1157,7 +1157,7 @@ DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 #   bound-open <p>       enforce p          bound-closed <p>  p, not enforced
 #   bound-unreadable <p> refused            fallback <p>      announced, judged as none
 #   none                 active_plan        anything else     no plan
-# Every fact is read from the present beside the log's sealed copy (_PROOF_FRESH).
+# Every fact is judged on a fill no older than the log (_PROOF_FRESH).
 _PROOF_FRESH=1
 _eg_bound="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" && _run_place "$_eg_bound" >/dev/null 2>&1 \
   && _proof_facts "$_eg_bound" >/dev/null 2>&1 || :
