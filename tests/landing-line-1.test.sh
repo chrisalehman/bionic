@@ -548,6 +548,25 @@ expect_eq "(pt2) a second line prints each part's median and 75th percentile" \
 expect_eq "(pg) the gate's ten minutes name T1's a, which held the room; the rows that never waited name none" \
   "held-by=T1/a.test.sh:10.0m|held-by=-|held-by=-" \
   "$(for r in T4 T1 T3; do pt_parts "$PTR" "$r" | sed 's/.* //'; done | paste -sd'|' -)"
+# fails-when: a holder's run is read by splitting its suite's name on a hyphen (pgh), or held-by is settled when the held
+# row lands, before a holder's verdict is written (pgl).
+# T4 waits 4-14 for b while T1 runs <suite>, admitted at 3, its verdict at <mm>, published a minute later.
+pt_hold() {  # <T1's suite> <T1's verdict mm> -> T4's held-by
+  local w; w="$(ll_world)"
+  { pt_l 00 'ev=ready|row=T1|commit=c1'; pt_l 01 'ev=ready|row=T4|commit=c4'
+    pt_l 02 'ev=check|state=start|row=T1|commit=c1'; pt_l 02 'ev=candidate|row=T1|base=b0|commit=k1'
+    pt_l 03 'ev=check|state=start|row=T4|commit=c4'; pt_l 03 'ev=candidate|row=T4|base=b0|commit=k4'
+    if [ "$2" -lt 20 ]; then pt_v "$2" T1 k1 "$1" green 03 03; pt_l $(($2 + 1)) 'ev=published|row=T1|commit=k1|kind=queue|by=-|why=-'; fi
+    pt_v 20 T4 k4 b.test.sh green 04 14; pt_l 21 'ev=published|row=T4|commit=k4|kind=queue|by=-|why=-'
+    if [ "$2" -gt 21 ]; then pt_v "$2" T1 k1 "$1" green 03 03; pt_l $(($2 + 1)) 'ev=published|row=T1|commit=k1|kind=queue|by=-|why=-'; fi
+  } >> "$(ll_log "$w")"
+  seal_fixture "$(ll_plan "$w")" "$(ll_log "$w")"
+  pt_parts "$(pt_report "$w")" T4 | sed 's/.* //'
+}
+expect_eq "(pgh) a holder whose suite's name holds a hyphen is named, beside (pg)'s plain name" \
+  "held-by=T1/a.test.sh:10.0m|held-by=T1/a-b.test.sh:10.0m" "$(pt_hold a.test.sh 15)|$(pt_hold a-b.test.sh 15)"
+expect_eq "(pgl) a holder whose verdict is written after the held row landed is named" \
+  "held-by=T1/a.test.sh:10.0m" "$(pt_hold a.test.sh 25)"
 # THE 2.7.0 SHAPE: T3 again, carried by a drainer; a batch stands for the check's start, no drainer is queued.
 PO="$(ll_world)"
 { pt_l 29 'ev=drain|state=stop|why=idle'; pt_l 30 'ev=ready|row=T3|commit=c3'; pt_l 31 'ev=drain|state=start'

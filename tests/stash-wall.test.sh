@@ -1,8 +1,9 @@
 #!/bin/bash
 # tests/stash-wall.test.sh — hooks/bash-walls.sh refuses a dispatched agent's git stash: the stash is one shelf in the
-# person's repository, shared by every worker. Any real `git stash` (list and create included) and a `git update-ref`
-# naming refs/stash are refused in an engaged session for a call that carries an agent id, with no roster needed; a
-# command that only names the words passes, and the orchestrator's own call passes.
+# person's repository, shared by every worker. Any real `git stash` (list and create included), a `git update-ref`
+# naming refs/stash and a `git reflog delete` or `expire` naming it (stash or refs/stash) are refused in an engaged
+# session for a call that carries an agent id, with no roster needed; a command that only names the words, or a
+# reflog command that reads or names another ref, passes, and the orchestrator's own call passes.
 # Every command here is a payload the hook judges; none is run. HOME, CLAUDE_CONFIG_DIR and BIONIC_PLUGINS_DIR point
 # into the sandbox so the loader cannot reach the installed plugin.
 # FIXTURE FIDELITY: each repository is tests/lib/bash-walls-world.sh's real `git init` with the engaged marker the
@@ -84,6 +85,15 @@ refused "w1l bash -c" "$R1" "bash -c 'git stash drop'"
 refused "w1m quotes inside the word" "$R1" "git 'sta'sh list"
 refused "w1n a backslash inside the word" "$R1" 'git st\ash list'
 refused "w1o a quoted ref" "$R1" 'git update-ref -d "refs/stash"'
+refused "w1p reflog delete of refs/stash@{0}" "$R1" 'git reflog delete refs/stash@{0}'
+refused "w1q reflog delete of stash@{0}" "$R1" 'git reflog delete stash@{0}'
+refused "w1r reflog expire of refs/stash" "$R1" 'git reflog expire --expire-unreachable=now refs/stash'
+refused "w1s reflog expire of stash" "$R1" 'git reflog expire --expire=now --expire-unreachable=now stash'
+refused "w1t reflog delete, quoted ref and -C" "$R1" "git -C $R1 reflog delete --rewrite 'refs/stash@{1}'"
+refused "w1u reflog delete after another ref" "$R1" 'git reflog delete HEAD@{0} refs/stash@{0}'
+refused "w1v reflog expire, chained" "$R1" 'git reflog expire --expire=now stash && git gc --prune=now'
+refused "w1w reflog expire --all" "$R1" 'git reflog expire --expire=now --all'
+refused "w1x reflog delete --all" "$R1" 'git reflog delete --all'
 EXTRA_ENV="BIONIC_WALL_VERBOSE=1"
 walled "$R1" "git stash list"
 expect_contains "w1: the detail names the person's repository" "one shelf in the person's repository, shared by every worker" "$ERR"
@@ -100,6 +110,29 @@ passes "w2e update-ref of another ref" "$R2" "git update-ref refs/heads/stash-no
 passes "w2f a branch named for the word" "$R2" "git branch stash-notes"
 passes "w2g reading the ref file" "$R2" "cat .git/refs/stash 2>/dev/null; true"
 passes "w2h echo" "$R2" "echo git stash"
+refused "w2 control: a reflog delete of refs/stash in the same fixture" "$R2" 'git reflog delete refs/stash@{0}'
+passes "w2i reflog show refs/stash reads" "$R2" "git reflog show refs/stash"
+passes "w2j reflog show stash reads" "$R2" "git reflog show stash"
+passes "w2k reflog delete of another ref" "$R2" 'git reflog delete refs/heads/main@{0}'
+passes "w2l reflog expire of another ref" "$R2" 'git reflog expire --expire=now refs/heads/stash-notes'
+passes "w2m reflog expire of HEAD" "$R2" 'git reflog expire --expire=now HEAD'
+passes "w2n reflog with a branch named stash-notes" "$R2" 'git reflog delete stash-notes@{0}'
+passes "w2o reflog alone" "$R2" "git reflog"
+passes "w2p reflog delete with no ref" "$R2" "git reflog delete"
+passes "w2q reflog show --all reads" "$R2" "git reflog show --all"
+
+section "w2b — the word screen keeps an ordinary command from the recogniser"
+# xtrace names a function the hook calls; a command with neither word never calls the recogniser, one with a word does.
+R5=$(mk_repo w2b)
+EXTRA_ENV="SHELLOPTS=xtrace"
+walled "$R5" "git reflog show --all"
+expect_contains "w2b control: a reflog command reaches the recogniser" "_wall_stash_run" "$ERR"
+walled "$R5" "git stash list"
+expect_contains "w2b control: a stash command reaches the recogniser" "_wall_stash_run" "$ERR"
+walled "$R5" "git status --short"
+expect_status "w2b: a command with neither word passes" 0 "$ST"
+expect_absent "w2b: a command with neither word never reaches the recogniser" "_wall_stash_run" "$ERR"
+EXTRA_ENV=""
 
 section "w3 — the orchestrator's own call passes"
 R3=$(mk_repo w3)

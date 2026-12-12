@@ -143,10 +143,10 @@ fi
 
 # THE STASH, for `wall_stash`: any agent's call, no roster asked; the word screen starts no program.
 BIONIC_STASH_RUN=""; _bw_st=0
-case "$COMMAND" in *stash*) _bw_st=1 ;; esac
+case "$COMMAND" in *stash*|*reflog*) _bw_st=1 ;; esac
 if [ "$_bw_st" = 0 ]; then
   _wall_screen "$COMMAND"
-  case "$_WALL_STRIPPED" in *stash*) _bw_st=1 ;; esac
+  case "$_WALL_STRIPPED" in *stash*|*reflog*) _bw_st=1 ;; esac
 fi
 if [ "$_bw_st" = 1 ] && [ -n "$(bionic_jq .agent_id)" ]; then
   BIONIC_STASH_RUN="$(_wall_stash_run "$COMMAND")" || BIONIC_STASH_RUN=""
