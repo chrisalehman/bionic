@@ -38,6 +38,12 @@ D7 to D11, checked against `e435bc5df`, the head after the fix rows T90 and T91.
 - It **amends ADR-060's width rule**: the gate no longer answers width to the oldest landing first and zero to the
   younger ones. Each runner is answered by the room there is. The gate stays the one owner of capacity.
 
+**Amended by** ADR-114 (Proposed 2026-12-11), "A landing runs its own tests": a row's check runs the suites its own
+commits add or change against its base, not the brief's `Lands-on:` list, which is deleted with the roster's
+`lands_on=` field and `amend --lands`; and a red counts as one the branch already carries only when the row's log holds
+at least one `FAIL: ` line and every one of them is in the head's log. The Decision below is as it was ruled; ADR-114
+states what no longer holds.
+
 ## Context
 
 In wave 57 a landing's wait was mostly the queue. Of 12,846 landing-minutes over 73 landings, 61 % was time a row sat

@@ -28,6 +28,12 @@ created: 2026-12-07
 D24 to D30, D36 and D38, checked against `e435bc5df`. Reviewed whole at that head (`critic-adversarial-2.md`,
 `critic-structure-2.md`, both flag, no S1 or S2). It supersedes no earlier record.
 
+**Amended by** ADR-115 (Proposed 2026-12-11), "A design call is challenged": a ruling no longer states whether it
+removes its cause or fences it. A call states its cause, what is decided and where it belongs, passes one door,
+`ruling_call`, which asks a fresh model before it is recorded, and the structure review answers it by name;
+`--removes`, `--fences`, `kind=` and `leaves=` are deleted, and the card names no fences. Decision 1 below is as it was
+ruled; ADR-115 states what replaced it.
+
 ## Context
 
 What the person reads and decides was drawn from guesses where a record held the answer. The release card drew one line

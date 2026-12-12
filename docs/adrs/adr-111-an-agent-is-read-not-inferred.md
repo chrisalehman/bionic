@@ -33,6 +33,12 @@ the session, and the quiet arm that read it is deleted. What remains of that dec
 owed past the limit is sent once. ADR-105's other decisions stand, and a wake's key is still its act and the facts it
 rests on.
 
+**Amended by** ADR-117 (Proposed 2026-12-11), "A slot has one owner": the scheduler, the admission controller and the
+turn-end hook count a freed slot through one function, `roster_slot_holders`, and a stop that was made frees the slot
+whatever the last listing of agents says, so decision 3's freed slot no longer rests on a listing taken after the
+stop; and a start whose brief states no time is refused, so decision 2 can name every agent once its time has passed.
+The Decision below is as it was ruled; ADR-117 states what no longer holds.
+
 ## Context
 
 The run that built this release was driven by 2.7.0, and 2.7.0's claim that the session is woken once per change of

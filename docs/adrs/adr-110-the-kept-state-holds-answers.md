@@ -47,6 +47,13 @@ lines, the kept state is disposable, and a suite waits on an event. These parts 
   `starts.ceiling` is deleted, and `SC_CEILING` in `payload/scripts/lib/ceilings.sh` is the one table, which the release
   check reads (D21, T5).
 
+**Superseded by** ADR-116 (Proposed 2026-12-11), "The log is the only record". The kept state, its plain-lines file,
+its key and the fold that wrote it are deleted, and a command works its answers out afresh from one read of the log.
+Decisions 1 and 2 below no longer hold. Decision 3, a hook timed under the shell its first line names, and decision 5,
+the third late refusal guides, stand as built. Decision 4 stands for the table: `SC_CEILING` is still the one table of
+start ceilings, and every key of it is now judged by `tests/time-target.test.sh`, which replaced `tests/flat.test.sh`
+(ADR-119).
+
 ## Context
 
 2.7.0's timed commands stopped reading the log whole, but the kept present each one loaded held most of the run's
