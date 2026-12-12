@@ -141,7 +141,7 @@ if [ "$_bw_mem" = 1 ] && wall_libs memory-store cmd-class.sh; then
   BIONIC_MEM_PROJECTS="$_bw_ch/projects"
 fi
 
-# THE STASH, for `wall_stash`: any agent's call, no roster asked; the word screen (stash or reflog) starts no program.
+# THE STASH, for `wall_stash`: any agent's call, no roster asked; the word screen starts no program.
 BIONIC_STASH_RUN=""; _bw_st=0
 case "$COMMAND" in *stash*|*reflog*) _bw_st=1 ;; esac
 if [ "$_bw_st" = 0 ]; then
