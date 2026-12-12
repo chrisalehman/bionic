@@ -181,10 +181,11 @@ CO_RC=0
 # run_close <project> <verb> -> CO_OUT (stdout and stderr) and CO_RC
 run_close() {
   local proj="$1" verb="$2" f="$SANDBOX/co-out"
+  mkdir -p "$SANDBOX/tmp"
   # claude_home() reads CLAUDE_CONFIG_DIR before HOME, and this suite's own session sets it, so it is pinned too.
   ( in_fixture "$proj" || exit 9
     HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" \
-      BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
+      BIONIC_CLAUDE_HOME="$SB_HOME/.claude" TMPDIR="$SANDBOX/tmp" \
       bash "$SCRIPT" "$proj/$PLAN_REL" "$verb" ) > "$f" 2>&1
   CO_RC=$?
   CO_OUT="$(cat "$f")"
