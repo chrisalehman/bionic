@@ -288,14 +288,16 @@ docs_path() {
   printf '%s/%s\n' "$root" "$p"
 }
 
-# Under $HOME, where no project can commit it; the slug is <basename>-<cksum of the path>.
+# Under claude_home, where no project can commit it, unless that is /.claude from an empty HOME; the slug is
+# <basename>-<cksum of the path>.
 # [INSTRUMENT]
-audit_path() {  # $1=project root → absolute audit-file path; rc 1 if no $HOME
-  [ -n "${HOME:-}" ] || return 1
-  local base="${1%"${1##*[!/]}"}" sum
+audit_path() {  # $1=project root → absolute audit-file path; rc 1 with no home
+  local home base="${1%"${1##*[!/]}"}" sum
+  bionic_need roots.sh claude_home && home="$(claude_home)" || return 1
+  [ "$home" != /.claude ] || [ -n "${HOME:-}" ] || return 1
   base="${base##*/}"; base="${base:-${1:0:1}}"
   sum=$(printf '%s' "$1" | cksum)
-  printf '%s/.claude/logs/%s-%s/sdlc-audit.md' "$HOME" "${base//[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]/-}" "${sum%% *}"
+  printf '%s/logs/%s-%s/sdlc-audit.md' "$home" "${base//[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]/-}" "${sum%% *}"
 }
 
 # Appends to the audit file and echoes to stderr, failing open with no fallback into the project's tree. The caller
@@ -313,7 +315,7 @@ log_finding() {  # $1=check-id  $2=detail — never blocks, always returns 0
 
 # Beside the audit file, by audit_path's slug.
 # [INSTRUMENT]
-answers_path() {  # $1=project root → absolute permission-answers log path; rc 1 if no $HOME
+answers_path() {  # $1=project root → absolute permission-answers log path; rc 1 with no home
   local a
   a=$(audit_path "$1") || return 1
   printf '%s/permission-answers.log' "${a%/*}"
