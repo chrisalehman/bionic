@@ -1548,9 +1548,7 @@ plan_delivered() {
   local rc=0
   [ -f "${1:-}" ] || return 1
   run_open "$1" || rc=$?
-  [ "$rc" -eq 1 ] || return 1
-  case "${_PROOF_PLACE:-}" in *state=delivered*) return 0 ;; esac
-  return 1
+  [ "$rc" -eq 1 ] && [ "$KEYS_STATE" = delivered ]
 }
 
 # plan_verb_open <verb> [closed-ok] -> sets PV_REPO, PV_PLAN, PV_CUR, PV_NEW, PV_MARK, PV_SID and arms the
