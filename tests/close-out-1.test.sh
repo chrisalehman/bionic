@@ -103,6 +103,7 @@ expect_eq "1.0: the fixture starts with three entries under .bionic/tmp/" "3" "$
 P1_SUM0="$(sha_of "$P1/$PLAN_REL")"
 P1_H="$SANDBOX/p1-tmp/bionic-scratch-$UID"; mkdir -p "$P1_H/fixture/gone" "$P1_H/fixture/open" "$P1_H/ses-2/x"
 roster_row_fixture session=fixture name=open agent_id=a1 >> "$P1/.bionic/tmp/roster-fixture.state"
+( in_fixture "$P1" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$P1" fixture "$P1/$PLAN_REL" ) >/dev/null 2>&1
 TMPDIR="$SANDBOX/p1-tmp" run_close_as fixture "$P1" run
 
 expect_eq "1a: run exits 0" "0" "$CO_RC"
@@ -130,6 +131,18 @@ expect_eq "1ak: the step answer at the close's step 8 carries what it cleaned" "
 P1_S9="$(co_step_answer "$P1")"
 expect_eq "1al: …and after the close it carries the delivery and the archive's line, the run delivered" "n=9|yes|yes|state=delivered" \
   "$(printf '%s\n' "$P1_S9" | sed -n 1p)|$(contains "$P1_S9" "delivered=")|$(contains "$P1_S9" "archived=bionic: archive")|$(printf '%s\n' "$P1_S9" | tail -1)"
+
+# A close run under a session bound to no run, or to another run's plan, sweeps none of that session's scratch.
+for P1S in none other; do
+  PS="$(co_fixture p1-$P1S)"; advance_to "$PS" 8
+  PS_H="$SANDBOX/p1-$P1S-tmp/bionic-scratch-$UID"; mkdir -p "$PS_H/ses-$P1S/gone" "$PS_H/ses-$P1S/open"
+  roster_row_fixture session=ses-$P1S name=open agent_id=a1 >> "$PS/.bionic/tmp/roster-ses-$P1S.state"
+  [ "$P1S" = none ] || ( in_fixture "$PS" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1
+    bound_marker "$PS" "ses-$P1S" "$PS/.bionic/docs/plans/epic-fx/epic.plan.md" ) >/dev/null 2>&1
+  TMPDIR="$SANDBOX/p1-$P1S-tmp" run_close_as "ses-$P1S" "$PS" run
+  expect_eq "1h2-$P1S: a close under a session bound to no run, or to another run's plan, reaches the wipe and leaves that session's folders, closed-looking or not" "0|yes|yes|yes" \
+    "$CO_RC|$(contains "$CO_OUT" "tmp-wiped: ")|$([ -d "$PS_H/ses-$P1S/gone" ] && echo yes || echo no)|$([ -d "$PS_H/ses-$P1S/open" ] && echo yes || echo no)"
+done
 
 PA="$(co_fixture p-arch)"; advance_to "$PA" 8; rm -f "$PA/$EPIC_REL"
 run_close "$PA" run

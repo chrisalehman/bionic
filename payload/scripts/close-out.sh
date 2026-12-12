@@ -781,6 +781,13 @@ ${n##*/}
   [ "$CO_SCRATCH_KEPT" -gt 0 ] || rmdir "$s" 2>/dev/null || :
 }
 
+_co_bound_here() {
+  local bound
+  [ -n "$CO_SID" ] && bound="$(session_plan "$ROOT" "$CO_SID" 2>/dev/null)" && [ -n "$bound" ] || return 1
+  bound="$(cd "${bound%/*}" 2>/dev/null && pwd -P)/${bound##*/}"
+  [ "$bound" = "$PLAN" ]
+}
+
 # This session's engaged marker is its binding, which every plan verb asks: kept here and removed last
 # (act_disengage), so a refusal later in the tail leaves the person a verb to repair by.
 act_tmp() {
@@ -788,7 +795,8 @@ act_tmp() {
   before="$(tmp_count)"
   # The roster this reads is wiped below, so the session's scratch folder is swept first.
   scratch_home "$CO_SID"
-  if [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && scratch_home_ours; then
+  # Another run's session owns scratch this roster cannot judge.
+  if _co_bound_here && [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && scratch_home_ours; then
     _co_tmp_scratch "$SCRATCH_SESSION"
   fi
   if [ -n "$CO_SID" ]; then
