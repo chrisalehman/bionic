@@ -92,6 +92,8 @@ refused "w1s reflog expire of stash" "$R1" 'git reflog expire --expire=now --exp
 refused "w1t reflog delete, quoted ref and -C" "$R1" "git -C $R1 reflog delete --rewrite 'refs/stash@{1}'"
 refused "w1u reflog delete after another ref" "$R1" 'git reflog delete HEAD@{0} refs/stash@{0}'
 refused "w1v reflog expire, chained" "$R1" 'git reflog expire --expire=now stash && git gc --prune=now'
+refused "w1w reflog expire --all" "$R1" 'git reflog expire --expire=now --all'
+refused "w1x reflog delete --all" "$R1" 'git reflog delete --all'
 EXTRA_ENV="BIONIC_WALL_VERBOSE=1"
 walled "$R1" "git stash list"
 expect_contains "w1: the detail names the person's repository" "one shelf in the person's repository, shared by every worker" "$ERR"
@@ -117,6 +119,7 @@ passes "w2m reflog expire of HEAD" "$R2" 'git reflog expire --expire=now HEAD'
 passes "w2n reflog with a branch named stash-notes" "$R2" 'git reflog delete stash-notes@{0}'
 passes "w2o reflog alone" "$R2" "git reflog"
 passes "w2p reflog delete with no ref" "$R2" "git reflog delete"
+passes "w2q reflog show --all reads" "$R2" "git reflog show --all"
 
 section "w3 — the orchestrator's own call passes"
 R3=$(mk_repo w3)
