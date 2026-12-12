@@ -147,12 +147,6 @@ _log_copy_put() {
 _log_bytes() { local LC_ALL=C; _LB="${#1}"; }  # <text> -> _LB
 
 log_newer() { [ -n "$(find "$1" -newer "$2" 2>/dev/null)" ]; }
-log_since() {
-  local t
-  t="$(tail -c "+$(($2 + 1))" "$1" 2>/dev/null; printf x)"; t="${t%x}"
-  [ -z "${BIONIC_COUNT:-}" ] || { _log_bytes "$t"; printf 'bytes log_since %s\n' "$_LB"; } 2>/dev/null >>"$BIONIC_COUNT" || :
-  printf '%s' "$t"
-}
 
 log_count_bytes() {
   local t

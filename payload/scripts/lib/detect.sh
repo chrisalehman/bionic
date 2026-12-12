@@ -36,7 +36,7 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 # time.sh is a soft source: a copy read away from its directory still loads.
 bionic_need time.sh _time_epoch || :
 bionic_need deps.sh check_dep
-bionic_need env.sh rc_get
+bionic_need env.sh rc_state
 bionic_need shell.sh shell_rc_file
 bionic_need roots.sh plugin_root
 
@@ -573,11 +573,7 @@ detect_plugin_registered() {
 #   2  no registry file at all
 #   3  no entry for this name, or the registry could not be parsed
 #   4  the entry is there and names a directory that does not exist
-#
-# DETECT_PLUGIN_ROOT_JQ is the same program with bionic bound, a literal because
-# skills/canonical-sdlc/SKILL.md carries it verbatim for pasting. Nothing pins the two equal.
 DETECT_PLUGIN_INSTALL_PATH_JQ='.plugins // {} | to_entries[] | select(.key | split("@")[0] == $n) | .value[0].installPath // empty'
-DETECT_PLUGIN_ROOT_JQ='.plugins // {} | to_entries[] | select(.key | split("@")[0] == "bionic") | .value[0].installPath // empty'
 
 # What the registry records for <name>, with no claim the directory exists: the refusal names it.
 _detect_registry_install_path() {  # <plugin-name>

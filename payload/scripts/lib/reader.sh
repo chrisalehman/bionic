@@ -221,7 +221,7 @@ reader_fill() (
     "$_LINE_FIELDS_AWK$_READER_FACTS_AWK"'BEGIN { rf_ids(ids) }'"$_READER_FILL_AWK"
 )
 
-# reader_kept <plan, run log or -> <state|lists|both|answers> [<kind>…] -> the stored state's, lists' or answers' records,
+# reader_kept <plan, run log or -> <state|lists|both|answers> [<kind>…] -> the kept state's, lists' or answers' records,
 # folded from the log's lines; `both` puts a `lists/v1` line between. 2 unread
 reader_kept() {
   local src="${1:-}" part="${2:-}" t IFS=$' \t\n'
@@ -235,8 +235,7 @@ reader_kept() {
 _reader_kept_pick() {
   local part="$1"; shift
   LC_ALL=C awk -F'|' -v part="$part" -v kinds=" $* " '
-    $1 ~ /^(state|lists)\/v1$/ { if ($1 == "lists/v1") { pl = 1; if (part == "both") print }; next }
-    !pl && $1 == "edge" { next }
+    $1 == "lists/v1" { pl = 1; if (part == "both") print; next }
     substr($0, 1, 2) == "  " { if (keep) print; next }
     { keep = (part == "both" || (part == "lists") == pl || part == "answers") && (kinds == "  " || index(kinds, " " $1 " ")) }
     keep'
@@ -295,7 +294,7 @@ _reader_plan_of() {
   printf '%s\n' "$_LOG_PLAN"
 }
 # The kept folds: the answers part, the flag MF (a landing event short of a field its readers need, counted by both),
-# and the state and lists, each over the lines after a \035 line.
+# and the state and lists.
 _READER_ANSWERS_AWK='
   function lv(f) { return line_kv(f) }
   function ag(k, f,   l, i) { if (!(k in A) || !(i = index(l = A[k] "|", "|" f "="))) return ""
@@ -324,10 +323,6 @@ _READER_ANSWERS_AWK='
     for (i = 1; i <= n; i++) { split(w[i], p, ":"); j = i < n && p[2] ? int(w[i + 1] / 1e6) - int(p[1] / 1e6) : 0
       if (n - i < 16) { t += j; l = l (l == "" ? "" : ",") w[i] } else s += j }
     as(k, "s", s); as(k, "t", s + t); as(k, "last", int(p[1] / 1e6)); as(k, "on", p[2]); as(k, "w", l) }
-  /^\035$/ { M = 1; next }
-  !M && ++_h <= sk { next }
-  !M && $1 == "run/v1" { XS[++XN] = $0; next }
-  !M { X = $1; for (i = 2; i <= ($1 ~ /^(row|debt|count|sum|last|cand|batch|ret|wait)$/ ? 2 : $1 ~ /^(one|use|ask)$/ ? 3 : $1 ~ /^(seen|standing)$/ ? 4 : $1 == "verdict" ? 5 : NF); i++) X = X "|" $i; am(X); A[X] = $0; next }
   { E = lv("ev"); R = lv("row"); T = lv("at"); U = iso2epoch(T); C = lv("commit"); S = lv("suite"); J = 0
     K = "row|row=" R; Y = ag(K, "open"); Z = ag(K, "first"); h = substr($0, length($1 $2) + 2) }
   E == "ready" { am(K); ae(K, "returns"); if (!Z) as(K, "first", T); if (!Y) { as(K, "open", T); ac(K, "cand"); as(K, "suites", "") }
@@ -379,13 +374,8 @@ _READER_ANSWERS_AWK='
     ac(X, "sent title prompt", 1); if (lv("answer") != "") { ac(X, "answer event"); as(X, "answered", T) }
     if ((V = lv("reply")) != "") { as(X, "state", "closed"); as(X, "by", V); as(X, "closed", T) } }
   E == "run" && !J { V = lv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V)
-    B = ((X = "one|of=run|name=" V) in A) ? substr(A[X], length(X) + 1) : ""; am(X); A[X] = X; ac(X, "request landing tree key head log", 1) }
-  w != "" { if (E == "run") XS[++XN] = "run/v1|ev=run|n=" ag("count|of=run", "n") "|at=" T
-    if (E == "hand" && lv("what") == "turn-end-unjudged") XS[++XN] = "run/v1|ev=hand|what=turn-end-unjudged|n=" ag("count|of=late", "n") "|at=" T
-    else if (E == "run" && !J) { if (B != "") XS[++XN] = "run/v1|ev=cancel|of=run" B; XS[++XN] = $0 }
-    else if (J || E !~ /^(born|ruling|run|carry)$/) XS[++XN] = $0 }
-  function pa(o,   i, X) { for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) { if (o == "") print A[X]; else print A[X] > o } }
-  END { if (w == "") pa() }'
+    X = "one|of=run|name=" V; am(X); A[X] = X; ac(X, "request landing tree key head log", 1) }
+  END { for (i = 1; i <= Q; i++) if ((X = O[i]) in A && P[X] == i) print A[X] }'
 _READER_MF_AWK='
   { _e = line_kv("ev"); _k = line_kv("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
     && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && (line_kv("suite") == "" || line_kv("result") !~ /^(green|red|none|discarded|absent)$/) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
@@ -405,8 +395,6 @@ _READER_STATE_AWK='
     if ((a = sg("run", "step3")) != "" && sU > a + 0) ss(k, "after", sg(k, "after") + d) }
   function sdr(l, v,   i) { l = "," l ","; if (i = index(l, "," v ",")) l = substr(l, 1, i) substr(l, i + length(v) + 2); return substr(l, 2, length(l) - 2) }
   function sinh(s,   X, b) { for (X in SA) if (index(X, "inherited|") == 1) { b = sg(X, "suite"); sub(/.*\//, "", b); if (b == s) return 1 } return 0 }
-  function skey(l,   n, p, k, i, m) { n = split(l, p, "|"); m = p[1] in KF ? KF[p[1]] : n
-    if (p[1] == "one" && p[2] == "of=held" || p[1] == "debt" && p[2] ~ /^concept=/) m = 3; k = p[1]; for (i = 2; i <= m; i++) k = k "|" p[i]; return k }
   function sdel(p,   X) { for (X in SA) if (index(X, p) == 1) delete SA[X] }
   function sw(k, p,   i) { SA[k] = k; for (i = 3; i <= NF; i++) if ($i !~ p) SA[k] = SA[k] "|" $i }
   function srw(k, p, l,   n, i, F, V) { n = split(l, F, " "); for (i = 1; i <= n; i++) V[i] = sg(k, F[i]); sw(k, p); for (i = 1; i <= n; i++) if (V[i] != "") ss(k, F[i], V[i]) }
@@ -563,26 +551,16 @@ _READER_STATE_AWK='
         sn(H = "asked|kind=all"); ss(H, "n", sg(H, "n") + 1)
         if (o >= 0 && sU >= 0) { W = sg(H, "wend") + 0; if (o < W) o = W; if (sU > o) ss(H, "secs", sg(H, "secs") + sU - o); if (sU > W) ss(H, "wend", sU); ss(H, "wait", int(sg(H, "secs") / 60)) }
         delete SA[X] } } }
-  function sls(x,   k) { if (++SLC == 2) SEDGE = substr(x, 6); if (SLC > 2) { k = skey(x); SA[k] = x; SP[k] = ++SQ; SO[SQ] = k } }
-  function sll(x,   p, n, i) { if (++LLC == 1) return; if (substr(x, 1, 2) == "  ") { SA[LK] = SA[LK] "\n" x; return }
-    n = split(x, p, "|"); LK = "\001" p[1]; for (i = 2; i <= (p[1] in KL ? KL[p[1]] : n); i++) LK = LK "|" p[i]; SA[LK] = "\001" x; SP[LK] = ++SQ; SO[SQ] = LK }
-  BEGIN { n = split("run:1 count:2 asked:2 sum:2 last:2 row:2 pub:2 seen:4 ret:2 wait:2 iv:2 batch:2 verdict:3 gr:2 standing:3 told:2 proof:6 ask:3 rule:2 approval:2 task:2 instruct:2 debt:2 one:3 regress:2 unjudged:2", z, " ")
-    for (i = 1; i <= n; i++) { split(z[i], y, ":"); KF[y[1]] = y[2] } KL["finding"] = 2; KL["hand"] = 2; KL["landing"] = 4; KL["ruling"] = 2; KL["decision"] = 2; KL["round"] = 3; KL["whole"] = 2
-    RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"
+  BEGIN { RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"
     SKINDS = "run count asked sum last row task pub seen ret wait iv batch verdict gr standing told proof inherited ask rule approval instruct debt one regress unjudged"
     LKINDS = "finding hand landing waiver ruling decision round whole"
-    SEND = sof + 0; SLN = sln + 0; if (si != "") { while ((getline x < si) > 0) sls(x); while ((getline x < li) > 0) sll(x) } if (!("run" in SA)) { sn("run"); ss("run", "step", ""); ss("run", "gone", 0); ss("run", "approved", ""); ss("run", "told", 0) } }
-  /^\035$/ && !M { M = 1; POS = at + 0; SIN = kin != ""; next }
-  SIN == 1 { if ($0 == "\036") SIN = 2; else sls($0); next }
-  SIN == 2 { if ($0 == "\037") SIN = 3; else sll($0); next }
-  M { _p = POS; POS += length($0) + 1; if (_p >= SEND) { SEND = POS; SLN++; SEDGE = $0; SNEW = 1; sf() } if (_p < pof) next }
-  END { if (so != "") { for (X in SA) if (index(X, "standing|") == 1) { zb = sg(X, "suite"); sub(/.*\//, "", zb); zg = sg(zy = "gr|suite=" zb, "gat"); zs = sg(X, "at")
+    sn("run"); ss("run", "step", ""); ss("run", "gone", 0); ss("run", "approved", ""); ss("run", "told", 0) }
+  { SLN++; sf() }
+  END { for (X in SA) if (index(X, "standing|") == 1) { zb = sg(X, "suite"); sub(/.*\//, "", zb); zg = sg(zy = "gr|suite=" zb, "gat"); zs = sg(X, "at")
       if (sg(zy, "gn") != "" && (zg != "" && zs != "" && zg != zs ? zg > zs : sg(zy, "gn") + 0 > sg(X, "n") + 0)) delete SA[X] }
-    printf "state/v1|plugin=%s|fold=%s|off=%d|lines=%d\nedge|%s\n", plugin, fold, SEND, SLN, SEDGE > so
-    n = split(SKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && (index(X, F[j] "|") == 1 || X == F[j])) print SA[X] > so
-    close(so); printf "lists/v1|plugin=%s|fold=%s|off=%d\n", plugin, fold, SEND > lo
-    n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) > lo
-    close(lo) } }'
+    n = split(SKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && (index(X, F[j] "|") == 1 || X == F[j])) print SA[X]
+    print "lists/v1"
+    n = split(LKINDS, F, " "); for (j = 1; j <= n; j++) for (i = 1; i <= SQ; i++) if ((X = SO[i]) in SA && SP[X] == i && index(X, "\001" F[j] "|") == 1) print substr(SA[X], 2) }'
 # _reader_kept_fold <part> [<file> [<event,…>]] -> the kept fold over the lines on stdin, or the file's, or the file's lines
 # of those events alone: one program, reading the file itself, the events its first rule.
 _reader_kept_fold() {
@@ -590,10 +568,9 @@ _reader_kept_fold() {
   bionic_need time.sh iso_epoch || return 2
   [ -z "${3:-}" ] || g='substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",") { next } '
   case "$1" in
-    answers) LC_ALL=C awk -F'|' -v M=1 -v w= -v sk=0 -v _fe=",${3:-}," \
+    answers) LC_ALL=C awk -F'|' -v _fe=",${3:-}," \
       "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_ANSWERS_AWK" ${2:+"$2"} ;;
-    *) LC_ALL=C awk -F'|' -v M=1 -v at=0 -v pof=0 -v sof=0 -v sln=0 -v so=/dev/fd/1 -v lo=/dev/fd/1 -v _fe=",${3:-}," \
-      -v plugin=- -v fold=- "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"} ;;
+    *) LC_ALL=C awk -F'|' -v _fe=",${3:-}," "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"} ;;
   esac
 }
 
@@ -652,36 +629,6 @@ _reader_needs() {  # <question> <usage> <value> -> 0 given, else 2 with the usag
   [ -n "$3" ] && return 0
   printf 'reader: usage: reader <plan> %s %s\n' "$1" "$2" >&2; return 2
 }
-
-# The folds over many events, each a question in the stored records' shape.
-reader_question kept list reader_q_kept
-reader_q_kept() { _reader_needs kept '<state|lists|both|answers> [kind…]' "${2:-}" || return 2; reader_kept "$@"; }
-reader_question rounds list reader_q_rounds
-reader_q_rounds() { reader_ask_rounds "$1"; }
-reader_question run list reader_q_run
-reader_q_run() { reader_kept "$1" state run approval; }
-reader_question rows list reader_q_rows
-reader_q_rows() { reader_kept "$1" state row task; }
-reader_question asked list reader_q_asked
-reader_q_asked() { reader_kept "$1" both asked round; }
-reader_question debt list reader_q_debt
-reader_q_debt() { reader_kept "$1" state debt; }
-reader_question instructs list reader_q_instructs
-reader_q_instructs() { reader_kept "$1" state instruct; }
-reader_question landings list reader_q_landings
-reader_q_landings() { reader_kept "$1" both count landing; }
-reader_question settled list reader_q_settled
-reader_q_settled() { reader_kept "$1" both task finding; }
-reader_question review-proofs list reader_q_review_proofs
-reader_q_review_proofs() { reader_kept "$1" state proof; }
-reader_question greens list reader_q_greens
-reader_q_greens() { reader_kept "$1" state gr regress; }
-reader_question standings list reader_q_standings
-reader_q_standings() { reader_kept "$1" state standing; }
-reader_question rules list reader_q_rules
-reader_q_rules() { reader_kept "$1" state rule; }
-reader_question sums list reader_q_sums
-reader_q_sums() { reader_kept "$1" state sum; }
 
 # A step's own fields; lib/proof.sh `proof_step_event` refuses others.
 READER_STEP_FIELDS="8:cleanup,tmp-wiped,tasks-completed 9:delivered,archived,deployed,verified,monitored"

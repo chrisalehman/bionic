@@ -12,7 +12,6 @@
 #   dispatch_refuse <wire> <key> [...]  says the key and refuses on <wire> (exit2 or deny); never returns
 #   dispatch_finding <key> [facts...]   says the key and records it in the pool; never exits
 #   dispatch_refuse_findings            spends the pool as one refusal, or returns when it is empty
-#   dispatch_keys                       every key, one per line
 #
 # THE POOL. Every state and brief arm records its fault and the wall carries on, so one refusal names
 # every fault the wall found: one fault in its arm's own words and detail, several as the first fault's
@@ -49,16 +48,6 @@ Fix: render the brief for this dispatch; it writes briefs/${name:-<name>}.md and
      A brief is changed by editing the plan's section for the row and rendering again, never by hand.
 
 Then retry the dispatch."
-}
-
-dispatch_keys() {
-  printf '%s\n' deadline attest-none attest-failed plan-unreadable \
-    watch-never watch-stopped \
-    reviewer-retired facts-unread fill-missing unapproved unbound name-ambiguous approval-waits approval-unread \
-    waits-unread nested-writer worktree budget in-flight deliverable-outside proto-row proto-tree proto-path \
-    no-deliverable duration no-suites row-unknown row-mismatch live-writer brief-unreadable brief-unnamed \
-    brief-outside brief-absent brief-unrendered brief-unsummed brief-unsummable brief-edited brief-other-name \
-    brief-other-row brief-slot roster-link row-unbuilt roster-unwritable
 }
 
 dispatch_say() {  # <key> [facts...]

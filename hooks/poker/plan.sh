@@ -604,7 +604,6 @@ pv_header_cells() {
       exit 2
     fi
 
-    AM_ROLE="$(line_field "$AM_ROW" subagent_type)"
     AM_OLD_FILES="$(line_field "$AM_ROW" files)"
     AM_OLD_SA="$(line_field "$AM_ROW" suites_allowed)"
     AM_OLD_SRC="$(line_field "$AM_ROW" suites_source)"
