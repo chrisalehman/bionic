@@ -21,7 +21,6 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/landing-line.prelude.sh"
-. "$(dirname "$0")/lib/seal-fixture.sh"
 
 ll_carrier_env
 export BIONIC_LINE_SUITE_BAR=1
@@ -78,9 +77,9 @@ section "§DISCARD: a discarded verdict moves no time, so a killed run neither n
 # fails-when: line_slow_open takes a discarded verdict's `actual=` as the suite's newest time: b, standing over the limit, is
 # dropped by a later discarded verdict under it, or c, standing under the limit, is named by a later discarded one over it.
 ss_put() {  # <suite file> <result> <seconds> -> one verdict line of a landing run at the planted clock, the log sealed again
-  ( RUN_LOG="$(ll_log "$SS")"; . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/log.sh" \
+  ( RUN_LOG="$(ll_log "$SS")"; . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/log.sh" && . "$(dirname "$0")/lib/seal-fixture.sh" \
     && log_append verdict row=T8 commit=0123456789abcdef0123456789abcdef01234567 "suite=tests/$1" "result=$2" log=- admitted=- width=- \
-      promised=- "actual=$3" ) && seal_fixture "$SS_PLAN"
+      promised=- "actual=$3" && seal_fixture "$SS_PLAN" )
 }
 ss_put b.test.sh green 5; ss_put c.test.sh green 0
 SS_TICK="$(ss_tick)"; SS_CARD="$(ss_tests)"
