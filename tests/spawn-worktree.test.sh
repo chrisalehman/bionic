@@ -815,8 +815,8 @@ expect_eq "(c6) no suite at the head waits on a clock: no CLOCK line over the wh
   "$(printf '%s\n' "$CK_OUT" | awk '$1 == "CLOCK"')"
 
 section "§COMMENT: a code file whose comments grew past a third of its code and past its base's share is refused"
-# fails-when: a file whose comments grew past both bars passes (cm1), or a file that lost code and kept its comments is
-# refused for the share that rose with it (cm2).
+# fails-when: a file whose comments grew past both bars passes (cm1), a file that lost code and kept its comments is
+# refused for the share that rose with it (cm2), or one that lost code and gained a comment passes (cm3).
 # cm_lint <code lines> <comment lines> [<lint>] -> the lint's COMMENT lines over lib/x.sh, merged onto a base of 10 code
 # lines and 4 comment lines, each code line 13 characters and each comment 11: the base is 44/130, already over a third.
 cm_lint() {
@@ -830,6 +830,7 @@ cm_lint() {
 expect_eq "(cm1) comments grown past a third and past the base's share are refused, by file and count" \
   "COMMENT payload/scripts/lib/x.sh 66/130" "$(cm_lint 10 6)"
 expect_eq "(cm2) code removed with the comments left as they were is not refused, though its share rose past the base's" "" "$(cm_lint 5 4)"
+expect_eq "(cm3) code removed and a comment added is refused" "COMMENT payload/scripts/lib/x.sh 55/65" "$(cm_lint 5 5)"
 cp -R "$REPO/tests/lib" "$TMP/lint-cm"
 anchor file tests/lib/lint.sh '[ "$m" -gt "$m0" ] && [ $((m' '[ $((m' "$TMP/lint-cm/lint.sh"
 expect_eq "(cm2m) MUTANT the count of comments not asked: the same world is refused for its share" \
