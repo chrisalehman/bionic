@@ -277,21 +277,25 @@ ll_carrier_env
 
 section "§OWN: a row tree that took the working head is not landed by git; the commits its tree made are"
 # fails-when: a tree's tip in the head is counted as its row's landing, so a tree moved up to a commit made on the working
-# branch is published with none of its work, and its later ready starts no check.
-own_world() {  # <ff | merge> -> a root whose T1 tree took the working head and made nothing of its own on it
+# branch is published with none of its work, and its later ready starts no check; or an entry git wrote as a fast-forward
+# (`cherry-pick: fast-forward`) is counted as a commit the tree made, so a tree that took the head that way is (own-cp).
+own_world() {  # <ff | merge | cp> -> a root whose T1 tree took the working head and made nothing of its own on it
   local r t s
   r="$(ll_rworld)" || return 1; t="$r/.worktrees/T1"
   git -C "$t" reset -q --hard wave/x
   if [ "$1" = merge ]; then
     s="$(git -C "$r" commit-tree -p wave/x -m "side work" "wave/x^{tree}")" && git -C "$r" merge -q --no-ff -m "a person merges side" "$s"
   else git -C "$r" commit -q --allow-empty -m "a commit made on the working branch"; fi
-  git -C "$t" merge -q --no-edit wave/x
+  if [ "$1" = cp ]; then git -C "$t" cherry-pick --ff wave/x >/dev/null
+  else git -C "$t" merge -q --no-edit wave/x; fi
   printf '%s' "$r"
 }
 own_rows() { ll_ev "$1" published | sed 's/.*|row=\([^|]*\)|commit=[^|]*|kind=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'; }
-for OW in ff merge; do
+for OW in ff merge cp; do
   RO="$(own_world "$OW")"
   expect_eq "(own-$OW-pre) T1's tree is at the working head" "$(ll_head "$RO")" "$(git -C "$RO/.worktrees/T1" rev-parse HEAD)"
+  [ "$OW" != cp ] || expect_eq "(own-cp-pre) …moved there by an entry git wrote as a cherry-pick" \
+    "cherry-pick: fast-forward" "$(git -C "$RO/.worktrees/T1" log -g -1 --format=%gs HEAD)"
   line_state "$(ll_plan "$RO")" >/dev/null
   expect_eq "(own-$OW) a pass after the tree took the head ($OW) publishes nothing" "" "$(own_rows "$RO")"
   printf 'T1 work\n' > "$RO/.worktrees/T1/T1.txt"; printf '# T1\n' >> "$RO/.worktrees/T1/tests/a.test.sh"
