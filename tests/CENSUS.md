@@ -1001,7 +1001,7 @@ session.test.sh | §Group 4 | keep | payload/scripts/lib/session.sh session_id: 
 
 ## slow-suite.test.sh
 
-slow-suite.test.sh | §SLOW | keep | payload/scripts/lib/line.sh line_ready: a time rule asked again before the record, so the row whose suite has a 700 s timing is refused and nothing lands (s1); line_slow_open: the newest timed landing verdict not read, or its `actual=` not set against LINE_SUITE_BAR, so the tick and the release card name nothing of a suite that ran past the limit (s2) or still name it after a landing run under it (s3); hooks/poker/tick.sh tick_slow_lines or hooks/poker/plan.sh's `slow-suite` fact not emitted, or payload/scripts/card.sh not drawing it under Tests (s2) | none (searched 'slow-suite', 'line_slow_open' and 'too-long' in tests/)
+slow-suite.test.sh | §SLOW | keep | payload/scripts/lib/line.sh line_ready: a time rule asked again before the record, so the row whose suite has a 700 s timing is refused and nothing lands (s1); line_slow_open: the newest timed landing verdict not read, or its `actual=` not set against LINE_SUITE_BAR, so the tick and the release card name nothing of a suite that ran past the limit (s2) or still name it after a landing run under it (s3); line_slow_open: a discarded verdict taken as the suite's newest time, so a killed run drops a suite that stood over the limit or names one that stood under it (s4); hooks/poker/tick.sh tick_slow_lines or hooks/poker/plan.sh's `slow-suite` fact not emitted, or payload/scripts/card.sh not drawing it under Tests (s2) | none (searched 'slow-suite', 'line_slow_open' and 'too-long' in tests/)
 
 ## slots.test.sh
 

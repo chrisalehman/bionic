@@ -331,10 +331,10 @@ line_standing_open() {
 }
 # line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
 # LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
-# the limit; the whole run's regression verdicts time no landing, and a stopped run (`actual=-`) times nothing.
+# the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one (killed, not judged) times no landing.
 line_slow_open() {
   _line_log "${1:-}" verdict -v bar="$LINE_SUITE_BAR" '
-    line_kv("kind") != "regression" && (a = line_kv("actual")) ~ /^[0-9]+$/ {
+    line_kv("kind") != "regression" && line_kv("result") != "discarded" && (a = line_kv("actual")) ~ /^[0-9]+$/ {
       s = line_kv("suite"); sub(/.*\//, "", s); if (!(s in t)) o[++n] = s; t[s] = a + 0 }
     END { for (i = 1; i <= n; i++) if (t[o[i]] > bar + 0) printf "%s\t%s\n", o[i], t[o[i]] }'
 }
