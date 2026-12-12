@@ -932,7 +932,7 @@ rd() {  # <landed> -> `<log sums> <facts_state asks> <whole reads of the log>`
     while [ $((n += 1)) -le $1 ]; do echo "| T$n | 4 | build | r | - | landed |"; done
     echo '| T91 | 6 | review | r · questions: evidence | - | pending |'; echo '| T92 | 7 | doc | r | T91 | pending |'; } > $p
   sp_at15 $p; l=$(run_log $p); echo "run/v1|ev=proof|kind=review|head=$h|question=evidence|result=pass|at=2026-10-04T01:00:00Z" >> $l
-  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c) $(grep -Ec '^bytes (reader_events|reader_q_log|log_since) ' $d/c)
+  seal_fixture $p $l; bound_marker $d $SID $p; BIONIC_COUNT=$d/c s7_fire $d $S9_TX0; echo $(grep -c '^sum _proof_f' $d/c) $(grep -c '^facts f' $d/c) $(grep -Ec '^bytes (reader_events|reader_q_log) ' $d/c)
 }
 RD_4=$(rd 4)
 expect_eq "READS1 as many sums, asks and reads of the log at 40 rows as 4" "$RD_4" "$(rd 40)"

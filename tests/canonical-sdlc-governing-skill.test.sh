@@ -813,4 +813,17 @@ assert_contains "CH-3 with none named, the audit line is under \$HOME/.claude, a
   "intent-minimum" "$(ch_audit "$CH_SB/none/home/.claude")"
 assert_eq "CH-3 …one folder under HOME's logs" 1 "$(ch_folders "$CH_SB/none/home/.claude/logs")"
 
+# A shell that refuses unset variables, run with no home folder set: the one quiet answer is rc 1 and nothing printed.
+ch_audit_path() {  # <env arg>... -> "<rc> <stdout> <stderr>" of audit_path /p/proj in a `set -u` shell
+  local out err rc=0
+  err=$(mktemp "$CH_SB/err.XXXXXX")
+  out=$(env -u HOME -u BIONIC_CLAUDE_HOME -u CLAUDE_CONFIG_DIR "$@" bash -c 'set -u; . "$1/payload/scripts/lib/root.sh"; audit_path /p/proj' \
+    _ "$BIONIC_SCRIPTS_DIR" 2>"$err") || rc=$?
+  printf '%s|%s|%s' "$rc" "$out" "$(cat "$err")"
+}
+CH_NOHOME="$(ch_audit_path)"
+assert_eq "CH-4 with no home folder set, audit_path answers rc 1 with nothing on stdout or stderr" "1||" "$CH_NOHOME"
+CH_CFG="$(ch_audit_path CLAUDE_CONFIG_DIR=/cfg)"
+assert_eq "CH-4 …while a named config home still answers without HOME" "0|/cfg/logs/proj-$(printf '%s' /p/proj | cksum | cut -d' ' -f1)/sdlc-audit.md|" "$CH_CFG"
+
 finish
