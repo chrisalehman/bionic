@@ -285,10 +285,13 @@ _reader_fold_lines() {
   ( set -o pipefail; reader_events "$1" | _reader_kept_fold "$2" "" "${3:-}" )
 }
 # _reader_plan_of <plan or run log> -> the plan (lib/log.sh `_log_plan`); 2 for a log it joins to none, which is unread,
-# not a run with no lines
+# not a run with no lines, and said by its path: a log has one name, its address, and the home's copy is not it
 _reader_plan_of() {
   case "$1" in *.md) printf '%s\n' "$1"; return 0 ;; esac
-  bionic_need log.sh _log_plan && bionic_need seal.sh _seal_canon && _log_plan "$(_seal_canon "$1")" || return 2
+  bionic_need log.sh _log_plan && bionic_need seal.sh _seal_canon || return 2
+  _log_plan "$(_seal_canon "$1")" || {
+    printf "reader: %s joins to no plan, so it is not read: a run's log is named by its address, <docs>/record/<run>/run.log\n" "$1" >&2
+    return 2; }
   printf '%s\n' "$_LOG_PLAN"
 }
 # The kept folds: the answers part, the flag MF (a landing event short of a field its readers need, counted by both),

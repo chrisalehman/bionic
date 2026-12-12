@@ -625,11 +625,12 @@ units_rows_in_range() {
 units_unrecorded() { _units_landed unrecorded "${1:-}" "" "${2:-}"; }
 
 # units_record_landings <record> -> `<place><TAB><row><TAB><commit, lower case>` per row's `published` event of the
-# run's log, in order: the one reading of a landing, so "after the release" is one order. Nothing, rc 0, with no record.
+# run's log, in order: the one reading of a landing, so "after the release" is one order. Nothing, rc 0, with no record;
+# 2 with the reader's words for a record it cannot read, which is no answer that nothing landed.
 units_record_landings() {
   bionic_need line.sh line_held && line_held "${1:-}" && bionic_need reader.sh reader_filter || return 0
   reader_filter "$1" published state '{ gsub(/\r/, "") } $1 == "pub" && line_kv("row") != "" { L[v = line_kv("n") + 0] = line_kv("row") "\t" tolower(line_kv("commit")); if (v > m) m = v }
-    END { for (i = 1; i <= m; i++) if (i in L) print ++k "\t" L[i] }' 2>/dev/null
+    END { for (i = 1; i <= m; i++) if (i in L) print ++k "\t" L[i] }'
 }
 
 _units_criteria() {
@@ -638,11 +639,12 @@ _units_criteria() {
 }
 
 _units_landed() {
-  local mode="$1" plan="$2" rec="$4" rows
+  local mode="$1" plan="$2" rec="$4" rows lands
   rows="$(units_rows "$plan" 2>/dev/null)" || return 1
+  lands="$(units_record_landings "$rec")" || return 2
   {
     printf '\034rows\n'; printf '%s\n' "$rows"
-    printf '\034rec\n'; units_record_landings "$rec"
+    printf '\034rec\n'; [ -z "$lands" ] || printf '%s\n' "$lands"
     printf '\034plan\n'; _units_criteria "$plan"
     printf '\034in\n'; [ "$mode" = landings ] || cat
   } | awk -F'\t' -v mode="$mode" '
@@ -1009,13 +1011,15 @@ _units_questions_awk() {
 
 # _units_publish_order <origin plan> <rows> -> `<id>=<n> …`, each landed row's place in the landing record (the line of
 # its last `published` event); nothing when no release row has landed or no record is a file, and callers then judge
-# by the plan's order. A copy's caller hands the plan it was copied from.
+# by the plan's order; 2 when the record cannot be read. A copy's caller hands the plan it was copied from.
 _units_publish_order() {
-  local plan="${1:-}" rec
+  local plan="${1:-}" rec lands
   printf '%s\n' "${2:-}" | awk -F'\t' "$_PLAN_READ_RELEASE_AWK"'release_row($3, $2, $10, "landed") { f = 1 } END { exit !f }' || return 0
   declare -F proof_debt_record >/dev/null 2>&1 || return 0
   rec="$(proof_debt_record "$plan" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
-  units_record_landings "$rec" | awk -F'\t' '
+  lands="$(units_record_landings "$rec")" || return 2
+  [ -n "$lands" ] || return 0
+  printf '%s\n' "$lands" | awk -F'\t' '
     { pos[$2] = $1 }
     END { for (r in pos) printf "%s%s=%d", (c++ ? " " : ""), r, pos[r] }'
 }

@@ -1421,4 +1421,20 @@ as_walk() { bash -c 'for l in reader proof line walls; do . "$1/$l.sh" >/dev/nul
   eval "$3"; _eg_v15_walk_envs "$2"' _ "$REPO_ROOT/payload/scripts/lib" "$1" "$AS_WALK" 2>/dev/null; }
 expect_nonempty "AS-5 setup: the gate's walk reader is found in walls.sh" "$AS_WALK"
 expect_eq "AS-5 _eg_v15_walk_envs: the walk proof's environments" "local,ci" "$(as_walk "$AS_P")"
+# fails-when: a landing reader handed a log no plan joins answers it as no landings, or refuses it without its words.
+# The same lines at a path outside the record: a log no plan joins, so each reader refuses it where AS-1 reads it.
+AS_ODD="$AS_R/.bionic/tmp/odd.log"; mkdir -p "${AS_ODD%/*}"
+bash -c '. "$1/log.sh" >/dev/null 2>&1 && log_file "$2" && cat "$_LOG_FILE"' _ "$REPO_ROOT/payload/scripts/lib" "$AS_REC" > "$AS_ODD"
+as_say() {  # <function> <args…> -> `<stdout>|rc=<exit>|<stderr>` of it, stdin empty
+  local o rc
+  o="$(bash -c 'for l in units plan owed walls line; do . "$1/$l.sh" >/dev/null 2>&1 || exit 9; done; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@" \
+    < /dev/null 2>"$AS_R/.bionic/tmp/as.err")"; rc=$?
+  printf '%s|rc=%s|%s' "$o" "$rc" "$(cat "$AS_R/.bionic/tmp/as.err")"
+}
+AS_W="reader: $AS_ODD joins to no plan, so it is not read: a run's log is named by its address, <docs>/record/<run>/run.log"
+expect_eq "AS-6 setup: the odd path holds the log's two landings" "2" "$(grep -c '|ev=published|' "$AS_ODD")"
+expect_eq "AS-6 units_record_landings handed a log no plan joins exits 2 with the reader's words, where AS-1 reads two landings" \
+  "|rc=2|$AS_W" "$(as_say units_record_landings "$AS_ODD")"
+expect_eq "AS-6b units_landings refuses it too, never answering no landed rows" "|rc=2|$AS_W" "$(as_say units_landings "$AS_P" "$AS_ODD")"
+expect_eq "AS-6c …and units_unrecorded, never answering every merge unrecorded" "|rc=2|$AS_W" "$(as_say units_unrecorded "$AS_P" "$AS_ODD")"
 finish
