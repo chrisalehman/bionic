@@ -636,11 +636,12 @@ _line_cover() {  # <plan> <row> <root> <accepted head> <candidate>
 # row has published each landing re-renders the block into the candidate's CHANGELOG.md, a commit in the object store
 # alone. The instant is one second back: the record has whole seconds, so every folded line precedes it and a
 # re-render matches. Nothing is made for the release row, a plan with no `release:`, or an entry with no block.
-# _line_release_landed <plan> <record> -> the first release row, in table order, the record holds a landing of
+# _line_release_landed <plan> <record> -> the first release row, in table order, the record holds a landing of; 2 the
+# record unread, which is no answer that none landed
 _line_release_landed() {
   local r lands
   bionic_need units.sh units_rows || return 0
-  lands="$(units_record_landings "$2" | cut -f2)"
+  lands="$(set -o pipefail; units_record_landings "$2" | cut -f2)" || return 2
   while IFS= read -r r; do
     [ -n "$r" ] || continue
     if /usr/bin/grep -qxF "$r" <<< "$lands"; then printf '%s\n' "$r"; return 0; fi
@@ -653,7 +654,8 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
   local plan="$1" rec="$2" root="$3" row="$4" cand="$5" landed="" ver tmp now on note mode blob tree c jt rn nrc
   LINE_NUMBERS=""; LINE_NUMBERS_SAID=""
   _line_release_row "$plan" "$row" && return 0
-  landed="$(_line_release_landed "$plan" "$rec")"
+  landed="$(_line_release_landed "$plan" "$rec")" \
+    || { LINE_NUMBERS_SAID="the run's log ${rec} could not be read for its landings, so no release row can be told landed"; return 1; }
   [ -n "$landed" ] || return 0
   bionic_need run.sh plan_working_branch || { LINE_NUMBERS_SAID="the run library ($_LINE_LIB_DIR/run.sh) cannot be loaded to read the release"; return 1; }
   ver="$(plan_frontmatter_get "$plan" release)"

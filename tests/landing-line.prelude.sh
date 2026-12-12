@@ -165,8 +165,17 @@ if [ "${2:-}" = check ]; then line_check "$3" "$4" "$me $(printf '%q' "$3") $(pr
 tree="$(git rev-parse --show-toplevel)"
 line_ready "$tree" "$(worktree_root "$tree")" "$(session_id)" "" "$me"
 RD
+# ll_mutant_bites -> one FAIL row naming LL_MUTANT_FN when LL_MUTANT changes no byte of it: such a mutant runs the real
+# code, so the case it drives passes or fails on nothing it tested.
+ll_mutant_bites() {
+  local was
+  was="$(declare -f "$LL_MUTANT_FN" 2>/dev/null || { . "$REPO/payload/scripts/lib/anchors.sh" >/dev/null 2>&1 && declare -f "$LL_MUTANT_FN"; })"
+  [ -n "$was" ] && [ "$(printf '%s\n' "$was" | sed "$LL_MUTANT")" != "$was" ] && return 0
+  no "MUTANT $LL_MUTANT_FN: '$LL_MUTANT' changes no byte of it" "aim the mutant at the function that holds the code it edits"
+}
 ll_drive() {
   local from
+  [ -z "${LL_MUTANT:-}" ] || ll_mutant_bites
   from="$(ll_drain_at "$1")"
   ( LL_READY="$( cd "$1/.worktrees/$2" && bash "$LL_RD" "${LL_LIB:-$REPO/payload/scripts/lib}" 2>&1 )"; LL_READY_RC=$?
     ll_answer "$1" "$2" "$from"; printf '%s\n' "$LL_OUT" > "$3"; echo "$LL_RC" > "$3.rc" ) &

@@ -134,7 +134,7 @@ expect_false "(u1) …before any landing tree exists" test -e "$RU/.bionic/tmp/l
 RU2="$(ll_rworld)"; HU2="$(ll_head "$RU2")"
 git -C "$RU2/.worktrees/T1" add -f .bionic && git -C "$RU2/.worktrees/T1" commit -qm "T1: the link, committed"
 TU2="$(git -C "$RU2/.worktrees/T1" rev-parse HEAD)"
-LL_MUTANT='s/_wt_bionic_committed "\$root" "\$acc" "\$head"/false/' LL_MUTANT_FN=line_ready ll_drive "$RU2" T1 "$WORLD_ROOT/u-T1.out"
+LL_MUTANT='s/_wt_bionic_committed "\$root" "\$acc" "\$head"/false/' LL_MUTANT_FN=_line_ready ll_drive "$RU2" T1 "$WORLD_ROOT/u-T1.out"
 ll_wait_file "$WORLD_ROOT/u-T1.out.rc" 300
 expect_true "(u2m) MUTANT the ready guard removed: a landing tree is built first (the row can fail)" test -d "$RU2/.bionic/tmp/landing/1"
 expect_eq "(u2m) …and the publish's own guard still refuses it, GUARD first, nothing published" "1 GUARD T1 .bionic $TU2 $HU2" \
@@ -282,7 +282,7 @@ awk '{ print } /^\| T2 \| 4 \| build / { print "| D7 | 7 | doc | the release | �
 ww_order() {
   ( bionic_need units.sh units_rows || exit 9
     printf '%s|%s' "$(_units_publish_order "$(ll_plan "$1")" "$(units_rows "$(ll_plan "$1")")" | tr ' ' '\n' | LC_ALL=C sort | paste -sd' ' -)" \
-      "$(_line_release_landed "$(ll_plan "$1")" "$(ll_log "$1")" 2>/dev/null)" )
+      "$(_line_release_landed "$(ll_plan "$1")" "$(run_address "$(ll_plan "$1")")" 2>/dev/null)" )
 }
 { ww_pub D7 queue 2026-10-20T10:00:00Z; ww_pub T2 queue 2026-10-20T11:00:00Z; } > "$(ll_log "$RW8")"
 ww_seal "$RW8"
@@ -580,13 +580,32 @@ section "§LOG:ready writes its acts to the run's log, and no landing record; a 
 # fails-when: §READY leaves no ready of T1 in the run's log or a second file of events beside it; a row-less part reads as a landing.
 expect_eq "(lg1) the run's log holds T1's ready event, and no file of the record holds event lines: the log is in the home" "T1|" \
   "$(awk -F'|' '$1 == "run/v1" && $2 == "ev=ready" { print substr($3, 5); exit }' "$(ll_log "$RR")" 2>/dev/null)|$(cd "$RR/.bionic/docs/record/wave-x" 2>/dev/null && /usr/bin/grep -lE '^(line|owed|run)/v1[|]' -- * 2>/dev/null | paste -sd' ' -)"
-TW="$(ll_world)"; TWP="$(ll_plan "$TW")"; TWL="$(ll_log "$TW")"; TWC=0123456789abcdef0123456789abcdef01234567
+TW="$(ll_world)"; TWP="$(ll_plan "$TW")"; TWL="$(ll_log "$TW")"; TWA="$(run_address "$TWP")"; TWC=0123456789abcdef0123456789abcdef01234567
 tw_lib() { ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/payload/scripts/lib/proof.sh" >/dev/null 2>&1 \
   && . "$REPO/payload/scripts/lib/units.sh" >/dev/null 2>&1 && "$@" ) 2>/dev/null; }
 printf 'run/v1|ev=published|row=T3|commit=c3|kind=queue|by=-|why=-|at=2026-11-03T00:00:03Z\n' >> "$TWL"
 printf 'run/v1|ev=published|part=reviews|commit=%s|branch=wave/x|tree=-|by=T3|at=2026-11-03T00:00:05Z\n' "$TWC" >> "$TWL"
 seal_fixture "$TWP" "$TWL"
 expect_eq "(lg3) a part is no landing: the record's landings and the reader's landed rows are T3 alone, the part in the log" "T3|T3|1" \
-  "$(tw_lib units_record_landings "$TWL" | cut -f2 | paste -sd' ' -)|$(bash "$REPO/payload/scripts/reader.sh" "$TWP" landed | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | paste -sd' ' -)|$(grep -c '|part=reviews|' "$TWL")"
+  "$(tw_lib units_record_landings "$TWA" | cut -f2 | paste -sd' ' -)|$(bash "$REPO/payload/scripts/reader.sh" "$TWP" landed | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | paste -sd' ' -)|$(grep -c '|part=reviews|' "$TWL")"
+
+# fails-when: a reader handed the copy's path, a log no plan joins, answers it as a log with no lines, or refuses it without
+# naming the path; a caller of units_record_landings reads its refusal as no landings.
+tw_say() {  # <function> <args…> -> `<stdout>|rc=<exit>|<stderr>` of it under tw_lib's libraries
+  local o rc
+  o="$( ( . "$REPO/payload/scripts/lib/roots.sh" >/dev/null 2>&1; . "$REPO/payload/scripts/lib/proof.sh" >/dev/null 2>&1 \
+    && . "$REPO/payload/scripts/lib/units.sh" >/dev/null 2>&1 && . "$REPO/payload/scripts/lib/reader.sh" >/dev/null 2>&1 && "$@" ) 2>"$WORLD_ROOT/tw.err" )"; rc=$?
+  printf '%s|rc=%s|%s' "$o" "$rc" "$(cat "$WORLD_ROOT/tw.err")"
+}
+TWW="reader: $TWL joins to no plan, so it is not read: a run's log is named by its address, <docs>/record/<run>/run.log"
+expect_eq "(lg4-0) precondition: the log stands in the home, so its copy's path and its address are two names" "home|address" \
+  "$(case "$TWL" in (*/.git/bionic-seal/*) printf home ;; esac)|$(case "$TWA" in ("$TW"/.bionic/docs/record/wave-x/run.log) printf address ;; esac)"
+expect_eq "(lg4) the filtered reader handed the copy's path exits 2 and names it, beside (lg3)'s answer at the address" "|rc=2|$TWW" \
+  "$(tw_say reader_filter "$TWL" published state '{ print }')"
+expect_eq "(lg4b) …and so does the kept reader" "|rc=2|$TWW" "$(tw_say reader_kept_read "$TWL" state '{ print }')"
+expect_eq "(lg4c) units_record_landings handed the copy's path exits 2, where the address reads T3 in (lg3)" "|rc=2|" \
+  "$(tw_say units_record_landings "$TWL")"
+expect_eq "(lg4d) the release reader takes that 2 as a refusal, not as no release row landed" "|rc=2|" \
+  "$(tw_say _line_release_landed "$TWP" "$TWL")"
 
 finish
