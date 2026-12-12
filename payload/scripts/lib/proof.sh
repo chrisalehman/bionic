@@ -1395,8 +1395,8 @@ _proof_lines_at() {  # <plan> -> 0 with _READER_FILE the hold's copy of the run'
   _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _READER_FILE="${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; [ -f "$_READER_FILE" ]
 }
-# _proof_kept <plan> <state|lists|both|answers> -> lib/reader.sh `reader_kept`'s fold over the run's lines, kept once a
-# held command per facts key (`_proof_derive`): the state and lists are one fold, the answers another.
+# _proof_kept <plan> <state|lists|both> -> lib/reader.sh `reader_kept`'s fold over the run's lines, kept once a held
+# command per facts key (`_proof_derive`): the state and lists are one fold.
 _proof_kept() {
   local p="$2" _PROOF_FACTS_FILE="$_PROOF_FACTS_FILE"
   case "$p" in lists|both) p=state ;; esac

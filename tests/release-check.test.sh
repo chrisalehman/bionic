@@ -11,6 +11,8 @@
 #            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
 #   §LANDING the check renders the entry's landing numbers with the head's own release-note verb, not the judge's: an entry
 #            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2); a run leaves no scratch tree under its TMPDIR (ln3).
+#   §TWICE   a row that landed after the numbers and again at the commit pasting them is named once, at the landing
+#            the numbers miss (tw1): the check reads every landing of a row, not its newest.
 #   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
 #            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
@@ -213,6 +215,26 @@ expect_eq "(ln2) a head holding no release-note verb is refused, rc 2" \
   "2|release-check: refused — the head ${LN_AT:0:12} holds no release-note verb (hooks/session-poker.sh)" \
   "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -F 'holds no release-note verb')"
 P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
+
+section "§TWICE: a row that landed twice, the numbers pasted between its landings, is named at the landing they miss"
+# fails-when: the check reads a row's newest landing alone, so the landing the numbers miss is never read.
+TW_P="$P" TW_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${TW_PLAN#"$TW_P"/}"
+TW_AT="$(git -C "$P" rev-parse HEAD)"
+rc_verb "$P" width=3 && echo 'tw() { :; }' > "$P/bin/tw.sh" && git -C "$P" add -A && git -C "$P" commit -qm "T5 lands first"
+TW_C1="$(git -C "$P" rev-parse HEAD)"
+{ LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"; bash "$P/hooks/session-poker.sh" release-note --at "$TW_AT" --on "$RC_ON" x; } \
+  > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" add -A && git -C "$P" commit -qm "T5 lands again, pasting the numbers"
+TW_C2="$(git -C "$P" rev-parse HEAD)"
+RUN_LOG="$(run_log "$RC_PLAN")" bash -c '. "$1/log.sh" && log_append published row=T5 "commit=$2" kind=queue && log_append published row=T5 "commit=$3" kind=queue' \
+  _ "$J/payload/scripts/lib" "$TW_C1" "$TW_C2" && seal_fixture "$RC_PLAN"
+expect_eq "(tw0) precondition: the log holds both of T5's landings, the second at the commit that pasted the numbers" \
+  "2|1 0" "$(/usr/bin/grep -c '^run/v1|ev=published|row=T5|' "$(run_log "$RC_PLAN")")|$(git -C "$P" show "$TW_C2:CHANGELOG.md" | /usr/bin/grep -c "at $TW_AT on ") $(git -C "$P" show "$TW_C1:CHANGELOG.md" | /usr/bin/grep -c "at $TW_AT on ")"
+rc_run C
+expect_eq "(tw1) the check names T5 once, at its first landing, which the numbers miss, and refuses" \
+  "1|release-check: the landing numbers of $RC_V are at ${TW_AT:0:12}, and T5 landed after them at ${TW_C1:0:12}; render them again with release-note" \
+  "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -F 'landed after them')"
+P="$TW_P" RC_PLAN="$TW_PLAN"
 
 section "§FIGURES: a limit, a size count or a command ceiling stated twice is held to its other statement"
 # fails-when: the opening (fg1), size.ceiling (fg2), the entry's counts (fg2b) or SC_CEILING (fg3) is left unread; a

@@ -999,16 +999,16 @@ FLS="$(TMPDIR="$FLT" bash -c '. "$1/lib/proof.sh" && _proof_reader_load || exit 
   printf "%s\n" step landed asks hands debts ledger findings verdicts sessions order statuses reviews instructions pr judge handoff > "$TMPDIR/q"
   export BIONIC_COUNT="$TMPDIR/c"; : > "$BIONIC_COUNT"; proof_hold_begin || exit 6
   _proof_facts "$2" > "$TMPDIR/nf" || exit 5; nh="$(cat "$_PROOF_HELD_FOLD.hot")"; nkey="$_PROOF_FACTS_KEY"
-  ns="$(reader_kept "$2" state)" && nl="$(reader_kept "$2" lists)" && na="$(reader_kept "$2" answers)" || exit 4
+  ns="$(reader_kept "$2" state)" && nl="$(reader_kept "$2" lists)" || exit 4
   nk="$(reader_kept_read "$2" both "_pl { n++ } END { print n + 0 }")"
   while read -r q; do printf "%s\n" "$(bash "$4" "$2" "$q" 2>&1; echo "rc=$?")"; done < "$TMPDIR/q" > "$TMPDIR/nq"
-  ( reader_kept "$2" state >/dev/null; reader_ask_rounds "$2" >/dev/null; reader_kept "$2" answers > /dev/null ); proof_hold_end
+  ( reader_kept "$2" state >/dev/null; reader_ask_rounds "$2" >/dev/null ); proof_hold_end
   printf "%s\n" "2=$([ -n "$nkey" ] && [ "${nh%%$'"'\n'"'*}" = "$nkey" ] && [ "${nh##*$'"'\n'"'}" = hot/v1 ] && echo same)" "4=$nk/$(printf "%s\n" "$nl" | grep -c "^[a-z]")" \
     "5=$(grep -c "^run/v1|" "$TMPDIR/nq") $(grep -c "^rc=" "$TMPDIR/nq") $(grep -c "^rc=2$" "$TMPDIR/nq")" "6=$(grep -c "^log reader_events" "$BIONIC_COUNT")" \
-    "7=$(ls "$3" | grep -v -c "[.]\(log\|keys\|copy\)$")" "9=$(cat "$3"/*.keys 2>/dev/null | tr "\n" " ")" "8=$(grep -c . "$TMPDIR/nf") $(printf "%s\n" "$ns" | grep -c .) $(printf "%s\n" "$na" | grep -c .)"' \
+    "7=$(ls "$3" | grep -v -c "[.]\(log\|keys\|copy\)$")" "9=$(cat "$3"/*.keys 2>/dev/null | tr "\n" " ")" "8=$(grep -c . "$TMPDIR/nf") $(printf "%s\n" "$ns" | grep -c .)"' \
   _ "${READER%/*}" "$FP" "$FL/.git/bionic-seal" "$READER" 2>&1)"
 fls() { printf '%s\n' "$FLS" | sed -n "s/^${1}=//p"; }
-expect_eq "FL-0 meta: the hold's fold of the planted log holds facts, state and answers" "1 1 1" "$(fls 8 | awk '{ print ($1 > 30) " " ($2 > 20) " " ($3 > 20) }')"
+expect_eq "FL-0 meta: the hold's fold of the planted log holds facts and state" "1 1" "$(fls 8 | awk '{ print ($1 > 30) " " ($2 > 20) }')"
 expect_eq "FL-2 the hold's index is led by the facts' key and closed by its mark" "same" "$(fls 2)"
 expect_eq "FL-3b read through the door, a list item is told from a state record" "$(fls 4 | cut -d/ -f2)/$(fls 4 | cut -d/ -f2)" "$(fls 4)"
 FLC="$(bash -c '. "$1/lib/proof.sh" && _proof_reader_load || exit 9; p="{ print }"; w="$(reader_kept_read "$2" both "$p")" && s="$(reader_events "$2" | reader_kept_read - both "$p")" \
@@ -1072,8 +1072,7 @@ FTH="$(TMPDIR="$FTO" bash -c '. "$1/lib/proof.sh" && _proof_reader_load || exit 
   reader_kept "$2" state >/dev/null; : > "$BIONIC_COUNT"; e="$(reader_filter "$2" published state "$p")"
   printf "9=%s %s %s\n" "$(printf "%s" "$e" | paste -sd, -)" "$(grep -c "^filter kept" "$BIONIC_COUNT")" "$(grep -c "^filter lines\|^derive \|^log reader_events" "$BIONIC_COUNT")"; proof_hold_end
   d="$(reader_kept_read "$4" state "$p")"; printf "4=%s|%s\n" "$?" "$d"; d="$(reader_kept "$4" state)"; printf "5=%s|%s\n" "$?" "$d"
-  d="$(reader_filter "$4" published state "$p")"; printf "6=%s|%s\n" "$?" "$d"; d="$(reader_filter "$2" "" state "$p" 2>&1)"; printf "7=%s|%s\n" "$?" "$d"
-  d="$(reader_filter "$2" published answers "$p" 2>&1)"; printf "8=%s\n" "$?"' _ "${READER%/*}" "$FTP" "$FTR" "$FTL" 2>&1)"
+  d="$(reader_filter "$4" published state "$p")"; printf "6=%s|%s\n" "$?" "$d"; d="$(reader_filter "$2" "" state "$p" 2>&1)"; printf "7=%s|%s\n" "$?" "$d"' _ "${READER%/*}" "$FTP" "$FTR" "$FTL" 2>&1)"
 fth() { printf '%s\n' "$FTH" | sed -n "s/^${1}=//p"; }
 expect_eq "FT-3 a filter outside a hold reads the log once an ask, and answers each landing in the log's order" "T3,T4 2" "$(fth 1)"
 expect_eq "FT-3b …the plan and its record's log answer alike" "same" "$(fth 2)"
@@ -1083,7 +1082,6 @@ expect_eq "FT-5 a kept read of the log at its home's path, which joins to no pla
 expect_eq "FT-5b …so is the kept fold's records" "2|" "$(fth 5)"
 expect_eq "FT-5c …and the filter's" "2|" "$(fth 6)"
 expect_eq "FT-6 a filter naming no event is refused" "2|reader: filter takes events as a comma list" "$(fth 7)"
-expect_eq "FT-6b …so is one asking the answers part, which no filter makes" "2" "$(fth 8)"
 # The overlay against the fold it replaces: the held facts and each pending line folded whole by reader_facts.
 FTV="$(TMPDIR="$FTO" bash -c '. "$1/lib/proof.sh" && _proof_reader_load && proof_hold_begin || exit 9; _proof_facts "$2" >/dev/null || exit 8; f="$_PROOF_HELD_FOLD"
   for pend in "run/v1|ev=step|n=5|at=2026-10-04T01:00:01Z" "run/v1|ev=cancel|of=hand|what=amend|name=w1|why=r" \
