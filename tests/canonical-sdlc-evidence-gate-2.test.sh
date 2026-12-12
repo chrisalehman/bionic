@@ -243,8 +243,8 @@ od_row() { printf '| %s | %s | %s | %s | %s | %s | — | 30 | REQ-1 | %s | — |
 od_plan() {  # <current> <log lines> <row>... -> OD_PLAN at 15, bound to this session: the fixture's page and events, the
   # run's own runs and verdicts kept, then each line given. The lines planted are the run's whole proof state.
   local cur="$1" sd="$2" keep=""; shift 2
-  # A log holding only the lines dropped here leaves nothing to keep, and grep's exit 1 must not end the suite.
-  [ ! -f "${OD_LOG:-}" ] || keep="$(/usr/bin/grep -vE '^run/v1\|ev=(step|approval|proof|dispatch|tree|published)\|' "$OD_LOG" || :)"
+  # The page's own events are dropped; a published line naming a commit is a landing of the run's, so it is kept.
+  [ ! -f "${OD_LOG:-}" ] || keep="$(awk '!/^run\/v1\|ev=(step|approval|proof|dispatch|tree)\|/ && !(/^run\/v1\|ev=published\|/ && !/\|commit=/)' "$OD_LOG")"
   plan_fixture --current "$cur" "$OD_PLAN" wave "$@" > /dev/null; OD_LOG="$(run_log "$OD_PLAN")"
   awk -v b="$OD_B" '/^rigor: single$/ { $0 = "rigor: double" } /^use_worktree: true$/ { $0 = "use_worktree: false" }
     /^base-sha: / { print "base-sha: " b; print "integration-branch: main"; print "adrs: none — no decision this run"; next } { print }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"
@@ -331,10 +331,10 @@ expect_eq "FX-1b precondition: the regression at H owes the red suite" "owed" "$
 : > "$OD/tests/red"; printf 'two\n' > "$OD/lib/b.sh"; od_git commit -qam 'T6: the fix'; OD_C="$(od_git rev-parse HEAD)"
 OD_S2="$(od_state)"
 expect_true "FX-2 the fix commit C with no run of its own is not covered (FX-1b and FX-3 read the same extractor)" test -n "$OD_S2" -a "$OD_S2" != covered
-{ printf 'line/v1|ev=ready|row=T6|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-12T12:00:00Z\n'
-  printf 'line/v1|ev=published|row=T6|commit=%s|at=2026-10-12T12:10:00Z\n' "$OD_C"
+{ printf 'run/v1|ev=ready|row=T6|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-12T12:00:00Z\n'
+  printf 'run/v1|ev=published|row=T6|commit=%s|at=2026-10-12T12:10:00Z\n' "$OD_C"
   for od_s in a.test.sh b.test.sh; do
-    printf 'line/v1|ev=verdict|row=T6|commit=%s|suite=%s|result=green|log=/fixture/T6.log|at=2026-10-12T12:05:00Z\n' "$OD_C" "$od_s"
+    printf 'run/v1|ev=verdict|row=T6|commit=%s|suite=%s|result=green|log=/fixture/T6.log|at=2026-10-12T12:05:00Z\n' "$OD_C" "$od_s"
   done; } >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 expect_eq "FX-3 AC-6.2 the fix row green on its own suite and the red one: the head is accepted" "covered" "$(od_state)"
@@ -347,17 +347,17 @@ od_git checkout -q -b row/T7; printf 'three\n' > "$OD/lib/b.sh"; od_git commit -
 od_git checkout -q wave/01-fixture; od_git merge -q --no-ff -m 'land T7 by hand' row/T7; OD_M="$(od_git rev-parse HEAD)"
 OD_S3="$(od_state)"
 expect_true "HL-1 a hand landing M with no verdict recorded is not covered (HL-2 reads the same extractor)" test -n "$OD_S3" -a "$OD_S3" != covered
-printf 'line/v1|ev=verdict|row=T7|commit=%s|suite=b.test.sh|result=green|log=/fixture/T7.log|at=2026-10-12T12:20:00Z\n' "$OD_R" >> "$(od_lrec)"
+printf 'run/v1|ev=verdict|row=T7|commit=%s|suite=b.test.sh|result=green|log=/fixture/T7.log|at=2026-10-12T12:20:00Z\n' "$OD_R" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 expect_eq "HL-2 AC-6.2 …and covered by the row's green verdict keyed by the row head M brought in" "covered" "$(od_state)"
 od_git checkout -q -b row/T8; printf 'eight\n' > "$OD/lib/b.sh"; od_git commit -qam 'T8: a third fix'; OD_R2="$(od_git rev-parse HEAD)"
 od_git checkout -q wave/01-fixture; od_git merge -q --no-ff -m 'land T8 by hand' row/T8; OD_M2="$(od_git rev-parse HEAD)"
-{ printf 'line/v1|ev=ready|row=T8|commit=%s|suites=none|at=2026-10-12T12:30:00Z\n' "$OD_R2"
-  printf 'line/v1|ev=published|row=T8|commit=%s|kind=hand|by=Fixture|at=2026-10-12T12:31:00Z\n' "$OD_M2"; } >> "$(od_lrec)"
+{ printf 'run/v1|ev=ready|row=T8|commit=%s|suites=none|at=2026-10-12T12:30:00Z\n' "$OD_R2"
+  printf 'run/v1|ev=published|row=T8|commit=%s|kind=hand|by=Fixture|at=2026-10-12T12:31:00Z\n' "$OD_M2"; } >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 OD_S4="$(od_state)"
 expect_true "HL-3 a hand landing whose ready says none, with no verdict recorded, is not covered (HL-4 reads the same extractor)" test -n "$OD_S4" -a "$OD_S4" != covered
-printf 'line/v1|ev=verdict|row=T8|commit=%s|suite=b.test.sh|result=green|log=/fixture/T8.log|at=2026-10-12T12:32:00Z\n' "$OD_R2" >> "$(od_lrec)"
+printf 'run/v1|ev=verdict|row=T8|commit=%s|suite=b.test.sh|result=green|log=/fixture/T8.log|at=2026-10-12T12:32:00Z\n' "$OD_R2" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 expect_eq "HL-4 …and covered once the verdicts the row recorded name a green suite at the row head" "covered" "$(od_state)"
 # Started with a hook's plugin and project roots set, the regression command sees neither; run at a head of its own.
@@ -395,10 +395,10 @@ OD_PPL="$(bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_lines "
 expect_eq "PP-2 …and proof-add point records it as a point's proof naming its row, at the head it ran (exit 0)" "0|yes" \
   "$OD_RC|$(printf '%s\n' "$OD_PPL" | /usr/bin/grep -q "head=$OD_PH .*point=T3" && echo yes)"
 printf 'four\n' > "$OD/lib/c.sh"; od_git add lib/c.sh; od_git commit -qm 'T7: the later build'; OD_PC="$(od_git rev-parse HEAD)"
-{ printf 'line/v1|ev=ready|row=T7|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-13T12:00:00Z\n'
-  printf 'line/v1|ev=published|row=T7|commit=%s|at=2026-10-13T12:10:00Z\n' "$OD_PC"
+{ printf 'run/v1|ev=ready|row=T7|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-13T12:00:00Z\n'
+  printf 'run/v1|ev=published|row=T7|commit=%s|at=2026-10-13T12:10:00Z\n' "$OD_PC"
   for od_s in a.test.sh b.test.sh; do
-    printf 'line/v1|ev=verdict|row=T7|commit=%s|suite=%s|result=green|log=/fixture/T7.log|at=2026-10-13T12:05:00Z\n' "$OD_PC" "$od_s"
+    printf 'run/v1|ev=verdict|row=T7|commit=%s|suite=%s|result=green|log=/fixture/T7.log|at=2026-10-13T12:05:00Z\n' "$OD_PC" "$od_s"
   done; } >> "$(od_lrec)"
 printf 'run/v1|ev=published|row=T2|at=2026-10-13T12:20:00Z\n' >> "$OD_LOG"; seal_fixture "$OD_PLAN" "$OD_LOG"
 od_regw() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && . "$1/units.sh" && units_waiting "$2" 8' _ "$OD_LIB" "$OD_PLAN" 2>/dev/null | awk -F'\t' '$1 == "T5" && $2 == "proof:regression" { print "unmet"; exit }'; }
@@ -413,13 +413,13 @@ section "§HL — a ready line's none is no suite at every landing kind, so a ha
 # fails-when: the fold keeps none as a suite for a queue landing, so the queue's judge line names none and the hand's does not.
 hl_judge() { bash -c '. "$1/roots.sh" 2>/dev/null; . "$1/proof.sh" && proof_state "$2" "$3"' _ "$OD_LIB" "$OD_PLAN" "$OD" 2>/dev/null | tr '\t' ' '; }
 hl_land() {  # <hand|queue> -> the record holds T9's ready (suites=none) and one published line of that kind at M3
-  /usr/bin/grep -v '^line/v1|ev=published|row=T9|' "$OD_ROOT/hl-record" > "$(od_lrec)"
-  printf 'line/v1|ev=published|row=T9|commit=%s|kind=%s|by=Fixture|at=2026-10-12T12:41:00Z\n' "$OD_M3" "$1" >> "$(od_lrec)"
+  /usr/bin/grep -v '^run/v1|ev=published|row=T9|' "$OD_ROOT/hl-record" > "$(od_lrec)"
+  printf 'run/v1|ev=published|row=T9|commit=%s|kind=%s|by=Fixture|at=2026-10-12T12:41:00Z\n' "$OD_M3" "$1" >> "$(od_lrec)"
   seal_fixture "$OD_PLAN" "$(od_lrec)"
 }
 od_git checkout -q -b row/T9; printf 'nine\n' > "$OD/lib/b.sh"; od_git commit -qam 'T9: a fourth fix'; OD_R3="$(od_git rev-parse HEAD)"
 od_git checkout -q wave/01-fixture; od_git merge -q --no-ff -m 'land T9' row/T9; OD_M3="$(od_git rev-parse HEAD)"
-printf 'line/v1|ev=ready|row=T9|commit=%s|suites=none|at=2026-10-12T12:40:00Z\n' "$OD_R3" >> "$(od_lrec)"
+printf 'run/v1|ev=ready|row=T9|commit=%s|suites=none|at=2026-10-12T12:40:00Z\n' "$OD_R3" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 cp "$(od_lrec)" "$OD_ROOT/hl-record"
 hl_land hand; HL_HAND="$(hl_judge)"
@@ -435,7 +435,7 @@ hl_s8() {  # the plan at current 8, approved at the working head, every row but 
 hl_s8
 expect_contains "HL-5d precondition: current 8 --check prints the landing's line, the commit unproved (HL-5e reads the same output)" "(row T9) is not proved: " "$OD_OUT"
 expect_absent "HL-5e AC-2.1 …and prints no none as a suite that has no run recorded" "none has no run recorded at it" "$OD_OUT"
-printf 'line/v1|ev=verdict|row=T9|commit=%s|suite=b.test.sh|result=green|log=/fixture/T9.log|at=2026-10-12T12:42:00Z\n' "$OD_R3" >> "$(od_lrec)"
+printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=b.test.sh|result=green|log=/fixture/T9.log|at=2026-10-12T12:42:00Z\n' "$OD_R3" >> "$(od_lrec)"
 seal_fixture "$OD_PLAN" "$(od_lrec)"
 expect_eq "HL-6 AC-2.1 a queue landing whose ready recorded none reads covered once a green verdict stands at the row head" "covered" "$(od_state)"
 
@@ -574,7 +574,7 @@ expect_eq "MV-2 AC-3.4 …and with --why it runs (exit 0), its run line naming b
   "$OD_RC|$(od_run | /usr/bin/grep -qF '|answers=T2,T9|why=one run serves both|' && echo yes)"
 OD_F="$(od_git rev-parse HEAD)"; od_poke proof-add regression "$OD_RL/regression-run-$OD_F.log"
 printf 'b.test.sh\n' > "$OD/tests/red"; od_git commit -qam 'T6: b breaks'; OD_L="$(od_git rev-parse HEAD)"
-printf 'line/v1|ev=published|row=T6|commit=%s|at=2026-10-12T13:00:00Z\n' "$OD_L" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
+printf 'run/v1|ev=published|row=T6|commit=%s|at=2026-10-12T13:00:00Z\n' "$OD_L" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
 OD_P0="$(od_probes)"; od_poke regression-run --for T2
 expect_eq "BI-1 AC-19.1 red over the green whole run with one landing between (exit 1): the record's verdict names its row, and the verb says so" \
   "1|1|yes" "$OD_RC|$(od_lall | /usr/bin/grep -c "|ev=verdict|row=T6|commit=$OD_L|suite=b.test.sh|result=red|.*|whole=$OD_L|" || :)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF "regression-run — b.test.sh red at T6 ${OD_L:0:12}, green at the whole run at ${OD_F:0:12}" && echo yes)"
@@ -599,7 +599,7 @@ wn_rows() {
 wn_land() {  # <row> <file> [<red suite>] -> a commit of <row> writing <file> (and naming <red suite> red), published
   printf '%s\n' "$1" > "$OD/$2"; [ -z "${3:-}" ] || printf '%s\n' "$3" > "$OD/tests/red"
   od_git add -A; od_git commit -qm "$1: a landing"; WN_C="$(od_git rev-parse HEAD)"
-  printf 'line/v1|ev=published|row=%s|commit=%s|at=2026-10-12T13:00:00Z\n' "$1" "$WN_C" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
+  printf 'run/v1|ev=published|row=%s|commit=%s|at=2026-10-12T13:00:00Z\n' "$1" "$WN_C" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
 }
 wn_said() { printf '%s\n' "$OD_OUT" | /usr/bin/grep -F "regression-run — $1" || :; }
 WN_M="$OD_ROOT/wn-mutant"; mkdir -p "$WN_M/payload"; cp -R "$OD_LIB/.." "$WN_M/payload/scripts"

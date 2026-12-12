@@ -315,9 +315,11 @@ line_untold() { printf "could not tell: the run's kept answers did not load%s\n"
 
 # _line_log <run log> <events> [awk options] <program> -> it over those events of the whole log
 _line_log() {
-  local IFS=$' \t\n'
+  local IFS=$' \t\n' plan f=-
   line_held "$1" && bionic_need reader.sh reader_lines || return 0
-  reader_lines "$1" "${FUNCNAME[1]}" | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}"
+  # A held command read the log once into its copy of the lines, so its events are read there.
+  if declare -F _proof_lines_at >/dev/null 2>&1 && plan="$(_reader_plan_of "$1" 2>/dev/null)" && _proof_lines_at "$plan"; then f="$_READER_FILE"; fi
+  if [ "$f" = - ]; then reader_lines "$1" "${FUNCNAME[1]}"; fi | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}" "$f"
 }
 
 # The events a landing entry's records are made of: its row, the verdicts seen at its candidate, the standing reds.

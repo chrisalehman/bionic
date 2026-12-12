@@ -975,24 +975,28 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 # _proof_records <checkout> [<landing record>] -> the records lib/line.sh weighs, tab-separated, landing record first:
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
 #   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
-# A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name.
+# A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name. The verdicts are read
+# as events (lib/line.sh `_line_log`): the stored state keeps a row's newest verdict alone, and an older one still
+# proves its own commit.
 _proof_records() {
-  local co="$1" rec="${2:-}" gd="" f st=""
+  local co="$1" rec="${2:-}" gd="" f st="" kept="" prog
   _proof_fields || return 0
   if [ -d "$co" ]; then
     bionic_need root.sh git_common_dir
     gd="$(git_common_dir "$co" 2>/dev/null)"
   fi
   [ -z "$gd" ] || for f in "$gd/bionic-stamps" "$gd"/worktrees/*/bionic-stamps; do [ ! -f "$f" ] || st="$st$f"$'\n'; done
-  PROOF_ST="$st" _proof_read "$rec" "$_LINE_GREEN_AWK"'
+  prog="$_LINE_GREEN_AWK"'
     function key(p) { sub(/.*\//, "", p); return p }
     function keys(l,   a, n, i, o) { n = split(l, a, ","); o = ""; for (i = 1; i <= n; i++) o = o (i > 1 ? "," : "") key(a[i]); return o }
-    { r = line_kv("row"); c = line_kv("commit") }
-    $1 == "row" { su[r] = keys(line_kv("suites")); lc[r] = line_kv("l_commit"); if ((c = line_kv("cand")) != "") base[c] = line_kv("cbase") }
-    $1 == "pub" && c != "" { if (lc[r] != "" && lc[r] != c) ol[++no] = lc[r] "\t" r; ol[++no] = c "\t" r }
-    $1 == "standing" && line_kv("cause") == "environment" { env[line_kv("head"), key(line_kv("suite"))] = 1 }
-    $1 == "verdict" { s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""; o = line_kv("o") + 0
-      if (c != "" && s != "" && (v == "green" || v == "red")) { rl[o] = "R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict"); if (o > mo) mo = o; if (v == "red") { vc[o] = c; vs[o] = s } } }
+    function kept(   r, c) { r = line_kv("row"); c = line_kv("commit")
+      if ($1 == "row") { su[r] = keys(line_kv("suites")); lc[r] = line_kv("l_commit"); if ((c = line_kv("cand")) != "") base[c] = line_kv("cbase") }
+      if ($1 == "pub" && c != "") { if (lc[r] != "" && lc[r] != c) ol[++no] = lc[r] "\t" r; ol[++no] = c "\t" r }
+      if ($1 == "standing" && line_kv("cause") == "environment") env[line_kv("head"), key(line_kv("suite"))] = 1 }
+    BEGIN { for (n = split(ENVIRON["PROOF_KEPT"], K, "\n"); ++k <= n; ) { $0 = K[k]; kept() }; k = 0 }
+    { r = line_kv("row"); c = line_kv("commit"); s = key(line_kv("suite")); v = line_kv("result"); if (v == "green" && !line_green()) v = ""; o = NR
+      if (c != "" && s != "" && (v == "green" || v == "red")) { y = c SUBSEP s SUBSEP v SUBSEP r; if (y in lo) { delete rl[lo[y]]; delete vc[lo[y]] }; lo[y] = o
+        rl[o] = "R\t" line_kv("at") "\t" c "\t" s "\t" v "\t" (line_kv("kind") == "regression" ? "regression" : "verdict"); if (o > mo) mo = o; if (v == "red") { vc[o] = c; vs[o] = s } } }
     function stamp(   h, d, rc, s, at, nh, nd, nr, ns, i, m, a, v) {
       h = d = rc = s = at = ""; nh = nd = nr = ns = 0
       for (i = 2; i <= NF; i++) {
@@ -1018,6 +1022,10 @@ _proof_records() {
       for (i = 1; i <= mo; i++) if ((i in rl) && !((i in vc) && (((vc[i], vs[i]) in env) || ((vc[i] in base) && ((base[vc[i]], vs[i]) in env))))) print rl[i]
       for (n = split(ENVIRON["PROOF_ST"], f, "\n"); ++k <= n; ) if ((j = f[k]) != "") { while ((getline < j) > 0) if (substr($0, 1, 9) == "stamp/v1|") stamp(); close(j) }
     }'
+  if line_held "$rec"; then
+    _proof_reader_load && bionic_need line.sh _line_log && kept="$(reader_kept "$rec" state row pub standing)" || return 2
+    PROOF_ST="$st" PROOF_KEPT="$kept" _line_log "$rec" verdict "$prog"
+  else PROOF_ST="$st" awk -F'|' "$_LINE_FIELDS_AWK$prog" < /dev/null; fi
 }
 
 _proof_line_load() { bionic_need line.sh line_event; }
