@@ -294,6 +294,11 @@ expect_eq "ORDER-1 both readers read the release row's event as its landing, and
 ww_seal "$RW8"
 expect_eq "ORDER-2 …and with the two lines swapped, T2 first, both still name D7 and units places T2 first" \
   "D7=2 T2=1|D7" "$(ww_order "$RW8")"
+# The record reader refusing, as it does a log no plan joins: the order is refused, never the plan's order put in its place.
+# Without pipefail, as a caller's shell may run it, so the exit is the function's own.
+expect_eq "ORDER-3 …and with the record's landings unread, units' order exits 2 with nothing, beside ORDER-2's answer" "|rc=2" \
+  "$( ( set +o pipefail; bionic_need units.sh units_rows || exit 9; r="$(units_rows "$WW_P8")"; units_record_landings() { return 2; }
+      o="$(_units_publish_order "$WW_P8" "$r")"; printf '%s|rc=%s' "$o" "$?" ) )"
 section "§KNOWN: the entry's Known limits are rendered from the plan's deferrals, by the verb, on the working branch"
 # `known-limits-part <row>` renders the release entry's `### Known limits` from the standing findings that read defer
 # (`proof_findings_standing`), one bullet each, its `stated=` sentence unescaped, in the reading's order. The deferrals are
@@ -603,9 +608,9 @@ expect_eq "(lg4-0) precondition: the log stands in the home, so its copy's path 
 expect_eq "(lg4) the filtered reader handed the copy's path exits 2 and names it, beside (lg3)'s answer at the address" "|rc=2|$TWW" \
   "$(tw_say reader_filter "$TWL" published state '{ print }')"
 expect_eq "(lg4b) …and so does the kept reader" "|rc=2|$TWW" "$(tw_say reader_kept_read "$TWL" state '{ print }')"
-expect_eq "(lg4c) units_record_landings handed the copy's path exits 2, where the address reads T3 in (lg3)" "|rc=2|" \
+expect_eq "(lg4c) units_record_landings handed the copy's path exits 2 with the reader's words, where the address reads T3 in (lg3)" "|rc=2|$TWW" \
   "$(tw_say units_record_landings "$TWL")"
-expect_eq "(lg4d) the release reader takes that 2 as a refusal, not as no release row landed" "|rc=2|" \
+expect_eq "(lg4d) the release reader takes that 2 as a refusal, not as no release row landed" "|rc=2|$TWW" \
   "$(tw_say _line_release_landed "$TWP" "$TWL")"
 
 finish
