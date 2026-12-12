@@ -121,6 +121,19 @@ passes "w2o reflog alone" "$R2" "git reflog"
 passes "w2p reflog delete with no ref" "$R2" "git reflog delete"
 passes "w2q reflog show --all reads" "$R2" "git reflog show --all"
 
+section "w2b — the word screen keeps an ordinary command from the recogniser"
+# xtrace names a function the hook calls; a command with neither word never calls the recogniser, one with a word does.
+R5=$(mk_repo w2b)
+EXTRA_ENV="SHELLOPTS=xtrace"
+walled "$R5" "git reflog show --all"
+expect_contains "w2b control: a reflog command reaches the recogniser" "_wall_stash_run" "$ERR"
+walled "$R5" "git stash list"
+expect_contains "w2b control: a stash command reaches the recogniser" "_wall_stash_run" "$ERR"
+walled "$R5" "git status --short"
+expect_status "w2b: a command with neither word passes" 0 "$ST"
+expect_absent "w2b: a command with neither word never reaches the recogniser" "_wall_stash_run" "$ERR"
+EXTRA_ENV=""
+
 section "w3 — the orchestrator's own call passes"
 R3=$(mk_repo w3)
 refused "w3 control: a worker's git stash in the same fixture" "$R3" "git stash list"
