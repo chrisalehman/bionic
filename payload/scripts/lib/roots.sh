@@ -154,7 +154,7 @@ promote_target() {
   printf '%s\n' "$home/$dir/$name"
 }
 
-# claude_home -> the CLI's config directory, through the override chain; with no HOME it is /.claude, never an unbound error.
+# claude_home -> the CLI's config directory, through the override chain.
 claude_home() {
   printf '%s\n' "${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}}"
 }
