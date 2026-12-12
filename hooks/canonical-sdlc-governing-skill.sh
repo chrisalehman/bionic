@@ -556,7 +556,7 @@ fi
 
 # ---------- floor-consistency checks (LOG-ONLY) ----------
 #
-# Each finding is a line in $HOME/.claude/logs/<project-slug>/sdlc-audit.md and on stderr;
+# Each finding is a line in <config home>/logs/<project-slug>/sdlc-audit.md and on stderr;
 # none blocks, every read fails open.
 # [INSTRUMENT]
 #
