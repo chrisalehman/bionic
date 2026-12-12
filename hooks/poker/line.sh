@@ -324,7 +324,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     /^  / { RO[++no] = $0 }
     END {
       # Each run, as the fold counts one: a verdict of a row made ready since it last landed, `admitted=` to `at=`.
-      while (rl != "" && (getline < rl) > 0) if ($1 == "run/v1") { e = line_kv("ev"); w = line_kv("row")
+      while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
         else if (e == "verdict" && (w in RY) && line_kv("kind") != "regression" && line_kv("result") ~ /^(green|red|none|discarded|absent)$/ && (s = line_kv("suite")) != "" \
           && line_kv("reused") == "" && (a = line_kv("admitted") + 0) && (b = iso2epoch(line_kv("at"))) >= 0) {
