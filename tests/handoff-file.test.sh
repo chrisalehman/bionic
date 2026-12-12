@@ -417,9 +417,18 @@ hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that
   seal_fixture "$HF_P" "$HF_REC"
   s42_snap "$HF_R" "$HF_P"
 }
+# Each hook asks in a process of its own: with no keys file the log answers and writes the file, and the next ask is
+# answered by that file. Both answers say delivered.
+# fails-when: plan_delivered reads anything but run_open's answer, which the keys file gives with no fold.
+hf_delivered() {  # <plan> -> plan_delivered's exit, from the poker under test, in a process of its own
+  local fn; fn="$(sed -n '/^plan_delivered() {/,/^}/p' "$POKER")"
+  ( cd "$HF_R" && bash -c '. "$1/lib/run.sh" || exit 70; eval "$2"; declare -F plan_delivered >/dev/null || exit 71
+      plan_delivered "$3"; echo "rc=$?"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts" "$fn" "$1" 2>/dev/null )
+}
 hf_world closed
 poke "$HF_R" handoff
 expect_eq "D0 precondition: the open handoff is written" "0" "$RC"
+expect_eq "D0b an open run does not read delivered (PD2 reads the same extractor)" "rc=1" "$(hf_delivered "$HF_P")"
 hf_close "2026-10-08T13:00Z wave-01-fixture 9.9.9 — closed by close-out.sh"
 printf '# the brief for w-T2\n' > "$HF_R/.bionic/docs/record/wave-01-fixture/briefs/w-T2.md"
 hf_poke "$HF_R" "$HF_C" handoff
@@ -431,6 +440,14 @@ expect_eq "D2 the sections, in order" "$HF_HEADS" "$(hf_heads "$HF_F")"
 expect_eq "D2c …and where its continuation is" "continuation: record/wave-01-fixture/continuation.md" "$(hf_label "$HF_F" continuation)"
 expect_eq "D2e the last line is still the door" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 expect_eq "D3 the reader's handoff names the document on the delivered plan" "$HF_DOOR" "$(hf_ho "$HF_P")"
+
+HF_KEYS="$(_seal_copy "$HF_P")"; HF_KEYS="${HF_KEYS%.log}.keys"
+hf_keys() { if [ -f "$HF_KEYS" ]; then paste -sd' ' - < "$HF_KEYS"; else printf 'none'; fi; }
+rm -f "$HF_KEYS"
+expect_eq "PD1 precondition: the keys file is gone" "none" "$(hf_keys)"
+expect_eq "PD2 with no keys file the log answers: the delivered run reads delivered" "rc=0" "$(hf_delivered "$HF_P")"
+expect_eq "PD3 …and that ask leaves the keys file saying so (the same extractor as PD1)" "step=9 state=delivered" "$(hf_keys)"
+expect_eq "PD4 asked again, the keys file answers: still delivered" "rc=0" "$(hf_delivered "$HF_P")"
 
 # fails-when: the verb reads a parked or pull-request plan's `delivered:` line as a merge.
 HF_WHY="The release waits on a hand test on the user's machine."
