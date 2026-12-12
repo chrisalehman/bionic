@@ -94,6 +94,20 @@ refused "w1u reflog delete after another ref" "$R1" 'git reflog delete HEAD@{0} 
 refused "w1v reflog expire, chained" "$R1" 'git reflog expire --expire=now stash && git gc --prune=now'
 refused "w1w reflog expire --all" "$R1" 'git reflog expire --expire=now --all'
 refused "w1x reflog delete --all" "$R1" 'git reflog delete --all'
+refused "w1y reflog drop of refs/stash" "$R1" 'git reflog drop refs/stash'
+refused "w1z reflog drop of stash" "$R1" 'git reflog drop stash'
+refused "w1aa reflog drop of refs/stash@{0}" "$R1" 'git reflog drop refs/stash@{0}'
+refused "w1ab reflog drop of stash@{1}" "$R1" 'git reflog drop stash@{1}'
+refused "w1ac reflog drop --all" "$R1" 'git reflog drop --all'
+refused "w1ad reflog write of refs/stash" "$R1" 'git reflog write refs/stash 0000000 1111111 msg'
+refused "w1ae reflog write of stash" "$R1" 'git reflog write stash 0000000 1111111 msg'
+refused "w1af reflog write of refs/stash@{0}" "$R1" 'git reflog write refs/stash@{0} 0000000 1111111 msg'
+refused "w1ag reflog write --all" "$R1" 'git reflog write --all'
+refused "w1ah an invented subcommand naming refs/stash" "$R1" 'git reflog frobnicate refs/stash'
+refused "w1ai an invented subcommand naming stash@{0}" "$R1" 'git reflog frobnicate stash@{0}'
+refused "w1aj an invented subcommand with --all" "$R1" 'git reflog frobnicate --all'
+refused "w1ak reflog drop, quoted ref and -C" "$R1" "git -C $R1 reflog drop 'refs/stash'"
+refused "w1al reflog drop, chained" "$R1" 'git reflog drop stash && git gc'
 EXTRA_ENV="BIONIC_WALL_VERBOSE=1"
 walled "$R1" "git stash list"
 expect_contains "w1: the detail names the person's repository" "one shelf in the person's repository, shared by every worker" "$ERR"
@@ -120,6 +134,16 @@ passes "w2n reflog with a branch named stash-notes" "$R2" 'git reflog delete sta
 passes "w2o reflog alone" "$R2" "git reflog"
 passes "w2p reflog delete with no ref" "$R2" "git reflog delete"
 passes "w2q reflog show --all reads" "$R2" "git reflog show --all"
+passes "w2r reflog list reads" "$R2" "git reflog list"
+passes "w2s reflog exists refs/stash reads" "$R2" "git reflog exists refs/stash"
+passes "w2t reflog show stash@{0} reads" "$R2" 'git reflog show stash@{0}'
+passes "w2u reflog show refs/stash@{1} reads" "$R2" 'git reflog show refs/stash@{1}'
+passes "w2v the bare form of stash reads" "$R2" "git reflog stash"
+passes "w2w the bare form of refs/stash@{0} reads" "$R2" 'git reflog refs/stash@{0}'
+passes "w2x the bare form with --all reads" "$R2" "git reflog --all"
+passes "w2y reflog drop of another ref" "$R2" 'git reflog drop refs/heads/main'
+passes "w2z reflog write of another ref" "$R2" 'git reflog write HEAD 0000000 1111111 msg'
+passes "w2aa an invented subcommand naming another ref" "$R2" 'git reflog frobnicate refs/heads/main'
 
 section "w2b — the word screen keeps an ordinary command from the recogniser"
 # xtrace names a function the hook calls; a command with neither word never calls the recogniser, one with a word does.
