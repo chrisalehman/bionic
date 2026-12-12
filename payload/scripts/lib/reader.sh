@@ -420,7 +420,7 @@ _READER_STATE_AWK='
     else if (f == "g" && (w = index(x, "," c ","))) { f = f "t"; x = substr(x, 1, w) substr(x, w + length(c) + 2); ss(k, "rd", substr(x, 2, length(x) - 2)) }
     w = (vf("batch") != "" && (x = sg("batch|id=" vf("batch"), "rows")) != "" && x != sR) ? x : ""; gsub(",", "+", w)
     x = vf("promised") vf("actual") != "" ? ":" (vf("promised") ~ /^[0-9]+$/ ? vf("promised") : "-") ":" (vf("actual") ~ /^[0-9]+$/ ? vf("actual") : "-") : w != "" ? "::" : ""
-    sx(k, d ? "ran" : "vr", sS ":" (d ? d : "") "-" sU ":" f x (w != "" ? ":" w : "")); if (d) { sn(x = "iv|row=" sR); sx(x, "runs", sS ":" d "-" sU ":" w) }
+    sx(k, d ? "ran" : "vr", sS ":" (d ? d : "") "-" sU ":" f x (w != "" ? ":" w : ""))
     if (f ~ /p/) return; if (f ~ /u/) { st("reused"); return } st(RZ[substr(f, 1, 1)]); if (f ~ /t/) st("rtg") }
   function ssm(o,   k, w, n, i, j, p, s, t, l) { sn(k = "sum|of=" sE); n = split(sg(k, "w"), w, ","); s = sg(k, "s") + 0
     for (i = n; i; i--) if (vf("turn") != "" && split(w[i], p, ":") && p[3] == vf("turn")) j = i
@@ -439,8 +439,8 @@ _READER_STATE_AWK='
       if (y[3] == "b" || y[3] ~ /[pu]/ || (o = RZ[substr(y[3], 1, 1)]) == "absent") continue
       nr++; if (y[4] y[5] != "") sv = sv sprintf("\n  %s %s promised=%s actual=%s ratio=%s", y[1], o, (y[4] == "-" ? "-" : y[4] "s"),
         (y[5] == "-" ? "-" : y[5] "s"), (y[4] != "-" && y[5] != "-" && y[4] + 0 > 0) ? sprintf("%.2f", y[5] / y[4]) : "-") } }
-  function sland(k,   K, i, j, x, P, a, b, n, h, X, Y, R, hb, m, nh, HM, HO, RA, RB, RW, RN, HX, nro, GA, GB, ng, y) {
-    K = vf("kind"); split("", IN); split("", nI); nr = 0; sv = ""; nb = 0; ng = 0
+  function sland(k,   K, i, j, x, P, X, m, g, y) {
+    K = vf("kind"); split("", IN); split("", nI); nr = 0; sv = ""; nb = 0; g = ""
     W1 = sU; W0 = sZ != "" ? iso2epoch(sZ) : -1
     siv(1, sg(k, "returns")); siv(3, sg(k, "checks")); siv(7, sg(k, "gates")); sruns(sg(k, "ran")); sruns(sg(k, "vr"))
     P[1] = P[2] = P[3] = P[4] = 0; m = "-"
@@ -449,21 +449,12 @@ _READER_STATE_AWK='
       for (i = 2; i <= nb; i++) { y = BB[i]; for (j = i - 1; j >= 1 && BB[j] > y; j--) BB[j + 1] = BB[j]; BB[j + 1] = y }
       for (i = 1; i < nb; i++) if (BB[i + 1] > BB[i]) { x = (BB[i] + BB[i + 1]) / 2
         j = sheld(1, x) ? 1 : !sheld(3, x) ? 4 : (sheld(7, x) && !sheld(5, x)) ? 2 : 3; P[j] += BB[i + 1] - BB[i]
-        if (j == 2) { GA[++ng] = BB[i]; GB[ng] = BB[i + 1] } }
-      for (X in SA) if (index(X, "iv|row=") == 1) { h = substr(X, 8); n = split(sg(X, "runs"), R, ",")
-        for (i = 1; i <= n; i++) { split(R[i], y, ":"); a = substr(y[2], 1, index(y[2], "-") - 1); b = substr(y[2], index(y[2], "-") + 1)
-          for (j = ++nro; j > 1 && RB[HX[j - 1]] > b + 0; j--) HX[j] = HX[j - 1]; HX[j] = nro
-          RA[nro] = a + 0; RB[nro] = b + 0; RN[nro] = h "/" y[1]; Y = y[3]; gsub(/[+]/, ",", Y); RW[nro] = Y == "" ? h : Y } }
-      for (i = 1; i <= ng; i++) for (j = 1; j <= nro; j++) if (!index("," RW[h = HX[j]] ",", "," sR ",")) {
-        a = RA[h] > GA[i] ? RA[h] : GA[i]; b = RB[h] < GB[i] ? RB[h] : GB[i]
-        if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } }
-      for (i = 1; i <= nh; i++) hb = hb (i > 1 ? "," : "") sprintf("%s:%.1fm", HO[i], HM[HO[i]] / 60) }
+        if (j == 2) g = g (g == "" ? "" : ",") BB[i] "-" BB[i + 1] } }
     ss(k, "l_commit", sC); ss(k, "l_kind", K); ss(k, "l_at", sT); ss(k, "l_min", K == "queue" && W0 >= 0 ? W1 - W0 : "")
     ss(k, "l_parts", m == "-" ? "" : P[4] ":" P[2] ":" P[3] ":" P[1]); ss(k, "l_runs", nr); ss(k, "l_width", m != "-" && sg(k, "width") ~ /^[0-9]+$/ ? sg(k, "width") : "")
-    ss(k, "l_held", hb == "" ? "-" : hb)
     sn(X = "\001landing|row=" sR "|kind=" K "|ready=" (m == "-" ? "-" : sZ) "|landed=" sT)
     SA[X] = X "|minutes=" m "|runs=" nr "|queued=" (m == "-" ? "-" : sprintf("%.1f", P[4] / 60)) "|gate=" (m == "-" ? "-" : sprintf("%.1f", P[2] / 60)) \
-      "|suites=" (m == "-" ? "-" : sprintf("%.1f", P[3] / 60)) "|rework=" (m == "-" ? "-" : sprintf("%.1f", P[1] / 60)) "|width=" sg(k, "l_width") "|held-by=" (hb == "" ? "-" : hb) sv }
+      "|suites=" (m == "-" ? "-" : sprintf("%.1f", P[3] / 60)) "|rework=" (m == "-" ? "-" : sprintf("%.1f", P[1] / 60)) "|width=" sg(k, "l_width") "|gate-spans=" (g == "" ? "-" : g) sv }
   function sf(   X, V, W, N, i, n, F, o, H, R, Y, j, M) {
     if ($1 != "run/v1") return
     sE = vf("ev"); sR = vf("row"); sT = vf("at"); sU = iso2epoch(sT); sC = vf("commit"); sS = vf("suite")
@@ -504,9 +495,8 @@ _READER_STATE_AWK='
         if (vf("kind") == "hand") { st("landed.hand"); sn("\001hand|n=" SLN "|" $2 "|" sh) } }
       X = "pub|" (sR != "" ? "row=" sR : "part=" vf("part")); W = sg(X, "first"); if (W == "" && vf("kind") != "") W = sT; sn(X); SA[X] = X "|first=" W "|n=" SLN "|" sh
       if (sZ != "") { se(sK, "checks"); for (i = split("runs width vr ran gates checks returns first", F, " "); i; i--) ss(sK, F[i], ""); ss(sK, "landed", sC) } }
-    if (sE == "published" && sY != "") { o = -1; for (X in SA) if (index(X, "row|row=") == 1 && sg(X, "open") != "" && (W = iso2epoch(sg(X, "first"))) >= 0 && (o < 0 || W < o)) o = W
-      for (X in SA) if (index(X, "iv|row=") == 1) { n = split(sg(X, "runs"), F, ","); split(F[n], H, "-"); if (o < 0 || substr(H[2], 1, index(H[2] ":", ":") - 1) + 0 < o) delete SA[X] }
-      for (X in SA) if (index(X, "batch|id=") == 1) { n = split(sg(X, "rows"), F, ","); for (i = 1; i <= n; i++) if (sg("row|row=" F[i], "open") != "") break; if (i > n) delete SA[X] } }
+    if (sE == "published" && sY != "")
+      for (X in SA) if (index(X, "batch|id=") == 1) { n = split(sg(X, "rows"), F, ","); for (i = 1; i <= n; i++) if (sg("row|row=" F[i], "open") != "") break; if (i > n) delete SA[X] }
     if (sE == "batch") { sn(X = "batch|id=" vf("id")); ss(X, "rows", vf("rows")); if (sU >= 0) for (i = split(vf("rows"), F, ","); i; i--)
       if (sg(H = "row|row=" F[i], "first") != "" && sg(H, "checks") !~ /-$/) sx(H, "checks", sU "-") }
     if (sE == "drain" && vf("state") == "stop" && sU >= 0) for (X in SA) if (index(X, "row|row=") == 1 && sg(X, "checks") ~ /-$/) se(X, "checks")
@@ -566,10 +556,10 @@ _READER_STATE_AWK='
   function sls(x,   k) { if (++SLC == 2) SEDGE = substr(x, 6); if (SLC > 2) { k = skey(x); SA[k] = x; SP[k] = ++SQ; SO[SQ] = k } }
   function sll(x,   p, n, i) { if (++LLC == 1) return; if (substr(x, 1, 2) == "  ") { SA[LK] = SA[LK] "\n" x; return }
     n = split(x, p, "|"); LK = "\001" p[1]; for (i = 2; i <= (p[1] in KL ? KL[p[1]] : n); i++) LK = LK "|" p[i]; SA[LK] = "\001" x; SP[LK] = ++SQ; SO[SQ] = LK }
-  BEGIN { n = split("run:1 count:2 asked:2 sum:2 last:2 row:2 pub:2 seen:4 ret:2 wait:2 iv:2 batch:2 verdict:3 gr:2 standing:3 told:2 proof:6 ask:3 rule:2 approval:2 task:2 instruct:2 debt:2 one:3 regress:2 unjudged:2", z, " ")
+  BEGIN { n = split("run:1 count:2 asked:2 sum:2 last:2 row:2 pub:2 seen:4 ret:2 wait:2 batch:2 verdict:3 gr:2 standing:3 told:2 proof:6 ask:3 rule:2 approval:2 task:2 instruct:2 debt:2 one:3 regress:2 unjudged:2", z, " ")
     for (i = 1; i <= n; i++) { split(z[i], y, ":"); KF[y[1]] = y[2] } KL["finding"] = 2; KL["hand"] = 2; KL["landing"] = 4; KL["ruling"] = 2; KL["decision"] = 2; KL["round"] = 3; KL["whole"] = 2
     RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"
-    SKINDS = "run count asked sum last row task pub seen ret wait iv batch verdict gr standing told proof inherited ask rule approval instruct debt one regress unjudged"
+    SKINDS = "run count asked sum last row task pub seen ret wait batch verdict gr standing told proof inherited ask rule approval instruct debt one regress unjudged"
     LKINDS = "finding hand landing waiver ruling decision round whole"
     SEND = sof + 0; SLN = sln + 0; if (si != "") { while ((getline x < si) > 0) sls(x); while ((getline x < li) > 0) sll(x) } if (!("run" in SA)) { sn("run"); ss("run", "step", ""); ss("run", "gone", 0); ss("run", "approved", ""); ss("run", "told", 0) } }
   /^\035$/ && !M { M = 1; POS = at + 0; SIN = kin != ""; next }
