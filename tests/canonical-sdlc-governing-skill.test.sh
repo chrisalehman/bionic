@@ -24,6 +24,8 @@ trap cleanup EXIT
 # the real ~/.claude/logs.
 FAKE_HOME=$(mktemp -d)
 cleanup_dirs+=("$FAKE_HOME")
+# The config home is the fake HOME's own unless a case names one, since an inherited one would move the audit file.
+unset BIONIC_CLAUDE_HOME CLAUDE_CONFIG_DIR
 # Slug must match hooks/canonical-sdlc-governing-skill.sh audit_path() byte for byte.
 slug_for() { printf '%s-%s' "$(basename "$1" | sed 's/[^A-Za-z0-9._-]/-/g')" \
                             "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"; }
@@ -776,5 +778,39 @@ expect_eq "…but the same write DECLARING canonical_sdlc_version is refused as 
 AB_FIRST="$AB_SB/gs-first"; mkdir -p "$AB_FIRST"; engage "$AB_FIRST"
 ab_write "$AB_FIRST" "$AB_FIRST/.bionic/docs/plans/epic-01/wave-01.plan.md" $'# a plan with no frontmatter at all\n'
 expect_eq "a project's FIRST artifact, written into .bionic before any run exists, is gated" "2" "$AB_ST"
+
+section "CONFIG-HOME: a finding is written under the config home the session names, and nothing of it under HOME"
+# fails-when: payload/scripts/lib/root.sh audit_path builds its folder from $HOME/.claude instead of asking claude_home,
+# so a named config home still gets nothing and HOME gets the finding (CH-1, CH-2); a session naming none writes
+# anywhere but $HOME/.claude (CH-3).
+CH_SB=$(cd "$(mktemp -d)" && pwd -P); cleanup_dirs+=("$CH_SB")
+ch_write() {  # <label> [VAR=value]... -> CH_P, a project with a floor finding written under HOME=CH_SB/<label>/home
+  local label="$1" in; shift
+  CH_P=$(make_project); mkdir -p "$CH_SB/$label/home"
+  in=$(jq -n --arg p "$CH_P/.bionic/docs/plans/epic-01-demo/ch.plan.md" --arg s "$GS_SID" \
+    --arg c "$(build_plan intent=incident-response rigor=single)" \
+    '{session_id:$s,tool_name:"Write",tool_input:{file_path:$p,content:$c}}')
+  CH_RC=0
+  env HOME="$CH_SB/$label/home" CLAUDE_CODE_SESSION_ID="$GS_SID" "$@" bash "$HOOK" <<< "$in" >/dev/null 2>&1 || CH_RC=$?
+}
+ch_audit() { local f; f="$1/logs/$(slug_for "$CH_P")/sdlc-audit.md"; if [ -f "$f" ]; then cat "$f"; fi; }
+ch_folders() { find "$1" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' '; }
+
+ch_write cfg CLAUDE_CONFIG_DIR="$CH_SB/cfg/config"
+assert_eq "CH-1 a floor finding with CLAUDE_CONFIG_DIR named exits 0" 0 "$CH_RC"
+assert_contains "CH-1 …its audit line is under the named config home" "intent-minimum" "$(ch_audit "$CH_SB/cfg/config")"
+assert_eq "CH-1 …one folder under its logs" 1 "$(ch_folders "$CH_SB/cfg/config/logs")"
+assert_eq "CH-1 …and none under HOME's" 0 "$(ch_folders "$CH_SB/cfg/home/.claude/logs")"
+
+ch_write both BIONIC_CLAUDE_HOME="$CH_SB/both/bionic" CLAUDE_CONFIG_DIR="$CH_SB/both/config"
+assert_contains "CH-2 with both named, the audit line is under BIONIC_CLAUDE_HOME, which outranks the other" \
+  "intent-minimum" "$(ch_audit "$CH_SB/both/bionic")"
+assert_eq "CH-2 …and no folder under CLAUDE_CONFIG_DIR's logs" 0 "$(ch_folders "$CH_SB/both/config/logs")"
+assert_eq "CH-2 …nor under HOME's" 0 "$(ch_folders "$CH_SB/both/home/.claude/logs")"
+
+ch_write none
+assert_contains "CH-3 with none named, the audit line is under \$HOME/.claude, as before" \
+  "intent-minimum" "$(ch_audit "$CH_SB/none/home/.claude")"
+assert_eq "CH-3 …one folder under HOME's logs" 1 "$(ch_folders "$CH_SB/none/home/.claude/logs")"
 
 finish
