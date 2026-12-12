@@ -439,13 +439,15 @@ $(units_rows "$plan" 2>/dev/null)
 EOF
 }
 
-# A row's own commits: those its tree's HEAD reflog says it made. A fast-forward, reset, rebase start or merge moves it onto
-# others' work, so none is; a tree with no reflog shows none, and its row lands through ready.
+# A row's own commits: those its tree's HEAD reflog says it made. A reset, checkout, rebase start or merge moves it onto
+# others' work, so none is; nor is any entry git writes as a fast-forward (`cherry-pick: fast-forward`,
+# `rebase: fast-forward`, `merge x: Fast-forward`), which only moves the tree onto a commit that already stood. A tree
+# with no reflog shows none, and its row lands through ready.
 _line_own() {  # <tree> -> one commit per line
   local c s
   [ -n "$1" ] && [ -d "$1" ] || return 0
   while read -r c s; do
-    case "$s" in 'commit (merge):'*) ;;
+    case "$s" in 'commit (merge):'*|*': fast-forward'|*': Fast-forward') ;;
       commit:*|'commit ('*|cherry-pick:*|revert:*|am:*|*' (pick):'*|*' (squash):'*|*' (fixup):'*|*' (reword):'*|*' (continue):'*)
         printf '%s\n' "$c" ;;
     esac
