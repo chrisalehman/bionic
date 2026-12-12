@@ -3704,7 +3704,7 @@ _bsg_stage_input yes && return 1
 return 0
 }
 
-# _wall_stash_run: the first segment that writes refs/stash or its reflog, by the ref or --all; a reflog subcommand other than show, list, exists is a write.
+# _wall_stash_run: the first segment that writes refs/stash or its reflog; only show, list, exists read.
 _wall_stash_run() {  # <command> -> it, 0 · 1 none
   local _line _a _r
   local -a _v
