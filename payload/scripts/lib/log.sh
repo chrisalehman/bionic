@@ -174,8 +174,8 @@ log_copy_of() {
   return 1
 }
 
-# log_copy_drop <plan> -> 0 every file named for the copy, an older version's too, and the approved text gone; 2 no
-# home; 75 the lock not had.
+# log_copy_drop <plan> -> 0 the plan's records, any version's, gone with their files and the approved text; 2 no home;
+# 75 the lock not had.
 log_copy_drop() {
   local rc=0 a
   log_copy_of "${1:-}" || { rc=$?; [ "$rc" -ne 2 ] || return 2; }
@@ -183,7 +183,10 @@ log_copy_drop() {
   a="${_SEAL_FILE%.seal}.approved"
   [ -n "$LOG_COPY_REC" ] || [ -e "$a" ] || return 0
   _slots_lock "$_SEAL_HOME" || return 75
-  [ -z "$LOG_COPY_REC" ] || rm -f "${LOG_COPY_REC%.copy}".*
+  while [ -n "$LOG_COPY_REC" ]; do
+    rm -f "${LOG_COPY_REC%.copy}".*; [ ! -e "$LOG_COPY_REC" ] || break
+    log_copy_of "$1" || LOG_COPY_REC=""
+  done
   rm -f "$a"; rm -rf "$_SEAL_HOME/.reap"
 }
 
