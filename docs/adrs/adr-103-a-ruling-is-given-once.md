@@ -26,6 +26,12 @@ created: 2026-12-05
 
 **Proposed** (Step 7, 2026-12-05). Written at Step 7 of wave 57, as its spec named it, from decisions D2 and D5 to D9, on the person's rulings "D1: 1" (the frame) and "D2: 1" (the time bar is a budget). Checked against `6b1cf255`, the head where the last build row landed and the one whole run passed, 81 suites of 81, and brought to `938cf650`, the head after the last fix row landed, where the fix rows touch it; T80 and T81 change nothing it decides. Reviewed whole at `6b1cf255` (`critic-adversarial.md`, `critic-structure.md`, both flag) and in piece over `6b1cf255..22d96132` (`critic-adversarial-r2.md`, `critic-structure-r2.md`, both flag); the reviews of the range after `22d96132` are listed in the 2.7.0 entry's reviews section. It extends ADR-102's part 3, "A count ends a release no larger than it began, unless the plan states the growth and the person approves it on the plan card": the approved plan now also states how far each budget may be overrun, and every budget is read from the text the approval kept. All six parts were built. The run that built them was driven by 2.6.0, so it wrote no overrun line, no standing approval and no amended landing of its own; the person's budget rulings were kept by hand five times, because no verb keeps the approved text again; and past the bar's rule no ask opens. Each is stated under Consequences.
 
+**Amended by** ADR-119 (Proposed 2026-12-11), "A time limit shows and never refuses": the bar is deleted, so part 5
+no longer holds, the bar is no longer one of the budgets in parts 1 and 3, and no suite's time refuses a landing. Part
+6 no longer holds either: ADR-114 (Proposed 2026-12-11) takes a landing's suites from its own change, so the
+`Lands-on:` list and `amend --lands` are deleted. The Decision below is as it was ruled; ADR-119 and ADR-114 state
+what replaced it.
+
 ## Context
 
 None of wave 56's six stops after the plan's approval was an ask the tool opened. Each was a refusal (the release check, the landing's time bar, the one-reader check) that the orchestrator then turned into a question for the person. A register of rulings read only where an ask opens would have met none of them.

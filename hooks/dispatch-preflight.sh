@@ -1,8 +1,7 @@
 #!/bin/bash
-# hooks/dispatch-preflight.sh — PreToolUse|Agent: records a launch on the session's roster, then judges it. No
-# Agent call, no root, no session key or none engaged passes silently; an engaged one given nothing to read is
-# refused. Exit 2 is the environment's refusal, for the person; a brief or state fault is a `deny` on stdout with
-# exit 0, for the model. All else is on stderr.
+# hooks/dispatch-preflight.sh — PreToolUse|Agent|SendMessage: records a launch, then judges it, and judges a message
+# to a writer. No root, session key or engagement passes silently; an engaged call with nothing to read is refused.
+# A brief or state fault is a `deny` on stdout, exit 0; any other refusal is exit 2. All else is on stderr.
 
 set -uo pipefail
 
@@ -20,11 +19,17 @@ _jq() { printf '%s' "$BIONIC_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
 
 DP_NOTHING=""; [ -n "$BIONIC_INPUT$DP_ADMITTED_ONLY" ] || DP_NOTHING=1
 TOOL_NAME=$(_jq '.tool_name') || DP_NOTHING=1
-[ "$TOOL_NAME" = "Agent" ] || [ -n "$DP_ADMITTED_ONLY$DP_NOTHING" ] || exit 0
+case "$TOOL_NAME" in Agent) ;; SendMessage)
+  IFS=$'\037' read -r -d '' DP_MSG_FROM DP_MSG_TO DP_MSG_BODY < <(printf '%s' "$BIONIC_INPUT" | jq -j '[.agent_id,
+    .tool_input.to, (.tool_input.message | strings)] | map(. // "" | tostring) | join("\u001f")' 2>/dev/null)
+  DP_MSG_TO="${DP_MSG_TO%% \[*}"
+  [ -z "$DP_MSG_FROM" ] && [ -n "$DP_MSG_TO" ] && [ -n "$DP_MSG_BODY" ] || exit 0 ;;
+  *) [ -n "$DP_ADMITTED_ONLY$DP_NOTHING" ] || exit 0 ;;
+esac
 
 
 # Fail closed: a wall that cannot read its library cannot say a dispatch is safe.
-BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh agents.sh roster.sh units.sh brief.sh prose.sh dispatch.sh"
+BIONIC_LIB_WANT="context.sh fold.sh refuse.sh root.sh run.sh session.sh patrol.sh roster.sh units.sh brief.sh dispatch.sh"
 # Find the library through lib/loader.sh beside this hook; payload/scripts/lib/loader.sh says how.
 _bl_dir="$(dirname "$0")"; _bl_l="$_bl_dir/../scripts/lib/loader.sh"; [ -r "$_bl_l" ] || _bl_l="$_bl_dir/../payload/scripts/lib/loader.sh"
 # shellcheck source=/dev/null
@@ -50,15 +55,11 @@ if [ -n "$BIONIC_LIB_MISSING" ]; then [ -z "$DP_NOTHING" ] || exit 0; loader_fai
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/patrol.sh"
 # shellcheck source=/dev/null
-. "$BIONIC_LIB/agents.sh"
-# shellcheck source=/dev/null
 . "$BIONIC_LIB/roster.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/units.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/brief.sh"
-# shellcheck source=/dev/null
-. "$BIONIC_LIB/prose.sh"
 # shellcheck source=/dev/null
 . "$BIONIC_LIB/fold.sh"
 [ -z "$DP_NOTHING" ] || { bionic_nothing_to_read dispatch-preflight; exit $?; }
@@ -82,8 +83,38 @@ bionic_context 2>/dev/null || exit 0
 [ -d "$BIONIC_ROOT" ] || exit 0
 
 
-# A session that never engaged sees no refusal, advisory or state write from this hook.
 [ "$BIONIC_ENGAGED" = 1 ] || exit 0
+
+# The made stops of this session's transcript, which the owner reads: a writer stopped by a plain TaskStop holds no slot.
+dp_stops() { bionic_need agents.sh live_stops && live_stops "$(bionic_jq .transcript_path)"; }
+
+# == ONE CHANNEL TO A WRITER: after approval only `rule`'s line or the tick's RETURNED, UNMET or LANDED passes
+dp_message() {
+  local d="$BIONIC_ROOT/.bionic/tmp" to="$DP_MSG_TO" b="$DP_MSG_BODY" f hit id
+  f="$d/roster-${BIONIC_SID}.state"
+  [ "$BIONIC_RUN_WORD" = bound-open ] && [ -f "$f" ] && [ ! -L "$f" ] || return 0
+  hit="$(/usr/bin/grep -m1 -F -e "|name=${to}|" -e "|agent_id=${to}|" "$f" 2>/dev/null)" || return 0
+  case "$hit" in *"|name=${to}|"*) ;; *) hit="$(roster_row_for_id "$f" "$to")" || return 0
+    to="${hit#*|name=}"; to="${to%%|*}" ;; esac
+  /usr/bin/grep -qxF -- "$to" <<< "$(roster_slot_writers "$f" "$d/sweeper-${BIONIC_SID}.state" "$BIONIC_SID" \
+    "$d/stop-orders-${BIONIC_SID}.state" "$(dp_stops)")" || return 0
+  case "$b" in
+    *$'\n'*) ;;
+    "UNMET $to "?*) return 0 ;;
+    "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && case "${b#"${BASH_REMATCH[0]}"}" in
+      ''|' — on the quick checks alone; its change adds or changes no suite') return 0 ;; esac ;;
+    "RETURNED "*) _ruling_run "$f" "$to"; [ -n "$_RULING_ROW" ] && [[ $b == "RETURNED $_RULING_ROW "?*" "?* ]] && return 0 ;;
+    "bionic ruling r"*) id="${b#bionic ruling }"; id="${id%% *}"
+      [[ $id =~ ^r[0-9]+-[^[:space:]]+$ ]] && [ "$b" = "bionic ruling $id for $to: read it with session-poker.sh rulings $to" ] \
+        && return 0 ;;
+  esac
+  ! roster_landed "$f" "$to" >/dev/null || return 0
+  bionic_need fill.sh fill_plan_approved && fill_plan_approved "$BIONIC_RUN_PLAN" || return 0
+  printf '%s\n' "checkpoint: a message to writer $to during the build is a recorded ruling — bash $HOOK_DIR/session-poker.sh rule $to '<text>' --cause '<why>' --belongs '<row>', then send the line it prints." \
+    "A grant of Files or Suites is rule $to --files+ <path> or --suites+ <suite>; a wait is hold $to --until <fact>; a return, an unmet contract or a landing is the tick's RETURNED, UNMET or LANDED line, sent as printed." >&2
+  return 2
+}
+[ "$TOOL_NAME" != SendMessage ] || { dp_message; exit; }
 
 # THE DEADLINE (lib/context.sh).
 dp_deadline_hit() { dispatch_refuse deny deadline "$BIONIC_DEADLINE_SECS" "${ROSTER_FILE:-}"; }
@@ -302,7 +333,6 @@ ABSENT=""
 add_absent() { ABSENT="${ABSENT:+$ABSENT,}$1"; }
 [ -n "$AGENT_NAME" ]    || add_absent name
 [ -n "$C_DELIVERABLE" ] || add_absent deliverable
-[ -n "$C_DURATION" ]    || add_absent duration
 [ -n "$C_PROGRESS" ]    || add_absent progress
 # An auditor's or critic's questions ride the row, for execution-recorder.sh to push at start.
 DP_QUESTIONS=""
@@ -317,18 +347,16 @@ case "$DP_SUBAGENT" in
   bionic:auditor|auditor|bionic:critic|critic) SUITES_ALLOWED="${C_SUITES:-none}"; SUITES_SOURCE=declared ;;
   *) [ -z "$C_SUITES" ] || { SUITES_ALLOWED="$C_SUITES"; SUITES_SOURCE=declared; } ;;
 esac
-# `Lands-red:` and `Red-evidence:`, a pair or neither: `land` honours a red suite only on a row carrying both.
+# `Lands-red:` and `Red-evidence:` come as a pair or not at all: `land` honours a red suite only with both.
 DP_LANDS_RED="$(brief_field "$DP_CONTRACT" lands_red)"; DP_RED_EVIDENCE="$(brief_field "$DP_CONTRACT" red_evidence)"
 [ -n "$DP_LANDS_RED" ] && [ -n "$DP_RED_EVIDENCE" ] || { DP_LANDS_RED=""; DP_RED_EVIDENCE=""; }
-DP_LANDS_ON="$(brief_field "$DP_CONTRACT" lands_on)"
-_lo_reason="$(brief_field "$DP_CONTRACT" lands_on_reason)"
 DP_BRIEF_REL=""; DP_BRIEF_SUM=""
 [ -n "$DP_PROTOTYPE" ] || [ "$DP_BRIEF_STATE" != ok ] || { DP_BRIEF_REL="$BRIEF_FILE_REL"; DP_BRIEF_SUM="$BRIEF_FILE_SUM"; }
-# A plan path is a filename the operator chose, so it is sanitized like every field.
+# A plan path is operator-chosen, so it is sanitized like every field.
 ROSTER_PLAN=$(dp_clean "$(session_plan "$BIONIC_ROOT" "$BIONIC_SID")" 400)
 [ -n "$ROSTER_PLAN" ] || ROSTER_PLAN="none"
-# The row's shape is `roster_row`'s, which `adopt` calls too. The instrument fields are always named: an omitted
-# key would read as a row older than the suite budget.
+# The row's shape is `roster_row`'s, which `adopt` calls too; the instrument fields are always named, or the row
+# would read as older than the suite budget.
 ROW=$(roster_row \
   status=launching \
   "session=${BIONIC_SID}" \
@@ -356,7 +384,6 @@ ROW=$(roster_row \
   ${DP_LANDS_RED:+"lands_red=${DP_LANDS_RED}"} \
   ${DP_RED_EVIDENCE:+"red_evidence=${DP_RED_EVIDENCE}"} \
   ${DP_ROW:+"row=${DP_ROW}"} \
-  ${DP_LANDS_ON:+"lands_on=${DP_LANDS_ON}"} \
   ${DP_BRIEF_REL:+"brief=${DP_BRIEF_REL}"} \
   ${DP_BRIEF_SUM:+"brief_sum=${DP_BRIEF_SUM}"}) || ROW=""
 # A name in flight and a row another open writer holds are read before the record, which they leave unwritten.
@@ -459,7 +486,7 @@ if ! is_agent_context && [ -z "$DP_INFLIGHT$DP_LIVE_WRITER" ]; then
     # Two launches racing here may both write the header; readers skip comment lines.
     { roster_header >> "$ROSTER_FILE"; } 2>/dev/null && chmod 600 "$ROSTER_FILE" 2>/dev/null
   fi
-  # One O_APPEND write under a pipe buffer is not interleaved, so no lock; a failure's message names the reason.
+  # One O_APPEND write under a pipe buffer is not interleaved, so no lock.
   DP_WERR=$( { printf '%s\n' "$ROW" >> "$ROSTER_FILE"; } 2>&1 ) \
     || dispatch_refuse deny roster-unwritable "$ROSTER_FILE" "${DP_WERR##*: }" "$STATE_DIR"
   DP_RECORDED=1
@@ -589,7 +616,7 @@ if ! is_agent_context && git_tree_lease "$BIONIC_CWD" "$BIONIC_ROOT"; then
   dispatch_finding worktree "$BIONIC_CWD" "$BIONIC_LEASE_TOP" "$BIONIC_LEASE_MAIN"
 fi
 
-# A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`). No plan, no cap.
+# A cap on open writers: a person's `parallel-budget:` line, else the scale's cell (`fill_cap`); no plan, none.
 PARALLEL_BUDGET=""
 [ -n "$PLAN" ] && PARALLEL_BUDGET="$(plan_budget_line "$PLAN")"
 bionic_need fill.sh fill_cap
@@ -602,110 +629,37 @@ DP_BUDGET_SOURCE=person
 [ -n "$DP_BUDGET_WRITERS" ] && [ -z "$(budget_cap "$PLAN")" ] && DP_BUDGET_SOURCE=scale
 
 if [ -n "$DP_BUDGET_WRITERS" ]; then
-
-  # A deduped `intended` row is open unless this turn's ListAgents answer says its agent is idle or gone. With
-  # no fresh answer the row stays open and an ack after its launch closes it. Only writers are counted.
-  budget_roster_counts() {  # <roster file> <transcript> -> "<open>", then the open names (exit 0)
-    local f="$1" transcript="$2" nm names open=0 primed="" notfresh=""
-    local la_out la_rc row_dark dark="" still_open settled settle_rc open_names=""
-    local -a open_list=() dark_list=()
-    if [ ! -f "$f" ] || [ -L "$f" ]; then printf '0'; return 0; fi
-
-    # Each name's first `status=intended` row, in roster order.
-    names=$(/usr/bin/awk -v pfx="roster-state/${ROSTER_VERSION}|status=intended|" '
-      index($0, pfx) != 1 { next }
-      {
-        i = index($0, "|name="); if (i == 0) next
-        nm = substr($0, i + 6); j = index(nm, "|"); if (j) nm = substr(nm, 1, j - 1)
-        if (nm != "" && !(nm in seen)) { seen[nm] = 1; print nm }
-      }' < "$f")
-    while IFS= read -r nm; do
-      [ -n "$nm" ] || continue
-
-      # Once one row reads stale or none, every later row counts open unasked.
-      row_dark=""
-      if [ -n "$notfresh" ]; then
-        la_rc=0
-        row_dark=1
-      else
-        # ---- BEGIN fresh-panel branch: no closing marker is read here ----
-        # Warms the reader's cache in this shell: the per-row call runs in a subshell, whose writes die with it.
-        if [ -z "$primed" ]; then
-          primed=1
-          live_agents "$transcript" >/dev/null 2>&1 || :
-        fi
-
-        # Its stderr names a ListAgents call as the repair, which is no one's job, so it is dropped.
-        la_rc=0
-        la_out=$( { alive_agent "$BIONIC_SID" "$transcript" "$nm"; } 2>&1 ) || la_rc=$?
-        # Stale (3), none (4) or no reader (127): the row stays open.
-        case "$la_rc" in
-          3|4|127) notfresh=1; la_rc=0; row_dark=1 ;;
-        esac
-        # ---- END fresh-panel branch ----
-      fi
-      case "$la_rc" in
-        0)
-          open_list[${#open_list[@]}]="$nm"
-          [ -n "$row_dark" ] && dark_list[${#dark_list[@]}]="$nm"
-          ;;
-        1) : ;;
-      esac
-    done <<NAMES
-$names
-NAMES
-    # Joined once: appending per row is quadratic under bash 3.2.
-    [ "${#open_list[@]}" -eq 0 ] || printf -v open_names "%s\n" "${open_list[@]}"
-    [ "${#dark_list[@]}" -eq 0 ] || printf -v dark "%s\n" "${dark_list[@]}"
-
-    # A dark name no longer open is closed. The lists reach awk through its environment, since `-v` rewrites a
-    # backslash. Exit 3, nothing closed, or an awk that failed leaves the list as it is.
-    if [ -n "$dark" ]; then
-      still_open=$(roster_open_names "$f" "$ACK_LEDGER_FILE")
-      settle_rc=0
-      settled=$(DP_SETTLE_OPEN="$open_names" DP_SETTLE_DARK="$dark" DP_SETTLE_STILL="$still_open" /usr/bin/awk '
-        BEGIN {
-          n = split(ENVIRON["DP_SETTLE_STILL"], s, "\n"); for (i = 1; i <= n; i++) still[s[i]] = 1
-          n = split(ENVIRON["DP_SETTLE_DARK"], d, "\n"); c = 0
-          for (i = 1; i <= n; i++) if (d[i] != "" && !(d[i] in still)) { closed[d[i]] = 1; c++ }
-          if (c == 0) exit 3
-          n = split(ENVIRON["DP_SETTLE_OPEN"], o, "\n")
-          for (i = 1; i <= n; i++) if (o[i] != "" && !(o[i] in closed)) print o[i]
-        }' </dev/null) || settle_rc=$?
-      [ "$settle_rc" -eq 0 ] && open_names="$settled"
-    fi
-
-    open=$(printf '%s\n' "$open_names" | budget_open_writers "$f")
-    printf '%s\n%s' "$open" "$open_names"
-  }
-
-  # budget_writer_names <roster> <open names> -> the open writer rows, one a line; refusal path only.
-  DP_ACK_SCRIPT="$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")"
-  budget_writer_names() {
-    local f="$1" nm
-    while IFS= read -r nm; do
-      [ -n "$nm" ] || continue
-      [ "$(printf '%s\n' "$nm" | budget_open_writers "$f")" = "1" ] || continue
-      printf '%s\n' "$nm"
-    done <<WRITERNAMES
-$2
-WRITERNAMES
-  }
-
-  BUDGET_TRANSCRIPT=$(bionic_jq .transcript_path)
-
-  BUDGET_COUNTS=$(budget_roster_counts "$ROSTER_FILE" "$BUDGET_TRANSCRIPT")
-  BUDGET_OPEN_NAMES=""
-  case "$BUDGET_COUNTS" in *$'\n'*) BUDGET_OPEN_NAMES="${BUDGET_COUNTS#*$'\n'}" ;; esac
-  BUDGET_COUNTS="${BUDGET_COUNTS%%$'\n'*}"
-  BUDGET_OPEN="$BUDGET_COUNTS"
-  B_WRITERS="$DP_BUDGET_WRITERS"
+  # The owner is given no panel: a writer holds its slot until it is ordered, stopped or acked, idle or not.
+  DP_ORDERS_FILE="$STATE_DIR/stop-orders-${BIONIC_SID}.state"; DP_STOPS="$(dp_stops)"
+  BUDGET_OPEN_NAMES="$(roster_slot_writers "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
+  BUDGET_OPEN=0
+  if [ -n "$BUDGET_OPEN_NAMES" ]; then _dp_nl="${BUDGET_OPEN_NAMES//[!$'\n']/}"; BUDGET_OPEN=$(( ${#_dp_nl} + 1 )); fi
   BUDGET_ASK=1
   role_is_readonly "$DP_SUBAGENT" && BUDGET_ASK=0
-  [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$B_WRITERS" ] && dispatch_finding budget "$B_WRITERS" "$BUDGET_OPEN" \
-    "$(( BUDGET_OPEN + BUDGET_ASK ))" "$(budget_writer_names "$ROSTER_FILE" "$BUDGET_OPEN_NAMES")" "$DP_ACK_SCRIPT" \
-    "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" "$HOOK_DIR"
-
+  if [ $(( BUDGET_OPEN + BUDGET_ASK )) -gt "$DP_BUDGET_WRITERS" ]; then
+    # Each holding writer as `<name>\t<row or ->\t<holds|held>`, its row the last one its live rows name.
+    DP_HOLDERS="$(roster_slot_holders "$ROSTER_FILE" "$ACK_LEDGER_FILE" "$BIONIC_SID" "$DP_ORDERS_FILE" "$DP_STOPS")"
+    DP_HOLDERS="$(DP_BH_F="$ROSTER_FILE" DP_BH_W="$BUDGET_OPEN_NAMES" DP_BH_H="$DP_HOLDERS" /usr/bin/awk \
+      -v sid="$BIONIC_SID" -v rpfx="roster-state/${ROSTER_VERSION}|" "$_ROSTER_OPEN_AWK"'
+      BEGIN {
+        n = split(ENVIRON["DP_BH_W"], w, "\n"); for (i = 1; i <= n; i++) if (w[i] != "") want[w[i]] = 1
+        f = ENVIRON["DP_BH_F"]
+        while ((getline line < f) > 0) {
+          if (index(line, rpfx) != 1 || !_roster_live(_roster_kv(line, "status"))) continue
+          rs = _roster_kv(line, "session"); if (sid != "" && rs != "" && rs != sid) continue
+          k = _roster_kv(line, "name"); if (k == "") k = "(unnamed)"
+          gsub(/\t/, " ", k); r = _roster_kv(line, "row")
+          if ((k in want) && r != "") row[k] = r
+        }
+        close(f)
+        n = split(ENVIRON["DP_BH_H"], h, "\n")
+        for (i = 1; i <= n; i++) if (split(h[i], q, "\t") >= 2 && (q[1] in want))
+          printf "%s\t%s\t%s\n", q[1], ((q[1] in row) ? row[q[1]] : "-"), q[2]
+      }' </dev/null 2>/dev/null)"
+    dispatch_finding budget "$DP_BUDGET_WRITERS" "$BUDGET_OPEN" "$(( BUDGET_OPEN + BUDGET_ASK ))" "$DP_HOLDERS" \
+      "$(refuse_shell_word "${HOOK_DIR}/session-sweeper.sh")" "$PARALLEL_BUDGET" "$PLAN" "$DP_BUDGET_SOURCE" "$DP_SCALE" \
+      "$HOOK_DIR"
+  fi
 fi
 
 warn() { printf 'dispatch-preflight: WARN %s\n' "$1" >&2; }
@@ -821,6 +775,9 @@ DP_PF
 if [ -z "$C_DELIVERABLE" ] && [ -z "$C_WAIVER" ]; then
   dispatch_finding no-deliverable
 fi
+if bionic_need observe.sh parse_seconds && ! parse_seconds "$C_DURATION" >/dev/null; then
+  dispatch_finding duration "${C_DURATION:-absent}"
+fi
 
 
 if [ -z "$C_FILES" ] && [ -z "$C_SUITES" ] && [ -z "$C_RE_EXECUTES" ] && [ -z "$SUITES_ALLOWED" ]; then
@@ -828,8 +785,7 @@ if [ -z "$C_FILES" ] && [ -z "$C_SUITES" ] && [ -z "$C_RE_EXECUTES" ] && [ -z "$
 fi
 
 
-# == THE ROW AND THE SUITES IT LANDS ON
-# Refused: a Row: naming no plan row, a Row: the name's row contradicts, `Lands-on: none` with Files not prose.
+# == THE ROW: refused when Row: names no plan row or contradicts the name's row.
 _lo_ids=""
 [ -n "$PLAN" ] && [ -f "$PLAN" ] && _lo_ids="$(units_rows "$PLAN" 2>/dev/null | awk -F'\t' '$1 != "" { print $1 }')"
 # Read in the shell: a quitting `grep -q` on a pipe can kill its writer with SIGPIPE.
@@ -842,16 +798,6 @@ _lo_agrees=""
 case $'\n'"$DP_NAME_ROWS"$'\n' in *$'\n'"$DP_ROW"$'\n'*) _lo_agrees=1 ;; esac
 if [ -n "$DP_ROW" ] && [ -n "$_lo_known" ] && [ -n "$DP_NAME_ROWS" ] && [ -z "$_lo_agrees" ]; then
   dispatch_finding row-mismatch "$DP_ROW" "$DP_NAME_ROW" "$DP_ROW_NAME" "$PLAN"
-fi
-if [ "$DP_LANDS_ON" = none ] && [ -n "$C_FILES" ] && declare -F prose_path >/dev/null 2>&1; then
-  _ln_list="$(prose_list "$BIONIC_ROOT" 2>/dev/null)"
-  for _ln_p in ${C_FILES//,/ }; do
-    case "$_ln_p" in none|—) continue ;; esac
-    _ln_q="$(docs_path "$BIONIC_ROOT" "$_ln_p")"; prose_path "${_ln_q#"$BIONIC_ROOT"/}" "$_ln_list" && continue
-    # The path gets 23 of the line's 100 columns; the whole sentence rides in the detail.
-    dispatch_finding lands-none "$_ln_p" "$_lo_reason" "$C_FILES"
-    break
-  done
 fi
 
 if [ -n "$DP_LIVE_WRITER" ]; then

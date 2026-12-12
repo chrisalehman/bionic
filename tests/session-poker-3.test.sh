@@ -233,7 +233,7 @@ poke "$R56" proof-add review record/wave-01-fixture/w-cut-adv.md --question adve
 s42_unchanged "R-RESTART4 a reviewer whose one dispatch was cancelled" 1 "$P56"
 expect_contains "R-RESTART4b …is a name nothing records" "names the reviewer w-cut" "$OUT"
 
-S56_IDS="reuse one-site single-job open-closed substitution narrow-interface dependency-direction"
+S56_IDS="reuse one-site first-principles single-job open-closed substitution narrow-interface dependency-direction"
 s56_tree() {
   mkdir -p "$1/hooks" "$1/scripts"
   cp "$BIONIC_HOOKS_DIR"/*.sh "$1/hooks/"; cp -R "$BIONIC_HOOKS_DIR/poker" "$1/hooks/poker"
@@ -273,20 +273,25 @@ poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structu
 s42_unchanged "56g7 a checks file that names no check id" 1 "$P56"
 POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
 poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structure --reader w-rev
-expect_eq "56g8 a structure record answering all seven registers (exit 0)" "0" "$RC"
+expect_eq "56g8 a structure record answering all eight registers (exit 0)" "0" "$RC"
 expect_contains "56g9 …as a structure reading by a critic dealt structure alone" "question=structure reader=w-rev result=pass scope=whole" \
   "$(s46_proved "$P56" | tail -1)"
 s56_rec st-crit.md "$S56_C4" "$S56_C4" structure flag piece "$S56_ALL"
 poke "$R56" proof-add review record/wave-01-fixture/st-crit.md --question structure --reader w-crit
 expect_eq "56g10 …and by a critic whose row lists it among two questions" "0" "$RC"
 POKER="$S56_POKER_REAL"
-# The shipped checks file owes a check: line for `reuse` and `one-site` only (the other checks are findings a reader may raise), so it accepts a record answering all seven or those two alone.
+# The shipped checks file owes a check: line for `reuse`, `one-site` and `first-principles` only (the others are findings a reader may raise), so it accepts a record answering all eight or those three alone.
 S56_SHIPPED="${BIONIC_HOOKS_DIR}/../payload/context/checks-structure.md"
 s56_read() { bash -c '. "$1" && proof_reading "$2" structure "$3"' _ "$S46_LIB" "$1" "$S56_SHIPPED" 2>/dev/null; }
-s56_rec st-two.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
-s56_rec st-no-onesite.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report'
-expect_eq "56g11 the shipped checks file accepts a record answering the seven ids" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-all.md")"
-expect_eq "56g11b …and one answering reuse and one-site alone" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-two.md")"
+s56_rec st-three.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report' \
+  'check: first-principles PASS the change removes its cause'
+s56_rec st-no-fp.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' 'check: one-site PASS nothing to report'
+s56_rec st-no-onesite.md "${S56_B:0:10}" "$S56_C4" structure pass whole 'check: reuse PASS nothing to report' \
+  'check: first-principles PASS the change removes its cause'
+expect_eq "56g11 the shipped checks file accepts a record answering the eight ids" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-all.md")"
+expect_eq "56g11b …and one answering reuse, one-site and first-principles alone" "pass whole ${S56_B:0:10}" "$(s56_read "$S56_REC/st-three.md")"
+expect_contains "56g11c …and refuses one that leaves first-principles unanswered" "leaves first-principles unanswered" \
+  "$(s56_read "$S56_REC/st-no-fp.md")"
 expect_contains "56g12 …and refuses one that leaves one-site unanswered" "leaves one-site unanswered" \
   "$(s56_read "$S56_REC/st-no-onesite.md")"
 expect_eq "56h no projection copy is left beside the plan" "" \
@@ -309,7 +314,7 @@ S57_C1="$(s57_commit "$S57_WT" lib/a.sh C1)"
 S57_C2="$(s57_commit "$S57_WT" lib/a.sh C2)"
 S57_C3="$(s57_commit "$S57_WT" .bionic/docs/record/wave-01-fixture/note.md C3)"
 S57_C4="$(s57_commit "$S57_WT" lib/b.sh C4)"
-L57="$(bash -c '. "$1/reader.sh" && reader_log "$2"' _ "${S57_LIB%/*}" "$P57")"
+L57="$(run_log "$P57")"
 cp "$P57" "$TMPROOT/s57-clean"; cp "$L57" "$TMPROOT/s57-clean.log"
 s57_reset() { cp "$TMPROOT/s57-clean" "$P57"; cp "$TMPROOT/s57-clean.log" "$L57"; }
 s57_add() { sp_fact "$1" "$2"; }
@@ -755,7 +760,7 @@ s59_read() {
 }
 printf '%s\n' "| T1 | 4 | build | the first build | implementor | — | 30 | REQ-1 | a.sh | — | — | landed |  |" \
   "| T3 | 6 | review | the evidence read | auditor | — | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/ev.md | — | — | pending | approval:plan, live:head:evidence |" \
-  "| T4 | 6 | review | the adversarial and structure read | — | — | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/adv.md | — | — | pending | approval:plan, live:head:adversarial+structure |" \
+  "| T4 | 6 | review | the two questions read | — | — | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/adv.md | — | — | pending | approval:plan, live:head:adversarial+structure |" \
   "| T5 | 5 | verify | the floor | test-runner | — | 30 | REQ-1 | — | — | — | pending |  |" | sp_q_rows > "$R59.rows"
 awk -v rf="$R59.rows" '/^\| id \| step \|/ { intab = 1
     print "| id | step | kind | task | agent | deps | size | serves | Files | worktree | base | status | reads |"
@@ -778,7 +783,7 @@ expect_eq "59a2 AC-1.5 both read rows are offered at once" "yes yes" \
   "$(s48_fill_has T3) $(s48_fill_has T4)"
 
 s59_live() { bash -c '. "$1/units.sh" && units_rows "$2"' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$P59" | awk -F'\t' -v r="$1" '$1 == r { print $10 "|" $5 }'; }
-S59_LOG="$R59/.bionic/docs/record/wave-01-fixture/run.log"
+S59_LOG="$(run_log "$P59")"
 bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append dispatch row=T3 name=w-aud brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T4 name=w-crit brief=b sum=s' _ "$BIONIC_HOOKS_DIR/../payload/scripts/lib" "$S59_LOG"
 expect_eq "59c0 precondition: T3's launch is in the log alone: the run's state active under w-aud" "active|w-aud" "$(s59_live T3)"
 expect_eq "59c0b precondition: T4 is launched by the log too" "active|w-crit" "$(s59_live T4)"
@@ -858,8 +863,12 @@ PLR="$(s42_plan "$RLR" 6)"; git -C "$RLR" branch -q wave/01-fixture
 LR_H="$(git -C "$RLR" rev-parse wave/01-fixture)"; LR_REC="record/wave-01-fixture/adv-log.md"
 LR_DIR="$RLR/.bionic/docs/record/wave-01-fixture"
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/a.sh:1 data lost\nshown: 1 bash lib/a.sh\nsentence: 1 your data is lost\n' "$LR_H" "$LR_H" > "$LR_DIR/adv-log.md"
-printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
-  "$LR_REC" "$LR_H" >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
+# lr_review <record> <head> <plan> <log> -> the step and the record's adversarial review proof appended to <log>, sealed
+lr_review() {
+  printf 'run/v1|ev=step|n=6|at=2026-10-04T11:00:00Z\nrun/v1|ev=proof|evidence=%s|head=%s|kind=review|question=adversarial|reader=w-crit|result=fail|scope=piece|at=2026-10-04T12:00:00Z\n' \
+    "$1" "$2" >> "$4"; seal_fixture "$3" "$4"
+}
+lr_review "$LR_REC" "$LR_H" "$PLR" "$(run_log "$PLR")"
 lr_reg() {
   bash -c '. "$1/roots.sh"; . "$1/owed.sh"; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4"; export OWED_ROOT OWED_PLAN OWED_SID
     shift 4; "$@"' _ "${S46_LIB%/*}" "$RLR" "$PLR" "$SID" "$@"
@@ -892,7 +901,7 @@ who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'
 who_tx typed 02 $'D1: 1\nD2: 3\nD3: 1'; for r in 'D1: 1' 'D2: 3' 'D3: 1'; do who_act 02:10 rule "${r%%:*}" "$r"; done
 who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth'; who_act 11:01 rule D4 approved
 who_act 20:00 put D5 'the fifth'; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth'; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
-who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --removes
+who_act 23:00 put D7 'the seventh'; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop'
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 three replies typed in one prompt, after puts made in a loop, are each the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
@@ -903,7 +912,7 @@ expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 rea
 # fails-when: `approve D<n>` takes a whole prompt typed before the put and writes the approval while its ruling is refused, or
 # checks the words by another instant than the ruling's, so one of the two is written alone.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
-who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$RWHO/.bionic/docs/record/wave-01-fixture/run.log"; }
+who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
 who_tx typed 29 yes; who_act 30:00 put D8 'the eighth'
 LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes
 WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'typed before its ask')|$(who_appr)"
@@ -912,19 +921,87 @@ expect_eq "WHO-5 D55 approve D8 on a whole prompt typed before D8 was put is ref
 who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
+# An act names who made it: the person only beside words a prompt of theirs holds, else the orchestrator with its
+# session. git user.name is the person's throughout (tests/lib/identity.sh), and every act but the last runs under
+# CLAUDECODE=1, as the session's own calls do. The transcript holds no prompt, then one.
+# fails-when: `finding-move … stated` or a move to a row signs the git name; a defer is signed without its words; a hand
+# landing under Claude Code signs the git name with no words, or takes words no prompt holds.
+RWF="$(make_repo who-findings)"; ( cd "$RWF" && git commit -q --allow-empty -m init )
+PWF="$(s42_plan "$RWF" 6)"; git -C "$RWF" branch -q wave/01-fixture
+WF_H="$(git -C "$RWF" rev-parse wave/01-fixture)"; WF_REC="record/wave-01-fixture/adv-who.md"; WF_LOG="$(plan_fixture_log "$PWF")"
+{ printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 3\n' "$WF_H" "$WF_H"
+  for n in 1 2 3; do printf 'finding: %s S2 on lib/a.sh:%s data lost %s\nshown: %s bash lib/a.sh\nsentence: %s data is lost %s\n' "$n" "$n" "$n" "$n" "$n" "$n"; done
+} > "$RWF/.bionic/docs/$WF_REC"
+lr_review "$WF_REC" "$WF_H" "$PWF" "$WF_LOG"
+said_as typed "$RWF"
+wf_move() { CLAUDECODE=1 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWF" finding-move "$@"; }
+# who_sign <log> <grep -F pattern> -> the by=, said=, words= and session= of the newest event holding the pattern
+who_sign() { log_untag < "$1" | /usr/bin/grep -F -- "$2" | tail -1 | tr '|' '\n' | /usr/bin/grep -E '^(by|said|words|session)=' | paste -sd' ' -; }
+wf_move "$WF_REC#1" stated 'The data is lost on a restart.'
+expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: the git name is the person's, and no prompt of theirs holds words (exit 0)" \
+  "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#1|")"
+wf_move "$WF_REC#2" fixed T1
+expect_eq "WHO-8 …and a move to a row, which takes no words, by orchestrator session=<id> (exit 0)" \
+  "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#2|")"
+WF_W='carry the data loss to the next release'
+wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'; WF_D0="$RC|$(log_untag < "$WF_LOG" | /usr/bin/grep -cF "|ref=$WF_REC#3|")"
+said_as typed "$RWF" "$WF_W"
+wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'
+expect_eq "WHO-9 a defer on words no prompt holds is refused (exit 1) and writes nothing; typed, it is the person's, beside their words (exit 0)" \
+  "1|0|0|by=$GIT_AUTHOR_NAME words=$WF_W session=$SID" "$WF_D0|$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")"
+# The hand landing, through spawn-worktree.sh land, onto a working branch a spawned tree holds.
+WL="$TMPROOT/who-land"; mkdir -p "$WL/.bionic/docs/plans/epic-x" "$WL/.bionic/docs/record/wave-x" "$WL/.bionic/tmp"
+git -C "$WL" init -q; git -C "$WL" symbolic-ref HEAD refs/heads/main
+printf '.bionic\n.bionic/\n.worktrees/\n' > "$WL/.gitignore"; echo one > "$WL/file.txt"
+git -C "$WL" add .gitignore file.txt; git -C "$WL" commit -qm c1; WL="$(cd "$WL" && pwd -P)"
+WL_SPAWN="${BIONIC_HOOKS_DIR}/../payload/scripts/spawn-worktree.sh"; WL_BASE="$(git -C "$WL" rev-parse HEAD)"
+# wl_tree <branch> -> the tree spawn-worktree.sh made for it; the shard stops when none, so no git runs in an empty path.
+wl_tree() {
+  local p; p="$( ( cd "$WL" && bash "$WL_SPAWN" create "$WL_BASE" "$1" 2>/dev/null ) | tr ' ' '\n' | sed -n 's/^path=//p')"
+  case "$p" in "$WL"/.worktrees/?*) [ -d "$p" ] && printf '%s' "$p" && return 0 ;; esac
+  maker_stop wl_tree "spawn-worktree.sh made no tree for $1"
+}
+wl_tree wave/22-who >/dev/null
+for t in 1 2 3 4; do WL_T[$t]="$(wl_tree "wt/22-T$t")" || exit 1; echo "$t" > "${WL_T[$t]}/t$t.txt"; git -C "${WL_T[$t]}" add "t$t.txt"; git -C "${WL_T[$t]}" commit -qm "T$t work"; done
+WL_PLAN="$WL/.bionic/docs/plans/epic-x/wave-x.plan.md"
+printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/22-who\n---\n# plan\n' > "$WL_PLAN"
+WL_LOG="$(run_log "$WL_PLAN")"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$WL_LOG"
+printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$WL_PLAN" > "$WL/.bionic/tmp/engaged-$SID.state"
+said_as typed "$WL"
+wl_land() {  # <n> <env…> -- <land args…> -> OUT, RC
+  local n="$1" e=(); shift; while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
+  OUT="$( cd "$WL" && env "${e[@]}" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" bash "$WL_SPAWN" land "${WL_T[$n]}" --by-hand --reason "hand $n" "$@" 2>&1 )"; RC=$?
+}
+wl_rows() { log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=published|' | tr '|' '\n' | sed -n 's/^branch=wt\/22-//p' | paste -sd' ' -; }
+wl_land 1 CLAUDECODE=1 --
+expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
+  "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
+WL_W='land the second tree by hand now'; said_as typed "$WL" "$WL_W"
+wl_land 2 CLAUDECODE=1 -- --words "$WL_W"
+expect_eq "WHO-11 …with --words a prompt of theirs holds, the person's, beside said= (exit 0)" \
+  "0|by=$GIT_AUTHOR_NAME said=$WL_W" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
+wl_land 3 CLAUDECODE=1 -- --words 'nobody typed these words at all'
+expect_eq "WHO-12 …with --words no prompt holds, refused (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
+  "2|T1 T2|yes" "$RC|$(wl_rows)|$([ -d "${WL_T[3]}" ] && echo yes)"
+WHO_EV="$(cat "$WF_LOG" "$WL_LOG" | log_untag | /usr/bin/grep -E '\|by=')"
+expect_eq "WHO-13 AC-9.2 no event names the person without said=: of the acts above, the person's 2 each carry their words, the orchestrator's 3 name the session" \
+  "2|0|3" "$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=$GIT_AUTHOR_NAME|")|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -F "|by=$GIT_AUTHOR_NAME|" | /usr/bin/grep -vcE '\|(said|words)=')|$(printf '%s\n' "$WHO_EV" | /usr/bin/grep -cF "|by=orchestrator|session=$SID|")"
+wl_land 4 -u CLAUDECODE --
+expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
+  "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
 # owed_standing lists a use from every use line, so an ask covered twice at once counts twice.
-printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$LR_DIR/run.log"; seal_fixture "$PLR" "$LR_DIR/run.log"
+printf 'run/v1|ev=approval|key=standing.%s|by='"$GIT_AUTHOR_NAME"'|scope=approval:%s|said=%s|at=2026-10-04T13:00:00Z\n' 1 deploy 'deploys are yours' 2 'standing*' 'gives too' >> "$(run_log "$PLR")"; seal_fixture "$PLR" "$(run_log "$PLR")"
 for k in deploy deploy-db standing.3; do lr_reg owed_open "approve:$k" "approval: $k" 'poker: fixture' >/dev/null 2>&1; done
 expect_eq "CV-1 AC-2.2 the covered ask is answered by one approval naming the standing approval and its words" "1" \
-  "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$LR_DIR/run.log")"
+  "$(/usr/bin/grep -c '|ev=approval|key=deploy|by=standing.1|said=deploys are yours|' "$(run_log "$PLR")")"
 expect_eq "CV-2 …and opens nothing, so no notice is due; the ask only prefixed by it and a standing ask are put, unsent" \
   "approve:deploy-db approve:standing.3 " "$(lr_reg owed_unsent approve: 2>/dev/null | tr '\n' ' ')"
 cv() { lr_reg owed_open approve:go t r; [ $# = 0 ] || { rm -f "$RLR"/.bionic/tmp/tick-digest*; poke "$RLR" tick; CV_ON="$(sed -n 's/.*owed: \([0-9]*\) on.*/\1/p' <<< "$OUT")"; }; }
 cv_n() { lr_owed | grep -cx approve:go; }
-CVL="$LR_DIR/run.log"; cv 1; CV1="$CV_ON"; CV="$(cv_n)"
+CVL="$(run_log "$PLR")"; cv 1; CV1="$CV_ON"; CV="$(cv_n)"
 printf 'run/v1|ev=approval|key=standing.4|scope=approval:go|said=y|at=2026-10-04T14:00:00Z\n' >> "$CVL"; seal_fixture "$PLR" "$CVL"
 cv; cv 1
 expect_eq "CV-3 AC-2.2 an ask put before its standing approval is closed by it, off the register and the tick" "1|1|0|1" \
@@ -937,7 +1014,78 @@ cv5() { CVK="$1" CVB="$CVB" lr_reg eval 'f="$(declare -f owed_standing)"; eval "
   owed_open "approve:$CVK" t r' >/dev/null 2>&1; }
 cv_u() { lr_reg owed_standing "$PLR" 2>/dev/null | awk -F'\t' '$1 == "standing.5" { gsub(/@[0-9-]+/, "", $5); gsub(/ /, "\n", $5); print $5 }' | sort | paste -sd' ' -; }
 cv5 ship-a & cv5 ship-a & cv5 ship-b & wait
-expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the kept answer and the whole log's list each use once" \
-  "2|ship-a ship-b|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)|$(PRESENT_STATE="$RLR/none/state" cv_u)"
+expect_eq "CV-5 AC-22.5 …two asks covered at once, one by two calls: the answer lists each use once" \
+  "2|ship-a ship-b" "$(/usr/bin/grep -c '|key=ship-a|by=standing.5|' "$CVL")|$(cv_u)"
+
+
+section "§CALLS-ANSWERED: a structure review answers by name each call recorded since the plan's approval, and its proof keeps the answers"
+# fails-when: proof_reading takes no call list or proof-add review passes none, so a structure record that skips a call
+# registers; calls_since lists a call from before the approval, a grant, a stamp or an id-less line, or answers from the
+# rosters; or the proof event carries no calls=. The call lines are planted in ruling_call's shape (rules: Call line).
+CA_R="$(make_repo calls-answered)"; ( cd "$CA_R" && git commit -q --allow-empty -m init )
+CA_B="$(git -C "$CA_R" rev-parse HEAD)"
+CA_P="$(s42_plan "$CA_R" 4 "  worktree: .worktrees/01-fixture
+  base-sha: ${CA_B:0:8}
+  branch: wave/01-fixture")"
+s42_builds_landed "$CA_P"
+git -C "$CA_R" worktree add -q -b wave/01-fixture "$CA_R/.worktrees/01-fixture" "$CA_B" >/dev/null 2>&1
+git -C "$CA_R/.worktrees/01-fixture" commit -q --allow-empty -m C1 >/dev/null 2>&1
+CA_C="$(git -C "$CA_R/.worktrees/01-fixture" rev-parse HEAD)"
+CA_REC="$CA_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CA_REC"; CA_LOG="$(run_log "$CA_P")"
+ca_rec() {
+  local f="$CA_REC/$1.md" l; shift
+  { printf '# reading\n\nreviewed: %s..%s\nquestion: structure\nresult: pass\nscope: whole\n' "${CA_B:0:10}" "$CA_C"
+    printf 'check: %s PASS nothing to report\n' reuse one-site first-principles; for l in "$@"; do printf '%s\n' "$l"; done; } > "$f"
+}
+ca_log() { printf '%s\n' "$@" >> "$CA_LOG" && seal_fixture "$CA_P" "$CA_LOG"; }
+ca_calls() { bash -c '. "$1/roster.sh" && calls_since "$2"; echo "rc=$?"' _ "${S46_LIB%/*}" "$CA_P" 2>/dev/null | paste -sd'|' -; }
+ca_proof() { log_untag < "$CA_LOG" | /usr/bin/grep -F '|ev=proof|' | /usr/bin/grep -F "evidence=record/wave-01-fixture/$1.md" | tail -1; }
+new_roster "$CA_R"
+s56_row "$(roster_of "$CA_R")" w-st0 bionic:critic structure "$(s56_files ca-bare)"
+s56_row "$(roster_of "$CA_R")" w-st bionic:critic structure "$(s56_files ca-none ca-r2 ca-both)"
+CA_A="$(/usr/bin/grep -F '|ev=approval|key=step3|' "$CA_LOG" | sed -n 's/.*|at=\([^|]*\)$/\1/p')"
+expect_eq "CA-0 setup: the run's plan approval is in its log" "2026-10-04T00:05:00Z" "$CA_A"
+# Before any call since the approval: one from before it, a grant and an id-less own line written as 2.8.0 wrote them.
+ca_log "run/v1|ev=ruling|id=r0|row=T1|writer=w-a|recorded=1791000000|cause=a cause before approval|belongs=lib/a.sh|opinion=o0|answer=pass|by=rule|text=before|at=2026-10-03T00:00:00Z" \
+  "run/v1|ev=ruling|id=g1|row=T1|writer=w-a|recorded=1791080000|files=lib/z.sh|by=grant|text=granted: files lib/z.sh|at=2026-10-04T02:13:20Z" \
+  "run/v1|ev=ruling|writer=-|d=D3|cause=an own call with no id|belongs=the page|kind=removes|by=decision|at=2026-10-04T02:13:30Z"
+expect_eq "CA-0b with no call since the approval but a grant and an id-less own line, calls_since prints nothing and exits 0" "rc=0" "$(ca_calls)"
+ca_rec ca-bare
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-bare.md --question structure --reader w-st0
+expect_eq "CA-0c …and a structure record with no call: line registers (exit 0), its proof carrying no calls=" "0|0" \
+  "$RC|$(ca_proof ca-bare | /usr/bin/grep -c 'calls=')"
+expect_contains "CA-0d …the proof line is there (beside CA-0c, the same extractor)" "question=structure" "$(ca_proof ca-bare)"
+
+# Two calls since the approval, one kept over an objection; a stamp of the first written by the writer's second name.
+ca_log "run/v1|ev=ruling|id=r1|row=T1|writer=w-a|recorded=1791080100|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=2026-10-04T02:15:00Z" \
+  "run/v1|ev=ruling|id=r2|row=T2|writer=-|d=D4|recorded=1791080200|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=2026-10-04T02:16:40Z" \
+  "run/v1|ev=ruling|id=r1|row=T1|writer=w-a-r2|shown=1791080300|shown-by=ack|at=2026-10-04T02:18:20Z"
+CA_WANT="r1	T1	the cause	the decision	lib/a.sh	pass	-	-|r2	T2	the second cause	the second decision	lib/b.sh	object	over-objection	the named design does not fit|rc=0"
+expect_eq "CA-1 calls_since lists r1 and r2 once each, in written order, with their facts and the opinion's answer, and nothing else" \
+  "$CA_WANT" "$(ca_calls)"
+ca_rec ca-none; ca_rec ca-r2 'call: r2 FAIL the design it named fits'
+ca_rec ca-both 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+s42_snap "$CA_R" "$CA_P"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-none.md --question structure --reader w-st
+s42_unchanged "CA-2 a structure record answering no call" 1 "$CA_P"
+expect_contains "CA-2b …refused: leaves call r1 r2 unanswered, naming the line to write" "leaves call r1 r2 unanswered; write one line call: <id> <answer> <reason>" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-r2.md --question structure --reader w-st
+s42_unchanged "CA-3 AC-8.5 a structure record answering r2 alone" 1 "$CA_P"
+expect_contains "CA-3b AC-8.5 …refused: leaves call r1 unanswered" "leaves call r1 unanswered" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-both.md --question structure --reader w-st
+expect_eq "CA-4 AC-8.5 with both lines it registers (exit 0), and the proof event holds calls=r1:PASS,r2:FAIL" "0|1" \
+  "$RC|$(ca_proof ca-both | /usr/bin/grep -c '|calls=r1:PASS,r2:FAIL|')"
+
+# A restart: no roster left; and a ruling in 2.8.0's shape after the approval.
+rm -f "$(roster_of "$CA_R")"
+expect_eq "CA-5 with the rosters gone, calls_since lists the same calls from the log" "$CA_WANT" "$(ca_calls)"
+ca_log "run/v1|ev=ruling|id=r3|row=T5|writer=w-b|recorded=1791080400|cause=a fence|belongs=lib/c.sh|kind=fences|leaves=the old path|text=the third decision|at=2026-10-04T02:20:00Z"
+expect_eq "CA-6 a ruling in 2.8.0's shape since the approval is a call, its opinion's answer -" \
+  "r3	T5	a fence	the third decision	lib/c.sh	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
+# ruling_fold, the reader of each ruling a writer has not been shown, reads the run's log the same way.
+new_roster "$CA_R"
+ca_fold() { bash -c '. "$1/roster.sh" && ruling_fold "$2" w-a' _ "${S46_LIB%/*}" "$(roster_of "$CA_R")" 2>/dev/null | tr '\037' ':' | cut -d: -f1-3,6-7 | paste -sd'|' -; }
+expect_eq "CA-8 ruling_fold lists w-a's rulings from the run's log, r1 with its shown stamp" \
+  "r0:w-a:1791000000::|g1:w-a:1791080000::|r1:w-a:1791080100:1791080300:ack" "$(ca_fold)"
 
 finish

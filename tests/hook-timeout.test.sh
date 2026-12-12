@@ -3,7 +3,7 @@
 # A hook killed by its `timeout: 10` fails open. Each input below runs through the real hook twice, small and large of
 # the same shape, and the shell commands the hook executes are counted (THE TRACER); the counts must be EQUAL, so a hook
 # that walks its input in shell steps fails on any machine at any load. Only §DEADLINE to §LONG-RUN read a
-# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/flat.test.sh holds each hook to half its deadline.
+# clock: a slowed wall answers in time, a late turn end ends, a long run is in time. tests/time-target.test.sh holds each hook within its target.
 # Blind spot: one shell operation whose cost grows with its operand (`${v//pat/}`, a `${s:i:1}` walking UTF-8, a
 # whole-string append, a quadratic awk) is ONE traced command at any size; a count cannot see it.
 # Inputs are shaped, not just sized (quote density, match offset, multibyte length): a1/a2 governing-skill Edit of a
@@ -25,6 +25,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 WALLS_HOOK="${BIONIC_BASH_WALLS_UNDER_TEST:-${BIONIC_HOOKS_DIR}/bash-walls.sh}"
 GS_HOOK="${BIONIC_GOVERNING_SKILL_UNDER_TEST:-${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh}"
@@ -182,7 +183,7 @@ A concise paragraph describing this fixture's goal.
 |---|---|---|---|---|---|---|---|---|
 """
 def row(i):
-    return "| T%d | 4 | build | rewrite the reader so it walks the table once — row %05d | — | 30m | REQ-x | a.sh | — |\n" % (i, i)
+    return "| T%d | 4 | build | Walk the table once. Rewrite the reader so it walks it once — row %05d | — | 30m | REQ-x | a.sh | — |\n" % (i, i)
 def plan(path, size, suffix):
     body = head
     i = 0
@@ -519,14 +520,14 @@ expect_contains "DL-4 …at the table's deadline, lowered to 2 s, not the functi
 # fails-when: the body runs in the foreground, so the deadline waits for a held child and the answer comes after the
 # host's limit (DL-5); the late answer takes a refusal's exit and line, so no suite can tell it from a failed gate (DL-6).
 # The seam holds the body's first awk as a 30 s holder, which only the wall's end of its group kills.
-R_DLL="$(mk_repo dl-late)"
-bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md" wave)"
+R_DLL="$(mk_repo dl-late)"; DL_PLAN="$R_DLL/.bionic/docs/plans/epic-01-demo/wave-01-l.plan.md"
+bound_marker "$R_DLL" "$SID" "$(plan_fixture --current 5 "$DL_PLAN" wave)"
 jq -c --arg d "$R_DLL" '.cwd = $d' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-late.json"
 jq -c '.tool_input.command = "git push origin HEAD:main"' "$SANDBOX/in/dl-late.json" > "$SANDBOX/in/dl-push.json"
 HT_HOLD="$SANDBOX/hold"; mkdir -p "$HT_HOLD"; DL_HOLDER="ht-holder-${SANDBOX##*.}"
 printf '#!/bin/bash\n[ -e "%s/started" ] && exec %s "$@"\nprintf "%%s\\n" "${BIONIC_HELD:-none}" > "%s/started"\nexec -a %s /bin/sleep 30\n' \
   "$HT_HOLD" "$(command -v awk)" "$HT_HOLD" "$DL_HOLDER" > "$HT_HOLD/awk"; chmod +x "$HT_HOLD/awk"
-dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$R_DLL"/.bionic/docs/record/*/run.log 2>/dev/null; }
+dl_hands() { /usr/bin/grep -h '|ev=hand|what=wall-late|' "$(run_log "$DL_PLAN")" 2>/dev/null; }
 dl_until() {  # <shell test> -> 0 once it holds, 1 after 10 s: a poll that ends on its event
   local n=0
   until eval "$1"; do [ "$n" -lt 200 ] || return 1; /bin/sleep 0.05; n=$((n + 1)); done
@@ -589,10 +590,10 @@ expect_eq "ONE-1 a deny held past its 1 s deadline once printed: the deadline fi
 section "TURN-END — a turn end past its deadline ends every time, silent, with one hand line that is not a refusal"
 # fails-when: the every-other counter is put back, so a late end is refused; it writes a refusal's line, or none, or its
 # deadline is not armed, so a slowed end writes no line.
-R_TE="$(mk_repo turn-end)"
-bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md" wave)"
+R_TE="$(mk_repo turn-end)"; TE_PLAN="$R_TE/.bionic/docs/plans/epic-01-demo/wave-01-t.plan.md"
+bound_marker "$R_TE" "$SID" "$(plan_fixture --current 5 "$TE_PLAN" wave)"
 jq -nc --arg s "$SID" --arg d "$R_TE" '{session_id:$s,cwd:$d,hook_event_name:"Stop",stop_hook_active:false}' > "$SANDBOX/in/te.json"
-te_hands() { /usr/bin/grep -h 'ev=hand|' "$R_TE"/.bionic/docs/record/*/run.log 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
+te_hands() { /usr/bin/grep -h 'ev=hand|' "$(run_log "$TE_PLAN")" 2>/dev/null | /usr/bin/grep -oE 'what=[^|]*|deadline=[^|]*' | xargs; }
 te_stop() { ht_late "$BIONIC_HOOKS_DIR/stop.sh" "$SANDBOX/in/te.json" "$R_TE" "$@"; }
 TE_LIMIT="$(ht_limit stop.sh)"; te_want=""
 for n in 1 2 3; do
@@ -605,7 +606,7 @@ te_stop
 expect_eq "TE-4 a turn end judged in time passes, and writes no hand line" "0|$te_want" "$HT_RC|$(te_hands)"
 
 section "LONG-RUN — on the speed tool's 20,000-line copy each hook runs under /bin/bash inside its bar"
-# fails-when: the wall reads the kept file whole, or the fold keeps every stop line.
+# fails-when: the wall reads the log whole, or the fold keeps every stop line.
 LR="$SANDBOX/long"; LR_T="$BIONIC_SCRIPTS_DIR/tools/speed.sh"
 SPEED_DIR="$LR" bash "$LR_T" build 100 20000 > "$SANDBOX/long.log" 2>&1 || no "LONG meta: the copy is built" "$(tail -2 "$SANDBOX/long.log")"
 lr_kv() { printf '%s\n' "$2" | sed -n "s/.* $1=\\([^ ]*\\).*/\\1/p" | xargs; }

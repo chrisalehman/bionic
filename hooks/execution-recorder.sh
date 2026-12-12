@@ -185,13 +185,13 @@ unplaced_carry() {  # <the placing row> <agent id> -> that row, carrying the id'
 START_CONTEXT_DIR=$(cd "$BIONIC_LIB/../../context" 2>/dev/null && pwd) \
   || START_CONTEXT_DIR="$BIONIC_LIB/../../context"
 # start_pushed: the context files a question set's registrations push, by name without `.md`, in the deal's order:
-# `checks-<q>` per question, then `severity` beside a code question; with `on-disk`, only files the plugin has. Both
+# `checks-<q>` per question, then `severity` beside every question; with `on-disk`, only files the plugin has. Both
 # placing writes ask it, since either can be the id's last row; `proof-add review` reads `severity` off `pushed=`.
 start_pushed() {  # <questions, comma-joined> [on-disk] -> the names, comma-joined; nothing for none
   local _sp_n _sp_out=""
   for _sp_n in checks-evidence checks-adversarial checks-structure severity; do
     case "$_sp_n" in
-      severity) case ",$1," in *,adversarial,*|*,structure,*) : ;; *) continue ;; esac ;;
+      severity) [ -n "$1" ] || continue ;;
       *)        case ",$1," in *",${_sp_n#checks-},"*) : ;; *) continue ;; esac ;;
     esac
     [ "${2-}" != on-disk ] || [ -r "$START_CONTEXT_DIR/$_sp_n.md" ] || continue
@@ -301,8 +301,8 @@ if [ -n "$IS_START" ]; then
   bionic_need time.sh _time_epoch
   # The push. A `bionic:*` agent_type is owed payload/context/survival.md as `additionalContext`, decided before any
   # join so delivery never needs a row; a teammate, whose agent_type is its name, is owed it by its joined row's
-  # `subagent_type=`, and it is printed at most once. A reader's row gets `context/checks-<q>.md` per question and
-  # `severity.md` beside a code question. A missing file logs one stderr line; the hook never fails.
+  # `subagent_type=`, and it is printed at most once. A reader's row gets the files `start_pushed` names. A missing
+  # file logs one stderr line; the hook never fails.
   # The harness hands a hook's additionalContext whole only up to 10,000 characters, so it is one string per file and
   # one registration per string (hooks/hooks.json): the bare one pushes survival.md and alone writes to the roster;
   # each question registration (`$START_QUESTION`) pushes its file when the row carries its question, and writes
@@ -568,27 +568,29 @@ if [ -n "$IS_START" ]; then
   # found, and the EXIT trap delivers them to a start that leaves before any is.
   TERMS_DELIVERED=""
   TERMS_OWED=""
-  # The terms close with one line naming the agent's own scratch directory, made here: `<root>/.bionic/tmp/scratch/
-  # <session>/<roster name>/`, or the agent id with no row. It counts toward the cap. A name that is not one path segment,
-  # a symlink, or a directory that cannot be made is logged and the line left out.
+  # The terms close with one line naming the agent's scratch directory, made here: `<scratch home>/<session>/<roster
+  # name>/` (the agent id with no row). The home is judged before the mkdir, so no link is followed, and after it, for
+  # its owner. A name that is no path segment, a home not ours, or a directory not made is logged and the line left out.
   TERMS_NAME=""
   scratch_line() {  # -> the scratch line, its directory made; nothing when it cannot be
     local _sl_leaf="${TERMS_NAME:-$(line_field_clean "$START_ID" 200)}" _sl_dir
-    _sl_dir="$STATE_DIR/scratch/$BIONIC_SID/$_sl_leaf"
+    bionic_need roots.sh scratch_home
+    scratch_home "$BIONIC_SID"
+    _sl_dir="$SCRATCH_SESSION/$_sl_leaf"
     case "$_sl_leaf" in
       ''|.|..|*/*)
         echo "execution-recorder: [$_sl_leaf] is not one directory name — no scratch directory pushed to agent $START_ID" >&2
         return 0 ;;
     esac
-    if [ -L "$STATE_DIR/scratch" ] || [ -L "$STATE_DIR/scratch/$BIONIC_SID" ] || [ -L "$_sl_dir" ] \
-       || ! mkdir -p "$_sl_dir" 2>/dev/null || [ ! -d "$_sl_dir" ]; then
+    if [ -L "$_sl_dir" ] || ! { [ ! -e "$SCRATCH_HOME" ] && [ ! -L "$SCRATCH_HOME" ] || scratch_home_ours; } \
+       || ! mkdir -p "$_sl_dir" 2>/dev/null || [ ! -d "$_sl_dir" ] || ! scratch_home_ours; then
       echo "execution-recorder: scratch directory $_sl_dir could not be made — the scratch line is left out" >&2
       return 0
     fi
     printf 'Your scratch directory is %s/ — nothing outside it is yours to write as scratch.\n' "$_sl_dir"
   }
-  # The run's standing instructions ride every start, whatever its type, after the terms when it is owed them
-  # (lib/reader.sh `reader_instruct_lines`, the lines resume prints); over the cap, the reader's question replaces them.
+  # The run's standing instructions ride every start, whatever its type, after the terms when it is owed them; over
+  # the cap, the reader's question replaces them.
   START_IN=""; START_IN_Q=""
   start_instructions() {
     local _si_plan _si_l

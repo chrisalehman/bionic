@@ -28,6 +28,12 @@ created: 2026-12-05
 
 **Amended by** ADR-110 (Proposed 2026-12-07), which keeps answers in place of the log's history: the kept file is plain lines, its key is present.sh's own text with `READER_IDENTITY` and the programs other files lend the fold, the landing lines are no longer kept, and `SC_CEILING` is the one table of start ceilings. The Decision below is as it was ruled; ADR-110 states what no longer holds.
 
+**Superseded by** ADR-116 (Proposed 2026-12-11), "The log is the only record". A command now reads the log once and
+keeps nothing it worked out after it ends, except two keys, the run's step and whether it is open, that the checks on
+every tool call read. Parts 1 and 2 below no longer hold: the kept present, `payload/scripts/lib/present.sh` and every
+file of answers beside the log are deleted, and nothing is read from a kept offset. Part 3, a suite waits on an event,
+was built as `tests/lib/lint.sh`'s `CLOCK` rule and stands; ADR-116 does not decide it.
+
 ## Context
 
 A status tick read the run's whole log about 53 times. Program starts were flat across a log six times longer and cost 21 to 25 % of a command's time. The fold 2.4.0 kept was three fifths of the log and was printed into a fresh program 18 to 62 times a command. 2.6.0's counts on a 100-row run were tick 602, release card 833, resume 782, situation report 469, checked advance 186, turn end 53 and commit wall 159. Every read also compared the whole log with its sealed copy.

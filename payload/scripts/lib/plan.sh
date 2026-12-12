@@ -17,14 +17,13 @@ plan_integration_branch() {
 }
 
 # A goal is declared in the header, never typed: `goals:` lines of `<theme> · <measure> (<reader>)` joined by `;`.
-#   landing-report   the queue landings' median (one-file ones if the measure says so) under `under <n>m`; a
-#                    hand-holds measure, the count from the plan's approval to delivery, at or under its count
+#   landing-report   the queue landings' median under `under <n>m`, or the hand-holds count at or under its number
 #   run log          the newest whole run's `Wall: <n>s` under `under <n> min`
-#   record/<f>.md    a record's first `verdict:` or `result:`, pass reached, fail missed
+#   record/<f>.md    its verdict, plan_goal_verdict
 #   <suite> §<name>  its newest verdict in the landing record, green reached, red missed
-# No target: unmeasured. Any other reader: unreadable. At wave and epic scale the requirements' themes (a `## `
-# section of `### REQ-` headings) come first: reached when none is pending, oncourse when one is discharged, overdue
-# pending at Step 6 or later, unmeasured with none in the matrix. A task-scale plan has one theme, `the run`.
+# No target: unmeasured. Any other reader: unreadable. At wave and epic scale the requirements' themes come first:
+# reached when none is pending, oncourse when one is discharged, overdue pending at Step 6 or later, unmeasured with
+# none in the matrix. A task-scale plan has one theme, `the run`.
 
 # plan_scale <plan> -> the plan's `scale:`, from its leading frontmatter; nothing when it names none.
 plan_scale() {
@@ -217,7 +216,7 @@ plan_goal_slug() {
 }
 
 # plan_one_file_median <plan> <landing report> -> `<median minutes><TAB><landings>` over the queue landings whose
-# task's Files cell names one path outside the record tree; nothing when there is none.
+# task's Files cell names one path outside the record tree.
 plan_one_file_median() {
   local plan="${1:-}" rep="${2:-}"
   bionic_need fields.sh line_field_v
@@ -237,8 +236,7 @@ plan_one_file_median() {
       printf "%.1f\t%d\n", d, m }'
 }
 
-# plan_goal_status <state> -> the status every surface prints: reached `met`; missed or overdue `not met`; oncourse
-# `on course`; unreadable `unreadable`; any other `not measured`.
+# plan_goal_status <state> -> the words every surface prints for a goal's state.
 plan_goal_status() {
   case "${1:-}" in
     reached) printf 'met\n' ;;
@@ -249,7 +247,7 @@ plan_goal_status() {
   esac
 }
 
-# The measure grammar every writer and reader of a theme's measure and reading uses.
+# The grammar of a theme's measure and reading.
 _PLAN_GOAL_MEASURE_AWK='
   function goal_measure(d, n, w) { return (d + 0) " of " (n + 0) " criteria discharged" (w ? ", " w " waived" : "") }
   function goal_open(o, more) { return "open: " o (more > 0 ? " and " more " more" : "") }
@@ -269,6 +267,15 @@ _PLAN_GOAL_MEASURE_AWK='
       if (match(GR_O, / and [0-9]+ more$/)) { GR_MORE = substr(GR_O, RSTART + 5, RLENGTH - 10); GR_O = substr(GR_O, 1, RSTART - 1) }
     }
     return 1
+  }'
+
+# goal_digits <text> -> each whole word zero to twenty as its number.
+_PLAN_GOAL_NUMBER_AWK='
+  function goal_digits(s,   o, w, i, n, t) {
+    if (!GD_N) { n = split("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty", t, " ")
+      for (i = 1; i <= n; i++) GD[t[i]] = i - 1; GD_N = 1 }
+    while (match(s, /[A-Za-z0-9]+/)) { w = substr(s, RSTART, RLENGTH); o = o substr(s, 1, RSTART - 1) ((w in GD) ? GD[w] : w); s = substr(s, RSTART + RLENGTH) }
+    return o s
   }'
 
 # plan_goal_measure <measure> <reading> -> `<measure> — <reading>`, the measure alone when not measured, else `-`.
@@ -291,24 +298,20 @@ plan_goal_sheet() {
       print "G\t" fv(b, "name", "status") "\t" fv(b, "status", "measure") "\t" GR_K "\t" GR_N "\t" GR_W "\t" GR_O "\t" GR_MORE }' "$1"
 }
 
-# plan_cut <text>: a sentence ends at a period before a space and an uppercase letter, or the end, so `e.g. a` never
-# ends one. Sets PLAN_CUT_HEAD (through that period) and PLAN_CUT_REST; 1, the whole text in PLAN_CUT_HEAD, when none.
+# plan_cut <text> -> PLAN_CUT_HEAD through the first `. ` (`e.g. a` ends a sentence), PLAN_CUT_REST after it; 1, the
+# whole text in PLAN_CUT_HEAD, when none.
 plan_cut() {
-  local t="${1:-}" head=""
+  local t="${1:-}"
   PLAN_CUT_HEAD="$t"; PLAN_CUT_REST=""
-  while :; do
-    case "$t" in *". "*) ;; *) return 1 ;; esac
-    head="${head}${t%%". "*}."
-    t="${t#*". "}"
-    case "$t" in
-      ''|[[:upper:]]*) PLAN_CUT_HEAD="$head"; PLAN_CUT_REST="$t"; return 0 ;;
-    esac
-    head="${head} "
-  done
+  case "$t" in *". "*) ;; *) return 1 ;; esac
+  PLAN_CUT_HEAD="${t%%". "*}."; PLAN_CUT_REST="${t#*". "}"
 }
 
-# plan_task_title <Tasks cell> -> the cell through its first sentence (plan_cut), else up to its first ` · `, a closing
-# `.` dropped and trimmed; the whole trimmed cell when that leaves nothing.
+# The widest a Tasks title may be, in columns.
+PLAN_TITLE_CAP=30
+
+# plan_task_title <Tasks cell> -> its first sentence (plan_cut), else up to its first ` · `, no closing `.`, trimmed;
+# else the whole cell trimmed.
 plan_task_title() {
   local t="${1:-}" w
   if plan_cut "$t"; then t="$PLAN_CUT_HEAD"
@@ -330,15 +333,14 @@ plan_goals_read() {
   while IFS='	' read -r t m r; do
     [ -n "$t" ] || continue
     st=unmeasured; rd=""
-    tgt="$(printf '%s\n' "$m" | awk 'match($0, /under [0-9]+(\.[0-9]+)? ?(m|min|minutes)([^a-z]|$)/) { s = substr($0, RSTART + 6); sub(/[^0-9.].*/, "", s); print s + 0; exit }')"
+    tgt="$(printf '%s\n' "$m" | awk "$_PLAN_GOAL_NUMBER_AWK"'{ $0 = goal_digits($0) } match($0, /under [0-9]+(\.[0-9]+)? ?(m|min|minutes)([^a-z]|$)/) { s = substr($0, RSTART + 6); sub(/[^0-9.].*/, "", s); print s + 0; exit }')"
     case "$r" in
       *landing-report*)
         case "$t $m" in *[Hh]and-hold*) r=hand-holds ;; esac ;;
     esac
     case "$r" in
       hand-holds)
-        # the measure's first number, or `zero`, `none` or `no` as 0
-        tgt="$(printf '%s\n' "$m" | awk '{ s = tolower($0) } s ~ /^(zero|none|no)([^a-z]|$)/ { print 0; exit } match(s, /[0-9]+/) { print substr(s, RSTART, RLENGTH) + 0; exit }')"
+        tgt="$(printf '%s\n' "$m" | awk "$_PLAN_GOAL_NUMBER_AWK"'{ s = goal_digits(tolower($0)) } s ~ /^(none|no)([^a-z]|$)/ { print 0; exit } match(s, /[0-9]+/) { print substr(s, RSTART, RLENGTH) + 0; exit }')"
         if [ -z "$tgt" ]; then rd="the measure names no target count"
         elif ! declare -F hand_holds_window >/dev/null 2>&1 || ! declare -F hand_holds_report >/dev/null 2>&1; then rd="the hand-holds count is not loaded"
         else
@@ -388,22 +390,16 @@ plan_goals_read() {
           fi
         fi ;;
       *record/*.md*)
-        f="$(printf '%s\n' "$r" | /usr/bin/grep -oE 'record/[^ ()]+\.md' | head -1)"
+        _plan_goal_record "$r"; f="$PLAN_GOAL_RECORD"
         if [ -f "$recdir/${f#record/}" ]; then f="$recdir/${f#record/}"; elif [ -f "$docs/$f" ]; then f="$docs/$f"; else f=""; fi
         if [ -z "$f" ]; then rd="no record yet"
-        else
-          v="$(awk 'tolower($0) ~ /^(verdict|result):/ { s = tolower($0); sub(/^[a-z]+:[ \t]*/, "", s); print s; exit }' "$f" 2>/dev/null)"
-          case "$v" in
-            pass*|reached*) st=reached; rd="the record says ${v%% *}" ;;
-            fail*|missed*) st=missed; rd="the record says ${v%% *}" ;;
-            *) rd="the record holds no verdict yet" ;;
-          esac
+        elif v="$(plan_goal_verdict "$f")"; then st="$v"; rd="the record says $v"
+        else rd="the record holds no verdict yet"
         fi ;;
       *' §'*)
         s="${r%% §*}"; s="${s##* }"; case "$s" in *.test.sh) ;; *) s="$s.test.sh" ;; esac
-        bionic_need line.sh line_answers
-        v="$(line_answers "$rec" -v s="$s" '$1 == "verdict" && line_kv("suite") == s && (r = line_kv("result")) ~ /^(green|red)$/ && line_kv("o") + 0 > b {
-               b = line_kv("o") + 0; l = r "\t" substr(line_kv("commit"), 1, 8) } END { if (l != "") print l }' 2>/dev/null)"
+        bionic_need reader.sh reader_kept_read
+        v="$(reader_kept_read "$rec" state -v s="${s##*/}" '$1 == "gr" && line_kv("suite") == s { print line_kv("result") "\t" substr(line_kv("commit"), 1, 8) }' 2>/dev/null)"
         case "${v%%	*}" in
           green) st=reached; rd="$s green at ${v#*	}" ;;
           red) st=missed; rd="$s red at ${v#*	}" ;;
@@ -415,6 +411,33 @@ plan_goals_read() {
     printf '%s\t%s\t%s\t%s\n' "$st" "$t" "$m" "$rd"
   done <<PLAN_GOALS_EOF
 $(plan_goals "$plan")
+PLAN_GOALS_EOF
+  return 0
+}
+
+# _plan_goal_record <reader> -> PLAN_GOAL_RECORD, the record/<path>.md it names; 1 for another reader.
+_plan_goal_record() {
+  local re='record/[^ ()]+\.md'
+  PLAN_GOAL_RECORD=""
+  case "${1:-}" in *landing-report*|*'run log'*) return 1 ;; esac
+  [[ "${1:-}" =~ $re ]] || return 1
+  PLAN_GOAL_RECORD="${BASH_REMATCH[0]}"
+}
+
+# plan_goal_verdict <record> -> `reached` or `missed`; 1 no verdict line, 2 no file.
+plan_goal_verdict() {
+  [ -f "${1:-}" ] || return 2
+  awk 'BEGIN { r = 1 } { s = tolower($0) } s ~ /^(verdict|result):[ \t]*(reached|missed|pass|fail)/ {
+    sub(/^[a-z]+:[ \t]*/, "", s); print (s ~ /^(reached|pass)/) ? "reached" : "missed"; r = 0; exit } END { exit r }' "$1"
+}
+
+# plan_goal_records <plan> -> `<theme><TAB>record/<path>` per goal read from a record.
+plan_goal_records() {
+  local t m r
+  while IFS='	' read -r t m r; do
+    [ -n "$t" ] && _plan_goal_record "$r" && printf '%s\t%s\n' "$t" "$PLAN_GOAL_RECORD"
+  done <<PLAN_GOALS_EOF
+$(plan_goals "${1:-}")
 PLAN_GOALS_EOF
   return 0
 }

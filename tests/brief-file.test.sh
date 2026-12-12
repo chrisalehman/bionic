@@ -5,14 +5,14 @@
 #            a row's section is its judgment, and a row with none is marked absent in words; every verb the
 #            file names is listed; a section naming no verb, or typing a contract label, is refused with
 #            nothing written; a brief this verb did not render is never rewritten.
-#   §RULINGS the brief of a review that reads structure carries every ruling of the run; no other review's does.
-#   §BAR     no suite leaves Lands-on for the landing bar, edited or not; a command over it leaves, stays in Suites and is named.
-#   §LANDS-ONE a review-born row is born naming the suites its brief lands on: one reader of a row's suites serves the
-#            brief and the birth line, over a table that carries no lands-on column.
+#   §RULINGS the brief of a review that reads structure names each call since approval, no answer; no other review's does.
+#   §FILES-SUITES a brief's Suites are its Files cell's suites; a section's `suites:` line is refused as a typed
+#            contract label, and no brief carries Lands-on or a landing-bar line.
 #   §NAMES   the dispatch wall: a dispatch that binds a plan row names its row's rendered brief file on the
 #            prompt's first line, or is refused with the render to run; the file's path and sum go on the
 #            roster row; a read-only dispatch that binds no row needs no file.
-#   §SPELL   a brief rendered from a row whose Files is spelled from the docs root is admitted by the wall.
+#   §NO-LANDS a brief names no landing: a `Lands-on:` line typed in one is read as nothing, and a dispatch's roster
+#            row carries no `lands_on=`.
 #   §PROSE   with one brief file, prose in the prompt naming other suites changes neither the verdict nor
 #            the roster contract.
 #   §SUM     a file edited after its render, or marked before sums existed, is refused; a roster row that
@@ -20,6 +20,8 @@
 #   §LIFT    the library carries one reader and no lift; a row dispatch's roster contract is its brief file's
 #            as that reader reads it, and a label typed only in the prompt's prose changes nothing; amend,
 #            hold and extend keep the row's brief path and sum.
+#   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either, a
+#            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -44,19 +46,17 @@ BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '| T2 | 4 | build | the build with none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
   printf '| T4 | 4 | build | a section typing a contract | — | 30 | REQ-1 | lib/d.sh, tests/d.test.sh | — |\n'
-  printf '| T5 | 4 | build | a command lands | — | 30 | REQ-1 | lib/e.sh, tests/e2.test.sh | — |\n'
   printf '| V1 | 5 | verify | walk | — | 30 | REQ-1 | record/wave-01-fixture/walk.md | record/wave-01-fixture/walk.md |\n'
   printf '| V2 | 5 | verify | criteria | — | 30 | REQ-1 | record/wave-01-fixture/criteria.md, record/wave-01-fixture/walk.md | record/wave-01-fixture/criteria.md |\n'
   printf '| R1 | 6 | review | the critic reads it · questions: adversarial,structure | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md, record/wave-01-fixture/critic-structure.md | — |\n'
   printf '| R2 | 6 | review | the auditor reads it · questions: evidence | — | 30 | REQ-1 | record/wave-01-fixture/auditor-evidence.md | — |\n\n'
-  printf '## T1 — the build with a section\n\nResearch to read: record/wave-01-fixture/research.md\nRulings: render again with bash /x/hooks/session-poker.sh brief T1 once this section changes.\n\nsuites: a.test.sh, shared.test.sh\n\n'
+  printf '## T1 — the build with a section\n\nResearch to read: record/wave-01-fixture/research.md\nRulings: render again with bash /x/hooks/session-poker.sh brief T1 once this section changes.\n\n'
   printf '## T3 — naming no verb\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
   printf '## T4 — typing a contract\n\nRe-executes: `cd /tmp/x && bash tests/d.test.sh`\n\n'
-  printf '## T5 — a command lands\n\nsuites: e2.test.sh\nlands-on: `bash%%20e.test.sh`, e2.test.sh\n'
 } > "$BP"
 bind_marker "$BR" "$BP"
 t=2026-11-01T00:00
-cat > "$REC/run.log" <<EOF
+BLOG="$(run_log "$BP")"; cat > "$BLOG" <<EOF
 run/v1|ev=step|n=4|at=${t}:00Z
 run/v1|ev=proof|kind=review|head=$O|question=adversarial|result=pass|scope=piece|at=${t}:01Z
 run/v1|ev=proof|kind=review|head=$A|question=adversarial|result=flag|scope=piece|at=${t}:02Z
@@ -74,18 +74,17 @@ expect_eq "R1 AC-6.3 its range starts at the last proof's head of its questions 
 expect_eq "R1b a range that starts past the base prints scope: piece beside it, which a record of it registers on" \
   "Reviewed range: $A..$HD (scope: piece)" "$(grep '^Reviewed range:' "$BD/w01-R1.md")"
 expect_eq "R2 its Questions are the row's, rendered" "Questions: adversarial, structure" "$(grep '^Questions:' "$BD/w01-R1.md")"
-cp "$REC/run.log" "$TMPROOT/run.log.proofs"; printf 'run/v1|ev=step|n=4|at=%s:00Z\n' "$t" > "$REC/run.log"
+cp "$BLOG" "$TMPROOT/log.proofs"; printf 'run/v1|ev=step|n=4|at=%s:00Z\n' "$t" > "$BLOG"
 poke "$BR" brief R1 first-R1
 expect_eq "R2b with no proof held, the range starts at the base and prints scope: whole" \
   "Reviewed range: ${O:0:9}..$HD (scope: whole)" "$(grep '^Reviewed range:' "$BD/first-R1.md")"
-cp "$TMPROOT/run.log.proofs" "$REC/run.log"
+cp "$TMPROOT/log.proofs" "$BLOG"
 
 poke "$BR" brief T1 w01-T1
 expect_eq "R3 a build row with a section of its own renders (exit 0)" "0" "$RC"
 judg() { awk '/^## Judgment/ { f = 1; next } f' "$BD/$1.md"; }
 expect_contains "R3b …the section's words are its judgment" "Research to read: record/wave-01-fixture/research.md" "$(judg w01-T1)"
-expect_absent "R3c …and its suites line is no judgment line" "suites:" "$(judg w01-T1)"
-expect_eq "R3d …it is the contract's Suites, read from the section" "Suites: a.test.sh, shared.test.sh" "$(grep '^Suites:' "$BD/w01-T1.md")"
+expect_eq "R3d …its contract's Suites are the Files cell's" "Suites: a.test.sh" "$(grep '^Suites:' "$BD/w01-T1.md")"
 expect_eq "R4 the row's admitted red is its Lands-red, with the evidence the writer writes" \
   "Lands-red: a.test.sh until ext:ci|Red-evidence: .bionic/docs/record/wave-01-fixture/w01-T1-red.md" \
   "$(grep '^Lands-red:\|^Red-evidence:' "$BD/w01-T1.md" | tr '\n' '|' | sed 's/|$//')"
@@ -145,112 +144,60 @@ done
 expect_eq "R12 setup: the six role files are read" "6" "$ROLE_N"
 expect_eq "R12b each role file that names the landing verb has the script before it (and each names it)" "" "$ROLE_BAD"
 
-section "§RULINGS: the brief of a review that reads structure carries every ruling of the run, and no other review's does"
-# fails-when: the review branch reads the run's rulings only for grants.
-cat >> "$REC/run.log" <<EOF
-run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1|cause=the cause|belongs=lib|kind=fences|leaves=the old path|text=t|at=${t}:07Z
+section "§RULINGS: the brief of a review that reads structure names each call recorded since the plan's approval, with its facts and no answer, and no other review's does"
+# fails-when: the brief reads the run's rulings and not calls_since, so a call from before the approval, a grant or an
+# id-less own line is named, the call's facts or the landing's range are not, or the second opinion's answer is printed.
+cat >> "$BLOG" <<EOF
+run/v1|ev=ruling|id=r0|row=T1|writer=w01-T1|recorded=1|cause=a cause before approval|belongs=lib|kind=fences|leaves=the old path|text=t|at=${t}:07Z
 run/v1|ev=ruling|writer=-|d=D3|cause=no page states it|belongs=the page|kind=removes|by=decision|at=${t}:08Z
+run/v1|ev=approval|key=step3|by=fixture|said=approved|at=${t}:09Z
+run/v1|ev=candidate|row=T1|base=$B|commit=$C|tree=.worktrees/01-T1|suites=a.test.sh|at=${t}:10Z
+run/v1|ev=published|row=T1|commit=$C|kind=queue|by=-|why=-|suites=a.test.sh|at=${t}:11Z
+run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1793491212|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=${t}:12Z
+run/v1|ev=ruling|id=r2|row=T2|writer=-|recorded=1793491213|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=${t}:13Z
+run/v1|ev=ruling|id=g1|row=T1|writer=w01-T1|recorded=1793491214|files=lib/z.sh|by=grant|text=granted: files lib/z.sh|at=${t}:14Z
 EOF
 poke "$BR" brief R1 rul-R1; RL_RC="$RC"; poke "$BR" brief R2 rul-R2
-rl_lines() { grep '^ruling ' "$BD/$1.md" | paste -sd'|' -; }
-expect_eq "RL-1 the structure review's brief holds each ruling's id, cause and removes or fences, a fence with what it leaves" \
-  "0|ruling r1: the cause · fences · leaves the old path|ruling D3: no page states it · removes" "$RL_RC|$(rl_lines rul-R1)"
+rl_lines() { grep '^call ' "$BD/$1.md" | paste -sd'|' -; }
+rl_has() { grep -c "$1" "$BD/rul-R1.md"; }
+expect_eq "RL-1 AC-8.5 the structure review's brief names r1 and r2 with cause, decision, belongs and the row's landed range, or - unlanded" \
+  "0|call r1: the cause · the decision · lib/a.sh · ${B:0:12}..${C:0:12}|call r2: the second cause · the second decision · lib/b.sh · -" \
+  "$RL_RC|$(rl_lines rul-R1)"
+expect_eq "RL-1b …the brief names r1 with its facts and no answer=: no answer, objection or fallback is anywhere in it" "0|0|0" \
+  "$(rl_has 'answer=')|$(rl_has 'over-objection')|$(rl_has 'the named design does not fit')"
+expect_eq "RL-1c …nor a call from before the approval, a grant or an id-less line (beside RL-1, the same file)" "0|0|0" \
+  "$(rl_has 'a cause before approval')|$(rl_has 'granted: files')|$(rl_has 'no page states it')"
 expect_eq "RL-2 a review brief with no structure question renders (exit 0) and holds none" "0|" "$RC|$(rl_lines rul-R2)"
+poke "$BR" brief T1 gr-T1
+expect_contains "RL-3 a ruling that grants a file to a row puts it on the row's brief's Files line" "lib/z.sh" "$(grep '^Files:' "$BD/gr-T1.md")"
 
-section "§BAR: no suite leaves Lands-on for the landing bar; a command over it leaves, kept in Suites, and named"
-# The landing judges a suite by the row's edit (landing-line-1 §TOO-LONG), which no brief can know.
-BPK="$(cd "$BR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project)"
-BCK="$(cd "$BR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/line.sh" 2>/dev/null && _line_gate_key '`bash%20e.test.sh`')"
-bar_cost() { printf '%s:%s\n' "$2" "$(date +%s)" > "$BIONIC_GATE_DIR/cost/${BPK}%$1"; }
-bar_cost shared.test.sh 700; bar_cost a.test.sh 5; bar_cost e2.test.sh 5; bar_cost "$BCK" 5
-expect_contains "B0 setup: the gate promises the fixture suite 700 s, read as the brief reads it" ":700" \
-  "$(bash -c '. "$1/payload/scripts/lib/gate.sh" && _gate_store && _gate_promise shared.test.sh "$2"' _ "$BIONIC_SCRIPTS_DIR" "$BR")"
-poke "$BR" brief T1 bar-T1
-expect_eq "B1 a row with a suite over the bar renders (exit 0)" "0" "$RC"
-expect_eq "B2 the suite its Files do not name stays in Lands-on" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T1.md")"
-expect_eq "B3 …and in Suites" "Suites: a.test.sh, shared.test.sh" "$(grep '^Suites:' "$BD/bar-T1.md")"
-bar_cost shared.test.sh 5; bar_cost a.test.sh 700; poke "$BR" brief T1 bar-edit-T1
-expect_eq "B4 the suite its Files name, over the bar, stays too" "Lands-on: a.test.sh, shared.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-edit-T1.md")"
-bar_cost "$BCK" 700; poke "$BR" brief T5 bar-T5
-expect_eq "B5 a command promised 700 s leaves Lands-on" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-T5.md")"
-expect_contains "B5b …named with its promise and the bar" '`bash%20e.test.sh` promises 700s, over the landing bar of 600s' "$(cat "$BD/bar-T5.md")"
-expect_absent "B5c …and no suite is named so (beside B5b)" "over the landing bar" "$(cat "$BD/bar-T1.md" "$BD/bar-edit-T1.md")"
-bar_cost e2.test.sh 700; poke "$BR" brief T5 bar-all-T5
-expect_eq "B6 a suite over the bar beside it does not keep the command" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-all-T5.md")"
-# The bar is judged at a quiet load, so the same kept lines print one verdict at any load.
-bar_loaded() {  # <key> <seconds:load>... -> the key's three kept lines, each with its load
-  local f="$BIONIC_GATE_DIR/cost/${BPK}%$1" l; shift; : > "$f"
-  for l in "$@"; do printf '%s:%s:%s\n' "${l%%:*}" "$(date +%s)" "${l##*:}" >> "$f"; done
-}
-bar_at() {  # <busy now> <name> -> the brief of T5 rendered under that load
-  BIONIC_PROBE_BUSY_CORES="$1" poke "$BR" brief T5 "$2"
-}
-bar_loaded "$BCK" 400:1 400:1 700:4; bar_loaded e2.test.sh 5:1 5:1 5:1
-bar_at 5 bar-busyq-T5; bar_at 0 bar-calmq-T5
-expect_eq "B7 a command whose kept lines promise 700 s at load 5 stays in Lands-on at load 5: the bar asks it quiet, 400 s" \
-  'Lands-on: `bash%20e.test.sh`, e2.test.sh  # the landing runs these once' "$(grep '^Lands-on:' "$BD/bar-busyq-T5.md")"
-expect_eq "B7b …and at load 0 the brief is the same" 'Lands-on: `bash%20e.test.sh`, e2.test.sh  # the landing runs these once' "$(grep '^Lands-on:' "$BD/bar-calmq-T5.md")"
-expect_absent "B7c …and no line names a bar at either load" "landing bar" "$(cat "$BD/bar-busyq-T5.md" "$BD/bar-calmq-T5.md")"
-bar_loaded "$BCK" 1000:1 1000:1 1000:1
-bar_at 5 bar-busyo-T5; bar_at 0 bar-calmo-T5
-expect_eq "B8 a command over the bar at a quiet load is left out at load 5" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-busyo-T5.md")"
-expect_eq "B8b …and at load 0, the same" "Lands-on: e2.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$BD/bar-calmo-T5.md")"
-expect_contains "B8c …named with its promise at load 5" '`bash%20e.test.sh` promises 1000s, over the landing bar of 600s' "$(cat "$BD/bar-busyo-T5.md")"
-expect_contains "B8d …and at load 0 the same line" '`bash%20e.test.sh` promises 1000s, over the landing bar of 600s' "$(cat "$BD/bar-calmo-T5.md")"
-
-section "§LANDS-ONE: a review-born row is born naming the suites its brief lands on (AC-3.1)"
-LR="$(make_repo lands-one)"
-( cd "$LR" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
-LREC="$LR/.bionic/docs/record/wave-01-fixture"; LBD="$LREC/briefs"; mkdir -p "$LBD"
-LP="$LR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${LP%/*}"
-{ printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'
-  plan_fixture_head
-  printf '| T1 | 4 | build | the first build | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n\n'
-  printf '## T11 — a fix whose section names suites\n\nsuites: x.test.sh, y.test.sh\nlands-on: x.test.sh, y.test.sh\n\n'
-  printf '## T14 — a fix whose section names a suite the gate promises long\n\nsuites: x.test.sh, y.test.sh\n\n'
-  printf '## T12 — a fix whose section names none\n\nRulings: the Files name the suite.\n\n'
-  printf '## T13 — a fix with no suite anywhere\n\nRulings: none.\n'
-} > "$LP"
-bind_marker "$LR" "$LP"
-for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-11-01T00:0%s:00Z\n' "$n" "$n"; done > "$LREC/run.log"
-printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-01T00:05:00Z\n' >> "$LREC/run.log"
-LPK="$(cd "$LR" && . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/gate.sh" 2>/dev/null && _gate_project)"
-lo_cost() { printf '%s:%s\n' "$2" "$(date +%s)" > "$BIONIC_GATE_DIR/cost/${LPK}%$1"; }
-lo_born() { printf '%s\n' "$LO_OUT" | /usr/bin/grep "task-add — $1 lands" | sed 's/^poker: //' || :; }
-lo_lands() { grep '^Lands-on:' "$LBD/$1.md"; }
-lo_cost x.test.sh 5; lo_cost y.test.sh 5
-LO_REC="record/wave-01-fixture/critic.md"; LH="$(git -C "$LR" rev-parse HEAD)"
-printf 'reviewed: %s..%s\nquestion: adversarial\nresult: fail\nscope: piece\n\nfindings: 4\n' "$LH" "$LH" > "$LR/.bionic/docs/$LO_REC"
-for n in "1 1" "2 4" "3 2" "4 3"; do set -- $n; printf 'finding: %s S2 on lib/l%s.sh:1 a defect\n' "$1" "$2" >> "$LR/.bionic/docs/$LO_REC"; done
-printf 'run/v1|ev=proof|kind=review|head=%s|evidence=%s|question=adversarial|reader=lo-adv|result=fail|scope=piece|at=2026-11-01T00:06:00Z\n' "$LH" "$LO_REC" >> "$LREC/run.log"
-for n in "1 1" "2 4" "3 2" "4 3"; do set -- $n; printf 'shown: %s cat lib/l%s.sh\n' "$1" "$2" >> "$LR/.bionic/docs/$LO_REC"; done
-
-ta_add "$LR" T11 4 build "Fix T11. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l1.sh" --born "$LO_REC#1"
-LO_OUT="$OUT"
-expect_eq "LO0 setup: the row is born (exit 0)" "0" "$RC"
-poke "$LR" brief T11 lo-T11
-expect_eq "LO1 AC-3.1 the brief of a row whose section names suites lands on them" "Lands-on: x.test.sh, y.test.sh  # the landing runs these once" "$(lo_lands lo-T11)"
-expect_eq "LO1b …and its birth names the same suites, not none" "task-add — T11 lands on x.test.sh, y.test.sh." "$(lo_born T11)"
-expect_absent "LO1c …and does not say it lands none (beside LO1b, the same line)" "lands none" "$(lo_born T11)"
-
-lo_cost y.test.sh 700
-ta_add "$LR" T14 4 build "Fix T14. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l4.sh" --born "$LO_REC#2"
-LO_OUT="$OUT"
-poke "$LR" brief T14 lo-T14
-expect_eq "LO2 a suite over the landing bar stays in the brief's Lands-on" "Lands-on: x.test.sh, y.test.sh  # the landing runs these once" "$(lo_lands lo-T14)"
-expect_contains "LO2b …and the birth names the same set" "task-add — T14 lands on x.test.sh, y.test.sh." "$(lo_born T14)"
-expect_absent "LO2c …and names no bar (beside LO2b)" "over the landing bar" "$(lo_born T14)"
-
-ta_add "$LR" T12 4 build "Fix T12. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l2.sh, tests/f.test.sh" --born "$LO_REC#3"
-LO_OUT="$OUT"
-poke "$LR" brief T12 lo-T12
-expect_eq "LO3 a section naming none falls back on the Files cell's suite in the brief" "Lands-on: f.test.sh  # the landing runs these once" "$(lo_lands lo-T12)"
-expect_eq "LO3b …and the birth says the same" "task-add — T12 lands on f.test.sh." "$(lo_born T12)"
-
-ta_add "$LR" T13 4 build "Fix T13. The defect is gone." bionic:implementor '—' 30 REQ-1 "lib/l3.sh" --born "$LO_REC#4"
-LO_OUT="$OUT"
-[ "$RC" = 0 ] || printf "   said: %s\n" "$OUT"
-expect_contains "LO4 a code row that names no suite anywhere is still born saying it lands none" "task-add — T13 lands none — counts on the next green regression" "$(lo_born T13)"
+section "§FILES-SUITES: a brief's Suites are the Files cell's suites, and no brief names a landing"
+# fails-when: the section's `suites:` line is read in place of the Files cell, or a brief prints Lands-on.
+FS="$(make_repo files-suites)"
+( cd "$FS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
+FSREC="$FS/.bionic/docs/record/wave-01-fixture"; FSBD="$FSREC/briefs"; mkdir -p "$FSBD"
+FSP="$FS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FSP%/*}"
+bf_top() { printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n'; plan_fixture_head; }
+{ bf_top
+  printf '| T1 | 4 | build | a section naming another suite | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
+  printf '| T2 | 4 | build | a section naming none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n\n'
+  printf '## T1 — a section naming another suite\n\nRulings: none.\n\nsuites: z.test.sh\n\n'
+  printf '## T2 — a section naming none\n\nRulings: none.\n'
+} > "$FSP"
+bind_marker "$FS" "$FSP"
+printf 'run/v1|ev=step|n=4|at=2026-11-01T00:04:00Z\n' > "$(run_log "$FSP")"
+poke "$FS" brief T1 fs-T1
+expect_eq "fs1 a section holding suites: z.test.sh is refused, not read: the brief's Suites are the Files cell's (exit 1)" "1" "$RC"
+expect_contains "fs1b …the refusal names the label the line types" "types the contract label suites:" "$OUT"
+expect_false "fs1c …and nothing is written" test -e "$FSBD/fs-T1.md"
+sed -i.bak '/^suites: z.test.sh$/d' "$FSP"
+poke "$FS" brief T1 fs-T1
+expect_eq "fs1d the same row with the line gone renders (exit 0), Suites from its Files cell" "0|Suites: a.test.sh" \
+  "$RC|$(grep '^Suites:' "$FSBD/fs-T1.md")"
+poke "$FS" brief T2 fs-T2
+expect_eq "fs2 a row with no section line reads its Files cell the same way" "0|Suites: b.test.sh" "$RC|$(grep '^Suites:' "$FSBD/fs-T2.md")"
+expect_eq "fs3 a brief prints no Lands-on and no landing-bar line (beside fs1d's Suites line, the same file)" "0" \
+  "$(grep -c '^Lands-on:\|^Landing bar:' "$FSBD/fs-T1.md" "$FSBD/fs-T2.md" | awk -F: '{ n += $NF } END { print n + 0 }')"
 
 section "§NAMES: a dispatch that binds a plan row names its row's rendered brief file (AC-6.1)"
 NR="$(make_repo wall-names)"
@@ -264,8 +211,8 @@ NP="$NR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '## N1 — the wall reads its brief\n\nRulings: the file is the contract.\n'
 } > "$NP"
 bind_marker "$NR" "$NP"
-for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$NREC/run.log"
-printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$NREC/run.log"
+for n in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:0%s:00Z\n' "$n" "$n"; done > "$(run_log "$NP")"
+printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\n' >> "$(run_log "$NP")"
 printf 'version=1\nkind=preflight-attestation\nsession_id=%s\nwritten_at=1785790000\nrepo=%s\n' "$SID" "$NR" > "$NR/.bionic/tmp/preflight-$SID.state"
 chmod 600 "$NR/.bionic/tmp/preflight-$SID.state"
 printf 'state=resting\nwhy=person\nat=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$NR/.bionic/tmp/watch-$SID.state"
@@ -304,25 +251,45 @@ expect_eq "N3 a brief rendered for another name is refused" "deny" "$(said_as de
 expect_contains "N3b …the refusal names the name it was rendered for" "w01-N1" "$WR"
 wall w01-research bionic:researcher "Read lib/n.sh and say what it does.
 Suites: none
+Expected duration: 5 minutes
 Expected artifact: .bionic/docs/record/wave-01-fixture/research-n.md"
 expect_eq "N4 a read-only dispatch that binds no row needs no brief file" "allow" "$(said_as allow)"
 expect_contains "N4b …its row is written (the same reader as N1b)" "|name=w01-research|" "|$WROW"
 expect_absent "N4c …and carries no brief path" "brief=" "$WROW"
 
-section "§SPELL: a brief rendered from a row whose files are spelled from the docs root is admitted (AC-16.2)"
-sed -i.bak 's#^\(| N1 .*\)$#\1\n| N2 | 4 | build | a record only | — | 30 | REQ-6 | record/wave-01-fixture/N2.md | — |#' "$NP"; printf '\n## N2 — a record only\n\nRulings: the record is prose.\n' >> "$NP"
-for sp in record/wave-01-fixture/N2.md .bionic/docs/record/wave-01-fixture/N2.md; do
-  sed -i.bak "s#^\(| N2 .*| REQ-6 | \)[^|]*|#\1$sp |#" "$NP"; poke "$NR" brief N2 w01-N2; NB2=".bionic/docs/record/wave-01-fixture/briefs/w01-N2.md"
-  expect_contains "SP setup: the brief says it lands on no suite ($sp)" "Lands-on: none" "$(cat "$NR/$NB2")"
-  wall w01-N2 bionic:implementor "$NB2"
-  expect_eq "SP the wall admits the tool's own brief for a row whose Files is $sp" "allow" "$(said_as allow)"
-done
+section "§NO-LANDS: a brief names no landing; a typed Lands-on: line is read as nothing, and the roster row carries no lands_on="
+# The brief rewritten as a person could: the render's body with one more line typed in, the mark and sum made again by the
+# library's own `brief_sum` and `brief_mark`.
+BLIB_NL="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/brief.sh"
+nl_brief() {  # <brief path from the root> <typed line> -> rewrites it in place
+  local f="$NR/$1" b="$TMPROOT/nl-body" s
+  tail -n +2 "$f" > "$b"; printf '%s\n' "$2" >> "$b"
+  { printf 'x\n'; cat "$b"; } > "$TMPROOT/nl-tmp"
+  s="$(bash -c '. "$1" >/dev/null 2>&1; brief_sum "$2"' _ "$BLIB_NL" "$TMPROOT/nl-tmp")"
+  { bash -c '. "$1" >/dev/null 2>&1; brief_mark N1 w01-N1 "$2"' _ "$BLIB_NL" "$s"; printf '\n'; cat "$b"; } > "$f"
+}
+cp "$NR/$NB" "$TMPROOT/nl-orig.md"
+expect_eq "nl2 setup: the brief the verb renders names no landing" "0" "$(grep -c '^Lands-on:' "$NR/$NB")"
+wall w01-N1 bionic:implementor "$NB"
+expect_eq "nl2 a dispatch whose brief names no landing is admitted" "allow" "$(said_as allow)"
+expect_contains "nl2b setup: …its roster row is written, the brief's own" "|brief=$NB|" "|$WROW"
+expect_absent "nl2c …and the row carries no lands_on=" "lands_on" "$WROW"
+nl_brief "$NB" "Lands-on: x.test.sh"
+expect_eq "nl1 setup: the brief types a Lands-on: line" "Lands-on: x.test.sh" "$(grep '^Lands-on:' "$NR/$NB")"
+wall w01-N1 bionic:implementor "$NB"
+expect_eq "nl1 a brief typing Lands-on: x.test.sh is admitted, the label no longer read" "allow" "$(said_as allow)"
+expect_contains "nl1b setup: …its roster row is written, the brief's own" "|brief=$NB|" "|$WROW"
+expect_absent "nl1c …and its contract carries no landing list from the line" "lands_on" "$WROW"
+expect_absent "nl1d …nor the suite the line named, as a budget" "x.test.sh" "$WROW"
+NL_BC="$(bash -c '. "$1" >/dev/null 2>&1; brief_contract "$(cat "$2")"' _ "$BLIB_NL" "$NR/$NB")"
+expect_contains "nl1e setup: the one reader reads the brief, its Row: among the lines" "row=N1" "$NL_BC"
+expect_absent "nl1f …and answers no lands_on= for the typed line" "lands_on" "$NL_BC"
+cp "$TMPROOT/nl-orig.md" "$NR/$NB"
 
 section "§PROSE: with one brief file, the prompt's prose changes neither the verdict nor the contract (AC-6.2)"
 wall w01-N1 bionic:implementor "$NB
 Suites: other.test.sh, c.test.sh
-Files: lib/zzz.sh
-Lands-on: other.test.sh"
+Files: lib/zzz.sh"
 expect_eq "P1 a prompt whose prose names other suites gets the same verdict" "allow" "$(said_as allow)"
 expect_eq "P2 …and the same roster contract, row for row" "$NCONTRACT" "$WROW"
 expect_contains "P2b setup: the contract holds the brief's suites, read from the row" "|suites_allowed=n.test.sh|" "|$WROW"
@@ -343,9 +310,9 @@ expect_contains "S3b …naming the render" "session-poker.sh brief N1 w01-N1" "$
 poke "$NR" brief N1 w01-N1; wall w01-N1 bionic:implementor "$NB"
 expect_eq "S3c …and the render replaces that file, which is then admitted" "0|allow" "$RC|$(said_as allow)"
 printf "done\n" > "$NR/n-done.md"
-new_roster "$NR"; s30_row "$NR" row=N1 lands_on=n.test.sh "deliverable=$NR/n-done.md" "$(said "$NR" w1)"
+new_roster "$NR"; s30_row "$NR" row=N1 "deliverable=$NR/n-done.md" "$(said "$NR" w1)"
 expect_absent "S4 setup: the old row carries neither a brief path nor a sum" "brief" "$(s30_last "$NR")"
-expect_contains "S4b setup: …read by the same reader that finds its row" "|row=N1|" "$(s30_last "$NR")"
+expect_contains "S4b setup: …read by the same reader that finds its row" "|row=N1" "$(s30_last "$NR")"
 rc_said() { if [ "$RC" = 0 ]; then echo 0; else echo "$RC $OUT"; fi; }
 poke "$NR" amend w1 --files+ lib/z.sh --reason 'one more file'
 expect_eq "S5 amend on such a row is not refused" "0" "$(rc_said)"
@@ -365,13 +332,12 @@ wall w01-N1 bionic:implementor "$NB"
 NCONTRACT="$WROW"
 BC="$(bash -c '. "$1" >/dev/null 2>&1; brief_contract "$(cat "$2")"' _ "$BLIB" "$NR/$NB")"
 expect_contains "L2 setup: the one reader reads the file's Files" "files=lib/n.sh,tests/n.test.sh" "$BC"
-for k in files deliverable duration row lands_on; do
+for k in files deliverable duration row; do
   expect_contains "L2 the roster's ${k}= is the brief file's, as the one reader reads it" \
     "|${k}=$(printf '%s\n' "$BC" | sed -n "s/^${k}=//p" | head -1)|" "|$WROW"
 done
 expect_contains "L2b …and its suites are the file's Suites:" "|suites_allowed=n.test.sh|" "|$WROW"
-expect_eq "L2c a rendered brief's Lands-on line says the landing runs its suites once" "Lands-on: n.test.sh  # the landing runs these once" "$(grep '^Lands-on:' "$NR/$NB")"
-expect_eq "L2d …and the one reader lands on the suites alone" "lands_on=n.test.sh" "$(printf '%s\n' "$BC" | grep '^lands_on=')"
+expect_absent "L2c a rendered brief carries no Lands-on line" "Lands-on:" "$(cat "$NR/$NB")"
 wall w01-N1 bionic:implementor "$NB
 Deliverable-waiver: a report by message
 Done marker: .bionic/docs/record/wave-01-fixture/done.md
@@ -384,7 +350,7 @@ expect_eq "L3 a label typed only in the prompt's prose changes neither the verdi
 expect_eq "L3b …nor the roster contract, row for row" "$NCONTRACT" "$WROW"
 expect_contains "L3c setup: the contract read is the file's (beside L3b, the same reader)" "|row=N1|" "|$WROW"
 NBS="$(printf '%s' "$WROW" | tr '|' '\n' | sed -n 's/^brief_sum=//p')"
-new_roster "$NR"; s30_row "$NR" row=N1 lands_on=n.test.sh "brief=$NB" "brief_sum=$NBS" "deliverable=$NR/n-done.md" "$(said "$NR" w1)"
+new_roster "$NR"; s30_row "$NR" row=N1 "brief=$NB" "brief_sum=$NBS" "deliverable=$NR/n-done.md" "$(said "$NR" w1)"
 expect_contains "L4 setup: the row carries the brief's path and sum" "|brief=$NB|brief_sum=$NBS" "$(s30_last "$NR")"
 poke "$NR" amend w1 --files+ lib/z.sh --reason 'one more file'
 expect_eq "L4b amend writes its row (exit 0)" "0" "$(rc_said)"
@@ -395,5 +361,98 @@ expect_contains "L5b …and the held row keeps them" "|brief=$NB|brief_sum=$NBS"
 poke "$NR" extend w1 "more to do"
 expect_eq "L6 extend writes its row (exit 0)" "0" "$(rc_said)"
 expect_contains "L6b …and the extended row keeps them" "|brief=$NB|brief_sum=$NBS" "$(s30_last "$NR")"
+
+section "§KEPT-SECTION: a brief renders a row's section only as it was approved, or as task-add recorded it"
+# fails-when: the brief reads the live section on both sides of the compare (KS-2, KS-5), or task-add records no sum.
+KS="$(make_repo kept-section)"
+( cd "$KS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
+KSBD="$KS/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$KSBD"
+KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${KSP%/*}"
+{ bf_top
+  printf '| T1 | 4 | build | the row left as approved | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
+  printf '| T2 | 4 | build | the row edited after approval | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
+  printf '| T3 | 4 | build | the row with no section | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n\n'
+  printf '## T1 — the row left as approved\n\nRulings: the approved words.\n\n'
+  printf '## T2 — the row edited after approval\n\nRulings: the approved design.\n'
+} > "$KSP"
+bind_marker "$KS" "$KSP"
+KSL="$(run_log "$KSP")"
+cat > "$KSL" <<EOF
+run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z
+run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z
+run/v1|ev=step|n=4|at=2026-10-04T00:06:00Z
+EOF
+KS_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$KS_LIB" "$KSP"
+cp "$KSP" "$TMPROOT/ks-approved.plan.md"
+expect_true "KS-0 setup: the approved text is kept" bash -c '. "$1/owed.sh" && owed_approved "$2" >/dev/null' _ "$KS_LIB" "$KSP"
+
+poke "$KS" brief T1 ks-T1
+expect_eq "KS-1 a row whose section is as approved renders (exit 0), its words the judgment" "0|Rulings: the approved words." \
+  "$RC|$(awk '/^## Judgment/ { f = 1; next } f && NF' "$KSBD/ks-T1.md")"
+poke "$KS" brief T3 ks-T3
+expect_eq "KS-1b a row the approved text holds with no section, and none now, renders (exit 0)" "0" "$RC"
+expect_contains "KS-1c …its judgment names rule, not a section to write, as the way its words reach the writer" \
+  "a section written now is refused. Give them to its writer as a ruling once it runs: bash" "$(cat "$KSBD/ks-T3.md")"
+expect_contains "KS-1d …with the row (beside KS-1c, the same file)" "session-poker.sh rule ks-T3 '<the change>' --cause '<why>' --belongs 'T3'" "$(cat "$KSBD/ks-T3.md")"
+awk '{ print } /^Rulings: the approved design\.$/ { print "Rulings: a design answer typed in after approval." }' "$KSP" > "$KSP.n" && mv "$KSP.n" "$KSP"
+poke "$KS" brief T2 ks-T2
+expect_eq "KS-2 a row whose section was edited after approval is refused (exit 1)" "1" "$RC"
+expect_contains "KS-2b …saying its section differs from the one approved" "T2's section differs from the one approved" "$OUT"
+expect_contains "KS-2c …and naming rule, with the row, as the way a change reaches its writer" \
+  "session-poker.sh rule ks-T2 '<the change>' --cause '<why>' --belongs 'T2'" "$OUT"
+expect_false "KS-2d …and nothing is written (beside KS-1's file, the same place)" test -e "$KSBD/ks-T2.md"
+cp "$TMPROOT/ks-approved.plan.md" "$KSP"
+poke "$KS" brief T2 ks-T2
+expect_eq "KS-3 put back as approved, it renders (exit 0)" "0" "$RC"
+printf '\n## T3 — the row with no section\n\nRulings: a section written after approval.\n' >> "$KSP"
+poke "$KS" brief T3 ks-T3
+expect_eq "KS-3b a section written after approval for a row approved with none is refused (exit 1)" "1" "$RC"
+cp "$TMPROOT/ks-approved.plan.md" "$KSP"
+
+# A row added after approval: task-add records its section's sum on its born event, and the brief holds to it.
+ta_put "$KSP" '| T5 | 4 | build | The row added. It is added after approval. | — | 30 | REQ-1 | lib/e.sh, tests/e.test.sh | — |'
+printf '\n## T5 — the row added after approval\n\ncause: the defect · belongs: lib/e.sh · removed by: the fix\nRulings: the words at birth.\n' >> "$KSP"
+poke "$KS" task-add T5
+KS_BORN="$(/usr/bin/grep '|ev=born|row=T5|' "$KSL" | tail -1)"
+expect_eq "KS-4 task-add of a row added after approval is born (exit 0)" "0" "$RC"
+expect_regex "KS-4b …its born event carries the section's sum" '\|sum=[0-9]+\|' "$KS_BORN|"
+cp "$KSP" "$TMPROOT/ks-born.plan.md"
+poke "$KS" brief T5 ks-T5
+expect_eq "KS-4c the born row as task-add saw it renders (exit 0)" "0" "$RC"
+awk '{ print } /^Rulings: the words at birth\.$/ { print "Rulings: a design answer typed in after birth." }' "$KSP" > "$KSP.n" && mv "$KSP.n" "$KSP"
+poke "$KS" brief T5 ks-T5
+expect_eq "KS-5 a born row whose section was edited after its birth is refused (exit 1)" "1" "$RC"
+expect_contains "KS-5b …saying its section differs from the one born at task-add" "T5's section differs from the one born at task-add" "$OUT"
+expect_contains "KS-5c …naming rule with the row" "--belongs 'T5'" "$OUT"
+cp "$TMPROOT/ks-born.plan.md" "$KSP"
+
+# The tool's own verbs write the roster and the log, never the plan: after each, both rows still render.
+KS_SUM="$(cksum < "$KSP")"
+printf "done\n" > "$KS/ks-done.md"
+new_roster "$KS"; s30_row "$KS" row=T2 "deliverable=$KS/ks-done.md" "$(said "$KS" w1)"
+poke "$KS" amend w1 --files+ lib/z.sh --reason 'one more file'; KS_V="$RC"
+poke "$KS" hold w1 "kept on purpose"; KS_V="$KS_V|$RC"
+ta_put "$KSP" '| T6 | 4 | build | Another row added. It is added too. | — | 30 | REQ-1 | lib/f.sh, tests/f.test.sh | — |'
+printf '\n## T6 — another row added\n\ncause: a second defect · belongs: lib/f.sh · removed by: the fix\n' >> "$KSP"
+cp "$KSP" "$TMPROOT/ks-six.plan.md"; KS_SUM="$(cksum < "$KSP")"
+poke "$KS" task-add T6; KS_V="$KS_V|$RC"
+expect_eq "KS-6 setup: amend, hold and a second task-add each exit 0" "0|0|0" "$KS_V"
+expect_eq "KS-6b …and the plan's bytes are as they were" "$KS_SUM" "$(cksum < "$KSP")"
+poke "$KS" brief T2 ks-T2; KS_V="$RC"; poke "$KS" brief T5 ks-T5
+expect_eq "KS-6c …after which the approved row and the born row each render (exit 0)" "0|0" "$KS_V|$RC"
+
+# A row born with no section carries the empty text's sum, as task-add writes it for a regression-born row; a section
+# written after that birth is a change nobody recorded.
+ta_put "$KSP" '| T7 | 4 | build | A row born bare. It has no section. | — | 30 | REQ-1 | lib/g.sh, tests/g.test.sh | — |'
+printf 'run/v1|ev=born|row=T7|reason=regression g.test.sh|sum=%s|at=2026-10-04T00:09:00Z\n' "$(printf '' | cksum | awk '{ print $1 }')" >> "$KSL"
+seal_fixture "$KSP" "$KSL"
+poke "$KS" brief T7 ks-T7
+expect_eq "KS-7 a row born with no section, none now, renders (exit 0), naming rule as the way" "0|1" \
+  "$RC|$(grep -c "had no words when born at task-add\|as when born at task-add, so this brief carries no research" "$KSBD/ks-T7.md")"
+printf '\n## T7 — A row born bare\n\nRulings: a design answer written after birth.\n' >> "$KSP"
+poke "$KS" brief T7 ks-T7
+expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as differing from that birth" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | grep -c "T7's section differs from the one born at task-add")"
 
 finish

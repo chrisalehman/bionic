@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -115,8 +115,6 @@ $(ck_reads "$CK_C")"
 ck_case "CK-8g current 8 from 7, every fact the run owes holding at the head" 8 7 0 "$CK_GOOD"
 CK_8R_PROOFS="$CK_FAILREAD"
 ck_case "CK-8r current 8 from 7, both adversarial readings failing at the head" 8 7 1 "$CK_8R_PROOFS"
-expect_contains "CK-8r-c …the advance opened the waiver item the judge owes, in the store the check's tree row covers" \
-  "waive:adversarial" "$( ( cd "$RCK" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_lines' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" ) 2>/dev/null)"
 ck_case "CK-8r2 current 8 from 7, the floor one commit behind the head" 8 7 1 "$(ck_floor "$CK_B")
 $(ck_reads "$CK_C")"
 expect_contains "CK-8r2-b …refused by the judge, naming the commit no run proves (the floor owes no suite: unproved, never owed)" \
@@ -170,7 +168,7 @@ section "§ROUNDS: decisions put appends a put round to the run's log and decisi
 # its task is on the chain.
 RW="$(make_repo rounds)"; PW="$(s34_plan "$RW" 4)"
 RW_L="$RW/.bionic/docs/record/wave-01-fixture/design-ledger.md"
-/usr/bin/grep -Ev '[|]row=T[25][|]' "${RW_L%/*}/run.log" > "$RW_L.t"; mv "$RW_L.t" "${RW_L%/*}/run.log"   # T1 landed, no other row launched
+RW_LG="$(run_log "$PW")"; /usr/bin/grep -Ev '[|]row=T[25][|]' "$RW_LG" > "$RW_LG.t"; mv "$RW_LG.t" "$RW_LG"   # T1 landed, no other row launched
 rw_table() {
   awk -v s="$1" '/^## Tasks/ { print; print ""; print "| id | step | kind | task | deps | size | serves | Files | artifact |"
     print "|---|---|---|---|---|---|---|---|---|"
@@ -184,7 +182,7 @@ rw_table 30
 printf '# design ledger\n\n## Δ0 — D1 ruled "1" ('"$GIT_AUTHOR_NAME"' 2026-10-05): the frame holds\n' > "$RW_L"
 RW_T="$CLAUDE_CONFIG_DIR/projects/$(cd "$RW" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${RW_T%/*}" "$RW/.bionic/tmp"; : > "$RW/.bionic/tmp/loaded-$SID.state"
 jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"carry on"}}' > "$RW_T"
-rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b --removes; }
+rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b; }
 rw_led() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PW" ledger "$@"; }
 rw_asks() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PW" asks | sed -n 's/.*|key=\(decide:D[0-9]*\)|.*/\1/p' | tr '\n' ' '; }
 poke "$RW" decisions put D3 'the third'
@@ -215,7 +213,7 @@ expect_eq "WT-2 AC-14.1 the line reads the chain: D8's task on it moves the clos
 
 # fails-when: the put prints only its wait line, so the whole run and the landing since it are absent.
 s59_world rounds-ran "proved: kind=regression head=@A evidence=record/wave-01-fixture/regression-run-A.log owed=a.test.sh at=2026-10-04T10:00:00Z" "$S60_T1"
-RD_LOG="$R59W/.bionic/docs/record/wave-01-fixture/run.log"
+RD_LOG="$(run_log "$P59W")"
 { printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-04T11:00:00Z\n' "$S59W_B" "$R59W"
   printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=/rec/T1.log|at=2026-10-04T11:00:30Z\n' "$S59W_B"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-04T11:00:50Z\n' "$S59W_B"; } >> "$RD_LOG"
@@ -224,16 +222,20 @@ poke "$R59W" decisions put D1 'the first' T1
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ran: state ')"
 
-# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one.
+# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one; or counts the
+# tool's own goal ask, or a round's minutes wrong.
 RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"
 rs_owed() { OWED_ROOT="$RS" OWED_PLAN="$PS" OWED_SID=s1 bash -c '. "$1/roots.sh" && . "$1/owed.sh" && shift && "$@"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$@" 2>/dev/null; }
 rs_owed owed_open decide:D1 'the first' 'poker: r1'; rs_owed owed_close decide:D1 ruling
 rs_owed owed_open decide:D2 'the second' 'poker: r2'
-expect_eq "RD-7 owed_stops over one round ruled and one still open counts the ruled one alone" "1" "$(rs_owed owed_stops "$PS" "$RS" 0 | cut -f1)"
+expect_eq "RD-7 owed_stops over one round ruled and one still open counts the ruled one alone" "1" "$(rs_owed owed_stops "$PS" | cut -f1)"
+RS_T=$(($(date +%s) + 3600)); rs_at() { BIONIC_NOW_EPOCH=$((RS_T + $1)) rs_owed "${@:2}"; }
+for k in decide:D3:600 gate:push:300 decide:goal:stops:1200; do rs_at 0 owed_open "${k%:*}" t r; rs_at "${k##*:}" owed_close "${k%:*}" ruling; done
+expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: three stops, 15 minutes" "3 15" "$(rs_owed owed_stops "$PS" | tr '\t' ' ')"
 
 section "§GRANTS: a put names the approval one option grants, and the person's typed ruling of that option records it in the put's words, via the decision"
 # fails-when: an approval is written for the ruling alone, another option, the orchestrator's call or words not typed; a bad grant is put.
-RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="${PG%/plans/*}/record/wave-01-fixture/run.log"
+RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000 characters}"; GR_P=$RC; }
 gr_rule() { LOG_AT=2026-01-01T10:01:00Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
@@ -243,7 +245,7 @@ said_as typed "$RG" 1 2; gr_put D1; GR_ASK="$(gr_ask)"
 expect_eq "GR-1 the typed 1 rules D1 and writes the approval in the put's words, by the person, via D1, which the room reads, its ask closed" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0" \
   "$(gr_rule D1 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000 characters|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=22,000 characters|via=D1|" "$LG")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)"
 gr_put D2; expect_eq "GR-2 a typed 2 grants nothing" "0|0|0" "$(gr_rule D2 2)"
-gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --removes)"
+gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b)"
 gr_put D4; expect_eq "GR-4 a 1 the person did not type grants nothing" "0|1|0" "$(gr_rule D4 '1, typed nowhere')"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b'; do
   GR_SUM="$(cksum < "$LG")"; gr_put D5 "$g"
@@ -347,7 +349,8 @@ or_idle() { s47_plan "$ROR" 8 \
     "| T3 | 4 | test | a run · point | implementor | T1 | 5 | REQ-x | t.md | pending | |" \
     "| T4 | 4 | build | on T3 | implementor | T3 | 5 | REQ-x | payload/b.sh | pending | |" \
     "| T5 | 4 | build | on T2 | implementor | T2 | 5 | REQ-x | payload/c.sh | pending | |" >/dev/null; }
-or_room() { awk -F'|' '$2 == "ev=room" { print $3 "|" $4 "|" $5 }' "$ROR/.bionic/docs/record/wave-01-fixture/run.log"; }
+or_log() { run_log "$ROR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; }
+or_room() { awk -F'|' '$2 == "ev=room" { print $3 "|" $4 "|" $5 }' "$(or_log)"; }
 or_nofill() { printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: no FILL — width='; }
 or_idle
 poke_pressure "$ROR" 8192 1.0 tick
@@ -358,7 +361,7 @@ expect_eq "OR-10 WIDTH with room, rows waiting" \
 OR_R="$(or_room)"; for _ in 1 2; do BIONIC_WATCH_FACTS="$ROR/f" poke "$ROR" tick; done
 expect_eq "OR-10b only a pass writes room, once" "|free=1|waiting=4|running=0" "$OR_R|$(or_room)"
 expect_regex "OR-10b.a …and the room it wrote carries the width key the pass asked" '^[0-9]+-[0-9]+$' \
-  "$(awk -F'|' '$2 == "ev=room" { print $6 }' "$ROR/.bionic/docs/record/wave-01-fixture/run.log" | sed -n '1s/^key=//p')"
+  "$(awk -F'|' '$2 == "ev=room" { print $6 }' "$(or_log)" | sed -n '1s/^key=//p')"
 forget_digest "$ROR"; BIONIC_PROBE_BUSY_CORES_5M=7.0 poke "$ROR" tick
 expect_regex "OR-9b precondition: the gate is full (room=no) on the same plan" '^poker: gate .* room=no ' "$(s47_lines gate)"
 expect_eq "OR-9c the gate full and no writer row ready: the width is occupied and the gap 0" \
@@ -378,7 +381,7 @@ RRF="$(make_repo return-fresh)"
 PRF="$(plan_fixture "$RRF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
   "| T1 | 4 | build | Return the row. A fresh writer takes it. · complexity: complex | — | — | — | 30 | REQ-1 | lib/r.sh | — | — | pending |")"
 RF_LOG="$(plan_fixture_log "$PRF")"; bind_marker "$RRF" "$PRF"; new_roster "$RRF"
-RF_TREE="$RRF/.worktrees/01-T1"; RF_BRIEFS="${RF_LOG%/run.log}/briefs"; RF_RLOG="line/T1-a.test.sh-0123456789ab.log"
+RF_TREE="$RRF/.worktrees/01-T1"; RF_BRIEFS="$RRF/.bionic/docs/record/wave-01-fixture/briefs"; RF_RLOG="line/T1-a.test.sh-0123456789ab.log"
 poke "$RRF" start T1 first-T1
 git -C "$RF_TREE" commit -q --allow-empty -m one
 add_row "$RRF" name=first-T1 agent_id=af1 row=T1 plan="$PRF" launched_at="$(iso_ago 600)"
@@ -433,7 +436,7 @@ ql_ready() {
   bash -c '. "$1/line.sh" && line_event "$2" ready row=T1 "name=$3" "commit=$(printf "c%.0s" $(seq 40))" branch=wt/T1 tree=/x/T1 suites=none debt=none "carrier=$4"' \
     _ "$QL_LIB" "$QL_PLAN" "$1" "$2"
 }
-ql_clear() { rm -f "$QL_REC"; rm -rf "$BIONIC_GATE_DIR/requests"; mkdir -p "$BIONIC_GATE_DIR/requests"; }
+ql_clear() { rm -f "$(run_log "$QL_PLAN")"; rm -rf "$BIONIC_GATE_DIR/requests"; mkdir -p "$BIONIC_GATE_DIR/requests"; }
 ql_tick() { forget_digest "$RQL"; poke_pressure "$RQL" 8192 1.0 tick; }
 ql_decision() { printf '%s\n' "$OUT" | sed -n 's/^.*|decision=\([A-Z]*\)|.*$/\1/p' | head -1; }
 ql_rows() { printf '%s\n' "$OUT" | sed -n 's/^.*|rows=\([^|]*\).*$/\1/p' | head -1; }
@@ -495,7 +498,7 @@ ql_ask() {
 ql_ask w1
 expect_nonempty "QL-6 precondition: the gate holds a request whose who is this session's w1" \
   "$(/usr/bin/grep -ls "^who=${SID}:w1\$" "$BIONIC_GATE_DIR"/requests/[0-9]* 2>/dev/null | head -1)"
-expect_eq "QL-6b precondition: the record holds no carrier (no file)" "no" "$([ -f "$QL_REC" ] && echo yes || echo no)"
+expect_eq "QL-6b precondition: the record holds no carrier (no file)" "no" "$([ -f "$(run_log "$QL_PLAN")" ] && echo yes || echo no)"
 ql_tick
 expect_eq "QL-6c an open gate request for w1 and no carrier: the tick prints QUIET and names no row" "QUIET|" "$(ql_decision)|$(ql_rows)"
 ql_clear; ql_ask w2
@@ -517,7 +520,7 @@ NR_P="$(s47_plan "$RNR" 8 \
   "| T2 | 4 | build | the open row | implementor | — | 10 | REQ-x | $NR_REC, payload/b.sh | active | |" \
   "| T3 | 4 | build | waits on T2 | implementor | T2 | 10 | REQ-x | payload/c.sh | pending | |" \
   "| T4 | 4 | build | waits on nothing | implementor | — | 10 | REQ-x | payload/d.sh | pending | |")"
-NR_LOG="$RNR/.bionic/docs/record/wave-01-fixture/run.log"
+NR_LOG="$(run_log "$NR_P")"
 nr_led() { /usr/bin/grep '^run/v1|ev=stop|' "$NR_LOG" 2>/dev/null | tail -1; }
 nr_fill() { printf '%s\n' "$OUT" | /usr/bin/grep '^poker: FILL T'; }   # -> the FILL line, never its "FILL —" sentence
 poke_pressure "$RNR" 8192 1.0 tick
@@ -737,20 +740,20 @@ xr_set ""
 expect_contains "XR-2 the card draws the raiser as the orchestrator when the plan sets none" "orchestrator" "$(xr_card)"
 ex_add T13 lib/p2.sh "$EX_OWN#2"
 expect_eq "XR-3 with no fix-cap-raiser: line, a row born of a review finding past the cap lands (exit 0), the cap raised once, no ask opened" \
-  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|0" "$RC|$(xr_raises)|$(xr_asks)"
 expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
 xr_own T14
 expect_eq "XR-4 a row born own past the cap lands the same way (exit 0), the cap raised again from where it stood" \
-  "0|run/v1|ev=raise|from=2|to=3|row=T13|by=orchestrator
-run/v1|ev=raise|from=3|to=4|row=T14|by=orchestrator|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13
+run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|0" "$RC|$(xr_raises)|$(xr_asks)"
 xr_set person
 ex_add T15 lib/p3.sh "$EX_OWN#3"
 expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
-expect_contains "XR-5b …naming the count and the person's raise" "4 of cap 2 are counted" "$OUT"
+expect_contains "XR-5b …naming the count against the cap the last raise left" "4 of cap 4 are counted" "$OUT"
 expect_contains "XR-5c …and the card draws the person" "person" "$(xr_card)"
 xr_set anyone
 ex_add T15 lib/p3.sh "$EX_OWN#3"
-expect_eq "XR-6 any other value reads as the orchestrator: the row lands (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c 'from=4|to=5|row=T15|')"
+expect_eq "XR-6 any other value reads as the orchestrator: the row lands (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c 'from=4|to=5|by=orchestrator|row=T15$')"
 POKE_BOUND="$EX_BOUND_WAS"
 
 section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
@@ -783,7 +786,7 @@ section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the w
 AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init )
 PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
-ab_k() { log_untag < "$RAB/.bionic/docs/record/wave-01-fixture/run.log" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
+ab_k() { log_untag < "$(run_log "$PAB")" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
 ab_at 3; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'TBD'; expect_eq "AB-0b approve plan refuses a placeholder for the user's words (exit 1), appending nothing" "1|0" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
@@ -819,7 +822,7 @@ PA_S1='The one limit the run defers, stated.'
 PA_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 pa_lib() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' _ "$PA_LIB" "$@"; }
 pa_tip() { git -C "$RPA" rev-parse --verify -q "refs/heads/$1"; }
-pa_ev() { find "$RPA/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
+pa_ev() { cat "$(run_log "$PPA")" 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 pa_has() { /usr/bin/grep -c "^$2" "$1/CHANGELOG.md" 2>/dev/null | tr -d ' '; }
 RPA="$(make_repo parts)"; RPA="$(cd "$RPA" && pwd -P)"
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n' "$PA_V" > "$RPA/CHANGELOG.md"
@@ -831,8 +834,16 @@ awk -v v="$PA_V" 'NR == 1 { print; print "release: " v; next }
                print "| T4 | 8 | integrate | the pull request. The run reaches main. | — | 10 | REQ-1 | — | — |" }' \
   "$PPA" > "$PPA.n" && mv "$PPA.n" "$PPA"
 PA_H="$(pa_tip wave/01-fixture)"
-defer_finding() { printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$1"; }
-defer_finding "$PA_S1" >> "$PA_LOG"
+# defer_finding <root> <head> <sentence> -> the run's one adversarial pass, its record holding one S3 on finding,
+# registered as proof-add registers it, then the person's move of that finding to defer with its sentence: on stdout,
+# the record written under <root>'s docs.
+defer_finding() {
+  printf 'reviewed: %s..%s\nquestion: adversarial\nresult: flag\nscope: whole\nfindings: 1\nfinding: 1 S3 on lib/x.sh:1 the one title\nsentence: 1 the one limit\n' \
+    "${2:0:10}" "${2:0:10}" > "$1/.bionic/docs/record/wave-01-fixture/critic.md"
+  printf 'run/v1|ev=proof|kind=review|head=%s|evidence=record/wave-01-fixture/critic.md|question=adversarial|reader=critic|result=flag|scope=whole|at=2026-10-25T08:30:00Z\n' "$2"
+  printf 'run/v1|ev=finding|ref=record/wave-01-fixture/critic.md#1|to=defer|by='"$GIT_AUTHOR_NAME"'|words=defer it|session=%s|why=out of this run|severity=S3|reach=on|title=the one title|stated=%s|at=2026-10-25T09:00:00Z\n' "$SID" "$3"
+}
+defer_finding "$RPA" "$PA_H" "$PA_S1" >> "$PA_LOG"
 sp_fact "$PPA" "$(pa_lib proof_waiver_line adversarial "$PA_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
 git -C "$RPA" worktree add -q -b wt/01-T3 "$TMPROOT/parts-T3" wave/01-fixture >/dev/null 2>&1
 PA_WT="$(cd "$TMPROOT/parts-T3" && pwd -P)"
@@ -911,6 +922,8 @@ expect_eq "START-3b …the brief is rendered for the new name, and the kept tree
   "$(test -s "$SR_BRIEFS/T7-r2.md" && echo 1)|$(bash -c '. "$1/worktree.sh" >/dev/null 2>&1; worktree_marker "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$SR_TREE")"
 expect_eq "START-3c …and it owes no new entry: the one it has goes in progress" \
   "poker: start — owed: mark the task-list entry 4/T7: Start the row in progress." "$(printf '%s\n' "$OUT" | tail -1)"
+poke "$RSR" start T7-r4
+expect_contains "START-4 a name typed as the row is refused, naming the form that starts it" "start T7 T7-r4 starts row T7" "$OUT"
 POKE_BOUND="$SR_BOUND_WAS"
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"
@@ -943,7 +956,7 @@ LF_V=9.9.9
 LF_S1='The limit the run defers, stated before the entry lands.'
 lf_tip() { git -C "$RLF" rev-parse --verify -q "refs/heads/$1"; }
 lf_has() { git -C "$RLF" show "$(lf_tip "$1"):CHANGELOG.md" 2>/dev/null | /usr/bin/grep -c "^- $2"; }
-lf_ev() { find "$RLF/.bionic" -name run.log -exec cat {} + 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
+lf_ev() { cat "$(run_log "$PLF")" 2>/dev/null | /usr/bin/grep "|part=$1|" | tail -1 | log_untag; }
 RLF="$(make_repo limitsfirst)"; RLF="$(cd "$RLF" && pwd -P)"
 printf '# Changelog\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' > "$RLF/CHANGELOG.md"
 ( cd "$RLF" && git add CHANGELOG.md && git commit -qm "the older entry" && git branch -M main && git checkout -qb wave/01-fixture ) >/dev/null 2>&1
@@ -961,7 +974,7 @@ LF_WT="$(cd "$TMPROOT/limits-T3" && pwd -P)"; LF_OT="$(cd "$TMPROOT/limits-other
 printf '# Changelog\n\n## %s — 2026-10-25\n\n### The work\n\n- one change\n\n### The landing numbers\n\nthe numbers\n\n## 9.8.0 — 2026-10-01\n\n### The work\n\n- an older change\n' "$LF_V" > "$LF_WT/CHANGELOG.md"
 ( cd "$LF_WT" && git add CHANGELOG.md && git commit -qm "the entry" ) >/dev/null 2>&1
 LF_R="$(lf_tip wt/01-T3)"
-defer_finding "$LF_S1" >> "$LF_LOG"
+defer_finding "$RLF" "$LF_H" "$LF_S1" >> "$LF_LOG"
 printf 'run/v1|ev=dispatch|row=T3|name=implementor|at=2026-10-25T09:10:00Z\nrun/v1|ev=tree|row=T3|path=%s|branch=wt/01-T3|base=%s|at=2026-10-25T09:11:00Z\n' "$LF_WT" "$LF_H" >> "$LF_LOG"
 seal_fixture "$PLF" "$LF_LOG"
 sp_fact "$PLF" "$(pa_lib proof_waiver_line adversarial "$LF_H" "$GIT_AUTHOR_NAME" 2026-10-25T10:00:00Z 'go on')"
@@ -1003,8 +1016,8 @@ expect_contains "LF-4b …and its part line names the working branch and the che
 
 section "§STANDING: instruct '<words>' records a standing instruction in the person's typed words as one event of the run (REQ-6 AC-6.1)"
 # fails-when: the verb writes its event without the check of typed words, or writes none, or numbers a second one I1.
-RST="$(make_repo standing)"; s34_plan "$RST" 4 >/dev/null
-ST_LOG="$RST/.bionic/docs/record/wave-01-fixture/run.log"
+RST="$(make_repo standing)"; STG_P="$(s34_plan "$RST" 4)"
+ST_LOG="$(run_log "$STG_P")"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
 said_as typed "$RST" 'push as the named account only' 'keep each reply under ten lines'
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" instruct 'push as the named account only'
@@ -1038,9 +1051,9 @@ expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: on
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
-# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing empty with the
-# kept state unusable, or a key used twice listed twice.
-SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="${SAP%/plans/*}/record/wave-01-fixture/run.log"
+# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
+# with the kept state unusable, or a key used twice listed twice.
+SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="$(run_log "$SAP")"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
@@ -1064,40 +1077,34 @@ expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-*;sta
   "$SA_L|$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SAR" "$SAP" "$SID"
 printf 'run/v1|ev=abandon|at=2026-12-01T00:00:00Z\n' >> "$SAL"; SAB="${SAP%/*}/wave-02-fixture.plan.md"; sed 's/wave-01/wave-02/g' "$SAP" > "$SAB"
-mkdir -p "${SAL%/*/*}/wave-02-fixture"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "${SAL%/*/*}/wave-02-fixture/run.log"
+SA2="$(run_log "$SAB")"; mkdir -p "${SA2%/*}"; printf 'run/v1|ev=step|n=4|at=2026-12-02T00:00:00Z\n' > "$SA2"
 expect_eq "SA5b its kind is asked; a closed run's stands in no next run" "1||standing.2 budget:tests;" \
   "$(sa_n '|ev=ask|key=approve:deploy-web|')|$(sa_reg "$SAB")|$(sa_reg "$SAP")"
-SAL="${SAL%/*/*}/wave-02-fixture/run.log"; printf 'run/v1|ev=approval|key=standing.1|scope=approval:*|at=2026-12-02T00:00:00Z\n' >> "$SAL"
+SAL="$SA2"; printf 'run/v1|ev=approval|key=standing.1|scope=approval:*|at=2026-12-02T00:00:00Z\n' >> "$SAL"
 OWED_ROOT="$SAR" OWED_PLAN="$SAB" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:release t r; owed_open approve:deploy-web t r; owed_unsent approve:' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" > "$SAR/sa6"
 expect_eq "SA6 a standing approval of every approval answers the deploy and not the release, whose ask is put" "approve:release|1|0" \
   "$(cat "$SAR/sa6")|$(sa_n '|key=deploy-web|by=standing.1|')|$(sa_n '|key=release|by=standing')"
 RUN_LOG="$SAL" bash -c '. "$1/log.sh" && log_append approval key=deploy-web by=standing.1 said=y' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
-expect_eq "SA-FALLBACK the kept state unusable, owed_standing answers as it does with it loaded: the approval, each used key once" \
-  "standing.1 approval:* deploy-web;|standing.1 approval:* deploy-web;" "$(sa_reg "$SAB" 5)|$(PRESENT_STATE="$SAR/none/state" sa_reg "$SAB" 5)"
+sa_rc() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2" | grep -c "^standing\."; echo "rc=${PIPESTATUS[0]}"' _ "${SA_LIB:-$BIONIC_SCRIPTS_DIR/payload/scripts/lib}" "$1" | paste -sd' ' -; }
+# A copy of the library whose reader of the log fails stands in for a log that cannot be read.
+SA_CL="$SAR/lib-unread"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$SA_CL"; printf '\nreader_lines() { return 3; }\n' >> "$SA_CL/reader.sh"
+expect_eq "SA-UNTOLD owed_standing answers the standing approval from the log; the log unread, nothing and exit 2" \
+  "1 rc=0|0 rc=2" "$(sa_rc "$SAB")|$(SA_LIB="$SA_CL" sa_rc "$SAB")"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
 # fails-when: log_append passes a control byte through (SA-RS, SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
 # hand act's, the drop's and the finding's words each hold one).
-RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C "$RSR" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$RSR" branch wave/01-fixture >/dev/null 2>&1; RSL="${RSP%/plans/*}/record/wave-01-fixture/run.log"
+RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C "$RSR" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$RSR" branch wave/01-fixture >/dev/null 2>&1; RSL="$(run_log "$RSP")"
 RS_LIB="$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
-# rs_dump <plan> <kept|whole> -> the kept facts and answers and the standing answer, read in a fresh process; whole reads the whole log
-rs_dump() {
-  ( [ "$2" = whole ] && export PRESENT_STATE=-
-    bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need present.sh present_at && present_at "$2" || exit 2
-      present_facts; present_read "{ print }"; owed_standing "$2"' _ "$RS_LIB" "$1" )
-}
-rs_same() { rs_dump "$1" kept > "$RSR/rs.kept" 2>&1; local a=$?; rs_dump "$1" whole > "$RSR/rs.whole" 2>&1; local b=$?
-  cmp -s "$RSR/rs.kept" "$RSR/rs.whole" && echo "same|$a|$b" || echo "differ|$a|$b"; }
-rs_dump "$RSP" kept >/dev/null 2>&1
+rs_dump() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$RS_LIB" "$1"; }  # <plan> -> the standing answer, in a fresh process
 BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-*'
 said_as typed "$RSR" "Yes${RS_B}let the deploy rows through."
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RSR" approve standing.1 "Yes${RS_B}let the deploy rows through."
 expect_eq "SA-RS the approval on words holding 0x1E exits 0 and is in the log, with a space where the byte was" "0|1" \
   "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=Yes let the deploy rows through\.|')"
-expect_eq "SA-RS1 …and it is listed (the extractor reads it), kept state or whole log" "standing.1 approval:deploy-*;" \
-  "$(rs_dump "$RSP" kept | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
-expect_eq "SA-RS3 …in a fresh process the kept state's every answer equals the whole log's (PRESENT_STATE=-)" "same|0|0" "$(rs_same "$RSP")"
+expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-*;" \
+  "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
 expect_eq "SA-RS4 …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
@@ -1111,7 +1118,7 @@ expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the fin
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
   "$(rs_n '|ev=waiver|question=adversarial|.*|said=Ship it the fix is one line\.|') $(rs_n '|ev=drop|row=T5|why=the row is not needed|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
-expect_eq "SA-RS2c …no 0x1E is in the log, and the kept state's every answer equals the whole log's" "0|same|0|0" "$(rs_n "$RS_B")|$(rs_same "$RSP")"
+expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
 # fails-when: the tick reads this roster only, so the pass is quiet (AV-1, AV-3); a row a live roster holds is named
@@ -1132,5 +1139,167 @@ expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4"
 AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$RAV/none.plan.md" || AV_RC=$?
 expect_eq "AV-4 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
 POKE_BOUND="$AV_BOUND_WAS"
+
+section "§HELD-FOR: a row held for a named fact is owed nothing until that fact arrives; hold refuses a fact the tool cannot check (REQ-25 AC-25.1, AC-25.2)"
+# T2's writer met its record and committed past the working head, so the tick owes NOT-LANDED T2; held until T1
+# lands, the tick owes nothing for it, and once T1's landing is in the log the tick owes it again.
+# fails-when: the tick reads no held event (HF-1); a held row stays quiet whatever its fact reads (HF-2); a fact of no
+# known form, or a row the plan does not hold, is written (HF-3, HF-4).
+HF_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+HF="$(make_repo held-for)"; ( cd "$HF" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+HF_D=".bionic/docs/record/wave-01-fixture"
+HF_P="$(vc_plan "$HF" \
+  "| T1 | 4 | build | the row it waits on | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T2 | 4 | build | the held writer | w-T2 | — | 30 | REQ-1 | lib/z2.sh, $HF_D/T2.md | active | — | $HF_D/T2.md |")"
+vc_15 "$HF" "$HF_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$HF" rev-parse main)/" "$HF_P" > "$HF_P.t" && mv "$HF_P.t" "$HF_P"
+( cd "$HF" && git add -f "$HF_P" && git commit -qm base ) >/dev/null 2>&1; new_roster "$HF"
+HF_LOG="$(plan_fixture_log "$HF_P")"; HF_DONE="$HF/.bionic/tmp/hf-done"; mkdir -p "$HF_DONE"
+HF_T="$HF/.worktrees/01-T2"
+git -C "$HF" worktree add -q -b wt/T2 "$HF_T" main >/dev/null 2>&1
+printf 'run/v1|ev=tree|row=T2|path=.worktrees/01-T2|at=2026-10-04T01:02:00Z\n' >> "$HF_LOG"
+mkdir -p "$HF_T/$HF_D" && printf 'record of T2\n' > "$HF_T/$HF_D/T2.md"
+add_row "$HF" name=w-T2 row=T2 deliverable="$HF_T/$HF_D/T2.md" duration="4 hours" launched_at="$(iso_ago 600)" "$(said "$HF_DONE" w-T2)"
+( cd "$HF_T" && printf 'code\n' > lib-T2.sh && git add lib-T2.sh && git commit -qm "code of T2" ) >/dev/null 2>&1
+seal_fixture "$HF_P" "$HF_LOG"
+hf_tick() { forget_digest "$HF"; poke "$HF" tick; }
+hf_said() { printf '%s\n' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T2 '; }
+hf_held() { /usr/bin/grep -c '^run/v1|ev=held|' "$HF_LOG"; }
+hf_sums() { printf '%s %s' "$(cksum < "$(roster_of "$HF")")" "$(cksum < "$HF_LOG")"; }
+hf_tick
+expect_eq "HF-0 precondition: T2's writer met its record, its tree clean one commit past the head: the tick owes NOT-LANDED T2" "1" "$(hf_said)"
+
+HF_SUMS="$(hf_sums)"
+poke "$HF" hold w-T2 --until soon
+expect_eq "HF-3 hold --until a fact of no known form is refused, naming the three forms, and writes nothing" \
+  "1|1|$HF_SUMS" \
+  "$([ "$RC" -ne 0 ] && echo 1)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'REFUSED — a hold waits for row:<T>, record:<path> or decision:<D>; "soon" is none of them. Nothing was written.')|$(hf_sums)"
+poke "$HF" hold w-T2 --until row:T9
+expect_eq "HF-4 hold --until a row the plan does not hold is refused and writes nothing" \
+  "1|1|$HF_SUMS" "$([ "$RC" -ne 0 ] && echo 1)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'REFUSED.*T9')|$(hf_sums)"
+
+poke "$HF" hold w-T2 --until row:T1
+expect_eq "HF-1a hold --until row:T1 exits 0 and writes one held event naming T2, the fact and its actor" "0|1|1" \
+  "$RC|$(hf_held)|$(/usr/bin/grep -c "^run/v1|ev=held|row=T2|until=row:T1|by=$SID|at=" "$HF_LOG")"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | head -5
+hf_tick
+expect_eq "HF-1 (AC-25.1) T2 held until T1 lands, T1 pending: the tick owes no NOT-LANDED T2" "0" "$(hf_said)"
+poke "$HF" sitrep
+expect_contains "HF-5 the sitrep lists T2 held for its fact" "held for row:T1" "$OUT"
+
+printf 'run/v1|ev=published|row=T1|commit=%s|kind=record|by=orchestrator|at=2026-10-04T02:00:00Z\n' "$(git -C "$HF" rev-parse main)" >> "$HF_LOG"
+seal_fixture "$HF_P" "$HF_LOG"
+hf_tick
+expect_eq "HF-2 (AC-25.2) once T1's landing is in the log the fact has arrived: the tick owes NOT-LANDED T2 again" "1" "$(hf_said)"
+POKE_BOUND="$HF_BOUND_WAS"
+
+section "§CYCLE: a dependency cycle among open rows is a close that could not be forecast, the same on the sheet, the card, the tick and the decision wait line, and the card refuses a sheet that says no task is open while tasks are left (REQ-27 AC-27.1, AC-27.2, AC-27.3)"
+# T1 and T2 pending, each waiting on the other.
+# fails-when: the chain reader drops the scheduler's cycle answer, so the sheet, the card, the tick or the wait line
+# reads an empty chain as no task open and forecasts a close (CY-1 to CY-4); the card draws a sheet whose chain says no
+# task is open while its work.left counts tasks (CY-5).
+CY="$(make_repo cycle)"; ( cd "$CY" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CY_P="$(vc_plan "$CY" \
+  "| T1 | 4 | build | the first of the pair | implementor | T2, approval:D4 | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T2 | 4 | build | the second of the pair | implementor | T1 | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
+vc_15 "$CY" "$CY_P"; new_roster "$CY"
+mkdir -p "$CY/.bionic/docs/record/wave-01-fixture"; printf '# design ledger\n' > "$CY/.bionic/docs/record/wave-01-fixture/design-ledger.md"
+CY_CARD="$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh"
+cy_m() { printf '%s\n' "$1" | sed -n "s/^$2: \(.*\) — .*/\1/p" | head -1; }
+poke "$CY" sitrep; CY_SHEET="$OUT"; printf '%s\n' "$CY_SHEET" > "$TMPROOT/cy-sheet"
+expect_eq "CY-0 precondition: the sitrep prints the sheet with both rows left" "0|2 tasks, 60 min" "$RC|$(cy_m "$CY_SHEET" work.left)"
+expect_eq "CY-1 (AC-27.1) the sheet's chain names the cycle and predicts no close" \
+  "unknown: a cycle among T1,T2|-" "$(cy_m "$CY_SHEET" close.chain)|$(cy_m "$CY_SHEET" close.predicted)"
+expect_contains "CY-1b …its basis says the chain is unknown, naming the rows" "basis: the chain is unknown: a cycle among T1,T2" \
+  "$(printf '%s\n' "$CY_SHEET" | /usr/bin/grep '^close\.predicted: ')"
+CY_J="$(printf 'purpose: the run ships its rows; on course\ncall: Nothing is owed: let the build land.\ngrade: B\npoint: The run moved through its own commands to this state.\nclose: No close predicted yet, if the next command lands first time.\n')"
+CY_CARD_OUT="$(bash "$CY_CARD" sitrep "$TMPROOT/cy-sheet" <<< "$CY_J" 2>&1)"; CY_CARD_RC=$?
+expect_eq "CY-2 (AC-27.1) the card draws (exit 0), predicts no close and names the cycle as the chain left" "0|1|1" \
+  "$CY_CARD_RC|$(printf '%s\n' "$CY_CARD_OUT" | /usr/bin/grep -c 'No close is predicted yet\.')|$(printf '%s\n' "$CY_CARD_OUT" | /usr/bin/grep -c 'The chain left is unknown: a cycle among T1,T2\.')"
+expect_eq "CY-2b …and its Blocked on you row is None alone: an unknown chain names no row as the event to land" "1" \
+  "$(printf '%s\n' "$CY_CARD_OUT" | /usr/bin/grep -A1 -x '  Blocked on you' | /usr/bin/grep -cx '    • None')"
+forget_digest "$CY"; poke "$CY" tick; CY_TICK="$OUT"
+expect_eq "CY-3 (AC-27.1) the tick says the chain is unknown, naming the cycle, and its status line forecasts no close time" \
+  "1|1" "$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c 'CHAIN unknown — a cycle among T1,T2')|$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: a cycle among T1,T2$')"
+poke "$CY" decisions put D4 'the pair' T1; CY_WAIT="$(printf '%s\n' "$OUT" | /usr/bin/grep '^wait: ')"
+expect_eq "CY-4 (AC-27.1) the decision wait line says the close is unknown, naming the cycle, and never that it holds or moves" \
+  "1|0" "$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c '^wait: The predicted close is unknown: a cycle among T1,T2\.')|$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c 'close holds\|close moves')"
+expect_eq "CY-4b (AC-27.2) none of the four says no task is open (CY-1 to CY-4 read each non-empty)" "0" \
+  "$(printf '%s\n' "$CY_SHEET" "$CY_CARD_OUT" "$CY_TICK" "$CY_WAIT" | /usr/bin/grep -c 'no task is open')"
+# A sheet the fixture builds line by line in the sheet's own form, with a chain that says no task is open.
+cy_sheet() {  # <work.left count> -> a sheet file
+  { printf 'sheet/v1\n'
+    printf '%s: %s — the tasks neither landed nor dropped · unit: count, sized minutes · source: the remaining rows\n' work.left "$1 tasks, 60 min"
+    printf '%s: %s — the longest run of tasks left · unit: task labels, sized minutes · source: the open rows\n' close.chain "none: no task is open"
+    printf '%s: %s — when the run is expected to end · unit: local time · basis: no task is open; nothing is left to forecast\n' close.predicted "15:00"
+  } > "$TMPROOT/cy-sheet-$1"; printf '%s' "$TMPROOT/cy-sheet-$1"
+}
+CY_R2="$(bash "$CY_CARD" sitrep "$(cy_sheet 2)" <<< "$CY_J" 2>&1)"; CY_R2_RC=$?
+CY_R0="$(bash "$CY_CARD" sitrep "$(cy_sheet 0)" <<< "$CY_J" 2>&1)"; CY_R0_RC=$?
+expect_eq "CY-5 (AC-27.3) the card refuses a sheet whose chain says no task is open while work.left is 2: exit 64, naming both" \
+  "64|1" "$CY_R2_RC|$(printf '%s\n' "$CY_R2" | /usr/bin/grep -c '^card\.sh: sitrep sheet refused: close\.chain says no task is open while work\.left is 2$')"
+expect_eq "CY-5b …the same sheet with work.left 0 is not refused so (exit not 64, no such line)" "yes|0" \
+  "$([ "$CY_R0_RC" -ne 64 ] && echo yes)|$(printf '%s\n' "$CY_R0" | /usr/bin/grep -c 'sitrep sheet refused')"
+
+section "§CLOSE-LINE: the pass's status line prints the close it worked out whenever the chain was read, and says the chain could not be read only when sitrep_chain says unread, a cycle keeping its own words"
+# fails-when: sitrep_gather leaves the unread default over a chain that read, so the tick's status line says the chain could not be read beside a CHAIN line that names it (CLL-1); or the fix reads an unread chain as read (CLL-2).
+CLL="$(make_repo closeline)"; ( cd "$CLL" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CLL_P="$(vc_plan "$CLL" \
+  "| T1 | 4 | build | the head of a chain | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T2 | 4 | build | the tail of a chain | implementor | T1 | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
+vc_15 "$CLL" "$CLL_P"; new_roster "$CLL"
+mkdir -p "$CLL/.bionic/docs/record/wave-01-fixture"; printf '# design ledger\n' > "$CLL/.bionic/docs/record/wave-01-fixture/design-ledger.md"
+forget_digest "$CLL"; poke "$CLL" tick; CLL_TICK="$OUT"
+expect_eq "CLL-0 precondition: the tick names the chain it read, T1 then T2, 60 min" "1" \
+  "$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c 'CHAIN T1→T2 (60 min)')"
+expect_eq "CLL-1 the status line over a chain that read prints a close time, and not that the chain could not be read" "1|0" \
+  "$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')|$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c 'the chain could not be read')"
+# Two rows of one id make units_chain refuse its nodes, which is the one way a plan that binds leaves the chain unread.
+CLU="$(make_repo closeline-unread)"; ( cd "$CLU" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CLU_P="$(vc_plan "$CLU" \
+  "| T1 | 4 | build | the head of a chain | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
+  "| T1 | 4 | build | the same id again | implementor | — | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
+vc_15 "$CLU" "$CLU_P"; new_roster "$CLU"
+mkdir -p "$CLU/.bionic/docs/record/wave-01-fixture"; printf '# design ledger\n' > "$CLU/.bionic/docs/record/wave-01-fixture/design-ledger.md"
+forget_digest "$CLU"; poke "$CLU" tick; CLU_TICK="$OUT"
+expect_eq "CLL-2 the status line over a chain sitrep_chain could not read says so, with no close time" "1|0" \
+  "$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: the chain could not be read$')|$(printf '%s\n' "$CLU_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')"
+
+section "§CHAIN-LINEAR: sitrep_chain counts its rows' lines with no program started and in time that grows with the bytes, so rows past 64,000 bytes are read in under two seconds and print the chain they printed before, and the scheduler's writer ceiling is the rows' line count, 1 for none"
+# fails-when: the line count is a pattern substitution over the rows, which bash runs in time that grows with the square of
+# the bytes, so the call over 130 KB of rows takes seconds (CL-2); or the count drifts from the rows' lines, so units_chain
+# is handed a ceiling other than the line count, or other than 1 for no rows (CL-3 to CL-3c).
+CL_SH="$TMPROOT/cl-chain.sh"
+# The newest bash on PATH is the shell the hooks run under; the pattern substitution is slow beyond use under macOS's 3.2.
+. "$(dirname "$0")/lib/newest-bash.sh"; CL_BASH="$(ht_newest_bash)"
+cat > "$CL_SH" <<'CL'
+# <hooks dir> <lib dir> chain -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, and the seconds it took
+# <hooks dir> <lib dir> ceiling <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
+export LC_ALL=en_US.UTF-8
+. "$2/loader.sh" 2>/dev/null; export BIONIC_LIB="$2"
+bionic_need units.sh units_chain || exit 9
+eval "$(awk '/^sitrep_chain[(][)] [{]/ { p = 1 } p; p && /^}/ { exit }' "$1/poker/sitrep.sh")"
+now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
+case "$3" in
+chain)
+  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s10%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
+  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"
+  t0="$(now)"; out="$(sitrep_chain p "$rows" "" "$edges")"; rc=$?; t1="$(now)"
+  printf '%s|%s|%s|%s\n' "${#rows}" "$rc" "$out" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')" ;;
+ceiling)
+  CF="$4"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
+  sitrep_chain p "$5" "" "" > /dev/null ;;
+esac
+CL
+CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" chain)"
+CL_BYTES="${CL_OUT%%|*}"; CL_REST="${CL_OUT#*|}"; CL_SECS="${CL_OUT##*|}"
+expect_true "CL-1 precondition: the rows are past 64,000 bytes (${CL_BYTES:-none: $CL_OUT})" test "${CL_BYTES:-0}" -ge 64000
+expect_eq "CL-1b …and sitrep_chain over them exits 0 and prints the chain the old count printed: R1 to R4, 40 min" \
+  "0|chain	R1,R2,R3,R4	40" "${CL_REST%|*}"
+expect_true "CL-2 the call over the rows answers in under two seconds (took ${CL_SECS:-none}s)" \
+  awk -v s="${CL_SECS:-99}" 'BEGIN { exit !(s < 2) }'
+cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" ceiling "$TMPROOT/cl-ceiling" "$1"; cat "$TMPROOT/cl-ceiling" 2>/dev/null; }
+expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
+expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
+expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
 
 finish

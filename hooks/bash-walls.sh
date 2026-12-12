@@ -141,6 +141,17 @@ if [ "$_bw_mem" = 1 ] && wall_libs memory-store cmd-class.sh; then
   BIONIC_MEM_PROJECTS="$_bw_ch/projects"
 fi
 
+# THE STASH, for `wall_stash`: any agent's call, no roster asked; the word screen starts no program.
+BIONIC_STASH_RUN=""; _bw_st=0
+case "$COMMAND" in *stash*|*reflog*) _bw_st=1 ;; esac
+if [ "$_bw_st" = 0 ]; then
+  _wall_screen "$COMMAND"
+  case "$_WALL_STRIPPED" in *stash*|*reflog*) _bw_st=1 ;; esac
+fi
+if [ "$_bw_st" = 1 ] && [ -n "$(bionic_jq .agent_id)" ]; then
+  BIONIC_STASH_RUN="$(_wall_stash_run "$COMMAND")" || BIONIC_STASH_RUN=""
+fi
+
 # THE DECLARED DEBTS `land` WROTE, for the evidence gate, which from Step 6 holds a commit
 # while a debt is open (`proof_debts_read`). Only for a commit placed in this repository.
 BIONIC_DEBTS_PLAN=""; BIONIC_DEBTS_ORIGIN=""; BIONIC_DEBTS_OPEN=""; BIONIC_READINGS=""; BIONIC_UNJUDGED=""
@@ -244,6 +255,7 @@ bionic_fold "$EVENT" \
   wall_farm_out_reminder \
   wall_background_suite_guard \
   wall_memory_store \
+  wall_stash \
   wall_ruling_unread \
   wall_ruling_ack \
   wall_commit_unjudged

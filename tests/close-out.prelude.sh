@@ -9,6 +9,8 @@ declare -F seal_fixture >/dev/null 2>&1 || { [ -r "$CO_HERE/lib/seal-fixture.sh"
   || { echo "close-out.prelude.sh: cannot load $CO_HERE/lib/seal-fixture.sh" >&2; exit 1; }
 [ -r "$CO_HERE/lib/maker-stop.sh" ] && . "$CO_HERE/lib/maker-stop.sh" \
   || { echo "close-out.prelude.sh: cannot load $CO_HERE/lib/maker-stop.sh" >&2; exit 1; }
+[ -r "$CO_HERE/lib/run-log.sh" ] && . "$CO_HERE/lib/run-log.sh" \
+  || { echo "close-out.prelude.sh: cannot load $CO_HERE/lib/run-log.sh" >&2; exit 1; }
 SCRIPT="$REPO_ROOT/payload/scripts/close-out.sh"
 RUN_LIB="$REPO_ROOT/payload/scripts/lib/run.sh"
 HOOK="${BIONIC_HOOKS_DIR}/bash-walls.sh"
@@ -170,7 +172,7 @@ co_step_answer() {
   bash -c '. "$1/lib/reader.sh" || exit 9
     f="$(awk -v n="|ev=step|n=$3|" "{ l[NR] = \$0; if (index(\$0, n)) c = NR } END { for (i = 1; i <= c; i++) print l[i] }" "$2")"
     [ -n "$f" ] || exit 1
-    reader_facts() { printf "%s\n" "$f"; }; reader_q_step -' _ "$REPO_ROOT/payload/scripts" "$1/$LOG_REL" "$2" 2>/dev/null
+    reader_facts() { printf "%s\n" "$f"; }; reader_q_step -' _ "$REPO_ROOT/payload/scripts" "$(co_log "$1")" "$2" 2>/dev/null
 }
 
 
@@ -179,10 +181,11 @@ CO_RC=0
 # run_close <project> <verb> -> CO_OUT (stdout and stderr) and CO_RC
 run_close() {
   local proj="$1" verb="$2" f="$SANDBOX/co-out"
+  mkdir -p "$SANDBOX/tmp"
   # claude_home() reads CLAUDE_CONFIG_DIR before HOME, and this suite's own session sets it, so it is pinned too.
   ( in_fixture "$proj" || exit 9
     HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" \
-      BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
+      BIONIC_CLAUDE_HOME="$SB_HOME/.claude" TMPDIR="$SANDBOX/tmp" \
       bash "$SCRIPT" "$proj/$PLAN_REL" "$verb" ) > "$f" 2>&1
   CO_RC=$?
   CO_OUT="$(cat "$f")"
@@ -308,7 +311,7 @@ carry_plant() {
   printf '%s\n' "$@" | awk '/^deferred: / { s = substr($0, 11); split(s, w, " "); t = substr(s, index(s, "\"") + 1)
     r = substr(t, index(t, "\"") + 1); t = substr(t, 1, index(t, "\"") - 1); o = "|ref=" w[1] "|severity=" w[2] "|reach=" w[3] "|to=deferred|title=" t
     if (match(r, /stated="[^"]*"/) && !index(r, "|")) o = o "|stated=" substr(r, RSTART + 8, RLENGTH - 9)
-    print "run/v1|ev=finding" o "|at=2026-10-04T12:00:00Z" }' >> "$proj/$LOG_REL" || return
+    print "run/v1|ev=finding" o "|at=2026-10-04T12:00:00Z" }' >> "$(co_log "$proj")" || return
   seal_fixture "$proj/$PLAN_REL" "$proj/$LOG_REL"
 }
 
@@ -335,14 +338,14 @@ hh_report() {
 }
 
 debt_plant() {  # <project> -> the run's debts, as the debt verb's events: three items, five touches, one burned
-  local d="$1/.bionic/docs/record/wave-01-fixture"
+  local l; l="$(run_log "$1/$PLAN_REL")"
   case "$1" in "$SANDBOX"/*) : ;; *) echo "debt_plant: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
-  mkdir -p "$d"
+  mkdir -p "${l%/*}"
   printf 'run/v1|ev=debt|%s|at=2026-10-04T12:00:00Z\n' \
     'concept=tree_count|kind=duplicate|sites=lib/a.sh:1, lib/b.sh:2|raised-by=record/wave-01-fixture/critic-structure.md|touches=4' \
     'concept=log_shim|kind=one-case-abstraction|sites=lib/c.sh:3|raised-by=record/wave-01-fixture/critic-structure.md|touches=1|burned=T3' \
-    'concept=pair_x|kind=unpinned-pair|sites=lib/d.sh:9|raised-by=record/wave-01-fixture/critic-adversarial.md|touches=0' >> "$d/run.log" || return
-  seal_fixture "$1/$PLAN_REL" "$d/run.log"
+    'concept=pair_x|kind=unpinned-pair|sites=lib/d.sh:9|raised-by=record/wave-01-fixture/critic-adversarial.md|touches=0' >> "$l" || return
+  seal_fixture "$1/$PLAN_REL" "$l"
 }
 
 require_helpers in_fixture fixture_git contains fixture_plan_text fixture_epic_text mk_fixture co_fixture \

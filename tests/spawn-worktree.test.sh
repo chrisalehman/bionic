@@ -12,6 +12,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 REPO="${BIONIC_SCRIPTS_DIR}"
 SPAWN="${REPO}/payload/scripts/spawn-worktree.sh"
@@ -409,7 +410,7 @@ LFEAT0="$(sha_of "$LR" feature/human)"
 mkdir -p "$LR/.bionic/docs/plans/epic-x" "$LR/.bionic/tmp"
 LPLAN="$LR/.bionic/docs/plans/epic-x/wave-x.plan.md"
 printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/20-demo\n---\n# plan\n' > "$LPLAN"
-mkdir -p "$LR/.bionic/docs/record/wave-x"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$LR/.bionic/docs/record/wave-x/run.log"
+LRLOG="$(run_log "$LPLAN")"; mkdir -p "${LRLOG%/*}"; printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' > "$LRLOG"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$LPLAN" > "$LR/.bionic/tmp/engaged-${LSID}.state"
 
 LREFSB="$(git -C "$LR" for-each-ref --format='%(refname) %(objectname)')"
@@ -427,7 +428,7 @@ expect_true "the tree survives" test -d "$LTREE"
 
 LOUT="$( cd "$LR" && CLAUDE_CODE_SESSION_ID="$LSID" bash "$SPAWN" land "$LTREE" --by-hand --reason r 2>/dev/null )"; LRC=$?
 expect_match "land from the bound session names the working branch and its checkout" \
-  "spawn-worktree: LANDED branch=wt/20-T1 onto=wave/20-demo checkout=${LWAVE} merge=* removed=${LTREE} proofs=${LR}/.bionic/docs/record/wave-x/run.log" "$LOUT"
+  "spawn-worktree: LANDED branch=wt/20-T1 onto=wave/20-demo checkout=${LWAVE} merge=* removed=${LTREE} proofs=$(run_address "$LPLAN")" "$LOUT"
 expect_eq   "it exits 0" "0" "$LRC"
 expect_eq   "the feature branch did not move" "$LFEAT0" "$(sha_of "$LR" feature/human)"
 expect_eq   "the main checkout is still on the feature branch" "feature/human" \
@@ -553,7 +554,7 @@ WSF="${WR}/.bionic/tmp/workspaces-${WSID}.state"
 mkdir -p "$WR/.bionic/docs/plans/epic-x" "$WR/.bionic/tmp"
 WPLAN="$WR/.bionic/docs/plans/epic-x/wave-x.plan.md"
 printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: wave/25-demo\n---\n# plan\n' > "$WPLAN"
-mkdir -p "$WR/.bionic/docs/record/wave-x"; printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$WR/.bionic/docs/record/wave-x/run.log"
+WRLOG="$(run_log "$WPLAN")"; mkdir -p "${WRLOG%/*}"; printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$WRLOG"
 printf 'plan=%s\nengaged_at=2026-10-03T00:00:00Z\n' "$WPLAN" > "$WR/.bionic/tmp/engaged-${WSID}.state"
 
 WOUT="$(ws_create "$WSID" "$WR" "$WBASE" wt/25-T1 --for w25-T1)"
@@ -660,7 +661,7 @@ TRPLAN="$TR/.bionic/docs/plans/epic-x/wave-x.plan.md"
   printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
   printf '| T%s | 4 | build | row %s | — | 10 | REQ-1 | %s.txt | — |\n' 1 one a 2 two b; } > "$TRPLAN"
 TRLOG0="$(printf 'run/v1|ev=%s|at=2026-10-03T00:00:0%sZ\n' 'step|n=4' 1 'dispatch|row=T1|name=w45-T1' 2)"
-mkdir -p "$TR/.bionic/docs/record/wave-x"; printf '%s\n' "$TRLOG0" > "$TR/.bionic/docs/record/wave-x/run.log"
+TRLOG="$(run_log "$TRPLAN")"; mkdir -p "${TRLOG%/*}"; printf '%s\n' "$TRLOG0" > "$TRLOG"
 printf 'plan=%s\nengaged_at=2026-10-03T00:00:00Z\n' "$TRPLAN" > "$TR/.bionic/tmp/engaged-${TRSID}.state"
 tr_rec() { ( . "$WSLIB" 2>/dev/null || exit 9; worktree_tree_record "$1"; echo "rc=$?" ); }
 # A name a row claims is made only with its brief rendered (§TREE below); these two have theirs.
@@ -699,13 +700,13 @@ section "§TREE: a tree made for a row is one event in its run's log, and the pl
 # The row is the one the name's brief was rendered from (`<record>/briefs/<name>.md`); a name a row claims with no brief is refused
 # with nothing made.
 # fails-when: create writes a cell, the event is missing, doubled or misses a field, or a claimed row's tree goes unrecorded.
-TRREC="$TR/.bionic/docs/record/wave-x"; printf '%s\n' "$TRLOG0" > "$TRREC/run.log"; seal_fixture "$TRPLAN" "$TRREC/run.log"
+TRREC="$TR/.bionic/docs/record/wave-x"; printf '%s\n' "$TRLOG0" > "$TRLOG"; seal_fixture "$TRPLAN" "$TRLOG"
 printf '<!-- brief: rendered from row T2 for w45-T6; sum %064d; render it again to change it, never edit it -->\nRow: T2\n' 0 \
   > "$TRREC/briefs/w45-T6.md"
 TRSUM="$(cksum < "$TRPLAN")"
 TROUT6="$(ws_create "$TRSID" "$TR" "$TRBASE" wt/45-T6 --for w45-T6)"
 expect_eq "(tv0) the create for a briefed name exits 0" "rc=0" "$(printf '%s\n' "$TROUT6" | tail -n1)"
-tr_trees() { grep '^run/v1|ev=tree|' "$TRREC/run.log" 2>/dev/null | log_untag; }
+tr_trees() { grep '^run/v1|ev=tree|' "$TRLOG" 2>/dev/null | log_untag; }
 expect_match "(tv1) one tree event: the brief's row, the tree from the root, its branch and base, the name" \
   "run/v1|ev=tree|row=T2|path=.worktrees/45-T6|branch=wt/45-T6|base=${TRBASE}|by=w45-T6|at=*" "$(tr_trees)"
 expect_eq "(tv2) …and only one" "1" "$(tr_trees | grep -c .)"
@@ -812,5 +813,27 @@ expect_eq "(c6-pre) the lint read the suites (this one and a shared setup among 
   "$(printf '%s\n' "$CK_FILES" | awk '$0 == "tests/spawn-worktree.test.sh" { a = 1 } $0 == "tests/session-poker.prelude.sh" { b = 1 } END { printf "%s ", (a && b) ? "yes" : "no" }')$([ "$CK_RC" -le 1 ] && echo 1or0)"
 expect_eq "(c6) no suite at the head waits on a clock: no CLOCK line over the whole tree" "" \
   "$(printf '%s\n' "$CK_OUT" | awk '$1 == "CLOCK"')"
+
+section "§COMMENT: a code file whose comments grew past a third of its code and past its base's share is refused"
+# fails-when: a file whose comments grew past both bars passes (cm1), a file that lost code and kept its comments is
+# refused for the share that rose with it (cm2), or one that lost code and gained a comment passes (cm3).
+# cm_lint <code lines> <comment lines> [<lint>] -> the lint's COMMENT lines over lib/x.sh, merged onto a base of 10 code
+# lines and 4 comment lines, each code line 13 characters and each comment 11: the base is 44/130, already over a third.
+cm_lint() {
+  local r="$TMP/comment-$1-$2" i
+  rm -rf "$r"; mkdir -p "$r/payload/scripts" && cp -R "$REPO/payload/scripts/lib" "$r/payload/scripts/" && git -C "$r" init -q -b main || return 1
+  cm_x() { for ((i = 1; i <= $1; i++)); do printf 'v%d=aaaaaaaaa%d\n' "$((i % 10))" "$((i % 10))"; done; for ((i = 1; i <= $2; i++)); do printf '# bbbbbbbbbb\n'; done; }
+  cm_x 10 4 > "$r/payload/scripts/lib/x.sh"; git -C "$r" add -A && git -C "$r" commit -qm base && git -C "$r" checkout -qb row || return 1
+  cm_x "$1" "$2" > "$r/payload/scripts/lib/x.sh"; git -C "$r" commit -qam row && git -C "$r" checkout -q main && git -C "$r" merge -q --no-ff -m land row || return 1
+  printf '%s\n' payload/scripts/lib/x.sh | bash "${3:-$REPO/tests/lib/lint.sh}" "$r" 2>&1 | awk '$1 == "COMMENT" { print $1, $2, $3 }'
+}
+expect_eq "(cm1) comments grown past a third and past the base's share are refused, by file and count" \
+  "COMMENT payload/scripts/lib/x.sh 66/130" "$(cm_lint 10 6)"
+expect_eq "(cm2) code removed with the comments left as they were is not refused, though its share rose past the base's" "" "$(cm_lint 5 4)"
+expect_eq "(cm3) code removed and a comment added is refused" "COMMENT payload/scripts/lib/x.sh 55/65" "$(cm_lint 5 5)"
+cp -R "$REPO/tests/lib" "$TMP/lint-cm"
+anchor file tests/lib/lint.sh '[ "$m" -gt "$m0" ] && [ $((m' '[ $((m' "$TMP/lint-cm/lint.sh"
+expect_eq "(cm2m) MUTANT the count of comments not asked: the same world is refused for its share" \
+  "COMMENT payload/scripts/lib/x.sh 44/65" "$(bash -n "$TMP/lint-cm/lint.sh" && cm_lint 5 4 "$TMP/lint-cm/lint.sh")"
 
 finish

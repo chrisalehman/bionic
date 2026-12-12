@@ -190,10 +190,6 @@ rc_block_range() {
   return 0
 }
 
-rc_get() {  # <item>
-  [ "$(rc_state "${1:-}" 2>/dev/null)" = "written" ]
-}
-
 # rc_removable <item>: remove takes the block out only when nothing of the user's can be in it.
 rc_removable() {  # <item> — rc 0 when the block's body is one bionic wrote, or nothing
   local item="${1:-}" want file got

@@ -16,7 +16,7 @@ pah_world() {
   advance_to "$p" 8
   plan="$p/$PLAN_REL"; w="$p-wave"
   PAH_F="$(fixture_git "$p" rev-parse wave/01-fixture)"
-  log="$p/$LOG_REL"
+  log="$(co_log "$p")"
   sed '/|ev=proof|kind=regression|/d' "$log" > "$log.n" && mv "$log.n" "$log"
   seal_fixture "$plan" "$log"
   bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 1
@@ -33,8 +33,10 @@ pah_world() {
     fixture_git "$w" add "land-$k.txt" && fixture_git "$w" commit -qm "T$((k + 2)): a fix" || return 1
     c="$(fixture_git "$w" rev-parse HEAD)"
     {
-      printf 'run/v1|ev=ready|row=T%d|name=w-T%d|commit=%s|branch=wt/01-T%d|tree=%s|suites=%s|debt=-|carrier=1:x|at=2026-10-04T13:%02d:00Z\n' \
-        "$((k + 2))" "$((k + 2))" "$c" "$((k + 2))" "$w" "${su:-a.test.sh}" "$((k * 10))"
+      printf 'run/v1|ev=ready|row=T%d|name=w-T%d|commit=%s|branch=wt/01-T%d|tree=%s|debt=-|carrier=1:x|at=2026-10-04T13:%02d:00Z\n' \
+        "$((k + 2))" "$((k + 2))" "$c" "$((k + 2))" "$w" "$((k * 10))"
+      printf 'run/v1|ev=candidate|row=T%d|base=%s|commit=%s|tree=%s|suites=%s|at=2026-10-04T13:%02d:10Z\n' \
+        "$((k + 2))" "$(fixture_git "$w" rev-parse HEAD~1)" "$c" "$w" "${su:-a.test.sh}" "$((k * 10))"
       for s in ${su//,/ }; do
         printf 'run/v1|ev=verdict|row=T%d|commit=%s|suite=%s|result=green|log=/rec/T%d-%s.log|at=2026-10-04T13:%02d:30Z\n' \
           "$((k + 2))" "$c" "$s" "$((k + 2))" "$s" "$((k * 10))"
@@ -74,10 +76,11 @@ pah_card_state() {
     i { s = substr($0, i + 13); on = 1 }
     END { print s }'
 }
-# pah_score_state <scorecard> -> the state after `whole run ` on the correctness line, to its `; `.
+# pah_score_state <scorecard> -> the state after `whole run ` on the correctness line, to the `; reviews ` after it: the
+# state holds `; ` of its own.
 pah_score_state() {
   printf '%s\n' "$1" | awk 'index($0, "correctness: ") == 1 { i = index($0, "; whole run "); if (!i) exit
-    s = substr($0, i + 12); j = index(s, "; "); print (j ? substr(s, 1, j - 1) : s); exit }'
+    s = substr($0, i + 12); j = index(s, "; reviews "); print (j ? substr(s, 1, j - 1) : s); exit }'
 }
 # pah_cont_state <continuation file> -> the state after `the regression: whole suite ` in its header, to ` (proved`.
 pah_cont_state() {

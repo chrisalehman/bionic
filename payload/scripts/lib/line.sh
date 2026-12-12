@@ -20,8 +20,8 @@
 # candidate), green, declared (every red the declared debt), standing (every red one a `standing` names at its
 # base), else proving.
 #
-# A plain git merge is counted (`_line_count_git`): `published kind=git` per open entry and plan-row tree the head
-# brought, when no `published` names the head and no live holder has the publish lock, whose publish it would count twice.
+# A plain git merge is counted (`_line_count_git`): `published kind=git` per open entry and plan-row tree whose own commit
+# the head brought, when no `published` names the head and no live holder has the publish lock, whose publish it would count twice.
 #
 # bash 3.2: no associative arrays, no BASHPID.
 
@@ -35,12 +35,12 @@ bionic_need slots.sh _slots_take_one
 bionic_need suite.sh bionic_suite_start
 
 # The caller of `line_publish` names itself: the queue by default; the hand landing sets kind=hand, by, why and LINE_SID.
-LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""
+LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none; LINE_SAID=""; LINE_BY_SESSION=""
 LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds
 
-# The suite bar, seconds of the gate's promise, asked at load 0 so a busy machine judges as a quiet one.
-LINE_SUITE_BAR=600
-LINE_BAR_LOAD=0
+# The limit a suite's landing run is shown slow past, in seconds; it refuses nothing.
+LINE_SUITE_BAR="${BIONIC_LINE_SUITE_BAR:-600}"
+case "$LINE_SUITE_BAR" in ''|*[!0-9]*) LINE_SUITE_BAR=600 ;; esac
 # The landing bar, minutes ready→landed, read only through session-poker.sh `sitrep_bar`.
 LINE_LANDING_BAR=15
 
@@ -96,7 +96,28 @@ line_event() {  # <plan> <ev> <key=value>... -> 0 appended, 1 not
 # plan is known.
 line_published_event() { local p="${1:-}"; shift; line_event "$p" published "$@"; }   # <plan> <key=value>...
 line_ready_event() { local p="${1:-}"; shift; line_event "$p" ready "$@"; }
-line_candidate_event() { local p="${1:-}"; shift; line_event "$p" candidate "$@"; }
+# A candidate's suites are those its change adds or changes; a caller's own `suites=` stands.
+line_candidate_event() {  # <plan> <key=value>... -> 0 appended · 1 not: unwritable, or git could not read the change
+  local p="${1:-}" a base="" com="" own="" s root
+  shift
+  for a in "$@"; do
+    case "$a" in base=*) base="${a#base=}" ;; commit=*) com="${a#commit=}" ;; suites=*) own=1 ;; esac
+  done
+  if [ -z "$own" ]; then
+    root="$(_line_root "$p")" && s="$(line_change_suites "$root" "$base" "$com")" || return 1
+    set -- "$@" "suites=${s}"
+  fi
+  line_event "$p" candidate "$@"
+}
+# Each `tests/<name>.test.sh` the change adds or changes, comma-joined, or none.
+line_change_suites() {  # <root> <base> <commit> -> `a.test.sh,b.test.sh` or none; 1 when git cannot read the change
+  local paths
+  paths="$(git -C "${1:-}" -c core.quotePath=false diff --name-only --no-renames --diff-filter=d "${2:-}" "${3:-}" 2>/dev/null)" \
+    || return 1
+  printf '%s\n' "$paths" | awk "$BIONIC_SUITE_NAME_AWK"'
+    /^tests\/[^\/]+$/ && (t = suite_name(substr($0, 7))) != "" && t == substr($0, 7) { o = o (o == "" ? "" : ",") t }
+    END { print (o == "" ? "none" : o) }'
+}
 # A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned; a refused
 # append is written again with a fixed detail.
 line_returned_event() {
@@ -139,11 +160,9 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
 line_unjudged() {  # <plan> <tree> [<accepted>] -> unjudged, unbypassed commits in <accepted>..HEAD
   local plan="${1:-}" acc="${3:-}" rec out c
   rec="$(line_record "$plan")" || return 0
-  out="$(line_answers "$rec" '
-    $1 != "act" || line_kv("ev") != "hand" { next }
-    line_kv("what") == "commit-unjudged" && (c = line_kv("commit")) != "" { if (!(c in s)) o[++n] = c; s[c] = 1 }
-    line_kv("what") == "bypass" { a = line_kv("act"); for (i = 1; i <= n; i++) if (index(a, o[i])) s[o[i]] = 0 }
-    END { for (i = 1; i <= n; i++) if (s[o[i]]) print o[i] }' 2>/dev/null)"
+  out="$(_line_log "$rec" hand '(w = line_kv("what")) == "commit-unjudged" && (c = line_kv("commit")) != "" && !(c in p) { p[c] = ++q; s[q] = c }
+    w == "bypass" { a = line_kv("act"); for (c in p) if (index(a, c)) delete p[c] }
+    END { for (i = 1; i <= q; i++) if ((c = s[i]) in p && p[c] == i) print c }' 2>/dev/null)"
   [ -n "$out" ] || return 0
   [ -n "$acc" ] || acc="$(line_head "$plan" 2>/dev/null)" || acc=""
   for c in $out; do
@@ -289,23 +308,42 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   return 0
 }
 
-# The log as lib/present.sh keeps it, read once a shell: its answers. A link reads as absent.
-line_keep() {
-  line_held "$1" && bionic_need present.sh present_log && present_log "$1"
+line_held() {  # <run log> -> 0 when the log stands, in the home or at its address (lib/log.sh `log_file`), no link
+  [ -n "$1" ] && bionic_need log.sh log_file && log_file "$1" && [ ! -L "$_LOG_FILE" ]
 }
-line_held() {  # <run log> -> 0 when the log stands
-  [ -f "$1" ] && [ ! -L "$1" ]
+line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
+
+# _line_log <run log> <events> [awk options] <program> -> it over those events of the whole log
+_line_log() {
+  local IFS=$' \t\n' plan f=-
+  line_held "$1" && bionic_need reader.sh reader_lines || return 0
+  # A held command read the log once into its copy of the lines, so its events are read there.
+  if declare -F _proof_lines_at >/dev/null 2>&1 && plan="$(_reader_plan_of "$1" 2>/dev/null)" && _proof_lines_at "$plan"; then f="$_READER_FILE"; fi
+  if [ "$f" = - ]; then reader_lines "$1" "${FUNCNAME[1]}"; fi | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}" "$f"
 }
-line_answers() {  # <run log> [awk options] <program> -> it over the answers
-  local IFS=$' \t\n'
-  line_held "$1" && bionic_need present.sh present_read || return 0
-  present_log "$1"; present_read "${@:2}"
+
+# The events a landing entry's records are made of: its row, the verdicts seen at its candidate, the standing reds.
+LINE_ENTRY_EVENTS=ready,candidate,stalled,verdict,returned,published,standing
+# line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per open standing red; 2: unloaded
+line_standing_open() {
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "${1:-}" standing,verdict state '$1 == "standing" { printf "%s\t%s\t%s\t%s\n", line_kv("suite"), line_kv("head"), ((c = line_kv("cause")) == "" ? "-" : c), ((l = line_kv("log")) == "" ? "-" : l) }'
+}
+# line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
+# LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
+# the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one (killed, not judged) times no landing.
+line_slow_open() {
+  _line_log "${1:-}" verdict -v bar="$LINE_SUITE_BAR" '
+    line_kv("kind") != "regression" && line_kv("result") != "discarded" && (a = line_kv("actual")) ~ /^[0-9]+$/ {
+      s = line_kv("suite"); sub(/.*\//, "", s); if (!(s in t)) o[++n] = s; t[s] = a + 0 }
+    END { for (i = 1; i <= n; i++) if (t[o[i]] > bar + 0) printf "%s\t%s\n", o[i], t[o[i]] }'
 }
 
 # _line_fold <record> -> per open entry, in record order, tab-separated:
 #   row name commit carrier candidate cbase cat outcome suites branch tree greens (suites green or absent)
 _line_fold() {
-  line_answers "$1" '
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" "$LINE_ENTRY_EVENTS" state '
     $1 == "row" && (a = line_kv("open")) != "" {
       op[++n] = a; rowof[n] = line_kv("row"); name[n] = line_kv("name"); com[n] = line_kv("commit"); car[n] = line_kv("carrier")
       if (car[n] == "") car[n] = (line_kv("sid") != "" ? "-" : "none")
@@ -366,15 +404,15 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 }
 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
-  local plan="$1" rec="$2" root="$3" head="$4" named last row com rec_row cell tree tip
+  local plan="$1" rec="$2" root="$3" head="$4" named last row com tr rec_row cell tree own c brought="" landed
   [ -n "$head" ] && line_held "$rec" || return 0
-  named="$(line_answers "$rec" '$1 == "landed" { c = line_kv("commit"); if (c != "") print c
+  named="$(_line_log "$rec" published '{ c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
-  while IFS=$'\t' read -r row _ com _; do
+  while IFS=$'\t' read -r row _ com _ _ _ _ _ _ _ tr _; do
     [ -n "$row" ] && [ -n "$com" ] || continue
-    git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null \
+    git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null && _line_own_in "$root" "$tr" "$com" \
       && line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
   done <<EOF
 $(_line_fold "$rec")
@@ -382,30 +420,47 @@ EOF
   last="$(printf '%s\n' "$named" | awk 'NF { l = $0 } END { print l }')"
   [ -n "$last" ] || last="$(git -C "$root" rev-parse --verify -q "${head}^1" 2>/dev/null)"
   bionic_need units.sh units_rows || return 0
+  landed="$(_line_log "$rec" published '{ print line_kv("row") }' 2>/dev/null)"
   while IFS= read -r rec_row; do
     row="$(units_field "$rec_row" id)"; cell="$(units_field "$rec_row" worktree)"
     case "$row" in ''|*[[:space:]\|]*) continue ;; esac
     case "$cell" in ''|-|—) continue ;; /*) tree="$cell" ;; *) tree="${root}/${cell#./}" ;; esac
     [ -d "$tree" ] || continue
-    tip="$(git -C "$tree" rev-parse --verify -q HEAD 2>/dev/null)" || continue
-    [ "$tip" != "$(_line_cut_at "$root" "$(units_field "$rec_row" base)" "$tree" "$head")" ] || continue
-    [ -z "$(line_answers "$rec" -v r="$row" '$1 == "landed" && line_kv("row") == r { print; exit }' 2>/dev/null)" ] || continue
-    git -C "$root" merge-base --is-ancestor "$tip" "$head" 2>/dev/null || continue
-    [ -n "$last" ] && git -C "$root" merge-base --is-ancestor "$tip" "$last" 2>/dev/null && continue
-    line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
+    case $'\n'"$landed"$'\n' in *$'\n'"$row"$'\n'*) continue ;; esac
+    own="$(_line_own "$tree")"
+    [ -n "$own" ] || continue
+    [ -n "$brought" ] || brought="$(git -C "$root" rev-list "$head" ${last:+"^$last"} -- 2>/dev/null)" || continue
+    for c in $own; do
+      case $'\n'"$brought"$'\n' in *$'\n'"$c"$'\n'*)
+        line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null; break ;; esac
+    done
   done <<EOF
 $(units_rows "$plan" 2>/dev/null)
 EOF
 }
 
-# The commit a row's tree was cut at: the row's `base` cell, else its branch's oldest reflog entry, else its
-# merge-base with the accepted head.
-_line_cut_at() {  # <root> <base cell> <tree> <accepted head>
-  local c b
-  case "$2" in ''|-|—) : ;; *) c="$(git -C "$1" rev-parse --verify -q "${2}^{commit}" 2>/dev/null)" && { printf '%s' "$c"; return 0; } ;; esac
-  b="$(git -C "$3" symbolic-ref -q HEAD 2>/dev/null)" \
-    && c="$(git -C "$1" log -g --format=%H "$b" -- 2>/dev/null | tail -1)" && [ -n "$c" ] && { printf '%s' "$c"; return 0; }
-  git -C "$1" merge-base "$(git -C "$3" rev-parse --verify -q HEAD 2>/dev/null)" "$4" 2>/dev/null
+# A row's own commits: those its tree's HEAD reflog says it made. A reset, checkout, rebase start or merge moves it onto
+# others' work, so none is; nor is any entry git writes as a fast-forward (`cherry-pick: fast-forward`,
+# `rebase: fast-forward`, `merge x: Fast-forward`), which only moves the tree onto a commit that already stood. A tree
+# with no reflog shows none, and its row lands through ready.
+_line_own() {  # <tree> -> one commit per line
+  local c s
+  [ -n "$1" ] && [ -d "$1" ] || return 0
+  while read -r c s; do
+    case "$s" in 'commit (merge):'*|*': fast-forward'|*': Fast-forward') ;;
+      commit:*|'commit ('*|cherry-pick:*|revert:*|am:*|*' (pick):'*|*' (squash):'*|*' (fixup):'*|*' (reword):'*|*' (continue):'*)
+        printf '%s\n' "$c" ;;
+    esac
+  done <<EOF
+$(git -C "$1" log -g --format='%H %gs' HEAD -- 2>/dev/null)
+EOF
+}
+_line_own_in() {  # <root> <tree> <commit> -> 0 when the commit is, or holds, one its tree made
+  local c
+  for c in $(_line_own "$2"); do
+    [ "$c" = "$3" ] || git -C "$1" merge-base --is-ancestor "$c" "$3" 2>/dev/null && return 0
+  done
+  return 1
 }
 
 line_state() {  # <plan> -> the open entries (THE FOLD)
@@ -479,10 +534,10 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  line_answers "$2" -v r="$3" -v k="$4" '
+  _line_log "$2" verdict -v r="$3" -v k="$4" '
     function nd(x) { return x == "" ? "-" : x }
-    $1 == "verdict" && line_kv("row") == r && line_kv("commit") == k && (o = line_kv("o") + 0) > vo[s = line_kv("suite")] { if (!(s in v)) q[++n] = s
-      vo[s] = o; v[s] = line_kv("result") "\t" nd(line_kv("log")) "\t" nd(line_kv("admitted")) "\t" nd(line_kv("promised")) "\t" nd(line_kv("actual")) }
+    line_kv("row") == r && line_kv("commit") == k { if (!((s = line_kv("suite")) in v)) q[++n] = s
+      v[s] = line_kv("result") "\t" nd(line_kv("log")) "\t" nd(line_kv("admitted")) "\t" nd(line_kv("promised")) "\t" nd(line_kv("actual")) }
     END { for (i = 1; i <= n; i++) if (v[s = q[i]] ~ /^(green|absent)\t/) print s "\t" v[s] }' 2>/dev/null \
   | while IFS=$'\t' read -r s v l a p t; do
       LINE_CARRIED="$4" LINE_WIDTH=- LINE_ASKED="" LINE_REUSED="" LINE_PROBE="" \
@@ -599,11 +654,12 @@ _line_cover() {  # <plan> <row> <root> <accepted head> <candidate>
 # row has published each landing re-renders the block into the candidate's CHANGELOG.md, a commit in the object store
 # alone. The instant is one second back: the record has whole seconds, so every folded line precedes it and a
 # re-render matches. Nothing is made for the release row, a plan with no `release:`, or an entry with no block.
-# _line_release_landed <plan> <record> -> the first release row, in table order, the record holds a landing of
+# _line_release_landed <plan> <record> -> the first release row, in table order, the record holds a landing of; 2 the
+# record unread, which is no answer that none landed
 _line_release_landed() {
   local r lands
   bionic_need units.sh units_rows || return 0
-  lands="$(units_record_landings "$2" | cut -f2)"
+  lands="$(set -o pipefail; units_record_landings "$2" | cut -f2)" || return 2
   while IFS= read -r r; do
     [ -n "$r" ] || continue
     if /usr/bin/grep -qxF "$r" <<< "$lands"; then printf '%s\n' "$r"; return 0; fi
@@ -616,7 +672,8 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
   local plan="$1" rec="$2" root="$3" row="$4" cand="$5" landed="" ver tmp now on note mode blob tree c jt rn nrc
   LINE_NUMBERS=""; LINE_NUMBERS_SAID=""
   _line_release_row "$plan" "$row" && return 0
-  landed="$(_line_release_landed "$plan" "$rec")"
+  landed="$(_line_release_landed "$plan" "$rec")" \
+    || { LINE_NUMBERS_SAID="the run's log ${rec} could not be read for its landings, so no release row can be told landed"; return 1; }
   [ -n "$landed" ] || return 0
   bionic_need run.sh plan_working_branch || { LINE_NUMBERS_SAID="the run library ($_LINE_LIB_DIR/run.sh) cannot be loaded to read the release"; return 1; }
   ver="$(plan_frontmatter_get "$plan" release)"
@@ -813,13 +870,10 @@ _line_answered_records() {  # <plan> <row>
     _line_landing_moves "$1" | awk -F'\t' -v r="$2" '$2 == r { sub(/#[0-9]+$/, "", $1); print $1 }'
   } | awk 'NF && !s[$0]++'
 }
-# _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>` per move to fixed a landing wrote (`by=landing`)
-# among the run's finding events; exit 2 when the fold fails.
+# _line_landing_moves <plan> -> `<record>#<n> TAB <row> TAB <commit>`, each finding's newest fix by a landing; 2 unread
 _line_landing_moves() {
-  _proof_findings_load "$1" || return 2
-  printf '%s\n' "$_PROOF_FINDINGS" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    line_ev() == "finding" && line_kv("to") == "fixed" && line_kv("by") == "landing" && line_kv("row") != "" {
-      print line_kv("ref") "\t" line_kv("row") "\t" line_kv("landing") }'
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" finding lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
 # Closes the ask of each question whose review proof names one of the row's records and no longer fails.
 _line_born_close() {  # <plan> <root> <row>
@@ -886,11 +940,11 @@ _line_review_sites() {  # <plan> <docs root> -> `<record>#<n> TAB <path> TAB <li
   return 0
 }
 # _line_same_site <root> <answered sites> <moves> -> each finding on stdin at an answered site carried to its head; one
-# a person moved to defer or fixed is left.
+# a person moved to defer or fixed is left, and so is one of a review the state no longer keeps, whose moves went with it.
 _line_same_site() {
   local id p l h op ol oh mv
   while IFS='	' read -r id p l h; do
-    [ -n "$id" ] || continue
+    case $'\n'"$3"$'\n' in *$'\n'"${id%#*}	kept"$'\n'*) ;; *) continue ;; esac
     mv="$(printf '%s\n' "$3" | awk -F'\t' -v i="$id" '$1 == i { print $2; exit }')"
     if [ "$mv" = defer ] || [ "$mv" = fixed ]; then continue; fi
     while IFS='	' read -r op ol oh; do
@@ -901,16 +955,14 @@ $2
 LINE_OWN_SITES
   done
 }
-# _line_moves <plan> -> `<record>#<n> TAB <to> TAB <row>`, each finding's newest move (a deferral is none); 2 unread
+# _line_moves <plan> <row> -> `<record>#<n> TAB <fixed|carried> TAB <row>` per finding the row's landing has still to
+# settle; per kept proof `<record> TAB kept`, then `<record>#<n> TAB <defer|fix|fixed>` per finding it moved whole
 _line_moves() {
-  local ev
-  _proof_findings_load "$1" || return 2; ev="$_PROOF_FINDINGS"
-  printf '%s\n' "$ev" | awk -F'|' "$_LINE_FIELDS_AWK"'
-    line_ev() == "finding" && line_kv("to") != "deferred" && line_kv("to") != "" {
-      id = line_kv("ref"); if (!(id in last)) ord[++n] = id
-      last[id] = line_kv("to") "\t" line_kv("row")
-    }
-    END { for (i = 1; i <= n; i++) print ord[i] "\t" last[ord[i]] }'
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" proof,finding state -v r="$2" '$1 == "task" && line_kv("row") == r { n = split(line_kv("settled"), s, ",")
+      for (i = 1; i <= n; i++) { j = match(s[i], /:[a-z]+$/); print substr(s[i], 1, j - 1) "\t" substr(s[i], j + 1) "\t" r } }
+    $1 == "proof" && (e = line_kv("evidence")) != "" { print e "\tkept"; n = split(line_kv("moved"), s, ",")
+      for (i = 1; i <= n; i++) { split(s[i], f, ":"); print e "#" f[1] "\t" f[2] } }'
 }
 # line_settle <plan> <row> <commit> <copy> <at> -> 0, LINE_SETTLED_F the settled findings space-separated; 1 unread.
 # <copy> is the plan text read for what the row answers.
@@ -920,7 +972,7 @@ line_settle() {
   root="$(_line_root "$plan")" || return 0
   bionic_need proof.sh _proof_records || return 0
   _proof_roots_load; docs="$(docs_root "$root" 2>/dev/null)"
-  moves="$(_line_moves "$plan")" || return 1
+  moves="$(_line_moves "$plan" "$row")" || return 1
   bionic_need units.sh units_rows >/dev/null 2>&1
   own="$( { units_born_findings "$copy" 2>/dev/null | awk -F'\t' -v r="$row" '$1 == r { print $3 }'
             printf '%s\n' "$moves" | awk -F'\t' -v r="$row" '($2 == "fixed" || $2 == "carried") && $3 == r { print $1 }'; } | awk 'NF && !s[$0]++')"
@@ -978,7 +1030,7 @@ _line_judge() {  # <plan> <rec> <root> <row> <base> <candidate> <writer tree> <w
 
 line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 moved · 6 guard · 2 refused · 75 lock
   local plan="${1:-}" row="${2:-}" rec root lk head branch ent
-  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape over er
+  local name com present base cand out sui car cbase cat br tr co rc run moved at tip judged="" chg="" shape er
   rec="$(line_record "$plan")" && root="$(_line_root "$plan")" && branch="$(_line_branch "$plan")" \
     || { _wt_refuse "line-unreadable plan=${plan:-<none>}"; return 2; }
   # 0. The plan in shape as it stands on disk (else 2).
@@ -1044,12 +1096,11 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   if [ "$LINE_KIND" = hand ] && [ -n "${WT_CHECK_JUDGE:-}" ]; then
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
   fi
-  over="${_LINE_CHECK_BAR:-}"
-  for over in ${over//,/ }; do
-    case "$over" in [0-9]*/[0-9]*) worktree_overrun_event "$root" "$plan" bar "${over%/*}" "${over#*/}" "$row" ;; esac
-  done
-  line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" "why=${LINE_WHY}" \
-    ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} >/dev/null
+  line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
+    ${LINE_SAID:+"said=${LINE_SAID}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
+    ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
+    "suites=${sui:-none}" >/dev/null
+  worktree_budget_close "$root" "$plan" "$row" landed
   [ -z "$LINE_DEBT_ID" ] \
     || printf 'DEBT %s %s — published red on the declared suite; the run owes a green run of %s (debt %s in %s)\n' \
          "$row" "$LINE_DEBT_SUITE" "$LINE_DEBT_SUITE" "$LINE_DEBT_ID" "$(line_log "$plan")"
@@ -1062,7 +1113,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   _line_lock_drop "$lk"
   # 11. The reviews the row answers, outside the lock: no publish waits on the judge.
   _line_born_close "$plan" "$root" "$row"
-  LINE_PUBLISHED="$cand"; LINE_CHECKOUT="$co"
+  LINE_PUBLISHED="$cand"; LINE_PUBLISHED_SUITES="${sui:-none}"; LINE_CHECKOUT="$co"
   return 0
 }
 
@@ -1135,8 +1186,8 @@ _line_unwritable() {  # <record> <branch> [<again>] -> the refusal of an unwrita
 # `land <tree> --by-hand --reason '<why>'`: the row enters the line, its candidate is built and linted, no suite runs,
 # and it publishes; its carrier is this call's subshell. The writer's suites, the commit the row's head holds that they
 # were green at, and its log: all three or none.
-line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log>] -> LANDED | REFUSED
-  local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" onto plan s
+line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<words>]] -> LANDED | REFUSED
+  local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" words="${8:-}" onto plan s
   [ -n "$why" ] || { _wt_refuse "no-reason path=${target:-<none>} — a hand landing says why: land <tree> --by-hand --reason '<why>'"; return 2; }
   case "$why" in *'|'*|*$'\n'*|*$'\r'*) _wt_refuse "reason-unwritable path=${target:-<none>} — the reason holds a | or a line break; say it on one line without |"; return 2 ;; esac
   if [ -n "${suites}${at}${log}" ]; then
@@ -1152,12 +1203,22 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log>] -
   onto="$LINE_RUN_ONTO"; plan="$LINE_RUN_PLAN"
   for s in "$sid" "$LINE_RUN_BY"; do _line_bound_to "$root" "$s" "$plan" && break; s=""; done
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
-  ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" )
+  ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$words" )
+}
+_line_hand_by() {  # <root> <plan> <words> -> LINE_BY: said_by's under Claude Code or on --words, else git's; 2 refused
+  if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
+    bionic_need said.sh said_by && said_by "$3" "$2" >/dev/null \
+      || { _wt_refuse "words-unfound rc=${SAID_RC:-?} — no prompt the person typed holds the words, or git has no user.name; quote their words as typed"; return 2; }
+    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_fold "$3" | tr -d '|')"; return 0
+  fi
+  LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
+  [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
+  LINE_BY="${LINE_BY//|/}"; LINE_BY="${LINE_BY:--}"
 }
 # Both precede the publish: the judge reads the ready, `_line_born_close` the verdicts. LINE_ME is the carrier.
-_line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> <suites | empty> -> 0 written
+_line_hand_ready() {  # <plan> <row> <commit> <branch> <tree> -> 0 written
   _line_me
-  line_ready_event "$1" "row=$2" "name=-" "commit=$3" "branch=$4" "tree=$5" "suites=${6:-none}" debt=- "carrier=${LINE_ME}"
+  line_ready_event "$1" "row=$2" "name=-" "commit=$3" "branch=$4" "tree=$5" debt=- "carrier=${LINE_ME}"
 }
 _line_hand_verdicts() {  # <plan> <row> <green-at> <suites> <log> -> 0 a green per suite; 1, LINE_UNWRITTEN the suite
   local s
@@ -1167,7 +1228,7 @@ _line_hand_verdicts() {  # <plan> <row> <green-at> <suites> <log> -> 0 a green p
   done
 }
 _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <log> — the carrier's own subshell
-  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" wt root branch head acc rec row by c lt lb rc i n s g="" lo lc
+  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" words="${9:-}" wt root branch head acc rec row c lt lb rc i n s g="" lo lc
   _wt_land_checks "$target" "$onto" "$plan" 0 || return 2
   wt="$_WT_ABS"; root="$_WT_ROOT"; branch="$_WT_BRANCH"
   head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)"
@@ -1184,15 +1245,14 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   }
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
-  by="$(git -C "$root" config user.name 2>/dev/null)"
-  [ -n "$by" ] || by="$(git -C "$root" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
-  by="${by//|/}"; [ -n "$by" ] || by="-"
-  _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" "$suites" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
+  _line_goal_verdicts "$plan" "$row" || return 2
+  _line_hand_by "$root" "$plan" "$words" || return 2
+  _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   if [ -n "$suites" ]; then
     _line_hand_verdicts "$plan" "$row" "$g" "$suites" "$vlog" \
       || { _wt_refuse "verdicts-unwritten row=${row} path=${rec} — the verdict for ${LINE_UNWRITTEN} at ${g} is not recorded, so nothing is published; make the record writable, land again"; return 2; }
   fi
-  LINE_KIND=hand; LINE_BY="$by"; LINE_WHY="$why"; LINE_SID="$sid"
+  LINE_KIND=hand; LINE_WHY="$why"; LINE_SID="$sid"
   n="${BIONIC_LINE_HAND_WAIT:-900}"; case "$n" in ''|*[!0-9]*) n=900 ;; esac
   lt=""; lb=""; i=0; rc=3
   while [ "$rc" = 3 ]; do
@@ -1222,7 +1282,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
         [ "$lc" != 1 ] || _wt_refuse "stale branch=${branch} — the row deletes what the test of a criterion cites; restate the criterion or have it waived, land again"
         rc=2; break
       fi
-      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" >/dev/null
+      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" ${suites:+"suites=${suites}"} >/dev/null
       lb="$base"
     fi
     line_publish "$plan" "$row"; rc=$?
@@ -1234,7 +1294,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   [ "$rc" = 0 ] || return 2
   [ -z "$suites" ] || printf 'verdicts: %s green at %s, from %s\n' "$suites" "$g" "$vlog"
   _wt_hand_remove "$wt" "$root" "$branch" "$onto" "${LINE_CHECKOUT:-<none>}" "$LINE_PUBLISHED" "$rec" || return $?
-  [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED"
+  [ -z "$LINE_MARKED" ] || _line_owed "$rec" "$root" "$row" "$LINE_PUBLISHED" "$LINE_MARKED" "$LINE_PUBLISHED_SUITES"
 }
 
 # --- the carrier
@@ -1254,12 +1314,11 @@ $(units_rows "$1" 2>/dev/null)
 EOF
   return 1
 }
-# A roster's `lands_on=` or `suites_allowed=`: `none`, or suites split by `,` or blanks, bare or by path, with or
-# without `.test.sh`, read by the grammar of brief.sh's `Lands-on:`.
-_line_suites() {  # <lands_on value> -> `a.test.sh,d/b.test.sh` | none; 1 when a name is not a suite
+# A hand landing's `--suites`: `none`, or suites split by `,` or blanks.
+_line_suites() {  # <list> -> `a.test.sh,d/b.test.sh` | none; 1 when a name is not a suite
   case "$1" in none|none[[:space:]]*) printf 'none\n'; return 0 ;; esac
   printf '%s\n' "$1" | tr ', \t' '\n\n\n' | awk "$BIONIC_SUITE_NAME_AWK"'
-    NF { t = suite_name($0); if (t == "" && lands_cmd_entry($0)) t = $0; if (t == "") { bad = 1; exit }
+    NF { t = suite_name($0); if (t == "") { bad = 1; exit }
          if (index("," o ",", "," t ",") == 0) o = o (o == "" ? "" : ",") t }
     END { if (bad || o == "") exit 1; print o }'
 }
@@ -1270,12 +1329,7 @@ line_cmd_key() {  # <command text> -> `<first 40 characters>#<cksum>`
   ck="$(printf '%s' "$c" | cksum)"
   printf '%s#%s' "${c:0:40}" "${ck%% *}"
 }
-# A command's gate key is its text's, so a landing and the writer's run share a history; a suite's is its name.
-_line_gate_key() {  # <lands_on entry> -> its gate key
-  local c
-  c="$(bionic_lands_cmd "${1:-}")" || { printf '%s' "${1##*/}"; return 0; }
-  line_cmd_key "$c"
-}
+_line_gate_key() { printf '%s' "${1##*/}"; }  # <suite> -> its gate key, its file name
 # THE ROW'S WRITER. The launch line is the roster's row by `row=`, else by the agent cell as `name=`; it holds the debt
 # (`lands_red=`). The suites come off the row the budget wall picks for the agent's latest id, else the launch line.
 # The writer is that row's name, else the launch line's, else the agent cell, so a run adopted after a clear is marked
@@ -1310,24 +1364,17 @@ _line_current_row() {  # <roster> <name> -> the row the walls read for that agen
   roster_row_for_id "$roster" "$id"
 }
 
-# A row lands on `lands_on=`, else an older row's `suites_allowed=`. `lands_on=none <why>` is a waiver, landed with no
-# run; `suites_allowed=none` or empty is an absence, landed by a person.
-# -> `<key>|<value>|<suites>`; 0 landed on <suites> · 3 no suite named · 1 a name that is no suite.
-_line_lands() {  # <the roster row>
-  local key=lands_on v suites
-  v="$(_wt_field "$1" lands_on)"
-  [ -n "$v" ] || { key=suites_allowed; v="$(_wt_field "$1" suites_allowed)"; }
-  printf '%s|%s|' "$key" "${v:0:60}"
-  [ -n "$v" ] || return 3
-  suites="$(_line_suites "$v")" || return 1
-  printf '%s' "$suites"
-  [ "$suites" != none ] || [ "$key" = lands_on ] || return 3
-  return 0
-}
-
+# One short command, so its asks share one fill of the log in a hold; lib/detach.sh scrubs it from the check it starts.
 line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 queued · 1 · 2
+  local rc held=""
+  bionic_need proof.sh proof_hold_begin && proof_hold_begin && held=1
+  _line_ready "$@"; rc=$?
+  [ -z "$held" ] || proof_hold_end
+  return "$rc"
+}
+_line_ready() {
   local target="${1:-}" root="${2:-}" sid="${3:-}" checker="${5:-}"
-  local onto plan wt branch head acc c row roster roster0="" lsid launch now key name lands suites debt rec over
+  local onto plan wt branch head acc c row roster roster0="" lsid launch now name debt rec
   [ -n "$sid" ] || { _wt_refuse "no-session path=${target:-<none>}"; return 2; }
   bionic_need run.sh plan_working_branch || { _wt_refuse "run-library-unloadable path=${_LINE_LIB_DIR}/run.sh"; return 2; }
   bionic_need gate.sh gate_ask || { _wt_refuse "gate-library-unloadable path=${_LINE_LIB_DIR}/gate.sh"; return 2; }
@@ -1350,6 +1397,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
   fi
   c="$(line_unjudged "$plan" "$wt" "$acc")"; c="${c%%$'\n'*}"
   [ -z "$c" ] || { _wt_refuse "unjudged row=${row} — unjudged commit ${c} is in the range: no wall admitted it. $(line_unjudged_fix "$c")"; return 2; }
+  _line_goal_verdicts "$plan" "$row" || return 2
   # The asking session's roster first (it holds a row adopted after a clear), then the spawning session's.
   bionic_need roster.sh roster_path
   for lsid in "$sid" "$LINE_RUN_BY"; do
@@ -1360,7 +1408,7 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
     [ -z "$LINE_NOW" ] || break
   done
   launch="$LINE_LAUNCH"; now="$LINE_NOW"; name="$LINE_WRITER"
-  [ -n "$now" ] || { _wt_refuse "no-launch-row row=${row} roster=${roster0} — ready reads the row's suites off the roster row the walls read"; return 2; }
+  [ -n "$now" ] || { _wt_refuse "no-launch-row row=${row} roster=${roster0} — ready reads the row's writer off the roster row the walls read"; return 2; }
   _line_bound_to "$root" "$lsid" "$plan" || { _wt_refuse "no-bound-session row=${row} plan=${plan} roster=${roster} — the session that holds the row's launch line is not bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), say ready again"; return 2; }
   [ -n "$launch" ] || launch="$now"
   # An unread ruling for this writer is printed, marked shown, and the row is not entered.
@@ -1369,17 +1417,6 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
     printf '%s\n' "$c"
     return 2
   fi
-  lands="$(_line_lands "$now")"; c=$?
-  key="${lands%%|*}"; lands="${lands#*|}"; suites="${lands#*|}"; lands="${lands%%|*}"
-  case $c in
-    3) _wt_refuse "no-lands-on row=${row} name=${name:-<none>} ${key}=${lands} — no suite to run; land ${wt} --by-hand --reason '<why>'"; return 2 ;;
-    1) _wt_refuse "lands-on-unreadable row=${row} ${key}=${lands} — name suites bare, or land ${wt} --by-hand --reason '<why>'"; return 2 ;;
-  esac
-  # The suite bar, before any record: exit 1, the row's to fix.
-  c="$(_line_too_long "$suites" "$wt" "$root" "$acc" "$head" "$plan" "$name")"
-  case $'\n'"$c" in *$'\n''too-long '*) printf '%s\n' "$c" | awk '$1 == "too-long"'; return 1 ;; esac
-  [ -z "$c" ] || printf '%s\n' "$c"
-  over="$(printf '%s\n' "$c" | awk '$1 == "overrun:" { printf "%s%s", s, $4; s = "," }')"
   # `lands_red=<suite> until <token>`
   debt="$(_wt_field "$launch" lands_red)"; LINE_DEBT_TOKEN=-
   case "$debt" in *' until '?*) LINE_DEBT_TOKEN="${debt#* until }" ;; esac
@@ -1391,11 +1428,24 @@ line_ready() {  # <tree> <root> <sid> <within seconds | empty> [<checker>] -> 0 
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
   # The check starts after the append, so a live one reads the new commit at its next look.
-  line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" "suites=${suites}" \
-    "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" ${over:+"bar=${over}"} >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
+  line_ready_event "$plan" "row=${row}" "name=${name}" "commit=${head}" "branch=${branch}" "tree=${wt}" \
+    "debt=${debt}" "sid=${lsid}" "until=${LINE_DEBT_TOKEN}" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   printf 'QUEUED %s %s — the line carries it from here; its words go to %s\n' "$row" "$head" "$(_line_check_log "$rec" "$row")"
   line_check_ensure "$plan" "$rec" "$row" "$checker" \
     || printf 'check: none started; the watcher'"'"'s pass starts one while the entry is open\n'
+  return 0
+}
+# _line_goal_verdicts <plan> <row> -> 2 refused while a record a goal reads and the row names has no verdict; else 0.
+_line_goal_verdicts() {
+  local goals cells="" l t g
+  bionic_need plan.sh plan_goal_records; bionic_need plan-read.sh plan_read_row
+  goals="$(plan_goal_records "$1")"; [ -n "$goals" ] || return 0
+  while IFS= read -r l; do case "$l" in files=*|artifact=*) cells="$cells,${l#*=}" ;; esac; done <<< "$(plan_read_row "$1" Tasks id "$2" 2>/dev/null)"
+  cells="${cells//[\` ]/},"; cells="${cells//,!/,}"; cells="${cells//,.\//,}"; cells="${cells//,.bionic\/docs\//,}"
+  while IFS='	' read -r t g; do
+    case "$cells" in *",$g,"*) plan_goal_verdict "${1%/*/*/*}/$g" >/dev/null || {
+      _wt_refuse "goal-unverdicted row=${2} record=${g} — the goal '${t}' reads its result from this record; write a flush-left line verdict: reached or verdict: missed, then say ready again"; return 2; } ;; esac
+  done <<< "$goals"
   return 0
 }
 _line_verb() { printf 'bash %s %s' "$(_wt_shquote "${_LINE_LIB_DIR%/lib}/spawn-worktree.sh")" "$1"; }
@@ -1406,11 +1456,12 @@ _line_start() {
   mkdir -p "${2%/*}" 2>/dev/null && : >> "$2" || return 1
   detach_start "$2" /bin/bash -c "exec $3"
 }
-_line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until> <bar>` from an open entry's latest ready, `-` for each lacking
-  line_answers "$1" '
+_line_entry_facts() {  # <record> -> `<row> <sid> <debt> <until>` from an open entry's latest ready, `-` for each lacking
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" "$LINE_ENTRY_EVENTS" state '
     function dash(x) { return x == "" || o == "" ? "-" : x }
     $1 == "row" && (r = line_kv("row")) != "" { o = line_kv("open")
-      printf "%s\t%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")), dash(line_kv("bar")) }' 2>/dev/null
+      printf "%s\t%s\t%s\t%s\n", r, dash(line_kv("sid")), dash(line_kv("debt")), dash(line_kv("until")) }' 2>/dev/null
 }
 _line_take() {
   _slots_take_one "${1%/*}" "$1" "${LINE_ME%%:*}" "$2" && printf '%s\n' "$LINE_ME" > "$1/holder"
@@ -1444,21 +1495,23 @@ _line_resumed() {  # -> 0 when this process is the check `_line_one_head` starte
 }
 # The landing closes its row: its assumptions join the run's, its roster row is acked, and <tree> goes when given; an
 # unwritten ack leaves `stopped <name>` owed. Its working directory may be the tree it removes.
-_line_owed() {  # <rec> <root> <row> <commit> <name> [<tree>]
-  local why owed="stop $5"
+_line_owed() {  # <rec> <root> <row> <commit> <name> <suites | none> [<tree>]
+  local why owed="stop $5" on
+  on="on ${6//,/, }"
+  [ "${6:-none}" != none ] || on="on the quick checks alone: its change adds or changes no suite"
   why="$(_line_close_assumptions "$1" "$3")" && [ -n "$why" ] && printf '%s\n' "$why"
   if _line_close_ack "$2" "$5"; then [ -z "$LINE_ACKED" ] || printf 'closed: %s — its roster row is acked, reason landed\n' "$5"
   else owed="${owed}, then stopped $5"
   fi
-  if [ -n "${6:-}" ]; then
+  if [ -n "${7:-}" ]; then
     cd "$2" 2>/dev/null || :
-    why="$(worktree_remove_landed "$2" "$6" "$4")"
+    why="$(worktree_remove_landed "$2" "$7" "$4")"
     case $? in
-      0) printf 'removed: %s (its branch stays)\n' "$6" ;;
-      2) printf 'tree stands: %s — %s\n' "$6" "$why" ;;
+      0) printf 'removed: %s (its branch stays)\n' "$7" ;;
+      2) printf 'tree stands: %s — %s\n' "$7" "$why" ;;
     esac
   fi
-  printf 'landed %s %s — owed: %s\n' "$3" "$4" "$owed"
+  printf 'landed %s %s %s — owed: %s\n' "$3" "$4" "$on" "$owed"
 }
 # Each `## Assumptions` item of `<row>.md` beside the log, joined to one line, goes to `assumptions.md` as
 # `- (<row>): <item>` unless there.
@@ -1543,55 +1596,6 @@ _line_stops() {
 # A return's last line: the command a person pastes to go on.
 _line_run() { printf 'run: %s\n' "$1"; }
 
-# The one reader of the bar's number, for the landing and the brief alike.
-_line_bar_seconds() {  # <gate key> <tree> [<blob>] -> the gate's promise at LINE_BAR_LOAD
-  _gate_seconds "$1" "$(_gate_project "${2:-}")" "$LINE_BAR_LOAD" "${3:-}" 2>/dev/null
-}
-
-# A held entry the edit takes over the bar: `overrun: bar …` inside the plan's rule, else `too-long …` naming
-# the split. No store, no verdict.
-_line_too_long() {  # <suites, comma-joined | none> <tree> <root> <accepted head> <row head> <plan> <writer>
-  local s p a k f b mb amt="" r=0
-  _gate_store >/dev/null 2>&1 || return 0
-  mb="$(git -C "$3" merge-base "${4:-}" "${5:-}" 2>/dev/null)"
-  for s in $(printf '%s\n' "$1" | tr ',' ' '); do
-    [ "$s" != none ] || continue
-    k="$(_line_gate_key "$s")"; a=0
-    if bionic_lands_cmd "$s" >/dev/null; then
-      p="$(_line_bar_seconds "$k" "${2:-}")"
-    else
-      _line_merge_holds "$3" "$mb" "${4:-}" "${5:-}" "$s" || continue
-      f="$(_line_suite_path "${2:-$3}" "$s")"
-      [ -z "$mb" ] || ! git -C "$3" diff --quiet "$mb" "${5:-}" -- "$f" 2>/dev/null || continue
-      b="$(git -C "$3" rev-parse -q --verify "${5:-}:$f" 2>/dev/null)"; p=0
-      [ -z "$b" ] || p="$(_line_bar_seconds "$k" "${2:-}" "$b")"
-      if [ "$p" = 0 ]; then p="$(_line_bar_seconds "$k" "${2:-}")"
-      else
-        b="$(git -C "$3" rev-parse -q --verify "${4:-}:$f" 2>/dev/null)"
-        [ -z "$b" ] || a="$(_line_bar_seconds "$k" "${2:-}" "$b")"
-      fi
-    fi
-    case "$p$a" in ''|*[!0-9]*) continue ;; esac
-    [ "$p" -gt "$LINE_SUITE_BAR" ] && [ "$a" -le "$LINE_SUITE_BAR" ] || continue
-    if [ -z "$amt" ]; then
-      bionic_need plan-read.sh budget_rule && read -r amt r _ <<< "$(budget_rule "${6:-}" bar 2>/dev/null)"
-      case "$amt$r" in ''|*[!0-9]*) amt="$LINE_SUITE_BAR"; r=0 ;; esac
-    fi
-    if [ "$p" -le $(( amt + r )) ]; then printf 'overrun: bar %s %s/%s · within %s\n' "$s" "$p" "$amt" "$r"
-    else printf "too-long %s %ss — past the bar's rule of %ss: split it with amend %s --lands %s=<new>,<new>\n" "$s" "$p" "$r" "${7:-<name>}" "$s"
-    fi
-  done
-  return 0
-}
-# As a three-way merge decides a file's presence: the side that changed it from <merge base> wins.
-_line_merge_holds() {  # <root> <merge base> <ours> <theirs> <suite> -> 0 when the merge holds <suite>
-  local m=0 o=0 t=0
-  _line_holds "$1" "$2" "$5" && m=1
-  _line_holds "$1" "$3" "$5" && o=1
-  _line_holds "$1" "$4" "$5" && t=1
-  if [ "$o" = "$t" ] || [ "$m" != "$t" ]; then [ "$t" = 1 ]; else [ "$o" = 1 ]; fi
-}
-
 # A dead carrier's lease is pruned by the gate.
 _line_lease_open() {  # <row> -> 0 leased · 2 gate-unavailable
   local i=0 rc
@@ -1616,7 +1620,7 @@ _line_carry_end() {  # the carried entry's lease closed and its landing trees fr
 # printed; 3 returned and refused; 2 refused.
 _line_checks() {  # <plan> <root> <row> <base> <candidate> <again>
   local plan="$1" root="$2" row="$3" cbase="$4" cand="$5" again="$6" c rc s
-  # 3a. Every suite's mutation anchors, even of a suite its Lands-on never runs.
+  # 3a. Every suite's mutation anchors, even of a suite the change leaves unrun.
   c="$(_line_anchors "$root" "$cand")"; rc=$?
   case $rc in
     0) ;;
@@ -1678,10 +1682,6 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
       IFS=$'\t' read -r c rr rl ra <<< "$c"
       [ "$c" = "$cand" ] || LINE_REUSED="$c" _line_verdict_put "$plan" "$row" "$cand" "$s" "$rr" "$rl" "$ra" >/dev/null
       continue
-    fi
-    if _line_removed "$root" "$7" "$cand" "$s"; then
-      _line_verdict_put "$plan" "$row" "$cand" "$s" absent - >/dev/null
-      printf 'GONE %s %s — the row deletes the suite, so it leaves the set; nothing runs for it\n' "$row" "$s"; continue
     fi
     c="$(_line_none_logs "$rec" "$row" "$cand" "$s")"
     if [ "$(printf '%s\n' "$c" | awk 'NF { n++ } END { print n + 0 }')" -ge 2 ]; then
@@ -1824,7 +1824,7 @@ _line_check_carry() {
     com=""; IFS=$'\t' read -r _ _ com car cand cbase _ out sui br t _ <<< "$(_line_check_entry "$rec" "$row")"
     if [ -z "$com" ]; then _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $?; fi
     [ -z "$t" ] || tr="$t"; _LINE_CHECK_COM="$com"
-    IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN _LINE_CHECK_BAR <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
+    IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
     [ "$LINE_SID" != - ] || LINE_SID=""
     if [ "$cand" = - ] || [ "$(git -C "$root" rev-parse --verify -q "${cand}^2" 2>/dev/null)" != "$com" ] \
         || { [ -n "$onhead" ] && [ "$cbase" != "$head" ]; }; then
@@ -2107,7 +2107,7 @@ _LINE_CITES_AWK='
       else if (ct[k] == "W" && index(s, cw[k])) hit[k] = "-" } }
   END { for (k = 1; k <= nk; k++) if (k in hit) printf "%s\t%s\t%s\t%s\n", ct[k], cc[k], hit[k], cw[k] }'
 _line_stale() {  # <plan> <row> <root> <base> <candidate> -> `<criterion><TAB><what it deletes>` per criterion held; 0 none · 1 held · 2 unreadable
-  # Folded from the log, never the kept file: the landing decides.
+  # Folded from the log as it stands: the landing decides.
   local plan="$1" row="$2" root="$3" base="$4" cand="$5" _PROOF_FRESH=1 rec rc cells crit diff hits out="" k c p w
   bionic_need proof.sh _proof_records || { printf 'proof-unloadable lib=%s\n' "$_LINE_LIB_DIR"; return 2; }
   rec="$(_proof_ask "$plan" reader_q_status "$plan" "$row")"; rc=$?
@@ -2162,21 +2162,23 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
 # The entry left the fold while carried: LANDED when a landing is its last close (a git merge too), else RETURNED, why
 # and log.
 _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
-  local last
-  last="$(line_answers "$1" -v r="$2" '
+  local last s
+  last="$(_line_log "$1" ready,returned,published -v r="$2" '
     function d(x) { return x == "" ? "-" : x }
-    line_kv("row") != r { next } $1 == "row" { c = line_kv("closed"); w = line_kv("close") == "returned" ? d(line_kv("why")) " " d(line_kv("log")) : "" }
-    $1 == "landed" { l = line_kv("commit"); a = line_kv("at") } END { print (l != "" && a >= c ? "published " l : w != "" ? "returned " w : "") }' 2>/dev/null)"
+    line_kv("row") != r { next } line_ev() == "ready" { o = 1; next }
+    line_ev() == "published" { l = line_kv("commit"); a = line_kv("at"); s = d(line_kv("suites")) }
+    o { o = 0; c = line_kv("at"); w = line_ev() == "returned" ? d(line_kv("why")) " " d(line_kv("log")) : "" }
+    END { print (l != "" && a >= c ? "published " l " " s : w != "" ? "returned " w : "") }' 2>/dev/null)"
   case "$last" in
     published\ *)
-      last="${last#* }"
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$6"; return 0 ;;
+      last="${last#* }"; s="${last#* }"; last="${last%% *}"; [ "$s" != - ] || s=none
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$s" "$6"; return 0 ;;
   esac
   printf 'RETURNED %s%s\n' "$2" "${last#returned}"; return 1
 }
 
 # A green proves only when the gate admitted its run (admitted= an epoch), or it is a whole run's (kind=regression) or
-# an older line with no admitted=. Every reader of a green reads it here, so a person's word proves nothing.
+# an older line with no admitted=.
 _LINE_GREEN_AWK='function line_green(  a) { a = line_kv("admitted"); return line_kv("result") == "green" && (a ~ /^[0-9]+$/ || !index($0, "|admitted=") || line_kv("kind") == "regression") }'
 # Proved: the latest green, red or absent verdict at <commit> or its tree=, of any row, is a proving green or absent.
 _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [result log admitted], when proved
@@ -2184,9 +2186,9 @@ _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [resu
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
   line_held "$1" || return 1
   t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
-  line_answers "$1" -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
-    $1 == "verdict" && (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s && line_kv("o") + 0 > b {
-      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green()); b = line_kv("o") + 0
+  _line_log "$1" verdict -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
+    (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s {
+      v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green())
         o = line_kv("commit") (f == "" ? "" : "\t" v "\t" line_kv("log") "\t" line_kv("admitted")) } }
     END { if (!ok) exit 1; print o }' 2>/dev/null
 }
@@ -2199,18 +2201,16 @@ _line_red_log() {  # <rec> <row> <candidate> <suite> -> its red verdict's log si
   _line_seen "$@" '{ if (line_kv("result") == "red" && line_kv("log") != "") print line_kv("log") }'
 }
 _line_seen() {  # <rec> <row> <candidate> <suite> <program>
-  line_answers "$1" -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
+  bionic_need reader.sh reader_filter || return 2
+  reader_filter "$1" "$LINE_ENTRY_EVENTS" state -v r="$2" -v c="$3" -v s="$4" '$1 == "seen" && line_kv("row") == r && line_kv("commit") == c && line_kv("suite") == s '"$5" 2>/dev/null
 }
 
-# Sets LINE_RED: declared (the row's debt suite), standing (every failing line fails at the accepted head too), row,
-# or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
+# Sets LINE_RED: declared (the row's debt suite), standing (`_line_same_red`), row, or replaced | gate. The head runs once per head and suite, a `verdict` at `commit=<head>`; a standing red is written
 # once per head, suite and cause; an environment one prints `STANDING <row> <suite> cause=environment against=<run> log=<log>`.
 _line_red_owner() {  # <plan> <rec> <row> <cbase> <suite> <candidate's log> <debt> <candidate>
   local plan="$1" rec="$2" row="$3" s="$5" head hr="" hl="" cause against
   if [ "${s##*/}" = "$7" ]; then LINE_RED=declared; return 0; fi
   LINE_RED=row
-  # A Lands-on command's log has no failing lines to compare.
-  ! bionic_lands_cmd "$s" >/dev/null || return 0
   head="$(line_head "$plan")" || return 0
   IFS=$'\t' read -r hr hl <<EOT
 $(_line_head_verdict "$rec" "$head" "$s")
@@ -2224,11 +2224,11 @@ EOT
     esac
   fi
   [ "$hr" = red ] || return 0
-  if [ "$(_line_new_fails "$6" "$hl")" -eq 0 ]; then
+  if _line_same_red "$6" "$hl"; then
     LINE_RED=standing
     cause="$(_line_cause "$plan" "$rec" "$head" "${8:-}" "$s")"; against="${cause#* }"; cause="${cause%% *}"
-    [ -n "$(line_answers "$rec" -v h="$head" -v s="$s" -v c="$cause" '
-      $1 == "standing" && line_kv("head") == h && line_kv("suite") == s && line_kv("cause") == c { print; exit }' 2>/dev/null)" ] \
+    [ -n "$(_line_log "$rec" standing -v h="$head" -v s="$s" -v c="$cause" '
+      line_kv("head") == h && line_kv("suite") == s && line_kv("cause") == c { print; exit }' 2>/dev/null)" ] \
       || line_event "$plan" standing "head=${head}" "suite=${s}" "lines=$(_line_fails "$hl" | awk 'END { print NR }')" "log=${hl}" \
            "cause=${cause}" "against=${against}" >/dev/null
     [ "$cause" != environment ] || printf 'STANDING %s %s cause=environment against=%s log=%s\n' "$row" "$s" "$against" "$hl"
@@ -2270,15 +2270,19 @@ _line_bisect() {  # <plan> <rec> <head> <suite> <rows, comma-joined> <their cand
   _line_new_red "$2" "${C[hi]}" "$4" "$3" || return 1
   LINE_CULPRIT="${R[hi]}"; LINE_CC="${C[hi]}"; LINE_LOG="${l#*$'\t'}"
 }
-# A WHOLE RUN'S RED: <suite>, red in the whole run at <head>, runs alone at the last whole run's head F and, green
-# there, over `proof_head`'s landings since by the bisect. Prints and records `<suite> red at <row> <landing>` (a red
-# verdict with whole=<head>) or `standing <suite>` (a standing event naming no row). rc 1 none named, 2 refused.
+# A WHOLE RUN'S RED: <suite>, red at <head>, is bisected over the landings since F, the newest whole run it was green
+# in; prints and records the landing (a verdict, whole=<head>) or `standing <suite>`. rc 1 none named, 2 refused.
 line_whole_red() {  # <plan> <suite> <head>
-  local rec root f="" rows="" cands="" w c r rc=1
-  rec="$(line_log "$1")" && root="$(_line_root "$1")" && bionic_need proof.sh proof_head || return 2
+  local rec root f rows="" cands="" all=" " w c r rc
+  rec="$(line_log "$1")" && root="$(_line_root "$1")" && bionic_need proof.sh proof_green_floor || return 2
+  f="$(proof_green_floor "$1" "$root" "$2" "$3")"; rc=$?
+  [ "$rc" != 1 ] || { echo "$2 red with no earlier whole run it was green in; no landing can be named"; return 1; }
+  [ "$rc" = 0 ] || return 2
+  rc=1
   while read -r w c r _; do
-    case "$w" in whole) f="$c" ;; landing) rows="$rows,${r#row=}"; cands="$cands,$c" ;; esac
-  done <<< "$(proof_head "$1" "$root" "$3")"
+    [ "$w" = landing ] || continue
+    r="${r#row=}"; rows="$rows,${r%%,*}"; cands="$cands,$c"; all="$all$c=$r "
+  done <<< "$(_proof_past_f "$1" "$root" "$f" "$3" "" list)"
   [ -n "$cands" ] && _LINE_LT="$(landing_tree_take "$root")" || return 1
   _LINE_WHOLE=1; _LINE_KEY="$(_line_landing_key "$root" "$1" whole)"; _line_me; _line_drain_init
   _line_probe "$1" "$rec" - "$f" "$2" "$f" || rc=2
@@ -2286,7 +2290,7 @@ line_whole_red() {  # <plan> <suite> <head>
     1red) line_event "$1" standing "head=$3" "suite=$2" "log=$LINE_LOG" cause=code against=- >/dev/null && echo "standing $2" && rc=0 ;;
     1green) _line_bisect "$1" "$rec" "$f" "$2" "${rows#,}" "${cands#,}" "$f"; rc=$?
       [ "$rc" != 0 ] || { line_verdict_event "$1" "row=$LINE_CULPRIT" "commit=$LINE_CC" "suite=$2" result=red "log=$LINE_LOG" \
-        "whole=$3" >/dev/null && echo "$2 red at $LINE_CULPRIT $LINE_CC"; } ;;
+        "whole=$3" >/dev/null && r="${all#* $LINE_CC=}" && echo "$2 red at ${r%% *} ${LINE_CC:0:12}, green at the whole run at ${f:0:12}"; } ;;
   esac
   landing_tree_free "$_LINE_LT"; _LINE_LT=""; _LINE_WHOLE=""
   return "$rc"
@@ -2301,14 +2305,14 @@ _line_probe() {  # <plan> <rec> <row> <commit> <suite> <the row's base>
   LINE_PROBE="$5" _line_verdict_put "$1" "$3" "$4" "$5" "$LINE_RESULT" "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null
   [ "$LINE_RESULT" != discarded ]
 }
-# Any red counts when the head's run is not red or the suite is a Lands-on command.
-_line_new_red() {  # <rec> <commit> <suite> <head> -> 0 when red with a failing line the head's run lacks
+# Any red counts when the head's run is not red.
+_line_new_red() {  # <rec> <commit> <suite> <head> -> 0 when red and not the same red as the head's run
   local r l hr hl
   IFS=$'\t' read -r r l <<< "$(_line_head_verdict "$1" "$2" "$3")"
   [ "$r" = red ] || return 1
   IFS=$'\t' read -r hr hl <<< "$(_line_head_verdict "$1" "$4" "$3")"
-  [ "$hr" = red ] && ! bionic_lands_cmd "$3" >/dev/null || return 0
-  [ "$(_line_new_fails "$l" "$hl")" -gt 0 ]
+  [ "$hr" = red ] || return 0
+  ! _line_same_red "$l" "$hl"
 }
 # A standing red's cause: `environment <stamp|verdict>:<commit>@<at>`, the newest green of <suite> or whole run at a
 # commit with the head's or the candidate's tree; else `code -`.
@@ -2331,29 +2335,25 @@ _line_cause() {  # <plan> <rec> <head> <candidate | empty> <suite>
 # hooks/poker/line.sh asks for lib/proof.sh by this name.
 _line_load_proof() { bionic_need proof.sh _proof_records; }
 _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its latest such verdict
-  line_answers "$1" -v c="$2" -v s="$3" '
-    $1 == "verdict" && line_kv("commit") == c && line_kv("suite") == s && line_kv("o") + 0 > b {
-      r = line_kv("result"); if (r == "green" || r == "red") { v = r "\t" line_kv("log"); b = line_kv("o") + 0 } }
+  _line_log "$1" verdict -v c="$2" -v s="$3" '
+    line_kv("commit") == c && line_kv("suite") == s && (r = line_kv("result")) ~ /^(green|red)$/ { v = r "\t" line_kv("log") }
     END { if (v != "") print v }' 2>/dev/null
 }
 _line_fails() {  # <log> -> its `FAIL: <label>` lines, indent, carriage return and trailing blanks dropped
   awk '{ sub(/\r$/, ""); sub(/^[ \t]+/, ""); if (index($0, "FAIL: ") != 1) next; sub(/[ \t]+$/, ""); print }' "$1" 2>/dev/null
 }
-# Counted one for one: a label the head fails once and the candidate twice is one more.
-_line_new_fails() {  # <candidate's log> <head's log> -> how many failing lines the head lacks
+# A run that failed no line is no evidence its red is the head's.
+_line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing line, one for one, fails at the head
   { _line_fails "$2" | sed 's/^/h /'; _line_fails "$1" | sed 's/^/c /'; } \
-    | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { c[k]++; if (c[k] > h[k]) n++ } END { print n + 0 }'
+    | awk '{ k = substr($0, 3) } /^h / { h[k]++; next } { n++; if (++c[k] > h[k]) x++ } END { exit !(n > 0 && x == 0) }'
 }
 
 # The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
-  line_answers "$1" -v r="$2" -v c="$3" '
-    line_kv("row") != r || $1 != "row" && line_kv("commit") != c { next }
-    $1 == "row" && line_kv("open") != "" { d = line_kv("debt") }
-    $1 == "verdict" && (s = line_kv("suite")) && line_kv("o") + 0 > t[s] { t[s] = line_kv("o") + 0; v[s] = line_kv("result") }
-    $1 == "seen" { w[line_kv("suite")] = line_kv("result") }
-    END { for (s in w) v[s] = w[s]
-          if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
+  _line_log "$1" ready,returned,published,verdict -v r="$2" -v c="$3" '
+    line_kv("row") != r { next } line_ev() == "ready" { d = line_kv("debt"); next } line_ev() != "verdict" { d = ""; next }
+    line_kv("commit") == c && (s = line_kv("suite")) != "" { v[s] = line_kv("result") }
+    END { if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
           exit 1 }' 2>/dev/null
 }
 # One `debt:` line: row, branch, head, suite, LINE_DEBT_TOKEN, instant. Sets LINE_DEBT_ID and LINE_DEBT_SUITE (empty
@@ -2373,26 +2373,30 @@ _line_debt_write() {  # <rec> <row> <row commit> <candidate> <row branch> <at>
 }
 
 _line_suite_log() {  # <rec> <row> <suite> <candidate> -> a new `line/<row>-<suite>-<12 hex>[-<n>].log` beside the record
-  local d="${1%/*}/line" b p c n=1
+  local d="${1%/*}/line" b p n=1
   mkdir -p "$d" 2>/dev/null
   b="${3##*/}"
-  ! c="$(bionic_lands_cmd "$3")" || b="cmd-$(printf '%s' "$c" | tr -c 'A-Za-z0-9._-' '_' | cut -c1-40)"
   b="${d}/${2//\//-}-${b%.test.sh}-$(printf '%.12s' "$4")"
   p="${b}.log"
   while [ -e "$p" ]; do n=$((n + 1)); p="${b}-${n}.log"; done
   printf '%s' "$p"
 }
 
-# `none` when the run ended by a signal, could not start (126, 127, no rc), or its log holds no end line (`<file>:
-# <p>/<t> passed, <f> failed` or `Gating: <p> passed, 0 failed`); else green on rc 0, red on any other. A Lands-on
-# command is judged by its exit alone.
-_line_verdict() {  # <rc> <log> [<lands_on entry>]
+# `none` when killed, unstarted (126, 127, no rc) or not ended; else green on rc 0, red on any other.
+_line_verdict() {  # <rc> <log> <suite file name>
   case "${1:-}" in ''|*[!0-9]*) echo none; return 0 ;; esac
-  if bionic_lands_cmd "${3:-}" >/dev/null; then if [ "$1" = 0 ]; then echo green; else echo red; fi; return 0; fi
   # A failed run whose log holds the shell's refusal of a fork did not run.
-  if [ "$1" -ge 126 ] || ! grep -Eq '^([^ ]+: [0-9]+/[0-9]+ passed, [0-9]+ failed( |$)|Gating: [1-9][0-9]* passed, 0 failed$)' "$2" 2>/dev/null \
-    || { [ "$1" != 0 ] && bionic_fork_refused "$2"; }; then echo none
+  if [ "$1" -ge 126 ] || ! _line_ended "$2" "${3:-}" || { [ "$1" != 0 ] && bionic_fork_refused "$2"; }; then echo none
   elif [ "$1" = 0 ]; then echo green; else echo red; fi
+}
+# Only the suite's own end ends it: its assert.sh tally, or tests/run.sh's row for it, then `Gating:`.
+_line_ended() {  # <log> <suite file name> -> 0 when the log holds that suite's end
+  [ -n "$2" ] || return 1
+  awk -v s="$2" '
+    index($0, s ": ") == 1 && substr($0, length(s) + 3) ~ /^[0-9]+\/[0-9]+ passed, [0-9]+ failed( |$)/ { e = 1; exit }
+    index($0, "  " s " ") == 1 { t = substr($0, length(s) + 3); sub(/^ +/, "", t); if (index(t, "✓ PASS") == 1 || index(t, "✗ FAIL") == 1) d = 1; next }
+    d && /^Gating: [0-9]+ passed, [0-9]+ failed$/ { e = 1; exit }
+    END { exit !e }' "$1" 2>/dev/null
 }
 
 _line_replaced() {  # <rec> <plan> <row> <cbase> -> 0 when the check's entry closed or its commit changed
@@ -2438,7 +2442,7 @@ _line_prove_start() {  # <rec> <row> <candidate> <tree> <suite> -> LINE_LOG, LIN
 }
 # An ended runner: LINE_RESULT green | red | none, or gate when not admitted (LINE_LOG says why); LINE_AT its
 # admission's epoch or `-`. Its result file is removed.
-_line_prove_end() {  # <result file> [<suite>]
+_line_prove_end() {  # <result file> <suite file name>
   local r
   LINE_AT="$(_line_run_at "$1")"
   LINE_PROMISED="$(_line_run_at "$1" promised)"; LINE_ACTUAL="$(_line_run_at "$1" actual)"
@@ -2673,7 +2677,7 @@ _line_drain_stop() {  # kill|await <plan> <rec> <row> <candidate> <cbase>
   _LINE_DH="$_LINE_DN"; _LINE_DK="$_LINE_DN"
 }
 # A path at its path; a bare name at `tests/<name>`, else the one tracked file of that name, else `tests/<name>`.
-_line_suite_path() {  # <landing tree> <suite as lands_on= holds it> -> the suite's path in that tree
+_line_suite_path() {  # <landing tree> <suite as the hand landing or the change names it> -> the suite's path in that tree
   local tree="$1" name="$2" f hit="" n=0
   case "$name" in */*) printf '%s\n' "$name"; return 0 ;; esac
   if [ ! -e "$tree/tests/$name" ]; then
@@ -2686,17 +2690,6 @@ LINE_LS
     [ "$n" -ne 1 ] || { printf '%s\n' "$hit"; return 0; }
   fi
   printf 'tests/%s\n' "$name"
-}
-_line_removed() {  # <root> <base> <candidate> <suite> -> 0 when <base> holds the suite and the commit <candidate> does not
-  _line_holds "$1" "${2:-}" "${4:-}" && ! _line_holds "$1" "${3:-}" "${4:-}" \
-    && git -C "$1" cat-file -e "${3:-}^{commit}" 2>/dev/null
-}
-_line_holds() {  # <root> <commit> <suite> -> 0 when <commit> is a commit holding the suite
-  local root="$1" c="${2:-}" name="${3:-}"
-  { [ -n "$c" ] && [ -n "$name" ] && git -C "$root" cat-file -e "${c}^{commit}" 2>/dev/null; } || return 1
-  case "$name" in */*) git -C "$root" cat-file -e "${c}:${name}" 2>/dev/null; return ;; esac
-  git -C "$root" cat-file -e "${c}:tests/${name}" 2>/dev/null && return 0
-  git -C "$root" ls-tree -r --name-only "$c" 2>/dev/null | awk -F/ -v n="$name" '$NF == n { f = 1 } END { exit !f }'
 }
 # The runner, in its own `bash -c`: ask, run, sample the gate while the suite runs (a locked read raises the peak),
 # end the request with the suite's code; stop the suite if the carrier is gone. It asks in this shell, since gate_end
@@ -2716,9 +2709,7 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
     p=""
     if [ -e "$2/.git" ]; then
       s="$(_line_suite_path "$2" "$1")"
-      if c="$(bionic_lands_cmd "$1")"; then
-        bionic_command_start ${id:+--admit "$id"} "$2" "$c" > "$3" 2>&1 && p="$BIONIC_SUITE_PID"
-      elif [ "${s#tests/}" = "${s##*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
+      if [ "${s#tests/}" = "${s##*/}" ] && grep -qF -- --only "$2/tests/run.sh" 2>/dev/null; then
         BIONIC_SUITE_SCRUB="$DETACH_SCRUB" bionic_suite_start ${id:+--admit "$id"} "$2" tests/run.sh --only "${s#tests/}" > "$3" 2>&1 \
           && p="$BIONIC_SUITE_PID"
       else

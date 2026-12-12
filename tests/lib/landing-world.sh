@@ -16,7 +16,7 @@ ll_build_relocate() (  # <old> <new>
   world_relocate "$1" "$2" || exit 1
   set -- "$2"/repo.*
   [ -d "$1/.git" ] || exit 1
-  rm -rf "$1/.git/bionic-seal"
+  find "$1/.git/bionic-seal" -mindepth 1 -maxdepth 1 ! -name '*.log' ! -name '*.copy' -exec rm -rf {} +
   . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/seal.sh" && . "${BASH_SOURCE[0]%/*}/seal-fixture.sh" || exit 1
   seal_fixture "$(ll_plan "$1")" && seal_binding_put "$1" "$WORLD_SID" "$(ll_plan "$1")"
 )
@@ -30,12 +30,21 @@ ll_world() {  # -> a world root, a private copy of the run's one build; its plan
   printf '%s' "$r"
 }
 
-ll_launch() {
-  local r="$1" t="$2" l="$3"
+# Each named suite the row's tree holds gets one committed comment line, so the landing runs it.
+ll_launch() {  # <root> <row> <suites, split by commas or blanks, bare or by path> [<roster field>...]
+  local r="$1" t="$2" l="$3" s f n=0
   shift 3
-  printf '%s|row=%s|lands_on=%s\n' \
+  printf '%s|row=%s\n' \
     "$(roster_row_fixture status=intended session="$WORLD_SID" name="wx-$t" agent_id="b00$t" plan="$(ll_plan "$r")" "$@")" \
-    "$t" "$l" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"
+    "$t" >> "$r/.bionic/tmp/roster-$WORLD_SID.state"
+  [ -d "$r/.worktrees/$t" ] || return 0
+  for s in $(printf '%s' "$l" | tr ',' ' '); do
+    case "$s" in */*) f="${s#./}" ;; *) f="tests/$s" ;; esac
+    f="${f%.test.sh}.test.sh"
+    [ -f "$r/.worktrees/$t/$f" ] || continue
+    printf '# touched by the landing fixture\n' >> "$r/.worktrees/$t/$f" && git -C "$r/.worktrees/$t" add -- "$f" && n=$((n + 1))
+  done
+  [ "$n" = 0 ] || git -C "$r/.worktrees/$t" commit -qm "$t: touches the suites it lands on"
 }
 
 ll_carrier_env() {

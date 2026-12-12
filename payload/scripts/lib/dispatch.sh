@@ -12,7 +12,6 @@
 #   dispatch_refuse <wire> <key> [...]  says the key and refuses on <wire> (exit2 or deny); never returns
 #   dispatch_finding <key> [facts...]   says the key and records it in the pool; never exits
 #   dispatch_refuse_findings            spends the pool as one refusal, or returns when it is empty
-#   dispatch_keys                       every key, one per line
 #
 # THE POOL. Every state and brief arm records its fault and the wall carries on, so one refusal names
 # every fault the wall found: one fault in its arm's own words and detail, several as the first fault's
@@ -51,18 +50,8 @@ Fix: render the brief for this dispatch; it writes briefs/${name:-<name>}.md and
 Then retry the dispatch."
 }
 
-dispatch_keys() {
-  printf '%s\n' deadline attest-none attest-failed plan-unreadable \
-    watch-never watch-stopped \
-    reviewer-retired facts-unread fill-missing unapproved unbound name-ambiguous approval-waits approval-unread \
-    waits-unread nested-writer worktree budget in-flight deliverable-outside proto-row proto-tree proto-path \
-    no-deliverable no-suites row-unknown row-mismatch lands-none live-writer brief-unreadable brief-unnamed \
-    brief-outside brief-absent brief-unrendered brief-unsummed brief-unsummable brief-edited brief-other-name \
-    brief-other-row brief-slot roster-link row-unbuilt roster-unwritable
-}
-
 dispatch_say() {  # <key> [facts...]
-  local key="${1-}" a b c q p w
+  local key="${1-}" a b c q p w r s
   shift
   DISPATCH_FACT=""; DISPATCH_FIX=""; DISPATCH_DETAIL=""
   case "$key" in
@@ -245,13 +234,13 @@ working in another, and the tree's lease carries no row accounting for the orche
 
 Fix: dispatch from ${3-}. A dispatched agent working in its own tree may dispatch
 from there — this refusal is the main thread's alone." ;;
-    budget)  # <cap> <open> <with this dispatch> <open writer names, one per line> <ack script word>
+    budget)  # <cap> <open> <with this dispatch> <name TAB row TAB state per open writer> <ack script word>
              # <parallel-budget line> <plan> <person|scale> <scale> <hook dir>
       a=""
-      while IFS= read -r b; do
+      while IFS=$'\t' read -r b r s; do
         [ -n "$b" ] || continue
         a="${a:+$a
-}    open: ${b} — once it has landed, close it: bash ${5-} ack $(refuse_quote "$b")"
+}    open: ${b} (row ${r:--}, ${s}) — once it has landed, close it: bash ${5-} ack $(refuse_quote "$b")"
       done <<DISPATCH_WRITERS
 ${4-}
 DISPATCH_WRITERS
@@ -373,6 +362,12 @@ Or waive it — the reason is recorded on the session roster either way:
     Deliverable-waiver: <why this dispatch produces nothing durable>
 
 Then retry the dispatch." ;;
+    duration)
+      _dispatch_words "this brief states no time the tool can read" "add Expected duration:" \
+"Expected duration: ${1:-absent} — the tick names an agent past its time by this line; write a time
+parse_seconds reads (90s, 30m, 1h).
+
+Then retry the dispatch." ;;
     no-suites)
       _dispatch_words "this brief declares no Files: and no Suites:" "declare Suites:" \
 "An agent with no declared instrument runs whatever it decides to run, and the budget binds
@@ -408,16 +403,6 @@ different rows. A name that matches no row may carry any Row:.
 
 Fix: name the agent for its row (the name the Patrol's FILL line printed), or give Row: the id that
 name matches, or drop Row: and let the name bind.
-
-Then retry the dispatch." ;;
-    lands-none)  # <the path that is not prose> <the brief's reason> <Files>
-      _dispatch_words "Lands-on: none, not prose: $(bionic_trunc "${1-}" 23)" "add suites or prose:" \
-"Lands-on: none on a row whose Files name ${1-}, which is not prose: only a whole run at its commit proves it; name the suites that read it in Lands-on:, or list it under prose: in .bionic/config.yaml
-    Given: Lands-on: none ${2-}
-    Files: ${3-}
-
-The prose list holds the record and the notes no suite executes. A path outside it is read by a suite or runs as code, so
-the row must land on the suites that read it.
 
 Then retry the dispatch." ;;
     live-writer)  # <row> <live writer> <its session> <dispatch name> <the row's tree> <this session>

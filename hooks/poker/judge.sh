@@ -2,32 +2,21 @@
 # hooks/poker/judge.sh — the judge and the verbs that ask it (current, judge, cover). A part of
 # hooks/session-poker.sh, which sets every global and loads it; defines functions only.
 
-# cur8_owed_waivers settles the ledger (lib/owed.sh): a `failing` review line opens `waive:<question>` (the waive
-# verb closes it), any other question's item closes. With the unruled AC ids, it opens `row:<AC>` for each (the release
-# approval card settles it) and closes every other `row:` item; without them the row items stay. Opening is idempotent
-# per key. Prints nothing; never changes the verdict.
-cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0; the no-channel line on stderr when it opened one
-  local q fl k o=""
-  declare -F owed_open >/dev/null 2>&1 || return 0
+# cur8_owed_waivers settles the ledger (lib/owed.sh) by closing; the release card opens. A question not `failing`
+# closes `waive:<question>`; given the unruled AC ids, each other `row:` item closes. Prints nothing.
+cur8_owed_waivers() {  # <facts_state output> [<unruled AC ids, one per line>] -> always 0
+  local q k
   for q in $PROOF_QUESTIONS; do
-    fl="$(printf '%s\n' "$1" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $(NF - 1) == "failing" { print; exit }')"
-    if [ -n "$fl" ]; then
-      OWED_ROOT="$PV_REPO" owed_open "waive:$q" "waiver: $q" "$fl" >/dev/null 2>&1 && o=yes
-    else
+    printf '%s\n' "$1" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $(NF - 1) == "failing" { f = 1 } END { exit !f }' ||
       poker_owed_close "$PV_REPO" "waive:$q" "no longer failing"
-    fi
   done
   [ "$#" -ge 2 ] || return 0
-  for k in $2; do
-    OWED_ROOT="$PV_REPO" owed_open "row:$k" "ruling: row $k" "$(cur8_unruled_line "$k")" >/dev/null 2>&1 && o=yes
-  done
   while IFS= read -r k; do
     case "$k" in row:?*) : ;; *) continue ;; esac
     /usr/bin/grep -qxF "${k#row:}" <<< "$2" || poker_owed_close "$PV_REPO" "$k" "ruled"
   done <<OWED_ROWS
 $(OWED_ROOT="$PV_REPO" owed_list 2>/dev/null | cut -f1)
 OWED_ROWS
-  [ -z "$o" ] || owed_unheard >&2 || :
   return 0
 }
 
@@ -116,7 +105,7 @@ cur8_approved_head() {
 # branch's ref (`proof_branch_head`, never a checkout's head), set in PV_HEAD8; otherwise refuses `current <step>`,
 # exit 1, printing each owed line that does not hold. At 8 every matrix row must be ruled, and a plan that integrates
 # (`units_release_asked`) also needs the release approval to hold at that head.
-# It judges on the present beside the log's sealed copy (`_PROOF_FRESH`).
+# It judges on a fill no older than the log (`_PROOF_FRESH`).
 cur7_judge() {
   local step="$1" wb out rc err _PROOF_FRESH=1
   if ! bionic_need proof.sh facts_state; then
@@ -150,7 +139,7 @@ cur7_judge() {
   err="$(cat "$PV_NEW.judge" 2>/dev/null)"; rm -f "$PV_NEW.judge"
   # Under `--check` the ledger functions do nothing, so the check prints the advance's words and writes no ledger.
   if [ "$rc" -ne 2 ]; then
-    ( [ -z "${PV_CHECK:-}" ] || { owed_open() { :; }; owed_list() { :; }; poker_owed_close() { :; }; }
+    ( [ -z "${PV_CHECK:-}" ] || { owed_list() { :; }; poker_owed_close() { :; }; }
       if [ "$step" = 8 ]; then cur8_owed_waivers "$out" "$unruled"; else cur8_owed_waivers "$out"; fi )
   fi
   # The approval is asked last: asked first, its refusal would hide the other facts from the release card.

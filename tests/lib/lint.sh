@@ -13,8 +13,9 @@
 #   ONEHOME   a copy of an idiom whose home is elsewhere, as the same check finds one in a changed file, named with its home
 #   IDENTITY  a test giving git an identity outside a case marked as its subject, or a file spelling tests/lib/identity.sh's
 #   CLOCK     a sleep under 30 s outside a while or until loop; a poll whose timeout is its answer; `# clock-wait: <why>` passes
-#   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones and
-#             a larger share than at the first parent of the merge the tree stands at; no merge, no base, no hit
+#   COMMENT   a code file (a shell file outside tests/) whose comment characters are over a third of its executable ones,
+#             a larger share than at the first parent of the merge the tree stands at, and more than there: code removed
+#             alone adds no comment; no merge, no base, no hit
 
 set -uo pipefail
 
@@ -686,7 +687,7 @@ lint_comment() {
       cur="$(lint_share "$root" "$p")"; old="$(lint_share "$root" "$p" HEAD^1)"
       x="${cur% *}"; m="${cur#* }"; x0="${old% *}"; m0="${old#* }"
       [ "$m" -gt $((x / 3)) ] || continue
-      if [ "$m0" -gt 0 ]; then [ $((m * x0)) -gt $((m0 * x)) ] || continue; fi
+      if [ "$m0" -gt 0 ]; then [ "$m" -gt "$m0" ] && [ $((m * x0)) -gt $((m0 * x)) ] || continue; fi
       echo "COMMENT $p $m/$x over a third and above its base's $m0/$x0"
     done < "$2"
   )

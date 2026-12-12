@@ -12,8 +12,7 @@
 # digits and `:._-`) holds at most one open round, its last; closed rounds stay, as the run's clock.
 #
 # The root is OWED_ROOT, BIONIC_ROOT, else project_root; the session OWED_SID, BIONIC_SID, else
-# CLAUDE_CODE_SESSION_ID; the run OWED_PLAN's, else the session's bound plan. No session or root, or a linked store or
-# directory: rc 1, nothing written. Nothing on stderr. Bash 3.2.
+# CLAUDE_CODE_SESSION_ID. Nothing on stderr. Bash 3.2.
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need root.sh project_root || :
@@ -244,23 +243,16 @@ _OWED_ROUND_AWK='
   line_kv("state") == "open" { round(k, r, "open", line_kv("at"), "-"); next }
   { o = line_kv("opened"); round(k, r, "closed", (o == "" ? "-" : o), line_kv("at")) }'
 
-# owed_stops <plan> <root> <since epoch> -> `<n><TAB><minutes|unverified>` over closed rounds opened after <since>.
+# owed_stops <plan> -> `<n> <minutes>`: the person's asks since step 3
 _OWED_EP_AWK='function ep(x) { if (x == "" || x == "-") return -1; if (length(x) == 17) x = substr(x, 1, 16) ":00Z"; return iso2epoch(x) }'
 owed_stops() {
   local l
-  [ "${3:-}" -ge 0 ] 2>/dev/null || return 1
-  l="$(owed_lines "$1" "$2")" || return 1
-  printf '%s\n' "$l" | OWED_P='^(approve:.+|decide:D[0-9]+|ruling:.+|waive:.+|gate:.+|hold:.+)$' awk -F'|' -v s="$3" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
-    function round(k, r, st, o, c,   a, b) {
-      if (st == "open") return
-      a = ep(o); b = ep(c)
-      if (a < 0) { if (b > s) { n++; untimed = 1 } return }
-      if (a > s) { n++; if (b >= a) t += b - a; else untimed = 1 }
-    }'"$_OWED_ROUND_AWK"'
-    END { printf "%d\t%s\n", n, untimed ? "unverified" : sprintf("%d", t / 60 + 0.5) }'
+  bionic_need reader.sh reader_kept_read && l="$(reader_kept_read "$1" state '$1 == "run" { a = line_kv("step3") }
+    $1 == "asked" && line_kv("kind") ~ /^(approve|decide|ruling|waive|gate|hold)$/ { n += line_kv("n_after"); t += line_kv("secs_after"); u += line_kv("untimed") }
+    END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
-# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts a caller has made ready.
+# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
@@ -296,12 +288,9 @@ owed_scope_key() {
 }
 
 owed_standing() {
-  bionic_need present.sh present_read || return 2
-  present_at "$1"
-  present_read '$1 == "act" && line_kv("ev") == "approval" && (k = line_kv("key")) ~ /^standing\.[0-9]+$/ {
-      if (line_kv("lifted") == "1") delete S[k]; else if ((v = line_kv("scope")) != "") { o[++n] = k; S[k] = v "\t" line_kv("at") "\t" line_kv("said") } }
-    $1 == "use" { k = line_kv("by"); U[k] = U[k] (U[k] == "" ? "" : " ") line_kv("key") "@" substr(line_kv("at"), 1, 10) }
-    END { for (i = 1; i <= n; i++) if (o[i] in S) print o[i] "\t" S[o[i]] "\t" U[o[i]] }'
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$1" state '$1 == "rule" && line_kv("scope") != "" { u = line_kv("used"); gsub(",", " ", u)
+      print line_kv("key") "\t" line_kv("scope") "\t" line_kv("at") "\t" line_kv("said") "\t" u }'
 }
 
 _owed_covered() {

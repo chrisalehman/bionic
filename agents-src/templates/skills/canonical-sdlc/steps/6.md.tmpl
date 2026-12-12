@@ -18,4 +18,4 @@ By the core's rigor principle, review is one event at Step 6, once the code sett
 
 **The waiver is the user's.** `session-poker.sh waive <question> '<reply>'` appends one waiver event at the working head, covering that question up to that head. An agent never waives.
 
-**The order.** The reviewers read the head the regression left green; a required change is a fix row with its own tests, read again where it changed. At Step 7 the release row (`approval:plan, head`) lands and the user approves its head. `approval:release` and `approval:merge` sit on the integrate row, each a decision on the release approval card.
+**The order.** The reviewers read the head the regression left green; a required change is a fix row with its own tests, read again where it changed. A pass read again restates every finding it keeps, and the newest pass of a question replaces the earlier one everywhere. At Step 7 the release row (`approval:plan, head`) lands and the user approves its head. `approval:release` and `approval:merge` sit on the integrate row, each a decision on the release approval card.

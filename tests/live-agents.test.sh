@@ -644,4 +644,139 @@ row_open_errexit_probe "$T_STALE" "research-code-map"
 expect_eq "set -e caller: live_row_open STALE -> 3" "3" "$RERC"
 row_open_errexit_probe "$T_GARBAGE" "research-code-map"
 expect_eq "set -e caller: live_row_open unparseable -> 4" "4" "$RERC"
+
+section "§ STOPS — a made stop is read as made"
+# live_stops <transcript.jsonl>
+#   stdout  `<target> <ts>` for each main-thread TaskStop whose result is not an error, in transcript order; the target is
+#           the first present of .input.task_id, .input.name, .input.shell_id; the ts is normalised to three fraction digits
+#   exit 0  always; nothing for an unreadable transcript
+# The stop is read from its own tool_use and its own result, never from the ListAgents panel, which lags the stop: a
+# ListAgents answer written after the stop that still lists the target changes nothing (s3).
+
+entry_stop() {  # <ts> <tool_use_id> <input json>
+  printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"TaskStop","input":%s}]}}\n' \
+    "$1" "$2" "$3"
+}
+
+entry_result_error() {  # <ts> <tool_use_id> <text>
+  printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","is_error":true,"content":%s}]}}\n' \
+    "$1" "$2" "$(json_str "$3")"
+}
+
+call_live_stops() {
+  STOUT="$(bash -c 'set -u; . "$1"; live_stops "$2"' _ "$LIB" "$1" 2>"$SANDBOX/.stderr")"
+  STRC=$?
+  STERR="$(cat "$SANDBOX/.stderr" 2>/dev/null)"
+}
+
+DEFS_STOPS="$(bash -c 'set -u; . "$1"; type -t live_stops' _ "$LIB" 2>/dev/null)"
+expect_eq "defines live_stops as a function" "function" "$DEFS_STOPS"
+
+T_STOPS="$SANDBOX/stops.jsonl"
+{
+  entry_prompt      "2026-09-05T03:00:00.000Z" "stop the finished ones"
+  entry_stop        "2026-09-05T03:07:46.123Z" "toolu_stop_ok"   '{"task_id":"s6-stop-resolution"}'
+  entry_tool_result "2026-09-05T03:07:46.900Z" "toolu_stop_ok"   '{"message":"Successfully stopped task"}'
+  entry_stop        "2026-09-05T03:08:10.000Z" "toolu_stop_bad"  '{"task_id":"no-such-name"}'
+  entry_result_error "2026-09-05T03:08:10.500Z" "toolu_stop_bad" "<tool_use_error>No task found with ID: no-such-name</tool_use_error>"
+  entry_stop        "2026-09-05T03:08:20.000Z" "toolu_stop_nm"   '{"name":"s5-dispatch-budget"}'
+  entry_tool_result "2026-09-05T03:08:20.250Z" "toolu_stop_nm"   'stopped'
+  entry_stop        "2026-09-05T03:08:30.000Z" "toolu_stop_sh"   '{"shell_id":"b22rgfd0q"}'
+  entry_tool_result "2026-09-05T03:08:30.100Z" "toolu_stop_sh"   'stopped'
+  entry_stop        "2026-09-05T03:08:40.000Z" "toolu_stop_tab"  '{"task_id":"a\tb\nc"}'
+  entry_tool_result "2026-09-05T03:08:40.100Z" "toolu_stop_tab"  'stopped'
+  entry_tool_use    "2026-09-05T03:09:00.000Z" "ListAgents" "toolu_list_after"
+  entry_tool_result "2026-09-05T03:09:01.000Z" "toolu_list_after" "$BODY_S6_RUNNING"
+} > "$T_STOPS"
+
+call_live_stops "$T_STOPS"
+expect_eq "s1: a TaskStop with a plain result prints its target and its time, a refused one prints nothing, in order" \
+  "$(printf 's6-stop-resolution 2026-09-05T03:07:46.123\ns5-dispatch-budget 2026-09-05T03:08:20.000\nb22rgfd0q 2026-09-05T03:08:30.000\na_b_c 2026-09-05T03:08:40.000')" \
+  "$STOUT"
+expect_eq "s1: exit 0" "0" "$STRC"
+expect_empty "s1: writes nothing to stderr" "$STERR"
+
+expect_absent "s2: a TaskStop whose result is an error prints nothing" "no-such-name" "$STOUT"
+
+# s3: the answer after the stop still lists the stopped name as running; the stop stays printed.
+call_live_agents "$T_STOPS"
+expect_contains "s3: the later ListAgents answer still lists the stopped target as running" "s6-stop-resolution|bionic:senior-implementor|running" "$OUT"
+call_live_stops "$T_STOPS"
+expect_contains "s3: …and the stop is still printed" "s6-stop-resolution 2026-09-05T03:07:46.123" "$STOUT"
+
+# s4: the panel's reading is byte for byte what it was before the scan learned the stops.
+call_live_agents "$T_STOPS"
+expect_eq "s4: live_agents over the same file prints its two teammate lines, as before" \
+  "$(printf 's6-stop-resolution|bionic:senior-implementor|running\ns5-dispatch-budget|bionic:implementor|running')" "$OUT"
+expect_eq "s4: …FRESH" "0" "$ST"
+expect_eq "s4: …with the one contract line" "live-agents: fresh age=0" "$ERR"
+
+# the cache: a tick that read the panel scans once; a grown file reads again.
+CACHE_PROBE="$(bash -c '
+  set -u; . "$1"
+  live_agents "$2" >/dev/null 2>&1 || :
+  k1="$_LA_STOPS_KEY"
+  live_stops "$2" >/dev/null
+  k2="$_LA_STOPS_KEY"
+  printf "%s\n" "$(printf "%s" "$k2" | wc -c | tr -d " ")"
+  [ "$k2" = "$(_la_cache_key "$2")" ] && echo same || echo differ
+' _ "$LIB" "$T_STOPS")"
+expect_contains "live_stops keeps the panel's cache key in _LA_STOPS_KEY" "same" "$CACHE_PROBE"
+
+SCANS="$SANDBOX/scans.count"
+: > "$SCANS"
+SCAN_ONCE="$(SCANS="$SCANS" bash -c '
+  set -u; . "$1"
+  eval "_la_scan_real() $(declare -f _la_scan | sed 1d)"
+  _la_scan() { echo scan >> "$SCANS"; _la_scan_real "$@"; }
+  live_agents "$2" >/dev/null 2>&1 || :
+  live_stops "$2" >/dev/null
+  live_stops "$2" >/dev/null
+  wc -l < "$SCANS" | tr -d " "
+' _ "$LIB" "$T_STOPS")"
+expect_eq "a tick that read the panel and then the stops scanned the transcript once" "1" "$SCAN_ONCE"
+
+GROWN="$SANDBOX/stops-grown.jsonl"
+cp "$T_STOPS" "$GROWN"
+GROWN_OUT="$(bash -c '
+  set -u; . "$1"
+  live_stops "$2" | wc -l | tr -d " "
+  printf "%s\n" "$3" >> "$2"
+  live_stops "$2" | wc -l | tr -d " "
+' _ "$LIB" "$GROWN" "$(entry_stop "2026-09-05T03:10:00.000Z" "toolu_stop_late" '{"task_id":"late-one"}')")"
+expect_eq "a grown transcript is read again: one more stop with its result missing is still a made stop" \
+  "$(printf '4\n5')" "$GROWN_OUT"
+
+# s5, s6: only the main thread makes a stop, and a stop by the roster address names the agent.
+T_MAIN="$SANDBOX/stops-main.jsonl"
+{
+  entry_stop "2026-09-05T03:11:00.000Z" "toolu_stop_addr" '{"task_id":"w-addr@session-11111111"}'
+  entry_stop "2026-09-05T03:11:10.000Z" "toolu_stop_side" '{"task_id":"w-side"}' | jq -c '.isSidechain = true'
+  entry_stop "2026-09-05T03:11:20.000Z" "toolu_stop_sub" '{"task_id":"w-sub"}' | jq -c '.agentId = "a1b2c3"'
+  entry_stop "2026-09-05T03:11:30.000Z" "toolu_stop_main" '{"task_id":"w-main"}' | jq -c '.isSidechain = false'
+} > "$T_MAIN"
+call_live_stops "$T_MAIN"
+expect_eq "s5: a stop by the address name@session-… prints the name alone" \
+  "$(printf 'w-addr 2026-09-05T03:11:00.000\nw-main 2026-09-05T03:11:30.000')" "$STOUT"
+expect_absent "s6: a TaskStop on a side chain or under an agent id is no stop the main thread made" "w-s" "$STOUT"
+
+# s7: the stops after the newest answer are the made stops, read once: the same main thread and the same name.
+T_SINCE="$SANDBOX/stops-since.jsonl"
+{
+  entry_prompt      "2026-09-05T03:20:00.000Z" "go on"
+  entry_stop        "2026-09-05T03:20:30.000Z" "toolu_stop_old" '{"task_id":"w-before"}'
+  entry_tool_use    "2026-09-05T03:21:00.000Z" "ListAgents" "toolu_list_since"
+  entry_tool_result "2026-09-05T03:21:01.000Z" "toolu_list_since" "$BODY_S6_RUNNING"
+  sed 's/2026-09-05T03:11:/2026-09-05T03:22:/' "$T_MAIN"
+  entry_stop        "2026-09-05T03:22:00.000Z" "toolu_stop_no" '{"task_id":"w-refused"}'
+  entry_result_error "2026-09-05T03:22:00.500Z" "toolu_stop_no" "declined"
+} > "$T_SINCE"
+SINCE_OUT="$(bash -c 'set -u; . "$1"; live_agents_since_answer "$2"' _ "$LIB" "$T_SINCE" 2>/dev/null)"
+expect_eq "s7: the stops after the newest answer are the made ones by name, none before it, none refused or off the main thread" \
+  "$(printf 'stopped\tw-addr\nstopped\tw-main')" "$(printf '%s\n' "$SINCE_OUT" | /usr/bin/grep '^stopped')"
+
+call_live_stops "$SANDBOX/does-not-exist.jsonl"
+expect_empty "an unreadable transcript prints nothing" "$STOUT"
+expect_eq "…exit 0" "0" "$STRC"
+
 finish

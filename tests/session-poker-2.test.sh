@@ -72,7 +72,7 @@ expect_contains "37c at current: 7 the release row is filled" "poker: FILL T3" "
 S37_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
 R37D="$(make_repo s37-task-add)"; ( cd "$R37D" && git commit -q --allow-empty -m init )
 P37D="$(s34_plan "$R37D" 5)"
-L37D="${P37D%/plans/*}/record/$(basename "$P37D" .plan.md)/run.log"; s37() { cmp -s "$TMPROOT/s42-before" "$P37D" && echo same; }
+L37D="$(run_log "$P37D")"; s37() { cmp -s "$TMPROOT/s42-before" "$P37D" && echo same; }
 ta_add "$R37D" T7 7 doc 'Keep C:\new\table, a\|b, $5. The release keeps its text as typed.' bionic:implementor 'T5' 30 REQ-5 '—'
 expect_eq "37d task-add of a Step-7 doc row edited in at current: 5 is accepted (exit 0)" "0" "$RC"
 expect_eq "37f …the plan's sum the same across it, no line of its own written, its birth one born event in the run's log" "same|0|1" \
@@ -149,8 +149,8 @@ expect_true "39g …and the LEDGER lines sit after the HELD line and before the 
 expect_contains "39h …and the fill is unchanged by the lint" "poker: FILL T7" "$OUT"
 
 mkrow name=w-T3 agent_id=a-w-T3 >> "$(roster_of "$R39A")"
-printf 'run/v1|ev=%s|at=2026-10-04T00:3%s:00Z\n' 'dispatch|row=T3|name=w-T3' 0 'cancel|of=dispatch|row=T4|name=w-T4' 1 >> "$R39A/.bionic/docs/record/wave-01-fixture/run.log"
-seal_fixture "$P39A" "$R39A/.bionic/docs/record/wave-01-fixture/run.log"
+printf 'run/v1|ev=%s|at=2026-10-04T00:3%s:00Z\n' 'dispatch|row=T3|name=w-T3' 0 'cancel|of=dispatch|row=T4|name=w-T4' 1 >> "$(run_log "$P39A")"
+seal_fixture "$P39A" "$(run_log "$P39A")"
 poke_pressure "$R39A" 8192 1.0 tick
 expect_contains "39i the repaired ledger's tick still reaches its fill" "poker: FILL " "$OUT"
 expect_absent "39j a repaired ledger ticks no LEDGER line" "poker: LEDGER" "$OUT"
@@ -239,7 +239,7 @@ bound_ago "$R40E"
 P40E="$(sp_plan_at_step "$R40E" 9 \
   "| T1 | 4 | build | launched under a name no roster row carries | w-T9 | — | 15m | REQ-x | a.sh | active |" \
   "| T2 | 4 | build | waits on CI | implementor | ext:ci-40e | 15m | REQ-x | b.sh | pending |")"
-L40E="$R40E/.bionic/docs/record/wave-01-fixture/run.log"
+L40E="$(run_log "$P40E")"
 printf 'run/v1|ev=step|n=9|delivered=bionic 9.9.9; report: record/fixture/close-out.md|at=2026-10-04T00:30:00Z\n' >> "$L40E"; seal_fixture "$P40E" "$L40E"
 poke_pressure "$R40E" 8192 1.0 tick
 expect_contains "40e precondition: the run's step 9 records the delivery" \
@@ -319,7 +319,7 @@ S41B_OUT="$OUT"
 expect_contains "41b precondition: the writer's row carries its landing's mark" \
   "$(printf 'a%.0s' $(seq 1 40))" "$(s41_landed "$R41B")"
 expect_contains "41b precondition: the MET row on the panel is stood down" "poker: STANDDOWN w-1" "$S41B_OUT"
-expect_contains "41b AC-4.2 …and the decision says so" "decision=STANDDOWN" "$S41B_OUT"
+expect_contains "41b AC-4.2 …and the slot it frees is filled in the same tick: the decision is FILL" "decision=FILL" "$S41B_OUT"
 expect_absent "41b2 …never QUIET beside a STANDDOWN line" "decision=QUIET" "$S41B_OUT"
 expect_contains "41b3 …and the order is written" "target=w-1" "$(cat "$(orders_of "$R41B")" 2>/dev/null)"
 expect_contains "41b4 AC-4.12 …and the STANDDOWN line names the standing answer" "hold w-1" "$S41B_OUT"
@@ -363,7 +363,11 @@ expect_eq "41b6 critic I4 the tick's STANDDOWN line pastes as one hold of w-1 wi
 expect_eq "41b7 …and the stop wall's refusal prints the same command for the same row" \
   "5|w-1|why it stays up" "$(s41_hold_argv "$S41B_WALL")"
 s41_stop "$R41B" "$(s41_turn "$R41B" "$S41B_OUT" 2099-01-01T00:00:00.000Z)"
-expect_eq "41b8 the wall owes no stand-down the tick ordered before the previous turn ended" "" "$(s41_refused)"
+# The ordered w-1 holds no slot, so with writers=1 and R1 ready the one duty left is R1's fill.
+S41B8_WHY="$(s41_reason)"
+expect_contains "41b8 a stand-down ordered before the previous turn ended is not owed: the turn end owes the fill of R1" \
+  "ready with room: R1 (dispatch, or make each wait)" "$S41B8_WHY"
+expect_absent "41b8b …and names no stand-down" "stand-down unanswered" "$S41B8_WHY"
 
 R41H="$(s41_world s41-hold)"
 s41_transcript 1 "w-1:idle"
@@ -420,7 +424,10 @@ expect_contains "41dc precondition: the tick stands w-1 down" "poker: STANDDOWN 
 S41DC_TR="$(s41_turn "$R41DC" "$OUT")"
 jq -nc '{type:"assistant",isSidechain:false,message:{role:"assistant",content:[{type:"text",text:"standdown-declined: w-1 is kept for a second pass"}]}}' >> "$S41DC_TR"
 s41_stop "$R41DC" "$S41DC_TR"
-expect_eq "41dc2 the declining turn ends" "" "$(s41_refused)"
+S41DC_WHY="$(s41_reason)"
+expect_contains "41dc2 the decline answers the stand-down: the turn end owes the fill of R1" \
+  "ready with room: R1 (dispatch, or make each wait)" "$S41DC_WHY"
+expect_absent "41dc2b …and names no stand-down" "stand-down unanswered" "$S41DC_WHY"
 add_row "$R41DC" name=busy2 deliverable="$R41DC/never-written-2.md" duration="4 hours" launched_at="$(iso_ago 60)"
 s41_transcript 1 "w-1:idle" "busy2:running"
 poke "$R41DC" tick

@@ -1,0 +1,3 @@
+#!/bin/sh
+# No suite reaches a model.
+exit 1

@@ -16,6 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 
 . "$(dirname "$0")/watch.prelude.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 expect_eq "precondition: the library names the wake code" "2" "$WP_WAKE"
 expect_regex "precondition: …and the line's ceiling, the default interval and the ceiling on it" \
@@ -559,7 +560,7 @@ en_end
 expect_eq "END-1 the agent's stop: the resting watcher wakes within 10 s, once" "$WP_WAKE|1|yes" \
   "$WH_RC|$(wp_lines "$WH_ERR")|$([ "$EN_S" -le 10 ] && echo yes)"
 expect_regex "END-1.a …naming the agent and its act" \
-  '^bionic watch: UNMET w1 - stopped without its deliverable: SendMessage it the gap, or stop it$' "$WH_ERR"
+  '^bionic watch: UNMET w1 - stopped without its deliverable: send it the UNMET line, or stop it$' "$WH_ERR"
 EN_KEY="$(wh_field "$RE" owed)"
 wh_start "$RE" Stop; wh_up "$RE" 1 60
 expect_eq "END-2 the session's turn end: the next pass over the same end is silent, the end still owed under its key" \
@@ -590,7 +591,7 @@ wd_carry() {  # <plan> <log> <row>... -> each row queued on the landing line, pr
   done
   seal_fixture "$plan" "$log"
 }
-WD_P="$(wd_plan)"; WD_G="$RWD/.bionic/docs/record/wave-01-fixture/run.log"; wd_carry "$WD_P" "$WD_G" T1 T6
+WD_P="$(wd_plan)"; WD_G="$(run_log "$WD_P")"; wd_carry "$WD_P" "$WD_G" T1 T6
 printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RWD")"
 expect_eq "WD1 the first pass with room composes no WIDTH, and counts it" "|1" "$(wd)|$(wh_field "$RWD" room_n)"
 expect_eq "WD2 the second composes it" "$WD_L" "$(wd)"
@@ -612,7 +613,7 @@ wd2_plan() { s47_plan "$RW2" 8 "| T1 | 4 | build | a | implementor | — | 10 | 
   "| T8 | 4 | build | code | implementor | — | 5 | REQ-x | payload/z.sh | landed | |"; }
 WD2_P="$(wd2_plan)"
 sed -i.bak 's/^governing-skill: .*$/&\nworking-branch: wave\/01-fixture/' "$WD2_P" && rm -f "$WD2_P.bak"
-WD2_G="$RW2/$WD2_R/run.log"
+WD2_G="$(run_log "$WD2_P")"
 sp_fact "$WD2_P" "proved: kind=review head=$WD2_H at=2026-10-04T10:01:00Z evidence=record/wave-01-fixture/ev.md reader=w-aud result=pass scope=piece"
 printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW2")"
 wd2() { BIONIC_PROBE_FREE_MB=${WD_MB:-8192} BIONIC_PROBE_LOAD_1M=${WD_LD:-1.0} wp_pass "$RW2"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
@@ -651,7 +652,7 @@ wd3_plan() { s47_plan "$RW3" 8 "| T1 | 4 | build | a | implementor | — | 10 | 
 wd3() { BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_LOAD_1M=1.0 wp_pass "$RW3"; printf '%s' "$WP_OUT" | /usr/bin/grep WIDTH; }
 wd3_waits() { bash -c '. "$1/units.sh" && units_waiting "$2" 4' _ "$WP_LIB" "$WD3_P" | cut -f1,2 | tr '\t\n' ' |'; }
 wd3_room() { sed -n 's/^run\/v1|ev=room|.*|waiting=\([0-9]*\)|.*/\1/p' "$WD3_G" | tail -1; }
-WD3_P="$(wd3_plan)"; WD3_G="$RW3/.bionic/docs/record/wave-01-fixture/run.log"; wd_carry "$WD3_P" "$WD3_G" T1
+WD3_P="$(wd3_plan)"; WD3_G="$(run_log "$WD3_P")"; wd_carry "$WD3_P" "$WD3_G" T1
 printf 'state=resting\nwhy=woke\n' > "$(wh_rec "$RW3")"
 expect_eq "WD-PERSON precondition: the rows wait on their approvals, and nothing else" "T2 approval:D3|T3 approval:D4|" "$(wd3_waits)"
 expect_eq "WD-PERSON room, none ready, every waiting row on the person: no WIDTH in two passes" "|" "$(wd3)|$(wd3)"

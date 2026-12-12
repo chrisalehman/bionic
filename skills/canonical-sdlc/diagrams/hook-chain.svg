@@ -213,7 +213,7 @@
 
   <rect x="487" y="1178" width="426" height="88" rx="8" fill="#eff8ff" stroke="#a8cdf5" stroke-width="1.2"/>
   <text x="505" y="1200" font-size="11.5" font-weight="700" letter-spacing="0.8" fill="#175cd3">THE LOG-ONLY SIDE CHANNEL</text>
-  <text x="505" y="1221" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#2b3138">$HOME/.claude/logs/&lt;project-slug&gt;/sdlc-audit.md</text>
+  <text x="505" y="1221" font-size="10.5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" fill="#2b3138">&lt;config home&gt;/logs/&lt;project-slug&gt;/sdlc-audit.md</text>
   <text x="505" y="1238" font-size="10.5" fill="#3a424c">Deliberately outside every consuming project tree. One line per finding</text>
   <text x="505" y="1253" font-size="10.5" fill="#3a424c">plus an stderr echo, and it never blocks the wave.</text>
 

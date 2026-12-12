@@ -1,7 +1,7 @@
 #!/bin/bash
 # Tests for `hooks/session-poker.sh handoff [<purpose>]` and `resume <file>`: one self-contained handoff document, with
 # or without a run. Bound, its last line is `/bionic:canonical-sdlc <path>`; with no run it says to do Next 1.
-# Sections: §NO-RUN §ONE-LINE §SECTIONS §STATE §PORTABLE §POINTER §CLOSED §READERS §RESUME §POINTER-AGREE (which
+# Sections: §NO-RUN §ONE-LINE §SECTIONS §STATE §PORTABLE §POINTER §PUBLISH §CLOSED §READERS §RESUME §POINTER-AGREE (which
 # also holds the one test of a handoff, lib/handoff.sh handoff_is_one, and the four doors that ask it).
 # Fixture: the session-poker prelude's sandbox, one repository per world; the clock is BIONIC_NOW_EPOCH. Every absence
 # sits beside a positive on the same extractor. RED against a mutant: HANDOFF_POKER_UNDER_TEST=<mutant.sh> bash tests/handoff-file.test.sh
@@ -16,6 +16,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/own-pid.sh"
 
 POKER="${HANDOFF_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -141,7 +142,7 @@ hf_world() {
                                print "| T6 | 4 | build | the sixth build | — | 30 | REQ-1 | d.sh | — |"; next }
     { print }
     END { print "\n## Not Doing\n\n- nothing, in this fixture" }' "$HF_P" > "$HF_P.hf" && mv "$HF_P.hf" "$HF_P"
-  HF_REC="$HF_R/.bionic/docs/record/wave-01-fixture/run.log"
+  HF_REC="$(run_log "$HF_P")"
   { for rd in 1 2 3 4; do printf 'run/v1|ev=step|n=%s|at=2026-09-22T00:0%s:00Z\n' "$rd" "$rd"; done
     printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-09-23T00:00:00Z\n'
     printf 'run/v1|ev=%s|at=2026-10-03T00:0%s:00Z\n' 'dispatch|row=T1|name=implementor' 1 'published|row=T1' 2 \
@@ -382,6 +383,15 @@ s42_snap "$HF_R" "$HF_P"
 BIONIC_NOW_EPOCH=$((HF_NOW + 60)) hf_poke "$HF_R" "$HF_C" handoff 'the next session reviews T2'
 expect_eq "PT1 a bound handoff with a purpose, a minute on, exits 0; the reader's handoff names the file; the plan's sum is unchanged" \
   "0|$HF_DOOR|$(cksum < "$TMPROOT/s42-before")" "$RC|$(hf_ho "$HF_P")|$(cksum < "$HF_P")"
+
+section "§PUBLISH: a handoff publishes nothing; the run goes on, its log in the tool's home"
+# fails-when: a handoff copies the log to the record's address, or the log reads otherwise through the reader after it.
+HF_ADDR="$HF_R/${HF_LEDGER_REL%/*}/run.log"; HF_RL="$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$HF_P" log)"
+expect_eq "P-2 control: the reader's log holds the handoff's line, the last of its handoffs" "$HF_DOOR" \
+  "$(printf '%s\n' "$HF_RL" | grep '|ev=handoff|' | tail -1 | sed -n 's/.*|path=\([^|]*\)|.*/\1/p')"
+expect_eq "P-2 a handoff leaves no file at the address, and the log reads the same through reader.sh after it" "no|same" \
+  "$([ -e "$HF_ADDR" ] && echo yes || echo no)|$(printf '%s\n' "$HF_RL" | cmp -s - "$HF_REC" && echo same)"
+
 hf_world fifteen no
 hf_poke "$HF_R" "$HF_C" handoff
 expect_eq "PT2 a plan at 15, which holds no state section, hands off: exit 0, the reader's handoff names the file, the plan's sum is unchanged" \
@@ -407,9 +417,18 @@ hf_close() {  # <delivered text> -> the run's log closing it at Step 9 with that
   seal_fixture "$HF_P" "$HF_REC"
   s42_snap "$HF_R" "$HF_P"
 }
+# Each hook asks in a process of its own: with no keys file the log answers and writes the file, and the next ask is
+# answered by that file. Both answers say delivered.
+# fails-when: plan_delivered reads anything but run_open's answer, which the keys file gives with no fold.
+hf_delivered() {  # <plan> -> plan_delivered's exit, from the poker under test, in a process of its own
+  local fn; fn="$(sed -n '/^plan_delivered() {/,/^}/p' "$POKER")"
+  ( cd "$HF_R" && bash -c '. "$1/lib/run.sh" || exit 70; eval "$2"; declare -F plan_delivered >/dev/null || exit 71
+      plan_delivered "$3"; echo "rc=$?"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts" "$fn" "$1" 2>/dev/null )
+}
 hf_world closed
 poke "$HF_R" handoff
 expect_eq "D0 precondition: the open handoff is written" "0" "$RC"
+expect_eq "D0b an open run does not read delivered (PD2 reads the same extractor)" "rc=1" "$(hf_delivered "$HF_P")"
 hf_close "2026-10-08T13:00Z wave-01-fixture 9.9.9 — closed by close-out.sh"
 printf '# the brief for w-T2\n' > "$HF_R/.bionic/docs/record/wave-01-fixture/briefs/w-T2.md"
 hf_poke "$HF_R" "$HF_C" handoff
@@ -421,6 +440,14 @@ expect_eq "D2 the sections, in order" "$HF_HEADS" "$(hf_heads "$HF_F")"
 expect_eq "D2c …and where its continuation is" "continuation: record/wave-01-fixture/continuation.md" "$(hf_label "$HF_F" continuation)"
 expect_eq "D2e the last line is still the door" "/bionic:canonical-sdlc $HF_DOOR" "$(tail -1 "$HF_F")"
 expect_eq "D3 the reader's handoff names the document on the delivered plan" "$HF_DOOR" "$(hf_ho "$HF_P")"
+
+HF_KEYS="$(_seal_copy "$HF_P")"; HF_KEYS="${HF_KEYS%.log}.keys"
+hf_keys() { if [ -f "$HF_KEYS" ]; then paste -sd' ' - < "$HF_KEYS"; else printf 'none'; fi; }
+rm -f "$HF_KEYS"
+expect_eq "PD1 precondition: the keys file is gone" "none" "$(hf_keys)"
+expect_eq "PD2 with no keys file the log answers: the delivered run reads delivered" "rc=0" "$(hf_delivered "$HF_P")"
+expect_eq "PD3 …and that ask leaves the keys file saying so (the same extractor as PD1)" "step=9 state=delivered" "$(hf_keys)"
+expect_eq "PD4 asked again, the keys file answers: still delivered" "rc=0" "$(hf_delivered "$HF_P")"
 
 # fails-when: the verb reads a parked or pull-request plan's `delivered:` line as a merge.
 HF_WHY="The release waits on a hand test on the user's machine."

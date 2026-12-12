@@ -11,6 +11,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/roster-row.sh"
 
@@ -24,6 +25,8 @@ trap cleanup EXIT
 
 HOME_FX="$SANDBOX/home"
 mkdir -p "$HOME_FX" "$SANDBOX/plugins"
+# The config home is HOME_FX's own unless a case names one, since an inherited one would move the answer log.
+unset BIONIC_CLAUDE_HOME CLAUDE_CONFIG_DIR
 SID="pa0swer1-2222-3333-4444-555555555555"
 BRANCH="wave/99-fx"
 PLAN_BASE="wave-99-fx"
@@ -59,7 +62,7 @@ requirements: specs/epic-99/$PLAN_BASE.requirements.md
 
 # fixture plan
 PAPLAN
-printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$dir/.bionic/docs/record/$PLAN_BASE/run.log"
+printf 'run/v1|ev=step|n=4|at=2026-10-03T00:00:00Z\n' > "$(run_log "$plan")"
   : > "$dir/.bionic/docs/specs/epic-99/$PLAN_BASE.spec.md"
   : > "$dir/.bionic/docs/specs/epic-99/$PLAN_BASE.requirements.md"
   if [ "$mode" = bound ]; then
@@ -733,4 +736,29 @@ expect_eq "A23.a a failure key quotes its facts in the reason and the message" \
   "failure: the decision could not be made (grant_decide rc 3)|bionic could not answer this permission question, so it is denied: the decision could not be made (grant_decide rc 3). Tell the lead (the human, if you are the lead) what failed; /bionic:doctor checks the install.|" \
   "$(pw grant_fail_words decide 3)"
 expect_eq "A23.b a reason with a mark and a fix make one message" "||bionic: outside the grant fix it" "$(pw grant_deny_words deny-fix $'outside\tthe grant\tfix it')"
+
+section "§A24 a session's own folder of the scratch home is granted, the temporary folder reached through a link"
+
+mkdir -p "$SANDBOX/tmpreal/bionic-scratch-$UID/$SID"
+ln -s "$SANDBOX/tmpreal" "$SANDBOX/tmplink"
+drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$SANDBOX/tmplink/bionic-scratch-$UID/$SID/T1/f")")" TMPDIR="$SANDBOX/tmplink"
+expect_eq "A24.1 the lead's write in its session's folder: allow" "allow" "$(behavior "$OUT")"
+drive "$A2P" "$(payload "$A2P" Write "$(file_ti "$SANDBOX/tmplink/bionic-scratch-$UID/sid-2/f")")" TMPDIR="$SANDBOX/tmplink"
+expect_eq "A24.2 …in another session's folder of the same home: deny" "deny" "$(behavior "$OUT")"
+
+section "§A25 the answer log is under the config home the session names, and nothing of it under HOME"
+# fails-when: payload/scripts/lib/root.sh audit_path builds its folder from $HOME/.claude instead of asking claude_home,
+# so a session that names a config home still writes its answers under HOME (A25.1, A25.2).
+A25P="$(make_project a25 bound)"
+A25C="$SANDBOX/a25-config"
+A25H="$(log_of "$A25P")"
+A25L="$A25C/logs/$(basename "$(dirname "$A25H")")/permission-answers.log"
+drive "$A25P" "$(payload "$A25P" Bash "$(bash_ti "touch $A25P/src/a.txt")")" CLAUDE_CONFIG_DIR="$A25C"
+expect_eq "A25.0 the lead's write in its checkout, its config home named: allow" "allow" "$(behavior "$OUT")"
+expect_eq "A25.1 …one answer line under the named config home" "1" \
+  "$(if [ -f "$A25L" ]; then wc -l < "$A25L" | tr -d ' '; else printf 0; fi)"
+expect_eq "A25.2 …and none under HOME" "0" "$(log_lines "$A25P")"
+drive "$A25P" "$(payload "$A25P" Bash "$(bash_ti "touch $A25P/src/b.txt")")"
+expect_eq "A25.3 the same write with no config home named: allow" "allow" "$(behavior "$OUT")"
+expect_eq "A25.4 …its line under HOME, as before" "1" "$(log_lines "$A25P")"
 finish

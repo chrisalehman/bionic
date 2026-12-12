@@ -30,6 +30,7 @@ row_writer() {  # <roster> <plan> <row> <agent cell>
 #   - no ruling for the row's writer is unread.
 deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
+  local st sn
   call="bash $HOOK_DIR/session-poker.sh"
   if ! bionic_need proof.sh proof_branch_head; then
     die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
@@ -121,7 +122,7 @@ DELIVER_FILES
   if [ "$kind" = verify ]; then
     case "$rel" in record/*/walk.md) case "${rel#record/}" in */*/*) : ;; *) RL_WALK="$rel" ;; esac ;; esac
   fi
-  if [ "$kind" = review ] || [ -n "$RL_WALK" ] || [ "$kind" = test ]; then
+  if [ "$kind" = review ] || [ -n "$RL_WALK" ]; then
     pl="$(proof_lines "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so whether the registration $PV_ID owes stands is not known; the next tick asks again."; exit 2; }
   fi
@@ -160,10 +161,13 @@ DELIVER_FILES
       exit 2
     fi
   fi
-  if [ "$kind" = test ] && [ -z "$(printf '%s\n' "$pl" | awk -v h="$head" "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "regression" && PROOF_HEAD == h { print "y"; exit }')" ]; then
-    die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12}; register the run: $call proof-add regression <its log>, and the next tick lands it."
-    exit 2
+  if [ "$kind" = test ]; then
+    st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$head" 2>/dev/null)" || st=""
+    sn="$(printf '%s\n' "$st" | awk -F'\t' '{ print $3; exit }')"; st="${st%%$'\t'*}"
+    if [ "$st" != covered ] && { [ "$st" != red ] || [ "$sn" != 0 ]; }; then
+      die "REFUSED — $PV_ID is a regression row and no whole run's proof stands at the working head ${head:0:12} (state ${st:-unread}); register the run: $call proof-add regression <its log>, and the next tick lands it."
+      exit 2
+    fi
   fi
   # An integrate row lands with the entry's reviews rendered: its pull request would never carry a part rendered
   # after it. Nothing to render holds nothing back.
@@ -201,8 +205,8 @@ DELIVER_FILES
   RL_COMMIT="$head"; RL_AT="$(iso_now)"; RL_ARTIFACT="$art"
 }
 
-# landing_report (`landing-report [--rows]`) prints, from the run's kept answers (`_proof_read`) and the gate's request
-# files, and decides nothing (the tick prints it outside its digest):
+# landing_report (`landing-report [--rows]`) prints, from the reader's kept state and lists and the gate's request files,
+# and decides nothing (the tick prints it outside its digest):
 #
 #   landings: queue=<n> hand=<n> git=<n> · ready-to-landed median=<m>m p75=<m>m max=<m>m · runs: green=<n> red=<n> none=<n> discarded=<n> red-then-green=<n> run=<n> absent=<n> reused=<n> · waited median=<s>s · killed=<n>
 #
@@ -223,18 +227,19 @@ DELIVER_FILES
 #   queued   the rest
 # A drainer's log reads the same: the fold opens a check at a `batch` holding the row, closes it at `drain state=stop`,
 # and gives a batch's verdict to each of its rows. held-by: each run of another row, `admitted=` to `at=`, by the
-# minutes it overlaps the gate; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
+# minutes it overlaps the gate, over every run the lines hold when the report is drawn, the landing keeping only its gate's
+# spans; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
 #
-# Ready-to-landed: a queue landing's `published` less its first `ready`; median and p75 interpolate linearly, 0 when
-# empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=` verdict, or one at
-# a commit the row never made ready or built, counts nowhere. Red-then-green: a red then a green for one row, commit
-# and suite, no `ready` between. run= counts `ev=run` lines. absent= and reused= add nothing to runs=, width= or
-# promise lines. Waited median: the rows' queued and gate time. Killed: a gate request (`_gate_open`, lock-free) ended
-# over 128, or admitted with a dead holder and no `ended`, under the project, asked at or after the first landing line.
-# At an instant only what ended by it counts. With landings and no line of the landing line's own it prints
-# `landings: unmeasured — the landing record holds no line/v1 events`. A landing line lacking a field it needs is
-# counted on one stderr line.
+# Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
+# linearly, 0 when empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=`
+# verdict, or one at a commit the row never made ready or built, counts nowhere. Red-then-green: a red then a green for
+# one row, commit and suite, no `ready` between. run= counts `ev=run` lines. absent= and reused= add nothing to runs=,
+# width= or promise lines. Waited median: the rows' queued and gate time. Killed: a gate request (`_gate_open`,
+# lock-free) ended over 128, or admitted with a dead holder and no `ended`, under the project, asked at or after the
+# first landing line. At an instant only the log's lines written by it, or naming no time, count. With landings and no
+# line of the landing line's own it prints `landings: unmeasured — the landing record holds no line/v1 events`. A
+# landing line lacking a field it needs is counted on one stderr line.
 _lr_reader() {  # -> 0 once the reader (lib/reader.sh, through lib/proof.sh's loader) is loaded
   bionic_need proof.sh _proof_reader_load && _proof_reader_load
 }
@@ -252,12 +257,12 @@ landing_unmeasured() {  # <plan or landing record> -> rc 0 when its run holds la
   local plan
   _lr_reader || return 1
   plan="$(_lr_plan "$1")" || return 1
-  [ "$(line_answers "$(reader_log "$plan" 2>/dev/null)" '
-    $1 == "landed" { if (line_kv("kind") ~ /^(record|close)?$/) l = 1; else m = 1 }
-    $1 ~ /^(row|cand|verdict|ret)$/ || $1 == "count" && line_kv("of") == "run" { m = 1 }
+  [ "$(reader_kept_read "$plan" state '
+    $1 == "pub" { if (line_kv("kind") ~ /^(record|close)?$/) l = 1; else m = 1 }
+    $1 ~ /^(row|verdict|ret)$/ || $1 == "count" && line_kv("of") == "run" { m = 1 }
     END { if (l && !m) print "yes" }')" = yes ]
 }
-landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0
+landing_report() {  # <plan or landing record> <project root> <rows yes|no> [instant] -> the line [and rows]; rc 0, 2 untold
   local plan="" out mal=""
   _lr_reader || { die "landing-report — the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB"; return 0; }
   plan="$(_lr_plan "$1")" || plan=""
@@ -266,7 +271,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
     out="$(_proof_derive landing_report "$POKER_HELD_RUN"$'\035'"$2"$'\035'"${4:-}" _lr_made "$POKER_HELD_RUN" "$2" "${4:-}")"
   else
     out="$(_lr_made "$plan" "$2" "${4:-}")"
-  fi
+  fi || [ $? != 2 ] || { line_untold >&2; return 2; }
   case "$out" in *$'\n#malformed '*) mal="${out##*$'\n#malformed '}"; out="${out%$'\n#malformed '*}" ;; esac
   [ "$3" = yes ] || out="${out%%$'\n'*}"
   printf '%s\n' "$out"
@@ -274,7 +279,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
   return 0
 }
 _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
-  local root="$2" log="" dead reqs="" row
+  local root="$2" log="" src="$1" dead reqs="" row f="" l s rc rl=""
   [ -z "$1" ] || log="$(reader_log "$1" 2>/dev/null)" || log=""
   # lib/gate.sh's reader and rule (`_gate_open`), lock-free. No gate library, no requests.
   _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
@@ -291,194 +296,125 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
   done 3<<< "$_G_ROWS"
-  # The answers: each closed attempt, the runs of rows not landed yet, the landings and the counts.
-  LR_Q="$reqs" _proof_read "$log" -v root="$root" -v t="${3:-}" "$_TIME_ISO_AWK"'
+  bionic_need log.sh log_file && bionic_need root.sh bionic_new && bionic_need time.sh iso_epoch || return 2
+  if [ -n "${3:-}" ] && [ -n "$log" ] && log_file "$log"; then
+    bionic_new "${TMPDIR:-/tmp}/bionic-lr" && f="$BIONIC_NEW" && awk -F'|' -v t="$3" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t' "$_LOG_FILE" > "$f" \
+      && src=- || { rm -f "$f"; return 2; }
+  fi
+  # The runs are read from the lines the report already reads: the cut at an instant, the hold's copy, else the log.
+  if [ -n "$f" ]; then rl="$f"; elif [ -n "$1" ] && declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; then rl="$_READER_FILE"
+  elif [ -n "$log" ] && log_file "$log"; then rl="$_LOG_FILE"; fi
+  # The figures from the state and the landings from the lists, in one read, led by `#none` when nothing was measured;
+  # with no log, the same program over nothing.
+  l="$_TIME_ISO_AWK"'
     function num(s) { return s ~ /^[0-9]+$/ }
-    # put <part> <from> <to>: clipped to the window [W0, W1]; an open end is W1.
-    function put(k, a, b) { if (b == "") b = W1; if (a < W0) a = W0; if (b > W1) b = W1; if (b > a) { nI[k]++; IS[k, nI[k]] = a; IE[k, nI[k]] = b; B[++nb] = a; B[++nb] = b } }
-    # ivs <attempt> <part> <from-to,…>: part 1 its returns, 3 its checks, 5 its suites running, 7 its asks.
-    function ivs(a, k, s,   n, i, v, p) { n = split(s, v, ","); for (i = 1; i <= n; i++) if (p = index(v[i], "-")) {
-      VS[a, k, ++NV[a, k]] = substr(v[i], 1, p - 1) + 0; VE[a, k, NV[a, k]] = (p == length(v[i]) ? "" : substr(v[i], p + 1) + 0) } }
-    function held(k, x,   i) { for (i = 1; i <= nI[k]; i++) if (IS[k, i] <= x && x < IE[k, i]) return 1; return 0 }
-    function sortn(a, n,   i, j, t) { for (i = 2; i <= n; i++) { t = a[i]; for (j = i - 1; j >= 1 && a[j] > t; j--) a[j + 1] = a[j]; a[j + 1] = t } }
-    function pct(a, n, p,   pos, lo, fr) {
+    function pct(a, n, p,   i, j, x, pos, lo, fr) {
       if (n == 0) return 0
-      sortn(a, n); pos = p * (n - 1); lo = int(pos); fr = pos - lo
+      for (i = 2; i <= n; i++) { x = a[i]; for (j = i - 1; j >= 1 && a[j] > x; j--) a[j + 1] = a[j]; a[j + 1] = x }
+      pos = p * (n - 1); lo = int(pos); fr = pos - lo
       return (lo + 1 < n) ? a[lo + 1] + (a[lo + 2] - a[lo + 1]) * fr : a[lo + 1]
     }
     function pm(j,   t, i) { for (i = 1; i <= nw; i++) t[i] = PM[j, i] / 60; return sprintf("median=%.1fm p75=%.1fm", pct(t, nw, 0.5), pct(t, nw, 0.75)) }
-    # rv <row> <runs> <attempt, or 0>: each run ended by the instant; flag b is a batch row copy, p a probe, u reused, t a red made green.
-    function rv(r, s, a,   n, i, y, d, e, o) { n = split(s, RU, ",")
-      for (i = 1; i <= n; i++) { split(RU[i], y, ":"); d = substr(y[2], 1, index(y[2], "-") - 1); e = substr(y[2], index(y[2], "-") + 1) + 0
-        if (t != "" && e > T1) continue
-        if (d != "" && a) { VS[a, 5, ++NV[a, 5]] = d + 0; VE[a, 5, NV[a, 5]] = e }
-        if (y[3] == "b") continue
-        if (d != "") { RA[++nro] = d + 0; RB[nro] = e; o = y[6]; gsub(/[+]/, ",", o); RW[nro] = (o == "" ? r : o); RN[nro] = r "/" y[1] }
-        if (y[3] ~ /p/) continue
-        if (y[3] ~ /u/) { cnt["reused"]++; continue }
-        cnt[o = RZ[substr(y[3], 1, 1)]]++
-        if (o == "absent") continue
-        nr[a]++; if (y[3] ~ /t/) rtg++
-        if (a && y[4] y[5] != "") sv[a] = sv[a] sprintf("  %s %s promised=%s actual=%s ratio=%s\n", y[1], o, (y[4] == "-" ? "-" : y[4] "s"),
-          (y[5] == "-" ? "-" : y[5] "s"), (y[4] != "-" && y[5] != "-" && y[4] + 0 > 0) ? sprintf("%.2f", y[5] / y[4]) : "-") } }
-    BEGIN { RZ["g"] = "green"; RZ["r"] = "red"; RZ["n"] = "none"; RZ["d"] = "discarded"; RZ["a"] = "absent"; if (t != "") T1 = iso2epoch(t) }
-    $1 == "count" && line_kv("of") == "run" { m = 1; c = split(line_kv("e"), RU, ","); for (i = 1; i <= c; i++) if (t == "" || RU[i] + 0 <= T1) nrl++ }
-    $1 == "count" && line_kv("of") == "malformed" { mal = line_kv("n") + 0 }
-    $1 ~ /^(row|cand|verdict)$/ { m = 1 }
-    # the first landing line: the earliest first ready, or verdict of a row
-    ($1 == "verdict" && line_kv("kind") != "regression" && (c = line_kv("at")) != "" || $1 ~ /^(attempt|row)$/ && (c = line_kv("first")) != "") && (c = iso2epoch(c)) >= 0 && (t0 == "" || c < t0) { t0 = c }
-    $1 == "row" { rv(line_kv("row"), line_kv("ran"), 0); rv(line_kv("row"), line_kv("vr"), 0) }
-    $1 == "attempt" { A[line_kv("row") SUBSEP line_kv("commit") SUBSEP line_kv("kind") SUBSEP line_kv("at")] = ++na; AF[na] = line_kv("first")
-      AW[na] = line_kv("width"); ivs(na, 1, line_kv("returns")); ivs(na, 3, line_kv("checks")); ivs(na, 7, line_kv("gates"))
-      rv(line_kv("row"), line_kv("ran"), na); rv(line_kv("row"), line_kv("vr"), na) }
-    # a landing no line ran, a record row or close-out or an older plan line, is no line landing
-    $1 == "landed" && (k = line_kv("kind")) ~ /^(record|close)?$/ { l = 1; next }
-    $1 == "landed" { m = 1; if (line_kv("row") != "" && k ~ /^(queue|hand|git)$/ && (e = iso2epoch(c = line_kv("at"))) >= 0 && (t == "" || c <= t)) {
-      LK[++n] = line_kv("row") SUBSEP line_kv("commit") SUBSEP k SUBSEP c; prow[n] = line_kv("row"); pk[n] = k; pat[n] = c; pe[n] = e; kinds[k]++ } }
+    $1 == "count" { C[k = line_kv("of")] = line_kv("n"); if (k ~ /^(run|landed|malformed)$/) m = 1 }
+    $1 == "run" { t0 = line_kv("t0") }
+    $1 ~ /^(row|verdict)$/ { m = 1 }
+    $1 == "row" && split(line_kv("l_parts"), p, ":") == 4 { mins[++nw] = line_kv("l_min") / 60; wts[nw] = p[1] + p[2]; for (j = 1; j <= 4; j++) PM[j, nw] = p[j] }
+    $1 == "landing" { K[line_kv("kind")]++; LS[++nl] = line_kv("gate-spans"); LR[nl] = line_kv("row"); r = substr($0, 13); sub(/[|]gate-spans=[^|]*/, "", r)
+      sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width=$/, " width=-", r); RO[++no] = r; LI[nl] = no }
+    /^  / { RO[++no] = $0 }
     END {
-      if (l && !m) { print "landings: unmeasured — the landing record holds no line/v1 events"; exit }
-      # THE PARTS, over the window [first ready, published]: each second goes to the first part that holds it.
-      for (r = 1; r <= n; r++) {
-        a = A[LK[r]]; pruns[r] = nr[a] + 0; psv[r] = sv[a]; pq[r] = pg[r] = ps[r] = prw[r] = pwd[r] = "-"
-        if (pk[r] != "queue" || !a || AF[a] == "") continue
-        W0 = iso2epoch(AF[a]); W1 = pe[r]; pfrom[r] = AF[a]; pmin[r] = (W1 - W0) / 60; mins[++nm2] = pmin[r]
-        nb = 0; split("", nI); split("", P); B[++nb] = W0; B[++nb] = W1
-        for (k = 1; k <= 7; k += 2) for (i = 1; i <= NV[a, k]; i++) put(k, VS[a, k, i], VE[a, k, i])
-        sortn(B, nb)
-        for (i = 1; i < nb; i++) if (B[i + 1] > B[i]) { x = (B[i] + B[i + 1]) / 2
-          j = held(1, x) ? 1 : !held(3, x) ? 4 : (held(7, x) && !held(5, x)) ? 2 : 3; P[j] += B[i + 1] - B[i]
-          if (j == 2) { GA[r, ++ng[r]] = B[i]; GB[r, ng[r]] = B[i + 1] } }
-        prw[r] = sprintf("%.1f", P[1] / 60); pg[r] = sprintf("%.1f", P[2] / 60); ps[r] = sprintf("%.1f", P[3] / 60); pq[r] = sprintf("%.1f", P[4] / 60)
-        wts[++nw] = P[4] + P[2]; for (j = 1; j <= 4; j++) PM[j, nw] = P[j]
-        if (num(AW[a])) pwd[r] = AW[a]
-      }
+      # Each run, as the fold counts one: a verdict of a row made ready since it last landed, `admitted=` to `at=`.
+      while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
+        if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
+        else if (e == "verdict" && (w in RY) && line_kv("kind") != "regression" && line_kv("result") ~ /^(green|red|none|discarded|absent)$/ && (s = line_kv("suite")) != "" \
+          && line_kv("reused") == "" && (a = line_kv("admitted") + 0) && (b = iso2epoch(line_kv("at"))) >= 0) {
+          for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
+          RA[nro] = a; RB[nro] = b; RN[nro] = w "/" s; v = line_kv("batch"); RW[nro] = (v != "" && BR[v] != "" && BR[v] != w) ? BR[v] : w } }
+      if (rl != "") close(rl)
+      for (i = 1; i <= nl; i++) { split("", HM); nh = 0; hb = ""; ng = split(LS[i] == "-" ? "" : LS[i], G, ",")
+        for (g = 1; g <= ng; g++) { split(G[g], y, "-"); for (j = 1; j <= nro; j++) if (!index("," RW[h = HX[j]] ",", "," LR[i] ",")) {
+          a = RA[h] > y[1] + 0 ? RA[h] : y[1] + 0; b = RB[h] < y[2] + 0 ? RB[h] : y[2] + 0
+          if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } } }
+        for (j = 1; j <= nh; j++) hb = hb (j > 1 ? "," : "") sprintf("%s:%.1fm", HO[j], HM[HO[j]] / 60)
+        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) }
+      for (i = 1; i <= no; i++) R = R RO[i] "\n"
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
-      for (i = 1; i <= nro; i++) { for (j = i; j > 1 && RB[HX[j - 1]] > RB[i]; j--) HX[j] = HX[j - 1]; HX[j] = i }
-      wm = pct(wts, nw, 0.5)
+      if (!m) print "#none"
       printf "landings: queue=%d hand=%d git=%d · ready-to-landed median=%.1fm p75=%.1fm max=%.1fm · runs: green=%d red=%d none=%d discarded=%d red-then-green=%d run=%d absent=%d reused=%d · waited median=%ds · killed=%d\n",
-        kinds["queue"], kinds["hand"], kinds["git"], pct(mins, nm2, 0.5), pct(mins, nm2, 0.75), pct(mins, nm2, 1),
-        cnt["green"], cnt["red"], cnt["none"], cnt["discarded"], rtg, nrl, cnt["absent"], cnt["reused"], int(wm + 0.5), killed
-      printf "parts: queued %s · gate %s · suites %s · rework %s\n", pm(4), pm(2), pm(3), pm(1)
-      for (r = 1; r <= n; r++) {
-        # HELD BY: every run of another row overlapping the gate seconds of this row, by the seconds overlapped.
-        split("", HM); nh = 0; hb = ""
-        for (i = 1; i <= ng[r]; i++) for (j = 1; j <= nro; j++) if (!index("," RW[h = HX[j]] ",", "," prow[r] ",")) {
-          a = (RA[h] > GA[r, i]) ? RA[h] : GA[r, i]; b = (RB[h] < GB[r, i]) ? RB[h] : GB[r, i]
-          if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } }
-        for (i = 1; i <= nh; i++) hb = hb (i > 1 ? "," : "") sprintf("%s:%.1fm", HO[i], HM[HO[i]] / 60)
-        printf "%s %s ready=%s landed=%s minutes=%s runs=%d queued=%s gate=%s suites=%s rework=%s width=%s held-by=%s\n",
-          prow[r], pk[r], (r in pmin) ? pfrom[r] : "-", pat[r], (r in pmin) ? sprintf("%.1f", pmin[r]) : "-", pruns[r], pq[r], pg[r], ps[r], prw[r], pwd[r], (hb == "" ? "-" : hb)
-        if (psv[r] != "") printf "%s", psv[r]
-      }
-      if (mal) printf "#malformed %d\n", mal
+        K["queue"], K["hand"], K["git"], pct(mins, nw, 0.5), pct(mins, nw, 0.75), pct(mins, nw, 1), C["green"], C["red"], C["none"], C["discarded"], C["rtg"], C["run"], C["absent"], C["reused"],
+        int(pct(wts, nw, 0.5) + 0.5), killed
+      printf "parts: queued %s · gate %s · suites %s · rework %s\n%s", pm(1), pm(2), pm(3), pm(4), R
+      if (C["malformed"]) printf "#malformed %d\n", C["malformed"]
     }'
+  s="$(LR_Q="$reqs" reader_kept_read "$src" both -v root="$root" -v rl="$rl" "$l" < "${f:-/dev/null}")"; rc=$?
+  [ -n "$s" ] || s="$(LR_Q="$reqs" awk -F'|' -v root="$root" "$_LINE_FIELDS_AWK$l" < /dev/null)"
+  [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
+  case "$s" in "#none"$'\n'*) s="${s#*$'\n'}"; ! landing_unmeasured "$1" || { echo "landings: unmeasured — the landing record holds no line/v1 events"; return 0; } ;; esac
+  printf '%s\n' "$s"
 }
 
-# landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine,
-# each kind counted from the one line its verb wrote:
+# landing-report --hand-holds prints, under the landings line, the uses of the verbs that step round the machine, each
+# kind the fold's count of the one line its verb wrote, in hand_holds_report's one line. Prose is never read.
 #
-#   hand-holds: total=<n> · acts=<n> · by-hand=<n> · stop-runs=<n> · declines=<n> · lifts=<n> · amends=<n> · holds=<n> · extensions=<n> · waivers=<n> · second-regressions=<n> · adoptions=<n> · fixed=<n> · needs-you=<n>
-#
-# Prose is never read: anything no verb recorded counts nothing.
-#
-#   acts           every hand act, late turn ends aside; not in total=.
-#   by-hand        the record's `ev=published|…|kind=hand|…`, one per landing; `what=bypass`.
-#   stop-runs      the log's `run/v1|ev=hand|what=stop-run|…`, one per run stopped or request ended; `what=end`.
-#   declines       the log's `stop` events with `state=decline` and `state=lift`, history only: no verb writes either,
-#   lifts          and the Stop hook's `stop` event carries `state=ok` or `state=hold` only.
-#   amends         the log's `run/v1|ev=hand|what=amend|…`, `what=hold` and `what=extend`, one per act; never the
-#   holds          roster rows, which a close wipes.
+#   acts           every hand act and hand landing, late turn ends aside; not in total=.
+#   by-hand        each hand landing (`landed.hand`) and `what=bypass` act.
+#   stop-runs      `what=stop-run` and `what=end`: a run stopped or a request ended.
+#   declines       a `stop` event's `state=decline` and `state=lift`: no verb writes either, so both read 0.
+#   lifts
+#   amends         `what=amend`, `what=hold` and `what=extend`, one per act.
+#   holds
 #   extensions
 #   waivers        each waiver event `waive` writes, of a question or a criterion.
-#   second-regressions  a whole run a person started (`starter=person` on its `ev=run` line), past the record's
-#                  first; a run line naming no starter is counted by its regression proof past the first, unless that
-#                  proof cites a log whose run line names one.
-#   adoptions      the log's `run/v1|ev=hand|what=adopt|…`, one per agent `adopt` took over.
-#   fixed          the log's `finding` events `to=fixed` typed after the first `published` of the row they name (at or
-#                  before it is the landing's own business); no landing: unplaced. `by=landing` is never a hand.
-#   needs-you      the log's `run/v1|ev=hand|what=refusal|needs=person|…`: a refusal the person had to answer.
-# Each is placed by its `at=`. A verb act with its own field is never counted as by-hand.
+#   second-regressions  a whole run a person started past the first, and a regression proof past the first that cites
+#                  no started run.
+#   adoptions      `what=adopt`, one per agent `adopt` took over.
+#   fixed          a `finding` moved to fixed after the first publication of its row; `by=landing` is never a hand. A
+#                  move whose row had no publication then is unplaced: in fixed= only with neither end set.
+#   needs-you      `what=refusal|needs=person`: a refusal the person had to answer.
 #
-# THE WINDOW. `--since <ISO>` and `--until <ISO>` count a line whose time is after the start and at or before the end;
-# an absent end is open. An end written to the minute reaches through that minute. A waiver of the date form is placed
-# when its whole day falls on one side of each end. A line that cannot be placed is not counted, and with either end
-# set the line ends ` · unplaced=<n>`. Read-only; an absent source counts zero; it decides nothing.
-_HH_PLACE_AWK='
-  function hh_iso(t) { return t ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9](:[0-9][0-9])?Z$/ }
-  function hh_day(t) { return t ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ }
-  function hh_norm(t) { return (hh_iso(t) && length(t) == 17) ? substr(t, 1, 16) ":00Z" : t }
-  # 1 inside the window, 0 outside it, -1 not placeable; HH_S and HH_U are the ends, empty when open
-  function hh_place(t,   a, b) {
-    if (HH_S == "" && HH_U == "") return 1
-    if (hh_iso(t)) { t = hh_norm(t); return ((HH_S == "" || t > HH_S) && (HH_U == "" || t <= HH_U)) ? 1 : 0 }
-    if (hh_day(t)) {
-      a = t "T00:00:00Z"; b = t "T23:59:59Z"
-      if ((HH_S != "" && b <= HH_S) || (HH_U != "" && a > HH_U)) return 0
-      return ((HH_S == "" || a > HH_S) && (HH_U == "" || b <= HH_U)) ? 1 : -1
-    }
-    return -1
-  }
-  function hh_take(t,   p) { p = hh_place(t); if (p < 0) HH_UNPLACED++; return p > 0 }
-  # a line placed against a landing l: inside only when inside the window and after l; with no landing, unplaced.
-  function hh_after(t, l,   p) {
-    p = hh_place(t)
-    if ((HH_S == "" && HH_U == "") || p <= 0) return p
-    if (!hh_iso(l)) return -1
-    return (hh_norm(t) > hh_norm(l)) ? 1 : 0
-  }
-  function hh_take_after(t, l,   p) { p = hh_after(t, l); if (p < 0) HH_UNPLACED++; return p > 0 }
-  BEGIN { HH_S = hh_norm(HH_S); HH_U = (hh_iso(HH_U) && length(HH_U) == 17) ? substr(HH_U, 1, 16) ":59Z" : hh_norm(HH_U) }
-'
-hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] -> the one hand-holds line; rc 0, 2 unread
-  local plan="$3" hands="" hand=0 stp=0 dec=0 lif=0 amd=0 hld=0 ext=0 wv=0 fl=0 ado=0 fix=0 acts=0
-  local ney=0 since="" until="" u1=0
+# THE WINDOW. With `--since` a kind counts what follows the run's step-3 approval (`after=`), without it every line;
+# the end is the delivery or now, and nothing hand-held follows the delivery. `--own` takes both ends as written: the
+# fold reads a copy of the log cut at the end, its step-3 approval at the start. With either end set the line ends
+# ` · unplaced=<n>`. Read-only; an absent source counts zero.
+hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
+  local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
+  local since="" until="" want="" own="" cp="" f="" src="$plan" part=state rc u1=0
   shift 3
-  while [ $# -ge 2 ]; do
-    case "$1" in --since) since="$2" ;; --until) until="$2" ;; esac
-    shift 2
+  while [ $# -ge 1 ]; do
+    case "$1" in --since) since="${2:-}"; shift ;; --until) until="${2:-}"; shift ;; --calls) want=1 ;; --own) own=1 ;; esac
+    shift
   done
   if [ -f "$plan" ] && [ ! -L "$plan" ] && _lr_reader; then
-    hands="$(reader_log "$plan" 2>/dev/null)" || return 2
-    # The kept answers, each placed by its own `at`: the hand acts and landings, the regression runs and proofs.
-    hands="$(_proof_read "$hands" -v HH_S="$since" -v HH_U="$until" "$_HH_PLACE_AWK"'
-      { e = line_kv("ev"); w = line_kv("what"); t = line_kv("at") }
-      $1 == "landed" && line_kv("kind") == "hand" { if (hh_place(t) > 0) ac++; if (hh_take(t)) n++ }
-      $1 == "act" && e == "hand" { if (hh_place(t) > 0) ac++
-        if ((w == "stop-run" || w == "end") && hh_take(t)) s++
-        else if (w == "bypass" && hh_take(t)) n++
-        else if (w == "amend" && hh_take(t)) am++
-        else if (w == "hold" && hh_take(t)) ho++
-        else if (w == "extend" && hh_take(t)) ex++
-        else if (w == "adopt" && hh_take(t)) ad++
-        # a refusal that named a person as its exit is one the person had to answer
-        else if (w == "refusal" && line_kv("needs") == "person" && hh_take(t)) y++ }
-      # the first landing of each row the line recorded: what a move to fixed is placed against
-      $1 == "landed" && line_kv("kind") != "" && !(line_kv("row") in LAND) { LAND[line_kv("row")] = t }
-      # a whole run past the first is a hand-hold only when a person started it; a proof of one whose log a run line
-      # names a starter for is counted by that run line
-      $1 == "run" && line_kv("starter") != "" && line_kv("log") != "" { started[line_kv("log")] = 1 }
-      $1 == "run" && (line_kv("kind") == "regression" || index(line_kv("log"), "regression-run-")) {
-        if (++r > 1 && line_kv("starter") == "person" && hh_take(t)) f++
-      }
-      $1 == "proof" && line_kv("kind") == "regression" { pr[++np] = line_kv("evidence"); pa[np] = t }
-      $1 != "act" { next }
-      # a waiver is the event the waive verb writes, of a question or of a criterion
-      e == "waiver" && (line_kv("question") != "" || line_kv("ac") != "") && hh_take(t) { v++ }
-      e == "finding" && line_kv("to") == "fixed" && line_kv("by") != "landing" { fr[++nf] = line_kv("row"); fa[nf] = t }
-      e == "stop" && line_kv("state") == "decline" && hh_take(t) { d++ }
-      e == "stop" && line_kv("state") == "lift" && hh_take(t) { l++ }
-      END {
-        # the first regression proof is the floor itself; each one past it whose run names no starter is a hand-hold
-        for (i = 2; i <= np; i++) { m = split(pr[i], ee, ","); st = 0; for (j = 1; j <= m; j++) if (ee[j] in started) st = 1; if (!st && hh_take(pa[i])) f++ }
-        for (i = 1; i <= nf; i++) if (hh_take_after(fa[i], LAND[fr[i]])) x++
-        print n + 0, s + 0, y + 0, f + 0, v + 0, x + 0, d + 0, l + 0, am + 0, ho + 0, ex + 0, ad + 0, HH_UNPLACED + 0, ac + 0 }')" || return 2
-    read -r hand stp ney fl wv fix dec lif amd hld ext ado u1 acts <<< "$hands"
+    log="$(reader_log "$plan" 2>/dev/null)" && bionic_need time.sh epoch_iso && bionic_need log.sh log_file && bionic_need root.sh bionic_new || return 2
+    # The calls are the state's unshown rulings and the lists' shown ones, in the order they were recorded.
+    if [ -n "$want" ] && [ -n "$since" ]; then
+      bionic_need roster.sh calls_since || return 2
+      part=both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } $1 == "ruling" { $0 = "one|of=" $0 }
+        HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
+          CR[i] = line_kv("recorded") + 0; CC[i] = c "\n" }'
+    fi
+    # A window of its own is counted over a copy of the log cut at its end, its step-3 approval at its start.
+    if [ -n "$own" ] && log_file "$log"; then
+      bionic_new "${TMPDIR:-/tmp}/bionic-hh" && f="$BIONIC_NEW" && awk -F'|' -v s="$since" -v u="$until" -v f="$f" "$_LINE_FIELDS_AWK"'
+        function z(t, e) { return length(t) == 17 ? substr(t, 1, 16) e "Z" : t }
+        BEGIN { s = z(s, ":00"); u = z(u, ":59"); if (s != "") print "run/v1|ev=approval|key=step3|at=" s > f }
+        line_kv("ev") == "approval" && line_kv("key") == "step3" { next }
+        u == "" || (t = z(line_kv("at"), ":00")) == "" || t <= u { print > f }' "$_LOG_FILE" && src=- || { rm -f "$f"; return 2; }
+    fi
+    hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
+      $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
+      END { printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
+        C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
+    rc=$?; [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
+    read -r hand stp ney fl wv fix amd hld ext ado acts u1 <<< "$hands"
+    [ -n "$since$until" ] || fix=$(( fix + u1 ))
   fi
-  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=%d · lifts=%d · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
-    $(( hand + stp + dec + lif + amd + hld + ext + wv + fl + ado + fix + ney )) "$acts" "$hand" "$stp" "$dec" "$lif" "$amd" "$hld" "$ext" "$wv" "$fl" "$ado" "$fix" "$ney"
-  if [ -n "$since" ] || [ -n "$until" ]; then printf ' · unplaced=%d' "${u1:-0}"; fi
+  printf 'hand-holds: total=%d · acts=%d · by-hand=%d · stop-runs=%d · declines=0 · lifts=0 · amends=%d · holds=%d · extensions=%d · waivers=%d · second-regressions=%d · adoptions=%d · fixed=%d · needs-you=%d' \
+    $(( hand + stp + amd + hld + ext + wv + fl + ado + fix + ney )) "${acts:-0}" "${hand:-0}" "${stp:-0}" "${amd:-0}" "${hld:-0}" "${ext:-0}" "${wv:-0}" "${fl:-0}" "${ado:-0}" "${fix:-0}" "${ney:-0}"
+  if [ -n "$since$until" ]; then printf ' · unplaced=%d' "${u1:-0}"; fi
   printf '\n'
+  case "$hands" in *$'\n'*) printf '%s\n' "${hands#*$'\n'}" ;; esac
   return 0
 }
 
@@ -501,9 +437,9 @@ hand_holds_window() {
 # hand_holds_verb <landing record> <project root> <plan> <since> <until> -> the counts over the window, then the ends
 # that bound it, read from records (hand_holds_window) when neither is named; before delivery it runs to now and says so.
 hand_holds_verb() {
-  local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s u st sw uw no="hand-holds: not read — the run's facts could not be read"
+  local rec="$1" root="$2" plan="$3" since="$4" until="$5" e s u st sw uw own="" no="hand-holds: not read — the run's facts could not be read"
   if [ -n "$since" ] || [ -n "$until" ]; then
-    hand_holds_report "$rec" "$root" "$plan" ${since:+--since "$since"} ${until:+--until "$until"} || { printf '%s\n' "$no"; return 2; }
+    hand_holds_report "$rec" "$root" "$plan" ${since:+--since "$since"} ${until:+--until "$until"} --own || { printf '%s\n' "$no"; return 2; }
     printf 'hand-holds window: since %s · until %s\n' "${since:-the first line}" "${until:-now}"
     return 0
   fi
@@ -511,7 +447,9 @@ hand_holds_verb() {
   IFS=$'\t' read -r s u st <<< "$e"
   [ "$s" != - ] || s=""
   [ "$u" != - ] || u=""
-  if [ -n "$s" ] || [ -n "$u" ]; then hand_holds_report "$rec" "$root" "$plan" ${s:+--since "$s"} ${u:+--until "$u"}
+  # a delivered run's window ends at its delivery, read as a window of its own
+  [ "$st" != delivered ] || own=--own
+  if [ -n "$s" ] || [ -n "$u" ]; then hand_holds_report "$rec" "$root" "$plan" ${s:+--since "$s"} ${u:+--until "$u"} $own
   else hand_holds_report "$rec" "$root" "$plan"; fi || { printf '%s\n' "$no"; return 2; }
   if [ -n "$s" ]; then sw="since $s (the plan's approval)"; else sw="since the first line (the plan has no approval)"; fi
   if [ "$st" = delivered ]; then uw="until $u (delivered:)"; else uw="until now: the run's log holds no delivery yet"; fi
@@ -812,7 +750,7 @@ PR_WRITTEN='Summary|What changed|Upgrade notes'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
   local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
-  vd="$(reader_q_verdicts "$plan" regression)" && rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
+  vd="$(reader_q_log "$plan" --ev verdict 2>/dev/null)"; rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
   cells="$(reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
@@ -824,7 +762,7 @@ PR_STANDS
   case "$sst" in
     covered|red)
       t="$(printf '%s\n' "$vd" | awk -F'|' -v f="$sf" -v st="$sst" -v k="$sn" "$_READER_AWK"'
-        line_kv("commit") == f { s = line_kv("suite"); if (!(s in w)) n++; w[s] = line_kv("result") }
+        line_kv("row") == "regression" && line_kv("commit") == f { s = line_kv("suite"); if (!(s in w)) n++; else if (line_kv("result") == "discarded") next; w[s] = line_kv("result") }
         END { for (s in w) if (w[s] == "green") g++
               printf "- The whole regression at `%s`%s: ", substr(f, 1, 12), (k > 0 ? ", " k (k == 1 ? " landing" : " landings") " since" : "")
               if (n) printf "%d of %d suites green.\n", g, n
@@ -878,9 +816,8 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# known-limits-part <row> renders `### Known limits` from the open deferrals (`proof_findings_owed` rating `defer`),
-# one bullet each, its stated sentence (`proof_finding_stated`), in the order deferred: the release check's own
-# reading (`lim_check`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
+# known-limits-part <row> renders `### Known limits` from the standing findings at `defer`
+# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
 # Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
@@ -891,7 +828,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
   # be read.
   local plan="$1" id s r p t st n=0 body="" owed
   KL_UNSTATED=""
-  owed="$(proof_findings_owed "$plan" 2>/dev/null)" || return 2
+  owed="$(proof_findings_standing "$plan" 2>/dev/null)" || return 2
   while read -r id s r p t; do
     [ "$p" = defer ] || continue
     st="$(proof_finding_stated "$plan" "$id")"; [ "$?" -ne 2 ] || return 2
@@ -934,7 +871,7 @@ poker_verb_known_limits_part() {
   fi
   plan_verb_open known-limits-part
   if ! bionic_need line.sh line_reviews_commit \
-     || ! _line_load_proof || ! declare -F proof_findings_owed >/dev/null 2>&1; then
+     || ! _line_load_proof || ! declare -F proof_findings_standing >/dev/null 2>&1; then
     die "REFUSED — the renderer (lib/line.sh) or the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; nothing was rendered."
     exit 2
   fi

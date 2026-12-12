@@ -11,9 +11,9 @@ bionic_need english.sh english_list
 handoff_landing_lines() {  # <plan> <root> -> `  - <row> landing from <tree> · ready since <time> · pid <pid>`, one per landing
   local rec now row car tr at e opens nl=$'\n' tb=$'\t'
   rec="$(_wt_proofs_path "$2" "$1" 2>/dev/null)" || return 0
-  [ -n "$rec" ] && declare -F _line_entries >/dev/null 2>&1 && line_held "$rec" || return 0
+  [ -n "$rec" ] && declare -F _line_entries >/dev/null 2>&1 && line_held "$rec" && bionic_need reader.sh reader_kept_read || return 0
   now="$(sitrep_now)"
-  opens="$nl$(line_answers "$rec" '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
+  opens="$nl$(reader_kept_read "$1" state '$1 == "row" && (a = line_kv("open")) != "" { print line_kv("row") "\t" a }' 2>/dev/null)"
   while IFS='|' read -r row car tr; do
     [ -n "$row" ] || continue
     at="${opens#*"$nl$row$tb"}"; [ "$at" = "$opens" ] && at="" || at="${at%%"$nl"*}"
@@ -107,11 +107,11 @@ _sitrep_log_in() {  # <record directory> -> the run's log in it, as the reader n
 }
 _sitrep_file() { local t=""; IFS= read -r -d '' t < "$1"; printf '%s' "$t"; }
 _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledger's run, one decision fact per round
-  local led="$1" log plan
+  local log plan
   bionic_need reader.sh reader_q_ledger || return 0
   log="$(_sitrep_log_in "${1%/*}")"
-  [ -f "$log" ] && [ ! -L "$log" ] || return 0
-  # The held fold, else the bound run's, else the kept present: the log is not folded for the ledger alone.
+  line_held "$log" || return 0
+  # The held fold, else the bound run's, else the reader's lists: a fold shared with the command before one of its own.
   if [ -n "${_SITREP_FACTS_PLAN:-}" ] && [ -f "$_SITREP_FACTS_PLAN" ] && [ "$(reader_log "$_SITREP_FACTS_PLAN" 2>/dev/null)" = "$log" ]; then
     ( f="${_SITREP_FACTS:+$_SITREP_FACTS$'\n'}" _PROOF_READ_FILE="$_SITREP_FACTS_FILE"
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }; reader_q_ledger "$_SITREP_FACTS_PLAN" ); return
@@ -123,7 +123,7 @@ _sitrep_ledger_facts() {  # <ledger> -> the reader's ledger answer for the ledge
       reader_facts() { if [ -n "$_PROOF_READ_FILE" ]; then _sitrep_file "$_PROOF_READ_FILE"; else printf '%s' "$f"; fi; }
       reader_q_ledger "$plan" ); return
   fi
-  if plan="$(_lr_plan "$led" 2>/dev/null)" && bionic_need present.sh present_ask; then present_ask "$plan" reader_q_ledger "$plan"; return; fi
+  reader_kept_read "$log" lists '$1 == "decision" { print "run/v1|ev=decision" substr($0, 9) }'
 }
 decisions_list() {  # <ledger> [puts|times] -> one line per entry: D<n> · "<reply>" · <who> <date> · <title>, in the ledger's order
   # Each round's UTC instant is put on the local clock by the held zone (`sitrep_date`) in one awk, no process a
@@ -197,12 +197,13 @@ pages_owed() {
     END { for (i = 1; i <= m; i++) if (!done[ord[i]]++) print item[ord[i]] }'
 }
 
-# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `<ids, comma-joined><TAB><minutes>`, the
-# heaviest chain of open tasks by `units_chain`, each at its sized minutes or its `W<TAB><id><TAB><min>` weight. A
-# verify task is made upstream of every integrate task, which cannot close the run before it, unless that edge would
-# close a cycle.
+# sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
+# or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
+# weight, a verify task ahead of every integrate task unless that edge closes a cycle.
 sitrep_chain() {
-  { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
+  local out n=0 l
+  while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
+  out="$( { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
       m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); printf "U\t%s\t%d\t%s\n", $1, m, k }'
     printf '%s\n' "${3:-}"
     if [ -n "${4+x}" ]; then printf '%s\n' "$4"; else units_edges "$1" 2>/dev/null; fi | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
@@ -228,8 +229,13 @@ sitrep_chain() {
             if (v == g || (v SUBSEP g) in has || reach(g, v)) continue
             printf "E\t%s\t%s\n", v, g; adj[v] = adj[v] " " g; has[v SUBSEP g] = 1
           }
-      }' | units_chain "$(printf '%s\n' "$2" | grep -c . | awk '{ print ($1 > 0) ? $1 : 1 }')" 2>/dev/null \
-    | awk -F'\t' '$1 == "chain" { print $2 "\t" $3; exit }'
+      }' | units_chain "$n" 2>&1 )"
+  case "$out" in
+    chain$'\t\t'*) printf 'none\n' ;;
+    chain$'\t'*) printf '%s\n' "${out%%$'\n'*}" ;;
+    *'cycle among: '*) out="${out##*cycle among: }"; out="${out%%$'\n'*}"; printf 'cycle\t%s\n' "${out// /,}" ;;
+    *) return 2 ;;
+  esac
 }
 
 # sitrep_close_weights <units_rows output> <now epoch> <ratio n/d> <held tokens> <launches> -> `W<TAB><id><TAB><min>`
@@ -277,15 +283,20 @@ decision_writers() {
 # agree. A waiter on the longest chain, the release or the merge moves the close; one off it starts an hour later. The
 # waiters whose writer is open end it: `1 writer waits: T3.`
 decision_wait() {  # <plan> <D<n>> [<root>] [<rows the put names>] [<live writers, one a line>] -> one sentence
-  local rows waits chain cids w line live=" ${5:-}"
+  local rows waits chain cids w line="" live=" ${5:-}"
   rows="$(units_rows "$1" 2>/dev/null)"
   waits="$(decision_waiters "${@:1:4}")"
   if [ -z "$rows" ] && [ -z "$waits" ]; then printf 'Answered now or in an hour, no task moves: the plan has no task yet.\n'; return 0; fi
-  chain="$(sitrep_chain "$1" "$rows")"; cids="${chain%%$'\t'*}"
+  chain="$(sitrep_chain "$1" "$rows")" || chain=unread
+  cids=""; case "$chain" in chain$'\t'*) cids="${chain#chain$'\t'}"; cids="${cids%%$'\t'*}" ;; esac
   live="${live//$'\n'/ } "
   w="$(printf '%s\n' "$waits" | awk -v l="$live" 'NF && index(l, " " $0 " ") { n++; o = o (n > 1 ? ", " : "") $0 }
     END { if (n) printf "%d writer%s %s: %s.", n, (n > 1) ? "s" : "", (n > 1) ? "wait" : "waits", o }')"
-  line="$(printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
+  case "$chain" in
+    cycle*) line="The predicted close is unknown: a cycle among ${chain#cycle$'\t'}." ;;
+    unread) line="The predicted close is unknown: the chain could not be read." ;;
+  esac
+  [ -n "$line" ] || line="$(printf '%s\n' "$waits" | awk -v c=",$cids," "$_ENGLISH_AWK"'
     function list(a, m) { return english_join(a, m, m) }
     $0 == "release" || $0 == "merge" { hd[++hn] = "the " $0; next }
     NF { if (index(c, "," $0 ",")) on[++a] = $0; else off[++b] = $0 }
@@ -479,12 +490,13 @@ sitrep_red_count() {
 scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   local plan="$1" root="$2" start reg rounds stops="unverified" wait="unverified" merge_at agent="unverified" widest asks="unverified"
   start="$(sitrep_approved_at "$plan")"
-  reg="$(reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
+  reg="$(reader_q_log "$plan" --ev ask 2>/dev/null | reader_ask_rounds -)" || reg=""
   if [ -n "$start" ] && [ -n "$reg" ]; then
-    rounds="$(owed_stops "$plan" "$root" "$start")"
+    rounds="$(owed_stops "$plan")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
-        owed_rounds 'approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+' "$plan" "$root" | awk '{ print "R\t" $0 }'
+        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
+          function round(k, r, st, o, c) { print "R\t" k "\t" r "\t" st "\t" o "\t" c }'"$_OWED_ROUND_AWK"
       } | awk -F'\t' -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
       function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
       function ep(x) { return (x == "" || x == "-") ? -1 : iso2epoch(norm(x)) }
@@ -634,7 +646,7 @@ sitrep_launches() {
   sl_self="$(session_id 2>/dev/null)" || sl_self=""
   # One line, `|a|b|self|`: bash 3.2 does not parse a newline inside a `case` word in a substitution.
   if [ -n "$sl_self" ] && [ -f "$1" ]; then sl_lineage="|$(run_bind_lineage "$1" "$sl_self" | tr '\n' '|')"; sl_scope=yes; fi
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_held
   while IFS='	' read -r p r a c; do
     [ -n "$r" ] || continue
     case "$seen" in *"|$p|"*) ;; *) seen="$seen|$p|"; pk="$p"; declare -F adopt_plan_key >/dev/null 2>&1 && pk="$(adopt_plan_key "$p")" ;; esac
@@ -748,11 +760,14 @@ sitrep_record_spans() {
 # ask no record can start is counted as untimed, and the minutes said `partial`.
 sitrep_waiting() {
   local plan="$1" root="$2" rows="$3" now="$4" asks="$5" reg="" led out m k spans waits
-  reg="$(_proof_ask "$plan" reader_ask_rounds "$plan" 2>/dev/null)" || reg=""
+  # Each ask round as `R`, the lists' closed ones before the state's open ones: a key's last round is its newest.
+  reg="$(reader_kept_read "$plan" both '
+    $1 == "ask" { o = o "R\t" line_kv("key") "\topen\t" line_kv("opened") "\t\t" line_kv("answered") "\n" }
+    $1 == "round" { print "R\t" line_kv("key") "\tclosed\t" line_kv("at") "\t" line_kv("opened") "\t" line_kv("answered") } END { printf "%s", o }' 2>/dev/null)" || reg=""
   led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
   spans="$(sitrep_record_spans "$plan")"
   waits="$( { printf '%s\n' "$spans" | cut -f1
-      { [ -n "$reg" ] && printf '%s\n' "$reg" | awk -F'|' "$_READER_AWK"'line_kv("state") == "closed" { print line_kv("key") }'; } 2>/dev/null
+      printf '%s\n' "$reg" | awk -F'\t' '$3 == "closed" { print $2 }'
     } | awk 'NF && !s[$0]++' | while IFS= read -r k; do printf 'W\t%s\t%s\n' "$k" "$(ask_waits_on "$k" "$plan" "$root")"; done)"
   out="$( { printf '%s\n' "$asks" | awk -F'\t' 'NF >= 2 && $1 != "" { print "O\t" $1 "\t" $2 "\t" $5 }'
       printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k)
@@ -765,8 +780,7 @@ sitrep_waiting() {
       sitrep_ledger_times "$led" | awk -F'\t' '{ print "D\tdecide:" $1 "\t" $2 "\t" $3 }'
       printf '%s\n' "$spans" | awk -F'\t' 'NF { print "S\t" $1 "\t" $2 "\t" $3 }'
       printf '%s\n' "$waits" | awk 'NF'
-      { [ -n "$reg" ] && printf '%s\n' "$reg" | awk -F'|' "$_READER_AWK"'
-          line_kv("key") != "" { print "R\t" line_kv("key") "\t" line_kv("state") "\t" line_kv("at") "\t" line_kv("opened") "\t" line_kv("answered") }'; } 2>/dev/null
+      printf '%s\n' "$reg"
     } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK"'
       function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
       function ep(s) { if (s == "" || s == "-") return -1; return iso2epoch(norm(s)) }
@@ -845,7 +859,7 @@ sitrep_card_puts() {
 
 # sitrep_bar -> LINE_LANDING_BAR in minutes, the scorecard's target; nothing when unread.
 sitrep_bar() {
-  bionic_need line.sh line_answers
+  bionic_need line.sh line_held
   case "${LINE_LANDING_BAR:-}" in ''|*[!0-9]*) return 0 ;; esac
   printf '%s\n' "$LINE_LANDING_BAR"
 }
@@ -923,37 +937,21 @@ sitrep_forecast_end() {
 }
 
 # sitrep_reviews <plan> <root> -> `<question><TAB><scope><TAB><result><TAB><at ISO or -><TAB><record><TAB><open>` per
-# review proof with a question and a record, a repeated record and result once; <open> its S1 and S2 findings rated
-# fix with no fix landed.
+# review proof with a question and a record, a repeated record and result once; <open> its standing findings rated fix
+# or defer (lib/proof.sh `proof_findings_standing`).
 sitrep_reviews() {
-  local plan="$1" root="$2" docs fixed reads q sc res at ev h got num s r n
+  local plan="$1" root="$2" stand reads
   { [ -f "$plan" ] && [ ! -L "$plan" ] && _sitrep_reader; } || return 0
-  docs="$(docs_root "$root")"
-  fixed="$(proof_fixed "$plan" "$root" 2>/dev/null)"
+  stand=""; ! declare -F proof_findings_standing >/dev/null 2>&1 || stand="$(proof_findings_standing "$plan" "$root" 2>/dev/null)"
   reads="$(_sitrep_ask "$plan" reader_q_reviews "$plan" | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" && PROOF_EVIDENCE != "" && !((PROOF_EVIDENCE SUBSEP PROOF_RESULT) in seen) {
       seen[PROOF_EVIDENCE SUBSEP PROOF_RESULT] = 1; at = line_kv("at"); if (at == "") at = "-"
-      printf "%s\t%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE, PROOF_HEAD
+      printf "%s\t%s\t%s\t%s\t%s\n", PROOF_QUESTION, (PROOF_SCOPE == "") ? "-" : PROOF_SCOPE, PROOF_RESULT, at, PROOF_EVIDENCE
     }')"
-  while IFS='	' read -r q sc res at ev h; do
-    [ -n "$q" ] || continue
-    n=0
-    if declare -F proof_findings >/dev/null 2>&1 && got="$(proof_findings "$docs/$ev" 2>/dev/null)"; then
-      _proof_fixed_var "$fixed" "$ev" "$h" "$root"
-      while IFS='	' read -r num s r _ _ _ _; do
-        case "$num:$s" in debt:*|:*) continue ;; *:S1|*:S2) : ;; *) continue ;; esac
-        case "$_PROOF_FIXED_IDS" in *$'\n'"$ev#$num"$'\n'*) continue ;; esac
-        # shellcheck disable=SC2046
-        set -- $(proof_finding_rating "$plan" "$ev#$num" "$s" "$r")
-        [ "${3:-}" != fix ] || n=$((n + 1))
-      done <<SITREP_FINDINGS
-$got
-SITREP_FINDINGS
-    fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$q" "$sc" "$res" "$at" "$ev" "$n"
-  done <<SITREP_REVIEWS
-$reads
-SITREP_REVIEWS
+  printf '%s\n' "$reads" | SITREP_STAND="$stand" awk -F'\t' '
+    BEGIN { n = split(ENVIRON["SITREP_STAND"], L, "\n")
+      for (i = 1; i <= n; i++) if (split(L[i], f, " ") >= 4 && (f[4] == "fix" || f[4] == "defer")) { sub(/#[^#]*$/, "", f[1]); o[f[1]]++ } }
+    NF >= 5 { print $0 "\t" (o[$5] + 0) }'
 }
 
 # sitrep_holds <plan> <root> <units_rows output> <key> <reply> -> what waits on the ask, in words (five named, the
@@ -1018,7 +1016,7 @@ SITREP_ASKS
 # sitrep_gather <plan> <root> <sheet|line|status> -> the sheet's facts in SG_*, rc 0; `line` reads what the status, asks
 # and tasks need, `status` counts the tasks. rc 2, SG_UNREAD set, when the fold fails.
 sitrep_gather() {
-  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges edges
+  local plan="$1" root="$2" mode="$3" now rec rows reds red_rows lr lr1 approvals appr_at dlv_at cur lq lwait ledges lheld edges
   local sit ty gl lab desc kind note id stp state landed=0 total=0 last_id="" last_at="" proj pr_url
   # the findings held for this gather end with it, as fresh as its fold
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
@@ -1029,7 +1027,7 @@ sitrep_gather() {
   lq=""; cur=""
   rec="$(_wt_proofs_path "$root" "$plan")"
   rows="$(units_rows "$plan" 2>/dev/null)"
-  lr="$(landing_report "$rec" "$root" yes 2>/dev/null)"; lr1="${lr%%$'\n'*}"
+  lr="$(landing_report "$rec" "$root" yes 2>/dev/null)" || return 2; lr1="${lr%%$'\n'*}"
   SG_GOALS_READ="$(plan_goals_read "$plan" "$rec" "$lr")"
   SG_ASKS="$(sitrep_asks "$plan" "$root" "$rows" "$SG_GOALS_READ" "$now")"
   appr_at="$(sitrep_approved_at "$plan")"
@@ -1054,12 +1052,17 @@ sitrep_gather() {
     sit="$(printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s != "dropped") print "R\t" ((s == "landed") ? "L" : "P") }')"
   else
   ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
+  lheld="$(_units_live "$plan" 2>/dev/null | awk -F'\t' '$2 == "active" && $6 != "" { print $1 "\t" $6 }' \
+    | while IFS='	' read -r hid hfact; do
+        hrc=0; units_held_fact "$plan" "$hfact" "$root" "$(docs_root "$root" 2>/dev/null)" || hrc=$?
+        [ "$hrc" -ne 1 ] || printf 'H\t%s\t%s\n' "$hid" "$hfact"
+      done)"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
             sitrep_facts "$plan" published | awk -F'|' "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'
               { r = line_kv("row"); e = ep(line_kv("at")); if (r == "" || e < 0) next; if (!(r in t)) o[++n] = r; t[r] = e; h[r] = (line_kv("kind") == "hand") }
               END { for (i = 1; i <= n; i++) print "L\t" o[i] "\t" t[o[i]] "\t" h[o[i]] }'
-            printf '%s\n' "$lq" "$lwait" "$ledges" | awk 'NF'
+            printf '%s\n' "$lq" "$lwait" "$ledges" "$lheld" | awk 'NF'
             [ -z "$pr_url" ] || printf 'Y\t%s\n' "$pr_url"
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") print x "\t" $4 }' \
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
@@ -1104,6 +1107,7 @@ sitrep_gather() {
       w = ($4 != "" && $4 != "-" && t !~ /^(step:|approval:|proof:review$|head$|merge$)/) ? "@" $4 : words($3)
       wait_on($2, w); next }
     $1 == "E" { ne++; ef[ne] = $2; et[ne] = $3; next }
+    $1 == "H" { hf[$2] = $3; next }
     $1 == "V" { na[$2]++; ap[$2, na[$2]] = $3; next }
     $1 == "U" {
       s = tolower(trim($11)); if (s == "dropped") next
@@ -1133,7 +1137,7 @@ sitrep_gather() {
         row(i, "s", note); prev = qr[q]
       }
       for (i = 1; i <= n; i++) if (st[i] == "active" && !(i in placed)) {
-        note = "building"
+        note = (id[i] in hf) ? "held for " hf[id[i]] : "building"
         if (g[i] == "X" && nb[i] > 0) note = waits("held:" id[i])
         row(i, "s", note)
       }
@@ -1229,7 +1233,7 @@ SITREP_SIT
     SG_C_EL="$(sitrep_dur "$el")"
     [ -z "$span" ] || [ "$span" -le 0 ] || SG_C_SHARE="$(( (el * 200 + span) / (span * 2) ))%"
   fi
-  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan" "$root" "$appr_at")"; SG_STOPS="${SG_STOPS%%	*}"; }
+  [ "$mode" != sheet ] || { SG_STOPS="$(owed_stops "$plan")"; SG_STOPS="${SG_STOPS%%	*}"; }
   launches="$(sitrep_launches "$plan" "$root")"
   wk="$(sitrep_work "$plan" "$rec" "$root" "$rows" "$now" "$launches")"
   IFS='	' read -r pn pm an am dn dm ln lm live fn fm tn to ts nol wmed wpeak bn bo bs <<< "$wk"
@@ -1252,7 +1256,13 @@ SITREP_SIT
   # only an ask waiting on the user holds a task on you
   held="$(printf '%s\n' "$SG_ASKS" | awk -F'\t' 'NF >= 2 && $1 != "" && $5 == "user" { h = $2; gsub(/,| and /, " ", h); m = split(h, w, " "); for (i = 1; i <= m; i++) print w[i] }')"
   wts="$(sitrep_close_weights "$rows" "$now" "$ratio" "$held" "$launches")"
-  chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")"; cids="${chain%%$'\t'*}"; cmins="${chain##*$'\t'}"
+  chain="$(sitrep_chain "$plan" "$rows" "$wts" "$edges")" || chain=""
+  cids=""; cmins=0; SG_K_CHAIN="unknown: the chain could not be read"
+  case "$chain" in
+    chain$'\t'*) cids="${chain#chain$'\t'}"; cmins="${cids#*$'\t'}"; cids="${cids%%$'\t'*}"; SG_K_CHAIN="$cids, $cmins min" ;;  # a chain read is never unknown; the sheet names it by label below
+    cycle$'\t'*) SG_K_CHAIN="unknown: a cycle among ${chain#cycle$'\t'}" ;;
+    none) SG_K_CHAIN="none: no task is open"; [ "${fn:-0}" -eq 0 ] || SG_K_CHAIN="unknown: none of the $fn tasks left is pending or active" ;;
+  esac
   amin="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $2 }')"; aid="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "A" { print $3 }')"
   hrow="$(printf '%s\n' "$wts" | awk -F'\t' '$1 == "H" { print $2 }')"
   clab=""
@@ -1260,7 +1270,7 @@ SITREP_SIT
     clab="$(printf '%s\n' "$cids" | tr ',' '\n' | while IFS= read -r k; do [ -z "$k" ] || sitrep_task_label "$rows" "$k"; done | awk 'NF' | paste -sd' ' - | sed 's/ / → /g')"
     csz="$(printf '%s\n' "$rows" | awk -F'\t' -v c=",$cids," 'index(c, "," $1 ",") { m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); t += m } END { print t + 0 }')"
     SG_K_CHAIN="$clab, $csz min"
-  else SG_K_CHAIN="none: no task is open"; fi
+  fi
   SG_K_UNSCALED="-"; SG_K_WAITS="no"
   SG_BASIS="clock.now plus the longer of close.chain and the longest remaining time of a running task, a running task at its size less its elapsed, build tasks"
   if [ "${bn:-0}" -ge 3 ] && [ "${bs:-0}" -gt 0 ]; then
@@ -1273,6 +1283,8 @@ SITREP_SIT
     cl="$(sitrep_clock "$dlv_at" "$now")"; SG_PREDICTED="$cl"; SG_BASIS="delivered at $cl; nothing is left to forecast"
   elif [ -z "$appr_at" ]; then
     SG_PREDICTED="-"; SG_BASIS="no forecast until the plan is approved at Step 3"
+  elif [ "${SG_K_CHAIN%%:*}" = unknown ]; then
+    SG_PREDICTED="-"; SG_BASIS="the chain is $SG_K_CHAIN"
   elif [ -z "$cids" ]; then
     SG_PREDICTED="$SG_C_NOW"; SG_BASIS="no task is open; nothing is left to forecast"
   else
@@ -1280,7 +1292,8 @@ SITREP_SIT
     SG_PREDICTED="$(sitrep_clock "$(awk -v n="$now" -v m="$top" 'BEGIN { printf "%d", int((n + m * 60) / 60 + 0.5) * 60 }')" "$now")"
     [ "$mode" = sheet ] || { SG_LINE_CLOSE="$SG_PREDICTED"; return 0; }
     wun="$(sitrep_close_weights "$rows" "$now" "1/1" "" "$launches")"
-    chain1="$(sitrep_chain "$plan" "$rows" "$wun" "$edges")"; cmins1="${chain1##*$'\t'}"
+    chain1="$(sitrep_chain "$plan" "$rows" "$wun" "$edges")"; cmins1=0
+    case "$chain1" in chain$'\t'*) cmins1="${chain1##*$'\t'}" ;; esac
     top1="$cmins1"; atop="$(printf '%s\n' "$wun" | awk -F'\t' '$1 == "A" { print $2 }')"; [ "${atop:-0}" -le "$top1" ] || top1="$atop"
     SG_K_UNSCALED="$(sitrep_clock "$(( (now + top1 * 60 + 30) / 60 * 60 ))" "$now")"
     # an ask on the user holding a task the prediction rests on, the release or the merge: assumed answered now
@@ -1293,6 +1306,7 @@ SITREP_SIT
     [ -z "$k" ] || SG_K_WAITS="yes: $(english_list 99 $k)"
   fi
   SG_LINE_CLOSE="$SG_PREDICTED"; [ "$SG_PREDICTED" != - ] || SG_LINE_CLOSE="not forecast"
+  [ -z "$appr_at" ] || [ "${SG_K_CHAIN%%:*}" != unknown ] || SG_LINE_CLOSE="$SG_K_CHAIN"
   SG_P_TIME="$SG_C_SHARE"; SG_P_WORK="$SG_W_SHARE"
   [ "$mode" = sheet ] || return 0
   SG_SO_FAR="$(sitrep_so_far "$plan")"
@@ -1349,6 +1363,8 @@ SITREP_RUNNING
   k="$(sitrep_suites "$plan")"
   IFS='	' read -r sn sg sr <<< "$k"
   SG_T_RUN="${sn:-0}: ${sg:-0} green, ${sr:-0} red"
+  SG_T_STANDING=""
+  bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | awk -F'\t' 'NF { print "standing red " $1 " at " substr($2, 1, 8) ": its failing lines fail at the accepted head too" }')"
   nsu="$(for k in "$root"/tests/*.test.sh; do [ -f "$k" ] && printf '%s\n' "$k"; done | awk 'END { print NR }')"
   SG_T_TOTAL="$nsu"; [ "$nsu" -gt 0 ] || SG_T_TOTAL="-"
   # the whole run from lib/proof.sh `proof_whole_text`, as the release card draws it
@@ -1474,6 +1490,7 @@ sitrep_sheet() {
   sitrep_m close.unscaled "$SG_K_UNSCALED" "the same, with no scaling" "local time" "source: clock.now plus the same spans, every task at its sized minutes"
   sitrep_m close.waits-on-you "$SG_K_WAITS" "whether the prediction assumes you answer now" "yes or no, and which asks" "source: the open asks that hold a task on close.chain or the longest-running task, the release or the merge"
   sitrep_m tests.suites-run "$SG_T_RUN" "the suites run this wave, each by its last run" "count run: count green, count red" "source: the landing record's verdicts"
+  [ -z "$SG_T_STANDING" ] || printf '%s\n' "$SG_T_STANDING"
   sitrep_m tests.suites-total "$SG_T_TOTAL" "the suites in the project" "count" "source: the project's tests/*.test.sh, every suite tests/run.sh runs"
   sitrep_m tests.whole-run "$SG_T_WHOLE" "the whole regression" "not run (and why), or green or red at a commit" "source: the plan's regression: and its proof"
   sitrep_m tests.whole-runs "$SG_T_RUNS" "the whole runs, each by what it answered and whether it left a result" "count planned, unplanned, without a result, against the plan's" "source: the run lines and the whole-run proofs"
@@ -1575,11 +1592,10 @@ sitrep_blocked_on_you() {
 # _sitrep_span_minutes <plan> <stop|room> -> `<minutes> <events>` from the run's `sum` answer, exit 2 when unread: one
 # slot a turn, the last meeting the answer's test owning the interval to now while the run is open.
 _sitrep_span_minutes() {
-  local plan="$1" log FR_OPEN=no FR_SPAN
+  local plan="$1" FR_OPEN=no FR_SPAN
   _lr_reader || return 2
-  log="$(reader_log "$plan" 2>/dev/null)" || log=""
   run_open "$plan" && FR_OPEN=yes
-  FR_SPAN="$(line_answers "$log" -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
+  FR_SPAN="$(reader_kept_read "$plan" state -v want="$2" -v open="$FR_OPEN" -v now="$(time_now)" '
     $1 == "sum" && line_kv("of") == want {
       s = line_kv("t") + 0; k = line_kv("last") + 0
       if (open == "yes" && line_kv("on") + 0 == 1 && now + 0 > k) s += now - k
@@ -1607,21 +1623,19 @@ sitrep_narrow_minutes() {
 # unplanned`, exit 2 unread. A run is regression-run's line; one stopped (rc over 127) or whose log no whole-run proof
 # cites has no result, as has booked's copy of a stopped detached run whose verb wrote no line at its head.
 sitrep_whole_runs() {
-  local plan="$1" log t m p u x out
+  local plan="$1" t m p u x out
   _lr_reader || return 2
-  log="$(reader_log "$plan" 2>/dev/null)" || log=""
   t="$(units_whole_runs "$plan" 2>/dev/null | awk 'END { print NR }')"
   read -r _ m _ <<< "$(proof_runs "$plan" 2>/dev/null)"
-  out="$(line_answers "$log" '
-    $1 == "proof" { got[line_kv("evidence")] = 1; next }
-    $1 != "run" { next }
+  out="$(reader_kept_read "$plan" lists '
+    $1 != "whole" { next }
     { l = line_kv("log"); h = line_kv("head"); rc = line_kv("rc") + 0; a = line_kv("answers") "," line_kv("point"); b = l; sub(/.*\//, "", b) }
     l ~ /\/runs\/(regression|point-[^\/]*)_[0-9a-f]+-run\.sh(-[0-9]+)?\.log$/ { if (rc > 127) copy[h]++; next }
     a == "," && b !~ /^(regression|point)-run-/ { next }
-    { n++; run[n] = l; stop[n] = rc > 127; if (rc > 127) verb[h] = 1
+    { n++; got[n] = line_kv("cited") != "" && rc <= 127; if (rc > 127) verb[h] = 1
       k = split(a, w, ","); for (i = 1; i <= k; i++) if (w[i] == "unplanned") u++; else if (w[i] != "") pl[w[i]] = 1 }
     END {
-      for (i = 1; i <= n; i++) if (stop[i] || !(run[i] in got)) x++
+      for (i = 1; i <= n; i++) if (!got[i]) x++
       for (h in copy) if (!(h in verb)) x += copy[h]
       for (r in pl) p++
       print p + 0, u + 0, x + 0 }')" || return 2
@@ -1964,9 +1978,9 @@ sitrep_tick_line() {
     fi
     if [ "$LR_HH" = no ]; then
       landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS"
-      exit 0
+      exit
     fi
-    LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")"
+    LR_TEXT="$(landing_report "$LR_PLAN" "$LR_ROOT" "$LR_ROWS")" || exit
     printf '%s\n' "${LR_TEXT%%$'\n'*}"
     # the window's two ends: --since and --until, else the plan's approval and the release approval page
     hand_holds_verb "$(_wt_proofs_path "$LR_ROOT" "$LR_PLAN")" "$LR_ROOT" "$LR_PLAN" "$LR_SINCE" "$LR_UNTIL"
@@ -1990,10 +2004,6 @@ sitrep_tick_line() {
   }
   # decisions_append <plan> <field>=<value>… -> one decision event through lib/proof.sh `proof_decision_event`; the
   # design ledger is a person's file, never written. 1, the refusal said, when the log refuses.
-  ruling_own() {
-    _ruling_log "$1" writer=- "${@:2}" && return 0
-    die "REFUSED — its event is written but not its ruling line; needs: the person — a writable run's log."; return 1
-  }
   decisions_append() {
     local plan="$1"; shift
     proof_decision_event "$plan" "$@" && return 0
@@ -2068,9 +2078,10 @@ sitrep_tick_line() {
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
   # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
   # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
-  # `own`, the orchestrator's, writes its shape's ruling line, which no push reads, and grants nothing. A typed reply
-  # whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this ruling.
-  # 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user); 3 the round closed.
+  # `own`, the orchestrator's, is a call through lib/roster.sh `ruling_call` before its round, and grants nothing. A
+  # typed reply whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this
+  # ruling. 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user) or objected; 2 the
+  # call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
     local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
@@ -2078,9 +2089,10 @@ sitrep_tick_line() {
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
       return 1
     fi
-    case "$reply" in
+    if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
+    else case "$reply" in
       ''|*$'\n'*|*$'\r'*) die "REFUSED — the reply is the user's words on one line; nothing is written."; return 1 ;;
-    esac
+    esac; fi
     raw="$reply"; sq="'"; reply="${reply//\"/$sq}"
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
@@ -2103,8 +2115,11 @@ sitrep_tick_line() {
     [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" '
       index($0, d) && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
       END { r = ENVIRON["R"]; gsub(/[Dd][0-9]+/, "", r); if (g != "" && match(r, /[0-9]+/) && substr(r, RSTART, RLENGTH) == g + 0) print substr(g, index(g, "=") + 1) }')"
+    if [ "${5:-}" = own ]; then
+      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
+      ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
+    fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
-    [ "${5:-}" != own ] || ruling_own "$plan" "d=$d" "${@:6}" by=decision || return 1
     if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" "via=$d"; then
       die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
       return 1
@@ -2145,7 +2160,7 @@ sitrep_tick_line() {
     [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}"
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
-      exit 1
+      [ $? -eq 2 ] && exit 2; exit 1
     fi
     DC_OUT="$(decisions_list "$DC_LEDGER")"
     if [ -z "$DC_OUT" ]; then
@@ -2410,14 +2425,13 @@ sitrep_tick_line() {
     SR_ROOT="$(cd "$(project_root "${SR_PLAN%/*}")" 2>/dev/null && pwd -P)"
     [ -n "$SR_ROOT" ] || SR_ROOT="$REPO_REAL"
     REPO_REAL="$SR_ROOT" decisions_settle "$SR_PLAN" "$(docs_root "$SR_ROOT")/record/$(proof_plan_slug "$SR_PLAN")/design-ledger.md"
-    [ "$SR_CARD" != no ] || ! bionic_need line.sh line_keep || line_keep "$(_wt_proofs_path "$SR_ROOT" "$SR_PLAN")"
     if [ "$SR_LINE" = yes ]; then
       sitrep_gather "$SR_PLAN" "$SR_ROOT" status || { sitrep_status; exit 2; }
       sitrep_status
       exit 0
     fi
     if [ "$SR_CARD" = no ]; then
-      sitrep_gather "$SR_PLAN" "$SR_ROOT" sheet || { die "REFUSED — the run's facts could not be read, so no sheet is printed; run again: bash ${HOOK_DIR}/session-poker.sh sitrep $SR_PLAN"; exit 2; }
+      sitrep_gather "$SR_PLAN" "$SR_ROOT" sheet || { die "$(line_untold "no sheet is printed; run again: bash ${HOOK_DIR}/session-poker.sh sitrep $SR_PLAN")"; exit 2; }
       sitrep_save "$SR_ROOT" "$SR_PLAN"
       exit 0
     fi
@@ -2429,7 +2443,7 @@ sitrep_tick_line() {
       die "REFUSED — the sheet you wrote from is $((SR_AGE / 60)) min old: run sitrep again."
       exit 1
     fi
-    _sitrep_hold "$SR_PLAN" || { die "REFUSED — the run's facts could not be read, so no card is drawn; run again: bash ${HOOK_DIR}/session-poker.sh sitrep card $SR_PLAN, the judgment on its stdin"; exit 2; }
+    _sitrep_hold "$SR_PLAN" || { die "$(line_untold "no card is drawn; run again: bash ${HOOK_DIR}/session-poker.sh sitrep card $SR_PLAN, the judgment on its stdin")"; exit 2; }
     SR_SHEET="$(mktemp "${TMPDIR:-/tmp}/bionic-sheet.XXXXXX")" || { die "REFUSED — no temporary file for the sheet; no card is drawn."; exit 2; }
     # the saved sheet is the facts and only its asks are read again; a reached theme's goals are its met ones
     SR_SAVED="$(sitrep_saved "$SR_ROOT" "$SR_PLAN")"

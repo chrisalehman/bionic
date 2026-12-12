@@ -8,6 +8,494 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
+## 2.9.0 — 2026-12-11
+
+This release makes a run's log its only record. A command reads the log once, works out what it is asked, and keeps
+nothing it worked out after it ends, except two keys, the run's step and whether it is open, which the checks that run
+on every tool call read without opening the log. Both stored summaries of the log, the one 2.7.0 added and the compact
+one wave 59 added, are deleted with their code and their tests. A slow test suite is shown and never refuses a
+landing, and the tool refuses `git stash` from any dispatched agent. The release also ships wave 59's four finished
+themes, which were never released: a landing runs only the suites its own change adds or changes, and the whole run
+finds and names what that misses; a design call gets a second opinion from a fresh model before it is built, and the
+review judges it again; one owner says which writers hold a slot; and one owner says which review findings stand.
+The released head has 2,783 fewer characters of code than the branch this release started from, by the release
+check's count: what made the difference was removing code nothing reached, most of it the program of answers the
+deleted summary had left in the reader.
+
+It is not finished. Every timed command is within its target on both long logs, but seven are slower than 2.8.0 on at
+least one of them; the largest is the watch's repeat pass, 25 % slower on the generated log. Two criteria are not met as the walk met them,
+though their own tests are green, and the person waived both as stated limits: a code row that names no suite cannot
+be started once the plan is approved (AC-3.2), waived under their ruling D11 and fixed in the next wave (issue 123),
+and a start refused for lack of room does not name the rows that hold the slots (AC-23.2), waived in their words; the
+other 84 of the 86 criteria are confirmed (`criteria.md`).
+Five callers above the units readers still drop a reader's refusal; it is carried. Hooks run under the test suites now
+write their audit log and their permission answers under the configuration home a session or suite names: the whole
+run at `399364b6f` left 2,439 folders under the person's `~/.claude/logs` as it found them, where a whole run earlier
+the same day added new ones. This run was driven by the installed 2.8.0, so the new rules governed none of its own
+landings, rulings or dispatches: the landing list, the second opinion, the slot owner and the time rule are proved by
+their suites and by two walks. The first whole run of the branch found three red suites that every landing had passed;
+three fix rows mended them, and a second whole run at `c84286905` passed 90 of 90. The critic's review then found
+three defects in the code, which two fix rows mended (T32, T33), and three more rows mended defects found beside it
+(T31, T34, T35); a whole run at `399364b6f` then passed 90 of 90. The review's second and third passes each failed the
+stash wall again, so it was mended three times: first by a list of the commands that write the stash, then by a list
+of the reflog commands that only read, for the refs it could spell, and last by refusing every reflog form that
+writes, whatever it names (T32, T36, T39). The first walk found a row recorded as landed by git with none of its work;
+the person ruled it fixed in this release (D8), T38 fixed it, and the second walk met the same case with no false
+landing. The third pass also found that a git fast-forward could still read as a row's own commit, which T40 fixed.
+The tool stops a run when a fourth fix touches one file and waits for the person; this run met that stop twice, for
+T39 and T40, and the person ruled both in (D9); revisiting the rule is filed as issue 118. The evidence review read the whole at
+`693bffe8c` and flagged it: 80 of the 86 criteria are confirmed there, the 2 above are refuted, and 4 were not shown at
+the head: two that only the person can confirm by looking (AC-12.1, AC-33.3), which the person has since approved in
+their own words, and two measurements taken before the last two fixes, the timings and the comparison of answers,
+which were both taken again at `693bffe8c` and stand. The fourth whole run, at `693bffe8c`, passed 89 of 90 suites:
+the one failure is a single case that compares a hook's error output word for word, which a warning of the shell's
+own broke under load, a flaw older than this release (issue 124).
+
+**How the log is read.** Three ways, and no fourth. A check that runs on every tool call reads a key: a fixed-size
+value in one small file beside the log, written under a lock with the log line that changes it, and mended from the
+log by the next command that reads it. A question that needs few kinds of line is a short filter, one pass over only
+those kinds of the lines the command read. A report that needs most of the log takes one full fold, held for the life
+of the command. The landing's check is the one command that holds nothing: it runs while other processes append, so it
+asks the log each time. A general query layer was refused, and so are a per-call check that opens the log and a
+command that folds the log more than once. The price: most short filters run the reader's own fold over their kinds of
+line, but a few are programs of their own over raw lines, so the rules of standing are written in more than one
+program, recorded as debt (`adr-116` names each copy and how it agrees with the reader).
+
+**The numbers the release steers by.** Each time is the least of five runs of the released head `693bffe8c`, taken
+from 8:37 to 9:21 AM local on 2026-12-12, with all 350 timed runs started at a one-minute load under 4
+(`record/wave-60-read-the-log/numbers-at-head.md`, T14). Beside it stand 2.8.0's least of five over the same log, from
+the pass taken at `c84286905` the evening before, and the target the person approved; no command came out over its
+target, so 2.8.0 was not timed again. Two logs: the first 5,925 lines of wave 59's own log, frozen and kept on this
+machine because it holds the person's typed words, and a generated log of 11,701 lines. A figure over the generated
+log compares both versions over the same log: wave 59 changed the generator, which now writes 663 carry asks where
+2.8.0's wrote 5 in the same 11,701 lines, so the generated run's baseline was taken again, and each generated-log
+target is 2.8.0's time over that run times 1.25 (the person's ruling D5). "No slower" is said only where the table
+shows it.
+
+| command | generated log: 2.8.0 | at the head | target | frozen log: 2.8.0 | at the head | target |
+|---|---|---|---|---|---|---|
+| resume (`resume`) | 9.03 | 8.01 | 11.0 | 6.39 | 6.25 | 7.6 |
+| the release card (`card`) | 8.41 | 7.26 | 10.8 | 3.70 | 3.98 | 4.5 |
+| the scheduler's pass (`tick`) | 7.10 | 6.66 | 8.3 | 4.59 | 4.80 | 5.4 |
+| a cold watch pass (`watch-cold`) | 8.43 | 8.52 | 10.4 | 6.26 | 6.47 | 7.9 |
+| the watch's repeat pass (`watch-kept`) | 0.53 | 0.66 | 0.7 | 0.47 | 0.51 | 0.6 |
+| the step-advance check (`check`) | 2.01 | 1.68 | 2.6 | 1.74 | 1.53 | 2.1 |
+| the close's check (`close`) | 14.65 | 6.30 | 10.9 | 3.88 | 2.78 | 4.8 |
+| ready (`ready`) | 1.96 | 1.61 | 1.9 | 1.69 | 1.34 | 2.1 |
+| the situation report (`sitrep`) | 4.35 | 4.88 | 5.7 | 3.70 | 3.87 | 4.4 |
+| the commit wall (`wall`) | 4.08 | 3.49 | 4.4 | 2.87 | 2.66 | 4.4 |
+| the turn end (`stop`) | 1.88 | 0.86 | 1.2 | 1.67 | 0.65 | 2.0 |
+| the admission controller (`dispatch`) | 3.22 | 2.59 | 3.8 | 3.04 | 2.41 | 3.8 |
+| the recorder (`recorder`) | 0.01 | 0.01 | 0.3 | 0.01 | 0.01 | 0.3 |
+| the ruling hook (`ruling`) | 0.01 | 0.01 | 0.3 | 0.01 | 0.01 | 0.3 |
+| the guard (`guard`) | 0.47 | 0.11 | 0.4 | 0.37 | 0.11 | 0.5 |
+| engage (`engage`) | 0.48 | 0.54 | 0.7 | 0.40 | 0.43 | 0.5 |
+| the opening hook (`opening`) | 0.07 | 0.07 | 0.3 | 0.07 | 0.08 | 0.3 |
+| the permission answer (`permission`) | 0.39 | 0.07 | 0.3 | 0.38 | 0.07 | 0.5 |
+| the session start (`session-start`) | 3.08 | 0.97 | 3.2 | 2.20 | 0.79 | 2.9 |
+
+- **Every one of the nineteen is within its target on both logs.** The closest is the watch's repeat pass on the
+  generated log, 0.66 s against 0.7, then the scheduler's pass (4.80 s against 5.4) and the release card (3.98 s
+  against 4.5) on the frozen log.
+- **The requirement's heading says no command is slower than 2.8.0, and seven are, each within the target the person
+  approved**: the watch's repeat pass, a cold watch pass, the situation report and engage on both logs, and the release
+  card, the scheduler's pass and the opening hook on the frozen log. The largest is the watch's repeat pass, 0.66 s
+  against 2.8.0's 0.53 on the generated log, 25 % slower; the opening hook's is one step of the tool's clock, 0.08 s
+  against 0.07.
+- **Several are much faster.** The close's check takes 6.30 s against 2.8.0's 14.65 on the generated log, under half;
+  the turn end, the guard, the permission answer and the session start take between a half and a sixth of 2.8.0's
+  time. Resume is faster on both logs.
+- **Program starts** are within every ceiling of `payload/scripts/lib/ceilings.sh` at 1,914 lines, all nineteen; the
+  watch's repeat pass, the ruling hook and the opening hook stand at theirs.
+- **Nothing is read beside the log** but the log, its keys file, the copy's record and the session's binding record:
+  0 reads of any other file, so 0 of a stored summary, in 57 runs of the nineteen commands over three logs, with one
+  planted read of a leftover `.present` reported as counted (`kept-reads.md`).
+
+**What the 2.8.0 entry said that this release replaces.** The 2.8.0 entry is left as released (the person's ruling
+D4). Four of its statements read as misleading now, and nothing this run measured contradicts any other
+(`research-notes-280.md`):
+
+- "The kept state beside the log holds answers in plain lines that awk reads" (its lines 16-17), and "The kept file is
+  one record a line: the shell reads its head lines and awk the rest" (its line 248). At this branch's start the
+  largest stored cost in every timed command was the shell's own `read` loop over the stored facts, not awk
+  (`numbers.md`, Addendum 2), and on wave 59's run the older stored file beside the log was 1,501,260 bytes against
+  the log's 1,400,484.
+- "Meeting AC-9.1 as written takes bounded records per run and per candidate, the landing report's figures folded at
+  landing, the kept file split by kind, one read a command, and the facts' readers moved onto answers; that is carried
+  as designed work" (its lines 73-75), and "the scan is carried with the flat-load work" (its lines 92-93). Wave 59
+  built part of that design, a second, compact summary beside the first; at this branch's start the scheduler's pass
+  loaded 30.1 MB against 2.8.0's 10.8 MB, by the measurer's reading (`numbers.md`, "What to put to the person"). That
+  plan is not carried. This release deletes both summaries, and the scan with them, and reads the log instead. In this
+run the installed 2.8.0's stored summary was found counting two lines of the log twice, the drift this release
+removes.
+
+Of 2.8.0's two criteria shipped not met: the flat load of AC-9.1 is no longer promised, for this release makes no
+promise that a command costs the same as its run grows; every timed command's program starts are now judged against
+its ceiling, by `tests/time-target.test.sh`, which replaced the suite that judged seven of the nineteen.
+
+**What 2.8.0 claimed, and what wave 59's run and this one showed** (`claims-2.8.0.md`). Of its thirteen claims, four
+held: the standing red, no writer stopped for the load, a planned run answered by a whole run, and times and flat load
+no worse. Four failed: a row did not always land on its own check alone (wave 59's T49 was rebuilt eight times as rows
+landed ahead of it), the turn-end hook left 820 turn ends unjudged in wave 59's run, working agents still woke the
+session, and the release card ran to 202 lines over wave 58's log against its 100. Five were not exercised. Of the eight issues closed
+at 2.8.0, none came back, three were seen not to, and five were not exercised.
+
+**Rows added after the plan's approval.** Seventeen, beside the plan's 23:
+- T24, on the orchestrator's own call: the scheduler counted a plan's rows with a pattern substitution whose time grew
+  with the square of the plan's size, which made four commands four to five times slower than 2.8.0 on wave 59's log;
+  it now counts them with the shell's `read`, in 0.02 s.
+- T25, on the orchestrator's own call: a narrow question folded the run's whole state over every line, whatever it
+  asked; each question now folds only its own kinds of line, and the landing's check of one row fell from 14.2 to
+  15.5 s to 7.9 to 9.2 s.
+- T26, on the orchestrator's own call: the scheduler's pass printed "close unknown: the chain could not be read" over a
+  chain it had read, a defect from wave 59; it now prints the close time.
+- T27, on the person's ruling D6, which raised the cap on fix rows from 3 to 8: closing a run inside a test fixture
+  swept the live session's scratch folder; a session's scratch is now swept only when that session is bound to the run
+  being closed.
+- T28, from the first whole run's red `handoff-file` suite: a handoff on a delivered run took the open form, because
+  it read a value only a fold of the log had left; it now reads the answer `run_open` returns.
+- T29, from the red `landing-line-1` suite: the reader answered nothing, with no error, for a log named by its home
+  copy's path; a log now has one name, its record address, and any other is refused with exit 2 and its words.
+- T30, from the red `canonical-sdlc-evidence-gate-2` suite: a commit proved by an older verdict of its row read
+  unproved, because the proof read only each row's newest verdict per suite; it now reads every verdict per commit.
+- T31, from a finding made while the walk was set up: hooks run under test wrote their audit log and permission
+  answers under the person's own Claude configuration; both now go under the configuration home that a session or
+  suite names, and only a suite that names none still writes under the person's.
+- T32, from the critic's review: two reflog commands that drop stash entries passed the stash wall; it now also
+  refuses `git reflog delete` and `git reflog expire` of the stash, and of every ref at once. That fix listed what
+  may not pass.
+- T33, from the critic's review: code nothing reached was left in the reader, and the close left the files an older
+  version wrote under that version's name; the code is removed, the close drops those files, and the release check
+  reads every landing through a short filter, so the deleted summary's program of answers is gone.
+- T34, on the orchestrator's own call, from the comparison of two renders of the landing numbers: the landing report
+  named no holder for a suite whose name holds a hyphen, or for a holder whose verdict came after the held row
+  landed, a defect from before this branch; it now works out what held each landing when the report is drawn, from
+  every run the log holds.
+- T35, on the orchestrator's own call: the slow-suite line took a killed run's seconds as the suite's time; it now
+  skips a discarded verdict.
+- T36, from the review's second pass: two more reflog subcommands, `drop` and `write`, passed the stash wall; the wall
+  now lists what may pass, the subcommands that only read, and refuses every other.
+- T37, from the review's second pass: four texts the change had left behind, comments in three files, a diagram's label
+  and a test's counter, said what the code no longer does, and one read of the home folder had no guard for an unset home;
+  the texts are corrected and the read guarded.
+- T38, on the person's ruling D8, from the walk: a row whose tree had only moved up to a commit made directly on the
+  working branch was recorded as landed by git with none of its work, a flaw 2.8.0 had too; a row now counts as landed
+  by a plain git merge only when the working branch took a commit the row's own tree made.
+- T39, on the person's ruling D9, from the review's third pass: the stash wall still passed reflog commands it had not
+  listed; a reflog command now passes only when it reads, and every writing form is refused whatever it names.
+- T40, on the person's ruling D9, from the review's third pass: an entry in a row tree's own history that git labels a
+  fast-forward could still be read as the row's own commit; it never is now.
+
+**The whole runs.** Four whole runs of every suite ran. At `03a9cde8b`, after the last build row, 87 of 90 passed
+(T11.md). Each of the three reds was a break outside the suites its row changed, which a landing does not run by
+design: `handoff-file` red since this wave's T3, `landing-line-1` red since T7 and T8, and
+`canonical-sdlc-evidence-gate-2` red since wave 59's T102. T11 traced each to the landing that first turned it red,
+in scratch clones of each commit, and T28 to T30 mended them. At `c84286905`, after the last fix row, 90 of 90 passed
+(`whole-run-c84286905.md`). The first whole run's own row could then not be landed by the tool: 2.8.0, which drove the
+run, lands a whole-run row only on a run at the working head and refuses a new run at a head it reads proved, so the
+two rules cannot both be met once a fix lands after the run. This release lands such a row once its judge reads the
+head covered (`adr-114`), proved by its suite and not by a live run. At `399364b6f`, after the last five fix rows, 90 of 90
+passed (`whole-run-399364b6f.md`), and the person's `~/.claude/logs` held 2,439 folders before the run and after it,
+with no new name; the walk's set-up saw three new folders appear there during the first whole run
+(`walk-stage.md`). The fourth whole run, at the final head `693bffe8c` on a copy of the commit,
+from 9:25 to 9:55 AM on 2026-12-12, after the last five fix rows, was not green: 89 suites passed and 1 failed
+(`whole-run-693bffe8c.md`), and the config home's logs again held 2,439 folders before and after it. The failure is
+one case, NL4 of `farm-out-reminder.test.sh`, which compares a hook's error output word for word: under the run's load
+the shell wrote a warning of its own, `child setpgid (<pid> to <pid>): Operation not permitted`, in front of the
+expected text. It is a flaw that was there before this release and shows only under load: the file that starts the
+hook's body with job control on, `payload/scripts/lib/context.sh`, is unchanged since 2.8.0, and one start there does
+not silence that warning where three others do. The suite passed in the two whole runs before, and alone on the same
+copy minutes later, on a quiet machine, it passed 294 of 294 (`farm-out-reminder-alone-693bffe8c.log`); the wave
+before recorded the same warning failing one case of another suite once. It is filed as issue 124.
+
+**The same answers.** The situation report, the release card, the scheduler's pass, the close's check, the
+step-advance check and the landing numbers were run by this branch's start `3fa77a91d` and by the final head
+`693bffe8c` over both long logs. They print the same answers apart from 10 differences: 7 this release meant to make
+and 3 by construction, the machine's load, the clock and the tree each copy checks out. None is a difference nobody
+intended, and none is new since the same comparison at `399364b6f`; the frozen log holds no landing made by git, so
+the last two fixes change nothing the six commands print there (`same-answers.md`).
+
+**Carried to the next wave**, filed as issues in the repository: 118, three rules that stop a run for the person,
+among them the stop at a fourth fix on one file; 119, the walk run first and kept; 120, a review that lists the whole of
+a kind; 121, deleting the debt list; 122, two ways to test hardening the design rulings; 123, letting a task that
+names no suite start; 124, silencing the shell's job-control warning where one hook's body starts.
+
+**The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
+tools`: `2927023 2633317 1963026 670291 26731` at `v2.8.0` (`efd51c18f`), `3135175 2672088 2008156 663932 29566` at
+this branch's start `3fa77a91d`, and `3167992 2669305 2000860 668445 30473` at the commit that carries this entry.
+This entry's own row adds no counted text. The code is 2,783 characters under the branch's start (executable 7,296 fewer, comments 4,513 more), the size goal
+met: T33 removed code nothing reached, most of it the program of answers the deleted summary had left in the reader
+(T33.md). Against 2.8.0 it is 35,988 more, within the allowance below.
+
+The release's judge, 2.8.0's own `tests/lib/release-check.sh`, run over the release range from `v2.8.0` to the
+commit that carries this entry, prints these; it counts the workshop at 2.8.0 as 27,031 where this release's `--count`
+reads 26,731, for the two count the workshop's files differently.
+
+| what | 2.8.0 | 2.9.0 | limit | delta |
+|---|---|---|---|---|
+| executable code | 1,963,026 | 2,000,860 | 2.8.0's count plus the overrun of 80,000 the approved plan allows (the person's ruling D3) | +37,834, within |
+| tests | 2,927,023 | 3,167,992 | 2.8.0's count plus the overrun of 260,000 the approved plan allows (D3) | +240,969, within |
+| workshop (`tools/`) | 27,031 | 30,473 | 2.8.0's count plus the rows' net of 300, with an overrun of 4,000 the plan's header allows | +3,442: 3,142 over the net, inside the overrun |
+| comments | 670,291 | 668,445 | no more than before | −1,846 |
+
+**What you do when you upgrade.**
+- **Update the plugin and restart Claude Code with no agent out.** The walls, the turn end, the admission controller
+  and the landing line changed, and a session reads its hooks when it starts.
+- **Nothing is rebuilt.** The first command after the upgrade reads the log. The files 2.8.0 left beside a run's copy
+  of its log (`.present`, `.state`, `.lists`) are never read, and every file of that run in the tool's home goes
+  when the run closes or is ended, under 2.8.0's name or this release's (T33). A small `<copy>.keys` file appears
+  beside each run's copy; deleting it loses nothing.
+- **No landing is refused for time.** A suite whose last landing run took over ten minutes is named on the scheduler's
+  pass and the release card, `slow <suite> <n>s at its last landing: over ten minutes, split it`, until it next runs
+  under.
+- **A landing runs the suites its change adds or changes.** The brief's `Lands-on:` line, the plan section's
+  `lands-on:` and `suites:` keys and `amend --lands` are gone; a row with no suite change lands on the quick checks
+  alone and says so.
+- **A worker's `git stash` is refused**, in any form, and so is `git update-ref` of `refs/stash`:
+  `bionic: stash refused — the stash is one shelf shared by every worker (commit on your own branch)`. The
+  orchestrator's own session passes.
+- **A brief states its time.** The admission controller refuses a dispatch whose brief has no `Expected duration:` it
+  can read.
+- **A design call asks a second opinion.** `rule`, `decisions rule --own` and `task-add --born own` take `--cause`,
+  `--belongs` and, over an objection, `--kept '<why>'`; `--removes` and `--fences` are refused. Each call runs
+  `claude -p` once and waits up to 90 seconds; with no `claude` on the path the call is recorded with no answer, and
+  the card lists it.
+- **The orchestrator's messages to a writer are the tool's lines.** After the plan's approval the admission controller
+  refuses a free message from the orchestrator to an open writer; send the `bionic ruling` line `rule` prints, or the
+  scheduler's `RETURNED`, `UNMET` or `LANDED` line. A brief is drawn only from the approved or recorded section, so a
+  design answer reaches a writer by `rule`, never by an edit of the plan.
+- **New verb forms.** `hold <name> --until row:<T>|record:<path>|decision:<D>` holds a built row until that fact
+  arrives, with nothing owed on it meanwhile.
+- The plan format stays at `canonical_sdlc_version: 15`. It is a minor release.
+
+### What shipped
+
+**The log is the only record** (`adr-116`).
+- `payload/scripts/lib/present.sh`, 48,838 bytes, is deleted, and with it every door to a stored summary; the three
+  awk programs its folds ran moved into the reader whole, as the kept fold (T10). The one-reader check refuses every
+  retired name. What the moved programs held that no caller asked was removed after the review (T33): the program of
+  answers, fourteen fold questions and the summary's resume protocol.
+- A command reads the log once into its hold, a temporary folder shared with its sub-steps and removed when it ends;
+  an append the command makes drops what the hold holds (T6).
+- `payload/scripts/lib/keys.sh` owns `<copy>.keys`, `step=` and `state=`. A step event or an abandon is appended and
+  the file written under one lock, `run_open` reads it with no program, and every command that reads the log mends it
+  (T3, T28).
+- A narrow question folds only its own kinds of line, and a short filter is one program over the hold's copy (T25,
+  T10). Every program-start ceiling held, and this wave raised none.
+- It supersedes ADR-107 and ADR-110.
+
+**A time limit shows and never refuses** (`adr-119`).
+- The landing's time rule, `_line_too_long`, and the `bar` budget are deleted; `line_slow_open` is the one reader of a
+  slow suite, and the scheduler and the release card print from it (T4).
+- `tests/time-target.test.sh` holds each of the nineteen timed commands to its target in `tests/lib/time.target` and to
+  its program-start ceiling, and checks what the commands leave beside the log; `tests/flat.test.sh` is deleted (T2,
+  T10).
+- It amends ADR-103.
+
+**The tool refuses a worker's `git stash`** (T5). The Bash wall refuses a real `git stash` in any form, and a
+`git update-ref` that names `refs/stash`, from any call that carries an agent's id; a command that only names the
+words passes. A `git reflog` command passes only when its first argument is empty, an option, `show`, `list` or
+`exists`; every other form is refused whatever it names, shortened options included, so `git reflog stash` is refused
+and `git reflog show stash` passes (T39). The wall reached that rule in three mends: a list of the reflog commands that
+write the stash (T32), then a list of those that only read, for the refs it could spell (T36), then every writing form
+refused. That goes past the design's first words, which named the stash: a worker's `git reflog` command that writes is
+refused even when it names no stash. A stash inside a command substitution, one behind a git alias, and `git gc` run
+with an expiry setting that prunes every reflog are not seen.
+
+**A landing runs its own tests** (`adr-114`, built in wave 59).
+- The landing list is the suites the candidate adds or changes against its base, written on its `candidate` event.
+- A red counts as already failing only when its log holds at least one `FAIL: ` line and every one is in the head's
+  log, and a suite's run ends only on its own end line.
+- A standing red is listed until its suite next runs green, on the scheduler's pass, the situation report and the
+  release card.
+- A red whole run, checkpoint or regression, finds each red suite's newest green whole run and narrows the landings
+  since; a landing is named by every row its commit published.
+- One judge reads a head proved; a regression row lands on `covered`, and the card's Tests block opens with what proves
+  the head or stands in its place.
+- It amends ADR-109.
+
+**A design call is challenged** (`adr-115`, built in wave 59).
+- `ruling_call` is the one door for a design call: it checks the cause, what is decided and where it belongs, asks a
+  fresh model, and records the call with its answer. The approved question lives once, in `opinion.sh`.
+- The admission controller passes only the tool's own lines from the orchestrator to a writer, and `brief` refuses a
+  section that differs from what was approved or recorded.
+- The structure review answers each call by name, and the release card lists each with both answers and a count.
+- The live eval asked each of four calls ten times, twice, and met its bar of nine in ten both times.
+- It amends ADR-112.
+
+**A slot has one owner** (`adr-117`, built in wave 59).
+- `roster_slot_holders` says which writers hold a slot, and the scheduler, the admission controller and the turn-end
+  hook count through it; a stop that was made frees the slot whatever the last listing of agents says.
+- The turn-end hook no longer drops stand-down orders when two agents are held.
+- The batch stand-down calls a row landed only when it landed, and `hold --until` holds a row for a fact.
+- It amends ADR-111.
+
+**Standing findings have one owner** (`adr-118`, built in wave 59).
+- `proof_findings_standing` says which findings stand: the newest pass of a question replaces the earlier ones, and a
+  finding a landed row fixed reads fixed. The card, Known limits, the pull request's facts, the close and the
+  scheduler read it.
+- The release check runs in one locale, keeps a reader's exit code, and renders the landing numbers with the judged
+  head's own verb. Every review question is given the severity scale.
+
+**Smaller fixes, from wave 59.** A documents-only fix row is not counted against the fix cap. An act carries the
+person's name only on words they typed. One verb raises an allowance in the person's words, and a refused raise births
+no row. A goal reads its target and its result; a budget ask closes when its row lands; a refused step advance opens
+no ask. An amend records what it changed. The release check compares the figures an entry states twice. The speed
+tool counts and times a hook under one shell, with counting off for the time. A dependency cycle reads as a forecast
+that could not be made. Four refusals name the form that works, and the plan's title rule is judged where the plan is
+written. Every agent's scratch folder lives outside the projects. The finish check names a real branch a suite moved.
+The dispatch page describes the landing as it now works. Each older decision record a later one amended says so.
+
+**Smaller fixes, from this wave.** The scheduler's row count is linear (T24), its pass prints the close it read (T26),
+and the close sweeps only its own session's scratch (T27). Hooks write their audit log and permission answers under
+the configuration home a session names (T31). The landing report names what held each landing from every run the log
+holds (T34), and the slow-suite line skips a killed run (T35). Four leftover texts are corrected, and a hook with no
+home folder set answers nothing rather than failing (T37). A row counts as landed by a plain git merge only when the
+working branch took a commit the row's own tree made; a tree that only moved up to the working head is not a landing,
+and its later work lands through the line. The flaw was in 2.8.0 too, and this release's walk met it (T38). An entry in
+a tree's own history that git itself labels a fast-forward is never one of the row's own commits (T40).
+
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- adversarial review, whole: flag at c8428690 by T20, 2026-12-12T05:11:48Z (`critic-adversarial.md`)
+- structure review, whole: flag at c8428690 by T20, 2026-12-12T05:11:50Z (`critic-structure.md`)
+- adversarial review, piece: fail at 399364b6 by T20-r2, 2026-12-12T06:53:40Z (`critic-adversarial-2.md`)
+- structure review, piece: flag at 399364b6 by T20-r2, 2026-12-12T06:53:44Z (`critic-structure-2.md`)
+- adversarial review, piece: fail at 0950c6e4 by T20-r3, 2026-12-12T13:11:11Z (`critic-adversarial-3.md`)
+- structure review, piece: flag at 0950c6e4 by T20-r3, 2026-12-12T13:11:13Z (`critic-structure-3.md`)
+- evidence review, whole: flag at 693bffe8 by T19, 2026-12-12T16:33:55Z (`auditor-evidence.md`)
+- evidence review, piece: flag at 37a5cc9b by T19-r2, 2026-12-12T18:14:59Z (`auditor-evidence-2.md`)
+- evidence review, whole: flag at 37a5cc9b by T19-r3, 2026-12-12T18:18:35Z (`auditor-evidence-3.md`)
+
+### Known limits
+
+Written by hand: the limits the entry's opening states, and those found in this run that no deferral carries. The
+plan's deferred findings are rendered under them by `known-limits-part` when the reviews are registered.
+
+- Five places that ask the landing records pass on an answer of "nothing" when the reader refuses a log it cannot place, instead of passing on the refusal; no path in the tool hands them such a log today.
+- A test suite that names neither a Claude configuration home nor a home folder of its own would still write its hooks' audit log and permission answers into your own, under `~/.claude/logs/`; a whole run of the 90 suites now writes none there, and none of them was seen to.
+- A worker that ends processes by a name pattern can end every other worker's test run; the tool does not refuse it.
+- A `git stash` run inside a command substitution or through a git alias is not refused, and neither is `git gc` run with an expiry setting that prunes every reflog, the stash's among them.
+- A hand edit of the small keys file beside a run's log is believed by the checks on every tool call until the next command that reads the log puts it right.
+- A run's log that already records a row as landed by git with none of its work keeps that line: the fix stops new false landings and does not repair old ones.
+- A commit a row's tree makes that comes out byte-identical to one made on the working branch, the same change by the same author in the same second, is counted as the row's own: nothing git records tells the two apart.
+- A task that changes a tracked file but names no test suite cannot be started once the plan is approved, because an approved plan cannot be amended to give it one; name a test file in the Files of every such task when the plan is written, or, mid-run, add one to the approved plan by a declared hand edit. The landing half, where such a row lands on the quick checks alone and says so, is built and tested, and cannot be reached until the start is relaxed (AC-3.2, waived under the person's ruling D11; fixed in the next wave, issue 123).
+- A start refused for lack of room and for another fault at once does not name the rows that hold the slots: the other fault's lines take the place of that detail, and with the one fault alone it names them (AC-23.2, waived by the person as a stated limit).
+- An orchestrator can commit straight on the working branch, and nothing refuses it.
+- The scheduler's pass and the situation report can print different predicted closes for one run, as 2.8.0 does.
+- The landing report's first line counts every landing, where its medians count a row that landed twice once: over this run's log it reads 83 landings where its medians cover 82.
+- Under heavy load the shell can write `child setpgid (<pid> to <pid>): Operation not permitted` into a hook's error output, because one of the four places that start a hook's body with job control on does not silence that warning; a test that compares the output word for word then fails, as `farm-out-reminder.test.sh` NL4 did once in the last whole run (issue 124).
+
+### The landing numbers
+
+`landing-report --rows` at 693bffe8ccf46e325f527fe9547282d1ab60ede0 on 2026-12-12T17:07:03Z:
+
+```
+landings: queue=27 hand=0 git=0 · ready-to-landed median=6.3m p75=14.2m max=35.2m · runs: green=63 red=4 none=0 discarded=0 red-then-green=2 run=232 absent=2 reused=0 · waited median=1s · killed=0
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=0.0m · suites median=3.9m p75=8.0m · rework median=0.0m p75=3.9m
+T5 queue ready=2026-12-11T14:18:17Z landed=2026-12-11T14:30:32Z minutes=12.2 runs=1 queued=0.0 gate=0.0 suites=3.1 rework=9.1 width=8 held-by=-
+  stash-wall.test.sh green promised=4s actual=5s ratio=1.25
+T4 queue ready=2026-12-11T14:23:44Z landed=2026-12-11T14:34:33Z minutes=10.8 runs=3 queued=0.0 gate=0.0 suites=4.4 rework=6.4 width=8 held-by=-
+  slow-suite.test.sh green promised=12s actual=24s ratio=2.00
+  landing-line-1.test.sh green promised=121s actual=150s ratio=1.24
+  plan-page.test.sh green promised=90s actual=161s ratio=1.79
+T3 queue ready=2026-12-11T14:30:31Z landed=2026-12-11T14:36:09Z minutes=5.6 runs=2 queued=0.0 gate=0.8 suites=2.6 rework=2.2 width=6 held-by=T4/landing-line-1.test.sh:0.3m,T4/plan-page.test.sh:0.5m
+  run-keys.test.sh green promised=7s actual=8s ratio=1.14
+  run-keys.test.sh green promised=8s actual=8s ratio=1.00
+T24 queue ready=2026-12-11T15:21:49Z landed=2026-12-11T15:30:25Z minutes=8.6 runs=1 queued=0.0 gate=0.2 suites=8.4 rework=0.0 width=1 held-by=T2/time-target.test.sh:0.2m
+  session-poker-5.test.sh green promised=433s actual=433s ratio=1.00
+T2 queue ready=2026-12-11T15:13:52Z landed=2026-12-11T15:48:00Z minutes=34.1 runs=3 queued=0.0 gate=0.0 suites=28.4 rework=5.6 width=10 held-by=-
+  time-target.test.sh red promised=443s actual=675s ratio=1.52
+  time-target.test.sh green promised=675s actual=436s ratio=0.65
+  time-target.test.sh green promised=299s actual=416s ratio=1.39
+T6 queue ready=2026-12-11T15:52:05Z landed=2026-12-11T16:06:35Z minutes=14.5 runs=2 queued=0.0 gate=0.0 suites=4.2 rework=10.3 width=9 held-by=-
+  reader.test.sh green promised=75s actual=70s ratio=0.93
+  proof-at-head.test.sh green promised=145s actual=122s ratio=0.84
+T7 queue ready=2026-12-11T16:51:59Z landed=2026-12-11T16:59:42Z minutes=7.7 runs=5 queued=0.0 gate=0.0 suites=7.7 rework=0.0 width=8 held-by=-
+  proof-at-head.test.sh green promised=125s actual=134s ratio=1.07
+  run-mend.test.sh green promised=119s actual=128s ratio=1.08
+  run-predicate.test.sh green promised=11s actual=16s ratio=1.45
+  session-poker-5.test.sh green promised=396s actual=405s ratio=1.02
+  release-check.test.sh green promised=12s actual=16s ratio=1.33
+T9 queue ready=2026-12-11T17:15:19Z landed=2026-12-11T17:50:30Z minutes=35.2 runs=3 queued=0.0 gate=0.0 suites=14.7 rework=20.5 width=5 held-by=-
+  release-approval-2.test.sh green promised=490s actual=698s ratio=1.42
+  session-poker-4.test.sh green promised=179s actual=321s ratio=1.79
+  stop.test.sh red promised=84s actual=186s ratio=2.21
+T8 queue ready=2026-12-11T17:44:19Z landed=2026-12-11T17:59:51Z minutes=15.5 runs=8 queued=0.0 gate=0.0 suites=15.5 rework=0.0 width=8 held-by=-
+  units.test.sh green promised=118s actual=140s ratio=1.19
+  landing-line-2.test.sh green promised=276s actual=297s ratio=1.08
+  door-landing.test.sh green promised=872s actual=813s ratio=0.93
+  session-poker-3.test.sh green promised=243s actual=260s ratio=1.07
+  units.test.sh green promised=118s actual=140s ratio=1.19
+  landing-line-2.test.sh green promised=276s actual=297s ratio=1.08
+  door-landing.test.sh green promised=872s actual=813s ratio=0.93
+  session-poker-3.test.sh green promised=243s actual=260s ratio=1.07
+T26 queue ready=2026-12-11T19:24:17Z landed=2026-12-11T19:38:50Z minutes=14.6 runs=1 queued=0.0 gate=0.0 suites=14.5 rework=0.0 width=11 held-by=-
+  session-poker-5.test.sh red promised=326s actual=404s ratio=1.24
+T25 queue ready=2026-12-11T19:35:41Z landed=2026-12-11T19:41:59Z minutes=6.3 runs=6 queued=0.0 gate=0.0 suites=6.3 rework=0.0 width=11 held-by=T26/session-poker-5.test.sh:0.0m
+  reader.test.sh green promised=67s actual=73s ratio=1.09
+  proof-at-head.test.sh green promised=120s actual=128s ratio=1.07
+  stop.test.sh green promised=114s actual=120s ratio=1.05
+  reader.test.sh green promised=67s actual=68s ratio=1.01
+  proof-at-head.test.sh green promised=109s actual=124s ratio=1.14
+  stop.test.sh green promised=90s actual=114s ratio=1.27
+T10 queue ready=2026-12-11T23:41:14Z landed=2026-12-12T00:11:25Z minutes=30.2 runs=11 queued=0.0 gate=0.0 suites=28.8 rework=1.4 width=11 held-by=-
+  time-target.test.sh red promised=464s actual=864s ratio=1.86
+  time-target.test.sh green promised=385s actual=434s ratio=1.13
+  run-keys.test.sh green promised=19s actual=43s ratio=2.26
+  speed.test.sh green promised=179s actual=197s ratio=1.10
+  reader.test.sh green promised=72s actual=134s ratio=1.86
+  proof-at-head.test.sh green promised=128s actual=192s ratio=1.50
+  run-mend.test.sh green promised=128s actual=133s ratio=1.04
+  run-predicate.test.sh green promised=12s actual=28s ratio=2.33
+  release-approval-2.test.sh green promised=688s actual=713s ratio=1.04
+  session-poker-5.test.sh green promised=406s actual=518s ratio=1.28
+  hook-timeout.test.sh green promised=443s actual=472s ratio=1.07
+T27 queue ready=2026-12-12T03:17:19Z landed=2026-12-12T03:25:40Z minutes=8.3 runs=1 queued=0.0 gate=0.0 suites=8.3 rework=0.0 width=13 held-by=-
+  close-out-1.test.sh green promised=416s actual=417s ratio=1.00
+T28 queue ready=2026-12-12T03:54:04Z landed=2026-12-12T04:00:18Z minutes=6.2 runs=1 queued=0.0 gate=0.0 suites=6.2 rework=0.0 width=9 held-by=-
+  handoff-file.test.sh green promised=93s actual=105s ratio=1.13
+T30 queue ready=2026-12-12T04:15:37Z landed=2026-12-12T04:19:22Z minutes=3.8 runs=1 queued=0.0 gate=0.0 suites=3.7 rework=0.0 width=11 held-by=-
+  canonical-sdlc-evidence-gate-2.test.sh green promised=160s actual=163s ratio=1.02
+T29 queue ready=2026-12-12T03:59:34Z landed=2026-12-12T04:22:49Z minutes=23.2 runs=2 queued=0.0 gate=0.0 suites=6.5 rework=16.8 width=15 held-by=-
+  landing-line-1.test.sh green promised=106s actual=104s ratio=0.98
+  landing-line-1.test.sh green promised=70s actual=101s ratio=1.44
+T35 queue ready=2026-12-12T05:20:50Z landed=2026-12-12T05:22:30Z minutes=1.7 runs=1 queued=0.0 gate=0.0 suites=1.7 rework=0.0 width=9 held-by=-
+  slow-suite.test.sh green promised=35s actual=38s ratio=1.09
+T32 queue ready=2026-12-12T05:21:51Z landed=2026-12-12T05:25:38Z minutes=3.8 runs=2 queued=0.0 gate=0.0 suites=3.8 rework=0.0 width=7 held-by=-
+  stash-wall.test.sh green promised=6s actual=8s ratio=1.33
+  stash-wall.test.sh green promised=8s actual=8s ratio=1.00
+T31 queue ready=2026-12-12T05:28:19Z landed=2026-12-12T05:30:41Z minutes=2.4 runs=2 queued=0.0 gate=0.0 suites=2.4 rework=0.0 width=6 held-by=-
+  permission-answer.test.sh green promised=55s actual=41s ratio=0.75
+  canonical-sdlc-governing-skill.test.sh green promised=34s actual=31s ratio=0.91
+T34 queue ready=2026-12-12T05:31:25Z landed=2026-12-12T05:45:20Z minutes=13.9 runs=1 queued=0.0 gate=0.0 suites=3.9 rework=10.1 width=11 held-by=-
+  landing-line-1.test.sh green promised=89s actual=110s ratio=1.24
+T33 queue ready=2026-12-12T05:57:40Z landed=2026-12-12T05:59:44Z minutes=2.1 runs=2 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=13 held-by=-
+  reader.test.sh green promised=53s actual=66s ratio=1.25
+  run-keys.test.sh green promised=18s actual=20s ratio=1.11
+T33 queue ready=2026-12-12T06:39:58Z landed=2026-12-12T06:42:00Z minutes=2.0 runs=2 queued=0.0 gate=0.0 suites=2.0 rework=0.0 width=10 held-by=-
+  reader.test.sh green promised=66s actual=64s ratio=0.97
+  release-check.test.sh green promised=11s actual=12s ratio=1.09
+T36 queue ready=2026-12-12T07:12:23Z landed=2026-12-12T07:14:51Z minutes=2.5 runs=1 queued=0.0 gate=0.0 suites=1.2 rework=1.2 width=12 held-by=-
+  stash-wall.test.sh green promised=10s actual=10s ratio=1.00
+T37 queue ready=2026-12-12T07:15:44Z landed=2026-12-12T07:19:19Z minutes=3.6 runs=2 queued=0.0 gate=0.0 suites=2.8 rework=0.7 width=13 held-by=-
+  canonical-sdlc-governing-skill.test.sh green promised=29s actual=32s ratio=1.10
+  stop.test.sh green promised=90s actual=106s ratio=1.18
+T38 queue ready=2026-12-12T12:56:07Z landed=2026-12-12T12:58:51Z minutes=2.7 runs=1 queued=0.0 gate=0.0 suites=2.7 rework=0.0 width=16 held-by=-
+  landing-line-3.test.sh green promised=104s actual=101s ratio=0.97
+T39 queue ready=2026-12-12T15:57:03Z landed=2026-12-12T15:58:12Z minutes=1.1 runs=1 queued=0.0 gate=0.0 suites=1.1 rework=0.0 width=13 held-by=-
+  stash-wall.test.sh green promised=11s actual=12s ratio=1.09
+T40 queue ready=2026-12-12T16:16:18Z landed=2026-12-12T16:19:03Z minutes=2.8 runs=1 queued=0.0 gate=0.0 suites=2.8 rework=0.0 width=13 held-by=-
+  landing-line-3.test.sh green promised=213s actual=106s ratio=0.50
+```
+
+Rendered by 2.8.0's `release-note`, the verb this release's judge uses, after 2.8.0's stored summary of this run was
+built again from the log. By 2.8.0's rule a row that landed twice counts twice in the medians, where 2.9.0's verb
+counts it once (T33 landed twice in this run): 2.9.0 renders the same block with ready-to-landed median 7.0m, p75
+14.4m, and parts suites 4.0m/8.2m and rework 0.0m/4.8m.
+
 ## 2.8.0 — 2026-12-07
 
 This release lands each row on its own check, keeps answers in place of the log's history, reads an agent from the

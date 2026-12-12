@@ -3,7 +3,7 @@
 # lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into thirteen slots: id step kind
 # task agent deps size serves Files status worktree base reads. Slots 5 and 10 to 13 are the run's: the parse fills
 # status `pending` and the others empty, and only the run's log moves them. Sourced, never executed; silent at source
-# time, since every verb is read through `$( )`. bash 3.2 and POSIX awk.
+# time. bash 3.2 and POSIX awk.
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need plan-read.sh plan_read_table || :
@@ -88,9 +88,8 @@ _units_table() {
   _units_read "${1:-}"
 }
 
-# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base>` per row the run's log moves (lib/reader.sh
-# `_READER_ROW_AWK`): `active` under its launch name, `landed` keeping it, or `dropped`; the newest `tree` event's
-# tree and base. Nothing without a log; 2 a failed fold
+# _units_live <plan> -> `<id><TAB><state><TAB><agent><TAB><tree><TAB><base><TAB><held fact>` per row the log moves
+# (lib/reader.sh `_READER_ROW_AWK`): `active`, `landed` or `dropped`; the newest tree. Nothing without a log; 2 a failed fold
 _units_live() {
   local plan="${1:-}" log
   if [ -n "${_UNITS_MEMO_PLAN:-}" ] && [ "$_UNITS_MEMO_PLAN" = "$plan" ] && [ -n "${_UNITS_MEMO_LIVE_RC:-}" ]; then
@@ -99,14 +98,35 @@ _units_live() {
   plan="$(_units_origin "$plan")"
   bionic_need proof.sh _proof_facts && bionic_need reader.sh reader_log || return 0
   log="$(reader_log "$plan" 2>/dev/null)" || return 0
-  [ -s "$log" ] && [ ! -L "$log" ] || return 0
+  bionic_need line.sh line_held && line_held "$log" && [ -s "$_LOG_FILE" ] || return 0
   _units_facts_at "$plan" || return 2
   _proof_derive _units_live "$plan" _units_live_made
 }
 _units_live_made() {
   _proof_facts_awk -F'|' "$_READER_AWK$_READER_DROP_AWK$_READER_ROW_AWK"'
     END { for (i = 1; i <= _rows; i++) { r = _row_order[i]; s = dropped(r) ? "dropped" : _row_held[r]; $0 = _row_tree_held[r]
-      if (s != "" || $0 != "") printf "%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8) } }'
+      if (s != "" || $0 != "" || _row_until[r] != "") printf "%s\t%s\t%s\t%s\t%s\t%s\n", r, s, _row_name[r], line_kv("path"), substr(line_kv("base"), 1, 8), _row_until[r] } }'
+}
+
+# units_held_fact <plan> <fact> <root> <docs root> -> 0 arrived, 1 not yet, 2 names nothing the run holds, 3 unreadable
+units_held_fact() {
+  local plan="${1:-}" fact="${2:-}" v out
+  v="${fact#*:}"
+  case "$fact" in
+    row:T[0-9]*)
+      [ -n "$(plan_read_row "$plan" Tasks id "$v" 2>/dev/null)" ] || return 2
+      out="$(_units_live "$plan")" || return 3
+      printf '%s\n' "$out" | awk -F'\t' -v id="$v" '$1 == id && ($2 == "landed" || $2 == "dropped") { f = 1 } END { exit !f }' ;;
+    record:?*)
+      units_record_stands "$plan" "" "$v" "${3:-}" "${4:-}" && return 0
+      return 1 ;;
+    decision:D[0-9]*)
+      bionic_need proof.sh _proof_ask && bionic_need reader.sh reader_q_ledger || return 3
+      out="$(_proof_ask "$plan" reader_q_ledger "$plan" "$v")" || return 3
+      [ -n "$out" ] || return 2
+      printf '%s\n' "$out" | awk -F'|' "$_READER_AWK"'{ v = line_kv("verb") } END { exit v == "put" }' ;;
+    *) return 2 ;;
+  esac
 }
 
 # _units_proofs <plan> -> one `proved:` line per standing proof of the run, in fact order; nothing without lib/proof.sh;
@@ -209,12 +229,37 @@ units_record_stands() {
   return 1
 }
 
-# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] -> the
-# row's one `born` event in its run's log, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
+# -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"}
+}
+
+# units_section_sum <plan> <row> -> the cksum of the row's section.
+units_section_sum() {
+  local s
+  s="$(plan_read_section "${1:-}" "${2:-}" 2>/dev/null)" || s=""
+  s="$(printf '%s' "$s" | cksum)"; printf '%s\n' "${s%%[!0-9]*}"
+}
+
+# units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum; UNITS_KEPT
+# names the one judging it, empty for none; 2 unread facts.
+units_section_kept() {
+  local a s
+  UNITS_KEPT=""
+  bionic_need owed.sh owed_approved && bionic_need proof.sh proof_approved || return 2
+  if proof_approved "${1:-}" step3 && a="$(owed_approved "$1")" && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
+    UNITS_KEPT=approved
+    [ "$(plan_read_section "$a" "$2" 2>/dev/null)" = "$(plan_read_section "$1" "$2" 2>/dev/null)" ]; return
+  fi
+  _proof_fields && _units_facts_at "$1" || return 2
+  s="$(_proof_facts_awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_ev() == "born" && line_kv("row") == r && line_kv("sum") != "" { s = line_kv("sum") } END { print s }')" || return 2
+  [ -n "$s" ] || return 0
+  UNITS_KEPT="born at task-add"
+  [ "$s" = "$(units_section_sum "$1" "$2")" ]
 }
 
 # units_drop_event <plan> <row> <words> [unborn] -> one `drop` event in the run's log, or an `unborn` one (a refused
@@ -580,10 +625,12 @@ units_rows_in_range() {
 units_unrecorded() { _units_landed unrecorded "${1:-}" "" "${2:-}"; }
 
 # units_record_landings <record> -> `<place><TAB><row><TAB><commit, lower case>` per row's `published` event of the
-# run's log, in order: the one reading of a landing, so "after the release" is one order. Nothing, rc 0, with no record.
+# run's log, in order: the one reading of a landing, so "after the release" is one order. Nothing, rc 0, with no record;
+# 2 with the reader's words for a record it cannot read, which is no answer that nothing landed.
 units_record_landings() {
-  declare -F _proof_fields >/dev/null 2>&1 && _proof_fields && line_held "${1:-}" || return 0
-  _proof_read "$1" '{ gsub(/\r/, "") } $1 == "landed" && line_kv("row") != "" { print ++n "\t" line_kv("row") "\t" tolower(line_kv("commit")) }' 2>/dev/null
+  bionic_need line.sh line_held && line_held "${1:-}" && bionic_need reader.sh reader_filter || return 0
+  reader_filter "$1" published state '{ gsub(/\r/, "") } $1 == "pub" && line_kv("row") != "" { L[v = line_kv("n") + 0] = line_kv("row") "\t" tolower(line_kv("commit")); if (v > m) m = v }
+    END { for (i = 1; i <= m; i++) if (i in L) print ++k "\t" L[i] }'
 }
 
 _units_criteria() {
@@ -592,11 +639,12 @@ _units_criteria() {
 }
 
 _units_landed() {
-  local mode="$1" plan="$2" rec="$4" rows
+  local mode="$1" plan="$2" rec="$4" rows lands
   rows="$(units_rows "$plan" 2>/dev/null)" || return 1
+  lands="$(units_record_landings "$rec")" || return 2
   {
     printf '\034rows\n'; printf '%s\n' "$rows"
-    printf '\034rec\n'; units_record_landings "$rec"
+    printf '\034rec\n'; [ -z "$lands" ] || printf '%s\n' "$lands"
     printf '\034plan\n'; _units_criteria "$plan"
     printf '\034in\n'; [ "$mode" = landings ] || cat
   } | awk -F'\t' -v mode="$mode" '
@@ -849,7 +897,7 @@ _units_floor_kept() {
 }
 
 # _units_files_awk -> the one Files matcher, as awk functions: `in_docs(e)` (under `.bionic/` or a docs head), and
-# `writes_head`, `covers`, `overlap`, `cell_covers`. No apostrophe inside it: it is single-quoted.
+# `writes_head`, `covers`, `overlap`, `pass_of`, `cell_covers`. No apostrophe inside it: it is single-quoted.
 _units_files_awk() {
   local h
   bionic_need root.sh docs_heads
@@ -894,17 +942,30 @@ _units_files_awk() {
       }
       return 0
     }
-    # cell_covers(cell, p): an entry of the comma-separated Files cell covers p; backticks, ./ and blanks dropped.
-    function cell_covers(cell, p,   a, m, k, e) {
+    # cell_covers(cell, p[, pass]): an entry of the Files cell covers p, or with pass has p as a later pass.
+    function cell_covers(cell, p, pass,   a, m, k, e) {
       sub(/^\.\//, "", p)
       m = split(cell, a, /[ \t]*,[ \t]*/)
       for (k = 1; k <= m; k++) {
         e = a[k]; gsub(/`/, "", e); sub(/^[ \t]+/, "", e); sub(/[ \t]+$/, "", e); sub(/^\.\//, "", e)
-        if (e != "" && covers(e, p)) return 1
+        if (e != "" && (pass ? pass_of(e, p) : covers(e, p))) return 1
       }
       return 0
     }
+    # pass_of(e, p): p is <stem>-<n>.md beside the record e, <stem>.md, n from 2.
+    function pass_of(e, p,   s, n) {
+      if (e !~ /\.md$/ || isglob(e)) return 0
+      s = substr(e, 1, length(e) - 3) "-"
+      if (index(p, s) != 1) return 0
+      n = substr(p, length(s) + 1)
+      return (n ~ /^([2-9]|[1-9][0-9]+)\.md$/)
+    }
 '
+}
+
+# units_pass_of <Files cell> <path> -> rc 0 if the path is a later pass of a record the cell names.
+units_pass_of() {
+  awk -v c="${1:-}" -v p="${2:-}" "$(_units_files_awk)"'BEGIN { exit !cell_covers(c, p, 1) }'
 }
 
 # _units_cell_awk -> awk `marked(t)`, whether task cell t carries the whole-run point tag ` · point` (by `index`: it
@@ -950,13 +1011,15 @@ _units_questions_awk() {
 
 # _units_publish_order <origin plan> <rows> -> `<id>=<n> …`, each landed row's place in the landing record (the line of
 # its last `published` event); nothing when no release row has landed or no record is a file, and callers then judge
-# by the plan's order. A copy's caller hands the plan it was copied from.
+# by the plan's order; 2 when the record cannot be read. A copy's caller hands the plan it was copied from.
 _units_publish_order() {
-  local plan="${1:-}" rec
+  local plan="${1:-}" rec lands
   printf '%s\n' "${2:-}" | awk -F'\t' "$_PLAN_READ_RELEASE_AWK"'release_row($3, $2, $10, "landed") { f = 1 } END { exit !f }' || return 0
   declare -F proof_debt_record >/dev/null 2>&1 || return 0
   rec="$(proof_debt_record "$plan" 2>/dev/null)" && _proof_fields && line_held "$rec" || return 0
-  units_record_landings "$rec" | awk -F'\t' '
+  lands="$(units_record_landings "$rec")" || return 2
+  [ -n "$lands" ] || return 0
+  printf '%s\n' "$lands" | awk -F'\t' '
     { pos[$2] = $1 }
     END { for (r in pos) printf "%s%s=%d", (c++ ? " " : ""), r, pos[r] }'
 }
@@ -1085,7 +1148,7 @@ _units_sched_awk() {
       return (nm in appr)
     }
     function writes(j, p,   k) {
-      for (k = 1; k <= nfe[j]; k++) if (overlap(fe[j, k], p)) return 1
+      for (k = 1; k <= nfe[j]; k++) if (overlap(fe[j, k], p) || (knd[j] == "review" && pass_of(fe[j, k], p))) return 1
       return 0
     }
 
@@ -2078,11 +2141,13 @@ units_fix_policy() {
   if v="$(plan_read_header "${1:-}" fix-policy)"; then printf '%s' "${v#*=}"; else printf '%s' "$FIX_POLICY_DEFAULT"; fi
 }
 
-# units_born_class <plan> <policy> <S<n> <reach>|own> <marker words> -> `exempt` for a rating inside <policy> whose
-# every ` of=` finding is in this plan's own record directory (a defect its own review may raise unasked); else
-# `counted`, as are `own`, ` promoted`, and every row when lib/run.sh is not loaded.
+# units_born_class <plan> <policy> <S<n> <reach>|own> <marker words> [<row id>] -> `exempt` for an `own` row whose
+# Files are all prose, and for a rating inside <policy> whose every ` of=` finding is in this plan's own record
+# directory (a defect its own review may raise unasked); else `counted`, as are ` promoted` and every row when
+# lib/run.sh is not loaded.
 units_born_class() {
-  local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " own ids id
+  local plan="${1:-}" pol="${2:-}" rating="${3:-}" words=" ${4:-} " row="${5:-}" own ids id
+  [ "$rating" != own ] || ! _units_prose_row "$plan" "$row" || { echo exempt; return 0; }
   case "$rating:$words" in own:*|*" promoted "*) echo counted; return 0 ;; esac
   if ! declare -F fix_policy_covers >/dev/null 2>&1 || ! fix_policy_covers "$pol" "${rating% *}" "${rating#* }"; then
     echo counted; return 0
@@ -2096,6 +2161,28 @@ units_born_class() {
   echo exempt
 }
 
+# _units_prose_row <plan> <row id> -> 0 when the row names a path and every path it names is prose by lib/prose.sh:
+# its cell in the plan plus each file an amend added to it, read at each ask.
+_units_prose_row() {
+  local plan="${1:-}" row="${2:-}" tree cell hands list p n=0
+  [ -n "$row" ] && tree="$(git -C "${plan%/*}" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  bionic_need prose.sh prose_list && bionic_need prose.sh prose_path || return 1
+  cell="$(units_rows "$plan" 2>/dev/null)" || return 1
+  cell="$(printf '%s\n' "$cell" | awk -F'\t' -v r="$row" '$1 == r { print $9; exit }')"
+  bionic_need proof.sh _proof_ask && bionic_need reader.sh reader_q_hands || return 1
+  hands="$(_proof_ask "$plan" reader_q_hands "$plan")" || return 1
+  hands="$(printf '%s\n' "$hands" | awk -F'|' -v r="$row" "$_READER_AWK"'
+    line_kv("what") == "amend" && line_kv("row") == r && substr(line_kv("files"), 1, 1) == "+" { print substr(line_kv("files"), 2) }')"
+  list="$(prose_list "$tree" 2>/dev/null)"
+  while IFS= read -r p; do
+    prose_path "$p" "$list" || return 1
+    n=1
+  done <<UNITS_PROSE_ROW
+$(_units_files_tokens "$cell${hands:+, $hands}")
+UNITS_PROSE_ROW
+  [ "$n" = 1 ]
+}
+
 # units_born_counted <plan> -> `<id>\t<S<n> <reach>|own>\t<exempt|counted>` per `units_born` row, in its order; exit 1
 # when the plan or its policy cannot be read. `task-add --born` refuses a counted row at fix-cap:.
 units_born_counted() {
@@ -2106,7 +2193,7 @@ units_born_counted() {
   # Joined on \037: a tab is IFS white space to read, so an empty Files cell would shift the words.
   while IFS=$'\037' read -r id r words; do
     [ -n "$id" ] || continue
-    printf '%s\t%s\t%s\n' "$id" "$r" "$(units_born_class "$plan" "$pol" "$r" "$words")"
+    printf '%s\t%s\t%s\n' "$id" "$r" "$(units_born_class "$plan" "$pol" "$r" "$words" "$id")"
   done <<UNITS_BORN_COUNTED
 $(printf '%s\n' "$out" | awk -F'\t' '{ printf "%s\037%s\037%s\n", $1, $2, $4 }')
 UNITS_BORN_COUNTED
@@ -2143,14 +2230,19 @@ units_born_marks() {
     $2 ~ ("^(" balt ") [^ \t;]") { s = $2; sub(/^[^ ]+ /, "", s); sub(/[ \t;].*$/, "", s); printf "%s\tregression\t%s\n", $1, s }'
 }
 
-# units_fix_cap <plan> -> the plan's `fix-cap:` as a number (lib/run.sh `fix_cap_render`), the rigor level's default
-# when absent, a percent of every Tasks row rounded up; rc 1 when it is no count or lib/run.sh is not loaded.
+# units_fix_cap <plan> -> the fix cap (lib/plan-read.sh `allowance_value`); rc 1 none.
 units_fix_cap() {
-  local plan="${1:-}" n
+  declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
+  allowance_value "${1:-}" fix-cap >/dev/null || return 1
+  printf '%s\n' "$ALLOWANCE_N"
+}
+# units_fix_cap_of <plan> <text> -> <text>'s `fix-cap:` over the plan's rows (lib/run.sh `fix_cap_render`).
+units_fix_cap_of() {
+  local n
   declare -F fix_cap_render >/dev/null 2>&1 && declare -F plan_frontmatter_get >/dev/null 2>&1 || return 1
-  [ -n "$plan" ] && [ -r "$plan" ] || return 1
-  n="$(units_rows "$plan" 2>/dev/null | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')"
-  fix_cap_render "$(plan_frontmatter_get "$plan" fix-cap)" "$(plan_frontmatter_get "$plan" rigor)" "$n"
+  [ -r "${1:-}" ] && [ -r "${2:-}" ] || return 1
+  n="$(units_rows "$1" 2>/dev/null | awk -F'\t' '$1 != "" { n++ } END { print n + 0 }')"
+  fix_cap_render "$(plan_frontmatter_get "$2" fix-cap)" "$(plan_frontmatter_get "$2" rigor)" "$n"
 }
 
 

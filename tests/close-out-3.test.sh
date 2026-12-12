@@ -7,41 +7,40 @@ set -uo pipefail
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/regression-fixture.sh"
 . "$(dirname "$0")/lib/roster-row.sh"   # the one roster-row builder
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/close-out.prelude.sh"
 
 section "§HAND-HOLDS — wave-35 T12 (REQ-8 AC-8.1, D17): the hand-hold count is folded from the lines the escape-hatch verbs wrote"
 # Each kind counts only the line its verb wrote: prose saying `by-hand`, or a roster key with no event beside it, counts nothing.
 HH_C="$(printf 'd%.0s' $(seq 40))"
 # The window opens at the plan's approval (2026-09-14), before every line, so the default window counts what a window
-# opening before every line counts. acts= is the eight lines the hands question answers: the hand landing, the
-# stop-run, two amends, the adopt, the hold, the extend and the plumb-line.
-HH_ALL="hand-holds: total=11 · acts=8 · by-hand=1 · stop-runs=1 · declines=1 · lifts=1 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
+# opening before every line counts. acts= is the seven lines the hands question answers: the hand landing, the
+# stop-run, two amends, the adopt, the hold and the extend.
+HH_ALL="hand-holds: total=9 · acts=7 · by-hand=1 · stop-runs=1 · declines=0 · lifts=0 · amends=2 · holds=1 · extensions=1 · waivers=1 · second-regressions=1 · adoptions=1 · fixed=0 · needs-you=0 · unplaced=0"
 HH_WANT="$HH_ALL"
 # hh_plant <project> -> one use of every verb, and prose that counts nothing
 hh_plant() {
-  local p="$1" plan="$1/$PLAN_REL" rec="$1/.bionic/docs/record/wave-01-fixture" h w
+  local p="$1" plan="$1/$PLAN_REL" l h w; l="$(run_log "$plan")"
   case "$p" in "$SANDBOX"/*) : ;; *) echo "hh_plant: refusing outside the sandbox: '$p'" >&2; return 1 ;; esac
-  mkdir -p "$rec"
+  mkdir -p "${l%/*}"
   {
     printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s/.worktrees/01-T1|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-06T10:00:00Z\n' "$HH_C" "$p"
     printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T10:30:00Z\n' "$HH_C"
     printf 'run/v1|ev=published|row=T2|commit=%s|kind=hand|by=Chris|why=the line was down|at=2026-10-06T10:40:00Z\n' "$HH_C"
     printf 'run/v1|ev=hand|what=stop-run|request=2156|who=fixture:w-T3|kind=whole|key=tests/run.sh|by=fixture|why=parked behind a dead holder|at=2026-10-06T10:50:00Z\n'
-  } >> "$rec/run.log"
+  } >> "$l"
   {
-    printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=decline|ceiling=6|width=|open=|free=|ready=T1|launched=|declined=no room|missed=0|idle=|room=|at=2026-10-06T09:00:00Z\n'
-    printf 'run/v1|ev=stop|session=fixture|turn=|current=4|state=lift|ceiling=6|width=|open=|free=|ready=|launched=|declined=|missed=0|idle=|room=|at=2026-10-06T09:10:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=t1|current=4|state=hold|ceiling=|width=6|open=6|free=0|ready=T1|launched=|declined=|missed=0|idle=|room=0|at=2026-10-06T09:20:00Z\n'
     printf 'run/v1|ev=stop|session=fixture|turn=t2|current=4|state=ok|ceiling=|width=6|open=5|free=1|ready=|launched=T1|declined=|missed=0|idle=|room=1|at=2026-10-06T09:30:00Z\n'
-  } >> "$rec/run.log"
+  } >> "$l"
   {
     printf 'run/v1|ev=hand|by=fixture|name=w-a|what=amend|why=widen the files|at=2026-10-06T10:00:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-b|what=amend|why=add a suite|at=2026-10-06T11:00:00Z\n'
     printf 'run/v1|ev=hand|agent=ad|by=fixture|from=old-sid|name=w-d|what=adopt|why=the session was cleared|at=2026-10-06T11:30:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-a|what=hold|why=waiting on the reader|at=2026-10-06T12:00:00Z\n'
     printf 'run/v1|ev=hand|by=fixture|name=w-c|what=extend|why=more work|at=2026-10-06T12:30:00Z\n'
-  } >> "$rec/run.log"
-  seal_fixture "$plan" "$rec/run.log"
+  } >> "$l"
+  seal_fixture "$plan" "$l"
   {
     roster_row_fixture status=identified name=w-x agent_id=ax plan="$plan" amended="2026-10-06T12:40:00Z widen the files"
     roster_row_fixture status=identified name=w-x agent_id=ax plan="$plan" held="2026-10-06T12:40:00Z waiting fp=1-2-3"
@@ -55,7 +54,6 @@ hh_plant() {
       && LOG_AT=2026-10-06T13:00:00Z proof_event "$2" kind=regression "head=$3" evidence=record/wave-01-fixture/floor-2.log \
       && LOG_AT=2026-10-06T13:10:00Z proof_waiver_event "$2" question=evidence "head=$3" "by=Chris Lehman" "said=waive it"' \
     _ "$REPO_ROOT/payload/scripts/lib" "$plan" "$h" || echo "hh_plant: a writer refused an event in '$p'" >&2
-  printf 'run/v1|ev=hand|ac=AC-1|what=plumb-line|by=Chris Lehman|said=plumb the line|at=2026-10-06\n' >> "$rec/run.log"
   w="$(mktemp "$SANDBOX/hh-plan.XXXXXX")"
   awk '
     /^## Tasks/ { print "- T1: landed by-hand (kind=hand) after waived: evidence; approved: regression-2 was discussed"
@@ -65,7 +63,7 @@ hh_plant() {
                   print "waived: question=adversarial head=0123456789abcdef by Someone 2026-10-06T14:00:00Z \"fenced\""; print "\140\140\140"; print ""; print; next }
     { print }' "$plan" > "$w" && mv "$w" "$plan"
   # planted after co_fixture sealed the world, so it is sealed again
-  seal_fixture "$plan" "$rec/run.log"
+  seal_fixture "$plan" "$l"
 }
 PH="$(co_fixture handholds)"; advance_to "$PH" 8
 hh_plant "$PH"
@@ -98,10 +96,10 @@ PHS="$(co_fixture handholds-stoprun)"; advance_to "$PHS" 8
   printf 'run/v1|ev=ready|row=T1|name=w-T1|commit=%s|branch=wt/01-T1|tree=%s/.worktrees/01-T1|suites=a.test.sh|debt=-|carrier=1:x|at=2026-10-06T10:00:00Z\n' "$HH_C" "$PHS"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-06T10:30:00Z\n' "$HH_C"
   printf 'run/v1|ev=hand|what=stop-run|request=2156|who=fixture:w-T1|kind=whole|key=tests/run.sh|by=fixture|why=parked behind a dead holder|at=2026-10-06T10:50:00Z\n'
-} >> "$PHS/$LOG_REL"
+} >> "$(co_log "$PHS")"
 seal_fixture "$PHS/$PLAN_REL" "$PHS/$LOG_REL"
 expect_eq "HH-13a precondition: the run's log holds one stop-run and one published line of kind queue" "1/1" \
-  "$(/usr/bin/grep -c '^run/v1|ev=hand|what=stop-run|' "$PHS/$LOG_REL" | tr -d ' ')/$(/usr/bin/grep -c '^run/v1|ev=published|.*|kind=queue|' "$PHS/$LOG_REL" | tr -d ' ')"
+  "$(/usr/bin/grep -c '^run/v1|ev=hand|what=stop-run|' "$(co_log "$PHS")" | tr -d ' ')/$(/usr/bin/grep -c '^run/v1|ev=published|.*|kind=queue|' "$(co_log "$PHS")" | tr -d ' ')"
 run_close "$PHS" check
 expect_contains "HH-13 AC-2.3 one ev=stop-run reads stop-runs=1 · by-hand=0 on the card, counted in the total" \
   "hand-holds: total=1 · acts=1 · by-hand=0 · stop-runs=1 · declines=0 " "$(printf '%s\n' "$CO_OUT" | grep '^hand-holds: ')"
@@ -142,15 +140,36 @@ expect_eq "HH-mut0 the doctored copy differs from the script in exactly one line
   "$(diff "$SCRIPT" "$HH_MUT/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
 rm -rf "$HH_MUT"
 
+# SC: the poker the close starts is a stub that logs its arguments and runs the real one, so the children a verb starts show.
+SC_DIR="$(mktemp -d "${TMPDIR:-/tmp}/close-out-sc.XXXXXX")"
+mkdir -p "$SC_DIR/scripts"; ln -s "$REPO_ROOT/payload/scripts/lib" "$SC_DIR/scripts/lib"
+ln -s "$REPO_ROOT/payload/scripts/card.sh" "$SC_DIR/scripts/card.sh"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/calls"\nexec bash "%s/payload/hooks/session-poker.sh" "$@"\n' "$SC_DIR" "$REPO_ROOT" > "$SC_DIR/poker.sh"
+sed "s|^co_poker() .*|co_poker() { printf '%s' \"$SC_DIR/poker.sh\"; }|" "$SCRIPT" > "$SC_DIR/scripts/close-out.sh"
+expect_eq "SC-0 precondition: the doctored copy differs from the script in exactly the poker's line" "1" \
+  "$(diff "$SCRIPT" "$SC_DIR/scripts/close-out.sh" | /usr/bin/grep -c '^>')"
+sc_calls() {  # <verb> -> the stub's log from one run of the doctored close over a fresh fixture holding a continuation
+  local f; f="$(co_fixture "sc-$1")"; advance_to "$f" 8; rm -f "$SC_DIR/calls"
+  mkdir -p "$f/${CONT_REL%/*}"
+  printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n\n## Resume instruction\n\nedited by a person\n' > "$f/$CONT_REL"
+  SCRIPT="$SC_DIR/scripts/close-out.sh" run_close "$f" "$1"
+  cat "$SC_DIR/calls" 2>/dev/null
+}
+SC_CK="$(sc_calls check)"; SC_RUN="$(sc_calls run)"
+expect_nonempty "SC-1 precondition: the check's children are logged by the stub" "$SC_CK"
+expect_eq "SC-2 a run starts the scorecard's child once" "1" "$(printf '%s\n' "$SC_RUN" | /usr/bin/grep -c -e '^landing-report --scorecard ')"
+expect_eq "SC-3 a check writes no scorecard child" "0" "$(printf '%s\n' "$SC_CK" | /usr/bin/grep -c -e '^landing-report --scorecard ')"
+rm -rf "$SC_DIR"
+
 
 section "§FLOOR-DECLARED (wave-28 T75; REQ-17 AC-17.1, D36): close-out proceeds on a declared floor's log"
 # The fixture's working head holds no tests/ directory, so only the declared floor can pass.
 PFL="$(co_fixture floor-declared)"
 FL_SID="closeout-floor-1"
-sed '/|ev=proof|kind=regression|/d' "$PFL/$LOG_REL" > "$PFL/$LOG_REL.n" && mv "$PFL/$LOG_REL.n" "$PFL/$LOG_REL"
+sed '/|ev=proof|kind=regression|/d' "$(co_log "$PFL")" > "$(co_log "$PFL").n" && mv "$(co_log "$PFL").n" "$(co_log "$PFL")"
 # The plan names its whole run, T3, which regression-run --for answers; the run's log lands it.
 awk '{ print } /^\| T2 \| 4 \| build/ { print "| T3 | 5 | test | the whole run | — | 10 | AC-1 | — | — |" }' "$PFL/$PLAN_REL" > "$PFL/$PLAN_REL.t" && mv "$PFL/$PLAN_REL.t" "$PFL/$PLAN_REL"
-printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$PFL/$LOG_REL"
+printf 'run/v1|ev=published|row=T3|at=2026-10-04T00:59:00Z\n' >> "$(co_log "$PFL")"
 seal_fixture "$PFL/$PLAN_REL" "$PFL/$LOG_REL"
 printf 'regression-command: true\n' >> "$PFL/.bionic/config.yaml"
 ( in_fixture "$PFL" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFL" "$FL_SID" "$PFL/$PLAN_REL" )
@@ -179,7 +198,7 @@ expect_eq "FL4 AC-17.1 close-out.sh run delivers on a declared floor's proof (rc
 
 PFN="$(co_fixture floor-any)"
 FN_SID="closeout-floor-2"
-sed '/|ev=proof|kind=regression|/d' "$PFN/$LOG_REL" > "$PFN/$LOG_REL.n" && mv "$PFN/$LOG_REL.n" "$PFN/$LOG_REL"
+sed '/|ev=proof|kind=regression|/d' "$(co_log "$PFN")" > "$(co_log "$PFN").n" && mv "$(co_log "$PFN").n" "$(co_log "$PFN")"
 seal_fixture "$PFN/$PLAN_REL" "$PFN/$LOG_REL"
 ( in_fixture "$PFN" || exit 1; . "$REPO_ROOT/tests/lib/bound-marker.sh"; bound_marker "$PFN" "$FN_SID" "$PFN/$PLAN_REL" )
 FN_H="$(fixture_git "$PFN" rev-parse wave/01-fixture)"
@@ -271,7 +290,7 @@ DL_BAD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=recor
 DL_GOOD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md#A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
 PDL="$(co_fixture debtlines1)"; advance_to "$PDL" 8
 debt_plant "$PDL"
-DL_LED="$PDL/.bionic/docs/record/wave-01-fixture/run.log"
+DL_LED="$(run_log "$PDL/$PLAN_REL")"
 printf '%s\n' "$DL_BAD" >> "$DL_LED"
 seal_fixture "$PDL/$PLAN_REL" "$DL_LED"
 run_close "$PDL" check
@@ -303,5 +322,13 @@ expect_eq "DEBT-LINES-4 AC-7.8 the next run's card.sh step1 over the continuatio
 # DEBT-LINES-4's exit 0 is the proof the corrected line parses.
 DL_N="$(carry_section "$PDL/$CONT_REL" | /usr/bin/grep -c -e '^deferred: ' -e '^debt: ' | tr -d ' ')"
 expect_absent "DEBT-LINES-4c …printing none of them, the corrected debt line included" "hole_x hole" "$DL_CARD"
+
+section "SHAPELESS — a disposal of no shape makes the close refuse, naming it"
+# fails-when: the close throws away the words of the card's refusal.
+PSL="$(co_fixture shapeless1)"; advance_to "$PSL" 8
+printf '\n## Inherited deferrals\n\nadopted: x#1 as req-3\n' >> "$PSL/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
+run_close "$PSL" run
+expect_eq "SHAPELESS-1 run exits 2, naming the line" "2|yes" \
+  "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -qF 'adopted: x#1 as req-3' && echo yes)"
 
 finish

@@ -27,6 +27,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 
 REPO="$BIONIC_SCRIPTS_DIR"
@@ -352,7 +353,7 @@ RL_RECORD="$RL_WR/.bionic/docs/record/wave-x/run.log"
 RL_H="$(git -C "$RL_T" rev-parse HEAD 2>/dev/null)"
 RL_PROOF="$REPO/payload/scripts/lib/proof.sh"
 RL_ROOTS="$REPO/payload/scripts/lib/roots.sh"
-rl_runs() { /usr/bin/grep -E '^run/v1[|]ev=run[|]' "${RL_RECORD%/*}/run.log" 2>/dev/null; }
+rl_runs() { /usr/bin/grep -E '^run/v1[|]ev=run[|]' "$(run_log "$RL_PLAN")" 2>/dev/null; }
 rl_sha() { shasum -a 256 "$1" 2>/dev/null | awk '{ print $1 }'; }
 # rl_judge <proof.sh> <log> -> "<exit>|<what proof_attested floor printed>|<proof_floor_run's answer>"
 rl_judge() {
@@ -403,7 +404,7 @@ rl_starter() {  # <name> <command> -> the starter= its run line carries, once th
   lg="$(bk_started "$1" log)"
   bk_wait 20 test -s "${lg:-$D/none}.rc"
   bk_kill_group "$BK_PG"
-  rl_runs | /usr/bin/grep -F "|log=${lg#"$RL_WR"/}|" | tail -n 1 | tr '|' '\n' | sed -n 's/^starter=//p'
+  rl_runs | /usr/bin/grep -F "|log=${lg#"$RL_WR"/}|" | tail -n 1 | tr '|' '\n' | sed -n "s/^${3:-starter}=//p"
 }
 expect_eq "BR-6 the line regression-run --detach builds, carrying --starter orchestrator: its run line names the orchestrator" "orchestrator" \
   "$(rl_starter rlo "echo a detached run; : regression-run --point T1 --starter orchestrator; exit 0")"
@@ -411,6 +412,9 @@ expect_eq "BR-6b …--starter person names the person" "person" \
   "$(rl_starter rlp "echo a person run; : regression-run --starter person --reason why; exit 0")"
 expect_eq "BR-6c …a word that names no starter reads as the orchestrator" "orchestrator" \
   "$(rl_starter rlx "echo a stray word; : regression-run --starter someone; exit 0")"
+sed -i '' 's/| row one |/| row one · before-card: rl.test.sh |/' "$RL_PLAN"
+expect_eq "BR-7 a run whose log ends in a before-card name of the plan names it as its card, for the card's owed checks" "rl.test.sh" \
+  "$(rl_starter rlc "echo a declared check; exit 0" card)"
 
 section "§SIGNALS — a launcher started with HUP, INT and QUIT ignored hands what it launches all three at their defaults (wave-39 T14; D17; AC-10.1)"
 # A shell started with a signal ignored cannot trap it, and its children inherit that, so the launcher resets HUP, INT

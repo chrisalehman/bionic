@@ -2,21 +2,21 @@
 set +x +v
 # tests/lib/release-check.sh <list path> — this repo's `release-check:` command. The release gate runs it from the
 # repository being published, from the last release to the working head; a non-zero exit refuses the release.
-# TWELVE CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
+# THIRTEEN CHECKS, each always run; the exit is 0 only when all pass. A failing line is ONE line after `release-check: `, exit 1;
 # a check that cannot run is ONE line, exit 2.
 #   1. the name scan (tests/lib/name-scan.sh <list path>, same cwd and environment). Its output passes through.
 #   2. the version pair: the newest `## <version> — <date>` heading in CHANGELOG.md equals `.version` in
 #      payload/.claude-plugin/plugin.json, both read from the tree at BIONIC_CHECK_HEAD (default HEAD) with `git show`.
-#   3. the Known limits: every OPEN deferral rated `defer` of the plan whose frontmatter says `release: <version>`
+#   3. the Known limits: every standing finding rated `defer` (lib/proof.sh `proof_findings_standing`) of the plan whose frontmatter says `release: <version>`
 #      (found under BIONIC_CHECK_PROJECT, else this checkout's top; read from the working files) that states its
 #      sentence must stand under the entry's `### Known limits`, both sides folded by lib/said.sh `said_fold`. One that
 #      states none, or `-`, is refused for a release at or past LIM_RULE_FROM only. No plan, or no stated deferral,
-#      passes with one `known-limits:` line.
-#      Checks 3 and 4 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its entry
-#      equal to the head's, each failing line is printed after `known-limits: note — ` or `landing-numbers: note — `
-#      and the check passes.
+#      passes with one `known-limits:` line. A sentence, or a plan's standing findings, that cannot be read, the run's kept
+#      state unread, is one line naming its id or plan, and the check is exit 2: a load that failed never reads as a deferral with no sentence.
+#      Checks 3, 4 and 13 ask only a run that changes the entry (`entry_asked`): with BIONIC_CHECK_BASE named and its
+#      entry equal to the head's, each failing line is printed after `<prefix>: note — ` and the check passes.
 #   4. the landing numbers: the entry's `### The landing numbers` fenced block must equal, field for field except
-#      `killed=`, what `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
+#      `killed=`, what the head's own `hooks/session-poker.sh release-note --at <head> --on <instant> <plan>` prints; a landing the head
 #      holds and the entry's head does not is refused unless it carried the entry. An entry naming no head is refused for
 #      a release at or past NUMS_RULE_FROM.
 #   5. the tests' and the workshop's sizes: non-whitespace characters of the tracked `*.sh` files under tests/, and under
@@ -38,6 +38,8 @@ set +x +v
 #      refused by name; a pass prints one `dead-tests:` line.
 #  11. a SC_CEILING count above the release's own holds only as `starts-raise: <command> <ceiling>` in the approved plan.
 #  12. the project's own git config holds no identity.
+#  13. the figures the entry states twice (`figures_check`): a limit its opening names under Known limits, a size count
+#      stated at a head equal to `--count` there, a command's ceiling equal to SC_CEILING's. A pass prints one `figures:` line.
 # Checks 5 and 7 hold a number at its ceiling: the line `<name> <release> <n>` tests/lib/size.ceiling states for it at
 # the head (`tests`, `tools`, `comment`) against the commit BIONIC_CHECK_RELEASE names, else the release's count. A line stated
 # against another release is not held, so a copy of the file in a fixture with its own release states nothing there.
@@ -48,9 +50,11 @@ set +x +v
 # cannot be read are each ONE line and exit 2.
 # COUNT MODE: `release-check.sh --count <rev>` prints `<tests> <code> <executable> <comment> <tools>` for the tree at <rev> and
 # exits with ratio_count's status; no revision named is a refusal, 2.
+# The whole check runs under LC_ALL=C, exported at its head, and so does every program it starts.
 # bash 3.2. Not part of the shipped plugin.
 unset BASH_ENV ENV
 set -u -o pipefail
+export LC_ALL=C
 
 HERE="$(cd "$(dirname "$0")" && pwd)" || exit 2
 set +u
@@ -66,7 +70,7 @@ set -u
 ratio_count() {
   local rev="$1" lst n w
   [ -n "${_LINE_LEX_AWK:-}" ] && declare -F blob_count >/dev/null || return 4
-  lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
+  lst="$(git ls-tree -r -z "$rev" 2>/dev/null | tr '\0' '\n' | awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
       if (m[2] == "blob" && m[1] != "120000" && p ~ /\.sh$/)
         print m[3] (index(p, "tests/") == 1 ? " T" : index(p, "tools/") == 1 ? " W" : " C") }')" || lst=""
@@ -160,7 +164,7 @@ rel_plans() {
   done < <([ -z "$DROOT" ] || _run_candidates "$DROOT" 2>/dev/null)
 }
 lim_check() {
-  local ver="$1" cl="$2" plans plan kl id s r p t st n=0 un=0 bad=0
+  local ver="$1" cl="$2" plans plan kl id s r p t st src n=0 un=0 bad=0 unread=0 pu stand
   rel_load "the Known limits check" || return 2
   plans="$(rel_plans "$ver")"
   if [ -z "$plans" ]; then
@@ -170,10 +174,22 @@ lim_check() {
   kl="$(said_fold "$(entry_part "$cl" "$ver" 'Known limits')")"
   while IFS= read -r plan; do
     [ -n "$plan" ] || continue
-    n=0 un=0
+    n=0 un=0 pu=0
+    if ! stand="$(proof_findings_standing "$plan" "$TOP" 2>/dev/null)"; then
+      echo "release-check: $ver could not read the standing findings of $plan (the run's kept state is unread)"
+      unread=1
+      continue
+    fi
     while read -r id s r p t; do
       [ "$p" = defer ] || continue
-      st="$(said_fold "$(proof_finding_stated "$plan" "$id")")"
+      # Exit 2 is a load that failed: the sentence may stand, so the id is unread, never unstated.
+      src="$(proof_finding_stated "$plan" "$id")"
+      if [ "$?" -eq 2 ]; then
+        echo "release-check: $ver could not read the stated sentence of $id (the run's kept state is unread)"
+        pu=1 unread=1
+        continue
+      fi
+      st="$(said_fold "$src")"
       if ! lim_version_at_least "$ver" "$LIM_RULE_FROM"; then
         { [ -z "$st" ] || [ "$st" = - ]; } && continue
       fi
@@ -186,13 +202,25 @@ lim_check() {
       case "$kl" in *"$st"*) continue ;; esac
       echo "release-check: Known limits of $ver omit the deferred sentence of $id: $st"
       bad=1
-    done < <(proof_findings_owed "$plan" 2>/dev/null)
-    if [ "$n" -eq 0 ] && [ "$un" -eq 0 ]; then echo "known-limits: $ver — $plan states no deferred sentence"
+    done <<LIM_STAND
+$stand
+LIM_STAND
+    if [ "$pu" -ne 0 ]; then :
+    elif [ "$n" -eq 0 ] && [ "$un" -eq 0 ]; then echo "known-limits: $ver — $plan states no deferred sentence"
     elif [ "$bad" -eq 0 ]; then echo "known-limits: $ver carries the $n deferred sentences of $plan"; fi
   done <<LIM_PLANS
 $plans
 LIM_PLANS
+  [ "$unread" -eq 0 ] || return 2
   return "$bad"
+}
+# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it. A caller never declares `t` local:
+# the exit trap reads it after the caller has returned, and a local one is gone by then.
+head_tree() {
+  t="$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" || { echo "release-check: refused — no scratch directory for $1"; return 2; }
+  trap 'rm -rf "$t"' EXIT
+  mkdir "$t/tree" && git archive "$head" | tar -x -C "$t/tree" \
+    || { echo "release-check: refused — the tree at $head cannot be written out for $1"; return 2; }
 }
 NUMS_RULE_FROM=2.3.0
 nums_fence() {
@@ -223,7 +251,9 @@ nums_check() {
     return 0
   fi
   h12="${at:0:12}"
-  rep="$(cd "$TOP" && bash "$HERE/../../hooks/session-poker.sh" release-note --at "$at" --on "$on" "$plan" 2>&1)" || {
+  head_tree "the landing numbers check" || return 2
+  [ -f "$t/tree/hooks/session-poker.sh" ] || { echo "release-check: refused — the head $h12 holds no release-note verb (hooks/session-poker.sh)"; return 2; }
+  rep="$(cd "$TOP" && bash "$t/tree/hooks/session-poker.sh" release-note --at "$at" --on "$on" "$plan" 2>&1)" || {
     echo "release-check: refused — release-note cannot render the landing report at $h12: $(printf '%s\n' "$rep" | head -n 1)"; return 2; }
   said="$(nums_fence "$(entry_part "$cl" "$ver" 'The landing numbers')")"
   rep="$(nums_fence "$rep")"
@@ -251,15 +281,18 @@ nums_check() {
     [ "$(worktree_row_kind "$plan" "$row")" != integrate ] || continue
     echo "release-check: the landing numbers of $ver are at $h12, and $row landed after them at ${c:0:12}; render them again with release-note"
     bad=1
-  done < <(rec="$(_wt_proofs_path "$TOP" "$plan")" && line_answers "$rec" '$1 == "landed" && (r = line_kv("row")) != "" && (c = line_kv("commit")) != "" { print r "|" c }' 2>/dev/null)
+  done < <(bionic_need reader.sh reader_q_log && reader_q_log "$plan" --ev published 2>/dev/null \
+    | awk -F'|' "$_LINE_FIELDS_AWK"'(r = line_kv("row")) != "" && (c = line_kv("commit")) != "" && !s[r "|" c]++ { print r "|" c }')
   [ "$bad" -ne 0 ] || echo "landing-numbers: $ver agrees with the landing report at $h12"
   return "$bad"
 }
+# size_lines -> tests/lib/size.ceiling as the head holds it.
+size_lines() { git show "$head:tests/lib/size.ceiling" 2>/dev/null; }
 # ceiling <name> <the release's number> -> CEIL and CEIL_WHO: the number tests/lib/size.ceiling states for <name> at the
 # head, else the release's; 1 after one line when the stated number is above the release's, 2 when it is no number.
 ceiling() {
   local s
-  s="$(git show "$head:tests/lib/size.ceiling" 2>/dev/null | awk -v k="$1" '$1 == k { print $2, $3 }' | while read -r r n; do
+  s="$(size_lines | awk -v k="$1" '$1 == k { print $2, $3 }' | while read -r r n; do
     [ "$(git rev-parse -q --verify "$r^{commit}")" != "$relc" ] || echo "${n:-?}"; done | tail -n 1)"
   CEIL="$2" CEIL_WHO="the release at ${rel:0:12}"
   [ -n "$s" ] || return 0
@@ -307,16 +340,19 @@ approved_text() {
     && . "$HERE/../../payload/scripts/lib/run.sh" >/dev/null 2>&1 && r="$(open_runs "$top" 2>/dev/null)" && r="${r%%$'\n'*}" && [ -n "$r" ] \
     && bionic_need plan-read.sh budget_text && budget_text "$r" && [ "$BUDGET_SOURCE" = approved ] && cat "$BUDGET_TEXT" ) 2>/dev/null
 }
+# sc_table <rev> -> the SC_CEILING pairs payload/scripts/lib/ceilings.sh holds at <rev>.
+sc_table() { git show "$1:payload/scripts/lib/ceilings.sh" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p'; }
+# sc_of <pairs> <command> -> the command's number in the pairs; nothing when they hold none.
+sc_of() { tr ' ' '\n' <<< "$1" | awk -F= -v k="$2" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }'; }
 starts_check() {
   local ceil=payload/scripts/lib/ceilings.sh f h="" n=0 r=0 bad=0 w cmd c t txt=""
-  tbl() { git show "$1:$ceil" 2>/dev/null | sed -n 's/^SC_CEILING="\(.*\)"$/\1/p'; }
-  f="$(tbl "$head")"; [ -n "$f" ] || { echo "starts: $head holds no table in $ceil"; return 0; }
+  f="$(sc_table "$head")"; [ -n "$f" ] || { echo "starts: $head holds no table in $ceil"; return 0; }
   [ -n "$rel" ] || { set -- $f; unheld "starts: $# commands" starts; return; }
-  [ -z "$relc" ] || h="$(tbl "$relc")"
+  [ -z "$relc" ] || h="$(sc_table "$relc")"
   for w in $f; do
     cmd="${w%=*}" c="${w#*=}"
     case "$c" in ''|*[!0-9]*) echo "release-check: refused — $ceil gives $cmd no number"; return 2 ;; esac
-    n=$(( n + 1 )) t="$(tr ' ' '\n' <<< "$h" | awk -F= -v k="$cmd" '$1 == k && $2 ~ /^[0-9]+$/ { print $2; exit }')"
+    n=$(( n + 1 )) t="$(sc_of "$h" "$cmd")"
     [ "$c" -gt "${t:--1}" ] || continue
     r=$(( r + 1 )); [ -n "$txt" ] || txt="$(approved_text)"
     grep -qxF "starts-raise: $cmd $c" <<< "$txt" && continue
@@ -324,6 +360,86 @@ starts_check() {
   done
   [ "$bad" -eq 0 ] || return 1
   echo "starts: $n commands, $r raised, each stated"
+}
+# figures_sentences -> stdin one sentence a line: a paragraph, list item, table row or heading joined, split after `. `.
+figures_sentences() {
+  awk 'function out(   n, s, i) { n = split(p, s, "[.] "); for (i = 1; i <= n; i++) if (s[i] != "") print s[i]; p = "" }
+    /^[ \t]*$/ || /^(- |[*] |[|]|#|```)/ { out() }
+    { sub(/^[ \t]+/, ""); if ($0 != "") p = p (p == "" ? "" : " ") $0 }
+    END { out() }'
+}
+# figures_ids -> each `AC-<n>.<m>` and `D<n>` stdin names as a word, one a line.
+figures_ids() {
+  awk '{ t = $0
+    while (match(t, /AC-[0-9]+[.][0-9]+|D[0-9]+/)) {
+      b = RSTART > 1 ? substr(t, RSTART - 1, 1) : " "; a = substr(t, RSTART + RLENGTH, 1)
+      if (b !~ /[A-Za-z0-9_-]/ && a !~ /[A-Za-z0-9_]/) print substr(t, RSTART, RLENGTH)
+      t = substr(t, RSTART + RLENGTH) } }'
+}
+# figures_limits <entry> <known limits> -> each limit the opening names that Known limits omit, then the count read.
+figures_limits() {
+  local ids kl id n=0 bad=0
+  ids="$(printf '%s\n' "$1" | awk 'NR > 1 && /^(### |[|]|[*][*])/ { exit } NR > 1' | figures_sentences \
+    | awk '/not met|carried/' | figures_ids | awk '!s[$0]++')"
+  kl=" $(printf '%s\n' "$2" | figures_ids | tr '\n' ' ')"
+  for id in $ids; do
+    n=$(( n + 1 ))
+    case "$kl" in *" $id "*) ;; *) echo "release-check: the opening states $id; Known limits omit it"; bad=1 ;; esac
+  done
+  echo "$n"; return "$bad"
+}
+# figures_counts <entry> -> each `--count` group the entry states at `<hex>`, and each tests/lib/size.ceiling line whose
+# comment holds `at <hex>`, that differs from `--count` there, then the count read; a head that is no commit here is not
+# held, one line; 2 when one cannot be counted.
+figures_counts() {
+  local w hex nm x y c="" ph="" n=0 bad=0
+  while read -r w hex nm x; do
+    [ "$w" != entry ] || w="the entry"
+    if [ "$hex" != "$ph" ]; then
+      ph="$hex" c=""
+      if ! git rev-parse -q --verify "$hex^{commit}" >/dev/null; then
+        echo "figures: $hex is no commit here, so the counts $w states at it are not held"
+      else c="$(ratio_count "$hex")" || { echo "release-check: refused — figures cannot count $hex, the head $w names"; return 2; }; fi
+    fi
+    [ -n "$c" ] || continue
+    case "$nm" in count) y="$c" ;; tests) y="$(field_of 1 $c)" ;; comment) y="$(field_of 4 $c)" ;; tools) y="$(field_of 5 $c)" ;; *) continue ;; esac
+    n=$(( n + 1 )); [ "$x" = "$y" ] && continue
+    echo "release-check: $w states $nm $x; --count says $y"; bad=1
+  done < <(printf '%s\n' "$1" | figures_sentences | awk '{ t = $0
+      while (match(t, /`[0-9]+ [0-9]+ [0-9]+ [0-9]+ [0-9]+` at `[0-9a-f]+`/)) {
+        m = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH); g = m; h = m
+        sub(/` at `.*/, "", g); sub(/.*` at `/, "", h); if (length(h) >= 7) print "entry", h, "count", g } }'
+    size_lines | awk '/^[ \t]*#/ || !/#/ { next }
+      { c = $0; sub(/^[^#]*#/, "", c) }
+      match(c, /(^|[ \t])at `?[0-9a-f]+/) { h = substr(c, RSTART, RLENGTH); sub(/.*at `?/, "", h)
+        if (length(h) >= 7) print "tests/lib/size.ceiling", h, $1, $3 }')
+  echo "$n"; return "$bad"
+}
+# figures_ceilings <entry> -> each `ceiling of <n>` stated for `the <command> command` that differs from SC_CEILING at
+# the head, then the count read.
+figures_ceilings() {
+  local t cmd x y n=0 bad=0
+  t="$(sc_table "$head")"
+  while read -r cmd x; do
+    y="$(sc_of "$t" "$cmd")"; [ -n "$y" ] || continue
+    n=$(( n + 1 )); [ "$x" = "$y" ] && continue
+    echo "release-check: the entry states $cmd $x; SC_CEILING says $y"; bad=1
+  done < <(printf '%s\n' "$1" | figures_sentences | awk 'match($0, /ceiling of [0-9][0-9,]*/) {
+      x = substr($0, RSTART + 11, RLENGTH - 11); gsub(/,/, "", x); t = $0
+      while (match(t, /[Tt]he [a-z][a-z-]* command/)) { print substr(t, RSTART + 4, RLENGTH - 12), x; t = substr(t, RSTART + RLENGTH) } }')
+  echo "$n"; return "$bad"
+}
+# figures_check <version> <changelog text> -> check 13, the three readings' lines; 1 when one differs, 2 when one cannot run.
+figures_check() {
+  local e kl lo co go rl rc rg o
+  e="$(entry_text "$2" "$1")"; kl="$(entry_part "$2" "$1" 'Known limits')"
+  lo="$(figures_limits "$e" "$kl")"; rl=$?
+  co="$(figures_counts "$e")"; rc=$?
+  go="$(figures_ceilings "$e")"; rg=$?
+  [ "$rc" -le 1 ] || { printf '%s\n' "$co"; return 2; }
+  for o in "$lo" "$co" "$go"; do printf '%s\n' "$o" | sed '$d'; done
+  [ $(( rl | rc | rg )) -eq 0 ] || return 1
+  echo "figures: ${lo##*$'\n'} limits, ${co##*$'\n'} counts, ${go##*$'\n'} ceilings agree"
 }
 fold_rc() {
   case "$1" in
@@ -413,17 +529,11 @@ rel_n=""; [ -z "$rel" ] || rel_n="$(ratio_count "$rel")" || rel_n=""
 tests_check; fold_rc $?
 size_check; fold_rc $?
 starts_check; fold_rc $?
+[ -z "$chg_version" ] || { ( set +u; entry_rule figures_check figures "$chg_version" "$changelog" ); fold_rc $?; }
 
-# head_tree <check> -> $t/tree, the head written out; the subshell's exit removes it.
-head_tree() {
-  t="$(mktemp -d "${TMPDIR:-/tmp}/release-check.XXXXXX")" || { echo "release-check: refused — no scratch directory for $1"; return 2; }
-  trap 'rm -rf "$t"' EXIT
-  mkdir "$t/tree" && git archive "$head" | tar -x -C "$t/tree" \
-    || { echo "release-check: refused — the tree at $head cannot be written out for $1"; return 2; }
-}
 # copies_check -> the judge's copy check over the head's tree; 0 passes, 1 a refused copy, 2 not run. In a subshell, so its scratch goes with it.
 copies_check() {
-  local orc="$HERE/../../payload/scripts/one-reader-check.sh" t out rc
+  local orc="$HERE/../../payload/scripts/one-reader-check.sh" out rc
   if ! git cat-file -e "$head:hooks" 2>/dev/null || ! git cat-file -e "$head:payload/scripts" 2>/dev/null; then
     echo "one-reader: $head holds no hooks/ and payload/scripts/, so no copy to count"; return 0
   fi
@@ -450,7 +560,7 @@ text_copies_check; fold_rc $?
 
 # render_check -> 0 passes, 1 a page differs, 2 not run. In a subshell.
 render_check() {
-  local r="$HERE/../../agents-src/render.sh" t out
+  local r="$HERE/../../agents-src/render.sh" out
   git cat-file -e "$head:agents-src/render.sh" 2>/dev/null || { echo "render: $head holds no agents-src/render.sh"; return 0; }
   head_tree "the render check" || return 2
   cp "$r" "$t/tree/agents-src/render.sh" 2>/dev/null || { echo "release-check: refused — the judge holds no renderer at $r"; return 2; }
@@ -465,10 +575,10 @@ render_check() {
 # it opens `# called by a built name`; status 4 with no comment lexer, else nonzero when the tree cannot be read.
 dead_fns() {
   [ -n "${_LINE_LEX_AWK:-}" ] || return 4
-  git ls-tree --full-tree -r -z "$1" -- tests hooks payload/scripts agents-src | tr '\0' '\n' | LC_ALL=C awk -F'\t' '
+  git ls-tree --full-tree -r -z "$1" -- tests hooks payload/scripts agents-src | tr '\0' '\n' | awk -F'\t' '
     { split($1, m, " "); p = substr($0, length($1) + 2)
       if (m[2] == "blob" && m[1] != "120000") print m[3], (p !~ /\.sh$/ ? "R" : index(p, "tests/") == 1 ? "T" : "S"), p }' \
-  | git cat-file --batch='%(objectsize) %(rest)' | LC_ALL=C awk '
+  | git cat-file --batch='%(objectsize) %(rest)' | awk '
     function words(s,   n, w, i) { n = split(s, w, /[^A-Za-z0-9_]+/); for (i = 1; i <= n; i++) N[w[i]]++ }
     left <= 0 { left = $1 + 1; side = $2; f = substr($0, length($1 $2) + 3); ln = 0; pl = ""
       d = 1; K[1] = "c"; PD[1] = 0; inh = 0; nh = 0; hq = 1; next }

@@ -229,8 +229,8 @@ RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 # Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
 # rows' kinds, and never written.
 _proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
-# `check` holds one fold for its process tree (proof_hold_begin); `run` writes the plan, so it holds nothing.
-if [ "$VERB" = check ] && proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
+# A short command: its process tree reads one fold of the log (proof_hold_begin), dropped at an append and at the exit.
+if proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
 co_ask() {  # <reader question's function> [args] -> its answer, over the kept fold of this run
   local q="$1"; shift
   _proof_ask "$PLAN" "$q" "$PLAN" "$@"
@@ -560,16 +560,16 @@ co_hand_holds() {  # -> sets CO_HH_LINE
 CO_HA_LINES=""
 CO_HA_READ=no
 co_hand_acts() {  # -> CO_HA_LINES: `hand act: <kind> · <n> · <reasons>` per kind, or a failed read's sentence
-  local ans
   CO_HA_READ=yes
-  ans="$(co_ask reader_q_hands)" || { CO_HA_LINES="hand acts: not read — the run's facts could not be read"; return 0; }
-  CO_HA_LINES="$(printf '%s\n' "$ans" | awk -F'|' "$_READER_AWK"'
-    { k = (ev() == "published") ? "landing by hand" : line_kv("what") }
+  CO_HA_LINES="$(reader_kept_read "$PLAN" lists '
+    $1 != "hand" { next }
+    { k = (line_kv("ev") == "published") ? "landing by hand" : line_kv("what") }
     k == "" { next }
     { if (!(k in n)) o[++m] = k; n[k]++
       w = line_kv("why"); if (w == "" || w == "-") w = "no reason given"
       if (!((k SUBSEP w) in seen)) { seen[k SUBSEP w] = 1; r[k] = r[k] (r[k] == "" ? "" : "; ") w } }
-    END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')"
+    END { for (i = 1; i <= m; i++) printf "hand act: %s · %d · %s\n", o[i], n[o[i]], r[o[i]] }')" \
+    || CO_HA_LINES="hand acts: not read — the run's facts could not be read"
 }
 # co_hand_acts_section -> `## Hand acts` and its lines, fenced; a failed read unfenced; nothing with no act
 co_hand_acts_section() {
@@ -760,48 +760,45 @@ _co_tmp_owner() {
   return 0
 }
 
-# _co_tmp_scratch <root> -> rc 0, CO_SCRATCH_KEPT folders kept: a live session's, and in this session's an agent's still
-# open on its roster; rc 1 when none was, and the caller removes the root.
+# _co_tmp_scratch <session folder> -> rc 0 with CO_SCRATCH_KEPT folders kept, an agent's still open on this session's
+# roster; every other folder in it is removed, then it when empty. No other session's folder is read.
 CO_SCRATCH_KEPT=0
 _co_tmp_scratch() {
-  local root="$1" live own="" s n
+  local s="$1" own n
   CO_SCRATCH_KEPT=0
-  live="$(patrol_live_session_ids 2>/dev/null)"
-  [ -z "$CO_SID" ] || own="$(roster_open_names "$(roster_path "$ROOT" "$CO_SID")" "$TMP_DIR/sweeper-$CO_SID.state" "$CO_SID")"
-  while IFS= read -r s; do
-    [ -n "$s" ] || continue
-    if [ -n "$CO_SID" ] && [ "${s##*/}" = "$CO_SID" ] && [ -d "$s" ] && [ ! -L "$s" ]; then
-      while IFS= read -r n; do
-        [ -n "$n" ] || continue
-        case "
+  own="$(roster_open_names "$(roster_path "$ROOT" "$CO_SID")" "$TMP_DIR/sweeper-$CO_SID.state" "$CO_SID")"
+  while IFS= read -r n; do
+    [ -n "$n" ] || continue
+    case "
 $own
 " in
-          *"
+      *"
 ${n##*/}
 "*) if [ -d "$n" ] && [ ! -L "$n" ]; then CO_SCRATCH_KEPT=$((CO_SCRATCH_KEPT + 1)); continue; fi ;;
-        esac
-        rm -rf "$n"
-      done <<< "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)"
-      [ -n "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)" ] || rm -rf "$s"
-      continue
-    fi
-    case "
-$live
-" in
-      *"
-${s##*/}
-"*) if [ -d "$s" ] && [ ! -L "$s" ]; then CO_SCRATCH_KEPT=$((CO_SCRATCH_KEPT + 1)); continue; fi ;;
     esac
-    rm -rf "$s"
-  done <<< "$(find "$root" -mindepth 1 -maxdepth 1 2>/dev/null)"
-  [ "$CO_SCRATCH_KEPT" -gt 0 ]
+    rm -rf "$n"
+  done <<< "$(find "$s" -mindepth 1 -maxdepth 1 2>/dev/null)"
+  [ "$CO_SCRATCH_KEPT" -gt 0 ] || rmdir "$s" 2>/dev/null || :
+}
+
+_co_bound_here() {
+  local bound
+  [ -n "$CO_SID" ] && bound="$(session_plan "$ROOT" "$CO_SID" 2>/dev/null)" && [ -n "$bound" ] || return 1
+  bound="$(cd "${bound%/*}" 2>/dev/null && pwd -P)/${bound##*/}"
+  [ "$bound" = "$PLAN" ]
 }
 
 # This session's engaged marker is its binding, which every plan verb asks: kept here and removed last
 # (act_disengage), so a refusal later in the tail leaves the person a verb to repair by.
 act_tmp() {
-  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0 sk=0
+  local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0
   before="$(tmp_count)"
+  # The roster this reads is wiped below, so the session's scratch folder is swept first.
+  scratch_home "$CO_SID"
+  # Another run's session owns scratch this roster cannot judge.
+  if _co_bound_here && [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && scratch_home_ours; then
+    _co_tmp_scratch "$SCRATCH_SESSION"
+  fi
   if [ -n "$CO_SID" ]; then
     keep="$(engaged_marker_path "$ROOT" "$CO_SID" 2>/dev/null)" || keep=""
     [ -n "$keep" ] && [ -f "$keep" ] && [ ! -L "$keep" ] || keep=""
@@ -814,11 +811,6 @@ act_tmp() {
     # The spare set first: the full path of every entry a live session other than this one owns.
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
-      if [ "$entry" = "$TMP_DIR/scratch" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
-        _co_tmp_scratch "$entry" && { spare_list="${spare_list}${entry}
-"; sk=1; }
-        continue
-      fi
       owner="$(_co_tmp_owner "${entry##*/}")"
       [ -n "$owner" ] || continue
       [ "$owner" = "$CO_SID" ] && continue
@@ -851,10 +843,10 @@ $entry
   fi
 
   after="$(tmp_count)"
-  [ "$after" = "$((spared + kept + sk))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept + sk)) expected, for a live neighbour's spared state, this session's engaged marker and the scratch of a live agent)"
+  [ "$after" = "$((spared + kept))" ] || _co_refuse "$after entries remain under $TMP_DIR after the wipe ($((spared + kept)) expected, for a live neighbour's spared state and this session's engaged marker)"
   TMP_LINE="$before entries under $TMP_DIR ($removed removed, $spared spared for a live neighbour session"
   [ "$kept" -eq 0 ] || TMP_LINE="$TMP_LINE, 1 kept: this session's engaged marker, removed as close-out's last act"
-  [ "$sk" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under it"
+  [ "$CO_SCRATCH_KEPT" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under $SCRATCH_HOME"
   TMP_LINE="$TMP_LINE; this session's own state and every dead session's are never spared)"
 }
 
@@ -895,16 +887,15 @@ TASKS_LINE="mark every 4/*, 5–9 entry completed (TaskUpdate)"
 # overwritten.
 CONT_LINE=""
 
-# The deferrals carried (lib/proof.sh `proof_findings_owed`), in the form the next Step 1 card reads:
+# The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 card reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
 co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned debt (co_debts)
   local id s r p t owed said st
-  owed="$(proof_findings_owed "$PLAN" 2>/dev/null | awk '$4 == "defer"')"
+  owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
-    # `<record>#<n><TAB>y<stated>` for each finding's first deferral, in event order: one read of the run's events
-    said="$(reader_events "$PLAN" 2>/dev/null)" || return 2
-    said="$(printf '%s\n' "$said" | awk -F'|' "$_READER_AWK"'
-      ev() == "finding" { r = line_kv("ref"); if (!(r in st)) o[++n] = r; if (line_kv("stated") != "" || !(r in st)) st[r] = line_kv("stated") } END { for (i = 1; i <= n; i++) printf "%s\ty%s\n", o[i], st[o[i]] }')"
+    # `<record>#<n><TAB>y<sentence>` per finding, its newest from the lists
+    said="$(reader_kept_read "$PLAN" lists '
+      $1 == "finding" { printf "%s\ty%s\n", line_kv("ref"), line_kv("said") }')" || return 2
     while read -r id s r p t; do
       st="$(printf '%s\n' "$said" | CO_ID="$id" awk -F'\t' '$1 == ENVIRON["CO_ID"] { print $2; exit }')"
       [ -n "$st" ] || continue
@@ -961,11 +952,11 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
-# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` over it, read once for the carry and the settle
+# co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` read once; its refusal's words are the person's to read
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
   CO_REQ="$(co_requirements)"
-  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ" 2>/dev/null)"
+  CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ")"
 }
 co_carried() {  # -> each inherited deferred: line deferred again or open, as written, each instruction
   # carried, then each inherited debt: line the ledger lacks (co_carried_debts)
@@ -990,13 +981,12 @@ co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the 
     $1 == "debt:" && !(($2 "\t" $3) in held) { print }'
 }
 # co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
-# adopted, each finding of this run moved fixed, and each finding a born row answers.
+# adopted, and each finding of this run moved fixed.
 co_settled_ids() {
-  local fixed born
-  fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"; born="$(units_born_findings "$PLAN" 2>/dev/null)"
+  local fixed
+  fixed="$(_proof_moved_fixed "$PLAN" 2>/dev/null)"
   { [ -z "$CO_INHERITED" ] || printf '%s\n' "$CO_INHERITED" | awk -F'\t' '$1 == "closed" || $1 == "adopted" { split($2, f, /[ \t]+/); print f[2] }'
     [ -z "$fixed" ] || printf '%s\n' "$fixed" | awk -F'\t' '{ print $2 }'
-    [ -z "$born" ] || printf '%s\n' "$born" | awk -F'\t' '{ print $3 }'
   }
 }
 # co_unsettled <lines> -> the lines but blank ones and each `deferred:` line whose id is settled; $CO_SETTLED holds the ids.
@@ -1168,10 +1158,9 @@ co_cont_sections() {  # <write|check> -> CO_SEC_MSG: what was or would be added;
     fi
   fi
   # The scorecard goes after ## Governed by, and is there when its heading is: a second close reads no roster.
-  [ -n "$CO_SC_LINES" ] || co_scorecard
   if ! co_cont_has_heading "## Scorecard"; then
     phr="${phr:+$phr and }the ## Scorecard section"
-    [ "$mode" != write ] || co_cont_write "## Governed by" "$(co_scorecard_section)" section
+    [ "$mode" != write ] || { [ -n "$CO_SC_LINES" ] || co_scorecard; co_cont_write "## Governed by" "$(co_scorecard_section)" section; }
   fi
   CO_SEC_MSG="$phr"
 }
@@ -1355,10 +1344,8 @@ co_cont_hh_none() {  # -> 0 when the continuation holds no `hand-holds: ` line u
 # The continuation has one writer: a close row ever dispatched whose Files name it, else the close.
 # co_rows_sent -> every row the log ever dispatched, cancelled or not; 2 unreadable.
 co_rows_sent() {
-  local said
-  bionic_need reader.sh reader_events || return 2
-  said="$(reader_events "$PLAN")" || return 2
-  printf '%s\n' "$said" | awk -F'|' "$_READER_AWK"'ev() == "dispatch" { print line_kv("row") }'
+  bionic_need reader.sh reader_kept_read || return 2
+  reader_kept_read "$PLAN" state '$1 == "one" && line_kv("of") == "dispatch" { print line_kv("row") }'
 }
 # co_cont_owner -> the close row that owns the continuation, or nothing
 co_cont_owner() {
@@ -1780,7 +1767,7 @@ presence_missing() {
 # 2 undealt, 9 unasked), FACTS_HEAD, FACTS_LINES (what does not hold), FACTS_WHY, FACTS_SAYS (the hold's words).
 FACTS_RC=9; FACTS_HEAD=""; FACTS_LINES=""; FACTS_WHY=""; FACTS_SAYS="the run's proofs cannot be read"
 facts_judge() {
-  # The close judges on the present beside the log's sealed copy (lib/proof.sh `_PROOF_FRESH`).
+  # The close judges on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
   local out err ah ef _PROOF_FRESH=1
   if ! declare -F facts_state >/dev/null 2>&1; then
     FACTS_WHY="the proof record (lib/proof.sh) cannot be loaded from $CO_LIB, so the facts the run owes cannot be judged"
@@ -1899,11 +1886,15 @@ act_archive() {
   return 0
 }
 
-# co_lift_seal -> the run's copy of its log dropped, between the delivery's event and the move: left, it would name the
-# moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move would strand the copy.
+# co_lift_seal -> the run's log published to its record, then its copy dropped, between the delivery's event and the
+# move: left, it would name the moved plan as gone. No home (2) is no copy; a held lock (75) refuses, since the move
+# would strand the copy.
 co_lift_seal() {
   local rc=0
-  bionic_need log.sh log_copy_drop && log_copy_drop "$PLAN" || rc=$?
+  bionic_need log.sh log_copy_drop || rc=$?
+  [ "$rc" != 0 ] || log_publish "$PLAN" \
+    || _co_refuse "the run's log could not be copied to its record (exit 1); the plan is closed and was not archived, so say the same close again"
+  [ "$rc" != 0 ] || log_copy_drop "$PLAN" || rc=$?
   case "$rc" in
     0|2) return 0 ;;
     75)  _co_refuse "the run's copy of its log could not be dropped: its lock was held (exit 75); the plan is closed and was not archived, so say the same close again once the holder is done" ;;

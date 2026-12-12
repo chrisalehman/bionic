@@ -6,6 +6,7 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/bound-marker.sh"   # unbound_marker — the three "no binding" shapes
 
@@ -46,9 +47,10 @@ call_bind() {  # <root> <sid> <plan|none> -> sets BIND_ST / BIND_WHY / BIND_ERR
 # page15 <plan> <step> [line end] -> a plan page at 15 under plans/ or incidents/ and its run's log at <step>: open
 # below 9, delivered at 9.
 page15() {
-  local l="${1%/plans/*}"; l="${l%/incidents/*}/record/$(basename "$1" .plan.md)/run.log"
-  mkdir -p "${1%/*}" "${l%/*}"
+  local l
+  mkdir -p "${1%/*}"
   printf -- "---${3:-\n}canonical_sdlc_version: 15${3:-\n}---${3:-\n}" > "$1"
+  l="$(run_log "$1")"; mkdir -p "${l%/*}"
   printf 'run/v1|ev=step|n=%s|at=2026-10-04T00:00:00Z\n' "$2" > "$l"
 }
 
@@ -210,7 +212,7 @@ P7="$R7/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
 D7="$R7/.bionic/docs/plans/epic-01-demo/wave-02-delivered.plan.md"
 page15 "$D7" 9
 A7="$R7/.bionic/docs/plans/epic-01-demo/wave-03-abandoned.plan.md"
-page15 "$A7" 4; printf 'run/v1|ev=abandon|why=superseded|at=2026-10-04T00:01:00Z\n' >> "$R7/.bionic/docs/record/wave-03-abandoned/run.log"
+page15 "$A7" 4; printf 'run/v1|ev=abandon|why=superseded|at=2026-10-04T00:01:00Z\n' >> "$(run_log "$A7")"
 call_bind_act "$R7" "$SID" "$P7" bind
 expect_eq "7a paired positive: the root's open plan binds by the verb's act, bound-open" "0||bound-open $P7" "$BIND_ST|$BIND_WHY|$BIND_RUN"
 call_bind_act "$R7" "$SID" "$D7" bind
@@ -240,25 +242,25 @@ rlog() { cat "$1" 2>/dev/null | awk -v s="|session=$SID|" -v b="|by=$2|" 'index(
 R8="$(make_repo r8)"; P8="$R8/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"; S8="$(cksum < "$P8")"
 call_bind_act "$R8" "$SID" "$P8" engage; A8="$BIND_ST"; call_bind_act "$R8" "$SID" "$P8" engage
 expect_eq "8a a first engagement binds (exit 0) and is one bind event by engage; a second adds none; the plan's sum is unchanged" \
-  "0|0|1|$S8" "$A8|$BIND_ST|$(rlog "$R8/.bionic/docs/record/wave-01/run.log" engage)|$(cksum < "$P8")"
+  "0|0|1|$S8" "$A8|$BIND_ST|$(rlog "$(run_log "$P8")" engage)|$(cksum < "$P8")"
 sz_plan() {  # <name> <with|without> -> a page at 15 whose run's log holds 3,000 distinct bind events, the event of this session first when "with"
   local p="$SZ/.bionic/docs/plans/epic-01-demo/$1.plan.md"
   page15 "$p" 4
   { [ "$2" = with ] && printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-10-01T00:00:00Z\n' "$SID"
-    awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "run/v1|ev=bind|session=%08d-0000-4000-8000-000000000000|by=bind|at=2026-10-01T00:00:00Z\n", i }'; } >> "$SZ/.bionic/docs/record/$1/run.log"
+    awk 'BEGIN { for (i = 1; i <= 3000; i++) printf "run/v1|ev=bind|session=%08d-0000-4000-8000-000000000000|by=bind|at=2026-10-01T00:00:00Z\n", i }'; } >> "$(run_log "$p")"
   printf '%s' "$p"
 }
 sz_call() {  # <plan> -> "<rc>|<BIND_SESSION>" from one call, under pipefail and set -u as the callers run, the reader loaded and its translation not
   bash -c 'set -uo pipefail; . "$1" || exit 9; . "$2" || exit 9; . "${1%/*}/reader.sh" || exit 9; rc=0; bind_record_session "$3" "$4" bind || rc=$?; printf "%s|%s" "$rc" "${BIND_SESSION:-}"' \
     _ "$RUNLIB" "$BINDLIB" "$1" "$SID" 2>/dev/null
 }
-SZ="$SANDBOX/size"; SZW="$(sz_plan with with)"; SZO="$(sz_plan without without)"; SZS="$(cksum < "$SZW")|$(cksum < "$SZO")"
+SZ="$SANDBOX/size"; SZW="$(sz_plan with with)"; SZO="$(sz_plan without without)"; SZS="$(cksum < "$SZW")|$(cksum < "$SZO")"; SZWL="$(run_log "$SZW")"; SZOL="$(run_log "$SZO")"
 expect_eq "8b the run's log is over 64 KB and carries the bind event of this session once, among 3,001 bind events" "yes|1|3001" \
-  "$([ "$(wc -c < "$SZ/.bionic/docs/record/with/run.log")" -gt 65536 ] && echo yes)|$(grep -c -- "^run/v1|ev=bind|session=$SID|" "$SZ/.bionic/docs/record/with/run.log")|$(grep -c '^run/v1|ev=bind|' "$SZ/.bionic/docs/record/with/run.log")"
+  "$([ "$(wc -c < "$SZWL")" -gt 65536 ] && echo yes)|$(grep -c -- "^run/v1|ev=bind|session=$SID|" "$SZWL")|$(grep -c '^run/v1|ev=bind|' "$SZWL")"
 expect_eq "8c a session the run holds is present (exit 1) and appends nothing; one it lacks is recorded (exit 0), then present" \
   "1|present 0|recorded 1|present" "$(sz_call "$SZW") $(sz_call "$SZO") $(sz_call "$SZO")"
 expect_eq "8d …one bind event of this session for the run that lacked it, none for the other; neither plan written" "0|1|$SZS" \
-  "$(rlog "$SZ/.bionic/docs/record/with/run.log" bind)|$(rlog "$SZ/.bionic/docs/record/without/run.log" bind)|$(cksum < "$SZW")|$(cksum < "$SZO")"
+  "$(rlog "$SZWL" bind)|$(rlog "$SZOL" bind)|$(cksum < "$SZW")|$(cksum < "$SZO")"
 
 section "9 — a page at 15 is a run: the walk finds it, engagement binds it, an unbound session falls back to it"
 # fails-when: an open page at 15 is missing from the open-run set, refused by engagement or not the unbound fallback;
@@ -349,10 +351,10 @@ expect_true "10g the worktree is a linked tree of the repository (non-vacuity)" 
 expect_eq "…and from it the session reads the record the main checkout's binding wrote" "0|$Q10" "$(plan_read "$W10" "$SID")"
 
 R10F="$(make_repo r10f)"; P10F="$R10F/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
-: > "$R10F/.git/bionic-seal"
+bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$P10F" step >/dev/null; chmod a-w "$R10F/.git/bionic-seal"
 call_bind "$R10F" "$SID" "$P10F"
 expect_eq "10h a seal home that cannot hold the record: exit 2, record-failed" "2|record-failed" "$BIND_ST|$BIND_WHY"
-rm -f "$R10F/.git/bionic-seal"
+chmod u+w "$R10F/.git/bionic-seal"
 call_bind "$R10F" "$SID" "$P10F"
 expect_eq "…paired: with the obstruction gone the same call writes the record (exit 0)" "0|plan=$P10F" "$BIND_ST|$(sed -n 4p "$(rec_of "$R10F")" 2>/dev/null)"
 
@@ -377,9 +379,9 @@ rl_call() {  # <plan|""> <self> -> run_bind_lineage, one id per line, the reader
 }
 RL_PRED="0a1b2c3d-1111-4222-8333-444455556666"
 RL_PLAN="$SANDBOX/rl/.bionic/docs/plans/epic-01-demo/wave-01.plan.md"
-page15 "$RL_PLAN" 4
-printf 'run/v1|ev=dispatch|row=T1|name=w-T1|at=2026-10-06T10:00:00Z\n' >> "$SANDBOX/rl/.bionic/docs/record/wave-01/run.log"
-printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-10-06T12:00:00Z\n' "$RL_PRED" >> "$SANDBOX/rl/.bionic/docs/record/wave-01/run.log"
+page15 "$RL_PLAN" 4; RLL="$(run_log "$RL_PLAN")"
+printf 'run/v1|ev=dispatch|row=T1|name=w-T1|at=2026-10-06T10:00:00Z\n' >> "$RLL"
+printf 'run/v1|ev=bind|session=%s|by=engage|at=2026-10-06T12:00:00Z\n' "$RL_PRED" >> "$RLL"
 RL_OUT="$(rl_call "$RL_PLAN" "$SID")"
 expect_eq "11a a predecessor that bound the plan after its launch is in the lineage (so its launched rows are still adopted), and self with it" \
   "yes yes" \

@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/roster-row.sh"
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/run-log.sh"
 
 HERE="${BIONIC_HOOKS_DIR}"
 ORDERS="$HERE/stop-orders.sh"
@@ -37,7 +38,7 @@ make_repo() {  # <name> -> repo path
 }
 
 # Not named `roster_row`: that is the production writer (payload/scripts/lib/roster.sh), and a private copy would shadow it.
-so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims] [progress] [cadence] [done marker]
+so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims] [progress] [cadence] [done marker] [role]
   local repo="$1" name="$2" deliv="$3" waiver="${4:-}" tmid="${5:-}" claims="${6:-}"
   local progress="${7:-}" cadence="${8:-}" dmark="${9:-}"
   local f="$repo/.bionic/tmp/roster-$SID.state"
@@ -45,7 +46,7 @@ so_roster_row() {  # <repo> <name> <deliverable> [waiver] [teammate-id] [claims]
   roster_row_fixture status=confirmed session="$SID" name="$name" agent_id= \
     launched_at=2026-08-05T00:00:00Z deliverable="$deliv" claims="$claims" \
     waiver="$waiver" teammate_id="$tmid" progress="$progress" cadence="$cadence" \
-    ${dmark:+"done=$dmark"} >> "$f"
+    ${dmark:+"done=$dmark"} ${10:+"subagent_type=${10}"} >> "$f"
   return 0
 }
 
@@ -66,7 +67,7 @@ so_bind_plan() {  # <repo> <working-branch> -> echoes the plan path
   p="$repo/.bionic/docs/plans/epic-x/wave-x.plan.md"
   mkdir -p "${p%/*}" "$repo/.bionic/tmp" "$repo/.bionic/docs/record/wave-x"
   printf -- '---\ncanonical_sdlc_version: 15\nworking-branch: %s\n---\n# fixture plan\n' "$wb" > "$p"
-  printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' >> "$repo/.bionic/docs/record/wave-x/run.log"
+  printf 'run/v1|ev=step|n=4|at=2026-09-23T00:00:00Z\n' >> "$(run_log "$p")"
   printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$p" > "$repo/.bionic/tmp/engaged-$SID.state"
   printf '%s\n' "$p"
 }
@@ -169,8 +170,8 @@ R4="$(make_repo standdown)"
 
 echo a > "$R4/.bionic/docs/record/a.md"
 echo b > "$R4/.bionic/docs/record/b.md"
-so_roster_row "$R4" "met-one" ".bionic/docs/record/a.md" "" "met-one@session-6c85684c"
-so_roster_row "$R4" "met-two" ".bionic/docs/record/b.md" "" "met-two@session-6c85684c"
+so_roster_row "$R4" "met-one" ".bionic/docs/record/a.md" "" "met-one@session-6c85684c" "" "" "" "" bionic:critic
+so_roster_row "$R4" "met-two" ".bionic/docs/record/b.md" "" "met-two@session-6c85684c" "" "" "" "" bionic:critic
 so_roster_row "$R4" "waived-one" "" "produces nothing durable" "waived-one@session-6c85684c"
 so_roster_row "$R4" "acked-one" ".bionic/docs/record/never.md" "" "acked-one@session-6c85684c"
 ( cd "$R4" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack acked-one ) >/dev/null 2>&1
@@ -204,19 +205,30 @@ STANDDOWN_BLOCK=$(printf '%s\n' "$OUT" | sed -n '/STAND DOWN/,/LEFT ALONE/p')
 expect_absent "a vacuous MET is not a landing: not in the batch" "declares-nothing" "$STANDDOWN_BLOCK"
 ( cd "$R5" && CLAUDE_CODE_SESSION_ID="$SID" bash "$SWEEPER" ack declares-nothing ) >/dev/null 2>&1
 run_orders "$R5" standdown
-expect_contains "…and the ack is what puts it in the batch" "1 row(s) have landed" "$OUT"
+expect_contains "…and the ack is what puts it in the batch" "1 row(s) are done (0 landed)" "$OUT"
 
 R5B="$(make_repo advanced)"
 echo landed > "$R5B/.bionic/docs/record/advanced.md"
 so_roster_row "$R5B" "advancing" "" "" "stale-address@session-6c85684c"
-so_roster_row "$R5B" "advancing" ".bionic/docs/record/advanced.md" "" "live-address@session-6c85684c"
+so_roster_row "$R5B" "advancing" ".bionic/docs/record/advanced.md" "" "live-address@session-6c85684c" "" "" "" "" bionic:critic
 run_orders "$R5B" standdown
 expect_status "a roster carrying two rows for one name still answers" 0 "$ST"
 STANDDOWN_BLOCK=$(printf '%s\n' "$OUT" | sed -n '/STAND DOWN/,/LEFT ALONE/p')
 expect_contains "the LATER row is the contract: the batch addresses it by that row" \
   "live-address@session-6c85684c" "$STANDDOWN_BLOCK"
 expect_absent "…and never by the superseded row's address" "stale-address@session-6c85684c" "$OUT"
-expect_contains "…counted once, not twice" "1 row(s) have landed" "$OUT"
+expect_contains "…counted once, not twice" "1 row(s) are done (0 landed)" "$OUT"
+
+R5C="$(make_repo met-not-landed)"
+echo m > "$R5C/.bionic/docs/record/m.md"
+echo w > "$R5C/.bionic/docs/record/w.md"
+so_roster_row "$R5C" "w-marked" ".bionic/docs/record/w.md" "" "w-marked@session-6c85684c"
+so_mark "$R5C" w-marked 1111111111111111111111111111111111111111
+so_roster_row "$R5C" "w-met" ".bionic/docs/record/m.md" "" "w-met@session-6c85684c"
+run_orders "$R5C" standdown
+expect_contains "a marked writer is landed; a MET writer with no mark is only done" "1 row(s) are done (1 landed)" "$OUT"
+expect_contains "…and the MET writer waits under LEFT ALONE as met, not landed" "w-met   (met, not landed" \
+  "$(printf '%s\n' "$OUT" | sed -n '/LEFT ALONE/,$p')"
 
 R6="$(make_repo emptyroster)"
 run_orders "$R6" standdown
@@ -288,7 +300,7 @@ git -C "$R8/.worktrees/still-working" add -A >/dev/null 2>&1
 git -C "$R8/.worktrees/still-working" commit -qm "wip" >/dev/null 2>&1
 for n in land-a land-b; do
   echo "$n" > "$R8/.bionic/docs/record/$n.md"
-  so_roster_row "$R8" "$n" ".bionic/docs/record/$n.md" "" "$n@session-6c85684c"
+  so_roster_row "$R8" "$n" ".bionic/docs/record/$n.md" "" "$n@session-6c85684c" "" "" "" "" bionic:critic
 done
 so_roster_row "$R8" "still-working" ".bionic/docs/record/nothing.md" "" "still-working@session-6c85684c"
 so_roster_row "$R8" "mark-c" ".bionic/docs/record/never.md" "" "mark-c@session-6c85684c"
@@ -354,7 +366,7 @@ run_orders_cfg() {  # <repo> <args…> — like run_orders, with the metadata ro
 
 echo landed > "$R8/.bionic/docs/record/landed.md"
 so_roster_row "$R8" "met-row"   ".bionic/docs/record/landed.md"  "" "met-row@session-6c85684c" "" "" "" \
-  "$(so_said "$R8" met-row)"
+  "$(so_said "$R8" met-row)" bionic:critic
 so_roster_row "$R8" "still-at-it" ".bionic/docs/record/nope.md"  "" "still-at-it@session-6c85684c"
 so_roster_row "$R8" "walked-off"  ".bionic/docs/record/nope2.md" "" "walked-off@session-6c85684c"
 plant_live "$R8TR" fresh "still-at-it"
@@ -713,7 +725,7 @@ RT_P="$RT/.bionic/docs/plans/epic-x/wave-x.plan.md"; mkdir -p "${RT_P%/*}"
   printf '| T%s | 4 | build | row %s | — | 10 | REQ-1 | T%s.txt | — |\n' 1 one 1 2 two 2; } > "$RT_P"
 mkdir -p "$RT/.bionic/docs/record/wave-x"
 printf 'run/v1|ev=%s|at=2026-09-23T00:00:0%sZ\n' 'step|n=4' 1 'dispatch|row=T1|name=w45-T1' 2 'tree|row=T1|path=.worktrees/45-T1' 3 \
-  'dispatch|row=T2|name=w45-T2' 4 'tree|row=T2|path=.worktrees/45-T2' 5 > "$RT/.bionic/docs/record/wave-x/run.log"
+  'dispatch|row=T2|name=w45-T2' 4 'tree|row=T2|path=.worktrees/45-T2' 5 > "$(run_log "$RT_P")"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$RT_P" > "$RT/.bionic/tmp/engaged-$SID.state"
 RT_PRED="77777777-8888-4999-8aaa-bbbbbbbbbbbb"
 mkdir -p "$RT/.bionic/docs/record/wave-x/briefs"
@@ -755,12 +767,12 @@ RB="$(make_repo stopped-back)"; RB_P="$RB/.bionic/docs/plans/epic-x/wave-x.plan.
   printf '| T2 | 4 | build | two | — | 30 | R | b.sh | — |\n'; } > "$RB_P"
 printf 'plan=%s\nengaged_at=2026-09-23T00:00:00Z\n' "$RB_P" > "$RB/.bionic/tmp/engaged-$SID.state"
 RB_LIB="$HERE/../payload/scripts/lib"
-bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append step n=4 && RUN_LOG="$2" log_append approval key=step3 by=fixture said=approved && RUN_LOG="$2" log_append dispatch row=T1 name=w-log brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T2 name=w-cell brief=b sum=s' _ "$RB_LIB" "$RB/.bionic/docs/record/wave-x/run.log"
+bash -c '. "$1/log.sh" && RUN_LOG="$2" log_append step n=4 && RUN_LOG="$2" log_append approval key=step3 by=fixture said=approved && RUN_LOG="$2" log_append dispatch row=T1 name=w-log brief=b sum=s && RUN_LOG="$2" log_append dispatch row=T2 name=w-cell brief=b sum=s' _ "$RB_LIB" "$(run_log "$RB_P")"
 so_roster_row "$RB" w-log ".bionic/docs/record/never-log.md" "" "w-log@session-6c85684c"
 so_roster_row "$RB" w-cell ".bionic/docs/record/never-cell.md" "" "w-cell@session-6c85684c"
 RBSLUG=$(so_slug "$RB"); mkdir -p "$R8CFG/projects/$RBSLUG"; plant_live "$R8CFG/projects/$RBSLUG/$SID.jsonl" fresh
 rb_rows() { bash -c '. "$1/units.sh" 2>/dev/null; units_rows "$2" | awk -F"\t" "{ printf \"%s/%s/%s \", \$1, \$10, \$5 }"; echo "ready=$(units_ready "$2" 4 | tr "\n" ,)"' _ "$RB_LIB" "$RB_P"; }
-rb_cancels() { grep -c '|ev=cancel|' "$RB/.bionic/docs/record/wave-x/run.log"; }
+rb_cancels() { grep -c '|ev=cancel|' "$(run_log "$RB_P")"; }
 expect_eq "(bk0) before: T1 and T2 run by the log, neither offered" "T1/active/w-log T2/active/w-cell ready=" "$(rb_rows)"
 run_orders_cfg "$RB" stopped w-log
 expect_status "(bk1) stopped closes the gone, unlanded agent (exit 0)" 0 "$ST"
@@ -832,6 +844,18 @@ qd_panel "$RQG" other
 qd_tick "$RQG"
 expect_eq "(q3b) a fresh panel that shows it gone: acked landed as before, and no order" "1|" \
   "$(grep -c '|name=w1|by=patrol|reason=landed' "$RQG/.bionic/tmp/sweeper-$SID.state" 2>/dev/null)|$(qd_orders "$RQG")"
+
+section "§FINISHED: stopped closes a read-only row whose deliverable stands landed, and a writer in the same state abandoned"
+# fails-when: a reader whose only fault is that no message named its record closes abandoned, or a writer in that state closes landed.
+RF="$(make_repo stopped-finished)"; RFSLUG=$(so_slug "$RF"); mkdir -p "$R8CFG/projects/$RFSLUG"
+echo read > "$RF/.bionic/docs/record/fin.md"
+so_roster_row "$RF" rdr ".bionic/docs/record/fin.md" "" rdr@session-6c85684c "" "" "" "$RF/.bionic/tmp/rdr.done" bionic:critic
+so_roster_row "$RF" wtr ".bionic/docs/record/fin.md" "" wtr@session-6c85684c "" "" "" "$RF/.bionic/tmp/wtr.done"
+plant_live "$R8CFG/projects/$RFSLUG/$SID.jsonl" fresh
+run_orders_cfg "$RF" stopped rdr
+expect_contains "(fn1) a read-only row with its deliverable, unsaid and gone, closes landed" "|name=rdr|by=human|reason=landed" "$(cat "$RF/.bionic/tmp/sweeper-$SID.state")"
+run_orders_cfg "$RF" stopped wtr
+expect_contains "(fn2) a writer in the same state closes abandoned" "|name=wtr|by=human|reason=abandoned" "$(cat "$RF/.bionic/tmp/sweeper-$SID.state")"
 
 section "§LANDED: stopped on a landed row needs no panel reading (AC-15.2)"
 # FIXTURE FIDELITY: the mark by the roster's one marker (`so_mark`); a metadata root of its own holds no transcript, so

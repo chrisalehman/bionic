@@ -1157,7 +1157,7 @@ DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 #   bound-open <p>       enforce p          bound-closed <p>  p, not enforced
 #   bound-unreadable <p> refused            fallback <p>      announced, judged as none
 #   none                 active_plan        anything else     no plan
-# Every fact is read from the present beside the log's sealed copy (_PROOF_FRESH).
+# Every fact is judged on a fill no older than the log (_PROOF_FRESH).
 _PROOF_FRESH=1
 _eg_bound="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" && _run_place "$_eg_bound" >/dev/null 2>&1 \
   && _proof_facts "$_eg_bound" >/dev/null 2>&1 || :
@@ -2269,9 +2269,8 @@ log_finding_quiet() {  # $1=check-id  $2=detail
   return 0
 }
 
-_eg_v15_walk_envs() {  # <plan> -> the newest walk proof's environments= field, the proof read by lib/proof.sh `proof_fact`; asked through _proof_ask
-  local f; f="$(reader_facts "$1")" || return 2
-  printf '%s\n' "$f" | awk -F'|' "$(proof_fact_awk)"'proof_fact() && PROOF_KIND == "walk" { e = line_kv("environments") } END { print e }'
+_eg_v15_walk_envs() {  # <plan> -> the newest walk proof's environments= field, read by `proof_take`; asked through _proof_ask
+  reader_kept_read "$1" state "$_PROOF_TAKE_AWK"'$1 == "proof" && proof_take(F, split($0, F, "|")) && PROOF_KIND == "walk" { e = line_kv("environments") } END { print e }'
 }
 validate_environments() {
   local raw entries name desc cure covered_names fog_names fog_missing_cure
@@ -3703,6 +3702,41 @@ fi
 # Nothing to repair: the call is allowed, and booked.
 _bsg_stage_input yes && return 1
 return 0
+}
+
+# _wall_stash_run: the first segment that touches the stash; of reflog only show, list, exists read.
+_wall_stash_run() {  # <command> -> it, 0 · 1 none
+  local _line _a
+  local -a _v
+  while IFS= read -r _line; do
+    [ -n "$_line" ] || continue
+    git_argv_parse "$_line" || continue
+    case "$GIT_SUB" in
+      stash)
+        _a="${GIT_ARGS%%"$GIT_ARGV_US"*}"
+        case "$_a" in ""|-*) printf 'git stash' ;; *) printf 'git stash %s' "$_a" ;; esac
+        return 0 ;;
+      update-ref)
+        case "$GIT_ARGV_US$GIT_ARGS$GIT_ARGV_US" in
+          *"${GIT_ARGV_US}refs/stash${GIT_ARGV_US}"*) printf 'git update-ref refs/stash'; return 0 ;;
+        esac ;;
+      reflog)
+        IFS="$GIT_ARGV_US" read -r -a _v <<< "$GIT_ARGS"
+        case "${_v[0]:-}" in ""|-*|show|list|exists) ;; *) printf 'git reflog %s' "${_v[0]}"; return 0 ;; esac ;;
+    esac
+  done <<< "$(git_argv_expand "$1")"
+  return 1
+}
+
+# wall_stash: an agent never touches the stash, one shelf every worker shares. Handed BIONIC_STASH_RUN.
+# [WALL: tests/stash-wall.test.sh]
+wall_stash() {  # <event> -> 0 nothing · 2 block
+  [ -n "${BIONIC_STASH_RUN:-}" ] || return 0
+  fold_block exit2 stash "the stash is one shelf shared by every worker" "commit on your own branch" \
+    "This call runs \`$BIONIC_STASH_RUN\`. The stash is one shelf in the person's repository, shared by every worker:
+reading it, adding to it or emptying it reaches every other worker's tree. Keep your work as a commit on your own
+branch, and tell the orchestrator if you need a change set aside."
+  return 2
 }
 
 # wall_memory_store: an engaged session never writes under <projects>/*/memory. It reads BIONIC_MEM_PROJECTS and

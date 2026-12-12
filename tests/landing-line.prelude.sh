@@ -23,7 +23,7 @@ ll_cleanup() {
 trap ll_cleanup EXIT
 # A helper is found beside this file, wherever the suite that sources it stands; one that does not load stops the suite.
 LL_HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-for LL_HELPER in own-pid world wait landing-world; do
+for LL_HELPER in own-pid world wait landing-world run-log; do
   [ -r "$LL_HERE/lib/$LL_HELPER.sh" ] && . "$LL_HERE/lib/$LL_HELPER.sh" \
     || { echo "landing-line.prelude.sh: cannot load $LL_HERE/lib/$LL_HELPER.sh" >&2; exit 1; }
 done
@@ -86,7 +86,7 @@ ll_wait_file() {
 ll_ev() {
   ll_all "$1" | grep -E "^run/v1[|]ev=$2[|]"
 }
-ll_log() { printf '%s/.bionic/docs/record/wave-x/run.log' "$1"; }
+ll_log() { run_log "$(ll_plan "$1")"; }
 ll_acts() { /usr/bin/grep -v '|at=2026-10-04T00:0[1-9]:00Z$' "$(ll_log "$1")" 2>/dev/null; }
 ll_all() { cat "$(ll_log "$1")" 2>/dev/null; }
 ll_head() { git -C "$1" rev-parse --verify -q refs/heads/wave/x; }
@@ -128,7 +128,7 @@ ll_block_body() {
     "$1" "$1" "$end"
 }
 # A drive reads the call's words into LL_READY and LL_READY_RC, and its answer, the carry's or the call's, into LL_OUT and LL_RC.
-ll_drain_log() { carry_log "$(ll_log "$1")"; }
+ll_drain_log() { carry_log "$(run_address "$(ll_plan "$1")")"; }
 ll_drain_at() { carry_at "$(ll_drain_log "$1")"; }
 ll_answer() {
   local rc d="$(ll_drainer "$1" "$2")"
@@ -165,8 +165,17 @@ if [ "${2:-}" = check ]; then line_check "$3" "$4" "$me $(printf '%q' "$3") $(pr
 tree="$(git rev-parse --show-toplevel)"
 line_ready "$tree" "$(worktree_root "$tree")" "$(session_id)" "" "$me"
 RD
+# ll_mutant_bites -> one FAIL row naming LL_MUTANT_FN when LL_MUTANT changes no byte of it: such a mutant runs the real
+# code, so the case it drives passes or fails on nothing it tested.
+ll_mutant_bites() {
+  local was
+  was="$(declare -f "$LL_MUTANT_FN" 2>/dev/null || { . "$REPO/payload/scripts/lib/anchors.sh" >/dev/null 2>&1 && declare -f "$LL_MUTANT_FN"; })"
+  [ -n "$was" ] && [ "$(printf '%s\n' "$was" | sed "$LL_MUTANT")" != "$was" ] && return 0
+  no "MUTANT $LL_MUTANT_FN: '$LL_MUTANT' changes no byte of it" "aim the mutant at the function that holds the code it edits"
+}
 ll_drive() {
   local from
+  [ -z "${LL_MUTANT:-}" ] || ll_mutant_bites
   from="$(ll_drain_at "$1")"
   ( LL_READY="$( cd "$1/.worktrees/$2" && bash "$LL_RD" "${LL_LIB:-$REPO/payload/scripts/lib}" 2>&1 )"; LL_READY_RC=$?
     ll_answer "$1" "$2" "$from"; printf '%s\n' "$LL_OUT" > "$3"; echo "$LL_RC" > "$3.rc" ) &
