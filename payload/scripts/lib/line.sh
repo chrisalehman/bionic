@@ -2091,7 +2091,7 @@ _LINE_CITES_AWK='
       else if (ct[k] == "W" && index(s, cw[k])) hit[k] = "-" } }
   END { for (k = 1; k <= nk; k++) if (k in hit) printf "%s\t%s\t%s\t%s\n", ct[k], cc[k], hit[k], cw[k] }'
 _line_stale() {  # <plan> <row> <root> <base> <candidate> -> `<criterion><TAB><what it deletes>` per criterion held; 0 none · 1 held · 2 unreadable
-  # Folded from the log, never the kept file: the landing decides.
+  # Folded from the log as it stands: the landing decides.
   local plan="$1" row="$2" root="$3" base="$4" cand="$5" _PROOF_FRESH=1 rec rc cells crit diff hits out="" k c p w
   bionic_need proof.sh _proof_records || { printf 'proof-unloadable lib=%s\n' "$_LINE_LIB_DIR"; return 2; }
   rec="$(_proof_ask "$plan" reader_q_status "$plan" "$row")"; rc=$?

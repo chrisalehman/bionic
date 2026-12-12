@@ -13,7 +13,8 @@
 #   §EVENT   a key event's line and the keys file change in one put: a step moves the step, a step 9 delivers unless
 #            `delivered=no`, an abandon abandons for good, a held put of several lines is read whole, and the lock is gone
 #            after it; a line of another kind leaves the file as it stood.
-#   §LEFTOVER (k5) 2.8.0's files left beside a log at step 4, each saying step 9, change no answer: a mutant that reads one does.
+#   §LEFTOVER (k5) 2.8.0's files left beside a log at step 4, each saying step 9, change no answer: a mutant that reads one does;
+#            the close drops every record naming the plan with its files, under 2.8.0's name and this one's, and no other plan's.
 # FIXTURE FIDELITY: each run is a plan at version 15 and its log written by tests/lib/plan-fixture.sh, padded by hand to
 # about 200 lines of a kind no key reads, in a git checkout whose `.git` is a folder, so the log's home is found as in a
 # project's main tree. The session is bound by its engaged marker. SYNTHESIZED: no real run is read.
@@ -247,5 +248,20 @@ anchor file payload/scripts/lib/reader.sh 'cat "$_LOG_FILE"' 'cat "$_LOG_FILE"; 
 expect_contains "k5.3 a reader that opens the leftover reads step 9" "keys 9 delivered" "$(K_LIB="$SANDBOX/lib-k5" k5_ask)"
 printf '%s\n' "$K5_S9" >> "$LOG"
 expect_contains "k5.4 the same answers say step 9 once the log does" "keys 9 delivered" "$(k5_ask)"
+# 2.8.0 named its copy by a sum of the log's path: a run it opened and this version closes holds a record under each name.
+K5_OLD="$(seal_leftover --older "$PLAN" .copy)" && cp "${LOG%.log}.copy" "$K5_OLD"
+K5_OF="$K5_OLD
+$(seal_leftover --older "$PLAN" .log "$K5_END")
+$(seal_leftover --older "$PLAN" .present "present/v3|$K5_OFF|1")
+$(seal_leftover --older "$PLAN" .log.edge "$K5_END")
+$(seal_leftover --older "$PLAN" .log.w.4343)"
+k5_left() { for f in $K5_F $K5_OF "${LOG%.log}.copy"; do [ -e "$f" ] && echo "$f"; done | awk -v o="${K5_OLD%.copy}." '{ n[index($0, o) == 1]++ } END { print n[0] + 0, n[1] + 0 }'; }
+K5_OTHER="${K5_OLD%/*}/wave-02-other.4242.copy"; printf 'copy/v1\nplan=%s\nlog=%s\n' "$SANDBOX/other.plan.md" "$SANDBOX/other/run.log" > "$K5_OTHER"
+: > "${K5_OTHER%.copy}.log"
+expect_eq "k5.5 a record naming the plan and four files stand under 2.8.0's name, beside this version's record and leftovers" "5 5|1" \
+  "$(k5_left)|$(grep -c '^plan=/' "$K5_OLD")"
+lib_run 'bionic_need log.sh log_copy_drop && log_copy_drop "$1"' "$PLAN"; K5_RC=$?
+expect_eq "k5.6 the close drops every record naming the plan, each with its files, under either name" "0|0 0" "$K5_RC|$(k5_left)"
+expect_eq "k5.7 …and leaves a record naming another plan, with its files" "2" "$(ls "${K5_OTHER%.copy}".* 2>/dev/null | grep -c .)"
 
 finish

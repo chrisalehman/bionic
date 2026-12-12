@@ -9,19 +9,24 @@ seal_fixture() {  # [--found] <plan> [<log>]
   return 0
 }
 
-# seal_leftover <plan> <suffix> [<line>…] -> the path of `<copy less .log><suffix>`, a file an older version left beside the log
-seal_leftover() {  # <plan> <suffix> [<line>…]
-  local f
-  f="$(_seal_copy "$1")" && f="${f%.log}$2" && mkdir -p "${f%/*}" || return 1
+# seal_leftover [--older] <plan> <suffix> [<line>…] -> the path of `<copy less .log><suffix>`, a file an older version left
+# beside the log; --older names it as 2.8.0 named its copy, `<home>/<record>.<sum of the log's path>`, not by this one's name.
+seal_leftover() {  # [--older] <plan> <suffix> [<line>…]
+  local f o=""
+  [ "${1:-}" != --older ] || { o=1; shift; }
+  f="$(_seal_copy "$1" $o)" && f="${f%.log}$2" && mkdir -p "${f%/*}" || return 1
   shift 2
   if [ "$#" -gt 0 ]; then printf '%s\n' "$@" > "$f"; else : > "$f"; fi && printf '%s\n' "$f"
 }
 
-_seal_copy() {  # <plan> -> the path of the run's log in the home
+_seal_copy() {  # <plan> [1] -> the path of the run's log in the home; with 1, the path 2.8.0 gave it
   (
     set +e +u
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
     lib="${BIONIC_SCRIPTS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd -P)}/payload/scripts/lib"
-    . "$lib/reader.sh" && . "$lib/log.sh" && _log_copy_place "$(reader_log "$1")" && printf '%s' "$_LC_COPY"
+    . "$lib/reader.sh" && . "$lib/log.sh" && _log_copy_place "$(reader_log "$1")" || exit 1
+    [ -n "${2:-}" ] || { printf '%s' "$_LC_COPY"; exit 0; }
+    h=5381; for ((i = 0; i < ${#_LC_LOG}; i++)); do printf -v c '%d' "'${_LC_LOG:i:1}"; h=$(( (h * 33 + c) % 4294967296 )); done
+    r="${_LC_LOG%/*}"; printf '%s' "$_LC_HOME/${r##*/}.$h.log"
   ) 2>/dev/null
 }

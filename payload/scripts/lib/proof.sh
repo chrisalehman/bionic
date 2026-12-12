@@ -976,7 +976,7 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
 #   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
 # A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name. The verdicts are read
-# as events (lib/line.sh `_line_log`): the stored state keeps a row's newest verdict alone, and an older one still
+# as events (lib/line.sh `_line_log`): the kept state keeps a row's newest verdict alone, and an older one still
 # proves its own commit.
 _proof_records() {
   local co="$1" rec="${2:-}" gd="" f st="" kept="" prog
@@ -1391,8 +1391,6 @@ _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empt
 _proof_hold_unmade() {  # <hold> <plan> -> 2, one line on stderr: the hold's files could not be made
   printf '_proof_facts: no file could be made in %s for the facts of %s; nothing is kept\n' "$1" "$2" >&2; return 2
 }
-# _proof_lines <plan> -> the run's lines: in a hold its fill's copy, so the log is read once; else the log.
-_proof_lines() { if _proof_lines_at "${1:-}"; then cat "$_READER_FILE"; else reader_events "${1:-}"; fi; }
 _proof_lines_at() {  # <plan> -> 0 with _READER_FILE the hold's copy of the run's lines; 1 outside a filled hold
   _proof_held_dir && _proof_facts_hold "${1:-}" 2>/dev/null && [ -n "$_PROOF_HELD_FOLD" ] || return 1
   _READER_FILE="${_PROOF_HELD_ID%/*}/lines-${_PROOF_HELD_ID##*/}"; [ -f "$_READER_FILE" ]
