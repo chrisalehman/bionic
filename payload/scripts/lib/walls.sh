@@ -3704,7 +3704,7 @@ _bsg_stage_input yes && return 1
 return 0
 }
 
-# _wall_stash_run: the first segment that writes refs/stash or its reflog, by the ref or by --all, whichever subcommand.
+# _wall_stash_run: the first segment that writes refs/stash or its reflog, by the ref or --all; a reflog subcommand other than show, list, exists is a write.
 _wall_stash_run() {  # <command> -> it, 0 · 1 none
   local _line _a _r
   local -a _v
@@ -3722,8 +3722,8 @@ _wall_stash_run() {  # <command> -> it, 0 · 1 none
         esac ;;
       reflog)
         IFS="$GIT_ARGV_US" read -r -a _v <<< "$GIT_ARGS"
-        case "${_v[0]:-}" in delete|expire)
-          for _r in "${_v[@]:1}"; do
+        case "${_v[0]:-}" in ""|-*|show|list|exists|--all|stash|refs/stash|stash@\{*\}|refs/stash@\{*\}) ;;
+          *) for _r in "${_v[@]:1}"; do
             case "$_r" in --all|stash|refs/stash|stash@\{*\}|refs/stash@\{*\}) printf 'git reflog %s %s' "${_v[0]}" "$_r"; return 0 ;; esac
           done ;; esac ;;
     esac
