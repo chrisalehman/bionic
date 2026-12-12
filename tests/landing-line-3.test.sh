@@ -243,8 +243,10 @@ line_state "$PG4" >/dev/null
 expect_regex "(g4) …and its real plain merge is, once it has one" \
   "^run/v1\\|ev=published\\|row=T3\\|commit=$(ll_head "$RG4")\\|kind=git\\|" "$(ll_ev "$RG4" published)"
 RG5="$(ll_t3_world)"; ll_ready "$RG5" T1 "$(ll_carrier)" >/dev/null
-( eval "$(declare -f _line_count_git | sed '/_line_cut_at/d')"; line_state "$(ll_plan "$RG5")" >/dev/null )
-expect_contains "(g5m) MUTANT the cut check removed: the tree with no commit is counted landed (the row can fail)" \
+OWN_M='s/_line_own "\$tree"/git -C "$tree" rev-parse HEAD/'
+expect_ne "(g5m-pre) the mutant changes _line_count_git" "$(declare -f _line_count_git)" "$(declare -f _line_count_git | sed "$OWN_M")"
+( eval "$(declare -f _line_count_git | sed "$OWN_M")"; line_state "$(ll_plan "$RG5")" >/dev/null )
+expect_contains "(g5m) MUTANT the tree's tip taken for its own: the tree with no commit is counted landed (the row can fail)" \
   "|row=T3|" "$(ll_ev "$RG5" published)"
 
 section "§GUARD: a candidate that commits .bionic is returned before anything is published (AC-14.1, publish half)"
@@ -272,6 +274,40 @@ unset LL_MUTANT
 expect_eq "(d2m) MUTANT guard call removed: the link is published (the row can fail)" "0:$KD2" "$LL_RC:$(ll_head "$RD2")"
 
 ll_carrier_env
+
+section "§OWN: a row tree that took the working head is not landed by git; the commits its tree made are"
+# fails-when: a tree's tip in the head is counted as its row's landing, so a tree moved up to a commit made on the working
+# branch is published with none of its work, and its later ready starts no check.
+own_world() {  # <ff | merge> -> a root whose T1 tree took the working head and made nothing of its own on it
+  local r t s
+  r="$(ll_rworld)" || return 1; t="$r/.worktrees/T1"
+  git -C "$t" reset -q --hard wave/x
+  if [ "$1" = merge ]; then
+    s="$(git -C "$r" commit-tree -p wave/x -m "side work" "wave/x^{tree}")" && git -C "$r" merge -q --no-ff -m "a person merges side" "$s"
+  else git -C "$r" commit -q --allow-empty -m "a commit made on the working branch"; fi
+  git -C "$t" merge -q --no-edit wave/x
+  printf '%s' "$r"
+}
+own_rows() { ll_ev "$1" published | sed 's/.*|row=\([^|]*\)|commit=[^|]*|kind=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//'; }
+for OW in ff merge; do
+  RO="$(own_world "$OW")"
+  expect_eq "(own-$OW-pre) T1's tree is at the working head" "$(ll_head "$RO")" "$(git -C "$RO/.worktrees/T1" rev-parse HEAD)"
+  line_state "$(ll_plan "$RO")" >/dev/null
+  expect_eq "(own-$OW) a pass after the tree took the head ($OW) publishes nothing" "" "$(own_rows "$RO")"
+  printf 'T1 work\n' > "$RO/.worktrees/T1/T1.txt"; printf '# T1\n' >> "$RO/.worktrees/T1/tests/a.test.sh"
+  git -C "$RO/.worktrees/T1" add T1.txt tests/a.test.sh && git -C "$RO/.worktrees/T1" commit -qm "T1: its work"
+  ll_verb "$RO" T1
+  expect_eq "(own-$OW) …its work, readied, is checked and lands by the line" "0 T1:queue" "$LL_RC $(own_rows "$RO")"
+done
+RO="$(own_world ff)"
+( eval "$(declare -f _line_count_git | sed "$OWN_M")"; line_state "$(ll_plan "$RO")" >/dev/null )
+expect_eq "(own-m) MUTANT the tree's tip taken for its own: the tree that took the head is counted landed (the row can fail)" \
+  "T1:git" "$(own_rows "$RO")"
+RE="$(ll_world)"; git -C "$RE/.worktrees/T1" reset -q --hard wt/T2
+ll_ready "$RE" T1 "$(ll_carrier)" >/dev/null
+git -C "$RE" merge -q --no-ff -m "a person merges T2" wt/T2; line_state "$(ll_plan "$RE")" >/dev/null
+expect_eq "(own-entry) an entry readied at another row's commit is not landed by that row's merge; the row merged is" \
+  "T2:git" "$(own_rows "$RE")"
 
 section "§ANCHORS: ready checks every anchor on the candidate and refuses a moved one (wave-35 T3; D16, AC-7.2)"
 # The accepted head carries lib/line.sh and tests/c.test.sh, whose anchor inserts before a comment in it.

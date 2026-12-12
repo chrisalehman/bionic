@@ -20,8 +20,8 @@
 # candidate), green, declared (every red the declared debt), standing (every red one a `standing` names at its
 # base), else proving.
 #
-# A plain git merge is counted (`_line_count_git`): `published kind=git` per open entry and plan-row tree the head
-# brought, when no `published` names the head and no live holder has the publish lock, whose publish it would count twice.
+# A plain git merge is counted (`_line_count_git`): `published kind=git` per open entry and plan-row tree whose own commit
+# the head brought, when no `published` names the head and no live holder has the publish lock, whose publish it would count twice.
 #
 # bash 3.2: no associative arrays, no BASHPID.
 
@@ -404,15 +404,15 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 }
 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
-  local plan="$1" rec="$2" root="$3" head="$4" named last row com rec_row cell tree tip landed
+  local plan="$1" rec="$2" root="$3" head="$4" named last row com tr rec_row cell tree own c brought="" landed
   [ -n "$head" ] && line_held "$rec" || return 0
   named="$(_line_log "$rec" published '{ c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
-  while IFS=$'\t' read -r row _ com _; do
+  while IFS=$'\t' read -r row _ com _ _ _ _ _ _ _ tr _; do
     [ -n "$row" ] && [ -n "$com" ] || continue
-    git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null \
+    git -C "$root" merge-base --is-ancestor "$com" "$head" 2>/dev/null && _line_own_in "$root" "$tr" "$com" \
       && line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
   done <<EOF
 $(_line_fold "$rec")
@@ -426,25 +426,39 @@ EOF
     case "$row" in ''|*[[:space:]\|]*) continue ;; esac
     case "$cell" in ''|-|—) continue ;; /*) tree="$cell" ;; *) tree="${root}/${cell#./}" ;; esac
     [ -d "$tree" ] || continue
-    tip="$(git -C "$tree" rev-parse --verify -q HEAD 2>/dev/null)" || continue
-    [ "$tip" != "$(_line_cut_at "$root" "$(units_field "$rec_row" base)" "$tree" "$head")" ] || continue
     case $'\n'"$landed"$'\n' in *$'\n'"$row"$'\n'*) continue ;; esac
-    git -C "$root" merge-base --is-ancestor "$tip" "$head" 2>/dev/null || continue
-    [ -n "$last" ] && git -C "$root" merge-base --is-ancestor "$tip" "$last" 2>/dev/null && continue
-    line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null
+    own="$(_line_own "$tree")"
+    [ -n "$own" ] || continue
+    [ -n "$brought" ] || brought="$(git -C "$root" rev-list "$head" ${last:+"^$last"} -- 2>/dev/null)" || continue
+    for c in $own; do
+      case $'\n'"$brought"$'\n' in *$'\n'"$c"$'\n'*)
+        line_published_event "$plan" "row=${row}" "commit=${head}" kind=git by=- why=- >/dev/null; break ;; esac
+    done
   done <<EOF
 $(units_rows "$plan" 2>/dev/null)
 EOF
 }
 
-# The commit a row's tree was cut at: the row's `base` cell, else its branch's oldest reflog entry, else its
-# merge-base with the accepted head.
-_line_cut_at() {  # <root> <base cell> <tree> <accepted head>
-  local c b
-  case "$2" in ''|-|—) : ;; *) c="$(git -C "$1" rev-parse --verify -q "${2}^{commit}" 2>/dev/null)" && { printf '%s' "$c"; return 0; } ;; esac
-  b="$(git -C "$3" symbolic-ref -q HEAD 2>/dev/null)" \
-    && c="$(git -C "$1" log -g --format=%H "$b" -- 2>/dev/null | tail -1)" && [ -n "$c" ] && { printf '%s' "$c"; return 0; }
-  git -C "$1" merge-base "$(git -C "$3" rev-parse --verify -q HEAD 2>/dev/null)" "$4" 2>/dev/null
+# A row's own commits: those its tree's HEAD reflog says it made. A fast-forward, reset, rebase start or merge moves it onto
+# others' work, so none is; a tree with no reflog shows none, and its row lands through ready.
+_line_own() {  # <tree> -> one commit per line
+  local c s
+  [ -n "$1" ] && [ -d "$1" ] || return 0
+  while read -r c s; do
+    case "$s" in 'commit (merge):'*) ;;
+      commit:*|'commit ('*|cherry-pick:*|revert:*|am:*|*' (pick):'*|*' (squash):'*|*' (fixup):'*|*' (reword):'*|*' (continue):'*)
+        printf '%s\n' "$c" ;;
+    esac
+  done <<EOF
+$(git -C "$1" log -g --format='%H %gs' HEAD -- 2>/dev/null)
+EOF
+}
+_line_own_in() {  # <root> <tree> <commit> -> 0 when the commit is, or holds, one its tree made
+  local c
+  for c in $(_line_own "$2"); do
+    [ "$c" = "$3" ] || git -C "$1" merge-base --is-ancestor "$c" "$3" 2>/dev/null && return 0
+  done
+  return 1
 }
 
 line_state() {  # <plan> -> the open entries (THE FOLD)
