@@ -227,7 +227,8 @@ DELIVER_FILES
 #   queued   the rest
 # A drainer's log reads the same: the fold opens a check at a `batch` holding the row, closes it at `drain state=stop`,
 # and gives a batch's verdict to each of its rows. held-by: each run of another row, `admitted=` to `at=`, by the
-# minutes it overlaps the gate; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
+# minutes it overlaps the gate, over every run the lines hold when the report is drawn, the landing keeping only its gate's
+# spans; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
 #
 # Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
@@ -278,7 +279,7 @@ landing_report() {  # <plan or landing record> <project root> <rows yes|no> [ins
   return 0
 }
 _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows, and `#malformed <n>` when any was skipped
-  local root="$2" log="" src="$1" dead reqs="" row f="" l s rc
+  local root="$2" log="" src="$1" dead reqs="" row f="" l s rc rl=""
   [ -z "$1" ] || log="$(reader_log "$1" 2>/dev/null)" || log=""
   # lib/gate.sh's reader and rule (`_gate_open`), lock-free. No gate library, no requests.
   _G_ROWS=""; ! declare -F _gate_pass >/dev/null 2>&1 \
@@ -295,14 +296,17 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     reqs="${reqs}${_R_asked}	${_R_admitted}	${_R_tree}	${dead}
 "
   done 3<<< "$_G_ROWS"
-  bionic_need log.sh log_file && bionic_need root.sh bionic_new || return 2
+  bionic_need log.sh log_file && bionic_need root.sh bionic_new && bionic_need time.sh iso_epoch || return 2
   if [ -n "${3:-}" ] && [ -n "$log" ] && log_file "$log"; then
     bionic_new "${TMPDIR:-/tmp}/bionic-lr" && f="$BIONIC_NEW" && awk -F'|' -v t="$3" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t' "$_LOG_FILE" > "$f" \
       && src=- || { rm -f "$f"; return 2; }
   fi
+  # The runs are read from the lines the report already reads: the cut at an instant, the hold's copy, else the log.
+  if [ -n "$f" ]; then rl="$f"; elif [ -n "$1" ] && declare -F _proof_lines_at >/dev/null 2>&1 && _proof_lines_at "$1"; then rl="$_READER_FILE"
+  elif [ -n "$log" ] && log_file "$log"; then rl="$_LOG_FILE"; fi
   # The figures from the state and the landings from the lists, in one read, led by `#none` when nothing was measured;
   # with no log, the same program over nothing.
-  l='
+  l="$_TIME_ISO_AWK"'
     function num(s) { return s ~ /^[0-9]+$/ }
     function pct(a, n, p,   i, j, x, pos, lo, fr) {
       if (n == 0) return 0
@@ -315,9 +319,25 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
     $1 == "run" { t0 = line_kv("t0") }
     $1 ~ /^(row|verdict)$/ { m = 1 }
     $1 == "row" && split(line_kv("l_parts"), p, ":") == 4 { mins[++nw] = line_kv("l_min") / 60; wts[nw] = p[1] + p[2]; for (j = 1; j <= 4; j++) PM[j, nw] = p[j] }
-    $1 == "landing" { K[line_kv("kind")]++; r = substr($0, 13); sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width= /, " width=- ", r); R = R r "\n" }
-    /^  / { R = R $0 "\n" }
+    $1 == "landing" { K[line_kv("kind")]++; LS[++nl] = line_kv("gate-spans"); LR[nl] = line_kv("row"); r = substr($0, 13); sub(/[|]gate-spans=[^|]*/, "", r)
+      sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width=$/, " width=-", r); RO[++no] = r; LI[nl] = no }
+    /^  / { RO[++no] = $0 }
     END {
+      # Each run, as the fold counts one: a verdict of a row made ready since it last landed, `admitted=` to `at=`.
+      while (rl != "" && (getline < rl) > 0) if ($1 == "run/v1") { e = line_kv("ev"); w = line_kv("row")
+        if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
+        else if (e == "verdict" && (w in RY) && line_kv("kind") != "regression" && line_kv("result") ~ /^(green|red|none|discarded|absent)$/ && (s = line_kv("suite")) != "" \
+          && line_kv("reused") == "" && (a = line_kv("admitted") + 0) && (b = iso2epoch(line_kv("at"))) >= 0) {
+          for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
+          RA[nro] = a; RB[nro] = b; RN[nro] = w "/" s; v = line_kv("batch"); RW[nro] = (v != "" && BR[v] != "" && BR[v] != w) ? BR[v] : w } }
+      if (rl != "") close(rl)
+      for (i = 1; i <= nl; i++) { split("", HM); nh = 0; hb = ""; ng = split(LS[i] == "-" ? "" : LS[i], G, ",")
+        for (g = 1; g <= ng; g++) { split(G[g], y, "-"); for (j = 1; j <= nro; j++) if (!index("," RW[h = HX[j]] ",", "," LR[i] ",")) {
+          a = RA[h] > y[1] + 0 ? RA[h] : y[1] + 0; b = RB[h] < y[2] + 0 ? RB[h] : y[2] + 0
+          if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } } }
+        for (j = 1; j <= nh; j++) hb = hb (j > 1 ? "," : "") sprintf("%s:%.1fm", HO[j], HM[HO[j]] / 60)
+        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) }
+      for (i = 1; i <= no; i++) R = R RO[i] "\n"
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
       if (!m) print "#none"
@@ -327,7 +347,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       printf "parts: queued %s · gate %s · suites %s · rework %s\n%s", pm(1), pm(2), pm(3), pm(4), R
       if (C["malformed"]) printf "#malformed %d\n", C["malformed"]
     }'
-  s="$(LR_Q="$reqs" reader_kept_read "$src" both -v root="$root" "$l" < "${f:-/dev/null}")"; rc=$?
+  s="$(LR_Q="$reqs" reader_kept_read "$src" both -v root="$root" -v rl="$rl" "$l" < "${f:-/dev/null}")"; rc=$?
   [ -n "$s" ] || s="$(LR_Q="$reqs" awk -F'|' -v root="$root" "$_LINE_FIELDS_AWK$l" < /dev/null)"
   [ -z "$f" ] || rm -f "$f"; [ "$rc" = 0 ] || return 2
   case "$s" in "#none"$'\n'*) s="${s#*$'\n'}"; ! landing_unmeasured "$1" || { echo "landings: unmeasured — the landing record holds no line/v1 events"; return 0; } ;; esac
