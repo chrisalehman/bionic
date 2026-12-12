@@ -1,9 +1,9 @@
 #!/bin/bash
 # tests/stash-wall.test.sh — hooks/bash-walls.sh refuses a dispatched agent's git stash: the stash is one shelf in the
 # person's repository, shared by every worker. Any real `git stash` (list and create included), a `git update-ref`
-# naming refs/stash and a `git reflog delete` or `expire` naming it (stash or refs/stash) are refused in an engaged
-# session for a call that carries an agent id, with no roster needed; a command that only names the words, or a
-# reflog command that reads or names another ref, passes, and the orchestrator's own call passes.
+# naming refs/stash and every `git reflog` subcommand but show, list and exists (whatever ref or option it names) are
+# refused in an engaged session for a call that carries an agent id, with no roster needed; a command that only names
+# the words, or a reflog command that reads, passes, and the orchestrator's own call passes.
 # Every command here is a payload the hook judges; none is run. HOME, CLAUDE_CONFIG_DIR and BIONIC_PLUGINS_DIR point
 # into the sandbox so the loader cannot reach the installed plugin.
 # FIXTURE FIDELITY: each repository is tests/lib/bash-walls-world.sh's real `git init` with the engaged marker the
@@ -108,6 +108,14 @@ refused "w1ai an invented subcommand naming stash@{0}" "$R1" 'git reflog frobnic
 refused "w1aj an invented subcommand with --all" "$R1" 'git reflog frobnicate --all'
 refused "w1ak reflog drop, quoted ref and -C" "$R1" "git -C $R1 reflog drop 'refs/stash'"
 refused "w1al reflog drop, chained" "$R1" 'git reflog drop stash && git gc'
+for _sub in drop expire delete write; do
+  refused "w1am reflog $_sub --a" "$R1" "git reflog $_sub --a"
+  refused "w1an reflog $_sub --al" "$R1" "git reflog $_sub --al"
+  refused "w1ao reflog $_sub naming another ref" "$R1" "git reflog $_sub refs/heads/main"
+  refused "w1ap reflog $_sub naming no ref" "$R1" "git reflog $_sub"
+done
+refused "w1aq reflog expire --expire=now --al" "$R1" 'git reflog expire --expire=now --al'
+refused "w1ar reflog expire --expire=now --a" "$R1" 'git reflog expire --expire=now --a'
 EXTRA_ENV="BIONIC_WALL_VERBOSE=1"
 walled "$R1" "git stash list"
 expect_contains "w1: the detail names the person's repository" "one shelf in the person's repository, shared by every worker" "$ERR"
@@ -127,23 +135,23 @@ passes "w2h echo" "$R2" "echo git stash"
 refused "w2 control: a reflog delete of refs/stash in the same fixture" "$R2" 'git reflog delete refs/stash@{0}'
 passes "w2i reflog show refs/stash reads" "$R2" "git reflog show refs/stash"
 passes "w2j reflog show stash reads" "$R2" "git reflog show stash"
-passes "w2k reflog delete of another ref" "$R2" 'git reflog delete refs/heads/main@{0}'
-passes "w2l reflog expire of another ref" "$R2" 'git reflog expire --expire=now refs/heads/stash-notes'
-passes "w2m reflog expire of HEAD" "$R2" 'git reflog expire --expire=now HEAD'
-passes "w2n reflog with a branch named stash-notes" "$R2" 'git reflog delete stash-notes@{0}'
+refused "w2k reflog delete of another ref" "$R2" 'git reflog delete refs/heads/main@{0}'
+refused "w2l reflog expire of another ref" "$R2" 'git reflog expire --expire=now refs/heads/stash-notes'
+refused "w2m reflog expire of HEAD" "$R2" 'git reflog expire --expire=now HEAD'
+refused "w2n reflog delete of a branch named stash-notes" "$R2" 'git reflog delete stash-notes@{0}'
 passes "w2o reflog alone" "$R2" "git reflog"
-passes "w2p reflog delete with no ref" "$R2" "git reflog delete"
+refused "w2p reflog delete with no ref" "$R2" "git reflog delete"
 passes "w2q reflog show --all reads" "$R2" "git reflog show --all"
 passes "w2r reflog list reads" "$R2" "git reflog list"
 passes "w2s reflog exists refs/stash reads" "$R2" "git reflog exists refs/stash"
 passes "w2t reflog show stash@{0} reads" "$R2" 'git reflog show stash@{0}'
 passes "w2u reflog show refs/stash@{1} reads" "$R2" 'git reflog show refs/stash@{1}'
-passes "w2v the bare form of stash reads" "$R2" "git reflog stash"
-passes "w2w the bare form of refs/stash@{0} reads" "$R2" 'git reflog refs/stash@{0}'
+refused "w2v a bare word after reflog is a subcommand, stash" "$R2" "git reflog stash"
+refused "w2w a bare word after reflog is a subcommand, refs/stash@{0}" "$R2" 'git reflog refs/stash@{0}'
 passes "w2x the bare form with --all reads" "$R2" "git reflog --all"
-passes "w2y reflog drop of another ref" "$R2" 'git reflog drop refs/heads/main'
-passes "w2z reflog write of another ref" "$R2" 'git reflog write HEAD 0000000 1111111 msg'
-passes "w2aa an invented subcommand naming another ref" "$R2" 'git reflog frobnicate refs/heads/main'
+refused "w2y reflog drop of another ref" "$R2" 'git reflog drop refs/heads/main'
+refused "w2z reflog write of another ref" "$R2" 'git reflog write HEAD 0000000 1111111 msg'
+refused "w2aa an invented subcommand naming another ref" "$R2" 'git reflog frobnicate refs/heads/main'
 
 section "w2b — the word screen keeps an ordinary command from the recogniser"
 # xtrace names a function the hook calls; a command with neither word never calls the recogniser, one with a word does.

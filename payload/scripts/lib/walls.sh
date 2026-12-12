@@ -3704,9 +3704,9 @@ _bsg_stage_input yes && return 1
 return 0
 }
 
-# _wall_stash_run: the first segment that writes refs/stash or its reflog; only show, list, exists read.
+# _wall_stash_run: the first segment that touches the stash; of reflog only show, list, exists read.
 _wall_stash_run() {  # <command> -> it, 0 · 1 none
-  local _line _a _r
+  local _line _a
   local -a _v
   while IFS= read -r _line; do
     [ -n "$_line" ] || continue
@@ -3722,10 +3722,7 @@ _wall_stash_run() {  # <command> -> it, 0 · 1 none
         esac ;;
       reflog)
         IFS="$GIT_ARGV_US" read -r -a _v <<< "$GIT_ARGS"
-        case "${_v[0]:-}" in ""|-*|show|list|exists|--all|stash|refs/stash|stash@\{*\}|refs/stash@\{*\}) ;;
-          *) for _r in "${_v[@]:1}"; do
-            case "$_r" in --all|stash|refs/stash|stash@\{*\}|refs/stash@\{*\}) printf 'git reflog %s %s' "${_v[0]}" "$_r"; return 0 ;; esac
-          done ;; esac ;;
+        case "${_v[0]:-}" in ""|-*|show|list|exists) ;; *) printf 'git reflog %s' "${_v[0]}"; return 0 ;; esac ;;
     esac
   done <<< "$(git_argv_expand "$1")"
   return 1
