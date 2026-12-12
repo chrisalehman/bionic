@@ -357,7 +357,7 @@ a tree's own history that git itself labels a fast-forward is never one of the r
 
 ### The reviews
 
-Rendered from the plan's review lines, in the order they were registered.
+Rendered from the plan's review and waiver lines, in the order they were registered.
 
 - adversarial review, whole: flag at c8428690 by T20, 2026-12-12T05:11:48Z (`critic-adversarial.md`)
 - structure review, whole: flag at c8428690 by T20, 2026-12-12T05:11:50Z (`critic-structure.md`)
@@ -366,13 +366,8 @@ Rendered from the plan's review lines, in the order they were registered.
 - adversarial review, piece: fail at 0950c6e4 by T20-r3, 2026-12-12T13:11:11Z (`critic-adversarial-3.md`)
 - structure review, piece: flag at 0950c6e4 by T20-r3, 2026-12-12T13:11:13Z (`critic-structure-3.md`)
 - evidence review, whole: flag at 693bffe8 by T19, 2026-12-12T16:33:55Z (`auditor-evidence.md`)
-
-The second adversarial pass failed on the stash wall's two unlisted reflog subcommands, mended by T36; the third failed
-on two findings, the reflog writes still passing and a fast-forward read as a row's own commit, mended by T39 and T40
-on the person's ruling D9. Of the evidence review's four criteria not shown at the head, the person approved AC-12.1 and AC-33.3 in their own
-words, and the timings (T14) and the comparison of answers (T15) were taken again at `693bffe8c` and stand. The evidence review's
-three suite runs were not run again: the tool refuses a run nothing
-owes at a head it reads proved, and the whole runs and the landings had run those suites.
+- evidence review, piece: flag at 37a5cc9b by T19-r2, 2026-12-12T18:14:59Z (`auditor-evidence-2.md`)
+- evidence review, whole: flag at 37a5cc9b by T19-r3, 2026-12-12T18:18:35Z (`auditor-evidence-3.md`)
 
 ### Known limits
 
