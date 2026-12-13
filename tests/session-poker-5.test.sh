@@ -171,8 +171,7 @@ expect_eq "CK-mut2 the mutant flips CK-7r: its check says would advance (exit 0)
 POKE_BOUND="$CK_BOUND_WAS"
 
 section "§ROUNDS: decisions put appends a put round to the run's log and decisions rule closes its ask, so the decision is owed from its put to its ruling; each put prints what an hour's wait moves, from the tasks that read it and the longest chain"
-# fails-when: a put opens no ask, or the verb's ruling leaves it open; the wait line is absent, or reads the same whether
-# its task is on the chain.
+# fails-when: a put opens no ask or the ruling leaves it open; the wait line is absent or ignores the chain.
 RW="$(make_repo rounds)"; PW="$(s34_plan "$RW" 4)"
 RW_L="$RW/.bionic/docs/record/wave-01-fixture/design-ledger.md"
 RW_LG="$(run_log "$PW")"; /usr/bin/grep -Ev '[|]row=T[25][|]' "$RW_LG" > "$RW_LG.t"; mv "$RW_LG.t" "$RW_LG"   # T1 landed, no other row launched
@@ -229,8 +228,7 @@ poke "$R59W" decisions put D1 'the first' T1
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(printf '%s\n' "$OUT" | /usr/bin/grep -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^ran: state ')"
 
-# fails-when: owed_stops counts a round still open, so a stop the person has not answered adds one; or counts the
-# tool's own goal ask, or a round's minutes wrong.
+# fails-when: owed_stops counts a round still open or the tool's own goal ask, or a round's minutes wrong.
 RS="$(make_repo stops)"; PS="$(s34_plan "$RS" 4)"
 rs_owed() { OWED_ROOT="$RS" OWED_PLAN="$PS" OWED_SID=s1 bash -c '. "$1/roots.sh" && . "$1/owed.sh" && shift && "$@"' _ "${BIONIC_HOOKS_DIR}/../payload/scripts/lib" "$@" 2>/dev/null; }
 rs_owed owed_open decide:D1 'the first' 'poker: r1'; rs_owed owed_close decide:D1 ruling
@@ -292,9 +290,8 @@ expect_absent "ET-3b …and says no CARD-EARLY, the red check notwithstanding" "
 POKE_BOUND="$ET_BOUND_WAS"
 
 section "§ORDER: the tick orders dispatch — FILL offers the longest remaining chain first, the gate line prints the width the gate answers each open landing, and SPLIT is a decision line only while width idles (wave-38 T7; REQ-6 AC-6.5; D22)"
-# fails-when: FILL names T1 ahead of T3; the writer gap of one keeps T1; the gate line names no widths, names a
-# younger landing ahead of an older, or answers a younger landing more than 0; SPLIT? stays on the CHAIN line, or the
-# SPLIT line prints while the fill is full.
+# fails-when: FILL names T1 ahead of T3; the writer gap of one keeps T1; the gate line names no widths, puts a
+# younger landing ahead of an older, or answers it more than 0; SPLIT? stays on the CHAIN line or prints on a full fill.
 OR_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib"
 ROR="$(make_repo order)"; new_roster "$ROR"
 or_plan() {
@@ -518,8 +515,8 @@ ql_clear
 POKE_BOUND="$QL_BOUND_WAS"
 
 section "§NOTREADY: a row reading an unruled decision or waiting on an open row is not ready: the tick prints its WAIT and offers FILL only for a row that waits on nothing, an open order offers none, and the wall ends the turn"
-# fails-when: FILL names T1 or T3; either prints no WAIT; the wall refuses a turn on which no row is ready;
-# an open order leaves a FILL; the tick prints a decline.
+# fails-when: FILL names T1 or T3; either prints no WAIT; the wall refuses a turn with no row ready; an open order
+# leaves a FILL; the tick prints a decline.
 NR_REC=".bionic/docs/record/wave-01-fixture/T2-held.md"
 RNR="$(make_repo notready)"; new_roster "$RNR"
 NR_P="$(s47_plan "$RNR" 8 \
@@ -1368,5 +1365,17 @@ cl_ceiling() { rm -f "$TMPROOT/cl-ceiling"; "$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_D
 expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
 expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
 expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
+
+section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes, and say a raise carries its reason"
+# fails-when: a page says a count of fixes stops the run, or loses the sentence saying a raise carries its reason.
+PG_ROOT="${BIONIC_HOOKS_DIR}/.."
+for pg in skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md payload/context/severity.md; do
+  PG_TEXT="$(cat "$PG_ROOT/$pg")"
+  expect_contains "PG-1 $pg says a raise of the cap carries its reason" "aise of \`fix-cap:\` carries its reason" "$PG_TEXT"
+  expect_absent "PG-1b $pg does not say a count of fixes stops the run" "stop the run" "$PG_TEXT"
+  expect_absent "PG-1c $pg does not say three fixes on one component stop anything" "Three fixes on one component" "$PG_TEXT"
+done
+bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
+expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
 
 finish
