@@ -58,7 +58,7 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 #   §GOALS      a goal's target written as a number word reads as its number; a goal record's result is its first
-#               flush-left verdict line, a prose result: line before it read as none.
+#               flush-left verdict line, a prose result: line before it read as none; met reads reached, not met missed.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -1160,8 +1160,9 @@ expect_regex "U1 the answered ask leaves one use line naming the approval, its w
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
 expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-* — deploys are yours|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
-expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
-  "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
+U3_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release "$D/release-facts.md" record/x/release-facts.md)"
+expect_eq "U3 the release card counts both lines on one, and its record lists the use" "1|1" \
+  "$(printf '%s\n' "$U3_OUT" | /usr/bin/grep -cx '2 standing approvals and uses — record/x/release-facts.md')|$(/usr/bin/grep -c '^-   standing.1 covered deploy-web · ' "$D/release-facts.md" 2>/dev/null)"
 
 section "GOALS"
 # fails-when: a target written as a number word reads as no target, or a prose result: line hides the record's verdict line.
@@ -1189,9 +1190,12 @@ expect_eq "(g1-mutant) the number-word table dropped: the word target reads as n
   "$(gl_read 5 9 "$GL_M" | cut -d'|' -f1,2)"
 GL_V() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_verdict "$1"; echo "rc=$?" ) | paste -sd' ' -; }
 printf 'Result: PASS, all six\n' > "$D/record/gl/old.md"; printf '# none\n verdict: reached\nno verdict: here\n' > "$D/record/gl/none.md"
+printf 'verdict: met — 19 of 19 under target\n' > "$D/record/gl/met.md"; printf 'verdict: not met — 2 over\n' > "$D/record/gl/notmet.md"
 expect_eq "(g3) the verdict reader: missed rc 0, an old result: pass reads reached, an indented or prose line is none rc 1, no file rc 2" \
   "missed rc=0|reached rc=0|rc=1|rc=2" \
   "$(GL_V "$D/record/goal-x.md")|$(GL_V "$D/record/gl/old.md")|$(GL_V "$D/record/gl/none.md")|$(GL_V "$D/record/gl/absent.md")"
+expect_eq "(g3b) AC-11.1 a record that says met reads reached, and one that says not met reads missed" \
+  "reached rc=0|missed rc=0" "$(GL_V "$D/record/gl/met.md")|$(GL_V "$D/record/gl/notmet.md")"
 expect_eq "(g4) the goals read from a record: theme and the record named" "x	record/goal-x.md" \
   "$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_records "$D/plans/epic-x/gl.plan.md")"
 printf -- '---\ngoals: x · a mixed set (record/goal-x.md, landing-report)\n---\n' > "$D/plans/epic-x/gm.plan.md"
