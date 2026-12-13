@@ -1131,7 +1131,7 @@ EOF
     fi
     # A fourth fix taken on the orchestrator's call is that call, recorded once the second opinion is asked.
     if [ -n "${TA_CALL:-}" ] && [ -n "$TA_FOURTHS" ]; then
-      TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} by=task-add)" \
+      TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} by=fourth-fix)" \
         || { TA_RC=$?; DIE_SAID="— its call on a fourth fix is not recorded"; exit "$TA_RC"; }
     fi
     if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID" "${TA_WHY:-}"; }; then
@@ -1653,8 +1653,7 @@ RR_MATRIX
     return 1
   }
 
-  # The order of the decisions is the call's weight, hardest to undo first: the release, the merge, any other
-  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order.
+  # Decisions go hardest to undo first; a kind keeps its gathered order.
   rr_weight() {  # <kind> <key> -> the call's weight, 0 the heaviest
     case "$1:$2" in
       approve:approve:release) printf 1 ;;
@@ -1724,10 +1723,9 @@ RR_MATRIX
     printf '%s\n' "$out"
   }
 
-  # rr_before -> a `before <label> <rc|-> <head|-> [answered]` fact per check owed before the card, from its newest run
-  # at the head or past it: the release check whose log's `base=` is RR_RB, as `proof_check_passes` does; a planned
-  # run, a line answering it, or one behind the head, `answered`; a declared name, a log booked.sh named
-  # `<agent>-<name>[-<n>].log`.
+  # rr_before -> a `before <label> <rc|-> <head|-> [answered]` fact per check owed before the card, its newest run at or
+  # past the head: the release check whose log's `base=` is RR_RB; a planned run, `answered` by a line or one behind
+  # the head; a declared name, a log booked.sh named `<agent>-<name>[-<n>].log`.
   rr_before() {
     local runs ok=" " bk=" " h rc ev k id w heads after arc notin brc
     runs="$(reader_kept_read "$PV_PLAN" both '
@@ -1800,17 +1798,34 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_PLAN_RAISE_AWK"'
-      function row_of(r) { return (r == "" || r == "-") ? "no row" : "row " r }
-      ev() == "overrun" { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), row_of(line_kv("row")) }
+    # A `call` fact per call of the orchestrator's; a raise or repeat the person made is recorded, not drawn.
+    printf '%s\n' "${RR_RULED:-}" | RC="${RR_CALLS:-}" RO="${RR_OWN:-}" awk -F'|' -v p="${RR_CALLP:-}" "$_READER_AWK$_PLAN_RAISE_AWK"'
+      function call(s, j, w, y, a) { printf "call\t%s\t%s\t%s\t%s\t%s\n", s, j, w, y, a }
+      function row_of(r) { return (r == "-") ? "" : r }
+      ev() == "overrun" { r = row_of(line_kv("row")); printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), (r == "" ? "no row" : "row " r) }
       ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
-      ev() == "raise" { o = o "raise\t" raise_of() "\t" line_kv("from") "\t" line_kv("to") "\t" row_of(line_kv("row")) "\n" }
-      END { printf "%s", o }'
-    [ -z "${RR_CALLS:-}" ] || printf '%s\n' "$RR_CALLS" | awk -F'\t' -v p="${RR_CALLP:-}" '
-      BEGIN { n = split(p, a, ","); for (i = 1; i <= n; i++) { split(a[i], b, ":"); r[b[1]] = b[2] } }
-      { v = ($1 in r) ? r[$1] : "unanswered"; c++; if ($6 == "object") o++; if (v == "FAIL") f++
-        printf "call\t%s\t%s\t%s\t%s\t%s\n", $1, $6, $7, $8, v }
-      END { if (c) printf "calls\t%d\t%d\t%d\n", c, o, f }'
+      ev() == "raise" { w = raise_of() " " line_kv("from") " to " line_kv("to"); r = row_of(line_kv("row"))
+        if (line_kv("by") == "orchestrator") call("raise", (r == "" ? "no row" : r), w, line_kv("why"), "-")
+        else o = o "raise\t" w (r == "" ? "" : ", row " r) "\t" line_kv("by") ": " line_kv("said") "\n" }
+      ev() == "repeat" { j = "at " substr(line_kv("head"), 1, 8); w = "a full run again, past " substr(line_kv("from"), 1, 8)
+        if (line_kv("by") == "orchestrator") call("repeat", j, w, line_kv("why"), "-")
+        else o = o "repeat\t" j ": " w "\t" line_kv("by") ": " line_kv("why") "\n" }
+      ev() == "born" && (r = line_kv("row")) != "" && line_kv("judged") != "" && !(r in J) { J[r] = line_kv("judged"); jo[++nj] = r }
+      ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
+      ev() == "ruling" && line_kv("by") == "task-add" && (r = line_kv("row")) != "" && line_kv("cause") != "" { BC[r] = line_kv("cause"); BT[r] = line_kv("text") }
+      END {
+        n = split(p, A, ","); for (i = 1; i <= n; i++) { split(A[i], b, ":"); rv[b[1]] = b[2] }
+        n = split(ENVIRON["RC"], L, "\n")
+        for (i = 1; i <= n; i++) { if (split(L[i], f, "\t") < 8 || by[f[1]] == "task-add") continue
+          a = "opinion " (f[6] == "-" ? "not asked" : f[6]) (f[7] != "-" ? " · kept " f[7] " · fallback " f[8] : "")
+          if (by[f[1]] == "fourth-fix") call("fourth-fix", f[2], f[4], f[3], a)
+          else call("design", f[1] (row_of(f[2]) != "" ? ", row " f[2] : ""), f[4], f[3], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered")) }
+        n = split(ENVIRON["RO"], L, "\n")
+        for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) {
+          if (f[2] == "own") call("born", f[1] ", born on its own call", BT[f[1]], BC[f[1]], "-")
+          else call("born", f[1] ", added to the plan after its approval", "-", "", "-") }
+        for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-")
+        printf "%s", o }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
@@ -1896,8 +1911,7 @@ RR_MATRIX
     RR_DIR="$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")"
     # The three facts are `card.sh early`'s, asked as this session in the run's root.
     RR_EOUT="$( cd "$PV_REPO" && "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" early "$PV_PLAN" 2>&1 )"; RR_ERC=$?
-    # Early is read from the card's line: `card.sh early` exits 0 on CARD-EARLY, and non-zero only when it could not
-    # ask, its first line the reason.
+    # `card.sh early` exits 0 on CARD-EARLY, non-zero only when it could not ask, its first line the reason.
     RR_EARLY=""
     if [ "$RR_ERC" -ne 0 ]; then
       RR_EARLY="$(printf '%s\n' "$RR_EOUT" | awk '!/^settles: / && NF { print; exit }')"
@@ -1907,7 +1921,7 @@ RR_MATRIX
     fi
     if [ -n "$RR_EARLY" ] && [ "$RR_PREVIEW" != yes ]; then
       printf '%s\n' "$RR_EARLY" >&2
-      # Early is an ordinary answer, exit 0; a card that could not ask refuses.
+      # Early is an ordinary answer; a card that could not ask refuses.
       case "$RR_EARLY" in "CARD-EARLY — "*) exit "$(refuse_ordinary_exit release-approval 1)" ;; esac
       exit 1
     fi
@@ -1920,8 +1934,8 @@ RR_MATRIX
       printf '%s\n' "$RR_GAP" >&2
     fi
 
-    # Every fact of the run is a reader answer over the kept fold, so the page says what the log holds now; the rows
-    # are `units_rows`'s.
+    # Every fact is a reader answer over the kept fold, so the page says what the log holds now; rows are
+    # `units_rows`'s.
     RR_PROJ="$(git_common_dir "$PV_REPO")"
     case "$RR_PROJ" in */.git) RR_PROJ="${RR_PROJ%/.git}"; RR_PROJ="${RR_PROJ##*/}" ;; *) RR_PROJ="${PV_REPO##*/}" ;; esac
     RR_AGAIN="release-approval$([ "$RR_PREVIEW" != yes ] || printf ' --preview') $PV_PLAN"
@@ -1956,9 +1970,9 @@ RR_OWED
 $RR_WAIVE
 RR_WAIVES
 
-    # Rows, as `rr_rows` rules them: proved when discharged and ruled (`confirmed` is the user's confirmation), waived
-    # when ruled waived. Every other row is a decision: a discharged `awaits` row is the user's to confirm or waive,
-    # any other waived or run. The step is the reader's `step`, the plan's `current:` only where the log has none.
+    # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
+    # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run. The step is the
+    # reader's `step`, the plan's `current:` only where the log has none.
     RR_ACT=0; RR_ACP=0; RR_ACY=0; RR_ACW=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
@@ -2263,9 +2277,12 @@ RR_AGAINST_EOF
     fi
     # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
     RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
-    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"
+    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"; RR_OWN="$(sitrep_own_rows "$PV_PLAN" "$RR_PROWS")"
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
-    rr_ruled() { _reader_of "$1" overrun; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
+    rr_ruled() {
+      _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
+      _reader_of "$1" raise; _reader_of "$1" repeat; _reader_of "$1" born; _reader_of "$1" ruling
+    }
     poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.
