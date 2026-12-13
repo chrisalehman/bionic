@@ -193,15 +193,14 @@ _units_overlay() {
     { print }'
 }
 
-# units_cancel <plan> <of> [<field>=<value>…] -> one `cancel of=<of>` in the run's log, the event's one writer; 2 no
-# log to write.
+# units_cancel <plan> <of> [<field>=<value>…] -> one `cancel of=<of>`; 2 no log to write.
 units_cancel() {
   local log of="${2:-}"
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
   shift 2
   RUN_LOG="$log" log_append cancel "of=$of" "$@"
 }
-# units_dispatch_back <plan> <row> <name> -> the row's dispatch under <name> cancelled, which returns it to pending.
+# units_dispatch_back <plan> <row> <name> -> the dispatch cancelled, the row pending.
 units_dispatch_back() { units_cancel "${1:-}" dispatch "row=${2:-}" "name=${3:-}"; }
 
 # units_row_back <plan> <row> -> the row's active launch taken back (`units_dispatch_back`). 0 taken back or none was
