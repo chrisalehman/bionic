@@ -174,8 +174,7 @@ plugin_root() {
   printf '%s\n' "$_ROOTS_PAYLOAD_DIR"
 }
 
-# plugin_version -> the version this payload's manifest names, read without jq so a machine with none still answers;
-# `unknown` when the manifest or its field is missing.
+# plugin_version -> the manifest's version, read without jq; `unknown` when none.
 plugin_version() {
   local v
   v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$(plugin_root)/.claude-plugin/plugin.json" 2>/dev/null \

@@ -328,23 +328,21 @@ whole_run_at_head() {
   #   raise <a>      one raise event: the number in the words, above allowance <a> the approved plan states.
   # Every kind needs words the person typed (lib/said.sh `user_said`); nothing is appended on a miss.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
-  # What an approval and an amendment of the plan both hold to: one field of the log, a git user named as the one who
-  # gave it, and words that are not a placeholder.
-  approval_one_field() {  # <text>… -> returns when none carries a line break or a '|'; else exits refused
+  approval_one_field() {  # <text>… -> exits refused when one carries a line break or a '|'
     case "$*" in
       *$'\n'*|*$'\r'*|*'|'*)
         die "REFUSED — an approval is one field of the run's log, and the reply carries a line break or a '|'; give it without one. Nothing was appended."
         exit 1 ;;
     esac
   }
-  approval_who() {  # -> AP_WHO, the project's git user; exits refused when it has none to record
+  approval_who() {  # -> AP_WHO, the project's git user, or exits refused
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
       exit 1
     fi
   }
-  approval_not_placeholder() {  # <the verb as run, less the words> <words> -> returns when they are not a placeholder
+  approval_not_placeholder() {  # <verb> <words> -> exits refused on a placeholder
     # The gate's own placeholder test, asked of its library in a subshell as close-out asks it.
     ( bionic_need walls.sh is_placeholder_value || exit 9
       is_placeholder_value "$2" )
@@ -354,10 +352,8 @@ whole_run_at_head() {
     esac
   }
 
-  # plan-amend: the bound plan, edited first with the ordinary tools, adopted as the approved one on words the person
-  # typed after that edit. The approval is cancelled and given again in one write of the log, and only then is the
-  # edited text kept as approved (lib/owed.sh `owed_approved_keep`), the one copy every reader of the approved plan
-  # reads: a keep that fails leaves the log amended and the old text kept, which the same command run again mends.
+  # plan-amend: the approval is cancelled and given again in one write, then the edited text kept as approved: a failed
+  # keep leaves the log amended and the old text kept, which the same command run again mends.
   poker_verb_plan_amend() {
     local out rc
     plan_verb_open plan-amend
@@ -398,7 +394,6 @@ whole_run_at_head() {
     fi
     approval_not_placeholder plan-amend "$PA_WORDS"
     approval_who
-    # The edit's instant is the plan's time of writing, and the words count only in a prompt typed after it.
     edit="$(epoch_iso "$(file_mtime "$PV_PLAN")")" || {
       die "REFUSED — when $PV_PLAN was last written cannot be read, so whether the words came after its edit is not known; nothing was appended."; exit 2; }
     poker_said --since "$edit" "$PA_WORDS" "$PV_PLAN" "an amendment of the plan" || exit $?
