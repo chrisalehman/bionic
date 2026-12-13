@@ -1055,8 +1055,8 @@ PF_PAIRS_LIST
       fi
     fi
     # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
-    # --question the row that read it, else by its Files in either spelling. Its launch is cancelled in the
-    # run's log after the proof (`units_dispatch_back`); one the log lacks is not returned. The next landing readies it.
+    # --question the row that read it, else by its Files, either spelling. Its launch is cancelled in the
+    # run's log after the proof (`units_dispatch_back`); one the log lacks stays. The next landing readies it.
     # With --reader a row returns only to its own reader, once each question it carries is read at this head;
     # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
@@ -1107,8 +1107,8 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens the person's waive ask, under the judge's key; a passing one closes it unless a pass it
-    # replaced still owes a fix.
+    # A failing reading opens the waive ask, under the judge's key; a passing one closes it unless a pass it replaced
+    # owes a fix.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
         fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
