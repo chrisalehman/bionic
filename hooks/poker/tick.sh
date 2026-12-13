@@ -1362,7 +1362,7 @@ BACKSTOP_ROWS
       fi
       # A record row nobody launches lands the same way once ready and its record stands; a reason is said on every tick.
       TICK_OWN="$(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_cell_awk)"'$10 == "pending" && $11 !~ /[A-Za-z0-9]/ \
-          && $3 ~ /^(test|verify|review|doc|integrate)$/ && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
+          && $3 ~ /^(test|verify|walk|review|doc|integrate)$/ && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
         printf "%s\t%s\t%s\n", $1, $3, $9 }')"
       TICK_OWN_STANDS=""; TICK_DOCS="$(docs_root "$REPO_REAL" 2>/dev/null)"
       while IFS=$'\t' read -r BS_ID BS_KIND BS_FILES; do

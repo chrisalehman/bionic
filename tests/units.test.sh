@@ -1157,6 +1157,30 @@ expect_eq "RW-2 with T2 and T3 out, the review T4 is not ready and waits on both
 printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' T2 2 4 T3 3 5 >> "$PT_LOG"
 expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
+
+section "§WALK-WAITS — a row of the kind walk is the walk, and every review row waits on each walk row until it lands"
+# fails-when: the walk is known by its record's name and not by its kind; a review row waits on no walk row, or only on
+# one placed at an earlier step; a review row is ready while a walk row is out; the validator refuses the kind.
+# FIXTURE FIDELITY: a version-15 plan as the Tasks table is written; the run's log as the landing writes it.
+pt T1 4 build b1 — a.sh T2 5 walk 'the walk' — record/pt/walk.md T3 5 verify 'a check whose record is named walk' — record/pt/x/walk.md \
+  T4 6 review rev — record/pt/T4.md T5 5 review 'a review at the walk'"'"'s own step' — record/pt/T5.md
+expect_eq "WW-1 plan_walk_rows names T2 alone: a verify row whose record is named walk.md is no walk; the page validates" \
+  "T2|0" "$(call plan_walk_rows "$PT" | paste -sd' ' -)|$(call_rc units_validate "$PT")"
+expect_eq "WW-2 the walk row reads as a verify row does: the approval and the head, so it waits on the build row T1" \
+  "approval:plan,head|T1" "$(pw T2)"
+ww_rows() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "row" { print $3 }' | sort | paste -sd' ' -; }
+expect_eq "WW-3 the review T4 at step 6 and the review T5 at the walk's own step each wait on the walk T2" \
+  "T2|T2" "$(ww_rows T4 | /usr/bin/grep -o T2)|$(ww_rows T5 | /usr/bin/grep -o T2)"
+ww_ready() { call units_ready "$PT" 6 | awk -v r="$1" '$1 == r' | wc -l | tr -d ' '; }
+ww_wait() { call units_waiting "$PT" 6 | awk -F'\t' -v r="$1" '$1 == r && $2 ~ /^T[0-9]+$/ { print $2 }' | sort -u | paste -sd' ' -; }
+expect_eq "WW-4 with the walk T2 out, neither review is ready and each waits on T2" "0 0|T2|T2" "$(ww_ready T4) $(ww_ready T5)|$(ww_wait T4)|$(ww_wait T5)"
+printf 'run/v1|ev=published|row=T2|commit=c2|by=w|at=2026-11-01T00:00:04Z\n' >> "$PT_LOG"
+expect_eq "WW-5 once the walk lands, neither review waits on a row, and T4 is ready" \
+  "1||" "$(ww_ready T4)|$(ww_wait T4)|$(ww_wait T5)"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
+pt T1 4 build b1 — a.sh T4 6 review rev — record/pt/T4.md
+expect_eq "WW-6 a plan with no walk row: plan_walk_rows names none (rc 1), and the review waits on no walk" \
+  "|1|T1" "$(call plan_walk_rows "$PT")|$(call_rc plan_walk_rows "$PT")|$(ww_rows T4)"
 section "§LIVE-BUILD — a review reading the live head waits on a build row that is still open, however late the row was born"
 # fails-when: `live_sat` asks the judge for the head without first asking the rows plan_read_waits names as its writers.
 lb_plan() {  # <T9 status> -> the plan: build T1 landed, review T5 pending, build T9 born after it
@@ -1276,24 +1300,24 @@ expect_eq "RL-1 every case answers as its row says, each state under each rule a
 section "§KINDS — one list holds the kinds of row, which of them take a read-only slot, and the role each kind is run by"
 # fails-when: a kind reads a slot or a role other than the one its copies answered before the list, the validator's
 # refusal names other kinds, or the tag's rule or the kind words are spelt again outside the list's library.
-expect_eq "KD-1 the kinds, in the order the validator's refusal names them; the read-only kinds are verify and review" \
-  "build test verify review doc integrate close prototype|verify review|build test|review" \
+expect_eq "KD-1 the kinds, in the order the validator's refusal names them; the read-only kinds are verify, walk and review" \
+  "build test verify walk review doc integrate close prototype|verify walk review|build test|review" \
   "$(call units_kinds)|$(call units_kinds slot readonly)|$(call units_kinds role tag)|$(call units_kinds role questions)"
 KD_GOT=""
-for KD_K in build test verify review doc integrate close prototype '' nope 'build test'; do
+for KD_K in build test verify walk review doc integrate close prototype '' nope 'build test'; do
   for KD_T in 'a · complexity: complex' 'a · complexity: standard' 'a · complexity: huge' 'a' 'xcomplexity: complex'; do
     KD_GOT="$KD_GOT${KD_K:-(none)}/${KD_T##* }=$(call units_kind_role "$KD_K" "$KD_T");"
   done
 done
 expect_eq "KD-2 a build or a test row draws its role from the tag, complex the senior implementor and standard the implementor; no other kind, no tag, an undefined word or a word joined to the tag draws one" \
-  "build/complex=senior-implementor;build/standard=implementor;build/huge=;build/a=;build/complex=;test/complex=senior-implementor;test/standard=implementor;test/huge=;test/a=;test/complex=;verify/complex=;verify/standard=;verify/huge=;verify/a=;verify/complex=;review/complex=;review/standard=;review/huge=;review/a=;review/complex=;doc/complex=;doc/standard=;doc/huge=;doc/a=;doc/complex=;integrate/complex=;integrate/standard=;integrate/huge=;integrate/a=;integrate/complex=;close/complex=;close/standard=;close/huge=;close/a=;close/complex=;prototype/complex=;prototype/standard=;prototype/huge=;prototype/a=;prototype/complex=;(none)/complex=;(none)/standard=;(none)/huge=;(none)/a=;(none)/complex=;nope/complex=;nope/standard=;nope/huge=;nope/a=;nope/complex=;build test/complex=;build test/standard=;build test/huge=;build test/a=;build test/complex=;" \
+  "build/complex=senior-implementor;build/standard=implementor;build/huge=;build/a=;build/complex=;test/complex=senior-implementor;test/standard=implementor;test/huge=;test/a=;test/complex=;verify/complex=;verify/standard=;verify/huge=;verify/a=;verify/complex=;walk/complex=;walk/standard=;walk/huge=;walk/a=;walk/complex=;review/complex=;review/standard=;review/huge=;review/a=;review/complex=;doc/complex=;doc/standard=;doc/huge=;doc/a=;doc/complex=;integrate/complex=;integrate/standard=;integrate/huge=;integrate/a=;integrate/complex=;close/complex=;close/standard=;close/huge=;close/a=;close/complex=;prototype/complex=;prototype/standard=;prototype/huge=;prototype/a=;prototype/complex=;(none)/complex=;(none)/standard=;(none)/huge=;(none)/a=;(none)/complex=;nope/complex=;nope/standard=;nope/huge=;nope/a=;nope/complex=;build test/complex=;build test/standard=;build test/huge=;build test/a=;build test/complex=;" \
   "$KD_GOT"
 expect_eq "KD-3 the role offered a row that names none: the role its questions are dealt for a review row, the senior implementor for a doc row, the implementor for the rest and for a word the list does not hold" \
-  "implementor implementor implementor questions senior-implementor implementor implementor implementor implementor" \
-  "$(for KD_K in build test verify review doc integrate close prototype nope; do call units_kind_offer "$KD_K"; printf ' '; done | sed 's/ $//')"
+  "implementor implementor implementor implementor questions senior-implementor implementor implementor implementor implementor" \
+  "$(for KD_K in build test verify walk review doc integrate close prototype nope; do call units_kind_offer "$KD_K"; printf ' '; done | sed 's/ $//')"
 pt T1 4 nope b1 — a.sh T2 4 build b2 — b.sh
 expect_eq "KD-4 the validator refuses a kind the list does not hold, naming the list's kinds" \
-  "T1: kind nope is not one of build test verify review doc integrate close prototype" \
+  "T1: kind nope is not one of build test verify walk review doc integrate close prototype" \
   "$(call units_validate "$PT" | grep -F 'kind nope')"
 kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
   (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
@@ -1301,7 +1325,13 @@ kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks
 expect_eq "KD-5 the tag's rule is spelt in one file, the list's library" \
   "payload/scripts/lib/units.sh" "$(kd_spelt 'complexity:[[:space:]]*([[:alpha:]]+)')"
 expect_eq "KD-5b …and the kinds in one line nowhere, so the validator's words are the list's" \
-  "" "$(kd_spelt 'build test verify review doc integrate close prototype')"
+  "" "$(kd_spelt 'build test verify walk review doc integrate close prototype')"
+kd_reader() {  # -> the kinds hooks/poker/plan.sh reads as a reader row's, one record of its own owed, of every kind and a word none holds
+  bash -c 'eval "$(/usr/bin/grep -E "^poker_reader_kind\(\) " "$1")" || exit 1
+    for k in $2 nope; do poker_reader_kind "$k" && printf "%s " "$k"; done' _ "$BIONIC_HOOKS_DIR/poker/plan.sh" "$(call units_kinds)" | sed 's/ $//'
+}
+expect_eq "KD-6 a reader row, which owes a record of its own when its Files name none, is a test, verify, walk or review row" \
+  "test verify walk review" "$(kd_reader)"
 
 section "§LISTS — the measured keys and the debt kinds follow their sources"
 LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"; LS_D="${LIB%/*}"; LS_K="duplicate unpinned-pair one-case-abstraction workaround"

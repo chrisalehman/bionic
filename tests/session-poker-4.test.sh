@@ -35,10 +35,11 @@ TL_P="$(vc_plan "$TL" \
   "| T20 | 4 | build | the build the record rows read | implementor | — | 30 | REQ-1 | lib/y.sh | landed | — | — |" \
   "| T22 | 5 | test | the regression | — | — | 30 | REQ-1 | $TL_D/t22.md | pending | approval:plan | $TL_D/t22.md |" \
   "| T21 | 5 | review | the evidence review · questions: evidence | — | — | 30 | REQ-1 | $TL_D/r21.md | pending | approval:plan | $TL_D/r21.md |" \
-  "| T23 | 5 | verify | the walk | — | — | 30 | REQ-1 | $TL_D/walk.md | pending | approval:plan | $TL_D/walk.md |" \
+  "| T23 | 5 | walk | the walk | — | — | 30 | REQ-1 | $TL_D/walk.md | pending | approval:plan | $TL_D/walk.md |" \
   "| T24 | 5 | verify | a walk naming two records | — | — | 30 | REQ-1 | $TL_D/r24a.md, $TL_D/r24b.md | pending | approval:plan | — |" \
   "| T25 | 4 | build | the work after the regression | implementor | T22 | 30 | REQ-1 | $TL_D/z.md | pending | approval:plan | — |" \
-  "| T26 | 5 | review | the review (a\\|b) · questions: structure | — | — | 30 | REQ-1 | $TL_D/none.md | pending | approval:plan | $TL_D/r26.md |")"
+  "| T26 | 5 | review | the review (a\\|b) · questions: structure | — | — | 30 | REQ-1 | $TL_D/none.md | pending | approval:plan | $TL_D/r26.md |" \
+  "| T27 | 5 | verify | a check whose record is named walk.md | — | — | 30 | REQ-1 | .bionic/docs/record/wave-02-other/walk.md | pending | approval:plan | .bionic/docs/record/wave-02-other/walk.md |")"
 vc_15 "$TL" "$TL_P"; sed "s/^base-sha: abc1234$/base-sha: $(git -C "$TL" rev-parse main)/" "$TL_P" > "$TL_P.t" && mv "$TL_P.t" "$TL_P"
 ( cd "$TL" && git add -f "$TL_P" && git commit -qm base ) >/dev/null 2>&1; TL_H="$(s57_commit "$TL" lib/y.sh 'the build the record rows read')"; new_roster "$TL"
 tl_state() { ( . "$(dirname "$S46_LIB")/units.sh" >/dev/null 2>&1; units_rows "$TL_P" ) | awk -F'\t' -v r="$1" '$1 == r { print $10 }'; }
@@ -46,15 +47,18 @@ tl_pub() { cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=p
 tl_plant() { sp_fact "$TL_P" "$1"; }
 tl_said() { printf '%s\n' "$OUT" | /usr/bin/grep "NOT-LANDED $1 "; }
 for f in r21 t22 walk r24a r24b r26; do printf 'question: evidence\nresult: pass\nscope: piece\nverdict: CONFIRMED\n' > "$TL/$TL_D/$f.md"; done
+mkdir -p "$TL/.bionic/docs/record/wave-02-other"; printf 'what the check read\n' > "$TL/.bionic/docs/record/wave-02-other/walk.md"
 TL_ROWS0="$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
 poke "$TL" tick
 expect_eq "TL-1 every record stands and nothing is registered: no row lands" "pending pending pending pending|0" \
   "$(tl_state T21) $(tl_state T22) $(tl_state T23) $(tl_state T24)|$(cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c '|ev=published|row=T2[1-6]|')"
-expect_contains "TL-2 the review row waits on its registration, the tick says so naming the verb" "proof-add review" "$(tl_said T21)"
+expect_eq "TL-2 a review row waits on the walk T23 while it is out: the tick tells no registration of T21 or T26 (TL-3 and TL-4 read the same lines)" \
+  "|" "$(tl_said T21)|$(tl_said T26)"
 expect_contains "TL-3 the regression row waits on the whole run's proof at the head" "proof-add regression" "$(tl_said T22)"
 expect_contains "TL-4 the walk row waits on the walk's proof naming its record" "proof-add walk $TL_RD/walk.md" "$(tl_said T23)"
 expect_contains "TL-5 a record row naming two records and no artifact cell names the edit" "edit the artifact cell of T24 in the plan" "$(tl_said T24)"
-expect_contains "TL-5b a task cell holding an escaped bar leaves the artifact cell its own: the record stands, the row is told" "proof-add review" "$(tl_said T26)"
+expect_eq "TL-WK1 a verify row whose record is named walk.md is no walk: it owes no walk proof and lands on its record, one published event" \
+  "landed 1|" "$(tl_state T27) $(tl_pub T27)|$(tl_said T27)"
 expect_eq "TL-6 T25 waits on T22's landing: not ready" "" "$(cd "$TL" && bash -c '. "$1/fill.sh" >/dev/null 2>&1; fill_ready_set "$2" 99999 0' _ "$(dirname "$S46_LIB")" "$TL_P" 2>/dev/null | /usr/bin/grep -x T25)"
 poke "$TL" tick
 expect_eq "TL-7 a second tick tells no reason again" "0" "$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'NOT-LANDED T2')"
@@ -62,19 +66,35 @@ poke "$TL" tick --watch; TL_W="$OUT"; poke "$TL" tick --watch
 expect_eq "TL-7b …while each pass after the session's ticks still names the act" "yes|$TL_W" "$(grep -q 'NOT-LANDED T2' <<< "$TL_W" && echo yes)|$OUT"
 tl_plant "$(bash -c '. "$1" && proof_line review "$2" 2026-10-22T12:00:00Z "$3" evidence w-crit pass piece' _ "$S46_LIB" "$TL_H" "$TL_RD/r21.md")"
 tl_plant "$(bash -c '. "$1" && proof_line regression "$2" 2026-10-22T12:00:00Z "$3"' _ "$S46_LIB" "$TL_H" "$TL_RD/t22.md")"
+# A review registered while a walk row has no walk proof naming its record is refused, naming the walk; once the proof
+# stands, the same registration goes through. The reviewer is a roster row dealt the question, its record in its files.
+roster_row_fixture session="$SID" name=w-tl agent_id=a-w-tl subagent_type=bionic:auditor files="$TL_D/rw.md" \
+  | sed 's/$/|questions=evidence/' >> "$(roster_of "$TL")"
+printf '# reading\n\nreviewed: %s..%s\nquestion: evidence\nresult: pass\nscope: piece\n\nwhat the reader found\n' \
+  "$(git -C "$TL" rev-parse "$TL_H~1")" "$TL_H" > "$TL/$TL_D/rw.md"
+tl_rw() { cat "$(run_log "$TL_P")" 2>/dev/null | /usr/bin/grep -c "|ev=proof|kind=review|.*|evidence=$TL_RD/rw.md|"; }
+poke "$TL" proof-add review "$TL_RD/rw.md" --question evidence --reader w-tl
+expect_eq "TL-WK2 with the walk T23 unproved, proof-add review is refused (exit 1) and no review proof is written" "1|0" "$RC|$(tl_rw)"
+expect_contains "TL-WK2b …naming the walk row and the registration it owes" "T23" "$OUT"
+expect_contains "TL-WK2c …and the verb that registers the walk" "proof-add walk $TL_RD/walk.md" "$OUT"
 tl_plant "$(bash -c '. "$1" && proof_line walk "$2" 2026-10-22T12:00:00Z "$3"' _ "$S46_LIB" "$TL_H" "$TL_RD/walk.md")"
+poke "$TL" proof-add review "$TL_RD/rw.md" --question evidence --reader w-tl
+expect_eq "TL-WK3 once a walk proof names the walk's record, the same registration goes through (exit 0), one review proof" "0|1" "$RC|$(tl_rw)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 TL_ROWS1="$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
 poke "$TL" tick
 expect_eq "TL-8 registered, the regression row lands at the next tick: one published event of the record kind at the working head" "landed 1" "$(tl_state T22) $(tl_pub T22)"
 expect_eq "TL-PENDING the walk row's proof discharged none of the plan's criteria: no published event, one line naming the row" "pending 0|1" \
   "$(tl_state T23) $(tl_pub T23)|$(tl_said T23 | /usr/bin/grep -c 'T23 registers .*, and every criterion of the plan still reads pending')"
 printf 'run/v1|ev=proof|ac=AC-1.1|evidence=%s|at=2026-10-22T12:00:01Z\n' "$TL_RD/walk.md" >> "$(plan_fixture_log "$TL_P")"; seal_fixture "$TL_P" "$(plan_fixture_log "$TL_P")"
-poke "$TL" tick
+poke "$TL" tick; TL_O1="$OUT"
 expect_eq "TL-PENDING-b the same row after one criterion is discharged lands: one published event" "landed 1" "$(tl_state T23) $(tl_pub T23)"
 expect_eq "TL-9 …and no row or step line of theirs is written" "$TL_ROWS1" "$(/usr/bin/grep -E '^(\| T2[1-5] |- T2[1-5]:)' "$TL_P")"
 expect_eq "TL-9b …the rows read as they did before any tick" "$TL_ROWS0" "$TL_ROWS1"
 expect_eq "TL-10 T22 landed, T25 is ready" "T25" "$(cd "$TL" && bash -c '. "$1/fill.sh" >/dev/null 2>&1; fill_ready_set "$2" 99999 0' _ "$(dirname "$S46_LIB")" "$TL_P" 2>/dev/null | /usr/bin/grep -x T25)"
 poke "$TL" tick
+expect_contains "TL-5b once the walk lands, the review row is told its registration; its task cell's escaped bar leaves the artifact cell its own" \
+  "proof-add review" "$(OUT="$TL_O1"$'\n'"$OUT"; tl_said T26)"
 expect_eq "TL-11 a landed row is not landed twice" "1 1" "$(tl_pub T22) $(tl_pub T23)"
 poke "$TL" tick --watch
 expect_eq "TL-11b …and a pass names a landed row no more, the refused still" "yes|" "$(grep -q 'NOT-LANDED T2' <<< "$OUT" && echo yes)|$(grep -o 'NOT-LANDED [^-]*' <<< "$OUT" | grep -o T22)"

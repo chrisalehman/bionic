@@ -118,10 +118,13 @@ DELIVER_FILES
       die "REFUSED — the artifact $(clean "$art") of $PV_ID is not under record/ of the docs root ($docs/record/), and a record row delivers a record; the plan is unchanged."
       exit 2 ;;
   esac
-  # A row that owes a registration lands on it, never on its file standing. RL_WALK names a walk row's record.
-  if [ "$kind" = verify ]; then
-    case "$rel" in record/*/walk.md) case "${rel#record/}" in */*/*) : ;; *) RL_WALK="$rel" ;; esac ;; esac
+  # A row that owes a registration lands on it, never on its file standing. RL_WALK names a walk row's record: a walk
+  # is known by `plan_walk_rows` alone, whatever its record is named.
+  if ! bionic_need plan-read.sh plan_walk_rows; then
+    die "REFUSED — the plan reader (lib/plan-read.sh) cannot be loaded from $BIONIC_LIB, so whether $PV_ID is a walk is not known; the plan is unchanged."
+    exit 2
   fi
+  if plan_walk_rows "$PV_PLAN" 2>/dev/null | awk -v id="$PV_ID" '$0 == id { f = 1 } END { exit !f }'; then RL_WALK="$rel"; fi
   if [ "$kind" = review ] || [ -n "$RL_WALK" ]; then
     pl="$(proof_lines "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so whether the registration $PV_ID owes stands is not known; the next tick asks again."; exit 2; }

@@ -38,10 +38,10 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 ```
 
 - **`id`** — `T<n>`, matching `^T[0-9]+$`, the row's own key.
-- **`step`** — the SDLC step this row executes at (4 for build/test rows; 5–9 for verify/review/document/integrate/close rows).
-- **`kind`** — one of `build | test | verify | review | doc | integrate | close | prototype`.
+- **`step`** — the step this row runs at (4 for build and test rows, 5 to 9 for the rest).
+- **`kind`** — one of `build | test | verify | walk | review | doc | integrate | close | prototype`.
 - **`task`** — the row's task in one line; `complexity: standard | complex` rides in this cell for Step-4 rows.
-- **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, never prose: `units.sh`'s validator splits the cell on `,`, and every token must resolve in the id set or match `ext:<slug>`. An id reads "wait for that task to land"; write one only where the row reads what that row writes. An `ext:` token holds the row out of the ready set, named on the tick's `HELD` line, until it is removed. A row also waits on its kind's default: build `approval:plan` · verify `approval:plan, head` · review `approval:plan, live:head` · doc `approval:plan, head` · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release row · close the integrate row's merge.
+- **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, split on `,`, never prose. An id reads "wait for that task to land"; write one only where the row reads what that row writes. An `ext:` token holds the row out of the ready set, named on the tick's `HELD` line, until it is removed. A row also waits on its kind's default: build `approval:plan` · verify, walk and doc `approval:plan, head` · review `approval:plan, live:head`, each walk · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release row · close the integrate row's merge.
 - **`size`** — the row's expected duration in minutes.
 - **`serves`** — the requirement id(s) this row discharges, and the criteria it proves (`AC-1.2`).
 - **`Files`** — every path the row may create or edit (the dispatch budget's source). Two rows that write one file run side by side and reconcile on landing; an entry ending in `!` is unmergeable, and a second row that writes it waits for the first to land.

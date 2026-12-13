@@ -720,6 +720,20 @@ command: %s
         exit 1 ;;
     esac
     plan_verb_open proof-add
+    # A review reads what the walk left: it is refused while a walk row owes its walk proof (`proof_walks_owed`).
+    if [ "$PF_KIND" = review ]; then
+      PF_WALKS="$(proof_walks_owed "$PV_PLAN" "$PV_REPO")"
+      case $? in
+        0)
+          die "REFUSED — a review waits on every walk, and no walk proof names the record of $(printf '%s\n' "$PF_WALKS" \
+            | awk -F'\t' -v c="bash $HOOK_DIR/session-poker.sh" '{ printf "%s%s (register it: %s proof-add walk %s)", (n++ ? ", " : ""), $1, c, $2 }'); register the walk, then this review again. The plan is unchanged."
+          exit 1 ;;
+        1) : ;;
+        *)
+          die "REFUSED — the plan's walk rows or the run's walk proofs cannot be read, so whether a walk is owed before this review is not known; run proof-add again. The plan is unchanged."
+          exit 1 ;;
+      esac
+    fi
     PF_DOCS="$(docs_root "$PV_REPO")"
     PF_DOCS="$(cd "$PF_DOCS" 2>/dev/null && pwd -P)"
     # A floor's several logs are each held to the record rules: PF_PAIRS holds each one's real and docs-relative path,

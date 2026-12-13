@@ -406,6 +406,7 @@ units_questions() {
 UNITS_KINDS='build writer tag
 test writer tag
 verify readonly implementor
+walk readonly implementor
 review readonly questions
 doc writer senior-implementor
 integrate writer implementor
@@ -978,7 +979,7 @@ _units_cell_awk() {
     function kdef(k, s, t) {
       if (k == "test" && marked(t)) return "approval:plan"
       if (k == "test" && s ~ /^[0-9]+$/ && s + 0 >= 6) return "approval:plan, proof:review, head"
-      if (k == "verify" || k == "test" || k == "doc") return "approval:plan, head"
+      if (k == "verify" || k == "walk" || k == "test" || k == "doc") return "approval:plan, head"
       if (k == "review") return "approval:plan, live:head"
       if (k == "integrate") return (regno == "1") ? "proof:review, head" : "proof:regression, proof:review, head"
       if (k == "close") return "merge"

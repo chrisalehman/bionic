@@ -1763,6 +1763,38 @@ _proof_facts_proofs() {
   elif [ -n "$_PROOF_FACTS_TEXT" ]; then printf '%s' "$_PROOF_FACTS_TEXT" | proof_fact_lines; fi
 }
 
+# proof_walks_owed <plan> <repo> -> `<id><TAB><record>` per open walk row (lib/plan-read.sh `plan_walk_rows`) that no
+# walk proof of the run names: a proof names a row when its evidence is a record the row's artifact or Files cell names,
+# both read as one path (lib/root.sh `docs_path`). <record> is the row's artifact cell, else its first Files entry,
+# docs-relative when it lies under the docs root, else `-`. A landed or dropped walk row owes nothing: its landing was refused without the proof. 0 with one or more owed,
+# 1 none, 2 unreadable.
+proof_walks_owed() {
+  local plan="${1:-}" repo="${2:-}" ids rows pl id st files art e rec got docs proved=$'\n' out=""
+  bionic_need plan-read.sh plan_walk_rows && bionic_need units.sh units_rows && bionic_need root.sh docs_path && bionic_need roots.sh docs_root || return 2
+  docs="$(docs_root "$repo")" || return 2
+  ids="$(plan_walk_rows "$plan")"; case $? in 0) : ;; 1) return 1 ;; *) return 2 ;; esac
+  rows="$(units_rows "$plan")" && pl="$(proof_lines "$plan")" || return 2
+  while IFS= read -r e; do
+    [ -n "$e" ] && proved="$proved$(docs_path "$repo" "$e")"$'\n'
+  done <<< "$(printf '%s\n' "$pl" | awk "$(proof_awk)"'proof_fields($0) && PROOF_KIND == "walk" { print PROOF_EVIDENCE }')"
+  for id in $ids; do
+    st="$(printf '%s\n' "$rows" | awk -F'\t' -v id="$id" '$1 == id { print $10; exit }')"
+    case "$st" in landed|dropped) continue ;; esac
+    files="$(printf '%s\n' "$rows" | awk -F'\t' -v id="$id" '$1 == id { print $9; exit }')"
+    art="$(plan_read_row "$plan" Tasks id "$id" 2>/dev/null | sed -n 's/^artifact=//p')"
+    got=""; rec=""
+    while IFS= read -r e; do
+      e="${e#"${e%%[![:space:]]*}"}"; e="${e%"${e##*[![:space:]]}"}"; e="${e#!}"; e="${e#./}"
+      case "$e" in *[A-Za-z0-9]*) : ;; *) continue ;; esac
+      [ -n "$rec" ] || { rec="$(docs_path "$repo" "$e")"; rec="${rec#"$docs"/}"; }
+      case "$proved" in *$'\n'"$(docs_path "$repo" "$e")"$'\n'*) got=1; break ;; esac
+    done <<< "$(printf '%s,%s\n' "$art" "$files" | tr ',' '\n')"
+    [ -n "$got" ] || out="$out$id"$'\t'"${rec:--}"$'\n'
+  done
+  [ -n "$out" ] || return 1
+  printf '%s' "$out"
+}
+
 # proof_points <plan> -> `<row><TAB><head><TAB><evidence><TAB><owed>` per point proof, a row's newest last.
 proof_points() {
   local pl
