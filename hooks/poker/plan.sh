@@ -1653,8 +1653,7 @@ RR_MATRIX
     return 1
   }
 
-  # The order of the decisions is the call's weight, hardest to undo first: the release, the merge, any other
-  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order.
+  # Decisions go hardest to undo first; a kind keeps its gathered order.
   rr_weight() {  # <kind> <key> -> the call's weight, 0 the heaviest
     case "$1:$2" in
       approve:approve:release) printf 1 ;;
@@ -1913,8 +1912,7 @@ RR_MATRIX
     RR_DIR="$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")"
     # The three facts are `card.sh early`'s, asked as this session in the run's root.
     RR_EOUT="$( cd "$PV_REPO" && "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" early "$PV_PLAN" 2>&1 )"; RR_ERC=$?
-    # Early is read from the card's line: `card.sh early` exits 0 on CARD-EARLY, and non-zero only when it could not
-    # ask, its first line the reason.
+    # `card.sh early` exits 0 on CARD-EARLY, non-zero only when it could not ask, its first line the reason.
     RR_EARLY=""
     if [ "$RR_ERC" -ne 0 ]; then
       RR_EARLY="$(printf '%s\n' "$RR_EOUT" | awk '!/^settles: / && NF { print; exit }')"
@@ -1924,7 +1922,7 @@ RR_MATRIX
     fi
     if [ -n "$RR_EARLY" ] && [ "$RR_PREVIEW" != yes ]; then
       printf '%s\n' "$RR_EARLY" >&2
-      # Early is an ordinary answer, exit 0; a card that could not ask refuses.
+      # Early is an ordinary answer; a card that could not ask refuses.
       case "$RR_EARLY" in "CARD-EARLY — "*) exit "$(refuse_ordinary_exit release-approval 1)" ;; esac
       exit 1
     fi
