@@ -435,7 +435,7 @@ poke "$RSEV" debt add record/wave-01-fixture/r-ok.md "$PSEV"
 expect_eq "DEBT-L0 debt add is no subcommand: a usage error (exit 2) naming the five it takes" "2|1" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'debt takes adopt, touched, burn, sites or list')"
 expect_false "DEBT-L0b …and it writes no log" test -e "$DBT_LOG"
-dbt_seed() {  # <concept> <kind> <sites> -> one unburned item raised by record/wave-01-fixture/dbt-rec.md
+dbt_seed() {  # <concept> <kind> <sites> -> one unburned item, raised by the fixture's review record
   bash -c '. "$1"; proof_debt_event "$2" "concept=$3" "kind=$4" "sites=$5" raised-by=record/wave-01-fixture/dbt-rec.md touches=0' \
     _ "$SEV_LIB" "$PSEV" "$@" 2>/dev/null
 }
