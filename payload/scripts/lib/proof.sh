@@ -655,7 +655,7 @@ proof_findings_standing() {
       P) case "$nl$_PROOF_REVIEWS" in *"${nl}R$tab$rec$tab"*) continue ;; esac; h="$a" ;;
       *) continue ;;
     esac
-    # Each record once, at the newest head its scopes give.
+    # Each record once, at its scopes' newest head.
     case "$nl$seen" in *"$nl$rec$nl"*) continue ;; esac; seen="$seen$rec$nl"
     if ! got="$(proof_findings "$docs/$rec" 2>&1)"; then
       printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$got" >&2
