@@ -36,7 +36,8 @@ poker_note_tell() {  # <line> -> the caller's note gets it, when the caller name
   return 0
 }
 
-# A verb's lines are held (`poker_held`), then put in one write, then its `poker_then` step; lib/log.sh loads first.
+# A verb's lines are held (`poker_held`), then put in one write, then its `poker_then` step; lib/log.sh loads first, or it puts
+# its own `_log_put`.
 poker_hold_make() {
   bionic_need log.sh log_append || return 1
   POKER_HOLD="$(mktemp "${TMPDIR:-/tmp}/bionic-hold.XXXXXX" 2>/dev/null)" && [ -n "$POKER_HOLD" ]
