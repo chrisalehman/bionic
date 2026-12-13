@@ -476,8 +476,7 @@ proof_findings() {
   [ -z "$out" ] || printf '%s\n' "$out"
 }
 
-# proof_findings_each <record>... -> per finding `<record><TAB>` and its proof_findings line, per refusal `<record><TAB>!`
-# and the refusal: one program reads every record.
+# proof_findings_each <record>... -> its lines led by `<record><TAB>`, a refusal `!`; one start reads all.
 proof_findings_each() {
   local f
   local -a r=()
@@ -486,8 +485,7 @@ proof_findings_each() {
   done
   [ "${#r[@]}" -eq 0 ] || _proof_findings_awk 2 "${r[@]}"
 }
-# _proof_findings_of <proof_findings_each lines> <record> -> _PROOF_GOT, the record's proof_findings lines; 1 with its
-# refusal there instead.
+# _proof_findings_of <each's lines> <record> -> _PROOF_GOT, its lines; 1 its refusal.
 _proof_findings_of() {
   local x nl=$'\n'
   _PROOF_GOT=""
@@ -504,8 +502,7 @@ _proof_findings_span() {
 }
 
 _PROOF_NOSPAN='the review %s carries no reviewed: <a>..<b> line; write the range it read'
-# _proof_findings_awk <0|1|2> [<record>...] -> the findings of the span on stdin (0), of one record's first pass (1), or
-# of each record's, its lines led by it (2).
+# _proof_findings_awk <0 stdin|1 one|2 each> [<record>...]
 _proof_findings_awk() {
   local m="$1"; shift
   PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) '
@@ -655,7 +652,8 @@ proof_move_line() {
     END { if (l != "") print l }'
 }
 
-# _proof_moved_fixed <plan> [<tree>] -> `<row><TAB><record>#<n>` per finding of a review whose newest whole move is to fixed.
+# _proof_moved_fixed <plan> [<tree>] -> `<row><TAB><record>#<n>` per finding of a review whose newest whole move is to
+# fixed.
 _proof_moved_fixed() {
   local k a b c p=""
   _proof_reviews_load "$1" || return 2
@@ -730,7 +728,7 @@ PROOF_STANDING_FINDINGS
   done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
 }
-_proof_waived_q() {  # <plan> -> each review proof's evidence whose question a later waiver names
+_proof_waived_q() {  # <plan> -> each review evidence its question's waiver follows
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
     ev() == "proof" && line_kv("kind") == "review" && (e = line_kv("evidence")) != "" { at[e] = NR; q[e] = line_kv("question") }
     ev() == "waiver" && line_kv("question") != "" { w[line_kv("question")] = NR }
@@ -1690,8 +1688,8 @@ _proof_findings_load() {
 }
 # proof_finding_key <var> <question> <title> -> <var>: a question's finding under one title is one, in any pass.
 proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
-# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates,
-# the records read under <tree>, else the plan's own; 2 unread.
+# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates;
+# 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
   local k rec q cq="" new="" ps="" docs="" got="" seen="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
