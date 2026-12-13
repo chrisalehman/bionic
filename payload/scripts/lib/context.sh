@@ -283,9 +283,6 @@ _bionic_late_count() {
   [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
   _BIONIC_LATE_N="${line#n=}"
 }
-# The two jobs the wrapper starts, each through bionic_job (lib/suite.sh), which keeps the shell's job-control warning
-# off the hook's stderr: the body, with the wrapper's TERM trap dropped, and the late recorder, mute and holding neither
-# of the hook's saved streams.
 _bionic_deadline_child() { set +m; trap - TERM; "$@"; }
 _bionic_deadline_recorder() { set +m; trap - EXIT; "$_BIONIC_DEADLINE_REC" </dev/null >/dev/null 2>&1 76>&- 77>&-; }
 bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
