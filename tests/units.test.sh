@@ -525,8 +525,8 @@ expect_eq "head H, the last green whole run's head: covered" "covered" "$(judge 
 expect_eq "head H+1, a commit no landing proves: named, and no whole run asked" "$(unproved "$JH1")" "$(judge "$JH1")"
 expect_eq "H+2 changed no file, so the judge names H+1 still" "$(unproved "$JH1")" "$(judge "$JH2")"
 
-printf 'line/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=a.log|admitted=1000|width=1|reads=%s|at=2026-01-01T00:00:00Z\n' \
-  "$JH1" "$(printf '%064d' 7)" > "$SANDBOX/judge-rec.log"
+bash -c '. "$1" && RUN_LOG="$2" LOG_AT=2026-01-01T00:00:00Z log_append verdict row=T1 "commit=$3" suite=a.test.sh result=green \
+  log=a.log admitted=1000 width=1 "reads=$4"' _ "${LINE_LIB%/*}/log.sh" "$SANDBOX/judge-rec.log" "$JH1" "$(printf '%064d' 7)"
 proved() { bash -c '. "$1" >/dev/null 2>&1 || exit 127; _line_proved "$2" a.test.sh "$3"; echo "rc=$?"' _ "$LINE_LIB" "$SANDBOX/judge-rec.log" "$1"; }
 expect_eq "a verdict at a commit proves its suite at that commit" "$(printf '%s\nrc=0' "$JH1")" "$(proved "$JH1")"
 expect_eq "…and a reads key in its place is refused" "rc=1" "$(proved "reads=$(printf '%064d' 7)")"
@@ -892,7 +892,7 @@ section "§COMMENTS — a landed change to comments alone is no fix on its file:
 # change was comments alone still counts toward a fourth fix, or one whose landed change was code is left out.
 cm_lib() { bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
 cm_commit() {  # <repo> <path> <content, printf %b> -> the new commit
-  mkdir -p "$1/${2%/*}"; printf '%b' "$3" > "$1/$2"
+  case "$2" in */*) mkdir -p "$1/${2%/*}" ;; esac; printf '%b' "$3" > "$1/$2"
   git -C "$1" add "$2" && git -C "$1" commit -qm "$2" && git -C "$1" rev-parse HEAD
 }
 cm_rc() { cm_lib line_comments_only "$CM_R" "$@" >/dev/null 2>&1; echo $?; }  # <base> <commit> <file>
