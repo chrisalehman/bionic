@@ -687,11 +687,7 @@ proof_findings_standing() {
   case "$_PROOF_REVIEWS" in
     *"${nl}P$tab"*)
       while IFS='	' read -r k rec h _; do [ "$k" != P ] || { _proof_fixed_var "$fixed" "$rec" "$h" "$tree"; all="$all$_PROOF_FIXED_IDS"; }; done <<< "$_PROOF_REVIEWS"
-      waived="$(_proof_ask "$plan" reader_q_reviews "$plan")" || return 2
-      waived="$(printf '%s\n' "$waived" | awk -F'|' "$_LINE_FIELDS_AWK"'
-        line_kv("ev") == "proof" && (e = line_kv("evidence")) != "" { at[e] = NR; q[e] = line_kv("question") }
-        line_kv("ev") == "waiver" && line_kv("question") != "" { w[line_kv("question")] = NR }
-        END { for (e in at) if (w[q[e]] > at[e]) print e }')" ;;
+      waived="$(_proof_ask "$plan" _proof_waived_q "$plan")" || return 2 ;;
   esac
   while IFS='	' read -r k rec _; do
     case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
@@ -732,6 +728,12 @@ $got
 PROOF_STANDING_FINDINGS
   done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
+}
+_proof_waived_q() {  # <plan> -> each review proof's evidence whose question a later waiver names
+  reader_facts "$1" | awk -F'|' "$_READER_AWK"'
+    ev() == "proof" && line_kv("kind") == "review" && (e = line_kv("evidence")) != "" { at[e] = NR; q[e] = line_kv("question") }
+    ev() == "waiver" && line_kv("question") != "" { w[line_kv("question")] = NR }
+    END { for (e in at) if (w[q[e]] > at[e]) print e }'
 }
 # proof_question_owes <plan> <tree> <question> -> 0 when a replaced pass of it holds a standing finding to fix.
 proof_question_owes() {
