@@ -2420,8 +2420,8 @@ _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
 
-# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason, or goes when none. An unknown sort is
-# listed, not counted.
+# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason, gone when none; an unknown sort is
+# listed, uncounted.
 _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   local f="$1" tmp=""
   RL_CALLS_SAID=""
