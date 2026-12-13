@@ -1587,6 +1587,20 @@ DSP_READINGS
     printf '%s' "$cmd"
   }
 
+  # fr_code_past -> FR_FROM, the newest full run on FR_HEAD's first-parent chain (`proof_stands`), empty when none;
+  # FR_CODE, the commits past it that are no prose or release path (`_proof_past_f` list).
+  fr_code_past() {
+    local st rest n
+    FR_FROM=""; FR_CODE=0
+    st="$(proof_stands "$PV_PLAN" "$PV_REPO" "$FR_HEAD" 2>/dev/null)" || return 0
+    case "$st" in none"	"*|'') return 0 ;; esac
+    rest="${st#*	}"; FR_FROM="${rest%%	*}"; rest="${rest#*	}"; n="${rest%%	*}"
+    case "$FR_FROM" in [0-9a-f]*) : ;; *) FR_FROM=""; return 0 ;; esac
+    case "$n" in ''|0|*[!0-9]*) return 0 ;; esac
+    FR_CODE="$(_proof_past_f "$PV_PLAN" "$PV_REPO" "$FR_FROM" "$FR_HEAD" "" list 2>/dev/null \
+      | awk '$1 == "landing" && $NF != "prose" && $NF != "release" { k++ } END { print k + 0 }')"
+  }
+
   # regression-run: runs the `regression-command:` of `.bionic/config.yaml` (split on blanks, globbing off), else the
   # project's tests/run.sh whole, in the working branch's checkout. The head and dirty count (`_wt_piece_dirt`) are read
   # before and after; a run that moved either is refused, with no log. The log, `floor-run-<head>[-<n>].log` in the
@@ -1599,12 +1613,15 @@ DSP_READINGS
   # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). A point's run is held by the
+  # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). `--repeat --why '<why>'` is
+  # one more full run once code has landed past the last one (THE REPEAT, below), recorded by a `repeat` event before
+  # it runs; a further repeat is the person's, `--repeat --starter person --reason '<their words>'`. A point's run is held by the
   # point's own rows alone; rule 3 asks only that no whole run is running and no run of this point has its log at this
   # head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
+    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
@@ -1618,11 +1635,16 @@ DSP_READINGS
         --unplanned|--why) [ $# -ge 2 ] || usage "regression-run $1 takes its reason, in quotes."
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
-        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        --repeat) FR_REPEAT=yes; shift ;;
+        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
-    [ -z "$FR_UNPL" ] || [ -z "$FR_FOR" ] && [ "$FR_STARTER$FR_UNPL" != personyes ] && [ -z "$FR_WHY$FR_FOR" -o -n "$FR_FOR" ] \
-      || usage "regression-run: --unplanned is the orchestrator's run that answers no planned row, and --why goes with --for; name one act."
+    if [ -n "$FR_REPEAT" ] && [ -n "$FR_FOR$FR_UNPL" ]; then
+      die "REFUSED — --repeat is one more full run of its own and answers no planned row or unplanned reason; name one act: regression-run --repeat --why '<why>'. Nothing was run."
+      exit 1
+    fi
+    [ -z "$FR_UNPL" ] || [ -z "$FR_FOR" ] && [ "$FR_STARTER$FR_UNPL" != personyes ] && [ -z "$FR_WHY$FR_FOR" -o -n "$FR_FOR$FR_REPEAT" ] \
+      || usage "regression-run: --unplanned is the orchestrator's run that answers no planned row, and --why goes with --for or --repeat; name one act."
     # The reason rides on one landing-record field, so it holds no field separator and no line break.
     case "$FR_REASON$FR_WHY" in
       *'|'*|*$'\n'*|*$'\r'*)
@@ -1631,6 +1653,10 @@ DSP_READINGS
     esac
     if [ "$FR_STARTER" = person ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
       die "REFUSED — --starter person needs --reason '<why>': a person's whole run is a hand-hold, and its reason is kept on its run line. Nothing was run."
+      exit 1
+    fi
+    if [ -n "$FR_REPEAT" ] && [ "$FR_STARTER" != person ] && [ -z "${FR_WHY//[[:space:]]/}" ]; then
+      die "REFUSED — --repeat needs --why '<reason>': the repeat event and its run line keep why one more full run is owed; run again: regression-run --repeat --why '<why>'. Nothing was run."
       exit 1
     fi
     if [ -n "$FR_UNPL" ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
@@ -1677,13 +1703,14 @@ DSP_READINGS
       fi
       FR_N=$((FR_N + 1))
     fi
-    if [ -z "$FR_FOR$FR_UNPL" ] && [ "$FR_STARTER" != person ]; then
-      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, or --starter person --reason '<why>' on the person's word. Nothing was run."
+    if [ -z "$FR_FOR$FR_UNPL$FR_REPEAT" ] && [ "$FR_STARTER" != person ]; then
+      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, --repeat --why '<why>' for one more once code has landed past the last, or --starter person --reason '<why>' on the person's word. Nothing was run."
       exit 1
     fi
     printf -v FR_AGAIN '%q' "$FR_REASON"
     if [ -n "$FR_UNPL" ]; then FR_AGAIN="--unplanned $FR_AGAIN"
-    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_FOR:+--for $FR_FOR }--starter person --reason $FR_AGAIN"
+    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_REPEAT:+--repeat }${FR_FOR:+--for $FR_FOR }--starter person --reason $FR_AGAIN"
+    elif [ -n "$FR_REPEAT" ]; then FR_AGAIN="--repeat"
     else FR_AGAIN="--for $FR_FOR"; fi
     [ -z "$FR_WHY" ] || FR_AGAIN="$FR_AGAIN --why $(printf '%q' "$FR_WHY")"
     FR_UNADMITTED="regression-run — the gate did not admit the whole run, so nothing ran and no log was written; run regression-run $FR_AGAIN again."
@@ -1708,6 +1735,31 @@ DSP_READINGS
     esac
     FR_WAVE="$(proof_plan_slug "$PV_PLAN")"
     FR_DOCS="$(docs_root "$PV_REPO")"
+    # THE REPEAT. One more full run once code has landed past the last one (`fr_code_past`). The orchestrator has one;
+    # a repeat on record at this head is that one again, after a run that wrote no log; a further one is the person's.
+    if [ -n "$FR_REPEAT" ]; then
+      fr_code_past
+      if [ -z "$FR_FROM" ]; then
+        die "REFUSED — no full run stands on ${FR_HEAD:0:12}'s history to repeat; the first is a planned one: regression-run --for <row> (${FR_RUNS:-this plan names none}). Nothing was run."
+        exit 1
+      fi
+      if [ "$FR_CODE" -eq 0 ]; then
+        die "REFUSED — no code has landed past the full run at ${FR_FROM:0:12}: what landed since is prose or a release, so nothing a suite runs differs, and a repeat would prove what is proved; the next whole run is at the head a landing of code makes: land it with spawn-worktree.sh ready. Nothing was run."
+        exit 1
+      fi
+      if ! bionic_need gate.sh gate_repeats || ! FR_RPS="$(gate_repeats "$PV_PLAN")"; then
+        die "REFUSED — the run's log cannot be read, so no earlier repeat can be counted; nothing was run. Once it reads, run again: regression-run $FR_AGAIN"
+        exit 2
+      fi
+      FR_RP_SAME="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" '$1 == h { print; exit }')"
+      FR_RP_ELSE="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" 'NF && $1 != h { print; exit }')"
+      [ -z "$FR_RP_SAME" ] || FR_REPEAT_HAD=yes
+      if [ "$FR_STARTER" != person ] && [ -n "$FR_RP_ELSE" ]; then
+        FR_RP_BY="$(printf '%s\n' "$FR_RP_ELSE" | cut -f3)"
+        die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their typed words run regression-run --repeat --starter person --reason '<their words>'. Nothing was run."
+        exit 1
+      fi
+    fi
     FR_WHOLE=""
     if [ -n "$FR_POINT" ]; then
       FR_PST="$(units_points "$PV_PLAN" "$FR_POINT" 2>/dev/null | cut -f2)"
@@ -1759,12 +1811,15 @@ DSP_READINGS
       fi
       # A head the last full pass still proves is not run again: nothing a suite runs differs from the pass, so a run here
       # proves what is proved, and the next whole run is at the head a landing of code makes. The printer is the one reader.
-      FR_GREEN=""; [ -n "$FR_POINT" ] || FR_GREEN="$(_proof_head_judged "$PV_PLAN" "$PV_REPO" "$FR_HEAD" 2>/dev/null)"
+      # A repeat asked the head above, so it is not judged again here.
+      FR_GREEN=""; [ -n "$FR_POINT$FR_REPEAT" ] || FR_GREEN="$(_proof_head_judged "$PV_PLAN" "$PV_REPO" "$FR_HEAD" 2>/dev/null)"
       case "$FR_GREEN" in
         proved)
           FR_PASS="record/$FR_WAVE/regression-run-$(proof_last "$PV_PLAN" regression 2>/dev/null).log"
           for _fr_l in "$FR_DOCS/${FR_PASS%.log}"*.log; do [ -f "$_fr_l" ] && { FR_PASS="${_fr_l#"$FR_DOCS"/}"; break; }; done
-          die "REFUSED — the full pass already proves ${FR_HEAD:0:12}, its log $FR_PASS. A pass runs where code lands, and the next whole run is at the head a landing of code makes: land it with spawn-worktree.sh ready. Nothing was run and no log was written."
+          FR_ONE=""; fr_code_past
+          [ "$FR_CODE" -eq 0 ] || FR_ONE=" Code has landed past the full run at ${FR_FROM:0:12}: one more full run is regression-run --repeat --why '<why>'."
+          die "REFUSED — the full pass already proves ${FR_HEAD:0:12}, its log $FR_PASS. A pass runs where code lands, and the next whole run is at the head a landing of code makes: land it with spawn-worktree.sh ready.$FR_ONE Nothing was run and no log was written."
           exit 1 ;;
       esac
     elif declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$FR_CO"; then
@@ -1850,6 +1905,15 @@ DSP_READINGS
           FR_GATE=""
           say "regression-run — the gate's store $(gate_dir) cannot be written, so this whole run runs unbooked, and a second regression-run cannot see it running." ;;
       esac
+    fi
+    # The repeat is recorded before it runs, once admitted: a repeat that cannot be recorded does not run.
+    if [ -n "$FR_REPEAT" ] && [ -z "$FR_REPEAT_HAD" ]; then
+      if ! bionic_need line.sh line_event \
+         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" 2>/dev/null; then
+        [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
+        die "REFUSED — the repeat event could not be written to the plan's run log, and a repeat runs only on its record; nothing was run. Once the log can be written, run again: regression-run $FR_AGAIN"
+        exit 1
+      fi
     fi
     FR_TMP="$(mktemp "${TMPDIR:-/tmp}/bionic-regression-run.XXXXXX")" || {
       [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :

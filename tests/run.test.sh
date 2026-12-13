@@ -2,6 +2,7 @@
 # tests/run.test.sh — the test runner obeys the user's order.
 # §ORDER. While `order <words>` stands, tests/run.sh refuses to start a suite and prints the words, for the bound session and for a shell with no session key; `order lift <words>` ends it, and an order only the log holds stops it the same. Words no prompt the user typed holds give and lift nothing.
 # §SETTLED. At a settled head (the person's settlement, or proved with no build row open) the working checkout's door refuses a run nothing owes.
+# §REPEAT, §MARK. A repeat recorded at that head is owed its whole run, and a command the suite wall marked as a reviewer's declared run passes; nothing else does.
 # THE WORLD. A scratch project with this tree's runner, framework and libraries, a stub suite that counts its runs, and a plan bound to the session; the gate's store, share and machine readings are pinned under the suite's mktemp root.
 # Stub suites: x, a green row and a line per run; f1-f4, a line and an exit; h, a green row and the BIONIC_HELD it saw.
 
@@ -24,7 +25,7 @@ export BIONIC_PLUGINS_DIR="$TMPROOT/no-plugins"
 mkdir -p "$BIONIC_PLUGINS_DIR" "$TMPROOT/config/bionic" "$TMPROOT/gate/cost"
 printf '80\n' > "$TMPROOT/config/bionic/share"
 printf '1:0.1:1:1700000000\n' > "$TMPROOT/gate/cost/seed"
-RT_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING
+RT_ENV=(-u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT -u BIONIC_GATE_LANDING -u BIONIC_GATE_MARK
   "CLAUDE_CONFIG_DIR=$TMPROOT/config" "BIONIC_GATE_DIR=$TMPROOT/gate" BIONIC_GATE_POLL=0.1
   "BIONIC_PRESSURE_RING=$TMPROOT/pressure.ring" BIONIC_PROBE_USED_PCT=10 BIONIC_PROBE_BUSY_CORES=0
   BIONIC_PROBE_BUSY_CORES_5M=0 BIONIC_PROBE_CORES=8 BIONIC_PROBE_TOTAL_MB=8192 BIONIC_PROBE_FREE_PCT=44
@@ -144,5 +145,45 @@ rt_log 'proof|kind=regression|evidence=record/wave-01-fixture/r.log|rc=0' 2; rt_
 expect_eq "S5 proved by a whole run at the head while build row T1 is open: x runs (exit 0)" "0|$((RT_N + 2))" "$RC|$(rt_runs)"
 rt_log 'drop|row=T1|why=not owed' 3; rt_run
 expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 2))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
+expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the person's word past it" \
+  "regression-run --repeat --why '<why>') and any further one on the person's words (regression-run --repeat --starter person --reason" "$OUT"
+
+section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
+# fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission
+# (a detached regression-run runs under booked's work admission); or it admits more than the whole run at that head.
+rt_whole() { OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash tests/run.sh 2>&1)"; RC=$?; }
+rt_refused() { printf '%s\n' "$OUT" | grep -c 'refused — the proof of' || :; }
+RT_N="$(rt_runs)"
+printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=elsewhere|at=2026-10-04T12:30:04Z\n' "$(printf '0%.0s' $(seq 40))" "$(git -C "$W" rev-parse HEAD)" >> "$RT_L"
+seal_fixture "$P" "$RT_L"; rt_whole
+expect_eq "R1 a repeat at another head admits nothing: the whole run at this settled head is refused, and x never ran" "1|1|$RT_N" "$RC|$(rt_refused)|$(rt_runs)"
+rt_log 'repeat|from=0000000000000000000000000000000000000000|by=orchestrator|why=code landed past the last full run' 4; rt_whole
+expect_eq "R2 AC-17.1 a repeat at this head: its whole run is not refused, and x ran in it" "0|$((RT_N + 1))" "$(rt_refused)|$(rt_runs)"
+rt_run
+expect_eq "R3 …while a run of one suite at the same head is still refused (exit 1), and x did not run again" "1|1|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
+
+section "§MARK: a command the suite wall marked as a reviewer's declared run passes the settled head; the word alone does not"
+# fails-when: the settled-head check reads no mark; or a typed nonce, another agent's mark or an aged one passes.
+rt_mark() {  # <agent> -> a mark the wall would write for <agent> in this session, its nonce on stdout
+  (cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" bash -c '. payload/scripts/lib/gate.sh && gate_mark_put "$1"' _ "$1")
+}
+rt_marked() {  # <agent> <nonce> -> the door's run of x under that agent and nonce
+  OUT="$(cd "$W" && env "${RT_ENV[@]}" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_GATE_AGENT="$1" BIONIC_GATE_MARK="$2" bash tests/run.sh --only x.test.sh 2>&1)"; RC=$?
+}
+RT_MK="$(rt_mark critic-T28)"; RT_N="$(rt_runs)"
+expect_eq "M0 the mark is a 24-hex nonce with its file in the gate's store, naming its agent" "24|agent=critic-T28" \
+  "${#RT_MK}|$(grep '^agent=' "$TMPROOT/gate/marks/$RT_MK" 2>/dev/null)"
+rt_marked critic-T28 "$RT_MK"
+expect_eq "M1 AC-18.1 the reviewer's marked run at the settled head runs (exit 0), and x ran" "0|0|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
+rt_marked critic-T28 0123456789abcdef01234567
+expect_eq "M2 AC-18.2 a nonce the wall never wrote is refused (exit 1), and x did not run" "1|1|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
+rt_marked implementor-T1 "$RT_MK"
+expect_eq "M3 AC-18.2 the reviewer's mark carried by another agent is refused (exit 1)" "1|1|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
+awk '/^at=/ { $0 = "at=1700000000" } { print }' "$TMPROOT/gate/marks/$RT_MK" > "$TMPROOT/mk.t" && mv "$TMPROOT/mk.t" "$TMPROOT/gate/marks/$RT_MK"
+rt_marked critic-T28 "$RT_MK"
+expect_eq "M4 a mark older than a day is refused (exit 1)" "1|1|$((RT_N + 1))" "$RC|$(rt_refused)|$(rt_runs)"
+RT_MK2="$(rt_mark critic-T28)"
+expect_eq "M5 …and the next put sweeps it from the store, leaving the fresh one" "gone|kept" \
+  "$([ -e "$TMPROOT/gate/marks/$RT_MK" ] && echo kept || echo gone)|$([ -e "$TMPROOT/gate/marks/$RT_MK2" ] && echo kept || echo gone)"
 
 finish

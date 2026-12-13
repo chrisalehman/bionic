@@ -12,6 +12,7 @@
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
+#   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
 #
 #   gate_ask <kind> <key> [--within <s>] [--class <heavy class>]   rc 0, the id on stdout: admitted.
 #       rc 75: refused by the budget or an admission it cannot confirm (one line on stderr, nothing
@@ -857,8 +858,10 @@ gate_order() {
   gate_order_of "$(docs_root "$_G_ROOT")/record/orders.log"
 }
 
-# THE SETTLED HEAD. gate_settled [<root>] -> `<head> <how>`, rc 0, in the working branch's checkout at a head the
-# person settled or proved with no build row open. A landing's or a whole run's admission is owed, never held.
+# THE SETTLED HEAD. gate_settled [<root>] [whole|only] -> `<head> <how>`, rc 0, in the working branch's checkout at a
+# head the person settled or proved with no build row open. Owed, never held: a landing's or a whole run's admission;
+# a whole run at a head a repeat names (`gate_repeats`), since the repeat is that head's one more full run; and a
+# command the suite wall marked as a reviewer's declared run (`gate_mark_held`).
 gate_settled() {
   local h k=""
   _gate_plan "${1:-}" && [ -n "$_G_PLAN" ] && bionic_need proof.sh proof_settled && bionic_need units.sh units_rows || return 1
@@ -867,11 +870,60 @@ gate_settled() {
     ! _gate_believe "$BIONIC_GATE_ADMIT" || k="$_R_kind"; _gate_unlock
     case "$k" in landing|whole) return 1 ;; esac
   fi
+  ! gate_mark_held || return 1
   h="$(proof_branch_head "$_G_PLAN" "$_G_ROOT")" || return 1
+  if [ "${2:-}" = whole ] && gate_repeats "$_G_PLAN" 2>/dev/null | awk -F'\t' -v h="$h" '$1 == h { f = 1 } END { exit !f }'; then
+    return 1
+  fi
   if proof_settled "$_G_PLAN" "$h"; then printf "%s the person's settlement\n" "$h"; return 0; fi
   units_rows "$_G_PLAN" 2>/dev/null | awk -F'\t' '$3 == "build" && $10 != "landed" && $10 != "dropped" { f = 1 } END { exit !f }' \
     && return 1
   proof_head_state "$_G_PLAN" "$_G_ROOT" "$h" >/dev/null && printf '%s proved, no build row open\n' "$h"
+}
+
+# THE REPEAT. gate_repeats <plan> -> `<head>\t<from>\t<by>` per `repeat` event in the run's log, oldest first; 2 when
+# the log cannot be read. regression-run writes one before the one more full run it starts once code landed past the
+# last full run; this is its one reader, for that verb and for `gate_settled`.
+gate_repeats() {
+  bionic_need proof.sh proof_facts_at && proof_facts_at "${1:-}" 2>/dev/null || return 2
+  _proof_facts_awk -F'|' "$(proof_fact_awk)"'
+    ev() == "repeat" && (h = line_kv("head")) != "" {
+      printf "%s\t%s\t%s\n", h, ((f = line_kv("from")) == "" ? "-" : f), ((b = line_kv("by")) == "" ? "-" : b) }'
+}
+
+# THE MARK: the suite wall's word that a reviewer's command runs only suites the reviewer declared. A nonce rides on the
+# command as BIONIC_GATE_MARK, and only a file the wall wrote under marks/ makes it a mark, so the word typed alone
+# admits nothing. It holds for its agent and session, a day at most. Old marks are swept at each put.
+_GATE_MARK_KEEP=86400
+gate_mark_put() {  # <agent> -> the nonce on stdout, rc 0 · 1 none written
+  local agent="${1//[!A-Za-z0-9._+-]/_}" sid="${CLAUDE_CODE_SESSION_ID:-}" d n now f at
+  [ -n "$agent" ] && [ -n "$sid" ] || return 1
+  d="$(gate_dir)/marks"
+  mkdir -p "$d" 2>/dev/null && [ -w "$d" ] && [ ! -L "$d" ] || return 1
+  n="$(od -An -N12 -tx1 /dev/urandom 2>/dev/null | tr -dc '0-9a-f')"
+  [ "${#n}" -eq 24 ] || return 1
+  now="$(_res_now)"
+  for f in "$d"/*; do
+    [ -f "$f" ] || continue
+    at="$(sed -n 's/^at=//p' "$f" 2>/dev/null | head -n 1)"
+    case "$at" in ''|*[!0-9]*) rm -f "$f" ;; *) [ $((now - at)) -le "$_GATE_MARK_KEEP" ] || rm -f "$f" ;; esac
+  done
+  ( umask 077; printf 'agent=%s\nsid=%s\nat=%s\n' "$agent" "$sid" "$now" > "$d/$n" ) 2>/dev/null || return 1
+  printf '%s\n' "$n"
+}
+gate_mark_held() {  # -> 0 when BIONIC_GATE_MARK names a mark of BIONIC_GATE_AGENT in this session, younger than a day
+  local n="${BIONIC_GATE_MARK:-}" f agent="" sid="" at="" k v
+  case "$n" in ''|*[!0-9a-f]*) return 1 ;; esac
+  [ "${#n}" -eq 24 ] || return 1
+  f="$(gate_dir)/marks/$n"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  while IFS='=' read -r k v; do
+    case "$k" in agent) agent="$v" ;; sid) sid="$v" ;; at) at="$v" ;; esac
+  done < "$f"
+  [ -n "$agent" ] && [ "$agent" = "${BIONIC_GATE_AGENT:-}" ] || return 1
+  [ -n "$sid" ] && [ "$sid" = "${CLAUDE_CODE_SESSION_ID:-}" ] || return 1
+  case "$at" in ''|*[!0-9]*) return 1 ;; esac
+  [ $(( $(_res_now) - at )) -le "$_GATE_MARK_KEEP" ]
 }
 
 # THE TERM TRAP. A TERM while gate_ask waits is noted; between steps, outside the lock, the request
