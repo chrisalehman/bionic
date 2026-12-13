@@ -227,7 +227,11 @@ sed -i.bak 's/^starts-raise: tick 484$/starts-raise: tick 4840/' "$PA" && rm -f 
 pa_show "$RA" "$PA_EARLY"
 expect_eq "A-6 a starts-raise: line moving a ceiling the approved plan states, tick 484 to 4840, is refused (exit 1) by name, saying what can move it; nothing is asked" \
   "1|1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'starts-raise tick from 484 to 4840')|$(printf '%s' "$OUT" | /usr/bin/grep -c 'next run.s plan')|$(pa_drawn "$PA")"
-awk '/^starts-raise: tick 4840$/ { print "starts-raise: tick 484"; print "starts-raise: card 700"; next } { print }' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
+/usr/bin/grep -v '^starts-raise: tick 4840$' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
+pa_show "$RA" "$PA_EARLY"
+expect_eq "A-6b …and one taking the stated line out is refused (exit 1) as moved to none" "1|1|" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'starts-raise tick from 484 to none')|$(pa_drawn "$PA")"
+awk '{ print } /^working-branch: / { print "starts-raise: tick 484"; print "starts-raise: card 700" }' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
 pa_edited_before_words "$PA"; said_as typed "$RA" 'add the card ceiling'
 pa_amend "$RA" 'add the card ceiling'
 expect_eq "A-7 …while a line for a command the plan never named is added (exit 0), and the amendment names it" "0|1" \
