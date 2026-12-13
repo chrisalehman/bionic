@@ -411,7 +411,8 @@ _READER_STATE_AWK='
     if (sE == "proof" && vf("kind") == "regression") { st("regproof"); if (sg("count|of=regproof", "n") + 0 > 1 && !index("," vf("evidence") ",", "," sg("last|of=regrun", "log") ",")) st("second") }
     if (sE == "proof" && vf("kind") == "inherited") sn("inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
-      srw(X, "^(kind|question|ac|scope|point)=", sg(X, "evidence") == vf("evidence") ? "bound moved" : ""); ss(X, "n", SLN) }
+      V = sg(X, "evidence"); W = V == vf("evidence") || V == "" || vf("kind") != "review" ? "" : sg(X, "head") ":" V
+      srw(X, "^(kind|question|ac|scope|point)=", (V == vf("evidence") ? "bound moved " : "") "was"); if (W != "") sx(X, "was", W); ss(X, "n", SLN) }
     if (sE == "proof" && (V = vf("evidence")) != "") for (X in SA) if (index(X, "\001whole|") == 1 && (W = sg(X, "log")) != "" && index("," V ",", "," W ",")) ss(X, "cited", 1)
     if (MF) st("malformed")
     if (sE ~ /^(ready|published|returned)$/) { delete SA[X = "ret|row=" sR]; if (sE == "returned") { sn(X); SA[X] = X "|" $0 } }
