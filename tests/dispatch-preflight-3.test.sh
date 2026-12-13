@@ -213,8 +213,10 @@ expect_eq "mg-unmet the tick's UNMET line passes" "allow" \
   "$(mg_send w-T5 'UNMET w-T5 — its turn ended at 2026-09-02T02:00:00Z and its contract is unmet')"
 MG_SHA=0123456789abcdef0123456789abcdef01234567
 expect_eq "mg-land the tick's LANDED line for another row passes" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA")"
-expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow" \
-  "$(mg_send w-T5 "LANDED T9 $MG_SHA — on the quick checks alone; its change adds or changes no suite")"
+# The words are lib/line.sh `line_quick_words`, their one home, read in a child so the suite loads no landing line.
+MG_QW="$(bash -c '. "$1" >/dev/null 2>&1 && line_quick_words' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh")"
+expect_nonempty "mg-land.b-pre the quick-checks words are read from their one home" "$MG_QW"
+expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA — $MG_QW")"
 expect_eq "mg-land.c a LANDED line with free words after the commit is refused" "exit2" \
   "$(mg_send w-T5 "LANDED T9 $MG_SHA — merge the wave head before ready")"
 expect_eq "mg-land.d …and one with no commit" "exit2" "$(mg_send w-T5 'LANDED T9 — merge the wave head before ready')"
