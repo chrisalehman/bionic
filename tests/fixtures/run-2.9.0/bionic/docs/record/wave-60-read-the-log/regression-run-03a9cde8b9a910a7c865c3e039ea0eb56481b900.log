@@ -1,0 +1,673 @@
+head=03a9cde8b9a910a7c865c3e039ea0eb56481b900 dirty=0
+command: tests/run.sh
+env: os=darwin bash=3.2.57(1)-release locale=en_US.UTF-8 path=/private/var/folders/7h/8zvh43195w1bss9yncz16yfh0000gn/T/tmp.P85sjPStDS/pin
+head=03a9cde8b9a910a7c865c3e039ea0eb56481b900 dirty=0
+Roots: hooks=/frozen/bionic/hooks skills=/frozen/bionic/skills scripts=/frozen/bionic
+
+Gating suites:
+rung=15/15 band=clear samples=1
+  alive.test.sh                        ✓ PASS
+  archive.test.sh                      ✓ PASS
+  background-suite-guard.test.sh       ✓ PASS
+  binding.test.sh                      ✓ PASS
+  booked.test.sh                       ✓ PASS
+  brief-file.test.sh                   ✓ PASS
+  canonical-sdlc-evidence-gate-2.test.sh ✗ FAIL
+───── canonical-sdlc-evidence-gate-2.test.sh: captured output ─────
+
+── Section 29: Step 9's delivery, and the trio a named target owes
+PASS: 29b Step 9 without its delivery → block naming it
+PASS: 29d Step 9, deploy_target named, the trio missing → block naming it
+
+── Section 31: refusal names the edit-then-commit split
+PASS: 31a the split line does not displace the original refusal
+PASS: 31c plain commit refusal carries no split line
+PASS: 31d naming the plan in an otherwise-clean commit → allow, silent
+
+── Section 32b: the auditor and the confirmation, read from the run
+PASS: m32-6v double rigor at 6, the evidence question waived with no review: the criterion owes the auditor's verdict
+PASS: m32-6r …and a REFUTED verdict, its review waived, is a verdict at 6: admitted
+PASS: m32-8r at 8 the same REFUTED row owes a ruling, naming the verdict
+PASS: m32-8c at 8 a CONFIRMED row is ruled: admitted
+PASS: m32-8b …and at 8b, a step whose letter the gate reads off, the same row is admitted
+PASS: m32-single at single rigor the column is unread: the REFUTED row is admitted at 8
+PASS: m32-norigor with no rigor the strict reading holds: the REFUTED row is refused at 8
+PASS: m32-t4c a T4 row CONFIRMED and confirmed by its approval is admitted at 8
+PASS: m32-t4n …and with no approval naming it, awaits its person's confirmation
+PASS: m32-enum a rigor that names no level is refused on its rigor, ahead of the matrix
+PASS: m32-ph a criterion whose proof names a placeholder for its evidence is refused as one
+PASS: m32-t4r a T4 row its approval confirms is refused while the auditor's REFUTED stands
+
+── Section 34: no engagement marker — the gate is not there at all
+PASS: 34a a Step 5 with no regression proof passes an unengaged session
+PASS: 34a control: the same commit, marker restored, is REFUSED
+PASS: 34b a step that is not a number passes an unengaged session
+PASS: 34b control: plan hygiene still refuses the ENGAGED session
+PASS: 34c the misplacement sweep does not fire in an unengaged session
+PASS: 34c control: the same tree, marker planted, is REFUSED as misplaced
+PASS: 34d a SYMLINK at the marker path is not engagement
+PASS: 34d another session's marker is not engagement
+PASS: 34d a DIRECTORY at the marker path is not engagement
+
+── §ORDER-VERB, §WHOLE-RUN, §FIX-ROW, §APPROVED-HEAD — build, regression, review, release, approval, merge, through the verbs
+PASS: OV-1 AC-7.1 task-add of a regression row after the review and the release is refused (exit 1)
+PASS: OV-1b …and the refusal is the validator's one line for T9, naming T3, the review row it follows
+PASS: OV-1c …and the plan is byte-identical
+PASS: WR-0 AC-2.4 a regression-run that names no run is refused (exit 1), nothing ran, naming each way to name one
+PASS: WR-0b AC-2.4 …and --for a row that is no planned whole run is refused (exit 1), naming the plan's one, T2
+PASS: WR-1 AC-6.1 a build row open: regression-run refuses (exit 1), and nothing ran
+PASS: WR-1b …naming the open row
+PASS: WR-2 AC-6.1 every build row landed: one whole run at the head (exit 0, one log)
+PASS: WR-2a AC-2.4 …its run line names the planned run it answers
+PASS: WR-2b …recording one verdict per suite at that commit
+PASS: WR-3 AC-6.1 a second whole run at the same green head: refused (exit 1), no second log
+PASS: WR-3b …saying the head has its whole run
+PASS: WR-3c AC-1.4 one docs commit past the green whole run: refused (exit 1), no log written for the head
+PASS: WR-3d …naming the docs head as proved
+PASS: WR-3e …and the full pass's log
+PASS: WR-3f …and the exit that lands code
+PASS: FX-1 a new head H past the one whole run: regression-run is not refused as a second whole run; it reaches the dirty-tree check before the runner (exit 1, no log)
+PASS: FX-1b …the refusal is the dirty tree's, the last one before the runner
+PASS: FX-1d …and no refusal names the whole run's head as having the run
+PASS: FX-1e …nor the full pass: the code commit past B put the head out of its reach (the mutant of WR-3c)
+PASS: FX-1c precondition: the red run is left at H (both writers exit 0), its run line and its one red verdict in the record
+PASS: FX-1b precondition: the regression at H owes the red suite
+PASS: FX-2 the fix commit C with no run of its own is not covered (FX-1b and FX-3 read the same extractor)
+FAIL: FX-3 AC-6.2 the fix row green on its own suite and the red one: the head is accepted
+      expected 'covered', got 'owed'
+FAIL: FX-4 AC-9.1 …and a covered head C is refused as proved: exit 1, nothing run, no log
+      expected '1|2', got '0|3'
+FAIL: FX-4b …naming C as proved
+      missing 'the full pass already proves cffff1e94b54, its log' in: poker: regression-run — the whole run (tests/run.sh) at cffff1e94b54 exited 0 (Gating: 2 passed, 0 failed): head=cffff1e94b5432e04563d62277f244f2cadd1816 dirty=0 rc=0 evidence=record/wave-01-fixture/regression-run-cffff1e94b5432e04563d62277f244f2cadd1816.log
+poker: regression-run — record it: bash /frozen/bionic/hooks/session-poker.sh proof-add regression record/wave-
+FAIL: FX-4c …and no run line at C (FX-1c reads the same extractor at H)
+      expected '0', got '1'
+PASS: HL-1 a hand landing M with no verdict recorded is not covered (HL-2 reads the same extractor)
+FAIL: HL-2 AC-6.2 …and covered by the row's green verdict keyed by the row head M brought in
+      expected 'covered', got 'owed'
+PASS: HL-3 a hand landing whose ready says none, with no verdict recorded, is not covered (HL-4 reads the same extractor)
+FAIL: HL-4 …and covered once the verdicts the row recorded name a green suite at the row head
+      expected 'covered', got 'owed'
+PASS: ENV-1 AC-1.3 the command ran (exit 0) and saw the note the verb hands it
+PASS: ENV-1b AC-1.3 …and none of the hook's roots
+
+── §POINT-PROOF — a point's run is a proof of its own kind: run beside a later open row, it never proves the head
+PASS: PP-0 control: the whole run beside the open later row T7 is refused (exit 1), naming it
+PASS: PP-1 the point's run beside the same open row runs (exit 0) and keeps its own log, no whole run's
+PASS: PP-2 …and proof-add point records it as a point's proof naming its row, at the head it ran (exit 0)
+PASS: PP-3 a green point run and a landing past it: the integrate row's regression wait is unmet, the judge owes a whole run
+FAIL: PP-4 control: the same run recorded as a regression proof is the head's proof past the landing, so PP-3 reads the kind
+      expected '|covered', got '|uncovered'
+
+── §HL — a ready line's none is no suite at every landing kind, so a hand and a queue landing of one row read alike
+PASS: HL-5 precondition: a hand landing recording none is judged by the verdicts, and none are recorded at it
+PASS: HL-5b AC-2.2 a hand landing and a queue landing of the same row at the same commit print the same judge line
+PASS: HL-5c AC-2.1 …and the queue's line does not name none as a suite
+FAIL: HL-5d precondition: current 8 --check prints the landing's line, the commit unproved (HL-5e reads the same output)
+      missing '(row T9) is not proved: ' in: poker: current 8 --check: would refuse
+bionic: commit refused — the auditor has not confirmed AC-1.1 (rule it: the auditor confirms it, the row is waived, or a T4 row carries its user's confirmation)
+poker: REFUSED — current: 8 is admitted only when every fact the run owes holds at the working head 4fc0e13e49bcadc840c3f78fab29617ed51e7c11, and these do not (facts_state):
+regression	owed	b.test
+PASS: HL-5e AC-2.1 …and prints no none as a suite that has no run recorded
+FAIL: HL-6 AC-2.1 a queue landing whose ready recorded none reads covered once a green verdict stands at the row head
+      expected 'covered', got 'owed'
+PASS: AH-0 precondition: the plan is in the order, the regression row named
+FAIL: AH-1 approved head A, the working head A, the whole run at H with C fixed on its suites: refused as regression unproved, naming both exits
+      expected '0:refuse|yes', got '0:refuse|no'
+FAIL: AH-1b …and with the person's settlement at head A beside it: passes
+      expected '0:advance', got '0:refuse'
+PASS: AH-1c …the same word naming a head that is not A leaves it refused
+FAIL: X7-1 AC-4.2 current 7 over head A, past the whole run at H and covered by the fix C green on its suites: admitted, no regression unproved
+      expected '0:advance|', got '0:refuse|'
+PASS: X7-1b control: the whole run at B, so H past it has no landing and A is not covered: refused, the exit is the pass and names no reply and no release card
+FAIL: X7-2 AC-2.2 current 8 at the same head: refused, the exit is the card's reply, as before
+      expected '0:refuse|needs: the user — reply <n> on the release card (its approval settles this head), or wait for the pass', got '0:refuse|'
+PASS: X7-3 AC-2.3 the pass at A and one docs commit past it: current 7 admitted (exit 0), no regression unproved
+PASS: AH-2 AC-7.2 approved head C, the working head A: current 8 --check refuses (exit 0: would refuse)
+FAIL: AH-3 an approval line that names no head: refused (exit 0: would refuse), saying so
+      expected '0:refuse|yes', got '0:refuse|no'
+FAIL: AH-4a no approved: release line and the regression unproved: refused (exit 0: would refuse) on the regression, the approval asked last
+      expected '0:refuse|yes|no', got '0:refuse|no|no'
+FAIL: AH-4 no approved: release line, every other fact holding: refused (exit 0: would refuse), naming the verb that writes it
+      expected '0:refuse|yes', got '0:refuse|no'
+FAIL: PA-1 a whole run at ancestor H, every commit since proved or excused: proof-add accepts it (exit 0), and the head is covered
+      expected '0|covered', got '1|uncovered'
+FAIL: PA-2 …and one commit later that no landing proves: refused (exit 1), naming that commit and that it is not proved
+      expected '1|yes', got '1|no'
+PASS: PA-2b …and the same refusal offers no second whole run (the positive above reads this output)
+
+── §STRAY-BYTE — a run's log holding a byte that is no character is still read whole by the floor's readers, in a UTF-8 locale
+PASS: SB-1 a red log with the byte before its Failed: block: the owed suites are read in the C locale (the positive beside SB-1b)
+PASS: SB-1b …and the same log names the same suite in a UTF-8 locale
+PASS: SB-3 the log's header and close read in a UTF-8 locale as they do in the C locale
+
+── §UNPLANNED — an unplanned run and its budget, a merged run, and a red traced to its landing, through regression-run
+PASS: UN-1 AC-3.1 an unplanned run with no reason is refused (exit 1), naming the reason
+PASS: UN-2 AC-3.1 inside the budget it runs (exit 0), its run line holding the reason and the count
+PASS: UN-3 AC-3.2 a second unplanned run, budget 1, no rule: refused (exit 1), no run, one ask budget:runs, both naming budget, number and rule
+PASS: UN-4 AC-3.2 the person's start on words the session never typed is refused (exit 1), no run
+PASS: UN-4b …and on the words typed it starts past the budget (exit 0), the person its starter
+PASS: UN-5 AC-1.2 with overrun-runs: 1 the second unplanned run starts (exit 0) with one overrun line
+PASS: MV-1 AC-3.4 one run for two planned rows with no --why is refused (exit 1), naming --why
+PASS: MV-2 AC-3.4 …and with --why it runs (exit 0), its run line naming both rows and why
+FAIL: BI-1 AC-19.1 red over the green whole run with one landing between (exit 1): the record's verdict names its row, and the verb says so
+      expected '1|1|yes', got '1|0|'
+PASS: BI-2 …and one landing since the green run costs two runs of b: one at the run, one at the landing
+
+── §WHOLE-NAMES — a red at a point run, or at a wave's first regression run, names the landing that broke it
+PASS: wn0 precondition: the point run at H0 is green (exit 0) and proof-add point records it (exit 0)
+FAIL: (wn1) a checkpoint run red in b.test.sh names b.test.sh red at T2 <L2>, over the green point at H0 (exit 1)
+      expected '1|poker: regression-run — b.test.sh red at T2 8ed056f776a8, green at the whole run at 82c5159425da', got '1|poker: regression-run — b.test.sh red at - 8ed056f776a8, green at the whole run at 82c5159425da'
+FAIL: wn1b …and the record's verdict names T2 at its landing, the red run's head beside it
+      expected '1', got '0'
+PASS: (wnm) the floor read from regression proofs alone: the plant changed the copy, and at H2 it names no landing
+FAIL: (wn2) a first regression run names its landing over the point run's floor: H2's red point is passed over (exit 1)
+      expected '1|poker: regression-run — b.test.sh red at T2 8ed056f776a8, green at the whole run at 82c5159425da', got '1|poker: regression-run — b.test.sh red at - 8ed056f776a8, green at the whole run at 82c5159425da'
+PASS: (wnm) …and the same mutant at H3, the wave's first regression run, names no landing
+FAIL: wn3 ten landings since the green run: the third is named, over the point at H0 (exit 1)
+      expected '1|poker: regression-run — b.test.sh red at T13 8565e5d78cab, green at the whole run at e7adfe8adc23', got '1|poker: regression-run — b.test.sh red at - 8565e5d78cab, green at the whole run at e7adfe8adc23'
+PASS: wn3b …in at most six runs of b, one at the run, four halvings and one to confirm (it took 5)
+
+──────────────────────────────────────────────
+canonical-sdlc-evidence-gate-2.test.sh: 83/106 passed, 23 failed  sections=10 setup=0
+───── end canonical-sdlc-evidence-gate-2.test.sh ─────
+  canonical-sdlc-evidence-gate.test.sh ✓ PASS
+  canonical-sdlc-governing-skill.test.sh ✓ PASS
+  close-out-1.test.sh                  ✓ PASS
+  close-out-3.test.sh                  ✓ PASS
+  close-replay-single.test.sh          ✓ PASS
+  context.test.sh                      ✓ PASS
+  detect-probes.test.sh                ✓ PASS
+  detect.test.sh                       ✓ PASS
+  dispatch-preflight-3.test.sh         ✓ PASS
+  doctor-patrol.test.sh                ✓ PASS
+  doctor-restart.test.sh               ✓ PASS
+  doctor-walls.test.sh                 ✓ PASS
+  doctor.test.sh                       ✓ PASS
+  door-landing-2.test.sh               ✓ PASS
+  door-landing.test.sh                 ✓ PASS
+  engage.test.sh                       ✓ PASS
+  execution-recorder.test.sh           ✓ PASS
+  exits.test.sh                        ✓ PASS
+  fail-direction-table.test.sh         ✓ PASS
+  farm-out-reminder.test.sh            ✓ PASS
+  fold.test.sh                         ✓ PASS
+  framework.test.sh                    ✓ PASS
+  gate.test.sh                         ✓ PASS
+  grant.test.sh                        ✓ PASS
+  handoff-file.test.sh                 ✗ FAIL
+───── handoff-file.test.sh: captured output ─────
+
+── §NO-RUN: with no run bound, handoff writes the document under the handoffs folder, creating the bionic folder and its ignore file; it never refuses for want of a plan
+PASS: N0 precondition: the project has no bionic folder
+PASS: N1 handoff with no session key and no bionic folder exits 0
+PASS: N1b …and refuses nothing
+PASS: N1c …writing <date>-<branch>.md under the handoffs folder
+PASS: N2 the bionic folder it created carries the ignore file, the literal *
+PASS: N2b …so git ignores the handoff
+PASS: N2c precondition: git status lists the project's own change
+PASS: N2d …and nothing of the bionic folder (N2c read the same status)
+PASS: N3 it prints no line naming the file it wrote (N3b reads the resume line through the same output)
+PASS: N3b …the last line says how to resume with no run: read the file, then Next 1
+PASS: N3c …and prints only the resume line
+PASS: N4 with a session key the project never engaged: exits 0
+PASS: N4b …and is not the NOT-ENGAGED no-op
+PASS: N4c …the file is written
+PASS: N5 an engaged session bound to no run: exits 0
+PASS: N5b …and is not refused for want of a plan
+PASS: N5c …the file is written
+PASS: N6 a bionic folder git does not ignore: the handoffs folder gets its own ignore file, so the file is ignored
+PASS: N6b …the literal *
+
+── §ONE-LINE: on success the verb prints the resume line alone and nothing on stderr; the handoff skill ends on that line in a fence and quotes nothing
+PASS: OL-1 bound: the verb exits 0 and its stdout is exactly the resume line, the file's last line, with nothing on stderr
+PASS: OL-1b …the line is the written file's last line (the read is not empty)
+PASS: OL-1c …and stdout holds that one line only
+PASS: OL-2 unbound: stdout is exactly Read <path> whole, then do Next 1., with nothing on stderr
+PASS: OL-2b …the line is the written file's last line (the read is not empty)
+PASS: OL-2c …and stdout holds that one line only
+PASS: OL-3 precondition: the skill is read and holds its steps
+PASS: OL-3 no step tells the model to quote the verb
+PASS: OL-3b …nor names the written-to line the verb no longer prints
+PASS: OL-3c precondition: the last step is read (it is the one that ends the session)
+PASS: OL-3d the last step ends on a fenced block holding the resume line
+PASS: OL-3e …and the step's last non-blank line closes that fence
+
+── §SECTIONS: the kind line, the title, then the ten sections in order; an empty section is one line; a long finding is printed whole
+PASS: S1 line 1 is the kind line
+PASS: S3 the sections, in order
+PASS: S4 no heading stands over nothing (S3 read every heading)
+PASS: S4b anti-vacuity: the bare-heading count tells a file with the empty section's line cut
+PASS: S5 an empty Ruled out is one line
+PASS: S9 Resume is the last section and the last line
+PASS: S10 a long finding is printed whole: its last words are in the file
+PASS: S11 State is computed: its written: line is the pinned instant on the local 12-hour clock, as the title's time is
+PASS: S11a …and the instant stays a line of its own for the readers that compare it
+PASS: S11a2 …the UTC text appears only on that line (S11a read the same extractor)
+PASS: S11b …and a composed State line is not in the file (S11 read the same file)
+PASS: S11c State: the branch
+PASS: S11d State: the head and its subject
+PASS: S11e State: the uncommitted files by name
+PASS: S11f State: nothing running
+PASS: S11g …and no plan line with no run (S11c read the same extractor)
+PASS: S12 a handoff with nothing composed exits 0
+PASS: S12b …every section still stands, in order
+PASS: S12c …none of them bare
+
+── §STATE: bound, every State fact is computed: the tree, what runs, the agents with their briefs and progress files, the plan, step, open tasks and Patrol; a Finding with no source says unverified
+PASS: T1 handoff on a bound run exits 0
+PASS: T1b …writing <date>-<the run's slug>.md under the handoffs folder
+PASS: T1c the title names the run
+PASS: T1d the sections, in order
+PASS: T2 branch: the branch checked out
+PASS: T2b head: its commit and subject
+PASS: T3 uncommitted: the modified file by name
+PASS: T3b …and the untracked one
+PASS: T3c …counted
+PASS: T4 running: the live run with its pid and its log
+PASS: T5 agents: counted, with how the count was verified
+PASS: T5b …each with its type, its run, its brief and its progress file
+PASS: T6 plan: the bound plan, project-root-relative
+PASS: T6b step: the plan's current:
+PASS: T6c working branch: the run's branch and its head
+PASS: T6d integration: the integration branch and its head
+PASS: T6e open tasks: the head's own `k of m tasks` leaves some open (so the count below is not vacuous)
+PASS: T6e2 …the count is what the head leaves open: m minus k
+PASS: T6e3 …and as many rows are listed
+PASS: T6f …the building row with its agent, worktree and the sheet's word for it
+PASS: T6g …a pending row with a worktree
+PASS: T6h …and a pending row with none: the sheet lists it, so the head does (T6g read the same section)
+PASS: T6i watch: none yet (no watch record for this session)
+PASS: T7 a Finding with its source keeps it
+PASS: T7d …never twice (T7c read the same section)
+PASS: T9 the last line is the door that resumes the run
+PASS: T10 a landing in flight: handoff exits 0
+PASS: T10c …and the run that ended is no longer running (T4's extractor)
+PASS: T10d …no wait line (T10b read the same file)
+
+── §HEAD: the head is the title, bound the run's status line, then Blocked on you: yes only while an ask that waits on you holds something, and one line per open ask with what it holds
+PASS: HD1 bound, nothing owed: the title, the run's status line, Blocked on you: no, then the blank line
+PASS: HD2 a step approval the user owes, open on the run and holding the next step: owed counts it on you, Blocked on you: yes, and its line says what it is and what it holds
+PASS: HD2b the step approval answered and a waiver the user turned back left open: it waits on its review's re-run, so the head says Blocked on you: no over it, the Patrol counts it on events, and its line ends with what it waits on
+PASS: HD3 with no run, the head is the title and Blocked on you: no
+PASS: HD3b with no run and a session's own ask open, the line is there and holds nothing, so the head still says Blocked on you: no
+
+── §PORTABLE: an argument tailors the document; secrets and addresses are redacted; a copied block is left out for its path; no safe-to-clear line exists
+PASS: P1 handoff <purpose> exits 0
+PASS: P1b …the file is named for the purpose
+PASS: P2 precondition: handoff exits 0
+PASS: P2c …its text is gone (P2b read the same file)
+PASS: P2d …the model key's too
+PASS: P2e …the cloud key's too
+PASS: P2f …a password's
+PASS: P2g …and a mail address
+PASS: P2h …the address said as redacted
+PASS: P3d a second Findings block joins the first: one heading, in order
+PASS: P4 precondition: the last line is the Resume line
+PASS: P4b no safe-to-clear line (P4 read the same file)
+PASS: P4c …and no wait line
+PASS: P5 a retired human-line flag is the usage error, exit 2
+PASS: P5b …the usage error names stdin for the sections
+PASS: P5c …and nothing is written
+
+── §POINTER: bound, the run's log holds the handoff, naming the file, and the plan is as it was
+PASS: PT1 a bound handoff with a purpose, a minute on, exits 0; the reader's handoff names the file; the plan's sum is unchanged
+
+── §PUBLISH: a handoff publishes nothing; the run goes on, its log in the tool's home
+PASS: P-2 control: the reader's log holds the handoff's line, the last of its handoffs
+PASS: P-2 a handoff leaves no file at the address, and the log reads the same through reader.sh after it
+PASS: PT2 a plan at 15, which holds no state section, hands off: exit 0, the reader's handoff names the file, the plan's sum is unchanged
+
+── §NO-TASKS: a bound run at a step before the plan's task ledger exists is handed off, its State naming the step and no open tasks
+PASS: NT0 precondition: the plan holds no Tasks section
+PASS: NT1 handoff exits 0, the reader's handoff names the file, and the plan's sum is unchanged
+PASS: NT2 State names the step
+PASS: NT3 State says there are no open tasks
+PASS: NT4 the run's log holds exactly one handoff event
+
+── §CLOSED: handoff on a delivered or parked plan writes the same document, its State saying where the run closed; the reader names it
+PASS: D0 precondition: the open handoff is written
+PASS: D1 handoff on a delivered plan exits 0
+FAIL: D1c the agent's brief is the file named for it, over the one named for its row (T5b reads that one alone)
+      missing '  - w-T2 · implementor · FINISHED rc=0 run=w-T2-x.test.sh · brief .bionic/docs/record/wave-01-fixture/briefs/w-T2.md ·' in: written: 3:00 PM
+instant: 2026-10-06T22:00:00Z
+branch: master
+head: 94bc7da17101da4da83efd3895732e33ad593135 snap
+uncommitted: none
+running: none
+agents (1): unverified — no ListAgents answer in this session's transcript; the roster's open rows
+  - w-T2 · implementor · FINISHED rc=0 run=w-T2-x.test.sh · brief .bionic/docs/record/wave-01-fixture/briefs/T2.md · progress .bionic/docs/record/wav
+PASS: D1b …and does not refuse
+PASS: D2 the sections, in order
+FAIL: D2c …and where its continuation is
+      expected 'continuation: record/wave-01-fixture/continuation.md', got ''
+PASS: D2e the last line is still the door
+PASS: D3 the reader's handoff names the document on the delivered plan
+PASS: OW0 precondition: the working branch is not merged into trunk (a parked run's branch is kept)
+PASS: OW1 handoff on a parked plan exits 0
+PASS: OW1d …in the document's order
+PASS: OW1e …never DELIVERED (OW1b read the same file)
+PASS: OW2 resume on the parked document exits 0
+PASS: OW2b …and prints its resume point verbatim
+PASS: OW2d …and never that there is nothing to resume (OW2c read the same output)
+PASS: OW3 handoff on a task-scale plan whose pull request is owed exits 0
+FAIL: OW3d …and merged into, once trunk holds the work (the same extractor)
+      expected 'working branch: wave/01-fixture merged into trunk.', got 'working branch: wave/01-fixture @ e4e68091f074ad8810385952e15d56efa52067ee'
+FAIL: OW4 close-out.sh closed-form prints the two lines the document carries: one writer
+      expected '|branch: wave/01-fixture @ e4e68091f074ad8810385952e15d56efa52067ee', got 'resume point: NONE — DELIVERED at 2026-10-08T13:00:00Z; trunk @ e4e6809.|branch: wave/01-fixture merged into trunk.'
+PASS: RC1 resume on the delivered document exits 0
+PASS: RC2 …and prints its resume point verbatim
+FAIL: RC2b …saying nothing is resumed
+      missing 'nothing to resume' in: poker: resume — step: bind
+poker: resume — step: adopt
+poker: resume — step: task list
+poker: resume — step: recap
+poker: resume — step: step file
+poker: resume — bound this session to .bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md
+step: 9 Close-out
+running: none
+landed since the handoff: T3, T4
+owed now: nothing waits on you
+instructions: none standing
+watch: none — a ta
+PASS: RC3b …and no task list is offered
+
+── §READERS: adopt's STALE note reads the document's written instant through the reader's handoff
+PASS: R0 precondition: the handoff is written
+PASS: R0b precondition: …its instant: line is the instant adopt reads, and its written: line is the local clock
+PASS: R1 a handoff written before a dispatch reads STALE through its instant: line, though its written: line is the local clock
+PASS: R3b …not STALE (R1 read STALE through the same verb)
+PASS: R4 an old-shape handoff (an ISO written: line, no instant:) still reads STALE after a later dispatch
+
+── §RESUME: /bionic:canonical-sdlc <file> runs session-poker.sh resume <file>: bind, adopt, the task list, the recap, the step file, the tick (at a scale with a Patrol); a no-run document binds nothing; no resume command ships
+PASS: RS0 precondition: the document is written by the real verb while bound
+PASS: RS0b precondition: …its last line is the door
+PASS: RS1 resume <file> exits 0
+PASS: RS1b …naming its recap file, under the run's record
+PASS: RS1c the terminal is the short page: each step as it starts, then bound, step, running, landed since, owed now, instructions, watch, the recap
+PASS: RS1d …the step
+PASS: RS1e …each open agent with what it does and for how long
+PASS: RS1f …what landed after the handoff was written, in the order it landed
+PASS: RS1h …the adopt verdicts and the task list stay in the recap (RS4 and RS5 read them there)
+PASS: RS2b …saying so (bind's own line)
+PASS: RS4 it adopts: the predecessor's planted row is listed
+PASS: RS4b …and written onto this session's roster as an adoption
+PASS: RS8 working branch: the document's line, verbatim
+PASS: RS8b plan: the document's plan line
+PASS: RS8c tree: the checkout's physical path and the branch it has out
+PASS: RS9 step-file: the current step's file, in the plugin that runs
+PASS: RS9b …a file that exists
+PASS: RS11 it ticks: the tick's decision line, for this session
+PASS: RS12 every step is present and in the ritual's order
+PASS: RT0 precondition: the task-scale document is written
+PASS: RT1 resume on a task-scale run exits 0
+PASS: RT1b …it binds
+PASS: RT4 …and nothing ticks: no Patrol, no tick (RS11's extractor)
+PASS: RN1 resume on a no-run document exits 0
+PASS: RN1b …saying there is no run to bind
+PASS: RN1c …and printing Next
+PASS: RN1e …and no task list is offered
+PASS: RX1 a file whose first line is not the kind line is refused, exit 2
+PASS: RX1b …naming the kind line it lacks
+PASS: RX1c …and the writer
+PASS: RX2 a file naming a plan that is missing is refused, exit 1
+PASS: RX2b …naming the missing plan
+PASS: RX3 no file at the path is refused, exit 2
+PASS: RX4 no path is the usage error
+PASS: RX5 precondition: the listing reads the shipped commands and skills (the decision skill is found)
+PASS: RX5b ls payload/commands payload/skills has no resume
+PASS: RD1 session start prints one resume line, bash <hooks>/session-poker.sh resume <file>, both paths absolute
+PASS: RD2 the line run as printed, from /, exits 0
+PASS: RD2b …and resumed the run (the recap line)
+PASS: RD3 the skill page's handoff line says to run the line session start printed
+PASS: RD3b …and names no resume command of its own
+
+── §POINTER-AGREE: close-out and the verb name one handoff file; with no pointer the default is today's handoffs file
+PASS: PA0 with no pointer, close-out check names today's handoffs file, the one the verb writes
+PASS: PA4 the verb exits 0
+PASS: PI0 precondition: the predicate is defined by the library
+PASS: PI1 no-link: a handoff is one
+PASS: PI2 no-link: a handoff with no line end is one
+PASS: PI3 no-link: a first line with a carriage return is not the kind line
+PASS: PI4 no-link: the kind line on the second line is not one
+PASS: PI5 no-link: a file with another first line is not one
+PASS: PI6 no-link: an empty file is not one
+PASS: PI7 no-link: a directory is not one
+PASS: PI7b no-link: a named pipe that is fed a kind line is not one, and is not read
+PASS: PI8 no-link: a path to nothing is not one
+PASS: PI9 no-link: no path is not one
+PASS: PI10 no-link: a link to a file that is no handoff is not one
+PASS: PI1 link-ok: a handoff is one
+PASS: PI2 link-ok: a handoff with no line end is one
+PASS: PI3 link-ok: a first line with a carriage return is not the kind line
+PASS: PI4 link-ok: the kind line on the second line is not one
+PASS: PI5 link-ok: a file with another first line is not one
+PASS: PI6 link-ok: an empty file is not one
+PASS: PI7 link-ok: a directory is not one
+PASS: PI7b link-ok: a named pipe that is fed a kind line is not one, and is not read
+PASS: PI8 link-ok: a path to nothing is not one
+PASS: PI9 link-ok: no path is not one
+PASS: PI10 link-ok: a link to a file that is no handoff is not one
+PASS: PI11 no-link: a link to a handoff is refused
+PASS: PI12 link-ok: a link to a handoff is one
+PASS: PI13 no mode says no-link: a link to a handoff is refused
+tests/handoff-file.test.sh: line 687: 41095 Terminated: 15          ( while :; do
+    printf 'bionic-handoff/v1\n' > "$PI_D/pipe.md";
+done ) 2> /dev/null
+PASS: PI14 the doors are read: the engage hook's file is in the text
+PASS: PI14b the doors are read: close-out's handoff file is in the text
+PASS: PI15 no door compares a first line with the kind line
+PASS: PI16 four calls of the predicate, one at each door
+PASS: PI17 two doors refuse a link
+PASS: PI18 two doors leave a link to their own refusal
+
+──────────────────────────────────────────────
+handoff-file.test.sh: 206/211 passed, 5 failed  sections=13 setup=0
+───── end handoff-file.test.sh ─────
+  hook-timeout.test.sh                 ✓ PASS
+  hooks-closed.test.sh                 ✓ PASS
+  inbox.test.sh                        ✓ PASS
+  landing-gate.test.sh                 ✓ PASS
+  landing-line-1.test.sh               ✗ FAIL
+───── landing-line-1.test.sh: captured output ─────
+
+── §READY: ready is one verb and the writer's last act (AC-1.1)
+PASS: (r1) ready exits 0
+PASS: (r1-pre) a candidate was built
+PASS: (r2) the entry: the ready event, with the row, the roster name, the debt, the session of its launch line, the debt's token and its time
+PASS: (r2) …and it is the first line the landing wrote to the log
+PASS: (r3) the verb log holds the one verb, ready
+PASS: (r4) the branch is the candidate: the row merged onto the accepted head
+PASS: (r4) …proved by a green verdict on that candidate, its log under the record directory
+PASS: (r4) …the log holds the suite's own end line
+PASS: (r4) …and the landing tree's hold is freed
+PASS: (r5) the suites are the candidate's, the change's a and b; the debt is read off the launch line
+PASS: (r5) …and each suite is run on the candidate
+PASS: (r6) a launch line naming no suite, its change adding or changing none: it lands on the quick checks alone (exit 0), no suite run
+PASS: (r6) …saying so
+PASS: (r6b) a 1.12.0 launch row (suites_allowed=, no row=) lands by ready (exit 0)
+PASS: (r6b) …on the quick checks alone: the suites it allowed are not run
+PASS: (r6g) an adopted row (adopted_from=, no launch row) stands as the launch row: proved on its change's b, red
+PASS: (r6g) …while a roster with no row of the agent is refused no-launch-row (exit 2)
+PASS: (r6g) …naming the row
+PASS: (r6g) …and the same tree with an adopted row of the agent lands (exit 0)
+PASS: (r6g2-pre) the adopted row's landing was published
+PASS: (r6g2) the adopted-only row's landing is marked on its roster row (the mark reads the row the wall reads)
+PASS: (r6g2) …and the owed line is printed, naming the agent
+PASS: (r6g3-pre) the row whose id moved to wx-T1b lands (exit 0)
+PASS: (r6g3-pre) …and its landing was published
+PASS: (r6g3) the landing is marked on wx-T1b, the writer the landing was held to
+PASS: (r6g3) …and the launch line's name carries no mark (r6g3 is the positive, same roster)
+PASS: (r6k) the suite-name parser: names, paths, run.sh, none
+PASS: (r6k2) …a path keeps its directories, one spelling per file; no .., no absolute path, no empty or . directory
+
+── §KEY: a suite's gate key is its file name, so the writer's run and the landing share a history; booked.sh keys a command by its text
+PASS: (k-name) a suite's gate key is its file name, a path or a bare name; a backticked entry is no suite, so the hand landing refuses it
+PASS: (k-name) …and its gate key is no command's: no checksum in it
+PASS: (ky5) a run of a command by booked.sh asks the gate under its text's key, 40 readable characters and the checksum
+
+── §GUARD (ready half): a row that commits .bionic is refused before any landing tree (AC-14.1)
+PASS: (u1) ready exits 1
+PASS: (u1) …printing GUARD, the path and the commit first
+PASS: (u1) …before any landing tree exists
+FAIL: (u2m) MUTANT the ready guard removed: a landing tree is built first (the row can fail)
+      command failed: test -d /private/var/folders/7h/8zvh43195w1bss9yncz16yfh0000gn/T/world.TqGxYM/lw.qW3p2d/repo.aXdRyx/.bionic/tmp/landing/1
+PASS: (u2m) …and the publish's own guard still refuses it, GUARD first, nothing published
+
+── §WINDOW: the hand-holds count is read over a window, every source by its own time
+PASS: WINDOW-1 a hand landing before the window reads by-hand=0
+PASS: WINDOW-1a …and a window that opens before the landing counts it: the record is read, the window moved it
+PASS: WINDOW-1c-0 precondition: the run's log holds the four regression proofs, six waivers (three of a question, three of a criterion) and three moves to fixed
+PASS: WINDOW-1c a wide window reads three of every kind, the adoptions placed by their events, the regressions past the first
+PASS: WINDOW-1d …and the window 11:00 to 13:00 reads one of each, every source filtered by its own time
+PASS: WINDOW-1e …and with the rosters gone, as a close leaves them, the line is the same: each of the four kinds is read from its event
+PASS: WINDOW-1f …and a second amend of one agent for one reason at another time is a second act
+PASS: WINDOW-4 a bypass and an end in the window read by-hand=1 and stop-runs=1, and total=2
+PASS: WINDOW-4a …and a window that closes before both reads neither
+PASS: WINDOW-3 with no delivered: time the ends line runs the window to now
+PASS: WINDOW-3a …and prints one time, the start: the plan's approval, never an end
+PASS: WINDOW-3b …and the counts read from the approval to now: the hand landing after it counts
+PASS: WINDOW-3c a release approval page is no end: the ends line still prints the start alone and runs to now
+PASS: WINDOW-3d …and the hand landing after the page is counted: the card does not stop the count
+PASS: WINDOW-3e with a delivered: time the ends line prints both ends, the start and the plan's delivered: time, named as such
+PASS: WINDOW-3f …and the count reaches through the delivered minute: the act at 11:40:30 counts, the one at 11:41 does not
+
+── §MOVED: a finding moved to fixed is placed by its time against the landing it names
+PASS: MOVED-0 precondition: the run's log holds the three moves and T2's one landing
+PASS: MOVED-1 the move a minute after T2 landed counts, the one a minute before does not, the one naming a row never landed is unplaced
+PASS: MOVED-2 …and the move before the landing alone, inside the same window, reads fixed=0 and nothing unplaced
+PASS: MOVED-3 a move the landing wrote (by=landing) is its settlement: beside a hand move after the landing, fixed=1
+
+── §ORDER: the reader rule and the numbers re-renderer read one publish order
+PASS: ORDER-0 precondition: the plan holds the release row D7, a doc row at step 7, landed
+FAIL: ORDER-1 both readers read the release row's event as its landing, and units places it before T2's
+      expected 'D7=1 T2=2|D7', got 'D7=1 T2=2|'
+FAIL: ORDER-2 …and with the two lines swapped, T2 first, both still name D7 and units places T2 first
+      expected 'D7=2 T2=1|D7', got 'D7=2 T2=1|'
+
+── §KNOWN: the entry's Known limits are rendered from the plan's deferrals, by the verb, on the working branch
+PASS: (k0) precondition: the standing findings read two deferrals, and the second's sentence is stated
+PASS: (k0b) …and the entry on the branch carries the hand's limit
+PASS: (k1) known-limits-part renders the part: exit 0, a commit by the checkout's own author on the old head
+PASS: (k2) …touching CHANGELOG.md alone
+PASS: (k2b) the scan of the code finds the commit's maker, and no author name or address of the tool's own beside it
+PASS: (k3) the written line stands, then each stated sentence, unescaped, in order
+PASS: (k4) the part keeps its place before The landing numbers
+PASS: (k5) the older entry's part is untouched
+PASS: (k6) the run's log names the commit as the row's render: a part, with the row that published it and no row
+PASS: (k7) the checkout holding the branch is at the commit
+PASS: (k8) a second render finds the part listed: exit 0, no commit
+PASS: (k12-pre) the hand's bullet is in the part on the branch
+PASS: (k12) a typed bullet stands beside the plan's: exit 0, no commit
+PASS: (k12b) the sentence written in other spacing is not listed again, the absent one is appended: one commit
+PASS: (k12d) a second render changes nothing
+PASS: (k10) a build row is refused, the branch unmoved
+PASS: (k10b) …naming the row's kind
+PASS: (k11) a deferral with no stated sentence is refused, the branch unmoved
+PASS: (k11b) …naming the finding and the verb that states it
+PASS: (k9-pre) precondition: task-add --born writes the born event naming the deferral (exit 0), and the row reads landed
+PASS: (k9) the born-landed finding reads fixed and Known limits omits its sentence
+PASS: (k9-m) the plant reads moves alone, and under it the born-landed finding reads defer
+PASS: (k9-card) the card draws the born-landed finding fixed and the other carried
+PASS: (k9-sitrep) the sitrep counts one open finding, the standing deferral
+PASS: (k9-tick) the tick names the standing deferral alone
+
+── §HEALTH: a landing writes nothing of its row, and the judge's owed set moves with it
+PASS: (hl0) precondition: before the landing the judge owes both suites at F
+PASS: (hl1) T1 lands through ready on a.test.sh, green
+PASS: (hl1c) the landing writes nothing of its row: its Tasks row stands as it was, and it reads landed
+PASS: (hl1b) …the landing record holds its green verdict for a.test.sh, the close the judge reads
+PASS: (hl2) after the landing the judge owes b.test.sh alone, the landing having closed a.test.sh
+
+── §REUSE: a suite green at a tree is not run again at a new commit of that tree (AC-8.1 to AC-8.3, AC-13.3)
+PASS: (ru1-pre) the writer's green run of a at the candidate's tree stands in the log, and b's red returns T1
+PASS: (ru1) the landing ran a itself: one marker line at its candidate, its green verdict naming no reuse
+PASS: (ru2) a one-byte change that reddens a after its green: a runs again at its candidate, RED, nothing published
+PASS: (ru3-pre) the revert lands T1 on a new commit of the first candidate's tree
+PASS: (ru3) a is not run at it: the marker holds the lines it held before this ready, none at the candidate
+PASS: (ru4) the candidate holds a green verdict of a resting on the first, with that run's log, and b's own run
+PASS: (ru4) …and the head's proof lists the landing green on both suites
+PASS: (ru5) the landing report counts one landing and the one reused verdict
+
+── §PARTS: the report splits each landing's wait into queued, gate, suites and rework, and names who held the room
+PASS: (pt1) each landing's four parts, the return's five minutes in rework alone
+PASS: (pt1b) …and on every row the four sum to its minutes within 1.0
+PASS: (pt2) a second line prints each part's median and 75th percentile
+PASS: (pg) the gate's ten minutes name T1's a, which held the room; the rows that never waited name none
+PASS: (pto) the same landing written by the 2.7.0 line gives the same four parts
+PASS: (pti) a note at an instant counts the runs to it, the same once a later run is written
+
+── §OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land
+PASS: (ov1) the check passes, a is red: T1 is returned and no overrun line is written (ov2 reads one)
+PASS: (ov2) re-landed green it publishes with exactly one overrun line, its row's
+
+── §LOG:ready writes its acts to the run's log, and no landing record; a part is no landing
+PASS: (lg1) the run's log holds T1's ready event, and no file of the record holds event lines: the log is in the home
+FAIL: (lg3) a part is no landing: the record's landings and the reader's landed rows are T3 alone, the part in the log
+      expected 'T3|T3|1', got '|T3|1'
+
+──────────────────────────────────────────────
+landing-line-1.test.sh: 103/107 passed, 4 failed  sections=12 setup=0
+───── end landing-line-1.test.sh ─────
+  landing-line-2.test.sh               ✓ PASS
+  landing-line-3.test.sh               ✓ PASS
+  live-agents.test.sh                  ✓ PASS
+  loader.test.sh                       ✓ PASS
+  log.test.sh                          ✓ PASS
+  notify.test.sh                       ✓ PASS
+  opinion.test.sh                      ✓ PASS
+  patrol-duties-gate.test.sh           ✓ PASS
+  patrol-revive.test.sh                ✓ PASS
+  patrol-stale.test.sh                 ✓ PASS
+  permission-answer.test.sh            ✓ PASS
+  permission-effects.test.sh           ✓ PASS
+  placement.test.sh                    ✓ PASS
+  plan-page.test.sh                    ✓ PASS
+  pr-route-2.test.sh                   ✓ PASS
+  pr-route.test.sh                     ✓ PASS
+  proof-at-head.test.sh                ✓ PASS
+  reader.test.sh                       ✓ PASS
+  rehearsal-failed-review.test.sh      ✓ PASS
+  release-approval-2.test.sh           ✓ PASS
+  release-check.test.sh                ✓ PASS
+  root.test.sh                         ✓ PASS
+  run-keys.test.sh                     ✓ PASS
+  run-mend.test.sh                     ✓ PASS
+  run-predicate.test.sh                ✓ PASS
+  run.test.sh                          ✓ PASS
+  said.test.sh                         ✓ PASS
+  scale-profile.test.sh                ✓ PASS
+  session-poker-2.test.sh              ✓ PASS
+  session-poker-3.test.sh              ✓ PASS
+  session-poker-4.test.sh              ✓ PASS
+  session-poker-5.test.sh              ✓ PASS
+  session-poker-6.test.sh              ✓ PASS
+  session-poker.test.sh                ✓ PASS
+  session-sweep.test.sh                ✓ PASS
+  session-sweeper.test.sh              ✓ PASS
+  session.test.sh                      ✓ PASS
+  slots.test.sh                        ✓ PASS
+  slow-suite.test.sh                   ✓ PASS
+  spawn-worktree.test.sh               ✓ PASS
+  speed.test.sh                        ✓ PASS
+  stash-wall.test.sh                   ✓ PASS
+  stop-check.test.sh                   ✓ PASS
+  stop-orders.test.sh                  ✓ PASS
+  stop.test.sh                         ✓ PASS
+  time-target.test.sh                  ✓ PASS
+  time.test.sh                         ✓ PASS
+  units.test.sh                        ✓ PASS
+  version-compare.test.sh              ✓ PASS
+  watch-hook.test.sh                   ✓ PASS
+  watch-wake.test.sh                   ✓ PASS
+  watch.test.sh                        ✓ PASS
+  worktree.test.sh                     ✓ PASS
+──────────────────────────────────────────────
+Gating: 87 passed, 3 failed
+Wall: 1396s · work 14477s · width 15 · last time-target.test.sh
+env: os=darwin bash=3.2.57(1)-release locale=en_US.UTF-8 path=/private/var/folders/7h/8zvh43195w1bss9yncz16yfh0000gn/T/tmp.P85sjPStDS/pin
+Failed:
+    - canonical-sdlc-evidence-gate-2.test.sh
+    - handoff-file.test.sh
+    - landing-line-1.test.sh
+rc=1

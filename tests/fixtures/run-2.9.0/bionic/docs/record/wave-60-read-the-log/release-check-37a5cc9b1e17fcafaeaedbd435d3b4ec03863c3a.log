@@ -1,0 +1,22 @@
+check-changed: tests/lib/release-check.sh
+head=37a5cc9b1e17fcafaeaedbd435d3b4ec03863c3a rc=0
+base=efd51c18f5149902db88d54a861bb9101425db72 (tag v2.8.0 on main)
+judged-by=efd51c18f5149902db88d54a861bb9101425db72 (tag v2.8.0 on main)
+command: bash tests/lib/release-check.sh /frozen/home/.config/bionic/release-names.list
+
+known-limits: 2.9.0 — /frozen/bionic/.bionic/docs/plans/epic-23-bionic-tech-debt/wave-60-read-the-log.plan.md states no deferred sentence
+known-limits: 2.9.0 — /frozen/bionic/.bionic/docs/plans/epic-23-bionic-tech-debt/wave-59-trusted-flat-free.plan.md states no deferred sentence
+landing-numbers: 2.9.0 agrees with the landing report at 693bffe8ccf4
+overrun: tests 240969/0 · within 260000
+test-size: 3167992/2927023 · over 240969 — against the release at efd51c18f514
+overrun: tools 3742/300 · within 4000
+tools-size: 30473/27031 · over 3442 — against the release at efd51c18f514, plus 300 the approved plan states
+overrun: code 37834/0 · within 80000
+size: executable 2000860/1963026 · over 37834 · comment 668445/670291 · room 1846 — against the release at efd51c18f514
+starts: 19 commands, 1 raised, each stated
+one-reader: parsers=0 plan_writers=0 shared_types=0 hook_refusals=0 loader_copies=0 unheard_folds=0 names=0 load_guards=0 git_homes=0 field_readers=0 unruled=0 homes=0
+copies: none added since efd51c18
+render: every generated page at 37a5cc9b1e17fcafaeaedbd435d3b4ec03863c3a matches its render
+dead-tests: none added since efd51c18f514
+identity: the project's own config holds none
+entries=4 hits=0 objects=2615 head=37a5cc9b1e17 base=efd51c18f5149902db88d54a861bb9101425db72
