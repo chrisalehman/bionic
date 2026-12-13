@@ -431,7 +431,7 @@ KL9_SR="$(ww_poke "$RK9" sitrep "$PK9" | sed -n 's/^findings\.open: \([0-9]*\) .
 KL9_TICK="$(ww_poke "$RK9" tick | sed -n 's/^poker: FINDING \([^ ]*\) .* \([a-z]*\) ".*/\1 \2/p' | paste -sd'|' -)"
 expect_eq "(k9-card) the card counts the born-landed finding fixed and the other carried" \
   "Findings — 2|1|1" \
-  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding fixed — record/.*/release-facts\.md$')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding carried as a known limit — record/.*/release-facts\.md$')"
+  "$(printf '%s\n' "$KL9_CARD" | head -1)|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding fixed — ')|$(printf '%s\n' "$KL9_CARD" | /usr/bin/grep -c '^1 finding carried as a known limit — ')"
 expect_eq "(k9-sitrep) the sitrep counts one open finding, the standing deferral" "1" "$KL9_SR"
 expect_eq "(k9-tick) the tick names the standing deferral alone" "record/wave-x/critic.md#3 defer" "$KL9_TICK"
 

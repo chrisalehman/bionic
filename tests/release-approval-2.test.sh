@@ -1067,4 +1067,30 @@ expect_eq "(fst7) the restated finding a landed row fixed on its earlier id read
   "$(printf '%s\n' "$FST_ST" | /usr/bin/grep -F "$FST_D#2 " | awk '{ print $1, $2, $3, $4 }')"
 git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_SEED" "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md
 
+section "§SLOW-RECORD: the card's record lists each suite past the limit with its seconds, in the tick's sentence, until it next runs under it (AC-38.2, AC-27.1)"
+# fails-when: plan.sh's `slow-suite` fact is not emitted or card.sh lists it nowhere in the record; line_slow_open takes a
+# discarded verdict's time as the suite's newest, or keeps a suite its later run brought under the limit; or the card or
+# the tick spells the slow sentence itself. The limit is one second, as tests/slow-suite.test.sh sets it.
+export BIONIC_LINE_SUITE_BAR=1
+sl_v() { printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=tests/%s|result=%s|log=-|actual=%s|at=2026-10-12T10:%s:00Z\n' "$FC_C" "$@"; }
+sl_draw() {  # <events> -> SL_REC, the slow suites the acting draw's record lists; SL_TICK, the tick's slow lines
+  fc_plan "$FC_GOOD
+$1"; fc_page; SL_REC="$(fc_facts slow-suite)"
+  SL_TICK="$(sd_tick | sed -n 's/^poker: \(slow .*\)/\1/p')"
+}
+sl_line() { printf '%s\n' "$1" | /usr/bin/grep -F "slow $2 "; }  # <lines> <suite file> -> its line
+SL_EVS="$(sl_v b.test.sh green 5 31; sl_v c.test.sh green 0 32; sl_v d.test.sh green 7 33)"
+sl_draw "$SL_EVS"
+expect_eq "sl0 precondition: the acting draw renders (exit 0), counts two slow suites on one line and its record lists them; the tick names a slow suite" \
+  "0|1|2|yes" "$FC_RC|$(fc_count '2 suites over ten minutes')|$(printf '%s\n' "$SL_REC" | /usr/bin/grep -c .)|$(fc_has "$SL_TICK" 'slow ')"
+expect_eq "sl1 the record names b at its 5 s and d at its 7 s, and not c, which ran under the limit" "yes|yes|" \
+  "$(fc_has "$SL_REC" 'slow b.test.sh 5s at its last landing')|$(fc_has "$SL_REC" 'slow d.test.sh 7s at its last landing')|$(fc_has "$SL_REC" 'c.test.sh')"
+expect_eq "sl2 the record's line for b is the tick's line for b, one sentence (the line read is non-empty)" "yes|$(sl_line "$SL_TICK" b.test.sh)" \
+  "$([ -n "$(sl_line "$SL_REC" b.test.sh)" ] && echo yes)|$(sl_line "$SL_REC" b.test.sh)"
+sl_draw "$SL_EVS
+$(sl_v b.test.sh discarded 0 34; sl_v c.test.sh discarded 9 35; sl_v d.test.sh green 0 36)"
+expect_eq "sl3 later, a discarded b and c move no time and d runs under the limit: the record still names b at 5 s, and neither c nor d" \
+  "0|yes||" "$FC_RC|$(fc_has "$SL_REC" 'slow b.test.sh 5s')|$(fc_has "$SL_REC" 'c.test.sh')|$(fc_has "$SL_REC" 'd.test.sh')"
+unset BIONIC_LINE_SUITE_BAR
+
 finish
