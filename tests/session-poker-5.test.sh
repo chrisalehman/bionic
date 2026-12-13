@@ -843,8 +843,8 @@ op_reply '{\"ok\": true}'
 fc_call T28
 expect_eq "FC-5 a fourth fix on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
 expect_contains "FC-5b …the tool still says it is a fourth fix on the file" "T28 is a fourth fix on lib/shared.sh: T21, T22, T23, T25, T27 already fix it" "$OUT"
-expect_regex "FC-5c …and the call is one ruling of the row: its cause, where it belongs, the opinion's answer and the call's words" \
-  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|opinion=o[^|]+\|answer=pass\|by=task-add\|text=$FC_CALL\|" "$(fc_ruling T28)"
+expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words" \
+  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
 POKE_BOUND="$FC_WAS"
 
 section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"

@@ -2246,14 +2246,14 @@ CF_CHECKED
 #   sofar | ratio | standing | acceptance | regression | run | review   <the line>
 #   before      <check owed> <rc|-> <head|-> [answered]   standing-red <suite> <head8>   slow-suite <suite> <seconds>
 #   overrun     <budget> <number> <declared> <`row <id>`|`no row`>    lateends <n>    planrow <id> <added|changed|dropped>
-#   call <id> <opinion> <kept|-> <fallback|-> <review>    instruction <id> <words>
-#   raise       <allowance> <from> <to> <`row <id>`|`no row`>
+#   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->   a call the orchestrator made
 #   finding | finding-fixed | finding-carried | finding-unlogged | finding-unstated
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
 #   landed      <commit> <row> <suites> <state>   read by a finding's note of code not run again, never drawn
 #
 # A kind's form: a decision is drawn first, its sentence then a line an answer; a reason whole, in its section; a count
-# as one line, `<n> <noun> — <record>`, its facts listed in the record `card.sh release` writes, a section a kind. A
+# as one line, `<n> <noun> — <record>`, its facts listed in the record `card.sh release` writes, a section a kind; a
+# call in the one line of the calls, counted by its sort in CARD_RELEASE_CALLS and listed in calls.md beside it. A
 # kind the table lacks is recorded, not drawn. A count's noun is `<one>/<many>`; its sum `-` counts each fact one, else
 # names the field it adds; its line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, or all
 # joined; a `-` field is left out. Lists keep their order. No title refuses (64).
@@ -2267,9 +2267,8 @@ goal|goals|reason|approve:release|||
 sofar|middle|reason|approve:release|||
 lateends|middle|count|approve:release|late turn end, left unjudged/late turn ends, left unjudged|1|{1}
 planrow|middle|count|approve:release|plan row changed since its approval/plan rows changed since its approval|-|{1} {2}
-call|middle|count|approve:release|call the orchestrator made/calls the orchestrator made|-|{1}: opinion {2} · kept {3} · fallback {4} · review {5}
 instruction|middle|count|approve:release|standing instruction with no home/standing instructions with no home|-|{1}: "{2}"
-raise|middle|count|approve:release|raise of an allowance/raises of an allowance|-|{1}: {2} to {3}, {4}
+call|calls|call|approve:release|||
 standing|middle|count|approve:<name>|standing approval or use/standing approvals and uses|-|{1}
 ratio|middle|reason|approve:release|||
 acceptance|tests|reason|row:<criterion>|||
@@ -2289,6 +2288,13 @@ decision|decisions|decision|every decision|||
 aside|decisions|decision|approve:release|||
 preview|end|reason|every decision|||
 reply|end|decision|every decision|||'
+
+# The sorts of the orchestrator's calls, in the order their counts are drawn: <sort>|<one>/<many>.
+CARD_RELEASE_CALLS='design|design call/design calls
+fourth-fix|fourth-fix call/fourth-fix calls
+raise|raise of the fix cap/raises of the fix cap
+repeat|repeated full run/repeated full runs
+born|task added/tasks added'
 
 # The card's ruled length: lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40
@@ -2370,9 +2376,9 @@ _card_release_read() {  # facts on stdin -> RL_ALL, each listed kind's facts in 
 # The record of what the card counts and what it does not draw, and the count of each counted kind: RL_COUNTS holds
 # `<kind> <n>` per count kind with facts. The record is written whole or not at all, never through a link.
 _card_release_record() {  # <record file> -> 0; 1 when the record could not be written
-  local f="$1" tmp="" l facts=""
+  local f="$1" tmp l facts=""
   # The counts are worked out whether or not the record can be written, so the card still draws them.
-  [ -L "$f" ] || ! bionic_new "$f.new" || tmp="$BIONIC_NEW"
+  tmp="$(_card_release_new "$f")"
   # A counted finding's code not run again is listed with the landings that read it, as the card draws a reason's.
   while IFS= read -r l; do
     case "$l" in
@@ -2408,7 +2414,42 @@ _card_release_record() {  # <record file> -> 0; 1 when the record could not be w
         printf "\n## %s — %d, counted on the card for %s\n\n%s", k, c[k], read[k], body[k] > o; print k " " c[k] }
       for (i = 1; i <= nu; i++) printf "\n## %s — not drawn\n\n%s", un[i], body[un[i]] > o
       close(o) }')"
-  [ -n "$tmp" ] && mv -f "$tmp" "$f" 2>/dev/null || { [ -z "$tmp" ] || rm -f "$tmp" 2>/dev/null; return 1; }
+  _card_release_put "$tmp" "$f"
+}
+
+_card_release_new() { [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> a temp file beside it
+_card_release_put() {  # <temp|""> <record> -> the record replaced by the temp; 1 when it could not be
+  [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
+}
+
+# The calls: RL_CALLS_SAID, their counts by sort for the card's line; calls.md lists each with its reason, a section a
+# sort, or is removed when there is none. A sort CARD_RELEASE_CALLS lacks is listed, not counted.
+_card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
+  local f="$1" tmp=""
+  RL_CALLS_SAID=""
+  if [ -z "$RLK_call" ]; then [ -L "$f" ] || rm -f "$f" 2>/dev/null; return 0; fi
+  tmp="$(_card_release_new "$f")"
+  RL_CALLS_SAID="$( { printf '%s\n\034\n' "$CARD_RELEASE_CALLS"; printf '%s' "$RLK_call"; } | awk -v o="${tmp:-/dev/null}" -v t="${RL_REC_NAME%/*}" -v h="$RL_H8" '
+    $0 == "\034" { facts = 1; FS = "\t"; next }
+    !facts { split($0, a, "|"); ord[++ns] = a[1]; noun[a[1]] = a[2]; next }
+    { s = $2; if (!(s in n)) { if (!(s in noun)) un[++nu] = s }
+      e = $3 (($4 != "" && $4 != "-") ? ": " $4 : "") (($5 != "" && $5 != "-") ? " — because " $5 : " — no reason recorded")
+      n[s]++; body[s] = body[s] "- " e (($6 != "" && $6 != "-") ? " · " $6 : "") "\n" }
+    END {
+      sub(/.*\//, "", t)
+      printf "# Orchestrator'"'"'s calls — %s at %s\n\nEach call the orchestrator made on its own, with its reason: one section a sort, one entry a call.\n", t, h > o
+      for (i = 1; i <= ns; i++) { s = ord[i]; if (!(s in n)) continue
+        printf "\n## %s — %d\n\n%s", s, n[s], body[s] > o
+        split(noun[s], w, "/"); l = l (l == "" ? "" : " · ") n[s] " " (n[s] == 1 ? w[1] : w[2]) }
+      for (i = 1; i <= nu; i++) printf "\n## %s — %d, not counted\n\n%s", un[i], n[un[i]], body[un[i]] > o
+      close(o); printf "%s", l }')"
+  _card_release_put "$tmp" "$f"
+}
+
+# One line of the orchestrator's calls by sort and calls.md, or none.
+_card_release_calls_line() {
+  if [ -z "$RL_CALLS_SAID" ]; then printf "Orchestrator's calls — none\n"
+  else _card_hang 3 "Orchestrator's calls — $RL_CALLS_SAID — ${RL_REC_NAME%/*}/calls.md"; fi
 }
 
 # The count lines of one section's count kinds, in the table's order: `<n> <noun> — <record>`.
@@ -2524,6 +2565,7 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
   _card_release_read || return 64
   RL_REC_NAME="$2"
   _card_release_record "$1" || printf 'card.sh: release: the record %s could not be written; its counts are still drawn\n' "$1" >&2
+  _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
   _card_hang 0 "Release approval · ${RL_PROJ}${RL_REL:+ $RL_REL} · $RL_CLOCK · head $RL_H8$([ "$RL_TOTAL" -gt 0 ] && printf ' · %d of %d tasks landed' "$RL_TDONE" "$RL_TOTAL")"
   _card_release_opens
   _card_release_decisions
@@ -2545,6 +2587,7 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
   fi
   mid="$(_card_release_lines sofar 3; _card_release_counts middle; _card_release_lines ratio 3)"
   [ -z "$mid" ] || printf '\n%s\n' "$mid"
+  printf '\n'; _card_release_calls_line
   printf '\nTests\n'
   _card_release_lines acceptance 3; _card_release_lines regression 3
   while IFS= read -r l; do

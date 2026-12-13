@@ -66,9 +66,9 @@ expect_eq "KIND-0 precondition: the table prints, the draw wrote its record, and
   "$([ -n "$KINDS" ] && echo yes)|$([ -f "$KREC" ] && echo yes)|$(/usr/bin/grep -q '^## overrun' "$KREC" 2>/dev/null && echo yes)"
 # rec_entries <kind> -> the entries the record lists under the kind's section
 rec_entries() { awk -v k="$1" '/^## / { f = ($2 == k) ; next } f && /^- / { print substr($0, 3) }' "$KREC" 2>/dev/null; }
-expect_eq "KIND-1 AC-9.3 AC-9.4 every row names a section, a form of decision, reason or count, and a decision or approval that reads it; fewer than 35 rows" \
+expect_eq "KIND-1 AC-9.3 AC-9.4 every row names a section, a form of decision, reason, count or call, and a decision or approval that reads it; fewer than 35 rows" \
   "|yes" \
-  "$(printf '%s\n' "$KINDS" | awk -F'\t' 'NF < 4 || $2 == "" || ($3 != "decision" && $3 != "reason" && $3 != "count") || $4 !~ /^(every decision|(approve|row|finding|waive):)/ { printf "%s ", $1 }')|$([ "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c .)" -lt 35 ] && echo yes)"
+  "$(printf '%s\n' "$KINDS" | awk -F'\t' 'NF < 4 || $2 == "" || ($3 != "decision" && $3 != "reason" && $3 != "count" && $3 != "call") || $4 !~ /^(every decision|(approve|row|finding|waive):)/ { printf "%s ", $1 }')|$([ "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c .)" -lt 35 ] && echo yes)"
 # Each count kind with entries in the record is one line on the card: its number, its noun, the record's path.
 KCOUNT="$(printf '%s\n' "$KINDS" | awk -F'\t' '$3 == "count"' | while IFS=$'\t' read -r k _ _ _ noun sum _; do
   e="$(rec_entries "$k")"; [ -n "$e" ] || continue
@@ -76,9 +76,15 @@ KCOUNT="$(printf '%s\n' "$KINDS" | awk -F'\t' '$3 == "count"' | while IFS=$'\t' 
   if [ "$n" = 1 ]; then w="${noun%%/*}"; else w="${noun#*/}"; fi
   printf '%s %s %s\n' "$k" "$n" "$(/usr/bin/grep -cxF -- "$n $w — $KREC_NAME" "$SANDBOX/card.out")"
 done)"
-expect_eq "KIND-2 the overruns, the calls and the slow suites are counted, each on one line (the extractor reads real output)" \
-  "call 15 1|overrun 46 1|slow-suite 2 1" \
-  "$(printf '%s\n' "$KCOUNT" | /usr/bin/grep -E '^(overrun|call|slow-suite) ' | paste -sd'|' -)"
+expect_eq "KIND-2 the overruns and the slow suites are counted, each on one line (the extractor reads real output)" \
+  "overrun 46 1|slow-suite 2 1" \
+  "$(printf '%s\n' "$KCOUNT" | /usr/bin/grep -E '^(overrun|slow-suite) ' | paste -sd'|' -)"
+# The orchestrator's calls of the 2.9.0 run: fifteen rulings and eight rows it added, five born on its own call and three
+# born of a finding the fix policy leaves out.
+KCALLS="$FR_REC/calls.md"
+expect_eq "KIND-12 AC-12.1 the calls are one line of counts by sort naming calls.md, which lists each, and the so-far line lists no row" \
+  "1|15|8|0" \
+  "$(/usr/bin/grep -cx "Orchestrator's calls — 15 design calls · 8 tasks added — record/wave-60-read-the-log/calls.md" "$SANDBOX/card.out")|$(awk '/^## / { f = ($2 == "design") } f && /^- /' "$KCALLS" 2>/dev/null | /usr/bin/grep -c .)|$(awk '/^## / { f = ($2 == "born") } f && /^- /' "$KCALLS" 2>/dev/null | /usr/bin/grep -c .)|$(/usr/bin/grep -c "own call" "$SANDBOX/card.out")"
 expect_eq "KIND-3 AC-9.1 every count kind the record lists prints exactly one line, its number the record's" "" \
   "$(printf '%s\n' "$KCOUNT" | awk 'NF && $3 != 1 { printf "%s ", $0 }')"
 expect_eq "KIND-4 AC-9.1 no event of a counted kind prints its own line: no overrun, call or slow-suite line" "0|0|0" \
