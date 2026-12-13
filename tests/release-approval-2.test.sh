@@ -14,6 +14,21 @@ fc_facts() {  # <kind> -> the entries the card's record lists under that kind, o
   awk -v k="$1" '/^## / { f = ($2 == k); next } f && /^- / { print substr($0, 3) }' "$FC_FACTS" 2>/dev/null
 }
 fc_count() { printf '%s\n' "$FC_OUT" | /usr/bin/grep -cx -- "$1 — record/wave-x/release-facts.md"; }  # <n noun> -> 1 when the card prints that count line
+# The card's decisions, first on it: from the line under the opening line to the first blank line.
+fc_decisions() { printf '%s\n' "$FC_OUT" | awk 'NR > 2 && $0 == "" { exit } NR > 2 { print }'; }
+# fc_decision <words> -> the one decision whose lines, joined, hold <words>: its heading and the lines under it
+fc_decision() {
+  fc_decisions | awk -v w="$1" '
+    function done() { if (b != "" && index(f, w)) printf "%s", b; b = ""; f = "" }
+    /^[0-9]+\. |^- Not by reply: / { done() }
+    { b = b $0 "\n"; t = $0; sub(/^ +/, "", t); f = f " " t }
+    END { done() }'
+}
+# fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
+fc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open "$4" "budget: ${4#budget:}" "$5"' _ "$FC_LIB" "$RFC" "$PFC" "$1" "$2" ) >/dev/null 2>&1; }
+# fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
+# wraps onto and read without its dash
+fc_answers() { printf '%s\n' "$1" | awk '/^   - / { if (a != "") print a; a = substr($0, 6); next } /^     / && a != "" { t = $0; sub(/^ +/, "", t); a = a " " t } END { if (a != "") print a }'; }
 
 section "§JUDGE: the Tests block prints the full pass's state and the head's proof, and the release approval settles a head no pass proved"
 # fails-when: the page reads covered or green over a whole run behind the head, names a suite still owed, or leaves landings uncounted;
@@ -39,7 +54,7 @@ expect_contains "JUDGE-0 precondition: the Tests section renders the whole-suite
 expect_contains "JUDGE-1 a red the whole run left and a later landing greened: the page sets the run in the head's place, the two landings since counted, the red named with the landing that greened it" "✅ whole suite: no whole run at ${FC_F6:0:8}: in its place ?/? at ${FC_C:0:8}, 2 landings since; red there: a.test.sh green since at ${FC_F6:0:8} (T6)" "$(fc_under Tests | fc_flat)"
 expect_eq "JUDGE-1b …and the word red is on the line, never covered" "1|0" "$(fc_under Tests | fc_flat | /usr/bin/grep -cw 'red')|$(fc_under Tests | fc_flat | /usr/bin/grep -c 'covered')"
 expect_eq "JUDGE-1c …and the release is the one approval the merge asks: no merge decision apart from it" "yes|" \
-  "$(fc_has "$(fc_under Decisions | fc_flat)" 'Release 1.0.0')|$(fc_has "$(fc_under Decisions | fc_flat)" 'Merge without')"
+  "$(fc_has "$(fc_decisions | fc_flat)" 'Release 1.0.0')|$(fc_has "$(fc_decisions | fc_flat)" 'Merge without')"
 git -C "$RFC" reset -q --hard "$FC_R"
 rm -f "$FC_SEED"
 fc_plan "$(fc_floor "$FC_C" a.test.sh)
@@ -48,7 +63,7 @@ fc_page --preview
 expect_contains "JUDGE-2 the control: no landing greened it, the page marks the run in the head's place red, its red not since, one landing since" "✖️ whole suite: no whole run at ${FC_R:0:8}: in its place ?/? at ${FC_C:0:8}, 1 landing since; red there: a.test.sh not since" "$(fc_under Tests | fc_flat)"
 expect_contains "JUDGE-2b …names the suite the whole run left red, and its exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_under Tests | fc_flat)"
 expect_absent "JUDGE-2c …and does not read covered" "covered" "$(fc_under Tests | fc_flat)"
-expect_contains "JUDGE-2d …and the card puts its decisions, the release among them" "Release 1.0.0" "$(fc_under Decisions | fc_flat)"
+expect_contains "JUDGE-2d …and the card puts its decisions, the release among them" "Release 1.0.0" "$(fc_decisions | fc_flat)"
 rm -f "$FC_REC"/release-approval-*.md
 # fails-when: the printer reads green only at the pass's own head, so the card asks the merge at a docs head.
 # ck_ans -> the checked advance's answer from RC and OUT: 0 advance, 1 refuse, x<exit> a check that exited non-zero.
@@ -471,8 +486,8 @@ poke "$RFC" reply "$FC_SNR"
 expect_eq "SENT-3 the reply that carries the open S2, which states none, refuses (exit 1) naming it, and writes no approval" "1|yes|" \
   "$RC|$(fc_has "$OUT" "the reply carries $FC_SC (decision $FC_SNN), which states no Known-limits sentence")|$(fc_appr release)"
 FC_SN="$(fc_said "$FC_SC")"; fc_page
-expect_eq "SENT-4 stated, the decision draws the sentence its carry takes, and its replay line holds it" "0|yes|yes" \
-  "$FC_SN|$(fc_has "$(fc_under Decisions | fc_flat)" "carried, it reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval card: fixed|stated=The sentence of adversarial-whole.md#1.")"
+expect_eq "SENT-4 stated, the decision's carry answer draws the sentence it carries, and its replay line holds it" "0|yes|yes" \
+  "$FC_SN|$(fc_has "$(fc_answers "$(fc_decision 'a path you use could break')" | /usr/bin/grep '^carry')" "it ships as a known limit of this release, which reads: The sentence of adversarial-whole.md#1.")|$(fc_has "$(fc_table)" "|key=finding:$FC_SC|default=finding-move $FC_SC fix|other=finding-move $FC_SC defer|pick=default|choices=fix/carry|why=the release approval card: fixed|stated=The sentence of adversarial-whole.md#1.")"
 poke "$RFC" reply "$FC_SNR"
 expect_eq "SENT-5 the one reply replays (exit 0): the approval written, the carry's move stating its sentence" "0|1|1" \
   "$RC|$(fc_appr release | grep -c .)|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$FC_SC|to=defer|.*|words=$FC_SNR|.*|stated=The sentence of adversarial-whole.md#1.|" "$FC_LOG")"
@@ -757,6 +772,9 @@ expect_contains "RA-4b …naming the allowance and the words" 'no overrun-tools 
 poke "$RFC" approve raise overrun-tests 'down to 9000'
 expect_eq "RA-5 a number not above the allowance's value: refused (exit 1) naming it, nothing appended" "1|0|yes" \
   "$RC|$(ra_said)|$(fc_has "$OUT" '"down to 9000" names no number above its value, 10000')"
+fc_ask budget:tests:T1 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
+fc_ask budget:code:T1 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
+fc_page --preview; RA_ASKED="$(fc_decisions | fc_flat)"
 poke "$RFC" approve raise overrun-tests 'raise tests to 12000'; RA_RC="$RC"
 poke "$RFC" approve raise size-room 'room to 50,000'; RA_RC="$RA_RC|$RC"
 poke "$RFC" approve raise fix-cap 'cap to 4'; RA_RC="$RA_RC|$RC"
@@ -770,6 +788,9 @@ expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no 
 fc_page --preview; RA_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 expect_eq "RA-10 AC-10.1 the card counts the raise, and its record lists it with its allowance and its value before and after" "0|yes|yes" \
   "$FC_RC|$(fc_has "$RA_OUT" 'raises of an allowance — record/wave-x/release-facts.md')|$(fc_has "$(fc_facts raise)" 'overrun-tests: 10000 to 12000')"
+expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
+  "yes|yes|0|yes|1" \
+  "$(fc_has "$RA_ASKED" 'Not by reply: tests 9000/0')|$(fc_has "$RA_ASKED" 'Not by reply: code 900/0')|$(fc_decisions | /usr/bin/grep -c 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Not by reply: code 900/0')|$(fc_owed | /usr/bin/grep -cx 'budget:code:T1')"
 rm -f "$(bash -c '. "$1/owed.sh" && owed_approved "$2"' _ "$FC_LIB" "$PFC")"
 
 section "§STANDING-USES: the card counts the standing approvals and their uses, the record lists each with one line per use and its date, and none when the log holds none"
@@ -875,5 +896,35 @@ anchor file payload/scripts/lib/reader.sh '"|scope=" vf("scope")' '"|scope=" vf(
 expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
   "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../$SF_P" "$SF_M/$SF_P" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
 git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
+
+section "§PLAIN: a decision says in a sentence what is decided, and for each answer what follows"
+# fails-when: a decision is drawn as an id and a status word alone: a criterion's without its Test design row's words, a
+# finding's without its sentence, an ask's without its own text; an answer names no consequence.
+# pl_plain <decision> -> `<heading words>|<answers>|<answers that name what follows>`: the heading's words past its id, the
+# answer lines, and those whose text after the answer is four words or more
+pl_plain() {
+  local a; a="$(fc_answers "$1")"
+  printf '%s|%s|%s' "$(printf '%s\n' "$1" | awk '/^[0-9]+\. |^- Not by reply: / { h = 1 } h && !/^   - / { print } /^   - / { exit }' | fc_flat | wc -w | tr -d ' ')" \
+    "$(printf '%s\n' "$a" | /usr/bin/grep -c .)" "$(printf '%s\n' "$a" | awk -F': ' 'NF > 1 { $1 = ""; if (split($0, w, " ") >= 4) n++ } END { print n + 0 }')"
+}
+PL_SAID='A failed write is reported as saved, so your change is lost'
+fc_record adversarial-whole adversarial whole $'finding: 1 S2 on lib/x.sh:1 x_write skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$PL_SAID."
+fc_plan "$FC_GOOD" "" fc_owed_now
+fc_ask budget:tests:T1 'tests 9000/0 at the landing of T1, past its rule of 4000 over: nothing landed, and the person rules'
+fc_page --preview
+PL_ROW="$(fc_decision 'AC-1.2')"; PL_FIND="$(fc_decision "$PL_SAID")"; PL_ASK="$(fc_decision 'tests 9000/0 at the landing of T1')"
+expect_eq "PLAIN-0 precondition: the card draws (exit 0), and the extractor finds the criterion's, the finding's and the ask's decision" "0|yes|yes|yes" \
+  "$FC_RC|$([ -n "$PL_ROW" ] && echo yes)|$([ -n "$PL_FIND" ] && echo yes)|$([ -n "$PL_ASK" ] && echo yes)"
+expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design row's words, what its test fails when, and each of its two answers says what follows" \
+  "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_ROW" | fc_flat)" 'Its test fails when: a second planted defect.')|$(fc_answers "$PL_ROW" | /usr/bin/grep -q '^waive (recommended, default): AC-1.2 is waived on your word' && echo yes)|$(fc_answers "$PL_ROW" | /usr/bin/grep -q '^run it: AC-1.2 stays open' && echo yes)|$(pl_plain "$PL_ROW" | cut -d'|' -f2-)"
+expect_eq "PLAIN-2 AC-8.1 the finding's decision is its stated sentence, and each of its two answers says what follows" \
+  "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended, default): a row is added to fix it' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry: it ships as a known limit' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
+expect_eq "PLAIN-3 AC-8.1 the ask is drawn in its own text, not by reply, and each of its two answers says what follows" \
+  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^- Not by reply: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^raise: name a higher rule; overrun-tests is raised to it' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and T1 lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
+expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each heading holds more than six words" "yes|yes|yes" \
+  "$([ "$(pl_plain "$PL_ROW" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_FIND" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_ASK" | cut -d'|' -f1)" -gt 6 ] && echo yes)"
+expect_eq "PLAIN-5 AC-7.1 the line under the title is the page for the person's decisions, counting the ask apart from those the reply answers" "yes" \
+  "$(printf '%s\n' "$FC_OUT" | sed -n 2p | /usr/bin/grep -qE '^This page is for your decisions: you owe [0-9]+, [0-9]+ answered by your reply and 1 in your own words\.$' && echo yes)"
+fc_record adversarial-whole adversarial whole
 
 finish
