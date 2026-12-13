@@ -17,7 +17,7 @@
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
 #     bash card.sh release-kinds                        (the table of the kinds of fact the release card draws)
-#     bash card.sh release-shape                        (the three numbers the release card's length holds to)
+#     bash card.sh release-shape                        (the release card's three length limits)
 #     bash card.sh sitrep <sheet>          < judgment   (the sitrep card)
 #     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone)
 #     bash card.sh fold                    < lines      (each `<hang> TAB <text>` folded at the shared width)
@@ -2252,14 +2252,11 @@ CF_CHECKED
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
 #   landed      <commit> <row> <suites> <state>   read by a finding's note of code not run again, never drawn
 #
-# A kind's form says how it is drawn: a decision at the top, below the line that says how many the person owes, its
-# sentence then one line an answer saying what that answer does; a reason whole, in its section, for the decision or
-# approval it names; a count as one line in its section, `<n> <noun> — <record>`, its facts listed in the record
-# `card.sh release` writes, one section a kind. A fact of a kind the table does not hold is written to that record and
-# not drawn. A count kind's noun is `<one>/<many>`; its sum is `-` when each fact counts one, else the field whose
-# number it adds; its line is the record's entry, `{k}` its k-th field, `*<n>` its first n fields joined, or all its
-# fields joined when it names none; a field `-` is left out of a join.
-# Lists print in the order they came. No title refuses (64).
+# A kind's form: a decision is drawn first, its sentence then a line an answer; a reason whole, in its section; a count
+# as one line, `<n> <noun> — <record>`, its facts listed in the record `card.sh release` writes, a section a kind. A
+# kind the table lacks is recorded, not drawn. A count's noun is `<one>/<many>`; its sum `-` counts each fact one, else
+# names the field it adds; its line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, or all
+# joined; a `-` field is left out. Lists keep their order. No title refuses (64).
 CARD_RELEASE_KINDS='title|title|reason|every decision|||
 early|bottom|reason|every decision|||
 check|bottom|reason|approve:release|||
@@ -2293,9 +2290,7 @@ aside|decisions|decision|approve:release|||
 preview|end|reason|every decision|||
 reply|end|decision|every decision|||'
 
-# The card's length, which the person ruled: what is no decision fits CARD_RELEASE_OUTSIDE lines, one decision
-# CARD_RELEASE_DECISION, and the first decision starts by line CARD_RELEASE_FIRST. `card.sh release-shape` prints
-# them for the card's suite.
+# The card's ruled length: lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40
 CARD_RELEASE_DECISION=6
 CARD_RELEASE_FIRST=10
@@ -2471,9 +2466,7 @@ _card_release_lines() {  # <kind> <hang> [<field>]
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_hang "$2" "${CARD_CELLS[${3:-1}]:-}"; }; done <<< "$(_card_release_of "$1")"
 }
 
-# One decision: its sentence, then one line an answer, `- <label>[ (recommended, default)]: <what it does>`. It
-# takes at most CARD_RELEASE_DECISION lines: past them the sentence is cut, ending in `…`, and then each answer
-# keeps its first line.
+# One decision, at most CARD_RELEASE_DECISION lines: past them the sentence is cut with `…`, then each answer to a line.
 _card_release_decision() {  # <sentence> [<answer line>]...
   local head ans a n k i
   local -a hl=() al=() one=()
@@ -2496,8 +2489,7 @@ _card_release_decision() {  # <sentence> [<answer line>]...
   for a in "${al[@]}"; do printf '%s\n' "${a#*"$CARD_TAB"}"; done
 }
 
-# The decisions, first on the card: those the reply answers, numbered as its replay table numbers them, then the asks
-# the person answers in their own words, each in its own text.
+# Those the reply answers, numbered as its replay table is, then the asks answered in the person's words.
 _card_release_decisions() {
   local i l lab mark k
   local -a ans=()
@@ -2516,7 +2508,6 @@ _card_release_decisions() {
   done <<< "$RLK_aside"
 }
 
-# The line under the title: what the page is for, and how many decisions the person owes.
 _card_release_opens() {
   local a n w
   a="$(printf '%s' "$RLK_aside" | /usr/bin/grep -c .)"; n=$((RL_N + a))
@@ -2543,7 +2534,6 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
     printf 'Goals — none declared\n'
   else
     n=0
-    # A goal reached is the plan's to list; the card draws those not reached.
     while IFS= read -r g; do
       [ -n "$g" ] || continue
       _card_split "$g"; n=$((n + 1))

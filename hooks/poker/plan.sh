@@ -1561,33 +1561,24 @@ BRF_EOF
 
   # ---------------------------------------------------------------- the release approval card
   #
-  # `release-approval [--preview] [--against <key>]... [<plan>]` renders from the record alone what the run reached,
-  # what the machine proved, what the readers judged and what is the user's. The verb gathers the facts (`rr_facts`)
-  # and `card.sh release` draws the page, its decisions first and heaviest first (`rr_order`), from its one table of kinds
-  # (`card.sh release-kinds`): a kind that is no decision or reason is one count line, and every draw, the preview's
-  # too, writes the lists behind those lines, and every fact the card does not draw, to `record/<slug>/release-facts.md`.
+  # `release-approval [--preview] [--against <key>]... [<plan>]`: `rr_facts` gathers the run's facts, `card.sh release`
+  # draws them by its table of kinds, and every draw writes what it counts or leaves undrawn to
+  # `record/<slug>/release-facts.md`.
   #
-  # A decision is: every approval an open row reads not yet given; every question waiver the person owes; every
-  # matrix row neither proved nor waived; and a finding only under `--against finding:<record>#<n>`. Its sentence is
-  # the record's that raised it, a criterion's from its Test design row and a finding's stated one, and each answer
-  # says what it does. Every other ask waiting on the person is listed with them in its own text, answered in the
-  # person's words, never by the reply. Other findings
-  # follow the policy: a line under Findings when one awaits the person, counted otherwise. A decision has two
-  # choices; the recommendation is the default unless `--against <key>` names it, or names a row or criterion to fix
-  # first. The regression is never a decision.
+  # A decision: an approval an open row reads, not given; a question waiver owed; a criterion neither proved nor waived;
+  # a finding only under `--against finding:<record>#<n>`. Its sentence is its record's, and each answer says what it
+  # does; any other ask on the person is listed in its own text, for their words. The default is recommended unless
+  # `--against` names it, or a row to fix first. The regression is never a decision.
   #
-  # On the bound run, when `card.sh early` holds, the page is printed, each approval and waiver it puts is opened on
-  # the ledger, and the page is written beside the records as `release-approval-<head8>.md` with its replay table:
+  # On the bound run, when `card.sh early` holds, the page is printed, its asks opened, and it is written as
+  # `release-approval-<head8>.md` beside the records, with its replay table:
   #
   #   release-approval/v1|plan=<plan>|head=<40-hex>|at=<ISO>|decisions=<n>
   #   release-approval/v1|dec=<k>|key=<key>|default=<verb args…|->|other=<verb args…|->|pick=<default|other>|choices=<word>/<word>|why=<why|->[|stated=<sentence>]
   #
-  # `choices=` holds the word a reply names each choice by, the default's then the other's: the first word of its label.
-  #
-  # Early: `CARD-EARLY — <reason>` on stderr, exit 0, nothing written. `--preview` renders whatever the facts, the
-  # reason first when early, and records no page and opens nothing. REFUSED (1), nothing written: a plan that is not the bound
-  # run, a branch naming no commit, an `--against` naming nothing. A page under the old name (`$RR_OLD_VERB`) is read
-  # by `reply` and the situation report, never written.
+  # `choices=` holds each label's first word, the word a reply names it by. Early: `CARD-EARLY — <reason>` on stderr,
+  # exit 0, nothing written. `--preview` records no page and opens nothing. REFUSED (1), nothing written: a plan not the
+  # bound run, a branch naming no commit, an `--against` naming nothing. A page named `$RR_OLD_VERB` is read, never written.
   rr_field() {  # <disposition line> <name> -> the value of name="…" or of name=<word>
     local l="$1" n="$2" v
     case "$l" in
@@ -1664,8 +1655,7 @@ RR_MATRIX
   }
 
   # The order of the decisions is the call's weight, hardest to undo first: the release, the merge, any other
-  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order, so the rows
-  # stay together at the end, where the Bottom line names them as one range of decisions.
+  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order.
   rr_weight() {  # <kind> <key> -> the call's weight, 0 the heaviest
     case "$1:$2" in
       approve:approve:release) printf 1 ;;
@@ -1700,7 +1690,7 @@ RR_MATRIX
       { print }')"$'\n'
   }
 
-  # A criterion's decision is said in its Test design row's words: what it is tested over, and what its test fails on.
+  # A criterion's sentence is its Test design row's: what it is tested over, and what its test fails on.
   rr_criterion_says() {  # <criterion> <why> -> the decision's sentence
     local c ap="" fw=""
     c="$(plan_read_row "$PV_PLAN" "$PLAN_READ_CRITERIA" criterion "$1" 2>/dev/null)" || c=""
@@ -1711,8 +1701,7 @@ RR_MATRIX
     printf '.'
   }
 
-  # An ask the person answers in their own words: what each answer does, by the ask's kind, `<answer>\t<what it does>`
-  # a line. A budget's ask is answered by a raise of its allowance, which closes it.
+  # An ask's answers by its kind, `<answer>\t<what it does>` a line; a raise of its allowance answers a budget's.
   rr_ask_answers() {  # <key>
     local b r
     case "$1" in
