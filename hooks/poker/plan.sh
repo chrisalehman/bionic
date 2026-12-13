@@ -1934,7 +1934,7 @@ RR_MATRIX
       printf '%s\n' "$RR_GAP" >&2
     fi
 
-    # Every fact is a reader answer over the kept fold, so the page says what the log holds now; the rows are `units_rows`'s.
+    # Every fact is a reader answer over the kept fold, so the page says what the log holds now; rows are `units_rows`'s.
     RR_PROJ="$(git_common_dir "$PV_REPO")"
     case "$RR_PROJ" in */.git) RR_PROJ="${RR_PROJ%/.git}"; RR_PROJ="${RR_PROJ##*/}" ;; *) RR_PROJ="${PV_REPO##*/}" ;; esac
     RR_AGAIN="release-approval$([ "$RR_PREVIEW" != yes ] || printf ' --preview') $PV_PLAN"

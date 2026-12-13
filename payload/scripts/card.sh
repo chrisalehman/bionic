@@ -2234,8 +2234,8 @@ CF_CHECKED
   [ "$held" = 0 ] && [ "$any" = 1 ]
 }
 
-# ── The release approval card, from hooks/poker/plan.sh's facts on stdin, one a line, tab-separated: a kind, then its
-# fields. CARD_RELEASE_KINDS is the one table of the kinds; their fields:
+# ── The release approval card, from hooks/poker/plan.sh's facts on stdin, one a line, tab-separated: a kind, then
+# its fields. CARD_RELEASE_KINDS is the one table of the kinds; their fields:
 #
 #   title       <project> <release> <clock> <head8> <tasks landed> <tasks>
 #   early       <why>    preview    criteria <in the matrix> <waived>    miss <AC>    owed <AC> <close|later>
@@ -2249,7 +2249,7 @@ CF_CHECKED
 #   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->
 #   finding | finding-fixed | finding-carried | finding-unlogged | finding-unstated
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
-#   landed      <commit> <row> <suites> <state>   read by a finding's note of code not run again, never drawn
+#   landed      <commit> <row> <suites> <state>   read by a finding's unrun note, never drawn
 #
 # Forms: a decision first, its sentence then a line an answer; a reason whole, in its section; a count one line,
 # `<n> <noun> — <record>`, its facts in the record, a section a kind; a call counted by sort on one line, listed in
