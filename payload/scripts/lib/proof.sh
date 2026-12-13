@@ -655,7 +655,7 @@ proof_move_line() {
     END { if (l != "") print l }'
 }
 
-# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding of a review whose newest whole move is to fixed.
+# _proof_moved_fixed <plan> [<tree>] -> `<row><TAB><record>#<n>` per finding of a review whose newest whole move is to fixed.
 _proof_moved_fixed() {
   local k a b c p=""
   _proof_reviews_load "$1" || return 2
@@ -663,7 +663,7 @@ _proof_moved_fixed() {
     case "$k$b" in Mfixed) printf '%s\t%s\n' "$c" "$a" ;; P*) p="$p$a"$'\n' ;; esac
   done <<< "$_PROOF_REVIEWS"
   [ -n "$p" ] || return 0
-  _proof_findings_load "$1" || return 2
+  _proof_findings_load "$1" "${2:-}" || return 2
   printf '%s\034\n%s\n' "$p" "$_PROOF_FINDINGS" | awk "$(proof_bind_awk)"'
     $0 == "\034" { items = 1; next }
     !items { if ($0 != "") rp[$0] = 1; next }
@@ -678,7 +678,7 @@ proof_findings_standing() {
   [ -f "$plan" ] || return 0
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reader_load && _proof_roots_load && _proof_fields || return 2
-  _proof_findings_load "$plan" && _proof_reviews_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
+  _proof_findings_load "$plan" "$tree" && _proof_reviews_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
   fixed="$(proof_fixed "$plan" "$tree")" || return 2
   docs="$(docs_root "$tree" 2>/dev/null)"
   moves="$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
@@ -769,7 +769,7 @@ proof_fixed() {
 _proof_fixed_made() {
   local plan="${1:-}" tree="${2:-}" born moved mf rec out gt="" heads="" lands="" byrow="" k id row c how l
   [ -f "$plan" ] || return 0
-  mf="$(_proof_moved_fixed "$plan")" || return 2
+  mf="$(_proof_moved_fixed "$plan" "$tree")" || return 2
   [ -n "$mf" ] || { _proof_units_load && units_born_logged "$plan"; } || return 0
   _proof_units_load || return 0
   declare -F units_born_findings >/dev/null 2>&1 && declare -F units_rows >/dev/null 2>&1 || return 0
@@ -1667,15 +1667,15 @@ _proof_out_at() {
 }
 # _proof_state_at <plan> -> 0 with _PROOF_FACTS_KEY its run's facts' key; 2 unread or no run
 _proof_state_at() { _proof_reader_load && _proof_facts "$1" >/dev/null && [ -n "$_PROOF_FACTS_KEY" ]; }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, a restated one's then its earlier id's
-# fields, read once a load, or the hold's; 2 unread
+# _proof_findings_load <plan> [<tree>] -> 0 with _PROOF_FINDINGS the lists' finding items, a restated one's then its
+# earlier id's fields, read once a load, or the hold's; 2 unread
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
   _proof_state_at "$1" || return 2
   [ "$_PROOF_FINDINGS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_FINDINGS="$(reader_filter "$1" finding lists '$1 == "finding"')" || return 2
-  _proof_restated_load "$1" || return 2
+  _proof_restated_load "$1" "${2:-}" || return 2
   [ -z "$_PROOF_RESTATED" ] || _PROOF_FINDINGS="$(printf '%s\n\034\n%s\n' "$_PROOF_RESTATED" "$_PROOF_FINDINGS" | awk -F'\t' '
     $0 == "\034" { items = 1; next }
     !items { if (NF == 2) { np++; pid[np] = $1; pea[np] = $2 } next }
@@ -1687,7 +1687,8 @@ _proof_findings_load() {
 }
 # proof_finding_key <var> <question> <title> -> <var>: a question's finding under one title is one, in any pass.
 proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
-# _proof_restated_load <plan> -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates; 2 unread.
+# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates,
+# the records read under <tree>, else the plan's own; 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
   local k rec q cq="" new="" ps="" docs="" got="" seen="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
@@ -1695,8 +1696,9 @@ _proof_restated_load() {
   _proof_reviews_load "$1" || return 2
   case "$_PROOF_REVIEWS" in *"${nl}P${tab}"*) : ;; *) _PROOF_RESTATED=""; return 0 ;; esac
   [ "$_PROOF_RESTATED_OF" != "$1$nl$_PROOF_REVIEWS" ] || return 0
-  k="${1%/*}"; [ "$k" != "$1" ] || k=.
-  _proof_roots_load; docs="$(docs_root "$(git -C "$k" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null)"
+  k="${2:-}"; q="${1%/*}"; [ "$q" != "$1" ] || q=.
+  [ -n "$k" ] || k="$(git -C "$q" rev-parse --show-toplevel 2>/dev/null)"
+  _proof_roots_load; docs="$(docs_root "$k" 2>/dev/null)"
   while IFS='	' read -r k rec _; do
     case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
   done <<< "$_PROOF_REVIEWS"
