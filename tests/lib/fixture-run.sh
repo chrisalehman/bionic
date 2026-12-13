@@ -17,7 +17,7 @@ FX_SID=f1x7c0de-0000-4000-8000-00000000a001
 FX_PROSE="The writer of this row changes the one made file the row names and the test beside it, and nothing else in the tree. Its brief names the suites it may run and the record it writes; the made rulings above bind it, and a judgment it makes beyond them is logged in the run's assumptions before its last commit. When the approach is blocked it stops and says so, and when a check it runs expects no match it ends that check so that none found is a pass. Its record names what it built, the two sizes of the code, its red and green logs, each site it reused, and anything it left for another row."
 
 FX_WRITERS=" proof_bind_event proof_approval_event proof_step_event proof_handoff_event proof_order_event
-  proof_decision_event proof_event proof_debt_event proof_waiver_event proof_finding_event units_born_event
+  proof_decision_event proof_event proof_waiver_event proof_finding_event units_born_event
   units_dispatch_back worktree_tree_event line_event line_ready_event line_candidate_event line_verdict_event
   line_returned_event line_published_event line_run_event line_hand_event _owed_act "
 
@@ -188,16 +188,16 @@ _fx_calls() {
   rm -f "$tmp"
 }
 
-# A row's padding draws a real run's event mix (the histogram of a 4,346-line log): of each hundred lines, ask 21, run 16,
-# stop 15, debt 12, hand 10, verdict 7, room 6, tree 4, dispatch 3, candidate 3, finding 2, standing 1. Line j of a
-# row's padding is FX_MIX's place (j - 1) % 100. An upper-case letter opens what the lower-case ones before it close
+# A row's padding draws a real run's event mix (a 4,346-line log's histogram, its retired debt lines written as stops):
+# of each hundred lines, stop 27, ask 21, run 16, hand 10, verdict 7, room 6, tree 4, dispatch 3, candidate 3, finding 2,
+# standing 1. Line j of a row's padding is FX_MIX's place (j - 1) % 100. An upper-case letter opens what the lower-case ones before it close
 # (ask a b A, tree t T, finding f F), and a row's lines are written from its highest j down, so an ask is opened, sent and
 # replied, a tree added and removed and a finding raised and fixed within the row's padding; a closer whose opener lies
 # past the padding's top is a stop line in its place. The padding only repeats what the core lays and a real run
 # repeats: an ask of a kind the core asks, a hand act of the core's reason, a candidate and a standing line each a commit
 # of their own. A thing a printer prints whole, a shown ruling or a ruled decision, is the core's fixed set, so what is
 # printed is the same at any length.
-FX_MIX=srdumabAvsrdcvuabArsdtTpuabArsmdvkrsdfFuabArcvsdmxrudspabAvrsdmurssrtTdsabAruvcmrsdpkabArsudrmsdrsrv
+FX_MIX=srsumabAvsrscvuabArsstTpuabArsmsvkrssfFuabArcvssmxrusspabAvrssmurssrtTssabAruvcmrsspkabArsusrmssrsrv
 _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
   local i="$1" j="$2" n="${3:-$2}" k top t w
   k="${FX_MIX:$(( (j - 1) % 100 )):1}"
@@ -210,8 +210,6 @@ _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
          "ready=T$((i + 1)),T$((i + 2))" launched= declined= missed=0 idle= room=0 ;;
     r) _fx_c line_run_event @L "log=.bionic/tmp/runs/T$i-p$j-fx-$i.test.sh.log" "head=$FX_BASE" dirty=0 rc=$((j % 4 == 0)) \
          "sha256=$FX_SHA" starter=orchestrator ;;
-    d) _fx_c proof_debt_event @P "concept=fx-concept-$((i % 40))" kind=duplicate \
-         "sites=lib/fx-$i.sh:1, lib/fx-$((i + 2)).sh:1" "raised-by=record/$FX_NAME/critic-structure.md" "touches=$i" ;;
     u) _fx_c line_hand_event @P turn-end-unjudged "ran out of time" deadline=7 ;;
     k) _fx_c line_hand_event @P stop-run "the machine was slow, so the writer was paused with its work kept" "name=T$i" ;;
     v) _fx_c line_verdict_event @P "row=T$i" "commit=$FX_PC" "suite=fx-$i.test.sh" result=green \
@@ -314,10 +312,8 @@ _fx_row() {
   [ $((i % 5)) -ne 0 ] || _fx_c line_event @P standing "head=$c" "suite=fx-$i.test.sh" lines=2 \
     "log=.bionic/docs/record/$FX_NAME/line/T$i-standing.log" cause=code against=-
   _fx_c worktree_tree_event @R "$FX_SID" "T$i" @NONE "$br" @NONE "T$i" @P
-  _fx_c proof_debt_event @P "concept=fx-concept-$((i % 40))" kind=duplicate "sites=lib/fx-$i.sh:1, lib/fx-$((i + 2)).sh:1" \
-    "raised-by=record/$FX_NAME/critic-structure.md" "touches=$i"
-  [ $((i % 10)) -ne 5 ] || _fx_c proof_debt_event @P "concept=fx-concept-$((i % 40))" kind=duplicate "sites=lib/fx-$i.sh:1" \
-    "raised-by=record/$FX_NAME/critic-structure.md" "touches=$i" "burned=T$i"
+  _fx_c line_event @P room "free=$((i % 3))" "waiting=$((i % 40))" running=1 key=
+  [ $((i % 10)) -ne 5 ] || _fx_c line_event @P room free=0 "waiting=$((i % 40))" running=2 key=
 }
 
 # _fx_reader <i> -> review row i born, launched, and its launch taken back once its reading is recorded: a review row

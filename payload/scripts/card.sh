@@ -12,7 +12,6 @@
 #     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines)
 #     bash card.sh regression <scale> [<plan>]          (the regression line the Step-0 card prints)
 #     bash card.sh inherited <requirements file>       (the inherited deferrals, tagged; close-out's)
-#     bash card.sh inherited-debt <requirements file>  (its open debt: lines, which inherited withholds; close-out's)
 #     bash card.sh early <plan>                         (the CARD-EARLY line, or what the release approval card settles)
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
@@ -47,15 +46,13 @@ CARD_SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/plan.sh"
 # shellcheck source=/dev/null
-. "${CARD_SELF_DIR}/lib/debt.sh"
-# shellcheck source=/dev/null
 . "${CARD_SELF_DIR}/lib/scale.sh"
 
 # A task-scale run writes its design in its plan; the whole-card verbs set this from the artifact's `scale:`.
 CARD_SCALE="wave"
 
 _card_usage() {  # <message>
-  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh <inherited|inherited-debt> <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
+  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
     "${1:-no row kind}" >&2
   exit 64
 }
@@ -1252,8 +1249,8 @@ _card_disposals() {  # <requirements file> -> `<adopted|again|closed>\t<id>\t<li
 }
 
 # _card_inherited <requirements file> -> `<open|adopted|again|closed>\t<deferred line>` per predecessor line, then
-# `unknown\t<disposal line>` per disposal naming none or of no shape. A `debt:` line prints
-# `open`, or `unknown` when `DEBT_LINE_ERE` refuses it.
+# `unknown\t<disposal line>` per disposal naming none or of no shape, and `dropped\t<line>` per `debt:` line: the
+# deleted debt list's, counted on the Step 1 card and never carried.
 _card_inherit_from() {  # <requirements file> -> the continuation its run inherits from, or nothing
   local root slug
   root="$(_card_plan_root "$1")"
@@ -1267,7 +1264,7 @@ _card_inherited() {
   [ -n "$(_card_plan_root "$1")" ] || return 0
   cont="$(_card_inherit_from "$1")"
   [ -n "$cont" ] || cont=/dev/null
-  CARD_DISPOSALS="$(_card_disposals "$1")" DEBT_LINE_ERE="$DEBT_LINE_ERE" awk '
+  CARD_DISPOSALS="$(_card_disposals "$1")" awk '
     BEGIN {
       n = split(ENVIRON["CARD_DISPOSALS"], d, "\n")
       for (i = 1; i <= n; i++) {
@@ -1283,9 +1280,7 @@ _card_inherited() {
       split($0, f, /[ \t]+/); seen[f[2]] = 1
       print ((f[2] in kind) ? kind[f[2]] : "open") "\t" $0
     }
-    s && /^debt:[ \t]/ {
-      print (($0 ~ ENVIRON["DEBT_LINE_ERE"]) ? "open" : "unknown") "\t" $0
-    }
+    s && /^debt:[ \t]/ { print "dropped\t" $0 }
     END { for (i = 1; i <= m; i++) if (!(ord[i] in seen)) print "unknown\t" said[ord[i]] }' "$cont"
 }
 
@@ -1316,12 +1311,6 @@ _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 o
     [ -n "$w" ] && bionic_need said.sh user_said && user_said "$w" "$plan" && continue
     _card_inherit_refuse "$l" "carried twice already (from=$f), and its again: carries no words the person typed: again: $id said=\"<their words>\", or fix it as REQ-<n>, or close it"
   done <<< "$2"
-}
-
-_card_debt_refuse() {  # <the debt line>
-  printf 'card.sh: step1 refused — the newest continuation carries a debt: line that does not parse\n  %s\n' \
-    "$1" >&2
-  exit 2
 }
 
 # ── The Step 0 configuration card, from the frontmatter of the plan beside the requirements file
@@ -1459,16 +1448,18 @@ _card_config() {  # <artifact path as given> — the Step-0 card's settings, See
 
 # ── The inherited line: counts of the carried, adopted, again and closed lines, and where they are listed.
 _card_inherited_line() {  # <the _card_inherited reading> <artifact path as given>
-  local root cont counts
+  local root cont counts dropped
   root="$(_card_plan_root "$2")"
   cont="$(_card_inherit_from "$2")"
-  counts="$(printf '%s\n' "$1" | awk -F'\t' '$1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ }
-    $1 == "closed" { k++ } END { printf "%d inherited · %d adopted · %d carried · %d closed", n, a, c, k }')"
+  { IFS= read -r counts; IFS= read -r dropped; } < <(printf '%s\n' "$1" | awk -F'\t' '$1 == "dropped" { d++; next }
+    $1 != "" { n++ } $1 == "adopted" { a++ } $1 == "again" { c++ } $1 == "closed" { k++ }
+    END { printf "%d inherited · %d adopted · %d carried · %d closed\n%d\n", n, a, c, k, d }')
   if [ -n "$cont" ]; then
     _card_labelled 2 Inherited "${counts} · listed in ${cont#"$root"/}#Deferrals" 11
   else
     _card_labelled 2 Inherited "${counts} · no closed run above this one" 11
   fi
+  [ "${dropped:-0}" = 0 ] || _card_labelled 2 Dropped "${dropped} debt: line$([ "$dropped" = 1 ] || echo s) of an older release dropped: the debt list is gone" 11
 }
 
 _card_step0() {  # <artifact path as given>
@@ -1484,7 +1475,6 @@ _card_step1() {  # <citation path> <artifact path as given>
   l="$(printf '%s\n' "$inh" | sed -n "s/^unknown${CARD_TAB}//p" | head -1)"
   case "$l" in
     '') ;;
-    debt:*) _card_debt_refuse "$l" ;;
     *) _card_inherit_refuse "$l" ;;
   esac
   _card_twice "$2" "$inh"
@@ -3211,14 +3201,9 @@ case "$1" in
   inherited)
     [ "$#" -eq 2 ] || _card_usage "inherited takes exactly one requirements file path (got $(( $# - 1 )))"
     inh="$(_card_inherited "$2")"
-    l="$(printf '%s\n' "$inh" | awk -F '\t' '$1 == "unknown" && index($2, "debt: ") != 1 { print $2; exit }')"
+    l="$(printf '%s\n' "$inh" | sed -n "s/^unknown${CARD_TAB}//p" | head -1)"
     [ -z "$l" ] || _card_inherit_refuse "$l"
-    # close-out carries debt lines itself, so they are withheld here.
-    [ -z "$inh" ] || printf '%s\n' "$inh" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^open${CARD_TAB}debt: " || true
-    exit 0 ;;
-  inherited-debt)
-    [ "$#" -eq 2 ] || _card_usage "inherited-debt takes exactly one requirements file path (got $(( $# - 1 )))"
-    _card_inherited "$2" | awk -F '\t' '$1 == "open" && index($2, "debt: ") == 1 { print substr($0, 6) }'
+    [ -z "$inh" ] || printf '%s\n' "$inh" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^dropped${CARD_TAB}" || true
     exit 0 ;;
   sitrep|sitrep-check)
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one sheet file; the $([ "$1" = sitrep ] && echo judgment || echo card) comes on stdin (got $(( $# - 1 )))"

@@ -126,7 +126,7 @@ date and the effort that adopted it.
   with the same identifying fields replaces the earlier; `cancel` retracts one.
   *(adopted 2026-11-12, wave-50-one-log)*
 - **event type** — the kind a log line names, `ev=<type>`, from a closed list (`step`,
-  `approval`, `proof`, `dispatch`, `tree`, `published`, `decision`, `debt`, `ask`, `born`,
+  `approval`, `proof`, `dispatch`, `tree`, `published`, `decision`, `ask`, `born`,
   `hand` among them); each type has one writer function. *(adopted 2026-11-12, wave-50-one-log)*
 - **reader** — the one program that parses a run's log and its plan's authored parts,
   `payload/scripts/reader.sh <plan> <question>`, answering a closed list of questions; every card,
