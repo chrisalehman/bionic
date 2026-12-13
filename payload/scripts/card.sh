@@ -2234,8 +2234,8 @@ CF_CHECKED
   [ "$held" = 0 ] && [ "$any" = 1 ]
 }
 
-# ── The release approval card, from hooks/poker/plan.sh's facts, one per line on stdin, tab-separated: a kind, then its
-# fields. CARD_RELEASE_KINDS below is the one table of the kinds the card draws; the fields each kind carries:
+# ── The release approval card, from hooks/poker/plan.sh's facts on stdin, one a line, tab-separated: a kind, then its
+# fields. CARD_RELEASE_KINDS is the one table of the kinds; their fields:
 #
 #   title       <project> <release> <clock> <head8> <tasks landed> <tasks>
 #   early       <why>    preview    criteria <in the matrix> <waived>    miss <AC>    owed <AC> <close|later>
@@ -2251,12 +2251,11 @@ CF_CHECKED
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
 #   landed      <commit> <row> <suites> <state>   read by a finding's note of code not run again, never drawn
 #
-# A kind's form: a decision is drawn first, its sentence then a line an answer; a reason whole, in its section; a count
-# as one line, `<n> <noun> — <record>`, its facts listed in the record `card.sh release` writes, a section a kind; a
-# call counted by sort on one line, listed in calls.md. A
-# kind the table lacks is recorded, not drawn. A count's noun is `<one>/<many>`; its sum `-` counts each fact one, else
-# names the field it adds; its line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, or all
-# joined; a `-` field is left out. Lists keep their order. No title refuses (64).
+# Forms: a decision first, its sentence then a line an answer; a reason whole, in its section; a count one line,
+# `<n> <noun> — <record>`, its facts in the record, a section a kind; a call counted by sort on one line, listed in
+# calls.md. A kind the table lacks is recorded, not drawn. A noun is `<one>/<many>`; a sum `-` counts the facts, else
+# names the field added; the line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, else all; a
+# `-` field is left out. Lists keep their order. No title refuses (64).
 CARD_RELEASE_KINDS='title|title|reason|every decision|||
 early|bottom|reason|every decision|||
 check|bottom|reason|approve:release|||
