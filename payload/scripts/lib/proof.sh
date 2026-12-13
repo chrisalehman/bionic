@@ -612,8 +612,8 @@ proof_move_line() {
     END { if (l != "") print l }'
 }
 
-# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding of a kept or replaced review whose newest whole move
-# is to fixed; a replaced pass's moves are read from its findings' items, as the state keeps a pass's own moves only.
+# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding of a review, replaced ones read from their items,
+# whose newest whole move is to fixed.
 _proof_moved_fixed() {
   local k a b c p=""
   _proof_reviews_load "$1" || return 2
@@ -629,9 +629,7 @@ _proof_moved_fixed() {
 }
 
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
-# each question and scope's newest pass, then per finding of a pass it replaced that no later pass raises again and
-# nothing settled (no landed fix, no move to fixed, no stated sentence, no waiver of its question since); a finding
-# raised again is fixed when its earlier id is. rc 2, nothing printed, when the facts are unread.
+# each question and scope's newest pass, then of a pass it replaced, unrestated and unsettled; rc 2 when unread.
 proof_findings_standing() {
   local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got n s r t mv e f all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
   [ -f "$plan" ] || return 0
@@ -687,14 +685,13 @@ PROOF_STANDING_FINDINGS
   done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
 }
-# _proof_earlier_var <record>#<n> -> _PROOF_EARLIER, the id of the earlier pass's finding it raises again, else empty.
+# _proof_earlier_var <id> -> _PROOF_EARLIER, the id it restates, else empty.
 _proof_earlier_var() {
   local l=$'\n'"$_PROOF_RESTATED" t=$'\t'
   _PROOF_EARLIER=""
   case "$l" in *$'\n'"$1$t"*) l="${l#*$'\n'"$1$t"}"; _PROOF_EARLIER="${l%%$'\n'*}" ;; esac
 }
-# proof_question_owes <plan> <tree> <question> -> 0 when a pass of <question> a newer one replaced holds a standing
-# finding to fix, which that newer pass's verdict does not answer; 1 none; 2 unread.
+# proof_question_owes <plan> <tree> <question> -> 0 when a replaced pass of it holds a standing finding to fix; 1 not.
 proof_question_owes() {
   local st k rec q id p
   _proof_reviews_load "${1:-}" || return 2
@@ -1637,7 +1634,7 @@ _proof_findings_load() {
   [ "$_PROOF_FINDINGS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_FINDINGS="$(reader_filter "$1" finding lists '$1 == "finding"')" || return 2
   _proof_restated_load "$1" || return 2
-  # A restated finding is the one its earlier id names: its item reads its own fields, then the earlier id's.
+  # A restated finding's item reads its own fields, then its earlier id's.
   [ -z "$_PROOF_RESTATED" ] || _PROOF_FINDINGS="$(printf '%s\n\034\n%s\n' "$_PROOF_RESTATED" "$_PROOF_FINDINGS" | awk -F'\t' '
     $0 == "\034" { items = 1; next }
     !items { if (NF == 2) { np++; pid[np] = $1; pea[np] = $2 } next }
@@ -1647,11 +1644,9 @@ _proof_findings_load() {
       for (i = 1; i <= n; i++) print "finding|ref=" o[i] it[o[i]] }')"
   _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
-# proof_finding_key <var> <question> <title> -> <var> set to a finding's identity across passes: one question's finding
-# under one title is one finding, whichever pass raised it.
+# proof_finding_key <var> <question> <title> -> <var>: a question's finding under one title is one, in any pass.
 proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
-# _proof_restated_load <plan> -> 0 with _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass of its question
-# and scope raises again (`proof_finding_key`), oldest first; 2 unread. A record that cannot be read restates nothing.
+# _proof_restated_load <plan> -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates; 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
   local k rec q cq="" new="" ps="" docs="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
@@ -1668,7 +1663,7 @@ _proof_restated_load() {
   [ -z "$ps" ] || _proof_restated_chain
   _PROOF_RESTATED="$out"; _PROOF_RESTATED_OF="$1$nl$_PROOF_REVIEWS"
 }
-_proof_restated_chain() {  # within _proof_restated_load: the passes in ps, then new, of question cq, onto out
+_proof_restated_chain() {  # the passes ps, then new, onto out
   local p got n t key map="" e
   while IFS= read -r p; do
     [ -n "$p" ] && got="$(proof_findings "$docs/$p" 2>/dev/null)" || continue
@@ -1681,9 +1676,8 @@ _proof_restated_chain() {  # within _proof_restated_load: the passes in ps, then
   done <<< "$ps$new"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
-# <TAB><head><TAB><bound>`, after it each pass it replaced, oldest first, `P<TAB><evidence><TAB><head><TAB><question>`, and
-# once per finding moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; read once a load; 2 unread. A record kept under
-# two scopes gives each moved finding once.
+# <TAB><head><TAB><bound>`, each pass it replaced `P<TAB><evidence><TAB><head><TAB><question>`, and once per finding
+# moved whole `M<TAB><evidence>#<n><TAB><to><TAB><row>`; 2 unread.
 _proof_reviews_load() {
   [ -f "${1:-}" ] || { _PROOF_REVIEWS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_REVIEWS="$_PROOF_HELD_REVIEWS"; return 0; fi
