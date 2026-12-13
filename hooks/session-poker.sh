@@ -151,7 +151,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>'|--by D<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file '<their words>'|file --by D<n>   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
-  die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance the approved plan states is refused (the raise verb moves it), and one the plan never stated, starts-raise: among them, is added"
+  die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from '<their words>' [<commit>]   the person's word that the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log, naming the words and who typed them"
@@ -522,8 +522,8 @@ case "$VERB" in
   approve)
     AP_RAISE=""
     if [ "${1:-}" = raise ]; then
-      case "${2:-}" in fix-cap|size-room|overrun-?*) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] ;; *) false ;; esac \
-        || usage "approve raise takes the allowance, fix-cap, size-room or overrun-<budget>, and the person's words, verbatim."
+      [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] && bionic_need plan-read.sh allowance_raised && allowance_raised "$2" \
+        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), and the person's words, verbatim."
       AP_RAISE="$2"; set -- raise "$3"
     elif [ $# -lt 2 ] || [ $# -gt 3 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "approve takes the approval's name, the user's reply, verbatim, and optionally why."

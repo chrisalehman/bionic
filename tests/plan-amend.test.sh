@@ -7,12 +7,15 @@
 #   §ASK      plan-amend takes no words, shows the change and adopts nothing; approve plan adopts it only on a whole
 #             message typed after that ask and only while the plan is the one shown; the amendment names the rows it
 #             adopted.
+#   §LOGGED   the kept approved text is read only while the standing approval names its sum, so a failed append leaves
+#             the earlier approval, its text and the open ask; an approval that names no sum still reads its text.
 #   §READERS  an amendment moving a stated allowance is refused, naming the raise verb; after an amendment the budget's
 #             text, the kept section check, a changed task's brief and that task's start answer from the amended text
 #             (a task registered after approval: brief-file.test.sh KS-8).
 #   §ALLOWANCE allowances the plan never stated, a `starts-raise:` line among them, are added by the edit and the
 #             amendment, which names them, and the release check reads them; the fix cap, which the raise verb moves
-#             unstated, is refused.
+#             unstated, is refused, and so is a starts-raise: line moving a ceiling the approved plan states.
+#   §ONE-LIST the verb's parse, the reader of an allowance's value and the amendment follow one function's list.
 #   §WALL     a dispatched agent's plan-amend is refused by the Bash wall, as its approve is.
 #   §RESUME-OLDER a run whose plan and log 2.9.0 wrote, cut at its plan approval, resumes; a task whose section types no
 #             contract label starts with no approval, and the next task, whose section types two, starts once the lines
@@ -128,7 +131,7 @@ pa_approve "$RW" 'adopt the second row'
 expect_eq "W-7 on words typed after the ask, the plan as shown is adopted (exit 0): the kept copy is the plan, the ask closed" \
   "0|$(cksum < "$PW")|" "$RC|$(pa_kept "$PW")|$(pa_drawn "$PW")"
 expect_eq "W-7b …the approval cancelled once, and one approval by the amendment on the words, naming the row it added, with the version" "1|1|2" \
-  "$(pa_ev "$PW" 'cancel|of=approval|key=step3|')|$(pa_ev "$PW" 'approval|key=step3|by=[^|]*|said=adopt the second row|via=amend|first=2026-10-04T00:05:00Z|added=T2|v=[0-9]')|$(pa_ev "$PW" 'approval|key=step3|')"
+  "$(pa_ev "$PW" 'cancel|of=approval|key=step3|')|$(pa_ev "$PW" 'approval|key=step3|by=[^|]*|said=adopt the second row|sum=[^|]*|via=amend|first=2026-10-04T00:05:00Z|added=T2|v=[0-9]')|$(pa_ev "$PW" 'approval|key=step3|')"
 expect_eq "W-7c …and the plan stands approved" "yes|yes|yes" "$(pa_approved "$PW")"
 expect_eq "W-8 the plan's approval time stays the first approval's, so the run's window does not move" \
   "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
@@ -139,6 +142,34 @@ expect_eq "W-8b …in the kept fold too, whose asks and counts since the approva
 pa_approve "$RW" 'adopt the second row'
 expect_eq "W-9 with no ask open, approve plan over the approved plan is refused (exit 1) as recorded once" "1|1|2" \
   "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'recorded once')|$(pa_ev "$PW" 'approval|key=step3|')"
+
+section "§LOGGED: the kept text is read as approved only while the standing approval names its sum (AC-20.2)"
+# fails-when: an approval names no sum of the text it adopted; a kept text no standing approval names is read as
+# approved; an append that fails leaves the amended text kept or the ask closed, so the approval cannot be given again;
+# an approval written before approvals named a sum stops reading its kept text.
+RL="$(make_repo logged)"; ( cd "$RL" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
+PL="$RL/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+pa_plan "$PL" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
+pa_run "$PL"; PL_KEPT="$(pa_kept "$PL")"
+expect_eq "L-1 an approval that names no sum, as every approval before this did, still reads its kept text: the plan as approved" \
+  "$(cksum < "$PL")|0" "$PL_KEPT|$(pa_ev "$PL" 'approval|key=step3|.*|sum=')"
+ta_put "$PL" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
+pa_edited_before_words "$PL"; said_as typed "$RL" 'adopt the row added'
+pa_show "$RL" "$PA_EARLY"; PL_LOG="$(run_log "$PL")"
+chmod 444 "$PL_LOG"; pa_approve "$RL" 'adopt the row added'; PL_RC="$RC"; chmod 644 "$PL_LOG"
+expect_eq "L-2 an approval whose append to the log fails is refused (exit 2): the earlier approval stands uncancelled, its text the kept one read, the ask open on the plan's sum" \
+  "2|1|0|$PL_KEPT|$(cksum < "$PL")" "$PL_RC|$(pa_ev "$PL" 'approval|key=step3|')|$(pa_ev "$PL" cancel)|$(pa_kept "$PL")|$(pa_drawn "$PL")"
+pa_approve "$RL" 'adopt the row added'
+expect_eq "L-3 …so the person's approval is given again (exit 0): the plan kept as approved, the ask closed, the new approval naming the sum of the text it adopted" \
+  "0|$(cksum < "$PL")||1" "$RC|$(pa_kept "$PL")|$(pa_drawn "$PL")|$(pa_ev "$PL" "approval|key=step3|.*|sum=$(cksum < "$PL")|")"
+cp "$PL" "$TMPROOT/pl.adopted"
+ta_put "$PL" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
+pa_lib owed.sh -- 'owed_approved_keep "$1"' "$PL"
+expect_eq "L-4 a kept text no standing approval names is not read as approved: the edited plan kept by hand reads as none" \
+  "1" "$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PL")"
+cp "$TMPROOT/pl.adopted" "$PL"; pa_lib owed.sh -- 'owed_approved_keep "$1"' "$PL"
+expect_eq "L-4b CONTROL …and the adopted text kept again is read again" "0|$(cksum < "$PL")" \
+  "$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PL")|$(pa_kept "$PL")"
 
 section "§READERS: an amendment moves no stated allowance, and after one every reader of the approved text answers from the amended one (AC-20.2)"
 # fails-when: an amendment moves an allowance the approved plan states, so the allowance has two writers; the kept copy
@@ -199,6 +230,45 @@ expect_eq "A-3 once adopted (exit 0), the release check reads starts-raise: tick
 expect_eq "A-4 …the amendment names the two allowances it added" "1" \
   "$(pa_ev "$PA" 'approval|key=step3|.*|via=amend|.*|allowances=overrun-tools,starts-raise tick|')"
 expect_eq "A-5 …and no file but the plan was written by hand or by the verb in the project" "$RA_FILES" "$(pa_files | /usr/bin/grep -v 'wave-01-fixture.plan.md$')"
+sed -i.bak 's/^starts-raise: tick 484$/starts-raise: tick 4840/' "$PA" && rm -f "$PA.bak"
+pa_show "$RA" "$PA_EARLY"
+expect_eq "A-6 a starts-raise: line moving a ceiling the approved plan states, tick 484 to 4840, is refused (exit 1) by name, saying what can move it; nothing is asked" \
+  "1|1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'starts-raise tick from 484 to 4840')|$(printf '%s' "$OUT" | /usr/bin/grep -c 'next run.s plan')|$(pa_drawn "$PA")"
+/usr/bin/grep -v '^starts-raise: tick 4840$' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
+pa_show "$RA" "$PA_EARLY"
+expect_eq "A-6b …and one taking the stated line out is refused (exit 1) as moved to none" "1|1|" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'starts-raise tick from 484 to none')|$(pa_drawn "$PA")"
+awk '{ print } /^working-branch: / { print "starts-raise: tick 484"; print "starts-raise: card 700" }' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
+pa_edited_before_words "$PA"; said_as typed "$RA" 'add the card ceiling'
+pa_amend "$RA" 'add the card ceiling'
+expect_eq "A-7 …while a line for a command the plan never named is added (exit 0), and the amendment names it" "0|1" \
+  "$RC|$(pa_ev "$PA" 'approval|key=step3|.*|via=amend|.*|allowances=starts-raise card|')"
+
+section "§ONE-LIST: which allowances move only by the raise verb is one function, read by the verb's parse, the reader of an allowance's value and the amendment (AC-20.3, AC-16.1)"
+# fails-when: one of the three keeps a list of its own, so an allowance added to the one function is admitted by two of
+# them and not the third. The plant adds extra-cap to the function in a copy of the plugin, and all three must follow.
+PO_T="$TMPROOT/plant"; mkdir -p "$PO_T/payload"; cp -R "$BIONIC_HOOKS_DIR" "$PO_T/hooks"; cp -R "$BIONIC_SCRIPTS_DIR/payload/scripts" "$PO_T/payload/scripts"
+cp -R "$BIONIC_SCRIPTS_DIR/payload/.claude-plugin" "$PO_T/payload/.claude-plugin" 2>/dev/null
+PO_PR="$PO_T/payload/scripts/lib/plan-read.sh"
+sed -i.bak 's/^  for n in fix-cap size-room overrun-/  for n in fix-cap size-room extra-cap overrun-/' "$PO_PR" && rm -f "$PO_PR.bak"
+expect_eq "OL-0 setup: the plant reaches the one function's list" "1" "$(/usr/bin/grep -c '^  for n in fix-cap size-room extra-cap overrun-' "$PO_PR")"
+RP="$(make_repo onelist)"; ( cd "$RP" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
+PP="$RP/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
+pa_plan "$PP" $'extra-cap: 5\noverrun-code: 100\n' '| T1 | 4 | build | the row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' ''
+pa_run "$PP"; cp "$(pa_lib owed.sh -- 'owed_approved "$1"' "$PP")" "$TMPROOT/pp.kept"
+sed -e 's/^extra-cap: 5$/extra-cap: 6/' -e 's/^overrun-code: 100$/overrun-code: 101/' "$TMPROOT/pp.kept" > "$PP"
+po_three() {  # <lib dir> <poker> -> the parse's answer to extra-cap, its value, and the amendment's moves, as `<parse>|<value>|<moved>`
+  local p v m
+  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$2" approve raise extra-cap 'raise it to 9' 2>&1; echo "rc=$?" )"
+  case "$p" in *'approve raise takes'*rc=2) p=refused ;; *rc=[01]) p=admitted ;; *) p="other: $p" ;; esac
+  v="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_value "$2" extra-cap' _ "$1" "$PP")" || v=none
+  m="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_amended "$2" "$3"' _ "$1" "$PP" "$TMPROOT/pp.kept" | awk -F'\t' '$1 == "moved" { printf "%s%s", (n++ ? "," : ""), $2 }')"
+  printf '%s|%s|%s' "$p" "$v" "$m"
+}
+expect_eq "OL-1 the shipped function holds no extra-cap: the parse refuses it, its value reads none, and the amendment moves only overrun-code" \
+  "refused|none|overrun-code" "$(po_three "$PA_LIB" "$POKER")"
+expect_eq "OL-2 with extra-cap added to the one function alone, all three hold it: the parse admits it, its value reads the approved 5, and the amendment moves it" \
+  "admitted|5 approved|extra-cap,overrun-code" "$(po_three "$PO_T/payload/scripts/lib" "$PO_T/hooks/session-poker.sh")"
 
 section "§WALL: plan-amend is the orchestrator's verb, refused to a dispatched agent as approve is"
 # fails-when: the Bash wall's list of verbs a dispatched agent may not run leaves plan-amend off.
