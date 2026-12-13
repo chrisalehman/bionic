@@ -162,11 +162,12 @@ sched_owed() {
 
 # --- the plan report
 #
-# The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn`, a refusal on record) lines, said once by every arm that decides; the step holds
-# stay in `SCHED_HOLDS` for the no-FILL line. Called under `tick_plan_memoised`.
+# The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn_holds`) lines, said once by every arm that
+# decides; the step holds stay in `SCHED_HOLDS` for the no-FILL line. An unborn row that holds a row or was refused is
+# owed, so the watch wakes on it; one only written and holding nothing is said. Called under `tick_plan_memoised`.
 # Set in hooks/session-poker.sh, before any part loads: SCHED_HOLDS.
 tick_plan_report() {
-  local step hold finding kind rest val
+  local step hold finding kind rest val held line
   SCHED_HOLDS=""
   [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ] || return 0
   step="$(fill_step_token "$SCHED_PLAN")"
@@ -188,10 +189,16 @@ EOF
   done <<EOF
 $(units_findings "$SCHED_PLAN" "$(units_run_rosters "${ROSTER_FILE%/*}" "$SCHED_PLAN" "$ROSTER_FILE")" 2>/dev/null)
 EOF
-  while IFS=$'\t' read -r hold finding; do
-    [ -z "$finding" ] || say "UNBORN $hold — refused: $(clean "$finding")"
+  while IFS=$'\t' read -r hold finding held; do
+    [ -n "$hold" ] || continue
+    line="UNBORN $hold — holds ${held:-nothing}${finding:+; refused: $(clean "$finding")}"
+    if [ -n "$held$finding" ]; then
+      tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's words (task-add $hold --drop '<their words>')" "$line" "$held"
+    else
+      say "$line"
+    fi
   done <<EOF
-$(units_unborn "$SCHED_PLAN" 2>/dev/null)
+$(units_unborn_holds "$SCHED_PLAN" "$step" 2>/dev/null)
 EOF
   return 0
 }

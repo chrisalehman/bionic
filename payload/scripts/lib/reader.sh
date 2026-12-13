@@ -107,7 +107,8 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
 # reader_lines <run log> [<counted as>] -> its lines, from lib/log.sh `log_file`'s file: the log's one read by path.
 reader_lines() {
-  bionic_need log.sh log_file && log_file "$1" || return 0
+  bionic_need log.sh log_file || return 0
+  log_file "$1" || { [ "$?" != 3 ] || return 3; return 0; }
   [ -z "${BIONIC_COUNT:-}" ] || log_count_bytes "${2:-reader_lines}" "$_LOG_FILE"
   cat "$_LOG_FILE"
 }
@@ -502,7 +503,7 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
     set -o pipefail
     if _reader_at "$plan" 2>/dev/null; then
       if [ "$form" = yes ]; then _reader_answer "$fn" "$plan" "$@" >/dev/null; else _reader_answer "$fn" "$plan" "$@"; fi
-    else line_untold >&2; fi
+    else _reader_untold "$plan" >&2; fi
     rc=$?
     [ "$pf" = on ] || set +o pipefail
     return "$rc"
@@ -510,6 +511,14 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
   printf 'reader: no question %s. usage: reader <plan> <question> [args]; the questions:\n' "'$q'" >&2
   reader_list >&2
   return 2
+}
+
+# _reader_untold <plan> -> 2 and why the facts did not load: lib/log.sh's refusal of a stale copy, else line_untold's.
+_reader_untold() {
+  local rc=0
+  bionic_need log.sh log_file && log_file "$(reader_log "$1" 2>/dev/null)" || rc=$?
+  [ "$rc" = 3 ] || { line_untold; return; }
+  printf 'reader: REFUSED — %s\n' "$LOG_STALE"; return 2
 }
 
 # _reader_at <plan> -> 0 with the facts ready: _READER_AT_FILE in a hold, else _PROOF_FACTS, and _PROOF_RF_IX; 1 unread
@@ -618,7 +627,8 @@ reader_q_log() {
     case "$a:$ev" in *[!0-9a-z,:]*|x*) printf 'reader: log takes --tail <n>, --ev <kind>[,<kind>…] or --line <n>[-<m>]\n' >&2; return 2 ;; esac
     shift 2
   done
-  bionic_need log.sh log_file && log_file "$log" || return 2
+  bionic_need log.sh log_file || return 2
+  log_file "$log" || { [ "$?" != 3 ] || printf 'reader: REFUSED — %s\n' "$LOG_STALE" >&2; return 2; }
   reader_lines "$log" reader_q_log | LC_ALL=C awk -F'|' -v a="$a" -v b="$b" -v kinds=",$ev," -v t="$t" "$_READER_AWK"'
     NR < a + 0 || (b + 0 && NR > b + 0) || (kinds != ",," && !index(kinds, "," ev() ",")) { next }
     t == "" { print; next }

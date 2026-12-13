@@ -129,11 +129,36 @@ log_publish() {
   cat "$_LC_COPY" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$_LC_LOG" || { rm -f "$BIONIC_NEW"; return 1; }
 }
 
-# log_file <log> -> _LOG_FILE, the file its lines are in: the home's while one stands, else the log; 0 when it stands.
+# log_file <log> -> _LOG_FILE, the home's while one stands, else the log; 0 when it stands, 3 when `_log_stale`.
 log_file() {
-  _LOG_FILE="$1"
-  ! _log_copy_place "$1" 2>/dev/null || [ ! -f "$_LC_COPY" ] || _LOG_FILE="$_LC_COPY"
+  _LOG_FILE="$1" LOG_STALE=""
+  if _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ]; then
+    _LOG_FILE="$_LC_COPY"
+    [ ! -f "$_LC_LOG" ] || ! _log_stale "$_LC_LOG" "$_LC_COPY" || return 3
+  fi
   [ -f "$_LOG_FILE" ]
+}
+
+# _log_stale <log> <copy> -> 0, LOG_STALE, when <copy> was taken from <log>, which is longer or newer and not its start.
+_log_stale() {
+  local a b
+  _log_taken "$2" || return 1
+  a="$(wc -c < "$1" 2>/dev/null)" b="$(wc -c < "$2" 2>/dev/null)"; a="${a//[!0-9]/}" b="${b//[!0-9]/}"
+  if [ "${a:-0}" -le "${b:-0}" ]; then
+    [ "$1" -nt "$2" ] || return 1
+    ! head -c "${a:-0}" "$2" 2>/dev/null | cmp -s - "$1" || return 1
+  fi
+  LOG_STALE="the run's log at $1 holds lines its copy $2 lacks (it is longer, or newer and not where the copy starts), so nothing is read from the copy; neither is mended: put the lines the copy lacks into it, or move the log at its address aside, then ask again"
+}
+_log_taken() { grep -qF '|ev=hand|what=copy|' "$1" 2>/dev/null; }
+
+# log_moved_say <plan> -> once a run, where a taken-in log was and is; 1 none.
+log_moved_say() {
+  local log m
+  _log_reader && log="$(reader_log "${1:-}" 2>/dev/null)" && _log_copy_place "$log" && [ -f "$_LC_COPY" ] || return 1
+  m="${_LC_COPY%.log}.moved"
+  [ ! -e "$m" ] && _log_taken "$_LC_COPY" && : > "$m" 2>/dev/null || return 1
+  printf "log: moved — this run's log was %s and is %s; the address is written again when the run ends\n" "$_LC_LOG" "$_LC_COPY"
 }
 
 # _log_copy_put <copy> <line> -> 1 when the line was not appended: one write by printf (1 KB), cat (64 KB) or past that
