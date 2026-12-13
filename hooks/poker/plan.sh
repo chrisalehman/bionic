@@ -1408,12 +1408,21 @@ BRF_EOF
       fi
     } > "$BRF_BODY"
 
-    # Every session-poker verb the file names must be one the usage lists; refused here, where the section can be fixed.
+    # Every session-poker verb the file names must be one the usage lists, so that no brief sends a writer to run a verb
+    # that does not exist. The one row whose Files name hooks/session-poker.sh is the row that adds verbs: its brief is
+    # drawn, and says which verbs it names that are not built yet.
     BRF_UNKNOWN="$(comm -23 <(grep -o 'session-poker\.sh[[:space:]][[:space:]]*[a-z][a-z0-9-]*' "$BRF_BODY" | awk '{ print $2 }' | LC_ALL=C sort -u) \
       <(poker_verbs_listed | LC_ALL=C sort -u) | paste -sd, - | sed 's/,/, /g')"
-    if [ -n "$BRF_UNKNOWN" ]; then
+    if [ -n "$BRF_UNKNOWN" ] && printf '%s\n' "$BRF_FILES" | tr ',' '\n' | sed 's/`//g; s/^[[:space:]]*//; s/[[:space:]]*$//' | grep -qxF 'hooks/session-poker.sh'; then
+      printf '\nVerbs this brief names that are not built yet: %s\n' "$BRF_UNKNOWN" >> "$BRF_BODY"
+    elif [ -n "$BRF_UNKNOWN" ]; then
       rm -f "$BRF_BODY"
-      die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold; correct the plan's section for $BRF_ID. Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      if [ -n "$UNITS_KEPT" ]; then
+        BRF_FIX="the section stands as $UNITS_KEPT and is not corrected now; the change reaches its writer as a ruling once it runs: bash ${HOOK_DIR}/session-poker.sh rule $BRF_NAME '<the change>' --cause '<why>' --belongs '$BRF_ID'"
+      else
+        BRF_FIX="correct the plan's section for $BRF_ID, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      fi
+      die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold. Nothing was written. $BRF_FIX"
       exit 1
     fi
     # The sum is of every line below the mark, which goes on the first line last.
