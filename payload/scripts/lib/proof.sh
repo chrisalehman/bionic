@@ -188,10 +188,10 @@ proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval ev
 }
 # proof_approval_cancel <plan> <key> [<field>=<value>…] -> one cancel of the approval of <key>; 2 as above.
 proof_approval_cancel() {
-  local log k="${2:-}"
-  _proof_approval_key_ok "$k" && _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
+  local plan="${1:-}" k="${2:-}"
+  _proof_approval_key_ok "$k" && bionic_need units.sh units_cancel || return 2
   shift 2
-  RUN_LOG="$log" log_append cancel of=approval "key=$k" "$@"
+  units_cancel "$plan" approval "key=$k" "$@"
 }
 _proof_approval_key_ok() {
   case "${1:-}" in
