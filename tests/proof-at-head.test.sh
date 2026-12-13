@@ -238,7 +238,7 @@ LG9='. "$1/proof.sh" && _proof_reader_load || exit 9
   _proof_findings_load "$2" && _proof_reviews_load "$2" && printf "%s|%s|%s|%s" "$(proof_inherited "$2")" "$(printf "%s\n" "$_PROOF_FINDINGS" | grep -c "^finding|")" "$(printf "%s\n" "$_PROOF_REVIEWS" | cut -f1 | sort | uniq -c | tr -s " " | paste -sd, -)" \
     "$(_proof_read "$3" "\$1 == \"inherited\" { n++ } END { print n + 0 }")"'
 expect_eq "LOG-9 the inherited debts, the findings, the review proofs and a record's state are asked of the log" \
-  "b.test.sh,c.test.sh|3| 3 M, 6 R|2" "$(bash -c "$LG9" _ "$PAH_LIB" "$PL_PLAN" "$PL_REC/run.log")"
+  "b.test.sh,c.test.sh|3| 3 M, 3 P, 6 R|2" "$(bash -c "$LG9" _ "$PAH_LIB" "$PL_PLAN" "$PL_REC/run.log")"
 
 section "§KEEP: nothing is kept beside the copy, and every caller is served from the log"
 # fails-when: an approval planted in a leftover state, at the old path or beside the copy, is read by a process that decides
