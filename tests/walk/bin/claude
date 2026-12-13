@@ -1,0 +1,4 @@
+#!/bin/bash
+. "$(dirname "$0")/../drv/env.sh" || exit 1
+echo "$(date +%T) claude $*" >> "$W/claude-calls.log"
+exec env -i "${NESTED_ENV[@]}" "$BIONIC_WALK_CLAUDE" "$@"
