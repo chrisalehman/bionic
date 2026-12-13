@@ -105,7 +105,7 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
 # _fe: comma-fenced events; `,,` passes all.
 _READER_KIND_AWK='_fe != ",," && (substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",")) { next } '
-# reader_kinds <run log> <event,…> [awk options] <program> -> it over those events' lines, the held copy's when held
+# reader_kinds <run log> <event,…> [awk options] <program> -> it over those events' lines, the held copy's if held
 reader_kinds() {
   local IFS=$' \t\n' plan f=-
   line_held "$1" || return 0
