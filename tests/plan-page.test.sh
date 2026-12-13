@@ -41,6 +41,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/identity.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
 PLAN_READ="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh"
@@ -449,7 +450,7 @@ tt "${E}—."; expect_status "…and one a column over is not" 2 "$HOOK_EXIT"
 
 section "LEAD"
 LD="$HOME_DIR/lead"; mkdir -p "$LD/payload" "$LD/.bionic/docs/plans/epic-01-demo"
-ldg() { git -C "$LD" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+ldg() { git -C "$LD" -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
 git -C "$LD" init -q -b main
 printf 'echo one\n' > "$LD/payload/a.sh"; ldg add -A; ldg commit -q -m one; ldg tag v1
 printf 'echo one\n# a comment\n' > "$LD/payload/a.sh"; ldg commit -q -a -m two
