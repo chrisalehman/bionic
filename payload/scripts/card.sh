@@ -2460,7 +2460,7 @@ _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace
 _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   local f="$1" tmp=""
   RL_CALLS_SAID=""
-  if [ -z "$RLK_call" ]; then [ -n "$RLK_preview" ] || [ -L "$f" ] || rm -f "$f" 2>/dev/null; return 0; fi
+  if [ -z "$RLK_call" ]; then [ -n "$RLK_preview" ] || [ -L "$f" ] || [ ! -e "$f" ] || rm -f "$f" 2>/dev/null; return 0; fi
   tmp="$(_card_release_new "$f")"
   RL_CALLS_SAID="$( { printf '%s\n\034\n' "$CARD_RELEASE_CALLS"; printf '%s' "$RLK_call"; } | awk -v o="${tmp:-/dev/null}" -v t="${RL_REC_NAME%/*}" -v h="$RL_H8" '
     $0 == "\034" { facts = 1; FS = "\t"; next }

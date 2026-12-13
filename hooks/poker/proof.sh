@@ -1445,7 +1445,7 @@ FM_FINDING
     bionic_need proof.sh proof_findings_standing \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
     DSP_DOCS="$(docs_root "$PV_REPO")"
-    _proof_findings_load "$PV_PLAN" && DSP_FEV="$_PROOF_FINDINGS" \
+    _proof_findings_load "$PV_PLAN" "$PV_REPO" && DSP_FEV="$_PROOF_FINDINGS" \
       && DSP_STAND="$(proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null)" \
       || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
     DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
@@ -1677,16 +1677,14 @@ DSP_READINGS
   # with that code. It writes no proof: `proof-add regression` is its line's one writer and judges any log, so a project
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way; `floor-attestation:` is refused first (`proof_floor_retired`).
-  # Three rules refuse a whole run: `regression: no`; a row the regression waits on still writes the head
-  # (`units_floor_holds`); the head already has a whole-run log. A head past the last run is run again.
+  # RULE 1-3 below refuse a whole run. A head past the last run is run again.
   # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
   # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). `--repeat --why '<why>'` is
-  # one more full run once code has landed past the last one (THE REPEAT, below), recorded by a `repeat` event before
-  # it runs; a further repeat is the person's, `--repeat --starter person --reason '<their words>'`. A point's run is held by the
-  # point's own rows alone; rule 3 asks only that no whole run is running and no run of this point has its log at this
-  # head. Its log is
+  # THE REPEAT, below, recorded by a `repeat` event before it runs; a further repeat is the person's,
+  # `--repeat --starter person --reason '<their words>'`. A point's run is held by the point's own rows alone; rule 3
+  # asks only that no whole run is running and no run of this point has its log at this head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""

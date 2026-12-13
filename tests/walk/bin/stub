@@ -1,0 +1,4 @@
+#!/bin/bash
+echo "$(date +%T) ${0##*/} $*" >> "$(dirname "$0")/../stub.log"
+echo "${0##*/}: a stand-in in the walk; it reaches nothing" >&2
+exit 1

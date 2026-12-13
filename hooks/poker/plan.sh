@@ -2285,7 +2285,7 @@ RR_AGAINST_EOF
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
     rr_ruled() {
       _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
-      _reader_of "$1" raise; _reader_of "$1" repeat; _reader_of "$1" born; _reader_of "$1" ruling
+      _reader_of "$1" raise,repeat,born,ruling
     }
     poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
 
