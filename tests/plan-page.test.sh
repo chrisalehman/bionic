@@ -30,6 +30,8 @@
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
 #              size-net read the text the plan's approval kept, so an edit after it moves neither.
+#   §WALK      a plan holding a walk row is admitted at the write and its card draws the review waiting on the walk; at
+#              walk: required with no walk row the card exits 64 naming the kind; at walk: exempt it draws.
 #   §TITLE     a Tasks title over thirty columns is refused at the write, naming its length; thirty is taken, in
 #              any bytes.
 #   §LEAD      a plan whose base is two commits above the integration branch's last tag draws a `lead` row in the Step-3
@@ -433,6 +435,28 @@ rlc "$(rlt 9,000 tests 'overrun-tests: 50,000')"; RL_C="$RLR"
 rlr budget-rule "$RLP" tests; RL_A="$RLR"; rlr size-net "$RLP"
 expect_eq "…a plan edited after its approval leaves both unchanged" "200 1000 approved|200 5" "$RL_A|$RLR"
 expect_contains "…while the card, drawing the plan to approve again, reads the edit" "tests +9,000 -100 · net +8,900 · 2 of 2 rows state a size · over by up to 50,000" "$RL_C"
+
+section "WALK"
+# fails-when: a plan at walk: required that holds no walk row draws; a walk row is refused at the write or the card; a
+# plan at walk: exempt is refused for holding none.
+WKP="$R/.bionic/docs/plans/epic-01-demo/wave-13-wk.plan.md"
+WK_REV='| T2 | 6 | review | The read. It reads. · questions: evidence | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
+WK_WALK='| T3 | 5 | walk | The walk. It walks. | T1 | 30 | REQ-1 | record/walk.md | record/walk.md |'
+wkt() { printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" "$1" | page 15 'fix-forecast: 1' "$2"; }   # <rows> <walk: line> -> the plan
+wkc() { printf '%s\n' "$1" > "$WKP"; WKC="$(cd "$R" && HOME="$HOME_DIR" BIONIC_GATE_DIR="$HOME_DIR/g" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=5 BIONIC_PROBE_BUSY_CORES_5M=5 CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$WKP" 2>&1)"; WKX=$?; }
+WKT="$(wkt "$WK_REV"$'\n'"$WK_WALK" 'walk: required')"
+write_to "$WKP" "$WKT"
+expect_status "a plan holding a row of the kind walk is admitted at the write" 0 "$HOOK_EXIT"
+wkc "$WKT"
+expect_status "…and the card draws it" 0 "$WKX"
+expect_eq "…the review T2's depends cell names the walk T3 beside T1, and the longest chain runs through the walk" "T1, T3|T1 → T3 → T2" \
+  "$(printf '%s\n' "$WKC" | awk '$1 == "T2"' | /usr/bin/grep -o 'T1, T3')|$(printf '%s\n' "$WKC" | /usr/bin/grep -o 'T1 → T3 → T2')"
+wkc "$(wkt "$WK_REV" 'walk: required')"
+expect_status "a plan at walk: required holding no walk row: the card exits 64" 64 "$WKX"
+expect_contains "…naming the header line and the kind to add" "REFUSED — the plan reads walk: required and holds no task of the kind walk" "$WKC"
+wkc "$(wkt "$WK_REV" 'walk: exempt')"
+expect_status "a plan at walk: exempt holding no walk row draws" 0 "$WKX"
+expect_absent "…and says nothing of a walk task" "task of the kind walk" "$WKC"
 
 section "TITLE"
 tt() { write_plan "$(printf '## Tasks\n\n%s\n' "${NINE/the first/$1}" | page 15)"; }

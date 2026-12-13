@@ -962,6 +962,16 @@ _card_runs_or_refuse() {  # <plan path> — returns when it holds, else exits 64
   exit 64
 }
 
+# A plan that reads walk: required holds a task of the kind walk (lib/plan-read.sh `plan_walk_rows`), the row every
+# review waits on; one that does not say so owes none here.
+_card_walk_or_refuse() {  # <plan path> — returns when it holds, else exits 64
+  [ "$(plan_frontmatter_get "$1" walk)" = required ] || return 0
+  bionic_need plan-read.sh plan_walk_rows || { printf 'card.sh: step3 refused — the plan reader (lib/plan-read.sh) cannot be loaded\n' >&2; exit 1; }
+  plan_walk_rows "$1" >/dev/null && return 0
+  printf 'REFUSED — the plan reads walk: required and holds no task of the kind walk: add the walk as a task whose kind is walk, its record its artifact, or set walk: exempt at Step 0\n' >&2
+  exit 64
+}
+
 # Each planned whole run, their count, and the unplanned budget with its rule.
 _card_whole_runs() {  # <plan path>
   local runs id n b
@@ -3215,7 +3225,7 @@ case "$1" in
     [ -f "$2" ] && [ -r "$2" ] || _card_usage "$1: no readable artifact at '$2'"
     _card_load "$1" "$2" || _card_usage "$2: ${WCARD_ERR}"
     case "$1" in step1|step2|step3) _card_titles_or_refuse "$1" ;; esac
-    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_run_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
+    [ "$1" != step3 ] || { _card_runs_or_refuse "$2"; _card_walk_or_refuse "$2"; _card_run_waits_or_refuse "$2"; _card_rules_or_refuse "$2"; }
     if [ "$#" -gt 2 ]; then
       case "$1" in
         step1) shift; _card_step1_view "$@" ;;

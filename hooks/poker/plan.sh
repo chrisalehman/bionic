@@ -184,7 +184,7 @@ EOF
 
 # poker_files_cell <id> <kind> <agent> <Files cell> <repo> <plan> -> PFC_OUT (the cell to write) and PFC_ART (the
 # record a reader row gained, or empty); 0, or 1 / 2 with the refusal printed. The one judge of a row's Files cell:
-# a reader row (verify, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
+# a reader row (verify, walk, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
 # wall reads a brief's `Files:` (`brief_contract`), and one it reads no path from is refused, named. `—`, `-` and
 # empty declare nothing.
 poker_files_cell() {
@@ -392,8 +392,8 @@ poker_brief_grants() {
       n = split(line_kv(k), g, ","); for (i = 1; i <= n; i++) if (g[i] != "" && !seen[g[i]]++) o = o (o == "" ? "" : ", ") g[i] }
     END { if (o != "") print o }'
 }
-# poker_reader_kind <kind> -> 0 for a reader row's kind (verify, test, review): its artifact is a record it writes.
-poker_reader_kind() { case "$1" in verify|test|review) return 0 ;; esac; return 1; }
+# poker_reader_kind <kind> -> 0 for a reader row's kind (verify, walk, test, review): its artifact is a record it writes.
+poker_reader_kind() { case "$1" in verify|walk|test|review) return 0 ;; esac; return 1; }
 # ---- END the brief rendered from its row ----
 
 # ---- BEGIN the set of an agent its start did not place ----

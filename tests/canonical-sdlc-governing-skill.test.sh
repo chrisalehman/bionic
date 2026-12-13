@@ -677,6 +677,7 @@ g15() { run_write "$project/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "
 assert_eq "V15-ROW-1 a second row of one id is refused at the write, the row named" "2|T1: duplicate id" "$(g15 '| T1 | 4 | build | Two. | — | 30 | R | b.sh | — |')"
 assert_eq "V15-ROW-2 a row of a kind outside the vocabulary is refused, the row named" "2|T2: kind bogus" "$(g15 '| T2 | 4 | bogus | Two. | — | 30 | R | b.sh | — |')"
 assert_eq "V15-ROW-3 the same table whose second row has its own id and a known kind is admitted" "0|" "$(g15 '| T2 | 4 | build | Two. | — | 30 | R | b.sh | — |')"
+assert_eq "V15-ROW-4 a row of the kind walk, its record its artifact, is admitted" "0|" "$(g15 '| T2 | 5 | walk | The walk. | T1 | 30 | R | record/walk.md | record/walk.md |')"
 WG="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/write-gate.sh"
 wg() { bash -c '. "$1"; shift; write_gate_say "$@" || exit $?; printf "%s|%s|%s" "$WG_FACT" "$WG_FIX" "$WG_DETAIL"' _ "$WG" "$@"; }
 assert_eq "WG-1 a key says its fact, fix and detail" "this artifact declares no governing skill|add a 'governing-skill:' line|canonical-sdlc artifact 'x.plan.md' is missing a 'governing-skill:' frontmatter field.

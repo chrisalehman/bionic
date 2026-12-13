@@ -22,6 +22,20 @@ _PLAN_READ_RELEASE_AWK='
       return 1
     }'
 
+# walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name:
+# every review row waits on each walk row, and a review proof is refused while one has no walk proof.
+_PLAN_READ_WALK_AWK='
+    function walk_row(k) { return k == "walk" }'
+
+# <plan> -> the id of each walk row (`walk_row`), table order. 0 with one or more, 1 with none, 2 when no file.
+plan_walk_rows() {
+  [ -f "${1:-}" ] || return 2
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' "$_PLAN_READ_WALK_AWK"'
+    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) } }
+    walk_row(c["kind"]) { print c["id"]; f = 1 }
+    END { exit !f }'
+}
+
 # eol(record, out): the lines one record holds, a CR ending each, and their count.
 _PLAN_READ_EOL='
     function eol(rec, out,   n) { sub(/\r$/, "", rec); n = split(rec, out, "\r"); if (!n) { n = 1; out[1] = "" } return n }'
@@ -208,13 +222,14 @@ plan_read_criterion_faults() {
 # wrote), then `<id><TAB>wait<TAB><token>` per wait naming no row and `<id><TAB>row<TAB><row><TAB><reads>` per row
 # waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
-# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`.
+# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
+# walk row, whatever their steps.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
   local rows
   rows="$(plan_read_rows "$1" Tasks)" || return 1
   bionic_need units.sh _units_cell_awk || return 2
-  printf '%s\n' "$rows" | awk -F'\t' -v want="${2:-}" -v regno="$(_units_regno "$1")" "$_PLAN_READ_RELEASE_AWK$(_units_files_awk)$(_units_cell_awk)"'
+  printf '%s\n' "$rows" | awk -F'\t' -v want="${2:-}" -v regno="$(_units_regno "$1")" "$_PLAN_READ_RELEASE_AWK$_PLAN_READ_WALK_AWK$(_units_files_awk)$(_units_cell_awk)"'
     function put(i, t,   j) { if (!((i, t) in said)) { said[i, t] = 1; printf "%s\t%s\n", id[i], t } }
     # row(j, o): row i waits on row j by read o; two reads of one row join on one line.
     function row(j, o) {
@@ -255,6 +270,7 @@ plan_read_waits() {
           if (q != "") sub(/live:head/, "live:head:" q, r)
         }
         if (knd[i] == "review" && !code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
+        if (knd[i] == "review") for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
         # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)
