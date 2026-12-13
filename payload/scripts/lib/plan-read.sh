@@ -478,13 +478,14 @@ allowance_value() {
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
 }
 
-# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row>] -> one raise event; 2 refused
+# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <said> is the
+# person's words, none for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
 allowance_raise() {
   local log
   case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
   [ "${5:-}" = orchestrator ] || [ -n "${6:-}" ] || return 2
   bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
-  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} ${8:+"why=$8"} || return 2
 }
 
 plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each

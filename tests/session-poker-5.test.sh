@@ -734,6 +734,14 @@ expect_contains "EX-7b …exempt" " · exempt under fix-policy: S1,S2-on" "$(ex_
 xr_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
 xr_raises() { xr_log | /usr/bin/grep '|ev=raise|' | sed 's/|at=.*$//' || :; }
 xr_asks() { xr_log | /usr/bin/grep -c '|ev=ask|' || :; }
+xr_born_n() { xr_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
+xr_unborn_n() { xr_log | /usr/bin/grep -c "|ev=unborn|row=$1|" || :; }
+xr_why() {  # <id> <born> <why> -> OUT, RC: the add again, with its reason, the row's lines pasted as a short row's refusal prints them
+  poke "$REX" task-add "$1" --born "$2" --why "$3"
+  [ "$RC" = 1 ] && [ "${OUT/ is short /}" != "$OUT" ] || return 0
+  ta_put "$(sed -n 's/^plan=//p' "$(marker_of "$REX")")" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T')"; poke "$REX" task-add "$1" --born "$2" --why "$3"
+}
+XR_WHY="the cap is full and this finding is owed a fix before the release"
 xr_own() { TA_PASTE=1 ta_add "$REX" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 lib/e6.sh --born own; }
 xr_set() { awk -v v="$1" '/^fix-cap-raiser: / { next } { print } /^fix-cap: / && v != "" { print "fix-cap-raiser: " v }' "$PEX" > "$PEX.n" && mv "$PEX.n" "$PEX"; }
 xr_card() {
@@ -746,13 +754,20 @@ expect_contains "XR-1b …naming the count and the person's raise" "born: own is
 xr_set ""
 expect_contains "XR-2 the card draws the raiser as the orchestrator when the plan sets none" "orchestrator" "$(xr_card)"
 ex_add T13 lib/p2.sh "$EX_OWN#2"
-expect_eq "XR-3 with no fix-cap-raiser: line, a row born of a review finding past the cap lands (exit 0), the cap raised once, no ask opened" \
-  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|0" "$RC|$(xr_raises)|$(xr_asks)"
+expect_eq "XR-3a AC-16.1 a raise of the cap with no --why is refused (exit 1), and no raise and no born event is written" "1||0" "$RC|$(xr_raises)|$(xr_born_n T13)"
+expect_contains "XR-3a2 …the refusal names the raise and the --why that gives its reason" "a raise of fix-cap says why: task-add T13 --born" "$OUT"
+expect_contains "XR-3a3 …and says the row stands unborn" "T13 stands in the plan unborn" "$OUT"
+xr_why T13 "$EX_OWN#2" "$XR_WHY"
+expect_eq "XR-3 AC-16.1 with no fix-cap-raiser: line, a row born of a review finding past the cap lands with its --why (exit 0), the cap raised once, the reason on the raise's event, no ask opened" \
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY|0" "$RC|$(xr_raises)|$(xr_asks)"
 expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
 xr_own T14
-expect_eq "XR-4 a row born own past the cap lands the same way (exit 0), the cap raised again from where it stood" \
-  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13
-run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|0" "$RC|$(xr_raises)|$(xr_asks)"
+expect_eq "XR-4a AC-16.1 a row born own past the cap is refused the same way without its --why (exit 1): the log still holds the one raise, and no born event for T14" \
+  "1|1|0" "$RC|$(xr_raises | /usr/bin/grep -c .)|$(xr_born_n T14)"
+xr_why T14 own "$XR_WHY"
+expect_eq "XR-4 a row born own past the cap lands the same way with its --why (exit 0), the cap raised again from where it stood, each raise holding its reason" \
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY
+run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|why=$XR_WHY|0" "$RC|$(xr_raises)|$(xr_asks)"
 xr_set person
 ex_add T15 lib/p3.sh "$EX_OWN#3"
 expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
@@ -760,7 +775,13 @@ expect_contains "XR-5b …naming the count against the cap the last raise left" 
 expect_contains "XR-5c …and the card draws the person" "person" "$(xr_card)"
 xr_set anyone
 ex_add T15 lib/p3.sh "$EX_OWN#3"
-expect_eq "XR-6 any other value reads as the orchestrator: the row lands (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c 'from=4|to=5|by=orchestrator|row=T15$')"
+xr_why T15 "$EX_OWN#3" "$XR_WHY"
+expect_eq "XR-6 any other value reads as the orchestrator: the row lands with its --why (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c "from=4|to=5|by=orchestrator|row=T15|why=$XR_WHY\$")"
+RT_N="$(xr_born_n T6)"
+ex_add T6 lib/e6.sh 'review S2 on'
+expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"
+expect_contains "RT-1b …naming the row as registered already" "T6 is registered already" "$OUT"
+expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" "$OUT"
 POKE_BOUND="$EX_BOUND_WAS"
 
 section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
