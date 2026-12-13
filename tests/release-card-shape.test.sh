@@ -2,15 +2,18 @@
 # tests/release-card-shape.test.sh — the release approval card drawn over a real run: the 2.9.0 run, frozen at the instant
 # its card was drawn (tests/lib/frozen-run.sh, tests/fixtures/run-2.9.0).
 #
-#   §BASELINE  the card the code draws over the frozen run equals the kept text, card.txt beside the fixture; the preview's
-#              write lands in the scratch copy, never in the fixture.
+#   §BASELINE  the card the code draws over the frozen run equals the kept text, card.txt beside the fixture; a preview
+#              leaves the record folder as it was, and the acting draw writes its records in the copy, never the fixture.
 #   §KINDS     card.sh's one table of kinds names each kind's section, form and reader, in fewer than 35 rows; a counted
 #              kind is one line, its number the record's, and its list in record/<wave>/release-facts.md; a kind the
 #              table lacks is recorded and not drawn, the raw hand-holds line among them; a finding two passes raised
 #              is listed once; a finding with no sentence is counted; a goal its record calls met reads reached.
 #   §OPENS     the second line says the page is for the person's decisions and counts the decisions drawn.
 #   §FIRST     the decisions come first, before every section, the first by line 10.
-#   §LENGTH    what is no decision fits 40 lines, each decision 6: the numbers card.sh release-shape prints.
+#   §LENGTH    what is no decision fits 40 lines, each decision 6: the numbers card.sh release-shape prints; no line
+#              outside the decisions passes the width or folds.
+#   §ANY       over a run the suite makes with every kind full, the opening line is one line, no line outside the
+#              decisions folds, those lines fit 40, and each `and <n> more` counts the lines the record lists for it.
 #   §MUTANTS   the shape checks refuse a card a line too long and a card with its decisions moved last.
 #
 # FIXTURE FIDELITY: measured, not synthesized. The fixture is the 2.9.0 run's own log cut at 2026-12-12T18:19:23Z, its plan, its
@@ -18,13 +21,15 @@
 # the whole record folder in their place the card drawn is the same. The 2.8.0 code drawn over the same copy gives the card
 # the person approved, but for the lines that read the plan's approved text, which was not kept: the plan as it stands is
 # taken as approved, so the card says the plan is unchanged since its approval.
-# ANTI-VACUITY: BASE-1 proves the draw printed a card with the run's title before BASE-3 compares it; BASE-2's absence in the
-# fixture sits beside the same file's presence in the copy. KIND-0 proves the table and the record are read before any
+# ANTI-VACUITY: BASE-1 proves the draw printed a card with the run's title before BASE-3 compares it; BASE-2 reads more than ten files
+# before it finds none changed, and BASE-4's absence in the fixture sits beside the same files' presence in the copy. KIND-0 proves the table and the record are read before any
 # case reads them; KIND-2's three counted kinds, read through the same extractor, stand beside KIND-3's empty answer and
 # KIND-4's absent lines; KIND-5, KIND-8 and KIND-9 each pair an absence on the card with a presence in the record.
 # OPEN-0 proves the three numbers are read before any shape case compares against them; OPEN-1 proves the extractor finds
 # the six decisions of the real card, and LEN-1 that it read the card whole; MUT-0 proves each altered copy holds what its
 # case says before MUT-1 and MUT-2 read their refusals, and LEN-2 shows the same checks pass the card drawn.
+# ANY-0 proves the made run draws every decision and section before ANY-1 to ANY-5 read it; ANY-2 reads more than 20
+# lines outside, and ANY-5 pairs each count line with the record's entries under its section.
 
 set -uo pipefail
 
