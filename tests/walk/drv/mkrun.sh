@@ -7,7 +7,7 @@ NAME="${P##*/}"; LOG="$W/cap/build-$NAME.txt"; : > "$LOG"
 BSID="$(uuidgen | tr 'A-Z' 'a-z')"; BCFG="$W/bcfg"
 PLANREL=.bionic/docs/plans/epic-01-walk/wave-01-walk.plan.md; PLAN="$P/$PLANREL"; SPEC="$P/.bionic/docs/specs/epic-01-walk"
 H="$REPO/payload/hooks"; L="$REPO/payload/scripts/lib"
-benv() { env -i HOME="$W/bhome" PATH="$WALK_PATH" TMPDIR="$W/tmp/" CLAUDE_CONFIG_DIR="$BCFG" CLAUDE_CODE_SESSION_ID="$BSID" \
+benv() { env -i HOME="$W/bhome" PATH="$W/drv/bstand:$WALK_PATH" TMPDIR="$W/tmp/" CLAUDE_CONFIG_DIR="$BCFG" CLAUDE_CODE_SESSION_ID="$BSID" \
   "${GIT_ENV[@]}" "$@"; }
 run() { local l="$1"; shift; printf '$ %s   (%s)\n' "$*" "$l" >> "$LOG"; ( cd "$P" && benv "$@" ) >> "$LOG" 2>&1; local rc=$?
   echo "  rc=$rc" >> "$LOG"; [ $rc = 0 ] || { echo "mkrun $NAME: $l failed rc=$rc (see $LOG)" >&2; exit 1; }; }
