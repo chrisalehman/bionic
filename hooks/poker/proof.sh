@@ -319,14 +319,11 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # approve: one `approval key=<name> by=<who> [head=] said=<reply> [why=]` event, never the plan; <who> is git's user.
-  #   plan, step0-2  the step approvals, key step3 for plan; given once, no placeholder; their asks close at its instant.
-  #   a criterion    a person's confirmation, only of a `T4` cell.
-  #   any other      a name an open row reads as `approval:<name>`, or the release (with its settlement); again only past
-  #                  the head the standing one names. A decision's approval rules it in the same act, both or neither.
-  #   copy:<id>      a copy the release check names.
+  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [why=]` event, never the plan.
+  #   plan, step0-2  key step3 for plan; given once, no placeholder; their asks close at its instant.
+  #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
+  #                  standing one names. A decision's approval rules it in the same act, both or neither.
   #   raise <a>      one raise event: the number in the words, above allowance <a> the approved plan states.
-  # Every kind needs words the person typed (lib/said.sh `user_said`); nothing is appended on a miss.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
   approval_one_field() {  # <text>… -> exits refused when one carries a line break or a '|'
     case "$*" in
@@ -352,8 +349,6 @@ whole_run_at_head() {
     esac
   }
 
-  # plan-amend: the approval is cancelled and given again in one write, then the edited text kept as approved: a failed
-  # keep leaves the log amended and the old text kept, which the same command run again mends.
   poker_verb_plan_amend() {
     local out rc
     plan_verb_open plan-amend
@@ -666,7 +661,7 @@ whole_run_at_head() {
 
   # proof-add: one `proof` event, `kind= head= evidence=`, whose shape and reader are lib/proof.sh's; what is unproved
   # is the change since its head. The head is the one the evidence attests, held to the working branch's ref, never an
-  # operand. The plan is never written; every refusal names its fix. proof.sh is loaded for this verb alone.
+  # operand. The plan is never written.
   # pf_append -> the proof (PF_EV) appended once nothing can refuse, the pending proof cleared; 1 when it could not be.
   pf_append() {
     if ! proof_event "$PV_PLAN" "${PF_EV[@]}"; then
