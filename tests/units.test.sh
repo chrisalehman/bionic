@@ -20,7 +20,9 @@
 #   §DEBT    a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts;
 #            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
 #   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
-#            files or after the release approval
+#            files (a suite or a tests/lib/ file aside) or after the release approval
+#   §COMMENTS    a landed change to comments alone is no fix on its file: line_comments_only reads it with the
+#            landing's lexer, and the fourth-fix count leaves the row out
 #   §OWN-DOCS    an own-call row whose Files are all prose by the prose list is born exempt from fix-cap:, one code or
 #            test path makes it counted and refused past the cap, read from the row's Files each time the cap is counted
 #   §CAUSE-LINE  a record or own birth with no cause line in its section is refused
