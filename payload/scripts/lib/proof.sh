@@ -476,7 +476,7 @@ proof_findings() {
   [ -z "$out" ] || printf '%s\n' "$out"
 }
 
-# proof_findings_each <record>... -> its lines led by `<record><TAB>`, a refusal `!`; one start reads all.
+# proof_findings_each <record>... -> each one's lines led by `<record><TAB>`, a refusal `!`, in one start.
 proof_findings_each() {
   local f
   local -a r=()
@@ -485,7 +485,6 @@ proof_findings_each() {
   done
   [ "${#r[@]}" -eq 0 ] || _proof_findings_awk 2 "${r[@]}"
 }
-# _proof_findings_of <each's lines> <record> -> _PROOF_GOT, its lines; 1 its refusal.
 _proof_findings_of() {
   local x nl=$'\n'
   _PROOF_GOT=""
@@ -502,7 +501,6 @@ _proof_findings_span() {
 }
 
 _PROOF_NOSPAN='the review %s carries no reviewed: <a>..<b> line; write the range it read'
-# _proof_findings_awk <0 stdin|1 one|2 each> [<record>...]
 _proof_findings_awk() {
   local m="$1"; shift
   PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) '
@@ -728,7 +726,7 @@ PROOF_STANDING_FINDINGS
   done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
 }
-_proof_waived_q() {  # <plan> -> each review evidence its question's waiver follows
+_proof_waived_q() {  # <plan> -> each review evidence waived after it
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
     ev() == "proof" && line_kv("kind") == "review" && (e = line_kv("evidence")) != "" { at[e] = NR; q[e] = line_kv("question") }
     ev() == "waiver" && line_kv("question") != "" { w[line_kv("question")] = NR }
