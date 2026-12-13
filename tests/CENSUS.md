@@ -1197,6 +1197,13 @@ units.test.sh | §WIDTH | keep | payload/scripts/lib/units.sh units_width: the m
 version-compare.test.sh | §Section 1 | keep | payload/scripts/lib/detect.sh version_compare: the comparison made lexical, so "4: 1.10.0 vs 1.9.0 -> ahead (numeric, not lexical)" reads lag | none (searched 'version_compare' in tests/)
 version-compare.test.sh | §Section 2 | keep | payload/scripts/lib/detect.sh detect_plugin_latest: the ahead, current or lag state word misreported, which doctor's version row renders | none (searched 'detect_plugin_latest' in tests/)
 
+## walk-kit.test.sh
+
+walk-kit.test.sh | §STAGE | keep | tests/walk/stage.sh: the copy loop naming a kit file short, or reading a file outside tests/walk/, so the staged folder lacks a project or the copy of tests/walk/ far from the repository stages otherwise (s2, s8); the python or shell project staged without its tests (s4, s6) | none (searched 'stage.sh' and 'tests/walk' in tests/; landing-command.test.sh §OTHER-RUNNER copies py-project alone)
+walk-kit.test.sh | §NO-PYTHON | keep | tests/walk/stage.sh: the `command -v python3` check dropped, so a kit that cannot run its python project is staged (n1, its mutant n1m) | none (searched 'python3 is missing' in tests/)
+walk-kit.test.sh | §NOT-EMPTY | keep | tests/walk/stage.sh: the emptiness check of the given folder dropped, so the kit lands over a folder's own files (e1, its mutant e1m) | none (searched 'is not empty' in tests/)
+walk-kit.test.sh | §NO-CREDENTIAL | keep | tests/walk/stage.sh: a copy of the settings folder walk.env names added, so a file there is staged (c1, its mutant c1m) | none (searched 'MARKER-NOT-A-CREDENTIAL' and 'walk.env' in tests/)
+
 ## watch.test.sh
 
 watch.test.sh | §QUIET | keep | hooks/poker/tick.sh poker_verb_watch_pass: the tick no longer run by the pass, so no count line is written and the moved world never wakes (Q1-Q3, Q5); tick_emit: a pass writing the session's digest (Q4, red at the base) | none (searched 'tick --watch' and 'watch_wake_line' in tests/)
