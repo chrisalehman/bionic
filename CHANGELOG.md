@@ -184,6 +184,14 @@ are kept under `tests/walk/`, and staging is a copy that asks no live model (T23
 checks say that a finding about a kind that can be listed names every case, and that a guardrail's fix is written as
 what may pass (T24). A brief may name a verb its own row builds (T34).
 
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- The sign-in kept for the walk has not been shown to survive a close-out and a restart: both walks of this release ran before either had happened since the sign-in was made.
+- A decision on the release card that runs past six lines is cut: its sentence ends in an ellipsis, the further lines of its answers are dropped, and no record holds its whole text.
+- A review finding that a later pass restates under a reworded title is counted as two findings.
+
 ### The landing numbers
 
 `landing-report --rows` at bda3d02aab27bc1490daf53cddc4fc546f921448 on 2026-12-13T21:24:15Z:
