@@ -134,7 +134,7 @@ $(fc_reads "$FC_C")
 $(fc_run point-T5 "$FC_B" answers=T5 10)
 $(fc_run unplanned "$FC_B" 'answers=unplanned|reason=a shared file changed' 20)
 $(fc_run merged "$FC_B" 'answers=T9,T10|why=one run serves both' 30)"
-fc_page --preview; FC_J5="$(fc_under Tests | fc_flat)"; FC_J5R="$(fc_facts run | fc_flat)"
+fc_page; FC_J5="$(fc_under Tests | fc_flat)"; FC_J5R="$(fc_facts run | fc_flat)"
 expect_eq "JUDGE-5 AC-4.5 AC-9.1 the record names each run with its head and what it answered, the reason or the why, the Tests block counts them in one line and the landings since in one more, with no suite list" \
   "0|yes|yes|yes|1|yes||" "$FC_RC|$(fc_has "$FC_J5R" "run ${FC_B:0:8} rc=0 answers=T5")|$(fc_has "$FC_J5R" "answers=unplanned reason=a shared file changed")|$(fc_has "$FC_J5R" "answers=T9,T10 why=one run serves both")|$(fc_count "$(fc_facts run | /usr/bin/grep -c .) runs behind the whole-suite line")|$(fc_has "$FC_J5" "2 landings since the whole run: 1 green, 0 red, 0 with no run, 1 prose or release")|$(fc_has "$FC_J5" "suites=")|$(fc_has "$FC_J5" "answers=T5")"
 
@@ -153,8 +153,8 @@ ip_t5_row() {  # <page> -> the page with T5's Tasks row after T2's, dispatched
 ip_plan() { fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")" "" ip_t5_row; }
 ip_whole() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; proof_whole_text "$2" "$3"' _ "${2:-$FC_LIB}" "$PFC" "$RFC" 2>/dev/null; }  # [<head>] [<lib>] -> the whole-run line
-ip_line() {  # -> the card's whole-suite line from its mark, its folded lines joined
-  fc_under Tests | awk 'on && /^   [^ ]/ { s = s " " substr($0, 4); next } on { exit }
+ip_line() {  # -> the card's whole-suite line from its mark, joined with the lines it is split onto
+  fc_under Tests | awk 'on && /^[a-z]/ { s = s " " $0; next } on { exit }
     index($0, "whole suite: ") { s = $0; sub(/^ +/, "", s); on = 1 } END { print s }'
 }
 ip_landed "$IP_L" T5 > "$FC_SEED"; ip_plan
@@ -325,7 +325,7 @@ expect_eq "COVERED-3b …and the planted sitrep counts the fixed review failed w
 # fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
 cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn, and T4's landing beside it
   sed -i '' '/^unrun:/d' "$FC_REC/adversarial-fail.md"; printf 'unrun: 1 %s\n' "$1" >> "$FC_REC/adversarial-fail.md"; printf '%s\n' "$2" > "$RFC/tests/CENSUS.md"
-  fc_page --preview; local f; f="$(fc_under Findings | fc_flat) $(fc_flat < "$FC_FACTS" 2>/dev/null)"; printf '%s|%s' "$(fc_has "$f" "not run again: $1")" "$(fc_has "$f" "T4 at ${FC_CV_F:0:8}")"
+  fc_page; local f; f="$(fc_under Findings | fc_flat) $(fc_flat < "$FC_FACTS" 2>/dev/null)"; printf '%s|%s' "$(fc_has "$f" "not run again: $1")" "$(fc_has "$f" "T4 at ${FC_CV_F:0:8}")"
 }
 expect_eq "COVERED-5 AC-7.2 a finding's note of code not run again draws beside it the landing whose suite's census lines name that code; a suite named is matched by the landing that ran it; a census naming it only for a suite no landing ran draws the note with no landing" \
   "yes|yes~yes|yes~yes|" "$(cv_unrun lib/x.sh 'a.test.sh | §A | keep | lib/x.sh: the writer | none')~$(cv_unrun a.test.sh 'b.test.sh | §B | keep | lib/y.sh | none')~$(cv_unrun lib/x.sh 'b.test.sh | §B | keep | lib/x.sh | none')"
@@ -504,7 +504,7 @@ fc_typed "$FC_WD" "$FC_WR"; rm -f "$FC_REC"/release-approval-*.md
 # fails-when: the card falls back to the reviewer's title, or prints the title of a finding that states no sentence.
 FC_SAID='A failed write is reported as saved, so your change is lost'
 fc_record adversarial-whole adversarial whole $'finding: 1 S2 on lib/x.sh:1 x_write at lib/x.sh:1 skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$FC_SAID."
-fc_plan "$FC_GOOD"; fc_page --preview
+fc_plan "$FC_GOOD"; fc_page
 FC_SDEC="$(fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat)"
 expect_eq "SENT-7 AC-15.3 the finding for your decision prints the reviewer's sentence, with no file and line" "0|yes|0" \
   "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (decision")|$(printf '%s\n' "$FC_SDEC" | /usr/bin/grep -cE '[a-z./-]+\.(sh|md):[0-9]+')"
@@ -622,7 +622,7 @@ OV_EVS="$FC_GOOD
 run/v1|ev=overrun|budget=runs|n=7|amount=5|row=T4|at=2026-10-12T10:40:00Z
 run/v1|ev=overrun|budget=tests|n=31|amount=30|row=-|at=2026-10-12T10:41:00Z"
 fc_plan "$FC_GOOD"; fc_page --preview; OV_NONE="$(fc_under Tests | fc_flat)"
-fc_plan "$OV_EVS"; fc_page --preview; OV_T="$(fc_under Tests | fc_flat)"
+fc_plan "$OV_EVS"; fc_page; OV_T="$(fc_under Tests | fc_flat)"
 expect_eq "OV-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$OV_T" 'whole suite: ')"
 expect_eq "OV-1 a log with no overrun line: the card counts none" "" "$(fc_has "$OV_NONE" 'overrun')"
 expect_eq "OV-2 AC-9.1 two overrun lines in the log: one line counts them, and the record lists each with its budget, number over the declared amount, and row" \
@@ -639,7 +639,7 @@ $(awk 'BEGIN { for (i = 0; i < 193; i++) {
   if (i < 164) printf "run/v1|ev=hand|what=amend|name=w-%d|by=fixture|why=widen the files|at=%s\n", i, t
   else printf "run/v1|ev=hand|what=bypass|act=landed T%d by hand|by=fixture|why=the line was down|at=%s\n", i, t }
   for (i = 1; i <= 3; i++) printf "run/v1|ev=hand|what=turn-end-unjudged|deadline=7|why=ran out of time|at=2026-10-12T15:00:0%dZ\n", i }')"
-fc_plan "$CN_EVS"; rm -f "$FC_REC/hand-acts.md"; fc_page --preview; CN_OUT="$FC_OUT"
+fc_plan "$CN_EVS"; rm -f "$FC_REC/hand-acts.md"; fc_page; CN_OUT="$FC_OUT"
 CN_HAND="$(fc_facts handcount)"
 expect_eq "CN-0 precondition: the card renders and its record lists a kind of hand act" "0|yes" "$FC_RC|$(fc_has "$CN_HAND" 'amend · ')"
 expect_eq "CN-1 AC-15.2 AC-9.2 164 amends and 29 bypasses: one entry per kind, each with its count and the list's path, and no hand line or hand-holds line on the card" \
@@ -652,9 +652,9 @@ CN_ACTS="$(fc_facts handholds | sed -n 's/.*hand-holds: .* · acts=\([0-9][0-9]*
 CN_SUM="$(printf '%s\n' "$CN_HAND" | awk -F' · ' '$2 ~ /^[0-9]+$/ { s += $2; n++ } END { if (n) print s }')"
 expect_eq "CN-3 AC-15.2 with three late ends beside them: the so-far count, the hand-holds acts= and the per-kind sum are one number" \
   "193|193|193" "$CN_SF|$CN_ACTS|$CN_SUM"
-expect_eq "CN-4 the preview wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
+expect_eq "CN-4 the acting draw wrote hand-acts.md, one line per act with its kind, time, what it was done to and why" "193|yes|yes" \
   "$(/usr/bin/grep -c '^- ' "$FC_REC/hand-acts.md" 2>/dev/null)|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- bypass · 2026-10-12T14:02:44Z · landed T164 by hand · the line was down')|$(fc_has "$(cat "$FC_REC/hand-acts.md" 2>/dev/null)" '- amend · 2026-10-12T14:00:00Z · w-0 · widen the files')"
-CN_P="$(rp_plant lists 'hand|what=intruder|act=planted|why=a stored item|at=2026-10-12T16:00:00Z')"; fc_page --preview
+CN_P="$(rp_plant lists 'hand|what=intruder|act=planted|why=a stored item|at=2026-10-12T16:00:00Z')"; fc_page
 expect_eq "CN-5 a hand act planted in a leftover of the lists beside the copy is in no card's record, where the log's acts are" "1|yes|" \
   "$(/usr/bin/grep -c '^hand|what=intruder' "$CN_P" 2>/dev/null)|$(fc_has "$(fc_facts handcount)" 'amend · 164')|$(fc_has "$FC_OUT$(cat "$FC_FACTS" 2>/dev/null)" 'intruder')"
 rm -f "$FC_REC/hand-acts.md"
@@ -669,7 +669,7 @@ ow_edit() {
 fc_plan "$FC_GOOD
 run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:40:00Z
 run/v1|ev=born|row=T6|reason=review S1 on|finding=$FC_FID|at=2026-10-12T10:41:00Z" "" ow_edit
-fc_page --preview; OW_CARD="$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(run\.so-far: .*\)/\1/p')"
+fc_page; OW_CARD="$(printf '%s\n' "$FC_OUT" | sed -n 's/.*\(run\.so-far: .*\)/\1/p')"
 OW_SHEET="$(cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$POKER" sitrep "$PFC" 2>/dev/null | /usr/bin/grep '^run\.so-far: ')"
 expect_eq "OW-0 precondition: the card renders and both print a so-far line" "0|yes|yes" "$FC_RC|$(fc_has "$OW_CARD" 'so-far: ')|$(fc_has "$OW_SHEET" 'so-far: ')"
 expect_eq "OW-1 T4 hand-added, T5 born own, T6 born of a review: the card's calls count two tasks added, and calls.md lists T4 and T5" "yes|1|1" \
@@ -688,8 +688,8 @@ for ((i = 1; i <= 70; i++)); do fc_published "T$((100 + i))" "$(s57_commit "$RFC
 fc_plan "$CN_EVS
 $(awk 'BEGIN { for (i = 0; i < 7; i++) printf "run/v1|ev=hand|what=amend|name=sc-%d|by=fixture|why=one more file|at=2026-10-12T16:00:0%dZ\n", i, i }')" "" sc_criteria
 rm -f "$FC_REC/hand-acts.md"; fc_page --preview; SC_OUT="$FC_OUT"
-expect_eq "SC-0 precondition: 70 landings green past the whole run, 171 amends and 29 bypasses, every criterion proved, and the card renders" \
-  "70|yes|yes|yes|0" "$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" head-proof 2>/dev/null | /usr/bin/grep -c '^landing .* green$')|$(fc_has "$(fc_facts handcount)" 'amend · 171')|$(fc_has "$(fc_facts handcount)" 'bypass · 29')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
+expect_eq "SC-0 precondition: 70 landings green past the whole run, 200 acts by hand (171 amends and 29 bypasses), every criterion proved, and the card renders" \
+  "70|yes|yes|0" "$(bash "${BIONIC_SCRIPTS_DIR}/payload/scripts/reader.sh" "$PFC" head-proof 2>/dev/null | /usr/bin/grep -c '^landing .* green$')|$(fc_has "$SC_OUT" 'run.so-far: 200 acts taken by hand')|$(fc_has "$(fc_under 'Bottom line' | fc_flat)" 'Every criterion is proved')|$FC_RC"
 expect_eq "SC-1 AC-15.1 the card is at most 100 lines" "yes" "$(printf '%s\n' "$SC_OUT" | wc -l | awk '{ print ($1 <= 100 ? "yes" : "no, " $1 " lines") }')"
 expect_eq "SC-2 …one line counts the 70 landings, and no line holds a landing's suite list" "1|0" \
   "$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c '70 landings since the whole run: 70 green, 0 red, 0 with no run$')|$(printf '%s\n' "$SC_OUT" | /usr/bin/grep -c 'suites=')"
@@ -703,7 +703,7 @@ LE_EVS="$FC_GOOD
 run/v1|ev=hand|what=amend|why=widen the files|at=2026-10-12T10:30:00Z
 $(printf "$LE_EV\n" 41 42 43)"
 fc_plan "$FC_GOOD"; fc_page --preview; LE_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'late turn end')"
-fc_plan "$LE_EVS"; fc_page --preview; LE_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+fc_plan "$LE_EVS"; fc_page; LE_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 LE_LINES="$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'late turn end')"
 expect_eq "LE-0 precondition: the card renders and its record still counts the other hand act (amend 1)" "0|yes" "$FC_RC|$(fc_has "$(fc_facts handcount)" 'amend · 1 · record/wave-x/hand-acts.md')"
 expect_eq "LE-1 three late ends in the log: one line carries the count 3 and the record's path, and no hand entry names an end" "1|1|0" \
@@ -717,9 +717,9 @@ ca_rulings() {  # <n> -> n design calls, each with its cause and what was decide
   awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=ruling|id=d%d|recorded=%d|writer=-|cause=cause %d|belongs=lib/x.sh|answer=pass|by=rule|text=call %d|at=2026-10-12T10:%02d:00Z\n", i, 1792000000 + i, i, i, i }'
 }
 fc_plan "$FC_GOOD
-$(ca_rulings 5)"; fc_page --preview; CA_5="$(fc_call_lines)"; CA_5N="$(fc_calls design | /usr/bin/grep -c .)"
+$(ca_rulings 5)"; fc_page; CA_5="$(fc_call_lines)"; CA_5N="$(fc_calls design | /usr/bin/grep -c .)"
 fc_plan "$FC_GOOD
-$(ca_rulings 20)"; fc_page --preview; CA_20="$(fc_call_lines)"; CA_20N="$(fc_calls design | /usr/bin/grep -c .)"
+$(ca_rulings 20)"; fc_page; CA_20="$(fc_call_lines)"; CA_20N="$(fc_calls design | /usr/bin/grep -c .)"
 expect_eq "CA-0 precondition: both cards draw the section, and calls.md lists 5 and 20 design calls" "0|yes|yes|5|20" \
   "$FC_RC|$(fc_has "$CA_5" "Orchestrator's calls — 5 design calls")|$(fc_has "$CA_20" "Orchestrator's calls — 20 design calls")|$CA_5N|$CA_20N"
 expect_eq "CA-1 AC-12.1 twenty calls take the lines five take, and each names calls.md" \
@@ -739,7 +739,7 @@ run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:43:30Z
 run/v1|ev=born|row=T6|reason=review S4 off|judged=a leftover in code this run opened|by=orchestrator|at=2026-10-12T10:44:00Z
 run/v1|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=Pat|said=raise tests to 12000|at=2026-10-12T10:45:00Z
 run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=person|why=run it once more|at=2026-10-12T10:46:00Z"
-fc_plan "$CA_EVS"; fc_page --preview; CA_OUT="$FC_OUT"; CA_SEC="$(fc_call_lines | fc_flat)"
+fc_plan "$CA_EVS"; fc_page; CA_OUT="$FC_OUT"; CA_SEC="$(fc_call_lines | fc_flat)"
 expect_eq "CA-3 precondition: the card draws the section" "0|yes" "$FC_RC|$(fc_has "$CA_SEC" "Orchestrator's calls — ")"
 expect_eq "CA-4 AC-19.1 the section counts the fourth fix, the raise and the repeat, each in its sort, and the two tasks added" \
   "Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added — record/wave-x/calls.md" "$CA_SEC"
@@ -753,7 +753,7 @@ CA_REST="$(printf '%s\n' "$CA_OUT" | awk 'f && $0 == "" { f = 0 } index($0, "Orc
 expect_eq "CA-8 AC-12.1 no other line of the card prints a call: no count of calls or raises, no row the orchestrator added (the rest of the card read: its Tests block)" \
   "yes|0|0|0|0" \
   "$(fc_has "$CA_REST" 'whole suite: ')|$(printf '%s\n' "$CA_REST" | /usr/bin/grep -c 'calls the orchestrator made')|$(printf '%s\n' "$CA_REST" | /usr/bin/grep -c 'raise')|$(printf '%s\n' "$CA_REST" | /usr/bin/grep -c "own call")|$(printf '%s\n' "$CA_REST" | /usr/bin/grep -c 'calls\.md')"
-fc_plan "$FC_GOOD"; fc_page --preview
+fc_plan "$FC_GOOD"; fc_page
 expect_eq "CA-9 a run with no call: the section says none, and the card renders" "0|Orchestrator's calls — none" "$FC_RC|$(fc_call_lines | fc_flat)"
 
 section "§RULINGS: calls.md lists each design call with the opinion's answer and the review's, and one kept over an objection"
@@ -770,7 +770,7 @@ run/v1|ev=instruct|act=given|id=I2|said=stage around the person|at=2026-10-12T10
 run/v1|ev=instruct|act=disposed|id=I2|to=carried|ref=continuation.md|at=2026-10-12T10:35:00Z
 run/v1|ev=instruct|act=given|id=I3|said=$IN_W and so on|at=2026-10-12T10:35:30Z
 run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
-fc_plan "$RU_EVS"; fc_page --preview; RU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+fc_plan "$RU_EVS"; fc_page; RU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 expect_eq "RU-0 precondition: the card renders (exit 0) and draws its Tests block" "0|yes" "$FC_RC|$(fc_has "$RU_OUT" 'whole suite: ')"
 expect_eq "RU-1 r1, r2 kept over the objection, and r3 with no answer: an entry each, and three design calls counted" "1|1|1|yes" \
   "$(fc_calls design | /usr/bin/grep -cx 'r1 — because c · opinion pass · review PASS')|$(fc_calls design | /usr/bin/grep -cx 'r2 — because c · opinion object · kept over-objection · fallback f · review FAIL')|$(fc_calls design | /usr/bin/grep -cx 'r3 — because c · opinion not asked · review unanswered')|$(fc_has "$RU_OUT" "Orchestrator's calls — 3 design calls · 1 raise of the fix cap")"
@@ -818,7 +818,7 @@ expect_eq "RA-8 AC-9.2 the raise names the person beside the words they typed, a
   "$(/usr/bin/grep -c "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=raise tests to 12000|at=" "$FC_LOG")"
 RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
 expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "3|2|3" "$RA_N|$RA_W|$(ra_said)"
-fc_page --preview; RA_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+fc_page; RA_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 expect_eq "RA-10 AC-10.1 the person's raise is no call of the orchestrator's: its record lists it with its allowance, its value before and after and the words, and the card draws no line of it" "0|yes|0" \
   "$FC_RC|$(fc_has "$(fc_facts raise)" "overrun-tests 10000 to 12000 · $GIT_AUTHOR_NAME: raise tests to 12000")|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '10000 to 12000')"
 expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
@@ -831,8 +831,8 @@ section "§STANDING-USES: the card counts the standing approvals and their uses,
 SU_EVS="$FC_GOOD
 run/v1|ev=approval|key=standing.1|by=$GIT_AUTHOR_NAME|scope=approval:deploy-*|said=deploys are yours|at=2026-10-12T10:30:00Z
 run/v1|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=2026-10-13T10:31:00Z"
-fc_plan "$FC_GOOD"; fc_page --preview; SU_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'standing approval')|$(fc_facts standing | /usr/bin/grep -c .)"
-fc_plan "$SU_EVS"; fc_page --preview; SU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
+fc_plan "$FC_GOOD"; fc_page; SU_NONE="$FC_RC|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c 'standing approval')|$(fc_facts standing | /usr/bin/grep -c .)"
+fc_plan "$SU_EVS"; fc_page; SU_OUT="$(printf '%s\n' "$FC_OUT" | fc_flat)"
 expect_eq "SU-0 precondition: the card renders (exit 0) and its Tests block holds a line" "0|yes" "$FC_RC|$(fc_has "$(fc_under Tests | fc_flat)" 'whole suite: ')"
 expect_eq "SU-1 a standing approval and one use: one count line, the record listing the approval with its words, then the use with its date" "1|yes|yes" \
   "$(fc_count '2 standing approvals and uses')|$(fc_has "$(fc_facts standing)" 'standing: standing.1 approval:deploy-* — deploys are yours')|$(fc_has "$(fc_facts standing)" 'standing.1 covered deploy-web · 2026-10-13')"
@@ -903,12 +903,14 @@ poke "$RFC" proof-add review "$SF_B" --question adversarial --reader sf-crit; SF
 SF_ST=""; for SF_ID in "$SF_A#1" "$SF_A#2" "$SF_B#1"; do
   SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
 done
+# The reader has reported, so it is acknowledged: the card is no longer early, and its acting draw writes the record sf_count reads.
+printf 'sweeper-ledger/v1|event=ack|name=sf-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
 expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
   "$SF_R1|$SF_R2|$(/usr/bin/grep -c '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
 [ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
 sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each; the card's with its record's
   local p="${1:-$POKER}" card kl pr
-  card="$( ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$p" release-approval --preview "$PFC" ) 2>/dev/null \
+  card="$( ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$p" release-approval "$PFC" ) 2>/dev/null \
     | awk 'f && $0 == "" { exit } f { print } $0 == "Findings" || index($0, "Findings — ") == 1 { f = 1 }')"
   card="$card"$'\n'"$(for k in finding finding-fixed finding-carried finding-unlogged finding-unstated; do fc_facts "$k"; done)"
   s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
@@ -924,7 +926,8 @@ SF_N="$(sf_count)"
 expect_eq "(sf1) one line per defect on the card, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
 # The mutant keys each pass by its record path in the kept fold, so the first pass is never superseded.
 SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"; SF_P=payload/scripts/lib/reader.sh
-cp -R "$BIONIC_HOOKS_DIR" "$SF_M/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SF_M/payload/scripts"
+# The copy is laid as the tree is, payload/hooks a link to hooks, where card.sh finds the verb its acting draw asks.
+cp -R "$BIONIC_HOOKS_DIR" "$SF_M/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SF_M/payload/scripts" && ln -s ../hooks "$SF_M/payload/hooks"
 anchor file payload/scripts/lib/reader.sh '"|scope=" vf("scope")' '"|scope=" vf("evidence")' "$SF_M/$SF_P"
 expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
   "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../$SF_P" "$SF_M/$SF_P" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
@@ -970,17 +973,22 @@ printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "resu
   "check: first-principles PASS no cause worked around" "findings: 1" \
   "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
 fc_plan "$FC_GOOD"
+sr_count() { printf '%s\n' "$FC_OUT" | sed -n 's/^Findings — \([0-9][0-9]*\)$/\1/p'; }  # the card's count of findings, empty for none
+sr_carried() { fc_facts finding-carried | /usr/bin/grep -c .; }  # the carried findings the card's record lists
+# The acting draw writes the record sr_carried reads, so each is drawn while no reader is open: before the reader is on
+# the roster, and once it has reported, is acknowledged and its finding states its sentence.
+fc_page; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
 new_roster "$RFC"
 printf '%s|questions=structure\n' "$(roster_row_fixture session="$SID" name=sr-crit agent_id=a-sr-crit subagent_type=bionic:critic pushed=severity \
   files=.bionic/docs/$SR_REL)" >> "$(roster_of "$RFC")"
-sr_count() { printf '%s\n' "$FC_OUT" | sed -n 's/^Findings — \([0-9][0-9]*\)$/\1/p'; }  # the card's count of findings, empty for none
-sr_carried() { fc_facts finding-carried | /usr/bin/grep -c .; }  # the carried findings the card's record lists
-fc_page --preview; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
 poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
+printf 'sweeper-ledger/v1|event=ack|name=sr-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
+# An acting draw refuses a carried finding whose Known-limits sentence is not stated, so the orchestrator states it.
+poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"
 expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
   "$SR_RC|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
 [ "$SR_RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
-fc_page --preview; SR_C1="$((SR_C0 + 1))"
+fc_page; SR_C1="$((SR_C0 + 1))"
 SR_NOUN="findings carried as known limits"; [ "$SR_C1" != 1 ] || SR_NOUN="finding carried as a known limit"
 expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its count line of carried findings with it" \
   "$(( ${SR_N0:-0} + 1 ))|$SR_C1|1" "$(sr_count)|$(sr_carried)|$(fc_count "$SR_C1 $SR_NOUN")"

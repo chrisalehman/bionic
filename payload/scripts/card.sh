@@ -2233,7 +2233,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <sentence> <default label> <other label> <what the default does> <what the other does>
 #   aside       <the ask's own text> <answer> <what it does> [<answer> <what it does>]...
 #   goal        <status> <mark> <name> <reading> <evidence>
-#   sofar | ratio | standing | acceptance | regression | run | review   <the line>
+#   sofar | ratio | standing | acceptance | regression | run   <the line>    review <the line> [<covering landing>]...
 #   before      <check owed> <rc|-> <head|-> [answered]   standing-red <suite> <head8>   slow-suite <suite> <seconds>
 #   overrun     <budget> <number> <declared> <`row <id>`|`no row`>    lateends <n>    planrow <id> <added|changed|dropped>
 #   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->
@@ -2307,6 +2307,49 @@ _card_hang() {  # <hang> <text>
   printf '%s\n' "$line"
 }
 
+# A line outside the decisions never folds: past BIONIC_LINE_WIDTH it is split after its last `;` or `·` that leaves the
+# head within the width, each part its own line, and a part with no such place is cut at a word, `…` in place of the
+# rest. While RL_WHOLE is set that part is printed whole, as the record lists it.
+_card_line() {  # <text>
+  local t="${1:-}" h a b
+  _bionic_cols_into "$t"
+  if [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ]; then printf '%s\n' "$t"; return 0; fi
+  h="$t"
+  while :; do
+    a="${h%"; "*}"; b="${h%" · "*}"
+    [ "$a" != "$h" ] || a=""; [ "$b" != "$h" ] || b=""
+    if [ -n "$a" ] && [ "${#a}" -ge "${#b}" ]; then
+      h="$a"; _bionic_cols_into "$h;"
+      [ "$BIONIC_COLS" -gt "$BIONIC_LINE_WIDTH" ] || { printf '%s;\n' "$h"; _card_line "${t#"$h; "}"; return 0; }
+    elif [ -n "$b" ]; then
+      h="$b"; _bionic_cols_into "$h ·"
+      [ "$BIONIC_COLS" -gt "$BIONIC_LINE_WIDTH" ] || { printf '%s ·\n' "$h"; _card_line "${t#"$h · "}"; return 0; }
+    else break; fi
+  done
+  [ -z "${RL_WHOLE:-}" ] || { printf '%s\n' "$t"; return 0; }
+  t="$(bionic_trunc "$t" "$BIONIC_LINE_WIDTH")"; t="${t%…}"
+  case "$t" in *' '*) t="${t% *}" ;; esac
+  printf '%s …\n' "$(_card_rstrip "$t")"
+}
+
+# A line ending in a list names as many items as it holds, at most <cap>, and counts the rest with <more> others:
+# `<a>, <b> and <n> more`; <none> is the line when not one item fits. One awk gives every candidate.
+_card_list_line() {  # <before> <after> <cap> <more> <none> <item>...
+  local b="$1" a="$2" cap="$3" x="$4" none="$5" t
+  shift 5
+  while IFS= read -r t; do
+    [ -n "$t" ] || continue
+    _bionic_cols_into "$b$t$a"
+    [ "$BIONIC_COLS" -gt "$BIONIC_LINE_WIDTH" ] || { printf '%s\n' "$b$t$a"; return 0; }
+  done <<< "$(awk -v cap="$cap" -v x="$x" "$_ENGLISH_AWK"'BEGIN {
+    n = ARGC - 1; for (i = 1; i <= n; i++) w[i] = ARGV[i]
+    for (k = (n < cap ? n : cap); k >= 1; k--) {
+      if (x == 0) { print english_join(w, n, k); continue }
+      s = w[1]; for (i = 2; i <= k; i++) s = s ", " w[i]
+      print s " and " (n - k + x) " more" } }' "$@")"
+  _card_line "$none"
+}
+
 # The landings whose suites, or their census lines, name <what>; the landings are the `landed` facts.
 _card_unrun() {  # <path or suite>
   local c="$RL_CENSUS"; [ -f "$c" ] || c=/dev/null
@@ -2362,11 +2405,12 @@ _card_release_read() {  # facts on stdin -> RL_ALL, each listed kind's facts in 
   return 0
 }
 
-# The record of what the card counts or leaves undrawn, and RL_COUNTS, `<kind> <n>` per count kind with facts, which
-# the card draws though the record cannot be written. It is written whole or not at all, never through a link.
-_card_release_record() {  # <record file> -> 0; 1 when the record could not be written
+# The record of what the card counts or leaves undrawn, composed into RL_REC_TMP, and RL_COUNTS, `<kind> <n>` per
+# count kind with facts, which the card draws though the record cannot be written. It is written whole or not at all,
+# never through a link, once the card is drawn (`_card_release_put`).
+_card_release_record() {  # <record file>
   local f="$1" tmp l facts=""
-  tmp="$(_card_release_new "$f")"
+  tmp="$(_card_release_new "$f")"; RL_REC_TMP="$tmp"
   # A counted finding's code not run again is listed with the landings that read it.
   while IFS= read -r l; do
     case "$l" in
@@ -2403,10 +2447,10 @@ _card_release_record() {  # <record file> -> 0; 1 when the record could not be w
         printf "\n## %s — %d, counted on the card for %s\n\n%s", k, c[k], read[k], body[k] > o; print k " " c[k] }
       for (i = 1; i <= nu; i++) printf "\n## %s — not drawn\n\n%s", un[i], body[un[i]] > o
       close(o) }')"
-  _card_release_put "$tmp" "$f"
 }
 
-_card_release_new() { [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp
+# A preview composes the records and writes none: it has no temp, and its lines go to /dev/null.
+_card_release_new() { [ -n "$RLK_preview" ] || [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp
 _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace it
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
@@ -2416,7 +2460,7 @@ _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace
 _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   local f="$1" tmp=""
   RL_CALLS_SAID=""
-  if [ -z "$RLK_call" ]; then [ -L "$f" ] || rm -f "$f" 2>/dev/null; return 0; fi
+  if [ -z "$RLK_call" ]; then [ -n "$RLK_preview" ] || [ -L "$f" ] || rm -f "$f" 2>/dev/null; return 0; fi
   tmp="$(_card_release_new "$f")"
   RL_CALLS_SAID="$( { printf '%s\n\034\n' "$CARD_RELEASE_CALLS"; printf '%s' "$RLK_call"; } | awk -v o="${tmp:-/dev/null}" -v t="${RL_REC_NAME%/*}" -v h="$RL_H8" '
     $0 == "\034" { facts = 1; FS = "\t"; next }
@@ -2432,12 +2476,12 @@ _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
         split(noun[s], w, "/"); l = l (l == "" ? "" : " · ") n[s] " " (n[s] == 1 ? w[1] : w[2]) }
       for (i = 1; i <= nu; i++) printf "\n## %s — %d, not counted\n\n%s", un[i], n[un[i]], body[un[i]] > o
       close(o); printf "%s", l }')"
-  _card_release_put "$tmp" "$f"
+  [ -n "$RLK_preview" ] || _card_release_put "$tmp" "$f"
 }
 
 _card_release_calls_line() {
   if [ -z "$RL_CALLS_SAID" ]; then printf "Orchestrator's calls — none\n"
-  else _card_hang 3 "Orchestrator's calls — $RL_CALLS_SAID — ${RL_REC_NAME%/*}/calls.md"; fi
+  else _card_line "Orchestrator's calls — $RL_CALLS_SAID — ${RL_REC_NAME%/*}/calls.md"; fi
 }
 
 # The count lines of one section's count kinds, in the table's order: `<n> <noun> — <record>`.
@@ -2448,7 +2492,7 @@ _card_release_counts() {  # <section>
     n="$(printf '%s\n' "$RL_COUNTS" | awk -v k="$k" '$1 == k { print $2 }')"
     [ -n "$n" ] || continue
     if [ "$n" = 1 ]; then noun="${noun%%/*}"; else noun="${noun#*/}"; fi
-    _card_hang 3 "$n $noun — $RL_REC_NAME"
+    _card_line "$n $noun — $RL_REC_NAME"
   done <<< "$CARD_RELEASE_KINDS"
 }
 
@@ -2464,35 +2508,37 @@ _card_release_bottom() {
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; chk[${#chk[@]}]="${CARD_CELLS[1]:-}"; }; done <<< "$RLK_check"
   [ -z "$RLK_criteria" ] || { _card_split "${RLK_criteria%%$'\n'*}"; act="${CARD_CELLS[1]:-0}"; acw="${CARD_CELLS[2]:-0}"; }
   owed="$(_card_release_n owed)"
-  if [ -n "$RL_EARLY" ]; then _card_hang 2 "- Not ready for your decisions: $RL_EARLY."
-  elif [ "$RL_N" -gt 0 ]; then _card_hang 2 "- Ready for your decisions: every check holds at $RL_H8."
-  else _card_hang 2 "- Every check holds at $RL_H8."; fi
-  [ "${#chk[@]}" -eq 0 ] || _card_hang 2 "- This release changes the release check: $(english_list 2 "${chk[@]}")."
+  if [ -n "$RL_EARLY" ]; then _card_line "- Not ready for your decisions: $RL_EARLY."
+  elif [ "$RL_N" -gt 0 ]; then _card_line "- Ready for your decisions: every check holds at $RL_H8."
+  else _card_line "- Every check holds at $RL_H8."; fi
+  [ "${#chk[@]}" -eq 0 ] || _card_list_line "- This release changes the release check: " "." 2 0 \
+    "- This release changes the release check: ${#chk[@]} of its files." "${chk[@]}"
   if [ "${#miss[@]}" -gt 0 ]; then
-    l="$(english_plural "${#miss[@]}" criterion criteria) not proved: $(english_list 6 "${miss[@]}")"
+    l=""
     for p in "${miss[@]}"; do n="$(_card_release_dec_of "row:$p")" && nums[${#nums[@]}]="$n"; done
-    if [ "${#nums[@]}" -eq 1 ]; then l="$l (decision ${nums[0]})"
+    if [ "${#nums[@]}" -eq 1 ]; then l=" (decision ${nums[0]})"
     elif [ "${#nums[@]}" -gt 1 ]; then
       n="${nums[$(( ${#nums[@]} - 1 ))]}"
-      if [ "$(( n - nums[0] + 1 ))" -eq "${#nums[@]}" ]; then l="$l (decisions ${nums[0]} to $n)"
-      else l="$l (decisions $(english_list 6 "${nums[@]}"))"; fi
+      if [ "$(( n - nums[0] + 1 ))" -eq "${#nums[@]}" ]; then l=" (decisions ${nums[0]} to $n)"
+      else l=" (decisions $(english_list 6 "${nums[@]}"))"; fi
     fi
-    _card_hang 2 "- $l."
+    _card_list_line "- $(english_plural "${#miss[@]}" criterion criteria) not proved: " "$l." 6 0 \
+      "- $(english_plural "${#miss[@]}" criterion criteria) not proved$l." "${miss[@]}"
   fi
   # A criterion owed later is counted apart from the proved line.
   _card_release_counts bottom
   x=""; [ "$owed" -eq 0 ] || x=" other"
   if [ "${#miss[@]}" -gt 0 ]; then :
   elif [ "$owed" -gt 0 ] && [ "$act" -le "$owed" ]; then :
-  elif [ "$acw" -gt 0 ]; then _card_hang 2 "- Every$x criterion is proved or waived by you."
-  elif [ "$act" -gt 0 ]; then _card_hang 2 "- Every$x criterion is proved."
-  else _card_hang 2 "- The matrix holds no criterion."; fi
+  elif [ "$acw" -gt 0 ]; then printf -- '- Every%s criterion is proved or waived by you.\n' "$x"
+  elif [ "$act" -gt 0 ]; then printf -- '- Every%s criterion is proved.\n' "$x"
+  else printf -- '- The matrix holds no criterion.\n'; fi
 }
 
-# One reason kind's lines, each fact's <field> as it came, folded on <hang>.
-_card_release_lines() {  # <kind> <hang> [<field>]
+# One reason kind's lines, each fact's first field as it came, a line each.
+_card_release_lines() {  # <kind>
   local l
-  while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_hang "$2" "${CARD_CELLS[${3:-1}]:-}"; }; done <<< "$(_card_release_of "$1")"
+  while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-}"; }; done <<< "$(_card_release_of "$1")"
 }
 
 # One decision, at most CARD_RELEASE_DECISION lines: past them the sentence is cut with `…`, then each answer to a line.
@@ -2537,88 +2583,189 @@ _card_release_decisions() {
   done <<< "$RLK_aside"
 }
 
+# The opening line is one line: past the width it drops how the decisions are answered, which the decisions show.
 _card_release_opens() {
-  local a n w
+  local a n w o
   a="$(printf '%s' "$RLK_aside" | /usr/bin/grep -c .)"; n=$((RL_N + a))
   if [ "$n" -eq 0 ]; then w="nothing: every approval and waiver is recorded"
   elif [ "$a" -eq 0 ]; then w="$n, each answered by your reply"
   elif [ "$RL_N" -eq 0 ]; then w="$n, each in your own words"
   else w="$n, $RL_N answered by your reply and $a in your own words"; fi
-  if [ -n "$RL_EARLY" ] && [ "$n" -gt 0 ]; then _card_hang 2 "This page is for your decisions: once the run is ready, you will owe $w."
-  else _card_hang 2 "This page is for your decisions: you owe $w."; fi
+  o="This page is for your decisions: you owe"
+  [ -z "$RL_EARLY" ] || [ "$n" -eq 0 ] || o="This page is for your decisions: once the run is ready, you will owe"
+  _bionic_cols_into "$o $w."
+  [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || w="$n"
+  _card_line "$o $w."
 }
 
-_card_release() {  # <record file> <its name on the card>; facts on stdin -> the release approval card; 64 when the facts refuse
-  local i g l x r=0 n lines="" mid
-  _card_release_read || return 64
-  bionic_need line.sh line_open_said || return 1
-  RL_REC_NAME="$2"
-  _card_release_record "$1" || printf 'card.sh: release: the record %s could not be written; its counts are still drawn\n' "$1" >&2
-  _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
-  _card_hang 0 "Release approval · ${RL_PROJ}${RL_REL:+ $RL_REL} · $RL_CLOCK · head $RL_H8$([ "$RL_TOTAL" -gt 0 ] && printf ' · %d of %d tasks landed' "$RL_TDONE" "$RL_TOTAL")"
-  _card_release_opens
-  _card_release_decisions
-  printf '\nBottom line\n'
-  _card_release_bottom
-  printf '\n'
-  if [ -z "$RLK_goal" ]; then
-    printf 'Goals — none declared\n'
-  else
-    n=0
-    while IFS= read -r g; do
-      [ -n "$g" ] || continue
-      _card_split "$g"; n=$((n + 1))
-      if [ "${CARD_CELLS[1]}" = reached ]; then r=$((r + 1)); continue; fi
-      lines="${lines}${CARD_CELLS[2]:-} ${CARD_CELLS[3]:-} — ${CARD_CELLS[4]:-}, ${CARD_CELLS[5]:-}"$'\n'
-    done <<< "$RLK_goal"
-    printf 'Goals — %d of %d reached\n' "$r" "$n"
-    while IFS= read -r g; do [ -z "$g" ] || _card_hang 3 "$g"; done <<< "$lines"
-  fi
-  mid="$(_card_release_lines sofar 3; _card_release_counts middle; _card_release_lines ratio 3)"
-  [ -z "$mid" ] || printf '\n%s\n' "$mid"
-  printf '\n'; _card_release_calls_line
-  printf '\nTests\n'
-  _card_release_lines acceptance 3; _card_release_lines regression 3
+# The goals not reached, a line each; a goal's open requirements are a list its line holds.
+_card_release_goals() {
+  local g o x
+  local -a it=()
+  while IFS= read -r g; do
+    [ -n "$g" ] || continue
+    _card_split "$g"
+    [ "${CARD_CELLS[1]}" != reached ] || continue
+    o="${CARD_CELLS[5]:-}"; x=0
+    _bionic_cols_into "${CARD_CELLS[2]:-} ${CARD_CELLS[3]:-} — ${CARD_CELLS[4]:-}, $o"
+    [ "$BIONIC_COLS" -gt "$BIONIC_LINE_WIDTH" ] || o="whole: $o"
+    case "$o" in
+      "whole: "*) printf '%s\n' "${CARD_CELLS[2]:-} ${CARD_CELLS[3]:-} — ${CARD_CELLS[4]:-}, ${o#whole: }" ;;
+      "open: "?*)
+        o="${o#open: }"
+        case "$o" in *" and "[0-9]*" more") x="${o##* and }"; x="${x% more}"; o="${o% and * more}" ;; esac
+        IFS=',' read -r -a it <<< "${o//, /,}"
+        _card_list_line "${CARD_CELLS[2]:-} ${CARD_CELLS[3]:-} — ${CARD_CELLS[4]:-}, open: " "" "${#it[@]}" "$x" \
+          "${CARD_CELLS[2]:-} ${CARD_CELLS[3]:-} — ${CARD_CELLS[4]:-}, $(( ${#it[@]} + x )) open" "${it[@]}" ;;
+      *) _card_line "${CARD_CELLS[2]:-} ${CARD_CELLS[3]:-} — ${CARD_CELLS[4]:-}, $o" ;;
+    esac
+  done <<< "$RLK_goal"
+}
+
+_card_release_tests() {
+  local l x g
+  _card_release_lines acceptance; _card_release_lines regression
   while IFS= read -r l; do
     [ -n "$l" ] || continue
     _card_split "$l"
     if [ "${CARD_CELLS[3]:--}" = - ]; then x="❔ ${CARD_CELLS[1]:-} — not run"
     else g="✖️"; [ "${CARD_CELLS[2]:-}" != 0 ] || g="✅"; x="ran rc=${CARD_CELLS[2]:-?} at ${CARD_CELLS[3]:0:8}"
       [ -z "${CARD_CELLS[4]:-}" ] || x="answered by the whole run at ${CARD_CELLS[3]:0:8}, rc=${CARD_CELLS[2]:-?}"; x="$g ${CARD_CELLS[1]:-} — $x"; fi
-    _card_hang 3 "$x"
+    _card_line "$x"
   done <<< "$RLK_before"
   while IFS= read -r l; do
-    [ -z "$l" ] || { _card_split "$l"; _card_hang 3 "$(line_open_said standing "${CARD_CELLS[1]:-}" "${CARD_CELLS[2]:-}")"; }
+    [ -z "$l" ] || { _card_split "$l"; _card_line "$(line_open_said standing "${CARD_CELLS[1]:-}" "${CARD_CELLS[2]:-}")"; }
   done <<< "$RLK_standing_red"
   _card_release_counts tests
-  printf '\nReviews\n'
-  _card_release_lines review 3
-  printf '\n'
-  n=0; for g in finding finding-fixed finding-carried finding-unlogged finding-unstated; do
-    i="$(_card_release_of "$g" | /usr/bin/grep -c .)"; n=$((n + i))
+}
+
+# Each review's line, its covering landings a list the line holds.
+_card_release_reviews() {
+  local l h w
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    _card_split "$l"; h="${CARD_CELLS[1]:-}"; w="$h"
+    [ "${#CARD_CELLS[@]}" -le 2 ] || { w="$(printf '%s, ' "${CARD_CELLS[@]:2}")"; w="$h by ${w%, }"; }
+    _bionic_cols_into "$w"
+    if [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || [ "${#CARD_CELLS[@]}" -le 2 ]; then _card_line "$w"
+    else _card_list_line "$h by " "" 2 0 "$h by $(english_plural "$(( ${#CARD_CELLS[@]} - 2 ))" landing landings)" "${CARD_CELLS[@]:2}"; fi
+  done <<< "$RLK_review"
+}
+
+# The findings' counts, then those awaiting the person's decision.
+_card_release_findings() {
+  local l
+  _card_release_counts findings
+  [ -n "$RLK_finding" ] || return 0
+  printf 'Awaiting your decision\n'
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    _card_split "$l"
+    _card_line "  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"
+    [ "${CARD_CELLS[5]:--}" = - ] || { RL_CENSUS="${CARD_CELLS[6]:-}"; _card_line "       $(_card_unrun "${CARD_CELLS[5]#not run again: }")"; }
+  done <<< "$RLK_finding"
+}
+
+# The last line: a preview says it records nothing; else the reply's forms, the example dropped from the line it would pass.
+_card_release_end() {
+  local l
+  if [ -n "$RLK_preview" ]; then printf 'Preview only: nothing is recorded, and reply cannot act on it.\n'; return 0; fi
+  [ "$RL_N" -gt 0 ] || return 0
+  _card_split "${RLK_reply%%$'\n'*}"
+  l="Reply \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
+  _bionic_cols_into "$l"
+  [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || l="Reply \"approved\", \"all default\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
+  _card_line "$l"
+}
+
+# The sections outside the decisions, in drawn order: <name>, the table's section it draws, and its heading, `-` for none.
+CARD_RELEASE_SECTIONS='bottom|Bottom line
+goals|-
+middle|-
+calls|-
+tests|Tests
+reviews|Reviews
+findings|-
+end|-'
+
+# What is no decision fits CARD_RELEASE_OUTSIDE lines, each one line. While the card would pass it, the section showing
+# the most lines shows one fewer, its last line `and <n> more — <record>`, the later section on a tie; a section keeps a
+# line beside that count. The lines left off go to the record under their section. With every section at two lines, the
+# card is 30 lines outside its decisions, so the fold always ends within the number.
+_card_release_outside() {
+  local i n s h total best bn k l
+  local -a nm=() hd=() body=() len=() keep=()
+  local RL_WHOLE=yes
+  i=0
+  while IFS='|' read -r s h; do
+    nm[i]="$s"; hd[i]="$h"
+    case "$s" in
+      bottom) body[i]="$(_card_release_bottom)" ;;
+      goals) body[i]="$(_card_release_goals)" ;;
+      middle) body[i]="$(_card_release_lines sofar; _card_release_counts middle; _card_release_lines ratio)" ;;
+      calls) body[i]="$(_card_release_calls_line)" ;;
+      tests) body[i]="$(_card_release_tests)" ;;
+      reviews) body[i]="$(_card_release_reviews)" ;;
+      findings) body[i]="$([ "$RL_FINDINGS" -eq 0 ] || _card_release_findings)" ;;
+      end) body[i]="$(_card_release_end)" ;;
+    esac
+    case "$s" in
+      goals) if [ -z "$RLK_goal" ]; then hd[i]="Goals — none declared"; else hd[i]="Goals — $RL_GOALS_MET of $RL_GOALS reached"; fi ;;
+      findings) if [ "$RL_FINDINGS" -eq 0 ]; then hd[i]="Findings — none"; else hd[i]="Findings — $RL_FINDINGS"; fi ;;
+    esac
+    l="${body[i]//[!$'\n']/}"; len[i]=0; [ -z "${body[i]}" ] || len[i]=$(( ${#l} + 1 )); keep[i]="${len[i]}"
+    i=$((i + 1))
+  done <<< "$CARD_RELEASE_SECTIONS"
+  n="$i"; RL_WHOLE=""
+  while :; do
+    total=2; best=-1; bn=0
+    for ((i = 0; i < n; i++)); do
+      [ "${len[i]}" -gt 0 ] || [ "${hd[i]}" != - ] || continue
+      k="${keep[i]}"; [ "$k" -eq "${len[i]}" ] || k=$((k + 1))
+      total=$((total + 1 + k)); [ "${hd[i]}" = - ] || total=$((total + 1))
+      [ "${nm[i]}" != end ] || continue
+      [ "$k" -lt "$bn" ] || { best="$i"; bn="$k"; }
+    done
+    [ "$total" -gt "$CARD_RELEASE_OUTSIDE" ] && [ "$bn" -gt 2 ] || break
+    if [ "${keep[best]}" -eq "${len[best]}" ]; then keep[best]=$((len[best] - 2)); else keep[best]=$((keep[best] - 1)); fi
   done
-  if [ "$n" -eq 0 ]; then
-    printf 'Findings — none\n'
-  else
-    printf 'Findings — %d\n' "$n"
-    _card_release_counts findings
-    if [ -n "$RLK_finding" ]; then
-      printf 'Awaiting your decision\n'
-      while IFS= read -r l; do
-        [ -n "$l" ] || continue
-        _card_split "$l"
-        _card_hang 7 "  ${CARD_CELLS[1]:-}   ${CARD_CELLS[2]:-}"
-        [ "${CARD_CELLS[5]:--}" = - ] || { RL_CENSUS="${CARD_CELLS[6]:-}"; _card_hang 7 "       $(_card_unrun "${CARD_CELLS[5]#not run again: }")"; }
-      done <<< "$RLK_finding"
-    fi
-  fi
-  if [ -n "$RLK_preview" ]; then
-    printf '\nPreview only: nothing is recorded, and reply cannot act on it.\n'
-  elif [ "$RL_N" -gt 0 ]; then
-    _card_split "${RLK_reply%%$'\n'*}"
-    printf '\n'
-    _card_hang 0 "Reply \"approved\" (or \"all recommended\"), \"all default\", or by number, as \"1 ${CARD_CELLS[1]:-}, rest default\"."
-  fi
+  for ((i = 0; i < n; i++)); do
+    [ "${len[i]}" -gt 0 ] || [ "${hd[i]}" != - ] || continue
+    printf '\n'; [ "${hd[i]}" = - ] || printf '%s\n' "${hd[i]}"
+    [ "${len[i]}" -gt 0 ] || continue
+    k=0
+    while IFS= read -r l; do
+      if [ "$k" -lt "${keep[i]}" ]; then _card_line "$l"
+      else
+        [ "$k" -gt "${keep[i]}" ] || { _card_line "and $(( len[i] - keep[i] )) more — $RL_REC_NAME"
+          [ -z "$RL_REC_TMP" ] || printf '\n## %s — %d left off the card\n\n' "${nm[i]}" "$(( len[i] - keep[i] ))" >> "$RL_REC_TMP"; }
+        [ -z "$RL_REC_TMP" ] || printf -- '- %s\n' "${l#"${l%%[! ]*}"}" >> "$RL_REC_TMP"
+      fi
+      k=$((k + 1))
+    done <<< "${body[i]}"
+  done
+}
+
+_card_release() {  # <record file> <its name on the card>; facts on stdin -> the release approval card; 64 when the facts refuse
+  local g l
+  _card_release_read || return 64
+  bionic_need line.sh line_open_said || return 1
+  RL_REC_NAME="$2"; RL_REC_TMP=""
+  _card_release_record "$1"
+  _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
+  # Each fact is one line, so a kind's facts are its newlines.
+  l="${RLK_goal//[!$'\n']/}"; RL_GOALS="${#l}"; RL_GOALS_MET=0
+  while IFS= read -r l; do case "$l" in "goal${CARD_TAB}reached${CARD_TAB}"*) RL_GOALS_MET=$((RL_GOALS_MET + 1)) ;; esac; done <<< "$RLK_goal"
+  RL_FINDINGS=0
+  for g in finding finding-fixed finding-carried finding-unlogged finding-unstated; do
+    l="RLK_${g//-/_}"; l="${!l//[!$'\n']/}"; RL_FINDINGS=$((RL_FINDINGS + ${#l}))
+  done
+  _card_line "Release approval · ${RL_PROJ}${RL_REL:+ $RL_REL} · $RL_CLOCK · head $RL_H8$([ "$RL_TOTAL" -gt 0 ] && printf ' · %d of %d tasks landed' "$RL_TDONE" "$RL_TOTAL")"
+  _card_release_opens
+  _card_release_decisions
+  _card_release_outside
+  [ -n "$RLK_preview" ] || _card_release_put "$RL_REC_TMP" "$1" \
+    || printf 'card.sh: release: the record %s could not be written; its counts are still drawn\n' "$1" >&2
 }
 
 # ── The sitrep card. The sheet (hooks/poker/sitrep.sh) gives every fact row; the model writes the judgment, one

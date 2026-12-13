@@ -38,21 +38,33 @@ FR="$SANDBOX/frozen"; mkdir -p "$FR"
 FR_REC="$FR/bionic/.bionic/docs/record/wave-60-read-the-log"
 frozen_run "$FR" || { echo "release-card-shape: the frozen run was not built" >&2; exit 1; }
 
-section "BASELINE: the card drawn over the frozen 2.9.0 run equals the kept text"
-# fails-when: the copy stands anywhere but the card's head, or keeps a remote a draw could reach; the preview writes into the
-# kept fixture; the card's code draws other text over the same run, so a change to the card's shape lands unseen.
+section "BASELINE: the card drawn over the frozen 2.9.0 run equals the kept text; a preview writes nothing, the acting draw its records"
+# fails-when: the copy stands anywhere but the card's head, or keeps a remote a draw could reach; the card's code draws other
+# text over the same run, so a change to the card's shape lands unseen; the preview writes or rewrites a file of the run's
+# record; the acting draw writes its records outside the copy, or none.
 expect_eq "BASE-0 precondition: the copy's working branch is at the card's head, main at the run's base, and no remote" \
   "$FR_HEAD|$FR_BASE|0" \
   "$(git -C "$FR/bionic" rev-parse HEAD)|$(git -C "$FR/bionic" rev-parse main)|$(git -C "$FR/bionic" remote | /usr/bin/grep -c .)"
+# rec_state <folder> -> each file under it, one a line: its path, its modification and change times, its checksum
+rec_state() { ( cd "$1" 2>/dev/null && find . -type f -exec stat -f '%N %m %c' {} + | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort -k3 ); }
+REC_BEFORE="$(rec_state "$FR_REC")"
 frozen_draw "$FR" --preview > "$SANDBOX/card.out" 2> "$SANDBOX/card.err"; BASE_RC=$?
 expect_eq "BASE-1 the preview draws, exit 0, its first line the card's title at the head" \
   "0|yes" "$BASE_RC|$(head -1 "$SANDBOX/card.out" | /usr/bin/grep -q '^Release approval · bionic 2\.9\.0 · .* · head 37a5cc9b · ' && echo yes)"
-expect_eq "BASE-2 the preview's list of hand acts is written in the copy and not in the fixture" "yes|no" \
-  "$([ -f "$FR_REC/hand-acts.md" ] && echo yes || echo no)|$([ -f "$FR_FIXTURE/bionic/docs/record/wave-60-read-the-log/hand-acts.md" ] && echo yes || echo no)"
+expect_eq "BASE-2 the preview leaves every file under the record folder as it was: the folder's files read (more than ten), and none written, rewritten or added" \
+  "yes|" "$([ "$(printf '%s\n' "$REC_BEFORE" | /usr/bin/grep -c '^\./.* [0-9]* [0-9]*$')" -gt 10 ] && echo yes)|$(diff <(printf '%s\n' "$REC_BEFORE") <(rec_state "$FR_REC") | /usr/bin/grep '^[<>]' | head -3)"
 BASE_KEPT="$FR_FIXTURE/card.txt"
 expect_eq "BASE-3 the card equals the kept baseline, line for line" \
   "$(cksum < "$BASE_KEPT" 2>/dev/null)" "$(cksum < "$SANDBOX/card.out")"
 cmp -s "$BASE_KEPT" "$SANDBOX/card.out" || diff "$BASE_KEPT" "$SANDBOX/card.out" 2>&1 | head -40
+# The acting draw writes the records the card counts. It refuses over a carried finding with no Known-limits sentence, and
+# the 2.9.0 run left one, so the copy states it first.
+_fr_env "$FR" bash "$BIONIC_HOOKS_DIR/session-poker.sh" finding-move record/wave-60-read-the-log/auditor-evidence-3.md#7 stated \
+  'the version the close prints is the release landing'"'"'s' > /dev/null 2>&1
+frozen_draw "$FR" > "$SANDBOX/act.out" 2> "$SANDBOX/act.err"; ACT_RC=$?
+expect_eq "BASE-4 the acting draw, exit 0, writes the hand acts, the counted facts and the calls in the copy and none in the fixture, its card the preview's but for the last line" \
+  "0|yes yes yes|no no no|1" \
+  "$ACT_RC|$(for f in hand-acts release-facts calls; do [ -f "$FR_REC/$f.md" ] && printf 'yes ' || printf 'no '; done | sed 's/ $//')|$(for f in hand-acts release-facts calls; do [ -f "$FR_FIXTURE/bionic/docs/record/wave-60-read-the-log/$f.md" ] && printf 'yes ' || printf 'no '; done | sed 's/ $//')|$(diff "$SANDBOX/card.out" "$SANDBOX/act.out" | /usr/bin/grep -c '^>')"
 
 section "KINDS: one table of kinds; a kind that is no decision or reason is one count line and its list in the record"
 # fails-when: the card prints one line per event of a kind that is no decision or reason, or a count line whose number is not
@@ -62,7 +74,7 @@ section "KINDS: one table of kinds; a kind that is no decision or reason is one 
 CARD_SH="$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh"
 KINDS="$(bash "$CARD_SH" release-kinds 2>/dev/null)"
 KREC="$FR_REC/release-facts.md"; KREC_NAME="record/wave-60-read-the-log/release-facts.md"
-expect_eq "KIND-0 precondition: the table prints, the draw wrote its record, and the record holds the overrun section" "yes|yes|yes" \
+expect_eq "KIND-0 precondition: the table prints, the acting draw wrote its record, and the record holds the overrun section" "yes|yes|yes" \
   "$([ -n "$KINDS" ] && echo yes)|$([ -f "$KREC" ] && echo yes)|$(/usr/bin/grep -q '^## overrun' "$KREC" 2>/dev/null && echo yes)"
 # rec_entries <kind> -> the entries the record lists under the kind's section
 rec_entries() { awk -v k="$1" '/^## / { f = ($2 == k) ; next } f && /^- / { print substr($0, 3) }' "$KREC" 2>/dev/null; }
@@ -74,7 +86,7 @@ KCOUNT="$(printf '%s\n' "$KINDS" | awk -F'\t' '$3 == "count"' | while IFS=$'\t' 
   e="$(rec_entries "$k")"; [ -n "$e" ] || continue
   if [ "$sum" = - ]; then n="$(printf '%s\n' "$e" | /usr/bin/grep -c .)"; else n="$(printf '%s\n' "$e" | awk '{ s += $1 } END { print s + 0 }')"; fi
   if [ "$n" = 1 ]; then w="${noun%%/*}"; else w="${noun#*/}"; fi
-  printf '%s %s %s\n' "$k" "$n" "$(/usr/bin/grep -cxF -- "$n $w — $KREC_NAME" "$SANDBOX/card.out")"
+  printf '%s %s %s\n' "$k" "$n" "$(/usr/bin/grep -cxF -- "$n $w — $KREC_NAME" "$SANDBOX/act.out")"
 done)"
 expect_eq "KIND-2 the overruns and the slow suites are counted, each on one line (the extractor reads real output)" \
   "overrun 46 1|slow-suite 2 1" \
@@ -84,13 +96,13 @@ expect_eq "KIND-2 the overruns and the slow suites are counted, each on one line
 KCALLS="$FR_REC/calls.md"
 expect_eq "KIND-12 AC-12.1 the calls are one line of counts by sort naming calls.md, which lists each, and the so-far line lists no row" \
   "1|15|8|0" \
-  "$(/usr/bin/grep -cx "Orchestrator's calls — 15 design calls · 8 tasks added — record/wave-60-read-the-log/calls.md" "$SANDBOX/card.out")|$(awk '/^## / { f = ($2 == "design") } f && /^- /' "$KCALLS" 2>/dev/null | /usr/bin/grep -c .)|$(awk '/^## / { f = ($2 == "born") } f && /^- /' "$KCALLS" 2>/dev/null | /usr/bin/grep -c .)|$(/usr/bin/grep -c "own call" "$SANDBOX/card.out")"
+  "$(/usr/bin/grep -cx "Orchestrator's calls — 15 design calls · 8 tasks added — record/wave-60-read-the-log/calls.md" "$SANDBOX/act.out")|$(awk '/^## / { f = ($2 == "design") } f && /^- /' "$KCALLS" 2>/dev/null | /usr/bin/grep -c .)|$(awk '/^## / { f = ($2 == "born") } f && /^- /' "$KCALLS" 2>/dev/null | /usr/bin/grep -c .)|$(/usr/bin/grep -c "own call" "$SANDBOX/act.out")"
 expect_eq "KIND-3 AC-9.1 every count kind the record lists prints exactly one line, its number the record's" "" \
   "$(printf '%s\n' "$KCOUNT" | awk 'NF && $3 != 1 { printf "%s ", $0 }')"
 expect_eq "KIND-4 AC-9.1 no event of a counted kind prints its own line: no overrun, call or slow-suite line" "0|0|0" \
-  "$(/usr/bin/grep -c '^overrun: ' "$SANDBOX/card.out")|$(/usr/bin/grep -c '^call r' "$SANDBOX/card.out")|$(/usr/bin/grep -c '^slow ' "$SANDBOX/card.out")"
+  "$(/usr/bin/grep -c '^overrun: ' "$SANDBOX/act.out")|$(/usr/bin/grep -c '^call r' "$SANDBOX/act.out")|$(/usr/bin/grep -c '^slow ' "$SANDBOX/act.out")"
 expect_eq "KIND-5 AC-9.2 the raw hand-holds line is in the record and not on the card" "1|0" \
-  "$(rec_entries handholds | /usr/bin/grep -c '^hand-holds: total=')|$(/usr/bin/grep -c '^hand-holds:' "$SANDBOX/card.out")"
+  "$(rec_entries handholds | /usr/bin/grep -c '^hand-holds: total=')|$(/usr/bin/grep -c '^hand-holds:' "$SANDBOX/act.out")"
 KU_REC="$SANDBOX/unlisted-facts.md"
 KU_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\nzzz-unlisted\tan odd fact\nzzz-unlisted\ta second odd fact\n' | bash "$CARD_SH" release "$KU_REC" record/x/release-facts.md 2>&1)"; KU_RC=$?
 expect_eq "KIND-6 AC-9.3 the facts of a kind the table lacks are written to the record, each of them, and not drawn (rc, the title drawn, the facts drawn, recorded)" \
@@ -106,30 +118,42 @@ ln -s /dev/null "$SANDBOX/kw-link.md"
 expect_eq "KIND-11 a record that cannot be written, a link or a missing folder, still draws its counts and says so once on stderr, as a written one draws them silently" \
   "0|1|0 0|1|1 0|1|1" "$(kw_draw "$SANDBOX/kw.md") $(kw_draw "$SANDBOX/kw-link.md") $(kw_draw "$SANDBOX/no-such-folder/kw.md")"
 expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the three numbered decisions marks one answer its default, never the dead default none" "0|3|3|0" \
-  "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c '^handholds	')|$(/usr/bin/grep -c '^[0-9]\. ' "$SANDBOX/card.out")|$(/usr/bin/grep -cE '^   - [a-z][a-z ,]* \((recommended, )?default\): ' "$SANDBOX/card.out")|$(/usr/bin/grep -c 'default: none' "$CARD_SH")"
+  "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c '^handholds	')|$(/usr/bin/grep -c '^[0-9]\. ' "$SANDBOX/act.out")|$(/usr/bin/grep -cE '^   - [a-z][a-z ,]* \((recommended, )?default\): ' "$SANDBOX/act.out")|$(/usr/bin/grep -c 'default: none' "$CARD_SH")"
 # The evidence piece pass and the evidence whole pass both raise the version the close's check prints.
 KD_T="the release landing changes the version the close's check prints"
 expect_eq "KIND-8 AC-10.1 a finding the piece and the whole pass raised is listed once, in the record and not on the card twice" "1|0" \
-  "$(/usr/bin/grep -cF -- "$KD_T" "$KREC" 2>/dev/null)|$([ "$(/usr/bin/grep -cF -- "$KD_T" "$SANDBOX/card.out")" -gt 1 ] && echo 2 || echo 0)"
+  "$(/usr/bin/grep -cF -- "$KD_T" "$KREC" 2>/dev/null)|$([ "$(/usr/bin/grep -cF -- "$KD_T" "$SANDBOX/act.out")" -gt 1 ] && echo 2 || echo 0)"
 KN="$(rec_entries finding-unstated | /usr/bin/grep -c .)"
 expect_eq "KIND-9 AC-10.2 the findings with no sentence are counted on one line and no line says a finding states no sentence" "yes|1|0" \
-  "$([ "$KN" -gt 0 ] && echo yes)|$(/usr/bin/grep -cx "$KN findings\{0,1\} with no sentence — $KREC_NAME" "$SANDBOX/card.out")|$(/usr/bin/grep -c 'states no sentence' "$SANDBOX/card.out")"
+  "$([ "$KN" -gt 0 ] && echo yes)|$(/usr/bin/grep -cx "$KN findings\{0,1\} with no sentence — $KREC_NAME" "$SANDBOX/act.out")|$(/usr/bin/grep -c 'states no sentence' "$SANDBOX/act.out")"
 expect_eq "KIND-10 AC-11.1 the three goals their records call met read reached: 9 of 9, and none holds no verdict" "1|0" \
-  "$(/usr/bin/grep -cx 'Goals — 9 of 9 reached' "$SANDBOX/card.out")|$(/usr/bin/grep -c 'no verdict yet' "$SANDBOX/card.out")"
+  "$(/usr/bin/grep -cx 'Goals — 9 of 9 reached' "$SANDBOX/act.out")|$(/usr/bin/grep -c 'no verdict yet' "$SANDBOX/act.out")"
 
 # The shape of a card, from its text alone. A decision is its heading, `<n>. ` for one the reply answers or
 # `- Not by reply: ` for an ask, and the indented lines under it; a section heading is a line naming one of the card's
 # sections. shape_of <card file> -> `<owed> <decisions> <first decision's line> <last decision line> <lines outside
-# decisions> <longest decision> <lines before the last decision that are not the title, the opening line or a decision>`
+# decisions> <longest decision> <lines before the last decision that are not the title, the opening line or a decision>`;
+# with `outside` after the file, the lines outside the decisions instead, one a line.
 shape_of() {
-  awk '
+  awk -v emit="${2:-}" '
     function close_dec() { if (cur > longest) longest = cur; cur = 0 }
     NR == 2 { o = $0; owed = (match(o, /you (will )?owe [0-9]+/) ? substr(o, RSTART, RLENGTH) : (o ~ /you owe nothing/ ? "0" : "-")); sub(/.* /, "", owed) }
     /^[0-9]+\. |^- Not by reply: / { close_dec(); d++; cur = 1; last = NR; if (!first) first = NR; indec = 1; next }
     indec && /^ / { cur++; last = NR; next }
-    { close_dec(); indec = 0; out++; if (NR > 2 && NF) { stray[NR] = 1 } }
-    END { close_dec(); s = 0; for (k in stray) if (k + 0 < last) s++
+    { close_dec(); indec = 0; out++; if (NR > 2 && NF) { stray[NR] = 1 } if (emit) print }
+    END { if (emit) exit; close_dec(); s = 0; for (k in stray) if (k + 0 < last) s++
           printf "%s %d %d %d %d %d %d\n", owed, d, first, last, out, longest, s }' "$1"
+}
+# wide_of <card file> -> `<lines outside the decisions> <of them past the line width> <of them indented, but a finding's own line
+# or the landings counted under the whole suite>`: a line the drawer folded shows as an indented line no form names.
+. "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/width.sh"
+wide_of() {
+  local l n=0 w=0 c=0
+  while IFS= read -r l; do
+    n=$((n + 1)); _bionic_cols_into "$l"; [ "$BIONIC_COLS" -le "$BIONIC_LINE_WIDTH" ] || w=$((w + 1))
+    case "$l" in ' '*) printf '%s\n' "$l" | /usr/bin/grep -qE '^  (S[0-9] |[0-9]+ landings? since the whole run)' || c=$((c + 1)) ;; esac
+  done <<< "$(shape_of "$1" outside)"
+  printf '%d %d %d' "$n" "$w" "$c"
 }
 SHAPE="$(bash "$CARD_SH" release-shape 2>/dev/null)"
 shape_n() { printf '%s\n' "$SHAPE" | awk -v k="$1" '$1 == k { print $2 }'; }
@@ -164,6 +188,72 @@ section "LENGTH: what is no decision fits 40 lines, and each decision 6"
 expect_eq "LEN-1 AC-7.3 the lines outside decisions are at most the constant, each decision at most its constant, and the card is read whole (more than 20 lines outside)" \
   "yes|yes|yes" "$([ "$SO_OUT" -le "$S_OUT" ] && echo yes)|$([ "$SO_LONG" -le "$S_DEC" ] && [ "$SO_LONG" -ge 2 ] && echo yes)|$([ "$SO_OUT" -gt 20 ] && echo yes)"
 expect_eq "LEN-2 the drawn card passes every shape check" "" "$(shape_refusals "$SANDBOX/card.out")"
+read -r SW_N SW_WIDE SW_CONT <<< "$(wide_of "$SANDBOX/card.out")"
+expect_eq "LEN-3 no line outside the decisions passes the line's width or folds onto a second line (the extractor read every line outside)" \
+  "$SO_OUT|0|0" "$SW_N|$SW_WIDE|$SW_CONT"
+
+section "ANY: on any run the opening line is one line, no line outside the decisions folds, and what is no decision fits 40 lines"
+# fails-when: the drawer bounds its card only over the runs a suite kept: the opening line folds when the decisions are many and
+# the run early, a list or a sentence outside the decisions folds onto a second line, or the sections pass 40 lines when each
+# kind the table names holds more facts than a section has room for; the lines left off are not in the record, or a preview
+# writes it.
+ANY_DIR="$SANDBOX/any/record/wave-any"; ANY_REC="$ANY_DIR/release-facts.md"; ANY_NAME="record/wave-any/release-facts.md"
+mkdir -p "$ANY_DIR"
+ANY_LONG="a sentence long enough that, said whole, it passes the hundred columns of one line on the card and must be cut"
+any_facts() {  # [preview] -> a run's facts, every kind the table names among them, each list longer than its line or section holds
+  local i
+  printf 'title\tP\t3.1.0\tMonday 9:00 AM\tabc12345\t3\t40\n'
+  printf 'early\tevidence unregistered at abc12345\n'
+  [ -z "${1:-}" ] || printf 'preview\n'
+  printf 'criteria\t72\t0\n'
+  for i in $(seq 1 30); do
+    printf 'miss\tAC-%d.1\n' "$i"
+    printf 'decision\trow\trow:AC-%d.1\tdefault\tAC-%d.1 (the thing it proves), not run on this release. Its test fails when: it breaks.\twaive\trun it\tAC-%d.1 is waived\tAC-%d.1 stays open\n' "$i" "$i" "$i" "$i"
+  done
+  for i in $(seq 1 7); do printf 'owed\tAC-4%d.1\tclose\n' "$i"; done
+  for i in $(seq 1 28); do printf 'check\thooks/poker/a-file-of-the-release-check-%d.sh\n' "$i"; done
+  for i in 1 2; do printf 'aside\ttests %d over its rule: nothing landed, and the person rules\traise\tname a higher rule\tkeep\tthe rule stands\n' "$i"; done
+  printf 'reply\trun\n'
+  for i in $(seq 1 6); do printf 'goal\toncourse\t⬜\tTheme %d — a theme whose name takes a good part of the line\t1 of 17 criteria discharged\topen: REQ-%d1, REQ-%d2, REQ-%d3 and 6 more\n' "$i" "$i" "$i" "$i"; done
+  printf 'sofar\trun.so-far: 13 acts taken by hand · 0 open asks · %s\n' "$ANY_LONG"
+  printf 'lateends\t3\n'
+  for i in $(seq 1 12); do printf 'planrow\tT%d\tadded\n' "$i"; done
+  printf 'instruction\tI%d\tkeep the card short\n' 1 2
+  printf 'standing\tapprove:merge, used %d times\n' 1 2
+  for i in $(seq 1 12); do printf 'call\tdesign\tr%d, row T%d\tthe choice\tthe reason\topinion not asked\n' "$i" "$i"; done
+  printf 'ratio\ttest-size: 3167992/2927023 · over 240969 · %s\n' "$ANY_LONG"
+  printf 'ratio\tcopies: none added since efd51c18\n'
+  printf 'acceptance\t❔ acceptance — 11 of 72 criteria proved; 54 not run, 7 owed at a later step; %s\n' "$ANY_LONG"
+  printf 'regression\t✖️ whole suite: none · %s\n' "$ANY_LONG"
+  for i in $(seq 1 6); do printf 'before\tT%d, a planned point run whose name is long enough to pass the line with its answer\t1\tabc12345abc12345\n' "$i"; done
+  for i in $(seq 1 6); do printf 'standing-red\ta-suite-%d.test.sh\tabc12345\n' "$i"; done
+  for i in 1 2 3; do printf 'run\trun %d rc=1 answers=unplanned\n' "$i"; done
+  for i in $(seq 1 30); do printf 'overrun\truns\t7\t5\trow T%d\n' "$i"; done
+  printf 'slow-suite\ta-suite-%d.test.sh\t700\n' 1 2
+  for q in evidence adversarial structure; do printf 'review\t➖ %s — critic at 0950c6e4, 6 commits behind, result fail, covered\tT39 at 3a664ef2\tT40 at 693bffe8\n' "$q"; done
+  for i in 1 2 3 4; do printf 'finding\tS2\t%s (decision %d)\trecord/wave-any/critic.md#%d\t-\t-\t-\n' "$ANY_LONG" "$i" "$i"; done
+  for k in fixed carried unlogged unstated; do printf 'finding-%s\tS3\ta finding %s\trecord/wave-any/critic.md#9\t-\t-\t-\n' "$k" "$k"; done
+  printf 'handholds\thand-holds: total=3\n'
+}
+any_facts preview | bash "$CARD_SH" release "$ANY_REC" "$ANY_NAME" > "$SANDBOX/any.out" 2> "$SANDBOX/any.err"; ANY_RC=$?
+read -r AO_OWED AO_D AO_FIRST AO_LAST AO_OUT AO_LONG AO_STRAY <<< "$(shape_of "$SANDBOX/any.out")"
+expect_eq "ANY-0 precondition: the run draws, exit 0, 32 decisions read (30 by reply, 2 asks), and every section is drawn" \
+  "0|32|32|7" "$ANY_RC|$AO_OWED|$AO_D|$(/usr/bin/grep -cE '^(Bottom line|Goals — 0 of 6 reached|Orchestrator.s calls — |Tests|Reviews|Findings — [0-9]+|Preview only: )' "$SANDBOX/any.out")"
+expect_eq "ANY-1 AC-7.2 the opening line is one line: the first decision is line 3, and nothing but the title and the opening line stands before the last decision" \
+  "3|0" "$AO_FIRST|$AO_STRAY"
+expect_eq "ANY-2 AC-7.3 what is no decision takes at most the constant, and the card is read whole (more than 20 lines outside); each decision at most its constant" \
+  "yes|yes|yes" "$([ "$AO_OUT" -le "$S_OUT" ] && echo yes)|$([ "$AO_OUT" -gt 20 ] && echo yes)|$([ "$AO_LONG" -le "$S_DEC" ] && echo yes)"
+read -r AW_N AW_WIDE AW_CONT <<< "$(wide_of "$SANDBOX/any.out")"
+expect_eq "ANY-3 no line outside the decisions passes the width or folds onto a second line (the extractor read every line outside)" \
+  "$AO_OUT|0|0" "$AW_N|$AW_WIDE|$AW_CONT"
+expect_eq "ANY-4 the preview writes no record and no list of calls, and says it records nothing" "no|no|1" \
+  "$([ -e "$ANY_REC" ] && echo yes || echo no)|$([ -e "$ANY_DIR/calls.md" ] && echo yes || echo no)|$(/usr/bin/grep -c '^Preview only: nothing is recorded' "$SANDBOX/any.out")"
+any_facts | bash "$CARD_SH" release "$ANY_REC" "$ANY_NAME" > "$SANDBOX/any-act.out" 2>/dev/null
+# Each `and <n> more — <record>` line stands for n lines its section left off, listed in the record under that section.
+ANY_FOLDS="$(/usr/bin/grep -E "^and [0-9]+ more — $ANY_NAME\$" "$SANDBOX/any-act.out" | awk '{ s += $2 } END { print s + 0 }')"
+ANY_LISTED="$(awk '/^## / { f = (index($0, " left off the card") > 0); next } f && /^- / { n++ } END { print n + 0 }' "$ANY_REC" 2>/dev/null)"
+expect_eq "ANY-5 drawn to act, the record is written, the card holds the lines it left off as counts naming it, and the record lists each of them" \
+  "yes|yes|$ANY_FOLDS" "$([ -f "$ANY_REC" ] && echo yes)|$([ "$ANY_FOLDS" -gt 0 ] && echo yes)|$ANY_LISTED"
 
 section "MUTANTS: a card a line too long, and one with its decisions moved last, are each refused"
 # fails-when: the length check compares against a number larger than the constant; the order check lets a decision
