@@ -2355,7 +2355,9 @@ _card_release_read() {  # facts on stdin -> RL_ALL, each listed kind's facts in 
 # The record of what the card counts and what it does not draw, and the count of each counted kind: RL_COUNTS holds
 # `<kind> <n>` per count kind with facts. The record is written whole or not at all, never through a link.
 _card_release_record() {  # <record file> -> 0; 1 when the record could not be written
-  local f="$1" tmp l facts=""
+  local f="$1" tmp="" l facts=""
+  # The counts are worked out whether or not the record can be written, so the card still draws them.
+  [ -L "$f" ] || ! bionic_new "$f.new" || tmp="$BIONIC_NEW"
   # A counted finding's code not run again is listed with the landings that read it, as the card draws a reason's.
   while IFS= read -r l; do
     case "$l" in
@@ -2368,7 +2370,7 @@ _card_release_record() {  # <record file> -> 0; 1 when the record could not be w
     esac
     facts="$facts$l"$'\n'
   done <<< "$RL_ALL"
-  RL_COUNTS="$( { printf '%s\n' "$CARD_RELEASE_KINDS"; printf '\034\n'; printf '%s' "$facts"; } | awk -F'|' -v o="$f.new.$$" -v t="$(t="${RL_REC_NAME%/*}"; printf %s "${t##*/}") at $RL_H8" '
+  RL_COUNTS="$( { printf '%s\n' "$CARD_RELEASE_KINDS"; printf '\034\n'; printf '%s' "$facts"; } | awk -F'|' -v o="${tmp:-/dev/null}" -v t="$(t="${RL_REC_NAME%/*}"; printf %s "${t##*/}") at $RL_H8" '
     function subst(e, k, v,   p, o) { o = ""; while ((p = index(e, k)) > 0) { o = o substr(e, 1, p - 1) v; e = substr(e, p + length(k)) } return o e }
     function entry(k, s,   n, f, i, e, m) {
       n = split(s, f, "\t")
@@ -2391,8 +2393,7 @@ _card_release_record() {  # <record file> -> 0; 1 when the record could not be w
         printf "\n## %s — %d, counted on the card for %s\n\n%s", k, c[k], read[k], body[k] > o; print k " " c[k] }
       for (i = 1; i <= nu; i++) printf "\n## %s — not drawn\n\n%s", un[i], body[un[i]] > o
       close(o) }')"
-  tmp="$f.new.$$"
-  if [ -L "$f" ] || ! mv -f "$tmp" "$f" 2>/dev/null; then rm -f "$tmp" 2>/dev/null; return 1; fi
+  [ -n "$tmp" ] && mv -f "$tmp" "$f" 2>/dev/null || { [ -z "$tmp" ] || rm -f "$tmp" 2>/dev/null; return 1; }
 }
 
 # The count lines of one section's count kinds, in the table's order: `<n> <noun> — <record>`.

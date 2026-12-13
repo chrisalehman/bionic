@@ -83,6 +83,15 @@ KU_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\nzzz-unlisted\tan odd fact\nz
 expect_eq "KIND-6 AC-9.3 the facts of a kind the table lacks are written to the record, each of them, and not drawn (rc, the title drawn, the facts drawn, recorded)" \
   "0|1|0|2" \
   "$KU_RC|$(printf '%s\n' "$KU_OUT" | /usr/bin/grep -c '^Release approval · P 1 ')|$(printf '%s\n' "$KU_OUT" | /usr/bin/grep -c 'odd fact')|$(awk '/^## zzz-unlisted/ { f = 1; next } /^## / { f = 0 } f && /^- (an|a second) odd fact$/' "$KU_REC" 2>/dev/null | /usr/bin/grep -c .)"
+KW_FACTS="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\noverrun\truns\t7\t5\trow T4\n')"
+kw_draw() {  # <record path> -> `<rc>|<count lines drawn>|<lines on stderr>` for the planted overrun drawn against that record
+  local o e rc
+  o="$(printf '%s\n' "$KW_FACTS" | bash "$CARD_SH" release "$1" record/x/release-facts.md 2>"$SANDBOX/kw.err")"; rc=$?
+  printf '%s|%s|%s' "$rc" "$(printf '%s\n' "$o" | /usr/bin/grep -cx '1 allowance overrun — record/x/release-facts.md')" "$(/usr/bin/grep -c . "$SANDBOX/kw.err")"
+}
+ln -s /dev/null "$SANDBOX/kw-link.md"
+expect_eq "KIND-11 a record that cannot be written, a link or a missing folder, still draws its counts and says so once on stderr, as a written one draws them silently" \
+  "0|1|0 0|1|1 0|1|1" "$(kw_draw "$SANDBOX/kw.md") $(kw_draw "$SANDBOX/kw-link.md") $(kw_draw "$SANDBOX/no-such-folder/kw.md")"
 expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and a decision is drawn with its default, never the dead default none" "0|1|0" \
   "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c '^handholds	')|$(/usr/bin/grep -c '· default: \${RL_DLAB' "$CARD_SH")|$(/usr/bin/grep -c 'default: none' "$CARD_SH")"
 # The evidence piece pass and the evidence whole pass both raise the version the close's check prints.
