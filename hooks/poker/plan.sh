@@ -1561,30 +1561,23 @@ BRF_EOF
 
   # ---------------------------------------------------------------- the release approval card
   #
-  # `release-approval [--preview] [--against <key>]... [<plan>]` renders from the record alone what the run reached,
-  # what the machine proved, what the readers judged and what is the user's. The verb gathers the facts (`rr_facts`)
-  # and `card.sh release` draws the page, its Decisions heaviest first (`rr_order`), from its one table of kinds
-  # (`card.sh release-kinds`): a kind that is no decision or reason is one count line, and every draw, the preview's
-  # too, writes the lists behind those lines, and every fact the card does not draw, to `record/<slug>/release-facts.md`.
+  # `release-approval [--preview] [--against <key>]... [<plan>]`: `rr_facts` gathers the run's facts, `card.sh release`
+  # draws them by its table of kinds, each draw writing what it counts or leaves out to `record/<slug>/release-facts.md`.
   #
-  # A decision is: every approval an open row reads not yet given; every question waiver the person owes; every
-  # matrix row neither proved nor waived; and a finding only under `--against finding:<record>#<n>`. Other findings
-  # follow the policy: a line under Findings when one awaits the person, counted otherwise. A decision has two
-  # choices; the recommendation is the default unless `--against <key>` names it, or names a row or criterion to fix
-  # first. The regression is never a decision.
+  # A decision: an approval an open row reads, not given; a question waiver owed; a criterion neither proved nor waived;
+  # a finding only under `--against finding:<record>#<n>`. Its sentence is its record's, and each answer says what it
+  # does; any other ask on the person is listed in its own text, for their words. The default is recommended unless
+  # `--against` names it, or a row to fix first. The regression is never a decision.
   #
-  # On the bound run, when `card.sh early` holds, the page is printed, each approval and waiver it puts is opened on
-  # the ledger, and the page is written beside the records as `release-approval-<head8>.md` with its replay table:
+  # On the bound run, when `card.sh early` holds, the page is printed, its asks opened, and written beside the records
+  # as `release-approval-<head8>.md` with its replay table:
   #
   #   release-approval/v1|plan=<plan>|head=<40-hex>|at=<ISO>|decisions=<n>
   #   release-approval/v1|dec=<k>|key=<key>|default=<verb args…|->|other=<verb args…|->|pick=<default|other>|choices=<word>/<word>|why=<why|->[|stated=<sentence>]
   #
-  # `choices=` holds the word a reply names each choice by, the default's then the other's: the first word of its label.
-  #
-  # Early: `CARD-EARLY — <reason>` on stderr, exit 0, nothing written. `--preview` renders whatever the facts, the
-  # reason first when early, and records no page and opens nothing. REFUSED (1), nothing written: a plan that is not the bound
-  # run, a branch naming no commit, an `--against` naming nothing. A page under the old name (`$RR_OLD_VERB`) is read
-  # by `reply` and the situation report, never written.
+  # `choices=` holds each label's first word, the word a reply names it by. Early: `CARD-EARLY — <reason>` on stderr,
+  # exit 0, nothing written. `--preview` records no page and opens nothing. REFUSED (1), nothing written: a plan not the
+  # bound run, a branch naming no commit, an `--against` naming nothing. A page named `$RR_OLD_VERB` is read, never written.
   rr_field() {  # <disposition line> <name> -> the value of name="…" or of name=<word>
     local l="$1" n="$2" v
     case "$l" in
@@ -1646,9 +1639,9 @@ RR_MATRIX
     return 1
   }
 
-  rr_add() {  # <kind> <key> <default verb> <other verb> <why> <subject> <default label> <other label> <default phrase> <other phrase>
+  rr_add() {  # <kind> <key> <default verb> <other verb> <why> <sentence> <default label> <other label> <what the default does> <what the other does>
     RR_KIND[RR_N]="$1"; RR_KEY[RR_N]="$2"; RR_DO[RR_N]="$3"; RR_ELSE[RR_N]="$4"; RR_WHYS[RR_N]="$5"
-    RR_SUBJ[RR_N]="$6"; RR_DLAB[RR_N]="$7"; RR_OLAB[RR_N]="$8"; RR_DPH[RR_N]="$9"; RR_OPH[RR_N]="${10}"
+    RR_SUBJ[RR_N]="$6"; RR_DLAB[RR_N]="$7"; RR_OLAB[RR_N]="$8"; RR_DDO[RR_N]="$9"; RR_ODO[RR_N]="${10}"
     RR_PICK[RR_N]=default
     printf '%s' "$RR_AGAINST" | /usr/bin/grep -qxF -- "$2" && RR_PICK[RR_N]=other
     RR_N=$((RR_N + 1))
@@ -1661,7 +1654,7 @@ RR_MATRIX
   }
 
   # The order of the decisions is the call's weight, hardest to undo first: the release, the merge, any other
-  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order. The rows stay together at the end, for `card.sh release` to say as one phrase.
+  # approval, a finding the person rules, a review's waiver, a criterion. A kind keeps its gathered order.
   rr_weight() {  # <kind> <key> -> the call's weight, 0 the heaviest
     case "$1:$2" in
       approve:approve:release) printf 1 ;;
@@ -1684,7 +1677,7 @@ RR_MATRIX
       done
     done
     [ "$n" -eq "$RR_N" ] || return 0
-    for a in KIND KEY DO ELSE WHYS SUBJ DLAB OLAB DPH OPH PICK STATED; do
+    for a in KIND KEY DO ELSE WHYS SUBJ DLAB OLAB DDO ODO PICK STATED; do
       eval 'for ((i = 0; i < RR_N; i++)); do tmp[i]="${RR_'"$a"'[${ord[i]}]:-}"; done
             for ((i = 0; i < RR_N; i++)); do RR_'"$a"'[i]="${tmp[i]}"; done'
     done
@@ -1694,6 +1687,30 @@ RR_MATRIX
       BEGIN { n = split(m, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, ":"); to[p[1]] = p[2] } }
       match($3, / \(decision [0-9]+\)$/) { d = substr($3, RSTART + 11, RLENGTH - 12); $3 = substr($3, 1, RSTART - 1) " (decision " to[d] ")" }
       { print }')"$'\n'
+  }
+
+  # A criterion's sentence, from its Test design row's Approach and Fails when cells.
+  rr_criterion_says() {  # <criterion> <why> -> the decision's sentence
+    local c ap="" fw=""
+    c="$(plan_read_row "$PV_PLAN" "$PLAN_READ_CRITERIA" criterion "$1" 2>/dev/null)" || c=""
+    ap="$(printf '%s\n' "$c" | sed -n 's/^approach=//p')"; fw="$(printf '%s\n' "$c" | sed -n 's/^fails-when=//p')"
+    case "$ap" in -|—) ap="" ;; esac; case "$fw" in -|—) fw="" ;; esac
+    printf '%s%s, %s' "$1" "${ap:+ (${ap%.})}" "$2"
+    [ -z "$fw" ] || printf '. Its test fails when: %s' "${fw%.}"
+    printf '.'
+  }
+
+  # An ask's answers by its kind, `<answer>\t<what it does>` a line; a raise of its allowance answers a budget's.
+  rr_ask_answers() {  # <key>
+    local b r
+    case "$1" in
+      budget:?*)
+        b="${1#budget:}"; r="${b#*:}"; b="${b%%:*}"; [ "$r" != "$b" ] || r=""
+        printf 'raise\tname a higher rule; overrun-%s is raised to it on your words, and this ask closes\n' "$b"
+        if [ -n "$r" ]; then printf 'keep\tthe rule stands, and %s lands only once its change fits under it\n' "$r"
+        else printf 'keep\tthe rule stands, and what is past it waits\n'; fi ;;
+      *) printf 'answer\tsay what to do; the orchestrator acts on your words, and the ask closes once that is done\n' ;;
+    esac
   }
 
   rr_word() {  # <label> -> the one word a reply names that choice by: its first, in lower case
@@ -1749,6 +1766,7 @@ RR_MATRIX
 
   rr_facts() {  # -> the RR_* facts the verb gathered, in the tagged lines `card.sh release` draws the page from
     local i l x o k
+    local -a aw=()
     rr_fact title "$RR_PROJ" "$RR_REL" "$(sitrep_date "$(sitrep_now)" '%A %-I:%M %p')" "$RR_H8" "$RR_LANDED" "$RR_TOTAL"
     [ -z "$RR_EARLY" ] || rr_fact early "${RR_EARLY#CARD-EARLY — }"
     [ "$RR_PREVIEW" != yes ] || rr_fact preview
@@ -1756,10 +1774,14 @@ RR_MATRIX
     for l in $RR_MISS; do rr_fact miss "$l"; done
     for l in $RR_OWED; do rr_fact owed "${l%:*}" "${l##*:}"; done
     printf '%s\n' "${RR_CHG//,/$'\n'}" | while IFS= read -r l; do [ -z "$l" ] || rr_fact check "$l"; done
-    printf '%s\n' "$RR_ASIDE" | while IFS= read -r l; do [ -z "$l" ] || rr_fact aside "$l"; done
+    printf '%s\n' "$RR_ASIDE" | while IFS='	' read -r k l; do
+      [ -n "$l" ] || continue
+      aw=(); while IFS='	' read -r x o; do aw[${#aw[@]}]="$x"; aw[${#aw[@]}]="$o"; done <<< "$(rr_ask_answers "$k")"
+      rr_fact aside "$l" "${aw[@]}"
+    done
     for ((i = 0; i < RR_N; i++)); do
       rr_fact decision "${RR_KIND[$i]}" "${RR_KEY[$i]}" "${RR_PICK[$i]}" "${RR_SUBJ[$i]}" "${RR_DLAB[$i]}" "${RR_OLAB[$i]}" \
-        "${RR_DPH[$i]}" "${RR_OPH[$i]}"
+        "${RR_DDO[$i]}" "${RR_ODO[$i]}"
     done
     [ "$RR_N" -eq 0 ] || rr_fact reply "$(rr_word "${RR_OLAB[0]}")"
     # each goal's mark is plan_goal_status's, as the sitrep prints it; a theme's fifth field, its opener, is cut
@@ -1848,7 +1870,7 @@ RR_MATRIX
   }
 
   poker_verb_release_approval() {
-    local nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs mk fk ftl u ua ub uc
+    local nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs fd ad od mk fk ftl u ua ub uc
     if ! bionic_need proof.sh proof_last_line || ! _proof_reader_load; then
       die "REFUSED — the release approval card is read through lib/proof.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
       exit 2
@@ -1909,7 +1931,7 @@ RR_MATRIX
     RR_TOTAL="${1:-0}"; RR_LANDED="${2:-0}"
 
     RR_N=0; RR_ASIDE=""; RR_FASKS=""
-    RR_KIND=(); RR_KEY=(); RR_DO=(); RR_ELSE=(); RR_WHYS=(); RR_SUBJ=(); RR_DLAB=(); RR_OLAB=(); RR_DPH=(); RR_OPH=(); RR_PICK=(); RR_STATED=()
+    RR_KIND=(); RR_KEY=(); RR_DO=(); RR_ELSE=(); RR_WHYS=(); RR_SUBJ=(); RR_DLAB=(); RR_OLAB=(); RR_DDO=(); RR_ODO=(); RR_PICK=(); RR_STATED=()
 
     # Waivers: the run's open waive: asks, then the ones the red check owes, each once, never the regression; one
     # another session raised is owed too. A gate's ask is an aside in its own words (`owed_list_plan`).
@@ -1917,7 +1939,7 @@ RR_MATRIX
     RR_WAIVE="$(printf '%s\n' "$RR_ANS" | sed -n 's/.*|key=\(waive:[^|]*\)|.*/\1/p' | /usr/bin/grep -vx 'waive:regression')"
     RR_OWEDL="$(owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
     while IFS='	' read -r key _ _ reply; do
-      case "$key" in gate:?*) RR_ASIDE="${RR_ASIDE}${reply#poker: }"$'\n' ;; esac
+      case "$key" in gate:?*) RR_ASIDE="${RR_ASIDE}$key	${reply#poker: }"$'\n' ;; esac
     done <<RR_OWED
 $RR_OWEDL
 RR_OWED
@@ -1927,7 +1949,9 @@ RR_OWED
       q="${key#waive:}"
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"
       if [ "$(rr_proof_field "$line" result)" = fail ]; then why="failing at this head"; else why="not held at this head"; fi
-      rr_add waive "$key" "waive $q" "-" "-" "The $q review, $why" waive withhold "waive the $q review" "hold the $q waiver"
+      rr_add waive "$key" "waive $q" "-" "-" "The $q review, $why." waive withhold \
+        "the release goes without a passing $q review at this head, and the waiver is recorded as yours" \
+        "the $q review must pass at this head before the release"
     done <<RR_WAIVES
 $RR_WAIVE
 RR_WAIVES
@@ -1960,7 +1984,8 @@ RR_WAIVES
       if [ "$person" = awaits ] && [ "$st" = discharged ]; then
         RR_ACA=$((RR_ACA + 1))
         rr_add row "row:$ac" "approve $ac" "waive $ac" "a T4 criterion, the user's own check" \
-          "$ac, your own check, not confirmed yet" confirm waive "confirm $ac" "waive $ac"
+          "$(rr_criterion_says "$ac" "your own check, not confirmed yet")" confirm waive \
+          "$ac is confirmed on your word, and counts as proved" "$ac is waived on your word, and the release goes without it"
         continue
       fi
       if [ "$st" = discharged ]; then RR_ACU=$((RR_ACU + 1)); else RR_ACR=$((RR_ACR + 1)); fi
@@ -1971,7 +1996,8 @@ RR_WAIVES
         elif [ "$tier" = T4 ] && [ "$au" != - ]; then why="the auditor's finding stands ($au)"
         else why="not confirmed by the auditor on this release"; fi
       fi
-      rr_add row "row:$ac" "waive $ac" "-" "$why" "$ac, $why" waive "run it" "waive $ac" "run $ac"
+      rr_add row "row:$ac" "waive $ac" "-" "$why" "$(rr_criterion_says "$ac" "$why")" waive "run it" \
+        "$ac is waived on your word, and the release goes without it" "$ac stays open, and the release waits until its test passes at this head"
     done <<RR_ROWS_EOF
 $RR_ROWS
 RR_ROWS_EOF
@@ -2039,15 +2065,18 @@ RR_ROWS_EOF
         # is never carried. A waiver of its question on the page answers it, so it waits on that decision. Its carry
         # is drawn with the sentence stated before the card.
         fs=""
-        if [ "$sev" = S1 ]; then fo="-"; fw="hold"; else fo="finding-move $fid defer"; fw="carry"; fs="$(proof_finding_stated "$PV_PLAN" "$fid" 2>/dev/null)"; fi
-        rr_add finding "finding:$fid" "finding-move $fid fix" "$fo" "the release approval card: fixed" "$sent (${q:-a review} #$num)${fs:+; carried, it reads: $fs}" \
-          "fix now, one row" "$fw" "fix ${q:-a} finding $num" "$fw ${q:-a} finding $num"
+        if [ "$sev" = S1 ]; then fo="-"; fw="hold"; fd="nothing moves, and the release waits until it is fixed"
+        else fo="finding-move $fid defer"; fw="carry"; fs="$(proof_finding_stated "$PV_PLAN" "$fid" 2>/dev/null)"
+          fd="it ships as a known limit of this release${fs:+, which reads: $fs}"; fi
+        rr_add finding "finding:$fid" "finding-move $fid fix" "$fo" "the release approval card: fixed" "$sent (${q:-a review} #$num)." \
+          "fix now, one row" "$fw" "a row is added to fix it, and the release waits until that row lands" "$fd"
         RR_STATED[RR_N - 1]="$fs"
         ! printf '%s' "$RR_AGAINST" | /usr/bin/grep -qxF -- "finding:$fid" || RR_PICK[RR_N - 1]=other
         grp=A; dec="$RR_N"
       elif printf '%s' "$RR_AGAINST" | /usr/bin/grep -qxF -- "finding:$fid" && ! rr_carried "$RR_DIR" "$fid"; then
         rr_add finding "finding:$fid" "-" "finding-move $fid fix" "the release approval card: fixed instead of carried" \
-          "$sent (${q:-a review} #$num)" carry "fix now, one row" "carry ${q:-a} finding $num" "fix ${q:-a} finding $num"
+          "$sent (${q:-a review} #$num)." carry "fix now, one row" "it stays carried as a known limit of this release" \
+          "a row is added to fix it, and the release waits until that row lands"
         grp=A; dec="$RR_N"
       else
         for ac in $(printf '%s' "$sent" | /usr/bin/grep -oE 'AC-[0-9]+\.[0-9]+'); do
@@ -2102,11 +2131,13 @@ RR_DISP_EOF
         again="again at this head${h:+: $(rr_since "$h")}"
       fi
       case "$nm" in
-        release) line="Release${RR_REL:+ $RR_REL}${again:+ $again}" ;;
-        merge) line="Merge${RR_INTO:+ into $RR_INTO}${again:+ $again}" ;;
-        *) line="Approval $nm" ;;
+        release) line="Release${RR_REL:+ $RR_REL}${again:+ $again}"; ad="it is approved at $RR_H8, and what waits on it goes on"
+          od="nothing is released, and the run waits at this head" ;;
+        merge) line="Merge${RR_INTO:+ into $RR_INTO}${again:+ $again}"; ad="the branch is approved to merge${RR_INTO:+ into $RR_INTO}"
+          od="the branch stays unmerged" ;;
+        *) line="Approval $nm"; ad="$nm is approved, and the rows that wait on it go on"; od="the rows that wait on $nm stay held" ;;
       esac
-      rr_add approve "approve:$nm" "approve $nm" "-" "-" "$line" approve withhold "$nm" "hold the $nm"
+      rr_add approve "approve:$nm" "approve $nm" "-" "-" "$line." approve withhold "$ad" "$od"
     done
 
     # A floor the whole run left red is named on the Tests line with its exit; no approval settles it.
@@ -2121,7 +2152,7 @@ RR_DISP_EOF
       rr_dec_of "$key" >/dev/null && continue
       case $'\n'"$RR_FASKS" in *$'\n'"$key"$'\n'*) continue ;; esac
       { declare -F ask_waits_on >/dev/null 2>&1 && [ "$(ask_waits_on "$key" "$PV_PLAN" "$PV_REPO")" = user ]; } || continue
-      line="${line:-${ttl:-$key}}"; RR_ASIDE="${RR_ASIDE}${line#poker: }"$'\n'
+      line="${line:-${ttl:-$key}}"; RR_ASIDE="${RR_ASIDE}$key	${line#poker: }"$'\n'
     done <<RR_USER_ASKS
 $RR_OWEDL
 RR_USER_ASKS
@@ -2146,7 +2177,7 @@ RR_AGAINST_EOF
     [ -z "$RR_FIX" ] || for ((num = 0; num < RR_N; num++)); do
       [ "${RR_KIND[$num]}" = approve ] || continue
       # shellcheck disable=SC2086  # the fixes, one word each
-      RR_PICK[num]=other; [ -z "$RR_FIX" ] || RR_OPH[num]="withhold the ${RR_KEY[$num]#approve:} and fix $(english_list 6 $RR_FIX) first"; RR_FIX=""
+      RR_PICK[num]=other; [ -z "$RR_FIX" ] || RR_ODO[num]="nothing is approved, and $(english_list 6 $RR_FIX) is fixed first"; RR_FIX=""
     done
 
     # Goals: `plan_goals_read`, the reader the sitrep reads too.
