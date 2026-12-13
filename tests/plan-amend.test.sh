@@ -7,7 +7,7 @@
 #   §WORDS    the verb adopts the edited plan on words typed after the edit, printing what changed; on words typed
 #             before it, on none typed, or on a plan as approved, it is refused and the kept copy is unchanged.
 #   §READERS  after an amendment the budget's text, the kept section check, a changed task's brief and that task's
-#             start answer from the amended text; a task registered after approval, edited and amended, renders.
+#             start answer from the amended text (a task registered after approval: brief-file.test.sh KS-8).
 #   §ALLOWANCE a `starts-raise:` line the plan never stated, added by the edit and adopted, is read by the release
 #             check, and no file but the plan was edited.
 #   §WALL     a dispatched agent's plan-amend is refused by the Bash wall, as its approve is.
@@ -115,24 +115,19 @@ expect_eq "W-6b …in the kept fold too, whose asks and counts since the approva
 
 section "§READERS: after an amendment every reader of the approved text answers from the amended one (AC-20.2)"
 # fails-when: the kept copy is not rewritten, so the budget reads the old allowance and the changed task's brief and
-# start are refused as differing from what was approved; a task registered after approval and edited stays refused.
+# start are refused as differing from what was approved.
 RR="$(make_repo readers)"; ( cd "$RR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PR="$RR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"
 pa_plan "$PR" $'overrun-code: 100\n' \
   $'| T1 | 4 | build | The changed row. Its section changes after approval. | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n| T2 | 4 | build | the row left | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |' \
   $'\n## T1 — the changed row\n\nRulings: the approved words.\n'
 pa_run "$PR"
-ta_put "$PR" '| T5 | 4 | build | The row added. It is added after approval. | — | 30 | REQ-1 | lib/e.sh, tests/e.test.sh | — |'
-printf '\n## T5 — the row added after approval\n\ncause: the defect · belongs: lib/e.sh · removed by: the fix\nRulings: the words at birth.\n' >> "$PR"
-poke "$RR" task-add T5
-expect_eq "R-0 setup: the row added after approval is born, its section's sum on the birth" "0|1" "$RC|$(pa_ev "$PR" 'born|row=T5|.*sum=[0-9]')"
-sed -i.bak -e 's/^overrun-code: 100$/overrun-code: 200/' -e 's/^Rulings: the approved words\.$/Rulings: the amended words./' \
-  -e 's/^Rulings: the words at birth\.$/Rulings: the words amended after birth./' "$PR" && rm -f "$PR.bak"
+sed -i.bak -e 's/^overrun-code: 100$/overrun-code: 200/' -e 's/^Rulings: the approved words\.$/Rulings: the amended words./' "$PR" && rm -f "$PR.bak"
 pa_bud() { pa_lib plan-read.sh -- 'allowance_value "$1" overrun-code' "$PR"; }
 pa_kept_check() { pa_lib units.sh -- 'units_section_kept "$1" "$2"; echo "$?:$UNITS_KEPT"' "$PR" "$1"; }
-RR_BUD="$(pa_bud)"; RR_KEPT="$(pa_kept_check T1)"; poke "$RR" brief T1 pa-T1; RR_B="$RC"; poke "$RR" brief T5 pa-T5
-expect_eq "R-1 CONTROL before the amendment: the budget reads 100, and T1's and T5's edited sections are refused" \
-  "100 approved|1:approved|1|1" "$RR_BUD|$RR_KEPT|$RR_B|$RC"
+RR_BUD="$(pa_bud)"; RR_KEPT="$(pa_kept_check T1)"; poke "$RR" brief T1 pa-T1
+expect_eq "R-1 CONTROL before the amendment: the budget reads 100, and T1's edited section is refused" \
+  "100 approved|1:approved|1" "$RR_BUD|$RR_KEPT|$RC"
 said_as typed "$RR" 'take the amended plan'; pa_edited_before_words "$PR"
 pa_amend "$RR" 'take the amended plan'
 expect_eq "R-2 setup: the amendment is adopted (exit 0)" "0" "$RC"
@@ -144,9 +139,6 @@ expect_eq "R-5 the changed task's brief renders (exit 0), its judgment the amend
 poke "$RR" start T1 --role bionic:implementor; [ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/  start: /'
 expect_eq "R-6 that task starts (exit 0): its brief carries the amended words and its tree is made" "0|1|wt/01-T1" \
   "$RC|$(/usr/bin/grep -c '^Rulings: the amended words\.$' "$RR/.bionic/docs/record/wave-01-fixture/briefs/T1.md")|$(git -C "$RR/.worktrees/01-T1" rev-parse --abbrev-ref HEAD 2>&1)"
-poke "$RR" brief T5 pa-T5
-expect_eq "R-7 the task registered after approval, edited, then amended renders (exit 0) with its amended words" "0|1" \
-  "$RC|$(/usr/bin/grep -c '^Rulings: the words amended after birth\.$' "$RR/.bionic/docs/record/wave-01-fixture/briefs/pa-T5.md")"
 
 section "§ALLOWANCE: an allowance the plan never stated is added by the edit and the amendment, and the release check reads it (AC-20.3)"
 # fails-when: the release check reads the allowance from the first approval only; adding it needs an edit of a file

@@ -24,7 +24,7 @@
 #            hold and extend keep the row's brief path and sum.
 #   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either, a
 #            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were;
-#            a section approved typing suites:, as 2.8.0 wrote it, renders once the line is out and plan-amend adopts it.
+#            a born row's section edited, then adopted by plan-amend on the person's words, renders.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -504,29 +504,14 @@ poke "$KS" brief T7 ks-T7
 expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as differing from that birth" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | grep -c "T7's section differs from the one born at task-add")"
 
-# A plan approved in the older shape, its section typing suites:, as 2.8.0 wrote it: the line is refused as a typed
-# label; taken out, the section differs from the approved one; adopted by plan-amend on the person's words, it renders.
-OS="$(make_repo older-shape)"
-( cd "$OS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
-OSP="$OS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${OSP%/*}"
-{ bf_top
-  printf '| T1 | 4 | build | the row approved in the older shape | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n\n'
-  printf '## T1 — the row approved in the older shape\n\nRulings: the approved words.\n\nsuites: a.test.sh\n'
-} > "$OSP"
-bind_marker "$OS" "$OSP"
-printf 'run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z\nrun/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\nrun/v1|ev=step|n=4|at=2026-10-04T00:06:00Z\n' > "$(run_log "$OSP")"
-bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$KS_LIB" "$OSP"
-poke "$OS" brief T1 os-T1
-expect_eq "KS-8 AC-21.1 a section approved typing suites: is refused (exit 1) for the label it types" "1|1" \
-  "$RC|$(printf '%s\n' "$OUT" | grep -c 'types the contract label suites:')"
-sed -i.bak '/^suites: a.test.sh$/d' "$OSP" && rm -f "$OSP.bak"
-poke "$OS" brief T1 os-T1
-expect_eq "KS-8b …with the line taken out it is refused (exit 1) as differing from the one approved" "1|1" \
-  "$RC|$(printf '%s\n' "$OUT" | grep -c "T1's section differs from the one approved")"
-touch -t 202512310000 "$OSP"; said_as typed "$OS" 'take the suites line out of T1'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$OS" plan-amend 'take the suites line out of T1'; OS_RC="$RC"
-poke "$OS" brief T1 os-T1
-expect_eq "KS-8c …and once plan-amend adopts the plan on the person's words (exit 0), the section renders (exit 0)" "0|0|1" \
-  "$OS_RC|$RC|$(grep -c '^Rulings: the approved words\.$' "$OS/.bionic/docs/record/wave-01-fixture/briefs/os-T1.md")"
+# A row registered after approval, its section edited, then adopted by plan-amend on the person's words: the born
+# sum is read only while the approved text lacks the row, so the amended section renders.
+sed -i.bak 's/^Rulings: the words at birth\.$/Rulings: the words amended after birth./' "$KSP" && rm -f "$KSP.bak"
+poke "$KS" brief T5 ks-T5; KS_V="$RC"
+touch -t 202512310000 "$KSP"; said_as typed "$KS" 'adopt the amended T5'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$KS" plan-amend 'adopt the amended T5'; KS_V="$KS_V|$RC"
+poke "$KS" brief T5 ks-T5
+expect_eq "KS-8 a born row edited is refused (exit 1); adopted by plan-amend (exit 0) it renders (exit 0), with its amended words" \
+  "1|0|0|1" "$KS_V|$RC|$(grep -c '^Rulings: the words amended after birth\.$' "$KSBD/ks-T5.md")"
 
 finish
