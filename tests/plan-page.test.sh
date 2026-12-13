@@ -30,6 +30,8 @@
 #   §RULE      every budget the plan card draws carries its rule for an overrun, `overrun-<budget>: <n>` in the header;
 #              a plan stating a budget and no rule, or a rule that is no number, exits 64 naming it; budget-rule and
 #              size-net read the text the plan's approval kept, so an edit after it moves neither.
+#   §WALK      a plan holding a walk row is admitted at the write and its card draws the review waiting on the walk; at
+#              walk: required with no walk row the card exits 64 naming the kind; at walk: exempt it draws.
 #   §TITLE     a Tasks title over thirty columns is refused at the write, naming its length; thirty is taken, in
 #              any bytes.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.

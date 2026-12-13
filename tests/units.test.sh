@@ -45,6 +45,7 @@
 #   §UNBORN      a row added past the approval with no born event is not ready and holds no later row and no point
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
 #   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
+#   §WALK-WAITS a row of the kind walk is the walk; every review row waits on each walk row until it lands
 #   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
 #   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
 #   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan

@@ -32,8 +32,8 @@ deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
   local st sn
   call="bash $HOOK_DIR/session-poker.sh"
-  if ! bionic_need proof.sh proof_branch_head; then
-    die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
+  if ! bionic_need proof.sh proof_branch_head || ! bionic_need plan-read.sh plan_walk_rows; then
+    die "REFUSED — the proof record (lib/proof.sh) or the plan reader (lib/plan-read.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
     exit 2
   fi
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
@@ -120,10 +120,6 @@ DELIVER_FILES
   esac
   # A row that owes a registration lands on it, never on its file standing. RL_WALK names a walk row's record: a walk
   # is known by `plan_walk_rows` alone, whatever its record is named.
-  if ! bionic_need plan-read.sh plan_walk_rows; then
-    die "REFUSED — the plan reader (lib/plan-read.sh) cannot be loaded from $BIONIC_LIB, so whether $PV_ID is a walk is not known; the plan is unchanged."
-    exit 2
-  fi
   if plan_walk_rows "$PV_PLAN" 2>/dev/null | awk -v id="$PV_ID" '$0 == id { f = 1 } END { exit !f }'; then RL_WALK="$rel"; fi
   if [ "$kind" = review ] || [ -n "$RL_WALK" ]; then
     pl="$(proof_lines "$PV_PLAN")" \
