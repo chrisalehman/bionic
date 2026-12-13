@@ -2243,7 +2243,8 @@ CF_CHECKED
 #
 # Forms: a decision first, its sentence then a line an answer; else a line a fact, never folded, and
 # past CARD_RELEASE_OUTSIDE lines a section ends `and <n> more — <record>`; a count `<n> <noun> — <record>`, its facts
-# in the record; a call counted by sort, listed in calls.md. A kind the table lacks is recorded, not drawn. A noun is
+# in the record; a call counted by sort, listed in calls.md. On a preview, which writes none, <record> says when it is
+# written. A kind the table lacks is recorded, not drawn. A noun is
 # `<one>/<many>`; a sum `-` counts the facts, else names the field added; the line is the record's entry: `{k}` the
 # k-th field, `*<n>` the first n joined, else all; a `-` field is left out. Lists keep their order. No title refuses (64).
 CARD_RELEASE_KINDS='title|title|reason|every decision|||
@@ -2474,10 +2475,10 @@ _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
 
 _card_release_calls_line() {
   if [ -z "$RL_CALLS_SAID" ]; then printf "Orchestrator's calls — none\n"
-  else _card_line "Orchestrator's calls — $RL_CALLS_SAID — ${RL_REC_NAME%/*}/calls.md"; fi
+  else _card_line "Orchestrator's calls — $RL_CALLS_SAID — $RL_CALLS_AT"; fi
 }
 
-# The count lines of one section's count kinds, in the table's order: `<n> <noun> — <record>`.
+# One section's count lines, in the table's order.
 _card_release_counts() {  # <section>
   local k s f n noun
   while IFS='|' read -r k s f _ noun _; do
@@ -2485,11 +2486,11 @@ _card_release_counts() {  # <section>
     n="$(printf '%s\n' "$RL_COUNTS" | awk -v k="$k" '$1 == k { print $2 }')"
     [ -n "$n" ] || continue
     if [ "$n" = 1 ]; then noun="${noun%%/*}"; else noun="${noun#*/}"; fi
-    _card_line "$n $noun — $RL_REC_NAME"
+    _card_line "$n $noun — $RL_REC_AT"
   done <<< "$CARD_RELEASE_KINDS"
 }
 
-# A count kind's facts, the number the card prints for it; 0 when none.
+# A count kind's number on the card; 0 when none.
 _card_release_n() {  # <kind>
   local n; n="$(printf '%s\n' "$RL_COUNTS" | awk -v k="$1" '$1 == k { print $2 }')"; printf '%s' "${n:-0}"
 }
@@ -2719,7 +2720,7 @@ _card_release_outside() {
     while IFS= read -r l; do
       if [ "$k" -lt "${keep[i]}" ]; then _card_line "$l"
       else
-        [ "$k" -gt "${keep[i]}" ] || { _card_line "and $(( len[i] - keep[i] )) more — $RL_REC_NAME"
+        [ "$k" -gt "${keep[i]}" ] || { _card_line "and $(( len[i] - keep[i] )) more — $RL_REC_AT"
           [ -z "$RL_REC_TMP" ] || printf '\n## %s — %d left off the card\n\n' "${nm[i]}" "$(( len[i] - keep[i] ))" >> "$RL_REC_TMP"; }
         [ -z "$RL_REC_TMP" ] || printf -- '- %s\n' "${l#"${l%%[! ]*}"}" >> "$RL_REC_TMP"
       fi
@@ -2733,6 +2734,8 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
   _card_release_read || return 64
   bionic_need line.sh line_open_said || return 1
   RL_REC_NAME="$2"; RL_REC_TMP=""
+  RL_REC_AT="$2"; RL_CALLS_AT="${2%/*}/calls.md"
+  [ -z "$RLK_preview" ] || { RL_REC_AT="recorded when the card is drawn for real"; RL_CALLS_AT="$RL_REC_AT"; }
   _card_release_record "$1"
   _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
   l="${RLK_goal//[!$'\n']/}"; RL_GOALS="${#l}"; RL_GOALS_MET=0

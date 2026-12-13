@@ -33,11 +33,11 @@ Bottom line
 Goals — 9 of 9 reached
 
 run.so-far: 81 acts taken by hand · 11 open asks
-26 late turn ends, left unjudged — record/wave-60-read-the-log/release-facts.md
+26 late turn ends, left unjudged — recorded when the card is drawn for real
 test-size: 3167992/2927023 · over 240969
 copies: none added since efd51c18
 
-Orchestrator's calls — 15 design calls · 8 tasks added — record/wave-60-read-the-log/calls.md
+Orchestrator's calls — 15 design calls · 8 tasks added — recorded when the card is drawn for real
 
 Tests
 ✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
@@ -45,9 +45,9 @@ Tests
   6 landings since the whole run: 5 green, 0 red, 0 with no run, 1 prose or release
 ✅ release check over efd51c18..37a5cc9b — ran rc=0 at 37a5cc9b
 ✖️ T11, a planned whole run — answered by the whole run at 03a9cde8, rc=1
-4 runs behind the whole-suite line — record/wave-60-read-the-log/release-facts.md
-46 allowance overruns — record/wave-60-read-the-log/release-facts.md
-2 suites over ten minutes — record/wave-60-read-the-log/release-facts.md
+4 runs behind the whole-suite line — recorded when the card is drawn for real
+46 allowance overruns — recorded when the card is drawn for real
+2 suites over ten minutes — recorded when the card is drawn for real
 
 Reviews
 ➖ evidence — auditor at this head, result flag, covered at this head
@@ -55,8 +55,8 @@ Reviews
 ➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
 
 Findings — 14
-5 findings fixed — record/wave-60-read-the-log/release-facts.md
-3 findings carried by their records alone — record/wave-60-read-the-log/release-facts.md
-6 findings with no sentence — record/wave-60-read-the-log/release-facts.md
+5 findings fixed — recorded when the card is drawn for real
+3 findings carried by their records alone — recorded when the card is drawn for real
+6 findings with no sentence — recorded when the card is drawn for real
 
 Preview only: nothing is recorded, and reply cannot act on it.

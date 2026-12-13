@@ -3,7 +3,9 @@
 # its card was drawn (tests/lib/frozen-run.sh, tests/fixtures/run-2.9.0).
 #
 #   §BASELINE  the card the code draws over the frozen run equals the kept text, card.txt beside the fixture; a preview
-#              leaves the record folder as it was, and the acting draw writes its records in the copy, never the fixture.
+#              leaves the record folder as it was, and the acting draw writes its records in the copy, never the fixture;
+#              a line naming a record the draw writes names its path on the acting draw, and on a preview says instead
+#              it is recorded when the card is drawn for real.
 #   §KINDS     card.sh's one table of kinds names each kind's section, form and reader, in fewer than 35 rows; a counted
 #              kind is one line, its number the record's, and its list in record/<wave>/release-facts.md; a kind the
 #              table lacks is recorded and not drawn, the raw hand-holds line among them; a finding two passes raised
@@ -65,9 +67,15 @@ cmp -s "$BASE_KEPT" "$SANDBOX/card.out" || diff "$BASE_KEPT" "$SANDBOX/card.out"
 _fr_env "$FR" bash "$BIONIC_HOOKS_DIR/session-poker.sh" finding-move record/wave-60-read-the-log/auditor-evidence-3.md#7 stated \
   'the version the close prints is the release landing'"'"'s' > /dev/null 2>&1
 frozen_draw "$FR" > "$SANDBOX/act.out" 2> "$SANDBOX/act.err"; ACT_RC=$?
-expect_eq "BASE-4 the acting draw, exit 0, writes the hand acts, the counted facts and the calls in the copy and none in the fixture, its card the preview's but for the last line" \
-  "0|yes yes yes|no no no|1" \
+# rec_named <card> -> its lines naming a record the draw writes; rec_said <card> -> its lines saying the real draw records it
+rec_named() { /usr/bin/grep -cE ' — record/[^ ]*/(release-facts|calls|hand-acts)\.md$' "$1"; }
+rec_said() { /usr/bin/grep -c ' — recorded when the card is drawn for real$' "$1"; }
+BASE_NAMED="$(rec_named "$SANDBOX/act.out")"
+expect_eq "BASE-4 the acting draw, exit 0, writes the hand acts, the counted facts and the calls in the copy and none in the fixture, its card the preview's but for the last line and the lines naming a record" \
+  "0|yes yes yes|no no no|$((BASE_NAMED + 1))" \
   "$ACT_RC|$(for f in hand-acts release-facts calls; do [ -f "$FR_REC/$f.md" ] && printf 'yes ' || printf 'no '; done | sed 's/ $//')|$(for f in hand-acts release-facts calls; do [ -f "$FR_FIXTURE/bionic/docs/record/wave-60-read-the-log/$f.md" ] && printf 'yes ' || printf 'no '; done | sed 's/ $//')|$(diff "$SANDBOX/card.out" "$SANDBOX/act.out" | /usr/bin/grep -c '^>')"
+expect_eq "BASE-5 the acting draw names the records it writes (more than five lines); the preview names none of them, each of its lines saying instead it is recorded when the card is drawn for real" \
+  "yes|0|$BASE_NAMED" "$([ "$BASE_NAMED" -gt 5 ] && echo yes)|$(rec_named "$SANDBOX/card.out")|$(rec_said "$SANDBOX/card.out")"
 
 section "KINDS: one table of kinds; a kind that is no decision or reason is one count line and its list in the record"
 # fails-when: the card prints one line per event of a kind that is no decision or reason, or a count line whose number is not
@@ -253,6 +261,10 @@ ANY_FOLDS="$(/usr/bin/grep -E "^and [0-9]+ more — $ANY_NAME\$" "$SANDBOX/any-a
 ANY_LISTED="$(awk '/^## / { f = (index($0, " left off the card") > 0); next } f && /^- / { n++ } END { print n + 0 }' "$ANY_REC" 2>/dev/null)"
 expect_eq "ANY-5 drawn to act, the record is written, the card holds the lines it left off as counts naming it, and the record lists each of them" \
   "yes|yes|$ANY_FOLDS" "$([ -f "$ANY_REC" ] && echo yes)|$([ "$ANY_FOLDS" -gt 0 ] && echo yes)|$ANY_LISTED"
+ANY_NAMED="$(/usr/bin/grep -cE " — record/wave-any/(release-facts|calls)\.md\$" "$SANDBOX/any-act.out")"
+expect_eq "ANY-6 the preview names neither record, its count, calls and \`and <n> more\` lines saying each is recorded when the card is drawn for real, as many as the acting draw names" \
+  "calls count fold|0|$ANY_NAMED" \
+  "$(awk '/ — record\/wave-any\// { k = /^and [0-9]+ more / ? "fold" : /^Orchestrator/ ? "calls" : "count"; if (!(k in s)) { s[k]; o = o (o == "" ? "" : " ") k } } END { print o }' "$SANDBOX/any-act.out" | tr ' ' '\n' | LC_ALL=C sort | paste -sd' ' -)|$(/usr/bin/grep -cE 'record/wave-any/(release-facts|calls)\.md' "$SANDBOX/any.out")|$(rec_said "$SANDBOX/any.out")"
 
 section "MUTANTS: a card a line too long, and one with its decisions moved last, are each refused"
 # fails-when: the length check compares against a number larger than the constant; the order check lets a decision
