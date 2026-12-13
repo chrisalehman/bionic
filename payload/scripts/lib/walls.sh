@@ -2921,8 +2921,7 @@ _bsg_wrap_text() {
   return 0
 }
 
-# _bsg_stage_input <yes|no> [<timeout>] -> one rewritten tool_input: the input, the timeout, the wrap, and before the
-# wrap the reviewer's mark when `_bsg_review_mark` made one · 1 none.
+# _bsg_stage_input <yes|no> [<timeout>] -> one rewritten tool_input: the input, the timeout, the mark, the wrap · 1 none.
 _BSG_MARK=""
 _bsg_stage_input() {
   local _t="${2:-}" _upd
@@ -2937,10 +2936,8 @@ _bsg_stage_input() {
   return 0
 }
 
-# _bsg_review_mark -> _BSG_MARK, a nonce `gate_mark_put` filed for this agent, when the command is a reviewer's
-# declared run: a read-only role's row (`role_is_readonly`, by the row's subagent_type= alone) states a budget, the
-# command claimed a suite or run, every claim passed the budget arm, and none is a script the claims cannot read.
-# The settled-head check (lib/gate.sh `gate_settled`) lets a marked command through; a writer's is never marked.
+# _bsg_review_mark -> _BSG_MARK, a nonce (lib/gate.sh `gate_mark_put`) for a read-only role's row whose every claim
+# passed the budget, none a script: `gate_settled` lets a marked command through.
 _bsg_review_mark() {
   local _role="" _seg _segs
   _BSG_MARK=""
@@ -3210,8 +3207,7 @@ wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
   [ "$(bionic_jq .tool_name)" = "Bash" ] || return 0
   [ -n "$COMMAND" ] || return 0
 
-  #   ARM M: the gate's mark is this wall's to write (`_bsg_review_mark`); a command that assigns it is refused, so the
-  #   word typed admits nothing, whoever types it.
+  #   ARM M: the mark is this wall's to write; a typed one is refused, whoever types it.
   case "$COMMAND" in
     *BIONIC_GATE_MARK=*)
       fold_block exit2 suite-run "BIONIC_GATE_MARK is the suite wall's to write" "drop the assignment" \
@@ -3623,7 +3619,7 @@ local _RUNS_CMP; _RUNS_CMP=$(_declared_runs "$RE_EXECUTES")
 _BSG_RUNS=0
 while IFS=$'\t' read -r _kind _target _run; do
   [ -n "$_kind" ] || continue
-  #   A script start: nothing the text definitely runs, so the command is never a reviewer's marked run.
+  #   A script start: nothing the text definitely runs.
   [ "$_kind" != "script" ] || { _BSG_SCRIPT=1; continue; }
   _BSG_RUNS=1
 
@@ -3713,7 +3709,6 @@ if ! _bsg_booked_class "$_WALL_CLASS" && [ "$_BSG_RUNS" = 0 ]; then
   return 0
 fi
 
-# Every claim passed the budget arm: a reviewer's command is marked before it is staged.
 _bsg_review_mark
 
 # ARM R: a suite timeout absent or under the harness maximum is raised to it through updatedInput. Last, so a

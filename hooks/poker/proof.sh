@@ -1656,7 +1656,7 @@ DSP_READINGS
       exit 1
     fi
     if [ -n "$FR_REPEAT" ] && [ "$FR_STARTER" != person ] && [ -z "${FR_WHY//[[:space:]]/}" ]; then
-      die "REFUSED — --repeat needs --why '<reason>': the repeat event and its run line keep why one more full run is owed. Nothing was run."
+      die "REFUSED — --repeat needs --why '<reason>': the repeat event and its run line keep why one more full run is owed; run again: regression-run --repeat --why '<why>'. Nothing was run."
       exit 1
     fi
     if [ -n "$FR_UNPL" ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
@@ -1744,11 +1744,11 @@ DSP_READINGS
         exit 1
       fi
       if [ "$FR_CODE" -eq 0 ]; then
-        die "REFUSED — no code has landed past the full run at ${FR_FROM:0:12}: what landed since is prose or a release, so nothing a suite runs differs, and a repeat would prove what is proved. Nothing was run."
+        die "REFUSED — no code has landed past the full run at ${FR_FROM:0:12}: what landed since is prose or a release, so nothing a suite runs differs, and a repeat would prove what is proved; the next whole run is at the head a landing of code makes: land it with spawn-worktree.sh ready. Nothing was run."
         exit 1
       fi
       if ! bionic_need gate.sh gate_repeats || ! FR_RPS="$(gate_repeats "$PV_PLAN")"; then
-        die "REFUSED — the run's log cannot be read, so no earlier repeat can be counted; nothing was run."
+        die "REFUSED — the run's log cannot be read, so no earlier repeat can be counted; nothing was run. Once it reads, run again: regression-run $FR_AGAIN"
         exit 2
       fi
       FR_RP_SAME="$(printf '%s\n' "$FR_RPS" | awk -F'\t' -v h="$FR_HEAD" '$1 == h { print; exit }')"
@@ -1911,7 +1911,7 @@ DSP_READINGS
       if ! bionic_need line.sh line_event \
          || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" 2>/dev/null; then
         [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
-        die "REFUSED — the repeat event could not be written to the plan's run log, and a repeat runs only on its record; nothing was run."
+        die "REFUSED — the repeat event could not be written to the plan's run log, and a repeat runs only on its record; nothing was run. Once the log can be written, run again: regression-run $FR_AGAIN"
         exit 1
       fi
     fi
