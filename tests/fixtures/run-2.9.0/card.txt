@@ -51,10 +51,8 @@ Tests
 
 Reviews
 ➖ evidence — auditor at this head, result flag, covered at this head
-➖ adversarial — critic at 0950c6e4, 6 commits behind, result fail, covered at this head by T39 at
-   3a664ef2, T40 at 693bffe8
-➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered at this head by T39 at
-   3a664ef2, T40 at 693bffe8
+➖ adversarial — critic at 0950c6e4, 6 commits behind, result fail, covered by 2 landings
+➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
 
 Findings — 14
 5 findings fixed — record/wave-60-read-the-log/release-facts.md

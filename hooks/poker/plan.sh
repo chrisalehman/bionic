@@ -1562,7 +1562,7 @@ BRF_EOF
   # ---------------------------------------------------------------- the release approval card
   #
   # `release-approval [--preview] [--against <key>]... [<plan>]`: `rr_facts` gathers the run's facts, `card.sh release`
-  # draws them by its table of kinds, each draw writing what it counts or leaves out to `record/<slug>/release-facts.md`.
+  # draws them by its table of kinds, an acting draw writing what it counts or leaves out to `record/<slug>/release-facts.md`.
   #
   # A decision: an approval an open row reads, not given; a question waiver owed; a criterion neither proved nor waived;
   # a finding only under `--against finding:<record>#<n>`. Its sentence is its record's, and each answer says what it
@@ -1576,7 +1576,7 @@ BRF_EOF
   #   release-approval/v1|dec=<k>|key=<key>|default=<verb args…|->|other=<verb args…|->|pick=<default|other>|choices=<word>/<word>|why=<why|->[|stated=<sentence>]
   #
   # `choices=` holds each label's first word, the word a reply names it by. Early: `CARD-EARLY — <reason>` on stderr,
-  # exit 0, nothing written. `--preview` records no page and opens nothing. REFUSED (1), nothing written: a plan not the
+  # exit 0, nothing written. `--preview` writes and opens nothing. REFUSED (1), nothing written: a plan not the
   # bound run, a branch naming no commit, an `--against` naming nothing. A page named `$RR_OLD_VERB` is read, never written.
   rr_field() {  # <disposition line> <name> -> the value of name="…" or of name=<word>
     local l="$1" n="$2" v
@@ -1837,15 +1837,17 @@ RR_MATRIX
     bionic_need line.sh line_slow_open && line_slow_open "$(line_record "$PV_PLAN")" 2>/dev/null | while IFS='	' read -r l x; do [ -z "$l" ] || printf 'slow-suite\t%s\t%s\n' "$l" "$x"; done
     [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
-    printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
+    printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || printf 'review\t%s\n' "$l"; done
     printf '%s' "$RR_FLINES"
   }
 
   # A late turn end is no act: it has its own line on the card.
-  rr_hand_list() {  # -> writes RR_HAP, at a preview too, and RR_HFACTS, its kinds' counts and the late ends
+  rr_hand_list() {  # -> writes RR_HAP, never at a preview, and RR_HFACTS, its kinds' counts and the late ends
     local f="$RR_DIR/hand-acts.md" o=""
-    [ -d "$RR_DIR" ] || mkdir -p "$RR_DIR" 2>/dev/null
-    [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
+    if [ "$RR_PREVIEW" != yes ]; then
+      [ -d "$RR_DIR" ] || mkdir -p "$RR_DIR" 2>/dev/null
+      [ ! -d "$RR_DIR" ] || [ -L "$f" ] || ! bionic_need root.sh bionic_new || ! bionic_new "$f.new" || o="$BIONIC_NEW"
+    fi
     RR_HFACTS="$(reader_kept_read "$PV_PLAN" both -v o="$o" -v p="$RR_HAP" -v t="${RR_DIR##*/} at $RR_H8" '
       BEGIN { if (o != "") printf "# Hand acts — %s\n\nEach act taken by hand, from the run\047s log: kind · when · what it was done to · why. The late turn ends\nare not acts and are counted on the card\047s own line.\n\n", t > o }
       !_pl && $1 == "count" && $2 == "of=late" { late = line_kv("n") }
@@ -2244,20 +2246,21 @@ RR_AGAINST_EOF
       IFS=$'\t' read -r _ _ cst clands <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
       case "${clands:--}" in
         -) clands="" ;;
-        *) clands="$(printf '%s' "$clands" | tr ',' '\n' | awk -F'@' 'NF == 2 { printf "%s%s", (n++ ? ", " : ""), ($1 == "-" ? "" : $1 " at ") substr($2, 1, 8) }')" ;;
+        *) clands="$(printf '%s' "$clands" | tr ',' '\n' | awk -F'@' 'NF == 2 { printf "\t%s", ($1 == "-" ? "" : $1 " at ") substr($2, 1, 8) }')" ;;
       esac
       # The mark is `facts_review_mark`'s; the words say why.
       case "$(facts_review_mark "${cst:-}" "$r")" in pass) mk="✅" ;; fail) mk="✖️" ;; *) mk="➖" ;; esac
       case "${cst:-}:$r" in
         failing:*|:fail) why=", failing" ;;
-        covered:pass) why="${clands:+, covered at this head by $clands}" ;;
-        covered:*) why=", result ${r:-none}, covered at this head${clands:+ by $clands}" ;;
+        covered:pass) why="${clands:+, covered}" ;;
+        covered:*) why=", result ${r:-none}, covered"; [ -n "$clands" ] || why="$why at this head" ;;
         uncovered:*) why=", not covered at this head" ;;
         absent:*) why=", a review still owed at this head" ;;
         :pass) why="" ;;
         *) why=", ${r:-no result}" ;;
       esac
-      RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why"$'\n'
+      [ "${cst:-}" = covered ] || clands=""
+      RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why$clands"$'\n'
     done
 
     # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
