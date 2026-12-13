@@ -323,14 +323,14 @@ line_standing_open() {
 }
 # line_slow_open <record> -> `<suite> TAB <seconds>` per suite whose newest timed landing run took more than
 # LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
-# the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one (killed, not judged) times no landing.
+# the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one times no landing.
 line_slow_open() {
   reader_kinds "${1:-}" verdict -v bar="$LINE_SUITE_BAR" "$_READER_VERDICT_AWK"'
     line_kv("kind") != "regression" && !run_killed(line_kv("result")) && (a = line_kv("actual")) ~ /^[0-9]+$/ {
       s = line_kv("suite"); sub(/.*\//, "", s); if (!(s in t)) o[++n] = s; t[s] = a + 0 }
     END { for (i = 1; i <= n; i++) if (t[o[i]] > bar + 0) printf "%s\t%s\n", o[i], t[o[i]] }'
 }
-# line_open_said <slow|standing> <suite> <seconds|head> -> what every surface says of an open slow suite or standing red
+# line_open_said <slow|standing> <suite> <seconds|head> -> its sentence
 line_open_said() {
   case "$1" in
     slow) printf 'slow %s %ss at its last landing: over ten minutes, split it\n' "$2" "$3" ;;
@@ -2806,5 +2806,5 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
   # actual= before rc=, so a reader that sees rc= sees its actual.
   printf 'actual=%s\nrc=%s\n' "$(_line_req_seconds "$id" actual)" "$rc" >> "$4"
 }
-# The log is read through the reader, loaded once this file's functions stand.
+# Last: the reader loads this file.
 bionic_need reader.sh reader_kinds || :

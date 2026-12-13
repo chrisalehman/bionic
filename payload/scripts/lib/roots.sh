@@ -174,8 +174,7 @@ plugin_root() {
   printf '%s\n' "$_ROOTS_PAYLOAD_DIR"
 }
 
-# plugin_version [<plugin root>] -> that root's manifest version, this payload's by default, read without jq; `unknown`
-# when none.
+# plugin_version [<root>] -> its manifest's version, read without jq; `unknown` when none.
 plugin_version() {
   local v
   v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "${1:-$(plugin_root)}/.claude-plugin/plugin.json" 2>/dev/null \

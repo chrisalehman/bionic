@@ -692,8 +692,7 @@ calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <ke
   [ -z "$out" ] || printf '%s\n' "$out"
 }
 # ruling_call(at) -> the call line of a kept answer recorded at or after <at>, else "".
-# _ruling_ones <plan> [awk options] <program> -> it over a `one|of=ruling|id=<id>` record per ruling, the reader's kept
-# first values, in recorded order; 2 unread
+# _ruling_ones <plan> [awk options] <program> -> it over the reader's `one|of=ruling` records, in recorded order; 2 unread
 _ruling_ones() {
   local log
   bionic_need reader.sh reader_filter || return 2

@@ -989,7 +989,7 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
 #   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
 # A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name. The verdicts are read
-# as events (lib/reader.sh `reader_kinds`): the kept state keeps a row's newest verdict alone, and an older one still
+# as events (`reader_kinds`): the kept state keeps a row's newest verdict alone, and an older one still
 # proves its own commit.
 _proof_records() {
   local co="$1" rec="${2:-}" gd="" f st="" kept="" prog

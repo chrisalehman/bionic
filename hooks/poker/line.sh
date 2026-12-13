@@ -322,7 +322,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width=$/, " width=-", r); RO[++no] = r; LI[nl] = no }
     /^  / { RO[++no] = $0 }
     END {
-      # Each run, as the fold counts one: a verdict of a row made ready since it last landed, `admitted=` to `at=`.
+      # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
         else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \

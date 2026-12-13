@@ -208,7 +208,6 @@ CONT="$DROOT/$CONT_REL"
 NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
 TODAY="$(date -u +%Y-%m-%d)"
 
-# The payload's manifest version, which `attested-by:` names.
 VERSION="$(plugin_version)"
 
 # RELEASE -> the plan's `release:`, or nothing; never VERSION, the installed tool, which is not what shipped.

@@ -8,7 +8,7 @@ KEYS_LIST="step state"
 
 _KEYS_FILE=""; _KEYS_HOME=""; _KEYS_SEEN=""; KEYS_STEP=""; KEYS_STATE=""
 
-# keys_state_ok <state> -> 0 for a state the reader's step answer gives a logged run; the file holds no other.
+# keys_state_ok <state> -> 0 for a state a keys file holds.
 keys_state_ok() { case "${1:-}" in open|delivered|abandoned) return 0 ;; esac; return 1; }
 
 # keys_at <log> -> _KEYS_FILE, _KEYS_HOME; 1 when the home holds no log of it.

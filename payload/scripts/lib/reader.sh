@@ -103,13 +103,12 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   reader_lines "$log" reader_events
 }
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
-# A line of no event in _fe, a list each led and ended by a comma, is passed over; `,,` passes every line.
+# _fe: the events, comma-fenced; `,,` passes all.
 _READER_KIND_AWK='_fe != ",," && (substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",")) { next } '
-# reader_kinds <run log> <event,…> [awk options] <program> -> it over the log's lines of those events, read in a held
-# command's copy when one holds them; nothing for a log not in its home or a link
+# reader_kinds <run log> <event,…> [awk options] <program> -> it over those events' lines, the held copy's when held
 reader_kinds() {
   local IFS=$' \t\n' plan f=-
-  bionic_need log.sh log_file && log_file "$1" && [ ! -L "$_LOG_FILE" ] || return 0
+  line_held "$1" || return 0
   if declare -F _proof_lines_at >/dev/null 2>&1 && plan="$(_reader_plan_of "$1" 2>/dev/null)" && _proof_lines_at "$plan"; then f="$_READER_FILE"; fi
   if [ "$f" = - ]; then reader_lines "$1" "${FUNCNAME[1]}"; fi | awk -F'|' -v _fe=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK$_READER_KIND_AWK${!#}" "$f"
 }
@@ -121,14 +120,12 @@ reader_lines() {
   cat "$_LOG_FILE"
 }
 
-# A verdict is a judged run when no regression, its suite named and its result known; it ran here, `admitted=` to `at=`,
-# when not reused. A discarded run was killed, not judged: it replaces no verdict and times nothing.
+# A discarded run was killed, not judged: it replaces no verdict and times nothing.
 _READER_VERDICT_AWK='
   function run_judged(k, r, s) { return k != "regression" && s != "" && r ~ /^(green|red|none|discarded|absent)$/ }
   function run_admitted(u, a) { return u == "" ? a + 0 : 0 }
   function run_killed(r) { return r == "discarded" }'
-# A ruling's, born line's or width's fields keep their first values: first_add(X, from) keeps in FV each field from <from>
-# on that X has none for, returning their names each led by a comma; first_rec(X) is X's fields, each led by `|`.
+# first_add(X, from) keeps in FV each field's first value and returns the new names, each led by a comma.
 _READER_FIRST_AWK='
   function first_add(X, from,   i, k, g, n) { for (i = from; i <= NF; i++) if ((k = index($i, "=")) > 1 && k < length($i)) {
       g = substr($i, 1, k - 1); if (!((X, g) in FV)) { FV[X, g] = substr($i, k + 1); FK[X] = FK[X] "|" g; n = n "," g } } return n }
@@ -1089,5 +1086,5 @@ _reader_ready_rows() {  # <plan> [row] -> the rows ready now, or <row> alone; 1 
       }
     }'
 }
-# Its callers find the landing library loaded through it; loaded last, as that library loads this one at its end.
+# Its callers find the landing library loaded through it.
 bionic_need line.sh line_held
