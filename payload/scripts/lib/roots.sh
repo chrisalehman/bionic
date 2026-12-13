@@ -174,10 +174,10 @@ plugin_root() {
   printf '%s\n' "$_ROOTS_PAYLOAD_DIR"
 }
 
-# plugin_version -> the manifest's version, read without jq; `unknown` when none.
+# plugin_version [<root>] -> its manifest version, without jq; else `unknown`.
 plugin_version() {
   local v
-  v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$(plugin_root)/.claude-plugin/plugin.json" 2>/dev/null \
+  v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "${1:-$(plugin_root)}/.claude-plugin/plugin.json" 2>/dev/null \
        | head -1 | grep -oE '"[^"]+"$' | tr -d '"')"
   printf '%s\n' "${v:-unknown}"
 }

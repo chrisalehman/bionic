@@ -2266,7 +2266,7 @@ before|tests|reason|approve:release|||
 standing-red|tests|reason|approve:release|||
 run|tests|count|approve:release|run behind the whole-suite line/runs behind the whole-suite line|-|{1}
 overrun|tests|count|approve:release|allowance overrun/allowance overruns|-|{1} {2}/{3}, {4}
-slow-suite|tests|count|approve:release|suite over ten minutes/suites over ten minutes|-|{1} {2}s at its last landing
+slow-suite|tests|count|approve:release|suite over ten minutes/suites over ten minutes|-|{1}
 review|reviews|reason|waive:<question>|||
 finding|findings|reason|finding:<record>#<n>|||
 finding-fixed|findings|count|approve:release|finding fixed/findings fixed|-|*5
@@ -2376,6 +2376,7 @@ _card_release_record() {  # <record file> -> 0; 1 when the record could not be w
           RL_CENSUS="${CARD_CELLS[6]:-}"; CARD_CELLS[5]="$(_card_unrun "${CARD_CELLS[5]#not run again: }")"
           l="$(IFS="$CARD_TAB"; printf '%s' "${CARD_CELLS[*]}")" ;;
         esac ;;
+      slow-suite"$CARD_TAB"*) _card_split "$l"; l="slow-suite$CARD_TAB$(line_open_said slow "${CARD_CELLS[1]:-}" "${CARD_CELLS[2]:-}")" ;;
     esac
     facts="$facts$l"$'\n'
   done <<< "$RL_ALL"
@@ -2550,6 +2551,7 @@ _card_release_opens() {
 _card_release() {  # <record file> <its name on the card>; facts on stdin -> the release approval card; 64 when the facts refuse
   local i g l x r=0 n lines="" mid
   _card_release_read || return 64
+  bionic_need line.sh line_open_said || return 1
   RL_REC_NAME="$2"
   _card_release_record "$1" || printf 'card.sh: release: the record %s could not be written; its counts are still drawn\n' "$1" >&2
   _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
@@ -2586,7 +2588,7 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
     _card_hang 3 "$x"
   done <<< "$RLK_before"
   while IFS= read -r l; do
-    [ -z "$l" ] || { _card_split "$l"; _card_hang 3 "standing red ${CARD_CELLS[1]:-} at ${CARD_CELLS[2]:-}: its failing lines fail at the accepted head too"; }
+    [ -z "$l" ] || { _card_split "$l"; _card_hang 3 "$(line_open_said standing "${CARD_CELLS[1]:-}" "${CARD_CELLS[2]:-}")"; }
   done <<< "$RLK_standing_red"
   _card_release_counts tests
   printf '\nReviews\n'

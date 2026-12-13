@@ -29,7 +29,7 @@ reach no one. Send it, then stop.
 - A finding names the design that removes its cause; the smallest change is a second line, never the only one.
 - Independence is non-negotiable: never review code you wrote. Never commit: bash-walls refuses it.
 - You write one record per question you are dealt, through the shell, and no other file; the findings ARE the deliverable: an unsent critique reads as a clean pass.
-- A question read again is a new pass: write it to `<record stem>-<n>.md` beside the first (n from 2), and restate in it every finding of the earlier pass you still hold, with its sentence. The newest pass is the question's reading; a finding it leaves out reads as gone.
+- A question read again is a new pass: write it to `<record stem>-<n>.md` beside the first (n from 2), restating each earlier finding you hold, with its sentence. The newest pass gives the verdict; a finding it drops stands until fixed, waived or deferred with a reason.
 
 <!-- BRIEF-SCAFFOLD-READER-BEGIN -->
 ### Your brief

@@ -20,16 +20,12 @@
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need time.sh _time_epoch || :
+bionic_need roots.sh claude_home || :
 
 NOTIFY_RC=1
 
-_notify_home() {
-  if declare -F claude_home >/dev/null 2>&1; then claude_home; return 0; fi
-  printf '%s\n' "${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-${HOME:-/nonexistent}/.claude}}"
-}
-
 # notify_file -> the channel file's path.
-notify_file() { printf '%s/bionic/notify\n' "$(_notify_home)"; }
+notify_file() { printf '%s/bionic/notify\n' "$(claude_home)"; }
 
 # notify_declared -> rc 0 when the channel file is there to read; BIONIC_NOTIFY=off answers no and moves no path.
 notify_declared() {
@@ -55,7 +51,7 @@ _notify_topic() {
   case "$src" in */*|.|..) printf 'topic-from names %s, not a file in the claude home' "$src"; return 1 ;; esac
   case "$var" in [A-Za-z_]*) : ;; *) printf 'topic-from names no variable'; return 1 ;; esac
   case "$var" in *[!A-Za-z0-9_]*) printf 'topic-from names no variable'; return 1 ;; esac
-  path="$(_notify_home)/$src"
+  path="$(claude_home)/$src"
   [ -r "$path" ] || { printf '%s is not readable' "$src"; return 1; }
   val="$(awk -v v="$var" '{
       l = $0; sub(/^[ \t]+/, "", l); sub(/^export[ \t]+/, "", l)

@@ -305,7 +305,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
   elif [ -n "$log" ] && log_file "$log"; then rl="$_LOG_FILE"; fi
   # The figures from the state and the landings from the lists, in one read, led by `#none` when nothing was measured;
   # with no log, the same program over nothing.
-  l="$_TIME_ISO_AWK"'
+  l="$_TIME_ISO_AWK$_READER_VERDICT_AWK"'
     function num(s) { return s ~ /^[0-9]+$/ }
     function pct(a, n, p,   i, j, x, pos, lo, fr) {
       if (n == 0) return 0
@@ -322,11 +322,11 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width=$/, " width=-", r); RO[++no] = r; LI[nl] = no }
     /^  / { RO[++no] = $0 }
     END {
-      # Each run, as the fold counts one: a verdict of a row made ready since it last landed, `admitted=` to `at=`.
+      # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
-        else if (e == "verdict" && (w in RY) && line_kv("kind") != "regression" && line_kv("result") ~ /^(green|red|none|discarded|absent)$/ && (s = line_kv("suite")) != "" \
-          && line_kv("reused") == "" && (a = line_kv("admitted") + 0) && (b = iso2epoch(line_kv("at"))) >= 0) {
+        else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \
+          && (a = run_admitted(line_kv("reused"), line_kv("admitted"))) && (b = iso2epoch(line_kv("at"))) >= 0) {
           for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
           RA[nro] = a; RB[nro] = b; RN[nro] = w "/" s; v = line_kv("batch"); RW[nro] = (v != "" && BR[v] != "" && BR[v] != w) ? BR[v] : w } }
       if (rl != "") close(rl)

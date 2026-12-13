@@ -66,6 +66,8 @@ expect_eq "(s2-pre) the tick prints its sitrep line and the card its Tests block
 expect_eq "(s2) the tick names the suite and its seconds; the release card counts it on one line, its record naming the suite and its seconds" "yes|yes|yes" \
   "$(ss_has "$SS_TICK" "$SS_WORDS")|$(ss_has "$SS_CARD" "$SS_COUNT")|$(ss_has "$SS_SLOW" "a.test.sh 2s at its last landing")"
 
+SS_TICK_LINE="$(printf '%s\n' "$SS_TICK" | /usr/bin/grep -F 'slow a.test.sh' | sed 's/^poker: //')"; SS_CARD_LINE="${SS_SLOW% }"
+
 # T2 takes the accepted head, then changes a.test.sh by one comment line, so its landing runs a again: in no time.
 ll_launch "$SS" T2 ''
 git -C "$SS/.worktrees/T2" merge -q --no-edit wave/x >/dev/null 2>&1
@@ -95,5 +97,11 @@ ss_put b.test.sh discarded 0; ss_put c.test.sh discarded 9
 SS_TICK="$(ss_tick)"; ss_tests >/dev/null
 expect_eq "(s4) a later discarded verdict leaves b named at 5 s and c unnamed, on the tick and the card's record" "yes|yes||" \
   "$(ss_has "$SS_TICK" 'slow b.test.sh 5s')|$(ss_has "$SS_SLOW" 'b.test.sh 5s')|$(ss_has "$SS_TICK" 'slow c.test.sh')|$(ss_has "$SS_SLOW" 'c.test.sh')"
+
+section "§ONE-WORDING: the tick's line and the card's record line for one slow suite are one sentence (AC-27.1)"
+# fails-when: the tick or the card spells the slow-suite sentence itself, and the two drift apart.
+expect_eq "(w1-pre) both surfaces gave a line for a in §SLOW (the extractors read real output)" "yes|yes" \
+  "$(ss_has "$SS_TICK_LINE" 'a.test.sh 2s')|$(ss_has "$SS_CARD_LINE" 'a.test.sh 2s')"
+expect_eq "(w1) the card's record line is the tick's line" "$SS_TICK_LINE" "$SS_CARD_LINE"
 
 finish
