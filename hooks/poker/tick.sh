@@ -460,7 +460,7 @@ tick_standing_lines() {
   while IFS=$'\t' read -r s h c l; do
     [ -n "$s" ] || continue
     [ "$TICK_UNCHANGED" = yes ] || case "${TICK_STANDING_NAMED:-}" in *"|$s@$h|"*) continue ;; esac
-    say "standing red $s at ${h:0:8}: its failing lines fail at the accepted head too"
+    say "$(line_open_said standing "$s" "$h")"
   done < <(line_standing_open "$LT_REC" 2>/dev/null)
   return 0
 }
@@ -469,7 +469,7 @@ tick_slow_lines() {
   local s n
   [ -n "${LT_REC:-}" ] && bionic_need line.sh line_slow_open || return 0
   while IFS=$'\t' read -r s n; do
-    [ -z "$s" ] || say "slow $s ${n}s at its last landing: over ten minutes, split it"
+    [ -z "$s" ] || say "$(line_open_said slow "$s" "$n")"
   done < <(line_slow_open "$LT_REC" 2>/dev/null)
   return 0
 }
@@ -1167,7 +1167,7 @@ tick_watch_facts() {  # <file>
           standing) LT_H="$(lt_f head)"
             case $'\n'"$LT_STOPEN" in *$'\n'"$(lt_f suite)"$'\t'"$LT_H"$'\t'*)
               TICK_STANDING_NAMED="$TICK_STANDING_NAMED|$(lt_f suite)@$LT_H|"
-              note "standing red $(lt_f suite) at ${LT_H:0:8}: its failing lines fail at the accepted head too; log $(lt_f log)" ;; esac ;;
+              note "$(line_open_said standing "$(lt_f suite)" "$LT_H"); log $(lt_f log)" ;; esac ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) LT_E="the whole run, request $(lt_f req)"

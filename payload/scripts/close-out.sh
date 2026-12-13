@@ -208,17 +208,8 @@ CONT="$DROOT/$CONT_REL"
 NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
 TODAY="$(date -u +%Y-%m-%d)"
 
-# co_version -> this payload's manifest version, which `attested-by:` names; `unknown` when it cannot be read.
-co_version() { co_plugin_version "$(plugin_root)"; }
-# co_plugin_version <plugin root> -> that root's manifest version, or `unknown`
-co_plugin_version() {
-  local f="${1:-}/.claude-plugin/plugin.json" v=""
-  if [ -f "$f" ]; then
-    v="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -1)"
-  fi
-  printf '%s\n' "${v:-unknown}"
-}
-VERSION="$(co_version)"
+# The payload's manifest version, which `attested-by:` names.
+VERSION="$(plugin_version)"
 
 # RELEASE -> the plan's `release:`, or nothing; never VERSION, the installed tool, which is not what shipped.
 RELEASE="$(plan_frontmatter_get "$PLAN" release)"
@@ -702,7 +693,7 @@ co_governed_rows() {  # <window start|""> -> "<started>\t<root>\t<commit, or ins
     done < "$f"
     [ -n "$root" ] && [ -n "$started" ] || continue
     if [ -n "$from" ] && [[ "$started" < "$from" ]]; then continue; fi
-    [ -n "$commit" ] || commit="installed $(co_plugin_version "$root")"
+    [ -n "$commit" ] || commit="installed $(plugin_version "$root")"
     printf '%s\t%s\t%s\n' "$started" "$root" "$commit"
   done
   return 0

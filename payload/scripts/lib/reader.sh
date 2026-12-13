@@ -10,8 +10,6 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
-# Its callers find the landing library loaded through it.
-bionic_need line.sh line_held
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }
@@ -105,6 +103,16 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   reader_lines "$log" reader_events
 }
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
+# A line of no event in _fe, a list each led and ended by a comma, is passed over; `,,` passes every line.
+_READER_KIND_AWK='_fe != ",," && (substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",")) { next } '
+# reader_kinds <run log> <event,…> [awk options] <program> -> it over the log's lines of those events, read in a held
+# command's copy when one holds them; nothing for a log not in its home or a link
+reader_kinds() {
+  local IFS=$' \t\n' plan f=-
+  bionic_need log.sh log_file && log_file "$1" && [ ! -L "$_LOG_FILE" ] || return 0
+  if declare -F _proof_lines_at >/dev/null 2>&1 && plan="$(_reader_plan_of "$1" 2>/dev/null)" && _proof_lines_at "$plan"; then f="$_READER_FILE"; fi
+  if [ "$f" = - ]; then reader_lines "$1" "${FUNCNAME[1]}"; fi | awk -F'|' -v _fe=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK$_READER_KIND_AWK${!#}" "$f"
+}
 # reader_lines <run log> [<counted as>] -> its lines, from lib/log.sh `log_file`'s file: the log's one read by path.
 reader_lines() {
   bionic_need log.sh log_file || return 0
@@ -308,7 +316,7 @@ _reader_plan_of() {
 # and lists.
 _READER_MF_AWK='
   { _e = line_kv("ev"); _k = line_kv("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
-    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && (line_kv("suite") == "" || line_kv("result") !~ /^(green|red|none|discarded|absent)$/) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
+    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && !run_judged(_k, line_kv("result"), line_kv("suite")) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
 _READER_STATE_AWK='
   function vf(f) { return line_kv(f) }
   function sg(k, f,   l, i) { if (!(k in SA) || !(i = index(l = SA[k] "|", "|" f "="))) return ""
@@ -329,9 +337,9 @@ _READER_STATE_AWK='
   function sw(k, p,   i) { SA[k] = k; for (i = 3; i <= NF; i++) if ($i !~ p) SA[k] = SA[k] "|" $i }
   function srw(k, p, l,   n, i, F, V) { n = split(l, F, " "); for (i = 1; i <= n; i++) V[i] = sg(k, F[i]); sw(k, p); for (i = 1; i <= n; i++) if (V[i] != "") ss(k, F[i], V[i]) }
   function stk(r, f, v, a,   k) { if (r == "") return; k = "task|row=" r; if (a) { sn(k); sd(k, f, v) } else if (k in SA) ss(k, f, sdr(sg(k, f), v)) }
-  function srb(k, b,   g, d, f, c, w, x, n, i, P) { if (sU < 0) return; g = vf("asked") + 0; d = (vf("reused") == "") * vf("admitted")
+  function srb(k, b,   g, d, f, c, w, x, n, i, P) { if (sU < 0) return; g = vf("asked") + 0; d = run_admitted(vf("reused"), vf("admitted"))
     if (g && vf("reused") == "") sx(k, "gates", g "-" (d ? d : sU))
-    if (b || vf("kind") == "regression" || vf("result") !~ /^(green|red|none|discarded|absent)$/ || sS == "") { if (b && d) sx(k, "ran", sS ":" d "-" sU ":b"); return }
+    if (b || !run_judged(vf("kind"), vf("result"), sS)) { if (b && d) sx(k, "ran", sS ":" d "-" sU ":b"); return }
     f = substr(vf("result"), 1, 1) (vf("reused") ~ /^[0-9a-f]+$/ ? "u" : ""); c = substr(sC, 1, 12) ":" sS; x = "," sg(k, "rd") ","
     if (vf("probe") ~ /^[^-]/ || sg(k, "hc") && !index("," sg(k, "oc") ",", "," substr(sC, 1, 12) ",")) f = f "p"
     else if (f == "r") { n = ""; for (i = split(sg(k, "rd"), P, ","); i; i--) if (index(P[i], substr(sC, 1, 12) ":") == 1) n = P[i] (n == "" ? "" : "," n); ss(k, "rd", n); sd(k, "rd", c) }
@@ -483,10 +491,8 @@ _READER_STATE_AWK='
 # _reader_kept_fold <part> [<file> [<event,…>]] -> the kept fold over the lines on stdin, or the file's, or the file's lines
 # of those events alone: one program for every part, reading the file itself, the events its first rule.
 _reader_kept_fold() {
-  local g=""
   bionic_need time.sh iso_epoch || return 2
-  [ -z "${3:-}" ] || g='substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",") { next } '
-  LC_ALL=C awk -F'|' -v _fe=",${3:-}," "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"}
+  LC_ALL=C awk -F'|' -v _fe=",${3:-}," "$_LINE_FIELDS_AWK$_READER_KIND_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"}
 }
 
 # Split on blanks whatever IFS the caller holds.
@@ -638,8 +644,8 @@ reader_q_log() {
   done
   bionic_need log.sh log_file || return 2
   log_file "$log" || { [ "$?" != 3 ] || printf 'reader: REFUSED — %s\n' "$LOG_STALE" >&2; return 2; }
-  reader_lines "$log" reader_q_log | LC_ALL=C awk -F'|' -v a="$a" -v b="$b" -v kinds=",$ev," -v t="$t" "$_READER_AWK"'
-    NR < a + 0 || (b + 0 && NR > b + 0) || (kinds != ",," && !index(kinds, "," ev() ",")) { next }
+  reader_lines "$log" reader_q_log | LC_ALL=C awk -F'|' -v a="$a" -v b="$b" -v _fe=",$ev," -v t="$t" "$_READER_AWK"'
+    NR < a + 0 || (b + 0 && NR > b + 0) { next } '"$_READER_KIND_AWK"'
     t == "" { print; next }
     { r[++k] = $0 } END { for (i = (k > t ? k - t + 1 : 1); i <= k; i++) print r[i] }'
 }
@@ -1082,3 +1088,5 @@ _reader_ready_rows() {  # <plan> [row] -> the rows ready now, or <row> alone; 1 
       }
     }'
 }
+# Its callers find the landing library loaded through it; loaded last, as that library loads this one at its end.
+bionic_need line.sh line_held

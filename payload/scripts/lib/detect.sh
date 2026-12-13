@@ -46,20 +46,12 @@ _detect_shell_rc() {
 
 # degraded: hooks.json names a script that is not on disk.
 detect_plugin_integrity() {
-  local root version="unknown" hooks_json hooks_state cmd script tok
+  local root version hooks_json hooks_state cmd script tok
   local -a toks
   root="$(plugin_root)"
   hooks_json="${root}/hooks/hooks.json"
 
-  if [ -f "${root}/.claude-plugin/plugin.json" ]; then
-    if command -v jq >/dev/null 2>&1; then
-      version="$(jq -r '.version // "unknown"' "${root}/.claude-plugin/plugin.json" 2>/dev/null)"
-    else
-      version="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "${root}/.claude-plugin/plugin.json" 2>/dev/null \
-                 | head -1 | grep -oE '"[^"]+"$' | tr -d '"')"
-    fi
-    [ -n "$version" ] || version="unknown"
-  fi
+  version="$(plugin_version "$root")"
 
   if [ ! -f "$hooks_json" ]; then
     hooks_state="absent"
@@ -296,7 +288,7 @@ DETECT_AUTO_MEMORY_KEY='CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 # BIONIC_ROOT, else the working directory.
 detect_auto_memory() {
   local home root slug rel f v override=none dir=none n=0 m val
-  home="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"
+  home="$(claude_home)"
   root="${BIONIC_ROOT:-$PWD}"
 
   for rel in .claude/settings.local.json .claude/settings.json; do
@@ -350,13 +342,13 @@ detect_statusline_npx_command() {
 }
 
 _detect_installed_plugins_file() {
-  printf '%s' "${BIONIC_INSTALLED_PLUGINS_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/installed_plugins.json}"
+  printf '%s' "${BIONIC_INSTALLED_PLUGINS_FILE:-$(claude_home)/plugins/installed_plugins.json}"
 }
 
 # The marketplace registry, keyed by marketplace name. An entry's source.source is "directory"
 # for a local checkout, else a git kind.
 _detect_known_marketplaces_file() {
-  printf '%s' "${BIONIC_KNOWN_MARKETPLACES_FILE:-${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}/plugins/known_marketplaces.json}"
+  printf '%s' "${BIONIC_KNOWN_MARKETPLACES_FILE:-$(claude_home)/plugins/known_marketplaces.json}"
 }
 
 # The marketplace this install came from: the suffix of the installed_plugins.json key whose name

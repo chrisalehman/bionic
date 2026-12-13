@@ -161,7 +161,7 @@ line_hand_event() {  # <plan> <what> <why> [<key=value>...] -> 0 appended, 1 not
 line_unjudged() {  # <plan> <tree> [<accepted>] -> unjudged, unbypassed commits in <accepted>..HEAD
   local plan="${1:-}" acc="${3:-}" rec out c
   rec="$(line_record "$plan")" || return 0
-  out="$(_line_log "$rec" hand '(w = line_kv("what")) == "commit-unjudged" && (c = line_kv("commit")) != "" && !(c in p) { p[c] = ++q; s[q] = c }
+  out="$(reader_kinds "$rec" hand '(w = line_kv("what")) == "commit-unjudged" && (c = line_kv("commit")) != "" && !(c in p) { p[c] = ++q; s[q] = c }
     w == "bypass" { a = line_kv("act"); for (c in p) if (index(a, c)) delete p[c] }
     END { for (i = 1; i <= q; i++) if ((c = s[i]) in p && p[c] == i) print c }' 2>/dev/null)"
   [ -n "$out" ] || return 0
@@ -314,15 +314,6 @@ line_held() {  # <run log> -> 0 when the log stands, in the home or at its addre
 }
 line_untold() { printf "could not tell: the run's kept answers did not load%s\n" "${1:+ — $1}"; return 2; }
 
-# _line_log <run log> <events> [awk options] <program> -> it over those events of the whole log
-_line_log() {
-  local IFS=$' \t\n' plan f=-
-  line_held "$1" && bionic_need reader.sh reader_lines || return 0
-  # A held command read the log once into its copy of the lines, so its events are read there.
-  if declare -F _proof_lines_at >/dev/null 2>&1 && plan="$(_reader_plan_of "$1" 2>/dev/null)" && _proof_lines_at "$plan"; then f="$_READER_FILE"; fi
-  if [ "$f" = - ]; then reader_lines "$1" "${FUNCNAME[1]}"; fi | awk -F'|' -v _e=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK"'!index(_e, "," line_ev() ",") { next } '"${!#}" "$f"
-}
-
 # The events a landing entry's records are made of: its row, the verdicts seen at its candidate, the standing reds.
 LINE_ENTRY_EVENTS=ready,candidate,stalled,verdict,returned,published,standing
 # line_standing_open <record> -> `<suite> TAB <head> TAB <cause> TAB <log>` per open standing red; 2: unloaded
@@ -334,10 +325,17 @@ line_standing_open() {
 # LINE_SUITE_BAR seconds, by file name in the order first run. A suite is slow until a landing run of it comes in under
 # the limit; a regression verdict, a stopped run (`actual=-`) or a discarded one (killed, not judged) times no landing.
 line_slow_open() {
-  _line_log "${1:-}" verdict -v bar="$LINE_SUITE_BAR" '
-    line_kv("kind") != "regression" && line_kv("result") != "discarded" && (a = line_kv("actual")) ~ /^[0-9]+$/ {
+  reader_kinds "${1:-}" verdict -v bar="$LINE_SUITE_BAR" "$_READER_VERDICT_AWK"'
+    line_kv("kind") != "regression" && !run_killed(line_kv("result")) && (a = line_kv("actual")) ~ /^[0-9]+$/ {
       s = line_kv("suite"); sub(/.*\//, "", s); if (!(s in t)) o[++n] = s; t[s] = a + 0 }
     END { for (i = 1; i <= n; i++) if (t[o[i]] > bar + 0) printf "%s\t%s\n", o[i], t[o[i]] }'
+}
+# line_open_said <slow|standing> <suite> <seconds|head> -> what every surface says of an open slow suite or standing red
+line_open_said() {
+  case "$1" in
+    slow) printf 'slow %s %ss at its last landing: over ten minutes, split it\n' "$2" "$3" ;;
+    standing) printf 'standing red %s at %s: its failing lines fail at the accepted head too\n' "$2" "${3:0:8}" ;;
+  esac
 }
 
 # _line_fold <record> -> per open entry, in record order, tab-separated:
@@ -407,7 +405,7 @@ _line_held_live() {  # <lock dir> -> 0 when the `<pid>:<start>` its holder file 
 _line_count_git() {  # <plan> <record> <root> <accepted head>
   local plan="$1" rec="$2" root="$3" head="$4" named last row com tr rec_row cell tree own c brought="" landed
   [ -n "$head" ] && line_held "$rec" || return 0
-  named="$(_line_log "$rec" published '{ c = line_kv("commit"); if (c != "") print c
+  named="$(reader_kinds "$rec" published '{ c = line_kv("commit"); if (c != "") print c
     c = line_kv("numbers"); if (c != "") print c }' 2>/dev/null)"
   case $'\n'"${named}"$'\n' in *$'\n'"${head}"$'\n'*) return 0 ;; esac
   _line_lock_live "$rec" && return 0
@@ -421,7 +419,7 @@ EOF
   last="$(printf '%s\n' "$named" | awk 'NF { l = $0 } END { print l }')"
   [ -n "$last" ] || last="$(git -C "$root" rev-parse --verify -q "${head}^1" 2>/dev/null)"
   bionic_need units.sh units_rows || return 0
-  landed="$(_line_log "$rec" published '{ print line_kv("row") }' 2>/dev/null)"
+  landed="$(reader_kinds "$rec" published '{ print line_kv("row") }' 2>/dev/null)"
   while IFS= read -r rec_row; do
     row="$(units_field "$rec_row" id)"; cell="$(units_field "$rec_row" worktree)"
     case "$row" in ''|*[[:space:]\|]*) continue ;; esac
@@ -535,7 +533,7 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
-  _line_log "$2" verdict -v r="$3" -v k="$4" '
+  reader_kinds "$2" verdict -v r="$3" -v k="$4" '
     function nd(x) { return x == "" ? "-" : x }
     line_kv("row") == r && line_kv("commit") == k { if (!((s = line_kv("suite")) in v)) q[++n] = s
       v[s] = line_kv("result") "\t" nd(line_kv("log")) "\t" nd(line_kv("admitted")) "\t" nd(line_kv("promised")) "\t" nd(line_kv("actual")) }
@@ -2244,7 +2242,7 @@ _line_stale_say() {  # <plan> <row> <root> <base> <candidate> -> 0 nothing held 
 # and log.
 _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   local last s m
-  last="$(_line_log "$1" ready,returned,published -v r="$2" '
+  last="$(reader_kinds "$1" ready,returned,published -v r="$2" '
     function d(x) { return x == "" ? "-" : x }
     line_kv("row") != r { next } line_ev() == "ready" { o = 1; next }
     line_ev() == "published" { l = line_kv("commit"); a = line_kv("at"); s = d(line_kv("suites")); m = d(line_kv("command")) }
@@ -2267,7 +2265,7 @@ _line_proved() {  # <rec> <suite> <commit> [full] -> that verdict's commit [resu
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
   line_held "$1" || return 1
   t="$(git rev-parse -q --verify "$3^{tree}" 2>/dev/null)" || t=""
-  _line_log "$1" verdict -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
+  reader_kinds "$1" verdict -v s="$2" -v c="$3" -v t="$t" -v f="${4:-}" "$_LINE_GREEN_AWK"'
     (line_kv("commit") == c || (t != "" && line_kv("tree") == t)) && line_kv("suite") == s {
       v = line_kv("result"); if (v == "green" || v == "red" || v == "absent") { ok = (v == "absent" || line_green())
         o = line_kv("commit") (f == "" ? "" : "\t" v "\t" line_kv("log") "\t" line_kv("admitted")) } }
@@ -2308,7 +2306,7 @@ EOT
   if _line_same_red "$6" "$hl"; then
     LINE_RED=standing
     cause="$(_line_cause "$plan" "$rec" "$head" "${8:-}" "$s")"; against="${cause#* }"; cause="${cause%% *}"
-    [ -n "$(_line_log "$rec" standing -v h="$head" -v s="$s" -v c="$cause" '
+    [ -n "$(reader_kinds "$rec" standing -v h="$head" -v s="$s" -v c="$cause" '
       line_kv("head") == h && line_kv("suite") == s && line_kv("cause") == c { print; exit }' 2>/dev/null)" ] \
       || line_event "$plan" standing "head=${head}" "suite=${s}" "lines=$(_line_fails "$hl" | awk 'END { print NR }')" "log=${hl}" \
            "cause=${cause}" "against=${against}" >/dev/null
@@ -2416,7 +2414,7 @@ _line_cause() {  # <plan> <rec> <head> <candidate | empty> <suite>
 # hooks/poker/line.sh asks for lib/proof.sh by this name.
 _line_load_proof() { bionic_need proof.sh _proof_records; }
 _line_head_verdict() {  # <rec> <head> <suite> -> `<green|red><TAB><log>` of its latest such verdict
-  _line_log "$1" verdict -v c="$2" -v s="$3" '
+  reader_kinds "$1" verdict -v c="$2" -v s="$3" '
     line_kv("commit") == c && line_kv("suite") == s && (r = line_kv("result")) ~ /^(green|red)$/ { v = r "\t" line_kv("log") }
     END { if (v != "") print v }' 2>/dev/null
 }
@@ -2431,7 +2429,7 @@ _line_same_red() {  # <candidate's log> <head's log> -> 0 when every failing lin
 
 # The `debt=` of the entry's latest `ready`, a suite's file name, when its verdict on <candidate> is red.
 _line_declared() {  # <rec> <row> <candidate> -> the suite; 1 when nothing is owed
-  _line_log "$1" ready,returned,published,verdict -v r="$2" -v c="$3" '
+  reader_kinds "$1" ready,returned,published,verdict -v r="$2" -v c="$3" '
     line_kv("row") != r { next } line_ev() == "ready" { d = line_kv("debt"); next } line_ev() != "verdict" { d = ""; next }
     line_kv("commit") == c && (s = line_kv("suite")) != "" { v[s] = line_kv("result") }
     END { if (d != "" && d != "-") for (s in v) { b = s; sub(/.*\//, "", b); if (b == d && v[s] == "red") { print d; exit 0 } }
@@ -2808,3 +2806,5 @@ _line_runner() {  # <suite> <landing tree> <log> <result file> <carrier pid> [<l
   # actual= before rc=, so a reader that sees rc= sees its actual.
   printf 'actual=%s\nrc=%s\n' "$(_line_req_seconds "$id" actual)" "$rc" >> "$4"
 }
+# The log is read through the reader, loaded once this file's functions stand.
+bionic_need reader.sh reader_kinds || :

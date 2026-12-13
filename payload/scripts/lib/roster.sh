@@ -692,15 +692,16 @@ calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <ke
   [ -z "$out" ] || printf '%s\n' "$out"
 }
 # ruling_call(at) -> the call line of a kept answer recorded at or after <at>, else "".
-# _ruling_ones <plan> [awk options] <program> -> it over a `one|of=ruling|id=<id>` record per ruling, each field its first value; 2 unread
+# _ruling_ones <plan> [awk options] <program> -> it over a `one|of=ruling|id=<id>` record per ruling, the reader's kept
+# first values, in recorded order; 2 unread
 _ruling_ones() {
   local log
-  bionic_need reader.sh reader_log && bionic_need line.sh _line_log || return 2
+  bionic_need reader.sh reader_filter || return 2
   log="$(reader_log "$1" 2>/dev/null)" || return 0
   ( set -o pipefail
-    _line_log "$log" ruling '(i = line_kv("id")) != "" { if (!(i in R)) { o[++n] = i; R[i] = "one|of=ruling|id=" i }
-        for (f = 3; f <= NF; f++) if ((k = index($f, "=")) > 1 && k < length($f) && !index(R[i] "|", "|" substr($f, 1, k))) R[i] = R[i] "|" $f }
-      END { for (j = 1; j <= n; j++) print R[o[j]] }' | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" )
+    reader_filter "$log" ruling both '$1 == "ruling" { $0 = "one|of=" $0 }
+      $1 == "one" && line_kv("of") == "ruling" && line_kv("id") != "" { print line_kv("recorded") + 0 "\t" $0 }' \
+      | LC_ALL=C sort -s -t "$(printf '\t')" -k1,1n | cut -f2- | awk -F'|' "${@:2:$#-2}" "$_LINE_FIELDS_AWK${!#}" )
 }
 _ROSTER_CALL_AWK='function ruling_call(at) {
   if ($1 != "one" || line_kv("of") != "ruling" || line_kv("id") == "" || line_kv("cause") == "" \

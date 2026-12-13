@@ -1364,7 +1364,7 @@ SITREP_RUNNING
   IFS='	' read -r sn sg sr <<< "$k"
   SG_T_RUN="${sn:-0}: ${sg:-0} green, ${sr:-0} red"
   SG_T_STANDING=""
-  bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | awk -F'\t' 'NF { print "standing red " $1 " at " substr($2, 1, 8) ": its failing lines fail at the accepted head too" }')"
+  bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | while IFS=$'\t' read -r s h _; do [ -z "$s" ] || line_open_said standing "$s" "$h"; done)"
   nsu="$(for k in "$root"/tests/*.test.sh; do [ -f "$k" ] && printf '%s\n' "$k"; done | awk 'END { print NR }')"
   SG_T_TOTAL="$nsu"; [ "$nsu" -gt 0 ] || SG_T_TOTAL="-"
   # the whole run from lib/proof.sh `proof_whole_text`, as the release card draws it

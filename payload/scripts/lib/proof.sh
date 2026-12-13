@@ -953,7 +953,7 @@ _proof_read_dirty() {  # <evidence> <dirty count>
 #   O <commit> <row> <suites | ->               a published commit and its row's suites
 #   R <at> <commit> <suite | *> <green | red> <verdict | stamp | regression>   a row's newest run of a suite at a commit
 # A red a `cause=environment` standing event disowns is left out. Suites are keyed by file name. The verdicts are read
-# as events (lib/line.sh `_line_log`): the kept state keeps a row's newest verdict alone, and an older one still
+# as events (lib/reader.sh `reader_kinds`): the kept state keeps a row's newest verdict alone, and an older one still
 # proves its own commit.
 _proof_records() {
   local co="$1" rec="${2:-}" gd="" f st="" kept="" prog
@@ -1000,8 +1000,8 @@ _proof_records() {
       for (n = split(ENVIRON["PROOF_ST"], f, "\n"); ++k <= n; ) if ((j = f[k]) != "") { while ((getline < j) > 0) if (substr($0, 1, 9) == "stamp/v1|") stamp(); close(j) }
     }'
   if line_held "$rec"; then
-    _proof_reader_load && bionic_need line.sh _line_log && kept="$(reader_kept "$rec" state row pub standing)" || return 2
-    PROOF_ST="$st" PROOF_KEPT="$kept" _line_log "$rec" verdict "$prog"
+    _proof_reader_load && bionic_need reader.sh reader_kinds && kept="$(reader_kept "$rec" state row pub standing)" || return 2
+    PROOF_ST="$st" PROOF_KEPT="$kept" reader_kinds "$rec" verdict "$prog"
   else PROOF_ST="$st" awk -F'|' "$_LINE_FIELDS_AWK$prog" < /dev/null; fi
 }
 

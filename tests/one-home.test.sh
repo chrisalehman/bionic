@@ -68,7 +68,7 @@ expect_eq "(h5) …and of the two libraries, only the predicate compares a resul
   "$( (cd "$REPO" && /usr/bin/grep -nE '[!=]= "discarded"' payload/scripts/lib/line.sh payload/scripts/lib/reader.sh) | cut -d: -f1,2 | paste -sd, -)"
 expect_eq "(h6) a ruling's first values are kept by one function, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where 'function first_add(')"
 expect_eq "(h6) …the fill and the kept fold call it, and the roster asks the reader's records" "2|yes" \
-  "$(oh_sites 'first_add(X' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_filter "$log" ruling both' payload/scripts/lib/roster.sh)"
+  "$(oh_sites 'first_add(X, 3)' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_filter "$log" ruling both' payload/scripts/lib/roster.sh)"
 
 section "§CLAUDE-HOME: the kept pair names one path in three environments, and a third spelling is refused (AC-27.1)"
 # fails-when: remove.sh's copy and claude_home part over any of the three environments, or the copy check admits a
