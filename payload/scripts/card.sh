@@ -2284,7 +2284,8 @@ CARD_RELEASE_CALLS='design|design call/design calls
 fourth-fix|fourth-fix call/fourth-fix calls
 raise|raise of the fix cap/raises of the fix cap
 repeat|repeated full run/repeated full runs
-born|task added/tasks added'
+born|task added/tasks added
+amend|plan amendment/plan amendments'
 
 # The card's ruled length: lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40

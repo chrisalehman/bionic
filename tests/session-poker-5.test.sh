@@ -863,9 +863,9 @@ AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../pay
 expect_regex "AB-1b …the git user, the reply verbatim, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved, go ahead\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
 ab_at 3; AB_BEFORE="$(cat "$PAB")"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'
 expect_eq "AB-3 a second approve plan is refused (exit 1) as recorded once, the plan unchanged and nothing appended" "1|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
-printf '\n## A section added after approval\n' >> "$PAB"; touch -t 202512310000 "$PAB"; said_as typed "$RAB" 'adopt the added section'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" plan-amend 'adopt the added section'
-expect_eq "AB-4 AC-21.2 the approval plan-amend makes holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
+printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767261600 poke "$RAB" plan-amend; said_as typed "$RAB" 'adopt the added section'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'adopt the added section'
+expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
 OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" bash -c '. "$1" && owed_open approve:step1 t q' _ "${S46_LIB%/*}/owed.sh"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step2 'TBD'; AS="$RC|$(ab_k 'approval|key=step2|' | grep -c .)"
