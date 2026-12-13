@@ -802,9 +802,11 @@ reader_trees() {  # <plan> -> each row's latest tree fact, fact order; 2 unreada
     END { for (r in _row_tree) at[_row_tree_nr[r]] = r; for (i = 1; i <= NR; i++) if (i in at) print _row_tree[at[i]] }'
 }
 
-_reader_of() {  # <plan> <type> [<field> <value>] -> its standing facts
+_reader_of() {  # <plan> <type>[,<type>…] [<field> <value>] -> its standing facts, each type's after the one before it
   reader_facts "$1" | awk -F'|' -v t="$2" -v k="${3:-}" -v v="${4:-}" "$_READER_AWK"'
-    ev() == t && (v == "" || line_kv(k) == v)'
+    BEGIN { n = split(t, T, ","); for (i = 1; i <= n; i++) w[T[i]] = i }
+    (ev() in w) && (v == "" || line_kv(k) == v) { o[w[ev()]] = o[w[ev()]] $0 "\n" }
+    END { for (i = 1; i <= n; i++) printf "%s", o[i] }'
 }
 
 _reader_last() {  # <plan> <type> -> the latest fact's fields as key=value, `ev=` dropped

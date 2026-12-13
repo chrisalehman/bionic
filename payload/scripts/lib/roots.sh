@@ -176,9 +176,12 @@ plugin_root() {
 
 # plugin_version [<root>] -> its manifest version, without jq; else `unknown`.
 plugin_version() {
-  local v
-  v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "${1:-$(plugin_root)}/.claude-plugin/plugin.json" 2>/dev/null \
-       | head -1 | grep -oE '"[^"]+"$' | tr -d '"')"
+  local l v="" re='"version"[[:space:]]*:[[:space:]]*"([^"]+)"' f="${1:-}"
+  [ -n "$f" ] || f="$(plugin_root)"
+  f="$f/.claude-plugin/plugin.json"
+  [ -f "$f" ] && [ -r "$f" ] && while IFS= read -r l || [ -n "$l" ]; do
+    [[ $l =~ $re ]] && { v="${BASH_REMATCH[1]}"; break; }
+  done < "$f"
   printf '%s\n' "${v:-unknown}"
 }
 

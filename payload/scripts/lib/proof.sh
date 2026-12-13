@@ -469,22 +469,56 @@ _proof_priority_var() {
 #
 # exit 1 with the verb's refusal.
 proof_findings() {
-  local span
-  span="$(awk '/^reviewed:[ \t]/ { if (n++) exit } n' "$1" 2>/dev/null)"
-  [ -n "$span" ] || { printf 'the review %s carries no reviewed: <a>..<b> line; write the range it read' "$1"; return 1; }
-  _proof_findings_span "$1" "$span"
+  local out
+  [ -f "$1" ] && [ -r "$1" ] || { printf "$_PROOF_NOSPAN" "$1"; return 1; }
+  out="$(PROOF_REC="$1" _proof_findings_awk 1 "$1")"
+  case "$out" in '!'*) printf '%s' "${out#!}"; return 1 ;; esac
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
+# proof_findings_each <record>... -> per finding `<record><TAB>` and its proof_findings line, per refusal `<record><TAB>!`
+# and the refusal: one program reads every record.
+proof_findings_each() {
+  local f
+  local -a r=()
+  for f in "$@"; do
+    if [ -f "$f" ] && [ -r "$f" ] && [ -s "$f" ]; then r+=("$f"); else printf "%s\t!$_PROOF_NOSPAN\n" "$f" "$f"; fi
+  done
+  [ "${#r[@]}" -eq 0 ] || _proof_findings_awk 2 "${r[@]}"
+}
+# _proof_findings_of <proof_findings_each lines> <record> -> _PROOF_GOT, the record's proof_findings lines; 1 with its
+# refusal there instead.
+_proof_findings_of() {
+  local x nl=$'\n'
+  _PROOF_GOT=""
+  while IFS= read -r x; do case "$x" in "$2	"*) _PROOF_GOT="$_PROOF_GOT${x#"$2	"}$nl" ;; esac; done <<< "$1"
+  _PROOF_GOT="${_PROOF_GOT%$nl}"
+  case "$_PROOF_GOT" in '!'*) _PROOF_GOT="${_PROOF_GOT#!}"; return 1 ;; esac
 }
 
 _proof_findings_span() {
   local out
-  out="$(PROOF_REC="$1" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk '
+  out="$(PROOF_REC="$1" _proof_findings_awk 0 <<< "$2")"
+  case "$out" in '!'*) printf '%s' "${out#!}"; return 1 ;; esac
+  [ -z "$out" ] || printf '%s\n' "$out"
+}
+
+_PROOF_NOSPAN='the review %s carries no reviewed: <a>..<b> line; write the range it read'
+# _proof_findings_awk <0|1|2> [<record>...] -> the findings of the span on stdin (0), of one record's first pass (1), or
+# of each record's, its lines led by it (2).
+_proof_findings_awk() {
+  local m="$1"; shift
+  PROOF_NOSPAN="$_PROOF_NOSPAN" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk -v pass=$((m > 0)) -v each=$((m > 1)) '
     BEGIN {
-      rec = ENVIRON["PROOF_REC"]
+      rec = ENVIRON["PROOF_REC"]; nrv = !pass
       n = split(ENVIRON["PROOF_PRI"], c, " ")
       for (i = 1; i <= n; i++) { k = c[i]; sub(/=.*$/, "", k); v = c[i]; sub(/^[^=]*=/, "", v); pri[k] = v }
       n = split(ENVIRON["PROOF_SEV"], c, " "); for (i = 1; i <= n; i++) sev[c[i]] = 1
       n = split(ENVIRON["PROOF_REACH"], c, " "); for (i = 1; i <= n; i++) rch[c[i]] = 1
     }
+    pass && FNR == 1 { if (NR > 1) fin(); rec = FILENAME; nrv = skip = 0 }
+    pass && /^reviewed:[ \t]/ { if (nrv++) skip = 1 }
+    skip || !nrv { next }
     function bad(m) { if (err == "") err = "the review " rec " " m }
     function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); return s }
     /^findings:/ {
@@ -514,7 +548,9 @@ _proof_findings_span() {
       named[f[2]] = k; next
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
-    END {
+    END { if (NR || !each) fin() }
+    function fin(   i, k, id, p) {
+      if (!nrv) err = sprintf(ENVIRON["PROOF_NOSPAN"], rec)
       if (err == "" && !hf) err = "the review " rec " carries no findings: <n> line, and its reviewer was pushed the severity scale; write findings: <n> and one finding: line per finding (findings: 0 when it found none)"
       if (err == "" && cnt != want + 0) bad("says findings: " want " but holds " cnt " finding: lines; write one finding: line per finding, and the count they make")
       for (k in named) if (err == "" && !(k in S)) bad("has a " named[k] ": line for finding " k ", which it does not hold; name a finding it numbers")
@@ -523,11 +559,11 @@ _proof_findings_span() {
         if ((id in wp) && wp[id] != p) bad("writes priority " wp[id] " for finding " id ", but the table gives " S[id] " " R[id] " " p "; a record writes no priority, so remove the line")
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
-      if (err != "") { print "!" err; exit }
-      for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id] }
-    }' <<< "$2")"
-  case "$out" in '!'*) printf '%s' "${out#!}"; return 1 ;; esac
-  [ -z "$out" ] || printf '%s\n' "$out"
+      if (err != "") print (each ? rec "\t" : "") "!" err
+      else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id] }
+      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp)
+      hf = cnt = 0; want = err = ""
+    }' "$@"
 }
 
 # proof_findings_result <proof_findings lines> -> `fail` when one is to fix, else `flag` when any, else `pass`.
@@ -637,7 +673,8 @@ _proof_moved_fixed() {
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
 # each question and scope's newest pass, then of a pass it replaced, unrestated and unsettled; rc 2 when unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got n s r t mv e f x all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
+  local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got ga n s r t mv e f x all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
+  local -a fs=()
   [ -f "$plan" ] || return 0
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reader_load && _proof_roots_load && _proof_fields || return 2
@@ -656,6 +693,10 @@ proof_findings_standing() {
         line_kv("ev") == "waiver" && line_kv("question") != "" { w[line_kv("question")] = NR }
         END { for (e in at) if (w[q[e]] > at[e]) print e }')" ;;
   esac
+  while IFS='	' read -r k rec _; do
+    case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
+  done <<< "$_PROOF_REVIEWS"
+  got="$(proof_findings_each ${fs[@]+"${fs[@]}"})"; ga="$got"; seen=""
   while IFS='	' read -r k rec a b _; do
     case "$k" in
       R) h="$nl$_PROOF_REVIEWS"; h="${h##*"$nl"R	"$rec"	}"; h="${h#*	}"; h="${h%%	*}" ;;
@@ -664,10 +705,11 @@ proof_findings_standing() {
     esac
     # Each record once, at its scopes' newest head.
     case "$nl$seen" in *"$nl$rec$nl"*) continue ;; esac; seen="$seen$rec$nl"
-    if ! got="$(proof_findings "$docs/$rec" 2>&1)"; then
-      printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$got" >&2
+    if ! _proof_findings_of "$ga" "$docs/$rec"; then
+      printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$_PROOF_GOT" >&2
       continue
     fi
+    got="$_PROOF_GOT"
     _proof_fixed_var "$fixed" "$rec" "$h" "$tree"
     while IFS='	' read -r n s r _ _ _ t _; do
       [ -n "$n" ] || continue
@@ -1648,11 +1690,17 @@ proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
 # _proof_restated_load <plan> -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates; 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
-  local k rec q cq="" new="" ps="" docs="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
+  local k rec q cq="" new="" ps="" docs="" got="" seen="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
+  local -a fs=()
   _proof_reviews_load "$1" || return 2
   case "$_PROOF_REVIEWS" in *"${nl}P${tab}"*) : ;; *) _PROOF_RESTATED=""; return 0 ;; esac
   [ "$_PROOF_RESTATED_OF" != "$1$nl$_PROOF_REVIEWS" ] || return 0
-  _proof_roots_load; docs="$(docs_root "$(git -C "$(dirname "$1")" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null)"
+  k="${1%/*}"; [ "$k" != "$1" ] || k=.
+  _proof_roots_load; docs="$(docs_root "$(git -C "$k" rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null)"
+  while IFS='	' read -r k rec _; do
+    case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
+  done <<< "$_PROOF_REVIEWS"
+  got="$(proof_findings_each ${fs[@]+"${fs[@]}"})"
   while IFS='	' read -r k rec _ q; do
     case "$k" in
       R) [ -z "$ps" ] || _proof_restated_chain; new="$rec"; ps="" ;;
@@ -1663,15 +1711,15 @@ _proof_restated_load() {
   _PROOF_RESTATED="$out"; _PROOF_RESTATED_OF="$1$nl$_PROOF_REVIEWS"
 }
 _proof_restated_chain() {
-  local p got n t key map="" e
+  local p n t key map="" e
   while IFS= read -r p; do
-    [ -n "$p" ] && got="$(proof_findings "$docs/$p" 2>/dev/null)" || continue
+    [ -n "$p" ] && _proof_findings_of "$got" "$docs/$p" || continue
     while IFS='	' read -r n _ _ _ _ _ t _; do
       [ -n "$n" ] || continue
       proof_finding_key key "$cq" "$t"
       case "$nl$map" in *"$nl$key$tab"*) e="$nl$map"; e="${e##*"$nl$key$tab"}"; out="$out$p#$n$tab${e%%"$nl"*}$nl" ;; esac
       map="$map$key$tab$p#$n$nl"
-    done <<< "$got"
+    done <<< "$_PROOF_GOT"
   done <<< "$ps$new"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
