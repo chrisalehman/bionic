@@ -756,6 +756,21 @@ expect_eq "CA-8 AC-12.1 no other line of the card prints a call: no count of cal
 fc_plan "$FC_GOOD"; fc_page
 expect_eq "CA-9 a run with no call: the section says none, and the card renders" "0|Orchestrator's calls — none" "$FC_RC|$(fc_call_lines | fc_flat)"
 
+section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
+# fails-when: an amendment is on no line of the card; calls.md omits it, its words or what it adopted; a run with no
+# amendment reads otherwise than before.
+AM_EVS="$FC_GOOD
+run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|at=2026-10-12T10:50:00Z
+run/v1|ev=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|first=2026-10-12T09:00:00Z|added=T5|changed=T1|allowances=overrun-tools|at=2026-10-12T10:50:00Z
+run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=drop T6|via=amend|at=2026-10-12T10:55:00Z
+run/v1|ev=approval|key=step3|by=Pat|said=drop T6|via=amend|first=2026-10-12T09:00:00Z|dropped=T6|at=2026-10-12T10:55:00Z"
+fc_plan "$AM_EVS"; fc_page; AM_SEC="$(fc_call_lines | fc_flat)"
+expect_eq "AM-1 two amendments: the line of calls counts them, naming calls.md" "0|Orchestrator's calls — 2 plan amendments — record/wave-x/calls.md" "$FC_RC|$AM_SEC"
+expect_eq "AM-2 calls.md lists each with what it adopted and the person's words" "1|1" \
+  "$(fc_calls amend | /usr/bin/grep -cxF 'added T5; changed T1; allowances added overrun-tools — because Pat approved it: "take T5 and the tools room"')|$(fc_calls amend | /usr/bin/grep -cxF 'dropped T6 — because Pat approved it: "drop T6"')"
+fc_plan "$FC_GOOD"; fc_page
+expect_eq "AM-3 a run with no amendment: the line says none, and calls.md lists none" "0|Orchestrator's calls — none|0" "$FC_RC|$(fc_call_lines | fc_flat)|$(fc_calls amend | /usr/bin/grep -c .)"
+
 section "§RULINGS: calls.md lists each design call with the opinion's answer and the review's, and one kept over an objection"
 # fails-when: rr_facts lists only passed calls, counts a stamp, or reads the wrong review answer.
 IN_W="the run keeps moving while the person is away, staging around each item only the person can settle,"

@@ -822,7 +822,7 @@ EOF
     # One born line a row: a second registration would leave the log holding two, of which every reader keeps the first.
     poker_fold_ask TA_REGISTERED "task-add $TA_ID" "$TA_PLAN" _reader_of born row "$TA_ID"
     if [ -n "$TA_REGISTERED" ]; then
-      die "REFUSED — $TA_ID is registered already: its born line is in the run's log of $TA_PLAN, and a row is born once. Nothing was written. Fix: to change the row, edit the plan, then run plan-amend."
+      die "REFUSED — $TA_ID is registered already: its born line is in the run's log of $TA_PLAN, and a row is born once. Nothing was written. Fix: to change the row, edit the plan, show the change with plan-amend, and approve plan on the person's words typed after it."
       exit 1
     fi
     # Every refusal from here is a refused birth: its first clause is the row's unborn event, which the tick names.
@@ -1798,7 +1798,7 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    # A `call` fact per call of the orchestrator's; a raise or repeat the person made is recorded, not drawn.
+    # A `call` fact per orchestrator's call and per amendment; the person's raise or repeat is recorded, not drawn.
     printf '%s\n' "${RR_RULED:-}" | RC="${RR_CALLS:-}" RO="${RR_OWN:-}" awk -F'|' -v p="${RR_CALLP:-}" "$_READER_AWK$_PLAN_RAISE_AWK"'
       function call(s, j, w, y, a) { printf "call\t%s\t%s\t%s\t%s\t%s\n", s, j, w, y, a }
       function row_of(r) { return (r == "-") ? "" : r }
@@ -1813,6 +1813,10 @@ RR_MATRIX
       ev() == "born" && (r = line_kv("row")) != "" && line_kv("judged") != "" && !(r in J) { J[r] = line_kv("judged"); jo[++nj] = r }
       ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
       ev() == "ruling" && line_kv("by") == "task-add" && (r = line_kv("row")) != "" && line_kv("cause") != "" { BC[r] = line_kv("cause"); BT[r] = line_kv("text") }
+      ev() == "approval" && line_kv("via") == "amend" { w = ""
+        split("added changed dropped allowances", F, " ")
+        for (i = 1; i <= 4; i++) if ((v = line_kv(F[i])) != "") { gsub(/,/, ", ", v); w = w (w == "" ? "" : "; ") (i == 4 ? "allowances added " : F[i] " ") v }
+        call("amend", (w == "" ? "the plan'"'"'s text alone" : w), "-", line_kv("by") " approved it: \"" line_kv("said") "\"", "-") }
       END {
         n = split(p, A, ","); for (i = 1; i <= n; i++) { split(A[i], b, ":"); rv[b[1]] = b[2] }
         n = split(ENVIRON["RC"], L, "\n")
@@ -2285,6 +2289,7 @@ RR_AGAINST_EOF
     rr_ruled() {
       _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
       _reader_of "$1" raise,repeat,born,ruling
+      reader_kinds "$(reader_log "$1")" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
     }
     poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
 

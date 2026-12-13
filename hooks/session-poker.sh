@@ -141,7 +141,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh rule <writer> ['<text>' --cause '<why>' --belongs '<where>' [--kept '<why the design it names does not fit>'] [--words '<the user's words>']] [--files+ <path>]... [--suites+ <suite>]...   record a binding call for a live writer once the second opinion is asked (an objection writes nothing and exits 1; --kept records the call over it): pushed with its next tool result, and its commit and ready refused until it is shown; --words quotes what the user typed, in any session the run recorded, with that session; --files+ and --suites+ grant, with or without a call, widening the writer's row, and every later brief of its row carries the grant"
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled '<the person's words>' admits one instead, once they typed those words after its refusal; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed with plan-amend; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled '<the person's words>' admits one instead, once they typed those words after its refusal; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop '<the person's words>' says a pending row's work is no longer owed: one drop event, the plan not written"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites): a successor row, judged by the dispatch grammar"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
@@ -151,7 +151,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>'|--by D<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file '<their words>'|file --by D<n>   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
-  die "  bash ${HOOK_DIR}/session-poker.sh plan-amend '<the person's words>'   adopt the bound plan, edited first with the ordinary tools, as the approved one, on words the person typed after that edit: prints what changed against the kept approved text, cancels the plan's approval and appends one made by the amendment, and keeps the edited text, so every reader of the approved plan reads it; an allowance the plan never stated, starts-raise: among them, is a header line added the same way"
+  die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance the approved plan states is refused (the raise verb moves it), and one the plan never stated, starts-raise: among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from '<their words>' [<commit>]   the person's word that the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log, naming the words and who typed them"
@@ -537,8 +537,7 @@ case "$VERB" in
     AP_NAME="$1"; AP_REPLY="$2"; AP_WHY="${3:-}"
     ;;
   plan-amend)
-    [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "plan-amend takes the person's words, quoted, as they typed them after the plan's edit."
-    PA_WORDS="$1"
+    [ $# -eq 0 ] || usage "plan-amend takes no words: it shows the change and asks it; the person's reply, typed after that, is recorded by approve plan '<their words>'."
     ;;
   bypass)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
@@ -1384,7 +1383,7 @@ said_load() {
 }
 
 # said_check: the one check that words are the person's own. --after <the ask's ISO UTC, or none>: a short quote
-# counts only in a prompt typed after it, with none a whole prompt; --since: any quote after SAID_SINCE_WHAT (the ask).
+# counts only in a prompt typed after it, with none a whole prompt; --since: any quote after the ask.
 # 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
 said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   local at="" since="" rc
@@ -1395,7 +1394,7 @@ said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
   if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
-    die "REFUSED — \"$(clean "$1")\" was typed before ${SAID_SINCE_WHAT:-the ask}, at $at. Nothing was written."
+    die "REFUSED — \"$(clean "$1")\" was typed before the ask, at $at. Nothing was written."
     return 1
   fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"

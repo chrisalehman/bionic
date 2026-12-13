@@ -478,6 +478,23 @@ allowance_value() {
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
 }
 
+# allowance_amended <plan> <kept> -> per header allowance the plan states otherwise: `moved<TAB><name><TAB><from><TAB><to>`
+# when the raise verb moves it, else `added<TAB><name>`.
+allowance_amended() {
+  local k was now
+  for k in fix-cap $(printf 'overrun-%s ' $PLAN_BUDGETS); do
+    was="$(plan_read_header "$2" "$k")"; now="$(plan_read_header "$1" "$k")"
+    [ "$was" != "$now" ] || continue
+    was="${was#*=}"; now="${now#*=}"
+    if allowance_value "$1" "$k" >/dev/null; then printf 'moved\t%s\t%s\t%s\n' "$k" "${was:-none}" "${now:-none}"
+    else printf 'added\t%s\n' "$k"; fi
+  done
+  { plan_read_header "$2" starts-raise all; printf '\034\n'; plan_read_header "$1" starts-raise all; } | awk '
+    $0 == "\034" { now = 1; next }
+    !now { k[$0] = 1; next }
+    !($0 in k) { c = substr($0, 14); sub(/[ \t].*/, "", c); print "added\tstarts-raise " c }'
+}
+
 # allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <said> is the
 # person's words, none for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
 allowance_raise() {

@@ -222,11 +222,9 @@ walk_head() {
   printf '%s' "$hh"
 }
 
-# walk_settle <plan> <evidence> < verdicts -> sets WALK_DONE, WALK_LEFT (ids one per line, since a criterion's name may
-# hold spaces) and WALK_WAVE; exit 1 with the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a
-# criterion of the plan; a CONFIRMED one is a proof with the record as evidence. The record holds a row for every
-# criterion a standing walk proof names, so a later record cannot take a walk from under one; a standing proof naming
-# no criterion of the plan, which the record could never name, refuses nothing. Standing facts are read before the new walk is pending.
+# walk_settle <plan> <evidence> < verdicts -> WALK_DONE, WALK_LEFT (ids a line: a name may hold spaces), WALK_WAVE;
+# exit 1 with WALK_WHY. In the caller's shell. A CONFIRMED row naming a plan criterion is a proof; the record holds every
+# plan criterion a standing walk proof names, read before the new walk is pending, so none is taken from under one.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
   WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
@@ -319,10 +317,10 @@ whole_run_at_head() {
 }
 
   # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [why=]` event, never the plan.
-  #   plan, step0-2  key step3 for plan; given once, no placeholder; their asks close at its instant.
+  #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; no placeholder; asks close.
   #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
-  #   raise <a>      one raise event: the number in the words, above allowance <a> the approved plan states.
+  #   raise <a>      one raise event: the number in the words, above the stated allowance <a>.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
   approval_one_field() {  # <text>… -> exits refused when one carries a line break or a '|'
     case "$*" in
@@ -349,60 +347,45 @@ whole_run_at_head() {
   }
 
   poker_verb_plan_amend() {
-    local out rc
+    local sum
     plan_verb_open plan-amend
-    PA_SUM="$(cksum < "$PV_PLAN")"
-    poker_hold_make || { die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose plan-amend's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh plan-amend '<their words>'"; exit 2; }
-    out="$(poker_held plan_amend_lines)"; rc=$?
-    if [ "$rc" -ne 0 ]; then rm -f "$POKER_HOLD"; [ -z "$out" ] || printf '%s\n' "$out"; exit "$rc"; fi
-    if [ "$(cksum < "$PV_PLAN")" != "$PA_SUM" ]; then
-      rm -f "$POKER_HOLD"
-      die "REFUSED — $PV_PLAN changed while it was being adopted; nothing was appended. Fix: the person's words after the last edit, then run again: session-poker.sh plan-amend '<their words>'"
-      exit 1
-    fi
-    if ! poker_hold_put; then
-      die "REFUSED — the amendment could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing was appended and the approved text is as it was. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend '<their words>'"
+    amend_read
+    sum="$(cksum < "$PV_PLAN")"
+    diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:step3 "plan-amend" >/dev/null 2>&1
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open approve:step3 "approval: an amendment of the plan" \
+      'Do you approve this change to the plan? Reply "approved" to approve it.' "$sum" >/dev/null 2>&1
+    if [ "$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
+      die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
       exit 2
     fi
-    if ! { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$PV_PLAN" "$PA_SUM"; }; then
-      die "REFUSED — the amendment is in the run's log, and the edited text could not be kept as approved (the plan changed since, or the store beside the run's log cannot be written), so every reader still reads the text approved before. Fix: run again: session-poker.sh plan-amend '<their words>'"
-      exit 2
-    fi
-    printf '%s\n' "$out"
+    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted. On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
     exit 0
   }
-  plan_amend_lines() {
-    local _PROOF_FRESH=1 kept edit first SAID_SINCE_WHAT="the plan's last edit"
-    PA_WORDS="$(poker_one_line "$PA_WORDS")"
-    approval_one_field "$PA_WORDS"
+  # amend_read -> AM_KEPT, AM_FIELDS (what the plan adopts), or exits refused.
+  amend_read() {
+    local moved rows s l
     if ! proof_approved "$PV_PLAN" step3; then
-      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was appended. Fix: the plan is approved first: session-poker.sh approve plan '<their words>'"
+      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan '<their words>'"
       exit 1
     fi
-    bionic_need owed.sh owed_approved_ready && bionic_need time.sh epoch_iso || {
-      die "REFUSED — lib/owed.sh or lib/time.sh cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh plan-amend '<their words>'"; exit 2; }
-    kept="$(owed_approved "$PV_PLAN")" || kept=""
-    if [ -n "$kept" ] && cmp -s "$kept" "$PV_PLAN"; then
-      die "REFUSED — $PV_PLAN is as approved, so there is nothing to adopt; nothing was appended. Fix: edit the plan first, then, on the person's words typed after the edit: session-poker.sh plan-amend '<their words>'"
+    bionic_need owed.sh owed_plan_rows && bionic_need plan-read.sh allowance_amended || {
+      die "REFUSED — lib/owed.sh or lib/plan-read.sh cannot be loaded from $BIONIC_LIB; nothing was asked. Fix: reinstall the plugin, then run again."; exit 2; }
+    AM_KEPT="$(owed_approved "$PV_PLAN")" || AM_KEPT=""
+    if [ -n "$AM_KEPT" ] && cmp -s "$AM_KEPT" "$PV_PLAN"; then
+      die "REFUSED — $PV_PLAN is as approved, so there is no change to ask; nothing was asked. Fix: edit the plan first, then run plan-amend."
       exit 1
     fi
-    approval_not_placeholder plan-amend "$PA_WORDS"
-    approval_who
-    edit="$(epoch_iso "$(file_mtime "$PV_PLAN")")" || {
-      die "REFUSED — when $PV_PLAN was last written cannot be read, so whether the words came after its edit is not known; nothing was appended. Fix: make the plan readable, then run again: session-poker.sh plan-amend '<their words>'"; exit 2; }
-    poker_said --since "$edit" "$PA_WORDS" "$PV_PLAN" "an amendment of the plan" || exit $?
-    first="$(proof_facts_at "$PV_PLAN" >/dev/null 2>&1 && owed_approved_ready step3)" && first="$(epoch_iso "$first")" || first=""
-    if [ -n "$kept" ]; then
-      diff -u --label "approved" --label "amended" "$kept" "$PV_PLAN"
-    else
-      say "plan-amend — no approved text of $PV_PLAN was kept, so all of it is adopted."
-    fi
-    if ! { proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$PA_WORDS" via=amend \
-        && proof_approval_event "$PV_PLAN" step3 "by=$AP_WHO" "said=$PA_WORDS" via=amend ${first:+"first=$first"}; }; then
-      die "REFUSED — the amendment could not be composed for the run's log of $PV_PLAN; nothing was appended. run again: session-poker.sh plan-amend '<their words>'"
-      exit 2
-    fi
-    say "plan-amend — the edited plan is the approved one, adopted by $AP_WHO on their words: the approval before it is cancelled and one made by the amendment appended to the run's log of $PV_PLAN, and the edited text is kept as approved, so every reader of the approved plan reads it."
+    AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
+    moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the person'"'"'s words as its reason: session-poker.sh approve raise %s '"'"'<their words>'"'"'. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
+    if [ -n "$moved" ]; then printf '%s\n' "$moved" | while IFS= read -r s; do die "$s"; done; exit 1; fi
+    l="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "added" { printf "%s%s", (n++ ? "," : ""), $2 }')"
+    rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
+    for s in added changed dropped; do
+      s="$s=$(printf '%s\n' "$rows" | awk -F'\t' -v s="$s" '$2 == s { printf "%s%s", (n++ ? "," : ""), $1 }')"
+      [ -z "${s#*=}" ] || AM_FIELDS+=("$s")
+    done
+    [ -z "$l" ] || AM_FIELDS+=("allowances=$l")
   }
   approve_lines() {
     # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
@@ -412,7 +395,7 @@ whole_run_at_head() {
     poker_lines_open approve
     [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
     approval_who
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_WHEN=--after
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_WHEN=--after; AP_AMEND=""; AM_FIELDS=()
     case "$AP_NAME" in standing.[1-9]*) AP_WHEN=--since
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
         || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>."; exit 1; } ;;
@@ -427,8 +410,12 @@ whole_run_at_head() {
     if [ "$AP_NAME" = plan ]; then
       AP_KEY=step3
       if proof_approved "$PV_PLAN" step3; then
-        die "REFUSED — the run of $PV_PLAN already holds the plan's approval. An approval is recorded once; nothing was appended."
-        exit 1
+        AP_AMEND="$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
+        if [ -z "$AP_AMEND" ]; then
+          die "REFUSED — the run of $PV_PLAN already holds the plan's approval. An approval is recorded once; nothing was appended. Fix: a change to the approved plan is edited, shown by session-poker.sh plan-amend, and approved here on the person's words typed after it."
+          exit 1
+        fi
+        amend_read
       fi
       AP_AT="$(owed_now 2>/dev/null)" || AP_AT=""
     elif [ "$AP_NAME" = step0 ] || [ "$AP_NAME" = step1 ] || [ "$AP_NAME" = step2 ]; then
@@ -472,7 +459,7 @@ whole_run_at_head() {
     if [ -n "$AP_D" ]; then
       AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
     elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
-      AP_OK="$(owed_key "approve:$AP_NAME" 2>/dev/null)" || AP_OK=""
+      AP_OK="$(owed_key "approve:$AP_KEY" 2>/dev/null)" || AP_OK=""
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
@@ -483,9 +470,14 @@ whole_run_at_head() {
     AP_SUM=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)" ;; esac
     if [ -n "$AP_SUM" ] && [ "$(cksum < "$PV_PLAN")" != "$AP_SUM" ]; then
-      die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."
+      if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend) and ask again."
+      else die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."; fi
       exit 1
     fi
+    AP_FIRST=""
+    if [ -n "$AP_AMEND" ] && bionic_need time.sh epoch_iso && AP_FIRST="$(proof_facts_at "$PV_PLAN" >/dev/null 2>&1 && owed_approved_ready step3)"; then
+      AP_FIRST="$(epoch_iso "$AP_FIRST")" || AP_FIRST=""
+    else AP_FIRST=""; fi
     # One act: the ruling is written first, on the words held above, and a ruling refused writes no approval.
     AP_RC=-; AP_RULED=""
     if [ -n "$AP_D" ]; then
@@ -497,13 +489,16 @@ whole_run_at_head() {
     fi
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
-    if ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_WHY:+"why=$AP_WHY"} \
+    if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
+       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" \
+         ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
       exit 2
     fi
-    case "$AP_NAME" in plan|step[012]) owed_approved_keep "$PV_PLAN" "$AP_SUM" \
-      || printf 'poker: the text of %s was not kept as approved, so the release card cannot show what changed since\n' "$PV_PLAN" >&2 ;; esac
+    case "$AP_NAME" in plan|step[012]) owed_approved_keep "$PV_PLAN" "$AP_SUM" || if [ -n "$AP_AMEND" ]; then
+      die "REFUSED — the amended text could not be kept as approved beside the run's log of $PV_PLAN; nothing was appended. Fix: run again: session-poker.sh approve plan '<their words>'"; exit 2
+      else printf 'poker: the text of %s was not kept as approved, so the release card cannot show what changed since\n' "$PV_PLAN" >&2; fi ;; esac
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
@@ -512,6 +507,7 @@ whole_run_at_head() {
             OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$AP_K" "approve plan" "${AP_AT:-}" >/dev/null 2>&1
           done
         fi
+        [ -z "$AP_AMEND" ] || { say "approve — plan: the change plan-amend showed is adopted by $AP_WHO: the approval before it is cancelled, one made by the amendment appended to the run's log of $PV_PLAN, and the amended text kept as approved, so every reader of the approved plan reads it."; exit 0; }
         say "approve — plan: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it from Step 4."
         exit 0 ;;
       step[012])
