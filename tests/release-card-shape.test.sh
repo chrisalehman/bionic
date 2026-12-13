@@ -8,6 +8,10 @@
 #              kind is one line, its number the record's, and its list in record/<wave>/release-facts.md; a kind the
 #              table lacks is recorded and not drawn, the raw hand-holds line among them; a finding two passes raised
 #              is listed once; a finding with no sentence is counted; a goal its record calls met reads reached.
+#   §OPENS     the second line says the page is for the person's decisions and counts the decisions drawn.
+#   §FIRST     the decisions come first, before every section, the first by line 10.
+#   §LENGTH    what is no decision fits 40 lines, each decision 6: the numbers card.sh release-shape prints.
+#   §MUTANTS   the shape checks refuse a card a line too long and a card with its decisions moved last.
 #
 # FIXTURE FIDELITY: measured, not synthesized. The fixture is the 2.9.0 run's own log cut at 2026-12-12T18:19:23Z, its plan, its
 # specs and the eighteen record files the card reads (the evidence the log's proofs cite and the three goal records); with
@@ -18,6 +22,9 @@
 # fixture sits beside the same file's presence in the copy. KIND-0 proves the table and the record are read before any
 # case reads them; KIND-2's three counted kinds, read through the same extractor, stand beside KIND-3's empty answer and
 # KIND-4's absent lines; KIND-5, KIND-8 and KIND-9 each pair an absence on the card with a presence in the record.
+# OPEN-0 proves the three numbers are read before any shape case compares against them; OPEN-1 proves the extractor finds
+# the six decisions of the real card, and LEN-1 that it read the card whole; MUT-0 proves each altered copy holds what its
+# case says before MUT-1 and MUT-2 read their refusals, and LEN-2 shows the same checks pass the card drawn.
 
 set -uo pipefail
 
@@ -92,8 +99,8 @@ kw_draw() {  # <record path> -> `<rc>|<count lines drawn>|<lines on stderr>` for
 ln -s /dev/null "$SANDBOX/kw-link.md"
 expect_eq "KIND-11 a record that cannot be written, a link or a missing folder, still draws its counts and says so once on stderr, as a written one draws them silently" \
   "0|1|0 0|1|1 0|1|1" "$(kw_draw "$SANDBOX/kw.md") $(kw_draw "$SANDBOX/kw-link.md") $(kw_draw "$SANDBOX/no-such-folder/kw.md")"
-expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and a decision is drawn with its default, never the dead default none" "0|1|0" \
-  "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c '^handholds	')|$(/usr/bin/grep -c '· default: \${RL_DLAB' "$CARD_SH")|$(/usr/bin/grep -c 'default: none' "$CARD_SH")"
+expect_eq "KIND-7 the table holds no row for the raw hand-holds line, and each of the three numbered decisions marks one answer its default, never the dead default none" "0|3|3|0" \
+  "$(printf '%s\n' "$KINDS" | /usr/bin/grep -c '^handholds	')|$(/usr/bin/grep -c '^[0-9]\. ' "$SANDBOX/card.out")|$(/usr/bin/grep -cE '^   - [a-z][a-z ,]* \((recommended, )?default\): ' "$SANDBOX/card.out")|$(/usr/bin/grep -c 'default: none' "$CARD_SH")"
 # The evidence piece pass and the evidence whole pass both raise the version the close's check prints.
 KD_T="the release landing changes the version the close's check prints"
 expect_eq "KIND-8 AC-10.1 a finding the piece and the whole pass raised is listed once, in the record and not on the card twice" "1|0" \
@@ -103,5 +110,65 @@ expect_eq "KIND-9 AC-10.2 the findings with no sentence are counted on one line 
   "$([ "$KN" -gt 0 ] && echo yes)|$(/usr/bin/grep -cx "$KN findings\{0,1\} with no sentence — $KREC_NAME" "$SANDBOX/card.out")|$(/usr/bin/grep -c 'states no sentence' "$SANDBOX/card.out")"
 expect_eq "KIND-10 AC-11.1 the three goals their records call met read reached: 9 of 9, and none holds no verdict" "1|0" \
   "$(/usr/bin/grep -cx 'Goals — 9 of 9 reached' "$SANDBOX/card.out")|$(/usr/bin/grep -c 'no verdict yet' "$SANDBOX/card.out")"
+
+# The shape of a card, from its text alone. A decision is its heading, `<n>. ` for one the reply answers or
+# `- Not by reply: ` for an ask, and the indented lines under it; a section heading is a line naming one of the card's
+# sections. shape_of <card file> -> `<owed> <decisions> <first decision's line> <last decision line> <lines outside
+# decisions> <longest decision> <lines before the last decision that are not the title, the opening line or a decision>`
+shape_of() {
+  awk '
+    function close_dec() { if (cur > longest) longest = cur; cur = 0 }
+    NR == 2 { o = $0; owed = (match(o, /you (will )?owe [0-9]+/) ? substr(o, RSTART, RLENGTH) : (o ~ /you owe nothing/ ? "0" : "-")); sub(/.* /, "", owed) }
+    /^[0-9]+\. |^- Not by reply: / { close_dec(); d++; cur = 1; last = NR; if (!first) first = NR; indec = 1; next }
+    indec && /^ / { cur++; last = NR; next }
+    { close_dec(); indec = 0; out++; if (NR > 2 && NF) { stray[NR] = 1 } }
+    END { close_dec(); s = 0; for (k in stray) if (k + 0 < last) s++
+          printf "%s %d %d %d %d %d %d\n", owed, d, first, last, out, longest, s }' "$1"
+}
+SHAPE="$(bash "$CARD_SH" release-shape 2>/dev/null)"
+shape_n() { printf '%s\n' "$SHAPE" | awk -v k="$1" '$1 == k { print $2 }'; }
+S_OUT="$(shape_n outside)"; S_DEC="$(shape_n decision)"; S_FIRST="$(shape_n first)"
+# shape_refusals <card file> -> one word per ruled number the card breaks: opens, first, order, outside, decision
+shape_refusals() {
+  local owed d first last out longest stray r=""
+  read -r owed d first last out longest stray <<< "$(shape_of "$1")"
+  [ "$owed" = "$d" ] && sed -n 2p "$1" | /usr/bin/grep -q '^This page is for your decisions' || r="$r opens"
+  [ "$d" -eq 0 ] || [ "$first" -le "$S_FIRST" ] || r="$r first"
+  [ "$stray" -eq 0 ] || r="$r order"
+  [ "$out" -le "$S_OUT" ] || r="$r outside"
+  [ "$longest" -le "$S_DEC" ] || r="$r decision"
+  printf '%s' "${r# }"
+}
+
+section "OPENS: the card's second line says it is the page for the person's decisions and how many they owe"
+# fails-when: the line is missing, or the count it names is not the number of decisions the card lists.
+read -r SO_OWED SO_D SO_FIRST SO_LAST SO_OUT SO_LONG SO_STRAY <<< "$(shape_of "$SANDBOX/card.out")"
+expect_eq "OPEN-0 precondition: the card names the three numbers it holds to, 40 outside decisions, 6 a decision, the first decision by line 10" \
+  "40|6|10" "$S_OUT|$S_DEC|$S_FIRST"
+expect_eq "OPEN-1 AC-7.1 line 2 is the page for the person's decisions, and the count it names is the number of decisions drawn (the extractor read 6: 3 by reply, 3 asks)" \
+  "yes|6|6" "$(sed -n 2p "$SANDBOX/card.out" | /usr/bin/grep -q '^This page is for your decisions: you owe 6' && echo yes)|$SO_OWED|$SO_D"
+
+section "FIRST: the decisions come first, before every section"
+# fails-when: Bottom line, or any line that is no decision, is drawn above the last decision.
+expect_eq "FIRST-1 AC-7.2 the first decision starts at or before line 10, and nothing but the title and the opening line stands before the last decision" \
+  "yes|0|yes" "$([ "$SO_FIRST" -ge 3 ] && [ "$SO_FIRST" -le "$S_FIRST" ] && echo yes)|$SO_STRAY|$(awk -v l="$SO_LAST" 'NR > l && /^Bottom line$/ { print "yes"; exit }' "$SANDBOX/card.out")"
+
+section "LENGTH: what is no decision fits 40 lines, and each decision 6"
+# fails-when: the card over the frozen run passes 40 lines outside its decisions, or a decision passes 6.
+expect_eq "LEN-1 AC-7.3 the lines outside decisions are at most the constant, each decision at most its constant, and the card is read whole (more than 20 lines outside)" \
+  "yes|yes|yes" "$([ "$SO_OUT" -le "$S_OUT" ] && echo yes)|$([ "$SO_LONG" -le "$S_DEC" ] && [ "$SO_LONG" -ge 2 ] && echo yes)|$([ "$SO_OUT" -gt 20 ] && echo yes)"
+expect_eq "LEN-2 the drawn card passes every shape check" "" "$(shape_refusals "$SANDBOX/card.out")"
+
+section "MUTANTS: a card a line too long, and one with its decisions moved last, are each refused"
+# fails-when: the length check compares against a number larger than the constant; the order check lets a decision
+# stand below a section.
+M_LONG="$SANDBOX/card-long.txt"; M_LAST="$SANDBOX/card-last.txt"
+awk -v n="$(( S_OUT - SO_OUT + 1 ))" '{ print } /^Tests$/ { for (i = 1; i <= n; i++) print "planted line " i }' "$SANDBOX/card.out" > "$M_LONG"
+awk -v f="$SO_FIRST" -v l="$SO_LAST" 'NR >= f && NR <= l { d = d $0 "\n"; next } { print } END { printf "%s", d }' "$SANDBOX/card.out" > "$M_LAST"
+expect_eq "MUT-0 precondition: the long copy holds one line past the constant outside decisions, the moved copy the same decisions, last" \
+  "$(( S_OUT + 1 ))|$SO_D|yes" \
+  "$(shape_of "$M_LONG" | awk '{ print $5 }')|$(shape_of "$M_LAST" | awk '{ print $2 }')|$([ "$(shape_of "$M_LAST" | awk '{ print $3 }')" -gt "$SO_LAST" ] && echo yes)"
+expect_eq "MUT-1 AC-7.4 the card one line too long is refused by the length check alone" "outside" "$(shape_refusals "$M_LONG")"
+expect_eq "MUT-2 AC-7.4 the card with its decisions moved last is refused by the order checks" "first order" "$(shape_refusals "$M_LAST")"
 
 finish

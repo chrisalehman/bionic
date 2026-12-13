@@ -487,6 +487,13 @@ whole_run_at_head() {
       die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"; exit 1 ;; *) exit 1 ;; esac
     allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$SAID_BY" "$AP_REPLY" \
       || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"; exit 2; }
+    # The raise answers each open ask of its budget.
+    case "$AP_RAISE" in overrun-?*)
+      bionic_need owed.sh owed_list_plan && owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS='	' read -r was _; do
+        case "$was" in "budget:${AP_RAISE#overrun-}"|"budget:${AP_RAISE#overrun-}:"?*)
+          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$was" "raise $AP_RAISE" >/dev/null 2>&1 ;; esac
+      done ;;
+    esac
     say "approve raise — $AP_RAISE: ${was%% *} to $to, raised by $SAID_BY, appended to the run's log of $PV_PLAN."
     exit 0
   }

@@ -1,31 +1,36 @@
 Release approval · bionic 2.9.0 · Saturday 6:19 PM · head 37a5cc9b · 37 of 40 tasks landed
+This page is for your decisions: you owe 6, 3 answered by your reply and 3 in your own words.
+1. Release 2.9.0.
+   - approve (recommended, default): it is approved at 37a5cc9b, and what waits on it goes on
+   - withhold: nothing is released, and the run waits at this head
+2. AC-12.1 (2.8.0's card over wave 58's run, and each fixed line driven), the auditor's finding
+   stands (UNVERIFIABLE). Its test fails when: a line marked gone that the drawn card prints.
+   - waive (recommended, default): AC-12.1 is waived on your word, and the release goes without it
+   - run it: AC-12.1 stays open, and the release waits until its test passes at this head
+3. AC-33.3 (the numbers record read as text, the approval from the log), the auditor's finding
+   stands (UNVERIFIABLE). Its test fails when: a build row dispatched with no approval of the
+   targets in the log.
+   - waive (recommended, default): AC-33.3 is waived on your word, and the release goes without it
+   - run it: AC-33.3 stays open, and the release waits until its test passes at this head
+- Not by reply: tests 213636/0 at the landing of T5, past its rule of 80000 over: nothing landed,
+   and the person rules.
+   - raise: name a higher rule; overrun-tests is raised to it on your words, and this ask closes
+   - keep: the rule stands, and what is past it waits
+- Not by reply: code 46214/0 at the landing of T5, past its rule of 2000 over: nothing landed, and
+   the person rules.
+   - raise: name a higher rule; overrun-code is raised to it on your words, and this ask closes
+   - keep: the rule stands, and what is past it waits
+- Not by reply: tools 3408/300 at the landing of T2, past its rule of 300 over: nothing landed, and
+   the person rules.
+   - raise: name a higher rule; overrun-tools is raised to it on your words, and this ask closes
+   - keep: the rule stands, and what is past it waits
 
 Bottom line
 - Ready for your decisions: every check holds at 37a5cc9b.
-- This release changes the release check: hooks/poker/judge.sh, hooks/poker/line.sh,
-  hooks/poker/plan.sh, hooks/poker/proof.sh, hooks/poker/roster.sh, hooks/poker/sitrep.sh and 50
-  more.
+- This release changes the release check: hooks/poker/judge.sh, hooks/poker/line.sh and 54 more.
 - 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 2 to 3).
-- You owe 3 decisions, listed below. Everything else has a default the record supports.
-- Also yours, outside the run: tests 213636/0 at the landing of T5, past its rule of 80000 over:
-  nothing landed, and the person rules.
-- Also yours, outside the run: code 46214/0 at the landing of T5, past its rule of 2000 over:
-  nothing landed, and the person rules.
-- Also yours, outside the run: tools 3408/300 at the landing of T2, past its rule of 300 over:
-  nothing landed, and the person rules.
-- Recommended: waive AC-12.1 and AC-33.3, then release.
 
 Goals — 9 of 9 reached
-✅ Theme 1 — whole-head proof — 10 of 11 criteria discharged, 1 waived, none open
-✅ Theme 2 — whose call — 16 of 16 criteria discharged, none open
-✅ Theme 3 — a card that reads true — 15 of 15 criteria discharged, none open
-✅ Theme 4 — read the log — 17 of 18 criteria discharged, 1 waived, none open
-✅ Theme 5 — width that frees itself — 10 of 11 criteria discharged, 1 waived, none open
-✅ Theme 6 — guardrails and riders — 15 of 15 criteria discharged, none open
-✅ speed — 19 of 19 timed commands at or under their targets on both long logs, the record says
-   reached
-✅ stored — 0 reads of a stored summary by the timed commands, the record says reached
-✅ size — under the code count at 3fa77a91d, the record says reached
 
 run.so-far: 81 acts taken by hand · 11 open asks · 5 rows made on the orchestrator's own call: T24,
    T25, T26, T34, T35
@@ -55,10 +60,5 @@ Findings — 14
 3 findings fixed — record/wave-60-read-the-log/release-facts.md
 5 findings carried by their records alone — record/wave-60-read-the-log/release-facts.md
 6 findings with no sentence — record/wave-60-read-the-log/release-facts.md
-
-Decisions
-1. Release 2.9.0 — recommended: approve · default: approve
-2. AC-12.1, the auditor's finding stands (UNVERIFIABLE) — recommended: waive · default: waive
-3. AC-33.3, the auditor's finding stands (UNVERIFIABLE) — recommended: waive · default: waive
 
 Preview only: nothing is recorded, and reply cannot act on it.
