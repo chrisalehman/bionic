@@ -1562,16 +1562,15 @@ BRF_EOF
   # ---------------------------------------------------------------- the release approval card
   #
   # `release-approval [--preview] [--against <key>]... [<plan>]`: `rr_facts` gathers the run's facts, `card.sh release`
-  # draws them by its table of kinds, and every draw writes what it counts or leaves undrawn to
-  # `record/<slug>/release-facts.md`.
+  # draws them by its table of kinds, each draw writing what it counts or leaves out to `record/<slug>/release-facts.md`.
   #
   # A decision: an approval an open row reads, not given; a question waiver owed; a criterion neither proved nor waived;
   # a finding only under `--against finding:<record>#<n>`. Its sentence is its record's, and each answer says what it
   # does; any other ask on the person is listed in its own text, for their words. The default is recommended unless
   # `--against` names it, or a row to fix first. The regression is never a decision.
   #
-  # On the bound run, when `card.sh early` holds, the page is printed, its asks opened, and it is written as
-  # `release-approval-<head8>.md` beside the records, with its replay table:
+  # On the bound run, when `card.sh early` holds, the page is printed, its asks opened, and written beside the records
+  # as `release-approval-<head8>.md` with its replay table:
   #
   #   release-approval/v1|plan=<plan>|head=<40-hex>|at=<ISO>|decisions=<n>
   #   release-approval/v1|dec=<k>|key=<key>|default=<verb args…|->|other=<verb args…|->|pick=<default|other>|choices=<word>/<word>|why=<why|->[|stated=<sentence>]
@@ -1690,7 +1689,7 @@ RR_MATRIX
       { print }')"$'\n'
   }
 
-  # A criterion's sentence is its Test design row's: what it is tested over, and what its test fails on.
+  # A criterion's sentence, from its Test design row's Approach and Fails when cells.
   rr_criterion_says() {  # <criterion> <why> -> the decision's sentence
     local c ap="" fw=""
     c="$(plan_read_row "$PV_PLAN" "$PLAN_READ_CRITERIA" criterion "$1" 2>/dev/null)" || c=""
