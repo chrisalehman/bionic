@@ -1626,7 +1626,8 @@ _proof_out_at() {
 }
 # _proof_state_at <plan> -> 0 with _PROOF_FACTS_KEY its run's facts' key; 2 unread or no run
 _proof_state_at() { _proof_reader_load && _proof_facts "$1" >/dev/null && [ -n "$_PROOF_FACTS_KEY" ]; }
-# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, read once a load, or the hold's; 2 unread
+# _proof_findings_load <plan> -> 0 with _PROOF_FINDINGS the lists' finding items, a restated one's then its earlier id's
+# fields, read once a load, or the hold's; 2 unread
 _proof_findings_load() {
   [ -f "${1:-}" ] || { _PROOF_FINDINGS=""; return 0; }
   if [ -n "${_PROOF_HELD_PLAN:-}" ] && [ "$_PROOF_HELD_PLAN" = "$1" ]; then _PROOF_FINDINGS="$_PROOF_HELD_FINDINGS"; return 0; fi
@@ -1634,7 +1635,6 @@ _proof_findings_load() {
   [ "$_PROOF_FINDINGS_AT" = "$_PROOF_FACTS_KEY" ] && return
   _PROOF_FINDINGS="$(reader_filter "$1" finding lists '$1 == "finding"')" || return 2
   _proof_restated_load "$1" || return 2
-  # A restated finding's item reads its own fields, then its earlier id's.
   [ -z "$_PROOF_RESTATED" ] || _PROOF_FINDINGS="$(printf '%s\n\034\n%s\n' "$_PROOF_RESTATED" "$_PROOF_FINDINGS" | awk -F'\t' '
     $0 == "\034" { items = 1; next }
     !items { if (NF == 2) { np++; pid[np] = $1; pea[np] = $2 } next }
@@ -1663,7 +1663,7 @@ _proof_restated_load() {
   [ -z "$ps" ] || _proof_restated_chain
   _PROOF_RESTATED="$out"; _PROOF_RESTATED_OF="$1$nl$_PROOF_REVIEWS"
 }
-_proof_restated_chain() {  # the passes ps, then new, onto out
+_proof_restated_chain() {
   local p got n t key map="" e
   while IFS= read -r p; do
     [ -n "$p" ] && got="$(proof_findings "$docs/$p" 2>/dev/null)" || continue
