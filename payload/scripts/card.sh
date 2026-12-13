@@ -890,9 +890,48 @@ _card_artifact_rel() {  # <path as given by the caller>
   printf '%s' "$given"
 }
 
-# An absent branch prints `not declared`, never inferred from the checkout.
-_card_branches() {  # [<indent of the heading, 2 by default>]
-  local wb="$WCARD_WB" ib="$WCARD_IB" from="" ind="${1:-2}"
+# What the plan's base already carries above the last release: `<n> commits · code <+|-><change> · above tag <name>`,
+# or nothing when the base is the release, or no release can be named. The commits are git's count of release..base;
+# the change in code is the release check's own count (`<declared command up to its script> --count <rev>`, field 2)
+# at the base less the release's, and is left out when the declared check does not answer it.
+_card_lead() {  # <plan as given> -> the row's text, or nothing
+  local plan="$1" root base rel n cmd w words="" a b t
+  [ -n "$WCARD_BASE" ] || return 0
+  root="$(_card_plan_root "$plan")"
+  [ -n "$root" ] && bionic_need worktree.sh release_base || return 0
+  base="$(git -C "$root" rev-parse --verify -q "${WCARD_BASE}^{commit}" 2>/dev/null)" || return 0
+  release_base "$plan" "$root" "$base" || return 0
+  rel="$RB_RELEASE"
+  [ -n "$rel" ] && [ "$rel" != "$base" ] || return 0
+  n="$(git -C "$root" rev-list --count "${rel}..${base}" 2>/dev/null)" || return 0
+  case "$n" in ''|*[!0-9]*|0) return 0 ;; esac
+  t="$(git -C "$root" tag --points-at "$rel" 2>/dev/null | LC_ALL=C sort | head -n 1)"
+  if [ -n "$t" ]; then t="tag $t"; else t="${rel:0:12}"; fi
+  cmd="$(config_value "$root" release-check "" 2>/dev/null)"
+  set -f
+  # shellcheck disable=SC2086  # the configured command is meant to split on blanks
+  for w in $cmd; do words="$words $w"; case "$w" in *.sh) break ;; esac; done
+  a=""; b=""
+  if [ -n "$words" ]; then
+    # shellcheck disable=SC2086
+    a="$(cd "$root" && $words --count "$rel" 2>/dev/null </dev/null)" && b="$(cd "$root" && $words --count "$base" 2>/dev/null </dev/null)" || { a=""; b=""; }
+  fi
+  set +f
+  printf '%s commit%s' "$n" "$([ "$n" = 1 ] || echo s)"
+  case "$a:$b" in
+    [0-9]*" "[0-9]*" "[0-9]*" "[0-9]*" "[0-9]*:[0-9]*" "[0-9]*" "[0-9]*" "[0-9]*" "[0-9]*)
+      set -- $a; a="$2"; set -- $b; b="$2"
+      if [ "$b" -ge "$a" ]; then _card_num $(( b - a )); printf ' · code +%s' "$CARD_NUM"
+      else _card_num $(( a - b )); printf ' · code -%s' "$CARD_NUM"; fi ;;
+  esac
+  printf ' · above %s' "$t"
+}
+
+# An absent branch prints `not declared`, never inferred from the checkout. With a plan named, a base above the last
+# release adds the lead row.
+_card_branches() {  # [<indent of the heading, 2 by default> [<plan as given>]]
+  local wb="$WCARD_WB" ib="$WCARD_IB" from="" ind="${1:-2}" lead=""
+  [ -z "${2:-}" ] || lead="$(_card_lead "$2")"
   [ -n "$wb" ] || wb="not declared"
   [ -n "$ib" ] || ib="not declared"
   [ -n "$WCARD_BASE" ] && from="(from ${WCARD_BASE})"
@@ -900,6 +939,7 @@ _card_branches() {  # [<indent of the heading, 2 by default>]
   ind="$(_card_spaces $(( ind + 2 )))"
   _card_rstrip "${ind}$(_card_pad working 14)$(_card_pad "$wb" 22)${from}"; printf '\n'
   _card_rstrip "${ind}$(_card_pad integration 14)$(_card_pad "$ib" 22)(Step 8 merges here)"; printf '\n'
+  [ -z "$lead" ] || _card_labelled "${#ind}" lead "$lead" 14
 }
 
 # ── The regression line. A plan resolves to its own project root, never the renderer's.
@@ -1716,7 +1756,7 @@ _card_step3() {  # <citation path> <artifact path as given>
   # The chain, read by the refusal before this, gives its edges to the depends column.
   _card_edge_depends "$2"
   printf 'Step 3 · Plan\n\n'
-  _card_branches
+  _card_branches 2 "$2"
   printf '\n'
   _card_task_rows
   _card_render_batch task

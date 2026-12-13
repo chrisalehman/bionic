@@ -32,12 +32,16 @@
 #              size-net read the text the plan's approval kept, so an edit after it moves neither.
 #   §TITLE     a Tasks title over thirty columns is refused at the write, naming its length; thirty is taken, in
 #              any bytes.
+#   §LEAD      a plan whose base is two commits above the integration branch's last tag draws a `lead` row in the Step-3
+#              card's Branches block, naming the two commits and the change in code the release check counts; a plan whose
+#              base is the tagged commit draws no such row; a project declaring no release check names the commits alone.
 # Each refused plan has an admitted twin differing only in the part under test; a refusal's named line is computed with `grep -n`, never typed.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
 . "$(dirname "$0")/lib/seal-fixture.sh"
+. "$(dirname "$0")/lib/identity.sh"
 . "$(dirname "$0")/lib/run-log.sh"
 HOOK="${BIONIC_HOOKS_DIR}/canonical-sdlc-governing-skill.sh"
 PLAN_READ="${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan-read.sh"
@@ -93,7 +97,7 @@ current: 4
 The next session reads this.'
 
 section "SECTIONS"
-write_plan "$(printf '## Tasks\n\n%s\n' "$NINE" | page 15)"
+write_plan "$(printf '## Tasks\n\n%s\n' "${NINE/the first/The first. It builds.}" | page 15)"
 expect_status "a version-15 plan of the person's parts alone is admitted" 0 "$HOOK_EXIT"
 for h in "Verification Matrix" "SDLC State" "Handoff"; do
   body="$(printf '## Tasks\n\n%s\n\n%s\n' "$NINE" "$MACHINE")"
@@ -127,7 +131,7 @@ section "KEYS"
 gone="$(bash -c '. "$1" && printf "%s" "$PLAN_READ_GONE_KEYS"' _ "$PLAN_READ")"
 expect_nonempty "the parser lists the keys a version-15 header has no place for" "$gone"
 for k in $gone; do
-  write_plan "$(printf '## Tasks\n\n%s\n' "$NINE" | page 15 "$k: 2026-11-10")"
+  write_plan "$(printf '## Tasks\n\n%s\n' "${NINE/the first/The first. It builds.}" | page 15 "$k: 2026-11-10")"
   expect_status "a version-15 header with $k: is refused" 2 "$HOOK_EXIT"
   expect_contains "the refusal names $k" "header key $k:" "$HOOK_SAID"
 done
@@ -443,5 +447,34 @@ expect_eq "…and the check read alone names it the same" "T1: its title is 31 c
 E="${T30//xx/✅}"
 tt "$E."; expect_status "a title of thirty columns in forty-five bytes is taken" 0 "$HOOK_EXIT"
 tt "${E}—."; expect_status "…and one a column over is not" 2 "$HOOK_EXIT"
+
+section "LEAD"
+LD="$HOME_DIR/lead"; mkdir -p "$LD/payload" "$LD/.bionic/docs/plans/epic-01-demo"
+ldg() { git -C "$LD" -c commit.gpgsign=false -c tag.gpgsign=false "$@"; }
+git -C "$LD" init -q -b main
+printf 'echo one\n' > "$LD/payload/a.sh"; ldg add -A; ldg commit -q -m one; ldg tag v1
+printf 'echo one\n# a comment\n' > "$LD/payload/a.sh"; ldg commit -q -a -m two
+printf 'echo one\n# a comment\necho three four\n' > "$LD/payload/a.sh"; ldg commit -q -a -m three
+LD_TAG="$(ldg rev-parse v1)"; LD_TIP="$(ldg rev-parse HEAD)"
+# ldp <base-sha> -> the Step-3 card of a plan on `main` whose base is <base-sha>, drawn in the scratch project
+ldp() {
+  printf '## Tasks\n\n%s\n' "${NINE/the first/The first. It builds.}" | page 15 'fix-forecast: 1' 'working-branch: wave/ld' 'integration-branch: main' "base-sha: $1" > "$LD/.bionic/docs/plans/epic-01-demo/wave-13-ld.plan.md"
+  LDC="$(cd "$LD" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID= bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" step3 "$LD/.bionic/docs/plans/epic-01-demo/wave-13-ld.plan.md" 2>&1)"; LDX=$?
+}
+printf 'release-check: bash %s/tests/lib/release-check.sh /dev/null\n' "$BIONIC_SCRIPTS_DIR" > "$LD/.bionic/config.yaml"
+LD_REFS="$(ldg for-each-ref | sha1sum)"
+ldp "$LD_TIP"
+expect_status "a plan whose base is two commits above the last tag: the card is drawn" 0 "$LDX"
+expect_contains "…its Branches block still draws the working branch from the base" "(from $LD_TIP)" "$LDC"
+expect_contains "…and a lead row naming the commits, the change in code the release check counts, and the tag" "lead          2 commits · code +22 · above tag v1" "$LDC"
+ldp "$LD_TAG"
+expect_contains "a plan whose base is the tagged commit: the same card draws its Branches block" "(from $LD_TAG)" "$LDC"
+expect_absent "…and no lead row" "lead  " "$LDC"
+ldp "$(ldg rev-parse HEAD~1)"
+expect_contains "a base one commit above the tag: the row names one commit, in the singular" "lead          1 commit · code +9 · above tag v1" "$LDC"
+printf 'echo hi\n' > "$LD/.bionic/none.sh"; : > "$LD/.bionic/config.yaml"
+ldp "$LD_TIP"
+expect_contains "a project declaring no release check: the row names the commits alone" "lead          2 commits · above tag v1" "$LDC"
+expect_eq "…and drawing the card wrote no ref in the scratch repository" "$LD_REFS" "$(ldg for-each-ref | sha1sum)"
 
 finish
