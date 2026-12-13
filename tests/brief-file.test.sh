@@ -48,6 +48,7 @@ BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '| T2 | 4 | build | the build with none | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
   printf '| T3 | 4 | build | a section naming no verb | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
   printf '| T4 | 4 | build | a section typing a contract | — | 30 | REQ-1 | lib/d.sh, tests/d.test.sh | — |\n'
+  printf '| T5 | 4 | build | a verb built here, named in its section | — | 30 | REQ-1 | hooks/session-poker.sh, tests/e.test.sh | — |\n'
   printf '| V1 | 5 | verify | walk | — | 30 | REQ-1 | record/wave-01-fixture/walk.md | record/wave-01-fixture/walk.md |\n'
   printf '| V2 | 5 | verify | criteria | — | 30 | REQ-1 | record/wave-01-fixture/criteria.md, record/wave-01-fixture/walk.md | record/wave-01-fixture/criteria.md |\n'
   printf '| R1 | 6 | review | the critic reads it · questions: adversarial,structure | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md, record/wave-01-fixture/critic-structure.md | — |\n'
@@ -55,6 +56,7 @@ BP="$BR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "$
   printf '## T1 — the build with a section\n\nResearch to read: record/wave-01-fixture/research.md\nRulings: render again with bash /x/hooks/session-poker.sh brief T1 once this section changes.\n\n'
   printf '## T3 — naming no verb\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
   printf '## T4 — typing a contract\n\nRe-executes: `cd /tmp/x && bash tests/d.test.sh`\n\n'
+  printf '## T5 — a verb built here\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
 } > "$BP"
 bind_marker "$BR" "$BP"
 t=2026-11-01T00:00
@@ -122,6 +124,12 @@ poke "$BR" brief T3 w01-T3
 expect_eq "R8 a section naming a verb the listing lacks is refused (exit 1)" "1" "$RC"
 expect_contains "R8b …the refusal names it" "floor-run" "$OUT"
 expect_false "R8c …and nothing is written" test -e "$BD/w01-T3.md"
+expect_contains "R8d …before the plan's approval it says to correct the section" "correct the plan's section for T3" "$OUT"
+poke "$BR" brief T5 w01-T5
+expect_eq "R8e the same section on a row whose Files name hooks/session-poker.sh renders (exit 0)" "0" "$RC"
+expect_contains "R8f …its brief says in one line which verbs it names that are not built yet" \
+  "Verbs this brief names that are not built yet: floor-run" "$(cat "$BD/w01-T5.md")"
+expect_contains "R8g …beside the section's own words (the same file)" "session-poker.sh floor-run first" "$(judg w01-T5)"
 poke "$BR" brief T4 w01-T4
 expect_eq "R9 a section typing a contract label is refused: the contract is rendered (exit 1)" "1" "$RC"
 expect_contains "R9b …the refusal names the label" "Re-executes:" "$OUT"
@@ -400,7 +408,11 @@ KSP="$KS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "
 { bf_top
   printf '| T1 | 4 | build | the row left as approved | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n'
   printf '| T2 | 4 | build | the row edited after approval | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |\n'
-  printf '| T3 | 4 | build | the row with no section | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n\n'
+  printf '| T3 | 4 | build | the row with no section | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |\n'
+  printf '| T4 | 4 | build | an approved section naming an unlisted verb | — | 30 | REQ-1 | lib/d.sh, tests/d.test.sh | — |\n'
+  printf '| T8 | 4 | build | an approved section naming a verb built here | — | 30 | REQ-1 | hooks/session-poker.sh, tests/f.test.sh | — |\n\n'
+  printf '## T4 — an unlisted verb\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
+  printf '## T8 — a verb built here\n\nRun bash /x/hooks/session-poker.sh floor-run first.\n\n'
   printf '## T1 — the row left as approved\n\nRulings: the approved words.\n\n'
   printf '## T2 — the row edited after approval\n\nRulings: the approved design.\n'
 } > "$KSP"
@@ -431,6 +443,13 @@ expect_contains "KS-2b …saying its section differs from the one approved" "T2'
 expect_contains "KS-2c …and naming rule, with the row, as the way a change reaches its writer" \
   "session-poker.sh rule ks-T2 '<the change>' --cause '<why>' --belongs 'T2'" "$OUT"
 expect_false "KS-2d …and nothing is written (beside KS-1's file, the same place)" test -e "$KSBD/ks-T2.md"
+poke "$KS" brief T4 ks-T4
+expect_eq "KS-2e an approved section naming an unlisted verb is refused (exit 1)" "1" "$RC"
+expect_contains "KS-2f …after approval it says the change reaches the writer as a ruling, with the row" \
+  "session-poker.sh rule ks-T4 '<the change>' --cause '<why>' --belongs 'T4'" "$OUT"
+expect_false "KS-2g …and not that the section is corrected (the same refusal)" bash -c '[[ "$1" == *"correct the plan"* ]]' _ "$OUT"
+poke "$KS" brief T8 ks-T8
+expect_eq "KS-2h the same approved section on a row whose Files name hooks/session-poker.sh renders (exit 0)" "0" "$RC"
 cp "$TMPROOT/ks-approved.plan.md" "$KSP"
 poke "$KS" brief T2 ks-T2
 expect_eq "KS-3 put back as approved, it renders (exit 0)" "0" "$RC"

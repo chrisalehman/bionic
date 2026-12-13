@@ -781,7 +781,13 @@ EOF
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
-    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || said_check "$TA_DROP" "$TA_PLAN" "the drop of a planned whole run" || exit $?
+    # A drop of a planned whole run, or of a row written and not yet registered, frees every row that waits on it, so it
+    # is the person's words that say so.
+    TA_DROP_ACT=""
+    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || TA_DROP_ACT="the drop of a planned whole run"
+    TA_UNB="$(units_unborn "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop '<words>'"
+    ! printf '%s\n' "$TA_UNB" | awk -F'\t' -v r="$TA_ID" '$1 == r { f = 1 } END { exit !f }' || TA_DROP_ACT="${TA_DROP_ACT:-the drop of an unborn row}"
+    [ -z "$TA_DROP_ACT" ] || said_check "$TA_DROP" "$TA_PLAN" "$TA_DROP_ACT" || exit $?
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
@@ -811,6 +817,12 @@ EOF
     fi
     if ! TA_ROW="$(plan_read_row "$TA_PLAN" Tasks id "$TA_ID" 2>/dev/null)"; then
       die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. A row is added by an edit of the plan, then task-add $TA_ID records its birth: write the row first, $PLAN_EDIT_HOW. Nothing is born."
+      exit 1
+    fi
+    # One born line a row: a second registration would leave the log holding two, of which every reader keeps the first.
+    poker_fold_ask TA_REGISTERED "task-add $TA_ID" "$TA_PLAN" _reader_of born row "$TA_ID"
+    if [ -n "$TA_REGISTERED" ]; then
+      die "REFUSED — $TA_ID is registered already: its born line is in the run's log of $TA_PLAN, and a row is born once. Nothing was written. Fix: to change the row, edit the plan, then run plan-amend."
       exit 1
     fi
     # Every refusal from here is a refused birth: its first clause is the row's unborn event, which the tick names.
@@ -996,6 +1008,10 @@ EOF
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
           if [ "$(plan_frontmatter_get "$TA_PLAN" fix-cap-raiser)" != person ]; then
             TA_RAISED="$TA_NCOUNT"; TA_CAP=$((TA_NCOUNT + 1))
+            [ -n "${TA_WHY:-}" ] || {
+              die "task-add refused — $TA_NCOUNT of cap $TA_NCOUNT rows are counted, and a raise of fix-cap says why: task-add $TA_ID --born '${TA_BORN:-$TA_BORN_IDS}' --why '<why this fix is owed past the cap>'; $TA_ID stands in the plan unborn until then. Nothing was written."
+              exit 1
+            }
           else
             [ "$TA_BORN" != own ] || { die "task-add refused — born: own is past fix-cap: $TA_NCOUNT of cap $TA_CAP rows are counted, $TA_THEIRS; or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."; exit 1; }
             die "task-add refused — $LINE_CAP_COUNTS: $TA_NCOUNT of cap $TA_CAP are counted ($TA_NEXEMPT exempt under fix-policy: $TA_POL); $TA_ID stands in the plan unborn, the person's to remove; this finding goes to the review findings disposition, or the person raises the cap: set fix-cap=$((TA_NCOUNT + 1)) at the card."
@@ -1118,7 +1134,7 @@ EOF
       TA_CALL_ID="$(ruling_call "$TA_PLAN" - "$TA_CALL" "row=$TA_ID" ${TA_CALL_FACTS[@]+"${TA_CALL_FACTS[@]}"} by=task-add)" \
         || { TA_RC=$?; DIE_SAID="— its call on a fourth fix is not recorded"; exit "$TA_RC"; }
     fi
-    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID"; }; then
+    if [ -n "${TA_RAISED:-}" ] && ! { bionic_need plan-read.sh allowance_raise && allowance_raise "$TA_PLAN" fix-cap "$TA_RAISED" "$((TA_RAISED + 1))" orchestrator "" "$TA_ID" "${TA_WHY:-}"; }; then
       die "task-add — the raise of fix-cap for $TA_ID could not be appended to the run's log; nothing is born. Run task-add $TA_ID again."
       exit 1
     fi
@@ -1392,12 +1408,24 @@ BRF_EOF
       fi
     } > "$BRF_BODY"
 
-    # Every session-poker verb the file names must be one the usage lists; refused here, where the section can be fixed.
+    # Every session-poker verb the file names must be one the usage lists, so that no brief sends a writer to run a verb
+    # that does not exist. The one row whose Files name hooks/session-poker.sh is the row that adds verbs: its brief is
+    # drawn, and says which verbs it names that are not built yet.
     BRF_UNKNOWN="$(comm -23 <(grep -o 'session-poker\.sh[[:space:]][[:space:]]*[a-z][a-z0-9-]*' "$BRF_BODY" | awk '{ print $2 }' | LC_ALL=C sort -u) \
       <(poker_verbs_listed | LC_ALL=C sort -u) | paste -sd, - | sed 's/,/, /g')"
+    BRF_FNORM=",$(printf '%s' "$BRF_FILES" | tr -d '` '),"
+    if [ -n "$BRF_UNKNOWN" ]; then
+      case "$BRF_FNORM" in
+        *,hooks/session-poker.sh,*) printf '\nVerbs this brief names that are not built yet: %s\n' "$BRF_UNKNOWN" >> "$BRF_BODY"; BRF_UNKNOWN="" ;;
+      esac
+    fi
     if [ -n "$BRF_UNKNOWN" ]; then
       rm -f "$BRF_BODY"
-      die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold; correct the plan's section for $BRF_ID. Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      if [ -n "$UNITS_KEPT" ]; then
+        die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold, and the section stands as $UNITS_KEPT, so it is not corrected now. Nothing was written. The change reaches its writer as a ruling once it runs; next call: bash ${HOOK_DIR}/session-poker.sh rule $BRF_NAME '<the change>' --cause '<why>' --belongs '$BRF_ID'"
+      else
+        die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold; correct the plan's section for $BRF_ID. Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      fi
       exit 1
     fi
     # The sum is of every line below the mark, which goes on the first line last.
