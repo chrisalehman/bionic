@@ -1986,7 +1986,8 @@ END {
 # (backquotes), d, s, x (`$'…'`), p (`${ }`); PD counts a `$( )`'s parens. strip=1 prints each shell line stripped: a
 # comment goes with the blanks before it, as do a whole `#` line in a single-quoted program and a blank top-level
 # line; heredoc and string lines, the shebang, and a line after a backslash continuation stay. keep= an ERE whose
-# matching comment stays; num=1 prefixes `<line> TAB <k | -> TAB`.
+# matching comment stays; num=1 prefixes `<line> TAB <k | -> TAB`. With py=1, strip=1 prints each python line with its
+# comment gone and drops a line left blank, unless it began inside a triple-quoted string; the shebang stays.
 _LINE_LEX_AWK='
 function push(k) { d++; K[d] = k; PD[d] = 0 }
 function lex_strip(k0,   t, c, tag, drop, was) {
@@ -2023,7 +2024,7 @@ function heredoc(s, i,   j, n, c, w, e, strip) {
 }
 BEGIN { n = split(want, a, " "); for (i = 1; i <= n; i++) W[a[i]] = 1; d = 1; K[1] = "c"; hq = 1 }
 py {
-  com = ""; n = length($0)
+  com = ""; n = length($0); pin = tq != ""
   for (i = 1; i <= n; i++) {
     ch = substr($0, i, 1)
     if (tq != "") { if (substr($0, i, 3) == tq) { tq = ""; i += 2 } else if (ch == "\\") i++; continue }
@@ -2033,6 +2034,11 @@ py {
   }
   sq = ""
   if (com != "" && (FNR in W)) printf "%d\t%s\n", FNR, com
+  if (strip) {
+    t = $0
+    if (com != "" && !(FNR == 1 && t ~ /^#!/)) { t = substr(t, 1, length(t) - length(com)); sub(/[ \t]+$/, "", t) }
+    if (pin || t !~ /^[ \t]*$/) { if (num) printf "%d\t-\t%s\n", FNR, t; else print t }
+  }
   next
 }
 inh {
@@ -2095,6 +2101,33 @@ _line_comment_lint() {  # <root> <base> <candidate> -> `<file>:<line> <shapes>` 
   [ -n "$hits" ] || return 0
   printf '%s\n' "$hits"
   return 1
+}
+
+# A file's code at a commit is the lexer's strip of it, so two commits whose code is equal differ in comments and blank
+# lines alone. Only shell and python are lexed; any other file has no code to compare. A file the commit lacks has
+# none.
+_line_code_at() {  # <root> <commit> <file> -> its code; 1 not lexed · 2 the commit unread
+  local py=0
+  case "$3" in *.sh) ;; *.py) py=1 ;; *) return 1 ;; esac
+  git -C "$1" cat-file -e "$2^{commit}" 2>/dev/null || return 2
+  git -C "$1" cat-file -e "$2:$3" 2>/dev/null || return 0
+  git -C "$1" show "$2:$3" 2>/dev/null | LC_ALL=C awk -v strip=1 -v py="$py" "$_LINE_LEX_AWK"
+}
+line_comments_only() {  # <root> <base> <commit> <file> -> 0 the change to the file is comments alone · 1 code · 2 unread
+  local a b
+  a="$(_line_code_at "$1" "$2" "$4")" && b="$(_line_code_at "$1" "$3" "$4")" || return $?
+  [ "$a" = "$b" ]
+}
+
+# Each landed row's change, `<row> TAB <base> TAB <commit>` in landing order: the row's newest published commit and the
+# base of the candidate that made it, `-` when no candidate names it (a landing git saw). 2 the log unread.
+line_row_landings() {  # <plan>
+  local evs
+  { bionic_need reader.sh reader_q_log && evs="$(reader_q_log "$1" --ev candidate,published)"; } || return 2
+  printf '%s\n' "$evs" | awk -F'|' "$_READER_AWK"'
+    ev() == "candidate" { b[line_kv("commit")] = line_kv("base") }
+    ev() == "published" && line_kv("row") != "" && line_kv("commit") != "" { c[r = line_kv("row")] = line_kv("commit"); o[r] = NR }
+    END { for (r in c) printf "%d\t%s\t%s\t%s\n", o[r], r, (b[c[r]] != "" ? b[c[r]] : "-"), c[r] }' | sort -n | cut -f2-
 }
 
 # The comment lint, then the project's static checks: one hit a line; 0 none · 1 hits · 2 unreadable, with why.
