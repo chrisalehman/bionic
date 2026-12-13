@@ -173,8 +173,7 @@ owed_approved() {
   printf '%s\n' "$a"
 }
 
-# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes are kept as approved, whole by one mv; rc 1 when
-# not, bytes other than the drawn <cksum> included.
+# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes, of <cksum> if named, are kept whole by one mv.
 owed_approved_keep() {
   local tmp
   [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
