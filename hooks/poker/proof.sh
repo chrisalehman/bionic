@@ -226,8 +226,7 @@ walk_head() {
 # hold spaces) and WALK_WAVE; exit 1 with the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a
 # criterion of the plan; a CONFIRMED one is a proof with the record as evidence. The record holds a row for every
 # criterion a standing walk proof names, so a later record cannot take a walk from under one; a standing proof naming
-# no criterion of the plan (an id an older writer cut into words) is no walked criterion, which the record could never
-# name, so it refuses nothing. Standing facts are read before the new walk is pending.
+# no criterion of the plan, which the record could never name, refuses nothing. Standing facts are read before the new walk is pending.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
   WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
@@ -1117,8 +1116,8 @@ PF_PAIRS_LIST
       fi
     fi
     # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
-    # --question the row that read it, else by its Files in either spelling. Its launch is cancelled in the
-    # run's log after the proof (`units_dispatch_back`); one the log lacks is not returned. The next landing readies it.
+    # --question the row that read it, else by its Files, either spelling. Its launch is cancelled in the
+    # run's log after the proof (`units_dispatch_back`); one the log lacks stays. The next landing readies it.
     # With --reader a row returns only to its own reader, once each question it carries is read at this head;
     # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
@@ -1169,13 +1168,13 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens the person's waive ask at once, under the judge's key; a passing reading of the question
-    # closes it.
+    # A failing reading opens the waive ask, under the judge's key; a passing one closes it unless a pass it replaced
+    # owes a fix.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
         fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
                 "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION" ;;
-        pass) proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
+        pass) proof_question_owes "$PV_PLAN" "$PV_REPO" "$PF_QUESTION"; [ $? -ne 1 ] || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
       esac
     fi
     PF_FIELDS=""; [ -z "$PF_QUESTION" ] || PF_FIELDS=" question=$PF_QUESTION reader=$PF_READER result=$PF_RESULT scope=$PF_SCOPE ($PF_ROLE)"
@@ -1440,8 +1439,8 @@ FM_FINDING
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
-  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written. Facts
-  # that cannot be read are said on stderr, and the return is 2.
+  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written;
+  # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_findings_standing \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
@@ -1452,9 +1451,7 @@ FM_FINDING
     DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
     DSP_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
-    # Every finding's events in one pass, and its born rows in one more: `<id> TAB <newest move> TAB <the row a move to
-    # fixed names> TAB <1 when deferred> TAB <newest stated sentence, unescaped>` and `<id> TAB <rows>`, read by id with
-    # no process started.
+    # Per finding `<id> TAB <newest move> TAB <its fixed row> TAB <1 deferred> TAB <sentence>`, and `<id> TAB <born rows>`.
     DSP_FMOVES="$(printf '%s\n' "$DSP_FEV" | awk "$(proof_bind_awk)"'
   function unesc(s,   o, i, c) { o = ""; for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (c == "\\" && i < length(s)) { i++; c = substr(s, i, 1) } o = o c }; return o }
   { b = proof_bound($0); if (b == "") next
@@ -1478,7 +1475,6 @@ FM_FINDING
           *$'\n'"$DSP_FID "*) DSP_RX=$'\n'"$DSP_STAND"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID "}"; read -r _ _ DSP_P _ <<< "${DSP_RX%%$'\n'*}" ;;
           *) continue ;;
         esac
-        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the pass above.
         DSP_MOVED=""; DSP_MV=""; DSP_DEF=0; DSP_ST=""; DSP_ROWS=""
         case $'\n'"$DSP_FMOVES" in
           *$'\n'"$DSP_FID"$'\t'*)
