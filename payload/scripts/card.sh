@@ -2288,7 +2288,7 @@ aside|decisions|decision|approve:release|||
 preview|end|reason|every decision|||
 reply|end|decision|every decision|||'
 
-# The sorts of the orchestrator's calls, in drawn order: <sort>|<one>/<many>.
+# The orchestrator's calls' sorts, in drawn order: <sort>|<one>/<many>.
 CARD_RELEASE_CALLS='design|design call/design calls
 fourth-fix|fourth-fix call/fourth-fix calls
 raise|raise of the fix cap/raises of the fix cap
