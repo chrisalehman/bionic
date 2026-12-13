@@ -109,6 +109,9 @@ expect_eq "W-5d …and the plan stands approved" "yes|yes|yes" "$(pa_approved "$
 expect_eq "W-6 the plan's approval time stays the first approval's, so the run's window does not move" \
   "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
   "$(pa_lib proof.sh owed.sh -- 'proof_facts_at "$1" >/dev/null && owed_approved_ready' "$PW")"
+expect_eq "W-6b …in the kept fold too, whose asks and counts since the approval read it" \
+  "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
+  "$(pa_lib reader.sh -- 'reader_kept_read "$1" state "\$1 == \"run\" { print line_kv(\"step3\") }"' "$PW")"
 
 section "§READERS: after an amendment every reader of the approved text answers from the amended one (AC-20.2)"
 # fails-when: the kept copy is not rewritten, so the budget reads the old allowance and the changed task's brief and
