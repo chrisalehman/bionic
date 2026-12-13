@@ -1677,7 +1677,7 @@ DSP_READINGS
   # with that code. It writes no proof: `proof-add regression` is its line's one writer and judges any log, so a project
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way; `floor-attestation:` is refused first (`proof_floor_retired`).
-  # RULE 1 to 3 below refuse a whole run. A head past the last run is run again.
+  # RULE 1-3 below refuse a whole run. A head past the last run is run again.
   # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's

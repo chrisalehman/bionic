@@ -467,8 +467,8 @@ _proof_priority_var() {
 #
 #     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
-# exit 1 with the verb's refusal. proof_findings_each <record>... gives each one's lines led by `<record><TAB>`, a
-# refusal `!`, in one start.
+# exit 1 with the verb's refusal. proof_findings_each <record>... leads each one's lines by `<record><TAB>`, a
+# refusal by `!`; one start.
 proof_findings() {
   local out
   [ -f "$1" ] && [ -r "$1" ] || { printf "$_PROOF_NOSPAN" "$1"; return 1; }
@@ -1685,8 +1685,7 @@ _proof_findings_load() {
 }
 # proof_finding_key <var> <question> <title> -> <var>: a question's finding under one title is one, in any pass.
 proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
-# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding a later pass restates;
-# 2 unread.
+# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding restating it; 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
   local k rec q cq="" new="" ps="" docs="" got="" seen="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
