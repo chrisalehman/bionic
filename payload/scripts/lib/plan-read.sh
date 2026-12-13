@@ -453,7 +453,7 @@ plan_size_room() {  # <plan> -> `<n> <by>`
 _PLAN_RAISE_AWK='
     function raise_of(   a) { a = line_kv("allowance"); return a != "" ? a : (line_kv("row") != "" ? "fix-cap" : "") }'
 
-# allowance_raised [<name>] -> rc 0 when `approve raise` moves <name>; with none, each such allowance a line.
+# allowance_raised [<name>] -> 0 when `approve raise` moves <name>; none: each a line.
 allowance_raised() {
   local n
   for n in fix-cap size-room overrun-${PLAN_BUDGETS// / overrun-}; do
@@ -487,8 +487,7 @@ allowance_value() {
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
 }
 
-# allowance_amended <plan> <kept> -> per allowance the plan states otherwise, `moved<TAB><name><TAB><from><TAB><to>` if
-# the kept text states it, else `added<TAB><name>`; a ceiling is `starts-raise <command>`.
+# allowance_amended <plan> <kept> -> `moved\t<name>\t<from>\t<to>` per allowance stated otherwise, else `added\t<name>`.
 allowance_amended() {
   local k was now
   for k in $(allowance_raised); do

@@ -161,8 +161,8 @@ owed_drawn() {
 }
 
 # The plan's text as last approved is `<seal file>.approved` in place of `.seal`, one a plan: outside every tree, and
-# shell writes there are walled. It is read while the newest standing step approval names its sum, or none, as older
-# ones did. owed_approved <plan> -> its path; rc 1 when none stands.
+# shell writes there are walled; read while the newest standing step approval names its sum, or none.
+# owed_approved <plan> -> its path; rc 1 when none stands.
 owed_approved() {
   local a s
   bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" && [ -f "$a" ] \

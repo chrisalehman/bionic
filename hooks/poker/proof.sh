@@ -58,7 +58,7 @@ poker_hold_put() {
   [ -n "$text" ] || return 0
   _log_put "${log#log=}" "$text"
 }
-# poker_then <word>… -> a step taken once the held lines are put; a failed put skips it.
+# poker_then <word>… -> a step taken once the held lines are put.
 poker_then() { printf '%s\n' "$@" > "$POKER_HOLD.then"; }
 poker_verb_held() {
   local out rc l then=()
@@ -321,7 +321,7 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [why=]` event, never the plan.
+  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [sum=] [why=]` event, never the plan.
   #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; no placeholder; asks close.
   #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
@@ -394,7 +394,7 @@ whole_run_at_head() {
     done
     [ -z "$l" ] || AM_FIELDS+=("allowances=$l")
   }
-  approval_keep() {  # <plan> <sum> -> the text kept, or a warning
+  approval_keep() {
     { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$1" "$2"; } \
       || printf 'poker: the text of %s was not kept as approved, so no reader reads an approved text of it and the release card cannot show what changed since\n' "$1" >&2
   }
@@ -476,8 +476,7 @@ whole_run_at_head() {
     fi
     AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
     poker_said "$AP_WHEN" "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
-    # A STEP CARD'S ASK HOLDS THE PLAN'S SUM AS IT WAS DRAWN: the words approve those bytes, so a plan changed since is
-    # refused, and the approval keeps the plan's text, which the release card compares with the plan as it stands.
+    # A step card's ask holds the plan's sum as drawn: the words approve those bytes, so a plan changed since is refused.
     AP_SUM=""; AP_NOW=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
     if [ -n "$AP_SUM" ] && [ "$AP_NOW" != "$AP_SUM" ]; then
