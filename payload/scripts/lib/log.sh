@@ -11,8 +11,7 @@
 #
 # A run's log is one file in the tool's home (lib/seal.sh), published to its address by `log_publish`. An open run
 # found with its log at the address alone takes it in once, with a `hand` line `what=copy` (not under BIONIC_DRY_STEP);
-# a log no plan names, or with no home, is appended at the address. A copy so taken is read only while the log it was
-# taken from holds nothing it lacks (`log_file`); the tool mends neither file.
+# a log no plan names, or with no home, is appended at the address.
 #
 # bash 3.2 (ADR-001).
 
@@ -130,8 +129,7 @@ log_publish() {
   cat "$_LC_COPY" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$_LC_LOG" || { rm -f "$BIONIC_NEW"; return 1; }
 }
 
-# log_file <log> -> _LOG_FILE, the file its lines are in: the home's while one stands, else the log; 0 when it stands,
-# 3 with LOG_STALE when the copy was taken in from the log at its address and that log holds what the copy lacks.
+# log_file <log> -> _LOG_FILE, the home's while one stands, else the log; 0 when it stands, 3 when `_log_stale`.
 log_file() {
   _LOG_FILE="$1" LOG_STALE=""
   if _log_copy_place "$1" 2>/dev/null && [ -f "$_LC_COPY" ]; then
@@ -141,8 +139,7 @@ log_file() {
   [ -f "$_LOG_FILE" ]
 }
 
-# _log_stale <log> <copy> -> 0 with LOG_STALE when <copy> was taken in from <log> (`_log_taken`) and <log> is longer, or
-# newer and not the copy's first bytes: a copy only grows from what it took, so either is a line it never read.
+# _log_stale <log> <copy> -> 0, LOG_STALE, when <copy> was taken from <log>, which is longer or newer and not its start.
 _log_stale() {
   local a b
   _log_taken "$2" || return 1
@@ -153,10 +150,9 @@ _log_stale() {
   fi
   LOG_STALE="the run's log at $1 holds lines its copy $2 lacks (it is longer, or newer and not where the copy starts), so nothing is read from the copy; neither is mended: put the lines the copy lacks into it, or move the log at its address aside, then ask again"
 }
-_log_taken() { grep -qF '|ev=hand|what=copy|' "$1" 2>/dev/null; }  # <copy> -> 0 when it was taken in from its address
+_log_taken() { grep -qF '|ev=hand|what=copy|' "$1" 2>/dev/null; }
 
-# log_moved_say <plan> -> one line, once a run: where its log was and where it is, when its copy was taken in from the log
-# at its address; 1, nothing said, for a log made in the home or one said already (`<copy record>.moved`).
+# log_moved_say <plan> -> once a run, where a taken-in log was and is; 1 none.
 log_moved_say() {
   local log m
   _log_reader && log="$(reader_log "${1:-}" 2>/dev/null)" && _log_copy_place "$log" && [ -f "$_LC_COPY" ] || return 1
