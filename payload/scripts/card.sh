@@ -2372,13 +2372,12 @@ _card_release_read() {  # facts on stdin -> RL_ALL, each listed kind's facts in 
   return 0
 }
 
-# The record of what the card counts and what it does not draw, and the count of each counted kind: RL_COUNTS holds
-# `<kind> <n>` per count kind with facts. The record is written whole or not at all, never through a link.
+# The record of what the card counts or leaves undrawn, and RL_COUNTS, `<kind> <n>` per count kind with facts, which
+# the card draws though the record cannot be written. It is written whole or not at all, never through a link.
 _card_release_record() {  # <record file> -> 0; 1 when the record could not be written
   local f="$1" tmp l facts=""
-  # The counts are worked out whether or not the record can be written, so the card still draws them.
   tmp="$(_card_release_new "$f")"
-  # A counted finding's code not run again is listed with the landings that read it, as the card draws a reason's.
+  # A counted finding's code not run again is listed with the landings that read it.
   while IFS= read -r l; do
     case "$l" in
       finding-*"$CARD_TAB"*)
