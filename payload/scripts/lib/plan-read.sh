@@ -453,8 +453,7 @@ plan_size_room() {  # <plan> -> `<n> <by>`
 _PLAN_RAISE_AWK='
     function raise_of(   a) { a = line_kv("allowance"); return a != "" ? a : (line_kv("row") != "" ? "fix-cap" : "") }'
 
-# allowance_raised [<name>] -> rc 0 when `approve raise` moves <name>, the person's words its reason; with none, each
-# such allowance a line. The verb's parse, allowance_value and allowance_amended read this list alone.
+# allowance_raised [<name>] -> rc 0 when `approve raise` moves <name>; with none, each such allowance a line.
 allowance_raised() {
   local n
   for n in fix-cap size-room overrun-${PLAN_BUDGETS// / overrun-}; do
@@ -488,8 +487,8 @@ allowance_value() {
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
 }
 
-# allowance_amended <plan> <kept> -> per allowance the plan states otherwise: `moved<TAB><name><TAB><from><TAB><to>` for
-# one the kept text states, else `added<TAB><name>`. A `starts-raise:` ceiling is named `starts-raise <command>`.
+# allowance_amended <plan> <kept> -> per allowance the plan states otherwise, `moved<TAB><name><TAB><from><TAB><to>` if
+# the kept text states it, else `added<TAB><name>`; a ceiling is `starts-raise <command>`.
 allowance_amended() {
   local k was now
   for k in $(allowance_raised); do

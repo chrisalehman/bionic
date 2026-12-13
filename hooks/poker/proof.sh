@@ -58,7 +58,7 @@ poker_hold_put() {
   [ -n "$text" ] || return 0
   _log_put "${log#log=}" "$text"
 }
-# poker_then <word>… -> a step the held verb takes in its own shell once its lines are in the log; a failed put skips it.
+# poker_then <word>… -> a step taken once the held lines are put; a failed put skips it.
 poker_then() { printf '%s\n' "$@" > "$POKER_HOLD.then"; }
 poker_verb_held() {
   local out rc l then=()
@@ -394,7 +394,7 @@ whole_run_at_head() {
     done
     [ -z "$l" ] || AM_FIELDS+=("allowances=$l")
   }
-  approval_keep() {  # <plan> <sum> -> the plan's text kept as approved, or a warning that no approved text is read
+  approval_keep() {  # <plan> <sum> -> the text kept, or a warning
     { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$1" "$2"; } \
       || printf 'poker: the text of %s was not kept as approved, so no reader reads an approved text of it and the release card cannot show what changed since\n' "$1" >&2
   }
@@ -507,7 +507,6 @@ whole_run_at_head() {
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
       exit 2
     fi
-    # The text is kept once the approval naming its sum is in the log, so a failed append leaves the earlier text read.
     case "$AP_NAME" in plan|step[012]) poker_then approval_keep "$PV_PLAN" "$AP_NOW" ;; esac
     case "$AP_NAME" in
       plan)
