@@ -612,8 +612,7 @@ proof_move_line() {
     END { if (l != "") print l }'
 }
 
-# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding of a review, replaced ones read from their items,
-# whose newest whole move is to fixed.
+# _proof_moved_fixed <plan> -> `<row><TAB><record>#<n>` per finding of a review whose newest whole move is to fixed.
 _proof_moved_fixed() {
   local k a b c p=""
   _proof_reviews_load "$1" || return 2
@@ -631,7 +630,7 @@ _proof_moved_fixed() {
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
 # each question and scope's newest pass, then of a pass it replaced, unrestated and unsettled; rc 2 when unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got n s r t mv e f all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
+  local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got n s r t mv e f x all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
   [ -f "$plan" ] || return 0
   [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reader_load && _proof_roots_load && _proof_fields || return 2
@@ -670,7 +669,7 @@ proof_findings_standing() {
       f=""; e="$rec#$n"
       while [ -n "$e" ]; do
         case "$_PROOF_FIXED_IDS$all" in *"$nl$e$nl"*) f=1; break ;; esac
-        _proof_earlier_var "$e"; e="$_PROOF_EARLIER"
+        x="$nl$_PROOF_RESTATED"; case "$x" in *"$nl$e$tab"*) x="${x#*"$nl$e$tab"}"; e="${x%%"$nl"*}" ;; *) e="" ;; esac
       done
       if [ "$k" = P ]; then
         case "$_PROOF_RESTATED" in *"$tab$rec#$n$nl"*) continue ;; esac
@@ -684,12 +683,6 @@ $got
 PROOF_STANDING_FINDINGS
   done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
-}
-# _proof_earlier_var <id> -> _PROOF_EARLIER, the id it restates, else empty.
-_proof_earlier_var() {
-  local l=$'\n'"$_PROOF_RESTATED" t=$'\t'
-  _PROOF_EARLIER=""
-  case "$l" in *$'\n'"$1$t"*) l="${l#*$'\n'"$1$t"}"; _PROOF_EARLIER="${l%%$'\n'*}" ;; esac
 }
 # proof_question_owes <plan> <tree> <question> -> 0 when a replaced pass of it holds a standing finding to fix; 1 not.
 proof_question_owes() {
@@ -1361,11 +1354,10 @@ _proof_held_id() {  # <plan> -> the name its files take in a held command's dire
   printf '%s' "$id"
 }
 
-# Inside a held command the first ask fills the hold from one read and one fold of the log: `fold-<id>` with
-# its index `.hot` beside it led by the key, the lines it read as `lines-<id>`, and `key-<id>` naming the key, written
-# last. Every later ask of the command, in any process, takes those files by path until an append (lib/log.sh
-# `_log_moved` removes every `key-`); a judgment's entry (`_PROOF_FRESH`) takes them only while the log's size is
-# their key's.
+# Inside a held command the first ask fills the hold from one read and fold of the log: `fold-<id>`, its index `.hot`
+# led by the key, the lines read as `lines-<id>`, and `key-<id>` naming the key, written last. Later asks, in any
+# process, take those files until an append (lib/log.sh `_log_moved` removes every `key-`); a judgment's entry
+# (`_PROOF_FRESH`) takes them only while the log's size is their key's.
 _PROOF_HELD_ID=""; _PROOF_HELD_FOLD=""; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; _PROOF_FACTS_LIBSUM=""; _PROOF_TEXT_IX=""
 _proof_facts_hold() {  # <plan> -> 0 with _PROOF_HELD_FOLD the facts' file (empty for no run) and _PROOF_FACTS_KEY its key; 2, one line on stderr, when they cannot be read
   local plan="${1:-}" d="$_PROOF_HELD_DIR" id k="" f h g fresh="" z

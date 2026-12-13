@@ -226,8 +226,7 @@ walk_head() {
 # hold spaces) and WALK_WAVE; exit 1 with the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a
 # criterion of the plan; a CONFIRMED one is a proof with the record as evidence. The record holds a row for every
 # criterion a standing walk proof names, so a later record cannot take a walk from under one; a standing proof naming
-# no criterion of the plan (an id an older writer cut into words) is no walked criterion, which the record could never
-# name, so it refuses nothing. Standing facts are read before the new walk is pending.
+# no criterion of the plan, which the record could never name, refuses nothing. Standing facts are read before the new walk is pending.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
   WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
@@ -1379,8 +1378,8 @@ FM_FINDING
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
-  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written. Facts
-  # that cannot be read are said on stderr, and the return is 2.
+  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written;
+  # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_findings_standing \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
