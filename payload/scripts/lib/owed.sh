@@ -161,14 +161,19 @@ owed_drawn() {
 }
 
 # The plan's text as last approved is `<seal file>.approved` in place of `.seal`, one a plan: outside every tree, and
-# shell writes there are walled. owed_approved <plan> -> its path; rc 1 when none stands.
+# shell writes there are walled; read while the newest standing step approval names its sum, or none.
+# owed_approved <plan> -> its path; rc 1 when none stands.
 owed_approved() {
-  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && [ -f "${_SEAL_FILE%.seal}.approved" ] || return 1
-  printf '%s\n' "${_SEAL_FILE%.seal}.approved"
+  local a s
+  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" && [ -f "$a" ] \
+    && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 1
+  s="$(_proof_facts_awk -F'|' "$_READER_AWK"'
+    ev() == "approval" && (k = line_kv("key")) ~ /^step[0-3]$/ && k >= m { m = k; s = line_kv("sum") } END { print s }')" || return 1
+  [ -z "$s" ] || [ "$(cksum < "$a")" = "$s" ] || return 1
+  printf '%s\n' "$a"
 }
 
-# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes are kept as approved, whole by one mv; rc 1 when
-# not, bytes other than the drawn <cksum> included.
+# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes, of <cksum> if named, are kept whole by one mv.
 owed_approved_keep() {
   local tmp
   [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
