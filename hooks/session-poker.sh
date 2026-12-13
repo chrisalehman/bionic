@@ -1417,7 +1417,7 @@ said_load() {
 }
 
 # said_check: the one check that words are the person's own. --after <the ask's ISO UTC, or none>: a short quote
-# counts only in a prompt typed after it, with none a whole prompt; --since: any quote, after SAID_SINCE_WHAT (the ask).
+# counts only in a prompt typed after it, with none a whole prompt; --since: any quote after SAID_SINCE_WHAT (the ask).
 # 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
 said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   local at="" since="" rc
