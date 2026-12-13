@@ -579,6 +579,30 @@ expect_contains "DL-3RD the late commit after it is the first again" "ran out of
 expect_absent "DL-3RD …naming no doctor" "/bionic:doctor" "$HT_ERR"
 expect_absent "DL-3RD …and no bypass verb" "session-poker.sh bypass" "$HT_ERR"
 
+section "JOBWARN — the shell's job-control warning never joins a hook's message"
+# fails-when: either start in context.sh's deadline wrapper turns job control on bare, so the warning the shell prints
+# under load (`child setpgid … Operation not permitted`) reaches the hook's stderr, in front of a pass's silence (JW-1)
+# or a late refusal's words (JW-2, which also starts the late recorder), or a bare `set -m` stands in the file (JW-3).
+# A `set` function loaded through BASH_ENV prints the warning wherever `set -m` runs, as a loaded machine does at the
+# fork; JW-0 proves it prints, and the sleeper seam proves the deadline was armed, so a silence is not an unarmed wall.
+JW_SHIM="$SANDBOX/jw-set.sh"
+printf 'set() { case "${1:-}" in -m) echo "child setpgid (1 to 2): Operation not permitted" >&2 ;; esac; builtin set "$@"; }\n' > "$JW_SHIM"
+JW_SEAM="$SANDBOX/jw-seam"; mkdir -p "$JW_SEAM"; ln -s "$HT_SLOW/sleep" "$JW_SEAM/sleep"
+expect_contains "JW-0 the shim prints the warning where a bare set -m runs" "child setpgid" \
+  "$(BASH_ENV="$JW_SHIM" /bin/bash -c 'set -m; set +m' 2>&1)"
+rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
+JW_PASS="$(PATH="$JW_SEAM:$PATH" BASH_ENV="$JW_SHIM" BIONIC_DEADLINE_S=5 ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW"
+  printf '%s|%s' "$HT_RC" "$HT_ERR")"
+expect_true "JW-1 the wall's deadline was armed for the call" test -e "$HT_SLOW/armed"
+expect_eq "JW-1 a call judged in time passes, and its stderr holds no warning" "0|" "$JW_PASS"
+rm -f "$HT_SLOW/armed" "$HT_SLOW/fired"
+PATH="$HT_SLOW:$PATH" BASH_ENV="$JW_SHIM" BIONIC_DEADLINE_S=1 ht_run /bin/bash "$BIONIC_HOOKS_DIR/bash-walls.sh" "$SANDBOX/in/dl-wall.json" "$R_DLW"
+expect_contains "JW-2 a call slowed past its deadline is refused late, in the wall's own words" "ran out of time" "$HT_ERR"
+expect_absent "JW-2 …and no warning joins them" "child setpgid" "$HT_ERR"
+JW_BARE="$(/usr/bin/grep -nE '^[[:space:]]*(set -m|.*[;&|(][[:space:]]*set -m)' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/context.sh" || true)"
+expect_empty "JW-3 context.sh turns job control on nowhere" "$JW_BARE"
+expect_true "JW-3 …while lib/suite.sh, the one helper, does" /usr/bin/grep -q 'set -m' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/suite.sh"
+
 section "ONE-ANSWER — a wall whose deadline passes after it printed an answer prints one answer"
 # fails-when: the late deny follows the fold's: two documents on stdout.
 jq -c '.tool_input.command = "make"' "$SANDBOX/in/dl-wall.json" > "$SANDBOX/in/dl-make.json"
