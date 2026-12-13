@@ -188,8 +188,8 @@ _fx_calls() {
   rm -f "$tmp"
 }
 
-# A row's padding draws a real run's event mix (a 4,346-line log's histogram, its retired debt lines written as stops):
-# of each hundred lines, stop 27, ask 21, run 16, hand 10, verdict 7, room 6, tree 4, dispatch 3, candidate 3, finding 2,
+# A row's padding draws a real run's event mix (a 4,346-line log's histogram, its retired debt lines written as rooms):
+# of each hundred lines, ask 21, room 18, run 16, stop 15, hand 10, verdict 7, tree 4, dispatch 3, candidate 3, finding 2,
 # standing 1. Line j of a row's padding is FX_MIX's place (j - 1) % 100. An upper-case letter opens what the lower-case ones before it close
 # (ask a b A, tree t T, finding f F), and a row's lines are written from its highest j down, so an ask is opened, sent and
 # replied, a tree added and removed and a finding raised and fixed within the row's padding; a closer whose opener lies
@@ -197,7 +197,7 @@ _fx_calls() {
 # repeats: an ask of a kind the core asks, a hand act of the core's reason, a candidate and a standing line each a commit
 # of their own. A thing a printer prints whole, a shown ruling or a ruled decision, is the core's fixed set, so what is
 # printed is the same at any length.
-FX_MIX=srsumabAvsrscvuabArsstTpuabArsmsvkrssfFuabArcvssmxrusspabAvrssmurssrtTssabAruvcmrsspkabArsusrmssrsrv
+FX_MIX=srmumabAvsrmcvuabArsmtTpuabArsmmvkrsmfFuabArcvsmmxrumspabAvrsmmurssrtTmsabAruvcmrsmpkabArsumrmsmrsrv
 _fx_pad() {  # <i> <j> <n> -> line j of row i's n lines of padding
   local i="$1" j="$2" n="${3:-$2}" k top t w
   k="${FX_MIX:$(( (j - 1) % 100 )):1}"
