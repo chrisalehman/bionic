@@ -118,8 +118,8 @@ Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. 
 .bionic/.gitignore                # literally `*` — written on tree creation; this is what
                                   # keeps the whole tree out of git, not the project .gitignore
 .bionic/config.yaml               # optional; `docs-root:` moves <docs-root> off the default;
-                                  # `release-check:`, and `regression-command:`
-                                  # when a project's regression is not tests/run.sh
+                                  # `release-check:`, `landing-command:`, and
+                                  # `regression-command:` when not tests/run.sh
 ```
 
 The first five are lifecycle artifacts and are gated: the governing-skill hook enforces
