@@ -113,7 +113,19 @@ reader_lines() {
   cat "$_LOG_FILE"
 }
 
-_READER_FACTS_AWK='
+# A verdict is a judged run when no regression, its suite named and its result known; it ran here, `admitted=` to `at=`,
+# when not reused. A discarded run was killed, not judged: it replaces no verdict and times nothing.
+_READER_VERDICT_AWK='
+  function run_judged(k, r, s) { return k != "regression" && s != "" && r ~ /^(green|red|none|discarded|absent)$/ }
+  function run_admitted(u, a) { return u == "" ? a + 0 : 0 }
+  function run_killed(r) { return r == "discarded" }'
+# A ruling's, born line's or width's fields keep their first values: first_add(X, from) keeps in FV each field from <from>
+# on that X has none for, returning their names each led by a comma; first_rec(X) is X's fields, each led by `|`.
+_READER_FIRST_AWK='
+  function first_add(X, from,   i, k, g, n) { for (i = from; i <= NF; i++) if ((k = index($i, "=")) > 1 && k < length($i)) {
+      g = substr($i, 1, k - 1); if (!((X, g) in FV)) { FV[X, g] = substr($i, k + 1); FK[X] = FK[X] "|" g; n = n "," g } } return n }
+  function first_rec(X,   n, i, F, r) { n = split(substr(FK[X], 2), F, "|"); for (i = 1; i <= n; i++) r = r "|" F[i] "=" FV[X, F[i]]; return r }'
+_READER_FACTS_AWK="$_READER_VERDICT_AWK$_READER_FIRST_AWK"'
   function rf_ids(s,   a, n, i, e) { n = split(s, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
   # A body is its fields in name order, less ev, at and the of of a cancel; the order is worked out once a line shape.
   function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x, sig) {
@@ -143,8 +155,7 @@ _READER_FACTS_AWK='
     else if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
     if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
     if (t == "cancel") { delete live[id]; return }
-    # a discarded run was killed, not judged: the verdict that stood stays
-    if (t == "verdict" && f["result"] == "discarded" && (id in live)) return
+    if (t == "verdict" && run_killed(f["result"]) && (id in live)) return
     # a step or approval given again stands at its new place
     if ((named == "step" || named == "approval") && (id in live) && fact[id] == body) delete live[id]
     if ((id in live) && fact[id] == body) return
@@ -200,9 +211,8 @@ _READER_FILL_AWK='
   E == "hand" && line_kv("what") == "turn-end-unjudged" { LN++ }
   E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
   E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
-    X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; OV[X, "of"] = E; OV[X, f] = line_kv(f) }
-    if (E !~ /^(dispatch|decision|unborn)$/) for (i = 3; i <= NF; i++) if (OV[X, g = substr($i, 1, index($i, "=") - 1)] == "") {
-      OV[X, g] = substr($i, length(g) + 2); J = J || g ~ /^(recorded|pushed|shown)$/ } }
+    X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; FV[X, f] = line_kv(f) }
+    if (E !~ /^(dispatch|decision|unborn)$/ && first_add(X, 3) ~ /,(recorded|pushed|shown)(,|$)/) J = 1 }
   E == "run" && !J { V = line_kv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V); B = (V in RF_RUN) ? RF_RUN[V] : ""
     s = ""; n = split("log head key tree landing request", F, " "); for (i = 1; i <= n; i++) if ((v = line_kv(F[i])) != "") s = s "|" F[i] "=" v; RF_RUN[V] = s }
   $1 == "run/v1" && E == "approval" && (V = line_kv("key")) !~ /^standing[.]/ && V != "" && !index("," AP ",", "," V ",") { AP = AP (AP == "" ? "" : ",") V }
@@ -449,7 +459,7 @@ _READER_STATE_AWK='
     if (sE == "ruling" && ("\001ruling|id=" vf("id")) in SA) return
     if (sE ~ /^(ruling|dispatch|born|unborn|width|held)$/) { F[1] = sE == "ruling" ? "id" : sE == "width" ? "key" : "row"
       sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn|held)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
-      else for (i = 3; i <= NF; i++) if (sg(X, V = substr($i, 1, index($i, "=") - 1)) == "") ss(X, V, substr($i, length(V) + 2))
+      else { FV[X, F[1]] = vf(F[1]); first_add(X, 3); SA[X] = X first_rec(X) }
       if (sE == "ruling" && sg(X, "shown") != "") { W = "\001ruling|id=" vf("id"); sn(W); SA[W] = W substr(SA[X], length(X) + 1); delete SA[X] } }
     if (sE == "ask") { if ((V = vf("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); sn(X = "ask|key=" V "|round=" (R = (W = vf("round")) == "" ? 1 : W))
       if (sg(X, "state") == "") { ss(X, "state", "open"); ss(X, "sent", "-") } if (sg(X, "opened") == "" && vf("reply") == "") ss(X, "opened", sT)
