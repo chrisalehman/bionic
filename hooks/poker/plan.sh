@@ -1408,12 +1408,24 @@ BRF_EOF
       fi
     } > "$BRF_BODY"
 
-    # Every session-poker verb the file names must be one the usage lists; refused here, where the section can be fixed.
+    # Every session-poker verb the file names must be one the usage lists, so that no brief sends a writer to run a verb
+    # that does not exist. The one row whose Files name hooks/session-poker.sh is the row that adds verbs: its brief is
+    # drawn, and says which verbs it names that are not built yet.
     BRF_UNKNOWN="$(comm -23 <(grep -o 'session-poker\.sh[[:space:]][[:space:]]*[a-z][a-z0-9-]*' "$BRF_BODY" | awk '{ print $2 }' | LC_ALL=C sort -u) \
       <(poker_verbs_listed | LC_ALL=C sort -u) | paste -sd, - | sed 's/,/, /g')"
+    BRF_FNORM=",$(printf '%s' "$BRF_FILES" | tr -d '` '),"
+    if [ -n "$BRF_UNKNOWN" ]; then
+      case "$BRF_FNORM" in
+        *,hooks/session-poker.sh,*) printf '\nVerbs this brief names that are not built yet: %s\n' "$BRF_UNKNOWN" >> "$BRF_BODY"; BRF_UNKNOWN="" ;;
+      esac
+    fi
     if [ -n "$BRF_UNKNOWN" ]; then
       rm -f "$BRF_BODY"
-      die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold; correct the plan's section for $BRF_ID. Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      if [ -n "$UNITS_KEPT" ]; then
+        die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold, and the section stands as $UNITS_KEPT, so it is not corrected now. Nothing was written. The change reaches its writer as a ruling once it runs; next call: bash ${HOOK_DIR}/session-poker.sh rule $BRF_NAME '<the change>' --cause '<why>' --belongs '$BRF_ID'"
+      else
+        die "REFUSED — the brief for $BRF_ID would name session-poker.sh $BRF_UNKNOWN, which the verb listing does not hold; correct the plan's section for $BRF_ID. Nothing was written. Then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
+      fi
       exit 1
     fi
     # The sum is of every line below the mark, which goes on the first line last.
