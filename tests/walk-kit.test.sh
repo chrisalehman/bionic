@@ -4,6 +4,7 @@
 #   §ENV            the sign-in folder is named by a path no reader's HOME changes
 #   §DRIVE          start, send, keys, the screen and the stand-ins
 #   §BUILD          the staged builder makes each project a run at Step 4
+#   §ONE-HOME       the builder calls the rehearsal's one writer of typed words and one play
 #   §REFUSED        no python3, claude, dependency or tree, or a folder holding something: nothing staged
 #   §NO-CREDENTIAL  the settings folder is never copied
 # FIXTURE FIDELITY: the real kit and payload; a planted HOME, plugin index and claude stand in for the person's.
@@ -34,7 +35,7 @@ for d in $(jq -r '.dependencies[] | "\(.name)@\(.marketplace)"' "$BIONIC_SCRIPTS
   IDX="$(jq --arg k "$d" --arg p "$p" '.plugins[$k] = [{installPath: $p}]' <<<"$IDX")"; DEPS="$DEPS ${d%@*}"
 done
 printf '%s\n' "$IDX" > "$HOME/.claude/plugins/installed_plugins.json"
-rc_of() { awk -v L="($2)" 'index($0, L) { on = 1; next } on && /^  rc=/ { print; on = 0 }' "$1" | paste -sd'|' -; }
+rc_of() { awk -v L="($2, " '/^  rc=/ && index($0, L) { print $1 }' "$1" | paste -sd'|' -; }
 stage() { PATH="$T/fake:$PATH" bash "${2:-$WALK/stage.sh}" "$1"; }
 M="$T/m/tests/walk/stage.sh"
 mkdir -p "$T/m/tests" && cp -R "$WALK" "$T/m/tests/walk" && ln -s "$BIONIC_SCRIPTS_DIR/payload" "$T/m/payload" \
@@ -103,7 +104,7 @@ PY="$T/s1/py-project"
 BO="$(bash "$T/s1/drv/mkrun.sh" "$PY" "$T/s1/drv/content-py.sh" 2>&1)"; RB=$?
 expect_status "(b1) the python project is built" 0 "$RB"
 expect_contains "(b2) …its plan at Step 4" "built py-project: .bionic/docs/plans/epic-01-walk/wave-01-walk.plan.md" "$BO"
-expect_eq "(b3) …entered by the tool's own advance" "  rc=0" "$(rc_of "$T/s1/cap/build-py-project.txt" 'current 4')"
+expect_eq "(b3) …entered by the tool's own advance" "rc=0" "$(rc_of "$T/s1/cap/build-py-project.txt" 'enter Step 4')"
 expect_eq "(b4) every commit is by the declared test identity" "$BIONIC_TEST_NAME <$BIONIC_TEST_EMAIL>" "$(git -C "$PY" log --format='%an <%ae>' | sort -u)"
 expect_eq "(b5) git's user in the project, read under the walk's environment alone" "$BIONIC_TEST_NAME" \
   "$(env -i PATH="$PATH" bash -c '. "$1/drv/env.sh" && git -C "$1/py-project" config user.name' _ "$T/s1" 2>&1)"
@@ -114,11 +115,18 @@ expect_true "(b7) python's tests leave __pycache__ in the project" test -d "$PY/
 expect_eq "(b8) …which git ignores: the stray file alone is untracked" "?? stray.txt" "$(git -C "$PY" status --porcelain)"
 SO="$(bash "$T/s1/drv/mkrun.sh" "$T/s1/sh-project" "$T/s1/drv/content-sh.sh" 2>&1)"; RS=$?
 expect_status "(b9) the shell project is built, its three born fixes registered" 0 "$RS"
-expect_eq "(b10) …each by task-add, exit 0" "  rc=0|  rc=0|  rc=0" \
+expect_eq "(b10) …each by task-add, exit 0" "rc=0|rc=0|rc=0" \
   "$(for i in 2 3 4; do rc_of "$T/s1/cap/build-sh-project.txt" "task-add T$i"; done | paste -sd'|' -)"
 expect_eq "(b11) …each second opinion asked of the builder's own stand-in" "3" "$(/usr/bin/grep -c 'claude -p --model' "$T/s1/builder-claude.log")"
 expect_contains "(b12) …the kit's claude, which objects here, logs the walk's own calls" "claude --version" "$(cat "$T/s1/claude-calls.log")"
 expect_absent "(b13) …and the builder asked it nothing" "claude -p" "$(cat "$T/s1/claude-calls.log")"
+
+section "§ONE-HOME: the builder calls the rehearsal's one writer of typed words and one play"
+homes() { /usr/bin/grep -rlF -e "$1" "$WALK" "$BIONIC_SCRIPTS_DIR/tests/lib/rehearsal.sh" | sed "s|^$BIONIC_SCRIPTS_DIR/||"; }
+expect_eq "(o1) typed words are written in one file" "tests/lib/rehearsal.sh" "$(homes 'transcript-move/typed.jsonl')"
+expect_eq "(o2) …the skill invoked in one" "tests/lib/rehearsal.sh" "$(homes 'skill:"bionic:canonical-sdlc"')"
+expect_eq "(o3) …the Step 0 card drawn in one" "tests/lib/rehearsal.sh" "$(homes 'step0')"
+expect_contains "(o4) the builder calls the play" "rh_play" "$(cat "$WALK/drv/mkrun.sh")"
 
 section "§REFUSED: no python3, no claude, no installed dependency, no tree or a folder holding something: it says so and stages nothing"
 mkdir -p "$T/n1" "$T/nobin" "$T/noclaude"
