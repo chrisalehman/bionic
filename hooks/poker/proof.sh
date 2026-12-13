@@ -1372,9 +1372,8 @@ FM_FINDING
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
-  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. Every reading's
-  # debt: lines go through `debt add`, run as a child. The plan is not written. Facts that
-  # cannot be read are said on stderr, and the return is 2.
+  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written. Facts
+  # that cannot be read are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_findings_standing \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
@@ -1404,10 +1403,8 @@ FM_FINDING
         say "review $(clean "$DSP_EV") ($DSP_Q) cannot be read: $(clean "$DSP_GOT")"
         continue
       fi
-      DSP_DEBT=0
       while IFS='	' read -r DSP_N DSP_S DSP_R DSP_W _ _ DSP_T DSP_SAID; do
         [ -n "$DSP_N" ] || continue
-        [ "$DSP_N" != debt ] || { DSP_DEBT=1; continue; }
         DSP_FID="$DSP_EV#$DSP_N"
         case $'\n'"$DSP_STAND" in
           *$'\n'"$DSP_FID "*) DSP_RX=$'\n'"$DSP_STAND"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID "}"; read -r _ _ DSP_P _ <<< "${DSP_RX%%$'\n'*}" ;;
@@ -1457,12 +1454,6 @@ FM_FINDING
       done <<DSP_FINDINGS
 $DSP_GOT
 DSP_FINDINGS
-      # The debt verb runs in a subshell with the operands `debt add <record> <plan>` would take, over the facts held
-      # here, so no poker process starts.
-      if [ "$DSP_DEBT" = 1 ]; then
-        ( cd "$PV_REPO" || exit 2
-          DEBT_SUB=add DEBT_A="$DSP_EV" DEBT_B="" DEBT_C="" DEBT_PLAN_ARG="$PV_PLAN" poker_verb_debt ) 2>&1 || :
-      fi
     done <<DSP_READINGS
 $DSP_READS
 DSP_READINGS
@@ -2039,8 +2030,6 @@ DSP_READINGS
   # root) or the bound run; it writes nothing and exits 0.
   # debt: each act is one `debt` event (`proof_debt_event`), its state the newest event of its concept and kind
   # (`proof_debt_items`):
-  #   add      a record's `debt:` lines (`proof_record_debts`), each held to `debt_line_ok`, one debt per concept and
-  #            kind the run does not hold yet
   #   touched  one more touch on every unburned debt of each blank-separated concept, the run read once
   #   burn     burned by <row>
   #   adopt    the `debt:` lines close-out carried under `## Deferrals` of a continuation, touches and raised-by kept
@@ -2090,40 +2079,7 @@ DSP_READINGS
       printf '%s\n' "$DEBT_HAVE" | awk -F'\t' '{ printf "%s %s \"%s\" touches=%s raised-by=%s%s\n", $1, $2, $3, $5, $4, ($6 == "-" ? "" : " burned=" $6) }'
       exit 0
     fi
-    DEBT_ROWS=""; DEBT_RECREL=""
-    if [ "$DEBT_SUB" = add ]; then
-      case "$DEBT_A" in
-        /*) DEBT_REC="$DEBT_A" ;;
-        *)  DEBT_REC="$DEBT_DOCS/$DEBT_A"; [ -f "$DEBT_REC" ] || DEBT_REC="$REPO_REAL/$DEBT_A" ;;
-      esac
-      if [ ! -f "$DEBT_REC" ]; then
-        die "REFUSED — no record at $DEBT_A; name it as proof-add does, record/<wave>/<file>."
-        exit 2
-      fi
-      DEBT_RECREL="$DEBT_A"
-      case "$DEBT_REC" in "$DEBT_DOCS"/*) DEBT_RECREL="${DEBT_REC#"$DEBT_DOCS"/}" ;; esac
-      # Any record: a reading's, a writer's or assumptions.md, read by the reading's debt arm; `hole` is a kind.
-      if ! DEBT_ROWS="$(PROOF_DEBT_KINDS="$DEBT_KINDS" proof_record_debts "$DEBT_REC")"; then
-        die "REFUSED — $DEBT_ROWS"
-        exit 1
-      fi
-      DEBT_ROWS="$(printf '%s\n' "$DEBT_ROWS" | awk -F'\t' '$1 == "debt"')"
-      if [ -z "$DEBT_ROWS" ]; then
-        say "debt add — the record $DEBT_RECREL carries no debt: line; nothing added"
-        exit 0
-      fi
-      # Every line is held to the grammar before any is written: the line close-out would carry for it must parse, or
-      # the lot is refused, naming it.
-      DEBT_FROM="$(proof_plan_slug "$DEBT_PLAN")"
-      DEBT_BADL="$(printf '%s\n' "$DEBT_ROWS" | while IFS="$(printf '\t')" read -r _dk _dkind _dcon _dsites _ddisp; do
-        _dl="debt: $_dcon $_dkind \"$_dsites\" touches=0 raised-by=$DEBT_RECREL from=$DEBT_FROM"
-        debt_line_ok "$_dl" || { printf '%s\n' "$_dl"; break; }
-      done)"
-      if [ -n "$DEBT_BADL" ]; then
-        die "REFUSED — a debt: line of $DEBT_RECREL does not parse as a debt line: $DEBT_BADL; nothing added."
-        exit 1
-      fi
-    fi
+    DEBT_ROWS=""
     if [ "$DEBT_SUB" = adopt ]; then
       case "$DEBT_A" in
         /*) DEBT_REC="$DEBT_A" ;;
@@ -2167,18 +2123,16 @@ DSP_READINGS
     }
     debt_refuse() { die "REFUSED — the run's log at $DEBT_REL cannot be written; nothing more is written."; exit 2; }
     case "$DEBT_SUB" in
-      add|adopt)
-        # add's rows are `debt <kind> <concept> <sites> <disposition>`, raised by the record; adopt's are
-        # `debt <kind> <concept> <sites> <touches> <raised-by>`, their touches and raised-by kept.
-        if [ "$DEBT_SUB" = add ]; then DEBT_ITEMS="$(printf '%s\n' "$DEBT_ROWS" | awk -F'\t' -v r="$DEBT_RECREL" '{ print $3 "\t" $2 "\t" $4 "\t" r "\t0" }' | debt_sort)"
-        else DEBT_ITEMS="$(printf '%s\n' "$DEBT_ROWS" | awk -F'\t' '{ print $3 "\t" $2 "\t" $4 "\t" $6 "\t" $5 }' | debt_sort)"; fi
+      adopt)
+        # adopt's rows are `debt <kind> <concept> <sites> <touches> <raised-by>`, their touches and raised-by kept.
+        DEBT_ITEMS="$(printf '%s\n' "$DEBT_ROWS" | awk -F'\t' '{ print $3 "\t" $2 "\t" $4 "\t" $6 "\t" $5 }' | debt_sort)"
         DEBT_N=0; DEBT_OLD=0
         while IFS='	' read -r _dn _dc _dk _ds _dr _dt; do
-          if [ "$_dn" = old ]; then DEBT_OLD=$((DEBT_OLD + 1)); [ "$DEBT_SUB" = adopt ] || say "debt add — $_dc $_dk already there"; continue; fi
+          if [ "$_dn" = old ]; then DEBT_OLD=$((DEBT_OLD + 1)); continue; fi
           proof_debt_event "$DEBT_PLAN" "concept=$_dc" "kind=$_dk" "sites=$_ds" "raised-by=$_dr" "touches=$_dt" || debt_refuse
-          DEBT_N=$((DEBT_N + 1)); [ "$DEBT_SUB" = adopt ] || say "debt add — $_dc $_dk $_ds"
+          DEBT_N=$((DEBT_N + 1))
         done <<< "$DEBT_ITEMS"
-        [ "$DEBT_SUB" = adopt ] && say "debt adopt — $DEBT_N adopted, $DEBT_OLD already there: $DEBT_REL" || say "debt add — $DEBT_N added, $DEBT_OLD already there: $DEBT_REL"
+        say "debt adopt — $DEBT_N adopted, $DEBT_OLD already there: $DEBT_REL"
         exit 0
         ;;
       touched|burn)
