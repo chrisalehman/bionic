@@ -12,6 +12,8 @@
 #   §RECORD       the published line holds command= and the log's path, apart from suites=.
 #   §NO-WHOLE-RUN the command asks the gate as a landing, never as a whole run.
 #   §ONE-COMMAND  the brief's Re-executes line, the run and the log name one command, the setting's.
+#   §MANUAL       the rendered pages say the release check runs the last release's code and the declared command runs
+#                 the landing's own, as text.
 #
 # FIXTURE FIDELITY: the model world of tests/lib/landing-world.sh, with the real ready, check and hand landing; only the
 # command is planted, a recording script outside every checkout. §OTHER-RUNNER copies the kept tests/walk/py-project and
@@ -226,5 +228,29 @@ RN0="$(lc_world "")"
 ( cd "$RN0" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" brief T1 w-T1 >/dev/null 2>&1 )
 expect_eq "(on3) with no setting the brief renders and holds no Re-executes line" "yes|0" \
   "$(/usr/bin/grep -q '^Row: T1$' "$RN0/.bionic/docs/record/wave-x/briefs/w-T1.md" 2>/dev/null && echo yes)|$(/usr/bin/grep -c '^Re-executes:' "$RN0/.bionic/docs/record/wave-x/briefs/w-T1.md" 2>/dev/null || :)"
+
+section "§MANUAL: the manual's pages say what runs (AC-5.1)"
+# fails-when: a page says the release check runs the target checkout's or the landing's code, or loses the sentence that
+# says the declared command runs the landing's own code.
+# A clause is the text between a full stop or a semicolon and the next blank, so a table row reads as its clauses.
+lc_clauses() { tr '\n' ' ' < "$1" | sed 's/\([.;]\) /\1\
+/g'; }   # <page> -> one clause a line
+lc_cnt() { grep -c -- "$1" || :; }   # <regex> on stdin -> how many lines match
+for pg in operational-rules dispatch; do
+  PG="$REPO/skills/canonical-sdlc/$pg.md"
+  CL="$(lc_clauses "$PG")"
+  expect_eq "($pg-1) the extractor reads the page: clauses name the declared check" "yes" \
+    "$([ "$(printf '%s\n' "$CL" | lc_cnt 'release-check')" -ge 1 ] && echo yes)"
+  expect_eq "($pg-2) no clause says the check runs in the target checkout" "0" \
+    "$(printf '%s\n' "$CL" | lc_cnt 'target checkout')"
+  expect_eq "($pg-3) no clause names the release check beside the merged commit, the candidate or the landing's code" "0" \
+    "$(printf '%s\n' "$CL" | grep -- 'release-check' | lc_cnt "merged\\|candidate\\|landing's")"
+  expect_eq "($pg-4) one clause says the release check runs the code of the last release" "1" \
+    "$(printf '%s\n' "$CL" | grep -- 'release-check' | lc_cnt 'runs the code of the last release')"
+  expect_eq "($pg-5) one clause says the declared command runs the landing's own code" "1" \
+    "$(printf '%s\n' "$CL" | grep -- 'landing-command:' | lc_cnt "runs the landing's own code")"
+done
+expect_eq "(m1) the rendered pages are what their templates and blocks render" "0" \
+  "$(cd "$REPO" && bash agents-src/render.sh --check >/dev/null 2>&1; echo $?)"
 
 finish
