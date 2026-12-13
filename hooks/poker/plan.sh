@@ -253,7 +253,7 @@ poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
 #   Progress artifact   the Files entry ending .progress.md, else <record dir>/<row>.progress.md, with Cadence; both
 #                       only for a size of 15 or more
 #   Files               the row's Files cell, verbatim, then each path its Suites pin, marked `(pinned by <suite>)`
-#   Suites              `poker_row_suites`'s answer; `none` only for a row writing no code
+#   Suites              `poker_row_suites`'s answer: the Files cell's shell suites, else `none`
 #   Re-executes         the project's `landing-command:`, backticked, for a row writing code; absent with no setting
 #   Row                 the row's id
 # A re-render keeps everything from `## Judgment` on, the orchestrator's; the verb writes there only the two marked
@@ -316,17 +316,13 @@ poker_brief_suites() {
     print out }'
 }
 
-# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES and PRS_SLOT.
-# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries, and nothing a section says; a
-# code row naming none gets the slot, for the orchestrator to fill.
+# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES.
+# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries and nothing a section says; a row
+# naming none gets `none` whatever it writes, so a task with no shell suite starts with no hand edit; what its landing
+# says then is `line_quick_words`'s.
 poker_row_suites() {
-  local files="$3"
-  PRS_SUITES="$(poker_brief_suites "$files")"
-  PRS_SLOT=""
-  if units_writes_head "$files"; then
-    [ -n "$PRS_SUITES" ] || PRS_SLOT="<ORCHESTRATOR: the row names no suite; write the suites that pin its Files>"
-  fi
-  [ -n "$PRS_SUITES" ] || PRS_SUITES="${PRS_SLOT:-none}"
+  PRS_SUITES="$(poker_brief_suites "$3")"
+  [ -n "$PRS_SUITES" ] || PRS_SUITES=none
 }
 
 # poker_brief_record_entry <Files cell> <artifact|progress|named> <row id> -> an entry under record/ for the row, or
@@ -1236,14 +1232,14 @@ EOF
 
     # The suites are `poker_row_suites`'s answer: the Files cell's.
     poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
-    BRF_SUITES="$PRS_SUITES"; BRF_SUITE_SLOT="$PRS_SLOT"
+    BRF_SUITES="$PRS_SUITES"
 
     # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
     BRF_ALL="$(reader_q_log "$PV_PLAN" --ev ruling 2>/dev/null)" || BRF_ALL=""
     BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi
     if [ -n "$BRF_GS" ]; then
-      case "$BRF_SUITES" in none|"$BRF_SUITE_SLOT") BRF_SUITES="$BRF_GS" ;; *) BRF_SUITES="$BRF_SUITES, $BRF_GS" ;; esac
+      case "$BRF_SUITES" in none) BRF_SUITES="$BRF_GS" ;; *) BRF_SUITES="$BRF_SUITES, $BRF_GS" ;; esac
     fi
 
     # Each suite's `# pins:` paths follow the Files on lines of their own, each marked with the suite; the Files reader

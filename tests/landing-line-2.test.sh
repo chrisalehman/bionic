@@ -457,6 +457,42 @@ expect_eq "(cs1) a deleted suite, a helper and a file below tests/ are no suite 
 CS2="$(line_change_suites "$RCS" "$(ll_head "$RCS")" "$HCS")"; CS2R=$?
 expect_eq "(cs2) a change of no suite prints none" "none 0" "$CS2 $CS2R"
 expect_eq "(cs3) a commit git cannot read: exit 1, nothing printed" "|1" "$(line_change_suites "$RCS" "$HCS" 0000000000000000000000000000000000000000; printf '|%s' $?)"
+section "§NO-SUITE-DRIVE: a task naming no shell suite goes from start to its landed line with no edit by hand (AC-1.3)"
+# fails-when: a step of the drive needs the plan or the brief edited by hand, or the landed line says a suite ran.
+nd_world() {  # -> a world whose approved plan holds T3, a library row naming no suite, not yet started
+  local r p
+  r="$(ll_world)" || return 1; p="$(ll_plan "$r")"
+  printf '| T3 | 4 | build | A library file. It names no suite. · complexity: standard | — | 10 | REQ-1 | lib/x.sh, record/wave-x/T3.md | — |\n' >> "$p" \
+    && seal_fixture "$p" "$(ll_log "$r")" && printf '%s' "$r"
+}
+RND="$(nd_world)"; PND="$(ll_plan "$RND")"
+expect_nonempty "(nd0) the world holds the unstarted row T3" "$RND"
+cksum < "$PND" > "$WORLD_ROOT/nd.plan.sum"
+ND_OUT="$( cd "$RND" && env CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" start T3 2>&1 )"; ND_RC=$?
+ND_BRIEF="$(ls "$RND"/.bionic/docs/record/wave-x/briefs/*.md 2>/dev/null | head -1)"
+ND_CALL="$(printf '%s\n' "$ND_OUT" | sed -n 's/^.*start — dispatch: //p' | head -1)"
+ND_NAME="$(printf '%s' "$ND_CALL" | jq -r '.name // empty' 2>/dev/null)"
+ND_TREE="$(printf '%s' "$ND_CALL" | jq -r '.prompt // empty' 2>/dev/null | sed -n 's/^.*Your tree is \([^,]*\), branch.*$/\1/p')"
+expect_eq "(nd1) start T3 exits 0 and prints the call for a dispatch with a tree" "0|1|1" \
+  "$ND_RC|$([ -n "$ND_NAME" ] && echo 1)|$([ -d "$ND_TREE" ] && echo 1)"
+expect_eq "(nd2) …its brief says Suites: none and holds no slot for the orchestrator" "Suites: none|0" \
+  "$(grep -h '^Suites:' "$ND_BRIEF" 2>/dev/null)|$(grep -c '<ORCHESTRATOR' "$ND_BRIEF" 2>/dev/null)"
+cksum < "$ND_BRIEF" > "$WORLD_ROOT/nd.brief.sum"
+printf '%s|row=T3\n' "$(roster_row_fixture status=intended session="$WORLD_SID" name="$ND_NAME" agent_id=b00T3 plan="$PND")" \
+  >> "$RND/.bionic/tmp/roster-$WORLD_SID.state"
+mkdir -p "$ND_TREE/lib" && printf 'x=1\n' > "$ND_TREE/lib/x.sh" && git -C "$ND_TREE" add lib && git -C "$ND_TREE" commit -qm "T3: lib/x.sh"
+printf 'ready\n' >> "$(world_verbs)"
+ND_FROM="$(ll_drain_at "$RND")"
+LL_READY="$( cd "$ND_TREE" && bash "$SPAWN" ready 2>&1 )"; LL_READY_RC=$?
+ll_answer "$RND" T3 "$ND_FROM"
+KND="$(ll_field "$(ll_ev "$RND" published)" commit)"
+expect_nonempty "(nd3) T3 was published" "$KND"
+expect_eq "(nd4) the landed line says the quick checks alone ran, and no suite verdict was written" \
+  "0|none|landed T3 $KND on the quick checks alone: its change adds or changes no suite — owed: stop $ND_NAME|" \
+  "$LL_RC|$(ll_field "$(ll_ev "$RND" published)" suites)|$(ch_landed "$LL_OUT")|$(ch_verdicts "$RND")"
+expect_eq "(nd5) the plan and the brief are the bytes the tool wrote: no edit by hand between start and landing" "same|same" \
+  "$(cksum < "$PND" | cmp -s - "$WORLD_ROOT/nd.plan.sum" && echo same)|$(cksum < "$ND_BRIEF" | cmp -s - "$WORLD_ROOT/nd.brief.sum" && echo same)"
+
 section "§QUICK-WORDS: with no landing command, the landed line and the tick say one sentence, held in one place (AC-4.1)"
 # fails-when: a missing setting returns the row, or a surface keeps a copy of the words of its own. The dispatch wall's
 # match of the tick's line reads the same function: tests/dispatch-preflight-3.test.sh mg-land.b.
