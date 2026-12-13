@@ -2307,9 +2307,8 @@ _card_hang() {  # <hang> <text>
   printf '%s\n' "$line"
 }
 
-# A line outside the decisions never folds: past BIONIC_LINE_WIDTH it is split after its last `;` or `·` that leaves the
-# head within the width, each part its own line, and a part with no such place is cut at a word, `…` in place of the
-# rest. While RL_WHOLE is set that part is printed whole, as the record lists it.
+# A line never folds: past the width it splits after its last `;` or `·` that fits, else is cut at a word, `…` after;
+# RL_WHOLE keeps it whole, for the record.
 _card_line() {  # <text>
   local t="${1:-}" h a b
   _bionic_cols_into "$t"
@@ -2332,8 +2331,7 @@ _card_line() {  # <text>
   printf '%s …\n' "$(_card_rstrip "$t")"
 }
 
-# A line ending in a list names as many items as it holds, at most <cap>, and counts the rest with <more> others:
-# `<a>, <b> and <n> more`; <none> is the line when not one item fits. One awk gives every candidate.
+# `<a>, <b> and <n> more`: what items fit, at most <cap>, the rest and <more> counted; <none> when none fits.
 _card_list_line() {  # <before> <after> <cap> <more> <none> <item>...
   local b="$1" a="$2" cap="$3" x="$4" none="$5" t
   shift 5
@@ -2405,9 +2403,8 @@ _card_release_read() {  # facts on stdin -> RL_ALL, each listed kind's facts in 
   return 0
 }
 
-# The record of what the card counts or leaves undrawn, composed into RL_REC_TMP, and RL_COUNTS, `<kind> <n>` per
-# count kind with facts, which the card draws though the record cannot be written. It is written whole or not at all,
-# never through a link, once the card is drawn (`_card_release_put`).
+# The record of what the card counts or leaves undrawn, in RL_REC_TMP, and RL_COUNTS, `<kind> <n>` per count kind with
+# facts, which the card draws though the record cannot be written. It is put whole or not at all, never through a link.
 _card_release_record() {  # <record file>
   local f="$1" tmp l facts=""
   tmp="$(_card_release_new "$f")"; RL_REC_TMP="$tmp"
@@ -2449,7 +2446,7 @@ _card_release_record() {  # <record file>
       close(o) }')"
 }
 
-# A preview composes the records and writes none: it has no temp, and its lines go to /dev/null.
+# A preview has no temp, so writes no record.
 _card_release_new() { [ -n "$RLK_preview" ] || [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp
 _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace it
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
@@ -2535,7 +2532,7 @@ _card_release_bottom() {
   else printf -- '- The matrix holds no criterion.\n'; fi
 }
 
-# One reason kind's lines, each fact's first field as it came, a line each.
+# One reason kind's lines, a fact each.
 _card_release_lines() {  # <kind>
   local l
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-}"; }; done <<< "$(_card_release_of "$1")"
@@ -2583,7 +2580,7 @@ _card_release_decisions() {
   done <<< "$RLK_aside"
 }
 
-# The opening line is one line: past the width it drops how the decisions are answered, which the decisions show.
+# Past the width it drops how each decision is answered, which the decisions show.
 _card_release_opens() {
   local a n w o
   a="$(printf '%s' "$RLK_aside" | /usr/bin/grep -c .)"; n=$((RL_N + a))
@@ -2598,7 +2595,6 @@ _card_release_opens() {
   _card_line "$o $w."
 }
 
-# The goals not reached, a line each; a goal's open requirements are a list its line holds.
 _card_release_goals() {
   local g o x
   local -a it=()
@@ -2639,7 +2635,6 @@ _card_release_tests() {
   _card_release_counts tests
 }
 
-# Each review's line, its covering landings a list the line holds.
 _card_release_reviews() {
   local l h w
   while IFS= read -r l; do
@@ -2652,7 +2647,6 @@ _card_release_reviews() {
   done <<< "$RLK_review"
 }
 
-# The findings' counts, then those awaiting the person's decision.
 _card_release_findings() {
   local l
   _card_release_counts findings
@@ -2666,7 +2660,7 @@ _card_release_findings() {
   done <<< "$RLK_finding"
 }
 
-# The last line: a preview says it records nothing; else the reply's forms, the example dropped from the line it would pass.
+# Past the width the reply's forms drop the example.
 _card_release_end() {
   local l
   if [ -n "$RLK_preview" ]; then printf 'Preview only: nothing is recorded, and reply cannot act on it.\n'; return 0; fi
@@ -2678,7 +2672,7 @@ _card_release_end() {
   _card_line "$l"
 }
 
-# The sections outside the decisions, in drawn order: <name>, the table's section it draws, and its heading, `-` for none.
+# The sections outside the decisions, in order: <name>|<heading, `-` for none>.
 CARD_RELEASE_SECTIONS='bottom|Bottom line
 goals|-
 middle|-
@@ -2688,10 +2682,8 @@ reviews|Reviews
 findings|-
 end|-'
 
-# What is no decision fits CARD_RELEASE_OUTSIDE lines, each one line. While the card would pass it, the section showing
-# the most lines shows one fewer, its last line `and <n> more — <record>`, the later section on a tie; a section keeps a
-# line beside that count. The lines left off go to the record under their section. With every section at two lines, the
-# card is 30 lines outside its decisions, so the fold always ends within the number.
+# Past CARD_RELEASE_OUTSIDE lines the longest section (the later on a tie) shows one fewer, ending `and <n> more —
+# <record>`, which lists the rest; at two lines each the card is 30 lines, so the fold ends within the number.
 _card_release_outside() {
   local i n s h total best bn k l
   local -a nm=() hd=() body=() len=() keep=()
@@ -2753,7 +2745,6 @@ _card_release() {  # <record file> <its name on the card>; facts on stdin -> the
   RL_REC_NAME="$2"; RL_REC_TMP=""
   _card_release_record "$1"
   _card_release_calls "${1%/*}/calls.md" || printf 'card.sh: release: %s could not be written; the calls are still counted\n' "${1%/*}/calls.md" >&2
-  # Each fact is one line, so a kind's facts are its newlines.
   l="${RLK_goal//[!$'\n']/}"; RL_GOALS="${#l}"; RL_GOALS_MET=0
   while IFS= read -r l; do case "$l" in "goal${CARD_TAB}reached${CARD_TAB}"*) RL_GOALS_MET=$((RL_GOALS_MET + 1)) ;; esac; done <<< "$RLK_goal"
   RL_FINDINGS=0
