@@ -927,4 +927,43 @@ expect_eq "PLAIN-5 AC-7.1 the line under the title is the page for the person's 
   "$(printf '%s\n' "$FC_OUT" | sed -n 2p | /usr/bin/grep -qE '^This page is for your decisions: you owe [0-9]+, [0-9]+ answered by your reply and 1 in your own words\.$' && echo yes)"
 fc_record adversarial-whole adversarial whole
 
+section "§STRUCTURE-FINDING: a structure finding carried is counted among the card's findings, and its record holds its sentence"
+# A structure reviewer writes its flag as a numbered finding like any reviewer; one rated S3 on is deferred, so carried.
+# fails-when: a structure reading's findings are left out of the card's count, or carried with no sentence.
+SR_REL=record/wave-x/critic-structure.md
+SR_SAID='Two copies of the page size can drift apart.'
+printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "result: flag" "scope: piece" \
+  "check: reuse FLAG lib/x.sh:1 sizes the page again, as lib/y.sh does" "check: one-site PASS one owner each" \
+  "check: first-principles PASS no cause worked around" "findings: 1" \
+  "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
+fc_plan "$FC_GOOD"
+new_roster "$RFC"
+printf '%s|questions=structure\n' "$(roster_row_fixture session="$SID" name=sr-crit agent_id=a-sr-crit subagent_type=bionic:critic pushed=severity \
+  files=.bionic/docs/$SR_REL)" >> "$(roster_of "$RFC")"
+sr_count() { printf '%s\n' "$FC_OUT" | sed -n 's/^Findings — \([0-9][0-9]*\)$/\1/p'; }  # the card's count of findings, empty for none
+sr_carried() { fc_facts finding-carried | /usr/bin/grep -c .; }  # the carried findings the card's record lists
+fc_page --preview; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
+poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
+expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
+  "$SR_RC|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
+[ "$SR_RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+fc_page --preview; SR_C1="$((SR_C0 + 1))"
+SR_NOUN="findings carried as known limits"; [ "$SR_C1" != 1 ] || SR_NOUN="finding carried as a known limit"
+expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its count line of carried findings with it" \
+  "$(( ${SR_N0:-0} + 1 ))|$SR_C1|1" "$(sr_count)|$(sr_carried)|$(fc_count "$SR_C1 $SR_NOUN")"
+expect_eq "(sr2) …the record that count line names lists the structure finding with its sentence, and the reviewer's record holds that sentence" "1|1" \
+  "$(fc_facts finding-carried | /usr/bin/grep -F "$SR_REL#1" | /usr/bin/grep -cF "${SR_SAID%.}")|$(/usr/bin/grep -cxF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
+# A duplication is rated S2: nothing carries it, so it waits on the person as one line, as any open finding does.
+SR_REL2=record/wave-x/critic-structure-2.md
+sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^finding: 1 S3 /finding: 1 S2 /' -e 's/^sentence: 1 .*/shown: 1 cat lib\/x.sh\n&/' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
+printf '%s|questions=structure\n' "$(roster_row_fixture session="$SID" name=sr-crit2 agent_id=a-sr-crit2 subagent_type=bionic:critic pushed=severity \
+  files=.bionic/docs/$SR_REL2)" >> "$(roster_of "$RFC")"
+poke "$RFC" proof-add review "$SR_REL2" --question structure --reader sr-crit2; SR_RC2="$RC"
+[ "$SR_RC2" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+fc_page --preview
+SR_DEC="$(fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat)"
+expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the card draws it as a line awaiting the person's decision" \
+  "0|0|1" "$SR_RC2|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL2#1|.*to=deferred" "$FC_LOG")|$(printf '%s\n' "$SR_DEC" | /usr/bin/grep -F "${SR_SAID%.}" | /usr/bin/grep -c 'S2 .*(decision [0-9]')"
+rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
+
 finish

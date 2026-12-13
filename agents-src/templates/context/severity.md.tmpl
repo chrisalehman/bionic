@@ -26,19 +26,3 @@ shown: 1 grep -n 'kill -0' lib/reap.sh
 sentence: 1 A dead job reads as running.
 finding: 2 S4 off - the module header names no owner
 ```
-
-## The debt line
-
-A debt finding is one flush-left line, not counted in `findings:`:
-
-```
-debt: <kind> <concept> <path>:<line>
-debt: <kind> <concept> <path>:<line>, <path>:<line>
-```
-
-`<concept>` is one token, such as `reap-counter`, then its sites, joined by `, `. A site is never `-`; the line has no severity or `on`/`off`.
-
-```
-debt: one-case-abstraction name-registry lib/naming.sh:6
-debt: duplicate reap-counter lib/reap.sh:12, lib/sweep.sh:30
-```

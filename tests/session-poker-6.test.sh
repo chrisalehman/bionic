@@ -409,66 +409,40 @@ expect_eq "SEV-waive4 with the sentence cut from the block, the render runs and 
 expect_eq "SEV-waive4b …and the sentence's extractor finds nothing in it" "" "$(sev_waive "${SEV_CUT#*|}")"
 POKE_BOUND="$SEV_BOUND_WAS"
 
-section "§DEBT-PARSE §DEBT-LEDGER §DEBT-ADVISORY (the verb half): a debt: line is a flag-class finding the reader names by kind and concept, and the run's ledger holds one line per item (wave-30 T22; REQ-11 AC-11.1, AC-11.2, AC-11.3; D2, P2; A-orch-8)"
-# severity.md writes `debt: <kind> <concept> <path>:<line>[, …]` flush left beside the `finding:` lines, uncounted in
-# `findings:`; `proof_findings` reads it as a flag-class line, and one carrying a severity or reach word, or a kind
-# outside the debt table, is refused. `session-poker.sh debt` appends each debt to the run's log.
-dbt_read() {
-  bash -c '. "$1"; proof_reading "$2" adversarial "" 1; echo " rc=$?"' _ "$1" "$2" 2>/dev/null
-}
-dbt_rows() { bash -c '. "$1"; o="$(proof_findings "$2")"; r=$?; printf "%s rc=%s\n" "$o" "$r"' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
-sev_rec dbt-only flag "findings: 0" "debt: one-case-abstraction log_shim lib/a.sh:4"
-expect_regex "DEBT-P1 §DEBT-PARSE a pass whose one finding is a debt: line reads as flag (A-orch-8)" "^flag piece [0-9a-f]+ rc=0$" \
-  "$(dbt_read "$SEV_LIB" "$SEV_DIR/dbt-only.md")"
-sev_rec dbt-pass pass "findings: 0" "debt: one-case-abstraction log_shim lib/a.sh:4"
-expect_contains "DEBT-P1b …and the same pass beside result: pass is refused, its findings giving flag" "its findings give flag" \
-  "$(dbt_read "$SEV_LIB" "$SEV_DIR/dbt-pass.md")"
-expect_eq "DEBT-P2 proof_findings exposes the debt line as a row: debt, kind, concept, sites, burn" \
-  "$(printf 'debt\tone-case-abstraction\tlog_shim\tlib/a.sh:4\tburn') rc=0" "$(dbt_rows dbt-only)"
-# Fails when a debt line carries a severity or a reach, or a kind outside the table.
-for c in "dbt-sev@debt: duplicate tree_count S2 lib/b.sh:2@rates its debt line (debt: duplicate tree_count S2 lib/b.sh:2) with 'S2'" \
-         "dbt-reach@debt: duplicate tree_count on lib/b.sh:2@rates its debt line (debt: duplicate tree_count on lib/b.sh:2) with 'on'" \
-         "dbt-kind@debt: smell tree_count lib/b.sh:2@has a debt line (debt: smell tree_count lib/b.sh:2) whose kind 'smell' is not one of duplicate, unpinned-pair, one-case-abstraction or workaround" \
-         "dbt-site@debt: duplicate tree_count lib/b.sh@has a debt line (debt: duplicate tree_count lib/b.sh) naming 'lib/b.sh' where a site takes <path>:<line>" \
-         "dbt-bare@debt: duplicate tree_count@has a debt line (debt: duplicate tree_count) with no site"; do
-  f="${c%%@*}"; rest="${c#*@}"; line="${rest%%@*}"; want="${rest#*@}"
-  sev_rec "$f" flag "findings: 0" "$line"
-  DBT_OUT="$(dbt_read "$SEV_LIB" "$SEV_DIR/$f.md")"
-  expect_contains "DEBT-P3 §DEBT-PARSE AC-11.1 the reading is refused, naming the line ($f)" "$want" "$DBT_OUT"
-  expect_contains "DEBT-P3 …$f exits 1" " rc=1" "$DBT_OUT"
-done
-sev_st dbt-st flag FLAG "findings: 0" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
-expect_regex "DEBT-P4 a structure reading with a FLAG check and a debt: line beside findings: 0 reads as flag" "^flag piece [0-9a-f]+ rc=0$" \
-  "$(sev_stread dbt-st)"
-sev_st dbt-st-pass flag FLAG "findings: 0"
-expect_contains "DEBT-P4b …and without the debt line the same pass is refused: its findings give pass" "its findings give pass" \
-  "$(sev_stread dbt-st-pass)"
-sed 's/^    \/\^debt:\/ {$/    \/^nodebt:\/ {/' "$SEV_LIB" > "$SEV_MUT/debt.sh"
-expect_eq "DEBT-mut0 the debt mutant differs from the library in one line" "1" "$(diff "$SEV_LIB" "$SEV_MUT/debt.sh" | /usr/bin/grep -c '^>')"
-expect_regex "DEBT-mut1 the debt mutant runs: it reads the S2 off record as flag" "^flag piece [0-9a-f]+ rc=0$" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/t-S2-off.md")"
-expect_contains "DEBT-mut2 …and with the arm gone the debt-only pass is refused as one finding nothing, so DEBT-P1 goes red" \
-  "its findings give pass" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/dbt-only.md")"
+section "§FLAG-FINDING: a structure flag is a numbered finding rated on the harm table, and a debt: line is no line of a review's grammar"
+# A duplication is rated S2 on, which the table sends to fix, so the reuse check that raises it answers FAIL beside it.
+# fails-when: a debt: line is read as a finding again, so a flag with no numbered finding reads flag and never reaches the
+# card's count.
+ff_rows() { bash -c '. "$1"; proof_findings "$2" | cut -f1-5 | tr "\t" " " | paste -sd"|" -' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
+sev_st ff-dup fail FAIL "findings: 1" "finding: 1 S2 on lib/b.sh:2 tree_count is counted again beside lib/c.sh:5" \
+  "shown: 1 grep -n tree_count lib/b.sh lib/c.sh" "sentence: 1 Two copies of the tree count can drift apart."
+expect_regex "FF-1 a duplication rated S2 on beside a FAIL reuse check reads as fail" "^fail piece [0-9a-f]+ rc=0$" "$(sev_stread ff-dup)"
+expect_eq "FF-1b …and its one row is finding 1, S2 on at its site, sent to fix" "1 S2 on lib/b.sh:2 fix" "$(ff_rows ff-dup)"
+sev_st ff-mix flag FLAG "findings: 1" "finding: 1 S3 on lib/d.sh:1 a registry holds one scheme and has one caller" \
+  "sentence: 1 A naming step you never vary costs a file to read." "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
+expect_eq "FF-2 a record holding a finding and a debt: line rows the finding alone" "1 S3 on lib/d.sh:1 defer" "$(ff_rows ff-mix)"
+sev_st ff-debt flag FLAG "findings: 0" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
+expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is refused: no finding gives the flag" \
+  "its findings give pass" "$(sev_stread ff-debt)"
 
+section "§DEBT-LEDGER §DEBT-ADVISORY (the verb half): the run's ledger holds one line per item, touched, burned and moved by the debt verb (wave-30 T22; REQ-11 AC-11.2, AC-11.3; P2)"
+# The ledger's items are written as debt events; `session-poker.sh debt` touches, burns, moves and lists them. No review
+# record feeds it: `debt add` is no subcommand.
 DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
 DBT_LOG="$(run_log "$PSEV")"
-sev_rec dbt-rec flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" \
-  "debt: one-case-abstraction log_shim lib/a.sh:4" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
 rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-poke "$RSEV" debt add record/wave-01-fixture/dbt-rec.md
-expect_eq "DEBT-L1 §DEBT-LEDGER debt add over the session's bound run exits 0" "0" "$RC"
-expect_contains "DEBT-L1c …naming each item it added" "poker: debt add — log_shim one-case-abstraction lib/a.sh:4" "$OUT"
-# fails-when: a debt finding in the record with no ledger line.
-DBT_WANT="$(dbt_rows dbt-rec | awk -F'\t' '$1 == "debt" { print $3 " | " $2 " | " $4 }')"
-expect_nonempty "DEBT-L2 precondition: the record's debt rows read back" "$DBT_WANT"
-poke "$RSEV" debt add record/wave-01-fixture/dbt-rec.md "$PSEV"
-expect_eq "DEBT-L3 a second add of the same record, the plan named, exits 0" "0" "$RC"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt add record/wave-01-fixture/dbt-sev.md "$PSEV"
-expect_eq "DEBT-L4 debt add on a record whose debt line carries a severity is refused (exit 1)" "1" "$RC"
-expect_true "DEBT-L4c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
 poke "$RSEV" debt add record/wave-01-fixture/r-ok.md "$PSEV"
-expect_eq "DEBT-L5 debt add on a reading with no debt line exits 0" "0" "$RC"
-expect_true "DEBT-L5c …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
+expect_eq "DEBT-L0 debt add is no subcommand: a usage error (exit 2) naming the five it takes" "2|1" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'debt takes adopt, touched, burn, sites or list')"
+expect_false "DEBT-L0b …and it writes no log" test -e "$DBT_LOG"
+dbt_seed() {  # <concept> <kind> <sites> -> one unburned item, raised by the fixture's review record
+  bash -c '. "$1"; proof_debt_event "$2" "concept=$3" "kind=$4" "sites=$5" raised-by=record/wave-01-fixture/dbt-rec.md touches=0' \
+    _ "$SEV_LIB" "$PSEV" "$@" 2>/dev/null
+}
+dbt_seed log_shim one-case-abstraction lib/a.sh:4; dbt_seed tree_count duplicate "lib/b.sh:2, lib/c.sh:5"
+poke "$RSEV" debt list "$PSEV"
+expect_eq "DEBT-L1 precondition: the two seeded items read back through debt list (exit 0)" "0|2" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -cE '^(log_shim|tree_count) ')"
 poke "$RSEV" debt touched tree_count "$PSEV"
 expect_eq "DEBT-L6 debt touched exits 0 and prints the item with its new count" \
   "0|poker: debt touched — tree_count duplicate touches 1" "$RC|$OUT"
@@ -569,32 +543,8 @@ poke "$RSEV" debt adopt
 expect_eq "DEBT-A7 debt adopt with no continuation is a usage error (exit 2)" "2" "$RC"
 rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 
-# `debt add` reads any record carrying grammar-true `debt:` lines, no `reviewed:` line required; `debt adopt` with no plan
-# named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
-# fails-when: a hole line never reaches debt.md; the unbound adopt writes the predecessor's ledger.
-DBT_ASM="$SEV_DIR/assumptions.md"
-printf '%s\n' "# assumptions — wave-01-fixture" "" \
-  "- A-orch-1 (by hand): adopt carries open rows only, so the readers of a re-keyed session are orphaned." \
-  'debt: hole adopt-orphans hooks/session-poker.sh:2846, payload/scripts/lib/units.sh:2112' \
-  "- A-orch-2: a second assumption, prose only." > "$DBT_ASM"
-expect_false "DEBT-H0 precondition: the run has no ledger yet, and the record carries no reviewed: line" \
-  test -e "$DBT_LOG" -o -n "$(/usr/bin/grep '^reviewed:' "$DBT_ASM")"
-poke "$RSEV" debt add record/wave-01-fixture/assumptions.md "$PSEV"
-expect_eq "DEBT-H1 §DEBT debt add takes an assumptions.md hole line with no reviewed: line (exit 0)" "0" "$RC"
-expect_absent "DEBT-H1d …and the reading's refusal is gone (C24)" "carries no reviewed:" "$OUT"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-printf '%s\n' "# assumptions" "" 'debt: hole born-marker hooks/session-poker.sh born (the born marker is lost)' > "$SEV_DIR/asm-free.md"
-poke "$RSEV" debt add record/wave-01-fixture/asm-free.md "$PSEV"
-expect_eq "DEBT-H2 a hole line whose site is prose, not <path>:<line>, is refused (exit 1)" "1" "$RC"
-expect_true "DEBT-H2c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-mkdir -p "$SEV_DIR/two words"
-printf '%s\n' 'debt: hole spaced-source lib/s.sh:1' > "$SEV_DIR/two words/assumptions.md"
-poke "$RSEV" debt add "record/wave-01-fixture/two words/assumptions.md" "$PSEV"
-expect_eq "DEBT-H3 a record whose path holds a space would write raised-by with a space (A-orch-1's shape): refused (exit 1)" "1" "$RC"
-expect_true "DEBT-H3c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-rm -rf "$SEV_DIR/two words" "$SEV_DIR/asm-free.md" "$DBT_ASM"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-
+# `debt adopt` with no plan named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
+# fails-when: the unbound adopt writes the predecessor's ledger.
 # The unbound adopt: an engaged session bound to no plan, in a root whose only plan is a closed predecessor with its own
 # ledger; `resolve_run`'s `none` arm hands the tick the newest plan by mtime to DISARM, but the debt verb takes no plan
 # it was not given or bound to.
