@@ -40,12 +40,11 @@ frozen_run "$FR" || { echo "release-card-shape: the frozen run was not built" >&
 
 section "BASELINE: the card drawn over the frozen 2.9.0 run equals the kept text; a preview writes nothing, the acting draw its records"
 # fails-when: the copy stands anywhere but the card's head, or keeps a remote a draw could reach; the card's code draws other
-# text over the same run, so a change to the card's shape lands unseen; the preview writes or rewrites a file of the run's
-# record; the acting draw writes its records outside the copy, or none.
+# text over the same run, so a change to the card's shape lands unseen; the preview writes a record; the acting draw none.
 expect_eq "BASE-0 precondition: the copy's working branch is at the card's head, main at the run's base, and no remote" \
   "$FR_HEAD|$FR_BASE|0" \
   "$(git -C "$FR/bionic" rev-parse HEAD)|$(git -C "$FR/bionic" rev-parse main)|$(git -C "$FR/bionic" remote | /usr/bin/grep -c .)"
-# rec_state <folder> -> each file under it, one a line: its path, its modification and change times, its checksum
+# rec_state <folder> -> per file: its path, times and checksum
 rec_state() { ( cd "$1" 2>/dev/null && find . -type f -exec stat -f '%N %m %c' {} + | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort -k3 ); }
 REC_BEFORE="$(rec_state "$FR_REC")"
 frozen_draw "$FR" --preview > "$SANDBOX/card.out" 2> "$SANDBOX/card.err"; BASE_RC=$?
@@ -57,8 +56,7 @@ BASE_KEPT="$FR_FIXTURE/card.txt"
 expect_eq "BASE-3 the card equals the kept baseline, line for line" \
   "$(cksum < "$BASE_KEPT" 2>/dev/null)" "$(cksum < "$SANDBOX/card.out")"
 cmp -s "$BASE_KEPT" "$SANDBOX/card.out" || diff "$BASE_KEPT" "$SANDBOX/card.out" 2>&1 | head -40
-# The acting draw writes the records the card counts. It refuses over a carried finding with no Known-limits sentence, and
-# the 2.9.0 run left one, so the copy states it first.
+# An acting draw refuses over an unstated carried finding, and the 2.9.0 run left one.
 _fr_env "$FR" bash "$BIONIC_HOOKS_DIR/session-poker.sh" finding-move record/wave-60-read-the-log/auditor-evidence-3.md#7 stated \
   'the version the close prints is the release landing'"'"'s' > /dev/null 2>&1
 frozen_draw "$FR" > "$SANDBOX/act.out" 2> "$SANDBOX/act.err"; ACT_RC=$?
@@ -133,7 +131,7 @@ expect_eq "KIND-10 AC-11.1 the three goals their records call met read reached: 
 # `- Not by reply: ` for an ask, and the indented lines under it; a section heading is a line naming one of the card's
 # sections. shape_of <card file> -> `<owed> <decisions> <first decision's line> <last decision line> <lines outside
 # decisions> <longest decision> <lines before the last decision that are not the title, the opening line or a decision>`;
-# with `outside` after the file, the lines outside the decisions instead, one a line.
+# with `outside`, the lines outside the decisions instead.
 shape_of() {
   awk -v emit="${2:-}" '
     function close_dec() { if (cur > longest) longest = cur; cur = 0 }
@@ -144,8 +142,7 @@ shape_of() {
     END { if (emit) exit; close_dec(); s = 0; for (k in stray) if (k + 0 < last) s++
           printf "%s %d %d %d %d %d %d\n", owed, d, first, last, out, longest, s }' "$1"
 }
-# wide_of <card file> -> `<lines outside the decisions> <of them past the line width> <of them indented, but a finding's own line
-# or the landings counted under the whole suite>`: a line the drawer folded shows as an indented line no form names.
+# wide_of <card file> -> `<lines outside the decisions> <past the width> <indented as no form indents>`, a fold being the last.
 . "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/width.sh"
 wide_of() {
   local l n=0 w=0 c=0
@@ -193,10 +190,8 @@ expect_eq "LEN-3 no line outside the decisions passes the line's width or folds 
   "$SO_OUT|0|0" "$SW_N|$SW_WIDE|$SW_CONT"
 
 section "ANY: on any run the opening line is one line, no line outside the decisions folds, and what is no decision fits 40 lines"
-# fails-when: the drawer bounds its card only over the runs a suite kept: the opening line folds when the decisions are many and
-# the run early, a list or a sentence outside the decisions folds onto a second line, or the sections pass 40 lines when each
-# kind the table names holds more facts than a section has room for; the lines left off are not in the record, or a preview
-# writes it.
+# fails-when: with every kind full, the opening line or a line outside the decisions folds, those lines pass 40, the lines
+# left off miss the record, or a preview writes it.
 ANY_DIR="$SANDBOX/any/record/wave-any"; ANY_REC="$ANY_DIR/release-facts.md"; ANY_NAME="record/wave-any/release-facts.md"
 mkdir -p "$ANY_DIR"
 ANY_LONG="a sentence long enough that, said whole, it passes the hundred columns of one line on the card and must be cut"
@@ -249,7 +244,6 @@ expect_eq "ANY-3 no line outside the decisions passes the width or folds onto a 
 expect_eq "ANY-4 the preview writes no record and no list of calls, and says it records nothing" "no|no|1" \
   "$([ -e "$ANY_REC" ] && echo yes || echo no)|$([ -e "$ANY_DIR/calls.md" ] && echo yes || echo no)|$(/usr/bin/grep -c '^Preview only: nothing is recorded' "$SANDBOX/any.out")"
 any_facts | bash "$CARD_SH" release "$ANY_REC" "$ANY_NAME" > "$SANDBOX/any-act.out" 2>/dev/null
-# Each `and <n> more — <record>` line stands for n lines its section left off, listed in the record under that section.
 ANY_FOLDS="$(/usr/bin/grep -E "^and [0-9]+ more — $ANY_NAME\$" "$SANDBOX/any-act.out" | awk '{ s += $2 } END { print s + 0 }')"
 ANY_LISTED="$(awk '/^## / { f = (index($0, " left off the card") > 0); next } f && /^- / { n++ } END { print n + 0 }' "$ANY_REC" 2>/dev/null)"
 expect_eq "ANY-5 drawn to act, the record is written, the card holds the lines it left off as counts naming it, and the record lists each of them" \

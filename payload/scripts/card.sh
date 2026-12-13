@@ -2403,8 +2403,8 @@ _card_release_read() {  # facts on stdin -> RL_ALL, each listed kind's facts in 
   return 0
 }
 
-# The record of what the card counts or leaves undrawn, in RL_REC_TMP, and RL_COUNTS, `<kind> <n>` per count kind with
-# facts, which the card draws though the record cannot be written. It is put whole or not at all, never through a link.
+# The record of what the card counts or leaves undrawn, and RL_COUNTS, `<kind> <n>` per count kind with facts, which
+# the card draws though the record cannot be written. It is written whole or not at all, never through a link.
 _card_release_record() {  # <record file>
   local f="$1" tmp l facts=""
   tmp="$(_card_release_new "$f")"; RL_REC_TMP="$tmp"
@@ -2672,7 +2672,7 @@ _card_release_end() {
   _card_line "$l"
 }
 
-# The sections outside the decisions, in order: <name>|<heading, `-` for none>.
+# <section>|<heading, `-` for none>, in order.
 CARD_RELEASE_SECTIONS='bottom|Bottom line
 goals|-
 middle|-

@@ -903,7 +903,7 @@ poke "$RFC" proof-add review "$SF_B" --question adversarial --reader sf-crit; SF
 SF_ST=""; for SF_ID in "$SF_A#1" "$SF_A#2" "$SF_B#1"; do
   SF_S="$(sed -n "s/^sentence: ${SF_ID##*#} //p" "$RFC/.bionic/docs/${SF_ID%#*}")"; poke "$RFC" finding-move "$SF_ID" stated "$SF_S"; SF_ST="$SF_ST$RC"
 done
-# The reader has reported, so it is acknowledged: the card is no longer early, and its acting draw writes the record sf_count reads.
+# Acknowledged, the reader no longer holds the acting draw early.
 printf 'sweeper-ledger/v1|event=ack|name=sf-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
 expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
   "$SF_R1|$SF_R2|$(/usr/bin/grep -c '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
@@ -926,7 +926,7 @@ SF_N="$(sf_count)"
 expect_eq "(sf1) one line per defect on the card, in known-limits-part and in the PR facts" "1|1|1~0|0|0" "$SF_N"
 # The mutant keys each pass by its record path in the kept fold, so the first pass is never superseded.
 SF_M="$TMPROOT/sf-mut"; mkdir -p "$SF_M/payload"; SF_P=payload/scripts/lib/reader.sh
-# The copy is laid as the tree is, payload/hooks a link to hooks, where card.sh finds the verb its acting draw asks.
+# card.sh finds session-poker.sh through payload/hooks.
 cp -R "$BIONIC_HOOKS_DIR" "$SF_M/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$SF_M/payload/scripts" && ln -s ../hooks "$SF_M/payload/hooks"
 anchor file payload/scripts/lib/reader.sh '"|scope=" vf("scope")' '"|scope=" vf("evidence")' "$SF_M/$SF_P"
 expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, the Known limits and the PR facts each list the cache defect twice and the dropped one once" \
@@ -975,15 +975,13 @@ printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "resu
 fc_plan "$FC_GOOD"
 sr_count() { printf '%s\n' "$FC_OUT" | sed -n 's/^Findings — \([0-9][0-9]*\)$/\1/p'; }  # the card's count of findings, empty for none
 sr_carried() { fc_facts finding-carried | /usr/bin/grep -c .; }  # the carried findings the card's record lists
-# The acting draw writes the record sr_carried reads, so each is drawn while no reader is open: before the reader is on
-# the roster, and once it has reported, is acknowledged and its finding states its sentence.
+# Each acting draw is taken while no reader is open.
 fc_page; SR_N0="$(sr_count)"; SR_C0="$(sr_carried)"
 new_roster "$RFC"
 printf '%s|questions=structure\n' "$(roster_row_fixture session="$SID" name=sr-crit agent_id=a-sr-crit subagent_type=bionic:critic pushed=severity \
   files=.bionic/docs/$SR_REL)" >> "$(roster_of "$RFC")"
 poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
 printf 'sweeper-ledger/v1|event=ack|name=sr-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
-# An acting draw refuses a carried finding whose Known-limits sentence is not stated, so the orchestrator states it.
 poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"
 expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
   "$SR_RC|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
