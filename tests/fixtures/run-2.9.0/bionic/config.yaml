@@ -1,0 +1,5 @@
+poker-interval: 20m
+release-check: bash tests/lib/release-check.sh /frozen/home/.config/bionic/release-names.list
+rigor-minimum: single
+release-check-files: tests/lib/*.sh payload/scripts/lib/*.sh hooks/session-poker.sh hooks/poker/*.sh
+host-account: chrisalehman

@@ -254,6 +254,7 @@ poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
 #                       only for a size of 15 or more
 #   Files               the row's Files cell, verbatim, then each path its Suites pin, marked `(pinned by <suite>)`
 #   Suites              `poker_row_suites`'s answer: the Files cell's shell suites, else `none`
+#   Re-executes         the project's `landing-command:`, backticked, for a row writing code; absent with no setting
 #   Row                 the row's id
 # A re-render keeps everything from `## Judgment` on, the orchestrator's; the verb writes there only the two marked
 # slots of a first render.
@@ -1308,6 +1309,8 @@ $BRF_PINNED"; fi
     BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || { die "REFUSED — no scratch file can be made. Nothing was written."; exit 2; }
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
+    # A writer of code may run the project's landing command, the one its landing runs (lib/roots.sh `landing_command`).
+    BRF_CMD=""; ! units_writes_head "$BRF_FILES" || BRF_CMD="$(landing_command "$PV_REPO")"
     [ -n "$BRF_PROG" ] || BRF_PROG="$BRF_RECREL/$BRF_ID.progress.md"
     {
       printf '<!-- brief -->\n'
@@ -1324,6 +1327,7 @@ $BRF_PINNED"; fi
           "Cadence")           [ "$BRF_BIG" = yes ] && printf '%s: 15 min\n' "$BRF_L" ;;
           "Files")             poker_brief_none "$BRF_FILES_LINE" || printf '%s: %s\n' "$BRF_L" "$BRF_FILES_LINE" ;;
           "Suites")            printf '%s: %s\n' "$BRF_L" "$BRF_SUITES" ;;
+          "Re-executes")       [ -z "$BRF_CMD" ] || printf '%s: `%s`\n' "$BRF_L" "$BRF_CMD" ;;
           "Questions")         [ "$BRF_KIND" != review ] || printf '%s: %s\n' "$BRF_L" "${BRF_QLINE:-<ORCHESTRATOR: the row declares no questions>}" ;;
           "Row")               printf '%s: %s\n' "$BRF_L" "$BRF_ID" ;;
           "Lands-by")          printf '%s: bash %s ready --within <seconds under your Bash timeout>\n' "$BRF_L" "$BRF_LANDSH" ;;

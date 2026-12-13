@@ -433,9 +433,9 @@ expect_nonempty "(ns1-pre) T1 was published" "$KNS"
 expect_eq "(ns1) landed on the quick checks alone: published suites=none and the landed line says no suite ran" \
   "0|none|none||landed T1 $KNS on the quick checks alone: its change adds or changes no suite — owed: stop wx-T1" \
   "$LL_RC|$(ll_field "$(ll_ev "$RNS" candidate | tail -1)" suites)|$(ll_field "$(ll_ev "$RNS" published)" suites)|$(ch_verdicts "$RNS")|$(ch_landed "$LL_OUT")"
-anchor fn payload/scripts/lib/line.sh 'on the quick checks alone: its change adds or changes no suite' _line_owed ''
+anchor fn payload/scripts/lib/line.sh 'on the quick checks alone: its change adds or changes no suite' line_quick_words ''
 RNSM="$(ns_world)"
-LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=_line_owed ll_drive "$RNSM" T1 "$WORLD_ROOT/ns1m.out"; NS_BG=$!
+LL_MUTANT="$ANCHOR_SED" LL_MUTANT_FN=line_quick_words ll_drive "$RNSM" T1 "$WORLD_ROOT/ns1m.out"; NS_BG=$!
 ll_wait_file "$WORLD_ROOT/ns1m.out.rc" 1200 || ll_kill_bg "$NS_BG" "$RNSM"
 KNSM="$(ll_field "$(ll_ev "$RNSM" published)" commit)"
 expect_nonempty "(ns1m-pre) the mutant still lands T1" "$KNSM"
@@ -492,6 +492,20 @@ expect_eq "(nd4) the landed line says the quick checks alone ran, and no suite v
   "$LL_RC|$(ll_field "$(ll_ev "$RND" published)" suites)|$(ch_landed "$LL_OUT")|$(ch_verdicts "$RND")"
 expect_eq "(nd5) the plan and the brief are the bytes the tool wrote: no edit by hand between start and landing" "same|same" \
   "$(cksum < "$PND" | cmp -s - "$WORLD_ROOT/nd.plan.sum" && echo same)|$(cksum < "$ND_BRIEF" | cmp -s - "$WORLD_ROOT/nd.brief.sum" && echo same)"
+
+section "§QUICK-WORDS: with no landing command, the landed line and the tick say one sentence, held in one place (AC-4.1)"
+# fails-when: a missing setting returns the row, or a surface keeps a copy of the words of its own. The dispatch wall's
+# match of the tick's line reads the same function: tests/dispatch-preflight-3.test.sh mg-land.b.
+RQW="$(ns_world)"
+qw_tick() { ( cd "$RQW" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" tick 2>&1 ); }
+qw_tick >/dev/null
+ll_verb "$RQW" T1; KQW="$(ll_field "$(ll_ev "$RQW" published)" commit)"
+expect_nonempty "(qw0-pre) with no landing-command: T1 lands" "$KQW"
+expect_eq "(qw1) the landed line and the tick's LANDED line carry the one sentence" \
+  "landed T1 $KQW $(line_quick_words) — owed: stop wx-T1|poker: LANDED T1 $KQW — $(line_quick_words)" \
+  "$(ch_landed "$LL_OUT")|$(qw_tick | grep "^poker: LANDED T1 ")"
+expect_eq "(qw2) the sentence's words stand in one file of the code, on one line" "payload/scripts/lib/line.sh:1" \
+  "$(cd "$REPO" && /usr/bin/grep -rcF 'quick checks alone' hooks payload/scripts | /usr/bin/grep -v ':0$')"
 
 section "§SAME-RED: a red stands only when it fails at least one line and every one fails at the head too (AC-2.1)"
 # fails-when: a red with no FAIL line on either side reads the same red as the head's and lands standing (sr1, sr1m); a

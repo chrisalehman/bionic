@@ -44,6 +44,8 @@ config_value() {
   printf '%s\n' "$default"
 }
 
+landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
+
 # _roots_join <root> <value> -> <value> if absolute, else <root>/<value>: the rule every configurable root shares.
 _roots_join() {
   case "${2:-}" in
