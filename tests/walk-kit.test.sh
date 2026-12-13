@@ -22,7 +22,7 @@ export PYTHONDONTWRITEBYTECODE=1 HOME="$T/home"
 mkdir -p "$HOME/.claude/plugins" "$T/fake" "$T/s1" "$T/s3" "$T/s4"
 cat > "$T/fake/claude" <<'FAKE'
 #!/bin/bash
-[ "${1:-}" != -p ] || { printf '{"result": "{\\"ok\\": true}"}\n'; exit 0; }
+[ "${1:-}" != -p ] || { printf '{"result": "{\\"ok\\": false, \\"reason\\": \\"a stand-in that objects\\"}"}\n'; exit 0; }
 printf 'home=%s\ncfg=%s\nuser=%s\nbash=%s\n' "$HOME" "$CLAUDE_CONFIG_DIR" "$(git config user.name)" "$(. "$CLAUDE_ENV_FILE"; echo "$HOME")"
 printf 'flag=%s\n' "$@"
 read -r l; printf 'typed=%s\n' "$l"
@@ -39,7 +39,7 @@ stage() { PATH="$T/fake:$PATH" bash "${2:-$WALK/stage.sh}" "$1"; }
 M="$T/m/tests/walk/stage.sh"
 mkdir -p "$T/m/tests" && cp -R "$WALK" "$T/m/tests/walk" && ln -s "$BIONIC_SCRIPTS_DIR/payload" "$T/m/payload" \
   && ln -s "$BIONIC_SCRIPTS_DIR/tests/lib" "$T/m/tests/lib" || exit 1
-RUN="drv/start.sh drv/send.sh drv/key.sh bin/claude bin/gh bin/curl bin/wget bin/ssh"
+RUN="drv/start.sh drv/send.sh drv/key.sh drv/bstand/claude bin/claude bin/gh bin/curl bin/wget bin/ssh"
 KEPT="drv/env.sh drv/bash-env.sh drv/drive.py drv/screen.py drv/mkrun.sh drv/content-py.sh drv/content-sh.sh settings.json walk.env cases.md py-project/test_calc.py sh-project/tests/run.sh"
 to_make() {  # <folder> -> what a walker would still make there by hand
   local f m=""
@@ -116,7 +116,9 @@ SO="$(bash "$T/s1/drv/mkrun.sh" "$T/s1/sh-project" "$T/s1/drv/content-sh.sh" 2>&
 expect_status "(b9) the shell project is built, its three born fixes registered" 0 "$RS"
 expect_eq "(b10) …each by task-add, exit 0" "  rc=0|  rc=0|  rc=0" \
   "$(for i in 2 3 4; do rc_of "$T/s1/cap/build-sh-project.txt" "task-add T$i"; done | paste -sd'|' -)"
-expect_contains "(b11) …each second opinion asked of the claude the kit pins" "claude -p --model" "$(cat "$T/s1/claude-calls.log")"
+expect_eq "(b11) …each second opinion asked of the builder's own stand-in" "3" "$(/usr/bin/grep -c 'claude -p --model' "$T/s1/builder-claude.log")"
+expect_contains "(b12) …the kit's claude, which objects here, logs the walk's own calls" "claude --version" "$(cat "$T/s1/claude-calls.log")"
+expect_absent "(b13) …and the builder asked it nothing" "claude -p" "$(cat "$T/s1/claude-calls.log")"
 
 section "§REFUSED: no python3, no claude, no installed dependency, no tree or a folder holding something: it says so and stages nothing"
 mkdir -p "$T/n1" "$T/nobin" "$T/noclaude"

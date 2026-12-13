@@ -44,4 +44,6 @@ sign-in folder. A content file sets `LANGUAGE`, `CONFIG`, `HEADER`, `GOAL`, `REQ
 ## Stand-ins
 
 `W/bin/gh`, `curl`, `wget` and `ssh` reach nothing: each exits 1 and logs its call to `W/stub.log`. `W/bin/claude`
-logs each call to `W/claude-calls.log`.
+logs each call to `W/claude-calls.log`. The builder's commands meet `W/drv/bstand/claude` first instead: it answers
+every second opinion `{"ok": true}` and logs the call to `W/builder-claude.log`, so staging a project asks no live
+model. A nested session started from the kit still reaches `W/bin/claude`.

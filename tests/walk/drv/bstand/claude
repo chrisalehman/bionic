@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "$(date +%T) claude $1 $2 $3" >> "${0%/drv/bstand/claude}/builder-claude.log"
+[ "${1:-}" != -p ] || printf '{"result": "{\\"ok\\": true}"}\n'
