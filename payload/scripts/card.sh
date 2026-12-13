@@ -2246,14 +2246,14 @@ CF_CHECKED
 #   sofar | ratio | standing | acceptance | regression | run | review   <the line>
 #   before      <check owed> <rc|-> <head|-> [answered]   standing-red <suite> <head8>   slow-suite <suite> <seconds>
 #   overrun     <budget> <number> <declared> <`row <id>`|`no row`>    lateends <n>    planrow <id> <added|changed|dropped>
-#   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->   a call the orchestrator made
+#   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->
 #   finding | finding-fixed | finding-carried | finding-unlogged | finding-unstated
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
 #   landed      <commit> <row> <suites> <state>   read by a finding's note of code not run again, never drawn
 #
 # A kind's form: a decision is drawn first, its sentence then a line an answer; a reason whole, in its section; a count
 # as one line, `<n> <noun> — <record>`, its facts listed in the record `card.sh release` writes, a section a kind; a
-# call in the one line of the calls, counted by its sort in CARD_RELEASE_CALLS and listed in calls.md beside it. A
+# call counted by sort on one line, listed in calls.md. A
 # kind the table lacks is recorded, not drawn. A count's noun is `<one>/<many>`; its sum `-` counts each fact one, else
 # names the field it adds; its line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, or all
 # joined; a `-` field is left out. Lists keep their order. No title refuses (64).
@@ -2289,7 +2289,7 @@ aside|decisions|decision|approve:release|||
 preview|end|reason|every decision|||
 reply|end|decision|every decision|||'
 
-# The sorts of the orchestrator's calls, in the order their counts are drawn: <sort>|<one>/<many>.
+# The sorts of the orchestrator's calls, in drawn order: <sort>|<one>/<many>.
 CARD_RELEASE_CALLS='design|design call/design calls
 fourth-fix|fourth-fix call/fourth-fix calls
 raise|raise of the fix cap/raises of the fix cap
@@ -2417,13 +2417,13 @@ _card_release_record() {  # <record file> -> 0; 1 when the record could not be w
   _card_release_put "$tmp" "$f"
 }
 
-_card_release_new() { [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> a temp file beside it
-_card_release_put() {  # <temp|""> <record> -> the record replaced by the temp; 1 when it could not be
+_card_release_new() { [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp
+_card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace it
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
 
-# The calls: RL_CALLS_SAID, their counts by sort for the card's line; calls.md lists each with its reason, a section a
-# sort, or is removed when there is none. A sort CARD_RELEASE_CALLS lacks is listed, not counted.
+# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason, or goes when none. An unknown sort is
+# listed, not counted.
 _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   local f="$1" tmp=""
   RL_CALLS_SAID=""
@@ -2446,7 +2446,6 @@ _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   _card_release_put "$tmp" "$f"
 }
 
-# One line of the orchestrator's calls by sort and calls.md, or none.
 _card_release_calls_line() {
   if [ -z "$RL_CALLS_SAID" ]; then printf "Orchestrator's calls — none\n"
   else _card_hang 3 "Orchestrator's calls — $RL_CALLS_SAID — ${RL_REC_NAME%/*}/calls.md"; fi

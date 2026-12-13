@@ -1433,8 +1433,8 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_own_rows <plan> [<plan rows>] -> `<row>\t<added|own>` a line: the rows added to the plan since its approval,
-# none born of a review or regression, then the others born on the orchestrator's own call; own when born so.
+# sitrep_own_rows <plan> [<plan rows>] -> `<row>\t<added|own>` a line: rows added since the approval, none born of a
+# review or regression, then the others born own.
 sitrep_own_rows() {
   local ad
   if [ $# -ge 2 ]; then ad="$2"; else ad="$(owed_plan_rows "$1" 2>/dev/null)"; fi
@@ -1447,8 +1447,8 @@ sitrep_own_rows() {
       for (i = 1; i <= m; i++) if (!s[ord[i]]++) print ord[i] "\town" }'
 }
 
-# sitrep_so_far <plan> [<plan rows> [--no-rows]] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then
-# sitrep_own_rows's rows; the card counts those among its calls, so it asks for the line without them.
+# sitrep_so_far <plan> [<plan rows> [--no-rows]] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then those
+# rows, which the card counts among its calls.
 sitrep_so_far() {
   local h a o="" l n=0
   h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2

@@ -1800,8 +1800,7 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    # The orchestrator's calls, a `call` fact each: a design call, a fourth fix, a raise of the fix cap, a repeated full
-    # run, a task it added. A raise or repeat the person made is theirs: recorded, not drawn.
+    # A `call` fact per call of the orchestrator's; a raise or repeat the person made is recorded, not drawn.
     printf '%s\n' "${RR_RULED:-}" | RC="${RR_CALLS:-}" RO="${RR_OWN:-}" awk -F'|' -v p="${RR_CALLP:-}" "$_READER_AWK$_PLAN_RAISE_AWK"'
       function call(s, j, w, y, a) { printf "call\t%s\t%s\t%s\t%s\t%s\n", s, j, w, y, a }
       function row_of(r) { return (r == "-") ? "" : r }
