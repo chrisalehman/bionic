@@ -32,12 +32,12 @@ Bottom line
 
 Goals — 9 of 9 reached
 
-run.so-far: 81 acts taken by hand · 11 open asks · 5 rows made on the orchestrator's own call: T24,
-   T25, T26, T34, T35
+run.so-far: 81 acts taken by hand · 11 open asks
 26 late turn ends, left unjudged — record/wave-60-read-the-log/release-facts.md
-15 calls the orchestrator made — record/wave-60-read-the-log/release-facts.md
 test-size: 3167992/2927023 · over 240969
 copies: none added since efd51c18
+
+Orchestrator's calls — 15 design calls · 8 tasks added — record/wave-60-read-the-log/calls.md
 
 Tests
 ✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
