@@ -272,7 +272,8 @@ expect_eq "(sev9) to=deferred with its sentence, the one known-limits-part print
 SEV_OWED="$(sev_lines)"
 expect_contains "SEV-owed the standing findings print the newest pass's deferral with the table's priority" \
   'record/wave-01-fixture/f-said.md#2 S2 off defer "the second deferral"' "$SEV_OWED"
-expect_absent "SEV-owed2 …and not a deferral of a pass the newer one superseded" "sh-defer-unsure.md#1 " "$SEV_OWED"
+expect_contains "SEV-owed2 …and a deferral of a pass a newer one replaced, unrestated and unsettled, still stands" \
+  "record/wave-01-fixture/sh-defer-unsure.md#1 S3 on defer" "$SEV_OWED"
 expect_eq "SEV-owed3 …each finding once" "1" \
   "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'f-said.md#1 ')"
 
