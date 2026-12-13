@@ -253,7 +253,7 @@ owed_stops() {
 }
 
 # owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready; an amendment's
-# `first=`, so the run's window opens once.
+# `first=`, so the window opens once.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
     ev() == "approval" && line_kv("key") == k { e = ep(line_kv("first") != "" ? line_kv("first") : line_kv("at")) }
