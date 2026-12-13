@@ -55,7 +55,7 @@
 #   §RELEASE   whether a row is the plan's release is lib/plan-read.sh's one `release_row`, in each state its askers pass
 #   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
 #              rule and the kind words are spelt in that library alone
-#   §LISTS     the measured keys and the debt kinds follow their sources
+#   §LISTS     the measured keys follow their source
 #   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
 #   §ASKS      the readers in units, plans, asks and walls ask the run's log
 # Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
@@ -1461,17 +1461,12 @@ kd_reader() {  # -> the kinds hooks/poker/plan.sh reads as a reader row's, one r
 expect_eq "KD-6 a reader row, which owes a record of its own when its Files name none, is a test, verify, walk or review row" \
   "test verify walk review" "$(kd_reader)"
 
-section "§LISTS — the measured keys and the debt kinds follow their sources"
-LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"; LS_D="${LIB%/*}"; LS_K="duplicate unpinned-pair one-case-abstraction workaround"
+section "§LISTS — the measured keys follow their source"
+LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"
 ls_k() { (. "$REPO_ROOT/tests/lib/rehearsal-read.sh"; rt_measured_keys "$1"); }
 awk '1; /^  sitrep_m waste.waiting-on-you /{print "  sitrep_m zz.planted x"}' "$LS_S" > "$SANDBOX/ls.sh"
 expect_eq "LISTS-1 the keys hold tests.cap, and a measure planted in the sheet's calls ends them" "yes|$(ls_k "$LS_S") zz.planted" \
   "$([[ " $(ls_k "$LS_S") " == *" tests.cap "* ]] && echo yes)|$(ls_k "$SANDBOX/ls.sh")"
-# A fresh shell reads the planted table: this suite's own shell holds lib/debt.sh once a binding has loaded proof.sh,
-# and bionic_need never sources a library whose marker is already defined.
-mkdir "$SANDBOX/ls"; sed 's/^\(DEBT_TABLE_KINDS=".*\)"$/\1 planted"/' "$LS_D/debt.sh" > "$SANDBOX/ls/debt.sh"
-expect_eq "LISTS-2 a kind planted in the debt table reaches both lists, hole last" "$LS_K planted|$LS_K planted hole" \
-  "$(bash -c 'BIONIC_LIB="$1"; . "$2/proof.sh"; printf "%s|%s" "$PROOF_DEBT_KINDS" "$DEBT_KINDS"' _ "$SANDBOX/ls" "$LS_D")"
 
 section "§WIDTH — units_width: chain, peak, mean, narrow stretches with the rows running, each edge's class, implied rows"
 # fails-when: the mean over the rows; a stretch naming the chain's first row; the point read at the wrong

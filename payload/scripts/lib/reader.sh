@@ -411,7 +411,8 @@ _READER_STATE_AWK='
     if (sE == "proof" && vf("kind") == "regression") { st("regproof"); if (sg("count|of=regproof", "n") + 0 > 1 && !index("," vf("evidence") ",", "," sg("last|of=regrun", "log") ",")) st("second") }
     if (sE == "proof" && vf("kind") == "inherited") sn("inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
-      srw(X, "^(kind|question|ac|scope|point)=", sg(X, "evidence") == vf("evidence") ? "bound moved" : ""); ss(X, "n", SLN) }
+      V = sg(X, "evidence"); W = V == vf("evidence") || V == "" || vf("kind") != "review" ? "" : sg(X, "head") ":" V
+      srw(X, "^(kind|question|ac|scope|point)=", (V == vf("evidence") ? "bound moved " : "") "was"); if (W != "") sx(X, "was", W); ss(X, "n", SLN) }
     if (sE == "proof" && (V = vf("evidence")) != "") for (X in SA) if (index(X, "\001whole|") == 1 && (W = sg(X, "log")) != "" && index("," V ",", "," W ",")) ss(X, "cited", 1)
     if (MF) st("malformed")
     if (sE ~ /^(ready|published|returned)$/) { delete SA[X = "ret|row=" sR]; if (sE == "returned") { sn(X); SA[X] = X "|" $0 } }
@@ -421,7 +422,6 @@ _READER_STATE_AWK='
     if (sE ~ /^(drop|tree)$/ && sR != "") { sn(X = "task|row=" sR); if (sE == "drop") ss(X, "dropped", 1); else { ss(X, "tree", vf("path")); sc(X, "branch base") } }
     if (sE == "admitted") { sn(X = "debt|id=" vf("id")); sc(X, "at token suite head branch row") }
     if (sE == "void") delete SA["debt|id=" vf("id")]
-    if (sE == "debt") { X = "debt|concept=" vf("concept") "|kind=" vf("kind"); if ((V = vf("burned")) != "") { delete SA[X]; sn(H = "task|row=" V); ss(H, "burned", sg(H, "burned") + 1) } else { sn(X); sw(X, "^(concept|kind)="); st("debt") } }
     if (sE == "run") { st("run"); if (vf("answers") vf("for") vf("point") vf("card") != "" || vf("log") ~ /(regression|point)[^\/]*(-run-|_[0-9a-f]+-run\.sh)/) sn("\001whole|n=" SLN "|" sh) }
     if (sE == "run" && (vf("kind") == "regression" || index(vf("log"), "regression-run-"))) { st("regrun"); if (sg("count|of=regrun", "n") + 0 > 1 && vf("starter") == "person") st("second")
       if (vf("starter") != "") { sn(X = "last|of=regrun"); ss(X, "log", vf("log")) } }
@@ -749,7 +749,6 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.
 reader_identity finding ref
-reader_identity debt concept kind
 reader_identity admitted id
 reader_identity dispatch row name
 reader_identity verdict row commit suite
@@ -844,11 +843,9 @@ reader_q_findings() {  # <plan> [to] -> each finding, of those moved to <to>
 }
 
 reader_question debts list reader_q_debts
-reader_q_debts() {  # <plan> [all] -> each open debt, admitted red no void names and carried finding; all: every debt
-  [ "${2:-}" != all ] || { _reader_of "$1" debt; return; }
+reader_q_debts() {  # <plan> -> each admitted red no void names
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
     { e = ev(); id = line_kv("id") }
-    e == "debt" && line_kv("burned") == "" || e == "finding" && line_kv("to") == "carried" { o[++n] = $0 }
     e == "admitted" { o[++n] = $0; a[id] = n }
     e == "void" && (id in a) { delete o[a[id]] }
     END { for (i = 1; i <= n; i++) if (i in o) print o[i] }'

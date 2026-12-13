@@ -999,4 +999,66 @@ expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the c
   "0|0|1" "$SR_RC2|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL2#1|.*to=deferred" "$FC_LOG")|$(printf '%s\n' "$SR_DEC" | /usr/bin/grep -F "${SR_SAID%.}" | /usr/bin/grep -c 'S2 .*(decision [0-9]')"
 rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
+section "§FINDING-STANDS: a finding stands from the pass that raised it until it is settled, whatever pass of its question comes after"
+# Structure: a failing pass with one open S2 finding, then a clean pass that does not restate it. Adversarial: a pass whose
+# deferred finding states its sentence, then a pass restating it by its title; a pass whose finding a landed row fixes, then
+# a pass restating it. The newest pass of a question gives its verdict; its findings never end another pass's.
+# fails-when: a replaced pass's open finding leaves the standing list, the card or its ask when a later pass registers, or a
+# restated finding loses the sentence or the fix its earlier id carries.
+fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
+  local n="$1" q="$2" r="$3" c="$4"; shift 4
+  { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: piece\nfindings: %s\n' "${FC_B:0:10}" "${FC_C:0:10}" "$q" "$r" "$c"
+    [ $# -eq 0 ] || printf '%s\n' "$@"; printf '\nwhat the reader found\n'; } > "$FC_REC/$n.md"
+}
+fst_stand() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; proof_findings_standing "$2" "$3"' _ "$FC_LIB" "$PFC" "$RFC" 2>/dev/null; }
+fst_said() { bash -c '. "$1/roots.sh"; . "$1/proof.sh"; s="$(proof_finding_stated "$2" "$3")"; printf "%s rc=%s" "$s" "$?"' _ "$FC_LIB" "$PFC" "$1" 2>/dev/null; }
+FST_A=record/wave-x/critic-structure.md; FST_B=record/wave-x/critic-structure-2.md
+FST_SAID='A probe finding that no task, waiver or deferral answers.'
+FST_CK=('check: one-site PASS one owner each' 'check: first-principles PASS no cause worked around')
+fst_rec critic-structure structure fail 1 'check: reuse FAIL lib/x.sh:1 sizes the page again' "${FST_CK[@]}" \
+  'finding: 1 S2 on lib/x.sh:1 a probe finding left open' 'shown: 1 cat lib/x.sh' "sentence: 1 $FST_SAID"
+fst_rec critic-structure-2 structure pass 0 'check: reuse PASS no new site' "${FST_CK[@]}"
+fc_plan "$FC_GOOD"
+new_roster "$RFC"
+printf '%s|questions=structure\n' "$(roster_row_fixture session="$SID" name=fst-crit agent_id=a-fst-crit subagent_type=bionic:critic pushed=severity \
+  files=.bionic/docs/$FST_A,.bionic/docs/$FST_B)" >> "$(roster_of "$RFC")"
+poke "$RFC" proof-add review "$FST_A" --question structure --reader fst-crit; FST_R1="$RC"; FST_O1="$(fc_owed | /usr/bin/grep -cx 'waive:structure')"
+poke "$RFC" proof-add review "$FST_B" --question structure --reader fst-crit; FST_R2="$RC"
+expect_eq "(fst0) precondition: the failing pass registers and opens the structure waive ask, and the clean pass registers (exit 0 each)" "0|1|0" \
+  "$FST_R1|$FST_O1|$FST_R2"
+[ "$FST_R1$FST_R2" = 00 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+expect_eq "(fst1) the open finding of the replaced pass still stands, rated to fix" "$FST_A#1 S2 on fix" \
+  "$(fst_stand | /usr/bin/grep -F 'critic-structure' | awk '{ print $1, $2, $3, $4 }')"
+fc_page --preview
+FST_DEC="$(fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat)"
+expect_eq "(fst2) the card draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
+  "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | /usr/bin/grep -c 'S2 .*(decision [0-9]')|$(cv_mark structure)"
+expect_eq "(fst3) the clean pass leaves the waive ask open, which the finding still owes" "1" "$(fc_owed | /usr/bin/grep -cx 'waive:structure')"
+rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
+
+# A restated finding is the same finding: the sentence stated on its earlier id, and a fix landed for it, hold for it.
+FST_C=record/wave-x/critic-adversarial.md; FST_D=record/wave-x/critic-adversarial-2.md
+FST_CS='A stale cache can serve you an old page.'
+fst_rec critic-adversarial adversarial flag 2 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
+  'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh'
+fst_rec critic-adversarial-2 adversarial fail 2 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
+  'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh'
+FC_F6="$(s57_commit "$RFC" lib/x.sh 'T6: the writer reports its error')"
+fc_published T6 "$FC_F6" > "$FC_SEED"
+fc_plan "$FC_GOOD
+$(fc_line review "$FC_C" 2026-10-12T12:30:00Z "$FST_C" adversarial w-read flag piece)
+run/v1|ev=finding|ref=$FST_C#1|severity=S3|reach=on|to=deferred|title=the cache keeps an old page|at=2026-10-12T12:31:00Z
+run/v1|ev=born|row=T6|reason=review S2 on|finding=$FST_C#2|at=2026-10-12T12:45:00Z
+$(fc_line review "$FC_F6" 2026-10-12T14:30:00Z "$FST_D" adversarial w-read fail piece)" "" fc_t6_row
+poke "$RFC" finding-move "$FST_C#1" stated "$FST_CS"; FST_R3="$RC"
+FST_ST="$(fst_stand)"
+expect_eq "(fst4) precondition: the earlier id's sentence is stated (exit 0), and the standing list holds two adversarial findings" "0|2" \
+  "$FST_R3|$(printf '%s\n' "$FST_ST" | /usr/bin/grep -c critic-adversarial)"
+expect_eq "(fst5) each restated finding stands once, by its newest id" "$FST_D#1|$FST_D#2" \
+  "$(printf '%s\n' "$FST_ST" | /usr/bin/grep -F critic-adversarial | awk '{ print $1 }' | paste -sd'|' -)"
+expect_eq "(fst6) the restated deferral carries the sentence stated on its earlier id" "${FST_CS} rc=0" "$(fst_said "$FST_D#1")"
+expect_eq "(fst7) the restated finding a landed row fixed on its earlier id reads fixed" "$FST_D#2 S2 on fixed" \
+  "$(printf '%s\n' "$FST_ST" | /usr/bin/grep -F "$FST_D#2 " | awk '{ print $1, $2, $3, $4 }')"
+git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_SEED" "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md
+
 finish

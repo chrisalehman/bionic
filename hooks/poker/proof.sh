@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # hooks/poker/proof.sh — the proof verbs: approve, bypass, end, proof-add, waive, finding-move, release-check,
-# regression-run and debt. A part of hooks/session-poker.sh, which sets every global and loads it: functions only.
+# and regression-run. A part of hooks/session-poker.sh, which sets every global and loads it: functions only.
 
 # A deferred finding's changelog sentence rides its deferral as `stated=`, folded to one line by `deferral_fold` and
 # escaped by `deferral_escape`; `release-check` prints each deferral stated or unstated.
@@ -226,8 +226,7 @@ walk_head() {
 # hold spaces) and WALK_WAVE; exit 1 with the refusal in WALK_WHY. Runs in the caller's shell. Each verdict row names a
 # criterion of the plan; a CONFIRMED one is a proof with the record as evidence. The record holds a row for every
 # criterion a standing walk proof names, so a later record cannot take a walk from under one; a standing proof naming
-# no criterion of the plan (an id an older writer cut into words) is no walked criterion, which the record could never
-# name, so it refuses nothing. Standing facts are read before the new walk is pending.
+# no criterion of the plan, which the record could never name, refuses nothing. Standing facts are read before the new walk is pending.
 walk_settle() {
   local plan="$1" ev="$2" ac v known facts walked named=$'\n' left=""
   WALK_DONE=""; WALK_LEFT=""; WALK_WAVE=""; WALK_WHY=""
@@ -1117,8 +1116,8 @@ PF_PAIRS_LIST
       fi
     fi
     # A review proof returns to pending the one active `live:head` review row whose Files hold this evidence: with
-    # --question the row that read it, else by its Files in either spelling. Its launch is cancelled in the
-    # run's log after the proof (`units_dispatch_back`); one the log lacks is not returned. The next landing readies it.
+    # --question the row that read it, else by its Files, either spelling. Its launch is cancelled in the
+    # run's log after the proof (`units_dispatch_back`); one the log lacks stays. The next landing readies it.
     # With --reader a row returns only to its own reader, once each question it carries is read at this head;
     # PF_HELD names it till then.
     PF_BACK=""; PF_HELD=""
@@ -1169,13 +1168,13 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens the person's waive ask at once, under the judge's key; a passing reading of the question
-    # closes it.
+    # A failing reading opens the waive ask, under the judge's key; a passing one closes it unless a pass it replaced
+    # owes a fix.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
         fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
                 "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION" ;;
-        pass) proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
+        pass) proof_question_owes "$PV_PLAN" "$PV_REPO" "$PF_QUESTION"; [ $? -ne 1 ] || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
       esac
     fi
     PF_FIELDS=""; [ -z "$PF_QUESTION" ] || PF_FIELDS=" question=$PF_QUESTION reader=$PF_READER result=$PF_RESULT scope=$PF_SCOPE ($PF_ROLE)"
@@ -1440,8 +1439,8 @@ FM_FINDING
   #           state=<open|fixed|deferred|accepted> [stated="<sentence>"|stated=-] sentence="…" title="<title>"
   #
   # state is the owner's: fixed fixed, fix open, defer deferred, note accepted. An open finding no row or ruling
-  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written. Facts
-  # that cannot be read are said on stderr, and the return is 2.
+  # answers gets one owed item (`finding_owed_key`), an unruled deferral its carry item. The plan is not written;
+  # unread facts are said on stderr, and the return is 2.
   finding_disposition() {
     bionic_need proof.sh proof_findings_standing \
       || { die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; no finding is read."; return 2; }
@@ -1452,9 +1451,7 @@ FM_FINDING
     DSP_BORN="$(units_born_findings "$PV_PLAN" 2>/dev/null)" || DSP_BORN=""
     DSP_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so no finding is read or opened. Run again: bash ${HOOK_DIR}/session-poker.sh release-approval"; return 2; }
-    # Every finding's events in one pass, and its born rows in one more: `<id> TAB <newest move> TAB <the row a move to
-    # fixed names> TAB <1 when deferred> TAB <newest stated sentence, unescaped>` and `<id> TAB <rows>`, read by id with
-    # no process started.
+    # Per finding `<id> TAB <newest move> TAB <its fixed row> TAB <1 deferred> TAB <sentence>`, and `<id> TAB <born rows>`.
     DSP_FMOVES="$(printf '%s\n' "$DSP_FEV" | awk "$(proof_bind_awk)"'
   function unesc(s,   o, i, c) { o = ""; for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (c == "\\" && i < length(s)) { i++; c = substr(s, i, 1) } o = o c }; return o }
   { b = proof_bound($0); if (b == "") next
@@ -1478,7 +1475,6 @@ FM_FINDING
           *$'\n'"$DSP_FID "*) DSP_RX=$'\n'"$DSP_STAND"; DSP_RX="${DSP_RX#*$'\n'"$DSP_FID "}"; read -r _ _ DSP_P _ <<< "${DSP_RX%%$'\n'*}" ;;
           *) continue ;;
         esac
-        # The finding's newest whole move, the row a move to fixed names and its stated sentence, from the pass above.
         DSP_MOVED=""; DSP_MV=""; DSP_DEF=0; DSP_ST=""; DSP_ROWS=""
         case $'\n'"$DSP_FMOVES" in
           *$'\n'"$DSP_FID"$'\t'*)
@@ -2092,178 +2088,4 @@ DSP_READINGS
       say "regression-run — record it: bash ${HOOK_DIR}/session-poker.sh proof-add ${FR_POINT:+point}${FR_POINT:-regression} $FR_REL"
     fi
     exit 0
-  }
-
-  # landing-report: the fold is `landing_report`'s. The plan is the one named (from the project root, else the docs
-  # root) or the bound run; it writes nothing and exits 0.
-  # debt: each act is one `debt` event (`proof_debt_event`), its state the newest event of its concept and kind
-  # (`proof_debt_items`):
-  #   touched  one more touch on every unburned debt of each blank-separated concept, the run read once
-  #   burn     burned by <row>
-  #   adopt    the `debt:` lines close-out carried under `## Deferrals` of a continuation, touches and raised-by kept
-  #   sites    the unburned item's sites replaced, every other field kept; each site a line of a file under the root
-  # Exit 0 done; 1 refused, nothing written; 2 the run, the record or its log cannot be found or written.
-  poker_verb_debt() {
-    REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
-    DEBT_PLAN=""
-    if [ -n "$DEBT_PLAN_ARG" ]; then
-      DEBT_PLAN="$(docs_path "$REPO_REAL" "$DEBT_PLAN_ARG")"
-      if [ ! -f "$DEBT_PLAN" ] || [ -L "$DEBT_PLAN" ]; then
-        die "REFUSED — no plan file at $DEBT_PLAN_ARG; name the plan whose debt ledger this is."
-        exit 2
-      fi
-    else
-      SESSION_ID="$(session_id)" || SESSION_ID=""
-      if [ -z "$SESSION_ID" ]; then
-        die "REFUSED — no session key, and no plan named; name the plan: debt $DEBT_SUB … <plan>."
-        exit 3
-      fi
-      # A writer takes only the plan it is bound to: `resolve_run` would hand an unbound session the newest plan, so a
-      # verdict other than `bound-*` refuses, naming `bind`.
-      DEBT_BIND="$(session_run "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || :  # exit 2 is bound-closed, still bound
-      case "$DEBT_BIND" in bound-*' '*) DEBT_PLAN="${DEBT_BIND#* }" ;; *) DEBT_PLAN="" ;; esac
-      if [ -z "$DEBT_PLAN" ] || [ ! -f "$DEBT_PLAN" ]; then
-        die "REFUSED — this session is bound to no plan, so debt $DEBT_SUB has no ledger of its own to write; bind its plan first (session-poker.sh bind <plan>), or name it: debt $DEBT_SUB … <plan>."
-        exit 2
-      fi
-    fi
-    if ! bionic_need proof.sh proof_debt_items; then
-      die "REFUSED — lib/proof.sh cannot be loaded, so the debt ledger cannot be read; reinstall the plugin."
-      exit 2
-    fi
-    # The one debt-line grammar, lib/debt.sh.
-    if ! bionic_need debt.sh debt_line_ok; then
-      die "REFUSED — lib/debt.sh cannot be loaded, so no debt line can be held to its grammar; reinstall the plugin."
-      exit 2
-    fi
-    DEBT_ROOT="$(cd "$(project_root "${DEBT_PLAN%/*}")" 2>/dev/null && pwd -P)"
-    [ -n "$DEBT_ROOT" ] || DEBT_ROOT="$REPO_REAL"
-    DEBT_DOCS="$(docs_root "$DEBT_ROOT")"
-    _proof_reader_load || { die "REFUSED — lib/reader.sh cannot be loaded, so the run's log cannot be named. Fix: reinstall the plugin."; exit 2; }
-    DEBT_REL="$(reader_log_in "record/$(proof_plan_slug "$DEBT_PLAN")")"
-    DEBT_HAVE="$(proof_debt_items "$DEBT_PLAN")"
-    if [ "$DEBT_SUB" = list ]; then
-      [ -n "$DEBT_HAVE" ] || { say "debt list — the run holds no debt"; exit 0; }
-      printf '%s\n' "$DEBT_HAVE" | awk -F'\t' '{ printf "%s %s \"%s\" touches=%s raised-by=%s%s\n", $1, $2, $3, $5, $4, ($6 == "-" ? "" : " burned=" $6) }'
-      exit 0
-    fi
-    DEBT_ROWS=""
-    if [ "$DEBT_SUB" = adopt ]; then
-      case "$DEBT_A" in
-        /*) DEBT_REC="$DEBT_A" ;;
-        *)  DEBT_REC="$DEBT_DOCS/$DEBT_A"
-            [ -f "$DEBT_REC" ] || DEBT_REC="$REPO_REAL/$DEBT_A"
-            [ -f "$DEBT_REC" ] || DEBT_REC="$PWD/$DEBT_A" ;;
-      esac
-      if [ ! -f "$DEBT_REC" ] || [ ! -r "$DEBT_REC" ]; then
-        die "REFUSED — no readable continuation at $DEBT_A; name the file whose ## Deferrals carry the debt."
-        exit 2
-      fi
-      # The carry shape, under the first `## Deferrals` outside a fence; one `debt:` line `DEBT_LINE_ERE` does not
-      # parse refuses the lot.
-      DEBT_ROWS="$(DEBT_LINE_ERE="$DEBT_LINE_ERE" awk '
-        { sub(/\r$/, "") }
-        /^[ \t]*```/ { fence = !fence; next }
-        fence { next }
-        /^## / { s = ($0 ~ /^## Deferrals[ \t]*$/); next }
-        s && /^debt:[ \t]/ {
-          if ($0 !~ ENVIRON["DEBT_LINE_ERE"]) { print "BAD\t" $0; next }
-          split($0, w, /[ \t]+/)
-          q = index($0, "\""); r = substr($0, q + 1); e = index(r, "\""); sites = substr(r, 1, e - 1)
-          split(substr(r, e + 1), t, /[ \t]+/)
-          printf "debt\t%s\t%s\t%s\t%s\t%s\n", w[3], w[2], sites, substr(t[2], 9), substr(t[3], 11)
-        }' "$DEBT_REC")"
-      DEBT_BAD="$(printf '%s\n' "$DEBT_ROWS" | awk -F'\t' '$1 == "BAD" { print $2; exit }')"
-      if [ -n "$DEBT_BAD" ]; then
-        die "REFUSED — $DEBT_A carries a debt: line that does not parse; nothing adopted: $DEBT_BAD"
-        exit 1
-      fi
-      if [ -z "$DEBT_ROWS" ]; then
-        say "debt adopt — the continuation $DEBT_A carries no debt: line; nothing adopted"
-        exit 0
-      fi
-    fi
-    # An item is `<concept><TAB><kind><TAB><sites><TAB><raised-by><TAB><touches>`. Each is marked new or old before any
-    # is written: old when the run, or an item above it, holds its concept and kind already, so it is written once.
-    debt_sort() {
-      PROOF_HAVE="$DEBT_HAVE" awk -F'\t' 'BEGIN { n = split(ENVIRON["PROOF_HAVE"], h, "\n"); for (i = 1; i <= n; i++) { split(h[i], c, "\t"); have[c[1] "\t" c[2]] = 1 } }
-        NF { k = $1 "\t" $2; print ((k in have) ? "old" : "new") "\t" $0; have[k] = 1 }'
-    }
-    debt_refuse() { die "REFUSED — the run's log at $DEBT_REL cannot be written; nothing more is written."; exit 2; }
-    case "$DEBT_SUB" in
-      adopt)
-        # adopt's rows are `debt <kind> <concept> <sites> <touches> <raised-by>`, their touches and raised-by kept.
-        DEBT_ITEMS="$(printf '%s\n' "$DEBT_ROWS" | awk -F'\t' '{ print $3 "\t" $2 "\t" $4 "\t" $6 "\t" $5 }' | debt_sort)"
-        DEBT_N=0; DEBT_OLD=0
-        while IFS='	' read -r _dn _dc _dk _ds _dr _dt; do
-          if [ "$_dn" = old ]; then DEBT_OLD=$((DEBT_OLD + 1)); continue; fi
-          proof_debt_event "$DEBT_PLAN" "concept=$_dc" "kind=$_dk" "sites=$_ds" "raised-by=$_dr" "touches=$_dt" || debt_refuse
-          DEBT_N=$((DEBT_N + 1))
-        done <<< "$DEBT_ITEMS"
-        say "debt adopt — $DEBT_N adopted, $DEBT_OLD already there: $DEBT_REL"
-        exit 0
-        ;;
-      touched|burn)
-        # Every concept named is held to the ledger before any item is written: one that holds no unburned item
-        # refuses the lot, so a touch is never half written.
-        DEBT_MISS="$(printf '%s\n' "$DEBT_HAVE" | awk -F'\t' -v cs="$DEBT_A" '
-          BEGIN { n = split(cs, c, / +/) }
-          $6 == "-" { held[$1] = 1 }
-          END { for (i = 1; i <= n; i++) if (c[i] != "" && !(c[i] in held) && !(c[i] in said)) { said[c[i]] = 1; printf "%s%s", (m++ ? " " : ""), c[i] } }')"
-        if [ -n "$DEBT_MISS" ]; then
-          die "REFUSED — no unburned debt of the run names $DEBT_MISS; debt list prints what it holds."
-          exit 1
-        fi
-        DEBT_HIT="$(printf '%s\n' "$DEBT_HAVE" | awk -F'\t' -v cs="$DEBT_A" '
-          BEGIN { n = split(cs, c, / +/); for (i = 1; i <= n; i++) want[c[i]] = 1 }
-          $1 != "" && ($1 in want) && $6 == "-"')"
-        while IFS='	' read -r _dc _dk _ds _dr _dt _; do
-          if [ "$DEBT_SUB" = touched ]; then
-            _dt=$((_dt + 1)); proof_debt_event "$DEBT_PLAN" "concept=$_dc" "kind=$_dk" "sites=$_ds" "raised-by=$_dr" "touches=$_dt" || debt_refuse
-            say "debt touched — $_dc $_dk touches $_dt"
-          else
-            proof_debt_event "$DEBT_PLAN" "concept=$_dc" "kind=$_dk" "sites=$_ds" "raised-by=$_dr" "touches=$_dt" "burned=$DEBT_B" || debt_refuse
-            say "debt burn — $_dc $_dk burned $DEBT_B"
-          fi
-        done <<< "$DEBT_HIT"
-        exit 0
-        ;;
-      sites)
-        # Every check reads the register or the disk before the one event is written, so a refusal writes nothing. The
-        # sites are held to the one grammar as the line close-out would carry for the item.
-        DEBT_ITEM="$(printf '%s\n' "$DEBT_HAVE" | awk -F'\t' -v c="$DEBT_A" -v k="$DEBT_B" '$1 == c && $2 == k' | tail -1)"
-        if [ -z "$DEBT_ITEM" ]; then
-          die "REFUSED — the run holds no debt $DEBT_A $DEBT_B, so it has no sites to say again; session-poker.sh debt list prints each concept and kind it holds."
-          exit 1
-        fi
-        IFS='	' read -r _dc _dk _ds _dr _dt _db <<< "$DEBT_ITEM"
-        if [ "$_db" != - ]; then
-          die "REFUSED — debt $_dc $_dk is burned by $_db, and a burned debt's sites stand as they were. Fix: name an unburned debt; session-poker.sh debt list prints each."
-          exit 1
-        fi
-        _dl="debt: $_dc $_dk \"$DEBT_C\" touches=$_dt raised-by=$_dr from=$(proof_plan_slug "$DEBT_PLAN")"
-        if ! debt_line_ok "$_dl"; then
-          die "REFUSED — the sites \"$DEBT_C\" are not <path>:<line>, joined by \", \", so the item's carried line would not parse: $_dl. Fix: say each site as <path>:<line>."
-          exit 1
-        fi
-        if [ "$DEBT_C" = "$_ds" ]; then
-          die "REFUSED — debt $_dc $_dk already stands at \"$_ds\", so nothing would change. Fix: name the sites where the concept stands now."
-          exit 1
-        fi
-        # A path is read from the project's root and stays under it: an absolute path or a `..` segment names no file there.
-        DEBT_SBAD="$(printf '%s\n' "$DEBT_C" | tr ',' '\n' | while read -r _st; do
-          _sp="${_st%:*}"; _sl="${_st##*:}"
-          [[ "/$_sp/" != //* && "/$_sp/" != */../* && -f "$DEBT_ROOT/$_sp" ]] || { printf '%s names no file under the project root %s' "$_sp" "$DEBT_ROOT"; break; }
-          _sn="$(awk 'END { print NR }' "$DEBT_ROOT/$_sp")"
-          [ "$_sl" -ge 1 ] && [ "$_sl" -le "$_sn" ] || { printf 'the site %s names line %s, and %s has %s' "$_st" "$_sl" "$_sp" "$_sn"; break; }
-        done)"
-        if [ -n "$DEBT_SBAD" ]; then
-          die "REFUSED — $DEBT_SBAD; nothing is written. Fix: name a line of a file under the project's root, by its path from that root."
-          exit 1
-        fi
-        proof_debt_event "$DEBT_PLAN" "concept=$_dc" "kind=$_dk" "sites=$DEBT_C" "raised-by=$_dr" "touches=$_dt" || debt_refuse
-        say "debt sites — $_dc $_dk \"$DEBT_C\", was \"$_ds\""
-        exit 0
-        ;;
-    esac
   }

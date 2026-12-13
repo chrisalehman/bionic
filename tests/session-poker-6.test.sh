@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 6: §SEV, §DEBT-PARSE, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
+# Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
 # §AMEND-NARROW, §REVIEW-FILES. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
@@ -272,7 +272,8 @@ expect_eq "(sev9) to=deferred with its sentence, the one known-limits-part print
 SEV_OWED="$(sev_lines)"
 expect_contains "SEV-owed the standing findings print the newest pass's deferral with the table's priority" \
   'record/wave-01-fixture/f-said.md#2 S2 off defer "the second deferral"' "$SEV_OWED"
-expect_absent "SEV-owed2 …and not a deferral of a pass the newer one superseded" "sh-defer-unsure.md#1 " "$SEV_OWED"
+expect_contains "SEV-owed2 …and a deferral of a pass a newer one replaced, unrestated and unsettled, still stands" \
+  "record/wave-01-fixture/sh-defer-unsure.md#1 S3 on defer" "$SEV_OWED"
 expect_eq "SEV-owed3 …each finding once" "1" \
   "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'f-said.md#1 ')"
 
@@ -425,147 +426,20 @@ sev_st ff-debt flag FLAG "findings: 0" "debt: duplicate tree_count lib/b.sh:2, l
 expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is refused: no finding gives the flag" \
   "its findings give pass" "$(sev_stread ff-debt)"
 
-section "§DEBT-LEDGER §DEBT-ADVISORY (the verb half): the run's ledger holds one line per item, touched, burned and moved by the debt verb (wave-30 T22; REQ-11 AC-11.2, AC-11.3; P2)"
-# The ledger's items are written as debt events; `session-poker.sh debt` touches, burns, moves and lists them. No review
-# record feeds it: `debt add` is no subcommand.
-DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
-DBT_LOG="$(run_log "$PSEV")"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-poke "$RSEV" debt add record/wave-01-fixture/r-ok.md "$PSEV"
-expect_eq "DEBT-L0 debt add is no subcommand: a usage error (exit 2) naming the five it takes" "2|1" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'debt takes adopt, touched, burn, sites or list')"
-expect_false "DEBT-L0b …and it writes no log" test -e "$DBT_LOG"
-dbt_seed() {  # <concept> <kind> <sites> -> one unburned item, raised by the fixture's review record
-  bash -c '. "$1"; proof_debt_event "$2" "concept=$3" "kind=$4" "sites=$5" raised-by=record/wave-01-fixture/dbt-rec.md touches=0' \
-    _ "$SEV_LIB" "$PSEV" "$@" 2>/dev/null
-}
-dbt_seed log_shim one-case-abstraction lib/a.sh:4; dbt_seed tree_count duplicate "lib/b.sh:2, lib/c.sh:5"
-poke "$RSEV" debt list "$PSEV"
-expect_eq "DEBT-L1 precondition: the two seeded items read back through debt list (exit 0)" "0|2" \
-  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -cE '^(log_shim|tree_count) ')"
-poke "$RSEV" debt touched tree_count "$PSEV"
-expect_eq "DEBT-L6 debt touched exits 0 and prints the item with its new count" \
-  "0|poker: debt touched — tree_count duplicate touches 1" "$RC|$OUT"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt touched no_such_concept "$PSEV"
-expect_eq "DEBT-L6c debt touched on a concept the ledger does not hold is refused (exit 1)" "1" "$RC"
-expect_true "DEBT-L6d …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-poke "$RSEV" debt touched "tree_count no_such_concept" "$PSEV"
-expect_eq "DEBT-L6e several concepts, one the ledger does not hold: refused (exit 1) naming that one alone, the log byte-identical" \
-  "1|names no_such_concept;|same" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -o 'names [a-z_ ]*;')|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-poke "$RSEV" debt touched "tree_count log_shim" "$PSEV"
-expect_eq "DEBT-L6f several concepts in one call: each item touched once, its new count printed" \
-  "0|poker: debt touched — log_shim one-case-abstraction touches 1|poker: debt touched — tree_count duplicate touches 2" \
-  "$RC|$(printf '%s\n' "$OUT" | sort | paste -sd'|' -)"
-poke "$RSEV" debt burn log_shim T9 "$PSEV"
-expect_eq "DEBT-L7 debt burn exits 0 and prints the item burned" "0|poker: debt burn — log_shim one-case-abstraction burned T9" "$RC|$OUT"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt burn log_shim T10 "$PSEV"
-expect_eq "DEBT-L7c a second burn of a burned item is refused (exit 1), the ledger unchanged" "1|same" \
-  "$RC|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-poke "$RSEV" debt touched log_shim "$PSEV"
-expect_eq "DEBT-L7d …and a burned item is touched no more (exit 1, unchanged)" "1|same" \
-  "$RC|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-poke "$RSEV" debt list "$PSEV"
-expect_eq "DEBT-L8 debt list prints each debt as the reader holds it, the touch and the burn read from the log" \
-  '0|tree_count duplicate "lib/b.sh:2, lib/c.sh:5" touches=2 raised-by=record/wave-01-fixture/dbt-rec.md|log_shim one-case-abstraction "lib/a.sh:4" touches=1 raised-by=record/wave-01-fixture/dbt-rec.md burned=T9' "$RC|$(printf '%s\n' "$OUT" | paste -sd'|' -)"
-mkdir -p "$RSEV/dsite"; printf '%s\n' a b c > "$RSEV/dsite/n.sh"; printf 'm\n' > "$RSEV/dsite/m.sh"
-DBT_NEW='dsite/n.sh:3, dsite/m.sh:1'
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-for c in 'no_such_concept duplicate@dsite/n.sh:1@holds no debt no_such_concept duplicate' \
-         'tree_count one-case-abstraction@dsite/n.sh:1@holds no debt tree_count one-case-abstraction' \
-         'log_shim one-case-abstraction@dsite/n.sh:1@is burned by T9' \
-         'tree_count duplicate@dsite/n.sh@are not <path>:<line>' \
-         'tree_count duplicate@dsite/n.sh:1,dsite/m.sh:1@are not <path>:<line>' \
-         'tree_count duplicate@lib/b.sh:2, lib/c.sh:5@already stands at "lib/b.sh:2, lib/c.sh:5"' \
-         'tree_count duplicate@dsite/n.sh:1, dsite/none.sh:1@dsite/none.sh names no file' \
-         'tree_count duplicate@dsite/n.sh:4@names line 4, and dsite/n.sh has 3' \
-         'tree_count duplicate@dsite/n.sh:0@names line 0, and dsite/n.sh has 3'; do
-  ck="${c%%@*}"; rest="${c#*@}"; st="${rest%%@*}"; want="${rest#*@}"
-  poke "$RSEV" debt sites "${ck%% *}" "${ck#* }" "$st" "$PSEV"
-  expect_eq "DEBT-S2 debt sites $ck \"$st\": refused (exit 1) naming why, the log byte-identical" "1|1|same" \
-    "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -cF -- "$want")|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
+section "§NO-DEBT: the debt verb is gone: each of its subcommands is refused as an unknown verb and writes nothing"
+# fails-when: the verb's arm is left in session-poker.sh, so a subcommand answers or writes the run's log.
+ND_LOG="$(run_log "$PSEV")"; mkdir -p "${ND_LOG%/*}"
+printf 'run/v1|ev=%s\n' 'debt|concept=tree_count|kind=duplicate|sites=lib/b.sh:2|raised-by=record/x.md|touches=1|at=2026-10-01T00:00:01Z' > "$ND_LOG"
+cp "$ND_LOG" "$TMPROOT/nd-before"
+for nd in 'add record/wave-01-fixture/r-ok.md' 'touched tree_count' 'burn tree_count T9' \
+          'sites tree_count duplicate lib/b.sh:2' "adopt $TMPROOT/nd-before" 'list'; do
+  # shellcheck disable=SC2086
+  poke "$RSEV" debt $nd "$PSEV"
+  expect_eq "ND-1 debt ${nd%% *}: refused as an unknown verb (exit 2), the usage naming no debt verb, the log byte-identical" \
+    "2|1|0|same" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'unknown verb: debt')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'session-poker.sh debt ')|$(cmp -s "$TMPROOT/nd-before" "$ND_LOG" && echo same)"
 done
-poke "$RSEV" debt sites tree_count duplicate "$DBT_NEW" "$PSEV"
-expect_eq "DEBT-S1 debt sites exits 0 naming the item's sites as they are and as they were" \
-  "0|poker: debt sites — tree_count duplicate \"$DBT_NEW\", was \"lib/b.sh:2, lib/c.sh:5\"" "$RC|$OUT"
-expect_eq "DEBT-S1b …one event, the newest of the item: concept, kind, raising record and touches kept, the sites replaced" \
-  "1|concept=tree_count|kind=duplicate|raised-by=record/wave-01-fixture/dbt-rec.md|sites=$DBT_NEW|touches=2" \
-  "$(( $(wc -l < "$DBT_LOG") - $(wc -l < "$TMPROOT/dbt-before") ))|$(/usr/bin/grep '|ev=debt|concept=tree_count|' "$DBT_LOG" | tail -1 | log_untag | tr '|' '\n' | /usr/bin/grep -vE '^(run/v1|ev=debt|at=.*)$' | sort | paste -sd'|' -)"
-poke "$RSEV" debt list "$PSEV"
-expect_eq "DEBT-S1c …debt list prints the item once, at its new sites" \
-  "tree_count duplicate \"$DBT_NEW\" touches=2 raised-by=record/wave-01-fixture/dbt-rec.md" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^tree_count ')"
-expect_eq "DEBT-S1d …and so does the reader's debts question" "sites=$DBT_NEW" \
-  "$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PSEV" debts | /usr/bin/grep '|concept=tree_count|' | /usr/bin/grep -o 'sites=[^|]*')"
-rm -rf "$RSEV/dsite"
-poke "$RSEV" debt
-expect_eq "DEBT-L9 debt with no subcommand is a usage error (exit 2)" "2" "$RC"
-poke "$RSEV" debt touched
-expect_eq "DEBT-L9b debt touched with no concept is a usage error (exit 2)" "2" "$RC"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-
-# Close-out writes `debt:` lines under the continuation's `## Deferrals`; `debt adopt <continuation>` writes each into
-# the bound run's ledger, touches and raised-by kept, idempotent on concept and kind as `add` is.
-DBT_CONT="$TMPROOT/dbt-cont.md"
-DBT_CL1='debt: tree_count duplicate "lib/b.sh:2, lib/c.sh:5" touches=4 raised-by=record/wave-00-prior/critic-structure.md from=wave-00-prior'
-DBT_CL2='debt: log_shim one-case-abstraction "lib/a.sh:4" touches=2 raised-by=record/wave-00-prior/dbt-rec.md from=wave-00-prior'
-printf '%s\n' "# continuation — wave-00-prior" "" "## Deferrals" "" \
-  'deferred: record/wave-00-prior/rev.md#1 S3 on "a deferral" stated="-" from=wave-00-prior' "$DBT_CL1" "$DBT_CL2" "" \
-  "## Resume instruction" "" 'debt: not_in_section duplicate "x.sh:1" touches=9 raised-by=record/x.md from=wave-00-prior' > "$DBT_CONT"
-DBT_AL="$(printf '%s\n' "$DBT_CL1" "$DBT_CL2" | sed -e 's/^debt: //' -e 's/ from=wave-00-prior$//' | paste -sd'|' -)"
-poke "$RSEV" debt adopt "$DBT_CONT"
-expect_eq "DEBT-A1 §DEBT-ADOPT debt adopt over the session's bound run exits 0, saying what it adopted" \
-  "0|poker: debt adopt — 2 adopted, 0 already there: record/$DBT_SLUG/run.log" "$RC|$OUT"
-expect_eq "DEBT-A1c …and debt list reads both back" "0|$DBT_AL" "$(poke "$RSEV" debt list "$PSEV"; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | paste -sd'|' -)")"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt adopt "$DBT_CONT" "$PSEV"
-expect_eq "DEBT-A2 a second adopt, the plan named: 0 adopted, 2 already there" \
-  "0|poker: debt adopt — 0 adopted, 2 already there: record/$DBT_SLUG/run.log" "$RC|$OUT"
-expect_true "DEBT-A2b …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt adopt "$TMPROOT/no-such-continuation.md" "$PSEV"
-expect_eq "DEBT-A4 a path that is no file is refused (exit 2)" "2" "$RC"
-expect_contains "DEBT-A4b …naming the path" "$TMPROOT/no-such-continuation.md" "$OUT"
-poke "$RSEV" debt adopt "$TMPROOT" "$PSEV"
-expect_eq "DEBT-A4c a directory is refused as well (exit 2)" "2" "$RC"
-expect_contains "DEBT-A4c2 …naming it" "no readable continuation at $TMPROOT" "$OUT"
-expect_true "DEBT-A4d …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-printf '%s\n' "## Deferrals" "" "$DBT_CL1" 'debt: widget_parse duplicate "lib/w.sh:1" touches=3 from=wave-00-prior' > "$TMPROOT/dbt-cont-bad.md"
-poke "$RSEV" debt adopt "$TMPROOT/dbt-cont-bad.md" "$PSEV"
-expect_eq "DEBT-A5 a debt: line that does not parse is refused (exit 1)" "1" "$RC"
-expect_contains "DEBT-A5a …naming the line" 'debt: widget_parse duplicate "lib/w.sh:1" touches=3 from=wave-00-prior' "$OUT"
-expect_true "DEBT-A5b …and the log is byte-identical, the good line before it not adopted either" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-printf '%s\n' "## Deferrals" "" 'deferred: record/wave-00-prior/rev.md#1 S3 on "a deferral" stated="-" from=wave-00-prior' > "$TMPROOT/dbt-cont-none.md"
-poke "$RSEV" debt adopt "$TMPROOT/dbt-cont-none.md" "$PSEV"
-expect_eq "DEBT-A6 a continuation with no debt: line adopts nothing and exits 0" "0" "$RC"
-expect_true "DEBT-A6c …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-poke "$RSEV" debt adopt
-expect_eq "DEBT-A7 debt adopt with no continuation is a usage error (exit 2)" "2" "$RC"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-
-# `debt adopt` with no plan named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
-# fails-when: the unbound adopt writes the predecessor's ledger.
-# The unbound adopt: an engaged session bound to no plan, in a root whose only plan is a closed predecessor with its own
-# ledger; `resolve_run`'s `none` arm hands the tick the newest plan by mtime to DISARM, but the debt verb takes no plan
-# it was not given or bound to.
-RDU="$(make_repo dbt-unbound)"; ( cd "$RDU" && git commit -q --allow-empty -m init )
-DBU_PLAN="$RDU/.bionic/docs/plans/epic-99-fixture/wave-00-prior.plan.md"; mkdir -p "${DBU_PLAN%/*}"
-printf '%s\n' "---" "canonical_sdlc_version: 15" "---" "" "# prior wave" > "$DBU_PLAN"
-DBU_LED="$(run_log "$DBU_PLAN")"; mkdir -p "${DBU_LED%/*}"
-printf 'run/v1|ev=%s\n' 'step|n=9|delivered=wave-00-prior|at=2026-10-01T00:00:00Z' \
-  'debt|concept=log_shim|kind=one-case-abstraction|sites=lib/a.sh:4|raised-by=record/wave-00-prior/dbt-rec.md|touches=2|at=2026-10-01T00:00:01Z' > "$DBU_LED"
-DBU_SHA="$(shasum "$DBU_LED" | awk '{ print $1 }')"
-expect_eq "DEBT-U0 precondition: the root's newest plan is the closed predecessor, which active_plan hands an unbound session" \
-  "$DBU_PLAN|closed" "$(bash -c '. "$1/run.sh"; p="$(active_plan "$2")"; printf "%s|" "$p"; run_open "$p" >/dev/null 2>&1 && echo open || echo closed' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RDU" 2>/dev/null)"
-expect_eq "DEBT-U0b precondition: the session's marker binds no plan" "" "$(cat "$RDU/.bionic/tmp/engaged-$SID.state")"
-poke "$RDU" debt adopt "$DBT_CONT"
-expect_eq "DEBT-U1 §DEBT debt adopt with no plan named and none bound is refused (exit 2)" "2" "$RC"
-expect_contains "DEBT-U1b …naming bind" "bind" "$OUT"
-expect_absent "DEBT-U1c …and it adopted nothing" "adopted" "$OUT"
-expect_eq "DEBT-U1d …the predecessor's ledger, its run's log, is unchanged (sha)" "$DBU_SHA" "$(shasum "$DBU_LED" | awk '{ print $1 }')"
-poke "$RDU" debt adopt "$DBT_CONT" "$DBU_PLAN"
-expect_eq "DEBT-U2 control: the same adopt naming the plan writes that plan's ledger (exit 0)" \
-  "0|poker: debt adopt — 1 adopted, 1 already there: record/wave-00-prior/run.log" "$RC|$OUT"
+expect_contains "ND-1b …and the usage it prints still names the other verbs" "session-poker.sh tick" "$OUT"
+rm -f "$ND_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 
 section "§LINE-TELL: the tick tells each standing red and each stalled entry once, with its logs (wave-28 T5; REQ-9 AC-9.2, AC-9.3; D8)"
 # `ready` appends `standing` when a red also fails at the accepted head and `stalled` when an entry's runs twice gave no

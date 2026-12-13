@@ -57,8 +57,8 @@ Reviews
    3a664ef2, T40 at 693bffe8
 
 Findings — 14
-3 findings fixed — record/wave-60-read-the-log/release-facts.md
-5 findings carried by their records alone — record/wave-60-read-the-log/release-facts.md
+5 findings fixed — record/wave-60-read-the-log/release-facts.md
+3 findings carried by their records alone — record/wave-60-read-the-log/release-facts.md
 6 findings with no sentence — record/wave-60-read-the-log/release-facts.md
 
 Preview only: nothing is recorded, and reply cannot act on it.

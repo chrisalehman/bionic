@@ -2062,8 +2062,8 @@ RR_ROWS_EOF
       RR_FIDS="${RR_FIDS}finding:$fid"$'\n'
       [ "$state" != deferred ] || RR_CARRY="${RR_CARRY}$fid"$'\n'
       # A finding a piece pass and a whole pass of one question both raise is one finding: the first is kept.
-      case $'\n'"$RR_FKEYS" in *$'\n'"${q:--}|$ftl"$'\n'*) continue ;; esac
-      RR_FKEYS="$RR_FKEYS${q:--}|$ftl"$'\n'
+      proof_finding_key key "$q" "$ftl"; case $'\n'"$RR_FKEYS" in *$'\n'"$key"$'\n'*) continue ;; esac
+      RR_FKEYS="$RR_FKEYS$key"$'\n'
       dec=""; grp=C
       [ "$rows" != "—" ] || rows=""
       if [ "$state" = fixed ] || [ -n "$rows" ]; then

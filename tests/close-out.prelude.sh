@@ -337,19 +337,8 @@ hh_report() {
       BIONIC_GATE_DIR="$HH_GATE" bash "$BIONIC_HOOKS_DIR/session-poker.sh" landing-report "$@" "$proj/$PLAN_REL" 2>/dev/null )
 }
 
-debt_plant() {  # <project> -> the run's debts, as the debt verb's events: three items, five touches, one burned
-  local l; l="$(run_log "$1/$PLAN_REL")"
-  case "$1" in "$SANDBOX"/*) : ;; *) echo "debt_plant: refusing outside the sandbox: '$1'" >&2; return 1 ;; esac
-  mkdir -p "${l%/*}"
-  printf 'run/v1|ev=debt|%s|at=2026-10-04T12:00:00Z\n' \
-    'concept=tree_count|kind=duplicate|sites=lib/a.sh:1, lib/b.sh:2|raised-by=record/wave-01-fixture/critic-structure.md|touches=4' \
-    'concept=log_shim|kind=one-case-abstraction|sites=lib/c.sh:3|raised-by=record/wave-01-fixture/critic-structure.md|touches=1|burned=T3' \
-    'concept=pair_x|kind=unpinned-pair|sites=lib/d.sh:9|raised-by=record/wave-01-fixture/critic-adversarial.md|touches=0' >> "$l" || return
-  seal_fixture "$1/$PLAN_REL" "$l"
-}
-
 require_helpers in_fixture fixture_git contains fixture_plan_text fixture_epic_text mk_fixture co_fixture \
                 add_unreached_branch add_foreign_unreached_branch run_close run_close_as gate_rc \
                 run_open_rc tmp_entries sha_of branch_exists plant_tmp_session tmp_file_exists \
                 mk_census_fixture mk_census_branch mk_census_fixture_nowt advance_to \
-                mk_task_pr_fixture presence_state table_rows rows_with_wave adr_cell set_plan_keys carry_plant carry_section hh_report debt_plant
+                mk_task_pr_fixture presence_state table_rows rows_with_wave adr_cell set_plan_keys carry_plant carry_section hh_report
