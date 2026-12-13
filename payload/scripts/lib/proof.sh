@@ -178,7 +178,7 @@ proof_step_event() {  # <plan|its run's log> <step> [<field>=<value>…] -> one 
   RUN_LOG="$log" log_append step "n=$n" "$@"
 }
 
-# proof_approval_event: fields `by= [head=] said=`, then `v=` the tool's version; 2 for a key that is not one name.
+# proof_approval_event: fields `by= [head=] said=`, then `v=`; 2 for a key that is not one name.
 proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval event in the plan's run log
   local log k="${2:-}"
   _proof_approval_key_ok "$k" && _proof_event_load && bionic_need roots.sh plugin_version \
@@ -186,7 +186,6 @@ proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval ev
   shift 2
   RUN_LOG="$log" log_append approval "key=$k" "$@" "v=$(plugin_version)"
 }
-# proof_approval_cancel <plan> <key> [<k>=<v>…] -> the approval cancelled; 2 as above.
 proof_approval_cancel() {
   local plan="${1:-}" k="${2:-}"
   _proof_approval_key_ok "$k" && bionic_need units.sh units_cancel || return 2

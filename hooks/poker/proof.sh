@@ -344,7 +344,7 @@ whole_run_at_head() {
     ( bionic_need walls.sh is_placeholder_value || exit 9
       is_placeholder_value "$2" )
     case $? in
-      0) die "REFUSED — '$2' is a placeholder, not the user's reply; nothing was appended. Give their words verbatim: session-poker.sh $1 '<the user's reply>'"; exit 1 ;;
+      0) die "REFUSED — '$2' is a placeholder, not the user's reply; nothing was appended. Fix: give their words verbatim: session-poker.sh $1 '<the user's reply>'"; exit 1 ;;
       9) die "REFUSED — whether the reply is a placeholder is read by lib/walls.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh $1 '<the user's reply>'"; exit 2 ;;
     esac
   }
@@ -390,7 +390,7 @@ whole_run_at_head() {
     approval_not_placeholder plan-amend "$PA_WORDS"
     approval_who
     edit="$(epoch_iso "$(file_mtime "$PV_PLAN")")" || {
-      die "REFUSED — when $PV_PLAN was last written cannot be read, so whether the words came after its edit is not known; nothing was appended."; exit 2; }
+      die "REFUSED — when $PV_PLAN was last written cannot be read, so whether the words came after its edit is not known; nothing was appended. Fix: make the plan readable, then run again: session-poker.sh plan-amend '<their words>'"; exit 2; }
     poker_said --since "$edit" "$PA_WORDS" "$PV_PLAN" "an amendment of the plan" || exit $?
     first="$(proof_facts_at "$PV_PLAN" >/dev/null 2>&1 && owed_approved_ready step3)" && first="$(epoch_iso "$first")" || first=""
     if [ -n "$kept" ]; then
@@ -400,7 +400,7 @@ whole_run_at_head() {
     fi
     if ! { proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$PA_WORDS" via=amend \
         && proof_approval_event "$PV_PLAN" step3 "by=$AP_WHO" "said=$PA_WORDS" via=amend ${first:+"first=$first"}; }; then
-      die "REFUSED — the amendment could not be composed for the run's log of $PV_PLAN; nothing was appended."
+      die "REFUSED — the amendment could not be composed for the run's log of $PV_PLAN; nothing was appended. run again: session-poker.sh plan-amend '<their words>'"
       exit 2
     fi
     say "plan-amend — the edited plan is the approved one, adopted by $AP_WHO on their words: the approval before it is cancelled and one made by the amendment appended to the run's log of $PV_PLAN, and the edited text is kept as approved, so every reader of the approved plan reads it."
