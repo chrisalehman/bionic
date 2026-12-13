@@ -111,7 +111,7 @@ FC_J3M="${FC_J3N:-0} approve"
 fc_typed "$FC_J3M"
 poke "$RFC" reply "$FC_J3M"
 expect_eq "JUDGE-3g the card put again asks the release first, and reply ${FC_J3M} replays it (exit 0)" "1|0" "${FC_J3N:-}|$RC"
-expect_regex "JUDGE-3h AC-4.3 …writing the settlement at the working head, resting on the whole run and each landing since, with the user's words" "^run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_J3M\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$(fc_settle | log_untag)"
+expect_regex "JUDGE-3h AC-4.3 …writing the settlement at the working head, resting on the whole run and each landing since, with the user's words" "^run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_J3M\\|v=[^|]+\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$(fc_settle | log_untag)"
 expect_eq "JUDGE-3i …closing the release's ask on the person's ledger" "" "$(fc_owed | /usr/bin/grep -x 'approve:release')"
 FC_WD_COV=no; [ -z "$(fc_settle)" ] || FC_WD_COV=yes
 poke "$RFC" current 8 --check; FC_WY_COV="$(ck_ans)"
@@ -199,7 +199,7 @@ FC_WDM="${FC_WDN:-0} approve, rest default"
 poke "$RFC" reply "$FC_WDM"; FC_WDU="$RC|$(fc_settle)"; poke "$RFC" current 8 --check
 expect_eq "WORD-1b AC-4.3 the same reply in words the person never typed: refused (exit 1), no settlement written, and current 8 --check still refuses" "1||1" "$FC_WDU|$(ck_ans)"
 fc_typed "$FC_WDM"; poke "$RFC" reply "$FC_WDM"
-expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
+expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|v=[^|]+\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
 FC_WD_UNC=no; [ -z "$(fc_settle)" ] || FC_WD_UNC=yes
 poke "$RFC" current 8 --check; FC_WY_UNC="$(ck_ans)"
 expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
