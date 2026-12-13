@@ -12,6 +12,8 @@
 #            plan names take the line at the address; an epic's log and a tree's link find their plan; racing appends land.
 #   §ONE     no file is written at the record path while the home holds the log, and none found there is read; a run
 #            with both answers from the home's; a publication copies the home's bytes to the record path.
+#   §MOVED   a run whose log was taken in from its address is said once, at resume, to have moved; while the log at
+#            its address holds what its copy lacks, a reader question is refused, naming both, and nothing is answered.
 #   §RUN-LOG run_log names the home's log of a plan in a repository, the address of one in none, and nothing for no
 #            plan; a suite leaves the real checkout's home as it found it.
 set -uo pipefail
@@ -190,6 +192,47 @@ _log_copy_place "$WL"; F_H="$_LC_COPY"; RUN_LOG="$WL" log_append dispatch row=F2
 expect_eq "C-280b a run begun on 2.8.0, its home's file under the old name, takes its visible log in once, with one hand line" \
   "4|2|1|1" "$(step_of)|$(/usr/bin/grep -c '|ev=dispatch|' "$F_H")|$(hands "$F_H" copy)|$(/usr/bin/grep -c 'row=F1|' "$F_H")"
 rm -f "$SH"/w.1234567.*
+
+section "MOVED"
+# fails-when: resume is silent over a log a version took in from its address, says so only as the copy is made, or says
+# it twice; a reader answers from a copy that the log it was made from has outgrown or moved past; a published log
+# that is the copy's start, or a log made in the home with a file at its address, is refused.
+mv_ask() { MV_OUT="$(bash "$READER" "$WP" "$1" 2>"$SWT/mv.err")"; MV_RC=$?; }
+mv_names() { printf '%s|%s' "$(/usr/bin/grep -cF "$WL" "$SWT/mv.err")" "$(/usr/bin/grep -cF "$MV_H" "$SWT/mv.err")"; }
+found "$STEP4"; printf 'run/v1|ev=dispatch|row=F1|at=2026-11-01T00:00:01Z\n' >> "$WL"; MV_OLD="$(cat "$WL")"
+printf '%s\n' "$STEP4" > "$SH/w.1234567.log"; printf 'copy/v1\nplan=%s\nlog=%s\n' "$WP" "$WL" > "$SH/w.1234567.copy"
+RUN_LOG="$WL" log_append dispatch row=F2; _log_copy_place "$WL"; MV_H="$_LC_COPY"
+MV_SAY1="$(log_moved_say "$WP")"; MV_SAY2="$(log_moved_say "$WP")"; MV_RC=$?
+expect_eq "MV-1 AC-23.1 a run 2.8.0 left, its copy made at an earlier append: the first ask says once where the log was and where it is, the second nothing" \
+  "log: moved — this run's log was $WL and is $MV_H; the address is written again when the run ends|1|" "$MV_SAY1|$MV_RC|$MV_SAY2"
+fresh; MV_SAY3="$(log_moved_say "$WP")"; MV_RC=$?
+expect_eq "MV-2 a run whose log was made in the home is not said to have moved (MV-1 read the same teller)" "1|" "$MV_RC|$MV_SAY3"
+MV_RS="$(awk '/^  poker_verb_resume\(\) \{/ { f = 1 } f { print } f && /^  \}$/ { exit }' "$BIONIC_HOOKS_DIR/poker/sitrep.sh")"
+expect_contains "MV-3 control: the resume verb's body is read" "rs_step 0 bind" "$MV_RS"
+expect_contains "MV-3 …and resume asks the teller, on the terminal, for its plan" 'log_moved_say "$RS_PLAN"' "$(printf '%s\n' "$MV_RS" | sed -n '/exec 1>&3 3>&-/,$p')"
+
+found "$STEP4"; printf 'run/v1|ev=dispatch|row=F1|at=2026-11-01T00:00:01Z\n' >> "$WL"; RUN_LOG="$WL" log_append dispatch row=F2
+mv_ask step
+expect_eq "MV-4 control: the run taken in from its address answers from its copy" "0|4" "$MV_RC|$(printf '%s\n' "$MV_OUT" | sed -n 's/^n=//p')"
+cp "$MV_H" "$WL"; printf 'run/v1|ev=step|n=6|at=2026-11-01T00:00:09Z\n' >> "$WL"
+mv_ask log
+expect_eq "MV-4 AC-23.2 the log one line longer than its copy: the log question is refused, answers nothing, and names both paths" \
+  "2||1|1" "$MV_RC|$MV_OUT|$(mv_names)"
+mv_ask step
+expect_eq "MV-4b …and so is a question folded from the facts" "2||1|1" "$MV_RC|$MV_OUT|$(mv_names)"
+printf '%s\nrun/v1|ev=step|n=6|at=2026-11-01T00:00:09Z\n' "$MV_OLD" > "$WL"; touch -t 203001010000 "$WL"
+mv_ask step
+expect_eq "MV-5 the log shorter than its copy but newer, a line the copy never took past its start: refused, naming both" \
+  "2||1|1" "$MV_RC|$MV_OUT|$(mv_names)"
+rm -f "$WL"; log_publish "$WP"; touch -t 203001010000 "$WL"; mv_ask step
+expect_eq "MV-6 published, the log newer and the same bytes as its copy: answered" "0|4" "$MV_RC|$(printf '%s\n' "$MV_OUT" | sed -n 's/^n=//p')"
+RUN_LOG="$WL" log_append dispatch row=F3; mv_ask step
+expect_eq "MV-6b …and the copy grown past it: answered" "0|4" "$MV_RC|$(printf '%s\n' "$MV_OUT" | sed -n 's/^n=//p')"
+fresh; printf 'run/v1|ev=step|n=7|at=2026-11-01T00:00:00Z\nrun/v1|ev=step|n=8|at=2026-11-01T00:00:01Z\n' > "$WL"; touch -t 203001010000 "$WL"; mv_ask step
+expect_eq "MV-7 a log made in the home, a longer and newer file written at its address: no file the copy was made from, answered from the home's" \
+  "0|4" "$MV_RC|$(printf '%s\n' "$MV_OUT" | sed -n 's/^n=//p')"
+rm -f "$SH"/w.1234567.* "$SWT/mv.err"
+
 fresh; RUN_LOG="$WL" log_append abandon; log_publish "$WP"; rc=$?
 expect_eq "a publication copies the home's log to the record path, byte for byte, and appends nothing" "0|same|2" \
   "$rc|$(cmp -s "$WL" "$(copy_of)" && echo same)|$(wc -l < "$WL" | tr -d ' ')"

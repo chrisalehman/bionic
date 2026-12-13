@@ -2339,6 +2339,7 @@ sitrep_tick_line() {
     RS_NOW="$(now_epoch)"
     if [ "$RS_ENGAGED" = now ]; then say "resume — engaged this session and bound it to $RS_PLAN_REL"
     else say "resume — bound this session to $RS_PLAN_REL"; fi
+    bionic_need log.sh log_moved_say && log_moved_say "$RS_PLAN" || :
     printf 'step: %s\n' "$(awk -v cur="$RS_CURN" 'BEGIN { split("Configure Scope Design Plan Implement Verify Review Document Integrate Close-out", nm, " ")
       if (cur == "") print "none named"; else print cur " " nm[cur + 1] }')"
     RS_RF="$(roster_path "$REPO_REAL" "$SESSION_ID")"
