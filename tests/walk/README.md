@@ -36,10 +36,15 @@ cache into `W/plugins/`, and writes `W/walk.env` with four absolute paths:
 scratch HOME `W/bhome`. `settings.json` allows the tools and denies reading `~/.claude`, `~/.claude.json` and
 `~/.config/bionic`, and every edit under the person's home.
 
-`mkrun.sh` plays Steps 0 to 3 through the tool's own engage, bind, cards, approvals and advances, as
-`tests/lib/rehearsal.sh` does for its sandbox. Its builder's typed words go to a transcript under `W/bcfg`, never the
-sign-in folder. A content file sets `LANGUAGE`, `CONFIG`, `HEADER`, `GOAL`, `REQS`, `DESIGN`, `OWN`, `DECISIONS`,
-`TESTROWS`, `TASKS` and `SECTIONS`, and may define `after_step4`.
+`mkrun.sh` plays Steps 0 to 3 through the tool's own engage, bind, cards, approvals and advances by calling
+`rh_play` in `BIONIC_WALK_REPO/tests/lib/rehearsal.sh`, the rehearsal's own play, writer of typed words and runner. A
+staged kit therefore reads the repository's `tests/lib/` (the rehearsal and the libraries it loads) besides its
+`payload/`. The builder runs in a clean environment of its own: HOME `W/bhome`, `W/drv/bstand` first on PATH, its
+transcript under `W/bcfg`, never the sign-in folder. It refuses a kit staged inside the repository, whose paths the
+runner strips. Each command, its output and exit go to `W/cap/build-<project>.txt`, the run's log after each to
+`W/cap/build-<project>/logs/`. A content file sets `LANGUAGE`, `CONFIG`, `HEADER`, `GOAL`, `REQS`, `DESIGN`, `OWN`,
+`DECISIONS`, `TESTROWS`, `TASKS` and `SECTIONS`, and may define `after_step4`, which may call the rehearsal's
+functions.
 
 ## Stand-ins
 

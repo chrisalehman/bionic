@@ -74,7 +74,7 @@ _rh_run() {
   { _rh_cmdline "$@"; printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /'; printf '  rc=%s  (%s, %s s)\n' "$DOOR_RC" "$label" "$((SECONDS - t0))"; } >> "$RH_LOG"
   printf '%s|%s|%s\n' "$label" "$s0" "$(_rh_sum)" >> "$RH_DIR/plan-sums"
   printf '%s|%s\n' "$label" "$(bash -c '. "$1/log.sh" && _log_copy_place "$2" || exit 0; [ -f "$_LC_COPY" ] || { echo none; exit 0; }
-    cmp -s "$_LC_COPY" "$2" && echo same || echo differs' _ "$RH_ROOT/payload/scripts/lib" "$rl" 2>/dev/null)" >> "$RH_DIR/copies"
+    cmp -s "$_LC_COPY" "$2" && echo same || echo differs' _ "$RH_PLUGIN/scripts/lib" "$rl" 2>/dev/null)" >> "$RH_DIR/copies"
   n="$(( $(ls "$RH_DIR/logs" | wc -l) + 1 ))"
   cat "$rl" > "$RH_DIR/logs/$n.log" 2>/dev/null || : > "$RH_DIR/logs/$n.log"
 }
@@ -90,14 +90,14 @@ _rh_do() {
 # _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh), RH_WITHIN seconds at most: 0 only on LANDED.
 _rh_ready() {
   local why
-  _rh_run "$1" carry_call "$RH_REC/line" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" ready
+  _rh_run "$1" carry_call "$RH_REC/line" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" ready
   printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^LANDED ' && return 0
   why="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m 1 -E '^(UNCARRIED|RED|CONFLICT|STALLED|GUARD|REFUSED) ')" || why="$(printf '%s\n' "$DOOR_OUT" | tail -n 1)"
   printf 'rehearse %s: %s did not land: %s\n' "$RH_STATE" "$1" "$why" >&2
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$RH_ROOT/hooks/session-poker.sh" "$@"; }
+_rh_poker() { local l="$1"; shift; _rh_do "$l" bash "$RH_PLUGIN/hooks/session-poker.sh" "$@"; }
 _rh_refused() {
   local label="$1"
   shift
@@ -120,7 +120,7 @@ _rh_cell() {
     t && /^\|/ && !nh { nh = NF; for (i = 2; i < NF; i++) { c = tolower($i); gsub(/ /, "", c); col[i] = c } }
     t && /^\|/ { r = $2; gsub(/ /, "", r); if (r == a[1]) for (i = 3; i < NF; i++) if (col[i] in v) { $i = " " v[col[i]] " "; hit++ } }
     { print } END { exit !hit }' "$RH_PLAN" > "$RH_PLAN.t" \
-    && bash -c '. "$1/units.sh" 2>/dev/null && [ -z "$(units_validate "$2.t" "$2" 2>&1)" ] && mv "$2.t" "$2"' _ "$RH_ROOT/payload/scripts/lib" "$RH_PLAN" \
+    && bash -c '. "$1/units.sh" 2>/dev/null && [ -z "$(units_validate "$2.t" "$2" 2>&1)" ] && mv "$2.t" "$2"' _ "$RH_PLUGIN/scripts/lib" "$RH_PLAN" \
     || { rm -f "$RH_PLAN.t"; echo "rehearse $RH_STATE: the edit of $1 was refused: $w" >&2; return 1; }
   _rh_sealed
   _rh_hand plan "$w: $*"
@@ -132,7 +132,7 @@ _rh_commit() { git -C "$1" add -A >/dev/null 2>&1 && git -C "$1" commit --quiet 
 _rh_transcript() {
   local proj
   proj="$CLAUDE_CONFIG_DIR/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ \
-    "$RH_ROOT/payload/scripts/lib" "$RH_ROOT")" || return 1
+    "$RH_PLUGIN/scripts/lib" "$RH_ROOT")" || return 1
   mkdir -p "$proj" && { [ -s "$proj/$WORLD_SID.jsonl" ] || cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl" > "$proj/$WORLD_SID.jsonl"; } \
     && printf '%s' "$proj/$WORLD_SID.jsonl"
 }
@@ -145,7 +145,7 @@ _rh_typed() {
   jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" '.message.content = $t | .sessionId = $s | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
     >> "$tr" || return 1
   [ -f "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" ] \
-    || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_ROOT/hooks" "$RH_ROOT" \
+    || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_PLUGIN/hooks" "$RH_ROOT" \
       > "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" || return 1
   _rh_hand typed "the user typed '$1' (the session's transcript, and its start record)"
 }
@@ -161,7 +161,7 @@ _rh_stopped() {
   at="${at%.000Z}.500Z"
   { _live_answer_entry_tool_use "$at" "toolu-panel-$#-$1"; _live_answer_entry_tool_result "$at" "toolu-panel-$#-$1" "$(live_answer_body)"; } >> "$tr" || return 1
   _rh_hand typed "the reports of $* and the panel the orchestrator read before closing their rows, in the session's transcript"
-  for n; do _rh_do "the orchestrator closes $n's row" bash "$RH_ROOT/hooks/stop-orders.sh" stopped "$n" || return 1; done
+  for n; do _rh_do "the orchestrator closes $n's row" bash "$RH_PLUGIN/hooks/stop-orders.sh" stopped "$n" || return 1; done
 }
 
 # _rh_reply <label> -> the user's typed reply to the newest release card, all as recommended, then replayed.
@@ -171,7 +171,7 @@ _rh_reply() {
 }
 
 _rh_land() {
-  _rh_do "land $1" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" land "$RH_ROOT/.worktrees/$1" --by-hand \
+  _rh_do "land $1" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" land "$RH_ROOT/.worktrees/$1" --by-hand \
     --reason "the rehearsal lands $1 by hand"
 }
 
@@ -179,7 +179,7 @@ _rh_land() {
 _rh_build_ready() {
   local t="$RH_ROOT/.worktrees/T1"
   _rh_brief dw-T1 T1 || return 1
-  _rh_do "the build row's tree" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T1 --for dw-T1 || return 1
+  _rh_do "the build row's tree" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T1 --for dw-T1 || return 1
   _rh_launch dw-T1 T1 || return 1
   printf 'rehearsal_landed() { :; }\n' >> "$t/payload/scripts/lib/said.sh"
   printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "the rehearsal holds"\nexpect_eq "one is one" 1 1\nfinish\n' \
@@ -200,7 +200,7 @@ _rh_review() {
   { printf 'reviewed: %s..%s\nquestion: %s\nresult: %s\nscope: %s\n' "$4" "$5" "$q" "$res" "$sc"
     [ "$q" != structure ] || awk -v r="$res" '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s)
       print "check: " s " " (r == "pass" ? "PASS" : "FAIL") " the build row is one line of a library and a one-row suite" }' \
-      "$RH_ROOT/payload/context/checks-structure.md"
+      "$RH_PLUGIN/context/checks-structure.md"
     printf '\nfindings: %s\n' "$n"
     # A finding the scale sends to fix names its site at the reviewed head and how it was shown, or no row can be born of it.
     [ "$n" = 0 ] || printf 'finding: 1 S1 off payload/scripts/lib/said.sh:%s the library change is not reached by any caller\nshown: 1 grep -rn rehearsal_landed payload/scripts hooks\nsentence: 1 the change does nothing for you, as no caller reaches it\n' \
@@ -255,7 +255,7 @@ _rh_release_card() {
   _rh_poker "the release check at the build head" release-check || return 1
   _rh_poker "enter Step 7" current 7 || return 1
   t2="$RH_ROOT/.worktrees/T2"
-  _rh_brief dw-T2 T2 && _rh_do "the release row's tree" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T2 --for dw-T2 \
+  _rh_brief dw-T2 T2 && _rh_do "the release row's tree" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T2 --for dw-T2 \
     && _rh_launch dw-T2 T2 || return 1
   DOOR_RUNNER=_rh_note door_release "$RH_ROOT" "$t2" >/dev/null \
     || { echo "rehearse $RH_STATE: the release commit in .worktrees/T2 failed" >&2; return 1; }
@@ -279,18 +279,18 @@ _rh_launch() {
   _rh_hand launch "$1's roster row on $2 (roster_row)"
   _rh_do "$1's launch confirmed: its dispatch event" bash -c 'printf %s "$1" | bash "$2"' _ \
     "$(jq -nc --arg s "$WORLD_SID" --arg c "$RH_ROOT" --arg n "$1" --arg u "$u" '{session_id:$s, cwd:$c, hook_event_name:"PostToolUse",
-      tool_name:"Agent", tool_input:{name:$n}, tool_response:{agentId:("a-" + $n)}, tool_use_id:$u}')" "$RH_ROOT/hooks/execution-recorder.sh"
+      tool_name:"Agent", tool_input:{name:$n}, tool_response:{agentId:("a-" + $n)}, tool_use_id:$u}')" "$RH_PLUGIN/hooks/execution-recorder.sh"
 }
 
 
 _rh_landed() {
-  [ "$(bash -c '. "$1/units.sh" >/dev/null 2>&1 && units_rows "$2"' _ "$RH_ROOT/payload/scripts/lib" "$RH_PLAN" 2>/dev/null \
+  [ "$(bash -c '. "$1/units.sh" >/dev/null 2>&1 && units_rows "$2"' _ "$RH_PLUGIN/scripts/lib" "$RH_PLAN" 2>/dev/null \
     | awk -F'\t' -v r="$1" '$1 == r { print $10 }')" = landed ]
 }
 _rh_tick_land() {
   local label="$1" row="$2" rec="$3" key val n
   for n in 1 2; do
-    _rh_run "$label, tick $n" bash "$RH_ROOT/hooks/session-poker.sh" tick
+    _rh_run "$label, tick $n" bash "$RH_PLUGIN/hooks/session-poker.sh" tick
     _rh_landed "$row" && return 0
     [ "$n" = 1 ] || break
     key="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -oE "edit the [A-Za-z-]+ cell of $row in the plan" | head -1)"; key="${key#edit the }"; key="${key%% *}"
@@ -429,7 +429,7 @@ _rh_replay() {
     && { [ "${DOOR_LIVE_ROW:-}" != 1 ] || _rh_cell "the close row waits on the fix" T9 deps=T5; } \
     && _rh_poker "the fix row born of the finding" task-add T5 --born record/wave-x/w-structure-whole-2.md#1 || return 1
   _rh_brief w-T5 T5 || return 1
-  _rh_do "the fix row's tree" bash "$RH_ROOT/payload/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T5 --for w-T5 || return 1
+  _rh_do "the fix row's tree" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" create "$(_rh_head)" wt/T5 --for w-T5 || return 1
   _rh_launch w-T5 T5 || return 1
   t="$RH_ROOT/.worktrees/T5"; f="$t/tests/rehearsal-row.test.sh"
   printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\n. "$(dirname "$0")/../payload/scripts/lib/said.sh"\nsection "the rehearsal holds"\nexpect_eq "one is one" 1 1\nexpect_eq "a caller reaches the library change" 0 "$(rehearsal_landed; echo $?)"\nfinish\n' > "$f" \
@@ -451,24 +451,47 @@ _rh_replay() {
   { [ -d "$dir/remote.git" ] || rh_remote "$RH_ROOT" "$dir/remote.git"; } && rh_host "$dir" pull \
     || { echo "rehearse $RH_STATE: the bare remote or the stand-in gh could not be made under $dir" >&2; return 1; }
   _rh_do "the gh on the integrate row's PATH" env PATH="$RH_GHPATH" bash -c 'type -a gh' || return 1
-  _rh_do "the integrate row publishes the pull request" env PATH="$RH_GHPATH" bash "$RH_ROOT/hooks/session-poker.sh" publish || return 1
+  _rh_do "the integrate row publishes the pull request" env PATH="$RH_GHPATH" bash "$RH_PLUGIN/hooks/session-poker.sh" publish || return 1
   h="$DOOR_OUT"
   printf '# T4: the pull request\n\n    session-poker.sh publish\n\n%s\n' "$h" > "$RH_REC/T4-pr.md" || return 1
   _rh_hand record "T4's report record/wave-x/T4-pr.md: the publish verb's command and what it printed"
   _rh_do "the person merges the pull request" env PATH="$RH_GHPATH" gh pr merge "$DOOR_BRANCH" --merge || return 1
   _rh_do "close-out, the tail" env HOME="$dir/home" BIONIC_CLAUDE_HOME="$dir/home/.claude" PATH="$RH_GHPATH" \
-    bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run || return 1
+    bash "$RH_PLUGIN/scripts/close-out.sh" "$RH_PLAN" run || return 1
   f="$(find "$dir/home" -path "*/$DOOR_PLAN_REL" -type f 2>/dev/null | head -1)"
   [ -n "$f" ] || { echo "rehearse $RH_STATE: close-out ran and no archived plan holds $DOOR_PLAN_REL under $dir/home" >&2; return 1; }
   RH_PLAN="$f"
 }
 
-_rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_ROOT/payload/scripts/card.sh" "$1" "$2"; }
+_rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_PLUGIN/scripts/card.sh" "$1" "$2"; }
 _rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1" approved; }
 
-# _rh_fresh <rigor> -> the run from the skill's invocation to Step 4, each step ending on its card, approval and advance.
+# rh_play <plan's page> <requirements> <spec> <plan's rows> -> RH_PLAN's run from the skill's invocation to Step 4, each
+# step ending on its card, approval and advance; the specs beside the plan's epic.
+rh_play() {
+  local e="${RH_PLAN%/*}" w="${RH_PLAN##*/}" s d
+  w="${w%.plan.md}"; s="${e%/plans/*}/specs/${e##*/}"; d="${s#"$RH_ROOT"/.bionic/docs/}/$w"
+  _rh_do "the skill is invoked: the session engages" bash -c 'printf %s "$1" | bash "$2"' _ \
+    "$(jq -nc --arg s "$WORLD_SID" --arg c "$RH_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Skill", tool_input:{skill:"bionic:canonical-sdlc"}}')" \
+    "$RH_PLUGIN/hooks/engage.sh" || return 1
+  mkdir -p "$e" "$s" && printf '%s' "$1" > "$RH_PLAN" || return 1
+  _rh_sealed
+  _rh_hand prose "the plan's page at Step 0, ${RH_PLAN#"$RH_ROOT"/}"
+  _rh_poker "the plan binds the session" bind "$RH_PLAN" || return 1
+  _rh_card step0 "$RH_PLAN" && _rh_approve step0 && _rh_poker "enter Step 1" current 1 || return 1
+  printf '%s' "$2" > "$s/$w.requirements.md" && _rh_hand prose "the requirements, $d.requirements.md" || return 1
+  _rh_card step1 "$s/$w.requirements.md" && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
+  printf '%s' "$3" > "$s/$w.spec.md" && _rh_hand prose "the spec, $d.spec.md" || return 1
+  _rh_card step2 "$s/$w.spec.md" && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
+  printf '%s' "$4" >> "$RH_PLAN" || return 1
+  _rh_sealed
+  _rh_hand prose "the plan's Step-3 prose: its rows and its Eval design"
+  _rh_card step3 "$RH_PLAN" && _rh_approve plan && _rh_poker "enter Step 4" current 4
+}
+
+# _rh_fresh <rigor> -> the rehearsal's pages, played.
 _rh_fresh() {
-  local spec="$RH_ROOT/.bionic/docs/specs/epic-x" lr="" le="" lq="" ls="" th="" ts="" t1="" lt=""
+  local p0 rq sp rw lr="" le="" lq="" ls="" th="" ts="" t1="" lt=""
   if [ "${DOOR_LIVE_ROW:-}" = 1 ]; then
     lr='
 | T9 | 9 | close | the close. The run reads its own measure last. | — | 10 | REQ-2 | .bionic/docs/record/wave-x/continuation.md | — |'
@@ -490,12 +513,8 @@ provenance: user 2026-11-12 "the close reads its measure"
 - **`payload/scripts/close-out.sh`** reads the measure at the close. (D1; REQ-2)'
     th=' Task |'; ts='---|'; t1=' — |'; lt=' T9 |'
   fi
-  _rh_do "the skill is invoked: the session engages" bash -c 'printf %s "$1" | bash "$2"' _ \
-    "$(jq -nc --arg s "$WORLD_SID" --arg c "$RH_ROOT" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse", tool_name:"Skill", tool_input:{skill:"bionic:canonical-sdlc"}}')" \
-    "$RH_ROOT/hooks/engage.sh" || return 1
-  mkdir -p "${RH_PLAN%/*}" "$spec" || return 1
   # The planner names the merge branch and three goals measured by records: one written passing, one failing, one never written.
-  cat > "$RH_PLAN" <<PLAN || return 1
+  IFS= read -r -d '' p0 <<PLAN || :
 ---
 working-branch: $DOOR_BRANCH
 integration-branch: main
@@ -514,11 +533,7 @@ canonical_sdlc_version: 15
 
 One library change, released.
 PLAN
-  _rh_sealed
-  _rh_hand prose "the plan's page at Step 0, $DOOR_PLAN_REL: its header (branches, base, release, rigor, scale, goals, document) and its goal"
-  _rh_poker "the plan binds the session" bind "$RH_PLAN" || return 1
-  _rh_card step0 "$RH_PLAN" && _rh_approve step0 && _rh_poker "enter Step 1" current 1 || return 1
-  cat > "$spec/wave-x.requirements.md" <<REQ || return 1
+  IFS= read -r -d '' rq <<REQ || :
 ---
 working-branch: $DOOR_BRANCH
 integration-branch: main
@@ -544,9 +559,7 @@ The library gains one function, and a suite proves it.
 provenance: user 2026-11-12 "rehearse a run"
 - AC-1.1 the library change holds. Fails when: the build row's suite is red.$lq
 REQ
-  _rh_hand prose "the requirements, specs/epic-x/wave-x.requirements.md"
-  _rh_card step1 "$spec/wave-x.requirements.md" && _rh_approve step1 && _rh_poker "enter Step 2" current 2 || return 1
-  cat > "$spec/wave-x.spec.md" <<SPEC || return 1
+  IFS= read -r -d '' sp <<SPEC || :
 ---
 working-branch: $DOOR_BRANCH
 integration-branch: main
@@ -591,9 +604,7 @@ Answer the requirements with one function.
 |---|---|---|---|---|---|
 | REQ-1 | the build row's suite | AC-1.1 | hermetic | \`rehearsal-row.test.sh\` | the build row's suite is red |$le
 SPEC
-  _rh_hand prose "the spec, specs/epic-x/wave-x.spec.md"
-  _rh_card step2 "$spec/wave-x.spec.md" && _rh_approve step2 && _rh_poker "enter Step 3" current 3 || return 1
-  cat >> "$RH_PLAN" <<PLAN || return 1
+  IFS= read -r -d '' rw <<PLAN || :
 
 ## Tasks
 
@@ -608,9 +619,7 @@ SPEC
 |---|---|---|---|---|---|$ts
 | REQ-1 | the build row's suite | AC-1.1 | hermetic | \`rehearsal-row.test.sh\` | the build row's suite is red |$t1${le:+$le$lt}
 PLAN
-  _rh_sealed
-  _rh_hand prose "the plan's Step-3 prose: its rows and its Eval design"
-  _rh_card step3 "$RH_PLAN" && _rh_approve plan && _rh_poker "enter Step 4" current 4
+  rh_play "$p0" "$rq" "$sp" "$rw"
 }
 
 _rh_prev() { case "$1" in failed-review) echo release-waiting ;; delivered) echo failed-review ;; esac; }
@@ -627,7 +636,7 @@ _rh_stage() {
         && _rh_review w-structure-whole-2 structure whole "$RH_BASE" "$(_rh_head)" fail \
         && _rh_do "merge the working branch into main" git -C "$RH_ROOT" fetch --quiet . "$DOOR_BRANCH:main" \
         && _rh_refused "close-out, refused on the failing review" env HOME="$RH_DIR/home" BIONIC_CLAUDE_HOME="$RH_DIR/home/.claude" \
-          bash "$RH_ROOT/payload/scripts/close-out.sh" "$RH_PLAN" run ;;
+          bash "$RH_PLUGIN/scripts/close-out.sh" "$RH_PLAN" run ;;
     delivered) _rh_replay "$RH_DIR" ;;
   esac
 }
@@ -675,7 +684,7 @@ rehearse() {
   # The states a close can follow carry the close row from the start, so each continues from the one before it.
   case "$state" in release-waiting|failed-review|delivered) DOOR_LIVE_ROW=1 ;; esac
   if [ -n "$from" ]; then
-    RH_ROOT="$dir/project"; RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"; RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
+    RH_ROOT="$dir/project"; RH_PLUGIN="$RH_ROOT/payload"; RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"; RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
     RH_BASE="$(sed -n 's/^base-sha: //p' "$RH_PLAN" 2>/dev/null | head -1)"
     [ -n "$(_rh_prev "$state")" ] && [ -n "$RH_BASE" ] && [ -s "$RH_LOG" ] \
       || { echo "rehearse $state: $dir holds no state to go on from" >&2; return 1; }
@@ -688,7 +697,7 @@ rehearse() {
   : > "$RH_LOG"; : > "$dir/plan-sums"; : > "$dir/copies"; mkdir -p "$dir/logs" || return 1
   [ "$state" != single-verify ] || rigor=single
   built="$(door_project "$dir/project")" || { echo "rehearse $state: door_project failed under $dir" >&2; return 1; }
-  RH_ROOT="${built% *}"; RH_BASE="${built##* }"
+  RH_ROOT="${built% *}"; RH_PLUGIN="$RH_ROOT/payload"; RH_BASE="${built##* }"
   RH_PLAN="$RH_ROOT/$DOOR_PLAN_REL"
   RH_REC="$RH_ROOT/.bionic/docs/record/wave-x"
   # The plugin's context files and skills go beside its scripts, excluded from the sandbox's git so they never enter the range.

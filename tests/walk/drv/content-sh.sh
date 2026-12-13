@@ -20,10 +20,8 @@ shout prints its greeting in capitals with an exclamation mark at the end; tests
 after_step4() {
   local i
   for i in 2 3 4; do
-    awk -v r="| T$i | 4 | build | Fix greet, pass $i. greet.sh is fixed once more. complexity: standard · born: own | — | 10 | REQ-1, AC-1.1 | greet.sh, .bionic/docs/record/wave-01-walk/T$i.md | record/wave-01-walk/T$i.md |" \
-      '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print r } }' "$PLAN" > "$PLAN.t" && mv "$PLAN.t" "$PLAN"
-    printf '\n## T%s — Fix greet, pass %s\n\ngreet.sh is fixed once more.\n\ncause: greet mishandles a name, pass %s · belongs: greet.sh · removed by: one greet that handles every name\n' "$i" "$i" "$i" >> "$PLAN"
-    seal; echo "# by hand: the plan edit that writes row T$i" >> "$LOG"
-    poker "task-add T$i" task-add "T$i" --born own
+    _rh_addrow "| T$i | 4 | build | Fix greet, pass $i. greet.sh is fixed once more. complexity: standard · born: own | — | 10 | REQ-1, AC-1.1 | greet.sh, .bionic/docs/record/wave-01-walk/T$i.md | record/wave-01-walk/T$i.md |" \
+      "T$i — Fix greet, pass $i" "greet mishandles a name, pass $i · belongs: greet.sh · removed by: one greet that handles every name" \
+      && _rh_poker "task-add T$i" task-add "T$i" --born own || return 1
   done
 }
