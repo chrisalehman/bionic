@@ -1090,7 +1090,7 @@ rn_order() {  # <repo> <target>
   printf 'stop-order/v1|at=2026-09-02T01:00:00Z|epoch=1756774800|session=%s|by=patrol|target=%s\n' "$SID_A" "$2" \
     >> "$1/.bionic/tmp/stop-orders-$SID_A.state"
 }
-rn_case() {  # <label> <gate>
+rn_case() {  # <label> <gate> [brief]
   local r
   r="$(make_repo "rn-$1" yes)"; write_attestation "$r" "$SID_A"; mkdir -p "$r/.bionic/tmp"
   rn_row "$r" W-A T1
@@ -1099,13 +1099,18 @@ rn_case() {  # <label> <gate>
   s22_set_budget "$r" "writers=1 source=user"
   mk_transcript "$SANDBOX/rn-$1.jsonl" fresh W-A:idle W-B:running W-C:idle
   GATE="$2"
-  run_gate "$(mk_agent_payload "$SID_A" "$r" "$BRIEF_FULL" "W-NEW" "claude-sonnet-5" "$SANDBOX/rn-$1.jsonl" "implementor")"
+  run_gate "$(mk_agent_payload "$SID_A" "$r" "${3:-$BRIEF_FULL}" "W-NEW" "claude-sonnet-5" "$SANDBOX/rn-$1.jsonl" "implementor")"
   printf '%s.verdict=%s\n' "$1" "$GATE_VERDICT"
+  printf '%s.fixes=%s\n' "$1" "$(printf '%s\n' "$GATE_REASON" | /usr/bin/grep -c 'Fix: ' || true)"
+  printf '%s.faults=%s\n' "$1" "$(printf '%s\n' "$GATE_REASON" | /usr/bin/grep -c 'declares no Files: and no Suites:' || true)"
   printf '%s.writers=%s\n' "$1" "$(printf '%s\n' "$GATE_VERR" | /usr/bin/grep -m1 -o 'writers: budget=[^ ]* open=[^ ]* with-this-dispatch=[^ ]*')"
-  printf '%s.open=%s\n' "$1" "$(printf '%s\n' "$GATE_VERR" | sed -n 's/^    open: \([^—]*\) — once it has landed, close it: bash .* ack .*$/\1/p' | tr '\n' ';')"
+  printf '%s.open=%s\n' "$1" "$(printf '%s\n%s\n' "$GATE_VERR" "$GATE_REASON" | sed -n 's/^    open: \([^—]*\) — once it has landed, close it: bash .* ack .*$/\1/p' | awk '!seen[$0]++' | tr '\n' ';')"
 }
-rn_case real "$GATE"
+RN_REAL="$GATE"
+rn_case real "$RN_REAL"
 rn_case mutant "$2"
+rn_case pooled "$RN_REAL" "Your task: review the wave.
+Expected duration: 20 minutes"
 RN_EOF
 mkdir -p "$ROW/mutant-hooks"
 ln -s "$REPO_ROOT"/hooks/* "$ROW/mutant-hooks/" && ln -s "$REPO_ROOT/payload" "$ROW/payload"
@@ -1120,6 +1125,12 @@ expect_eq "RN.1b …counting the holds and the held writer, not the ordered one"
   "writers: budget=1 open=2 with-this-dispatch=3" "$(rn_get real.writers)"
 expect_eq "RN.2 the refusal names each holder with its row and state, the idle ones included, the ordered W-B not" \
   "W-A (row T1, holds);W-C (row T3, held);" "$(rn_get real.open)"
+# RN.3: the budget fault pooled with the brief's faults still names each holder, and still carries no Fix: block.
+expect_eq "RN.3 a budget fault pooled with a brief fault is one denial" deny "$(rn_get pooled.verdict)"
+expect_eq "RN.3b …the brief's fault rides beside it, so the refusal is pooled" 1 "$(rn_get pooled.faults)"
+expect_eq "RN.3c …and names each holder, as the lone budget fault does" \
+  "W-A (row T1, holds);W-C (row T3, held);" "$(rn_get pooled.open)"
+expect_eq "RN.3d …with no Fix: block for any fault" 0 "$(rn_get pooled.fixes)"
 expect_ne "RN-m.0 the mutant differs from the wall" "$(cksum < "$REPO_ROOT/hooks/dispatch-preflight.sh")" \
   "$(cksum < "$ROW/mutant-hooks/dispatch-preflight.sh")"
 expect_eq "RN-m.1 the mutant runs: it denies too" deny "$(rn_get mutant.verdict)"
