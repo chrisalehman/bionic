@@ -174,6 +174,14 @@ plugin_root() {
   printf '%s\n' "$_ROOTS_PAYLOAD_DIR"
 }
 
+# plugin_version -> the manifest's version, read without jq; `unknown` when none.
+plugin_version() {
+  local v
+  v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$(plugin_root)/.claude-plugin/plugin.json" 2>/dev/null \
+       | head -1 | grep -oE '"[^"]+"$' | tr -d '"')"
+  printf '%s\n' "${v:-unknown}"
+}
+
 # worktree_root [dir] -> the main checkout's root from anywhere in the repository, a linked worktree included: the
 # parent of lib/root.sh `git_common_dir`.
 worktree_root() {
