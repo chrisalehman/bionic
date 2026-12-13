@@ -2259,7 +2259,6 @@ RR_AGAINST_EOF
         :pass) why="" ;;
         *) why=", ${r:-no result}" ;;
       esac
-      # The covering landings follow as fields, for the card to fit.
       [ "${cst:-}" = covered ] || clands=""
       RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why$clands"$'\n'
     done

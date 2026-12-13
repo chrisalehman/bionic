@@ -2245,7 +2245,8 @@ CF_CHECKED
 # `<n> <noun> — <record>`, its facts in the record, a section a kind; a call counted by sort on one line, listed in
 # calls.md. A kind the table lacks is recorded, not drawn. A noun is `<one>/<many>`; a sum `-` counts the facts, else
 # names the field added; the line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, else all; a
-# `-` field is left out. Lists keep their order. No title refuses (64).
+# `-` field is left out. Lists keep their order. No title refuses (64). Outside the decisions no line folds, and past
+# CARD_RELEASE_OUTSIDE lines a section ends `and <n> more — <record>`, the record listing the rest.
 CARD_RELEASE_KINDS='title|title|reason|every decision|||
 early|bottom|reason|every decision|||
 check|bottom|reason|approve:release|||
@@ -2307,8 +2308,6 @@ _card_hang() {  # <hang> <text>
   printf '%s\n' "$line"
 }
 
-# A line never folds: past the width it splits after its last `;` or `·` that fits, else is cut at a word, `…` after;
-# RL_WHOLE keeps it whole, for the record.
 _card_line() {  # <text>
   local t="${1:-}" h a b
   _bionic_cols_into "$t"
@@ -2331,7 +2330,6 @@ _card_line() {  # <text>
   printf '%s …\n' "$(_card_rstrip "$t")"
 }
 
-# `<a>, <b> and <n> more`: what items fit, at most <cap>, the rest and <more> counted; <none> when none fits.
 _card_list_line() {  # <before> <after> <cap> <more> <none> <item>...
   local b="$1" a="$2" cap="$3" x="$4" none="$5" t
   shift 5
@@ -2446,8 +2444,7 @@ _card_release_record() {  # <record file>
       close(o) }')"
 }
 
-# A preview has no temp, so writes no record.
-_card_release_new() { [ -n "$RLK_preview" ] || [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp
+_card_release_new() { [ -n "$RLK_preview" ] || [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp, none at a preview
 _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace it
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
@@ -2532,7 +2529,6 @@ _card_release_bottom() {
   else printf -- '- The matrix holds no criterion.\n'; fi
 }
 
-# One reason kind's lines, a fact each.
 _card_release_lines() {  # <kind>
   local l
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-}"; }; done <<< "$(_card_release_of "$1")"
@@ -2580,7 +2576,6 @@ _card_release_decisions() {
   done <<< "$RLK_aside"
 }
 
-# Past the width it drops how each decision is answered, which the decisions show.
 _card_release_opens() {
   local a n w o
   a="$(printf '%s' "$RLK_aside" | /usr/bin/grep -c .)"; n=$((RL_N + a))
@@ -2660,7 +2655,6 @@ _card_release_findings() {
   done <<< "$RLK_finding"
 }
 
-# Past the width the reply's forms drop the example.
 _card_release_end() {
   local l
   if [ -n "$RLK_preview" ]; then printf 'Preview only: nothing is recorded, and reply cannot act on it.\n'; return 0; fi
@@ -2672,7 +2666,6 @@ _card_release_end() {
   _card_line "$l"
 }
 
-# <section>|<heading, `-` for none>, in order.
 CARD_RELEASE_SECTIONS='bottom|Bottom line
 goals|-
 middle|-
@@ -2682,8 +2675,6 @@ reviews|Reviews
 findings|-
 end|-'
 
-# Past CARD_RELEASE_OUTSIDE lines the longest section (the later on a tie) shows one fewer, ending `and <n> more —
-# <record>`, which lists the rest; at two lines each the card is 30 lines, so the fold ends within the number.
 _card_release_outside() {
   local i n s h total best bn k l
   local -a nm=() hd=() body=() len=() keep=()
