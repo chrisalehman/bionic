@@ -1535,12 +1535,15 @@ BRF_EOF
   #
   # `release-approval [--preview] [--against <key>]... [<plan>]` renders from the record alone what the run reached,
   # what the machine proved, what the readers judged and what is the user's. The verb gathers the facts (`rr_facts`)
-  # and `card.sh release` draws the page, its Decisions heaviest first (`rr_order`).
+  # and `card.sh release` draws the page, its Decisions heaviest first (`rr_order`), from its one table of kinds
+  # (`card.sh release-kinds`): a kind that is no decision or reason is one count line, and every draw, the preview's
+  # too, writes the lists behind those lines, and every fact the card does not draw, to `record/<slug>/release-facts.md`.
   #
   # A decision is: every approval an open row reads not yet given; every question waiver the person owes; every
   # matrix row neither proved nor waived; and a finding only under `--against finding:<record>#<n>`. Other findings
-  # follow the policy and are lines under Findings. A decision has two choices; the recommendation is the default
-  # unless `--against <key>` names it, or names a row or criterion to fix first. The regression is never a decision.
+  # follow the policy: a line under Findings when one awaits the person, counted otherwise. A decision has two
+  # choices; the recommendation is the default unless `--against <key>` names it, or names a row or criterion to fix
+  # first. The regression is never a decision.
   #
   # On the bound run, when `card.sh early` holds, the page is printed, each approval and waiver it puts is opened on
   # the ledger, and the page is written beside the records as `release-approval-<head8>.md` with its replay table:
@@ -1551,7 +1554,7 @@ BRF_EOF
   # `choices=` holds the word a reply names each choice by, the default's then the other's: the first word of its label.
   #
   # Early: `CARD-EARLY — <reason>` on stderr, exit 0, nothing written. `--preview` renders whatever the facts, the
-  # reason first when early, and records and opens nothing. REFUSED (1), nothing written: a plan that is not the bound
+  # reason first when early, and records no page and opens nothing. REFUSED (1), nothing written: a plan that is not the bound
   # run, a branch naming no commit, an `--against` naming nothing. A page under the old name (`$RR_OLD_VERB`) is read
   # by `reply` and the situation report, never written.
   rr_field() {  # <disposition line> <name> -> the value of name="…" or of name=<word>
@@ -1658,10 +1661,10 @@ RR_MATRIX
             for ((i = 0; i < RR_N; i++)); do RR_'"$a"'[i]="${tmp[i]}"; done'
     done
     for ((i = 0; i < RR_N; i++)); do map="$map $((ord[i] + 1)):$((i + 1))"; done
-    # A finding's line named its decision by its gathered number, which is now another.
-    [ -z "$RR_FLINES" ] || RR_FLINES="$(printf '%s' "$RR_FLINES" | awk -F'\t' -v m="$map" '
+    # A finding's sentence named its decision by its gathered number, which is now another.
+    [ -z "$RR_FLINES" ] || RR_FLINES="$(printf '%s' "$RR_FLINES" | awk -F'\t' -v OFS='\t' -v m="$map" '
       BEGIN { n = split(m, a, " "); for (i = 1; i <= n; i++) { split(a[i], p, ":"); to[p[1]] = p[2] } }
-      match($0, / \(decision [0-9]+\)$/) { d = substr($0, RSTART + 11, RLENGTH - 12); $0 = substr($0, 1, RSTART - 1) " (decision " to[d] ")" }
+      match($3, / \(decision [0-9]+\)$/) { d = substr($3, RSTART + 11, RLENGTH - 12); $3 = substr($3, 1, RSTART - 1) " (decision " to[d] ")" }
       { print }')"$'\n'
   }
 
@@ -1748,9 +1751,10 @@ RR_MATRIX
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
     [ -z "${RR_RULED:-}" ] || printf '%s\n' "$RR_RULED" | awk -F'|' "$_READER_AWK$_PLAN_RAISE_AWK"'
-      ev() == "overrun" { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), line_kv("row") }
+      function row_of(r) { return (r == "" || r == "-") ? "no row" : "row " r }
+      ev() == "overrun" { printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), row_of(line_kv("row")) }
       ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
-      ev() == "raise" { o = o "raise\t" raise_of() "\t" line_kv("from") "\t" line_kv("to") "\t" line_kv("row") "\n" }
+      ev() == "raise" { o = o "raise\t" raise_of() "\t" line_kv("from") "\t" line_kv("to") "\t" row_of(line_kv("row")) "\n" }
       END { printf "%s", o }'
     [ -z "${RR_CALLS:-}" ] || printf '%s\n' "$RR_CALLS" | awk -F'\t' -v p="${RR_CALLP:-}" '
       BEGIN { n = split(p, a, ","); for (i = 1; i <= n; i++) { split(a[i], b, ":"); r[b[1]] = b[2] } }
@@ -1758,7 +1762,6 @@ RR_MATRIX
         printf "call\t%s\t%s\t%s\t%s\t%s\n", $1, $6, $7, $8, v }
       END { if (c) printf "calls\t%d\t%d\t%d\n", c, o, f }'
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
-    [ -z "${RR_PKEPT:-}" ] || rr_fact plankept
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
     [ -z "${RR_TR:-}" ] || rr_fact ratio "$RR_TR"
@@ -1770,11 +1773,7 @@ RR_MATRIX
     [ -z "$RR_PROOF" ] || printf '%s\n' "$RR_PROOF"
     [ -z "$RR_BEFORE" ] || printf '%s\n' "$RR_BEFORE"
     printf '%s\n' "$RR_REVIEWS" | while IFS= read -r l; do [ -z "$l" ] || rr_fact review "$l"; done
-    rr_fact findings "$RR_FN" "$RR_FNF" "$RR_FNA" "$RR_FNC" "$RR_FROWS" "$RR_FUNL"
-    printf '%s\n' "$RR_FLINES" | while IFS= read -r l; do
-      case "$l" in *[![:space:]]*) : ;; *) continue ;; esac
-      case "$l" in unrun[[:space:]]*) printf '%s\n' "$l" ;; *) printf 'finding\t%s\n' "$l" ;; esac
-    done
+    printf '%s' "$RR_FLINES"
   }
 
   # A late turn end is no act: it has its own line on the card.
@@ -1821,7 +1820,7 @@ RR_MATRIX
   }
 
   poker_verb_release_approval() {
-    local nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs mk
+    local nm line key reply ac tier st au ruled person why fid sev reach state rows stated ttl sent ev q num dec grp h r role behind again fo fw fs mk fk ftl u ua ub uc
     if ! bionic_need proof.sh proof_last_line || ! _proof_reader_load; then
       die "REFUSED — the release approval card is read through lib/proof.sh, which cannot be loaded from $BIONIC_LIB; nothing is written."
       exit 2
@@ -1966,8 +1965,10 @@ RR_ROWS_EOF
 
     # Findings: one sentence each, a decision only when recommended against. The state is the disposition's, read from
     # lib/proof.sh `proof_findings_standing`; the newest finding event says only whether a move was made, and the
-    # question is the newest review proof citing the record.
-    RR_FN=0; RR_FNF=0; RR_FNA=0; RR_FNC=0; RR_FLINES=""; RR_FROWS=""; RR_FIDS=""; RR_CARRY=""; RR_FUNL=""
+    # question is the newest review proof citing the record. Each is one fact of the kind its group gives, `finding`
+    # when it awaits the person and a counted kind otherwise (`card.sh release-kinds`); one with no sentence is
+    # counted, by its title.
+    RR_FLINES=""; RR_FIDS=""; RR_CARRY=""; RR_FKEYS=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_findings
     RR_RFIND="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'
       NF > 1 { print line_kv("ref") "\t" line_kv("to") }')"
@@ -1986,19 +1987,21 @@ RR_ROWS_EOF
       fid="$(printf '%s' "$line" | awk '{ print $2 }')"; sev="$(printf '%s' "$line" | awk '{ print $3 }')"
       state="$(rr_field "$line" state)"; rows="$(rr_field "$line" row)"; ev="$(rr_field "$line" record)"
       stated="$(rr_field "$line" stated)"; [ "$stated" != - ] || stated=""
-      sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"
-      [ -n "$sent" ] || sent="finding ${fid##*#} of $(rr_field "$line" record) states no sentence"
+      sent="${stated:-$(rr_field "$line" sentence)}"; sent="${sent%.}"; ftl="$(rr_field "$line" title)"
+      fk=""; [ -n "$sent" ] || { fk=finding-unstated; sent="${ftl%.}"; }
       IFS='	' read -r _ to <<< "$(printf '%s\n' "$RR_RFIND" | awk -F'\t' -v f="$fid" '$1 == f { l = $0 } END { print l }')"
       q="$(printf '%s\n' "$RR_QOF" | awk -F'\t' -v e="$ev" '$1 == e { q = $2 } END { print q }')"; num="${fid##*#}"
-      RR_FN=$((RR_FN + 1)); RR_FIDS="${RR_FIDS}finding:$fid"$'\n'
+      RR_FIDS="${RR_FIDS}finding:$fid"$'\n'
       [ "$state" != deferred ] || RR_CARRY="${RR_CARRY}$fid"$'\n'
+      # A finding a piece pass and a whole pass of one question both raise is one finding: the first is kept.
+      case $'\n'"$RR_FKEYS" in *$'\n'"${q:--}|$ftl"$'\n'*) continue ;; esac
+      RR_FKEYS="$RR_FKEYS${q:--}|$ftl"$'\n'
       dec=""; grp=C
       [ "$rows" != "—" ] || rows=""
       if [ "$state" = fixed ] || [ -n "$rows" ]; then
         # Fixed by its rows: the disposition's own fixed, or a row born of it or moved to fix it; not landed yet, said.
         grp=F; dec=""
         for ac in $(printf '%s' "$rows" | tr ',' ' '); do
-          RR_FROWS="$RR_FROWS $ac"
           case "$RR_LANDED_IDS" in *" $ac "*) : ;; *) dec=open ;; esac
         done
         [ "$state" = fixed ] || [ -z "$dec" ] || sent="$sent (not landed yet)"
@@ -2024,19 +2027,22 @@ RR_ROWS_EOF
         done
         if [ "$grp" = C ] && [ "$state" = open ]; then grp=A; dec="$(rr_dec_of "waive:$q")" || dec=""; fi
       fi
-      # A carried finding the reader holds no deferral of is counted apart and named as the page names a finding;
-      # nothing is written to the log to make the two agree.
-      if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R; RR_FUNL="${RR_FUNL:+$RR_FUNL;}${q:-a review} #$num" ;; esac; fi
-      case "$grp" in F) RR_FNF=$((RR_FNF + 1)) ;; A) RR_FNA=$((RR_FNA + 1)) ;; C) RR_FNC=$((RR_FNC + 1)) ;; esac
-      RR_FLINES="${RR_FLINES}${grp}	${sev}	${sent}${dec:+ (decision $dec)}"$'\n'
-      # A reviewer's `unrun: <n> <path or suite>` note rides after its finding, with the census that maps code to suites.
+      # A carried finding the reader holds no deferral of is counted apart; nothing is written to the log to make the
+      # two agree.
+      if [ "$grp" = C ]; then case "${to:-}" in deferred|defer|carried) : ;; *) grp=R ;; esac; fi
+      case "$grp" in
+        F) [ -n "$fk" ] || fk=finding-fixed; ftl="${q:-a review} #$num${rows:+ · fixed by $(printf '%s' "$rows" | sed 's/,/, /g')}" ;;
+        A) [ -n "$fk" ] || fk=finding; ftl="${q:-a review} #$num" ;;
+        C) [ -n "$fk" ] || fk=finding-carried; ftl="${q:-a review} #$num" ;;
+        R) [ -n "$fk" ] || fk=finding-unlogged; ftl="${q:-a review} #$num, with no deferral in the run's log" ;;
+      esac
+      # A reviewer's `unrun: <n> <path or suite>` note rides with its finding, with the census that maps code to suites.
       u=""; while read -r ua ub uc; do [ "$ua $ub" != "unrun: $num" ] || u="$uc"; done 2>/dev/null < "${RR_DIR%/record/*}/$ev"
-      [ -z "$u" ] || RR_FLINES="${RR_FLINES}unrun	$u	$PV_REPO/tests/CENSUS.md"$'\n'
+      RR_FLINES="${RR_FLINES}$(rr_fact "$fk" "$sev" "$sent${dec:+ (decision $dec)}" "$fid" "$ftl" "${u:+not run again: $u}" "$([ -z "$u" ] && printf %s - || printf %s "$PV_REPO/tests/CENSUS.md")")"$'\n'
       [ -z "$dec" ] || RR_FASKS="${RR_FASKS}$(finding_owed_key "$fid")"$'\n'
     done <<RR_DISP_EOF
 $RR_DISP
 RR_DISP_EOF
-    RR_FROWS="$(printf '%s\n' $RR_FROWS | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ $//')"
 
     # Approvals: every name an open row reads, and the release wherever approve would settle the head by it
     # (`proof_settle_asked`), release and merge first, each not yet given. A release approval the head moved past, or
@@ -2140,9 +2146,11 @@ RR_AGAINST_EOF
     # Under it, what proves the head (`proof_head`), its state being the line above's.
     RR_PROOF="$(proof_head "$PV_PLAN" "$PV_REPO" "$RR_HEAD" 2>/dev/null | awk '$1 == "state" { next }
       { for (i = 2; i <= NF; i++) if (length($i) == 40 && $i ~ /^[0-9a-f]+$/) $i = substr($i, 1, 8) }
-      $1 != "landing" { print "regression\t  " $0; next }
+      $1 != "landing" { print "run\t" $0; next }
       { n++; k[$5]++; print "landed\t" $2 "\t" substr($3, 5) "\t" substr($4, 8) "\t" $5 }
-      END { if (n) print "landings\t" n "\t" k["green"] + 0 "\t" k["red"] + 0 "\t" k["none"] + 0 }')"
+      END { if (!n) exit; t = n - k["green"] - k["red"] - k["none"]
+        printf "regression\t  %d %s since the whole run: %d green, %d red, %d with no run%s\n", n, (n == 1 ? "landing" : "landings"),
+          k["green"], k["red"], k["none"], (t > 0 ? ", " t " prose or release" : "") }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only
@@ -2195,7 +2203,7 @@ RR_AGAINST_EOF
       RR_CALLP="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == "structure" { c = line_kv("calls") } END { print c }')"
     fi
     # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
-    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" && RR_PKEPT=yes || RR_PKEPT=""
+    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS")"
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
     rr_ruled() { _reader_of "$1" overrun; reader_q_instructions "$1" undisposed; _reader_of "$1" raise; }
@@ -2220,7 +2228,8 @@ RR_AGAINST_EOF
     RR_BEFORE="$(rr_before)" || poker_fold_unread "$RR_AGAIN"
 
     # The page is `card.sh release`'s; a page it refuses is never written.
-    if ! RR_TEXT="$(rr_facts | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" release)"; then
+    if ! RR_TEXT="$(rr_facts | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" release \
+        "$RR_DIR/release-facts.md" "${RR_HAP%/*}/release-facts.md")"; then
       die "REFUSED — card.sh release could not draw the release approval card from its facts; nothing is written."
       exit 2
     fi

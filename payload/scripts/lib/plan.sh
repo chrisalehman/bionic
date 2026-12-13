@@ -424,11 +424,11 @@ _plan_goal_record() {
   PLAN_GOAL_RECORD="${BASH_REMATCH[0]}"
 }
 
-# plan_goal_verdict <record> -> `reached` or `missed`; 1 no verdict line, 2 no file.
+# plan_goal_verdict <record> -> `reached` or `missed`; 1 no verdict line, 2 no file. A record may say met or not met.
 plan_goal_verdict() {
   [ -f "${1:-}" ] || return 2
-  awk 'BEGIN { r = 1 } { s = tolower($0) } s ~ /^(verdict|result):[ \t]*(reached|missed|pass|fail)/ {
-    sub(/^[a-z]+:[ \t]*/, "", s); print (s ~ /^(reached|pass)/) ? "reached" : "missed"; r = 0; exit } END { exit r }' "$1"
+  awk 'BEGIN { r = 1 } { s = tolower($0) } s ~ /^(verdict|result):[ \t]*(reached|missed|pass|fail|met|not met)/ {
+    sub(/^[a-z]+:[ \t]*/, "", s); print (s ~ /^(reached|pass|met)/) ? "reached" : "missed"; r = 0; exit } END { exit r }' "$1"
 }
 
 # plan_goal_records <plan> -> `<theme><TAB>record/<path>` per goal read from a record.
