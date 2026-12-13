@@ -467,7 +467,8 @@ _proof_priority_var() {
 #
 #     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
-# exit 1 with the verb's refusal.
+# exit 1 with the verb's refusal. proof_findings_each <record>... gives each one's lines led by `<record><TAB>`, a
+# refusal `!`, in one start.
 proof_findings() {
   local out
   [ -f "$1" ] && [ -r "$1" ] || { printf "$_PROOF_NOSPAN" "$1"; return 1; }
@@ -476,7 +477,6 @@ proof_findings() {
   [ -z "$out" ] || printf '%s\n' "$out"
 }
 
-# proof_findings_each <record>... -> each one's lines led by `<record><TAB>`, a refusal `!`, in one start.
 proof_findings_each() {
   local f
   local -a r=()
@@ -650,8 +650,7 @@ proof_move_line() {
     END { if (l != "") print l }'
 }
 
-# _proof_moved_fixed <plan> [<tree>] -> `<row><TAB><record>#<n>` per finding of a review whose newest whole move is to
-# fixed.
+# _proof_moved_fixed <plan> [<tree>] -> `<row><TAB><record>#<n>` per review finding whose newest whole move is to fixed.
 _proof_moved_fixed() {
   local k a b c p=""
   _proof_reviews_load "$1" || return 2
