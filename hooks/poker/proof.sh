@@ -1292,8 +1292,8 @@ PF_PAIRS_LIST
   }
 
   # finding-move: a registered finding moves to defer or fix only on words `user_said` finds the user typed in a
-  # session the plan records, then this one (rc 2 refuses; rc 3 refuses fewer than SAID_MIN_WORDS words unless they
-  # are a whole prompt). An S1, at `proof_finding_rating`'s rating, is never deferred. One finding event, no plan write:
+  # session the plan records, then this one. An S1, at `proof_finding_rating`'s rating, is never deferred. One finding
+  # event, no plan write:
   #
   #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> words=<words> session=<sid> why=<why>
   #           [severity=<S> reach=<reach> title=<title> stated=<sentence>]          (the bracketed fields: a deferral)
