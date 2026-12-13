@@ -11,6 +11,8 @@
 #   §NAMES   the dispatch wall: a dispatch that binds a plan row names its row's rendered brief file on the
 #            prompt's first line, or is refused with the render to run; the file's path and sum go on the
 #            roster row; a read-only dispatch that binds no row needs no file.
+#   §NO-SUITE a task whose files name no shell suite is briefed `Suites: none`, admitted by the dispatch check as
+#            rendered, and named by the tick's FILL line; a doc page and a delete-only task go the same way.
 #   §NO-LANDS a brief names no landing: a `Lands-on:` line typed in one is read as nothing, and a dispatch's roster
 #            row carries no `lands_on=`.
 #   §PROSE   with one brief file, prose in the prompt naming other suites changes neither the verdict nor
@@ -207,7 +209,10 @@ NREC="$NR/.bionic/docs/record/wave-01-fixture"; NBD="$NREC/briefs"; mkdir -p "$N
 NP="$NR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${NP%/*}"
 { printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\n---\n\n# fixture\n\n## Tasks\n\n'
   printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n'
-  printf '| N1 | 4 | build | the wall reads its brief | — | 30 | REQ-6 | lib/n.sh, tests/n.test.sh, record/wave-01-fixture/N1.md | — |\n\n'
+  printf '| N1 | 4 | build | the wall reads its brief | — | 30 | REQ-6 | lib/n.sh, tests/n.test.sh, record/wave-01-fixture/N1.md | — |\n'
+  printf '| N2 | 4 | build | a code row whose files name no suite | — | 30 | REQ-1 | lib/n2.sh, record/wave-01-fixture/N2.md | — |\n'
+  printf '| N3 | 4 | build | a page of the manual | — | 30 | REQ-1 | README.md, record/wave-01-fixture/N3.md | — |\n'
+  printf '| N4 | 4 | build | a task that only deletes | — | 30 | REQ-1 | lib/old.sh, record/wave-01-fixture/N4.md | — |\n\n'
   printf '## N1 — the wall reads its brief\n\nRulings: the file is the contract.\n'
 } > "$NP"
 bind_marker "$NR" "$NP"
@@ -256,6 +261,30 @@ Expected artifact: .bionic/docs/record/wave-01-fixture/research-n.md"
 expect_eq "N4 a read-only dispatch that binds no row needs no brief file" "allow" "$(said_as allow)"
 expect_contains "N4b …its row is written (the same reader as N1b)" "|name=w01-research|" "|$WROW"
 expect_absent "N4c …and carries no brief path" "brief=" "$WROW"
+
+section "§NO-SUITE: a task whose files name no shell suite is briefed Suites: none, admitted by the wall, and offered by the tick (AC-1.1, AC-1.2)"
+# fails-when: poker_row_suites leaves a blank for the orchestrator, or the wall refuses the line the render writes.
+ns_brief() { printf '.bionic/docs/record/wave-01-fixture/briefs/w01-%s.md' "$1"; }
+for NSR in N2 N3 N4; do
+  poke "$NR" brief "$NSR" "w01-$NSR"
+  NSB="$(ns_brief "$NSR")"
+  expect_eq "ns-$NSR a row writing a tracked path and naming no suite renders (exit 0) with Suites: none and no slot" \
+    "0|Suites: none|0" "$RC|$(grep '^Suites:' "$NR/$NSB")|$(grep -c '<ORCHESTRATOR' "$NR/$NSB")"
+  wall "w01-$NSR" bionic:implementor "$NSB
+Read the file whole before your first act."
+  expect_eq "ns-$NSR-wall …and the dispatch check admits the brief as rendered, no edit by hand" "allow" "$(said_as allow)"
+  expect_contains "ns-$NSR-row …its roster row carries the brief's path (the same reader as N1b)" "|brief=$NSB|" "|$WROW"
+done
+NSF="$(make_repo no-suite-fill)"; new_roster "$NSF"
+s47_plan "$NSF" 8 \
+  "| T1 | 4 | build | a code row naming no suite | implementor | — | 10 | REQ-1 | lib/a.sh | pending | |" \
+  "| T2 | 4 | build | a page of the manual | implementor | — | 10 | REQ-1 | README.md | pending | |" \
+  "| T3 | 4 | build | a task that only deletes | implementor | — | 10 | REQ-1 | lib/old.sh | pending | |" >/dev/null
+poke_pressure "$NSF" 8192 1.0 tick
+NSFILL="$(printf '%s\n' "$OUT" | /usr/bin/grep -m1 '^poker: FILL T')"
+expect_nonempty "ns-F0 precondition: the extractor reads the tick's FILL line" "$NSFILL"
+expect_eq "ns-F the tick's FILL line names all three rows, none held back for naming no suite" "3" \
+  "$(printf '%s\n' "$NSFILL" | grep -o 'T[123]' | sort -u | wc -l | tr -d ' ')"
 
 section "§NO-LANDS: a brief names no landing; a typed Lands-on: line is read as nothing, and the roster row carries no lands_on="
 # The brief rewritten as a person could: the render's body with one more line typed in, the mark and sum made again by the

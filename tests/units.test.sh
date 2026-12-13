@@ -45,6 +45,7 @@
 #   §UNBORN      a row added past the approval with no born event is not ready and holds no later row and no point
 #   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
 #   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
+#   §WALK-WAITS a row of the kind walk is the walk; every review row waits on each walk row until it lands
 #   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
 #   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
 #   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
@@ -1037,6 +1038,7 @@ PT="$SANDBOX/docs/plans/e/pt.plan.md"; mkdir -p "${PT%/*}"
 pt() { printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n| id | step | kind | task | deps | size | serves | files | artifact |\n|---|---|---|---|---|---|---|---|---|\n' > "$PT"; printf '| %s | %s | %s | %s | %s | 30m | R | %s | — |\n' "$@" >> "$PT"; }
 pw() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "kind" { k = $4 } $2 == "row" { r = r (r == "" ? "" : " ") $3 } END { printf "%s|%s", k, r }'; }
 PT_TAIL=(T4 6 review rev — record/pt/T4.md T5 7 doc rel — CHANGELOG.md T6 8 integrate merge — record/pt/T6.md)
+pt_land() { printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' "$@" >> "$PT_LOG"; }   # <row> <n> <second>... -> each row landed in PT's log
 
 section "§POINT-NONE — a plan with no point reads the order and the waits it read at 2.2.0, and the whole run's open-row refusal holds until its last build row lands"
 # fails-when: a task cell that only resembles the mark is read as one, so the regression row stops waiting on a code row,
@@ -1052,7 +1054,7 @@ expect_eq "PN-1 no point: the regression row T3 waits on both build rows by head
   "approval:plan,head|T1 T2|T3|T2|0" "$PN_A"
 expect_eq "PN-2 a task cell that only resembles the mark (· pointer, · point: none, · points) is no mark: every reader answers as on the plain page" \
   "$PN_W|$PN_A" "$(call plan_read_waits "$PT")|$(pw T3)|$(call units_order "$PT")|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)|$(call units_validate "$PT"; printf '%s' "$CALL_RC")"
-printf 'run/v1|ev=published|row=T2|commit=c2|by=w|at=2026-11-01T00:00:04Z\n' >> "$PT_LOG"
+pt_land T2 2 4
 expect_eq "PN-3 …and once the last build row T2 lands, rule 2 holds nothing, so the whole run is no longer refused for an open row" \
   "|0" "$(call units_floor_holds "$PT" "")|$(call_rc units_floor_holds "$PT" "")"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
@@ -1090,9 +1092,10 @@ pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test 'the whole run after 
 expect_eq "PR-4 a page whose only test row is an open point: its run is held by T2, and the whole run's refusal holds nothing for it" \
   "T2|" "$(call units_floor_holds "$PT" T3 | cut -f1 | paste -sd' ' -)|$(call units_floor_holds "$PT" "" | cut -f1 | paste -sd' ' -)"
 
-section "§UNBORN — a row the approved plan lacks, with no born event, leaves the scheduler's input: not ready, holding no later row and no point's run"
-# fails-when: the scheduler reads the unborn T9 (UB-2 lists it); it is cut from the ready list alone, so T10 and the point
-# still wait on it (UB-2); a row is cut with no approved text (UB-1) or past its born event (UB-4); the other readers lose it (UB-3).
+section "§UNBORN — a row the approved plan lacks, with no born event, stays in the scheduler's waits: never offered, holding each row that waits on it, named, until its registration or its drop"
+# fails-when: the unborn T9 is offered, or cut from the waits so T10 is offered and the point's run is not held by it
+# (UB-2); a row waiting on it names no cause (UB-7); a row is held with no approved text (UB-1), past its born event (UB-4)
+# or past its drop (UB-8); the other readers lose it (UB-3); the tick's line names no row it holds (UB-9).
 UB_R="$SANDBOX/unb"; UB_P="$UB_R/docs/plans/e/ub.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
 ub_plan() { PT="$UB_P" pt T1 4 build b1 — a.sh T2 4 build b2 — b.sh T3 4 test "the whole run after $1 · point" "$2" record/ub/T3.md "${@:3}"; }
 ub_grown() { ub_plan 'T2 and T9' 'T2, T9' T9 4 build fix — z.sh T10 4 build later T9 c.sh; }
@@ -1102,10 +1105,19 @@ UB_L="$(run_log "$UB_P")"; mkdir -p "${UB_L%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z 'born|row=T10|reason=own' 4Z > "$UB_L"
 expect_eq "UB-1 with no approved text kept nothing is cut: T9 is ready, T10 waits on it, and the point T3's run is held by T2 and T9" "T2 T9|T2 T9" "$(ub_ask)"
 ub_plan T2 T2; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; ub_grown
-expect_eq "UB-2 AC-6.1, AC-6.2 past the approval the added T9, with no born event, is not ready; T10, which reads it, is; the point is held by T2 alone" \
-  "T2 T10|T2" "$(ub_ask)"
+expect_eq "UB-2 AC-24.1 past the approval the added T9, with no born event, is not offered, nor is T10, which waits on it; the point's run is held by T2 and T9" \
+  "T2|T2 T9" "$(ub_ask)"
 expect_eq "UB-3 the plan's other readers still see T9: its row, and units_growth's added" "T9|T9	added" \
   "$(call units_rows "$UB_P" | cut -f1 | /usr/bin/grep -x T9)|$(call units_growth "$UB_P" | cut -f1,2 | /usr/bin/grep '^T9')"
+ub_wait() { call units_waiting "$UB_P" 4 | awk -F'\t' -v r="$1" '$1 == r && ($3 == "T9" || $2 == "unborn") { printf "%s%s", (n++ ? ";" : ""), $0 }'; }
+expect_eq "UB-7 AC-24.1 the wait names its cause: T10 and the point T3 wait on T9, read unborn, and T9's own line says unborn; units_unborn_holds gives T9 and the rows it holds" \
+  "T3	T9	T9	unborn|T10	T9	T9	unborn|T9	unborn	-	-|T9		T3, T10" \
+  "$(ub_wait T3)|$(ub_wait T10)|$(ub_wait T9)|$(call units_unborn_holds "$UB_P" 4)"
+UB_LOG0="$(cat "$UB_L")"
+printf 'run/v1|ev=drop|row=T9|why=the person dropped it|at=2026-11-01T00:00:05Z\n' >> "$UB_L"
+expect_eq "UB-8 a drop of T9 releases it: T10 is offered, the point's run is held by T2 alone, and T9 is unborn no more" \
+  "T2 T10|T2|" "$(ub_ask)|$(call units_unborn "$UB_P")"
+printf '%s\n' "$UB_LOG0" > "$UB_L"
 printf 'run/v1|ev=born|row=T9|reason=own|at=2026-11-01T00:00:05Z\n' >> "$UB_L"
 expect_eq "UB-4 once T9's born event stands it is ready, and T10 and the point wait on it again" "T2 T9|T2 T9" "$(ub_ask)"
 UB_R="$(db_repo unborn)"; UB_P="$(db_plan "$UB_R" 1 "$(db_row T3 a.sh)" "$(db_led T3 own)" 'fix-cap-raiser: person')"
@@ -1113,6 +1125,12 @@ bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"; db_po
 expect_eq "UB-5 task-add's refusal writes one unborn event, and units_unborn, which the tick's UNBORN line reads, gives its first clause" \
   "1|1|T6	born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
   "$DB_RC|$(/usr/bin/grep -c '|ev=unborn|row=T6|why=' "$(db_log "$UB_R")")|$(db_lib units_unborn "$UB_P")"
+UB_TICK="$(cd "$UB_R" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
+  BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$DB_POKER" tick 2>&1)"
+expect_contains "UB-9 control: the tick over the run prints its plan report" "poker: " "$UB_TICK"
+expect_eq "UB-9 AC-24.1 the tick names the refused T6, the row T5 its wait holds, and the refusal" \
+  "poker: UNBORN T6 — holds T5; refused: born: own is past fix-cap: 1 of cap 1 rows are counted, so the fix is the person's to rule" \
+  "$(printf '%s\n' "$UB_TICK" | /usr/bin/grep -F 'UNBORN ')"
 UB_R="$SANDBOX/unb-step2"; UB_P="$UB_R/docs/plans/e/ua.plan.md"; mkdir -p "${UB_P%/*}"; git -C "$UB_R" init -q
 printf -- '---\ncanonical_sdlc_version: 15\n---\n## Tasks\n' > "$UB_P"; UB_L="$(run_log "$UB_P")"; mkdir -p "${UB_L%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'approval|key=step2|by=me' 1Z 'step|n=3' 2Z > "$UB_L"; bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "${LIB%/*}" "$UB_P"
@@ -1154,9 +1172,33 @@ expect_eq "RW-1 the list holds the point T2 and the regression row T3, each with
 rw_ready() { call units_ready "$PT" 6 | awk -F'\t' '$1 == "T4"' | wc -l | tr -d ' '; }
 rw_wait() { call units_waiting "$PT" 6 | awk -F'\t' '$1 == "T4" && $2 ~ /^T[0-9]+$/ { print $2 }' | sort -u | paste -sd' ' -; }
 expect_eq "RW-2 with T2 and T3 out, the review T4 is not ready and waits on both" "0|T2 T3" "$(rw_ready)|$(rw_wait)"
-printf 'run/v1|ev=published|row=%s|commit=c%s|by=w|at=2026-11-01T00:00:0%sZ\n' T2 2 4 T3 3 5 >> "$PT_LOG"
+pt_land T2 2 4 T3 3 5
 expect_eq "RW-3 once both land, the review T4 is ready and waits on no row" "1|" "$(rw_ready)|$(rw_wait)"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
+
+section "§WALK-WAITS — a row of the kind walk is the walk, and every review row waits on each walk row until it lands"
+# fails-when: the walk is known by its record's name and not by its kind; a review row waits on no walk row, or only on
+# one placed at an earlier step; a review row is ready while a walk row is out; the validator refuses the kind.
+# FIXTURE FIDELITY: a version-15 plan as the Tasks table is written; the run's log as the landing writes it.
+pt T1 4 build b1 — a.sh T2 5 walk 'the walk' — record/pt/walk.md T3 5 verify 'a check whose record is named walk' — record/pt/x/walk.md \
+  T4 6 review rev — record/pt/T4.md T5 5 review 'a review at the walk'"'"'s own step' — record/pt/T5.md
+expect_eq "WW-1 plan_walk_rows names T2 alone: a verify row whose record is named walk.md is no walk; the page validates" \
+  "T2|0" "$(call plan_walk_rows "$PT" | paste -sd' ' -)|$(call_rc units_validate "$PT")"
+expect_eq "WW-2 the walk row reads as a verify row does: the approval and the head, so it waits on the build row T1" \
+  "approval:plan,head|T1" "$(pw T2)"
+ww_rows() { call plan_read_waits "$PT" "$1" | awk -F'\t' '$2 == "row" { print $3 }' | sort | paste -sd' ' -; }
+expect_eq "WW-3 the review T4 at step 6 and the review T5 at the walk's own step each wait on the walk T2" \
+  "T2|T2" "$(ww_rows T4 | /usr/bin/grep -o T2)|$(ww_rows T5 | /usr/bin/grep -o T2)"
+ww_ready() { call units_ready "$PT" 6 | awk -v r="$1" '$1 == r' | wc -l | tr -d ' '; }
+ww_wait() { call units_waiting "$PT" 6 | awk -F'\t' -v r="$1" '$1 == r && $2 ~ /^T[0-9]+$/ { print $2 }' | sort -u | paste -sd' ' -; }
+expect_eq "WW-4 with the walk T2 out, neither review is ready and each waits on T2" "0 0|T2|T2" "$(ww_ready T4) $(ww_ready T5)|$(ww_wait T4)|$(ww_wait T5)"
+pt_land T2 2 4
+expect_eq "WW-5 once the walk lands, neither review waits on a row, and T4 is ready" \
+  "1||" "$(ww_ready T4)|$(ww_wait T4)|$(ww_wait T5)"
+printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%s\n' 'step|n=4' 1Z 'approval|key=step3|by=me' 2Z 'published|row=T1|commit=c1|by=w' 3Z > "$PT_LOG"
+pt T1 4 build b1 — a.sh T4 6 review rev — record/pt/T4.md
+expect_eq "WW-6 a plan with no walk row: plan_walk_rows names none (rc 1), and the review waits on no walk" \
+  "|1|T1" "$(call plan_walk_rows "$PT")|$(call_rc plan_walk_rows "$PT")|$(ww_rows T4)"
 section "§LIVE-BUILD — a review reading the live head waits on a build row that is still open, however late the row was born"
 # fails-when: `live_sat` asks the judge for the head without first asking the rows plan_read_waits names as its writers.
 lb_plan() {  # <T9 status> -> the plan: build T1 landed, review T5 pending, build T9 born after it
@@ -1276,24 +1318,24 @@ expect_eq "RL-1 every case answers as its row says, each state under each rule a
 section "§KINDS — one list holds the kinds of row, which of them take a read-only slot, and the role each kind is run by"
 # fails-when: a kind reads a slot or a role other than the one its copies answered before the list, the validator's
 # refusal names other kinds, or the tag's rule or the kind words are spelt again outside the list's library.
-expect_eq "KD-1 the kinds, in the order the validator's refusal names them; the read-only kinds are verify and review" \
-  "build test verify review doc integrate close prototype|verify review|build test|review" \
+expect_eq "KD-1 the kinds, in the order the validator's refusal names them; the read-only kinds are verify, walk and review" \
+  "build test verify walk review doc integrate close prototype|verify walk review|build test|review" \
   "$(call units_kinds)|$(call units_kinds slot readonly)|$(call units_kinds role tag)|$(call units_kinds role questions)"
 KD_GOT=""
-for KD_K in build test verify review doc integrate close prototype '' nope 'build test'; do
+for KD_K in build test verify walk review doc integrate close prototype '' nope 'build test'; do
   for KD_T in 'a · complexity: complex' 'a · complexity: standard' 'a · complexity: huge' 'a' 'xcomplexity: complex'; do
     KD_GOT="$KD_GOT${KD_K:-(none)}/${KD_T##* }=$(call units_kind_role "$KD_K" "$KD_T");"
   done
 done
 expect_eq "KD-2 a build or a test row draws its role from the tag, complex the senior implementor and standard the implementor; no other kind, no tag, an undefined word or a word joined to the tag draws one" \
-  "build/complex=senior-implementor;build/standard=implementor;build/huge=;build/a=;build/complex=;test/complex=senior-implementor;test/standard=implementor;test/huge=;test/a=;test/complex=;verify/complex=;verify/standard=;verify/huge=;verify/a=;verify/complex=;review/complex=;review/standard=;review/huge=;review/a=;review/complex=;doc/complex=;doc/standard=;doc/huge=;doc/a=;doc/complex=;integrate/complex=;integrate/standard=;integrate/huge=;integrate/a=;integrate/complex=;close/complex=;close/standard=;close/huge=;close/a=;close/complex=;prototype/complex=;prototype/standard=;prototype/huge=;prototype/a=;prototype/complex=;(none)/complex=;(none)/standard=;(none)/huge=;(none)/a=;(none)/complex=;nope/complex=;nope/standard=;nope/huge=;nope/a=;nope/complex=;build test/complex=;build test/standard=;build test/huge=;build test/a=;build test/complex=;" \
+  "build/complex=senior-implementor;build/standard=implementor;build/huge=;build/a=;build/complex=;test/complex=senior-implementor;test/standard=implementor;test/huge=;test/a=;test/complex=;verify/complex=;verify/standard=;verify/huge=;verify/a=;verify/complex=;walk/complex=;walk/standard=;walk/huge=;walk/a=;walk/complex=;review/complex=;review/standard=;review/huge=;review/a=;review/complex=;doc/complex=;doc/standard=;doc/huge=;doc/a=;doc/complex=;integrate/complex=;integrate/standard=;integrate/huge=;integrate/a=;integrate/complex=;close/complex=;close/standard=;close/huge=;close/a=;close/complex=;prototype/complex=;prototype/standard=;prototype/huge=;prototype/a=;prototype/complex=;(none)/complex=;(none)/standard=;(none)/huge=;(none)/a=;(none)/complex=;nope/complex=;nope/standard=;nope/huge=;nope/a=;nope/complex=;build test/complex=;build test/standard=;build test/huge=;build test/a=;build test/complex=;" \
   "$KD_GOT"
 expect_eq "KD-3 the role offered a row that names none: the role its questions are dealt for a review row, the senior implementor for a doc row, the implementor for the rest and for a word the list does not hold" \
-  "implementor implementor implementor questions senior-implementor implementor implementor implementor implementor" \
-  "$(for KD_K in build test verify review doc integrate close prototype nope; do call units_kind_offer "$KD_K"; printf ' '; done | sed 's/ $//')"
+  "implementor implementor implementor implementor questions senior-implementor implementor implementor implementor implementor" \
+  "$(for KD_K in build test verify walk review doc integrate close prototype nope; do call units_kind_offer "$KD_K"; printf ' '; done | sed 's/ $//')"
 pt T1 4 nope b1 — a.sh T2 4 build b2 — b.sh
 expect_eq "KD-4 the validator refuses a kind the list does not hold, naming the list's kinds" \
-  "T1: kind nope is not one of build test verify review doc integrate close prototype" \
+  "T1: kind nope is not one of build test verify walk review doc integrate close prototype" \
   "$(call units_validate "$PT" | grep -F 'kind nope')"
 kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
   (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
@@ -1301,7 +1343,13 @@ kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks
 expect_eq "KD-5 the tag's rule is spelt in one file, the list's library" \
   "payload/scripts/lib/units.sh" "$(kd_spelt 'complexity:[[:space:]]*([[:alpha:]]+)')"
 expect_eq "KD-5b …and the kinds in one line nowhere, so the validator's words are the list's" \
-  "" "$(kd_spelt 'build test verify review doc integrate close prototype')"
+  "" "$(kd_spelt 'build test verify walk review doc integrate close prototype')"
+kd_reader() {  # -> the kinds hooks/poker/plan.sh reads as a reader row's, one record of its own owed, of every kind and a word none holds
+  bash -c 'eval "$(/usr/bin/grep -E "^poker_reader_kind\(\) " "$1")" || exit 1
+    for k in $2 nope; do poker_reader_kind "$k" && printf "%s " "$k"; done' _ "$BIONIC_HOOKS_DIR/poker/plan.sh" "$(call units_kinds)" | sed 's/ $//'
+}
+expect_eq "KD-6 a reader row, which owes a record of its own when its Files name none, is a test, verify, walk or review row" \
+  "test verify walk review" "$(kd_reader)"
 
 section "§LISTS — the measured keys and the debt kinds follow their sources"
 LS_S="$BIONIC_HOOKS_DIR/poker/sitrep.sh"; LS_D="${LIB%/*}"; LS_K="duplicate unpinned-pair one-case-abstraction workaround"

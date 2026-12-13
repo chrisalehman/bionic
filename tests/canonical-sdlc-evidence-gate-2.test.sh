@@ -645,4 +645,62 @@ expect_eq "wn3 ten landings since the green run: the third is named, over the po
 expect_eq "wn3b …in at most six runs of b, one at the run, four halvings and one to confirm (it took $WN_RUNS)" "yes" \
   "$([ "$WN_RUNS" -ge 2 ] && [ "$WN_RUNS" -le 6 ] && echo yes)"
 
+section "§REPEAT — one more full run once code has landed past the last one, its reason recorded; a further one is the person's"
+# A green whole run at B; a docs commit, then T6's code landing proved by its own suites; the repeat at C; T7 past it.
+# fails-when: the repeat is refused at a proved head code moved, or runs with no repeat event; a second repeat starts on
+# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone.
+od_home rp
+rp_land() {  # <row> <text> -> a commit of <row> writing lib/b.sh, published, green on both suites at it: RP_X
+  printf '%s\n' "$2" > "$OD/lib/b.sh"; od_git commit -qam "$1: a landing"; RP_X="$(od_git rev-parse HEAD)"
+  { printf 'run/v1|ev=ready|row=%s|suites=tests/a.test.sh,tests/b.test.sh|at=2026-10-12T12:00:00Z\n' "$1"
+    printf 'run/v1|ev=published|row=%s|commit=%s|at=2026-10-12T12:10:00Z\n' "$1" "$RP_X"
+    for od_s in a.test.sh b.test.sh; do
+      printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=%s|result=green|log=/fixture/%s.log|at=2026-10-12T12:05:00Z\n' "$1" "$RP_X" "$od_s" "$1"
+    done; } >> "$(od_lrec)"
+  seal_fixture "$OD_PLAN" "$(od_lrec)"
+}
+rp_repeats() { od_lall | /usr/bin/grep '^run/v1|ev=repeat|' || :; }
+rp_n() { rp_repeats | awk 'END { print NR + 0 }'; }
+od_plan 5 '' "$(od_rows landed pending pending)"
+od_poke regression-run --for T2; od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"
+printf 'notes\n' > "$OD/README.md"; od_git add README.md; od_git commit -qm 'docs only'; RP_D="$(od_git rev-parse HEAD)"
+od_poke regression-run --repeat --why 'a look after the docs'
+expect_eq "RP-1 past prose alone a repeat is refused (exit 1): no log, no repeat event" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
+expect_contains "RP-1b …saying nothing a suite runs moved past the full run" "no code has landed past the full run at ${OD_B:0:12}" "$OD_OUT"
+rp_land T6 two; RP_C="$RP_X"
+od_poke regression-run --for T2
+expect_eq "RP-2 precondition: code landed past B and proved by its own suites, a planned run at C is refused as proved (exit 1)" "1|yes" \
+  "$OD_RC|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -qF "the full pass already proves ${RP_C:0:12}" && echo yes)"
+expect_contains "RP-2b …and the refusal names the repeat as the way to one more" "regression-run --repeat --why" "$OD_OUT"
+od_poke regression-run --repeat
+expect_eq "RP-3 a repeat with no reason is refused (exit 1), naming --why, and nothing ran" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
+expect_contains "RP-3b …naming the reason it lacks" "--repeat needs --why '<reason>'" "$OD_OUT"
+od_poke regression-run --repeat --for T2 --why 'both'
+expect_eq "RP-3c a repeat that also names a planned run is refused (exit 1): name one act" "1|1" "$OD_RC|$(od_logs)"
+od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
+expect_eq "RP-4 AC-17.1 code past the last full run: the repeat runs at C (exit 0, a second log)" "0|2|yes" \
+  "$OD_RC|$(od_logs)|$([ -f "$OD_REC/regression-run-$RP_C.log" ] && echo yes)"
+expect_eq "RP-4b AC-17.1 …recorded by one repeat event naming the head, the full run it repeats, its starter and its reason" \
+  "run/v1|ev=repeat|head=$RP_C|from=$OD_B|by=orchestrator|why=T6 changed lib/b.sh|" "$(rp_repeats | sed 's/at=.*$//')"
+expect_eq "RP-4c …written before the run line, which carries the same reason" "yes" \
+  "$(od_lall | awk -v c="$RP_C" 'index($0, "run/v1|ev=repeat|head=" c "|") == 1 { r = NR } index($0, "run/v1|ev=run|") == 1 && index($0, "|head=" c "|") && index($0, "|why=T6 changed lib/b.sh|") { l = NR } END { if (r && l > r) print "yes" }')"
+od_poke proof-add regression "$OD_RL/regression-run-$RP_C.log"; rp_land T7 three; RP_E="$RP_X"
+od_poke regression-run --repeat --why 'T7 landed too'
+expect_eq "RP-5 AC-17.2 a second repeat on the orchestrator's call is refused (exit 1): no third log, still one repeat" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
+expect_contains "RP-5b …naming the repeat it already had" "the full run was repeated once already, at ${RP_C:0:12}" "$OD_OUT"
+expect_contains "RP-5c …and the person's word as the way past" "regression-run --repeat --starter person --reason '<their words>'" "$OD_OUT"
+od_poke regression-run --repeat --starter person --reason 'one more on my word'
+expect_eq "RP-6 AC-17.2 a person's repeat on words the session never typed is refused (exit 1), nothing ran" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
+od_said 'one more on my word'; od_poke regression-run --repeat --starter person --reason 'one more on my word'
+expect_eq "RP-7 AC-17.2 …and on the words typed it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|" \
+  "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
+# A repeat whose run ended before its log was written is the same repeat when run again at its head.
+od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"
+od_poke regression-run --for T2; od_poke proof-add regression "$OD_RL/regression-run-$OD_B.log"
+rp_land T6 two; RP_C="$RP_X"
+printf 'run/v1|ev=repeat|head=%s|from=%s|by=orchestrator|why=cut short|at=2026-10-12T12:30:00Z\n' "$RP_C" "$OD_B" >> "$(od_lrec)"; seal_fixture "$OD_PLAN" "$(od_lrec)"
+expect_eq "RQ-0 precondition: the cut-short repeat at C is on record, read through the extractor RP-4b reads" "1" "$(rp_n)"
+od_poke regression-run --repeat --why 'cut short'
+expect_eq "RQ-1 its repeat at C runs again (exit 0, its log beside B's), and writes no second event" "0|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
+
 finish

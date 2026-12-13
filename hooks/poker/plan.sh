@@ -184,7 +184,7 @@ EOF
 
 # poker_files_cell <id> <kind> <agent> <Files cell> <repo> <plan> -> PFC_OUT (the cell to write) and PFC_ART (the
 # record a reader row gained, or empty); 0, or 1 / 2 with the refusal printed. The one judge of a row's Files cell:
-# a reader row (verify, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
+# a reader row (verify, walk, test, review) naming no record owes <record dir>/<id>.md; each entry is read as the dispatch
 # wall reads a brief's `Files:` (`brief_contract`), and one it reads no path from is refused, named. `—`, `-` and
 # empty declare nothing.
 poker_files_cell() {
@@ -253,7 +253,8 @@ poker_added() {  # <, or space> <old> <new> -> new members, comma-joined
 #   Progress artifact   the Files entry ending .progress.md, else <record dir>/<row>.progress.md, with Cadence; both
 #                       only for a size of 15 or more
 #   Files               the row's Files cell, verbatim, then each path its Suites pin, marked `(pinned by <suite>)`
-#   Suites              `poker_row_suites`'s answer; `none` only for a row writing no code
+#   Suites              `poker_row_suites`'s answer: the Files cell's shell suites, else `none`
+#   Re-executes         the project's `landing-command:`, backticked, for a row writing code; absent with no setting
 #   Row                 the row's id
 # A re-render keeps everything from `## Judgment` on, the orchestrator's; the verb writes there only the two marked
 # slots of a first render.
@@ -315,17 +316,13 @@ poker_brief_suites() {
     print out }'
 }
 
-# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES and PRS_SLOT.
-# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries, and nothing a section says; a
-# code row naming none gets the slot, for the orchestrator to fill.
+# poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES.
+# The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries and nothing a section says; a row
+# naming none gets `none` whatever it writes, so a task with no shell suite starts with no hand edit; what its landing
+# says then is `line_quick_words`'s.
 poker_row_suites() {
-  local files="$3"
-  PRS_SUITES="$(poker_brief_suites "$files")"
-  PRS_SLOT=""
-  if units_writes_head "$files"; then
-    [ -n "$PRS_SUITES" ] || PRS_SLOT="<ORCHESTRATOR: the row names no suite; write the suites that pin its Files>"
-  fi
-  [ -n "$PRS_SUITES" ] || PRS_SUITES="${PRS_SLOT:-none}"
+  PRS_SUITES="$(poker_brief_suites "$3")"
+  [ -n "$PRS_SUITES" ] || PRS_SUITES=none
 }
 
 # poker_brief_record_entry <Files cell> <artifact|progress|named> <row id> -> an entry under record/ for the row, or
@@ -395,8 +392,8 @@ poker_brief_grants() {
       n = split(line_kv(k), g, ","); for (i = 1; i <= n; i++) if (g[i] != "" && !seen[g[i]]++) o = o (o == "" ? "" : ", ") g[i] }
     END { if (o != "") print o }'
 }
-# poker_reader_kind <kind> -> 0 for a reader row's kind (verify, test, review): its artifact is a record it writes.
-poker_reader_kind() { case "$1" in verify|test|review) return 0 ;; esac; return 1; }
+# poker_reader_kind <kind> -> 0 for a reader row's kind (verify, walk, test, review): its artifact is a record it writes.
+poker_reader_kind() { case "$1" in verify|walk|test|review) return 0 ;; esac; return 1; }
 # ---- END the brief rendered from its row ----
 
 # ---- BEGIN the set of an agent its start did not place ----
@@ -1235,14 +1232,14 @@ EOF
 
     # The suites are `poker_row_suites`'s answer: the Files cell's.
     poker_row_suites "$PV_PLAN" "$BRF_ID" "$BRF_FILES" "$PV_REPO"
-    BRF_SUITES="$PRS_SUITES"; BRF_SUITE_SLOT="$PRS_SLOT"
+    BRF_SUITES="$PRS_SUITES"
 
     # A ruling's grants ride every later brief of the row; a landing's suites follow the row's change, not a grant.
     BRF_ALL="$(reader_q_log "$PV_PLAN" --ev ruling 2>/dev/null)" || BRF_ALL=""
     BRF_GF="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" files)"; BRF_GS="$(poker_brief_grants "$BRF_ALL" "$BRF_ID" suites)"
     if [ -n "$BRF_GF" ]; then poker_brief_none "$BRF_FILES_LINE" && BRF_FILES_LINE="$BRF_GF" || BRF_FILES_LINE="$BRF_FILES_LINE, $BRF_GF"; fi
     if [ -n "$BRF_GS" ]; then
-      case "$BRF_SUITES" in none|"$BRF_SUITE_SLOT") BRF_SUITES="$BRF_GS" ;; *) BRF_SUITES="$BRF_SUITES, $BRF_GS" ;; esac
+      case "$BRF_SUITES" in none) BRF_SUITES="$BRF_GS" ;; *) BRF_SUITES="$BRF_SUITES, $BRF_GS" ;; esac
     fi
 
     # Each suite's `# pins:` paths follow the Files on lines of their own, each marked with the suite; the Files reader
@@ -1312,6 +1309,8 @@ $BRF_PINNED"; fi
     BRF_BODY="$(mktemp "${TMPDIR:-/tmp}/brief.XXXXXX")" || { die "REFUSED — no scratch file can be made. Nothing was written."; exit 2; }
     case "$BRF_SIZE" in ''|*[!0-9]*) BRF_BIG=no ;; *) if [ "$BRF_SIZE" -ge 15 ]; then BRF_BIG=yes; else BRF_BIG=no; fi ;; esac
     BRF_PROG="$(poker_brief_record_entry "$BRF_FILES" progress "$BRF_ID")"
+    # A writer of code may run the project's landing command, the one its landing runs (lib/roots.sh `landing_command`).
+    BRF_CMD=""; ! units_writes_head "$BRF_FILES" || BRF_CMD="$(landing_command "$PV_REPO")"
     [ -n "$BRF_PROG" ] || BRF_PROG="$BRF_RECREL/$BRF_ID.progress.md"
     {
       printf '<!-- brief -->\n'
@@ -1328,6 +1327,7 @@ $BRF_PINNED"; fi
           "Cadence")           [ "$BRF_BIG" = yes ] && printf '%s: 15 min\n' "$BRF_L" ;;
           "Files")             poker_brief_none "$BRF_FILES_LINE" || printf '%s: %s\n' "$BRF_L" "$BRF_FILES_LINE" ;;
           "Suites")            printf '%s: %s\n' "$BRF_L" "$BRF_SUITES" ;;
+          "Re-executes")       [ -z "$BRF_CMD" ] || printf '%s: `%s`\n' "$BRF_L" "$BRF_CMD" ;;
           "Questions")         [ "$BRF_KIND" != review ] || printf '%s: %s\n' "$BRF_L" "${BRF_QLINE:-<ORCHESTRATOR: the row declares no questions>}" ;;
           "Row")               printf '%s: %s\n' "$BRF_L" "$BRF_ID" ;;
           "Lands-by")          printf '%s: bash %s ready --within <seconds under your Bash timeout>\n' "$BRF_L" "$BRF_LANDSH" ;;

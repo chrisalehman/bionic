@@ -199,7 +199,7 @@ pages_owed() {
 
 # sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
 # or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
-# weight, a verify task ahead of every integrate task unless that edge closes a cycle.
+# weight, a verify or walk task ahead of every integrate task unless that edge closes a cycle.
 sitrep_chain() {
   local out n=0 l
   while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
@@ -223,7 +223,7 @@ sitrep_chain() {
       END {
         for (i = 1; i <= n; i++) printf "N\t%s\t%d\n", id[i], (id[i] in wt) ? wt[id[i]] : sz[id[i]]
         for (i = 1; i <= ne; i++) printf "E\t%s\t%s\n", ef[i], et[i]
-        for (i = 1; i <= n; i++) if (kd[id[i]] == "verify")
+        for (i = 1; i <= n; i++) if (kd[id[i]] == "verify" || kd[id[i]] == "walk")
           for (j = 1; j <= n; j++) if (kd[id[j]] == "integrate") {
             v = id[i]; g = id[j]
             if (v == g || (v SUBSEP g) in has || reach(g, v)) continue
@@ -2339,6 +2339,7 @@ sitrep_tick_line() {
     RS_NOW="$(now_epoch)"
     if [ "$RS_ENGAGED" = now ]; then say "resume — engaged this session and bound it to $RS_PLAN_REL"
     else say "resume — bound this session to $RS_PLAN_REL"; fi
+    bionic_need log.sh log_moved_say && log_moved_say "$RS_PLAN" || :
     printf 'step: %s\n' "$(awk -v cur="$RS_CURN" 'BEGIN { split("Configure Scope Design Plan Implement Verify Review Document Integrate Close-out", nm, " ")
       if (cur == "") print "none named"; else print cur " " nm[cur + 1] }')"
     RS_RF="$(roster_path "$REPO_REAL" "$SESSION_ID")"
