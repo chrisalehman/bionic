@@ -1,0 +1,166 @@
+Release approval · bionic 2.9.0 · Saturday 6:19 PM · head 37a5cc9b · 37 of 40 tasks landed
+
+Bottom line
+- Ready for your decisions: every check holds at 37a5cc9b.
+- This release changes the release check: hooks/poker/judge.sh, hooks/poker/line.sh,
+  hooks/poker/plan.sh, hooks/poker/proof.sh, hooks/poker/roster.sh, hooks/poker/sitrep.sh and 50
+  more.
+- 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 2 to 3).
+- You owe 3 decisions, listed below. Everything else has a default the record supports.
+- Also yours, outside the run: tests 213636/0 at the landing of T5, past its rule of 80000 over:
+  nothing landed, and the person rules.
+- Also yours, outside the run: code 46214/0 at the landing of T5, past its rule of 2000 over:
+  nothing landed, and the person rules.
+- Also yours, outside the run: tools 3408/300 at the landing of T2, past its rule of 300 over:
+  nothing landed, and the person rules.
+- Recommended: waive AC-12.1 and AC-33.3, then release.
+
+Goals — 6 of 9 reached
+✅ Theme 1 — whole-head proof — 10 of 11 criteria discharged, 1 waived, none open
+✅ Theme 2 — whose call — 16 of 16 criteria discharged, none open
+✅ Theme 3 — a card that reads true — 15 of 15 criteria discharged, none open
+✅ Theme 4 — read the log — 17 of 18 criteria discharged, 1 waived, none open
+✅ Theme 5 — width that frees itself — 10 of 11 criteria discharged, 1 waived, none open
+✅ Theme 6 — guardrails and riders — 15 of 15 criteria discharged, none open
+❔ speed — 19 of 19 timed commands at or under their targets on both long logs, the record holds no
+   verdict yet
+❔ stored — 0 reads of a stored summary by the timed commands, the record holds no verdict yet
+❔ size — under the code count at 3fa77a91d, the record holds no verdict yet
+
+run.so-far: 81 acts taken by hand · 11 open asks · 5 rows made on the orchestrator's own call: T24,
+   T25, T26, T34, T35
+by hand: extend 10 — record/wave-60-read-the-log/hand-acts.md
+by hand: hold 40 — record/wave-60-read-the-log/hand-acts.md
+by hand: amend 15 — record/wave-60-read-the-log/hand-acts.md
+by hand: bypass 16 — record/wave-60-read-the-log/hand-acts.md
+late turn ends: 26, each ran out of time and was left unjudged
+calls 15: the second opinion objected to 0, the review failed 0
+call r1796998440-70933-143-1: opinion none · review unanswered
+call r1797002118-77082-31367-1: opinion none · review unanswered
+call r1797005426-20656-22196-1: opinion none · review unanswered
+call r1797005697-91583-17429-1: opinion none · review unanswered
+call r1797005825-36666-32121-1: opinion none · review unanswered
+call r1797006400-27495-19293-1: opinion none · review unanswered
+call r1797007602-54833-8986-1: opinion none · review unanswered
+call r1797012715-57624-22738-1: opinion none · review unanswered
+call r1797015867-42895-19842-1: opinion none · review unanswered
+call r1797018244-95384-12137-1: opinion none · review unanswered
+call r1797018523-21131-6767-1: opinion none · review unanswered
+call r1797026509-60707-7-1: opinion none · review unanswered
+call r1797048115-52424-30465-1: opinion none · review unanswered
+call r1797052650-47588-4963-1: opinion none · review unanswered
+call r1797053240-6639-5424-1: opinion none · review unanswered
+plan since its approval: unchanged
+hand-holds: total=89 · acts=81 · by-hand=16 · stop-runs=0 · declines=0 · lifts=0 · amends=15 ·
+   holds=40 · extensions=10 · waivers=3 · second-regressions=2 · adoptions=0 · fixed=3 · needs-you=0
+   · unplaced=0
+test-size: 3167992/2927023 · over 240969
+copies: none added since efd51c18
+
+Tests
+✖️ acceptance — 81 of 86 criteria proved; 3 waived by you, 2 not confirmed by the auditor
+✅ whole suite: no whole run at 37a5cc9b: in its place 90/90 at 399364b6, 6 landings since
+  run 03a9cde8 rc=1 answers=T11
+  whole 03a9cde8 rc=1
+   owed=canonical-sdlc-evidence-gate-2.test.sh,handoff-file.test.sh,landing-line-1.test.sh
+  whole c8428690 rc=0 owed=-
+  whole 399364b6 rc=0 owed=-
+  6 landings since the whole run: 5 green, 0 red, 0 with no run, 1 prose or release
+✅ release check over efd51c18..37a5cc9b — ran rc=0 at 37a5cc9b
+✖️ T11, a planned whole run — answered by the whole run at 03a9cde8, rc=1
+overrun: tests 213361/0, row T5
+overrun: code 46214/0, row T5
+overrun: tests 224684/0, row T3
+overrun: code 47829/0, row T3
+overrun: tests 227355/0, row T24
+overrun: code 47845/0, row T24
+overrun: tools 3408/300, row T2
+overrun: tests 194249/0, row T6
+overrun: code 55283/0, row T6
+overrun: tests 196271/0, row T7
+overrun: tests 198827/0, row T9
+overrun: tests 204713/0, row T8
+overrun: code 55483/0, row T8
+overrun: tests 206878/0, row T26
+overrun: code 55512/0, row T26
+overrun: tests 215186/0, row T25
+overrun: code 57837/0, row T25
+overrun: tests 216569/0, row T10
+overrun: tools 3742/300, row T10
+overrun: tests 217584/0, row T27
+overrun: code 47624/0, row T27
+overrun: tests 218747/0, row T28
+overrun: code 47684/0, row T28
+overrun: tests 218755/0, row T30
+overrun: code 48270/0, row T30
+overrun: tests 222560/0, row T29
+overrun: code 48636/0, row T29
+overrun: tests 223996/0, row T35
+overrun: code 48668/0, row T35
+overrun: tests 226112/0, row T32
+overrun: code 48925/0, row T32
+overrun: tests 229447/0, row T31
+overrun: code 49004/0, row T31
+overrun: tests 230726/0, row T34
+overrun: code 49381/0, row T34
+overrun: tests 234174/0, row T33
+overrun: tests 235656/0, row T33
+overrun: tests 237319/0, row T36
+overrun: code 37928/0, row T36
+overrun: tests 238058/0, row T37
+overrun: code 37932/0, row T37
+overrun: tests 240133/0, row T38
+overrun: code 37956/0, row T38
+overrun: tests 240611/0, row T39
+overrun: tests 240969/0, row T40
+overrun: code 37834/0, row T40
+slow release-approval-2.test.sh 713s at its last landing: over ten minutes, split it
+slow door-landing.test.sh 813s at its last landing: over ten minutes, split it
+
+Reviews
+➖ evidence — auditor at this head, result flag, covered at this head
+➖ adversarial — critic at 0950c6e4, 6 commits behind, result fail, covered at this head by T39 at
+   3a664ef2, T40 at 693bffe8
+➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered at this head by T39 at
+   3a664ef2, T40 at 693bffe8
+
+Findings — 15: 5 fixed · 10 carried by their records alone
+Fixed by T32, T33, T39 and T40
+  S3   A worker can still drop an entry from your stash with `git reflog delete refs/stash@{0}` or
+       `git reflog expire … refs/stash`; the wall refuses only `git stash` and `git update-ref` on
+       refs/stash, and the release names neither as a limit
+  S4   finding 2 of record/wave-60-read-the-log/critic-adversarial.md states no sentence
+  S4   finding 3 of record/wave-60-read-the-log/critic-adversarial.md states no sentence
+  S1   A worker can still empty the shared stash list with git reflog drop --al or git reflog expire
+       --expire=now --al, because the wall only knows the full spelling --all
+  S2   A row whose tree picked up a commit from the working branch with cherry-pick --ff is recorded
+       as landed although none of its work is in, and its own later work can then never land, the
+       same stranding the walk found
+Carried by their records alone, with no deferral in the run's log: adversarial #4, evidence #1,
+evidence #1, evidence #2, evidence #3, evidence #4 and 4 more
+  S4   finding 4 of record/wave-60-read-the-log/critic-adversarial.md states no sentence
+  S3   finding 1 of record/wave-60-read-the-log/auditor-evidence-2.md states no sentence
+       not run again: payload/scripts/close-out.sh <plan> check, from copies built at 37a5cc9b1,
+       over the frozen and generated logs — no landing since the last whole run reads it
+  S3   A row that changes code but no test cannot be started by any route the tool allows; name a
+       suite in its Files
+  S3   When a start is refused for the writer budget and for something else at once, the refusal
+       does not say which rows hold the slots
+  S4   finding 3 of record/wave-60-read-the-log/auditor-evidence-3.md states no sentence
+  S4   finding 4 of record/wave-60-read-the-log/auditor-evidence-3.md states no sentence
+  S3   The times shown for the release were taken four landings before it, and the tightest command
+       had 3 % room
+       not run again: time-target.test.sh — no landing since the last whole run reads it
+  S3   The check that the reports print what they printed at the branch's start was made before the
+       last two changes to how a landing by git is counted
+  S3   Two criteria ship unmet; the card must carry their waivers before the release closes
+  S3   finding 8 of record/wave-60-read-the-log/auditor-evidence-3.md states no sentence
+       not run again: payload/scripts/close-out.sh <plan> check, from copies built at 37a5cc9b1,
+       over the frozen and generated logs — no landing since the last whole run reads it
+
+Decisions
+1. Release 2.9.0 — recommended: approve · default: approve
+2. AC-12.1, the auditor's finding stands (UNVERIFIABLE) — recommended: waive · default: waive
+3. AC-33.3, the auditor's finding stands (UNVERIFIABLE) — recommended: waive · default: waive
+
+Preview only: nothing is recorded, and reply cannot act on it.

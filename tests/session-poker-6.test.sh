@@ -1214,6 +1214,22 @@ expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another fo
      rp_pass "$RP_CELL" a-2.sh)"
 POKE_BOUND="$RP_BOUND_WAS"
 
+section "§ADV-LISTED: the adversarial reviewer's checks say a finding of a kind that can be listed names every case and how the list was made, and a guardrail's fix is written as what may pass"
+ADV_PAGE="payload/context/checks-adversarial.md"
+adv_kind() { /usr/bin/grep -o 'A finding about a kind that can be listed[^.]*\.' "$1" 2>/dev/null; }
+adv_guard() { /usr/bin/grep -o 'A guardrail'"'"'s fix is written[^.]*\.' "$1" 2>/dev/null; }
+expect_contains "ADV-1 the rendered page names every case of a listable kind in one sentence" "names every case" "$(adv_kind "$SEV_REPO/$ADV_PAGE")"
+expect_contains "ADV-1b …that sentence says how the list was made" "says how the list was made" "$(adv_kind "$SEV_REPO/$ADV_PAGE")"
+expect_eq "ADV-1c …and it is one sentence" "1" "$(adv_kind "$SEV_REPO/$ADV_PAGE" | wc -l | tr -d ' ')"
+expect_contains "ADV-2 the page writes a guardrail's fix as what may pass, in one sentence" "what may pass" "$(adv_guard "$SEV_REPO/$ADV_PAGE")"
+expect_eq "ADV-2b …and it is one sentence" "1" "$(adv_guard "$SEV_REPO/$ADV_PAGE" | wc -l | tr -d ' ')"
+expect_contains "ADV-3 the block holds the sentences, so the page is rendered from it" "names every case" "$(adv_kind "$SEV_REPO/agents-src/blocks/checks-adversarial.md")"
+expect_eq "ADV-3b …both of them, as the page does" "$(adv_kind "$SEV_REPO/$ADV_PAGE")|$(adv_guard "$SEV_REPO/$ADV_PAGE")" \
+  "$(adv_kind "$SEV_REPO/agents-src/blocks/checks-adversarial.md")|$(adv_guard "$SEV_REPO/agents-src/blocks/checks-adversarial.md")"
+ADV_PLAIN="$(sev_render plain)"; ADV_TREE="${ADV_PLAIN#*|}"; ADV_TREE="${ADV_TREE%/$SEV_PAGE}"
+expect_eq "ADV-4 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
+  "${ADV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$ADV_PAGE" "$ADV_TREE/$ADV_PAGE"; echo $?)"
+
 section "§PROOF-USAGE: proof-add's usage says where its path is read from"
 poke "$AN" proof-add
 expect_contains "PU-1 proof-add with no operand names the docs root" "read from the docs root" "$OUT"
