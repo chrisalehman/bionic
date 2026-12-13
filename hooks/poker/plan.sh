@@ -318,8 +318,8 @@ poker_brief_suites() {
 
 # poker_row_suites <plan> <row id> <Files cell> <repo> -> PRS_SUITES.
 # The one reader of a row's suites, for the brief: the Files cell's *.test.sh entries and nothing a section says; a row
-# naming none gets `none` whatever it writes, so a task with no shell suite starts with no hand edit and lands on the
-# quick checks alone.
+# naming none gets `none` whatever it writes, so a task with no shell suite starts with no hand edit; what its landing
+# says then is `line_quick_words`'s.
 poker_row_suites() {
   PRS_SUITES="$(poker_brief_suites "$3")"
   [ -n "$PRS_SUITES" ] || PRS_SUITES=none
