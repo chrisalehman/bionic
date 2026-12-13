@@ -453,11 +453,21 @@ plan_size_room() {  # <plan> -> `<n> <by>`
 _PLAN_RAISE_AWK='
     function raise_of(   a) { a = line_kv("allowance"); return a != "" ? a : (line_kv("row") != "" ? "fix-cap" : "") }'
 
+# allowance_raised [<name>] -> rc 0 when `approve raise` moves <name>, the person's words its reason; with none, each
+# such allowance a line. The verb's parse, allowance_value and allowance_amended read this list alone.
+allowance_raised() {
+  local n
+  for n in fix-cap size-room overrun-${PLAN_BUDGETS// / overrun-}; do
+    if [ $# -eq 0 ]; then printf '%s\n' "$n"; elif [ "$n" = "$1" ]; then return 0; fi
+  done
+  [ $# -eq 0 ]
+}
+
 # allowance_value <plan> <name> -> `<n> <raised|approved|plan>`, ALLOWANCE_N, ALLOWANCE_BY; 1 none, 2 unread
 allowance_value() {
   local v
   ALLOWANCE_N=0; ALLOWANCE_BY=""
-  case "${2:-}" in fix-cap|size-room) ;; overrun-*) case " $PLAN_BUDGETS " in *" ${2#overrun-} "*) ;; *) return 1 ;; esac ;; *) return 1 ;; esac
+  allowance_raised "${2:-}" || return 1
   [ -f "${1:-}" ] && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 2
   v="$(_proof_facts_awk -F'|' -v a="$2" "$(proof_fact_awk)$_PLAN_RAISE_AWK"'
     ev() == "raise" && raise_of() == a { r = line_kv("to"); rb = line_kv("by") }
@@ -478,11 +488,11 @@ allowance_value() {
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
 }
 
-# allowance_amended <plan> <kept> -> per header allowance the plan states otherwise: `moved<TAB><name><TAB><from><TAB><to>`
-# when the raise verb moves it, else `added<TAB><name>`.
+# allowance_amended <plan> <kept> -> per allowance the plan states otherwise: `moved<TAB><name><TAB><from><TAB><to>` for
+# one the kept text states, else `added<TAB><name>`. A `starts-raise:` ceiling is named `starts-raise <command>`.
 allowance_amended() {
   local k was now
-  for k in fix-cap $(printf 'overrun-%s ' $PLAN_BUDGETS); do
+  for k in $(allowance_raised); do
     was="$(plan_read_header "$2" "$k")"; now="$(plan_read_header "$1" "$k")"
     [ "$was" != "$now" ] || continue
     was="${was#*=}"; now="${now#*=}"
@@ -490,9 +500,11 @@ allowance_amended() {
     else printf 'added\t%s\n' "$k"; fi
   done
   { plan_read_header "$2" starts-raise all; printf '\034\n'; plan_read_header "$1" starts-raise all; } | awk '
+    { c = substr($0, 14); v = c; sub(/[ \t].*/, "", c); sub(/^[^ \t]*[ \t]*/, "", v) }
     $0 == "\034" { now = 1; next }
-    !now { k[$0] = 1; next }
-    !($0 in k) { c = substr($0, 14); sub(/[ \t].*/, "", c); print "added\tstarts-raise " c }'
+    !now { if (!(c in K)) o[++n] = c; K[c] = v; next }
+    { P[c] = v; if (!(c in K)) print "added\tstarts-raise " c; else if (K[c] != v) print "moved\tstarts-raise " c "\t" K[c] "\t" v }
+    END { for (i = 1; i <= n; i++) if (!(o[i] in P)) print "moved\tstarts-raise " o[i] "\t" K[o[i]] "\tnone" }'
 }
 
 # allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <said> is the
