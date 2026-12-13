@@ -2233,7 +2233,7 @@ CF_CHECKED
 #   decision    <kind> <key> <default|other> <sentence> <default label> <other label> <what the default does> <what the other does>
 #   aside       <the ask's own text> <answer> <what it does> [<answer> <what it does>]...
 #   goal        <status> <mark> <name> <reading> <evidence>
-#   sofar | ratio | standing | acceptance | regression | run   <the line>    review <the line> [<covering landing>]...
+#   sofar | ratio | standing | acceptance | regression | run   <the line>    review <the line> [<landing>]...
 #   before      <check owed> <rc|-> <head|-> [answered]   standing-red <suite> <head8>   slow-suite <suite> <seconds>
 #   overrun     <budget> <number> <declared> <`row <id>`|`no row`>    lateends <n>    planrow <id> <added|changed|dropped>
 #   instruction <id> <words>    call <sort> <subject> <what|-> <why|-> <answers|->
@@ -2241,7 +2241,7 @@ CF_CHECKED
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
 #   landed      <commit> <row> <suites> <state>   read by a finding's unrun note, never drawn
 #
-# Forms: a decision first, its sentence then a line an answer; outside the decisions a line a fact, never folded, and
+# Forms: a decision first, its sentence then a line an answer; else a line a fact, never folded, and
 # past CARD_RELEASE_OUTSIDE lines a section ends `and <n> more — <record>`; a count `<n> <noun> — <record>`, its facts
 # in the record; a call counted by sort, listed in calls.md. A kind the table lacks is recorded, not drawn. A noun is
 # `<one>/<many>`; a sum `-` counts the facts, else names the field added; the line is the record's entry: `{k}` the
@@ -2443,7 +2443,7 @@ _card_release_record() {  # <record file>
       close(o) }')"
 }
 
-_card_release_new() { [ -n "$RLK_preview" ] || [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp, none at a preview
+_card_release_new() { [ -n "$RLK_preview" ] || [ -L "$1" ] || ! bionic_new "$1.new" || printf '%s' "$BIONIC_NEW"; }  # <record> -> its temp
 _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace it
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
