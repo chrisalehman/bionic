@@ -863,4 +863,31 @@ expect_eq "(sf1-m) the plant keys passes by record path, and under it the card, 
   "1|2|2|2~1|1|1" "$(cmp -s "$BIONIC_HOOKS_DIR/../$SF_P" "$SF_M/$SF_P" && echo 0 || echo 1)|$(sf_count "$SF_M/hooks/session-poker.sh")"
 git -C "$RFC" reset -q --hard "$FC_R"; rm -f "$FC_REC"/critic-adversarial*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
+section "§STRUCTURE-FINDING: a structure finding carried is counted among the card's findings, and its record holds its sentence"
+# A structure reviewer writes its flag as a numbered finding like any reviewer; one rated S3 on is deferred, so carried.
+# fails-when: a structure reading's findings are left out of the card's count, or carried with no sentence.
+SR_REL=record/wave-x/critic-structure.md
+SR_SAID='Two copies of the page size can drift apart.'
+printf '%s\n' "reviewed: ${FC_B:0:10}..${FC_C:0:10}" "question: structure" "result: flag" "scope: piece" \
+  "check: reuse FLAG lib/x.sh:1 sizes the page again, as lib/y.sh does" "check: one-site PASS one owner each" \
+  "check: first-principles PASS no cause worked around" "findings: 1" \
+  "finding: 1 S3 on lib/x.sh:1 the page size is computed in two places" "sentence: 1 $SR_SAID" > "$RFC/.bionic/docs/$SR_REL"
+fc_plan "$FC_GOOD"
+new_roster "$RFC"
+printf '%s|questions=structure\n' "$(roster_row_fixture session="$SID" name=sr-crit agent_id=a-sr-crit subagent_type=bionic:critic pushed=severity \
+  files=.bionic/docs/$SR_REL)" >> "$(roster_of "$RFC")"
+sr_count() { printf '%s\n' "$FC_OUT" | sed -n 's/^Findings — \([0-9]*\): .*/\1/p'; }  # the card's count of findings, empty for none
+fc_page --preview; SR_N0="$(sr_count)"; SR_C0="$(printf '%s\n' "$FC_OUT" | /usr/bin/grep -c '^Findings — .*[0-9] carried\( ·\|$\)')"
+poke "$RFC" proof-add review "$SR_REL" --question structure --reader sr-crit; SR_RC="$RC"
+expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
+  "$SR_RC|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
+[ "$SR_RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+fc_page --preview
+expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and the one carried is it" \
+  "$(( ${SR_N0:-0} + 1 ))|0|1 carried" \
+  "$(sr_count)|$SR_C0|$(printf '%s\n' "$FC_OUT" | /usr/bin/grep '^Findings — ' | /usr/bin/grep -o '[0-9]* carried\( ·\|$\)' | sed 's/ ·$//')"
+expect_eq "(sr2) …the card draws its sentence, and the record it came from holds that sentence" "1|1" \
+  "$(fc_under Findings | fc_flat | /usr/bin/grep -cF "${SR_SAID%.}")|$(/usr/bin/grep -cxF "sentence: 1 $SR_SAID" "$RFC/.bionic/docs/$SR_REL")"
+rm -f "$RFC/.bionic/docs/$SR_REL" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
+
 finish

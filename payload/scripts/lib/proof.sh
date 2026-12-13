@@ -433,9 +433,8 @@ proof_word_in() {
 #     finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>
 #     shown: <n> <command>         a finding to fix
 #     sentence: <n> <sentence>     one to fix or defer
-#     debt: <kind> <concept> <path>:<line>[, …]
 #
-# A debt line has no severity or reach, nor a count in `findings:`. A `priority:` not the table's is refused.
+# A `priority:` not the table's is refused.
 
 # proof_pushed_severity <pushed> -> 0 when the roster row's `pushed=` list names `severity`.
 proof_pushed_severity() {
@@ -461,10 +460,6 @@ _proof_priority_var() {
 #
 #     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
-# then one five-field line per `debt:` line:
-#
-#     debt <kind> <concept> <sites, joined by ", "> burn
-#
 # exit 1 with the verb's refusal.
 proof_findings() {
   local span
@@ -473,24 +468,15 @@ proof_findings() {
   _proof_findings_span "$1" "$span"
 }
 
-# proof_record_debts <record> -> proof_findings' `debt` rows from any record's flush-left `debt:` lines.
-proof_record_debts() {
-  local span
-  [ -f "${1:-}" ] && [ -r "$1" ] || { printf 'no readable record at %s' "${1:-}"; return 1; }
-  span="$(printf 'findings: 0\n'; awk '/^debt:/' "$1" 2>/dev/null)"
-  _proof_findings_span "$1" "$span"
-}
-
 _proof_findings_span() {
   local out
-  out="$(PROOF_REC="$1" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" PROOF_DK="$PROOF_DEBT_KINDS" awk '
+  out="$(PROOF_REC="$1" PROOF_PRI="$PROOF_PRIORITY" PROOF_SEV="$PROOF_SEVERITIES" PROOF_REACH="$PROOF_REACHES" awk '
     BEGIN {
       rec = ENVIRON["PROOF_REC"]
       n = split(ENVIRON["PROOF_PRI"], c, " ")
       for (i = 1; i <= n; i++) { k = c[i]; sub(/=.*$/, "", k); v = c[i]; sub(/^[^=]*=/, "", v); pri[k] = v }
       n = split(ENVIRON["PROOF_SEV"], c, " "); for (i = 1; i <= n; i++) sev[c[i]] = 1
       n = split(ENVIRON["PROOF_REACH"], c, " "); for (i = 1; i <= n; i++) rch[c[i]] = 1
-      n = split(ENVIRON["PROOF_DK"], c, " "); for (i = 1; i <= n; i++) { dk[c[i]] = 1; dkl = (i == 1 ? "" : dkl (i == n ? " or " : ", ")) c[i] }
     }
     function bad(m) { if (err == "") err = "the review " rec " " m }
     function rest(s, k,   i) { for (i = 0; i < k; i++) sub(/^[^ \t]+[ \t]*/, "", s); sub(/[ \t]+$/, "", s); return s }
@@ -521,19 +507,6 @@ _proof_findings_span() {
       named[f[2]] = k; next
     }
     /^priority:/ { m = split($0, f, /[ \t]+/); wp[f[2]] = f[3]; named[f[2]] = "priority"; next }
-    /^debt:/ {
-      line = $0; sub(/[ \t]+$/, "", line); m = split(line, f, /[ \t,]+/)
-      for (i = 2; i <= m; i++) if ((f[i] in sev) || (f[i] in rch)) {
-        bad("rates its debt line (" line ") with '"'"'" f[i] "'"'"', and debt is rated by kind and concept, never by severity or reach; write debt: <kind> <concept> <path>:<line>[, <path>:<line>]"); next }
-      if (!(f[2] in dk)) { bad("has a debt line (" line ") whose kind '"'"'" f[2] "'"'"' is not one of " dkl "; name the kind on the debt table in severity.md"); next }
-      if (m < 4) { bad("has a debt line (" line ") with no site; write the concept, then each <path>:<line> it lives at"); next }
-      k = split(rest(line, 3), st, /[ \t]*,[ \t]*/); ss = ""; ok = 1
-      for (i = 1; i <= k && ok; i++) if (st[i] !~ /^[^ \t]+:[0-9]+$/) {
-        bad("has a debt line (" line ") naming '"'"'" st[i] "'"'"' where a site takes <path>:<line>; write each site as the file and line at the reviewed head"); ok = 0 }
-      else ss = ss (i > 1 ? ", " : "") st[i]
-      if (ok) { dn++; DK[dn] = f[2]; DC[dn] = f[3]; DS[dn] = ss }
-      next
-    }
     END {
       if (err == "" && !hf) err = "the review " rec " carries no findings: <n> line, and its reviewer was pushed the severity scale; write findings: <n> and one finding: line per finding (findings: 0 when it found none)"
       if (err == "" && cnt != want + 0) bad("says findings: " want " but holds " cnt " finding: lines; write one finding: line per finding, and the count they make")
@@ -545,7 +518,6 @@ _proof_findings_span() {
       }
       if (err != "") { print "!" err; exit }
       for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id] }
-      for (i = 1; i <= dn; i++) printf "debt\t%s\t%s\t%s\tburn\n", DK[i], DC[i], DS[i]
     }' <<< "$2")"
   case "$out" in '!'*) printf '%s' "${out#!}"; return 1 ;; esac
   [ -z "$out" ] || printf '%s\n' "$out"
@@ -672,7 +644,7 @@ proof_findings_standing() {
     fi
     _proof_fixed_var "$fixed" "$rec" "$h" "$tree"
     while IFS='	' read -r n s r _ _ _ t _; do
-      [ -n "$n" ] && [ "$n" != debt ] || continue
+      [ -n "$n" ] || continue
       case "$_PROOF_FIXED_IDS" in
         *"$nl$rec#$n$nl"*) _PROOF_RATING="$s $r fixed" ;;
         *)
@@ -817,8 +789,6 @@ _proof_reading_derive() {
   got="$(proof_findings "$droot/$ev" 2>/dev/null)" || return 0
   while IFS='	' read -r n s r w _; do
     [ -n "$n" ] || continue
-    [ "$n" != debt ] || { out="$out$n	$s	$r	$w	burn
-"; continue; }
     case "$fixed" in *"$nl$ev#$n$nl"*) continue ;; esac
     mv=""
     case "$tab" in *"$nl$ev#$n$tb"*) mv="${tab#*"$nl$ev#$n$tb"}"; mv="${mv%%"$nl"*}" ;; esac
