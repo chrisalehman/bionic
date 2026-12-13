@@ -676,7 +676,8 @@ proof_findings_standing() {
   local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got ga n s r t mv e f x all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
   local -a fs=()
   [ -f "$plan" ] || return 0
-  [ -n "$tree" ] || tree="$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null)"
+  h="${plan%/*}"; [ "$h" != "$plan" ] || h=.
+  [ -n "$tree" ] || tree="$(git -C "$h" rev-parse --show-toplevel 2>/dev/null)"
   _proof_reader_load && _proof_roots_load && _proof_fields || return 2
   _proof_findings_load "$plan" "$tree" && _proof_reviews_load "$plan" || return 2; ev="$_PROOF_FINDINGS"
   fixed="$(proof_fixed "$plan" "$tree")" || return 2
