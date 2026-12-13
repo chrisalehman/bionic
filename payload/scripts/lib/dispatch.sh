@@ -25,7 +25,7 @@
 # (`refuse`, `refuse_shell_word`, `refuse_quote`) and lib/width.sh (`bionic_trunc`) loaded first.
 
 DISPATCH_FACT=""; DISPATCH_FIX=""; DISPATCH_DETAIL=""
-_DISPATCH_N=0; _DISPATCH_LINES=""; _DISPATCH_FIRST_FACT=""; _DISPATCH_FIRST_FIX=""; _DISPATCH_FIRST_DETAIL=""
+_DISPATCH_N=0; _DISPATCH_LINES=""; _DISPATCH_FIRST_FACT=""; _DISPATCH_FIRST_FIX=""; _DISPATCH_FIRST_DETAIL=""; _DISPATCH_HOLDERS=""
 
 _dispatch_words() { DISPATCH_FACT="$1"; DISPATCH_FIX="$2"; DISPATCH_DETAIL="$3"; }
 
@@ -53,7 +53,7 @@ Then retry the dispatch."
 dispatch_say() {  # <key> [facts...]
   local key="${1-}" a b c q p w r s
   shift
-  DISPATCH_FACT=""; DISPATCH_FIX=""; DISPATCH_DETAIL=""
+  DISPATCH_FACT=""; DISPATCH_FIX=""; DISPATCH_DETAIL=""; DISPATCH_HOLDERS=""
   case "$key" in
     deadline)  # <seconds> <roster file, empty before it is named>
       _dispatch_words "the wall ran out of time" "dispatch again" \
@@ -244,6 +244,7 @@ from there — this refusal is the main thread's alone." ;;
       done <<DISPATCH_WRITERS
 ${4-}
 DISPATCH_WRITERS
+      DISPATCH_HOLDERS="$a"
       q="budget: ${6-}
   declared by ${7-}
 
@@ -490,9 +491,11 @@ dispatch_refuse() {  # <exit2|deny> <key> [facts...]
 
 # The first fault adds no line of its own: `refuse` renders it as the user line, so faults two and up
 # cost one line each in the same `<fact> (<fix>)` shape, and every fault's detail is kept for the case
-# where it stands alone.
+# where it stands alone. The one detail kept when faults pool is the budget's holder lines: they name the
+# tasks that hold the room, and no other line of the refusal does.
 dispatch_finding() {  # <key> [facts...]
   dispatch_say "$@"
+  [ -z "$DISPATCH_HOLDERS" ] || _DISPATCH_HOLDERS="$DISPATCH_HOLDERS"
   _DISPATCH_N=$((_DISPATCH_N + 1))
   if [ "$_DISPATCH_N" -eq 1 ]; then
     _DISPATCH_FIRST_FACT="$DISPATCH_FACT"; _DISPATCH_FIRST_FIX="$DISPATCH_FIX"; _DISPATCH_FIRST_DETAIL="$DISPATCH_DETAIL"
@@ -508,5 +511,6 @@ dispatch_refuse_findings() {
     refuse deny dispatch "$_DISPATCH_FIRST_FACT" "$_DISPATCH_FIRST_FIX" "$_DISPATCH_FIRST_DETAIL"
   fi
   refuse deny dispatch "$_DISPATCH_FIRST_FACT" "$_DISPATCH_FIRST_FIX" \
-    "${_DISPATCH_LINES}See skills/canonical-sdlc/dispatch.md §Dispatch for why each line is required."
+    "${_DISPATCH_LINES}${_DISPATCH_HOLDERS:+${_DISPATCH_HOLDERS}
+}See skills/canonical-sdlc/dispatch.md §Dispatch for why each line is required."
 }
