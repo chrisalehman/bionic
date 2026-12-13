@@ -611,6 +611,13 @@ section "§DEBT — the review-born count: exempt under fix-policy: or counted, 
 # total; the cap refusal, the fourth-fix refusal or the count on task-add's line is removed and no row here goes red.
 DB_SID="6e5d4c3b-2a1f-4e0d-9c8b-7a6f5e4d3c2b"
 DB_ROOT="$SANDBOX/debt"; mkdir -p "$DB_ROOT/home" "$DB_ROOT/config/bionic" "$DB_ROOT/gate" "$DB_ROOT/no-plugins"
+# Every second opinion task-add asks here is this claude's, first on PATH: it counts each ask and prints the reply
+# file, so no case reaches the live model.
+DB_OP="$DB_ROOT/opinion"
+mkdir -p "$DB_OP" && printf '#!/bin/sh\necho ask >> "${0%%/*}/count"; cat "${0%%/*}/reply"\n' > "$DB_OP/claude" && chmod +x "$DB_OP/claude"
+db_op() { printf '{"result": "%s"}\n' "$1" > "$DB_OP/reply"; : > "$DB_OP/count"; }  # <the reply's JSON, quotes escaped>
+db_op_n() { /usr/bin/grep -c . "$DB_OP/count" 2>/dev/null || :; }
+db_op '{\"ok\": true}'
 DB_OWN="record/wave-01-debt"; DB_CARRIED="record/wave-00-prior"
 db_log() { run_log "$1/.bionic/docs/plans/epic-99-fixture/wave-01-debt.plan.md"; }  # <repo> -> its debt plan's log
 db_plan() {  # <repo> <fix-cap> <tasks rows> <born events> [<header line>] -> the plan path at 15, bound to DB_SID
@@ -665,7 +672,7 @@ db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · 
 db_ta() {
   DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
-    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" bash "$1" task-add "$3" --born "$5" 2>&1)" || DB_RC=$?
+    BIONIC_GATE_DIR="$DB_ROOT/gate" BIONIC_PLUGINS_DIR="$DB_ROOT/no-plugins" PATH="$DB_OP:$PATH" bash "$1" task-add "$3" --born "$5" "${@:6}" 2>&1)" || DB_RC=$?
 }
 db_lib() { bash -c '. "$1/units.sh" >/dev/null 2>&1 && . "$1/run.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
 
@@ -772,6 +779,14 @@ expect_eq "DEBT-8b with the fourth-fix refusal removed, DEBT-5's check goes red:
 DBM_COUNT="$(db_mutant count 'say "task-add — [$]TA_ID is review-born ')"
 expect_eq "DEBT-9 precondition: the count mutant removes the one line, parses, and differs" "1 0 differs" "$(db_mut_ok count "$DBM_COUNT")"
 expect_eq "DEBT-9b with the count line removed, DEBT-6's check goes red: the row lands and its line says no count" "red: no exempt" "$(db_count "$DBM_COUNT")"
+# A call registers a fourth fix and nothing else: on a row that is no fourth fix it is refused before any opinion is asked.
+DB_R="$(db_repo call-none)"; db_plan "$DB_R" 9 "$(db_row T3 lib/x.sh)" "$(db_led T3 'review S2 on')" >/dev/null; db_op '{\"ok\": true}'
+db_poke "$DB_POKER" "$DB_R" T7 lib/x.sh 'review S2 on' --call 'the helper is split' --cause 'two fixes on it' --belongs 'lib/x.sh'
+expect_eq "DEBT-10 --call on a row that is no fourth fix is refused (exit 1): nothing born, no opinion asked, no call recorded" "1|0|0|0" \
+  "$DB_RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$DB_R")" || :)|$(db_op_n)|$(/usr/bin/grep -c '|ev=ruling|' "$(db_log "$DB_R")" || :)"
+expect_contains "DEBT-10b …saying it is no fourth fix on any file" "T7 is no fourth fix on any file" "$DB_OUT"
+db_ta "$DB_POKER" "$DB_R" T7 lib/x.sh 'review S2 on'
+expect_eq "DEBT-10c control: the same row with no call is born (exit 0)" "0|1" "$DB_RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$DB_R")" || :)"
 
 section "§OWN — a row born on the orchestrator's own call is counted by the one counter, refused past the cap or outside the plan's files"
 # The plan's files are the Files cells of its other rows; the cell carries ` · born: own` as an edit writes it.
@@ -844,6 +859,73 @@ db_ta "$OW_MUT" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 chmod u+w "$(db_log "$OW_R")"
 expect_eq "OWN-8b with the born event appended before the raise, OWN-6's check goes red: the refusal names the born event, not the raise" \
   "1|" "$DB_RC|$(own_has "$DB_OUT" "the raise of fix-cap for T6 could not be appended")"
+# A test file is the fix's own: any tests/<name>.test.sh and any file under tests/lib/ is taken outside the plan's files
+# with no ruling; a file anywhere else under tests/ is held as any other.
+OW_R="$(db_repo own-tests)"; OW_P="$(db_plan "$OW_R" 2 "" "")"; db_op '{\"ok\": true}'
+db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/zz.test.sh, tests/lib/zz.sh" own
+expect_eq "OWN-9 a row naming a suite and a test library file no other row names is born (exit 0) on the orchestrator's call, the stub's opinion asked once" \
+  "0|yes|1" "$DB_RC|$([ -n "$(own_ev "$OW_R" T6)" ] && echo yes)|$(db_op_n)"
+OW_R="$(db_repo own-tests-mix)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/zz.test.sh, lib/zz.sh" own
+expect_eq "OWN-9b control: the same suite beside a code file outside the plan is refused (exit 1), naming the code file alone, nothing born" "1|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "born: own names files outside the plan's: lib/zz.sh, so")|$(own_ev "$OW_R" T6)"
+OW_R="$(db_repo own-tests-deep)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 "a.sh, tests/fixtures/zz.sh, tests/sub/zz.test.sh" own
+expect_eq "OWN-9c a fixture, and a suite in a folder below tests/, are held as any other file (exit 1), both named" "1|yes" \
+  "$DB_RC|$(own_has "$DB_OUT" "outside the plan's: tests/fixtures/zz.sh, tests/sub/zz.test.sh, so")"
+
+section "§COMMENTS — a landed change to comments alone is no fix on its file: the landing's lexer tells it, and the fourth-fix count leaves the row out"
+# FIXTURE FIDELITY: real commits in a fixture repository; the landing's candidate and published events as the line
+# writes them; §DEBT's plans and the real verb.
+# fails-when: a change to comments or blank lines reads as code; a change to code, to a quoted `#`, to a blank line
+# inside a python string or to a file the lexer does not read reads as comments alone; an earlier row whose landed
+# change was comments alone still counts toward a fourth fix, or one whose landed change was code is left out.
+cm_lib() { bash -c '. "$1/line.sh" >/dev/null 2>&1 || exit 9; shift; "$@"' _ "$REPO_ROOT/payload/scripts/lib" "$@"; }
+cm_commit() {  # <repo> <path> <content, printf %b> -> the new commit
+  mkdir -p "$1/${2%/*}"; printf '%b' "$3" > "$1/$2"
+  git -C "$1" add "$2" && git -C "$1" commit -qm "$2" && git -C "$1" rev-parse HEAD
+}
+cm_rc() { cm_lib line_comments_only "$CM_R" "$@" >/dev/null 2>&1; echo $?; }  # <base> <commit> <file>
+CM_R="$DB_ROOT/comments"; rm -rf "$CM_R"; mkdir -p "$CM_R"; git -C "$CM_R" init -q
+CM_B="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\nx=1\necho "# a"\n')"
+CM_C="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\n# why x is one\n\nx=1  # one\necho "# a"\n')"
+CM_X="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\n# why x is one\n\nx=2  # one\necho "# a"\n')"
+CM_Q="$(cm_commit "$CM_R" lib/a.sh '#!/bin/bash\n# why x is one\n\nx=2  # one\necho "# b"\n')"
+expect_eq "CM-0 precondition: the four shell commits are made and differ" "4" "$(printf '%s\n' "$CM_B" "$CM_C" "$CM_X" "$CM_Q" | /usr/bin/grep -E '^[0-9a-f]{40}$' | sort -u | /usr/bin/grep -c .)"
+expect_eq "CM-1 a shell change adding a comment line, a blank line and a trailing comment is comments alone (0)" "0" "$(cm_rc "$CM_B" "$CM_C" lib/a.sh)"
+expect_eq "CM-1b control: a shell change to code is not (1)" "1" "$(cm_rc "$CM_C" "$CM_X" lib/a.sh)"
+expect_eq "CM-1c a change to a # inside quotes is code (1)" "1" "$(cm_rc "$CM_X" "$CM_Q" lib/a.sh)"
+CM_PB="$(cm_commit "$CM_R" lib/p.py 'x = 1\ns = "# a"\nt = """\none\n"""\n')"
+CM_PC="$(cm_commit "$CM_R" lib/p.py '# why\nx = 1  # one\n\ns = "# a"\nt = """\none\n"""\n')"
+CM_PQ="$(cm_commit "$CM_R" lib/p.py '# why\nx = 1  # one\n\ns = "# b"\nt = """\none\n"""\n')"
+CM_PD="$(cm_commit "$CM_R" lib/p.py '# why\nx = 1  # one\n\ns = "# b"\nt = """\none\n\n"""\n')"
+expect_eq "CM-2 a python change adding a comment line, a blank line and a trailing comment is comments alone (0)" "0" "$(cm_rc "$CM_PB" "$CM_PC" lib/p.py)"
+expect_eq "CM-2b control: a change to a # inside a python string is code (1)" "1" "$(cm_rc "$CM_PC" "$CM_PQ" lib/p.py)"
+expect_eq "CM-2c a blank line added inside a triple-quoted string is code (1)" "1" "$(cm_rc "$CM_PQ" "$CM_PD" lib/p.py)"
+CM_MB="$(cm_commit "$CM_R" notes.md 'one\n')"; CM_MC="$(cm_commit "$CM_R" notes.md 'one\n# two\n')"
+expect_eq "CM-3 a file the lexer does not read is code whatever changed (1)" "1" "$(cm_rc "$CM_MB" "$CM_MC" notes.md)"
+expect_eq "CM-4 a commit git cannot read is unread (2), never comments alone" "2" "$(cm_rc 0123456789012345678901234567890123456789 "$CM_C" lib/a.sh)"
+# The count: T3, T4 and T6 each fix lib/x.sh; T3 has landed. A fourth on lib/x.sh is refused while T3's landed change
+# was code, and taken when it was comments alone.
+cm_fourth() {  # <label> <T3's content after> -> CM_GOT `<rc>|<born events of T7>`, DB_OUT
+  local r p b c
+  r="$(db_repo "cm-$1")"
+  b="$(cm_commit "$r" lib/x.sh '#!/bin/bash\nx=1\n')"; c="$(cm_commit "$r" lib/x.sh "$2")"
+  p="$(db_plan "$r" 9 "$(db_row T3 lib/x.sh)
+$(db_row T4 lib/x.sh)
+$(db_row T6 lib/x.sh)" "$(db_led T3 'review S2 on')
+$(db_led T4 'review S2 on')
+$(db_led T6 'review S2 on')
+candidate|row=T3|base=$b|commit=$c|tree=.worktrees/01-T3
+published|row=T3|commit=$c|kind=queue|by=fixture|why=landed")"
+  db_poke "$DB_POKER" "$r" T7 lib/x.sh 'review S2 on'
+  CM_GOT="$DB_RC|$(/usr/bin/grep -c '|ev=born|row=T7|' "$(db_log "$r")" 2>/dev/null || :)"
+}
+cm_fourth code '#!/bin/bash\nx=2\n'
+expect_eq "CM-5 control: with T3's landed change to lib/x.sh code, the fourth row on it is refused (exit 1), nothing born" "1|0" "$CM_GOT"
+expect_contains "CM-5b …naming T3 among the rows that fix it" "a fourth fix on lib/x.sh: T3, T4, T6 already fix it" "$DB_OUT"
+cm_fourth comment '#!/bin/bash\n# why x is one\nx=1\n'
+expect_eq "CM-6 with T3's landed change to lib/x.sh comments alone, the same row is born (exit 0): two rows fix the file" "0|1" "$CM_GOT"
 
 section "§CAUSE-LINE — a record or own birth with no cause line in its section is refused"
 # FIXTURE FIDELITY: §DEBT's plans and the real verb.

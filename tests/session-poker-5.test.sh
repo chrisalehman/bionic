@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -21,6 +21,13 @@ POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
 S46_LIB="${BIONIC_HOOKS_DIR}/../payload/scripts/lib/proof.sh"
 S31_STOP_HOOK="${BIONIC_HOOKS_DIR}/stop.sh"
 . "$(dirname "$0")/session-poker.prelude.sh"
+# Every second opinion a verb asks here is this claude's, first on PATH: it counts each ask and prints the reply file,
+# so no case reaches the live model.
+OP_DIR="$TMPROOT/opinion"
+mkdir -p "$OP_DIR" && printf '#!/bin/sh\necho ask >> "${0%%/*}/count"; cat "${0%%/*}/reply"\n' > "$OP_DIR/claude" && chmod +x "$OP_DIR/claude"
+op_reply() { printf '{"result": "%s"}\n' "$1" > "$OP_DIR/reply"; : > "$OP_DIR/count"; }  # <the reply's JSON, quotes escaped>
+op_count() { /usr/bin/grep -c . "$OP_DIR/count" 2>/dev/null || :; }
+op_reply '{\"ok\": true}'; PATH="$OP_DIR:$PATH"; export PATH
 
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
 # fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
@@ -779,6 +786,45 @@ ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
 /usr/bin/grep -v 'ev=unborn|row=T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26 "$RG_W"
 expect_eq "RG-5 a ruling with no refusal of the row on record is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
 POKE_BOUND="$RG_WAS"
+
+section "§FOURTH-CALL: a fourth fix on one file is registered on the orchestrator's call once the second opinion is asked, and the tool still says it is the fourth"
+# FIXTURE FIDELITY: §REGISTRY's plan, where T21, T22, T23 and T25 fix lib/shared.sh; the real verb; the stub claude above.
+# fails-when: a fourth fix with neither a call nor a ruling is born, or its refusal does not name --call; a call is taken
+# with no cause, or beside a ruling; an objection is passed over with no --kept; a call is taken with no opinion asked,
+# is not recorded as a ruling of its row with its cause, belongs and words, or the line saying it is a fourth fix is gone.
+FC_WAS="$POKE_BOUND"; POKE_BOUND=180
+FC_CALL='the shared helper is split, so each caller owns its part'
+fc_call() { poke "$REX" task-add "$1" --born 'review S2 on' --call "$FC_CALL" --cause 'four fixes on one helper' --belongs 'lib/shared.sh' "${@:2}"; }
+fc_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
+fc_born() { fc_log | /usr/bin/grep -c "ev=born|row=$1|" || :; }
+fc_ruling() { fc_log | /usr/bin/grep -E "ev=ruling\|id=[^|]*\|row=$1\|" || :; }
+op_reply '{\"ok\": true}'
+ex_add T27 lib/shared.sh 'review S2 on'
+expect_eq "FC-1 a fourth fix with neither a call nor a ruling is refused (exit 1): nothing born, no opinion asked" "1|0|0" "$RC|$(fc_born T27)|$(op_count)"
+expect_contains "FC-1b …naming the file and every row that fixes it" "a fourth fix on lib/shared.sh: T21, T22, T23, T25 already fix it" "$OUT"
+expect_contains "FC-1c …and the call that registers it" "--call '<what changed in the approach>' --cause '<why>' --belongs '<where>'" "$OUT"
+expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
+poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
+expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
+fc_call T27 --ruled 'yes, a fourth'
+expect_eq "FC-2b --call beside --ruled is the usage error (exit 2): one of them admits the fourth fix" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
+op_reply '{\"ok\": false, \"reason\": \"split the helper before the fourth fix\"}'
+fc_call T27
+expect_eq "FC-3 the second opinion objects: refused (exit 1), nothing born, the opinion asked once and recorded as an objection" "1|0|1|1" \
+  "$RC|$(fc_born T27)|$(op_count)|$(fc_log | /usr/bin/grep -c '|ev=opinion|.*|answer=object|' || :)"
+expect_contains "FC-3b …saying the objection and how to keep the call" "keep it with --kept" "$OUT"
+op_reply '{\"ok\": true}'
+fc_call T27 --kept 'the split is the next wave'
+expect_eq "FC-4 the call kept over the objection: born (exit 0), no opinion asked again" "0|1|0" "$RC|$(fc_born T27)|$(op_count)"
+expect_contains "FC-4b …its ruling names the objection kept and why" "|answer=object|kept=over-objection|fallback=the split is the next wave|" "$(fc_ruling T27)"
+ex_add T28 lib/shared.sh 'review S2 on'
+op_reply '{\"ok\": true}'
+fc_call T28
+expect_eq "FC-5 a fourth fix on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
+expect_contains "FC-5b …the tool still says it is a fourth fix on the file" "T28 is a fourth fix on lib/shared.sh: T21, T22, T23, T25, T27 already fix it" "$OUT"
+expect_regex "FC-5c …and the call is one ruling of the row: its cause, where it belongs, the opinion's answer and the call's words" \
+  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|opinion=o[^|]+\|answer=pass\|by=task-add\|text=$FC_CALL\|" "$(fc_ruling T28)"
+POKE_BOUND="$FC_WAS"
 
 section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"
 # fails-when: an approval's only giver is the orchestrator's editor; it is given twice; the words differ; a step's is refused;
