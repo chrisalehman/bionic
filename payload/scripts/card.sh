@@ -2241,12 +2241,11 @@ CF_CHECKED
 #               <severity> <sentence|title> <record>#<n> <note|-> <`not run again: <code>`|-> <census|->
 #   landed      <commit> <row> <suites> <state>   read by a finding's unrun note, never drawn
 #
-# Forms: a decision first, its sentence then a line an answer; a reason whole, in its section; a count one line,
-# `<n> <noun> — <record>`, its facts in the record, a section a kind; a call counted by sort on one line, listed in
-# calls.md. A kind the table lacks is recorded, not drawn. A noun is `<one>/<many>`; a sum `-` counts the facts, else
-# names the field added; the line is the record's entry: `{k}` the k-th field, `*<n>` the first n joined, else all; a
-# `-` field is left out. Lists keep their order. No title refuses (64). Outside the decisions no line folds, and past
-# CARD_RELEASE_OUTSIDE lines a section ends `and <n> more — <record>`, the record listing the rest.
+# Forms: a decision first, its sentence then a line an answer; outside the decisions a line a fact, never folded, and
+# past CARD_RELEASE_OUTSIDE lines a section ends `and <n> more — <record>`; a count `<n> <noun> — <record>`, its facts
+# in the record; a call counted by sort, listed in calls.md. A kind the table lacks is recorded, not drawn. A noun is
+# `<one>/<many>`; a sum `-` counts the facts, else names the field added; the line is the record's entry: `{k}` the
+# k-th field, `*<n>` the first n joined, else all; a `-` field is left out. Lists keep their order. No title refuses (64).
 CARD_RELEASE_KINDS='title|title|reason|every decision|||
 early|bottom|reason|every decision|||
 check|bottom|reason|approve:release|||
