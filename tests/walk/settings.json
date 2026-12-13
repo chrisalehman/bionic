@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "Skill", "Agent", "SendMessage", "TaskStop", "TaskOutput", "ListAgents", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"],
+    "deny": ["Read(~/.claude/**)", "Read(~/.claude.json)", "Read(~/.config/bionic/**)", "Edit(~/**)"]
+  }
+}
