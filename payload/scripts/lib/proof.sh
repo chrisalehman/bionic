@@ -31,8 +31,6 @@ PROOF_CODE_QUESTIONS="adversarial structure"
 PROOF_SEVERITIES="S1 S2 S3 S4"
 PROOF_REACHES="on off"
 PROOF_PRIORITY="S1:on=fix S1:off=fix S2:on=fix S2:off=defer S3:on=defer S3:off=note S4:on=note S4:off=note"
-bionic_need debt.sh debt_line_ok
-PROOF_DEBT_KINDS="${DEBT_TABLE_KINDS-}"
 
 # proof_kind_ok <kind> -> 0 when <kind> is one of PROOF_KINDS.
 proof_kind_ok() {
@@ -2999,45 +2997,6 @@ proof_door_cover() {
 $(git -C "$tree" log --first-parent -m --no-renames --name-only --format= "$from..$c" 2>/dev/null)
 PROOF_DOOR_COVER
   printf 'owes\t%s\n' "$out"
-}
-
-
-# A debt is one `debt` event, its newest event its state, written by `proof_debt_event` alone:
-#
-#   debt  concept=<c> kind=<k> sites=<sites> raised-by=<record> touches=<N> [burned=<row>]
-proof_debt_event() {  # <plan> <field>=<value>… -> one debt event in the plan's run log
-  local log
-  _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
-  shift
-  RUN_LOG="$log" log_append debt "$@"
-}
-
-# proof_debt_items <plan> -> `<concept> <kind> <sites> <record> <touches> <burned row, or ->` per debt, tab-separated.
-proof_debt_items() {
-  [ -f "${1:-}" ] && _proof_reader_load || return 0
-  _proof_ask "$1" reader_q_debts "$1" all | awk -F'|' "$_READER_AWK"'{ b = line_kv("burned")
-    printf "%s\t%s\t%s\t%s\t%s\t%s\n", line_kv("concept"), line_kv("kind"), line_kv("sites"), line_kv("raised-by"), line_kv("touches"), (b == "" ? "-" : b) }'
-}
-
-# proof_debt_hits <plan> <Files cell> -> the items one of whose sites the cell covers (lib/units.sh `cell_covers`).
-proof_debt_hits() {
-  local items
-  items="$(proof_debt_items "${1:-}")"
-  [ -n "$items" ] && [ -n "${2:-}" ] || return 0
-  _proof_units_load || return 0
-  printf '%s\n' "$items" | PROOF_CELL="$2" awk -F'\t' "$(_units_files_awk)"'
-    {
-      n = split($3, s, /[ \t]*,[ \t]*/)
-      for (i = 1; i <= n; i++) { p = s[i]; sub(/:[0-9]+$/, "", p); if (p != "" && cell_covers(ENVIRON["PROOF_CELL"], p)) { print; next } }
-    }'
-}
-
-# proof_debt_row_counts <plan> <row> <Files cell> -> `<burned> <touched>`: items <row> burned, and items it touches.
-proof_debt_row_counts() {
-  local b t
-  b="$(proof_debt_items "${1:-}" | awk -F'\t' -v r="${2:-}" 'r != "" && $6 == r { n++ } END { print n + 0 }')"
-  t="$(proof_debt_hits "${1:-}" "${3:-}" | awk 'NF { n++ } END { print n + 0 }')"
-  printf '%s %s\n' "$b" "$t"
 }
 
 _proof_units_load() { bionic_need units.sh _units_files_awk; }

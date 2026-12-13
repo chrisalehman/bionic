@@ -85,10 +85,10 @@ expect_contains "…and log.sh still brings the landing library's clock" "_line_
 
 section "TYPES"
 refused "a hyphenated type no list holds" plant-type row=T1
-for t in settled batch drain carry; do refused "$t, a retired type" "$t" row=T1; done
+for t in settled batch drain carry debt; do refused "$t, a retired type" "$t" row=T1; done
 refused "a type holding a space" "ready step" row=T1
 for t in ready candidate verdict published returned stalled standing admitted void run walk step \
-  approval proof finding waiver decision order bind handoff dispatch tree born unborn ask stop debt \
+  approval proof finding waiver decision order bind handoff dispatch tree born unborn ask stop \
   abandon cancel hand drop ruling trigger instruct width room overrun check raise held opinion repeat; do
   log_append "$t" k=v 2>/dev/null; rc=$?; n=$((${n:-0} + 1)); expect_eq "$t is accepted" 0 "$rc"
 done

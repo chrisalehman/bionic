@@ -1563,23 +1563,6 @@ _line_close_ack() {  # <root> <name> -> 0 acked (LINE_ACKED=1) or closed already
       bash "$_LINE_LIB_DIR/../../hooks/session-sweeper.sh" ack "$2" --by patrol --reason landed ) >/dev/null 2>&1 || return 1
   LINE_ACKED=1
 }
-# `debt: burned <N>, touched <M>`: the debts <row> burned, and those with a site its `Files` cell covers; nothing when
-# the run holds no debt.
-_line_debt() {  # <plan> <row>
-  local cell="" rec
-  bionic_need proof.sh proof_debt_row_counts || return 0
-  [ -n "$(proof_debt_items "${1:-}")" ] || return 0
-  bionic_need units.sh units_rows || return 0
-  while IFS= read -r rec; do
-    [ "$(units_field "$rec" id)" = "$2" ] || continue
-    cell="$(units_field "$rec" Files)"; break
-  done <<LINE_DEBT_ROWS
-$(units_rows "$1" 2>/dev/null)
-LINE_DEBT_ROWS
-  # shellcheck disable=SC2046
-  set -- $(proof_debt_row_counts "$1" "$2" "$cell")
-  printf 'debt: burned %s, touched %s\n' "${1:-0}" "${2:-0}"
-}
 LINE_CAP_COUNTS="rows born of a review or of the orchestrator's own call"
 # `rows: <P> planned · <A> added of <F> forecast · <c> of cap <C> counted (<e> exempt)`, then `added: <id> · <cause> ; …`,
 # from `units_growth`, the reader the situation report shares; nothing when the rows cannot be read.
@@ -2270,7 +2253,7 @@ _line_closed() {  # <rec> <row> <name> <plan> <root> <tree> -> 0 published · 1
   case "$last" in
     published\ *)
       read -r _ last s m <<< "$last"; [ "$s" != - ] || s=none
-      printf 'LANDED %s %s\n' "$2" "$last"; _line_debt "$4" "$2"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$s" "${m:--}" "$6"; return 0 ;;
+      printf 'LANDED %s %s\n' "$2" "$last"; _line_growth "$4"; _line_stops "$4" "$5"; _line_owed "$1" "$5" "$2" "$last" "$3" "$s" "${m:--}" "$6"; return 0 ;;
   esac
   printf 'RETURNED %s%s\n' "$2" "${last#returned}"; return 1
 }

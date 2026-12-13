@@ -632,4 +632,13 @@ expect_eq "(lg4c) units_record_landings handed the copy's path exits 2 with the 
 expect_eq "(lg4d) the release reader takes that 2 as a refusal, not as no release row landed" "|rc=2|$TWW" \
   "$(tw_say _line_release_landed "$TWP" "$TWL")"
 
+section "§NO-DEBT-LINE: a landing over a log holding an older run's debt lines prints no burned-and-touched line"
+# fails-when: the landing report's debt line is kept, so `debt: burned N, touched M` follows LANDED.
+ND="$(ll_rworld)"
+printf 'run/v1|ev=debt|concept=widget_parse|kind=duplicate|sites=a.sh:1|raised-by=record/x.md|touches=2|at=2026-10-04T00:00:30Z\n' >> "$(ll_log "$ND")"
+seal_fixture "$(ll_plan "$ND")" "$(ll_log "$ND")"
+ll_verb "$ND" T1
+expect_eq "(nd1) the row lands and its report holds no debt line, the growth line next after LANDED" "0|LANDED T1|0|rows: " \
+  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)|$(printf '%s\n' "$LL_OUT" | /usr/bin/grep -c '^debt: ' || true)|$(printf '%s\n' "$LL_OUT" | awk '/^LANDED / { on = 1; next } on { print substr($0, 1, 6); exit }')"
+
 finish

@@ -185,11 +185,6 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…]   during a run, append the decision's put to the run's log and print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n> '<reply>'   during a run, on the user's reply, append the ruling, its reply and who said it, to the run's log and close the decision's ask; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
-  die "  bash ${HOOK_DIR}/session-poker.sh debt touched \"<concept> [<concept>…]\" [<plan>]   add one to the touches of each unburned item of each <concept>, the run read once (the dispatch wall's one call)"
-  die "  bash ${HOOK_DIR}/session-poker.sh debt burn <concept> <row> [<plan>]   mark each unburned item of <concept> burned by <row>"
-  die "  bash ${HOOK_DIR}/session-poker.sh debt sites <concept> <kind> \"<path>:<line>[, <path>:<line>…]\" [<plan>]   say again where the unburned item of <concept> and <kind> stands: one debt event, its sites replaced, its raising record and touches kept; each site a line of a file under the project's root"
-  die "  bash ${HOOK_DIR}/session-poker.sh debt adopt <continuation> [<plan>]   append each debt: line the continuation carries under ## Deferrals to the run's log as a debt, its touches and its raising record kept"
-  die "  bash ${HOOK_DIR}/session-poker.sh debt list [<plan>]   print the run's debts, one line each, burned ones too"
   exit 2
 }
 
@@ -809,31 +804,6 @@ $1"; shift ;;
       esac
     done
     [ -n "$ST_ID" ] || usage "$ST_USAGE"
-    ;;
-  # debt <subcommand> <operands> [<plan>]; without a plan, the session's bound run.
-  debt)
-    DEBT_SUB="${1:-}"; [ $# -eq 0 ] || shift
-    DEBT_A=""; DEBT_B=""; DEBT_C=""; DEBT_PLAN_ARG=""
-    case "$DEBT_SUB" in
-      touched) { [ $# -ge 1 ] && [ $# -le 2 ]; } || usage "debt touched takes a concept and at most one plan."
-               DEBT_A="$1"; DEBT_PLAN_ARG="${2:-}" ;;
-      burn)    { [ $# -ge 2 ] && [ $# -le 3 ]; } || usage "debt burn takes a concept, a row and at most one plan."
-               DEBT_A="$1"; DEBT_B="$2"; DEBT_PLAN_ARG="${3:-}" ;;
-      sites)   { [ $# -ge 3 ] && [ $# -le 4 ]; } || usage "debt sites takes a concept, a kind, the sites and at most one plan."
-               DEBT_A="$1"; DEBT_B="$2"; DEBT_C="$3"; DEBT_PLAN_ARG="${4:-}" ;;
-      adopt)   { [ $# -ge 1 ] && [ $# -le 2 ]; } || usage "debt adopt takes a continuation and at most one plan."
-               DEBT_A="$1"; DEBT_PLAN_ARG="${2:-}" ;;
-      list)    [ $# -le 1 ] || usage "debt list takes at most one plan."
-               DEBT_PLAN_ARG="${1:-}" ;;
-      *) usage "debt takes adopt, touched, burn, sites or list." ;;
-    esac
-    # `touched` takes one dispatch's concepts blank-separated, so the run is read once; no concept holds a blank.
-    case "$DEBT_SUB" in
-      add|adopt) : ;;
-      touched) case "$DEBT_A" in *'|'*|*'	'*) usage "a debt concept is one word, with no | in it; touched takes several, blank-separated." ;; esac
-               [ -n "${DEBT_A// /}" ] || usage "debt touched takes a concept." ;;
-      *) case "$DEBT_A$DEBT_B" in *'|'*|*' '*|*'	'*) usage "a debt concept or row is one word, with no | in it." ;; esac ;;
-    esac
     ;;
   *) usage "unknown verb: $VERB" ;;
 esac
@@ -1847,7 +1817,6 @@ case "$VERB" in
   finding-move) poker_verb_finding_move "$@" ;;
   release-check) poker_verb_release_check "$@" ;;
   regression-run) poker_verb_regression_run "$@" ;;
-  debt) poker_verb_debt "$@" ;;
   landing-report) poker_verb_landing_report "$@" ;;
   release-note) poker_verb_release_note "$@" ;;
   decisions) poker_verb_decisions "$@" ;;

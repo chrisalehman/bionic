@@ -483,8 +483,8 @@ expect_eq "GROWTH-3 with no approved text a bare birth is the start verb's of a 
 added: T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
 GR_W="$(ll_rworld)"
 ll_verb "$GR_W" T1
-expect_eq "GROWTH-4 the landing report carries the growth line, next after LANDED and its debt line" "0|LANDED T1|rows: 1" \
-  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)|$(printf '%s\n' "$LL_OUT" | awk '/^LANDED / { on = 1; next } on && /^debt: / { next } on { print substr($0, 1, 6); exit }')$(printf '%s\n' "$LL_OUT" | grep -c '^rows: [0-9]* planned · [0-9]* added')"
+expect_eq "GROWTH-4 the landing report carries the growth line, next after LANDED" "0|LANDED T1|rows: 1" \
+  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)|$(printf '%s\n' "$LL_OUT" | awk '/^LANDED / { on = 1; next } on { print substr($0, 1, 6); exit }')$(printf '%s\n' "$LL_OUT" | grep -c '^rows: [0-9]* planned · [0-9]* added')"
 
 section "§ADMITTED: a task declaring a suite red until a named event lands red and writes its admitted line; the gate holds it open once the event has passed (AC-26.5)"
 # fails-when: the landing publishes a declared red without writing its admitted line, or refuses it (AD-1); `reader_q_debts` loses its
