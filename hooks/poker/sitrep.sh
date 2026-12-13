@@ -2085,9 +2085,9 @@ sitrep_tick_line() {
   # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
   # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
   # `own`, the orchestrator's, is a call through lib/roster.sh `ruling_call` before its round, and grants nothing. A
-  # typed reply whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this
-  # ruling. 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user) or objected; 2 the
-  # call refused; 3 the round closed.
+  # typed reply grants the put's approval (its words, `via=` this ruling) on the number it gives this decision: the
+  # first after this D<n>, or with no D<n> named its first. A reply's line breaks fold. 0 ruled; 1 refused (no D<n>,
+  # words not the user's, no git user) or objected; 2 the call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
     local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
@@ -2096,9 +2096,7 @@ sitrep_tick_line() {
       return 1
     fi
     if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
-    else case "$reply" in
-      ''|*$'\n'*|*$'\r'*) die "REFUSED — the reply is the user's words on one line; nothing is written."; return 1 ;;
-    esac; fi
+    else reply="$(poker_one_line "$reply")"; fi
     raw="$reply"; sq="'"; reply="${reply//\"/$sq}"
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
@@ -2118,9 +2116,16 @@ sitrep_tick_line() {
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
-    [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" '
+    [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" -v n="${d#D}" '
       index($0, d) && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
-      END { r = ENVIRON["R"]; gsub(/[Dd][0-9]+/, "", r); if (g != "" && match(r, /[0-9]+/) && substr(r, RSTART, RLENGTH) == g + 0) print substr(g, index(g, "=") + 1) }')"
+      END { r = ENVIRON["R"]; v = ""; named = 0
+        while (match(r, /[Dd][0-9]+/)) {
+          k = substr(r, RSTART + 1, RLENGTH - 1) + 0; r = substr(r, RSTART + RLENGTH); s = r; named = 1
+          if (match(s, /[Dd][0-9]+/)) s = substr(s, 1, RSTART - 1)
+          if (k == n + 0 && v == "" && match(s, /[0-9]+/)) v = substr(s, RSTART, RLENGTH)
+        }
+        if (!named && match(r, /[0-9]+/)) v = substr(r, RSTART, RLENGTH)
+        if (g != "" && v != "" && v + 0 == g + 0) print substr(g, index(g, "=") + 1) }')"
     if [ "${5:-}" = own ]; then
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return

@@ -611,11 +611,11 @@ poke "$RVG" reply 'all recommended'
 expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on each, in order (exit 0)" \
   "0|withheld: row:AC-9.1|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 
-# A short reply after its card or ask is the person's word on it when typed after the card was drawn (its header's at=)
-# or the ask was opened (its round's at=); the same words typed only before are not. A reply quoted whole with its line
-# breaks is folded to the words it holds.
-# fails-when: a short reply typed after its instant is refused as too short; one typed only before it is taken; a reply
-# quoted with its line breaks is refused for its shape.
+# A reply to a card or an ask is the person's word on it when it is a whole message they typed after the card was drawn
+# (its header's at=) or the ask was opened (its round's at=); the same message typed only before is not, nor a quote
+# lifted from a longer one. A message quoted whole with its line breaks is folded to the words it holds.
+# fails-when: a whole reply typed after its instant is refused; one typed only before it, or a quote inside a longer
+# message, is taken; a reply quoted with its line breaks is refused for its shape.
 rs_typed() {
   jq -c --arg t "$2" --arg at "$1" '.message.content = $t | .timestamp = $at' "$RS_FX/typed.jsonl" >> "$RS_TX"
 }
@@ -623,18 +623,22 @@ rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> ->
 cat "$RS_FX/frame.jsonl" > "$RS_TX"
 RS_CARRY="${RS_FIND/pick=other/pick=default}"
 rs_page "$RS_CARRY"
-rs_typed 2026-10-19T23:59:00.000Z 'Re: release card: all default'
+rs_typed 2026-10-19T23:59:00.000Z 'all default'
 poke "$RVG" reply 'all default'
-expect_eq "RS-5 control: 'all default' typed only before the card was drawn is refused as too short, nothing recorded" \
-  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'too short')|$(rs_done)"
+expect_eq "RS-5 control: 'all default' typed only before the card was drawn is refused for its time, nothing recorded" \
+  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'after its ask')|$(rs_done)"
 rs_typed 2026-10-20T00:00:30.000Z 'Re: release card: all default'
 poke "$RVG" reply 'all default'
-expect_eq "RS-5b AC-18.1 'all default' typed after the card was drawn, inside a longer prompt, is applied (exit 0)" \
+expect_eq "RS-5b 'all default' typed after the card was drawn inside a longer message is no reply, nothing recorded" \
+  "1|" "$RC|$(rs_done)"
+rs_typed 2026-10-20T00:00:40.000Z 'all default'
+poke "$RVG" reply 'all default'
+expect_eq "RS-5c AC-18.1 'all default', the whole message typed after the card was drawn, is applied (exit 0)" \
   "0|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 rs_page "$RS_CARRY"
-rs_typed 2026-10-20T00:01:00.000Z 'Re: release card: all recommended'
+rs_typed 2026-10-20T00:01:00.000Z 'all recommended'
 poke "$RVG" reply 'all recommended'
-expect_eq "RS-6 AC-18.1 'all recommended' typed after the card was drawn, inside a longer prompt, is applied (exit 0)" \
+expect_eq "RS-6 AC-18.1 'all recommended', the whole message typed after the card was drawn, is applied (exit 0)" \
   "0|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 rs_page "$RS_CARRY"
 poke "$RVG" reply $'all default\n'
@@ -644,14 +648,17 @@ bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NO
   _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"
 expect_eq "RS-8a precondition: the ask approve:step0 stands open in the run's log at its instant" "1" \
   "$(/usr/bin/grep -c '|ev=ask|key=approve:step0|.*|at=2026-10-21T00:00:00Z$' "$VG_LOG")"
-rs_typed 2026-10-20T23:00:00.000Z 'approved, and keep the scope as written'
+rs_typed 2026-10-20T23:00:00.000Z 'approved'
 poke "$RVG" approve step0 'approved'
-expect_eq "RS-8 control: 'approved' typed only before its ask was opened is refused as too short, no approval written" \
-  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'too short')|$(rs_approval step0)"
-rs_typed 2026-10-21T00:00:30.000Z 'approved — and the second requirement can wait for the next wave'
+expect_eq "RS-8 control: 'approved' typed only before its ask was opened is refused for its time, no approval written" \
+  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'after its ask')|$(rs_approval step0)"
+RS_LONG='approved — and the second requirement can wait for the next wave'
+rs_typed 2026-10-21T00:00:30.000Z "$RS_LONG"
 poke "$RVG" approve step0 'approved'
-expect_eq "RS-8b AC-18.2 'approved' opening a longer message typed after its ask was opened is recorded (exit 0)" \
-  "0|1" "$RC|$(rs_approval step0 | /usr/bin/grep -c '|said=approved|')"
+expect_eq "RS-8b 'approved' opening a longer message typed after its ask was opened is no approval" "1|" "$RC|$(rs_approval step0)"
+poke "$RVG" approve step0 "$RS_LONG"
+expect_eq "RS-8c AC-18.2 that whole message is the approval, recorded as typed (exit 0)" \
+  "0|1" "$RC|$(rs_approval step0 | /usr/bin/grep -cF "|said=$RS_LONG|")"
 RS_TWO=$'approved for step one.\nThe second requirement can wait.'
 rs_typed 2026-10-21T00:01:00.000Z "$RS_TWO"
 poke "$RVG" approve step1 "$RS_TWO"

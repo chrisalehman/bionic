@@ -4,8 +4,9 @@
 #
 #   §CANCEL   the reader's answer to a cancel of an approval: every read path counts the plan unapproved after one,
 #             and approved again after the approval that follows it.
-#   §ASK      plan-amend takes no words, shows the change and adopts nothing; approve plan adopts it only on words typed
-#             after that ask and only while the plan is the one shown; the amendment names the rows it adopted.
+#   §ASK      plan-amend takes no words, shows the change and adopts nothing; approve plan adopts it only on a whole
+#             message typed after that ask and only while the plan is the one shown; the amendment names the rows it
+#             adopted.
 #   §READERS  an amendment moving a stated allowance is refused, naming the raise verb; after an amendment the budget's
 #             text, the kept section check, a changed task's brief and that task's start answer from the amended text
 #             (a task registered after approval: brief-file.test.sh KS-8).
@@ -111,7 +112,13 @@ expect_eq "W-4 the one word, typed before the ask, approves nothing (exit 1): th
   "1|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_ev "$PW" 'approval|key=step3|')|$(pa_ev "$PW" cancel)"
 said_as typed "$RW" 'TBD'; pa_approve "$RW" 'TBD'
 expect_eq "W-5 a placeholder for the words is refused (exit 1)" "1|$PW_KEPT" "$RC|$(pa_kept "$PW")"
+said_as typed "$RW" 'Not approved yet. Fix T3 first.'; PA_Q=""
+for w in 'Not approved yet' 'Fix T3 first'; do pa_approve "$RW" "$w"; PA_Q="$PA_Q$RC|"; done
+expect_eq "W-5b three words of a refusal typed before the ask, either half, adopt nothing (exit 1): the kept copy unchanged" \
+  "1|1|$PW_KEPT" "$PA_Q$(pa_kept "$PW")"
 pa_show "$RW" "$PA_EARLY"; said_as typed "$RW" 'adopt the second row'
+pa_approve "$RW" 'adopt'
+expect_eq "W-5c one word lifted from the message typed after the ask adopts nothing (exit 1)" "1|$PW_KEPT" "$RC|$(pa_kept "$PW")"
 cp "$PW" "$TMPROOT/pw.shown"; ta_put "$PW" '| T3 | 4 | build | a third row | — | 30 | REQ-1 | lib/c.sh, tests/c.test.sh | — |'
 pa_approve "$RW" 'adopt the second row'
 expect_eq "W-6 a plan moved since the ask is refused (exit 1), naming plan-amend to show it again; the kept copy unchanged" \
