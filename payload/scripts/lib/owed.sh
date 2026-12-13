@@ -252,10 +252,11 @@ owed_stops() {
     END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
-# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready.
+# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready. An approval an amendment
+# gave again names the first one's instant as `first=`, and that is the one read: the run's window opens once.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
-    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
+    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("first") != "" ? line_kv("first") : line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
 }
 

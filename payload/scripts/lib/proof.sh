@@ -178,16 +178,28 @@ proof_step_event() {  # <plan|its run's log> <step> [<field>=<value>…] -> one 
   RUN_LOG="$log" log_append step "n=$n" "$@"
 }
 
-# proof_approval_event: fields `by= [head=] said=`; 2 for a key that is not one name.
+# proof_approval_event: fields `by= [head=] said=`, then `v=` the version of the tool that took it, so a run carried
+# across a release says which version approved what; 2 for a key that is not one name.
 proof_approval_event() {  # <plan> <key> [<field>=<value>…] -> one approval event in the plan's run log
   local log k="${2:-}"
-  case "$k" in
-    copy:????????????) case "${k#copy:}" in *[!0-9a-f]*) return 2 ;; esac ;;
-    ''|*[!A-Za-z0-9._-]*) return 2 ;;
-  esac
-  _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
+  _proof_approval_key_ok "$k" && _proof_event_load && bionic_need roots.sh plugin_version \
+    && log="$(reader_log "$1" 2>/dev/null)" || return 2
   shift 2
-  RUN_LOG="$log" log_append approval "key=$k" "$@"
+  RUN_LOG="$log" log_append approval "key=$k" "$@" "v=$(plugin_version)"
+}
+# proof_approval_cancel <plan> <key> [<field>=<value>…] -> one cancel of the standing approval of <key>: every reader
+# then holds it not given, until an approval of <key> follows; 2 for a key that is not one name.
+proof_approval_cancel() {
+  local log k="${2:-}"
+  _proof_approval_key_ok "$k" && _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
+  shift 2
+  RUN_LOG="$log" log_append cancel of=approval "key=$k" "$@"
+}
+_proof_approval_key_ok() {  # <key> -> 0 when it is one approval name
+  case "${1:-}" in
+    copy:????????????) case "${1#copy:}" in *[!0-9a-f]*) return 1 ;; esac ;;
+    ''|*[!A-Za-z0-9._-]*) return 1 ;;
+  esac
 }
 
 # One writer for each session fact; exits as proof_waiver_event's, and 2 for a value its type does not take.

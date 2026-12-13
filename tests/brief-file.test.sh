@@ -23,7 +23,8 @@
 #            as that reader reads it, and a label typed only in the prompt's prose changes nothing; amend,
 #            hold and extend keep the row's brief path and sum.
 #   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either, a
-#            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were.
+#            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were;
+#            a section approved typing suites:, as 2.8.0 wrote it, renders once the line is out and plan-amend adopts it.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -242,7 +243,7 @@ wall() {  # <name> <subagent type> <prompt> -> WV (allow|deny), WR (the deny rea
   if [ -n "$WR" ]; then WV=deny; elif [ "$WST" -eq 0 ]; then WV=allow; else WV="exit$WST"; WR="$(cat "$TMPROOT/wall.err")"; fi
   WROW="$(grep -v '^#' "$(roster_of "$NR")" 2>/dev/null | grep -vE '^roster-state/[^|]*\|status=(launching|refused)\|' | tail -1 | tr '|' '\n' | grep -v '^launched_at=' | tr '\n' '|')"
 }
-said_as() {  # <the verdict a row expects> -> it, or the verdict given with the wall's own words
+verdict_as() {  # <the verdict a row expects> -> it, or the verdict given with the wall's own words
   if [ "$WV" = "$1" ]; then printf '%s' "$1"; else printf '%s — %s' "$WV" "$WR"; fi
 }
 poke "$NR" brief N1 w01-N1
@@ -250,23 +251,23 @@ NB=".bionic/docs/record/wave-01-fixture/briefs/w01-N1.md"
 expect_eq "N0 setup: the row's brief renders (exit 0)" "0" "$RC"
 wall w01-N1 bionic:implementor "$NB
 Read the file whole before your first act."
-expect_eq "N1 a row dispatch whose prompt names its rendered brief file is admitted" "allow" "$(said_as allow)"
+expect_eq "N1 a row dispatch whose prompt names its rendered brief file is admitted" "allow" "$(verdict_as allow)"
 expect_contains "N1b …and the roster row carries the brief's path" "|brief=$NB|" "|$WROW"
 expect_regex "N1c …and its sum" '\|brief_sum=[0-9a-f]{64}\|' "|$WROW"
 NCONTRACT="$WROW"
 wall w01-N1 bionic:implementor "$(tail -n +2 "$NR/$NB")"
-expect_eq "N2 the same row dispatched with its brief pasted and no file named is refused" "deny" "$(said_as deny)"
+expect_eq "N2 the same row dispatched with its brief pasted and no file named is refused" "deny" "$(verdict_as deny)"
 expect_contains "N2b …the refusal names the render that fixes it" "session-poker.sh brief N1 w01-N1" "$WR"
 expect_absent "N2c …and no live roster row is written (beside N1's, the same reader)" "name=w01-N1" "$WROW"
 cp "$NR/$NB" "$NBD/w01-N1-r2.md"
 wall w01-N1-r2 bionic:implementor ".bionic/docs/record/wave-01-fixture/briefs/w01-N1-r2.md"
-expect_eq "N3 a brief rendered for another name is refused" "deny" "$(said_as deny)"
+expect_eq "N3 a brief rendered for another name is refused" "deny" "$(verdict_as deny)"
 expect_contains "N3b …the refusal names the name it was rendered for" "w01-N1" "$WR"
 wall w01-research bionic:researcher "Read lib/n.sh and say what it does.
 Suites: none
 Expected duration: 5 minutes
 Expected artifact: .bionic/docs/record/wave-01-fixture/research-n.md"
-expect_eq "N4 a read-only dispatch that binds no row needs no brief file" "allow" "$(said_as allow)"
+expect_eq "N4 a read-only dispatch that binds no row needs no brief file" "allow" "$(verdict_as allow)"
 expect_contains "N4b …its row is written (the same reader as N1b)" "|name=w01-research|" "|$WROW"
 expect_absent "N4c …and carries no brief path" "brief=" "$WROW"
 
@@ -280,7 +281,7 @@ for NSR in N2 N3 N4; do
     "0|Suites: none|0" "$RC|$(grep '^Suites:' "$NR/$NSB")|$(grep -c '<ORCHESTRATOR' "$NR/$NSB")"
   wall "w01-$NSR" bionic:implementor "$NSB
 Read the file whole before your first act."
-  expect_eq "ns-$NSR-wall …and the dispatch check admits the brief as rendered, no edit by hand" "allow" "$(said_as allow)"
+  expect_eq "ns-$NSR-wall …and the dispatch check admits the brief as rendered, no edit by hand" "allow" "$(verdict_as allow)"
   expect_contains "ns-$NSR-row …its roster row carries the brief's path (the same reader as N1b)" "|brief=$NSB|" "|$WROW"
 done
 NSF="$(make_repo no-suite-fill)"; new_roster "$NSF"
@@ -308,13 +309,13 @@ nl_brief() {  # <brief path from the root> <typed line> -> rewrites it in place
 cp "$NR/$NB" "$TMPROOT/nl-orig.md"
 expect_eq "nl2 setup: the brief the verb renders names no landing" "0" "$(grep -c '^Lands-on:' "$NR/$NB")"
 wall w01-N1 bionic:implementor "$NB"
-expect_eq "nl2 a dispatch whose brief names no landing is admitted" "allow" "$(said_as allow)"
+expect_eq "nl2 a dispatch whose brief names no landing is admitted" "allow" "$(verdict_as allow)"
 expect_contains "nl2b setup: …its roster row is written, the brief's own" "|brief=$NB|" "|$WROW"
 expect_absent "nl2c …and the row carries no lands_on=" "lands_on" "$WROW"
 nl_brief "$NB" "Lands-on: x.test.sh"
 expect_eq "nl1 setup: the brief types a Lands-on: line" "Lands-on: x.test.sh" "$(grep '^Lands-on:' "$NR/$NB")"
 wall w01-N1 bionic:implementor "$NB"
-expect_eq "nl1 a brief typing Lands-on: x.test.sh is admitted, the label no longer read" "allow" "$(said_as allow)"
+expect_eq "nl1 a brief typing Lands-on: x.test.sh is admitted, the label no longer read" "allow" "$(verdict_as allow)"
 expect_contains "nl1b setup: …its roster row is written, the brief's own" "|brief=$NB|" "|$WROW"
 expect_absent "nl1c …and its contract carries no landing list from the line" "lands_on" "$WROW"
 expect_absent "nl1d …nor the suite the line named, as a budget" "x.test.sh" "$WROW"
@@ -327,25 +328,25 @@ section "§PROSE: with one brief file, the prompt's prose changes neither the ve
 wall w01-N1 bionic:implementor "$NB
 Suites: other.test.sh, c.test.sh
 Files: lib/zzz.sh"
-expect_eq "P1 a prompt whose prose names other suites gets the same verdict" "allow" "$(said_as allow)"
+expect_eq "P1 a prompt whose prose names other suites gets the same verdict" "allow" "$(verdict_as allow)"
 expect_eq "P2 …and the same roster contract, row for row" "$NCONTRACT" "$WROW"
 expect_contains "P2b setup: the contract holds the brief's suites, read from the row" "|suites_allowed=n.test.sh|" "|$WROW"
 
 section "§SUM: a brief edited after rendering is refused; an old roster row asks for no sum"
 printf 'Files: lib/zzz.sh\n' >> "$NR/$NB"
 wall w01-N1 bionic:implementor "$NB"
-expect_eq "S1 a brief edited after its render is refused" "deny" "$(said_as deny)"
+expect_eq "S1 a brief edited after its render is refused" "deny" "$(verdict_as deny)"
 expect_contains "S1b …the refusal says the sum differs and names the render" "session-poker.sh brief N1 w01-N1" "$WR"
 poke "$NR" brief N1 w01-N1
 wall w01-N1 bionic:implementor "$NB"
-expect_eq "S2 rendered again, it is admitted" "allow" "$(said_as allow)"
+expect_eq "S2 rendered again, it is admitted" "allow" "$(verdict_as allow)"
 { printf '<!-- brief: rendered from row N1 for w01-N1; render it again to change it, never edit it -->\n'; tail -n +2 "$NR/$NB"; } > "$TMPROOT/nosum.md"
 cp "$TMPROOT/nosum.md" "$NR/$NB"
 wall w01-N1 bionic:implementor "$NB"
-expect_eq "S3 a brief rendered before its sum was written is refused, to be rendered again" "deny" "$(said_as deny)"
+expect_eq "S3 a brief rendered before its sum was written is refused, to be rendered again" "deny" "$(verdict_as deny)"
 expect_contains "S3b …naming the render" "session-poker.sh brief N1 w01-N1" "$WR"
 poke "$NR" brief N1 w01-N1; wall w01-N1 bionic:implementor "$NB"
-expect_eq "S3c …and the render replaces that file, which is then admitted" "0|allow" "$RC|$(said_as allow)"
+expect_eq "S3c …and the render replaces that file, which is then admitted" "0|allow" "$RC|$(verdict_as allow)"
 printf "done\n" > "$NR/n-done.md"
 new_roster "$NR"; s30_row "$NR" row=N1 "deliverable=$NR/n-done.md" "$(said "$NR" w1)"
 expect_absent "S4 setup: the old row carries neither a brief path nor a sum" "brief" "$(s30_last "$NR")"
@@ -383,7 +384,7 @@ Red-evidence: record/wave-01-fixture/N1-red.md
 Re-executes: \`make check\`
 Questions: evidence
 Subprocess claim: \`gh run watch\`"
-expect_eq "L3 a label typed only in the prompt's prose changes neither the verdict" "allow" "$(said_as allow)"
+expect_eq "L3 a label typed only in the prompt's prose changes neither the verdict" "allow" "$(verdict_as allow)"
 expect_eq "L3b …nor the roster contract, row for row" "$NCONTRACT" "$WROW"
 expect_contains "L3c setup: the contract read is the file's (beside L3b, the same reader)" "|row=N1|" "|$WROW"
 NBS="$(printf '%s' "$WROW" | tr '|' '\n' | sed -n 's/^brief_sum=//p')"
@@ -502,5 +503,30 @@ printf '\n## T7 — A row born bare\n\nRulings: a design answer written after bi
 poke "$KS" brief T7 ks-T7
 expect_eq "KS-7b a section written after a bare birth is refused (exit 1), as differing from that birth" "1|1" \
   "$RC|$(printf '%s\n' "$OUT" | grep -c "T7's section differs from the one born at task-add")"
+
+# A plan approved in the older shape, its section typing suites:, as 2.8.0 wrote it: the line is refused as a typed
+# label; taken out, the section differs from the approved one; adopted by plan-amend on the person's words, it renders.
+OS="$(make_repo older-shape)"
+( cd "$OS" && git checkout -q -b wave/01-fixture && git commit -q --allow-empty -m base )
+OSP="$OS/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${OSP%/*}"
+{ bf_top
+  printf '| T1 | 4 | build | the row approved in the older shape | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |\n\n'
+  printf '## T1 — the row approved in the older shape\n\nRulings: the approved words.\n\nsuites: a.test.sh\n'
+} > "$OSP"
+bind_marker "$OS" "$OSP"
+printf 'run/v1|ev=step|n=3|at=2026-10-04T00:03:00Z\nrun/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-10-04T00:05:00Z\nrun/v1|ev=step|n=4|at=2026-10-04T00:06:00Z\n' > "$(run_log "$OSP")"
+bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$KS_LIB" "$OSP"
+poke "$OS" brief T1 os-T1
+expect_eq "KS-8 AC-21.1 a section approved typing suites: is refused (exit 1) for the label it types" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | grep -c 'types the contract label suites:')"
+sed -i.bak '/^suites: a.test.sh$/d' "$OSP" && rm -f "$OSP.bak"
+poke "$OS" brief T1 os-T1
+expect_eq "KS-8b …with the line taken out it is refused (exit 1) as differing from the one approved" "1|1" \
+  "$RC|$(printf '%s\n' "$OUT" | grep -c "T1's section differs from the one approved")"
+touch -t 202512310000 "$OSP"; said_as typed "$OS" 'take the suites line out of T1'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$OS" plan-amend 'take the suites line out of T1'; OS_RC="$RC"
+poke "$OS" brief T1 os-T1
+expect_eq "KS-8c …and once plan-amend adopts the plan on the person's words (exit 0), the section renders (exit 0)" "0|0|1" \
+  "$OS_RC|$RC|$(grep -c '^Rulings: the approved words\.$' "$OS/.bionic/docs/record/wave-01-fixture/briefs/os-T1.md")"
 
 finish

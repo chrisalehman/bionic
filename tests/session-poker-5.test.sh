@@ -862,16 +862,21 @@ said_as sdk "$RAB" 'approved, go ahead'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RA
 expect_eq "AU-1 approve plan on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0|yes" "$AU"
 said_as typed "$RAB" 'approved, go ahead'; AB_BEFORE="$(cat "$PAB")"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved, go ahead'
 expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by '"$GIT_AUTHOR_NAME"'')"
-expect_regex "AB-1b …the git user, the reply verbatim, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved, go ahead\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
+AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../payload/.claude-plugin/plugin.json" | head -1)"
+expect_regex "AB-1b …the git user, the reply verbatim, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved, go ahead\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
 ab_at 3; AB_BEFORE="$(cat "$PAB")"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'
 expect_eq "AB-3 a second approve plan is refused (exit 1) as recorded once, the plan unchanged and nothing appended" "1|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
+printf '\n## A section added after approval\n' >> "$PAB"; touch -t 202512310000 "$PAB"; said_as typed "$RAB" 'adopt the added section'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" plan-amend 'adopt the added section'
+expect_eq "AB-4 AC-21.2 the approval plan-amend makes holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
+  "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
 OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" bash -c '. "$1" && owed_open approve:step1 t q' _ "${S46_LIB%/*}/owed.sh"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step2 'TBD'; AS="$RC|$(ab_k 'approval|key=step2|' | grep -c .)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes, step1 as shown'; AS="$AS|$RC|$(ab_k 'approval|key=step1|' | grep -c .)"
 for k in step0 step1 step2; do said_as typed "$RAB" "yes, $k as shown"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve "$k" "yes, $k as shown"; AS="$AS|$RC"; done
 expect_eq "AS-1 approve refuses a placeholder for step2 and step1 on words no prompt holds, appending nothing, then takes step0, step1 and step2 once typed" "1|0|1|0|0|0|0" "$AS"
-AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user and the reply verbatim, step1's ask closed at its instant" \
-  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=yes, step1 as shown|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
+AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the reply verbatim and the version, step1's ask closed at its instant" \
+  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=yes, step1 as shown|v=$AB_V|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes again'; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
 RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"

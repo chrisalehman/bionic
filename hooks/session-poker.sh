@@ -151,6 +151,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>'|--by D<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file '<their words>'|file --by D<n>   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
   die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
+  die "  bash ${HOOK_DIR}/session-poker.sh plan-amend '<the person's words>'   adopt the bound plan, edited first with the ordinary tools, as the approved one, on words the person typed after that edit: prints what changed against the kept approved text, cancels the plan's approval and appends one made by the amendment, and keeps the edited text, so every reader of the approved plan reads it; an allowance the plan never stated, starts-raise: among them, is a header line added the same way"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from '<their words>' [<commit>]   the person's word that the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log, naming the words and who typed them"
@@ -540,6 +541,10 @@ case "$VERB" in
       *) false ;;
     esac || usage "approve: '$1' is not an approval name: a letter or a digit, then letters, digits, '.', '_' or '-'; or copy:<12-hex>."
     AP_NAME="$1"; AP_REPLY="$2"; AP_WHY="${3:-}"
+    ;;
+  plan-amend)
+    [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "plan-amend takes the person's words, quoted, as they typed them after the plan's edit."
+    PA_WORDS="$1"
     ;;
   bypass)
     [ $# -eq 3 ] && [ "$2" = --why ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${3//[[:space:]]/}" ] \
@@ -1412,8 +1417,9 @@ said_load() {
 }
 
 # said_check: the one check that words are the person's own. --after <the ask's ISO UTC, or none>: a short quote
-# counts only in a prompt typed after it, with none a whole prompt; --since: any quote. 0 found, SAID_SESSION naming
-# where; else the refusal said, 1 (2: said.sh unloaded).
+# counts only in a prompt typed after it, with none a whole prompt; --since: any quote, and only in a prompt typed after
+# it, the instant SAID_SINCE_WHAT names (the ask when unset). 0 found, SAID_SESSION naming where; else the refusal
+# said, 1 (2: said.sh unloaded).
 said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   local at="" since="" rc
   case "${1:-}" in --after|--since) [ "$1" = --after ] || since=yes; at="${2:-}"; shift 2 ;; esac
@@ -1423,7 +1429,7 @@ said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
   if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
-    die "REFUSED — \"$(clean "$1")\" was typed before the ask, at $at. Nothing was written."
+    die "REFUSED — \"$(clean "$1")\" was typed before ${SAID_SINCE_WHAT:-the ask}, at $at. Nothing was written."
     return 1
   fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"
@@ -1833,6 +1839,7 @@ case "$VERB" in
   reply) poker_verb_reply "$@" ;;
   release-approval) poker_verb_release_approval "$@" ;;
   approve) poker_verb_approve "$@" ;;
+  plan-amend) poker_verb_plan_amend ;;
   check-from) poker_verb_check_from ;;
   bypass) poker_verb_bypass ;;
   end) poker_verb_end ;;
