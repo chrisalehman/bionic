@@ -1934,8 +1934,7 @@ RR_MATRIX
       printf '%s\n' "$RR_GAP" >&2
     fi
 
-    # Every fact of the run is a reader answer over the kept fold, so the page says what the log holds now; the rows
-    # are `units_rows`'s.
+    # Every fact is a reader answer over the kept fold, so the page says what the log holds now; the rows are `units_rows`'s.
     RR_PROJ="$(git_common_dir "$PV_REPO")"
     case "$RR_PROJ" in */.git) RR_PROJ="${RR_PROJ%/.git}"; RR_PROJ="${RR_PROJ##*/}" ;; *) RR_PROJ="${PV_REPO##*/}" ;; esac
     RR_AGAIN="release-approval$([ "$RR_PREVIEW" != yes ] || printf ' --preview') $PV_PLAN"
@@ -1970,9 +1969,9 @@ RR_OWED
 $RR_WAIVE
 RR_WAIVES
 
-    # Rows, as `rr_rows` rules them: proved when discharged and ruled (`confirmed` is the user's confirmation), waived
-    # when ruled waived. Every other row is a decision: a discharged `awaits` row is the user's to confirm or waive,
-    # any other waived or run. The step is the reader's `step`, the plan's `current:` only where the log has none.
+    # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
+    # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run. The step is the
+    # reader's `step`, the plan's `current:` only where the log has none.
     RR_ACT=0; RR_ACP=0; RR_ACY=0; RR_ACW=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
