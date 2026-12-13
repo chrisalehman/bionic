@@ -371,7 +371,7 @@ _READER_STATE_AWK='
     if (sE == "step") ss("run", "step", vf("n"))
     else if (sE == "abandon") ss("run", "gone", 1)
     else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
-    else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", sU); sn(X = "approval|key=" V); sw(X, "^key=") }
+    else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", (W = vf("first")) != "" ? iso2epoch(W) : sU); sn(X = "approval|key=" V); sw(X, "^key=") }
     else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; delete SA["approval|key=" V]; ss("run", "approved", sdr(sg("run", "approved"), V)) }
     else if (sE == "cancel" && vf("of") == "dispatch" && (X = "one|of=dispatch|row=" sR) in SA && sg(X, "name") == vf("name")) ss(X, "cancelled", 1)
     else if (sE == "cancel" && vf("of") == "hand") { W = substr(sh, 9); gsub(/\|at=[^|]*/, "", W)

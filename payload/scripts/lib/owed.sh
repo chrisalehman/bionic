@@ -236,7 +236,7 @@ owed_rounds() {
   printf '%s\n' "$l" | OWED_P="^(${1})\$" awk -F'|' "$_READER_AWK"'
     function round(k, r, st, o, c) { printf "%s\t%s\t%s\t%s\t%s\n", k, r, st, o, c }'"$_OWED_ROUND_AWK"
 }
-# The one projection of an ask event into a round: a caller defines `round(key, round, open|closed, opened, closed)`.
+# An ask event as a round: a caller defines `round(key, round, open|closed, opened, closed)`.
 _OWED_ROUND_AWK='
   { k = line_kv("key"); r = line_kv("round") }
   k == "" || k !~ ENVIRON["OWED_P"] { next }
@@ -252,10 +252,10 @@ owed_stops() {
     END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
-# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready.
+# owed_approved_ready [<key>] -> the first approval's epoch (default step3) over the facts made ready.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
-    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
+    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("first") != "" ? line_kv("first") : line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
 }
 

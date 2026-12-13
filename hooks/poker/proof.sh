@@ -318,31 +318,100 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # approve: one `approval key=<name> by=<who> [head=] said=<reply> [why=]` event, never the plan; <who> is git's user.
-  #   plan, step0-2  the step approvals, key step3 for plan; given once, no placeholder; their asks close at its instant.
-  #   a criterion    a person's confirmation, only of a `T4` cell.
-  #   any other      a name an open row reads as `approval:<name>`, or the release (with its settlement); again only past
-  #                  the head the standing one names. A decision's approval rules it in the same act, both or neither.
-  #   copy:<id>      a copy the release check names.
+  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [why=]` event, never the plan.
+  #   plan, step0-2  key step3 for plan; given once, no placeholder; their asks close at its instant.
+  #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
+  #                  standing one names. A decision's approval rules it in the same act, both or neither.
   #   raise <a>      one raise event: the number in the words, above allowance <a> the approved plan states.
-  # Every kind needs words the person typed (lib/said.sh `user_said`); nothing is appended on a miss.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
-  approve_lines() {
-    # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
-    local _PROOF_FRESH=1
-    AP_REPLY="$(poker_one_line "$AP_REPLY")"
-    case "$AP_REPLY$AP_WHY" in
+  approval_one_field() {  # <text>… -> exits refused when one carries a line break or a '|'
+    case "$*" in
       *$'\n'*|*$'\r'*|*'|'*)
         die "REFUSED — an approval is one field of the run's log, and the reply carries a line break or a '|'; give it without one. Nothing was appended."
         exit 1 ;;
     esac
-    poker_lines_open approve
-    [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
+  }
+  approval_who() {  # -> AP_WHO, the project's git user, or exits refused
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
       die "REFUSED — the project has no usable git user name (git config user.name) to record as the approver; nothing was appended."
       exit 1
     fi
+  }
+  approval_not_placeholder() {  # <verb> <words> -> exits refused on a placeholder
+    # The gate's own placeholder test, asked of its library in a subshell as close-out asks it.
+    ( bionic_need walls.sh is_placeholder_value || exit 9
+      is_placeholder_value "$2" )
+    case $? in
+      0) die "REFUSED — '$2' is a placeholder, not the user's reply; nothing was appended. Fix: give their words verbatim: session-poker.sh $1 '<the user's reply>'"; exit 1 ;;
+      9) die "REFUSED — whether the reply is a placeholder is read by lib/walls.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh $1 '<the user's reply>'"; exit 2 ;;
+    esac
+  }
+
+  poker_verb_plan_amend() {
+    local out rc
+    plan_verb_open plan-amend
+    PA_SUM="$(cksum < "$PV_PLAN")"
+    poker_hold_make || { die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose plan-amend's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh plan-amend '<their words>'"; exit 2; }
+    out="$(poker_held plan_amend_lines)"; rc=$?
+    if [ "$rc" -ne 0 ]; then rm -f "$POKER_HOLD"; [ -z "$out" ] || printf '%s\n' "$out"; exit "$rc"; fi
+    if [ "$(cksum < "$PV_PLAN")" != "$PA_SUM" ]; then
+      rm -f "$POKER_HOLD"
+      die "REFUSED — $PV_PLAN changed while it was being adopted; nothing was appended. Fix: the person's words after the last edit, then run again: session-poker.sh plan-amend '<their words>'"
+      exit 1
+    fi
+    if ! poker_hold_put; then
+      die "REFUSED — the amendment could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written); nothing was appended and the approved text is as it was. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend '<their words>'"
+      exit 2
+    fi
+    if ! { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$PV_PLAN" "$PA_SUM"; }; then
+      die "REFUSED — the amendment is in the run's log, and the edited text could not be kept as approved (the plan changed since, or the store beside the run's log cannot be written), so every reader still reads the text approved before. Fix: run again: session-poker.sh plan-amend '<their words>'"
+      exit 2
+    fi
+    printf '%s\n' "$out"
+    exit 0
+  }
+  plan_amend_lines() {
+    local _PROOF_FRESH=1 kept edit first SAID_SINCE_WHAT="the plan's last edit"
+    PA_WORDS="$(poker_one_line "$PA_WORDS")"
+    approval_one_field "$PA_WORDS"
+    if ! proof_approved "$PV_PLAN" step3; then
+      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was appended. Fix: the plan is approved first: session-poker.sh approve plan '<their words>'"
+      exit 1
+    fi
+    bionic_need owed.sh owed_approved_ready && bionic_need time.sh epoch_iso || {
+      die "REFUSED — lib/owed.sh or lib/time.sh cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh plan-amend '<their words>'"; exit 2; }
+    kept="$(owed_approved "$PV_PLAN")" || kept=""
+    if [ -n "$kept" ] && cmp -s "$kept" "$PV_PLAN"; then
+      die "REFUSED — $PV_PLAN is as approved, so there is nothing to adopt; nothing was appended. Fix: edit the plan first, then, on the person's words typed after the edit: session-poker.sh plan-amend '<their words>'"
+      exit 1
+    fi
+    approval_not_placeholder plan-amend "$PA_WORDS"
+    approval_who
+    edit="$(epoch_iso "$(file_mtime "$PV_PLAN")")" || {
+      die "REFUSED — when $PV_PLAN was last written cannot be read, so whether the words came after its edit is not known; nothing was appended. Fix: make the plan readable, then run again: session-poker.sh plan-amend '<their words>'"; exit 2; }
+    poker_said --since "$edit" "$PA_WORDS" "$PV_PLAN" "an amendment of the plan" || exit $?
+    first="$(proof_facts_at "$PV_PLAN" >/dev/null 2>&1 && owed_approved_ready step3)" && first="$(epoch_iso "$first")" || first=""
+    if [ -n "$kept" ]; then
+      diff -u --label "approved" --label "amended" "$kept" "$PV_PLAN"
+    else
+      say "plan-amend — no approved text of $PV_PLAN was kept, so all of it is adopted."
+    fi
+    if ! { proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$PA_WORDS" via=amend \
+        && proof_approval_event "$PV_PLAN" step3 "by=$AP_WHO" "said=$PA_WORDS" via=amend ${first:+"first=$first"}; }; then
+      die "REFUSED — the amendment could not be composed for the run's log of $PV_PLAN; nothing was appended. run again: session-poker.sh plan-amend '<their words>'"
+      exit 2
+    fi
+    say "plan-amend — the edited plan is the approved one, adopted by $AP_WHO on their words: the approval before it is cancelled and one made by the amendment appended to the run's log of $PV_PLAN, and the edited text is kept as approved, so every reader of the approved plan reads it."
+  }
+  approve_lines() {
+    # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
+    local _PROOF_FRESH=1
+    AP_REPLY="$(poker_one_line "$AP_REPLY")"
+    approval_one_field "$AP_REPLY" "$AP_WHY"
+    poker_lines_open approve
+    [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
+    approval_who
     AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_WHEN=--after
     case "$AP_NAME" in standing.[1-9]*) AP_WHEN=--since
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
@@ -354,15 +423,7 @@ whole_run_at_head() {
       exit 2
     fi
     AP_TIER="$(printf '%s\n' "$AP_CELLS" | awk -F'\037' -v c="$AP_NAME" '$1 == c { print ($4 == "" ? "-" : $4); exit }')"
-    case "$AP_NAME" in plan|step0|step1|step2)
-      # The gate's own placeholder test, asked of its library in a subshell as close-out asks it.
-      ( bionic_need walls.sh is_placeholder_value || exit 9
-        is_placeholder_value "$AP_REPLY" ); AP_RC=$?
-      case "$AP_RC" in
-        0) die "REFUSED — '$AP_REPLY' is a placeholder, not the user's reply; nothing was appended. Give their words verbatim: session-poker.sh approve $AP_NAME '<the user's reply>'"; exit 1 ;;
-        9) die "REFUSED — whether the reply is a placeholder is read by lib/walls.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh approve $AP_NAME '<the user's reply>'"; exit 2 ;;
-      esac ;;
-    esac
+    case "$AP_NAME" in plan|step0|step1|step2) approval_not_placeholder "approve $AP_NAME" "$AP_REPLY" ;; esac
     if [ "$AP_NAME" = plan ]; then
       AP_KEY=step3
       if proof_approved "$PV_PLAN" step3; then
@@ -606,7 +667,7 @@ whole_run_at_head() {
 
   # proof-add: one `proof` event, `kind= head= evidence=`, whose shape and reader are lib/proof.sh's; what is unproved
   # is the change since its head. The head is the one the evidence attests, held to the working branch's ref, never an
-  # operand. The plan is never written; every refusal names its fix. proof.sh is loaded for this verb alone.
+  # operand. The plan is never written.
   # pf_append -> the proof (PF_EV) appended once nothing can refuse, the pending proof cleared; 1 when it could not be.
   pf_append() {
     if ! proof_event "$PV_PLAN" "${PF_EV[@]}"; then
@@ -1237,8 +1298,8 @@ PF_PAIRS_LIST
   }
 
   # finding-move: a registered finding moves to defer or fix only on words `user_said` finds the user typed in a
-  # session the plan records, then this one (rc 2 refuses; rc 3 refuses fewer than SAID_MIN_WORDS words unless they
-  # are a whole prompt). An S1, at `proof_finding_rating`'s rating, is never deferred. One finding event, no plan write:
+  # session the plan records, then this one. An S1, at `proof_finding_rating`'s rating, is never deferred. One finding
+  # event, no plan write:
   #
   #   finding ref=<record>#<n> to=<defer|fix> by=<git user.name> words=<words> session=<sid> why=<why>
   #           [severity=<S> reach=<reach> title=<title> stated=<sentence>]          (the bracketed fields: a deferral)
