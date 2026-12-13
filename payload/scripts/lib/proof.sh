@@ -684,7 +684,7 @@ PROOF_STANDING_FINDINGS
   done <<< "$_PROOF_REVIEWS"
   printf '%s' "$out"
 }
-# proof_question_owes <plan> <tree> <question> -> 0 when a replaced pass of it holds a standing finding to fix; 1 not.
+# proof_question_owes <plan> <tree> <question> -> 0 when a replaced pass of it holds a standing finding to fix.
 proof_question_owes() {
   local st k rec q id p
   _proof_reviews_load "${1:-}" || return 2
