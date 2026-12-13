@@ -822,7 +822,7 @@ EOF
     # One born line a row: a second registration would leave the log holding two, of which every reader keeps the first.
     poker_fold_ask TA_REGISTERED "task-add $TA_ID" "$TA_PLAN" _reader_of born row "$TA_ID"
     if [ -n "$TA_REGISTERED" ]; then
-      die "REFUSED — $TA_ID is registered already: its born line is in the run's log of $TA_PLAN, and a row is born once. To change the row, edit the plan and run plan-amend. Nothing was written."
+      die "REFUSED — $TA_ID is registered already: its born line is in the run's log of $TA_PLAN, and a row is born once. Nothing was written. Fix: to change the row, edit the plan, then run plan-amend."
       exit 1
     fi
     # Every refusal from here is a refused birth: its first clause is the row's unborn event, which the tick names.
