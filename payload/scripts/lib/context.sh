@@ -283,9 +283,11 @@ _bionic_late_count() {
   [ ! -r "$_BIONIC_LATE_F" ] || read -r line < "$_BIONIC_LATE_F" || :
   _BIONIC_LATE_N="${line#n=}"
 }
+_bionic_deadline_child() { set +m; trap - TERM; "$@"; }
+_bionic_deadline_recorder() { set +m; trap - EXIT; "$_BIONIC_DEADLINE_REC" </dev/null >/dev/null 2>&1 76>&- 77>&-; }
 bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the body's exit
   local body="$2" rc more=" Outside bionic, only a read that took the whole limit meets this."
-  if _bionic_deadline_close || ! _bionic_deadline_secs "${1:-}"; then "$body"; return; fi
+  if _bionic_deadline_close || ! _bionic_deadline_secs "${1:-}" || ! bionic_need suite.sh bionic_job; then "$body"; return; fi
   _bionic_late_count || :
   [ "${_BIONIC_LATE_N:-0}" -lt 2 ] || more="$more This is the third refusal for time in a row. Run /bionic:doctor, which says whether this machine is slow; to go ahead by hand, declare it: bash ${BIONIC_LIB%/scripts/lib}/hooks/session-poker.sh bypass '<what was done>' --why '<reason>'."
   _bionic_deadline_words "$4" "$5" "$6" "$more"
@@ -297,7 +299,7 @@ bionic_deadline_group() {  # <key> <body> <recorder> <verb> <thing> <fix> -> the
   _bionic_deadline_sleeper
   exec 75< <( trap - ALRM EXIT; BIONIC_DEADLINE_LIVE=0; BIONIC_DEADLINE_PID=""; exec 76>&- 77>&-; b="" k=""
     trap 'k=1; [ -z "$b" ] || kill -KILL -"$b"; exit 0' TERM
-    set -m; ( set +m; trap - TERM; "$body" ) & b=$!; set +m
+    bionic_job _bionic_deadline_child "$body"; b=$BIONIC_JOB_PID
     [ -z "$k" ] || kill -KILL -"$b"
     wait "$b"; printf '\037%s\n' "$?" )
   _BIONIC_DEADLINE_BODY=$!
@@ -319,9 +321,7 @@ _bionic_deadline_late() {
   printf '%s\n' "$_BIONIC_DEADLINE_OUT" >&76
   printf '%s\n' "$_BIONIC_DEADLINE_ERR" >&77
   if [ -n "$_BIONIC_DEADLINE_REC" ]; then
-    set -m
-    ( set +m; trap - EXIT; "$_BIONIC_DEADLINE_REC" ) </dev/null >/dev/null 2>&1 76>&- 77>&- &
-    set +m
+    bionic_job _bionic_deadline_recorder
   fi
   exit 0
 }

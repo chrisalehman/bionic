@@ -25,7 +25,7 @@ CO_SCRIPTS="$(cd "$(_co_self_dir)" && pwd -P)"
 CO_LIB="$CO_SCRIPTS/lib"
 
 # The libraries this script sources: a missing one has no report to print but this.
-for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh handoff.sh archive.sh patrol.sh units.sh proof.sh debt.sh seal.sh; do
+for _co_lib in loader.sh roots.sh root.sh run.sh plan.sh handoff.sh archive.sh patrol.sh units.sh proof.sh seal.sh; do
   if [ ! -f "${CO_LIB}/${_co_lib}" ]; then
     echo "close-out.sh: cannot find ${CO_LIB}/${_co_lib} — the payload looks incomplete." >&2
     echo "              reinstall with: claude plugin install bionic@bionic" >&2
@@ -63,8 +63,6 @@ bionic_need time.sh _time_epoch
 . "${CO_LIB}/proof.sh"
 # shellcheck source=/dev/null
 . "${CO_LIB}/scale.sh"
-# shellcheck source=/dev/null
-. "${CO_LIB}/debt.sh"
 # owed.sh is optional: without it a run closes with no ledger, and nothing here can make a close refuse.
 if [ -r "${CO_LIB}/owed.sh" ]; then
   # shellcheck source=/dev/null
@@ -210,17 +208,7 @@ CONT="$DROOT/$CONT_REL"
 NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
 TODAY="$(date -u +%Y-%m-%d)"
 
-# co_version -> this payload's manifest version, which `attested-by:` names; `unknown` when it cannot be read.
-co_version() { co_plugin_version "$(plugin_root)"; }
-# co_plugin_version <plugin root> -> that root's manifest version, or `unknown`
-co_plugin_version() {
-  local f="${1:-}/.claude-plugin/plugin.json" v=""
-  if [ -f "$f" ]; then
-    v="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$f" | head -1)"
-  fi
-  printf '%s\n' "${v:-unknown}"
-}
-VERSION="$(co_version)"
+VERSION="$(plugin_version)"
 
 # RELEASE -> the plan's `release:`, or nothing; never VERSION, the installed tool, which is not what shipped.
 RELEASE="$(plan_frontmatter_get "$PLAN" release)"
@@ -704,7 +692,7 @@ co_governed_rows() {  # <window start|""> -> "<started>\t<root>\t<commit, or ins
     done < "$f"
     [ -n "$root" ] && [ -n "$started" ] || continue
     if [ -n "$from" ] && [[ "$started" < "$from" ]]; then continue; fi
-    [ -n "$commit" ] || commit="installed $(co_plugin_version "$root")"
+    [ -n "$commit" ] || commit="installed $(plugin_version "$root")"
     printf '%s\t%s\t%s\n' "$started" "$root" "$commit"
   done
   return 0
@@ -889,7 +877,7 @@ CONT_LINE=""
 
 # The standing deferrals (lib/proof.sh `proof_findings_standing`), in the form the next Step 1 card reads:
 #     deferred: <record>#<n> <S> <reach> "<title>" stated="<sentence|->" from=<wave name>
-co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned debt (co_debts)
+co_deferrals() {  # -> the lines, or nothing
   local id s r p t owed said st
   owed="$(proof_findings_standing "$PLAN" "$ROOT" 2>/dev/null | awk '$4 == "defer"')"
   if [ -n "$owed" ]; then
@@ -903,39 +891,6 @@ co_deferrals() {  # -> the lines, or nothing: the deferrals, then the unburned d
       printf 'deferred: %s %s %s %s stated="%s" from=%s\n' "$id" "$s" "$r" "$t" "${st:--}" "$WAVE_SLUG"
     done <<< "$owed"
   fi
-  co_debts || return 2
-}
-
-# Then each debt not burned, if lib/debt.sh `debt_line_ok` parses it (`run` refuses one that does not):
-#     debt: <concept> <kind> "<sites>" touches=<N> raised-by=<record> from=<wave name>
-co_debt_lines() {  # -> `ok<TAB><line>` or `bad<TAB><line>` per debt not burned, in the reader's order; 2 when unread
-  local l d
-  d="$(co_facts debt)" || return 2
-  printf '%s' "${d:+$d$'\n'}" | awk -F'|' -v w="$WAVE_SLUG" "$_READER_AWK"'line_kv("burned") == "" {
-      printf "debt: %s %s \"%s\" touches=%s raised-by=%s from=%s\n", line_kv("concept"), line_kv("kind"), line_kv("sites"), line_kv("touches"), line_kv("raised-by"), w }' \
-    | while IFS= read -r l; do
-        if debt_line_ok "$l"; then printf 'ok\t%s\n' "$l"; else printf 'bad\t%s\n' "$l"; fi
-      done
-}
-co_debts() {
-  local d
-  d="$(co_debt_lines)" || return 2
-  printf '%s\n' "$d" | awk -F'\t' '$1 == "ok" { print substr($0, 4) }'
-}
-
-# co_debt_refusal -> the first debt line the grammar refuses, as a sentence; nothing when all parse
-co_debt_refusal() {
-  local bad
-  bad="$(co_debt_lines)" || return 2
-  bad="$(printf '%s\n' "$bad" | awk -F'\t' '$1 == "bad" { print substr($0, 5); exit }')"
-  [ -n "$bad" ] || return 0
-  printf "the run's log carries a debt that does not parse as a debt line: %s" "$bad"
-}
-
-# co_debt_card -> `debt: touched <N> · burned <M>`: the touches over every debt, the debts burned; never omitted.
-co_debt_card() {
-  co_facts debt | awk -F'|' "$_READER_AWK"'{ t += line_kv("touches"); if (line_kv("burned") != "") b++ }
-    END { printf "debt: touched %d · burned %d\n", t, b }'
 }
 
 # The inherited deferrals not settled (card.sh `inherited`), carried as written. With no requirements file the path
@@ -958,8 +913,7 @@ co_inherited() {
   CO_REQ="$(co_requirements)"
   CO_INHERITED="$(bash "$CO_SCRIPTS/card.sh" inherited "$CO_REQ")"
 }
-co_carried() {  # -> each inherited deferred: line deferred again or open, as written, each instruction
-  # carried, then each inherited debt: line the ledger lacks (co_carried_debts)
+co_carried() {  # -> each inherited deferred: line deferred again or open, as written, then each instruction carried
   local all
   [ -z "$CO_INHERITED" ] \
     || printf '%s\n' "$CO_INHERITED" | awk -F '\t' '$1 == "again" || $1 == "open" { print substr($0, length($1) + 2) }'
@@ -968,17 +922,6 @@ co_carried() {  # -> each inherited deferred: line deferred again or open, as wr
     a == "given" { w[i] = line_kv("said") } a == "lifted" { delete w[i] }
     a == "disposed" && line_kv("to") == "carried" { c[++n] = i; r[i] = line_kv("ref") }
     END { for (k = 1; k <= n; k++) if (c[k] in w) print "instruction " c[k] " — " w[c[k]] " → " r[c[k]] }'
-  co_carried_debts
-}
-# An inherited debt line nobody adopted is carried again, unless the ledger holds its concept and kind.
-co_carried_debts() {  # -> the inherited debt: lines whose concept and kind the run's ledger lacks
-  local have="" out
-  out="$(bash "$CO_SCRIPTS/card.sh" inherited-debt "$CO_REQ" 2>/dev/null)" || return 1
-  [ -n "$out" ] || return 0
-  have="$(co_facts debt | awk -F'|' "$_READER_AWK"'{ print line_kv("concept") "\t" line_kv("kind") }')"
-  printf '%s\n' "$out" | CO_HAVE="$have" awk '
-    BEGIN { n = split(ENVIRON["CO_HAVE"], h, "\n"); for (i = 1; i <= n; i++) if (h[i] != "") held[h[i]] = 1 }
-    $1 == "debt:" && !(($2 "\t" $3) in held) { print }'
 }
 # co_settled_ids -> the ids no continuation may carry forward: each inherited deferral the requirements closed or
 # adopted, and each finding of this run moved fixed.
@@ -2004,9 +1947,6 @@ do_check() {
   count="$(tmp_count)"
   say "tmp-wiped: $count entries under $TMP_DIR"
   say "tasks-completed: $TASKS_LINE"
-  say "$(co_debt_card)"
-  CO_DEBT_BAD="$(co_debt_refusal)" || _co_refuse "$CO_UNREAD"
-  [ -z "$CO_DEBT_BAD" ] || co_would "debt-lines: WOULD REFUSE — $CO_DEBT_BAD" "a carried debt line does not parse"
   CK_OWNER="$(co_cont_owner)"
   if [ -n "$CK_OWNER" ]; then
     say "continuation: $CONT_REL is the close row $CK_OWNER's to write (its Files name it) — run writes none of it"
@@ -2074,16 +2014,14 @@ do_check() {
 # ─── run
 
 do_run() {
-  # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the debt lines, the
-  # owed criteria, the standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
+  # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the owed criteria, the
+  # standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
   [ "$CURRENT" = 8 ] || _co_refuse "$STEP_REFUSAL"
   co_rows_out
   co_deploy_judge
   [ -z "$CO_DEPLOY_WHY" ] || _co_held "$CO_DEPLOY_SAYS" "$CO_DEPLOY_WHY — nothing was done"
   MISSING="$(presence_missing)"
   [ -z "$MISSING" ] || _co_held "the epic plan's row cannot be written" "$MISSING — nothing was done"
-  CO_DEBT_BAD="$(co_debt_refusal)" || _co_refuse "$CO_UNREAD"
-  [ -z "$CO_DEBT_BAD" ] || _co_held "a carried debt line does not parse" "$CO_DEBT_BAD — nothing was done"
   co_owed_other
   [ -z "$CO_OWED_WHY" ] || _co_held "a criterion owed at step 9 is unproved" "$CO_OWED_WHY — nothing was done"
   co_instructions
@@ -2130,7 +2068,6 @@ do_run() {
   co_scorecard
   act_tmp;          say "tmp-wiped: $TMP_LINE"
                     say "tasks-completed: $TASKS_LINE"
-                    say "$(co_debt_card)"
   # NOW again: `delivered:` ends the hand-holds window, so every act above falls in or before its minute.
   NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
   act_continuation; say "continuation: $CONT_LINE"

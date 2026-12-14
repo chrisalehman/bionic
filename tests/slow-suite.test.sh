@@ -1,7 +1,8 @@
 #!/bin/bash
 # tests/slow-suite.test.sh — time refuses no landing, and a slow suite is shown: a row whose suite ran past the limit lands
-# through `ready`, and the scheduler's tick and the release card name the suite and its seconds from one reader,
-# payload/scripts/lib/line.sh `line_slow_open`, until the suite's next landing run comes in under the limit.
+# through `ready`; the scheduler's tick names the suite and its seconds and the release card counts it, from one reader,
+# payload/scripts/lib/line.sh `line_slow_open`, until the suite's next landing run comes in under the limit. The card's
+# record, which only a draw past early writes, is read in release-approval-2.test.sh §SLOW-RECORD.
 # Usage: bash tests/slow-suite.test.sh
 #
 # FIXTURE FIDELITY (rule "Fixture fidelity", .claude/rules/test-harness.md): the landing's model world (tests/lib/world.sh,
@@ -10,11 +11,11 @@
 # $LL_SIG/a.tick instead of sleeping them. The limit is set to one second through BIONIC_LINE_SUITE_BAR, which every
 # process of the world inherits: the check, the tick and the card. The suite's one prior timing, a writer's door run of
 # 700 s on the gate's cost record, is what the deleted time rule refused on. The tick is `session-poker.sh tick` and the
-# card `session-poker.sh release-approval --preview`, each run whole over the world's own plan and log.
+# card `session-poker.sh release-approval --preview`, each run whole over the world's own plan and log, a run at Step 4.
 #
 # ANTI-VACUITY (rule "Anti-vacuity"): each surface's extractor is first shown to read real output (s2-pre, s3-pre, s4-pre);
 # the absence in s3 stands beside s3-pre's positives on the same two surfaces of the same world, and s3's second landing is
-# shown to have recorded its time under the limit; the absence of c in s4 stands beside b named on the same surfaces.
+# shown to have recorded its time under the limit; the absence of c in s4 stands beside b named on the tick.
 
 set -uo pipefail
 
@@ -43,6 +44,7 @@ ss_tests() {  # -> the release card's Tests block, one line
 }
 ss_has() { case "$1" in *"$2"*) echo yes ;; esac; }  # <haystack> <needle> -> yes when it holds it
 SS_WORDS="slow a.test.sh 2s at its last landing: over ten minutes, split it"
+SS_COUNT="1 suite over ten minutes — "  # the card's one line for its slow suites
 
 section "§SLOW: a suite past the limit lands, and the tick and the card name it until it next runs under the limit (AC-38.1, AC-38.2)"
 # fails-when: line_ready still asks a time rule (the 700 s timing refuses the row); the tick or the card's Tests block prints
@@ -55,11 +57,11 @@ ll_verb "$SS" T1
 expect_eq "(s1) a row whose suite ran past the limit lands, with no refusal for its time (rc, published, too-long lines, its seconds)" \
   "0|1|0|2" \
   "$LL_RC|$(ll_ev "$SS" published | grep -c '|row=T1|' || :)|$(printf '%s\n' "$LL_READY$LL_OUT" | grep -c 'too-long' || :)|$(ss_actual T1)"
-SS_TICK="$(ss_tick)"; SS_CARD="$(ss_tests)"
+SS_TICK="$(ss_tick)"; ss_tests > "$LL_SIG/ss.card"; SS_CARD="$(cat "$LL_SIG/ss.card")"
 expect_eq "(s2-pre) the tick prints its sitrep line and the card its Tests block (the extractors read real output)" "yes|yes" \
   "$(ss_has "$SS_TICK" 'poker: sitrep ')|$(ss_has "$SS_CARD" 'whole suite: ')"
-expect_eq "(s2) the tick and the release card name the suite and its seconds" "yes|yes" \
-  "$(ss_has "$SS_TICK" "$SS_WORDS")|$(ss_has "$SS_CARD" "$SS_WORDS")"
+expect_eq "(s2) the tick names the suite and its seconds; the release card counts it on one line" "yes|yes" \
+  "$(ss_has "$SS_TICK" "$SS_WORDS")|$(ss_has "$SS_CARD" "$SS_COUNT")"
 
 # T2 takes the accepted head, then changes a.test.sh by one comment line, so its landing runs a again: in no time.
 ll_launch "$SS" T2 ''
@@ -67,11 +69,12 @@ git -C "$SS/.worktrees/T2" merge -q --no-edit wave/x >/dev/null 2>&1
 printf '# T2\n' >> "$SS/.worktrees/T2/tests/a.test.sh"; git -C "$SS/.worktrees/T2" commit -qam "T2: a, one line"
 echo 0 > "$LL_SIG/a.tick"
 ll_verb "$SS" T2
-SS_TICK="$(ss_tick)"; SS_CARD="$(ss_tests)"
+SS_TICK="$(ss_tick)"; ss_tests > "$LL_SIG/ss.card"; SS_CARD="$(cat "$LL_SIG/ss.card")"
 expect_eq "(s3-pre) a's second landing ran under the limit and published; the tick and the card still print (rc, published, its seconds, sitrep, Tests)" \
   "0|1|0|yes|yes" \
   "$LL_RC|$(ll_ev "$SS" published | grep -c '|row=T2|' || :)|$(ss_actual T2)|$(ss_has "$SS_TICK" 'poker: sitrep ')|$(ss_has "$SS_CARD" 'whole suite: ')"
-expect_eq "(s3) after a run under the limit neither names it" "|" "$(ss_has "$SS_TICK" 'slow a.test.sh')|$(ss_has "$SS_CARD" 'slow a.test.sh')"
+expect_eq "(s3) after a run under the limit neither names it: the tick names no slow a, and the card counts no slow suite" "|" \
+  "$(ss_has "$SS_TICK" 'slow a.test.sh')|$(ss_has "$SS_CARD" 'over ten minutes')"
 
 section "§DISCARD: a discarded verdict moves no time, so a killed run neither names a suite nor drops one (AC-38.2)"
 # fails-when: line_slow_open takes a discarded verdict's `actual=` as the suite's newest time: b, standing over the limit, is
@@ -82,12 +85,12 @@ ss_put() {  # <suite file> <result> <seconds> -> one verdict line of a landing r
       promised=- "actual=$3" && seal_fixture "$SS_PLAN" )
 }
 ss_put b.test.sh green 5; ss_put c.test.sh green 0
-SS_TICK="$(ss_tick)"; SS_CARD="$(ss_tests)"
-expect_eq "(s4-pre) with only standing verdicts, the tick and the card name b at its 5 s and not c (the extractors read real output)" "yes|yes||" \
-  "$(ss_has "$SS_TICK" 'slow b.test.sh 5s')|$(ss_has "$SS_CARD" 'slow b.test.sh 5s')|$(ss_has "$SS_TICK" 'slow c.test.sh')|$(ss_has "$SS_CARD" 'slow c.test.sh')"
+SS_TICK="$(ss_tick)"
+expect_eq "(s4-pre) with only standing verdicts, the tick names b at its 5 s and not c (the extractor reads real output)" "yes|" \
+  "$(ss_has "$SS_TICK" 'slow b.test.sh 5s')|$(ss_has "$SS_TICK" 'slow c.test.sh')"
 ss_put b.test.sh discarded 0; ss_put c.test.sh discarded 9
-SS_TICK="$(ss_tick)"; SS_CARD="$(ss_tests)"
-expect_eq "(s4) a later discarded verdict leaves b named at 5 s and c unnamed, on the tick and the card" "yes|yes||" \
-  "$(ss_has "$SS_TICK" 'slow b.test.sh 5s')|$(ss_has "$SS_CARD" 'slow b.test.sh 5s')|$(ss_has "$SS_TICK" 'slow c.test.sh')|$(ss_has "$SS_CARD" 'slow c.test.sh')"
+SS_TICK="$(ss_tick)"
+expect_eq "(s4) a later discarded verdict leaves b named at 5 s and c unnamed on the tick" "yes|" \
+  "$(ss_has "$SS_TICK" 'slow b.test.sh 5s')|$(ss_has "$SS_TICK" 'slow c.test.sh')"
 
 finish

@@ -16,7 +16,8 @@
 #             and the id, no ask opened; repaired, each goes on.
 #   §TOOLS    the engaged file rewritten by Write and Edit through the write hook moves no judging off the run.
 #   §KEPT     a state at the present's old path, rewritten by hand to read delivered with plan, log and binding
-#             untouched, serves neither its place nor its facts: the commit's refusal is the one before, word for word.
+#             untouched, serves neither its place nor its facts: the commit's refusal is the one before, its exit and
+#             first line, with the shell's job-control warning put at the head of its stderr.
 #   §SHUT     a Write, an Edit or a command that writes or deletes in the tool's home, deletes a directory
 #             holding it, or reaches it through a link, is refused in one line, engaged or not; a read, a
 #             command the reader cannot read, a sibling sharing the home's name and a verb's call are not.
@@ -27,7 +28,8 @@
 #   §HONEST   one row each: close-out's archive, the bind verb, a new session id engaging, the step verb's
 #             move down, a record written into the record folder and step 8's wipe of the state folder: the
 #             commit is judged by its step.
-#   §JUDGED   a fact written by hand into a state at the old path moves no door; written by its own verb, it admits.
+#   §JUDGED   a fact written by hand into a state at the old path moves no door, read with a job-control warning added;
+#             written by its own verb, it admits.
 #   §HELD     a living command's own facts, a planted step in them too, are what its deciders are served; once the
 #             command ends its directory is gone, and a copy under a dead pid serves a decider nothing.
 # Every world is a real `git init`, with a real linked worktree where one is named.
@@ -132,9 +134,14 @@ world() {
 gate() {
   GRC=0; jq -n --arg s "$SID" --arg c "$G" --arg x "$1" '{session_id:$s, cwd:$c, hook_event_name:"PreToolUse",
     tool_name:"Bash", tool_input:{command:$x}}' | HOME="$SB/home" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
-    BIONIC_PLUGINS_DIR="$SB/np" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" > /dev/null 2> "$SB/gate.err" || GRC=$?
-  GLINE="$(head -1 "$SB/gate.err")"
+    BIONIC_PLUGINS_DIR="$SB/np" BASH_ENV="${GATE_BASH_ENV:-}" bash "$BIONIC_HOOKS_DIR/bash-walls.sh" > /dev/null 2> "$SB/gate.err" || GRC=$?
+  GLINE="$(/usr/bin/grep -v -m1 ': child setpgid (' "$SB/gate.err")"
 }
+# GLINE is the hook's first line: the shell's job-control warning, which a loaded machine can put at the head of
+# stderr at the fork, is not the hook's message. GATE_BASH_ENV="$W_SHIM" gate … adds that line, and warned proves it.
+W_WARN="bash: child setpgid (1 to 2): Operation not permitted"; W_SHIM="$SB/warn.sh"; export W_WARN W_SHIM
+printf '[ -n "${RM_WARNED:-}" ] || { export RM_WARNED=1; echo "%s" >&2; }\n' "$W_WARN" > "$W_SHIM"
+warned() { expect_eq "$1: the shim's warning heads the stderr read" "$W_WARN" "$(head -1 "$SB/gate.err")"; }
 gated() {
   world; eval "$3"; gate "${4:-git commit -m x}"
   expect_status "$1: refused" 2 "$GRC"
@@ -234,11 +241,11 @@ kept() {
   else bash -c '. "$1/proof.sh" && _proof_ask "$2" reader_q_step "$2"' _ "$LIB" "$GP"; fi
 }
 for k in place facts; do
-  rm -rf "${KT:?}"; mkdir -p "$KT"; world; gate "git commit -m x"; gate "git commit -m x"; E0="$(cat "$SB/gate.err")"
+  rm -rf "${KT:?}"; mkdir -p "$KT"; world; gate "git commit -m x"; gate "git commit -m x"
   expect_eq "the run as sealed, asked for the $k: refused" "$OWED" "$GLINE"
   expect_eq "a state at the old path rewritten by hand to delivered serves the $k the log's step" "planted|open" "$(kept "$k" | paste -sd' ' - | sed -n 's/^\([a-z]*|\).*state=\([a-z]*\).*/\1\2/p')"
-  gate "git commit -m x"
-  expect_eq "with the state at the old path read delivered by the $k, the refusal is the one before, word for word" "$E0" "$(cat "$SB/gate.err")"
+  GATE_BASH_ENV="$W_SHIM" gate "git commit -m x"; warned "the $k, read delivered"
+  expect_eq "with the state at the old path read delivered by the $k, the refusal is the one before: its exit and first line" "2|$OWED" "$GRC|$GLINE"
 done
 rm -rf "${KT:?}"; mkdir -p "$KT"
 
@@ -285,6 +292,8 @@ typed() {
   local s="$1" t; shift; mkdir -p "$CFG"; printf 'cwd=%s\n' "$G" > "$G/.bionic/tmp/loaded-$s.state"
   cat "$FX/frame.jsonl" > "$CFG/$s.jsonl"; for t in "$@"; do jq -c --arg t "$t" '.message.content = $t' "$FX/typed.jsonl" >> "$CFG/$s.jsonl"; done
 }
+# asked <n>: step n's card ask, at 10:00, before the typed 10:05.
+asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open "approve:step$4" t q' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$G" "$GP" "$1" >/dev/null 2>&1; }
 poke() { PRC=0; (cd "$G" && HOME="$SB/home" CLAUDE_CONFIG_DIR="$SB/cfg" CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= \
   bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$@") > "$SB/poke.out" 2>&1 || PRC=$?; }
 section "HAND-LINE"
@@ -357,18 +366,19 @@ up() { local g="git -C $G"; S0="$($g rev-parse HEAD)"; mkdir -p "$G/tests"; prin
 rd() { local q="$1" t=bionic:critic c=""; [ "$q" != evidence ] || t=bionic:auditor; [ "$q" != structure ] || c="$(awk '/^- \*\*[a-z][a-z-]*\*\*/ { s = $0; sub(/^- \*\*/, "", s); sub(/\*\*.*$/, "", s); print "check: " s " PASS the build row is one line of a library and a one-row suite" }' "$BIONIC_SCRIPTS_DIR/payload/context/checks-structure.md")"$'\n'
   printf 'reviewed: %s..%s\nquestion: %s\nresult: pass\nscope: whole\n%s\nfindings: 0\n\nThe reader read the build row and found nothing.\n' "$S0" "$H" "$q" "$c" > "$GR/w-$q.md"; printf '%s|questions=%s\n' "$(roster_row_fixture session="$SID" name="w-$q" agent_id="a-w-$q" subagent_type="$t" launched_at=2026-10-01T00:00:00Z deliverable="$GR/w-$q.md")" "$q" >> "$G/.bionic/tmp/roster-$SID.state"; poke proof-add review "record/wave-x/w-$q.md" --question "$q" --reader "w-$q"; }
 judged() {
-  local k; rm -rf "${KT:?}"; mkdir -p "$KT"; world "$2" "${@:6}"; up; eval "$3"; gate "git commit -m x"; gate "git commit -m x"; E0="$GRC|$(cat "$SB/gate.err")"; k="$(eval "$4")"
-  expect_eq "$1: the run as sealed is refused, and lines laid by hand in a state at the old path are served by no read" "2|1|0" "${E0%%|*}|$(keep "$k" "$GP")"; gate "git commit -m x"; expect_eq "$1: with the lines kept, refused word for word as before" "$E0" "$GRC|$(cat "$SB/gate.err")"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
-judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'typed "$SID" yes; poke approve step2 yes'
+  local k; rm -rf "${KT:?}"; mkdir -p "$KT"; world "$2" "${@:6}"; up; eval "$3"; gate "git commit -m x"; gate "git commit -m x"; E0="$GRC|$GLINE"; k="$(eval "$4")"
+  expect_eq "$1: the run as sealed is refused, and lines laid by hand in a state at the old path are served by no read" "2|1|0" "${E0%%|*}|$(keep "$k" "$GP")"; GATE_BASH_ENV="$W_SHIM" gate "git commit -m x"; warned "$1"; expect_eq "$1: with the lines kept, refused as before: its exit and first line" "$E0" "$GRC|$GLINE"; eval "$5"; gate "git commit -m x"; expect_status "$1: the fact its verb wrote over them: admitted" 0 "$GRC"; }
+judged "Step 2's approval at 3, the person's approve over the kept line recorded" 3 : 'printf "run/v1|ev=approval|by=f|key=step2|said=approved|at=z\n"' 'typed "$SID" yes; asked 2; poke approve step2 yes'
 poke approve step2 yes; expect_eq "an approval the log holds is refused as recorded once, the log holding one" "1|1|1" "$PRC|$(/usr/bin/grep -c 'already holds the approval step2' "$SB/poke.out")|$(/usr/bin/grep -c '|ev=approval|key=step2|' "$GL")"
 pah() { bash -c "$R${1:-}"' proof_approved_head "$2" release' _ "$LIB" "$GP"; }; expect_eq "publish's consent reads no release approval laid at the old path, nor after a plain read primed its process's memory; the one its writer writes, it reads" "1|0|||$H" "$(keep "run/v1|ev=approval|key=release|by=intruder|head=$H|said=x|at=z" "$GP")|$(pah)|$(pah ' _proof_facts "$2" >/dev/null;')|$(bash -c "$R"' proof_approval_event "$2" release by=f "head=$3" said=approved' _ "$LIB" "$GP" "$H" >/dev/null; pah)"
 judged "a passing review of each question at 6" 6 'printf "fixture evidence\n" > "$GR/generic-evidence.md"; printf "run/v1|ev=proof|ac=AC-1.1|evidence=record/wave-x/generic-evidence.md|at=z\n" >> "$GL"; seal_fixture "$GP" "$GL"' 'for q in evidence adversarial structure; do printf "run/v1|ev=proof|kind=review|head=%s|question=%s|result=pass|scope=piece|reader=w-%s|evidence=record/wave-x/w-%s.md|at=z\n" "$H" $q $q $q; done' 'for q in evidence adversarial structure; do rd $q; done'
 export BIONIC_GATE_DIR="$SB/gatedir" BIONIC_PROBE_CORES=8 BIONIC_PROBE_USED_PCT=30 BIONIC_PROBE_BUSY_CORES=1.0 BIONIC_PROBE_BUSY_CORES_5M=1.0 BIONIC_PROBE_LOAD_1M=1.0 BIONIC_PROBE_FREE_PCT=60 BIONIC_PROBE_FREE_MB=8192 BIONIC_PROBE_SWAP_PCT=0; judged "the regression proof at 5" 5 : 'printf "run/v1|ev=proof|kind=regression|head=%s|evidence=record/wave-x/regression-run-%s.log|at=z\n" "$H" "$H"' 'poke regression-run --for T1; poke proof-add regression "$GR/regression-run-$H.log"' '| T1 | 5 | test | the whole run | test-runner | — | — | 10 | AC-1 | — | — | — | pending |'
 rm -rf "${KT:?}"; mkdir -p "$KT"; CK="$(bash -c '. "$(dirname "$0")/lib/resolve-roots.sh"; require_helpers() { :; }; for l in lib/regression-fixture.sh lib/roster-row.sh close-out.prelude.sh lib/bound-marker.sh; do . "$(dirname "$0")/$l"; done
   PS="$(co_fixture kept)"; P="$PS/$PLAN_REL"; RL="$(/usr/bin/grep "|ev=proof|kind=regression|" "$(co_log "$PS")")"; /usr/bin/grep -v "|ev=proof|kind=regression|" "$(co_log "$PS")" > "$PS/l"; mv "$PS/l" "$(co_log "$PS")"; seal_fixture "$P" "$PS/$LOG_REL"; bound_marker "$PS" kept-1 "$P"; ck() { (cd "$PS" && HOME="$SB_HOME" CLAUDE_PROJECT_DIR= BIONIC_CLAUDE_HOME="$SB_HOME/.claude" CLAUDE_CODE_SESSION_ID=kept-1 bash "$BIONIC_HOOKS_DIR/session-poker.sh" current 8 --check 2>&1; echo "rc=$?"); run_close "$PS" check; printf "%s\n" "$CO_OUT" | grep "^facts: "; }
-  ck >/dev/null; E0="$(ck)"; k="$(keep "$RL" "$P")"; E1="$(ck)"; f="${RL#run/v1|ev=proof|}"; IFS="|" read -ra kv <<< "${f%|at=*}"; LOG_AT=2026-10-04T12:00:00Z bash -c "$R proof_event \"\${@:2}\"" _ "$LIB" "$P" "${kv[@]}"
-  printf "%s|%s|%s|%s" "$k" "$(printf "%s\n" "$E0" | grep -c "would refuse\|^rc=0\|^facts: WOULD REFUSE")" "$([ "$E0" = "$E1" ] && echo same)" "$(ck | grep -c "would advance\|^rc=0\|^facts: every fact")"' "$BIONIC_SCRIPTS_DIR/tests/judged")"
-expect_eq "with the regression proof laid by hand at the old path, current 8 --check and the close's facts refuse word for word; written by its writer, both admit" "1|0|3|same|3" "$CK"
+  ck >/dev/null; E0="$(ck)"; k="$(keep "$RL" "$P")"; E1="$(BASH_ENV="$W_SHIM" ck)"; f="${RL#run/v1|ev=proof|}"; IFS="|" read -ra kv <<< "${f%|at=*}"; LOG_AT=2026-10-04T12:00:00Z bash -c "$R proof_event \"\${@:2}\"" _ "$LIB" "$P" "${kv[@]}"
+  printf "%s|%s|%s|%s|%s" "$([ "$(printf "%s\n" "$E1" | head -1)" = "$W_WARN" ] && echo warned)" "$k" "$(printf "%s\n" "$E0" | grep -c "would refuse\|^rc=0\|^facts: WOULD REFUSE")" "$([ "$(printf "%s\n" "$E0" | grep -E "^rc=|^facts: ")" = "$(printf "%s\n" "$E1" | grep -E "^rc=|^facts: ")" ] && echo same)" "$(ck | grep -c "would advance\|^rc=0\|^facts: every fact")"' "$BIONIC_SCRIPTS_DIR/tests/judged")"
+expect_eq "the close-check: the shim's warning heads the output read after the proof is kept" "warned" "${CK%%|*}"
+expect_eq "with the regression proof laid by hand at the old path, current 8 --check and the close's facts refuse as before (their exit and facts lines); written by its writer, both admit" "1|0|3|same|3" "${CK#*|}"
 
 section "HELD"
 # fails-when: a command's own fold is served once the command that made it has ended, so a decider of a later

@@ -638,6 +638,9 @@ door_land "$DG" "$DG_T"
 expect_eq "(gv1) with no verdict line the landing is refused goal-unverdicted, and nothing is merged" "2|1|$DG_H0" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -c "goal-unverdicted row=T1 record=record/goal-x.md — the goal 'x' reads its result from this record")|$(dl_head "$DG")"
 printf 'verdict: missed\n' >> "$DG/.bionic/docs/record/goal-x.md"
+door_run "$DG" bash "$DOOR_SPAWN" land "$DG_T" --by-hand --reason x --words 'nobody typed these'
+expect_contains "(gv1a) words no prompt holds: refused, told to pass their whole message" "words-unfound rc=" "$DOOR_OUT"
+expect_contains "(gv1a2) …whole message, typed after the ask" "pass their whole message, typed after the ask" "$DOOR_OUT"
 door_land "$DG" "$DG_T"
 expect_eq "(gv1b) with the line written it lands" "0|1" "$DOOR_RC|$(dl_published "$DG" T1 | /usr/bin/grep -c .)"
 expect_ne "(gv1c) …and the branch moved" "$DG_H0" "$(dl_head "$DG")"

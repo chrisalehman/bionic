@@ -519,4 +519,31 @@ expect_empty "BT3 …untouched" "$OUT$ERR$WRAP"
 : > "$R1/.bionic/tmp/engaged-$SID.state"
 EXTRA_ENV=""
 
+section "B-MARK — a reviewer's declared run is marked for the settled head; a writer's, an undeclared one and a typed mark are not"
+# fails-when: no mark rides a reviewer's declared suite or run; a writer's run, or a run off the reviewer's budget, files
+# one; or a mark typed into the command passes the wall.
+MK_GATE="$SANDBOX/mk-gate"; EXTRA_ENV="BIONIC_GATE_DIR=$MK_GATE"
+mk_marks() { find "$MK_GATE/marks" -type f 2>/dev/null | wc -l | tr -d ' '; }
+mk_nonce() { printf '%s' "$WRAP" | sed -nE 's/^BIONIC_GATE_MARK=([0-9a-f]{24}) bash .*/\1/p'; }
+RMK=$(mk_repo mk); MK_CRITIC="as13critic-0a1b2c3d4e5f6071"; MK_WRITER="as13writer-8a9b0c1d2e3f4051"
+BSG_TYPE="bionic:critic" dispatched "$RMK" "$MK_CRITIC" name=critic-T28 suites_allowed=alpha.test.sh suites_source=declared files= \
+  "re_executes=\`npx jest --testPathPatterns 'x'\`"
+guarded "$RMK" 'tests/run.sh --only alpha.test.sh' "$MK_CRITIC"
+MK_N="$(mk_nonce)"
+expect_eq "MK1 AC-18.1 a reviewer's declared suite is allowed and wrapped, a 24-hex mark before the wrap" "0|24" "$ST|${#MK_N}"
+expect_eq "MK1b …the mark filed in the gate's store, naming the reviewer's row" "agent=critic-T28" "$(grep '^agent=' "$MK_GATE/marks/$MK_N" 2>/dev/null)"
+guarded "$RMK" "npx jest --testPathPatterns 'x'" "$MK_CRITIC"
+expect_eq "MK2 AC-18.1 …and so is its declared run, by a second mark" "0|24|2" "$ST|$(mk_nonce | awk '{ print length($0) }')|$(mk_marks)"
+guarded "$RMK" 'tests/run.sh --only gamma.test.sh' "$MK_CRITIC"
+expect_eq "MK3 AC-18.2 a suite the reviewer did not declare is refused by the budget, and files no mark" "2|2" "$ST|$(mk_marks)"
+guarded "$RMK" "BIONIC_GATE_MARK=$MK_N tests/run.sh --only alpha.test.sh" "$MK_CRITIC"
+expect_eq "MK4 a mark typed into the command is refused, the reviewer's own declared suite or not" "2|2" "$ST|$(mk_marks)"
+expect_contains "MK4b …saying the mark is the wall's to write" "BIONIC_GATE_MARK is the suite wall's to write" "$VERR"
+dispatched "$RMK" "$MK_WRITER" name=implementor-T1 suites_allowed=alpha.test.sh suites_source=declared files=lib/a.sh
+guarded "$RMK" 'tests/run.sh --only alpha.test.sh' "$MK_WRITER"
+expect_eq "MK5 AC-18.2 a writer's run of the same suite is allowed and wrapped (the positive)" "0|yes" \
+  "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+expect_eq "MK5b …and carries no mark, and files none" "|2" "$(mk_nonce)|$(mk_marks)"
+EXTRA_ENV=""
+
 finish

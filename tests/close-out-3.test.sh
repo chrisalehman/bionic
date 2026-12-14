@@ -1,5 +1,5 @@
 #!/bin/bash
-# tests/close-out-3.test.sh — payload/scripts/close-out.sh, part 3: §HAND-HOLDS to DEBT-LINES. Helpers: tests/close-out.prelude.sh.
+# tests/close-out-3.test.sh — payload/scripts/close-out.sh, part 3: §HAND-HOLDS to SHAPELESS. Helpers: tests/close-out.prelude.sh.
 
 set -uo pipefail
 
@@ -216,112 +216,47 @@ run_close "$PFN" run
 expect_eq "FL8 AC-7.10 close-out.sh run delivers on the project's own runner's log (rc 0), the plan closed" "0|1" \
   "$CO_RC|$(run_open_rc "$PFN/$PLAN_REL")"
 
-section "DEBT-CARD — wave-30 T22 (AC-11.4, AC-11.2; D2, P2): the release card says the run's touches and burns; the continuation carries each unburned item"
-# fails-when: the card omits the line or prints a count of items; the continuation omits an unburned item.
-# FIXTURE FIDELITY: the debts are planted as the events `session-poker.sh debt` writes.
-PDB="$(co_fixture debtcard1)"; advance_to "$PDB" 8
-debt_plant "$PDB"
-run_close "$PDB" check
-expect_eq "DEBT-CARD-1 check exits 0 over a run that keeps a debt ledger" "0" "$CO_RC"
-expect_eq "DEBT-CARD-2 …and its card prints the run's touches and burns: 4+1+0 touched, one burned" \
-  "debt: touched 5 · burned 1" "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^debt: ')"
-run_close "$PDB" run
-expect_eq "DEBT-CARD-3 run exits 0" "0" "$CO_RC"
-expect_eq "DEBT-CARD-4 …and prints the same line once (AC-11.4), not the ledger's three items" \
-  "debt: touched 5 · burned 1" "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^debt: ')"
-expect_nonempty "DEBT-CARD-5 precondition: the extractor finds lines under ## Deferrals" "$(carry_section "$PDB/$CONT_REL")"
-expect_eq "DEBT-CARD-6 the continuation carries each unburned item, in ledger order, and not the burned one (AC-11.2)" \
-"debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=4 raised-by=record/wave-01-fixture/critic-structure.md from=$CARRY_W
-debt: pair_x unpinned-pair \"lib/d.sh:9\" touches=0 raised-by=record/wave-01-fixture/critic-adversarial.md from=$CARRY_W" \
-  "$(carry_section "$PDB/$CONT_REL" | /usr/bin/grep '^debt: ')"
-expect_absent "DEBT-CARD-7 …the burned item is not carried" "log_shim" "$(carry_section "$PDB/$CONT_REL")"
-
-PDN="$(co_fixture debtcard2)"; advance_to "$PDN" 8
-run_close "$PDN" run
-expect_eq "DEBT-CARD-8 a run with no ledger exits 0 and its card prints touched 0 · burned 0" \
-  "0|debt: touched 0 · burned 0" "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep '^debt: ')"
-expect_nonempty "DEBT-CARD-9 precondition: its continuation has a Deferrals heading to read" "$(/usr/bin/grep '^## Deferrals$' "$PDN/$CONT_REL")"
-expect_absent "DEBT-CARD-9b …and carries no debt line" "debt: " "$(carry_section "$PDN/$CONT_REL")"
-
-PDE="$(co_fixture debtcard3)"; advance_to "$PDE" 8
-debt_plant "$PDE"
-mkdir -p "$PDE/${CONT_REL%/*}"
-printf '# continuation — hand written\n\n## Deferrals\n\nnone, said the person\n' > "$PDE/$CONT_REL"
-run_close "$PDE" run
-expect_eq "DEBT-CARD-10 run over a written continuation exits 0" "0" "$CO_RC"
-
-section "DEBT-RECARRY — wave-30 T23 (A-orch-44; AC-11.2): an inherited debt line the run's ledger does not hold is carried again"
-# fails-when: an unadopted item is dropped, or an adopted one is carried twice.
-RC_FROM="from=$CARRY_PREV"
-RC_HELD="debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=2 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
-RC_PAID="debt: log_shim one-case-abstraction \"lib/c.sh:3\" touches=1 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
-RC_LOOSE="debt: orphan_x duplicate \"lib/z.sh:7\" touches=3 raised-by=record/$CARRY_PREV/critic-structure.md $RC_FROM"
-PRC="$(co_fixture debtrecarry1)"; advance_to "$PRC" 8
-debt_plant "$PRC"
-mkdir -p "$PRC/.bionic/docs/record/$CARRY_PREV"
-printf '%s\n' "# continuation — $CARRY_PREV" "" "## Deferrals" "" "$RC_HELD" "$RC_PAID" "$RC_LOOSE" \
-  "" "## Resume instruction" "" "nothing" > "$PRC/.bionic/docs/record/$CARRY_PREV/continuation.md"
-expect_eq "DEBT-RECARRY-0 precondition: card.sh inherited-debt reads the predecessor's three debt lines, as written" \
-"$RC_HELD
-$RC_PAID
-$RC_LOOSE" "$(bash "$REPO_ROOT/payload/scripts/card.sh" inherited-debt "$PRC/.bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md" 2>/dev/null)"
-run_close "$PRC" run
-expect_eq "DEBT-RECARRY-1 run exits 0 over a run that inherited three debt lines and keeps a ledger" "0" "$CO_RC"
-expect_eq "DEBT-RECARRY-2 the ledger's unburned items, then the inherited line no ledger holds, as written with its from=" \
-"debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=4 raised-by=record/wave-01-fixture/critic-structure.md from=$CARRY_W
-debt: pair_x unpinned-pair \"lib/d.sh:9\" touches=0 raised-by=record/wave-01-fixture/critic-adversarial.md from=$CARRY_W
-$RC_LOOSE" "$(carry_section "$PRC/$CONT_REL" | /usr/bin/grep '^debt: ')"
-expect_absent "DEBT-RECARRY-3 …the inherited line whose concept and kind the ledger holds is not carried twice" \
-  "touches=2 raised-by=record/$CARRY_PREV/critic-structure.md" "$(carry_section "$PRC/$CONT_REL")"
-expect_absent "DEBT-RECARRY-4 …nor the one the ledger burned" "log_shim" "$(carry_section "$PRC/$CONT_REL")"
-expect_absent "REG-1b …and never calls it the floor's result" "floor result" "$(cat "$PRC/$CONT_REL" 2>/dev/null)"
-PRN="$(co_fixture debtrecarry2)"; advance_to "$PRN" 8
-mkdir -p "$PRN/.bionic/docs/record/$CARRY_PREV"
-printf '%s\n' "# continuation — $CARRY_PREV" "" "## Deferrals" "" "$RC_HELD" "$RC_LOOSE" \
-  "" "## Resume instruction" "" "nothing" > "$PRN/.bionic/docs/record/$CARRY_PREV/continuation.md"
-run_close "$PRN" run
-expect_eq "DEBT-RECARRY-5 a run with no ledger exits 0 and carries both inherited debt lines, as written" \
-  "0|$RC_HELD
-$RC_LOOSE" "$CO_RC|$(carry_section "$PRN/$CONT_REL" | /usr/bin/grep '^debt: ')"
-
-section "DEBT-LINES — wave-36 T13 (D13; REQ-7 AC-7.8; A-orch-1): close-out carries only debt lines that parse, refusing a debt whose line does not, naming it"
-# fails-when: the continuation carries the unparseable line, or the next run's Step-1 card is refused on it.
-DL_BAD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
-DL_GOOD='run/v1|ev=debt|concept=hole_x|kind=hole|sites=lib/e.sh:5|raised-by=record/wave-01-fixture/assumptions.md#A-orch-46|touches=0|at=2026-10-04T12:00:00Z'
-PDL="$(co_fixture debtlines1)"; advance_to "$PDL" 8
-debt_plant "$PDL"
-DL_LED="$(run_log "$PDL/$PLAN_REL")"
-printf '%s\n' "$DL_BAD" >> "$DL_LED"
-seal_fixture "$PDL/$PLAN_REL" "$DL_LED"
-run_close "$PDL" check
-expect_eq "DEBT-LINES-1 check exits 0 over a debt with an unparseable line" "0" "$CO_RC"
-cp "$PDL/$PLAN_REL" "$SANDBOX/dl-plan-before"
-run_close "$PDL" run
-expect_eq "DEBT-LINES-2 AC-7.8 run refuses a debt with a space in its source field (exit 2)" "2" "$CO_RC"
-expect_false "DEBT-LINES-2c …and no continuation was written" test -e "$PDL/$CONT_REL"
-expect_true "DEBT-LINES-2d …the plan byte-identical, nothing done" cmp -s "$SANDBOX/dl-plan-before" "$PDL/$PLAN_REL"
-awk -v bad="$DL_BAD" -v good="$DL_GOOD" '$0 == bad { $0 = good } { print }' "$DL_LED" > "$DL_LED.new" && mv "$DL_LED.new" "$DL_LED"
-seal_fixture "$PDL/$PLAN_REL" "$DL_LED"
-run_close "$PDL" run
-expect_eq "DEBT-LINES-3b the corrected debt closes (exit 0)" "0" "$CO_RC"
-DL_CARRY="debt: hole_x hole \"lib/e.sh:5\" touches=0 raised-by=record/wave-01-fixture/assumptions.md#A-orch-46 from=$CARRY_W"
-expect_eq "DEBT-LINES-3c …and the continuation carries the unburned items, the corrected one last" \
-"debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=4 raised-by=record/wave-01-fixture/critic-structure.md from=$CARRY_W
-debt: pair_x unpinned-pair \"lib/d.sh:9\" touches=0 raised-by=record/wave-01-fixture/critic-adversarial.md from=$CARRY_W
-$DL_CARRY" "$(carry_section "$PDL/$CONT_REL" | /usr/bin/grep '^debt: ')"
-DL_REQ="$PDL/.bionic/docs/specs/epic-fx/wave-02-next.requirements.md"; mkdir -p "${DL_REQ%/*}"
+section "§NO-CARRY — the close carries no debt line, and the next run's Step 1 card says once how many an older continuation held"
+# A run's log and its predecessor's continuation written before the list was deleted hold `debt` events and `debt:`
+# lines; the close reads none of them, and the card counts them dropped on one line.
+# fails-when: the close still carries a debt line or prints the debt count; the card refuses a debt: line, counts it as
+# inherited, or says nothing of it.
+NC_OLD='run/v1|ev=debt|concept=tree_count|kind=duplicate|sites=lib/a.sh:1|raised-by=record/wave-01-fixture/critic-structure.md|touches=4|at=2026-10-04T12:00:00Z'
+NC_D1="debt: tree_count duplicate \"lib/a.sh:1, lib/b.sh:2\" touches=2 raised-by=record/$CARRY_PREV/critic-structure.md from=$CARRY_PREV"
+NC_D2="debt: log_shim one-case-abstraction \"lib/c.sh:3\" touches=1 raised-by=record/$CARRY_PREV/critic-structure.md from=$CARRY_PREV"
+NC_D3="debt: hole_x hole \"lib/e.sh:5\" touches=0 raised-by=record/$CARRY_PREV/assumptions.md A-1 from=$CARRY_PREV"
+nc_cont() {  # <file> <wave> -> a continuation as 2.9.0 wrote it: three debt: lines under ## Deferrals, the last of no shape
+  mkdir -p "${1%/*}" && printf '%s\n' "# continuation — $2" "" "## Deferrals" "" "$NC_D1" "$NC_D2" "$NC_D3" \
+    "" "## Resume instruction" "" "nothing" > "$1"
+}
+PNC="$(co_fixture nocarry1)"; advance_to "$PNC" 8
+NC_LOG="$(run_log "$PNC/$PLAN_REL")"; mkdir -p "${NC_LOG%/*}"; printf '%s\n' "$NC_OLD" >> "$NC_LOG"; seal_fixture "$PNC/$PLAN_REL" "$NC_LOG"
+nc_cont "$PNC/.bionic/docs/record/$CARRY_PREV/continuation.md" "$CARRY_PREV"
+run_close "$PNC" run
+expect_eq "NC-1 the close over an old debt event and an inherited continuation of debt: lines exits 0, printing no debt line" "0|0" \
+  "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -c '^debt: ' || true)"
+expect_nonempty "NC-2 precondition: its continuation has a Deferrals heading to read" "$(/usr/bin/grep '^## Deferrals$' "$PNC/$CONT_REL")"
+expect_eq "NC-2b …and carries no debt: line, neither the run's nor the inherited ones" "0" \
+  "$(carry_section "$PNC/$CONT_REL" | /usr/bin/grep -c '^debt: ' || true)"
+nc_cont "$PNC/$CONT_REL" "$CARRY_W"
+NC_REQ="$PNC/.bionic/docs/specs/epic-fx/wave-02-next.requirements.md"; mkdir -p "${NC_REQ%/*}"
 printf '%s\n' '---' 'sdlc-step: 1' 'working-branch: wave/02-next' 'integration-branch: main' 'base-sha: abc1234' '---' '' \
-  '# next wave · requirements' '' '## Goal' '' 'Read the debt the predecessor carried.' '' \
+  '# next wave · requirements' '' '## Goal' '' 'Start after an older release.' '' \
   '## Not Doing' '' '- Nothing excluded.' '' '## Requirements and acceptance criteria' '' \
-  '### REQ-1 — the one requirement' '' 'The next run reads the debt its predecessor carried.' '' \
-  'provenance: user 2026-10-13 "carry it"' \
-  '- AC-1.1 the criterion. Fails when: it does not hold.' > "$DL_REQ"
-DL_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$DL_REQ" 2>"$SANDBOX/dl-card.err" 0<&-)"; DL_CRC=$?
-expect_eq "DEBT-LINES-4 AC-7.8 the next run's card.sh step1 over the continuation renders (exit 0, nothing refused)" "0|" \
-  "$DL_CRC|$(cat "$SANDBOX/dl-card.err")"
-# DEBT-LINES-4's exit 0 is the proof the corrected line parses.
-DL_N="$(carry_section "$PDL/$CONT_REL" | /usr/bin/grep -c -e '^deferred: ' -e '^debt: ' | tr -d ' ')"
-expect_absent "DEBT-LINES-4c …printing none of them, the corrected debt line included" "hole_x hole" "$DL_CARD"
+  '### REQ-1 — the one requirement' '' 'The next run starts.' '' \
+  'provenance: user 2026-10-13 "start it"' \
+  '- AC-1.1 the criterion. Fails when: it does not hold.' > "$NC_REQ"
+NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>"$SANDBOX/nc-card.err" 0<&-)"; NC_CRC=$?
+expect_eq "NC-3 the next run's Step 1 card over a continuation of three debt: lines renders (exit 0, nothing refused), the one of no shape included" "0|" \
+  "$NC_CRC|$(cat "$SANDBOX/nc-card.err")"
+expect_eq "NC-4 …says once that the three were dropped, and counts none of them inherited" \
+  "1|1|0 inherited" \
+  "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '3 debt: lines of an older release dropped' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -o '[0-9]* inherited')"
+expect_absent "NC-4b …and prints none of the lines themselves" "tree_count" "$NC_CARD"
+printf '%s\n' "# continuation — $CARRY_W" "" "## Deferrals" "" "none" "" "## Resume instruction" "" "nothing" > "$PNC/$CONT_REL"
+NC_CARD="$(bash "$REPO_ROOT/payload/scripts/card.sh" step1 "$NC_REQ" 2>/dev/null 0<&-)"
+expect_eq "NC-5 control: a continuation with no debt: line draws the Inherited line and no word of debt" "1|0" \
+  "$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c '0 inherited' || true)|$(printf '%s\n' "$NC_CARD" | /usr/bin/grep -c 'debt: line' || true)"
 
 section "SHAPELESS — a disposal of no shape makes the close refuse, naming it"
 # fails-when: the close throws away the words of the card's refusal.

@@ -162,11 +162,12 @@ sched_owed() {
 
 # --- the plan report
 #
-# The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn`, a refusal on record) lines, said once by every arm that decides; the step holds
-# stay in `SCHED_HOLDS` for the no-FILL line. Called under `tick_plan_memoised`.
+# The HELD (`ext:<slug>`), LEDGER (`units_findings`) and UNBORN (`units_unborn_holds`) lines, said once by every arm that
+# decides; the step holds stay in `SCHED_HOLDS` for the no-FILL line. An unborn row that holds a row or was refused is
+# owed, so the watch wakes on it; one only written and holding nothing is said. Called under `tick_plan_memoised`.
 # Set in hooks/session-poker.sh, before any part loads: SCHED_HOLDS.
 tick_plan_report() {
-  local step hold finding kind rest val
+  local step hold finding kind rest val held line
   SCHED_HOLDS=""
   [ -n "${SCHED_PLAN:-}" ] && [ "$POKER_RUN_OPEN" != unreadable ] || return 0
   step="$(fill_step_token "$SCHED_PLAN")"
@@ -188,10 +189,16 @@ EOF
   done <<EOF
 $(units_findings "$SCHED_PLAN" "$(units_run_rosters "${ROSTER_FILE%/*}" "$SCHED_PLAN" "$ROSTER_FILE")" 2>/dev/null)
 EOF
-  while IFS=$'\t' read -r hold finding; do
-    [ -z "$finding" ] || say "UNBORN $hold — refused: $(clean "$finding")"
+  while IFS=$'\t' read -r hold finding held; do
+    [ -n "$hold" ] || continue
+    line="UNBORN $hold — holds ${held:-nothing}${finding:+; refused: $(clean "$finding")}"
+    if [ -n "$held$finding" ]; then
+      tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's words (task-add $hold --drop '<their words>')" "$line" "$held"
+    else
+      say "$line"
+    fi
   done <<EOF
-$(units_unborn "$SCHED_PLAN" 2>/dev/null)
+$(units_unborn_holds "$SCHED_PLAN" "$step" 2>/dev/null)
 EOF
   return 0
 }
@@ -453,7 +460,7 @@ tick_standing_lines() {
   while IFS=$'\t' read -r s h c l; do
     [ -n "$s" ] || continue
     [ "$TICK_UNCHANGED" = yes ] || case "${TICK_STANDING_NAMED:-}" in *"|$s@$h|"*) continue ;; esac
-    say "standing red $s at ${h:0:8}: its failing lines fail at the accepted head too"
+    say "$(line_open_said standing "$s" "$h")"
   done < <(line_standing_open "$LT_REC" 2>/dev/null)
   return 0
 }
@@ -462,7 +469,7 @@ tick_slow_lines() {
   local s n
   [ -n "${LT_REC:-}" ] && bionic_need line.sh line_slow_open || return 0
   while IFS=$'\t' read -r s n; do
-    [ -z "$s" ] || say "slow $s ${n}s at its last landing: over ten minutes, split it"
+    [ -z "$s" ] || say "$(line_open_said slow "$s" "$n")"
   done < <(line_slow_open "$LT_REC" 2>/dev/null)
   return 0
 }
@@ -1160,13 +1167,13 @@ tick_watch_facts() {  # <file>
           standing) LT_H="$(lt_f head)"
             case $'\n'"$LT_STOPEN" in *$'\n'"$(lt_f suite)"$'\t'"$LT_H"$'\t'*)
               TICK_STANDING_NAMED="$TICK_STANDING_NAMED|$(lt_f suite)@$LT_H|"
-              note "standing red $(lt_f suite) at ${LT_H:0:8}: its failing lines fail at the accepted head too; log $(lt_f log)" ;; esac ;;
+              note "$(line_open_said standing "$(lt_f suite)" "$LT_H"); log $(lt_f log)" ;; esac ;;
           stalled) note "stalled $(lt_f row) — two runs ended with no verdict and no third starts; logs $(lt_f logs)" ;;
           returned) TICK_RETURNS="$TICK_RETURNS$LT_EV"$'\n'; continue ;;
           check) LT_E="the whole run, request $(lt_f req)"
             [ "$(lt_f on)" = whole ] || LT_E="the publish, held by request $(lt_f req)"
             say "WAITING $(lt_f row) — on ${LT_E}; it goes on when that ends" ;;
-          *) LT_ON=""; [ "$(lt_f suites)" != none ] || LT_ON=" — on the quick checks alone; its change adds or changes no suite"
+          *) LT_ON=""; [ "$(lt_f suites)" != none ] || [ -n "$(lt_f command)" ] || LT_ON=" — $(line_quick_words)"
              case "$(lt_f kind)" in queue|record) [ -n "$LT_SEED" ] || tick_owe LANDED "$(lt_f row)" "mark its task completed: TaskUpdate, then TaskList" "LANDED $(lt_f row) $(lt_f commit)${LT_ON}" "$(lt_f commit)" ;; esac ;;
         esac
         tick_told "$LT_EV"
@@ -1362,7 +1369,7 @@ BACKSTOP_ROWS
       fi
       # A record row nobody launches lands the same way once ready and its record stands; a reason is said on every tick.
       TICK_OWN="$(units_rows "$POKER_RUN_PLAN" 2>/dev/null | awk -F'\t' "$(_units_cell_awk)"'$10 == "pending" && $11 !~ /[A-Za-z0-9]/ \
-          && $3 ~ /^(test|verify|review|doc|integrate)$/ && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
+          && $3 ~ /^(test|verify|walk|review|doc|integrate)$/ && !($3 == "test" && marked($4)) && ($5 == "" || $5 == "-" || $5 == "—" || tolower($5) == "orchestrator") {
         printf "%s\t%s\t%s\n", $1, $3, $9 }')"
       TICK_OWN_STANDS=""; TICK_DOCS="$(docs_root "$REPO_REAL" 2>/dev/null)"
       while IFS=$'\t' read -r BS_ID BS_KIND BS_FILES; do

@@ -145,7 +145,7 @@ if [ "$EVENT" != "PostToolUse" ] && bionic_judged; then bionic_deadline_arm guar
 if [ "$EVENT" != "PostToolUse" ] && [ "$BIONIC_ENGAGED" = 1 ]; then
   case "$FILE_PATH" in
     *memory*)
-      GS_MEM_ROOT="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}}"
+      GS_MEM_ROOT="$(bionic_need roots.sh claude_home && claude_home)"
       case "$GS_MEM_ROOT" in
         '~'|'~/'*)             GS_MEM_ROOT="${HOME:-}${GS_MEM_ROOT#\~}" ;;
         '$HOME'|'$HOME/'*)     GS_MEM_ROOT="${HOME:-}${GS_MEM_ROOT#\$HOME}" ;;

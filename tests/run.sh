@@ -194,9 +194,11 @@ if [ "$DRY_RUN" -eq 0 ] && _gate_load && declare -F gate_order >/dev/null 2>&1 &
   exit 1
 fi
 # A SETTLED HEAD (lib/gate.sh `gate_settled`): in the working checkout a run nothing owes is the person's to ask for.
-if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO")"; then
+# A whole run is asked as one, since a repeat recorded at the head is owed that run alone.
+_settled_mode=whole; [ "$ONLY" -eq 0 ] || _settled_mode=only
+if [ "$DRY_RUN" -eq 0 ] && declare -F gate_settled >/dev/null 2>&1 && _settled="$(gate_settled "$REPO" "$_settled_mode")"; then
   echo "tests/run.sh: refused — the proof of ${_settled:0:8} is settled (${_settled#* }); a run nothing owes is the person's: decisions put D<n> '<title>'."
-  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), a run with the person's reason (regression-run --starter person --reason '<why>'), any run in a row's own tree. Nothing was run."
+  echo "tests/run.sh: owed, and run: a landing's own suites, a planned run (session-poker.sh regression-run --for <row>), one repeat once code has landed past the last full run (regression-run --repeat --why '<why>') and any further one on the person's words (regression-run --repeat --starter person --reason '<their words>'), a reviewer's declared suites, any run in a row's own tree. Nothing was run."
   exit 1
 fi
 

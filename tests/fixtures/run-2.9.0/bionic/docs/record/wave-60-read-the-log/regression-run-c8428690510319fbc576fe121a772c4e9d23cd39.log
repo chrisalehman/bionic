@@ -1,0 +1,104 @@
+head=c8428690510319fbc576fe121a772c4e9d23cd39 dirty=0
+command: tests/run.sh
+env: os=darwin bash=3.2.57(1)-release locale=en_US.UTF-8 path=/private/var/folders/7h/8zvh43195w1bss9yncz16yfh0000gn/T/tmp.8ETUmpQLD6/pin
+head=c8428690510319fbc576fe121a772c4e9d23cd39 dirty=0
+Roots: hooks=/frozen/bionic/.bionic/tmp/scratch/8e3dfc64-3ec3-4afd-9580-d1ff3569e3b8/whole-run-2/repo/hooks skills=/frozen/bionic/.bionic/tmp/scratch/8e3dfc64-3ec3-4afd-9580-d1ff3569e3b8/whole-run-2/repo/skills scripts=/frozen/bionic/.bionic/tmp/scratch/8e3dfc64-3ec3-4afd-9580-d1ff3569e3b8/whole-run-2/repo
+
+Gating suites:
+rung=13/13 band=clear samples=1
+  alive.test.sh                        ✓ PASS
+  archive.test.sh                      ✓ PASS
+  background-suite-guard.test.sh       ✓ PASS
+  binding.test.sh                      ✓ PASS
+  booked.test.sh                       ✓ PASS
+  brief-file.test.sh                   ✓ PASS
+  canonical-sdlc-evidence-gate-2.test.sh ✓ PASS
+  canonical-sdlc-evidence-gate.test.sh ✓ PASS
+  canonical-sdlc-governing-skill.test.sh ✓ PASS
+  close-out-1.test.sh                  ✓ PASS
+  close-out-3.test.sh                  ✓ PASS
+  close-replay-single.test.sh          ✓ PASS
+  context.test.sh                      ✓ PASS
+  detect-probes.test.sh                ✓ PASS
+  detect.test.sh                       ✓ PASS
+  dispatch-preflight-3.test.sh         ✓ PASS
+  doctor-patrol.test.sh                ✓ PASS
+  doctor-restart.test.sh               ✓ PASS
+  doctor-walls.test.sh                 ✓ PASS
+  doctor.test.sh                       ✓ PASS
+  door-landing-2.test.sh               ✓ PASS
+  door-landing.test.sh                 ✓ PASS
+  engage.test.sh                       ✓ PASS
+  execution-recorder.test.sh           ✓ PASS
+  exits.test.sh                        ✓ PASS
+  fail-direction-table.test.sh         ✓ PASS
+  farm-out-reminder.test.sh            ✓ PASS
+  fold.test.sh                         ✓ PASS
+  framework.test.sh                    ✓ PASS
+  gate.test.sh                         ✓ PASS
+  grant.test.sh                        ✓ PASS
+  handoff-file.test.sh                 ✓ PASS
+  hook-timeout.test.sh                 ✓ PASS
+  hooks-closed.test.sh                 ✓ PASS
+  inbox.test.sh                        ✓ PASS
+  landing-gate.test.sh                 ✓ PASS
+  landing-line-1.test.sh               ✓ PASS
+  landing-line-2.test.sh               ✓ PASS
+  landing-line-3.test.sh               ✓ PASS
+  live-agents.test.sh                  ✓ PASS
+  loader.test.sh                       ✓ PASS
+  log.test.sh                          ✓ PASS
+  notify.test.sh                       ✓ PASS
+  opinion.test.sh                      ✓ PASS
+  patrol-duties-gate.test.sh           ✓ PASS
+  patrol-revive.test.sh                ✓ PASS
+  patrol-stale.test.sh                 ✓ PASS
+  permission-answer.test.sh            ✓ PASS
+  permission-effects.test.sh           ✓ PASS
+  placement.test.sh                    ✓ PASS
+  plan-page.test.sh                    ✓ PASS
+  pr-route-2.test.sh                   ✓ PASS
+  pr-route.test.sh                     ✓ PASS
+  proof-at-head.test.sh                ✓ PASS
+  reader.test.sh                       ✓ PASS
+  rehearsal-failed-review.test.sh      ✓ PASS
+  release-approval-2.test.sh           ✓ PASS
+  release-check.test.sh                ✓ PASS
+  root.test.sh                         ✓ PASS
+  run-keys.test.sh                     ✓ PASS
+  run-mend.test.sh                     ✓ PASS
+  run-predicate.test.sh                ✓ PASS
+  run.test.sh                          ✓ PASS
+  said.test.sh                         ✓ PASS
+  scale-profile.test.sh                ✓ PASS
+  session-poker-2.test.sh              ✓ PASS
+  session-poker-3.test.sh              ✓ PASS
+  session-poker-4.test.sh              ✓ PASS
+  session-poker-5.test.sh              ✓ PASS
+  session-poker-6.test.sh              ✓ PASS
+  session-poker.test.sh                ✓ PASS
+  session-sweep.test.sh                ✓ PASS
+  session-sweeper.test.sh              ✓ PASS
+  session.test.sh                      ✓ PASS
+  slots.test.sh                        ✓ PASS
+  slow-suite.test.sh                   ✓ PASS
+  spawn-worktree.test.sh               ✓ PASS
+  speed.test.sh                        ✓ PASS
+  stash-wall.test.sh                   ✓ PASS
+  stop-check.test.sh                   ✓ PASS
+  stop-orders.test.sh                  ✓ PASS
+  stop.test.sh                         ✓ PASS
+  time-target.test.sh                  ✓ PASS
+  time.test.sh                         ✓ PASS
+  units.test.sh                        ✓ PASS
+  version-compare.test.sh              ✓ PASS
+  watch-hook.test.sh                   ✓ PASS
+  watch-wake.test.sh                   ✓ PASS
+  watch.test.sh                        ✓ PASS
+  worktree.test.sh                     ✓ PASS
+──────────────────────────────────────────────
+Gating: 90 passed, 0 failed
+Wall: 1493s · work 14078s · width 13 · last time-target.test.sh
+env: os=darwin bash=3.2.57(1)-release locale=en_US.UTF-8 path=/private/var/folders/7h/8zvh43195w1bss9yncz16yfh0000gn/T/tmp.8ETUmpQLD6/pin
+All gating suites green ✓
+rc=0

@@ -160,22 +160,28 @@ owed_drawn() {
     END { if (l != "" && !(l in C)) print S[l] }'
 }
 
-# The plan's text as last approved is `<seal file>.approved` in place of `.seal`, one a plan: outside every tree, and
-# shell writes there are walled. owed_approved <plan> -> its path; rc 1 when none stands.
+# The approved plan text is the seal file's `.approved`, or `.approving` before approval: outside every
+# tree, walled to shell writes; read while its sum is the newest step approval's, or none.
+# owed_approved <plan> -> its path; 1 none stands, 2 none kept.
 owed_approved() {
-  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && [ -f "${_SEAL_FILE%.seal}.approved" ] || return 1
-  printf '%s\n' "${_SEAL_FILE%.seal}.approved"
+  local a s=""
+  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" \
+    && bionic_need proof.sh _proof_index && _proof_index "$1" || return 1
+  ! _proof_index_find P || s="$_PROOF_HIT"
+  [ -z "$s" ] || [ "$(cksum 2>/dev/null < "$a")" = "$s" ] || { a="${a%ed}ing"; [ "$(cksum 2>/dev/null < "$a")" = "$s" ] || return 2; }
+  [ -f "$a" ] || return 1
+  printf '%s\n' "$a"
 }
 
-# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes are kept as approved, whole by one mv; rc 1 when
-# not, bytes other than the drawn <cksum> included.
+# owed_approved_keep <plan> [<cksum> [approving]] -> 0 when the plan's bytes, of <cksum> if named, are kept by one mv.
 owed_approved_keep() {
   local tmp
   [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
     && bionic_new "$_SEAL_HOME/.new" || return 1
   tmp="$BIONIC_NEW"
   cp "$1" "$tmp" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(cksum < "$tmp")" = "$2" ]; } \
-    && mv -f "$tmp" "${_SEAL_FILE%.seal}.approved" 2>/dev/null && return 0
+    && mv -f "$tmp" "${_SEAL_FILE%.seal}.${3:-approved}" 2>/dev/null \
+    && { [ -n "${3:-}" ] || rm -f "${_SEAL_FILE%.seal}.approving"; return 0; }
   rm -f "$tmp"; return 1
 }
 
@@ -236,7 +242,7 @@ owed_rounds() {
   printf '%s\n' "$l" | OWED_P="^(${1})\$" awk -F'|' "$_READER_AWK"'
     function round(k, r, st, o, c) { printf "%s\t%s\t%s\t%s\t%s\n", k, r, st, o, c }'"$_OWED_ROUND_AWK"
 }
-# The one projection of an ask event into a round: a caller defines `round(key, round, open|closed, opened, closed)`.
+# An ask event as a round: a caller defines `round(key, round, open|closed, opened, closed)`.
 _OWED_ROUND_AWK='
   { k = line_kv("key"); r = line_kv("round") }
   k == "" || k !~ ENVIRON["OWED_P"] { next }
@@ -252,10 +258,10 @@ owed_stops() {
     END { if (a != "") printf "%d\t%s\n", n, u ? "unverified" : sprintf("%d", t / 60 + 0.5) }')" && [ -n "$l" ] && printf '%s\n' "$l"
 }
 
-# owed_approved_ready [<key>] -> the approval's epoch (default step3) over the facts made ready.
+# owed_approved_ready [<key>] -> the first approval's epoch (default step3) over the facts made ready.
 owed_approved_ready() {
   _proof_facts_awk -F'|' -v k="${1:-step3}" "$_TIME_ISO_AWK$_READER_AWK$_OWED_EP_AWK"'
-    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("at")) }
+    ev() == "approval" && line_kv("key") == k { e = ep(line_kv("first") != "" ? line_kv("first") : line_kv("at")) }
     END { if (e != "" && e >= 0) print e }'
 }
 

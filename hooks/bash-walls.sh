@@ -131,7 +131,7 @@ if [ "$_bw_mem" = 0 ]; then
 fi
 if [ "$_bw_mem" = 1 ] && wall_libs memory-store cmd-class.sh; then
   BIONIC_WRITE_TARGETS=$(cmd_write_targets "$COMMAND" "$BIONIC_CWD")
-  _bw_ch="${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}}"
+  _bw_ch="$(bionic_need roots.sh claude_home && claude_home)"
   case "$_bw_ch" in
     '~'|'~/'*)             _bw_ch="${HOME:-}${_bw_ch#\~}" ;;
     '$HOME'|'$HOME/'*)     _bw_ch="${HOME:-}${_bw_ch#\$HOME}" ;;

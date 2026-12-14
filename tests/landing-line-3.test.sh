@@ -483,8 +483,69 @@ expect_eq "GROWTH-3 with no approved text a bare birth is the start verb's of a 
 added: T6 · regression y.test.sh" "$(GR_RUN "$GR_P")"
 GR_W="$(ll_rworld)"
 ll_verb "$GR_W" T1
-expect_eq "GROWTH-4 the landing report carries the growth line, next after LANDED and its debt line" "0|LANDED T1|rows: 1" \
-  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)|$(printf '%s\n' "$LL_OUT" | awk '/^LANDED / { on = 1; next } on && /^debt: / { next } on { print substr($0, 1, 6); exit }')$(printf '%s\n' "$LL_OUT" | grep -c '^rows: [0-9]* planned · [0-9]* added')"
+expect_eq "GROWTH-4 the landing report carries the growth line, next after LANDED" "0|LANDED T1|rows: 1" \
+  "$LL_RC|$(printf '%s\n' "$LL_OUT" | grep '^LANDED ' | cut -d' ' -f1-2)|$(printf '%s\n' "$LL_OUT" | awk '/^LANDED / { on = 1; next } on { print substr($0, 1, 6); exit }')$(printf '%s\n' "$LL_OUT" | grep -c '^rows: [0-9]* planned · [0-9]* added')"
+
+section "§ADMITTED: a task declaring a suite red until a named event lands red and writes its admitted line; the gate holds it open once the event has passed (AC-26.5)"
+# fails-when: the landing publishes a declared red without writing its admitted line, or refuses it (AD-1); `reader_q_debts` loses its
+# admitted rows, so the brief and the tick no longer see a red the row may land with (AD-3, AD-m); the gate reads the debt closed
+# before a green run follows the event, or open after one (AD-5, AD-6, AD-7).
+ad_lib() { printf '%s' "$REPO/payload/scripts/lib"; }
+ad_ask() {  # <plan> [<sed over reader_q_debts>] -> the plan's `debts` answer through the one fold the brief and the tick ask
+  bash -c '. "$1/run.sh" && . "$1/proof.sh" && _proof_reader_load || exit 9
+    if [ -n "${3:-}" ]; then eval "$(declare -f reader_q_debts | sed "$3")"; fi
+    _proof_ask "$2" reader_q_debts "$2"' _ "$(ad_lib)" "$1" "${2:-}"
+}
+ad_open() {  # <plan> -> each debt the gate leaves open, as the commit wall reads it (lib/walls.sh `_eg_reading_gaps`)
+  bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9
+    rec="$(proof_debt_record "$2")" || exit 8
+    { proof_approval_lines "$2" && proof_lines "$2"; } | proof_debts_open "$(proof_debts_read "$rec" "$2")"' _ "$(ad_lib)" "$1"
+}
+ad_write() {  # <plan> <at> <writer> <field>... -> one event of the run's log, dated <at>, by the library's own writer
+  LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; plan="$2"; w="$3"; shift 3; "$w" "$plan" "$@"' \
+    _ "$(ad_lib)" "$1" "${@:3}" 2>/dev/null
+}
+AD="$(ll_world)"; HAD="$(ll_head "$AD")"; PAD="$(ll_plan "$AD")"
+ll_launch "$AD" T1 a.test.sh lands_red='a.test.sh until approval:go'
+ll_redsuite "$AD" T1 a
+ll_verb "$AD" T1
+TAD="$(git -C "$AD" rev-parse refs/heads/wt/T1 2>/dev/null)"; KAD="$(ll_field "$(ll_ev "$AD" published)" commit)"
+expect_eq "(AD-1) a red candidate on the suite its row declared lands (exit 0), the branch moves to the candidate" "0 $KAD" "$LL_RC $(ll_head "$AD")"
+expect_nonempty "(AD-1-pre) the landing published a candidate" "$KAD"
+expect_contains "(AD-1) …printing the debt it owes, the suite named" "DEBT T1 a.test.sh — published red on the declared suite; the run owes a green run of a.test.sh" "$LL_OUT"
+expect_regex "(AD-1) …the verdict on that candidate is red" "^run/v1\\|ev=verdict\\|row=T1\\|commit=${KAD}\\|suite=a.test.sh\\|result=red\\|" "$(ll_ev "$AD" verdict)"
+expect_regex "(AD-2) …and the admitted line names the row, its branch, its head, the suite and the event it waits on" \
+  "^run/v1\\|ev=admitted\\|id=[^|]+\\|row=T1\\|branch=wt/T1\\|head=${TAD}\\|suite=a.test.sh\\|token=approval:go\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$(ll_ev "$AD" admitted)"
+AD_ID="$(ll_field "$(ll_ev "$AD" admitted)" id)"
+# The control: the same red with nothing declared lands nothing and writes no admitted line.
+AN="$(ll_world)"; HAN="$(ll_head "$AN")"
+ll_launch "$AN" T1 a.test.sh
+ll_redsuite "$AN" T1 a
+ll_verb "$AN" T1
+expect_eq "(AD-1c) the same red with no declaration is refused (exit 1), nothing published, no admitted line" "1 $HAN 0" \
+  "$LL_RC $(ll_head "$AN") $(ll_ev "$AN" admitted | grep -c . || :)"
+expect_contains "(AD-1c) …printing RED, so the declaration is what let the first land" "RED T1 a.test.sh" "$LL_OUT"
+# The reader the brief's Lands-red line and the tick's declared-red check ask.
+AD_Q="$(ad_ask "$PAD")"
+expect_eq "(AD-3) the debts the reader holds open for the run: the one admitted line, as the landing wrote it" "1 $AD_ID" \
+  "$(printf '%s\n' "$AD_Q" | grep -c '|ev=admitted|') $(ll_field "$(printf '%s\n' "$AD_Q" | grep '|ev=admitted|')" id)"
+AD_M="$(ad_ask "$PAD" '/e == "admitted"/d; /e == "void"/d')"
+expect_eq "(AD-m) MUTANT the admitted rows dropped from reader_q_debts: the reader holds none open (the case can fail)" "0" \
+  "$(printf '%s\n' "$AD_M" | grep -c '|ev=admitted|' || :)"
+# The gate's reading of the record the landing wrote; the debt stays open until a green run follows the event.
+RAD="$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_debt_record "$2"' _ "$(ad_lib)" "$PAD")"
+expect_regex "(AD-4) the gate reads the debt off the landing's own record: suite, event and the time it landed" \
+  "^a\\.test\\.sh	approval:go	[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" \
+  "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_debts_read "$2" "$3"' _ "$(ad_lib)" "$RAD" "$PAD")"
+expect_eq "(AD-5) before the event the next commit is refused: the debt is open" "debt	a.test.sh	approval:go" "$(ad_open "$PAD")"
+expect_true "(AD-6-pre) the approval the debt waits on is written to the run's log" ad_write "$PAD" 2099-01-01T00:00:00Z proof_approval_event go by=fixture said=go
+expect_eq "(AD-6-pre) …and the gate reads it, by the name the declaration gave" "approved: go by fixture 2099-01-01T00:00:00Z" \
+  "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approval_lines "$2"' _ "$(ad_lib)" "$PAD" | /usr/bin/grep '^approved: go ')"
+expect_eq "(AD-6) the event has passed and the suite is still red (no green run after it): the next commit is refused, the debt open" \
+  "debt	a.test.sh	approval:go" "$(ad_open "$PAD")"
+expect_true "(AD-7-pre) a regression run dated after the approval is written to the run's log" \
+  ad_write "$PAD" 2099-01-01T00:00:09Z proof_event kind=regression head="$KAD" evidence=record/ad-floor.log
+expect_empty "(AD-7) a regression run after the event clears it: nothing is held open" "$(ad_open "$PAD")"
 
 section "§WORLD: a world that lies inside a checkout ends the suite that sourced it"
 # fails-when: the refusal returns to the sourcing suite, which goes on and commits the checkout's tracked change.

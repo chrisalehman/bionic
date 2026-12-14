@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for hooks/session-poker.sh — shard 6: §SEV, §DEBT-PARSE, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
+# Tests for hooks/session-poker.sh — shard 6: §SEV, §FLAG-FINDING, §NO-DEBT, §LINE-TELL, §COPIED-LOG, §REPLY-SEQ, §BRIEF-PINS,
 # §AMEND-NARROW, §REVIEW-FILES. Shard 6; the suite's design is in tests/session-poker.test.sh's header.
 
 set -uo pipefail
@@ -272,7 +272,8 @@ expect_eq "(sev9) to=deferred with its sentence, the one known-limits-part print
 SEV_OWED="$(sev_lines)"
 expect_contains "SEV-owed the standing findings print the newest pass's deferral with the table's priority" \
   'record/wave-01-fixture/f-said.md#2 S2 off defer "the second deferral"' "$SEV_OWED"
-expect_absent "SEV-owed2 …and not a deferral of a pass the newer one superseded" "sh-defer-unsure.md#1 " "$SEV_OWED"
+expect_contains "SEV-owed2 …and a deferral of a pass a newer one replaced, unrestated and unsettled, still stands" \
+  "record/wave-01-fixture/sh-defer-unsure.md#1 S3 on defer" "$SEV_OWED"
 expect_eq "SEV-owed3 …each finding once" "1" \
   "$(printf '%s\n' "$SEV_OWED" | /usr/bin/grep -c 'f-said.md#1 ')"
 
@@ -409,213 +410,36 @@ expect_eq "SEV-waive4 with the sentence cut from the block, the render runs and 
 expect_eq "SEV-waive4b …and the sentence's extractor finds nothing in it" "" "$(sev_waive "${SEV_CUT#*|}")"
 POKE_BOUND="$SEV_BOUND_WAS"
 
-section "§DEBT-PARSE §DEBT-LEDGER §DEBT-ADVISORY (the verb half): a debt: line is a flag-class finding the reader names by kind and concept, and the run's ledger holds one line per item (wave-30 T22; REQ-11 AC-11.1, AC-11.2, AC-11.3; D2, P2; A-orch-8)"
-# severity.md writes `debt: <kind> <concept> <path>:<line>[, …]` flush left beside the `finding:` lines, uncounted in
-# `findings:`; `proof_findings` reads it as a flag-class line, and one carrying a severity or reach word, or a kind
-# outside the debt table, is refused. `session-poker.sh debt` appends each debt to the run's log.
-dbt_read() {
-  bash -c '. "$1"; proof_reading "$2" adversarial "" 1; echo " rc=$?"' _ "$1" "$2" 2>/dev/null
-}
-dbt_rows() { bash -c '. "$1"; o="$(proof_findings "$2")"; r=$?; printf "%s rc=%s\n" "$o" "$r"' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
-sev_rec dbt-only flag "findings: 0" "debt: one-case-abstraction log_shim lib/a.sh:4"
-expect_regex "DEBT-P1 §DEBT-PARSE a pass whose one finding is a debt: line reads as flag (A-orch-8)" "^flag piece [0-9a-f]+ rc=0$" \
-  "$(dbt_read "$SEV_LIB" "$SEV_DIR/dbt-only.md")"
-sev_rec dbt-pass pass "findings: 0" "debt: one-case-abstraction log_shim lib/a.sh:4"
-expect_contains "DEBT-P1b …and the same pass beside result: pass is refused, its findings giving flag" "its findings give flag" \
-  "$(dbt_read "$SEV_LIB" "$SEV_DIR/dbt-pass.md")"
-expect_eq "DEBT-P2 proof_findings exposes the debt line as a row: debt, kind, concept, sites, burn" \
-  "$(printf 'debt\tone-case-abstraction\tlog_shim\tlib/a.sh:4\tburn') rc=0" "$(dbt_rows dbt-only)"
-# Fails when a debt line carries a severity or a reach, or a kind outside the table.
-for c in "dbt-sev@debt: duplicate tree_count S2 lib/b.sh:2@rates its debt line (debt: duplicate tree_count S2 lib/b.sh:2) with 'S2'" \
-         "dbt-reach@debt: duplicate tree_count on lib/b.sh:2@rates its debt line (debt: duplicate tree_count on lib/b.sh:2) with 'on'" \
-         "dbt-kind@debt: smell tree_count lib/b.sh:2@has a debt line (debt: smell tree_count lib/b.sh:2) whose kind 'smell' is not one of duplicate, unpinned-pair, one-case-abstraction or workaround" \
-         "dbt-site@debt: duplicate tree_count lib/b.sh@has a debt line (debt: duplicate tree_count lib/b.sh) naming 'lib/b.sh' where a site takes <path>:<line>" \
-         "dbt-bare@debt: duplicate tree_count@has a debt line (debt: duplicate tree_count) with no site"; do
-  f="${c%%@*}"; rest="${c#*@}"; line="${rest%%@*}"; want="${rest#*@}"
-  sev_rec "$f" flag "findings: 0" "$line"
-  DBT_OUT="$(dbt_read "$SEV_LIB" "$SEV_DIR/$f.md")"
-  expect_contains "DEBT-P3 §DEBT-PARSE AC-11.1 the reading is refused, naming the line ($f)" "$want" "$DBT_OUT"
-  expect_contains "DEBT-P3 …$f exits 1" " rc=1" "$DBT_OUT"
+section "§FLAG-FINDING: a structure flag is a numbered finding rated on the harm table, and a debt: line is no line of a review's grammar"
+# A duplication is rated S2 on, which the table sends to fix, so the reuse check that raises it answers FAIL beside it.
+# fails-when: a debt: line is read as a finding again, so a flag with no numbered finding reads flag and never reaches the
+# card's count.
+ff_rows() { bash -c '. "$1"; proof_findings "$2" | cut -f1-5 | tr "\t" " " | paste -sd"|" -' _ "$SEV_LIB" "$SEV_DIR/$1.md" 2>/dev/null; }
+sev_st ff-dup fail FAIL "findings: 1" "finding: 1 S2 on lib/b.sh:2 tree_count is counted again beside lib/c.sh:5" \
+  "shown: 1 grep -n tree_count lib/b.sh lib/c.sh" "sentence: 1 Two copies of the tree count can drift apart."
+expect_regex "FF-1 a duplication rated S2 on beside a FAIL reuse check reads as fail" "^fail piece [0-9a-f]+ rc=0$" "$(sev_stread ff-dup)"
+expect_eq "FF-1b …and its one row is finding 1, S2 on at its site, sent to fix" "1 S2 on lib/b.sh:2 fix" "$(ff_rows ff-dup)"
+sev_st ff-mix flag FLAG "findings: 1" "finding: 1 S3 on lib/d.sh:1 a registry holds one scheme and has one caller" \
+  "sentence: 1 A naming step you never vary costs a file to read." "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
+expect_eq "FF-2 a record holding a finding and a debt: line rows the finding alone" "1 S3 on lib/d.sh:1 defer" "$(ff_rows ff-mix)"
+sev_st ff-debt flag FLAG "findings: 0" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
+expect_contains "FF-3 a FLAG check whose flag is written only as a debt: line is refused: no finding gives the flag" \
+  "its findings give pass" "$(sev_stread ff-debt)"
+
+section "§NO-DEBT: the debt verb is gone: each of its subcommands is refused as an unknown verb and writes nothing"
+# fails-when: the verb's arm is left in session-poker.sh, so a subcommand answers or writes the run's log.
+ND_LOG="$(run_log "$PSEV")"; mkdir -p "${ND_LOG%/*}"
+printf 'run/v1|ev=%s\n' 'debt|concept=tree_count|kind=duplicate|sites=lib/b.sh:2|raised-by=record/x.md|touches=1|at=2026-10-01T00:00:01Z' > "$ND_LOG"
+cp "$ND_LOG" "$TMPROOT/nd-before"
+for nd in 'add record/wave-01-fixture/r-ok.md' 'touched tree_count' 'burn tree_count T9' \
+          'sites tree_count duplicate lib/b.sh:2' "adopt $TMPROOT/nd-before" 'list'; do
+  # shellcheck disable=SC2086
+  poke "$RSEV" debt $nd "$PSEV"
+  expect_eq "ND-1 debt ${nd%% *}: refused as an unknown verb (exit 2), the usage naming no debt verb, the log byte-identical" \
+    "2|1|0|same" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'unknown verb: debt')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'session-poker.sh debt ')|$(cmp -s "$TMPROOT/nd-before" "$ND_LOG" && echo same)"
 done
-sev_st dbt-st flag FLAG "findings: 0" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
-expect_regex "DEBT-P4 a structure reading with a FLAG check and a debt: line beside findings: 0 reads as flag" "^flag piece [0-9a-f]+ rc=0$" \
-  "$(sev_stread dbt-st)"
-sev_st dbt-st-pass flag FLAG "findings: 0"
-expect_contains "DEBT-P4b …and without the debt line the same pass is refused: its findings give pass" "its findings give pass" \
-  "$(sev_stread dbt-st-pass)"
-sed 's/^    \/\^debt:\/ {$/    \/^nodebt:\/ {/' "$SEV_LIB" > "$SEV_MUT/debt.sh"
-expect_eq "DEBT-mut0 the debt mutant differs from the library in one line" "1" "$(diff "$SEV_LIB" "$SEV_MUT/debt.sh" | /usr/bin/grep -c '^>')"
-expect_regex "DEBT-mut1 the debt mutant runs: it reads the S2 off record as flag" "^flag piece [0-9a-f]+ rc=0$" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/t-S2-off.md")"
-expect_contains "DEBT-mut2 …and with the arm gone the debt-only pass is refused as one finding nothing, so DEBT-P1 goes red" \
-  "its findings give pass" "$(dbt_read "$SEV_MUT/debt.sh" "$SEV_DIR/dbt-only.md")"
-
-DBT_SLUG="${PSEV##*/}"; DBT_SLUG="${DBT_SLUG%.plan.md}"
-DBT_LOG="$(run_log "$PSEV")"
-sev_rec dbt-rec flag "findings: 1" "finding: 1 S3 off lib/a.sh:3 a message misnames the flag" \
-  "debt: one-case-abstraction log_shim lib/a.sh:4" "debt: duplicate tree_count lib/b.sh:2, lib/c.sh:5"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-poke "$RSEV" debt add record/wave-01-fixture/dbt-rec.md
-expect_eq "DEBT-L1 §DEBT-LEDGER debt add over the session's bound run exits 0" "0" "$RC"
-expect_contains "DEBT-L1c …naming each item it added" "poker: debt add — log_shim one-case-abstraction lib/a.sh:4" "$OUT"
-# fails-when: a debt finding in the record with no ledger line.
-DBT_WANT="$(dbt_rows dbt-rec | awk -F'\t' '$1 == "debt" { print $3 " | " $2 " | " $4 }')"
-expect_nonempty "DEBT-L2 precondition: the record's debt rows read back" "$DBT_WANT"
-poke "$RSEV" debt add record/wave-01-fixture/dbt-rec.md "$PSEV"
-expect_eq "DEBT-L3 a second add of the same record, the plan named, exits 0" "0" "$RC"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt add record/wave-01-fixture/dbt-sev.md "$PSEV"
-expect_eq "DEBT-L4 debt add on a record whose debt line carries a severity is refused (exit 1)" "1" "$RC"
-expect_true "DEBT-L4c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-poke "$RSEV" debt add record/wave-01-fixture/r-ok.md "$PSEV"
-expect_eq "DEBT-L5 debt add on a reading with no debt line exits 0" "0" "$RC"
-expect_true "DEBT-L5c …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-poke "$RSEV" debt touched tree_count "$PSEV"
-expect_eq "DEBT-L6 debt touched exits 0 and prints the item with its new count" \
-  "0|poker: debt touched — tree_count duplicate touches 1" "$RC|$OUT"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt touched no_such_concept "$PSEV"
-expect_eq "DEBT-L6c debt touched on a concept the ledger does not hold is refused (exit 1)" "1" "$RC"
-expect_true "DEBT-L6d …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-poke "$RSEV" debt touched "tree_count no_such_concept" "$PSEV"
-expect_eq "DEBT-L6e several concepts, one the ledger does not hold: refused (exit 1) naming that one alone, the log byte-identical" \
-  "1|names no_such_concept;|same" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -o 'names [a-z_ ]*;')|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-poke "$RSEV" debt touched "tree_count log_shim" "$PSEV"
-expect_eq "DEBT-L6f several concepts in one call: each item touched once, its new count printed" \
-  "0|poker: debt touched — log_shim one-case-abstraction touches 1|poker: debt touched — tree_count duplicate touches 2" \
-  "$RC|$(printf '%s\n' "$OUT" | sort | paste -sd'|' -)"
-poke "$RSEV" debt burn log_shim T9 "$PSEV"
-expect_eq "DEBT-L7 debt burn exits 0 and prints the item burned" "0|poker: debt burn — log_shim one-case-abstraction burned T9" "$RC|$OUT"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt burn log_shim T10 "$PSEV"
-expect_eq "DEBT-L7c a second burn of a burned item is refused (exit 1), the ledger unchanged" "1|same" \
-  "$RC|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-poke "$RSEV" debt touched log_shim "$PSEV"
-expect_eq "DEBT-L7d …and a burned item is touched no more (exit 1, unchanged)" "1|same" \
-  "$RC|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-poke "$RSEV" debt list "$PSEV"
-expect_eq "DEBT-L8 debt list prints each debt as the reader holds it, the touch and the burn read from the log" \
-  '0|tree_count duplicate "lib/b.sh:2, lib/c.sh:5" touches=2 raised-by=record/wave-01-fixture/dbt-rec.md|log_shim one-case-abstraction "lib/a.sh:4" touches=1 raised-by=record/wave-01-fixture/dbt-rec.md burned=T9' "$RC|$(printf '%s\n' "$OUT" | paste -sd'|' -)"
-mkdir -p "$RSEV/dsite"; printf '%s\n' a b c > "$RSEV/dsite/n.sh"; printf 'm\n' > "$RSEV/dsite/m.sh"
-DBT_NEW='dsite/n.sh:3, dsite/m.sh:1'
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-for c in 'no_such_concept duplicate@dsite/n.sh:1@holds no debt no_such_concept duplicate' \
-         'tree_count one-case-abstraction@dsite/n.sh:1@holds no debt tree_count one-case-abstraction' \
-         'log_shim one-case-abstraction@dsite/n.sh:1@is burned by T9' \
-         'tree_count duplicate@dsite/n.sh@are not <path>:<line>' \
-         'tree_count duplicate@dsite/n.sh:1,dsite/m.sh:1@are not <path>:<line>' \
-         'tree_count duplicate@lib/b.sh:2, lib/c.sh:5@already stands at "lib/b.sh:2, lib/c.sh:5"' \
-         'tree_count duplicate@dsite/n.sh:1, dsite/none.sh:1@dsite/none.sh names no file' \
-         'tree_count duplicate@dsite/n.sh:4@names line 4, and dsite/n.sh has 3' \
-         'tree_count duplicate@dsite/n.sh:0@names line 0, and dsite/n.sh has 3'; do
-  ck="${c%%@*}"; rest="${c#*@}"; st="${rest%%@*}"; want="${rest#*@}"
-  poke "$RSEV" debt sites "${ck%% *}" "${ck#* }" "$st" "$PSEV"
-  expect_eq "DEBT-S2 debt sites $ck \"$st\": refused (exit 1) naming why, the log byte-identical" "1|1|same" \
-    "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -cF -- "$want")|$(cmp -s "$TMPROOT/dbt-before" "$DBT_LOG" && echo same)"
-done
-poke "$RSEV" debt sites tree_count duplicate "$DBT_NEW" "$PSEV"
-expect_eq "DEBT-S1 debt sites exits 0 naming the item's sites as they are and as they were" \
-  "0|poker: debt sites — tree_count duplicate \"$DBT_NEW\", was \"lib/b.sh:2, lib/c.sh:5\"" "$RC|$OUT"
-expect_eq "DEBT-S1b …one event, the newest of the item: concept, kind, raising record and touches kept, the sites replaced" \
-  "1|concept=tree_count|kind=duplicate|raised-by=record/wave-01-fixture/dbt-rec.md|sites=$DBT_NEW|touches=2" \
-  "$(( $(wc -l < "$DBT_LOG") - $(wc -l < "$TMPROOT/dbt-before") ))|$(/usr/bin/grep '|ev=debt|concept=tree_count|' "$DBT_LOG" | tail -1 | log_untag | tr '|' '\n' | /usr/bin/grep -vE '^(run/v1|ev=debt|at=.*)$' | sort | paste -sd'|' -)"
-poke "$RSEV" debt list "$PSEV"
-expect_eq "DEBT-S1c …debt list prints the item once, at its new sites" \
-  "tree_count duplicate \"$DBT_NEW\" touches=2 raised-by=record/wave-01-fixture/dbt-rec.md" "$(printf '%s\n' "$OUT" | /usr/bin/grep '^tree_count ')"
-expect_eq "DEBT-S1d …and so does the reader's debts question" "sites=$DBT_NEW" \
-  "$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PSEV" debts | /usr/bin/grep '|concept=tree_count|' | /usr/bin/grep -o 'sites=[^|]*')"
-rm -rf "$RSEV/dsite"
-poke "$RSEV" debt
-expect_eq "DEBT-L9 debt with no subcommand is a usage error (exit 2)" "2" "$RC"
-poke "$RSEV" debt touched
-expect_eq "DEBT-L9b debt touched with no concept is a usage error (exit 2)" "2" "$RC"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-
-# Close-out writes `debt:` lines under the continuation's `## Deferrals`; `debt adopt <continuation>` writes each into
-# the bound run's ledger, touches and raised-by kept, idempotent on concept and kind as `add` is.
-DBT_CONT="$TMPROOT/dbt-cont.md"
-DBT_CL1='debt: tree_count duplicate "lib/b.sh:2, lib/c.sh:5" touches=4 raised-by=record/wave-00-prior/critic-structure.md from=wave-00-prior'
-DBT_CL2='debt: log_shim one-case-abstraction "lib/a.sh:4" touches=2 raised-by=record/wave-00-prior/dbt-rec.md from=wave-00-prior'
-printf '%s\n' "# continuation — wave-00-prior" "" "## Deferrals" "" \
-  'deferred: record/wave-00-prior/rev.md#1 S3 on "a deferral" stated="-" from=wave-00-prior' "$DBT_CL1" "$DBT_CL2" "" \
-  "## Resume instruction" "" 'debt: not_in_section duplicate "x.sh:1" touches=9 raised-by=record/x.md from=wave-00-prior' > "$DBT_CONT"
-DBT_AL="$(printf '%s\n' "$DBT_CL1" "$DBT_CL2" | sed -e 's/^debt: //' -e 's/ from=wave-00-prior$//' | paste -sd'|' -)"
-poke "$RSEV" debt adopt "$DBT_CONT"
-expect_eq "DEBT-A1 §DEBT-ADOPT debt adopt over the session's bound run exits 0, saying what it adopted" \
-  "0|poker: debt adopt — 2 adopted, 0 already there: record/$DBT_SLUG/run.log" "$RC|$OUT"
-expect_eq "DEBT-A1c …and debt list reads both back" "0|$DBT_AL" "$(poke "$RSEV" debt list "$PSEV"; printf '%s|%s' "$RC" "$(printf '%s\n' "$OUT" | paste -sd'|' -)")"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt adopt "$DBT_CONT" "$PSEV"
-expect_eq "DEBT-A2 a second adopt, the plan named: 0 adopted, 2 already there" \
-  "0|poker: debt adopt — 0 adopted, 2 already there: record/$DBT_SLUG/run.log" "$RC|$OUT"
-expect_true "DEBT-A2b …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-poke "$RSEV" debt adopt "$TMPROOT/no-such-continuation.md" "$PSEV"
-expect_eq "DEBT-A4 a path that is no file is refused (exit 2)" "2" "$RC"
-expect_contains "DEBT-A4b …naming the path" "$TMPROOT/no-such-continuation.md" "$OUT"
-poke "$RSEV" debt adopt "$TMPROOT" "$PSEV"
-expect_eq "DEBT-A4c a directory is refused as well (exit 2)" "2" "$RC"
-expect_contains "DEBT-A4c2 …naming it" "no readable continuation at $TMPROOT" "$OUT"
-expect_true "DEBT-A4d …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-printf '%s\n' "## Deferrals" "" "$DBT_CL1" 'debt: widget_parse duplicate "lib/w.sh:1" touches=3 from=wave-00-prior' > "$TMPROOT/dbt-cont-bad.md"
-poke "$RSEV" debt adopt "$TMPROOT/dbt-cont-bad.md" "$PSEV"
-expect_eq "DEBT-A5 a debt: line that does not parse is refused (exit 1)" "1" "$RC"
-expect_contains "DEBT-A5a …naming the line" 'debt: widget_parse duplicate "lib/w.sh:1" touches=3 from=wave-00-prior' "$OUT"
-expect_true "DEBT-A5b …and the log is byte-identical, the good line before it not adopted either" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-printf '%s\n' "## Deferrals" "" 'deferred: record/wave-00-prior/rev.md#1 S3 on "a deferral" stated="-" from=wave-00-prior' > "$TMPROOT/dbt-cont-none.md"
-poke "$RSEV" debt adopt "$TMPROOT/dbt-cont-none.md" "$PSEV"
-expect_eq "DEBT-A6 a continuation with no debt: line adopts nothing and exits 0" "0" "$RC"
-expect_true "DEBT-A6c …the log byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-poke "$RSEV" debt adopt
-expect_eq "DEBT-A7 debt adopt with no continuation is a usage error (exit 2)" "2" "$RC"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-
-# `debt add` reads any record carrying grammar-true `debt:` lines, no `reviewed:` line required; `debt adopt` with no plan
-# named or bound refuses naming `bind` and writes nothing, never taking the newest by mtime.
-# fails-when: a hole line never reaches debt.md; the unbound adopt writes the predecessor's ledger.
-DBT_ASM="$SEV_DIR/assumptions.md"
-printf '%s\n' "# assumptions — wave-01-fixture" "" \
-  "- A-orch-1 (by hand): adopt carries open rows only, so the readers of a re-keyed session are orphaned." \
-  'debt: hole adopt-orphans hooks/session-poker.sh:2846, payload/scripts/lib/units.sh:2112' \
-  "- A-orch-2: a second assumption, prose only." > "$DBT_ASM"
-expect_false "DEBT-H0 precondition: the run has no ledger yet, and the record carries no reviewed: line" \
-  test -e "$DBT_LOG" -o -n "$(/usr/bin/grep '^reviewed:' "$DBT_ASM")"
-poke "$RSEV" debt add record/wave-01-fixture/assumptions.md "$PSEV"
-expect_eq "DEBT-H1 §DEBT debt add takes an assumptions.md hole line with no reviewed: line (exit 0)" "0" "$RC"
-expect_absent "DEBT-H1d …and the reading's refusal is gone (C24)" "carries no reviewed:" "$OUT"
-cp "$DBT_LOG" "$TMPROOT/dbt-before"
-printf '%s\n' "# assumptions" "" 'debt: hole born-marker hooks/session-poker.sh born (the born marker is lost)' > "$SEV_DIR/asm-free.md"
-poke "$RSEV" debt add record/wave-01-fixture/asm-free.md "$PSEV"
-expect_eq "DEBT-H2 a hole line whose site is prose, not <path>:<line>, is refused (exit 1)" "1" "$RC"
-expect_true "DEBT-H2c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-mkdir -p "$SEV_DIR/two words"
-printf '%s\n' 'debt: hole spaced-source lib/s.sh:1' > "$SEV_DIR/two words/assumptions.md"
-poke "$RSEV" debt add "record/wave-01-fixture/two words/assumptions.md" "$PSEV"
-expect_eq "DEBT-H3 a record whose path holds a space would write raised-by with a space (A-orch-1's shape): refused (exit 1)" "1" "$RC"
-expect_true "DEBT-H3c …and the log is byte-identical" cmp -s "$TMPROOT/dbt-before" "$DBT_LOG"
-rm -rf "$SEV_DIR/two words" "$SEV_DIR/asm-free.md" "$DBT_ASM"
-rm -f "$DBT_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
-
-# The unbound adopt: an engaged session bound to no plan, in a root whose only plan is a closed predecessor with its own
-# ledger; `resolve_run`'s `none` arm hands the tick the newest plan by mtime to DISARM, but the debt verb takes no plan
-# it was not given or bound to.
-RDU="$(make_repo dbt-unbound)"; ( cd "$RDU" && git commit -q --allow-empty -m init )
-DBU_PLAN="$RDU/.bionic/docs/plans/epic-99-fixture/wave-00-prior.plan.md"; mkdir -p "${DBU_PLAN%/*}"
-printf '%s\n' "---" "canonical_sdlc_version: 15" "---" "" "# prior wave" > "$DBU_PLAN"
-DBU_LED="$(run_log "$DBU_PLAN")"; mkdir -p "${DBU_LED%/*}"
-printf 'run/v1|ev=%s\n' 'step|n=9|delivered=wave-00-prior|at=2026-10-01T00:00:00Z' \
-  'debt|concept=log_shim|kind=one-case-abstraction|sites=lib/a.sh:4|raised-by=record/wave-00-prior/dbt-rec.md|touches=2|at=2026-10-01T00:00:01Z' > "$DBU_LED"
-DBU_SHA="$(shasum "$DBU_LED" | awk '{ print $1 }')"
-expect_eq "DEBT-U0 precondition: the root's newest plan is the closed predecessor, which active_plan hands an unbound session" \
-  "$DBU_PLAN|closed" "$(bash -c '. "$1/run.sh"; p="$(active_plan "$2")"; printf "%s|" "$p"; run_open "$p" >/dev/null 2>&1 && echo open || echo closed' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RDU" 2>/dev/null)"
-expect_eq "DEBT-U0b precondition: the session's marker binds no plan" "" "$(cat "$RDU/.bionic/tmp/engaged-$SID.state")"
-poke "$RDU" debt adopt "$DBT_CONT"
-expect_eq "DEBT-U1 §DEBT debt adopt with no plan named and none bound is refused (exit 2)" "2" "$RC"
-expect_contains "DEBT-U1b …naming bind" "bind" "$OUT"
-expect_absent "DEBT-U1c …and it adopted nothing" "adopted" "$OUT"
-expect_eq "DEBT-U1d …the predecessor's ledger, its run's log, is unchanged (sha)" "$DBU_SHA" "$(shasum "$DBU_LED" | awk '{ print $1 }')"
-poke "$RDU" debt adopt "$DBT_CONT" "$DBU_PLAN"
-expect_eq "DEBT-U2 control: the same adopt naming the plan writes that plan's ledger (exit 0)" \
-  "0|poker: debt adopt — 1 adopted, 1 already there: record/wave-00-prior/run.log" "$RC|$OUT"
+expect_contains "ND-1b …and the usage it prints still names the other verbs" "session-poker.sh tick" "$OUT"
+rm -f "$ND_LOG"; bash -c '. "$1/log.sh" && log_copy_drop "$2"' _ "${SEV_LIB%/*}" "$PSEV"
 
 section "§LINE-TELL: the tick tells each standing red and each stalled entry once, with its logs (wave-28 T5; REQ-9 AC-9.2, AC-9.3; D8)"
 # `ready` appends `standing` when a red also fails at the accepted head and `stalled` when an entry's runs twice gave no
@@ -708,7 +532,9 @@ awk '{ print } /^\| T5 \| 5 \| verify / {
   print "| T8 | 8 | integrate | the merge | — | 30 | REQ-1 | — | — |" }' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 printf 'run/v1|ev=%s|at=2026-10-04T00:4%s:00Z\n' 'dispatch|row=T6|name=test-runner' 0 'published|row=T6' 1 'dispatch|row=T7|name=implementor' 2 \
   'published|row=T7' 3 >> "$VG_LOG"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C2'
+# vg_relask: the release card's ask, at 10:00, before the typed 10:05.
+vg_relask() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1767261600 owed_open approve:release "approve: release" r' _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"; }
+vg_relask; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C2'
 expect_eq "VG-5 the plan is in the order, and the user approves the release at C2 (exit 0)" "0|T6|$VG_C2" \
   "$RC|$(bash -c '. "$1/units.sh" && units_order "$2"' _ "${S46_LIB%/*}" "$PVG")|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
 s57_commit "$VG_WT" .bionic/docs/record/wave-01-fixture/notes.md P1 >/dev/null
@@ -732,7 +558,7 @@ VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
   printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_LOG"
 seal_fixture "$PVG" "$VG_LOG"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C3'
+vg_relask; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release 'ship C3'
 expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0), settling that head" "0|$VG_C3|$VG_C3" \
   "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release && proof_approved_head "$2" settlement' _ "$S46_LIB" "$PVG" | paste -sd'|' -)"
 vg_mu ""  # The settlement taken out, the rows below read the head without it.
@@ -787,11 +613,11 @@ poke "$RVG" reply 'all recommended'
 expect_eq "RS-4 AC-13.3 'all recommended' takes the orchestrator's choice on each, in order (exit 0)" \
   "0|withheld: row:AC-9.1|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 
-# A short reply after its card or ask is the person's word on it when typed after the card was drawn (its header's at=)
-# or the ask was opened (its round's at=); the same words typed only before are not. A reply quoted whole with its line
-# breaks is folded to the words it holds.
-# fails-when: a short reply typed after its instant is refused as too short; one typed only before it is taken; a reply
-# quoted with its line breaks is refused for its shape.
+# A reply to a card or an ask is the person's word on it when it is a whole message they typed after the card was drawn
+# (its header's at=) or the ask was opened (its round's at=); the same message typed only before is not, nor a quote
+# lifted from a longer one. A message quoted whole with its line breaks is folded to the words it holds.
+# fails-when: a whole reply typed after its instant is refused; one typed only before it, or a quote inside a longer
+# message, is taken; a reply quoted with its line breaks is refused for its shape.
 rs_typed() {
   jq -c --arg t "$2" --arg at "$1" '.message.content = $t | .timestamp = $at' "$RS_FX/typed.jsonl" >> "$RS_TX"
 }
@@ -799,35 +625,42 @@ rs_approval() { /usr/bin/grep -F "|ev=approval|key=$1|" "$VG_LOG"; }  # <key> ->
 cat "$RS_FX/frame.jsonl" > "$RS_TX"
 RS_CARRY="${RS_FIND/pick=other/pick=default}"
 rs_page "$RS_CARRY"
-rs_typed 2026-10-19T23:59:00.000Z 'Re: release card: all default'
+rs_typed 2026-10-19T23:59:00.000Z 'all default'
 poke "$RVG" reply 'all default'
-expect_eq "RS-5 control: 'all default' typed only before the card was drawn is refused as too short, nothing recorded" \
-  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'too short')|$(rs_done)"
+expect_eq "RS-5 control: 'all default' typed only before the card was drawn is refused for its time, nothing recorded" \
+  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'after its ask')|$(rs_done)"
 rs_typed 2026-10-20T00:00:30.000Z 'Re: release card: all default'
 poke "$RVG" reply 'all default'
-expect_eq "RS-5b AC-18.1 'all default' typed after the card was drawn, inside a longer prompt, is applied (exit 0)" \
+expect_eq "RS-5b 'all default' typed after the card was drawn inside a longer message is no reply, nothing recorded" \
+  "1|" "$RC|$(rs_done)"
+rs_typed 2026-10-20T00:00:40.000Z 'all default'
+poke "$RVG" reply 'all default'
+expect_eq "RS-5c AC-18.1 'all default', the whole message typed after the card was drawn, is applied (exit 0)" \
   "0|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 rs_page "$RS_CARRY"
-rs_typed 2026-10-20T00:01:00.000Z 'Re: release card: all recommended'
+rs_typed 2026-10-20T00:01:00.000Z 'all recommended'
 poke "$RVG" reply 'all recommended'
-expect_eq "RS-6 AC-18.1 'all recommended' typed after the card was drawn, inside a longer prompt, is applied (exit 0)" \
+expect_eq "RS-6 AC-18.1 'all recommended', the whole message typed after the card was drawn, is applied (exit 0)" \
   "0|applied: finding:$RS_F carried" "$RC|$(rs_done)"
 rs_page "$RS_CARRY"
 poke "$RVG" reply $'all default\n'
 expect_eq "RS-7 AC-18.3 a reply quoted with its line break is folded and applied, its words recorded on one line (exit 0)" \
   "0|applied: finding:$RS_F carried|1" "$RC|$(rs_done)|$(/usr/bin/grep -c '^replied: .* words="all default"$' "$RS_P")"
-bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1792540800 owed_open approve:step0 "Step 0" "approve step0"' \
+bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1792540800 && owed_open approve:step0 "Step 0" "approve step0" && owed_open approve:step1 "Step 1" "approve step1"' \
   _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"
 expect_eq "RS-8a precondition: the ask approve:step0 stands open in the run's log at its instant" "1" \
   "$(/usr/bin/grep -c '|ev=ask|key=approve:step0|.*|at=2026-10-21T00:00:00Z$' "$VG_LOG")"
-rs_typed 2026-10-20T23:00:00.000Z 'approved, and keep the scope as written'
+rs_typed 2026-10-20T23:00:00.000Z 'approved'
 poke "$RVG" approve step0 'approved'
-expect_eq "RS-8 control: 'approved' typed only before its ask was opened is refused as too short, no approval written" \
-  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'too short')|$(rs_approval step0)"
-rs_typed 2026-10-21T00:00:30.000Z 'approved — and the second requirement can wait for the next wave'
+expect_eq "RS-8 control: 'approved' typed only before its ask was opened is refused for its time, no approval written" \
+  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'after its ask')|$(rs_approval step0)"
+RS_LONG='approved — and the second requirement can wait for the next wave'
+rs_typed 2026-10-21T00:00:30.000Z "$RS_LONG"
 poke "$RVG" approve step0 'approved'
-expect_eq "RS-8b AC-18.2 'approved' opening a longer message typed after its ask was opened is recorded (exit 0)" \
-  "0|1" "$RC|$(rs_approval step0 | /usr/bin/grep -c '|said=approved|')"
+expect_eq "RS-8b 'approved' opening a longer message typed after its ask was opened is no approval" "1|" "$RC|$(rs_approval step0)"
+poke "$RVG" approve step0 "$RS_LONG"
+expect_eq "RS-8c AC-18.2 that whole message is the approval, recorded as typed (exit 0)" \
+  "0|1" "$RC|$(rs_approval step0 | /usr/bin/grep -cF "|said=$RS_LONG|")"
 RS_TWO=$'approved for step one.\nThe second requirement can wait.'
 rs_typed 2026-10-21T00:01:00.000Z "$RS_TWO"
 poke "$RVG" approve step1 "$RS_TWO"
@@ -1213,6 +1046,22 @@ expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another fo
      printf '%s|' "$(rp_pass "$RP_CELL" .bionic/docs/record/wave-02-other/critic-adversarial-2.md)" "$(rp_pass "$RP_CELL" "$RP_ADV")"
      rp_pass "$RP_CELL" a-2.sh)"
 POKE_BOUND="$RP_BOUND_WAS"
+
+section "§ADV-LISTED: the adversarial reviewer's checks say a finding of a kind that can be listed names every case and how the list was made, and a guardrail's fix is written as what may pass"
+ADV_PAGE="payload/context/checks-adversarial.md"
+adv_kind() { /usr/bin/grep -o 'A finding about a kind that can be listed[^.]*\.' "$1" 2>/dev/null; }
+adv_guard() { /usr/bin/grep -o 'A guardrail'"'"'s fix is written[^.]*\.' "$1" 2>/dev/null; }
+expect_contains "ADV-1 the rendered page names every case of a listable kind in one sentence" "names every case" "$(adv_kind "$SEV_REPO/$ADV_PAGE")"
+expect_contains "ADV-1b …that sentence says how the list was made" "says how the list was made" "$(adv_kind "$SEV_REPO/$ADV_PAGE")"
+expect_eq "ADV-1c …and it is one sentence" "1" "$(adv_kind "$SEV_REPO/$ADV_PAGE" | wc -l | tr -d ' ')"
+expect_contains "ADV-2 the page writes a guardrail's fix as what may pass, in one sentence" "what may pass" "$(adv_guard "$SEV_REPO/$ADV_PAGE")"
+expect_eq "ADV-2b …and it is one sentence" "1" "$(adv_guard "$SEV_REPO/$ADV_PAGE" | wc -l | tr -d ' ')"
+expect_contains "ADV-3 the block holds the sentences, so the page is rendered from it" "names every case" "$(adv_kind "$SEV_REPO/agents-src/blocks/checks-adversarial.md")"
+expect_eq "ADV-3b …both of them, as the page does" "$(adv_kind "$SEV_REPO/$ADV_PAGE")|$(adv_guard "$SEV_REPO/$ADV_PAGE")" \
+  "$(adv_kind "$SEV_REPO/agents-src/blocks/checks-adversarial.md")|$(adv_guard "$SEV_REPO/agents-src/blocks/checks-adversarial.md")"
+ADV_PLAIN="$(sev_render plain)"; ADV_TREE="${ADV_PLAIN#*|}"; ADV_TREE="${ADV_TREE%/$SEV_PAGE}"
+expect_eq "ADV-4 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
+  "${ADV_PLAIN%%|*}|$(cmp -s "$SEV_REPO/$ADV_PAGE" "$ADV_TREE/$ADV_PAGE"; echo $?)"
 
 section "§PROOF-USAGE: proof-add's usage says where its path is read from"
 poke "$AN" proof-add

@@ -31,29 +31,20 @@ Severity says how bad a finding is if a user meets it. The second axis is asked 
 - A brief never re-rates, and no agent moves a finding across the line. If a brief and these
   tables disagree, the tables decide.
 
-The two tables above are the harm table. Debt is paid by the next change that touches it, not by
-a user: a finding of class debt is rated by its kind and the concept it names on this table, never
-by severity.
+The two tables above are the harm table. A duplication is rated S2 on: a second copy of a concept
+the ownership table or a search already locates, or a shared pair with no named agreement test. The
+next change edits one copy and a user meets the other, so it is fixed before the
+release. Every other structure finding, a workaround or a one-case abstraction among them, is rated
+on the tables like any finding.
 
-| Kind | What it is | Disposition |
-|---|---|---|
-| duplicate | A second copy of a concept the ownership table or a search already locates | burn-when-touched: `<concept>` |
-| unpinned-pair | A shared pair with no named agreement test | burn-when-touched: `<concept>` |
-| one-case-abstraction | An abstraction, parameter or indirection with one case or one caller | burn-when-touched: `<concept>` |
-| workaround | A change that leaves its stated cause in place and works around it | burn-when-touched: `<concept>` |
-
-- A debt finding is never rated; its form is under The debt line, below. It sets `result` to `flag`
-  when no finding sets it higher.
-- Its disposition is burn-when-touched, never fix now and never note.
-
-Only reviewers rate: a finding's severity and its user-facing answer are written by the reviewer that found it, and no
-agent, the orchestrator included, moves a rating in either direction; a user's re-rating is
+Only reviewers rate: a finding's severity and its user-facing answer are written by the reviewer that found it; no
+agent, the orchestrator included, moves either; a user's re-rating is
 recorded with attribution.
 
-Three stop rules bound what a finding becomes:
+Three rules bound what a finding becomes:
 
 - In-diff only: a finding in code the run did not change is a next-wave item unless it is S1.
-- Three fixes on one component stop the run.
+- A raise of `fix-cap:` carries its reason; a fourth fix on one file is a recorded call.
 - A fix row is never re-read by a fresh pass.
 <!-- SEVERITY-END -->
 
@@ -78,20 +69,4 @@ finding: 1 S2 on lib/reap.sh:10 the reaper admits a dead pid
 shown: 1 grep -n 'kill -0' lib/reap.sh
 sentence: 1 A dead job reads as running.
 finding: 2 S4 off - the module header names no owner
-```
-
-## The debt line
-
-A debt finding is one flush-left line, not counted in `findings:`:
-
-```
-debt: <kind> <concept> <path>:<line>
-debt: <kind> <concept> <path>:<line>, <path>:<line>
-```
-
-`<concept>` is one token, such as `reap-counter`, then its sites, joined by `, `. A site is never `-`; the line has no severity or `on`/`off`.
-
-```
-debt: one-case-abstraction name-registry lib/naming.sh:6
-debt: duplicate reap-counter lib/reap.sh:12, lib/sweep.sh:30
 ```

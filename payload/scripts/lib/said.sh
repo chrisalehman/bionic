@@ -1,11 +1,11 @@
 #!/bin/bash
 # payload/scripts/lib/said.sh — do these words stand in a prompt the user typed in this run? Sourced; needs jq; bash 3.2.
 #
-#     user_said <text> [<plan>] [<after>] -> 0 the folded text stands in a typed prompt as whole words, enough of them;
-#         1 in none; 2 no transcript can be read (every caller refuses); 3 whole words but under SAID_MIN_WORDS and no
-#         whole prompt, or with <after>, in no prompt typed after it. Prints nothing; sets SAID_SESSION (on 0),
-#         SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED (`<sid> (<reason>)` a line, never read).
-#     said_by <words|empty> <plan> [--after <iso>] -> `by=<git name>` on found words, else `by=orchestrator` and
+#     user_said <text> <plan> <act> [<ask ISO UTC>] -> 0 the folded text is a whole prompt the person typed, after the
+#         act's ask (SAID_ACTS); 1 none is; 2 no transcript can be read; 4 said_act refused.
+#         Prints nothing; sets SAID_SESSION (on 0), SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED
+#         (`<sid> (<reason>)` a line, never read).
+#     said_by <words|empty> <plan> <act> [<iso>] -> `by=<git name>` on found words, else `by=orchestrator` and
 #         `session=<sid|->`; sets SAID_BY, SAID_BY_SESSION. 1 not found (SAID_RC); 3 no git name.
 #
 # The sessions are the run's (lib/binding.sh `bind_sessions`, in bind order, since a `/clear` leaves words in the
@@ -13,16 +13,11 @@
 # unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
 # `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
 #
-# Whole words: a word character is a letter or digit of any script, `_`, `-`, `'` or U+2019; `fix` is not in
-# `prefix`. Case-sensitive. A short quote counts only as a whole prompt, or with <after> (ISO UTC) in a prompt stamped
-# after it, since a `1` typed for one decision would read as every decision ruled `1`.
+# Only a whole prompt counts, folded, case-sensitive, typed after its act's ask: a quote lifted from one is no answer.
 #
 # A typed prompt is a main-thread `user` entry's content or `queued_command` attachment's prompt with `origin.kind:
 # human`, not `isMeta`, pasted blocks removed; a program's prompt is not the person's word. Each entry is parsed as
 # JSON, so a word in a string cannot forge a key.
-
-# The fewest words a quote may be unless it is a whole prompt; hooks/session-poker.sh finding-move's refusal reads it.
-SAID_MIN_WORDS=3
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need session.sh session_id || :
@@ -88,6 +83,12 @@ said_marker() {
 
 # One fold for both sides of the match and every line a caller writes.
 _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; "");'
+
+# A log field holds no `|`: a message is written, and compared, with each as `¦`.
+SAID_BAR='¦'
+said_recorded() {  # <text> -> the text as the run's log records it
+  printf '%s' "${1//|/$SAID_BAR}"
+}
 
 # said_fold <text> -> runs of white space and controls made one space, ends trimmed. A line at a time: a whole text is quadratic.
 said_fold() {
@@ -155,37 +156,76 @@ SAID_NAMES
   return 1
 }
 
-# _said_in <text> <after> <transcript> -> `said`, `short` or `none`, one streaming pass; non-zero when unreadable.
+# _said_in <text> <after> <transcript> -> `said` or `none`, one streaming pass; non-zero when unreadable.
 _said_in() {
-  jq -nrR --arg n "${1:-}" --arg after "${2:-}" --argjson min "$SAID_MIN_WORDS" "$_SAID_FOLD_JQ"'
-    def wc: "[\\w\\x27’-]";
-    def esc: gsub("(?<c>[\\\\^$.|?*+()\\[\\]{}])"; "\\\(.c)");
-    def bounded($w; $p): $p | test("(?<!" + wc + ")" + ($w | esc) + "(?!" + wc + ")");
+  jq -nrR --arg n "${1:-}" --arg after "${2:-}" --arg bar "$SAID_BAR" "$_SAID_FOLD_JQ"'
     def whole: (capture("<command-args>(?<a>[\\s\\S]*?)</command-args>") | .a | fold) // .;
-    def many($w): ([$w | split(" ")[] | select(test(wc))] | length) >= $min;
-    def enough($w; $p; $at): many($w) or (if $after == "" then $w == ($p | whole) else $at > $after end);
     def words: if type == "string" then . elif type == "array" then [.[] | objects | select(.type == "text") | .text | strings] | join(" ") else "" end;
     def typed:
       if .type == "user" and .isMeta != true and .isSidechain != true and (.origin.kind? // "") == "human" then .message.content | words
       elif .type == "attachment" and .isSidechain != true and .attachment.type? == "queued_command" and .attachment.isMeta != true and (.attachment.origin.kind? // "") == "human" then .attachment.prompt | words
       else empty end;
     def unpasted: gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content\\b[^>]*>"; " ") | fold;
-    ($n | fold) as $w
+    def rec: gsub("[|]"; $bar);
+    ($n | fold | rec) as $w
     | if $w == "" then "none"
       else
-        [label $out | inputs | fromjson? | objects | ((.timestamp | strings) // "") as $at | (try typed catch empty) | unpasted
-          | select(bounded($w; .)) as $p
-          | if enough($w; $p; $at) then ("said", break $out) else "short" end]
-        | if index("said") then "said" elif length > 0 then "short" else "none" end
+        first((inputs | fromjson? | objects | select($after == "" or ((.timestamp | strings) // "") > $after)
+          | (try typed catch empty) | unpasted | whole | rec | select(. == $w) | "said"), "none")
       end' "$3" 2>/dev/null
+}
+
+# Each act whose words are checked: act, need, name, what opens the ask. need `first`: after the open ask, refused
+# with none; `-`: any of the run.
+SAID_ACTS="plan	first	the approval of the plan	card.sh step3 draws its card, or plan-amend shows a change
+step0	first	the approval of Step 0	card.sh step0 draws its card
+step1	first	the approval of Step 1	card.sh step1 draws its card
+step2	first	the approval of Step 2	card.sh step2 draws its card
+release	first	the approval of the release	release-approval draws its card
+standing	first	a standing approval	session-poker.sh standing give <scope> or lift <n>
+decision	first	a ruling	session-poker.sh decisions put D<n>
+fourth-fix	first	a ruling on a fourth fix	task-add's refusal of the fourth fix
+release-reply	first	a reply to the release approval card	release-approval draws its card
+approval	first	an approval	a row waits on it, or release-approval puts it; before that, a decision grants it: session-poker.sh decisions put D<n> '<title>' --grants <option>=<name>:<words>
+confirmation	first	a confirmation	release-approval puts the criterion
+raise	-	a raise	-
+end	-	ending the run	-
+instruct	-	a standing instruction	-
+instruct-lift	-	lifting an instruction	-
+instruct-home	-	an instruction's home in their own file	-
+waiver	-	a waiver	-
+move	-	a move	-
+whole-run	-	a whole run on the person's word	-
+rule-words	-	a ruling's quote	-
+drop-run	-	the drop of a planned whole run	-
+drop-unborn	-	the drop of an unborn row	-
+order	-	an order	-
+order-lift	-	lifting an order	-
+judge	-	moving the judge	-
+landing	-	a landing's words	-
+again	-	a requirement carried again	-"
+
+# said_act <act> [<ask ISO UTC>] -> SAID_AFTER (empty: any), SAID_NOUN, SAID_OPENS; 4 its ask unopened, or no row.
+said_act() {
+  local l need
+  l="$(printf '%s\n' "$SAID_ACTS" | awk -F'\t' -v a="${1:-}" '$1 == a { print; exit }')"
+  IFS=$'\t' read -r _ need SAID_NOUN SAID_OPENS <<< "$l"
+  SAID_AFTER="${2:-}"
+  case "$SAID_AFTER" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) SAID_AFTER="" ;; esac
+  case "$need" in
+    first) [ -n "$SAID_AFTER" ] || return 4 ;;
+    -) SAID_AFTER="" ;;
+    *) SAID_NOUN="${1:-}"; SAID_OPENS="an act lib/said.sh lists"; return 4 ;;
+  esac
 }
 
 # What user_said last found here, reset at load so no environment plants a find.
 SAID_FOUND=""
 
 user_said() {
-  local line sid tx out short=0
+  local line sid tx out
   SAID_SESSION=""; SAID_SESSIONS=""; SAID_TRIED=""; SAID_REFUSED=""; SAID_FOUND=""
+  said_act "${3:-}" "${4:-}" || return 4
   command -v jq >/dev/null 2>&1 || return 2
   _said_need_slug || return 2
   _SAID_ROOT="$(_said_root)" || _SAID_ROOT=""
@@ -200,11 +240,10 @@ user_said() {
       continue
     fi
     tx="$(_said_transcript "$sid" "$_SAID_ROOT")" && [ -r "$tx" ] || continue
-    out="$(_said_in "${1:-}" "${3:-}" "$tx")" || continue
+    out="$(_said_in "${1:-}" "$SAID_AFTER" "$tx")" || continue
     SAID_SESSIONS="${SAID_SESSIONS:+$SAID_SESSIONS }$sid"
     case "$out" in
       said) SAID_SESSION="$sid"; SAID_FOUND="${1:-}"; return 0 ;;
-      short) short=1 ;;
       none) : ;;
       *) return 2 ;;
     esac
@@ -212,24 +251,58 @@ user_said() {
 $_SAID_SIDS
 SAID_SIDS
   [ -n "$SAID_SESSIONS" ] || return 2
-  [ "$short" -eq 0 ] || return 3
   return 1
 }
 
 said_by() {
-  local at="" dir="${2%/*}"
-  [ "${3:-}" != --after ] || at="${4:-}"
+  local dir="${2%/*}"
   SAID_BY=orchestrator; SAID_BY_SESSION="$(session_id 2>/dev/null)"; SAID_RC=0
   if [ -z "${1:-}" ]; then
     case "$SAID_BY_SESSION" in ''|*[!A-Za-z0-9_-]*) SAID_BY_SESSION=- ;; esac
     printf 'by=orchestrator\nsession=%s\n' "$SAID_BY_SESSION"; return 0
   fi
   SAID_BY=""; SAID_BY_SESSION=""
-  [ "$SAID_FOUND" = "$1" ] || { user_said "$1" "${2:-}" "$at"; SAID_RC=$?; [ "$SAID_RC" -eq 0 ] || return 1; }
+  [ "$SAID_FOUND" = "$1" ] || { user_said "$1" "${2:-}" "${3:-}" "${4:-}"; SAID_RC=$?; [ "$SAID_RC" -eq 0 ] || return 1; }
   [ -d "$dir" ] || dir=.
   SAID_BY="$(git -C "$dir" config user.name 2>/dev/null | tr -d '|\r\n')"
   [ -n "$SAID_BY" ] || return 3
   printf 'by=%s\n' "$SAID_BY"
+}
+
+# A number: digits, `,` grouping thousands, joined to no letter, digit or `-` (an id holds none). The act states it; the
+# words show it stands. said_option(s, d): the word after d (`:` or "option" between), or a bare reply naming no D<n>.
+_SAID_NUM_AWK='
+  function said_num(w) {
+    sub(/[.,;:!?)]+$/, "", w)
+    if (w !~ /^[0-9]+$/ && w !~ /^[0-9][0-9]?[0-9]?(,[0-9][0-9][0-9])+$/) return ""
+    gsub(/,/, "", w); sub(/^0+/, "", w); return w == "" ? "0" : w
+  }
+  function said_nums(s,   out, pre, run, n) {
+    while (match(s, /[0-9][0-9,]*/)) {
+      pre = RSTART > 1 ? substr(s, RSTART - 1, 1) : ""; run = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+      sub(/,+$/, "", run)
+      if (pre ~ /[A-Za-z-]/ || substr(s, 1, 1) ~ /[A-Za-z-]/ || (n = said_num(run)) == "") continue
+      out = out " " n
+    }
+    return out
+  }
+  function said_option(s, d,   w, n, i, j, t, named) {
+    gsub(/[Dd][0-9]+:/, "& ", s); n = split(s, w, " ")
+    for (i = 1; i <= n; i++) {
+      t = w[i]; sub(/[:.,;!?]+$/, "", t)
+      if (t !~ /^[Dd][0-9]+$/) continue
+      named = 1
+      if (substr(t, 2) + 0 != substr(d, 2) + 0) continue
+      j = i + 1; if (j < n && (w[j] == ":" || tolower(w[j]) == "option")) j++
+      if (j <= n && (t = said_num(w[j])) != "") return t
+    }
+    return (named || n != 1) ? "" : said_num(w[1])
+  }'
+
+# said_number <words> <n> -> <n>'s number, 0; 1 it stands not; 2 <n> is none.
+said_number() {
+  SAID_N="${2:-}" SAID_W="${1:-}" LC_ALL=C awk "$_SAID_NUM_AWK"'BEGIN { n = said_num(ENVIRON["SAID_N"]); if (n == "") exit 2
+    if (!index(said_nums(ENVIRON["SAID_W"]) " ", " " n " ")) exit 1; print n }'
 }
 
 # said_transcripts [<plan>] -> each transcript user_said reads, each followed by its agents' (lib/stop.sh

@@ -199,7 +199,7 @@ pages_owed() {
 
 # sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
 # or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
-# weight, a verify task ahead of every integrate task unless that edge closes a cycle.
+# weight, a verify or walk task ahead of every integrate task unless that edge closes a cycle.
 sitrep_chain() {
   local out n=0 l
   while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
@@ -223,7 +223,7 @@ sitrep_chain() {
       END {
         for (i = 1; i <= n; i++) printf "N\t%s\t%d\n", id[i], (id[i] in wt) ? wt[id[i]] : sz[id[i]]
         for (i = 1; i <= ne; i++) printf "E\t%s\t%s\n", ef[i], et[i]
-        for (i = 1; i <= n; i++) if (kd[id[i]] == "verify")
+        for (i = 1; i <= n; i++) if (kd[id[i]] == "verify" || kd[id[i]] == "walk")
           for (j = 1; j <= n; j++) if (kd[id[j]] == "integrate") {
             v = id[i]; g = id[j]
             if (v == g || (v SUBSEP g) in has || reach(g, v)) continue
@@ -1364,7 +1364,7 @@ SITREP_RUNNING
   IFS='	' read -r sn sg sr <<< "$k"
   SG_T_RUN="${sn:-0}: ${sg:-0} green, ${sr:-0} red"
   SG_T_STANDING=""
-  bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | awk -F'\t' 'NF { print "standing red " $1 " at " substr($2, 1, 8) ": its failing lines fail at the accepted head too" }')"
+  bionic_need line.sh line_standing_open && SG_T_STANDING="$(line_standing_open "$(line_record "$plan")" 2>/dev/null | while IFS=$'\t' read -r s h _; do [ -z "$s" ] || line_open_said standing "$s" "$h"; done)"
   nsu="$(for k in "$root"/tests/*.test.sh; do [ -f "$k" ] && printf '%s\n' "$k"; done | awk 'END { print NR }')"
   SG_T_TOTAL="$nsu"; [ "$nsu" -gt 0 ] || SG_T_TOTAL="-"
   # the whole run from lib/proof.sh `proof_whole_text`, as the release card draws it
@@ -1433,20 +1433,26 @@ $SG_ASKS
 SITREP_SHEET_ASKS
 }
 
-# sitrep_so_far <plan> [<plan rows>] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then the rows born
-# own or added since the approval, none of a review or regression; the card and the sheet print it.
-sitrep_so_far() {
-  local h a o l n=0 ad
+# sitrep_own_rows <plan> [<plan rows>] -> `<row>\t<added|own>` a line: rows added since the approval, none of a review
+# or regression, then other own-born rows.
+sitrep_own_rows() {
+  local ad
   if [ $# -ge 2 ]; then ad="$2"; else ad="$(owed_plan_rows "$1" 2>/dev/null)"; fi
-  h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
-  o="$(sitrep_facts "$1" born | AD="$ad" awk -F'|' "$_READER_AWK"'
+  sitrep_facts "$1" born | AD="$ad" awk -F'|' "$_READER_AWK"'
     line_kv("row") != "" && line_kv("reason") != "" && !(line_kv("row") in W) { W[line_kv("row")] = line_kv("reason")
       if (line_kv("reason") == "own") ord[++m] = line_kv("row") }
     END { k = split(ENVIRON["AD"], A, "\n")
       for (i = 1; i <= k; i++) { split(A[i], f, "\t"); r = f[1]
-        if (f[2] == "added" && r != "" && W[r] !~ /^(review|regression)/ && !s[r]++) l = l (c++ ? ", " : "") r }
-      for (i = 1; i <= m; i++) if (!s[ord[i]]++) l = l (c++ ? ", " : "") ord[i]
-      if (c) printf "%d\t%s", c, l }')"
+        if (f[2] == "added" && r != "" && W[r] !~ /^(review|regression)/ && !s[r]++) print r "\t" (W[r] == "own" ? "own" : "added") }
+      for (i = 1; i <= m; i++) if (!s[ord[i]]++) print ord[i] "\town" }'
+}
+
+# sitrep_so_far <plan> [<plan rows> [--no-rows]] -> `run.so-far: <n> acts taken by hand · <m> open asks`, then those
+# rows unless --no-rows.
+sitrep_so_far() {
+  local h a o="" l n=0
+  h="$(_sitrep_ask "$1" reader_q_hands "$1")" && _sitrep_reader && a="$(_proof_ask "$1" reader_q_asks "$1")" || return 2
+  [ "${3:-}" = --no-rows ] || o="$(sitrep_own_rows "$@" | awk -F'\t' 'NF { l = l (c++ ? ", " : "") $1 } END { if (c) printf "%d\t%s", c, l }')"
   h="$(printf '%s\n' "$h" | awk -F'|' "$_READER_AWK"'NF && !(ev() == "hand" && line_kv("what") == "turn-end-unjudged") { n++ }
     END { print n + 0 }')"
   while IFS= read -r l; do [ -z "$l" ] || n=$((n + 1)); done <<< "$a"; a="$n"
@@ -2032,6 +2038,10 @@ sitrep_tick_line() {
       die "REFUSED — --grants takes <option>=<approval a row reads>:<words>, no | or line break; nothing is written. Fix: $cmd --grants 1=<approval>:<words>"
       exit 1
     fi
+    if [ "$h" = size-room ] && ! { bionic_need said.sh said_number && said_number "${g#*:}" "${g#*:}" >/dev/null; }; then
+      die "REFUSED — --grants takes size-room:<one number, the room>, not words around it; nothing is written. Fix: $cmd --grants ${g%%=*}=size-room:22,000"
+      exit 1
+    fi
     # a row's id is its `id` cell as `units_field_v` gives it: no second reading of the table
     rows="$(units_rows "$plan" 2>/dev/null)"
     while IFS= read -r r; do
@@ -2063,7 +2073,7 @@ sitrep_tick_line() {
   }
 
   # decisions_asked <ledger> <D<n>> -> the instant a reply to D<n> is held after: its newest put, or the register's line
-  # before it when no other decision stood open then; now when it was never put.
+  # before it when no other decision stood open then; nothing when it was never put.
   decisions_asked() {
     local m
     m="$(_sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" '
@@ -2072,28 +2082,24 @@ sitrep_tick_line() {
       f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
       { st[f["d"]] = f["verb"]; prev = f["at"] }
       END { print m }')"
-    printf '%s\n' "${m:-$(iso_now)}"
+    printf '%s\n' "$m"
   }
 
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
-  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
-  # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
-  # `own`, the orchestrator's, is a call through lib/roster.sh `ruling_call` before its round, and grants nothing. A
-  # typed reply whose first number past any D<n> is the put's grant writes its approval: the put's words, `via=` this
-  # ruling. 0 ruled; 1 refused (no D<n>, a reply not one line, words not the user's, no git user) or objected; 2 the
-  # call refused; 3 the round closed.
+  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded;
+  # held to `said_check` (`said`: the caller held it), under the git user name. `own` is a call (lib/roster.sh
+  # `ruling_call`) and grants nothing; a typed reply grants the put's approval on the option said_option reads.
+  # 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
-    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
+    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g="" gn
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
       return 1
     fi
     if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
-    else case "$reply" in
-      ''|*$'\n'*|*$'\r'*) die "REFUSED — the reply is the user's words on one line; nothing is written."; return 1 ;;
-    esac; fi
-    raw="$reply"; sq="'"; reply="${reply//\"/$sq}"
+    else reply="$(poker_one_line "$reply")"; fi
+    raw="$reply"; sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
     case "$st" in
@@ -2102,7 +2108,7 @@ sitrep_tick_line() {
         return 3 ;;
     esac
     if [ "${5:-}" != own ]; then
-      [ "${5:-}" = said ] || said_check --after "$(decisions_asked "$led" "$d")" "$raw" "$plan" "a ruling" || return 1
+      [ "${5:-}" = said ] || said_check decision "$raw" "$plan" "$(decisions_asked "$led" "$d")" || return 1
       who="$(git -C "$root" config user.name 2>/dev/null)"
       case "$who" in
         ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
@@ -2112,15 +2118,17 @@ sitrep_tick_line() {
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
-    [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" '
-      index($0, d) && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
-      END { r = ENVIRON["R"]; gsub(/[Dd][0-9]+/, "", r); if (g != "" && match(r, /[0-9]+/) && substr(r, RSTART, RLENGTH) == g + 0) print substr(g, index(g, "=") + 1) }')"
+    [ "${5:-}" = own ] || ! bionic_need said.sh user_said || g="$(_sitrep_ledger_facts "$led" | R="$raw" LC_ALL=C awk -v d="$d" "$_SAID_NUM_AWK"'
+      index($0, "|d=" d "|") && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
+      END { if (g != "" && said_option(ENVIRON["R"], d) == substr(g, 1, index(g, "=") - 1)) {
+        g = substr(g, index(g, "=") + 1); print g "\t" said_num(substr(g, index(g, ":") + 1)) } }')"
     if [ "${5:-}" = own ]; then
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
-    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" "via=$d"; then
+    gn="${g#*$'\t'}"; g="${g%%$'\t'*}"
+    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" ${gn:+"n=$gn"} "via=$d"; then
       die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
       return 1
     fi
@@ -2339,6 +2347,7 @@ sitrep_tick_line() {
     RS_NOW="$(now_epoch)"
     if [ "$RS_ENGAGED" = now ]; then say "resume — engaged this session and bound it to $RS_PLAN_REL"
     else say "resume — bound this session to $RS_PLAN_REL"; fi
+    bionic_need log.sh log_moved_say && log_moved_say "$RS_PLAN" || :
     printf 'step: %s\n' "$(awk -v cur="$RS_CURN" 'BEGIN { split("Configure Scope Design Plan Implement Verify Review Document Integrate Close-out", nm, " ")
       if (cur == "") print "none named"; else print cur " " nm[cur + 1] }')"
     RS_RF="$(roster_path "$REPO_REAL" "$SESSION_ID")"

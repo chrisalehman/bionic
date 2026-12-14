@@ -101,8 +101,8 @@ dp_message() {
   case "$b" in
     *$'\n'*) ;;
     "UNMET $to "?*) return 0 ;;
-    "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && case "${b#"${BASH_REMATCH[0]}"}" in
-      ''|' — on the quick checks alone; its change adds or changes no suite') return 0 ;; esac ;;
+    "LANDED "*) [[ $b =~ ^LANDED\ [^[:space:]]+\ [0-9a-f]{40} ]] && bionic_need line.sh line_quick_words \
+      && case "${b#"${BASH_REMATCH[0]}"}" in ''|" — $(line_quick_words)") return 0 ;; esac ;;
     "RETURNED "*) _ruling_run "$f" "$to"; [ -n "$_RULING_ROW" ] && [[ $b == "RETURNED $_RULING_ROW "?*" "?* ]] && return 0 ;;
     "bionic ruling r"*) id="${b#bionic ruling }"; id="${id%% *}"
       [[ $id =~ ^r[0-9]+-[^[:space:]]+$ ]] && [ "$b" = "bionic ruling $id for $to: read it with session-poker.sh rulings $to" ] \
@@ -834,44 +834,19 @@ fi
 dispatch_refuse_findings
 
 # == WHAT AN ADMITTED DISPATCH IS TOLD
-# The debts its Files touch and the twins they gained are read here, under the deadline, and said and touched
-# by `dp_tell_admitted` only once the launch is admitted.
-_dp_debt_hits=""; _dp_dcs=""
-if [ -n "$PLAN" ] && [ -n "$C_FILES" ]; then
-  bionic_need proof.sh proof_debt_hits
-  if declare -F proof_debt_hits >/dev/null 2>&1; then
-    _dp_debt_hits="$(proof_debt_hits "$PLAN" "$C_FILES" 2>/dev/null | awk -F'\t' '$6 == "-"')"
-    _dp_dcs="$(printf '%s\n' "$_dp_debt_hits" | awk -F'\t' '$1 != "" && !($1 in s) { s[$1] = 1; printf "%s%s", (n++ ? " " : ""), $1 }')"
-  fi
-fi
+# The twins its Files gained are said by `dp_tell_admitted` only once the launch is admitted.
 dp_tell_admitted() {
-  local _dp_dall="" _dp_debt="" _dp_adv_all="" _dp_dc _dp_dk _dp_dn _dp_dsaid _dp_adv_ctx _dp_adv_json _dp_adv
-  # One verb call for every concept: a call per concept spent the deadline.
-  [ -z "$_dp_dcs" ] \
-    || _dp_dall="$(cd "$BIONIC_ROOT" 2>/dev/null && bash "$HOOK_DIR/session-poker.sh" debt touched "$_dp_dcs" "$PLAN" 2>/dev/null)"
-  while IFS='	' read -r _dp_dc _dp_dk _ _ _dp_dn _; do
-    [ -n "$_dp_dc" ] || continue
-    _dp_dsaid="$(printf '%s\n' "$_dp_dall" | awk -v c="$_dp_dc" -v k="$_dp_dk" \
-      '$1 == "poker:" && $2 == "debt" && $3 == "touched" && $5 == c && $6 == k && $7 == "touches" && $8 ~ /^[0-9]+$/ { print $8; exit }')"
-    _dp_debt="${_dp_debt:+$_dp_debt
-}debt: $_dp_dc $_dp_dk touches ${_dp_dsaid:-$_dp_dn} — burn it in this row or say why not"
-  done <<DP_DEBT_EOF
-$_dp_debt_hits
-DP_DEBT_EOF
-  [ -z "$_dp_debt" ] || _dp_adv_all="$_dp_debt"
-  [ -z "$DP_TWINS_SAID" ] || _dp_adv_all="${_dp_adv_all:+$_dp_adv_all
-}$DP_TWINS_SAID"
-  [ -n "$_dp_adv_all" ] || return 0
-  _dp_adv_ctx="brief advisory (the dispatch is allowed; nothing was refused):
-$_dp_adv_all"
-  _dp_adv_json=$(_fold_emit_context PreToolUse "$_dp_adv_ctx")
-  if [ -n "$_dp_adv_json" ]; then
-    printf '%s\n' "$_dp_adv_json"
+  local _dp_adv
+  [ -n "$DP_TWINS_SAID" ] || return 0
+  _dp_adv=$(_fold_emit_context PreToolUse "brief advisory (the dispatch is allowed; nothing was refused):
+$DP_TWINS_SAID")
+  if [ -n "$_dp_adv" ]; then
+    printf '%s\n' "$_dp_adv"
   else
     while IFS= read -r _dp_adv; do
       [ -n "$_dp_adv" ] && warn "$_dp_adv"
     done <<ADV_EOF
-$_dp_adv_all
+$DP_TWINS_SAID
 ADV_EOF
   fi
   return 0
@@ -880,7 +855,7 @@ ADV_EOF
 # == THE LEDGER STOPS AT DEPTH ONE
 # Only a read-only role launched from inside an agent reaches this exit, and it is admitted with no roster row.
 if is_agent_context; then
-  # Admitted here, so the deadline is disarmed before the debt's touch: no refusal can follow it.
+  # Admitted here, so the deadline is disarmed: no refusal can follow it.
   bionic_deadline_disarm; DP_ADMITTED=1
   dp_tell_admitted
   printf '%s\n' "bionic: dispatch admitted without a roster row — a read-only role launched from inside an agent; the ledger stays at depth one" >&2

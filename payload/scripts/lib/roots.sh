@@ -44,6 +44,8 @@ config_value() {
   printf '%s\n' "$default"
 }
 
+landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
+
 # _roots_join <root> <value> -> <value> if absolute, else <root>/<value>: the rule every configurable root shares.
 _roots_join() {
   case "${2:-}" in
@@ -170,6 +172,17 @@ plugin_root() {
   if [ -n "${BIONIC_PLUGIN_ROOT:-}" ]; then printf '%s\n' "$BIONIC_PLUGIN_ROOT"; return; fi
   if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ]; then printf '%s\n' "$CLAUDE_PLUGIN_ROOT"; return; fi
   printf '%s\n' "$_ROOTS_PAYLOAD_DIR"
+}
+
+# plugin_version [<root>] -> its manifest version, without jq; else `unknown`.
+plugin_version() {
+  local l v="" re='"version"[[:space:]]*:[[:space:]]*"([^"]+)"' f="${1:-}"
+  [ -n "$f" ] || f="$(plugin_root)"
+  f="$f/.claude-plugin/plugin.json"
+  [ -f "$f" ] && [ -r "$f" ] && while IFS= read -r l || [ -n "$l" ]; do
+    [[ $l =~ $re ]] && { v="${BASH_REMATCH[1]}"; break; }
+  done < "$f"
+  printf '%s\n' "${v:-unknown}"
 }
 
 # worktree_root [dir] -> the main checkout's root from anywhere in the repository, a linked worktree included: the

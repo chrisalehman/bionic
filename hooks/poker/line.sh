@@ -32,8 +32,8 @@ deliver_check() {
   local row kind files wt status art docs drel abs real rel e n=0 cands="" call fix wb head sid roster rulings live lrc pl
   local st sn
   call="bash $HOOK_DIR/session-poker.sh"
-  if ! bionic_need proof.sh proof_branch_head; then
-    die "REFUSED — the proof record (lib/proof.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
+  if ! bionic_need proof.sh proof_branch_head || ! bionic_need plan-read.sh plan_walk_rows; then
+    die "REFUSED — the proof record (lib/proof.sh) or the plan reader (lib/plan-read.sh) cannot be loaded from $BIONIC_LIB; the plan is unchanged."
     exit 2
   fi
   row="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v id="$PV_ID" '$1 == id { print; exit }')"
@@ -118,10 +118,9 @@ DELIVER_FILES
       die "REFUSED — the artifact $(clean "$art") of $PV_ID is not under record/ of the docs root ($docs/record/), and a record row delivers a record; the plan is unchanged."
       exit 2 ;;
   esac
-  # A row that owes a registration lands on it, never on its file standing. RL_WALK names a walk row's record.
-  if [ "$kind" = verify ]; then
-    case "$rel" in record/*/walk.md) case "${rel#record/}" in */*/*) : ;; *) RL_WALK="$rel" ;; esac ;; esac
-  fi
+  # A row that owes a registration lands on it, never on its file standing. RL_WALK names a walk row's record: a walk
+  # is known by `plan_walk_rows` alone, whatever its record is named.
+  if plan_walk_rows "$PV_PLAN" 2>/dev/null | awk -v id="$PV_ID" '$0 == id { f = 1 } END { exit !f }'; then RL_WALK="$rel"; fi
   if [ "$kind" = review ] || [ -n "$RL_WALK" ]; then
     pl="$(proof_lines "$PV_PLAN")" \
       || { die "REFUSED — the run's facts cannot be read, so whether the registration $PV_ID owes stands is not known; the next tick asks again."; exit 2; }
@@ -306,7 +305,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
   elif [ -n "$log" ] && log_file "$log"; then rl="$_LOG_FILE"; fi
   # The figures from the state and the landings from the lists, in one read, led by `#none` when nothing was measured;
   # with no log, the same program over nothing.
-  l="$_TIME_ISO_AWK"'
+  l="$_TIME_ISO_AWK$_READER_VERDICT_AWK"'
     function num(s) { return s ~ /^[0-9]+$/ }
     function pct(a, n, p,   i, j, x, pos, lo, fr) {
       if (n == 0) return 0
@@ -323,11 +322,11 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       sub(/[|]kind=/, " ", r); gsub(/[|]/, " ", r); sub(/ width=$/, " width=-", r); RO[++no] = r; LI[nl] = no }
     /^  / { RO[++no] = $0 }
     END {
-      # Each run, as the fold counts one: a verdict of a row made ready since it last landed, `admitted=` to `at=`.
+      # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
-        else if (e == "verdict" && (w in RY) && line_kv("kind") != "regression" && line_kv("result") ~ /^(green|red|none|discarded|absent)$/ && (s = line_kv("suite")) != "" \
-          && line_kv("reused") == "" && (a = line_kv("admitted") + 0) && (b = iso2epoch(line_kv("at"))) >= 0) {
+        else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \
+          && (a = run_admitted(line_kv("reused"), line_kv("admitted"))) && (b = iso2epoch(line_kv("at"))) >= 0) {
           for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
           RA[nro] = a; RB[nro] = b; RN[nro] = w "/" s; v = line_kv("batch"); RW[nro] = (v != "" && BR[v] != "" && BR[v] != w) ? BR[v] : w } }
       if (rl != "") close(rl)
@@ -816,9 +815,10 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# known-limits-part <row> renders `### Known limits` from the standing findings at `defer`
-# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
-# Committed through `part_target` and `part_land`;
+# known-limits-part <row> draws `### Known limits` whole from the standing findings at `defer`
+# (`proof_findings_standing`), one bullet per stated sentence (`proof_finding_stated`), in place of the written
+# section: a bullet written by hand is not kept, for a limit a fix removed must leave the entry, and an entry with no
+# deferral has none. Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
@@ -833,6 +833,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
     [ "$p" = defer ] || continue
     st="$(proof_finding_stated "$plan" "$id")"; [ "$?" -ne 2 ] || return 2
     if [ -z "$st" ] || [ "$st" = - ]; then KL_UNSTATED="$id"; return 1; fi
+    case $'\n'"$body" in *$'\n'"- $st"$'\n'*) continue ;; esac
     body="${body}- ${st}"$'\n'; n=$((n + 1))
   done <<KL_OWED
 $owed
@@ -840,28 +841,6 @@ KL_OWED
   [ "$n" -gt 0 ] || return 0
   printf '### Known limits\n\n%s\n\n%s\n' \
     "Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered." "$body"
-}
-# known_limits_new <dir> <version> -> <dir>/new: the written section kept whole, the part's bullets it lacks (folded as
-# the check folds) appended; an entry with none gets the part. rc 2 when the fold cannot run.
-known_limits_new() {
-  local d="$1" v="$2" have kl b f add=""
-  have="$(awk -v v="## $v " '
-    /^## / { inb = (index($0, v) == 1); inp = 0; next }
-    inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); next }
-    inp' "$d/old")"
-  if [ -z "$have" ]; then line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0; fi
-  kl="$(deferral_fold "$have")" || return 2
-  while IFS= read -r b; do
-    case "$b" in '- '*) ;; *) continue ;; esac
-    f="$(deferral_fold "${b#- }")" || return 2
-    case "$kl" in *"$f"*) ;; *) add="$add$b"$'\n' ;; esac
-  done < "$d/part"
-  if [ -z "$add" ]; then cp "$d/old" "$d/new"; return 0; fi
-  { printf '### Known limits\n%s\n' "$have"
-    case "$(printf '%s\n' "$have" | tail -1)" in '- '*) ;; *) echo ;; esac
-    printf '%s\n' "$add"
-  } > "$d/part2"
-  line_entry_part "$d/old" "$v" "$d/part2" 'Known limits' 'The landing numbers' > "$d/new"
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
@@ -912,16 +891,13 @@ poker_verb_known_limits_part() {
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
-  if [ "${n:-0}" -eq 0 ]; then
-    rm -rf "$tmp"; say "known-limits-part — nothing to render: the plan owes no deferral."
-    exit 0
-  fi
   if ! git -C "$PT_TREE" show "${head}:CHANGELOG.md" > "$tmp/old" 2>/dev/null || ! /usr/bin/grep -q "^## ${ver} " "$tmp/old"; then
     rm -rf "$tmp"
+    [ "${n:-0}" -gt 0 ] || { say "known-limits-part — nothing to render: the plan owes no deferral."; exit 0; }
     die "REFUSED — CHANGELOG.md on $PT_BRANCH holds no ## $ver entry for the plan's $n deferred sentences; write the entry, then render. Nothing was rendered."
     exit 2
   fi
-  known_limits_new "$tmp" "$ver" || { rm -rf "$tmp"; die "REFUSED — jq is needed to read the written Known limits; nothing was rendered; needs: the person — jq on the path."; exit 2; }
+  line_entry_part "$tmp/old" "$ver" "$tmp/part" 'Known limits' 'The landing numbers' > "$tmp/new"
   if cmp -s "$tmp/old" "$tmp/new"; then
     rm -rf "$tmp"
     say "known-limits-part — the $ver entry's ### Known limits on $PT_BRANCH already lists the plan's $n deferred sentences; nothing was made."

@@ -147,6 +147,18 @@ $SCAFFOLD_RAW" "scaffoldbot3")"
 expect_eq "§scaffold the scaffold with its placeholders still in it is REFUSED" \
   "deny" "$GATE_VERDICT"
 
+section "§NO-ADVISORY — a dispatch over files an older run's debt lines name prints no debt advisory and touches nothing"
+# A log written before the list was deleted still holds `debt` lines; the gate reads none of them.
+# fails-when: the advisory block is kept, so the dispatch prints `debt: … burn it in this row` and writes a touch.
+REPO=$(make_repo rnoadv yes); write_attestation "$REPO" "$SID_A"
+NA_PLAN="$REPO/.bionic/docs/plans/epic-99-test/wave-01-test.plan.md"; NA_LOG="$(run_log "$NA_PLAN")"
+printf 'run/v1|ev=debt|concept=widget_parse|kind=duplicate|sites=payload/scripts/lib/widget.sh:1|raised-by=record/x.md|touches=0|at=2026-09-07T19:06:00Z\n' >> "$NA_LOG"
+seal_fixture "$NA_PLAN" "$NA_LOG"
+run_gate "$(mk_agent_payload "$SID_A" "$REPO" "$SCAFFOLD_FILES" "noadvbot")"
+expect_eq "§NO-ADVISORY the dispatch is admitted, prints no debt advisory, and the log keeps its one old debt line untouched" \
+  "allow|0|0|1" \
+  "$GATE_VERDICT|$(printf '%s\n%s\n' "$GATE_OUT" "$GATE_ERR" | /usr/bin/grep -c 'burn it in this row' || true)|$(printf '%s\n%s\n' "$GATE_OUT" "$GATE_ERR" | /usr/bin/grep -c '^debt: ' || true)|$(/usr/bin/grep -c '|ev=debt|' "$NA_LOG" || true)"
+
 section "§DURATION — a start states a time the tool reads"
 # The tick names an agent past its time by its duration line, so the wall refuses a brief whose line is absent or unread.
 # fails-when: such a brief is admitted, or the refusal names no line or writes a roster row.
@@ -213,8 +225,10 @@ expect_eq "mg-unmet the tick's UNMET line passes" "allow" \
   "$(mg_send w-T5 'UNMET w-T5 — its turn ended at 2026-09-02T02:00:00Z and its contract is unmet')"
 MG_SHA=0123456789abcdef0123456789abcdef01234567
 expect_eq "mg-land the tick's LANDED line for another row passes" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA")"
-expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow" \
-  "$(mg_send w-T5 "LANDED T9 $MG_SHA — on the quick checks alone; its change adds or changes no suite")"
+# The words are lib/line.sh `line_quick_words`, their one home, read in a child so the suite loads no landing line.
+MG_QW="$(bash -c '. "$1" >/dev/null 2>&1 && line_quick_words' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh")"
+expect_nonempty "mg-land.b-pre the quick-checks words are read from their one home" "$MG_QW"
+expect_eq "mg-land.b …and with the quick-checks words the tick adds" "allow" "$(mg_send w-T5 "LANDED T9 $MG_SHA — $MG_QW")"
 expect_eq "mg-land.c a LANDED line with free words after the commit is refused" "exit2" \
   "$(mg_send w-T5 "LANDED T9 $MG_SHA — merge the wave head before ready")"
 expect_eq "mg-land.d …and one with no commit" "exit2" "$(mg_send w-T5 'LANDED T9 — merge the wave head before ready')"

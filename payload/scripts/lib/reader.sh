@@ -10,8 +10,6 @@ declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${
 _READER_LIB_DIR="$( cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P )"
 # shellcheck source=/dev/null
 . "$_READER_LIB_DIR/fields.sh"
-# Its callers find the landing library loaded through it.
-bionic_need line.sh line_held
 # The record's field reader; `ev()` is a line's event.
 _READER_AWK="${_LINE_FIELDS_AWK}"'
 function ev() { return line_kv("ev") }
@@ -105,14 +103,34 @@ reader_events() {  # <plan> -> the run's lines in written order; 2 no plan
   reader_lines "$log" reader_events
 }
 reader_size() { local n; n="$(wc -c < "$1")" && printf '%s' "${n//[!0-9]/}"; }  # <run log> -> its bytes
+# _fe: comma-fenced events; `,,` passes all.
+_READER_KIND_AWK='_fe != ",," && (substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",")) { next } '
+# reader_kinds <run log> <event,…> [awk options] <program> -> it over those events' lines, the held copy's if held
+reader_kinds() {
+  local IFS=$' \t\n' plan f=-
+  line_held "$1" || return 0
+  if declare -F _proof_lines_at >/dev/null 2>&1 && plan="$(_reader_plan_of "$1" 2>/dev/null)" && _proof_lines_at "$plan"; then f="$_READER_FILE"; fi
+  if [ "$f" = - ]; then reader_lines "$1" "${FUNCNAME[1]}"; fi | awk -F'|' -v _fe=",$2," "${@:3:$#-3}" "$_LINE_FIELDS_AWK$_READER_KIND_AWK${!#}" "$f"
+}
 # reader_lines <run log> [<counted as>] -> its lines, from lib/log.sh `log_file`'s file: the log's one read by path.
 reader_lines() {
-  bionic_need log.sh log_file && log_file "$1" || return 0
+  bionic_need log.sh log_file || return 0
+  log_file "$1" || { [ "$?" != 3 ] || return 3; return 0; }
   [ -z "${BIONIC_COUNT:-}" ] || log_count_bytes "${2:-reader_lines}" "$_LOG_FILE"
   cat "$_LOG_FILE"
 }
 
-_READER_FACTS_AWK='
+# A discarded run was killed, not judged: it replaces no verdict and times nothing.
+_READER_VERDICT_AWK='
+  function run_judged(k, r, s) { return k != "regression" && s != "" && r ~ /^(green|red|none|discarded|absent)$/ }
+  function run_admitted(u, a) { return u == "" ? a + 0 : 0 }
+  function run_killed(r) { return r == "discarded" }'
+# first_add(X, from) keeps in FV each field's first value and returns the new names, each led by a comma.
+_READER_FIRST_AWK='
+  function first_add(X, from,   i, k, g, n) { for (i = from; i <= NF; i++) if ((k = index($i, "=")) > 1 && k < length($i)) {
+      g = substr($i, 1, k - 1); if (!((X, g) in FV)) { FV[X, g] = substr($i, k + 1); FK[X] = FK[X] "|" g; n = n "," g } } return n }
+  function first_rec(X,   n, i, F, r) { n = split(substr(FK[X], 2), F, "|"); for (i = 1; i <= n; i++) r = r "|" F[i] "=" FV[X, F[i]]; return r }'
+_READER_FACTS_AWK="$_READER_VERDICT_AWK$_READER_FIRST_AWK"'
   function rf_ids(s,   a, n, i, e) { n = split(s, a, " "); for (i = 1; i <= n; i++) { e = index(a[i], "="); idk[substr(a[i], 1, e - 1)] = substr(a[i], e + 1) } }
   # A body is its fields in name order, less ev, at and the of of a cancel; the order is worked out once a line shape.
   function rf(l,   F, f, key, n, nk, i, j, e, k, t, body, named, id, m, ik, x, sig) {
@@ -142,8 +160,7 @@ _READER_FACTS_AWK='
     else if (t == "hand" && f["at"] != "") { act[id SUBSEP "at=" f["at"]] = id; id = id SUBSEP "at=" f["at"] }
     if (t == "cancel" && named == "hand") for (x in live) if (act[x] == id) delete live[x]
     if (t == "cancel") { delete live[id]; return }
-    # a discarded run was killed, not judged: the verdict that stood stays
-    if (t == "verdict" && f["result"] == "discarded" && (id in live)) return
+    if (t == "verdict" && run_killed(f["result"]) && (id in live)) return
     # a step or approval given again stands at its new place
     if ((named == "step" || named == "approval") && (id in live) && fact[id] == body) delete live[id]
     if ((id in live) && fact[id] == body) return
@@ -199,9 +216,8 @@ _READER_FILL_AWK='
   E == "hand" && line_kv("what") == "turn-end-unjudged" { LN++ }
   E == "run" && (line_kv("log") line_kv("kind") ~ /regression|point/ || line_kv("answers") line_kv("point") != "") { J = 1 }
   E ~ /^(ruling|dispatch|decision|born|unborn|width)$/ { f = E == "ruling" ? "id" : E == "decision" ? "entry" : E == "width" ? "key" : "row"
-    X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; OV[X, "of"] = E; OV[X, f] = line_kv(f) }
-    if (E !~ /^(dispatch|decision|unborn)$/) for (i = 3; i <= NF; i++) if (OV[X, g = substr($i, 1, index($i, "=") - 1)] == "") {
-      OV[X, g] = substr($i, length(g) + 2); J = J || g ~ /^(recorded|pushed|shown)$/ } }
+    X = E SUBSEP f "=" line_kv(f); J = !(X in OS); if (J) { OS[X] = 1; FV[X, f] = line_kv(f) }
+    if (E !~ /^(dispatch|decision|unborn)$/ && first_add(X, 3) ~ /,(recorded|pushed|shown)(,|$)/) J = 1 }
   E == "run" && !J { V = line_kv("log"); sub(/.*\//, "", V); sub(/[.]log$/, "", V); sub(/-[0-9]+$/, "", V); B = (V in RF_RUN) ? RF_RUN[V] : ""
     s = ""; n = split("log head key tree landing request", F, " "); for (i = 1; i <= n; i++) if ((v = line_kv(F[i])) != "") s = s "|" F[i] "=" v; RF_RUN[V] = s }
   $1 == "run/v1" && E == "approval" && (V = line_kv("key")) !~ /^standing[.]/ && V != "" && !index("," AP ",", "," V ",") { AP = AP (AP == "" ? "" : ",") V }
@@ -297,7 +313,7 @@ _reader_plan_of() {
 # and lists.
 _READER_MF_AWK='
   { _e = line_kv("ev"); _k = line_kv("kind"); MF = _e ~ /^(ready|verdict|returned|published)$/ && !(_e == "published" && _k ~ /^(record|close)?$/) && !(_e == "verdict" && _k == "regression") \
-    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && (line_kv("suite") == "" || line_kv("result") !~ /^(green|red|none|discarded|absent)$/) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
+    && (line_kv("row") == "" || iso2epoch(line_kv("at")) < 0 || _e == "verdict" && !run_judged(_k, line_kv("result"), line_kv("suite")) || _e == "published" && _k !~ /^(queue|hand|git)$/) }'
 _READER_STATE_AWK='
   function vf(f) { return line_kv(f) }
   function sg(k, f,   l, i) { if (!(k in SA) || !(i = index(l = SA[k] "|", "|" f "="))) return ""
@@ -318,9 +334,9 @@ _READER_STATE_AWK='
   function sw(k, p,   i) { SA[k] = k; for (i = 3; i <= NF; i++) if ($i !~ p) SA[k] = SA[k] "|" $i }
   function srw(k, p, l,   n, i, F, V) { n = split(l, F, " "); for (i = 1; i <= n; i++) V[i] = sg(k, F[i]); sw(k, p); for (i = 1; i <= n; i++) if (V[i] != "") ss(k, F[i], V[i]) }
   function stk(r, f, v, a,   k) { if (r == "") return; k = "task|row=" r; if (a) { sn(k); sd(k, f, v) } else if (k in SA) ss(k, f, sdr(sg(k, f), v)) }
-  function srb(k, b,   g, d, f, c, w, x, n, i, P) { if (sU < 0) return; g = vf("asked") + 0; d = (vf("reused") == "") * vf("admitted")
+  function srb(k, b,   g, d, f, c, w, x, n, i, P) { if (sU < 0) return; g = vf("asked") + 0; d = run_admitted(vf("reused"), vf("admitted"))
     if (g && vf("reused") == "") sx(k, "gates", g "-" (d ? d : sU))
-    if (b || vf("kind") == "regression" || vf("result") !~ /^(green|red|none|discarded|absent)$/ || sS == "") { if (b && d) sx(k, "ran", sS ":" d "-" sU ":b"); return }
+    if (b || !run_judged(vf("kind"), vf("result"), sS)) { if (b && d) sx(k, "ran", sS ":" d "-" sU ":b"); return }
     f = substr(vf("result"), 1, 1) (vf("reused") ~ /^[0-9a-f]+$/ ? "u" : ""); c = substr(sC, 1, 12) ":" sS; x = "," sg(k, "rd") ","
     if (vf("probe") ~ /^[^-]/ || sg(k, "hc") && !index("," sg(k, "oc") ",", "," substr(sC, 1, 12) ",")) f = f "p"
     else if (f == "r") { n = ""; for (i = split(sg(k, "rd"), P, ","); i; i--) if (index(P[i], substr(sC, 1, 12) ":") == 1) n = P[i] (n == "" ? "" : "," n); ss(k, "rd", n); sd(k, "rd", c) }
@@ -370,7 +386,7 @@ _READER_STATE_AWK='
     if (sE == "step") ss("run", "step", vf("n"))
     else if (sE == "abandon") ss("run", "gone", 1)
     else if (sE == "approval" && (V = vf("key")) ~ /^standing[.]/) { X = "rule|key=" V; if (vf("lifted") != "") delete SA[X]; else { sn(X); sc(X, "scope at said"); if (sg(X, "uses") == "") ss(X, "uses", 0) } }
-    else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", sU); sn(X = "approval|key=" V); sw(X, "^key=") }
+    else if (sE == "approval" && V != "") { sd("run", "approved", V); if (V == "step3") ss("run", "step3", (W = vf("first")) != "" ? iso2epoch(W) : sU); sn(X = "approval|key=" V); sw(X, "^key=") }
     else if (sE == "cancel" && vf("of") == "approval") { V = vf("key"); delete SA["rule|key=" V]; delete SA["approval|key=" V]; ss("run", "approved", sdr(sg("run", "approved"), V)) }
     else if (sE == "cancel" && vf("of") == "dispatch" && (X = "one|of=dispatch|row=" sR) in SA && sg(X, "name") == vf("name")) ss(X, "cancelled", 1)
     else if (sE == "cancel" && vf("of") == "hand") { W = substr(sh, 9); gsub(/\|at=[^|]*/, "", W)
@@ -410,7 +426,8 @@ _READER_STATE_AWK='
     if (sE == "proof" && vf("kind") == "regression") { st("regproof"); if (sg("count|of=regproof", "n") + 0 > 1 && !index("," vf("evidence") ",", "," sg("last|of=regrun", "log") ",")) st("second") }
     if (sE == "proof" && vf("kind") == "inherited") sn("inherited|" sh)
     else if (sE == "proof") { sn(X = "proof|kind=" vf("kind") "|question=" vf("question") "|ac=" vf("ac") "|scope=" vf("scope") "|point=" vf("point"))
-      srw(X, "^(kind|question|ac|scope|point)=", sg(X, "evidence") == vf("evidence") ? "bound moved" : ""); ss(X, "n", SLN) }
+      V = sg(X, "evidence"); W = V == vf("evidence") || V == "" || vf("kind") != "review" ? "" : sg(X, "head") ":" V
+      srw(X, "^(kind|question|ac|scope|point)=", (V == vf("evidence") ? "bound moved " : "") "was"); if (W != "") sx(X, "was", W); ss(X, "n", SLN) }
     if (sE == "proof" && (V = vf("evidence")) != "") for (X in SA) if (index(X, "\001whole|") == 1 && (W = sg(X, "log")) != "" && index("," V ",", "," W ",")) ss(X, "cited", 1)
     if (MF) st("malformed")
     if (sE ~ /^(ready|published|returned)$/) { delete SA[X = "ret|row=" sR]; if (sE == "returned") { sn(X); SA[X] = X "|" $0 } }
@@ -420,7 +437,6 @@ _READER_STATE_AWK='
     if (sE ~ /^(drop|tree)$/ && sR != "") { sn(X = "task|row=" sR); if (sE == "drop") ss(X, "dropped", 1); else { ss(X, "tree", vf("path")); sc(X, "branch base") } }
     if (sE == "admitted") { sn(X = "debt|id=" vf("id")); sc(X, "at token suite head branch row") }
     if (sE == "void") delete SA["debt|id=" vf("id")]
-    if (sE == "debt") { X = "debt|concept=" vf("concept") "|kind=" vf("kind"); if ((V = vf("burned")) != "") { delete SA[X]; sn(H = "task|row=" V); ss(H, "burned", sg(H, "burned") + 1) } else { sn(X); sw(X, "^(concept|kind)="); st("debt") } }
     if (sE == "run") { st("run"); if (vf("answers") vf("for") vf("point") vf("card") != "" || vf("log") ~ /(regression|point)[^\/]*(-run-|_[0-9a-f]+-run\.sh)/) sn("\001whole|n=" SLN "|" sh) }
     if (sE == "run" && (vf("kind") == "regression" || index(vf("log"), "regression-run-"))) { st("regrun"); if (sg("count|of=regrun", "n") + 0 > 1 && vf("starter") == "person") st("second")
       if (vf("starter") != "") { sn(X = "last|of=regrun"); ss(X, "log", vf("log")) } }
@@ -449,7 +465,7 @@ _READER_STATE_AWK='
     if (sE == "ruling" && ("\001ruling|id=" vf("id")) in SA) return
     if (sE ~ /^(ruling|dispatch|born|unborn|width|held)$/) { F[1] = sE == "ruling" ? "id" : sE == "width" ? "key" : "row"
       sn(X = "one|of=" sE "|" F[1] "=" vf(F[1])); if (sE ~ /^(dispatch|unborn|held)$/) { W = sh; sub("[|]?" F[1] "=[^|]*", "", W); SA[X] = X (W == "" || substr(W, 1, 1) == "|" ? "" : "|") W }
-      else for (i = 3; i <= NF; i++) if (sg(X, V = substr($i, 1, index($i, "=") - 1)) == "") ss(X, V, substr($i, length(V) + 2))
+      else { FV[X, F[1]] = vf(F[1]); first_add(X, 3); SA[X] = X first_rec(X) }
       if (sE == "ruling" && sg(X, "shown") != "") { W = "\001ruling|id=" vf("id"); sn(W); SA[W] = W substr(SA[X], length(X) + 1); delete SA[X] } }
     if (sE == "ask") { if ((V = vf("key")) ~ /^approve:D[0-9]+$/) V = "decide:" substr(V, 9); sn(X = "ask|key=" V "|round=" (R = (W = vf("round")) == "" ? 1 : W))
       if (sg(X, "state") == "") { ss(X, "state", "open"); ss(X, "sent", "-") } if (sg(X, "opened") == "" && vf("reply") == "") ss(X, "opened", sT)
@@ -473,10 +489,8 @@ _READER_STATE_AWK='
 # _reader_kept_fold <part> [<file> [<event,…>]] -> the kept fold over the lines on stdin, or the file's, or the file's lines
 # of those events alone: one program for every part, reading the file itself, the events its first rule.
 _reader_kept_fold() {
-  local g=""
   bionic_need time.sh iso_epoch || return 2
-  [ -z "${3:-}" ] || g='substr($0, 1, 10) != "run/v1|ev=" || !index(_fe, "," substr($0, 11, index(substr($0, 11) "|", "|") - 1) ",") { next } '
-  LC_ALL=C awk -F'|' -v _fe=",${3:-}," "$_LINE_FIELDS_AWK$g$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"}
+  LC_ALL=C awk -F'|' -v _fe=",${3:-}," "$_LINE_FIELDS_AWK$_READER_KIND_AWK$_TIME_ISO_AWK$_READER_FACTS_AWK$_READER_MF_AWK$_READER_STATE_AWK" ${2:+"$2"}
 }
 
 # Split on blanks whatever IFS the caller holds.
@@ -502,7 +516,7 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
     set -o pipefail
     if _reader_at "$plan" 2>/dev/null; then
       if [ "$form" = yes ]; then _reader_answer "$fn" "$plan" "$@" >/dev/null; else _reader_answer "$fn" "$plan" "$@"; fi
-    else line_untold >&2; fi
+    else _reader_untold "$plan" >&2; fi
     rc=$?
     [ "$pf" = on ] || set +o pipefail
     return "$rc"
@@ -510,6 +524,14 @@ reader_main() {  # <plan> <question> [args] -> the answer; 2 refused; a failed f
   printf 'reader: no question %s. usage: reader <plan> <question> [args]; the questions:\n' "'$q'" >&2
   reader_list >&2
   return 2
+}
+
+# _reader_untold <plan> -> 2 and why the facts did not load: lib/log.sh's refusal of a stale copy, else line_untold's.
+_reader_untold() {
+  local rc=0
+  bionic_need log.sh log_file && log_file "$(reader_log "$1" 2>/dev/null)" || rc=$?
+  [ "$rc" = 3 ] || { line_untold; return; }
+  printf 'reader: REFUSED — %s\n' "$LOG_STALE"; return 2
 }
 
 # _reader_at <plan> -> 0 with the facts ready: _READER_AT_FILE in a hold, else _PROOF_FACTS, and _PROOF_RF_IX; 1 unread
@@ -618,9 +640,10 @@ reader_q_log() {
     case "$a:$ev" in *[!0-9a-z,:]*|x*) printf 'reader: log takes --tail <n>, --ev <kind>[,<kind>…] or --line <n>[-<m>]\n' >&2; return 2 ;; esac
     shift 2
   done
-  bionic_need log.sh log_file && log_file "$log" || return 2
-  reader_lines "$log" reader_q_log | LC_ALL=C awk -F'|' -v a="$a" -v b="$b" -v kinds=",$ev," -v t="$t" "$_READER_AWK"'
-    NR < a + 0 || (b + 0 && NR > b + 0) || (kinds != ",," && !index(kinds, "," ev() ",")) { next }
+  bionic_need log.sh log_file || return 2
+  log_file "$log" || { [ "$?" != 3 ] || printf 'reader: REFUSED — %s\n' "$LOG_STALE" >&2; return 2; }
+  reader_lines "$log" reader_q_log | LC_ALL=C awk -F'|' -v a="$a" -v b="$b" -v _fe=",$ev," -v t="$t" "$_READER_AWK"'
+    NR < a + 0 || (b + 0 && NR > b + 0) { next } '"$_READER_KIND_AWK"'
     t == "" { print; next }
     { r[++k] = $0 } END { for (i = (k > t ? k - t + 1 : 1); i <= k; i++) print r[i] }'
 }
@@ -739,7 +762,6 @@ reader_ask_rounds() (  # <plan|-> -> one line per round; 2 unreadable
 
 # holds, stop, status and ready also read the Tasks table through lib/plan-read.sh.
 reader_identity finding ref
-reader_identity debt concept kind
 reader_identity admitted id
 reader_identity dispatch row name
 reader_identity verdict row commit suite
@@ -780,9 +802,11 @@ reader_trees() {  # <plan> -> each row's latest tree fact, fact order; 2 unreada
     END { for (r in _row_tree) at[_row_tree_nr[r]] = r; for (i = 1; i <= NR; i++) if (i in at) print _row_tree[at[i]] }'
 }
 
-_reader_of() {  # <plan> <type> [<field> <value>] -> its standing facts
+_reader_of() {  # <plan> <type>[,…] [<field> <value>] -> its standing facts by type
   reader_facts "$1" | awk -F'|' -v t="$2" -v k="${3:-}" -v v="${4:-}" "$_READER_AWK"'
-    ev() == t && (v == "" || line_kv(k) == v)'
+    BEGIN { n = split(t, T, ","); for (i = 1; i <= n; i++) w[T[i]] = i }
+    (ev() in w) && (v == "" || line_kv(k) == v) { o[w[ev()]] = o[w[ev()]] $0 "\n" }
+    END { for (i = 1; i <= n; i++) printf "%s", o[i] }'
 }
 
 _reader_last() {  # <plan> <type> -> the latest fact's fields as key=value, `ev=` dropped
@@ -834,11 +858,9 @@ reader_q_findings() {  # <plan> [to] -> each finding, of those moved to <to>
 }
 
 reader_question debts list reader_q_debts
-reader_q_debts() {  # <plan> [all] -> each open debt, admitted red no void names and carried finding; all: every debt
-  [ "${2:-}" != all ] || { _reader_of "$1" debt; return; }
+reader_q_debts() {  # <plan> -> each admitted red no void names
   reader_facts "$1" | awk -F'|' "$_READER_AWK"'
     { e = ev(); id = line_kv("id") }
-    e == "debt" && line_kv("burned") == "" || e == "finding" && line_kv("to") == "carried" { o[++n] = $0 }
     e == "admitted" { o[++n] = $0; a[id] = n }
     e == "void" && (id in a) { delete o[a[id]] }
     END { for (i = 1; i <= n; i++) if (i in o) print o[i] }'
@@ -1066,3 +1088,5 @@ _reader_ready_rows() {  # <plan> [row] -> the rows ready now, or <row> alone; 1 
       }
     }'
 }
+# Its callers find the landing library loaded through it.
+bionic_need line.sh line_held

@@ -2715,7 +2715,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
           return 0
         fi
         case "$_next" in
-          amend|extend|task-add|hold|current|proof-add|approve|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing)
+          amend|extend|task-add|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
             _WALL_POKER_CALL="$GIT_ARGV_REST"
             _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
@@ -2921,10 +2921,12 @@ _bsg_wrap_text() {
   return 0
 }
 
-# _bsg_stage_input <yes|no> [<timeout>] -> one rewritten tool_input: the input, the timeout, the wrap · 1 none.
+# _bsg_stage_input <yes|no> [<timeout>] -> one rewritten tool_input: the input, the timeout, the mark, the wrap · 1 none.
+_BSG_MARK=""
 _bsg_stage_input() {
   local _t="${2:-}" _upd
   _bsg_wrap_text "$1" || _BSG_WRAP_TEXT=""
+  [ -z "$_BSG_MARK" ] || [ -z "$_BSG_WRAP_TEXT" ] || _BSG_WRAP_TEXT="BIONIC_GATE_MARK=$_BSG_MARK $_BSG_WRAP_TEXT"
   [ -n "$_t" ] || [ -n "$_BSG_WRAP_TEXT" ] || return 1
   _upd=$(printf '%s' "${BIONIC_INPUT:-}" | jq -c --arg t "$_t" --arg c "$_BSG_WRAP_TEXT" \
     '.tool_input + (if $t == "" then {} else {timeout: ($t | tonumber)} end)
@@ -2932,6 +2934,24 @@ _bsg_stage_input() {
   [ -n "$_upd" ] || return 1
   fold_update_input "$_upd"
   return 0
+}
+
+# _bsg_review_mark -> _BSG_MARK, a nonce (lib/gate.sh `gate_mark_put`) for a read-only role's row whose every claim
+# passed the budget, none a script: `gate_settled` lets a marked command through.
+_bsg_review_mark() {
+  local _role="" _seg _segs
+  _BSG_MARK=""
+  [ "${_BSG_RUNS:-0}" = 1 ] && [ "${_BSG_SCRIPT:-0}" = 0 ] && [ -n "${_BUDGET_ROW:-}" ] || return 0
+  [ "${BUDGET_STATED:-no}" = yes ] || [ -n "${RE_EXECUTES:-}" ] || return 0
+  IFS='|' read -r -a _segs <<< "$_BUDGET_ROW"
+  for _seg in "${_segs[@]}"; do
+    case "$_seg" in subagent_type=*) _role="${_seg#subagent_type=}"; break ;; esac
+  done
+  role_is_readonly "$_role" || return 0
+  wall_libs background-suite-guard gate.sh || return 0
+  _bsg_agent
+  [ -n "$_BSG_AGENT" ] || return 0
+  _BSG_MARK="$(gate_mark_put "$_BSG_AGENT" 2>/dev/null)" || _BSG_MARK=""
 }
 
 # _bsg_wrap_only -> 1 with the wrap staged, 0 with nothing: the fold discards what a return 0 staged.
@@ -3182,9 +3202,21 @@ fi
 # when unset, so the test is == true. The partition is asked here, never around the compound.
 # [WALL: tests/background-suite-guard.test.sh]
 wall_background_suite_guard() {  # <event> -> 0 nothing · 2 block
-  local IS_BACKGROUND ACTOR _bsg_roster
+  local IS_BACKGROUND ACTOR _bsg_roster _BSG_SCRIPT=0
+  _BSG_MARK=""
   [ "$(bionic_jq .tool_name)" = "Bash" ] || return 0
   [ -n "$COMMAND" ] || return 0
+
+  #   ARM M: the mark is this wall's to write; a typed one is refused, whoever types it.
+  case "$COMMAND" in
+    *BIONIC_GATE_MARK=*)
+      fold_block exit2 suite-run "BIONIC_GATE_MARK is the suite wall's to write" "drop the assignment" \
+        "The settled-head check lets a reviewer's declared run through on a mark this wall files
+and writes onto the command itself. A mark typed into a command is no mark, so the command is
+refused before it runs. Run the command without BIONIC_GATE_MARK=: a reviewer's declared suites
+are marked here, and any other run at a settled head is the person's to ask for."
+      return 2 ;;
+  esac
 
   #   ARM 1 a backgrounded suite, ARM 2 a suite off the budget, ARM C a commit from a read-only role; ARM R repairs.
   IS_BACKGROUND=no
@@ -3588,7 +3620,7 @@ _BSG_RUNS=0
 while IFS=$'\t' read -r _kind _target _run; do
   [ -n "$_kind" ] || continue
   #   A script start: nothing the text definitely runs.
-  [ "$_kind" != "script" ] || continue
+  [ "$_kind" != "script" ] || { _BSG_SCRIPT=1; continue; }
   _BSG_RUNS=1
 
   #   Only where the project has the door (_door_in_tree) is tests/run.sh --only a door claim; else it is the file
@@ -3676,6 +3708,8 @@ done <<< "$_CLAIMS"
 if ! _bsg_booked_class "$_WALL_CLASS" && [ "$_BSG_RUNS" = 0 ]; then
   return 0
 fi
+
+_bsg_review_mark
 
 # ARM R: a suite timeout absent or under the harness maximum is raised to it through updatedInput. Last, so a
 # refused call is never repaired: its stderr and audit lines cannot be recalled.

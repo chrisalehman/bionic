@@ -8,6 +8,9 @@ KEYS_LIST="step state"
 
 _KEYS_FILE=""; _KEYS_HOME=""; _KEYS_SEEN=""; KEYS_STEP=""; KEYS_STATE=""
 
+# keys_state_ok <state> -> 0 for a state a keys file holds.
+keys_state_ok() { case "${1:-}" in open|delivered|abandoned) return 0 ;; esac; return 1; }
+
 # keys_at <log> -> _KEYS_FILE, _KEYS_HOME; 1 when the home holds no log of it.
 keys_at() {
   _KEYS_FILE="" _KEYS_HOME=""
@@ -25,7 +28,7 @@ keys_read() {
   _KEYS_SEEN="$c"
   case "$c" in "step="*$'\n'"state="*$'\n') ;; *) return 1 ;; esac
   s="${c#step=}"; s="${s%%$'\n'*}"; t="${c#*$'\n'state=}"; t="${t%$'\n'}"
-  case "$t" in open|delivered|abandoned) ;; *) return 1 ;; esac
+  keys_state_ok "$t" || return 1
   case "${s%[ab]}" in *[!0-9]*) return 1 ;; esac
   KEYS_STEP="$s" KEYS_STATE="$t"
 }
@@ -39,10 +42,7 @@ keys_split() {
 
 # keys_write <step> <state> -> the file renamed in whole; a run with no log keeps none.
 keys_write() {
-  case "${2:-}" in
-    open|delivered|abandoned) ;;
-    *) rm -f "$_KEYS_FILE"; return 0 ;;
-  esac
+  keys_state_ok "${2:-}" || { rm -f "$_KEYS_FILE"; return 0; }
   bionic_need root.sh bionic_new && bionic_new "$_KEYS_HOME/.keys" || return 1
   printf 'step=%s\nstate=%s\n' "$1" "$2" >| "$BIONIC_NEW" && mv -f "$BIONIC_NEW" "$_KEYS_FILE" || { rm -f "$BIONIC_NEW"; return 1; }
 }
@@ -60,7 +60,7 @@ keys_unlock() { [ -z "$_KEYS_HOME" ] || rm -rf "$_KEYS_HOME/.reap"; }
 keys_mend() {
   local seen="$_KEYS_SEEN"
   [ -n "$_KEYS_FILE" ] || return 0
-  case "${2:-}" in open|delivered|abandoned) ;; *) [ -e "$_KEYS_FILE" ] || return 0 ;; esac
+  keys_state_ok "${2:-}" || [ -e "$_KEYS_FILE" ] || return 0
   keys_read "$_KEYS_FILE" && [ "$KEYS_STEP" = "${1:-}" ] && [ "$KEYS_STATE" = "${2:-}" ] && return 0
   keys_lock || return 1
   keys_read "$_KEYS_FILE"

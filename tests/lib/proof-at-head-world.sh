@@ -67,10 +67,11 @@ pah_poke() {
   PAH_RC=$?; PAH_OUT="$(cat "$SANDBOX/pah-poker")"
 }
 
-# pah_card_state <card> -> the state after `whole suite: ` on the Tests line, its folded lines joined.
+# pah_card_state <card> -> the state after `whole suite: ` on the Tests line, joined with the lines the card split it onto:
+# a line ending in `;` or ` ·` goes on, the card's break.
 pah_card_state() {
   printf '%s\n' "$1" | awk '
-    on && /^   [^ ]/ { s = s " " substr($0, 4); next }
+    on && s ~ /(;| ·)$/ { s = s " " $0; next }
     on { exit }
     { i = index($0, "whole suite: ") }
     i { s = substr($0, i + 13); on = 1 }

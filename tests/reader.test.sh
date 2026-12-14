@@ -58,7 +58,7 @@
 #               fact of its own, and a run with no request answers nothing.
 #   §USES       an ask a standing approval answers logs one use line; the report and the release card list its uses.
 #   §GOALS      a goal's target written as a number word reads as its number; a goal record's result is its first
-#               flush-left verdict line, a prose result: line before it read as none.
+#               flush-left verdict line, a prose result: line before it read as none; met reads reached, not met missed.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -126,17 +126,12 @@ EOF
 expect_eq "two review records of one question at one head and scope both stand, and a check's rerun replaces it" "r/b.md r/c.md r/2.log " \
   "$(ask proof "$H" | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^evidence=/) printf "%s ", substr($i, 10) }')"
 
-# fails-when: two open debts are one fact; a burned debt closes another kind; a writer skips the log.
-W=debtkind; plan debtkind < /dev/null
-dk() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh" && "$@" ); }; DK="$D/plans/epic-x/debtkind.plan.md"
-dkinds() { ask debts | awk -F'|' '{ for (i = 2; i <= NF; i++) if ($i ~ /^kind=/) printf "%s ", substr($i, 6) }'; }
-for k in duplicate unpinned-pair; do dk proof_debt_event "$DK" concept=cv kind=$k sites=a.sh:1 raised-by=r.md touches=1; done
-expect_eq "two open debts of one concept and two kinds are two facts" "duplicate unpinned-pair " "$(dkinds)"
-dk proof_debt_event "$DK" concept=cv kind=duplicate sites=a.sh:1 raised-by=r.md touches=1 burned=T9
-expect_eq "a burned debt closes the debt of its own kind, and the other stays open" "unpinned-pair " "$(dkinds)"
+# fails-when: a decision writer skips the log.
+W=ledgerone; plan ledgerone < /dev/null
+dk() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/proof.sh" && "$@" ); }; DK="$D/plans/epic-x/ledgerone.plan.md"
 dk proof_decision_event "$DK" d=D4 verb=ruled said=1 by="$GIT_AUTHOR_NAME" "title=the fourth"; dk proof_decision_event "$DK" d=D4 verb=put by=orchestrator "title=the fourth"
 expect_eq "a decision ruled and put again by its writer: the ledger answers each round, numbered in order, and the log is the record's one file" \
-  "Δ0/ruled Δ1/put |run.log" "$(ask ledger D4 | sed -n 's/.*|entry=\([^|]*\)|.*|verb=\([a-z]*\)|.*/\1\/\2/p' | tr '\n' ' ')|$(ls "$D/record/debtkind")"
+  "Δ0/ruled Δ1/put |run.log" "$(ask ledger D4 | sed -n 's/.*|entry=\([^|]*\)|.*|verb=\([a-z]*\)|.*/\1\/\2/p' | tr '\n' ' ')|$(ls "$D/record/ledgerone")"
 
 # fails-when: two hand acts equal but for time are one fact; two untimed equal lines are not two; a cancel misses one.
 W=twice; plan twice <<EOF
@@ -260,7 +255,7 @@ plan_fixture_head 1 >> "$D/plans/epic-x/rest.plan.md"
 for r in T1 T2 T3 T4; do printf '| %s | 4 | build | t | — | 30 | R | f | out/%s.md |\n' $r $r >> "$D/plans/epic-x/rest.plan.md"; done
 REST=("holds|holds|rc=0 step 4,T9" "reviews|question|rc=0 adversarial,structure,evidence" "reviews $H|question|rc=0 adversarial,evidence"
   "ledger|verb|rc=0 put,ruled,put" "ledger D1|verb|rc=0 put,ruled" "findings|to|rc=0 carried,fix" "findings fix|ref|rc=0 F1"
-  "debts|concept/id/ref|rc=0 F2,c1,d1" "stop|-|rc=0 room=3,session=s1,state=free,at=${t}:21Z,order=given,asks=3,ready="
+  "debts|concept/id/ref|rc=0 d1" "stop|-|rc=0 room=3,session=s1,state=free,at=${t}:21Z,order=given,asks=3,ready="
   "order|-|rc=0 order=given,said=away,at=${t}:24Z" "hands|kind|rc=0 amend,hand" "handoff|-|rc=0 path=/h1,at=${t}:36Z"
   "status T3|-|rc=0 state=returned,files=f,name=w3,suites=b.test.sh,tree=/t3u,branch=wt/T3,base=c0" "status T2|-|rc=0 state=landed,tree=/t2,branch=wt/T2,base=c2,commit=c2"
   "status T4|-|rc=0 state=pending" "status T1|-|rc=0 state=landed,commit=c1" "ready T4 T1|-|rc=0 " "ready T4 T3|-|rc=1 "
@@ -1160,8 +1155,9 @@ expect_regex "U1 the answered ask leaves one use line naming the approval, its w
   "$(/usr/bin/grep -c '|ev=approval|key=deploy-web|by=standing.1|said=deploys are yours|at=' "$ADL")|$UD"
 expect_eq "U2 the list is the approval, then its use with its date" "standing: standing.1 approval:deploy-* — deploys are yours|  standing.1 covered deploy-web · $UD" \
   "$(printf '%s\n' "$SU" | paste -sd'|' -)"
-expect_contains "U3 the release card prints both lines" "standing.1 covered deploy-web" \
-  "$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release)"
+U3_OUT="$(printf 'title\tP\t1\tMon\tabc12345\t1\t1\n%s\n' "$(printf '%s\n' "$SU" | sed 's/^/standing\t/')" | bash "${READER%/*}/card.sh" release "$D/release-facts.md" record/x/release-facts.md)"
+expect_eq "U3 the release card counts both lines on one, and its record lists the use" "1|1" \
+  "$(printf '%s\n' "$U3_OUT" | /usr/bin/grep -cx '2 standing approvals and uses — record/x/release-facts.md')|$(/usr/bin/grep -c '^-   standing.1 covered deploy-web · ' "$D/release-facts.md" 2>/dev/null)"
 
 section "GOALS"
 # fails-when: a target written as a number word reads as no target, or a prose result: line hides the record's verdict line.
@@ -1189,9 +1185,12 @@ expect_eq "(g1-mutant) the number-word table dropped: the word target reads as n
   "$(gl_read 5 9 "$GL_M" | cut -d'|' -f1,2)"
 GL_V() { ( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_verdict "$1"; echo "rc=$?" ) | paste -sd' ' -; }
 printf 'Result: PASS, all six\n' > "$D/record/gl/old.md"; printf '# none\n verdict: reached\nno verdict: here\n' > "$D/record/gl/none.md"
+printf 'verdict: met — 19 of 19 under target\n' > "$D/record/gl/met.md"; printf 'verdict: not met — 2 over\n' > "$D/record/gl/notmet.md"
 expect_eq "(g3) the verdict reader: missed rc 0, an old result: pass reads reached, an indented or prose line is none rc 1, no file rc 2" \
   "missed rc=0|reached rc=0|rc=1|rc=2" \
   "$(GL_V "$D/record/goal-x.md")|$(GL_V "$D/record/gl/old.md")|$(GL_V "$D/record/gl/none.md")|$(GL_V "$D/record/gl/absent.md")"
+expect_eq "(g3b) AC-11.1 a record that says met reads reached, and one that says not met reads missed" \
+  "reached rc=0|missed rc=0" "$(GL_V "$D/record/gl/met.md")|$(GL_V "$D/record/gl/notmet.md")"
 expect_eq "(g4) the goals read from a record: theme and the record named" "x	record/goal-x.md" \
   "$( . "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib/plan.sh" && plan_goal_records "$D/plans/epic-x/gl.plan.md")"
 printf -- '---\ngoals: x · a mixed set (record/goal-x.md, landing-report)\n---\n' > "$D/plans/epic-x/gm.plan.md"

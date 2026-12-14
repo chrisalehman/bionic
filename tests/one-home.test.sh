@@ -1,0 +1,113 @@
+#!/bin/bash
+# tests/one-home.test.sh — each concept that once had two or three copies has one home, and its former sites call it.
+# Usage: bash tests/one-home.test.sh
+#
+# §ONE-HOME reads the source text of hooks/ and payload/scripts/, comment lines dropped, for six concepts: the key
+# states (lib/keys.sh), the slow-suite and standing-red sentences (lib/line.sh), the read of a log's lines by kind, the
+# run a verdict counts as, the discard rule and a ruling's first values (lib/reader.sh). For each, the concept's own
+# spelling is found once, in its home, and each former site names the home's function.
+# §CLAUDE-HOME holds the one pair kept on purpose, lib/roots.sh `claude_home` and payload/scripts/remove.sh
+# `_rm_claude_home` (the remover runs with the plugin gone), to one path over three environments, and shows
+# payload/scripts/one-reader-check.sh refusing a third spelling while admitting the remover's.
+# §VERSION holds the manifest's version to one reader, lib/roots.sh `plugin_version`.
+#
+# ANTI-VACUITY (rule "Anti-vacuity"): every site count reads real source and names the file it found, so a count of one
+# is a positive finding of the home; the check's refusal of a planted third spelling stands beside its admission of the
+# remover's copy in a tree of the same shape.
+
+set -uo pipefail
+
+. "$(dirname "$0")/lib/resolve-roots.sh"
+. "$(dirname "$0")/lib/assert.sh"
+
+REPO="$BIONIC_SCRIPTS_DIR"
+SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/one-home-test.XXXXXX")" && pwd -P)" || exit 1
+trap 'rm -rf "$SANDBOX"' EXIT
+
+# oh_sites <fixed text> -> `<file>:<line>` of each code line of hooks/ and payload/scripts/ holding it, comments dropped
+oh_sites() {
+  ( cd "$REPO" && /usr/bin/grep -rnF -- "$1" hooks payload/scripts ) | /usr/bin/grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' | cut -d: -f1,2
+}
+# oh_where <fixed text> -> `<n> <files>`: how many code lines hold it, and the files they sit in
+oh_where() {
+  local s; s="$(oh_sites "$1")"
+  printf '%s %s' "$(printf '%s' "$s" | /usr/bin/grep -c .)" "$(printf '%s\n' "$s" | cut -d: -f1 | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd, -)"
+}
+# oh_calls <fixed text> <file>... -> `yes` per file whose code names it, else `no`, space-joined
+oh_calls() {
+  local t="$1" f out=""; shift
+  for f in "$@"; do
+    if oh_sites "$t" | /usr/bin/grep -q "^$f:"; then out="$out yes"; else out="$out no"; fi
+  done
+  printf '%s' "${out# }"
+}
+
+section "§ONE-HOME: each concept is spelled once, in its home, and its former sites call the home (AC-27.1)"
+# fails-when: a former site keeps its own copy (the tick prints its own slow-suite sentence, the report its own run
+# rule, the roster its own ruling fold), or the home's function is missing.
+expect_eq "(h1) the key states are listed once, in keys.sh" "1 payload/scripts/lib/keys.sh" "$(oh_where 'open|delivered|abandoned)')"
+expect_eq "(h1) …and keys_read, keys_write and keys_mend each ask keys_state_ok" "3" \
+  "$(oh_sites 'keys_state_ok "' | /usr/bin/grep -c '^payload/scripts/lib/keys.sh:')"
+expect_eq "(h2) the slow-suite sentence is spelled once, in line.sh" "1 payload/scripts/lib/line.sh" "$(oh_where 'at its last landing')"
+expect_eq "(h2) the standing-red sentence is spelled once, in line.sh" "1 payload/scripts/lib/line.sh" \
+  "$(oh_where 'its failing lines fail at the accepted head too')"
+expect_eq "(h2) …and the tick, the card and the sitrep say both through line_open_said" "yes yes yes" \
+  "$(oh_calls 'line_open_said ' hooks/poker/tick.sh payload/scripts/card.sh hooks/poker/sitrep.sh)"
+expect_eq "(h3) the filter of a log's lines by kind is one program, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where '_READER_KIND_AWK=')"
+expect_eq "(h3) …the log question, the kept fold and the by-kind read use it; line.sh reads through reader_kinds" "3|yes" \
+  "$(oh_sites '$_READER_KIND_AWK' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_kinds ' payload/scripts/lib/line.sh)"
+expect_eq "(h3) …and of the two libraries, only reader.sh asks for the held command's copy" "payload/scripts/lib/reader.sh" \
+  "$(oh_sites '_proof_lines_at "' | cut -d: -f1 | /usr/bin/grep -E '^payload/scripts/lib/(line|reader)[.]sh$' | LC_ALL=C sort -u | paste -sd, -)"
+expect_eq "(h4) the results a run gives are listed once, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where 'green|red|none|discarded|absent')"
+expect_eq "(h4) …and the kept fold and the landing report ask run_judged" "yes yes" \
+  "$(oh_calls 'run_judged(' payload/scripts/lib/reader.sh hooks/poker/line.sh)"
+expect_eq "(h5) the discard rule is one predicate, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where 'function run_killed(')"
+expect_eq "(h5) …and the facts and the slow-suite reader ask it" "yes yes" \
+  "$(oh_calls 'run_killed(' payload/scripts/lib/reader.sh payload/scripts/lib/line.sh)"
+expect_eq "(h5) …and of the two libraries, only the predicate compares a result to discarded" "$(oh_sites 'function run_killed(')" \
+  "$( (cd "$REPO" && /usr/bin/grep -nE '[!=]= "discarded"' payload/scripts/lib/line.sh payload/scripts/lib/reader.sh) | cut -d: -f1,2 | paste -sd, -)"
+expect_eq "(h6) a ruling's first values are kept by one function, in reader.sh" "1 payload/scripts/lib/reader.sh" "$(oh_where 'function first_add(')"
+expect_eq "(h6) …the fill and the kept fold call it, and the roster asks the reader's records" "2|yes" \
+  "$(oh_sites 'first_add(X, 3)' | /usr/bin/grep -c '^payload/scripts/lib/reader.sh:')|$(oh_calls 'reader_filter "$log" ruling both' payload/scripts/lib/roster.sh)"
+
+section "§CLAUDE-HOME: the kept pair names one path in three environments, and a third spelling is refused (AC-27.1)"
+# fails-when: remove.sh's copy and claude_home part over any of the three environments, or the copy check admits a
+# third spelling of the chain.
+eval "$(/usr/bin/grep -E '^_rm_claude_home\(\)' "$REPO/payload/scripts/remove.sh")"
+oh_pair() {  # <BIONIC_CLAUDE_HOME> <CLAUDE_CONFIG_DIR> -> `<roots> <remove>` under HOME=/h
+  local a="$1" b="$2"
+  ( unset BIONIC_CLAUDE_HOME CLAUDE_CONFIG_DIR; [ -z "$a" ] || export BIONIC_CLAUDE_HOME="$a"; [ -z "$b" ] || export CLAUDE_CONFIG_DIR="$b"
+    export HOME=/h; . "$REPO/payload/scripts/lib/roots.sh" && printf '%s %s' "$(claude_home)" "$(_rm_claude_home)" )
+}
+expect_eq "(c1) the bionic override wins in both" "/b /b" "$(oh_pair /b /c)"
+expect_eq "(c1) …the CLI's config directory next" "/c /c" "$(oh_pair '' /c)"
+expect_eq "(c1) …the home's .claude last" "/h/.claude /h/.claude" "$(oh_pair '' '')"
+
+ORK="$REPO/payload/scripts/one-reader-check.sh"
+oh_tree() {  # <name> <file> <line> -> a judged tree holding the log library and that one line in that file
+  local t="$SANDBOX/$1"
+  mkdir -p "$t/hooks" "$t/payload/scripts/lib" "$(dirname "$t/$2")"
+  cp "$REPO/payload/scripts/lib/log.sh" "$t/payload/scripts/lib/log.sh"; printf '%s\n' "$3" > "$t/$2"
+  printf '%s' "$t"
+}
+oh_check() { OH_OUT="$(bash "$ORK" "$1" 2>"$1.err")"; OH_RC=$?; OH_ERR="$(cat "$1.err")"; }
+OH_LINE='_x() { echo "${BIONIC_CLAUDE_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}"; }'
+T="$(oh_tree kept payload/scripts/remove.sh "${OH_LINE/_x/_rm_claude_home}")"; oh_check "$T"
+expect_eq "(c2-pre) the remover's kept copy is admitted: no home is counted" "homes=0" "$(printf '%s\n' "$OH_OUT" | /usr/bin/grep '^homes=')"
+T="$(oh_tree third hooks/probe.sh "$OH_LINE")"; oh_check "$T"
+expect_eq "(c2) a third spelling is counted and refused (exit 1)" "1|homes=1" "$OH_RC|$(printf '%s\n' "$OH_OUT" | /usr/bin/grep '^homes=')"
+expect_contains "(c2) …by its site, naming the home" "home hooks/probe.sh:1" "$OH_ERR"
+expect_eq "(c3) the tree spells the chain in claude_home and the remover alone" "2 payload/scripts/lib/roots.sh,payload/scripts/remove.sh" \
+  "$(oh_where 'BIONIC_CLAUDE_HOME:-')"
+
+section "§VERSION: the manifest's version has one reader (AC-27.1)"
+# fails-when: the detect library or the close-out script reads the manifest's version itself.
+expect_eq "(v1) of the three that read the plugin's manifest, only roots.sh parses its version field" "payload/scripts/lib/roots.sh" \
+  "$(oh_sites '"version"[[:space:]]*:' | cut -d: -f1 | /usr/bin/grep -E '^payload/scripts/(lib/roots|lib/detect|close-out)[.]sh$' | LC_ALL=C sort -u | paste -sd, -)"
+expect_eq "(v1) …and the detect library and close-out call plugin_version" "yes yes" \
+  "$(oh_calls 'plugin_version' payload/scripts/lib/detect.sh payload/scripts/close-out.sh)"
+V="$(mkdir -p "$SANDBOX/pv/.claude-plugin" && printf '{\n  "name": "x",\n  "version": "9.8.7"\n}\n' > "$SANDBOX/pv/.claude-plugin/plugin.json" \
+  && ( . "$REPO/payload/scripts/lib/roots.sh" && printf '%s %s' "$(plugin_version "$SANDBOX/pv")" "$(plugin_version "$SANDBOX/none")" ))"
+expect_eq "(v2) plugin_version reads a named root's manifest, and says unknown with none" "9.8.7 unknown" "$V"
+
+finish

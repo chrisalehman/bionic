@@ -547,21 +547,13 @@ _dep_not_asked_left() {  # <name> — <name> left in place, not asked
 # CLI's registry proves it. Keyed by `CLAUDE_CONFIG_DIR` like the other user-level stores, not `claude_home`.
 dep_record_file() { printf '%s/bionic/installed\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; }
 
-# Read without jq, so the record is written on a machine that has none.
-_dep_bionic_version() {
-  local v
-  v="$(grep -oE '"version"[[:space:]]*:[[:space:]]*"[^"]+"' "$(plugin_root)/.claude-plugin/plugin.json" 2>/dev/null \
-       | head -1 | grep -oE '"[^"]+"$' | tr -d '"')"
-  printf '%s\n' "${v:-unknown}"
-}
-
 dep_record_add() {  # <name> — one line, appended in a single write
   local name="${1:-}" file kind
   [ -n "$name" ] || return 1
   kind="$(dep_field "$name" kind)" || return 1
   file="$(dep_record_file)"
   mkdir -p "${file%/*}" 2>/dev/null || return 1
-  printf '%s\t%s\t%s\t%s\n' "$name" "$kind" "$(iso_now)" "$(_dep_bionic_version)" \
+  printf '%s\t%s\t%s\t%s\n' "$name" "$kind" "$(iso_now)" "$(plugin_version)" \
     >> "$file" 2>/dev/null
 }
 

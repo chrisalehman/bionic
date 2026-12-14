@@ -193,13 +193,15 @@ _units_overlay() {
     { print }'
 }
 
-# units_dispatch_back <plan> <row> <name> -> one `cancel` of the row's dispatch under <name> in the run's log, which
-# returns it to pending; 2 no log to write.
-units_dispatch_back() {
-  local log
+# units_cancel <plan> <of> [<field>=<value>…] -> one `cancel of=<of>`; 2 no log to write.
+units_cancel() {
+  local log of="${2:-}"
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append cancel of=dispatch "row=${2:-}" "name=${3:-}"
+  shift 2
+  RUN_LOG="$log" log_append cancel "of=$of" "$@"
 }
+# units_dispatch_back <plan> <row> <name> -> the dispatch cancelled, the row pending.
+units_dispatch_back() { units_cancel "${1:-}" dispatch "row=${2:-}" "name=${3:-}"; }
 
 # units_row_back <plan> <row> -> the row's active launch taken back (`units_dispatch_back`). 0 taken back or none was
 # running; 2 the facts cannot be read or the cancel cannot be written.
@@ -245,12 +247,12 @@ units_section_sum() {
 }
 
 # units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum; UNITS_KEPT
-# names the one judging it, empty for none; 2 unread facts.
+# names the one judging it, empty for none; 2 unread facts; 3 unkept.
 units_section_kept() {
   local a s
   UNITS_KEPT=""
   bionic_need owed.sh owed_approved && bionic_need proof.sh proof_approved || return 2
-  if proof_approved "${1:-}" step3 && a="$(owed_approved "$1")" && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
+  if proof_approved "${1:-}" step3 && { a="$(owed_approved "$1")" || [ $? -ne 2 ] || return 3; } && plan_read_row "$a" Tasks id "${2:-}" >/dev/null 2>&1; then
     UNITS_KEPT=approved
     [ "$(plan_read_section "$a" "$2" 2>/dev/null)" = "$(plan_read_section "$1" "$2" 2>/dev/null)" ]; return
   fi
@@ -406,6 +408,7 @@ units_questions() {
 UNITS_KINDS='build writer tag
 test writer tag
 verify readonly implementor
+walk readonly implementor
 review readonly questions
 doc writer senior-implementor
 integrate writer implementor
@@ -812,15 +815,12 @@ _units_sched_on() {
   # The program exits 3 when an answer turns on the regression state and 4 on the readings' state; each is then asked
   # once, in the order asked, and the program runs again. A plan whose waits cannot be read schedules nothing.
   wts="$(_units_waits "$plan")" || return 1
-  # An unborn row leaves rows and waits alike, so a read naming it is met and nothing waits on its writes.
+  # An unborn row stays in the rows and the waits as a pending row the program never offers, so each row that waits on
+  # it waits and names it; its registration or its drop is what releases them.
   unb="$(_units_once _units_unborn "$plan" "" units_unborn "$plan")" || return 2
   if [ -n "$unb" ]; then
     unb=" $(printf '%s\n' "$unb" | cut -f1 | tr '\n' ' ')"
-    rows="$(printf '%s\n' "$rows" | awk -F'\t' -v u="$unb" '!index(u, " " $1 " ")')"
-    wts="$(printf '%s\n' "$wts" | awk -F'\t' -v OFS='\t' -v u="$unb" '
-      index(u, " " $1 " ") || ($2 == "row" && index(u, " " $3 " ")) { next }
-      $2 == "kind" { m = split($4, a, ","); $4 = ""; for (k = 1; k <= m; k++) if (!index(u, " " a[k] " ")) $4 = $4 ($4 == "" ? "" : ",") a[k] }
-      { print }')"
+    rows="$(printf '%s\n' "$rows" | awk -F'\t' -v OFS='\t' -v u="$unb" 'index(u, " " $1 " ") && $10 == "pending" { $10 = "unborn" } { print }')"
   fi
   fst="$(_units_floor_kept "$plan")"; rst="${UNITS_READINGS_STATE:-}"
   _units_sched_run "$mode" "$plan" "$step" "$rows" "$fst" "$rst" "$wts" "$proofs"; rc=$?
@@ -978,7 +978,7 @@ _units_cell_awk() {
     function kdef(k, s, t) {
       if (k == "test" && marked(t)) return "approval:plan"
       if (k == "test" && s ~ /^[0-9]+$/ && s + 0 >= 6) return "approval:plan, proof:review, head"
-      if (k == "verify" || k == "test" || k == "doc") return "approval:plan, head"
+      if (k == "verify" || k == "walk" || k == "test" || k == "doc") return "approval:plan, head"
       if (k == "review") return "approval:plan, live:head"
       if (k == "integrate") return (regno == "1") ? "proof:review, head" : "proof:regression, proof:review, head"
       if (k == "close") return "merge"
@@ -1117,6 +1117,7 @@ _units_sched_awk() {
     part == 1 {
       if ($1 == "") next
       n++; id[n] = $1; stp[n] = $2; knd[n] = $3; tsk[n] = $4; agt[n] = $5; dep[n] = $6; fil[n] = $9; st[n] = $10
+      if (st[n] == "unborn") { st[n] = "pending"; unb[n] = 1 }
       at[$1] = n
       next
     }
@@ -1142,6 +1143,8 @@ _units_sched_awk() {
 
     function trim(v) { sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v); return v }
     function isopen(j) { return (st[j] == "pending" || st[j] == "active") }
+    # stn(j): the state a wait names its writer by; an unborn row is pending to every rule and named unborn.
+    function stn(j) { return unb[j] ? "unborn" : st[j] }
     # apprmet(nm): approval:plan needs the approval and a step of 4 or later; any other, its approval.
     function apprmet(nm) {
       if (nm == "plan") return (planapby && plancur ~ /^[0-9]+$/ && plancur + 0 >= 4)
@@ -1436,8 +1439,10 @@ _units_sched_awk() {
       return nh
     }
 
-    # rowheld(i): 2 when row i has no numeric step, 1 when an integrate or close row waits for its step, else 0.
+    # rowheld(i): 3 when row i is unborn, 2 when it has no numeric step, 1 when an integrate or close row waits for its
+    # step, else 0.
     function rowheld(i,   gate) {
+      if (unb[i]) return 3
       if (stp[i] !~ /^[0-9]+$/) return 2
       gate = (knd[i] == "integrate" || knd[i] == "close")
       return (gate && stp[i] + 0 > want + 0) ? 1 : 0
@@ -1551,7 +1556,8 @@ _units_sched_awk() {
         }
         if (st[i] != "pending") continue
         held = rowheld(i)
-        if (held == 2) continue
+        if (held == 3 && mode == "waiting") printf "%s\tunborn\t-\t-\n", id[i]
+        if (held >= 2) continue
         skipfloor = held
         if (mode == "waiting" && held) printf "%s\tstep:%s\t-\t-\n", id[i], stp[i]
         unmet = 0; other = 0; ext = ""
@@ -1563,12 +1569,12 @@ _units_sched_awk() {
           if (t ~ extre) ext = ext (ext == "" ? "" : " ") t; else other++
           if (mode != "waiting") continue
           if (nw == 0) printf "%s\t%s\t-\t-\n", id[i], (lwhy == "" ? t : t (t ~ /:$/ ? " " : ": ") lwhy)
-          for (w = 1; w <= nw; w++) printf "%s\t%s\t%s\t%s\n", id[i], t, id[wj[w]], st[wj[w]]
+          for (w = 1; w <= nw; w++) printf "%s\t%s\t%s\t%s\n", id[i], t, id[wj[w]], stn(wj[w])
         }
         if ((mode == "ready" && unmet) || (mode == "held" && other)) continue
         if (bang(i) > 0) {
           unmet++; other++
-          if (mode == "waiting") for (h = 1; h <= nh; h++) printf "%s\t%s\t%s\t%s\n", id[i], hp[h], id[hb[h]], st[hb[h]]
+          if (mode == "waiting") for (h = 1; h <= nh; h++) printf "%s\t%s\t%s\t%s\n", id[i], hp[h], id[hb[h]], stn(hb[h])
         }
         if (mode == "ready" && !held && unmet == 0) print id[i]
         if (mode == "held" && other == 0) {
@@ -2230,10 +2236,10 @@ units_born_marks() {
     $2 ~ ("^(" balt ") [^ \t;]") { s = $2; sub(/^[^ ]+ /, "", s); sub(/[ \t;].*$/, "", s); printf "%s\tregression\t%s\n", $1, s }'
 }
 
-# units_fix_cap <plan> -> the fix cap (lib/plan-read.sh `allowance_value`); rc 1 none.
+# units_fix_cap <plan> -> the fix cap; rc lib/plan-read.sh `allowance_value`'s.
 units_fix_cap() {
   declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
-  allowance_value "${1:-}" fix-cap >/dev/null || return 1
+  allowance_value "${1:-}" fix-cap >/dev/null || return
   printf '%s\n' "$ALLOWANCE_N"
 }
 # units_fix_cap_of <plan> <text> -> <text>'s `fix-cap:` over the plan's rows (lib/run.sh `fix_cap_render`).
@@ -2291,8 +2297,8 @@ _units_born_firsts_made() {
     line_ev() == "born" && line_kv("row") != "" && !seen[line_kv("row")]++ { printf "%s\t%s\n", line_kv("row"), line_kv("reason") }'
 }
 
-# units_unborn <plan> -> `<id>\t<why>` per row the approved text lacks (`owed_plan_rows`) with no born event, plan order,
-# <why> its newest unborn event's or empty; nothing before the plan's approval. 2 a failed fold.
+# units_unborn <plan> -> `<id>\t<why>` per row the approved text lacks (`owed_plan_rows`) with no born event and no drop,
+# plan order, <why> its newest unborn event's or empty; nothing before the plan's approval. 2 a failed fold.
 units_unborn() {
   local plan="${1:-}" o added born why=""
   bionic_need owed.sh owed_plan_rows && added="$(owed_plan_rows "$plan" 2>/dev/null)" || return 0
@@ -2300,18 +2306,34 @@ units_unborn() {
   born="$(_units_born_firsts "$plan")" || return 2
   o="$(_units_origin "$plan")"
   if [ -f "$o" ] && bionic_need proof.sh _proof_facts; then
-    _proof_fields && _units_facts_at "$o" && why="$(_proof_derive _units_unborn_whys "$o" _units_unborn_whys_made)" || return 2
+    _proof_fields && _units_facts_at "$o" && why="$(_proof_derive _units_unborn_facts "$o" _units_unborn_facts_made)" || return 2
   fi
   printf '%s\n\034\n%s\n\034\n%s\n' "$born" "$why" "$added" | awk -F'\t' '
     $0 == "\034" { p++; next }
     p == 0 { b[$1] = 1; next }
-    p == 1 { w[$1] = $2; next }
+    p == 1 && $1 == "why" { w[$2] = $3; next }
+    p == 1 && $1 == "drop" { b[$2] = 1; next }
     $2 == "added" && !($1 in b) { print $1 "\t" w[$1] }'
 }
-_units_unborn_whys_made() {
+# _units_unborn_facts_made -> `why<TAB><row><TAB><newest unborn why>` and `drop<TAB><row>` per row the log names so
+_units_unborn_facts_made() {
   _proof_facts_awk -F'|' "$_LINE_FIELDS_AWK"'
     line_ev() == "unborn" && line_kv("row") != "" { w[line_kv("row")] = line_kv("why") }
-    END { for (r in w) printf "%s\t%s\n", r, w[r] }'
+    line_ev() == "drop" && line_kv("row") != "" { d[line_kv("row")] = 1 }
+    END { for (r in w) printf "why\t%s\t%s\n", r, w[r]; for (r in d) printf "drop\t%s\n", r }'
+}
+
+# units_unborn_holds <plan> <step> -> `<id>\t<why>\t<ids>` per unborn row (`units_unborn`), <ids> the rows whose waits
+# name it (`units_waiting` at <step>), table order, `, `-joined, empty when none or <step> is no number. 2 a failed fold.
+units_unborn_holds() {
+  local plan="${1:-}" unb wt=""
+  unb="$(units_unborn "$plan")" || return 2
+  [ -n "$unb" ] || return 0
+  case "${2:-}" in ''|*[!0-9]*) ;; *) wt="$(units_waiting "$plan" "$2" 2>/dev/null)" || wt="" ;; esac
+  printf '%s\n\034\n%s\n' "$wt" "$unb" | awk -F'\t' '
+    $0 == "\034" { p = 1; next }
+    !p && $4 == "unborn" && $1 != $3 && !((k = $3 SUBSEP $1) in s) { s[k] = 1; h[$3] = h[$3] (h[$3] == "" ? "" : ", ") $1; next }
+    p && $1 != "" { printf "%s\t%s\t%s\n", $1, $2, h[$1] }'
 }
 
 

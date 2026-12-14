@@ -122,7 +122,7 @@ nt_run() {
 governing-skill: superpowers:writing-plans
 canonical_sdlc_version: 15
 sdlc-step: 3
-walk: required
+walk: exempt
 rigor: double
 fix-forecast: 3
 parallel-budget: writers=8 suites=4 worktrees=32 test_jobs=8 source=user
@@ -286,6 +286,7 @@ expect_eq "N7b …and once" "3" "$(nt_calls)"
 
 nt_card "$RO" step3 "$(nt_plan "$RO")"
 expect_eq "N8 the Step-3 card renders (exit 0)" "0" "$NT_RC"
+[ "$NT_RC" = 0 ] || printf '%s\n' "$NT_OUT" | head -6 | sed 's/^/      the card said: /'
 expect_eq "N8a …and its item is unsent" "approve:step3" "$(nt_owed "$RO" owed_unsent)"
 printf 'run/v1|ev=approval|key=step3|by='"$GIT_AUTHOR_NAME"'|said=approved|at=2026-10-11T00:00:00Z\n' >> "$(run_log "$(nt_plan "$RO")")"
 seal_fixture "$(nt_plan "$RO")" "$(run_log "$(nt_plan "$RO")")"

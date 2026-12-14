@@ -22,6 +22,20 @@ _PLAN_READ_RELEASE_AWK='
       return 1
     }'
 
+# walk_row(kind): the one test of which rows are walks. A walk is known by its kind alone, never by its record's name:
+# every review row waits on each walk row, and a review proof is refused while one has no walk proof.
+_PLAN_READ_WALK_AWK='
+    function walk_row(k) { return k == "walk" }'
+
+# <plan> -> the id of each walk row (`walk_row`), table order. 0 with one or more, 1 with none, 2 when no file.
+plan_walk_rows() {
+  [ -f "${1:-}" ] || return 2
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' "$_PLAN_READ_WALK_AWK"'
+    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) } }
+    walk_row(c["kind"]) { print c["id"]; f = 1 }
+    END { exit !f }'
+}
+
 # eol(record, out): the lines one record holds, a CR ending each, and their count.
 _PLAN_READ_EOL='
     function eol(rec, out,   n) { sub(/\r$/, "", rec); n = split(rec, out, "\r"); if (!n) { n = 1; out[1] = "" } return n }'
@@ -208,13 +222,14 @@ plan_read_criterion_faults() {
 # wrote), then `<id><TAB>wait<TAB><token>` per wait naming no row and `<id><TAB>row<TAB><row><TAB><reads>` per row
 # waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
-# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`.
+# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
+# walk row, whatever their steps.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
   local rows
   rows="$(plan_read_rows "$1" Tasks)" || return 1
   bionic_need units.sh _units_cell_awk || return 2
-  printf '%s\n' "$rows" | awk -F'\t' -v want="${2:-}" -v regno="$(_units_regno "$1")" "$_PLAN_READ_RELEASE_AWK$(_units_files_awk)$(_units_cell_awk)"'
+  printf '%s\n' "$rows" | awk -F'\t' -v want="${2:-}" -v regno="$(_units_regno "$1")" "$_PLAN_READ_RELEASE_AWK$_PLAN_READ_WALK_AWK$(_units_files_awk)$(_units_cell_awk)"'
     function put(i, t,   j) { if (!((i, t) in said)) { said[i, t] = 1; printf "%s\t%s\n", id[i], t } }
     # row(j, o): row i waits on row j by read o; two reads of one row join on one line.
     function row(j, o) {
@@ -255,6 +270,7 @@ plan_read_waits() {
           if (q != "") sub(/live:head/, "live:head:" q, r)
         }
         if (knd[i] == "review" && !code[i]) for (j = 1; j <= n; j++) if (whole[j] && stp[j] + 0 < stp[i] + 0) r = r ", " id[j]
+        if (knd[i] == "review") for (j = 1; j <= n; j++) if (walk_row(knd[j])) r = r ", " id[j]
         # An approval:release the deps cell already names is not added again.
         if (hasrel && knd[i] == "integrate" && (" " r "," dep[i] ",") !~ /[ \t,]approval:release[ \t]*,/) r = r ", approval:release"
         mr = split(r, a, ","); m = split(r "," dep[i], a, ","); split("", wr1); split("", im1)
@@ -437,21 +453,30 @@ plan_size_room() {  # <plan> -> `<n> <by>`
 _PLAN_RAISE_AWK='
     function raise_of(   a) { a = line_kv("allowance"); return a != "" ? a : (line_kv("row") != "" ? "fix-cap" : "") }'
 
+# allowance_raised [<name>] -> 0 when `approve raise` moves <name>; none: each a line.
+allowance_raised() {
+  local n
+  for n in fix-cap size-room overrun-${PLAN_BUDGETS// / overrun-}; do
+    if [ $# -eq 0 ]; then printf '%s\n' "$n"; elif [ "$n" = "$1" ]; then return 0; fi
+  done
+  [ $# -eq 0 ]
+}
+
 # allowance_value <plan> <name> -> `<n> <raised|approved|plan>`, ALLOWANCE_N, ALLOWANCE_BY; 1 none, 2 unread
 allowance_value() {
   local v
   ALLOWANCE_N=0; ALLOWANCE_BY=""
-  case "${2:-}" in fix-cap|size-room) ;; overrun-*) case " $PLAN_BUDGETS " in *" ${2#overrun-} "*) ;; *) return 1 ;; esac ;; *) return 1 ;; esac
+  allowance_raised "${2:-}" || return 1
   [ -f "${1:-}" ] && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 2
   v="$(_proof_facts_awk -F'|' -v a="$2" "$(proof_fact_awk)$_PLAN_RAISE_AWK"'
     ev() == "raise" && raise_of() == a { r = line_kv("to"); rb = line_kv("by") }
-    a == "size-room" && ev() == "approval" && line_kv("key") == a { w = line_kv("said"); sb = line_kv("by"); s = 1 }
+    a == "size-room" && ev() == "approval" && line_kv("key") == a { w = line_kv("n"); sb = line_kv("by"); s = 1 }
     END { if (r != "") print r + 0, "raised", rb
-      else if (s) { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, "approved", sb } }')" || return 2
+      else if (s) print w + 0, "approved", sb }')" || return 2
   if [ -n "$v" ]; then read -r ALLOWANCE_N v ALLOWANCE_BY <<< "$v"; set -- "$ALLOWANCE_N" "$v"
   elif [ "$2" = size-room ]; then printf '0 plan\n'; return 1
   else
-    budget_text "$1" || :
+    budget_text "$1" || [ $? -ne 2 ] || return 2
     case "$2" in
       fix-cap) bionic_need units.sh units_fix_cap_of && v="$(units_fix_cap_of "$1" "$BUDGET_TEXT")" || return 1 ;;
       *) v="$(plan_read_header "$BUDGET_TEXT" "$2")" || return 1; v="${v#*=}"; v="${v//,/}"
@@ -462,13 +487,32 @@ allowance_value() {
   ALLOWANCE_N="$1"; printf '%s %s\n' "$1" "$2"
 }
 
-# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row>] -> one raise event; 2 refused
+# allowance_amended <plan> <kept> -> `moved\t<name>\t<from>\t<to>` per allowance stated otherwise, else `added\t<name>`.
+allowance_amended() {
+  local k was now
+  for k in $(allowance_raised); do
+    was="$(plan_read_header "$2" "$k")"; now="$(plan_read_header "$1" "$k")"
+    [ "$was" != "$now" ] || continue
+    was="${was#*=}"; now="${now#*=}"
+    if allowance_value "$1" "$k" >/dev/null; then printf 'moved\t%s\t%s\t%s\n' "$k" "${was:-none}" "${now:-none}"
+    else printf 'added\t%s\n' "$k"; fi
+  done
+  { plan_read_header "$2" starts-raise all; printf '\034\n'; plan_read_header "$1" starts-raise all; } | awk '
+    { c = substr($0, 14); v = c; sub(/[ \t].*/, "", c); sub(/^[^ \t]*[ \t]*/, "", v) }
+    $0 == "\034" { now = 1; next }
+    !now { if (!(c in K)) o[++n] = c; K[c] = v; next }
+    { P[c] = v; if (!(c in K)) print "added\tstarts-raise " c; else if (K[c] != v) print "moved\tstarts-raise " c "\t" K[c] "\t" v }
+    END { for (i = 1; i <= n; i++) if (!(o[i] in P)) print "moved\tstarts-raise " o[i] "\t" K[o[i]] "\tnone" }'
+}
+
+# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <said> is the
+# person's words, none for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
 allowance_raise() {
   local log
   case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
   [ "${5:-}" = orchestrator ] || [ -n "${6:-}" ] || return 2
   bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
-  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} ${8:+"why=$8"} || return 2
 }
 
 plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each
@@ -491,16 +535,21 @@ plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` e
 budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 0-2 keep no rows), else the plan
   BUDGET_TEXT="$1"; BUDGET_SOURCE=plan
   bionic_need reader.sh reader_q_approved && reader_q_approved "$1" step3 2>/dev/null || return 1
-  bionic_need owed.sh owed_approved && BUDGET_TEXT="$(owed_approved "$1")" && BUDGET_SOURCE=approved || BUDGET_TEXT="$1"
-  return 0
+  bionic_need owed.sh owed_approved || return 0
+  BUDGET_TEXT="$(owed_approved "$1")" && BUDGET_SOURCE=approved && return 0
+  [ $? -ne 2 ] || { BUDGET_SOURCE=""; return 2; }
+  BUDGET_TEXT="$1"
 }
+
+BUDGET_WAY_BACK="session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+budget_unkept() { printf "the run of %s holds the plan's approval and no kept text of it, so %s; %s.\n" "$1" "$2" "$3"; }
 
 budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <raised|approved|plan>`
   local l a
   [ -f "${1:-}" ] || return 2
   case " $PLAN_BUDGETS " in *" ${2:-} "*) ;; *)
     printf 'budget_rule: no budget named %s; one of %s\n' "${2:-}" "$PLAN_BUDGETS" >&2; return 2 ;; esac
-  budget_text "$1" || :
+  budget_text "$1" || [ $? -ne 2 ] || return 2
   l="$(plan_budgets "$1" "$BUDGET_TEXT" | awk -v b="$2" '$1 == b')" || return 2
   a="$(allowance_value "$1" "overrun-$2")" || a=""
   set -- $l

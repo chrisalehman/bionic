@@ -1,6 +1,6 @@
 ---
 name: canonical-sdlc-operational-rules
-description: Canonical-sdlc operational rules — artifact shape, the Tasks table, design authoring, close-out, debts and the rulings. Copied beside SKILL.md, read on demand — nothing loads it.
+description: Canonical-sdlc operational rules — artifact shape, the Tasks table, design authoring, close-out and the rulings. Copied beside SKILL.md, read on demand — nothing loads it.
 updated: 2026-10-10
 ---
 
@@ -38,10 +38,10 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 ```
 
 - **`id`** — `T<n>`, matching `^T[0-9]+$`, the row's own key.
-- **`step`** — the SDLC step this row executes at (4 for build/test rows; 5–9 for verify/review/document/integrate/close rows).
-- **`kind`** — one of `build | test | verify | review | doc | integrate | close | prototype`.
+- **`step`** — the step this row runs at (4 for build and test rows, 5 to 9 for the rest).
+- **`kind`** — one of `build | test | verify | walk | review | doc | integrate | close | prototype`.
 - **`task`** — the row's task in one line; `complexity: standard | complex` rides in this cell for Step-4 rows.
-- **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, never prose: `units.sh`'s validator splits the cell on `,`, and every token must resolve in the id set or match `ext:<slug>`. An id reads "wait for that task to land"; write one only where the row reads what that row writes. An `ext:` token holds the row out of the ready set, named on the tick's `HELD` line, until it is removed. A row also waits on its kind's default: build `approval:plan` · verify `approval:plan, head` · review `approval:plan, live:head` · doc `approval:plan, head` · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release row · close the integrate row's merge.
+- **`deps`** — task ids (`T1, T4`) or an external prerequisite `ext:<slug>`, split on `,`, never prose. An id reads "wait for that task to land"; write one only where the row reads what that row writes. An `ext:` token holds the row out of the ready set, named on the tick's `HELD` line, until it is removed. A row also waits on its kind's default: build `approval:plan` · verify, walk and doc `approval:plan, head` · review `approval:plan, live:head`, each walk · integrate `proof:regression, proof:review, head`, and `approval:release` when the plan carries a release row · close the integrate row's merge.
 - **`size`** — the row's expected duration in minutes.
 - **`serves`** — the requirement id(s) this row discharges, and the criteria it proves (`AC-1.2`).
 - **`Files`** — every path the row may create or edit (the dispatch budget's source). Two rows that write one file run side by side and reconcile on landing; an entry ending in `!` is unmergeable, and a second row that writes it waits for the first to land.
@@ -59,14 +59,14 @@ A plan's `## Tasks` table, at every scale, is the register the Step-4 dispatch w
 
 | piece | shape |
 |---|---|
-| approval | `session-poker.sh approve <name> '<reply>'` on the user's reply, verbatim: one approval event, at the working head for a named one. `approve step0`, `step1`, `step2` and `plan` are Steps 0 to 3's, each once |
+| the person's words | their whole message, typed after the ask, which states the wording that answers it |
+| approval | `session-poker.sh approve <name> '<reply>'`: one approval event, at the working head for a named one. `approve step0`, `step1`, `step2` and `plan` are Steps 0 to 3's, each once; an approved plan changes by `plan-amend`, then `approve plan` (`steps/3.md`) |
 | lost load record | a session whose `loaded-<sid>.state` is gone has its typed words refused; `session-poker.sh marker` writes it again from the transcript |
 | proof | `session-poker.sh proof-add <kind> <evidence>`: one proof event, `kind=<regression\|point\|review\|task\|walk>`, `head=` and `evidence=<path under record/>`; the head is the evidence's own (a log's `head=` header, a review's `reviewed: a..b` end), never an operand; `proof-add check` is refused |
 | review | `proof-add review <record> --question <q> --reader <name>` adds `question=`, `reader=`, `result=<pass\|flag\|fail>` and `scope=<piece\|whole>`; the reviewer's role is read from its roster row and must be dealt the question. The record's lines are `steps/6.md`'s |
-| declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs it in the target checkout up to the task's head and refuses `why=release-check` when it fails, or `reason=check-dirtied` when it moved the target's HEAD or dirtied either tree; nothing is merged. `session-poker.sh check-from '<their words>' [<commit>]` records the person's typed word that the commit, the working head unless named, judges every landing and release check after it |
+| declared check | `release-check: <command>` in `.bionic/config.yaml`, run with `BIONIC_CHECK_BASE`, `BIONIC_CHECK_HEAD` and `BIONIC_CHECK_TREE`; exit 0 passes; its words split on white space, so a check needing quoting is a script. `session-poker.sh release-check` (main thread, clean tree, no operand) runs it from the last release to the working head, writes `record/<wave>/release-check-<head>.log` and a `kind=check` proof (`result=fail` on a non-zero exit). `land` runs `release-check:` in a landing tree: it runs the code of the last release (or the `check-from` commit), the range's end reaching it only as `BIONIC_CHECK_HEAD`; it refuses `why=release-check` when the check fails, or `reason=check-dirtied` when it moved that tree's HEAD or dirtied either tree; nothing is merged. `landing-command:` runs the landing's own code in a tree at the candidate, with `BIONIC_LANDING_BASE` and `BIONIC_LANDING_HEAD`; a non-zero exit returns the row as `why=command`. `session-poker.sh check-from '<their words>' [<commit>]` records the person's typed word that the commit, the working head unless named, judges every landing and release check after it |
 | landing | `ready` and the hand landing (`spawn-worktree.sh land <tree> --by-hand --reason '<why>'`) append one event per act to the run's log, never rewritten; a row's landing is the `commit=` of its last `published` event. An unwritable log refuses `why=proofs-unwritable` |
 | declared debt | a brief's one `Lands-red: <name>.test.sh until <ext:slug\|approval:name>` with `Red-evidence: <path under record/>`, recorded by the dispatch wall alone (`amend` cannot add them). `land` accepts that one suite red, every other suite green, when the evidence holds `head: <40-hex>` naming the head landed, and appends an `admitted` event (its row, suite and token) to the run's log. It stays open until a regression or task proof shows the suite green after the red landing (and after the named approval, for `approval:`); `current 8`, close-out, the integrate row and, from Step 6, the commit gate refuse while it is open |
-| debts | `## Debts` below |
 
 **`working-branch:`** in the plan's frontmatter names the wave's branch: the landing gate (`lib/stop.sh`) merge-bases a task tree against it, and the landing line (`spawn-worktree.sh ready`) merges a landed tree into it. A plan naming none lands nothing: `spawn-worktree.sh ready` refuses its trees (`REFUSED reason=no-working-branch plan=<plan>`) and merges nothing into any branch.
 
@@ -158,29 +158,9 @@ The load-bearing row of the section, and the only part later steps consume mecha
 
 **The anti-ceremony bound.** The whole report reads in the time it takes to read this paragraph twice. A per-AC breakdown, a restated matrix, a section per step's evidence or a sub-heading per finding is the same failure: confirmation dressed up as an audit. A part with nothing to say gets one clause ("no material risks"), not a heading. Plain English means no jargon a plain reader would look up; the altitude is decisions and outcomes, not diffs, commands or file paths.
 
-**The debt the continuation carries.** Close-out carries every unburned item of the run's debts into the continuation's `## Deferrals`, after the `deferred:` lines, one line each: `debt: <concept> <kind> "<sites>" touches=<N> raised-by=<record> from=<wave name>`, merged once into a continuation that exists. A burned item is not carried. The next run's Step 1 runs `session-poker.sh debt adopt <newest continuation>` right after its card.
-
 **Archiving.** `archive-root:` (default `$HOME/bionic-archive`) and `archive-on-close:` (default `true`) in `.bionic/config.yaml` set where Step 9's `archive_run` moves a closed run, never `record:`, and whether it moves anything; see `payload/scripts/lib/archive.sh`.
 
 **The released version.** An optional plan frontmatter field, `release: <version>`, names what the run released: `close-out.sh` writes it into step 9's `delivered`, the epic row's version cell and the continuation header; with none, no version is written and the epic cell reads `—`. The installed tool's version stays on `attested-by:`.
-
-## Debts
-
-Findings are classed by payment date, not by reviewer: harm (paid by the user, now), evidence (paid by the claim, now) and debt (paid by the next change). A finding of class debt — a second copy of a concept, an unpinned shared pair or a one-case abstraction — is the `debt:` line of `payload/context/severity.md`, rated by its kind and concept on that file's debt table, never by severity; it is flag-class in the derived result and writes no plan line.
-
-**Where a debt lives.** One `debt` event in the run's log per item: its `concept`, `kind`, `sites`, `raised-by` record and `touches`, and `burned=<row>` once a row has burned it.
-
-**Burn when touched.** The orchestrator records it at the Step-6 disposition, and the next row whose `Files:` touch the item's concept burns it inside its own work, or says why not.
-
-**The touch counter.** A brief whose `Files:` cover one of an item's sites adds one to its `touches`, and the dispatch wall prints `debt: <concept> <kind> touches <N> — burn it in this row or say why not`; the highest count burns first. `ready` prints `debt: burned <N>, touched <M>` and close-out `debt: touched N · burned M`, never the count of debts.
-
-**The verbs.** `session-poker.sh debt` is the debts' one writer, each subcommand taking the plan last, or the session's bound run:
-
-- `debt add <review record>` appends a debt per debt line of a review, each concept and kind once.
-- `debt touched <concept>` adds one to the touches of each unburned item of the concept.
-- `debt burn <concept> <row>` marks each unburned item of the concept burned by the row.
-- `debt list` prints the items, burned ones too.
-- `debt adopt <continuation>` appends each `debt:` line a previous run's continuation carries, once, its touches and `raised-by` kept.
 
 ## The start join (`hooks/execution-recorder.sh`)
 
