@@ -816,7 +816,7 @@ poker_verb_pr_facts() {
 }
 
 # known-limits-part <row> draws `### Known limits` whole from the standing findings at `defer`
-# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`), in place of the written
+# (`proof_findings_standing`), one bullet per stated sentence (`proof_finding_stated`), in place of the written
 # section: a bullet written by hand is not kept, for a limit a fix removed must leave the entry, and an entry with no
 # deferral has none. Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
@@ -833,6 +833,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
     [ "$p" = defer ] || continue
     st="$(proof_finding_stated "$plan" "$id")"; [ "$?" -ne 2 ] || return 2
     if [ -z "$st" ] || [ "$st" = - ]; then KL_UNSTATED="$id"; return 1; fi
+    case $'\n'"$body" in *$'\n'"- $st"$'\n'*) continue ;; esac
     body="${body}- ${st}"$'\n'; n=$((n + 1))
   done <<KL_OWED
 $owed

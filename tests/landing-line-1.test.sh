@@ -376,14 +376,14 @@ ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
 expect_eq "(k12) a typed bullet is not kept: exit 0, one commit" \
   "0|1|- $KL_S1|- $KL_S2" \
   "$KL_RC|$(git -C "$RK" rev-list --count "$KL_T..$(kl_tip "$RK")")|$(kl_part "$RK" | /usr/bin/grep '^- ' | paste -sd'|' -)"
-KL_S3='Third.'; KL_S4='Fourth.'
+KL_S3='Third.'
 kl_rec "$RK" 1 3 5 6
 ww_put "$RK" 2026-10-20T00:00:04Z proof_finding_event ref=record/wave-x/critic.md#5 severity=S3 reach=on to=deferred "title=t3" "stated=$KL_S3" \
-  && ww_put "$RK" 2026-10-20T00:00:05Z proof_finding_event ref=record/wave-x/critic.md#6 severity=S3 reach=on to=deferred "title=t4" "stated=$KL_S4"
+  && ww_put "$RK" 2026-10-20T00:00:05Z proof_finding_event ref=record/wave-x/critic.md#6 severity=S3 reach=on to=deferred "title=t4" "stated=$KL_S3"
 KL_T="$(kl_tip "$RK")"
 ww_poke "$RK" known-limits-part T3 >/dev/null; KL_RC=$?
-expect_eq "(k12b) the new deferrals are drawn in order: one commit" \
-  "0|1|- $KL_S1|- $KL_S2|- $KL_S3|- $KL_S4" \
+expect_eq "(k12b) a new deferral is drawn after, a sentence two state once: one commit" \
+  "0|1|- $KL_S1|- $KL_S2|- $KL_S3" \
   "$KL_RC|$(git -C "$RK" rev-list --count "$KL_T..$(kl_tip "$RK")")|$(kl_part "$RK" | /usr/bin/grep '^- ' | paste -sd'|' -)"
 KL_T="$(kl_tip "$RK")"; ww_poke "$RK" known-limits-part T3 >/dev/null
 expect_eq "(k12d) a second render changes nothing" "$KL_T" "$(kl_tip "$RK")"
