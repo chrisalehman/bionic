@@ -63,6 +63,7 @@ s56_row() {
     roster_row_fixture session="$SID" name="$2" agent_id="a-$2" subagent_type="$3"
   fi >> "$1"
 }
+p56() { poke "$R56" proof-add review "record/wave-01-fixture/$1.md" "${@:2}"; }
 S56_RS="$(roster_of "$R56")"; S56_RO="$(roster_of "$R56" "$S56_OSID")"
 s56_row "$S56_RS" implementor implementor
 s56_row "$S56_RS" w-aud bionic:auditor evidence \
@@ -86,16 +87,16 @@ expect_eq "56a0d precondition: the fixture's run at 15 is admitted by the real c
 s56_rec ev1.md "${S56_B:0:10}" "$S56_C2" evidence pass piece
 # A page at 15 names its working branch in its header alone, so a refusal for none, or for one naming no commit, names the header as the place to write it. fails-when: either names a state section, which the write hook refuses.
 cp "$P56" "$TMPROOT/p56-wb"; /usr/bin/grep -v '^working-branch:' "$TMPROOT/p56-wb" > "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence --reader w-aud; S56_WB1="$RC|$OUT"
+p56 ev1 --question evidence --reader w-aud; S56_WB1="$RC|$OUT"
 sed 's#^working-branch: .*#working-branch: wave/none#' "$TMPROOT/p56-wb" > "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence --reader w-aud; S56_WB2="$RC|$OUT"; cp "$TMPROOT/p56-wb" "$P56"
+p56 ev1 --question evidence --reader w-aud; S56_WB2="$RC|$OUT"; cp "$TMPROOT/p56-wb" "$P56"
 expect_contains "56WB a page whose header names no working-branch: refused, naming the header as its place" "1|poker: REFUSED" "$S56_WB1"
 expect_contains "56WB2 …the act that clears it: working-branch: in the plan's header" "to the plan's header" "$S56_WB1"
 expect_absent "56WB3 …and no state section" "SDLC State" "$S56_WB1"
 expect_contains "56WB4 a working branch naming no commit: refused, naming the header's working-branch: line" "working-branch: in the plan's header" "$S56_WB2"
 expect_absent "56WB5 …and no state section" "SDLC State" "$S56_WB2"
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence --reader w-aud
+p56 ev1 --question evidence --reader w-aud
 expect_eq "56a §FACT-shape a whole reading record registers (exit 0)" "0" "$RC"
 expect_eq "56a2 …the plan byte for byte as it was: the proof is the run's log's" "$(cksum < "$TMPROOT/s42-before")" "$(cksum < "$P56")"
 expect_regex "56a3 …the proof line with the four reading fields, in the table's order" \
@@ -117,39 +118,39 @@ s56_rec fine.md "$S56_C2" "$S56_C3" evidence fine piece
 s56_rec partial.md "$S56_C2" "$S56_C3" evidence pass partial
 s56_rec other-q.md "$S56_C2" "$S56_C3" adversarial pass piece
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/no-reviewed.md --question evidence --reader w-aud
+p56 no-reviewed --question evidence --reader w-aud
 s42_unchanged "56b a record with no reviewed: line" 1 "$P56"
 expect_contains "56b2 …naming the line" "reviewed:" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/no-question.md --question evidence --reader w-aud
+p56 no-question --question evidence --reader w-aud
 s42_unchanged "56b3 a record with no question: line" 1 "$P56"
 expect_contains "56b4 …naming the line" "question:" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/no-result.md --question evidence --reader w-aud
+p56 no-result --question evidence --reader w-aud
 s42_unchanged "56b5 a record with no result: line" 1 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/no-scope.md --question evidence --reader w-aud
+p56 no-scope --question evidence --reader w-aud
 s42_unchanged "56b7 a record with no scope: line" 1 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/fine.md --question evidence --reader w-aud
+p56 fine --question evidence --reader w-aud
 s42_unchanged "56b9 AC-2.1 result: fine, outside the set" 1 "$P56"
 expect_contains "56b10 …naming the value and the set" "'fine'" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/partial.md --question evidence --reader w-aud
+p56 partial --question evidence --reader w-aud
 s42_unchanged "56b11 scope: partial, outside the set" 1 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/other-q.md --question evidence --reader w-aud
+p56 other-q --question evidence --reader w-aud
 s42_unchanged "56b12 a record whose question: is not the operand" 1 "$P56"
 expect_contains "56b13 …naming both" "question: adversarial" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question style --reader w-aud
+p56 ev1 --question style --reader w-aud
 s42_unchanged "56b14 a question outside evidence, adversarial, structure" 1 "$P56"
 expect_contains "56b15 …naming the three" "evidence, adversarial or structure" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence
+p56 ev1 --question evidence
 s42_unchanged "56b16 --question with no --reader is the usage error" 2 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --reader w-aud
+p56 ev1 --reader w-aud
 s42_unchanged "56b17 --reader with no --question is the usage error" 2 "$P56"
 poke "$R56" proof-add regression record/wave-01-fixture/ev1.md --question evidence --reader w-aud
 s42_unchanged "56b18 the reading flags on a floor proof are the usage error" 2 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev1.md --question evidence --reader w-aud --scope whole
+p56 ev1 --question evidence --reader w-aud --scope whole
 s42_unchanged "56b19 …and so is a flag the verb does not take" 2 "$P56"
 
 s56_rec ev-fail.md "${S56_B:0:10}" "$S56_C3" evidence fail whole
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev-fail.md --question evidence --reader w-aud
+p56 ev-fail --question evidence --reader w-aud
 expect_eq "56c a failing reading registers (exit 0)" "0" "$RC"
 expect_contains "56c2 …carrying result=fail scope=whole" \
   "evidence=record/wave-01-fixture/ev-fail.md question=evidence reader=w-aud result=fail scope=whole" "$(s46_proved "$P56" | tail -1)"
@@ -157,7 +158,7 @@ expect_contains "56c2 …carrying result=fail scope=whole" \
 # A plan built under 1.11.0 still works: no --question, today's line and range start.
 printf '# review\n\nreviewed: %s..%s\n' "$S56_C3" "$S56_C4" > "$S56_REC/legacy.md"
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/legacy.md
+p56 legacy
 expect_eq "56d a review proof with no --question registers as before (exit 0)" "0" "$RC"
 expect_regex "56d2 …in 1.11.0's four-field shape" \
   "^proved: kind=review head=${S56_C4} at=[^ ]+ evidence=record/wave-01-fixture/legacy.md$" "$(s46_proved "$P56" | tail -1)"
@@ -167,40 +168,40 @@ expect_eq "56d3 …which no question reads as its own" "$S56_C3" "$(s56_last "$P
 s56_rec adv-late.md "$S56_C2" "$S56_C4" adversarial pass piece
 s56_rec adv1.md "${S56_B:0:10}" "$S56_C4" adversarial flag whole
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/adv-late.md --question adversarial --reader w-crit
+p56 adv-late --question adversarial --reader w-crit
 s42_unchanged "56e a first adversarial reading starting past the plan's base" 1 "$P56"
 expect_contains "56e2 …naming the base" "past the plan's base ${S56_B:0:12}" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/adv1.md --question adversarial --reader w-crit
+p56 adv1 --question adversarial --reader w-crit
 expect_eq "56e3 …and one from the base registers" "0" "$RC"
 expect_eq "56e4 proof_last review adversarial reads its head" "$S56_C4" "$(s56_last "$P56" review adversarial)"
 s56_rec ev-narrow.md "$S56_C4" "$S56_C4" evidence pass piece
 s56_rec ev2.md "$S56_C3" "$S56_C4" evidence pass piece
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/ev-narrow.md --question evidence --reader w-aud
+p56 ev-narrow --question evidence --reader w-aud
 s42_unchanged "56e5 an evidence reading past evidence's own last proof, though the last review of any question is at C4" 1 "$P56"
 expect_contains "56e6 …naming that proof" "past the last evidence proof ${S56_C3:0:12}" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/ev2.md --question evidence --reader w-aud
+p56 ev2 --question evidence --reader w-aud
 expect_eq "56e7 …and one from it registers" "0" "$RC"
 
 s56_rec adv2.md "$S56_C2" "$S56_C4" adversarial pass piece
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/adv2.md --question adversarial --reader ghost
+p56 adv2 --question adversarial --reader ghost
 s42_unchanged "56f AC-1.4 a reader with no roster row on this machine" 1 "$P56"
 expect_contains "56f2 …naming the name" "ghost" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/ev2.md --question evidence --reader w-impl
+p56 ev2 --question evidence --reader w-impl
 s42_unchanged "56f3 AC-1.4 a reader whose row is a writer's, though it names the question" 1 "$P56"
 expect_contains "56f4 …naming its role" "bionic:implementor" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/ev2.md --question evidence --reader w-noq
+p56 ev2 --question evidence --reader w-noq
 s42_unchanged "56f5 a reader role whose row names no questions" 1 "$P56"
 expect_contains "56f6 …naming the question it was not dealt" "evidence" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/adv2.md --question adversarial --reader w-aud
+p56 adv2 --question adversarial --reader w-aud
 s42_unchanged "56f7 a reader role dealt another question" 1 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/adv2.md --question adversarial --reader w-two
+p56 adv2 --question adversarial --reader w-two
 s42_unchanged "56f8 a name a writer row carries in another session's roster" 1 "$P56"
 expect_contains "56f9 …naming the writer role" "bionic:implementor" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/adv2.md --question adversarial --reader 'w old'
+p56 adv2 --question adversarial --reader 'w old'
 s42_unchanged "56f10 a reader name the space-separated line cannot hold" 1 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/adv2.md --question adversarial --reader w-old
+p56 adv2 --question adversarial --reader w-old
 expect_eq "56f11 a reader row in a predecessor session's roster is found (exit 0)" "0" "$RC"
 expect_contains "56f12 …and reader= is that row's name" "question=adversarial reader=w-old result=pass scope=piece" \
   "$(s46_proved "$P56" | tail -1)"
@@ -222,14 +223,14 @@ expect_eq "R-RESTART0 the wall's dispatch event carries the row's questions= and
 expect_contains "R-RESTART0b …and w-cut's launch is cancelled" "|ev=cancel|of=dispatch|row=T3|name=w-cut|" "$(cat "$S56_LOG")"
 expect_eq "R-RESTART0c a roster names w-old, none w-gone or w-cut" "${S56_RO##*/}" "$(for s56n in w-old w-gone w-cut; do /usr/bin/grep -lF "|name=$s56n|" "$R56/.bionic/tmp"/roster-*.state; done | sed 's#.*/##')"
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/w-gone-adv.md --question adversarial --reader w-gone
+p56 w-gone-adv --question adversarial --reader w-gone
 expect_eq "R-RESTART1 a reviewer only the run's log names registers (exit 0)" "0" "$RC"
 expect_contains "R-RESTART2 …as its reading" "question=adversarial reader=w-gone result=pass scope=piece (bionic:critic)" "$OUT"
 s42_snap "$R56" "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/w-gone-x.md --question adversarial --reader w-gone
+p56 w-gone-x --question adversarial --reader w-gone
 s42_unchanged "R-RESTART3 a record its dispatch does not name" 1 "$P56"
 expect_contains "R-RESTART3b …is not its own" "was not written by the reviewer w-gone" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/w-cut-adv.md --question adversarial --reader w-cut
+p56 w-cut-adv --question adversarial --reader w-cut
 s42_unchanged "R-RESTART4 a reviewer whose one dispatch was cancelled" 1 "$P56"
 expect_contains "R-RESTART4b …is a name nothing records" "names the reviewer w-cut" "$OUT"
 
@@ -257,27 +258,27 @@ s56_rec st-bare.md "${S56_B:0:10}" "$S56_C4" structure pass whole "$(s56_checks 
 S56_POKER_REAL="$POKER"
 s42_snap "$R56" "$P56"
 POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
-poke "$R56" proof-add review record/wave-01-fixture/st-no-single.md --question structure --reader w-rev
+p56 st-no-single --question structure --reader w-rev
 s42_unchanged "56g AC-4.3 a structure record that leaves single-job unanswered" 1 "$P56"
 expect_contains "56g2 …naming the id" "single-job" "$OUT"
-poke "$R56" proof-add review record/wave-01-fixture/st-maybe.md --question structure --reader w-rev
+p56 st-maybe --question structure --reader w-rev
 s42_unchanged "56g3 a check answered outside PASS, FLAG, FAIL, n/a" 1 "$P56"
-poke "$R56" proof-add review record/wave-01-fixture/st-bare.md --question structure --reader w-rev
+p56 st-bare --question structure --reader w-rev
 s42_unchanged "56g4 a check answered with no reason" 1 "$P56"
 POKER="$TMPROOT/s56-bare/hooks/session-poker.sh"
-poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structure --reader w-rev
+p56 st-all --question structure --reader w-rev
 s42_unchanged "56g5 a structure reading where the hook's lib root holds no checks file" 1 "$P56"
 expect_contains "56g6 …naming the file it read for the ids" "checks-structure.md" "$OUT"
 POKER="$TMPROOT/s56-noids/hooks/session-poker.sh"
-poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structure --reader w-rev
+p56 st-all --question structure --reader w-rev
 s42_unchanged "56g7 a checks file that names no check id" 1 "$P56"
 POKER="$TMPROOT/s56-tree/hooks/session-poker.sh"
-poke "$R56" proof-add review record/wave-01-fixture/st-all.md --question structure --reader w-rev
+p56 st-all --question structure --reader w-rev
 expect_eq "56g8 a structure record answering all eight registers (exit 0)" "0" "$RC"
 expect_contains "56g9 …as a structure reading by a critic dealt structure alone" "question=structure reader=w-rev result=pass scope=whole" \
   "$(s46_proved "$P56" | tail -1)"
 s56_rec st-crit.md "$S56_C4" "$S56_C4" structure flag piece "$S56_ALL"
-poke "$R56" proof-add review record/wave-01-fixture/st-crit.md --question structure --reader w-crit
+p56 st-crit --question structure --reader w-crit
 expect_eq "56g10 …and by a critic whose row lists it among two questions" "0" "$RC"
 POKER="$S56_POKER_REAL"
 # The shipped checks file owes a check: line for `reuse`, `one-site` and `first-principles` only (the others are findings a reader may raise), so it accepts a record answering all eight or those three alone.
@@ -995,10 +996,10 @@ wl_rows() { log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=published|' | tr '|' '
 wl_land 1 CLAUDECODE=1 --
 expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
-WL_W='land the second tree by hand now'; said_as typed "$WL" "$WL_W"
+WL_W='land the second tree | by hand now'; said_as typed "$WL" "$WL_W"
 wl_land 2 CLAUDECODE=1 -- --words "$WL_W"
 expect_eq "WHO-11 …with --words a prompt of theirs holds, the person's, beside said= (exit 0)" \
-  "0|by=$GIT_AUTHOR_NAME said=$WL_W" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
+  "0|by=$GIT_AUTHOR_NAME said=${WL_W//|/¦}" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
 wl_land 3 CLAUDECODE=1 -- --words 'nobody typed these words at all'
 expect_eq "WHO-12 …with --words no prompt holds, refused (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
   "2|T1 T2|yes" "$RC|$(wl_rows)|$([ -d "${WL_T[3]}" ] && echo yes)"
@@ -1008,6 +1009,10 @@ expect_eq "WHO-13 AC-9.2 no event names the person without said=: of the acts ab
 wl_land 4 -u CLAUDECODE --
 expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
+new_roster "$WL"; s56_row "$(roster_of "$WL")" w-rl implementor; said_as typed "$WL" 'rule it | as asked'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --words 'rule it | as asked'
+expect_eq "WHO-15 a ruling quoting a message that holds | records it as ¦, as a hand landing does (exit 0)" \
+  "0|words=\"rule it ¦ as asked\"" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*"')"
 
 section "§COVERED: owed_open answers an ask a standing approval covers whole, naming it, and opens nothing; another is put"
 # fails-when: owed_open puts a covered ask, or matches a scope by prefix, so deploy covers deploy-db, or lets a standing approval answer the ask that declares one;
