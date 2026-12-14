@@ -160,17 +160,16 @@ owed_drawn() {
     END { if (l != "" && !(l in C)) print S[l] }'
 }
 
-# The plan's approved text is `<seal file>.approved` in place of `.seal`, or `.approving` before its approval:
-# outside every tree, walled to shell writes; read while the newest standing step approval names its sum, or none.
+# The approved plan text is the seal file's `.approved`, or `.approving` before approval: outside every
+# tree, walled to shell writes; read while its sum is the newest step approval's, or none.
 # owed_approved <plan> -> its path; 1 none stands, 2 none kept.
 owed_approved() {
-  local a s
+  local a s=""
   bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" \
-    && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 1
-  s="$(_proof_facts_awk -F'|' "$_READER_AWK"'
-    ev() == "approval" && (k = line_kv("key")) ~ /^step[0-3]$/ && k >= m { m = k; s = line_kv("sum") } END { print s }')" || return 1
-  [ -z "$s" ] || [ "$(cksum < "$a" 2>/dev/null)" = "$s" ] || a="${a%ed}ing"
-  [ -f "$a" ] && { [ -z "$s" ] || [ "$(cksum < "$a")" = "$s" ]; } || return $(( ${s:+1} + 1 ))
+    && bionic_need proof.sh _proof_index && _proof_index "$1" || return 1
+  ! _proof_index_find P || s="$_PROOF_HIT"
+  [ -z "$s" ] || [ "$(cksum < "$a" 2>/dev/null)" = "$s" ] || { a="${a%ed}ing"; [ "$(cksum < "$a" 2>/dev/null)" = "$s" ] || return 2; }
+  [ -f "$a" ] || return 1
   printf '%s\n' "$a"
 }
 

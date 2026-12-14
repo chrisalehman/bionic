@@ -1979,7 +1979,7 @@ PROOF_HIT
 
 # _proof_index <plan> -> 0 with _PROOF_INDEX, made once per facts key, entries' fields after \037: `L kind question`
 # the newest proof's head, owed=, evidence= and line; `C head` the newest check there, its place, 1 for a fail, its
-# evidence; `A key` the newest approval's head.
+# evidence; `A key` the newest approval's head; `P` the newest step key's sum.
 _PROOF_INDEX=""; _PROOF_HIT=""
 _proof_index() {
   proof_facts_at "$1" || return 2
@@ -1994,8 +1994,8 @@ _proof_index_made() {
       if (PROOF_KIND == "check") C[PROOF_HEAD] = n S (PROOF_RESULT == "fail") S PROOF_EVIDENCE
       next
     }
-    ev() == "approval" { A[line_kv("key")] = line_kv("head") }
-    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in A) print "A" S k S A[k] }'
+    ev() == "approval" { ak = line_kv("key"); A[ak] = line_kv("head"); if (ak ~ /^step[0-3]$/ && ak >= am) { am = ak; as = line_kv("sum") } }
+    END { for (k in L) print "L" S k S L[k]; for (k in C) print "C" S k S C[k]; for (k in A) print "A" S k S A[k]; if (as != "") print "P" S as }'
 }
 _proof_index_find() {  # <entry> -> 0 with _PROOF_HIT the fields of that entry of _PROOF_INDEX; 1, it empty, when it holds none
   local i="${_PROOF_INDEX#*$'\n'"$1"$'\037'}"
