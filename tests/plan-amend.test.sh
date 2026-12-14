@@ -79,6 +79,7 @@ pa_run() {
 }
 pa_kept() { cksum < "$(pa_lib owed.sh -- 'owed_approved "$1"' "$1")"; }   # <plan> -> the kept approved text's sum
 pa_ev() { log_untag < "$(run_log "$1")" 2>/dev/null | /usr/bin/grep -c "^run/v1|ev=$2"; }   # <plan> <ev|fields> -> lines
+pa_s3() { pa_ev "$1" 'approval|key=step3|'; }
 # The fixture prompt is stamped 2026-01-01T10:05Z: a plan dated before it was edited before the words, and an ask made
 # at PA_EARLY was made before them; one made now, after them.
 pa_edited_before_words() { touch -t 202512310000 "$1"; }
@@ -103,16 +104,16 @@ ta_put "$PW" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, t
 pa_edited_before_words "$PW"; said_as typed "$RW" 'ok, keep going with the walk'
 pa_words "$RW" 'ok'
 expect_eq "W-2 one word of an unrelated prompt typed after the edit adopts nothing: plan-amend given words is refused (exit 2), the kept copy and the approvals unchanged" \
-  "2|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_ev "$PW" 'approval|key=step3|')|$(pa_ev "$PW" cancel)"
+  "2|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_s3 "$PW")|$(pa_ev "$PW" cancel)"
 expect_eq "W-2b …and the refusal names the two acts" "1|1" \
   "$(printf '%s' "$OUT" | /usr/bin/grep -c 'plan-amend takes no words')|$(printf '%s' "$OUT" | /usr/bin/grep -c "approve plan '<their words>'")"
 pa_show "$RW"
 expect_eq "W-3 plan-amend shows the change (exit 0) and adopts nothing: the kept copy and the approvals unchanged, one ask holding the plan's sum" \
-  "0|$PW_KEPT|1|0|$(cksum < "$PW")" "$RC|$(pa_kept "$PW")|$(pa_ev "$PW" 'approval|key=step3|')|$(pa_ev "$PW" cancel)|$(pa_drawn "$PW")"
+  "0|$PW_KEPT|1|0|$(cksum < "$PW")" "$RC|$(pa_kept "$PW")|$(pa_s3 "$PW")|$(pa_ev "$PW" cancel)|$(pa_drawn "$PW")"
 expect_contains "W-3b …printing what changed against the kept copy" "+| T2 | 4 | build | the second row |" "$OUT"
 pa_approve "$RW" 'ok'
 expect_eq "W-4 the one word, typed before the ask, approves nothing (exit 1): the kept copy and the approvals unchanged" \
-  "1|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_ev "$PW" 'approval|key=step3|')|$(pa_ev "$PW" cancel)"
+  "1|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_s3 "$PW")|$(pa_ev "$PW" cancel)"
 said_as typed "$RW" 'TBD'; pa_approve "$RW" 'TBD'
 expect_eq "W-5 a placeholder for the words is refused (exit 1)" "1|$PW_KEPT" "$RC|$(pa_kept "$PW")"
 said_as typed "$RW" 'Not approved yet. Fix T3 first.'; PA_Q=""
@@ -131,7 +132,7 @@ pa_approve "$RW" 'adopt the second row'
 expect_eq "W-7 on words typed after the ask, the plan as shown is adopted (exit 0): the kept copy is the plan, the ask closed" \
   "0|$(cksum < "$PW")|" "$RC|$(pa_kept "$PW")|$(pa_drawn "$PW")"
 expect_eq "W-7b …the approval cancelled once, and one approval by the amendment on the words, naming the row it added, with the version" "1|1|2" \
-  "$(pa_ev "$PW" 'cancel|of=approval|key=step3|')|$(pa_ev "$PW" 'approval|key=step3|by=[^|]*|said=adopt the second row|sum=[^|]*|via=amend|first=2026-10-04T00:05:00Z|added=T2|v=[0-9]')|$(pa_ev "$PW" 'approval|key=step3|')"
+  "$(pa_ev "$PW" 'cancel|of=approval|key=step3|')|$(pa_ev "$PW" 'approval|key=step3|by=[^|]*|said=adopt the second row|sum=[^|]*|via=amend|first=2026-10-04T00:05:00Z|added=T2|v=[0-9]')|$(pa_s3 "$PW")"
 expect_eq "W-7c …and the plan stands approved" "yes|yes|yes" "$(pa_approved "$PW")"
 expect_eq "W-8 the plan's approval time stays the first approval's, so the run's window does not move" \
   "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
@@ -141,7 +142,7 @@ expect_eq "W-8b …in the kept fold too, whose asks and counts since the approva
   "$(pa_lib reader.sh -- 'reader_kept_read "$1" state "\$1 == \"run\" { print line_kv(\"step3\") }"' "$PW")"
 pa_approve "$RW" 'adopt the second row'
 expect_eq "W-9 with no ask open, approve plan over the approved plan is refused (exit 1) as recorded once" "1|1|2" \
-  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'recorded once')|$(pa_ev "$PW" 'approval|key=step3|')"
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c 'recorded once')|$(pa_s3 "$PW")"
 
 section "§LOGGED: the kept text is read as approved only while the standing approval names its sum (AC-20.2)"
 # fails-when: an approval names no sum of the text it adopted; a kept text no standing approval names is read as

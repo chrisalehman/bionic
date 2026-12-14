@@ -32,6 +32,8 @@ op_reply '{\"ok\": true}'; PATH="$OP_DIR:$PATH"; export PATH
 spoke() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
 outg() { printf '%s\n' "$OUT" | /usr/bin/grep "$@"; }
 
+s31_carry() { s31_stop "$1" "$(s31_transcript "$1" "carry on")"; }
+show_out() { printf '%s\n' "$OUT" | tail -"$1" | sed 's/^/    | /'; }  # <lines> -> the last of the run's output, indented
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
 # fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
 # repository; the check path loses the judge (the mutant below).
@@ -266,7 +268,7 @@ expect_eq "GR-7 approve size-room records the room stated beside the message onl
   "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*said=room for T9: 3,000|n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b)"
 gr_put D4; expect_eq "GR-4 a 1 the person did not type grants nothing" "0|1|0" "$(gr_rule D4 '1, typed nowhere')"
-for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b'; do
+for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room:room to 22,000' '1=size-room:22,000 characters'; do
   GR_SUM="$(cksum < "$LG")"; gr_put D5 "$g"
   expect_eq "GR-5 a grant malformed or of no approval a row reads ($g) is refused, the log unchanged" "1|1|$GR_SUM" "$RC|$(grep -c -- '--grants takes' <<< "$OUT")|$(cksum < "$LG")"
 done
@@ -547,7 +549,7 @@ expect_eq "NR-1 FILL names only the row that waits on nothing" "poker: FILL T4" 
 expect_contains "NR-2 the row reading the unruled D3 prints its WAIT, naming the read" "poker: WAIT T1 — approval:D3" "$OUT"
 expect_contains "NR-3 the row waiting on the open T2 prints its WAIT, naming it" "poker: WAIT T3 — waits for T2 (active)" "$OUT"
 expect_absent "NR-4 …and the tick prints no decline (NR-1 read this same output)" "decline" "$OUT"
-s31_stop "$RNR" "$(s31_transcript "$RNR" "carry on")"
+s31_carry "$RNR"
 expect_eq "NR-5 the control: T4 ready and nothing launched, the wall refuses the turn" "duty" "$(s31_decision)"
 expect_contains "NR-5b …naming T4 alone" "ready with room: T4 " "$(s31_reason)"
 
@@ -556,7 +558,7 @@ seal_fixture "$NR_P" "$NR_LOG"
 forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_contains "NR-6 precondition: the waits still print" "poker: WAIT T1 — approval:D3" "$OUT"
 expect_eq "NR-6b …and no row is offered" "" "$(nr_fill)"
-s31_stop "$RNR" "$(s31_transcript "$RNR" "carry on")"
+s31_carry "$RNR"
 expect_contains "NR-7 meta: the wall read the turn, its stop event is there" "run/v1|ev=stop|" "$(nr_led)"
 expect_contains "NR-7b …and no row was ready" "|ready=|" "$(nr_led)"
 expect_eq "NR-7c the wall ends the turn" "" "$(s31_decision)"
@@ -567,7 +569,7 @@ forget_digest "$RNR"; poke_pressure "$RNR" 8192 1.0 tick
 expect_contains "NR-8 under an open order the tick says so, quoting the words" \
   "no FILL — an order of the user stands: given 2026-10-20T00:00:00Z \"hold the fleet while I read\"" "$OUT"
 expect_eq "NR-8b …and offers no row" "" "$(nr_fill)"
-s31_stop "$RNR" "$(s31_transcript "$RNR" "carry on")"
+s31_carry "$RNR"
 expect_eq "NR-8c …and the wall ends the turn" "" "$(s31_decision)"
 printf 'run/v1|ev=order|act=lifted|said=hold the fleet while I read|at=2026-10-20T00:30:00Z\n' >> "$NR_LOG"
 seal_fixture "$NR_P" "$NR_LOG"
@@ -588,13 +590,13 @@ poke_pressure "$RST" 8192 1.0 tick
 expect_eq "ST-1 the tick at current: 2 exits 0" "0" "$RC"
 expect_contains "ST-1b …says the step holds the fill" "no FILL — plan at current: 2" "$OUT"
 expect_eq "ST-1c …and offers no row" "" "$(nr_fill)"
-s31_stop "$RST" "$(s31_transcript "$RST" "carry on")"
+s31_carry "$RST"
 expect_eq "ST-2 the wall at current: 2 ends the turn" "" "$(s31_decision)"
 expect_eq "ST-3 the table reader at current: 2 names no ready row" "" "$(st_ready)"
 st_at 4; forget_digest "$RST"
 poke_pressure "$RST" 8192 1.0 tick
 expect_eq "ST-4 at current: 4 the same table fills" "poker: FILL T1" "$(nr_fill)"
-s31_stop "$RST" "$(s31_transcript "$RST" "carry on")"
+s31_carry "$RST"
 expect_eq "ST-5 …the wall refuses the turn that left it" "duty" "$(s31_decision)"
 expect_eq "ST-6 …and the table reader names T1" "T1" "$(st_ready)"
 
@@ -947,7 +949,7 @@ PA_T1="$(pa_tip wt/01-T3)"
 expect_eq "PA-1 known-limits-part run from the row's tree commits on the tree's branch: exit 0, the checkout's own author, on the tree's head, the message as before" \
   "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$PA_H|line: the $PA_V entry's Known limits, rendered from the plan's deferrals" \
   "$RC|$(git -C "$RPA" log -1 --format='%an <%ae>|%P|%s' "$PA_T1" 2>/dev/null)"
-[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
+[ "$RC" = 0 ] || show_out 6
 expect_eq "PA-1b …rendered into the tree: its HEAD is the commit, its CHANGELOG.md holds the sentence and is clean" \
   "$PA_T1|1|" "$(git -C "$PA_WT" rev-parse HEAD)|$(pa_has "$PA_WT" "- $PA_S1")|$(git -C "$PA_WT" status --porcelain -- CHANGELOG.md)"
 expect_eq "PA-2 …and the working branch is where it was, its checkout without the part" \
@@ -960,7 +962,7 @@ PA_T2="$(pa_tip wt/01-T3)"
 expect_eq "PA-4 reviews-part run from the row's tree commits on the tree's branch: exit 0, the checkout's own author, on the tree's head, the message as before" \
   "0|$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL>|$PA_T1|line: the $PA_V entry's reviews, rendered from the plan before the pull request" \
   "$RC|$(git -C "$RPA" log -1 --format='%an <%ae>|%P|%s' "$PA_T2" 2>/dev/null)"
-[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
+[ "$RC" = 0 ] || show_out 6
 expect_eq "PA-4b …rendered into the tree: its HEAD is the commit and its CHANGELOG.md holds the part" \
   "$PA_T2|1" "$(git -C "$PA_WT" rev-parse HEAD)|$(pa_has "$PA_WT" '### The reviews')"
 expect_eq "PA-5 …and the working branch is where it was" "$PA_H|0" "$(pa_tip wave/01-fixture)|$(pa_has "$RPA" '### The reviews')"
@@ -1077,7 +1079,7 @@ poke "$RLF" known-limits-part T3
 LF_T1="$(lf_tip wt/01-T3)"
 expect_eq "LF-1 run from the project root, known-limits-part renders into the row's branch: exit 0, a commit on the row's head" \
   "0|$LF_R" "$RC|$(git -C "$RLF" log -1 --format='%P' "$LF_T1" 2>/dev/null)"
-[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
+[ "$RC" = 0 ] || show_out 6
 expect_eq "LF-1b …the row's tree holds the sentence in its entry and is clean; the working branch is where it was, without the entry" \
   "1||$LF_H|0" \
   "$(lf_has wt/01-T3 "$LF_S1")|$(git -C "$LF_WT" status --porcelain -- CHANGELOG.md)|$(lf_tip wave/01-fixture)|$(git -C "$RLF" show "$LF_H:CHANGELOG.md" | /usr/bin/grep -c "^## $LF_V ")"
@@ -1100,7 +1102,7 @@ poke "$RLF" reviews-part T4
 LF_T4="$(lf_tip wave/01-fixture)"
 expect_eq "LF-4 reviews-part, which names no row, still takes the working branch while T3 has a tree: exit 0, the working branch moved, the row's branch not" \
   "0|1|$(lf_tip wt/01-T3)" "$RC|$([ "$LF_T4" != "$LF_H" ] && git -C "$RLF" show "$LF_T4:CHANGELOG.md" | /usr/bin/grep -c '^### The reviews')|$(git -C "$RLF" rev-parse wt/01-T3)"
-[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -6 | sed 's/^/    | /'
+[ "$RC" = 0 ] || show_out 6
 expect_contains "LF-4b …and its part line names the working branch and the checkout holding it" \
   "|ev=published|part=reviews|commit=$LF_T4|branch=wave/01-fixture|tree=$RLF|by=T4|at=" "$(lf_ev reviews)"
 
@@ -1139,7 +1141,7 @@ expect_eq "ST-6 a disposal --by a ruled decision whose put names another instruc
 poke "$RST" instruct dispose I1 file --by D1
 expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
-[ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
+[ "$RC" = 0 ] || show_out 4
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
