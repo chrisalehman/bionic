@@ -468,8 +468,9 @@ awk '/^cur8_owed_waivers\(\)/ { w = 1 } w && /^  \[ "\$#" -ge 2 \] \|\| return 0
 ra_adv "$IP_M/hooks/session-poker.sh"
 expect_eq "st9-mut the judge's copy opening each unruled row's ask adds one line and parses; its advance still refuses and opens row:AC-1.1, so st9 reads red" \
   "1 0|approve:merge|1|approve:merge row:AC-1.1" "$(cat "$TMPROOT/ra-mut.n") $(bash -n "$IP_M/hooks/poker/judge.sh"; echo "$?")|$RA"
-FC_RIGOR=single; ag "$AG_A
-$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read pass whole; done)" fc_task
+AG_S="$AG_A
+$(for q in evidence adversarial structure; do fc_line review "$FC_C" 2026-10-12T12:00:00Z "record/wave-x/$q.md" "$q" w-read pass whole; done)"
+FC_RIGOR=single; ag "$AG_S" fc_task
 expect_eq "AGREE-A5 single rigor, a row awaiting its person: owed by both; the advance refuses" "row:AC-1.1|row:AC-1.1|1" "$AG"
 ag_rounds() { bash -c '. "$1/owed.sh"; owed_rounds "row:AC-1\.1" "$2" "$3"' _ "$FC_LIB" "$PFC" "$RFC" 2>/dev/null | cut -f2,3 | paste -sd' ' -; }
 fc_page; AG_N="$(ag_rounds)"
@@ -478,6 +479,9 @@ expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts,
   "1	open|1	closed" "$AG_N|$(ag_rounds)"
 fc_unpage; ag_read
 expect_eq "AGREE-A5b …confirmed by the reply (exit 0): nothing owed, the advance admitted" "0|||0" "$AG_R|$AG"
+ag_c() { poke "$RFC" approve AC-1.1 "$FC_WD"; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
+fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; ag_c
+expect_eq "AGREE-A5c a confirmation is refused with no ask open, and taken once the card opens row:AC-1.1, closing it" "|1|0|0|1|1	closed" "$AG_C|$(ag_rounds)"
 fc_typed "$FC_WD" "$FC_WR"; fc_unpage "$FC_REC"/ag-fail.md*
 
 section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"

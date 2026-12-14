@@ -466,12 +466,12 @@ whole_run_at_head() {
     fi
     # Held to `user_said` once, after its ask (a decision's: the put), and last, so a reply bad in shape or name is
     # refused for that.
-    AP_AFTER=""; AP_D=""
+    AP_AFTER=""; AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
     if [ -n "$AP_D" ]; then
       AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
     elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
-      AP_OK="$(owed_key "approve:$AP_KEY" 2>/dev/null)" || AP_OK=""
+      AP_OK="$(owed_key "$AP_ASK" 2>/dev/null)" || AP_OK=""
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
@@ -531,7 +531,7 @@ whole_run_at_head() {
         say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
         exit 0 ;;
     esac
-    poker_owed_close "$PV_REPO" "approve:$AP_NAME" "approve"
+    poker_owed_close "$PV_REPO" "$AP_ASK" "approve"
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
     case "$AP_RC" in
       -) : ;;

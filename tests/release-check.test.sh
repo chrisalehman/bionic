@@ -18,6 +18,7 @@
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
 #            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4); a
 #            head that is no commit here is not held, with one line (fg5).
+#   §COPIES  a refused copy opens its approval's ask on the bound run, once (cp1).
 #   §BASE    release_base: the nearest tag merged into the branch, read in one git start (RB-1) or tag by tag (RB-2).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
@@ -291,6 +292,14 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "0|figures: 0123456789ab is no commit here, so the counts tests/lib/size.ceiling states at it are not held|figures: 2 limits, 2 counts, 1 ceilings agree" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
+
+section "§COPIES: a copy the check refuses opens its approval's ask on the bound run"
+# fails-when: the check asks for a copy's approval and opens no ask.
+CP_B="$(git -C "$P" rev-parse HEAD)"; for f in 1 2; do seq -f 'echo copy%g' 6 > "$P/bin/c$f.sh"; done; git -C "$P" add bin && git -C "$P" commit -qm c
+cp_run() { local o; o="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT="$P" "$@" bash "$J/tests/lib/copies.sh" "$CP_B" HEAD)"
+  CP_N="$CP_N|$?|$(/usr/bin/grep -c "|key=approve:$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$o")|" "$(plan_fixture_log "$RC_PLAN")")"; }
+CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s; cp_run CLAUDE_CODE_SESSION_ID=s
+expect_eq "(cp1) unbound, the refusal opens no ask; bound, it opens approve:copy:<id> once over two checks" "|1|0|1|1|1|1" "$CP_N"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.

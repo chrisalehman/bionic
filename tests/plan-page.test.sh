@@ -53,14 +53,14 @@ SID="7c1e5b2a-9d40-4f6e-8a31-2b0c9e4d7f15"
 R="$(cd "$(mktemp -d)" && pwd -P)"; HOME_DIR="$(mktemp -d)"
 trap 'rm -rf "$R" "$HOME_DIR"' EXIT
 git -C "$R" init -q .
-mkdir -p "$R/.bionic/docs/plans/epic-01-demo" "$R/.bionic/tmp"
+PD="$R/.bionic/docs/plans/epic-01-demo" PSD="$R/.bionic/docs/specs/epic-01-demo"; mkdir -p "$PD" "$R/.bionic/tmp"
 PP_ENG="$R/.bionic/tmp/engaged-$SID.state"; : > "$PP_ENG"
 pp_bind() { printf 'plan=%s\n' "$1" > "$PP_ENG"; }
 # The person typed `yes` in this session: its transcript and load record are the two witnesses the approve verb holds an approval's words to (lib/said.sh).
 PP_TX="$HOME_DIR/.claude/projects/$(printf '%s' "$R" | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${PP_TX%/*}"; : > "$R/.bionic/tmp/loaded-$SID.state"
 jq -c '.message.content = "yes"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" > "$PP_TX"
-# asked <plan> <n>: step n's card ask, at 10:00, before the typed 10:05.
-asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open "approve:step$4" t q' _ "$PP_LIB" "$R" "$1" "$2" >/dev/null 2>&1; }
+# asked <plan> <name>: the ask of <name>, at 10:00, before the typed 10:05.
+asked() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" BIONIC_NOW_EPOCH=1767261600 owed_open "approve:$4" t q' _ "$PP_LIB" "$R" "$1" "$2" >/dev/null 2>&1; }
 
 # page <version> [extra header line]... -> a plan's text: the whole header, a Goal, the body on stdin.
 page() {
@@ -75,7 +75,7 @@ page() {
 }
 
 # write_to <path> <text> -> HOOK_EXIT, and HOOK_SAID: the refusal with its detail (BIONIC_WALL_VERBOSE=1).
-write_plan() { write_to "$R/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md" "$1"; }
+write_plan() { write_to "$PD/wave-01-x.plan.md" "$1"; }
 write_to() {
   local in
   in="$(jq -n --arg p "$1" --arg c "$2" --arg s "$SID" \
@@ -115,7 +115,7 @@ for h in "Verification Matrix" "SDLC State" "Handoff"; do
 done
 write_plan "$(printf '## Tasks\n\n%s\n\nAn example:\n\n```\n## Handoff\n```\n' "$NINE" | page 15)"
 expect_status "a fenced ## Handoff is prose, and admitted" 0 "$HOOK_EXIT"
-FP="$R/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md"; printf '## Tasks\n\n%s\n\n### T1 — a fenced comment\n\nRuling one.\n\n```bash\n# run it like this\n## run\n```\n\nRuling two: never commit.\n' "$NINE" | page 15 > "$FP"
+FP="$PD/wave-01-x.plan.md"; printf '## Tasks\n\n%s\n\n### T1 — a fenced comment\n\nRuling one.\n\n```bash\n# run it like this\n## run\n```\n\nRuling two: never commit.\n' "$NINE" | page 15 > "$FP"
 expect_contains "a section holding a fenced # line is read whole" "Ruling two: never commit." "$(bash -c '. "$1" && plan_read_section "$2" T1' _ "$PLAN_READ" "$FP")"
 bash -c '. "$1" && plan_read_section "$2" run' _ "$PLAN_READ" "$FP" >/dev/null; expect_status "a heading inside a fence starts no section" 1 "$?"
 pp_bind "$FP"; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" brief T1 w01-T1 ) >/dev/null 2>&1
@@ -160,7 +160,7 @@ evp — | page 15 > "$FP"; expect_eq "…and a dash names none" "" "$(ask_task)"
 
 section "GATE"
 git -C "$R" -c core.hooksPath=/dev/null commit -q --allow-empty -m base
-H="$(git -C "$R" rev-parse HEAD)"; GL="$(run_log "$R/.bionic/docs/plans/epic-01-demo/wave-01-x.plan.md")"
+H="$(git -C "$R" rev-parse HEAD)"; GL="$(run_log "$PD/wave-01-x.plan.md")"
 mkdir -p "${GL%/*}"; printf 'proof\n' > "$R/.bionic/docs/record/generic-evidence.md"
 gate_as() {  # <session> <a pending step, or nothing> [the tree it commits in] [the command] -> GATE_EXIT, and GATE_SAID: the gate's words on a commit from the repository
   local in
@@ -174,7 +174,7 @@ for q in evidence adversarial structure; do
   printf 'run/v1|ev=proof|evidence=record/%s.md|head=%s|kind=review|question=%s|reader=r|result=pass|scope=piece|at=2026-11-01T00:00:02Z\n' "$q" "$H" "$q" >> "$GL"
 done
 
-P2="$R/.bionic/docs/plans/epic-01-demo/wave-02-y.plan.md"; L2="$(run_log "$P2")"; mkdir -p "$R/.bionic/docs/specs" "${L2%/*}"; : > "$R/.bionic/docs/specs/r.md"
+P2="$PD/wave-02-y.plan.md"; L2="$(run_log "$P2")"; mkdir -p "$R/.bionic/docs/specs" "${L2%/*}"; : > "$R/.bionic/docs/specs/r.md"
 { printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\nmulti_agent: true\ndeploy_target: none\nuse_worktree: false\nhas_ui: false\nwalk: exempt\n---\n\n## Tasks\n\n'
   printf '| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T1 | 4 | build | One. | — | 30 | REQ-1 | a.sh | — |\n\n'
   printf '## Test design\n\n| Requirement | Approach | Criterion | Test type | Test | Fails when |\n|---|---|---|---|---|---|\n| REQ-1 | x | AC-1 | unit | e | a planted defect |\n\n'
@@ -205,15 +205,15 @@ printf 'run/v1|ev=admitted|id=d2|row=T1|suite=b.test.sh|token=approval:ship|at=2
 expect_eq "…one held until an approval is owed while the log holds none, and cleared by the approval and a proof after it" "1|0" "$(grep -c 'b.test.sh: landed red until approval:ship' <<< "$AS")|$(grep -c 'b.test.sh: landed red' <<< "$GATE_SAID")"
 
 hdr() { awk -v l="$1" '{ print } /^walk: exempt$/ { print l }' "$P2" > "$P2.t" && mv "$P2.t" "$P2"; }   # <a header line> -> the plan's header gains it
-hdr 'epic: epic-01-demo'; hdr 'wave: wave-02-y'; hdr 'environments: mac'; mkdir -p "$R/.bionic/docs/specs/epic-01-demo"
-: > "$R/.bionic/docs/specs/epic-01-demo/wave-02-y.requirements.md"; printf 'run/v1|ev=step|n=5|at=2026-11-01T00:00:07Z\n' >> "$L2"; gate
+hdr 'epic: epic-01-demo'; hdr 'wave: wave-02-y'; hdr 'environments: mac'; mkdir -p "$PSD"
+: > "$PSD/wave-02-y.requirements.md"; printf 'run/v1|ev=step|n=5|at=2026-11-01T00:00:07Z\n' >> "$L2"; gate
 expect_eq "at 5: the regression and the requirements found by the header stand; the environments a walk covered are owed" "||owed at 15: Step 5's environments covered" "$(owed "Step 5's regression")|$(owed "Step 1's requirements")|$(owed "Step 5's environments covered")"
 printf 'run/v1|ev=proof|kind=walk|head=%s|evidence=record/generic-evidence.md|environments=mac|at=2026-11-01T00:00:08Z\n' "$H" >> "$L2"; gate
 expect_eq "…and stand once the walk's proof names them" "" "$(owed "Step 5's environments covered")"
 for c in "2|approval|step1|Step 1's approval" "7|header|adrs: none — no decision this run|Step 7's document" "9|step|delivered=v1|Step 9's delivery"; do
   IFS='|' read -r n k v w <<< "$c"; ev="run/v1|ev=step|n=$n"; [ "$n" != 9 ] || ev="$ev|delivered=no"; printf '%s|at=2026-11-01T00:00:09Z\n' "$ev" >> "$L2"; gate; B="$GATE_EXIT"
   expect_eq "at $n the log lacking it, $w is owed" "owed at 15: $w" "$(owed "$w")"
-  case "$k" in approval) asked "$P2" 1; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$v" yes >/dev/null 2>&1 ) ;;
+  case "$k" in approval) asked "$P2" step1; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$v" yes >/dev/null 2>&1 ) ;;
     header) hdr "$v" ;; step) printf 'run/v1|ev=step|n=%s|%s|at=2026-11-01T00:00:10Z\n' "$n" "$v" >> "$L2" ;; esac; gate
   [ "$k" != approval ] || expect_eq "at 2 a commit with no approval of step 1 is refused, and admitted once the approve command gives it" "2|0" "$B|$GATE_EXIT"
   expect_eq "…and not owed once it stands" "" "$(owed "$w")"; done
@@ -236,7 +236,7 @@ contains() { case "$1" in *"$2"*) printf yes ;; *) printf no ;; esac; }
 CF="8|cleanup=done|tmp-wiped=0 entries|tasks-completed=T1"$'\n'"published|row=T2|commit=$H|kind=close|by=close-out|why=merged"$'\n'"tree|row=T1|path="
 hdr "working-branch: $(git -C "$R" symbolic-ref --short HEAD)"; L2_SUM="$(cksum < "$L2")"; gate_as closeout-preflight-4243 "$CF"
 expect_eq "the close's own session, every other fact standing and its own pending, is admitted at 15: no merge, tree or cleanup owed, no row a 15 lacks" "0|||" "$GATE_EXIT|$(owed "Step 8's merge")|$(owed "Step 8's trees")|$(owed "Step 8's cleanup")"
-RQ="$R/.bionic/docs/specs/epic-01-demo/wave-02-y.requirements.md"; mv "$RQ" "$RQ.t"; gate_as closeout-preflight-4243 "$CF"; mv "$RQ.t" "$RQ"
+RQ="$PSD/wave-02-y.requirements.md"; mv "$RQ" "$RQ.t"; gate_as closeout-preflight-4243 "$CF"; mv "$RQ.t" "$RQ"
 expect_eq "…the log's other asks still made: a requirements record gone is owed beside the close's facts" "2|owed at 15: Step 1's requirements" "$GATE_EXIT|$(owed "Step 1's requirements")"
 gate_as "$SID" "$CF"
 expect_eq "a real session with the same facts set is judged on the log, nothing held of them" "owed at 15: Step 8's merge|owed at 15: Step 8's trees" "$(owed "Step 8's merge")|$(owed "Step 8's trees")"
@@ -260,7 +260,8 @@ awk '{ print } /^\| T1 \| 4 \| build /{ print "| T3 | 4 | build | Grow. | — | 
 ap() { ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve "$1" yes >/dev/null 2>&1 ); printf '%s' "$?"; }; grows() { gate_as "$SID" "" "$T3W"; printf '%s|%s' "$GATE_EXIT$(grep -c 'loaded set grows' <<< "$GATE_SAID")" "$(grep -o 'Not admitted: row T3 does not wait on approval:doctrine-growth\|edit the deps cell of T3 in the plan to: [^ ]*' <<< "$GATE_SAID" | paste -sd'|' -)"; }
 hdr "base-sha: $H"; B="$(ap launch)|$(grows)"; sed -i '' 's/| Grow. | — |/| Grow. | approval:doctrine-growth, approval:launch |/' "$P2"
 expect_eq "with the approval standing, growth from T3's tree is refused (exit 2) while T3 names no wait on it, saying what to write, and admitted (exit 0) once it does" "1|21|Not admitted: row T3 does not wait on approval:doctrine-growth|edit the deps cell of T3 in the plan to: approval:doctrine-growth|00|" "$B|$(grows)"
-expect_eq "approve refuses launch while no task waits on it, takes it once T3 does, and refuses a name none waits on" "1|0|1" "${B%%|*}|$(ap launch)|$(ap nobody)"
+A="$(ap launch)"; asked "$P2" launch
+expect_eq "approve refuses launch while no task waits on it, and while T3 does with no ask of it open, takes it once its ask is, and refuses a name none waits on" "1|1|0|1" "${B%%|*}|$A|$(ap launch)|$(ap nobody)"
 cp "$L2" "$L2.k"; printf 'run/v1|ev=tree|row=T1|path=.worktrees/50-T3/|branch=wt/t3|base=%s|at=2026-11-01T00:00:16Z\n' "$H" >> "$L2"; gate_as "$SID" "" "$T3W"; mv "$L2.k" "$L2"
 expect_eq "a tree two rows' latest tree events name is judged at current, naming the rows" "evidence-gate: worktree 50-T3 is named by more than one ## Tasks row (T3, T1)" \
   "$(grep -o 'evidence-gate: worktree [^ ]* is named by more than one ## Tasks row ([^)]*)' <<< "$GATE_SAID")"
@@ -282,7 +283,7 @@ expect_status "…the hook names the plan it writes, so the landed tasks are rea
 rm -f "$OL"; [ ! -f "$OL.kept" ] || mv "$OL.kept" "$OL"
 
 section "V14"
-P3="$R/.bionic/docs/plans/epic-01-demo/wave-03-z.plan.md"; SP="$R/.bionic/docs/specs/epic-01-demo/wave-03-z.spec.md"; mkdir -p "${SP%/*}"
+P3="$PD/wave-03-z.plan.md"; SP="$PSD/wave-03-z.spec.md"; mkdir -p "${SP%/*}"
 OPEN14="$(printf '%s\n' "$MACHINE" | page 14)"; SHUT14="${OPEN14/current: 4/current: 9
 - Step 9: delivered: v1 tagged}"
 expect_contains "the closed twin differs in its state alone" "delivered: v1 tagged" "$SHUT14"
@@ -299,13 +300,13 @@ pp_bind "$P3"; printf '%s\n' "$OPEN14" > "$P3"; gate
 expect_status "a plan at 14 on disk whose run reads open is admitted at the commit" 0 "$GATE_EXIT"
 printf '%s\n' "$SHUT14" > "$P3"; gate; S="$GATE_EXIT"; printf '%s\n' "${OPEN14/version: 14/version: 13}" > "$P3"; gate
 expect_eq "…and so is a closed one, while the same plan at 13 is refused, naming 15" "0|2|1" "$S|$GATE_EXIT|$(grep -c "set 'canonical_sdlc_version: 15'" <<< "$GATE_SAID")"
-for P4 in "$R/.bionic/docs/plans/epic-01-demo/wave-04-w.md" "$R/.bionic/docs/incidents/inc-04/incident.md"; do
+for P4 in "$PD/wave-04-w.md" "$R/.bionic/docs/incidents/inc-04/incident.md"; do
   mkdir -p "${P4%/*}"; pp_bind "$P4"; printf '%s\n' "$OPEN14" > "$P4"; gate
   expect_status "an open plan at 14 under ${P4#"$R"/} is admitted at the commit" 0 "$GATE_EXIT"
   rm -f "$P4"
 done
 # A page at 15 under a name not ending .plan.md is found by no walk and joined to no record: it is refused, naming it.
-for P5 in "$R/.bionic/docs/plans/epic-01-demo/wave-05-v.md" "$R/.bionic/docs/incidents/inc-05/incident.md"; do
+for P5 in "$PD/wave-05-v.md" "$R/.bionic/docs/incidents/inc-05/incident.md"; do
   case "$P5" in */incidents/*) W5="${P5%/*}/inc-05.plan.md" ;; *) W5="${P5%.md}.plan.md" ;; esac
   mkdir -p "${P5%/*}"; cp "$P2" "$P5"; pp_bind "$P5"; gate
   expect_eq "a page at 15 bound under ${P5#"$R"/} is refused at the commit, naming it for its directory" "2|1" \
@@ -328,14 +329,14 @@ for i in 0 1 2 3; do
   expect_eq "…and so is its commit after the shell edit ${EDITS[$i]%%$'\n'*}, naming the plan, what it found and 15" "2|1|1|1" \
     "$GATE_EXIT|$(grep -c "^Plan: $P2\$" <<< "$GATE_SAID")|$(grep -c "this plan ${FOUND[$i]}" <<< "$GATE_SAID")|$(grep -c "^Fix: put the line back to 'canonical_sdlc_version: 15'" <<< "$GATE_SAID")"
 done
-NR6="$R/.bionic/docs/plans/epic-01-demo/wave-06-u.plan.md"; sed '/^canonical_sdlc_version: 15$/d' "$P2" > "$NR6"
-for P6 in "$SP" "$R/.bionic/docs/plans/epic-01-demo/notes.md" "$NR6"; do
+NR6="$PD/wave-06-u.plan.md"; sed '/^canonical_sdlc_version: 15$/d' "$P2" > "$NR6"
+for P6 in "$SP" "$PD/notes.md" "$NR6"; do
   [ "$P6" = "$NR6" ] || printf '# A page\n\nNo header.\n' > "$P6"; pp_bind "$P6"; gate
   expect_eq "a page with no version and no step in a log, ${P6#"$R"/}, is admitted at the commit" "0|1" "$GATE_EXIT|$(grep -c "bound plan closed — $P6;" <<< "$GATE_SAID")"
 done
-rm -f "$NR6" "$R/.bionic/docs/plans/epic-01-demo/notes.md"
+rm -f "$NR6" "$PD/notes.md"
 
-git -C "$R" reset -q; EP="$R/.bionic/docs/plans/epic-01-demo/epic.plan.md"; EL="$(run_log "$EP")"; mkdir -p "$R/.bionic/docs/specs/epic-01-demo" "${EL%/*}"; : > "$R/.bionic/docs/specs/epic-01-demo/epic.spec.md"
+git -C "$R" reset -q; EP="$PD/epic.plan.md"; EL="$(run_log "$EP")"; mkdir -p "$PSD" "${EL%/*}"; : > "$PSD/epic.spec.md"
 epic() { page "$1" | sed -e '/^wave: /d' -e 's/^scale: wave/scale: epic/'; }
 EP14="$(printf '## Waves — shipped\n\n## SDLC State\n\ncurrent: 3\n\n- Step 0: configured at 2026-11-01T00:00:00Z via f "go"\n- Step 2: spec: specs/epic-01-demo/epic.spec.md\n- Step 3: plan: this file; approved-by: f 2026-11-01 "ok"\n\n## Verification Matrix\n\n| AC | tier | status | evidence | auditor |\n|---|---|---|---|---|\n| E-1 | T1 | discharged | see E-1 | self |\n' | epic 14)"
 printf '%s\n' "$EP14" > "$EP"; pp_bind "$EP"; write_to "$EP" "$EP14"; gate
@@ -345,11 +346,11 @@ printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step0|by=f|said=g
 write_to "$EP" "$(cat "$EP")"; gate
 expect_eq "the epic at 15: the write is admitted; the commit owes Step 2's approval, which its older homes never held, and no requirements" "0|2|owed at 15: Step 2's approval|" \
   "$HOOK_EXIT|$GATE_EXIT|$(owed "Step 2's approval")|$(owed "Step 1's requirements")"
-asked "$EP" 2; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 yes >/dev/null 2>&1 ); gate
+asked "$EP" step2; ( cd "$R" && HOME="$HOME_DIR" CLAUDE_CONFIG_DIR="$HOME_DIR/.claude" CLAUDE_CODE_SESSION_ID="$SID" BIONIC_NOW_EPOCH=1793491210 bash "$BIONIC_HOOKS_DIR/session-poker.sh" approve step2 yes >/dev/null 2>&1 ); gate
 expect_status "…and the commit is admitted once the person approves step 2" 0 "$GATE_EXIT"
 
 section "SIZE-KINDS"
-SKP="$R/.bionic/docs/plans/epic-01-demo/wave-09-sk.plan.md"
+SKP="$PD/wave-09-sk.plan.md"
 SKT="$(printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first |/| The first. It grows. · adds: 50 · tests-adds: 300 · tools-adds: 7 |/')" \
   '| T2 | 4 | build | The second. It cuts. · tests-removes: 100 · tools-removes: 2 | — | 30 | REQ-1 | b.sh | record/T2.md |' | page 15 'fix-forecast: 1' 'overrun-code: 0' 'overrun-tests: 0' 'overrun-tools: 0')"
 write_to "$SKP" "$SKT"
@@ -361,7 +362,7 @@ expect_contains "…a line for the tests" "tests +300 -100 · net +200 · 2 of 2
 expect_contains "…and one for the workshop" "tools +7 -2 · net +5 · 2 of 2 rows state a size" "$SKC"
 
 section "WIDTH"
-WDP="$R/.bionic/docs/plans/epic-01-demo/wave-10-wd.plan.md"
+WDP="$PD/wave-10-wd.plan.md"
 wdt() { printf '## Tasks\n\n%s\n%s\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" \
   '| T2 | 4 | test | The run. It proves. · point | T1 | 60 | REQ-1 | record/T2.md | record/T2.md |' \
   "| T3 | 4 | build | The third. It reads. $1| T2 | 60 | REQ-1 | c.sh | record/T3.md |" \
@@ -385,7 +386,7 @@ expect_status "a build row waiting on a point with no reason: the card exits 64"
 expect_contains "…naming the row" "T3 waits on the whole run T2" "$WDC"
 
 section "UNAPPROVED"
-UAP="$R/.bionic/docs/plans/epic-01-demo/wave-12-ua.plan.md"; UAL="$(run_log "$UAP")"; mkdir -p "${UAL%/*}"
+UAP="$PD/wave-12-ua.plan.md"; UAL="$(run_log "$UAP")"; mkdir -p "${UAL%/*}"
 printf 'run/v1|ev=%s|at=2026-11-01T00:00:0%sZ\n' 'approval|key=step2|by=f|said=yes' 0 'step|n=3' 1 > "$UAL"
 page 15 'fix-forecast: 1' < /dev/null > "$UAP"
 ( cd "$R" && HOME="$HOME_DIR" . "$PP_LIB/owed.sh" && owed_approved_keep "$UAP" ) || echo "plan-page: the Step-2 text of $UAP was not kept"
@@ -395,7 +396,7 @@ expect_contains "a plan at Step 3 whose kept text is Step 2's: the card draws th
 expect_eq "…and T3's depends cell, T2" "T2" "$(printf '%s\n' "$UAC" | awk '$1 == "T3" && NF > 4 { print $(NF - 1) }')"
 
 section "RULE"
-RLP="$R/.bionic/docs/plans/epic-01-demo/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
+RLP="$PD/wave-11-rl.plan.md"; RLL="$(run_log "$RLP")"; mkdir -p "${RLL%/*}"
 RL_RULES=$'overrun-code: 400\noverrun-comment: 0\noverrun-tests: 1,000\noverrun-tools: 20\noverrun-runs: 1'
 # rlt <T1's tests-adds> <budgets whose rule is left out, as a pattern> [<header line>] -> a plan stating code, tests, tools and runs
 rlt() { local IFS=$'\n'
@@ -443,7 +444,7 @@ expect_contains "…while the card, drawing the plan to approve again, reads the
 section "WALK"
 # fails-when: a plan at walk: required that holds no walk row draws; a walk row is refused at the write or the card; a
 # plan at walk: exempt is refused for holding none.
-WKP="$R/.bionic/docs/plans/epic-01-demo/wave-13-wk.plan.md"
+WKP="$PD/wave-13-wk.plan.md"
 WK_REV='| T2 | 6 | review | The read. It reads. · questions: evidence | T1 | 30 | REQ-1 | record/T2.md | record/T2.md |'
 WK_WALK='| T3 | 5 | walk | The walk. It walks. | T1 | 30 | REQ-1 | record/walk.md | record/walk.md |'
 wkt() { printf '## Tasks\n\n%s\n%s\n' "$(printf '%s\n' "$NINE" | sed 's/| the first | — | 30 |/| The first. It builds. | — | 60 |/')" "$1" | page 15 'fix-forecast: 1' "$2"; }   # <rows> <walk: line> -> the plan
