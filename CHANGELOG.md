@@ -76,7 +76,8 @@ The fuller wording was written by an agent that was not shown which rulings the 
 - T43, from the structure review's duplication finding: the walk kit's builder copied the rehearsal's play of the
   first four steps; the two use one.
 - T44, from the adversarial review's first two findings and the person's ruling D9: a plan change is the plan's
-  approval asked again, an amendment moves no stated allowance, and the card counts each amendment.
+  approval asked again, an amendment moves no stated allowance, and the card counts each amendment; and T49, from
+  the second adversarial pass and the person's ruling D12, holds every approval to their whole message after the ask.
 - T45 and T46, records: no duplication finding is left open at the head (AC-28.3), and the card's count of
   amendments is shown red before T44 and green at its landing.
 
@@ -116,8 +117,10 @@ counts against 2.10.0, so the next release is held to them.
   returns the task. With no setting a landing runs its own change's shell suites, as before.
 - **A task that names no test suite starts.** Its brief says `Suites: none`.
 - **To change an approved plan,** edit it, run `session-poker.sh plan-amend`, which shows the change and asks, and
-  approve it with `approve plan '<your words>'`. An amendment does not move a stated allowance; raise it with
-  `approve raise`. Registering a task twice is refused.
+  approve it with `approve plan '<your whole message>'`, typed after the ask. An amendment does not move a stated
+  allowance; raise it with `approve raise`. Registering a task twice is refused.
+- **Your words are your whole message.** Every approval, raise, ruling and move takes the whole message you typed,
+  after its ask when there is one; a quote from a message is refused.
 - **A fix the orchestrator makes past a stop is a recorded call.** A fourth fix on one file takes `task-add … --call
   '<what changed>' --cause '<why>' --belongs '<where>'`, or your `--ruled` words; a raise of the fix cap takes `--why`;
   one more whole run takes `regression-run --repeat --why '<why>'`.
@@ -159,8 +162,8 @@ counts against 2.10.0, so the next release is held to them.
 - It amends ADR-115.
 
 **An approved plan is amended** (`adr-123`).
-- `plan-amend` shows the change and asks; `approve plan` adopts it on words typed after the ask, with the plan
-  unchanged since; the kept copy is rewritten, and every reader answers from the amended text (T13, T44).
+- `plan-amend` shows the change and asks; `approve plan` adopts it on your whole message typed after the ask, with
+  the plan unchanged since; the kept copy is rewritten, and every reader answers from the amended text (T13, T44).
 - An amendment moves no stated allowance and adds one the plan never stated; every approval carries `v=` (T13, T44).
 - A run planned under 2.9.0 resumes and starts its next task with no new approval (T13).
 

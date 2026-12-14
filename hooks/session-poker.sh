@@ -291,8 +291,8 @@ case "$VERB" in
       HOLD_REASON="$2"
     fi
     ;;
-  # rule <writer> [<text>] <facts>; a grant alone takes no text. --words quotes the person, held to lib/said.sh
-  # `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
+  # rule <writer> [<text>] <facts>; a grant alone takes no text. --words is the person's whole message, held to
+  # lib/said.sh `user_said`. --files+ and --suites+, each repeatable, grant: the row widens as amend does.
   rule)
     RULE_WORDS=""; RULE_FILES=""; RULE_SUITES=""; RULE_TEXT=""; RULE_CALL=""
     if [ $# -lt 1 ] || [ -z "${1//[[:space:]]/}" ]; then
@@ -1364,8 +1364,7 @@ said_refuse() {  # <user_said rc> <the words, folded> <act> -> the refusal on st
   local sr_l
   case "$1" in
     2) die "REFUSED — the transcript cannot be found or read for any session read (${SAID_TRIED:-${CLAUDE_CODE_SESSION_ID:-none}} under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects), so the words cannot be held to what the user typed; the plan is unchanged." ;;
-    3) die "REFUSED — the words \"$(clean "$2")\" are too short to be the user's decision, or stand only in a prompt typed before its ask (read: ${SAID_SESSIONS:-none}); quote at least $SAID_MIN_WORDS of their words, or their whole prompt. The plan is unchanged." ;;
-    *) die "REFUSED — the words \"$(clean "$2")\" stand in no prompt the user typed in this session or another session the run recorded (read: ${SAID_SESSIONS:-none}); $3 is the user's own word, quoted from a prompt they typed. The plan is unchanged." ;;
+    *) die "REFUSED — the words \"$(clean "$2")\" stand in no prompt the user typed as its whole message, after its ask where there is one, in this session or another session the run recorded (read: ${SAID_SESSIONS:-none}); $3 is the user's own word: pass their whole message, as typed. The plan is unchanged." ;;
   esac
   [ -n "${SAID_REFUSED:-}" ] || return 0
   die "read: ${SAID_SESSIONS:-none}"
@@ -1382,21 +1381,17 @@ said_load() {
   return 2
 }
 
-# said_check: the one check that words are the person's own. --after <the ask's ISO UTC, or none>: a short quote
-# counts only in a prompt typed after it, with none a whole prompt; --since: any quote after the ask.
+# said_check: the one check that words are the person's own, a whole prompt they typed. --after <the ask's ISO UTC,
+# or none>: typed after it; --since <the ask's>: the same, and with no ask nothing counts.
 # 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
 said_check() {  # [--after|--since <iso>] <words> <plan> <act>
   local at="" since="" rc
   case "${1:-}" in --after|--since) [ "$1" = --after ] || since=yes; at="${2:-}"; shift 2 ;; esac
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
   said_load || return 2
-  [ -z "$since" ] || { local SAID_MIN_WORDS=999999; at="${at:-9999-12-31T23:59:59Z}"; }
+  [ -z "$since" ] || at="${at:-9999-12-31T23:59:59Z}"
   user_said "$1" "$2" "$at"; rc=$?
   [ "$rc" -eq 0 ] && return 0
-  if [ -n "$since" ] && [ "$rc" -eq 3 ]; then
-    die "REFUSED — \"$(clean "$1")\" was typed before the ask, at $at. Nothing was written."
-    return 1
-  fi
   said_refuse "$rc" "$(said_fold "$1")" "$3"
   return 1
 }

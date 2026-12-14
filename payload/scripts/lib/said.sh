@@ -1,10 +1,10 @@
 #!/bin/bash
 # payload/scripts/lib/said.sh — do these words stand in a prompt the user typed in this run? Sourced; needs jq; bash 3.2.
 #
-#     user_said <text> [<plan>] [<after>] -> 0 the folded text stands in a typed prompt as whole words, enough of them;
-#         1 in none; 2 no transcript can be read (every caller refuses); 3 whole words but under SAID_MIN_WORDS and no
-#         whole prompt, or with <after>, in no prompt typed after it. Prints nothing; sets SAID_SESSION (on 0),
-#         SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED (`<sid> (<reason>)` a line, never read).
+#     user_said <text> [<plan>] [<after>] -> 0 the folded text is a whole prompt the person typed, with <after> (ISO
+#         UTC, the ask's instant) one typed after it; 1 none is; 2 no transcript can be read (every caller refuses).
+#         Prints nothing; sets SAID_SESSION (on 0), SAID_SESSIONS (read), SAID_TRIED (asked) and SAID_REFUSED
+#         (`<sid> (<reason>)` a line, never read).
 #     said_by <words|empty> <plan> [--after <iso>] -> `by=<git name>` on found words, else `by=orchestrator` and
 #         `session=<sid|->`; sets SAID_BY, SAID_BY_SESSION. 1 not found (SAID_RC); 3 no git name.
 #
@@ -13,16 +13,12 @@
 # unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
 # `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
 #
-# Whole words: a word character is a letter or digit of any script, `_`, `-`, `'` or U+2019; `fix` is not in
-# `prefix`. Case-sensitive. A short quote counts only as a whole prompt, or with <after> (ISO UTC) in a prompt stamped
-# after it, since a `1` typed for one decision would read as every decision ruled `1`.
+# Only a whole prompt counts, folded, case-sensitive: a quote lifted from a longer one, a refusal's words among them, is
+# not the person's answer, and a prompt typed before the ask cannot answer it.
 #
 # A typed prompt is a main-thread `user` entry's content or `queued_command` attachment's prompt with `origin.kind:
 # human`, not `isMeta`, pasted blocks removed; a program's prompt is not the person's word. Each entry is parsed as
 # JSON, so a word in a string cannot forge a key.
-
-# The fewest words a quote may be unless it is a whole prompt; hooks/session-poker.sh finding-move's refusal reads it.
-SAID_MIN_WORDS=3
 
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need session.sh session_id || :
@@ -155,15 +151,10 @@ SAID_NAMES
   return 1
 }
 
-# _said_in <text> <after> <transcript> -> `said`, `short` or `none`, one streaming pass; non-zero when unreadable.
+# _said_in <text> <after> <transcript> -> `said` or `none`, one streaming pass; non-zero when unreadable.
 _said_in() {
-  jq -nrR --arg n "${1:-}" --arg after "${2:-}" --argjson min "$SAID_MIN_WORDS" "$_SAID_FOLD_JQ"'
-    def wc: "[\\w\\x27’-]";
-    def esc: gsub("(?<c>[\\\\^$.|?*+()\\[\\]{}])"; "\\\(.c)");
-    def bounded($w; $p): $p | test("(?<!" + wc + ")" + ($w | esc) + "(?!" + wc + ")");
+  jq -nrR --arg n "${1:-}" --arg after "${2:-}" "$_SAID_FOLD_JQ"'
     def whole: (capture("<command-args>(?<a>[\\s\\S]*?)</command-args>") | .a | fold) // .;
-    def many($w): ([$w | split(" ")[] | select(test(wc))] | length) >= $min;
-    def enough($w; $p; $at): many($w) or (if $after == "" then $w == ($p | whole) else $at > $after end);
     def words: if type == "string" then . elif type == "array" then [.[] | objects | select(.type == "text") | .text | strings] | join(" ") else "" end;
     def typed:
       if .type == "user" and .isMeta != true and .isSidechain != true and (.origin.kind? // "") == "human" then .message.content | words
@@ -173,10 +164,8 @@ _said_in() {
     ($n | fold) as $w
     | if $w == "" then "none"
       else
-        [label $out | inputs | fromjson? | objects | ((.timestamp | strings) // "") as $at | (try typed catch empty) | unpasted
-          | select(bounded($w; .)) as $p
-          | if enough($w; $p; $at) then ("said", break $out) else "short" end]
-        | if index("said") then "said" elif length > 0 then "short" else "none" end
+        first((inputs | fromjson? | objects | select($after == "" or ((.timestamp | strings) // "") > $after)
+          | (try typed catch empty) | unpasted | whole | select(. == $w) | "said"), "none")
       end' "$3" 2>/dev/null
 }
 
@@ -184,7 +173,7 @@ _said_in() {
 SAID_FOUND=""
 
 user_said() {
-  local line sid tx out short=0
+  local line sid tx out
   SAID_SESSION=""; SAID_SESSIONS=""; SAID_TRIED=""; SAID_REFUSED=""; SAID_FOUND=""
   command -v jq >/dev/null 2>&1 || return 2
   _said_need_slug || return 2
@@ -204,7 +193,6 @@ user_said() {
     SAID_SESSIONS="${SAID_SESSIONS:+$SAID_SESSIONS }$sid"
     case "$out" in
       said) SAID_SESSION="$sid"; SAID_FOUND="${1:-}"; return 0 ;;
-      short) short=1 ;;
       none) : ;;
       *) return 2 ;;
     esac
@@ -212,7 +200,6 @@ user_said() {
 $_SAID_SIDS
 SAID_SIDS
   [ -n "$SAID_SESSIONS" ] || return 2
-  [ "$short" -eq 0 ] || return 3
   return 1
 }
 

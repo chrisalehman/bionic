@@ -789,7 +789,8 @@ RG_WAS="$POKE_BOUND"; POKE_BOUND=180
 for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
 ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
 expect_eq "RG-1 a fourth born row touching tests/CENSUS.md, three rows already fixing it, is admitted (exit 0)" "0" "$RC"
-ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
+# Refused before the fixture prompt's 10:05 stamp, so the words typed then answer the refusal.
+LOG_AT=2026-01-01T10:00:00Z ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
 expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it, is refused (exit 1)" "1" "$RC"
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
 rg_ruled() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$REX" task-add "$1" --born 'review S2 on' --ruled "$2"; }
@@ -867,7 +868,7 @@ printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=17672
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'adopt the added section'
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
-OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" bash -c '. "$1" && owed_open approve:step1 t q' _ "${S46_LIB%/*}/owed.sh"
+OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1" && owed_open approve:step1 t q' _ "${S46_LIB%/*}/owed.sh"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step2 'TBD'; AS="$RC|$(ab_k 'approval|key=step2|' | grep -c .)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes, step1 as shown'; AS="$AS|$RC|$(ab_k 'approval|key=step1|' | grep -c .)"
 for k in step0 step1 step2; do said_as typed "$RAB" "yes, $k as shown"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve "$k" "yes, $k as shown"; AS="$AS|$RC"; done
@@ -1130,7 +1131,7 @@ sa_ap() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$SAR" approve "standing.$1" "$2"; 
 sa_ok() { said_as typed "$SAR" "$2"; sa_ap "$@"; }
 said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-*'
 expect_eq "SA1 give asks, naming the scope" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*')"
-sa_ap 1 'start the review of the parser'; SA_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'typed before the ask')"
+sa_ap 1 'start the review of the parser'; SA_B="$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'after its ask')"
 sa_ap 1 'words nobody typed at all'
 expect_eq "SA1b words typed before it or never record nothing" "1|1|1|0" "$SA_B|$RC|$(sa_n '|ev=approval|key=standing')"
 sa_ok 1 'Yes, let the deploy rows through.'
