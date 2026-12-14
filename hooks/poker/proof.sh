@@ -399,10 +399,7 @@ whole_run_at_head() {
     done
     [ -z "$l" ] || AM_FIELDS+=("allowances=$l")
   }
-  approval_keep() {
-    { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$1" "$2"; } \
-      || printf 'poker: the text of %s was not kept as approved, so no reader reads an approved text of it and the release card cannot show what changed since\n' "$1" >&2
-  }
+  approval_keep() { bionic_need owed.sh owed_approved_keep && owed_approved_keep "$@"; }
   approve_lines() {
     # Whether an approval already stands is judged on a fill no older than the log (lib/proof.sh `_PROOF_FRESH`).
     local _PROOF_FRESH=1
@@ -493,7 +490,7 @@ whole_run_at_head() {
     if [ -n "$AP_AMEND" ] && bionic_need time.sh epoch_iso && AP_FIRST="$(proof_facts_at "$PV_PLAN" >/dev/null 2>&1 && owed_approved_ready step3)"; then
       AP_FIRST="$(epoch_iso "$AP_FIRST")" || AP_FIRST=""
     else AP_FIRST=""; fi
-    # One act: the ruling is written first, on the words held above, and a ruling refused writes no approval.
+    # One act: the ruling and the plan's text first; either refused writes no approval.
     AP_RC=-; AP_RULED=""
     if [ -n "$AP_D" ]; then
       AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said 2>&1)"; AP_RC=$?
@@ -502,6 +499,9 @@ whole_run_at_head() {
         exit 1 ;;
       esac
     fi
+    case "$AP_NAME" in plan|step[012]) approval_keep "$PV_PLAN" "$AP_NOW" approving || {
+      die "REFUSED — the text of $PV_PLAN could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME '<their words>'"
+      exit 2; } ;; esac
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
@@ -542,8 +542,10 @@ whole_run_at_head() {
 
   raise_lines() {
     local was to
-    bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was=""
-    case "${was#* }" in raised|approved) ;; *)
+    bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
+    case "${was#* }" in raised|approved) ;; 2)
+      die "REFUSED — the run of $PV_PLAN holds the plan's approval and no kept text of it, so no allowance is read; nothing was appended. Fix: session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+      exit 1 ;; *)
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise, so \"$AP_REPLY\" moves nothing. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
     approval_number || exit 1
@@ -1189,6 +1191,8 @@ PF_PAIRS_LIST
     say "proof-add — kind=$PF_KIND head=$PF_HEAD evidence=$PF_REL$PF_FIELDS${PF_OWED:+ owed=$PF_OWED}: written to the run's log${PF_BACK:+; $PF_BACK back to pending, its launch taken back there}."
     [ -z "$PF_OWED" ] || say "proof-add — the whole run left $PF_OWED red: each is owed until a later landing runs it green (a fix row), or proof-add inherited <suite> finds it red at the base too."
     [ -z "$PF_PLANL" ] || printf '%s\n' "$PF_PLANL" | while IFS= read -r _pf_l; do say "proof-add — $_pf_l (in the run's log)"; done
+    [ -z "$PF_FINDS" ] || proof_restates_unnamed "$PV_PLAN" "$PF_REL" "$PF_REAL" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _pf_l; do
+      say "proof-add — $(clean "$_pf_fid") restates $(clean "$_pf_l"), which names no finding of a pass this review replaces, so it stands as a finding of its own: name one as restates: ${_pf_fid##*#} <record>#<n>, or remove the line."; done
     # A deferral with no sentence is named here with the command that states it, read at the effective priority and
     # the newest sentence. Nothing waits on it.
     [ -z "$PF_PLANL" ] || proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _ _ _pf_p _; do
