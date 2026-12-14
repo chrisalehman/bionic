@@ -541,7 +541,7 @@ budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 
   BUDGET_TEXT="$1"
 }
 
-budget_unkept() {  # <plan> <what is not read> <what is not done>
+budget_unkept() {
   printf "the run of %s holds the plan's approval and no kept text of it, so %s; %s. Fix: session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it.\n" "$1" "$2" "$3"
 }
 
