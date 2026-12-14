@@ -188,6 +188,27 @@ are kept under `tests/walk/`, and staging is a copy that asks no live model (T23
 checks say that a finding about a kind that can be listed names every case, and that a guardrail's fix is written as
 what may pass (T24). A brief may name a verb its own row builds (T34).
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- evidence review, whole: fail at dcd97659 by T28, 2026-12-13T17:54:54Z (`auditor-evidence.md`)
+- adversarial review, whole: fail at dcd97659 by T29, 2026-12-13T17:58:47Z (`critic-adversarial.md`)
+- structure review, whole: fail at dcd97659 by T29, 2026-12-13T17:59:48Z (`critic-structure.md`)
+- evidence review, piece: flag at 4f75ae36 by T28-r2, 2026-12-13T21:39:35Z (`auditor-evidence-2.md`)
+- adversarial review, piece: fail at 4f75ae36 by T29-r2, 2026-12-13T21:40:41Z (`critic-adversarial-2.md`)
+- structure review, piece: fail at 4f75ae36 by T29-r2, 2026-12-13T21:41:30Z (`critic-structure-2.md`)
+- evidence review, piece: flag at 6894f03d by T28-r3, 2026-12-14T02:48:54Z (`auditor-evidence-3.md`)
+- adversarial review, piece: fail at 6894f03d by T29-r3, 2026-12-14T02:56:34Z (`critic-adversarial-3.md`)
+- structure review, piece: fail at 6894f03d by T29-r3, 2026-12-14T03:01:37Z (`critic-structure-3.md`)
+- evidence review, piece: flag at 8f6aa391 by T28-r4, 2026-12-14T06:46:49Z (`auditor-evidence-4.md`)
+- structure review, piece: flag at 8f6aa391 by T29-r4, 2026-12-14T06:52:42Z (`critic-structure-4.md`)
+- adversarial review, piece: fail at 8f6aa391 by T29-r4, 2026-12-14T06:52:44Z (`critic-adversarial-4.md`)
+- evidence review, piece: fail at 002c72a3 by T28-r5, 2026-12-14T19:04:58Z (`auditor-evidence-5.md`)
+- adversarial review, piece: fail at 42389a46 by T29-r5, 2026-12-14T20:00:12Z (`critic-adversarial-5.md`)
+- structure review, piece: fail at 42389a46 by T29-r5, 2026-12-14T20:01:31Z (`critic-structure-5.md`)
+- evidence review, piece: flag at b6470615 by T28-r6, 2026-12-14T20:02:43Z (`auditor-evidence-6.md`)
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
