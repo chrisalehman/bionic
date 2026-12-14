@@ -545,7 +545,7 @@ whole_run_at_head() {
     local was to
     bionic_need plan-read.sh allowance_value && was="$(allowance_value "$PV_PLAN" "$AP_RAISE")" || was="$?"
     case "${was#* }" in raised|approved) ;; 2)
-      die "REFUSED — the run of $PV_PLAN holds the plan's approval and no kept text of it, so no allowance is read; nothing was appended. Fix: session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+      die "REFUSED — $(budget_unkept "$PV_PLAN" "no allowance is read" "nothing was appended") Fix: $BUDGET_WAY_BACK"
       exit 1 ;; *)
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise, so \"$AP_REPLY\" moves nothing. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
