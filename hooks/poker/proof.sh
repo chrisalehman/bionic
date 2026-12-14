@@ -1189,6 +1189,8 @@ PF_PAIRS_LIST
     say "proof-add — kind=$PF_KIND head=$PF_HEAD evidence=$PF_REL$PF_FIELDS${PF_OWED:+ owed=$PF_OWED}: written to the run's log${PF_BACK:+; $PF_BACK back to pending, its launch taken back there}."
     [ -z "$PF_OWED" ] || say "proof-add — the whole run left $PF_OWED red: each is owed until a later landing runs it green (a fix row), or proof-add inherited <suite> finds it red at the base too."
     [ -z "$PF_PLANL" ] || printf '%s\n' "$PF_PLANL" | while IFS= read -r _pf_l; do say "proof-add — $_pf_l (in the run's log)"; done
+    [ -z "$PF_FINDS" ] || proof_restates_unnamed "$PV_PLAN" "$PF_REL" "$PF_REAL" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _pf_l; do
+      say "proof-add — $(clean "$_pf_fid") restates $(clean "$_pf_l"), which names no finding of a pass this review replaces, so it stands as a finding of its own: name one as restates: ${_pf_fid##*#} <record>#<n>, or remove the line."; done
     # A deferral with no sentence is named here with the command that states it, read at the effective priority and
     # the newest sentence. Nothing waits on it.
     [ -z "$PF_PLANL" ] || proof_findings_standing "$PV_PLAN" "$PV_REPO" 2>/dev/null | while read -r _pf_fid _ _ _pf_p _; do
