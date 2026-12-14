@@ -176,7 +176,7 @@ _said_in() {
 }
 
 # Each act whose words are checked: act, ask, need, name, what opens the ask. need `first`: after the open ask, refused
-# with none; `open`: after it if open; `-`: any of the run.
+# with none; `-`: any of the run.
 SAID_ACTS="plan	approve:step3	first	the approval of the plan	card.sh step3 draws its card, or plan-amend shows a change
 step0	approve:step0	first	the approval of Step 0	card.sh step0 draws its card
 step1	approve:step1	first	the approval of Step 1	card.sh step1 draws its card
@@ -186,8 +186,8 @@ standing	approve:standing.<n>	first	a standing approval	session-poker.sh standin
 decision	decide:D<n>	first	a ruling	session-poker.sh decisions put D<n>
 fourth-fix	unborn:<row>	first	a ruling on a fourth fix	task-add's refusal of the fourth fix
 release-reply	release-approval	first	a reply to the release approval card	release-approval draws its card
-approval	approve:<name>	open	an approval	-
-confirmation	approve:<name>	open	a confirmation	-
+approval	approve:<name>	first	an approval	a row waits on it, or release-approval puts it; before that, a decision grants it: session-poker.sh decisions put D<n> '<title>' --grants <option>=<name>:<words>
+confirmation	row:<AC>	first	a confirmation	release-approval puts the criterion
 raise	-	-	a raise	-
 end	-	-	ending the run	-
 instruct	-	-	a standing instruction	-
@@ -214,7 +214,6 @@ said_act() {
   case "$SAID_AFTER" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) SAID_AFTER="" ;; esac
   case "$need" in
     first) [ -n "$SAID_AFTER" ] || return 4 ;;
-    open) ;;
     -) SAID_AFTER="" ;;
     *) SAID_NOUN="${1:-}"; SAID_OPENS="an act lib/said.sh lists"; return 4 ;;
   esac
