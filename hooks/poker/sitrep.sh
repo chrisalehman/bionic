@@ -2069,7 +2069,7 @@ sitrep_tick_line() {
   }
 
   # decisions_asked <ledger> <D<n>> -> the instant a reply to D<n> is held after: its newest put, or the register's line
-  # before it when no other decision stood open then; now when it was never put.
+  # before it when no other decision stood open then; nothing when it was never put.
   decisions_asked() {
     local m
     m="$(_sitrep_ledger_facts "$1" | awk -F'|' -v d="$2" '
@@ -2078,18 +2078,16 @@ sitrep_tick_line() {
       f["d"] == d && f["verb"] == "put" { for (k in st) if (k != d && st[k] == "put") prev = ""; m = (prev == "") ? f["at"] : prev }
       { st[f["d"]] = f["verb"]; prev = f["at"] }
       END { print m }')"
-    printf '%s\n' "${m:-$(iso_now)}"
+    printf '%s\n' "$m"
   }
 
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
-  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single. The reply
-  # is held to `said_check` after `decisions_asked` (`said`: the caller held it) and recorded under the git user name.
-  # `own`, the orchestrator's, is a call through lib/roster.sh `ruling_call` before its round, and grants nothing. A
-  # typed reply grants the put's approval (its words, `via=` this ruling) on the number it gives this decision: the
-  # first after this D<n>, or with no D<n> named its first. A reply's line breaks fold. 0 ruled; 1 refused (no D<n>,
-  # words not the user's, no git user) or objected; 2 the call refused; 3 the round closed.
+  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded;
+  # held to `said_check` (`said`: the caller held it), under the git user name. `own` is a call (lib/roster.sh
+  # `ruling_call`) and grants nothing; a typed reply grants the put's approval on the option said_option reads.
+  # 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
   decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
-    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g=""
+    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g="" gn
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
@@ -2106,7 +2104,7 @@ sitrep_tick_line() {
         return 3 ;;
     esac
     if [ "${5:-}" != own ]; then
-      [ "${5:-}" = said ] || said_check --after "$(decisions_asked "$led" "$d")" "$raw" "$plan" "a ruling" || return 1
+      [ "${5:-}" = said ] || said_check decision "$raw" "$plan" "$(decisions_asked "$led" "$d")" || return 1
       who="$(git -C "$root" config user.name 2>/dev/null)"
       case "$who" in
         ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
@@ -2116,22 +2114,17 @@ sitrep_tick_line() {
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
-    [ "${5:-}" = own ] || g="$(_sitrep_ledger_facts "$led" | R="$raw" awk -v d="|d=$d|" -v n="${d#D}" '
-      index($0, d) && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
-      END { r = ENVIRON["R"]; v = ""; named = 0
-        while (match(r, /[Dd][0-9]+/)) {
-          k = substr(r, RSTART + 1, RLENGTH - 1) + 0; r = substr(r, RSTART + RLENGTH); s = r; named = 1
-          if (match(s, /[Dd][0-9]+/)) s = substr(s, 1, RSTART - 1)
-          if (k == n + 0 && v == "" && match(s, /[0-9]+/)) v = substr(s, RSTART, RLENGTH)
-        }
-        if (!named && match(r, /[0-9]+/)) v = substr(r, RSTART, RLENGTH)
-        if (g != "" && v != "" && v + 0 == g + 0) print substr(g, index(g, "=") + 1) }')"
+    [ "${5:-}" = own ] || ! bionic_need said.sh user_said || g="$(_sitrep_ledger_facts "$led" | R="$raw" LC_ALL=C awk -v d="$d" "$_SAID_NUM_AWK"'
+      index($0, "|d=" d "|") && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
+      END { if (g != "" && said_option(ENVIRON["R"], d) == substr(g, 1, index(g, "=") - 1)) {
+        g = substr(g, index(g, "=") + 1); print g "\t" said_num(substr(g, index(g, ":") + 1)) } }')"
     if [ "${5:-}" = own ]; then
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
-    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" "via=$d"; then
+    gn="${g#*$'\t'}"; g="${g%%$'\t'*}"
+    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" ${gn:+"n=$gn"} "via=$d"; then
       die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
       return 1
     fi

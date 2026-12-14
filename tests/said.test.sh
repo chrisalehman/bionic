@@ -51,22 +51,60 @@ RTX="$RC_CFG/projects/$(project_slug "$RP")/$RSID.jsonl"; mkdir -p "${RTX%/*}"
 rule_typed() {
   jq -c --arg t "$2" --arg at "$1" '.message.content = $t | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" >> "$RTX"
 }
-# rule_rc <words> [<ask instant>] -> user_said's exit, read in the project as its session.
+# rule_rc <words> <act> [<ask instant>] -> user_said's exit, read in the project as its session.
 rule_rc() {
-  ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" user_said "$1" "" "${2:-}" >/dev/null 2>&1; echo $? )
+  ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" user_said "$1" "" "$2" "${3:-}" >/dev/null 2>&1; echo $? )
 }
 cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl" > "$RTX"
 rule_typed 2026-01-01T10:05:00.000Z 'Not approved yet. Fix T3 first.'
 rule_typed 2026-01-01T10:20:00.000Z $'approved,  but\nhold T3'
 rule_typed 2026-01-01T10:30:00.000Z 'adopt the second row'
-expect_eq "R1: the whole message, typed after the ask, is the person's (0)" "0" "$(rule_rc 'adopt the second row' 2026-01-01T10:25:00Z)"
-expect_eq "R1b: …folded as typed, a line break and two spaces one space (0)" "0" "$(rule_rc 'approved, but hold T3' 2026-01-01T10:10:00Z)"
-expect_eq "R2: three words of a refusal typed before the ask are not (1)" "1" "$(rule_rc 'Not approved yet' 2026-06-01T00:00:00Z)"
-expect_eq "R2b: …nor its other three words (1)" "1" "$(rule_rc 'Fix T3 first' 2026-06-01T00:00:00Z)"
-expect_eq "R2c: …nor the whole refusal, typed before the ask (1)" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' 2026-06-01T00:00:00Z)"
-expect_eq "R2d: …which with no ask is the person's (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.')"
-expect_eq "R3: one word lifted from a longer message typed after the ask is not (1)" "1" "$(rule_rc approved 2026-01-01T10:10:00Z)"
-expect_eq "R3b: …nor three of its words (1)" "1" "$(rule_rc 'but hold T3' 2026-01-01T10:10:00Z)"
-expect_eq "R4: with no ask, three words of a message are not the person's (1)" "1" "$(rule_rc 'the second row')"
-expect_eq "R4b: …nor one (1)" "1" "$(rule_rc approved)"
+expect_eq "R1: the whole message, typed after the ask, is the person's (0)" "0" "$(rule_rc 'adopt the second row' plan 2026-01-01T10:25:00Z)"
+expect_eq "R1b: …folded as typed, a line break and two spaces one space (0)" "0" "$(rule_rc 'approved, but hold T3' plan 2026-01-01T10:10:00Z)"
+expect_eq "R2: three words of a refusal typed before the ask are not (1)" "1" "$(rule_rc 'Not approved yet' plan 2026-06-01T00:00:00Z)"
+expect_eq "R2b: …nor its other three words (1)" "1" "$(rule_rc 'Fix T3 first' plan 2026-06-01T00:00:00Z)"
+expect_eq "R2c: …nor the whole refusal, typed before the ask (1)" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' plan 2026-06-01T00:00:00Z)"
+expect_eq "R2d: …which for an act no ask is made for is the person's (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' end)"
+expect_eq "R3: one word lifted from a longer message typed after the ask is not (1)" "1" "$(rule_rc approved plan 2026-01-01T10:10:00Z)"
+expect_eq "R3b: …nor three of its words (1)" "1" "$(rule_rc 'but hold T3' plan 2026-01-01T10:10:00Z)"
+expect_eq "R4: with no ask, three words of a message are not the person's (1)" "1" "$(rule_rc 'the second row' end)"
+expect_eq "R4b: …nor one (1)" "1" "$(rule_rc approved end)"
+
+section "ACTS — whether an act's words must follow an open ask is the act's, in one table"
+# fails-when: an act owed its ask is taken with none open; one with none is held to an instant; a caller's act is no row.
+expect_eq "A1: the plan's approval with no ask open is refused whole message or not (4)" "4" "$(rule_rc 'adopt the second row' plan)"
+for a in step0 step1 step2 release standing decision fourth-fix release-reply; do
+  expect_eq "A1b: $a, owed its ask first, with none open (4)" "4" "$(rule_rc 'adopt the second row' "$a")"; done
+expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' raise 2026-06-01T00:00:00Z)"
+expect_eq "A3: a row's approval follows its ask when one is open (1)…" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-06-01T00:00:00Z)"
+expect_eq "A3b: …and reads any whole message when none is (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' approval)"
+expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc 'adopt the second row' no-such-act)"
+SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh \
+  | /usr/bin/grep -v '^ *#' | sed -n -e 's/.*said_check "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' -e 's/.*poker_said "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' \
+    -e 's/.*poker_by \([a-z][a-z0-9-]*\) .*/\1/p' -e 's/.*said_by "$3" "$2" \([a-z][a-z-]*\) .*/\1/p' -e 's/.*user_said "$w" "$plan" \([a-z][a-z-]*\) .*/\1/p' \
+  | /usr/bin/grep -v '^\$' | LC_ALL=C sort -u | paste -sd' ' -)"
+expect_eq "A5: every act a caller names literally is a row of the table" "" \
+  "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
+expect_contains "A5b: …read from real callers: the release card's reply and the raise among them" "raise" "$SA_CALLED"
+expect_contains "A5c: …and the release card's reply" "release-reply" "$SA_CALLED"
+
+section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
+# fails-when: an id joined to digits holds a number; 3,000 is not 3000; a grant reads other than the word after its name.
+num_is() { expect_eq "$1" "$2" "$(said_number "$3" "$4"; echo "rc=$?")"; }
+num_is "N1: the number the message gives stands in it" $'2\nrc=0' 'Give T9 one more fix: fix-cap 2' 2
+num_is "N1b: …and the task's id is no number of it" 'rc=1' 'Give T9 one more fix: fix-cap 2' 9
+num_is "N2: 3,000 is 3000, its end punctuation dropped" $'3000\nrc=0' 'room to 3,000.' 3000
+num_is "N2b: …stated as 3,000 too" $'3000\nrc=0' 'room to 3,000.' 3,000
+num_is "N3: REQ-2 and 2-3 hold no 2" 'rc=1' 'REQ-2 then 2-3' 2
+num_is "N3b: 1,2 is no number" 'rc=1' '1,2' 1
+num_is "N4: an operand that is no number" 'rc=2' 'fix-cap 2' two
+opt_is() { expect_eq "$1" "$2" "$(R="$3" LC_ALL=C awk "$_SAID_NUM_AWK"'BEGIN { print said_option(ENVIRON["R"], "D14") }')"; }
+opt_is "O1: the word after D14: is its option" 2 'D14: 2'
+opt_is "O1b: …and after D14 option" 2 'D14 option 2'
+opt_is "O1c: …and after D14:, joined" 2 'D14:2'
+opt_is "O1d: a bare number with no decision named is the option" 2 '2.'
+opt_is "O2: a question about D14 naming T2 gives no option" '' 'D13: 1. D14: what about T2 first?'
+opt_is "O2b: …nor one naming REQ-2" '' 'D14: not until REQ-2 is settled'
+opt_is "O2c: …nor D14 named last" '' 'D13: 1, and a question on D14'
+opt_is "O2d: …nor words with no decision named" '' 'option 2'
 finish

@@ -1206,7 +1206,7 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<
 }
 _line_hand_by() {  # <root> <plan> <words> -> LINE_BY: said_by's under Claude Code or on --words, else git's; 2 refused
   if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
-    bionic_need said.sh said_by && said_by "$3" "$2" >/dev/null \
+    bionic_need said.sh said_by && said_by "$3" "$2" landing >/dev/null \
       || { _wt_refuse "words-unfound rc=${SAID_RC:-?} — no prompt the person typed holds the words, or git has no user.name; pass their whole message, typed after the ask when there is one"; return 2; }
     LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_fold "$3" | tr -d '|')"; return 0
   fi

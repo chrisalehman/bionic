@@ -150,7 +150,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh order lift '<the user's words>'   end the open order on words the user typed: an order: lifted line with the time and the order's words"
   die "  bash ${HOOK_DIR}/session-poker.sh instruct '<the user's words>' | lift I<n> '<their words>'|--by D<n> | dispose I<n> mechanism T<n>|requirement REQ-<n>|carried <path>|file '<their words>'|file --by D<n>   a standing instruction of the run, on words the user typed: every agent started after it is handed it, and the close holds while one has no home"
   die "  bash ${HOOK_DIR}/session-poker.sh standing give approval:<glob>|budget:<name> | lift <n>   a standing approval's ask; approve standing.<n> '<words>' records the reply"
-  die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed"
+  die "  bash ${HOOK_DIR}/session-poker.sh approve <name> '<reply>' ['<why>']   record the user's approval <name> as one approval in the run's log: a name a row reads, plan at Step 3, a T4 criterion the user confirms, or copy:<id>, on words they typed; approve raise <allowance> <n> '<message>' and approve size-room <n> '<message>' record the number <n>, which stands in their message as a whole word"
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
@@ -520,11 +520,15 @@ case "$VERB" in
     ;;
   # The name's letters are spelled out: a range is a collation range under a UTF-8 locale.
   approve)
-    AP_RAISE=""
+    AP_RAISE=""; AP_NUM=""
     if [ "${1:-}" = raise ]; then
-      [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] && bionic_need plan-read.sh allowance_raised && allowance_raised "$2" \
-        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), and the person's words, verbatim."
-      AP_RAISE="$2"; set -- raise "$3"
+      [ $# -eq 4 ] && [ -n "${4//[[:space:]]/}" ] && bionic_need plan-read.sh allowance_raised && allowance_raised "$2" \
+        || usage "approve raise takes an allowance the raise verb moves, $(allowance_raised 2>/dev/null | paste -sd, - | sed 's/,/, /g'), the number the person gives it, and their whole message."
+      AP_RAISE="$2"; AP_NUM="$3"; set -- raise "$4"
+    elif [ "${1:-}" = size-room ]; then
+      [ $# -ge 3 ] && [ $# -le 4 ] && [ -n "${3//[[:space:]]/}" ] \
+        || usage "approve size-room takes the room the person gives, their whole message, and optionally why."
+      AP_NUM="$2"; set -- size-room "${@:3}"
     elif [ $# -lt 2 ] || [ $# -gt 3 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
       usage "approve takes the approval's name, the user's reply, verbatim, and optionally why."
     fi
@@ -1359,10 +1363,11 @@ pv_next() {  # <verb> <operand>... -> the call on stderr, one line
   die "next call: $(launch_sync_hand "$@")"
 }
 
-# said_refuse: the one voice for words lib/said.sh `user_said` refused; <act> is what they make (an approval, a move…).
-said_refuse() {  # <user_said rc> <the words, folded> <act> -> the refusal on stderr
+# said_refuse: the one voice for words lib/said.sh `user_said` refused.
+said_refuse() {  # <user_said rc> <the words, folded> <the act, named> -> the refusal on stderr
   local sr_l
   case "$1" in
+    4) die "REFUSED — ${SAID_NOUN:-the act} answers an ask, and none is open, so no message the person typed answers it; nothing was appended. Fix: ${SAID_OPENS:-open its ask}, then pass their whole message, typed after it." ;;
     2) die "REFUSED — the transcript cannot be found or read for any session read (${SAID_TRIED:-${CLAUDE_CODE_SESSION_ID:-none}} under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects), so the words cannot be held to what the user typed; the plan is unchanged." ;;
     *) die "REFUSED — the words \"$(clean "$2")\" stand in no prompt the user typed as its whole message, after its ask where there is one, in this session or another session the run recorded (read: ${SAID_SESSIONS:-none}); $3 is the user's own word: pass their whole message, as typed. The plan is unchanged." ;;
   esac
@@ -1381,27 +1386,23 @@ said_load() {
   return 2
 }
 
-# said_check: the one check that words are the person's own, a whole prompt they typed. --after <the ask's ISO UTC,
-# or none>: typed after it; --since <the ask's>: the same, and with no ask nothing counts.
+# said_check: the one check that words are the person's whole prompt, after the act's ask (lib/said.sh SAID_ACTS).
 # 0 found, SAID_SESSION naming where; else the refusal said, 1 (2: said.sh unloaded).
-said_check() {  # [--after|--since <iso>] <words> <plan> <act>
-  local at="" since="" rc
-  case "${1:-}" in --after|--since) [ "$1" = --after ] || since=yes; at="${2:-}"; shift 2 ;; esac
-  case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) at="" ;; esac
+said_check() {  # <act> <words> <plan> [<ask ISO UTC>]
+  local rc
   said_load || return 2
-  [ -z "$since" ] || at="${at:-9999-12-31T23:59:59Z}"
-  user_said "$1" "$2" "$at"; rc=$?
+  user_said "$2" "$3" "$1" "${4:-}"; rc=$?
   [ "$rc" -eq 0 ] && return 0
-  said_refuse "$rc" "$(said_fold "$1")" "$3"
+  said_refuse "$rc" "$(said_fold "$2")" "$SAID_NOUN"
   return 1
 }
 
-poker_by() {  # <words|empty> <plan> <act> [--after <iso>] -> lib/said.sh said_by, here; 1 refused, 2 unloaded, 3 no name
+poker_by() {  # <act> <words|empty> <plan> [<iso>] -> lib/said.sh said_by, here; 1 refused, 2 unloaded, 3 no name
   local rc
   said_load || return 2
-  said_by "$1" "$2" "${@:4}"; rc=$?
+  said_by "$2" "$3" "$1" "${4:-}"; rc=$?
   [ "$rc" -eq 1 ] || return "$rc"
-  said_refuse "$SAID_RC" "$(said_fold "$1")" "$3"
+  said_refuse "$SAID_RC" "$(said_fold "$2")" "$SAID_NOUN"
   return 1
 }
 

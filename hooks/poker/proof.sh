@@ -325,7 +325,7 @@ whole_run_at_head() {
   #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; no placeholder; asks close.
   #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
-  #   raise <a>      one raise event: the number in the words, above the stated allowance <a>.
+  #   raise <a> <n>  one raise event: <n>, standing in the words, above the stated allowance <a>.
   poker_verb_approve() { poker_verb_held approve_lines approve; }
   approval_one_field() {  # <text>… -> exits refused when one carries a line break or a '|'
     case "$*" in
@@ -333,6 +333,11 @@ whole_run_at_head() {
         die "REFUSED — an approval is one field of the run's log, and the reply carries a line break or a '|'; give it without one. Nothing was appended."
         exit 1 ;;
     esac
+  }
+  approval_number() {  # -> AP_N, AP_NUM's number where it stands in AP_REPLY; else refused
+    AP_N="$(bionic_need said.sh said_number && said_number "$AP_REPLY" "$AP_NUM")" && return 0
+    die "REFUSED — ${AP_RAISE:-size-room}: '$(clean "$AP_NUM")' does not stand in the person's message \"$(clean "$AP_REPLY")\" as a whole word, so it is not the number they gave; nothing was appended. Fix: state the number their message gives: session-poker.sh approve ${AP_RAISE:+raise }${AP_RAISE:-size-room} <n> '<their whole message>'"
+    return 1
   }
   approval_who() {  # -> AP_WHO, the project's git user, or exits refused
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
@@ -384,7 +389,7 @@ whole_run_at_head() {
     AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
     moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" && index($2, "starts-raise ") == 1 { c = substr($2, 14)
       printf "REFUSED — the change moves %s from %s to %s, a ceiling the approved plan states, and no verb moves a stated ceiling within the run: %s'"'"'s starts come back under %s, or the next run'"'"'s plan states the new ceiling at its approval. Nothing was asked. Fix: put starts-raise: %s %s back as approved.\n", $2, $3, $4, c, $3, c, $3; next }
-      $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the person'"'"'s words as its reason: session-poker.sh approve raise %s '"'"'<their words>'"'"'. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
+      $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the person'"'"'s words as its reason: session-poker.sh approve raise %s <n> '"'"'<their whole message>'"'"'. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
     if [ -n "$moved" ]; then printf '%s\n' "$moved" | while IFS= read -r s; do die "$s"; done; exit 1; fi
     l="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "added" { printf "%s%s", (n++ ? "," : ""), $2 }')"
     rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
@@ -406,8 +411,8 @@ whole_run_at_head() {
     poker_lines_open approve
     [ -z "${AP_RAISE:-}" ] || { raise_lines; return; }
     approval_who
-    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_WHEN=--after; AP_AMEND=""; AM_FIELDS=()
-    case "$AP_NAME" in standing.[1-9]*) AP_WHEN=--since
+    AP_KEY="$AP_NAME"; AP_HEAD=""; AP_AT=""; AP_SET=""; AP_ST=""; AP_AMEND=""; AM_FIELDS=()
+    case "$AP_NAME" in standing.[1-9]*)
       AP_ST="$(owed_standing_asked "${AP_NAME#standing.}" "$PV_PLAN" "$PV_REPO")" \
         || { die "REFUSED — no ask of $AP_NAME is open. Fix: session-poker.sh standing give <scope> or lift <n>."; exit 1; } ;;
     esac
@@ -417,7 +422,7 @@ whole_run_at_head() {
       exit 2
     fi
     AP_TIER="$(printf '%s\n' "$AP_CELLS" | awk -F'\037' -v c="$AP_NAME" '$1 == c { print ($4 == "" ? "-" : $4); exit }')"
-    case "$AP_NAME" in plan|step0|step1|step2) approval_not_placeholder "approve $AP_NAME" "$AP_REPLY" ;; esac
+    case "$AP_NAME" in plan|step0|step1|step2) approval_not_placeholder "approve $AP_NAME" "$AP_REPLY" ;; size-room) approval_number || exit 1 ;; esac
     if [ "$AP_NAME" = plan ]; then
       AP_KEY=step3
       if proof_approved "$PV_PLAN" step3; then
@@ -462,9 +467,8 @@ whole_run_at_head() {
         fi
       fi
     fi
-    # Every approval is held to `user_said` once, after the instant of its ask, so no agent or program-sent prompt
-    # records one and a short word typed before the question is not an answer to it. Asked last, so a reply refused
-    # for its shape or its name is refused for that. A decision's approval is its ruling too: its ask is the put.
+    # Held to `user_said` once, after its ask (a decision's: the put), and last, so a reply bad in shape or name is
+    # refused for that.
     AP_AFTER=""; AP_D=""
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
     if [ -n "$AP_D" ]; then
@@ -474,8 +478,9 @@ whole_run_at_head() {
       [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
         | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
     fi
-    AP_ACT="an approval"; [ -z "$AP_TIER" ] || AP_ACT="a confirmation"
-    poker_said "$AP_WHEN" "$AP_AFTER" "$AP_REPLY" "$PV_PLAN" "$AP_ACT" || exit $?
+    case "$AP_NAME" in plan|step[012]|release) AP_ACT="$AP_NAME" ;; standing.*) AP_ACT=standing ;; *) AP_ACT=approval ;; esac
+    [ -z "$AP_D" ] || AP_ACT=decision; [ -z "$AP_TIER" ] || AP_ACT=confirmation
+    poker_said "$AP_ACT" "$AP_REPLY" "$PV_PLAN" "$AP_AFTER" || exit $?
     # A step card's ask holds the plan's sum as drawn: the words approve those bytes, so a plan changed since is refused.
     AP_SUM=""; AP_NOW=""
     case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
@@ -500,7 +505,7 @@ whole_run_at_head() {
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
-       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_NOW:+"sum=$AP_NOW"} \
+       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
          ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
@@ -541,16 +546,17 @@ whole_run_at_head() {
     case "${was#* }" in raised|approved) ;; *)
       die "REFUSED — the approved plan of $PV_PLAN states no $AP_RAISE to raise, so \"$AP_REPLY\" moves nothing. Nothing was appended. needs: the person — an allowance the plan lacks is theirs to add, or size-room theirs to approve first."
       exit 1 ;; esac
-    poker_said --after "" "$AP_REPLY" "$PV_PLAN" "a raise of $AP_RAISE" || exit $?
-    to=""; [[ $AP_REPLY =~ [0-9][0-9,]* ]] && to="${BASH_REMATCH[0]//,/}" && to=$((10#$to))
-    if [ -z "$to" ] || [ "$to" -le "${was%% *}" ]; then
-      die "REFUSED — raise $AP_RAISE: \"$AP_REPLY\" names no number above its value, ${was%% *}. Nothing was appended. Fix: the person names a higher number, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"
+    approval_number || exit 1
+    to="$AP_N"
+    if [ "$to" -le "${was%% *}" ]; then
+      die "REFUSED — raise $AP_RAISE: $to is not above its value, ${was%% *}. Nothing was appended. Fix: the person names a higher number, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"
       exit 1
     fi
-    poker_by "$AP_REPLY" "$PV_PLAN" "a raise of $AP_RAISE" >/dev/null; case $? in 0) ;; 3)
-      die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"; exit 1 ;; *) exit 1 ;; esac
+    poker_said raise "$AP_REPLY" "$PV_PLAN" || exit $?
+    poker_by raise "$AP_REPLY" "$PV_PLAN" >/dev/null; case $? in 0) ;; 3)
+      die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"; exit 1 ;; *) exit 1 ;; esac
     allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$SAID_BY" "$AP_REPLY" \
-      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE '<their words>'"; exit 2; }
+      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"; exit 2; }
     # The raise answers each open ask of its budget.
     case "$AP_RAISE" in overrun-?*)
       bionic_need owed.sh owed_list_plan && owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS='	' read -r was _; do
@@ -579,7 +585,7 @@ whole_run_at_head() {
       die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
       exit 1
     fi
-    said_check "$EN_WORDS" "$POKER_RUN_PLAN" "ending the run" || exit $?
+    said_check end "$EN_WORDS" "$POKER_RUN_PLAN" || exit $?
     if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
         && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
       die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
@@ -618,10 +624,8 @@ whole_run_at_head() {
       esac
     fi
     if [ -n "$IN_WORDS" ]; then
-      n="an instruction's home in their own file"
-      [ "$IN_ACT" != given ] || n="a standing instruction"
-      [ "$IN_ACT" != lifted ] || n="lifting an instruction"
-      said_check "$IN_WORDS" "$plan" "$n" || exit $?
+      n=instruct-home; [ "$IN_ACT" != given ] || n=instruct; [ "$IN_ACT" != lifted ] || n=instruct-lift
+      said_check "$n" "$IN_WORDS" "$plan" || exit $?
       IN_WORDS="$(said_fold "$IN_WORDS")"
     fi
     if [ -n "$IN_BY" ]; then
@@ -1227,7 +1231,7 @@ PF_PAIRS_LIST
         die "REFUSED — a waiver's words and why are fields of the run's log, which a '|' or a line break would split; give them without one. Nothing is written."
         return 1 ;;
     esac
-    poker_said "$WV_REPLY" "$PV_PLAN" "a waiver" || return $?
+    poker_said waiver "$WV_REPLY" "$PV_PLAN" || return $?
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     case "$head" in *[!0-9a-f]*) head="" ;; esac
     proof_waiver_event "$PV_PLAN" "ac=$ac" ${head:+"head=$head"} "by=$who" "said=$(said_fold "$WV_REPLY")" ${why:+"why=$why"} \
@@ -1288,7 +1292,7 @@ PF_PAIRS_LIST
         exit 1 ;;
     esac
     # A QUESTION'S WAIVER LETS A FAILED REVIEW THROUGH ON THE PERSON'S WORD, held to lib/said.sh `user_said` as a criterion's is.
-    poker_said "$WV_REPLY" "$PV_PLAN" "a waiver" || exit $?
+    poker_said waiver "$WV_REPLY" "$PV_PLAN" || exit $?
     WV_READS="$(review_readings "$PV_PLAN")" \
       || { die "REFUSED — the run's facts could not be read, so the findings a waiver closes are not known; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh waive $WV_Q"; exit 2; }
     for _wv_q in $WV_QS; do
@@ -1374,8 +1378,8 @@ FM_FINDING
     FM_ROW_ST=""
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
-    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said "$FM_RAW" "$PV_PLAN" "a move" || exit $?
-    poker_by "$FM_RAW" "$PV_PLAN" "a move" >/dev/null; FM_RC=$?
+    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || poker_said move "$FM_RAW" "$PV_PLAN" || exit $?
+    poker_by move "$FM_RAW" "$PV_PLAN" >/dev/null; FM_RC=$?
     if [ "$FM_RC" -eq 3 ]; then
       die "REFUSED — no git user.name is set for $PV_REPO, and a move records who made it; set it, then move again. The plan is unchanged."
       exit 1
@@ -1755,7 +1759,7 @@ DSP_READINGS
       exit 1
     fi
     plan_verb_open regression-run
-    [ "$FR_STARTER" != person ] || said_check "$FR_REASON" "$PV_PLAN" "a whole run on the person's word" || exit $?
+    [ "$FR_STARTER" != person ] || said_check whole-run "$FR_REASON" "$PV_PLAN" || exit $?
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     if [ -n "$FR_UNPL" ]; then
       read -r FR_N FR_M _ <<< "$(proof_runs "$PV_PLAN")"
