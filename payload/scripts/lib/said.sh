@@ -175,41 +175,41 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# Each act whose words are checked: act, ask, need, name, what opens the ask. need `first`: after the open ask, refused
+# Each act whose words are checked: act, need, name, what opens the ask. need `first`: after the open ask, refused
 # with none; `-`: any of the run.
-SAID_ACTS="plan	approve:step3	first	the approval of the plan	card.sh step3 draws its card, or plan-amend shows a change
-step0	approve:step0	first	the approval of Step 0	card.sh step0 draws its card
-step1	approve:step1	first	the approval of Step 1	card.sh step1 draws its card
-step2	approve:step2	first	the approval of Step 2	card.sh step2 draws its card
-release	approve:release	first	the approval of the release	release-approval draws its card
-standing	approve:standing.<n>	first	a standing approval	session-poker.sh standing give <scope> or lift <n>
-decision	decide:D<n>	first	a ruling	session-poker.sh decisions put D<n>
-fourth-fix	unborn:<row>	first	a ruling on a fourth fix	task-add's refusal of the fourth fix
-release-reply	release-approval	first	a reply to the release approval card	release-approval draws its card
-approval	approve:<name>	first	an approval	a row waits on it, or release-approval puts it; before that, a decision grants it: session-poker.sh decisions put D<n> '<title>' --grants <option>=<name>:<words>
-confirmation	row:<AC>	first	a confirmation	release-approval puts the criterion
-raise	-	-	a raise	-
-end	-	-	ending the run	-
-instruct	-	-	a standing instruction	-
-instruct-lift	-	-	lifting an instruction	-
-instruct-home	-	-	an instruction's home in their own file	-
-waiver	-	-	a waiver	-
-move	-	-	a move	-
-whole-run	-	-	a whole run on the person's word	-
-rule-words	-	-	a ruling's quote	-
-drop-run	-	-	the drop of a planned whole run	-
-drop-unborn	-	-	the drop of an unborn row	-
-order	-	-	an order	-
-order-lift	-	-	lifting an order	-
-judge	-	-	moving the judge	-
-landing	-	-	a landing's words	-
-again	-	-	a requirement carried again	-"
+SAID_ACTS="plan	first	the approval of the plan	card.sh step3 draws its card, or plan-amend shows a change
+step0	first	the approval of Step 0	card.sh step0 draws its card
+step1	first	the approval of Step 1	card.sh step1 draws its card
+step2	first	the approval of Step 2	card.sh step2 draws its card
+release	first	the approval of the release	release-approval draws its card
+standing	first	a standing approval	session-poker.sh standing give <scope> or lift <n>
+decision	first	a ruling	session-poker.sh decisions put D<n>
+fourth-fix	first	a ruling on a fourth fix	task-add's refusal of the fourth fix
+release-reply	first	a reply to the release approval card	release-approval draws its card
+approval	first	an approval	a row waits on it, or release-approval puts it; before that, a decision grants it: session-poker.sh decisions put D<n> '<title>' --grants <option>=<name>:<words>
+confirmation	first	a confirmation	release-approval puts the criterion
+raise	-	a raise	-
+end	-	ending the run	-
+instruct	-	a standing instruction	-
+instruct-lift	-	lifting an instruction	-
+instruct-home	-	an instruction's home in their own file	-
+waiver	-	a waiver	-
+move	-	a move	-
+whole-run	-	a whole run on the person's word	-
+rule-words	-	a ruling's quote	-
+drop-run	-	the drop of a planned whole run	-
+drop-unborn	-	the drop of an unborn row	-
+order	-	an order	-
+order-lift	-	lifting an order	-
+judge	-	moving the judge	-
+landing	-	a landing's words	-
+again	-	a requirement carried again	-"
 
 # said_act <act> [<ask ISO UTC>] -> SAID_AFTER (empty: any), SAID_NOUN, SAID_OPENS; 4 its ask unopened, or no row.
 said_act() {
   local l need
   l="$(printf '%s\n' "$SAID_ACTS" | awk -F'\t' -v a="${1:-}" '$1 == a { print; exit }')"
-  IFS=$'\t' read -r _ _ need SAID_NOUN SAID_OPENS <<< "$l"
+  IFS=$'\t' read -r _ need SAID_NOUN SAID_OPENS <<< "$l"
   SAID_AFTER="${2:-}"
   case "$SAID_AFTER" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z) ;; *) SAID_AFTER="" ;; esac
   case "$need" in
