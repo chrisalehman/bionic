@@ -2095,7 +2095,7 @@ sitrep_tick_line() {
     fi
     if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
     else reply="$(poker_one_line "$reply")"; fi
-    raw="$reply"; sq="'"; reply="${reply//\"/$sq}"
+    raw="$reply"; sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
     case "$st" in

@@ -1140,7 +1140,7 @@ EOF
     fi
     if ! units_born_event "$TA_PLAN" "$TA_ID" "${TA_BORN}${TA_BORN_SUITE:+regression ${TA_BORN_SUITE//|/%7C}}" \
          "${TA_BORN_IDS}${TA_BORN_SUITE:+$TA_BORN_OF}" "$TA_PROMOTED" "${TA_BORN_SUITE:+$BFB_POINT}" "${TA_BORN_SUITE:+$BFB_ROWS}" "$TA_BY" "${TA_JUDGED:-}" \
-         "${TA_RULED_AT:+${TA_RULED//|/%7C}}" "$(units_section_sum "$TA_PLAN" "$TA_ID")"; then
+         "${TA_RULED_AT:+$(said_recorded "$TA_RULED")}" "$(units_section_sum "$TA_PLAN" "$TA_ID")"; then
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
@@ -2576,7 +2576,7 @@ RP_TABLE
   #   order: lifted <ISO-UTC> "<the words of the order it ends>"
   #
   # tests/run.sh asks `gate_order`, the one reader of both. A newer order replaces the open one. REFUSED (1),
-  # nothing written: a line break, a `|` in a bound run, a lift with nothing open, the log a link, words not typed.
+  # nothing written: a line break, a lift with nothing open, the log a link, words not typed.
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
@@ -2625,12 +2625,8 @@ RP_TABLE
       say "order — $line, in $log (no run is bound)."
       exit 0
     fi
-    case "$OR_WORDS" in *'|'*)
-      die "REFUSED — an order's words are one field of the run's log, which cannot carry a |; nothing was written. run again: session-poker.sh order '<the words without it>'"
-      exit 1 ;;
-    esac
     if ! bionic_need proof.sh proof_order_event \
-       || ! proof_order_event "$plan" "$([ -n "$OR_LIFT" ] && echo lifted || echo given)" "$OR_WORDS"; then
+       || ! proof_order_event "$plan" "$([ -n "$OR_LIFT" ] && echo lifted || echo given)" "$(said_recorded "$OR_WORDS")"; then
       die "REFUSED — the order cannot be appended to the run's log of $plan (lib/proof.sh proof_order_event from $BIONIC_LIB); nothing was written. run again: session-poker.sh order"
       exit 2
     fi
@@ -2645,7 +2641,7 @@ RP_TABLE
   poker_verb_check_from() {
     local head jc who
     ! declare -F poker_one_line >/dev/null 2>&1 || CF_WORDS="$(poker_one_line "$CF_WORDS")"
-    plan_verb_value_ok "$CF_WORDS" || { die "REFUSED — the words are one field of the run's log, and they carry a line break, a tab or a '|'; nothing was written. run again: session-poker.sh check-from '<their words, on one line, with no |>'"; exit 1; }
+    case "$CF_WORDS" in *$'\n'*|*$'\r'*) die "REFUSED — the words are one field of the run's log, and they carry a line break; nothing was written. run again: session-poker.sh check-from '<their words, on one line>'"; exit 1 ;; esac
     plan_verb_open check-from
     if ! bionic_need proof.sh proof_approval_event; then
       die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing was written. needs: the person — the plugin's lib/ restored; then run again: session-poker.sh check-from '<their words>'"
@@ -2664,7 +2660,7 @@ RP_TABLE
       exit 1
     fi
     said_check judge "$CF_WORDS" "$PV_PLAN" || exit 1
-    if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "said=$(said_fold "$CF_WORDS")" "session=$SAID_SESSION"; then
+    if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "said=$(said_recorded "$(said_fold "$CF_WORDS")")" "session=$SAID_SESSION"; then
       die "REFUSED — the judge event could not be appended to the run's log of $PV_PLAN; the judge is unchanged. run again: session-poker.sh check-from '<their words>'"
       exit 2
     fi
