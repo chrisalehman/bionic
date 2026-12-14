@@ -418,7 +418,7 @@ expect_eq "(k9) the born-landed finding reads fixed and Known limits omits its s
   "$(kl_lib proof_findings_standing "$PK9" | awk '{ printf "%s%s %s", s, $1, $4; s = "|" }')|$KL9_KRC|$(kl_part "$RK9" | /usr/bin/grep '^- ' | paste -sd'|' -)"
 # The mutant reads the move events alone, so a finding no move fixed stays deferred after its row landed.
 KL9_M="$WORLD_ROOT/kl9-mut"; cp -R "$REPO/payload/scripts/lib" "$KL9_M"
-sed 's/^    \[ "\$how" = moved \] || git -C "\$4" merge-base --is-ancestor "\$3" "\$c" 2>\/dev\/null || continue$/    [ "$how" = moved ] || continue/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
+sed 's/ || git -C "\$4" merge-base --is-ancestor "\$3" "\$c" 2>\/dev\/null || continue$/ || continue/' "$REPO/payload/scripts/lib/proof.sh" > "$KL9_M/proof.sh"
 expect_eq "(k9-m) the plant reads moves alone, and under it the born-landed finding reads defer" "1|record/wave-x/critic.md#1 defer" \
   "$(cmp -s "$REPO/payload/scripts/lib/proof.sh" "$KL9_M/proof.sh" && echo 0 || echo 1)|$(kl_lib_at "$KL9_M" proof_findings_standing "$PK9" | awk 'NR == 1 { print $1, $4 }')"
 # The release card, the sitrep and the tick read the same standing findings over the same world.
