@@ -262,7 +262,7 @@ GR_N=6; for r in 'D%s: 2|1' 'D5: 1. D%s: what about T2 first?|0' 'D%s: not until
   GR_D="D$GR_N"; GR_W="$(printf "${r%|*}" "$GR_N")"; said_as typed "$RG" "$GR_W"; gr_put "$GR_D" '2=size-room:22,000'
   expect_eq "GR-6 \"$GR_W\" grants $GR_D's option 2 only where 2 is the word after $GR_D (${r#*|})" "0|0|${r#*|}" "$(gr_rule "$GR_D" "$GR_W")"; GR_N=$((GR_N + 1)); done
 said_as typed "$RG" 'D11: 1 | go'; gr_put D11; GR_W="$(gr_rule D11 'D11: 1 | go')"; poke "$RG" decisions
-expect_eq "GR-8 a ruling holding a bar is written, its bar as ¦, and the register finds it" "0|0|1|1" "$GR_W|$(grep -cF "D11 · \"D11: 1 ¦ go\" · $GIT_AUTHOR_NAME " <<< "$OUT")"
+expect_eq "GR-8 a ruling holding a bar is written as ¦ and listed" "0|0|1|1" "$GR_W|$(grep -cF "D11 · \"D11: 1 ¦ go\" · $GIT_AUTHOR_NAME " <<< "$OUT")"
 # fails-when: the room is read from the message, so its T9 is the room.
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
@@ -1147,7 +1147,7 @@ expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: on
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
 said_as typed "$RST" 'go on | stop' 'that is all | thanks'; spoke "$RST" instruct 'go on | stop'; ST_B="$RC"; spoke "$RST" end 'that is all | thanks'
-expect_eq "ST-8 an instruction and the run's end on words holding a bar are written (exit 0), each bar as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
+expect_eq "ST-8 instruct and end take words holding a bar, each as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
