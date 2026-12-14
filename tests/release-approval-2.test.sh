@@ -920,7 +920,7 @@ sf_rec() {  # <name> <finding and sentence lines> <count> -> a rated adversarial
 }
 SF_A=record/wave-x/critic-adversarial.md; SF_B=record/wave-x/critic-adversarial-2.md
 sf_rec critic-adversarial $'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page\nsentence: 1 A stale cache can serve you an old page.\nfinding: 2 S3 on lib/x.sh:1 the log is never rotated\nsentence: 2 A busy log is never rotated and fills the disk.' 2
-sf_rec critic-adversarial-2 $'finding: 1 S3 on lib/x.sh:1 the cache serves a page from before an edit\nsentence: 1 After an edit the cache may still show the page as it was.' 1
+sf_rec critic-adversarial-2 $'finding: 1 S3 on lib/x.sh:1 the cache serves a page from before an edit\nsentence: 1 After an edit the cache may still show the page as it was.\nrestates: 1 record/wave-x/critic-adversarial.md#9' 1
 fc_plan "$FC_GOOD"
 new_roster "$RFC"
 printf '%s|questions=adversarial\n' "$(roster_row_fixture session="$SID" name=sf-crit agent_id=a-sf-crit subagent_type=bionic:critic pushed=severity \
@@ -934,6 +934,7 @@ done
 printf 'sweeper-ledger/v1|event=ack|name=sf-crit|at=2026-10-12T15:00:00Z\n' >> "$(ack_ledger_of "$RFC")"
 expect_eq "(sf0) precondition: both passes register (exit 0), proof-add writes each deferral, and each states its sentence (exit 0 each)" "0|0|3|000" \
   "$SF_R1|$SF_R2|$(/usr/bin/grep -c '^run/v1|ev=finding|ref=record/wave-x/critic-adversarial[-2]*\.md#[12]|severity=S3|.*to=deferred' "$FC_LOG")|$SF_ST"
+expect_eq "(sf0b) the second pass registers with its link to no finding reported, and the finding stands on its own" "1" "$(printf '%s\n' "$SF_O2" | /usr/bin/grep -cF "$SF_B#1 restates $SF_A#9, which names no finding")"
 [ "$SF_R1$SF_R2" = 00 ] || printf '%s\n%s\n' "$SF_O1" "$SF_O2" | sed 's/^/    | /' | head -12
 sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines naming the cache defect, then the rotated-log defect, on each; the card's with its record's
   local p="${1:-$POKER}" card kl pr
@@ -1072,10 +1073,11 @@ rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_o
 # A restated finding is the same finding: the sentence stated on its earlier id, and a fix landed for it, hold for it.
 FST_C=record/wave-x/critic-adversarial.md; FST_D=record/wave-x/critic-adversarial-2.md
 FST_CS='A stale cache can serve you an old page.'
-fst_rec critic-adversarial adversarial flag 2 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
-  'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh'
-fst_rec critic-adversarial-2 adversarial fail 2 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
-  'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh'
+fst_rec critic-adversarial adversarial fail 3 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' "sentence: 1 $FST_CS" \
+  'finding: 2 S2 on lib/x.sh:2 the writer drops its error' 'shown: 2 cat lib/x.sh' 'finding: 3 S2 on lib/x.sh:3 the lock is never freed' 'shown: 3 cat lib/x.sh'
+fst_rec critic-adversarial-2 adversarial fail 3 'finding: 1 S3 on lib/x.sh:1 the cache keeps an old page' \
+  'finding: 2 S2 on lib/x.sh:2 the writer loses its error' 'shown: 2 cat lib/x.sh' "restates: 2 $FST_C#2" \
+  'finding: 3 S2 on lib/x.sh:3 the lock leaks' 'shown: 3 cat lib/x.sh' "restates: 3 $FST_C#3"
 FC_F6="$(s57_commit "$RFC" lib/x.sh 'T6: the writer reports its error')"
 fc_published T6 "$FC_F6" > "$FC_SEED"
 fc_plan "$FC_GOOD
@@ -1085,13 +1087,16 @@ run/v1|ev=born|row=T6|reason=review S2 on|finding=$FST_C#2|at=2026-10-12T12:45:0
 $(fc_line review "$FC_F6" 2026-10-12T14:30:00Z "$FST_D" adversarial w-read fail piece)" "" fc_t6_row
 poke "$RFC" finding-move "$FST_C#1" stated "$FST_CS"; FST_R3="$RC"
 FST_ST="$(fst_stand)"
-expect_eq "(fst4) precondition: the earlier id's sentence is stated (exit 0), and the standing list holds two adversarial findings" "0|2" \
-  "$FST_R3|$(printf '%s\n' "$FST_ST" | /usr/bin/grep -c critic-adversarial)"
-expect_eq "(fst5) each restated finding stands once, by its newest id" "$FST_D#1|$FST_D#2" \
-  "$(printf '%s\n' "$FST_ST" | /usr/bin/grep -F critic-adversarial | awk '{ print $1 }' | paste -sd'|' -)"
+fst_ids() { printf '%s\n' "$1" | awk '/critic-adversarial/ { print $1 }' | paste -sd'|' -; }  # <standing> -> its adversarial ids
+fst_d2() { printf '%s\n' "$1" | /usr/bin/grep -F "$FST_D#2 " | awk '{ print $1, $2, $3, $4 }'; }  # <standing> -> the second pass's #2 rating
+expect_eq "(fst4) precondition: the earlier id's sentence is stated (exit 0), and the standing list holds the newest pass's three findings" "0|3" \
+  "$FST_R3|$(printf '%s\n' "$FST_ST" | /usr/bin/grep -c critic-adversarial-2)"
+expect_eq "(fst5) each restated finding stands once, by its newest id, by its title or by the link under a new title" "$FST_D#1|$FST_D#2|$FST_D#3" "$(fst_ids "$FST_ST")"
 expect_eq "(fst6) the restated deferral carries the sentence stated on its earlier id" "${FST_CS} rc=0" "$(fst_said "$FST_D#1")"
-expect_eq "(fst7) the restated finding a landed row fixed on its earlier id reads fixed" "$FST_D#2 S2 on fixed" \
-  "$(printf '%s\n' "$FST_ST" | /usr/bin/grep -F "$FST_D#2 " | awk '{ print $1, $2, $3, $4 }')"
+expect_eq "(fst7) the finding restated by link, which a landed row fixed on its earlier id, reads fixed" "$FST_D#2 S2 on fixed" "$(fst_d2 "$FST_ST")"
+/usr/bin/grep -v '^restates:' "$FC_REC/critic-adversarial-2.md" > "$FC_REC/fst.md"; mv "$FC_REC/fst.md" "$FC_REC/critic-adversarial-2.md"; FST_ST="$(fst_stand)"
+expect_eq "(fst8) with no link, two titles are two findings: the earlier lock finding stands beside the later, and the fix leaves the later open" \
+  "$FST_D#1|$FST_D#2|$FST_D#3|$FST_C#3~$FST_D#2 S2 on fix" "$(fst_ids "$FST_ST")~$(fst_d2 "$FST_ST")"
 fc_reset; fc_unpage "$FC_SEED" "$FC_REC"/critic-adversarial*.md
 
 section "§SLOW-RECORD: the card's record lists each suite past the limit with its seconds, in the tick's sentence, until it next runs under it (AC-38.2, AC-27.1)"
