@@ -46,6 +46,7 @@ pa_acts() { printf '%s|%s' "$(pa_ev "$1" "$PA_AP")" "$(pa_ev "$1" cancel)"; }
 pa_keep() { pa_lib owed.sh -- 'owed_approved_keep "$1"' "$1"; }
 pa_in() { local f="$1"; shift; "$@" "$f" > "$f.n" && mv "$f.n" "$f"; }
 pa_out() { printf '%s' "$OUT" | /usr/bin/grep -c "$1"; }
+pa_ref() { pa_out 'plan-amend.*approve plan'; }
 pa_keep_at() { pa_lib owed.sh -- 'bionic_need seal.sh _seal_place && _seal_place "$1" && printf %s "${_SEAL_FILE%.seal}"' "$1"; }
 # pa_approved <plan> -> what three readers say of step3: proof_approved's answer, the fill's state list, the kept fold's.
 pa_approved() {
@@ -220,11 +221,11 @@ pa_in "$PR" sed 's/^overrun-code: 100$/overrun-code: 300/'; PR_AT="$(pa_keep_at 
 expect_eq "R-7 overrun-code edited to 300 by hand, the approved text kept only as the copy made before its approval: the budget reads 100" "100 approved" "$(pa_bud)"
 rm -f "$PR_AT.approving"; poke "$RR" approve raise overrun-code 150 'raise overrun-code to 150'
 expect_eq "R-8 with no kept text, the budget is not read and a raise is refused (exit 1), naming plan-amend then approve plan" \
-  "|1|1|0" "$(pa_bud)|$RC|$(pa_out 'plan-amend.*approve plan')|$(pa_ev "$PR" raise)"
+  "|1|1|0|0" "$(pa_bud)|$RC|$(pa_ref)|$(pa_ev "$PR" raise)|$(pa_out 'No such file')"
 poke "$RR" brief T1 pa-T1
-expect_eq "R-8b …T1's brief is refused alike (exit 1)" "3:|1|1" "$(pa_kept_check T1)|$RC|$(pa_out 'plan-amend.*approve plan')"
+expect_eq "R-8b …T1's brief is refused alike (exit 1)" "3:|1|1" "$(pa_kept_check T1)|$RC|$(pa_ref)"
 OUT="$(cd "$RR" && bash "$PA_LIB/../card.sh" size-net "$PR" 2>&1)"; RC=$?
-expect_eq "R-8c …and the card's size-net (exit 2)" "2|1" "$RC|$(pa_out 'plan-amend.*approve plan')"
+expect_eq "R-8c …and the card's size-net (exit 2)" "2|1" "$RC|$(pa_ref)"
 pa_said "$PR" 'approve the plan as it stands'; pa_amend "$RR" 'approve the plan as it stands'
 expect_eq "R-9 …and that way back approves the plan as it stands (exit 0): the budget reads 300" "0|300 approved" "$RC|$(pa_bud)"
 

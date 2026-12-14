@@ -168,7 +168,7 @@ owed_approved() {
   bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" \
     && bionic_need proof.sh _proof_index && _proof_index "$1" || return 1
   ! _proof_index_find P || s="$_PROOF_HIT"
-  [ -z "$s" ] || [ "$(cksum < "$a" 2>/dev/null)" = "$s" ] || { a="${a%ed}ing"; [ "$(cksum < "$a" 2>/dev/null)" = "$s" ] || return 2; }
+  [ -z "$s" ] || [ "$(cksum 2>/dev/null < "$a")" = "$s" ] || { a="${a%ed}ing"; [ "$(cksum 2>/dev/null < "$a")" = "$s" ] || return 2; }
   [ -f "$a" ] || return 1
   printf '%s\n' "$a"
 }
