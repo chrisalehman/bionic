@@ -197,6 +197,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - A review finding that a later pass restates under a reworded title is counted as two findings.
 - If saving an approved plan fails after its approval is recorded, allowances are read from the plan as it stands until the plan is approved again.
 - A message of yours that holds a vertical bar cannot be recorded as an approval, a waiver or a move; retype it without one.
+- A size-room approval is given only by its own command, with its number: the reply to the release card refuses it, and a decision that grants it in words records a room of zero.
 
 ### The landing numbers
 
