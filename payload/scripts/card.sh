@@ -16,7 +16,7 @@
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
 #     bash card.sh release-kinds                        (the table of the kinds of fact the release card draws)
-#     bash card.sh release-shape                        (the release card's three length limits)
+#     bash card.sh release-shape                        (the release card's length limits)
 #     bash card.sh sitrep <sheet>          < judgment   (the sitrep card)
 #     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone)
 #     bash card.sh fold                    < lines      (each `<hang> TAB <text>` folded at the shared width)
@@ -2288,7 +2288,7 @@ repeat|repeated full run/repeated full runs
 born|task added/tasks added
 amend|plan amendment/plan amendments'
 
-# The card's ruled length: lines outside decisions, lines a decision, the line the first decision starts by.
+# Lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40
 CARD_RELEASE_DECISION=6
 CARD_RELEASE_FIRST=10
@@ -2536,9 +2536,8 @@ _card_release_lines() {  # <kind>
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-}"; }; done <<< "$(_card_release_of "$1")"
 }
 
-# One decision in at most CARD_RELEASE_DECISION lines: past them the sentence is cut first, each part cut ends `…`,
-# and a last line names where the record holds it whole.
-_card_release_decision() {  # <its name in the record> <sentence> [<answer line>]...
+# Past CARD_RELEASE_DECISION lines, a part cut ends `…`; a last line names the record.
+_card_release_decision() {  # <name> <sentence> [<answer>]...
   local name="$1" s="$2" a i n k left
   local -a hl=() al=() len=()
   shift 2
@@ -2560,7 +2559,7 @@ _card_release_decision() {  # <its name in the record> <sentence> [<answer line>
   printf '   cut; read whole under "%s" — %s\n' "$name" "$RL_REC_AT"
   [ -z "$RL_REC_TMP" ] || { printf '\n## %s — cut on the card\n\n%s\n' "$name" "$s"; printf -- '- %s\n' "$@"; } >> "$RL_REC_TMP"
 }
-_card_release_cut() {  # <lines kept> <line>...
+_card_release_cut() {
   local k="$1" a; shift
   [ "$k" -lt "$#" ] || { printf '%s\n' "$@"; return 0; }
   [ "$k" -le 1 ] || printf '%s\n' "${@:1:$((k - 1))}"
