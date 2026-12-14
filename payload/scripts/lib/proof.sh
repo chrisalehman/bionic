@@ -668,9 +668,9 @@ _proof_moved_fixed() {
 }
 
 # proof_findings_standing <plan> [<tree>] -> `<record>#<n> <S> <reach> <fix|defer|note|fixed> "<title>"` per finding of
-# each question and scope's newest pass, then of a pass it replaced, unrestated and unsettled; rc 2 when unread.
+# each question and scope's newest pass, then of one it replaced, unrestated and unsettled; 2 unread.
 proof_findings_standing() {
-  local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got ga n s r t mv e f x all="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
+  local plan="${1:-}" tree="${2:-}" k a b seen="" docs ev fixed moves rec h got ga n s r t mv e f x ids own past="" waived="" out="" nl=$'\n' tab=$'\t' sq="'" IFS=$' \t\n'
   local -a fs=()
   [ -f "$plan" ] || return 0
   h="${plan%/*}"; [ "$h" != "$plan" ] || h=.
@@ -682,11 +682,7 @@ proof_findings_standing() {
   moves="$(printf '%s\n' "$ev" | awk "$(proof_bind_awk)"'
     { b = proof_bound($0); if (b == "") next; m = proof_move_of($0); d = proof_fkv($0, "said") != ""
       if (m != "" || d) print b "\t" m "\t" d }')"
-  case "$_PROOF_REVIEWS" in
-    *"${nl}P$tab"*)
-      while IFS='	' read -r k rec h _; do [ "$k" != P ] || { _proof_fixed_var "$fixed" "$rec" "$h" "$tree"; all="$all$_PROOF_FIXED_IDS"; }; done <<< "$_PROOF_REVIEWS"
-      waived="$(_proof_ask "$plan" _proof_waived_q "$plan")" || return 2 ;;
-  esac
+  case "$_PROOF_REVIEWS" in *"${nl}P$tab"*) waived="$(_proof_ask "$plan" _proof_waived_q "$plan")" || return 2 ;; esac
   while IFS='	' read -r k rec _; do
     case "$k:$nl$seen" in [RP]:*"$nl$rec$nl"*|[!RP]:*) ;; *) seen="$seen$rec$nl"; fs+=("$docs/$rec") ;; esac
   done <<< "$_PROOF_REVIEWS"
@@ -703,15 +699,16 @@ proof_findings_standing() {
       continue
     fi
     got="$_PROOF_GOT"
-    _proof_fixed_var "$fixed" "$rec" "$h" "$tree"
+    [ -z "$_PROOF_RESTATED" ] || { _proof_fixed_var "$fixed" "" "$h" "$tree" past; past="$_PROOF_FIXED_IDS"; }
+    _proof_fixed_var "$fixed" "$rec" "$h" "$tree"; own="$_PROOF_FIXED_IDS"
     while IFS='	' read -r n s r _ _ _ t _; do
       [ -n "$n" ] || continue
       mv=""
       case "$nl$moves" in *"$nl$rec#$n	"*) mv="$nl$moves"; mv="${mv#*"$nl$rec#$n	"}"; mv="${mv%%"$nl"*}" ;; esac
-      f=""; e="$rec#$n"
+      f=""; e="$rec#$n"; ids="$own"
       while [ -n "$e" ]; do
-        case "$_PROOF_FIXED_IDS$all" in *"$nl$e$nl"*) f=1; break ;; esac
-        x="$nl$_PROOF_RESTATED"; case "$x" in *"$nl$e$tab"*) x="${x#*"$nl$e$tab"}"; e="${x%%"$nl"*}" ;; *) e="" ;; esac
+        case "$ids" in *"$nl$e$nl"*) f=1; break ;; esac
+        ids="$past"; x="$nl$_PROOF_RESTATED"; case "$x" in *"$nl$e$tab"*) x="${x#*"$nl$e$tab"}"; e="${x%%"$nl"*}" ;; *) e="" ;; esac
       done
       if [ "$k" = P ]; then
         case "$_PROOF_RESTATED" in *"$tab$rec#$n$nl"*) continue ;; esac
@@ -837,16 +834,17 @@ _proof_regression_heads() {
   _proof_read "${2:-}" '$1 == "regress" && line_kv("of") == "green" && line_kv("head") != "" { print line_kv("head") }'
 }
 
-# _proof_fixed_var <proof_fixed lines> <record> <reading head> <tree> -> `_PROOF_FIXED_IDS`, the findings of <record>
-# fixed for the reading (`\n<record>#<n>\n…`): a born row's at or after the head, a moved row's anywhere.
+# _proof_fixed_var <proof_fixed> <record> <head> <tree> [past] -> `_PROOF_FIXED_IDS`, `\n<id>\n…` of <record> fixed for
+# the reading: born rows at or past <head>, moved rows anywhere; past: any's past <head>, which no restater read.
 _proof_fixed_var() {
   local id row c how nl=$'\n'
   _PROOF_FIXED_IDS=""
-  [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ] && [ -n "${4:-}" ] || return 0
+  [ -n "${1:-}" ] && [ -n "${2:-}${5:-}" ] && [ -n "${3:-}" ] && [ -n "${4:-}" ] || return 0
   while IFS='	' read -r id row c how; do
-    case "$id" in "$2#"*) : ;; *) continue ;; esac
+    case "$id" in "${2:+$2#}"*) : ;; *) continue ;; esac
     [ -n "$c" ] || continue
-    [ "$how" = moved ] || git -C "$4" merge-base --is-ancestor "$3" "$c" 2>/dev/null || continue
+    [ -z "${5:-}" ] || ! git -C "$4" merge-base --is-ancestor "$c" "$3" 2>/dev/null || continue
+    [ "$how${5:-}" = moved ] || git -C "$4" merge-base --is-ancestor "$3" "$c" 2>/dev/null || continue
     _PROOF_FIXED_IDS="$_PROOF_FIXED_IDS$nl$id"
   done <<PROOF_FIXED_LINES
 $1
