@@ -469,8 +469,8 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive structure 'keep C:\new\t as writ
 expect_eq "57v7b a reply with backslashes is written (exit 0)" "0" "$RC"
 expect_contains "57v7c …byte for byte" '|said=keep C:\new\t as written|' "$(/usr/bin/grep -F '|question=structure|' "$L57")"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive structure 'keep a | out'
-expect_eq "57v7d a reply holding a bar is refused (exit 1), and the log holds no waiver of it" "1|0" \
-  "$RC|$(/usr/bin/grep -c 'said=keep a ' "$L57")"
+expect_eq "57v7d a reply holding a bar is written (exit 0), its bar as ¦" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|said=keep a ¦ out|' "$L57")"
 s42_snap "$R57" "$P57"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive verdict 'Ship it.'
 s42_unchanged "57v8 a question outside the set" 1 "$P57"

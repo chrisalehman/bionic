@@ -509,6 +509,8 @@ s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
+fc_typed 'carry it | the cache waits'; poke "$RFC" finding-move "$FC_SA" defer 'carry it | the cache waits' w
+expect_eq "SENT-6b a move on words holding a bar is written (exit 0), its bar as ¦" "0|1" "$RC|$(/usr/bin/grep -c "|ref=$FC_SA|to=defer|.*|words=carry it ¦ the cache waits|" "$FC_LOG")"
 fc_reset
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_record adversarial-whole adversarial whole
 fc_typed "$FC_WD" "$FC_WR"; fc_unpage
