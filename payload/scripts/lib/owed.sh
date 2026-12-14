@@ -160,27 +160,29 @@ owed_drawn() {
     END { if (l != "" && !(l in C)) print S[l] }'
 }
 
-# The plan's text as last approved is `<seal file>.approved` in place of `.seal`, one a plan: outside every tree, and
-# shell writes there are walled; read while the newest standing step approval names its sum, or none.
-# owed_approved <plan> -> its path; rc 1 when none stands.
+# The plan's approved text is `<seal file>.approved` in place of `.seal`, or `.approving` before its approval:
+# outside every tree, walled to shell writes; read while the newest standing step approval names its sum, or none.
+# owed_approved <plan> -> its path; 1 none stands, 2 none kept.
 owed_approved() {
   local a s
-  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" && [ -f "$a" ] \
+  bionic_need seal.sh _seal_place && _seal_place "${1:-}" && a="${_SEAL_FILE%.seal}.approved" \
     && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 1
   s="$(_proof_facts_awk -F'|' "$_READER_AWK"'
     ev() == "approval" && (k = line_kv("key")) ~ /^step[0-3]$/ && k >= m { m = k; s = line_kv("sum") } END { print s }')" || return 1
-  [ -z "$s" ] || [ "$(cksum < "$a")" = "$s" ] || return 1
+  [ -z "$s" ] || [ "$(cksum < "$a" 2>/dev/null)" = "$s" ] || a="${a%ed}ing"
+  [ -f "$a" ] && { [ -z "$s" ] || [ "$(cksum < "$a")" = "$s" ]; } || return $(( ${s:+1} + 1 ))
   printf '%s\n' "$a"
 }
 
-# owed_approved_keep <plan> [<cksum>] -> rc 0 when the plan's bytes, of <cksum> if named, are kept whole by one mv.
+# owed_approved_keep <plan> [<cksum> [approving]] -> 0 when the plan's bytes, of <cksum> if named, are kept by one mv.
 owed_approved_keep() {
   local tmp
   [ -f "${1:-}" ] && bionic_need seal.sh _seal_place && _seal_place "$1" && mkdir -p "$_SEAL_HOME" 2>/dev/null \
     && bionic_new "$_SEAL_HOME/.new" || return 1
   tmp="$BIONIC_NEW"
   cp "$1" "$tmp" 2>/dev/null && { [ -z "${2:-}" ] || [ "$(cksum < "$tmp")" = "$2" ]; } \
-    && mv -f "$tmp" "${_SEAL_FILE%.seal}.approved" 2>/dev/null && return 0
+    && mv -f "$tmp" "${_SEAL_FILE%.seal}.${3:-approved}" 2>/dev/null \
+    && { [ -n "${3:-}" ] || rm -f "${_SEAL_FILE%.seal}.approving"; return 0; }
   rm -f "$tmp"; return 1
 }
 
