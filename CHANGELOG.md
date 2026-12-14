@@ -201,11 +201,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 0623c03a560cd9eff6a304bd6afa5ee11e29e8f7 on 2026-12-14T15:55:37Z:
+`landing-report --rows` at ed4863fa40f544bfbe3d60d9e9f023196d24d5ed on 2026-12-14T16:18:55Z:
 
 ```
-landings: queue=39 hand=0 git=0 · ready-to-landed median=12.0m p75=33.9m max=176.5m · runs: green=172 red=2 none=0 discarded=0 red-then-green=0 run=456 absent=0 reused=0 · waited median=2s · killed=0
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.9m · suites median=7.5m p75=14.2m · rework median=0.0m p75=5.9m
+landings: queue=40 hand=0 git=0 · ready-to-landed median=11.6m p75=33.0m max=176.5m · runs: green=173 red=2 none=0 discarded=0 red-then-green=0 run=461 absent=0 reused=0 · waited median=3s · killed=0
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.8m · suites median=7.5m p75=13.7m · rework median=0.0m p75=5.3m
 T24 queue ready=2026-12-13T05:47:22Z landed=2026-12-13T05:54:04Z minutes=6.7 runs=1 queued=0.0 gate=1.8 suites=4.9 rework=0.0 width=1 held-by=-
   session-poker-6.test.sh green promised=239s actual=254s ratio=1.06
 T15 queue ready=2026-12-13T05:42:28Z landed=2026-12-13T05:55:17Z minutes=12.8 runs=2 queued=0.0 gate=0.3 suites=3.7 rework=8.8 width=1 held-by=T24/session-poker-6.test.sh:0.3m
@@ -419,6 +419,8 @@ T52 queue ready=2026-12-14T05:47:51Z landed=2026-12-14T06:39:03Z minutes=51.2 ru
   said.test.sh green promised=5s actual=8s ratio=1.60
   session-poker-5.test.sh green promised=408s actual=434s ratio=1.06
   session-poker-6.test.sh green promised=249s actual=236s ratio=0.95
+T54 queue ready=2026-12-14T15:52:30Z landed=2026-12-14T15:57:21Z minutes=4.8 runs=1 queued=0.0 gate=0.4 suites=2.1 rework=2.3 width=1 held-by=-
+  release-card-shape.test.sh green promised=36s actual=36s ratio=1.00
 ```
 
 ## 2.9.0 — 2026-12-11
