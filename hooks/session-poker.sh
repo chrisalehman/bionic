@@ -365,11 +365,11 @@ case "$VERB" in
       case "$TA_JUDGED" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --judged takes the orchestrator's why, not empty and holding no | or line break." ;; esac
       set -- "${@:1:$(($# - 2))}"
     fi
-    # --drop, last, takes the person's words; none, or words holding a bar or a line break, is the usage error.
+    # --drop, last, takes the person's words; none, or words holding a line break, is the usage error.
     case "${*: -1}" in --drop) usage "task-add: --drop takes the person's words: why the row's work is no longer owed." ;; esac
     if [ $# -ge 2 ] && [ "${*: -2:1}" = "--drop" ]; then
       TA_DROP="${*: -1}"
-      case "$TA_DROP" in ''|*'|'*|*$'\n'*|*$'\r'*) usage "task-add: --drop takes the person's words, not empty and holding no | or line break." ;; esac
+      case "$TA_DROP" in ''|*$'\n'*|*$'\r'*) usage "task-add: --drop takes the person's words, not empty and on one line." ;; esac
       set -- "${@:1:$(($# - 2))}"
     fi
     case "${*: -1}" in --born) usage "task-add: --born takes a value: the findings the row answers, <record>#<n>[,<record>#<n>…], 'review S<n> <on|off>', the reviewer's rating, own, the orchestrator's own call, or regression:<name>, the test whose regression red the row fixes." ;; esac
@@ -551,7 +551,7 @@ case "$VERB" in
     ;;
   end)
     [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "end takes the person's words, quoted."
-    case "$1" in *$'\n'*|*$'\r'*|*'|'*) usage "end takes one line, no '|'." ;; esac
+    case "$1" in *$'\n'*|*$'\r'*) usage "end takes one line." ;; esac
     EN_WORDS="$1"
     ;;
   # Their words, then optionally the commit, the working head when none.
@@ -573,7 +573,7 @@ case "$VERB" in
     esac
     case "$IN_ACT:$IN_ID" in given:|*:I[1-9]*) ;; *) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
     case "${IN_ID#I}" in *[!0-9]*) usage "instruct: '$IN_ID' is not an instruction's id: I<n>, as in I1." ;; esac
-    case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*|*'|'*) usage "instruct takes one line, no '|'." ;; esac
+    case "$IN_WORDS$IN_REF" in *$'\n'*|*$'\r'*) usage "instruct takes one line." ;; esac
     ;;
   standing)
     case "$#:${1:-}" in 2:give|2:lift) ;; *) usage "standing takes give <scope> or lift <n>." ;; esac
