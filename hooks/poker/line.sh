@@ -815,9 +815,10 @@ poker_verb_pr_facts() {
   exit 0
 }
 
-# known-limits-part <row> renders `### Known limits` from the standing findings at `defer`
-# (`proof_findings_standing`), one bullet each, its stated sentence (`proof_finding_stated`). A written section is kept whole and the bullets it lacks are appended (`known_limits_new`).
-# Committed through `part_target` and `part_land`;
+# known-limits-part <row> draws `### Known limits` whole from the standing findings at `defer`
+# (`proof_findings_standing`), one bullet per stated sentence (`proof_finding_stated`), in place of the written
+# section: a bullet written by hand is not kept, for a limit a fix removed must leave the entry, and an entry with no
+# deferral has none. Committed through `part_target` and `part_land`;
 # the landing record gains `ev=<row kind>|row=<row>|part=known-limits|commit=<c>|branch=<b>|tree=<t>`. The entry's
 # own rows render it (the doc row and the integrate row, pending or active). A deferral with no sentence is refused,
 # naming the verb that states it. Nothing owed, or already rendered: exit 0.
@@ -832,6 +833,7 @@ known_limits_part() {  # <plan> -> the part, heading to its closing blank line; 
     [ "$p" = defer ] || continue
     st="$(proof_finding_stated "$plan" "$id")"; [ "$?" -ne 2 ] || return 2
     if [ -z "$st" ] || [ "$st" = - ]; then KL_UNSTATED="$id"; return 1; fi
+    case $'\n'"$body" in *$'\n'"- $st"$'\n'*) continue ;; esac
     body="${body}- ${st}"$'\n'; n=$((n + 1))
   done <<KL_OWED
 $owed
@@ -839,28 +841,6 @@ KL_OWED
   [ "$n" -gt 0 ] || return 0
   printf '### Known limits\n\n%s\n\n%s\n' \
     "Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered." "$body"
-}
-# known_limits_new <dir> <version> -> <dir>/new: the written section kept whole, the part's bullets it lacks (folded as
-# the check folds) appended; an entry with none gets the part. rc 2 when the fold cannot run.
-known_limits_new() {
-  local d="$1" v="$2" have kl b f add=""
-  have="$(awk -v v="## $v " '
-    /^## / { inb = (index($0, v) == 1); inp = 0; next }
-    inb && /^### / { t = $0; sub(/[[:space:]]+$/, "", t); inp = (t == "### Known limits"); next }
-    inp' "$d/old")"
-  if [ -z "$have" ]; then line_entry_part "$d/old" "$v" "$d/part" 'Known limits' 'The landing numbers' > "$d/new"; return 0; fi
-  kl="$(deferral_fold "$have")" || return 2
-  while IFS= read -r b; do
-    case "$b" in '- '*) ;; *) continue ;; esac
-    f="$(deferral_fold "${b#- }")" || return 2
-    case "$kl" in *"$f"*) ;; *) add="$add$b"$'\n' ;; esac
-  done < "$d/part"
-  if [ -z "$add" ]; then cp "$d/old" "$d/new"; return 0; fi
-  { printf '### Known limits\n%s\n' "$have"
-    case "$(printf '%s\n' "$have" | tail -1)" in '- '*) ;; *) echo ;; esac
-    printf '%s\n' "$add"
-  } > "$d/part2"
-  line_entry_part "$d/old" "$v" "$d/part2" 'Known limits' 'The landing numbers' > "$d/new"
 }
 poker_verb_known_limits_part() {
   local row kind status head ver tmp n call="bash $HOOK_DIR/session-poker.sh"
@@ -911,16 +891,13 @@ poker_verb_known_limits_part() {
     exit 2
   fi
   n="$(/usr/bin/grep -c '^- ' "$tmp/part" | tr -d ' ')"
-  if [ "${n:-0}" -eq 0 ]; then
-    rm -rf "$tmp"; say "known-limits-part — nothing to render: the plan owes no deferral."
-    exit 0
-  fi
   if ! git -C "$PT_TREE" show "${head}:CHANGELOG.md" > "$tmp/old" 2>/dev/null || ! /usr/bin/grep -q "^## ${ver} " "$tmp/old"; then
     rm -rf "$tmp"
+    [ "${n:-0}" -gt 0 ] || { say "known-limits-part — nothing to render: the plan owes no deferral."; exit 0; }
     die "REFUSED — CHANGELOG.md on $PT_BRANCH holds no ## $ver entry for the plan's $n deferred sentences; write the entry, then render. Nothing was rendered."
     exit 2
   fi
-  known_limits_new "$tmp" "$ver" || { rm -rf "$tmp"; die "REFUSED — jq is needed to read the written Known limits; nothing was rendered; needs: the person — jq on the path."; exit 2; }
+  line_entry_part "$tmp/old" "$ver" "$tmp/part" 'Known limits' 'The landing numbers' > "$tmp/new"
   if cmp -s "$tmp/old" "$tmp/new"; then
     rm -rf "$tmp"
     say "known-limits-part — the $ver entry's ### Known limits on $PT_BRANCH already lists the plan's $n deferred sentences; nothing was made."
