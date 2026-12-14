@@ -20,7 +20,7 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
   exit 2
 }
 poker_unkept() {
-  bionic_need plan-read.sh budget_unkept; die "REFUSED — $(budget_unkept "$1" "$2" "nothing was written")"
+  bionic_need plan-read.sh budget_unkept; die "REFUSED — $(budget_unkept "$1" "$2" "nothing was written") Fix: $BUDGET_WAY_BACK"
   exit 1
 }
 
