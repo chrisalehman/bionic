@@ -1413,10 +1413,9 @@ BRF_EOF
       fi
     } > "$BRF_BODY"
 
-    # Every session-poker verb the file names must be one the usage lists, so that no brief sends a writer to run a verb
-    # that does not exist. The one row whose Files name hooks/session-poker.sh is the row that adds verbs: its brief is
-    # drawn, and says which verbs it names that are not built yet.
-    BRF_UNKNOWN="$(comm -23 <(grep -o 'session-poker\.sh[[:space:]][[:space:]]*[a-z][a-z0-9-]*' "$BRF_BODY" | awk '{ print $2 }' | LC_ALL=C sort -u) \
+    # Every verb the brief's own words name must be one the usage lists; the calls it quotes are not read. The one row
+    # whose Files name hooks/session-poker.sh adds verbs: its brief is drawn, and says which it names that are not built.
+    BRF_UNKNOWN="$(comm -23 <(grep -vxF -e "$BRF_RULES" "$BRF_BODY" | grep -o 'session-poker\.sh[[:space:]][[:space:]]*[a-z][a-z0-9-]*' | awk '{ print $2 }' | LC_ALL=C sort -u) \
       <(poker_verbs_listed | LC_ALL=C sort -u) | paste -sd, - | sed 's/,/, /g')"
     BRF_FNORM=",$(printf '%s' "$BRF_FILES" | tr -d '` '),"
     if [ -n "$BRF_UNKNOWN" ]; then

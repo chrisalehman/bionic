@@ -164,7 +164,7 @@ run/v1|ev=ruling|writer=-|d=D3|cause=no page states it|belongs=the page|kind=rem
 run/v1|ev=approval|key=step3|by=fixture|said=approved|at=${t}:09Z
 run/v1|ev=candidate|row=T1|base=$B|commit=$C|tree=.worktrees/01-T1|suites=a.test.sh|at=${t}:10Z
 run/v1|ev=published|row=T1|commit=$C|kind=queue|by=-|why=-|suites=a.test.sh|at=${t}:11Z
-run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1793491212|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=${t}:12Z
+run/v1|ev=ruling|id=r1|row=T1|writer=w01-T1|recorded=1793491212|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision session-poker.sh is|at=${t}:12Z
 run/v1|ev=ruling|id=r2|row=T2|writer=-|recorded=1793491213|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=${t}:13Z
 run/v1|ev=ruling|id=g1|row=T1|writer=w01-T1|recorded=1793491214|files=lib/z.sh|by=grant|text=granted: files lib/z.sh|at=${t}:14Z
 EOF
@@ -172,11 +172,11 @@ poke "$BR" brief R1 rul-R1; RL_RC="$RC"; poke "$BR" brief R2 rul-R2
 rl_lines() { grep '^call ' "$BD/$1.md" | paste -sd'|' -; }
 rl_has() { grep -c "$1" "$BD/rul-R1.md"; }
 expect_eq "RL-1 AC-8.5 the structure review's brief names r1 and r2 with cause, decision, belongs and the row's landed range, or - unlanded" \
-  "0|call r1: the cause · the decision · lib/a.sh · ${B:0:12}..${C:0:12}|call r2: the second cause · the second decision · lib/b.sh · -" \
+  "0|call r1: the cause · the decision session-poker.sh is · lib/a.sh · ${B:0:12}..${C:0:12}|call r2: the second cause · the second decision · lib/b.sh · -" \
   "$RL_RC|$(rl_lines rul-R1)"
-expect_eq "RL-1b …the brief names r1 with its facts and no answer=: no answer, objection or fallback is anywhere in it" "0|0|0" \
+expect_eq "RL-1b …and no answer=, objection or fallback is anywhere in it" "0|0|0" \
   "$(rl_has 'answer=')|$(rl_has 'over-objection')|$(rl_has 'the named design does not fit')"
-expect_eq "RL-1c …nor a call from before the approval, a grant or an id-less line (beside RL-1, the same file)" "0|0|0" \
+expect_eq "RL-1c …nor a call from before the approval, a grant or an id-less line" "0|0|0" \
   "$(rl_has 'a cause before approval')|$(rl_has 'granted: files')|$(rl_has 'no page states it')"
 expect_eq "RL-2 a review brief with no structure question renders (exit 0) and holds none" "0|" "$RC|$(rl_lines rul-R2)"
 poke "$BR" brief T1 gr-T1
