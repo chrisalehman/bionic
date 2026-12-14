@@ -193,7 +193,6 @@ what may pass (T24). A brief may name a verb its own row builds (T34).
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
 
 - The sign-in kept for the walk has not been shown to survive a close-out and a restart: both walks of this release ran before either had happened since the sign-in was made.
-- The sign-in kept for the walk has not been shown to survive a close-out and a restart: both walks of this release ran before either had happened since the sign-in was made.
 
 ### The landing numbers
 
