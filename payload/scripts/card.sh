@@ -1826,7 +1826,7 @@ _card_size() {  # <plan>
 }
 # tests/lib/release-check.sh holds tests and tools at the release's count plus these nets above 0.
 _card_size_net() {  # <plan> -> `<tests net> <tools net>`
-  budget_text "$1" || case $? in 2) printf "card.sh: size-net refused — the run of %s holds the plan's approval and no kept text of it, so no size is read. Fix: session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it.\n" "$1" >&2; exit 2 ;; *)
+  budget_text "$1" || case $? in 2) printf 'card.sh: size-net refused — %s\n' "$(budget_unkept "$1" "no size is read" "nothing was printed")" >&2; exit 2 ;; *)
     echo "0 0"; return 0 ;; esac
   plan_budgets "$1" "$BUDGET_TEXT" | awk '$1 == "tests" { t = $2 } $1 == "tools" { w = $2 } END { print t + 0, w + 0 }'
 }
