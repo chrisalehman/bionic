@@ -8,7 +8,7 @@ Versioning follows semver from 1.9.0 on:
 - **MINOR** for new capability.
 - **PATCH** for a fix, including deleting a check or verb that was itself the defect.
 
-## 2.10.0 — 2026-12-13
+## 2.10.0 — 2026-12-14
 
 This release makes the tool work in a project whose tests are not this repository's shell suites, turns the release
 card into a page of the person's decisions, and lets a run go on past a fix on the orchestrator's recorded call where
@@ -30,17 +30,21 @@ rulings and objects to no more of the right ones, and it objected to one more ri
 shipped second opinion caught none of the five wrong rulings. One ask a ruling was made, so one changed answer would
 change the rule.
 
-Of the 72 criteria, 70 were confirmed at the head before this entry was written (`criteria.md`), and this entry meets
-AC-36.2. AC-32.3 is not shown: both walks signed in from the kept folder with no new sign-in by the person, but no close
-or restart came between the sign-in and either walk. Three whole runs of every suite ran. The first, at `396b605c4`
-after the build, passed 93 of 95, red in `time-target` and `units`; the second, at `b70b68029` after those two were
-mended, passed 93 of 95, red in `proof-at-head` and `slow-suite`; the third, at `dcd976598`, passed 95 of 95. Each red
-was traced to a landing that had not run that suite, which is how a landing in this repository works by the person's ruling
-D4, and fix rows mended each (T35, T36, T42). After the green run two code fixes landed, each on its own suites: T43
-and T44, both born of the reviews; two record rows, T45 and T46, changed no code. All three reviews read the settled
-whole at `dcd976598` and failed; the card counts their 14 findings as 5 fixed, 3 deferred with a stated sentence and 6
-stating none. This run was driven by the installed 2.9.0, so its own landings, fixes and stops followed 2.9.0's rules:
-the new ones are proved by their suites and by two walks.
+Of the 72 criteria, 71 are shown by a test at the released code (`criteria.md`), and this entry meets AC-36.2. AC-32.3
+is not shown: both walks signed in from the kept folder with no new sign-in by the person, but no close or restart
+came between the sign-in and either walk; the person waived it at the release. Eight whole runs of every suite ran.
+The first, at `396b605c4` after the build, passed 93 of 95, red in `time-target` and `units`; the second, at
+`b70b68029`, passed 93 of 95, red in `proof-at-head` and `slow-suite`; the third, at `dcd976598`, and the fourth, at
+`8f6aa3915`, passed 95 of 95. The fifth, at `7c9d10f31`, passed 94 of 95, red in `time-target`; the sixth, at
+`002c72a30`, and the seventh, at `b64706150`, passed 95 of 95. The eighth, at `7f56fb6a9`, passed 94 of 95, red in
+`landing-line-1`: a test planted its fault by one line's exact text, and another task had edited that line. Each red
+was traced to a landing that had not run that suite, which is how a landing in this repository works by the person's
+ruling D4, and fix rows mended each (T35, T36, T42, T60, T69). No whole run was taken after T69, which changed one
+line of that test; its suite ran green at its landing. The reviews read the code six times (The reviews, below). The
+last evidence pass flagged AC-32.3 alone. The last adversarial and structure passes failed; every fix they asked for
+landed after them, each with its own test, and no reviewer re-read those fixes. At the release the card counts 26
+findings: 10 fixed, 1 carried as a known limit and 15 stating no sentence. The new rules are proved by their suites
+and by two walks.
 
 **The replay's counts** (`replay.md`, printed by `bash replay/count.sh replay/answers/<form>/latest`):
 
@@ -52,7 +56,7 @@ the new ones are proved by their suites and by two walks.
 The fuller wording was written by an agent that was not shown which rulings the review judged wrong, as D35 asks.
 2.9.0 itself ran under 2.8.0, which asked no second opinion, so none of the twenty was put to one at the time.
 
-**Rows added after the plan's approval.** Fourteen, beside the plan's 32:
+**Rows added after the plan's approval.** Thirty-seven, beside the plan's 32. The first fourteen:
 - T33, on the orchestrator's own call: a later review pass that did not restate an open finding erased it from the
   card; a finding now stands until it is settled (REQ-37).
 - T34, on the orchestrator's own call: a brief naming a verb its own row builds was refused as naming an unknown verb;
@@ -81,29 +85,35 @@ The fuller wording was written by an agent that was not shown which rulings the 
 - T45 and T46, records: no duplication finding is left open at the head (AC-28.3), and the card's count of
   amendments is shown red before T44 and green at its landing.
 
-**The orchestrator's calls**, as the card counts them at `bda3d02a`: 73 design calls, 2 raises of the cap on fix rows
-and 7 tasks added (`calls.md`). None was a fourth-fix call, a repeated whole run or a plan amendment, for the verbs that
-record those were built in this run and the run was driven by 2.9.0.
+Twenty-three more followed, T47 to T69. T47, a copy of the decision records into the tracked documents, was dropped on
+the person's ruling D11. Sixteen came from review findings (T48, T49, T52 to T59, T63 to T68): most mended how the
+tool reads the person's approvals and replies (a whole message typed after its ask, a number stated as a word, a bar
+in a message kept), how a restated finding keeps its ruling and its fix, and how the card holds each decision to six
+lines. Four were the orchestrator's own call (T50, T51, T61, T62), and two came from red whole runs (T60, T69).
+
+**The orchestrator's calls**, as the card counts them at the release: 118 design calls, 15 fourth-fix calls, 14 raises
+of the cap on fix rows, 1 repeated whole run and 20 tasks added (`calls.md`).
 
 **Carried to the next wave**, filed as issues in the repository during this run: 129, the stop at repeated fixes
 should count a returning fault; 130, the write check refuses an amendment to a tracked decision record written under
 an older version; 131, a red whole run has no route to a fix row in files the plan did not name; 132, the release card
 and the pull request's facts say things the run's log contradicts; 133, a second review pass needs a hand amendment
 before it can be registered; 134, a standard for what the orchestrator may do without asking; 135, the close's archive
-refuses every wave of an epic after the first. Issue 126, cleanup at a run's close, was left out of this release by the
-person.
+refuses every wave of an epic after the first; 136, an approval is read by the tool, not handed to it; 137, a task's
+tests run side by side, and test wait is shown. Issue 126, cleanup at a run's close, was left out of this release by
+the person.
 
 **The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
 tools`: `3167992 2669305 2000860 668445 30473` at this branch's start `d30b0a551`, whose tree is `v2.9.0`'s, and
-`3313170 2699581 2026262 673319 30473` at `bda3d02aa`. This entry's own row adds no counted text. The release check
-over `v2.9.0` to `bda3d02aa` prints these:
+`3323737 2704798 2032000 672798 30473` at the released code `15c5f1d84`. This entry's own row adds no counted text. The
+release check over `v2.9.0` to `15c5f1d84` prints these:
 
 | what | 2.9.0 | 2.10.0 | limit | delta |
 |---|---|---|---|---|
-| executable code | 2,000,860 | 2,026,262 | 2.9.0's count plus the overrun of 40,000 the approved plan allows | +25,402, within |
-| tests | 3,167,992 | 3,313,170 | 2.9.0's count plus the rows' net of 99,700, with an overrun of 60,000 the plan allows | +145,178: 45,478 over the net, inside the overrun |
+| executable code | 2,000,860 | 2,032,000 | 2.9.0's count plus the overrun of 40,000 the approved plan allows | +31,140, within |
+| tests | 3,167,992 | 3,323,737 | 2.9.0's count plus the rows' net of 99,700, with an overrun of 60,000 the plan allows | +155,745: 56,045 over the net, inside the overrun |
 | workshop (`tools/`) | 30,473 | 30,473 | 2.9.0's count | 0 |
-| comments | 668,445 | 673,319 | 2.9.0's count plus the overrun of 10,000 the plan allows | +4,874, within |
+| comments | 668,445 | 672,798 | 2.9.0's count plus the overrun of 10,000 the plan allows | +4,353, within |
 
 No check holds the code to fewer characters than the last release (the person's ruling D2); the standing rule is on
 duplication, and the copy check finds none added since `d30b0a55`. `tests/lib/size.ceiling` now states the head's
