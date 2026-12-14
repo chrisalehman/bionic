@@ -19,7 +19,7 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
   die "REFUSED — the run's facts could not be read, so nothing is written from them; run again: bash ${HOOK_DIR}/session-poker.sh $1"
   exit 2
 }
-poker_unkept() {  # <plan> <what goes unread> -> the refusal where no kept text answers the plan's approval, exit 1
+poker_unkept() {
   die "REFUSED — the run of $1 holds the plan's approval and no kept text of it, so $2. Nothing was written. Fix: bash ${HOOK_DIR}/session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
   exit 1
 }

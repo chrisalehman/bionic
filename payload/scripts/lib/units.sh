@@ -247,7 +247,7 @@ units_section_sum() {
 }
 
 # units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum; UNITS_KEPT
-# names the one judging it, empty for none; 2 unread facts; 3 an approval no kept text answers.
+# names the one judging it, empty for none; 2 unread facts; 3 no kept text.
 units_section_kept() {
   local a s
   UNITS_KEPT=""
@@ -2236,7 +2236,7 @@ units_born_marks() {
     $2 ~ ("^(" balt ") [^ \t;]") { s = $2; sub(/^[^ ]+ /, "", s); sub(/[ \t;].*$/, "", s); printf "%s\tregression\t%s\n", $1, s }'
 }
 
-# units_fix_cap <plan> -> the fix cap (lib/plan-read.sh `allowance_value`, its rc); rc 1 none.
+# units_fix_cap <plan> -> the fix cap; rc lib/plan-read.sh `allowance_value`'s.
 units_fix_cap() {
   declare -F fix_cap_render >/dev/null 2>&1 && bionic_need plan-read.sh allowance_value || return 1
   allowance_value "${1:-}" fix-cap >/dev/null || return
