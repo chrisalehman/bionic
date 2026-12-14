@@ -201,11 +201,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 0623c03a560cd9eff6a304bd6afa5ee11e29e8f7 on 2026-12-14T15:55:37Z:
+`landing-report --rows` at d012528fe8d18991bd47b3f53f822197ecb5b480 on 2026-12-14T16:58:20Z:
 
 ```
-landings: queue=39 hand=0 git=0 · ready-to-landed median=12.0m p75=33.9m max=176.5m · runs: green=172 red=2 none=0 discarded=0 red-then-green=0 run=456 absent=0 reused=0 · waited median=2s · killed=0
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.9m · suites median=7.5m p75=14.2m · rework median=0.0m p75=5.9m
+landings: queue=42 hand=0 git=0 · ready-to-landed median=11.6m p75=31.7m max=176.5m · runs: green=190 red=2 none=0 discarded=1 red-then-green=0 run=469 absent=0 reused=0 · waited median=3s · killed=1
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.7m · suites median=7.5m p75=14.7m · rework median=0.0m p75=4.0m
 T24 queue ready=2026-12-13T05:47:22Z landed=2026-12-13T05:54:04Z minutes=6.7 runs=1 queued=0.0 gate=1.8 suites=4.9 rework=0.0 width=1 held-by=-
   session-poker-6.test.sh green promised=239s actual=254s ratio=1.06
 T15 queue ready=2026-12-13T05:42:28Z landed=2026-12-13T05:55:17Z minutes=12.8 runs=2 queued=0.0 gate=0.3 suites=3.7 rework=8.8 width=1 held-by=T24/session-poker-6.test.sh:0.3m
@@ -419,6 +419,13 @@ T52 queue ready=2026-12-14T05:47:51Z landed=2026-12-14T06:39:03Z minutes=51.2 ru
   said.test.sh green promised=5s actual=8s ratio=1.60
   session-poker-5.test.sh green promised=408s actual=434s ratio=1.06
   session-poker-6.test.sh green promised=249s actual=236s ratio=0.95
+T54 queue ready=2026-12-14T15:52:30Z landed=2026-12-14T15:57:21Z minutes=4.8 runs=1 queued=0.0 gate=0.4 suites=2.1 rework=2.3 width=1 held-by=-
+  release-card-shape.test.sh green promised=36s actual=36s ratio=1.00
+T56 queue ready=2026-12-14T16:18:51Z landed=2026-12-14T16:20:42Z minutes=1.9 runs=1 queued=0.0 gate=0.0 suites=1.9 rework=0.0 width=1 held-by=-
+  plan-amend.test.sh green promised=56s actual=60s ratio=1.07
+T55 queue ready=2026-12-14T16:19:46Z landed=2026-12-14T16:50:19Z minutes=30.6 runs=2 queued=0.0 gate=0.8 suites=29.7 rework=0.0 width=1 held-by=T56/plan-amend.test.sh:0.1m,T57/release-approval-2.test.sh:0.8m,T53/release-approval-2.test.sh:0.0m,T57/session-poker-5.test.sh:0.0m
+  release-approval-2.test.sh green promised=863s actual=812s ratio=0.94
+  release-approval-2.test.sh green promised=784s actual=822s ratio=1.05
 ```
 
 ## 2.9.0 — 2026-12-11

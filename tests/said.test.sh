@@ -56,30 +56,33 @@ rule_rc() {
   ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" user_said "$1" "" "$2" "${3:-}" >/dev/null 2>&1; echo $? )
 }
 cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl" > "$RTX"
-rule_typed 2026-01-01T10:05:00.000Z 'Not approved yet. Fix T3 first.'
+RN='Not approved yet. Fix T3 first.' RA='adopt the second row' T6=2026-06-01T00:00:00Z
+rule_typed 2026-01-01T10:05:00.000Z "$RN"
 rule_typed 2026-01-01T10:20:00.000Z $'approved,  but\nhold T3'
-rule_typed 2026-01-01T10:30:00.000Z 'adopt the second row'
-expect_eq "R1: the whole message, typed after the ask, is the person's (0)" "0" "$(rule_rc 'adopt the second row' plan 2026-01-01T10:25:00Z)"
+rule_typed 2026-01-01T10:30:00.000Z "$RA"
+expect_eq "R1: the whole message, typed after the ask, is the person's (0)" "0" "$(rule_rc "$RA" plan 2026-01-01T10:25:00Z)"
 expect_eq "R1b: …folded as typed, a line break and two spaces one space (0)" "0" "$(rule_rc 'approved, but hold T3' plan 2026-01-01T10:10:00Z)"
-expect_eq "R2: three words of a refusal typed before the ask are not (1)" "1" "$(rule_rc 'Not approved yet' plan 2026-06-01T00:00:00Z)"
-expect_eq "R2b: …nor its other three words (1)" "1" "$(rule_rc 'Fix T3 first' plan 2026-06-01T00:00:00Z)"
-expect_eq "R2c: …nor the whole refusal, typed before the ask (1)" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' plan 2026-06-01T00:00:00Z)"
-expect_eq "R2d: …which for an act no ask is made for is the person's (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' end)"
+expect_eq "R2: three words of a refusal typed before the ask are not (1)" "1" "$(rule_rc 'Not approved yet' plan "$T6")"
+expect_eq "R2b: …nor its other three words (1)" "1" "$(rule_rc 'Fix T3 first' plan "$T6")"
+expect_eq "R2c: …nor the whole refusal, typed before the ask (1)" "1" "$(rule_rc "$RN" plan "$T6")"
+expect_eq "R2d: …which for an act no ask is made for is the person's (0)" "0" "$(rule_rc "$RN" end)"
 expect_eq "R3: one word lifted from a longer message typed after the ask is not (1)" "1" "$(rule_rc approved plan 2026-01-01T10:10:00Z)"
 expect_eq "R3b: …nor three of its words (1)" "1" "$(rule_rc 'but hold T3' plan 2026-01-01T10:10:00Z)"
 expect_eq "R4: with no ask, three words of a message are not the person's (1)" "1" "$(rule_rc 'the second row' end)"
 expect_eq "R4b: …nor one (1)" "1" "$(rule_rc approved end)"
+rule_typed 2026-01-01T10:40:00.000Z 'approved | ship it'
+expect_eq "R5: a message's bar is recorded as ¦, and that form is the message typed (0)" "approved ¦ ship it|0" "$(said_recorded 'approved | ship it')|$(rule_rc 'approved ¦ ship it' end)"
 
 section "ACTS — whether an act's words must follow an open ask is the act's, in one table"
 # fails-when: an act owed its ask is taken with none open; one with none is held to an instant; a caller's act is no row.
-expect_eq "A1: the plan's approval with no ask open is refused whole message or not (4)" "4" "$(rule_rc 'adopt the second row' plan)"
+expect_eq "A1: the plan's approval with no ask open is refused whole message or not (4)" "4" "$(rule_rc "$RA" plan)"
 for a in step0 step1 step2 release standing decision fourth-fix release-reply confirmation; do
-  expect_eq "A1b: $a, owed its ask first, with none open (4)" "4" "$(rule_rc 'adopt the second row' "$a")"; done
-expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' raise 2026-06-01T00:00:00Z)"
-expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-06-01T00:00:00Z)"
-expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc 'Not approved yet. Fix T3 first.' approval)"
-expect_eq "A3c: …and typed after it, taken (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-01-01T10:00:00Z)"
-expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc 'adopt the second row' no-such-act)"
+  expect_eq "A1b: $a, owed its ask first, with none open (4)" "4" "$(rule_rc "$RA" "$a")"; done
+expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc "$RN" raise "$T6")"
+expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(rule_rc "$RN" approval "$T6")"
+expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc "$RN" approval)"
+expect_eq "A3c: …and typed after it, taken (0)" "0" "$(rule_rc "$RN" approval 2026-01-01T10:00:00Z)"
+expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc "$RA" no-such-act)"
 SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh \
   | /usr/bin/grep -v '^ *#' | sed -n -e 's/.*said_check "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' -e 's/.*poker_said "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' \
     -e 's/.*poker_by \([a-z][a-z0-9-]*\) .*/\1/p' -e 's/.*said_by "$3" "$2" \([a-z][a-z-]*\) .*/\1/p' -e 's/.*user_said "$w" "$plan" \([a-z][a-z-]*\) .*/\1/p' \

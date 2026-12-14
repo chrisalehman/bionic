@@ -31,11 +31,15 @@ op_reply '{\"ok\": true}'; PATH="$OP_DIR:$PATH"; export PATH
 # spoke <repo> <verb>... runs a verb that holds words as the person's, read from SAID_CFG.
 spoke() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$@"; }
 outg() { printf '%s\n' "$OUT" | /usr/bin/grep "$@"; }
+# bound <s> sets the poker's bound for a section; unbound puts the one before it back.
+bound() { BOUND_WAS="$POKE_BOUND"; POKE_BOUND="$1"; }; unbound() { POKE_BOUND="$BOUND_WAS"; }
+# made_repo <label> -> make_repo's path, holding one empty commit.
+made_repo() { local r; r="$(make_repo "$1")" && git -C "$r" commit -q --allow-empty -m init && printf '%s' "$r"; }
 
 section "§CHECK: current <N> --check runs what current <N> runs before it writes, writes nothing, and answers as the advance would, exiting 0 on either answer"
 # fails-when: the check and the advance disagree on a fixture; the check writes a byte anywhere in the
 # repository; the check path loses the judge (the mutant below).
-CK_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 CK_LIB="$SP_SCR/lib"
 RCK="$(make_repo check)"
 printf '.bionic\n' > "$RCK/.gitignore"
@@ -171,7 +175,7 @@ CK_M7="$RC|$(printf '%s\n' "$OUT" | head -1)"
 poke "$RCK" current 7; CK_A7="$RC"
 expect_eq "CK-mut2 the mutant flips CK-7r: its check says would advance (exit 0) where the real advance refuses (exit 1)" \
   "0|poker: current 7 --check: would advance|1" "$CK_M7|$CK_A7"
-POKE_BOUND="$CK_BOUND_WAS"
+unbound
 
 section "§ROUNDS: decisions put appends a put round to the run's log and decisions rule closes its ask, so the decision is owed from its put to its ruling; each put prints what an hour's wait moves, from the tasks that read it and the longest chain"
 # fails-when: a put opens no ask or the ruling leaves it open; the wait line is absent or ignores the chain.
@@ -258,6 +262,8 @@ gr_put D2; expect_eq "GR-2 a typed 2 grants nothing" "0|0|0" "$(gr_rule D2 2)"
 GR_N=6; for r in 'D%s: 2|1' 'D5: 1. D%s: what about T2 first?|0' 'D%s: not until REQ-2 is settled|0' 'D5: 1, and a question on D%s|0' 'D%s option 2|1'; do
   GR_D="D$GR_N"; GR_W="$(printf "${r%|*}" "$GR_N")"; said_as typed "$RG" "$GR_W"; gr_put "$GR_D" '2=size-room:22,000'
   expect_eq "GR-6 \"$GR_W\" grants $GR_D's option 2 only where 2 is the word after $GR_D (${r#*|})" "0|0|${r#*|}" "$(gr_rule "$GR_D" "$GR_W")"; GR_N=$((GR_N + 1)); done
+said_as typed "$RG" 'D11: 1 | go'; gr_put D11; GR_W="$(gr_rule D11 'D11: 1 | go')"; poke "$RG" decisions
+expect_eq "GR-8 a ruling holding a bar is written as ¦ and listed" "0|0|1|1" "$GR_W|$(grep -cF "D11 · \"D11: 1 ¦ go\" · $GIT_AUTHOR_NAME " <<< "$OUT")"
 # fails-when: the room is read from the message, so its T9 is the room.
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
@@ -275,7 +281,7 @@ done
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
 # integrate row; its line is not the card's own.
-ET_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 et_plan() {
   ck_plan 8 "$1" '| T1 | 4 | build | the x writer | implementor | — | | 30 | REQ-1 | lib/x.sh | — | — | landed |' \
     "| T3 | 8 | integrate | merge into main | orchestrator | approval:release, approval:merge | | 10 | REQ-1 | — | — | — | $2 |"
@@ -302,7 +308,7 @@ forget_digest "$RCK"
 poke "$RCK" tick
 expect_contains "ET-3 with no open integrate row the tick still answers" "poker:" "$OUT"
 expect_absent "ET-3b …and says no CARD-EARLY, the red check notwithstanding" "CARD-EARLY" "$OUT"
-POKE_BOUND="$ET_BOUND_WAS"
+unbound
 
 section "§ORDER: the tick orders dispatch — FILL offers the longest remaining chain first, the gate line prints the width the gate answers each open landing, and SPLIT is a decision line only while width idles (wave-38 T7; REQ-6 AC-6.5; D22)"
 # fails-when: FILL names T1 ahead of T3; the writer gap of one keeps T1; the gate line names no widths, puts a
@@ -394,7 +400,7 @@ expect_eq "OR-9d fill_gate_width, the stop wall's width too, asks once at want 0
 # A row returned after its writer stopped goes back to pending in its own tree: FILL offers it, no wake names the
 # stopped writer, and the next writer's brief carries the return's reason and log. A writer still up is told.
 # fails-when: the returned wake still names the row's first writer and the row stays active.
-RF_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
+bound 120
 RRF="$(make_repo return-fresh)"
 ( cd "$RRF" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PRF="$(plan_fixture "$RRF/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
@@ -430,13 +436,13 @@ printf 'run/v1|ev=%s|at=%s\n' "ready|row=T1|commit=$(git -C "$RF_TREE" rev-parse
   "returned|row=T1|why=refused|log=line/T1-b.log" "$(iso_ago 10)" >> "$RF_LOG"; seal_fixture "$PRF" "$RF_LOG"
 forget_digest "$RRF"; poke "$RRF" tick
 expect_eq "OR-11f …and a return after its dispatch is told to it" "poker: RETURNED T1 refused line/T1-b.log" "$(s47_lines RETURNED)"
-POKE_BOUND="$RF_BOUND_WAS"
+unbound
 
 section "§QUIET-LANDING: silence names no row, and the overdue arm reads the row's live landing carrier and the gate's open request for its agent first (wave-39 T22; REQ-16 AC-16.1; REQ-19 AC-19.1)"
 # fails-when: a silent row inside its time NOTIFYs; an overdue row with a live carrier or an open request NOTIFYs; a
 # carrier or a request of ANOTHER agent masks this row.
 QL_LIB="$SP_SCR/lib"
-QL_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 QL_PIDS=""
 RQL="$(make_repo quiet-landing)"; new_roster "$RQL"
 QL_PLAN="$(wave_plan_at "$RQL" 'epic-99-fixture/wave-01-fixture.plan.md' "-" \
@@ -527,7 +533,7 @@ expect_eq "QL-7 an open request for another agent, w2, masks nothing: w1 is NOTI
 # the sleepers and the held requests end here, however the cases above went
 for QL_P in $QL_PIDS; do kill "$QL_P" 2>/dev/null; wait "$QL_P" 2>/dev/null; done
 ql_clear
-POKE_BOUND="$QL_BOUND_WAS"
+unbound
 
 section "§NOTREADY: a row reading an unruled decision or waiting on an open row is not ready: the tick prints its WAIT and offers FILL only for a row that waits on nothing, an open order offers none, and the wall ends the turn"
 # fails-when: FILL names T1 or T3; either prints no WAIT; the wall refuses a turn with no row ready; an open order
@@ -602,9 +608,9 @@ expect_eq "ST-6 …and the table reader names T1" "T1" "$(st_ready)"
 section "§TSENTENCE: task-add refuses a Tasks cell with no sentence after its title, or with a backticked one, in the Step-3 card's words"
 # fails-when: a verb writes a cell the card would refuse, refuses a cell the card would draw, says other words than the
 # card's check, or changes a byte of the plan when it refuses.
-TS_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 TS_CARD="$SP_SCR/card.sh"
-RTS="$(make_repo tsentence)"; ( cd "$RTS" && git commit -q --allow-empty -m init )
+RTS="$(made_repo tsentence)"
 PTS="$(s34_plan "$RTS" 5)"
 ts_card_says() {
   bash "$TS_CARD" task-cell "$1" "$2" 2>&1 >/dev/null
@@ -634,14 +640,14 @@ expect_eq "TSENT-3a task-add of a cell whose sentence carries a backtick is refu
 expect_contains "TSENT-3b …in the card's words" "$TS_WORDS" "$OUT"
 expect_eq "TSENT-3c …and the plan is unchanged" "$(cat "$TMPROOT/s42-before")" "$(cat "$PTS")"
 
-POKE_BOUND="$TS_BOUND_WAS"
+unbound
 
 section "§CAP: task-add refuses a title over the card's cap where it is typed, in the card's words, the born suffix counted"
 # fails-when: a verb writes a title the card would refuse, refuses a title the card would draw, says other words than
 # the card's check, names only one of two refused cells, or changes a byte of the plan when it refuses.
-CP_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 CP_CARD="$SP_SCR/card.sh"
-RCP="$(make_repo cap)"; ( cd "$RCP" && git commit -q --allow-empty -m init )
+RCP="$(made_repo cap)"
 PCP="$(s34_plan "$RCP" 5)"
 CP_T30="Thirty columns of title, no more"; CP_T30="${CP_T30:0:30}"
 CP_T31="${CP_T30}x"
@@ -685,13 +691,13 @@ expect_eq "OWED-2 a born row (CAP-3d's T8) ends on the same line, its title with
   "poker: task-add — owed: create the task-list entry 7/T8: ${CP_T30} at the end of the list." "$CP_BORN_LAST"
 ta_add "$RCP" T11 7 doc "${CP_T31}. Over the cap." bionic:implementor 'T5' 30 REQ-1 '—'
 expect_eq "OWED-3 a refused task-add says nothing is owed" "1|0" "$RC|$(outg -c 'owed:')"
-POKE_BOUND="$CP_BOUND_WAS"
+unbound
 section "§EXEMPT: a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts, and task-add says which count it applied"
 # fails-when: a third row inside the policy is refused at fix-cap: 2; a promoted or a carried row lands uncounted; a
 # third counted row lands; the refusal names neither the counted and exempt figures nor its exit; the line task-add
 # prints names the wrong count, or none.
-EX_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-REX="$(make_repo exempt)"; ( cd "$REX" && git commit -q --allow-empty -m init )
+bound 180
+REX="$(made_repo exempt)"
 PEX="$(s34_plan "$REX" 4)"; EX_H="$(git -C "$REX" rev-parse HEAD)"
 EX_OWN="record/wave-01-fixture/rev.md"; EX_CARRIED="record/wave-00-prior/critic.md"
 mkdir -p "$REX/.bionic/docs/record/wave-01-fixture" "$REX/.bionic/docs/record/wave-00-prior"
@@ -794,13 +800,13 @@ ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"
 expect_contains "RT-1b …naming the row as registered already" "T6 is registered already" "$OUT"
 expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" "$OUT"
-POKE_BOUND="$EX_BOUND_WAS"
+unbound
 
 section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
 # fails-when: a fourth review-born row touching tests/CENSUS.md is refused as a fourth fix on it, or a fourth row on an
 # ordinary shared path is admitted, or its refusal names another path; a ruling is taken on words never typed or with
 # no refusal on record, or the born event drops the words or who ruled.
-RG_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
 ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
 expect_eq "RG-1 a fourth born row touching tests/CENSUS.md, three rows already fixing it, is admitted (exit 0)" "0" "$RC"
@@ -819,14 +825,14 @@ expect_contains "RG-4b …its born event carries who ruled and the words" "|by=$
 ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
 /usr/bin/grep -v 'ev=unborn|row=T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26 "$RG_W"
 expect_eq "RG-5 a ruling with no refusal of the row on record is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
-POKE_BOUND="$RG_WAS"
+unbound
 
 section "§FOURTH-CALL: a fourth fix on one file is registered on the orchestrator's call once the second opinion is asked, and the tool still says it is the fourth"
 # FIXTURE FIDELITY: §REGISTRY's plan, where T21, T22, T23 and T25 fix lib/shared.sh; the real verb; the stub claude above.
 # fails-when: a fourth fix with neither a call nor a ruling is born, or its refusal does not name --call; a call is taken
 # with no cause, or beside a ruling; an objection is passed over with no --kept; a call is taken with no opinion asked,
 # is not recorded as a ruling of its row with its cause, belongs and words, or the line saying it is a fourth fix is gone.
-FC_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 FC_CALL='the shared helper is split, so each caller owns its part'
 fc_call() { poke "$REX" task-add "$1" --born 'review S2 on' --call "$FC_CALL" --cause 'four fixes on one helper' --belongs 'lib/shared.sh' "${@:2}"; }
 fc_log() { log_untag < "$(plan_fixture_log "$PEX")"; }
@@ -858,13 +864,13 @@ expect_eq "FC-5 a fourth fix on the orchestrator's call, the opinion passing: bo
 expect_contains "FC-5b …the tool still says it is a fourth fix on the file" "T28 is a fourth fix on lib/shared.sh: T21, T22, T23, T25, T27 already fix it" "$OUT"
 expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words" \
   "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
-POKE_BOUND="$FC_WAS"
+unbound
 
 section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"
 # fails-when: an approval's only giver is the orchestrator's editor; it is given twice; the words differ; a step's is refused;
 # one is taken on words no prompt the person typed holds, or on a prompt a program sent (said_as sdk).
-AB_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-RAB="$(make_repo approved-by)"; ( cd "$RAB" && git commit -q --allow-empty -m init )
+bound 180
+RAB="$(made_repo approved-by)"
 PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_k() { log_untag < "$(run_log "$PAB")" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
@@ -877,13 +883,13 @@ for k in 'plan step3 approved' 'step0 step0 yes, step0 as shown'; do read -r AN_
   expect_eq "AN-1 with its card never drawn, approve $AN_N on a whole message the person typed is refused (exit 1), naming the card that asks it; nothing appended" "1|yes|0" \
     "$RC|$(ab_said "$OUT" "none is open.*card.sh $AN_C draws its card")|$(ab_k approval | grep -c .)"; done
 ab_ask 3
-spoke "$RAB" approve plan 'approved, go ahead'; AU="$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
-said_as sdk "$RAB" 'approved, go ahead'; spoke "$RAB" approve plan 'approved, go ahead'; AU="$AU|$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'stand in no prompt the user typed')"
+spoke "$RAB" approve plan 'approved | ship it'; AU="$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
+said_as sdk "$RAB" 'approved | ship it'; spoke "$RAB" approve plan 'approved | ship it'; AU="$AU|$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'stand in no prompt the user typed')"
 expect_eq "AU-1 approve plan on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0|yes" "$AU"
-said_as typed "$RAB" 'approved, go ahead'; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan 'approved, go ahead'
+said_as typed "$RAB" 'approved | ship it'; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan 'approved | ship it'
 expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by '"$GIT_AUTHOR_NAME"'')"
 AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../payload/.claude-plugin/plugin.json" | head -1)"
-expect_regex "AB-1b …the git user, the reply verbatim, the sum of the text it approved, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved, go ahead\|sum='"$(cksum < "$PAB")"'\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
+expect_regex "AB-1b …the git user, the reply verbatim but its bar as ¦, the sum of the text it approved, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved ¦ ship it\|sum='"$(cksum < "$PAB")"'\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
 ab_at 3; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan 'approved'
 expect_eq "AB-3 a second approve plan is refused (exit 1) as recorded once, the plan unchanged and nothing appended" "1|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
 printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767261600 poke "$RAB" plan-amend; said_as typed "$RAB" 'adopt the added section'
@@ -898,12 +904,12 @@ expect_eq "AS-1 approve refuses a placeholder for step2 and step1 on words no pr
 AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the reply verbatim, the plan's sum and the version, step1's ask closed at its instant" \
   "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=yes, step1 as shown|sum=$(cksum < "$PAB")|v=$AB_V|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
 spoke "$RAB" approve step1 'yes again'; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
-RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+RAB="$(made_repo approved-15)"; git -C "$RAB" checkout -q -b wave/01-fixture
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_ask 3; said_as typed "$RAB" approved; spoke "$RAB" approve plan 'approved'; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
 expect_eq "AS-4 the plan's approval answers the steps before it: at 15 with none of theirs it is taken, the only one, and a commit at Step 4 admitted" "0|1|0" "$AS|$GATE_RC"
-POKE_BOUND="$AB_BOUND_WAS"
+unbound
 
 section "§PARTS: the release-entry parts render in the checkout they run from: a row's tree commits on its own branch and the working branch stays put, the working branch's checkout moves it, and the part line names the tree (REQ-12 AC-12.1, AC-12.2)"
 # fails-when: a verb run from the row's tree commits on the working branch or moves it, leaves the tree's branch or its
@@ -989,7 +995,7 @@ expect_contains "PA-9b …and its part line names the working branch and the che
 section "§START: start <id> records the birth, renders the brief and makes the tree of a row the plan holds, then owes one task-list entry, at the end (REQ-14 AC-14.1, REQ-18 AC-18.1)"
 # fails-when: after start the log lacks the row's birth, or its brief or its tree is missing; the owed line names more
 # than one entry, or asks for the entries after it to be made again.
-SR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
+bound 120
 RSR="$(make_repo start)"
 ( cd "$RSR" && printf '.bionic\n' > .gitignore && git add .gitignore && git commit -qm base && git checkout -q -b wave/01-fixture ) >/dev/null 2>&1
 PSR="$(plan_fixture "$RSR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave \
@@ -1016,11 +1022,11 @@ expect_eq "START-3c …and it owes no new entry: the one it has goes in progress
   "poker: start — owed: mark the task-list entry 4/T7: Start the row in progress." "$(printf '%s\n' "$OUT" | tail -1)"
 poke "$RSR" start T7-r4
 expect_contains "START-4 a name typed as the row is refused, naming the form that starts it" "start T7 T7-r4 starts row T7" "$OUT"
-POKE_BOUND="$SR_BOUND_WAS"
+unbound
 
 section "§GREW: the tick's line for a grown plan names the entry the new row owes, at the end of the list, and no other (REQ-18 AC-18.1)"
 # fails-when: the line asks for a delete or a recreate, names a row the digest already held, or names no entry.
-GR_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=120
+bound 120
 new_roster "$RSR"; forget_digest "$RSR"; poke "$RSR" tick
 ta_add "$RSR" T8 4 build 'Add the row. It is born mid-run.' bionic:implementor '—' 30 REQ-1 lib/g.sh
 expect_eq "GREW-0 precondition: task-add of the new row exits 0" "0" "$RC"
@@ -1037,7 +1043,7 @@ poke "$RSR" tick
 GR2_LINE="$(outg 'poker: RECONCILE' || :)"
 expect_eq "GREW-2b the tick names the row put above the table's end, and not the last row" \
   "poker: RECONCILE — the ## Tasks table grew since the last tick: add the task-list entry 4/T9: Put the row above at the end of the list" "$GR2_LINE"
-POKE_BOUND="$GR_BOUND_WAS"
+unbound
 
 section "§LIMITS-FIRST: known-limits-part renders into the doc row's own branch from any folder, with no release entry on the working branch, and the entry then lands holding the part (REQ-10 AC-10.1)"
 # fails-when: the verb takes the caller's branch or the working branch while the row is active with a tree of its own, or
@@ -1141,6 +1147,8 @@ poke "$RST" instruct dispose I1 file --by D1
 expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
+said_as typed "$RST" 'go on | stop' 'that is all | thanks'; spoke "$RST" instruct 'go on | stop'; ST_B="$RC"; spoke "$RST" end 'that is all | thanks'
+expect_eq "ST-8 instruct and end take words holding a bar, each as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
@@ -1215,7 +1223,7 @@ expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
 # fails-when: the tick reads this roster only, so the pass is quiet (AV-1, AV-3); a row a live roster holds is named
 # (AV-2); an unreadable plan reads as none (AV-4).
-AV_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
+bound 180
 RAV="$(make_repo active-orphan)"; new_roster "$RAV"
 AV_P="$(wave_plan_at "$RAV" 'epic-99-fixture/wave-01-fixture.plan.md' "-" "| T4 | 4 | build | w | — | — | 60 | REQ-x | a.sh | pending |")"
 AV_LOG="$(plan_fixture_log "$AV_P")"; AV_OLD="5f5f5f5f-0000-4000-8000-000000000055"; AV_RF="$(roster_of "$RAV" "$AV_OLD")"
@@ -1230,15 +1238,15 @@ backdate "$AV_RF" 7200; av_pass
 expect_eq "AV-3 …its files past the sweep's window, the session dead: GONE T4" "2|1" "$AV_N"
 AV_RC=0; bash -c '. "$1/patrol.sh" && patrol_rows_orphan "$2"' _ "$SP_SCR/lib" "$RAV/none.plan.md" || AV_RC=$?
 expect_eq "AV-4 the orphan reader over a plan it cannot read exits 2, never none" "2" "$AV_RC"
-POKE_BOUND="$AV_BOUND_WAS"
+unbound
 
 section "§HELD-FOR: a row held for a named fact is owed nothing until that fact arrives; hold refuses a fact the tool cannot check (REQ-25 AC-25.1, AC-25.2)"
 # T2's writer met its record and committed past the working head, so the tick owes NOT-LANDED T2; held until T1
 # lands, the tick owes nothing for it, and once T1's landing is in the log the tick owes it again.
 # fails-when: the tick reads no held event (HF-1); a held row stays quiet whatever its fact reads (HF-2); a fact of no
 # known form, or a row the plan does not hold, is written (HF-3, HF-4).
-HF_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-HF="$(make_repo held-for)"; ( cd "$HF" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+bound 180
+HF="$(made_repo held-for)"; git -C "$HF" branch -M main
 HF_D=".bionic/docs/record/wave-01-fixture"
 HF_P="$(vc_plan "$HF" \
   "| T1 | 4 | build | the row it waits on | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
@@ -1282,14 +1290,14 @@ printf 'run/v1|ev=published|row=T1|commit=%s|kind=record|by=orchestrator|at=2026
 seal_fixture "$HF_P" "$HF_LOG"
 hf_tick
 expect_eq "HF-2 (AC-25.2) once T1's landing is in the log the fact has arrived: the tick owes NOT-LANDED T2 again" "1" "$(hf_said)"
-POKE_BOUND="$HF_BOUND_WAS"
+unbound
 
 section "§CYCLE: a dependency cycle among open rows is a close that could not be forecast, the same on the sheet, the card, the tick and the decision wait line, and the card refuses a sheet that says no task is open while tasks are left (REQ-27 AC-27.1, AC-27.2, AC-27.3)"
 # T1 and T2 pending, each waiting on the other.
 # fails-when: the chain reader drops the scheduler's cycle answer, so the sheet, the card, the tick or the wait line
 # reads an empty chain as no task open and forecasts a close (CY-1 to CY-4); the card draws a sheet whose chain says no
 # task is open while its work.left counts tasks (CY-5).
-CY="$(make_repo cycle)"; ( cd "$CY" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CY="$(made_repo cycle)"; git -C "$CY" branch -M main
 CY_P="$(vc_plan "$CY" \
   "| T1 | 4 | build | the first of the pair | implementor | T2, approval:D4 | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
   "| T2 | 4 | build | the second of the pair | implementor | T1 | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
@@ -1334,7 +1342,7 @@ expect_eq "CY-5b …the same sheet with work.left 0 is not refused so (exit not 
 
 section "§CLOSE-LINE: the pass's status line prints the close it worked out whenever the chain was read, and says the chain could not be read only when sitrep_chain says unread, a cycle keeping its own words"
 # fails-when: sitrep_gather leaves the unread default over a chain that read, so the tick's status line says the chain could not be read beside a CHAIN line that names it (CLL-1); or the fix reads an unread chain as read (CLL-2).
-CLL="$(make_repo closeline)"; ( cd "$CLL" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CLL="$(made_repo closeline)"; git -C "$CLL" branch -M main
 CLL_P="$(vc_plan "$CLL" \
   "| T1 | 4 | build | the head of a chain | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
   "| T2 | 4 | build | the tail of a chain | implementor | T1 | 30 | REQ-1 | lib/b.sh | pending | — | — |")"
@@ -1346,7 +1354,7 @@ expect_eq "CLL-0 precondition: the tick names the chain it read, T1 then T2, 60 
 expect_eq "CLL-1 the status line over a chain that read prints a close time, and not that the chain could not be read" "1|0" \
   "$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close [0-9][0-9]*:[0-9][0-9]')|$(printf '%s\n' "$CLL_TICK" | /usr/bin/grep -c 'the chain could not be read')"
 # Two rows of one id make units_chain refuse its nodes, which is the one way a plan that binds leaves the chain unread.
-CLU="$(make_repo closeline-unread)"; ( cd "$CLU" && git commit -q --allow-empty -m init && git branch -M main ) >/dev/null 2>&1
+CLU="$(made_repo closeline-unread)"; git -C "$CLU" branch -M main
 CLU_P="$(vc_plan "$CLU" \
   "| T1 | 4 | build | the head of a chain | implementor | — | 30 | REQ-1 | lib/a.sh | pending | — | — |" \
   "| T1 | 4 | build | the same id again | implementor | — | 30 | REQ-1 | lib/b.sh | pending | — | — |")"

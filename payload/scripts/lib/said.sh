@@ -84,6 +84,12 @@ said_marker() {
 # One fold for both sides of the match and every line a caller writes.
 _SAID_FOLD_JQ='def fold: gsub("[\\s\\p{Cc}]+"; " ") | sub("^ "; "") | sub(" $"; "");'
 
+# A log field holds no `|`: a message is written, and compared, with each as `¦`.
+SAID_BAR='¦'
+said_recorded() {  # <text> -> the text as the run's log records it
+  printf '%s' "${1//|/$SAID_BAR}"
+}
+
 # said_fold <text> -> runs of white space and controls made one space, ends trimmed. A line at a time: a whole text is quadratic.
 said_fold() {
   command -v jq >/dev/null 2>&1 || return 2
@@ -152,7 +158,7 @@ SAID_NAMES
 
 # _said_in <text> <after> <transcript> -> `said` or `none`, one streaming pass; non-zero when unreadable.
 _said_in() {
-  jq -nrR --arg n "${1:-}" --arg after "${2:-}" "$_SAID_FOLD_JQ"'
+  jq -nrR --arg n "${1:-}" --arg after "${2:-}" --arg bar "$SAID_BAR" "$_SAID_FOLD_JQ"'
     def whole: (capture("<command-args>(?<a>[\\s\\S]*?)</command-args>") | .a | fold) // .;
     def words: if type == "string" then . elif type == "array" then [.[] | objects | select(.type == "text") | .text | strings] | join(" ") else "" end;
     def typed:
@@ -160,11 +166,12 @@ _said_in() {
       elif .type == "attachment" and .isSidechain != true and .attachment.type? == "queued_command" and .attachment.isMeta != true and (.attachment.origin.kind? // "") == "human" then .attachment.prompt | words
       else empty end;
     def unpasted: gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content\\b[^>]*>"; " ") | fold;
-    ($n | fold) as $w
+    def rec: gsub("[|]"; $bar);
+    ($n | fold | rec) as $w
     | if $w == "" then "none"
       else
         first((inputs | fromjson? | objects | select($after == "" or ((.timestamp | strings) // "") > $after)
-          | (try typed catch empty) | unpasted | whole | select(. == $w) | "said"), "none")
+          | (try typed catch empty) | unpasted | whole | rec | select(. == $w) | "said"), "none")
       end' "$3" 2>/dev/null
 }
 

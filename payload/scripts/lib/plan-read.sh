@@ -476,7 +476,7 @@ allowance_value() {
   if [ -n "$v" ]; then read -r ALLOWANCE_N v ALLOWANCE_BY <<< "$v"; set -- "$ALLOWANCE_N" "$v"
   elif [ "$2" = size-room ]; then printf '0 plan\n'; return 1
   else
-    budget_text "$1" || :
+    budget_text "$1" || [ $? -ne 2 ] || return 2
     case "$2" in
       fix-cap) bionic_need units.sh units_fix_cap_of && v="$(units_fix_cap_of "$1" "$BUDGET_TEXT")" || return 1 ;;
       *) v="$(plan_read_header "$BUDGET_TEXT" "$2")" || return 1; v="${v#*=}"; v="${v//,/}"
@@ -535,8 +535,10 @@ plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` e
 budget_text() {  # <plan> -> BUDGET_TEXT: the text step3's approval kept (Steps 0-2 keep no rows), else the plan
   BUDGET_TEXT="$1"; BUDGET_SOURCE=plan
   bionic_need reader.sh reader_q_approved && reader_q_approved "$1" step3 2>/dev/null || return 1
-  bionic_need owed.sh owed_approved && BUDGET_TEXT="$(owed_approved "$1")" && BUDGET_SOURCE=approved || BUDGET_TEXT="$1"
-  return 0
+  bionic_need owed.sh owed_approved || return 0
+  BUDGET_TEXT="$(owed_approved "$1")" && BUDGET_SOURCE=approved && return 0
+  [ $? -ne 2 ] || { BUDGET_SOURCE=""; return 2; }
+  BUDGET_TEXT="$1"
 }
 
 budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <raised|approved|plan>`
@@ -544,7 +546,7 @@ budget_rule() {  # <plan> <budget> -> `<amount> <allowance, 0 with no rule> <rai
   [ -f "${1:-}" ] || return 2
   case " $PLAN_BUDGETS " in *" ${2:-} "*) ;; *)
     printf 'budget_rule: no budget named %s; one of %s\n' "${2:-}" "$PLAN_BUDGETS" >&2; return 2 ;; esac
-  budget_text "$1" || :
+  budget_text "$1" || [ $? -ne 2 ] || return 2
   l="$(plan_budgets "$1" "$BUDGET_TEXT" | awk -v b="$2" '$1 == b')" || return 2
   a="$(allowance_value "$1" "overrun-$2")" || a=""
   set -- $l
