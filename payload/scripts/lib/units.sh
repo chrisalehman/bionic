@@ -247,7 +247,7 @@ units_section_sum() {
 }
 
 # units_section_kept <plan> <row> -> 1 when the section is not the approved text's, else its birth's sum; UNITS_KEPT
-# names the one judging it, empty for none; 2 unread facts; 3 no kept text.
+# names the one judging it, empty for none; 2 unread facts; 3 unkept.
 units_section_kept() {
   local a s
   UNITS_KEPT=""
