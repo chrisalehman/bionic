@@ -73,11 +73,12 @@ expect_eq "R4b: …nor one (1)" "1" "$(rule_rc approved end)"
 section "ACTS — whether an act's words must follow an open ask is the act's, in one table"
 # fails-when: an act owed its ask is taken with none open; one with none is held to an instant; a caller's act is no row.
 expect_eq "A1: the plan's approval with no ask open is refused whole message or not (4)" "4" "$(rule_rc 'adopt the second row' plan)"
-for a in step0 step1 step2 release standing decision fourth-fix release-reply; do
+for a in step0 step1 step2 release standing decision fourth-fix release-reply confirmation; do
   expect_eq "A1b: $a, owed its ask first, with none open (4)" "4" "$(rule_rc 'adopt the second row' "$a")"; done
 expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' raise 2026-06-01T00:00:00Z)"
-expect_eq "A3: a row's approval follows its ask when one is open (1)…" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-06-01T00:00:00Z)"
-expect_eq "A3b: …and reads any whole message when none is (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' approval)"
+expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-06-01T00:00:00Z)"
+expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc 'Not approved yet. Fix T3 first.' approval)"
+expect_eq "A3c: …and the same words typed after it are taken (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-01-01T10:00:00Z)"
 expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc 'adopt the second row' no-such-act)"
 SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh \
   | /usr/bin/grep -v '^ *#' | sed -n -e 's/.*said_check "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' -e 's/.*poker_said "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' \

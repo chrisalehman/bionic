@@ -18,6 +18,7 @@
 #            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
 #            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4); a
 #            head that is no commit here is not held, with one line (fg5).
+#   §COPIES  a copy the check refuses opens approve:copy:<id> on the bound run, once (cp1).
 #   §BASE    release_base: the nearest tag merged into the branch, read in one git start (RB-1) or tag by tag (RB-2).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
@@ -291,6 +292,18 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "0|figures: 0123456789ab is no commit here, so the counts tests/lib/size.ceiling states at it are not held|figures: 2 limits, 2 counts, 1 ceilings agree" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
+
+section "§COPIES: a copy the check refuses opens the person's ask of its approval on the bound run"
+# fails-when: the check asks the person to approve a copy and opens no ask, so that approval is always refused.
+CP_B="$(git -C "$P" rev-parse HEAD)"
+for f in c1 c2; do for i in 1 2 3 4 5 6; do echo "echo \"the copied fixture line $i, long enough to count\""; done > "$P/bin/$f.sh"; done
+git -C "$P" add bin && git -C "$P" commit -qm copies
+cp_run() { CP_OUT="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT="$P" "$@" bash "$J/tests/lib/copies.sh" "$CP_B" HEAD 2>&1)"; CP_RC=$?; }
+cp_asks() { /usr/bin/grep -c "|ev=ask|key=approve:copy:$CP_ID|" "$(plan_fixture_log "$RC_PLAN")"; }
+cp_run; CP_ID="$(printf '%s\n' "$CP_OUT" | sed -n 's/.*(copy:\([0-9a-f]*\)).*/\1/p')"; CP_N="${#CP_ID}|$CP_RC|$(cp_asks)"
+mkdir -p "$P/.bionic/tmp" && printf 'plan=%s\n' "$RC_PLAN" > "$P/.bionic/tmp/engaged-cp-session.state"; cp_run CLAUDE_CODE_SESSION_ID=cp-session; cp_run CLAUDE_CODE_SESSION_ID=cp-session
+expect_eq "(cp1) with no session bound the refusal opens no ask; bound, it opens approve:copy:<id> on the run once over two checks, rc 1 each" \
+  "12|1|0|1|1" "$CP_N|$CP_RC|$(cp_asks)"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.
