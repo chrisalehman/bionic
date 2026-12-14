@@ -20,7 +20,7 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
   exit 2
 }
 poker_unkept() {
-  die "REFUSED — the run of $1 holds the plan's approval and no kept text of it, so $2. Nothing was written. Fix: bash ${HOOK_DIR}/session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+  bionic_need plan-read.sh budget_unkept; die "REFUSED — $(budget_unkept "$1" "$2" "nothing was written") Fix: $BUDGET_WAY_BACK"
   exit 1
 }
 
