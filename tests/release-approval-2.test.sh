@@ -28,6 +28,7 @@ fc_decision() {
     END { done() }'
 }
 # fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
+fc_relask() { ( cd "$RFC" && BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open approve:release "approve: release" r' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
 fc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open "$4" "budget: ${4#budget:}" "$5"' _ "$FC_LIB" "$RFC" "$PFC" "$1" "$2" ) >/dev/null 2>&1; }
 # fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
 # wraps onto and read without its dash
@@ -215,7 +216,9 @@ $(fc_reads "$FC_C")"
 expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
 poke "$RFC" approve release 'ship it'; FC_AU="$RC|$(fc_appr release | grep -c .)"; said_as sdk "$RFC" 'ship it'; poke "$RFC" approve release 'ship it'
 expect_eq "WORD-2a approve release on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0" "$FC_AU|$RC|$(fc_appr release | grep -c .)"
-said_as typed "$RFC" 'ship it'; poke "$RFC" current 8 --check; FC_WN_OWED="$(ck_ans)"; poke "$RFC" approve release 'ship it'
+said_as typed "$RFC" 'ship it'; poke "$RFC" approve release 'ship it'
+expect_eq "WORD-2d with no release card's ask open, the typed 'ship it' approves nothing (exit 1), naming the card that asks it" "1|0|yes" "$RC|$(fc_appr release | grep -c .)|$(fc_has "$OUT" 'none is open, so no message the person typed answers it; nothing was appended. Fix: release-approval draws its card')"
+fc_relask; poke "$RFC" current 8 --check; FC_WN_OWED="$(ck_ans)"; poke "$RFC" approve release 'ship it'
 FC_WD_OWED=no; [ -z "$(fc_settle)" ] || FC_WD_OWED=yes
 poke "$RFC" current 8 --check; FC_WY_OWED="$(ck_ans)"
 expect_eq "WORD-2e with the release approved at the head, no settlement is written and current 8 --check refuses (exit 0: would refuse) on the regression owed" "1|1|owed" "$(fc_appr release | grep -c .)|$(ck_ans)|$(fc_regline | cut -f2)"
@@ -237,7 +240,7 @@ fc_plan "$(fc_floor "$FC_B" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head owed, naming the suite" "owed	a.test.sh" "$(fc_fj)"
 expect_eq "OF-1b …proof_merge_ask exits 2 there, printing the owed suite and no merge line" "a.test.sh|rc=2" "$(fc_mu "$FC_R")"
-poke "$RFC" approve release 'ship it'
+fc_relask; poke "$RFC" approve release 'ship it'
 poke "$RFC" current 8 --check
 expect_eq "OF-3 the release approved at the head writes no settlement: current 8 --check refuses (exit 0: would refuse) on the regression owed, never covered" "1|1|owed|" "$(fc_appr release | grep -c .)|$(ck_ans)|$(fc_regline | cut -f2)|$(fc_settle)"
 expect_contains "OF-3b …naming the pass or a fix row as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
@@ -806,26 +809,30 @@ ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/pla
 expect_eq "RA-1 a raise line written before raises named their allowance reads as the fix cap's: listed with its row among the calls, and the cap is its 3" \
   "1|3" "$(fc_calls raise | /usr/bin/grep -cx 'T9: fix-cap 2 to 3 — no reason recorded')|$(ra_lib units_fix_cap "$PFC")"
 fc_plan "$FC_GOOD
-run/v1|ev=approval|key=size-room|by=fixture|said=47,000 characters|at=2026-10-12T10:20:00Z" "" ra_rule
+run/v1|ev=approval|key=size-room|by=fixture|said=room for T9: 47,000 characters|n=47000|at=2026-10-12T10:20:00Z" "" ra_rule
 ( cd "$RFC" && bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$FC_LIB" "$PFC" ) || echo "RA: the approved text of $PFC was not kept"
 RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
 expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, the person approved a room of 47,000, the cap is its rigor's default" \
   "0 10000 approved|47000 fixture|1" "$RA_BEFORE"
-poke "$RFC" approve raise overrun-tests 'raise tests to 12000'; RA_UNSAID="$RC|$(ra_said)|$(fc_has "$OUT" 'a raise of overrun-tests is the user')"
+poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000'; RA_UNSAID="$RC|$(ra_said)|$(fc_has "$OUT" 'a raise is the user')"
 expect_eq "RA-3 words no prompt holds: refused (exit 1) by the words check, nothing appended" "1|0|yes" "$RA_UNSAID"
-said_as typed "$RFC" 'raise tests to 12000' 'raise tools to 900' 'room to 50,000' 'cap to 4' 'down to 9000'
-poke "$RFC" approve raise overrun-tools 'raise tools to 900'; RA_UNSTATED="$RC|$(ra_said)"
+said_as typed "$RFC" 'raise tests to 12000' 'raise tools to 900' 'room to 50,000' 'Give T9 one more fix: fix-cap 4' 'down to 9000'
+poke "$RFC" approve raise overrun-tools 900 'raise tools to 900'; RA_UNSTATED="$RC|$(ra_said)"
 expect_eq "RA-4 an allowance the approved plan does not state: refused (exit 1), nothing appended" "1|0" "$RA_UNSTATED"
 expect_contains "RA-4b …naming the allowance and the words" 'no overrun-tools to raise, so "raise tools to 900"' "$OUT"
-poke "$RFC" approve raise overrun-tests 'down to 9000'
+poke "$RFC" approve raise overrun-tests 9000 'down to 9000'
 expect_eq "RA-5 a number not above the allowance's value: refused (exit 1) naming it, nothing appended" "1|0|yes" \
-  "$RC|$(ra_said)|$(fc_has "$OUT" '"down to 9000" names no number above its value, 10000')"
+  "$RC|$(ra_said)|$(fc_has "$OUT" '9000 is not above its value, 10000')"
+# fails-when: the raise reads the first digits, so T9 is the number.
+poke "$RFC" approve raise fix-cap 9 'Give T9 one more fix: fix-cap 4'
+expect_eq "RA-5b a number that stands in the message only inside T9: refused (exit 1) as not the number given, nothing appended" "1|0|yes" \
+  "$RC|$(ra_said)|$(fc_has "$OUT" "'9' does not stand in the person's message")"
 fc_ask budget:tests:T1 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
 fc_ask budget:code:T1 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
 fc_page --preview; RA_ASKED="$(fc_decisions | fc_flat)"
-poke "$RFC" approve raise overrun-tests 'raise tests to 12000'; RA_RC="$RC"
-poke "$RFC" approve raise size-room 'room to 50,000'; RA_RC="$RA_RC|$RC"
-poke "$RFC" approve raise fix-cap 'cap to 4'; RA_RC="$RA_RC|$RC"
+poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000'; RA_RC="$RC"
+poke "$RFC" approve raise size-room 50,000 'room to 50,000'; RA_RC="$RA_RC|$RC"
+poke "$RFC" approve raise fix-cap 4 'Give T9 one more fix: fix-cap 4'; RA_RC="$RA_RC|$RC"
 expect_eq "RA-6 the person's words raise each of the three kinds (exit 0 each)" "0|0|0" "$RA_RC"
 expect_eq "RA-7 AC-10.1 budget-rule tests prints 12000 approved+raise, the code room 50000 and the fix cap 4: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME|4" "$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"

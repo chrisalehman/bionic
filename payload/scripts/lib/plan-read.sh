@@ -470,9 +470,9 @@ allowance_value() {
   [ -f "${1:-}" ] && bionic_need proof.sh proof_facts_at && proof_facts_at "$1" || return 2
   v="$(_proof_facts_awk -F'|' -v a="$2" "$(proof_fact_awk)$_PLAN_RAISE_AWK"'
     ev() == "raise" && raise_of() == a { r = line_kv("to"); rb = line_kv("by") }
-    a == "size-room" && ev() == "approval" && line_kv("key") == a { w = line_kv("said"); sb = line_kv("by"); s = 1 }
+    a == "size-room" && ev() == "approval" && line_kv("key") == a { w = line_kv("n"); sb = line_kv("by"); s = 1 }
     END { if (r != "") print r + 0, "raised", rb
-      else if (s) { n = match(w, /[0-9][0-9,]*/) ? substr(w, RSTART, RLENGTH) : 0; gsub(/,/, "", n); print n + 0, "approved", sb } }')" || return 2
+      else if (s) print w + 0, "approved", sb }')" || return 2
   if [ -n "$v" ]; then read -r ALLOWANCE_N v ALLOWANCE_BY <<< "$v"; set -- "$ALLOWANCE_N" "$v"
   elif [ "$2" = size-room ]; then printf '0 plan\n'; return 1
   else

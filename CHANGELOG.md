@@ -120,7 +120,8 @@ counts against 2.10.0, so the next release is held to them.
   approve it with `approve plan '<your whole message>'`, typed after the ask. An amendment does not move a stated
   allowance; raise it with `approve raise`. Registering a task twice is refused.
 - **Your words are your whole message.** Every approval, raise, ruling and move takes the whole message you typed,
-  after its ask when there is one; a quote from a message is refused.
+  after its ask when there is one; a step's approval or the release's has one, so its card is drawn first. A raise or
+  the size room states its number, which must stand in your message as a word: `approve raise fix-cap 2 '<message>'`.
 - **A fix the orchestrator makes past a stop is a recorded call.** A fourth fix on one file takes `task-add … --call
   '<what changed>' --cause '<why>' --belongs '<where>'`, or your `--ruled` words; a raise of the fix cap takes `--why`;
   one more whole run takes `regression-run --repeat --why '<why>'`.

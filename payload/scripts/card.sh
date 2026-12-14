@@ -1309,7 +1309,7 @@ _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 o
     dl="$(_card_disposals "$1" | awk -F'\t' -v id="$id" '$1 == "again" && $2 == id { print $3; exit }')"
     case "$dl" in *' said="'*'"') w="${dl#*said=\"}"; w="${w%\"}" ;; *) w="" ;; esac
     plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
-    [ -n "$w" ] && bionic_need said.sh user_said && user_said "$w" "$plan" && continue
+    [ -n "$w" ] && bionic_need said.sh user_said && user_said "$w" "$plan" again && continue
     _card_inherit_refuse "$l" "carried twice already (from=$f), and its again: carries no words the person typed: again: $id said=\"<their words>\", or fix it as REQ-<n>, or close it"
   done <<< "$2"
 }

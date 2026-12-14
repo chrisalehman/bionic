@@ -242,14 +242,25 @@ section "§GRANTS: a put names the approval one option grants, and the person's 
 # fails-when: an approval is written for the ruling alone, another option, the orchestrator's call or words not typed; a bad grant is put.
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
-gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000 characters}"; GR_P=$RC; }
+gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}"; GR_P=$RC; }
 gr_rule() { LOG_AT=2026-01-01T10:01:00Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
 gr_ask() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
 OWED_ROOT="$RG" OWED_PLAN="$PG" OWED_SID="$SID" bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:size-room t r' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib"
 said_as typed "$RG" 1 2; gr_put D1; GR_ASK="$(gr_ask)"
 expect_eq "GR-1 the typed 1 rules D1 and writes the approval in the put's words, by the person, via D1, which the room reads, its ask closed" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0" \
-  "$(gr_rule D1 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000 characters|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=22,000 characters|via=D1|" "$LG")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)"
+  "$(gr_rule D1 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=22,000|n=22000|via=D1|" "$LG")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)"
 gr_put D2; expect_eq "GR-2 a typed 2 grants nothing" "0|0|0" "$(gr_rule D2 2)"
+# fails-when: a grant reads the first digits, so an id in the reply grants option 2.
+GR_N=6; for r in 'D%s: 2|1' 'D5: 1. D%s: what about T2 first?|0' 'D%s: not until REQ-2 is settled|0' 'D5: 1, and a question on D%s|0' 'D%s option 2|1'; do
+  GR_D="D$GR_N"; GR_W="$(printf "${r%|*}" "$GR_N")"; said_as typed "$RG" "$GR_W"; gr_put "$GR_D" '2=size-room:22,000'
+  expect_eq "GR-6 \"$GR_W\" grants $GR_D's option 2 only where 2 is the word after $GR_D (${r#*|})" "0|0|${r#*|}" "$(gr_rule "$GR_D" "$GR_W")"; GR_N=$((GR_N + 1)); done
+# fails-when: the room is read from the message, so its T9 is the room.
+R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
+sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
+said_as typed "$R7" 'room for T9: 3,000'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R7" approve size-room 9 'room for T9: 3,000'; GR_R="$RC|$(grep -c '|key=size-room|' "$L7")"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R7" approve size-room 3000 'room for T9: 3,000'
+expect_eq "GR-7 approve size-room records the room stated beside the message only where it stands there whole: 9 refused, 3000 taken and read" "1|0|0|1|3000 $GIT_AUTHOR_NAME" \
+  "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*said=room for T9: 3,000|n=3000|" "$L7")|$(bash "$BIONIC_SCRIPTS_DIR/payload/scripts/card.sh" size-room "$P7")"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b)"
 gr_put D4; expect_eq "GR-4 a 1 the person did not type grants nothing" "0|1|0" "$(gr_rule D4 '1, typed nowhere')"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b'; do
@@ -854,7 +865,14 @@ PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'e
 ab_k() { log_untag < "$(run_log "$PAB")" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
+# ab_ask <n>…: each step's card ask, at 10:00, before the typed 10:05.
+ab_ask() { local n; for n in "$@"; do OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1" && owed_open "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$PAB")"; done; }
 ab_at 3; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'TBD'; expect_eq "AB-0b approve plan refuses a placeholder for the user's words (exit 1), appending nothing" "1|0" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
+said_as typed "$RAB" 'yes, step0 as shown' approved
+for k in 'plan step3 approved' 'step0 step0 yes, step0 as shown'; do read -r AN_N AN_C AN_W <<< "$k"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve "$AN_N" "$AN_W"
+  expect_eq "AN-1 with its card never drawn, approve $AN_N on a whole message the person typed is refused (exit 1), naming the card that asks it; nothing appended" "1|yes|0" \
+    "$RC|$(ab_said "$OUT" "none is open.*card.sh $AN_C draws its card")|$(ab_k approval | grep -c .)"; done
+ab_ask 3
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved, go ahead'; AU="$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
 said_as sdk "$RAB" 'approved, go ahead'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved, go ahead'; AU="$AU|$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'stand in no prompt the user typed')"
 expect_eq "AU-1 approve plan on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0|yes" "$AU"
@@ -868,7 +886,7 @@ printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=17672
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'adopt the added section'
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
-OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1" && owed_open approve:step1 t q' _ "${S46_LIB%/*}/owed.sh"
+ab_ask 0 1 2
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step2 'TBD'; AS="$RC|$(ab_k 'approval|key=step2|' | grep -c .)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes, step1 as shown'; AS="$AS|$RC|$(ab_k 'approval|key=step1|' | grep -c .)"
 for k in step0 step1 step2; do said_as typed "$RAB" "yes, $k as shown"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve "$k" "yes, $k as shown"; AS="$AS|$RC"; done
@@ -879,7 +897,7 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve step1 'yes again'; expect_eq "
 RAB="$(make_repo approved-15)"; ( cd "$RAB" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
-said_as typed "$RAB" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
+ab_ask 3; said_as typed "$RAB" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RAB" approve plan 'approved'; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
 expect_eq "AS-4 the plan's approval answers the steps before it: at 15 with none of theirs it is taken, the only one, and a commit at Step 4 admitted" "0|1|0" "$AS|$GATE_RC"
 POKE_BOUND="$AB_BOUND_WAS"
 

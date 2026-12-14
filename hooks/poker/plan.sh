@@ -784,10 +784,10 @@ EOF
     # A drop of a planned whole run, or of a row written and not yet registered, frees every row that waits on it, so it
     # is the person's words that say so.
     TA_DROP_ACT=""
-    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || TA_DROP_ACT="the drop of a planned whole run"
+    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || TA_DROP_ACT=drop-run
     TA_UNB="$(units_unborn "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop '<words>'"
-    ! printf '%s\n' "$TA_UNB" | awk -F'\t' -v r="$TA_ID" '$1 == r { f = 1 } END { exit !f }' || TA_DROP_ACT="${TA_DROP_ACT:-the drop of an unborn row}"
-    [ -z "$TA_DROP_ACT" ] || said_check "$TA_DROP" "$TA_PLAN" "$TA_DROP_ACT" || exit $?
+    ! printf '%s\n' "$TA_UNB" | awk -F'\t' -v r="$TA_ID" '$1 == r { f = 1 } END { exit !f }' || TA_DROP_ACT="${TA_DROP_ACT:-drop-unborn}"
+    [ -z "$TA_DROP_ACT" ] || said_check "$TA_DROP_ACT" "$TA_DROP" "$TA_PLAN" || exit $?
     units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
@@ -1035,7 +1035,7 @@ EOF
           die "task-add refused — $1; the ruling answers no refusal of $TA_ID on record, so the person was not asked: ask first, then task-add $TA_ID with --ruled '<the words they type>'."
           return 1
         fi
-        said_check --after "$at" "$TA_RULED" "$TA_PLAN" "a ruling on a fourth fix" || return 1
+        said_check fourth-fix "$TA_RULED" "$TA_PLAN" "$at" || return 1
         TA_BY="$(git -C "$REPO_REAL" config user.name 2>/dev/null)"
         case "$TA_BY" in ''|*'|'*) die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is born."; return 1 ;; esac
         TA_RULED_AT="$at"
@@ -2434,7 +2434,7 @@ RR_AGAINST_EOF
     read -r -a a <<< "$1"
     RP_VERB="${a[0]:-}"; RP_FN=""
     case "$RP_VERB:${#a[@]}" in
-      approve:2) RP_FN=approve_lines; AP_NAME="${a[1]}"; AP_REPLY="$RP_TEXT"; AP_WHY=""; [ "$RP_WHY" = - ] || AP_WHY="$RP_WHY" ;;
+      approve:2) RP_FN=approve_lines; AP_NAME="${a[1]}"; AP_REPLY="$RP_TEXT"; AP_WHY=""; AP_NUM=""; [ "$RP_WHY" = - ] || AP_WHY="$RP_WHY" ;;
       waive:2) RP_FN=waive_lines; WV_Q="${a[1]}"; WV_REPLY="$RP_TEXT"; WV_WHY_RAW=""
         proof_question_ok "$WV_Q" waive || [ "$RP_WHY" = - ] || WV_WHY_RAW="$RP_WHY" ;;
       finding-move:3)
@@ -2495,7 +2495,7 @@ RR_AGAINST_EOF
     done <<< "$RP_TABLE"
     # A short reply is held to its card's instant. The words are checked here once.
     RP_AFTER="${RP_HDR#*|at=}"; RP_AFTER="${RP_AFTER%%|*}"
-    said_check --after "$RP_AFTER" "$RP_TEXT" "$PV_PLAN" "a reply to the release approval card" || exit 1
+    said_check release-reply "$RP_TEXT" "$PV_PLAN" "$RP_AFTER" || exit 1
     if ! poker_hold_make; then
       die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose the reply's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written and the plan is unchanged. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh reply '<the same words>'"
       exit 2
@@ -2614,7 +2614,7 @@ RP_TABLE
     else
       line="order: given $(iso_now) \"$OR_WORDS\""
     fi
-    said_check "$OR_SAID" "$plan" "$([ -n "$OR_LIFT" ] && echo "lifting an order" || echo "an order")" || exit $?
+    said_check "order${OR_LIFT:+-lift}" "$OR_SAID" "$plan" || exit $?
     if [ "$mode" = log ]; then
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
       [ -d "$root/.bionic" ] || { mkdir -p "$root/.bionic" 2>/dev/null && printf '*\n' > "$root/.bionic/.gitignore"; }
@@ -2663,7 +2663,7 @@ RP_TABLE
       die "REFUSED — the project has no usable git user name to record as the one whose word moved the judge; nothing was written. Fix: git config user.name '<name>'."
       exit 1
     fi
-    said_check "$CF_WORDS" "$PV_PLAN" "moving the judge" || exit 1
+    said_check judge "$CF_WORDS" "$PV_PLAN" || exit 1
     if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "said=$(said_fold "$CF_WORDS")" "session=$SAID_SESSION"; then
       die "REFUSED — the judge event could not be appended to the run's log of $PV_PLAN; the judge is unchanged. run again: session-poker.sh check-from '<their words>'"
       exit 2

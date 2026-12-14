@@ -189,7 +189,7 @@ expect_eq "R-1 CONTROL before the amendment: the budget reads 100, and T1's edit
 pa_edited_before_words "$PR"; said_as typed "$RR" 'take the amended plan'
 pa_show "$RR" "$PA_EARLY"
 expect_eq "R-2 an amendment moving overrun-code, which the approved plan states, from 100 to 200 is refused (exit 1), naming it and the raise verb; nothing is asked" \
-  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "overrun-code.*approve raise overrun-code '<their words>'")|$(pa_drawn "$PR")"
+  "1|1|" "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "overrun-code.*approve raise overrun-code <n> '<their whole message>'")|$(pa_drawn "$PR")"
 pa_approve "$RR" 'take the amended plan'
 expect_eq "R-2b …and approve plan adopts nothing (exit 1): the budget still reads 100" "1|100 approved" "$RC|$(pa_bud)"
 sed -i.bak 's/^overrun-code: 200$/overrun-code: 100/' "$PR" && rm -f "$PR.bak"
@@ -220,7 +220,7 @@ expect_eq "A-0 setup: the release check reads the approved text" "1" "$(BIONIC_C
 awk '{ print } /^working-branch: / { print "fix-cap: 9" }' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
 pa_show "$RA" "$PA_EARLY"
 expect_eq "A-1 a fix-cap: line the plan never stated is refused (exit 1), naming the raise verb, which moves the cap" "1|1" \
-  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "approve raise fix-cap '<their words>'")"
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -c "approve raise fix-cap <n> '<their whole message>'")"
 awk '!/^fix-cap: 9$/ { print } /^working-branch: / { print "starts-raise: tick 484"; print "overrun-tools: 500" }' "$PA" > "$PA.n" && mv "$PA.n" "$PA"
 RA_FILES="$(pa_files | /usr/bin/grep -v 'wave-01-fixture.plan.md$')"
 expect_eq "A-2 CONTROL the line added by the edit alone is not read" "0" "$(pa_starts)"
@@ -259,7 +259,7 @@ pa_run "$PP"; cp "$(pa_lib owed.sh -- 'owed_approved "$1"' "$PP")" "$TMPROOT/pp.
 sed -e 's/^extra-cap: 5$/extra-cap: 6/' -e 's/^overrun-code: 100$/overrun-code: 101/' "$TMPROOT/pp.kept" > "$PP"
 po_three() {  # <lib dir> <poker> -> the parse's answer to extra-cap, its value, and the amendment's moves, as `<parse>|<value>|<moved>`
   local p v m
-  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$2" approve raise extra-cap 'raise it to 9' 2>&1; echo "rc=$?" )"
+  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$2" approve raise extra-cap 9 'raise it to 9' 2>&1; echo "rc=$?" )"
   case "$p" in *'approve raise takes'*rc=2) p=refused ;; *rc=[01]) p=admitted ;; *) p="other: $p" ;; esac
   v="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_value "$2" extra-cap' _ "$1" "$PP")" || v=none
   m="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_amended "$2" "$3"' _ "$1" "$PP" "$TMPROOT/pp.kept" | awk -F'\t' '$1 == "moved" { printf "%s%s", (n++ ? "," : ""), $2 }')"
