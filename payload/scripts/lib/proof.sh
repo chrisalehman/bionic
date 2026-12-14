@@ -440,6 +440,7 @@ proof_word_in() {
 #     finding: <n> <S1|S2|S3|S4> <on|off> <path>:<line>|- <title>
 #     shown: <n> <command>         a finding to fix
 #     sentence: <n> <sentence>     one to fix or defer
+#     restates: <n> <record>#<m>
 #
 # A `priority:` not the table's is refused.
 
@@ -467,8 +468,8 @@ _proof_priority_var() {
 #
 #     <n> <S> <reach> <path:line|-> <fix|defer|note> <shown 1|0> <title> <sentence|>
 #
-# exit 1 with the verb's refusal. proof_findings_each <record>... leads each one's lines by `<record><TAB>`, a
-# refusal by `!`; one start.
+# exit 1 with the verb's refusal. proof_findings_each <record>... leads each line by `<record><TAB>`, a refusal
+# by `!`, ending with the link or `-`; one start.
 proof_findings() {
   local out
   [ -f "$1" ] && [ -r "$1" ] || { printf "$_PROOF_NOSPAN" "$1"; return 1; }
@@ -534,10 +535,11 @@ _proof_findings_awk() {
       S[id] = f[3]; R[id] = f[4]; W[id] = f[5]; T[id] = t; ord[++cnt] = id
       next
     }
-    /^(shown|sentence):/ {
+    /^(shown|sentence|restates):/ {
       m = split($0, f, /[ \t]+/); k = f[1]; sub(/:$/, "", k)
-      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : "<what goes wrong for the person>")); next }
+      if (rest($0, 2) == "") { bad("has a " k ": line with nothing after its number (" $0 "); write " k ": <n> " (k == "shown" ? "<command>" : k == "restates" ? "<record>#<n>" : "<what goes wrong for the person>")); next }
       if (k == "shown") sh[f[2]] = 1
+      else if (k == "restates") rs[f[2]] = f[3]
       else if (f[2] in said) { bad("gives finding " f[2] " two sentence: lines; write one"); next }
       else said[f[2]] = rest($0, 2)
       named[f[2]] = k; next
@@ -555,8 +557,8 @@ _proof_findings_awk() {
         else if (p == "fix" && !(W[id] != "-" && (id in sh))) bad("sends finding " id " (" S[id] " " R[id] ") to fix, but shows it nowhere; write its <path>:<line> and shown: " id " <command>")
       }
       if (err != "") print (each ? rec "\t" : "") "!" err
-      else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id] }
-      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp)
+      else for (i = 1; i <= cnt; i++) { id = ord[i]; printf "%s%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s%s\n", (each ? rec "\t" : ""), id, S[id], R[id], W[id], pri[S[id] ":" R[id]], (id in sh), T[id], said[id], (each ? "\t" ((id in rs) ? rs[id] : "-") : "") }
+      split("", S); split("", R); split("", W); split("", T); split("", ord); split("", sh); split("", said); split("", named); split("", wp); split("", rs)
       hf = cnt = 0; want = err = ""
     }' "$@"
 }
@@ -695,7 +697,6 @@ proof_findings_standing() {
       P) case "$nl$_PROOF_REVIEWS" in *"${nl}R$tab$rec$tab"*) continue ;; esac; h="$a" ;;
       *) continue ;;
     esac
-    # Each record once, at its scopes' newest head.
     case "$nl$seen" in *"$nl$rec$nl"*) continue ;; esac; seen="$seen$rec$nl"
     if ! _proof_findings_of "$ga" "$docs/$rec"; then
       printf 'proof_findings_standing: the review %s cannot be read: %s\n' "$rec" "$_PROOF_GOT" >&2
@@ -1683,9 +1684,9 @@ _proof_findings_load() {
       for (i = 1; i <= n; i++) print "finding|ref=" o[i] it[o[i]] }')"
   _PROOF_FINDINGS_AT="$_PROOF_FACTS_KEY"
 }
-# proof_finding_key <var> <question> <title> -> <var>: a question's finding under one title is one, in any pass.
 proof_finding_key() { printf -v "$1" '%s|%s' "${2:--}" "$3"; }
-# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per finding restating it; 2 unread.
+# _proof_restated_load <plan> [<tree>] -> _PROOF_RESTATED, `<id><TAB><earlier id>` per restating finding, by link or
+# title; 2 unread.
 _PROOF_RESTATED=""; _PROOF_RESTATED_OF=""
 _proof_restated_load() {
   local k rec q cq="" new="" ps="" docs="" got="" seen="" nl=$'\n' tab=$'\t' out="" IFS=$' \t\n'
@@ -1710,16 +1711,31 @@ _proof_restated_load() {
   _PROOF_RESTATED="$out"; _PROOF_RESTATED_OF="$1$nl$_PROOF_REVIEWS"
 }
 _proof_restated_chain() {
-  local p n t key map="" e
+  local p n t l key map="" ids="" own e
   while IFS= read -r p; do
     [ -n "$p" ] && _proof_findings_of "$got" "$docs/$p" || continue
-    while IFS='	' read -r n _ _ _ _ _ t _; do
+    own=""
+    while IFS='	' read -r n _ _ _ _ _ t l; do
       [ -n "$n" ] || continue
+      l="${l##*"$tab"}"; own="$own$p#$n$nl"
       proof_finding_key key "$cq" "$t"
-      case "$nl$map" in *"$nl$key$tab"*) e="$nl$map"; e="${e##*"$nl$key$tab"}"; out="$out$p#$n$tab${e%%"$nl"*}$nl" ;; esac
+      if [ "$l" != - ]; then case "$nl$ids" in *"$nl$l$nl"*) out="$out$p#$n$tab$l$nl" ;; esac
+      else case "$nl$map" in *"$nl$key$tab"*) e="$nl$map"; e="${e##*"$nl$key$tab"}"; out="$out$p#$n$tab${e%%"$nl"*}$nl" ;; esac; fi
       map="$map$key$tab$p#$n$nl"
     done <<< "$_PROOF_GOT"
+    ids="$ids$own"
   done <<< "$ps$new"
+}
+# proof_restates_unnamed <plan> <rec> <path> [<tree>] -> `<id> <link>` per link to none.
+proof_restates_unnamed() {
+  local n t l nl=$'\n' tab=$'\t'
+  _proof_restated_load "$1" "${4:-}" || return 2
+  _proof_findings_of "$(proof_findings_each "$3")" "$3" || return 0
+  while IFS='	' read -r n _ _ _ _ _ t l; do
+    l="${l##*"$tab"}"
+    [ -n "$n" ] && [ "$l" != - ] || continue
+    case "$nl$_PROOF_RESTATED" in *"$nl$2#$n$tab$l$nl"*) ;; *) printf '%s#%s %s\n' "$2" "$n" "$l" ;; esac
+  done <<< "$_PROOF_GOT"
 }
 # _proof_reviews_load <plan> -> 0 with _PROOF_REVIEWS, per review proof the state keeps, `R<TAB><evidence><TAB><result>
 # <TAB><head><TAB><bound>`, each pass it replaced `P<TAB><evidence><TAB><head><TAB><question>`, and once per finding
