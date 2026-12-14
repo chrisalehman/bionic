@@ -195,6 +195,8 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 - The sign-in kept for the walk has not been shown to survive a close-out and a restart: both walks of this release ran before either had happened since the sign-in was made.
 - A decision on the release card that runs past six lines is cut: its sentence ends in an ellipsis, the further lines of its answers are dropped, and no record holds its whole text.
 - A review finding that a later pass restates under a reworded title is counted as two findings.
+- If saving an approved plan fails after its approval is recorded, allowances are read from the plan as it stands until the plan is approved again.
+- A message of yours that holds a vertical bar cannot be recorded as an approval, a waiver or a move; retype it without one.
 
 ### The landing numbers
 
