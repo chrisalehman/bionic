@@ -587,6 +587,7 @@ whole_run_at_head() {
       exit 1
     fi
     said_check end "$EN_WORDS" "$POKER_RUN_PLAN" || exit $?
+    EN_WORDS="$(said_recorded "$EN_WORDS")"
     if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
         && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
       die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
@@ -627,7 +628,7 @@ whole_run_at_head() {
     if [ -n "$IN_WORDS" ]; then
       n=instruct-home; [ "$IN_ACT" != given ] || n=instruct; [ "$IN_ACT" != lifted ] || n=instruct-lift
       said_check "$n" "$IN_WORDS" "$plan" || exit $?
-      IN_WORDS="$(said_fold "$IN_WORDS")"
+      IN_WORDS="$(said_recorded "$(said_fold "$IN_WORDS")")"
     fi
     if [ -n "$IN_BY" ]; then
       IN_WORDS="$(in_log="$(reader_log "$plan")" && decisions_list "${in_log%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }

@@ -788,7 +788,8 @@ EOF
     TA_UNB="$(units_unborn "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop '<words>'"
     ! printf '%s\n' "$TA_UNB" | awk -F'\t' -v r="$TA_ID" '$1 == r { f = 1 } END { exit !f }' || TA_DROP_ACT="${TA_DROP_ACT:-drop-unborn}"
     [ -z "$TA_DROP_ACT" ] || said_check "$TA_DROP_ACT" "$TA_DROP" "$TA_PLAN" || exit $?
-    units_drop_event "$TA_PLAN" "$TA_ID" "$TA_DROP" \
+    said_load || exit 2
+    units_drop_event "$TA_PLAN" "$TA_ID" "$(said_recorded "$TA_DROP")" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
     say "task-add — $TA_ID is dropped: its drop is in the run's log with the words given, and $TA_PLAN is unchanged."

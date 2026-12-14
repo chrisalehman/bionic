@@ -1146,6 +1146,8 @@ poke "$RST" instruct dispose I1 file --by D1
 expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || printf '%s\n' "$OUT" | tail -4 | sed 's/^/    | /'
+said_as typed "$RST" 'go on | stop' 'that is all | thanks'; spoke "$RST" instruct 'go on | stop'; ST_B="$RC"; spoke "$RST" end 'that is all | thanks'
+expect_eq "ST-8 an instruction and the run's end on words holding a bar are written (exit 0), each bar as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
