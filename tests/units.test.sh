@@ -823,6 +823,10 @@ OW_R="$(db_repo own-mix)"; OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 a.sh)" "$(db_l
 db_poke "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-5 one counter: an own-call row fills the cap a carried review row then meets (exit 1)" "1|yes" \
   "$DB_RC|$(own_has "$DB_OUT" "1 of cap 1 are counted")"
+OW_R="$(db_repo own-unkept)"; OW_P="$(db_plan "$OW_R" 2 "" 'approval|key=step3|by=fixture|said=approved|sum=1 1')"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own
+expect_eq "OWN-5b the plan's approval standing with no text of it kept, the cap is unread: refused (exit 1), naming the way back" \
+  "1|yes" "$DB_RC|$(own_has "$DB_OUT" "plan-amend shows the plan as it stands, then approve plan")"
 # The raise is recorded before the row is born: a raise the log refuses leaves no born event and no row.
 own_raises() { /usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|' "$(db_log "$1")" 2>/dev/null || true; }
 own_born_n() { /usr/bin/grep -c "|ev=born|row=T6|" "$(db_log "$1")" 2>/dev/null || true; }

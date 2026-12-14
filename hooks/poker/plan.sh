@@ -19,6 +19,10 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
   die "REFUSED — the run's facts could not be read, so nothing is written from them; run again: bash ${HOOK_DIR}/session-poker.sh $1"
   exit 2
 }
+poker_unkept() {  # <plan> <what goes unread> -> the refusal where no kept text answers the plan's approval, exit 1
+  die "REFUSED — the run of $1 holds the plan's approval and no kept text of it, so $2. Nothing was written. Fix: bash ${HOOK_DIR}/session-poker.sh plan-amend shows the plan as it stands, then approve plan '<the person's words>' keeps it."
+  exit 1
+}
 
 # poker_additions_judged <files lines> <suites lines> <runs lines> <root> <held suites> <files held> -> rc 0, or
 # rc 1 with POKER_BRIEF_WORDS one line per addition no contract could carry, named as typed: a Files value the reader
@@ -1002,10 +1006,9 @@ EOF
       TA_CLASS="$(units_born_class "$TA_PLAN" "$TA_POL" "$TA_RATING" "${TA_BORN_MARK# }" "$TA_ID")"
       TA_COUNT_SAID="exempt under fix-policy: $TA_POL"; TA_RAISED=""; [ "$TA_BORN" != own ] || TA_COUNT_SAID="a document fix, not counted under fix-cap"
       if [ "$TA_CLASS" = counted ]; then
-        if ! TA_CAP="$(units_fix_cap "$TA_PLAN")"; then
+        TA_CAP="$(units_fix_cap "$TA_PLAN")" || case $? in 2) poker_unkept "$TA_PLAN" "no fix-cap: is read and $TA_ID stands in the plan unborn" ;; *)
           die "task-add refused — born: $TA_BORN has no cap to count against: fix-cap: '$(plan_frontmatter_get "$TA_PLAN" fix-cap)' is no count, or the plan names no rigor: to default it from; $TA_ID stands in the plan unborn, the person's to remove."
-          exit 1
-        fi
+          exit 1 ;; esac
         if [ "$TA_NCOUNT" -ge "$TA_CAP" ]; then
           if [ "$(plan_frontmatter_get "$TA_PLAN" fix-cap-raiser)" != person ]; then
             TA_RAISED="$TA_NCOUNT"; TA_CAP=$((TA_NCOUNT + 1))
@@ -1238,6 +1241,7 @@ EOF
     # The section is the judgment, every line; a label typed there would be a second answer.
     BRF_SEC="$(plan_read_section "$PV_PLAN" "$BRF_ID")" && BRF_HASSEC=1 || BRF_HASSEC=""
     units_section_kept "$PV_PLAN" "$BRF_ID"; BRF_KEPT=$?
+    [ "$BRF_KEPT" -ne 3 ] || poker_unkept "$PV_PLAN" "$BRF_ID's section has no approved text to be judged against"
     [ "$BRF_KEPT" -lt 2 ] || poker_fold_unread "brief $BRF_ID $BRF_NAME"
     if [ "$BRF_KEPT" -eq 1 ]; then
       die "REFUSED — $BRF_ID's section differs from the one $UNITS_KEPT, and a brief is rendered only from what was approved or recorded. Nothing was written. Put the section back as it was $UNITS_KEPT and render again; a change reaches its writer as a ruling: bash ${HOOK_DIR}/session-poker.sh rule $BRF_NAME '<the change>' --cause '<why>' --belongs '$BRF_ID'"

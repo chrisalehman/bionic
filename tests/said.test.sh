@@ -83,14 +83,24 @@ expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(r
 expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc "$RN" approval)"
 expect_eq "A3c: …and typed after it, taken (0)" "0" "$(rule_rc "$RN" approval 2026-01-01T10:00:00Z)"
 expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc "$RA" no-such-act)"
-SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh \
-  | /usr/bin/grep -v '^ *#' | sed -n -e 's/.*said_check "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' -e 's/.*poker_said "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' \
-    -e 's/.*poker_by \([a-z][a-z0-9-]*\) .*/\1/p' -e 's/.*said_by "$3" "$2" \([a-z][a-z-]*\) .*/\1/p' -e 's/.*user_said "$w" "$plan" \([a-z][a-z-]*\) .*/\1/p' \
-  | /usr/bin/grep -v '^\$' | LC_ALL=C sort -u | paste -sd' ' -)"
-expect_eq "A5: every act a caller names literally is a row of the table" "" \
+# An act given by a variable is each literal the variable is assigned, or the case pattern that assigns it the name.
+SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh | /usr/bin/grep -v '^ *#' | awk '
+  function ex(p,  c, b, e, i, o) { if (!match(p, /\[[0-9]+\]/)) return p " "; b = substr(p, 1, RSTART - 1); e = substr(p, RSTART + RLENGTH)
+    c = substr(p, RSTART + 1, RLENGTH - 2); for (i = 1; i <= length(c); i++) o = o ex(b substr(c, i, 1) e); return o }
+  { L[NR] = $0 }
+  match($0, /(said_check|poker_said|poker_by) "?[a-z$][^" ]*|(said_by "\$3" "\$2"|user_said "\$w" "\$plan") [a-z-]+/) {
+    a = substr($0, RSTART, RLENGTH); sub(/.* "?/, "", a)
+    if (a ~ /^\$/) V[substr(a, 2)] = 1; else if (sub(/\$\{[A-Za-z_]+:\+/, " ", a)) { sub(/\}$/, "", a); split(a, h, " "); print h[1], h[1] h[2] } else print a }
+  END { for (i = 1; i <= NR; i++) for (v in V) { s = L[i]
+      while (match(s, "(^|[^A-Za-z0-9_$])" v "=\"?(\\$\\{" v ":-)?[a-z][a-z0-9-]*")) { b = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); sub(/.*(=|:-)"?/, "", b); print b }
+      if (match(L[i], "[a-z0-9|[\\]]+\\) " v "=\"\\$")) { b = substr(L[i], RSTART); sub(/\).*/, "", b); k = split(b, A, "|"); for (q = 1; q <= k; q++) printf "%s", ex(A[q]); print "" } } }' \
+  | tr ' ' '\n' | /usr/bin/grep . | LC_ALL=C sort -u | paste -sd' ' -)"
+expect_eq "A5: every act a caller names, literally or by a variable, is a row of the table" "" \
   "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
 expect_contains "A5b: …read from real callers: the release card's reply and the raise among them" "raise" "$SA_CALLED"
 expect_contains "A5c: …and the release card's reply" "release-reply" "$SA_CALLED"
+expect_eq "A5d: …and the acts given by a variable: the approve verb's, the drop's, the order's and the instruction's" "5" \
+  "$(printf '%s\n' $SA_CALLED | /usr/bin/grep -cxE 'step1|confirmation|drop-unborn|order-lift|instruct-home')"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
 # fails-when: an id joined to digits holds a number; 3,000 is not 3000; a grant reads other than the word after its name.

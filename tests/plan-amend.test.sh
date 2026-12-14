@@ -221,6 +221,10 @@ expect_eq "R-7 overrun-code edited to 300 by hand, the approved text kept only a
 rm -f "$PR_AT.approving"; poke "$RR" approve raise overrun-code 150 'raise overrun-code to 150'
 expect_eq "R-8 with no kept text, the budget is not read and a raise is refused (exit 1), naming plan-amend then approve plan" \
   "|1|1|0" "$(pa_bud)|$RC|$(pa_out 'plan-amend.*approve plan')|$(pa_ev "$PR" raise)"
+poke "$RR" brief T1 pa-T1
+expect_eq "R-8b …T1's brief is refused alike (exit 1)" "3:|1|1" "$(pa_kept_check T1)|$RC|$(pa_out 'plan-amend.*approve plan')"
+OUT="$(cd "$RR" && bash "$PA_LIB/../card.sh" size-net "$PR" 2>&1)"; RC=$?
+expect_eq "R-8c …and the card's size-net (exit 2)" "2|1" "$RC|$(pa_out 'plan-amend.*approve plan')"
 pa_said "$PR" 'approve the plan as it stands'; pa_amend "$RR" 'approve the plan as it stands'
 expect_eq "R-9 …and that way back approves the plan as it stands (exit 0): the budget reads 300" "0|300 approved" "$RC|$(pa_bud)"
 
