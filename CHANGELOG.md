@@ -201,11 +201,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at d012528fe8d18991bd47b3f53f822197ecb5b480 on 2026-12-14T16:58:20Z:
+`landing-report --rows` at dd306e9f034c824efc66dc11fe36ff3a88778e9a on 2026-12-14T17:30:08Z:
 
 ```
-landings: queue=42 hand=0 git=0 · ready-to-landed median=11.6m p75=31.7m max=176.5m · runs: green=190 red=2 none=0 discarded=1 red-then-green=0 run=469 absent=0 reused=0 · waited median=3s · killed=1
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.7m · suites median=7.5m p75=14.7m · rework median=0.0m p75=4.0m
+landings: queue=43 hand=0 git=0 · ready-to-landed median=12.0m p75=33.9m max=176.5m · runs: green=199 red=2 none=0 discarded=1 red-then-green=0 run=472 absent=0 reused=0 · waited median=3s · killed=1
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.9m · suites median=7.5m p75=16.4m · rework median=0.0m p75=3.5m
 T24 queue ready=2026-12-13T05:47:22Z landed=2026-12-13T05:54:04Z minutes=6.7 runs=1 queued=0.0 gate=1.8 suites=4.9 rework=0.0 width=1 held-by=-
   session-poker-6.test.sh green promised=239s actual=254s ratio=1.06
 T15 queue ready=2026-12-13T05:42:28Z landed=2026-12-13T05:55:17Z minutes=12.8 runs=2 queued=0.0 gate=0.3 suites=3.7 rework=8.8 width=1 held-by=T24/session-poker-6.test.sh:0.3m
@@ -426,6 +426,21 @@ T56 queue ready=2026-12-14T16:18:51Z landed=2026-12-14T16:20:42Z minutes=1.9 run
 T55 queue ready=2026-12-14T16:19:46Z landed=2026-12-14T16:50:19Z minutes=30.6 runs=2 queued=0.0 gate=0.8 suites=29.7 rework=0.0 width=1 held-by=T56/plan-amend.test.sh:0.1m,T57/release-approval-2.test.sh:0.8m,T53/release-approval-2.test.sh:0.0m,T57/session-poker-5.test.sh:0.0m
   release-approval-2.test.sh green promised=863s actual=812s ratio=0.94
   release-approval-2.test.sh green promised=784s actual=822s ratio=1.05
+T57 queue ready=2026-12-14T16:12:33Z landed=2026-12-14T17:12:16Z minutes=59.7 runs=14 queued=0.0 gate=2.5 suites=57.2 rework=0.0 width=3 held-by=T55/release-approval-2.test.sh:1.6m,T53/release-approval-2.test.sh:1.6m,T53/session-poker-5.test.sh:0.0m
+  release-approval-2.test.sh green promised=830s actual=819s ratio=0.99
+  said.test.sh green promised=4s actual=5s ratio=1.25
+  session-poker-3.test.sh green promised=294s actual=296s ratio=1.01
+  session-poker-5.test.sh discarded promised=509s actual=- ratio=-
+  release-approval-2.test.sh green promised=707s actual=824s ratio=1.17
+  said.test.sh green promised=4s actual=5s ratio=1.25
+  session-poker-2.test.sh green promised=139s actual=169s ratio=1.22
+  session-poker-3.test.sh green promised=296s actual=300s ratio=1.01
+  session-poker-5.test.sh green promised=495s actual=465s ratio=0.94
+  release-approval-2.test.sh green promised=519s actual=795s ratio=1.53
+  said.test.sh green promised=4s actual=4s ratio=1.00
+  session-poker-2.test.sh green promised=109s actual=166s ratio=1.52
+  session-poker-3.test.sh green promised=198s actual=292s ratio=1.47
+  session-poker-5.test.sh green promised=485s actual=481s ratio=0.99
 ```
 
 ## 2.9.0 — 2026-12-11
