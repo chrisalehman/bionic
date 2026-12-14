@@ -16,7 +16,7 @@
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
 #     bash card.sh release-kinds                        (the table of the kinds of fact the release card draws)
-#     bash card.sh release-shape                        (the release card's two length limits)
+#     bash card.sh release-shape                        (the release card's three length limits)
 #     bash card.sh sitrep <sheet>          < judgment   (the sitrep card)
 #     bash card.sh sitrep-check <sheet>    < card       (the sitrep card's check alone)
 #     bash card.sh fold                    < lines      (each `<hang> TAB <text>` folded at the shared width)
@@ -2288,8 +2288,9 @@ repeat|repeated full run/repeated full runs
 born|task added/tasks added
 amend|plan amendment/plan amendments'
 
-# The card's ruled length: lines outside decisions, the line the first decision starts by.
+# The card's ruled length: lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40
+CARD_RELEASE_DECISION=6
 CARD_RELEASE_FIRST=10
 
 # Folded at BIONIC_LINE_WIDTH, continuations on <hang> spaces, the line's own spaces kept.
@@ -2535,29 +2536,53 @@ _card_release_lines() {  # <kind>
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; _card_line "${CARD_CELLS[1]:-}"; }; done <<< "$(_card_release_of "$1")"
 }
 
-# One decision, whole: its sentence and each answer folded at the line's width, never cut.
-_card_release_decision() {  # <sentence> [<answer line>]...
-  local a
-  _card_hang 3 "$1"; shift
-  for a in "$@"; do _card_hang 5 "   - $a"; done
+# One decision in at most CARD_RELEASE_DECISION lines: past them the sentence is cut first, each part cut ends `…`,
+# and a last line names where the record holds it whole.
+_card_release_decision() {  # <its name in the record> <sentence> [<answer line>]...
+  local name="$1" s="$2" a i n k left
+  local -a hl=() al=() len=()
+  shift 2
+  while IFS= read -r a; do hl[${#hl[@]}]="$a"; done <<< "$(_card_hang 3 "$s")"
+  n=${#hl[@]}
+  for a in "$@"; do
+    i=${#al[@]}
+    while IFS= read -r k; do al[${#al[@]}]="$k"; done <<< "$(_card_hang 5 "   - $a")"
+    len[${#len[@]}]=$(( ${#al[@]} - i )); n=$(( n + ${#al[@]} - i ))
+  done
+  if [ "$n" -le "$CARD_RELEASE_DECISION" ]; then printf '%s\n' "${hl[@]}" ${al[@]+"${al[@]}"}; return 0; fi
+  left=$(( CARD_RELEASE_DECISION - 1 )); k=$(( left - ${#al[@]} ))
+  [ "$k" -ge 1 ] || { k=$(( left - $# )); [ "$k" -le "${#hl[@]}" ] || k=${#hl[@]}; [ "$k" -ge 1 ] || k=1; }
+  _card_release_cut "$k" "${hl[@]}"; left=$(( left - k )); i=0; n=1
+  for a in ${len[@]+"${len[@]}"}; do
+    k=$(( left - $# + n )); [ "$k" -le "$a" ] || k="$a"
+    _card_release_cut "$k" "${al[@]:$i:$a}"; left=$(( left - k )); i=$(( i + a )); n=$(( n + 1 ))
+  done
+  printf '   cut; read whole under "%s" — %s\n' "$name" "$RL_REC_AT"
+  [ -z "$RL_REC_TMP" ] || { printf '\n## %s — cut on the card\n\n%s\n' "$name" "$s"; printf -- '- %s\n' "$@"; } >> "$RL_REC_TMP"
+}
+_card_release_cut() {  # <lines kept> <line>...
+  local k="$1" a; shift
+  [ "$k" -lt "$#" ] || { printf '%s\n' "$@"; return 0; }
+  [ "$k" -le 1 ] || printf '%s\n' "${@:1:$((k - 1))}"
+  a="${@:$k:1}"; printf '%s …\n' "${a% *}"
 }
 
 # Those the reply answers, numbered as its replay table is, then the asks answered in the person's words.
 _card_release_decisions() {
-  local i l lab mark k
+  local i l lab mark k n=0
   local -a ans=()
   for ((i = 0; i < RL_N; i++)); do
     if [ "${RL_DPICK[$i]}" = default ]; then lab="recommended, default"; else lab="default"; fi
     ans=("${RL_DLAB[$i]} ($lab): ${RL_DDO[$i]}")
     mark=""; [ "${RL_DPICK[$i]}" = default ] || mark=" (recommended)"
     [ -z "${RL_OLAB[$i]}" ] || ans[1]="${RL_OLAB[$i]}$mark: ${RL_ODO[$i]}"
-    _card_release_decision "$((i + 1)). ${RL_DSUBJ[$i]}" "${ans[@]}"
+    _card_release_decision "decision $((i + 1))" "$((i + 1)). ${RL_DSUBJ[$i]}" "${ans[@]}"
   done
   while IFS= read -r l; do
     [ -n "$l" ] || continue
     _card_split "$l"; ans=(); k=2
     while [ -n "${CARD_CELLS[$k]:-}" ]; do ans[${#ans[@]}]="${CARD_CELLS[$k]}: ${CARD_CELLS[$((k + 1))]:-}"; k=$((k + 2)); done
-    l="${CARD_CELLS[1]:-}"; _card_release_decision "- Not by reply: ${l%.}." "${ans[@]}"
+    l="${CARD_CELLS[1]:-}"; n=$((n + 1)); _card_release_decision "ask $n" "- Not by reply: ${l%.}." "${ans[@]}"
   done <<< "$RLK_aside"
 }
 
@@ -3424,7 +3449,7 @@ case "$1" in
     exit 0 ;;
   release-shape)
     [ "$#" -eq 1 ] || _card_usage "release-shape takes no argument (got $(( $# - 1 )))"
-    printf 'outside %s\nfirst %s\n' "$CARD_RELEASE_OUTSIDE" "$CARD_RELEASE_FIRST"
+    printf 'outside %s\ndecision %s\nfirst %s\n' "$CARD_RELEASE_OUTSIDE" "$CARD_RELEASE_DECISION" "$CARD_RELEASE_FIRST"
     exit 0 ;;
   early)
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one plan path (got $(( $# - 1 )))"

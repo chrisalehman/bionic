@@ -12,8 +12,8 @@
 #              is listed once; a finding with no sentence is counted; a goal its record calls met reads reached.
 #   §OPENS     the second line says the page is for the person's decisions and counts the decisions drawn.
 #   §FIRST     the decisions come first, before every section, the first by line 10.
-#   §LENGTH    what is no decision fits 40 lines, the number card.sh release-shape prints; no line outside the
-#              decisions passes the width or folds; a decision is drawn whole, its last word and each answer's last.
+#   §LENGTH    what is no decision fits 40 lines, each decision 6: the numbers card.sh release-shape prints; no line
+#              outside the decisions passes the width or folds; a decision cut is marked and read whole in the record.
 #   §ANY       over a run the suite makes with every kind full, the opening line is one line, no line outside the
 #              decisions folds, those lines fit 40, and each `and <n> more` counts the lines the record lists for it.
 #   §MUTANTS   the shape checks refuse a card a line too long and a card with its decisions moved last.
@@ -27,7 +27,7 @@
 # before it finds none changed, and BASE-4's absence in the fixture sits beside the same files' presence in the copy. KIND-0 proves the table and the record are read before any
 # case reads them; KIND-2's three counted kinds, read through the same extractor, stand beside KIND-3's empty answer and
 # KIND-4's absent lines; KIND-5, KIND-8 and KIND-9 each pair an absence on the card with a presence in the record.
-# OPEN-0 proves the two numbers are read before any shape case compares against them; OPEN-1 proves the extractor finds
+# OPEN-0 proves the three numbers are read before any shape case compares against them; OPEN-1 proves the extractor finds
 # the six decisions of the real card, and LEN-1 that it read the card whole; MUT-0 proves each altered copy holds what its
 # case says before MUT-1 and MUT-2 read their refusals, and LEN-2 shows the same checks pass the card drawn.
 # ANY-0 proves the made run draws every decision and section before ANY-1 to ANY-5 read it; ANY-2 reads more than 20
@@ -168,7 +168,7 @@ wide_of() {
 }
 SHAPE="$(bash "$CARD_SH" release-shape 2>/dev/null)"
 shape_n() { printf '%s\n' "$SHAPE" | awk -v k="$1" '$1 == k { print $2 }'; }
-S_OUT="$(shape_n outside)"; S_FIRST="$(shape_n first)"
+S_OUT="$(shape_n outside)"; S_DEC="$(shape_n decision)"; S_FIRST="$(shape_n first)"
 # shape_refusals <card file> -> one word per ruled number the card breaks: opens, first, order, outside
 shape_refusals() {
   local owed d first last out stray r=""
@@ -183,8 +183,8 @@ shape_refusals() {
 section "OPENS: the card's second line says it is the page for the person's decisions and how many they owe"
 # fails-when: the line is missing, or the count it names is not the number of decisions the card lists.
 read -r SO_OWED SO_D SO_FIRST SO_LAST SO_OUT SO_STRAY <<< "$(shape_of "$CARD_OUT")"
-expect_eq "OPEN-0 precondition: the card names the two numbers it holds to, 40 outside decisions, the first decision by line 10" \
-  "40|10" "$S_OUT|$S_FIRST"
+expect_eq "OPEN-0 precondition: the card names the three numbers it holds to, 40 outside decisions, 6 a decision, the first decision by line 10" \
+  "40|6|10" "$S_OUT|$S_DEC|$S_FIRST"
 expect_eq "OPEN-1 AC-7.1 line 2 is the page for the person's decisions, and the count it names is the number of decisions drawn (the extractor read 6: 3 by reply, 3 asks)" \
   "yes|6|6" "$(sed -n 2p "$CARD_OUT" | /usr/bin/grep -q '^This page is for your decisions: you owe 6' && echo yes)|$SO_OWED|$SO_D"
 
@@ -193,20 +193,20 @@ section "FIRST: the decisions come first, before every section"
 expect_eq "FIRST-1 AC-7.2 the first decision starts at or before line 10, and nothing but the title and the opening line stands before the last decision" \
   "yes|0|yes" "$([ "$SO_FIRST" -ge 3 ] && [ "$SO_FIRST" -le "$S_FIRST" ] && echo yes)|$SO_STRAY|$(awk -v l="$SO_LAST" 'NR > l && /^Bottom line$/ { print "yes"; exit }' "$CARD_OUT")"
 
-section "LENGTH: what is no decision fits 40 lines, and a decision is drawn whole"
-# fails-when: the card over the frozen run passes 40 lines outside its decisions, or a decision of 35 words with three long answers
-# loses the end of its sentence or of an answer.
+section "LENGTH: what is no decision fits 40 lines, and each decision 6"
+# fails-when: the card over the frozen run passes 40 lines outside its decisions, or a decision of 69 words with three long answers
+# passes 6 lines, is cut unmarked, or names no place in the record that holds it whole.
 expect_eq "LEN-1 AC-7.3 the lines outside decisions are at most the constant, and the card is read whole (more than 20 lines outside)" \
   "yes|yes" "$([ "$SO_OUT" -le "$S_OUT" ] && echo yes)|$([ "$SO_OUT" -gt 20 ] && echo yes)"
 expect_eq "LEN-2 the drawn card passes every shape check" "" "$(shape_refusals "$CARD_OUT")"
 read -r SW_N SW_WIDE SW_CONT <<< "$(wide_of "$CARD_OUT")"
 expect_eq "LEN-3 no line outside the decisions passes the line's width or folds onto a second line (the extractor read every line outside)" \
   "$SO_OUT|0|0" "$SW_N|$SW_WIDE|$SW_CONT"
-LEN_W="$(printf 'w%d ' $(seq 1 34))"
-LEN_OUT="$(printf 'title\tP\t3.1.0\tMonday 9:00 AM\tabc12345\t3\t40\npreview\naside\t%sends\traise\t%sendr\tkeep\t%sendk\twaive\t%sendw\n' "$LEN_W" "$LEN_W" "$LEN_W" "$LEN_W" | bash "$CARD_SH" release "$SANDBOX/len/release-facts.md" record/len/release-facts.md 2>&1)"
-len_end() { printf '%s\n' "$LEN_OUT" | /usr/bin/grep -cE " $1\$"; }
-expect_eq "LEN-4 a decision of 35 words with three long answers is drawn whole: more than 6 lines, and the last word of its sentence and of each answer is on the card" \
-  "yes|1|1|1|1" "$(printf '%s\n' "$LEN_OUT" | awk '/^- Not by reply/ { f = 1 } /^$/ { f = 0 } f { n++ } END { print (n > 6 ? "yes" : "no") }')|$(len_end 'ends\.')|$(len_end endr)|$(len_end endk)|$(len_end endw)"
+LEN_W="$(printf 'w%d ' $(seq 1 34))"; LEN_REC="$SANDBOX/len/release-facts.md"; mkdir -p "${LEN_REC%/*}"
+printf 'title\tP\t3.1.0\tMonday 9:00 AM\tabc12345\t3\t40\naside\t%s%sends\traise\t%sendr\tkeep\t%sendk\twaive\t%sendw\n' "$LEN_W" "$LEN_W" "$LEN_W" "$LEN_W" "$LEN_W" | bash "$CARD_SH" release "$LEN_REC" record/len/release-facts.md 2>&1 | awk '/^- Not by reply/ { f = 1 } /^$/ { f = 0 } f' > "$SANDBOX/len.out"
+len_end() { gc -E " (ends\.|endr|endk|endw)\$" "$1"; }
+expect_eq "LEN-4 AC-7.3 a decision of 69 words with three long answers takes at most the constant, its sentence and each answer marked cut, its last line naming the record and a heading in it, which holds the last word of the sentence and of each answer" \
+  "yes|4|1|4|0" "$([ "$(gc . "$SANDBOX/len.out")" -le "$S_DEC" ] && [ "$(gc . "$SANDBOX/len.out")" -gt 4 ] && echo yes)|$(gc ' …$' "$SANDBOX/len.out")|$(gc -x "## $(tail -1 "$SANDBOX/len.out" | sed -n 's|.*"\(.*\)" — record/len/release-facts.md$|\1|p') — cut on the card" "$LEN_REC")|$(len_end "$LEN_REC")|$(len_end "$SANDBOX/len.out")"
 
 section "ANY: on any run the opening line is one line, no line outside the decisions folds, and what is no decision fits 40 lines"
 # fails-when: with every kind full, the opening line or a line outside the decisions folds, those lines pass 40, the lines
