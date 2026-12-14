@@ -197,11 +197,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at f2b6addf07f9deb94ca03cdb9212e1ba1679dfb6 on 2026-12-14T01:32:35Z:
+`landing-report --rows` at 3162309ab66d810a83921d6b2bb9a707c0537bed on 2026-12-14T02:27:19Z:
 
 ```
-landings: queue=36 hand=0 git=0 · ready-to-landed median=11.6m p75=33.0m max=176.5m · runs: green=159 red=2 none=0 discarded=0 red-then-green=0 run=399 absent=0 reused=0 · waited median=3s · killed=0
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=2.0m · suites median=7.4m p75=13.4m · rework median=0.0m p75=5.3m
+landings: queue=37 hand=0 git=0 · ready-to-landed median=11.2m p75=32.1m max=176.5m · runs: green=164 red=2 none=0 discarded=0 red-then-green=0 run=402 absent=0 reused=0 · waited median=3s · killed=0
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=1.9m · suites median=7.5m p75=12.0m · rework median=0.0m p75=4.6m
 T24 queue ready=2026-12-13T05:47:22Z landed=2026-12-13T05:54:04Z minutes=6.7 runs=1 queued=0.0 gate=1.8 suites=4.9 rework=0.0 width=1 held-by=-
   session-poker-6.test.sh green promised=239s actual=254s ratio=1.06
 T15 queue ready=2026-12-13T05:42:28Z landed=2026-12-13T05:55:17Z minutes=12.8 runs=2 queued=0.0 gate=0.3 suites=3.7 rework=8.8 width=1 held-by=T24/session-poker-6.test.sh:0.3m
@@ -399,6 +399,12 @@ T30 queue ready=2026-12-13T21:29:07Z landed=2026-12-13T21:29:44Z minutes=0.6 run
 T48 queue ready=2026-12-13T22:44:21Z landed=2026-12-13T22:51:51Z minutes=7.5 runs=2 queued=0.0 gate=0.0 suites=7.5 rework=0.0 width=12 held-by=-
   plan-amend.test.sh green promised=36s actual=44s ratio=1.22
   session-poker-5.test.sh green promised=389s actual=400s ratio=1.03
+T49 queue ready=2026-12-14T01:32:30Z landed=2026-12-14T01:39:59Z minutes=7.5 runs=5 queued=0.0 gate=0.0 suites=7.5 rework=0.0 width=15 held-by=-
+  plan-amend.test.sh green promised=33s actual=48s ratio=1.45
+  said.test.sh green promised=2s actual=5s ratio=2.50
+  session-poker-3.test.sh green promised=238s actual=252s ratio=1.06
+  session-poker-5.test.sh green promised=265s actual=398s ratio=1.50
+  session-poker-6.test.sh green promised=177s actual=221s ratio=1.25
 ```
 
 ## 2.9.0 — 2026-12-11
