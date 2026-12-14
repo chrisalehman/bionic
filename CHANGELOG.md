@@ -197,11 +197,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at b2d79c54cac9f11b46a55ce46d05843183ce9f4c on 2026-12-13T22:44:25Z:
+`landing-report --rows` at f2b6addf07f9deb94ca03cdb9212e1ba1679dfb6 on 2026-12-14T01:32:35Z:
 
 ```
-landings: queue=35 hand=0 git=0 · ready-to-landed median=12.0m p75=33.9m max=176.5m · runs: green=157 red=2 none=0 discarded=0 red-then-green=0 run=349 absent=0 reused=0 · waited median=3s · killed=0
-parts: queued median=0.0m p75=0.0m · gate median=0.1m p75=2.1m · suites median=7.4m p75=14.8m · rework median=0.0m p75=5.9m
+landings: queue=36 hand=0 git=0 · ready-to-landed median=11.6m p75=33.0m max=176.5m · runs: green=159 red=2 none=0 discarded=0 red-then-green=0 run=399 absent=0 reused=0 · waited median=3s · killed=0
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=2.0m · suites median=7.4m p75=13.4m · rework median=0.0m p75=5.3m
 T24 queue ready=2026-12-13T05:47:22Z landed=2026-12-13T05:54:04Z minutes=6.7 runs=1 queued=0.0 gate=1.8 suites=4.9 rework=0.0 width=1 held-by=-
   session-poker-6.test.sh green promised=239s actual=254s ratio=1.06
 T15 queue ready=2026-12-13T05:42:28Z landed=2026-12-13T05:55:17Z minutes=12.8 runs=2 queued=0.0 gate=0.3 suites=3.7 rework=8.8 width=1 held-by=T24/session-poker-6.test.sh:0.3m
@@ -396,6 +396,9 @@ T44 queue ready=2026-12-13T20:00:35Z landed=2026-12-13T21:08:12Z minutes=67.6 ru
   release-approval-2.test.sh green promised=630s actual=654s ratio=1.04
   session-poker-5.test.sh green promised=398s actual=397s ratio=1.00
 T30 queue ready=2026-12-13T21:29:07Z landed=2026-12-13T21:29:44Z minutes=0.6 runs=0 queued=0.0 gate=0.0 suites=0.6 rework=0.0 width=- held-by=-
+T48 queue ready=2026-12-13T22:44:21Z landed=2026-12-13T22:51:51Z minutes=7.5 runs=2 queued=0.0 gate=0.0 suites=7.5 rework=0.0 width=12 held-by=-
+  plan-amend.test.sh green promised=36s actual=44s ratio=1.22
+  session-poker-5.test.sh green promised=389s actual=400s ratio=1.03
 ```
 
 ## 2.9.0 — 2026-12-11
