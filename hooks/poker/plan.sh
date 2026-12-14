@@ -1709,6 +1709,7 @@ RR_MATRIX
         printf 'raise\tname a higher rule; overrun-%s is raised to it on your words, and this ask closes\n' "$b"
         if [ -n "$r" ]; then printf 'keep\tthe rule stands, and %s lands only once its change fits under it\n' "$r"
         else printf 'keep\tthe rule stands, and what is past it waits\n'; fi ;;
+      approve:size-room) printf 'state the room\tname the number in your message; it is recorded by approve size-room <n> '\''<your whole message>'\'', and the reply cannot give it\n' ;;
       *) printf 'answer\tsay what to do; the orchestrator acts on your words, and the ask closes once that is done\n' ;;
     esac
   }
@@ -2158,6 +2159,10 @@ RR_DISP_EOF
           od="the branch stays unmerged" ;;
         *) line="Approval $nm"; ad="$nm is approved, and the rows that wait on it go on"; od="the rows that wait on $nm stay held" ;;
       esac
+      if [ "$nm" = size-room ]; then
+        RR_ASIDE="${RR_ASIDE}approve:$nm	Approval $nm: the rows that wait on it stay held until it is given"$'\n'
+        RR_FASKS="${RR_FASKS}approve:$nm"$'\n'; continue
+      fi
       rr_add approve "approve:$nm" "approve $nm" "-" "-" "$line." approve withhold "$ad" "$od"
     done
 

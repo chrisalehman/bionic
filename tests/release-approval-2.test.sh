@@ -34,6 +34,7 @@ fc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$
 # fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
 # wraps onto and read without its dash
 fc_answers() { printf '%s\n' "$1" | awk '/^   - / { if (a != "") print a; a = substr($0, 6); next } /^     / && a != "" { t = $0; sub(/^ +/, "", t); a = a " " t } END { if (a != "") print a }'; }
+fc_show() { printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8; }
 fc_reset() { git -C "$RFC" reset -q --hard "$FC_R"; }
 fc_unpage() { rm -f "$FC_REC"/release-approval-*.md "$@"; }
 fc_in() { ( cd "$RFC" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$@" ); }
@@ -283,6 +284,9 @@ FC_AT='|by=me|at=2026-10-12T14:00:00Z'; fc_ua; printf 'run/v1|ev=approval|key=%s
 FC_S0="$(cksum < "$PFC")"; poke "$RFC" approve release 'again'; FC_UA1="$RC|$(cksum < "$PFC")"
 fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_LOG"; FC_S1="$(cksum < "$PFC")"; poke "$RFC" approve plan 'approved'
 expect_eq "UA-1b an approval the log holds at the working head, settled there, and the plan's, is not given again (exit 1), the plan unchanged" "1|$FC_S0|1|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
+fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
+expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
+  "$FC_RC|$(fc_has "$(fc_out fc_flat)" "approve size-room <n> '<your whole message>'")|$(fc_keys | /usr/bin/grep -c size-room)"
 fc_typed "$FC_WD" "$FC_WR"
 fc_unpage "$FC_SEED"
 
@@ -516,13 +520,14 @@ expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0)
 fc_typed 'carry it | the cache waits'; poke "$RFC" finding-move "$FC_SA" defer 'carry it | the cache waits' w
 expect_eq "SENT-6b a move on words holding a bar is written (exit 0), its bar as ¦" "0|1" "$RC|$(/usr/bin/grep -c "|ref=$FC_SA|to=defer|.*|words=carry it ¦ the cache waits|" "$FC_LOG")"
 fc_reset
+fc_sdec() { fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat; }  # -> the decisions under Findings, flat
 fc_record structure structure piece; fc_record structure-whole structure whole; fc_record adversarial-whole adversarial whole
 fc_typed "$FC_WD" "$FC_WR"; fc_unpage
 # fails-when: the card falls back to the reviewer's title, or prints the title of a finding that states no sentence.
 FC_SAID='A failed write is reported as saved, so your change is lost'
 fc_record adversarial-whole adversarial whole $'finding: 1 S2 on lib/x.sh:1 x_write at lib/x.sh:1 skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$FC_SAID."
 fc_plan "$FC_GOOD"; fc_page
-FC_SDEC="$(fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat)"
+FC_SDEC="$(fc_sdec)"
 expect_eq "SENT-7 AC-15.3 the finding for your decision prints the reviewer's sentence, with no file and line" "0|yes|0" \
   "$FC_RC|$(fc_has "$FC_SDEC" "$FC_SAID (decision")|$(printf '%s\n' "$FC_SDEC" | /usr/bin/grep -cE '[a-z./-]+\.(sh|md):[0-9]+')"
 expect_eq "SENT-7b AC-10.2 …a finding that states no sentence is counted on one line and listed in the record by its title, and no line on the card says it states no sentence or prints that title" \
@@ -1024,7 +1029,7 @@ printf 'sweeper-ledger/v1|event=ack|name=sr-crit|at=2026-10-12T15:00:00Z\n' >> "
 poke "$RFC" finding-move "$SR_REL#1" stated "$SR_SAID"
 expect_eq "(sr0) precondition: the structure reading registers (exit 0) and writes the finding's deferral" "0|1" \
   "$SR_RC|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL#1|severity=S3|.*to=deferred" "$FC_LOG")"
-[ "$SR_RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+[ "$SR_RC" = 0 ] || fc_show
 fc_page; SR_C1="$((SR_C0 + 1))"
 SR_NOUN="findings carried as known limits"; [ "$SR_C1" != 1 ] || SR_NOUN="finding carried as a known limit"
 expect_eq "(sr1) the card's count of findings rises by one with the structure reading, and its count line of carried findings with it" \
@@ -1036,9 +1041,9 @@ SR_REL2=record/wave-x/critic-structure-2.md
 sed -e 's/^result: flag$/result: fail/' -e 's/^check: reuse FLAG /check: reuse FAIL /' -e 's/^finding: 1 S3 /finding: 1 S2 /' -e 's/^sentence: 1 .*/shown: 1 cat lib\/x.sh\n&/' "$RFC/.bionic/docs/$SR_REL" > "$RFC/.bionic/docs/$SR_REL2"
 fc_crit sr-crit2 structure "$SR_REL2"
 poke "$RFC" proof-add review "$SR_REL2" --question structure --reader sr-crit2; SR_RC2="$RC"
-[ "$SR_RC2" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+[ "$SR_RC2" = 0 ] || fc_show
 fc_page --preview
-SR_DEC="$(fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat)"
+SR_DEC="$(fc_sdec)"
 expect_eq "(sr3) a structure finding rated S2 registers open (exit 0), and the card draws it as a line awaiting the person's decision" \
   "0|0|1" "$SR_RC2|$(/usr/bin/grep -c "^run/v1|ev=finding|ref=$SR_REL2#1|.*to=deferred" "$FC_LOG")|$(printf '%s\n' "$SR_DEC" | /usr/bin/grep -F "${SR_SAID%.}" | /usr/bin/grep -c 'S2 .*(decision [0-9]')"
 rm -f "$RFC/.bionic/docs/$SR_REL" "$RFC/.bionic/docs/$SR_REL2" "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
@@ -1069,11 +1074,11 @@ poke "$RFC" proof-add review "$FST_A" --question structure --reader fst-crit; FS
 poke "$RFC" proof-add review "$FST_B" --question structure --reader fst-crit; FST_R2="$RC"
 expect_eq "(fst0) precondition: the failing pass registers and opens the structure waive ask, and the clean pass registers (exit 0 each)" "0|1|0" \
   "$FST_R1|$FST_O1|$FST_R2"
-[ "$FST_R1$FST_R2" = 00 ] || printf '%s\n' "$OUT" | sed 's/^/    | /' | head -8
+[ "$FST_R1$FST_R2" = 00 ] || fc_show
 expect_eq "(fst1) the open finding of the replaced pass still stands, rated to fix" "$FST_A#1 S2 on fix" \
   "$(fst_stand | /usr/bin/grep -F 'critic-structure' | awk '{ print $1, $2, $3, $4 }')"
 fc_page --preview
-FST_DEC="$(fc_under Findings | awk 'f && /^[^ ]/ { exit } f { print } /^Awaiting your decision/ { f = 1 }' | fc_flat)"
+FST_DEC="$(fc_sdec)"
 expect_eq "(fst2) the card draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
   "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | /usr/bin/grep -c 'S2 .*(decision [0-9]')|$(cv_mark structure)"
 expect_eq "(fst3) the clean pass leaves the waive ask open, which the finding still owes" "1" "$(fc_owed | /usr/bin/grep -cx 'waive:structure')"
