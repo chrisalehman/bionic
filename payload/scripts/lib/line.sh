@@ -1208,7 +1208,7 @@ _line_hand_by() {  # <root> <plan> <words> -> LINE_BY: said_by's under Claude Co
   if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
     bionic_need said.sh said_by && said_by "$3" "$2" landing >/dev/null \
       || { _wt_refuse "words-unfound rc=${SAID_RC:-?} — no prompt the person typed holds the words, or git has no user.name; pass their whole message, typed after the ask when there is one"; return 2; }
-    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_fold "$3" | tr -d '|')"; return 0
+    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_recorded "$(said_fold "$3")")"; return 0
   fi
   LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
   [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
