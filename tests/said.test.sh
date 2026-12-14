@@ -78,7 +78,7 @@ for a in step0 step1 step2 release standing decision fourth-fix release-reply co
 expect_eq "A2: an act with no ask reads any whole message of the run, an instant given or not (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' raise 2026-06-01T00:00:00Z)"
 expect_eq "A3: a row's approval typed before its ask is refused (1)…" "1" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-06-01T00:00:00Z)"
 expect_eq "A3b: …and with no ask open (4)…" "4" "$(rule_rc 'Not approved yet. Fix T3 first.' approval)"
-expect_eq "A3c: …and the same words typed after it are taken (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-01-01T10:00:00Z)"
+expect_eq "A3c: …and typed after it, taken (0)" "0" "$(rule_rc 'Not approved yet. Fix T3 first.' approval 2026-01-01T10:00:00Z)"
 expect_eq "A4: an act the table does not list is refused (4)" "4" "$(rule_rc 'adopt the second row' no-such-act)"
 SA_CALLED="$(cd "$BIONIC_SCRIPTS_DIR" && cat hooks/session-poker.sh hooks/poker/*.sh payload/scripts/card.sh payload/scripts/lib/line.sh \
   | /usr/bin/grep -v '^ *#' | sed -n -e 's/.*said_check "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' -e 's/.*poker_said "*\([a-z0-9$][a-z0-9_{}:+-]*\)"* .*/\1/p' \

@@ -125,7 +125,8 @@ for f in run.sh proof.sh; do
 done
 top="${BIONIC_CHECK_PROJECT:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 runs="$(open_runs "$top" 2>/dev/null)" || runs=""
-sid="${CLAUDE_CODE_SESSION_ID:-}"; bound="$(session_plan "$top" "$sid" 2>/dev/null)" && bionic_need owed.sh owed_open >/dev/null 2>&1 || bound=""
+bound="$(session_plan "$top" "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null)" \
+  && bionic_need owed.sh owed_open >/dev/null 2>&1 || bound=""
 
 n=0 bad=0 said=""
 while read -r kind lines _ first rest <&3 && read -r id <&4; do
@@ -139,8 +140,8 @@ while read -r kind lines _ first rest <&3 && read -r id <&4; do
     *) printf 'copy: the message at %s is also printed at %s' "$first" "${rest// /, }" ;;
   esac
   printf " (copy:%s); call the one home, or ask the person: approve copy:%s '<their words>'\n" "$id" "$id"
-  [ -z "$bound" ] || OWED_ROOT="$top" OWED_PLAN="$bound" OWED_SID="$sid" owed_open "approve:copy:$id" "approval: copy:$id" \
-    "the copy check asks: approve copy:$id" >/dev/null 2>&1 || :
+  [ -z "$bound" ] || OWED_ROOT="$top" OWED_PLAN="$bound" owed_open "approve:copy:$id" "approval: copy:$id" \
+    "approve copy:$id" >/dev/null 2>&1
 done 3< "$T/found" 4< "$T/ids"
 [ "$bad" -eq 0 ] || exit 1
 echo "copies: $n added since ${base:0:8}, each approved: $said"

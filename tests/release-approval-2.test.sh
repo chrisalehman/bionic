@@ -76,6 +76,7 @@ expect_contains "JUDGE-2d …and the card puts its decisions, the release among 
 fc_unpage
 # fails-when: the printer reads green only at the pass's own head, so the card asks the merge at a docs head.
 # ck_ans -> the checked advance's answer from RC and OUT: 0 advance, 1 refuse, x<exit> a check that exited non-zero.
+ck() { poke "$RFC" current 8 --check; }
 ck_ans() {
   case "$RC:$(printf '%s\n' "$OUT" | awk 'index($0, "--check: would advance") { print "advance"; exit }
       index($0, "--check: would refuse") { print "refuse"; exit }')" in
@@ -93,7 +94,7 @@ $(fc_reads "$FC_C")"
 expect_eq "JUDGE-4d …proof_merge_ask exits 1 at that head, printing nothing; over a whole run at B it asks at the code head C, naming the commit no run proved and T1, whose landing the log holds" "rc=1|1 of 1 landing not covered since green at ${FC_B:0:8}: ${FC_C:0:8}; commit ${FC_C:0:12} (row T1) is not proved: no run of its row's suites is recorded at it|rc=0" "$FC_J4M|$(fc_mu "$FC_C")"
 fc_plan "$FC_GOOD"; fc_page; fc_typed "$FC_WD"
 poke "$RFC" reply "$FC_WD"; FC_J4_REPLY="$RC"
-poke "$RFC" current 8 --check; FC_WN_GREEN="$(ck_ans)"
+ck; FC_WN_GREEN="$(ck_ans)"
 FC_WD_GREEN=no; [ -z "$(fc_settle)" ] || FC_WD_GREEN=yes
 expect_eq "JUDGE-4e …the reply that takes every default replays (exit 0), approving the release with no settlement, and current 8 --check is admitted (exit 0)" "0|1||0" "$FC_J4_REPLY|$(fc_appr release | grep -c .)|$(fc_settle)|$(ck_ans)"
 [ "$(ck_ans)" = 0 ] || printf '      current 8 --check said: %s\n' "$(printf '%s\n' "$OUT" | tail -4)"
@@ -103,7 +104,7 @@ fc_plan "$(fc_floor "$FC_B")
 $(fc_reads "$FC_C")"
 fc_page
 FC_J3N="$(fc_dec release)"
-poke "$RFC" current 8 --check
+ck
 FC_J3_PRE="$RC|$OUT"
 expect_eq "JUDGE-3 precondition: the head is past the whole run, the card renders (exit 0) and its table holds the release approval" "0|yes" "$FC_RC|$([ -n "$FC_J3N" ] && echo yes)"
 expect_contains "JUDGE-3b …current 8 --check refuses before any reply, naming the release approval's number on the page as the exit" "needs: the user — reply ${FC_J3N:-<n>} on the release card (" "$FC_J3_PRE"
@@ -111,7 +112,7 @@ FC_J3W="${FC_J3N:-0} withhold, rest default"
 fc_typed "$FC_J3W"
 poke "$RFC" reply "$FC_J3W"
 expect_eq "JUDGE-3d a reply that withholds the release and takes every other default replays (exit 0), writing no release line and no settlement" "0||" "$RC|$(fc_appr release)|$(fc_settle)"
-poke "$RFC" current 8 --check; FC_WN_COV="$(ck_ans)"
+ck; FC_WN_COV="$(ck_ans)"
 expect_eq "JUDGE-3e …and current 8 --check still refuses (exit 0: would refuse), on the regression alone" "1|1" "$(ck_ans)|$(printf '%s\n' "$OUT" | /usr/bin/grep -cE '^regression	unproved	')"
 expect_contains "JUDGE-3f …naming the person's exit" "or wait for the pass" "$OUT"
 fc_page
@@ -123,11 +124,11 @@ expect_eq "JUDGE-3g the card put again asks the release first, and reply ${FC_J3
 expect_regex "JUDGE-3h AC-4.3 …writing the settlement at the working head, resting on the whole run and each landing since, with the user's words" "^run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_J3M\\|v=[^|]+\\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$(fc_settle | log_untag)"
 expect_eq "JUDGE-3i …closing the release's ask on the person's ledger" "" "$(fc_owed | /usr/bin/grep -x 'approve:release')"
 FC_WD_COV=no; [ -z "$(fc_settle)" ] || FC_WD_COV=yes
-poke "$RFC" current 8 --check; FC_WY_COV="$(ck_ans)"
+ck; FC_WY_COV="$(ck_ans)"
 expect_eq "JUDGE-3j …after which current 8 --check passes (exit 0)" "0" "$(ck_ans)"
 [ "$(ck_ans)" = 0 ] || printf '      current 8 --check said: %s\n' "$(printf '%s\n' "$OUT" | tail -4)"
 s57_commit "$RFC" README.md 'prose past the approval' >/dev/null
-poke "$RFC" current 8 --check
+ck
 expect_eq "JUDGE-3k the head moves past it by prose: the release still holds, the settlement is stale, and current 8 --check refuses on the regression again" "1|1" "$(ck_ans)|$(printf '%s\n' "$OUT" | /usr/bin/grep -cE '^regression	unproved	')"
 fc_reset
 fc_typed "$FC_WD" "$FC_WR"
@@ -205,15 +206,15 @@ FC_WDN="$(fc_dec release)"
 expect_eq "WORD-1 at an uncovered head the card renders (exit 0); the number its table gives the release is the one the judge's exit reads (proof_merge_decision)" "0|${FC_WDN:-none}" \
   "$FC_RC|$(bash -c '. "$1/roots.sh"; . "$1/proof.sh"; proof_merge_decision "$2" "$3" "$4"' _ "$FC_LIB" "$PFC" "$RFC" "$FC_R" 2>/dev/null)"
 FC_WDM="${FC_WDN:-0} approve, rest default"
-poke "$RFC" reply "$FC_WDM"; FC_WDU="$RC|$(fc_settle)"; poke "$RFC" current 8 --check
+poke "$RFC" reply "$FC_WDM"; FC_WDU="$RC|$(fc_settle)"; ck
 expect_eq "WORD-1b AC-4.3 the same reply in words the person never typed: refused (exit 1), no settlement written, and current 8 --check still refuses" "1||1" "$FC_WDU|$(ck_ans)"
 fc_typed "$FC_WDM"; poke "$RFC" reply "$FC_WDM"
 expect_regex "WORD-1c AC-4.3 typed, reply ${FC_WDM} replays (exit 0), writing the settlement at the head with the runs it rests on and the user's words" "^0\\|run/v1\\|ev=approval\\|key=settlement\\|by=$GIT_AUTHOR_NAME\\|head=$FC_R\\|rests=$FC_B,$FC_C,$FC_R\\|said=$FC_WDM\\|v=[^|]+\\|at=[0-9T:Z-]+\$" "$RC|$(fc_settle | log_untag)"
 FC_WD_UNC=no; [ -z "$(fc_settle)" ] || FC_WD_UNC=yes
-poke "$RFC" current 8 --check; FC_WY_UNC="$(ck_ans)"
+ck; FC_WY_UNC="$(ck_ans)"
 expect_eq "WORD-1d …and current 8 --check is admitted (exit 0) over the uncovered floor" "0" "$(ck_ans)"
 /usr/bin/grep -v '|ev=approval|key=settlement|' "$FC_LOG" > "$FC_LOG.new"; mv "$FC_LOG.new" "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-poke "$RFC" current 8 --check; FC_WN_UNC="$(ck_ans)"
+ck; FC_WN_UNC="$(ck_ans)"
 expect_eq "WORD-1e …the settlement taken out, the release approval kept: refused (exit 0: would refuse) on the regression unproved, so the settlement is what admits" "1|unproved" "$(ck_ans)|$(fc_regline | cut -f2)"
 fc_typed "$FC_WD" "$FC_WR"; fc_unpage
 fc_plan "$(fc_floor "$FC_C" a.test.sh)
@@ -223,9 +224,9 @@ poke "$RFC" approve release 'ship it'; FC_AU="$RC|$(fc_appr release | grep -c .)
 expect_eq "WORD-2a approve release on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0" "$FC_AU|$RC|$(fc_appr release | grep -c .)"
 said_as typed "$RFC" 'ship it'; poke "$RFC" approve release 'ship it'
 expect_eq "WORD-2d with no release card's ask open, the typed 'ship it' approves nothing (exit 1), naming the card that asks it" "1|0|yes" "$RC|$(fc_appr release | grep -c .)|$(fc_has "$OUT" 'none is open, so no message the person typed answers it; nothing was appended. Fix: release-approval draws its card')"
-fc_relask; poke "$RFC" current 8 --check; FC_WN_OWED="$(ck_ans)"; poke "$RFC" approve release 'ship it'
+fc_relask; ck; FC_WN_OWED="$(ck_ans)"; poke "$RFC" approve release 'ship it'
 FC_WD_OWED=no; [ -z "$(fc_settle)" ] || FC_WD_OWED=yes
-poke "$RFC" current 8 --check; FC_WY_OWED="$(ck_ans)"
+ck; FC_WY_OWED="$(ck_ans)"
 expect_eq "WORD-2e with the release approved at the head, no settlement is written and current 8 --check refuses (exit 0: would refuse) on the regression owed" "1|1|owed" "$(fc_appr release | grep -c .)|$(ck_ans)|$(fc_regline | cut -f2)"
 expect_contains "WORD-2f …the refusal names the pass as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
 expect_absent "WORD-2g …and names no reply" "reply" "$(fc_regline)"
@@ -246,7 +247,7 @@ $(fc_reads "$FC_C")"
 expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head owed, naming the suite" "owed	a.test.sh" "$(fc_fj)"
 expect_eq "OF-1b …proof_merge_ask exits 2 there, printing the owed suite and no merge line" "a.test.sh|rc=2" "$(fc_mu "$FC_R")"
 fc_relask; poke "$RFC" approve release 'ship it'
-poke "$RFC" current 8 --check
+ck
 expect_eq "OF-3 the release approved at the head writes no settlement: current 8 --check refuses (exit 0: would refuse) on the regression owed, never covered" "1|1|owed|" "$(fc_appr release | grep -c .)|$(ck_ans)|$(fc_regline | cut -f2)|$(fc_settle)"
 expect_contains "OF-3b …naming the pass or a fix row as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
 expect_absent "OF-3c …and no reply" "reply" "$(fc_regline)"
@@ -388,11 +389,11 @@ fc_page
 expect_eq "TASK-1 the card is drawn (exit 0) and puts the release approval" "0|yes" "$FC_RC|$(fc_keys | grep -qx approve:release && echo yes)"
 expect_eq "TASK-2 its owed rows are the gate's: at single the person's check alone, at double the auditor's row too" "AC-1.1|AC-1.1|AC-1.1 AC-1.2|AC-1.1 AC-1.2" "$(fc_owes)|$FC_TD"
 expect_contains "TASK-2b …and at single the row the evidence review did not confirm reads proved" "acceptance — 1 of 2 criteria proved; 1 awaiting your confirmation" "$(fc_under Tests)"
-poke "$RFC" current 8 --check
+ck
 expect_eq "TASK-3 with the card unanswered, current 8 --check refuses (exit 0: would refuse), naming the row awaiting its person" "1|yes" "$(ck_ans)|$(fc_has "$OUT" 'AC-1.1 awaits its person')"
 expect_contains "TASK-4 …and the close refuses on it" "facts: WOULD REFUSE — no approved: release line names a head" "$(fc_close)"
 fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_R|")"
-poke "$RFC" current 8 --check
+ck
 expect_eq "TASK-5 the person's typed reply approves the release at the head (exit 0), and current 8 --check is admitted" "0|1|0" "$FC_TR|$(ck_ans)"
 expect_eq "TASK-6 …and the close reads every fact holding" "facts: every fact the run owes holds at $FC_R" "$(fc_close)"
 FC_TF="$(s57_commit "$RFC" lib/x.sh 'T5: a fix past the approval')"
@@ -401,11 +402,11 @@ printf 'question: adversarial\nresult: fail\nscope: whole\nreviewed: %s..%s\nfin
 fc_plan "run/v1|ev=approval|key=release|by=$GIT_AUTHOR_NAME|head=$FC_R|said=$FC_WD|at=2026-10-12T14:00:00Z
 $(for q in evidence adversarial structure; do fc_line review "$FC_TF" 2026-10-12T15:00:00Z "record/wave-x/$q$([ "$q" != adversarial ] || echo -fail).md" "$q" w-read "$([ "$q" = adversarial ] && echo fail || echo pass)" whole; done)" "" fc_task
 fc_page; FC_TK="$FC_RC|$(/usr/bin/grep -c '|key=approve:release|' "$FC_REC/release-approval-${FC_TF:0:8}.md" 2>/dev/null)"
-poke "$RFC" current 8 --check
+ck
 expect_eq "TASK-7 a fix past the approved head, its review failing: current 8 refuses on the review alone (exit 0: would refuse), and the card drawn there puts the release again (exit 0)" \
   "1|1|0|0|1" "$(ck_ans)|$(printf '%s\n' "$OUT" | /usr/bin/grep -c '^review	adversarial	.*failing')|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'approved for release')|$FC_TK"
 expect_contains "TASK-8 …with no reply the close refuses, naming both heads" "the working head ${FC_TF:0:12} is not the head the user approved for release, ${FC_R:0:12}" "$(fc_close)"
-fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"; poke "$RFC" current 8 --check
+fc_typed "$FC_WD"; poke "$RFC" reply "$FC_WD"; FC_TR="$RC|$(fc_appr release | grep -c "|head=$FC_TF|")"; ck
 expect_eq "TASK-9 the typed reply renews the approval at the fix's head (exit 0); current 8 --check and the close pass" \
   "0|1|0|facts: every fact the run owes holds at $FC_TF" "$FC_TR|$(ck_ans)|$(fc_close)"
 fc_reset
@@ -420,7 +421,7 @@ ag() { fc_plan "$1" "" "${2:-}"; ag_read; }
 ag_read() {  # -> AG: the card's row and waive items|the gate's settles|the advance's answer
   fc_page
   AG="$(fc_keys | /usr/bin/grep -E '^(row|waive):' | sort | paste -sd' ' -)|$( fc_in "$CARD" early "$PFC" 2>/dev/null | sed -n 's/^settles: //p' | sort | paste -sd' ' -)"
-  poke "$RFC" current 8 --check; AG="$AG|$(ck_ans)"
+  ck; AG="$AG|$(ck_ans)"
 }
 ag "$FC_GOOD
 $AG_W
@@ -472,9 +473,9 @@ expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts,
   "1	open|1	closed" "$AG_N|$(ag_rounds)"
 fc_unpage; ag_read
 expect_eq "AGREE-A5b …confirmed by the reply (exit 0): nothing owed, the advance admitted" "0|||0" "$AG_R|$AG"
-fc_unpage; fc_plan "$AG_S" "" fc_task; poke "$RFC" approve AC-1.1 "$FC_WD"; AG_C="$RC|$(fc_appr AC-1.1 | grep -c .)"; fc_page; poke "$RFC" approve AC-1.1 "$FC_WD"
-expect_eq "AGREE-A5c a confirmation with no ask of it open is refused, nothing appended; once the card opens row:AC-1.1 the same words confirm it and close that ask" \
-  "1|0|0|1|1	closed" "$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)|$(ag_rounds)"
+ag_c() { poke "$RFC" approve AC-1.1 "$FC_WD"; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
+fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; ag_c
+expect_eq "AGREE-A5c a confirmation is refused with no ask open, and taken once the card opens row:AC-1.1, closing it" "|1|0|0|1|1	closed" "$AG_C|$(ag_rounds)"
 fc_typed "$FC_WD" "$FC_WR"; fc_unpage "$FC_REC"/ag-fail.md*
 
 section "§SENTENCE: a carry holds its sentence: stated before the card, drawn on it, carried by the reply's move, refused at the card when missing"
