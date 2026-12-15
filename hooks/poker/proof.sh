@@ -957,7 +957,15 @@ $(printf '%s\n' "$PF_LOOK" | sed 1d)
 PF_OWN_LIST
       [ -n "$PF_OWN" ] || ! units_pass_of "$_pf_cell" "$PF_REAL" || PF_OWN=1
       if [ -z "$PF_OWN" ]; then
-        die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it. The plan is unchanged."
+        # The spellings a reader's record is accepted under: each record its row names (the first reading), and that
+        # name with `-<n>` before `.md`, n from 2 (a later reading), the one rule `units_pass_of` holds.
+        PF_SPELL="$(printf '%s\n' "$PF_LOOK" | sed 1d | awk '
+          /\.md$/ && !/\.progress\.md$/ && !/[*?[]/ {
+            gsub(/`/, ""); s = substr($0, 1, length($0) - 3)
+            first = first (first == "" ? "" : ", ") $0; later = later (later == "" ? "" : ", ") s "-<n>.md" }
+          END { if (first != "") printf "%s (the first reading), %s (a later reading, n from 2)", first, later }')"
+        [ -z "$PF_SPELL" ] || PF_SPELL=" The spellings accepted for this reviewer: $(clean "$PF_SPELL")."
+        die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it.$PF_SPELL The plan is unchanged."
         exit 1
       fi
       # A record is one reader's: one that an open roster row of another name, past `intended` (`roster_open_names`),
