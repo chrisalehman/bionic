@@ -513,6 +513,9 @@ expect_eq "MG-3 …and the run reads delivered" "n=9 state=delivered" "$(prr_log
 expect_eq "MG-4 …origin/main is the remote's main, the local main where it was" "$MG_TIP|$MG_MAIN" "$(prr_origin)|$(prr_main)"
 expect_eq "MG-5 …the line names the account close-out wrote, which says the run was delivered" "yes|yes" \
   "$(printf '%s\n' "$PASS_OUT" | /usr/bin/grep -qF ".bionic/tmp/close-${WORLD_SID:0:8}.out" && echo yes)|$(prr_close_out | /usr/bin/grep -q '^step9: delivered: ' && echo yes)"
+# fails-when: the close pushes a delete of the working branch, or leaves it on the host unnamed.
+expect_eq "MG-5c …the working branch stays on the bare remote, the stand-in host logs its merge and no delete, and the close names it as left there" "yes|yes|0|yes" \
+  "$(prr_remote_heads | tr ' ' '\n' | /usr/bin/grep -qxF "$DOOR_BRANCH" && echo yes)|$(prr_gh_log | /usr/bin/grep -q 'pr merge' && echo yes)|$(prr_gh_log | /usr/bin/grep -ci 'delete' | tr -d ' ')|$(prr_close_out | /usr/bin/grep -qF "host-branch: $DOOR_BRANCH remains on origin, merged into main" && echo yes)"
 mg_hook() { door_run "$R" env HOME="${R%/project}/home" bash -c \
   'printf "{\"session_id\":\"%s\",\"cwd\":\"%s\"}" "$2" "$3" | bash "$1" 2>&1 >/dev/null; echo $?' _ "$BIONIC_SCRIPTS_DIR/hooks/watch.sh" "$WORLD_SID" "$R"; }
 mg_hook; MG_D="$(grep -c '^bionic watch: DELIVERED' <<< "$DOOR_OUT")|${DOOR_OUT##*$'\n'}"

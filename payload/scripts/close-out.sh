@@ -302,7 +302,6 @@ command -v jq  >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry
 [ -n "$INTEGRATION" ] || _co_refuse "the plan names no integration-branch:; add 'integration-branch: <branch>' to the plan's header"
 [ -n "$WORKING" ]     || _co_refuse "the plan names no working-branch:; add 'working-branch: <branch>' to the plan's header"
 
-# The census is the register, the reader's tree facts (`wt_branches`), never a branch-name glob; none is no refusal.
 # The archive's binding is checked before the first act, while nothing is done.
 BINDING_LINE="$(archive_binding_check "$ROOT" "$PLAN")"
 if [ -n "$BINDING_LINE" ]; then
@@ -457,76 +456,79 @@ act_lands() {  # <rows> -> each landed at the merge commit, a close row once its
   LANDS_LINE="$(co_lands_said "$landed" "$open" "$CO_MERGE_REF @ $(git -C "$ROOT" rev-parse --short "$ih" 2>/dev/null)")"
 }
 
-# ─── Act 2: worktree branches
-# Two passes: the census completes before any `branch -D`, so a refusal leaves every branch.
+# ─── Act 2: the run's task branches
+# Read from each tree fact's branch=, which a removed tree keeps; an unmerged branch is kept, its commits' only copy.
 WT_LINE=""
-# co_wt_refs -> every wt/ branch, ` refs/heads/wt/<name> ` each, from one git call, taken fresh each time.
-co_wt_refs() {
-  printf ' %s ' "$(git -C "$ROOT" for-each-ref --format='%(refname)' refs/heads/wt/ 2>/dev/null | tr '\n' ' ')"
+co_trees() {
+  _proof_facts_read "$PLAN" -F'|' "$_READER_AWK"'ev() == "tree" && line_kv("branch") != "" {
+    p = line_kv("path"); sub(/\/$/, "", p); if (p == "—") p = ""; print line_kv("row") "\t" line_kv("branch") "\t" p }'
 }
-# wt_branches -> the registered trees' branches, `wt/<basename of its path>`, each once, when the branch exists.
-wt_branches() {
-  local cell b seen=" " refs
-  refs="$(co_wt_refs)"
-  while IFS= read -r cell; do
-    case "$cell" in ''|'—') continue ;; esac
-    cell="${cell%/}"
-    b="wt/${cell##*/}"
-    case "$seen" in *" $b "*) continue ;; esac
-    seen="$seen$b "
-    case "$refs" in *" refs/heads/$b "*) printf '%s\n' "$b" ;; esac
-  done <<< "$(co_facts tree path)"
-  return 0
+# A working branch git cannot read holds none.
+co_heads() {
+  local m=""
+  [ "${1:-}" != --merged ] || { m="--merged=$WORKING"; shift; }
+  [ $# -gt 0 ] || { printf ' '; return 0; }
+  printf ' %s ' "$(git -C "$ROOT" for-each-ref ${m:+"$m"} --format='%(refname)' $(printf 'refs/heads/%s ' "$@") 2>/dev/null | tr '\n' ' ')"
 }
-
-# wt_unreached -> each registered tree's branch carrying a commit the working branch never took.
-wt_unreached() {
-  local b _co_cherry candidates
-  candidates="$(wt_branches)"
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
-    # Captured before it is searched: under pipefail, `git cherry | grep -q` reads a SIGPIPE as no match.
-    _co_cherry="$(git -C "$ROOT" cherry "$WORKING" "$b" 2>/dev/null)"
-    if grep -q '^+' <<< "$_co_cherry"; then
-      printf '%s\n' "$b"
-    fi
-  done <<< "$candidates"
-  return 0
+# Read once: no act before the deletion moves a task branch.
+CO_CENSUS=no CO_TREES="" CO_WT_ALL="" CO_WT_MERGED="" CO_WT_KEPT=""
+co_census() {
+  local names have merged b
+  [ "$CO_CENSUS" = no ] || return 0
+  CO_CENSUS=yes
+  CO_TREES="$(co_trees)" || _co_refuse "$CO_UNREAD"
+  names="$(printf '%s\n' "$CO_TREES" | awk -F'\t' '$2 != "" && !s[$2]++ { print $2 }' | tr '\n' ' ')"
+  have="$(co_heads $names)"
+  merged="$(co_heads --merged $names)"
+  for b in $names; do
+    case "$have" in *" refs/heads/$b "*) ;; *) continue ;; esac
+    CO_WT_ALL="${CO_WT_ALL:+$CO_WT_ALL }$b"
+    case "$merged" in
+      *" refs/heads/$b "*) CO_WT_MERGED="${CO_WT_MERGED:+$CO_WT_MERGED }$b" ;;
+      *) CO_WT_KEPT="${CO_WT_KEPT:+$CO_WT_KEPT }$b" ;;
+    esac
+  done
 }
-
-# refuse_unreached -> the census alone, read-only: `run` asks it before the pre-flight and again here.
-refuse_unreached() {
-  local unreached
-  unreached="$(wt_unreached)"
-  if [ -n "$unreached" ]; then
-    _co_held "a branch holds commits the run never took" \
-      "$(printf '%s' "$unreached" | tr '\n' ' ' | sed -E 's/[[:space:]]+$//') carries a commit $WORKING never took (git cherry) — nothing was deleted, and nothing else was done"
-  fi
-  return 0
+co_kept_said() {
+  [ -z "$CO_WT_KEPT" ] || printf '; kept, not merged into %s: %s' "$WORKING" "$(printf '%s' "$CO_WT_KEPT" | sed 's/ /, /g')"
 }
 
 act_worktrees() {
-  local b removed="" wt_dir
-  refuse_unreached
+  local b t left
+  co_census
+  if [ -n "$CO_WT_MERGED" ]; then
+    # Git will not delete a checked-out branch, so its tree goes first.
+    while IFS=$'\t' read -r t b; do
+      case " $CO_WT_MERGED " in *" ${b#refs/heads/} "*) ;; *) continue ;; esac
+      [ "$t" = "$ROOT" ] || bash "$CO_SCRIPTS/spawn-worktree.sh" remove "$t" >/dev/null 2>&1 || true
+    done <<< "$(git -C "$ROOT" worktree list --porcelain 2>/dev/null | awk '/^worktree / { t = substr($0, 10) } /^branch / { print t "\t" substr($0, 8) }')"
+    git -C "$ROOT" branch -D $CO_WT_MERGED >/dev/null 2>&1
+    left="$(co_heads $CO_WT_MERGED | sed -E 's#refs/heads/##g; s/^ +//; s/ +$//')"
+    [ -z "$left" ] || _co_refuse "$left survived its deletion — the branch is still in $ROOT"
+  fi
+  WT_LINE="$(printf '%s' "${CO_WT_MERGED:-none}" | sed 's/ /, /g')$(co_kept_said)"
+}
 
-  while IFS= read -r b; do
-    [ -n "$b" ] || continue
-    # The tree first: git refuses to delete a branch a worktree has checked out, and `spawn-worktree.sh remove`
-    # refuses to be handed the main checkout.
-    wt_dir="$ROOT/.worktrees/${b#wt/}"
-    if [ -d "$wt_dir" ] && [ -f "$wt_dir/.git" ]; then
-      bash "$CO_SCRIPTS/spawn-worktree.sh" remove "$wt_dir" >/dev/null 2>&1 || true
-    fi
-    git -C "$ROOT" worktree prune >/dev/null 2>&1
-    git -C "$ROOT" branch -D "$b" >/dev/null 2>&1
-    # The readback: asked, not assumed.
-    if git -C "$ROOT" rev-parse --verify --quiet "refs/heads/$b" >/dev/null 2>&1; then
-      _co_refuse "$b survived its deletion — the branch is still in $ROOT"
-    fi
-    removed="${removed:+$removed, }$b"
-  done <<< "$(wt_branches)"
+# Read from the fetched ref, at no host call; the close deletes no branch on the host.
+HOST_LINE=""
+co_host_branch() {
+  if git -C "$ROOT" rev-parse --verify -q "refs/remotes/origin/$WORKING" >/dev/null 2>&1; then
+    HOST_LINE="$WORKING remains on origin, merged into $INTEGRATION — the close deletes no branch on the host; delete it there when it is no longer wanted"
+  else
+    HOST_LINE="none — origin holds no $WORKING as last fetched"
+  fi
+}
 
-  WT_LINE="${removed:-none}"
+# After the wipe, which removes the landing trees.
+PRUNE_LINE=""
+act_prune() {
+  local out n
+  if out="$(git -C "$ROOT" worktree prune -v ${1:+"$1"} 2>&1)"; then
+    n="$(printf '%s\n' "$out" | /usr/bin/grep -c '^Removing ')"
+    PRUNE_LINE="$n dead worktree entr$([ "$n" = 1 ] && echo y || echo ies)"
+  else
+    PRUNE_LINE="not pruned — git worktree prune failed: $(printf '%s' "$out" | head -n 1)"
+  fi
 }
 
 # ─── Before act 3: orphans, and what the wipe would take
@@ -769,6 +771,25 @@ ${n##*/}
   [ "$CO_SCRATCH_KEPT" -gt 0 ] || rmdir "$s" 2>/dev/null || :
 }
 
+# The scratch home is every project's, so only a session this project knows, by its state or its bind, is judged.
+CO_SCRATCH_GONE=0
+_co_scratch_dead() {
+  local live="$1" sid d
+  CO_SCRATCH_GONE=0
+  scratch_home_ours || return 0
+  while IFS= read -r sid; do
+    case "$sid" in ''|*/*|.|..|"$CO_SID") continue ;; esac
+    case "
+$live
+" in *"
+$sid
+"*) continue ;; esac
+    d="$SCRATCH_HOME/$sid"
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    rm -rf "$d" && CO_SCRATCH_GONE=$((CO_SCRATCH_GONE + 1))
+  done <<< "$( { patrol_state_session_ids "$ROOT"; co_ask reader_q_sessions | sed -n 's/.*|session=\([^|]*\).*/\1/p'; } | sort -u)"
+}
+
 _co_bound_here() {
   local bound
   [ -n "$CO_SID" ] && bound="$(session_plan "$ROOT" "$CO_SID" 2>/dev/null)" && [ -n "$bound" ] || return 1
@@ -781,21 +802,20 @@ _co_bound_here() {
 act_tmp() {
   local before after entry owner live_ids="" judge=yes spare_list="" removed=0 spared=0 is_spared keep="" kept=0
   before="$(tmp_count)"
+  if declare -F alive_sessions >/dev/null 2>&1; then live_ids="$(patrol_live_session_ids)"; else judge=no; fi
   # The roster this reads is wiped below, so the session's scratch folder is swept first.
   scratch_home "$CO_SID"
   # Another run's session owns scratch this roster cannot judge.
   if _co_bound_here && [ -n "$SCRATCH_SESSION" ] && [ -d "$SCRATCH_SESSION" ] && scratch_home_ours; then
     _co_tmp_scratch "$SCRATCH_SESSION"
   fi
+  [ "$judge" = no ] || _co_scratch_dead "$live_ids"
   if [ -n "$CO_SID" ]; then
     keep="$(engaged_marker_path "$ROOT" "$CO_SID" 2>/dev/null)" || keep=""
     [ -n "$keep" ] && [ -f "$keep" ] && [ ! -L "$keep" ] || keep=""
   fi
 
   if [ -d "$TMP_DIR" ]; then
-    # A process that cannot read lib/alive.sh's rule judges no owner dead.
-    if declare -F alive_sessions >/dev/null 2>&1; then live_ids="$(patrol_live_session_ids)"; else judge=no; fi
-
     # The spare set first: the full path of every entry a live session other than this one owns.
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
@@ -835,6 +855,7 @@ $entry
   TMP_LINE="$before entries under $TMP_DIR ($removed removed, $spared spared for a live neighbour session"
   [ "$kept" -eq 0 ] || TMP_LINE="$TMP_LINE, 1 kept: this session's engaged marker, removed as close-out's last act"
   [ "$CO_SCRATCH_KEPT" -eq 0 ] || TMP_LINE="$TMP_LINE, scratch kept for $CO_SCRATCH_KEPT live folder(s) under $SCRATCH_HOME"
+  [ "$CO_SCRATCH_GONE" -eq 0 ] || TMP_LINE="$TMP_LINE, the scratch of $CO_SCRATCH_GONE dead session(s) deleted under $SCRATCH_HOME"
   TMP_LINE="$TMP_LINE; this session's own state and every dead session's are never spared)"
 }
 
@@ -1454,17 +1475,17 @@ co_delivered_words() {
 # co_close_facts -> the facts the acts will write, pending for the pre-flight (lib/proof.sh `_proof_dry_step`): step 8,
 # each row's landing and each tree removed, the last two not when parked.
 co_close_facts() {
-  local ih id refs
+  local ih id b p
   printf '8|cleanup=done|tmp-wiped=%s entries under %s (not yet wiped)|tasks-completed=%s' "$(tmp_count)" "$TMP_DIR" "$TASKS_LINE"
   [ "$PARKED" = no ] || return 0
   # A row is landed only on a merge read: with none, the judgment folds no landing, as the run would write none.
   ih="$CO_MERGE_COMMIT"
   [ -z "$ih" ] || for id in $(co_lands_rows); do printf '\npublished|row=%s|commit=%s|kind=close|by=close-out|why=merged' "$id" "$ih"; done
-  refs="$(co_wt_refs)"
-  co_ask reader_trees | awk -F'|' "$_READER_AWK"'{ p = line_kv("path"); sub(/\/$/, "", p); if (p != "" && p != "—") print line_kv("row") "\t" p }' \
-    | while IFS=$'\t' read -r id p; do
-        case "$refs" in *" refs/heads/wt/${p##*/} "*) printf '\ntree|row=%s|path=' "$id" ;; esac
-      done
+  co_census
+  printf '%s\n' "$CO_TREES" | while IFS=$'\t' read -r id b p; do
+    [ -n "$p" ] || continue
+    case " $CO_WT_MERGED " in *" $b "*) printf '\ntree|row=%s|path=|branch=%s' "$id" "$b" ;; esac
+  done
   return 0
 }
 
@@ -1686,9 +1707,8 @@ PREFLIGHT_ERR=""
 
 # co_parked_wt_line -> the worktree line of a parked plan: nothing removed, its trees named
 co_parked_wt_line() {
-  local wt
-  wt="$(wt_branches | tr '\n' ',' | sed -E 's/,$//; s/,/, /g')"
-  printf 'none — parked, the work is kept%s' "${wt:+ ($wt)}"
+  co_census
+  printf 'none — parked, the work is kept%s' "${CO_WT_ALL:+ ($(printf '%s' "$CO_WT_ALL" | sed 's/ /, /g'))}"
 }
 
 # presence_missing -> the first thing a later act needs that the files lack, or nothing; asked before the first act.
@@ -1862,7 +1882,8 @@ co_close_archived() {
 #
 # A diagnosis is not a failure: `check` exits 0 whatever the tail or the gate would say.
 do_check() {
-  local ws is verdict unreached branches wt_list wt_count wt_word wt_desc count missing CK_LINE CK_OWNER
+  local ws is verdict wt_count wt_word count missing CK_LINE CK_OWNER
+  co_census
   if [ "$CURRENT" = 8 ]; then
     say "step: current: 8"
   else
@@ -1916,26 +1937,16 @@ do_check() {
     say "rows-landed: run would land $(co_lands_said "$ck_land" "$ck_open" "$CO_MERGE_REF @ ${is:-?}")"
   fi
 
-  # The census line says how many registered trees it found, and says none by name.
-  wt_list="$(wt_branches)"
-  wt_count="$(printf '%s\n' "$wt_list" | grep -c '[^[:space:]]')"
-  unreached=""
-  [ "$PARKED" = yes ] || unreached="$(wt_unreached)"
-  branches="$(printf '%s' "$wt_list" | tr '\n' ' ' | sed -E 's/[[:space:]]+$//')"
+  wt_count="$(printf '%s' "$CO_WT_ALL" | wc -w | tr -d ' ')"
   wt_word="tree"; [ "$wt_count" = 1 ] || wt_word="trees"
-  if [ "$wt_count" -eq 0 ]; then
-    wt_desc="census: no registered trees"
-  else
-    wt_desc="${branches} (${wt_count} registered ${wt_word})"
-  fi
   if [ "$PARKED" = yes ]; then
     say "worktree-removed: $(co_parked_wt_line)"
-  elif [ -n "$unreached" ]; then
-    co_would "worktree-removed: ${wt_desc} WOULD REFUSE — $(printf '%s' "$unreached" | tr '\n' ' ' | sed -E 's/[[:space:]]+$//') carries a commit $WORKING never took" \
-      "a branch holds commits the run never took"
+  elif [ "$wt_count" -eq 0 ]; then
+    say "worktree-removed: census: no registered trees"
   else
-    say "worktree-removed: ${wt_desc}"
+    say "worktree-removed: ${CO_WT_MERGED:-none} (${wt_count} registered ${wt_word})$(co_kept_said)"
   fi
+  act_prune -n;     say "worktrees-pruned: run would prune $PRUNE_LINE"
   co_reviews_prepare check
   say "reviews: $CO_RV_LINE"
 
@@ -2033,8 +2044,8 @@ do_run() {
     CO_LANDS_BAD="$(co_lands_refusal "$CO_LANDS")"
     [ -z "$CO_LANDS_BAD" ] || _co_held "this session is not bound to the run" "$CO_LANDS_BAD — nothing was done"
     act_merge
-    refuse_unreached
   fi
+  co_census
   facts_judge
   if [ "$FACTS_RC" -ne 0 ]; then
     [ -n "$FACTS_LINES" ] && printf '%s\n' "$FACTS_LINES"
@@ -2061,12 +2072,14 @@ do_run() {
     co_tag_merge run; say "tag: $TAG_LINE"
     act_lands "$CO_LANDS"; say "rows-landed: $LANDS_LINE"
     act_worktrees;  say "worktree-removed: $WT_LINE"
+    co_host_branch; say "host-branch: $HOST_LINE"
   fi
   co_orphans run
   co_governed;      say "$CO_GOV_LINES"
   # Read before act_tmp wipes the rosters it counts: the continuation's `## Scorecard` prints this reading.
   co_scorecard
   act_tmp;          say "tmp-wiped: $TMP_LINE"
+  act_prune;        say "worktrees-pruned: $PRUNE_LINE"
                     say "tasks-completed: $TASKS_LINE"
   # NOW again: `delivered:` ends the hand-holds window, so every act above falls in or before its minute.
   NOW="$(date -u +%Y-%m-%dT%H:%MZ)"

@@ -22,6 +22,7 @@ P0H="$(mk_census_fixture p0h "w51/04-fixit" "$ROWS04")"; advance_to "$P0H" 8
 mk_census_branch "$P0H" wt/04-T1
 mk_census_branch "$P0H" wt/04-T2
 mk_census_branch "$P0H" wt/99-x   # a foreign branch — no row of this plan names it
+mk_census_branch "$P0H" w51/04-fixit   # the working branch, holding both task branches
 run_close "$P0H" check
 expect_eq "0h: a w51-shaped working-branch is no longer refused in preflight" "0" "$CO_RC"
 expect_eq "0i: …the census names exactly the registered trees, in table order" "yes" \
@@ -104,12 +105,37 @@ P1_SUM0="$(sha_of "$P1/$PLAN_REL")"
 P1_H="$SANDBOX/p1-tmp/bionic-scratch-$UID"; mkdir -p "$P1_H/fixture/gone" "$P1_H/fixture/open" "$P1_H/ses-2/x"
 roster_row_fixture session=fixture name=open agent_id=a1 >> "$P1/.bionic/tmp/roster-fixture.state"
 ( in_fixture "$P1" || exit 1; . "$CO_HERE/lib/bound-marker.sh" || exit 1; bound_marker "$P1" fixture "$P1/$PLAN_REL" ) >/dev/null 2>&1
+# Both task branches landed, their trees removed: each standing tree fact names its branch and holds no path.
+fixture_git "$P1" branch wt/01-y wave/01-fixture
+printf 'run/v1|ev=tree|row=%s|path=|branch=wt/%s|base=|by=%s|why=removed|at=2026-09-14T00:30:00Z\n' T1 01-x T1 T2 01-y T2 >> "$(co_log "$P1")"
+# Sessions this project knows: ses-dead by its roster here, ses-bound and ses-live by their binds in the run's log;
+# ses-live's stand-in CLI file names this suite's own process, so it reads live. ses-2 the project never knew.
+: > "$P1/.bionic/tmp/roster-ses-dead.state"
+printf 'run/v1|ev=bind|session=%s|by=write|at=2026-09-14T00:31:00Z\n' ses-bound ses-live >> "$(co_log "$P1")"
+seal_fixture "$P1/$PLAN_REL" "$P1/$LOG_REL"
+mkdir -p "$P1_H/ses-dead/x" "$P1_H/ses-bound/x" "$P1_H/ses-live/x" "$SB_HOME/.claude/sessions"
+jq -n --argjson p "$$" --arg t "$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | awk '{ $1 = $1; print }')" --arg c "$P1" \
+  '{pid: $p, sessionId: "ses-live", procStart: $t, cwd: $c}' > "$SB_HOME/.claude/sessions/$$.json"
+# A worktree whose folder was removed by hand leaves an entry git lists as prunable.
+fixture_git "$P1" worktree add -q --detach "$SANDBOX/p1-hand-tree" >/dev/null 2>&1; rm -rf "$SANDBOX/p1-hand-tree"
+p1_prunable() { fixture_git "$P1" worktree list --porcelain 2>/dev/null | /usr/bin/grep -c '^prunable' | tr -d ' '; }
+expect_eq "1.1: before the close both task branches stand and one worktree entry is prunable" "yes|yes|1" \
+  "$(branch_exists "$P1" wt/01-x)|$(branch_exists "$P1" wt/01-y)|$(p1_prunable)"
 TMPDIR="$SANDBOX/p1-tmp" run_close_as fixture "$P1" run
+rm -f "$SB_HOME/.claude/sessions/$$.json"
 
 expect_eq "1a: run exits 0" "0" "$CO_RC"
-expect_eq "1e: …and wt/01-x is actually gone" "no" "$(branch_exists "$P1" "wt/01-x")"
+expect_eq "1e: …and no task branch of the run remains, each read from a tree fact that holds no path" "" \
+  "$(fixture_git "$P1" for-each-ref --format='%(refname)' refs/heads/wt/)"
+expect_eq "1e2: …the close names both as deleted, in one line" "yes" "$(contains "$CO_OUT" "worktree-removed: wt/01-x, wt/01-y")"
+expect_eq "1f: …and git lists no prunable worktree entry, the close naming what it pruned" "0|yes" \
+  "$(p1_prunable)|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^worktrees-pruned: [1-9][0-9]* dead worktree entr' && echo yes)"
 expect_eq "1g: …and .bionic/tmp/ is empty afterwards (REQ-1: this fixture's ids read as dead, so nothing is spared — §tmp-spares below covers a live one)" "0" "$(tmp_entries "$P1")"
-expect_eq "1h: …and the closing session's closed agent's scratch folder is gone, its open agent's stays, and another session's is untouched" "no|yes|yes" "$([ -e "$P1_H/fixture/gone" ] && echo yes || echo no)|$([ -d "$P1_H/fixture/open" ] && echo yes || echo no)|$([ -d "$P1_H/ses-2/x" ] && echo yes || echo no)"
+p1_has() { [ -e "$P1_H/$1" ] && echo yes || echo no; }
+expect_eq "1h: …and the closing session's closed agent's scratch folder is gone, its open agent's stays, and a session the project never knew is untouched" "no|yes|yes" "$(p1_has fixture/gone)|$(p1_has fixture/open)|$(p1_has ses-2/x)"
+expect_eq "1h1: …the scratch of the dead sessions it knows, by its roster and by the run's binds, is gone, and the live one's is kept" "no|no|yes" \
+  "$(p1_has ses-dead)|$(p1_has ses-bound)|$(p1_has ses-live/x)"
+expect_eq "1h1b: …and the wipe's line counts the two dead sessions' scratch" "yes" "$(contains "$CO_OUT" "the scratch of 2 dead session(s) deleted under ")"
 expect_eq "1j: …and the file is there, non-empty" "yes" \
   "$([ -s "$P1/$CONT_REL" ] && echo yes || echo no)"
 expect_eq "1l: …and it leaves the orchestrator's unknowns marked" "yes" \
@@ -127,7 +153,7 @@ expect_eq "1ai: …and the run directory stayed, the epic being open" "yes" \
 expect_eq "1aj: the close writes nothing into the plan: its sum is the same before and after" "$P1_SUM0" "$(sha_of "$P1/$PLAN_REL")"
 P1_S8="$(co_step_answer "$P1" 8)"
 expect_eq "1ak: the step answer at the close's step 8 carries what it cleaned" "n=8|done|yes|yes|state=open" \
-  "$(printf '%s\n' "$P1_S8" | sed -n 1p)|$(printf '%s\n' "$P1_S8" | sed -n 's/^cleanup=//p')|$(contains "$P1_S8" "tmp-wiped=3 entries under ")|$(contains "$P1_S8" "tasks-completed=$TASKS_WORDS")|$(printf '%s\n' "$P1_S8" | tail -1)"
+  "$(printf '%s\n' "$P1_S8" | sed -n 1p)|$(printf '%s\n' "$P1_S8" | sed -n 's/^cleanup=//p')|$(contains "$P1_S8" "tmp-wiped=4 entries under ")|$(contains "$P1_S8" "tasks-completed=$TASKS_WORDS")|$(printf '%s\n' "$P1_S8" | tail -1)"
 P1_S9="$(co_step_answer "$P1")"
 expect_eq "1al: …and after the close it carries the delivery and the archive's line, the run delivered" "n=9|yes|yes|state=delivered" \
   "$(printf '%s\n' "$P1_S9" | sed -n 1p)|$(contains "$P1_S9" "delivered=")|$(contains "$P1_S9" "archived=bionic: archive")|$(printf '%s\n' "$P1_S9" | tail -1)"
@@ -183,29 +209,19 @@ CA_ARCH='run/v1|ev=step|n=9|delivered=x|archived=bionic: archived|at=2026-10-04T
 expect_eq "1as: the archive's step passes alone, after a line of another family carrying ev=step, and with its fields in another order; another step written after it refuses" "0|0|0|2" \
   "$(ca_run "$CA_ARCH")|$(ca_run "$CA_ARCH"$'\n''note|ev=step|n=7|x=1')|$(ca_run 'run/v1|n=9|delivered=x|archived=bionic: archived|at=2026-10-04T12:05:00Z|ev=step')|$(ca_run "$CA_ARCH"$'\n''run/v1|ev=step|n=8|cleanup=done|at=2026-10-04T12:06:00Z')"
 
-section "2 — AC-4.3: an unreached wt/* branch refuses by name and nothing else happens"
-
+section "2 — an unmerged task branch is kept and named, and the close goes on"
+# fails-when: the unmerged branch is passed to `branch -D` with the merged one, or an unmerged branch refuses the close.
 P2="$(co_fixture p2)"; advance_to "$P2" 8
 add_unreached_branch "$P2"
-PLAN_BEFORE="$(sha_of "$P2/$PLAN_REL")"
+run_close "$P2" check
+expect_eq "2a: check names the merged branch run deletes and the unmerged one it keeps" "0|yes" \
+  "$CO_RC|$(contains "$CO_OUT" "worktree-removed: wt/01-x (2 registered trees); kept, not merged into wave/01-fixture: wt/01-y")"
 run_close "$P2" run
-
-expect_eq "2a: the run exits 2" "2" "$CO_RC"
-expect_eq "2b: …and the refusal names the branch that is not reachable" "yes" \
-  "$(contains "$CO_OUT" "wt/01-y")"
-expect_eq "2c: …wt/01-y survives" "yes" "$(branch_exists "$P2" "wt/01-y")"
-expect_eq "2d: …and so does wt/01-x — a refusal deletes nothing at all" "yes" \
-  "$(branch_exists "$P2" "wt/01-x")"
-expect_eq "2e: …the tmp wipe never ran" "3" "$(tmp_entries "$P2")"
-expect_eq "2f: …no continuation was written" "no" \
-  "$([ -f "$P2/$CONT_REL" ] && echo yes || echo no)"
-expect_eq "2g: …and the plan is byte-for-byte what it was" "$PLAN_BEFORE" \
-  "$(sha_of "$P2/$PLAN_REL")"
-
-fixture_git "$P2" branch -D wt/01-y >/dev/null 2>&1
-run_close "$P2" run
-expect_eq "2h: with wt/01-y gone the run exits 0" "0" "$CO_RC"
-expect_eq "2i: …and the fully reachable wt/01-x is deleted" "no" "$(branch_exists "$P2" "wt/01-x")"
+expect_eq "2b: run delivers over the unmerged branch" "0|yes" "$CO_RC|$(contains "$CO_OUT" "step9: delivered: ")"
+expect_eq "2c: …wt/01-y, holding a commit the working branch lacks, survives, and wt/01-x is deleted" "yes|no" \
+  "$(branch_exists "$P2" "wt/01-y")|$(branch_exists "$P2" "wt/01-x")"
+expect_eq "2d: …and the close's line names it as kept" "yes" \
+  "$(contains "$CO_OUT" "worktree-removed: wt/01-x; kept, not merged into wave/01-fixture: wt/01-y")"
 
 P2F="$(co_fixture p2f)"; advance_to "$P2F" 8
 add_foreign_unreached_branch "$P2F"
