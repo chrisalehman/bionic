@@ -35,8 +35,8 @@ run_find() {
   return 0
 }
 
-# run_groups <pid> -> the process groups of <pid> and every process below it, one per line: the shim runs its
-# command in a group of its own (set -m), so its own group alone is not the whole run.
+# run_groups <pid> -> the process groups of <pid> and every process below it, one per line; the shim's command runs
+# in a group of its own, so its own group alone is not the whole run.
 run_groups() {
   ps -ax -o pid= -o ppid= -o pgid= 2>/dev/null | awk -v root="$1" '
     { pp[$1] = $2; pg[$1] = $3; n[NR] = $1 }
@@ -182,7 +182,6 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
       v = line_kv_of($0, "launched_at");   if (v != "") launch[n] = v
       v = line_kv_of($0, "session");       if (v != "") sess[n]   = v
       v = line_kv_of($0, "adopted_from");  if (v != "") afrom[n]  = v
-      # The waiver, the list fields, the done marker and the landing keys travel as the contract does.
       v = line_kv_of($0, "waiver");        if (v != "") waiv[n]   = v
       for (li = 1; li <= nl; li++) { v = line_kv_of($0, lf[li]); if (v != "") lv[n, lf[li]] = v }
       v = line_kv_of($0, "suites_source");  if (v != "") ssrc[n]   = v
@@ -214,8 +213,8 @@ adopt_fold() {  # <roster file> <ack ledger> -> name|id|type|deliverable|progres
   ' "$1" 2>/dev/null
 }
 
-# Growth of a transcript across a cadence is the evidence an agent works, an mtime alone is not. The reads
-# (`adopt-read/v1|id=|size=|epoch=`) keep a week, eight per agent, in `.bionic/tmp/adopt-reads.state`.
+# Growth of a transcript across a cadence is the evidence an agent works, an mtime alone is not. The reads are kept
+# in `.bionic/tmp/adopt-reads.state`.
 adopt_read_baseline() {  # <reads> <id> <oldest epoch allowed> -> "<size> <epoch>" of the newest read at or before it
   [ -n "$1" ] || return 0
   printf '%s\n' "$1" | awk -v id="$2" -v lim="$3" "$_LINE_FIELDS_AWK"'
@@ -245,8 +244,7 @@ adopt_reads_write() {  # <file> <new lines> <now epoch> -> 0 written, 1 not
   return 1
 }
 
-# A handoff is STALE once the plan has a dispatch after it (an agent it never saw). The handoff is the file
-# `handoff_pointer_of` names, its instant the file's own.
+# A handoff is STALE once the plan has a dispatch after it (an agent it never saw).
 handoff_instant_pick() {  # stdin: a handoff's lines -> its `instant:` ISO, else the first ISO `written:`, empty when neither
   awk -v re="$_HANDOFF_ISO_RE" '$0 ~ re { v = substr($0, index($0, ": ") + 2); if (index($0, "instant: ") == 1) { print v; got = 1; exit } if (w == "") w = v }
     END { if (!got && w != "") print w }' 2>/dev/null
@@ -278,9 +276,8 @@ EOF
   fi
 }
 
-# adopt_write_row appends the row the stop gates take ownership from: `status=identified`, the transcript id,
-# `teammate_id=` (the launching session's `<name>@session-<id8>`), `adopted_from=` and `plan=` the adopter's
-# binding. One O_APPEND `printf`, no lock. An id already adopted here is left alone; no id, no row.
+# adopt_write_row appends the row the stop gates take ownership from (`status=identified`, `teammate_id=` the launching
+# session's `<name>@session-<id8>`). One O_APPEND `printf`, no lock. An id already adopted here is left alone.
 adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <progress> <cadence> <launched> <from-sid> <teammate address> <plan|none> <waiver> [<source row> [<suites_source> [<done> [<lands_red> <red_evidence> <row>]]]] -> 0 written/already there (ADOPT_WROTE yes/no), 1 not
   local f="$1" sid="$2" name="$3" id="$4" typ="$5" deliv="$6" prog="$7" cad="$8"
   local launch="$9" osid="${10}" addr="${11}" plan="${12:-none}" waiver="${13:-}" d
@@ -363,7 +360,7 @@ adopt_write_row() {  # <roster file> <sid> <name> <id> <type> <deliverable> <pro
 }
 
 # adopt_copy_marker copies a name's latest landing marker verbatim, once, so hooks/session-start.sh `open_rows`
-# reads the same on the successor; it computes no verdict.
+# reads the same on the successor.
 adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already there, 1 nothing to copy
   local src="$1" own="$2" name="$3" line
   [ -n "$name" ] && [ -f "$src" ] && [ ! -L "$src" ] || return 1
@@ -376,9 +373,8 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
 }
 
 # `adopt` lets a session act on agents a predecessor dispatched: a `/clear` loses the agent id, but the id stays
-# on the predecessor's row. It prints each open row of another roster with its id, addresses and a verdict from
-# disk, and writes only adopted rows to this session's roster, which every stop wall asks; this session's own rows
-# are never adopted.
+# on the predecessor's row. It prints each open row of another roster with a verdict from disk, and writes only
+# adopted rows to this session's roster, which every stop wall asks; this session's own rows are never adopted.
 
   poker_verb_adopt() {
     SESSION_ID="$(session_id)" || SESSION_ID=""
@@ -398,7 +394,6 @@ adopt_copy_marker() {  # <source roster> <own roster> <name> -> 0 copied/already
 
     REPO_REAL="$(project_root_or_refuse "$PWD")" || exit 2
     ADOPT_DIR="$REPO_REAL/.bionic/tmp"
-    # The one file this verb writes.
     ADOPT_OWN_ROSTER="$(roster_path "$REPO_REAL" "$SESSION_ID")"
     ADOPT_ROWS=0
     ADOPT_SESSIONS=0
@@ -515,7 +510,6 @@ ADOPT_READERS
           continue
         fi
 
-        # One id, one offer; an empty id is never deduped.
         if [ -n "$RID" ]; then
           case "$ADOPT_SEEN_IDS" in
             *"|${RID}|"*) ADOPT_DUPES=$((ADOPT_DUPES + 1)); continue ;;
@@ -598,11 +592,9 @@ ADOPT_READERS
             'index($0, "landing-verdict/v1|") == 1 && index($0, k) && index($0, "|state=MET|") && index($0, "said=") { f = 1 } END { exit !f }' \
             && REPORTED=yes
         fi
-        # Reachable by name: the fresh answer lists it, with its status.
         PANEL_ST=""
         [ -n "$RID" ] && [ "$ADOPT_PANEL_RC" -eq 0 ] \
           && PANEL_ST="$(printf '%s\n' "$ADOPT_PANEL" | awk -F'|' -v n="$(clean "$RNAME")" '$1 == n { s = $2 } END { print s }')"
-        # Growth against the newest kept read at least a cadence old.
         GREW=""; TX_SIZE=""; BASE_LINE=""
         if [ "$TX_PRESENT" = yes ]; then
           TX_SIZE="$(stat -f %z "$TX" 2>/dev/null || stat -c %s "$TX" 2>/dev/null)"
@@ -636,7 +628,6 @@ ADOPT_READERS
         else
           VERDICT=SILENT
         fi
-        # The evidence that decided it, printed under the row.
         case "$ADOPT_PANEL_RC" in
           0) PANEL_WORDS="not on this session's fresh ListAgents answer" ;;
           *) PANEL_WORDS="this session has no fresh ListAgents answer to find it on" ;;
@@ -670,7 +661,6 @@ ADOPT_READERS
           *)          ADOPT_LISTED=$((ADOPT_LISTED + 1)) ;;
         esac
 
-        # A heading at each change of partition.
         if [ "$PARTITION" != "$ADOPT_LAST_PART" ]; then
           case "$PARTITION" in
             other)        say "other runs in this root — listed, never adopted" ;;
@@ -730,7 +720,6 @@ ADOPT_READERS
           printf '                TaskStop %s — the bare name, the address that always survives\n' \
             "$(clean "$RNAME")"
         elif [ "$ROW_LISTED_ONLY" = yes ] && [ -n "$RID" ]; then
-          # Listed only: the stop line, which needs ownership, says why it is missing.
           printf '  agent id    : %s\n' "$RID"
           printf '  observe     : %s (%s)\n' "$TX" \
             "$([ "$TX_PRESENT" = yes ] && echo 'on disk' || echo 'not on disk')"
