@@ -197,7 +197,7 @@ rw_table 30
 printf '# design ledger\n\n## Δ0 — D1 ruled "1" ('"$GIT_AUTHOR_NAME"' 2026-10-05): the frame holds\n' > "$RW_L"
 RW_T="$CLAUDE_CONFIG_DIR/projects/$(cd "$RW" && pwd -P | sed 's/[^a-zA-Z0-9]/-/g')/$SID.jsonl"; mkdir -p "${RW_T%/*}" "$RW/.bionic/tmp"; : > "$RW/.bionic/tmp/loaded-$SID.state"
 jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",content:"carry on"}}' > "$RW_T"
-rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b; }
+rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b --adds 0; }
 rw_led() { bash "$SP_SCR/reader.sh" "$PW" ledger "$@"; }
 rw_asks() { bash "$SP_SCR/reader.sh" "$PW" asks | sed -n 's/.*|key=\(decide:D[0-9]*\)|.*/\1/p' | tr '\n' ' '; }
 poke "$RW" decisions put D3 'the third' --options 2
@@ -273,7 +273,7 @@ said_as typed "$R7" 'room for T9: 3,000'; gr_asked "$R7" "$P7"; spoke "$R7" appr
 spoke "$R7" approve size-room 3000 'room for T9: 3,000'
 expect_eq "GR-7 approve size-room records the room stated beside the message only where it stands there whole: 9 refused, 3000 taken and read" "1|0|0|1|3000 $GIT_AUTHOR_NAME" \
   "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*said=room for T9: 3,000|n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
-gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b)"
+gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --adds 0)"
 gr_put D4; expect_eq "GR-4 a 1 the person did not type grants nothing" "0|1|0" "$(gr_rule D4 '1, typed nowhere')"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room:room to 22,000' '1=size-room:22,000 characters'; do
   GR_SUM="$(cksum < "$LG")"; gr_put D5 "$g"
@@ -779,15 +779,15 @@ expect_contains "XR-3a2 …the refusal names the raise and the --why that gives 
 expect_contains "XR-3a3 …and says the row stands unborn" "T13 stands in the plan unborn" "$OUT"
 xr_why T13 "$EX_OWN#2" "$XR_WHY"
 expect_eq "XR-3 AC-16.1 with no fix-cap-raiser: line, a row born of a review finding past the cap lands with its --why (exit 0), the cap raised once, the reason on the raise's event, no ask opened" \
-  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY|adds=30|0" "$RC|$(xr_raises)|$(xr_asks)"
 expect_contains "XR-3b …its line says the count and the raise" " · counted 3 of 3" "$(ex_born_line)"
 xr_own T14
 expect_eq "XR-4a AC-16.1 a row born own past the cap is refused the same way without its --why (exit 1): the log still holds the one raise, and no born event for T14" \
   "1|1|0" "$RC|$(xr_raises | /usr/bin/grep -c .)|$(xr_born_n T14)"
 xr_why T14 own "$XR_WHY"
 expect_eq "XR-4 a row born own past the cap lands the same way with its --why (exit 0), the cap raised again from where it stood, each raise holding its reason" \
-  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY
-run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|why=$XR_WHY|0" "$RC|$(xr_raises)|$(xr_asks)"
+  "0|run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T13|why=$XR_WHY|adds=30
+run/v1|ev=raise|allowance=fix-cap|from=3|to=4|by=orchestrator|row=T14|why=$XR_WHY|adds=30|0" "$RC|$(xr_raises)|$(xr_asks)"
 xr_set person
 ex_add T15 lib/p3.sh "$EX_OWN#3"
 expect_eq "XR-5 with fix-cap-raiser: person again, a review-born row past the cap is refused (exit 1) and raises nothing more" "1|2" "$RC|$(xr_raises | /usr/bin/grep -c .)"
@@ -796,7 +796,7 @@ expect_contains "XR-5c …and the card draws the person" "person" "$(xr_card)"
 xr_set anyone
 ex_add T15 lib/p3.sh "$EX_OWN#3"
 xr_why T15 "$EX_OWN#3" "$XR_WHY"
-expect_eq "XR-6 any other value reads as the orchestrator: the row lands with its --why (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c "from=4|to=5|by=orchestrator|row=T15|why=$XR_WHY\$")"
+expect_eq "XR-6 any other value reads as the orchestrator: the row lands with its --why (exit 0), the cap raised from 4 to 5" "0|1" "$RC|$(xr_raises | /usr/bin/grep -c "from=4|to=5|by=orchestrator|row=T15|why=$XR_WHY|adds=30\$")"
 RT_N="$(xr_born_n T6)"
 ex_add T6 lib/e6.sh 'review S2 on'
 expect_eq "RT-1 AC-22.1 task-add on a row already registered is refused (exit 1) and the log still holds its one born line, and no unborn event" "1|1|1|0" "$RT_N|$RC|$(xr_born_n T6)|$(xr_unborn_n T6)"
@@ -865,7 +865,7 @@ fc_call T28
 expect_eq "FC-5 a fourth fix on the orchestrator's call, the opinion passing: born (exit 0), the opinion asked once" "0|1|1" "$RC|$(fc_born T28)|$(op_count)"
 expect_contains "FC-5b …the tool still says it is a fourth fix on the file" "T28 is a fourth fix on lib/shared.sh: T21, T22, T23, T25, T27 already fix it" "$OUT"
 expect_regex "FC-5c …and the call is one ruling of the row, written as a fourth fix's: its cause, where it belongs, the opinion's answer and the call's words" \
-  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
+  "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|adds=30\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
 unbound
 
 section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"

@@ -648,7 +648,7 @@ expect_eq "wn3b …in at most six runs of b, one at the run, four halvings and o
 section "§REPEAT — one more full run once code has landed past the last one, its reason recorded; a further one is the person's"
 # A green whole run at B; a docs commit, then T6's code landing proved by its own suites; the repeat at C; T7 past it.
 # fails-when: the repeat is refused at a proved head code moved, or runs with no repeat event; a second repeat starts on
-# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone.
+# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone, or with no minutes.
 od_home rp
 rp_land() {  # <row> <text> -> a commit of <row> writing lib/b.sh, published, green on both suites at it: RP_X
   printf '%s\n' "$2" > "$OD/lib/b.sh"; od_git commit -qam "$1: a landing"; RP_X="$(od_git rev-parse HEAD)"
@@ -677,11 +677,22 @@ expect_eq "RP-3 a repeat with no reason is refused (exit 1), naming --why, and n
 expect_contains "RP-3b …naming the reason it lacks" "--repeat needs --why '<reason>'" "$OD_OUT"
 od_poke regression-run --repeat --for T2 --why 'both'
 expect_eq "RP-3c a repeat that also names a planned run is refused (exit 1): name one act" "1|1" "$OD_RC|$(od_logs)"
+rp_size() {  # <from> <to> -> the regression row T2's size cell set from <from> to <to>, resealed
+  awk -v f="| $1 | REQ-1 |" -v t="| $2 | REQ-1 |" 'index($0, "| T2 | ") == 1 && (i = index($0, f)) { $0 = substr($0, 1, i - 1) t substr($0, i + length(f)) } { print }' \
+    "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"; seal_fixture "$OD_PLAN" "$(od_lrec)"
+}
+rp_size 30 —
+expect_eq "RP-3d precondition: the regression row's size cell now states no minutes" "1" "$(/usr/bin/grep -c '^| T2 | .* | — | REQ-1 |' "$OD_PLAN" || :)"
+od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
+expect_eq "RP-3e a repeat whose regression row states no minutes, given no --adds, is refused (exit 1) and nothing ran" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
+expect_contains "RP-3f …naming the size cell and the run again with its minutes stated" \
+  "the size cell of T2 gives none; run again with them stated: regression-run --repeat --why T6\\ changed\\ lib/b.sh --adds <minutes>" "$OD_OUT"
+rp_size — 30
 od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
 expect_eq "RP-4 AC-17.1 code past the last full run: the repeat runs at C (exit 0, a second log)" "0|2|yes" \
   "$OD_RC|$(od_logs)|$([ -f "$OD_REC/regression-run-$RP_C.log" ] && echo yes)"
 expect_eq "RP-4b AC-17.1 …recorded by one repeat event naming the head, the full run it repeats, its starter and its reason" \
-  "run/v1|ev=repeat|head=$RP_C|from=$OD_B|by=orchestrator|why=T6 changed lib/b.sh|" "$(rp_repeats | sed 's/at=.*$//')"
+  "run/v1|ev=repeat|head=$RP_C|from=$OD_B|by=orchestrator|why=T6 changed lib/b.sh|adds=30|" "$(rp_repeats | sed 's/at=.*$//')"
 expect_eq "RP-4c …written before the run line, which carries the same reason" "yes" \
   "$(od_lall | awk -v c="$RP_C" 'index($0, "run/v1|ev=repeat|head=" c "|") == 1 { r = NR } index($0, "run/v1|ev=run|") == 1 && index($0, "|head=" c "|") && index($0, "|why=T6 changed lib/b.sh|") { l = NR } END { if (r && l > r) print "yes" }')"
 od_poke proof-add regression "$OD_RL/regression-run-$RP_C.log"; rp_land T7 three; RP_E="$RP_X"
@@ -692,7 +703,7 @@ expect_contains "RP-5c …and the person's word as the way past" "regression-run
 od_poke regression-run --repeat --starter person --reason 'one more on my word'
 expect_eq "RP-6 AC-17.2 a person's repeat on words the session never typed is refused (exit 1), nothing ran" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 od_said 'one more on my word'; od_poke regression-run --repeat --starter person --reason 'one more on my word'
-expect_eq "RP-7 AC-17.2 …and on the words typed it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|" \
+expect_eq "RP-7 AC-17.2 …and on the words typed it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|adds=30|" \
   "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
 # A repeat whose run ended before its log was written is the same repeat when run again at its head.
 od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"

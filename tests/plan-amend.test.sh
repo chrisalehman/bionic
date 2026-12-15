@@ -219,7 +219,7 @@ expect_eq "R-6 that task starts (exit 0): its brief carries the amended words an
   "$RC|$(/usr/bin/grep -c '^Rulings: the amended words\.$' "$RR/.bionic/docs/record/wave-01-fixture/briefs/T1.md")|$(git -C "$RR/.worktrees/01-T1" rev-parse --abbrev-ref HEAD 2>&1)"
 pa_in "$PR" sed 's/^overrun-code: 100$/overrun-code: 300/'; PR_AT="$(pa_keep_at "$PR")"; mv "$PR_AT.approved" "$PR_AT.approving"
 expect_eq "R-7 overrun-code edited to 300 by hand, the approved text kept only as the copy made before its approval: the budget reads 100" "100 approved" "$(pa_bud)"
-rm -f "$PR_AT.approving"; poke "$RR" approve raise overrun-code 150 'raise overrun-code to 150'
+rm -f "$PR_AT.approving"; poke "$RR" approve raise overrun-code 150 'raise overrun-code to 150' --adds 0
 expect_eq "R-8 with no kept text, the budget is not read and a raise is refused (exit 1), naming plan-amend then approve plan" \
   "|1|1|0|0" "$(pa_bud)|$RC|$(pa_ref)|$(pa_ev "$PR" raise)|$(pa_out 'No such file')"
 poke "$RR" brief T1 pa-T1
@@ -285,7 +285,7 @@ pa_run "$PP"; cp "$(pa_lib owed.sh -- 'owed_approved "$1"' "$PP")" "$TMPROOT/pp.
 sed -e 's/^extra-cap: 5$/extra-cap: 6/' -e 's/^overrun-code: 100$/overrun-code: 101/' "$TMPROOT/pp.kept" > "$PP"
 po_three() {  # <lib dir> <poker> -> the parse's answer to extra-cap, its value, and the amendment's moves, as `<parse>|<value>|<moved>`
   local p v m
-  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$2" approve raise extra-cap 9 'raise it to 9' 2>&1; echo "rc=$?" )"
+  p="$( cd "$RP" && env CLAUDE_CODE_SESSION_ID="$SID" bash "$2" approve raise extra-cap 9 'raise it to 9' --adds 0 2>&1; echo "rc=$?" )"
   case "$p" in *'approve raise takes'*rc=2) p=refused ;; *rc=[01]) p=admitted ;; *) p="other: $p" ;; esac
   v="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_value "$2" extra-cap' _ "$1" "$PP")" || v=none
   m="$(bash -c '. "$1/plan-read.sh" >/dev/null 2>&1 && allowance_amended "$2" "$3"' _ "$1" "$PP" "$TMPROOT/pp.kept" | awk -F'\t' '$1 == "moved" { printf "%s%s", (n++ ? "," : ""), $2 }')"
