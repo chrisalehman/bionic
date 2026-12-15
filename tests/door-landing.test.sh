@@ -740,7 +740,7 @@ expect_eq "(o4m) MUTANT the close cut from the publish: T1 lands, and its ask st
   "$DOOR_RC|$(dl_published "$DBM" T1 | /usr/bin/grep -c .)|$(dl_ask "$DBM" 'sent=')|$(dl_ask "$DBM" 'reply=')"
 
 dl_budget_world budget-drop; DBD="$DB"; DBD_P="$DB/$DOOR_PLAN_REL"
-dl_lib "$DBD" plan-read.sh allowance_raise "$DBD_P" overrun-tests 3000 5000 person 'tests may land 5000 over'
+dl_lib "$DBD" plan-read.sh allowance_raise "$DBD_P" overrun-tests 3000 5000 0 person 'tests may land 5000 over'
 expect_eq "(o6) a raise of the rule before T1 lands is written, and T1's ask stays open: the raise answers no ask" \
   "0|1|1|0" "$DOOR_RC|$(dl_n "$DBD" 'raise|allowance=overrun-tests|from=3000|to=5000|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=')"
 dl_lib "$DBD" units.sh units_dispatch_back "$DBD_P" T1 dw-T1

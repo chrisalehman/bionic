@@ -903,7 +903,7 @@ WHO_M=$'D1: 1\nD2: 3\nD3: 1'; who_tx typed 02 "$WHO_M"; who_act 02:05 rule D2 'D
 for d in D1 D2 D3; do who_act 02:10 rule "$d" "$WHO_M"; done
 who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth' --options 2; who_act 11:01 rule D4 approved
 who_act 20:00 put D5 'the fifth' --options 2; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth' --options 2; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
-who_act 23:00 put D7 'the seventh' --options 2; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop'
+who_act 23:00 put D7 'the seventh' --options 2; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
 expect_eq "WHO-1 AC-27.2 one prompt answering three decisions, passed whole with its line breaks, rules each as the person's" \
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
@@ -1010,7 +1010,7 @@ wl_land 4 -u CLAUDECODE --
 expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
 new_roster "$WL"; s56_row "$(roster_of "$WL")" w-rl implementor; said_as typed "$WL" 'rule it | as asked'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --starter person
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --adds 0 --starter person
 expect_eq "WHO-15 a ruling quoting a message that holds | records it as ¦, as a hand landing does (exit 0)" \
   "0|words=\"rule it ¦ as asked\"" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*"')"
 
@@ -1084,7 +1084,7 @@ expect_contains "CA-0d …the proof line is there (beside CA-0c, the same extrac
 ca_log "run/v1|ev=ruling|id=r1|row=T1|writer=w-a|recorded=1791080100|cause=the cause|belongs=lib/a.sh|opinion=o1|answer=pass|by=rule|text=the decision|at=2026-10-04T02:15:00Z" \
   "run/v1|ev=ruling|id=r2|row=T2|writer=-|d=D4|recorded=1791080200|cause=the second cause|belongs=lib/b.sh|opinion=o2|answer=object|kept=over-objection|fallback=the named design does not fit|by=decision|text=the second decision|at=2026-10-04T02:16:40Z" \
   "run/v1|ev=ruling|id=r1|row=T1|writer=w-a-r2|shown=1791080300|shown-by=ack|at=2026-10-04T02:18:20Z"
-CA_WANT="r1	T1	the cause	the decision	lib/a.sh	pass	-	-|r2	T2	the second cause	the second decision	lib/b.sh	object	over-objection	the named design does not fit|rc=0"
+CA_WANT="r1	T1	the cause	the decision	lib/a.sh	pass	-	-	-|r2	T2	the second cause	the second decision	lib/b.sh	object	over-objection	the named design does not fit	-|rc=0"
 expect_eq "CA-1 calls_since lists r1 and r2 once each, in written order, with their facts and the opinion's answer, and nothing else" \
   "$CA_WANT" "$(ca_calls)"
 ca_rec ca-none; ca_rec ca-r2 'call: r2 FAIL the design it named fits'
@@ -1105,7 +1105,7 @@ rm -f "$(roster_of "$CA_R")"
 expect_eq "CA-5 with the rosters gone, calls_since lists the same calls from the log" "$CA_WANT" "$(ca_calls)"
 ca_log "run/v1|ev=ruling|id=r3|row=T5|writer=w-b|recorded=1791080400|cause=a fence|belongs=lib/c.sh|kind=fences|leaves=the old path|text=the third decision|at=2026-10-04T02:20:00Z"
 expect_eq "CA-6 a ruling in 2.8.0's shape since the approval is a call, its opinion's answer -" \
-  "r3	T5	a fence	the third decision	lib/c.sh	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
+  "r3	T5	a fence	the third decision	lib/c.sh	-	-	-	-|rc=0" "$(ca_calls | tr '|' '\n' | sed -n '3,4p' | paste -sd'|' -)"
 # ruling_fold, the reader of each ruling a writer has not been shown, reads the run's log the same way.
 new_roster "$CA_R"
 ca_fold() { bash -c '. "$1/roster.sh" && ruling_fold "$2" w-a' _ "${S46_LIB%/*}" "$(roster_of "$CA_R")" 2>/dev/null | tr '\037' ':' | cut -d: -f1-3,6-7 | paste -sd'|' -; }
