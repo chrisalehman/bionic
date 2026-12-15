@@ -88,10 +88,8 @@ Three operator commands carry the fact-discharged paths: `bash <plugin-root>/hoo
 
 **Diagnostic friction** (direction clear, code misbehaves) → load `map-instrument-narrow` in a fresh subagent carrying its Rigor Mandate verbatim, and write no fix code until NARROW names a root cause with data. "I'll try one thing first" mutates the state you were about to instrument. Recurse on layered causes, depth ≤4.
 
-**Decision friction** (the direction itself is in question) → the `decision` skill says whose call it is: make your own and say so in one line, and put the person's as it directs.
+**Decision friction** (the direction itself is in question) → "Whose call it is" in `skills/decision/SKILL.md` settles it, a call that is the person's included.
 
 **Model outage.** On a model-tier outage, hold; never downgrade a confirmed `model_plan` without the user. Back off with lengthening waits.
 
 **Three-fail rule.** Three failures to produce valid evidence for one step: if diagnostic, run a full MAP-INSTRUMENT-NARROW pass (the counter resets on a completed pass, not on more speculative fixes); if decision-related, the `decision` skill says whose call it is. A `standard` task that fails twice re-dispatches once as `senior-implementor` — that is the third try, not a fourth.
-
-**Stop and wake** for: an ambiguous spec that only the person can settle, new external-API auth, anything affecting billing, destructive migrations, secrets or production infrastructure, and anything the user's own config marks as requiring approval. Append a `## Wake Note` and do not proceed past it.

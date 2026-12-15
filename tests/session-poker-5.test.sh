@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -868,6 +868,57 @@ expect_regex "FC-5c …and the call is one ruling of the row, written as a fourt
   "\|row=T28\|writer=-\|recorded=[0-9]+\|cause=four fixes on one helper\|belongs=lib/shared.sh\|opinion=o[^|]+\|answer=pass\|by=fourth-fix\|text=$FC_CALL\|" "$(fc_ruling T28)"
 unbound
 
+section "§SHARED-NAMES: a fix says which shared functions it changes, or none, and is born only when its Files hold every file that uses each"
+# FIXTURE FIDELITY: a committed tree where lib/shared.sh defines shared_fn, lib/a.sh:3 and lib/b.sh:7 call it, lib/c.sh
+# holds only shared_fn_x, and a tracked record under the docs root names it; the real verb; a review rating as the birth.
+# fails-when: a fix states neither a changes line nor none and is born; a malformed line or a name no file holds is
+# born; the search reads only the files the row names, so lib/b.sh is never asked for; a part of a longer word or a
+# docs-root file is asked for; a row its Files cover, by name or glob, or one saying none, is refused; a row born of
+# nothing is asked for the line.
+bound 180
+RSN="$(made_repo shared-names)"
+mkdir -p "$RSN/lib" "$RSN/.bionic/docs/record/wave-01-fixture"
+printf 'shared_fn() { :; }\n' > "$RSN/lib/shared.sh"
+printf '#!/bin/bash\n# the first caller\nshared_fn a\n' > "$RSN/lib/a.sh"
+printf '#!/bin/bash\n\n\n\n\n# the second caller\nshared_fn b\n' > "$RSN/lib/b.sh"
+printf 'shared_fn_x is another word\n' > "$RSN/lib/c.sh"
+printf 'other_fn() { :; }\n' > "$RSN/lib/o.sh"
+printf 'shared_fn is named in the record\n' > "$RSN/.bionic/docs/record/wave-01-fixture/notes.md"
+git -C "$RSN" add lib && git -C "$RSN" add -f .bionic/docs/record/wave-01-fixture/notes.md && git -C "$RSN" commit -q -m tree
+PSN="$(s34_plan "$RSN" 4)"
+sn_add() { ta_add "$RSN" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" ${3:+--born "$3"}; }
+sn_born() { log_untag < "$(plan_fixture_log "$PSN")" | /usr/bin/grep -c "ev=born|row=$1|" || :; }
+sn_unborn() { log_untag < "$(plan_fixture_log "$PSN")" | /usr/bin/grep -c "ev=unborn|row=$1|" || :; }
+expect_eq "SN-0 precondition: git finds shared_fn as a whole word in lib/shared.sh:1, lib/a.sh:3, lib/b.sh:7 and the docs-root record, and nowhere else" \
+  "$(printf '%s\n' .bionic/docs/record/wave-01-fixture/notes.md:1 lib/a.sh:3 lib/b.sh:7 lib/shared.sh:1)" \
+  "$(git -C "$RSN" grep -n -w shared_fn | cut -d: -f1,2)"
+
+TA_CHANGES=- sn_add T7 lib/shared.sh 'review S2 on'
+expect_eq "SN-1 AC-1.1 a review-born fix whose section states no changes line is refused (exit 1): nothing born, one unborn event" "1|0|1" "$RC|$(sn_born T7)|$(sn_unborn T7)"
+expect_contains "SN-1b …naming the line that names the shared functions" "changes: <function>[, <function>]" "$OUT"
+expect_contains "SN-1c …and the line that says it changes none" "changes: none" "$OUT"
+TA_CHANGES='shared_fn and the rest' sn_add T7 lib/shared.sh 'review S2 on'
+expect_eq "SN-2 a changes line that is neither none nor a list of function names is refused (exit 1), nothing born" "1|0" "$RC|$(sn_born T7)"
+expect_contains "SN-2b …quoting the line it read" "changes: shared_fn and the rest" "$OUT"
+TA_CHANGES='shared_fx' sn_add T8 lib/shared.sh 'review S2 on'
+expect_eq "SN-3 a name no tracked file holds is refused as a misspelling (exit 1), nothing born" "1|0" "$RC|$(sn_born T8)"
+expect_contains "SN-3b …naming it" "no tracked file outside the docs root holds shared_fx" "$OUT"
+TA_CHANGES='shared_fn' sn_add T9 'lib/shared.sh, lib/a.sh' 'review S2 on'
+expect_eq "SN-4 AC-1.2 a fix naming shared_fn whose Files lack lib/b.sh is refused (exit 1), nothing born" "1|0" "$RC|$(sn_born T9)"
+expect_contains "SN-4b …naming lib/b.sh and the use there by line" "lib/b.sh (shared_fn at lib/b.sh:7)" "$OUT"
+SN_MISSING="$(printf '%s\n' "$OUT" | sed -n 's/.*Files do not hold: //p')"
+expect_eq "SN-4c …and the list of files it lacks is lib/b.sh alone: not lib/a.sh, which the Files hold, not lib/c.sh's longer word, not the docs root's record" \
+  "lib/b.sh (shared_fn at lib/b.sh:7)" "${SN_MISSING%%;*}"
+TA_CHANGES='shared_fn' sn_add T9 'lib/shared.sh, lib/a.sh, lib/b.sh' 'review S2 on'
+expect_eq "SN-5 the same fix with lib/b.sh added to its Files is born (exit 0)" "0|1" "$RC|$(sn_born T9)"
+TA_CHANGES='`shared_fn`, other_fn' sn_add T10 'lib/*.sh' 'review S2 on'
+expect_eq "SN-6 two names, backticked or not, are each covered by a glob: born (exit 0)" "0|1" "$RC|$(sn_born T10)"
+sn_add T11 lib/o.sh 'review S2 on'
+expect_eq "SN-7 a fix saying changes: none is born with no search asked of it (exit 0)" "0|1" "$RC|$(sn_born T11)"
+TA_CHANGES=- sn_add T12 lib/o.sh
+expect_eq "SN-8 a row added after the approval and born of no review states no changes line and is born all the same (exit 0)" "0|1" "$RC|$(sn_born T12)"
+unbound
+
 section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"
 # fails-when: an approval's only giver is the orchestrator's editor; it is given twice; the words differ; a step's is refused;
 # one is taken on words no prompt the person typed holds, or on a prompt a program sent (said_as sdk).
@@ -1404,12 +1455,13 @@ expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
 expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
 expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
 
-section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes, and say a raise carries its reason"
-# fails-when: a page says a count of fixes stops the run, or loses the sentence saying a raise carries its reason.
+section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes"
+# fails-when: a page says a count of fixes stops the run. What a raise carries is the decision page's alone, held by
+# scale-profile.test.sh §WHOSE-CALL.
 PG_ROOT="${BIONIC_HOOKS_DIR}/.."
 for pg in skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md payload/context/severity.md; do
   PG_TEXT="$(cat "$PG_ROOT/$pg")"
-  expect_contains "PG-1 $pg says a raise of the cap carries its reason" "aise of \`fix-cap:\` carries its reason" "$PG_TEXT"
+  expect_contains "PG-1 $pg reads, and names the section that says whose call a fix is" "Whose call it is" "$PG_TEXT"
   expect_absent "PG-1b $pg does not say a count of fixes stops the run" "stop the run" "$PG_TEXT"
   expect_absent "PG-1c $pg does not say three fixes on one component stop anything" "Three fixes on one component" "$PG_TEXT"
 done

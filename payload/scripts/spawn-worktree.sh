@@ -1,20 +1,16 @@
 #!/bin/bash
 # spawn-worktree.sh — makes, removes and lands the isolated trees parallel writers work in; whoever dispatches one
-# makes its tree. `usage` below states each verb; ready and the watcher start a row's check,
-# `check <plan> <row>`, detached.
-# A create prints one line, only for what it read back (HEAD, branch, the link's target), and on any failure removes
-# what it made. head= and base= are both full SHAs, so a reader sees they are equal without resolving anything; the
-# dispatcher quotes the line into its ledger, and tests/spawn-worktree.test.sh pins it:
+# makes its tree. `usage` below states each verb; ready and the watcher start a row's check, `check <plan> <row>`,
+# detached.
+# A create prints one line, only for what it read back, and on any failure removes what it made. head= and base= are
+# full SHAs, so a reader sees they are equal without resolving anything; tests/spawn-worktree.test.sh pins the line:
 #   spawn-worktree: OK path=<abs> branch=<b> head=<sha> base=<sha>
-# `create` plants <tree>/.bionic -> <main-root>/.bionic, so a plain relative write from the tree lands in the main
-# checkout's state (hooks resolve it through `project_root` either way). The link stays out of every index, `land`
-# refuses a range that commits it, and `remove` and `land` delete it.
+# The planted `.bionic` link makes a plain relative write from the tree land in the main checkout's state. It stays
+# out of every index, and `land` refuses a range that commits it.
 # Paths resolve against the main checkout, never the cwd: `git worktree add` resolves a relative path against pwd,
 # and a tree spawned from inside a tree would nest.
 # Teardown is never automatic, never forces, and keeps the branch: whether it merges is the orchestrator's call.
 # A landing's target is the bound plan's `working-branch:`; there is no target argument.
-# `create --for <name>` records the tree (lib/worktree.sh owns the record and its readers) before the OK line; a named
-# create that cannot record is refused before anything is made.
 
 set -uo pipefail
 
@@ -110,7 +106,6 @@ main_root=""; wt=""; branch=""; created=0
 
 cleanup_partial() {
   [ -n "$wt" ] || return 0
-  # A link this create planted, or an older bionic's, would make git refuse the removal.
   if [ -L "${wt}/.bionic" ]; then rm -f "${wt}/.bionic"; fi
   if [ -n "$main_root" ] && [ -d "$wt" ]; then
     git -C "$main_root" worktree remove --force "$wt" >/dev/null 2>&1 || rm -rf "$wt"
@@ -128,11 +123,8 @@ abort_created() {
   exit 1
 }
 
-# When a tree's parent lies inside the checkout and git does not ignore the tree, one anchored line (`/.worktrees/`)
-# goes to the repository's local info/exclude, never a tracked file, so an open tree does not make the checkout read
-# dirty; a planted link adds `/.bionic` there too, so `git add -A` never stages it. Once each; nothing for a parent
-# outside the checkout or equal to its root (`/` would ignore everything). `remove` and `land` leave the lines.
-# Best effort: the tree is already verified, so a failure is one stderr line, never a failed create.
+# Once each; nothing for a parent outside the checkout or equal to its root (`/` would ignore everything). Best
+# effort: the tree is already verified, so a failure is one stderr line, never a failed create.
 tree_parent_line() {  # <main-root> <parent-abs> <tree-abs> -> the parent's anchored line, or nothing
   local root="$1" parent="$2" tree="$3" rel
   case "${parent}/" in "${root}/"*) ;; *) return 0 ;; esac
@@ -259,7 +251,7 @@ cmd_create() {
   mkdir -p "$parent_abs" 2>/dev/null || _wt_refuse parent-dir-uncreatable
   parent_abs="$(cd "$parent_abs" && pwd -P)" || _wt_refuse parent-dir-unresolvable
 
-  # A slashed branch becomes a directory named for its last part; a collision is refused as an existing path.
+  # A slashed branch names its directory by its last part.
   wt="${parent_abs}/${branch##*/}"
   if [ -e "$wt" ] || [ -L "$wt" ]; then _wt_refuse target-path-exists; fi
 
@@ -267,7 +259,7 @@ cmd_create() {
   git -C "$main_root" worktree add --quiet -b "$branch" "$wt" "$base_sha" >/dev/null 2>&1 \
     || abort_created worktree-add-failed
 
-  # Read everything back; nothing below is taken from an argument.
+  # Read back; nothing below is taken from an argument.
   local head
   head="$(git -C "$wt" rev-parse HEAD 2>/dev/null)"
   [ "$head" = "$base_sha" ] || abort_created head-mismatch
@@ -369,13 +361,12 @@ cmd_remove() {
   ( . "$LIB_WORKTREE" 2>/dev/null && worktree_tree_gone "$root" "$sid" "$wt_abs" "$plan" ) >/dev/null 2>&1 \
     || _wt_refuse "tree-event-unwritten path=${wt_abs} branch=${wt_branch} kept=yes — the tree is removed, but its row's tree event could not be written to the run's log, so the row still reads the tree: run /bionic:doctor for why the log refused it"
 
-  # kept=yes is the contract: the branch outlives its tree, since the merge is the orchestrator's call.
+  # kept=yes is the contract: the branch outlives its tree.
   contract "REMOVED path=${wt_abs} branch=${wt_branch} kept=yes"
 }
 
-# A person's landing: the line's publish under its lock (lib/line.sh `line_land_by_hand`), recorded with who, when
-# and why; the session (CLAUDE_CODE_SESSION_ID) names the bound plan and its working branch. Only the main thread may
-# run it. A bare `land` names both ways and exits 2.
+# A person's landing (lib/line.sh `line_land_by_hand`); the session names the bound plan and its working branch.
+# Only the main thread may run it.
 cmd_land() {
   local target="" by_hand=0 why="" words="" suites="" at="" log="" lib_session sid root
   while [ "$#" -gt 0 ]; do

@@ -213,7 +213,7 @@ DELIVER_FILES
 # the record's order, each counted run carrying promised= or actual= under it (`-` for a missing field; ratio `-`
 # then or over a promise of 0):
 #
-#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|-
+#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|- test-wait room=<s>s|- run=<s>s|-
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
 # The wait splits a queue landing's window (the row's first `ready` since it last landed, to its `published`; %.1f
@@ -229,6 +229,11 @@ DELIVER_FILES
 # minutes it overlaps the gate, over every run the lines hold when the report is drawn, the landing keeping only its gate's
 # spans; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
+#
+# test-wait: the row's writers' test runs, each an `ev=run` line booked.sh wrote with its agent=, asked=, admitted= and
+# ended=, credited to the row whose `dispatch` last named that agent. room sums admitted less asked (ended less asked
+# for a run never admitted), run sums ended less admitted; `-` with no timed run. Only the log is read: the gate's
+# request files are pruned after a day.
 #
 # Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
 # linearly, 0 when empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=`
@@ -325,6 +330,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
+        else if (e == "dispatch") NM[line_kv("name")] = w
+        else if (e == "run" && (g = line_kv("agent")) in NM && num(a = line_kv("asked")) && num(x = line_kv("ended"))) {
+          TW[w = NM[g]] = 1; if (num(d = line_kv("admitted"))) { WR[w] += d - a; WU[w] += x - d } else WR[w] += x - a }
         else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \
           && (a = run_admitted(line_kv("reused"), line_kv("admitted"))) && (b = iso2epoch(line_kv("at"))) >= 0) {
           for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
@@ -335,7 +343,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
           a = RA[h] > y[1] + 0 ? RA[h] : y[1] + 0; b = RB[h] < y[2] + 0 ? RB[h] : y[2] + 0
           if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } } }
         for (j = 1; j <= nh; j++) hb = hb (j > 1 ? "," : "") sprintf("%s:%.1fm", HO[j], HM[HO[j]] / 60)
-        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) }
+        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) " test-wait " (LR[i] in TW ? "room=" (WR[LR[i]] + 0) "s run=" (WU[LR[i]] + 0) "s" : "room=- run=-") }
       for (i = 1; i <= no; i++) R = R RO[i] "\n"
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
@@ -598,7 +606,7 @@ poker_verb_reviews_part() {
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
-# Its host calls are publish_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
+# Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -608,15 +616,11 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-PUB_TOKEN=""
-publish_gh() {
-  if [ -n "$PUB_TOKEN" ]; then GH_TOKEN="$PUB_TOKEN" GH_PROMPT_DISABLED=1 gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi
-}
 publish_push() {
   (
-    if [ -n "$PUB_TOKEN" ]; then
+    if [ -n "$HOST_TOKEN" ]; then
       n="${GIT_CONFIG_COUNT:-0}"
-      export BIONIC_PUSH_TOKEN="$PUB_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
+      export BIONIC_PUSH_TOKEN="$HOST_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
         "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" GIT_CONFIG_COUNT="$((n + 2))" \
         "GIT_CONFIG_VALUE_$((n + 1))=!f() { if [ \"\$1\" = get ]; then printf 'username=x-access-token\\npassword=%s\\n' \"\$BIONIC_PUSH_TOKEN\"; fi; }; f"
     fi
@@ -624,22 +628,14 @@ publish_push() {
   )
 }
 publish_account() {
-  local acct url ef err
-  acct="$(config_value "$PV_REPO" host-account "" 2>/dev/null)"
-  [ -n "$acct" ] || return 0
-  url="$(git -C "$PV_REPO" remote get-url --push origin 2>/dev/null)"
-  case "$url" in
-    https://github.com/*|https://*@github.com/*) ;;
-    *) die "REFUSED — the project names host-account: $acct, and origin's push address ${url:-(none)} is not https://github.com/, so a push as $acct cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+  host_account "$PV_REPO" push
+  case $? in
+    0) ;;
+    3) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and origin's push address $HOST_WHY is not https://github.com/, so a push as $HOST_ACCOUNT cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+       exit 2 ;;
+    *) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and gh gave no token for it: $HOST_WHY. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
        exit 2 ;;
   esac
-  ef="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || ef=/dev/null
-  PUB_TOKEN="$(GH_TOKEN="" GITHUB_TOKEN="" publish_gh auth token --user "$acct" 2> "$ef" < /dev/null)" || PUB_TOKEN=""
-  err="$(cat "$ef" 2>/dev/null)"; [ "$ef" = /dev/null ] || rm -f "$ef"
-  if [ -z "$PUB_TOKEN" ]; then
-    die "REFUSED — the project names host-account: $acct, and gh gave no token for it: ${err:-no cause given}. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
 }
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
@@ -649,8 +645,8 @@ poker_verb_publish() {
     exit 2
   fi
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
-     || ! declare -F reader_q_pr >/dev/null 2>&1; then
-    die "REFUSED — the proof record (lib/proof.sh) or the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
+     || ! declare -F reader_q_pr >/dev/null 2>&1 || ! bionic_need host.sh host_account; then
+    die "REFUSED — the proof record (lib/proof.sh), the reader (lib/reader.sh) or the host's calls (lib/host.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -705,14 +701,14 @@ poker_verb_publish() {
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then
-    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    pr_url="$(cd "$PV_REPO" && host_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
     case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
   fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && publish_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && host_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"

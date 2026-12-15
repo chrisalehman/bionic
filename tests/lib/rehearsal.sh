@@ -110,7 +110,8 @@ _rh_sealed() { seal_fixture "$RH_PLAN" "$(run_log "$RH_PLAN")"; }
 _rh_row() { _rh_addrow "$2" "$3" "the run owes it · removed by: the row" && _rh_poker "$1" task-add "${@:3}"; }
 _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
-cause: $3}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
+cause: $3
+changes: none}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
   "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
 _rh_cell() {
   local w="$1"; shift
@@ -331,6 +332,9 @@ rh_remote() {
 #   pr view <n|address|head> [--json <f,...>] [--jq <expr>]   the request's JSON
 #   pr merge <sel> --merge | --squash       merges <h> into <b> on the remote by a merge commit | one commit
 #   pr close <sel>                          CLOSED, the remote unchanged
+#   issue view <n> [--json <f,...>] [--jq <expr>]   issue <n>'s number and state from <dir>/bin/gh.issues, one
+#                                           `<n>|<OPEN|CLOSED>` line each; an issue it holds no line for exits 1
+#   issue close <n> [--comment <text>]      issue <n> CLOSED
 #   auth token --user <u>                   the token of <u>'s `<u> <token>` line in <dir>/bin/gh.accounts, else exit 1
 # Each call's GH_TOKEN (`-` when none) and verb are appended to <dir>/bin/gh.token.
 # A merge sets MERGED and the new tip as the merge commit, made in a scratch clone of the calling repository's `origin`;
@@ -402,6 +406,17 @@ case "$verb" in
     IFS='|' read -r n s b h u m <<< "$l"
     put "$n" CLOSED -
     echo "closed pull request #$n" ;;
+  "issue view")
+    s="$(awk -F'|' -v n="${1:-}" '$1 == n { print $2; exit }' "$me/gh.issues" 2>/dev/null)"
+    [ -n "$s" ] || { echo "GraphQL: Could not resolve to an issue or pull request with the number of ${1:-}." >&2; exit 1; }
+    o="$(jq -cn --arg n "$1" --arg s "$s" '{number: ($n | tonumber), state: $s}')"; shift; q=""
+    while [ $# -gt 0 ]; do case "$1" in --jq|-q) q="$2"; shift ;; esac; shift; done
+    if [ -n "$q" ]; then printf '%s' "$o" | jq -r "$q"; else printf '%s\n' "$o"; fi ;;
+  "issue close")
+    n="${1:-}"; [ -n "$(awk -F'|' -v n="$n" '$1 == n' "$me/gh.issues" 2>/dev/null)" ] \
+      || { echo "GraphQL: Could not resolve to an issue or pull request with the number of $n." >&2; exit 1; }
+    awk -F'|' -v OFS='|' -v n="$n" '$1 == n { $2 = "CLOSED" } { print }' "$me/gh.issues" > "$me/gh.issues.n" && mv "$me/gh.issues.n" "$me/gh.issues"
+    echo "Closed issue #$n" ;;
   "auth token")
     u=""; while [ $# -gt 0 ]; do case "$1" in --user|-u) u="$2"; shift ;; esac; shift; done
     t="$(awk -v u="$u" '$1 == u { print $2; exit }' "$me/gh.accounts" 2>/dev/null)"

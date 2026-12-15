@@ -885,6 +885,20 @@ EOF
       die "REFUSED — $TA_ID is $TA_OF, and its section states no cause line. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write this line in its section, ## $TA_ID — <its title>, in your words, then task-add $TA_ID again:"$'\n'"cause: <the cause> · belongs: <where the thing belongs> · removed by: <the design that removes it> · smaller because: <why, when the row builds the smaller fix>"
       exit 1
     fi
+    # A fix, born of a finding, a rating or the orchestrator's own call, says which shared functions its change alters
+    # the meaning of, or none, so every file that uses one is in its Files (searched below, once they are final). A
+    # regression-born row is bounded by its suite. An absent line is never read as none.
+    TA_CHANGES=""
+    if [ -n "$TA_BORN_IDS$TA_BORN" ]; then
+      TA_CHANGES="$(units_changes "$TA_PLAN" "$TA_ID")"
+      case $? in
+        0) ;;
+        1) die "REFUSED — $TA_ID is $TA_OF, and its section states no changes line, so which shared functions its change alters is not said. The plan is unchanged and nothing is born. The edit is made $PLAN_EDIT_HOW. Write one of these lines in its section, ## $TA_ID — <its title>, then task-add $TA_ID again:"$'\n'"changes: <function>[, <function>]   (each shared function whose meaning the fix changes)"$'\n'"changes: none"
+           exit 1 ;;
+        *) die "REFUSED — $TA_ID's section reads changes: $(clean "$(plan_read_section "$TA_PLAN" "$TA_ID" changes 2>/dev/null)"), which is neither none nor a list of function names. The plan is unchanged and nothing is born. Write changes: <function>[, <function>], each name letters, digits and _, or changes: none, then task-add $TA_ID again."
+           exit 1 ;;
+      esac
+    fi
     if [ -n "$TA_QUESTIONS" ]; then
       [ "$TA_KIND" = review ] || { die "REFUSED — the task cell of $TA_ID declares questions: $TA_QUESTIONS, and only a review row is dealt questions; $TA_ID is a $TA_KIND row. Nothing is born."; exit 1; }
       TA_QSEEN=""
@@ -938,6 +952,29 @@ EOF
     fi
     poker_files_cell "$TA_ID" "$TA_KIND" "$TA_AGENT" "$TA_FILES" "$REPO_REAL" "$TA_PLAN" || exit $?
     TA_FILES="$PFC_OUT"; TA_ART="$PFC_ART"
+    # Each function the changes line names is searched by whole word in the tracked tree at the working head, outside
+    # the docs root: a name no file holds is a misspelling, and every file that uses one must be in the Files.
+    if [ -n "$TA_CHANGES" ]; then
+      TA_AT="$(git -C "$REPO_REAL" rev-parse --verify -q "refs/heads/$(plan_working_branch "$TA_PLAN" 2>/dev/null)^{commit}" 2>/dev/null)" || TA_AT=HEAD
+      # shellcheck disable=SC2086 # the names split on their line breaks: each is a function name, no space or glob in it
+      if ! TA_USES="$(units_uses "$REPO_REAL" "$TA_AT" $TA_CHANGES)"; then
+        die "task-add refused — git cannot search $TA_AT in $REPO_REAL for the functions $TA_ID changes; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"
+        exit 2
+      fi
+      TA_NONE="$(printf '%s\n' "$TA_USES" | awk -F'\t' '$2 == "-" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
+      if [ -n "$TA_NONE" ]; then
+        die "REFUSED — no tracked file outside the docs root holds $TA_NONE at ${TA_AT:0:12}, so $TA_ID's changes line names no function the code has: correct the spelling in its section, ## $TA_ID, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW. Nothing is born."
+        exit 1
+      fi
+      TA_OUTSIDE="$(printf '%s\n' "$TA_USES" | awk -F'\t' -v c="$TA_FILES" "$(_units_files_awk)"'
+        NF < 3 || $2 == "-" || cell_covers(c, $2) { next }
+        { if (!($2 in u)) o[++n] = $2; u[$2] = u[$2] (u[$2] == "" ? "" : ", ") $1 " at " $2 ":" $3 }
+        END { for (i = 1; i <= n; i++) printf "%s%s (%s)", (i > 1 ? ", " : ""), o[i], u[o[i]] }')"
+      if [ -n "$TA_OUTSIDE" ]; then
+        die "REFUSED — $TA_ID changes $(printf '%s\n' "$TA_CHANGES" | paste -sd, - | sed 's/,/, /g'), and its Files do not hold: $TA_OUTSIDE; a fix that changes what a function means covers every file that uses it. The plan is unchanged and nothing is born. Add each file to its Files cell, then task-add $TA_ID again. The edit is made $PLAN_EDIT_HOW."
+        exit 1
+      fi
+    fi
 
     # A review-born row, whatever the policy says, passes three guards or is refused with the plan unchanged: (1) its
     # rating is inside `fix-policy:` (`fix_policy_covers`; S1,S2-on when absent); (2) a counted row is under `fix-cap:`
@@ -1354,6 +1391,17 @@ $BRF_PINNED"; fi
           else for (i = 1; i <= n; i++) print "Reviewed range (" q[i] "): " a[i] ".." end " (scope: " scope(a[i]) ")"
         }')"
     fi
+    # Each use of a shared function the row's changes line names, at the working head, by file and line: the places
+    # task-add held its Files to, for its writer to reach.
+    BRF_USES=""
+    if BRF_CHG="$(units_changes "$PV_PLAN" "$BRF_ID")" && [ -n "$BRF_CHG" ]; then
+      # shellcheck disable=SC2086 # the names split on their line breaks: each is a function name, no space or glob in it
+      if BRF_USES="$(units_uses "$PV_REPO" "${BRF_SHA:-HEAD}" $BRF_CHG)"; then
+        BRF_USES="$(printf '%s\n' "$BRF_USES" | awk -F'\t' '$2 == "-" { print "use " $1 ": no tracked file outside the docs root holds it"; next } NF >= 3 { print "use " $1 ": " $2 ":" $3 }')"
+      else
+        BRF_USES="use: git cannot search ${BRF_SHA:-HEAD} for $(printf '%s\n' "$BRF_CHG" | paste -sd, - | sed 's/,/, /g'); search it by whole word before the change"
+      fi
+    fi
     # A red the row may land with is one admitted for it that the reader holds open; the brief names the evidence path.
     poker_fold_ask BRF_ANS "brief $BRF_ID $BRF_NAME" "$PV_PLAN" reader_q_debts
     BRF_RED="$(printf '%s\n' "$BRF_ANS" | awk -F'|' -v r="$BRF_ID" "$_LINE_FIELDS_AWK"'
@@ -1410,6 +1458,7 @@ BRF_EOF
       [ -z "$BRF_RET" ] || printf 'Returned: %s\n' "$BRF_RET"
       [ -z "$BRF_RANGE" ] || printf '%s\n' "$BRF_RANGE"
       [ -z "$BRF_RULES" ] || printf '%s\n' "$BRF_RULES"
+      [ -z "$BRF_USES" ] || printf '%s\n' "$BRF_USES"
       printf 'Plan: %s\n\n## Judgment\n\n' "$(clean "${PV_PLAN#"$PV_REPO"/}")"
       if [ -n "$BRF_JUDG" ]; then
         printf '%s\n' "$BRF_JUDG"
