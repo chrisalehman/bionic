@@ -6,8 +6,8 @@
 #           close-out accepts `fix/x` and holds on it until the PR merges
 #   §TABLE  SKILL.md's scale table cell for cell against the library; no integrate cell, and
 #           no page of the method, names a merge as a route
-#   §KEEP-MOVING  the skill's page: stage, carry on, report it
 #   §ONE-TEST  the skill's page states the one test, and three pages cite it
+#   §WHOSE-CALL  the decision page states whose call an act is, once; the pages that stated it point there
 #   §ONE-QUESTION  the question is opinion.sh's constant: both pages pinned to it, the renderer able to fill it
 #
 # fails-when: two readers dealt unflagged, a branch refused, a fourth writer admitted with no
@@ -202,7 +202,7 @@ expect_contains "B.p the step-8 page names the pull request as the route" "pull 
 expect_eq "B.m2 …and names no local merge" "0" "$(grep -c 'local merge' "$SP_STEP8")"
 expect_eq "B.m3 the skill's page names no local merge" "0" "$(grep -c 'local merge' "$SP_SKILL")"
 
-section "§KEEP-MOVING — the skill's page says what a run does on reaching what only the person can settle"
+section "§ONE-TEST — the skill's page states the one test for every judgment call, and three pages cite it"
 
 SP_SKILL_REL="skills/canonical-sdlc/SKILL.md"
 # sp_copy <name> -> a copy of what the render reads and writes, under the sandbox.
@@ -214,7 +214,8 @@ sp_copy() {
   done
   printf '%s' "$t"
 }
-sp_keep_render() {
+# sp_render <name> [<line>] -> `<render exit>|<copy's skill page>`, the line cut from the skill page's template first.
+sp_render() {
   local t
   t="$(sp_copy "$1")"
   if [ -n "${2:-}" ]; then
@@ -223,24 +224,7 @@ sp_keep_render() {
   fi
   ( cd "$t" && bash agents-src/render.sh >/dev/null 2>&1 ); echo "$?|$t/$SP_SKILL_REL"
 }
-sp_keep_para() { /usr/bin/grep -F 'only the person can settle' "$1" 2>/dev/null; }
-SP_KEEP="$(sp_keep_para "$SP_SKILL")"
-expect_eq "K.1 the skill's page holds the paragraph, once" "1" "$(printf '%s\n' "$SP_KEEP" | /usr/bin/grep -c .)"
-expect_contains "K.2 stage around what only the person can settle" 'stage everything around it' "$SP_KEEP"
-expect_contains "K.3 carry on with what else is open" 'carry on with whatever else is open' "$SP_KEEP"
-expect_contains "K.4 interrupt the person only when nothing can move" 'Interrupt the person only when nothing can move' "$SP_KEEP"
-expect_contains "K.5 end with one report of what is done, what waits and the decision each needs" \
-  'one report of what is done, what waits on the person and the decision each item needs' "$SP_KEEP"
-SP_KEEP_PLAIN="$(sp_keep_render plain)"
-expect_eq "K.6 the render leaves the page as committed (render exit 0, page identical)" "0|0" \
-  "${SP_KEEP_PLAIN%%|*}|$(cmp -s "$SP_SKILL" "${SP_KEEP_PLAIN#*|}"; echo $?)"
-SP_KEEP_CUT="$(sp_keep_render cut 'only the person can settle')"
-expect_eq "K.7 with the paragraph cut from the template, the render runs and the page differs" "0|1" \
-  "${SP_KEEP_CUT%%|*}|$(cmp -s "$SP_SKILL" "${SP_KEEP_CUT#*|}"; echo $?)"
-expect_eq "K.7b …and the paragraph's extractor finds nothing in it" "" "$(sp_keep_para "${SP_KEEP_CUT#*|}")"
-
-
-section "§ONE-TEST — the skill's page states the one test for every judgment call, and three pages cite it"
+SP_PLAIN="$(sp_render plain)"
 
 SP_ONE="$SP_SKILL_REL skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md agents/senior-implementor.md"
 sp_fp() { sed -n "s/^FIRST_PRINCIPLES='\([^']*\)'\$/\1/p" "$1/payload/scripts/lib/opinion.sh"; }
@@ -258,25 +242,108 @@ expect_eq "O.1 the skill's page states the test in opinion.sh's words and no inl
   "101 001 001 001 " "$(sp_one "$SP_REPO")"
 SP_ONE_PARA="$(/usr/bin/grep -F '**The clean design first.**' "$SP_SKILL")"
 for sp_w in 'defer a concern that belongs to a later wave, and name it on the release card with its reason' \
-  'mend now when later waves depend on it, or when the code is already open in this wave' \
-  'listed on the release card for the person to object to'; do
+  'mend now when later waves depend on it, or when the code is already open in this wave'; do
   expect_contains "O.2 the paragraph holds what follows from the test: $sp_w" "$sp_w" "$SP_ONE_PARA"
 done
-sp_whose() {  # <root> -> the loaded pages that state whose call a decision is
-  (cd "$1" && /usr/bin/grep -rlE "bring to the person|is the person's when" skills agents payload/context 2>/dev/null | sort | paste -sd' ' -)
-}
-expect_eq "O.2b no page but the decision page states whose call it is" "skills/decision/SKILL.md" "$(sp_whose "$SP_REPO")"
 SP_DOCS="$(awk '/^## /{ s = ($0 == "## Whose call it is") } s && /^- / && index($0, "touches only the release'"'"'s documents")' "$SP_REPO/skills/decision/SKILL.md")"
 expect_eq "O.2c the decision page holds the documents rule once, as its own bullet outside the cap bullet" \
   "1|- A correction that touches only the release's documents" \
   "$(printf '%s\n' "$SP_DOCS" | /usr/bin/grep -c .)|$(printf '%s' "$SP_DOCS" | cut -c1-56)"
 expect_contains "O.2d …past the fix cap, and uncounted against it" "not counted against the cap" "$SP_DOCS"
-sp_t="${SP_KEEP_PLAIN#*|}"; sp_t="${sp_t%/$SP_SKILL_REL}"
-expect_eq "O.3 the render leaves every page as committed" "101 001 001 001 0" \
-  "$(sp_one "$sp_t")$(for p in $SP_ONE; do cmp -s "$SP_REPO/$p" "$sp_t/$p" || echo "$p"; done | /usr/bin/grep -c .)"
-sp_t="$(sp_keep_render one '**The clean design first.**')"; sp_r="${sp_t#*|}"
+sp_t="${SP_PLAIN#*|}"; sp_t="${sp_t%/$SP_SKILL_REL}"
+expect_eq "O.3 the render runs and leaves every page as committed" "0|101 001 001 001 0" \
+  "${SP_PLAIN%%|*}|$(sp_one "$sp_t")$(for p in $SP_ONE; do cmp -s "$SP_REPO/$p" "$sp_t/$p" || echo "$p"; done | /usr/bin/grep -c .)"
+sp_t="$(sp_render one '**The clean design first.**')"; sp_r="${sp_t#*|}"
 expect_eq "O.4 with the paragraph cut from the template, the render runs and the page states no test" "0|000 001 001 001 " \
   "${sp_t%%|*}|$(sp_one "${sp_r%/$SP_SKILL_REL}")"
+
+section "§WHOSE-CALL — the decision page states whose call an act is, once; every page that stated it points there"
+
+# Every check reads the section's sentences, split at ". " with the bold marks and bullets gone, and asks for the
+# tokens a sentence must hold, so the page's wording can move while what it settles cannot.
+SP_DECIDE="skills/decision/SKILL.md"
+sp_section() { awk '/^## /{ s = ($0 == "## Whose call it is"); next } s' "$1" 2>/dev/null; }
+sp_sentences() {  # text on stdin -> one sentence a line
+  awk '{ gsub(/\*\*/, ""); sub(/^[[:space:]]*(- |> ?)/, ""); n = split($0, a, /\. /)
+         for (i = 1; i <= n; i++) if (a[i] ~ /[^[:space:]]/) print a[i] }'
+}
+sp_held() {  # <text> <token>... -> how many of the text's sentences hold every token
+  local x="$1"; shift
+  printf '%s\n' "$x" | sp_sentences | awk -v t="$(printf '%s\034' "$@")" '
+    BEGIN { n = split(t, w, "\034") - 1 } { for (i = 1; i <= n; i++) if (!index($0, w[i])) next; c++ } END { print c + 0 }'
+}
+SP_WHOSE="$(sp_section "$SP_REPO/$SP_DECIDE")"
+expect_eq "W.0 precondition: the section reads, and splits into sentences" "1" \
+  "$(printf '%s\n' "$SP_WHOSE" | sp_sentences | awk 'END { print (NR >= 8) }')"
+
+sp_kinds() { sp_held "$1" "is the person's when"; }
+expect_eq "W.1 AC-33.1 one heading; one sentence on the page says whose a call is, inside the section, naming the four kinds" "1|1|1" \
+  "$(/usr/bin/grep -cx '## Whose call it is' "$SP_REPO/$SP_DECIDE")|$(sp_kinds "$(cat "$SP_REPO/$SP_DECIDE")")|$(sp_held "$SP_WHOSE" \
+    "is the person's when" "hard to undo" "changes what the release contains" "leaves this machine" "spends money")"
+awk '{ print } $0 == "## When it applies" { print ""; print "A call is the person'"'"'s when it is hard to undo, changes what the release contains, leaves this machine, or touches the network." }' \
+  "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-two.md"
+expect_eq "W.1p …with a second copy planted under another heading and changed by one kind, the page reads two" "2" \
+  "$(sp_kinds "$(cat "$SANDBOX/decide-two.md")")"
+
+SP_FIX=("fix to a review finding" "working branch" "orchestrator's")
+expect_eq "W.2 AC-34.1 a sentence of the section makes a fix to a review finding on the working branch the orchestrator's" "1" \
+  "$(sp_held "$SP_WHOSE" "${SP_FIX[@]}")"
+awk -v k="fix to a review finding" '/^## /{ s = ($0 == "## Whose call it is") } s && index($0, k) { m = $0; next }
+  { print } $0 == "## The short form" { print ""; print m }' "$SP_REPO/$SP_DECIDE" > "$SANDBOX/decide-moved.md"
+expect_eq "W.2p …with that sentence moved under another heading, the section holds none and the page still holds it" "0|1" \
+  "$(sp_held "$(sp_section "$SANDBOX/decide-moved.md")" "${SP_FIX[@]}")|$(sp_held "$(cat "$SANDBOX/decide-moved.md")" "${SP_FIX[@]}")"
+expect_eq "W.3 AC-34.2 hard to undo is judged from the person's seat, and an act hard only for the tool is not the person's on that ground" "1|1" \
+  "$(sp_held "$SP_WHOSE" "to undo" "person's seat")|$(sp_held "$SP_WHOSE" "only the tool" "to undo" "not the person's")"
+expect_eq "W.4 AC-34.3 a question from the person is never a ruling" "1" \
+  "$(sp_held "$SP_WHOSE" "question from the person" "never" "ruling")"
+expect_eq "W.5 AC-34.4 an unattended run grants nothing new; the run does not stop at the person's call and carries on; the cap's raise carries its reason" "1|1|1" \
+  "$(sp_held "$SP_WHOSE" "unattended run" "grants")|$(sp_held "$SP_WHOSE" "does not stop" "carries on with whatever else is open")|$(sp_held "$SP_WHOSE" "cap on fixes" "carries its reason")"
+
+# The allowances are the raise function's own list, so one it gains and the page lacks is named here.
+sp_allow_lacks() {  # <root> -> each allowance the root's raise function moves, its raiser setting and the starts limit, that the root's section does not name
+  local n w
+  w="$(sp_section "$1/$SP_DECIDE")"
+  for n in $(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$1") fix-cap-raiser starts-raise; do
+    case "$w" in *"\`$n:\`"*) ;; *) printf '%s ' "$n" ;; esac
+  done
+}
+expect_eq "W.5a precondition: the raise function names its allowances, the cap on fixes first" "fix-cap|1" \
+  "$(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$SP_REPO" | head -1)|$(bash -c '. "$1/payload/scripts/lib/plan-read.sh" && allowance_raised' _ "$SP_REPO" | awk 'END { print (NR >= 3) }')"
+expect_eq "W.5b AC-34.4 the section names every allowance the raise function moves, the setting naming who raises the cap, and the starts limit" \
+  "" "$(sp_allow_lacks "$SP_REPO")"
+SP_AL="$(sp_copy allow)"
+sed 's/^PLAN_BUDGETS="code /PLAN_BUDGETS="docs code /' "$SP_AL/payload/scripts/lib/plan-read.sh" > "$SP_AL/pr.sh" && cat "$SP_AL/pr.sh" > "$SP_AL/payload/scripts/lib/plan-read.sh"
+expect_eq "W.5c …and with an allowance added to the function and the page unchanged, the lack is named" "overrun-docs " "$(sp_allow_lacks "$SP_AL")"
+
+# One home: a sentence of the section, or a known paraphrase of an older statement, found on any page under skills,
+# agents or payload/context but the decision page is a second statement. The working principles are the general
+# rule for a session with no run, so they are left out by name.
+SP_PARA=("is the person's when" "Stop and wake" "do not proceed past it" "only the person can settle" "bring to the person" "waits for the user"
+  "the user's decision only when" "a call that is yours you decide" "Ask first" "If a wrong call can be reverted")
+sp_rule_said() {  # <root> -> the pages holding a sentence of the section or a known paraphrase, space-joined
+  local nd="$SANDBOX/needles"
+  { sp_section "$1/$SP_DECIDE" | sp_sentences | awk '{ sub(/\.$/, "") } length($0) >= 30'; printf '%s\n' "${SP_PARA[@]}"; } > "$nd"
+  (cd "$1" && find skills agents payload/context -name '*.md' ! -path payload/context/working-principles.md | sort |
+    while read -r f; do
+      awk -v f="$f" 'NR == FNR { n[++k] = $0; next } { gsub(/\*\*/, ""); sub(/^[[:space:]]*(- |> ?)/, ""); t = t " " $0 }
+        END { gsub(/[[:space:]]+/, " ", t); for (i = 1; i <= k; i++) if (index(t, n[i])) { print f; exit } }' "$nd" "$f"
+    done) | paste -sd' ' -
+}
+expect_eq "W.6 AC-33.2 no page but the decision page holds a sentence of the section or a known paraphrase" \
+  "$SP_DECIDE" "$(sp_rule_said "$SP_REPO")"
+SP_POINTED="$SP_SKILL_REL skills/canonical-sdlc/dispatch.md skills/canonical-sdlc/steps/3.md skills/canonical-sdlc/steps/6.md payload/context/severity.md skills/canonical-sdlc/operational-rules.md"
+expect_eq "W.7 AC-33.2 each of the six pages that stated the rule points to the section by its heading" "" \
+  "$(for p in $SP_POINTED; do /usr/bin/grep -qF '"Whose call it is"' "$SP_REPO/$p" || printf '%s ' "$p"; done)"
+expect_eq "W.7b …and the run's page says to read it before Step 4" "1" \
+  "$(sp_held "$(cat "$SP_REPO/$SP_SKILL_REL")" "Before Step 4" '"Whose call it is"')"
+
+SP_PL="$(sp_copy plant)"
+SP_PLANTED="Room for size and for a budget's overrun is raised only by the person."
+printf '\n%s\n' "$SP_PLANTED" >> "$SP_PL/agents-src/templates/skills/canonical-sdlc/steps/5.md.tmpl"
+SP_PLRC="$(cd "$SP_PL" && bash agents-src/render.sh >/dev/null 2>&1; echo $?)"
+expect_eq "W.8 precondition: a rule sentence planted in a step's template renders onto its page (exit 0)" "0|1" \
+  "$SP_PLRC|$(/usr/bin/grep -cxF "$SP_PLANTED" "$SP_PL/skills/canonical-sdlc/steps/5.md")"
+expect_eq "W.8b …and the search names the planted page" "skills/canonical-sdlc/steps/5.md $SP_DECIDE" "$(sp_rule_said "$SP_PL")"
 
 section "§ONE-QUESTION — the question is opinion.sh's constant: both pages state it word for word, and the renderer can fill it"
 
