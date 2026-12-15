@@ -605,7 +605,7 @@ sitrep_queue_says() {
   } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function say(t) { out = out (out == "" ? "" : " · ") t }
-    index($0, "run/v1|") == 1 { if (kv($0, "ev") == "published") landed_take($0); next }
+    index($0, "|ev=published|") { landed_take($0); next }
     $1 == "U" && NF >= 11 { s = tolower(trim($11)); if (s == "dropped") next; n++; id[n] = trim($2); at[id[n]] = n; stp[n] = trim($3); st[n] = s }
     $1 == "E" && NF >= 8 { nq++; qr[nq] = $2; qc[nq] = $7; qo[nq] = $8 }
     END {
@@ -1164,7 +1164,7 @@ sitrep_gather() {
     $1 == "N" { ttl[$2] = $3; next }
     $1 == "X" { red[$2] = 1; next }
     $1 == "A" { appr[$2] = 1; next }
-    index($0, "run/v1|") == 1 { landed_take($0); next }
+    index($0, "|ev=published|") { landed_take($0); next }
     $1 == "Y" { pr = $2; next }
     $1 == "Q" { nq++; qr[nq] = $2; qc[nq] = $3; qo[nq] = $4; qg[nq] = $5; qm[nq] = $6; next }
     $1 == "W" { t = $3; sub(/^live:/, "", t); sub(/: .*$/, "", t)
