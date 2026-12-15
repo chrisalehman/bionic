@@ -402,7 +402,7 @@ awk '{ print } /^working-branch: / { print "fix-cap: 3" }' "$TP" > "$TP.n" && mv
 ta_row() {  # <id> -> the row, born own, and its section opening on what is decided
   awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | 10 | REQ-1 | T1.txt | — |" \
     '{ print } /^\| T2 \|/ { print r }' "$TP" > "$TP.n" && mv "$TP.n" "$TP" &&
-    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\n' "$1" >> "$TP"
+    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" >> "$TP"
 }
 ta_try() {  # <id> <cause> [<claude dir>] -> task-add <id> --born own; TA_ADDS the events it wrote but unborn
   local n

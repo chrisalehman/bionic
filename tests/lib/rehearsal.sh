@@ -110,7 +110,8 @@ _rh_sealed() { seal_fixture "$RH_PLAN" "$(run_log "$RH_PLAN")"; }
 _rh_row() { _rh_addrow "$2" "$3" "the run owes it · removed by: the row" && _rh_poker "$1" task-add "${@:3}"; }
 _rh_addrow() { RH_R="$1" RH_S="${3:+## $2
 
-cause: $3}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
+cause: $3
+changes: none}" awk '/^## / { t = ($0 ~ /^## Tasks/) } { L[NR] = $0 } t && /^\|/ { last = NR } END { for (i = 1; i <= NR; i++) { print L[i]; if (i == last) print ENVIRON["RH_R"] }; if (ENVIRON["RH_S"] != "") print "\n" ENVIRON["RH_S"] }' \
   "$RH_PLAN" > "$RH_PLAN.t" && mv "$RH_PLAN.t" "$RH_PLAN" && _rh_sealed && _rh_hand plan "the row $2"; }
 _rh_cell() {
   local w="$1"; shift
