@@ -2052,9 +2052,15 @@ RR_MATRIX
 $RR_OWEDL
 RR_OWED
     RR_WAIVE="$(printf '%s\n%s\n' "$RR_WAIVE" "$(printf '%s\n' "$RR_SETTLE" | /usr/bin/grep '^waive:' | /usr/bin/grep -vx 'waive:regression')" | awk 'NF && !seen[$0]++')"
+    RR_JUDGED=""
+    if [ -n "$RR_WAIVE" ]; then RR_JUDGED="$(facts_state "$PV_PLAN" "$RR_HEAD" 2>/dev/null)"; [ $? -ne 2 ] || RR_JUDGED=""; fi
     while IFS= read -r key; do
       [ -n "$key" ] || continue
       q="${key#waive:}"
+      if [ -n "$RR_JUDGED" ] && facts_question_covered "$RR_JUDGED" "$q"; then
+        [ "$RR_PREVIEW" = yes ] || poker_owed_close "$PV_REPO" "$key" "passing reading"
+        continue
+      fi
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"
       if [ "$(rr_proof_field "$line" result)" = fail ]; then why="failing at this head"; else why="not held at this head"; fi
       rr_add waive "$key" "waive $q" "-" "-" "The $q review, $why." waive withhold \
@@ -2324,7 +2330,7 @@ RR_AGAINST_EOF
           k["green"], k["red"], k["none"], (t > 0 ? ", " t " prose or release" : "") }')"
 
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
-    # `facts_reviews` reads it at the head: a failed reading its fix landings answered reads covered, naming them. Only
+    # `facts_reviews` reads it at the head, with its reason. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
     RR_REVIEWS=""
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" --landings 2>/dev/null)"
@@ -2339,7 +2345,7 @@ RR_AGAINST_EOF
       if [ "$h" = "$RR_HEAD" ] || [ "$behind" = 0 ]; then nm="$role at this head"
       elif [ -n "$behind" ]; then nm="$role at ${h:0:8}, $(english_plural "$behind" commit commits) behind"
       else nm="$role at ${h:0:8}"; fi
-      IFS=$'\t' read -r _ _ cst clands <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
+      IFS=$'\t' read -r _ _ cst clands cwhy <<< "$(printf '%s\n' "$RR_COV" | awk -F'\t' -v q="$q" '$1 == q { print; exit }')"
       case "${clands:--}" in
         -) clands="" ;;
         *) clands="$(printf '%s' "$clands" | tr ',' '\n' | awk -F'@' 'NF == 2 { printf "\t%s", ($1 == "-" ? "" : $1 " at ") substr($2, 1, 8) }')" ;;
@@ -2347,7 +2353,7 @@ RR_AGAINST_EOF
       # The mark is `facts_review_mark`'s; the words say why.
       case "$(facts_review_mark "${cst:-}" "$r")" in pass) mk="✅" ;; fail) mk="✖️" ;; *) mk="➖" ;; esac
       case "${cst:-}:$r" in
-        failing:*|:fail) why=", failing" ;;
+        failing:*|:fail) why=", failing${cwhy:+, $cwhy}" ;;
         covered:pass) why="${clands:+, covered}" ;;
         covered:*) why=", result ${r:-none}, covered"; [ -n "$clands" ] || why="$why at this head" ;;
         uncovered:*) why=", not covered at this head" ;;
