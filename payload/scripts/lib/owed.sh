@@ -129,11 +129,28 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# owed_open <key> <title> <reply> [<plan sum>] -> rc 0.
+# `answers=` holds an ask's replies, `;` between, and its prompt ends on their sentence, so the shown is the recorded;
+# `-` for an ask an event closes. An ask with none is older code's, never an error.
+_OWED_REPLY_AWK='
+function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-") return ""
+  o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
+  return "Reply " o "." }'
+
+# owed_reply_line <answers> -> Reply "a", "b" or "c".; rc 1 for none.
+owed_reply_line() {
+  OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
+}
+
+# owed_open [--answers <a>[;<b>…]|-] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS, OWED_PROMPT the
+# open round's.
 # An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
-# new round, unsent.
+# new round, unsent. An answer another open ask holds is stated `D3: 1` (the key past its kind), else by the whole
+# key, so a reply answers one open ask.
 owed_open() {
-  local key="${1:-}" title reply f st r s=-
+  local key title reply f st r s=- ans="" given="" out pa pp na nr
+  OWED_ANSWERS=""; OWED_PROMPT=""
+  if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
+  key="${1:-}"
   _owed_key_ok "$key" || return 1
   key="$(owed_key "$key")"
   title="$(_owed_clean "${2:-}")"
@@ -141,13 +158,40 @@ owed_open() {
   _owed_at || return 1; f="$_OWED_F"
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
-  st="$(_owed_last "$key")" || return 1
+  out="$(_owed_lines)" || return 1
+  # US-separated: the key's last round, its answers and prompt, this ask's answers cleaned, their sentence
+  out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_REPLY_AWK"'
+    { k = line_kv("key") }
+    k == ENVIRON["OWED_K"] { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); next }
+    line_kv("state") == "open" && (v = line_kv("answers")) != "" && v != "-" { n = split(v, w, ";"); for (i = 1; i <= n; i++) T[w[i]] = 1 }
+    END { s = ENVIRON["OWED_A"]; o = s
+      if (s != "-") { n = split(s, w, ";"); o = ""
+        for (i = 1; i <= n; i++) { b = w[i]; gsub(/[|\t\r\n ]+/, " ", b); sub(/^ /, "", b); sub(/ $/, "", b)
+          if (b == "" || (b in D)) continue; D[b] = 1; a = b
+          if (a in T) a = ENVIRON["OWED_N"] ": " b
+          if (a in T) a = ENVIRON["OWED_K"] ": " b
+          o = o (o != "" ? ";" : "") a } }
+      printf "%s\037%s\037%s\037%s\037%s\n", L, A, P, o, reply_line(o) }')" || return 1
+  IFS=$'\037' read -r st pa pp na nr <<< "$out"
   case "$st" in
-    open*) [ -n "${4:-}" ] && [ "$(owed_drawn "$key")" != "$4" ] || return 0
+    open*)
+      if [ -z "${4:-}" ] || [ "$(owed_drawn "$key")" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0; fi
       r="$(_owed_round "$st")"; s="${st##*	}" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
-  _owed_act "$f" - "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"}
+  [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; [ -z "$nr" ] || reply="${reply:+$reply }$nr"; }
+  OWED_PROMPT="$reply"
+  _owed_act "$f" - "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
+}
+
+# owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 none, rc 2 `-`.
+owed_answers_of() {
+  local key l
+  key="$(owed_key "${1:-}")"
+  l="$(owed_lines "${2:-}" "${3:-}")" || return 1
+  printf '%s\n' "$l" | awk -F'|' -v key="$key" "$_READER_AWK"'
+    line_kv("key") == key { a = (line_kv("state") == "open") ? line_kv("answers") : "" }
+    END { if (a == "") exit 1; if (a == "-") exit 2; n = split(a, w, ";"); for (i = 1; i <= n; i++) print w[i] }'
 }
 
 # owed_drawn <key> [<plan> <root>] -> the open round's `plan_sum=`, or nothing.

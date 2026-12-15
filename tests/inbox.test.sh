@@ -422,7 +422,7 @@ expect_contains "(sh11) …naming the cause it lacks" "bionic: call refused — 
 
 # fails-when: an own call missing a fact is written (so2-so4, ta2); --removes is still taken (so6); one with every fact
 # writes no call beside its round or its birth (so1, ta1), or a writer's rulings read it (so5).
-in_poker "$W" decisions put D1 'the split' --holds none
+in_poker "$W" decisions put D1 'the split' --holds none --options 2
 expect_eq "(so0) precondition: D1 is put on the run (exit 0)" "0" "$IN_RC"
 IN_CALL=(decisions rule D1 --own 'tabs' --adds 7)
 in_refused so2 "bionic: call refused — no cause" --belongs b
@@ -450,7 +450,7 @@ awk '{ print } /^working-branch: / { print "fix-cap: 3" }' "$TP" > "$TP.n" && mv
 ta_row() {  # <id> [<size>] -> the row, born own, of size 10 or <size>, and its section opening on what is decided
   awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | ${2:-10} | REQ-1 | T1.txt | — |" \
     '{ print } /^\| T2 \|/ { print r }' "$TP" > "$TP.n" && mv "$TP.n" "$TP" &&
-    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\n' "$1" >> "$TP"
+    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" >> "$TP"
 }
 ta_try() {  # <id> <cause> [<claude dir>] -> task-add <id> --born own; TA_ADDS the events it wrote but unborn
   local n
@@ -539,7 +539,7 @@ in_ack "$W" "$DR_NID"
 # fails-when: decisions rule --own or task-add --born own records its call without asking, or its round or its birth
 # before the call (d6, d7).
 dr_kinds() { printf '%s\n' "$1" | sed -nE 's/^run\/v1\|ev=(opinion|ruling|decision|born)\|.*/\1/p' | paste -sd' ' -; }
-in_poker "$W" decisions put D2 'the door' --holds none
+in_poker "$W" decisions put D2 'the door' --holds none --options 2
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
 in_ask "$W" decisions rule D2 --own 'one door' --cause 'two writers' --belongs 'lib/roster.sh' --adds 5
@@ -582,7 +582,7 @@ expect_contains "(ob3) …saying so" "bionic: --kept needs an objection to these
 expect_eq "(ob3) …nothing written, nothing asked" "$OB_LB|$OB_RB|1" "$(in_bytes "$REC")|$(in_bytes "$ROSTER")|$(op_count)"
 
 # fails-when: an objected own call writes its round or births its row (ob4, ob5); --kept is not taken by the own call (ob4).
-in_poker "$W" decisions put D3 'the objected' --holds none
+in_poker "$W" decisions put D3 'the objected' --holds none --options 2
 op_reply '{\"ok\": false, \"reason\": \"x\"}'
 OB_N="$(/usr/bin/grep -c . "$REC")"
 in_ask "$W" decisions rule D3 --own 'two doors' --cause 'two writers' --belongs 'lib/roster.sh' --adds 5

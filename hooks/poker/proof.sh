@@ -129,11 +129,11 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
 }
 
 # proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the
-# item moved on the register of PV_PLAN's run, whichever session runs the verb.
+# item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
-    open)   OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
+    open)   shift; OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$@" >/dev/null 2>&1 ;;
     close)  OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$2" "$3" >/dev/null 2>&1 ;;
     answer) declare -F owed_answer >/dev/null 2>&1 && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
   esac
@@ -378,13 +378,13 @@ whole_run_at_head() {
     sum="$(cksum < "$PV_PLAN")"
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:step3 "plan-amend" >/dev/null 2>&1
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open approve:step3 "approval: an amendment of the plan" \
-      'Do you approve this change to the plan? Reply "approved" to approve it.' "$sum" >/dev/null 2>&1
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved approve:step3 "approval: an amendment of the plan" \
+      'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
     if [ "$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
       die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
       exit 2
     fi
-    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted. On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
+    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted: $OWED_PROMPT On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
     exit 0
   }
   # amend_read -> AM_KEPT, AM_FIELDS (what the plan adopts), or exits refused.
@@ -685,10 +685,10 @@ whole_run_at_head() {
       scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
       [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
     fi
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
       "$SG_ACT standing.$n: every ask of $scope until lifted or the run ends?" \
       || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
-    say "standing — ask the person; record: session-poker.sh approve standing.$n '<their words>'"
+    say "standing — ask the person: $OWED_PROMPT Record: session-poker.sh approve standing.$n '<their words>'"
     exit 0
   }
 
@@ -1214,7 +1214,7 @@ PF_PAIRS_LIST
     # owes a fix.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
-        fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
+        fail) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
                 "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION" ;;
         pass) proof_question_owes "$PV_PLAN" "$PV_REPO" "$PF_QUESTION"; [ $? -ne 1 ] || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
       esac
@@ -1524,9 +1524,9 @@ FM_FINDING
           fix)
             DSP_STATE=open
             if [ -z "$DSP_ROWS" ] && [ -z "$DSP_MOVED" ] && declare -F owed_open >/dev/null 2>&1; then
-              if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"
-              else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; fi
-              OWED_ROOT="$PV_REPO" owed_open "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
+              if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"; DSP_ANS=fix
+              else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; DSP_ANS="fix;defer"; fi
+              OWED_ROOT="$PV_REPO" owed_open --answers "$DSP_ANS" "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
                 "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — $DSP_DEC" >/dev/null 2>&1 || :
             fi ;;
           defer)
@@ -1534,7 +1534,7 @@ FM_FINDING
             # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
             # is the person's ruling, owing nothing.
             [ -n "$DSP_MOVED" ] \
-              || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
+              || proof_owed open --answers - "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
             [ "$DSP_DEF" != 1 ] || DSP_STATED="$DSP_ST" ;;
           *) DSP_STATE=accepted ;;
@@ -1797,7 +1797,7 @@ DSP_READINGS
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
       if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
         FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
-        proof_owed open budget:runs "budget: runs" "$FR_PAST: the person rules"
+        proof_owed open --answers "run it" budget:runs "budget: runs" "$FR_PAST: the person rules"
         die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
         exit 1
       fi

@@ -587,7 +587,7 @@ _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
   printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
     | while read -r b n a r; do
       if [ "$4" = within ]; then worktree_overrun_event "$1" "$2" "$b" "$n" "$a" "${3:-}"
-      elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open "budget:$b:$3" "budget: $b of $3" \
+      elif [ -n "${3:-}" ] && bionic_need owed.sh owed_open; then OWED_ROOT="$1" OWED_PLAN="$2" owed_open --answers "raise $b to $n" "budget:$b:$3" "budget: $b of $3" \
         "$b $n/$a at the landing of $3, past its rule of $r over: nothing landed, and the person rules" >/dev/null 2>&1; fi
     done
   return 0

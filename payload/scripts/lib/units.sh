@@ -968,6 +968,38 @@ units_pass_of() {
   awk -v c="${1:-}" -v p="${2:-}" "$(_units_files_awk)"'BEGIN { exit !cell_covers(c, p, 1) }'
 }
 
+# units_changes <plan> <id> -> the shared functions the row's section says its change alters the meaning of, from its
+# `changes: <function>[, <function>]` line, one a line; nothing for `changes: none`. rc 1 when the section holds no
+# such line, 3 when the line is neither `none` nor a list of function names.
+units_changes() {
+  local v
+  v="$(plan_read_section "${1:-}" "${2:-}" changes 2>/dev/null)" || return 1
+  v="${v//\`/}"
+  [ "$v" != none ] || return 0
+  printf '%s\n' "$v" | awk '
+    { n = split($0, a, /[ \t]*,[ \t]*/); for (i = 1; i <= n; i++) { if (a[i] !~ /^[A-Za-z_][A-Za-z0-9_]*$/) exit 3; if (!s[a[i]]++) o[++m] = a[i] } }
+    END { if (!m) exit 3; for (i = 1; i <= m; i++) print o[i] }'
+}
+
+# units_uses <repo> <rev> <function>... -> `<function>\t<path>\t<line>` for each line of the tracked tree at <rev>,
+# outside the docs root, that holds the function's name as a whole word; a name no line holds prints
+# `<function>\t-\t-`, so a misspelling is told from an unused name by the caller. rc 2 when git cannot search <rev>.
+units_uses() {
+  local repo="${1:-}" rev="${2:-}" docs n out rc ex=()
+  shift 2 || return 2
+  bionic_need roots.sh docs_root || return 2
+  docs="$(docs_root "$repo")"
+  case "$docs" in "$repo"/?*) ex=(":(exclude)${docs#"$repo"/}") ;; esac
+  for n in "$@"; do
+    # -z keeps a path whole whatever it holds; the NULs become tabs before the shell holds the text, and git's own
+    # status rides the last line.
+    out="$({ git -C "$repo" grep -I -n -w -F -z -e "$n" "$rev" -- . ${ex[@]+"${ex[@]}"} 2>/dev/null; printf '\nrc=%s' "$?"; } | tr '\0' '\t')"
+    rc="${out##*rc=}"; out="${out%rc=*}"
+    case "$rc" in 0) ;; 1) printf '%s\t-\t-\n' "$n"; continue ;; *) return 2 ;; esac
+    printf '%s' "$out" | awk -F'\t' -v n="$n" -v pre="$rev:" 'index($1, pre) == 1 { print n "\t" substr($1, length(pre) + 1) "\t" $2 }'
+  done
+}
+
 # _units_cell_awk -> awk `marked(t)`, whether task cell t carries the whole-run point tag ` · point` (by `index`: it
 # holds a multibyte glyph), and `kdef(kind, step[, task])`, the reads of a row whose cell is empty. The floor, a test
 # row at Step 6 or later, reads the readings; a point reads the approval alone; at `regression: no` (`regno`) the

@@ -673,10 +673,18 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
-  case "${DB_NO_CAUSE:-}:$5" in :regression*) ;; :*) db_cause "$p" "$3" ;; esac
+  case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
   db_ta "$@"
 }
-db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\n' "$2" "$2" >> "$1"; }
+# db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
+# only the changes line, gains the cause line under its heading.
+db_cause() {
+  if /usr/bin/grep -q "^## $2 " "$1"; then
+    awk -v h="## $2 " '{ print } index($0, h) == 1 { print ""; print "cause: the defect · belongs: lib · removes · removed by: the fix" }' "$1" > "$1.t" && mv "$1.t" "$1"
+  else
+    printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$2" "$2" >> "$1"
+  fi
+}
 db_ta() {
   DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
@@ -966,7 +974,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
 }
 expect_eq "CL-1 --born <record>#1 with no cause line is refused, printing the line, and born with it" "1|1|0 0|1" "$(cl_case "$DB_POKER" "$DB_CARRIED/critic.md#1")"
 expect_eq "CL-2 --born own the same" "1|1|0 0|1" "$(cl_case "$DB_POKER" own)"
-DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, ')"
+DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, and its section states no cause line')"
 expect_eq "CL-3 precondition: the mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cause "$DBM_CAUSE")"
 expect_eq "CL-3b with the section unread, CL-1's row is born without the line, and the second add, with the line, is refused as registered already: one born event" "0|0|1 1|1" "$(cl_case "$DBM_CAUSE" "$DB_CARRIED/critic.md#1")"
 

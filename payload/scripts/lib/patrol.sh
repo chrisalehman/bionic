@@ -713,7 +713,7 @@ EOF
 watch_phone() {  # <root> <sid> <title> <body> -> one ask, sent
   local OWED_ROOT="$1" OWED_SID="$2"
   bionic_need owed.sh owed_open && notify_declared || return 0
-  owed_open "watch:$2" "$3" "$4" || return 0
+  owed_open --answers - "watch:$2" "$3" "$4" || return 0
   owed_send watch:
   owed_close "watch:$2" witness
 }

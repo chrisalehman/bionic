@@ -391,6 +391,66 @@ expect_eq "(x4) …printing CONFLICT and the files, then the merge that settles 
   "CONFLICT T1 T1.txt"$'\n'"run: git -C $RC1/.worktrees/T1 merge $HC1" "$LL_OUT"
 expect_regex "(x4) …returned why=conflict" "^run/v1\\|ev=returned\\|row=T1\\|why=conflict\\|detail=T1.txt\\|" "$(ll_ev "$RC1" returned)"
 expect_eq "(x4) …nothing published" "$HC1" "$(ll_head "$RC1")"
+# fails-when: a check learns of a head moved under its pass only at the publish, after every suite has run.
+# T1 changes shared.txt's first line and plants a and b, each noting the commit it runs at and waiting for its go file. The
+# fixture gate grants one run at a time, so b starts only once a has ended; T2 lands while a runs.
+XW_GATE='s|_gate_width "\$1"|echo 1|'
+xw_world() {  # <name> -> root
+  local r
+  r="$(ll_world)" || return 1
+  printf 'first\nsecond\nthird\nfourth\nlast\n' > "$r/shared.txt" && git -C "$r" add shared.txt && git -C "$r" commit -qm "a file T1 changes" \
+    && git -C "$r/.worktrees/T1" merge -q --no-edit wave/x && git -C "$r/.worktrees/T2" merge -q --no-edit wave/x || return 1
+  printf 'first, by T1\nsecond\nthird\nfourth\nlast\n' > "$r/.worktrees/T1/shared.txt" && git -C "$r/.worktrees/T1" commit -qam "T1: the first line" \
+    && ll_commit_suite "$r" T1 a "$(ll_block_body "$1-a" a green)" && ll_commit_suite "$r" T1 b "$(ll_block_body "$1-b" b green)" \
+    && ll_launch "$r" T1 'a.test.sh b.test.sh' && printf '%s' "$r"
+}
+xw_drive() {  # <root> <name> <file> <text> -> T1's ready driven to its answer; T2, writing <text> to <file>, lands while a runs
+  local t="$1/.worktrees/T2" c
+  LL_MUTANT="$XW_GATE" LL_MUTANT_FN=_line_width_ask ll_drive "$1" T1 "$WORLD_ROOT/$2.out"; XW_BG=$!
+  ll_wait_lines "$LL_SIG/$2-a.runs" 1 300 || { no "($2-pre) a starts" "no run of a within 30 s"; return 1; }
+  printf '%s\n' "$4" > "$t/$3" && git -C "$t" add "$3" && git -C "$t" commit -qm "T2: writes $3" && c="$(git -C "$t" rev-parse HEAD)" && ll_ready "$1" T2 - >/dev/null \
+    && ( cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" T2 ) > "$WORLD_ROOT/$2-T2.out" 2>&1
+  XW_MOVED="$(ll_head "$1")"
+  [ "$(git -C "$1" rev-parse -q --verify "$XW_MOVED^2" 2>/dev/null)" = "$c" ] \
+    || { no "($2-pre) T2 lands while a runs" "the head $XW_MOVED is no landing of T2; its check said: $(tr '\n' ' ' < "$WORLD_ROOT/$2-T2.out")"; return 1; }
+  touch "$LL_SIG/$2-a.go" "$LL_SIG/$2-b.go"
+  ll_wait_file "$WORLD_ROOT/$2.out.rc" 600 || ll_kill_bg "$XW_BG" "$1"
+}
+xw_runs() { printf '%s %s' "$(ll_lines "$LL_SIG/$1-a.runs")" "$(ll_lines "$LL_SIG/$1-b.runs")"; }   # <name> -> how often a and b ran
+xw_verdicts() { printf '%s %s' "$(ll_ev "$1" verdict | grep -c '|suite=a.test.sh|')" "$(ll_ev "$1" verdict | grep -c '|suite=b.test.sh|')"; }
+xw_conflict() {  # <cell> <root> <name>
+  expect_eq "($1) a head moved into a conflict while a ran: returned (exit 1) before b starts; a ran once, b never" "1 1 0" \
+    "$(cat "$WORLD_ROOT/$3.out.rc" 2>/dev/null) $(xw_runs "$3")"
+  expect_contains "($1) …printing CONFLICT and the file" "CONFLICT T1 T1.txt" "$(cat "$WORLD_ROOT/$3.out" 2>/dev/null)"
+  expect_regex "($1) …returned why=conflict, naming it" "^run/v1\\|ev=returned\\|row=T1\\|why=conflict\\|detail=T1.txt\\|" "$(ll_ev "$2" returned)"
+  expect_eq "($1) …a's verdict written, and none for b" "1 0" "$(xw_verdicts "$2")"
+  expect_eq "($1) …nothing published: the head is T2's landing" "$XW_MOVED" "$(ll_head "$2")"
+}
+RW="$(xw_world xw1)"; xw_drive "$RW" xw1 T1.txt "the head's own T1"; xw_conflict xw1 "$RW" xw1
+RW2="$(xw_world xw2)"; xw_drive "$RW2" xw2 shared.txt "$(printf 'first\nsecond\nthird\nfourth\nlast, by the head')"
+KW1="$(ll_nth_cand "$RW2" T1 1)"; KW2="$(ll_nth_cand "$RW2" T1 2)"
+expect_eq "(xw2) a head moved by a path the change shares, merging clean: the pass stops before b and lands rebuilt on that head" \
+  "0 $KW2 $XW_MOVED" "$(cat "$WORLD_ROOT/xw2.out.rc" 2>/dev/null) $(ll_head "$RW2") $(git -C "$RW2" rev-parse -q --verify "$KW2^1" 2>/dev/null)"
+expect_eq "(xw2) …a ran at both candidates, b at the second alone" "$KW1 $KW2|$KW2" \
+  "$(paste -sd' ' - < "$LL_SIG/xw2-a.runs" 2>/dev/null)|$(paste -sd' ' - < "$LL_SIG/xw2-b.runs" 2>/dev/null)"
+expect_eq "(xw2) …the second candidate names the shared path as its cause" "shared shared.txt" \
+  "$(ll_field "$(ll_ev "$RW2" candidate | grep -F "|commit=$KW2|")" cause) $(ll_field "$(ll_ev "$RW2" candidate | grep -F "|commit=$KW2|")" paths)"
+RW3="$(xw_world xw3)"; xw_drive "$RW3" xw3 other.txt "a file T1 does not change"
+KW3="$(ll_nth_cand "$RW3" T1 1)"; KW3N="$(ll_last_cand "$RW3" T1)"
+expect_eq "(xw3) a head moved by a path the change does not share: the pass goes on, b runs at the first candidate, and it lands" \
+  "0 1 1 $KW3 $KW3N" "$(cat "$WORLD_ROOT/xw3.out.rc" 2>/dev/null) $(xw_runs xw3) $(cat "$LL_SIG/xw3-b.runs" 2>/dev/null) $(ll_head "$RW3")"
+expect_eq "(xw3) …b's green carried to the candidate rebuilt at the publish" "green $KW3" \
+  "$(ll_field "$(ll_ev "$RW3" verdict | grep -F "|commit=$KW3N|suite=b.test.sh|")" result) $(ll_field "$(ll_ev "$RW3" verdict | grep -F "|commit=$KW3N|suite=b.test.sh|")" carried)"
+# A git with no `merge-tree --write-tree` refuses it as an older git does, and the check merges in a landing tree instead.
+XW_GIT="$WORLD_ROOT/git-old"; mkdir -p "$XW_GIT"
+printf '#!/bin/bash\nfor a in "$@"; do [ "$a" != merge-tree ] || { echo asked >> "%s/git-old.log"; echo "usage: git merge-tree <base-tree> <b1> <b2>" >&2; exit 129; }; done\nexec %q "$@"\n' \
+  "$LL_SIG" "$(command -v git)" > "$XW_GIT/git" && chmod +x "$XW_GIT/git"
+expect_eq "(xw4-pre) the planted git refuses merge-tree (rc 129) and runs any other command" "129 0" \
+  "$(PATH="$XW_GIT:$PATH" git merge-tree --write-tree a b >/dev/null 2>&1; echo $?) $(PATH="$XW_GIT:$PATH" git -C "$REPO" rev-parse -q --verify HEAD >/dev/null; echo $?)"
+: > "$LL_SIG/git-old.log"
+RW4="$(xw_world xw4)"; PATH="$XW_GIT:$PATH" xw_drive "$RW4" xw4 T1.txt "the head's own T1"
+xw_conflict xw4 "$RW4" xw4
+expect_true "(xw4) …the check asked the planted git for merge-tree" test -s "$LL_SIG/git-old.log"
 ll_order() { LOG_AT="$2" bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_order_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:3}"; }
 RO="$(ll_rworld)"; HO="$(ll_head "$RO")"
 ll_order "$RO" 2026-10-20T00:00:00Z given "no suites, I said"; ll_verb "$RO" T1
