@@ -2904,7 +2904,7 @@ _bsg_wrap_text() {
   [ "$_BSG_UNPLACED" != 1 ] || set -- "$@" --unplaced
   set -- "$@" ${_BSG_CLASS_ARGS[@]+"${_BSG_CLASS_ARGS[@]}"} --suites "$_BSG_SUITES"
   [ "$_BSG_RUNNER" != 1 ] || set -- "$@" --runner
-  #   A writer allowed several suites hands booked the set, which booked holds against its own stamps.
+  #   A writer allowed several suites hands booked the set; booked reads its stamps.
   if [ "$_BSG_RUNNER" = 1 ] && [ "${BUDGET_STATED:-no}" = yes ]; then
     case "$SUITES_ALLOWED" in *[![:space:]][[:space:]]*[![:space:]]*) set -- "$@" --allowed "${SUITES_ALLOWED// /,}" ;; esac
   fi
@@ -3512,8 +3512,7 @@ _run_is_declared() {  # <run> <re_executes field>
   done
 }
 
-# _budget_one_call <lines> -> the lines as one call: door lines of one runner fold into one line naming every suite,
-# since each call waits for its own place at the gate; any other lines stay as they are, to be sent together.
+# _budget_one_call <lines> -> the lines as one call: door lines of one runner fold into one line.
 _budget_one_call() {
   local _l _pre="" _names="" _fold=yes
   while IFS= read -r _l; do
@@ -3527,7 +3526,7 @@ _budget_one_call() {
 
 budget_refuse() {  # <suite basename>
   #   A name the shell has not expanded yet ($s.test.sh) is its own refusal, naming the lines a literal loop header
-  #   gives (cmd_suite_loop_lines) as one call; with no words to give, the detail asks for the lines meant.
+  #   gives (cmd_suite_loop_lines); with no words to give, the detail asks for the lines meant.
   case "$1" in
     *'$'*|*'`'*)
       local _loop_lines _spell

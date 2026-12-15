@@ -19,8 +19,7 @@
 #   --suites <names>   basenames, comma-joined, `?` for one unnamed; one name is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
-#   --allowed <names>  the writer's suites, comma-joined: a --runner call of one of them, in a tree whose
-#                      stamps hold a call of another alone, prints one line on stderr to put them in one call
+#   --allowed <names>  the writer's suites, comma-joined: one run alone after another prints a line
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
 #                      (2 70 71 75 124 126 127, 128+) passes as it is; records keep the real code
 #   --kill-after <s>   past <s> seconds from the shim's start, wait included: group killed, 124
@@ -571,8 +570,7 @@ booked_run_close() {  # <rc> — the exit trap of the detached side
   printf '%s\n' "$1" > "$run_log.rc"
 }
 
-# booked_nudge -> one line on stderr when a writer allowed several suites runs one alone after another alone: each
-# call waits for its own place at the gate, so the line names them in one call. The call runs as asked.
+# booked_nudge -> the --allowed line, on stderr from the caller; each call waits its own turn at the gate.
 booked_nudge() {
   local l s
   [ "$runner" -eq 1 ] && [ -n "$stamp_file" ] && [ -f "$stamp_file" ] || return 0
