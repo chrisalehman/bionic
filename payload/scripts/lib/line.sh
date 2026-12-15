@@ -308,7 +308,7 @@ _line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<addr
   # With no session, this process's id stands in, so sibling subshells never share one.
   [ -n "$sid" ] || { bionic_need root.sh bionic_id && bionic_id && sid="merge-seen-${BIONIC_ID//./-}"; } || return 0
   case "$5" in
-    open) OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="$sid" owed_open "$key" \
+    open) OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="$sid" owed_open --answers - "$key" \
             "the pull request was closed unmerged" \
             "$6 of $4 was closed without a merge: reopen it, or park the run with a ## Wake Note" >/dev/null 2>&1 ;;
     close) OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="$sid" owed_close "$key" "merge-seen" >/dev/null 2>&1 ;;

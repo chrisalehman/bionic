@@ -644,7 +644,7 @@ _rh_stage() {
     clean) _rh_build_ready && _rh_brief dw-T2 T2 && _rh_launch dw-T2 T2 ;;
     single-verify) _rh_cell "the release row moves to step 7" T2 step=7 && _rh_reg_row && _rh_verify ;;
     stop-rule)
-      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' ;;
+      _rh_build_ready && _rh_poker "put D1" decisions put D1 'stop the run: the release row waits until the user rules on going on' --options 2 ;;
     release-waiting) _rh_release_card ;;
     failed-review)
       _rh_reply "the user's reply to the card" && _rh_poker "enter Step 8" current 8 \

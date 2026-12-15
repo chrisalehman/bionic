@@ -1480,7 +1480,7 @@ _card_step0() {  # <artifact path as given>
   printf 'Step 0 · Plan Configuration\n\n  Purpose\n'
   _card_fold_at 4 "$WCARD_GOAL"
   _card_config "$1"
-  printf '\n%s\n' "$CARD_Q_STEP0"
+  printf '\n'; _card_q 0
 }
 
 _card_step1() {  # <citation path> <artifact path as given>
@@ -1503,7 +1503,7 @@ _card_step1() {  # <citation path> <artifact path as given>
   printf '\n'
   _card_inherited_line "$inh" "$2"
   printf '\n  Artifacts\n    requirements  %s\n\n' "$1"
-  printf '%s\n' "$CARD_Q_STEP1"
+  _card_q 1
   printf 'explain <requirement> · explain not-doing · set <flag>=<value>\n'
 }
 
@@ -1556,7 +1556,7 @@ _card_step2_task() {  # <citation path>
   printf '\n  Design\n'
   _card_fold_at 4 "$d"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
-  printf '\n%s\n' "$CARD_Q_STEP2"
+  printf '\n'; _card_q 2
 }
 
 # The docs root as a reader opens it: project-relative when under the project.
@@ -1648,7 +1648,7 @@ _card_step2() {  # <artifact path>
   _card_artifact_lines adr "$WCARD_ADRS" "$dp"
   _card_artifact_lines ledger "$WCARD_LEDGER" "$dp"
   _card_artifact_lines reqs "$WCARD_REQS" "$dp"
-  printf '\n%s\n' "$CARD_Q_STEP2"
+  printf '\n'; _card_q 2
   printf 'show tests <req> · explain <decision> · show ownership\n'
 }
 
@@ -1783,7 +1783,7 @@ _card_step3() {  # <citation path> <artifact path as given>
   _card_whole_runs "$2"
   printf '\n  Artifacts\n    plan  %s\n' "$1"
   _card_artifact_lines spec "$WCARD_SPEC" "$(_card_docs_prefix)"
-  printf '\n%s\n' "$CARD_Q_STEP3"
+  printf '\n'; _card_q 3
   printf 'show task <n> · explain <decision>\n'
 }
 
@@ -1950,12 +1950,23 @@ _card_render_batch() {  # <kind> — renders CARD_ROWS[], already set
 }
 
 # ── What the person owes: a whole card for the session's own run (the bound plan, or its stem) opens
-# `approve:step<n>` on the person's ledger with the card's question, closing the earlier steps' items; nothing else
-# changes what the card prints.
-CARD_Q_STEP0='Do you approve this configuration? Reply "approved" to approve it.'
-CARD_Q_STEP1='Do you approve these requirements? Reply "approved" to approve it.'
-CARD_Q_STEP2='Do you approve this design? Reply "approved" to approve it.'
-CARD_Q_STEP3='Do you approve this plan? Reply "approved" to approve it.'
+# `approve:step<n>` on the person's ledger with the card's question, closing the earlier steps' items; the card's
+# question line is the prompt that ask records, and nothing else the ledger holds changes what the card prints.
+CARD_Q_STEP0='Do you approve this configuration?'
+CARD_Q_STEP1='Do you approve these requirements?'
+CARD_Q_STEP2='Do you approve this design?'
+CARD_Q_STEP3='Do you approve this plan?'
+# What a step card's ask accepts. The card prints the prompt its ask records (CARD_PROMPT), so the answer it states
+# is the one the record holds, named when another open ask holds it too.
+CARD_ANSWERS=approved
+CARD_PROMPT=""
+_card_q() {  # <step 0-3> -> the card's question line: its ask's recorded prompt, else the question and its answers
+  local q r=""
+  [ -z "$CARD_PROMPT" ] || { printf '%s\n' "$CARD_PROMPT"; return 0; }
+  case "$1" in 0) q="$CARD_Q_STEP0" ;; 1) q="$CARD_Q_STEP1" ;; 2) q="$CARD_Q_STEP2" ;; *) q="$CARD_Q_STEP3" ;; esac
+  ! bionic_need owed.sh owed_reply_line || r="$(owed_reply_line "$CARD_ANSWERS")"
+  printf '%s%s\n' "$q" "${r:+ $r}"
+}
 
 _card_phys() {  # <path> -> its absolute physical path; rc 1 when its directory does not resolve
   local d
@@ -2017,7 +2028,8 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
     OWED_ROOT="$root" OWED_SID="$sid" owed_close "approve:step$m" "card.sh step$n" >/dev/null 2>&1
     m=$((m + 1))
   done
-  OWED_ROOT="$root" OWED_SID="$sid" owed_open "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 && CARD_OWED=yes
+  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 \
+    && CARD_OWED=yes && CARD_PROMPT="$OWED_PROMPT"
   return 0
 }
 
@@ -3500,13 +3512,14 @@ case "$1" in
       exit 0
     fi
     _card_art="$(_card_artifact_rel "$2")"
+    # The ask opens first, so the card prints the answers its record holds.
+    _card_owe "${1#step}" "$2"
     case "$1" in
       step0) _card_step0 "$2" ;;
       step1) _card_step1 "$_card_art" "$2" ;;
       step2) _card_step2 "$_card_art" ;;
       step3) _card_step3 "$_card_art" "$2" ;;
     esac
-    _card_owe "${1#step}" "$2"
     [ "${CARD_OWED:-}" != yes ] || [ "$1" = step0 ] || owed_unheard >&2 || :
     exit 0 ;;
 esac
