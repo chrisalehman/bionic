@@ -118,8 +118,7 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open hold:merge "merge held: $1" "$2" >/dev/null 2>&1
   return 0
 }
-# co_delivered_now -> 0 when the run's log, read again past this process's kept fold, holds the delivery: a refusal
-# that a delivery overtook holds no merge. Each caller of co_hold exits after it, so the fold is ended here.
+# co_delivered_now -> 0 when the log holds the delivery, read past the fold (co_hold's callers exit after).
 co_delivered_now() {
   proof_hold_end
   [ "$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')" = delivered ]
@@ -224,21 +223,16 @@ RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 # Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
 # rows' kinds, and never written.
 _proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
-# THE CLOSE'S LOCK. One `run` of a plan at a time: the tick starts one when it sees the merge while the orchestrator
-# may start another. The lock is `record/<run>/close.lock` (lib/slots.sh: a mkdir claim, a dead holder's reclaimed, a
-# live one's never aged out), in the run's record folder, which the wipe never reaches and the archive never moves.
-# It is taken before the run's state is read, so the state a close acts on is read under it; a close that loses it
-# writes nothing and opens no ask. Released at the exit.
+# One `run` at a time: a lib/slots.sh lock in the record folder, which neither wipe nor archive moves.
 CO_LOCK="$DROOT/record/$WAVE_SLUG/close.lock"
 CO_LOCKED=no
-co_lock_drop() {  # -> the lock released when this process holds it; always 0
+co_lock_drop() {
   [ "$CO_LOCKED" = yes ] || return 0
   CO_LOCKED=no
   _slots_drop "${CO_LOCK%/*}" "$CO_LOCK"
 }
 # A short command: its process tree reads one fold of the log (proof_hold_begin), dropped at an append and at the exit.
-# `run` never reads through its caller's fold: an append by another process tree, a second close's, leaves that fold
-# standing, and a close that read a delivered run as open would run again.
+# `run` never reads a caller's fold, which another close's appends leave stale.
 [ "$VERB" != run ] || unset BIONIC_HELD
 if proof_hold_begin; then trap 'proof_hold_end; co_lock_drop' EXIT; else trap 'co_lock_drop' EXIT; fi
 co_ask() {  # <reader question's function> [args] -> its answer, over the kept fold of this run
@@ -258,8 +252,7 @@ co_heard() { _proof_facts "$PLAN" >/dev/null || _co_refuse "$CO_UNREAD"; }
 INTEGRATION="$(plan_integration_branch "$PLAN")"
 WORKING="$(plan_working_branch "$PLAN")"
 
-# ─── The close's lock, taken
-co_lock_take() {  # -> 0 held; else says whether the run is closed or closing and exits 0
+co_lock_take() {  # -> 0 held; else says closed or closing, exit 0
   local s
   bionic_need slots.sh _slots_take_one || _co_refuse "$CO_LIB/slots.sh, the close's lock, cannot be loaded — nothing was done"
   mkdir -p "${CO_LOCK%/*}" 2>/dev/null || _co_refuse "${CO_LOCK%/*}, the folder of the close's lock, cannot be made — nothing was done"
@@ -472,11 +465,9 @@ co_lands_said() {  # <rows landed> <rows left open> <where> [after] -> the rows-
   [ -z "$2" ] || if [ -n "${4:-}" ]; then printf '; %s left open — no record it names stands' "$2"
   else printf '; %s after the continuation, once a record it names stands' "$2"; fi
 }
-# A close row's record is most often the continuation, which the close writes after the merge's landings: so the
-# rows are landed twice, at the merge (act_lands) and after the continuation (act_lands <rows> after), each pass
-# landing those whose record then stands. Both land at the merge commit, before step 9 is written.
+# A close row's record is often the continuation, so rows land twice: at the merge and after the continuation.
 CO_LANDS_OPEN=""
-act_lands() {  # <rows> [after] -> each landed at the merge commit, a close row once its record stands; LANDS_LINE, CO_LANDS_OPEN
+act_lands() {  # <rows> [after] -> each landed at the merge commit, a close row once its record stands; LANDS_LINE
   local rows="$1" after="${2:-}" id ih left open landed=""
   CO_LANDS_OPEN=""
   if [ -z "$rows" ]; then
@@ -2056,8 +2047,7 @@ do_check() {
 
 # ─── run
 
-# A seam for tests: with BIONIC_CO_PAUSE_AFTER_WIPE naming a folder, make `<dir>/close.after-wipe` once the wipe is
-# done and wait up to ten minutes for `<dir>/close.go`, so a test holds a close where its lock must still stand.
+# Test seam: hold after the wipe until `$BIONIC_CO_PAUSE_AFTER_WIPE/close.go`, 10 min at most.
 co_pause_after_wipe() {
   local d="${BIONIC_CO_PAUSE_AFTER_WIPE:-}" i=0
   [ -n "$d" ] || return 0
