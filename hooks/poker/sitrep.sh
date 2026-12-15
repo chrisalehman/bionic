@@ -579,10 +579,10 @@ _SITREP_QUEUE_AWK='
   }'
 
 # _SITREP_LANDED_AWK: `landed_take(<published fact>)`, which sets `land[row]`, the epoch of the row's newest publication,
-# and `hand[row]`, 1 when that landing was by hand. The sheet's task rows and the status line both read it.
+# and `hand[row]`, 1 when that landing was by hand. The sheet's task rows and the status line both read it, each field
+# through `line_kv_of` of lib/fields.sh (`_LINE_FIELDS_AWK` goes ahead of it).
 _SITREP_LANDED_AWK='
-  function kv(s, k,   i, v) { i = index(s, "|" k "="); if (!i) return ""; v = substr(s, i + length(k) + 2); i = index(v, "|"); return i ? substr(v, 1, i - 1) : v }
-  function landed_take(s,   r, e) { r = kv(s, "row"); e = ep(kv(s, "at")); if (r == "" || e < 0) return; land[r] = e; hand[r] = (kv(s, "kind") == "hand") }'
+  function landed_take(s,   r, e) { r = line_kv_of(s, "row"); e = ep(line_kv_of(s, "at")); if (r == "" || e < 0) return; land[r] = e; hand[r] = (line_kv_of(s, "kind") == "hand") }'
 
 # _sitrep_entries <record> -> the open landings in record order as `_line_entries` prints them, the tick's own read of
 # them when it has made one; nothing when the log is not held.
@@ -602,10 +602,10 @@ sitrep_queue_says() {
   { [ -z "$ent" ] || printf 'E\t%s\n' "${ent//$'\n'/$'\n'E$'\t'}"
     [ -z "$rows" ] || printf 'U\t%s\n' "${rows//$'\n'/$'\n'U$'\t'}"
     [ -n "$_PROOF_FACTS_FILE" ] || printf '%s' "$_PROOF_FACTS_TEXT"
-  } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
+  } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function say(t) { out = out (out == "" ? "" : " · ") t }
-    index($0, "|ev=published|") { landed_take($0); next }
+    line_kv_of($0, "ev") == "published" { landed_take($0); next }
     $1 == "U" && NF >= 11 { s = tolower(trim($11)); if (s == "dropped") next; n++; id[n] = trim($2); at[id[n]] = n; stp[n] = trim($3); st[n] = s }
     $1 == "E" && NF >= 8 { nq++; qr[nq] = $2; qc[nq] = $7; qo[nq] = $8 }
     END {
@@ -1132,7 +1132,7 @@ sitrep_gather() {
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
             sitrep_approval_waits "$plan" | awk -F'\t' '{ print "V\t" $1 "\t" $2 }'
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { print "U\t" $0 }'
-          } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_ENGLISH_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
+          } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_ENGLISH_AWK$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function words(r,   t) {   # a read, in words: the step, the user'"'"'s approval, the reviews, the build, the merge
       sub(/^live:/, "", r); t = r; sub(/: .*$/, "", t)
@@ -1164,7 +1164,7 @@ sitrep_gather() {
     $1 == "N" { ttl[$2] = $3; next }
     $1 == "X" { red[$2] = 1; next }
     $1 == "A" { appr[$2] = 1; next }
-    index($0, "|ev=published|") { landed_take($0); next }
+    line_kv_of($0, "ev") == "published" { landed_take($0); next }
     $1 == "Y" { pr = $2; next }
     $1 == "Q" { nq++; qr[nq] = $2; qc[nq] = $3; qo[nq] = $4; qg[nq] = $5; qm[nq] = $6; next }
     $1 == "W" { t = $3; sub(/^live:/, "", t); sub(/: .*$/, "", t)
