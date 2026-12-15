@@ -20,6 +20,21 @@ deferral_escape() {  # <folded sentence> -> as the plan holds it: \ for a backsl
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+# proof_brief_calls <plan> <reader> -> the id of each call line (`call <id>: ...`) the reader's kept brief listed between its
+# `Working head:` and `Plan:` lines, one per line in the brief's order; nothing, rc 0, for a brief that lists none; rc 1 for a
+# reader whose brief does not stand as rendered (absent, unmarked, or edited since), so the caller holds it to every call recorded.
+proof_brief_calls() {
+  local docs
+  bionic_need brief.sh brief_file_read || return 1
+  docs="$(docs_root "$PV_REPO")"
+  brief_file_read "$docs" "$docs/record/$(proof_plan_slug "$1")/briefs/$2.md"
+  [ "$BRIEF_FILE_STATE" = ok ] || return 1
+  printf '%s\n' "$BRIEF_FILE_TEXT" | awk '
+    /^Working head: / { on = 1; next }
+    /^Plan: / { on = 0 }
+    on && /^call [^ :]+: / { s = $2; sub(/:$/, "", s); print s }'
+}
+
 # A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh, regression-run) and appends one
 # line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
@@ -876,12 +891,19 @@ PF_EVIDS_LIST
         [ -z "$_pf_p" ] || PF_PUSHED="${_pf_p#=}"
       done
       proof_pushed_severity "$PF_PUSHED" && PF_SEV=1
+      # A structure review is held to the calls its reader's kept brief listed; a call recorded after that brief was drawn is
+      # the next reading's to answer. A reader whose brief does not stand as rendered is held to every call since the approval.
       PF_CALLS=""
-      if [ "$PF_QUESTION" = structure ] && ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
-        die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
-        exit 2
+      if [ "$PF_QUESTION" = structure ]; then
+        if PF_CALLS="$(proof_brief_calls "$PV_PLAN" "$PF_READER")"; then
+          [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | paste -sd' ' -)"
+        elif ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
+          die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
+          exit 2
+        elif [ -n "$PF_CALLS" ]; then
+          PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
+        fi
       fi
-      [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
       if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
         && printf '\n=%s' "$PROOF_CALLS")"; then
         die "REFUSED — $(clean "$PF_RS"). The plan is unchanged."
