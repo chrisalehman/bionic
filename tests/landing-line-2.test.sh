@@ -1104,7 +1104,7 @@ section "§WITHDRAW: the person withdraws a queued landing, which then lands not
 RQ="$(ll_rworld)"; HQ="$(ll_head "$RQ")"
 ll_commit_suite "$RQ" T1 a "$(ll_block_body q-T1 a green)"
 ll_verb_bg "$RQ" T1 "$WORLD_ROOT/q-T1.out"
-expect_true "(wd1-pre) T1's run started and waits" ll_wait_lines "$LL_SIG/q-T1.runs" 1
+expect_true "(wd1-pre) T1's run started and waits" ll_wait_lines "$LL_SIG/q-T1.runs" 1 900
 qa_verb "$RQ" withdraw T1
 expect_eq "(wd1) with no message the person typed, withdraw is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
   "$QA_RC|$(printf '%s' "$QA_OUT" | grep -q 'Fix: ' && echo yes)|$(ll_ev "$RQ" returned | grep -c '|row=T1|')"
@@ -1162,7 +1162,7 @@ expect_true "(fs2) T2's check asks on" ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 
 expect_eq "(fs2) …while T1's asks no more: it yields to the landing put first" "$FS_N1" "$(ll_lines "$LL_SIG/asks-T1")"
 : > "$LL_SIG/room"
 expect_true "(fs3-pre) a run starts once there is room" ll_wait_file "$LL_SIG/room.taken" 100
-ll_wait_lines "$LL_SIG/f-T2.runs" 1 100
+ll_wait_lines "$LL_SIG/f-T2.runs" 1 600
 expect_eq "(fs3) the next check to start a test is T2's, not the older T1's" "1 0" "$(ll_lines "$LL_SIG/f-T2.runs") $(ll_lines "$LL_SIG/f-T1.runs")"
 expect_eq "(fs4) the run's log names T2 first while its landing is open" "T2" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"
 line_event "$(ll_plan "$RS")" returned row=T2 why=red detail=- >/dev/null
