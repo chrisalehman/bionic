@@ -108,6 +108,7 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   local r
   [ "$CO_HOLD" = yes ] && [ "${BASH_SUBSHELL:-0}" -eq 0 ] || return 0
   declare -F owed_open >/dev/null 2>&1 && co_hold_sid || return 0
+  ! co_delivered_now || return 0
   r="$(OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_list 2>/dev/null \
     | awk -F'\t' '$1 == "hold:merge" { print $4; exit }')"
   if [ -n "$r" ]; then
@@ -116,6 +117,11 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   fi
   OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open hold:merge "merge held: $1" "$2" >/dev/null 2>&1
   return 0
+}
+# co_delivered_now -> 0 when the log holds the delivery, read past the fold (co_hold's callers exit after).
+co_delivered_now() {
+  proof_hold_end
+  [ "$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')" = delivered ]
 }
 # co_hold_release -> always 0, prints nothing: the delivered run's merge is no longer held
 co_hold_release() {
@@ -217,8 +223,18 @@ RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 # Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
 # rows' kinds, and never written.
 _proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
+# One `run` at a time: a lib/slots.sh lock in the record folder, which neither wipe nor archive moves.
+CO_LOCK="$DROOT/record/$WAVE_SLUG/close.lock"
+CO_LOCKED=no
+co_lock_drop() {
+  [ "$CO_LOCKED" = yes ] || return 0
+  CO_LOCKED=no
+  _slots_drop "${CO_LOCK%/*}" "$CO_LOCK"
+}
 # A short command: its process tree reads one fold of the log (proof_hold_begin), dropped at an append and at the exit.
-if proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
+# `run` never reads a caller's fold, which another close's appends leave stale.
+[ "$VERB" != run ] || unset BIONIC_HELD
+if proof_hold_begin; then trap 'proof_hold_end; co_lock_drop' EXIT; else trap 'co_lock_drop' EXIT; fi
 co_ask() {  # <reader question's function> [args] -> its answer, over the kept fold of this run
   local q="$1"; shift
   _proof_ask "$PLAN" "$q" "$PLAN" "$@"
@@ -235,6 +251,19 @@ co_heard() { _proof_facts "$PLAN" >/dev/null || _co_refuse "$CO_UNREAD"; }
 
 INTEGRATION="$(plan_integration_branch "$PLAN")"
 WORKING="$(plan_working_branch "$PLAN")"
+
+co_lock_take() {  # -> 0 held; else says closed or closing, exit 0
+  local s
+  bionic_need slots.sh _slots_take_one || _co_refuse "$CO_LIB/slots.sh, the close's lock, cannot be loaded — nothing was done"
+  mkdir -p "${CO_LOCK%/*}" 2>/dev/null || _co_refuse "${CO_LOCK%/*}, the folder of the close's lock, cannot be made — nothing was done"
+  if _slots_take_one "${CO_LOCK%/*}" "$CO_LOCK" "$$" close; then CO_LOCKED=yes; return 0; fi
+  s="$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')"
+  if [ "$s" = delivered ]; then say "already closed"
+  else say "closing — another close of $WAVE_SLUG holds $CO_LOCK (pid $(_slots_pid_of "$CO_LOCK")); nothing was done"; fi
+  exit 0
+}
+[ "$VERB" != run ] || co_lock_take
+
 # `run` closes at Step 8 only: below it the gate would judge a step this script never writes; above it nothing is left.
 CO_STEP="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
 CURRENT="$(printf '%s\n' "$CO_STEP" | sed -n 's/^n=//p')"
@@ -431,12 +460,16 @@ co_lands_open() {
   done <<< "$(units_rows "$PLAN" 2>/dev/null | CO_ROWS=" $1 " awk -F'\t' '$3 == "close" && index(ENVIRON["CO_ROWS"], " " $1 " ") { print $1 "\t" $9 }')"
   printf '%s' "$out"
 }
-co_lands_said() {  # <rows landed> <rows left open> <where> -> the rows-landed line's words
+co_lands_said() {  # <rows landed> <rows left open> <where> [after] -> the rows-landed line's words
   if [ -n "$1" ]; then printf '%s at %s' "$1" "$3"; else printf 'none'; fi
-  [ -z "$2" ] || printf '; %s left open — no record it names stands' "$2"
+  [ -z "$2" ] || if [ -n "${4:-}" ]; then printf '; %s left open — no record it names stands' "$2"
+  else printf '; %s after the continuation, once a record it names stands' "$2"; fi
 }
-act_lands() {  # <rows> -> each landed at the merge commit, a close row once its record stands; LANDS_LINE
-  local rows="$1" id ih left open landed=""
+# A close row's record is often the continuation, so rows land twice: at the merge and after the continuation.
+CO_LANDS_OPEN=""
+act_lands() {  # <rows> [after] -> each landed at the merge commit, a close row once its record stands; LANDS_LINE
+  local rows="$1" after="${2:-}" id ih left open landed=""
+  CO_LANDS_OPEN=""
   if [ -z "$rows" ]; then
     LANDS_LINE="none — no open integrate or close row"
     return 0
@@ -454,7 +487,8 @@ act_lands() {  # <rows> -> each landed at the merge commit, a close row once its
   # The readback: asked, not assumed.
   left="$(co_lands_rows)"
   [ "$left" = "$open" ] || _co_refuse "rows ${left:-none} read open after the landings were written, where only ${open:-none} should — the run's log is not as written"
-  LANDS_LINE="$(co_lands_said "$landed" "$open" "$CO_MERGE_REF @ $(git -C "$ROOT" rev-parse --short "$ih" 2>/dev/null)")"
+  CO_LANDS_OPEN="$open"
+  LANDS_LINE="$(co_lands_said "$landed" "$open" "$CO_MERGE_REF @ $(git -C "$ROOT" rev-parse --short "$ih" 2>/dev/null)" "$after")"
 }
 
 # ─── Act 2: worktree branches
@@ -2094,6 +2128,14 @@ do_check() {
 
 # ─── run
 
+# Test seam: hold after the wipe until `$BIONIC_CO_PAUSE_AFTER_WIPE/close.go`, 10 min at most.
+co_pause_after_wipe() {
+  local d="${BIONIC_CO_PAUSE_AFTER_WIPE:-}" i=0
+  [ -n "$d" ] || return 0
+  : > "$d/close.after-wipe"
+  while [ ! -e "$d/close.go" ] && [ "$i" -lt 6000 ]; do sleep 0.1; i=$((i + 1)); done
+}
+
 do_run() {
   # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the owed criteria, the
   # standing instructions, the session's binding, the merge, the census, the facts and the gate's pre-flight.
@@ -2148,10 +2190,12 @@ do_run() {
   # Read before act_tmp wipes the rosters it counts: the continuation's `## Scorecard` prints this reading.
   co_scorecard
   act_tmp;          say "tmp-wiped: $TMP_LINE"
+  co_pause_after_wipe
                     say "tasks-completed: $TASKS_LINE"
   # NOW again: `delivered:` ends the hand-holds window, so every act above falls in or before its minute.
   NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
   act_continuation; say "continuation: $CONT_LINE"
+  [ -z "$CO_LANDS_OPEN" ] || { act_lands "$CO_LANDS_OPEN" after; say "rows-landed: $LANDS_LINE"; }
                     say "$(co_owed_line)"
   co_epic_print
   # Step 8, then the attestation while the run is open at 8, then step 9; a refusal leaves step 8 and no delivery.
