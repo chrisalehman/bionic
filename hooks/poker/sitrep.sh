@@ -360,7 +360,10 @@ decision_waiters() {  # <plan> <D<n>> [<root>] [<rows>] -> one line per waiter: 
 }
 
 # decisions_all <docs root> -> every run's entries keyed `<wave> `, in slug order, each wave's ADRs after them as
-# `ADR-<n> · <status> · <title>`, keyed by frontmatter `wave:` or their directory.
+# `ADR-<n> · <status> · <title>`, keyed by frontmatter `wave:` or their directory. The status is the frontmatter's
+# `status:`; a record whose header states none states it in its body, on its first `Status:` line (bold or not) or as
+# the first line under a `Status` heading, and of that the words before the first bracket, comma, semicolon or full
+# stop are its status, since what follows is the date and who ratified it.
 decisions_all() {
   local docs="$1" f slug out tab
   tab="$(printf '\t')"
@@ -381,10 +384,21 @@ decisions_all() {
         fm && index($0, "wave:") == 1 { w = $0; sub(/^wave:[ \t]*/, "", w); next }
         fm && index($0, "status:") == 1 { st = $0; sub(/^status:[ \t]*/, "", st); next }
         !fm && h == "" && index($0, "# ") == 1 { h = substr($0, 3) }
+        !fm && bst == "" {
+          s = $0; gsub(/\*/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s)
+          if (under) { if (s ~ /^#/) under = 0; else if (s != "") bst = s; next }
+          hd = sub(/^#+[ \t]+/, "", s); ls = tolower(s)
+          if (ls ~ /^status:?$/ && (hd || ls == "status:")) under = 1
+          else if (index(ls, "status:") == 1) bst = substr(s, 8)
+        }
         END {
           if (h == "") exit
           num = "ADR-?"; if (match(h, /^ADR-[0-9]+/)) num = substr(h, 1, RLENGTH)
           t = h; sub(/^ADR-[0-9]+[ \t]*(—|:)[ \t]*/, "", t)
+          if (st == "" && bst != "") {
+            st = bst; if (match(st, /[(,;]|\.([ \t]|$)/)) st = substr(st, 1, RSTART - 1)
+            sub(/^[ \t]+/, "", st); sub(/[ \t]+$/, "", st)
+          }
           if (w == "") w = d; if (st == "") st = "(no status)"
           printf "%s\t2\t%s\t%s %s · %s · %s\n", w, num, w, num, st, t
         }' "$f" 2>/dev/null

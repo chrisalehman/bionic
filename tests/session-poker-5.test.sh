@@ -1404,12 +1404,13 @@ expect_eq "CL-3 no rows are a ceiling of 1" "1" "$(cl_ceiling '')"
 expect_eq "CL-3b one row is a ceiling of 1" "1" "$(cl_ceiling 'R1	a')"
 expect_eq "CL-3c three rows are a ceiling of 3, each line counted whatever it holds" "3" "$(cl_ceiling $'R1\ta\n\nR3\tb c')"
 
-section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes, and say a raise carries its reason"
-# fails-when: a page says a count of fixes stops the run, or loses the sentence saying a raise carries its reason.
+section "§PAGES-STOP: the decision page, the review step's page and the severity page tell the orchestrator no stop at the cap or at a count of fixes"
+# fails-when: a page says a count of fixes stops the run. What a raise carries is the decision page's alone, held by
+# scale-profile.test.sh §WHOSE-CALL.
 PG_ROOT="${BIONIC_HOOKS_DIR}/.."
 for pg in skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md payload/context/severity.md; do
   PG_TEXT="$(cat "$PG_ROOT/$pg")"
-  expect_contains "PG-1 $pg says a raise of the cap carries its reason" "aise of \`fix-cap:\` carries its reason" "$PG_TEXT"
+  expect_contains "PG-1 $pg reads, and names the section that says whose call a fix is" "Whose call it is" "$PG_TEXT"
   expect_absent "PG-1b $pg does not say a count of fixes stops the run" "stop the run" "$PG_TEXT"
   expect_absent "PG-1c $pg does not say three fixes on one component stop anything" "Three fixes on one component" "$PG_TEXT"
 done

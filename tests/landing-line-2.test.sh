@@ -268,6 +268,29 @@ expect_eq "(cl4) the record's two assumptions stand in the run's, a carried line
 _line_close_assumptions "$(run_address "$(ll_plan "$RCL")")" T1 >/dev/null
 expect_eq "(cl5) …and a second close appends none: each stands once" "2" "$(cl_items)"
 
+section "§OPEN-PLACES: the places a writer left open are read from its record, and no publish while one stands (AC-2.1, AC-2.2)"
+# An item of `## Open` in `<row>.md` is answered when it opens `fixed:`, or `ruled <id>:` with the id of a ruling the
+# run's log holds. fails-when: the reader lists an answered item or misses an open one; a ruled mark naming an id the log
+# lacks reads answered; a place written after ready is published over.
+RO="$(ll_world)"; PO="$(ll_plan "$RO")"; DO="$RO/.bionic/docs/record/wave-x"; HO="$(ll_head "$RO")"
+expect_eq "(op0) a row with no record has no open place (rc 0)" "0:" "$(line_open_places "$PO" T1; printf '%s:' "$?")"
+line_event "$PO" ruling id=r-held row=T1 writer=wx-T1 recorded=1700000000 text=keep >/dev/null
+printf '# T1\n\n## Open\n\n- lib/a.sh:12 the empty list\n  is not handled\n- fixed: lib/b.sh:3 the second caller\n- ruled r-held: lib/c.sh:9 the tab split\n- ruled r-gone: lib/e.sh:1 the old reader\n\n## Assumptions\n\n- lib/d.sh:4 an assumption, no place\n' > "$DO/T1.md"
+expect_eq "(op1) the reader lists each open place, carried lines joined, and a ruled mark whose id the log lacks" \
+  "$(printf '%s\n' 'lib/a.sh:12 the empty list is not handled' "ruled r-gone: lib/e.sh:1 the old reader — no ruling r-gone is in the run's log")" \
+  "$(line_open_places "$PO" T1)"
+ll_ready "$RO" T1 "$(ll_carrier)" >/dev/null
+KO="$(ll_cand "$RO" T1 "$HO")"; ll_green "$RO" T1 "$KO"
+ll_pub "$RO" T1
+expect_eq "(op2) a publish over a place still open is refused (exit 2), the branch unmoved" "2 $HO" "$LL_RC $(ll_head "$RO")"
+expect_contains "(op2) …saying why" "REFUSED reason=open-place row=T1" "$LL_OUT"
+expect_contains "(op2) …naming each place" "lib/a.sh:12 the empty list is not handled · ruled r-gone: lib/e.sh:1" "$LL_OUT"
+expect_eq "(op2) …and nothing published" "" "$(ll_ev "$RO" published)"
+perl -pi -e 's/^- lib\/a\.sh:12 /- fixed: lib\/a.sh:12 /; s/^- ruled r-gone: /- ruled r-held: /' "$DO/T1.md"
+expect_eq "(op3) once each is fixed or ruled by a held ruling, the reader lists none" "" "$(line_open_places "$PO" T1)"
+ll_pub "$RO" T1
+expect_eq "(op3) …and the publish goes through: the branch at the candidate" "0 $KO" "$LL_RC $(ll_head "$RO")"
+
 section "§GATE: the line runs the suites the brief names, asks the gate before each start, and holds no width of its own"
 # A fixture gate answers 2, then 5; seven named suites log their start and wait for a go file. x, named by no brief, is
 # the project's declared floor, the old background switch on. A width of the line's own would start more or fewer.
@@ -781,17 +804,17 @@ pd_call "$RR" refuse "a | b"
 expect_eq "(rr7) a return the log refuses twice is not recorded, and the call says so (rc 1, no new return)" "1|$RRN" \
   "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
 RRM="unrecorded, its words in $WORLD_ROOT/pd.drain.log"
-anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a | b"
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${1//|//}"' _line_clean 'LINE_CLEAN="$1"'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a | b"
 expect_eq "(rr1m) MUTANT the bar not cleaned: the log refuses it and only the fixed detail is recorded (the row can fail)" "0|$RRM" "$PD_RC|$PD_GOT"
 anchor fn payload/scripts/lib/log.sh 'f="${f//[$_LOG_CTL]/ }"' log_append ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=log_append pd_call "$RR" ok "a"$'\t'"b"
 expect_eq "(rr2m) MUTANT the writer's fold dropped: no second cleaning stands, so the detail is recorded with its tab" "0|a"$'\t'"b" "$PD_RC|$PD_GOT"
-anchor fn payload/scripts/lib/line.sh 'a="${a//$nl/ }"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\n'"b"
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${LINE_CLEAN//$nl/ }"' _line_clean ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a"$'\n'"b"
 expect_eq "(rr3m) MUTANT the line break not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
-anchor fn payload/scripts/lib/line.sh 'a="${a//$cr/ }"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\r'"b"
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${LINE_CLEAN//$cr/ }"' _line_clean ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a"$'\r'"b"
 expect_eq "(rr4m) MUTANT the carriage return not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
 anchor fn payload/scripts/lib/line.sh 'a="${a:0:307}"' line_returned_event ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "$RRL"
@@ -843,9 +866,9 @@ RD3="$(pd_world)"
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_check pd_check "$RD3" refuse
 expect_eq "(rd4m) MUTANT the stop dropped: no stop line, so the check carries T1 again" "2 0" \
   "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c '^stopped: ' "$PD_OUT")"
-anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${1//|//}"' _line_clean 'LINE_CLEAN="$1"'
 RD4="$(pd_world)"
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_check "$RD4" ok
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_check "$RD4" ok
 expect_eq "(rd1m) MUTANT the bar not cleaned: the lint return holds the fixed detail, not the line (the row can fail)" \
   "unrecorded, its words in $PD_OUT" "$(ll_field "$(ll_ev "$RD4" returned)" detail)"
 

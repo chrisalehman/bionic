@@ -12,6 +12,7 @@
 #     bash card.sh opening [<rigor> [<intent> <scale>]]   (the version, engaged and rigor lines)
 #     bash card.sh regression <scale> [<plan>]          (the regression line the Step-0 card prints)
 #     bash card.sh inherited <requirements file>       (the inherited deferrals, tagged; close-out's)
+#     bash card.sh issues <requirements file>          (each requirement's issues and criteria; close-out's)
 #     bash card.sh early <plan>                         (the CARD-EARLY line, or what the release approval card settles)
 #     bash card.sh task-cell <id> <cell> [<id> <cell>]...  (Tasks cells judged by the Step-3 title cap and sentence rule)
 #     bash card.sh release <record> <name> < facts      (the release approval card; <record> takes what it counts)
@@ -53,7 +54,7 @@ CARD_SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 CARD_SCALE="wave"
 
 _card_usage() {  # <message>
-  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh release-shape, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
+  printf 'card.sh: %s — usage: card.sh <requirement|decision|ownership|test-design|task> with TSV rows on stdin, or card.sh <step0|step1|step2|step3> <artifact>, or card.sh inherited <requirements file>, or card.sh issues <requirements file>, or card.sh task-cell <id> <cell> [<id> <cell>]..., or card.sh release <record> <name> with its facts on stdin, or card.sh release-kinds, or card.sh release-shape, or card.sh <sitrep|sitrep-check> <sheet file> with the judgment or the card on stdin, or card.sh fold with its lines on stdin\n' \
     "${1:-no row kind}" >&2
   exit 64
 }
@@ -496,7 +497,8 @@ function flush_req() {
   if (rprov == "") { err("REQ-" rid " has no provenance: line"); rid = ""; return }
   print "RROW" OFS "REQ-" rid OFS rtext OFS racs OFS rsent
   print "RDET" OFS "REQ-" rid OFS rprov OFS rcrit
-  rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0
+  if (riss != "") print "RISS" OFS "REQ-" rid OFS riss OFS racids
+  rid = ""; rtext = ""; rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
 }
 # A decision title is its leading bold span, else its first sentence; the (D<n>; REQ-...) group is lifted out and
 # the text on both sides read as one. The concept keeps its backticks.
@@ -575,7 +577,7 @@ BEGIN { OFS = "\t"; ERRMSG = ""; enum = 0 }
     sec = "reqs"; sub2 = ""; sub(/^REQ-/, "", h)
     rid = h; sub(/[ \t].*$/, "", rid)
     rtext = h; sub(/^[^ \t]+[ \t]*/, "", rtext); sub(/^— */, "", rtext)
-    rtext = clean(rtext); rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0
+    rtext = clean(rtext); rprov = ""; racs = 0; rcrit = ""; rcur = ""; rsent = ""; rsentdone = 0; riss = ""; racids = ""; rlast = ""
   }
   else if (h ~ /Component boundaries/) sub2 = "dec"
   else if (h ~ /Ownership table/) { sub2 = "own"; orow = 0 }
@@ -609,10 +611,20 @@ sec == "nd" {
   else if (trim($0) == "") flush_nd()
   next
 }
-# The sentence is the first paragraph under the heading, before `provenance:`.
+# The sentence is the first paragraph under the heading, before `provenance:`. The issues a requirement delivers are
+# `issues: <n>[, <n>]` on the line directly after `provenance:`: lower, the line would read as the text of the last
+# criterion, so any other place, or a value that is not issue numbers, is refused. An issue named in the provenance text is none.
 sec == "reqs" && rid != "" {
-  if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1 }
-  else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1 }
+  was = rlast; rlast = ""
+  if (/^issues:/) {
+    v = trim(substr($0, 8))
+    if (was != "provenance") err("REQ-" rid ": its issues: line is not directly after its provenance: line")
+    else if (v !~ /^[0-9]+([ \t]*,[ \t]*[0-9]+)*$/) err("REQ-" rid ": issues: takes issue numbers joined by commas, not " v)
+    else { gsub(/[ \t]*,[ \t]*/, " ", v); riss = v }
+  }
+  else if (/^provenance:/) { rprov = clean(substr($0, 12)); rsentdone = 1; rlast = "provenance" }
+  else if (/^- AC-/) { crit_close(); racs++; rcur = clean(substr($0, 3)); rsentdone = 1
+    split(rcur, w, /[ \t]+/); racids = racids (racids == "" ? "" : " ") w[1] }
   else if (trim($0) == "") { crit_close(); if (rsent != "") rsentdone = 1 }
   else if (rcur != "") rcur = rcur " " trim($0)
   else if (rsentdone != 1) { sline = $0; gsub(/\t/, " ", sline); rsent = rsent (rsent == "" ? "" : " ") trim(sline) }
@@ -688,7 +700,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
   WCARD_LEDGER=""; WCARD_REQS=""; WCARD_APPROACH=""; WCARD_WORTH=(); WCARD_CROW=()
   WCARD_SPEC=""; WCARD_DPTR=""
   WCARD_ND=(); WCARD_RROW=(); WCARD_DROW=(); WCARD_OROW=(); WCARD_EROW=(); WCARD_TROW=()
-  WCARD_RDET=(); WCARD_DDET=()
+  WCARD_RDET=(); WCARD_DDET=(); WCARD_RISS=()
   WCARD_ADRK=(); WCARD_ADRV=()
   local out line key rest k v wide="" _wc_rc
   while IFS= read -r line; do
@@ -732,6 +744,7 @@ _card_load() {  # <verb> <artifact> — sets the WCARD_* globals, or WCARD_ERR a
       CROW) WCARD_CROW[${#WCARD_CROW[@]}]="$rest" ;;
       RROW) WCARD_RROW[${#WCARD_RROW[@]}]="$rest" ;;
       RDET) WCARD_RDET[${#WCARD_RDET[@]}]="$rest" ;;
+      RISS) WCARD_RISS[${#WCARD_RISS[@]}]="$rest" ;;
       DROW) WCARD_DROW[${#WCARD_DROW[@]}]="$rest" ;;
       DDET) WCARD_DDET[${#WCARD_DDET[@]}]="$rest" ;;
       OROW) WCARD_OROW[${#WCARD_OROW[@]}]="$rest" ;;
@@ -3409,6 +3422,14 @@ case "$1" in
     l="$(printf '%s\n' "$inh" | sed -n "s/^unknown${CARD_TAB}//p" | head -1)"
     [ -z "$l" ] || _card_inherit_refuse "$l"
     [ -z "$inh" ] || printf '%s\n' "$inh" | /usr/bin/grep -v -e "^unknown${CARD_TAB}" -e "^dropped${CARD_TAB}" || true
+    exit 0 ;;
+  # `<REQ-n> TAB <issue numbers, space-joined> TAB <its criteria, space-joined>` per requirement naming an issue; a
+  # file the card refuses exits 2, saying why.
+  issues)
+    [ "$#" -eq 2 ] || _card_usage "issues takes exactly one requirements file path (got $(( $# - 1 )))"
+    [ -f "$2" ] && [ -r "$2" ] || _card_usage "issues: no readable requirements file at '$2'"
+    _card_load step1 "$2" || { printf 'card.sh: issues refused — %s\n' "$WCARD_ERR" >&2; exit 2; }
+    for _card_l in ${WCARD_RISS[@]+"${WCARD_RISS[@]}"}; do printf '%s\n' "$_card_l"; done
     exit 0 ;;
   sitrep|sitrep-check)
     [ "$#" -eq 2 ] || _card_usage "$1 takes exactly one sheet file; the $([ "$1" = sitrep ] && echo judgment || echo card) comes on stdin (got $(( $# - 1 )))"

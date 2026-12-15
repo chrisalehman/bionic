@@ -213,7 +213,7 @@ DELIVER_FILES
 # the record's order, each counted run carrying promised= or actual= under it (`-` for a missing field; ratio `-`
 # then or over a promise of 0):
 #
-#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|-
+#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|- test-wait room=<s>s|- run=<s>s|-
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
 # The wait splits a queue landing's window (the row's first `ready` since it last landed, to its `published`; %.1f
@@ -229,6 +229,11 @@ DELIVER_FILES
 # minutes it overlaps the gate, over every run the lines hold when the report is drawn, the landing keeping only its gate's
 # spans; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
+#
+# test-wait: the row's writers' test runs, each an `ev=run` line booked.sh wrote with its agent=, asked=, admitted= and
+# ended=, credited to the row whose `dispatch` last named that agent. room sums admitted less asked (ended less asked
+# for a run never admitted), run sums ended less admitted; `-` with no timed run. Only the log is read: the gate's
+# request files are pruned after a day.
 #
 # Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
 # linearly, 0 when empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=`
@@ -325,6 +330,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
+        else if (e == "dispatch") NM[line_kv("name")] = w
+        else if (e == "run" && (g = line_kv("agent")) in NM && num(a = line_kv("asked")) && num(x = line_kv("ended"))) {
+          TW[w = NM[g]] = 1; if (num(d = line_kv("admitted"))) { WR[w] += d - a; WU[w] += x - d } else WR[w] += x - a }
         else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \
           && (a = run_admitted(line_kv("reused"), line_kv("admitted"))) && (b = iso2epoch(line_kv("at"))) >= 0) {
           for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
@@ -335,7 +343,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
           a = RA[h] > y[1] + 0 ? RA[h] : y[1] + 0; b = RB[h] < y[2] + 0 ? RB[h] : y[2] + 0
           if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } } }
         for (j = 1; j <= nh; j++) hb = hb (j > 1 ? "," : "") sprintf("%s:%.1fm", HO[j], HM[HO[j]] / 60)
-        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) }
+        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) " test-wait " (LR[i] in TW ? "room=" (WR[LR[i]] + 0) "s run=" (WU[LR[i]] + 0) "s" : "room=- run=-") }
       for (i = 1; i <= no; i++) R = R RO[i] "\n"
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
@@ -598,7 +606,7 @@ poker_verb_reviews_part() {
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
-# Its host calls are publish_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
+# Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -608,15 +616,11 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-PUB_TOKEN=""
-publish_gh() {
-  if [ -n "$PUB_TOKEN" ]; then GH_TOKEN="$PUB_TOKEN" GH_PROMPT_DISABLED=1 gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi
-}
 publish_push() {
   (
-    if [ -n "$PUB_TOKEN" ]; then
+    if [ -n "$HOST_TOKEN" ]; then
       n="${GIT_CONFIG_COUNT:-0}"
-      export BIONIC_PUSH_TOKEN="$PUB_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
+      export BIONIC_PUSH_TOKEN="$HOST_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
         "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" GIT_CONFIG_COUNT="$((n + 2))" \
         "GIT_CONFIG_VALUE_$((n + 1))=!f() { if [ \"\$1\" = get ]; then printf 'username=x-access-token\\npassword=%s\\n' \"\$BIONIC_PUSH_TOKEN\"; fi; }; f"
     fi
@@ -624,22 +628,14 @@ publish_push() {
   )
 }
 publish_account() {
-  local acct url ef err
-  acct="$(config_value "$PV_REPO" host-account "" 2>/dev/null)"
-  [ -n "$acct" ] || return 0
-  url="$(git -C "$PV_REPO" remote get-url --push origin 2>/dev/null)"
-  case "$url" in
-    https://github.com/*|https://*@github.com/*) ;;
-    *) die "REFUSED — the project names host-account: $acct, and origin's push address ${url:-(none)} is not https://github.com/, so a push as $acct cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+  host_account "$PV_REPO" push
+  case $? in
+    0) ;;
+    3) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and origin's push address $HOST_WHY is not https://github.com/, so a push as $HOST_ACCOUNT cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+       exit 2 ;;
+    *) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and gh gave no token for it: $HOST_WHY. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
        exit 2 ;;
   esac
-  ef="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || ef=/dev/null
-  PUB_TOKEN="$(GH_TOKEN="" GITHUB_TOKEN="" publish_gh auth token --user "$acct" 2> "$ef" < /dev/null)" || PUB_TOKEN=""
-  err="$(cat "$ef" 2>/dev/null)"; [ "$ef" = /dev/null ] || rm -f "$ef"
-  if [ -z "$PUB_TOKEN" ]; then
-    die "REFUSED — the project names host-account: $acct, and gh gave no token for it: ${err:-no cause given}. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
 }
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
@@ -649,8 +645,8 @@ poker_verb_publish() {
     exit 2
   fi
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
-     || ! declare -F reader_q_pr >/dev/null 2>&1; then
-    die "REFUSED — the proof record (lib/proof.sh) or the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
+     || ! declare -F reader_q_pr >/dev/null 2>&1 || ! bionic_need host.sh host_account; then
+    die "REFUSED — the proof record (lib/proof.sh), the reader (lib/reader.sh) or the host's calls (lib/host.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -705,14 +701,14 @@ poker_verb_publish() {
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then
-    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    pr_url="$(cd "$PV_REPO" && host_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
     case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
   fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && publish_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && host_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"
@@ -745,6 +741,9 @@ poker_verb_publish() {
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
 # section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
 # the plan's first heading with its run's name and any such prefix taken off.
+# A project that names a template (`pr-template:`, lib/roots.sh `pr_template`) gets that template's sections in its
+# order in place of the seven: the summary writes each but `## Proof`, which the tool fills from the facts, and a
+# section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
   local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
@@ -777,25 +776,90 @@ PR_STANDS
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="- None deferred."
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
 }
+# pr_template_shape <template> -> `lead` when it holds text before its first heading, `head<TAB><heading>` for each
+# `## ` heading in order, and `table<TAB><header><TAB><separator>` when its Proof section shows a table; rc 1 when it
+# holds no heading. A guide that wraps its template in a fence has headings of its own outside it, so the headings are
+# those of the first fenced block that holds one, and only when no fenced block does are they the ones outside fences.
+pr_template_shape() {
+  awk '
+    { sub(/\r$/, "") }
+    FNR == 1 { inf = 0; nb = 0; pass++ }
+    /^[ \t]*(```|~~~)/ { if (inf) inf = 0; else { inf = 1; nb++ } next }
+    pass == 1 { if (inf && !fb && /^## /) fb = nb; next }
+    (fb ? (inf && nb == fb) : !inf) {
+      if (/^## /) { h = substr($0, 4); sub(/[ \t]+$/, "", h); printf "head\t%s\n", h; hn++; cur = h; tl = 0; next }
+      if (!hn) { if (/[^[:space:]]/ && !ld) { print "lead"; ld = 1 } next }
+      if (cur == "Proof" && /^[ \t]*\|/ && !tb) {
+        if (++tl == 1) th = $0; else if (/^[ \t|:-]+$/) { printf "table\t%s\t%s\n", th, $0; tb = 1 } }
+    }
+    END { exit !hn }' "$1" "$1"
+}
+# pr_proof [<table header> <separator>] < the facts -> the Proof section: each line pr-facts prints of the whole run,
+# the tests and the reviews, as it prints it, or under a header as a row `| <section>: <subject> | <result> |`, the
+# subject being the line's words before its first `: ` (with none, the section alone), so no figure is one the facts lack.
+pr_proof() {
+  awk -v hd="${1:-}" -v sp="${2:-}" '
+    /^## / { sec = substr($0, 4); on = (sec == "Testing" || sec == "Review"); next }
+    on && /^- / {
+      if (hd == "") { print; next }
+      if (!rows++) { print hd; print sp }
+      b = substr($0, 3); sub(/\.$/, "", b); gsub(/\|/, "/", b)
+      k = index(b, ": ")
+      if (k) printf "| %s: %s | %s |\n", sec, substr(b, 1, k - 1), substr(b, k + 2); else printf "| %s | %s |\n", sec, b }'
+}
 # pr_body <plan> <docs root> <tree> -> the request's body: the summary's three written sections in their order, then the
-# facts; rc 1, printing only the fault, when the summary is refused or the facts cannot be read
+# facts; or, with a template named, the template's sections in its order and its Proof filled from the facts; rc 1,
+# printing only the fault, when the summary or the template is refused or the facts cannot be read
 pr_body() {
-  local sum facts out c
+  local sum facts out c tpl shape th="" sp="" order="$PR_WRITTEN" parts="$PR_WRITTEN" fill="" lead=0 proof=""
   sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2" "$3")" \
     || { printf "the run's facts could not be read"; return 1; }
-  [ -f "$sum" ] || { printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"; return 1; }
-  out="$(awk -v parts="$PR_WRITTEN" '
-    BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1 }
+  tpl="$(pr_template "$3")"
+  if [ -n "$tpl" ]; then
+    [ -f "$tpl" ] && [ -r "$tpl" ] \
+      || { printf 'the pull request template %s, named by pr-template: in .bionic/config.yaml, cannot be read' "$tpl"; return 1; }
+    shape="$(pr_template_shape "$tpl")" \
+      || { printf 'the pull request template %s holds no ## heading, inside a fence or outside one' "$tpl"; return 1; }
+    order="$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "head" { printf "%s%s", s, $2; s = "|" }')"
+    parts="$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "head" && $2 != "Proof" { printf "%s%s", s, $2; s = "|" }')"
+    case "|$order|" in *"|Proof|"*) fill=Proof ;; esac
+    case "$shape" in lead|lead$'\n'*) lead=1 ;; esac
+    IFS=$'\t' read -r _ th sp <<PR_TABLE
+$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "table"')
+PR_TABLE
+    proof="$(printf '%s\n' "$facts" | pr_proof "$th" "$sp")"
+  fi
+  if [ ! -f "$sum" ]; then
+    if [ -n "$tpl" ]; then
+      printf 'there is no summary at %s: write the sections of the template %s but ## Proof, the facts read with pr-facts' "$sum" "$tpl"
+    else
+      printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"
+    fi
+    return 1
+  fi
+  out="$(PR_FILL="$proof" awk -v parts="$parts" -v order="$order" -v fill="$fill" -v tpl="$tpl" -v lead="$lead" '
+    function trim(b) { sub(/^\n+/, "", b); sub(/\n+$/, "", b); return b }
+    BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1; m = split(order, o, "|") }
     /^## / { h = substr($0, 4); if (!(h in want)) { bad = h; exit } cur = h; next }
     cur != "" { t[cur] = t[cur] $0 "\n"; if ($0 ~ /[^[:space:]]/) full[cur] = 1 }
-    END { if (bad != "") { print "its heading ## " bad " is none of the three written sections"; exit 1 }
-          for (i = 1; i <= n; i++) if (!full[p[i]]) { print "its section ## " p[i] " is empty or missing"; exit 1 }
-          for (i = 1; i <= n; i++) { b = t[p[i]]; sub(/^\n+/, "", b); sub(/\n+$/, "", b); printf "## %s\n\n%s\n\n", p[i], b } }' "$sum")" \
+    cur == "" && lead { t0 = t0 $0 "\n"; if ($0 ~ /[^[:space:]]/) full0 = 1 }
+    END { if (bad != "") {
+            if (tpl == "") print "its heading ## " bad " is none of the three written sections"
+            else if (bad == fill) print "its heading ## " bad " is the section the tool fills from the facts"
+            else print "its heading ## " bad " is none of the sections of the template " tpl
+            exit 1 }
+          if (tpl == "") { for (i = 1; i <= n; i++) if (!full[p[i]]) { print "its section ## " p[i] " is empty or missing"; exit 1 } }
+          else { for (i = 1; i <= n; i++) if (full[p[i]]) w = 1
+                 if (n && !w) { print "it writes none of the sections of the template " tpl; exit 1 } }
+          if (full0) printf "%s\n\n", trim(t0)
+          for (i = 1; i <= m; i++) {
+            if (o[i] == fill) b = ENVIRON["PR_FILL"]; else if (full[o[i]]) b = t[o[i]]; else continue
+            printf "## %s\n\n%s\n\n", o[i], trim(b) } }' "$sum")" \
     || { printf 'the summary %s is refused: %s' "$sum" "$out"; return 1; }
   c="$(comm -23 <(printf '%s\n' "$out" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) \
                 <(printf '%s\n' "$facts" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) | head -1)"
   [ -z "$c" ] || { printf "the summary %s states '%s', a count the facts pr-facts prints do not state" "$sum" "$c"; return 1; }
-  printf '%s\n%s\n' "$out" "$facts"
+  if [ -n "$tpl" ]; then printf '%s\n' "$out"; else printf '%s\n%s\n' "$out" "$facts"; fi
 }
 pr_title() {  # <plan> <project root> -> `<project> <release>: <the plan's title>`
   local proj="${2##*/}" ver slug t

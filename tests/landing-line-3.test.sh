@@ -70,17 +70,22 @@ ll_pub "$RN" T2
 expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the open T1" \
   "0 $KN" "$LL_RC $(ll_head "$RN")"
 
-# T1 and T2 change two ends of one file; T2's b.test.sh notes each commit it runs at.
-pa_shared_world() {  # <name> -> root
-  local r t
+# T1 and T2 change two ends of each file named (shared.txt by default); T2's b.test.sh notes each commit it runs at.
+pa_shared_world() {  # <name> [<b's result: green|red>] [<paths both rows change>] -> root
+  local r t f
   r="$(ll_world)" || return 1
-  printf 'first\nsecond\nthird\nfourth\nlast\n' > "$r/shared.txt"
-  git -C "$r" add shared.txt && git -C "$r" commit -qm "one file both rows change" || return 1
+  for f in ${3:-shared.txt}; do
+    case "$f" in */*) mkdir -p "$r/${f%/*}" || return 1 ;; esac
+    printf 'first\nsecond\nthird\nfourth\nlast\n' > "$r/$f" && git -C "$r" add "$f" || return 1
+  done
+  git -C "$r" commit -qm "the files both rows change" || return 1
   for t in T1 T2; do git -C "$r/.worktrees/$t" reset -q --hard wave/x || return 1; done
-  printf 'first, by T1\nsecond\nthird\nfourth\nlast\n' > "$r/.worktrees/T1/shared.txt"
-  printf 'first\nsecond\nthird\nfourth\nlast, by T2\n' > "$r/.worktrees/T2/shared.txt"
-  git -C "$r/.worktrees/T1" commit -qam "T1: the first line" && git -C "$r/.worktrees/T2" commit -qam "T2: the last line" || return 1
-  ll_commit_suite "$r" T2 b "$(ll_block_body "$1" b green)" || return 1
+  for f in ${3:-shared.txt}; do
+    printf 'first, by T1\nsecond\nthird\nfourth\nlast\n' > "$r/.worktrees/T1/$f"
+    printf 'first\nsecond\nthird\nfourth\nlast, by T2\n' > "$r/.worktrees/T2/$f"
+  done
+  git -C "$r/.worktrees/T1" commit -qam "T1: the first lines" && git -C "$r/.worktrees/T2" commit -qam "T2: the last lines" || return 1
+  ll_commit_suite "$r" T2 b "$(ll_block_body "$1" b "${2:-green}")" || return 1
   mkdir -p "$WORLD_ROOT/sig" && : > "$WORLD_ROOT/sig/$1.go"
   ll_ready "$r" T1 - >/dev/null; ll_ready "$r" T2 - b.test.sh >/dev/null
   printf '%s' "$r"
@@ -100,6 +105,60 @@ expect_eq "(PA-SHARED) its check builds T2 again on T1's candidate and publishes
   "0 $KS2N $KS1 $TS2" "$LL_RC $(ll_head "$RS") $(pa_parents "$RS" "$KS2N")"
 expect_eq "(PA-SHARED) …its suite ran again, at the new candidate" "$((NS0 + 1)) $KS2N" \
   "$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs") $(tail -1 "$WORLD_ROOT/sig/pa-shared.runs" 2>/dev/null)"
+
+# A candidate after a row's first names why it was built. A candidate line written before the cause existed
+# carries none and is read as before: the check above folded one, built on it and published.
+# fails-when: the check drops the publish's words, so its rebuild names no cause (PA-CAUSE-shared, PA-CAUSE-said,
+# PA-CAUSE-standing); the check's own build names none for the writer's new commit or a first (PA-CAUSE-ready,
+# PA-CAUSE-first).
+pa_cand_line() { ll_ev "$1" candidate | awk -F'|' -v r="row=$2" -v c="commit=$3" '$3 == r && index($0, "|" c "|")' | tail -1; }
+pa_cause() { printf '%s %s' "$(ll_field "$1" cause)" "$(ll_field "$1" "$2")"; }   # <candidate line> <paths|suite>
+PCS="$(pa_cand_line "$RS" T2 "$KS2N")"
+expect_true "(PA-CAUSE-pre) T2's new candidate line is read from the log" test -n "$PCS"
+expect_eq "(PA-CAUSE-shared) …and names the path T1's landing shares with it" "shared shared.txt" "$(pa_cause "$PCS" paths)"
+expect_eq "(PA-CAUSE-old) T2's first candidate line, written with no cause, still has none" "" \
+  "$(ll_field "$(pa_cand_line "$RS" T2 "$KS2")" cause)"
+expect_contains "(PA-CAUSE-said) the check's own words carry the publish's REBUILD line" \
+  "REBUILD T2 — shared.txt changed on the head since its check; cause=shared paths=shared.txt" "$LL_OUT"
+
+# T2's b.test.sh fails the same line at its candidate and at T1's: a standing red, judged again on the head it moved to.
+pa_standing() {  # <root> <name> -> PS_K1 PS_K2 PS_RC1: T1 published, T2 standing red on b.test.sh at its first base
+  local h p; h="$(ll_head "$1")"; p="$(ll_plan "$1")"
+  PS_K1="$(ll_cand "$1" T1 "$h")"; ll_green "$1" T1 "$PS_K1"
+  PS_K2="$(ll_cand "$1" T2 "$h")"
+  # The fixture's candidate line names no suites; the line's own writer would name b.test.sh, which T2 adds.
+  line_event "$p" candidate row=T2 "base=$h" "commit=$PS_K2" tree=- suites=b.test.sh >/dev/null
+  printf 'FAIL: %s red\n\nb.test.sh: 0/1 passed, 1 failed  sections=1 setup=0\n' "$2" > "$WORLD_ROOT/$2-head.log"
+  line_event "$p" verdict row=T2 "commit=$PS_K2" suite=b.test.sh result=red "log=$WORLD_ROOT/$2-head.log" >/dev/null
+  line_event "$p" standing "head=$h" suite=b.test.sh lines=1 "log=$WORLD_ROOT/$2-head.log" cause=lines against=- >/dev/null
+  ll_pub "$1" T1; PS_RC1=$LL_RC
+  line_event "$p" verdict row=T1 "commit=$PS_K1" suite=b.test.sh result=red "log=$WORLD_ROOT/$2-head.log" >/dev/null
+}
+RT="$(pa_shared_world pa-stand red)"
+pa_standing "$RT" pa-stand; KT1="$PS_K1"; RCT1="$PS_RC1"
+expect_eq "(PA-CAUSE-standing-pre) T1 published; T2 stands red on b.test.sh at its first base" "0 $KT1 standing" \
+  "$RCT1 $(ll_head "$RT") $(line_state "$(ll_plan "$RT")" | awk -F'\t' '$1 == "T2" { print $7 }')"
+LL_OUT="$( ll_carrier_env && cd "$RT" && bash "$SPAWN" check "$(ll_plan "$RT")" T2 2>&1 )"; LL_RC=$?
+KT2N="$(ll_last_cand "$RT" T2)"
+PCT="$(pa_cand_line "$RT" T2 "$KT2N")"
+expect_eq "(PA-CAUSE-standing) its check builds T2 again on T1's candidate, naming the standing suite" \
+  "$KT1 standing b.test.sh" "$(ll_field "$PCT" base) $(pa_cause "$PCT" suite)"
+
+# The writer says ready again: the check builds on the new commit and names that; a row with no candidate names its first.
+RR="$(pa_shared_world pa-again)"; HR="$(ll_head "$RR")"
+KR2="$(ll_cand "$RR" T2 "$HR")"; ll_green "$RR" T2 "$KR2" b.test.sh
+printf 'again\n' > "$RR/.worktrees/T2/again.txt"
+git -C "$RR/.worktrees/T2" add again.txt && git -C "$RR/.worktrees/T2" commit -qm "T2: once more"
+ll_ready "$RR" T2 - b.test.sh >/dev/null; TR2="$(git -C "$RR/.worktrees/T2" rev-parse HEAD)"
+LL_OUT="$( ll_carrier_env && cd "$RR" && bash "$SPAWN" check "$(ll_plan "$RR")" T2 2>&1 )"; LL_RC=$?
+KR2N="$(ll_last_cand "$RR" T2)"
+expect_eq "(PA-CAUSE-ready) T2's check builds its new commit and publishes it, the candidate naming the writer's ready" \
+  "0 $KR2N $TR2 ready" \
+  "$LL_RC $(ll_head "$RR") $(git -C "$RR" rev-parse "$KR2N^2") $(ll_field "$(pa_cand_line "$RR" T2 "$KR2N")" cause)"
+LL_OUT="$( ll_carrier_env && cd "$RR" && bash "$SPAWN" check "$(ll_plan "$RR")" T1 2>&1 )"; LL_RC=$?
+KR1="$(ll_last_cand "$RR" T1)"
+expect_eq "(PA-CAUSE-first) T1's check, with no candidate, builds its first on T2's landing and names it first" \
+  "0 $KR1 $KR2N first" "$LL_RC $(ll_head "$RR") $(ll_field "$(pa_cand_line "$RR" T1 "$KR1")" base) $(ll_field "$(pa_cand_line "$RR" T1 "$KR1")" cause)"
 
 RSM="$(pa_shared_world pa-mutant)"; HSM="$(ll_head "$RSM")"
 KSM1="$(ll_cand "$RSM" T1 "$HSM")"; ll_green "$RSM" T1 "$KSM1"
@@ -156,12 +215,89 @@ expect_eq "(h1) published in order: T1 by the queue, then T2 by hand" "T1:queue 
   "$(ll_ev "$RH" published | sed 's/.*|row=\([^|]*\)|commit=[^|]*|kind=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//')"
 expect_true "(h1) the branch holds both rows' commits" git -C "$RH" merge-base --is-ancestor wt/T2 wave/x
 expect_true "(h1) …T1's too" git -C "$RH" merge-base --is-ancestor "$KH1" wave/x
+expect_eq "(h1-cause) the hand landing's first candidate names it first" "first" \
+  "$(ll_field "$(ll_ev "$RH" candidate | awk -F'|' '$3 == "row=T2"' | head -1)" cause)"
 RH2="$(ll_world)"; HH2="$(ll_head "$RH2")"; TH2="$(git -C "$RH2/.worktrees/T2" rev-parse HEAD)"
 ll_ready "$RH2" T1 "$(ll_carrier)" >/dev/null; KH2="$(ll_cand "$RH2" T1 "$HH2")"; ll_green "$RH2" T1 "$KH2"
 LL_OUT="$( cd "$RH2" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_LINE_HAND_WAIT=5 bash "$SPAWN" land "$RH2/.worktrees/T2" \
   --by-hand --reason 'ahead' 2>&1 )"; LL_RC=$?
 expect_eq "(PA-HAND) a hand landing publishes on the head while T1 stays open with its candidate" \
   "0 $HH2 $TH2" "$LL_RC $(pa_parents "$RH2" "$(ll_head "$RH2")")"
+
+section "§REGISTRY: a move that shares only the test census shares nothing (AC-22.1, AC-22.2)"
+# fails-when: the restart test counts the census as a shared path, so T2's check rebuilds and its suite runs again
+# (RG-carried, RG-ran); the census rule taken for more than the census, so a move that also shares shared.txt keeps its
+# results (RG-shared); or the census rule put ahead of a standing red, which is judged against the head it was built on
+# (RG-standing).
+rg_world() {  # <name> [<b's result>] [<paths both rows change beside the census>] -> root; T1 adds its own a.test.sh
+  local r
+  r="$(pa_shared_world "$1" "${2:-green}" "${3:+$3 }tests/CENSUS.md")" || return 1
+  ll_commit_suite "$r" T1 a "$(ll_block_body "$1-a" a green)" || return 1
+  ll_ready "$r" T1 - a.test.sh >/dev/null
+  printf '%s' "$r"
+}
+rg_check() {  # <root> <name>: T2's suite run once in its tree, T1 published on green, then T2's check; LL_OUT, LL_RC, RG_*
+  local h; h="$(ll_head "$1")"
+  RG_K1="$(ll_cand "$1" T1 "$h")"; ll_green "$1" T1 "$RG_K1"
+  RG_K2="$(ll_cand "$1" T2 "$h")"; ll_green "$1" T2 "$RG_K2" b.test.sh
+  ( cd "$1/.worktrees/T2" && LL_SIG="$WORLD_ROOT/sig" bash tests/b.test.sh >/dev/null 2>&1 )
+  ll_pub "$1" T1; RG_RC1=$LL_RC; RG_H="$h"
+  RG_N0="$(ll_lines "$WORLD_ROOT/sig/$2.runs")"
+  LL_OUT="$( ll_carrier_env && cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" T2 2>&1 )"; LL_RC=$?
+}
+RG="$(rg_world rg-census)"; TG2="$(git -C "$RG/.worktrees/T2" rev-parse HEAD)"
+rg_check "$RG" rg-census; KG2N="$(ll_last_cand "$RG" T2)"
+expect_eq "(RG-pre) T1 published; the move T2 meets is T1's census line and T1's own test" \
+  "0 tests/CENSUS.md tests/a.test.sh" "$RG_RC1 $(git -C "$RG" diff --name-only "$RG_H" "$RG_K1" | tr '\n' ' ' | sed 's/ $//')"
+expect_contains "(RG-pre) …and T2's change holds the census too" "tests/CENSUS.md" "$(git -C "$RG" diff --name-only "$RG_H" "$RG_K2")"
+expect_eq "(RG-pre) T2's suite ran once before the move, in its own tree" "1 $TG2" \
+  "$RG_N0 $(tail -1 "$WORLD_ROOT/sig/rg-census.runs" 2>/dev/null)"
+expect_eq "(RG-carried) T2, sharing only the census with T1, publishes on T1's candidate" \
+  "0 $KG2N $RG_K1 $TG2" "$LL_RC $(ll_head "$RG") $(pa_parents "$RG" "$KG2N")"
+expect_eq "(RG-carried) …its green carried from its first candidate, its candidate naming a moved head" "green $RG_K2 moved" \
+  "$(ll_field "$(pa_verdict "$RG" T2 "$KG2N")" result) $(ll_field "$(pa_verdict "$RG" T2 "$KG2N")" carried) $(ll_field "$(pa_cand_line "$RG" T2 "$KG2N")" cause)"
+expect_eq "(RG-ran) …and its suite never ran again" "$RG_N0" "$(ll_lines "$WORLD_ROOT/sig/rg-census.runs")"
+
+RGS="$(rg_world rg-shared green shared.txt)"
+rg_check "$RGS" rg-shared; KGS2N="$(ll_last_cand "$RGS" T2)"
+expect_eq "(RG-shared) T2, sharing shared.txt beside the census, is built again on T1's candidate and publishes" \
+  "0 0 $KGS2N $RG_K1" "$RG_RC1 $LL_RC $(ll_head "$RGS") $(git -C "$RGS" rev-parse "$KGS2N^1")"
+expect_eq "(RG-shared) …its suite ran again, at the new candidate, and the cause names shared.txt alone" \
+  "$((RG_N0 + 1)) $KGS2N shared shared.txt" \
+  "$(ll_lines "$WORLD_ROOT/sig/rg-shared.runs") $(tail -1 "$WORLD_ROOT/sig/rg-shared.runs" 2>/dev/null) $(pa_cause "$(pa_cand_line "$RGS" T2 "$KGS2N")" paths)"
+
+RGT="$(rg_world rg-stand red)"
+pa_standing "$RGT" rg-stand
+LL_OUT="$( ll_carrier_env && cd "$RGT" && bash "$SPAWN" check "$(ll_plan "$RGT")" T2 2>&1 )"; LL_RC=$?
+KGT2N="$(ll_last_cand "$RGT" T2)"
+expect_eq "(RG-standing) T2, standing red and sharing only the census, is still built again on T1's candidate" \
+  "0 $PS_K1 standing b.test.sh" "$PS_RC1 $(ll_field "$(pa_cand_line "$RGT" T2 "$KGT2N")" base) $(pa_cause "$(pa_cand_line "$RGT" T2 "$KGT2N")" suite)"
+
+section "§REPLAY-2-10: the 43 moves of the 2.10.0 run, under the restart test (AC-22.3)"
+# fails-when: the registry list emptied or left unread, so the 17 moves that shared only the census restart (RP-m runs
+# the table with the list emptied); the census rule taken for more than the census, so a move sharing another path
+# keeps its results.
+# The table, tests/fixtures/landing-moves-2.10.0.tsv, is one line per move the 2.10.0 run's landings met: a number, the
+# paths the branch moved, the paths the landing's change touched, each list split by spaces. It was taken from that
+# run's log and the candidates' commits. Each line's class is read here by plain intersection: nothing shared, only
+# tests/CENSUS.md, or another path.
+RP_TABLE="$REPO/tests/fixtures/landing-moves-2.10.0.tsv"
+rp_replay() {  # -> `<class> <kept|restarted> <moves>` per pair, comma-joined
+  local n m c k
+  while IFS=$'\t' read -r n m c; do
+    k="$(awk -v m=" $m " -v c="$c" 'BEGIN { k = "nothing"; n = split(c, p, " ")
+      for (i = 1; i <= n; i++) if (index(m, " " p[i] " ")) k = (p[i] == "tests/CENSUS.md" && k != "other") ? "census" : "other"
+      print k }')"
+    if _line_shared "${m// /$'\n'}" "${c// /$'\n'}"; then echo "$k kept"; else echo "$k restarted"; fi
+  done < "$RP_TABLE" | sort | uniq -c | awk '{ printf "%s%s %s %s", (NR > 1 ? ", " : ""), $2, $3, $1 } END { print "" }'
+}
+expect_eq "(RP-pre) the table holds 43 moves, each with its moved paths and its change's paths" "43 43" \
+  "$(awk -F'\t' 'END { print NR, n + 0 } NF == 3 && $2 != "" && $3 != "" { n++ }' "$RP_TABLE")"
+expect_eq "(RP) none of the 17 census-only moves restarts, nor the 3 that share nothing; each of the 23 others does" \
+  "census kept 17, nothing kept 3, other restarted 23" "$(rp_replay)"
+expect_eq "(RP-m) MUTANT the registry list emptied: the 17 census-only moves restart (the case can fail)" \
+  "census restarted 17, nothing kept 3, other restarted 23" \
+  "$(bionic_need units.sh units_rows && REGISTRY_FILES="" && rp_replay)"
 
 section "§BUSY: never a publish under a live run in the checkout that holds the branch (AC-3.6)"
 RB="$(ll_world)"; HB="$(ll_head "$RB")"
