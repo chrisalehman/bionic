@@ -648,7 +648,7 @@ expect_eq "wn3b …in at most six runs of b, one at the run, four halvings and o
 section "§REPEAT — one more full run once code has landed past the last one, its reason recorded; a further one is the person's"
 # A green whole run at B; a docs commit, then T6's code landing proved by its own suites; the repeat at C; T7 past it.
 # fails-when: the repeat is refused at a proved head code moved, or runs with no repeat event; a second repeat starts on
-# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone.
+# the orchestrator's call; the person's typed words do not start one; a repeat starts past prose alone, or with no minutes.
 od_home rp
 rp_land() {  # <row> <text> -> a commit of <row> writing lib/b.sh, published, green on both suites at it: RP_X
   printf '%s\n' "$2" > "$OD/lib/b.sh"; od_git commit -qam "$1: a landing"; RP_X="$(od_git rev-parse HEAD)"
