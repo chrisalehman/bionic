@@ -558,6 +558,86 @@ run_close "$PC" run
 expect_eq "IX-CARRIED-3 …and the close delivers, its continuation naming I1, its words and the path it was carried to" "0|1" \
   "$CO_RC|$(/usr/bin/grep -cF "instruction I1 — push as the named account only → $PC_TO" "$PC/$CONT_REL" 2>/dev/null)"
 
+section "ISSUES — REQ-29: the close lists the issues its requirements name and closes the delivered ones as the project's account"
+# fails-when: the reader takes an issue from a requirement's provenance text (AC-29.1); a waived or unproved criterion
+# counts as delivered, or a named issue is on neither list (AC-29.2); the close closes an issue on the left list, closes
+# one before the run reads delivered, or calls the host outside the account's token (AC-29.3); a host that fails holds
+# the merge, opens an ask or undoes the delivery; an issues: line out of its place is read rather than refused.
+IS_REQ_REL=".bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
+is_requirements() {  # -> a requirements file: REQ-1 names 7, REQ-2 names 9 and issue 8 in its provenance alone, REQ-3 names 10, REQ-4 none
+  printf '%s\n' '# fixture wave · requirements' '' '## Goal' '' 'Close the fixture'"'"'s issues.' '' '## Theme 1 — issues' '' \
+    '### REQ-1 — One proved' '' 'The first is proved.' '' 'provenance: the fixture' 'issues: 7' '' '- AC-1.1 It is proved. Fails when: never.' '' \
+    '### REQ-2 — One waived' '' 'The second is waived.' '' 'provenance: issue 8; named in the text alone' 'issues: 9' '' '- AC-2.1 It is waived. Fails when: never.' '' \
+    '### REQ-3 — One unproved' '' 'The third is left unproved.' '' 'provenance: the fixture' 'issues: 10' '' '- AC-3.1 It is not proved. Fails when: never.' '' \
+    '### REQ-4 — No issue' '' 'The fourth names none.' '' 'provenance: the fixture' '' '- AC-4.1 It names no issue. Fails when: never.'
+}
+is_fixture() {  # <name> -> IS_P, a project at step 8 released as 9.9.9: AC-1.1 proved, AC-2.1 waived, AC-3.1 in its requirements
+  # (is_requirements') alone, since the gate refuses a close over a pending criterion of the plan's; its config naming
+  # acct-own; IS_GH, the PATH of its stand-in host at <project>-host
+  local p
+  p="$(co_fixture "$1")"; IS_P="$p"; advance_to "$p" 8
+  awk '{ print } /^walk:/ { print "release: 9.9.9" }
+    /^\| — \| fixture \| AC-1 \|/ { for (i = 1; i <= 2; i++) printf "| REQ-%d | fixture | AC-%d.1 | T1 | `bash tests/close-out-1.test.sh` | the issue is closed or left wrongly |\n", i, i }' \
+    "$p/$PLAN_REL" > "$p/$PLAN_REL.n" && mv "$p/$PLAN_REL.n" "$p/$PLAN_REL"
+  printf '%s\n' 'run/v1|ev=proof|ac=AC-1.1|evidence=record/generic-evidence.md|auditor=CONFIRMED|at=2026-10-04T12:20:00Z' \
+    'run/v1|ev=waiver|ac=AC-2.1|by=fixture|said=I waive AC-2.1 for the fixture|at=2026-10-04T12:21:00Z' >> "$(co_log "$p")"
+  seal_fixture "$p/$PLAN_REL" "$p/$LOG_REL"
+  is_requirements > "$p/$IS_REQ_REL"
+  printf 'host-account: acct-own\n' >> "$p/.bionic/config.yaml"
+  # The suite's world is named first, so the rehearsal's library makes none of its own whose exit would run this suite's
+  # cleanup inside the substitution.
+  IS_GH="$( { trap - EXIT; WORLD_ROOT="$SANDBOX"; . "$CO_HERE/lib/rehearsal.sh" >/dev/null && rh_host "$p-host" >/dev/null \
+    && printf '%s' "$RH_GHPATH"; } 2> "$SANDBOX/is-host.err")" && [ -x "$p-host/bin/gh" ] \
+    || { cat "$SANDBOX/is-host.err" >&2; maker_stop is_fixture "no stand-in host at $p-host"; }
+  printf 'acct-own tok-own\n' > "$p-host/bin/gh.accounts"
+  printf '%s\n' '7|OPEN' '8|OPEN' '9|OPEN' '10|OPEN' > "$p-host/bin/gh.issues"
+}
+is_line() { printf '%s\n' "$CO_OUT" | /usr/bin/grep "^$1" | head -1; }  # <prefix> -> the close's first line opening with it
+is_state() { awk -F'|' -v n="$2" '$1 == n { print $2 }' "$1-host/bin/gh.issues"; }  # <project> <issue> -> its state on the stand-in
+
+is_fixture p-issues; PIS="$IS_P"
+PATH="$IS_GH" run_close "$PIS" check
+expect_eq "IS-0 check names the issues it would close and those it leaves, and calls no host" \
+  "0|issues: would close 7 on the host as acct-own; left 9 (AC-2.1 waived), 10 (AC-3.1 not proved)|no" \
+  "$CO_RC|$(is_line 'issues: ')|$([ -s "$PIS-host/bin/gh.log" ] && echo yes || echo no)"
+PATH="$IS_GH" run_close "$PIS" run
+expect_eq "IS-1 run delivers, listing 7 delivered and 9 and 10 left with each criterion and reason: issue 8, named in provenance alone, on neither list" \
+  "0|issues: delivered 7; left 9 (AC-2.1 waived), 10 (AC-3.1 not proved)" "$CO_RC|$(is_line 'issues: ')"
+[ "$CO_RC" = 0 ] || printf '%s\n' "$CO_OUT" | tail -6 | sed 's/^/    | /'
+expect_eq "IS-2 …closes issue 7 alone on the host, once, its comment naming the release" "1|yes" \
+  "$(/usr/bin/grep -c '^issue close ' "$PIS-host/bin/gh.log" | tr -d ' ')|$(/usr/bin/grep '^issue close ' "$PIS-host/bin/gh.log" | /usr/bin/grep -q '^issue close 7 --comment .*9\.9\.9' && echo yes)"
+expect_eq "IS-3 …as acct-own: every issue call the host logged carries its token" "yes|0" \
+  "$(/usr/bin/grep -q '^tok-own issue close$' "$PIS-host/bin/gh.token" && echo yes)|$(awk '$2 == "issue" && $1 != "tok-own"' "$PIS-host/bin/gh.token" | wc -l | tr -d ' ')"
+expect_eq "IS-4 …so the host holds 7 closed and 8, 9 and 10 open, and the close says 7 is closed after the delivery" "CLOSED|OPEN|OPEN|OPEN|yes" \
+  "$(is_state "$PIS" 7)|$(is_state "$PIS" 8)|$(is_state "$PIS" 9)|$(is_state "$PIS" 10)|$(printf '%s\n' "$CO_OUT" | awk '/^step9: delivered: / { d = 1 } d && /^issue 7: closed on the host as acct-own$/ { f = 1 } END { print (f ? "yes" : "no") }')"
+
+# With no account named the first host call is the issue's own, so its failure is what the close reports.
+is_fixture p-issues-fail; PIF="$IS_P"
+awk '!/^host-account:/' "$PIF/.bionic/config.yaml" > "$PIF/.bionic/config.yaml.n" && mv "$PIF/.bionic/config.yaml.n" "$PIF/.bionic/config.yaml"
+printf 'HTTP 502: the host is down\n' > "$PIF-host/bin/gh.fail"
+PATH="$IS_GH" run_close "$PIF" run
+expect_eq "IS-5 with the host failing the run still delivers, the close naming 7 as still open with the host's words, and holds nothing" \
+  "0|n=9|yes|" "$CO_RC|$(co_step_answer "$PIF" | sed -n 1p)|$(contains "$(is_line 'issue 7: ')" 'issue 7: still open — HTTP 502: the host is down')|$(co_hold_state "$PIF" | /usr/bin/grep -x open)"
+
+IS_CARD="$SANDBOX/is-card.requirements.md"
+is_card() { bash "$REPO_ROOT/payload/scripts/card.sh" issues "$IS_CARD" 2>&1; echo "rc=$?"; }  # -> card.sh issues' lines, then rc=
+is_requirements > "$IS_CARD"
+expect_eq "IS-6 card.sh issues reads each requirement's field with its criteria, and no number from provenance" \
+  "REQ-1	7	AC-1.1|REQ-2	9	AC-2.1|REQ-3	10	AC-3.1|rc=0" "$(is_card | paste -sd'|' -)"
+awk '{ if ($0 == "issues: 9") print "issues: 9, 12"; else print }' "$IS_CARD" > "$IS_CARD.n" && mv "$IS_CARD.n" "$IS_CARD"
+expect_eq "IS-7 …two issues on the line are both read" "REQ-2	9 12	AC-2.1" "$(is_card | /usr/bin/grep '^REQ-2')"
+for IS_BAD in after-criterion before-provenance no-number; do
+  is_requirements | awk -v k="$IS_BAD" '
+    k == "after-criterion" && $0 == "issues: 10" { next }
+    k == "after-criterion" && /^- AC-3\.1 / { print; print "issues: 10"; next }
+    k == "before-provenance" && $0 == "issues: 7" { next }
+    k == "before-provenance" && $0 == "The first is proved." { print; print "issues: 7"; next }
+    k == "no-number" && $0 == "issues: 7" { print "issues: #7"; next }
+    { print }' > "$IS_CARD"
+  expect_regex "IS-8-$IS_BAD an issues: line out of its place, or holding no number, is refused by name" \
+    'card\.sh: issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
+done
+
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
 wd_read() {  # <project> -> close-out's check, the worktrees, the log the seal's copy names, config and plan; paths and heads folded

@@ -598,7 +598,7 @@ poker_verb_reviews_part() {
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
-# Its host calls are publish_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
+# Its host calls are lib/host.sh `host_gh` and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -608,38 +608,29 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-PUB_TOKEN=""
-publish_gh() {
-  if [ -n "$PUB_TOKEN" ]; then GH_TOKEN="$PUB_TOKEN" GH_PROMPT_DISABLED=1 gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi
-}
+# publish_push <head> <working branch> -> the head pushed to origin as the branch, as lib/host.sh's account when its token
+# is held: a credential helper of its own answers that token for github.com over any the repository inherits.
 publish_push() {
   (
-    if [ -n "$PUB_TOKEN" ]; then
+    if [ -n "$HOST_TOKEN" ]; then
       n="${GIT_CONFIG_COUNT:-0}"
-      export BIONIC_PUSH_TOKEN="$PUB_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
+      export BIONIC_PUSH_TOKEN="$HOST_TOKEN" "GIT_CONFIG_KEY_$n=credential.https://github.com.helper" "GIT_CONFIG_VALUE_$n=" \
         "GIT_CONFIG_KEY_$((n + 1))=credential.https://github.com.helper" GIT_CONFIG_COUNT="$((n + 2))" \
         "GIT_CONFIG_VALUE_$((n + 1))=!f() { if [ \"\$1\" = get ]; then printf 'username=x-access-token\\npassword=%s\\n' \"\$BIONIC_PUSH_TOKEN\"; fi; }; f"
     fi
     GIT_TERMINAL_PROMPT=0 git -C "$PV_REPO" push --quiet origin "$1:refs/heads/$2" 2>&1 >/dev/null
   )
 }
+# publish_account -> lib/host.sh `host_account` for the push, or the refusal, exit 2, before anything is pushed
 publish_account() {
-  local acct url ef err
-  acct="$(config_value "$PV_REPO" host-account "" 2>/dev/null)"
-  [ -n "$acct" ] || return 0
-  url="$(git -C "$PV_REPO" remote get-url --push origin 2>/dev/null)"
-  case "$url" in
-    https://github.com/*|https://*@github.com/*) ;;
-    *) die "REFUSED — the project names host-account: $acct, and origin's push address ${url:-(none)} is not https://github.com/, so a push as $acct cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+  host_account "$PV_REPO" push
+  case $? in
+    0) ;;
+    3) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and origin's push address $HOST_WHY is not https://github.com/, so a push as $HOST_ACCOUNT cannot be steered. Nothing was pushed and no pull request was opened. Point origin at its https address, or take host-account: out of .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
+       exit 2 ;;
+    *) die "REFUSED — the project names host-account: $HOST_ACCOUNT, and gh gave no token for it: $HOST_WHY. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
        exit 2 ;;
   esac
-  ef="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || ef=/dev/null
-  PUB_TOKEN="$(GH_TOKEN="" GITHUB_TOKEN="" publish_gh auth token --user "$acct" 2> "$ef" < /dev/null)" || PUB_TOKEN=""
-  err="$(cat "$ef" 2>/dev/null)"; [ "$ef" = /dev/null ] || rm -f "$ef"
-  if [ -z "$PUB_TOKEN" ]; then
-    die "REFUSED — the project names host-account: $acct, and gh gave no token for it: ${err:-no cause given}. Nothing was pushed and no pull request was opened. Sign it in with gh auth login, or mend host-account: in .bionic/config.yaml, then run again: bash $HOOK_DIR/session-poker.sh publish"
-    exit 2
-  fi
 }
 poker_verb_publish() {
   local wb base head ah pr pr_url="" pr_commit="" pr_branch="" pr_base="" rc out err url body=""
@@ -649,8 +640,8 @@ poker_verb_publish() {
     exit 2
   fi
   if ! _line_load_proof || ! declare -F proof_approved_head >/dev/null 2>&1 || ! _proof_reader_load \
-     || ! declare -F reader_q_pr >/dev/null 2>&1; then
-    die "REFUSED — the proof record (lib/proof.sh) or the reader (lib/reader.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
+     || ! declare -F reader_q_pr >/dev/null 2>&1 || ! bionic_need host.sh host_account; then
+    die "REFUSED — the proof record (lib/proof.sh), the reader (lib/reader.sh) or the host's calls (lib/host.sh) cannot be loaded from $BIONIC_LIB; nothing was pushed. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
   wb="$(plan_working_branch "$PV_PLAN")"; base="$(plan_integration_branch "$PV_PLAN")"
@@ -705,14 +696,14 @@ poker_verb_publish() {
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then
-    pr_url="$(cd "$PV_REPO" && publish_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
+    pr_url="$(cd "$PV_REPO" && host_gh pr list --head "$wb" --base "$base" --state open --json url --jq '.[0].url // empty' < /dev/null 2>/dev/null)" || pr_url=""
     case "$pr_url" in http://*|https://*) ;; *) pr_url="" ;; esac
   fi
   url="$pr_url"
   if [ -z "$url" ]; then
     command -v gh >/dev/null 2>&1 || publish_failed "$wb" "$head" "the pull request against $base" "gh, the host's command line tool, is not on the PATH"
     err="$(mktemp "${TMPDIR:-/tmp}/publish.XXXXXX")" || publish_failed "$wb" "$head" "the pull request against $base" "no temporary file for gh's errors"
-    out="$(cd "$PV_REPO" && publish_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
+    out="$(cd "$PV_REPO" && host_gh pr create --base "$base" --head "$wb" --title "$(pr_title "$PV_PLAN" "$PV_REPO")" --body "$body" < /dev/null 2> "$err")"; rc=$?
     if [ "$rc" -ne 0 ]; then
       out="$(cat "$err")"; rm -f "$err"
       publish_failed "$wb" "$head" "the pull request against $base (gh exited $rc)" "$out"

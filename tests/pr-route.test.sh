@@ -247,7 +247,7 @@ expect_eq "FL-3 once the host answers, publish exits 0, records the request and 
   "$DOOR_RC|$(prr_pr_events)|$(bash "$PRR_READER" "$P" asks | /usr/bin/grep '|key=pr:wave:01-x|')"
 
 section "§ACCOUNT: the account the project names makes every write publish makes (AC-10.3)"
-# fails-when: one host call publish makes is made outside publish_gh, so the stand-in logs it with no token or another;
+# fails-when: one host call publish makes is made outside lib/host.sh host_gh, so the stand-in logs it with no token or another;
 # the token is asked after a write or more than once, or put in an argument; the push goes out under an inherited
 # helper; or a token the stand-in cannot give, or an origin that is not https, lets the push or a create happen.
 prr_account() {  # <account> -> the project names <account>; the stand-in holds two accounts' tokens and git a helper of its own

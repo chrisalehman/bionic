@@ -907,6 +907,86 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
+# ─── The issues
+# The issues a requirement names on its `issues:` line (card.sh `issues`) are delivered when every criterion of every
+# requirement naming them is met by a passing proof or the person's approval: the criteria the requirement lists and
+# those the Test design serves it with. Else each is left, with each criterion that is not and why. A delivered run
+# closes its delivered issues on the host after its delivery is recorded, so a host that fails leaves the run delivered,
+# undoes nothing, opens no ask and names the issue still open.
+CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
+co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<why>)`, comma-joined); 1 when no requirement
+  # names an issue; 2 when they could not be read, CO_ISS_WHY saying why
+  local req named cells rc out
+  CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
+  req="$(co_requirements)"
+  # A file with no field pays no card's start.
+  [ -f "$req" ] && /usr/bin/grep -q '^issues:' "$req" 2>/dev/null || return 1
+  named="$(bash "$CO_SCRIPTS/card.sh" issues "$req" 2>&1)" || { CO_ISS_WHY="${named#card.sh: }"; return 2; }
+  [ -n "$named" ] || return 1
+  cells="$(co_ask reader_cells)"; rc=$?
+  [ "$rc" -le 1 ] || { CO_ISS_WHY="the run's criteria could not be read through lib/reader.sh"; return 2; }
+  out="$(printf 'N\n%s\nC\n%s\n' "$named" "$cells" | awk -F'\t' '
+    $0 == "N" || $0 == "C" { part = $0; next }
+    part == "N" && NF >= 2 { r[++nr] = $1; iss[$1] = $2; crit[$1] = $3; next }
+    part == "C" && $0 != "" { split($0, f, "\037"); by[f[1]] = f[3]
+      n = split(f[8], sv, /[^A-Za-z0-9.-]+/); for (i = 1; i <= n; i++) if (sv[i] != "") serves[sv[i]] = serves[sv[i]] " " f[1] }
+    END {
+      for (i = 1; i <= nr; i++) {
+        q = r[i]; nc = split(crit[q] " " serves[q], cs, " "); why = ""; m = 0; split("", seen)
+        for (j = 1; j <= nc; j++) {
+          c = cs[j]; if (c == "" || (c in seen)) continue; seen[c] = 1; m++
+          if (by[c] == "proof" || by[c] == "approval") continue
+          why = why (why == "" ? "" : ", ") c (by[c] == "waiver" ? " waived" : " not proved")
+        }
+        if (!m) why = q " has no criterion"
+        k = split(iss[q], is, " ")
+        for (j = 1; j <= k; j++) {
+          x = is[j]; if (!(x in at)) { at[x] = ++ni; num[ni] = x }
+          if (why != "") left[x] = left[x] (left[x] == "" ? "" : ", ") why
+        }
+      }
+      for (j = 1; j <= ni; j++) { x = num[j]; if (left[x] == "") print "D\t" x; else print "L\t" x "\t" left[x] }
+    }')"
+  CO_ISS_DONE="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "D" { printf "%s%s", (n++ ? " " : ""), $2 }')"
+  CO_ISS_LEFT="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "L" { printf "%s%s (%s)", (n++ ? ", " : ""), $2, $3 }')"
+  return 0
+}
+# co_issues_line <run|check> -> the issues line, or nothing when no requirement names one
+co_issues_line() {
+  local as
+  co_issues; case $? in 1) return 0 ;; 2) say "issues: not read — $CO_ISS_WHY; none was closed"; return 0 ;; esac
+  if [ "$1" = check ]; then
+    as="$(config_value "$ROOT" host-account "" 2>/dev/null)"; [ -n "$as" ] || as="the login gh holds"
+    say "issues: would close ${CO_ISS_DONE:-none}${CO_ISS_DONE:+ on the host as $as}; left ${CO_ISS_LEFT:-none}"
+  else
+    say "issues: delivered ${CO_ISS_DONE:-none}; left ${CO_ISS_LEFT:-none}"
+  fi
+}
+# co_issues_close -> each delivered issue closed on the host as the project's account (lib/host.sh), with a comment
+# naming the release, one line each: closed, already closed there, or still open and why
+co_issues_close() {
+  local n st out why="" comment
+  [ -n "$CO_ISS_DONE" ] || return 0
+  if ! bionic_need host.sh host_account; then why="$CO_LIB/host.sh, the host's calls, cannot be loaded"
+  elif ! command -v gh >/dev/null 2>&1; then why="gh, the host's command line tool, is not on the PATH"
+  elif ! host_account "$ROOT"; then why="gh gave no token for host-account: $HOST_ACCOUNT: $HOST_WHY"
+  fi
+  comment="Delivered in ${RELEASE:-$WAVE_SLUG}${RELEASE:+ ($WAVE_SLUG)}, closed by its close-out."
+  for n in $CO_ISS_DONE; do
+    if [ -z "$why" ]; then
+      if st="$(cd "$ROOT" && host_gh issue view "$n" --json state --jq .state 2>&1 < /dev/null)"; then
+        if [ "$st" = CLOSED ]; then say "issue $n: already closed on the host"; continue; fi
+        st="$(cd "$ROOT" && host_gh issue close "$n" --comment "$comment" 2>&1 < /dev/null)" \
+          && { say "issue $n: closed on the host${HOST_ACCOUNT:+ as $HOST_ACCOUNT}"; continue; }
+      fi
+      out="$(printf '%s' "$st" | tr '\n\r\t' '   ' | sed -E 's/ +/ /g; s/^ //; s/ $//')"
+      say "issue $n: still open — ${out:-the host gave no cause}; close it by hand once the host answers"
+    else
+      say "issue $n: still open — $why"
+    fi
+  done
+}
+
 # co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` read once; its refusal's words are the person's to read
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
@@ -1983,6 +2063,7 @@ do_check() {
     say "archived: not asked — the run is parked, not delivered; its plan stays where it is"
   else
     say "handoff: would write the closed form (resume point NONE) to $CO_HO_REL; the run's log would name it"
+    co_issues_line check
     # The archive is named, never asked: archive_run has no dry mode.
     say "archived: archive_run would be asked for $PLAN into $(archive_root "$ROOT") once the plan reads closed"
   fi
@@ -2091,6 +2172,8 @@ do_run() {
   else
                     say "handoff: the closed form (resume point NONE) written to $CO_HO_REL; the run's log names it"
                     say "step9: delivered: $NOW $WAVE_SLUG${RELEASE:+ $RELEASE}"
+    co_issues_line run
+    co_issues_close
     CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
     co_lift_seal
     act_archive
