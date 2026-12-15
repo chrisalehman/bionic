@@ -1266,16 +1266,14 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [p
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
   ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
-# On person, the git name with the person's latest message; else under Claude Code the orchestrator, by its session.
-_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY, LINE_SAID, LINE_MESSAGE, LINE_BY_SESSION; 2 refused
+_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person with their latest message; 2 refused
   if [ -n "$3" ]; then
     bionic_need said.sh said_latest && said_latest "$2" "$1" \
       || { _wt_refuse "message-unread rc=$? — no message the person typed can be read in a session the run recorded, so their landing carries no word of theirs"; return 2; }
     LINE_SAID="$SAID_WORDS"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION"
   elif [ "${CLAUDECODE:-}" = 1 ]; then
-    LINE_BY=orchestrator; LINE_BY_SESSION="$(session_id 2>/dev/null)"
-    case "$LINE_BY_SESSION" in ''|*[!A-Za-z0-9_-]*) LINE_BY_SESSION=- ;; esac
-    return 0
+    bionic_need said.sh said_by && said_by "" >/dev/null || return 2
+    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; return 0
   fi
   LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
   [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"

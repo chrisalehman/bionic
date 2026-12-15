@@ -1395,8 +1395,7 @@ said_check() {  # <act> <words> <plan> [<ask ISO UTC>]
   return 1
 }
 
-# poker_latest <plan>: the person's latest message (lib/said.sh `said_latest`) for an act they started: PK_FIELDS, the
-# said=, message= and session= its event carries, and PK_SAID; else the refusal said, 1 (2: said.sh unloaded).
+# poker_latest <plan> -> PK_SAID, the person's latest message (lib/said.sh `said_latest`), and PK_FIELDS; 1 refused.
 poker_latest() {
   local rc
   bionic_need said.sh said_latest || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written."; return 2; }

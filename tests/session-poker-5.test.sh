@@ -1212,7 +1212,7 @@ said_as typed "$RAL" 'an older message, not the act' "$AL_W"; said_as teammate "
 AL_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$SP_SCR/lib" "$RAL")/$SID.jsonl"
 AL_ID="$(jq -r 'select(.origin.kind? == "human") | .uuid' "$AL_TX" | tail -1)"
 expect_contains "AL-0 the fixture's latest typed entry has an id" "-" "$AL_ID"
-al_n() { /usr/bin/grep -c "$1.*|${2:-said}=$AL_W|message=$AL_ID|session=$SID|" "$ALL"; }  # <event prefix> [<field>]
+al_n() { /usr/bin/grep -c "${1%|}|\(.*|\)\{0,1\}${2:-said}=$AL_W|message=$AL_ID|session=$SID|" "$ALL"; }  # <event prefix> [<field>]
 AL_OUT=""; AL_RC=""; al() { spoke "$RAL" "$@"; AL_OUT="$AL_OUT$OUT"; AL_RC="$AL_RC$RC "; }
 al instruct; al instruct dispose I1 file; al instruct lift I1; al order; al order lift; al task-add T5 --drop; al check-from
 expect_eq "AL-1 instruct, its home in the person's file, its lift, order, its lift, a drop and check-from take no words and exit 0" \
@@ -1239,7 +1239,10 @@ section "§AGAIN-ASK: a deferral carried a second time is an ask the Step 1 card
 RAG="$(make_repo again-ask)"; AGP="$(s34_plan "$RAG" 1)"; AGL="$(run_log "$AGP")"
 AGR="$RAG/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"; mkdir -p "$RAG/.bionic/docs/record/w0"
 printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$RAG/.bionic/docs/record/w0/continuation.md"
-printf '\n## Inherited deferrals\n\nagain: r/n.md#q-1\n' >> "$AGR"
+ag_req() { printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' \
+  '## Requirements and acceptance criteria' '' '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' \
+  '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "again: r/n.md#q-1${1:-}" > "$AGR"; }
+ag_req
 ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
 ag_ask() { /usr/bin/grep -c "|ev=ask|key=again:r:n.md:q-1|$1" "$AGL" 2>/dev/null || :; }
 ag_card
@@ -1251,7 +1254,7 @@ said_as typed "$RAG" 'carry r/n.md#q-1 again'; ag_card
 expect_eq "AG-3 on the person's reply the card renders (exit 0) and closes the ask naming the message" "0|1" \
   "$AG_RC|$(ag_ask '.*reply=card.sh step1|message=[0-9a-f-]*|')"
 [ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
-printf '\n## Inherited deferrals\n\nagain: r/n.md#q-1 said="carry it"\n' > "$AGR"; ag_card
+ag_req ' said="carry it"'; ag_card
 expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it" "2|1" \
   "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')"
 

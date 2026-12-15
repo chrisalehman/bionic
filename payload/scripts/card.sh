@@ -1303,8 +1303,8 @@ _card_inherit_refuse() {  # <the line> [<why>]
   exit 2
 }
 
-# A deferral whose `from=` is not the predecessor's own run was carried once already. Carrying it again is an ask this
-# card opens; the person's reply to it, read by lib/said.sh `said_answer`, carries it.
+# A deferral whose `from=` is not the predecessor's own run was carried once already; the person's reply to the ask
+# this card opens carries it again.
 _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 on the first such line unruled
   local cont prev k l f id
   case "$2" in *'deferred: '*) ;; *) return 0 ;; esac
@@ -1323,7 +1323,7 @@ _card_twice() {  # <requirements file> <the _card_inherited reading> -> exit 2 o
   done <<< "$2"
 }
 
-_card_again() {  # <requirements file> <id> <the deferred line> <its from=> -> 0 the reply carries it, its ask closed; else exit 2
+_card_again() {  # <requirements file> <id> <deferred line> <from=> -> 0 carried, its ask closed; else exit 2
   local key ans="carry $2 again" sid="${CLAUDE_CODE_SESSION_ID:-}" root plan
   key="again:$(printf '%s' "$2" | LC_ALL=C tr -c 'A-Za-z0-9._-' ':')"
   root="$(_card_plan_root "$1")"; plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
