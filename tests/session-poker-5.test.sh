@@ -200,13 +200,13 @@ jq -nc '{type:"user",isSidechain:false,userType:"external",message:{role:"user",
 rw_rule() { poke "$RW" decisions rule D3 --own "$1" --cause c --belongs b; }
 rw_led() { bash "$SP_SCR/reader.sh" "$PW" ledger "$@"; }
 rw_asks() { bash "$SP_SCR/reader.sh" "$PW" asks | sed -n 's/.*|key=\(decide:D[0-9]*\)|.*/\1/p' | tr '\n' ' '; }
-poke "$RW" decisions put D3 'the third'
+poke "$RW" decisions put D3 'the third' --options 2
 expect_eq "RD-1 decisions put exits 0 on the bound run" "0" "$RC"
 expect_eq "RD-1b …and appends one put round for it to the run's log, the ledger unchanged" "1|2" "$(rw_led D3 | grep -c '|verb=put|')|$(grep -c . "$RW_L")"
 RD_PUT="$(rw_asks)"
 rw_rule 1; RD_RULED="$(rw_asks)"
-poke "$RW" decisions put D3 'the third, again'; RD_AGAIN="$(rw_asks)"; rw_rule 2
-poke "$RW" decisions put D3 'the third, once more'; rw_rule 3; poke "$RW" decisions put D2 'the second'
+poke "$RW" decisions put D3 'the third, again' --options 2; RD_AGAIN="$(rw_asks)"; rw_rule 2
+poke "$RW" decisions put D3 'the third, once more' --options 2; rw_rule 3; poke "$RW" decisions put D2 'the second' --options 2
 expect_eq "RD-2 a put opens its ask on the register, the verb's ruling closes it, and a second put opens it again" "decide:D3 ||decide:D3 " \
   "$RD_PUT|$RD_RULED|$RD_AGAIN"
 poke "$RW" decisions
@@ -214,14 +214,14 @@ expect_contains "RD-4 the register still lists the rulings" 'D3 · "3" · orches
 expect_absent "RD-4b …and no put (RD-4 read the same output)" " put" "$OUT"
 poke "$RW" decisions put 7 'no number'
 expect_eq "RD-5 a put that names no D<n> is refused, no round written" "1|4" "$RC|$(rw_led | grep -c '|verb=put|')"
-poke "$RW" decisions put D8 'on the chain'; RW_ON="$(outg '^wait: ')"
-poke "$RW" decisions put D7 'off the chain'; RW_OFF="$(outg '^wait: ')"
-poke "$RW" decisions put D9 'read by none'; RW_NONE="$(outg '^wait: ')"
+poke "$RW" decisions put D8 'on the chain' --options 2; RW_ON="$(outg '^wait: ')"
+poke "$RW" decisions put D7 'off the chain' --options 2; RW_OFF="$(outg '^wait: ')"
+poke "$RW" decisions put D9 'read by none' --options 2; RW_NONE="$(outg '^wait: ')"
 expect_contains "WT-1b …and names that task" "T4" "$RW_ON"
 expect_contains "WT-3 no task reads it: nothing moves" "nothing moves" "$RW_NONE"
 expect_true "WT-4 the put round carries its wait line (WT-1 read it non-empty)" \
   bash -c '[ -n "$1" ] && grep -qF "|wait=$1|" <<< "$2"' _ "${RW_ON#wait: }" "$(rw_led D8)"
-rw_table 500; poke "$RW" decisions put D7 'off the chain, now on it'; RW_FLIP="$(outg '^wait: ')"
+rw_table 500; poke "$RW" decisions put D7 'off the chain, now on it' --options 2; RW_FLIP="$(outg '^wait: ')"
 rw_close() { case "$1" in *'the predicted close moves'*) echo moves ;; *'the predicted close holds'*) echo holds ;; *) echo none ;; esac; }
 expect_eq "WT-2 AC-14.1 the line reads the chain: D8's task on it moves the close, D7's off it holds the close, and D7 once its task is the longest moves it" \
   "moves|holds|moves" "$(rw_close "$RW_ON")|$(rw_close "$RW_OFF")|$(rw_close "$RW_FLIP")"
@@ -233,7 +233,7 @@ RD_LOG="$(run_log "$P59W")"
   printf 'run/v1|ev=verdict|row=T1|commit=%s|suite=a.test.sh|result=green|log=/rec/T1.log|at=2026-10-04T11:00:30Z\n' "$S59W_B"
   printf 'run/v1|ev=published|row=T1|commit=%s|kind=queue|by=-|why=-|at=2026-10-04T11:00:50Z\n' "$S59W_B"; } >> "$RD_LOG"
 seal_fixture "$P59W" "$RD_LOG"
-poke "$R59W" decisions put D1 'the first' T1
+poke "$R59W" decisions put D1 'the first' T1 --options 2
 expect_eq "RD-6 AC-8.1 the put prints what ran at the head: the whole run, the landing with its suites, the state" "2|1" \
   "$(outg -cE "^ran: (whole $S59W_A rc=- owed=a.test.sh|landing $S59W_B row=T1 suites=a.test.sh green)$")|$(outg -c '^ran: state ')"
 
@@ -251,7 +251,7 @@ section "§GRANTS: a put names the approval one option grants, and the person's 
 # fails-when: an approval is written for the ruling alone, another option, the orchestrator's call or words not typed; a bad grant is put.
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
-gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}"; GR_P=$RC; }
+gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
 gr_rule() { LOG_AT=2026-01-01T10:01:00Z spoke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
 gr_ask() { bash "$SP_SCR/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
 gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:size-room t r' _ "$SP_SCR/lib"; }
@@ -1133,8 +1133,8 @@ expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
 # number is refused; or --by takes a decision not yet ruled, or one whose put names another instruction.
 # The puts are dated before the transcript's prompts, so the typed `2` stands after D1's put.
 ST_T1="I1's fate: 1 lift it, 2 keep it in your own file, 3 carry it to the next wave"
-LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none
-LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none
+LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none --options 2
+LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none --options 2
 said_as typed "$RST" '2'
 spoke "$RST" decisions rule D1 2
 expect_eq "ST-4 precondition: D1, put naming I1, is ruled on the person's typed 2 (exit 0)" "0|1" \
@@ -1322,7 +1322,7 @@ expect_eq "CY-2b …and its Blocked on you row is None alone: an unknown chain n
 forget_digest "$CY"; poke "$CY" tick; CY_TICK="$OUT"
 expect_eq "CY-3 (AC-27.1) the tick says the chain is unknown, naming the cycle, and its status line forecasts no close time" \
   "1|1" "$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c 'CHAIN unknown — a cycle among T1,T2')|$(printf '%s\n' "$CY_TICK" | /usr/bin/grep -c '^poker: sitrep .* · close unknown: a cycle among T1,T2$')"
-poke "$CY" decisions put D4 'the pair' T1; CY_WAIT="$(outg '^wait: ')"
+poke "$CY" decisions put D4 'the pair' T1 --options 2; CY_WAIT="$(outg '^wait: ')"
 expect_eq "CY-4 (AC-27.1) the decision wait line says the close is unknown, naming the cycle, and never that it holds or moves" \
   "1|0" "$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c '^wait: The predicted close is unknown: a cycle among T1,T2\.')|$(printf '%s\n' "$CY_WAIT" | /usr/bin/grep -c 'close holds\|close moves')"
 expect_eq "CY-4b (AC-27.2) none of the four says no task is open (CY-1 to CY-4 read each non-empty)" "0" \

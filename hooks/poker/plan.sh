@@ -1717,6 +1717,14 @@ RR_MATRIX
     esac
   }
 
+  rr_item_answers() {  # <index> -> RR_ANS, `;`-joined: `<n> <choice>` for each choice the card offers decision n
+    local n=$(( $1 + 1 )) w c
+    RR_ANS=""
+    for c in "${RR_DLAB[$1]}" "${RR_OLAB[$1]}" default recommended; do
+      w="$(rr_word "$c")"; case "$w" in ''|-) continue ;; esac
+      RR_ANS="${RR_ANS:+$RR_ANS;}$n $w"
+    done
+  }
   rr_word() {  # <label> -> the one word a reply names that choice by: its first, in lower case
     local w="${1%% *}"; w="${w%,}"
     printf '%s' "$w" | tr '[:upper:]' '[:lower:]'
@@ -2333,7 +2341,9 @@ RR_AGAINST_EOF
     for ((num = 0; num < RR_N; num++)); do
       key="${RR_KEY[$num]}"
       case "$key" in
-        approve:*|waive:*|row:*) OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$key" "${key%%:*}: ${key#*:}" \
+        # A decision's answers are the reply items that rule it alone: its number and a choice the card offers.
+        approve:*|waive:*|row:*) rr_item_answers "$num"
+          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$RR_ANS" "$key" "${key%%:*}: ${key#*:}" \
           "poker: ${key#*:} is decision $((num + 1)) on the release approval card at $RR_H8" >/dev/null 2>&1 && RR_PUT=yes ;;
       esac
     done

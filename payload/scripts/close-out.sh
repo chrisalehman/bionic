@@ -114,7 +114,7 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
     [ "$r" = "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] && return 0
     OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out refused again" >/dev/null 2>&1
   fi
-  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open hold:merge "merge held: $1" "$2" >/dev/null 2>&1
+  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open --answers - hold:merge "merge held: $1" "$2" >/dev/null 2>&1
   return 0
 }
 # co_hold_release -> always 0, prints nothing: the delivered run's merge is no longer held
@@ -2109,7 +2109,7 @@ co_deliver_notice() {
   declare -F notify_declared >/dev/null 2>&1 || return 0
   notify_declared || return 0
   key="delivered:$(printf '%s' "$WAVE_SLUG" | tr -c 'A-Za-z0-9._-' '-')"
-  OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_open "$key" "delivered: $WAVE_SLUG" \
+  OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_open --answers - "$key" "delivered: $WAVE_SLUG" \
     "close-out: step9: delivered: $NOW $WAVE_SLUG${RELEASE:+ $RELEASE}" >/dev/null 2>&1 || return 0
   OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_send delivered: >/dev/null 2>&1
   OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_close "$key" delivered >/dev/null 2>&1

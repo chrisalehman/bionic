@@ -462,7 +462,7 @@ NK_KEYS="$(nt_owed "$RK" owed_list | cut -f1)"
 expect_contains "AK2 AC-2.2 the WAIT on an approval opens an item keyed approve:<name>, the approve verb's key" \
   "approve:release" "$NK_KEYS"
 expect_absent "AK2a …and the row that also waits on other work opens none (same reader)" "approve:doctrine-growth" "$NK_KEYS"
-expect_eq "AK2b …carrying the line the tick printed" "poker: WAIT T4 — approval:release" "$(nk_reply "$RK" approve:release)"
+expect_eq "AK2b …carrying the line the tick printed, and the answer it records" 'poker: WAIT T4 — approval:release Reply "approved".' "$(nk_reply "$RK" approve:release)"
 expect_eq "AK2c the tick sends nothing for it by itself" "0" "$(nt_calls)"
 nt_stop "$RK"
 expect_eq "AK3 the Stop that ends the blocked turn sends one notification" "1" "$(nt_calls)"
@@ -772,7 +772,7 @@ $(eg6_reading "$h" structure fail record/w27/structure-new.md)")"
 }
 channel_off "$NS_CFG"
 RUH="$(uh_world nt-unheard)"; PUH="$(nt_plan "$RUH")"
-poke "$RUH" decisions put D1 'which way the tick goes' T1
+poke "$RUH" decisions put D1 'which way the tick goes' T1 --options 2
 expect_eq "UH1 decisions put, no channel: the put prints the no-channel line once" "0|1" "$RC|$(uh_has "$OUT")"
 poke "$RUH" tick
 expect_eq "UH2 the tick over the decision on the person: ON-YOU, and the no-channel line once" "ON-YOU|1" \
@@ -784,7 +784,7 @@ uh_commit "$RUC"
 expect_eq "UH4 the commit wall's refusal that opens a waiver: refused, and the no-channel line once" "2|1" "$CW_RC|$(uh_has "$CW_ERR")"
 # THE SAME FOUR WITH THE CHANNEL DECLARED: each print still happens, and none carries the line.
 channel_on "$NS_CFG"
-poke "$RUH" decisions put D2 'which way the sitrep goes' T1
+poke "$RUH" decisions put D2 'which way the sitrep goes' T1 --options 2
 expect_eq "UH5 a channel declared: the put prints, without the line" "0|yes|0" \
   "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q '^put: D2 ' && echo yes)|$(uh_has "$OUT")"
 forget_digest "$RUH"; poke "$RUH" tick
@@ -848,5 +848,54 @@ expect_eq "WF1a …and leaves the watcher's file empty" "" "$(cat "$NX_F")"
 BIONIC_WATCH_FACTS="$NX_F" poke_pressure "$RX" 8192 1.0 tick
 expect_eq "WF2 beside it, the same tick handed the file itself sends the ask (the plant proved)" "1" "$(nt_calls)"
 expect_contains "WF2a …and writes the watcher's file" "watch-facts/v1" "$(cat "$NX_F")"
+
+section "§ANSWERS: an ask records the answers it accepts and states them where it is shown; one an open ask holds is named (AC-9.1)"
+# fails-when: owed_open drops the answers, the prompt states other words than the record holds, a second ask that
+# accepts `approved` records it bare, decisions put asks with no option count, or an opener of a person's ask passes none.
+export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
+an_kv() { nt_owed "$1" owed_lines | /usr/bin/grep -F "|key=$2|" | tail -1 | tr '|' '\n' | sed -n "s/^$3=//p"; }
+an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && owed_open "$@" && printf "%s|%s" "$OWED_ANSWERS" "$OWED_PROMPT"' _ "$NT_LIB" "${@:2}" ) 2>/dev/null; }
+RA="$(nt_run nt-answers)"
+nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
+AN_Q='Do you approve these requirements? Reply "approved".'
+expect_eq "AS1 the Step-1 card's ask records its one answer" "approved" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
+expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
+AN_R='Approve the release? Reply "release: approved".'
+expect_eq "AS2 a second ask that accepts approved while step1 is open states it with its name" "release: approved|$AN_R" \
+  "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
+expect_eq "AS2a …and the record holds what the prompt states" "release: approved|$AN_R" \
+  "$(an_kv "$RA" approve:release answers)|$(an_kv "$RA" approve:release prompt)"
+expect_eq "AS2b …while the first keeps its bare answer" "approved" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS3 a name already taken falls back to the whole key" "waive:release: approved;waive" \
+  "$(an_open "$RA" --answers 'approved; waive ;approved' waive:release 'waiver: release' 'Waive it?' | cut -d'|' -f1)"
+expect_eq "AS4 an open ask opened again keeps its record and says it" "release: approved|$AN_R" \
+  "$(an_open "$RA" --answers yes approve:release 'approval: release' 'Again?')"
+nt_owed "$RA" owed_open approve:old 'approval: old' 'Approve old?' >/dev/null
+expect_eq "AS5 an ask opened with no answers keeps its prompt as given" "Approve old?" "$(an_kv "$RA" approve:old prompt)"
+expect_eq "AS5a …and holds no answers field" "" "$(an_kv "$RA" approve:old answers)"
+expect_eq "AS5b owed_answers_of reads an open ask's answers" "release: approved" "$(nt_owed "$RA" owed_answers_of approve:release)"
+nt_owed "$RA" owed_answers_of approve:old; AN_RC=$?
+expect_eq "AS5c …and an ask older code opened as none, without error" "1|" "$AN_RC|$(nt_owed "$RA" owed_answers_of approve:old 2>&1)"
+nt_owed "$RA" owed_open --answers - gate:nt 'gate act: nt' 'poker: GATE nt' >/dev/null
+expect_eq "AS6 an ask an event closes records - and states no reply" "-|poker: GATE nt" \
+  "$(an_kv "$RA" gate:nt answers)|$(an_kv "$RA" gate:nt prompt)"
+# THE DECISION: its answers are its option numbers, named once another open decision holds them.
+RAD="$(uh_world nt-answers-decide)"
+poke "$RAD" decisions put D1 'the first' T1 --options 2
+expect_eq "AS7 decisions put records its options as the answers" "0|1;2" "$RC|$(an_kv "$RAD" decide:D1 answers)"
+expect_contains "AS7a …and prints the sentence the record states" 'Reply "1" or "2".' "$OUT"
+poke "$RAD" decisions put D2 'the second' T1 --options 3
+expect_eq "AS7b a second decision names the numbers the first holds" 'D2: 1;D2: 2;3' "$(an_kv "$RAD" decide:D2 answers)"
+expect_contains "AS7c …in its prompt" 'Reply "D2: 1", "D2: 2" or "3".' "$(an_kv "$RAD" decide:D2 prompt)"
+poke "$RAD" decisions put D3 'the third' T1
+expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|" \
+  "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -q -- '--options <n>' && echo yes)|$(an_kv "$RAD" decide:D3 key)"
+# THE OPENERS: every call that opens an ask passes its answers; `-` for one an event closes.
+AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
+  | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
+expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
+expect_eq "AS8a every opener passes its answers, but publish's own ask the pull request's push closes" "hooks/poker/line.sh" \
+  "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
 
 finish

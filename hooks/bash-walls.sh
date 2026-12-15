@@ -74,14 +74,15 @@ bionic_context 2>/dev/null || exit 0
 BIONIC_BOUND_PLAN="$(session_plan "$BIONIC_ROOT" "$BIONIC_SID" 2>/dev/null)" || BIONIC_BOUND_PLAN=""
 
 # bw_open_asks — opens each `<key> TAB <title> TAB <reply>` ask in BIONIC_WALL_OWED on the
-# person's ledger (lib/owed.sh), once per key; a plan verb's dry commit opens none.
+# person's ledger (lib/owed.sh), once per key; a plan verb's dry commit opens none. Every ask a wall stages is a
+# waiver, and `waive` is its answer.
 bw_open_asks() {
   [ -n "$BIONIC_WALL_OWED" ] || return 0
   case "$BIONIC_SID" in planverb-*) return 0 ;; esac
   bionic_need owed.sh owed_open || return 0
   while IFS=$'\t' read -r _bw_key _bw_title _bw_reply; do
     [ -n "$_bw_key" ] || continue
-    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_open "$_bw_key" "$_bw_title" "$_bw_reply" >/dev/null 2>&1
+    OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" OWED_PLAN="${OWED_PLAN:-}" owed_open --answers waive "$_bw_key" "$_bw_title" "$_bw_reply" >/dev/null 2>&1
   done <<< "$BIONIC_WALL_OWED"
   owed_unheard >&2 || :
 }
