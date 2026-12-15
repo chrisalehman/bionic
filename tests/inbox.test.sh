@@ -236,6 +236,37 @@ expect_contains "(k5) control: a fresh ruling, the same call shape, is carried" 
 expect_false "(k5) …and once it is pushed the flag is down" test -e "$FLAG"
 ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$K_ID3" ) >/dev/null 2>&1
 
+section "§OPEN-GUARD: no ready while a place the writer left open has neither a fix nor a ruling (AC-2.2)"
+# fails-when: ready queues the row with a place of its record's `## Open` unanswered, a ruled mark naming an id the run's
+# log lacks reads answered, or the refusal names none of the places. §GUARD's (g8) lands T1 over the answered record.
+OG_REC="$W/.bionic/docs/record/wave-x/T1.md"
+printf '# T1\n\n## Assumptions\n\n- A-T1.1 — kept.\n\n## Open\n\n- lib/a.sh:12 the empty list is not handled\n- lib/b.sh:3 the second caller is\n  not checked\n- fixed: lib/c.sh:9 the tab split\n\n## Reuse\n\n- lib/d.sh:4 a reuse line, no place\n' > "$OG_REC"
+in_ready "$W" T1
+OG_OUT1="$IN_OUT"
+expect_eq "(og1) wx-T1's ready with two places open is refused (exit 2)" "2" "$IN_RC"
+expect_contains "(og1) …saying why" "REFUSED reason=open-place row=T1" "$OG_OUT1"
+expect_contains "(og1) …naming the first place" "lib/a.sh:12 the empty list is not handled" "$OG_OUT1"
+expect_contains "(og1) …and the second, its carried line joined" "lib/b.sh:3 the second caller is not checked" "$OG_OUT1"
+expect_absent "(og1) …and not the place marked fixed" "lib/c.sh:9" "$OG_OUT1"
+expect_absent "(og1) …nor an item of another heading" "lib/d.sh:4" "$OG_OUT1"
+expect_eq "(og1) …and nothing entered the line: the log holds no ready of T1" "0" "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$REC")"
+sed -i.bak -e 's/^- lib\/a\.sh:12 /- ruled r-no-such-ruling: lib\/a.sh:12 /' -e 's/^- lib\/b\.sh:3 /- fixed: lib\/b.sh:3 /' "$OG_REC"
+in_ready "$W" T1
+OG_OUT2="$IN_OUT"
+expect_eq "(og2) a place marked ruled by an id the run's log lacks still refuses (exit 2)" "2" "$IN_RC"
+expect_contains "(og2) …naming that place and the id it lacks" \
+  "ruled r-no-such-ruling: lib/a.sh:12 the empty list is not handled — no ruling r-no-such-ruling is in the run's log" "$OG_OUT2"
+expect_absent "(og2) …and not the place since marked fixed" "lib/b.sh:3" "$OG_OUT2"
+in_rule "$W" wx-T1 'the empty list is the caller'"'"'s to handle'
+OG_ID="$(in_rid "$IN_OUT")"
+expect_nonempty "(og3) a ruling for wx-T1 answers the place" "$OG_ID"
+( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1
+og_open() { bash -c '. "$1" && line_open_places "$2" T1' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" 2>&1; }
+expect_contains "(og3) the reader the refusal reads lists the place while its mark names the missing id" \
+  "ruled r-no-such-ruling: lib/a.sh:12" "$(og_open)"
+sed -i.bak "s/^- ruled r-no-such-ruling: /- ruled $OG_ID: /" "$OG_REC"
+expect_eq "(og3) …and once marked with the ruling's id, lists none" "" "$(og_open)"
+
 section "§GUARD: no commit and no ready against an unread ruling (AC-1.4)"
 
 in_walls "$W" b00T2 'git commit -m "T2: work"'
@@ -270,6 +301,7 @@ expect_regex "(g7) the refusal marked it shown" "shown=[0-9]+" "$(in_state "$W" 
 in_ready "$W" T1
 expect_eq "(g8) the same ready once shown lands (exit 0)" "0" "$IN_RC"
 expect_contains "(g8) …LANDED" "LANDED T1 " "$IN_OUT"
+expect_contains "(og4) AC-2.2 …over a record whose open places are each fixed or ruled by a ruling the log holds" "- ruled $OG_ID: lib/a.sh:12" "$(cat "$OG_REC")"
 expect_contains "(g8) …and its ready entered the line, read by the extractor (g6) reads" "1" "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$REC")"
 
 section "§WORDS: the ruling walls' refusals, said by the library the wall calls"
