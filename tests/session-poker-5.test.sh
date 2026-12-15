@@ -1255,8 +1255,8 @@ expect_eq "AG-3 on the person's reply the card renders (exit 0) and closes the a
   "$AG_RC|$(ag_ask '.*reply=card.sh step1|message=[0-9a-f-]*|')"
 [ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
 ag_req ' said="carry it"'; ag_card
-expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it" "2|1" \
-  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')"
+expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
+  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
