@@ -678,15 +678,15 @@ expect_contains "RP-3b …naming the reason it lacks" "--repeat needs --why '<re
 od_poke regression-run --repeat --for T2 --why 'both'
 expect_eq "RP-3c a repeat that also names a planned run is refused (exit 1): name one act" "1|1" "$OD_RC|$(od_logs)"
 rp_size() {  # <from> <to> -> the regression row T2's size cell set from <from> to <to>, resealed
-  awk -v f="| — | $1 |" -v t="| — | $2 |" 'index($0, "| T2 | ") == 1 && (i = index($0, f)) { $0 = substr($0, 1, i - 1) t substr($0, i + length(f)) } { print }' \
+  awk -v f="| $1 | REQ-1 |" -v t="| $2 | REQ-1 |" 'index($0, "| T2 | ") == 1 && (i = index($0, f)) { $0 = substr($0, 1, i - 1) t substr($0, i + length(f)) } { print }' \
     "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN"; seal_fixture "$OD_PLAN" "$(od_lrec)"
 }
 rp_size 30 —
-expect_eq "RP-3d precondition: the regression row's size cell now states no minutes" "1" "$(/usr/bin/grep -c '^| T2 | .* | — | — | REQ-1 |' "$OD_PLAN" || :)"
+expect_eq "RP-3d precondition: the regression row's size cell now states no minutes" "1" "$(/usr/bin/grep -c '^| T2 | .* | — | REQ-1 |' "$OD_PLAN" || :)"
 od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
 expect_eq "RP-3e a repeat whose regression row states no minutes, given no --adds, is refused (exit 1) and nothing ran" "1|1|0" "$OD_RC|$(od_logs)|$(rp_n)"
 expect_contains "RP-3f …naming the size cell and the run again with its minutes stated" \
-  "the size cell of T2 gives none; run again with them stated: regression-run --repeat --why 'T6 changed lib/b.sh' --adds <minutes>" "$OD_OUT"
+  "the size cell of T2 gives none; run again with them stated: regression-run --repeat --why T6\\ changed\\ lib/b.sh --adds <minutes>" "$OD_OUT"
 rp_size — 30
 od_poke regression-run --repeat --why 'T6 changed lib/b.sh'
 expect_eq "RP-4 AC-17.1 code past the last full run: the repeat runs at C (exit 0, a second log)" "0|2|yes" \
