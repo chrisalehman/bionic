@@ -8,7 +8,7 @@
 #
 # Nothing moves while a `*.plan.md` under plans/<slug>/ is `run_open` (lib/run.sh) or epic.plan.md names an
 # undelivered wave. `archive-on-close: false` is read first and stops
-# everything. Refused before any `mv`, so nothing moves in part: a destination that exists, or an
+# everything. Refused before any `mv`, so nothing moves in part: a file whose place holds other bytes, or an
 # `<archive-root>/<project>/origin` naming another root. The origin file is written only once a move
 # is about to happen.
 #
@@ -180,7 +180,7 @@ archive_run() {
   local -a leaders=(specs plans adrs)
   local -a srcs=()
   local -a dests=()
-  local i leader src rel dest
+  local i leader src rel dest act
   i=0
   while [ "$i" -lt 3 ]; do
     leader="${leaders[$i]}"
@@ -203,37 +203,46 @@ archive_run() {
     return 0
   fi
 
-  # Every destination is checked before any mv.
-  i=0
-  while [ "$i" -lt "${#dests[@]}" ]; do
-    if [ -e "${dests[$i]}" ]; then
-      printf 'bionic: archive refused — occupied slot at %s (source untouched)\n' "${dests[$i]}"
+  for act in check move; do
+    if [ "$act" = move ]; then
+      # mkdir's own error is dropped: the line below names the path and the reason.
+      mkdir -p "$dest_base" 2>/dev/null || {
+        printf 'bionic: archive refused — could not create %s\n' "$dest_base"
+        return 1
+      }
+      [ -f "$origin_file" ] || printf '%s\n' "$root" > "$origin_file"
+    fi
+    i=0
+    while [ "$i" -lt "${#srcs[@]}" ]; do
+      _archive_tree "$act" "${srcs[$i]}" "${dests[$i]}" || return 1
+      i=$((i + 1))
+    done
+  done
+  return 0
+}
+
+# _archive_tree <check|move> <src> <dest> -> <src>'s files onto <dest>, a copy the archive holds dropped: a rerun finishes
+_archive_tree() {
+  local f to same=0 held="" at="nothing was moved"
+  [ "$1" = check ] || at="the files before it were moved"
+  while IFS= read -r -d '' f; do
+    to="$3${f#"$2"}"
+    if [ -e "$to" ] || [ -L "$to" ]; then
+      if [ -f "$to" ] && cmp -s "$f" "$to"; then
+        [ "$1" = check ] || { rm -f "$f"; same=$((same + 1)); }
+        continue
+      fi
+      printf 'bionic: archive refused — %s already holds other content; %s\n' "$to" "$at"
       return 1
     fi
-    i=$((i + 1))
-  done
-
-  # mkdir's own error is dropped: the line below already names the path and the reason.
-  mkdir -p "$dest_base" 2>/dev/null || {
-    printf 'bionic: archive refused — could not create %s\n' "$dest_base"
-    return 1
-  }
-  [ -f "$origin_file" ] || printf '%s\n' "$root" > "$origin_file"
-
-  local moved=""
-  i=0
-  while [ "$i" -lt "${#srcs[@]}" ]; do
-    mkdir -p "$(dirname "${dests[$i]}")"
-    if mv "${srcs[$i]}" "${dests[$i]}"; then
-      printf 'bionic: archived %s -> %s\n' "${srcs[$i]}" "${dests[$i]}"
-      moved="yes"
-    else
-      printf 'bionic: archive refused — mv failed for %s -> %s\n' "${srcs[$i]}" "${dests[$i]}"
+    [ "$1" = check ] && continue
+    { mkdir -p "${to%/*}" && mv "$f" "$to"; } 2>/dev/null || {
+      printf 'bionic: archive refused — mv failed for %s -> %s; %s\n' "$f" "$to" "$at"
       return 1
-    fi
-    i=$((i + 1))
-  done
-
-  [ -n "$moved" ] && return 0
-  return 1
+    }
+  done < <(find "$2" ! -type d -print0 2>/dev/null)
+  [ "$1" = check ] && return 0
+  [ ! -d "$2" ] || find "$2" -depth -type d -empty -delete 2>/dev/null
+  [ "$same" = 0 ] || held=" ($same already there)"
+  printf 'bionic: archived %s -> %s%s\n' "$2" "$3" "$held"
 }

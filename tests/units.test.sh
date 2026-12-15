@@ -673,10 +673,18 @@ db_poke() {  # <poker> <repo> <id> <files> <born> -> DB_OUT, DB_RC: the step-4 b
   local p t=review; p="$(sed -n 's/^plan=//p' "$2/.bionic/tmp/engaged-$DB_SID.state")"; DB_RC=0
   [ "$5" != own ] || t=own
   awk -v r="| $3 | 4 | build | Fix $3. The defect is gone. · born: $t | — | 30 | REQ-1 | $4 | — |" '/^\| T5 \| 5 \|/ { sub(/T1, T2/, "&, " id) } { print } /^\| T5 \| 5 \|/ { print r }' id="$3" "$p" > "$p.t" && mv "$p.t" "$p"
-  case "${DB_NO_CAUSE:-}:$5" in :regression*) ;; :*) db_cause "$p" "$3" ;; esac
+  case "${DB_NO_CAUSE:-}:$5" in *:regression*) ;; :*) db_cause "$p" "$3" ;; *) printf '\n## %s — Fix %s\n\nchanges: none\n' "$3" "$3" >> "$p" ;; esac
   db_ta "$@"
 }
-db_cause() { printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\n' "$2" "$2" >> "$1"; }
+# db_cause <plan> <id>: the row's section states its cause and that it changes none; a section DB_NO_CAUSE wrote, holding
+# only the changes line, gains the cause line under its heading.
+db_cause() {
+  if /usr/bin/grep -q "^## $2 " "$1"; then
+    awk -v h="## $2 " '{ print } index($0, h) == 1 { print ""; print "cause: the defect · belongs: lib · removes · removed by: the fix" }' "$1" > "$1.t" && mv "$1.t" "$1"
+  else
+    printf '\n## %s — Fix %s\n\ncause: the defect · belongs: lib · removes · removed by: the fix\nchanges: none\n' "$2" "$2" >> "$1"
+  fi
+}
 db_ta() {
   DB_RC=0
   DB_OUT="$(cd "$2" && env CLAUDE_CODE_SESSION_ID="$DB_SID" HOME="$DB_ROOT/home" CLAUDE_CONFIG_DIR="$DB_ROOT/config" \
@@ -808,6 +816,12 @@ expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own 
   "0|yes" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · counted 1 of 2")"
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_eq "OWN-1c …and the one counter counts it against fix-cap:" "T6	own	counted" "$(db_lib units_born_counted "$OW_P")"
+expect_contains "OWN-1d AC-35.1 …and its own call carries the row's size as the minutes it adds" "|belongs=lib|adds=30|opinion=o" \
+  "$(/usr/bin/grep -h '|ev=ruling|.*|row=T6|' "$(db_log "$OW_R")" 2>/dev/null || true)"
+OW_R="$(db_repo own-adds)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own --adds 5
+expect_eq "OWN-1e AC-35.1 a row's size is its minutes: task-add --adds is the usage error (exit 2), and nothing is born" "2|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "task-add takes no --adds")|$(own_ev "$OW_R" T6)"
 OW_R="$(db_repo own-cap)"
 OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
@@ -845,8 +859,8 @@ db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-6a AC-16.1 the cap full and no --why: a raise says why, so the row is refused (exit 1) naming it, and no raise and no born event is written" \
   "1|yes|0|0" "$DB_RC|$(own_has "$DB_OUT" "a raise of fix-cap says why: task-add T6 --born")|$(own_born_n "$OW_R")|$(own_raises "$OW_R")"
 db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is full and the row is owed'
-expect_eq "OWN-6a2 …and with its --why the same row is born (exit 0), one raise, and the raise's event holds the reason" \
-  "0|1|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(/usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|why=the cap is full and the row is owed|' "$(db_log "$OW_R")")"
+expect_eq "OWN-6a2 …and with its --why the same row is born (exit 0), one raise, and the raise's event holds the reason and the row's size as its minutes" \
+  "0|1|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(/usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|why=the cap is full and the row is owed|adds=30|' "$(db_log "$OW_R")")"
 own_cap_row own-raise-refused
 chmod a-w "$(db_log "$OW_R")"
 db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is full and the row is owed'
@@ -960,7 +974,7 @@ cl_case() {  # <poker> <born> -> `<rc>|<line printed>|<born events>` without the
 }
 expect_eq "CL-1 --born <record>#1 with no cause line is refused, printing the line, and born with it" "1|1|0 0|1" "$(cl_case "$DB_POKER" "$DB_CARRIED/critic.md#1")"
 expect_eq "CL-2 --born own the same" "1|1|0 0|1" "$(cl_case "$DB_POKER" own)"
-DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, ')"
+DBM_CAUSE="$(db_mutant cause 'die "REFUSED — [$]TA_ID is [$]TA_OF, and its section states no cause line')"
 expect_eq "CL-3 precondition: the mutant removes the one refusal, parses, and differs" "1 0 differs" "$(db_mut_ok cause "$DBM_CAUSE")"
 expect_eq "CL-3b with the section unread, CL-1's row is born without the line, and the second add, with the line, is refused as registered already: one born event" "0|0|1 1|1" "$(cl_case "$DBM_CAUSE" "$DB_CARRIED/critic.md#1")"
 

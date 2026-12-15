@@ -375,7 +375,7 @@ expect_eq "AW-5a …and no waiver item is left open" "" "$(sev_owed | cut -f1 | 
 # register when the session is bound to a plan.
 SEV_ROSTER="$(roster_of "$RSEV" "$SID")"
 SEV_RL="${S46_LIB%/*}"
-SEV_RID="$( ( . "$SEV_RL/roster.sh" && { [ -f "$SEV_ROSTER" ] || roster_header > "$SEV_ROSTER"; } && ruling_record "$SEV_ROSTER" w-ruled 'hold the line' 'cause=a writer asked' 'belongs=in the writer row' ) )"
+SEV_RID="$( ( . "$SEV_RL/roster.sh" && { [ -f "$SEV_ROSTER" ] || roster_header > "$SEV_ROSTER"; } && ruling_record "$SEV_ROSTER" w-ruled 'hold the line' 'cause=a writer asked' 'belongs=in the writer row' adds=0 ) )"
 ( cd "$RSEV" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && owed_open "ruling:$2" "ruling unread: $2" "poker: ruling unread"' _ "$SEV_RL" "$SEV_RID" ) >/dev/null 2>&1
 expect_contains "RPC-1 the unread ruling's item is open on the session's ledger, in the run's register" "ruling:$SEV_RID" "$(sev_owed | cut -f1)"
 ( . "$SEV_RL/roster.sh" && ruling_stamp "$SEV_ROSTER" "$SEV_RID" w-ruled shown=1 by=ack ) >/dev/null 2>&1
@@ -1020,6 +1020,8 @@ for rp_c in "critic-adversarial-x.md@rf9b a suffix that is not a number" "critic
   rp_f="${rp_c%%@*}"; rp_rec "$rp_f" "$RP_BASE" "$RP_D"; rp_add "$rp_f"
   expect_eq "${rp_c#*@} is no pass of the reviewer's record: refused (exit 1), nothing registered" "1|0" "$RC|$(rp_regs "$rp_f")"
   expect_contains "${rp_c#*@}: …the refusal says the record is not the reviewer's" "was not written by the reviewer w-crit" "$OUT"
+  expect_contains "${rp_c#*@}: …and names the first reading's spelling" "$RP_ADV" "$OUT"
+  expect_contains "${rp_c#*@}: …and the numbered form of a later reading" "${RP_ADV%.md}-<n>.md" "$OUT"
 done
 mkdir -p "$RP/.bionic/docs/record/wave-02-other"
 rp_rec ../wave-02-other/critic-adversarial-2.md "$RP_BASE" "$RP_D"
@@ -1046,6 +1048,31 @@ expect_eq "rf9j …and -1, -x, -02, a suffix after .md, another stem, another fo
      printf '%s|' "$(rp_pass "$RP_CELL" .bionic/docs/record/wave-02-other/critic-adversarial-2.md)" "$(rp_pass "$RP_CELL" "$RP_ADV")"
      rp_pass "$RP_CELL" a-2.sh)"
 POKE_BOUND="$RP_BOUND_WAS"
+
+section "§LATER-RECORD: a review row of a question already read is given that reading's own record, the next free numbered name"
+# On the single-rigor plan of §REVIEW-FILES the rendered Files name one record per question. A question with a
+# registered reading is named `critic-<q>-<n>.md`, n the next number from 2 past its newest reading's; a question
+# with none keeps `critic-<q>.md`, so the three questions of one row are numbered each on its own.
+LR_REC="$VC_REC"
+lr_cell() { s48_row "$VC_P" "$1" | cut -d'|' -f"$2"; }  # <row> <8 Files | 9 artifact>
+lr_read() {  # <record name> <question> -> a registered passing reading of <question> in the record folder
+  sp_fact "$VC_P" "proved: kind=review head=abcdef1234 at=2026-10-22T12:00:00Z evidence=record/wave-01-fixture/$1 question=$2 reader=critic result=pass scope=whole"
+}
+lr_read critic-evidence.md evidence
+TA_PASTE=1 ta_add "$VC" T14 6 review "the critic's second read. The critic reads the run again." critic — 30 REQ-1 — head
+expect_eq "LR-1 AC-7.1 a review row of a question with one registered reading names the second reading's record, the other questions' first"   "0|$LR_REC/critic-evidence-2.md, $LR_REC/critic-adversarial.md, $LR_REC/critic-structure.md" "$RC|$(lr_cell T14 8)"
+[ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT" | head -4
+expect_eq "LR-1b …its artifact cell, the record its landing takes, is that second record" "$LR_REC/critic-evidence-2.md" "$(lr_cell T14 9)"
+lr_read critic-evidence-2.md evidence; lr_read critic-adversarial.md adversarial
+TA_PASTE=1 ta_add "$VC" T15 6 review "the critic's third read. The critic reads the run again." critic — 30 REQ-1 — head
+expect_eq "LR-2 …a question read twice is named for its third reading, one read once for its second, one unread for its first"   "0|$LR_REC/critic-evidence-3.md, $LR_REC/critic-adversarial-2.md, $LR_REC/critic-structure.md|$LR_REC/critic-evidence-3.md" \
+  "$RC|$(lr_cell T15 8)|$(lr_cell T15 9)"
+poke "$VC" brief T15 lr-T15
+LR_BRIEF="$(cat "$VC/$VC_REC/briefs/lr-T15.md" 2>/dev/null)"
+expect_contains "LR-3 the brief of that row names the third reading as its expected artifact" "Expected artifact: $LR_REC/critic-evidence-3.md" "$LR_BRIEF"
+TA_PASTE=1 ta_add "$VC" T16 6 review "the critic's read of the code. The critic reads the code once." critic — 30 REQ-1 — --questions structure
+expect_eq "LR-4 a row declaring only structure, read none, is named for the first reading, though the others were read" \
+  "0|$LR_REC/critic-structure.md" "$RC|$(lr_cell T16 8)"
 
 section "§ADV-LISTED: the adversarial reviewer's checks say a finding of a kind that can be listed names every case and how the list was made, and a guardrail's fix is written as what may pass"
 ADV_PAGE="payload/context/checks-adversarial.md"

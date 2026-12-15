@@ -588,7 +588,7 @@ if [ -n "$PLAN" ] && [ -n "$DP_BOUND_REC" ]; then
       fi
       dispatch_say approval-waits "$DP_AW_ID" "$DP_AW_NAME" "$DP_ROW_NAME" "$PLAN" "$HOOK_DIR"
       if declare -F owed_open >/dev/null 2>&1; then
-        OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
+        OWED_ROOT="$BIONIC_ROOT" OWED_SID="$BIONIC_SID" owed_open --answers approved "approve:${DP_AW_NAME}" "approval: ${DP_AW_NAME}" \
           "${DISPATCH_FACT} (${DISPATCH_FIX})" >/dev/null 2>&1 || :
       fi
       DP_AW_RC=0; proof_approved "$PLAN" "$DP_AW_NAME" </dev/null || DP_AW_RC=$?

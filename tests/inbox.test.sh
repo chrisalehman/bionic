@@ -76,7 +76,7 @@ in_poker() {  # <root> <verb> [args...]
   IN_OUT="$( cd "$r" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$POKER" "$@" 2>&1 )"; IN_RC=$?
 }
 # A ruling with every fact; §SHAPE drives the facts one at a time.
-in_rule() { in_poker "$1" rule "${@:2}" --cause 'a writer asked' --belongs 'its row'; }
+in_rule() { in_poker "$1" rule "${@:2}" --cause 'a writer asked' --belongs 'its row' --adds 5; }
 # A claude that answers: it prints the reply file and adds a line to the count file per ask.
 OP_DIR="$WORLD_ROOT/opinion"
 mkdir -p "$OP_DIR" && printf '#!/bin/sh\necho ask >> "${0%%/*}/count"; cat "${0%%/*}/reply"\n' > "$OP_DIR/claude" && chmod +x "$OP_DIR/claude"
@@ -236,6 +236,42 @@ expect_contains "(k5) control: a fresh ruling, the same call shape, is carried" 
 expect_false "(k5) …and once it is pushed the flag is down" test -e "$FLAG"
 ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$K_ID3" ) >/dev/null 2>&1
 
+section "§OPEN-GUARD: no ready while a place the writer left open has neither a fix nor a ruling (AC-2.2)"
+# fails-when: ready queues the row with a place of its record's `## Open` unanswered, a ruled mark naming an id the run's
+# log lacks reads answered, or the refusal names none of the places. §GUARD's (g8) lands T1 over the answered record.
+OG_REC="$W/.bionic/docs/record/wave-x/T1.md"
+og_unread() { in_poker "$W" rulings wx-T1; printf '%s\n' "$IN_OUT" | sed -n 's/.*ruling \([^ ]*\) wx-T1 recorded=[0-9]* \(pushed=[0-9]* \)\{0,1\}unread —.*/\1/p'; }
+OG_UNREAD="$(og_unread)"
+expect_nonempty "(og0) §PUSH left a ruling for wx-T1 pushed and unread, which ready would refuse first" "$OG_UNREAD"
+for OG_ID in $OG_UNREAD; do ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1; done
+expect_eq "(og0) …each acknowledged, none stands unread, read by the same extractor" "" "$(og_unread)"
+printf '# T1\n\n## Assumptions\n\n- A-T1.1 — kept.\n\n## Open\n\n- lib/a.sh:12 the empty list is not handled\n- lib/b.sh:3 the second caller is\n  not checked\n- fixed: lib/c.sh:9 the tab split\n\n## Reuse\n\n- lib/d.sh:4 a reuse line, no place\n' > "$OG_REC"
+in_ready "$W" T1
+OG_OUT1="$IN_OUT"
+expect_eq "(og1) wx-T1's ready with two places open is refused (exit 2)" "2" "$IN_RC"
+expect_contains "(og1) …saying why" "REFUSED reason=open-place row=T1" "$OG_OUT1"
+expect_contains "(og1) …naming the first place" "lib/a.sh:12 the empty list is not handled" "$OG_OUT1"
+expect_contains "(og1) …and the second, its carried line joined" "lib/b.sh:3 the second caller is not checked" "$OG_OUT1"
+expect_absent "(og1) …and not the place marked fixed" "lib/c.sh:9" "$OG_OUT1"
+expect_absent "(og1) …nor an item of another heading" "lib/d.sh:4" "$OG_OUT1"
+expect_eq "(og1) …and nothing entered the line: the log holds no ready of T1" "0" "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$REC")"
+sed -i.bak -e 's/^- lib\/a\.sh:12 /- ruled r-no-such-ruling: lib\/a.sh:12 /' -e 's/^- lib\/b\.sh:3 /- fixed: lib\/b.sh:3 /' "$OG_REC"
+in_ready "$W" T1
+OG_OUT2="$IN_OUT"
+expect_eq "(og2) a place marked ruled by an id the run's log lacks still refuses (exit 2)" "2" "$IN_RC"
+expect_contains "(og2) …naming that place and the id it lacks" \
+  "ruled r-no-such-ruling: lib/a.sh:12 the empty list is not handled — no ruling r-no-such-ruling is in the run's log" "$OG_OUT2"
+expect_absent "(og2) …and not the place since marked fixed" "lib/b.sh:3" "$OG_OUT2"
+in_rule "$W" wx-T1 'the empty list is the caller'"'"'s to handle'
+OG_ID="$(in_rid "$IN_OUT")"
+expect_nonempty "(og3) a ruling for wx-T1 answers the place" "$OG_ID"
+( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1
+og_open() { bash -c '. "$1" && line_open_places "$2" T1' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" 2>&1; }
+expect_contains "(og3) the reader the refusal reads lists the place while its mark names the missing id" \
+  "ruled r-no-such-ruling: lib/a.sh:12" "$(og_open)"
+sed -i.bak "s/^- ruled r-no-such-ruling: /- ruled $OG_ID: /" "$OG_REC"
+expect_eq "(og3) …and once marked with the ruling's id, lists none" "" "$(og_open)"
+
 section "§GUARD: no commit and no ready against an unread ruling (AC-1.4)"
 
 in_walls "$W" b00T2 'git commit -m "T2: work"'
@@ -270,6 +306,7 @@ expect_regex "(g7) the refusal marked it shown" "shown=[0-9]+" "$(in_state "$W" 
 in_ready "$W" T1
 expect_eq "(g8) the same ready once shown lands (exit 0)" "0" "$IN_RC"
 expect_contains "(g8) …LANDED" "LANDED T1 " "$IN_OUT"
+expect_contains "(og4) AC-2.2 …over a record whose open places are each fixed or ruled by a ruling the log holds" "- ruled $OG_ID: lib/a.sh:12" "$(cat "$OG_REC")"
 expect_contains "(g8) …and its ready entered the line, read by the extractor (g6) reads" "1" "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$REC")"
 
 section "§WORDS: the ruling walls' refusals, said by the library the wall calls"
@@ -305,7 +342,9 @@ expect_eq "(w8) an id no ruling carries has no writer, and the verb refuses it, 
 section "§SHAPE: a new call states its cause and where the thing belongs, and carries no verdict (AC-8.2)"
 
 # fails-when: a call missing a fact is written (sh2-sh7, sh11); --removes or --fences is still taken (sh8); a stamp
-# or an adopted line is refused (sh9, sh10); a line past the door writes a ruling or a call's cause= (sh12).
+# or an adopted line is refused (sh9, sh10); a line past the door writes a ruling or a call's cause= (sh12). A call that
+# names no task is written with no minutes, or with minutes that are no whole number (sh13-sh15, so7); a row whose size
+# cell states none has its own call written (ta3).
 in_bytes() { cksum < "$1"; }
 in_ack() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$IN_SID" bash "$POKER" ruling-ack "$2" ) >/dev/null 2>&1; }
 sh_door() {  # -> `<file> <function>[ cause]` per line of hooks/ and payload/scripts/ handing a line to _ruling_log
@@ -318,20 +357,21 @@ expect_eq "(sh12) PASS §SHAPE only _ruling_put and ruling_call hand a line to _
   "roster.sh _ruling_put|roster.sh ruling_call cause" "$(sh_door | paste -sd'|' -)"
 
 SH_N="$(/usr/bin/grep -c . "$REC")"
-in_poker "$W" rule wx-T2 'split the ledger on tabs' --cause 'it splits on commas' --belongs 'lib/ledger.sh'
+in_poker "$W" rule wx-T2 'split the ledger on tabs' --cause 'it splits on commas' --belongs 'lib/ledger.sh' --adds 20
 SH_ID1="$(in_rid "$IN_OUT")"
 expect_eq "(sh1) rule with its cause and where it belongs is recorded (exit 0)" "0" "$IN_RC"
 SH_L1="$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID1}|.*|recorded=" "$REC")"
 expect_eq "(sh1) …two events of the run, the opinion and the call" "2 1" "$(( $(/usr/bin/grep -c . "$REC") - SH_N )) $(printf '%s\n' "$SH_L1" | /usr/bin/grep -c .)"
 expect_contains "(sh1) …holding its facts, made by the verb" "|cause=it splits on commas|belongs=lib/ledger.sh|" "$SH_L1"
 expect_contains "(sh1) …and by=rule, the decision as its text" "|by=rule|text=split the ledger on tabs|" "$SH_L1"
+expect_contains "(sh1) …and the minutes it adds, stated, beside where it belongs" "|belongs=lib/ledger.sh|adds=20|opinion=o" "$SH_L1"
 expect_absent "(sh1) PASS §SHAPE a call line holds no kind=" "kind=" "$SH_L1"
-in_poker "$W" rule wx-T2 'keep the old split' --cause $'the comma\nreader' --belongs b
+in_poker "$W" rule wx-T2 'keep the old split' --cause $'the comma\nreader' --belongs b --adds 0
 SH_ID2="$(in_rid "$IN_OUT")"
 expect_contains "(sh1) a line break in a fact is folded" "|cause=the comma reader|belongs=b|" \
   "$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID2}|.*|recorded=" "$REC")"
 
-IN_CALL=(rule wx-T2 'a call missing a fact')
+IN_CALL=(rule wx-T2 'a call missing a fact' --adds 5)
 in_refused() {  # <tag> <words> <args after IN_CALL...>
   local tag="$1" want="$2" lb rb; shift 2
   lb="$(in_bytes "$REC")"; rb="$(in_bytes "$ROSTER")"
@@ -344,9 +384,9 @@ in_refused sh2 "bionic: call refused — no cause" --belongs b
 expect_absent "(sh2) …and no fact it was given" "no belongs" "$IN_OUT"
 in_refused sh3 "bionic: call refused — no belongs" --cause c
 expect_absent "(sh3) …and no fact it was given" "no cause" "$IN_OUT"
-IN_CALL=(rule wx-T2)
+IN_CALL=(rule wx-T2 --adds 5)
 in_refused sh4 "bionic: call refused — no decision" --cause c --belongs b
-IN_CALL=(rule wx-T2 'a call missing a fact')
+IN_CALL=(rule wx-T2 'a call missing a fact' --adds 5)
 in_refused sh6 "bionic: call refused — no cause" --cause '   ' --belongs b
 in_refused sh7 "bionic: call refused — no cause" --belongs b --files+ lib/shape.sh
 SH_ROW="$(roster_row_for_id "$ROSTER" b00T2)"
@@ -355,6 +395,11 @@ expect_absent "(sh7) …and the refused call's grant widened nothing" "lib/shape
 in_refused sh8 "unknown argument for rule: --removes" --cause c --belongs b --removes
 expect_contains "(sh8) PASS §SHAPE --removes is refused as an unknown flag" "unknown argument for rule: --removes" "$IN_OUT"
 in_refused sh8b "unknown argument for rule: --fences" --cause c --belongs b --fences l
+IN_CALL=(rule wx-T2 'a call missing a fact')
+in_refused sh13 "bionic: call refused — no minutes it adds" --cause c --belongs b
+expect_absent "(sh13) …and no fact it was given" "no cause" "$IN_OUT"
+in_refused sh14 "bionic: call refused — soon is no whole number of minutes" --cause c --belongs b --adds soon
+in_refused sh15 "rule --adds takes a value." --cause c --belongs b --adds
 
 in_ack "$W" "$SH_ID1"
 SH_S="$(/usr/bin/grep "^run/v1|ev=ruling|id=${SH_ID1}|.*|shown=" "$REC")"
@@ -377,21 +422,24 @@ expect_contains "(sh11) …naming the cause it lacks" "bionic: call refused — 
 
 # fails-when: an own call missing a fact is written (so2-so4, ta2); --removes is still taken (so6); one with every fact
 # writes no call beside its round or its birth (so1, ta1), or a writer's rulings read it (so5).
-in_poker "$W" decisions put D1 'the split' --holds none
+in_poker "$W" decisions put D1 'the split' --holds none --options 2
 expect_eq "(so0) precondition: D1 is put on the run (exit 0)" "0" "$IN_RC"
-IN_CALL=(decisions rule D1 --own 'tabs')
+IN_CALL=(decisions rule D1 --own 'tabs' --adds 7)
 in_refused so2 "bionic: call refused — no cause" --belongs b
 in_refused so3 "bionic: call refused — no belongs" --cause c
 in_refused so6 "decisions rule takes the decision's number" --cause c --belongs b --removes
-IN_CALL=(decisions rule D1 --own '')
-in_refused so4 "bionic: call refused — no decision" --cause c --belongs b
 IN_CALL=(decisions rule D1 --own 'tabs')
+in_refused so7 "bionic: call refused — no minutes it adds" --cause c --belongs b
+IN_CALL=(decisions rule D1 --own 'tabs' --adds 7)
+IN_CALL=(decisions rule D1 --own '' --adds 7)
+in_refused so4 "bionic: call refused — no decision" --cause c --belongs b
+IN_CALL=(decisions rule D1 --own 'tabs' --adds 7)
 SH_N="$(/usr/bin/grep -c . "$REC")"; SO_F="$( cd "$W" && ruling_fold "$ROSTER" )"
 in_poker "$W" "${IN_CALL[@]}" --cause c --belongs b
 SO_NEW="$(tail -n "+$((SH_N + 1))" "$REC")"; SO_L="$(/usr/bin/grep '^run/v1|ev=ruling|' <<< "$SO_NEW")"
 expect_eq "(so1) decisions rule --own with every fact: its round and one call (exit 0)" "0 1 1" \
   "$IN_RC $(/usr/bin/grep -c '^run/v1|ev=decision|.*|d=D1|verb=ruled|' <<< "$SO_NEW") $(/usr/bin/grep -c . <<< "$SO_L")"
-expect_regex "(so1) …no writer's, by its id, holding its facts" "\|id=r[0-9][^|]*\|row=\|writer=-\|d=D1\|recorded=[0-9]+\|cause=c\|belongs=b\|opinion=o" "$SO_L"
+expect_regex "(so1) …no writer's, by its id, holding its facts" "\|id=r[0-9][^|]*\|row=\|writer=-\|d=D1\|recorded=[0-9]+\|cause=c\|belongs=b\|adds=7\|opinion=o" "$SO_L"
 expect_contains "(so1) …by=decision, the rule as its text" "|by=decision|text=tabs|" "$SO_L"
 expect_absent "(so1) …and no kind=" "kind=" "$SO_L"
 expect_nonempty "(so5) the writers' rulings are read" "$SO_F"
@@ -399,10 +447,10 @@ expect_eq "(so5) …the own one none of them" "$SO_F" "$( cd "$W" && ruling_fold
 
 TW="$(world_repo)"; TP="$TW/.bionic/docs/plans/epic-x/wave-x.plan.md"; TREC="$(run_log "$TP")"
 awk '{ print } /^working-branch: / { print "fix-cap: 3" }' "$TP" > "$TP.n" && mv "$TP.n" "$TP"
-ta_row() {  # <id> -> the row, born own, and its section opening on what is decided
-  awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | 10 | REQ-1 | T1.txt | — |" \
+ta_row() {  # <id> [<size>] -> the row, born own, of size 10 or <size>, and its section opening on what is decided
+  awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | ${2:-10} | REQ-1 | T1.txt | — |" \
     '{ print } /^\| T2 \|/ { print r }' "$TP" > "$TP.n" && mv "$TP.n" "$TP" &&
-    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\n' "$1" >> "$TP"
+    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" >> "$TP"
 }
 ta_try() {  # <id> <cause> [<claude dir>] -> task-add <id> --born own; TA_ADDS the events it wrote but unborn
   local n
@@ -420,8 +468,13 @@ expect_contains "(ta2) …naming it" "bionic: call refused — no belongs" "$IN_
 ta_try T9 'c · removed by: r · belongs: b'
 TA_L="$(printf '%s\n' "$TA_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 expect_eq "(ta1) with every fact: one call and born (exit 0)" "0|opinion ruling born" "$IN_RC|$TA_ADDS"
-expect_regex "(ta1) …no writer's, by its id, holding its facts" "\|id=r[0-9][^|]*\|row=T9\|writer=-\|recorded=[0-9]+\|cause=c\|belongs=b\|opinion=o" "$TA_L"
+expect_regex "(ta1) …no writer's, by its id, holding its facts" "\|id=r[0-9][^|]*\|row=T9\|writer=-\|recorded=[0-9]+\|cause=c\|belongs=b\|adds=10\|opinion=o" "$TA_L"
 expect_contains "(ta1) …by=task-add, the section's first sentence as its text" "|by=task-add|text=Read the ledger by tabs.|" "$TA_L"
+ta_row T11 '—'
+ta_try T11 'c · removed by: r · belongs: b'
+expect_eq "(ta3) a row whose size cell states no minutes: its own call is refused (exit 1), nothing written, the plan unchanged" "1||$TA_PB" "$IN_RC|$TA_ADDS|$(in_bytes "$TP")"
+expect_contains "(ta3) …naming the cell" "T11's size cell states no minutes" "$IN_OUT"
+expect_contains "(ta3b) …and the way back: the cell given its minutes, the same call run again" "Fix: write its minutes in that cell, then run again: bash" "$IN_OUT"
 
 section "§DOOR: a call asks the second opinion once and records the answer before the call; a grant asks nothing (AC-8.1)"
 
@@ -430,7 +483,7 @@ section "§DOOR: a call asks the second opinion once and records the answer befo
 in_new() { tail -n "+$(( $1 + 1 ))" "$REC"; }  # <lines before> -> the run's lines written since
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" rule wx-T2 'read the ledger by tabs' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh'
+in_ask "$W" rule wx-T2 'read the ledger by tabs' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --adds 5
 DR_ID="$(in_rid "$IN_OUT")"; DR_NEW="$(in_new "$DR_N")"
 expect_eq "(d1) a call the opinion passes is recorded (exit 0)" "0" "$IN_RC"
 expect_eq "(d1) PASS §DOOR rule appends ev=opinion before its ev=ruling" "opinion ruling" \
@@ -444,7 +497,7 @@ expect_regex "(d2) …the facts' sum, the answer, the model and the seconds" \
 expect_contains "(d2) the call names that opinion and its answer" \
   "|id=$DR_ID|row=T2|writer=wx-T2|recorded=" "$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 expect_contains "(d2) …in the order of the call line" \
-  "|cause=the reader splits on commas|belongs=lib/ledger.sh|opinion=$DR_OID|answer=pass|by=rule|text=read the ledger by tabs|" \
+  "|cause=the reader splits on commas|belongs=lib/ledger.sh|adds=5|opinion=$DR_OID|answer=pass|by=rule|text=read the ledger by tabs|" \
   "$(printf '%s\n' "$DR_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
 in_ack "$W" "$DR_ID"
 
@@ -462,7 +515,7 @@ in_ack "$W" "$DR_GID"
 
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" rule wx-T2 'keep the door path' --cause 'the reader splits' --belongs 'lib/ledger.sh' --files+ lib/door.sh
+in_ask "$W" rule wx-T2 'keep the door path' --cause 'the reader splits' --belongs 'lib/ledger.sh' --adds 5 --files+ lib/door.sh
 DR_AID="$(in_rid "$IN_OUT")"
 expect_eq "(d5) a call whose grant amend refuses, the call recorded first, exits 2" "2" "$IN_RC"
 expect_nonempty "(d5) …the call's id printed" "$DR_AID"
@@ -474,7 +527,7 @@ expect_contains "(d5) …the call on record by its id" "|id=$DR_AID|row=T2|write
 in_ack "$W" "$DR_AID"
 
 DR_N="$(/usr/bin/grep -c . "$REC")"
-in_poker "$W" rule wx-T2 'name the reader once' --cause 'two readers' --belongs 'lib/ledger.sh'
+in_poker "$W" rule wx-T2 'name the reader once' --cause 'two readers' --belongs 'lib/ledger.sh' --adds 5
 DR_NID="$(in_rid "$IN_OUT")"
 expect_eq "(d4) with no answer, the call is still recorded (exit 0)" "0" "$IN_RC"
 expect_contains "(d4) …answer=none on the call" "|opinion=o" "$(in_new "$DR_N" | /usr/bin/grep '^run/v1|ev=ruling|')"
@@ -487,10 +540,10 @@ in_ack "$W" "$DR_NID"
 # fails-when: decisions rule --own or task-add --born own records its call without asking, or its round or its birth
 # before the call (d6, d7).
 dr_kinds() { printf '%s\n' "$1" | sed -nE 's/^run\/v1\|ev=(opinion|ruling|decision|born)\|.*/\1/p' | paste -sd' ' -; }
-in_poker "$W" decisions put D2 'the door' --holds none
+in_poker "$W" decisions put D2 'the door' --holds none --options 2
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" decisions rule D2 --own 'one door' --cause 'two writers' --belongs 'lib/roster.sh'
+in_ask "$W" decisions rule D2 --own 'one door' --cause 'two writers' --belongs 'lib/roster.sh' --adds 5
 DR_NEW="$(in_new "$DR_N")"
 expect_eq "(d6) PASS §DOOR decisions rule --own appends ev=opinion before its ev=ruling, then its round (exit 0)" \
   "0|opinion ruling decision|1" "$IN_RC|$(dr_kinds "$DR_NEW")|$(op_count)"
@@ -506,7 +559,7 @@ section "§OBJECTED: an objected call is not written; kept over the objection, i
 # fails-when: an objected call is written (ob1); --kept asks again (ob2); --kept with no objection on record writes (ob3).
 op_reply '{\"ok\": false, \"reason\": \"x\"}'
 OB_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" rule wx-T2 'wrap the comma reader' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh'
+in_ask "$W" rule wx-T2 'wrap the comma reader' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --adds 5
 OB_NEW="$(in_new "$OB_N")"
 expect_eq "(ob1) an objected call exits 1" "1" "$IN_RC"
 expect_eq "(ob1) …one opinion line, the objection, and no call" "1 0" \
@@ -515,7 +568,7 @@ expect_contains "(ob1) …the reason printed" "bionic: the second opinion object
 expect_contains "(ob1) …and both ways on" \
   "change the call and run again, or keep it with --kept '<why the design it names does not fit>'" "$IN_OUT"
 OB_OID="$(printf '%s\n' "$OB_NEW" | sed -n 's/^run\/v1|ev=opinion|id=\(o[0-9][^|]*\)|.*/\1/p')"
-in_ask "$W" rule wx-T2 'wrap the comma reader' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --kept 'y'
+in_ask "$W" rule wx-T2 'wrap the comma reader' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --adds 5 --kept 'y'
 OB_ID="$(in_rid "$IN_OUT")"; OB_NEW="$(in_new "$OB_N")"
 expect_eq "(ob2) the same call kept over it is recorded (exit 0)" "0" "$IN_RC"
 expect_eq "(ob2) …one call line" "1" "$(printf '%s\n' "$OB_NEW" | /usr/bin/grep -c '^run/v1|ev=ruling|')"
@@ -524,18 +577,18 @@ expect_contains "(ob2) …naming the objection it is kept over, and why" \
 expect_eq "(ob2) PASS §OBJECTED --kept asks no second time" "1" "$(op_count)"
 in_ack "$W" "$OB_ID"
 OB_LB="$(in_bytes "$REC")"; OB_RB="$(in_bytes "$ROSTER")"
-in_ask "$W" rule wx-T2 'never objected to' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --kept 'y'
+in_ask "$W" rule wx-T2 'never objected to' --cause 'the reader splits on commas' --belongs 'lib/ledger.sh' --adds 5 --kept 'y'
 expect_eq "(ob3) --kept with no objection to these facts on record is refused (exit 2)" "2" "$IN_RC"
 expect_contains "(ob3) …saying so" "bionic: --kept needs an objection to these facts; none is recorded" "$IN_OUT"
 expect_eq "(ob3) …nothing written, nothing asked" "$OB_LB|$OB_RB|1" "$(in_bytes "$REC")|$(in_bytes "$ROSTER")|$(op_count)"
 
 # fails-when: an objected own call writes its round or births its row (ob4, ob5); --kept is not taken by the own call (ob4).
-in_poker "$W" decisions put D3 'the objected' --holds none
+in_poker "$W" decisions put D3 'the objected' --holds none --options 2
 op_reply '{\"ok\": false, \"reason\": \"x\"}'
 OB_N="$(/usr/bin/grep -c . "$REC")"
-in_ask "$W" decisions rule D3 --own 'two doors' --cause 'two writers' --belongs 'lib/roster.sh'
+in_ask "$W" decisions rule D3 --own 'two doors' --cause 'two writers' --belongs 'lib/roster.sh' --adds 5
 expect_eq "(ob4) an objected decisions rule --own exits 1, its opinion alone written" "1|opinion" "$IN_RC|$(dr_kinds "$(in_new "$OB_N")")"
-in_ask "$W" decisions rule D3 --own 'two doors' --cause 'two writers' --belongs 'lib/roster.sh' --kept 'y'
+in_ask "$W" decisions rule D3 --own 'two doors' --cause 'two writers' --belongs 'lib/roster.sh' --adds 5 --kept 'y'
 expect_eq "(ob4) …kept over it, its call and round written, not asked again (exit 0)" "0|opinion ruling decision|1" \
   "$IN_RC|$(dr_kinds "$(in_new "$OB_N")")|$(op_count)"
 op_reply '{\"ok\": false, \"reason\": \"x\"}'
@@ -659,12 +712,12 @@ section "§LINE: rule ends on the one line the dispatch wall lets through to the
 # fails-when: a recorded call's output ends on anything but its fixed line, naming its id and writer (ln1); a refused one
 # prints it (ln1.b).
 op_reply '{\"ok\": true}'
-in_ask "$W" rule gx-T1 'merge the wave head before ready' --cause 'a row landed on its files' --belongs 'its row'
+in_ask "$W" rule gx-T1 'merge the wave head before ready' --cause 'a row landed on its files' --belongs 'its row' --adds 5
 LN_ID="$(in_rid "$IN_OUT")"
 expect_nonempty "(ln1) the call is recorded under an id" "$LN_ID"
 expect_eq "(ln1) …and its last line is the fixed ruling line" \
   "bionic ruling $LN_ID for gx-T1: read it with session-poker.sh rulings gx-T1" "$(printf '%s\n' "$IN_OUT" | tail -1)"
-in_ask "$W" rule gx-T1 'no cause given' --belongs 'its row'
+in_ask "$W" rule gx-T1 'no cause given' --belongs 'its row' --adds 5
 expect_eq "(ln1.b) a refused call prints no ruling line" "2|0" "$IN_RC|$(printf '%s\n' "$IN_OUT" | /usr/bin/grep -c '^bionic ruling ' || true)"
 in_ack "$W" "$LN_ID"
 

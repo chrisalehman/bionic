@@ -155,6 +155,17 @@ plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined
     function row() { print line(); found = 1 }'
 }
 
+# <plan> [<id>] -> `<id><TAB><minutes>` per row whose size cell opens with a whole number, or <id>'s alone; 1 none.
+plan_row_minutes() {
+  [ -f "${1:-}" ] || return 2
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" '
+    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
+      id = c["id"]; m = match(c["size"], /^[0-9]+/) ? substr(c["size"], 1, RLENGTH) + 0 : "" }
+    id == "" || m == "" || (want != "" && id != want) { next }
+    { print (want == "" ? id "\t" m : m); f = 1 }
+    END { exit !f }'
+}
+
 # <plan> <heading> [key] -> `#<TAB>head` and the names, then each row as plan_read_rows prints it, a
 # row wider than the header followed by `#<TAB>over<TAB><key cell><TAB><cells>`. 0 with no rows.
 plan_read_table() {
@@ -505,14 +516,16 @@ allowance_amended() {
     END { for (i = 1; i <= n; i++) if (!(o[i] in P)) print "moved\tstarts-raise " o[i] "\t" K[o[i]] "\tnone" }'
 }
 
-# allowance_raise <plan> <allowance> <from> <to> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <said> is the
-# person's words, none for the orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
+# allowance_raise <plan> <allowance> <from> <to> <adds> <by> <said> [<row> [<why>]] -> one raise event; 2 refused. <adds>
+# is the minutes the raise adds, a whole number every raise carries; <said> is the person's words, none for the
+# orchestrator's own raise; <why> is the reason an orchestrator's raise carries.
 allowance_raise() {
   local log
   case "${3:-}${4:-x}" in *[!0-9]*) return 2 ;; esac
-  [ "${5:-}" = orchestrator ] || [ -n "${6:-}" ] || return 2
+  case "${5:-x}" in *[!0-9]*) return 2 ;; esac
+  [ "${6:-}" = orchestrator ] || [ -n "${7:-}" ] || return 2
   bionic_need reader.sh reader_log && bionic_need log.sh log_append && log="$(reader_log "$1")" || return 2
-  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$5" ${6:+"said=$6"} ${7:+"row=$7"} ${8:+"why=$8"} || return 2
+  RUN_LOG="$log" log_append raise "allowance=$2" "from=$3" "to=$4" "by=$6" ${7:+"said=$7"} ${8:+"row=$8"} ${9:+"why=$9"} "adds=$5" || return 2
 }
 
 plan_budgets() {  # <plan> [<text>] -> `<budget> <amount> <rule|-|?> <stated>` each

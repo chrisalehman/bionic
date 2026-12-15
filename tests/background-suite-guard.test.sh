@@ -546,4 +546,93 @@ expect_eq "MK5 AC-18.2 a writer's run of the same suite is allowed and wrapped (
 expect_eq "MK5b …and carries no mark, and files none" "|2" "$(mk_nonce)|$(mk_marks)"
 EXTRA_ENV=""
 
+section "ONE-CALL-WORDS — every page a writer reads, and the loop refusals, put several suites in one call"
+# fails-when: a source block, a role page or the delivered context page tells a writer one suite a call, or a loop
+# refusal does.
+OC_FORM='tests/run.sh --only a.test.sh b.test.sh'
+OC_OLD_RE='one call each|once per call|one suite a call'
+for oc_f in agents-src/blocks/dispatch-rules.md agents-src/blocks/survival.md agents/*.md payload/context/survival.md; do
+  oc_body="$(cat "$REPO_ROOT/$oc_f")"
+  expect_contains "OC1 $oc_f puts several suites in one call" "$OC_FORM" "$oc_body"
+  expect_no_regex "OC1 …and says one suite a call nowhere" "$OC_OLD_RE" "$oc_body"
+done
+guarded "$R1" 'for s in alpha beta; do s=gamma; tests/run.sh --only "$s.test.sh"; done'
+expect_eq "OC2 a loop with no literal list is REFUSED" "2" "$ST"
+expect_contains "OC2 …naming several suites in one call through the door" "$OC_FORM" "$VERR"
+expect_no_regex "OC2 …and one suite a call nowhere" "$OC_OLD_RE" "$VERR"
+# The loop variable read after its loop is unexpanded; the header's words are the remedy, as one door call.
+guarded "$R1" 'for s in alpha beta; do tests/run.sh --only "$s.test.sh"; done; tests/run.sh --only "$s.test.sh"'
+expect_eq "OC3 a loop variable read after its loop is REFUSED" "2" "$ST"
+expect_contains "OC3 …giving the header's suites as one door call" "    tests/run.sh --only alpha.test.sh beta.test.sh" "$VERR"
+expect_contains "OC3 …all in one call" "Spell each suite literally, all in one call" "$VERR"
+expect_no_regex "OC3 …and one suite a call nowhere" "$OC_OLD_RE" "$VERR"
+# With no door, the header's lines stay as they are, sent together.
+ROC=$(mk_repo oc-nodoor)
+printf '#!/bin/bash\nexit 0\n' > "$ROC/tests/run.sh"
+dispatched "$ROC" "$ACTOR" name=w-oc "suites_allowed=alpha.test.sh beta.test.sh" suites_source=derived files=lib/a.sh
+guarded "$ROC" 'for s in alpha beta; do bash "tests/$s.test.sh"; done; bash "tests/$s.test.sh"'
+expect_eq "OC4 with no door, the same shape is REFUSED" "2" "$ST"
+expect_contains "OC4 …giving the header's first suite literally" "    bash tests/alpha.test.sh" "$VERR"
+expect_contains "OC4 …and the second, on its own line" "    bash tests/beta.test.sh" "$VERR"
+expect_contains "OC4 …all in one call" "Spell each suite literally, all in one call" "$VERR"
+expect_no_regex "OC4 …and one suite a call nowhere" "$OC_OLD_RE" "$VERR"
+
+section "NUDGE — a writer allowed several suites that runs a second one alone is told so by one line, and admitted"
+# fails-when: the line rides the first call, the second single call is refused or carries no line, booked does not print
+# it, or a one-suite budget, a call of several suites or the same suite again carries it.
+NG_GATE="$SANDBOX/ng-gate"; EXTRA_ENV="BIONIC_GATE_DIR=$NG_GATE"
+NG_LINE='bionic: put several suites in one call: tests/run.sh --only alpha.test.sh beta.test.sh'
+ng_run_wrap() {  # <repo> -> NG_RC, NG_ERR: the wrapped command run as the harness would run it
+  NG_ERR=$(cd "$1" && env HOME="$FAKE_HOME" CLAUDE_CONFIG_DIR="$FAKE_HOME/.claude" BIONIC_PLUGINS_DIR="$SANDBOX/no-plugins" \
+    CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_PROJECT_DIR= BIONIC_GATE_DIR="$NG_GATE" bash -c "$WRAP" 2>&1 >/dev/null)
+  NG_RC=$?
+}
+ng_stamps() { grep -c '^stamp/v1|' "$(git -C "$1" rev-parse --absolute-git-dir)/bionic-stamps" 2>/dev/null; }
+RNG=$(mk_repo nudge); chmod +x "$RNG/tests/run.sh"
+dispatched "$RNG" "$ACTOR" name=w-ng "suites_allowed=alpha.test.sh beta.test.sh" suites_source=derived files=lib/a.sh
+guarded "$RNG" 'tests/run.sh --only alpha.test.sh'
+expect_eq "NG1 the first single call is admitted and wrapped" "0|yes" "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+expect_contains "NG1 …naming its suite" "--suites alpha.test.sh" "$WRAP"
+expect_contains "NG1 …and handing booked the writer's set" "--allowed alpha.test.sh,beta.test.sh" "$WRAP"
+ng_run_wrap "$RNG"
+expect_eq "NG2 run as the harness would, it exits 0 and leaves booked's own stamp" "0|1" "$NG_RC|$(ng_stamps "$RNG")"
+expect_contains "NG2 …the stamp naming its one suite" "|suites=alpha.test.sh|" \
+  "$(cat "$(git -C "$RNG" rev-parse --absolute-git-dir)/bionic-stamps")"
+expect_absent "NG2 …and printed no line" "put several suites" "$NG_ERR"
+guarded "$RNG" 'tests/run.sh --only alpha.test.sh'
+expect_eq "NG3 the same suite again is admitted and wrapped" "0|yes" "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+ng_run_wrap "$RNG"
+expect_eq "NG3 …and run, exits 0 with a second stamp" "0|2" "$NG_RC|$(ng_stamps "$RNG")"
+expect_absent "NG3 …printing no line: it is no second suite" "put several suites" "$NG_ERR"
+guarded "$RNG" 'tests/run.sh --only beta.test.sh'
+expect_eq "NG4 AC-17.2 the second suite alone is admitted and wrapped" "0|yes" "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+expect_contains "NG4 …naming its suite" "--suites beta.test.sh" "$WRAP"
+ng_run_wrap "$RNG"
+expect_eq "NG5 AC-17.2 run, it exits 0" "0" "$NG_RC"
+expect_contains "NG5 …and prints the line" "$NG_LINE" "$NG_ERR"
+expect_eq "NG5 …once" "1" "$(printf '%s\n' "$NG_ERR" | grep -cF "$NG_LINE")"
+guarded "$RNG" 'tests/run.sh --only alpha.test.sh beta.test.sh'
+expect_eq "NG6 both suites in one call are admitted and wrapped" "0|yes" "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+ng_run_wrap "$RNG"
+expect_eq "NG6 …and run, exits 0" "0" "$NG_RC"
+expect_absent "NG6 …printing no line" "put several suites" "$NG_ERR"
+guarded "$RNG" 'for s in alpha beta; do tests/run.sh --only "$s.test.sh"; done'
+expect_eq "NG7 B9a0's loop, after both stamps, is admitted and wrapped" "0|yes" "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+expect_empty "NG7 …silently" "$OUT$ERR"
+ng_run_wrap "$RNG"
+expect_eq "NG7 …and run, exits 0" "0" "$NG_RC"
+expect_absent "NG7 …printing no line" "put several suites" "$NG_ERR"
+RNG1=$(mk_repo nudge-one); chmod +x "$RNG1/tests/run.sh"
+dispatched "$RNG1" "$ACTOR" name=w-ng1 "suites_allowed=alpha.test.sh" suites_source=derived files=lib/a.sh
+(cd "$RNG1" && BIONIC_GATE_DIR="$NG_GATE" bash "$REPO_ROOT/payload/scripts/booked.sh" --runner --suites gamma.test.sh \
+  -- 'tests/run.sh --only gamma.test.sh' >/dev/null 2>&1)
+expect_eq "NG8 a tree with a stamp of another suite" "1" "$(ng_stamps "$RNG1")"
+guarded "$RNG1" 'tests/run.sh --only alpha.test.sh'
+expect_eq "NG8 …and a budget of one: its call is admitted and wrapped" "0|yes" "$ST|$(printf '%s' "$WRAP" | grep -q 'booked\.sh' && echo yes)"
+expect_absent "NG8 …handing booked no set" "--allowed" "$WRAP"
+ng_run_wrap "$RNG1"
+expect_eq "NG8 …and run, exits 0" "0" "$NG_RC"
+expect_absent "NG8 …printing no line" "put several suites" "$NG_ERR"
+EXTRA_ENV=""
+
 finish

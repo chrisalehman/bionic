@@ -5,4 +5,4 @@
 # its head's counts here.
 tests v2.10.0 3313170 # 2.10.0's last landing, counted at `bda3d02aa` on 2026-12-13
 tools v2.10.0 30473 # 2.10.0's last landing, counted at `bda3d02aa` on 2026-12-13
-comment v2.10.0 673319 # 2.10.0's last landing, counted at `bda3d02aa` on 2026-12-13
+comment v2.10.0 672798 # 2.10.0's tag, counted at `c4be8d1b` on 2026-12-15

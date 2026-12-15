@@ -245,7 +245,7 @@ tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
 $(printf '%s\n' "$1" | awk '{ n = split($0, a, /; /); for (i = 1; i <= n; i++) print a[i] }')
 TOA
   for c in $names; do
-    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
+    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers approved "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
   done
   return 0
 }
@@ -275,7 +275,7 @@ tick_owed_goals() {  # <plan> <landing record> -> always 0; one line said per go
       ''|'closed:goal reached') ;;
       *) say "GOAL $t missed — $m: $rd; owed: $k"; continue ;;
     esac
-    [ -z "$TICK_MARKS" ] || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open "$k" "Goal missed: $t" "poker: GOAL $t missed — $m: $rd; keep the target or change course" >/dev/null 2>&1
+    [ -z "$TICK_MARKS" ] || OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "keep the target;change course" "$k" "Goal missed: $t" "poker: GOAL $t missed — $m: $rd." >/dev/null 2>&1
     tick_owe GOAL "${t%% *}" "missed; put it to the person" "GOAL $t missed — $m: $rd; owed: $k" "round-$(( ${gr%%|*} + 1 ))"
   done <<TOG
 $(plan_goals_read "$1" "$2" "$(landing_report "$2" "$REPO_REAL" yes 2>/dev/null)")
@@ -638,14 +638,15 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-tick_line_entries() {  # <plan> -> TICK_CARRIERS, the line's present entries as `_line_entries` prints them, read once a tick
+tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
   [ "$TICK_CARRIERS_READ" = yes ] && return 0
-  TICK_CARRIERS_READ=yes
+  TICK_CARRIERS_READ=yes; TICK_ENTRIES=""
   bionic_need line.sh _line_entries || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$1" 2>/dev/null)" || rec=""
   [ -n "$rec" ] && line_held "$rec" || return 0
-  TICK_CARRIERS="$(_line_entries "$rec" "" 2>/dev/null | awk -F'\t' '$4 == "yes"')"
+  TICK_ENTRIES="$(_line_entries "$rec" "" 2>/dev/null)"
+  TICK_CARRIERS="$(printf '%s\n' "$TICK_ENTRIES" | awk -F'\t' '$4 == "yes"')"
 }
 landing_carrier_names() {  # <plan> -> the names of the entries the line holds present, one a line
   tick_line_entries "$1"
@@ -1313,7 +1314,7 @@ EOF
         [ -n "$k" ] || continue
         tick_owe GATE "$c" "put it to the person as a gate act; never perform it" "GATE ${a} — ${c}: ${h}" "$k"
         if declare -F owed_open >/dev/null 2>&1; then
-          OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open "gate:$k" "gate act: ${c}" "poker: GATE ${a} — ${c}: ${h}" >/dev/null 2>&1
+          OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers - "gate:$k" "gate act: ${c}" "poker: GATE ${a} — ${c}: ${h}" >/dev/null 2>&1
         fi
       done <<EOF
 $TICK_GATE_NEW
@@ -1347,7 +1348,7 @@ EOF
             tick_owe NOT-LANDED "$BS_ID" "its landing waits: read the refusal the tick prints and repair it" "$BS_LINE" "$BS_IDS"
             if declare -F owed_open >/dev/null 2>&1; then
               for BS_RID in $BS_IDS; do
-                OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open "ruling:$BS_RID" "ruling unread: $BS_ID" "poker: $BS_LINE" >/dev/null 2>&1
+                OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers - "ruling:$BS_RID" "ruling unread: $BS_ID" "poker: $BS_LINE" >/dev/null 2>&1
               done
             fi
             continue
@@ -2192,7 +2193,7 @@ EOF
     else ids="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s", (n++ ? " " : ""), $1 }')"; fi
     [ -n "$ids" ] || return 1
     if [ -d "${acct%/*}" ] && [ ! -L "${acct%/*}" ] && [ ! -L "$acct" ]; then
-      { printf 'rows out: %s — the close waits until each writer is acked or gone\n' "$ids"
+      { printf 'rows out: %s — the close waits until each writer is acked or gone; ' "$ids"; patrol_rows_out_stop "$HOOK_DIR/stop-orders.sh"; echo
         printf '%s\n' "$held" | awk -F'\t' 'NF >= 3 { printf "  %s: %s open on roster %s\n", $1, $2, substr($3, 1, 8) } NF < 3 && $0 != "" { print "  " $0 }'
       } > "$acct" 2>/dev/null
     fi
