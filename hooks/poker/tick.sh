@@ -638,14 +638,15 @@ tick_check_revive() {
 $TICK_CARRIERS
 EOF
 }
-tick_line_entries() {  # <plan> -> TICK_CARRIERS, the line's present entries as `_line_entries` prints them, read once a tick
+tick_line_entries() {  # <plan> -> TICK_ENTRIES, the line's entries, and TICK_CARRIERS, its present ones, as `_line_entries` prints them, read once a tick
   local rec
   [ "$TICK_CARRIERS_READ" = yes ] && return 0
-  TICK_CARRIERS_READ=yes
+  TICK_CARRIERS_READ=yes; TICK_ENTRIES=""
   bionic_need line.sh _line_entries || return 0
   rec="$(_wt_proofs_path "$REPO_REAL" "$1" 2>/dev/null)" || rec=""
   [ -n "$rec" ] && line_held "$rec" || return 0
-  TICK_CARRIERS="$(_line_entries "$rec" "" 2>/dev/null | awk -F'\t' '$4 == "yes"')"
+  TICK_ENTRIES="$(_line_entries "$rec" "" 2>/dev/null)"
+  TICK_CARRIERS="$(printf '%s\n' "$TICK_ENTRIES" | awk -F'\t' '$4 == "yes"')"
 }
 landing_carrier_names() {  # <plan> -> the names of the entries the line holds present, one a line
   tick_line_entries "$1"
