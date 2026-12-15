@@ -1220,9 +1220,10 @@ expect_eq "AL-1 instruct, its home in the person's file, its lift, order, its li
 expect_eq "AL-2 …each event holds the latest message, its id and the session: given, disposed, lifted, order given and lifted, drop, judge" \
   "1 1 1 1 1 1 1" "$(al_n '|ev=instruct|act=given|id=I1|') $(al_n '|ev=instruct|act=disposed|id=I1|to=file|') $(al_n '|ev=instruct|act=lifted|id=I1|') $(al_n '|ev=order|act=given|') $(al_n '|ev=order|act=lifted|') $(al_n '|ev=drop|row=T5|' why) $(al_n '|ev=approval|key=judge|')"
 expect_eq "AL-3 …and no line they print holds the words" "0" "$(printf '%s\n' "$AL_OUT" | /usr/bin/grep -c zebra-17)"
-AL_U=""; for a in 'end words' 'order words' 'check-from words' 'task-add T5 --drop words' 'instruct lift I1 words'; do
+AL_U=""; for a in 'end words' 'order words' 'task-add T5 --drop words' 'instruct lift I1 words'; do
   # shellcheck disable=SC2086  # each case's words split as the verb's operands
   spoke "$RAL" $a; AL_U="$AL_U$RC "; done
+spoke "$RAL" check-from 'the person said so'; AL_U="$AL_U$RC "
 expect_eq "AL-4 an act passed words is its usage error (exit 2) and writes nothing" "2 2 2 2 2 |1" \
   "$AL_U|$(/usr/bin/grep -c '|ev=order|act=given|' "$ALL")"
 RAN="$(made_repo act-unread)"; ANP="$(s34_plan "$RAN" 4)"; spoke "$RAN" end

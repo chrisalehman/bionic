@@ -198,11 +198,11 @@ _proof_approval_key_ok() {
 }
 
 # One writer for each session fact; exits as proof_waiver_event's, and 2 for a value its type does not take.
-proof_order_event() {  # <plan> <given|lifted> <the user's words> -> one order event in the plan's run log
+proof_order_event() {  # <plan> <given|lifted> <the user's words> [<key=value>...] -> one order event in the plan's run log
   local log
   case "${2:-}" in given|lifted) ;; *) return 2 ;; esac
   _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
-  RUN_LOG="$log" log_append order "act=$2" "said=${3:-}"
+  RUN_LOG="$log" log_append order "act=$2" "said=${3:-}" "${@:4}"
 }
 proof_handoff_event() {  # <plan> <the handoff file, project-root-relative> -> one handoff event in the plan's run log
   local log
@@ -2811,7 +2811,7 @@ PROOF_CHAIN
         esac ;;
       planned"	"*)
         [ -n "$runs" ] || runs="$(proof_runs "$plan")" || { _facts_unread "$plan"; return; }
-        case ",${runs##* }," in *",${fact#planned	},"*) st=covered ;; *) st="absent	run it: regression-run --for ${fact#planned	}, or the person drops it: task-add ${fact#planned	} --drop '<their words>'" ;; esac ;;
+        case ",${runs##* }," in *",${fact#planned	},"*) st=covered ;; *) st="absent	run it: regression-run --for ${fact#planned	}, or the person drops it: task-add ${fact#planned	} --drop" ;; esac ;;
       debt"	"*)
         IFS='	' read -r kind q x <<PROOF_DEBT
 $fact

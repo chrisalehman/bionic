@@ -594,7 +594,7 @@ whole_run_at_head() {
     exit 0
   }
 
-  # end: the run ends on words `user_said` finds the person typed: one hand event, then the abandon line that closes it.
+  # end: the run ends on the person's latest message: one hand event, then the abandon line that closes it.
   poker_verb_end() {
     local sid
     sid="$(session_id 2>/dev/null)" || sid=""
@@ -603,11 +603,10 @@ whole_run_at_head() {
       die "REFUSED — this session has no open run to end; nothing was written. Fix: run it in the session bound to the run."
       exit 1
     fi
-    said_check end "$EN_WORDS" "$POKER_RUN_PLAN" || exit $?
-    EN_WORDS="$(said_recorded "$EN_WORDS")"
-    if ! { poker_hand end "$EN_WORDS" "session=$SAID_SESSION" 2>/dev/null \
-        && line_event "$POKER_RUN_PLAN" abandon "said=$EN_WORDS" "session=$SAID_SESSION"; }; then
-      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end '<their words>'."
+    poker_latest "$POKER_RUN_PLAN" || exit 1
+    if ! { poker_hand end "$PK_SAID" "${PK_FIELDS[@]:1}" 2>/dev/null \
+        && line_event "$POKER_RUN_PLAN" abandon "${PK_FIELDS[@]}"; }; then
+      die "REFUSED — the run's log could not take the end; run again: session-poker.sh end."
       exit 2
     fi
     bionic_need log.sh log_publish && log_publish "$POKER_RUN_PLAN" \
@@ -617,7 +616,7 @@ whole_run_at_head() {
   }
 
   # instruct: one instruct event in the bound open run's log, read by lib/reader.sh `reader_q_instructions`: given (the
-  # next I<n>), lifted, or disposed to its home. Given takes typed words; a lift or file home, them or --by a ruling.
+  # next I<n>), lifted, or disposed to its home. Given takes the latest message; a lift or file home, it or --by a ruling.
   poker_verb_instruct() {
     local sid plan all n
     sid="$(session_id 2>/dev/null)" || sid=""
@@ -642,11 +641,7 @@ whole_run_at_head() {
         exit 1 ;;
       esac
     fi
-    if [ -n "$IN_WORDS" ]; then
-      n=instruct-home; [ "$IN_ACT" != given ] || n=instruct; [ "$IN_ACT" != lifted ] || n=instruct-lift
-      said_check "$n" "$IN_WORDS" "$plan" || exit $?
-      IN_WORDS="$(said_recorded "$(said_fold "$IN_WORDS")")"
-    fi
+    PK_FIELDS=(); [ -z "$IN_SAID" ] || poker_latest "$plan" || exit 1
     if [ -n "$IN_BY" ]; then
       IN_WORDS="$(in_log="$(reader_log "$plan")" && decisions_list "${in_log%/*}/design-ledger.md" puts | awk -F' · ' -v d="$IN_BY" -v i="$IN_ID" '$1 == d { l = $0; q = $2; r = (q ~ /^"/ && $3 !~ /^orchestrator( |$)/) }
           END { if (!r) exit 3; for (k = 0; k < 3; k++) l = substr(l, index(l, " · ") + length(" · "))
@@ -659,12 +654,12 @@ whole_run_at_head() {
       esac
     fi
     if ! line_event "$plan" instruct "act=$IN_ACT" "id=$IN_ID" ${IN_TO:+"to=$IN_TO"} ${IN_REF:+"ref=$IN_REF"} \
-        ${IN_WORDS:+"said=$IN_WORDS"} ${IN_BY:+"by=$IN_BY"} ${SAID_SESSION:+"session=$SAID_SESSION"}; then
+        ${PK_FIELDS[@]+"${PK_FIELDS[@]}"} ${IN_BY:+"said=$IN_WORDS" "by=$IN_BY"}; then
       die "REFUSED — the run's log of $plan could not take the instruction; nothing was written. run again: session-poker.sh instruct"
       exit 2
     fi
     case "$IN_ACT" in
-      given) say "instruct — $IN_ID given: \"$(clean "$IN_WORDS")\"; every agent started from now on is handed it, and the close holds until it has a home." ;;
+      given) say "instruct — $IN_ID given on the person's latest message; every agent started from now on is handed it, and the close holds until it has a home." ;;
       lifted) say "instruct — $IN_ID lifted on the person's words; no agent started from now on is handed it." ;;
       *) say "instruct — $IN_ID disposed to its home: $IN_TO${IN_REF:+ $IN_REF}${IN_BY:+, by $IN_BY}." ;;
     esac
@@ -1708,12 +1703,12 @@ DSP_READINGS
   # may run its regression itself and cite the log. A run the gate never admitted writes no log and exits 0. With
   # neither key nor runner it refuses, naming that way; `floor-attestation:` is refused first (`proof_floor_retired`).
   # RULE 1-3 below refuse a whole run. A head past the last run is run again.
-  # `starter=` on the run line: the orchestrator by default; `--starter person` carries `--reason`, a hand-hold.
+  # `starter=` on the run line: the orchestrator by default; `--starter person`, a hand-hold, the person's latest message.
   # `--for <row>` names the planned whole run it answers (`units_whole_runs`), written as `answers=` on its run line;
   # several rows, a merge or move, carry `--why`. `--unplanned '<reason>'` answers none, counted against the plan's
-  # budget (`proof_runs`); past it a person's start, on their typed words (`said_check`). `--repeat --why '<why>'` is
+  # budget (`proof_runs`); past it a person's start, on their latest message. `--repeat --why '<why>'` is
   # THE REPEAT, below, recorded by a `repeat` event before it runs; a further repeat is the person's,
-  # `--repeat --starter person --reason '<their words>'`. A point's run is held by the point's own rows alone; rule 3
+  # `--repeat --starter person`. A point's run is held by the point's own rows alone; rule 3
   # asks only that no whole run is running and no run of this point has its log at this head. Its log is
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
@@ -1723,8 +1718,6 @@ DSP_READINGS
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
           FR_STARTER="$2"; shift 2 ;;
-        --reason) [ $# -ge 2 ] || usage "regression-run --reason takes the person's reason, in quotes."
-          FR_REASON="$2"; shift 2 ;;
         --for) IFS=, read -r -a _fr_ids <<< "${2:-}"; FR_FOR=""
           for _fr_r in "${_fr_ids[@]}"; do plan_verb_id_ok "$_fr_r" || FR_FOR=","; FR_FOR="$FR_FOR${FR_FOR:+,}$_fr_r"; done
           [ $# -ge 2 ] && [ -n "$FR_FOR" ] && [ "${FR_FOR#,}" = "$FR_FOR" ] || usage "regression-run --for takes the planned whole runs' row ids, comma-joined."
@@ -1733,7 +1726,7 @@ DSP_READINGS
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
         --repeat) FR_REPEAT=yes; shift ;;
-        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>', --starter <orchestrator|person>, and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
     if [ -n "$FR_REPEAT" ] && [ -n "$FR_FOR$FR_UNPL" ]; then
@@ -1747,10 +1740,6 @@ DSP_READINGS
         die "REFUSED — a reason holds a line break, and the run line keeps it as one field; say it on one line. Nothing was run."
         exit 1 ;;
     esac
-    if [ "$FR_STARTER" = person ] && [ -z "${FR_REASON//[[:space:]]/}" ]; then
-      die "REFUSED — --starter person needs --reason '<why>': a person's whole run is a hand-hold, and its reason is kept on its run line. Nothing was run."
-      exit 1
-    fi
     if [ -n "$FR_REPEAT" ] && [ "$FR_STARTER" != person ] && [ -z "${FR_WHY//[[:space:]]/}" ]; then
       die "REFUSED — --repeat needs --why '<reason>': the repeat event and its run line keep why one more full run is owed; run again: regression-run --repeat --why '<why>'. Nothing was run."
       exit 1
@@ -1780,7 +1769,7 @@ DSP_READINGS
       exit 1
     fi
     plan_verb_open regression-run
-    [ "$FR_STARTER" != person ] || said_check whole-run "$FR_REASON" "$PV_PLAN" || exit $?
+    PK_FIELDS=(); [ "$FR_STARTER" != person ] || { poker_latest "$PV_PLAN" || exit 1; FR_REASON="$PK_SAID"; }
     said_load || exit 2; FR_REASON="$(said_recorded "$FR_REASON")"; FR_WHY="$(said_recorded "$FR_WHY")"
     FR_WR="$(units_whole_runs "$PV_PLAN" 2>/dev/null)"; FR_RUNS="$(printf '%s\n' "$FR_WR" | cut -f1 | paste -sd' ' -)"
     if [ -n "$FR_UNPL" ]; then
@@ -1795,18 +1784,18 @@ DSP_READINGS
       if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
         FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
         proof_owed open --answers "run it" budget:runs "budget: runs" "$FR_PAST: the person rules"
-        die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
+        die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person. Nothing was run."
         exit 1
       fi
       FR_N=$((FR_N + 1))
     fi
     if [ -z "$FR_FOR$FR_UNPL$FR_REPEAT" ] && [ "$FR_STARTER" != person ]; then
-      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, --repeat --why '<why>' for one more once code has landed past the last, or --starter person --reason '<why>' on the person's word. Nothing was run."
+      die "REFUSED — a whole run names the run it answers; run again: regression-run --for <row> for a planned one (${FR_RUNS:-this plan names none}), --unplanned '<reason>' for one the plan did not foresee, --repeat --why '<why>' for one more once code has landed past the last, or --starter person on the person's word. Nothing was run."
       exit 1
     fi
     printf -v FR_AGAIN '%q' "$FR_REASON"
     if [ -n "$FR_UNPL" ]; then FR_AGAIN="--unplanned $FR_AGAIN"
-    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_REPEAT:+--repeat }${FR_FOR:+--for $FR_FOR }--starter person --reason $FR_AGAIN"
+    elif [ "$FR_STARTER" = person ]; then FR_AGAIN="${FR_REPEAT:+--repeat }${FR_FOR:+--for $FR_FOR }--starter person"
     elif [ -n "$FR_REPEAT" ]; then FR_AGAIN="--repeat"
     else FR_AGAIN="--for $FR_FOR"; fi
     [ -z "$FR_WHY" ] || FR_AGAIN="$FR_AGAIN --why $(printf '%q' "$FR_WHY")"
@@ -1853,7 +1842,7 @@ DSP_READINGS
       [ -z "$FR_RP_SAME" ] || FR_REPEAT_HAD=yes
       if [ "$FR_STARTER" != person ] && [ -n "$FR_RP_ELSE" ]; then
         FR_RP_BY="$(printf '%s\n' "$FR_RP_ELSE" | cut -f3)"
-        die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their typed words run regression-run --repeat --starter person --reason '<their words>'. Nothing was run."
+        die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their word run regression-run --repeat --starter person. Nothing was run."
         exit 1
       fi
     fi
@@ -2072,7 +2061,7 @@ DSP_READINGS
     bionic_need line.sh line_event
     if [ -z "$FR_SHA" ] || ! declare -F line_event >/dev/null 2>&1 \
        || ! line_run_event "$(line_log "$PV_PLAN")" "log=$FR_REL" "head=$FR_HEAD" "dirty=$FR_DIRTY" "rc=$FR_RC" "sha256=$FR_SHA" \
-              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${FR_FOR:+"answers=$FR_FOR"} \
+              "starter=$FR_STARTER" ${FR_REASON:+"reason=$FR_REASON"} ${PK_FIELDS[@]+"${PK_FIELDS[@]:1}"} ${FR_FOR:+"answers=$FR_FOR"} \
               ${FR_UNPL:+answers=unplanned "unplanned=$FR_N/$FR_M"} ${FR_WHY:+"why=$FR_WHY"} 2>/dev/null; then
       die "regression-run — the run line for $FR_REL could not be written to the plan's landing record$([ -n "$FR_SHA" ] || printf ' (no sha256 tool answered)'), so proof-add regression will refuse this log as no recorded run."
     elif [ -n "$FR_UNPL" ] && [ "$FR_N" -gt "$FR_M" ]; then

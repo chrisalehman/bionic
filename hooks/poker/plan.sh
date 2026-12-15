@@ -776,7 +776,7 @@ EOF
     printf '%s\n' "$out"
   }
 
-  # task-add <id> --drop '<the person's words>': one drop event, the plan unwritten, the row's budget asks closed.
+  # task-add <id> --drop: one drop event on the person's latest message, the plan unwritten, the row's budget asks closed.
   # Only a pending row past Step-3 approval: a landed row is done, a row in flight has a writer to stand down first,
   # and before approval a row is removed by an edit.
   poker_verb_task_drop() {
@@ -789,27 +789,20 @@ EOF
       die "REFUSED — $TA_PLAN is at current: ${PV_CUR:-(none)}; before Step-3 approval a row is taken out by an edit of the plan, $PLAN_EDIT_HOW. Nothing is dropped; needs: the person — that edit."; exit 1
     fi
     plan_read_row "$TA_PLAN" Tasks id "$TA_ID" >/dev/null 2>&1 \
-      || { die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. Nothing is dropped; name a row it holds: task-add <id> --drop '<words>'."; exit 1; }
+      || { die "REFUSED — $TA_PLAN holds no row $TA_ID in its ## Tasks table. Nothing is dropped; name a row it holds: task-add <id> --drop."; exit 1; }
     # Its state is the fill's (`units_rows`), so in flight is what holds a slot, not an agent cell.
-    st="$(units_rows "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop '<words>'"
+    st="$(units_rows "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop"
     st="$(printf '%s\n' "$st" | awk -F'\t' -v r="$TA_ID" '$1 == r { print $10; exit }')"
     case "$st" in
       pending|dropped) ;;
       landed) die "REFUSED — $TA_ID has landed: its work is done, not dropped. Nothing is dropped; work owed again is a new row, written by an edit and born by task-add <id>. The edit is made $PLAN_EDIT_HOW."; exit 1 ;;
       *) die "REFUSED — $TA_ID is ${st:-unread}: a writer holds it. Stand it down first (its dispatch's cancel returns it to pending), then task-add $TA_ID --drop again. Nothing is dropped."; exit 1 ;;
     esac
-    # A drop of a planned whole run, or of a row written and not yet registered, frees every row that waits on it, so it
-    # is the person's words that say so.
-    TA_DROP_ACT=""
-    ! units_whole_runs "$TA_PLAN" "$TA_ID" >/dev/null 2>&1 || TA_DROP_ACT=drop-run
-    TA_UNB="$(units_unborn "$TA_PLAN" 2>/dev/null)" || poker_fold_unread "task-add $TA_ID --drop '<words>'"
-    ! printf '%s\n' "$TA_UNB" | awk -F'\t' -v r="$TA_ID" '$1 == r { f = 1 } END { exit !f }' || TA_DROP_ACT="${TA_DROP_ACT:-drop-unborn}"
-    [ -z "$TA_DROP_ACT" ] || said_check "$TA_DROP_ACT" "$TA_DROP" "$TA_PLAN" || exit $?
-    said_load || exit 2
-    units_drop_event "$TA_PLAN" "$TA_ID" "$(said_recorded "$TA_DROP")" \
+    poker_latest "$TA_PLAN" || exit 1
+    units_drop_event "$TA_PLAN" "$TA_ID" "$PK_SAID" "" "${PK_FIELDS[@]:1}" \
       || { die "task-add — the drop of $TA_ID could not be appended to the run's log; it reads $st until it is. Run task-add $TA_ID --drop again."; exit 1; }
     worktree_budget_close "$PV_REPO" "$TA_PLAN" "$TA_ID" dropped
-    say "task-add — $TA_ID is dropped: its drop is in the run's log with the words given, and $TA_PLAN is unchanged."
+    say "task-add — $TA_ID is dropped: its drop is in the run's log with the person's latest message, and $TA_PLAN is unchanged."
     say "task-add — owed: mark the task-list entry of $TA_ID deleted."
     exit 0
   }
@@ -2650,25 +2643,20 @@ RP_TABLE
     exit 0
   }
 
-  # order '<words>' records the user's order every suite obeys; `order lift '<words>'` ends it; said_check holds the
-  # words. A bound run gets one order event (said= the order's words), else one line of record/orders.log:
+  # order records the user's latest message as the order every suite obeys; `order lift` ends it. A bound run gets one
+  # order event (said= the message, with its id and session), else one line of record/orders.log:
   #
   #   order: given <ISO-UTC> "<words>"
-  #   order: lifted <ISO-UTC> "<the words of the order it ends>"
+  #   order: lifted <ISO-UTC> "<the lift's message>"
   #
   # tests/run.sh asks `gate_order`, the one reader of both. A newer order replaces the open one. REFUSED (1),
-  # nothing written: a line break, a lift with nothing open, the log a link, words not typed.
+  # nothing written: a lift with nothing open, the log a link, no message of the user's read.
   poker_verb_order() {
     local sid mode=log root log open plan="" run line
     if ! declare -F gate_order_of >/dev/null 2>&1; then
       die "REFUSED — the order lookup (lib/gate.sh gate_order_of) cannot be loaded from $BIONIC_LIB; nothing was written."
       exit 2
     fi
-    case "$OR_WORDS" in
-      *$'\n'*|*$'\r'*)
-        die "REFUSED — an order is one line, and the words carry a line break; nothing was written."
-        exit 1 ;;
-    esac
     sid="$(session_id 2>/dev/null)" || sid=""
     root="$(project_root_or_refuse "$PWD")" || exit 2
     if [ -n "$sid" ] && engaged_session "$root" "$sid"; then
@@ -2690,12 +2678,9 @@ RP_TABLE
         die "REFUSED — no order is open$([ "$mode" = plan ] && printf ' in the run of %s' "$plan" || printf ' in %s' "$log"), so there is nothing to lift; nothing was written."
         exit 1
       fi
-      OR_WORDS="${open#*\"}"; OR_WORDS="${OR_WORDS%\"}"
-      line="order: lifted $(iso_now) \"$OR_WORDS\""
-    else
-      line="order: given $(iso_now) \"$OR_WORDS\""
     fi
-    said_check "order${OR_LIFT:+-lift}" "$OR_SAID" "$plan" || exit $?
+    poker_latest "$plan" || exit 1
+    OR_KIND=given; [ -z "$OR_LIFT" ] || OR_KIND=lifted; OR_AT="$OR_KIND $(iso_now)"; line="order: $OR_AT \"$PK_SAID\""
     if [ "$mode" = log ]; then
       # A bionic folder made here gets its ignore file, as the handoff's does: the log is never tracked.
       [ -d "$root/.bionic" ] || { mkdir -p "$root/.bionic" 2>/dev/null && printf '*\n' > "$root/.bionic/.gitignore"; }
@@ -2703,36 +2688,33 @@ RP_TABLE
         die "REFUSED — $log cannot be written; nothing was written."
         exit 2
       fi
-      say "order — $line, in $log (no run is bound)."
+      say "order — $OR_AT, in $log (no run is bound)."
       exit 0
     fi
     if ! bionic_need proof.sh proof_order_event \
-       || ! proof_order_event "$plan" "$([ -n "$OR_LIFT" ] && echo lifted || echo given)" "$(said_recorded "$OR_WORDS")"; then
+       || ! proof_order_event "$plan" "$OR_KIND" "$PK_SAID" "${PK_FIELDS[@]:1}"; then
       die "REFUSED — the order cannot be appended to the run's log of $plan (lib/proof.sh proof_order_event from $BIONIC_LIB); nothing was written. run again: session-poker.sh order"
       exit 2
     fi
-    say "order — ${line#order: }, in the run's log of $plan; the plan is unchanged."
+    say "order — $OR_AT, in the run's log of $plan; the plan is unchanged."
     exit 0
   }
 
-  # check-from '<their words>' [<commit>] names the commit whose release check judges every landing and the release
+  # check-from [<commit>] names the commit whose release check judges every landing and the release
   # check after it, in place of the release base (`release_base`). One approval of key `judge`, read by the reader's
-  # `judge`: `head=` (the working head unless given), `by=` and `session=`, and the words, held to `user_said`, so no
+  # `judge`: `head=` (the working head unless given), `by=`, and the person's latest message, its id and session, so no
   # agent moves the judge alone. A commit the working head does not hold is refused.
   poker_verb_check_from() {
     local head jc who
-    ! declare -F poker_one_line >/dev/null 2>&1 || CF_WORDS="$(poker_one_line "$CF_WORDS")"
-    case "$CF_WORDS" in *$'\n'*|*$'\r'*) die "REFUSED — the words are one field of the run's log, and they carry a line break; nothing was written. run again: session-poker.sh check-from '<their words, on one line>'"; exit 1 ;; esac
     plan_verb_open check-from
     if ! bionic_need proof.sh proof_approval_event; then
-      die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing was written. needs: the person — the plugin's lib/ restored; then run again: session-poker.sh check-from '<their words>'"
+      die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing was written. needs: the person — the plugin's lib/ restored; then run again: session-poker.sh check-from"
       exit 2
     fi
-    said_load || exit 2
     head="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)" || head=""
     jc="$head"; [ -z "$CF_AT" ] || jc="$(git -C "$PV_REPO" rev-parse --verify -q "${CF_AT}^{commit}" 2>/dev/null)" || jc=""
     if [ -z "$head" ] || [ -z "$jc" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$jc" "$head" 2>/dev/null; then
-      die "REFUSED — ${CF_AT:-the working head} is no commit the working head ${head:-<none: the plan names no working-branch head>} holds, and the judge is a commit that stands on the working branch; nothing was written. run again: session-poker.sh check-from '<their words>' <a commit the working head holds>"
+      die "REFUSED — ${CF_AT:-the working head} is no commit the working head ${head:-<none: the plan names no working-branch head>} holds, and the judge is a commit that stands on the working branch; nothing was written. run again: session-poker.sh check-from <a commit the working head holds>"
       exit 1
     fi
     who="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
@@ -2740,9 +2722,9 @@ RP_TABLE
       die "REFUSED — the project has no usable git user name to record as the one whose word moved the judge; nothing was written. Fix: git config user.name '<name>'."
       exit 1
     fi
-    said_check judge "$CF_WORDS" "$PV_PLAN" || exit 1
-    if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "said=$(said_recorded "$(said_fold "$CF_WORDS")")" "session=$SAID_SESSION"; then
-      die "REFUSED — the judge event could not be appended to the run's log of $PV_PLAN; the judge is unchanged. run again: session-poker.sh check-from '<their words>'"
+    poker_latest "$PV_PLAN" || exit 1
+    if ! proof_approval_event "$PV_PLAN" judge "by=$who" "head=$jc" "${PK_FIELDS[@]}"; then
+      die "REFUSED — the judge event could not be appended to the run's log of $PV_PLAN; the judge is unchanged. run again: session-poker.sh check-from"
       exit 2
     fi
     say "check-from — the release check is judged by ${jc:0:12}'s copy from now on, on the word of $who in session $SAID_SESSION, appended to the run's log of $PV_PLAN."
