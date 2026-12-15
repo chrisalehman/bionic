@@ -1069,6 +1069,9 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     _wt_refuse "plan-out-of-shape row=${row} plan=${plan} — the plan breaks the rules its write is held to, so nothing is published: ${shape//$'\n'/ · }; repair each part named, then say ready again"
     return 2
   fi
+  # 0b. No place left open since ready (else 2).
+  shape="$(line_open_places "$plan" "$row" "$rec")"
+  [ -z "$shape" ] || { _wt_refuse "$(_line_open_words "$row" "$shape" "$rec")"; return 2; }
   lk="$(_line_lock_dir "$rec")"
   mkdir -p "${rec%/*}" 2>/dev/null
   _line_lock_take "$lk" "$row" || return $?
@@ -1463,6 +1466,9 @@ _line_ready() {
   rec="$(line_record "$plan")" && _wt_proofs_prove "$rec" || {
     _line_unwritable "$rec" "$branch" "say ready again"; return 2
   }
+  # A place the writer left open and nobody answered holds the row out of the line, each place named.
+  c="$(line_open_places "$plan" "$row" "$rec")"
+  [ -z "$c" ] || { _wt_refuse "$(_line_open_words "$row" "$c" "$rec")"; return 2; }
   bionic_need detach.sh detach_able && detach_able \
     || { _wt_refuse "no-detach row=${row} — the row's check starts detached through perl, which this machine lacks; land ${wt} --by-hand --reason '<why>'"; return 2; }
   # The check starts after the append, so a live one reads the new commit at its next look.
@@ -1562,28 +1568,70 @@ _line_owed() {  # <rec> <root> <row> <commit> <name> <suites | none> <command's 
   fi
   printf 'landed %s %s %s — owed: %s\n' "$3" "$4" "$on" "$owed"
 }
-# Each `## Assumptions` item of `<row>.md` beside the log, joined to one line, goes to `assumptions.md` as
-# `- (<row>): <item>` unless there.
+# Each `## Assumptions` item of `<row>.md` beside the log goes to `assumptions.md` as `- (<row>): <item>` unless there.
 _line_close_assumptions() {  # <rec> <row> -> what it appended
   local d="${1%/*}" l n=0 new=""
   [ -f "$d/$2.md" ] || return 0
   while IFS= read -r l; do
     [ -n "$l" ] || continue
+    l="- ($2): $l"
     grep -qxF -- "$l" "$d/assumptions.md" 2>/dev/null && continue
     new="${new}${l}"$'\n'; n=$((n + 1))
   done <<LINE_ASSUME
-$(awk -v r="$2" '
-  function put() { if (i != "") print "- (" r "): " i; i = "" }
-  /^## / { put(); s = ($0 ~ /^## Assumptions[[:space:]]*$/); next }
-  !s { next }
-  /^- / { put(); i = substr($0, 3); next }
-  /^[[:space:]]+[^[:space:]]/ && i != "" { sub(/^[[:space:]]+/, ""); i = i " " $0; next }
-  { put() }
-  END { put() }' "$d/$2.md" 2>/dev/null)
+$(_line_record_items "$d/$2.md" Assumptions)
 LINE_ASSUME
   [ "$n" -gt 0 ] || return 0
   printf '%s' "$new" >> "$d/assumptions.md" || return 1
   printf 'assumptions: %s of %s.md appended to %s/assumptions.md\n' "$n" "$2" "$d"
+}
+# A task's record `<row>.md` beside the log holds sections of `- ` items; an indented line carries its item on.
+# Read in the shell alone, so ready starts no program for it.
+_line_record_items() {  # <file> <heading> -> each item under `## <heading>`, its carried lines joined, one a line
+  local l i="" s=""
+  while IFS= read -r l || [ -n "$l" ]; do
+    case "$l" in
+      '## '*) [ -z "$i" ] || printf '%s\n' "$i"; i=""; s=""
+              l="${l#'## '}"; l="${l%"${l##*[![:space:]]}"}"; [ "$l" != "$2" ] || s=1; continue ;;
+    esac
+    [ -n "$s" ] || continue
+    case "$l" in
+      '- '*) [ -z "$i" ] || printf '%s\n' "$i"; i="${l#- }" ;;
+      [[:space:]]*[![:space:]]*) [ -z "$i" ] || i="$i ${l#"${l%%[![:space:]]*}"}" ;;
+      *) [ -z "$i" ] || printf '%s\n' "$i"; i="" ;;
+    esac
+  done < "$1"
+  [ -z "$i" ] || printf '%s\n' "$i"
+}
+# A writer lists each place it left open under `## Open` in its record. A place is answered when its item opens
+# `fixed:`, or `ruled <id>:` with the id of a ruling the run's log holds; a landing waits on any other, so a question
+# the writer could not settle is settled before its change lands.
+line_open_places() {  # <plan> <row> [<record>] -> each unanswered item, one a line; a ruled one names the id the log lacks
+  local rec="${3:-}" f l id ids="" got=""
+  [ -n "$rec" ] || rec="$(line_record "$1")" || return 0
+  f="${rec%/*}/$2.md"
+  [ -f "$f" ] || return 0
+  while IFS= read -r l; do
+    case "$l" in
+      ''|'fixed:'*) continue ;;
+      'ruled '*:*)
+        id="${l#ruled }"; id="${id%%:*}"
+        if [ -z "$got" ]; then
+          got=1
+          bionic_need roster.sh _ruling_ones \
+            && ids=" $(_ruling_ones "$1" 'line_kv("recorded") != "" { printf "%s ", line_kv("id") }' 2>/dev/null) "
+        fi
+        case "$ids" in *" $id "*) continue ;; esac
+        l="$l — no ruling $id is in the run's log" ;;
+    esac
+    printf '%s\n' "$l"
+  done <<LINE_OPEN
+$(_line_record_items "$f" Open)
+LINE_OPEN
+  return 0
+}
+_line_open_words() {  # <row> <places, one a line> <record> -> the refusal's words
+  printf 'open-place row=%s — places you left open have neither a fix nor a ruling: %s; under ## Open in %s/%s.md begin each item fixed: once it is fixed, or ruled <id>: with the id of the ruling that answers it, then say ready again' \
+    "$1" "${2//$'\n'/ · }" "${3%/*}" "$1"
 }
 _line_close_ack() {  # <root> <name> -> 0 acked (LINE_ACKED=1) or closed already · 1 not written
   local roster
