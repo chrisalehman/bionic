@@ -158,6 +158,8 @@ patrol_rows_out() {
   rows="$(units_rows "$plan" 2>/dev/null)" || return 2
   fill_held_ids "$plan" "$(printf '%s\n' "$rows" | awk -F'\t' '$1 != "" { print $1 }')"
 }
+# patrol_rows_out_stop <path> -> the stop clause; builtins only
+patrol_rows_out_stop() { printf 'to stop one: bash %s order <name>, then %s stopped <name> once it is gone' "$1" "$1"; }
 
 patrol_rows_orphan() {
   local rows held rc

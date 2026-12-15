@@ -697,6 +697,55 @@ for IS_BAD in after-criterion before-provenance no-number; do
     'card\.sh: issues refused — REQ-[13]: .*issues:.*rc=2$' "$(is_card | paste -sd' ' -)"
 done
 
+section "ARCHIVE-AGAIN — AC-31.2: the close run again finishes the archive a delivered run left unfinished"
+# FIXTURE FIDELITY: the first close delivers and its archive refuses on a file of other bytes at the plan's place in
+# the archive, the state a real refusal leaves: step 9 standing with no archived= and the plan still under plans/.
+# fails-when: the second close answers `already closed` and moves nothing, needs a file moved by hand, or writes a
+# step 9 that drops the delivery's words; a close after the archive's line stands moves or writes anything.
+PG="$(co_fixture p-again-arch)"; advance_to "$PG" 8; rm -f "$PG/$EPIC_REL"
+PG_AT="$SANDBOX/p-again-arch-archive/${PG##*/}/$PLAN_REL"; mkdir -p "${PG_AT%/*}"; printf 'another run\n' > "$PG_AT"
+run_close "$PG" run
+PG_S9="$(co_step_answer "$PG")"
+expect_eq "AG0: precondition: the first close delivers, its archive refused, step 9 with no archived= and the plan in place" "2|state=delivered|no|yes" \
+  "$CO_RC|$(printf '%s\n' "$PG_S9" | tail -1)|$(contains "$PG_S9" "archived=")|$([ -f "$PG/$PLAN_REL" ] && echo yes || echo no)"
+run_close "$PG" check
+expect_eq "AG1: check on it names what run would finish, and moves nothing" "0|yes|yes" \
+  "$CO_RC|$(contains "$CO_OUT" "already closed, its archive unfinished")|$([ -f "$PG/$PLAN_REL" ] && echo yes || echo no)"
+rm -f "$PG_AT"
+run_close "$PG" run
+PG_S9B="$(co_step_answer "$PG" 9)"
+expect_eq "AG2: the same close again moves the plan and writes the archive's line on the delivery's step" "0|no|yes|yes|$(printf '%s\n' "$PG_S9" | sed -n 's/^delivered=//p')" \
+  "$CO_RC|$([ -f "$PG/$PLAN_REL" ] && echo yes || echo no)|$([ -f "$PG_AT" ] && echo yes || echo no)|$(contains "$PG_S9B" "archived=bionic: archived ")|$(printf '%s\n' "$PG_S9B" | sed -n 's/^delivered=//p')"
+expect_eq "AG3: …its archived: line printed, and no second delivery said" "yes|no" \
+  "$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^archived: bionic: archived ' && echo yes || echo no)|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^step9: ' && echo yes || echo no)"
+mkdir -p "$PG/${PLAN_REL%/*}"; cp "$PG_AT" "$PG/$PLAN_REL"; PG_SUM="$(lk_sum "$PG")"
+run_close "$PG" run
+expect_eq "AG4: once the archive's line stands, the close says already closed and writes nothing" "0|already closed|$PG_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PG")"
+
+section "ROWS-OUT — AC-31.3: the close's refusal and the tick's account for a writer still out name the command that stops it"
+# The two callers are read out of their scripts and run over the real lib/patrol.sh, its roster reader a stub.
+# fails-when: either line names no command, or the two name it in words of their own rather than the one clause.
+RO_ROW="$(printf 'T4\tw-T4\tabcdef0123456789')"
+ro_close() {
+  RO_ROW="$RO_ROW" bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" || exit 9
+    eval "$(awk "index(\$0, \"co_rows_out() {\") == 1 { p = 1 } p { print } p && /^}/ { exit }" "$1/close-out.sh")"
+    patrol_rows_out() { printf "%s\n" "$RO_ROW"; }; plugin_root() { printf /PR; }; _co_held() { printf "%s\n" "$2"; exit 2; }
+    PLAN=p; co_rows_out' _ "$REPO_ROOT/payload/scripts" 2>&1
+}
+ro_tick() {
+  RO_ROW="$RO_ROW" RO_ACCT="$SANDBOX/ro-acct" bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" || exit 9
+    eval "$(awk "index(\$0, \"  watch_rows_out() {\") == 1 { p = 1 } p { print } p && /^  }$/ { exit }" "$2")"
+    patrol_rows_out() { printf "%s\n" "$RO_ROW"; }; HOOK_DIR=/PR/hooks
+    watch_rows_out p yes "$RO_ACCT" && head -1 "$RO_ACCT"' _ "$REPO_ROOT/payload/scripts" "$BIONIC_HOOKS_DIR/poker/tick.sh" 2>&1
+}
+RO_STOP="$(bash -c '. "$1/lib/loader.sh" && . "$1/lib/patrol.sh" && patrol_rows_out_stop /PR/hooks/stop-orders.sh' _ "$REPO_ROOT/payload/scripts" 2>&1)"
+expect_eq "RO0: the clause names the stop order's command" "yes" "$(contains "$RO_STOP" "bash /PR/hooks/stop-orders.sh order <name>")"
+RO_C="$(ro_close)"; RO_T="$(ro_tick)"
+expect_eq "RO1: the close's refusal names the row, its writer and the clause" "yes|yes" \
+  "$(contains "$RO_C" "rows out: T4 (w-T4 on roster abcdef01)")|$(contains "$RO_C" "$RO_STOP")"
+expect_eq "RO2: …and the tick's account opens with the row and the same clause" "yes|yes" \
+  "$(printf '%s\n' "$RO_T" | /usr/bin/grep -q '^rows out: T4 ' && echo yes || echo no)|$(contains "$RO_T" "$RO_STOP")"
+
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
 wd_read() {  # <project> -> close-out's check, the worktrees, the log the seal's copy names, config and plan; paths and heads folded

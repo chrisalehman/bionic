@@ -5,7 +5,7 @@
 #     close-out.sh <plan-path> check    report what `run` would do; change nothing
 #     ... run|check --deployed <what> --verified <how> --monitored <how>   when the plan names a deploy_target
 #
-# Each act is idempotent by a readback of its own result; a run the reader reads delivered answers `already closed`.
+# Each act is idempotent by a readback of its own result; a delivered, archived run answers `already closed`.
 # The gate is asked before the first act, of the facts the acts will write, and again after them while the run is
 # open at 8, since a closed run is judged on no evidence; a refusal leaves the run at 8. Its dry sessions arm
 # their own synthetic engagement: act 3 wipes this session's. The archive comes last, since it moves only a closed run.
@@ -321,13 +321,18 @@ fi
 
 # ─── Preflight
 # A closed run is answered before any tool is looked for, so a second call works where jq has since gone.
+# A delivered run with no `archived=` had its archive refused: `run` finishes it.
+co_unarchived() {
+  [ "$PARKED" = no ] && case "$PLAN" in "$DROOT"/plans/*) ;; *) return 1 ;; esac \
+    && case $'\n'"$CO_STEP" in *$'\n'archived=*) return 1 ;; esac
+}
 if [ "$CO_STATE" = delivered ]; then
-  say "already closed"
-  exit 0
+  co_unarchived || { say "already closed"; exit 0; }
+  [ "$VERB" = run ] || { say "already closed, its archive unfinished: bash $0 $PLAN run finishes it"; exit 0; }
 fi
 
 command -v git >/dev/null 2>&1 || _co_refuse "git is not on PATH"
-command -v jq  >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry-run cannot be built without it"
+[ "$CO_STATE" = delivered ] || command -v jq >/dev/null 2>&1 || _co_refuse "jq is not on PATH — the gate dry-run cannot be built without it"
 [ -n "$INTEGRATION" ] || _co_refuse "the plan names no integration-branch:; add 'integration-branch: <branch>' to the plan's header"
 [ -n "$WORKING" ]     || _co_refuse "the plan names no working-branch:; add 'working-branch: <branch>' to the plan's header"
 
@@ -448,7 +453,7 @@ co_rows_out() {
     || _co_held "who is out cannot be read" "the rows of $PLAN or the rosters that hold them cannot be read, so whether a writer is out is unknown — nothing was done"
   [ -n "$held" ] || return 0
   said="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s (%s on roster %s)", (n++ ? ", " : ""), $1, $2, substr($3, 1, 8) }')"
-  _co_held "rows of the run are out" "rows out: $said — the close runs once each writer is acked or gone — nothing was done"
+  _co_held "rows of the run are out" "rows out: $said — the close runs once each writer is acked or gone; $(patrol_rows_out_stop "$(plugin_root)/hooks/stop-orders.sh") — nothing was done"
 }
 # co_lands_open <rows> -> the close rows among them whose named record does not stand (lib/units.sh
 # `units_record_stands`): a close row is finished by its record. One that names none lands with the merge.
@@ -2218,14 +2223,28 @@ do_run() {
                     say "step9: delivered: $NOW $WAVE_SLUG${RELEASE:+ $RELEASE}"
     co_issues_line run
     co_issues_close
-    CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
-    co_lift_seal
-    act_archive
-    co_close_archived "$CO_LOG"
-                    say "archived: $ARCHIVED_LINE"
+    co_archive_tail
     co_deliver_notice
   fi
   act_disengage
+}
+
+# co_archive_tail -> the run moved, step 9 restated with its line
+co_archive_tail() {
+  CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
+  co_lift_seal
+  act_archive
+  co_close_archived "$CO_LOG"
+  say "archived: $ARCHIVED_LINE"
+}
+co_archive_finish() {
+  local l
+  CO_DELIVERED="$(printf '%s\n' "$CO_STEP" | sed -n 's/^delivered=//p')"
+  while IFS= read -r l; do
+    case "$l" in deployed=*|verified=*|monitored=*) CO_DEPLOY_FIELDS+=("$l") ;; esac
+  done <<< "$CO_STEP"
+  CO_DELIVERED_AT="$(co_step9_at)" || _co_refuse "$CO_UNREAD"
+  co_archive_tail
 }
 
 # co_deliver_notice -> one `delivered:<run>` item opened, sent and closed on this session's ledger when a channel is
@@ -2244,7 +2263,7 @@ co_deliver_notice() {
 }
 
 case "$VERB" in
-  run)   do_run ;;
+  run)   if [ "$CO_STATE" = delivered ]; then co_archive_finish; else do_run; fi ;;
   check) do_check; [ -z "$CO_HOLD_WHY" ] || co_hold "${CO_HOLD_SAYS:-close-out stopped}" "close-out check: $CO_HOLD_WHY" ;;
 esac
 exit 0

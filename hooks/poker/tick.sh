@@ -2192,7 +2192,7 @@ EOF
     else ids="$(printf '%s\n' "$held" | awk -F'\t' '$1 != "" { printf "%s%s", (n++ ? " " : ""), $1 }')"; fi
     [ -n "$ids" ] || return 1
     if [ -d "${acct%/*}" ] && [ ! -L "${acct%/*}" ] && [ ! -L "$acct" ]; then
-      { printf 'rows out: %s — the close waits until each writer is acked or gone\n' "$ids"
+      { printf 'rows out: %s — the close waits until each writer is acked or gone; ' "$ids"; patrol_rows_out_stop "$HOOK_DIR/stop-orders.sh"; echo
         printf '%s\n' "$held" | awk -F'\t' 'NF >= 3 { printf "  %s: %s open on roster %s\n", $1, $2, substr($3, 1, 8) } NF < 3 && $0 != "" { print "  " $0 }'
       } > "$acct" 2>/dev/null
     fi
