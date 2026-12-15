@@ -486,10 +486,26 @@ line_build() {  # <landing tree> <base> <row commit> <branch> -> candidate | fil
     git -C "$t" rev-parse --verify -q HEAD
     return 0
   fi
-  files="$(git -C "$t" diff --name-only --diff-filter=U 2>/dev/null | head -5 | tr '\n' ',' | sed 's/,$//')"
+  files="$(git -C "$t" diff --name-only --diff-filter=U 2>/dev/null | _line_five)"
   git -C "$t" merge --abort >/dev/null 2>&1
   printf '%s' "${files:-${said%%$'\n'*}}"
   return 1
+}
+_line_five() { head -5 | paste -sd, -; }
+# A git with no `merge-tree --write-tree` merges in a landing tree.
+_line_merge_try() {  # <root> <head> <commit> -> 0 · 1 conflict, its files · 2
+  local out rc lt
+  out="$(git -C "$1" merge-tree --write-tree --name-only --no-messages "$2" "$3" 2>/dev/null)"; rc=$?
+  case "$rc:${out%%$'\n'*}" in
+    0:*) return 0 ;;
+    1:*[!0-9a-f]*|1:) ;;
+    1:*) printf '%s\n' "$out" | sed '1d;/^$/d' | _line_five; return 1 ;;
+  esac
+  lt="$(landing_tree_take "$1")" || return 2
+  out="$(line_build "$lt" "$2" "$3" "$3")"; rc=$?
+  landing_tree_free "$lt"
+  case $rc in 0) return 0 ;; 1) printf '%s\n' "$out"; return 1 ;; esac
+  return 2
 }
 
 # --- the publish
@@ -1812,7 +1828,7 @@ _line_red() {
 }
 # The proof: each suite not yet green at this commit, as many at once as the gate answers, results in the order
 # named. A suite already red is judged from its log; one asked twice with no verdict stalls it.
-_line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> <debt> <tree> <again> -> 3 again, 5 red
+_line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> <debt> <tree> <again> -> 3 again, 4 restart, 5 red
   local plan="$1" rec="$2" root="$3" row="$4" cand="$5" cbase="$6" s c rr rl ra
   _LINE_REPASS=""
   _line_drain_init
@@ -1853,6 +1869,8 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
         _line_drain_stop await "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
       red) _line_verdict_put "$plan" "$row" "$cand" "$s" red "$LINE_LOG" "$LINE_AT" "$LINE_PROMISED" "$LINE_ACTUAL" >/dev/null ;;
       judge) : ;;
+      conflict|restart) c="$LINE_RESULT"; rl="$LINE_LOG"; _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
+        _line_watched "$plan" "$row" "${10}" "$c" "$rl"; return ;;
       *) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
         _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
     esac
@@ -1873,6 +1891,8 @@ _line_prove_all() {  # <plan> <rec> <root> <row> <cand> <cbase> <base> <suites> 
     case "$LINE_RED" in
       declared|standing|green) [ -z "$_LINE_REPASS" ] || return 3 ;;
       replaced) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"; return 3 ;;
+      conflict|restart) rl="$LINE_LOG"; _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
+        _line_watched "$plan" "$row" "${10}" "$LINE_RED" "$rl"; return ;;
       gate) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"
         _wt_refuse "gate-unavailable row=${row} suite=${s} — ${LINE_LOG}"; return 2 ;;
       *) _line_drain_stop kill "$plan" "$rec" "$row" "$cand" "$cbase"; LINE_SUITE="$s"; LINE_LOG="$c"; return 5 ;;
@@ -1905,7 +1925,7 @@ line_check() {
   case "$row" in ''|*[!A-Za-z0-9._-]*) _wt_refuse "usage — spawn-worktree.sh check <plan> <row>"; return 2 ;; esac
   bionic_need gate.sh gate_ask && cd "$root" || return 2
   lk="$(_line_check_lock "$rec" "$row")"; _LINE_SELF="${3:-}"
-  _LINE_CHECK_PLAN="$plan"; _LINE_CHECK_ROW="$row"; _LINE_CHECK_COM=""; _LINE_CHECK_HELD=""; _LINE_CHECK_WHY=""
+  _LINE_CHECK_PLAN="$plan"; _LINE_CHECK_ROW="$row"; _LINE_CHECK_COM=""; _LINE_CHECK_HELD=""; _LINE_CHECK_WHY=""; _LINE_WATCHED=""
   LINE_PROBE=""
   _LINE_LT=""; _LINE_JT=""; _LINE_LEASED=""; _LINE_CHECKED=""; _LINE_JUDGED=""; _LINE_OVER=""; _LINE_WAITED=""; _LINE_HELD=""
   trap 'set -- "$?"; _line_carry_end; _line_check_drop "rc$1"' EXIT
@@ -1995,6 +2015,7 @@ _line_check_carry() {
     case $rc in
       0) ;;
       3) continue ;;
+      4) onhead=1; continue ;;
       5) _line_red "$plan" "$row" "$LINE_SUITE" "$LINE_LOG"; return 1 ;;
       *) return "$rc" ;;
     esac
@@ -2428,6 +2449,7 @@ _line_once() {  # <plan> <rec> <row> <commit> <cbase> <suite> <candidate>
   _LINE_FIRST=""; _LINE_WHY=-
   _line_room_one "$1" "$2" "$3" "$5" || return 0
   LINE_ASKED="$_LINE_FIRST"; LINE_BEHIND="$_LINE_WHY"; _LINE_FIRST=""; _LINE_WHY=-
+  _line_watch "$7" "$5" || return 0
   _line_prove "$1" "$2" "$3" "$4" "$5" "$jt" "$6"
   _LINE_GRANT=0; _LINE_ASK=1   # the pass asks again
   case "$LINE_RESULT" in
@@ -2583,6 +2605,27 @@ _line_ended() {  # <log> <suite file name> -> 0 when the log holds that suite's 
 _line_replaced() {  # <rec> <plan> <row> <cbase> -> 0 when the check's entry closed or its commit changed
   [ -z "${_LINE_WHOLE:-}" ] || return 1   # a whole run's bisect runs over landed rows, which have no entry
   _line_check_replaced "$1" "$3" "${_LINE_CHECK_COM:-}"
+}
+# Before a run starts, a moved head that conflicts or shares a path stops the pass; the publish carries others.
+_line_watch() {  # <candidate> <cbase> -> 1 LINE_RESULT conflict|restart
+  local head root out rc
+  [ -n "${_LINE_CHECK_ROW:-}" ] && [ -z "${_LINE_WHOLE:-}" ] && [ -n "$1" ] || return 0
+  head="$(line_head "$_LINE_CHECK_PLAN")" || return 0
+  [ "$head" != "$2" ] && [ "${_LINE_WATCHED:-}" != "$1 $head" ] || return 0
+  root="$(_line_root "$_LINE_CHECK_PLAN")" || return 0
+  out="$(_line_merge_try "$root" "$head" "$_LINE_CHECK_COM")"; rc=$?
+  case $rc in
+    1) LINE_RESULT=conflict; LINE_LOG="$out"; _LINE_WATCH_HEAD="$head"; return 1 ;;
+    2) return 0 ;;
+  esac
+  if _line_stands "$root" "$2" "$head" "$1"; then _LINE_WATCHED="$1 $head"; return 0; fi
+  LINE_RESULT=restart
+  if [ -n "$LINE_SHARED" ]; then _line_cause_put shared "paths=${LINE_SHARED}"; else _line_cause_put base; fi
+  return 1
+}
+_line_watched() {  # <plan> <row> <tree> <what> <files> -> 1 · 4 restart
+  [ "$4" = conflict ] || return 4
+  _line_conflict "$1" "$2" "$5" "$3" "$_LINE_WATCH_HEAD"; return 1
 }
 
 _line_kill_tree() {  # <pid> -> TERM it and every descendant in one `ps` snapshot
@@ -2807,6 +2850,7 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
       _LINE_DL[$i]="$(_line_red_log "$2" "$3" "$4" "${_LINE_DS[$i]}")"
       if [ -n "${_LINE_DL[$i]}" ]; then _LINE_DP[$i]=-; _LINE_DK=$((i + 1)); continue; fi
       [ "$_LINE_GRANT" -gt 0 ] || break
+      _line_watch "$4" "$5" || { LINE_SUITE="${_LINE_DS[$i]}"; return 0; }
       _LINE_DK=$((i + 1))
       _line_prove_start "$2" "$3" "$4" "$6" "${_LINE_DS[$i]}"
       _LINE_DP[$i]="$LINE_RP"; _LINE_DR[$i]="$LINE_RES"; _LINE_DL[$i]="$LINE_LOG"; _LINE_DW[$i]="$LINE_WIDTH"
