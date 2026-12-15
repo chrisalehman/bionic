@@ -46,6 +46,19 @@ config_value() {
 
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
 
+# pr_template <root> -> the `pr-template:` file a pull request takes its shape from, `~/` read from the person's
+# home and a relative path joined onto <root>; empty when none is named.
+pr_template() {
+  local v
+  v="$(config_value "$1" pr-template "")"
+  case "$v" in
+    "") return 0 ;;
+    "~") v="$HOME" ;;
+    "~/"*) v="$HOME/${v#"~/"}" ;;
+  esac
+  _roots_join "$1" "$v"
+}
+
 # _roots_join <root> <value> -> <value> if absolute, else <root>/<value>: the rule every configurable root shares.
 _roots_join() {
   case "${2:-}" in

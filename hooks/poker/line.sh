@@ -745,6 +745,9 @@ poker_verb_publish() {
 # A count is written `<n> of <m>`: publish refuses a summary stating a count the facts do not, one with a written
 # section missing or empty, and one with a heading of its own. The title is `<project> <release>: <the plan's title>`,
 # the plan's first heading with its run's name and any such prefix taken off.
+# A project that names a template (`pr-template:`, lib/roots.sh `pr_template`) gets that template's sections in its
+# order in place of the seven: the summary writes each but `## Proof`, which the tool fills from the facts, and a
+# section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
   local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
@@ -777,25 +780,90 @@ PR_STANDS
   c="$(printf '%s\n' "$kl" | /usr/bin/grep '^- ')" || c="- None deferred."
   printf '## Testing\n\n%s\n\n## Review\n\n%s\n\n## Known limits\n\n%s\n\n## Decision records\n\n%s\n' "$t" "$rv" "$c" "$adr"
 }
+# pr_template_shape <template> -> `lead` when it holds text before its first heading, `head<TAB><heading>` for each
+# `## ` heading in order, and `table<TAB><header><TAB><separator>` when its Proof section shows a table; rc 1 when it
+# holds no heading. A guide that wraps its template in a fence has headings of its own outside it, so the headings are
+# those of the first fenced block that holds one, and only when no fenced block does are they the ones outside fences.
+pr_template_shape() {
+  awk '
+    { sub(/\r$/, "") }
+    FNR == 1 { inf = 0; nb = 0; pass++ }
+    /^[ \t]*(```|~~~)/ { if (inf) inf = 0; else { inf = 1; nb++ } next }
+    pass == 1 { if (inf && !fb && /^## /) fb = nb; next }
+    (fb ? (inf && nb == fb) : !inf) {
+      if (/^## /) { h = substr($0, 4); sub(/[ \t]+$/, "", h); printf "head\t%s\n", h; hn++; cur = h; tl = 0; next }
+      if (!hn) { if (/[^[:space:]]/ && !ld) { print "lead"; ld = 1 } next }
+      if (cur == "Proof" && /^[ \t]*\|/ && !tb) {
+        if (++tl == 1) th = $0; else if (/^[ \t|:-]+$/) { printf "table\t%s\t%s\n", th, $0; tb = 1 } }
+    }
+    END { exit !hn }' "$1" "$1"
+}
+# pr_proof [<table header> <separator>] < the facts -> the Proof section: each line pr-facts prints of the whole run,
+# the tests and the reviews, as it prints it, or under a header as a row `| <section>: <subject> | <result> |`, the
+# subject being the line's words before its first `: ` (with none, the section alone), so no figure is one the facts lack.
+pr_proof() {
+  awk -v hd="${1:-}" -v sp="${2:-}" '
+    /^## / { sec = substr($0, 4); on = (sec == "Testing" || sec == "Review"); next }
+    on && /^- / {
+      if (hd == "") { print; next }
+      if (!rows++) { print hd; print sp }
+      b = substr($0, 3); sub(/\.$/, "", b); gsub(/\|/, "/", b)
+      k = index(b, ": ")
+      if (k) printf "| %s: %s | %s |\n", sec, substr(b, 1, k - 1), substr(b, k + 2); else printf "| %s | %s |\n", sec, b }'
+}
 # pr_body <plan> <docs root> <tree> -> the request's body: the summary's three written sections in their order, then the
-# facts; rc 1, printing only the fault, when the summary is refused or the facts cannot be read
+# facts; or, with a template named, the template's sections in its order and its Proof filled from the facts; rc 1,
+# printing only the fault, when the summary or the template is refused or the facts cannot be read
 pr_body() {
-  local sum facts out c
+  local sum facts out c tpl shape th="" sp="" order="$PR_WRITTEN" parts="$PR_WRITTEN" fill="" lead=0 proof=""
   sum="$(reader_log "$1" 2>/dev/null)" && sum="${sum%/*}/pr-summary.md" && facts="$(pr_facts "$1" "$2" "$3")" \
     || { printf "the run's facts could not be read"; return 1; }
-  [ -f "$sum" ] || { printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"; return 1; }
-  out="$(awk -v parts="$PR_WRITTEN" '
-    BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1 }
+  tpl="$(pr_template "$3")"
+  if [ -n "$tpl" ]; then
+    [ -f "$tpl" ] && [ -r "$tpl" ] \
+      || { printf 'the pull request template %s, named by pr-template: in .bionic/config.yaml, cannot be read' "$tpl"; return 1; }
+    shape="$(pr_template_shape "$tpl")" \
+      || { printf 'the pull request template %s holds no ## heading, inside a fence or outside one' "$tpl"; return 1; }
+    order="$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "head" { printf "%s%s", s, $2; s = "|" }')"
+    parts="$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "head" && $2 != "Proof" { printf "%s%s", s, $2; s = "|" }')"
+    case "|$order|" in *"|Proof|"*) fill=Proof ;; esac
+    case "$shape" in lead|lead$'\n'*) lead=1 ;; esac
+    IFS=$'\t' read -r _ th sp <<PR_TABLE
+$(printf '%s\n' "$shape" | awk -F'\t' '$1 == "table"')
+PR_TABLE
+    proof="$(printf '%s\n' "$facts" | pr_proof "$th" "$sp")"
+  fi
+  if [ ! -f "$sum" ]; then
+    if [ -n "$tpl" ]; then
+      printf 'there is no summary at %s: write the sections of the template %s but ## Proof, the facts read with pr-facts' "$sum" "$tpl"
+    else
+      printf 'there is no summary at %s: write its ## Summary, ## What changed and ## Upgrade notes, the facts read with pr-facts' "$sum"
+    fi
+    return 1
+  fi
+  out="$(PR_FILL="$proof" awk -v parts="$parts" -v order="$order" -v fill="$fill" -v tpl="$tpl" -v lead="$lead" '
+    function trim(b) { sub(/^\n+/, "", b); sub(/\n+$/, "", b); return b }
+    BEGIN { n = split(parts, p, "|"); for (i = 1; i <= n; i++) want[p[i]] = 1; m = split(order, o, "|") }
     /^## / { h = substr($0, 4); if (!(h in want)) { bad = h; exit } cur = h; next }
     cur != "" { t[cur] = t[cur] $0 "\n"; if ($0 ~ /[^[:space:]]/) full[cur] = 1 }
-    END { if (bad != "") { print "its heading ## " bad " is none of the three written sections"; exit 1 }
-          for (i = 1; i <= n; i++) if (!full[p[i]]) { print "its section ## " p[i] " is empty or missing"; exit 1 }
-          for (i = 1; i <= n; i++) { b = t[p[i]]; sub(/^\n+/, "", b); sub(/\n+$/, "", b); printf "## %s\n\n%s\n\n", p[i], b } }' "$sum")" \
+    cur == "" && lead { t0 = t0 $0 "\n"; if ($0 ~ /[^[:space:]]/) full0 = 1 }
+    END { if (bad != "") {
+            if (tpl == "") print "its heading ## " bad " is none of the three written sections"
+            else if (bad == fill) print "its heading ## " bad " is the section the tool fills from the facts"
+            else print "its heading ## " bad " is none of the sections of the template " tpl
+            exit 1 }
+          if (tpl == "") { for (i = 1; i <= n; i++) if (!full[p[i]]) { print "its section ## " p[i] " is empty or missing"; exit 1 } }
+          else { for (i = 1; i <= n; i++) if (full[p[i]]) w = 1
+                 if (n && !w) { print "it writes none of the sections of the template " tpl; exit 1 } }
+          if (full0) printf "%s\n\n", trim(t0)
+          for (i = 1; i <= m; i++) {
+            if (o[i] == fill) b = ENVIRON["PR_FILL"]; else if (full[o[i]]) b = t[o[i]]; else continue
+            printf "## %s\n\n%s\n\n", o[i], trim(b) } }' "$sum")" \
     || { printf 'the summary %s is refused: %s' "$sum" "$out"; return 1; }
   c="$(comm -23 <(printf '%s\n' "$out" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) \
                 <(printf '%s\n' "$facts" | /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u) | head -1)"
   [ -z "$c" ] || { printf "the summary %s states '%s', a count the facts pr-facts prints do not state" "$sum" "$c"; return 1; }
-  printf '%s\n%s\n' "$out" "$facts"
+  if [ -n "$tpl" ]; then printf '%s\n' "$out"; else printf '%s\n%s\n' "$out" "$facts"; fi
 }
 pr_title() {  # <plan> <project root> -> `<project> <release>: <the plan's title>`
   local proj="${2##*/}" ver slug t
