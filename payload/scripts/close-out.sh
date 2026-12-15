@@ -1165,10 +1165,9 @@ co_task_count() {
 }
 
 # co_reviews_text -> `Reviews: <question> <scope> <result> (<reader>); …. ADRs: <cell>.`, each with its newest result. A
-# failing result the judge reads covered (the close judged every fact at FACTS_HEAD) says what answered it, so the line
-# never prints `fail` over a question the judge reads covered.
+# fail the judge reads covered reads `covered — fail at <head>`.
 co_reviews_text() {
-  local rows adrs revs="" lands="" k res rd hd q st ans
+  local rows adrs revs="" k res rd hd
   rows="$(co_ask reader_q_reviews | awk -F'|' "$(proof_fact_awk)"'
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
       k = PROOF_QUESTION " " PROOF_SCOPE
@@ -1176,17 +1175,9 @@ co_reviews_text() {
       res[k] = PROOF_RESULT; rd[k] = PROOF_READER; hd[k] = PROOF_HEAD
     }
     END { for (i = 1; i <= n; i++) printf "%s\037%s\037%s\037%s\n", order[i], res[order[i]], rd[order[i]], hd[order[i]] }')"
-  case "$rows" in *$'\037'fail$'\037'*) [ "$FACTS_RC" -ne 0 ] || lands="$(facts_reviews "$PLAN" "$FACTS_HEAD" --landings 2>/dev/null)" ;; esac
   while IFS=$'\037' read -r k res rd hd; do
     [ -n "$k" ] || continue
-    if [ "$res" = fail ]; then
-      q="${k%% *}"; st=""; ans=""
-      while IFS=$'\t' read -r a _ b c; do [ "$a" != "$q" ] || { st="$b"; ans="$c"; }; done <<< "$lands"
-      if [ "$st" = covered ]; then
-        ans="$(printf '%s' "${ans#-}" | tr ',' '\n' | awk -F'@' '$1 != "-" && $1 != "" { printf "%s%s", (n++ ? ", " : ""), $1 }')"
-        res="covered — fail at ${hd:0:8}${ans:+ answered by $ans}"
-      fi
-    fi
+    [ "$res" != fail ] || [ "$FACTS_RC" -ne 0 ] || res="covered — fail at ${hd:0:8}"
     revs="${revs:+$revs; }$k $res ($rd)"
   done <<< "$rows"
   adrs="$(epic_adrs_cell 2>/dev/null)"

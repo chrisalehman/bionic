@@ -874,7 +874,7 @@ _line_landing_moves() {
   bionic_need reader.sh reader_filter || return 2
   reader_filter "$1" finding lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
-# Closes the ask of each question whose review proof names one of the row's records and no longer fails.
+# Closes the waive ask of each covered question of the row's records.
 _line_born_close() {  # <plan> <root> <row>
   local recs qs judged q pl
   recs="$(_line_answered_records "$1" "$3")" && [ -n "$recs" ] || return 0
@@ -888,8 +888,7 @@ _line_born_close() {  # <plan> <root> <row>
   judged="$(_line_judged "$1")" || return 0
   bionic_need owed.sh owed_close || return 0
   for q in $qs; do
-    printf '%s\n' "$judged" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $5 == "failing" { y = 1 } END { exit !y }' \
-      && continue
+    facts_question_covered "$judged" "$q" || continue
     OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="${LINE_SID:-line}" owed_close "waive:${q}" "landing ${3}" >/dev/null 2>&1
   done
   return 0

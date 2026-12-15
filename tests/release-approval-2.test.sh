@@ -291,8 +291,8 @@ expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card
 fc_typed "$FC_WD" "$FC_WR"
 fc_unpage "$FC_SEED"
 
-section "§COVERED: a failed review its fix landing answered reads covered on the card, naming the landing, and the sitrep counts it as the card does"
-# fails-when: the Reviews line prints failing after the fix landed, misses its landing, or reads covered before it; or the sitrep's failed count differs from the card's.
+section "§COVERED: a failed review its fix landing answered stays failing, with the reason unconfirmed, and the judge, the card and the sitrep read one state"
+# fails-when: the judge rewrites the failed result from its fixed findings, so the question reads covered after the fix landed; a fix answering one of two findings reads unconfirmed; the card or the sitrep reads a state the judge does not.
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer drops its error\nshown: 1 bash tests/a.test.sh\nsentence: 1 an error in the x writer goes unreported\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-fail.md"
 FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)"
@@ -306,38 +306,41 @@ cv_sitrep_failed() {  # [<poker>] -> the sitrep's failed review count over PFC
   fc_in "${1:-$POKER}" sitrep "$PFC" 2>/dev/null \
     | sed -n 's/^reviews: [0-9]* passed, \([0-9]*\) failed, .*/\1/p'
 }
+cv_judge() {  # -> the judge's adversarial state and its reason, `<state>|<reason>`, at the working head
+  fc_lib 'facts_reviews "$2" "$4"' "$(git -C "$RFC" rev-parse wave/01-fixture)" | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'
+}
 fc_plan "$FC_GOOD
 $FC_CV_FAIL"
 fc_page --preview
 expect_contains "COVERED-0 precondition: the Reviews section renders the adversarial line" "adversarial — " "$(cv_reviews)"
 expect_contains "COVERED-0b the control: before any fix lands the adversarial line reads failing" "failing" "$(cv_adv)"
-FC_CV0_CARD="$(cv_card_failing)"; FC_CV0_SR="$(cv_sitrep_failed)"
-expect_eq "COVERED-0c …and the card's failing lines and the sitrep's failed count agree: one each" "1|1" "$FC_CV0_CARD|$FC_CV0_SR"
+expect_eq "COVERED-0c …the judge reads it failing with no reason yet, and the card's failing lines and the sitrep's failed count agree: one each" \
+  "failing||1|1" "$(cv_judge)|$(cv_card_failing)|$(cv_sitrep_failed)"
 FC_CV_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix the adversarial reading asked for')"
 fc_published T4 "$FC_CV_F" > "$FC_SEED"
 cv_t4_row() {  # <page> -> the page with T4's Tasks row after T2's, dispatched
   awk '{ print } /^\| T2 \|/ { print "| T4 | 4 | build | fix the x error · born: review | — | 30 | REQ-1 | lib/x.sh | — |" }' "$1" > "$1.new" && mv "$1.new" "$1"
   printf 'run/v1|ev=dispatch|row=T4|name=implementor|at=\n' >> "$FC_EV"
 }
+FC_CV_BORN="run/v1|ev=born|row=T4|reason=review S2 on|finding=record/wave-x/adversarial-fail.md#1|at=2026-10-12T12:45:00Z"
 fc_plan "$FC_GOOD
 $FC_CV_FAIL
-run/v1|ev=born|row=T4|reason=review S2 on|finding=record/wave-x/adversarial-fail.md#1|at=2026-10-12T12:45:00Z" "" cv_t4_row
+$FC_CV_BORN" "" cv_t4_row
 fc_page --preview
-expect_contains "COVERED-1 AC-13.1 the fix landed at the head: the adversarial line reads covered" "covered" "$(cv_adv)"
-expect_absent "COVERED-1b …and no longer failing (COVERED-1 read the same line)" "failing" "$(cv_adv)"
-expect_contains "COVERED-1c …naming the covering landing, its row and commit" "T4 at ${FC_CV_F:0:8}" "$(cv_adv)"
-# fails-when: a covered reading that failed or flagged draws the pass mark, or its line does not say the result.
-expect_eq "COVERED-1d …the covered fail draws no pass mark and says its result; the evidence pass beside it keeps ✅" \
-  "➖|result fail|✅" "$(cv_mark adversarial)|$(cv_adv | /usr/bin/grep -o 'result fail')|$(cv_mark evidence)"
+expect_eq "COVERED-1 AC-3.1 the fix landed at the head and no reading came after: the judge reads the question failing, with the reason unconfirmed" \
+  "failing|unconfirmed" "$(cv_judge)"
+expect_contains "COVERED-1b …the card's adversarial line says the same state and reason" "failing, unconfirmed" "$(cv_adv)"
+expect_absent "COVERED-1c …and never covered (COVERED-1b read the same line)" "covered" "$(cv_adv)"
+expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it keeps ✅" "✖️|✅" "$(cv_mark adversarial)|$(cv_mark evidence)"
 FC_CV1_CARD="$(cv_card_failing)"; FC_CV1_SR="$(cv_sitrep_failed)"
-expect_eq "COVERED-2 the sitrep's failed count over the same fixture agrees with the card: none failing on either" "0|0" "$FC_CV1_CARD|$FC_CV1_SR"
-FC_CVM="$TMPROOT/cv-mut"; mkdir -p "$FC_CVM/payload"
-cp -R "$BIONIC_HOOKS_DIR" "$FC_CVM/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$FC_CVM/payload/scripts"
-sed 's/if \[ "\$jrc" -ne 2 \]; then/if false; then/' "$BIONIC_HOOKS_DIR/poker/sitrep.sh" > "$FC_CVM/hooks/poker/sitrep.sh"
-expect_eq "COVERED-3 the plant changed the copy's sitrep (it reads the one reader today)" "1" \
-  "$(cmp -s "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$FC_CVM/hooks/poker/sitrep.sh" && echo 0 || echo 1)"
-expect_eq "COVERED-3b …and the planted sitrep counts the fixed review failed while the card reads none: the readers diverge" "0|1" \
-  "$FC_CV1_CARD|$(cv_sitrep_failed "$FC_CVM/hooks/session-poker.sh")"
+expect_eq "COVERED-2 the sitrep's failed count over the same fixture agrees with the card: one failing on each" "1|1" "$FC_CV1_CARD|$FC_CV1_SR"
+# fails-when: the reason is given when a finding that fails the reading is still open.
+cp "$FC_REC/adversarial-fail.md" "$TMPROOT/cv-one.md"
+printf 'finding: 2 S2 on lib/x.sh:1 the x reader drops its error too\nshown: 2 bash tests/a.test.sh\n' >> "$FC_REC/adversarial-fail.md"
+sed -i '' 's/^findings: 1$/findings: 2/' "$FC_REC/adversarial-fail.md"
+expect_eq "COVERED-2b with a second failing finding no fix answers, the question reads failing with no reason (COVERED-1's extractor)" \
+  "failing|" "$(cv_judge)"
+cp "$TMPROOT/cv-one.md" "$FC_REC/adversarial-fail.md"
 # fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
 cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn, and T4's landing beside it
   sed -i '' '/^unrun:/d' "$FC_REC/adversarial-fail.md"; printf 'unrun: 1 %s\n' "$1" >> "$FC_REC/adversarial-fail.md"; printf '%s\n' "$2" > "$RFC/tests/CENSUS.md"
@@ -345,6 +348,23 @@ cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn
 }
 expect_eq "COVERED-5 AC-7.2 a finding's note of code not run again draws beside it the landing whose suite's census lines name that code; a suite named is matched by the landing that ran it; a census naming it only for a suite no landing ran draws the note with no landing" \
   "yes|yes~yes|yes~yes|" "$(cv_unrun lib/x.sh 'a.test.sh | §A | keep | lib/x.sh: the writer | none')~$(cv_unrun a.test.sh 'b.test.sh | §B | keep | lib/y.sh | none')~$(cv_unrun lib/x.sh 'b.test.sh | §B | keep | lib/x.sh | none')"
+# fails-when: the person's waiver covers the question on the judge but not on the card or the sitrep, or a sitrep counting by the recorded result is not told apart from one reading the judge.
+FC_CV_W="run/v1|ev=waiver|question=adversarial|head=$FC_CV_F|by=$GIT_AUTHOR_NAME|said=ship it|at=2026-10-12T14:20:00Z"
+fc_plan "$FC_GOOD
+$FC_CV_FAIL
+$FC_CV_BORN
+$FC_CV_W" "" cv_t4_row
+fc_page --preview
+FC_CV3_CARD="$(cv_card_failing)"
+expect_eq "COVERED-3 the person's waiver covers it: the judge reads covered, the card draws no fail mark and the sitrep counts none failed" \
+  "covered||➖|0|0" "$(cv_judge)|$(cv_mark adversarial)|$FC_CV3_CARD|$(cv_sitrep_failed)"
+FC_CVM="$TMPROOT/cv-mut"; mkdir -p "$FC_CVM/payload"
+cp -R "$BIONIC_HOOKS_DIR" "$FC_CVM/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$FC_CVM/payload/scripts"
+sed 's/if \[ "\$jrc" -ne 2 \]; then/if false; then/' "$BIONIC_HOOKS_DIR/poker/sitrep.sh" > "$FC_CVM/hooks/poker/sitrep.sh"
+expect_eq "COVERED-3a the plant changed the copy's sitrep (it reads the one reader today)" "1" \
+  "$(cmp -s "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$FC_CVM/hooks/poker/sitrep.sh" && echo 0 || echo 1)"
+expect_eq "COVERED-3b …and the planted sitrep counts the waived review failed while the card reads none: the readers diverge" "0|1" \
+  "$FC_CV3_CARD|$(cv_sitrep_failed "$FC_CVM/hooks/session-poker.sh")"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md" "$RFC/tests/CENSUS.md"
 printf 'question: adversarial\nresult: flag\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S3 off lib/x.sh:1 a name could be plainer\n\nwhat the reader found\n' \
@@ -367,6 +387,28 @@ $(fc_line check "$(git -C "$RFC" rev-parse HEAD)" 2026-10-12T14:30:00Z record/wa
 expect_eq "COVERED-6 (cv5) every review question holds at the merge of plugin.json and a promoted design" "covered" "$(cv_merge payload/.claude-plugin/plugin.json docs/designs/x.md)"
 expect_eq "COVERED-6b (cv5b) …and a question reads uncovered when one path outside both lists rides the merge" "uncovered" "$(cv_merge payload/.claude-plugin/plugin.json docs/designs/x.md payload/scripts/lib/x.sh)"
 fc_reset
+
+section "§WAIVE-CLOSED: the release approval asks the judge for a waiver's ask: a question it reads covered puts no waiver decision, and its ask closes"
+# fails-when: the card's loop puts a waiver decision for every open waive ask whatever the judge reads, so a question whose newest reading passed at the head still asks to be waived and its ask stays open.
+printf 'question: structure\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer sizes the page twice\nshown: 1 cat lib/x.sh\nsentence: 1 the page is sized twice\n\nwhat the reader found\n' \
+  "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/structure-fail.md"
+WC_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/structure-fail.md structure w-read fail piece)"
+fc_record structure-pass structure piece
+WC_PASS="$(fc_line review "$FC_C" 2026-10-12T12:40:00Z record/wave-x/structure-pass.md structure w-read pass piece)"
+wc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open waive:structure "waiver: structure" "proof-add: the structure review failed"' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
+wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
+  fc_plan "$1"; wc_ask
+  local o; o="$(fc_owed | gc -x waive:structure)"; fc_page
+  printf '%s|%s|%s' "$o" "$(fc_keys | gc -x waive:structure)" "$(fc_owed | gc -x waive:structure)"
+}
+expect_eq "WC-1 the control: with the failed reading newest, the ask is open, the card puts its waiver decision and the ask stays open" \
+  "1|1|1" "$(wc_draw "$FC_GOOD
+$WC_FAIL")"
+expect_eq "WC-2 AC-28.1 a passing reading after it at the head: the open ask gets no waiver decision on the card (WC-1's extractor), and no such ask is open after it" \
+  "1|0|0" "$(wc_draw "$FC_GOOD
+$WC_FAIL
+$WC_PASS")"
+fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the card's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
@@ -1053,7 +1095,7 @@ section "§FINDING-STANDS: a finding stands from the pass that raised it until i
 # Structure: a failing pass with one open S2 finding, then a clean pass that does not restate it. Adversarial: a pass whose
 # deferred finding states its sentence, then a pass restating it by its title; a pass whose finding a landed row fixes, then
 # a pass restating it. The newest pass of a question gives its verdict; its findings never end another pass's.
-# fails-when: a replaced pass's open finding leaves the standing list, the card or its ask when a later pass registers, or a
+# fails-when: a replaced pass's open finding leaves the standing list or the card when a later pass registers, or a
 # restated finding loses the sentence its earlier id carries, or keeps a fix the restating pass read.
 fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
   local n="$1" q="$2" r="$3" c="$4"; shift 4
@@ -1082,7 +1124,7 @@ fc_page --preview
 FST_DEC="$(fc_sdec)"
 expect_eq "(fst2) the card draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
   "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | gc 'S2 .*(decision [0-9]')|$(cv_mark structure)"
-expect_eq "(fst3) the clean pass leaves the waive ask open, which the finding still owes" "1" "$(fc_owed | gc -x 'waive:structure')"
+expect_eq "(fst3) the clean pass closes the waive ask, as the judge reads the question covered; the finding stands on its own (fst1, fst2)" "0" "$(fc_owed | gc -x 'waive:structure')"
 rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 # A restated finding is the same finding: the sentence stated on its earlier id holds for it, and a fix for it landed past the
