@@ -4,7 +4,9 @@
 #
 # THE RECORD: one `log_append` per line; a value holding `|` or a line break is refused. Events and fields:
 #   ready     row name commit branch tree suites debt sid [until] [carrier=<pid>:<start>, a hand landing's]
-#   candidate row base commit tree
+#   candidate row base commit tree suites [cause [paths | suite]]   (cause: first, ready, shared paths, standing suite,
+#             declared suite, base, moved, conflict paths; `_line_cause_put`. A line with no cause is older and reads
+#             as before.)
 #   verdict   row commit suite result log admitted [asked behind] width [tree probe reused carried starts]   (`_line_verdict_put`)
 #   check     state row [commit] [why] [on req]
 #   standing  head suite lines log cause against   (`_line_cause`)
@@ -508,28 +510,57 @@ _line_stands() {  # <root> <cbase> <head> <candidate> -> 0 apart · 1 a path sha
   LINE_SHARED="$(awk 'NR == FNR { s[$0]; next } $0 != "" && ($0 in s) { print; exit }' <(printf '%s\n' "$h") <(printf '%s\n' "$c"))"
   [ -z "$LINE_SHARED" ]
 }
+# Sets LINE_CAUSE, the word the next candidate names as why it was built, and the restand's REBUILD line ends with it.
 _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_CAND · 3 · 2
   local com cand out cbase br lt c rc why=""
   IFS=$'\t' read -r _ _ com _ _ cand out _ _ cbase _ br _ <<< "$7"
-  LINE_CAND="$cand"
-  case "$cand" in ''|-) why="it has no candidate on the line" ;; *) [ "$cbase" != "$5" ] || return 0 ;; esac
+  LINE_CAND="$cand"; _line_cause_put moved
+  case "$cand" in ''|-) why="it has no candidate on the line"; _line_cause_put first ;; *) [ "$cbase" != "$5" ] || return 0 ;; esac
   case "$why:$out" in
-    :declared|:standing) why="its red is judged against the head it was built on" ;;
-    :*) _line_stands "$3" "$cbase" "$5" "$cand" || why="${LINE_SHARED:-its base} changed on the head since its check" ;;
+    :declared|:standing) why="its red is judged against the head it was built on"
+      _line_cause_put "$out" "suite=$(_line_reds "$2" "$6" "$cand")" ;;
+    :*) if _line_stands "$3" "$cbase" "$5" "$cand"; then :
+        elif [ -n "$LINE_SHARED" ]; then why="${LINE_SHARED} changed on the head since its check"; _line_cause_put shared "paths=${LINE_SHARED}"
+        else why="its base changed on the head since its check"; _line_cause_put base
+        fi ;;
   esac
   if [ -z "$why" ]; then
     lt="$(landing_tree_take "$3")" || { _line_lock_drop "$4"; _wt_refuse "landing-tree-unavailable root=${3}"; return 2; }
     c="$(line_build "$lt" "$5" "$com" "$br")"; rc=$?
     landing_tree_free "$lt"
     case $rc in
-      0) line_candidate_event "$1" "row=${6}" "base=${5}" "commit=${c}" "tree=${lt}" >/dev/null && _line_carry_greens "$1" "$2" "$6" "$cand" "$c" \
+      0) line_candidate_event "$1" "row=${6}" "base=${5}" "commit=${c}" "tree=${lt}" "cause=${LINE_CAUSE}" >/dev/null \
+           && _line_carry_greens "$1" "$2" "$6" "$cand" "$c" \
            || { _line_lock_drop "$4"; _line_unwritable "$2" "$br"; return 2; }
          LINE_CAND="$c"; return 0 ;;
-      1) why="${c} changed on the head since its check" ;;
+      1) why="${c} changed on the head since its check"; _line_cause_put conflict "paths=${c}" ;;
       *) _line_lock_drop "$4"; _wt_refuse "landing-tree-unpointable tree=${lt} base=${5}"; return 2 ;;
     esac
   fi
-  _line_lock_drop "$4"; printf 'REBUILD %s — %s\n' "$6" "$why"; return 3
+  _line_lock_drop "$4"; printf 'REBUILD %s — %s; cause=%s%s\n' "$6" "$why" "$LINE_CAUSE" "${LINE_CAUSE_AT:+ $LINE_CAUSE_AT}"; return 3
+}
+# A candidate's cause: LINE_CAUSE, a word, and LINE_CAUSE_AT, its `paths=` or `suite=` field or empty. The field loses
+# the `|` and line breaks the log refuses, so a strange path never makes a candidate unwritable.
+_line_cause_put() {  # <word> [<paths=…|suite=…>]
+  local nl=$'\n' cr=$'\r' a="${2:-}"
+  a="${a//|//}"; a="${a//$nl/ }"; a="${a//$cr/ }"
+  LINE_CAUSE="$1"; LINE_CAUSE_AT="$a"
+}
+# The cause a check heard in its publish's words, which reach it through a subshell no variable crosses: the row's last
+# REBUILD line's `cause=`, else moved, a head that moved past the candidate's base with no judgment said.
+_line_cause_heard() {  # <row> <publish's words>
+  local l t
+  _line_cause_put moved
+  l="$(printf '%s\n' "$2" | awk -v p="REBUILD $1 " 'index($0, p) == 1 { l = $0 } END { print l }')"
+  case "$l" in *"; cause="*) t="${l##*"; cause="}" ;; *) return 0 ;; esac
+  case "${t%% *}" in ''|*[!a-z]*) return 0 ;; esac
+  case "$t" in *" "*) _line_cause_put "${t%% *}" "${t#* }" ;; *) _line_cause_put "$t" ;; esac
+}
+# The suites red at <candidate> on the row's latest verdicts there, comma-joined.
+_line_reds() {  # <rec> <row> <candidate>
+  reader_kinds "$1" verdict -v r="$2" -v c="$3" '
+    line_kv("row") == r && line_kv("commit") == c && (s = line_kv("suite")) != "" { if (!(s in v)) q[++n] = s; v[s] = line_kv("result") }
+    END { for (i = 1; i <= n; i++) if (v[q[i]] == "red") o = o (o == "" ? "" : ",") q[i]; print o }' 2>/dev/null
 }
 _line_carry_greens() {  # <plan> <rec> <row> <from> <to>
   local s v l a p t
@@ -1286,7 +1317,10 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
         [ "$lc" != 1 ] || _wt_refuse "command branch=${branch} — the landing command failed on the candidate, as the line above says; fix it, land again"
         rc=2; break
       fi
-      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" ${suites:+"suites=${suites}"} >/dev/null
+      # A later candidate follows a publish that asked for it, in this shell, its cause set.
+      [ -n "$lb" ] || _line_cause_put first
+      line_candidate_event "$plan" "row=${row}" "base=${base}" "commit=${c}" "tree=${lt}" ${suites:+"suites=${suites}"} \
+        "cause=${LINE_CAUSE}" ${LINE_CAUSE_AT:+"$LINE_CAUSE_AT"} >/dev/null
       lb="$base"
     fi
     line_publish "$plan" "$row"; rc=$?
@@ -1790,7 +1824,7 @@ _line_answer() {  # -> 3 ask again, 4 held
   local c
   case $1 in
     0) [ -z "$6" ] || printf '%s\n' "$6"; return 0 ;;
-    3|75) return 3 ;;
+    3|75) [ -z "$6" ] || printf '%s\n' "$6"; return 3 ;;
     4) [ -n "$_LINE_HELD" ] || printf '%s\n' "$6"; _LINE_HELD=1; _line_waiting "$2" held "$6"; return 4 ;;
     6) c="$(_wt_bionic_committed "$3" "$4" "$5")"; c="${c%/}"
        printf 'GUARD %s %s %s\n' "$2" "$(_wt_cquote "${c#* }")" "${c%% *}" ;;
@@ -1859,7 +1893,7 @@ _line_check_replaced() {
   [ "$(_line_check_entry "$1" "$2" | cut -f3)" != "$3" ]
 }
 _line_check_carry() {
-  local plan="$1" rec="$2" root="$3" row="$4" name="$5" tr="$6" head com car cand cbase out sui br t debt c rc said again onhead=""
+  local plan="$1" rec="$2" root="$3" row="$4" name="$5" tr="$6" head com car cand cbase out sui br t debt c rc said again onhead="" nb
   again="$(_line_verb ready)"
   _LINE_KEY="$(_line_landing_key "$root" "$plan" "$row")"
   _line_lease_open "$row" || return 2
@@ -1872,12 +1906,20 @@ _line_check_carry() {
     [ -z "$t" ] || tr="$t"; _LINE_CHECK_COM="$com"
     IFS=$'\t' read -r _ LINE_SID debt LINE_DEBT_TOKEN <<< "$(_line_entry_facts "$rec" | awk -F'\t' -v r="$row" '$1 == r { print; exit }')"
     [ "$LINE_SID" != - ] || LINE_SID=""
-    if [ "$cand" = - ] || [ "$(git -C "$root" rev-parse --verify -q "${cand}^2" 2>/dev/null)" != "$com" ] \
-        || { [ -n "$onhead" ] && [ "$cbase" != "$head" ]; }; then
+    # A candidate is built for its first, for the writer's new commit, or for the head the publish sent it to, with the
+    # cause the publish heard.
+    nb=1
+    if [ "$cand" = - ]; then _line_cause_put first
+    elif [ "$(git -C "$root" rev-parse --verify -q "${cand}^2" 2>/dev/null)" != "$com" ]; then _line_cause_put ready
+    elif [ -n "$onhead" ] && [ "$cbase" != "$head" ]; then :
+    else nb=""
+    fi
+    if [ -n "$nb" ]; then
       [ -n "$_LINE_LT" ] || _LINE_LT="$(landing_tree_take "$root")" || { _LINE_LT=""; _wt_refuse "landing-tree-unavailable root=${root}"; return 2; }
       c="$(line_build "$_LINE_LT" "$head" "$com" "$br")"; rc=$?
       case $rc in
-        0) line_candidate_event "$plan" "row=${row}" "base=${head}" "commit=${c}" "tree=${_LINE_LT}" >/dev/null || { _line_unwritable "$rec" "$br"; return 2; }
+        0) line_candidate_event "$plan" "row=${row}" "base=${head}" "commit=${c}" "tree=${_LINE_LT}" "cause=${LINE_CAUSE}" \
+             ${LINE_CAUSE_AT:+"$LINE_CAUSE_AT"} >/dev/null || { _line_unwritable "$rec" "$br"; return 2; }
            onhead=""; continue ;;
         1) _line_conflict "$plan" "$row" "$c" "$tr" "$head"; return 1 ;;
         *) _wt_refuse "landing-tree-unpointable tree=${_LINE_LT} base=${head}"; return 2 ;;
@@ -1901,7 +1943,7 @@ _line_check_carry() {
     _line_answer $? "$row" "$root" "$head" "$cand" "$said"; rc=$?
     case $rc in
       0) _line_closed "$rec" "$row" "$name" "$plan" "$root" "$tr"; return $? ;;
-      3) onhead=1 ;;
+      3) onhead=1; _line_cause_heard "$row" "$said" ;;
       1|2) return "$rc" ;;
     esac
     sleep "$LINE_POLL"
