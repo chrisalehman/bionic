@@ -99,6 +99,12 @@ expect_eq "PR7: once main holds fix/x the same run closes, its merge line the re
 section "1 — AC-4.1: run performs the tail and the gate allows the commit"
 
 P1="$(co_fixture p1)"; advance_to "$P1" 8
+# The run's close row, whose record is the continuation the close itself writes.
+awk '{ print } index($0, "| T2 | 4 | build |") == 1 { print "| T3 | 9 | close | the close | — | 10 | AC-1 | .bionic/docs/record/wave-01-fixture/continuation.md | record/wave-01-fixture/continuation.md |" }' \
+  "$P1/$PLAN_REL" > "$P1/$PLAN_REL.c" && mv "$P1/$PLAN_REL.c" "$P1/$PLAN_REL" && seal_fixture "$P1/$PLAN_REL" "$P1/$LOG_REL"
+co_landed() { bash "$REPO_ROOT/payload/scripts/reader.sh" "$1/$PLAN_REL" landed "$2" 2>/dev/null | /usr/bin/grep -c 'kind=close'; }  # <project> <row> -> its close landings
+expect_eq "1.0c: the fixture's close row stands in the plan, not landed, its record not yet written" "1|0|no" \
+  "$(/usr/bin/grep -c '^| T3 | 9 | close |' "$P1/$PLAN_REL")|$(co_landed "$P1" T3)|$([ -e "$P1/$CONT_REL" ] && echo yes || echo no)"
 expect_eq "1.0: the fixture starts with three entries under .bionic/tmp/" "3" "$(tmp_entries "$P1")"
 P1_SUM0="$(sha_of "$P1/$PLAN_REL")"
 P1_H="$SANDBOX/p1-tmp/bionic-scratch-$UID"; mkdir -p "$P1_H/fixture/gone" "$P1_H/fixture/open" "$P1_H/ses-2/x"
@@ -107,6 +113,11 @@ roster_row_fixture session=fixture name=open agent_id=a1 >> "$P1/.bionic/tmp/ros
 TMPDIR="$SANDBOX/p1-tmp" run_close_as fixture "$P1" run
 
 expect_eq "1a: run exits 0" "0" "$CO_RC"
+# fails-when: the close row is landed before the continuation is written, where its record does not yet stand.
+expect_eq "1b: AC-30.1 — the close lands its own row once the continuation, its record, is written: one landing, named on a rows-landed line" "1|yes" \
+  "$(co_landed "$P1" T3)|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^rows-landed: T3 at ' && echo yes || echo no)"
+expect_eq "1c: …written after the continuation's line and before step 9's" "continuation rows-landed step9" \
+  "$(printf '%s\n' "$CO_OUT" | awk '/^continuation: / { o = o " continuation" } /^rows-landed: T3 / { o = o " rows-landed" } /^step9: / { o = o " step9" } END { print substr(o, 2) }')"
 expect_eq "1e: …and wt/01-x is actually gone" "no" "$(branch_exists "$P1" "wt/01-x")"
 expect_eq "1g: …and .bionic/tmp/ is empty afterwards (REQ-1: this fixture's ids read as dead, so nothing is spared — §tmp-spares below covers a live one)" "0" "$(tmp_entries "$P1")"
 expect_eq "1h: …and the closing session's closed agent's scratch folder is gone, its open agent's stays, and another session's is untouched" "no|yes|yes" "$([ -e "$P1_H/fixture/gone" ] && echo yes || echo no)|$([ -d "$P1_H/fixture/open" ] && echo yes || echo no)|$([ -d "$P1_H/ses-2/x" ] && echo yes || echo no)"
@@ -557,6 +568,54 @@ expect_eq "IX-CARRIED-2 …then the close's check exits 0, its instructions line
 run_close "$PC" run
 expect_eq "IX-CARRIED-3 …and the close delivers, its continuation naming I1, its words and the path it was carried to" "0|1" \
   "$CO_RC|$(/usr/bin/grep -cF "instruction I1 — push as the named account only → $PC_TO" "$PC/$CONT_REL" 2>/dev/null)"
+
+section "LOCK — of two closes at once one runs; the other says the run is closing or closed, writes nothing and opens no ask"
+# FIXTURE FIDELITY: the first close is held after its wipe (close-out.sh `co_pause_after_wipe`), where a lock kept
+# under .bionic/tmp would be gone; the second runs to its end meanwhile.
+# fails-when: the lock is kept where the wipe removes it, or the second close writes to the run's record or opens an ask.
+lk_sum() {  # <project> -> one sum of every file under the project's .bionic and of the run's log, the close's lock left out
+  { find "$1/.bionic" -type f ! -path '*/close.lock/*' 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s ' "$f"; cksum < "$f"; done
+    cksum < "$(co_log "$1")"; } | cksum | tr -d ' '
+}
+PL="$(co_fixture p-lock)"; advance_to "$PL" 8
+PL_PAUSE="$SANDBOX/p-lock-pause"; mkdir -p "$PL_PAUSE"
+( in_fixture "$PL" || exit 9
+  HOME="$SB_HOME" CLAUDE_PROJECT_DIR="" BIONIC_PLUGIN_ROOT="$REPO_ROOT/payload" BIONIC_CLAUDE_HOME="$SB_HOME/.claude" \
+    TMPDIR="$SANDBOX/tmp" BIONIC_CO_PAUSE_AFTER_WIPE="$PL_PAUSE" bash "$SCRIPT" "$PL/$PLAN_REL" run ) > "$SANDBOX/p-lock-first.out" 2>&1 &
+PL_FIRST=$!; TS_LIVE_PIDS="$TS_LIVE_PIDS $PL_FIRST"
+i=0; while [ ! -e "$PL_PAUSE/close.after-wipe" ] && [ "$i" -lt 1200 ] && kill -0 "$PL_FIRST" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+expect_eq "LOCK0: precondition: the first close is held after its wipe, its lock standing in the run's record folder" "yes|yes|yes" \
+  "$([ -e "$PL_PAUSE/close.after-wipe" ] && echo yes || echo no)|$(contains "$(cat "$SANDBOX/p-lock-first.out")" "tmp-wiped: ")|$([ -d "$PL/.bionic/docs/record/wave-01-fixture/close.lock" ] && echo yes || echo no)"
+PL_SUM="$(lk_sum "$PL")"; PL_HOLD="$(co_hold_state "$PL")"
+run_close "$PL" run
+expect_eq "LOCK1: the second close says the run is closing and exits 0" "0|yes" "$CO_RC|$(printf '%s\n' "$CO_OUT" | /usr/bin/grep -q '^closing — another close of wave-01-fixture holds ' && echo yes || echo no)"
+expect_eq "LOCK2: …writing nothing: the project's .bionic and the run's log are as they were, no hold:merge ask opened, the step still 8" "$PL_SUM||n=8" \
+  "$(lk_sum "$PL")|$(co_hold_state "$PL")|$(co_step_answer "$PL" | sed -n 1p)"
+expect_eq "LOCK2b: …and before it no ask stood either" "" "$PL_HOLD"
+: > "$PL_PAUSE/close.go"; wait "$PL_FIRST"; PL_RC=$?
+expect_eq "LOCK3: the first close, let go, delivers, and the sum reads its writes" "0|state=delivered|yes" \
+  "$PL_RC|$(co_step_answer "$PL" | tail -1)|$([ "$(lk_sum "$PL")" != "$PL_SUM" ] && echo yes || echo no)"
+expect_eq "LOCK4: …and releases its lock" "no" "$([ -e "$PL/.bionic/docs/record/wave-01-fixture/close.lock" ] && echo yes || echo no)"
+PL_SUM="$(lk_sum "$PL")"
+run_close "$PL" run
+expect_eq "LOCK5: a close after it says already closed, exits 0 and writes nothing" "0|already closed|$PL_SUM" "$CO_RC|$CO_OUT|$(lk_sum "$PL")"
+PLD="$(co_fixture p-lock-dead)"; advance_to "$PLD" 8
+mkdir -p "$PLD/.bionic/docs/record/wave-01-fixture/close.lock"; printf '999999\n' > "$PLD/.bionic/docs/record/wave-01-fixture/close.lock/pid"
+run_close "$PLD" run
+expect_eq "LOCK6: a lock whose holder is dead is taken over: the close delivers" "0|state=delivered" "$CO_RC|$(co_step_answer "$PLD" | tail -1)"
+
+# co_hold is read out of the script and run with the state its re-read finds; the ledger's opener is a spy.
+# fails-when: a refusal opens its ask before reading the run's state again, so a delivery that overtook it is held.
+rh_hold() {  # <state the re-read finds> -> `opened` when the ask is opened, else nothing
+  : > "$SANDBOX/rh-opened"
+  RH_F="$SANDBOX/rh-opened" RH_STATE="$1" bash -c 'eval "$(awk "index(\$0, \"co_hold() {\") == 1 || index(\$0, \"co_delivered_now() {\") == 1 { p = 1 } p { print } p && /^}/ { p = 0 }" "$1")"
+    owed_open() { echo opened >> "$RH_F"; }; owed_list() { :; }; owed_close() { :; }; co_hold_sid() { CO_HOLD_SID=x; }
+    proof_hold_end() { :; }; co_ask() { printf "n=9\nstate=%s\n" "$RH_STATE"; }
+    CO_HOLD=yes; ROOT=r; PLAN=p; co_hold "held" "bionic: close-out refused — x"' _ "$SCRIPT" 2>/dev/null
+  cat "$SANDBOX/rh-opened"
+}
+expect_eq "LOCK7: a refusal opens its ask on a run that reads open, and none on a run its re-read finds delivered" "opened|" \
+  "$(rh_hold open)|$(rh_hold delivered)"
 
 section "WORLD — the close-out project is built once a run, and each copy reads as a build from nothing"
 # fails-when: a suite's project is built from nothing under the run's store, or its copy keeps the build's paths in its worktree, its archive root or its run's copy of the log.
