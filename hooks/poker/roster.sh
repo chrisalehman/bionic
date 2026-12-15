@@ -816,10 +816,9 @@ ADOPT_WALK
 
   # ---------------------------------------------------------------- sweep
   #
-  # Not engagement-gated: the engaged marker is one of the files it removes, and it judges no session, only
-  # files whose owners are dead. It takes no session id: the question is about the directory. Without
-  # `--window`, liveness alone decides and every dead session goes in one pass; with it, a dead session whose
-  # newest file is younger than the poker interval is deferred and named, that session alone.
+  # Not engagement-gated: the engaged marker is one of the files it removes, and it judges no session, only files
+  # whose owners are dead. Without `--window`, liveness alone decides and every dead session goes in one pass; with
+  # it, a dead session whose newest file is younger than the poker interval is deferred and named, that session alone.
   # Exit 0 swept (or nothing to sweep, or only deferred sessions left); 1 every session with state here is
   # live; 2 usage, or a `.bionic/tmp` it will not delete inside.
   poker_verb_sweep() {
@@ -976,7 +975,6 @@ ${SWEEP_LINES}"
 $(patrol_state_session_ids "$REPO_REAL")
 EOF
 
-    # The one delete; report-only and deferred sessions queue nothing.
     if [ -n "$SWEEP_BULK" ]; then
       printf '%s' "$SWEEP_BULK" | tr '\n' '\0' | xargs -0 rm -f -- 2>/dev/null
     fi
@@ -1181,7 +1179,6 @@ EOF
     fi
 
     EXTEND_NOW="$(iso_now)"
-    # `row_copy_args`, shared with `amend`, with the launch and the reason overridden.
     row_copy_args "$EXTEND_ROW" "$SESSION_ID" drop-done
     identity_args "$ROSTER_FILE" "$EXTEND_NAME" "$EXTEND_ROW"
     EXTEND_RR_ARGS=("${ROW_COPY_ARGS[@]}")

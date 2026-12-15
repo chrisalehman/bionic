@@ -554,7 +554,7 @@ wall_evidence_gate() {  # <event> -> 0 nothing · 2 block
   local _eg_rec _eg_rc _eg_out _eg_mode _eg_verb _eg_fact _eg_fix _eg_owed=""
   _eg_rec=$(
     #     The shim: refuse without rendering. Exit 2 with the record · 3 no record could be written · a wrong count
-    #     goes to _refuse_selfrefuse. The edit-then-commit note is the first line of detail.
+    #     goes to _refuse_selfrefuse.
     refuse() {
       [ "$#" -eq 5 ] || _refuse_selfrefuse "refuse takes 5 arguments and got $#" "pass mode verb fact fix detail"
       if [ "$2" = "commit" ]; then
@@ -606,7 +606,6 @@ still refused — a wall whose words are broken is not a wall that waves things 
     return 2
   fi
 
-  #   Any other non-zero exit: the record never arrived.
   if [ "$_eg_rc" -ne 0 ]; then
     fold_block exit2 commit "the evidence gate could not stage its refusal on its pipe" "commit again" \
       "The gate judges a commit in a subshell that hands its refusal back on its own stdout,
@@ -1141,7 +1140,7 @@ The commit is not judged on this run's plan: the wall cannot say which tree or r
 Fix: open the command with a literal cd <absolute dir> (or a variable set in the same command), or commit as its own call."
 fi
 
-# The docs root is docs_root of lib/roots.sh, read unconditionally under set -u.
+# docs_root of lib/roots.sh, read unconditionally under set -u.
 DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 
 # The plan comes from session_run, read once:
@@ -1204,7 +1203,7 @@ Fix: repair each part named, then commit again."
 }
 [ "$EG_VERDICT" != bound-closed ] || [ -e "$PLAN" ] || ! _eg_f="$(plan_shape_faults "$PLAN")" || _eg_refuse_shape
 
-# The announcement, once per call; a report, never a refusal or an exit.
+# A report, never a refusal or an exit.
 case "$EG_VERDICT" in
   fallback)
     #     The root has an open run that is not this session: no hygiene, no step, no misplacement sweep is judged.
@@ -1262,7 +1261,6 @@ if [ ! -f "$PLAN" ]; then
   exit 0
 fi
 
-# The plan header is parsed once (plan_read_header) and held for the judgment (plan_read_hold).
 plan_read_hold "$PLAN" 2>/dev/null || :
 _EG_HEADER="$(plan_read_header "$PLAN")" || _EG_HEADER=""
 frontmatter_get() { plan_header_value "$_EG_HEADER" "$1" || :; }
@@ -1366,7 +1364,6 @@ audit_root() {
   if [ -d "$r/.bionic" ]; then printf '%s\n' "$r"; else printf '%s\n' "$BIONIC_ROOT"; fi
 }
 
-# audit_path and log_finding are in lib/root.sh; this gate names its channel, subject and root.
 # [INSTRUMENT]
 BIONIC_FINDING_CHANNEL="evidence-gate"
 BIONIC_FINDING_SUBJECT="$PLAN"
@@ -2660,10 +2657,10 @@ return 0
 }
 
 # _wall_poker_contract_verb <command> [<verb>] -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh
-# verb that changes the contract (the case below; ruling-ack and rulings are reads, not on it), or
-# spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv (git_argv_expand, _git_argv_skip): the
-# script, or an interpreter running it, then the verb; a quoted mention is never argv[0]. _WALL_POKER_SHOWN,
-# _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call. A second argument matches that verb.
+# verb that changes the contract (ruling-ack and rulings are reads), or spawn-worktree.sh land --by-hand (verb land)
+# · 1 else. Read as argv (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb;
+# a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by
+# GIT_ARGV_US) carry the call. A second argument matches that verb.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
 _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <verb> (sets _WALL_POKER_VERB) · 1 not
   local _line _oldifs _w _i _script _next _want="${2:-}"
@@ -2722,9 +2719,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
 
 # The booking wrap: a suite-class call every wall allows is rewritten (fold_update_input) into
 #     bash <plugin-root>/scripts/booked.sh [<options>] -- <the command, one single-quoted word>
-# which books a place, stamps the run and runs it; a block by any wall drops it. --shell is the harness shell,
-# --agent the roster row name, --stamp-dir where a cd moved the suite, --unplaced a move nobody can follow (no
-# stamp), --suites the suites run, --detach a run that outlives the call (a short call has --kill-after).
+# (the options are booked.sh's, which books a place, stamps the run and runs it); a block by any wall drops it.
 # Left alone: the shim itself, a command the shell backgrounds, a plugin with no shim.
 _WALL_WORD=""
 _wall_sh_word() {  # <text> -> sets _WALL_WORD: the text as one shell word, bare when plain
