@@ -101,7 +101,7 @@ expect_eq "(PA-SHARED) its check builds T2 again on T1's candidate and publishes
 expect_eq "(PA-SHARED) …its suite ran again, at the new candidate" "$((NS0 + 1)) $KS2N" \
   "$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs") $(tail -1 "$WORLD_ROOT/sig/pa-shared.runs" 2>/dev/null)"
 
-# A candidate after a row's first names why it was built (AC-21.1). A candidate line written before the cause existed
+# A candidate after a row's first names why it was built. A candidate line written before the cause existed
 # carries none and is read as before: the check above folded one, built on it and published.
 # fails-when: the check drops the publish's words, so its rebuild names no cause (PA-CAUSE-shared, PA-CAUSE-said,
 # PA-CAUSE-standing); the check's own build names none for the writer's new commit or a first (PA-CAUSE-ready,
