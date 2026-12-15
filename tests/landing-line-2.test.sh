@@ -1079,6 +1079,8 @@ expect_eq "(v1) ready names the run void for T1, not T2" "1 0" "$(vr T1 'VOID.*s
 kill $V; ll_kill_drain "$R"
 
 bionic_need detect.sh project_slug
+# The gate store the earlier sections used still holds their open whole request, which gives a landing no room.
+export BIONIC_GATE_DIR="$WORLD_ROOT/gate-queue"
 # qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed, QA_ID its id; the
 # session's load record stands under the root, as lib/said.sh asks of a session it reads.
 qa_said() {
