@@ -570,6 +570,57 @@ _sitrep_label_awk() {
     }'
 }
 
+# _SITREP_QUEUE_AWK: `queue_word(candidate, outcome)`, how an open landing stands: `in its landing` once it holds a
+# candidate, `stalled in its landing` when stalled, else `queued`. The sheet's row notes and the status line both say it.
+_SITREP_QUEUE_AWK='
+  function queue_word(c, o) {
+    if (c == "-" || c == "") return "queued"
+    return (o == "stalled") ? "stalled in its landing" : "in its landing"
+  }'
+
+# _SITREP_LANDED_AWK: `landed_take(<published fact>)`, which sets `land[row]`, the epoch of the row's newest publication,
+# and `hand[row]`, 1 when that landing was by hand. The sheet's task rows and the status line both read it, each field
+# through `line_kv_of` of lib/fields.sh (`_LINE_FIELDS_AWK` goes ahead of it).
+_SITREP_LANDED_AWK='
+  function landed_take(s,   r, e) { r = line_kv_of(s, "row"); e = ep(line_kv_of(s, "at")); if (r == "" || e < 0) return; land[r] = e; hand[r] = (line_kv_of(s, "kind") == "hand") }'
+
+# _sitrep_entries <record> -> the open landings in record order as `_line_entries` prints them, the tick's own read of
+# them when it has made one; nothing when the log is not held.
+_sitrep_entries() {
+  if [ "${TICK_CARRIERS_READ:-}" = yes ]; then printf '%s\n' "${TICK_ENTRIES:-}"; return 0; fi
+  bionic_need line.sh _line_entries && line_held "$1" || return 0
+  _line_entries "$1" "" 2>/dev/null
+}
+
+# sitrep_queue_says <record> <plan> <units_rows output> -> the status line's tail: the landings in progress, the
+# landings queued in record order and the last landed, by the sheet's labels and words; nothing for none. One program
+# reads the entries, the task rows and the published facts.
+sitrep_queue_says() {
+  local ent rows="$3"
+  _sitrep_facts_at "$2" || return 2
+  ent="$(_sitrep_entries "$1")"
+  { [ -z "$ent" ] || printf 'E\t%s\n' "${ent//$'\n'/$'\n'E$'\t'}"
+    [ -z "$rows" ] || printf 'U\t%s\n' "${rows//$'\n'/$'\n'U$'\t'}"
+    [ -n "$_PROOF_FACTS_FILE" ] || printf '%s' "$_PROOF_FACTS_TEXT"
+  } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
+    function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+    function say(t) { out = out (out == "" ? "" : " · ") t }
+    line_kv_of($0, "ev") == "published" { landed_take($0); next }
+    $1 == "U" && NF >= 11 { s = tolower(trim($11)); if (s == "dropped") next; n++; id[n] = trim($2); at[id[n]] = n; stp[n] = trim($3); st[n] = s }
+    $1 == "E" && NF >= 8 { nq++; qr[nq] = $2; qc[nq] = $7; qo[nq] = $8 }
+    END {
+      for (q = 1; q <= nq; q++) {
+        i = at[qr[q]]; if (i == "" || st[i] != "active" || (i in placed)) continue
+        placed[i] = 1; w = queue_word(qc[q], qo[q])
+        if (w == "queued") queued = queued (queued == "" ? "" : ", ") label(qr[q]); else say(label(qr[q]) " " w)
+      }
+      if (queued != "") say(queued " queued")
+      for (i = 1; i <= n; i++) if (st[i] == "landed" && (id[i] in land) && (last == "" || land[id[i]] + 0 >= land[id[last]] + 0)) last = i
+      if (last != "") say("last landed " label(id[last]))
+      print out
+    }' - ${_PROOF_FACTS_FILE:+"$_PROOF_FACTS_FILE"}
+}
+
 # sitrep_task_label <units_rows output> <id> -> the label of that task, as the notes and the card's rows name it
 sitrep_task_label() {
   printf '%s\n' "$1" | LC_ALL=C awk -F'\t' -v w="$2" "$(_sitrep_label_awk)"'
@@ -1036,7 +1087,7 @@ sitrep_gather() {
   local _PROOF_HELD_PLAN="" _PROOF_HELD_FINDINGS=""
   now="$(sitrep_now)"
   [ -z "${BIONIC_COUNT:-}" ] || printf 'gather sitrep_gather\n' 2>/dev/null >>"$BIONIC_COUNT" || :
-  SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; _sitrep_hold "$plan" || return 2; SG_UNREAD=""
+  SG_UNREAD=yes; SG_ASKS=""; SG_TASKS=""; SG_QUEUE=""; _sitrep_hold "$plan" || return 2; SG_UNREAD=""
   # from bash 4.4 a bare local is unset under set -u
   lq=""; cur=""
   rec="$(_wt_proofs_path "$root" "$plan")"
@@ -1064,6 +1115,7 @@ sitrep_gather() {
   edges="$(units_edges "$plan" 2>/dev/null)"
   if [ "$mode" = status ]; then
     sit="$(printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s != "dropped") print "R\t" ((s == "landed") ? "L" : "P") }')"
+    SG_QUEUE="$(sitrep_queue_says "$rec" "$plan" "$rows")"
   else
   ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
   lheld="$(_units_live "$plan" 2>/dev/null | awk -F'\t' '$2 == "active" && $6 != "" { print $1 "\t" $6 }' \
@@ -1073,16 +1125,14 @@ sitrep_gather() {
       done)"
   sit="$( { printf '%s\n' "$red_rows" | awk 'NF { print "X\t" $1 }'
             printf '%s\n' "$approvals" | awk 'NF { print "A\t" $1 }'
-            sitrep_facts "$plan" published | awk -F'|' "$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_READER_AWK"'
-              { r = line_kv("row"); e = ep(line_kv("at")); if (r == "" || e < 0) next; if (!(r in t)) o[++n] = r; t[r] = e; h[r] = (line_kv("kind") == "hand") }
-              END { for (i = 1; i <= n; i++) print "L\t" o[i] "\t" t[o[i]] "\t" h[o[i]] }'
+            sitrep_facts "$plan" published
             printf '%s\n' "$lq" "$lwait" "$ledges" "$lheld" | awk 'NF'
             [ -z "$pr_url" ] || printf 'Y\t%s\n' "$pr_url"
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x); if (x != "") print x "\t" $4 }' \
               | while IFS='	' read -r id desc; do printf 'N\t%s\t%s\n' "$id" "$(plan_task_title "$desc")"; done
             sitrep_approval_waits "$plan" | awk -F'\t' '{ print "V\t" $1 "\t" $2 }'
             printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { print "U\t" $0 }'
-          } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_ENGLISH_AWK"'
+          } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_ENGLISH_AWK$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function words(r,   t) {   # a read, in words: the step, the user'"'"'s approval, the reviews, the build, the merge
       sub(/^live:/, "", r); t = r; sub(/: .*$/, "", t)
@@ -1114,7 +1164,7 @@ sitrep_gather() {
     $1 == "N" { ttl[$2] = $3; next }
     $1 == "X" { red[$2] = 1; next }
     $1 == "A" { appr[$2] = 1; next }
-    $1 == "L" { land[$2] = $3; hand[$2] = $4; next }
+    line_kv_of($0, "ev") == "published" { landed_take($0); next }
     $1 == "Y" { pr = $2; next }
     $1 == "Q" { nq++; qr[nq] = $2; qc[nq] = $3; qo[nq] = $4; qg[nq] = $5; qm[nq] = $6; next }
     $1 == "W" { t = $3; sub(/^live:/, "", t); sub(/: .*$/, "", t)
@@ -1146,7 +1196,8 @@ sitrep_gather() {
       for (q = 1; q <= nq; q++) {
         i = at[qr[q]]; if (i == "" || st[i] != "active" || (i in placed)) continue
         placed[i] = 1
-        if (qc[q] != "-" && qc[q] != "") note = ((qo[q] == "stalled") ? "stalled in its landing, " : "in its landing, ") ((qm[q] + 0 > 0) ? qg[q] " of " qm[q] ((qm[q] + 0 == 1) ? " suite" : " suites") " green" : "no suite to run")
+        note = queue_word(qc[q], qo[q])
+        if (note != "queued") note = note ", " ((qm[q] + 0 > 0) ? qg[q] " of " qm[q] ((qm[q] + 0 == 1) ? " suite" : " suites") " green" : "no suite to run")
         else note = (prev == "") ? "next on the line" : "queued behind " label(prev)
         row(i, "s", note); prev = qr[q]
       }
@@ -1572,7 +1623,8 @@ sitrep_saved_age() {
   if [ "$now" -gt "$at" ]; then printf '%s\n' "$((now - at))"; else printf '0\n'; fi
 }
 
-# sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`; an ask whose wait is not
+# sitrep_status -> `<k> of <m> tasks · owed: <n> on you · <m> on events · close <time>`, then the queue when the
+# gather read one (`status` mode): the landings in progress and queued, and the last landed. An ask whose wait is not
 # read as an event is the user's.
 sitrep_status() {
   local on ev
@@ -1580,7 +1632,7 @@ sitrep_status() {
   read -r on ev <<SITREP_COUNT
 $(sitrep_owed_counts)
 SITREP_COUNT
-  printf '%s · owed: %s on you · %s on events · close %s\n' "$SG_TASKCOUNT" "$on" "$ev" "$SG_LINE_CLOSE"
+  printf '%s · owed: %s on you · %s on events · close %s%s\n' "$SG_TASKCOUNT" "$on" "$ev" "$SG_LINE_CLOSE" "${SG_QUEUE:+ · $SG_QUEUE}"
 }
 
 # sitrep_owed_counts -> `<on you> <on events>`, the one count the status line and the tick's rest read.
@@ -1683,7 +1735,7 @@ sitrep_tick_gather() {
 
 # sitrep_line_gather <plan> <root> -> SITREP_LINE_FACTS set in this shell, rc as sitrep_gather's `status`; inside a
 # held command one reading per fact state, keyed so an append moves it.
-SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE"
+SITREP_LINE_FACTS="SG_UNREAD SG_ASKS SG_TASKCOUNT SG_LINE_CLOSE SG_QUEUE"
 _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, from one gather
   local v
   sitrep_gather "$1" "$2" status || return
@@ -1691,7 +1743,7 @@ _sitrep_line_reading() {  # <plan> <root> -> the line's facts as assignments, fr
 }
 sitrep_line_gather() {
   local r
-  SG_UNREAD=yes; SG_ASKS=""
+  SG_UNREAD=yes; SG_ASKS=""; SG_QUEUE=""
   { _sitrep_hold "$1" && _sitrep_facts_at "$1" && r="$(_proof_derive sitrep_line "$1"$'\t'"$2" _sitrep_line_reading "$1" "$2")"; } || return 2
   eval "$r"
 }

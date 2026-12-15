@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -1467,5 +1467,40 @@ for pg in skills/decision/SKILL.md skills/canonical-sdlc/steps/6.md payload/cont
 done
 bash "$PG_ROOT/agents-src/render.sh" --check > "$TMPROOT/pg-render.out" 2>&1
 expect_eq "PG-2 the committed pages match a fresh render (exit 0)" "0" "$?"
+
+section "§QUEUE-STATUS: the status line, the tick's and --line's alike, names the landing in progress, the landings queued in record order and the last landed, in the words the sheet gives each row"
+# fails-when: the status line skips the queue, so a queued row is missing from it (QS-1); it words a row another way
+# than the sheet (QS-3); it keeps a landing in the queue after its row is published (QS-4); or the tick's line and --line differ (QS-2).
+bound 180
+RQS="$(make_repo queue-status)"; new_roster "$RQS"
+QS_PLAN="$(wave_plan_at "$RQS" 'epic-99-fixture/wave-02-fixture.plan.md' "-" \
+  "| T1 | 4 | build | the first row | implementor | — | 10 | REQ-1 | a.sh | landed |" \
+  "| T2 | 4 | build | the second row | implementor | — | 10 | REQ-1 | b.sh | active |" \
+  "| T3 | 4 | build | the third row | implementor | — | 10 | REQ-1 | c.sh | active |" \
+  "| T4 | 4 | build | the fourth row | implementor | — | 10 | REQ-1 | d.sh | active |")"
+QS_C="$(printf 'c%.0s' $(seq 40))"
+qs_ev() { bash -c '. "$1/line.sh" && shift && line_event "$@"' _ "$SP_SCR/lib" "$QS_PLAN" "$@"; }
+qs_ready() { qs_ev ready "row=$1" "name=wx-$1" "commit=$QS_C" "branch=wt/$1" "tree=/x/$1" suites=a.test.sh,b.test.sh,c.test.sh debt=none; }
+qs_ready T1; qs_ev published row=T1 "commit=$QS_C" kind=queue by=orchestrator why=x
+qs_ready T2; qs_ready T3; qs_ready T4
+qs_ev candidate row=T2 "base=$QS_C" "commit=$QS_C" tree=/x/L suites=a.test.sh,b.test.sh,c.test.sh
+qs_ev verdict row=T2 "commit=$QS_C" suite=a.test.sh result=green log=-
+qs_line() { forget_digest "$RQS"; poke "$RQS" sitrep "$QS_PLAN" --line; QS_LINE="$OUT"; QS_RC="$RC"; poke "$RQS" sitrep "$QS_PLAN"; QS_SHEET="$OUT"; }
+qs_line
+expect_eq "QS-0 precondition: --line prints the status and exits 0" "0|1" "$QS_RC|$(printf '%s\n' "$QS_LINE" | /usr/bin/grep -c '^[0-9]* of [0-9]* tasks · owed: ')"
+expect_eq "QS-1 --line ends on the landing in progress, the landings queued in order and the last landed" \
+  "4/2 in its landing · 4/3, 4/4 queued · last landed 4/1" "$(printf '%s\n' "$QS_LINE" | sed -n 's/^.* · close [^·]* · //p')"
+forget_digest "$RQS"; poke "$RQS" tick
+qs_nocl() { sed 's/ · close [^·]* · / · close · /'; }  # the close is a clock minute, and the two runs may straddle one
+expect_eq "QS-2 the tick's status line is --line's, byte for byte, but for the close's clock minute" "poker: sitrep $(printf '%s\n' "$QS_LINE" | qs_nocl)" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: sitrep ' | qs_nocl)"
+expect_eq "QS-3 the sheet words the same three rows: the first in its landing, the others queued behind the one before" \
+  "T2 in its landing, 1 of 3 suites green|T3 queued behind 4/2|T4 queued behind 4/3" \
+  "$(printf '%s\n' "$QS_SHEET" | sed -n 's/^task: id=\(T[234]\) .* note=\(.*\)$/\1 \2/p' | paste -sd'|' -)"
+qs_ev published row=T2 "commit=$QS_C" kind=queue by=orchestrator why=x
+qs_line
+expect_eq "QS-4 a landing the log has published leaves the queue and is the last landed: the two rows left are queued" \
+  "4/3, 4/4 queued · last landed 4/2" "$(printf '%s\n' "$QS_LINE" | sed -n 's/^.* · close [^·]* · //p')"
+unbound
 
 finish
