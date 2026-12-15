@@ -781,17 +781,17 @@ pd_call "$RR" refuse "a | b"
 expect_eq "(rr7) a return the log refuses twice is not recorded, and the call says so (rc 1, no new return)" "1|$RRN" \
   "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
 RRM="unrecorded, its words in $WORLD_ROOT/pd.drain.log"
-anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a | b"
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${1//|//}"' _line_clean 'LINE_CLEAN="$1"'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a | b"
 expect_eq "(rr1m) MUTANT the bar not cleaned: the log refuses it and only the fixed detail is recorded (the row can fail)" "0|$RRM" "$PD_RC|$PD_GOT"
 anchor fn payload/scripts/lib/log.sh 'f="${f//[$_LOG_CTL]/ }"' log_append ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=log_append pd_call "$RR" ok "a"$'\t'"b"
 expect_eq "(rr2m) MUTANT the writer's fold dropped: no second cleaning stands, so the detail is recorded with its tab" "0|a"$'\t'"b" "$PD_RC|$PD_GOT"
-anchor fn payload/scripts/lib/line.sh 'a="${a//$nl/ }"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\n'"b"
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${LINE_CLEAN//$nl/ }"' _line_clean ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a"$'\n'"b"
 expect_eq "(rr3m) MUTANT the line break not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
-anchor fn payload/scripts/lib/line.sh 'a="${a//$cr/ }"' line_returned_event ':'
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "a"$'\r'"b"
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${LINE_CLEAN//$cr/ }"' _line_clean ':'
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a"$'\r'"b"
 expect_eq "(rr4m) MUTANT the carriage return not cleaned: the fixed detail stands in its place" "0|$RRM" "$PD_RC|$PD_GOT"
 anchor fn payload/scripts/lib/line.sh 'a="${a:0:307}"' line_returned_event ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "$RRL"
@@ -843,9 +843,9 @@ RD3="$(pd_world)"
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_check pd_check "$RD3" refuse
 expect_eq "(rd4m) MUTANT the stop dropped: no stop line, so the check carries T1 again" "2 0" \
   "$(grep -c '^carry T1 ' "$PD_OUT") $(grep -c '^stopped: ' "$PD_OUT")"
-anchor fn payload/scripts/lib/line.sh 'a="${a//|//}"' line_returned_event ':'
+anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${1//|//}"' _line_clean 'LINE_CLEAN="$1"'
 RD4="$(pd_world)"
-PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_check "$RD4" ok
+PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_check "$RD4" ok
 expect_eq "(rd1m) MUTANT the bar not cleaned: the lint return holds the fixed detail, not the line (the row can fail)" \
   "unrecorded, its words in $PD_OUT" "$(ll_field "$(ll_ev "$RD4" returned)" detail)"
 

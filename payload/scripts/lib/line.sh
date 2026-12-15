@@ -124,7 +124,9 @@ line_change_suites() {  # <root> <base> <commit> -> `a.test.sh,b.test.sh` or non
 # A value the log will take, in LINE_CLEAN: each `|` a `/` and each line break a space, the bytes the log refuses.
 _line_clean() {  # <value>
   local nl=$'\n' cr=$'\r'
-  LINE_CLEAN="${1//|//}"; LINE_CLEAN="${LINE_CLEAN//$nl/ }"; LINE_CLEAN="${LINE_CLEAN//$cr/ }"
+  LINE_CLEAN="${1//|//}"
+  LINE_CLEAN="${LINE_CLEAN//$nl/ }"
+  LINE_CLEAN="${LINE_CLEAN//$cr/ }"
 }
 # A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned; a refused
 # append is written again with a fixed detail.
