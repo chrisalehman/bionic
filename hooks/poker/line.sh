@@ -604,7 +604,7 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   local key cause
   key="$(line_ask_key pr "$1")"
   cause="$(printf '%s' "$4" | tr '\n\r\t|' '    ' | sed 's/  */ /g; s/^ //; s/ $//')"
-  proof_owed open "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
+  proof_owed open --answers - "$key" "publish: the pull request" "publish of $1 at ${2:0:12} failed: $3: ${cause:-no cause given}"
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }

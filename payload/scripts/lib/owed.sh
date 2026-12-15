@@ -129,27 +129,23 @@ _owed_act() {
 }
 _owed_round() { local r="${1#*	}"; printf '%s\n' "${r%%	*}"; }  # <_owed_last line> -> its round
 
-# What a person may reply to an ask is recorded on it as `answers=`, each answer whole, `;` between them, and the
-# prompt ends on the sentence that states them, so what is shown is what is recorded. `answers=-` marks an ask an
-# event closes, which no reply answers. An ask with no `answers=` was opened by older code; every reader takes it as
-# that, never as an error.
-# The reply sentence of `;`-joined answers: Reply "a", "b" or "c".
+# `answers=` holds an ask's replies, `;` between, and its prompt ends on their sentence, so the shown is the recorded;
+# `-` for an ask an event closes. An ask with none is older code's, never an error.
 _OWED_REPLY_AWK='
 function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-") return ""
   o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
   return "Reply " o "." }'
 
-# owed_reply_line <answers, ;-joined> -> the sentence a prompt states them in; rc 1 for none.
+# owed_reply_line <answers> -> Reply "a", "b" or "c".; rc 1 for none.
 owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
 }
 
-# owed_open [--answers <answer>[;<answer>…]|-] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS and
-# OWED_PROMPT hold what the key's open round records.
+# owed_open [--answers <a>[;<b>…]|-] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS, OWED_PROMPT the
+# open round's.
 # An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
-# new round, unsent. An answer another open ask already accepts is stated `<name>: <answer>` by this ask's name, its
-# key past the kind (`D3` of `decide:D3`), or by its whole key when that too is taken, so one reply answers at most
-# one open ask and no precedence is needed.
+# new round, unsent. An answer another open ask holds is stated `D3: 1` (the key past its kind), else by the whole
+# key, so a reply answers one open ask.
 owed_open() {
   local key title reply f st r s=- ans="" given="" out pa pp na nr
   OWED_ANSWERS=""; OWED_PROMPT=""
@@ -163,8 +159,7 @@ owed_open() {
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
   out="$(_owed_lines)" || return 1
-  # One line: the key's last round (state TAB round TAB sent), its answers and prompt, then this ask's answers, each
-  # cleaned whole with empties and repeats dropped, and their sentence, US between fields.
+  # US-separated: the key's last round, its answers and prompt, this ask's answers cleaned, their sentence
   out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_REPLY_AWK"'
     { k = line_kv("key") }
     k == ENVIRON["OWED_K"] { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); next }
@@ -189,8 +184,7 @@ owed_open() {
   _owed_act "$f" - "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
 }
 
-# owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 when it is not open or holds
-# none (an ask older code opened), rc 2 for `-` (an event closes it).
+# owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 none, rc 2 `-`.
 owed_answers_of() {
   local key l
   key="$(owed_key "${1:-}")"

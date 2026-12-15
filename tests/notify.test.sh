@@ -15,6 +15,7 @@
 #   §UNHEARD  with no channel declared, the commit wall, decisions put, the tick and the sitrep say so
 #   §SWITCH   BIONIC_NOTIFY=off sends nothing and marks nothing sent, and a typed approval is still found
 #   §WATCHER  a watcher's facts file in the run's environment reaches no tick the suite starts
+#   §ANSWERS  an ask records the answers it accepts and states them; one an open ask holds is named
 # `curl` is a stub on PATH that counts its calls and records each one's title and body; HOME and CLAUDE_CONFIG_DIR are
 # scratch and the session id is the fixture's, so no real channel file, cron.env or live store is touched. Fixtures are
 # built from the shapes the shipped code writes; the channel file and cron.env are synthesized to the shape the brief names.
@@ -895,7 +896,7 @@ expect_eq "AS7d a put with no option count is refused, naming the form" "1|yes|"
 AN_SITES="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -nE '(^|[^_[:alnum:]-])(owed_open|proof_owed open) ' hooks/*.sh hooks/poker/*.sh payload/scripts/*.sh payload/scripts/lib/*.sh \
   | /usr/bin/grep -vE ':[0-9]+:[[:space:]]*#|declare -F owed_open|bionic_need owed.sh owed_open|owed_open\(\)|# owed_open|owed_open "\$@"')"
 expect_ne "AS8 the scan finds the openers (the extractor works)" "0" "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -c 'payload/scripts/card.sh:.*approve:step')"
-expect_eq "AS8a every opener passes its answers, but publish's own ask the pull request's push closes" "hooks/poker/line.sh" \
+expect_eq "AS8a every opener passes its answers" "" \
   "$(printf '%s\n' "$AN_SITES" | /usr/bin/grep -v -- '--answers ' | cut -d: -f1 | sort -u | paste -sd' ' -)"
 
 finish
