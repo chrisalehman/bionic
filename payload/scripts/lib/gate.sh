@@ -9,7 +9,7 @@
 #                  and by= why= from stop-run; looked=<now> while waiting; run=<epoch>:<run> by each
 #                  asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last
-#                  (`/` in the key written `%`). An unkeyed 1.15.0 file is read for seconds only.
+#                  (`/` in the key written `%`).
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`

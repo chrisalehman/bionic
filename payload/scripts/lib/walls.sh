@@ -22,8 +22,7 @@ BIONIC_WALL_LIBS_background_suite_guard="cmd-class.sh context.sh refuse.sh root.
 
 BIONIC_WALL_CARRIER="bash-walls"
 
-# An advisory wall sources its own libraries. Each file is sourced once per process; a missing one is named
-# once per wall that wanted it, under that wall name.
+# Each file is sourced once per process; a missing one is named once per wall that wanted it, under that wall name.
 _bionic_wall_sourced=" "
 wall_libs() {  # <wall name> <basename>… -> 0 all sourced · 1 one named, caller returns 0
   local who="$1"; shift
@@ -182,7 +181,6 @@ while IFS= read -r segment; do
     fi
   done
 
-  # Block 2: force pushes (always dangerous)
   if [ "$GIT_FORCE" -eq 1 ]; then
     fold_block exit2 push "this is a force push" "push from your own terminal" \
       "A force push rewrites published history and has no undo from here. Run it from your own terminal if you mean it."
@@ -212,7 +210,6 @@ return 0
 wall_protect_database() {  # <event> -> 0 nothing · 2 block
   [ -n "$COMMAND" ] || return 0
 
-# Engagement: as wall_protect_main.
 
 # CMD_UPPER is made only once a raw-text test says a client or SQL verb is there.
 local CMD_UPPER="" stmt stmt_upper _db_maybe
@@ -228,14 +225,12 @@ esac
 if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickhouse-client|cqlsh|cockroach sql|pg_|mariadb)\b' <<< "$COMMAND"; then
   CMD_UPPER=$(echo "$COMMAND" | tr '[:lower:]' '[:upper:]')
 
-  # DROP TABLE / DATABASE / SCHEMA / INDEX / COLLECTION / VIEW / FUNCTION / TRIGGER / PROCEDURE / SEQUENCE / TYPE
   if grep -qE 'DROP\s+(TABLE|DATABASE|SCHEMA|INDEX|COLLECTION|VIEW|FUNCTION|TRIGGER|PROCEDURE|SEQUENCE|TYPE)' <<< "$CMD_UPPER"; then
     fold_block exit2 sql "this command DROPs a database object" "run the migration yourself" \
       "The matched pattern is a DROP of a table, database, schema, index, collection, view, function, trigger, procedure, sequence or type. A migration run from your own terminal is the route."
     return 2
   fi
 
-  # TRUNCATE
   if grep -qE 'TRUNCATE\s' <<< "$CMD_UPPER"; then
     fold_block exit2 sql "this command TRUNCATEs a table" "run the migration yourself" \
       "The matched pattern is TRUNCATE. A migration run from your own terminal is the route."
@@ -252,14 +247,12 @@ if [ "$_db_maybe" = 1 ] && grep -qEi '(psql|mysql|sqlite3|mongosh|mongo |clickho
     fi
   done <<< "$(echo "$CMD_UPPER" | tr ';' '\n')"
 
-  # ALTER TABLE ... DROP COLUMN
   if grep -qE 'ALTER\s+TABLE\s+.*DROP\s' <<< "$CMD_UPPER"; then
     fold_block exit2 sql "this ALTER TABLE drops a column or key" "run the migration yourself" \
       "The matched pattern is an ALTER TABLE that DROPs. A migration run from your own terminal is the route."
     return 2
   fi
 
-  # MongoDB destructive operations (JavaScript method calls)
   if grep -qEi '(\.drop\(\)|\.dropDatabase\(\)|\.deleteMany\(\s*\{\s*\}\s*\))' <<< "$COMMAND"; then
     fold_block exit2 sql "this drops or wipes a MongoDB collection" "run it from your own terminal" \
       "The matched pattern is a collection drop, a database drop, or an unfiltered many-document delete. Run it from your own terminal if you mean it."
@@ -285,9 +278,9 @@ return 0
 }
 
 # wall_evidence_gate: a git commit in a canonical-sdlc run whose log lacks the evidence of the step is refused.
-# The body was written knowing refuse never returns, so it runs in a $( ) subshell where refuse writes one
-# record and exits 2: the byte 036, then five fields joined by 037, a separator in a field shown as ?. The
-# parent stages it with fold_block. The jurisdiction helpers are at file scope for hooks/bash-walls.sh.
+# The body runs in a $( ) subshell, since refuse never returns: it writes one record and exits 2 (the byte 036, then
+# five fields joined by 037, a separator in a field shown as ?), and the parent stages it with fold_block. The
+# jurisdiction helpers are at file scope for hooks/bash-walls.sh.
 # [WALL: tests/canonical-sdlc-evidence-gate.test.sh]
 
 # _eg_path_fold <path> -> _EG_FOLD with empty and . components folded; .. is never folded, so it stays refused.
@@ -350,7 +343,6 @@ _eg_git_cwd() {
       done <<< "$(git_argv_expand "$COMMAND")"
       ;;
   esac
-  # (2) — the one placement reader.
   _c="$(bionic_jq .cwd)"
   _EG_CWD="$_c"; _EG_CWD_SRC="unread"
   wall_libs evidence-gate placement.sh || return 0
@@ -562,7 +554,7 @@ wall_evidence_gate() {  # <event> -> 0 nothing · 2 block
   local _eg_rec _eg_rc _eg_out _eg_mode _eg_verb _eg_fact _eg_fix _eg_owed=""
   _eg_rec=$(
     #     The shim: refuse without rendering. Exit 2 with the record · 3 no record could be written · a wrong count
-    #     goes to _refuse_selfrefuse. The edit-then-commit note is the first line of detail.
+    #     goes to _refuse_selfrefuse.
     refuse() {
       [ "$#" -eq 5 ] || _refuse_selfrefuse "refuse takes 5 arguments and got $#" "pass mode verb fact fix detail"
       if [ "$2" = "commit" ]; then
@@ -614,7 +606,6 @@ still refused — a wall whose words are broken is not a wall that waves things 
     return 2
   fi
 
-  #   Any other non-zero exit: the record never arrived.
   if [ "$_eg_rc" -ne 0 ]; then
     fold_block exit2 commit "the evidence gate could not stage its refusal on its pipe" "commit again" \
       "The gate judges a commit in a subshell that hands its refusal back on its own stdout,
@@ -1098,7 +1089,6 @@ loaded_set_sizes() {
 eg_review_unanswered_fact() { printf '%s' "a review question is unanswered"; }
 eg_review_failing_line() { printf '%s' "- %s: the newest review is result=fail (evidence=%s), and no waiver is newer"; }
 
-# The gate body. Its exits are deliberate.
 _eg_prelude() {
 
 # Any git commit segment, read by argv position: git -C <dir> commit and git -c x=y commit are commits, a message
@@ -1150,7 +1140,7 @@ The commit is not judged on this run's plan: the wall cannot say which tree or r
 Fix: open the command with a literal cd <absolute dir> (or a variable set in the same command), or commit as its own call."
 fi
 
-# The docs root is docs_root of lib/roots.sh, read unconditionally under set -u.
+# docs_root of lib/roots.sh, read unconditionally under set -u.
 DOCS_ROOT=$(docs_root "$BIONIC_ROOT")
 
 # The plan comes from session_run, read once:
@@ -1213,7 +1203,7 @@ Fix: repair each part named, then commit again."
 }
 [ "$EG_VERDICT" != bound-closed ] || [ -e "$PLAN" ] || ! _eg_f="$(plan_shape_faults "$PLAN")" || _eg_refuse_shape
 
-# The announcement, once per call; a report, never a refusal or an exit.
+# A report, never a refusal or an exit.
 case "$EG_VERDICT" in
   fallback)
     #     The root has an open run that is not this session: no hygiene, no step, no misplacement sweep is judged.
@@ -1271,7 +1261,6 @@ if [ ! -f "$PLAN" ]; then
   exit 0
 fi
 
-# The plan header is parsed once (plan_read_header) and held for the judgment (plan_read_hold).
 plan_read_hold "$PLAN" 2>/dev/null || :
 _EG_HEADER="$(plan_read_header "$PLAN")" || _EG_HEADER=""
 frontmatter_get() { plan_header_value "$_EG_HEADER" "$1" || :; }
@@ -1375,7 +1364,6 @@ audit_root() {
   if [ -d "$r/.bionic" ]; then printf '%s\n' "$r"; else printf '%s\n' "$BIONIC_ROOT"; fi
 }
 
-# audit_path and log_finding are in lib/root.sh; this gate names its channel, subject and root.
 # [INSTRUMENT]
 BIONIC_FINDING_CHANNEL="evidence-gate"
 BIONIC_FINDING_SUBJECT="$PLAN"
@@ -1714,7 +1702,6 @@ _EG_DECLARED_CURRENT="$CURRENT"
 
 _eg_n="${CURRENT%[ab]}"
 if case "$_eg_n" in ''|*[!0-9]*) true ;; *) false ;; esac; then
-  #   A step event that is no number was written by hand: named and refused.
   _eg_detail="canonical-sdlc plan at version 15: the run's newest step event reads '${CURRENT}', which is not a step number.
 Plan: $PLAN
 Fix: record the run's step with session-poker.sh current <N> (a number, or 8b) before committing."
@@ -1858,8 +1845,7 @@ if [ -n "$_EG_WT" ]; then
         : ;;
       *)
         if [ "$_EG_RSTEP" -lt "$_EG_CURNUM" ] 2>/dev/null; then
-          #           A substituted step is printed, naming the declared step; an equal step substitutes nothing and
-          #           prints nothing.
+          #           An equal step substitutes nothing and prints nothing.
           printf "evidence-gate: judged at row %s's step %s (run at current: %s)\n" \
             "$_EG_RID" "$_EG_RSTEP" "$CURRENT" >&2
           CURRENT="$_EG_RSTEP"
@@ -1885,8 +1871,6 @@ Fix: this tree's task is scheduled for step ${_EG_RSTEP} and the run has not rea
           printf "evidence-gate: judged by row %s's task arms (run at current: %s)\n" \
             "$_EG_RID" "$CURRENT" >&2
           CURRENT=4
-          #           A substituted step is not a pointer step: Step 4 is on POINTER_STEPS, and the arms the note announces
-          #           must run.
           _EG_SUBSTITUTED=1
         fi
         ;;
@@ -2483,7 +2467,6 @@ emit_deny() {  # $1=class $2=role
   _fo_short_can
   if [ "$_FO_SHORT_CAN" = 1 ]; then
     _fix="timeout ≤${_FO_SHORT_MS} ms, or dispatch it"
-    #   A call refused for a timeout under the floor is told the floor.
     [ "$_FO_SHORT_WHY" != tooshort ] || _fix="timeout ≥${_FO_SHORT_FLOOR_MS} ms, or dispatch it"
   fi
   fold_block deny run "this command belongs in a subagent" "$_fix" \
@@ -2674,10 +2657,10 @@ return 0
 }
 
 # _wall_poker_contract_verb <command> [<verb>] -> 0 with _WALL_POKER_VERB when a segment runs a session-poker.sh
-# verb that changes the contract (the case below; ruling-ack and rulings are reads, not on it), or
-# spawn-worktree.sh land --by-hand (verb land) · 1 else. Read as argv (git_argv_expand, _git_argv_skip): the
-# script, or an interpreter running it, then the verb; a quoted mention is never argv[0]. _WALL_POKER_SHOWN,
-# _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by GIT_ARGV_US) carry the call. A second argument matches that verb.
+# verb that changes the contract (ruling-ack and rulings are reads), or spawn-worktree.sh land --by-hand (verb land)
+# · 1 else. Read as argv (git_argv_expand, _git_argv_skip): the script, or an interpreter running it, then the verb;
+# a quoted mention is never argv[0]. _WALL_POKER_SHOWN, _WALL_POKER_CALL and _WALL_POKER_ARGS (joined by
+# GIT_ARGV_US) carry the call. A second argument matches that verb.
 _WALL_POKER_VERB=""; _WALL_POKER_SHOWN=""; _WALL_POKER_CALL=""; _WALL_POKER_ARGS=""
 _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <verb> (sets _WALL_POKER_VERB) · 1 not
   local _line _oldifs _w _i _script _next _want="${2:-}"
@@ -2736,9 +2719,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
 
 # The booking wrap: a suite-class call every wall allows is rewritten (fold_update_input) into
 #     bash <plugin-root>/scripts/booked.sh [<options>] -- <the command, one single-quoted word>
-# which books a place, stamps the run and runs it; a block by any wall drops it. --shell is the harness shell,
-# --agent the roster row name, --stamp-dir where a cd moved the suite, --unplaced a move nobody can follow (no
-# stamp), --suites the suites run, --detach a run that outlives the call (a short call has --kill-after).
+# (the options are booked.sh's, which books a place, stamps the run and runs it); a block by any wall drops it.
 # Left alone: the shim itself, a command the shell backgrounds, a plugin with no shim.
 _WALL_WORD=""
 _wall_sh_word() {  # <text> -> sets _WALL_WORD: the text as one shell word, bare when plain
@@ -3320,7 +3301,6 @@ add and why, or the row to add — and it runs the verb.${_bsg_am_more}"
       ;;
   esac
 
-# Engagement: as wall_protect_main.
 
 # The classifier is sourced below the partition, so an unarmed call pays nothing for it.
 wall_libs background-suite-guard cmd-class.sh || return 0
