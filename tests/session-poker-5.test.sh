@@ -1491,8 +1491,9 @@ expect_eq "QS-0 precondition: --line prints the status and exits 0" "0|1" "$QS_R
 expect_eq "QS-1 --line ends on the landing in progress, the landings queued in order and the last landed" \
   "4/2 in its landing · 4/3, 4/4 queued · last landed 4/1" "$(printf '%s\n' "$QS_LINE" | sed -n 's/^.* · close [^·]* · //p')"
 forget_digest "$RQS"; poke "$RQS" tick
-expect_eq "QS-2 the tick's status line is --line's, byte for byte" "poker: sitrep $QS_LINE" \
-  "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: sitrep ')"
+qs_nocl() { sed 's/ · close [^·]* · / · close · /'; }  # the close is a clock minute, and the two runs may straddle one
+expect_eq "QS-2 the tick's status line is --line's, byte for byte, but for the close's clock minute" "poker: sitrep $(printf '%s\n' "$QS_LINE" | qs_nocl)" \
+  "$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: sitrep ' | qs_nocl)"
 expect_eq "QS-3 the sheet words the same three rows: the first in its landing, the others queued behind the one before" \
   "T2 in its landing, 1 of 3 suites green|T3 queued behind 4/2|T4 queued behind 4/3" \
   "$(printf '%s\n' "$QS_SHEET" | sed -n 's/^task: id=\(T[234]\) .* note=\(.*\)$/\1 \2/p' | paste -sd'|' -)"
