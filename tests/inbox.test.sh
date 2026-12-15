@@ -240,6 +240,11 @@ section "§OPEN-GUARD: no ready while a place the writer left open has neither a
 # fails-when: ready queues the row with a place of its record's `## Open` unanswered, a ruled mark naming an id the run's
 # log lacks reads answered, or the refusal names none of the places. §GUARD's (g8) lands T1 over the answered record.
 OG_REC="$W/.bionic/docs/record/wave-x/T1.md"
+og_unread() { in_poker "$W" rulings wx-T1; printf '%s\n' "$IN_OUT" | sed -n 's/.*ruling \([^ ]*\) wx-T1 recorded=[0-9]* \(pushed=[0-9]* \)\{0,1\}unread —.*/\1/p'; }
+OG_UNREAD="$(og_unread)"
+expect_nonempty "(og0) §PUSH left a ruling for wx-T1 pushed and unread, which ready would refuse first" "$OG_UNREAD"
+for OG_ID in $OG_UNREAD; do ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1; done
+expect_eq "(og0) …each acknowledged, none stands unread, read by the same extractor" "" "$(og_unread)"
 printf '# T1\n\n## Assumptions\n\n- A-T1.1 — kept.\n\n## Open\n\n- lib/a.sh:12 the empty list is not handled\n- lib/b.sh:3 the second caller is\n  not checked\n- fixed: lib/c.sh:9 the tab split\n\n## Reuse\n\n- lib/d.sh:4 a reuse line, no place\n' > "$OG_REC"
 in_ready "$W" T1
 OG_OUT1="$IN_OUT"
