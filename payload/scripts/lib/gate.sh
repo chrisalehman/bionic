@@ -6,7 +6,8 @@
 #                  work|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
 #                  run: landing= within= record=; handed back: holder=- left=; class=; admitted:
 #                  admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended= rc=<n|gone>,
-#                  and by= why= from stop-run; looked=<now> while waiting. An unknown line is ignored.
+#                  and by= why= from stop-run; looked=<now> while waiting; run=<epoch>:<run> by each
+#                  asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last
 #                  (`/` in the key written `%`). An unkeyed 1.15.0 file is read for seconds only.
 #   leases/<landing>.lease, leases/seq   THE LEASE
@@ -21,6 +22,7 @@
 #   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its
 #       seconds and cores; rc 2 if never admitted. --by is stop-run's end, admitted or not, with no
 #       seconds.
+#   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
@@ -564,7 +566,7 @@ _gate_decide() {
   return 0
 }
 
-# _gate_enter <kind> <key> <who> [<landing>] [<within>] [<record>] [<class>] — under the lock, _GATE_ID:
+# _gate_enter <kind> <key> <who> [<landing>] [<within>] [<record>] [<class>] [<run>] — under the lock, _GATE_ID:
 # an admitted request held by this process or an ancestor (_GATE_LINEAGE=1, nothing filed); else the
 # same who, key, kind and landing's cleared request; else a new number. A never-admitted one of that
 # who and key whose holder died uncleared is ended rc=gone.
@@ -609,6 +611,7 @@ _gate_enter() {
   fi
   if [ -n "$_GATE_ID" ]; then
     _gate_holder "$_GATE_ID" "$holder"
+    [ -z "${8:-}" ] || printf 'run=%s:%s\n' "$(_res_now)" "$8" >> "$_GD/requests/$_GATE_ID"
     return 0
   fi
   _GATE_ID=$((max + 1))
@@ -629,6 +632,7 @@ _gate_enter() {
     [ -z "$w" ] || printf 'within=%s\n' "$w"
     [ -z "${4:-}" ] || [ -z "${6:-}" ] || printf 'record=%s\n' "$6"
     [ -z "${7:-}" ] || printf 'class=%s\n' "$7"
+    [ -z "${8:-}" ] || printf 'run=%s:%s\n' "$now" "$8"
   } > "$_GD/requests/$_GATE_ID"
 }
 
@@ -964,7 +968,7 @@ _gate_late() { [ -n "$4" ] && awk -v n="$1" -v p="$2" -v d="$(($3 + $4))" 'BEGIN
 
 gate_ask() {
   local kind="${1:-}" key="${2:-}" within='' poll="${BIONIC_GATE_POLL:-2}" start now
-  local who='' id='' noted=0 rc land='' rec='' class=''
+  local who='' id='' noted=0 rc land='' rec='' class='' run=''
   _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
   if [ "$#" -lt 2 ]; then
     echo "gate: usage: gate_ask <landing|work|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
@@ -1001,12 +1005,14 @@ gate_ask() {
     case "${BIONIC_GATE_RECORD:-}" in *$'\n'*|*$'\r'*) ;; *) rec="${BIONIC_GATE_RECORD:-}" ;; esac
   fi
 
+  case "${BIONIC_GATE_RUN:-}" in *$'\n'*|*$'\r'*) ;; *) run="${BIONIC_GATE_RUN:-}" ;; esac
+
   start="$_G_ADMIT_T0"; [ -n "$start" ] || start="$(_res_now)"
   _gate_term_arm
   while :; do
     if _gate_lock; then
       if [ -z "$id" ]; then
-        _gate_enter "$kind" "$key" "$who" "$land" "$within" "$rec" "$class"
+        _gate_enter "$kind" "$key" "$who" "$land" "$within" "$rec" "$class" "$run"
         if [ "$_GATE_LINEAGE" = 1 ]; then _gate_unlock; _gate_term_disarm; printf '%s\n' "$_GATE_ID"; return 0; fi
         id="$_GATE_ID"
       fi
@@ -1360,6 +1366,19 @@ $nm
 "*) printf '%s\n' "$nm"; hit=0 ;; esac
   done <<< "$names"
   return $hit
+}
+
+gate_run_times() {
+  [ -n "${1:-}" ] || { echo "gate: usage: gate_run_times <run>" >&2; return 2; }
+  set -- "$1" "$(gate_dir)"/requests/[0-9]*
+  [ -e "$2" ] || return 1
+  GATE_RUN_WANT="$1" awk '
+    BEGIN { want = ENVIRON["GATE_RUN_WANT"] }
+    function fold() { if (f != "" && r == want) { n++; if (t < a || n == 1) a = t; if (d == "") u = 1; else if (d + 0 > m) m = d + 0 } }
+    FNR == 1 { fold(); f = FILENAME; r = ""; t = ""; d = "" }
+    /^run=/ { t = substr($0, 5); r = t; sub(/^[^:]*:/, "", r); sub(/:.*/, "", t); t += 0 }
+    /^admitted=/ { d = substr($0, 10) }
+    END { fold(); if (!n) exit 1; printf "asked=%d", a; if (!u) printf " admitted=%d", m; print "" }' "${@:2}" 2>/dev/null
 }
 
 # gate_whole_open <tree> — rc 0 when an open whole request names <tree>, both resolved.
