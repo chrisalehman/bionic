@@ -199,7 +199,7 @@ expect_eq "OA1: 2 answers the decision (0)" "0|2|$SW_ID" "$(sw_answer decide:D3)
 expect_eq "OA1b: …and not the approval (1)" "1||" "$(sw_answer approve:step2)"
 
 section "TWO-OPEN — with two asks open, a reply to one leaves the other; a decision's named answer is its own"
-# fails-when: one reply answers both, or a bare option is read for D3 out of a message naming D4.
+# fails-when: one reply answers both, or a bare option is read for one ask out of a message naming another.
 sw_world said-two
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_open "$SW_ASK" approve:step2 approved
