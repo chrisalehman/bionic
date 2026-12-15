@@ -40,7 +40,8 @@
 # The log: `<project>/.bionic/tmp/runs/<agent>-<suites>[-<n>].log` (else `${TMPDIR:-/tmp}/bionic-runs`),
 # last line `rc=<n>`, beside .key, .pid, .progress.tsv and .rc (written last: the end a waiter
 # reads). The --agent roster row gets run_pid= run_log= run_head= run_cmd= run_started_at=, then
-# run_rc= run_ended_at=. A detached ask waits at most BIONIC_SETTLE_MAX_WAIT (1200 s).
+# run_rc= run_ended_at=. A detached ask waits at most BIONIC_SETTLE_MAX_WAIT (1200 s). The detached
+# side exports BIONIC_GATE_RUN=<pid>:<log>, so every request its run files, its own or a suite's, names it.
 #
 # The command leads its own process group (`set -m`). HUP INT QUIT TERM go on to it as themselves;
 # what is left two seconds later gets TERM, then KILL.
@@ -509,6 +510,7 @@ BOOKED_ROSTER=""
 booked_run_open() {  # at the start of the tail, in the detached side
   local r sid="${CLAUDE_CODE_SESSION_ID:-}"
   export BIONIC_TEST_PROGRESS="$run_log.progress.tsv"
+  export BIONIC_GATE_RUN="$$:$run_log"
   : >> "$BIONIC_TEST_PROGRESS" 2>/dev/null
   # The exit trap writes the rc line on every exit and takes over the temp-file cleanup.
   trap 'booked_run_close $?' EXIT
@@ -526,9 +528,12 @@ booked_run_open() {  # at the start of the tail, in the detached side
 
 # booked_run_line <rc> — after the log's rc line and before `<log>.rc`, one line in the run log of
 # the plan this session is bound to (lib/run.sh `session_plan`), which lib/proof.sh reads:
-#   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<before-card name>]|at=<ISO>
-# starter is the command's own `--starter orchestrator|person`, else orchestrator. No head, no
-# valid CLAUDE_CODE_SESSION_ID or no bound plan: nothing is written.
+#   run/v1|ev=run|log=<the log from the project root>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|starter=<who>[|card=<before-card name>][|agent=<name>][|asked=<epoch>[|admitted=<epoch>]|ended=<epoch>]|at=<ISO>
+# starter is the command's own `--starter orchestrator|person`, else orchestrator. The times are the
+# gate's for the requests naming this run (`gate_run_times`): its first ask, its last admission when
+# every request was let in, and the close; a run that asked nothing has none. They are kept here, in
+# the run's log, because the gate prunes its requests after a day. No head, no valid
+# CLAUDE_CODE_SESSION_ID or no bound plan: nothing is written.
 booked_starter() {  # -> the run line's starter
   local v=" $cmd "
   case "$v" in *" --starter "*) v="${v#* --starter }"; v="${v%%[!a-z]*}" ;; *) v="" ;; esac
@@ -536,7 +541,7 @@ booked_starter() {  # -> the run line's starter
 }
 
 booked_run_line() {
-  local r sid="${CLAUDE_CODE_SESSION_ID:-}" plan sha n card=""
+  local r sid="${CLAUDE_CODE_SESSION_ID:-}" plan sha n card="" t=""
   case "$stamp_head" in ''|*[!0-9a-f]*) return 0 ;; esac
   [ "${#stamp_head}" -eq 40 ] || return 0
   case "$sid" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
@@ -548,8 +553,10 @@ booked_run_line() {
   sha="$(_detect_sha256 "$run_log")" || return 0
   for n in $(bionic_need plan-read.sh plan_before_card && plan_before_card "$plan" 2>/dev/null); do
     case "${run_log%.log}" in *-"$n"|*-"$n"-[0-9]*) card="card=$n"; break ;; esac; done
+  if [ -n "${BIONIC_GATE_RUN:-}" ] && t="$(gate_run_times "$BIONIC_GATE_RUN")"; then t="$t ended=$(_res_now)"; else t=""; fi
+  # shellcheck disable=SC2086  # the times, one key=value word each
   line_run_event "$(line_log "$plan")" "log=${run_log#"$r"/}" "head=$stamp_head" "dirty=${stamp_dirty:-0}" "rc=$1" "sha256=$sha" \
-    "starter=$(booked_starter)" ${card:+"$card"} 2>/dev/null
+    "starter=$(booked_starter)" ${card:+"$card"} ${agent:+"agent=$BIONIC_GATE_AGENT"} $t 2>/dev/null
   return 0
 }
 

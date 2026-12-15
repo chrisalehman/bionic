@@ -48,6 +48,8 @@
 #                      free; gate_room holds an open writer the middle of the kept costs
 #   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
 #                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
+#   §RUN-TIMES         each request names the run that asked it and when (run=<epoch>:<run>); gate_run_times reads
+#                      a run's first ask and last admission back, none when a request of it was never admitted
 #   §GIT-QUIET         a commit of 303 loose objects in a suite under tests/run.sh starts no git maintenance; the
 #                      runner without its setting line starts one
 #                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
@@ -71,7 +73,7 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 GATE="$REPO_ROOT/payload/scripts/lib/gate.sh"
 
-unset BIONIC_SLOT_HELD BIONIC_SLOT_PLACE BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIONIC_NOW_EPOCH \
+unset BIONIC_SLOT_HELD BIONIC_SLOT_PLACE BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIONIC_GATE_RUN BIONIC_NOW_EPOCH \
   BIONIC_GATE_POLL BIONIC_PROBE_PROC GIT_DIR GIT_WORK_TREE
 
 BG=""
@@ -1125,5 +1127,38 @@ expect_eq "GQ.2 anchor: the runner states the setting on one line, which the mut
 gq_tree "$WORLD_ROOT/gq-mutant" "$WORLD_ROOT/run.mutant.sh"
 expect_eq "GQ.3 mutant: the runner without that line runs the suite, and its commit starts git maintenance (rc|commits maintenances)" \
   "0|1 1" "$(gq_run "$WORLD_ROOT/gq-mutant" | sed 's/|[0-9]* /|/')"
+
+section "§RUN-TIMES — each request names the run that asked it and when, and the gate reads a run's ask and admission back"
+# fails-when: a resumed request's run is read at the request's own asked= (RT.4 reads 1000); a run with a request never
+# admitted reads an admission (RT.3); a request asked with no run names one (RT.0).
+run_times() { ( . "$GATE_LIB" 2>/dev/null; gate_run_times "$1"; echo "rc=$?" ) | paste -sd' ' -; }
+fresh run-times
+world_machine 8 8192 10 0.5
+world_cost h 30; world_cost k 30; world_cost k2 30
+HOLD=1 ask_bg rth work h 0; wait_for 20 has rth.rc
+expect_eq "RT.0 precondition: an ask with no run is admitted, and its request names no run (rc|run)" "0|" \
+  "$(rc_of rth)|$(field "$(req_of rth)" run)"
+world_clock 1005
+BIONIC_GATE_RUN='r1' ask_fg rt1 work k 0 >/dev/null
+world_clock 1010
+BIONIC_GATE_RUN='r1' ask_fg rt2 work k2 0 >/dev/null
+expect_eq "RT.1 precondition: the run's two asks are admitted at 1005 and 1010" "0 0|1005 1010" \
+  "$(rc_of rt1) $(rc_of rt2)|$(field "$(req_of rt1)" admitted) $(field "$(req_of rt2)" admitted)"
+expect_eq "RT.1b each request names its run and when it asked: <epoch>:<run>" "1005:r1|1010:r1" \
+  "$(field "$(req_of rt1)" run)|$(field "$(req_of rt2)" run)"
+expect_eq "RT.2 the run's times: its first ask and its last admission" "asked=1005 admitted=1010 rc=0" "$(run_times r1)"
+world_clock 1020
+BIONIC_GATE_RUN='r2' AGENT=rtw ask_fg rt3 whole k 0 >/dev/null
+RT_W="$(req_of rtw)"
+expect_eq "RT.3 precondition: a whole ask beside a holder is not admitted (rc|admitted|run)" "75||1020:r2" \
+  "$(rc_of rt3)|$(field "$RT_W" admitted)|$(field "$RT_W" run)"
+expect_eq "RT.3b …and its run reads its ask and no admission" "asked=1020 rc=0" "$(run_times r2)"
+world_clock 1030
+BIONIC_GATE_RUN='r3' AGENT=rtw ask_fg rt4 whole k 0 >/dev/null
+expect_eq "RT.4 the who's next ask resumes the number and its asked=, the new run named at its own time (request|asked|run)" \
+  "$RT_W|1020|1030:r3" "$(req_of rtw)|$(field "$RT_W" asked)|$(field "$RT_W" run)"
+expect_eq "RT.4b …so that run reads its own ask, and the earlier run no request" "asked=1030 rc=0|rc=1" "$(run_times r3)|$(run_times r2)"
+release rth
+expect_eq "RT.5 a run no request names reads nothing (rc 1); an empty name is usage (rc 2)" "rc=1|rc=2" "$(run_times none)|$(run_times '')"
 
 finish

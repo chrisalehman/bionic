@@ -14,7 +14,8 @@
 #   §DETACH-CEILING  a detached run the gate has not admitted within the bound ends
 #            75 with the one line, in its log, `<log>.rc` and its roster row; the command never ran.
 #   §RUNLINE  the run close writes the run's line to the bound plan's landing record, and the floor's one
-#            reader reads it.
+#            reader reads it; the line names its agent and when the run asked for room, was let in and ended,
+#            read from the gate's requests that name the run, the runner's suites' among them.
 #   §SIGNALS  a launcher started with HUP, INT and QUIT ignored hands what it launches all three at their
 #            defaults.
 #   §CLASS  a browser or compile run is asked as work with its class on the request; a bad class asks nothing.
@@ -35,7 +36,7 @@ BOOKED="$REPO/payload/scripts/booked.sh"
 
 . "$(dirname "$0")/lib/world.sh"
 world_machine 8 8192 10 0.5
-unset BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIONIC_TEST_PROGRESS _BIONIC_TEST_PROGRESS_FILE
+unset BIONIC_GATE_ADMIT BIONIC_GATE_AGENT BIONIC_GATE_RUN BIONIC_TEST_PROGRESS _BIONIC_TEST_PROGRESS_FILE
 export BIONIC_GATE_POLL=0.1
 export CLAUDE_CODE_SESSION_ID="$WORLD_SID"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -375,10 +376,36 @@ RL_SHA="$(rl_sha "${RL_LOG:-$D/none}")"
 expect_regex "BR-1b precondition: the log's hash reads as 64 hex" '^[0-9a-f]{64}$' "$RL_SHA"
 expect_eq "BR-2 AC-6.1 the run close appends exactly one run line to the bound plan's landing record" "1" \
   "$(rl_runs | awk 'END { print NR + 0 }')"
-expect_regex "BR-2b …in the grammar: the log from the project root, T1's head, dirty=0, rc=0, the log's sha256, the orchestrator as its starter (the command names none), when" \
-  "^run/v1[|]ev=run[|]log=${RL_LOG#"$RL_WR"/}[|]head=${RL_H}[|]dirty=0[|]rc=0[|]sha256=${RL_SHA}[|]starter=orchestrator[|]at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\$" \
+expect_regex "BR-2b …in the grammar: the log from the project root, T1's head, dirty=0, rc=0, the log's sha256, the orchestrator as its starter (the command names none), its agent and three times, when" \
+  "^run/v1[|]ev=run[|]log=${RL_LOG#"$RL_WR"/}[|]head=${RL_H}[|]dirty=0[|]rc=0[|]sha256=${RL_SHA}[|]starter=orchestrator[|]agent=wx-T1[|]asked=[0-9]+[|]admitted=[0-9]+[|]ended=[0-9]+[|]at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\$" \
   "$(rl_runs | tail -n 1 | log_untag)"
 RL_AT="$(rl_runs | tail -n 1 | tr '|' '\n' | sed -n 's/^at=//p')"
+# rl_kv <line> <field> -> its value
+rl_kv() { printf '%s\n' "$1" | tr '|' '\n' | sed -n "s/^$2=//p"; }
+# rl_req <log> -> the request whose run= names the run of <log>; rl_rf <file> <field> -> its last <field>=
+rl_req() { local f; for f in "$BIONIC_GATE_DIR"/requests/[0-9]*; do
+  [ "$(sed -n 's/^run=[0-9]*:[0-9]*://p' "$f" 2>/dev/null | tail -n 1)" != "$1" ] || printf '%s\n' "$f"; done; }
+rl_rf() { sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1; }
+RL_LINE="$(rl_runs | tail -n 1)"; RL_REQ="$(rl_req "$RL_LOG")"
+expect_eq "BR-2c precondition: one request names the run, and it was admitted and ended" "1|yes|yes" \
+  "$(printf '%s\n' "$RL_REQ" | grep -c .)|$([ -n "$(rl_rf "$RL_REQ" admitted)" ] && echo yes)|$([ -n "$(rl_rf "$RL_REQ" ended)" ] && echo yes)"
+expect_eq "BR-2d the line's asked and admitted are its request's run= time and admission; it ended at or after both" \
+  "$(rl_rf "$RL_REQ" run | cut -d: -f1) $(rl_rf "$RL_REQ" admitted) yes" \
+  "$(rl_kv "$RL_LINE" asked) $(rl_kv "$RL_LINE" admitted) $([ "$(rl_kv "$RL_LINE" ended)" -ge "$(rl_rf "$RL_REQ" admitted)" ] 2>/dev/null && echo yes)"
+# A runner's run asks nothing itself: each suite asks for itself, here two in turn a second apart, as tests/run.sh --one does.
+printf '. "%s" && gate_ask_here rw work "$1" && gate_end "$GATE_ASK_ID" 0\n' "$REPO/payload/scripts/lib/gate.sh" > "$D/rw-ask.sh"
+RW_CMD="bash '$D/rw-ask.sh' rw-a.test.sh; sleep 1; bash '$D/rw-ask.sh' rw-b.test.sh; exit 0"
+bk_caller rw "$RL_T" --detach --agent wx-T1 --runner --suites rw-a.test.sh,rw-b.test.sh -- "$RW_CMD"
+bk_wait 10 bk_grep '^booked: started ' "$D/rw.out"
+RW_LOG="$(bk_started rw log)"
+bk_wait 30 test -s "${RW_LOG:-$D/none}.rc"
+bk_kill_group "$BK_PG"
+RW_LINE="$(rl_runs | /usr/bin/grep -F "|log=${RW_LOG#"$RL_WR"/}|" | tail -n 1)"
+RW_A="$(rl_req "$RW_LOG" | while read -r f; do printf '%s %s\n' "$(rl_rf "$f" run | cut -d: -f1)" "$(rl_rf "$f" admitted)"; done | sort -n)"
+expect_eq "BR-8 precondition: the runner's run wrote its line, and its two suites' requests each name it, admitted a second or more apart" \
+  "yes|2|yes" "$([ -n "$RW_LINE" ] && echo yes)|$(printf '%s\n' "$RW_A" | grep -c .)|$(printf '%s\n' "$RW_A" | awk 'NR == 1 { a = $2 } NR == 2 && $2 > a { print "yes" }')"
+expect_eq "BR-8b the line's asked is the first suite's ask, its admitted the last suite's admission" \
+  "$(printf '%s\n' "$RW_A" | awk 'NR == 1 { a = $1 } NR == 2 { print a, $2 }')" "$(rl_kv "$RW_LINE" asked) $(rl_kv "$RW_LINE" admitted)"
 
 expect_eq "BR-3 AC-6.2 the floor's one reader accepts booked's log by its run line, and names the run (at, head, rc)" \
   "0|$RL_H|$RL_AT $RL_H 0" "$(rl_judge "$RL_PROOF" "$RL_LOG")"

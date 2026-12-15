@@ -213,7 +213,7 @@ DELIVER_FILES
 # the record's order, each counted run carrying promised= or actual= under it (`-` for a missing field; ratio `-`
 # then or over a promise of 0):
 #
-#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|-
+#   <row> <kind> ready=<ISO|-> landed=<ISO> minutes=<m|-> runs=<n> queued= gate= suites= rework= width=<J|-> held-by=<row>/<suite>:<m>m,…|- test-wait room=<s>s|- run=<s>s|-
 #     <suite> <result> promised=<s>s|- actual=<s>s|- ratio=<actual over promised, %.2f>|-
 #
 # The wait splits a queue landing's window (the row's first `ready` since it last landed, to its `published`; %.1f
@@ -229,6 +229,11 @@ DELIVER_FILES
 # minutes it overlaps the gate, over every run the lines hold when the report is drawn, the landing keeping only its gate's
 # spans; an `ev=run` is never named. width is the last numeric `width=` on the row's verdicts. A
 # hand or git landing prints `-` for all.
+#
+# test-wait: the row's writers' test runs, each an `ev=run` line booked.sh wrote with its agent=, asked=, admitted= and
+# ended=, credited to the row whose `dispatch` last named that agent. room sums admitted less asked (ended less asked
+# for a run never admitted), run sums ended less admitted; `-` with no timed run. Only the log is read: the gate's
+# request files are pruned after a day.
 #
 # Ready-to-landed: each row's newest queue landing, its `published` less its first `ready`; median and p75 interpolate
 # linearly, 0 when empty. Runs count verdicts by result, a row's at its own commits since it last landed: a `probe=`
@@ -325,6 +330,9 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
       # Each run of a row made ready since it last landed, as the fold counts one.
       while (rl != "" && (getline < rl) > 0) if ((e = line_ev()) != "") { w = line_kv("row")
         if (e == "ready") RY[w] = 1; else if (e == "published") delete RY[w]; else if (e == "batch") BR[line_kv("id")] = line_kv("rows")
+        else if (e == "dispatch") NM[line_kv("name")] = w
+        else if (e == "run" && (g = line_kv("agent")) in NM && num(a = line_kv("asked")) && num(x = line_kv("ended"))) {
+          TW[w = NM[g]] = 1; if (num(d = line_kv("admitted"))) { WR[w] += d - a; WU[w] += x - d } else WR[w] += x - a }
         else if (e == "verdict" && (w in RY) && run_judged(line_kv("kind"), line_kv("result"), s = line_kv("suite")) \
           && (a = run_admitted(line_kv("reused"), line_kv("admitted"))) && (b = iso2epoch(line_kv("at"))) >= 0) {
           for (j = ++nro; j > 1 && RB[HX[j - 1]] > b; j--) HX[j] = HX[j - 1]; HX[j] = nro
@@ -335,7 +343,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
           a = RA[h] > y[1] + 0 ? RA[h] : y[1] + 0; b = RB[h] < y[2] + 0 ? RB[h] : y[2] + 0
           if (b > a) { if (!(RN[h] in HM)) HO[++nh] = RN[h]; HM[RN[h]] += b - a } } }
         for (j = 1; j <= nh; j++) hb = hb (j > 1 ? "," : "") sprintf("%s:%.1fm", HO[j], HM[HO[j]] / 60)
-        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) }
+        RO[LI[i]] = RO[LI[i]] " held-by=" (hb == "" ? "-" : hb) " test-wait " (LR[i] in TW ? "room=" (WR[LR[i]] + 0) "s run=" (WU[LR[i]] + 0) "s" : "room=- run=-") }
       for (i = 1; i <= no; i++) R = R RO[i] "\n"
       c = split(ENVIRON["LR_Q"], RU, "\n")
       for (i = 1; i <= c; i++) if (split(RU[i], q, "\t") == 4 && t0 != "" && num(q[1]) && q[1] >= t0 && (q[3] == root || index(q[3], root "/") == 1) && num(q[2]) && q[4] == 1) killed++
