@@ -71,7 +71,7 @@ expect_eq "(PA-NOTFIRST) T2, green on the head, publishes alone ahead of the ope
   "0 $KN" "$LL_RC $(ll_head "$RN")"
 
 # T1 and T2 change two ends of one file; T2's b.test.sh notes each commit it runs at.
-pa_shared_world() {  # <name> -> root
+pa_shared_world() {  # <name> [<b's result: green|red>] -> root
   local r t
   r="$(ll_world)" || return 1
   printf 'first\nsecond\nthird\nfourth\nlast\n' > "$r/shared.txt"
@@ -80,7 +80,7 @@ pa_shared_world() {  # <name> -> root
   printf 'first, by T1\nsecond\nthird\nfourth\nlast\n' > "$r/.worktrees/T1/shared.txt"
   printf 'first\nsecond\nthird\nfourth\nlast, by T2\n' > "$r/.worktrees/T2/shared.txt"
   git -C "$r/.worktrees/T1" commit -qam "T1: the first line" && git -C "$r/.worktrees/T2" commit -qam "T2: the last line" || return 1
-  ll_commit_suite "$r" T2 b "$(ll_block_body "$1" b green)" || return 1
+  ll_commit_suite "$r" T2 b "$(ll_block_body "$1" b "${2:-green}")" || return 1
   mkdir -p "$WORLD_ROOT/sig" && : > "$WORLD_ROOT/sig/$1.go"
   ll_ready "$r" T1 - >/dev/null; ll_ready "$r" T2 - b.test.sh >/dev/null
   printf '%s' "$r"
@@ -100,6 +100,56 @@ expect_eq "(PA-SHARED) its check builds T2 again on T1's candidate and publishes
   "0 $KS2N $KS1 $TS2" "$LL_RC $(ll_head "$RS") $(pa_parents "$RS" "$KS2N")"
 expect_eq "(PA-SHARED) …its suite ran again, at the new candidate" "$((NS0 + 1)) $KS2N" \
   "$(ll_lines "$WORLD_ROOT/sig/pa-shared.runs") $(tail -1 "$WORLD_ROOT/sig/pa-shared.runs" 2>/dev/null)"
+
+# A candidate after a row's first names why it was built (AC-21.1). A candidate line written before the cause existed
+# carries none and is read as before: the check above folded one, built on it and published.
+# fails-when: the check drops the publish's words, so its rebuild names no cause (PA-CAUSE-shared, PA-CAUSE-said,
+# PA-CAUSE-standing); the check's own build names none for the writer's new commit or a first (PA-CAUSE-ready,
+# PA-CAUSE-first).
+pa_cand_line() { ll_ev "$1" candidate | awk -F'|' -v r="row=$2" -v c="commit=$3" '$3 == r && index($0, "|" c "|")' | tail -1; }
+pa_cause() { printf '%s %s' "$(ll_field "$1" cause)" "$(ll_field "$1" "$2")"; }   # <candidate line> <paths|suite>
+PCS="$(pa_cand_line "$RS" T2 "$KS2N")"
+expect_true "(PA-CAUSE-pre) T2's new candidate line is read from the log" test -n "$PCS"
+expect_eq "(PA-CAUSE-shared) …and names the path T1's landing shares with it" "shared shared.txt" "$(pa_cause "$PCS" paths)"
+expect_eq "(PA-CAUSE-old) T2's first candidate line, written with no cause, still has none" "" \
+  "$(ll_field "$(pa_cand_line "$RS" T2 "$KS2")" cause)"
+expect_contains "(PA-CAUSE-said) the check's own words carry the publish's REBUILD line" \
+  "REBUILD T2 — shared.txt changed on the head since its check; cause=shared paths=shared.txt" "$LL_OUT"
+
+# T2's b.test.sh fails the same line at its candidate and at T1's: a standing red, judged again on the head it moved to.
+RT="$(pa_shared_world pa-stand red)"; HT="$(ll_head "$RT")"
+KT1="$(ll_cand "$RT" T1 "$HT")"; ll_green "$RT" T1 "$KT1"
+KT2="$(ll_cand "$RT" T2 "$HT")"
+# The fixture's candidate line names no suites; the line's own writer would name b.test.sh, which T2 adds.
+line_event "$(ll_plan "$RT")" candidate row=T2 "base=$HT" "commit=$KT2" tree=- suites=b.test.sh >/dev/null
+printf 'FAIL: pa-stand red\n\nb.test.sh: 0/1 passed, 1 failed  sections=1 setup=0\n' > "$WORLD_ROOT/pa-stand-head.log"
+line_event "$(ll_plan "$RT")" verdict row=T2 "commit=$KT2" suite=b.test.sh result=red "log=$WORLD_ROOT/pa-stand-head.log" >/dev/null
+line_event "$(ll_plan "$RT")" standing "head=$HT" suite=b.test.sh lines=1 "log=$WORLD_ROOT/pa-stand-head.log" cause=lines against=- >/dev/null
+ll_pub "$RT" T1; RCT1=$LL_RC
+line_event "$(ll_plan "$RT")" verdict row=T1 "commit=$KT1" suite=b.test.sh result=red "log=$WORLD_ROOT/pa-stand-head.log" >/dev/null
+expect_eq "(PA-CAUSE-standing-pre) T1 published; T2 stands red on b.test.sh at its first base" "0 $KT1 standing" \
+  "$RCT1 $(ll_head "$RT") $(line_state "$(ll_plan "$RT")" | awk -F'\t' '$1 == "T2" { print $7 }')"
+LL_OUT="$( ll_carrier_env && cd "$RT" && bash "$SPAWN" check "$(ll_plan "$RT")" T2 2>&1 )"; LL_RC=$?
+KT2N="$(ll_last_cand "$RT" T2)"
+PCT="$(pa_cand_line "$RT" T2 "$KT2N")"
+expect_eq "(PA-CAUSE-standing) its check builds T2 again on T1's candidate, naming the standing suite" \
+  "$KT1 standing b.test.sh" "$(ll_field "$PCT" base) $(pa_cause "$PCT" suite)"
+
+# The writer says ready again: the check builds on the new commit and names that; a row with no candidate names its first.
+RR="$(pa_shared_world pa-again)"; HR="$(ll_head "$RR")"
+KR2="$(ll_cand "$RR" T2 "$HR")"; ll_green "$RR" T2 "$KR2" b.test.sh
+printf 'again\n' > "$RR/.worktrees/T2/again.txt"
+git -C "$RR/.worktrees/T2" add again.txt && git -C "$RR/.worktrees/T2" commit -qm "T2: once more"
+ll_ready "$RR" T2 - b.test.sh >/dev/null; TR2="$(git -C "$RR/.worktrees/T2" rev-parse HEAD)"
+LL_OUT="$( ll_carrier_env && cd "$RR" && bash "$SPAWN" check "$(ll_plan "$RR")" T2 2>&1 )"; LL_RC=$?
+KR2N="$(ll_last_cand "$RR" T2)"
+expect_eq "(PA-CAUSE-ready) T2's check builds its new commit and publishes it, the candidate naming the writer's ready" \
+  "0 $KR2N $TR2 ready" \
+  "$LL_RC $(ll_head "$RR") $(git -C "$RR" rev-parse "$KR2N^2") $(ll_field "$(pa_cand_line "$RR" T2 "$KR2N")" cause)"
+LL_OUT="$( ll_carrier_env && cd "$RR" && bash "$SPAWN" check "$(ll_plan "$RR")" T1 2>&1 )"; LL_RC=$?
+KR1="$(ll_last_cand "$RR" T1)"
+expect_eq "(PA-CAUSE-first) T1's check, with no candidate, builds its first on T2's landing and names it first" \
+  "0 $KR1 $KR2N first" "$LL_RC $(ll_head "$RR") $(ll_field "$(pa_cand_line "$RR" T1 "$KR1")" base) $(ll_field "$(pa_cand_line "$RR" T1 "$KR1")" cause)"
 
 RSM="$(pa_shared_world pa-mutant)"; HSM="$(ll_head "$RSM")"
 KSM1="$(ll_cand "$RSM" T1 "$HSM")"; ll_green "$RSM" T1 "$KSM1"
@@ -156,6 +206,8 @@ expect_eq "(h1) published in order: T1 by the queue, then T2 by hand" "T1:queue 
   "$(ll_ev "$RH" published | sed 's/.*|row=\([^|]*\)|commit=[^|]*|kind=\([^|]*\)|.*/\1:\2/' | tr '\n' ' ' | sed 's/ $//')"
 expect_true "(h1) the branch holds both rows' commits" git -C "$RH" merge-base --is-ancestor wt/T2 wave/x
 expect_true "(h1) …T1's too" git -C "$RH" merge-base --is-ancestor "$KH1" wave/x
+expect_eq "(h1-cause) the hand landing's first candidate names it first" "first" \
+  "$(ll_field "$(ll_ev "$RH" candidate | awk -F'|' '$3 == "row=T2"' | head -1)" cause)"
 RH2="$(ll_world)"; HH2="$(ll_head "$RH2")"; TH2="$(git -C "$RH2/.worktrees/T2" rev-parse HEAD)"
 ll_ready "$RH2" T1 "$(ll_carrier)" >/dev/null; KH2="$(ll_cand "$RH2" T1 "$HH2")"; ll_green "$RH2" T1 "$KH2"
 LL_OUT="$( cd "$RH2" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" BIONIC_LINE_HAND_WAIT=5 bash "$SPAWN" land "$RH2/.worktrees/T2" \
