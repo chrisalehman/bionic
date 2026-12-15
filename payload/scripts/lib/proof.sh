@@ -755,8 +755,9 @@ _proof_reading_result_var() {
 }
 
 # proof_fixed <plan> [<tree>] -> `<record>#<n><TAB><row><TAB><commit><TAB><born|moved>` per finding a landed fix row
-# answers (its born marker, or a move `to=fixed row=<T>`): <commit> the row's newest verdict commit, every suite
-# green or absent, or with no verdict its last landing once a green regression descends from it.
+# answers (its born marker, or a move `to=fixed row=<T>`): <commit> the row's newest verdict commit once no red is
+# newer than its own newest green, or its last landing once a green regression descends from it, and from the newest
+# red when one stands: a red counts until a newer green.
 proof_fixed() {
   [ -f "${1:-}" ] || return 0
   _proof_tree_key "$1" "${2:-}" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
@@ -782,14 +783,18 @@ _proof_fixed_made() {
     BEGIN { n = split(ENVIRON["PROOF_B"], L, "\n")
       for (i = 1; i <= n; i++) if (split(L[i], b, "\t") && !(b[2] in seen1)) { seen1[b[2]] = 1; nb++; brow[nb] = b[1]; bid[nb] = b[2]; bhow[nb] = b[3]; want[b[1]] = 1 } }
     $1 == "verdict" && ((r = line_kv("row")) in want) && (c = line_kv("commit")) != "" && line_kv("suite") != "" {
-      if ((o = line_kv("o") + 0) > lo[r]) { lo[r] = o; lc[r] = c }
-      if ((v = line_kv("result")) != "absent") { owes[r] = 1; if (v != "green") bad[r] = 1; else g[r, c]++ }
+      o = line_kv("o") + 0
+      if (o > lo[r]) { lo[r] = o; lc[r] = c }
+      if ((v = line_kv("result")) == "absent") next
+      owes[r] = 1
+      if (v == "green") { g[r, c]++; if (o > go[r]) go[r] = o }
+      else if (o > ro[r]) { ro[r] = o; ra[r] = (line_kv("whole") != "" ? line_kv("whole") : c) }
     }
     END {
       for (i = 1; i <= nb; i++) {
-        r = brow[i]
-        if ((r in lc) && g[r, lc[r]] && !(r in bad)) printf "F\t%s\t%s\t%s\t%s\n", bid[i], r, lc[r], bhow[i]
-        else if (!(r in owes)) printf "R\t%s\t%s\t%s\n", bid[i], r, bhow[i]
+        r = brow[i]; red = (r in ro) && ro[r] > go[r]
+        if ((r in lc) && g[r, lc[r]] && !red) printf "F\t%s\t%s\t%s\t%s\n", bid[i], r, lc[r], bhow[i]
+        else if (!(r in owes) || red) printf "R\t%s\t%s\t%s\t%s\n", bid[i], r, bhow[i], (red ? ra[r] : "")
       }
     }')"
   case $'\n'"$out" in
@@ -802,7 +807,7 @@ _proof_fixed_made() {
     case "$k" in
       F) printf '%s\t%s\t%s\t%s\n' "$id" "$row" "$c" "$how" ;;
       R) [ -n "$lands" ] || continue
-         case "$byrow" in *" $row="*) l="${byrow#*" $row="}"; l="${l%% *}" ;; *) l="$(_proof_regression_landing "$gt" "$row" "$lands" "$heads")"; byrow="$byrow $row=${l:--}" ;; esac
+         case "$byrow" in *" $row="*) l="${byrow#*" $row="}"; l="${l%% *}" ;; *) l="$(_proof_regression_landing "$gt" "$row" "$lands" "$heads" "$how")"; byrow="$byrow $row=${l:--}" ;; esac
          [ -n "$l" ] && [ "$l" != - ] || continue
          printf '%s\t%s\t%s\t%s\n' "$id" "$row" "$l" "$c" ;;
     esac
@@ -811,16 +816,19 @@ $out
 PROOF_FIXED_OUT
 }
 
-# _proof_regression_landing <git tree> <row> <units_landings lines> <green regression heads> -> the row's last
-# `published` commit when a head descends from it; rc 1 otherwise.
+# _proof_regression_landing <git tree> <row> <units_landings lines> <green regression heads> [<red>] -> the row's last
+# `published` commit when a head descends from it, and from <red>, the commit or whole-run head of the row's newest red
+# no later green of its own answers, so a full run older than that red answers nothing; rc 1 otherwise.
 _proof_regression_landing() {
-  local gt="$1" l h
+  local gt="$1" l h red="${5:-}"
   l="$(printf '%s\n' "$3" | awk -F'\t' -v r="$2" '$1 == r && $2 != "-" { print $2; exit }')"
   [ -n "$l" ] && [ -n "$4" ] && [ -n "$gt" ] || return 1
   l="$(git -C "$gt" rev-parse --verify -q "${l}^{commit}" 2>/dev/null)" || return 1
+  [ -z "$red" ] || red="$(git -C "$gt" rev-parse --verify -q "${red}^{commit}" 2>/dev/null)" || return 1
   while IFS= read -r h; do
     [ -n "$h" ] || continue
     git -C "$gt" merge-base --is-ancestor "$l" "$h" 2>/dev/null || continue
+    [ -z "$red" ] || git -C "$gt" merge-base --is-ancestor "$red" "$h" 2>/dev/null || continue
     printf '%s' "$l"; return 0
   done <<PROOF_REG_HEADS
 $4

@@ -20,12 +20,12 @@ about doing the job well; they are about still being alive to report it.
   timeout to it and logs the repair, so name the maximum yourself and the call is never demoted.
 - **Your suite budget is on your roster row, and it is a wall.** Your brief named the closed
   set of suites it may run (`Suites:`), and the dispatch wall recorded it before you started.
-  In a project whose `tests/run.sh` takes `--only`, you run a suite through one door,
-  `tests/run.sh --only <x>.test.sh` (with no such runner, by its file path, as before); a suite
-  outside that set is REFUSED, and so is the whole `tests/run.sh` unless your own row carries
-  it. **Name each suite by its file name in the door, once per call** — the wall reads
-  your command text before the shell expands it, so a loop over `"$s.test.sh"` is refused by
-  the unexpanded name, whatever the loop would have run, and, where there is a door, a bare
+  In a project whose `tests/run.sh` takes `--only`, you run suites through one door (with no
+  such runner, by its file path, as before); a suite outside that set is REFUSED, and so is the
+  whole `tests/run.sh` unless your own row carries it. **Name each suite by its file name in
+  the door, all in one call: `tests/run.sh --only a.test.sh b.test.sh`** — the wall reads your
+  command text before the shell expands it, so a loop over `"$s.test.sh"` is refused by the
+  unexpanded name, and, where there is a door, a bare
   suite command is refused with `bionic: suite-run refused — use tests/run.sh --only <suite file> (one door)`.
   `FARM_OUT_ALLOW=1` does not widen it: that override is the orchestrator's escape from
   the orchestrator's own wall and is ignored inside a dispatched agent. If the change genuinely

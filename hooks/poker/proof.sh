@@ -20,6 +20,21 @@ deferral_escape() {  # <folded sentence> -> as the plan holds it: \ for a backsl
   printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
+# proof_brief_calls <plan> <reader> -> the id of each call line (`call <id>: ...`) the reader's kept brief listed between its
+# `Working head:` and `Plan:` lines, one per line in the brief's order; nothing, rc 0, for a brief that lists none; rc 1 for a
+# reader whose brief does not stand as rendered (absent, unmarked, or edited since), so the caller holds it to every call recorded.
+proof_brief_calls() {
+  local docs
+  bionic_need brief.sh brief_file_read || return 1
+  docs="$(docs_root "$PV_REPO")"
+  brief_file_read "$docs" "$docs/record/$(proof_plan_slug "$1")/briefs/$2.md"
+  [ "$BRIEF_FILE_STATE" = ok ] || return 1
+  printf '%s\n' "$BRIEF_FILE_TEXT" | awk '
+    /^Working head: / { on = 1; next }
+    /^Plan: / { on = 0 }
+    on && /^call [^ :]+: / { s = $2; sub(/:$/, "", s); print s }'
+}
+
 # A run the gate did not admit exits 0 having run nothing (tests/run.sh, booked.sh, regression-run) and appends one
 # line to the file BIONIC_NOT_ADMITTED names. A verb that branches on whether it ran reads its own note, never the exit.
 poker_note_make() {  # -> a fresh empty note's path; rc 1 when none can be made
@@ -114,11 +129,11 @@ waive_owed_findings() {  # [<readings, review_readings' answer read before the w
 }
 
 # proof_owed <open|close|answer> <key> <title, closer or answer> [<reply or event>] -> always 0, prints nothing: the
-# item moved on the register of PV_PLAN's run, whichever session runs the verb.
+# item moved on the register of PV_PLAN's run, whichever session runs the verb. `open` takes owed_open's operands.
 proof_owed() {
   declare -F owed_open >/dev/null 2>&1 || return 0
   case "$1" in
-    open)   OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
+    open)   shift; OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "$@" >/dev/null 2>&1 ;;
     close)  OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$2" "$3" >/dev/null 2>&1 ;;
     answer) declare -F owed_answer >/dev/null 2>&1 && OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_answer "$2" "$3" "${4:-}" >/dev/null 2>&1 ;;
   esac
@@ -363,13 +378,13 @@ whole_run_at_head() {
     sum="$(cksum < "$PV_PLAN")"
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:step3 "plan-amend" >/dev/null 2>&1
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open approve:step3 "approval: an amendment of the plan" \
-      'Do you approve this change to the plan? Reply "approved" to approve it.' "$sum" >/dev/null 2>&1
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved approve:step3 "approval: an amendment of the plan" \
+      'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
     if [ "$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
       die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
       exit 2
     fi
-    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted. On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
+    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted: $OWED_PROMPT On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
     exit 0
   }
   # amend_read -> AM_KEPT, AM_FIELDS (what the plan adopts), or exits refused.
@@ -670,10 +685,10 @@ whole_run_at_head() {
       scope="$(owed_standing "$PV_PLAN" | awk -F'\t' -v k="standing.$n" '$1 == k { print $2 }')"
       [ -n "$scope" ] || { die "REFUSED — standing.$n does not stand. Fix: session-poker.sh standing lift <n> of one that does."; exit 1; }
     fi
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
       "$SG_ACT standing.$n: every ask of $scope until lifted or the run ends?" \
       || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
-    say "standing — ask the person; record: session-poker.sh approve standing.$n '<their words>'"
+    say "standing — ask the person: $OWED_PROMPT Record: session-poker.sh approve standing.$n '<their words>'"
     exit 0
   }
 
@@ -876,12 +891,19 @@ PF_EVIDS_LIST
         [ -z "$_pf_p" ] || PF_PUSHED="${_pf_p#=}"
       done
       proof_pushed_severity "$PF_PUSHED" && PF_SEV=1
+      # A structure review is held to the calls its reader's kept brief listed; a call recorded after that brief was drawn is
+      # the next reading's to answer. A reader whose brief does not stand as rendered is held to every call since the approval.
       PF_CALLS=""
-      if [ "$PF_QUESTION" = structure ] && ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
-        die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
-        exit 2
+      if [ "$PF_QUESTION" = structure ]; then
+        if PF_CALLS="$(proof_brief_calls "$PV_PLAN" "$PF_READER")"; then
+          [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | paste -sd' ' -)"
+        elif ! PF_CALLS="$(calls_since "$PV_PLAN")"; then
+          die "REFUSED — the calls recorded since the plan's approval cannot be read from the run's log, so the structure review cannot be held to them. The plan is unchanged. Fix: once the log reads, run proof-add review again."
+          exit 2
+        elif [ -n "$PF_CALLS" ]; then
+          PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
+        fi
       fi
-      [ -z "$PF_CALLS" ] || PF_CALLS="$(printf '%s\n' "$PF_CALLS" | cut -f1 | paste -sd' ' -)"
       if ! PF_RS="$(proof_reading "$PF_REAL" "$PF_QUESTION" "$BIONIC_LIB/../../context/checks-structure.md" "$PF_SEV" "$PF_CALLS" \
         && printf '\n=%s' "$PROOF_CALLS")"; then
         die "REFUSED — $(clean "$PF_RS"). The plan is unchanged."
@@ -957,7 +979,15 @@ $(printf '%s\n' "$PF_LOOK" | sed 1d)
 PF_OWN_LIST
       [ -n "$PF_OWN" ] || ! units_pass_of "$_pf_cell" "$PF_REAL" || PF_OWN=1
       if [ -z "$PF_OWN" ]; then
-        die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it. The plan is unchanged."
+        # The spellings a reader's record is accepted under: each record its row names (the first reading), and that
+        # name with `-<n>` before `.md`, n from 2 (a later reading), the one rule `units_pass_of` holds.
+        PF_SPELL="$(printf '%s\n' "$PF_LOOK" | sed 1d | awk '
+          /\.md$/ && !/\.progress\.md$/ && !/[*?[]/ {
+            gsub(/`/, ""); s = substr($0, 1, length($0) - 3)
+            first = first (first == "" ? "" : ", ") $0; later = later (later == "" ? "" : ", ") s "-<n>.md" }
+          END { if (first != "") printf "%s (the first reading), %s (a later reading, n from 2)", first, later }')"
+        [ -z "$PF_SPELL" ] || PF_SPELL=" The spellings accepted for this reviewer: $(clean "$PF_SPELL")."
+        die "REFUSED — the record $(clean "$PF_REL") was not written by the reviewer $(clean "$PF_READER"): neither a roster row nor a dispatch of that reviewer names it as its deliverable= or among its files=, and a review is the record its reviewer was dispatched to write; register it under the reviewer whose row names it.$PF_SPELL The plan is unchanged."
         exit 1
       fi
       # A record is one reader's: one that an open roster row of another name, past `intended` (`roster_open_names`),
@@ -1184,7 +1214,7 @@ PF_PAIRS_LIST
     # owes a fix.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
-        fail) proof_owed open "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
+        fail) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
                 "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION" ;;
         pass) proof_question_owes "$PV_PLAN" "$PV_REPO" "$PF_QUESTION"; [ $? -ne 1 ] || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
       esac
@@ -1494,9 +1524,9 @@ FM_FINDING
           fix)
             DSP_STATE=open
             if [ -z "$DSP_ROWS" ] && [ -z "$DSP_MOVED" ] && declare -F owed_open >/dev/null 2>&1; then
-              if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"
-              else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; fi
-              OWED_ROOT="$PV_REPO" owed_open "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
+              if [ "$DSP_S" = S1 ]; then DSP_DEC="the person's: fix it or waive $DSP_Q (an S1 is never deferred)"; DSP_ANS=fix
+              else DSP_DEC="the person's: fix it, defer it, or waive $DSP_Q"; DSP_ANS="fix;defer"; fi
+              OWED_ROOT="$PV_REPO" owed_open --answers "$DSP_ANS" "$(finding_owed_key "$DSP_FID")" "Finding $DSP_S needs a ruling" \
                 "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — $DSP_DEC" >/dev/null 2>&1 || :
             fi ;;
           defer)
@@ -1504,7 +1534,7 @@ FM_FINDING
             # An unruled deferral is a carry the run chose, an ask until the release card rules it; a move to defer
             # is the person's ruling, owing nothing.
             [ -n "$DSP_MOVED" ] \
-              || proof_owed open "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
+              || proof_owed open --answers - "$(carry_owed_key "$DSP_FID")" "Carried $DSP_S finding" \
                    "$(clean "$DSP_FID") $DSP_S $DSP_R: $(clean "$DSP_T") — carried, not fixed; the release approval card rules it"
             [ "$DSP_DEF" != 1 ] || DSP_STATED="$DSP_ST" ;;
           *) DSP_STATE=accepted ;;
@@ -1764,7 +1794,7 @@ DSP_READINGS
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
       if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
         FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
-        proof_owed open budget:runs "budget: runs" "$FR_PAST: the person rules"
+        proof_owed open --answers "run it" budget:runs "budget: runs" "$FR_PAST: the person rules"
         die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
         exit 1
       fi

@@ -182,9 +182,9 @@ pages_open() {
     END { n = split(open, a, " "); for (i = 1; i <= n; i++) printf "D\t%s\t%s\t%s\t%s\n", a[i], t[a[i]], w[a[i]], k[a[i]] }'
 }
 
-# pages_owed <pages_open output> -> stdin's owed items with each open decision as the item owed, `decide:D<n><TAB>-
-# <TAB>reply to D<n><TAB>D<n> · <title>: reply with the option number. <wait line>`, in place of a store item on its
-# key, so one reply is owed once. The rest keep the store's order, each key once.
+# pages_owed <pages_open output> -> stdin's owed items with each open decision owed once: the store's item on its key,
+# whose prompt states the answers its record holds, else `decide:D<n><TAB>-<TAB>reply to D<n><TAB>D<n> · <title>:
+# reply with the option number. <wait line>`. The rest keep the store's order, each key once.
 pages_owed() {
   PAGES_OPEN="$1" awk -F'\t' '
     BEGIN { n = split(ENVIRON["PAGES_OPEN"], L, "\n")
@@ -193,7 +193,7 @@ pages_owed() {
         k = "decide:" f[2]; ord[++m] = k
         item[k] = k "\t-\treply to " f[2] "\t" f[2] " · " f[3] ": reply with the option number" ((f[4] != "") ? ". " f[4] : "")
       } }
-    NF && $1 != "" { if ($1 in item) { if (!done[$1]++) print item[$1]; next } if (!seen[$1]++) print }
+    NF && $1 != "" { if ($1 in item) { if (!done[$1]++) print; next } if (!seen[$1]++) print }
     END { for (i = 1; i <= m; i++) if (!done[ord[i]]++) print item[ord[i]] }'
 }
 
@@ -360,7 +360,10 @@ decision_waiters() {  # <plan> <D<n>> [<root>] [<rows>] -> one line per waiter: 
 }
 
 # decisions_all <docs root> -> every run's entries keyed `<wave> `, in slug order, each wave's ADRs after them as
-# `ADR-<n> · <status> · <title>`, keyed by frontmatter `wave:` or their directory.
+# `ADR-<n> · <status> · <title>`, keyed by frontmatter `wave:` or their directory. The status is the frontmatter's
+# `status:`; a record whose header states none states it in its body, on its first `Status:` line (bold or not) or as
+# the first line under a `Status` heading, and of that the words before the first bracket, comma, semicolon or full
+# stop are its status, since what follows is the date and who ratified it.
 decisions_all() {
   local docs="$1" f slug out tab
   tab="$(printf '\t')"
@@ -381,10 +384,21 @@ decisions_all() {
         fm && index($0, "wave:") == 1 { w = $0; sub(/^wave:[ \t]*/, "", w); next }
         fm && index($0, "status:") == 1 { st = $0; sub(/^status:[ \t]*/, "", st); next }
         !fm && h == "" && index($0, "# ") == 1 { h = substr($0, 3) }
+        !fm && bst == "" {
+          s = $0; gsub(/\*/, "", s); sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s)
+          if (under) { if (s ~ /^#/) under = 0; else if (s != "") bst = s; next }
+          hd = sub(/^#+[ \t]+/, "", s); ls = tolower(s)
+          if (ls ~ /^status:?$/ && (hd || ls == "status:")) under = 1
+          else if (index(ls, "status:") == 1) bst = substr(s, 8)
+        }
         END {
           if (h == "") exit
           num = "ADR-?"; if (match(h, /^ADR-[0-9]+/)) num = substr(h, 1, RLENGTH)
           t = h; sub(/^ADR-[0-9]+[ \t]*(—|:)[ \t]*/, "", t)
+          if (st == "" && bst != "") {
+            st = bst; if (match(st, /[(,;]|\.([ \t]|$)/)) st = substr(st, 1, RSTART - 1)
+            sub(/^[ \t]+/, "", st); sub(/[ \t]+$/, "", st)
+          }
           if (w == "") w = d; if (st == "") st = "(no status)"
           printf "%s\t2\t%s\t%s %s · %s · %s\n", w, num, w, num, st, t
         }' "$f" 2>/dev/null
@@ -2019,14 +2033,20 @@ sitrep_tick_line() {
   # THE PUT: one round, by orchestrator, with its title, the rows it holds (a sealed plan cannot gain an approval
   # read, so the put names them), its wait line and grant, then an ask on the register; prints round and wait.
   # REFUSED (1), nothing written: no D<n>, a title not one line, a row the plan lacks, a bad grant.
-  decisions_put() {  # <plan> <ledger> <D<n>> <title> [<rows, space-separated>] [<grant>]
-    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" g="${6:-}" wait r ids=" " h rows live none="" cmd
+  decisions_put() {  # <plan> <ledger> <D<n>> <title> <rows, space-separated> <grant> <options>
+    local plan="$1" led="$2" d="$3" title="$4" holds="${5:-}" g="${6:-}" opts="${7:-}" wait r ids=" " h rows live none="" cmd ans="" i
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
       exit 1
     fi
     case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
+    # The ask states the answers it accepts, the option numbers, so the count is the orchestrator's to name.
+    case "$opts" in ''|0*|1|*[!0-9]*)
+      die "REFUSED — a decision is asked with the number of its options, two or more, its answers; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>… --options <n>"
+      exit 1 ;;
+    esac
+    for ((i = 1; i <= opts; i++)); do ans="${ans:+$ans;}$i"; done
     [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
     cmd="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
     h="${g#*=}"; h="${h%%:*}"
@@ -2062,10 +2082,11 @@ sitrep_tick_line() {
     wait="$(decision_wait "$plan" "$d" "$REPO_REAL" "$holds" "$live")"
     decisions_append "$plan" "d=$d" verb=put by=orchestrator "title=$title" ${wait:+"wait=$wait"} ${holds:+"holds=$holds"} ${g:+"grants=$g"} || exit 1
     if declare -F owed_open >/dev/null 2>&1; then
-      OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open "decide:$d" "reply to $d" "$d · $title: reply with the option number. $wait" >/dev/null 2>&1 || :
+      OWED_ROOT="$REPO_REAL" OWED_PLAN="$plan" owed_open --answers "$ans" "decide:$d" "reply to $d" "$d · $title: $wait" >/dev/null 2>&1 || :
     fi
     r="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $2 }')"
     printf 'put: %s · round %s · %s\n' "$d" "${r:-1}" "$title"
+    [ -z "${OWED_ANSWERS:-}" ] || printf 'answers: %s\n' "$(owed_reply_line "$OWED_ANSWERS")"
     printf 'wait: %s\n' "$wait"
     proof_head "$plan" "$REPO_REAL" 2>/dev/null | sed 's/^/ran: /'
     ! declare -F owed_unheard >/dev/null 2>&1 || owed_unheard
@@ -2165,7 +2186,7 @@ sitrep_tick_line() {
     fi
     DC_LEDGER="$DC_DOCS/record/$(proof_plan_slug "$DC_PLAN")/design-ledger.md"
     decisions_settle "$DC_PLAN" "$DC_LEDGER"
-    [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}"
+    [ -z "${DC_PUT:-}" ] || decisions_put "$DC_PLAN" "$DC_LEDGER" "$DC_PUT" "${DC_TITLE:-}" "${DC_HOLDS:-}" "${DC_GRANT:-}" "${DC_OPTIONS:-}"
     if [ -n "${DC_RULE:-}" ]; then
       decisions_rule "$DC_PLAN" "$REPO_REAL" "$DC_RULE" "${DC_REPLY:-}" ${DC_OWN:+own} ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} && exit 0
       [ $? -eq 2 ] && exit 2; exit 1

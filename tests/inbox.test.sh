@@ -236,6 +236,42 @@ expect_contains "(k5) control: a fresh ruling, the same call shape, is carried" 
 expect_false "(k5) …and once it is pushed the flag is down" test -e "$FLAG"
 ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$K_ID3" ) >/dev/null 2>&1
 
+section "§OPEN-GUARD: no ready while a place the writer left open has neither a fix nor a ruling (AC-2.2)"
+# fails-when: ready queues the row with a place of its record's `## Open` unanswered, a ruled mark naming an id the run's
+# log lacks reads answered, or the refusal names none of the places. §GUARD's (g8) lands T1 over the answered record.
+OG_REC="$W/.bionic/docs/record/wave-x/T1.md"
+og_unread() { in_poker "$W" rulings wx-T1; printf '%s\n' "$IN_OUT" | sed -n 's/.*ruling \([^ ]*\) wx-T1 recorded=[0-9]* \(pushed=[0-9]* \)\{0,1\}unread —.*/\1/p'; }
+OG_UNREAD="$(og_unread)"
+expect_nonempty "(og0) §PUSH left a ruling for wx-T1 pushed and unread, which ready would refuse first" "$OG_UNREAD"
+for OG_ID in $OG_UNREAD; do ( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1; done
+expect_eq "(og0) …each acknowledged, none stands unread, read by the same extractor" "" "$(og_unread)"
+printf '# T1\n\n## Assumptions\n\n- A-T1.1 — kept.\n\n## Open\n\n- lib/a.sh:12 the empty list is not handled\n- lib/b.sh:3 the second caller is\n  not checked\n- fixed: lib/c.sh:9 the tab split\n\n## Reuse\n\n- lib/d.sh:4 a reuse line, no place\n' > "$OG_REC"
+in_ready "$W" T1
+OG_OUT1="$IN_OUT"
+expect_eq "(og1) wx-T1's ready with two places open is refused (exit 2)" "2" "$IN_RC"
+expect_contains "(og1) …saying why" "REFUSED reason=open-place row=T1" "$OG_OUT1"
+expect_contains "(og1) …naming the first place" "lib/a.sh:12 the empty list is not handled" "$OG_OUT1"
+expect_contains "(og1) …and the second, its carried line joined" "lib/b.sh:3 the second caller is not checked" "$OG_OUT1"
+expect_absent "(og1) …and not the place marked fixed" "lib/c.sh:9" "$OG_OUT1"
+expect_absent "(og1) …nor an item of another heading" "lib/d.sh:4" "$OG_OUT1"
+expect_eq "(og1) …and nothing entered the line: the log holds no ready of T1" "0" "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$REC")"
+sed -i.bak -e 's/^- lib\/a\.sh:12 /- ruled r-no-such-ruling: lib\/a.sh:12 /' -e 's/^- lib\/b\.sh:3 /- fixed: lib\/b.sh:3 /' "$OG_REC"
+in_ready "$W" T1
+OG_OUT2="$IN_OUT"
+expect_eq "(og2) a place marked ruled by an id the run's log lacks still refuses (exit 2)" "2" "$IN_RC"
+expect_contains "(og2) …naming that place and the id it lacks" \
+  "ruled r-no-such-ruling: lib/a.sh:12 the empty list is not handled — no ruling r-no-such-ruling is in the run's log" "$OG_OUT2"
+expect_absent "(og2) …and not the place since marked fixed" "lib/b.sh:3" "$OG_OUT2"
+in_rule "$W" wx-T1 'the empty list is the caller'"'"'s to handle'
+OG_ID="$(in_rid "$IN_OUT")"
+expect_nonempty "(og3) a ruling for wx-T1 answers the place" "$OG_ID"
+( cd "$W/.worktrees/T1" && bash "$POKER" ruling-ack "$OG_ID" ) >/dev/null 2>&1
+og_open() { bash -c '. "$1" && line_open_places "$2" T1' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/line.sh" "$W/.bionic/docs/plans/epic-x/wave-x.plan.md" 2>&1; }
+expect_contains "(og3) the reader the refusal reads lists the place while its mark names the missing id" \
+  "ruled r-no-such-ruling: lib/a.sh:12" "$(og_open)"
+sed -i.bak "s/^- ruled r-no-such-ruling: /- ruled $OG_ID: /" "$OG_REC"
+expect_eq "(og3) …and once marked with the ruling's id, lists none" "" "$(og_open)"
+
 section "§GUARD: no commit and no ready against an unread ruling (AC-1.4)"
 
 in_walls "$W" b00T2 'git commit -m "T2: work"'
@@ -270,6 +306,7 @@ expect_regex "(g7) the refusal marked it shown" "shown=[0-9]+" "$(in_state "$W" 
 in_ready "$W" T1
 expect_eq "(g8) the same ready once shown lands (exit 0)" "0" "$IN_RC"
 expect_contains "(g8) …LANDED" "LANDED T1 " "$IN_OUT"
+expect_contains "(og4) AC-2.2 …over a record whose open places are each fixed or ruled by a ruling the log holds" "- ruled $OG_ID: lib/a.sh:12" "$(cat "$OG_REC")"
 expect_contains "(g8) …and its ready entered the line, read by the extractor (g6) reads" "1" "$(/usr/bin/grep -c '^run/v1|ev=ready|row=T1|' "$REC")"
 
 section "§WORDS: the ruling walls' refusals, said by the library the wall calls"
@@ -377,7 +414,7 @@ expect_contains "(sh11) …naming the cause it lacks" "bionic: call refused — 
 
 # fails-when: an own call missing a fact is written (so2-so4, ta2); --removes is still taken (so6); one with every fact
 # writes no call beside its round or its birth (so1, ta1), or a writer's rulings read it (so5).
-in_poker "$W" decisions put D1 'the split' --holds none
+in_poker "$W" decisions put D1 'the split' --holds none --options 2
 expect_eq "(so0) precondition: D1 is put on the run (exit 0)" "0" "$IN_RC"
 IN_CALL=(decisions rule D1 --own 'tabs')
 in_refused so2 "bionic: call refused — no cause" --belongs b
@@ -402,7 +439,7 @@ awk '{ print } /^working-branch: / { print "fix-cap: 3" }' "$TP" > "$TP.n" && mv
 ta_row() {  # <id> -> the row, born own, and its section opening on what is decided
   awk -v r="| $1 | 4 | build | Fix it. The defect is gone. · born: own | — | 10 | REQ-1 | T1.txt | — |" \
     '{ print } /^\| T2 \|/ { print r }' "$TP" > "$TP.n" && mv "$TP.n" "$TP" &&
-    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\n' "$1" >> "$TP"
+    printf '\n## %s — Fix it\n\nRead the ledger by tabs. The comma reader goes.\n\ncause: -\nchanges: none\n' "$1" >> "$TP"
 }
 ta_try() {  # <id> <cause> [<claude dir>] -> task-add <id> --born own; TA_ADDS the events it wrote but unborn
   local n
@@ -487,7 +524,7 @@ in_ack "$W" "$DR_NID"
 # fails-when: decisions rule --own or task-add --born own records its call without asking, or its round or its birth
 # before the call (d6, d7).
 dr_kinds() { printf '%s\n' "$1" | sed -nE 's/^run\/v1\|ev=(opinion|ruling|decision|born)\|.*/\1/p' | paste -sd' ' -; }
-in_poker "$W" decisions put D2 'the door' --holds none
+in_poker "$W" decisions put D2 'the door' --holds none --options 2
 op_reply '{\"ok\": true}'
 DR_N="$(/usr/bin/grep -c . "$REC")"
 in_ask "$W" decisions rule D2 --own 'one door' --cause 'two writers' --belongs 'lib/roster.sh'
@@ -530,7 +567,7 @@ expect_contains "(ob3) …saying so" "bionic: --kept needs an objection to these
 expect_eq "(ob3) …nothing written, nothing asked" "$OB_LB|$OB_RB|1" "$(in_bytes "$REC")|$(in_bytes "$ROSTER")|$(op_count)"
 
 # fails-when: an objected own call writes its round or births its row (ob4, ob5); --kept is not taken by the own call (ob4).
-in_poker "$W" decisions put D3 'the objected' --holds none
+in_poker "$W" decisions put D3 'the objected' --holds none --options 2
 op_reply '{\"ok\": false, \"reason\": \"x\"}'
 OB_N="$(/usr/bin/grep -c . "$REC")"
 in_ask "$W" decisions rule D3 --own 'two doors' --cause 'two writers' --belongs 'lib/roster.sh'

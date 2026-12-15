@@ -108,14 +108,20 @@ co_hold() {  # <what holds the merge, in a few words> <the printed line> -> alwa
   local r
   [ "$CO_HOLD" = yes ] && [ "${BASH_SUBSHELL:-0}" -eq 0 ] || return 0
   declare -F owed_open >/dev/null 2>&1 && co_hold_sid || return 0
+  ! co_delivered_now || return 0
   r="$(OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_list 2>/dev/null \
     | awk -F'\t' '$1 == "hold:merge" { print $4; exit }')"
   if [ -n "$r" ]; then
     [ "$r" = "$(printf '%s' "$2" | tr '|\t\r\n' '    ')" ] && return 0
     OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_close hold:merge "close-out refused again" >/dev/null 2>&1
   fi
-  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open hold:merge "merge held: $1" "$2" >/dev/null 2>&1
+  OWED_ROOT="$ROOT" OWED_SID="$CO_HOLD_SID" OWED_PLAN="$PLAN" owed_open --answers - hold:merge "merge held: $1" "$2" >/dev/null 2>&1
   return 0
+}
+# co_delivered_now -> 0 when the log holds the delivery, read past the fold (co_hold's callers exit after).
+co_delivered_now() {
+  proof_hold_end
+  [ "$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')" = delivered ]
 }
 # co_hold_release -> always 0, prints nothing: the delivered run's merge is no longer held
 co_hold_release() {
@@ -217,8 +223,18 @@ RELEASE="$(plan_frontmatter_get "$PLAN" release)"
 # Every fact of the run is a reader answer (lib/reader.sh over the run's log). The plan is read for its header and its
 # rows' kinds, and never written.
 _proof_reader_load || _co_refuse "the reader (lib/reader.sh) cannot be loaded from $CO_LIB, so the run's facts cannot be read"
+# One `run` at a time: a lib/slots.sh lock in the record folder, which neither wipe nor archive moves.
+CO_LOCK="$DROOT/record/$WAVE_SLUG/close.lock"
+CO_LOCKED=no
+co_lock_drop() {
+  [ "$CO_LOCKED" = yes ] || return 0
+  CO_LOCKED=no
+  _slots_drop "${CO_LOCK%/*}" "$CO_LOCK"
+}
 # A short command: its process tree reads one fold of the log (proof_hold_begin), dropped at an append and at the exit.
-if proof_hold_begin; then trap 'proof_hold_end' EXIT; fi
+# `run` never reads a caller's fold, which another close's appends leave stale.
+[ "$VERB" != run ] || unset BIONIC_HELD
+if proof_hold_begin; then trap 'proof_hold_end; co_lock_drop' EXIT; else trap 'co_lock_drop' EXIT; fi
 co_ask() {  # <reader question's function> [args] -> its answer, over the kept fold of this run
   local q="$1"; shift
   _proof_ask "$PLAN" "$q" "$PLAN" "$@"
@@ -235,6 +251,19 @@ co_heard() { _proof_facts "$PLAN" >/dev/null || _co_refuse "$CO_UNREAD"; }
 
 INTEGRATION="$(plan_integration_branch "$PLAN")"
 WORKING="$(plan_working_branch "$PLAN")"
+
+co_lock_take() {  # -> 0 held; else says closed or closing, exit 0
+  local s
+  bionic_need slots.sh _slots_take_one || _co_refuse "$CO_LIB/slots.sh, the close's lock, cannot be loaded — nothing was done"
+  mkdir -p "${CO_LOCK%/*}" 2>/dev/null || _co_refuse "${CO_LOCK%/*}, the folder of the close's lock, cannot be made — nothing was done"
+  if _slots_take_one "${CO_LOCK%/*}" "$CO_LOCK" "$$" close; then CO_LOCKED=yes; return 0; fi
+  s="$(co_ask reader_q_step 2>/dev/null | sed -n 's/^state=//p')"
+  if [ "$s" = delivered ]; then say "already closed"
+  else say "closing — another close of $WAVE_SLUG holds $CO_LOCK (pid $(_slots_pid_of "$CO_LOCK")); nothing was done"; fi
+  exit 0
+}
+[ "$VERB" != run ] || co_lock_take
+
 # `run` closes at Step 8 only: below it the gate would judge a step this script never writes; above it nothing is left.
 CO_STEP="$(co_ask reader_q_step)" || _co_refuse "$CO_UNREAD"
 CURRENT="$(printf '%s\n' "$CO_STEP" | sed -n 's/^n=//p')"
@@ -430,12 +459,16 @@ co_lands_open() {
   done <<< "$(units_rows "$PLAN" 2>/dev/null | CO_ROWS=" $1 " awk -F'\t' '$3 == "close" && index(ENVIRON["CO_ROWS"], " " $1 " ") { print $1 "\t" $9 }')"
   printf '%s' "$out"
 }
-co_lands_said() {  # <rows landed> <rows left open> <where> -> the rows-landed line's words
+co_lands_said() {  # <rows landed> <rows left open> <where> [after] -> the rows-landed line's words
   if [ -n "$1" ]; then printf '%s at %s' "$1" "$3"; else printf 'none'; fi
-  [ -z "$2" ] || printf '; %s left open — no record it names stands' "$2"
+  [ -z "$2" ] || if [ -n "${4:-}" ]; then printf '; %s left open — no record it names stands' "$2"
+  else printf '; %s after the continuation, once a record it names stands' "$2"; fi
 }
-act_lands() {  # <rows> -> each landed at the merge commit, a close row once its record stands; LANDS_LINE
-  local rows="$1" id ih left open landed=""
+# A close row's record is often the continuation, so rows land twice: at the merge and after the continuation.
+CO_LANDS_OPEN=""
+act_lands() {  # <rows> [after] -> each landed at the merge commit, a close row once its record stands; LANDS_LINE
+  local rows="$1" after="${2:-}" id ih left open landed=""
+  CO_LANDS_OPEN=""
   if [ -z "$rows" ]; then
     LANDS_LINE="none — no open integrate or close row"
     return 0
@@ -453,7 +486,8 @@ act_lands() {  # <rows> -> each landed at the merge commit, a close row once its
   # The readback: asked, not assumed.
   left="$(co_lands_rows)"
   [ "$left" = "$open" ] || _co_refuse "rows ${left:-none} read open after the landings were written, where only ${open:-none} should — the run's log is not as written"
-  LANDS_LINE="$(co_lands_said "$landed" "$open" "$CO_MERGE_REF @ $(git -C "$ROOT" rev-parse --short "$ih" 2>/dev/null)")"
+  CO_LANDS_OPEN="$open"
+  LANDS_LINE="$(co_lands_said "$landed" "$open" "$CO_MERGE_REF @ $(git -C "$ROOT" rev-parse --short "$ih" 2>/dev/null)" "$after")"
 }
 
 # ─── Act 2: the run's task branches
@@ -928,6 +962,86 @@ co_requirements() {  # -> the run's requirements file, or the path naming none
   [ -n "$r" ] && [ -f "$r" ] || r="$PLANS_DIR/$WAVE_SLUG.requirements.md"
   printf '%s\n' "$r"
 }
+# ─── The issues
+# The issues a requirement names on its `issues:` line (card.sh `issues`) are delivered when every criterion of every
+# requirement naming them is met by a passing proof or the person's approval: the criteria the requirement lists and
+# those the Test design serves it with. Else each is left, with each criterion that is not and why. A delivered run
+# closes its delivered issues on the host after its delivery is recorded, so a host that fails leaves the run delivered,
+# undoes nothing, opens no ask and names the issue still open.
+CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
+co_issues() {  # -> 0 with CO_ISS_DONE (space-joined) and CO_ISS_LEFT (`<n> (<why>)`, comma-joined); 1 when no requirement
+  # names an issue; 2 when they could not be read, CO_ISS_WHY saying why
+  local req named cells rc out
+  CO_ISS_DONE=""; CO_ISS_LEFT=""; CO_ISS_WHY=""
+  req="$(co_requirements)"
+  # A file with no field pays no card's start.
+  [ -f "$req" ] && /usr/bin/grep -q '^issues:' "$req" 2>/dev/null || return 1
+  named="$(bash "$CO_SCRIPTS/card.sh" issues "$req" 2>&1)" || { CO_ISS_WHY="${named#card.sh: }"; return 2; }
+  [ -n "$named" ] || return 1
+  cells="$(co_ask reader_cells)"; rc=$?
+  [ "$rc" -le 1 ] || { CO_ISS_WHY="the run's criteria could not be read through lib/reader.sh"; return 2; }
+  out="$(printf 'N\n%s\nC\n%s\n' "$named" "$cells" | awk -F'\t' '
+    $0 == "N" || $0 == "C" { part = $0; next }
+    part == "N" && NF >= 2 { r[++nr] = $1; iss[$1] = $2; crit[$1] = $3; next }
+    part == "C" && $0 != "" { split($0, f, "\037"); by[f[1]] = f[3]
+      n = split(f[8], sv, /[^A-Za-z0-9.-]+/); for (i = 1; i <= n; i++) if (sv[i] != "") serves[sv[i]] = serves[sv[i]] " " f[1] }
+    END {
+      for (i = 1; i <= nr; i++) {
+        q = r[i]; nc = split(crit[q] " " serves[q], cs, " "); why = ""; m = 0; split("", seen)
+        for (j = 1; j <= nc; j++) {
+          c = cs[j]; if (c == "" || (c in seen)) continue; seen[c] = 1; m++
+          if (by[c] == "proof" || by[c] == "approval") continue
+          why = why (why == "" ? "" : ", ") c (by[c] == "waiver" ? " waived" : " not proved")
+        }
+        if (!m) why = q " has no criterion"
+        k = split(iss[q], is, " ")
+        for (j = 1; j <= k; j++) {
+          x = is[j]; if (!(x in at)) { at[x] = ++ni; num[ni] = x }
+          if (why != "") left[x] = left[x] (left[x] == "" ? "" : ", ") why
+        }
+      }
+      for (j = 1; j <= ni; j++) { x = num[j]; if (left[x] == "") print "D\t" x; else print "L\t" x "\t" left[x] }
+    }')"
+  CO_ISS_DONE="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "D" { printf "%s%s", (n++ ? " " : ""), $2 }')"
+  CO_ISS_LEFT="$(printf '%s\n' "$out" | awk -F'\t' '$1 == "L" { printf "%s%s (%s)", (n++ ? ", " : ""), $2, $3 }')"
+  return 0
+}
+# co_issues_line <run|check> -> the issues line, or nothing when no requirement names one
+co_issues_line() {
+  local as
+  co_issues; case $? in 1) return 0 ;; 2) say "issues: not read — $CO_ISS_WHY; none was closed"; return 0 ;; esac
+  if [ "$1" = check ]; then
+    as="$(config_value "$ROOT" host-account "" 2>/dev/null)"; [ -n "$as" ] || as="the login gh holds"
+    say "issues: would close ${CO_ISS_DONE:-none}${CO_ISS_DONE:+ on the host as $as}; left ${CO_ISS_LEFT:-none}"
+  else
+    say "issues: delivered ${CO_ISS_DONE:-none}; left ${CO_ISS_LEFT:-none}"
+  fi
+}
+# co_issues_close -> each delivered issue closed on the host as the project's account (lib/host.sh), with a comment
+# naming the release, one line each: closed, already closed there, or still open and why
+co_issues_close() {
+  local n st out why="" comment
+  [ -n "$CO_ISS_DONE" ] || return 0
+  if ! bionic_need host.sh host_account; then why="$CO_LIB/host.sh, the host's calls, cannot be loaded"
+  elif ! command -v gh >/dev/null 2>&1; then why="gh, the host's command line tool, is not on the PATH"
+  elif ! host_account "$ROOT"; then why="gh gave no token for host-account: $HOST_ACCOUNT: $HOST_WHY"
+  fi
+  comment="Delivered in ${RELEASE:-$WAVE_SLUG}${RELEASE:+ ($WAVE_SLUG)}, closed by its close-out."
+  for n in $CO_ISS_DONE; do
+    if [ -z "$why" ]; then
+      if st="$(cd "$ROOT" && host_gh issue view "$n" --json state --jq .state 2>&1 < /dev/null)"; then
+        if [ "$st" = CLOSED ]; then say "issue $n: already closed on the host"; continue; fi
+        st="$(cd "$ROOT" && host_gh issue close "$n" --comment "$comment" 2>&1 < /dev/null)" \
+          && { say "issue $n: closed on the host${HOST_ACCOUNT:+ as $HOST_ACCOUNT}"; continue; }
+      fi
+      out="$(printf '%s' "$st" | tr '\n\r\t' '   ' | sed -E 's/ +/ /g; s/^ //; s/ $//')"
+      say "issue $n: still open — ${out:-the host gave no cause}; close it by hand once the host answers"
+    else
+      say "issue $n: still open — $why"
+    fi
+  done
+}
+
 # co_inherited -> CO_REQ and CO_INHERITED, card.sh `inherited` read once; its refusal's words are the person's to read
 CO_REQ=""; CO_INHERITED=""
 co_inherited() {
@@ -1994,6 +2108,7 @@ do_check() {
     say "archived: not asked — the run is parked, not delivered; its plan stays where it is"
   else
     say "handoff: would write the closed form (resume point NONE) to $CO_HO_REL; the run's log would name it"
+    co_issues_line check
     # The archive is named, never asked: archive_run has no dry mode.
     say "archived: archive_run would be asked for $PLAN into $(archive_root "$ROOT") once the plan reads closed"
   fi
@@ -2023,6 +2138,14 @@ do_check() {
 }
 
 # ─── run
+
+# Test seam: hold after the wipe until `$BIONIC_CO_PAUSE_AFTER_WIPE/close.go`, 10 min at most.
+co_pause_after_wipe() {
+  local d="${BIONIC_CO_PAUSE_AFTER_WIPE:-}" i=0
+  [ -n "$d" ] || return 0
+  : > "$d/close.after-wipe"
+  while [ ! -e "$d/close.go" ] && [ "$i" -lt 6000 ]; do sleep 0.1; i=$((i + 1)); done
+}
 
 do_run() {
   # Nothing is touched until each passes, in order: the step, rows out, the deploy, presence, the owed criteria, the
@@ -2080,10 +2203,12 @@ do_run() {
   co_scorecard
   act_tmp;          say "tmp-wiped: $TMP_LINE"
   act_prune;        say "worktrees-pruned: $PRUNE_LINE"
+  co_pause_after_wipe
                     say "tasks-completed: $TASKS_LINE"
   # NOW again: `delivered:` ends the hand-holds window, so every act above falls in or before its minute.
   NOW="$(date -u +%Y-%m-%dT%H:%MZ)"
   act_continuation; say "continuation: $CONT_LINE"
+  [ -z "$CO_LANDS_OPEN" ] || { act_lands "$CO_LANDS_OPEN" after; say "rows-landed: $LANDS_LINE"; }
                     say "$(co_owed_line)"
   co_epic_print
   # Step 8, then the attestation while the run is open at 8, then step 9; a refusal leaves step 8 and no delivery.
@@ -2104,6 +2229,8 @@ do_run() {
   else
                     say "handoff: the closed form (resume point NONE) written to $CO_HO_REL; the run's log names it"
                     say "step9: delivered: $NOW $WAVE_SLUG${RELEASE:+ $RELEASE}"
+    co_issues_line run
+    co_issues_close
     CO_LOG="$(reader_log "$PLAN" 2>/dev/null)" || _co_refuse "the run's log of $PLAN cannot be found, so the archive's line has nowhere to go; nothing was moved"
     co_lift_seal
     act_archive
@@ -2122,7 +2249,7 @@ co_deliver_notice() {
   declare -F notify_declared >/dev/null 2>&1 || return 0
   notify_declared || return 0
   key="delivered:$(printf '%s' "$WAVE_SLUG" | tr -c 'A-Za-z0-9._-' '-')"
-  OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_open "$key" "delivered: $WAVE_SLUG" \
+  OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_open --answers - "$key" "delivered: $WAVE_SLUG" \
     "close-out: step9: delivered: $NOW $WAVE_SLUG${RELEASE:+ $RELEASE}" >/dev/null 2>&1 || return 0
   OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_send delivered: >/dev/null 2>&1
   OWED_ROOT="$ROOT" OWED_SID="$CO_SID" owed_close "$key" delivered >/dev/null 2>&1

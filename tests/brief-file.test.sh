@@ -25,6 +25,8 @@
 #   §KEPT-SECTION a row's section renders only as approved or as task-add recorded it; one edited after either, a
 #            bare row's included, is refused, naming rule; amend, hold and task-add leave the plan's bytes as they were;
 #            a born row's section edited, then shown by plan-amend and approved on the person's words, renders.
+#   §USERS   a row's brief lists each use of the functions its `changes:` line names, by file and line, at the
+#            working head; a row saying none lists none.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -514,5 +516,35 @@ CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$KS" approve plan 'adopt the amended T5'; KS
 poke "$KS" brief T5 ks-T5
 expect_eq "KS-8 a born row edited is refused (exit 1); shown (exit 0) and approved (exit 0) it renders (exit 0), with its amended words" \
   "1|0|0|0|1" "$KS_V|$RC|$(grep -c '^Rulings: the words amended after birth\.$' "$KSBD/ks-T5.md")"
+
+section "§USERS: a row's brief lists each use of the shared functions its changes line names, by file and line, beside the range"
+# FIXTURE FIDELITY: a committed working branch where lib/shared.sh:1 defines shared_fn and lib/a.sh:3 and lib/b.sh:7 call
+# it, and a later commit adds the call at lib/b.sh:7; the real verb.
+# fails-when: the brief prints file names without lines, drops a use, reads a tree other than the working head, lists
+# a name no file holds as if found, or lists uses for a row whose line says none.
+US="$(make_repo brief-users)"
+( cd "$US" && git checkout -q -b wave/01-fixture && mkdir -p lib && printf 'shared_fn() { :; }\n' > lib/shared.sh \
+  && printf '#!/bin/bash\n# the first caller\nshared_fn a\n' > lib/a.sh && git add lib && git commit -q -m tree \
+  && printf '#!/bin/bash\n\n\n\n\n# the second caller\nshared_fn b\n' > lib/b.sh && git add lib && git commit -q -m caller )
+USBD="$US/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$USBD"
+USP="$US/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${USP%/*}"
+{ bf_top
+  printf '| T1 | 4 | build | a fix naming what it changes | — | 30 | REQ-1 | lib/shared.sh, lib/a.sh, lib/b.sh | — |\n'
+  printf '| T2 | 4 | build | a fix changing none | — | 30 | REQ-1 | lib/c.sh | — |\n\n'
+  printf '## T1 — a fix naming what it changes\n\nRulings: none.\n\ncause: the defect · belongs: lib/shared.sh\nchanges: shared_fn, gone_fn\n\n'
+  printf '## T2 — a fix changing none\n\nRulings: none.\n\nchanges: none\n'
+} > "$USP"
+bind_marker "$US" "$USP"
+printf 'run/v1|ev=step|n=4|at=2026-11-01T00:04:00Z\n' > "$(run_log "$USP")"
+( cd "$US" && git checkout -q --detach HEAD~1 )
+poke "$US" brief T1 us-T1
+us_uses() { /usr/bin/grep '^use ' "$USBD/$1.md" || :; }
+expect_eq "US-1 AC-1.3 the brief of a row naming shared_fn is written (exit 0), listing each use at the working head by file and line" \
+  "0|$(printf '%s\n' 'use shared_fn: lib/a.sh:3' 'use shared_fn: lib/b.sh:7' 'use shared_fn: lib/shared.sh:1' 'use gone_fn: no tracked file outside the docs root holds it')" \
+  "$RC|$(us_uses us-T1)"
+expect_eq "US-1b …beside the range: after the working head, before the plan's line" "Working head|use|Plan" \
+  "$(awk '/^Working head: / { print "Working head" } /^use / && !u++ { print "use" } /^Plan: / { print "Plan" }' "$USBD/us-T1.md" | paste -sd'|' -)"
+poke "$US" brief T2 us-T2
+expect_eq "US-2 a row whose line says none is briefed (exit 0) with no use listed (US-1's lines read from the same render)" "0|" "$RC|$(us_uses us-T2)"
 
 finish

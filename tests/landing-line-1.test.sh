@@ -402,7 +402,7 @@ kl_lib_at() { bash -c '. "$1/run.sh" && . "$1/proof.sh" || exit 9; shift; "$@"' 
 RK9="$(kl_world)"; PK9="$(ll_plan "$RK9")"; ww_poke "$RK9" known-limits-part T3 >/dev/null
 awk '{ print } /^working-branch: / && !d { print "fix-cap: 3"; d = 1 }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
 awk '{ print } /^\| T3 \| 7 \|/ { print "| T6 | 4 | build | the first limit. The stale entry is fixed. · born: review | — | 10 | REQ-1 | lib/x.sh | — |" }' "$PK9" > "$PK9.n" && mv "$PK9.n" "$PK9"
-printf '\n## T6 — the first limit\n\ncause: the first deferral is cheap to fix · removed by: the row\n' >> "$PK9"
+printf '\n## T6 — the first limit\n\ncause: the first deferral is cheap to fix · removed by: the row\nchanges: none\n' >> "$PK9"
 KL9_ADD="$(ww_poke "$RK9" task-add T6 --born record/wave-x/critic.md#1 --judged 'the first limit is cheap to fix')"; KL9_RC=$?
 printf 'fixed\n' > "$RK9/fix.txt"; git -C "$RK9" add fix.txt && git -C "$RK9" commit --quiet -m 'T6: the first limit fixed'
 KL9_C="$(kl_tip "$RK9")"; KL9_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -583,6 +583,44 @@ expect_eq "(pto) the same landing written by the 2.7.0 line gives the same four 
 pt_run() { pt_l "$1" "ev=run|log=r$1.log|rc=0" >> "$(ll_log "$PT")"; seal_fixture "$(ll_plan "$PT")" "$(ll_log "$PT")"
   pt_report "$PT" 2026-11-03T00:52:00Z | sed -n 's/.* run=\([0-9]*\) .*/\1/p'; }
 expect_eq "(pti) a note at an instant counts the runs to it, the same once a later run is written" "1|1" "$(pt_run 50)|$(pt_run 55)"
+
+section "§TEST-WAIT: each landed task's wait for room and for its writers' test runs, drawn from the run's log alone (AC-18.1)"
+# fails-when: room is the run's ended less its asked (tw1 reads 480s for T1); the figure is read from the gate's request
+# files, which are pruned after a day (tw2 reads the files' 900s); a run is credited by its agent's name read as the row
+# (tw1: wx-T1 is T1's writer by its dispatch); a run untimed, or by no dispatched agent, counts (tw1, tw3).
+# THE LOG: §PARTS's three landings. T1's writer wx-T1 runs twice: asked 05, admitted 07, ended 12 (room 120 s, run
+# 300 s), then after its landing 17, 17, 18 (0 s, 60 s), and once untimed. T4's writer runs 02, 06, 10 (240 s, 240 s), then waits 11 to 12
+# and is never admitted (60 s of room, no run). T3's writer runs nothing timed; stray, dispatched for no row, runs 20-30.
+tw_run() {  # <at mm> <agent> <asked mm> <admitted mm or -> <ended mm>
+  local d=""; [ "$4" = - ] || d="|admitted=$(pt_e "$4")"
+  pt_l "$1" "ev=run|log=.bionic/tmp/runs/$2-a$1.log|head=-|dirty=0|rc=0|sha256=-|starter=orchestrator|agent=$2|asked=$(pt_e "$3")$d|ended=$(pt_e "$5")"
+}
+TW="$(ll_world)"
+cat "$(ll_log "$PT")" > "$(ll_log "$TW")"
+{ pt_l 00 'ev=dispatch|row=T1|name=wx-T1'; pt_l 00 'ev=dispatch|row=T4|name=T4'; pt_l 29 'ev=dispatch|row=T3|name=T3'
+  tw_run 12 wx-T1 05 07 12; tw_run 18 wx-T1 17 17 18
+  pt_l 14 'ev=run|log=.bionic/tmp/runs/wx-T1-b.test.sh.log|head=-|dirty=0|rc=0|sha256=-|starter=orchestrator|agent=wx-T1'
+  tw_run 10 T4 02 06 10; tw_run 12 T4 11 - 12; tw_run 30 stray 20 22 30
+} >> "$(ll_log "$TW")"
+seal_fixture "$(ll_plan "$TW")" "$(ll_log "$TW")"
+tw_wait() { printf '%s\n' "$1" | awk -v r="$2" '$1 == r { for (i = 3; i < NF; i++) if ($i == "test-wait") { print $(i + 1) " " $(i + 2); exit } }'; }
+# The gate's own files for the same runs, each saying 900 s of room: a reader of them disagrees with the log.
+mkdir -p "$BIONIC_GATE_DIR/requests"
+for TWN in 9001 9002 9003; do
+  printf 'key=a.test.sh\nkind=work\nwho=%s:wx-T1\ntree=%s\nasked=%s\nholder=-\nadmitted=%s\npromise=1:1:1\nended=%s\nrc=0\n' \
+    "$WORLD_SID" "$TW" "$(pt_e 00)" "$(pt_e 15)" "$(pt_e 16)" > "$BIONIC_GATE_DIR/requests/$TWN"
+done
+TWR="$(pt_report "$TW")"
+expect_nonempty "(tw0) precondition: the report prints T1's landing row" "$(printf '%s\n' "$TWR" | awk '$1 == "T1"')"
+expect_eq "(tw1) each task's room and run are the sums of its writers' timed runs: admitted less asked, ended less admitted" \
+  "room=120s run=360s|room=300s run=240s|room=- run=-" \
+  "$(for r in T1 T4 T3; do tw_wait "$TWR" "$r"; done | paste -sd'|' -)"
+expect_eq "(tw1b) …and the four parts and held-by are as §PARTS reads them" "$(pt_parts "$PTR" T4)" "$(pt_parts "$TWR" T4)"
+rm -f "$BIONIC_GATE_DIR"/requests/900[123]
+expect_eq "(tw2) with the gate's files gone the figures are unchanged" \
+  "room=120s run=360s|room=300s run=240s" "$(for r in T1 T4; do tw_wait "$(pt_report "$TW")" "$r"; done | paste -sd'|' -)"
+expect_eq "(tw3) a report at an instant counts the runs written by it: T1's second run is not yet" \
+  "room=120s run=300s" "$(tw_wait "$(pt_report "$TW" 2026-11-03T00:17:00Z)" T1)"
 
 section "§OVERRUN: a queued landing's overrun line is written at its publish, never for a red that did not land"
 # fails-when: the line is written when the check passes, before the suites, so a red writes one (ov1) and its re-land a second (ov2).

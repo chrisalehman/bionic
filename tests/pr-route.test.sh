@@ -12,7 +12,12 @@
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
 #             The Testing line names the whole run that stands for the release head, with the landings since, or says none is
-#             recorded; an older commit's run is not the release's.
+#             recorded; an older commit's run is not the release's. A decision record whose header states no status
+#             shows the one its body states.
+#   §TEMPLATE with `pr-template:` naming a template, the body is its headings in order, read outside fences, or from
+#             the first fenced block that holds one, the path read from the person's home under `~/`; the tool fills
+#             its Proof from the facts, as rows when it shows a table; a summary heading outside its set, a Proof
+#             written by hand, or a template that cannot be read or holds no heading is refused before the push.
 #   §FAIL     with the remote unreachable, and with the stand-in exiting 1, publish exits non-zero and prints the cause,
 #             an ask waits on the person, the log holds no pull request and the sitrep does not read delivered.
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
@@ -160,6 +165,14 @@ prr_put proof_finding_event ref=record/wave-x/critic.md#1 severity=S3 reach=on t
 mkdir -p "$R/.bionic/docs/adrs/epic-x"
 printf -- '---\nwave: wave-x\nstatus: accepted\n---\n# ADR-001 — the run'"'"'s own\n' > "$R/.bionic/docs/adrs/epic-x/adr-001-own.md"
 printf -- '---\nwave: wave-y\nstatus: accepted\n---\n# ADR-002 — another run'"'"'s\n' > "$R/.bionic/docs/adrs/epic-x/adr-002-other.md"
+# A record whose header states no status states it in its body: under a status heading, or on a status line, bold or plain.
+printf -- '---\nwave: wave-x\n---\n# ADR-003 — a status heading\n\n## Status\n\nAccepted (Step 7), ratified at the close.\n\n## Context\n\nStatus: not this one.\n' \
+  > "$R/.bionic/docs/adrs/epic-x/adr-003-heading.md"
+printf -- '---\nwave: wave-x\n---\n# ADR-004 — a bold status line\n\n**Status:** Proposed, 2026-12-01.\n' > "$R/.bionic/docs/adrs/epic-x/adr-004-bold.md"
+printf -- '---\nwave: wave-x\n---\n# ADR-005 — a plain status line\n\nStatus: SUPERSEDED by a later record (its own run).\n' > "$R/.bionic/docs/adrs/epic-x/adr-005-plain.md"
+printf -- '---\nwave: wave-x\n---\n# ADR-006 — none stated\n\nThe text names no state.\n' > "$R/.bionic/docs/adrs/epic-x/adr-006-none.md"
+# A template file on disk that no setting names is not read.
+mkdir -p "$R/.github" && printf '## Problem\n\n## Proof\n' > "$R/.github/pull_request_template.md"
 BD_G="$(bash "$PRR_READER" "$P" verdicts regression | /usr/bin/grep "|commit=$BD_H|" | /usr/bin/grep -c '|result=green|' | tr -d ' ')"
 BD_RV="$(bash "$PRR_READER" "$P" reviews | /usr/bin/grep -c . | tr -d ' ')"
 expect_eq "BD-0 precondition: the reader holds 2 green suites of the head's regression, one review and AC-1.1 discharged" \
@@ -178,6 +191,9 @@ expect_eq "BD-4 …Testing names the reader's green suites of 3 and its criteria
   "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -q '1 of 1 criteria discharged' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
+expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
+  "- ADR-001 · accepted · the run's own|- ADR-003 · Accepted · a status heading|- ADR-004 · Proposed · a bold status line|- ADR-005 · SUPERSEDED by a later record · a plain status line|- ADR-006 · (no status) · none stated" \
+  "$(bd_part 'Decision records' | paste -sd'|' -)"
 prr_case body-wrong; BW_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_approve "$(prr_head)"
 printf '## Summary\n\nAll 137 of 137 suites green.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' > "$BW_S"
 prr_publish
@@ -210,6 +226,126 @@ expect_eq "BD-H3 a landing of code its suites did not prove past it: no run stan
 prr_put proof_event kind=regression "head=$BH_G" evidence=record/wave-x/reg.log
 expect_eq "BD-H4 a regression proof at the head with no verdicts: it says the proof's result" \
   "- The whole regression at $(bh_c "$BH_G"): its proof passed, no suite verdicts recorded." "$(bh_line)"
+
+section "§TEMPLATE: a template the project names sets the request's headings, and the tool fills its Proof from the facts (AC-26.1, AC-26.3)"
+# fails-when: publish ignores `pr-template:` and opens the seven fixed sections; the headings are read from the wrong
+# place (outside a fence when a fenced block holds the template, or never inside one); the Proof is left as the
+# template's placeholder or holds a count the facts do not print; a summary heading outside the template's set, or a
+# Proof the summary writes itself, is opened; a named template that cannot be read is passed over for the fixed shape.
+# FIXTURE FIDELITY: §BODY's case, its whole run two green suites at the head and one passing review. The three template
+# shapes are SYNTHESIZED here: GitHub's (headings outside, no fence), one fenced block alone, and a guide whose own
+# heading stands outside a fenced template, the shape of the person's own.
+tp_world() {  # <case> <the path the setting names> -> the case with its create captured, its facts planted, approved
+  prr_case "$1"; prr_capture
+  TP_H="$(prr_head)"; prr_approve "$TP_H"
+  for s in a b; do prr_put line_verdict_event row=regression "commit=$TP_H" "suite=$s.test.sh" result=green kind=regression; done
+  printf 'whole\n' > "$R/.bionic/docs/record/wave-x/reg.log"
+  prr_put proof_event kind=regression "head=$TP_H" evidence=record/wave-x/reg.log
+  : > "$R/.bionic/docs/record/wave-x/critic.md"
+  prr_put proof_event kind=review "head=$TP_H" evidence=record/wave-x/critic.md question=adversarial reader=r result=pass scope=whole
+  printf 'pr-template: %s\n' "$2" >> "$R/.bionic/config.yaml"
+  TP_S="$R/.bionic/docs/record/wave-x/pr-summary.md"
+}
+tp_facts() {  # -> the lines pr-facts prints under Testing and Review
+  door_run "$R" bash "$DOOR_POKER" pr-facts
+  printf '%s\n' "$DOOR_OUT" | awk '/^## (Testing|Review)$/ { on = 1; next } /^## / { on = 0 } on && /^- /'
+}
+tp_sec() { awk -v h="## $1" '$0 == h { on = 1; next } /^## / { on = 0 } on && NF' "$HD/bin/gh.body"; }   # <heading> -> its lines in the body
+tp_heads() { sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -; }
+tp_counts() { /usr/bin/grep -oE '[0-9]+ of [0-9]+' | sort -u | paste -sd' ' -; }
+tp_refused() {  # <id> <what> <the words the refusal names> -> exit 2 naming them, nothing pushed, the host never called
+  expect_eq "$1 $2: exit 2 naming it, no push, no host call" "2|yes|main|" \
+    "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF -- "$3" && echo yes)|$(prr_remote_heads)|$(prr_gh_log)"
+}
+
+tp_world tpl-outside .github/pull_request_template.md
+mkdir -p "$R/.github"
+printf '<!-- Say what and why. -->\n\n## Problem\n\nWhat is broken.\n\n## Solution\n\nWhat mends it.\n\n## Proof\n\n- the command run, and its result\n' \
+  > "$R/.github/pull_request_template.md"
+printf '## Problem\n\nThe fixture broke.\n\n## Solution\n\nsaid.sh answers.\n' > "$TP_S"
+TP_F="$(tp_facts)"
+expect_eq "TP-0 precondition: the facts hold the whole run's line, 2 of 2 suites green, and the review's" "yes|yes" \
+  "$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '2 of 2 suites green' && echo yes)|$(printf '%s\n' "$TP_F" | /usr/bin/grep -q '^- adversarial: pass' && echo yes)"
+prr_publish
+expect_eq "TP-1 with a template of headings outside any fence publish exits 0, its body those headings in order" \
+  "0|Problem|Solution|Proof" "$DOOR_RC|$(tp_heads)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "TP-2 …the summary's words under its two, the title as with no template" \
+  "The fixture broke.|said.sh answers.|$(basename "$R") $DOOR_VERSION: door fixture plan (tests/lib/door.sh)" \
+  "$(tp_sec Problem)|$(tp_sec Solution)|$(cat "$HD/bin/gh.title" 2>/dev/null)"
+expect_eq "TP-3 …the template showing lines under Proof, the Proof is the facts' lines of the run and the reviews, the placeholder gone" \
+  "$TP_F|0" "$(tp_sec Proof)|$(/usr/bin/grep -c 'the command run' "$HD/bin/gh.body" | tr -d ' ')"
+
+TP_T="$WORLD_ROOT/tpl-fenced/tpl/pr.md"; tp_world tpl-fenced "$TP_T"; mkdir -p "${TP_T%/*}"
+printf '```markdown\n## Why\n\n<why>\n\n## Proof\n\n<the runs>\n```\n' > "$TP_T"
+printf '## Why\n\nBecause.\n' > "$TP_S"
+TP_F="$(tp_facts)"
+prr_publish
+expect_eq "TP-4 with the headings inside one fenced block alone, its body those headings, the fence and its placeholders not carried" \
+  "0|Why|Proof|0|0" "$DOOR_RC|$(tp_heads)|$(/usr/bin/grep -c '^```' "$HD/bin/gh.body" | tr -d ' ')|$(/usr/bin/grep -c '<the runs>' "$HD/bin/gh.body" | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "TP-5 …the template showing no table under Proof, the facts' lines" "$TP_F" "$(tp_sec Proof)"
+
+tp_world tpl-refused .github/pr.md
+mkdir -p "$R/.github"; printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
+printf '## Why\n\nBecause.\n\n## Summary\n\nx\n' > "$TP_S"
+prr_publish; tp_refused TP-6 "a summary heading outside the template's set" "## Summary"
+printf '## Why\n\nBecause.\n\n## Proof\n\n- all of it\n' > "$TP_S"
+prr_publish; tp_refused TP-7 "a summary writing the Proof the tool fills" "## Proof"
+printf '## Why\n\nBecause.\n' > "$TP_S"; rm -f "$R/.github/pr.md"
+prr_publish; tp_refused TP-8 "a named template that cannot be read, not passed over for the fixed shape" ".github/pr.md"
+printf 'No heading in it.\n' > "$R/.github/pr.md"
+prr_publish; tp_refused TP-9 "a named template with no heading" ".github/pr.md"
+printf '## Why\n\n## Proof\n' > "$R/.github/pr.md"
+prr_publish
+expect_eq "TP-10 …the template mended, publish exits 0 with its headings" "0|Why|Proof" "$DOOR_RC|$(tp_heads)"
+
+tp_world tpl-guide '~/.claude/pr-template.md'
+TP_HOME="${R%/project}/home"; mkdir -p "$TP_HOME/.claude"
+cat > "$TP_HOME/.claude/pr-template.md" <<'TPL'
+## How to write one
+
+Keep it short; every heading below, in order.
+
+```markdown
+**<One sentence: what this does.>**
+
+## Problem
+<what is broken>
+
+## Solution
+<what is now true>
+
+## Not here
+- <what lives elsewhere>
+
+## Proof
+| Claim | How it was proven |
+|---|---|
+| <what is true> | <command or run, with its result> |
+The end-to-end claim is always a row.
+
+## Rollout
+<only when one exists>
+```
+
+Rules: no history.
+TPL
+printf '**The fixture answers.**\n\n## Problem\n\nThe fixture broke.\n\n## Solution\n\nsaid.sh answers.\n\n## Not here\n\n- The host.\n' > "$TP_S"
+TP_F="$(tp_facts)"
+door_run "$R" env PATH="$RH_GHPATH" HOME="$TP_HOME" BIONIC_CLAUDE_HOME="$TP_HOME/.claude" bash "$DOOR_POKER" publish
+expect_eq "TP-11 a guide whose own heading stands outside its fenced template, named from the person's home: exit 0, the fenced headings in order, an unwritten one left out" \
+  "0|Problem|Solution|Not here|Proof" "$DOOR_RC|$(tp_heads)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "TP-12 …the body opens on the summary's line before its first heading, as the template does" "**The fixture answers.**" \
+  "$(head -1 "$HD/bin/gh.body")"
+TP_P="$(tp_sec Proof)"
+expect_eq "TP-13 …the template showing a table under Proof: its header, then a row for the whole run and one for the review" \
+  "| Claim | How it was proven |@|---|---|@yes@yes" \
+  "$(printf '%s\n' "$TP_P" | sed -n 1p)@$(printf '%s\n' "$TP_P" | sed -n 2p)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF "| Testing: The whole regression at \`${TP_H:0:12}\` | 2 of 2 suites green |" && echo yes)@$(printf '%s\n' "$TP_P" | /usr/bin/grep -qxF '| Review: adversarial | pass by r, record/wave-x/critic.md |' && echo yes)"
+expect_eq "TP-14 …one row for each fact line, every count in it one the facts print, no placeholder row and no guide text" \
+  "$(( $(printf '%s\n' "$TP_F" | /usr/bin/grep -c .) + 2 ))|$(printf '%s\n' "$TP_F" | tp_counts)|0|0" \
+  "$(printf '%s\n' "$TP_P" | /usr/bin/grep -c '^|')|$(printf '%s\n' "$TP_P" | tp_counts)|$(/usr/bin/grep -c '<what is true>' "$HD/bin/gh.body" | tr -d ' ')|$(/usr/bin/grep -c 'How to write one\|Rules: no history' "$HD/bin/gh.body" | tr -d ' ')"
 
 section "§FAIL: a failed push or request exits non-zero with the cause and leaves an ask for the person"
 # fails-when: publish exits 0 on a failed push or create, prints no cause, opens no ask, opens one that waits on an
@@ -247,7 +383,7 @@ expect_eq "FL-3 once the host answers, publish exits 0, records the request and 
   "$DOOR_RC|$(prr_pr_events)|$(bash "$PRR_READER" "$P" asks | /usr/bin/grep '|key=pr:wave:01-x|')"
 
 section "§ACCOUNT: the account the project names makes every write publish makes (AC-10.3)"
-# fails-when: one host call publish makes is made outside publish_gh, so the stand-in logs it with no token or another;
+# fails-when: one host call publish makes is made outside lib/host.sh host_gh, so the stand-in logs it with no token or another;
 # the token is asked after a write or more than once, or put in an argument; the push goes out under an inherited
 # helper; or a token the stand-in cannot give, or an origin that is not https, lets the push or a create happen.
 prr_account() {  # <account> -> the project names <account>; the stand-in holds two accounts' tokens and git a helper of its own
