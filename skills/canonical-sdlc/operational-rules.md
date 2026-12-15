@@ -170,9 +170,9 @@ An agent start carries its type and id, never its launch, so it is joined to the
 
 - **Deletion is not a task.** Deleting dead code the user has ruled on is a few-line commit by the
   orchestrator, not a dispatched task. Size the work before you pick the ceremony.
-- **Approval steps are gate acts.** Ready tasks dispatch up to capacity without asking. A step
-  that needs the user's explicit approval, a release among them, waits for the user, and it is never
-  put to the user without the test results.
+- **Approval steps are gate acts.** Ready tasks dispatch up to capacity without asking. An approval
+  is never put to the user without the test results; which acts are the person's, "Whose call it is"
+  in `skills/decision/SKILL.md` says.
 - **Late fixes get a fresh run.** A fix found after a run has closed becomes a fixit in a fresh
   canonical-sdlc run. It is never bolted onto the closed run, and a known defect blocks the
   push.
