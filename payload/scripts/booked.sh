@@ -3,7 +3,7 @@
 #
 #   bash <plugin-root>/scripts/booked.sh [--agent <name>] [--kill-after <s>] [--max-wait <s>]
 #        [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class browser|compile]
-#        [--runner] [--unplaced] [--detach [--no-wait]] [--expect red] -- '<command line, ONE word>'
+#        [--runner] [--allowed <names>] [--unplaced] [--detach [--no-wait]] [--expect red] -- '<command line, ONE word>'
 #
 # The Bash wall wraps a suite command in this shim so it asks the gate (lib/gate.sh) first. The
 # command is one word, run as given in the shim's child shell: a `cd` in it does not outlive it.
@@ -19,6 +19,7 @@
 #   --suites <names>   basenames, comma-joined, `?` for one unnamed; one name is the gate's key
 #   --agent <name>     exported as BIONIC_GATE_AGENT
 #   --runner           (or --suites run.sh) ask nothing: each suite asks for itself
+#   --allowed <names>  the writer's suites, comma-joined: one run alone after another prints a line
 #   --expect red       the console gets 0 for a failure, 1 for a pass; a code that is no verdict
 #                      (2 70 71 75 124 126 127, 128+) passes as it is; records keep the real code
 #   --kill-after <s>   past <s> seconds from the shim's start, wait included: group killed, 124
@@ -76,11 +77,12 @@ BOOKED_WAITED_RC=75
 BOOKED_KILLED_RC=124
 
 booked_usage() {
-  printf 'booked: usage: bash booked.sh [--agent <name>] [--kill-after <seconds>] [--max-wait <seconds>] [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class <heavy class>] [--runner] [--unplaced] [--detach [--no-wait]] [--expect red] -- <command>\n' >&2
+  printf 'booked: usage: bash booked.sh [--agent <name>] [--kill-after <seconds>] [--max-wait <seconds>] [--shell <path>] [--stamp-dir <dir>] [--suites <names>] [--class <heavy class>] [--runner] [--allowed <names>] [--unplaced] [--detach [--no-wait]] [--expect red] -- <command>\n' >&2
   exit 2
 }
 
 kill_after=""; max_wait=""; sep=0; run_shell=""; stamp_dir=""; suites=""; cls=""; agent=""; runner=0; unplaced=0
+allowed=""
 detach=0; run_log=""; no_wait=0; expect=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -99,6 +101,8 @@ while [ "$#" -gt 0 ]; do
     --class)        [ "$#" -ge 2 ] && [ -n "$2" ] || booked_usage; cls="$2"; shift 2 ;;
     --class=*)      cls="${1#--class=}"; [ -n "$cls" ] || booked_usage; shift ;;
     --runner)       runner=1; shift ;;
+    --allowed)      [ "$#" -ge 2 ] && [ -n "$2" ] || booked_usage; allowed="$2"; shift 2 ;;
+    --allowed=*)    allowed="${1#--allowed=}"; [ -n "$allowed" ] || booked_usage; shift ;;
     --unplaced)     unplaced=1; shift ;;
     --detach)       detach=1; shift ;;
     --no-wait)      no_wait=1; shift ;;
@@ -565,6 +569,22 @@ booked_run_close() {  # <rc> — the exit trap of the detached side
   # `<log>.rc` last, and by nothing else: the end a waiter reads.
   printf '%s\n' "$1" > "$run_log.rc"
 }
+
+# booked_nudge -> the --allowed line, on stderr from the caller; each call waits its own turn at the gate.
+booked_nudge() {
+  local l s
+  [ "$runner" -eq 1 ] && [ -n "$stamp_file" ] && [ -f "$stamp_file" ] || return 0
+  case "$allowed" in *,*) : ;; *) return 0 ;; esac
+  case "$suites" in ''|*,*|*'?'*|run.sh) return 0 ;; esac
+  while IFS= read -r l; do
+    case "$l" in *'|suites='*) s="${l#*|suites=}"; s="${s%%|*}" ;; *) continue ;; esac
+    case "$s" in "$suites"|*,*) continue ;; esac
+    case ",$allowed," in
+      *",$s,"*) printf 'bionic: put several suites in one call: tests/run.sh --only %s\n' "${allowed//,/ }" >&2; return 0 ;;
+    esac
+  done < "$stamp_file"
+}
+[ -n "$run_log" ] || booked_nudge
 
 # The caller's note gets the not-admitted line; a detached side's caller tells it instead.
 BOOKED_OUTER_NOTE="${BIONIC_NOT_ADMITTED:-}"; [ -z "$run_log" ] || BOOKED_OUTER_NOTE=""

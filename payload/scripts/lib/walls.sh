@@ -2904,6 +2904,10 @@ _bsg_wrap_text() {
   [ "$_BSG_UNPLACED" != 1 ] || set -- "$@" --unplaced
   set -- "$@" ${_BSG_CLASS_ARGS[@]+"${_BSG_CLASS_ARGS[@]}"} --suites "$_BSG_SUITES"
   [ "$_BSG_RUNNER" != 1 ] || set -- "$@" --runner
+  #   A writer allowed several suites hands booked the set; booked reads its stamps.
+  if [ "$_BSG_RUNNER" = 1 ] && [ "${BUDGET_STATED:-no}" = yes ]; then
+    case "$SUITES_ALLOWED" in *[![:space:]][[:space:]]*[![:space:]]*) set -- "$@" --allowed "${SUITES_ALLOWED// /,}" ;; esac
+  fi
   #   A run meant to fail: every suite segment opening on BIONIC_EXPECT=red gives --expect red, which inverts only
   #   the console code; never across a split reading.
   case "$COMMAND" in
@@ -3508,21 +3512,34 @@ _run_is_declared() {  # <run> <re_executes field>
   done
 }
 
+# _budget_one_call <lines> -> the lines as one call: door lines of one runner fold into one line.
+_budget_one_call() {
+  local _l _pre="" _names="" _fold=yes
+  while IFS= read -r _l; do
+    case "$_l" in *' --only '*) : ;; *) _fold=no; break ;; esac
+    [ -n "$_pre" ] || _pre="${_l%% --only *}"
+    [ "${_l%% --only *}" = "$_pre" ] || { _fold=no; break; }
+    _names="$_names ${_l#* --only }"
+  done <<< "$1"
+  if [ "$_fold" = yes ] && [ -n "$_pre" ]; then printf '%s --only%s\n' "$_pre" "$_names"; else printf '%s\n' "$1"; fi
+}
+
 budget_refuse() {  # <suite basename>
   #   A name the shell has not expanded yet ($s.test.sh) is its own refusal, naming the lines a literal loop header
   #   gives (cmd_suite_loop_lines); with no words to give, the detail asks for the lines meant.
   case "$1" in
     *'$'*|*'`'*)
       local _loop_lines _spell
-      _loop_lines="$(cmd_suite_loop_lines "$COMMAND" 2>/dev/null | sed 's/^/    /')"
+      _loop_lines="$(cmd_suite_loop_lines "$COMMAND" 2>/dev/null)"
       if [ -n "$_loop_lines" ]; then
-        _spell="Spell each suite literally, one call each — the words of the loop header:
-${_loop_lines}"
+        _spell="Spell each suite literally, all in one call — the words of the loop header:
+$(_budget_one_call "$_loop_lines" | sed 's/^/    /')"
       else
         _spell="From this text no literal list can be derived: a command substitution, a glob or
 a prefix assignment names no words, and a loop whose body reassigns its variable runs something
 other than the words of its header, so no line is printed for it.
-Write the literal names you mean, through the one door: tests/run.sh --only <name>.test.sh"
+Write the literal names you mean, through the one door, several in one call:
+    tests/run.sh --only a.test.sh b.test.sh"
       fi
       fold_block exit2 suite-run \
         "$(_budget_wire_fact "unexpanded name; allowed: " suite-run "spell each suite literally" "$2")" \
