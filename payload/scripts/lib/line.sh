@@ -121,10 +121,15 @@ line_change_suites() {  # <root> <base> <commit> -> `a.test.sh,b.test.sh` or non
     /^tests\/[^\/]+$/ && (t = suite_name(substr($0, 7))) != "" && t == substr($0, 7) { o = o (o == "" ? "" : ",") t }
     END { print (o == "" ? "none" : o) }'
 }
+# A value the log will take, in LINE_CLEAN: each `|` a `/` and each line break a space, the bytes the log refuses.
+_line_clean() {  # <value>
+  local nl=$'\n' cr=$'\r'
+  LINE_CLEAN="${1//|//}"; LINE_CLEAN="${LINE_CLEAN//$nl/ }"; LINE_CLEAN="${LINE_CLEAN//$cr/ }"
+}
 # A return names the log its words stand in: the caller's `log=`, else LINE_RETURN_LOG. Its values are cleaned; a refused
 # append is written again with a fixed detail.
 line_returned_event() {
-  local p="${1:-}" a n pass nl=$'\n' cr=$'\r'
+  local p="${1:-}" a n pass
   shift
   case " $* " in *" log="*) ;; *) set -- "$@" "log=${LINE_RETURN_LOG:--}" ;; esac
   for pass in 1 2; do
@@ -132,10 +137,8 @@ line_returned_event() {
     while [ "$n" -gt 0 ]; do
       a="$1"; shift; n=$((n - 1))
       case "$a" in detail=*) a="${a:0:307}"; [ "$pass" = 1 ] || a="detail=unrecorded, its words in ${LINE_RETURN_LOG:-its caller}" ;; esac
-      a="${a//|//}"
-      a="${a//$nl/ }"
-      a="${a//$cr/ }"
-      set -- "$@" "$a"
+      _line_clean "$a"
+      set -- "$@" "$LINE_CLEAN"
     done
     line_event "$p" returned "$@" && return 0
   done
@@ -507,7 +510,15 @@ _line_stands() {  # <root> <cbase> <head> <candidate> -> 0 apart · 1 a path sha
   LINE_SHARED=""
   git -C "$1" merge-base --is-ancestor "$2" "$3" 2>/dev/null && h="$(git -C "$1" diff --no-renames --name-only "$2" "$3")" \
     && c="$(git -C "$1" diff --no-renames --name-only "$2" "$4")" || return 1
-  LINE_SHARED="$(awk 'NR == FNR { s[$0]; next } $0 != "" && ($0 in s) { print; exit }' <(printf '%s\n' "$h") <(printf '%s\n' "$c"))"
+  _line_shared "$h" "$c"
+}
+# The first path both lists hold, in LINE_SHARED. A registry file (lib/units.sh REGISTRY_FILES) is shared by every row
+# that adds a test and read by no test, so sharing it is sharing nothing, as the scheduler counts it too. Unloaded, the
+# list is empty and every shared path counts.
+_line_shared() {  # <moved paths> <change paths>, one a line -> 0 none shared · 1 LINE_SHARED
+  bionic_need units.sh units_rows || :
+  LINE_SHARED="$(awk -v reg=" ${REGISTRY_FILES:-} " 'NR == FNR { s[$0]; next }
+    $0 != "" && ($0 in s) && !index(reg, " " $0 " ") { print; exit }' <(printf '%s\n' "$1") <(printf '%s\n' "$2"))"
   [ -z "$LINE_SHARED" ]
 }
 # Sets LINE_CAUSE, the word the next candidate names as why it was built, and the restand's REBUILD line ends with it.
@@ -542,9 +553,8 @@ _line_restand() {  # <plan> <rec> <root> <lock> <head> <row> <entry> -> 0 LINE_C
 # A candidate's cause: LINE_CAUSE, a word, and LINE_CAUSE_AT, its `paths=` or `suite=` field or empty. The field loses
 # the `|` and line breaks the log refuses, so a strange path never makes a candidate unwritable.
 _line_cause_put() {  # <word> [<paths=…|suite=…>]
-  local nl=$'\n' cr=$'\r' a="${2:-}"
-  a="${a//|//}"; a="${a//$nl/ }"; a="${a//$cr/ }"
-  LINE_CAUSE="$1"; LINE_CAUSE_AT="$a"
+  _line_clean "${2:-}"
+  LINE_CAUSE="$1"; LINE_CAUSE_AT="$LINE_CLEAN"
 }
 # The cause a check heard in its publish's words, which reach it through a subshell no variable crosses: the row's last
 # REBUILD line's `cause=`, else moved, a head that moved past the candidate's base with no judgment said.
