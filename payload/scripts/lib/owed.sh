@@ -244,10 +244,11 @@ owed_plan_rows() {
     END { for (i = 1; i <= n; i++) if (!(o[i] in seen)) print o[i] "\tdropped" }'
 }
 
-# owed_close <key> <by> [<at ISO-UTC>] -> rc 0; the open round closed at <at>, else now. A key not open is left.
+# owed_close <key> <by> [<at ISO-UTC>] [<answer's id>] -> rc 0; the open round closed at <at>, else now. A key not open is left.
 owed_close() {
-  local key="${1:-}" by at f st
+  local key="${1:-}" by at f st msg="${4:-}"
   _owed_key_ok "$key" || return 1
+  case "$msg" in *[!A-Za-z0-9-]*) return 1 ;; esac
   key="$(owed_key "$key")"
   by="$(_owed_clean "${2:-}")"
   at="${3:-}"
@@ -255,7 +256,7 @@ owed_close() {
   _owed_at || return 1; f="$_OWED_F"
   st="$(_owed_last "$key")" || return 1
   case "$st" in open*) ;; *) return 0 ;; esac
-  _owed_act "$f" "$at" "$key" "$(_owed_round "$st")" "reply=${by:--}"
+  _owed_act "$f" "$at" "$key" "$(_owed_round "$st")" "reply=${by:--}" ${msg:+"message=$msg"}
 }
 
 _owed_list() {  # -> owed_list's lines for the store _owed_at set
