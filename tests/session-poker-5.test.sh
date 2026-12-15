@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -919,50 +919,72 @@ TA_CHANGES=- sn_add T12 lib/o.sh
 expect_eq "SN-8 a row added after the approval and born of no review states no changes line and is born all the same (exit 0)" "0|1" "$RC|$(sn_born T12)"
 unbound
 
-section "§APPROVED-BY: approve plan '<reply>' appends the plan's approval the walls read, with the user's words, once (REQ-9 AC-9.2)"
-# fails-when: an approval's only giver is the orchestrator's editor; it is given twice; the words differ; a step's is refused;
-# one is taken on words no prompt the person typed holds, or on a prompt a program sent (said_as sdk).
+section "§APPROVED-BY: approve plan reads the person's answer to its ask, records it with the message's identity, once (REQ-9 AC-9.2)"
+# fails-when: approve takes the person's words on the command; it records an answer typed before its ask, a message
+# that is no stated answer, or one a program sent; it prints the person's words; the approval or the ask's close omits
+# the message; an approval refused after the read closes the ask or uses the message; a step's is refused; it is given twice.
 bound 180
 RAB="$(made_repo approved-by)"
 PAB="$(s34_plan "$RAB" 3)"; L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
 ab_k() { log_untag < "$(run_log "$PAB")" 2>/dev/null | /usr/bin/grep "^run/v1|ev=$1"; }
 ab_said() { printf '%s' "$1" | /usr/bin/grep -q "$2" && echo yes || echo no; }
 ab_at() { bash -c '. "$1/proof.sh" && proof_step_event "$2" "$3"' _ "${S46_LIB%/*}" "$PAB" "$1"; }
-# ab_ask <n>…: each step's card ask, at 10:00, before the typed 10:05.
-ab_ask() { local n; for n in "$@"; do OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1" && owed_open "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$PAB")"; done; }
-ab_at 3; spoke "$RAB" approve plan 'TBD'; expect_eq "AB-0b approve plan refuses a placeholder for the user's words (exit 1), appending nothing" "1|0" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
-said_as typed "$RAB" 'yes, step0 as shown' approved
-for k in 'plan step3 approved' 'step0 step0 yes, step0 as shown'; do read -r AN_N AN_C AN_W <<< "$k"; spoke "$RAB" approve "$AN_N" "$AN_W"
-  expect_eq "AN-1 with its card never drawn, approve $AN_N on a whole message the person typed is refused (exit 1), naming the card that asks it; nothing appended" "1|yes|0" \
-    "$RC|$(ab_said "$OUT" "none is open.*card.sh $AN_C draws its card")|$(ab_k approval | grep -c .)"; done
-ab_ask 3
-spoke "$RAB" approve plan 'approved | ship it'; AU="$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
-said_as sdk "$RAB" 'approved | ship it'; spoke "$RAB" approve plan 'approved | ship it'; AU="$AU|$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'stand in no prompt the user typed')"
-expect_eq "AU-1 approve plan on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0|yes" "$AU"
-said_as typed "$RAB" 'approved | ship it'; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan 'approved | ship it'
+ab_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "${S46_LIB%/*}" "$RAB" "$PAB" | /usr/bin/grep -cx "$1"; }
+# ab_ask <n>…: each step's card ask, answered `approved`, at AB_T (default 10:00).
+ab_ask() { local n; for n in "$@"; do OWED_ROOT="$RAB" OWED_SID="$SID" OWED_PLAN="$PAB" BIONIC_NOW_EPOCH="${AB_T:-1767261600}" bash -c '. "$1" && owed_open --answers approved "approve:step$2" t q "$3"' _ "${S46_LIB%/*}/owed.sh" "$n" "$(cksum < "$PAB")"; done; }
+ab_at 3; spoke "$RAB" approve plan 'approved'
+expect_eq "AB-0 approve given the reply is refused (exit 2), naming where the reply is read; nothing appended" "2|yes|0" "$RC|$(ab_said "$OUT" 'read from the conversation')|$(ab_k 'approval|key=step3|' | grep -c .)"
+SAID_AT=2026-01-01T10:05:00.000Z said_as typed "$RAB" approved
+for k in 'plan step3' 'step0 step0'; do read -r AN_N AN_C <<< "$k"; spoke "$RAB" approve "$AN_N"
+  expect_eq "AN-1 with its card never drawn, approve $AN_N on an answer the person typed is refused (exit 1), naming the card that asks it; nothing appended" "1|yes|0" \
+    "$RC|$(ab_said "$OUT" "card.sh $AN_C.* opens it")|$(ab_k approval | grep -c .)"; done
+AB_T=1767262200 ab_ask 3
+spoke "$RAB" approve plan; AU="$RC|$(ab_k 'approval|key=step3|' | grep -c .)"
+SAID_AT=2026-01-01T10:12:00.000Z said_as sdk "$RAB" approved; SAID_AT=2026-01-01T10:13:00.000Z said_as typed "$RAB" 'zebra-17, hold on'
+spoke "$RAB" approve plan; AU="$AU|$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'no answer to approve:step3 yet')|$(ab_said "$OUT" zebra-17)"
+expect_eq "AU-1 an answer typed before the ask, then one a program sent and a message that is no answer: refused (exit 1) each, nothing appended, the person's words printed nowhere" "1|0|1|0|yes|no" "$AU"
+SAID_AT=2026-01-01T10:15:00.000Z said_as typed "$RAB" approved; AB_ID="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
+cp "$PAB" "$TMPROOT/pab.drawn"; printf '\n## Added after the card\n' >> "$PAB"; spoke "$RAB" approve plan
+expect_eq "AB-R a plan changed since its card, refused after the answer is read (exit 1): nothing appended, the ask open and the message named by no close" "1|0|1|0" \
+  "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_open approve:step3)|$(ab_k ask | grep -c "|message=$AB_ID|")"
+cp "$TMPROOT/pab.drawn" "$PAB"; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan
 expect_eq "AB-1 approve plan appends one approval (exit 0), the plan unchanged, and says so" "0|1|yes|yes" "$RC|$(ab_k 'approval|key=step3|' | grep -c .)|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_said "$OUT" 'approved by '"$GIT_AUTHOR_NAME"'')"
 AB_V="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "${BIONIC_HOOKS_DIR}/../payload/.claude-plugin/plugin.json" | head -1)"
-expect_regex "AB-1b …the git user, the reply verbatim but its bar as ¦, the sum of the text it approved, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved ¦ ship it\|sum='"$(cksum < "$PAB")"'\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
-ab_at 3; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan 'approved'
+expect_regex "AB-1b …the git user, the answer read, the message's identity, the sum of the text it approved, the tool's version, an ISO-UTC instant" '^run/v1\|ev=approval\|key=step3\|by='"$GIT_AUTHOR_NAME"'\|said=approved\|message='"$AB_ID"'\|sum='"$(cksum < "$PAB")"'\|v='"${AB_V//./\\.}"'\|at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$(ab_k 'approval|key=step3|')"
+expect_eq "AB-1c …and the ask's close names that message" "0|1" "$(ab_open approve:step3)|$(ab_k 'ask|key=approve:step3|' | grep -c "|reply=approve plan|message=$AB_ID|")"
+ab_at 3; AB_BEFORE="$(cat "$PAB")"; spoke "$RAB" approve plan
 expect_eq "AB-3 a second approve plan is refused (exit 1) as recorded once, the plan unchanged and nothing appended" "1|yes|1|yes" "$RC|$([ "$AB_BEFORE" = "$(cat "$PAB")" ] && echo yes || echo no)|$(ab_k 'approval|key=step3|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
-printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767261600 poke "$RAB" plan-amend; said_as typed "$RAB" 'adopt the added section'
-spoke "$RAB" approve plan 'adopt the added section'
+printf '\n## A section added after approval\n' >> "$PAB"; BIONIC_NOW_EPOCH=1767262800 poke "$RAB" plan-amend; SAID_AT=2026-01-01T10:21:00.000Z said_as typed "$RAB" approved
+spoke "$RAB" approve plan
 expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds the tool's version too, as AB-1b's does (exit 0)" "0|1" \
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
-ab_ask 0 1 2
-spoke "$RAB" approve step2 'TBD'; AS="$RC|$(ab_k 'approval|key=step2|' | grep -c .)"
-spoke "$RAB" approve step1 'yes, step1 as shown'; AS="$AS|$RC|$(ab_k 'approval|key=step1|' | grep -c .)"
-for k in step0 step1 step2; do said_as typed "$RAB" "yes, $k as shown"; spoke "$RAB" approve "$k" "yes, $k as shown"; AS="$AS|$RC"; done
-expect_eq "AS-1 approve refuses a placeholder for step2 and step1 on words no prompt holds, appending nothing, then takes step0, step1 and step2 once typed" "1|0|1|0|0|0|0" "$AS"
-AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the reply verbatim, the plan's sum and the version, step1's ask closed at its instant" \
-  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=yes, step1 as shown|sum=$(cksum < "$PAB")|v=$AB_V|1" "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|${AS##*|}" | grep -c .)"
-spoke "$RAB" approve step1 'yes again'; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
+AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; SAID_AT=2026-01-01T10:31:00.000Z said_as typed "$RAB" approved; spoke "$RAB" approve "step$k"; AS="$AS$RC|"; done
+expect_eq "AS-1 each step's approval, its card drawn and answered, is taken (exit 0)" "0|0|0|" "$AS"
+AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum and the version, step1's ask closed at its instant naming that message" \
+  "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|sum=$(cksum < "$PAB")|v=$AB_V|1" \
+  "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|${AS##*|}" | grep -c .)"
+spoke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
 RAB="$(made_repo approved-15)"; git -C "$RAB" checkout -q -b wave/01-fixture
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
 L5="$(plan_fixture_log "$PAB")"; /usr/bin/grep -v 'ev=approval' "$L5" > "$L5.t" && mv "$L5.t" "$L5"; seal_fixture "$PAB" "$L5"
-ab_ask 3; said_as typed "$RAB" approved; spoke "$RAB" approve plan 'approved'; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
+ab_ask 3; said_as typed "$RAB" approved; spoke "$RAB" approve plan; AS="$RC|$(ab_k approval | grep -c .)"; printf 'run/v1|ev=step|n=4|at=2026-10-04T00:04:00Z\n' >> "$L5"; seal_fixture "$PAB" "$L5"; s34_gate "$RAB"
 expect_eq "AS-4 the plan's approval answers the steps before it: at 15 with none of theirs it is taken, the only one, and a commit at Step 4 admitted" "0|1|0" "$AS|$GATE_RC"
 unbound
+
+section "§ITEM: a release card's item approved directly records only an answer that gives it; any other answer is left for the reply"
+# fails-when: approve records an answer the card offers to withhold, so the person's withholding is written as their
+# approval; or a refused answer closes the ask or is named as used; or an answer that gives it is refused.
+RIT="$(make_repo item)"; PIT="$(s34_plan "$RIT" 4)"; LIT="$(run_log "$PIT")"
+sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:deploy-web, approval:deploy-db |/' "$PIT" > "$PIT.new" && mv "$PIT.new" "$PIT"
+it_ask() { OWED_ROOT="$RIT" OWED_PLAN="$PIT" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "$3 approve;$3 withhold;$3 default;$3 recommended" "approve:$2" t q' _ "$SP_SCR/lib" "$@"; }
+it_open() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list | cut -f1' _ "$SP_SCR/lib" "$RIT" "$PIT" | /usr/bin/grep -cx "approve:$1"; }
+it_ask deploy-web 1; it_ask deploy-db 2; said_as typed "$RIT" '1 withhold' '2 approve'; IT_W="$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))"
+spoke "$RIT" approve deploy-web
+expect_eq "IT-1 the person's answer withholds deploy-web: approve refuses it (exit 1), the ask open, no approval, the message named by no close" "1|1|1|0|0" \
+  "$RC|$(outg -c 'does not give deploy-web')|$(it_open deploy-web)|$(/usr/bin/grep -c '|ev=approval|key=deploy-web|' "$LIT")|$(/usr/bin/grep -c "|message=$IT_W" "$LIT")"
+spoke "$RIT" approve deploy-db
+expect_eq "IT-2 the answer that approves deploy-db is recorded (exit 0) with its message, and its ask closed" "0|1|0" \
+  "$RC|$(/usr/bin/grep -c "|ev=approval|key=deploy-db|.*|said=2 approve|message=30000000-0000-4000-8000-$(printf %012d "$SAID_N")|" "$LIT")|$(it_open deploy-db)"
 
 section "§PARTS: the release-entry parts render in the checkout they run from: a row's tree commits on its own branch and the working branch stays put, the working branch's checkout moves it, and the part line names the tree (REQ-12 AC-12.1, AC-12.2)"
 # fails-when: a verb run from the row's tree commits on the working branch or moves it, leaves the tree's branch or its
@@ -1204,28 +1226,27 @@ said_as typed "$RST" 'go on | stop' 'that is all | thanks'; spoke "$RST" instruc
 expect_eq "ST-8 instruct and end take words holding a bar, each as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
-# fails-when: no said_check (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
+# fails-when: no reader of the answer (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
 # with the kept state unusable, or a key used twice listed twice.
 SAR="$(make_repo standing-approval)"; SAP="$(s34_plan "$SAR" 4)"; SAL="$(run_log "$SAP")"
 sa_n() { /usr/bin/grep -c "$1" "$SAL"; }
 sa_reg() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$SP_SCR/lib" "$1" | cut -f1,2${2:+,$2} | sed 's/@[0-9-]*//g' | tr '\t\n' ' ;'; }
 sa_put() { BIONIC_NOW_EPOCH=1767261720 poke "$SAR" standing "$@"; }
-sa_ap() { spoke "$SAR" approve "standing.$1" "$2"; }
-sa_ok() { said_as typed "$SAR" "$2"; sa_ap "$@"; }
+sa_ap() { spoke "$SAR" approve "standing.$1"; }
+sa_ok() { said_as typed "$SAR" approved; sa_ap "$@"; }
 said_as typed "$SAR" 'Yes, let the deploy rows through.'; sa_put give 'approval:deploy-*'
 expect_eq "SA1 give asks, naming the scope" "0|1" "$RC|$(sa_n '|key=approve:standing.1|.*|prompt=[^|]*approval:deploy-\*')"
-sa_ap 1 'start the review of the parser'; SA_B="$RC|$(outg -c 'after its ask')"
-sa_ap 1 'words nobody typed at all'
-expect_eq "SA1b words typed before it or never record nothing" "1|1|1|0" "$SA_B|$RC|$(sa_n '|ev=approval|key=standing')"
-sa_ok 1 'Yes, let the deploy rows through.'
-expect_eq "SA1c the reply after it records it" "0|1|standing.1 approval:deploy-*;" \
-  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=Yes')|$(sa_reg "$SAP")"
+sa_ap 1; SA_B="$RC|$(outg -c 'no answer to approve:standing.1 yet')"
+expect_eq "SA1b a message that is no stated answer records nothing" "1|1|0" "$SA_B|$(sa_n '|ev=approval|key=standing')"
+sa_ok 1
+expect_eq "SA1c the answer after it records it, with its message" "0|1|standing.1 approval:deploy-*;" \
+  "$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=approved|message=30000000-')|$(sa_reg "$SAP")"
 for SA in 'release|the release' 'step2|a step' 'merge|a merge' 'push|a push' 'tag|a tag' 'rewrite|a rewrite' 'judge|the judge' 'st*|a step'; do
   sa_put give "approval:${SA%%|*}"
   expect_eq "SA4 ${SA%%|*} is refused" "1|1|0" "$RC|$(outg -c "${SA#*|}")|$(sa_n 'approve:standing.2|')"
 done
-sa_put give 'budget:tests'; sa_ok 2 'Tests may run over, go on.'; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
-sa_ok 1 'Lift it, ask me each time.'
+sa_put give 'budget:tests'; sa_ok 2; sa_put lift 1; SA_L="$RC|$(sa_reg "$SAP")"
+sa_ok 1
 expect_eq "SA5 lift asks; the reply ends it" "0|standing.1 approval:deploy-*;standing.2 budget:tests;|0|1|standing.2 budget:tests;" \
   "$SA_L|$RC|$(sa_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|lifted=1|')|$(sa_reg "$SAP")"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" owed_open approve:deploy-web t r' _ "$SP_SCR/lib" "$SAR" "$SAP" "$SID"
@@ -1245,20 +1266,17 @@ expect_eq "SA-UNTOLD owed_standing answers the standing approval from the log; t
   "1 rc=0|0 rc=2" "$(sa_rc "$SAB")|$(SA_LIB="$SA_CL" sa_rc "$SAB")"
 
 section "§STANDING-CONTROL: a control byte in a typed word is recorded as a space, so no typed byte splits the kept state"
-# fails-when: log_append passes a control byte through (SA-RS, SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
+# fails-when: log_append passes a control byte through (SA-RS2), or folds it in said= alone (SA-RS2: the waiver's, the
 # hand act's, the drop's and the finding's words each hold one).
 RS_B=$'\036'; RSR="$(make_repo standing-rs)"; RSP="$(s34_plan "$RSR" 4)"; git -C "$RSR" commit -q --allow-empty -m base >/dev/null 2>&1; git -C "$RSR" branch wave/01-fixture >/dev/null 2>&1; RSL="$(run_log "$RSP")"
 RS_LIB="$SP_SCR/lib"
 rs_n() { /usr/bin/grep -c "$1" "$RSL" || true; }
 rs_dump() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_standing "$2"' _ "$RS_LIB" "$1"; }  # <plan> -> the standing answer, in a fresh process
 BIONIC_NOW_EPOCH=1767261720 poke "$RSR" standing give 'approval:deploy-*'
-said_as typed "$RSR" "Yes${RS_B}let the deploy rows through."
-spoke "$RSR" approve standing.1 "Yes${RS_B}let the deploy rows through."
-expect_eq "SA-RS the approval on words holding 0x1E exits 0 and is in the log, with a space where the byte was" "0|1" \
-  "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=Yes let the deploy rows through\.|')"
+said_as typed "$RSR" approved; spoke "$RSR" approve standing.1
+expect_eq "SA-RS the approval exits 0 and is in the log" "0|1" "$RC|$(rs_n '|key=standing.1|by='"$GIT_AUTHOR_NAME"'|scope=approval:deploy-\*|said=approved|')"
 expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 approval:deploy-*;" \
   "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
-expect_eq "SA-RS4 …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
 # line it read, so the zero is read through an extractor that found the line.
