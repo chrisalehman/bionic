@@ -46,8 +46,7 @@ config_value() {
 
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
 
-# pr_template <root> -> the `pr-template:` file a pull request takes its shape from, `~/` read from the person's
-# home and a relative path joined onto <root>; empty when none is named.
+# pr_template <root> -> the pr-template: file, ~/ read from home; empty if unnamed
 pr_template() {
   local v
   v="$(config_value "$1" pr-template "")"
