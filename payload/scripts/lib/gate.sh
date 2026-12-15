@@ -6,9 +6,8 @@
 #                  work|whole> who=<session id>:<agent> tree= asked= holder=<pid>:<start>; a landing's
 #                  run: landing= within= record=; handed back: holder=- left=; class=; admitted:
 #                  admitted= promise=<mem>:<cores>:<seconds> load= cpu0=; ended: ended= rc=<n|gone>,
-#                  and by= why= from stop-run; looked=<now> while waiting; run=<epoch>:<run> when the asker
-#                  names its run (BIONIC_GATE_RUN), one more each time a later run resumes the request.
-#                  An unknown line is ignored.
+#                  and by= why= from stop-run; looked=<now> while waiting; run=<epoch>:<run> by each
+#                  asking run (BIONIC_GATE_RUN). An unknown line is ignored.
 #   cost/<project>%<key>  three runs a blob, <seconds>:<epoch>:<load>:<cores>:<blob>, newest last
 #                  (`/` in the key written `%`). An unkeyed 1.15.0 file is read for seconds only.
 #   leases/<landing>.lease, leases/seq   THE LEASE
@@ -23,8 +22,7 @@
 #   gate_end <id> <rc> [--by <sid> [--why <reason>]]   ends the run, recording its
 #       seconds and cores; rc 2 if never admitted. --by is stop-run's end, admitted or not, with no
 #       seconds.
-#   gate_run_times <run>   asked=<its first ask> [admitted=<its last admission>]: the requests whose last run=
-#       names <run>, admitted= only when every one was admitted. rc 1 none, 2 usage. No lock, no change.
+#   gate_run_times <run>   asked=<first> [admitted=<last, all let in>] of its requests; rc 1 none
 #   gate_state   share= reserve= used= admitted= waiting= landing-waiting= load=<1m>/<5m> promised=
 #   gate_share   the machine's share, 1 to 100 (else 92)
 # Verbs that take the lock run the scan, which reaps and prunes. Knobs: BIONIC_GATE_POLL (2 s),
@@ -613,7 +611,6 @@ _gate_enter() {
   fi
   if [ -n "$_GATE_ID" ]; then
     _gate_holder "$_GATE_ID" "$holder"
-    # A resumed request keeps its turn's asked=; the run resuming it is named at its own ask.
     [ -z "${8:-}" ] || printf 'run=%s:%s\n' "$(_res_now)" "$8" >> "$_GD/requests/$_GATE_ID"
     return 0
   fi
@@ -1371,8 +1368,6 @@ $nm
   return $hit
 }
 
-# gate_run_times <run> — a writer's run, from the requests that name it: asked= is the earliest of their run= times,
-# admitted= the latest admission, said only when every one was admitted (a run's suites all have room only then).
 gate_run_times() {
   [ -n "${1:-}" ] || { echo "gate: usage: gate_run_times <run>" >&2; return 2; }
   set -- "$1" "$(gate_dir)"/requests/[0-9]*
