@@ -3046,7 +3046,7 @@ proof_part_base() {
 }
 
 # proof_prose_past <plan> <from> <to> -> 0 when every commit after <from> to <to> is prose and the release set is
-# unchanged.
+# unchanged, but for a CHANGELOG.md a correction past <from> covers.
 proof_prose_past() {
   local plan="${1:-}" tree f to
   [ -f "$plan" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ] || return 1
@@ -3056,10 +3056,21 @@ proof_prose_past() {
   to="$(proof_part_base "$plan" "$tree" "$to")"
   _facts_holds "$tree" "$(_facts_docs_prefix "$tree")" "$2" "$to" || return 1
   while IFS= read -r f; do
-    [ -z "$f" ] || ! _proof_release_path "$f" || return 1
+    [ -z "$f" ] || ! _proof_release_path "$f" && continue
+    [ "$f" = CHANGELOG.md ] && _proof_corrected "$plan" "$tree" "$2" "$3" "$to" || return 1
   done <<PROOF_PROSE_PAST
 $(git -C "$tree" diff --no-renames --name-only "$2" "$to" 2>/dev/null)
 PROOF_PROSE_PAST
+}
+
+# _proof_corrected <plan> <tree> <from> <tip> <to> -> 0 when the newest correction is past <from> and names the blob of
+# CHANGELOG.md at <tip> or <to>: the file the person asked for, so a later edit of it needs another.
+_proof_corrected() {
+  local c b
+  c="$(_proof_ask "$1" reader_q_correction "$1")" && line_field_v b "$c" from && [ "$b" = "$3" ] \
+    && line_field_v b "$c" changelog && [ -n "$b" ] || return 1
+  [ "$(git -C "$2" rev-parse -q --verify "$4:CHANGELOG.md" 2>/dev/null)" = "$b" ] \
+    || [ "$(git -C "$2" rev-parse -q --verify "$5:CHANGELOG.md" 2>/dev/null)" = "$b" ]
 }
 
 # facts_cover <plan> <from> <to> [<question>] -> `cover <sha> <basis>` per commit past <from>; rc 0 none owes, 1 one
