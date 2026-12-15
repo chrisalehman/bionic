@@ -159,9 +159,8 @@ plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined
 plan_row_minutes() {
   [ -f "${1:-}" ] || return 2
   plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" '
-    { id = ""; m = ""
-      for (i = 1; i <= NF; i++) if (index($i, "id=") == 1) id = substr($i, 4)
-        else if (index($i, "size=") == 1 && match(substr($i, 6), /^[0-9]+/)) m = substr($i, 6, RLENGTH) + 0 }
+    { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
+      id = c["id"]; m = match(c["size"], /^[0-9]+/) ? substr(c["size"], 1, RLENGTH) + 0 : "" }
     id == "" || m == "" || (want != "" && id != want) { next }
     { print (want == "" ? id "\t" m : m); f = 1 }
     END { exit !f }'
