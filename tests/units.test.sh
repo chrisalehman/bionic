@@ -808,6 +808,12 @@ expect_eq "OWN-1 inside the plan's files and under the cap, task-add --born own 
   "0|yes" "$DB_RC|$(own_has "$DB_OUT" "T6 is born on the orchestrator's own call · counted 1 of 2")"
 expect_regex "OWN-1b …its one born event says it was the orchestrator's call" '\|reason=own\|.*by=orchestrator\|' "$(own_ev "$OW_R" T6)"
 expect_eq "OWN-1c …and the one counter counts it against fix-cap:" "T6	own	counted" "$(db_lib units_born_counted "$OW_P")"
+expect_contains "OWN-1d AC-35.1 …and its own call carries the row's size as the minutes it adds" "|belongs=lib|adds=30|opinion=o" \
+  "$(/usr/bin/grep -h '|ev=ruling|.*|row=T6|' "$(db_log "$OW_R")" 2>/dev/null || true)"
+OW_R="$(db_repo own-adds)"; OW_P="$(db_plan "$OW_R" 2 "" "")"
+db_poke "$DB_POKER" "$OW_R" T6 a.sh own --adds 5
+expect_eq "OWN-1e AC-35.1 a row's size is its minutes: task-add --adds is the usage error (exit 2), and nothing is born" "2|yes|" \
+  "$DB_RC|$(own_has "$DB_OUT" "task-add takes no --adds")|$(own_ev "$OW_R" T6)"
 OW_R="$(db_repo own-cap)"
 OW_P="$(db_plan "$OW_R" 1 "$(db_row T3 lib/c1.sh)" "$(db_led T3 "review S2 on of=$DB_CARRIED/critic.md#1")" 'fix-cap-raiser: person')"
 db_poke "$DB_POKER" "$OW_R" T6 a.sh own
@@ -845,8 +851,8 @@ db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1"
 expect_eq "OWN-6a AC-16.1 the cap full and no --why: a raise says why, so the row is refused (exit 1) naming it, and no raise and no born event is written" \
   "1|yes|0|0" "$DB_RC|$(own_has "$DB_OUT" "a raise of fix-cap says why: task-add T6 --born")|$(own_born_n "$OW_R")|$(own_raises "$OW_R")"
 db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is full and the row is owed'
-expect_eq "OWN-6a2 …and with its --why the same row is born (exit 0), one raise, and the raise's event holds the reason" \
-  "0|1|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(/usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|why=the cap is full and the row is owed|' "$(db_log "$OW_R")")"
+expect_eq "OWN-6a2 …and with its --why the same row is born (exit 0), one raise, and the raise's event holds the reason and the row's size as its minutes" \
+  "0|1|1|1" "$DB_RC|$(own_raises "$OW_R")|$(own_born_n "$OW_R")|$(/usr/bin/grep -c '|ev=raise|allowance=fix-cap|from=1|to=2|by=orchestrator|row=T6|why=the cap is full and the row is owed|adds=30|' "$(db_log "$OW_R")")"
 own_cap_row own-raise-refused
 chmod a-w "$(db_log "$OW_R")"
 db_ta "$DB_POKER" "$OW_R" T6 lib/c1.sh "$DB_CARRIED/critic.md#1" --why 'the cap is full and the row is owed'

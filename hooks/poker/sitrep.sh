@@ -2123,7 +2123,7 @@ sitrep_tick_line() {
       END { if (g != "" && said_option(ENVIRON["R"], d) == substr(g, 1, index(g, "=") - 1)) {
         g = substr(g, index(g, "=") + 1); print g "\t" said_num(substr(g, index(g, ":") + 1)) } }')"
     if [ "${5:-}" = own ]; then
-      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
+      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>' --adds <minutes>"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
     decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
