@@ -744,7 +744,7 @@ poker_verb_correction() {
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
-    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written."
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the user's approval of the release first, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'."
     exit 1
   fi
   plist="$(prose_list "$PV_REPO" 2>/dev/null)"
@@ -756,7 +756,7 @@ poker_verb_correction() {
 $(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
 CORRECTION_PATHS
   git -C "$PV_REPO" diff --quiet "$ah" "$head" -- CHANGELOG.md 2>/dev/null; case $? in
-    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written."; exit 1 ;;
+    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: publish it as it stands: bash $HOOK_DIR/session-poker.sh publish"; exit 1 ;;
     1) out="$(correction_outside "$ah" "$head" "$ver")" ;;
     *) false ;;
   esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
@@ -766,8 +766,8 @@ CORRECTION_PATHS
   fi
   said_latest "$PV_PLAN" "$PV_REPO"; case $? in
     0) ;;
-    1) die "REFUSED — no message the user typed is found in the run's sessions, and a correction is recorded on their request. Nothing was written."; exit 1 ;;
-    *) die "REFUSED — the user's messages cannot be read (jq, or the session's transcript), so their request is not known. Nothing was written."; exit 2 ;;
+    1) die "REFUSED — no message the user typed is found in the run's sessions, and a correction is recorded on their request. Nothing was written. needs: the user — their request for it, typed in this session; then run again: bash $HOOK_DIR/session-poker.sh correction"; exit 1 ;;
+    *) die "REFUSED — the user's messages cannot be read (jq, or the session's transcript), so their request is not known. Nothing was written. needs: the person — jq on the PATH and the session's transcript readable; then run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2 ;;
   esac
   blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
   if ! line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "message=$SAID_MESSAGE" "session=$SAID_SESSION"; then
