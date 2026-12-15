@@ -598,7 +598,7 @@ poker_verb_reviews_part() {
 # and the request kept, a new event at the same address.
 # A failed outward act (no origin, no gh, a push or request refused) exits 4, records no request, and opens the ask
 # `pr:<working branch>` with the cause; a later success closes it. Nothing forces a push or sets an upstream.
-# Its host calls are lib/host.sh `host_gh` and publish_push, as the `host-account:` account: one token, asked once, in no argv.
+# Its host calls are host_gh and publish_push, as the `host-account:` account: one token, asked once, in no argv.
 PUBLISH_EXIT_OUTWARD=4
 publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask opened, the failure said, exit 4
   local key cause
@@ -608,8 +608,6 @@ publish_failed() {  # <working branch> <head> <what failed> <cause> -> the ask o
   die "FAILED — $3: ${cause:-no cause given}. No pull request was recorded; the ask $key waits on the user. Run again once it is mended: bash $HOOK_DIR/session-poker.sh publish"
   exit "$PUBLISH_EXIT_OUTWARD"
 }
-# publish_push <head> <working branch> -> the head pushed to origin as the branch, as lib/host.sh's account when its token
-# is held: a credential helper of its own answers that token for github.com over any the repository inherits.
 publish_push() {
   (
     if [ -n "$HOST_TOKEN" ]; then
@@ -621,7 +619,6 @@ publish_push() {
     GIT_TERMINAL_PROMPT=0 git -C "$PV_REPO" push --quiet origin "$1:refs/heads/$2" 2>&1 >/dev/null
   )
 }
-# publish_account -> lib/host.sh `host_account` for the push, or the refusal, exit 2, before anything is pushed
 publish_account() {
   host_account "$PV_REPO" push
   case $? in

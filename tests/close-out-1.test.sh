@@ -559,21 +559,21 @@ expect_eq "IX-CARRIED-3 …and the close delivers, its continuation naming I1, i
   "$CO_RC|$(/usr/bin/grep -cF "instruction I1 — push as the named account only → $PC_TO" "$PC/$CONT_REL" 2>/dev/null)"
 
 section "ISSUES — REQ-29: the close lists the issues its requirements name and closes the delivered ones as the project's account"
-# fails-when: the reader takes an issue from a requirement's provenance text (AC-29.1); a waived or unproved criterion
-# counts as delivered, or a named issue is on neither list (AC-29.2); the close closes an issue on the left list, closes
-# one before the run reads delivered, or calls the host outside the account's token (AC-29.3); a host that fails holds
-# the merge, opens an ask or undoes the delivery; an issues: line out of its place is read rather than refused.
+# fails-when: the reader takes an issue from a requirement's provenance text; a waived or unproved criterion counts as
+# delivered, or a named issue is on neither list; the close closes an issue on the left list, closes one before the run
+# reads delivered, or calls the host outside the account's token; a host that fails holds the merge, opens an ask or
+# undoes the delivery; an issues: line out of its place is read rather than refused.
 IS_REQ_REL=".bionic/docs/plans/epic-fx/wave-01-fixture.requirements.md"
-is_requirements() {  # -> a requirements file: REQ-1 names 7, REQ-2 names 9 and issue 8 in its provenance alone, REQ-3 names 10, REQ-4 none
+is_requirements() {  # -> a requirements file of four: the first names 7, the second 9 and issue 8 in its provenance alone, the third 10, the last none
   printf '%s\n' '# fixture wave · requirements' '' '## Goal' '' 'Close the fixture'"'"'s issues.' '' '## Theme 1 — issues' '' \
     '### REQ-1 — One proved' '' 'The first is proved.' '' 'provenance: the fixture' 'issues: 7' '' '- AC-1.1 It is proved. Fails when: never.' '' \
     '### REQ-2 — One waived' '' 'The second is waived.' '' 'provenance: issue 8; named in the text alone' 'issues: 9' '' '- AC-2.1 It is waived. Fails when: never.' '' \
     '### REQ-3 — One unproved' '' 'The third is left unproved.' '' 'provenance: the fixture' 'issues: 10' '' '- AC-3.1 It is not proved. Fails when: never.' '' \
     '### REQ-4 — No issue' '' 'The fourth names none.' '' 'provenance: the fixture' '' '- AC-4.1 It names no issue. Fails when: never.'
 }
-is_fixture() {  # <name> -> IS_P, a project at step 8 released as 9.9.9: AC-1.1 proved, AC-2.1 waived, AC-3.1 in its requirements
-  # (is_requirements') alone, since the gate refuses a close over a pending criterion of the plan's; its config naming
-  # acct-own; IS_GH, the PATH of its stand-in host at <project>-host
+is_fixture() {  # <name> -> IS_P, a project at step 8 released as 9.9.9: the first requirement's criterion proved, the second's
+  # waived, the third's in the requirements (is_requirements') alone, since the gate refuses a close over a pending
+  # criterion of the plan's; its config naming acct-own; IS_GH, the PATH of its stand-in host at <project>-host
   local p
   p="$(co_fixture "$1")"; IS_P="$p"; advance_to "$p" 8
   awk '{ print } /^walk:/ { print "release: 9.9.9" }
