@@ -534,7 +534,7 @@ expect_eq "P-1 after the close the record's run.log is byte for byte the home's 
 
 section "INSTRUCTED — REQ-6 AC-6.3: the close refuses to deliver while a standing instruction has no disposal"
 # fails-when: the close's pre-flight skips the instruction reader, so the run is delivered with I1 standing; a disposal
-# is not read; a disposal to the person's file is written on words they never typed.
+# is not read; a disposal to the person's file is written on words passed to the verb, not their latest message.
 PI="$(co_fixture p-instructed)"; advance_to "$PI" 8
 printf 'run/v1|ev=instruct|act=given|id=I1|said=push as the named account only|at=2026-10-04T12:10:00Z\nrun/v1|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|at=2026-10-04T12:11:00Z\n' >> "$(co_log "$PI")"
 seal_fixture "$PI/$PLAN_REL" "$PI/$LOG_REL"
@@ -554,13 +554,13 @@ pi_poke dispose I1 requirement REQ-6
 expect_eq "IX-2 instruct dispose I1 requirement REQ-6 exits 0, one disposal in the run's log" "0|1" \
   "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I1|to=requirement|ref=REQ-6|' "$(co_log "$PI")")"
 pi_poke dispose I2 file 'words never typed here'
-expect_eq "IX-3 a disposal to the person's file on words never typed is refused (exit 1), writing no disposal" "1|0" \
+expect_eq "IX-3 a disposal to the person's file passed words is its usage error (exit 2), writing no disposal" "2|0" \
   "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-4 …so the close is still held, naming I2 and no longer I1" "yes|yes|no|no" \
   "$([ "$CO_RC" -ne 0 ] && echo yes || echo no)|$(contains "$CO_OUT" "I2 ")|$(contains "$CO_OUT" "I1 ")|$(pi_delivered)"
-pi_poke dispose I2 file 'put the reply rule in my own file'
-expect_eq "IX-5 on the words the person typed, the disposal to their file is written (exit 0)" "0|1" \
+pi_poke dispose I2 file
+expect_eq "IX-5 on the person's latest message, the disposal to their file is written (exit 0)" "0|1" \
   "$PI_RC|$(/usr/bin/grep -c '|ev=instruct|act=disposed|id=I2|to=file|said=put the reply rule in my own file|' "$(co_log "$PI")")"
 run_close "$PI" run
 expect_eq "IX-6 every instruction disposed, the close delivers (exit 0)" "0|yes" "$CO_RC|$(pi_delivered)"

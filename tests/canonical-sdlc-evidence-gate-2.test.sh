@@ -555,11 +555,11 @@ od_git commit -q --allow-empty -m 'a second head'
 od_poke regression-run --unplanned 'a second look'
 expect_eq "UN-3 AC-3.2 a second unplanned run, budget 1, no rule: refused (exit 1), no run, one ask budget:runs, both naming budget, number and rule" "1||1|1" \
   "$OD_RC|$(od_run)|$(printf '%s\n' "$OD_OUT" | /usr/bin/grep -c 'budget runs: 1 of 1 ran.*rule of 0' || :)|$(od_lall | /usr/bin/grep -c '^run/v1|ev=ask|key=budget:runs|.*budget runs: 1 of 1 ran.*rule of 0' || :)"
-od_poke regression-run --starter person --reason 'run the whole suite once more'
-expect_eq "UN-4 AC-3.2 the person's start on words the session never typed is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
-od_said 'run the whole suite once more'; od_poke regression-run --starter person --reason 'run the whole suite once more'
-expect_eq "UN-4b …and on the words typed it starts past the budget (exit 0), the person its starter" "0|yes" \
-  "$OD_RC|$(od_run | /usr/bin/grep -qF '|starter=person|reason=run the whole suite once more|' && echo yes)"
+od_poke regression-run --starter person
+expect_eq "UN-4 AC-3.2 the person's start with no message of theirs to read is refused (exit 1), no run" "1|" "$OD_RC|$(od_run)"
+od_said 'run the whole suite once more'; od_poke regression-run --starter person
+expect_eq "UN-4b …and on their latest message it starts past the budget (exit 0), the person its starter, the message's id and session beside it" "0|yes" \
+  "$OD_RC|$(od_run | /usr/bin/grep -qE "\|starter=person\|reason=run the whole suite once more\|message=[0-9a-f-]{36}\|session=$OD_SID\|" && echo yes)"
 od_git commit -q --allow-empty -m 'a head inside the rule'
 awk '{ print } /^base-sha: / { print "overrun-runs: 1" }' "$OD_PLAN" > "$OD_PLAN.t" && mv "$OD_PLAN.t" "$OD_PLAN" && seal_fixture "$OD_PLAN"
 od_poke regression-run --unplanned 'inside the rule'
@@ -688,11 +688,11 @@ od_poke proof-add regression "$OD_RL/regression-run-$RP_C.log"; rp_land T7 three
 od_poke regression-run --repeat --why 'T7 landed too'
 expect_eq "RP-5 AC-17.2 a second repeat on the orchestrator's call is refused (exit 1): no third log, still one repeat" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
 expect_contains "RP-5b …naming the repeat it already had" "the full run was repeated once already, at ${RP_C:0:12}" "$OD_OUT"
-expect_contains "RP-5c …and the person's word as the way past" "regression-run --repeat --starter person --reason '<their words>'" "$OD_OUT"
+expect_contains "RP-5c …and the person's word as the way past" "run regression-run --repeat --starter person. Nothing" "$OD_OUT"
 od_poke regression-run --repeat --starter person --reason 'one more on my word'
-expect_eq "RP-6 AC-17.2 a person's repeat on words the session never typed is refused (exit 1), nothing ran" "1|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
-od_said 'one more on my word'; od_poke regression-run --repeat --starter person --reason 'one more on my word'
-expect_eq "RP-7 AC-17.2 …and on the words typed it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|" \
+expect_eq "RP-6 AC-17.2 a person's repeat passed words is the usage error (exit 2), nothing ran" "2|2|1" "$OD_RC|$(od_logs)|$(rp_n)"
+od_said 'one more on my word'; od_poke regression-run --repeat --starter person
+expect_eq "RP-7 AC-17.2 …and on their latest message it runs at E (exit 0), its event the person's" "0|3|2|run/v1|ev=repeat|head=$RP_E|from=$RP_C|by=person|why=one more on my word|" \
   "$OD_RC|$(od_logs)|$(rp_n)|$(rp_repeats | tail -n 1 | sed 's/at=.*$//')"
 # A repeat whose run ended before its log was written is the same repeat when run again at its head.
 od_home rq; od_plan 5 '' "$(od_rows landed pending pending)"

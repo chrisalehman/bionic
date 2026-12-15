@@ -673,8 +673,8 @@ expect_eq "RS-9b AC-18.3 a question's waiver quoted with its line break is writt
   "$RC|$(/usr/bin/grep -c '|ev=waiver|question=structure|.*|said=I waive the readings here. They were read at the last head.|' "$VG_LOG")"
 RS_TWOJ=$'judge from this head on.\nIts copy of the check is the one.'
 rs_typed 2026-10-21T00:03:00.000Z "$RS_TWOJ"
-poke "$RVG" check-from "$RS_TWOJ"
-expect_eq "RS-9c AC-18.3 the judge moved on words quoted with their line break, recorded folded (exit 0)" "0|1" \
+poke "$RVG" check-from
+expect_eq "RS-9c AC-18.3 the judge moved on the person's latest message, its line break recorded folded (exit 0)" "0|1" \
   "$RC|$(rs_approval judge | /usr/bin/grep -c '|said=judge from this head on. Its copy of the check is the one.|')"
 
 section "§REPLY: one reply is one write, and 'approved' is the release card's approval"

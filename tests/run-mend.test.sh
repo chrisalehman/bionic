@@ -312,21 +312,21 @@ expect_eq "an approval written by hand at the record's address: publish refuses 
   "1|1|1|0" "$PRC|$(/usr/bin/grep -c "$HL_WHY" "$SB/poke.out")|$(/usr/bin/grep -c 'by=intruder' "$GR/run.log")|$(/usr/bin/grep -c 'by=intruder' "$GL")"
 
 section "END"
-# fails-when: `end` skips the typed-words check, so words nobody typed end the run; or it writes no hand line, so the hands list never shows the end.
+# fails-when: `end` takes words passed to it, so the caller's words end the run; or it writes no hand line, so the hands list never shows the end.
 en_state() { bash "$BIONIC_SCRIPTS_DIR/payload/scripts/reader.sh" "$GP" step | sed -n 's/^state=//p'; }
 en_n() { /usr/bin/grep -c "$1" "$GL"; }
 world 5; typed "$SID" 'stop this run here'
 expect_eq "END-0 precondition: the bound run reads open" open "$(en_state)"
 poke end 'words nobody typed here'
-expect_eq "END-1 words nobody typed: exit 1, the run stays open, nothing is written" "1|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
-poke end 'stop this run here'
-expect_eq "END-2 words the person typed: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
+expect_eq "END-1 words passed to end: the usage error (exit 2), the run stays open, nothing is written" "2|open|0|0" "$PRC|$(en_state)|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
+poke end
+expect_eq "END-2 on the person's latest message: exit 0, the run reads abandoned" "0|abandoned" "$PRC|$(en_state)"
 expect_eq "END-3 one abandon line and one hand line, each carrying the words" "1|1" \
   "$(en_n '|ev=abandon|.*said=stop this run here')|$(en_n '|ev=hand|what=end|.*why=stop this run here')"
 EN_A="$GR/run.log"; EN_B="$(wc -c < "$EN_A" 2>/dev/null | tr -d ' ')"
 expect_eq "O-3 end publishes after its abandon line: the record's run.log is the home's log as it stood, its last line the abandon" \
   "same|abandon" "$(head -c "${EN_B:-0}" "$GL" | cmp -s - "$EN_A" && echo same)|$(tail -n 1 "$EN_A" | sed -n 's/^run\/v1|ev=\([a-z]*\)|.*/\1/p')"
-poke end 'stop this run here'
+poke end
 expect_eq "END-4 a run already ended: exit 1, nothing more written" "1|1|1" "$PRC|$(en_n '|ev=abandon|')|$(en_n '|what=end|')"
 world 5; typed "$SID" 'stop this run here'; poke end '  '
 expect_eq "END-5 blank words are the usage error (exit 2) and the run stays open" "2|open" "$PRC|$(en_state)"

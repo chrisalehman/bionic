@@ -100,8 +100,8 @@ expect_eq "A5: every act a caller names, literally or by a variable, is a row of
   "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
 expect_contains "A5b: …read from real callers: the release card's reply and the raise among them" "raise" "$SA_CALLED"
 expect_contains "A5c: …and the release card's reply" "release-reply" "$SA_CALLED"
-expect_eq "A5d: …and the acts given by a variable: the approve verb's, the drop's, the order's and the instruction's" "5" \
-  "$(printf '%s\n' $SA_CALLED | /usr/bin/grep -cxE 'step1|confirmation|drop-unborn|order-lift|instruct-home')"
+expect_eq "A5d: …and the acts given by a variable: the approve verb's" "2" \
+  "$(printf '%s\n' $SA_CALLED | /usr/bin/grep -cxE 'step1|confirmation')"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
 # fails-when: an id joined to digits holds a number; 3,000 is not 3000; a grant reads other than the word after its name.
