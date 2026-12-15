@@ -1112,4 +1112,38 @@ ca_fold() { bash -c '. "$1/roster.sh" && ruling_fold "$2" w-a' _ "${S46_LIB%/*}"
 expect_eq "CA-8 ruling_fold lists w-a's rulings from the run's log, r1 with its shown stamp" \
   "r0:w-a:1791000000::|g1:w-a:1791080000::|r1:w-a:1791080100:1791080300:ack" "$(ca_fold)"
 
+# A structure reading is held to the calls its own instructions listed (the call lines of its kept brief), not to every call
+# recorded by the time it registers: r3 above is recorded after a brief that lists r1 and r2 was drawn.
+# fails-when: proof-add review reads calls_since at registration for a reader whose kept brief lists its calls, so a reading
+# that answers every call its brief listed is refused for r3; or reads the call lines of the whole brief, a line of the
+# judgment named r3 demanding it; or trusts a brief whose sum differs, or a reader with no brief, and demands no call.
+ca_brief() {  # <name> <listed id>... -> record/<wave>/briefs/<name>.md as the brief verb renders it, then a judgment line naming r3
+  local n="$1" b="$CA_REC/briefs/$1.md" t id; shift; mkdir -p "$CA_REC/briefs"; t="$(mktemp "$TMPROOT/brief.XXXXXX")"
+  { printf '<!-- mark -->\nRow: T9\n\n## The row\n\nthe task\n\nWorking head: %s\n' "$CA_C"
+    for id in "$@"; do printf 'call %s: the cause · the decision · lib/a.sh · -\n' "$id"; done
+    printf 'Plan: plan.md\n\n## Judgment\n\ncall r3: a line of the plan'"'"'s own words, not a listed call\n'; } > "$t"
+  { bash -c '. "$1/brief.sh" && brief_mark T9 "$3" "$(brief_sum "$2")"' _ "${S46_LIB%/*}" "$t" "$n"; printf '\n'; tail -n +2 "$t"; } > "$t.m" && mv -f "$t.m" "$b"; rm -f "$t"
+}
+ca_reader() { s56_row "$(roster_of "$CA_R")" "$1" bionic:critic structure "$(s56_files "$2")"; }
+ca_reader w-cut ca-cut; ca_reader w-cut-more ca-cut-more; ca_reader w-edit ca-edit; ca_reader w-nobrief ca-nobrief
+ca_brief w-cut r1 r2; ca_brief w-cut-more r1 r2 r3; ca_brief w-edit r1 r2
+printf '%s\n' 'an edit after the render' >> "$CA_REC/briefs/w-edit.md"
+expect_contains "CA-8b setup: the brief file holds the call lines it listed, through the extractor the verb reads them by" "call r2:" "$(cat "$CA_REC/briefs/w-cut.md")"
+ca_rec ca-cut 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+ca_rec ca-cut-more 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+ca_rec ca-edit 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+ca_rec ca-nobrief 'call: r1 PASS the change removes its cause' 'call: r2 FAIL the design it named fits'
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-cut.md --question structure --reader w-cut
+expect_eq "CA-9 AC-8.1 a reading that answers each call its brief listed registers though r3 was recorded after, its proof holding calls=r1:PASS,r2:FAIL" "0|1" \
+  "$RC|$(ca_proof ca-cut | /usr/bin/grep -c '|calls=r1:PASS,r2:FAIL|')"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-cut-more.md --question structure --reader w-cut-more
+s42_unchanged "CA-10 AC-8.1 a reading that answers r1 and r2 beside a brief listing r3 too" 1 "$CA_P"
+expect_contains "CA-10b …is refused for r3, which its brief listed" "leaves call r3 unanswered" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-edit.md --question structure --reader w-edit
+s42_unchanged "CA-11 AC-8.1 a reading whose brief was edited after its render" 1 "$CA_P"
+expect_contains "CA-11b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
+poke "$CA_R" proof-add review record/wave-01-fixture/ca-nobrief.md --question structure --reader w-nobrief
+s42_unchanged "CA-12 AC-8.1 a reading whose reader has no kept brief" 1 "$CA_P"
+expect_contains "CA-12b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
+
 finish

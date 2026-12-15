@@ -46,6 +46,18 @@ config_value() {
 
 landing_command() { config_value "$1" landing-command ""; }   # <root> -> what a landing runs, or empty
 
+# pr_template <root> -> the pr-template: file, ~/ read from home; empty if unnamed
+pr_template() {
+  local v
+  v="$(config_value "$1" pr-template "")"
+  case "$v" in
+    "") return 0 ;;
+    "~") v="$HOME" ;;
+    "~/"*) v="$HOME/${v#"~/"}" ;;
+  esac
+  _roots_join "$1" "$v"
+}
+
 # _roots_join <root> <value> -> <value> if absolute, else <root>/<value>: the rule every configurable root shares.
 _roots_join() {
   case "${2:-}" in

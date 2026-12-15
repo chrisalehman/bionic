@@ -127,9 +127,12 @@ BFB_LOGS
 # poker_review_records <plan> <repo> [<questions>] -> the records a review row's Files name, comma-joined: one
 # `<record dir>/critic-<q>.md` per question the row owes, in the dealing's order, once each. The questions are the
 # declared ones (<questions>, from the task cell's ` · questions:` tag), else the rigor's full deal (`facts_owed`).
-# Nothing and rc 1 when nothing is dealt or declared: the caller keeps a reader row's one-record rule.
+# A question the plan holds a registered reading of is named for its next free record, `critic-<q>-<n>.md` with n one
+# past the newest numbered reading's (the first reading is n 1, so the second is 2): a later reading is its own record,
+# never the first's, which a later pass is not accepted under. Nothing and rc 1 when nothing is dealt or declared: the
+# caller keeps a reader row's one-record rule.
 poker_review_records() {
-  local plan="$1" repo="$2" decl="${3:-}" qs dir q out=""
+  local plan="$1" repo="$2" decl="${3:-}" qs dir q out="" lines="" n
   if [ -n "$decl" ]; then
     qs="${decl//,/ }"
   else
@@ -140,7 +143,17 @@ poker_review_records() {
   [ -n "$qs" ] || return 1
   dir="$(docs_root "$repo")/record/$(proof_plan_slug "$plan")"
   case "$dir" in "$repo"/*) dir="${dir#"$repo"/}" ;; esac
-  for q in $qs; do out="${out:+$out, }$dir/critic-$q.md"; done
+  bionic_need proof.sh proof_lines || return 1
+  lines="$(proof_lines "$plan" 2>/dev/null)" || lines=""
+  for q in $qs; do
+    n="$(printf '%s\n' "$lines" | awk -v q="$q" "$(proof_awk)"'
+      proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q {
+        b = PROOF_EVIDENCE; sub(/^.*\//, "", b); k = 1
+        if (b ~ "^critic-" q "-([2-9]|[1-9][0-9]+)\\.md$") { k = b; sub("^critic-" q "-", "", k); sub(/\.md$/, "", k); k += 0 }
+        if (k > top) top = k }
+      END { print top + 1 }')"
+    case "$n" in 1|'') out="${out:+$out, }$dir/critic-$q.md" ;; *) out="${out:+$out, }$dir/critic-$q-$n.md" ;; esac
+  done
   printf '%s\n' "$out"
 }
 

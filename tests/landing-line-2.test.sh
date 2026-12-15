@@ -268,6 +268,29 @@ expect_eq "(cl4) the record's two assumptions stand in the run's, a carried line
 _line_close_assumptions "$(run_address "$(ll_plan "$RCL")")" T1 >/dev/null
 expect_eq "(cl5) …and a second close appends none: each stands once" "2" "$(cl_items)"
 
+section "§OPEN-PLACES: the places a writer left open are read from its record, and no publish while one stands (AC-2.1, AC-2.2)"
+# An item of `## Open` in `<row>.md` is answered when it opens `fixed:`, or `ruled <id>:` with the id of a ruling the
+# run's log holds. fails-when: the reader lists an answered item or misses an open one; a ruled mark naming an id the log
+# lacks reads answered; a place written after ready is published over.
+RO="$(ll_world)"; PO="$(ll_plan "$RO")"; DO="$RO/.bionic/docs/record/wave-x"; HO="$(ll_head "$RO")"
+expect_eq "(op0) a row with no record has no open place (rc 0)" "0:" "$(line_open_places "$PO" T1; printf '%s:' "$?")"
+line_event "$PO" ruling id=r-held row=T1 writer=wx-T1 recorded=1700000000 text=keep >/dev/null
+printf '# T1\n\n## Open\n\n- lib/a.sh:12 the empty list\n  is not handled\n- fixed: lib/b.sh:3 the second caller\n- ruled r-held: lib/c.sh:9 the tab split\n- ruled r-gone: lib/e.sh:1 the old reader\n\n## Assumptions\n\n- lib/d.sh:4 an assumption, no place\n' > "$DO/T1.md"
+expect_eq "(op1) the reader lists each open place, carried lines joined, and a ruled mark whose id the log lacks" \
+  "$(printf '%s\n' 'lib/a.sh:12 the empty list is not handled' "ruled r-gone: lib/e.sh:1 the old reader — no ruling r-gone is in the run's log")" \
+  "$(line_open_places "$PO" T1)"
+ll_ready "$RO" T1 "$(ll_carrier)" >/dev/null
+KO="$(ll_cand "$RO" T1 "$HO")"; ll_green "$RO" T1 "$KO"
+ll_pub "$RO" T1
+expect_eq "(op2) a publish over a place still open is refused (exit 2), the branch unmoved" "2 $HO" "$LL_RC $(ll_head "$RO")"
+expect_contains "(op2) …saying why" "REFUSED reason=open-place row=T1" "$LL_OUT"
+expect_contains "(op2) …naming each place" "lib/a.sh:12 the empty list is not handled · ruled r-gone: lib/e.sh:1" "$LL_OUT"
+expect_eq "(op2) …and nothing published" "" "$(ll_ev "$RO" published)"
+perl -pi -e 's/^- lib\/a\.sh:12 /- fixed: lib\/a.sh:12 /; s/^- ruled r-gone: /- ruled r-held: /' "$DO/T1.md"
+expect_eq "(op3) once each is fixed or ruled by a held ruling, the reader lists none" "" "$(line_open_places "$PO" T1)"
+ll_pub "$RO" T1
+expect_eq "(op3) …and the publish goes through: the branch at the candidate" "0 $KO" "$LL_RC $(ll_head "$RO")"
+
 section "§GATE: the line runs the suites the brief names, asks the gate before each start, and holds no width of its own"
 # A fixture gate answers 2, then 5; seven named suites log their start and wait for a go file. x, named by no brief, is
 # the project's declared floor, the old background switch on. A width of the line's own would start more or fewer.
