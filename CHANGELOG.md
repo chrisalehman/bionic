@@ -149,7 +149,6 @@ characters than the last release; the standing rule is on duplication, and the c
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
 
-- A short paste is read as typed: if a pasted message is, whole, one of the answers an open question accepts, the tool records it as your answer, because Claude Code marks only the pastes it folds into a placeholder.
 - A standing approval with a wide scope also answers any new kind of approval a later version of the tool starts to ask for, until that kind is added to the list no standing approval covers.
 - A message of yours that only mentions a task counts as your word to withdraw its landing or to put it first, if the orchestrator runs that act next; saying ready again undoes a withdrawal.
 
