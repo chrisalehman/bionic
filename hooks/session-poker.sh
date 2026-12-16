@@ -166,11 +166,11 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add inherited <suite>   run that suite file, red in the regression's whole run, at the plan's base in a scratch tree: red there too is inherited debt, written as an inherited: line; green there is a regression, refused"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add review <record> --question <evidence|adversarial|structure> --reader <roster name>   record a review: the review proof with the question, reviewer, result and scope"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add walk <record>   register the walk: its | AC | verdict | why | table and one verdict: line, read as the critic's; one walk proof and one proof naming each CONFIRMED criterion go to the run's log, the plan unwritten; a record that leaves out a criterion the standing walk confirms is refused; one ev=walk line goes to the landing record"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all> '<reply>'   record the user's waiver of that question, or of all three, at the working head, one waiver event each in the run's log"
-  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> '<the user's words>' ['<why>']   record the user's waiver of that criterion, on words they typed in this session: one waiver event naming it in the run's log, which discharges it"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <evidence|adversarial|structure|all>   record the person's answer to that question's waiver ask, or of all three, at the working head, one waiver event each in the run's log; with no ask open it opens one and records nothing"
+  die "  bash ${HOOK_DIR}/session-poker.sh waive <AC-id> ['<why>']   record the person's answer to that criterion's waiver ask: one waiver event naming it in the run's log, which discharges it; with no ask open it opens one and records nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh release-check   run .bionic/config.yaml's release-check: command from the last release to the working head; record its log and a kind=check proof line, result=fail on a non-zero exit"
   die "  bash ${HOOK_DIR}/session-poker.sh regression-run --for <row>[,<row>…] [--why '<why>'] | --unplanned '<reason>' | --repeat --why '<why>' [--adds <minutes>] | [--repeat] --starter person --reason '<why>' [--detach]   run the regression in the working branch's checkout, .bionic/config.yaml's regression-command: command, else tests/run.sh whole (held to the full-run rules); write its log, opening head=<40-hex> dirty=<n> and closing rc=<n>, for proof-add regression to cite; --for names the planned whole runs it answers, and a point's run is held by that point's own rows alone, its log point-run-<row>-<head>.log for proof-add point; --repeat is one more full run once code has landed past the last one, recorded by a repeat event before it runs with the minutes of the plan's regression row, or with --adds where that row states none, and a further repeat is the person's; --starter names who started it, and person needs --reason; --detach starts it and returns"
-  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <defer|fix> '<the user's words>' '<why>' ['<changelog sentence>']   move a finding across the line on words the user typed in this session, a deferral with its one changelog sentence, as a finding event in the run's log"
+  die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> <defer|fix> '<why>' ['<changelog sentence>']   move a finding across the line on the person's answer to its ask, a deferral with its one changelog sentence, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh finding-move <record>#<n> fixed <row>   name the ## Tasks row that fixed a finding, landed before the review or after it, as a finding event in the run's log"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report [--rows] [--hand-holds [--since <ISO>] [--until <ISO>]] [<plan>]   the run's landings, waits and runs, folded from its landing record and the gate's requests; --rows adds a line per landed row; --hand-holds adds the count of escape-hatch uses by kind, folded from the lines their verbs wrote, over the window from the plan's approval to delivered:, or the window --since and --until name, and the window's two ends"
   die "  bash ${HOOK_DIR}/session-poker.sh landing-report --scorecard [<plan>]   the run's scorecard: human stops on the autonomous half, agent minutes after the final reply, the widest landing and human-wait minutes, each against its target, then the sheet's pace, correctness and waste (read-only)"
@@ -180,7 +180,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh stop-run <name|run id|request id> --why '<reason>' [--report-only] [--machine <caller>]   stop a detached run: TERM its process group, then KILL every group below it still alive; records rc=137 when it wrote no end. A gate request id, or a name holding no running detached run but one open request: ends the request (by=<session> why=<reason>) and TERMs its holder's group. Either way one hand event, what=stop-run with its reason, goes to the bound run's log, unless --machine names the tool's own caller (close-out's sweep), whose stop is no act by hand; with no reason the stop is refused and nothing is sent"
   die "  bash ${HOOK_DIR}/session-poker.sh width --why '<reason>'   answer the run's WIDTH question; it is asked again once a row lands, a wait moves or the room does"
   die "  bash ${HOOK_DIR}/session-poker.sh ${RA_USAGE}"
-  die "  bash ${HOOK_DIR}/session-poker.sh reply '<the user's reply>'   replay the user's one reply to the release approval card, all default or all recommended, into approve, waive and finding-move with their words"
+  die "  bash ${HOOK_DIR}/session-poker.sh reply   replay the person's replies to the release approval card, read from the conversation in the order typed, into approve, waive and finding-move"
   die "  bash ${HOOK_DIR}/session-poker.sh handoff ['<purpose>'] < sections   write the handoff document, .bionic/docs/record/handoffs/<date>-<slug>.md, bound or not: the kind line, the title, Summary, Goal, State (computed), Findings, Decisions, Ruled out, Open, Suggested skills and Next (composed, on stdin), the resume line last; prints the path and the resume line; bound, one handoff event in the run's log names the file, and the plan is never written"
   die "  bash ${HOOK_DIR}/session-poker.sh resume <handoff.md>   the one door: engage this session when it is not, bind the plan the file names, adopt and tick; print the run in a dozen lines (bound, step, agents running, landed since, owed now, watch) and the path of the recap file holding the rest (task-list:, settled:, open:, the step file). A closed or no-run file binds nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh promote <adr|design|requirement> <path>   copy one durable record into the project's tracked home (docs-tracked: in .bionic/config.yaml, docs/ when absent) as <home>/<kind>s/<name>, the run number dropped from the name; a plan, a log or a run record is refused and nothing is copied"
@@ -206,6 +206,8 @@ ruling_flags() {  # <args>... -> RULE_PARTS, RULE_REST; lib/roster.sh `ruling_ca
 [ $# -ge 1 ] || usage "a verb is required."
 # A verb's old spelling is refused; lib/alias.sh names the new one.
 VERB="$1"; shift
+# Set by the reply verb alone, from the message it read: a replayed verb records that message, read once.
+RP_TEXT=""; RP_MSG=""
 case "$VERB" in
   start) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh start <id>" ;;
   rule) RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh rule <writer> '<text>' --cause '<why>' --belongs '<where>' --adds <minutes>" ;;
@@ -502,11 +504,8 @@ case "$VERB" in
     done
     PV_KEY="$1"; PV_CHECK=1
     ;;
-  # reply <the user's reply>: its words, and whether the user typed them, are the verb's refusals (1).
   reply)
-    { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } \
-      || usage "reply takes exactly one argument: the user's reply to the release approval card, verbatim."
-    RP_TEXT="$1"
+    [ $# -eq 0 ] || usage "reply takes no words: the person's reply to the release approval card is read from the conversation, never passed."
     ;;
   # A key's shape is the usage error (2); whether it names anything on the page is the verb's refusal (1).
   release-approval)
@@ -633,32 +632,29 @@ $1"; shift ;;
       case "${PF_EVID##*/}" in ''|*[!A-Za-z0-9._-]*) usage "$PF_USAGE" ;; esac
     fi
     ;;
-  # waive <question|AC-id> <reply> [<why>]: a missing or blank operand is the usage error; whether the question is
-  # one, and the reply's shape, are the verb's refusals (1).
+  # waive <question|AC-id> [<why>]: the waiver is the person's answer to the ask waive:<it>, read by the verb.
   waive)
     WV_WHY_RAW=""
     case "${1:-}" in
-      evidence|adversarial|structure|all|'') [ $# -eq 2 ] || set -- ;;
+      evidence|adversarial|structure|all|'') [ $# -eq 1 ] || set -- ;;
       *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) set -- ;;
-      *) [ $# -eq 2 ] || { [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] && WV_WHY_RAW="$3"; } || set -- ;;
+      *) [ $# -eq 1 ] || { [ $# -eq 2 ] && [ -n "${2//[[:space:]]/}" ] && WV_WHY_RAW="$2"; } || set -- ;;
     esac
-    if [ $# -lt 2 ] || [ -z "$1" ] || [ -z "${2//[[:space:]]/}" ]; then
-      usage "waive takes the question (evidence, adversarial, structure or all) and the user's reply, verbatim; or a criterion, the user's words as typed, and optionally why."
-    fi
-    WV_Q="$1"; WV_REPLY="$2"
+    [ -n "${1:-}" ] || usage "waive takes the question (evidence, adversarial, structure or all), or a criterion and optionally why: the person's waiver is read from the conversation, never passed."
+    WV_Q="$1"
     ;;
-  # finding-move <record>#<n> defer|fix <words> <why> [<changelog sentence>], on words the person typed (else 1);
+  # finding-move <record>#<n> defer|fix <why> [<changelog sentence>], on the person's answer to its ask (else 1);
   # fixed|carried <row>, the row that fixed it or whose landing closes it; stated <sentence>, which moves nothing.
   # Any other shape is the usage error; a row the table does not carry is the verb's refusal (1).
   finding-move)
-    FM_USAGE="finding-move takes <record>#<n>, defer or fix, the user's words as typed, and why, and for defer optionally its changelog sentence; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
+    FM_USAGE="finding-move takes <record>#<n>, defer or fix, and why, and for defer optionally its changelog sentence, the person's answer read from the conversation; or <record>#<n>, fixed, and the row that fixed it; or <record>#<n>, carried, and the row whose landing closes it; or <record>#<n>, stated, and its Known-limits sentence."
     FM_ROW=""; FM_SENT_RAW=""
     case "${2:-}" in
       stated) [ $# -eq 3 ] && [ -n "${3//[[:space:]]/}" ] || usage "$FM_USAGE"; FM_SENT_RAW="$3"; set -- "$1" "$2" ;;
       defer|fix)
-        { [ $# -eq 4 ] || { [ $# -eq 5 ] && [ "$2" = defer ] && [ -n "${5//[[:space:]]/}" ]; }; } \
-          && [ -n "${3//[[:space:]]/}" ] && [ -n "${4//[[:space:]]/}" ] || usage "$FM_USAGE"
-        FM_SENT_RAW="${5:-}" ;;
+        { [ $# -eq 3 ] || { [ $# -eq 4 ] && [ "$2" = defer ] && [ -n "${4//[[:space:]]/}" ]; }; } \
+          && [ -n "${3//[[:space:]]/}" ] || usage "$FM_USAGE"
+        FM_SENT_RAW="${4:-}" ;;
       fixed|carried)
         [ $# -eq 3 ] || usage "$FM_USAGE"
         case "$3" in T[0123456789]*) : ;; *) usage "$FM_USAGE" ;; esac
@@ -671,8 +667,8 @@ $1"; shift ;;
       *) usage "finding-move: '$1' is not <record>#<n>." ;;
     esac
     case "${1##*#}" in *[!0123456789]*) usage "finding-move: '$1' is not <record>#<n>." ;; esac
-    FM_ID="$1"; FM_TO="$2"; FM_RAW="${3:-}"; FM_WHY_RAW="${4:-}"
-    [ -z "$FM_ROW" ] || FM_RAW=""
+    FM_ID="$1"; FM_TO="$2"; FM_WHY_RAW=""
+    [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ] || FM_WHY_RAW="$3"
     ;;
   # No operand: the range is the last release to the working head.
   release-check)
