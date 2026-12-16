@@ -290,8 +290,8 @@ expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card
 fc_typed "$FC_WD" "$FC_WR"
 fc_unpage "$FC_SEED"
 
-section "§COVERED: a failed review its fix landing answered reads covered on the card, naming the landing, and the sitrep counts it as the card does"
-# fails-when: the Reviews line prints failing after the fix landed, misses its landing, or reads covered before it; or the sitrep's failed count differs from the card's.
+section "§COVERED: a failed review its fix landing answered stays failing, with the reason unconfirmed, and the judge, the card and the sitrep read one state"
+# fails-when: the judge rewrites the failed result from its fixed findings, so the question reads covered after the fix landed; a fix answering one of two findings reads unconfirmed; the card or the sitrep reads a state the judge does not.
 printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer drops its error\nshown: 1 bash tests/a.test.sh\nsentence: 1 an error in the x writer goes unreported\n\nwhat the reader found\n' \
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-fail.md"
 FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)"
@@ -305,38 +305,41 @@ cv_sitrep_failed() {  # [<poker>] -> the sitrep's failed review count over PFC
   fc_in "${1:-$POKER}" sitrep "$PFC" 2>/dev/null \
     | sed -n 's/^reviews: [0-9]* passed, \([0-9]*\) failed, .*/\1/p'
 }
+cv_judge() {  # -> the judge's adversarial state and its reason, `<state>|<reason>`, at the working head
+  fc_lib 'facts_reviews "$2" "$4"' "$(git -C "$RFC" rev-parse wave/01-fixture)" | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'
+}
 fc_plan "$FC_GOOD
 $FC_CV_FAIL"
 fc_page --preview
 expect_contains "COVERED-0 precondition: the Reviews section renders the adversarial line" "adversarial — " "$(cv_reviews)"
 expect_contains "COVERED-0b the control: before any fix lands the adversarial line reads failing" "failing" "$(cv_adv)"
-FC_CV0_CARD="$(cv_card_failing)"; FC_CV0_SR="$(cv_sitrep_failed)"
-expect_eq "COVERED-0c …and the card's failing lines and the sitrep's failed count agree: one each" "1|1" "$FC_CV0_CARD|$FC_CV0_SR"
+expect_eq "COVERED-0c …the judge reads it failing with no reason yet, and the card's failing lines and the sitrep's failed count agree: one each" \
+  "failing||1|1" "$(cv_judge)|$(cv_card_failing)|$(cv_sitrep_failed)"
 FC_CV_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix the adversarial reading asked for')"
 fc_published T4 "$FC_CV_F" > "$FC_SEED"
 cv_t4_row() {  # <page> -> the page with T4's Tasks row after T2's, dispatched
   awk '{ print } /^\| T2 \|/ { print "| T4 | 4 | build | fix the x error · born: review | — | 30 | REQ-1 | lib/x.sh | — |" }' "$1" > "$1.new" && mv "$1.new" "$1"
   printf 'run/v1|ev=dispatch|row=T4|name=implementor|at=\n' >> "$FC_EV"
 }
+FC_CV_BORN="run/v1|ev=born|row=T4|reason=review S2 on|finding=record/wave-x/adversarial-fail.md#1|at=2026-10-12T12:45:00Z"
 fc_plan "$FC_GOOD
 $FC_CV_FAIL
-run/v1|ev=born|row=T4|reason=review S2 on|finding=record/wave-x/adversarial-fail.md#1|at=2026-10-12T12:45:00Z" "" cv_t4_row
+$FC_CV_BORN" "" cv_t4_row
 fc_page --preview
-expect_contains "COVERED-1 AC-13.1 the fix landed at the head: the adversarial line reads covered" "covered" "$(cv_adv)"
-expect_absent "COVERED-1b …and no longer failing (COVERED-1 read the same line)" "failing" "$(cv_adv)"
-expect_contains "COVERED-1c …naming the covering landing, its row and commit" "T4 at ${FC_CV_F:0:8}" "$(cv_adv)"
-# fails-when: a covered reading that failed or flagged draws the pass mark, or its line does not say the result.
-expect_eq "COVERED-1d …the covered fail draws no pass mark and says its result; the evidence pass beside it keeps ✅" \
-  "➖|result fail|✅" "$(cv_mark adversarial)|$(cv_adv | /usr/bin/grep -o 'result fail')|$(cv_mark evidence)"
+expect_eq "COVERED-1 AC-3.1 the fix landed at the head and no reading came after: the judge reads the question failing, with the reason unconfirmed" \
+  "failing|unconfirmed" "$(cv_judge)"
+expect_contains "COVERED-1b …the card's adversarial line says the same state and reason" "failing, unconfirmed" "$(cv_adv)"
+expect_absent "COVERED-1c …and never covered (COVERED-1b read the same line)" "covered" "$(cv_adv)"
+expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it keeps ✅" "✖️|✅" "$(cv_mark adversarial)|$(cv_mark evidence)"
 FC_CV1_CARD="$(cv_card_failing)"; FC_CV1_SR="$(cv_sitrep_failed)"
-expect_eq "COVERED-2 the sitrep's failed count over the same fixture agrees with the card: none failing on either" "0|0" "$FC_CV1_CARD|$FC_CV1_SR"
-FC_CVM="$TMPROOT/cv-mut"; mkdir -p "$FC_CVM/payload"
-cp -R "$BIONIC_HOOKS_DIR" "$FC_CVM/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$FC_CVM/payload/scripts"
-sed 's/if \[ "\$jrc" -ne 2 \]; then/if false; then/' "$BIONIC_HOOKS_DIR/poker/sitrep.sh" > "$FC_CVM/hooks/poker/sitrep.sh"
-expect_eq "COVERED-3 the plant changed the copy's sitrep (it reads the one reader today)" "1" \
-  "$(cmp -s "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$FC_CVM/hooks/poker/sitrep.sh" && echo 0 || echo 1)"
-expect_eq "COVERED-3b …and the planted sitrep counts the fixed review failed while the card reads none: the readers diverge" "0|1" \
-  "$FC_CV1_CARD|$(cv_sitrep_failed "$FC_CVM/hooks/session-poker.sh")"
+expect_eq "COVERED-2 the sitrep's failed count over the same fixture agrees with the card: one failing on each" "1|1" "$FC_CV1_CARD|$FC_CV1_SR"
+# fails-when: the reason is given when a finding that fails the reading is still open.
+cp "$FC_REC/adversarial-fail.md" "$TMPROOT/cv-one.md"
+printf 'finding: 2 S2 on lib/x.sh:1 the x reader drops its error too\nshown: 2 bash tests/a.test.sh\n' >> "$FC_REC/adversarial-fail.md"
+sed -i '' 's/^findings: 1$/findings: 2/' "$FC_REC/adversarial-fail.md"
+expect_eq "COVERED-2b with a second failing finding no fix answers, the question reads failing with no reason (COVERED-1's extractor)" \
+  "failing|" "$(cv_judge)"
+cp "$TMPROOT/cv-one.md" "$FC_REC/adversarial-fail.md"
 # fails-when: a reviewer's `unrun:` note is not drawn, or is drawn with no landing beside it whose suite ran it or whose census lines name its code.
 cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn, and T4's landing beside it
   sed -i '' '/^unrun:/d' "$FC_REC/adversarial-fail.md"; printf 'unrun: 1 %s\n' "$1" >> "$FC_REC/adversarial-fail.md"; printf '%s\n' "$2" > "$RFC/tests/CENSUS.md"
@@ -344,6 +347,23 @@ cv_unrun() {  # <note> <census line> -> yes|yes when the finding's note is drawn
 }
 expect_eq "COVERED-5 AC-7.2 a finding's note of code not run again draws beside it the landing whose suite's census lines name that code; a suite named is matched by the landing that ran it; a census naming it only for a suite no landing ran draws the note with no landing" \
   "yes|yes~yes|yes~yes|" "$(cv_unrun lib/x.sh 'a.test.sh | §A | keep | lib/x.sh: the writer | none')~$(cv_unrun a.test.sh 'b.test.sh | §B | keep | lib/y.sh | none')~$(cv_unrun lib/x.sh 'b.test.sh | §B | keep | lib/x.sh | none')"
+# fails-when: the person's waiver covers the question on the judge but not on the card or the sitrep, or a sitrep counting by the recorded result is not told apart from one reading the judge.
+FC_CV_W="run/v1|ev=waiver|question=adversarial|head=$FC_CV_F|by=$GIT_AUTHOR_NAME|said=ship it|at=2026-10-12T14:20:00Z"
+fc_plan "$FC_GOOD
+$FC_CV_FAIL
+$FC_CV_BORN
+$FC_CV_W" "" cv_t4_row
+fc_page --preview
+FC_CV3_CARD="$(cv_card_failing)"
+expect_eq "COVERED-3 the person's waiver covers it: the judge reads covered, the card draws no fail mark and the sitrep counts none failed" \
+  "covered||➖|0|0" "$(cv_judge)|$(cv_mark adversarial)|$FC_CV3_CARD|$(cv_sitrep_failed)"
+FC_CVM="$TMPROOT/cv-mut"; mkdir -p "$FC_CVM/payload"
+cp -R "$BIONIC_HOOKS_DIR" "$FC_CVM/hooks" && cp -R "$BIONIC_HOOKS_DIR/../payload/scripts" "$FC_CVM/payload/scripts"
+sed 's/if \[ "\$jrc" -ne 2 \]; then/if false; then/' "$BIONIC_HOOKS_DIR/poker/sitrep.sh" > "$FC_CVM/hooks/poker/sitrep.sh"
+expect_eq "COVERED-3a the plant changed the copy's sitrep (it reads the one reader today)" "1" \
+  "$(cmp -s "$BIONIC_HOOKS_DIR/poker/sitrep.sh" "$FC_CVM/hooks/poker/sitrep.sh" && echo 0 || echo 1)"
+expect_eq "COVERED-3b …and the planted sitrep counts the waived review failed while the card reads none: the readers diverge" "0|1" \
+  "$FC_CV3_CARD|$(cv_sitrep_failed "$FC_CVM/hooks/session-poker.sh")"
 fc_reset
 rm -f "$FC_SEED" "$FC_REC"/release-approval-*.md "$FC_REC/adversarial-fail.md" "$RFC/tests/CENSUS.md"
 printf 'question: adversarial\nresult: flag\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S3 off lib/x.sh:1 a name could be plainer\n\nwhat the reader found\n' \
@@ -366,6 +386,28 @@ $(fc_line check "$(git -C "$RFC" rev-parse HEAD)" 2026-10-12T14:30:00Z record/wa
 expect_eq "COVERED-6 (cv5) every review question holds at the merge of plugin.json and a promoted design" "covered" "$(cv_merge payload/.claude-plugin/plugin.json docs/designs/x.md)"
 expect_eq "COVERED-6b (cv5b) …and a question reads uncovered when one path outside both lists rides the merge" "uncovered" "$(cv_merge payload/.claude-plugin/plugin.json docs/designs/x.md payload/scripts/lib/x.sh)"
 fc_reset
+
+section "§WAIVE-CLOSED: the release approval asks the judge for a waiver's ask: a question it reads covered puts no waiver decision, and its ask closes"
+# fails-when: the card's loop puts a waiver decision for every open waive ask whatever the judge reads, so a question whose newest reading passed at the head still asks to be waived and its ask stays open.
+printf 'question: structure\nresult: fail\nscope: piece\nreviewed: %s..%s\nfindings: 1\nfinding: 1 S2 on lib/x.sh:1 the x writer sizes the page twice\nshown: 1 cat lib/x.sh\nsentence: 1 the page is sized twice\n\nwhat the reader found\n' \
+  "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/structure-fail.md"
+WC_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/structure-fail.md structure w-read fail piece)"
+fc_record structure-pass structure piece
+WC_PASS="$(fc_line review "$FC_C" 2026-10-12T12:40:00Z record/wave-x/structure-pass.md structure w-read pass piece)"
+wc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open waive:structure "waiver: structure" "proof-add: the structure review failed"' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
+wc_draw() {  # <events> -> `<waive:structure decisions on the page>|<waive:structure asks open after the draw>`
+  fc_plan "$1"; wc_ask
+  local o; o="$(fc_owed | gc -x waive:structure)"; fc_page
+  printf '%s|%s|%s' "$o" "$(fc_keys | gc -x waive:structure)" "$(fc_owed | gc -x waive:structure)"
+}
+expect_eq "WC-1 the control: with the failed reading newest, the ask is open, the card puts its waiver decision and the ask stays open" \
+  "1|1|1" "$(wc_draw "$FC_GOOD
+$WC_FAIL")"
+expect_eq "WC-2 AC-28.1 a passing reading after it at the head: the open ask gets no waiver decision on the card (WC-1's extractor), and no such ask is open after it" \
+  "1|0|0" "$(wc_draw "$FC_GOOD
+$WC_FAIL
+$WC_PASS")"
+fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the card's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.
@@ -695,8 +737,8 @@ run/v1|ev=born|row=T6|reason=review S1 on|finding=$FC_FID|at=2026-10-12T10:41:00
 fc_page; OW_CARD="$(fc_out sed -n 's/.*\(run\.so-far: .*\)/\1/p')"
 OW_SHEET="$(fc_in "$POKER" sitrep "$PFC" 2>/dev/null | /usr/bin/grep '^run\.so-far: ')"
 expect_eq "OW-0 precondition: the card renders and both print a so-far line" "0|yes|yes" "$FC_RC|$(fc_has "$OW_CARD" 'so-far: ')|$(fc_has "$OW_SHEET" 'so-far: ')"
-expect_eq "OW-1 T4 hand-added, T5 born own, T6 born of a review: the card's calls count two tasks added, and calls.md lists T4 and T5" "yes|1|1" \
-  "$(fc_has "$(fc_call_lines | fc_flat)" '2 tasks added')|$(fc_calls born | gc -x 'T4, added to the plan after its approval — no reason recorded')|$(fc_calls born | gc -x 'T5, born on its own call — no reason recorded')"
+expect_eq "OW-1 T4 hand-added, T5 born own, T6 born of a review: the card's calls count two tasks added, and calls.md lists T4 and T5, each at its row's size" "yes|1|1" \
+  "$(fc_has "$(fc_call_lines | fc_flat)" '2 tasks added')|$(fc_calls born | gc -x 'T4, added to the plan after its approval — no reason recorded · adds 30 min')|$(fc_calls born | gc -x 'T5, born on its own call — no reason recorded · adds 30 min')"
 expect_eq "OW-2 the sheet lists the two rows on its so-far line, and the card's so-far line does not" "yes|" \
   "$(fc_has "$OW_SHEET" " · 2 rows made on the orchestrator's own call: T4, T5")|$(fc_has "$OW_CARD" "own call")"
 expect_eq "OW-3 T6 is counted on neither" "|0" "$(fc_has "$OW_SHEET" T6)|$(fc_calls born | gc '^T6')"
@@ -735,9 +777,10 @@ expect_eq "LE-2 a run with no late end: the card renders and prints no late-end 
 
 section "§CALLS: the orchestrator's calls are one section, one line of counts by sort and calls.md, whatever their number"
 # fails-when: twenty calls take more lines than five; the section names no record, or its record lists a call without its
-# reason; the card prints a call anywhere else: a count line of calls or raises, or the so-far line's rows.
+# reason; the card prints a call anywhere else: a count line of calls or raises, or the so-far line's rows. An entry
+# of calls.md ends in no minutes and does not say none is recorded, or the person's raise is not listed as theirs.
 ca_rulings() {  # <n> -> n design calls, each with its cause and what was decided
-  awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=ruling|id=d%d|recorded=%d|writer=-|cause=cause %d|belongs=lib/x.sh|answer=pass|by=rule|text=call %d|at=2026-10-12T10:%02d:00Z\n", i, 1792000000 + i, i, i, i }'
+  awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "run/v1|ev=ruling|id=d%d|recorded=%d|writer=-|cause=cause %d|belongs=lib/x.sh|adds=15|answer=pass|by=rule|text=call %d|at=2026-10-12T10:%02d:00Z\n", i, 1792000000 + i, i, i, i }'
 }
 fc_plan "$FC_GOOD
 $(ca_rulings 5)"; fc_page; CA_5="$(fc_call_lines)"; CA_5N="$(fc_calls design | gc .)"
@@ -749,29 +792,32 @@ expect_eq "CA-1 AC-12.1 twenty calls take the lines five take, and each names ca
   "$(printf '%s\n' "$CA_5" | gc .)|yes|yes" \
   "$(printf '%s\n' "$CA_20" | gc .)|$(fc_has "$(printf '%s\n' "$CA_5" | fc_flat)" '— record/wave-x/calls.md')|$(fc_has "$(printf '%s\n' "$CA_20" | fc_flat)" '— record/wave-x/calls.md')"
 expect_eq "CA-2 calls.md lists each call with what was decided and its reason" "1" \
-  "$(fc_calls design | gc -x 'd7: call 7 — because cause 7 · opinion pass · review unanswered')"
+  "$(fc_calls design | gc -x 'd7: call 7 — because cause 7 · opinion pass · review unanswered · adds 15 min')"
 
-# One call of each sort the orchestrator makes, and a raise and a repeat the person made, which are no call of its.
+# One call of each sort the orchestrator makes, a raise the person made, listed as theirs, and a repeat the person made,
+# which is no call.
 CA_EVS="$FC_GOOD
-run/v1|ev=ruling|id=f1|row=T7|recorded=1792000300|writer=-|cause=three rows fix lib/x.sh|belongs=lib/x.sh|answer=pass|by=fourth-fix|text=split the reader|at=2026-10-12T10:40:00Z
-run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T7|why=the fourth fix is owed past the cap|at=2026-10-12T10:41:00Z
+run/v1|ev=ruling|id=f1|row=T7|recorded=1792000300|writer=-|cause=three rows fix lib/x.sh|belongs=lib/x.sh|answer=pass|by=fourth-fix|text=split the reader|adds=20|at=2026-10-12T10:40:00Z
+run/v1|ev=raise|allowance=fix-cap|from=2|to=3|by=orchestrator|row=T7|why=the fourth fix is owed past the cap|adds=30|at=2026-10-12T10:41:00Z
 run/v1|ev=born|row=T7|reason=review S2 on|at=2026-10-12T10:41:30Z
-run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=orchestrator|why=code landed past the full run|at=2026-10-12T10:42:00Z
-run/v1|ev=ruling|id=b5|row=T5|recorded=1792000400|writer=-|cause=the tick misreads a row|belongs=lib/x.sh|answer=pass|by=task-add|text=Read the row.|at=2026-10-12T10:43:00Z
+run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=orchestrator|why=code landed past the full run|adds=45|at=2026-10-12T10:42:00Z
+run/v1|ev=ruling|id=b5|row=T5|recorded=1792000400|writer=-|cause=the tick misreads a row|belongs=lib/x.sh|answer=pass|by=task-add|text=Read the row.|adds=25|at=2026-10-12T10:43:00Z
 run/v1|ev=born|row=T5|reason=own|at=2026-10-12T10:43:30Z
 run/v1|ev=born|row=T6|reason=review S4 off|judged=a leftover in code this run opened|by=orchestrator|at=2026-10-12T10:44:00Z
-run/v1|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=Pat|said=raise tests to 12000|at=2026-10-12T10:45:00Z
+run/v1|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=Pat|said=raise tests to 12000|adds=10|at=2026-10-12T10:45:00Z
 run/v1|ev=repeat|head=$FC_R|from=$FC_C|by=person|why=run it once more|at=2026-10-12T10:46:00Z"
 fc_plan "$CA_EVS"; fc_page; CA_OUT="$FC_OUT"; CA_SEC="$(fc_call_lines | fc_flat)"
 expect_eq "CA-3 precondition: the card draws the section" "0|yes" "$FC_RC|$(fc_has "$CA_SEC" "Orchestrator's calls — ")"
-expect_eq "CA-4 AC-19.1 the section counts the fourth fix, the raise and the repeat, each in its sort, and the two tasks added" \
-  "Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added — record/wave-x/calls.md" "$CA_SEC"
-expect_eq "CA-5 AC-19.1 calls.md lists the three with their reasons" "1|1|1" \
-  "$(fc_calls fourth-fix | gc -x 'T7: split the reader — because three rows fix lib/x.sh · opinion pass')|$(fc_calls raise | gc -x 'T7: fix-cap 2 to 3 — because the fourth fix is owed past the cap')|$(fc_calls repeat | gc -x "at ${FC_R:0:8}: a full run again, past ${FC_C:0:8} — because code landed past the full run")"
-expect_eq "CA-6 a task born on its own call and one born of a finding the policy leaves out are listed with their reasons; a review-born one is not" "1|1|0" \
-  "$(fc_calls born | gc -x 'T5, born on its own call: Read the row. — because the tick misreads a row')|$(fc_calls born | gc -x 'T6, born of a finding the fix policy leaves out — because a leftover in code this run opened')|$(fc_calls born | gc '^T7')"
-expect_eq "CA-7 the person's raise and repeat are no call of the orchestrator's: in the record, and on neither the section nor calls.md" "1|1|0|0" \
-  "$(fc_facts raise | gc 'overrun-tests 10000 to 12000')|$(fc_facts repeat | gc 'run it once more')|$(fc_calls raise | gc 'overrun-tests')|$(fc_calls repeat | gc 'run it once more')"
+expect_eq "CA-4 AC-19.1 AC-35.1 the section counts the fourth fix, the raise and the repeat, each in its sort, the two tasks added, and the person's raise as theirs" \
+  "Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" "$CA_SEC"
+expect_eq "CA-5 AC-19.1 AC-35.1 calls.md lists the three with their reasons and the minutes each adds" "1|1|1" \
+  "$(fc_calls fourth-fix | gc -x 'T7: split the reader — because three rows fix lib/x.sh · opinion pass · adds 20 min')|$(fc_calls raise | gc -x 'T7: fix-cap 2 to 3 — because the fourth fix is owed past the cap · adds 30 min')|$(fc_calls repeat | gc -x "at ${FC_R:0:8}: a full run again, past ${FC_C:0:8} — because code landed past the full run · adds 45 min")"
+expect_eq "CA-6 AC-35.1 a task born on its own call and one born of a finding the policy leaves out are listed with their reasons and minutes, the second naming no row of the plan; a review-born one is not" "1|1|0" \
+  "$(fc_calls born | gc -x 'T5, born on its own call: Read the row. — because the tick misreads a row · adds 25 min')|$(fc_calls born | gc -x 'T6, born of a finding the fix policy leaves out — because a leftover in code this run opened · adds not recorded')|$(fc_calls born | gc '^T7')"
+expect_eq "CA-7 AC-35.1 the person's raise is listed in calls.md as theirs with its minutes, and leaves the record; their repeat is no call" "1|0|1|0" \
+  "$(fc_calls person-raise | gc -xF 'overrun-tests 10000 to 12000 — because Pat raised it: "raise tests to 12000" · adds 10 min')|$(fc_facts raise | gc 'overrun-tests 10000 to 12000')|$(fc_facts repeat | gc 'run it once more')|$(fc_calls repeat | gc 'run it once more')"
+expect_eq "CA-7b AC-35.1 every entry of calls.md ends in its minutes, or says none is recorded" "6|6" \
+  "$(gc '^- ' "$FC_REC/calls.md")|$(gc -E '^- .* · adds ([0-9]+ min|not recorded)$' "$FC_REC/calls.md")"
 CA_REST="$(printf '%s\n' "$CA_OUT" | awk 'f && $0 == "" { f = 0 } index($0, "Orchestrator'"'"'s calls — ") == 1 { f = 1 } !f')"
 expect_eq "CA-8 AC-12.1 no other line of the card prints a call: no count of calls or raises, no row the orchestrator added (the rest of the card read: its Tests block)" \
   "yes|0|0|0|0" \
@@ -780,17 +826,25 @@ fc_plan "$FC_GOOD"; fc_page
 expect_eq "CA-9 a run with no call: the section says none, and the card renders" "0|Orchestrator's calls — none" "$FC_RC|$(fc_call_lines | fc_flat)"
 
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
-# fails-when: an amendment is on no line of the card; calls.md omits it, its words or what it adopted; a run with no
-# amendment reads otherwise than before.
+# fails-when: an amendment is on no line of the card; calls.md omits it, its words, what it adopted or the minutes of the
+# rows it added; a run with no amendment reads otherwise than before.
 AM_EVS="$FC_GOOD
 run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|at=2026-10-12T10:50:00Z
 run/v1|ev=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|first=2026-10-12T09:00:00Z|added=T5|changed=T1|allowances=overrun-tools|at=2026-10-12T10:50:00Z
 run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=drop T6|via=amend|at=2026-10-12T10:55:00Z
-run/v1|ev=approval|key=step3|by=Pat|said=drop T6|via=amend|first=2026-10-12T09:00:00Z|dropped=T6|at=2026-10-12T10:55:00Z"
-fc_plan "$AM_EVS"; fc_page; AM_SEC="$(fc_call_lines | fc_flat)"
+run/v1|ev=approval|key=step3|by=Pat|said=drop T6|via=amend|first=2026-10-12T09:00:00Z|dropped=T6|at=2026-10-12T10:55:00Z
+run/v1|ev=published|row=T5|commit=$FC_C|at=2026-10-12T10:56:00Z"
+# The row the first amendment adds, kept as approved, so it is the amendment's and no task added after the approval.
+am_edit() {
+  awk '{ print } /^\| T3 \|/ { print "| T5 | 4 | build | the y writer | — | 40 | REQ-1 | lib/y.sh | — |" }' "$1" > "$1.new" && mv "$1.new" "$1" || return 1
+  bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$1"
+}
+fc_plan "$AM_EVS" "" am_edit; fc_page; AM_SEC="$(fc_call_lines | fc_flat)"
 expect_eq "AM-1 two amendments: the line of calls counts them, naming calls.md" "0|Orchestrator's calls — 2 plan amendments — record/wave-x/calls.md" "$FC_RC|$AM_SEC"
-expect_eq "AM-2 calls.md lists each with what it adopted and the person's words" "1|1" \
-  "$(fc_calls amend | gc -xF 'added T5; changed T1; allowances added overrun-tools — because Pat approved it: "take T5 and the tools room"')|$(fc_calls amend | gc -xF 'dropped T6 — because Pat approved it: "drop T6"')"
+expect_eq "AM-2 calls.md lists each with what it adopted and the person's words, and the minutes of the rows it added" "1|1" \
+  "$(fc_calls amend | gc -xF 'added T5; changed T1; allowances added overrun-tools — because Pat approved it: "take T5 and the tools room" · adds 40 min')|$(fc_calls amend | gc -xF 'dropped T6 — because Pat approved it: "drop T6" · adds 0 min')"
+# The approved text goes back to the page the sections after this one were written against.
+fc_page15 > "$TMPROOT/am-page" && bash -c '. "$1/seal.sh" && _seal_place "$2" && cp "$3" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$PFC" "$TMPROOT/am-page"
 fc_plan "$FC_GOOD"; fc_page
 expect_eq "AM-3 a run with no amendment: the line says none, and calls.md lists none" "0|Orchestrator's calls — none|0" "$FC_RC|$(fc_call_lines | fc_flat)|$(fc_calls amend | gc .)"
 
@@ -810,8 +864,8 @@ run/v1|ev=instruct|act=given|id=I3|said=$IN_W and so on|at=2026-10-12T10:35:30Z
 run/v1|ev=raise|from=2|to=3|row=T9|by=orchestrator|at=2026-10-12T10:36:00Z"
 fc_plan "$RU_EVS"; fc_page; RU_OUT="$(fc_out fc_flat)"
 expect_eq "RU-0 precondition: the card renders (exit 0) and draws its Tests block" "0|yes" "$FC_RC|$(fc_has "$RU_OUT" 'whole suite: ')"
-expect_eq "RU-1 r1, r2 kept over the objection, and r3 with no answer: an entry each, and three design calls counted" "1|1|1|yes" \
-  "$(fc_calls design | gc -x 'r1 — because c · opinion pass · review PASS')|$(fc_calls design | gc -x 'r2 — because c · opinion object · kept over-objection · fallback f · review FAIL')|$(fc_calls design | gc -x 'r3 — because c · opinion not asked · review unanswered')|$(fc_has "$RU_OUT" "Orchestrator's calls — 3 design calls · 1 raise of the fix cap")"
+expect_eq "RU-1 r1, r2 kept over the objection, and r3 with no answer: an entry each, written before calls carried minutes, so none is recorded, and three design calls counted" "1|1|1|yes" \
+  "$(fc_calls design | gc -x 'r1 — because c · opinion pass · review PASS · adds not recorded')|$(fc_calls design | gc -x 'r2 — because c · opinion object · kept over-objection · fallback f · review FAIL · adds not recorded')|$(fc_calls design | gc -x 'r3 — because c · opinion not asked · review unanswered · adds not recorded')|$(fc_has "$RU_OUT" "Orchestrator's calls — 3 design calls · 1 raise of the fix cap")"
 
 section "§INSTRUCTIONS: the card counts each standing instruction with no home, and none that has one"
 # fails-when: rr_facts reads no instruction lines, or names a disposed one.
@@ -822,47 +876,52 @@ expect_eq "IN-2 the record keeps long words whole" "yes" "$(fc_has "$(fc_facts i
 section "§RAISES: an allowance the approved plan states is raised on the person's words, and every reader of it reads the raise"
 # fails-when: a raise line of the run's log is absent from the card; budget-rule, the code room or the fix cap reads the
 # approved text past a raise; a raise is written on words no prompt holds, for an allowance the plan does not state, or
-# names the person with no words beside it.
+# names the person with no words beside it, or with no minutes.
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 ra_said() { gc '|ev=raise|' "$FC_LOG" || :; }
 ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
 expect_eq "RA-1 a raise line written before raises named their allowance reads as the fix cap's: listed with its row among the calls, and the cap is its 3" \
-  "1|3" "$(fc_calls raise | gc -x 'T9: fix-cap 2 to 3 — no reason recorded')|$(ra_lib units_fix_cap "$PFC")"
+  "1|3" "$(fc_calls raise | gc -x 'T9: fix-cap 2 to 3 — no reason recorded · adds not recorded')|$(ra_lib units_fix_cap "$PFC")"
 fc_plan "$FC_GOOD
 run/v1|ev=approval|key=size-room|by=fixture|said=room for T9: 47,000 characters|n=47000|at=2026-10-12T10:20:00Z" "" ra_rule
 ( cd "$RFC" && bash -c '. "$1/owed.sh" && owed_approved_keep "$2"' _ "$FC_LIB" "$PFC" ) || echo "RA: the approved text of $PFC was not kept"
 RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
 expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, the person approved a room of 47,000, the cap is its rigor's default" \
   "0 10000 approved|47000 fixture|1" "$RA_BEFORE"
-poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000'; RA_UNSAID="$RC|$(ra_said)|$(fc_has "$OUT" 'a raise is the user')"
+poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000' --adds 10; RA_UNSAID="$RC|$(ra_said)|$(fc_has "$OUT" 'a raise is the user')"
 expect_eq "RA-3 words no prompt holds: refused (exit 1) by the words check, nothing appended" "1|0|yes" "$RA_UNSAID"
 said_as typed "$RFC" 'raise tests to 12000' 'raise tools to 900' 'room to 50,000' 'Give T9 one more fix: fix-cap 4' 'down to 9000'
-poke "$RFC" approve raise overrun-tools 900 'raise tools to 900'; RA_UNSTATED="$RC|$(ra_said)"
+poke "$RFC" approve raise overrun-tools 900 'raise tools to 900' --adds 10; RA_UNSTATED="$RC|$(ra_said)"
 expect_eq "RA-4 an allowance the approved plan does not state: refused (exit 1), nothing appended" "1|0" "$RA_UNSTATED"
 expect_contains "RA-4b …naming the allowance and the words" 'no overrun-tools to raise, so "raise tools to 900"' "$OUT"
-poke "$RFC" approve raise overrun-tests 9000 'down to 9000'
+poke "$RFC" approve raise overrun-tests 9000 'down to 9000' --adds 10
 expect_eq "RA-5 a number not above the allowance's value: refused (exit 1) naming it, nothing appended" "1|0|yes" \
   "$RC|$(ra_said)|$(fc_has "$OUT" '9000 is not above its value, 10000')"
 # fails-when: the raise reads the first digits, so T9 is the number.
-poke "$RFC" approve raise fix-cap 9 'Give T9 one more fix: fix-cap 4'
+poke "$RFC" approve raise fix-cap 9 'Give T9 one more fix: fix-cap 4' --adds 10
 expect_eq "RA-5b a number that stands in the message only inside T9: refused (exit 1) as not the number given, nothing appended" "1|0|yes" \
   "$RC|$(ra_said)|$(fc_has "$OUT" "'9' does not stand in the person's message")"
+poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000'
+expect_eq "RA-5c AC-35.1 a raise naming no task and stating no minutes: the usage error (exit 2) naming them, nothing appended" "2|0|yes" \
+  "$RC|$(ra_said)|$(fc_has "$OUT" "--adds <the minutes it adds>")"
 fc_ask budget:tests:T1 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
 fc_ask budget:code:T1 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
 fc_page --preview; RA_ASKED="$(fc_decisions | fc_flat)"
-poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000'; RA_RC="$RC"
-poke "$RFC" approve raise size-room 50,000 'room to 50,000'; RA_RC="$RA_RC|$RC"
-poke "$RFC" approve raise fix-cap 4 'Give T9 one more fix: fix-cap 4'; RA_RC="$RA_RC|$RC"
+poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000' --adds 10; RA_RC="$RC"
+poke "$RFC" approve raise size-room 50,000 'room to 50,000' --adds 10; RA_RC="$RA_RC|$RC"
+poke "$RFC" approve raise fix-cap 4 'Give T9 one more fix: fix-cap 4' --adds 10; RA_RC="$RA_RC|$RC"
 expect_eq "RA-6 the person's words raise each of the three kinds (exit 0 each)" "0|0|0" "$RA_RC"
 expect_eq "RA-7 AC-10.1 budget-rule tests prints 12000 approved+raise, the code room 50000 and the fix cap 4: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME|4" "$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
 expect_eq "RA-8 AC-9.2 the raise names the person beside the words they typed, and the allowance before and after" "1" \
-  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=raise tests to 12000|at=" "$FC_LOG")"
-RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
+  "$(gc "|ev=raise|allowance=overrun-tests|from=10000|to=12000|by=$GIT_AUTHOR_NAME|said=raise tests to 12000|adds=10|at=" "$FC_LOG")"
+RA_N="$(ra_said)"; RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 10 "$GIT_AUTHOR_NAME" '' >/dev/null; echo $?)"
 expect_eq "RA-9 AC-9.2 the one writer refuses a raise naming the person with no words (exit 2), nothing appended" "3|2|3" "$RA_N|$RA_W|$(ra_said)"
+RA_W="$(ra_lib allowance_raise "$PFC" overrun-tests 12000 13000 '' orchestrator '' >/dev/null; echo $?)"
+expect_eq "RA-9b AC-35.1 the one writer refuses a raise with no number of minutes (exit 2), nothing appended" "2|3" "$RA_W|$(ra_said)"
 fc_page; RA_OUT="$(fc_out fc_flat)"
-expect_eq "RA-10 AC-10.1 the person's raise is no call of the orchestrator's: its record lists it with its allowance, its value before and after and the words, and the card draws no line of it" "0|yes|0" \
-  "$FC_RC|$(fc_has "$(fc_facts raise)" "overrun-tests 10000 to 12000 · $GIT_AUTHOR_NAME: raise tests to 12000")|$(fc_out gc '10000 to 12000')"
+expect_eq "RA-10 AC-10.1 AC-35.1 the person's raise is theirs: calls.md lists it with its allowance, its value before and after, the words and its minutes, and the card draws no line of it" "0|yes|0" \
+  "$FC_RC|$(fc_has "$(fc_calls person-raise)" "overrun-tests 10000 to 12000 — because $GIT_AUTHOR_NAME raised it: \"raise tests to 12000\" · adds 10 min")|$(fc_out gc '10000 to 12000')"
 expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
   "yes|yes|0|yes|1" \
   "$(fc_has "$RA_ASKED" 'Not by reply: tests 9000/0')|$(fc_has "$RA_ASKED" 'Not by reply: code 900/0')|$(fc_decisions | gc 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Not by reply: code 900/0')|$(fc_owed | gc -x 'budget:code:T1')"
@@ -1053,7 +1112,7 @@ section "§FINDING-STANDS: a finding stands from the pass that raised it until i
 # Structure: a failing pass with one open S2 finding, then a clean pass that does not restate it. Adversarial: a pass whose
 # deferred finding states its sentence, then a pass restating it by its title; a pass whose finding a landed row fixes, then
 # a pass restating it. The newest pass of a question gives its verdict; its findings never end another pass's.
-# fails-when: a replaced pass's open finding leaves the standing list, the card or its ask when a later pass registers, or a
+# fails-when: a replaced pass's open finding leaves the standing list or the card when a later pass registers, or a
 # restated finding loses the sentence its earlier id carries, or keeps a fix the restating pass read.
 fst_rec() {  # <name> <question> <result> <count> [<line>...] -> a pass over B..C in the readers' grammar
   local n="$1" q="$2" r="$3" c="$4"; shift 4
@@ -1082,7 +1141,7 @@ fc_page --preview
 FST_DEC="$(fc_sdec)"
 expect_eq "(fst2) the card draws it awaiting the person's decision, and the structure verdict is the clean pass's" "1|✅" \
   "$(printf '%s\n' "$FST_DEC" | /usr/bin/grep -F "${FST_SAID%.}" | gc 'S2 .*(decision [0-9]')|$(cv_mark structure)"
-expect_eq "(fst3) the clean pass leaves the waive ask open, which the finding still owes" "1" "$(fc_owed | gc -x 'waive:structure')"
+expect_eq "(fst3) the clean pass closes the waive ask, as the judge reads the question covered; the finding stands on its own (fst1, fst2)" "0" "$(fc_owed | gc -x 'waive:structure')"
 rm -f "$FC_REC"/critic-structure*.md "$FC_REC"/release-approval-*.md "$(roster_of "$RFC")"
 
 # A restated finding is the same finding: the sentence stated on its earlier id holds for it, and a fix for it landed past the

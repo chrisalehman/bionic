@@ -1,13 +1,17 @@
 Release approval · bionic 2.9.0 · Saturday 6:19 PM · head 37a5cc9b · 37 of 40 tasks landed
-This page is for your decisions: you owe 6, 3 answered by your reply and 3 in your own words.
+This page is for your decisions: you owe 7, 4 answered by your reply and 3 in your own words.
 1. Release 2.9.0.
    - approve (recommended, default): it is approved at 37a5cc9b, and what waits on it goes on
    - withhold: nothing is released, and the run waits at this head
-2. AC-12.1 (2.8.0's card over wave 58's run, and each fixed line driven), the auditor's finding
+2. The adversarial review, failing at this head.
+   - waive (recommended, default): the release goes without a passing adversarial review at this
+     head, and the waiver is recorded as yours
+   - withhold: the adversarial review must pass at this head before the release
+3. AC-12.1 (2.8.0's card over wave 58's run, and each fixed line driven), the auditor's finding
    stands (UNVERIFIABLE). Its test fails when: a line marked gone that the drawn card prints.
    - waive (recommended, default): AC-12.1 is waived on your word, and the release goes without it
    - run it: AC-12.1 stays open, and the release waits until its test passes at this head
-3. AC-33.3 (the numbers record read as text, the approval from the log), the auditor's finding
+4. AC-33.3 (the numbers record read as text, the approval from the log), the auditor's finding
    stands (UNVERIFIABLE). Its test fails when: a build row dispatched with no approval of the
    targets in the log.
    - waive (recommended, default): AC-33.3 is waived on your word, and the release goes without it
@@ -28,7 +32,7 @@ This page is for your decisions: you owe 6, 3 answered by your reply and 3 in yo
 Bottom line
 - Ready for your decisions: every check holds at 37a5cc9b.
 - This release changes the release check: hooks/poker/judge.sh, hooks/poker/line.sh and 54 more.
-- 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 2 to 3).
+- 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 3 to 4).
 
 Goals — 9 of 9 reached
 
@@ -51,7 +55,7 @@ Tests
 
 Reviews
 ➖ evidence — auditor at this head, result flag, covered at this head
-➖ adversarial — critic at 0950c6e4, 6 commits behind, result fail, covered by 2 landings
+✖️ adversarial — critic at 0950c6e4, 6 commits behind, failing, unconfirmed
 ➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
 
 Findings — 14

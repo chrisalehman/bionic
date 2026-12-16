@@ -413,7 +413,7 @@ whole_run_at_head() {
     AM_FIELDS=(); l="$(allowance_amended "$PV_PLAN" "${AM_KEPT:-/dev/null}")"
     moved="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "moved" && index($2, "starts-raise ") == 1 { c = substr($2, 14)
       printf "REFUSED — the change moves %s from %s to %s, a ceiling the approved plan states, and no verb moves a stated ceiling within the run: %s'"'"'s starts come back under %s, or the next run'"'"'s plan states the new ceiling at its approval. Nothing was asked. Fix: put starts-raise: %s %s back as approved.\n", $2, $3, $4, c, $3, c, $3; next }
-      $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the person'"'"'s words as its reason: session-poker.sh approve raise %s <n> '"'"'<their whole message>'"'"'. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
+      $1 == "moved" { printf "REFUSED — the change moves %s from %s to %s, an allowance the approved plan states, and an allowance moves only by the raise verb, which records the person'"'"'s words as its reason: session-poker.sh approve raise %s <n> '"'"'<their whole message>'"'"' --adds <minutes>. Nothing was asked. Fix: put %s back as approved.\n", $2, $3, $4, $2, $2 }')"
     if [ -n "$moved" ]; then printf '%s\n' "$moved" | while IFS= read -r s; do die "$s"; done; exit 1; fi
     l="$(printf '%s\n' "$l" | awk -F'\t' '$1 == "added" { printf "%s%s", (n++ ? "," : ""), $2 }')"
     rows="$(owed_plan_rows "$PV_PLAN")" || rows=""
@@ -573,14 +573,14 @@ whole_run_at_head() {
     approval_number || exit 1
     to="$AP_N"
     if [ "$to" -le "${was%% *}" ]; then
-      die "REFUSED — raise $AP_RAISE: $to is not above its value, ${was%% *}. Nothing was appended. Fix: the person names a higher number, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"
+      die "REFUSED — raise $AP_RAISE: $to is not above its value, ${was%% *}. Nothing was appended. Fix: the person names a higher number, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>' --adds <minutes>"
       exit 1
     fi
     poker_said raise "$AP_REPLY" "$PV_PLAN" || exit $?
     poker_by raise "$AP_REPLY" "$PV_PLAN" >/dev/null; case $? in 0) ;; 3)
-      die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"; exit 1 ;; *) exit 1 ;; esac
-    allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$SAID_BY" "$(said_recorded "$AP_REPLY")" \
-      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>'"; exit 2; }
+      die "REFUSED — a raise names who made it, and no git user.name is set for $PV_REPO; nothing was appended. Fix: set it, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>' --adds <minutes>"; exit 1 ;; *) exit 1 ;; esac
+    allowance_raise "$PV_PLAN" "$AP_RAISE" "${was%% *}" "$to" "$AP_ADDS" "$SAID_BY" "$(said_recorded "$AP_REPLY")" \
+      || { die "REFUSED — the raise of $AP_RAISE could not be appended to the run's log of $PV_PLAN. Nothing was appended. Fix: make the record directory beside the plan writable, then run again: session-poker.sh approve raise $AP_RAISE <n> '<their whole message>' --adds <minutes>"; exit 2; }
     # The raise answers each open ask of its budget.
     case "$AP_RAISE" in overrun-?*)
       bionic_need owed.sh owed_list_plan && owed_list_plan "$PV_PLAN" "$PV_REPO" 2>/dev/null | while IFS='	' read -r was _; do
@@ -1216,13 +1216,16 @@ PF_PAIRS_LIST
       if units_dispatch_back "$PV_PLAN" "$_pf_id" "$_pf_nm"; then PF_BACK="${PF_BACK:+$PF_BACK }$_pf_id"
       else say "proof-add — $_pf_id still reads running: its launch as $_pf_nm could not be taken back in the run's log; once $_pf_nm is stopped, bash ${HOOK_DIR}/stop-orders.sh stopped $_pf_nm takes it back."; fi
     done
-    # A failing reading opens the waive ask, under the judge's key; a passing one closes it unless a pass it replaced
-    # owes a fix.
+    # A failing reading opens the waive ask; the judge's covered closes it.
     if [ "$PF_KIND" = review ] && [ -n "$PF_QUESTION" ]; then
       case "$PF_RESULT" in
         fail) proof_owed open --answers waive "waive:$PF_QUESTION" "waiver: $PF_QUESTION" \
                 "proof-add: the $PF_QUESTION review $PF_REL failed at ${PF_HEAD:0:12}: fix it, or waive $PF_QUESTION" ;;
-        pass) proof_question_owes "$PV_PLAN" "$PV_REPO" "$PF_QUESTION"; [ $? -ne 1 ] || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
+        *) _pf_js=""
+           if bionic_need proof.sh facts_state && _pf_wh="$(proof_branch_head "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; then
+             _pf_js="$(facts_state "$PV_PLAN" "$_pf_wh" 2>/dev/null)"; [ $? -ne 2 ] || _pf_js=""
+           fi
+           [ -z "$_pf_js" ] || ! facts_question_covered "$_pf_js" "$PF_QUESTION" || proof_owed close "waive:$PF_QUESTION" "passing reading" ;;
       esac
     fi
     PF_FIELDS=""; [ -z "$PF_QUESTION" ] || PF_FIELDS=" question=$PF_QUESTION reader=$PF_READER result=$PF_RESULT scope=$PF_SCOPE ($PF_ROLE)"
@@ -1724,7 +1727,7 @@ DSP_READINGS
   # `point-run-<row>-<head>.log`, it folds no verdict, and `proof-add point` records a proof that never proves the head.
   poker_verb_regression_run() {
     FR_STARTER=orchestrator; FR_REASON=""; FR_POINT=""; FR_DETACH=""; FR_FOR=""; FR_UNPL=""; FR_WHY=""; FR_REG=""
-    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0
+    FR_REPEAT=""; FR_REPEAT_HAD=""; FR_FROM=""; FR_CODE=0; FR_ADDS=""; FR_ADDS_SAID=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --starter) case "${2:-}" in orchestrator|person) : ;; *) usage "regression-run --starter takes orchestrator or person." ;; esac
@@ -1739,9 +1742,12 @@ DSP_READINGS
           if [ "$1" = --why ]; then FR_WHY="$2"; else FR_UNPL=yes; FR_REASON="$2"; fi; shift 2 ;;
         --detach) FR_DETACH=yes; shift ;;
         --repeat) FR_REPEAT=yes; shift ;;
-        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>', --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
+        --adds) case "${2:-}" in ''|*[!0-9]*) usage "regression-run --adds takes the whole minutes the repeat adds." ;; esac
+          FR_ADDS_SAID="$2"; shift 2 ;;
+        *) usage "regression-run takes only --for <row>[,<row>] (several with --why '<why>'), --unplanned '<reason>', --repeat --why '<why>' [--adds <minutes>], --starter <orchestrator|person>, with person --reason '<why>', and --detach: it runs .bionic/config.yaml's regression-command: command, else tests/run.sh, at the working branch's head." ;;
       esac
     done
+    [ -z "$FR_ADDS_SAID" ] || [ -n "$FR_REPEAT" ] || usage "regression-run: --adds goes with --repeat, the one run whose minutes are stated where no task gives them."
     if [ -n "$FR_REPEAT" ] && [ -n "$FR_FOR$FR_UNPL" ]; then
       die "REFUSED — --repeat is one more full run of its own and answers no planned row or unplanned reason; name one act: regression-run --repeat --why '<why>'. Nothing was run."
       exit 1
@@ -1860,6 +1866,19 @@ DSP_READINGS
       if [ "$FR_STARTER" != person ] && [ -n "$FR_RP_ELSE" ]; then
         FR_RP_BY="$(printf '%s\n' "$FR_RP_ELSE" | cut -f3)"
         die "REFUSED — the full run was repeated once already, at ${FR_RP_ELSE:0:12} (by $FR_RP_BY), and a further repeat is the person's: on their typed words run regression-run --repeat --starter person --reason '<their words>'. Nothing was run."
+        exit 1
+      fi
+      # A repeat runs the regression row again: its size is the minutes, stated only where it gives none.
+      FR_REGROW="$(printf '%s\n' "$FR_WR" | awk -F'\t' '$3 == "regression" { print $1; exit }')"
+      [ -z "$FR_REGROW" ] || ! bionic_need plan-read.sh plan_row_minutes || FR_ADDS="$(plan_row_minutes "$PV_PLAN" "$FR_REGROW")" || FR_ADDS=""
+      if [ -n "$FR_ADDS" ] && [ -n "$FR_ADDS_SAID" ]; then
+        die "REFUSED — the repeat adds the $FR_ADDS minutes of $FR_REGROW, the regression row it runs again, so --adds is not taken; run again without it: regression-run $FR_AGAIN. Nothing was run."
+        exit 1
+      fi
+      FR_ADDS="${FR_ADDS:-$FR_ADDS_SAID}"
+      [ -z "$FR_ADDS_SAID" ] || FR_AGAIN="$FR_AGAIN --adds $FR_ADDS_SAID"
+      if [ -z "$FR_ADDS" ] && [ -z "$FR_REPEAT_HAD" ]; then
+        die "REFUSED — a repeat records the minutes it adds, and ${FR_REGROW:+the size cell of }${FR_REGROW:-no regression row of the plan} gives none; run again with them stated: regression-run $FR_AGAIN --adds <minutes>. Nothing was run."
         exit 1
       fi
     fi
@@ -2012,7 +2031,7 @@ DSP_READINGS
     # The repeat is recorded before it runs, once admitted: a repeat that cannot be recorded does not run.
     if [ -n "$FR_REPEAT" ] && [ -z "$FR_REPEAT_HAD" ]; then
       if ! bionic_need line.sh line_event \
-         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" 2>/dev/null; then
+         || ! line_event "$PV_PLAN" repeat "head=$FR_HEAD" "from=$FR_FROM" "by=$FR_STARTER" "why=${FR_WHY:-$FR_REASON}" "adds=$FR_ADDS" 2>/dev/null; then
         [ "$FR_GATE_OWN" -ne 1 ] || gate_end "$FR_GATE" 1 >/dev/null 2>&1 || :
         die "REFUSED — the repeat event could not be written to the plan's run log, and a repeat runs only on its record; nothing was run. Once the log can be written, run again: regression-run $FR_AGAIN"
         exit 1

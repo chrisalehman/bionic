@@ -50,6 +50,7 @@
 #                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
 #   §RUN-TIMES         each request names the run that asked it and when (run=<epoch>:<run>); gate_run_times reads
 #                      a run's first ask and last admission back, none when a request of it was never admitted
+#   §HEAD              behind a live head a waiter takes no lock and runs no scan
 #   §GIT-QUIET         a commit of 303 loose objects in a suite under tests/run.sh starts no git maintenance; the
 #                      runner without its setting line starts one
 #                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
@@ -111,7 +112,7 @@ expect_regex "PR.0 resources.sh's reader names one suite's cost in cores, a posi
 # asker.sh <dir> <name> <kind> <key> <within> — one asking process; its id and rc land in <dir>/<name>.id and <name>.rc.
 # Env: HOLD=1 hold once admitted until <name>.go; CHILD=<n> run asker <n> as a child with BIONIC_GATE_ADMIT=<id>
 # (CHILD_ADMIT, CHILD_KIND, CHILD_KEY, CHILD_WITHIN, CHILD_WAIT, CHILD_PS override its ask); RUNNER=1 ask as tests/run.sh;
-# ENDFIRST, WORK, PLANT_CPU, CLASS, AGENT (two askers sharing a who) and LIVE as their names say.
+# ENDFIRST, WORK, PLANT_CPU, CLASS, AGENT (two askers sharing a who), LIVE and COUNT as their names say.
 cat > "$WORLD_ROOT/asker.sh" <<'ASKER'
 d="$1"; n="$2"; kind="$3"; key="$4"; within="$5"
 printf '%s\n' "$$" > "$d/$n.pid"
@@ -119,6 +120,12 @@ export BIONIC_GATE_AGENT="${AGENT:-$n}"
 . "$GATE_LIB" 2>/dev/null
 [ -z "${BUSY_FILE:-}" ] || _res_busy_cores() { cat "$BUSY_FILE"; }   # BUSY_FILE=<f>: a load that can fall under a waiter
 case "${PLANT_CPU:-}" in *:*) times() { printf '0m0.00s 0m0.00s\n0m%ss 0m0.00s\n' "${PLANT_CPU%%:*}"; } ;; esac
+if [ "${COUNT:-0}" = 1 ]; then   # <name>.count: lock, scan, look
+  eval "_c_lock() $(declare -f _gate_lock | sed 1d)"; eval "_c_scan() $(declare -f _gate_scan | sed 1d)"
+  _gate_lock() { echo lock >> "$d/$n.count"; _c_lock; }
+  _gate_scan() { echo scan >> "$d/$n.count"; _c_scan; }
+  sleep() { [ "$1" != "$BIONIC_GATE_POLL" ] || echo look >> "$d/$n.count"; command sleep "$@"; }
+fi
 if [ "${RUNNER:-0}" = 1 ]; then
   gate_ask_here gate-id "$kind" "$key" --within "$within" 2>"$d/$n.err"; rc=$?; id="$GATE_ASK_ID"
   [ "$rc" != 75 ] || gate_budget "$kind" "$key" > "$d/$n.budget"
@@ -1160,5 +1167,36 @@ expect_eq "RT.4 the who's next ask resumes the number and its asked=, the new ru
 expect_eq "RT.4b …so that run reads its own ask, and the earlier run no request" "asked=1030 rc=0|rc=1" "$(run_times r3)|$(run_times r2)"
 release rth
 expect_eq "RT.5 a run no request names reads nothing (rc 1); an empty name is usage (rc 2)" "rc=1|rc=2" "$(run_times none)|$(run_times '')"
+
+section "§HEAD — only the queue's head asks: a request behind a live head takes no lock and runs no scan"
+fresh head
+world_machine 8 8192 60 4.0
+world_cost h 30; world_cost k 30
+HOLD=1 ask_bg hh work h 0; wait_for 20 has hh.rc
+for n in q1 q2 q3 q4; do world_tick 1; COUNT=1 HOLD=1 ask_bg "$n" work k 600; wait_for 20 asked_by "$n"; done
+# hd_after <name> <what> — <what> lines after its first look
+hd_after() { awk -v w="$2" '$1 == "look" { s = 1 } s && $1 == w { c++ } END { print c + 0 }' "$D/$1.count" 2>/dev/null; }
+hd_looks() { local n; for n in q1 q2 q3 q4; do [ "$(hd_after "$n" look)" -ge "$1" ] || return 1; done; }
+hd_counts() { local n; for n in "$@"; do printf '%s %s|' "$(hd_after "$n" lock)" "$(hd_after "$n" scan)"; done; }
+wait_for 20 hd_looks 8
+expect_eq "HD.0 the holder is admitted, the four behind it wait (hh|q1 q2 q3 q4)" "0|none none none none" \
+  "$(rc_of hh)|$(rc_of q1) $(rc_of q2) $(rc_of q3) $(rc_of q4)"
+expect_true "HD.1 the head q1 takes the lock and scans at its looks ($(hd_counts q1))" \
+  awk -v c="$(hd_counts q1)" 'BEGIN { split(c, a, /[ |]/); exit !(a[1] >= 5 && a[2] >= 5) }'
+expect_eq "HD.2 over eight looks each, q2 q3 q4 behind it take no lock and run no scan (lock scan|…)" "0 0|0 0|0 0|" \
+  "$(hd_counts q2 q3 q4)"
+world_tick 1; wait_for 20 looked q2 q3 q4
+expect_eq "HD.3 each behind the head still writes looked= at the clock" "1005 1005 1005" "$(lk q2) $(lk q3) $(lk q4)"
+kill_tree "$(cat "$D/q1.pid")"; wait_for 20 dead "$(cat "$D/q1.pid")"
+hd_locked() { [ "$(hd_after q2 lock)" -ge 3 ]; }
+wait_for 20 hd_locked
+expect_true "HD.4 the head killed, q2 finds it dead and takes the lock ($(hd_counts q2))" hd_locked
+hd_c="$(hd_counts q3 q4)"; hd_3="$(hd_after q3 look)"; hd_4="$(hd_after q4 look)"
+hd_more() { [ "$(hd_after q3 look)" -ge $((hd_3 + 8)) ] && [ "$(hd_after q4 look)" -ge $((hd_4 + 8)) ]; }
+wait_for 20 hd_more
+expect_eq "HD.5 q3 and q4 behind the new head q2 take no further lock over eight looks" "$hd_c" "$(hd_counts q3 q4)"
+release hh; wait_for 20 has q2.rc
+expect_eq "HD.6 the holder ended: q2 is admitted, q3 and q4 wait (q2|q3 q4)" "0|none none" "$(rc_of q2)|$(rc_of q3) $(rc_of q4)"
+reap
 
 finish

@@ -2311,7 +2311,8 @@ fourth-fix|fourth-fix call/fourth-fix calls
 raise|raise of the fix cap/raises of the fix cap
 repeat|repeated full run/repeated full runs
 born|task added/tasks added
-amend|plan amendment/plan amendments'
+amend|plan amendment/plan amendments
+person-raise|raise by the person/raises by the person'
 
 # Lines outside decisions, lines a decision, the line the first decision starts by.
 CARD_RELEASE_OUTSIDE=40
@@ -2476,8 +2477,8 @@ _card_release_put() {  # <temp|""> <record> -> 1 when the temp could not replace
   [ -n "$1" ] && mv -f "$1" "$2" 2>/dev/null || { [ -z "$1" ] || rm -f "$1" 2>/dev/null; return 1; }
 }
 
-# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason, gone when none; an unknown sort is
-# listed, uncounted.
+# RL_CALLS_SAID, the calls' counts by sort; calls.md lists each with its reason and the minutes it adds, or that none
+# is recorded, gone when none; an unknown sort is listed, uncounted.
 _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
   local f="$1" tmp=""
   RL_CALLS_SAID=""
@@ -2488,10 +2489,11 @@ _card_release_calls() {  # <calls.md> -> 0; 1 when it could not be written
     !facts { split($0, a, "|"); ord[++ns] = a[1]; noun[a[1]] = a[2]; next }
     { s = $2; if (!(s in n)) { if (!(s in noun)) un[++nu] = s }
       e = $3 (($4 != "" && $4 != "-") ? ": " $4 : "") (($5 != "" && $5 != "-") ? " — because " $5 : " — no reason recorded")
-      n[s]++; body[s] = body[s] "- " e (($6 != "" && $6 != "-") ? " · " $6 : "") "\n" }
+      e = e (($6 != "" && $6 != "-") ? " · " $6 : "") (($7 ~ /^[0-9]+$/) ? " · adds " $7 " min" : " · adds not recorded")
+      n[s]++; body[s] = body[s] "- " e "\n" }
     END {
       sub(/.*\//, "", t)
-      printf "# Orchestrator'"'"'s calls — %s at %s\n\nEach call the orchestrator made on its own, with its reason: one section a sort, one entry a call.\n", t, h > o
+      printf "# Orchestrator'"'"'s calls — %s at %s\n\nEach call the orchestrator made on its own, and each amendment and raise the person made, with its reason and the minutes it adds: one section a sort, one entry a call.\n", t, h > o
       for (i = 1; i <= ns; i++) { s = ord[i]; if (!(s in n)) continue
         printf "\n## %s — %d\n\n%s", s, n[s], body[s] > o
         split(noun[s], w, "/"); l = l (l == "" ? "" : " · ") n[s] " " (n[s] == 1 ? w[1] : w[2]) }

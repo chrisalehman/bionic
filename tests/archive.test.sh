@@ -148,29 +148,52 @@ call_archive "$SANDBOX/p2ws" "$SANDBOX/p2ws/.bionic/docs/plans/epic-w" >/dev/nul
 expect_eq "2w.4: the paired positive — wave 02 SHIPPED, and the folder moves" "yes" \
   "$([ -d "$HOME/bionic-archive/p2ws/.bionic/docs/plans/epic-w" ] && [ ! -e "$SANDBOX/p2ws/.bionic/docs/plans/epic-w" ] && echo yes || echo no)"
 
-section "3 — AC-C.3: an occupied destination slot refuses, source untouched"
+section "3 — AC-C.3: a file whose place in the archive holds other bytes refuses, and nothing moves"
 
 P3="$(new_project p3)"
 mkdir -p "$P3/.bionic/docs/plans/epic-03" "$P3/.bionic/docs/specs/epic-03" "$P3/.bionic/docs/adrs/epic-03"
 fixture_plan "$P3/.bionic/docs/plans/epic-03/wave-01.plan.md" 9 yes
 printf 'a spec\n' > "$P3/.bionic/docs/specs/epic-03/w.spec.md"
 export HOME="$SANDBOX/home-p3"; mkdir -p "$HOME"
-mkdir -p "$HOME/bionic-archive/p3/.bionic/docs/plans/epic-03"
-printf 'already here\n' > "$HOME/bionic-archive/p3/.bionic/docs/plans/epic-03/occupant.md"
+A3="$HOME/bionic-archive/p3/.bionic/docs"
+mkdir -p "$A3/plans/epic-03"
+printf 'already here\n' > "$A3/plans/epic-03/wave-01.plan.md"
 
 OUT3="$(call_archive "$P3" "$P3/.bionic/docs/plans/epic-03")"
 RC3=$?
 
-expect_eq "3a: AC-C.3 — an occupied slot exits non-zero (refused)" "1" "$RC3"
-expect_eq "3b: …source plans/epic-03 untouched (fails-when: merged into the slot)" \
+expect_eq "3a: AC-C.3 — a place holding other bytes exits non-zero (refused)" "1" "$RC3"
+expect_eq "3b: …source plans/epic-03 untouched (fails-when: the plan overwrote the occupant)" \
   "yes" "$([ -f "$P3/.bionic/docs/plans/epic-03/wave-01.plan.md" ] && echo yes || echo no)"
-expect_eq "3c: …the occupant is unharmed, no merge happened" \
-  "yes" "$([ -f "$HOME/bionic-archive/p3/.bionic/docs/plans/epic-03/occupant.md" ] && echo yes || echo no)"
-expect_eq "3d: …and the sibling specs/epic-03 (unoccupied) ALSO stayed — all-or-nothing" \
-  "yes" "$([ -f "$P3/.bionic/docs/specs/epic-03/w.spec.md" ] && echo yes || echo no)"
-expect_eq "3e: the printed line names the occupied path" \
-  "yes" "$(contains "$OUT3" "plans/epic-03")"
+expect_eq "3c: …the occupant keeps its own bytes" "already here" "$(cat "$A3/plans/epic-03/wave-01.plan.md")"
+expect_eq "3d: …and specs/epic-03, walked before plans and free in the archive, ALSO stayed — all-or-nothing" \
+  "yes|no" "$([ -f "$P3/.bionic/docs/specs/epic-03/w.spec.md" ] && echo yes || echo no)|$([ -e "$A3/specs/epic-03" ] && echo yes || echo no)"
+expect_eq "3e: the one printed line names the occupied file" \
+  "1|yes" "$(printf '%s\n' "$OUT3" | wc -l | tr -d ' ')|$(contains "$OUT3" "plans/epic-03/wave-01.plan.md")"
 
+section "EACH-WAVE — AC-31.1: an epic whose archive folder holds earlier waves takes the later wave's files"
+# fails-when: the archive refuses because the epic's folder exists, moves over an earlier wave's file, leaves the
+# source's emptied folders behind, or keeps in the project a file the archive already holds byte for byte.
+PE="$(new_project pew)"; DE="$PE/.bionic/docs"
+export HOME="$SANDBOX/home-pew"; mkdir -p "$HOME"
+AE="$HOME/bionic-archive/pew/.bionic/docs"
+mkdir -p "$AE/plans/epic-x" "$AE/specs/epic-x/sub" "$DE/specs/epic-x/sub" "$DE/adrs/epic-x"
+printf 'wave one, archived before\n' > "$AE/plans/epic-x/wave-1.plan.md"
+printf 'wave one spec\n' > "$AE/specs/epic-x/wave-1.spec.md"
+printf 'the same bytes\n' | tee "$AE/specs/epic-x/sub/shared.md" > "$DE/specs/epic-x/sub/shared.md"
+printf '%s\n' "$PE" > "$HOME/bionic-archive/pew/origin"
+fixture_plan "$DE/plans/epic-x/wave-2.plan.md" 9 yes
+printf 'wave two spec\n' > "$DE/specs/epic-x/sub/wave-2.spec.md"
+printf 'an adr\n' > "$DE/adrs/epic-x/adr-2.md"
+OUTE="$(call_archive "$PE" "$DE/plans/epic-x")"; RCE=$?
+expect_eq "E1: the later wave moves into the folder the earlier waves hold: rc 0, wave-2's plan, spec and adr in the archive" "0|yes|yes|yes" \
+  "$RCE|$([ -f "$AE/plans/epic-x/wave-2.plan.md" ] && echo yes)|$([ -f "$AE/specs/epic-x/sub/wave-2.spec.md" ] && echo yes)|$([ -f "$AE/adrs/epic-x/adr-2.md" ] && echo yes)"
+expect_eq "E2: …the earlier wave's files keep their bytes, the equal file stays once" "wave one, archived before|wave one spec|the same bytes" \
+  "$(cat "$AE/plans/epic-x/wave-1.plan.md")|$(cat "$AE/specs/epic-x/wave-1.spec.md")|$(cat "$AE/specs/epic-x/sub/shared.md")"
+expect_eq "E3: …and the project holds none of the three folders, the equal file with them" "no|no|no" \
+  "$([ -e "$DE/plans/epic-x" ] && echo yes || echo no)|$([ -e "$DE/specs/epic-x" ] && echo yes || echo no)|$([ -e "$DE/adrs/epic-x" ] && echo yes || echo no)"
+expect_eq "E4: …one line a folder, each naming its move" "3|yes" \
+  "$(printf '%s\n' "$OUTE" | /usr/bin/grep -c '^bionic: archived ')|$(contains "$OUTE" "$AE/plans/epic-x")"
 section "3f — an unwritable archive root: the refusal is the ONLY line"
 # A read-only parent (chmod 500) makes `mkdir -p` fail without root; root ignores the mode, so the case skips.
 P3F="$(new_project p3f)"

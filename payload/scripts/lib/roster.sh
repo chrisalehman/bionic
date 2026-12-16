@@ -633,21 +633,22 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
   printf '%s' "$t"
 }
 
-# The one writer of a design call; rc 1 objected, 2 refused.
+# The one writer of a design call; rc 1 objected, 2 refused. adds= is the whole minutes it adds, required.
 ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
-  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
+  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" adds="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
   local unwritten='the run log could not be written' evs
   t="$(ruling_clean "${3-}")"
   for kv in "${@:4}"; do
     k="${kv%%=*}"
     case "$k" in
-      cause|belongs|row|d|by|kept) printf -v "$k" '%s' "$(ruling_clean "${kv#*=}")" ;;
+      cause|belongs|adds|row|d|by|kept) printf -v "$k" '%s' "$(ruling_clean "${kv#*=}")" ;;
       *) _call_refused "$kv is no fact of a call"; return 2 ;;
     esac
   done
   [ -n "$cause" ] || { _call_refused 'no cause'; rc=2; }
   [ -n "$t" ] || { _call_refused 'no decision'; rc=2; }
   [ -n "$belongs" ] || { _call_refused 'no belongs'; rc=2; }
+  case "$adds" in '') _call_refused 'no minutes it adds'; rc=2 ;; *[!0-9]*) _call_refused "$adds is no whole number of minutes"; rc=2 ;; esac
   [ "$rc" -eq 0 ] || return 2
   sum="$(printf '%s\n' "$cause" "$t" "$belongs" | cksum)"; sum="${sum%%[!0-9]*}"
   now="$(date +%s)"
@@ -676,14 +677,14 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
     esac
   fi
   _ruling_log "$plan" "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} "recorded=$now" "cause=$cause" "belongs=$belongs" \
-    "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
+    "adds=$adds" "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
     || { _call_refused "$unwritten"; return 2; }
   printf '%s' "r$sfx"
 }
 _call_refused() { printf 'bionic: call refused — %s\n' "$1" >&2; }
 
 # The calls with an id since the plan's approval, from the kept answers, tab-joined; 2 unread.
-calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <kept|-> <fallback|->
+calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <kept|-> <fallback|-> <adds|->
   local log at out
   { bionic_need proof.sh proof_facts_at && bionic_need owed.sh owed_approved_ready && proof_facts_at "${1:-}" 2>/dev/null \
     && at="$(owed_approved_ready)"; } || return 2
@@ -705,8 +706,9 @@ _ruling_ones() {
 _ROSTER_CALL_AWK='function ruling_call(at) {
   if ($1 != "one" || line_kv("of") != "ruling" || line_kv("id") == "" || line_kv("cause") == "" \
     || line_kv("recorded") !~ /^[0-9]+$/ || line_kv("recorded") + 0 < at + 0) return ""
-  return sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", line_kv("id"), line_kv("row"), line_kv("cause"), line_kv("text"), line_kv("belongs"),
-    (line_kv("answer") != "" ? line_kv("answer") : "-"), (line_kv("kept") != "" ? line_kv("kept") : "-"), (line_kv("fallback") != "" ? line_kv("fallback") : "-")) }
+  return sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", line_kv("id"), line_kv("row"), line_kv("cause"), line_kv("text"), line_kv("belongs"),
+    (line_kv("answer") != "" ? line_kv("answer") : "-"), (line_kv("kept") != "" ? line_kv("kept") : "-"), (line_kv("fallback") != "" ? line_kv("fallback") : "-"),
+    (line_kv("adds") != "" ? line_kv("adds") : "-")) }
 '
 
 ruling_grant() {  # <roster> <writer> [files=<a,b>] [suites=<a,b>] -> the id, never judged
