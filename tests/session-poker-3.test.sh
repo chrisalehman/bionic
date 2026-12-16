@@ -890,8 +890,8 @@ expect_absent "LR-4b …and closes the finding's item of the review the log alon
   "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
 POKE_BOUND="$LR_BOUND_WAS"
 
-section "§WHO: a short reply is the person's when they typed it after the decision was put, however the put was spelled; one found nowhere is refused, and the orchestrator's own ruling has its own form"
-# fails-when: a reply typed after puts made in a loop is refused, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is recorded under anyone's name; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
+section "§WHO: a decision is ruled by the person's own answer to its ask, typed after its put, one decision a message; an answer found nowhere is refused, and the orchestrator's own ruling has its own form"
+# fails-when: a decision's own typed answer is refused, or one message holding several answers rules any; an answer typed before its put rules, whether or not another decision stood open; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
 RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
 WHO_N=0
@@ -913,7 +913,7 @@ expect_eq "WHO-1 AC-27.2 each decision is ruled by its own typed answer, its nam
   "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D[4-9]=.*/ /')"
 expect_eq "WHO-1b …and one message holding all three answers, typed before them, rules none (exit 1), saying to answer one decision in each message" "1|1" "$WHO_Q"
 expect_eq "WHO-2 …and an answer typed before its put rules nothing (exit 1): no ruling of D4 (WHO-1 read the same register)" "1|1|0" "$WHO_D4|$(printf '%s' "$WHO_BY" | grep -c 'D4=')"
-expect_eq "WHO-3 AC-5.2 …and one typed while another decision stood open, before this one's put, is refused (exit 1), naming the session read" "1|1" "$WHO_D6"
+expect_eq "WHO-3 AC-5.2 …and so is one typed while another decision stood open, before this one's put: refused (exit 1), saying no answer to D6 is typed yet" "1|1" "$WHO_D6"
 expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
 expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
 # fails-when: `approve D<n>` takes a whole prompt typed before the put and writes the approval while its ruling is refused, or
