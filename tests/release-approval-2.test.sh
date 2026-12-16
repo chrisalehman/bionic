@@ -31,7 +31,7 @@ fc_decision() {
 }
 # fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
 fc_relask() { ( cd "$RFC" && BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers approved approve:release "approve: release" r' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
-fc_typed_id() { jq -c --arg t "$1" --arg u "$2" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z" | .uuid = $u' "$FC_FX/typed.jsonl" >> "$FC_TX"; }  # <answer> <uuid>, appended
+fc_typed_id() { jq -c --arg t "$1" --arg u "$2" --arg s "${3:-2099}-01-01T00:00:00.000Z" '.message.content = $t | .timestamp = $s | .uuid = $u' "$FC_FX/typed.jsonl" >> "$FC_TX"; }  # <answer> <uuid> [<year>], appended
 fc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open "$4" "budget: ${4#budget:}" "$5"' _ "$FC_LIB" "$RFC" "$PFC" "$1" "$2" ) >/dev/null 2>&1; }
 # fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
 # wraps onto and read without its dash
@@ -1322,6 +1322,24 @@ expect_eq "WF-5 …approve $WF_COPY still takes it (exit 0), closing its ask on 
 fc_typed_id 'release: approved' 60000000-0000-4000-8000-0000000000a2; poke "$RFC" reply
 expect_eq "WF-6 then release: approved answers the card (exit 0), approving the release on that message" "0|1|1" \
   "$RC|$(fc_appr release | gc .)|$(gc -F 'message=60000000-0000-4000-8000-0000000000a2' "$FC_REC/release-approval-$FC_H8.md")"
+# fails-when: a word typed to the card's page answers the card drawn again at a new head; or a plain approved another
+# open ask states under its name, opened after the release's, approves the release by the reply or by approve release.
+WF_M=60000000-0000-4000-8000-0000000000b
+wf_rel() { fc_typed_id "$1" "$2" "$3"; shift 3; poke "$RFC" "$@"; WF_R="$RC|$(fc_appr release | gc .)"; }  # <typed> <uuid> <year> <verb>...
+fc_reset; wf_card; fc_page; fc_typed_id '1 approve' ${WF_M}0
+s57_commit "$RFC" CHANGELOG.md 'T2: again' >/dev/null; BIONIC_NOW_EPOCH=4102444800 fc_page; poke "$RFC" approve release; WF_A="$RC"; poke "$RFC" reply
+expect_eq "WF-7 drawn again at a new head (exit 0): 1 approve typed to the first page answers neither approve release nor the reply (exit 1 each)" "0|1|1|0" "$FC_RC|$WF_A|$RC|$(fc_appr release | gc .)"
+wf_rel '1 approve' ${WF_M}1 2101 reply
+expect_eq "WF-7b …typed after the new page, it approves the release (exit 0)" "0|1" "$WF_R"
+fc_reset; wf_card; fc_page; poke "$RFC" approve "$WF_COPY"; wf_rel approved ${WF_M}2 2099 reply
+expect_eq "WF-8 the card's ask opened before the copy's: a plain approved is refused (exit 1), the release unapproved, the message unspent" "1|0|0" "$WF_R|$(fc_said ${WF_M}2)"
+expect_eq "WF-8b …the refusal names release: approved and the copy's question" "yes|yes" "$(fc_has "$OUT" '"release: approved"')|$(fc_has "$OUT" "$WF_COPY: approved")"
+wf_rel 'release: approved' ${WF_M}3 2099 reply
+expect_eq "WF-8c …release: approved approves it (exit 0)" "0|1" "$WF_R"
+fc_plan "$(fc_floor "$FC_B" a.test.sh)"; fc_typed; fc_relask; poke "$RFC" approve "$WF_COPY"; wf_rel approved ${WF_M}4 2099 approve release
+expect_eq "WF-9 approve release by itself, a copy's ask opened after its own: a plain approved is refused (exit 1) naming release: approved" "1|0|yes" "$WF_R|$(fc_has "$OUT" '"release: approved"')"
+wf_rel 'release: approved' ${WF_M}5 2099 approve release
+expect_eq "WF-9b …release: approved approves it (exit 0)" "0|1" "$WF_R"
 fc_reset; fc_unpage; fc_typed "$FC_WD" "$FC_WR"
 
 finish
