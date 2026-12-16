@@ -2,28 +2,16 @@
 # tests/release-check.test.sh — tests/lib/release-check.sh, the release check, run as a release runs it: in a project
 # repository `$P` by a judge tree `$J`, a copy of this checkout's check and of the libraries it loads.
 #
-#   §LOCALE  the check gives one verdict whatever the caller's locale: run under LC_ALL=C and under
-#            LC_ALL=en_US.UTF-8 over an entry and a test file holding non-ASCII text, among it a byte no UTF-8
-#            reader can decode, it prints the same lines and exits the same (lc1).
-#   §UNREAD  a stated sentence the check could not read is reported unread and the check exits 2; it never reads as a
-#            deferral with no stated sentence (un1). `release_deferrals` says the same id is unread, and reads a
-#            sentence the entry holds as stated, both sides folded alike (un1e). A second pass of the question that
-#            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
-#   §LANDING the check renders the entry's landing numbers with the head's own release-note verb, not the judge's: an entry
-#            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2); a run leaves no scratch tree under its TMPDIR (ln3).
-#   §COUNTS  the block's line of the run's counts is the head's render from the record and names no size (cn0, cn0b); the
-#            check holds it (cn1) and refuses an entry stating a count the record does not, by its field (cn2).
-#   §TWICE   a row that landed after the numbers and again at the commit pasting them is named once, at the landing
-#            the numbers miss (tw1): the check reads every landing of a row, not its newest.
-#   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
-#            or carried that Known limits omit (fg1), a size count tests/lib/size.ceiling (fg2) or the entry (fg2b) states
-#            at a head that differs from `--count` there, and a command's stated ceiling that differs from SC_CEILING's
-#            (fg3) are each refused, rc 1; an entry where all three agree passes with one `figures:` line (fg4); a
-#            head that is no commit here is not held, with one line (fg5).
-#   §COPIES  a refused copy opens its approval's ask on the bound run, once (cp1).
-#   §BASE    release_base: the nearest tag merged into the branch, read in one git start (RB-1) or tag by tag (RB-2).
-#   §WORDS   a usage, a flag or a parse with a place for the person's words is refused, each form planted on a copy
-#            of the tree under test, which passes (wd1-wd5); the full check runs the search (wd0).
+# Its sections, each title saying what it holds and each cell's name what it shows:
+#   §LOCALE
+#   §UNREAD
+#   §LANDING
+#   §COUNTS
+#   §TWICE
+#   §FIGURES
+#   §COPIES
+#   §BASE
+#   §WORDS
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -223,9 +211,16 @@ P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
 
 section "§COUNTS: the entry's line of the run's counts is drawn from the record, and a count that differs is refused"
 # fails-when: release-note prints no line of the run's counts, or one with a size of code no setting asked for; check 4
-# skips the line, so an entry stating 14 tasks added where the record holds none passes.
+# skips the line, so an entry stating 14 tasks added where the record holds one passes.
 CN_P="$P" CN_PLAN="$RC_PLAN"
 cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PLAN#"$CN_P"/}"
+# No count a constant: a row added past the approved text (one call), a point's run and the regression's, proved twice,
+# and a waiver.
+CN_LOG="$(plan_fixture_log "$RC_PLAN")" CN_H="$(git -C "$P" rev-parse HEAD)"
+( cd "$P" && bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$J/payload/scripts/lib" "$RC_PLAN" )
+awk '1; /^\|---/ && !d++ { print "| T9 | 4 | build | a row | — | 30 | REQ-1 | bin/tool.sh | — |" }' "$RC_PLAN" > "$RC_PLAN.n" && mv "$RC_PLAN.n" "$RC_PLAN"
+printf "run/v1|ev=proof|kind=%s|head=$CN_H|evidence=%s|at=2026-12-06T10:00:00Z\n" point p regression r regression r >> "$CN_LOG"
+printf 'run/v1|ev=waiver|ac=AC-1.1|at=2026-12-06T10:00:00Z\n' >> "$CN_LOG"; seal_fixture "$RC_PLAN" "$CN_LOG"
 rm -rf "$P/hooks" && cp -R "$J/hooks" "$P/hooks" && mkdir -p "$P/payload/scripts" && cp -R "$J/payload/scripts/lib" "$P/payload/scripts/lib" \
   && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb, whole"
 CN_AT="$(git -C "$P" rev-parse HEAD)" CN_ROWS="$(/usr/bin/grep -c '^| T[0-9]' "$RC_PLAN" | tr -d ' ')"
@@ -236,16 +231,16 @@ cn_entry() {  # <sed edit of the counts line> -> the entry's block as the head's
 }
 cn_entry 's/x/x/'
 CN_LINE="$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^run: ')"
-expect_regex "(cn0) AC-25.1 the block holds one line of the run's counts, its tasks the plan's rows and none added" \
-  "^run: tasks=$CN_ROWS landed=0 planned=$CN_ROWS added=0 · full-runs=0 · criteria=[0-9]+ met=[0-9]+ waived=0 · calls=0\$" "$CN_LINE"
+expect_regex "(cn0) AC-25.1 the block holds one line of the run's counts: one row added and its call, two whole runs, a waiver" \
+  "^run: tasks=$CN_ROWS landed=0 planned=$((CN_ROWS - 1)) added=1 · full-runs=2 · criteria=[0-9]+ met=[0-9]+ waived=1 · calls=1 born=1\$" "$CN_LINE"
 expect_absent "(cn0b) AC-25.3 …and states no size of code" "size" "$CN_LINE"
 rc_run C
 expect_eq "(cn1) the check holds the line to the head's render" \
   "landing-numbers: $RC_V agrees with the landing report at ${CN_AT:0:12}" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^landing-numbers: ')"
-git -C "$P" reset -q --hard HEAD~1 && cn_entry 's/ added=0 / added=14 /'
+git -C "$P" reset -q --hard HEAD~1 && cn_entry 's/ added=1 / added=14 /'
 rc_run C
-expect_eq "(cn2) AC-25.2 an entry stating 14 tasks added where the record holds none is refused by its field, rc 1" \
-  "1|release-check: the landing numbers of $RC_V say added=14 where the landing report at ${CN_AT:0:12} says added=0" \
+expect_eq "(cn2) AC-25.2 an entry stating 14 tasks added where the record holds one is refused by its field, rc 1" \
+  "1|release-check: the landing numbers of $RC_V say added=14 where the landing report at ${CN_AT:0:12} says added=1" \
   "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers ')"
 P="$CN_P" RC_PLAN="$CN_PLAN"
 

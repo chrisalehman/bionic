@@ -887,17 +887,19 @@ expect_eq "CA-10 a diagnosis is counted in a sort of its own, and calls.md lists
 
 section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the card draws, a waived criterion apart from the met"
 # fails-when: the entry's calls are counted apart from the card's, a call or a waiver written after the instant is
-# counted, or a waived criterion is counted among the met.
+# counted, a waived criterion is counted among the met, or a whole run is counted but once per log its proofs cite.
 rn_counts() {  # <instant> -> the `run:` lines inside the fence release-note prints at the head and that instant
   fc_in "$POKER" release-note --at "$FC_R" --on "$1" "$PFC" 2>&1 | awk '/^```/ { f = !f; next } f && /^run: /'
 }
 fc_plan "$CA_EVS
-run/v1|ev=waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2|at=2026-10-12T10:50:00Z"; fc_page
+run/v1|ev=waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2|at=2026-10-12T10:50:00Z
+$(fc_line point "$FC_C" 2026-10-12T10:52:00Z record/wave-x/p.log)
+$(fc_floor "$FC_R")"; fc_page
 expect_eq "RC-0 precondition: the card counts six calls in five sorts" \
   "0|Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" \
   "$FC_RC|$(fc_call_lines | fc_flat)"
-expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met" \
-  "run: tasks=3 landed=2 planned=3 added=0 · full-runs=1 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
+expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met, the point's run and the regression's, proved twice" \
+  "run: tasks=3 landed=2 planned=3 added=0 · full-runs=2 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
   "$(rn_counts 2026-10-15T00:00:00Z)"
 expect_eq "RC-2 at 10:41:30 only T1's landing and the raise are written by then: T2's landing, the later calls, the waiver and the full run are not counted" \
   "run: tasks=3 landed=1 planned=3 added=0 · full-runs=0 · criteria=2 met=1 waived=0 · calls=1 raise=1" \
@@ -913,10 +915,12 @@ expect_eq "RC-3 AC-25.1 the card prints the tasks landed, the criteria and the w
 
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
 # fails-when: an amendment is on no line of the card; calls.md omits it, its words, what it adopted or the minutes of the
-# rows it added; a run with no amendment reads otherwise than before.
+# rows it added, or quotes the answer recorded where its ask's close holds the words typed; a run with no amendment reads
+# otherwise than before.
 AM_EVS="$FC_GOOD
 run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|at=2026-10-12T10:50:00Z
-run/v1|ev=approval|key=step3|by=Pat|said=take T5 and the tools room|via=amend|first=2026-10-12T09:00:00Z|added=T5|changed=T1|allowances=overrun-tools|at=2026-10-12T10:50:00Z
+run/v1|ev=approval|key=step3|by=Pat|said=approved|message=m-1|via=amend|first=2026-10-12T09:00:00Z|added=T5|changed=T1|allowances=overrun-tools|at=2026-10-12T10:50:00Z
+run/v1|ev=ask|key=approve:amend|reply=approve plan|message=m-1|typed=take T5 and the tools room|at=2026-10-12T10:50:00Z
 run/v1|ev=cancel|of=approval|key=step3|by=Pat|said=drop T6|via=amend|at=2026-10-12T10:55:00Z
 run/v1|ev=approval|key=step3|by=Pat|said=drop T6|via=amend|first=2026-10-12T09:00:00Z|dropped=T6|at=2026-10-12T10:55:00Z
 run/v1|ev=published|row=T5|commit=$FC_C|at=2026-10-12T10:56:00Z"
@@ -927,7 +931,7 @@ am_edit() {
 }
 fc_plan "$AM_EVS" "" am_edit; fc_page; AM_SEC="$(fc_call_lines | fc_flat)"
 expect_eq "AM-1 two amendments: the line of calls counts them, naming calls.md" "0|Orchestrator's calls — 2 plan amendments — record/wave-x/calls.md" "$FC_RC|$AM_SEC"
-expect_eq "AM-2 calls.md lists each with what it adopted and the person's words, and the minutes of the rows it added" "1|1" \
+expect_eq "AM-2 calls.md lists each with what it adopted and the person's words, and the minutes of the rows it added, the first as typed" "1|1" \
   "$(fc_calls amend | gc -xF 'added T5; changed T1; allowances added overrun-tools — because Pat approved it: "take T5 and the tools room" · adds 40 min')|$(fc_calls amend | gc -xF 'dropped T6 — because Pat approved it: "drop T6" · adds 0 min')"
 # The approved text goes back to the page the sections after this one were written against.
 fc_page15 > "$TMPROOT/am-page" && bash -c '. "$1/seal.sh" && _seal_place "$2" && cp "$3" "${_SEAL_FILE%.seal}.approved"' _ "$FC_LIB" "$PFC" "$TMPROOT/am-page"
