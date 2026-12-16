@@ -228,37 +228,65 @@ BFB_LOGS
   return 1
 }
 
-# poker_review_records <plan> <repo> [<questions>] -> the records a review row's Files name, comma-joined: one
-# `<record dir>/critic-<q>.md` per question the row owes, in the dealing's order, once each. The questions are the
-# declared ones (<questions>, from the task cell's ` · questions:` tag), else the rigor's full deal (`facts_owed`).
-# A question the plan holds a registered reading of is named for its next free record, `critic-<q>-<n>.md` with n one
-# past the newest numbered reading's (the first reading is n 1, so the second is 2): a later reading is its own record,
-# never the first's, which a later pass is not accepted under. Nothing and rc 1 when nothing is dealt or declared: the
-# caller keeps a reader row's one-record rule.
+# poker_review_next <proof lines> <question> -> the question's next free record number: one past the newest registered
+# reading's, a record `<stem>-<question>-<n>.md` being n from 2, any other reading a first.
+poker_review_next() {
+  printf '%s\n' "$1" | awk -v q="$2" "$(proof_awk)"'
+    proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q {
+      b = PROOF_EVIDENCE; sub(/^.*\//, "", b); k = 1
+      if (b ~ ("-" q "-([2-9]|[1-9][0-9]+)\\.md$")) { sub("\\.md$", "", b); sub(".*-", "", b); k = b + 0 }
+      if (k > top) top = k }
+    END { print top + 1 }'
+}
+
+# poker_review_owed <plan> <questions> -> the questions a row owes, space-separated: the declared ones, else the rigor's deal.
+poker_review_owed() {
+  if [ -n "$2" ]; then printf '%s' "${2//,/ }"; return 0; fi
+  bionic_need proof.sh facts_owed || return 1
+  facts_owed "$(plan_frontmatter_get "$1" rigor)" "$(plan_frontmatter_get "$1" scale)" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && !seen[$2]++ { printf "%s%s", (n++ ? " " : ""), $2 }'
+}
+
+# poker_review_records <plan> <repo> [<questions>] -> a review row's Files, comma-joined: one `<record dir>/critic-<q>.md`
+# per question owed, or `critic-<q>-<n>.md` (`poker_review_next`) where the plan holds a reading of it, so a later reading is
+# its own record. Nothing and rc 1 when no question is owed.
 poker_review_records() {
-  local plan="$1" repo="$2" decl="${3:-}" qs dir q out="" lines="" n
-  if [ -n "$decl" ]; then
-    qs="${decl//,/ }"
-  else
-    bionic_need proof.sh facts_owed || return 1
-    qs="$(facts_owed "$(plan_frontmatter_get "$plan" rigor)" "$(plan_frontmatter_get "$plan" scale)" 2>/dev/null \
-      | awk -F'\t' '$1 == "review" && !seen[$2]++ { print $2 }')"
-  fi
+  local plan="$1" repo="$2" qs dir q out="" lines="" n
+  qs="$(poker_review_owed "$plan" "${3:-}")"
   [ -n "$qs" ] || return 1
   dir="$(docs_root "$repo")/record/$(proof_plan_slug "$plan")"
   case "$dir" in "$repo"/*) dir="${dir#"$repo"/}" ;; esac
   bionic_need proof.sh proof_lines || return 1
   lines="$(proof_lines "$plan" 2>/dev/null)" || lines=""
   for q in $qs; do
-    n="$(printf '%s\n' "$lines" | awk -v q="$q" "$(proof_awk)"'
-      proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q {
-        b = PROOF_EVIDENCE; sub(/^.*\//, "", b); k = 1
-        if (b ~ "^critic-" q "-([2-9]|[1-9][0-9]+)\\.md$") { k = b; sub("^critic-" q "-", "", k); sub(/\.md$/, "", k); k += 0 }
-        if (k > top) top = k }
-      END { print top + 1 }')"
+    n="$(poker_review_next "$lines" "$q")"
     case "$n" in 1|'') out="${out:+$out, }$dir/critic-$q.md" ;; *) out="${out:+$out, }$dir/critic-$q-$n.md" ;; esac
   done
   printf '%s\n' "$out"
+}
+
+# poker_review_reread <plan> <repo> <questions> <text> -> the comma-separated paths <text> with each record of a question
+# that has a reading renamed to its next free record, stem kept; any other entry keeps its words.
+poker_review_reread() {
+  local n q spec="" lines=""
+  if bionic_need proof.sh proof_lines && lines="$(proof_lines "$1" 2>/dev/null)"; then
+    for q in $(poker_review_owed "$1" "$3"); do
+      n="$(poker_review_next "$lines" "$q")"
+      case "$n" in 1|'') ;; *) spec="$spec $q:$n" ;; esac
+    done
+  fi
+  [ -n "$spec" ] || { printf '%s' "$4"; return 0; }
+  printf '%s' "$4" | awk -F',' -v OFS=',' -v spec="$spec" '
+    BEGIN { m = split(spec, S, " ") }
+    { for (i = 1; i <= NF; i++) {
+        e = $i; gsub(/[ \t`]/, "", e); if (index(e, "record/") == 0) continue
+        b = e; sub(/^.*\//, "", b)
+        for (j = 1; j <= m; j++) {
+          split(S[j], qn, ":")
+          if (b ~ ("^.+-" qn[1] "(-[0-9]+)?\\.md$") && !done[qn[1]]++) {
+            nb = b; sub(("-" qn[1] "(-[0-9]+)?\\.md$"), "-" qn[1] "-" qn[2] ".md", nb)
+            p = index($i, b); $i = substr($i, 1, p - 1) nb substr($i, p + length(b)); break } } }
+      print }'
 }
 
 # poker_questions_dealt <plan> <questions> -> rc 0 when the declared questions (comma-joined) are one reader's at the
@@ -1501,6 +1529,11 @@ PBF_EOF
     brf_cell() { printf '%s\n' "$BRF_CELLS" | awk -v k="$1=" 'index($0, k) == 1 { print substr($0, length(k) + 1); exit }'; }
     BRF_TASK="$(brf_cell task)"; BRF_KIND="$(brf_cell kind)"; BRF_STEP="$(brf_cell step)"; BRF_SIZE="$(brf_cell size)"
     BRF_FILES="$(brf_cell files)"; BRF_SERVES="$(brf_cell serves)"; BRF_DEPS="$(brf_cell deps)"
+    BRF_QS=""
+    if [ "$BRF_KIND" = review ]; then
+      BRF_QS="$(units_questions "$(printf '%s\t%s\t%s\t%s' "$BRF_ID" "$BRF_STEP" "$BRF_KIND" "$BRF_TASK")")"
+      BRF_FILES="$(poker_review_reread "$PV_PLAN" "$PV_REPO" "$BRF_QS" "$BRF_FILES")"
+    fi
     BRF_WAVE="$(proof_plan_slug "$PV_PLAN")"
     BRF_DOCS="$(docs_root "$PV_REPO")"
     BRF_RECDIR="$BRF_DOCS/record/$BRF_WAVE"
@@ -1557,6 +1590,7 @@ PBF_EOF
     fi
     [ -n "$BRF_ART" ] || BRF_ART="$(poker_brief_record_entry "$BRF_FILES" artifact "$BRF_ID")"
     [ -n "$BRF_ART" ] || BRF_ART="$(poker_brief_task_record "$BRF_TASK")"
+    [ "$BRF_KIND" != review ] || BRF_ART="$(poker_review_reread "$PV_PLAN" "$PV_REPO" "$BRF_QS" "$BRF_ART")"
     # A reader row naming no artifact writes <record dir>/<row>.md, which its Files line carries.
     BRF_FILES_LINE="$BRF_FILES"
     if [ -z "$BRF_ART" ] && poker_reader_kind "$BRF_KIND"; then
@@ -1596,9 +1630,8 @@ $BRF_PINNED"; fi
     # A review row's questions are its task's, held to the deal as task-add holds them; each range starts at the head
     # of the question's last review proof, the failed one where its fixes are unconfirmed, else at the run's base, and
     # ends at the working head.
-    BRF_QS=""; BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""; PBF_LINES=""
+    BRF_QLINE=""; BRF_RANGE=""; BRF_RULES=""; PBF_LINES=""
     if [ "$BRF_KIND" = review ]; then
-      BRF_QS="$(units_questions "$(printf '%s\t%s\t%s\t%s' "$BRF_ID" "$BRF_STEP" "$BRF_KIND" "$BRF_TASK")")"
       if [ -n "$BRF_QS" ] && ! poker_questions_dealt "$PV_PLAN" "$BRF_QS"; then
         die "REFUSED — row $BRF_ID declares the questions $BRF_QS, which are not dealt: $PQD_SAID. Nothing was written. Fix: make the row's questions one reviewer's, then run again: bash ${HOOK_DIR}/session-poker.sh brief $BRF_ID $BRF_NAME"
         exit 1

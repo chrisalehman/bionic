@@ -562,14 +562,15 @@ FX_B="$(git -C "$FX" rev-parse HEAD)"
 FX_C="$(s57_commit "$FX" lib/x.sh 'T1: the code')"; FX_F1="$(s57_commit "$FX" lib/f1.sh F1)"; FX_F2="$(s57_commit "$FX" lib/f2.sh F2)"
 FXBD="$FX/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$FXBD"; FX_EV=record/wave-01-fixture/critic-adversarial.md
 FXP="$FX/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FXP%/*}"
-fr_page "$FX_B" F1 lib/f1.sh F2 lib/f2.sh > "$FXP"
+fr_page "$FX_B" F1 lib/f1.sh F2 lib/f2.sh | awk '{ print } /^\| R1 \|/ { print "| R2 | 6 | review | the auditor reads it · questions: evidence | — | 30 | REQ-1 | record/wave-01-fixture/auditor-evidence.md | — |" }' > "$FXP"
 bind_marker "$FX" "$FXP"
 fr_record "${FX_B:0:10}" "${FX_C:0:10}" adversarial fail piece 2 > "$FX/.bionic/docs/$FX_EV"
 { printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
   fr_proof "$FX_C" "$FX_EV" adversarial fail piece 2026-11-02T00:02:00Z
   fr_born F1 "$FX_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$FX_EV#2" 2026-11-02T00:03:02Z
   fr_landed F1 "$FX_F1" 04; fr_landed F2 "$FX_F2" 05
-  fr_proof "$FX_F1" record/wave-01-fixture/critic-adversarial-2.md adversarial pass piece 2026-11-02T00:06:00Z; } > "$(run_log "$FXP")"
+  fr_proof "$FX_F1" record/wave-01-fixture/critic-adversarial-2.md adversarial pass piece 2026-11-02T00:06:00Z
+  fr_proof "$FX_C" record/wave-01-fixture/auditor-evidence.md evidence fail piece 2026-11-02T00:07:00Z; } > "$(run_log "$FXP")"
 poke "$FX" brief R1 fx-R1
 fx_lines() { /usr/bin/grep -E '^(Reviewed range:|Failed reading|finding|fix) ' "$FXBD/fx-R1.md" || :; }
 expect_eq "FX-1 AC-3.4 the brief renders (exit 0): the range runs from the failed reading's head to the working head, scope piece; then that reading, each finding and the fix that landed for it" \
@@ -577,6 +578,16 @@ expect_eq "FX-1 AC-3.4 the brief renders (exit 0): the range runs from the faile
     "finding $FX_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" "fix F1: $FX_EV#1, landed at $FX_F1" \
     "finding $FX_EV#2: S2 on lib/f2.sh:1 the f2 writer drops its error" "fix F2: $FX_EV#2, landed at $FX_F2")" "$RC|$(fx_lines)"
 expect_absent "FX-1b …and names no range from the plan's base (FX-1 read the range line)" "Reviewed range: ${FX_B:0:7}" "$(fx_lines)"
+# A confirming read is the same row dispatched again, whose Files still name the first reading's record.
+fx_rec() { /usr/bin/grep -E '^(Expected artifact|Files): ' "$FXBD/$1.md" || :; }
+FX_REC=record/wave-01-fixture
+expect_eq "FX-2 AC-7.1 the brief of a row whose question has two registered readings names the third reading's record as its artifact and in its Files, not the first's" \
+  "0|$(printf '%s\n' "Expected artifact: $FX_REC/critic-adversarial-3.md" "Files: $FX_REC/critic-adversarial-3.md")" "$RC|$(fx_rec fx-R1)"
+poke "$FX" brief R2 fx-R2
+expect_eq "FX-2b …a record of another stem is numbered by the same rule: auditor-evidence.md, read once, is followed by auditor-evidence-2.md" \
+  "0|$(printf '%s\n' "Expected artifact: $FX_REC/auditor-evidence-2.md" "Files: $FX_REC/auditor-evidence-2.md")" "$RC|$(fx_rec fx-R2)"
+poke "$FX" brief T1 fx-T1
+expect_eq "FX-2c …and a row that is no review's keeps its Files as its cell has them" "0|Files: lib/x.sh" "$RC|$(/usr/bin/grep '^Files: ' "$FXBD/fx-T1.md")"
 
 section "§DIAGNOSIS-READ: the brief of the review after a failed confirming read holds its diagnosis and asks whether the cause is gone"
 # FIXTURE FIDELITY: §FIXES-READ's world, a second failed adversarial reading at the first fix's head, a diagnosis of the
