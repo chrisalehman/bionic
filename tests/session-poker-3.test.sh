@@ -453,12 +453,25 @@ expect_eq "57w8 a planted scope=whole line, whatever range its record read, is t
 expect_eq "57w7 a task-scale dealing owes no whole read" "" \
   "$(bash -c '. "$1" && facts_owed double task' _ "$S57_LIB" | /usr/bin/grep -F whole)"
 
-s57_reset; s42_snap "$R57" "$P57"; said_as typed "$R57" 'Ship it, the fix is one line.' 'keep C:\new\t as written' 'keep a | out' 'Ship it.' $'two\nlines'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial 'Ship it, the fix is one line.'
-expect_eq "57v §WAIVE waive writes the waiver (exit 0)" "0" "$RC"
-expect_eq "57v2 …as one waiver event in the run's log, the plan unchanged" \
-  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|said=Ship it, the fix is one line.|same" \
+# A waiver is the person's answer to the ask waive:<q>: with none open the verb asks it and records nothing; the answer
+# its ask states, typed after it, is the waiver; a message typed after it that is no answer waives nothing.
+# fails-when: waive records a message no ask states, or the latest message whatever it says, or prints the words.
+s57_ans() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$4"' _ "${S57_LIB%/*}" "$R57" "$P57" "$1" | head -1; }
+s57_reset; s42_snap "$R57" "$P57"; said_as typed "$R57" 'Ship it, the fix is one line.'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
+expect_eq "57v0 with no ask open, waive asks it (exit 0) and writes no waiver, the message typed before it none" "0|1|0|waive" \
+  "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'asked: nothing is recorded, and the ask waive:adversarial is open')|$(/usr/bin/grep -c '|ev=waiver|' "$L57")|$(s57_ans waive:adversarial)"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$R57" 'Ship it, the fix is one line.'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
+expect_eq "57v0b a message typed after the ask that is not its answer waives nothing (exit 1), and the refusal prints none of it" "1|0|0" \
+  "$RC|$(/usr/bin/grep -c '|ev=waiver|' "$L57")|$(printf '%s\n' "$OUT" | /usr/bin/grep -c 'Ship it')"
+SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$R57" waive; S57_MSG="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
+expect_eq "57v §WAIVE waive writes the waiver on the person's answer (exit 0)" "0" "$RC"
+expect_eq "57v2 …as one waiver event in the run's log naming the message, the plan unchanged" \
+  "run/v1|ev=waiver|question=adversarial|head=${S57_C4}|by=$GIT_AUTHOR_NAME|said=waive|message=$S57_MSG|same" \
   "$(/usr/bin/grep -F '|ev=waiver|' "$L57" 2>/dev/null | log_untag | sed 's/|at=.*//')|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo same)"
+expect_eq "57v3 …and its ask's close names the same message" "1" "$(/usr/bin/grep -c "|ev=ask|key=waive:adversarial|.*|message=$S57_MSG|" "$L57")"
 expect_contains "57v4 …and the success line names it" "question=adversarial head=${S57_C4}" "$OUT"
 s57_state "$P57" "$S57_C4"
 expect_eq "57v5 …which the judge reads: adversarial covered at the working head" "covered" "$(s57_of "$S57_AD")"
@@ -466,24 +479,18 @@ s57_add "$P57" "$(bash -c '. "$1" && proof_line review "$2" "$(date -u -v+1M +%Y
   _ "$S57_LIB" "$S57_C4" record/wave-01-fixture/adversarial-fail-piece.md)"
 s57_state "$P57" "$S57_C4"
 expect_eq "57v7 …so a failing fact registered after it is newer than the waiver" "failing	record/wave-01-fixture/adversarial-fail-piece.md" "$(s57_of "$S57_AD")"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive structure 'keep C:\new\t as written'
-expect_eq "57v7b a reply with backslashes is written (exit 0)" "0" "$RC"
-expect_contains "57v7c …byte for byte" '|said=keep C:\new\t as written|' "$(/usr/bin/grep -F '|question=structure|' "$L57")"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive structure 'keep a | out'
-expect_eq "57v7d a reply holding a bar is written (exit 0), its bar as ¦" "0|1" \
-  "$RC|$(/usr/bin/grep -c '|said=keep a ¦ out|' "$L57")"
-s42_snap "$R57" "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive verdict 'Ship it.'
-s42_unchanged "57v8 a question outside the set" 1 "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive regression 'Ship it.'
-s42_unchanged "57v9 the regression is no question to waive: its whole run runs once" 1 "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial $'two\nlines'
-expect_eq "57v10 a reply quoted with its line break is folded and written on one line (exit 0), the plan unwritten" "0|1|yes" \
-  "$RC|$(/usr/bin/grep -c '|question=adversarial|.*|said=two lines|' "$L57")|$(cmp -s "$TMPROOT/s42-before" "$P57" && echo yes)"
 CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial
-s42_unchanged "57v11 no reply (the usage error)" 2 "$P57"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial '   '
-s42_unchanged "57v12 a blank reply (the usage error)" 2 "$P57"
+expect_eq "57v7b the message one waiver used waives nothing again: its ask is closed, so waive asks it anew (exit 0)" "0|1" \
+  "$RC|$(/usr/bin/grep -c '|ev=waiver|' "$L57")"
+s42_snap "$R57" "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive verdict
+s42_unchanged "57v8 a question outside the set" 1 "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive regression
+s42_unchanged "57v9 the regression is no question to waive: its whole run runs once" 1 "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive adversarial 'Ship it.'
+s42_unchanged "57v11 words passed to waive (the usage error)" 2 "$P57"
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R57" waive
+s42_unchanged "57v12 no question (the usage error)" 2 "$P57"
 expect_eq "57v13 no projection copy is left beside the plan" "" \
   "$(find "$R57/.bionic/docs/plans" -name '*.plan.md.*' 2>/dev/null)"
 
@@ -884,7 +891,8 @@ expect_contains "LR-3 finding-move takes the record as registered, and refuses o
 lr_reg owed_open finding:record:wave-01-fixture:adv-log.md:1 'fixture: the finding' 'poker: fixture item' >/dev/null 2>&1
 expect_contains "LR-4a precondition: the finding's item is open before the waiver" \
   "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
-said_as typed "$RLR" 'Ship it, the fix waits on the next release.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RLR" waive adversarial 'Ship it, the fix waits on the next release.'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RLR" waive adversarial; SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RLR" waive
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RLR" waive adversarial
 expect_eq "LR-4 waive writes the waiver (exit 0)" "0" "$RC"
 expect_absent "LR-4b …and closes the finding's item of the review the log alone holds (LR-4a read the same register)" \
   "finding:record:wave-01-fixture:adv-log.md:1" "$(lr_owed)"
@@ -968,12 +976,13 @@ expect_eq "WHO-7 AC-9.1 finding-move … stated by orchestrator session=<id>: th
 wf_move "$WF_REC#2" fixed T1
 expect_eq "WHO-8 …and a move to a row, which takes no words, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#2|")"
-WF_W='carry the data loss to the next release'
-wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'; WF_D0="$RC|$(log_untag < "$WF_LOG" | /usr/bin/grep -cF "|ref=$WF_REC#3|")"
-said_as typed "$RWF" "$WF_W"
-wf_move "$WF_REC#3" defer "$WF_W" 'it waits on the cache rewrite'
-expect_eq "WHO-9 a defer on words no prompt holds is refused (exit 1) and writes nothing; typed, it is the person's, beside their words (exit 0)" \
-  "1|0|0|by=$GIT_AUTHOR_NAME words=$WF_W session=$SID" "$WF_D0|$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")"
+wf_move "$WF_REC#3" defer 'it waits on the cache rewrite'; WF_D0="$RC|$(log_untag < "$WF_LOG" | /usr/bin/grep -cF "|ref=$WF_REC#3|")"
+WF_W="$(bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of "$4"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWF" "$PWF" \
+  "finding:record:wave-01-fixture:adv-who.md:3" | /usr/bin/grep 'defer$')"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RWF" "$WF_W"
+wf_move "$WF_REC#3" defer 'it waits on the cache rewrite'
+expect_eq "WHO-9 a defer with no ask open asks it (exit 0) and writes nothing; answered, it is the person's, beside their answer (exit 0)" \
+  "0|0|0|by=$GIT_AUTHOR_NAME words=$WF_W session=$SID" "$WF_D0|$RC|$(who_sign "$WF_LOG" "|ref=$WF_REC#3|")"
 # The hand landing, through spawn-worktree.sh land, onto a working branch a spawned tree holds.
 WL="$TMPROOT/who-land"; mkdir -p "$WL/.bionic/docs/plans/epic-x" "$WL/.bionic/docs/record/wave-x" "$WL/.bionic/tmp"
 git -C "$WL" init -q; git -C "$WL" symbolic-ref HEAD refs/heads/main

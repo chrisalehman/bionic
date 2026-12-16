@@ -293,13 +293,19 @@ expect_eq "(fg5) a head that is no commit here is not held, rc 0" \
   "$RC_RC|$FG_OUT"
 P="$FG_P" RC_PLAN="$FG_PLAN"
 
-section "§COPIES: a copy the check refuses opens its approval's ask on the bound run"
-# fails-when: the check asks for a copy's approval and opens no ask.
+section "§COPIES: a copy the check refuses names the one home and the command that puts it to the person, and opens no ask"
+# fails-when: the check opens an ask for a copy's approval, or its line names no command that puts the copy to the person.
 CP_B="$(git -C "$P" rev-parse HEAD)"; for f in 1 2; do seq -f 'echo copy%g' 6 > "$P/bin/c$f.sh"; done; git -C "$P" add bin && git -C "$P" commit -qm c
-cp_run() { local o; o="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT="$P" "$@" bash "$J/tests/lib/copies.sh" "$CP_B" HEAD)"
-  CP_N="$CP_N|$?|$(/usr/bin/grep -c "|key=approve:$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$o")|" "$(plan_fixture_log "$RC_PLAN")")"; }
-CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s; cp_run CLAUDE_CODE_SESSION_ID=s
-expect_eq "(cp1) unbound, the refusal opens no ask; bound, it opens approve:copy:<id> once over two checks" "|1|0|1|1|1|1" "$CP_N"
+cp_asks() { /usr/bin/grep -cF "|key=approve:copy:" "$(plan_fixture_log "$RC_PLAN")"; }
+cp_run() { CP_O="$(cd "$P" && env -u CLAUDE_CODE_SESSION_ID BIONIC_CHECK_PROJECT="$P" "$@" bash "$J/tests/lib/copies.sh" "$CP_B" HEAD)"
+  CP_N="$CP_N|$?|$(cp_asks)|$(/usr/bin/grep -cE 'call the one home.*session-poker\.sh approve copy:[0-9a-f]+ asks them' <<< "$CP_O")"; }
+CP_N=; cp_run; mkdir -p "$P/.bionic/tmp" && echo "plan=$RC_PLAN" > "$P/.bionic/tmp/engaged-s.state"; cp_run CLAUDE_CODE_SESSION_ID=s
+expect_eq "(cp1) unbound or bound, the refusal (rc 1) names the command and opens no ask" "|1|0|1|1|0|1" "$CP_N"
+CP_ID="$(sed -n 's/.*(\(copy:[0-9a-f]*\)).*/\1/p' <<< "$CP_O" | head -1)"
+CP_A="$(cd "$P" && CLAUDE_CODE_SESSION_ID=s bash "$SRC/hooks/session-poker.sh" approve "$CP_ID" 2>&1)"; CP_RC=$?
+expect_eq "(cp2) the command it names, with no ask open, asks it (exit 0) and opens approve:$CP_ID, the extractor cp1 read" "0|1|1" \
+  "$CP_RC|$(/usr/bin/grep -c "asked: nothing is recorded, and the ask approve:$CP_ID is open" <<< "$CP_A")|$(cp_asks)"
+[ "$CP_RC" = 0 ] || printf '      approve said: %s\n' "$CP_A"
 
 section "§BASE: the release base is the nearest tag merged into the branch"
 # fails-when: the release base walks the tags one git start each, or a git without the ahead-behind atom finds another base.

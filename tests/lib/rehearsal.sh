@@ -169,8 +169,7 @@ _rh_stopped() {
 
 # _rh_reply <label> -> the user's typed reply to the newest release card, all as recommended, then replayed.
 _rh_reply() {
-  local w='all recommended'
-  _rh_typed "$w" && _rh_poker "$1" reply "$w"
+  _rh_typed 'all recommended' && _rh_poker "$1" reply
 }
 
 _rh_land() {
