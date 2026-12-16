@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tests for hooks/session-poker.sh — shard 5: §CHECK, §ROUNDS, §GRANTS, §EARLY-TICK, §ORDER, §QUIET-LANDING,
-# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS.
+# §NOTREADY, §STEP, §TSENTENCE, §CAP, §OWED, §EXEMPT, §REGISTRY, §FOURTH-CALL, §SHARED-NAMES, §APPROVED-BY, §ITEM, §PARTS, §LIMITS-FIRST, §START, §STANDING, §STANDING-CONTROL, §ACTIVE, §HELD-FOR, §CYCLE, §CLOSE-LINE, §CHAIN-LINEAR, §QUEUE-STATUS, §DIAGNOSE.
 # Shard 5; the suite's design is in tests/session-poker.test.sh's header, the shared builders in tests/session-poker.prelude.sh.
 
 set -uo pipefail
@@ -1519,6 +1519,73 @@ qs_ev published row=T2 "commit=$QS_C" kind=queue by=orchestrator why=x
 qs_line
 expect_eq "QS-4 a landing the log has published leaves the queue and is the last landed: the two rows left are queued" \
   "4/3, 4/4 queued · last landed 4/2" "$(printf '%s\n' "$QS_LINE" | sed -n 's/^.* · close [^·]* · //p')"
+unbound
+
+section "§DIAGNOSE: a failed confirming read's findings are fixed only after a diagnosis, asked of the second opinion and recorded since that read; each fix born after it carries its id"
+# FIXTURE FIDELITY: a plan at Step 4, an adversarial reading failed at the code with one finding, fixed by T31, then a
+# second adversarial reading failed at T31's head; a diagnosis planted before that second reading; the real verbs and
+# the stub claude above, so no case reaches the live model.
+# fails-when: the first failed reading's fix is refused or asked for a diagnosis (DG-1, DG-2); a fix of the confirming
+# read's finding is born with no diagnosis, or one older than that read admits it (DG-3); a diagnosis is recorded with no
+# opinion asked, or over an objection (DG-4); its record lacks the question, what was missed, the opinion's id or answer
+# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7).
+bound 180
+. "$(dirname "$0")/lib/fixed-reading.sh"
+RDG="$(made_repo diagnose)"; PDG="$(s34_plan "$RDG" 4)"; LDG="$(plan_fixture_log "$PDG")"
+DG_C1="$(s57_commit "$RDG" lib/x.sh 'T1: the code')"; DG_C2="$(s57_commit "$RDG" lib/f1.sh 'T31: the first fix')"
+DG_R1=record/wave-01-fixture/critic-adversarial.md; DG_R2=record/wave-01-fixture/critic-adversarial-2.md
+mkdir -p "$RDG/.bionic/docs/record/wave-01-fixture"
+fr_record "$DG_C1" "$DG_C1" adversarial fail piece 1 > "$RDG/.bionic/docs/$DG_R1"
+fr_record "$DG_C1" "$DG_C2" adversarial fail piece 1 > "$RDG/.bionic/docs/$DG_R2"
+dg_log() { log_untag < "$LDG"; }
+dg_plant() { printf '%s\n' "$@" >> "$LDG"; seal_fixture "$PDG" "$LDG"; }
+dg_add() { ta_add "$RDG" "$1" 4 build "Fix $1. The defect is gone." bionic:implementor '—' 30 REQ-1 "$2" --born "$3"; }
+dg_born() { dg_log | /usr/bin/grep "ev=born|row=$1|" || :; }
+dg_diag() { poke "$RDG" diagnose adversarial 'the writers share one error path' --cause 'each writer drops its own error' \
+  --belongs 'lib/f.sh' --adds 20 "$@"; }
+dg_calls() { dg_log | /usr/bin/grep -c '|ev=ruling|.*|by=diagnosis|' || :; }
+dg_plant "$(fr_proof "$DG_C1" "$DG_R1" adversarial fail piece 2026-11-02T00:02:00Z)"
+
+op_reply '{\"ok\": true}'
+dg_add T31 lib/f1.sh "$DG_R1#1"
+expect_eq "DG-1 AC-5.1 a fix of the question's first failed reading is born (exit 0), and no diagnosis is in the log" "0|1|0" \
+  "$RC|$(dg_born T31 | /usr/bin/grep -c .)|$(dg_calls)"
+expect_absent "DG-1b …its born event names no diagnosis (DG-1 read the line)" "diag=" "$(dg_born T31)"
+dg_diag --missed 'each fix read one writer'
+expect_eq "DG-2 a diagnosis with no failed confirming read is refused (exit 1), no opinion asked, nothing recorded" "1|0|0" \
+  "$RC|$(op_count)|$(dg_calls)"
+expect_contains "DG-2b …saying the first failed reading's findings are fixed directly" "fixed directly" "$OUT"
+
+DG_OLD="$(bash -c '. "$1/time.sh" && iso_epoch 2026-11-02T00:03:00Z' _ "$SP_SCR/lib")"
+dg_plant "run/v1|ev=ruling|id=rdg-old|row=|writer=-|question=adversarial|recorded=$DG_OLD|cause=an older cause|belongs=lib|missed=an older miss|adds=5|opinion=o-old|answer=pass|by=diagnosis|text=an older call|at=2026-11-02T00:03:00Z" \
+  "$(fr_proof "$DG_C2" "$DG_R2" adversarial fail piece 2026-11-02T00:05:00Z)"
+dg_add T32 lib/f1.sh "$DG_R2#1"
+expect_eq "DG-3 AC-5.2 a fix of the failed confirming read's finding, a diagnosis recorded only before that read, is refused (exit 1): nothing born, one unborn event" \
+  "1|0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)|$(dg_log | /usr/bin/grep -c 'ev=unborn|row=T32|' || :)"
+expect_contains "DG-3b …naming the diagnose verb and each fact it takes" \
+  "diagnose adversarial '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>" "$OUT"
+
+op_reply '{\"ok\": false, \"reason\": \"merge the writers first\"}'
+dg_diag --missed 'each fix read one writer'
+expect_eq "DG-4 AC-5.3 the second opinion objects: refused (exit 1), asked once, its objection recorded and no diagnosis" "1|1|1|1" \
+  "$RC|$(op_count)|$(dg_log | /usr/bin/grep -c '|ev=opinion|.*|answer=object|reason=merge the writers first|' || :)|$(dg_calls)"
+op_reply '{\"ok\": true}'
+dg_diag --missed 'each fix read one writer'
+DG_ID="$(printf '%s\n' "$OUT" | sed -n 's/^poker: diagnose — \(r[^ ]*\) .*/\1/p')"
+DG_L="$(dg_log | /usr/bin/grep "|ev=ruling|id=$DG_ID|" || :)"
+DG_O="$(dg_log | /usr/bin/grep '|ev=opinion|.*|answer=pass|' | sed -n 's/^run\/v1|ev=opinion|id=\(o[^|]*\)|.*/\1/p' | tail -1)"
+expect_eq "DG-5 AC-5.3 the opinion passing: the diagnosis is recorded (exit 0), the opinion asked once" "0|1|2" "$RC|$(op_count)|$(dg_calls)"
+expect_regex "DG-5b …one call of no writer, holding its question, cause, where it belongs, what was missed, its minutes, the opinion's id and answer" \
+  "\|row=\|writer=-\|question=adversarial\|recorded=[0-9]+\|cause=each writer drops its own error\|belongs=lib/f.sh\|missed=each fix read one writer\|adds=20\|opinion=$DG_O\|answer=pass\|by=diagnosis\|text=the writers share one error path\|" "$DG_L"
+dg_add T32 lib/f1.sh "$DG_R2#1"
+expect_eq "DG-6 AC-5.4 the fix of the confirming read's finding is born now (exit 0)" "0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)"
+expect_contains "DG-6b …its born event names the newest diagnosis since that read, never the older one" "|diag=$DG_ID|" "$(dg_born T32)"
+expect_contains "DG-6c …and task-add says so" "task-add — T32 carries the diagnosis $DG_ID" "$OUT"
+poke "$RDG" diagnose adversarial 'x' --cause c --belongs b --adds 5
+expect_eq "DG-7 a diagnosis with no --missed is the usage error (exit 2), nothing recorded" "2|2" "$RC|$(dg_calls)"
+expect_contains "DG-7b …naming it" "--missed" "$OUT"
+poke "$RDG" diagnose speed 'x' --cause c --belongs b --missed m --adds 5
+expect_eq "DG-7c a diagnosis of no question the run reads is refused (exit 1), nothing recorded" "1|2" "$RC|$(dg_calls)"
 unbound
 
 finish

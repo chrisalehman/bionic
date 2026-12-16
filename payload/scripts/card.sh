@@ -2308,6 +2308,7 @@ reply|end|decision|every decision|||'
 # The orchestrator's calls' sorts, in drawn order: <sort>|<one>/<many>.
 CARD_RELEASE_CALLS='design|design call/design calls
 fourth-fix|fourth-fix call/fourth-fix calls
+diagnosis|diagnosis/diagnoses
 raise|raise of the fix cap/raises of the fix cap
 repeat|repeated full run/repeated full runs
 born|task added/tasks added

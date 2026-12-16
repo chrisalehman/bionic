@@ -596,6 +596,39 @@ ta_row T7; ta_try T7 'one writer · belongs: lib/roster.sh' "$OP_DIR"
 expect_eq "(ob5) an objected task-add --born own exits 1, its opinion alone written, the plan unchanged" "1|opinion|$TA_PB" \
   "$IN_RC|$TA_ADDS|$(in_bytes "$TP")"
 
+section "§DIAGNOSIS-FACTS: a diagnosis is a call that names its question and why the last attempt missed, and the second opinion reads both"
+# fails-when: a diagnosis with no question, a question no reading has, or no missed is written (dg1-dg3); another call
+# takes a diagnosis's facts (dg4); a diagnosis is written with no opinion asked, its question or missed dropped from its
+# line, or the opinion asked without what was missed (dg5, dg6).
+DG_PLAN="$W/.bionic/docs/plans/epic-x/wave-x.plan.md"
+DG_OP="$WORLD_ROOT/opinion-args"
+mkdir -p "$DG_OP" && printf '#!/bin/sh\nprintf "%%s\\n" "$@" > "${0%%/*}/args"; echo ask >> "%s/count"; cat "%s/reply"\n' "$OP_DIR" "$OP_DIR" > "$DG_OP/claude" \
+  && chmod +x "$DG_OP/claude"
+dg_call() { ( cd "$W" && PATH="$DG_OP:$PATH" ruling_call "$DG_PLAN" - 'one error path for the writers' cause='each writer drops its error' belongs=lib/f.sh adds=20 "$@" ) 2>&1; }
+dg_refused() {  # <tag> <words> <facts...>
+  local tag="$1" want="$2" lb out rc; shift 2
+  lb="$(in_bytes "$REC")"; op_reply '{\"ok\": true}'
+  out="$(dg_call "$@")"; rc=$?
+  expect_eq "($tag) refused (exit 2), nothing asked, the log unchanged" "2|0|$lb" "$rc|$(op_count)|$(in_bytes "$REC")"
+  expect_contains "($tag) …saying $want" "$want" "$out"
+}
+dg_refused dg1 "bionic: call refused — a diagnosis names its question: evidence, adversarial or structure" missed='each fix read one writer' by=diagnosis
+dg_refused dg2 "bionic: call refused — a diagnosis names its question: evidence, adversarial or structure" question=speed missed='each fix read one writer' by=diagnosis
+dg_refused dg3 "bionic: call refused — no missed: why the last attempt missed the cause" question=adversarial by=diagnosis
+dg_refused dg4 "bionic: call refused — question and missed are a diagnosis's facts" missed='each fix read one writer' by=rule
+op_reply '{\"ok\": true}'
+DG_N="$(/usr/bin/grep -c . "$REC")"
+DG_OUT="$(dg_call question=adversarial missed='each fix read one writer' by=diagnosis)"; DG_RC=$?
+DG_NEW="$(in_new "$DG_N")"
+expect_eq "(dg5) a diagnosis with every fact is written (exit 0): the opinion asked once, its line before the call's" "0|1|opinion ruling" \
+  "$DG_RC|$(op_count)|$(printf '%s\n' "$DG_NEW" | sed 's/^run\/v1|ev=\([a-z]*\)|.*/\1/' | paste -sd' ' -)"
+expect_contains "(dg5) …the call holding its question and what was missed, by=diagnosis" \
+  "|writer=-|question=adversarial|recorded=" "$(printf '%s\n' "$DG_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
+expect_contains "(dg5) …what was missed beside where it belongs" "|belongs=lib/f.sh|missed=each fix read one writer|adds=20|" \
+  "$(printf '%s\n' "$DG_NEW" | /usr/bin/grep '^run/v1|ev=ruling|')"
+expect_contains "(dg6) the opinion is asked the cause with why the last attempt missed it" \
+  '--cause \"each writer drops its error; the last attempt missed it: each fix read one writer\"' "$(cat "$DG_OP/args" 2>/dev/null)"
+
 section "§ROOT: one plugin root in every ruling's acknowledgement call (wave-34 T4; debt ruling-plugin-root)"
 
 in_root() { printf '%s\n' "$1" | sed -n 's/.*acknowledge with: bash \(.*\)\/hooks\/session-poker\.sh ruling-ack .*/\1/p' | head -1; }

@@ -232,11 +232,38 @@ units_record_stands() {
 }
 
 # units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
-# -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# [<diagnoses>] -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to
+# write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"} ${12:+"diag=${12}"}
+}
+
+# A question's first failed reading is fixed directly. A failed reading after an earlier failed reading of its question
+# is a failed confirming read: its findings are fixed only once the orchestrator records a diagnosis of the question
+# after that reading's proof, and the newest such diagnosis is the one its fixes carry.
+# units_diagnosis <plan> <record|question> -> for the record's reading, or the question's newest, UNITS_DIAG: empty when
+# it owes no diagnosis, else the newest diagnosis since its proof as `diagnoses` prints it, rc 1 when none is recorded.
+# UNITS_DIAG_Q, _REC, _AT and _BEFORE name the reading's question, record, proof time and the earlier failed record. 2 unread.
+units_diagnosis() {
+  local got at
+  UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
+  bionic_need reader.sh reader_q_reviews && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
+  got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") != "proof" { next }
+    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at") }
+    E[n] == r || Q[n] == r && (!p || A[n] >= A[p]) { p = n }
+    END { if (!p || R[p] != "fail") exit
+      for (i = 1; i <= n; i++) if (i != p && Q[i] == Q[p] && R[i] == "fail" && E[i] != E[p] && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i]
+      if (b != "") print Q[p] "\t" E[p] "\t" A[p] "\t" b }')" || return 2
+  [ -n "$got" ] || return 0
+  IFS=$'\t' read -r UNITS_DIAG_Q UNITS_DIAG_REC UNITS_DIAG_AT UNITS_DIAG_BEFORE <<< "$got"
+  at="$(iso_epoch "$UNITS_DIAG_AT")" || return 2
+  got="$(diagnoses "$1")" || return 2
+  got="$(printf '%s\n' "$got" | awk -F'\t' -v q="$UNITS_DIAG_Q" -v at="$at" '$2 == q && $3 + 0 >= at + 0 { d = $0 } END { print d }')"
+  [ -n "$got" ] || return 1
+  UNITS_DIAG="$got"
 }
 
 # units_section_sum <plan> <row> -> the cksum of the row's section.
