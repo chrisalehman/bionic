@@ -1118,7 +1118,7 @@ poker_verb_known_limits_part() {
   }
 
 # withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone: on their latest
-# message naming the row as a word of its own (T11 and T1.2 name no T1), else on their yes to the ask `<verb>:<row>`,
+# message naming the row as a word of its own (T11 names no T1), else on their yes to the ask `<verb>:<row>`,
 # which no standing approval answers. A row off the line is not asked about; none of their words is printed. A
 # writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
@@ -1138,11 +1138,11 @@ poker_verb_queue() {
   if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$QA_ROW")" ] \
       && ! grep -qiE -- "(^|[^[:alnum:]._-])${QA_ROW//./[.]}([^[:alnum:]_.-]|[.]([^[:alnum:]]|\$)|\$)" <<< "$PK_SAID"; then
     said_answer "$key" "$POKER_RUN_PLAN" "$root"; rc=$?
-    PK_SAID="$SAID_TYPED"; PK_FIELDS=("said=$SAID_TYPED" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
+    PK_SAID="${SAID_TYPED:-${SAID_REPLY#* }}"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
     if [ "$rc" != 0 ]; then
       ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
       [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
-        && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key cannot be read or asked; nothing was written. Fix: run it again."; exit 2; }
+        && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key cannot be read or asked; nothing was written. Fix: run again."; exit 2; }
       say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run it again."
       [ "$rc" = 3 ]; exit $?
     fi
