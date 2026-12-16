@@ -292,7 +292,7 @@ expect_eq "OL-2 with extra-cap added to the one function alone, all three hold i
   "admitted|5 approved|extra-cap,overrun-code" "$(po_three "$PO_T/payload/scripts/lib" "$PO_T/hooks/session-poker.sh")"
 
 section "§WALL: plan-amend is the orchestrator's verb, refused to a dispatched agent as approve is"
-# fails-when: the Bash wall's list of verbs a dispatched agent may not run leaves plan-amend off.
+# fails-when: the Bash wall's list of verbs a dispatched agent may not run leaves plan-amend or diagnose off.
 RWL="$(make_repo wall)"; new_roster "$RWL"
 pa_wall() {  # <command> -> the wall's words and exit, as a dispatched agent's Bash call
   jq -n --arg s "$SID" --arg c "$RWL" --arg cmd "$1" '{session_id:$s, transcript_path:"/irrelevant.jsonl", cwd:$c,
@@ -309,6 +309,8 @@ expect_eq "WA-1 …and its plan-amend the same way" "2" \
   "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh plan-amend")")"
 expect_eq "WA-2 …while its read of its own rulings is not" "0" \
   "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh rulings pawriter")")"
+expect_eq "WA-3 …and its diagnose is refused the same way: a writer never records the diagnosis its own fix is born on" "2" \
+  "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh diagnose adversarial 'x' --cause c --belongs b --missed m --adds 5")")"
 
 section "§RESUME-OLDER: a run 2.9.0 wrote, cut at its plan approval, resumes and goes on with at most one approval (AC-21.1, AC-21.3)"
 # fails-when: an approval with no v= is refused; a task whose section types no label needs an approval to start; the
