@@ -233,7 +233,10 @@ any_facts() {  # [preview] -> a run's facts, every kind the table names among th
   for i in 1 2 3; do printf 'run\trun %d rc=1 answers=unplanned\n' "$i"; done
   for i in $(seq 1 30); do printf 'overrun\truns\t7\t5\trow T%d\n' "$i"; done
   printf 'slow-suite\ta-suite-%d.test.sh\t700\n' 1 2
-  for q in evidence adversarial structure; do printf 'review\t✖️ %s — critic at 0950c6e4, 6 commits behind, failing, unconfirmed\n' "$q"; done
+  for q in evidence adversarial structure; do
+    printf 'review\t✖️ %s — critic at 0950c6e4, 6 commits behind, 3 readings, 1 pass of the loop; fixes landed after the last reading, and no reviewer has read them\n' "$q"
+    printf 'failed\t%s\n' "$q"
+  done
   for i in 1 2 3 4; do printf 'finding\tS2\t%s (decision %d)\trecord/wave-any/critic.md#%d\t-\t-\t-\n' "$ANY_LONG" "$i" "$i"; done
   for k in fixed carried unlogged unstated; do printf 'finding-%s\tS3\ta finding %s\trecord/wave-any/critic.md#9\t-\t-\t-\n' "$k" "$k"; done
   printf 'handholds\thand-holds: total=3\n'

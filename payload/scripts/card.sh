@@ -2265,7 +2265,7 @@ CF_CHECKED
 #
 #   title       <project> <release> <clock> <head8> <tasks landed> <tasks>
 #   early       <why>    preview    criteria <in the matrix> <waived>    miss <AC>    owed <AC> <close|later>
-#   check       <path>   reply <word for the first decision's other choice>
+#   check       <path>   reply <word for the first decision's other choice>    failed <question>
 #   decision    <kind> <key> <default|other> <sentence> <default label> <other label> <what the default does> <what the other does>
 #   aside       <the ask's own text> <answer> <what it does> [<answer> <what it does>]...
 #   goal        <status> <mark> <name> <reading> <evidence>
@@ -2287,6 +2287,7 @@ CARD_RELEASE_KINDS='title|title|reason|every decision|||
 early|bottom|reason|every decision|||
 check|bottom|reason|approve:release|||
 miss|bottom|reason|row:<criterion>|||
+failed|bottom|reason|waive:<question>|||
 owed|bottom|count|approve:release|criterion owed at a later step/criteria owed at a later step|-|{1}, owed by {2}
 criteria|bottom|reason|row:<criterion>|||
 goal|goals|reason|approve:release|||
@@ -2535,14 +2536,27 @@ _card_release_n() {  # <kind>
   local n; n="$(printf '%s\n' "$RL_COUNTS" | awk -v k="$1" '$1 == k { print $2 }')"; printf '%s' "${n:-0}"
 }
 
+# A question whose newest reading failed stands where "every check holds" would.
 _card_release_bottom() {
-  local p l n act=0 acw=0 owed=0 x
-  local -a nums=() miss=() chk=()
+  local p l n act=0 acw=0 owed=0 x f=""
+  local -a nums=() miss=() chk=() fq=() fd=()
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; miss[${#miss[@]}]="${CARD_CELLS[1]:-}"; }; done <<< "$RLK_miss"
   while IFS= read -r l; do [ -z "$l" ] || { _card_split "$l"; chk[${#chk[@]}]="${CARD_CELLS[1]:-}"; }; done <<< "$RLK_check"
+  while IFS= read -r l; do
+    [ -n "$l" ] || continue
+    _card_split "$l"; fq[${#fq[@]}]="${CARD_CELLS[1]:-}"; n="$(_card_release_dec_of "waive:${CARD_CELLS[1]:-}")" && fd[${#fd[@]}]="$n"
+  done <<< "$RLK_failed"
   [ -z "$RLK_criteria" ] || { _card_split "${RLK_criteria%%$'\n'*}"; act="${CARD_CELLS[1]:-0}"; acw="${CARD_CELLS[2]:-0}"; }
   owed="$(_card_release_n owed)"
-  if [ -n "$RL_EARLY" ]; then _card_line "- Not ready for your decisions: $RL_EARLY."
+  if [ "${#fq[@]}" -gt 0 ]; then
+    l=""
+    if [ "${#fd[@]}" -eq 1 ]; then l=" (decision ${fd[0]})"; elif [ "${#fd[@]}" -gt 1 ]; then l=" (decisions $(english_list 6 "${fd[@]}"))"; fi
+    if [ "${#fq[@]}" -eq 1 ]; then f="The ${fq[0]} review did not pass; a confirming read, or your waiver$l, answers it"
+    else f="The $(english_list 6 "${fq[@]}") reviews did not pass; a confirming read, or your waiver$l, answers each"; fi
+  fi
+  [ -z "$RL_EARLY" ] || _card_line "- Not ready for your decisions: $RL_EARLY."
+  if [ -n "$f" ]; then _card_line "- $f."
+  elif [ -n "$RL_EARLY" ]; then :
   elif [ "$RL_N" -gt 0 ]; then _card_line "- Ready for your decisions: every check holds at $RL_H8."
   else _card_line "- Every check holds at $RL_H8."; fi
   [ "${#chk[@]}" -eq 0 ] || _card_list_line "- This release changes the release check: " "." 2 0 \
