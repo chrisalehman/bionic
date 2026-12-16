@@ -2546,7 +2546,7 @@ RR_AGAINST_EOF
       [ -n "$fid" ] || continue
       case $'\n'"$RR_OPEN_ASKS"$'\n' in *$'\n'"$(carry_owed_key "$fid")"$'\n'*) RR_CARRY_OPEN=yes ;; esac
     done <<< "$RR_CARRY"
-    # The card's own ask, opened before the page is drawn so the page names the forms it states.
+    # The card's own ask, opened before the page is drawn, so the page names the forms the ask states.
     if [ "$RR_PREVIEW" != yes ] && { [ "$RR_N" -gt 0 ] || [ -n "$RR_CARRY_OPEN" ]; }; then
       OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers "$RELEASE_WHOLE" reply:release \
         "release approval card" "poker: the release approval card at $RR_H8, answered by number, as \"1 <choice>, rest default\", or whole." \
