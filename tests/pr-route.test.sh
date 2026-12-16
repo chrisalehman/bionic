@@ -191,12 +191,26 @@ expect_eq "BD-3 …its body the seven headings in order, no commit subject in it
   "Summary|What changed|Upgrade notes|Testing|Review|Known limits|Decision records|0|yes" \
   "$(sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -)|$(/usr/bin/grep -c "the row's work" "$HD/bin/gh.body" | tr -d ' ')|$([ -n "$BD_FACTS" ] && [ "$(sed -n '/^## Testing$/,$p' "$HD/bin/gh.body")" = "$BD_FACTS" ] && echo yes)"
 expect_eq "BD-4 …Testing names the reader's green suites of 3 and its criteria, Review its one review" \
-  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -q '1 of 1 criteria discharged' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
+  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
 expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
   "- ADR-001 · accepted · the run's own|- ADR-003 · Accepted · a status heading|- ADR-004 · Proposed · a bold status line|- ADR-005 · SUPERSEDED by a later record · a plain status line|- ADR-006 · (no status) · none stated" \
   "$(bd_part 'Decision records' | paste -sd'|' -)"
+BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed: ')"
+expect_eq "BD-4b AC-25.1 …Testing names the tasks landed of the plan's rows, the planned and the added, then the full runs and the calls" \
+  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed: $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, 0 added.|- 1 full run.|- The orchestrator's calls: none." \
+  "$BD_TASKS|$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ full runs?\.$')|$(bd_part Testing | /usr/bin/grep "^- The orchestrator's calls")"
+prr_case body-true; BT_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_capture; prr_approve "$(prr_head)"
+prr_put proof_waiver_event ac=AC-1.1 by=fixture "said=I waive AC-1.1"
+BT_N="$(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ')"
+printf '## Summary\n\nOf %s tasks, 0 of %s tasks landed; 0 of 1 criteria met.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' "$BT_N" "$BT_N" > "$BT_S"
+prr_publish
+expect_eq "BD-8 AC-28.3 a summary stating the run's true count of tasks landed and of criteria met is opened: exit 0, the line in the body" \
+  "0|1" "$DOOR_RC|$(/usr/bin/grep -c "0 of $BT_N tasks landed; 0 of 1 criteria met" "$HD/bin/gh.body" 2>/dev/null | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "BD-9 AC-27.1 a waived criterion is counted apart from the met, never among them" \
+  "- 0 of 1 criteria met, 1 waived.|0" "$(bd_part Testing | /usr/bin/grep 'criteria met')|$(bd_part Testing | /usr/bin/grep -c '1 of 1 criteria' | tr -d ' ')"
 prr_case body-wrong; BW_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_approve "$(prr_head)"
 printf '## Summary\n\nAll 137 of 137 suites green.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' > "$BW_S"
 prr_publish

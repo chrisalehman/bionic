@@ -825,6 +825,24 @@ expect_eq "CA-8 AC-12.1 no other line of the card prints a call: no count of cal
 fc_plan "$FC_GOOD"; fc_page
 expect_eq "CA-9 a run with no call: the section says none, and the card renders" "0|Orchestrator's calls — none" "$FC_RC|$(fc_call_lines | fc_flat)"
 
+section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the card draws, a waived criterion apart from the met"
+# fails-when: the entry's calls are counted apart from the card's, a call or a waiver written after the instant is
+# counted, or a waived criterion is counted among the met.
+rn_counts() {  # <instant> -> the `run:` lines inside the fence release-note prints at the head and that instant
+  fc_in "$POKER" release-note --at "$FC_R" --on "$1" "$PFC" 2>&1 | awk '/^```/ { f = !f; next } f && /^run: /'
+}
+fc_plan "$CA_EVS
+run/v1|ev=waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2|at=2026-10-12T10:50:00Z"; fc_page
+expect_eq "RC-0 precondition: the card counts six calls in five sorts" \
+  "0|Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" \
+  "$FC_RC|$(fc_call_lines | fc_flat)"
+expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met" \
+  "run: tasks=3 landed=0 planned=3 added=0 · full-runs=1 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
+  "$(rn_counts 2026-10-15T00:00:00Z)"
+expect_eq "RC-2 at 10:41:30 only the raise is written by then: the later calls, the waiver and the full run are not counted" \
+  "run: tasks=3 landed=0 planned=3 added=0 · full-runs=0 · criteria=2 met=1 waived=0 · calls=1 raise=1" \
+  "$(rn_counts 2026-10-12T10:41:30Z)"
+
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
 # fails-when: an amendment is on no line of the card; calls.md omits it, its words, what it adopted or the minutes of the
 # rows it added; a run with no amendment reads otherwise than before.
