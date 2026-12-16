@@ -265,6 +265,36 @@ units_diagnosis() {
   UNITS_DIAG="$got"
 }
 
+# units_review_loop_cap <plan> -> the header's review-loop-cap:; unstated, or no count, the default.
+units_review_loop_cap() {
+  local v
+  declare -F review_loop_cap_ok >/dev/null 2>&1 || return 1
+  v="$(plan_read_header "${1:-}" review-loop-cap)" && review_loop_cap_ok "${v#*=}" || v="=$REVIEW_LOOP_CAP_DEFAULT"
+  printf '%s\n' "$(( 10#${v#*=} ))"
+}
+
+# A pass of the loop is a diagnosis, the cap raised by each waive:<q> round diagnose closed on the person's word.
+# units_loop_stop <plan> <record|question> -> 0 when the passes are full (UNITS_LOOP_FULL) and the newest failed
+# confirming read owes a diagnosis none answers, 1 not, 2 unread; UNITS_LOOP the diagnoses, _N, _CAP, UNITS_DIAG*.
+units_loop_stop() {
+  local q g
+  UNITS_LOOP=""; UNITS_LOOP_N=0; UNITS_LOOP_CAP=""; UNITS_LOOP_FULL=""
+  UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
+  bionic_need reader.sh reader_events && bionic_need run.sh review_loop_cap_ok || return 2
+  q="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") == "proof" && (line_kv("evidence") == r || line_kv("question") == r) { q = line_kv("question") } END { print q }')" || return 2
+  [ -n "$q" ] || return 1
+  units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
+  UNITS_LOOP="$(diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
+  [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
+  g="$(set -o pipefail; reader_events "$1" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')" || return 2
+  UNITS_LOOP_CAP=$(( $(units_review_loop_cap "$1") + g ))
+  [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
+  UNITS_LOOP_FULL=yes
+  [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ]
+}
+
 # units_section_sum <plan> <row> -> the cksum of the row's section.
 units_section_sum() {
   local s

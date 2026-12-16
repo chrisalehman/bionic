@@ -1093,6 +1093,14 @@ EOF
           die "task-add refused — $(clean "$TA_BID") was moved to defer, and its newest move stands: $(clean "$(proof_move_line "$TA_PLAN" "$TA_BID")"); $TA_ID stands in the plan unborn, the person's to remove. To fix it after all: finding-move $(clean "$TA_BID") fix '<their words>' '<why>', then task-add again."
           exit 1
         fi
+        units_loop_stop "$TA_PLAN" "${TA_BID%#*}"
+        case $? in
+          0) poker_loop_ask "$TA_PLAN" "$REPO_REAL"
+             die "task-add refused — $POKER_LOOP_SAID No fix of a $UNITS_DIAG_Q finding is born before the reply, so nothing is born. On another pass: diagnose $UNITS_DIAG_Q, then task-add $TA_ID again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $UNITS_DIAG_Q"
+             exit 1 ;;
+          2) die "task-add refused — the run's facts could not be read, so whether $(clean "$TA_BID")'s question is past its cap is not known; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"
+             exit 2 ;;
+        esac
         units_diagnosis "$TA_PLAN" "${TA_BID%#*}"
         case $? in
           0) case ",$TA_DIAG," in *",${UNITS_DIAG%%$'\t'*},"*) ;; *) [ -z "$UNITS_DIAG" ] || TA_DIAG="${TA_DIAG:+$TA_DIAG,}${UNITS_DIAG%%$'\t'*}" ;; esac ;;
@@ -1339,19 +1347,59 @@ EOF
       *) die "REFUSED — '$(clean "$DG_Q")' is no question a review reads. Nothing was written. Run again naming evidence, adversarial or structure: bash ${HOOK_DIR}/session-poker.sh diagnose <question> with the same facts"
          exit 1 ;;
     esac
-    units_diagnosis "$PV_PLAN" "$DG_Q"
-    case $? in
-      0) [ -n "$UNITS_DIAG_Q" ] && [ -n "$UNITS_DIAG_REC" ] || {
-           die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix each finding directly: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>"
-           exit 1; } ;;
-      1) ;;
-      *) die "REFUSED — the run's facts could not be read, so whether $DG_Q owes a diagnosis is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
-         exit 2 ;;
-    esac
+    units_loop_stop "$PV_PLAN" "$DG_Q"; DG_RC=$?
+    if [ "$DG_RC" = 2 ]; then
+      die "REFUSED — the run's facts could not be read, so whether $DG_Q owes a diagnosis is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
+      exit 2
+    fi
+    if [ -z "$UNITS_DIAG_Q" ]; then
+      die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix each finding directly: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>"
+      exit 1
+    fi
+    DG_MSG=""
+    if [ "$DG_RC" = 0 ]; then
+      # Past the cap only the person's another pass admits one; neither refusal spends the message.
+      poker_loop_ask "$PV_PLAN" "$PV_REPO"
+      if bionic_need said.sh said_answer; then said_answer "waive:$DG_Q" "$PV_PLAN" "$PV_REPO"; DG_RC=$?; else DG_RC=2; fi
+      case "$DG_RC:$SAID_WORDS" in
+        "0:another pass"|"0:"*": another pass") DG_MSG="$SAID_MESSAGE" ;;
+        0:*) die "REFUSED — the person answered waive:$DG_Q with waive, which no diagnosis takes. Nothing was written. It is the waiver's: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
+             exit 1 ;;
+        1:*|3:*) die "REFUSED — $POKER_LOOP_SAID Nothing was written. Once they reply another pass, run the same diagnose again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
+             exit 1 ;;
+        *) die "REFUSED — the conversation's record could not be read, so the person's reply to waive:$DG_Q is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
+           exit 2 ;;
+      esac
+    elif [ -n "$UNITS_LOOP_FULL" ]; then
+      die "REFUSED — the passes of $DG_Q are full: $UNITS_LOOP_N diagnoses, review-loop-cap: $(units_review_loop_cap "$PV_PLAN")$( [ "$UNITS_LOOP_CAP" = "$(units_review_loop_cap "$PV_PLAN")" ] || printf ' and %s more passes the person allowed' "$(( UNITS_LOOP_CAP - $(units_review_loop_cap "$PV_PLAN") ))"). Nothing was written. The fixes of ${UNITS_DIAG%%$'\t'*} go ahead: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>; if the next reading fails, the person is asked."
+      exit 1
+    fi
     DG_ID="$(ruling_call "$PV_PLAN" - "$DG_TEXT" "question=$DG_Q" "missed=$DG_MISSED" ${RULE_PARTS[@]+"${RULE_PARTS[@]}"} by=diagnosis)" \
       || exit "$?"
+    [ -z "$DG_MSG" ] || OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "waive:$DG_Q" diagnose "" "$DG_MSG" >/dev/null 2>&1
     say "diagnose — $DG_ID recorded for $DG_Q, after $(clean "$UNITS_DIAG_REC") failed: each fix of its findings born from now carries it, the next review brief of $DG_Q holds it, and the release card lists it."
     exit 0
+  }
+
+  # poker_loop_ask <plan> <repo> -> after units_loop_stop's 0, the question's waive ask at the cap, opened once per
+  # failed reading; POKER_LOOP_SAID, and OWED_PROMPT while it is open.
+  poker_loop_ask() {
+    local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" rs fs ds
+    OWED_PROMPT=""
+    bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing || return 1
+    if ! reader_events "$1" | awk -F'|' -v k="$k" -v e="$UNITS_DIAG_REC" "$_LINE_FIELDS_AWK"'
+        line_kv("ev") == "proof" && line_kv("evidence") == e { p = 1 }
+        p && line_kv("ev") == "ask" && line_kv("key") == k && index(";" line_kv("answers") ";", ";another pass;") { f = 1 } END { exit !f }'; then
+      rs="$(reader_q_reviews "$1" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
+      fs="$(proof_findings_standing "$1" "$2" 2>/dev/null | awk -v rs="$rs" '{ r = $1; sub(/#[0-9]+$/, "", r) }
+        index(rs, " " r " ") && $5 != "fixed" { t = $0; sub(/^[^"]*"/, "", t); sub(/"$/, "", t); printf "%s%s %s %s %s", (n++ ? "; " : ""), $1, $2, $3, t }')"
+      ds="$(printf '%s\n' "$UNITS_LOOP" | awk -F'\t' 'NF { printf "%s%s (%s)", (n++ ? "; " : ""), $1, $4 }')"
+      OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$k" loop >/dev/null 2>&1
+      OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "another pass;waive" "$k" "waiver: $q" \
+        "$q failed again at $UNITS_DIAG_REC, its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP). Diagnoses: ${ds:-none}. Open findings: ${fs:-none}. Another pass, or waive $q?" >/dev/null 2>&1
+    fi
+    owed_answers_of "$k" "$1" "$2" >/dev/null 2>&1 && OWED_ROOT="$2" OWED_PLAN="$1" owed_open --answers "another pass;waive" "$k" "waiver: $q" - >/dev/null 2>&1
+    POKER_LOOP_SAID="$q is past its cap: $UNITS_DIAG_REC failed with its passes of the loop spent ($UNITS_LOOP_N of $UNITS_LOOP_CAP, review-loop-cap: $(units_review_loop_cap "$1")), and the person is asked${OWED_PROMPT:+: $OWED_PROMPT}"
   }
 
   # poker_brief_fixes <plan> <repo> <head> <questions> <reviews> <docs root> -> PBF_FROM, `<question>\t<head>` for each
