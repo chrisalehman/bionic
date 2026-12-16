@@ -41,7 +41,7 @@ Governs non-trivial engineering work. Every run declares a triple — `<intent> 
 
 **The clean design first.** One test decides every judgment call of a run, a design and a call made mid-run alike: Is this the most architecturally elegant solution based on first principles? Simplicity and maintainability count for more than cleverness. Fails when the change works around a cause it could remove; a failing answer names the simpler design. Default to, and recommend, what passes it. A patch on the existing design is a fallback, named as one, with what it leaves in place. From the test: defer a concern that belongs to a later wave, and name it on the release card with its reason; mend now when later waves depend on it, or when the code is already open in this wave. Whose call a decision is, the `decision` skill's "Whose call it is" says.
 
-**Decisions.** Every decision you put to the user, at any step and with no run open, goes through the `decision` skill: invoke it, never restate its shape or its rule. It says whose call it is, the short form it takes by default, and that one question goes in a message. An ask that holds the run is recorded in the run's register by its verb before it is put to the user — a decision by `decisions put D<n> '<what is decided>'` — so the sitrep cannot miss it.
+**Decisions.** Every decision you put to the user, at any step and with no run open, goes through the `decision` skill: invoke it, never restate its shape or its rule. An ask that holds the run is recorded in the run's register by its verb before it is put to the user — a decision by `decisions put D<n>` — so the sitrep cannot miss it.
 
 **Iron law.** No commit without evidence from the current step. The evidence gate reads the run's step from its log and asks that step's evidence only — it never re-checks earlier steps, so a skipped step is caught by review, not by code.
 
@@ -77,7 +77,7 @@ Every run that ships code answers four questions, at every rigor. The first, doe
 
 Findings are classed by payment date, not by reviewer: harm (the user, now), evidence (the claim, now), debt (the next change). The reviewer roster follows from the classes, not the other way round.
 
-Rigor follows one principle: the moment of a check is set by its cost model; machine checks run early and often, mind checks run once, on the settled whole. A fix row born of a registered review finding covers every question once it lands.
+Rigor follows one principle: the moment of a check is set by its cost model; machine checks run early and often, mind checks on the settled whole and its fixes. A review fix leaves its question failing until a confirming read passes it.
 
 | | `single` | `double` |
 |---|---|---|
@@ -118,8 +118,8 @@ Do not carve a sensitive concern into a tiny unflagged wave to dodge a minimum. 
 .bionic/.gitignore                # literally `*` — written on tree creation; this is what
                                   # keeps the whole tree out of git, not the project .gitignore
 .bionic/config.yaml               # optional; `docs-root:` moves <docs-root> off the default;
-                                  # `release-check:`, `landing-command:`, and
-                                  # `regression-command:` when not tests/run.sh
+                                  # `release-check:`, `landing-command:`, `pr-template:`,
+                                  # and `regression-command:` when not tests/run.sh
 ```
 
 The first five are lifecycle artifacts and are gated: the governing-skill hook enforces
@@ -198,7 +198,7 @@ A step's evidence is events in the run's log and the header a person wrote; `rea
 
 **`engage.sh`** engages the session when this skill is invoked; no other hook acts before it.
 
-**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts, not as it will be once the rest of the command runs** — a Bash call that edits the plan and commits in the same invocation is judged on the pre-edit plan, so edit the plan in one call and commit in a separate one. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand act by `session-poker.sh bypass '<act>' --why '<reason>'`; end a run by `session-poker.sh end '<their words>'`, words the person typed.
+**`bash-walls.sh`** (`PreToolUse|Bash`) fires only on a real `git commit` segment. It validates the session's bound run: the current step's evidence, the criteria, and the Tasks rows. **The gate reads the plan and the log as they are when the call starts**, so edit the plan in one call and commit in another. Log-only (never blocks): the epic merge-target check. **A run changed around the tool** is not held, only judged on disk. Declare a hand act by `session-poker.sh bypass '<act>' --why '<reason>'`; end a run on the person's word by `session-poker.sh end`.
 
 **`canonical-sdlc-governing-skill.sh`** (`PreToolUse|Write,Edit`) blocks any artifact under `<docs-root>/{specs,plans,adrs,incidents}/` lacking `governing-skill:` frontmatter, and blocks a `mode:` line, a missing or non-enum triple, a missing flag or `model_plan`, a `walk:` value outside `required|exempt`, or a plan part no person wrote (`steps/3.md`). On a **spec** artifact at `scale: wave` or `scale: epic` it also blocks a write satisfying no arm of the three-way design rule: no flush-left `## Design` in place, no `design:` pointer resolving to a real file that itself carries a flush-left `## Design` (a dangling path, a target without the section, and a `..` component each fail the arm), and no `design-waived:` token. A `design:` pointer that is present is validated on the unwaived path whether or not the spec also carries its own section. On the same wave/epic **spec** it also blocks, from `sdlc-step ≥ 3` only, an `adrs:` frontmatter line naming a path (or several, joined by ` · `) that does not resolve to a real file — the momentous-ADR pointer D6 requires; below `sdlc-step 3` the arm is silent, since the ADR is drafted alongside the spec that names it. Plans and every task-scale artifact are untouched by it. Minimum-consistency checks are log-only, and log `user-overridden` in place of a minimum violation when frontmatter carries `rigor-override:` — presence only; the marker's fields are never validated, and it does not quiet a malformed `rigor-minimum:` value in `config.yaml`.
 

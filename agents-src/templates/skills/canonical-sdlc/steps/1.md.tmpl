@@ -5,7 +5,7 @@
 Step 1 is interactive Q&A and is never skipped. It authors ONE kind of knowledge — what is
 wanted, in the user's terms — and lands it in ONE artifact: `wave-NN-<slug>.requirements.md`,
 beside the spec under `specs/epic-NN-<slug>/`. Numbered requirements, each with its
-`provenance:` and its acceptance criteria; then "Not Doing". No design, no tasks, no tests.
+`provenance:`, the `issues:` it closes, and its acceptance criteria; then "Not Doing". No design, no tasks, no tests.
 
 **At wave and epic scale the requirements sit under their themes.** Three to six `## <theme>`
 sections, each opening on one sentence that says what the run is for in that respect, with the
@@ -24,7 +24,7 @@ it is still cheap. That is a Step-1 quality bar, not a Step-2 discovery.
 
 **The step ends at the card below.** One line per requirement, never a
 paragraph — the artifact path is the depth, and `explain <requirement>` opens one. Approval
-is against the card: on its literal `approved`, run `session-poker.sh approve step1 '<verbatim reply>'`,
+is against the card: on the person's reply, run `session-poker.sh approve step1`,
 which the gate asks of every commit at Step 2.
 
 ```
@@ -44,7 +44,7 @@ Step 1 · Requirements
   Artifacts
     requirements  <docs-root>/specs/epic-NN-<slug>/wave-NN-<slug>.requirements.md
 
-Do you approve these requirements? Reply "approved" to approve it.
+Do you approve these requirements? Reply "approved" or "yes".
 explain <requirement> · explain not-doing · set <flag>=<value>
 ```
 
