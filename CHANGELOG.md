@@ -153,6 +153,7 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 - A standing approval with a wide scope also answers any new kind of approval a later version of the tool starts to ask for, until that kind is added to the list no standing approval covers.
 - A message of yours that only mentions a task counts as your word to withdraw its landing or to put it first, if the orchestrator runs that act next; saying ready again undoes a withdrawal.
+- If you type an answer and paste a long block under it in the same message, the tool leaves the pasted block out and records the typed word as your answer.
 
 ## 2.10.0 — 2026-12-14
 
