@@ -1033,14 +1033,14 @@ poker_verb_known_limits_part() {
 # so. The record holds who, the row and their latest message, which lib/said.sh finds; the verb prints none of it. A
 # writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
-  local root sid name who rc way="Fix: run it from the project's own checkout, in the session bound to the run."
+  local root sid name who rc
   root="$(project_root "$PWD")"
   if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
-    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. $way"; exit 1
+    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1
   fi
   sid="$(session_id 2>/dev/null)" || sid=""
   [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
-  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. $way"; exit 1; }
+  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1; }
   if ! { bionic_need said.sh said_latest && said_latest "$POKER_RUN_PLAN" "$root"; }; then
     die "REFUSED — no message the person typed is found in this run's sessions, and $VERB is theirs to ask for; nothing was written. Fix: run it once their message asks for it."; exit 1
   fi

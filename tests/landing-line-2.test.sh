@@ -1120,7 +1120,7 @@ expect_eq "(wd1) …and the Bash wall reads withdraw and first as verbs a dispat
 qa_verb "$RQ" withdraw T1
 WQ="$(qa_last "$RQ" returned T1)"
 expect_eq "(wd2) on the main thread after the typed message: exit 0, T1's return written withdrawn, with who, the message and its session" \
-  "0|withdrawn|bionic-test|Take T1 off the line, zebra-17.|$QA_ID|$WORLD_SID" "$QA_RC|$(qa_fields "$WQ" why by said message session)"
+  "0|withdrawn|$BIONIC_TEST_NAME|Take T1 off the line, zebra-17.|$QA_ID|$WORLD_SID" "$QA_RC|$(qa_fields "$WQ" why by said message session)"
 expect_absent "(wd2) …and the verb prints none of the person's words" "zebra-17" "$QA_OUT"
 touch "$LL_SIG/q-T1.go"; ll_wait_file "$WORLD_ROOT/q-T1.out.rc" 300
 expect_eq "(wd3) let through, nothing publishes T1: ready's answer is its return, and the head stands" "RETURNED T1 withdrawn|0|$HQ" \
@@ -1157,7 +1157,7 @@ qa_said "$RS" 'Land T2 before T1.'
 qa_verb "$RS" first T2
 FQ="$(ll_ev "$RS" hand | grep -F '|what=first|' | tail -1)"
 expect_eq "(fs1) put first on the main thread: exit 0, a hand line naming the row, who, the message and its session" \
-  "0|T2|bionic-test|Land T2 before T1.|$QA_ID|$WORLD_SID" "$QA_RC|$(qa_fields "$FQ" row by why message session)"
+  "0|T2|$BIONIC_TEST_NAME|Land T2 before T1.|$QA_ID|$WORLD_SID" "$QA_RC|$(qa_fields "$FQ" row by why message session)"
 FS_N2="$(ll_lines "$LL_SIG/asks-T2")"; ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 + 2)) 100
 FS_N1="$(ll_lines "$LL_SIG/asks-T1")"; FS_N2="$(ll_lines "$LL_SIG/asks-T2")"
 expect_true "(fs2) T2's check asks on" ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 + 5)) 100
