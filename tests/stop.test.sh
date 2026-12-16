@@ -366,6 +366,33 @@ expect_absent "8f: the stop wall counts lib/a.sh inside a contract declared as \
   "LANDING DIFF OUTSIDE" "$STOP_ERR$(reason_of)"
 expect_eq "8f: …and the stop is admitted" "0|" "$STOP_RC|$(verdict_of)"
 
+# 8g: a correction's tree stands on the merged integration branch, which holds someone else's side.txt the working
+# branch lacks; the landing counts the tree's change from the base its tree event recorded.
+s8g_fixture() {  # <base recorded: yes or empty> -> a project whose writer's tree, made on B, touched declared/one.sh
+  local d wt p l b
+  d=$(s8_project); p="$d/.bionic/docs/plans/wave-01.plan.md"
+  git -C "$d" checkout -q -b merged; echo side > "$d/side.txt"; git -C "$d" add side.txt; git -C "$d" commit -qm other
+  b=$(git -C "$d" rev-parse HEAD); git -C "$d" checkout -q main
+  wt="$d/.worktrees/s8g-writer"
+  git -C "$d" worktree add -q "$wt" -b wt/s8g-writer "$b" >/dev/null 2>&1
+  mkdir -p "$wt/declared"; echo one > "$wt/declared/one.sh"; git -C "$wt" add -A; git -C "$wt" commit -qm work
+  printf '\n## Tasks\n\n| id | step | kind | task | deps | size | serves | Files | artifact |\n|---|---|---|---|---|---|---|---|---|\n| T9 | 8 | correction | a fix. One line. | — | 10 | R | declared/ | — |\n' >> "$p"
+  l=$(run_log "$p"); printf 'run/v1|ev=tree|row=T9|path=.worktrees/s8g-writer|branch=wt/s8g-writer|base=%s|by=s8g-writer|at=2026-10-04T01:00:00Z\n' "${1:+$b}" >> "$l"
+  seal_fixture "$p" "$l"
+  { roster_header
+    roster_row_fixture status=identified session="$SID" name=s8g-writer agent_id="$AID" deliverable=.bionic/docs/record/s8g.md \
+      launched_at=2026-09-01T00:00:00Z subagent_type=bionic:implementor files=declared/ suites_allowed=none suites_source=declared tool_use_id=toolu_S8G
+  } > "$d/.bionic/tmp/roster-$SID.state"
+  mkdir -p "$d/.bionic/docs/record"; echo done > "$d/.bionic/docs/record/s8g.md"
+  printf '%s' "$d"
+}
+fire "$(s8g_fixture)"
+expect_eq "8g0: the control — with no base recorded, the diff from the working branch counts side.txt, refused" "duty|yes" \
+  "$(verdict_of)|$(printf '%s' "$STOP_ERR$(reason_of)" | /usr/bin/grep -q 'LANDING DIFF OUTSIDE.*side.txt' && echo yes)"
+fire "$(s8g_fixture yes)"
+expect_eq "8g: AC-16.1 a correction's tree counted from its recorded base: only declared/one.sh, and the stop is admitted" "0|" \
+  "$STOP_RC|$(verdict_of)"
+
 section "9: the fill refusal's headline names only the rows the turn left out (wave-20 T11b; review R4; wave-36 T32)"
 
 # A launched row stays in the ready set until ledgered `active`, so the refusal subtracts the turn's launches by dispatch name.

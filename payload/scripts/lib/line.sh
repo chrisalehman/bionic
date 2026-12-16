@@ -183,6 +183,17 @@ line_unjudged_fix() {
   printf "commit its work again through the wall (git reset --soft %s^, then commit), or by a person: session-poker.sh bypass 'unjudged commit %s' --why '<reason>'" "$1" "$1"
 }
 
+# line_pr_state <root> <address> -> `<STATE> <merge commit|->` from the host; 2 and why when it cannot say.
+line_pr_state() {
+  local err ans
+  command -v gh >/dev/null 2>&1 || { printf 'gh, the host'"'"'s command line tool, is not on the PATH, so the state of %s cannot be read' "$2"; return 2; }
+  err="$(mktemp "${TMPDIR:-/tmp}/pr-state.XXXXXX")" || { printf 'no temporary file for gh'"'"'s errors'; return 2; }
+  ans="$(cd "$1" && _line_gh pr view "$2" --json state,mergeCommit --jq '.state + " " + (.mergeCommit.oid // "-")' < /dev/null 2> "$err")" \
+    || { printf 'the host could not say the state of %s: %s' "$2" "$(tr '\t\n' '  ' < "$err")"; rm -f "$err"; return 2; }
+  rm -f "$err"; printf '%s' "$ans"
+}
+_line_gh() { if declare -F host_gh >/dev/null; then host_gh "$@"; else GH_PROMPT_DISABLED=1 gh "$@"; fi; }
+
 # THE MERGE, read against refs/remotes/origin/<integration>, else the local branch. A head the branch reaches is
 # merged; a squash or rebase leaves it unreachable, so the host is asked of the recorded request.
 #   line_merge_seen <plan> <root> [--fetch] -> `<verdict> TAB <commit|-> TAB <branch read> TAB <detail>`, and
@@ -222,11 +233,7 @@ line_merge_seen() {
   if [ -z "$url" ] || [ "$pb" != "$wb" ] || [ "$pbase" != "$ib" ]; then
     printf 'unmerged\t-\t%s\tno pull request of %s against %s is recorded\n' "$name" "$wb" "$ib"; return 1
   fi
-  command -v gh >/dev/null 2>&1 || { printf 'unread\t-\t%s\tgh, the host'"'"'s command line tool, is not on the PATH, so the state of %s cannot be read\n' "$name" "$url"; return 2; }
-  err="$(mktemp "${TMPDIR:-/tmp}/merge-seen.XXXXXX")" || { printf 'unread\t-\t%s\tno temporary file for gh'"'"'s errors\n' "$name"; return 2; }
-  ans="$(cd "$root" && GH_PROMPT_DISABLED=1 gh pr view "$url" --json state,mergeCommit --jq '.state + " " + (.mergeCommit.oid // "-")' < /dev/null 2> "$err")" \
-    || { printf 'unread\t-\t%s\tthe host could not say the state of %s: %s\n' "$name" "$url" "$(tr '\t\n' '  ' < "$err")"; rm -f "$err"; return 2; }
-  rm -f "$err"
+  ans="$(line_pr_state "$root" "$url")" || { printf 'unread\t-\t%s\t%s\n' "$name" "$ans"; return 2; }
   st="${ans%% *}"; oid="${ans#* }"
   case "$st" in
     MERGED)
@@ -246,6 +253,20 @@ line_merge_seen() {
   printf 'unmerged\t-\t%s\tthe pull request %s is %s\n' "$name" "$url" "$(printf '%s' "${st:-of no state}" | tr '[:upper:]' '[:lower:]')"
   return 1
 }
+# line_tag_commit <plan> <root> <merge read> -> the merge commit of the newest recorded request, else the merge read;
+# 1 while it is not merged, 2 when the host cannot say.
+line_tag_commit() {
+  local pr url ans
+  pr="$(_proof_ask "$1" reader_q_pr "$1" 2>/dev/null)" || pr=""
+  url="$(printf '%s\n' "$pr" | sed -n 's/^url=//p')"
+  [ -n "$url" ] || { printf '%s' "$3"; return 0; }
+  ans="$(line_pr_state "$2" "$url")" || { printf '%s' "$ans"; return 2; }
+  case "$ans" in
+    "MERGED "[0-9a-f]*) printf '%s' "${ans#MERGED }" ;;
+    *) printf 'the release'"'"'s last pull request %s is %s, so its merge is not made yet' "$url" "$(printf '%s' "${ans%% *}" | tr '[:upper:]' '[:lower:]')"; return 1 ;;
+  esac
+}
+
 # THE TAG: with the release approved, the release is tagged at the merge commit and pushed. A tag standing elsewhere,
 # here or on origin, is left; no push is forced; a failed push removes the tag this call made.
 #   line_tag_merge <plan> <root> <commit> [--check] -> `<verdict> TAB <tag|-> TAB <words>`, and

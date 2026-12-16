@@ -380,7 +380,7 @@ _wt_refuse_bionic() {  # <tree abs> <branch> <onto> <commit | dropped:<head>> <p
 # branch, clean, ahead. <need checkout> 0 admits a branch no checkout holds (`update-ref`). Sets _WT_ABS, _WT_ROOT,
 # _WT_BRANCH.
 _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, or 2 having refused
-  local target="${1:-}" onto="${2:-}" plan="${3:-}" wt_abs root co rc judged_cur branch dirt ahead row
+  local target="${1:-}" onto="${2:-}" plan="${3:-}" wt_abs root co rc judged_cur branch dirt ahead row kind
   _WT_ABS=""; _WT_ROOT=""; _WT_BRANCH=""
   [ -n "$target" ] && [ -d "$target" ] || { _wt_refuse "no-such-worktree path=${target:-<none>}"; return 2; }
   # A linked tree's `.git` is a file; the main checkout's is a directory.
@@ -413,14 +413,16 @@ _wt_land_checks() {  # <tree> <onto> <plan or empty> <need checkout 1|0> -> 0, o
   esac
 
   # From `current: 8` the run is judged at the working head, so nothing lands until the step is set back, save a
-  # fix born of a failing review the judge reads (lib/line.sh `line_born_failing`, when loaded).
+  # fix born of a failing review the judge reads (lib/line.sh `line_born_failing`, when loaded), or a correction past the merge.
   if [ -n "$plan" ]; then
     judged_cur="$(_wt_plan_current "$plan")" || {
       _wt_refuse "place-unreadable plan=${plan} — the run's step could not be read, so whether it was judged for integration is not known; land again once the run's facts read"; return 2; }
     case "${judged_cur%[ab]}" in
-      8|9) row="$(_wt_proofs_row "$root" "$plan" "$wt_abs")" && [ "$(worktree_row_kind "$plan" "$row")" = integrate ] && {
+      8|9) row="$(_wt_proofs_row "$root" "$plan" "$wt_abs")" && kind="$(worktree_row_kind "$plan" "$row")" || kind=""
+           [ "$kind" = integrate ] && {
            _wt_refuse "integrate-row row=${row} kind=integrate path=${wt_abs} — an integrate row lands as a record, never through ready: remove its tree (spawn-worktree.sh remove ${wt_abs}), and once its writer ends with its contract met the tick lands the row (session-poker.sh tick)"; return 2; }
-           declare -F line_born_failing >/dev/null 2>&1 && line_born_failing "$plan" "$root" "$wt_abs" || {
+           { [ "$kind" = correction ] && bionic_need line.sh line_merge_seen && line_merge_seen "$plan" "$root" >/dev/null; } \
+           || { declare -F line_born_failing >/dev/null 2>&1 && line_born_failing "$plan" "$root" "$wt_abs"; } || {
            _wt_refuse "past-judgment why=current-${judged_cur} plan=${plan} — the run has been judged for integration at current: ${judged_cur}, and a landing would move the working branch past the head that was judged; set the step back (session-poker.sh current 7), land again"; return 2; } ;;
     esac
   fi
