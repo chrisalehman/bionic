@@ -463,9 +463,10 @@ $(fr_diagnosis dg1 adversarial 1792000500 2026-10-12T12:55:00Z)" '/adversarial-w
 fc_page --preview
 expect_contains "BF-5 AC-4.3 three readings, a pass and two fails, and one diagnosis of one question: its line counts both" "3 readings, 1 pass of the loop" "$(cv_adv)"
 expect_contains "BF-5b …and the bottom line still names it" "$BF_SAID" "$(bf_bottom)"
-# fails-when: code in plan.sh spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
-BF_Q="$(/usr/bin/grep -E 'adversarial[ |]structure|PROOF_QUESTIONS|question_ok' "$BIONIC_HOOKS_DIR/poker/plan.sh")"
-expect_eq "BF-6 plan.sh walks and tests the review questions only through lib/proof.sh's one list" "|yes" "$(/usr/bin/grep adversarial <<< "$BF_Q")|$(fc_has "$BF_Q" 'in $PROOF_QUESTIONS')"
+# fails-when: code in hooks or payload/scripts spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
+# A person's text may name them; lib/proof.sh, the home, is the search's positive control.
+BF_Q="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE '(^|[^<A-Za-z])evidence[ |]adversarial[ |]structure' hooks payload/scripts | tr '\n' ' ')"
+expect_eq "BF-6 hooks and payload/scripts walk and test the review questions only through lib/proof.sh's one list" "payload/scripts/lib/proof.sh " "$BF_Q"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"

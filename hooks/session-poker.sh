@@ -639,9 +639,9 @@ $1"; shift ;;
   waive)
     WV_WHY_RAW=""
     case "${1:-}" in
-      evidence|adversarial|structure|all|'') [ $# -eq 1 ] || set -- ;;
+      '') set -- ;;
       *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-]*) set -- ;;
-      *) [ $# -eq 1 ] || { [ $# -eq 2 ] && [ -n "${2//[[:space:]]/}" ] && WV_WHY_RAW="$2"; } || set -- ;;
+      *) { bionic_need proof.sh proof_question_ok && proof_question_ok "$1" waive && { [ $# -eq 1 ] || set --; }; } || [ $# -eq 1 ] || { [ $# -eq 2 ] && [ -n "${2//[[:space:]]/}" ] && WV_WHY_RAW="$2"; } || set -- ;;
     esac
     [ -n "${1:-}" ] || usage "waive takes the question (evidence, adversarial, structure or all), or a criterion and optionally why: the person's waiver is read from the conversation, never passed."
     WV_Q="$1"

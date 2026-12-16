@@ -519,10 +519,9 @@ if [ -n "$IS_START" ]; then
   # and stderr names them.
   if [ -n "$START_QUESTION" ]; then
     case "$START_QUESTION" in
-      evidence|adversarial|structure)
-        START_NAME="checks-$START_QUESTION"; START_LINE="bionic checks: $START_QUESTION"; START_WHAT="checks file" ;;
       severity) START_NAME=severity; START_LINE="bionic severity scale"; START_WHAT="severity scale" ;;
-      *) exit 0 ;;
+      *) bionic_need proof.sh proof_question_ok && proof_question_ok "$START_QUESTION" || exit 0
+         START_NAME="checks-$START_QUESTION"; START_LINE="bionic checks: $START_QUESTION"; START_WHAT="checks file" ;;
     esac
     [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ] || exit 0
     START_ID=$(line_field_clean "$START_ID" 200)
