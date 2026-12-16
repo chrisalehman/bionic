@@ -561,10 +561,7 @@ FX_B="$(git -C "$FX" rev-parse HEAD)"
 FX_C="$(s57_commit "$FX" lib/x.sh 'T1: the code')"; FX_F1="$(s57_commit "$FX" lib/f1.sh F1)"; FX_F2="$(s57_commit "$FX" lib/f2.sh F2)"
 FXBD="$FX/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$FXBD"; FX_EV=record/wave-01-fixture/critic-adversarial.md
 FXP="$FX/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${FXP%/*}"
-{ bf_top | awk -v b="$FX_B" '{ print } /^working-branch:/ { print "base-sha: " b }'
-  fr_row F1 lib/f1.sh; fr_row F2 lib/f2.sh
-  printf '| R1 | 6 | review | the critic reads it · questions: adversarial | — | 30 | REQ-1 | %s | — |\n\n' "$FX_EV"
-} > "$FXP"
+fr_page "$FX_B" F1 lib/f1.sh F2 lib/f2.sh > "$FXP"
 bind_marker "$FX" "$FXP"
 fr_record "${FX_B:0:10}" "${FX_C:0:10}" adversarial fail piece 2 > "$FX/.bionic/docs/$FX_EV"
 { printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3

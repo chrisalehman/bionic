@@ -1159,13 +1159,7 @@ CF_F1="$(s57_commit "$CF_R" lib/f1.sh 'F1: the first fix')"
 CF_F2="$(s57_commit "$CF_R" lib/f2.sh 'F2: the second fix')"
 CF_P="$CF_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${CF_P%/*}"
 CF_REC="$CF_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CF_REC"; CF_EV=record/wave-01-fixture/critic-adversarial.md
-{ printf -- '---\ngoverning-skill: canonical-sdlc\ncanonical_sdlc_version: 15\nintent: build\nrigor: double\nscale: wave\n'
-  printf 'working-branch: wave/01-fixture\nbase-sha: %s\n---\n\n# fixture\n\n' "$CF_B"
-  plan_fixture_head
-  printf '| T1 | 4 | build | the x code | — | 30 | REQ-1 | lib/x.sh | — |\n'
-  fr_row F1 lib/f1.sh; fr_row F2 lib/f2.sh
-  printf '| R1 | 6 | review | the critic reads it · questions: adversarial | — | 30 | REQ-1 | %s | — |\n\n' "$CF_EV"
-} > "$CF_P"
+fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
 bind_marker "$CF_R" "$CF_P"
 fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
 CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"

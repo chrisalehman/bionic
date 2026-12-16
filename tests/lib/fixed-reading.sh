@@ -1,4 +1,5 @@
 # tests/lib/fixed-reading.sh — fixture writers, no assertion: a reading record, a fix row, its proof, born and landing events.
+# fr_page calls plan_fixture_head, so tests/lib/plan-fixture.sh is sourced first.
 
 fr_record() {  # <from> <to> <question> <result> <scope> [<findings>]; finding k an S2 on lib/f<k>.sh
   local k=0
@@ -11,6 +12,15 @@ fr_record() {  # <from> <to> <question> <result> <scope> [<findings>]; finding k
 
 fr_row() {  # <row> <Files>
   printf '| %s | 4 | build | a fix · born: review | — | 30 | REQ-1 | %s | — |\n' "$1" "$2"
+}
+
+fr_page() {  # <base-sha> [<fix row> <its Files>]... -> a page at 15 on wave/01-fixture: T1, the fix rows, R1 reading adversarial
+  local b="$1"; shift
+  printf -- '---\ncanonical_sdlc_version: 15\nrigor: double\nscale: wave\nworking-branch: wave/01-fixture\nbase-sha: %s\n---\n\n# fixture\n\n' "$b"
+  plan_fixture_head
+  printf '| T1 | 4 | build | the x code | — | 30 | REQ-1 | lib/x.sh | — |\n'
+  while [ $# -ge 2 ]; do fr_row "$1" "$2"; shift 2; done
+  printf '| R1 | 6 | review | the critic reads it · questions: adversarial | — | 30 | REQ-1 | record/wave-01-fixture/critic-adversarial.md | — |\n\n'
 }
 
 fr_proof() {  # <head> <evidence> <question> <result> <scope> <at>
