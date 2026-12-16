@@ -561,15 +561,17 @@ expect_eq "AK-7c precondition: a user-confirmed T4 row under a REFUTED auditor c
 expect_contains "AK-7d …naming the auditor's finding" "the auditor's finding on AC-2 stands" "$CW_ERR"
 expect_eq "AK-7e AC-4.1 that ask opens waive:AC-2" "waive:AC-1,waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
-# THE ANSWER CLOSES IT: `waive <AC>` writes the criterion's waiver event on the person's words and closes `waive:<AC>`; the
-# transcript sits under the repository's own name and the load record under the repository: the witnesses the words reader asks for.
+# THE ANSWER CLOSES IT: `waive <AC>` writes the criterion's waiver event on the person's answer to `waive:<AC>`, the one
+# its ask states, and closes it; the transcript sits under the repository's own name and the load record under the
+# repository: the witnesses the reader asks for.
 CW_CFG="$(fake_config_dir nt-asks)"
 cw_witness() {
   local d
   d="$CW_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "${BIONIC_SCRIPTS_DIR}/payload/scripts/lib" "$1")"
   mkdir -p "$d" "$1/.bionic/tmp"
-  jq -cn --arg c "I waive row AC-1, the live check moved to the next wave" --arg s "$SID" \
-    '{type:"user",isSidechain:false,origin:{kind:"human"},promptSource:"typed",message:{role:"user",content:$c},sessionId:$s}' \
+  CW_ANS="$(nt_owed "$1" owed_answers_of waive:AC-1 | head -1)"
+  jq -cn --arg c "$CW_ANS" --arg s "$SID" '{type:"user",isSidechain:false,origin:{kind:"human"},promptSource:"typed",
+    message:{role:"user",content:$c},sessionId:$s,timestamp:"2099-01-01T00:00:00.000Z",uuid:"90000000-0000-4000-8000-000000000001"}' \
     > "$d/$SID.jsonl"
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_SCRIPTS_DIR}/payload" "$1" > "$1/.bionic/tmp/loaded-$SID.state"
 }
@@ -577,17 +579,18 @@ cw_waive() {
   local keep="$CLAUDE_CONFIG_DIR" bound="$POKE_BOUND"
   cw_witness "$1"
   export CLAUDE_CONFIG_DIR="$CW_CFG"; POKE_BOUND=180
-  poke "$1" waive AC-1 'I waive row AC-1, the live check moved to the next wave'
+  poke "$1" waive AC-1
   export CLAUDE_CONFIG_DIR="$keep"; POKE_BOUND="$bound"
 }
 cw_na cw_world
 cw_waive "$RCW"
-expect_eq "AK-8 precondition: waive records the person's waiver of the criterion (exit 0)" "0" "$RC"
+expect_eq "AK-8 precondition: waive records the person's waiver of the criterion, the answer its ask states (exit 0)" "0|1" \
+  "$RC|$(printf '%s\n' "$CW_ANS" | /usr/bin/grep -c 'waive$')"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
-expect_contains "AK-8 AC-4.1 …and closes the item the matrix ask opened" "|key=waive:AC-1|state=closed|by=waive|" \
-  "$(nt_owed "$RCW" owed_lines)"
+expect_regex "AK-8 AC-4.1 …and closes the item the matrix ask opened, naming the message" \
+  '\|key=waive:AC-1\|state=closed\|by=waive\|.*\|message=90000000-0000-4000-8000-000000000001(\||$)' "$(nt_owed "$RCW" owed_lines | /usr/bin/grep -F '|key=waive:AC-1|')"
 expect_regex "AK-8b …its one fact a waiver event naming the criterion, by the waiver's one writer" \
-  '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said=I waive row AC-1, the live check moved to the next wave\|' \
+  '^run/v1\|ev=waiver\|ac=AC-1\|.*by='"$GIT_AUTHOR_NAME"'\|said='"$CW_ANS"'\|message=90000000-0000-4000-8000-000000000001\|' \
   "$(cat "$(run_log "$EG6_PAGE")" | grep '|ev=waiver|ac=')"
 expect_eq "AK-8a …and no other: the question's and the other row's stay open" "waive:AC-2,waive:structure" "$(cw_open "$RCW")"
 
@@ -646,8 +649,11 @@ expect_eq "AK-9 precondition: disposition exits 0" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9a precondition: it opens one item per finding needing the person: two of structure, one of adversarial" \
   "$FW_KA,$FW_K1,$FW_K2" "$(cw_open "$RFW")"
-said_as typed "$RFW" 'ship it as it stands'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RFW" waive structure 'ship it as it stands'
+said_as typed "$RFW" 'ship it as it stands'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RFW" waive structure; FW_ASKED="$RC|$OUT"
+SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RFW" waive; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RFW" waive structure
 POKE_BOUND="$POKE_BOUND_WAS"
+expect_eq "AK-9d a waiver with no ask open asks it and waives nothing: the message typed before it is no waiver (exit 0)" "0|1" \
+  "${FW_ASKED%%|*}|$(printf '%s\n' "${FW_ASKED#*|}" | /usr/bin/grep -c 'asked: nothing is recorded, and the ask waive:structure is open')"
 expect_eq "AK-9b precondition: waive records the waiver (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
 expect_eq "AK-9 AC-4.2 waiving structure closes both of its finding items; adversarial's stays open" "$FW_KA" "$(cw_open "$RFW")"
