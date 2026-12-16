@@ -203,8 +203,8 @@ _line_gh() { if declare -F host_gh >/dev/null; then host_gh "$@"; else GH_PROMPT
 #       2  unread    a header key or working head missing, a fetch or the host failing
 #   --fetch fetches first and keeps the ask `pr-closed:<branch>` (opened when closed, else closed); without it
 #   nothing is written.
-#   --kept <facts> hands back `line_merge_facts`' line, read from a log that has not moved since: the request and its
-#   ask are taken from it and the log is not read. A line of any other shape is not used, and the log is read.
+#   --kept <facts> hands back `line_merge_facts`' line from a log that has not moved since, so the log is not read
+#   unless `_line_merge_kept` refuses the line.
 line_merge_seen() {
   local plan="${1:-}" root="${2:-}" mode="" kept="" wb ib head ref name tip url pc pb pbase err ans st oid ask=-
   local LM_URL LM_COMMIT LM_BRANCH LM_BASE LM_ASK

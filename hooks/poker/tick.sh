@@ -2051,8 +2051,7 @@ EOF
         watch_owe "$out" PLAN unreadable "only the person can restore read access to the bound plan: tell them"
         line="$(watch_wake_line "$out" "$room")" ;; esac
       # KEPT ONLY over a tick that woke nothing and named its answer still, whose own writes moved nothing it reads.
-      # With the request open, what the merge look reads of the log is read here, before the check that the log is
-      # still, and kept with the look: the merge look takes it, this pass and every pass the look holds for.
+      # With the request open, the merge facts are read before the stillness check, and kept with the look.
       if [ -n "$stamp" ] && [ -z "$line" ]; then
         case "$fl" in *'|still=yes'*)
           watch_look_token "$root" && [ "$WL_TOKEN" = "$tok" ] \

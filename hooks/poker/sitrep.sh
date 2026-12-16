@@ -5,7 +5,7 @@
 
 # The sheet names its words as prose, counted with the noun's number.
 bionic_need english.sh english_list
-# A row's size is read by lib/plan-read.sh's one rule for a size cell (`_PLAN_MINUTES_AWK`).
+# A size cell's minutes: lib/plan-read.sh `size_minutes`.
 bionic_need plan-read.sh plan_row_minutes
 
 # The landings in flight: a `ready` with no later published or returned whose carrier (`<pid>:<start>`) is alive
@@ -202,7 +202,7 @@ pages_owed() {
 # sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
 # or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
 # weight, a verify or walk task ahead of every integrate task unless that edge closes a cycle. A task's size is its
-# rows' size slot read by `size_minutes`, 0 when it states none: the rows in hand are the table's one walk.
+# rows' size slot read by `size_minutes`, 0 when it states none.
 sitrep_chain() {
   local out n=0 l
   while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
@@ -597,7 +597,7 @@ _sitrep_entries() {
 }
 
 # sitrep_queue_says <record> <plan> <units_rows output> -> the status mode's one read of the task rows: per row not
-# dropped `R<TAB>L` when landed, else `R<TAB>P`, as the task count reads them; then `T<TAB>` and the status line's tail:
+# dropped `R<TAB>L` when landed, else `R<TAB>P`; then `T<TAB>` and the status line's tail:
 # the landings in progress, the landings queued in record order and the last landed, by the sheet's labels and words,
 # empty for none. One program reads the entries, the task rows and the published facts; with the facts unread, no tail.
 sitrep_queue_says() {
