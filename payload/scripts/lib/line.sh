@@ -1325,8 +1325,8 @@ _line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person w
       || { _wt_refuse "message-unread rc=$? — no message the person typed can be read in a session the run recorded, so their landing carries no word of theirs"; return 2; }
     LINE_SAID="$SAID_WORDS"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION"
   elif [ "${CLAUDECODE:-}" = 1 ]; then
-    bionic_need said.sh said_by && said_by "" >/dev/null || return 2
-    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; return 0
+    bionic_need session.sh session_id && LINE_BY_SESSION="$(session_id 2>/dev/null)" || LINE_BY_SESSION=-
+    LINE_BY=orchestrator; return 0
   fi
   LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
   [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"

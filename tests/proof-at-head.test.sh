@@ -12,6 +12,7 @@
 # §HEAD  the reader's head-proof over a whole run and two landings: the run, each landing and its suites, the state
 # §IFS   under a tab as the caller's only separator the fold's key still covers the log, and a rating and a verdict read
 #        as they do under the default
+# §LOAD  an open debt reads the same whether the record's fields were loaded before proof.sh or not
 # Fixture fidelity: close-out's own project at Step 8; `pah_world` lays the proof and landings as the real writers do.
 # Anti-vacuity: each extractor is shown non-empty first.
 # Usage: bash tests/proof-at-head.test.sh
@@ -354,5 +355,16 @@ ifs_read() { bash -c '. "$1/proof.sh" || exit 1; IFS="$2"; printf "%s|%s" "$(pro
 expect_eq "IFS-2 precondition: under the default separators the standing finding reads rated and the green run attests the head" \
   "record/wave-01-fixture/ifs-pass.md#1 S2 off defer \"a title\"|$PL_H" "$(ifs_read $' \t\n')"
 expect_eq "IFS-3 under a tab as the only separator the rating and the verdict read as they do under the default" "$(ifs_read $' \t\n')" "$(ifs_read $'\t')"
+
+section "§LOAD: a library that loaded the record's fields alone leaves the proof readers whole"
+# fails-when: proof.sh takes a loaded fields.sh as the sign that line.sh is loaded, so a reader after it finds no
+# line_held and answers nothing: an open debt is read as none.
+LD_W="$SANDBOX/load-world"; mkdir -p "$LD_W" && git -C "$LD_W" init -q
+LD_P="$(plan_fixture --current 4 "$LD_W/.bionic/docs/plans/epic-99/w.plan.md" wave)"
+LD_REC="$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_debt_record "$2" "$3"' _ "$PAH_LIB" "$LD_P" "$LD_W")"
+bash -c '. "$1/log.sh" && RUN_LOG="$2" LOG_AT=2026-12-01T00:00:00Z log_append admitted id=d1 suite=a.test.sh token=approval:go' _ "$PAH_LIB" "$LD_REC"
+ld_read() { bash -c '[ -z "$3" ] || . "$1/fields.sh"; . "$1/run.sh" && . "$1/proof.sh" && proof_debts_read "$2"' _ "$PAH_LIB" "$LD_REC" "${1:-}" 2>&1; }
+expect_eq "LD-1 precondition: the open debt reads with proof.sh loaded first" "a.test.sh	approval:go	2026-12-01T00:00:00Z" "$(ld_read)"
+expect_eq "LD-2 …and the same with fields.sh loaded before it" "$(ld_read)" "$(ld_read fields)"
 
 finish

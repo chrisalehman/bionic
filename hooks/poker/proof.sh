@@ -1469,8 +1469,7 @@ FM_FINDING
     [ "$FM_TO" != carried ] || FM_ROW_ST="$(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v r="$FM_ROW" '$1 == r { print $10; exit }')"
     [ "$FM_ROW_ST" != landed ] || FM_TO=fixed
     if [ -n "$FM_ROW" ] || [ "$FM_TO" = stated ]; then
-      poker_by move "" "$PV_PLAN" >/dev/null || exit $?
-      FM_WHO="$SAID_BY"; FM_SES="$SAID_BY_SESSION"; FM_MSG=""
+      FM_WHO=orchestrator; FM_SES="$(session_id 2>/dev/null)" || FM_SES=""; FM_MSG=""
     else
       finding_answer || exit $?
     fi
@@ -1957,7 +1956,7 @@ DSP_READINGS
       FR_WHOLE=yes; FR_CMD="tests/run.sh"
       # RULE 1. The setting, not a run.
       if [ "$(plan_regression "$PV_PLAN")" = no ]; then
-        die "REFUSED — the plan declares regression: no (Step 0), so it owes no whole run, and no approval overrides the setting; put it to the user and change it with: bash ${HOOK_DIR}/session-poker.sh regression yes '<the user's reply>'. Nothing was run."
+        die "REFUSED — the plan declares regression: no (Step 0), so it owes no whole run, and no approval overrides the setting; put it to the user, whose approval of a plan-amend changing its regression: line is the only way to change it: bash ${HOOK_DIR}/session-poker.sh plan-amend. Nothing was run."
         exit 1
       fi
       # RULE 2. A row the regression waits on still writes the head (a point's, asked above).

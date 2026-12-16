@@ -22,6 +22,8 @@
 #            head that is no commit here is not held, with one line (fg5).
 #   §COPIES  a refused copy opens its approval's ask on the bound run, once (cp1).
 #   §BASE    release_base: the nearest tag merged into the branch, read in one git start (RB-1) or tag by tag (RB-2).
+#   §WORDS   a usage, a flag or a parse with a place for the person's words is refused, each form planted on a copy
+#            of the tree under test, which passes (wd1-wd5); the full check runs the search (wd0).
 #
 # THE FIXTURE, written once for every section. `$J` holds tests/lib/release-check.sh, lint.sh, name-scan.sh and
 # copies.sh, payload/scripts/lib/ and hooks/, copied from this checkout, so the check loads `$J`'s libraries. `$P` holds
@@ -354,5 +356,29 @@ RBV="$(git -C "$RBR/r" rev-parse 'v2^{commit}')"
 expect_eq "RB-1 the nearest tag merged into the branch, the head's own and a side branch's left out, read in one git start" "$RBV|tag v2 on main|1" "$(rb)"
 expect_eq "RB-2 a git without the ahead-behind atom walks each tag and finds the same base" "$RBV|tag v2 on main|yes" \
   "$(rb old | awk -F'|' '{ print $1 "|" $2 "|" ($3 > 3 ? "yes" : $3) }')"
+
+section "§WORDS: a usage, a flag or a parse with a place for the person's words is refused; the tree under test holds none"
+# fails-when: the search misses a quoted placeholder for their words, a flag taking them or a parse of one, = form
+# included; or it refuses the tree under test, whose verbs take no words; or the full check runs no search.
+rc_run C
+expect_eq "(wd0) the full check runs the search: one words: line" "1" "$(/usr/bin/grep -c '^words: ' <<< "$RC_OUT")"
+WD="$RC_ROOT/words"; mkdir -p "$WD/payload" && git -C "$WD" init -q -b main && cp -R "$SRC/hooks" "$WD/hooks" \
+  && cp -R "$SRC/payload/scripts" "$WD/payload/scripts" && git -C "$WD" add -A && git -C "$WD" commit -qm tree
+wd_run() { WD_OUT="$(cd "$WD" && bash "$J/tests/lib/release-check.sh" --words HEAD 2>&1)"; WD_RC=$?; }
+wd_says() { /usr/bin/grep -c "^release-check: $1 has a place for the person's words" <<< "$WD_OUT"; }
+wd_run
+expect_eq "(wd1) the tree under test passes (rc 0): one words: line, no line refused" "0|1|0" \
+  "$WD_RC|$(/usr/bin/grep -c '^words: ' <<< "$WD_OUT")|$(/usr/bin/grep -c "place for the person's words" <<< "$WD_OUT")"
+# wd_plant <case> <file> <line> -> the line appended to <file> in a commit of its own, the search run, the commit undone.
+wd_plant() {
+  printf '%s\n' "$3" >> "$WD/$2" && git -C "$WD" commit -qam plant
+  local n; n="$(wc -l < "$WD/$2" | tr -d ' ')"; wd_run
+  expect_eq "($1) refused (rc 1), naming $2:<line>" "1|1" "$WD_RC|$(wd_says "$2:$n")"
+  git -C "$WD" reset -q --hard HEAD~1
+}
+wd_plant wd2 hooks/session-poker.sh "  die \"  bash \${HOOK_DIR}/session-poker.sh end '<their words>'   end the run on their word\""
+wd_plant wd3 payload/scripts/spawn-worktree.sh 'echo "usage: land <tree> --said <text>"'
+wd_plant wd4 hooks/poker/proof.sh '      --reply) AP_REPLY="$2"; shift 2 ;;'
+wd_plant wd5 payload/scripts/lib/line.sh '    --words=*) LINE_SAID="${1#*=}" ;;'
 
 finish

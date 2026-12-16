@@ -1082,7 +1082,7 @@ _proof_records() {
 }
 
 _proof_line_load() { bionic_need line.sh line_event; }
-_proof_fields() { [ -n "${_LINE_FIELDS_AWK:-}" ] || _proof_line_load; [ -n "${_LINE_FIELDS_AWK:-}" ]; }
+_proof_fields() { _proof_line_load && [ -n "${_LINE_FIELDS_AWK:-}" ]; }
 
 # proof_regression_results <whole-run log> -> `<suite><TAB>green|red` per suite the log's last run judged.
 proof_regression_results() {
