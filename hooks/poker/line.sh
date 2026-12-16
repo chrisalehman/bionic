@@ -1143,14 +1143,14 @@ poker_verb_queue() {
       ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
       [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
         && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key cannot be read or asked; nothing was written. Fix: run again."; exit 2; }
-      say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run it again."
+      say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run again."
       [ "$rc" = 3 ]; exit $?
     fi
   fi
   set -- "by=$who" "${PK_FIELDS[@]:1}"
   if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$QA_ROW" "${PK_FIELDS[0]}" "$@"; else line_first_put "$POKER_RUN_PLAN" "$QA_ROW" "$PK_SAID" "$@"; fi
   rc=$?
-  [ "$rc" != 0 ] || owed_close "$key" "$who" "" "$SAID_MESSAGE" >/dev/null 2>&1
+  [ "$rc" != 0 ] || owed_close "$key" "$who" "" "$SAID_MESSAGE" 2>/dev/null
   case "$rc:$VERB" in
     0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
     0:first) say "first — $QA_ROW's landing is first: each other check of the run waits on it for room." ;;
