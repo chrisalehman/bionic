@@ -150,6 +150,27 @@ characters than the last release; the standing rule is on duplication, and the c
   over the rendered pages (T4, T35).
 - Every call and raise records the minutes it adds (T5).
 
+### The reviews
+
+Rendered from the plan's review and waiver lines, in the order they were registered.
+
+- evidence review, whole: fail at 7c97c21f by T39, 2026-12-16T11:25:54Z (`auditor-evidence.md`)
+- adversarial review, whole: fail at 7c97c21f by T40, 2026-12-16T11:28:03Z (`critic-adversarial.md`)
+- structure review, whole: fail at 7c97c21f by T40, 2026-12-16T11:28:05Z (`critic-structure.md`)
+- adversarial review, piece: fail at 7c24d964 by T40-r2, 2026-12-16T14:10:27Z (`critic-adversarial-2.md`)
+- structure review, piece: fail at 7c24d964 by T40-r2, 2026-12-16T14:10:30Z (`critic-structure-2.md`)
+- adversarial review, piece: flag at 47d476cf by T40-r3, 2026-12-16T15:31:40Z (`critic-adversarial-3.md`)
+- structure review, piece: fail at 47d476cf by T40-r3, 2026-12-16T15:31:46Z (`critic-structure-3.md`)
+- structure review, piece: flag at 38d72bde by T40-r4, 2026-12-16T17:27:53Z (`critic-structure-4.md`)
+- adversarial review, piece: flag at 38d72bde by T40-r4, 2026-12-16T17:28:07Z (`critic-adversarial-4.md`)
+- evidence review, piece: flag at 38d72bde by T39-r2, 2026-12-16T17:57:05Z (`auditor-evidence-2.md`)
+- evidence review, piece: flag at 2525ecae by T39-r3, 2026-12-16T18:15:13Z (`auditor-evidence-3.md`)
+- adversarial review, piece: flag at 2525ecae by T40-r5, 2026-12-16T18:18:29Z (`critic-adversarial-5.md`)
+- structure review, piece: fail at 2525ecae by T40-r5, 2026-12-16T18:18:36Z (`critic-structure-5.md`)
+- evidence review, piece: flag at d9d47464 by T39-r3, 2026-12-16T18:29:17Z (`auditor-evidence-4.md`)
+- adversarial review, piece: flag at d9d47464 by T40-r5, 2026-12-16T18:30:37Z (`critic-adversarial-6.md`)
+- structure review, piece: flag at d9d47464 by T40-r5, 2026-12-16T18:30:43Z (`critic-structure-6.md`)
+
 ### Known limits
 
 Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
