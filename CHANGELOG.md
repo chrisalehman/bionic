@@ -20,21 +20,20 @@ record: the close closes the issues the release delivered, names those it left, 
 run's merged branches. What the orchestrator may do without asking is stated once, on the decision page, in the text
 you approved, and every other page points to it.
 
-Four whole runs of every suite ran. The first, at `375e9bb43` after the build, was red in `exits`, `pr-route-2`,
-`time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
+Every suite was run whole at several heads. The first, at `375e9bb43` after the build, was red in `exits`,
+`pr-route-2`, `time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
 task mended each (T50 to T54). The second, at `7c97c21fa`, was green. The third, at `47d476cf6`, was red in
 `session-poker-6`, through its own fixture, and in `time-target` and `walk-kit`; T65 mended the fixture and T66 the
-other two. The fourth, at `38d72bde3`, was green. The walk ran through a nested session and the rehearsal's worlds.
+other two. The last, at `38d72bde3`, was green. The walk ran through a nested session and the rehearsal's worlds.
 The three reviews read the whole at `7c97c21fa` and each failed; the fixes they asked for landed after them, each with
 its own test, and each question was then read again over its fixes alone, this release's own rule. The adversarial
 review passed at `47d476cf6`. The structure review failed there on one copy, which T65 removed; its confirming read at
 `38d72bde3` passed, and the adversarial review was read again there and passed, both with notes for the next release
-and nothing to fix. The evidence review's last reading, at `38d72bde3`, passed with two notes: of the 86 criteria, 84
-are confirmed and two are refuted, each in one narrow case, and you rule them on the release card. An answer typed
-above a pasted block counts as the answer (AC-12.3), and a message that only names a task counts as a queue act
-(AC-20.3); both are Known limits. The run's counts, the tasks planned and added, the whole
-runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
-folded from the run's log.
+and nothing to fix. The evidence review's last reading left two criteria refuted, each in one narrow case, and nothing
+to fix in this release; you rule them on the release card. An answer typed above a pasted block counts as the answer
+(AC-12.3), and a message that only names a task counts as a queue act (AC-20.3); both are Known limits. The run's
+counts, the tasks planned and added, the whole runs, the criteria met and waived and the orchestrator's calls by sort,
+are the `run:` line of The landing numbers, folded from the run's log.
 
 **Tasks added after the plan's approval.** By cause:
 - From the first whole run's reds: T50, a test run the gate did not let in is recorded as not run; T51, the hand landing's
@@ -68,7 +67,7 @@ at `38d72bde3`, the released code. This entry's own task adds no counted text. T
 the head holds the code and the comments to 2.10.0's counts plus the overruns the approved plan allows, the tests to
 2.10.0's count plus the tasks' net and its overrun, and the workshop to 2.10.0's count. No check holds the code to fewer
 characters than the last release; the standing rule is on duplication, and the copy check finds none added since
-`c4be8d1b`. `tests/lib/size.ceiling` states the head's counts against 2.11.0, so the next release is held to them.
+`c4be8d1b`.
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The reader of your word, the landing line, the gate,
@@ -84,8 +83,9 @@ characters than the last release; the standing rule is on duplication, and the c
 - **An act you start needs no words passed.** An end, an instruction, an order, a drop, a ruling's words and a landing
   by hand are recorded with your latest whole message.
 - **A correction to the release's entry after you approve** is one request: the orchestrator records it with
-  `session-poker.sh correction`, which checks the change stays inside this release's entry, and it goes out with no
-  second card. After the merge, a correction is a task of kind `correction`, with a follow-up pull request.
+  `session-poker.sh correction`, which lets through the entry and the prose files it names (the README, CLAUDE.md, the
+  rules pages, `.bionic/` and the docs), and it goes out with no second card. After the merge, a correction is a task
+  of kind `correction`, with a follow-up pull request.
 - **Name your pull request template** with `pr-template: <path>` in `.bionic/config.yaml`; `~/` is your home. The
   request takes the template's headings in order, and the tool fills its Proof section from the run's facts.
 - **Name a requirement's issues** on an `issues: <n>[, <n>]` line directly after its `provenance:` line. The close
