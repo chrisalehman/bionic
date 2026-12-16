@@ -24,12 +24,13 @@ Every suite ran whole at `375e9bb43`, after the build, and was red in `exits`, `
 `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix task mended each
 (T50 to T54). Every suite ran whole again at `7c97c21fa` and was green. A third whole run, at `47d476cf6`, was red in
 `session-poker-6`, through its own fixture, and in `time-target` and `walk-kit`; T65 mended the fixture and T66 the
-other two. [The whole run at `38d72bde3`: its sentence comes from the orchestrator.] The walk ran through a nested
+other two. After T65 and T66, every suite ran whole at `38d72bde3` and was green. The walk ran through a nested
 session and the rehearsal's worlds. The three reviews read the whole at `7c97c21fa` and each failed; the fixes they
 asked for landed after them, each with its own test, and each question was then read again over its fixes alone, this
 release's own rule. [The evidence review's last reading: its sentence comes from the orchestrator.] The adversarial review passed at
-`47d476cf6`. The structure review failed there on one copy, which T65 removed. [The structure review's confirming read:
-its sentence comes from the orchestrator.] The run's counts, the tasks planned and added, the whole
+`47d476cf6`. The structure review failed there on one copy, which T65 removed. Its confirming read at `38d72bde3`
+passed, and the adversarial review was read again there and passed; both left notes for the next release and
+nothing to fix. The run's counts, the tasks planned and added, the whole
 runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
 folded from the run's log.
 
@@ -60,7 +61,8 @@ ruled out again (D3), so of issues 115 and 116 this release builds the census ru
 the early conflict and the queue.
 
 **The sizes.** Read by `bash tests/lib/release-check.sh --count <commit>`, which prints `tests code executable comment
-tools`: `3323737 2704798 2032000 672798 30473` at `c4be8d1b1`, the tag `v2.10.0`. The release check over `v2.10.0` to
+tools`: `3323737 2704798 2032000 672798 30473` at `c4be8d1b1`, the tag `v2.10.0`, and `3557569 2797802 2105369 692433 30473`
+at `38d72bde3`, the released code. This entry's own task adds no counted text. The release check over `v2.10.0` to
 the head holds the code and the comments to 2.10.0's counts plus the overruns the approved plan allows, the tests to
 2.10.0's count plus the tasks' net and its overrun, and the workshop to 2.10.0's count. No check holds the code to fewer
 characters than the last release; the standing rule is on duplication, and the copy check finds none added since
