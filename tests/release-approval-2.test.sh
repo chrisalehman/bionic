@@ -831,6 +831,32 @@ expect_eq "CA-10 a diagnosis is counted in a sort of its own, and calls.md lists
   "0|Orchestrator's calls — 1 diagnosis — record/wave-x/calls.md|1|0" \
   "$FC_RC|$(fc_call_lines | fc_flat)|$(fc_calls diagnosis | gc -x 'dg1, adversarial: one error path — because each writer drops its error; the last attempt missed it: each fix read one writer · opinion pass · review unanswered · adds 20 min')|$(fc_calls design | gc .)"
 
+section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the card draws, a waived criterion apart from the met"
+# fails-when: the entry's calls are counted apart from the card's, a call or a waiver written after the instant is
+# counted, or a waived criterion is counted among the met.
+rn_counts() {  # <instant> -> the `run:` lines inside the fence release-note prints at the head and that instant
+  fc_in "$POKER" release-note --at "$FC_R" --on "$1" "$PFC" 2>&1 | awk '/^```/ { f = !f; next } f && /^run: /'
+}
+fc_plan "$CA_EVS
+run/v1|ev=waiver|ac=AC-1.2|by=Pat|said=I waive AC-1.2|at=2026-10-12T10:50:00Z"; fc_page
+expect_eq "RC-0 precondition: the card counts six calls in five sorts" \
+  "0|Orchestrator's calls — 1 fourth-fix call · 1 raise of the fix cap · 1 repeated full run · 2 tasks added · 1 raise by the person — record/wave-x/calls.md" \
+  "$FC_RC|$(fc_call_lines | fc_flat)"
+expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort the card's, the waived criterion apart from the met" \
+  "run: tasks=3 landed=2 planned=3 added=0 · full-runs=1 · criteria=2 met=1 waived=1 · calls=6 born=2 fourth-fix=1 person-raise=1 raise=1 repeat=1" \
+  "$(rn_counts 2026-10-15T00:00:00Z)"
+expect_eq "RC-2 at 10:41:30 only T1's landing and the raise are written by then: T2's landing, the later calls, the waiver and the full run are not counted" \
+  "run: tasks=3 landed=1 planned=3 added=0 · full-runs=0 · criteria=2 met=1 waived=0 · calls=1 raise=1" \
+  "$(rn_counts 2026-10-12T10:41:30Z)"
+# The card's title and acceptance line against the entry's line, both over the run RC-1 counts.
+rc_card() { fc_out awk 'match($0, / [0-9]+ of [0-9]+ tasks landed/) { split(substr($0, RSTART + 1), a, " "); l = a[1]; t = a[3] }
+  /acceptance/ && match($0, /[0-9]+ of [0-9]+ criteri(on|a) proved/) { split(substr($0, RSTART), a, " "); c = a[3]; w = 0
+    if (match($0, /[0-9]+ waived by you/)) w = substr($0, RSTART, RLENGTH) + 0 }
+  END { printf "landed=%s tasks=%s criteria=%s waived=%s", l, t, c, w }'; }
+expect_eq "RC-3 AC-25.1 the card prints the tasks landed, the criteria and the waived the entry folds over the same run" \
+  "landed=2 tasks=3 criteria=2 waived=1|landed=2 tasks=3 criteria=2 waived=1" \
+  "$(rc_card)|$(rn_counts 2026-10-15T00:00:00Z | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
+
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
 # fails-when: an amendment is on no line of the card; calls.md omits it, its words, what it adopted or the minutes of the
 # rows it added; a run with no amendment reads otherwise than before.

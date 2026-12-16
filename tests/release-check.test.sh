@@ -11,6 +11,8 @@
 #            restates a deferral is the one the check and `release_deferrals` read: one deferral, not three (un2).
 #   §LANDING the check renders the entry's landing numbers with the head's own release-note verb, not the judge's: an entry
 #            the head rendered is held (ln1); a head holding no verb is refused, rc 2 (ln2); a run leaves no scratch tree under its TMPDIR (ln3).
+#   §COUNTS  the block's line of the run's counts is the head's render from the record and names no size (cn0, cn0b); the
+#            check holds it (cn1) and refuses an entry stating a count the record does not, by its field (cn2).
 #   §TWICE   a row that landed after the numbers and again at the commit pasting them is named once, at the landing
 #            the numbers miss (tw1): the check reads every landing of a row, not its newest.
 #   §FIGURES a figure the entry states twice is held to its other statement: an id the opening names as a limit not met
@@ -216,6 +218,34 @@ expect_eq "(ln2) a head holding no release-note verb is refused, rc 2" \
   "2|release-check: refused — the head ${LN_AT:0:12} holds no release-note verb (hooks/session-poker.sh)" \
   "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep -F 'holds no release-note verb')"
 P="$LN_P" RC_PLAN="$LN_PLAN" J="$LN_J"
+
+section "§COUNTS: the entry's line of the run's counts is drawn from the record, and a count that differs is refused"
+# fails-when: release-note prints no line of the run's counts, or one with a size of code no setting asked for; check 4
+# skips the line, so an entry stating 14 tasks added where the record holds none passes.
+CN_P="$P" CN_PLAN="$RC_PLAN"
+cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PLAN#"$CN_P"/}"
+rm -rf "$P/hooks" && cp -R "$J/hooks" "$P/hooks" && mkdir -p "$P/payload/scripts" && cp -R "$J/payload/scripts/lib" "$P/payload/scripts/lib" \
+  && git -C "$P" add -A && git -C "$P" commit -qm "the head's own verb, whole"
+CN_AT="$(git -C "$P" rev-parse HEAD)" CN_ROWS="$(/usr/bin/grep -c '^| T[0-9]' "$RC_PLAN" | tr -d ' ')"
+cn_entry() {  # <sed edit of the counts line> -> the entry's block as the head's verb renders it, the edit made, committed
+  { LC_ALL=C awk '/^### The landing numbers/ { exit } 1' "$P/CHANGELOG.md"
+    ( cd "$P" && LC_ALL=C bash hooks/session-poker.sh release-note --at "$CN_AT" --on "$RC_ON" "$RC_PLAN" ) | sed "/^run: /$1"; } \
+    > "$P/CHANGELOG.new" && mv "$P/CHANGELOG.new" "$P/CHANGELOG.md" && git -C "$P" commit -qam "the entry's numbers"
+}
+cn_entry 's/x/x/'
+CN_LINE="$(git -C "$P" show HEAD:CHANGELOG.md | /usr/bin/grep '^run: ')"
+expect_regex "(cn0) AC-25.1 the block holds one line of the run's counts, its tasks the plan's rows and none added" \
+  "^run: tasks=$CN_ROWS landed=0 planned=$CN_ROWS added=0 · full-runs=0 · criteria=[0-9]+ met=[0-9]+ waived=0 · calls=0\$" "$CN_LINE"
+expect_absent "(cn0b) AC-25.3 …and states no size of code" "size" "$CN_LINE"
+rc_run C
+expect_eq "(cn1) the check holds the line to the head's render" \
+  "landing-numbers: $RC_V agrees with the landing report at ${CN_AT:0:12}" "$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^landing-numbers: ')"
+git -C "$P" reset -q --hard HEAD~1 && cn_entry 's/ added=0 / added=14 /'
+rc_run C
+expect_eq "(cn2) AC-25.2 an entry stating 14 tasks added where the record holds none is refused by its field, rc 1" \
+  "1|release-check: the landing numbers of $RC_V say added=14 where the landing report at ${CN_AT:0:12} says added=0" \
+  "$RC_RC|$(printf '%s\n' "$RC_OUT" | /usr/bin/grep '^release-check: the landing numbers ')"
+P="$CN_P" RC_PLAN="$CN_PLAN"
 
 section "§TWICE: a row that landed twice, the numbers pasted between its landings, is named at the landing they miss"
 # fails-when: the check reads a row's newest landing alone, so the landing the numbers miss is never read.

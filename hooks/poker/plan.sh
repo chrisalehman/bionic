@@ -19,6 +19,105 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
   die "REFUSED — the run's facts could not be read, so nothing is written from them; run again: bash ${HOOK_DIR}/session-poker.sh $1"
   exit 2
 }
+# run_calls <plan> <project root> <until> [<plan rows>] -> the hand-holds line over the window from the plan's approval
+# to <until>, then the calls the card draws: a `call` fact per call, amendment and raise of the person's, with its
+# minutes (its event's, else its row's size, else "-"); then an `overrun`, `instruction` or `repeat` line per overrun,
+# standing instruction and repeat of the person's, which are recorded, not drawn. A fact written after <until> is not
+# read. The plan rows are owed_plan_rows's, read when not given; 2 when the run's facts cannot be read.
+run_calls() {
+  local plan="$1" root="$2" until="$3" rows since hh calls="" callp="" ruled a
+  bionic_need proof.sh _proof_ask && bionic_need worktree.sh _wt_proofs_path && bionic_need owed.sh owed_plan_rows \
+    && bionic_need plan-read.sh plan_row_minutes || return 2
+  if [ $# -ge 4 ]; then rows="$4"; else rows="$(owed_plan_rows "$plan")" || rows=""; fi
+  a="$(hand_holds_window "$plan")" || return 2
+  IFS=$'\t' read -r since _ _ <<< "$a"; [ "${since:--}" != - ] || since=""
+  hh="$(hand_holds_report "$(_wt_proofs_path "$root" "$plan")" "$root" "$plan" ${since:+--since "$since"} --until "$until" --calls)" \
+    || return 2
+  case "$hh" in *$'\n'*) calls="${hh#*$'\n'}"; hh="${hh%%$'\n'*}" ;; esac
+  # Only a call to list reads the review fold.
+  if [ -n "$calls" ]; then
+    a="$(_proof_ask "$plan" reader_q_reviews "$plan")"; [ $? -lt 2 ] || return 2
+    callp="$(printf '%s\n' "$a" | awk -F'|' -v u="$until" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == "structure" && line_kv("at") <= u { c = line_kv("calls") } END { print c }')"
+  fi
+  ruled="$(_proof_ask "$plan" _run_ruled "$plan")"; [ $? -lt 2 ] || return 2
+  printf '%s\n' "$hh"
+  printf '%s\n' "$ruled" | RC="$calls" RO="$(sitrep_own_rows "$plan" "$rows")" RM="$(plan_row_minutes "$plan" 2>/dev/null)" awk -F'|' -v p="$callp" -v u="$until" "$_READER_AWK$_PLAN_RAISE_AWK"'
+    function call(s, j, w, y, a, m) { printf "call\t%s\t%s\t%s\t%s\t%s\t%s\n", s, j, w, y, a, m }
+    function mins(x) { return (x ~ /^[0-9]+$/) ? x : "-" }
+    function row_mins(r) { return (r in SZ) ? SZ[r] : "-" }
+    function rows_mins(l,   n, A, i, t) { n = split(l, A, ","); for (i = 1; i <= n; i++) { if (!(A[i] in SZ)) return "-"; t += SZ[A[i]] } return t + 0 }
+    function row_of(r) { return (r == "-") ? "" : r }
+    BEGIN { n = split(ENVIRON["RM"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) SZ[f[1]] = f[2] }
+    (t = line_kv("at")) != "" && t > u { next }
+    ev() == "overrun" { r = row_of(line_kv("row")); printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), (r == "" ? "no row" : "row " r) }
+    ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
+    ev() == "raise" { w = raise_of() " " line_kv("from") " to " line_kv("to"); r = row_of(line_kv("row"))
+      if (line_kv("by") == "orchestrator") call("raise", (r == "" ? "no row" : r), w, line_kv("why"), "-", mins(line_kv("adds")))
+      else call("person-raise", w (r == "" ? "" : ", row " r), "-", line_kv("by") " raised it: \"" line_kv("said") "\"", "-", mins(line_kv("adds"))) }
+    ev() == "repeat" { j = "at " substr(line_kv("head"), 1, 8); w = "a full run again, past " substr(line_kv("from"), 1, 8)
+      if (line_kv("by") == "orchestrator") call("repeat", j, w, line_kv("why"), "-", mins(line_kv("adds")))
+      else o = o "repeat\t" j ": " w "\t" line_kv("by") ": " line_kv("why") "\n" }
+    ev() == "born" && line_kv("reason") == "own" { OWN[line_kv("row")] = 1 }
+    ev() == "born" && (r = line_kv("row")) != "" && line_kv("judged") != "" && !(r in J) { J[r] = line_kv("judged"); jo[++nj] = r }
+    ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
+    ev() == "ruling" && line_kv("by") == "diagnosis" { DQ[line_kv("id")] = line_kv("question"); DM[line_kv("id")] = line_kv("missed") }
+    ev() == "ruling" && line_kv("by") == "task-add" && (r = line_kv("row")) != "" && line_kv("cause") != "" { BC[r] = line_kv("cause"); BT[r] = line_kv("text"); BA[r] = line_kv("adds") }
+    ev() == "approval" && line_kv("via") == "amend" { w = ""
+      split("added changed dropped allowances", F, " ")
+      for (i = 1; i <= 4; i++) if ((v = line_kv(F[i])) != "") { gsub(/,/, ", ", v); w = w (w == "" ? "" : "; ") (i == 4 ? "allowances added " : F[i] " ") v }
+      call("amend", (w == "" ? "the plan'"'"'s text alone" : w), "-", line_kv("by") " approved it: \"" line_kv("said") "\"", "-", rows_mins(line_kv("added"))) }
+    END {
+      n = split(p, A, ","); for (i = 1; i <= n; i++) { split(A[i], b, ":"); rv[b[1]] = b[2] }
+      n = split(ENVIRON["RC"], L, "\n")
+      for (i = 1; i <= n; i++) { if (split(L[i], f, "\t") < 8 || by[f[1]] == "task-add") continue
+        a = "opinion " (f[6] == "-" ? "not asked" : f[6]) (f[7] != "-" ? " · kept " f[7] " · fallback " f[8] : "")
+        if (by[f[1]] == "fourth-fix") call("fourth-fix", f[2], f[4], f[3], a, mins(f[9]))
+        else if (by[f[1]] == "diagnosis") call("diagnosis", f[1] ", " DQ[f[1]], f[4], f[3] "; the last attempt missed it: " DM[f[1]], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered"), mins(f[9]))
+        else call("design", f[1] (row_of(f[2]) != "" ? ", row " f[2] : ""), f[4], f[3], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered"), mins(f[9])) }
+      n = split(ENVIRON["RO"], L, "\n")
+      for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) {
+        if (f[2] == "own") { if (f[1] in OWN) call("born", f[1] ", born on its own call", BT[f[1]], BC[f[1]], "-", (mins(BA[f[1]]) != "-" ? BA[f[1]] : row_mins(f[1]))) }
+        else call("born", f[1] ", added to the plan after its approval", "-", "", "-", row_mins(f[1])) }
+      for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
+      printf "%s", o }'
+}
+_run_ruled() {  # <plan> -> the facts the calls are drawn from, and the step-3 amendments
+  _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
+  _reader_of "$1" raise,repeat,born,ruling
+  reader_kinds "$(reader_log "$1")" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
+}
+
+# run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by
+# <instant>, else now, one line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n>
+# waived=<n> · calls=<n>` and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand,
+# planned those its approved text held; a full run is a regression proof; a waived criterion is never met; the calls are
+# run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes them, so neither is
+# read twice. 2 unread.
+run_counts() {
+  local plan="$1" root="$2" on="${3:-}" facts cells rows calls rc
+  bionic_need proof.sh _proof_ask && bionic_need units.sh units_rows && bionic_need owed.sh owed_plan_rows || return 2
+  [ -n "$on" ] || on="$(iso_now)"
+  facts="$(_proof_ask "$plan" reader_facts "$plan")" || return 2
+  facts="$(printf '%s\n' "$facts" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
+  cells="$(reader_facts() { printf '%s\n' "$facts"; }; reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
+  if [ $# -ge 5 ]; then rows="$4"; calls="$5"
+  else rows="$(owed_plan_rows "$plan")" || rows=""; calls="$(run_calls "$plan" "$root" "$on" "$rows")" || return 2; fi
+  printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$rows" CELLS="$cells" CALLS="$calls" awk -F'|' "$_LINE_FIELDS_AWK"'
+    BEGIN {
+      n = split(ENVIRON["UNITS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 10) { t++; row[f[1]] = 1 }
+      n = split(ENVIRON["ROWS"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); if (f[2] == "added") ad++; else if (f[2] == "dropped") dr++ }
+      n = split(ENVIRON["CELLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\037") >= 3) { nc++; if (f[3] == "waiver") w++; else if (f[2] == "discharged") m++ }
+      n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
+    }
+    (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
+    e == "proof" && line_kv("kind") == "regression" { fr++ }
+    END {
+      for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
+      printf "run: tasks=%d landed=%d planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, t - ad + dr, ad, fr, nc, m, w, k
+      for (i = 1; i <= ns; i++) printf " %s=%d", o[i], s[o[i]]
+      printf "\n" }'
+}
+
 poker_unkept() {
   bionic_need plan-read.sh budget_unkept; die "REFUSED — $(budget_unkept "$1" "$2" "nothing was written") Fix: $BUDGET_WAY_BACK"
   exit 1
@@ -1950,45 +2049,7 @@ RR_MATRIX
     done
     [ -z "${RR_SOFAR:-}" ] || rr_fact sofar "$RR_SOFAR"
     [ -z "${RR_HFACTS:-}" ] || printf '%s\n' "$RR_HFACTS"
-    # A `call` fact per call, amendment and raise of the person's, with its minutes: its event's, else its row's size,
-    # else "-". The person's repeat is recorded, not drawn.
-    printf '%s\n' "${RR_RULED:-}" | RC="${RR_CALLS:-}" RO="${RR_OWN:-}" RM="$(plan_row_minutes "$PV_PLAN" 2>/dev/null)" awk -F'|' -v p="${RR_CALLP:-}" "$_READER_AWK$_PLAN_RAISE_AWK"'
-      function call(s, j, w, y, a, m) { printf "call\t%s\t%s\t%s\t%s\t%s\t%s\n", s, j, w, y, a, m }
-      function mins(x) { return (x ~ /^[0-9]+$/) ? x : "-" }
-      function row_mins(r) { return (r in SZ) ? SZ[r] : "-" }
-      function rows_mins(l,   n, A, i, t) { n = split(l, A, ","); for (i = 1; i <= n; i++) { if (!(A[i] in SZ)) return "-"; t += SZ[A[i]] } return t + 0 }
-      function row_of(r) { return (r == "-") ? "" : r }
-      BEGIN { n = split(ENVIRON["RM"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) SZ[f[1]] = f[2] }
-      ev() == "overrun" { r = row_of(line_kv("row")); printf "overrun\t%s\t%s\t%s\t%s\n", line_kv("budget"), line_kv("n"), line_kv("amount"), (r == "" ? "no row" : "row " r) }
-      ev() == "instruct" { o = o "instruction\t" line_kv("id") "\t" line_kv("said") "\n" }
-      ev() == "raise" { w = raise_of() " " line_kv("from") " to " line_kv("to"); r = row_of(line_kv("row"))
-        if (line_kv("by") == "orchestrator") call("raise", (r == "" ? "no row" : r), w, line_kv("why"), "-", mins(line_kv("adds")))
-        else call("person-raise", w (r == "" ? "" : ", row " r), "-", line_kv("by") " raised it: \"" line_kv("said") "\"", "-", mins(line_kv("adds"))) }
-      ev() == "repeat" { j = "at " substr(line_kv("head"), 1, 8); w = "a full run again, past " substr(line_kv("from"), 1, 8)
-        if (line_kv("by") == "orchestrator") call("repeat", j, w, line_kv("why"), "-", mins(line_kv("adds")))
-        else o = o "repeat\t" j ": " w "\t" line_kv("by") ": " line_kv("why") "\n" }
-      ev() == "born" && (r = line_kv("row")) != "" && line_kv("judged") != "" && !(r in J) { J[r] = line_kv("judged"); jo[++nj] = r }
-      ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
-      ev() == "ruling" && line_kv("by") == "diagnosis" { DQ[line_kv("id")] = line_kv("question"); DM[line_kv("id")] = line_kv("missed") }
-      ev() == "ruling" && line_kv("by") == "task-add" && (r = line_kv("row")) != "" && line_kv("cause") != "" { BC[r] = line_kv("cause"); BT[r] = line_kv("text"); BA[r] = line_kv("adds") }
-      ev() == "approval" && line_kv("via") == "amend" { w = ""
-        split("added changed dropped allowances", F, " ")
-        for (i = 1; i <= 4; i++) if ((v = line_kv(F[i])) != "") { gsub(/,/, ", ", v); w = w (w == "" ? "" : "; ") (i == 4 ? "allowances added " : F[i] " ") v }
-        call("amend", (w == "" ? "the plan'"'"'s text alone" : w), "-", line_kv("by") " approved it: \"" line_kv("said") "\"", "-", rows_mins(line_kv("added"))) }
-      END {
-        n = split(p, A, ","); for (i = 1; i <= n; i++) { split(A[i], b, ":"); rv[b[1]] = b[2] }
-        n = split(ENVIRON["RC"], L, "\n")
-        for (i = 1; i <= n; i++) { if (split(L[i], f, "\t") < 8 || by[f[1]] == "task-add") continue
-          a = "opinion " (f[6] == "-" ? "not asked" : f[6]) (f[7] != "-" ? " · kept " f[7] " · fallback " f[8] : "")
-          if (by[f[1]] == "fourth-fix") call("fourth-fix", f[2], f[4], f[3], a, mins(f[9]))
-          else if (by[f[1]] == "diagnosis") call("diagnosis", f[1] ", " DQ[f[1]], f[4], f[3] "; the last attempt missed it: " DM[f[1]], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered"), mins(f[9]))
-          else call("design", f[1] (row_of(f[2]) != "" ? ", row " f[2] : ""), f[4], f[3], a " · review " (f[1] in rv ? rv[f[1]] : "unanswered"), mins(f[9])) }
-        n = split(ENVIRON["RO"], L, "\n")
-        for (i = 1; i <= n; i++) if (split(L[i], f, "\t") == 2) {
-          if (f[2] == "own") call("born", f[1] ", born on its own call", BT[f[1]], BC[f[1]], "-", (mins(BA[f[1]]) != "-" ? BA[f[1]] : row_mins(f[1])))
-          else call("born", f[1] ", added to the plan after its approval", "-", "", "-", row_mins(f[1])) }
-        for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
-        printf "%s", o }'
+    [ -z "${RR_CALLF:-}" ] || printf '%s\n' "$RR_CALLF"
     sitrep_standing "$PV_PLAN" | while IFS= read -r l || [ -n "$l" ]; do printf 'standing\t%s\n' "$l"; done
     [ -z "${RR_PROWS:-}" ] || printf '%s\n' "$RR_PROWS" | awk -F'\t' 'NF { print "planrow\t" $1 "\t" $2 }'
     [ -z "${RR_HH:-}" ] || rr_fact handholds "$RR_HH"
@@ -2106,8 +2167,21 @@ RR_MATRIX
     RR_AGAIN="release-approval$([ "$RR_PREVIEW" != yes ] || printf ' --preview') $PV_PLAN"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header release; RR_REL="$(printf '%s\n' "$RR_ANS" | sed -n 's/^release=//p')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_landed; RR_LANDED_IDS=" $(printf '%s\n' "$RR_ANS" | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ')"
-    set -- $(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v l="$RR_LANDED_IDS" 'NF >= 10 { t++; if (index(l, " " $1 " ")) n++ } END { print t + 0, n + 0 }')
-    RR_TOTAL="${1:-0}"; RR_LANDED="${2:-0}"
+    # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
+    # end and the replay line's `at=`; acts after the card count in landing-report, not here.
+    RR_AT="$(iso_now)"
+    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
+    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
+    RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS")" || poker_fold_unread "$RR_AGAIN"
+    # The tasks and criteria are the run's counts at the page's instant, the ones the entry and the pull request print.
+    RR_COUNTS="$(run_counts "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS" "$RR_HH")" || poker_fold_unread "$RR_AGAIN"
+    RR_TOTAL=0; RR_LANDED=0; RR_ACT=0; RR_ACW=0
+    for line in ${RR_COUNTS%% · calls=*}; do
+      case "$line" in tasks=*) RR_TOTAL="${line#*=}" ;; landed=*) RR_LANDED="${line#*=}" ;;
+        criteria=*) RR_ACT="${line#*=}" ;; waived=*) RR_ACW="${line#*=}" ;; esac
+    done
+    RR_CALLF=""
+    case "$RR_HH" in *$'\n'*) RR_CALLF="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
 
     RR_N=0; RR_ASIDE=""; RR_FASKS=""
     RR_KIND=(); RR_KEY=(); RR_DO=(); RR_ELSE=(); RR_WHYS=(); RR_SUBJ=(); RR_DLAB=(); RR_OLAB=(); RR_DDO=(); RR_ODO=(); RR_PICK=(); RR_STATED=()
@@ -2144,7 +2218,7 @@ RR_WAIVES
     # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
     # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run. The step is the
     # reader's `step`, the plan's `current:` only where the log has none.
-    RR_ACT=0; RR_ACP=0; RR_ACY=0; RR_ACW=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
+    RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
       die "REFUSED — the release approval card asks walls.sh for each matrix row's ruling, and $BIONIC_LIB/walls.sh cannot be loaded or the run's facts could not be read; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh $RR_AGAIN"
@@ -2152,13 +2226,12 @@ RR_WAIVES
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
       [ -n "$ac" ] || continue
-      RR_ACT=$((RR_ACT + 1))
       if [ "$ruled" = 1 ] && [ "$st" = discharged ]; then
         RR_ACP=$((RR_ACP + 1))
         [ "$person" != confirmed ] || RR_ACY=$((RR_ACY + 1))
         continue
       fi
-      if [ "$ruled" = 1 ] && [ "$st" = waived ]; then RR_ACW=$((RR_ACW + 1)); continue; fi
+      [ "$ruled" != 1 ] || [ "$st" != waived ] || continue
       # A row owed at a later step is no decision; the bottom line names it, so it never says every criterion is
       # proved while one is pending.
       case "$ruled" in
@@ -2436,31 +2509,8 @@ RR_AGAINST_EOF
       RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why$clands"$'\n'
     done
 
-    # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
-    # end and the replay line's `at=`; acts after the card count in landing-report, not here.
-    RR_AT="$(iso_now)"
-    RR_ANS="$(hand_holds_window "$PV_PLAN")" || poker_fold_unread "$RR_AGAIN"
-    IFS=$'\t' read -r RR_HHS _ _ <<< "$RR_ANS"
-    [ "${RR_HHS:--}" != - ] || RR_HHS=""
-    # The calls ride this read; only a call to list reads the review fold.
-    RR_HH="$(hand_holds_report "$(_wt_proofs_path "$PV_REPO" "$PV_PLAN")" "$PV_REPO" "$PV_PLAN" ${RR_HHS:+--since "$RR_HHS"} --until "$RR_AT" --calls)" \
-      || poker_fold_unread "$RR_AGAIN"
-    RR_CALLS=""; RR_CALLP=""
-    case "$RR_HH" in *$'\n'*) RR_CALLS="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
-    if [ -n "$RR_CALLS" ]; then
-      poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
-      RR_CALLP="$(printf '%s\n' "$RR_ANS" | awk -F'|' "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == "structure" { c = line_kv("calls") } END { print c }')"
-    fi
-    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
-    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
-    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"; RR_OWN="$(sitrep_own_rows "$PV_PLAN" "$RR_PROWS")"
+    RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
-    rr_ruled() {
-      _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
-      _reader_of "$1" raise,repeat,born,ruling
-      reader_kinds "$(reader_log "$1")" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
-    }
-    poker_fold_ask RR_RULED "$RR_AGAIN" "$PV_PLAN" rr_ruled
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.
     RR_TR=""; RR_CP=""

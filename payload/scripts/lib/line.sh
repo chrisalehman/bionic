@@ -743,12 +743,12 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
     END { exit !f }' "$tmp/old" || { rm -rf "$tmp"; return 0; }
   now="$(date -u +%s)"
   on="$(epoch_iso "$((now - 1))")"
-  # The release base's renderer, which the check compares with, else the plugin's.
+  # The candidate's own renderer, the one the release check holds the entry to; in a project holding none, the plugin's.
   jt=""; rn="$(plugin_root 2>/dev/null)/hooks/session-poker.sh"
-  if release_base "$plan" "$root" "$cand" && git -C "$root" cat-file -e "${RB_BASE}:hooks/session-poker.sh" 2>/dev/null; then
-    if ! jt="$(landing_tree_take "$root")" || ! landing_tree_point "$jt" "$RB_BASE"; then
+  if git -C "$root" cat-file -e "${cand}:hooks/session-poker.sh" 2>/dev/null; then
+    if ! jt="$(landing_tree_take "$root")" || ! landing_tree_point "$jt" "$cand"; then
       [ -z "$jt" ] || landing_tree_free "$jt"
-      LINE_NUMBERS_SAID="no landing tree can be checked out at the release base ${RB_BASE} to render with its release-note"
+      LINE_NUMBERS_SAID="no landing tree can be checked out at the candidate ${cand} to render with its release-note"
       rm -rf "$tmp"; return 1
     fi
     rn="${jt}/hooks/session-poker.sh"
@@ -2767,29 +2767,29 @@ landing_key_ok() {  # <key> -> 0 when it is not empty and landing_key leaves it 
   [ "$_lk_k" = "$1" ]
 }
 # How many more runners this landing may start, and what a 0 is for. rc 1 not answered now; rc 2 cannot answer.
-_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load> <held>`
+_line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|load> <held> <landings waiting>`
   local n rc w
   bionic_need gate.sh gate_ask && _gate_landing_ok "${1:-}" || return 2
-  n="$(_gate_width "$1" 2>/dev/null && printf ' %s' "$_G_WHOLE")"; rc=$?
+  n="$(_gate_width "$1" 2>/dev/null && printf ' %s %s' "$_G_WHOLE" "$_G_LWAIT")"; rc=$?
   [ "$rc" -eq 0 ] || { [ "$rc" -eq 1 ] && return 1; return 2; }
   set -- $n
   case "${1:-}" in ''|*[!0-9]*) return 2 ;; esac
   w="${2:--}"; [ "$w" != - ] || { w=load; [ "${4:-0}" = 0 ] || w=whole; }
-  printf '%s %s %s\n' "$1" "$w" "${3:-0}"
+  printf '%s %s %s %s\n' "$1" "$w" "${3:-0}" "${5:-0}"
 }
 # THE ASK, once every runner of the pass is admitted or ended, so the gate's store holds each: sets _LINE_GRANT and
 # LINE_WIDTH (the gate's held count plus it), _LINE_FIRST when the next run was first asked for, _LINE_WHY what the last 0 since
 # was for. rc 1 not asked now; rc 2 the gate cannot answer.
 _line_ask() {
-  local n rc live g w h
+  local n rc live g w h q
   _line_drain_asking && return 1
   if _line_yields; then _LINE_GRANT=0; _line_waiting "$_LINE_CHECK_ROW" first; return 1; fi
   [ -n "${_LINE_FIRST:-}" ] || _LINE_FIRST="$(_res_now)"
   n="$(_line_width_ask "${_LINE_KEY:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   live="$(_line_drain_live)"
-  read -r g w h <<< "$n"
-  _LINE_GRANT="$g"; _LINE_LIVE="$live"; LINE_WIDTH=$((h + g))
+  read -r g w h q <<< "$n"
+  _LINE_GRANT="$g"; _LINE_LIVE="$live"; LINE_WIDTH=$((h + g)); _LINE_LWAIT="${q:-0}"
   [ "$g" -gt 0 ] || _LINE_WHY="$w"
 }
 _line_waiting() {  # <row> <whole|held|first> [<publish's words>] -> `check state=waiting`, once a row, reason and request
@@ -2803,12 +2803,16 @@ _line_waiting() {  # <row> <whole|held|first> [<publish's words>] -> `check stat
   _LINE_WAITED="$1 $2 $req"
   _line_check_state waiting "" "row=$1" "on=$2" "req=$req"
 }
-# Asks until the gate grants at least 1; else rc 1, LINE_RESULT replaced (the base moved) or gate.
+# With no place free one run waits in the gate's queue, where a landing goes first; not while a landing waits or a whole runs.
+_line_queue_one() {
+  [ "${_LINE_LWAIT:-0}" = 0 ] && [ "$_LINE_WHY" != whole ]
+}
+# Asks until the gate grants at least 1 or the run may queue; else rc 1, LINE_RESULT replaced (the base moved) or gate.
 _line_room_one() {  # <plan> <rec> <row> <cbase>
   local rc
   while :; do
     _line_ask; rc=$?
-    [ "$rc" -ne 0 ] || [ "$_LINE_GRANT" -lt 1 ] || return 0
+    if [ "$rc" -eq 0 ] && { [ "$_LINE_GRANT" -ge 1 ] || _line_queue_one; }; then return 0; fi
     [ "$rc" -le 1 ] || { LINE_RESULT=gate; LINE_LOG="gate_width_ask rc ${rc}"; return 1; }
     _line_replaced "$2" "$1" "$3" "$4" && { LINE_RESULT=replaced; return 1; }
     sleep "$LINE_POLL"
@@ -2832,7 +2836,7 @@ _line_verdict_put() {  # <plan> <row> <commit> <suite> <result> <log> [<admitted
 # before the next start; _LINE_GRANT how many more the answer allows; _LINE_LIVE how many of ours ran then.
 _line_drain_init() {
   _LINE_DS=(); _LINE_DP=(); _LINE_DR=(); _LINE_DL=(); _LINE_DW=(); _LINE_DA=(); _LINE_DB=(); _LINE_DH=0; _LINE_DK=0; _LINE_DN=0
-  _LINE_ASK=1; _LINE_GRANT=0; _LINE_LIVE=0; _LINE_FIRST=""; _LINE_WHY=-; LINE_ASKED=""
+  _LINE_ASK=1; _LINE_GRANT=0; _LINE_LIVE=0; _LINE_FIRST=""; _LINE_WHY=-; _LINE_LWAIT=0; LINE_ASKED=""
   LINE_SUITE=""   # read by a pass replaced before it takes a suite
 }
 _line_drain_add() {  # <suite>
@@ -2864,7 +2868,7 @@ _line_drain_asking() {  # -> 0 while a runner the pass started has neither its a
   return 1
 }
 # THE NEXT RESULT: asks before the first runner, as each ends, and each poll while answered 0; starts as many as
-# granted; gives the first suite named whose run ended. Sets LINE_SUITE, LINE_RESULT (as `_line_prove`, or judge for a
+# granted or queued; gives the first suite named whose run ended. Sets LINE_SUITE, LINE_RESULT (as `_line_prove`, or judge for a
 # red already here) and LINE_LOG. rc 1 once all are taken.
 _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
   local i p rc live f w
@@ -2873,7 +2877,8 @@ _line_drain_next() {  # <plan> <rec> <row> <candidate> <cbase> <landing tree>
       _line_ask; rc=$?
       case $rc in
         0) _LINE_ASK=""
-           [ "$_LINE_GRANT" -gt 0 ] || { _LINE_ASK=1; [ "$_LINE_WHY" != whole ] || _line_waiting "$3" whole; } ;;
+           [ "$_LINE_GRANT" -gt 0 ] || { _LINE_ASK=1; [ "$_LINE_WHY" != whole ] || _line_waiting "$3" whole
+             ! _line_queue_one || _LINE_GRANT=1; } ;;
         1) : ;;
         *) LINE_SUITE="${_LINE_DS[$_LINE_DK]}"; LINE_RESULT=gate; LINE_LOG="gate_width_ask rc ${rc}"; return 0 ;;
       esac
