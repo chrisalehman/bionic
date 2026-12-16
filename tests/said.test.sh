@@ -337,6 +337,9 @@ expect_eq "MS1: the three typed after the ask, earliest first, each as the reade
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:15:00Z log_append ask key=approve:release reply=reply "message=$MS_A" >/dev/null 2>&1
 expect_eq "MS2: a message a close names is used, and left (0)" "0|$MS_B=approved=Approved.;$MS_C=2 waive=2 waive;" "$(sw_msgs reply:release)"
 expect_eq "MS3: no round open stating answers (3)" "3|" "$(sw_msgs reply:none)"
+sw_typed 2026-01-01T10:16:00.000Z 'Release: all default'; MS_D="$SW_ID"; sw_typed 2026-01-01T10:17:00.000Z 'step2: approved'; MS_E="$SW_ID"
+expect_eq "MS4: a message opening on the ask's own name is read past it; one naming another ask is read whole (0)" \
+  "$MS_D=all default=Release: all default;$MS_E=step2: approved=step2: approved;" "$(sw_msgs reply:release | cut -d'|' -f2 | sed "s/^.*;\($MS_D=\)/\1/")"
 
 section "READ — an ask with no stated answers, and a record that cannot be read, are told apart from none"
 # fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.

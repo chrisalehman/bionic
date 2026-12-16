@@ -710,12 +710,12 @@ expect_eq "RP-1 '1 withhold' settles decision 1 alone (exit 0); decision 2 stays
 expect_eq "RP-1b …its ask closed naming that message, the card's still open" "1|0" "$(rs_closed approve:release "$RS_MA")|$(rs_closed reply:release "$RS_MA")"
 poke "$RVG" reply
 expect_eq "RP-1c a second reply takes nothing again: the message is used, and none answers what is left (exit 1)" "1|withheld: approve:release" "$RC|$(rs_done)"
-rs_typed '2 waive'; RS_MB="$RS_ID"
+rs_typed 'Release: 2 waive'; RS_MB="$RS_ID"
 poke "$RVG" reply
-expect_eq "RP-2 '1 withhold' then '2 waive', two messages, settle both (exit 0): the page answered, the card's ask closed on the second" \
+expect_eq "RP-2 '1 withhold' then 'Release: 2 waive', addressed to the card, two messages, settle both (exit 0): the page answered, the card's ask closed on the second" \
   "0|withheld: approve:release|applied: row:AC-1.1 waive rc=0|1|1" \
   "$RC|$(rs_done)|$(rs_closed reply:release "$RS_MB")|$(/usr/bin/grep -c "^replied: .*message=$RS_MB$" "$RS_P")"
-expect_eq "RP-2b …and the waiver names the second message" "1" "$(/usr/bin/grep -c "|ev=waiver|ac=AC-1.1|.*|said=2 waive|message=$RS_MB|" "$VG_LOG")"
+expect_eq "RP-2b …and the waiver names the second message" "1" "$(/usr/bin/grep -c "|ev=waiver|ac=AC-1.1|.*|said=Release: 2 waive|message=$RS_MB|" "$VG_LOG")"
 
 section "§REPLY: one reply is one write, and 'approved' is the release card's approval"
 # The reply reads every item and makes every decision's checks before it writes, composes each decision's lines in its
