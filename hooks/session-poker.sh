@@ -1402,7 +1402,7 @@ said_check() {  # <act> <words> <plan> [<ask ISO UTC>]
 # poker_latest <plan> -> PK_SAID, the person's latest message (lib/said.sh `said_latest`), and PK_FIELDS; 1 refused.
 poker_latest() {
   local rc
-  bionic_need said.sh said_latest || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written."; return 2; }
+  said_load || return 2
   said_latest "${1:-}" "${REPO_REAL:-$(project_root "$PWD")}"; rc=$?
   if [ "$rc" -ne 0 ]; then
     die "REFUSED — no message the person typed $([ "$rc" = 2 ] && echo "can be read: no transcript of this session or another the run recorded is under ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" || echo "is in this session or another the run recorded"), so the act carries no word of theirs; nothing was written."
