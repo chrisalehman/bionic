@@ -83,12 +83,12 @@ run_calls() {
       for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
       printf "%s", o }'
 }
-_run_ruled() {  # <plan> -> the facts the calls are drawn from, the amendments' ask closes, then the amendments
+_run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed closes, then the amendments
   local log
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
   _reader_of "$1" raise,repeat,born,ruling
   log="$(reader_log "$1")"
-  reader_kinds "$log" ask 'line_kv("key") == "approve:amend" && line_kv("typed") != ""'
+  reader_kinds "$log" ask 'line_kv("typed") != ""'
   reader_kinds "$log" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
 }
 
@@ -1128,10 +1128,10 @@ EOF
       TA_RATING="${TA_BORN#review }"
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
     elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
-      # A typed rating names no question, so while one owes a diagnosis the fix names its finding.
+      # A typed rating names no question: while one owes a diagnosis, the fix names its finding.
       for TA_Q in evidence adversarial structure; do
         units_loop_stop "$TA_PLAN" "$TA_Q" || [ $? = 1 ] || poker_fold_unread "task-add $TA_ID --born '$TA_BORN'"
-        [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || { die "task-add refused — born: $TA_BORN names no finding, while $TA_Q ${UNITS_LOOP_FULL:+is past its cap and }owes a diagnosis: name the finding it fixes, task-add $TA_ID --born <record>#<n>. Nothing is born."; exit 1; }
+        [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || { die "task-add refused — $TA_BORN names no finding, while $TA_Q ${UNITS_LOOP_FULL:+is past its cap and }owes a diagnosis: task-add $TA_ID --born <record>#<n>. Nothing is born."; exit 1; }
       done
     fi
     TA_CELL_TASK="$TA_TASK"; TA_BY=""; [ -z "${TA_JUDGED:-}" ] || TA_BY=orchestrator
