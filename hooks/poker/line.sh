@@ -1122,14 +1122,14 @@ poker_verb_known_limits_part() {
 # which no standing approval answers. A row off the line is not asked about; none of their words is printed. A
 # writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
-  local root sid name who rc ask key="$VERB:$QA_ROW" fix="Fix: run it from the project's own checkout, in the session bound to the run."
+  local root sid name who rc ask key="$VERB:$QA_ROW" fix="run it from the project's own checkout, in the session bound to the run."
   root="$(project_root "$PWD")"
   if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
-    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. $fix"; exit 1
+    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: $fix"; exit 1
   fi
   sid="$(session_id 2>/dev/null)" || sid=""
   [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
-  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. $fix"; exit 1; }
+  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: $fix"; exit 1; }
   poker_latest "$POKER_RUN_PLAN" || exit 1
   who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
   [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
