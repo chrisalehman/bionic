@@ -54,10 +54,11 @@ Tests
 2 suites over ten minutes — recorded when the card is drawn for real
 
 Reviews
-➖ evidence — auditor at this head, result flag, covered at this head
-✖️ adversarial — critic at 0950c6e4, 6 commits behind, 3 readings, no pass of the loop;
+➖ evidence — 3 readings, no loop; auditor at this head, result flag, covered at this head
+✖️ adversarial — 3 readings, no loop; critic at 0950c6e4, 6 commits behind;
 fixes landed after the last reading, and no reviewer has read them
-➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
+➖ structure — 3 readings, no loop;
+critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
 
 Findings — 14
 5 findings fixed — recorded when the card is drawn for real

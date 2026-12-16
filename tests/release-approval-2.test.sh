@@ -423,8 +423,8 @@ BF_SAID="adversarial review did not pass; a confirming read, or your waiver"
 fc_plan "$FC_GOOD"; fc_page --preview; BF_B0="$(bf_bottom)"
 expect_eq "BF-0 the control: every reading passed, so the bottom line says every check holds and names no review" "0|yes|" \
   "$FC_RC|$(fc_has "$BF_B0" "every check holds at")|$(fc_has "$BF_B0" "did not pass")"
-expect_eq "BF-0b …and a question that never failed, read piece and whole, shows no count beside its name (BF-0's line read)" "yes|" \
-  "$(fc_has "$(cv_line adversarial)" "adversarial — ")|$(fc_has "$(cv_line adversarial)" "reading")"
+expect_eq "BF-0b AC-4.3 …and every question read shows its count: adversarial, passed piece and whole, 2 readings; evidence, read once, 1" "yes|yes" \
+  "$(fc_has "$(cv_line adversarial)" "adversarial — 2 readings, no loop; ")|$(fc_has "$(cv_line evidence)" "evidence — 1 reading, no loop; ")"
 BF_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix the adversarial reading asked for')"
 fr_landed T4 "$BF_F" 40 > "$FC_SEED"
 fc_plan "$FC_GOOD
@@ -438,7 +438,7 @@ expect_eq "BF-2 AC-4.1 the bottom line names the question, says it did not pass 
 expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that fixes landed and no reviewer has read them" \
   "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
 expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and whole passes and the fail, and no pass of the loop" \
-  "3 readings, no pass of the loop" "$(cv_adv)"
+  "3 readings, no loop" "$(cv_adv)"
 fc_plan "$FC_GOOD
 $BF_FAIL
 $(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)" "" cv_t4_row
