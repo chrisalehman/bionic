@@ -2642,6 +2642,7 @@ _line_replaced() {  # <rec> <plan> <row> <cbase> -> 0 when the check's entry clo
   _line_check_replaced "$1" "$3" "${_LINE_CHECK_COM:-}"
 }
 # Before a run starts, a moved head that conflicts or shares a path stops the pass; the publish carries others.
+# Each result sets LINE_LOG with LINE_RESULT, its readers run under `set -u`: a conflict's files, a restart's head.
 _line_watch() {  # <candidate> <cbase> -> 1 LINE_RESULT conflict|restart
   local head root out rc
   [ -n "${_LINE_CHECK_ROW:-}" ] && [ -z "${_LINE_WHOLE:-}" ] && [ -n "$1" ] || return 0
@@ -2654,7 +2655,7 @@ _line_watch() {  # <candidate> <cbase> -> 1 LINE_RESULT conflict|restart
     2) return 0 ;;
   esac
   if _line_stands "$root" "$2" "$head" "$1"; then _LINE_WATCHED="$1 $head"; return 0; fi
-  LINE_RESULT=restart
+  LINE_RESULT=restart; LINE_LOG="$head"
   if [ -n "$LINE_SHARED" ]; then _line_cause_put shared "paths=${LINE_SHARED}"; else _line_cause_put base; fi
   return 1
 }

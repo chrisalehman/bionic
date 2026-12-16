@@ -495,7 +495,7 @@ export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 RNA="$(make_repo names-act)"; new_roster "$RNA"
 SP_APPROVED_LINE="" sp_plan_at_step "$RNA" 4 "| T1 | 4 | build | the first | implementor | — | 30 | REQ-1 | a.sh | pending |" >/dev/null
 poke "$RNA" tick; NA_FILL="$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: no FILL')"
-expect_contains "NA-1 a page at 15 whose log holds no approval: the line names the approve verb" "approve plan '<" "$NA_FILL"
+expect_contains "NA-1 a page at 15 whose log holds no approval: the line names the approve verb" "session-poker.sh approve plan" "$NA_FILL"
 expect_absent "NA-1b …and no state section" "SDLC State" "$NA_FILL"
 RNB="$(make_repo names-none)"; new_roster "$RNB"; poke "$RNB" tick
 NA_NONE="$(printf '%s\n' "$OUT" | /usr/bin/grep -E '^poker: (note: no FILL|QUIET)')"
