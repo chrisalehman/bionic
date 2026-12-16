@@ -336,8 +336,8 @@ whole_run_at_head() {
   declare -F gate_whole_open >/dev/null 2>&1 && gate_whole_open "$4"
 }
 
-  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> [sum=] [why=]` event, never the plan.
-  #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; no placeholder; asks close.
+  # approve: one `approval key=<name> by=<git user> [head=] said=<reply> message=<id> [sum=] [why=]` event, never the plan.
+  #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; asks close.
   #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
   #   raise <a> <n>  one raise event: <n>, standing in the words, above the stated allowance <a>.
@@ -349,20 +349,6 @@ whole_run_at_head() {
         exit 1 ;;
     esac
   }
-  # approval_number -> AP_REPLY, AP_N, AP_MSG: the person's answer to approve:size-room, "size-room <n>", and the
-  # number it holds; else refused.
-  approval_number() {
-    local rc
-    bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh approve size-room"; return 1; }
-    said_answer approve:size-room "$PV_PLAN" "$PV_REPO"; rc=$?
-    case "$rc" in
-      0) AP_REPLY="$SAID_WORDS"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; AP_MSG="$SAID_MESSAGE"; return 0 ;;
-      1) die "REFUSED — no answer to approve:size-room yet: no message the person typed after its ask is \"size-room <n>\" with their number. Nothing was appended; run again once they reply: session-poker.sh approve size-room" ;;
-      2) die "REFUSED — the conversation's record could not be read, so no answer to approve:size-room is known; nothing was appended. run again: session-poker.sh approve size-room" ;;
-      *) die "REFUSED — no ask of approve:size-room that states its answer is open, so no reply gives the room; nothing was appended. Fix: a row that waits on approval:size-room opens it at the tick, or release-approval puts it, and the person answers \"size-room <n>\"." ;;
-    esac
-    return 1
-  }
   approval_who() {  # -> AP_WHO, the project's git user, or exits refused
     AP_WHO="$(git -C "$PV_REPO" config user.name 2>/dev/null)"
     if [ -z "$AP_WHO" ] || ! plan_verb_value_ok "$AP_WHO"; then
@@ -370,14 +356,23 @@ whole_run_at_head() {
       exit 1
     fi
   }
-  approval_not_placeholder() {  # <verb> <words> -> exits refused on a placeholder
-    # The gate's own placeholder test, asked of its library in a subshell as close-out asks it.
-    ( bionic_need walls.sh is_placeholder_value || exit 9
-      is_placeholder_value "$2" )
-    case $? in
-      0) die "REFUSED — '$2' is a placeholder, not the user's reply; nothing was appended. Fix: give their words verbatim: session-poker.sh $1 '<the user's reply>'"; exit 1 ;;
-      9) die "REFUSED — whether the reply is a placeholder is read by lib/walls.sh, which cannot be loaded from $BIONIC_LIB; nothing was appended. run again: session-poker.sh $1 '<the user's reply>'"; exit 2 ;;
+  # approval_read -> AP_REPLY, AP_MSG, and AP_N for a slot's number: the person's first unused answer to AP_RK
+  # (lib/said.sh), else refused. An answer a release card offers to withhold gives nothing here: the reply verb records it.
+  approval_read() {
+    local rc
+    bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was appended. Fix: reinstall the plugin, then run again."; return 2; }
+    said_answer "$AP_RK" "$PV_PLAN" "$PV_REPO"; rc=$?
+    [ "$rc" != 0 ] || [ -n "$AP_D" ] || [ -n "$SAID_NUM" ] || case "${SAID_WORDS##*: }" in approved|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
+    case "$rc" in
+      0) AP_REPLY="$SAID_WORDS"; AP_MSG="$SAID_MESSAGE"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; return 0 ;;
+      1) die "REFUSED — no answer to $AP_RK yet: no message the person typed after its ask is one of its answers. Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve $AP_NAME" ;;
+      2) die "REFUSED — the conversation's record could not be read, so no answer to $AP_RK is known; nothing was appended. run again: session-poker.sh approve $AP_NAME"; return 2 ;;
+      3) case "$AP_NAME" in plan) rc="card.sh step3 or plan-amend" ;; step?) rc="card.sh $AP_NAME" ;; standing.*) rc="standing give or lift" ;;
+           D*) rc="decisions put $AP_NAME" ;; *) rc="a row that waits on it, or release-approval," ;; esac
+         die "REFUSED — no ask of $AP_RK that states its answers is open, so no reply gives it; nothing was appended. Fix: $rc opens it, and the person answers it." ;;
+      *) die "REFUSED — the person's answer to $AP_RK does not give $AP_NAME; it stays open for session-poker.sh reply. Nothing was appended." ;;
     esac
+    return 1
   }
 
   poker_verb_plan_amend() {
@@ -393,14 +388,14 @@ whole_run_at_head() {
       die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
       exit 2
     fi
-    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted: $OWED_PROMPT On the person's reply, typed after this: session-poker.sh approve plan '<their words>'."
+    say "plan-amend — the change above is asked as the plan's approval, and nothing is adopted: $OWED_PROMPT On the person's reply, typed after this: session-poker.sh approve plan."
     exit 0
   }
   # amend_read -> AM_KEPT, AM_FIELDS (what the plan adopts), or exits refused.
   amend_read() {
     local moved rows s l
     if ! proof_approved "$PV_PLAN" step3; then
-      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan '<their words>'"
+      die "REFUSED — the run of $PV_PLAN holds no approval of its plan, so there is none to amend; nothing was asked. Fix: the plan is approved first: session-poker.sh approve plan"
       exit 1
     fi
     bionic_need owed.sh owed_plan_rows && bionic_need plan-read.sh allowance_amended || {
@@ -439,11 +434,10 @@ whole_run_at_head() {
     esac
     AP_CELLS="$(_proof_ask "$PV_PLAN" reader_cells "$PV_PLAN" 2>/dev/null)"; AP_RC=$?
     if [ "$AP_RC" -gt 1 ]; then
-      die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME '<reply>'"
+      die "REFUSED — the run's facts could not be read, so whether $AP_NAME is a criterion is not known; nothing was appended. run again: session-poker.sh approve $AP_NAME"
       exit 2
     fi
     AP_TIER="$(printf '%s\n' "$AP_CELLS" | awk -F'\037' -v c="$AP_NAME" '$1 == c { print ($4 == "" ? "-" : $4); exit }')"
-    case "$AP_NAME" in plan|step0|step1|step2) approval_not_placeholder "approve $AP_NAME" "$AP_REPLY" ;; size-room) approval_number || exit 1 ;; esac
     if [ "$AP_NAME" = plan ]; then
       AP_KEY=step3
       if proof_approved "$PV_PLAN" step3; then
@@ -488,20 +482,11 @@ whole_run_at_head() {
         fi
       fi
     fi
-    # Held to `user_said` once, after its ask (a decision's: the put), and last, so a reply bad in shape or name is
-    # refused for that.
-    AP_AFTER=""; AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"
+    # Read last, so a name or state refused is refused for that; the ask is closed only once the act is written.
+    AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"; AP_MSG=""
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
-    if [ -n "$AP_D" ]; then
-      AP_AFTER="$(decisions_asked "$(docs_root "$PV_REPO")/record/$(proof_plan_slug "$PV_PLAN")/design-ledger.md" "$AP_NAME")"
-    elif declare -F owed_rounds >/dev/null 2>&1 && declare -F owed_key >/dev/null 2>&1; then
-      AP_OK="$(owed_key "$AP_ASK" 2>/dev/null)" || AP_OK=""
-      [ -z "$AP_OK" ] || AP_AFTER="$(owed_rounds "${AP_OK//./\\.}" "$PV_PLAN" "$PV_REPO" 2>/dev/null \
-        | awk -F'\t' '$3 == "open" { a = $4 } END { print a }')"
-    fi
-    case "$AP_NAME" in plan|step[012]|release) AP_ACT="$AP_NAME" ;; standing.*) AP_ACT=standing ;; *) AP_ACT=approval ;; esac
-    [ -z "$AP_D" ] || AP_ACT=decision; [ -z "$AP_TIER" ] || AP_ACT=confirmation
-    [ "$AP_NAME" = size-room ] || poker_said "$AP_ACT" "$AP_REPLY" "$PV_PLAN" "$AP_AFTER" || exit $?
+    AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"
+    [ -n "${POKER_REPLY:-}" ] || approval_read || exit $?
     AP_REPLY="$(said_recorded "$AP_REPLY")"; AP_WHY="$(said_recorded "$AP_WHY")"
     # A step card's ask holds the plan's sum as drawn: the words approve those bytes, so a plan changed since is refused.
     AP_SUM=""; AP_NOW=""
@@ -518,19 +503,19 @@ whole_run_at_head() {
     # One act: the ruling and the plan's text first; either refused writes no approval.
     AP_RC=-; AP_RULED=""
     if [ -n "$AP_D" ]; then
-      AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said 2>&1)"; AP_RC=$?
+      AP_RULED="$(decisions_rule "$PV_PLAN" "$PV_REPO" "$AP_NAME" "$AP_REPLY" said "$AP_MSG" 2>&1)"; AP_RC=$?
       case "$AP_RC" in 0|3) ;; *)
-        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: } Fix: the person replies after the put, then run again: session-poker.sh approve $AP_NAME '<their words>'"
+        die "REFUSED — the ruling of $AP_NAME is refused, so its approval is not written either: ${AP_RULED#poker: } Fix: the person replies after the put, then run again: session-poker.sh approve $AP_NAME"
         exit 1 ;;
       esac
     fi
     case "$AP_NAME" in plan|step[012]) approval_keep "$PV_PLAN" "$AP_NOW" approving || {
-      die "REFUSED — the text of $PV_PLAN could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME '<their words>'"
+      die "REFUSED — the text of $PV_PLAN could not be kept as approved, so its approval $AP_NAME is not written; nothing was appended. Fix: make the seal home of the repository's git directory writable, then run again: session-poker.sh approve $AP_NAME"
       exit 2; } ;; esac
     # The release approved where no whole run proves the head settles it, resting on what `proof_head` lists.
     [ -z "$AP_SET" ] || AP_RESTS="$(proof_head "$PV_PLAN" "$PV_REPO" "$AP_HEAD" 2>/dev/null | awk '$1 == "whole" { r = $2 } $1 == "landing" { r = r "," $2 } END { print r }')"
     if { [ -n "$AP_AMEND" ] && ! proof_approval_cancel "$PV_PLAN" step3 "by=$AP_WHO" "said=$AP_REPLY" via=amend; } \
-       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
+       || ! LOG_AT="$AP_AT" proof_approval_event "$PV_PLAN" "$AP_KEY" "by=$AP_WHO" ${AP_HEAD:+"head=$AP_HEAD"} ${AP_ST:+"$AP_ST"} "said=$AP_REPLY" ${AP_MSG:+"message=$AP_MSG"} ${AP_NUM:+"n=$AP_N"} ${AP_NOW:+"sum=$AP_NOW"} \
          ${AP_AMEND:+via=amend} ${AP_FIRST:+"first=$AP_FIRST"} ${AM_FIELDS[@]+"${AM_FIELDS[@]}"} ${AP_WHY:+"why=$AP_WHY"} \
        || { [ -n "$AP_SET" ] && ! proof_approval_event "$PV_PLAN" settlement "by=$AP_WHO" "head=$AP_HEAD" ${AP_RESTS:+"rests=$AP_RESTS"} "said=$AP_REPLY"; }; then
       die "REFUSED — the approval $AP_NAME could not be appended to the run's log of $PV_PLAN (no record directory beside the plan, or the log cannot be written)${AP_D:+; its ruling stands in the design ledger, so approve again to write the approval beside it}."
@@ -542,7 +527,8 @@ whole_run_at_head() {
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
         if declare -F owed_close >/dev/null 2>&1; then
           for AP_K in approve:step0 approve:step1 approve:step2 approve:step3; do
-            OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$AP_K" "approve plan" "${AP_AT:-}" >/dev/null 2>&1
+            AP_M=""; [ "$AP_K" != "$AP_RK" ] || AP_M="$AP_MSG"
+            OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$AP_K" "approve plan" "${AP_AT:-}" "$AP_M" >/dev/null 2>&1
           done
         fi
         [ -z "$AP_AMEND" ] || { say "approve — plan: the change plan-amend showed is adopted by $AP_WHO: the approval before it is cancelled, and one made by the amendment, naming the sum of the amended text, appended to the run's log of $PV_PLAN, so every reader of the approved plan reads that text."; exit 0; }
@@ -550,12 +536,13 @@ whole_run_at_head() {
         exit 0 ;;
       step[012])
         if declare -F owed_close >/dev/null 2>&1; then
-          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "approve:$AP_NAME" "approve $AP_NAME" "${AP_AT:-}" >/dev/null 2>&1
+          OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "approve:$AP_NAME" "approve $AP_NAME" "${AP_AT:-}" "$AP_MSG" >/dev/null 2>&1
         fi
         say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
         exit 0 ;;
     esac
-    poker_owed_close "$PV_REPO" "$AP_ASK" "approve"
+    [ "$AP_RK" = "$AP_ASK" ] || { poker_owed_close "$PV_REPO" "$AP_RK" "approve" "$AP_MSG"; AP_MSG=""; }
+    poker_owed_close "$PV_REPO" "$AP_ASK" "approve" "$AP_MSG"
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
     case "$AP_RC" in
       -) : ;;
@@ -711,7 +698,7 @@ whole_run_at_head() {
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved "approve:standing.$n" "$SG_ACT standing.$n: $scope" \
       "$SG_ACT standing.$n: every ask of $scope until lifted or the run ends?" \
       || { die "REFUSED — the run's log took no ask. run again: session-poker.sh standing $SG_ACT $SG_ARG"; exit 2; }
-    say "standing — ask the person: $OWED_PROMPT Record: session-poker.sh approve standing.$n '<their words>'"
+    say "standing — ask the person: $OWED_PROMPT Record: session-poker.sh approve standing.$n"
     exit 0
   }
 

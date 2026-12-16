@@ -1,11 +1,11 @@
 #!/bin/bash
 # tests/plan-amend.test.sh — an edited plan approved again: `plan-amend` shows the change and asks, and
-# `approve plan '<the person's words>'` adopts it.
+# `approve plan` adopts it on the person's answer.
 #
 #   §CANCEL   the reader's answer to a cancel of an approval: every read path counts the plan unapproved after one,
 #             and approved again after the approval that follows it.
-#   §ASK      plan-amend takes no words, shows the change and adopts nothing; approve plan adopts it only on a whole
-#             message typed after that ask and only while the plan is the one shown; the amendment names the rows it
+#   §ASK      plan-amend takes no words, shows the change and adopts nothing; approve plan adopts it only on an
+#             answer typed after that ask and only while the plan is the one shown; the amendment names the rows it
 #             adopted.
 #   §LOGGED   the kept approved text is read only while the standing approval names its sum, so a failed append leaves
 #             the earlier approval, its text and the open ask; an approval that names no sum still reads its text.
@@ -94,14 +94,14 @@ pa_said() { pa_edited_before_words "$1"; said_as typed "${1%/.bionic/*}" "$2"; }
 PA_EARLY=1767261600   # 2026-01-01T10:00:00Z
 pa_show() { BIONIC_NOW_EPOCH="${2:-}" poke "$1" plan-amend; }   # <repo> [<epoch of the ask>] -> OUT, RC
 pa_words() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$1" plan-amend "$2"; }   # <repo> <words> -> the verb given words
-pa_approve() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$1" approve plan "$2"; }   # <repo> <words> -> OUT, RC
-pa_amend() { pa_show "$1" "$PA_EARLY"; pa_approve "$1" "$2"; }   # <repo> <words> -> the change shown, then approved
+pa_approve() { CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$1" approve plan; }   # <repo> -> OUT, RC
+pa_amend() { pa_show "$1" "$PA_EARLY"; pa_approve "$1"; }   # <repo> -> the change shown, then approved
 pa_drawn() { pa_lib owed.sh -- 'owed_drawn approve:step3 "$1" "${1%/.bionic/*}"' "$1"; }   # <plan> -> the open ask's plan sum
 
-section "§ASK: plan-amend shows the change and asks; approve plan adopts it on words typed after the ask (AC-20.1)"
-# fails-when: plan-amend takes words; one word of an unrelated prompt typed after the edit adopts the plan; the change is
-# adopted before it is shown; words typed before the ask, or a plan moved since it, adopt it; the amendment does not
-# name the rows it adopted.
+section "§ASK: plan-amend shows the change and asks; approve plan adopts it on the answer typed after the ask (AC-20.1)"
+# fails-when: plan-amend takes words; the change is adopted before it is shown; an answer typed before the ask, a message
+# that is no answer, or a plan moved since it, adopt it; a refusal after the read uses the message; the amendment does
+# not name the rows it adopted.
 RW="$(pa_repo words)"
 PW="$RW/$PA_REL"
 pa_plan "$PW" "" '| T1 | 4 | build | the first row | — | 30 | REQ-1 | lib/a.sh, tests/a.test.sh | — |' $'\n## T1 — the first row\n\nRulings: the approved words.\n'
@@ -114,33 +114,28 @@ pa_words "$RW" 'ok'
 expect_eq "W-2 one word of an unrelated prompt typed after the edit adopts nothing: plan-amend given words is refused (exit 2), the kept copy and the approvals unchanged" \
   "2|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")"
 expect_eq "W-2b …and the refusal names the two acts" "1|1" \
-  "$(pa_out 'plan-amend takes no words')|$(pa_out "approve plan '<their words>'")"
+  "$(pa_out 'plan-amend takes no words')|$(pa_out 'is recorded by approve plan')"
 pa_show "$RW"
 expect_eq "W-3 plan-amend shows the change (exit 0) and adopts nothing: the kept copy and the approvals unchanged, one ask holding the plan's sum" \
   "0|$PW_KEPT|1|0|$(cksum < "$PW")" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")|$(pa_drawn "$PW")"
 expect_contains "W-3b …printing what changed against the kept copy" "+| T2 | 4 | build | the second row |" "$OUT"
-pa_approve "$RW" 'ok'
-expect_eq "W-4 the one word, typed before the ask, approves nothing (exit 1): the kept copy and the approvals unchanged" \
+SAID_AT=2026-01-01T09:00:00.000Z said_as typed "$RW" approved; pa_approve "$RW"
+expect_eq "W-4 the answer, typed before the ask, approves nothing (exit 1): the kept copy and the approvals unchanged" \
   "1|$PW_KEPT|1|0" "$RC|$(pa_kept "$PW")|$(pa_acts "$PW")"
-said_as typed "$RW" 'TBD'; pa_approve "$RW" 'TBD'
-expect_eq "W-5 a placeholder for the words is refused (exit 1)" "1|$PW_KEPT" "$RC|$(pa_kept "$PW")"
-said_as typed "$RW" 'Not approved yet. Fix T3 first.'; PA_Q=""
-for w in 'Not approved yet' 'Fix T3 first'; do pa_approve "$RW" "$w"; PA_Q="$PA_Q$RC|"; done
-expect_eq "W-5b three words of a refusal typed before the ask, either half, adopt nothing (exit 1): the kept copy unchanged" \
-  "1|1|$PW_KEPT" "$PA_Q$(pa_kept "$PW")"
-pa_show "$RW" "$PA_EARLY"; said_as typed "$RW" 'adopt the second row'
-pa_approve "$RW" 'adopt'
-expect_eq "W-5c one word lifted from the message typed after the ask adopts nothing (exit 1)" "1|$PW_KEPT" "$RC|$(pa_kept "$PW")"
+pa_show "$RW" "$PA_EARLY"; said_as typed "$RW" 'zebra-17, adopt the second row'; pa_approve "$RW"
+expect_eq "W-5 a message after the ask that is no stated answer adopts nothing (exit 1), and the refusal prints none of it" \
+  "1|$PW_KEPT|0" "$RC|$(pa_kept "$PW")|$(pa_out zebra-17)"
+SAID_AT=2026-01-01T10:06:00.000Z said_as typed "$RW" approved; PW_ID="$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")"
 cp "$PW" "$TMPROOT/pw.shown"; ta_put "$PW" "$PA_T3"
-pa_approve "$RW" 'adopt the second row'
-expect_eq "W-6 a plan moved since the ask is refused (exit 1), naming plan-amend to show it again; the kept copy unchanged" \
-  "1|1|$PW_KEPT" "$RC|$(pa_out 'plan-amend')|$(pa_kept "$PW")"
+pa_approve "$RW"
+expect_eq "W-6 a plan moved since the ask is refused (exit 1) after its answer is read, naming plan-amend to show it again; the kept copy unchanged, the ask open, the message named by no close" \
+  "1|1|$PW_KEPT|$(cksum < "$TMPROOT/pw.shown")|0" "$RC|$(pa_out 'plan-amend')|$(pa_kept "$PW")|$(pa_drawn "$PW")|$(pa_ev "$PW" "ask|.*|message=$PW_ID|")"
 cp "$TMPROOT/pw.shown" "$PW"
-pa_approve "$RW" 'adopt the second row'
-expect_eq "W-7 on words typed after the ask, the plan as shown is adopted (exit 0): the kept copy is the plan, the ask closed" \
-  "0|$(cksum < "$PW")|" "$RC|$(pa_kept "$PW")|$(pa_drawn "$PW")"
-expect_eq "W-7b …the approval cancelled once, and one approval by the amendment on the words, naming the row it added, with the version" "1|1|2" \
-  "$(pa_ev "$PW" 'cancel|of=approval|key=step3|')|$(pa_ev "$PW" 'approval|key=step3|by=[^|]*|said=adopt the second row|sum=[^|]*|via=amend|first=2026-10-04T00:05:00Z|added=T2|v=[0-9]')|$(pa_ev "$PW" "$PA_AP")"
+pa_approve "$RW"
+expect_eq "W-7 on the answer typed after the ask, the plan as shown is adopted (exit 0): the kept copy is the plan, the ask closed naming the message" \
+  "0|$(cksum < "$PW")||1" "$RC|$(pa_kept "$PW")|$(pa_drawn "$PW")|$(pa_ev "$PW" "ask|key=approve:step3|.*|message=$PW_ID|")"
+expect_eq "W-7b …the approval cancelled once, and one approval by the amendment on the answer and its message, naming the row it added, with the version" "1|1|2" \
+  "$(pa_ev "$PW" 'cancel|of=approval|key=step3|')|$(pa_ev "$PW" "approval|key=step3|by=[^|]*|said=approved|message=$PW_ID|sum=[^|]*|via=amend|first=2026-10-04T00:05:00Z|added=T2|v=[0-9]")|$(pa_ev "$PW" "$PA_AP")"
 expect_eq "W-7c …and the plan stands approved" "yes|yes|yes" "$(pa_approved "$PW")"
 expect_eq "W-8 the plan's approval time stays the first approval's, so the run's window does not move" \
   "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
@@ -148,7 +143,7 @@ expect_eq "W-8 the plan's approval time stays the first approval's, so the run's
 expect_eq "W-8b …in the kept fold too, whose asks and counts since the approval read it" \
   "$(pa_lib time.sh -- 'iso_epoch 2026-10-04T00:05:00Z')" \
   "$(pa_lib reader.sh -- 'reader_kept_read "$1" state "\$1 == \"run\" { print line_kv(\"step3\") }"' "$PW")"
-pa_approve "$RW" 'adopt the second row'
+pa_approve "$RW"
 expect_eq "W-9 with no ask open, approve plan over the approved plan is refused (exit 1) as recorded once" "1|1|2" \
   "$RC|$(pa_out 'recorded once')|$(pa_ev "$PW" "$PA_AP")"
 
@@ -163,12 +158,12 @@ pa_run "$PL"; PL_KEPT="$(pa_kept "$PL")"
 expect_eq "L-1 an approval that names no sum, as every approval before this did, still reads its kept text: the plan as approved" \
   "$(cksum < "$PL")|0" "$PL_KEPT|$(pa_ev "$PL" 'approval|key=step3|.*|sum=')"
 ta_put "$PL" '| T2 | 4 | build | the second row | — | 30 | REQ-1 | lib/b.sh, tests/b.test.sh | — |'
-pa_said "$PL" 'adopt the row added'
+pa_said "$PL" approved
 pa_show "$RL" "$PA_EARLY"; PL_LOG="$(run_log "$PL")"
-chmod 444 "$PL_LOG"; pa_approve "$RL" 'adopt the row added'; PL_RC="$RC"; chmod 644 "$PL_LOG"
+chmod 444 "$PL_LOG"; pa_approve "$RL"; PL_RC="$RC"; chmod 644 "$PL_LOG"
 expect_eq "L-2 an approval whose append to the log fails is refused (exit 2): the earlier approval stands uncancelled, its text the kept one read, the ask open on the plan's sum" \
   "2|1|0|$PL_KEPT|$(cksum < "$PL")" "$PL_RC|$(pa_acts "$PL")|$(pa_kept "$PL")|$(pa_drawn "$PL")"
-pa_approve "$RL" 'adopt the row added'
+pa_approve "$RL"
 expect_eq "L-3 …so the person's approval is given again (exit 0): the plan kept as approved, the ask closed, the new approval naming the sum of the text it adopted" \
   "0|$(cksum < "$PL")||1" "$RC|$(pa_kept "$PL")|$(pa_drawn "$PL")|$(pa_ev "$PL" "approval|key=step3|.*|sum=$(cksum < "$PL")|")"
 cp "$PL" "$TMPROOT/pl.adopted"
@@ -180,8 +175,8 @@ cp "$TMPROOT/pl.adopted" "$PL"; pa_keep "$PL"
 expect_eq "L-4b CONTROL …and the adopted text kept again is read again" "0|$(cksum < "$PL")" \
   "$(pa_lib owed.sh -- 'owed_approved "$1" >/dev/null; echo $?' "$PL")|$(pa_kept "$PL")"
 ta_put "$PL" "$PA_T3"
-pa_said "$PL" 'adopt the third row'; pa_show "$RL" "$PA_EARLY"
-PL_AT="$(pa_keep_at "$PL")"; mkdir -m 555 "$PL_AT.approving"; pa_approve "$RL" 'adopt the third row'; rmdir "$PL_AT.approving"
+pa_said "$PL" approved; pa_show "$RL" "$PA_EARLY"
+PL_AT="$(pa_keep_at "$PL")"; mkdir -m 555 "$PL_AT.approving"; pa_approve "$RL"; rmdir "$PL_AT.approving"
 expect_eq "L-5 a keep made to fail refuses the approval (exit 2), saying so: nothing appended, the adopted text still read" \
   "2|1|2|1|$(cksum < "$TMPROOT/pl.adopted")" "$RC|$(pa_out 'could not be kept')|$(pa_acts "$PL")|$(pa_kept "$PL")"
 
@@ -201,14 +196,14 @@ pa_kept_check() { pa_lib units.sh -- 'units_section_kept "$1" "$2"; echo "$?:$UN
 RR_BUD="$(pa_bud)"; RR_KEPT="$(pa_kept_check T1)"; poke "$RR" brief T1 pa-T1
 expect_eq "R-1 CONTROL before the amendment: the budget reads 100, and T1's edited section is refused" \
   "100 approved|1:approved|1" "$RR_BUD|$RR_KEPT|$RC"
-pa_said "$PR" 'take the amended plan'
+pa_said "$PR" approved
 pa_show "$RR" "$PA_EARLY"
 expect_eq "R-2 an amendment moving overrun-code, which the approved plan states, from 100 to 200 is refused (exit 1), naming it and the raise verb; nothing is asked" \
   "1|1|" "$RC|$(pa_out "overrun-code.*approve raise overrun-code\. Nothing was asked")|$(pa_drawn "$PR")"
-pa_approve "$RR" 'take the amended plan'
+pa_approve "$RR"
 expect_eq "R-2b …and approve plan adopts nothing (exit 1): the budget still reads 100" "1|100 approved" "$RC|$(pa_bud)"
 pa_in "$PR" sed 's/^overrun-code: 200$/overrun-code: 100/'
-pa_amend "$RR" 'take the amended plan'
+pa_amend "$RR"
 expect_eq "R-3 with the allowance as stated, the amendment is adopted (exit 0), and the budget reads 100, as approved" "0|100 approved" "$RC|$(pa_bud)"
 expect_eq "R-4 the kept section check holds T1's amended section as approved" "0:approved" "$(pa_kept_check T1)"
 poke "$RR" brief T1 pa-T1
@@ -226,7 +221,7 @@ poke "$RR" brief T1 pa-T1
 expect_eq "R-8b …T1's brief is refused alike (exit 1)" "3:|1|1" "$(pa_kept_check T1)|$RC|$(pa_ref)"
 OUT="$(cd "$RR" && bash "$PA_LIB/../card.sh" size-net "$PR" 2>&1)"; RC=$?
 expect_eq "R-8c …and the card's size-net (exit 2)" "2|1" "$RC|$(pa_ref)"
-pa_said "$PR" 'approve the plan as it stands'; pa_amend "$RR" 'approve the plan as it stands'
+pa_said "$PR" approved; pa_amend "$RR"
 expect_eq "R-9 …and that way back approves the plan as it stands (exit 0): the budget reads 300" "0|300 approved" "$RC|$(pa_bud)"
 
 section "§ALLOWANCE: allowances the plan never stated are added by the edit and the amendment, which names them, and the release check reads them (AC-20.3)"
@@ -250,8 +245,8 @@ expect_eq "A-1 a fix-cap: line the plan never stated is refused (exit 1), naming
 pa_in "$PA" awk '!/^fix-cap: 9$/ { print } /^working-branch: / { print "starts-raise: tick 484"; print "overrun-tools: 500" }'
 RA_FILES="$(pa_files | /usr/bin/grep -v 'wave-01-fixture.plan.md$')"
 expect_eq "A-2 CONTROL the line added by the edit alone is not read" "0" "$(pa_starts)"
-pa_said "$PA" 'add the start ceiling raise'
-pa_amend "$RA" 'add the start ceiling raise'
+pa_said "$PA" approved
+pa_amend "$RA"
 expect_eq "A-3 once adopted (exit 0), the release check reads starts-raise: tick 484 from the approved text" "0|1" "$RC|$(pa_starts)"
 expect_eq "A-4 …the amendment names the two allowances it added" "1" \
   "$(pa_ev "$PA" 'approval|key=step3|.*|via=amend|.*|allowances=overrun-tools,starts-raise tick|')"
@@ -265,8 +260,8 @@ pa_show "$RA" "$PA_EARLY"
 expect_eq "A-6b …and one taking the stated line out is refused (exit 1) as moved to none" "1|1|" \
   "$RC|$(pa_out 'starts-raise tick from 484 to none')|$(pa_drawn "$PA")"
 pa_in "$PA" awk '{ print } /^working-branch: / { print "starts-raise: tick 484"; print "starts-raise: card 700" }'
-pa_said "$PA" 'add the card ceiling'
-pa_amend "$RA" 'add the card ceiling'
+pa_said "$PA" approved
+pa_amend "$RA"
 expect_eq "A-7 …while a line for a command the plan never named is added (exit 0), and the amendment names it" "0|1" \
   "$RC|$(pa_ev "$PA" 'approval|key=step3|.*|via=amend|.*|allowances=starts-raise card|')"
 
@@ -309,7 +304,7 @@ pa_wall() {  # <command> -> the wall's words and exit, as a dispatched agent's B
 }
 pa_walled() { printf '%s' "$1" | /usr/bin/grep -c 'a subagent may not change a contract\|^rc=2$'; }
 expect_eq "WA-0 CONTROL a dispatched agent's approve is refused (exit 2) as a change of the run's record" "2" \
-  "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh approve plan 'yes'")")"
+  "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh approve plan")")"
 expect_eq "WA-1 …and its plan-amend the same way" "2" \
   "$(pa_walled "$(pa_wall "bash $BIONIC_HOOKS_DIR/session-poker.sh plan-amend")")"
 expect_eq "WA-2 …while its read of its own rulings is not" "0" \
@@ -342,7 +337,7 @@ ro_show
 ro_poke start T1 --role bionic:senior-implementor
 expect_eq "O-3 T1, whose 2.9.0 section types suites: and lands-on:, is refused at its brief (exit 1), naming the label" "1|1" \
   "$RO_RC|$(/usr/bin/grep -c 'types the contract label suites:' "$RO_OUT")"
-# The person's words reach the copy's own transcript, as said_as writes this suite's.
+# The person's answer reaches the copy's own transcript, as said_as writes this suite's.
 ro_said() {
   local d; d="$RO/config/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PA_LIB" "$RO/bionic")"
   mkdir -p "$d"; [ -s "$d/$FR_SID.jsonl" ] || cat "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/frame.jsonl" > "$d/$FR_SID.jsonl"
@@ -351,10 +346,12 @@ ro_said() {
 }
 RO_PLAN="$RO/bionic/$FR_PLAN_REL"
 pa_in "$RO_PLAN" awk '/^## / { s = ($0 ~ /^## T1 /) } !(s && /^(suites|lands-on): /)'
-ro_said 'take the labels out of T1'; pa_edited_before_words "$RO_PLAN"
+pa_edited_before_words "$RO_PLAN"
 _fr_env "$RO" env BIONIC_NOW_EPOCH="$PA_EARLY" bash "$BIONIC_HOOKS_DIR/session-poker.sh" plan-amend > "$RO_OUT" 2>&1; RO_RC=$?
+# The person types the amendment's answer as its ask states it.
+ro_said "$(_fr_env "$RO" bash -c '. "$1/owed.sh"; owed_answers_of approve:step3 "$2" "$PWD"' _ "$PA_LIB" "$RO_PLAN" | head -1)"
 ro_show
-ro_poke approve plan 'take the labels out of T1'
+ro_poke approve plan
 expect_eq "O-4 with the two lines taken out, the plan is adopted on one approval (exit 0)" "0|2|1" "$RO_RC|$(ro_appr)"
 ro_show
 ro_poke start T1 --role bionic:senior-implementor

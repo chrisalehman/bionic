@@ -13,6 +13,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/swept-marker.sh"
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 
 # The seam, as tests/session-poker.test.sh offers it, for red evidence against a mutated copy: W2_POKER_UNDER_TEST=/tmp/mutant.sh bash tests/session-poker-3.test.sh
 POKER="${W2_POKER_UNDER_TEST:-${BIONIC_HOOKS_DIR}/session-poker.sh}"
@@ -916,18 +917,22 @@ expect_eq "WHO-2 …and an answer typed before its put rules nothing (exit 1): n
 expect_eq "WHO-3 AC-5.2 …and so is one typed while another decision stood open, before this one's put: refused (exit 1), saying no answer to D6 is typed yet" "1|1" "$WHO_D6"
 expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
 expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
-# fails-when: `approve D<n>` takes a whole prompt typed before the put and writes the approval while its ruling is refused, or
-# checks the words by another instant than the ruling's, so one of the two is written alone.
+# fails-when: `approve D<n>` takes an answer typed before the put, or writes the approval while its ruling is refused, so one
+# of the two is written alone; or reads another ask than the decision's, or its close omits the message.
 sed '/^| T5 | /s/| T1, T2 |/| T1, T2, approval:D8 |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_appr() { /usr/bin/grep -c '|ev=approval|key=D8|' "$(run_log "$PWHO")"; }
-who_tx typed 29 yes; who_act 30:00 put D8 'the eighth' --options 2
-LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes
-WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'after its ask')|$(who_appr)"
+who_act 30:00 put D8 'the eighth' --options 2
+WHO_A="$(bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of decide:D8' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO" "$PWHO" | head -1)"
+who_tx typed 29 "$WHO_A"
+LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8
+WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to decide:D8 yet')|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
-expect_eq "WHO-5 D55 approve D8 on a whole prompt typed before D8 was put is refused for its time (exit 1): no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
-who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes; WHO_D8="$RC|$(who_appr)"
+expect_eq "WHO-5 D55 approve D8 with only an answer typed before D8 was put is refused (exit 1): no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
+who_tx typed 31 "$WHO_A"; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
+expect_eq "WHO-6b …the decision's answer, $WHO_A, read from its own ask, and that ask's close names the message" "1|1" \
+  "$(/usr/bin/grep -c "|ev=approval|key=D8|.*|said=$WHO_A|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")|$(/usr/bin/grep -c "|ev=ask|key=decide:D8|.*|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")"
 # An answer grants the approval its decision's put names for the option it gives: each decision its own message, its
 # name before the option while others stand open.
 # fails-when: an answer grants another option's approval or another decision's; one naming no option of this decision
@@ -1149,5 +1154,60 @@ expect_contains "CA-11b …is held to every call recorded, r3 among them" "leave
 poke "$CA_R" proof-add review record/wave-01-fixture/ca-nobrief.md --question structure --reader w-nobrief
 s42_unchanged "CA-12 AC-8.1 a reading whose reader has no kept brief" 1 "$CA_P"
 expect_contains "CA-12b …is held to every call recorded, r3 among them" "leaves call r3 unanswered" "$OUT"
+
+section "§CONFIRM: a failed question passes only on a reading whose head holds every fix landing, registered by a reviewer; a question already passed stays covered over the fixes"
+# fails-when: a fix landing covers its own question with no reading past it, so a pass taken before the second fix landed
+# reads covered; a fix task's writer registers the reading; a whole failed reading is never passed by the read of its
+# fixes; or a question that passed before the fixes reads uncovered over them.
+# The world: the base, T1's code, then the first fix and the second landed past the failed reading, each born of one of its findings.
+CF_R="$(make_repo confirm)"; ( cd "$CF_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+CF_B="$(git -C "$CF_R" rev-parse HEAD)"
+CF_C="$(s57_commit "$CF_R" lib/x.sh 'T1: the code')"
+CF_F1="$(s57_commit "$CF_R" lib/f1.sh 'F1: the first fix')"
+CF_F2="$(s57_commit "$CF_R" lib/f2.sh 'F2: the second fix')"
+CF_P="$CF_R/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${CF_P%/*}"
+CF_REC="$CF_R/.bionic/docs/record/wave-01-fixture"; mkdir -p "$CF_REC"; CF_EV=record/wave-01-fixture/critic-adversarial.md
+fr_page "$CF_B" F1 lib/f1.sh F2 lib/f2.sh > "$CF_P"
+bind_marker "$CF_R" "$CF_P"
+fr_record "${CF_B:0:10}" "${CF_C:0:10}" adversarial fail piece 2 > "$CF_R/.bionic/docs/$CF_EV"
+CF_LOG="$(run_log "$CF_P")"; mkdir -p "${CF_LOG%/*}"
+{ printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  printf 'run/v1|ev=approval|key=step3|by=fixture|said=approved|at=2026-11-02T00:00:04Z\n'
+  fr_landed T1 "$CF_C" 01
+  fr_proof "$CF_C" "$CF_EV" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_proof "$CF_C" record/wave-01-fixture/critic-structure.md structure pass piece 2026-11-02T00:02:01Z
+  fr_born F1 "$CF_EV#1" 2026-11-02T00:03:01Z; fr_born F2 "$CF_EV#2" 2026-11-02T00:03:02Z
+  fr_landed F1 "$CF_F1" 04; fr_landed F2 "$CF_F2" 05; } > "$CF_LOG"
+seal_fixture "$CF_P" "$CF_LOG"
+new_roster "$CF_R"
+s56_row "$(roster_of "$CF_R")" w-cf bionic:critic adversarial "$(s56_files critic-adversarial)"
+s56_row "$(roster_of "$CF_R")" w-F2 bionic:implementor
+cf_pass() { fr_record "$2" "$3" adversarial pass piece > "$CF_REC/critic-adversarial-$1.md"; }  # <n> <from> <to>
+cf_line() {  # <question> <scope> -> `<state>|<reason>` of that review line, as the judge reads it at the second fix
+  bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$CF_P" "$CF_F2" 2>/dev/null \
+    | awk -F'\t' -v q="$1" -v s="$2" '$1 == "review" && $2 == q && $4 == s { print $5 "|" $7 }'
+}
+cf_proofs() { log_untag < "$CF_LOG" | /usr/bin/grep -cF "evidence=record/wave-01-fixture/critic-adversarial-$1.md"; }
+expect_eq "CF-0 precondition: both fixes landed and no reading came after the failed one: adversarial failing, unconfirmed" \
+  "failing|unconfirmed" "$(cf_line adversarial piece)"
+expect_eq "CF-0b D8 the structure question, passed at C, stays covered over the two review fix landings" "covered|" "$(cf_line structure piece)"
+cf_pass 2 "${CF_C:0:10}" "$CF_F1"
+poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-2.md --question adversarial --reader w-cf
+expect_eq "CF-1 a reviewer's pass over C..F1 registers (exit 0), its proof line written" "0|1" "$RC|$(cf_proofs 2)"
+expect_eq "CF-1b AC-3.2 …its head is before F2 landed, so the question stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial piece)"
+cf_pass 3 "${CF_C:0:10}" "$CF_F2"
+poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-F2
+expect_eq "CF-2 AC-3.2 the same pass over C..F2 under F2's writer is refused (exit 1), no proof line written" "1|0" "$RC|$(cf_proofs 3)"
+expect_contains "CF-2b …by the refusal that stands, naming the way out: a reviewer registers it" "a review is registered for a reviewer, never a writer" "$OUT"
+poke "$CF_R" proof-add review record/wave-01-fixture/critic-adversarial-3.md --question adversarial --reader w-cf
+expect_eq "CF-3 AC-3.2 under the reviewer it registers (exit 0) and the question reads covered: its head holds both fix landings" \
+  "0|1|covered|" "$RC|$(cf_proofs 3)|$(cf_line adversarial piece)"
+expect_eq "CF-3b …and the structure question is still covered" "covered|" "$(cf_line structure piece)"
+# A whole reading that failed is passed by the read of its fixes alone, which is a piece.
+sed -i '' 's/^scope: piece$/scope: whole/' "$CF_R/.bionic/docs/$CF_EV"
+sed -i '' '/critic-adversarial\.md|question=adversarial/s/|scope=piece|/|scope=whole|/' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
+expect_eq "CF-4 the failed reading whole, answered by both fixes and read past both: the whole line reads covered" "covered|" "$(cf_line adversarial whole)"
+sed -i '' '/critic-adversarial-3\.md/d' "$CF_LOG"; seal_fixture "$CF_P" "$CF_LOG"
+expect_eq "CF-4b …with only the pass before F2, the whole line stays failing, unconfirmed" "failing|unconfirmed" "$(cf_line adversarial whole)"
 
 finish
