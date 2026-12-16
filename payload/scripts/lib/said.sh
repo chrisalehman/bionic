@@ -178,7 +178,9 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# _said_scan <after|-> <answers|-> <used> <file> -> `<id> TAB <words>`; an ask's second may hold a message before it.
+# _said_scan <after|-> <answers|-> <used> <file> -> `<id> TAB <words> TAB <n>`; an ask's second may hold a message
+# before it. An answer's one `<n>`, beside words of its own, stands for a number, digits or `,` grouping thousands:
+# a bare number answers no ask, since a decision's options are numbers.
 _said_scan() {
   ( set -o pipefail
     { LC_ALL=C grep -hF '"kind":"human"' -- "$4" || [ "$?" -eq 1 ]; } | jq -nrR --arg after "$1" --arg ans "$2" \
@@ -188,15 +190,20 @@ _said_scan() {
       (if $after == "-" then 0 else (($after | ms) / 1000 | floor) * 1000 + 1000 end) as $from
       | ($used | split("\n") | map({key: ., value: 1}) | from_entries) as $u
       | [$ans | split(";")[] | fold | rec | select(. != "")] as $a
+      | [$a[] | split("<n>") | select(length == 2 and . != ["", ""]) | map(gsub("(?<c>[.*+?^${}()|\\[\\]\\\\])"; "\\\(.c)"))
+          | "^" + .[0] + "(?<n>[0-9]+|[0-9]{1,3}(,[0-9]{3})+)" + .[1] + "$"] as $s
       | def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
           and ((.timestamp | strings | ms) // -1) >= $from) | (said | rec) as $w | select($w != "") | [.uuid, $w];
-        if $ans == "-" then last(msgs) else first(msgs | select(.[1] as $w | any($a[]; . == $w))) end
+        def num($w): first($s[] as $r | $w | capture($r) | .n | gsub(","; "") | tonumber | tostring) // "";
+        [$a[] | select(index("<n>") | not)] as $l
+        | if $ans == "-" then last(msgs) + [""]
+          else first(msgs | . as $m | if any($l[]; . == $m[1]) then $m + [""] else num($m[1]) as $n | select($n != "") | $m + [$n] end) end
       | join("\t")' )
 }
 
 _said_read() {
   local line tx out read=""
-  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""
+  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""
   command -v jq >/dev/null 2>&1 && _said_need_slug || return 2
   _SAID_ROOT="$(cd "${2:-.}" 2>/dev/null && pwd -P)" || _SAID_ROOT=""
   while IFS= read -r line; do
@@ -204,7 +211,7 @@ _said_read() {
     tx="$(_said_transcript "$line" "$_SAID_ROOT")" && [ -r "$tx" ] && out="$(_said_scan "$3" "$4" "$5" "$tx")" || continue
     read=1
     [ -n "$out" ] || continue
-    SAID_SESSION="$line"; SAID_MESSAGE="${out%%	*}"; SAID_WORDS="${out#*	}"
+    SAID_SESSION="$line"; SAID_MESSAGE="${out%%	*}"; out="${out#*	}"; SAID_WORDS="${out%	*}"; SAID_NUM="${out##*	}"
     [ "$4" = - ] || return 0
   done <<SAID_SIDS
 $(_said_sessions "${1:-}")
@@ -213,7 +220,8 @@ SAID_SIDS
   [ -n "$SAID_MESSAGE" ]
 }
 
-# said_answer <key> <plan> <root> -> 0 SAID_WORDS, SAID_MESSAGE; 1 none; 2 unread; 3 no answers. Writes nothing:
+# said_answer <key> <plan> <root> -> 0 SAID_WORDS, SAID_MESSAGE, SAID_NUM (a slot's number); 1 none; 2 unread; 3 no
+# answers. Writes nothing:
 #   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_MESSAGE"
 said_answer() {
   local k l at ans used
@@ -229,6 +237,9 @@ said_answer() {
   _said_read "$2" "$3" "$at" "$ans" "$used"
 }
 
+# said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.
+said_approval_answers() { case "${1:-}" in size-room) printf 'size-room <n>' ;; *) printf approved ;; esac; }
+
 # said_latest <plan> <root> -> said_answer's, of the latest message; one queued this turn is not yet there.
 said_latest() {
   _said_read "${1:-}" "${2:-}" - - ""
@@ -243,11 +254,9 @@ step2	first	the approval of Step 2	card.sh step2 draws its card
 release	first	the approval of the release	release-approval draws its card
 standing	first	a standing approval	session-poker.sh standing give <scope> or lift <n>
 decision	first	a ruling	session-poker.sh decisions put D<n>
-fourth-fix	first	a ruling on a fourth fix	task-add's refusal of the fourth fix
 release-reply	first	a reply to the release approval card	release-approval draws its card
 approval	first	an approval	a row waits on it, or release-approval puts it; before that, a decision grants it: session-poker.sh decisions put D<n> '<title>' --grants <option>=<name>:<words>
 confirmation	first	a confirmation	release-approval puts the criterion
-raise	-	a raise	-
 end	-	ending the run	-
 instruct	-	a standing instruction	-
 instruct-lift	-	lifting an instruction	-
@@ -329,7 +338,7 @@ said_by() {
 }
 
 # A number: digits, `,` grouping thousands, joined to no letter, digit or `-` (an id holds none). The act states it; the
-# words show it stands. said_option(s, d): the word after d (`:` or "option" between), or a bare reply naming no D<n>.
+# words show it stands.
 _SAID_NUM_AWK='
   function said_num(w) {
     sub(/[.,;:!?)]+$/, "", w)
@@ -344,18 +353,6 @@ _SAID_NUM_AWK='
       out = out " " n
     }
     return out
-  }
-  function said_option(s, d,   w, n, i, j, t, named) {
-    gsub(/[Dd][0-9]+:/, "& ", s); n = split(s, w, " ")
-    for (i = 1; i <= n; i++) {
-      t = w[i]; sub(/[:.,;!?]+$/, "", t)
-      if (t !~ /^[Dd][0-9]+$/) continue
-      named = 1
-      if (substr(t, 2) + 0 != substr(d, 2) + 0) continue
-      j = i + 1; if (j < n && (w[j] == ":" || tolower(w[j]) == "option")) j++
-      if (j <= n && (t = said_num(w[j])) != "") return t
-    }
-    return (named || n != 1) ? "" : said_num(w[1])
   }'
 
 # said_number <words> <n> -> <n>'s number, 0; 1 it stands not; 2 <n> is none.

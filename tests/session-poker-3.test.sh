@@ -894,21 +894,25 @@ section "§WHO: a short reply is the person's when they typed it after the decis
 # fails-when: a reply typed after puts made in a loop is refused, or one typed just before a put nothing else stood open at; or one typed while another decision stood open is recorded under anyone's name; or `--own` writes no ruling by the orchestrator. Each act is the real verb at a fixed log instant.
 RWHO="$(make_repo who)"; PWHO="$(s34_plan "$RWHO" 4)"; said_as typed "$RWHO"
 WHO_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RWHO")/$SID.jsonl"
-who_tx() {
-  jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" '.timestamp = $at | if .type == "user" then .message.content = $t
+WHO_N=0
+who_tx() { WHO_N=$((WHO_N + 1))
+  jq -c --arg t "$3" --arg at "2026-11-20T10:$2:00.000Z" --arg u "$(printf '40000000-0000-4000-8000-%012d' "$WHO_N")" '.timestamp = $at | .uuid = $u | if .type == "user" then .message.content = $t
     else .message.content[0].input.command = $t end' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" >> "$WHO_TX"; }
-who_act() { LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" decisions "${@:2}"; }
+# <mm:ss> <decisions args>: the act at 10:<mm:ss>, the clock an ask opens by set to the same instant.
+who_act() { local m="${1%%:*}" s="${1#*:}"
+  BIONIC_NOW_EPOCH=$((1795168800 + 10#$m * 60 + 10#$s)) LOG_AT="2026-11-20T10:$1Z" CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" decisions "${@:2}"; }
 who_tx put 00 'for d in D1 D2 D3; do decisions put "$d" "the decision $d"; done'; for d in D1 D2 D3; do who_act 00:00 put "$d" "the decision $d" --options 3; done
-WHO_M=$'D1: 1\nD2: 3\nD3: 1'; who_tx typed 02 "$WHO_M"; who_act 02:05 rule D2 'D2: 3'; WHO_Q="$RC"
-for d in D1 D2 D3; do who_act 02:10 rule "$d" "$WHO_M"; done
-who_tx typed 10 approved; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4 'approved'"; who_act 11:00 put D4 'the fourth' --options 2; who_act 11:01 rule D4 approved
-who_act 20:00 put D5 'the fifth' --options 2; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6 '1'"; who_act 22:00 put D6 'the sixth' --options 2; who_act 22:01 rule D6 1; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c "read: [^)]*$SID")"
+WHO_M=$'D1: 1\nD2: 3\nD3: 1'; who_tx typed 01 "$WHO_M"; who_act 01:30 rule D2
+WHO_Q="$RC|$(printf '%s\n' "$OUT" | grep -c 'holds several answers, and rules none: ask them to answer one decision in each message')"
+who_tx typed 02 'D1: 1'; who_tx typed 03 'D2: 3'; who_tx typed 04 'D3: 1'; for d in D1 D2 D3; do who_act 05:00 rule "$d"; done
+who_tx typed 10 1; who_tx put 11 "decisions put D4 'the fourth'; decisions rule D4"; who_act 11:00 put D4 'the fourth' --options 2; who_act 11:01 rule D4; WHO_D4="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to D4 yet')"
+who_act 20:00 put D5 'the fifth' --options 2; who_tx typed 21 1; who_tx put 22 "decisions put D6 'the sixth'; decisions rule D6"; who_act 22:00 put D6 'the sixth' --options 2; who_act 22:01 rule D6; WHO_D6="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to D6 yet')"
 who_act 23:00 put D7 'the seventh' --options 2; who_act 23:01 rule D7 --own 'the stop rule names it' --cause 'the stop rule' --belongs 'the stop' --adds 0
 poke "$RWHO" decisions; WHO_BY="$(printf '%s\n' "$OUT" | awk -F' · ' '/^D[0-9]/ { w = $3; sub(/ [0-9-]+$/, "", w); printf "%s=%s ", $1, w }')"
-expect_eq "WHO-1 AC-27.2 one prompt answering three decisions, passed whole with its line breaks, rules each as the person's" \
-  "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D4=.*/ /')"
-expect_eq "WHO-1b …and its one line for D2, quoted alone, rules nothing (exit 1)" "1" "$WHO_Q"
-expect_contains "WHO-2 …as is a reply typed before its put, when nothing else stood open (WHO-1 read the same register)" "D4=$GIT_AUTHOR_NAME " "$WHO_BY"
+expect_eq "WHO-1 AC-27.2 each decision is ruled by its own typed answer, its name before the option where another stood open, as the person's" \
+  "D1=$GIT_AUTHOR_NAME D2=$GIT_AUTHOR_NAME D3=$GIT_AUTHOR_NAME " "$(printf '%s' "$WHO_BY" | sed 's/ D[4-9]=.*/ /')"
+expect_eq "WHO-1b …and one message holding all three answers, typed before them, rules none (exit 1), saying to answer one decision in each message" "1|1" "$WHO_Q"
+expect_eq "WHO-2 …and an answer typed before its put rules nothing (exit 1): no ruling of D4 (WHO-1 read the same register)" "1|1|0" "$WHO_D4|$(printf '%s' "$WHO_BY" | grep -c 'D4=')"
 expect_eq "WHO-3 AC-5.2 …and one typed while another decision stood open, before this one's put, is refused (exit 1), naming the session read" "1|1" "$WHO_D6"
 expect_contains "WHO-4 the orchestrator's own ruling is written as its own (WHO-1 read the same register)" "D7=orchestrator " "$WHO_BY"
 expect_absent "WHO-3b …and the refused reply writes no ruling of D6 (WHO-4 read the orchestrator's through the same extractor)" "D6=" "$WHO_BY"
@@ -924,23 +928,23 @@ expect_eq "WHO-5 D55 approve D8 on a whole prompt typed before D8 was put is ref
 who_tx typed 31 yes; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8 yes; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …typed again after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
-# A reply grants the approval its put names for the number it gives this decision: after this decision's D<n> when it
-# names decisions, its first number when it names none, and no number when it names others but gives this one none.
-# fails-when: a reply naming decisions is read by its first number, so one message answering three grants by the first
-# answer; a reply naming none grants nothing; a question about a decision grants the number another was given.
+# An answer grants the approval its decision's put names for the option it gives: each decision its own message, its
+# name before the option while others stand open.
+# fails-when: an answer grants another option's approval or another decision's; one naming no option of this decision
+# grants; words around an answer answer.
 sed '/^| T5 | /s/approval:D8 |/approval:D8, approval:room-a, approval:room-b, approval:room-c, approval:room-d, approval:room-e |/' "$PWHO" > "$PWHO.new" && mv "$PWHO.new" "$PWHO"
 who_grant() { /usr/bin/grep -c "|ev=approval|key=$1|.*|via=$2|" "$(run_log "$PWHO")"; }
 for g in D10:3=room-a D11:1=room-b D12:1=room-c D13:2=room-d D14:1=room-e; do
   who_act 40:00 put "${g%%:*}" "the room ${g%%:*}" --holds none --grants "${g#*:}:the room" --options 3; done
 who_act 40:00 put D15 'the room D15' --holds none --options 2
-WHO_M3=$'D10: 3\nD11: 2\nD12: 1'; who_tx typed 41 "$WHO_M3"
-for d in D10 D11 D12; do who_act 41:30 rule "$d" "$WHO_M3"; done
-expect_eq "GRANT-1 one message answering three decisions grants each the number it gives that decision: D10 its 3, D12 its 1, D11's 2 nothing" \
+who_tx typed 41 'D10: 3'; who_tx typed 41 'D11: 2'; who_tx typed 41 'D12: 1'
+for d in D10 D11 D12; do who_act 41:30 rule "$d"; done
+expect_eq "GRANT-1 each decision's own answer grants its option's approval: D10 its 3, D12 its 1, D11's 2 nothing" \
   "1|0|1" "$(who_grant room-a D10)|$(who_grant room-b D11)|$(who_grant room-c D12)"
-who_tx typed 42 2; who_act 42:30 rule D13 2
-expect_eq "GRANT-2 a reply naming no decision grants by its first number" "0|1" "$RC|$(who_grant room-d D13)"
-WHO_M4='D15: 1, and a question on D14'; who_tx typed 43 "$WHO_M4"; who_act 43:30 rule D14 "$WHO_M4"; WHO_R14="$RC"
-expect_eq "GRANT-3 a reply naming decisions and giving D14 no number grants nothing on D14 (ruled, exit 0)" "0|0" "$WHO_R14|$(who_grant room-e D14)"
+who_tx typed 42 'D13: 2'; who_act 42:30 rule D13
+expect_eq "GRANT-2 …and D13's, its 2" "0|1" "$RC|$(who_grant room-d D13)"
+WHO_M4='D14: 1, and a question on D15'; who_tx typed 43 "$WHO_M4"; who_act 43:30 rule D14; WHO_R14="$RC"
+expect_eq "GRANT-3 words around D14's answer answer no ask: refused (exit 1), nothing granted (GRANT-1 read the same register)" "1|0" "$WHO_R14|$(who_grant room-e D14)"
 # An act names who made it: the person only beside words a prompt of theirs holds, else the orchestrator with its
 # session. git user.name is the person's throughout (tests/lib/identity.sh), and every act but the last runs under
 # CLAUDECODE=1, as the session's own calls do. The transcript holds no prompt, then one.

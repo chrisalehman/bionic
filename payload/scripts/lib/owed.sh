@@ -170,6 +170,7 @@ owed_open() {
           if (b == "" || (b in D)) continue; D[b] = 1; a = b
           if (a in T) a = ENVIRON["OWED_N"] ": " b
           if (a in T) a = ENVIRON["OWED_K"] ": " b
+          if (a != b && (a in D)) continue; D[a] = 1
           o = o (o != "" ? ";" : "") a } }
       printf "%s\037%s\037%s\037%s\037%s\n", L, A, P, o, reply_line(o) }')" || return 1
   IFS=$'\037' read -r st pa pp na nr <<< "$out"

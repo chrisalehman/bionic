@@ -244,8 +244,9 @@ tick_owed_approval() {  # <reason> <printed line> -> always 0, prints nothing
   done <<TOA
 $(printf '%s\n' "$1" | awk '{ n = split($0, a, /; /); for (i = 1; i <= n; i++) print a[i] }')
 TOA
+  bionic_need said.sh said_approval_answers || return 0
   for c in $names; do
-    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers approved "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
+    OWED_ROOT="$REPO_REAL" OWED_SID="$SESSION_ID" owed_open --answers "$(said_approval_answers "$c")" "approve:$c" "approval: $c" "$2" >/dev/null 2>&1
   done
   return 0
 }

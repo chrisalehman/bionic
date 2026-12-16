@@ -199,12 +199,15 @@ pages_owed() {
 
 # sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
 # or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
-# weight, a verify or walk task ahead of every integrate task unless that edge closes a cycle.
+# weight, a verify or walk task ahead of every integrate task unless that edge closes a cycle. A task's size is its
+# minutes as the plan states them (lib/plan-read.sh `plan_row_minutes`), 0 when it states none.
 sitrep_chain() {
-  local out n=0 l
+  local out n=0 l m=""
   while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
-  out="$( { printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
-      m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); printf "U\t%s\t%d\t%s\n", $1, m, k }'
+  bionic_need plan-read.sh plan_row_minutes && m="$(plan_row_minutes "$1" 2>/dev/null)"
+  out="$( { printf '%s\n' "$2" | M="$m" awk -F'\t' 'BEGIN { n = split(ENVIRON["M"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); mm[f[1]] = f[2] } }
+    { s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
+      printf "U\t%s\t%d\t%s\n", $1, mm[$1] + 0, k }'
     printf '%s\n' "${3:-}"
     if [ -n "${4+x}" ]; then printf '%s\n' "$4"; else units_edges "$1" 2>/dev/null; fi | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
   } | awk -F'\t' '
@@ -2093,12 +2096,14 @@ sitrep_tick_line() {
       exit 1
     fi
     case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
-    # The ask states the answers it accepts, the option numbers, so the count is the orchestrator's to name.
+    # The ask states the answers it accepts, the option numbers bare and after the decision's name, so the count is
+    # the orchestrator's to name.
     case "$opts" in ''|0*|1|*[!0-9]*)
       die "REFUSED — a decision is asked with the number of its options, two or more, its answers; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>… --options <n>"
       exit 1 ;;
     esac
     for ((i = 1; i <= opts; i++)); do ans="${ans:+$ans;}$i"; done
+    for ((i = 1; i <= opts; i++)); do ans="$ans;$d: $i"; done
     [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
     cmd="bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>'"
     h="${g#*=}"; h="${h%%:*}"
@@ -2159,20 +2164,18 @@ sitrep_tick_line() {
   }
 
   # THE RULING, however the reply arrives (`decisions rule`, `approve D<n>`, the release card's reply): one ruled round
-  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded;
-  # held to `said_check` (`said`: the caller held it), under the git user name. `own` is a call (lib/roster.sh
-  # `ruling_call`) and grants nothing; a typed reply grants the put's approval on the option said_option reads.
+  # titled as the newest put, the register settled (`decide:D<n>`), a double quote made single, line breaks folded.
+  # With no reply passed it is the person's answer to the ask `decide:D<n>` (lib/said.sh `said_answer`); `said`: the
+  # caller read it, and names its message; `own` is a call (lib/roster.sh `ruling_call`) and grants nothing. The
+  # person's option grants the put's approval: their reply its word, the put's text its `grant=`, never theirs.
   # 0 ruled; 1 refused or objected; 2 the call refused; 3 the round closed.
-  decisions_rule() {  # <plan> <root> <D<n>> <reply> [own <k=v>…|said]
-    local plan="$1" root="$2" d="$3" reply="$4" led who=orchestrator title st sq raw g="" gn
+  decisions_rule() {  # <plan> <root> <D<n>> [<reply> said [<message>] | <rule> own <k=v>…]
+    local plan="$1" root="$2" d="$3" reply="${4:-}" msg="" led who=orchestrator title st sq g="" gn opt=""
     case "$d" in D[1-9]*) case "${d#D}" in *[!0-9]*) d="" ;; esac ;; *) d="" ;; esac
     if [ -z "$d" ]; then
       die "REFUSED — '$(clean "$3")' is not a decision's number: name it D<n>, as in D7; nothing is written."
       return 1
     fi
-    if [ "${5:-}" = own ]; then reply="$(ruling_clean "$reply")"
-    else reply="$(poker_one_line "$reply")"; fi
-    raw="$reply"; sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     led="$(docs_root "$root")/record/$(proof_plan_slug "$plan")/design-ledger.md"
     st="$(decisions_rounds "$led" | awk -F'\t' -v d="$d" '$1 == d { print $3 }')"
     case "$st" in
@@ -2180,36 +2183,61 @@ sitrep_tick_line() {
         die "REFUSED — $d is already $st: $(decisions_list "$led" | awk -F' · ' -v d="$d" '$1 == d { l = $0 } END { print l }'); put it again to open a new round; nothing is written."
         return 3 ;;
     esac
+    case "${5:-}" in
+      own) reply="$(ruling_clean "$reply")" ;;
+      said) reply="$(poker_one_line "$reply")"; msg="${6:-}" ;;
+      *) decisions_read "$plan" "$root" "$d" || return 1; reply="$SAID_WORDS"; msg="$SAID_MESSAGE" ;;
+    esac
+    sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then
-      [ "${5:-}" = said ] || said_check decision "$raw" "$plan" "$(decisions_asked "$led" "$d")" || return 1
       who="$(git -C "$root" config user.name 2>/dev/null)"
       case "$who" in
         ''|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*|*'('*|*')'*)
           die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is written."
           return 1 ;;
       esac
+      # An answer is an option's number, bare or after the decision's own name.
+      opt="${reply#"$d": }"; case "$opt" in ''|*[!0-9]*) opt="" ;; esac
     fi
     title="$(decisions_list "$led" puts | awk -F' · ' -v d="$d" '$1 == d && $2 == "put" {
       t = $0; for (i = 0; i < 3; i++) t = substr(t, index(t, " · ") + length(" · ")) } END { print t }')"
-    [ "${5:-}" = own ] || ! bionic_need said.sh user_said || g="$(_sitrep_ledger_facts "$led" | R="$raw" LC_ALL=C awk -v d="$d" "$_SAID_NUM_AWK"'
+    [ -z "$opt" ] || ! bionic_need said.sh said_number || g="$(_sitrep_ledger_facts "$led" | O="$opt" LC_ALL=C awk -v d="$d" "$_SAID_NUM_AWK"'
       index($0, "|d=" d "|") && index($0, "|verb=put|") { g = match($0, /[|]grants=[^|]*/) ? substr($0, RSTART + 8, RLENGTH - 8) : "" }
-      END { if (g != "" && said_option(ENVIRON["R"], d) == substr(g, 1, index(g, "=") - 1)) {
+      END { if (g != "" && ENVIRON["O"] + 0 == substr(g, 1, index(g, "=") - 1) + 0) {
         g = substr(g, index(g, "=") + 1); print g "\t" said_num(substr(g, index(g, ":") + 1)) } }')"
     if [ "${5:-}" = own ]; then
-      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>' --adds <minutes>"
+      RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
-    decisions_append "$plan" "d=$d" verb=ruled "said=$reply" "by=$who" ${title:+"title=$title"} || return 1
+    decisions_append "$plan" "d=$d" verb=ruled "said=$reply" ${msg:+"message=$msg"} "by=$who" ${title:+"title=$title"} || return 1
     gn="${g#*$'\t'}"; g="${g%%$'\t'*}"
-    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=${g#*:}" ${gn:+"n=$gn"} "via=$d"; then
-      die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*} '<their words>'"
+    if [ -n "$g" ] && ! proof_approval_event "$plan" "${g%%:*}" "by=$who" "said=$reply" "grant=${g#*:}" ${gn:+"n=$gn"} "via=$d" ${msg:+"message=$msg"}; then
+      die "REFUSED — $d is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
       return 1
     fi
     [ -z "$g" ] || poker_owed_close "$root" "approve:${g%%:*}" "$d"
+    [ -z "$msg" ] || OWED_ROOT="$root" OWED_PLAN="$plan" owed_close "decide:$d" ruled "" "$msg" >/dev/null 2>&1
     REPO_REAL="$root" decisions_settle "$plan" "$led"
-    printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
-    [ -z "$g" ] || printf 'approved: %s · "%s" · via %s\n' "${g%%:*}" "${g#*:}" "$d"
+    if [ "${5:-}" = own ]; then printf 'ruled: %s · "%s" · %s\n' "$d" "$reply" "${title:-(untitled)}"
+    else sq="the person's answer"; [ -z "$opt" ] || sq="option $opt"; printf 'ruled: %s · %s · %s\n' "$d" "$sq" "${title:-(untitled)}"; fi
+    [ -z "$g" ] || printf 'approved: %s · grant "%s" · via %s\n' "${g%%:*}" "${g#*:}" "$d"
     return 0
+  }
+  # decisions_read <plan> <root> <D<n>> -> SAID_WORDS, SAID_MESSAGE: the person's answer to D<n>'s ask; else refused
+  # with no word of theirs, 1.
+  decisions_read() {
+    local rc
+    bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing is written. run again: session-poker.sh decisions rule $3"; return 1; }
+    said_answer "decide:$3" "$1" "$2"; rc=$?
+    case "$rc" in
+      0) return 0 ;;
+      1) die "REFUSED — no answer to $3 yet: no message the person typed after its put is one of its answers. Nothing is written; run again once they reply: session-poker.sh decisions rule $3"
+         said_latest "$1" "$2" && case "$SAID_WORDS" in *[Dd][0-9]*:*[Dd][0-9]*:*)
+           die "  their latest message holds several answers, and rules none: ask them to answer one decision in each message, as \"$3: 1\"." ;; esac ;;
+      2) die "REFUSED — the conversation's record could not be read, so no answer to $3 is known; nothing is written. run again: session-poker.sh decisions rule $3" ;;
+      *) die "REFUSED — no ask of $3 that states its answers is open, so no reply rules it; nothing is written. Fix: put it again, which asks it: session-poker.sh decisions put $3 '<what is decided>' <row>… --options <n>" ;;
+    esac
+    return 1
   }
 
   # `decisions` lists the bound run's rounds (`decisions_list`); `--all` every run's with the ADRs. 1 naming the

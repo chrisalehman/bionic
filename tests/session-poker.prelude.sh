@@ -230,15 +230,18 @@ poke() {  # <repo> <args...> -> sets OUT, RC; POKE_BASH names the interpreter (d
 }
 # said_as <shape> <repo> <words>... appends each word as a prompt to the session transcript under SAID_CFG, in the
 # shape of tests/fixtures/transcript-move/<shape>.jsonl (`typed` or `sdk`), and stands the load record lib/said.sh asks.
+# Each prompt is a message of its own: a fresh uuid, stamped SAID_AT when set, else the fixture's 10:05.
 # SAID_CFG is a config of its own so other ticks never read it: run a verb that holds words as
 # `CLAUDE_CONFIG_DIR="$SAID_CFG" poke …`.
-SAID_CFG="$TMPROOT/said-cfg"
+SAID_CFG="$TMPROOT/said-cfg"; SAID_N=0
 said_as() {
   local fx="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/$1.jsonl" d t
   d="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$2")"
   mkdir -p "$d" "$2/.bionic/tmp"; [ -s "$d/$SID.jsonl" ] || cat "${fx%/*}/frame.jsonl" > "$d/$SID.jsonl"
   [ -f "$2/.bionic/tmp/loaded-$SID.state" ] || printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$2" > "$2/.bionic/tmp/loaded-$SID.state"
-  for t in "${@:3}"; do jq -c --arg t "$t" '.message.content = $t' "$fx" >> "$d/$SID.jsonl"; done
+  for t in "${@:3}"; do SAID_N=$((SAID_N + 1))
+    jq -c --arg t "$t" --arg u "$(printf '30000000-0000-4000-8000-%012d' "$SAID_N")" --arg at "${SAID_AT:-}" \
+      '.message.content = $t | .uuid = $u | if $at != "" then .timestamp = $at else . end' "$fx" >> "$d/$SID.jsonl"; done
 }
 
 # ta_add <repo> <id> <step> <kind> <task> <agent> <deps> <size> <serves> <Files> [<reads>] [--born <b>] [--questions <q>]
