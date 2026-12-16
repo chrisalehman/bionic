@@ -1118,30 +1118,31 @@ poker_verb_known_limits_part() {
   }
 
 # withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone, on their latest
-# message when it names the row as a word of its own, else on their yes to the ask `<verb>:<row>`, which no standing
-# approval answers; asking writes nothing. A row off the line is never asked about. The verb prints none of their
-# words. A writer's tree is refused here, an agent at the Bash wall.
+# message when it names the row as a word of its own (capitals aside, so T11, wt-T1 and T1.2 name no T1), else on their
+# yes to the ask `<verb>:<row>`, which no standing approval answers; asking writes nothing. A row off the line is never
+# asked about. The verb prints none of their words. A writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
-  local root sid name who rc rec ask key="$VERB:$QA_ROW"
+  local root sid name who rc rec ask key="$VERB:$QA_ROW" fix="Fix: run it from the project's own checkout, in the session bound to the run."
   root="$(project_root "$PWD")"
   if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
-    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1
+    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. $fix"; exit 1
   fi
   sid="$(session_id 2>/dev/null)" || sid=""
   [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
-  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1; }
+  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. $fix"; exit 1; }
   poker_latest "$POKER_RUN_PLAN" || exit 1
   who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
   [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
   bionic_need line.sh line_withdraw && bionic_need owed.sh owed_open || exit 2
-  if rec="$(line_record "$POKER_RUN_PLAN")" && [ -n "$(_line_check_entry "$rec" "$QA_ROW")" ] && ! poker_queue_names "$PK_SAID" "$QA_ROW"; then
+  if rec="$(line_record "$POKER_RUN_PLAN")" && [ -n "$(_line_check_entry "$rec" "$QA_ROW")" ] \
+      && ! grep -qiE -- "(^|[^[:alnum:]._-])${QA_ROW//./[.]}([^[:alnum:]_.-]|[.]([^[:alnum:]]|\$)|\$)" <<< "$PK_SAID"; then
     said_answer "$key" "$POKER_RUN_PLAN" "$root"; rc=$?
     PK_SAID="$SAID_TYPED"; PK_FIELDS=("said=$SAID_TYPED" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
     if [ "$rc" != 0 ]; then
       ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
       [ "$rc" != 2 ] && OWED_ROOT="$root" OWED_PLAN="$POKER_RUN_PLAN" owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
         && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — no answer to $key can be read or asked; nothing was written. Fix: run it again."; exit 2; }
-      say "$VERB — asked, nothing written: the person's latest message names no $QA_ROW. Ask them: $OWED_PROMPT Then run it again."
+      say "$VERB — asked, nothing written. Ask the person: $OWED_PROMPT Then run it again."
       [ "$rc" = 3 ]; exit $?
     fi
   fi
@@ -1160,8 +1161,4 @@ poker_verb_queue() {
   [ "$rc" = 0 ] || exit 1
   exit 0
 }
-
-# poker_queue_names <words> <row> -> 0 when <row> stands in <words> as a word of its own, capitals aside: an id holds
-# letters, digits and `._-`, so T11, wt-T1 and T1.2 name no T1.
-poker_queue_names() { grep -qiE -- "(^|[^[:alnum:]._-])${2//./[.]}([^[:alnum:]_.-]|[.]([^[:alnum:]]|\$)|\$)" <<< "$1"; }
 
