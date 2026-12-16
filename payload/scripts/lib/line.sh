@@ -203,8 +203,13 @@ _line_gh() { if declare -F host_gh >/dev/null; then host_gh "$@"; else GH_PROMPT
 #       2  unread    a header key or working head missing, a fetch or the host failing
 #   --fetch fetches first and keeps the ask `pr-closed:<branch>` (opened when closed, else closed); without it
 #   nothing is written.
+#   --kept <facts> hands back `line_merge_facts`' line from a log that has not moved since, so the log is not read
+#   unless `_line_merge_kept` refuses the line.
 line_merge_seen() {
-  local plan="${1:-}" root="${2:-}" mode="${3:-}" wb ib head ref name tip pr url pc pb pbase err ans st oid
+  local plan="${1:-}" root="${2:-}" mode="" kept="" wb ib head ref name tip url pc pb pbase err ans st oid ask=-
+  local LM_URL LM_COMMIT LM_BRANCH LM_BASE LM_ASK
+  shift 2 2>/dev/null || set --
+  while [ $# -gt 0 ]; do case "$1" in --fetch) mode=--fetch ;; --kept) kept="${2:-}"; shift ;; esac; shift; done
   bionic_need run.sh plan_working_branch && bionic_need proof.sh proof_branch_head && bionic_need plan.sh plan_integration_branch \
     || { printf 'unread\t-\t-\tthe plan readers (lib/run.sh, lib/proof.sh, lib/plan.sh) cannot be loaded\n'; return 2; }
   wb="$(plan_working_branch "$plan")"; ib="$(plan_integration_branch "$plan")"
@@ -223,13 +228,13 @@ line_merge_seen() {
   fi
   tip="$(git -C "$root" rev-parse --verify -q "$ref^{commit}" 2>/dev/null)" \
     || { printf 'unread\t-\t%s\t%s names no commit in %s\n' "$name" "$name" "$root"; return 2; }
+  _line_merge_kept "$kept" && ask="$LM_ASK" || kept=""
   if git -C "$root" merge-base --is-ancestor "$head" "$tip" 2>/dev/null; then
-    _line_merge_ask "$plan" "$root" "$mode" "$wb" close
+    _line_merge_ask "$plan" "$root" "$mode" "$wb" close "" "$ask"
     printf 'merged\t%s\t%s\treached\n' "$tip" "$name"; return 0
   fi
-  pr="$(_proof_ask "$plan" reader_q_pr "$plan" 2>/dev/null)" || pr=""
-  url="$(printf '%s\n' "$pr" | sed -n 's/^url=//p')"; pc="$(printf '%s\n' "$pr" | sed -n 's/^commit=//p')"
-  pb="$(printf '%s\n' "$pr" | sed -n 's/^branch=//p')"; pbase="$(printf '%s\n' "$pr" | sed -n 's/^base=//p')"
+  [ -n "$kept" ] || { _line_merge_kept "$(line_merge_facts "$plan" "$root" "$mode")" && ask="$LM_ASK"; }
+  url="$LM_URL"; pc="$LM_COMMIT"; pb="$LM_BRANCH"; pbase="$LM_BASE"
   if [ -z "$url" ] || [ "$pb" != "$wb" ] || [ "$pbase" != "$ib" ]; then
     printf 'unmerged\t-\t%s\tno pull request of %s against %s is recorded\n' "$name" "$wb" "$ib"; return 1
   fi
@@ -237,7 +242,7 @@ line_merge_seen() {
   st="${ans%% *}"; oid="${ans#* }"
   case "$st" in
     MERGED)
-      _line_merge_ask "$plan" "$root" "$mode" "$wb" close
+      _line_merge_ask "$plan" "$root" "$mode" "$wb" close "" "$ask"
       if [ "$pc" != "$head" ]; then
         printf 'unmerged\t-\t%s\t%s was merged at %s, and the working head %s is past it\n' "$name" "$url" "${pc:0:12}" "${head:0:12}"; return 1
       fi
@@ -249,8 +254,33 @@ line_merge_seen() {
       _line_merge_ask "$plan" "$root" "$mode" "$wb" open "$url"
       printf 'closed\t-\t%s\tthe pull request %s was closed unmerged\n' "$name" "$url"; return 3 ;;
   esac
-  _line_merge_ask "$plan" "$root" "$mode" "$wb" close
+  _line_merge_ask "$plan" "$root" "$mode" "$wb" close "" "$ask"
   printf 'unmerged\t-\t%s\tthe pull request %s is %s\n' "$name" "$url" "$(printf '%s' "${st:-of no state}" | tr '[:upper:]' '[:lower:]')"
+  return 1
+}
+# line_merge_facts <plan> <root> [--fetch] -> `merge-facts/v1|<url>|<commit>|<branch>|<base>|<ask>`, all the merge look
+# reads of the run's log: the newest recorded request's fields (empty when none is recorded) and, under --fetch, the last
+# state of its ask `pr-closed:<branch>`, `open`, `closed` or `none`; `-` when it is not read. Fields hold no `|`: the log's
+# writer folds it.
+line_merge_facts() {
+  local pr l u="" c="" b="" s="" a=- k r
+  pr="$(_proof_ask "$1" reader_q_pr "$1" 2>/dev/null)" || pr=""
+  while IFS= read -r l; do
+    case "$l" in url=*) u="${l#url=}" ;; commit=*) c="${l#commit=}" ;; branch=*) b="${l#branch=}" ;; base=*) s="${l#base=}" ;; esac
+  done <<< "$pr"
+  if [ "${3:-}" = --fetch ] && bionic_need run.sh plan_working_branch && bionic_need owed.sh owed_rounds \
+    && k="$(line_merge_ask_key "$(plan_working_branch "$1")")" && r="$(owed_rounds "${k//./\\.}" "$1" "$2" 2>/dev/null)"; then
+    a=none; [ -z "$r" ] || { r="${r##*$'\n'}"; r="${r#*$'\t'*$'\t'}"; a="${r%%$'\t'*}"; }
+  fi
+  printf 'merge-facts/v1|%s|%s|%s|%s|%s\n' "$u" "$c" "$b" "$s" "$a"
+}
+# _line_merge_kept <facts> -> 0 with LM_URL, LM_COMMIT, LM_BRANCH, LM_BASE and LM_ASK read from `line_merge_facts`' line;
+# 1, each empty, for any other value: missing, short, or of another version.
+_line_merge_kept() {
+  local h x
+  IFS='|' read -r h LM_URL LM_COMMIT LM_BRANCH LM_BASE LM_ASK x <<< "${1:-}"
+  case "$h|$LM_ASK|$x" in merge-facts/v1\|open\||merge-facts/v1\|closed\||merge-facts/v1\|none\||merge-facts/v1\|-\|) return 0 ;; esac
+  LM_URL=""; LM_COMMIT=""; LM_BRANCH=""; LM_BASE=""; LM_ASK=""
   return 1
 }
 # line_tag_commit <plan> <root> <merge read> -> the merge commit of the newest recorded request, else the merge read;
@@ -323,8 +353,11 @@ line_tag_merge() {
 # line_ask_key <prefix> <branch> -> the one maker of the pr: and pr-closed: keys open asks are found by
 line_ask_key() { printf '%s:%s' "$1" "$(printf '%s' "$2" | LC_ALL=C tr -c 'A-Za-z0-9._-' ':')"; }
 line_merge_ask_key() { line_ask_key pr-closed "$1"; }   # <working branch>
-_line_merge_ask() {  # <plan> <root> <mode> <working branch> <open|close> [<address>] -> always 0; acts under --fetch alone
+# _line_merge_ask <plan> <root> <mode> <working branch> <open|close> [<address>] [<ask's state>] -> always 0; acts under
+# --fetch alone. A close with the ask known `closed` or `none` (`line_merge_facts`) has nothing to close, so reads nothing.
+_line_merge_ask() {
   [ "$3" = --fetch ] && bionic_need owed.sh owed_close || return 0
+  case "$5|${7:-}" in close\|closed|close\|none) return 0 ;; esac
   local key sid="${CLAUDE_CODE_SESSION_ID:-}"; key="$(line_merge_ask_key "$4")"
   # With no session, this process's id stands in, so sibling subshells never share one.
   [ -n "$sid" ] || { bionic_need root.sh bionic_id && bionic_id && sid="merge-seen-${BIONIC_ID//./-}"; } || return 0
