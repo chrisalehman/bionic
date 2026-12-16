@@ -101,6 +101,7 @@ sw_owed() {
   ( cd "$RP" && OWED_ROOT="$RP" OWED_PLAN="$SW_PLAN" OWED_SID="$RSID" BIONIC_NOW_EPOCH="$(iso_epoch "$at")" "$@" 2>/dev/null )
 }
 sw_open() { sw_owed "$1" owed_open --answers "$3" "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
+sw_step2() { sw_open "$SW_ASK" approve:step2 approved; }
 # sw_add <fixture> <instant> [<jq>] -> each entry of the fixture at <instant>, the jq applied, given a new id SW_ID.
 sw_add() {
   SW_N=$((SW_N + 1)); SW_ID="$(printf '90000000-0000-4000-8000-%012d' "$SW_N")"
@@ -117,7 +118,7 @@ section "FIRST-AFTER — the answer is the earliest message typed after the ask 
 # fails-when: the last match is kept, or a match typed before the ask is taken.
 sw_world said-first
 sw_typed 2026-01-01T10:05:00.000Z approved
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 sw_typed 2026-01-01T10:12:00.000Z 'Hold on'
 sw_typed 2026-01-01T10:15:00.000Z $'approved\n'; FA_ID="$SW_ID"
 sw_typed 2026-01-01T10:20:00.000Z approved
@@ -126,7 +127,7 @@ expect_eq "FA1: the 10:15 message, whole and folded, with its id" "0|approved|$F
 section "NON-ANSWER — a message equal to none of the ask's answers records nothing and leaves it open"
 # fails-when: the first message after the ask is taken when none matches, or the read writes the log.
 sw_world said-non
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 sw_typed 2026-01-01T10:12:00.000Z "Hold on. I don't understand."
 NA_LOG="$(run_log "$SW_PLAN")"; NA_N="$(wc -l < "$NA_LOG")"
 expect_eq "NA1: no answer" "1||" "$(sw_answer approve:step2)"
@@ -139,7 +140,7 @@ expect_eq "NA2b: …and reading it still writes nothing" "$NA_N" "$(wc -l < "$NA
 section "HOSTILE — a refusal holding the word, words typed before the ask, and words the person did not type are none"
 # fails-when: the match is containment; a message in the ask's second, or before it, counts; an entry not typed counts.
 sw_world said-hostile
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 sw_typed 2026-01-01T10:09:59.000Z approved
 sw_typed 2026-01-01T10:10:00.500Z approved
 sw_typed 2026-01-01T10:11:00.000Z 'not approved'
@@ -159,7 +160,7 @@ expect_eq "H2b: …the same words delivered as typed are the answer" "0|$SW_D|$S
 section "OWN-ANSWERS — a message answers the ask whose own answers it equals"
 # fails-when: the union of the open asks' answers is matched, so 2 answers the approval.
 sw_world said-own
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_typed 2026-01-01T10:12:00.000Z 2
 expect_eq "OA1: 2 answers the decision" "0|2|$SW_ID" "$(sw_answer decide:D3)"
@@ -169,7 +170,7 @@ section "TWO-OPEN — with two asks open, a reply to one leaves the other; a dec
 # fails-when: one reply answers both, or a bare option is read for one ask out of a message naming another.
 sw_world said-two
 sw_open "$SW_ASK" decide:D3 '1;2'
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 sw_open "$SW_ASK" decide:D4 '1;2'
 expect_eq "TO0: D4 opened while D3 holds 1 and 2 states them with its name" "D4: 1;D4: 2" "$(sw_owed "$SW_ASK" owed_answers_of decide:D4 | paste -sd';' -)"
 sw_typed 2026-01-01T10:12:00.000Z approved; TO_A="$SW_ID"
@@ -216,7 +217,7 @@ sw_typed 2026-01-01T10:12:00.000Z $'size-room   22,000\n'; SL_ID="$SW_ID"
 sw_typed 2026-01-01T10:12:30.000Z 'raise fix.cap to 007'; SL_R="$SW_ID"
 expect_eq "SL2: the message with the number where <n> stands, folded, its number with no comma" "0|size-room 22,000|$SL_ID|22000" "$(sw_n approve:size-room)"
 expect_eq "SL2b: …a slot inside the answer reads the number there, as written in digits" "0|raise fix.cap to 007|$SL_R|7" "$(sw_n raise:fix-cap)"
-expect_eq "SL3: an answer with no slot sets no number" "0" "$(sw_open "$SW_ASK" approve:step2 approved; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
+expect_eq "SL3: an answer with no slot sets no number" "0" "$(sw_step2; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
 
 section "YES — an ask that proposes takes yes as its first answer; one that proposes nothing, or leaves the machine, does not"
 # fails-when: yes is read as itself and not as the proposal; a number's ask takes no 1, or an approval does; a second
@@ -283,7 +284,7 @@ expect_eq "YS6b: …nor to a slot, its number read" "0|size-room 22,000|22000" "
 section "USED-ONCE — a message recorded as one ask's answer answers no other"
 # fails-when: the close leaves out the message's id, reader_ask_rounds drops it, or said_answer reads past it.
 sw_world said-used
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 # Two open asks taking one answer, which owed_open never writes: the used id alone keeps one message to one ask.
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:11:00Z log_append ask key=approve:other sent=- 'title=ask other' 'prompt=Answer?' answers=approved >/dev/null 2>&1
 sw_typed 2026-01-01T10:15:00.000Z approved; UO_ID="$SW_ID"
@@ -313,7 +314,7 @@ section "MESSAGES — every unused message typed after an ask, earliest first, f
 # reads with no round open stating answers.
 sw_world said-msgs
 sw_msgs() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_messages "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|' "$?"
-  printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $5 }' ); }
+  printf '%s' "$SAID_LINES" | awk -F'\037' -v s="$RSID" '$1 == s { printf "%s=%s=%s;", $2, $3, $6 }' ); }
 sw_typed 2026-01-01T10:05:00.000Z 'all default'
 sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
 sw_typed 2026-01-01T10:12:00.000Z '1 withhold'; MS_A="$SW_ID"
@@ -350,7 +351,7 @@ section "READ — an ask with no stated answers, and a record that cannot be rea
 # fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.
 sw_world said-read
 sw_owed "$SW_ASK" owed_open approve:old 'ask old' 'Answer old?' >/dev/null
-sw_open "$SW_ASK" approve:step2 approved
+sw_step2
 sw_typed 2026-01-01T10:12:00.000Z approved
 expect_eq "RD1: an ask with answers, answered" "0" "$(sw_answer approve:step2 | cut -d'|' -f1)"
 expect_eq "RD2: an ask opened with no answers" "3" "$(sw_answer approve:old | cut -d'|' -f1)"
