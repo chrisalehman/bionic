@@ -743,12 +743,12 @@ _line_numbers() {  # <plan> <record> <root> <row> <candidate> -> 0 LINE_NUMBERS 
     END { exit !f }' "$tmp/old" || { rm -rf "$tmp"; return 0; }
   now="$(date -u +%s)"
   on="$(epoch_iso "$((now - 1))")"
-  # The release base's renderer, which the check compares with, else the plugin's.
+  # The candidate's own renderer, the one the release check holds the entry to; in a project holding none, the plugin's.
   jt=""; rn="$(plugin_root 2>/dev/null)/hooks/session-poker.sh"
-  if release_base "$plan" "$root" "$cand" && git -C "$root" cat-file -e "${RB_BASE}:hooks/session-poker.sh" 2>/dev/null; then
-    if ! jt="$(landing_tree_take "$root")" || ! landing_tree_point "$jt" "$RB_BASE"; then
+  if git -C "$root" cat-file -e "${cand}:hooks/session-poker.sh" 2>/dev/null; then
+    if ! jt="$(landing_tree_take "$root")" || ! landing_tree_point "$jt" "$cand"; then
       [ -z "$jt" ] || landing_tree_free "$jt"
-      LINE_NUMBERS_SAID="no landing tree can be checked out at the release base ${RB_BASE} to render with its release-note"
+      LINE_NUMBERS_SAID="no landing tree can be checked out at the candidate ${cand} to render with its release-note"
       rm -rf "$tmp"; return 1
     fi
     rn="${jt}/hooks/session-poker.sh"
