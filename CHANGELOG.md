@@ -135,6 +135,13 @@ characters than the last release; the standing rule is on duplication, and the c
   over the rendered pages (T4, T35).
 - Every call and raise records the minutes it adds (T5).
 
+### Known limits
+
+Rendered from the plan's deferred findings, each its stated sentence, in the order they were registered.
+
+- A short paste is read as typed: if a pasted message is, whole, one of the answers an open question accepts, the tool records it as your answer, because Claude Code marks only the pastes it folds into a placeholder.
+- A standing approval with a wide scope also answers any new kind of approval a later version of the tool starts to ask for, until that kind is added to the list no standing approval covers.
+
 ## 2.10.0 — 2026-12-14
 
 This release makes the tool work in a project whose tests are not this repository's shell suites, turns the release
