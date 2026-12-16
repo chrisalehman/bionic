@@ -365,6 +365,9 @@ co_merge_read() {
   CO_MERGE_REF="$(printf '%s' "$out" | cut -f3)"; CO_MERGE_WHY="$(printf '%s' "$out" | cut -f4-)"
   [ "$CO_MERGE_RC" -ne 0 ] || CO_MERGE_COMMIT="$c"
   [ -n "$CO_MERGE_REF" ] && [ "$CO_MERGE_REF" != - ] || CO_MERGE_REF="$INTEGRATION"
+  # An open correction owes the release another merge, so this one is not the last.
+  c="$(co_open_rows correction)"
+  [ "$CO_MERGE_RC" -ne 0 ] || [ -z "$c" ] || { CO_MERGE_RC=1; CO_MERGE_COMMIT=""; CO_MERGE_WHY="correction $c"; }
   return 0
 }
 # co_merge_verdict -> the merge line: what merged it, or `WOULD REFUSE — ` and why nothing has; rc 0 merged, 1 not
@@ -374,6 +377,7 @@ co_merge_verdict() {
   case "$CO_MERGE_RC|$CO_MERGE_WHY" in
     0\|reached) printf '%s @ %s reachable from %s @ %s' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_REF" "$short" ;;
     0\|host\ *) printf '%s @ %s merged into %s by the pull request %s as %s' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_REF" "${CO_MERGE_WHY#host }" "$short" ;;
+    1\|correction\ *) printf 'WOULD REFUSE — %s @ %s is merged, and the correction row %s stands open: the close waits for it to land and its request to merge, or for it to be dropped' "$WORKING" "${CO_MERGE_WS:-?}" "${CO_MERGE_WHY#correction }"; return 1 ;;
     1\|*) printf 'WOULD REFUSE — %s @ %s is not reachable from %s (%s)' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_REF" "$CO_MERGE_WHY"; return 1 ;;
     3\|*) printf 'WOULD REFUSE — %s @ %s is not merged: %s; reopen it, or park the run with a ## Wake Note' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_WHY"; return 1 ;;
     *) printf 'WOULD REFUSE — whether %s @ %s is merged cannot be read: %s' "$WORKING" "${CO_MERGE_WS:-?}" "$CO_MERGE_WHY"; return 1 ;;
@@ -382,7 +386,7 @@ co_merge_verdict() {
 # co_merge_holds -> a merge not seen, in the ask title's few words
 co_merge_holds() {
   case "$CO_MERGE_RC" in
-    1) printf 'the working branch is not merged' ;;
+    1) case "$CO_MERGE_WHY" in "correction "*) printf 'a correction row stands open' ;; *) printf 'the working branch is not merged' ;; esac ;;
     3) printf 'the pull request was closed unmerged' ;;
     *) printf 'the merge cannot be read' ;;
   esac
@@ -405,16 +409,21 @@ act_merge() {
 # `line_tag_merge` decides, before any row lands. A tag not made is said; one that cannot be pushed holds the close.
 TAG_LINE=""; TAG_RC=0
 co_tag_merge() {
-  local out rc flag=""
+  local out rc c why flag=""
   [ "${1:-run}" != check ] || flag=--check
   [ -n "$CO_MERGE_COMMIT" ] || { TAG_LINE="none — no merge was read, so there is no commit to tag"; return 0; }
   if ! bionic_need line.sh line_tag_merge; then
     TAG_LINE="none — $CO_LIB/line.sh, the tag's writer, cannot be loaded"; return 0
   fi
-  out="$(line_tag_merge "$PLAN" "$ROOT" "$CO_MERGE_COMMIT" $flag)"; rc=$?
+  why="the release tag was not pushed"
+  if c="$(line_tag_commit "$PLAN" "$ROOT" "$CO_MERGE_COMMIT")"; then
+    out="$(line_tag_merge "$PLAN" "$ROOT" "$c" $flag)"; rc=$?
+  else
+    out="held	-	$c"; rc=2; why="the release's last pull request is not merged, or its state is not read"
+  fi
   TAG_LINE="$(printf '%s' "$out" | cut -f3-)"
   TAG_RC="$rc"
-  [ "$rc" -ne 2 ] || [ -n "$flag" ] || _co_held "the release tag was not pushed" "$TAG_LINE — nothing was moved"
+  [ "$rc" -ne 2 ] || [ -n "$flag" ] || _co_held "$why" "$TAG_LINE — nothing was moved"
   return 0
 }
 
@@ -422,10 +431,11 @@ co_tag_merge() {
 # The open `integrate` and `close` rows land with the merge: one `published` event each at its commit (lib/line.sh
 # `line_published_event`); a build row does not. `run` refuses unless the session is bound to the plan.
 LANDS_LINE=""
-co_lands_rows() {  # -> the open integrate and close rows' ids, space-joined, in table order; nothing when none
+co_lands_rows() { co_open_rows integrate close; }  # -> the open integrate and close rows' ids
+co_open_rows() {  # <kind>... -> the open rows of those kinds, ids space-joined, in table order; nothing when none
   # Open: no landing fact, and not dropped by the rows' one answer (units_rows); the kind is the row's cell.
-  units_rows "$PLAN" 2>/dev/null | CO_SHUT=" $(co_facts published row | tr '\n' ' ') " awk -F'\t' '
-    ($3 == "integrate" || $3 == "close") && $10 != "dropped" && !index(ENVIRON["CO_SHUT"], " " $1 " ") { printf "%s%s", (n++ ? " " : ""), $1 }
+  units_rows "$PLAN" 2>/dev/null | CO_SHUT=" $(co_facts published row | tr '\n' ' ') " awk -F'\t' -v k=" $* " '
+    index(k, " " $3 " ") && $10 != "dropped" && !index(ENVIRON["CO_SHUT"], " " $1 " ") { printf "%s%s", (n++ ? " " : ""), $1 }
     END { if (n) print "" }'
 }
 co_lands_refusal() {  # <rows> -> why this session cannot land them, or nothing
