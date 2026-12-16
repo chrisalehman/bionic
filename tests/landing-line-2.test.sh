@@ -825,6 +825,7 @@ expect_eq "(AR-JUDGE) T1, whose release judgment fails, is returned refused alon
 touch "$LL_SIG/j-T2.go"; ll_wait_file "$WORLD_ROOT/j-T2.out.rc" 300
 expect_eq "(AR-JUDGE) …and T2 publishes: exit 0, T1 the only return" "0 T2 T1:refused" "$(ar_rc j-T2) $(ar_published "$RJ") $(ck_returned "$RJ")"
 
+ret_n() { ll_ev "$1" returned | grep -c "${2:+|row=$2|}"; }   # <root> [<row>] -> the returns written, of <row> if named
 section "§RETURN-RECORDED: a return is cleaned and read, and no check carries a commit twice with nothing recorded"
 # The driver runs one row's check, or one line_returned_event, in a process of its own. A check runs twice, as the tick
 # starts it, unless its log ends stopped at $PD_CHECK. PD_MUTANT is a sed over PD_MUTANT_FN; mode `refuse` refuses every
@@ -874,10 +875,10 @@ expect_eq "(rr5) a detail of a thousand characters is recorded cut to 300" "0|30
 pd_call "$RR" refuse-once "a | b"
 expect_eq "(rr6) a return the log refuses once is written again with the fixed detail, and the call is recorded (rc 0)" \
   "0|unrecorded, its words in $WORLD_ROOT/pd.drain.log" "$PD_RC|$PD_GOT"
-RRN="$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+RRN="$(ret_n "$RR")"
 pd_call "$RR" refuse "a | b"
 expect_eq "(rr7) a return the log refuses twice is not recorded, and the call says so (rc 1, no new return)" "1|$RRN" \
-  "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+  "$PD_RC|$(ret_n "$RR")"
 RRM="unrecorded, its words in $WORLD_ROOT/pd.drain.log"
 anchor fn payload/scripts/lib/line.sh 'LINE_CLEAN="${1//|//}"' _line_clean 'LINE_CLEAN="$1"'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=_line_clean pd_call "$RR" ok "a | b"
@@ -895,10 +896,10 @@ anchor fn payload/scripts/lib/line.sh 'a="${a:0:307}"' line_returned_event ':'
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" ok "$RRL"
 expect_eq "(rr5m) MUTANT the cut dropped: a thousand characters are recorded whole" "0|1000" "$PD_RC|${#PD_GOT}"
 anchor fn payload/scripts/lib/line.sh 'for pass in 1 2' line_returned_event 'for pass in 1'
-RRN="$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+RRN="$(ret_n "$RR")"
 PD_MUTANT="$ANCHOR_SED" PD_MUTANT_FN=line_returned_event pd_call "$RR" refuse-once "a | b"
 expect_eq "(rr6m) MUTANT no second write: the return the log refuses once is not recorded (rc 1, no new return)" "1|$RRN" \
-  "$PD_RC|$(ll_ev "$RR" returned | wc -l | tr -d ' ')"
+  "$PD_RC|$(ret_n "$RR")"
 
 # pd_world -> a world whose T1 adds a line the project's lint names, a pipeline, and whose T2 adds a plain file; both ready, carried by no process
 pd_world() {
@@ -1162,8 +1163,7 @@ qa_said() {
     '.message.content = env.QA_T | .uuid = $u | .timestamp = $at' "$fx/typed.jsonl" >> "$tx"
 }
 qa_ask() { ll_ev "$1" ask | grep -F "|key=$2|" | tail -1 | sed -E -e 's/.*[|]reply=[^|]*[|]message=([^|]*).*/closed:\1/' -e t -e 's/.*/open/'; }
-qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when the verb printed it
-qa_ret() { ll_ev "$1" returned | grep -c "|row=$2|"; }
+qa_says() { printf '%s' "$QA_OUT" | grep -qF -- "${1:-Fix: }" && echo yes; }   # [<text>] -> yes when printed
 qa_verb() {  # <cwd> <verb> <row> -> QA_OUT, both streams, and QA_RC: the verb run on the main thread of the world's session
   QA_OUT="$( cd "$1" && env -u CLAUDECODE CLAUDE_CODE_SESSION_ID="$WORLD_SID" bash "$BIONIC_HOOKS_DIR/session-poker.sh" "$2" "$3" 2>&1 )"; QA_RC=$?
 }
@@ -1182,17 +1182,16 @@ ll_verb_bg "$RQ" T1 "$WORLD_ROOT/q-T1.out"
 expect_true "(wd1-pre) T1's run started and waits" ll_wait_lines "$LL_SIG/q-T1.runs" 1 900
 qa_verb "$RQ" withdraw T1
 expect_eq "(wd1) with no message the person typed, withdraw is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
-  "$QA_RC|$(qa_says)|$(qa_ret "$RQ" T1)"
+  "$QA_RC|$(qa_says)|$(ret_n "$RQ" T1)"
 qa_said "$RQ" 'Hold T11 and wt-T1.2 back, zebra-18.'
 qa_verb "$RQ" withdraw T1; WA="$QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_ask "$RQ" withdraw:T1)"; qa_verb "$RQ" withdraw T1
-expect_eq "(wd5) on a message naming T11 and T1.2, not T1: asked (exit 0, the question, withdraw:T1 open), then asked again (exit 1); no return" \
-  "0|yes|open 1|yes 0" "$WA $QA_RC|$(qa_says "Withdraw T1's landing?") $(qa_ret "$RQ" T1)"
-expect_absent "(wd5) …printing none of the person's words" "zebra-18" "$QA_OUT"
+expect_eq "(wd5) on a message naming T11 and T1.2, not T1: asked (exit 0, the question, withdraw:T1 open), then asked again (exit 1), none of their words printed; no return" \
+  "0|yes|open 1|yes| 0" "$WA $QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_says zebra-18) $(ret_n "$RQ" T1)"
 qa_said "$RQ" 'Take T1 off the line, zebra-17.'
 worktree_mark "$RQ/.worktrees/T1" wx-T1
 qa_verb "$RQ/.worktrees/T1" withdraw T1
 expect_eq "(wd1) …from a writer's tree it is refused (exit 1), naming its way out, and writes nothing" "1|yes|0" \
-  "$QA_RC|$(qa_says)|$(qa_ret "$RQ" T1)"
+  "$QA_RC|$(qa_says)|$(ret_n "$RQ" T1)"
 expect_eq "(wd1) …and the Bash wall reads withdraw and first as verbs a dispatched agent may not run" "0|withdraw 0|first" \
   "$(QA_WL 'bash hooks/session-poker.sh withdraw T1') $(QA_WL 'bash hooks/session-poker.sh first T2')"
 qa_verb "$RQ" withdraw T1
@@ -1211,7 +1210,7 @@ ll_ready "$RQ" T2 "$(ll_carrier)" >/dev/null
 line_event "$(ll_plan "$RQ")" published row=T2 "commit=$HQ" kind=queue by=- why=- >/dev/null
 qa_verb "$RQ" withdraw T2
 expect_eq "(wd4) …and a row that landed is landed already (exit 1), with no return written and nothing asked" "1|landed already|0|" \
-  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -o 'landed already' | head -1)|$(qa_ret "$RQ" T2)|$(qa_ask "$RQ" withdraw:T2)"
+  "$QA_RC|$(printf '%s' "$QA_OUT" | grep -o 'landed already' | head -1)|$(ret_n "$RQ" T2)|$(qa_ask "$RQ" withdraw:T2)"
 ll_kill_drain "$RQ"
 
 section "§FIRST: the person puts a named landing first, and every other check of the run yields to it"
@@ -1232,8 +1231,8 @@ LL_MUTANT="$FS_FIX" LL_MUTANT_FN=_line_width_ask ll_drive "$RS" T2 "$WORLD_ROOT/
 expect_true "(fs0-pre) …and so does T2's, the younger" ll_wait_lines "$LL_SIG/asks-T2" 1
 qa_said "$RS" 'Carry on.'
 qa_verb "$RS" first T9
-expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), naming its way out, and nothing is asked" "1|yes|0|" \
-  "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')|$(qa_ask "$RS" first:T9)"
+expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), naming its way out" "1|yes|0" \
+  "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
 printf 'run/v1|ev=approval|key=standing.1|by=t|scope=approval:*|said=s|at=2026-10-04T13:00:00Z\n' >> "$(ll_log "$RS")"
 seal_fixture "$(ll_plan "$RS")" "$(ll_log "$RS")"; qa_verb "$RS" first T2
 expect_eq "(fs5) on a message naming no T2, past a standing approval of every approval: asked (exit 0, the question, first:T2 open), no hand line" \
