@@ -933,10 +933,12 @@ LOG_AT=2026-11-20T10:30:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D
 WHO_D8="$RC|$(printf '%s\n' "$OUT" | grep -c 'no answer to decide:D8 yet')|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | grep -c '^D8 · ')"
 expect_eq "WHO-5 D55 approve D8 with only an answer typed before D8 was put is refused (exit 1): no approval and no ruling, one act" "1|1|0|0" "$WHO_D8"
-who_tx typed 31 "$WHO_A"; LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8; WHO_D8="$RC|$(who_appr)"
+# The decisions read between the answer and approve settles nothing, so approve still closes the ask on the message.
+who_tx typed 31 "$WHO_A"; poke "$RWHO" decisions
+LOG_AT=2026-11-20T10:31:30Z CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RWHO" approve D8; WHO_D8="$RC|$(who_appr)"
 poke "$RWHO" decisions; WHO_D8="$WHO_D8|$(printf '%s\n' "$OUT" | awk -F' · ' '$1 == "D8" { w = $3; sub(/ [0-9-]+$/, "", w); print w }')"
 expect_eq "WHO-6 …answered after the put, both are written: the approval and the ruling under the person's name (exit 0)" "0|1|$GIT_AUTHOR_NAME" "$WHO_D8"
-expect_eq "WHO-6b …the decision's answer, $WHO_A, read from its own ask, and that ask's close names the message" "1|1" \
+expect_eq "WHO-6b …the decision's answer, $WHO_A, read from its own ask, and that ask's close names the message, a decisions read before it closing nothing" "1|1" \
   "$(/usr/bin/grep -c "|ev=approval|key=D8|.*|said=$WHO_A|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")|$(/usr/bin/grep -c "|ev=ask|key=decide:D8|.*|message=40000000-0000-4000-8000-$(printf %012d "$WHO_N")|" "$(run_log "$PWHO")")"
 # A reply grants the approval its put names for the number it gives this decision: after this decision's D<n> when it
 # names decisions, its first number when it names none, and no number when it names others but gives this one none.

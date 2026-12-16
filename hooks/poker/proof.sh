@@ -110,8 +110,9 @@ poker_answer() {
 }
 # poker_asked <verb> <key> [<answers> <title> <question>]: an act on the person's answer, with no ask of it open,
 # opens the ask, or its caller did, and ends there (exit 0) saying what to ask; the act runs again on their reply.
+# An ask left open stating no answers is drawn again (sum `asked`), since no reply could ever answer it.
 poker_asked() {
-  [ $# -lt 5 ] || proof_owed open --answers "$3" "$2" "$4" "$5"
+  [ $# -lt 5 ] || proof_owed open --answers "$3" "$2" "$4" "$5" asked
   if [ -z "${OWED_PROMPT:-}" ]; then
     die "REFUSED — no ask of $2 is open, and none could be opened in the run's log of $PV_PLAN; nothing is recorded. Fix: make the record directory beside the plan writable, then run the same command again."
     exit 2
@@ -161,12 +162,13 @@ proof_owed() {
   esac
   return 0
 }
-# finding_ask_open <record>#<n> <S> <reach> <title> <question>: the ask of a finding to fix, its answers fix and defer.
+# finding_ask_open <record>#<n> <S> <reach> <title> <question> [<drawn sum>]: the ask of a finding to fix, its answers
+# fix and defer.
 finding_ask_open() {
   local dec="the person's: fix it, defer it, or waive $5" ans="fix;defer"
   [ "$2" != S1 ] || { dec="the person's: fix it or waive $5 (an S1 is never deferred)"; ans=fix; }
   OWED_ROOT="$PV_REPO" owed_open --answers "$ans" "$(finding_owed_key "$1")" "Finding $2 needs a ruling" \
-    "$(clean "$1") $2 $3: $(clean "$4") — $dec" >/dev/null 2>&1 || :
+    "$(clean "$1") $2 $3: $(clean "$4") — $dec" ${6:+"$6"} >/dev/null 2>&1 || :
 }
 # carry_owed_key <record>#<n> -> the register's key of a carry no person ruled: `finding_owed_key`'s identity under
 # `carry:`, so the finding's own ruling item and its carry are two needs, never one key.
@@ -1397,7 +1399,7 @@ PF_PAIRS_LIST
     poker_answer "$k" "finding-move $FM_ID $FM_TO '<why>'"; rc=$?
     if [ "$rc" = 3 ]; then
       q="$(printf '%s\n' "$FM_READS" | awk -F'\t' -v ev="$FM_REC" '$1 == ev { print $2; exit }')"
-      finding_ask_open "$FM_ID" "$FM_S" "$FM_R" "$FM_TITLE" "$q"
+      finding_ask_open "$FM_ID" "$FM_S" "$FM_R" "$FM_TITLE" "$q" asked
       poker_asked finding-move "$k"
     fi
     [ "$rc" = 0 ] || return "$rc"

@@ -1090,10 +1090,12 @@ ba_typed() {  # <words> -> the words typed in the world session's transcript, af
   jq -c --arg t "$1" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z"' "$fx/typed.jsonl" >> "$d/$WORLD_SID.jsonl"
   printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RB" > "$RB/.bionic/tmp/loaded-$WORLD_SID.state"
 }
+# The ask was opened stating no answers, so the first waive draws it again with its answer, and the second reads it.
 ba_typed waive
-BA_WV="$( cd "$RB" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" waive structure 2>&1 )"; BA_WV_RC=$?
-expect_eq "(ba6) AC-3.3 the person's waiver is recorded (exit 0); the judge then reads the question covered and the ask is closed (ba5's extractors)" \
-  "0|covered||0" "$BA_WV_RC|$(ba_judged)|$(ba_asks)"
+ba_wv() { BA_WV="$( cd "$RB" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" waive structure 2>&1 )"; BA_WV_RC=$?; }
+ba_wv; BA_WV1="$BA_WV_RC|$(printf '%s\n' "$BA_WV" | /usr/bin/grep -c 'asked: nothing is recorded')|$(ba_judged)"; ba_wv
+expect_eq "(ba6) AC-3.3 the waive draws its ask again and records nothing (exit 0); then the person's waiver is recorded (exit 0), the judge reads the question covered and the ask is closed (ba5's extractors)" \
+  "0|1|failing|unconfirmed~0|covered||0" "$BA_WV1~$BA_WV_RC|$(ba_judged)|$(ba_asks)"
 [ "$BA_WV_RC" = 0 ] || printf '      the waive verb said: %s\n' "$BA_WV"
 
 section "§INTEGRATE: an integrate row is told its own route, and a removed tree lets the tick land its record"
