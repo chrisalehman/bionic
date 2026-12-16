@@ -188,11 +188,12 @@ START_CONTEXT_DIR=$(cd "$BIONIC_LIB/../../context" 2>/dev/null && pwd) \
 # `checks-<q>` per question, then `severity` beside every question; with `on-disk`, only files the plugin has. Both
 # placing writes ask it, since either can be the id's last row; `proof-add review` reads `severity` off `pushed=`.
 start_pushed() {  # <questions, comma-joined> [on-disk] -> the names, comma-joined; nothing for none
-  local _sp_n _sp_out=""
-  for _sp_n in checks-evidence checks-adversarial checks-structure severity; do
-    case "$_sp_n" in
-      severity) [ -n "$1" ] || continue ;;
-      *)        case ",$1," in *",${_sp_n#checks-},"*) : ;; *) continue ;; esac ;;
+  local _sp_n _sp_q _sp_out=""
+  [ -z "$1" ] || bionic_need proof.sh proof_question_ok || return 0
+  for _sp_q in ${1:+$PROOF_QUESTIONS severity}; do
+    case "$_sp_q" in
+      severity) _sp_n=severity ;;
+      *)        case ",$1," in *",$_sp_q,"*) _sp_n="checks-$_sp_q" ;; *) continue ;; esac ;;
     esac
     [ "${2-}" != on-disk ] || [ -r "$START_CONTEXT_DIR/$_sp_n.md" ] || continue
     _sp_out="${_sp_out:+$_sp_out,}$_sp_n"
@@ -519,10 +520,9 @@ if [ -n "$IS_START" ]; then
   # and stderr names them.
   if [ -n "$START_QUESTION" ]; then
     case "$START_QUESTION" in
-      evidence|adversarial|structure)
-        START_NAME="checks-$START_QUESTION"; START_LINE="bionic checks: $START_QUESTION"; START_WHAT="checks file" ;;
       severity) START_NAME=severity; START_LINE="bionic severity scale"; START_WHAT="severity scale" ;;
-      *) exit 0 ;;
+      *) bionic_need proof.sh proof_question_ok && proof_question_ok "$START_QUESTION" || exit 0
+         START_NAME="checks-$START_QUESTION"; START_LINE="bionic checks: $START_QUESTION"; START_WHAT="checks file" ;;
     esac
     [ -f "$ROSTER_FILE" ] && [ ! -L "$ROSTER_FILE" ] || exit 0
     START_ID=$(line_field_clean "$START_ID" 200)

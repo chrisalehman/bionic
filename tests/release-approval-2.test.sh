@@ -14,6 +14,7 @@ gc() { /usr/bin/grep -c "$@"; }
 fc_nrel() { fc_appr release | gc .; }  # -> how many release approvals stand
 fc_retype() { fc_typed "$FC_WD" "$FC_WR" "$@"; }  # the transcript back to the two whole answers
 fc_reply() { poke "$RFC" reply; }
+fc_changelog() { s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null; }
 fc_ap() { poke "$RFC" approve "$@"; }
 fc_inplace() { "${@:2}" "$1" > "$1.new" && mv "$1.new" "$1"; }  # <file> <command>...: the file run through the command
 fc_after_t2() { fc_inplace "$1" awk -v r="$2" '{ print } /^\| T2 \|/ { print r }'; }  # <page> <row>: the row added after T2
@@ -463,9 +464,10 @@ $(fr_diagnosis dg1 adversarial 1792000500 2026-10-12T12:55:00Z)" '/adversarial-w
 fc_page --preview
 expect_contains "BF-5 AC-4.3 three readings, a pass and two fails, and one diagnosis of one question: its line counts both" "3 readings, 1 pass of the loop" "$(cv_adv)"
 expect_contains "BF-5b …and the bottom line still names it" "$BF_SAID" "$(bf_bottom)"
-# fails-when: code in plan.sh spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
-BF_Q="$(/usr/bin/grep -E 'adversarial[ |]structure|PROOF_QUESTIONS|question_ok' "$BIONIC_HOOKS_DIR/poker/plan.sh")"
-expect_eq "BF-6 plan.sh walks and tests the review questions only through lib/proof.sh's one list" "|yes" "$(/usr/bin/grep adversarial <<< "$BF_Q")|$(fc_has "$BF_Q" 'in $PROOF_QUESTIONS')"
+# fails-when: code in hooks or payload/scripts spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
+# A person's text may name them; lib/proof.sh, the home, is the search's positive control.
+BF_Q="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE '(^|[^<A-Za-z])(checks-)?evidence[ |](checks-)?adversarial[ |](checks-)?structure' hooks payload/scripts | tr '\n' ' ')"
+expect_eq "BF-6 hooks and payload/scripts walk and test the review questions only through lib/proof.sh's one list" "payload/scripts/lib/proof.sh " "$BF_Q"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
@@ -615,7 +617,7 @@ expect_eq "SENT-4 stated, the decision's carry answer draws the sentence it carr
 fc_reply
 expect_eq "SENT-5 the one reply replays (exit 0): the approval written, the carry's move stating its sentence" "0|1|1" \
   "$RC|$(fc_nrel)|$(gc "^run/v1|ev=finding|ref=$FC_SC|to=defer|.*|words=$FC_SNR|.*|stated=The sentence of adversarial-whole.md#1.|" "$FC_LOG")"
-s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
+fc_changelog
 poke "$RFC" known-limits-part T3
 expect_eq "SENT-6 with no move after the reply, the Known limits render (exit 0), the three sentences in the order their readings were registered" "0|- The sentence of structure.md#1.|- The sentence of adversarial-whole.md#1.|- The sentence of structure-whole.md#1." \
   "$RC|$(git -C "$RFC" show HEAD:CHANGELOG.md | /usr/bin/grep '^- The sentence' | paste -sd'|' -)"
@@ -1128,7 +1130,7 @@ sf_count() {  # <poker> -> `<card>|<known-limits-part>|<pr-facts>`: the lines na
   card="$( fc_in "$p" release-approval "$PFC" 2>/dev/null \
     | awk 'f && $0 == "" { exit } f { print } $0 == "Findings" || index($0, "Findings — ") == 1 { f = 1 }')"
   card="$card"$'\n'"$(for k in finding finding-fixed finding-carried finding-unlogged finding-unstated; do fc_facts "$k"; done)"
-  s57_commit "$RFC" CHANGELOG.md '## 1.0.0 — the fixture release' >/dev/null
+  fc_changelog
   fc_in "$p" known-limits-part T3 >/dev/null 2>&1
   kl="$(git -C "$RFC" show HEAD:CHANGELOG.md | awk '/^### Known limits/ { f = 1; next } /^#/ { f = 0 } f && /^- /')"
   fc_reset
