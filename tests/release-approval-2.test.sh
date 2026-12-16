@@ -30,7 +30,8 @@ fc_decision() {
     END { done() }'
 }
 # fc_ask <key> <its text> -> the ask opened in the run's log, as a landing over its budget opens one
-fc_relask() { ( cd "$RFC" && BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open approve:release "approve: release" r' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
+fc_relask() { ( cd "$RFC" && BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers approved approve:release "approve: release" r' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
+fc_typed_id() { jq -c --arg t "$1" --arg u "$2" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z" | .uuid = $u' "$FC_FX/typed.jsonl" >> "$FC_TX"; }  # <answer> <uuid>, appended
 fc_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open "$4" "budget: ${4#budget:}" "$5"' _ "$FC_LIB" "$RFC" "$PFC" "$1" "$2" ) >/dev/null 2>&1; }
 # fc_answers <decision> -> its answer lines, `- <answer>: <what it does>` on the card, each joined with the lines it
 # wraps onto and read without its dash
@@ -225,11 +226,9 @@ fc_typed "$FC_WD" "$FC_WR"; fc_unpage
 fc_plan "$(fc_floor "$FC_C" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "WORD-2 precondition: the whole run at C left a.test.sh red and nothing greened it since: the judge reads the head owed" "owed" "$(fc_judged)"
-poke "$RFC" approve release 'ship it'; FC_AU="$RC|$(fc_appr release | grep -c .)"; said_as sdk "$RFC" 'ship it'; poke "$RFC" approve release 'ship it'
-expect_eq "WORD-2a approve release on words no prompt holds, then on words only a program sent: refused (exit 1) each, nothing appended" "1|0|1|0" "$FC_AU|$RC|$(fc_appr release | grep -c .)"
-said_as typed "$RFC" 'ship it'; poke "$RFC" approve release 'ship it'
-expect_eq "WORD-2d with no release card's ask open, the typed 'ship it' approves nothing (exit 1), naming the card that asks it" "1|0|yes" "$RC|$(fc_appr release | grep -c .)|$(fc_has "$OUT" 'none is open, so no message the person typed answers it; nothing was appended. Fix: release-approval draws its card')"
-fc_relask; fc_c8; FC_WN_OWED="$(ck_ans)"; poke "$RFC" approve release 'ship it'
+fc_typed_id approved 60000000-0000-4000-8000-000000000001; poke "$RFC" approve release
+expect_eq "WORD-2d with no release card's ask open, the typed answer approves nothing (exit 1), naming what opens the ask" "1|0|yes" "$RC|$(fc_appr release | grep -c .)|$(fc_has "$OUT" 'release-approval, opens it')"
+fc_relask; fc_c8; FC_WN_OWED="$(ck_ans)"; poke "$RFC" approve release
 FC_WD_OWED=no; [ -z "$(fc_settle)" ] || FC_WD_OWED=yes
 fc_c8; FC_WY_OWED="$(ck_ans)"
 expect_eq "WORD-2e with the release approved at the head, no settlement is written and current 8 --check refuses (exit 0: would refuse) on the regression owed" "1|1|owed" "$(fc_appr release | grep -c .)|$(ck_ans)|$(fc_regline | cut -f2)"
@@ -250,7 +249,7 @@ fc_plan "$(fc_floor "$FC_B" a.test.sh)
 $(fc_reads "$FC_C")"
 expect_eq "OF-1 a whole run at B left a.test.sh red and T1's code at C has no run: the judge reads the head owed, naming the suite" "owed	a.test.sh" "$(fc_fj)"
 expect_eq "OF-1b …proof_merge_ask exits 2 there, printing the owed suite and no merge line" "a.test.sh|rc=2" "$(fc_mu "$FC_R")"
-fc_relask; poke "$RFC" approve release 'ship it'
+fc_relask; fc_typed_id approved 60000000-0000-4000-8000-000000000002; poke "$RFC" approve release
 fc_c8
 expect_eq "OF-3 the release approved at the head writes no settlement: current 8 --check refuses (exit 0: would refuse) on the regression owed, never covered" "1|1|owed|" "$(fc_appr release | grep -c .)|$(ck_ans)|$(fc_regline | cut -f2)|$(fc_settle)"
 expect_contains "OF-3b …naming the pass or a fix row as the exit" "needs: the pass — a fix row for a.test.sh, then the pass" "$(fc_regline)"
@@ -282,8 +281,8 @@ for FC_UAS in pending dropped; do
     "yes|0|0|1" "$([ -n "$FC_UAN" ] && echo yes)|$(fc_keys | gc merge-unproved)|$RC|$(fc_settle | gc "|head=$FC_R|")"
 done
 FC_AT='|by=me|at=2026-10-12T14:00:00Z'; fc_ua; printf 'run/v1|ev=approval|key=%s|head=%s%s\n' release "$FC_R" "$FC_AT" settlement "$FC_R" "$FC_AT" >> "$FC_LOG"; seal_fixture "$PFC" "$FC_LOG"
-FC_S0="$(cksum < "$PFC")"; poke "$RFC" approve release 'again'; FC_UA1="$RC|$(cksum < "$PFC")"
-fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_LOG"; FC_S1="$(cksum < "$PFC")"; poke "$RFC" approve plan 'approved'
+FC_S0="$(cksum < "$PFC")"; poke "$RFC" approve release; FC_UA1="$RC|$(cksum < "$PFC")"
+fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=approval|key=step3%s\n' "$FC_AT" >> "$FC_LOG"; FC_S1="$(cksum < "$PFC")"; poke "$RFC" approve plan
 expect_eq "UA-1b an approval the log holds at the working head, settled there, and the plan's, is not given again (exit 1), the plan unchanged" "1|$FC_S0|1|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
 fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
 expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
@@ -522,8 +521,9 @@ expect_eq "AGREE-A5a (st9b) the card's acting render opens the row: ask it puts,
   "1	open|1	closed" "$AG_N|$(ag_rounds)"
 fc_unpage; ag_read
 expect_eq "AGREE-A5b …confirmed by the reply (exit 0): nothing owed, the advance admitted" "0|||0" "$AG_R|$AG"
-ag_c() { poke "$RFC" approve AC-1.1 "$FC_WD"; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
-fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; ag_c
+ag_c() { poke "$RFC" approve AC-1.1; AG_C="$AG_C|$RC|$(fc_appr AC-1.1 | grep -c .)"; }
+ag_confirm() { bash -c '. "$1/owed.sh"; owed_answers_of "row:AC-1.1" "$2" "$3"' _ "$FC_LIB" "$PFC" "$RFC" 2>/dev/null | grep ' confirm$'; }
+fc_unpage; fc_plan "$AG_S" "" fc_task; AG_C=; ag_c; fc_page; fc_typed_id "$(ag_confirm)" 60000000-0000-4000-8000-000000000003; ag_c
 expect_eq "AGREE-A5c a confirmation is refused with no ask open, and taken once the card opens row:AC-1.1, closing it" "|1|0|0|1|1	closed" "$AG_C|$(ag_rounds)"
 fc_typed "$FC_WD" "$FC_WR"; fc_unpage "$FC_REC"/ag-fail.md*
 

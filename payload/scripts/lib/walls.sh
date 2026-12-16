@@ -1434,7 +1434,7 @@ _eg_refuse_readings() {
     _eg_detail="canonical-sdlc ${1} is at current: ${_EG_DECLARED_CURRENT}, and a suite a row landed red by declaration is still owed a green run taken after its blocker cleared:
 ${lines}
 Plan: $PLAN
-Fix: once the blocker clears (an approval: token by 'session-poker.sh approve <name> <reply>'), run the suite and register the run with 'session-poker.sh proof-add task <log>', or the full run with 'session-poker.sh proof-add regression <log>'."
+Fix: once the blocker clears (an approval: token by 'session-poker.sh approve <name>'), run the suite and register the run with 'session-poker.sh proof-add task <log>', or the full run with 'session-poker.sh proof-add regression <log>'."
     refuse exit2 commit "a declared red is still owed" "record a green run once cleared" "$_eg_detail"
   fi
   _eg_debts="$(printf '%s\n' "$gaps" | awk -F'\t' '$1 == "debt" { print "- " $2 ": landed red until " $3 ", and no regression or task proof is recorded after that cleared" }')"
@@ -1676,7 +1676,7 @@ validate_net_zero() {
 Not admitted: ${lacks}.
 Fix: pay for it with a removal in the set, or, on the user's word, commit it from a row's tree whose row waits on the approval:
   edit the deps cell of ${fix_id} in the plan to: ${fix_cell}approval:doctrine-growth (${PLAN_EDIT_HOW})
-  session-poker.sh approve doctrine-growth '<reply>'
+  session-poker.sh approve doctrine-growth
 Plan: $PLAN
 Grew:${grown}"
   refuse exit2 commit "$fact" "approve doctrine-growth or shrink" "$_eg_detail"
