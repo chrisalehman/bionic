@@ -7,6 +7,8 @@
 #   §TOOL     tools/speed.sh: the least= of its median line, the stop at a run within SPEED_WITHIN, the ready copy's tree
 #   §BUDGET   the turn end folding the log four times is caught on the speed tool's copies
 #   §CEILING  each key's program starts at 1,914 lines within its ceiling
+#   §KEPT     a pass over a still run reads no byte of the log, at either length; a request closed on the host, seen on
+#             a kept pass, still opens its ask, and the pass after it runs the tick
 # A key's bound is its target, the second field of its line in tests/lib/time.target. The least of several runs is the figure,
 # because a run is slowed by the machine and never sped up by it; the runs stop at the first one within the bound, which leaves
 # the verdict the least of all of them would give.
@@ -285,6 +287,60 @@ expect_eq "C6-1 one start planted on the stop hook's path in the tool's copy: th
 SCP="tick=300 wall=x"
 SCR=""; for c in "tick 300" "tick 301" "wall 1" "stop 1"; do set -- $c; SCR="$SCR$1:$(sc_judge "$SCP" "$1" "$2")|"; done
 expect_eq "C8 at the ceiling holds; over it, no number, no line" "tick:within|tick:over|wall:nan|stop:none|" "$SCR"
+
+section "KEPT — a pass over a still run reads what its look kept, and no byte of the log"
+# fails-when: a kept pass reads the run's log, as when the merge look asks the log for the request it watches (K1, at
+# 1,914 and 11,701 lines, beside the cold pass's whole read on the same copy and the same field); a look whose merge facts
+# are missing, short or of another version is trusted, so the kept pass reads no log for them (K3, beside K3's own kept
+# pass reading none); a request closed on the host and seen on a kept pass opens no ask, or the pass after that write is
+# kept over the moved log (K2).
+for kc in "$FS" "$FL"; do
+  [ "$kc" = "$FS" ] || fl_count "$kc" watch-kept; fl_count "$kc" watch-cold
+  KN="$(awk 'END { print NR }' "$(run_log "$kc/pr/proj/$BT_PLAN")" 2>/dev/null)"; KB="$(wc -c < "$(run_log "$kc/pr/proj/$BT_PLAN")" | tr -d ' ')"
+  KC="$(fl_f "$kc" watch-cold log_read)"
+  expect_true "K1 meta: the cold pass over the ${KN:-?}-line log reads it whole, ${KC:-none} bytes of ${KB:-?}" test "${KC:-0}" -ge "${KB:-1}"
+  expect_eq "K1 the kept pass over the ${KN:-?}-line log reads none of it" "0" "$(fl_f "$kc" watch-kept log_read)"
+done
+# The copy's look is kept by two passes, then each pass is counted once from it: the look as kept, the look with its merge
+# facts planted gone, short and of another version, then, with the stand-in host answering CLOSED, two passes more.
+KT_SH="$SANDBOX/kept.sh"
+cat > "$KT_SH" <<'KT'
+. "$1/tools/speed.sh" || exit 1
+SPEED_DIR="$2"; sp_cmd watch-kept "$2"; c="$2/$SP_COPY"; in="$(sp_input "$c" kept)"; l="$(sp_log "$c")"
+asks() { /usr/bin/grep -c '|ev=ask|.*key=pr-closed:' "$l"; }
+pass() {  # <label> -> `<label> planted=<yes|no> read=<0|some> asks+<n> tick=<n>`, one pass counted from the look as it stands
+  local n r p
+  n="$(asks)"; p="$(cmp -s "$c/look" "$c/look.kept" && echo no || echo yes)"
+  r="$(sp_traced "$c" "kept-$1" "$in" "${SP_CMD[@]}" | sed -n 's/^starts=.* log_read=\([0-9]*\) .*/\1/p')"
+  case "$r" in 0) r=0 ;; [1-9]*) r=some ;; *) r=none ;; esac
+  printf '%s planted=%s read=%s asks+%s tick=%s\n' "$1" "$p" "$r" "$(( $(asks) - n ))" \
+    "$(awk '$1 == "tick" { n++ } END { print n + 0 }' "$c/out/count-kept-$1.bytes")"
+}
+sp_look "$c"; cp "$c/look" "$c/look.kept"
+echo "facts=$(/usr/bin/grep -c '^merge=merge-facts/v1|' "$c/look.kept")"
+pass kept
+for v in gone short other; do
+  case "$v" in
+    gone) /usr/bin/grep -v '^merge=' "$c/look.kept" ;;
+    short) sed 's/^\(merge=.*\)|[^|]*$/\1/' "$c/look.kept" ;;
+    other) sed 's|^merge=merge-facts/v1|merge=merge-facts/v0|' "$c/look.kept" ;;
+  esac > "$c/look"
+  pass "$v"
+done
+cp "$c/look.kept" "$c/look"
+printf '#!/bin/sh\nprintf "CLOSED -\\n"\n' > "$c/bin/gh"
+pass closed; pass after
+printf '#!/bin/sh\nprintf "OPEN -\\n"\n' > "$c/bin/gh"; sp_restore "$c"; rm -f "$c/look.kept"
+KT
+KT_R="$("${NEWEST_BASH:-false}" "$KT_SH" "$BIONIC_SCRIPTS_DIR" "$FS" 2>&1)"
+kt_l() { printf '%s\n' "$KT_R" | /usr/bin/grep "^$1 "; }  # <label> -> its pass's line
+expect_eq "K3 meta: the kept look holds one line of merge facts, and its own pass reads no log" "facts=1|kept planted=no read=0 asks+0 tick=0" \
+  "$(printf '%s\n' "$KT_R" | /usr/bin/grep '^facts=')|$(kt_l kept)"
+expect_eq "K3 merge facts gone, short or of another version: the kept pass reads the log for them, as a cold pass does, and writes nothing" \
+  "gone planted=yes read=some asks+0 tick=0|short planted=yes read=some asks+0 tick=0|other planted=yes read=some asks+0 tick=0" \
+  "$(kt_l gone)|$(kt_l short)|$(kt_l other)"
+expect_eq "K2 a request closed on the host, seen on a kept pass: that pass opens its ask and runs no tick, the pass after the write runs the tick" \
+  "closed planted=no read=some asks+1 tick=0|after planted=no read=some asks+0 tick=1" "$(kt_l closed)|$(kt_l after)"
 
 echo "time-target.test.sh: ${SECONDS}s from its start, the copies' builds and every count included"
 
