@@ -638,9 +638,10 @@ door_land "$DG" "$DG_T"
 expect_eq "(gv1) with no verdict line the landing is refused goal-unverdicted, and nothing is merged" "2|1|$DG_H0" \
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -c "goal-unverdicted row=T1 record=record/goal-x.md — the goal 'x' reads its result from this record")|$(dl_head "$DG")"
 printf 'verdict: missed\n' >> "$DG/.bionic/docs/record/goal-x.md"
+door_run "$DG" env CLAUDE_CONFIG_DIR="$WORLD_ROOT/no-config" bash "$DOOR_SPAWN" land "$DG_T" --by-hand --reason x --starter person
+expect_contains "(gv1a) the person's landing with no message of theirs to read: refused, saying so" "REFUSED reason=message-unread" "$DOOR_OUT"
 door_run "$DG" bash "$DOOR_SPAWN" land "$DG_T" --by-hand --reason x --words 'nobody typed these'
-expect_contains "(gv1a) words no prompt holds: refused, told to pass their whole message" "words-unfound rc=" "$DOOR_OUT"
-expect_contains "(gv1a2) …whole message, typed after the ask" "pass their whole message, typed after the ask" "$DOOR_OUT"
+expect_contains "(gv1a2) words passed to the landing: refused as an argument it does not take" "REFUSED reason=usage argument=--words" "$DOOR_OUT"
 door_land "$DG" "$DG_T"
 expect_eq "(gv1b) with the line written it lands" "0|1" "$DOOR_RC|$(dl_published "$DG" T1 | /usr/bin/grep -c .)"
 expect_ne "(gv1c) …and the branch moved" "$DG_H0" "$(dl_head "$DG")"
@@ -743,9 +744,12 @@ dl_lib "$DBD" plan-read.sh allowance_raise "$DBD_P" overrun-tests 3000 5000 0 pe
 expect_eq "(o6) a raise of the rule before T1 lands is written, and T1's ask stays open: the raise answers no ask" \
   "0|1|1|0" "$DOOR_RC|$(dl_n "$DBD" 'raise|allowance=overrun-tests|from=3000|to=5000|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=')"
 dl_lib "$DBD" units.sh units_dispatch_back "$DBD_P" T1 dw-T1
-door_run "$DBD" bash "$DOOR_POKER" task-add T1 --drop 'T1 is not wanted now'
+DBD_CFG="$WORLD_ROOT/drop-config"; DBD_TX="$DBD_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$DL_LIBDIR" "$DBD")/$WORLD_SID.jsonl"
+mkdir -p "${DBD_TX%/*}" && jq -c '.message.content = "T1 is not wanted now"' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" > "$DBD_TX"
+printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "$BIONIC_SCRIPTS_DIR" "$DBD" > "$DBD/.bionic/tmp/loaded-$WORLD_SID.state"
+door_run "$DBD" env CLAUDE_CONFIG_DIR="$DBD_CFG" bash "$DOOR_POKER" task-add T1 --drop
 expect_eq "(o5) task-add --drop closes T1's ask: dropped, one opening, one close by the drop" "0|1|1|1" \
-  "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
+  "$DOOR_RC|$(dl_n "$DBD" 'drop|row=T1|why=T1 is not wanted now|')|$(dl_ask "$DBD" 'sent=')|$(dl_ask "$DBD" 'reply=dropped T1|')"
 
 # The close itself, over asks opened by owed_open: T2's two budgets, T22's, T4's and the run's budget with no row.
 # A close is run under a PATH whose every program is a stub that marks its start, then runs the real one.

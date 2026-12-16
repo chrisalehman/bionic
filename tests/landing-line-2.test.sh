@@ -992,27 +992,34 @@ expect_eq "(n2f) AC-4.2 the verdict carries promised=600 and actual= the gate's 
   "600 $(ll_req_last c.test.sh actual) yes" \
   "$(ll_field "$N2V" promised) $(ll_field "$N2V" actual) $(printf '%s\n' "$N2V" | grep -qE '\|width=[^|]+\|promised=600\|actual=[0-9]+\|' && echo yes)"
 
-section "§NUMBERS-JUDGE: the release numbers a landing past the release writes are the judge copy's release-note"
-# The judge's copy of release-note prints the block one way and the accepted head's own copy one field more; a row landing past the
-# published release row has its numbers rendered by the judge's copy.
-# fails-when: the renderer is the plugin root's or the head's, so the landing is refused in the renderer's words or the block carries extra=1.
+section "§NUMBERS-HEAD: the release numbers a landing past the release writes are the candidate's own release-note, as the check renders them"
+# The last release's copy of release-note prints the block one way and the candidate's own copy one field more; a row landing past the
+# published release row has its numbers rendered by the candidate's copy, the one the release check holds the entry to.
+# fails-when: the renderer is the release base's or the plugin root's, so the block lacks extra=1 and the check refuses it; or a
+# candidate whose verb fails is published with no numbers.
 nj_stub() {
   printf '%s\n' '#!/bin/bash' '[ "$1" = release-note ] || exit 2' \
     "printf '### The landing numbers\\n\\n\`landing-report --rows\` at %s on %s:\\n\\n\`\`\`\\nlandings: judge=1$1\\n\`\`\`\\n' \"\$3\" \"\$5\""
 }
+nj_entry() {  # <root> -> the 9.9.9 entry with a landing-numbers block, as released
+  printf '# Changelog\n\n## 9.9.9 — 2026-10-20\n\n### The landing numbers\n\n`landing-report --rows` at 0 on 2026-10-20T00:00:00Z:\n\n```\nlandings: as released\n```\n\n## 9.9.8 — 2026-10-01\n\n- before\n' \
+    > "$1/CHANGELOG.md"
+}
+nj_release() {  # <root> <base> -> its plan names release 9.9.9 at <base>, and the release row T9 published there
+  local p; p="$(ll_plan "$1")"
+  awk -v j="$2" '{ print } /^working-branch: / { print "release: 9.9.9"; print "base-sha: " j }
+    /^\| T2 \| 4 \| build \|/ { print "| T9 | 7 | doc | the release 9.9.9 | — | 10 | REQ-1 | CHANGELOG.md | — |" }' \
+    "$p" > "$p.n" && mv "$p.n" "$p"
+  printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%s\n' 'dispatch|row=T9|name=wx-T9' 1Z 'tree|row=T9|path=.worktrees/T9' 2Z \
+    "published|row=T9|commit=$2|kind=hand|by=t|why=w" 3Z >> "$(ll_log "$1")"; seal_fixture "$p" "$(ll_log "$1")"
+}
 RJ="$(ll_world)"; PJ="$(ll_plan "$RJ")"
-mkdir -p "$RJ/hooks"; nj_stub "" > "$RJ/hooks/session-poker.sh"
-printf '# Changelog\n\n## 9.9.9 — 2026-10-20\n\n### The landing numbers\n\n`landing-report --rows` at 0 on 2026-10-20T00:00:00Z:\n\n```\nlandings: as released\n```\n\n## 9.9.8 — 2026-10-01\n\n- before\n' \
-  > "$RJ/CHANGELOG.md"
+mkdir -p "$RJ/hooks"; nj_stub "" > "$RJ/hooks/session-poker.sh"; nj_entry "$RJ"
 git -C "$RJ" add hooks/session-poker.sh CHANGELOG.md && git -C "$RJ" commit -qm "the release and its renderer"
 NJ_JUDGE="$(ll_head "$RJ")"
 nj_stub " extra=1" > "$RJ/hooks/session-poker.sh" && git -C "$RJ" commit -qam "the renderer prints a field more"
 NJ_HEAD="$(ll_head "$RJ")"
-awk -v j="$NJ_JUDGE" '{ print } /^working-branch: / { print "release: 9.9.9"; print "base-sha: " j }
-  /^\| T2 \| 4 \| build \|/ { print "| T9 | 7 | doc | the release 9.9.9 | — | 10 | REQ-1 | CHANGELOG.md | — |" }' \
-  "$PJ" > "$PJ.n" && mv "$PJ.n" "$PJ"
-printf 'run/v1|ev=%s|at=2026-10-20T00:00:0%s\n' 'dispatch|row=T9|name=wx-T9' 1Z 'tree|row=T9|path=.worktrees/T9' 2Z \
-  "published|row=T9|commit=$NJ_JUDGE|kind=hand|by=t|why=w" 3Z >> "$(ll_log "$RJ")"; seal_fixture "$PJ" "$(ll_log "$RJ")"
+nj_release "$RJ" "$NJ_JUDGE"
 expect_eq "(nj0) precondition: the judge's copy and the head's differ by the one field, and the plan names the judge as its base" \
   "1 0 1 base-sha: $NJ_JUDGE" \
   "$(git -C "$RJ" show "$NJ_HEAD:hooks/session-poker.sh" | grep -c 'judge=1 extra=1') $(git -C "$RJ" show "$NJ_JUDGE:hooks/session-poker.sh" | grep -c 'extra=1') $(grep -c '^| T9 | 7 | doc |' "$PJ") $(grep '^base-sha: ' "$PJ")"
@@ -1026,9 +1033,25 @@ expect_contains "(nj1b) …its publish names the numbers commit on the candidate
 NJ_BLOCK="$(git -C "$RJ" show "$NJ_TIP:CHANGELOG.md" 2>/dev/null | awk '/^## 9\.9\.9 / { f = 1; next } /^## / { f = 0 } f && NF')"
 NJ_ON="$(printf '%s\n' "$NJ_BLOCK" | sed -n 's/^`landing-report --rows` at [0-9a-f]* on \([0-9TZ:-]*\):$/\1/p')"
 expect_regex "(nj2-0) the entry's block names the candidate and an instant" '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' "$NJ_ON"
-expect_eq "(nj2) …and equals, line for line, what the judge's copy prints for that head and instant" \
-  "$(git -C "$RJ" show "$NJ_JUDGE:hooks/session-poker.sh" | bash -s release-note --at "$KJ" --on "$NJ_ON" "$PJ" | awk NF)" "$NJ_BLOCK"
-expect_absent "(nj2b) …never the head's field" "extra=1" "$NJ_BLOCK"
+expect_eq "(nj2) …and equals, line for line, what the candidate's copy prints for that head and instant" \
+  "$(git -C "$RJ" show "$KJ:hooks/session-poker.sh" | bash -s release-note --at "$KJ" --on "$NJ_ON" "$PJ" | awk NF)" "$NJ_BLOCK"
+expect_contains "(nj2b) …so it carries the field the last release does not print" "landings: judge=1 extra=1" "$NJ_BLOCK"
+printf '%s\n' '#!/bin/bash' 'echo "release-note: the counts cannot be read" >&2; exit 2' > "$RJ/hooks/session-poker.sh"
+git -C "$RJ" commit -qam "the renderer fails"
+ll_ready "$RJ" T2 "$(ll_carrier)" >/dev/null
+KF="$(ll_cand "$RJ" T2 "$(ll_head "$RJ")")"; ll_green "$RJ" T2 "$KF"
+ll_pub "$RJ" T2
+expect_eq "(nj3) a candidate whose release-note fails is refused, naming the verb's words, and nothing is published" \
+  "2|yes|0" "$LL_RC|$(printf '%s' "$LL_OUT" | /usr/bin/grep -q 'numbers-unrendered row=T2 .*the counts cannot be read' && echo yes)|$(ll_ev "$RJ" published | /usr/bin/grep -c '|row=T2|')"
+# A project that holds no release-note of its own: the plugin's renders, whose block holds the run's counts.
+RV="$(ll_world)"; nj_entry "$RV"; git -C "$RV" add CHANGELOG.md && git -C "$RV" commit -qm "the release"
+nj_release "$RV" "$(ll_head "$RV")"
+ll_ready "$RV" T1 "$(ll_carrier)" >/dev/null
+KV="$(ll_cand "$RV" T1 "$(ll_head "$RV")")"; ll_green "$RV" T1 "$KV"
+ll_pub "$RV" T1
+NV_BLOCK="$(git -C "$RV" show "$(ll_head "$RV"):CHANGELOG.md" 2>/dev/null | awk '/^## 9\.9\.9 / { f = 1; next } /^## / { f = 0 } f && NF')"
+expect_eq "(nj4) with no verb in the candidate the row lands, its block the plugin's: at the candidate, the run's counts in it" \
+  "0|none|1|1" "$LL_RC|$(git -C "$RV" cat-file -e "$KV:hooks/session-poker.sh" 2>/dev/null && echo held || echo none)|$(printf '%s\n' "$NV_BLOCK" | /usr/bin/grep -c "^\`landing-report --rows\` at $KV on ")|$(printf '%s\n' "$NV_BLOCK" | /usr/bin/grep -c '^run: tasks=')"
 
 section "§BORN-AT-8: past judgment only a fix born of a failing review lands; any other row is refused past-judgment; the fix keeps the question failing, and only the person's waiver covers it"
 # The reading, the waiver's ask and the markers are planted in the shapes `proof-add review` and `task-add --born` write them.
@@ -1114,10 +1137,15 @@ expect_eq "(in3) the fill reads T3's tree while it stands" "integrate|.worktrees
 expect_eq "(in4) …and none once it is removed, so the tick lands the row's record" "integrate|" "$(in_cell)"
 
 R="$(ll_rworld)"; P="$(ll_plan "$R")"; echo '| T9 | 4 | test | w | T1 | 9 | REQ-1 | — | — |' >> "$P"; perl -pi -e 's|T2.txt|.bionic/n|' "$P"; seal_fixture "$P"
-( cd "$R" && . "$REPO/payload/scripts/lib/gate.sh" && gate_ask whole k; sleep 60 ) >/dev/null & V=$!
-ll_wait_file "$BIONIC_GATE_DIR/requests/1"; vr() ( cd "$R/.worktrees/$1" && bash "$SPAWN" ready 2>&1 | grep -c "$2" )
+# The whole run holds its request as a run does: killed, it ends it, so no later section meets an admitted holder.
+rm -f "$WORLD_ROOT/v1-id"
+( cd "$R" && . "$REPO/payload/scripts/lib/gate.sh" && gate_ask_here ll-v1 whole k && echo "$GATE_ASK_ID" > "$WORLD_ROOT/v1-id" \
+  && trap 'kill "$S" 2>/dev/null; gate_end "$GATE_ASK_ID" 143; exit 143' TERM && { sleep 60 & S=$!; wait "$S"; } ) >/dev/null & V=$!
+ll_wait_file "$WORLD_ROOT/v1-id"; V1="$BIONIC_GATE_DIR/requests/$(cat "$WORLD_ROOT/v1-id")"; vr() ( cd "$R/.worktrees/$1" && bash "$SPAWN" ready 2>&1 | grep -c "$2" )
 expect_eq "(v1) ready names the run void for T1, not T2" "1 0" "$(vr T1 'VOID.*stop-run') $(vr T2 VOID)"
-kill $V; ll_kill_drain "$R"
+kill $V; wait $V 2>/dev/null; ll_kill_drain "$R"
+expect_eq "(v2) the killed whole run's request reads ended, rc 143" "1|rc=143" \
+  "$(/usr/bin/grep -c '^ended=' "$V1" | tr -d ' ')|$(/usr/bin/grep '^rc=' "$V1")"
 
 bionic_need detect.sh project_slug
 # The gate store the earlier sections used still holds their open whole request, which gives a landing no room.

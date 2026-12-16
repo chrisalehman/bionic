@@ -193,7 +193,7 @@ EOF
     [ -n "$hold" ] || continue
     line="UNBORN $hold — holds ${held:-nothing}${finding:+; refused: $(clean "$finding")}"
     if [ -n "$held$finding" ]; then
-      tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's words (task-add $hold --drop '<their words>')" "$line" "$held"
+      tick_owe UNBORN "$hold" "register it (task-add $hold), or drop it on the person's word (task-add $hold --drop)" "$line" "$held"
     else
       say "$line"
     fi
@@ -1792,7 +1792,7 @@ EOF
       say "no FILL — plan at current: ${SCHED_CURRENT:-$SCHED_STEP}; a row is ready only from Step 4, and the plan's approval alone readies none"
     elif [ -n "$SCHED_PLAN" ] && SCHED_ORDER="$(fill_order_open "$SCHED_PLAN")"; then
       # The user's order holds the fill; the WAIT lines still print.
-      say "no FILL — an order of the user stands: $(clean_whole "$SCHED_ORDER"); order lift '<their words>' ends it"
+      say "no FILL — an order of the user stands: $(clean_whole "$SCHED_ORDER"); order lift, on their word, ends it"
       tick_wait_report
     elif [ -z "$SCHED_PLAN" ]; then
       note "no FILL — this session's run has no plan to read a budget or a task table from; write its plan under the docs root's plans/ and bind it: session-poker.sh bind <plan>."
