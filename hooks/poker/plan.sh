@@ -63,9 +63,8 @@ run_calls() {
     ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
     ev() == "ruling" && line_kv("by") == "diagnosis" { DQ[line_kv("id")] = line_kv("question"); DM[line_kv("id")] = line_kv("missed") }
     ev() == "ruling" && line_kv("by") == "task-add" && (r = line_kv("row")) != "" && line_kv("cause") != "" { BC[r] = line_kv("cause"); BT[r] = line_kv("text"); BA[r] = line_kv("adds") }
-    ev() == "ask" && line_kv("key") == "approve:amend" && (m = line_kv("message")) != "" { TY[m] = line_kv("typed") }
-    ev() == "approval" && line_kv("via") == "amend" { w = ""; s = line_kv("said"); m = line_kv("message")
-      if (m != "" && TY[m] != "") s = TY[m]
+    ev() == "ask" { TY[line_kv("message")] = line_kv("typed") }
+    ev() == "approval" && line_kv("via") == "amend" { w = ""; if ((s = TY[line_kv("message")]) == "") s = line_kv("said")
       split("added changed dropped allowances", F, " ")
       for (i = 1; i <= 4; i++) if ((v = line_kv(F[i])) != "") { gsub(/,/, ", ", v); w = w (w == "" ? "" : "; ") (i == 4 ? "allowances added " : F[i] " ") v }
       call("amend", (w == "" ? "the plan'"'"'s text alone" : w), "-", line_kv("by") " approved it: \"" s "\"", "-", rows_mins(line_kv("added"))) }
@@ -117,7 +116,7 @@ run_counts() {
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
     (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
-    e == "proof" && ((pk = line_kv("kind")) == "regression" || pk == "point") && !((v = line_kv("evidence")) in fl) { fl[v] = 1; fr++ }
+    e == "proof" && line_kv("kind") ~ /^(regression|point)$/ && !fl[line_kv("evidence")]++ { fr++ }
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
       printf "run: tasks=%d landed=%d planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, t - ad + dr, ad, fr, nc, m, w, k
@@ -1130,12 +1129,12 @@ EOF
       TA_RATING="${TA_BORN#review }"
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
     elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
-      # A typed rating names no question for the loop's two guards, so while either stops one the fix names its finding.
+      # A typed rating names no question for the loop's guards, so while one stops a question the fix names its finding.
       for TA_Q in evidence adversarial structure; do
-        units_loop_stop "$TA_PLAN" "$TA_Q"; TA_LS=$?
-        [ "$TA_LS" != 1 ] || [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || TA_LS=owes
-        case "$TA_LS" in 1) continue ;; 2) die "task-add refused — the run's facts could not be read; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"; exit 2 ;; esac
-        die "task-add refused — born: $TA_BORN names no finding, while $TA_Q $([ "$TA_LS" = 0 ] && echo is past its cap || echo owes a diagnosis): $(clean "$UNITS_DIAG_REC") failed. Name the finding it fixes, so the loop's guards are asked of it: task-add $TA_ID --born <record>#<n>. Nothing is born."
+        units_loop_stop "$TA_PLAN" "$TA_Q"
+        case $? in 0) TA_LS="is past its cap" ;; 1) [ -n "$UNITS_DIAG_Q" ] && [ -z "$UNITS_DIAG" ] || continue; TA_LS="owes a diagnosis" ;;
+          *) poker_fold_unread "task-add $TA_ID --born '$TA_BORN'" ;; esac
+        die "task-add refused — born: $TA_BORN names no finding, while $TA_Q $TA_LS: name the finding it fixes, task-add $TA_ID --born <record>#<n>. Nothing is born."
         exit 1
       done
     fi
