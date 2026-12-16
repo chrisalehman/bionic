@@ -2014,6 +2014,7 @@ RR_MATRIX
     [ "$RR_PREVIEW" != yes ] || rr_fact preview
     rr_fact criteria "$RR_ACT" "$RR_ACW"
     for l in $RR_MISS; do rr_fact miss "$l"; done
+    for l in $RR_FAILED; do rr_fact failed "$l"; done
     for l in $RR_OWED; do rr_fact owed "${l%:*}" "${l##*:}"; done
     printf '%s\n' "${RR_CHG//,/$'\n'}" | while IFS= read -r l; do [ -z "$l" ] || rr_fact check "$l"; done
     printf '%s\n' "$RR_ASIDE" | while IFS='	' read -r k l; do
@@ -2469,9 +2470,15 @@ RR_AGAINST_EOF
     # The reviews: each question's newest reading, by the role the rigor deals it, covered or failing as
     # `facts_reviews` reads it at the head, with its reason. Only
     # a passed newest reading draws the pass mark. A plan the judge cannot deal shows the recorded result.
-    RR_REVIEWS=""
+    # A question with a failed reading counts its readings (review proofs) and its passes of the loop (diagnoses).
+    RR_REVIEWS=""; RR_FAILED=""; RR_READ=""
     RR_COV="$(facts_reviews "$PV_PLAN" "$RR_HEAD" --landings 2>/dev/null)"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header rigor; RR_RIGOR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^rigor=//p')"
+    poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_reviews
+    while IFS= read -r line; do
+      line_field_v r "$line" ev && [ "$r" = proof ] && line_field_v r "$line" question && line_field_v h "$line" result \
+        && RR_READ="$RR_READ $r/$h"
+    done <<< "$RR_ANS"
     for q in evidence adversarial structure; do
       role=critic
       [ "$q" != evidence ] || [ "$RR_RIGOR" != double ] || role=auditor
@@ -2489,8 +2496,16 @@ RR_AGAINST_EOF
       esac
       # The mark is `facts_review_mark`'s; the words say why.
       case "$(facts_review_mark "${cst:-}" "$r")" in pass) mk="✅" ;; fail) mk="✖️" ;; *) mk="➖" ;; esac
+      nr=0; np=0; cnt=""
+      for r2 in $RR_READ; do case "$r2" in "$q/"*) nr=$((nr + 1)) ;; esac; done
+      while IFS= read -r r2; do case "$r2" in "call	diagnosis	"*", $q	"*) np=$((np + 1)) ;; esac; done <<< "$RR_CALLF"
+      case "$RR_READ " in *" $q/fail "*)
+        cnt=", $(english_plural "$nr" reading readings), no pass of the loop"
+        [ "$np" -eq 0 ] || cnt="${cnt%, *}, $(english_plural "$np" "pass of the loop" "passes of the loop")" ;;
+      esac
       case "${cst:-}:$r" in
-        failing:*|:fail) why=", failing${cwhy:+, $cwhy}" ;;
+        failing:*|:fail) why=", failing"; RR_FAILED="$RR_FAILED $q"
+          [ "${cwhy:-}" != unconfirmed ] || why="; fixes landed after the last reading, and no reviewer has read them" ;;
         covered:pass) why="${clands:+, covered}" ;;
         covered:*) why=", result ${r:-none}, covered"; [ -n "$clands" ] || why="$why at this head" ;;
         uncovered:*) why=", not covered at this head" ;;
@@ -2499,7 +2514,7 @@ RR_AGAINST_EOF
         *) why=", ${r:-no result}" ;;
       esac
       [ "${cst:-}" = covered ] || clands=""
-      RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why$clands"$'\n'
+      RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$cnt$why$clands"$'\n'
     done
 
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"

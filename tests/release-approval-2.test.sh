@@ -296,9 +296,10 @@ printf 'question: adversarial\nresult: fail\nscope: piece\nreviewed: %s..%s\nfin
   "${FC_B:0:10}" "${FC_C:0:10}" > "$FC_REC/adversarial-fail.md"
 FC_CV_FAIL="$(fc_line review "$FC_C" 2026-10-12T12:30:00Z record/wave-x/adversarial-fail.md adversarial w-read fail piece)"
 cv_reviews() { fc_under Reviews | fc_flat; }
-cv_adv() {  # -> the adversarial line of the Reviews section, unfolded
-  cv_reviews | awk '{ i = index($0, "adversarial — "); if (!i) exit; split(substr($0, i), a, /(✅|✖️|❔|➖)/); sub(/ +$/, "", a[1]); print a[1] }'
+cv_line() {  # <question> -> its line of the Reviews section, unfolded
+  cv_reviews | awk -v q="$1 — " '{ i = index($0, q); if (!i) exit; split(substr($0, i), a, /(✅|✖️|❔|➖)/); sub(/ +$/, "", a[1]); print a[1] }'
 }
+cv_adv() { cv_line adversarial; }
 cv_mark() { fc_under Reviews | awk -v q="$1 — " 'index($0, q) { print $1; exit }'; }
 cv_card_failing() { fc_under Reviews | gc '^ *✖️'; }
 cv_sitrep_failed() {  # [<poker>] -> the sitrep's failed review count over PFC
@@ -328,7 +329,7 @@ $FC_CV_BORN" "" cv_t4_row
 fc_page --preview
 expect_eq "COVERED-1 AC-3.1 the fix landed at the head and no reading came after: the judge reads the question failing, with the reason unconfirmed" \
   "failing|unconfirmed" "$(cv_judge)"
-expect_contains "COVERED-1b …the card's adversarial line says the same state and reason" "failing, unconfirmed" "$(cv_adv)"
+expect_contains "COVERED-1b …the card's adversarial line says the reason in words" "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
 expect_absent "COVERED-1c …and never covered (COVERED-1b read the same line)" "covered" "$(cv_adv)"
 expect_eq "COVERED-1d …the failed reading keeps the fail mark; the evidence pass beside it keeps ✅" "✖️|✅" "$(cv_mark adversarial)|$(cv_mark evidence)"
 FC_CV1_CARD="$(cv_card_failing)"; FC_CV1_SR="$(cv_sitrep_failed)"
@@ -408,6 +409,51 @@ expect_eq "WC-2 AC-28.1 a passing reading after it at the head: the open ask get
 $WC_FAIL
 $WC_PASS")"
 fc_unpage "$FC_REC/structure-fail.md" "$FC_REC/structure-pass.md"
+
+section "§BOTTOM-FAILED: a question whose last reading failed is named on the bottom line with what answers it, its unread fixes are said in words, and its readings and passes of the loop are counted"
+# fails-when: the bottom line says every check holds while a question's last reading failed, or leaves the question out; the
+# Reviews line gives a code word where fixes landed and no reviewer has read them; a question read three times shows no count.
+. "$(dirname "$0")/lib/fixed-reading.sh"
+bf_bottom() { fc_under 'Bottom line' | fc_flat; }
+bf_ask() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open waive:adversarial "waiver: adversarial" "proof-add: the adversarial review failed"' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1; }
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail.md"
+fr_record "${FC_B:0:10}" "${FC_C:0:10}" adversarial fail piece 1 > "$FC_REC/bf-fail-2.md"
+BF_FAIL="$(fr_proof "$FC_C" record/wave-x/bf-fail.md adversarial fail piece 2026-10-12T12:30:00Z)"
+BF_SAID="adversarial review did not pass; a confirming read, or your waiver"
+fc_plan "$FC_GOOD"; fc_page --preview; BF_B0="$(bf_bottom)"
+expect_eq "BF-0 the control: every reading passed, so the bottom line says every check holds and names no review" "0|yes|" \
+  "$FC_RC|$(fc_has "$BF_B0" "every check holds at")|$(fc_has "$BF_B0" "did not pass")"
+expect_eq "BF-0b …and a question that never failed, read piece and whole, shows no count beside its name (BF-0's line read)" "yes|" \
+  "$(fc_has "$(cv_line adversarial)" "adversarial — ")|$(fc_has "$(cv_line adversarial)" "reading")"
+BF_F="$(s57_commit "$RFC" lib/x.sh 'T4: the fix the adversarial reading asked for')"
+fr_landed T4 "$BF_F" 40 > "$FC_SEED"
+fc_plan "$FC_GOOD
+$BF_FAIL
+$(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)" "" cv_t4_row
+fc_page --preview; BF_B1="$(bf_bottom)"
+expect_eq "BF-1 precondition: the fix landed and no reading came after, so the judge reads the question failing, unconfirmed" \
+  "0|failing|unconfirmed" "$FC_RC|$(cv_judge)"
+expect_eq "BF-2 AC-4.1 the bottom line names the question, says it did not pass and what answers it, and no longer says every check holds" \
+  "yes|yes|" "$(fc_has "$BF_B1" "$BF_SAID")|$(fc_has "$BF_B1" "answers it.")|$(fc_has "$BF_B1" "every check holds")"
+expect_contains "BF-3 AC-4.2 the question's Reviews line says in words that fixes landed and no reviewer has read them" \
+  "fixes landed after the last reading, and no reviewer has read them" "$(cv_adv)"
+expect_contains "BF-3b AC-4.3 …and counts its three readings, the piece and whole passes and the fail, and no pass of the loop" \
+  "3 readings, no pass of the loop" "$(cv_adv)"
+fc_plan "$FC_GOOD
+$BF_FAIL
+$(fr_born T4 record/wave-x/bf-fail.md#1 2026-10-12T12:45:00Z)" "" cv_t4_row
+bf_ask; fc_page; BF_N="$(fc_decision "The adversarial review" | sed -n '1s/^\([0-9]*\)\. .*/\1/p')"
+expect_eq "BF-4 drawn for real with the waiver's ask open, the bottom line names the decision that waives it" \
+  "0|yes|yes" "$FC_RC|${BF_N:+yes}|$(fc_has "$(bf_bottom)" "your waiver (decision $BF_N), answers it.")"
+rm -f "$FC_SEED"; fc_reset
+fc_plan "$FC_GOOD
+$BF_FAIL
+$(fr_proof "$FC_C" record/wave-x/bf-fail-2.md adversarial fail piece 2026-10-12T12:50:00Z)
+$(fr_diagnosis dg1 adversarial 1792000500 2026-10-12T12:55:00Z)" '/adversarial-whole\.md/d'
+fc_page --preview
+expect_contains "BF-5 AC-4.3 three readings, a pass and two fails, and one diagnosis of one question: its line counts both" "3 readings, 1 pass of the loop" "$(cv_adv)"
+expect_contains "BF-5b …and the bottom line still names it" "$BF_SAID" "$(bf_bottom)"
+fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 
 section "§TASK: a run with no release row is asked the release approval at the advance to 8 and at the close, and its card asks what the gate owes"
 # fails-when: current 8 or the close admits the run with its card unanswered, or refuses after the typed reply; or the card's owed rows differ from the gate's, or no renewal is put where a fix landed past the approved head.

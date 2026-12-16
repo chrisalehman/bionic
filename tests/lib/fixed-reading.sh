@@ -6,6 +6,7 @@
 #   fr_proof <head> <evidence> <question> <result> <scope> <at>  a reading's proof event
 #   fr_born <row> <evidence>#<n> <at>                        a fix row's born event
 #   fr_landed <row> <commit> <minute>                        its dispatch, green verdict and published, in 2026-11-02T00:<minute>
+#   fr_diagnosis <id> <question> <recorded> <at>             a diagnosis of the question, its opinion passed
 
 fr_record() {
   local k=0
@@ -44,4 +45,8 @@ fr_landed() {
   printf 'run/v1|ev=dispatch|row=%s|name=w-%s|at=2026-11-02T00:%s:00Z\n' "$1" "$1" "$3"
   printf 'run/v1|ev=verdict|row=%s|commit=%s|suite=a.test.sh|result=green|log=/fixture/%s.log|at=2026-11-02T00:%s:10Z\n' "$1" "$2" "$1" "$3"
   printf 'run/v1|ev=published|row=%s|commit=%s|kind=land|by=w-%s|why=landed|at=2026-11-02T00:%s:20Z\n' "$1" "$2" "$1" "$3"
+}
+
+fr_diagnosis() {
+  printf 'run/v1|ev=ruling|id=%s|row=|writer=-|question=%s|recorded=%s|cause=each writer drops its error|belongs=lib/f1.sh|missed=each fix read one writer|adds=20|answer=pass|by=diagnosis|text=one error path for the writers|at=%s\n' "$1" "$2" "$3" "$4"
 }
