@@ -155,12 +155,17 @@ plan_read_rows() {  # <plan> <heading> [key] -> per row, its cells as tab-joined
     function row() { print line(); found = 1 }'
 }
 
+# _PLAN_MINUTES_AWK: `size_minutes(<size cell>)`, the minutes the cell states, its leading whole number; "" when it
+# states none. The one rule a size cell is read by, wherever its row was read.
+_PLAN_MINUTES_AWK='
+  function size_minutes(s) { return match(s, /^[0-9]+/) ? substr(s, 1, RLENGTH) + 0 : "" }'
+
 # <plan> [<id>] -> `<id><TAB><minutes>` per row whose size cell opens with a whole number, or <id>'s alone; 1 none.
 plan_row_minutes() {
   [ -f "${1:-}" ] || return 2
-  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" '
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v want="${2:-}" "$_PLAN_MINUTES_AWK"'
     { split("", c); for (k = 1; k <= NF; k++) { e = index($k, "="); c[substr($k, 1, e - 1)] = substr($k, e + 1) }
-      id = c["id"]; m = match(c["size"], /^[0-9]+/) ? substr(c["size"], 1, RLENGTH) + 0 : "" }
+      id = c["id"]; m = size_minutes(c["size"]) }
     id == "" || m == "" || (want != "" && id != want) { next }
     { print (want == "" ? id "\t" m : m); f = 1 }
     END { exit !f }'

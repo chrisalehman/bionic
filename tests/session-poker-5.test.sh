@@ -1567,8 +1567,7 @@ CL_SH="$TMPROOT/cl-chain.sh"
 # The newest bash on PATH is the shell the hooks run under; the pattern substitution is slow beyond use under macOS's 3.2.
 . "$(dirname "$0")/lib/newest-bash.sh"; CL_BASH="$(ht_newest_bash)"
 cat > "$CL_SH" <<'CL'
-# <hooks dir> <lib dir> chain <plan> -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, their sizes in the
-# plan written, and the seconds it took
+# <hooks dir> <lib dir> chain -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, and the seconds it took
 # <hooks dir> <lib dir> ceiling <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
 export LC_ALL=en_US.UTF-8
 . "$2/loader.sh" 2>/dev/null; export BIONIC_LIB="$2"
@@ -1577,20 +1576,19 @@ eval "$(awk '/^sitrep_chain[(][)] [{]/ { p = 1 } p; p && /^}/ { exit }' "$1/poke
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 case "$3" in
 chain)
-  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s99%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
-  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"; pl="$4"
-  awk 'BEGIN { print "## Tasks\n\n| id | size |\n|----|------|"; for (i = 1; i <= 1200; i++) printf "| R%d | 10 |\n", i }' > "$pl"
-  t0="$(now)"; out="$(sitrep_chain "$pl" "$rows" "" "$edges")"; rc=$?; t1="$(now)"
+  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s10%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
+  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"
+  t0="$(now)"; out="$(sitrep_chain p "$rows" "" "$edges")"; rc=$?; t1="$(now)"
   printf '%s|%s|%s|%s\n' "${#rows}" "$rc" "$out" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')" ;;
 ceiling)
   CF="$4"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
   sitrep_chain p "$5" "" "" > /dev/null ;;
 esac
 CL
-CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" chain "$TMPROOT/cl-plan.md")"
+CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" chain)"
 CL_BYTES="${CL_OUT%%|*}"; CL_REST="${CL_OUT#*|}"; CL_SECS="${CL_OUT##*|}"
 expect_true "CL-1 precondition: the rows are past 64,000 bytes (${CL_BYTES:-none: $CL_OUT})" test "${CL_BYTES:-0}" -ge 64000
-expect_eq "CL-1b …and sitrep_chain over them exits 0 and prints the chain the old count printed: R1 to R4, 40 min, the sizes the plan states, not the 99 the rows were handed" \
+expect_eq "CL-1b …and sitrep_chain over them exits 0 and prints the chain the old count printed: R1 to R4, 40 min, the sizes the rows carry" \
   "0|chain	R1,R2,R3,R4	40" "${CL_REST%|*}"
 expect_true "CL-2 the call over the rows answers in under two seconds (took ${CL_SECS:-none}s)" \
   awk -v s="${CL_SECS:-99}" 'BEGIN { exit !(s < 2) }'

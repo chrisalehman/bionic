@@ -5,6 +5,8 @@
 
 # The sheet names its words as prose, counted with the noun's number.
 bionic_need english.sh english_list
+# A row's size is read by lib/plan-read.sh's one rule for a size cell (`_PLAN_MINUTES_AWK`).
+bionic_need plan-read.sh plan_row_minutes
 
 # The landings in flight: a `ready` with no later published or returned whose carrier (`<pid>:<start>`) is alive
 # by lib/slots.sh's rule. A fact for the next session; nothing here estimates when a landing ends.
@@ -200,14 +202,13 @@ pages_owed() {
 # sitrep_chain <plan> <units_rows output> [<weights>] [<units_edges output>] -> `chain<TAB><ids,…><TAB><min>`, `none`
 # or `cycle<TAB><ids,…>`, rc 2 unread: the heaviest chain of open tasks, each at its size or its `W<TAB><id><TAB><min>`
 # weight, a verify or walk task ahead of every integrate task unless that edge closes a cycle. A task's size is its
-# minutes as the plan states them (lib/plan-read.sh `plan_row_minutes`), 0 when it states none.
+# rows' size slot read by `size_minutes`, 0 when it states none: the rows in hand are the table's one walk.
 sitrep_chain() {
-  local out n=0 l m=""
+  local out n=0 l
   while IFS= read -r l; do n=$((n + 1)); done <<< "$2"  # the writer ceiling: the rows' lines, 1 for none, counted by read (a pattern pass over the bytes grows with their square)
-  bionic_need plan-read.sh plan_row_minutes && m="$(plan_row_minutes "$1" 2>/dev/null)"
-  out="$( { printf '%s\n' "$2" | M="$m" awk -F'\t' 'BEGIN { n = split(ENVIRON["M"], L, "\n"); for (i = 1; i <= n; i++) { split(L[i], f, "\t"); mm[f[1]] = f[2] } }
+  out="$( { printf '%s\n' "$2" | awk -F'\t' "$_PLAN_MINUTES_AWK"'
     { s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k) } s == "pending" || s == "active" {
-      printf "U\t%s\t%d\t%s\n", $1, mm[$1] + 0, k }'
+      printf "U\t%s\t%d\t%s\n", $1, size_minutes($7) + 0, k }'
     printf '%s\n' "${3:-}"
     if [ -n "${4+x}" ]; then printf '%s\n' "$4"; else units_edges "$1" 2>/dev/null; fi | awk -F'\t' 'NF >= 2 { printf "E\t%s\t%s\n", $1, $2 }'
   } | awk -F'\t' '
@@ -246,8 +247,8 @@ sitrep_chain() {
 # task held on you. A build task is scaled by the ratio, others and a held task at face value; a running task weighs
 # what it has left since its first launch, never under its cadence (else 15 min). Whole minutes, half up.
 sitrep_close_weights() {
-  { printf '%s\n' "$1" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k); z = 0
-      if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH); t = $2; gsub(/^[ \t]+|[ \t]+$/, "", t); print "U\t" $1 "\t" t "\t" k "\t" z "\t" s }'
+  { printf '%s\n' "$1" | awk -F'\t' "$_PLAN_MINUTES_AWK"'NF >= 10 { s = tolower($10); gsub(/[ \t]/, "", s); k = tolower($3); gsub(/[ \t]/, "", k)
+      z = size_minutes($7) + 0; t = $2; gsub(/^[ \t]+|[ \t]+$/, "", t); print "U\t" $1 "\t" t "\t" k "\t" z "\t" s }'
     printf '%s\n' "$4" | awk 'NF { print "L\t" $0 }'
     printf '%s\n' "$5" | awk -F'\t' 'NF >= 2 { print "N\t" $1 "\t" $2 "\t" $3 }'
   } | awk -F'\t' -v now="$2" -v ratio="$3" "$(_sitrep_label_awk)"'
@@ -595,23 +596,26 @@ _sitrep_entries() {
   _line_entries "$1" "" 2>/dev/null
 }
 
-# sitrep_queue_says <record> <plan> <units_rows output> -> the status line's tail: the landings in progress, the
-# landings queued in record order and the last landed, by the sheet's labels and words; nothing for none. One program
-# reads the entries, the task rows and the published facts.
+# sitrep_queue_says <record> <plan> <units_rows output> -> the status mode's one read of the task rows: per row not
+# dropped `R<TAB>L` when landed, else `R<TAB>P`, as the task count reads them; then `T<TAB>` and the status line's tail:
+# the landings in progress, the landings queued in record order and the last landed, by the sheet's labels and words,
+# empty for none. One program reads the entries, the task rows and the published facts; with the facts unread, no tail.
 sitrep_queue_says() {
-  local ent rows="$3"
-  _sitrep_facts_at "$2" || return 2
+  local ent rows="$3" tail=1
+  _sitrep_facts_at "$2" || { tail=0; _PROOF_FACTS_FILE=""; _PROOF_FACTS_TEXT=""; }
   ent="$(_sitrep_entries "$1")"
   { [ -z "$ent" ] || printf 'E\t%s\n' "${ent//$'\n'/$'\n'E$'\t'}"
     [ -z "$rows" ] || printf 'U\t%s\n' "${rows//$'\n'/$'\n'U$'\t'}"
     [ -n "$_PROOF_FACTS_FILE" ] || printf '%s' "$_PROOF_FACTS_TEXT"
-  } | LC_ALL=C awk -F'\t' "$(_sitrep_label_awk)$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
+  } | LC_ALL=C awk -F'\t' -v tail="$tail" "$(_sitrep_label_awk)$_LINE_FIELDS_AWK$_PATROL_ISO_AWK$_SITREP_EPOCH_AWK$_SITREP_QUEUE_AWK$_SITREP_LANDED_AWK"'
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function say(t) { out = out (out == "" ? "" : " · ") t }
     line_kv_of($0, "ev") == "published" { landed_take($0); next }
-    $1 == "U" && NF >= 11 { s = tolower(trim($11)); if (s == "dropped") next; n++; id[n] = trim($2); at[id[n]] = n; stp[n] = trim($3); st[n] = s }
+    $1 == "U" && NF >= 11 { s = tolower(trim($11)); if (s == "dropped") next; n++; id[n] = trim($2); at[id[n]] = n; stp[n] = trim($3); st[n] = s
+      print "R\t" ((s == "landed") ? "L" : "P") }
     $1 == "E" && NF >= 8 { nq++; qr[nq] = $2; qc[nq] = $7; qo[nq] = $8 }
     END {
+      if (!tail) exit
       for (q = 1; q <= nq; q++) {
         i = at[qr[q]]; if (i == "" || st[i] != "active" || (i in placed)) continue
         placed[i] = 1; w = queue_word(qc[q], qo[q])
@@ -620,7 +624,7 @@ sitrep_queue_says() {
       if (queued != "") say(queued " queued")
       for (i = 1; i <= n; i++) if (st[i] == "landed" && (id[i] in land) && (last == "" || land[id[i]] + 0 >= land[id[last]] + 0)) last = i
       if (last != "") say("last landed " label(id[last]))
-      print out
+      print "T\t" out
     }' - ${_PROOF_FACTS_FILE:+"$_PROOF_FACTS_FILE"}
 }
 
@@ -744,10 +748,10 @@ sitrep_work() {
   { printf '\034U\n%s\n\034G\n' "$rows"; ! bionic_need units.sh units_growth || units_growth "$plan" "$rows" 2>/dev/null
     printf '\034N\n%s\n\034L\n' "$6"
     sitrep_facts "$plan" published | awk -F'|' "$_READER_AWK"'{ print line_kv("row") "\t" line_kv("at") }'
-  } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK"'
+  } | awk -F'\t' -v now="$now" "$_PATROL_ISO_AWK$_PLAN_MINUTES_AWK"'
     function norm(s) { if (length(s) == 17 && substr(s, 17, 1) == "Z") return substr(s, 1, 16) ":00Z"; return s }
     substr($0, 1, 1) == "\034" { md = substr($0, 2); next }
-    md == "U" { if (NF < 10) next; s = tolower($10); gsub(/[ \t]/, "", s); z = 0; if (match($7, /^[0-9]+/)) z = substr($7, RSTART, RLENGTH)
+    md == "U" { if (NF < 10) next; s = tolower($10); gsub(/[ \t]/, "", s); z = size_minutes($7)
       t = tolower($3); gsub(/[ \t]/, "", t); n++; id[n] = $1; sz[n] = z + 0; st[n] = s; kd[n] = t; next }
     md == "G" { if ($2 == "added") join[$1] = 1; next }
     md == "N" { if (NF) launch[$1] = $2; next }
@@ -998,7 +1002,7 @@ sitrep_forecast_end() {
     match($0, /^[0-9]+(\.[0-9]+)?[hm]?$/) { v = $0 + 0; if (v > 0) { if ($0 ~ /m$/) print v; else print v * 60 } }')"
   if [ -n "$fc" ]; then span="$fc"; which="the $(sitrep_dur "$fc") forecast"
   else
-    span="$(printf '%s\n' "$2" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s) } s != "dropped" && match($7, /^[0-9]+/) { t += substr($7, RSTART, RLENGTH) } END { print t + 0 }')"
+    span="$(printf '%s\n' "$2" | awk -F'\t' "$_PLAN_MINUTES_AWK"'{ s = tolower($10); gsub(/[ \t]/, "", s) } s != "dropped" { t += size_minutes($7) } END { print t + 0 }')"
     which="the plan's $span min"
   fi
   printf '%s\t%s\n' "$(awk -v a="$appr" -v s="$span" 'BEGIN { printf "%d", a + s * 60 }')" "$which"
@@ -1117,8 +1121,8 @@ sitrep_gather() {
   fi
   edges="$(units_edges "$plan" 2>/dev/null)"
   if [ "$mode" = status ]; then
-    sit="$(printf '%s\n' "$rows" | awk -F'\t' 'NF >= 10 { s = tolower($10); gsub(/^[ \t]+|[ \t]+$/, "", s); if (s != "dropped") print "R\t" ((s == "landed") ? "L" : "P") }')"
-    SG_QUEUE="$(sitrep_queue_says "$rec" "$plan" "$rows")"
+    sit="$(sitrep_queue_says "$rec" "$plan" "$rows")"
+    case "$sit" in *T$'\t'*) SG_QUEUE="${sit##*T$'\t'}" ;; esac
   else
   ledges="$(printf '%s\n' "$edges" | awk -F'\t' 'NF >= 2 { print "E\t" $1 "\t" $2 }')"
   lheld="$(_units_live "$plan" 2>/dev/null | awk -F'\t' '$2 == "active" && $6 != "" { print $1 "\t" $6 }' \
@@ -1336,7 +1340,7 @@ SITREP_SIT
   clab=""
   if [ -n "$cids" ] && [ "$mode" = sheet ]; then
     clab="$(printf '%s\n' "$cids" | tr ',' '\n' | while IFS= read -r k; do [ -z "$k" ] || sitrep_task_label "$rows" "$k"; done | awk 'NF' | paste -sd' ' - | sed 's/ / → /g')"
-    csz="$(printf '%s\n' "$rows" | awk -F'\t' -v c=",$cids," 'index(c, "," $1 ",") { m = 0; if (match($7, /^[0-9]+/)) m = substr($7, RSTART, RLENGTH); t += m } END { print t + 0 }')"
+    csz="$(printf '%s\n' "$rows" | awk -F'\t' -v c=",$cids," "$_PLAN_MINUTES_AWK"'index(c, "," $1 ",") { t += size_minutes($7) } END { print t + 0 }')"
     SG_K_CHAIN="$clab, $csz min"
   fi
   SG_K_UNSCALED="-"; SG_K_WAITS="no"

@@ -188,7 +188,8 @@ section "BUDGET — the turn end folding the log four times is caught on the spe
 # lib/run.sh `run_open`), and its starts stay within the ceiling, its log reads at 11,701 lines stay within a tenth of those
 # at 1,914, and its starts at 15 ms plus own work within half the deadline its wall cuts at (sc_deadline: the host's limit
 # less the margin). Starts and bytes are the tool's `count`; own work is the best of three `time` runs less the starts at the
-# start cost measured beside it. A plant the turn end no longer reaches is caught by its reads (B0 meta).
+# start cost measured beside it. A plant the turn end no longer reaches is caught by its reads (B0 meta). The turn end
+# printing to the person is caught on its untraced timed run (B0 …silent).
 BT_SH="$SANDBOX/budget.sh"
 cat > "$BT_SH" <<'BT'
 . "$1/tools/speed.sh" || exit 1
@@ -221,7 +222,10 @@ bt_hook() {
   flat="$(awk -v a="$(bt_v log_read "$l")" -v b="$(bt_v log_read "$s")" -v k="$6" -v x="$(bt_log "$BT_L")" -v y="$(bt_log "$BT_S")" \
     'BEGIN { if (a == "" || b == "") print "unread"; else if (a - k * x <= (b - k * y) * 1.1) print "flat"; else print "grows" }')"
   echo "hook-timeout: $2 $1: long $l; short $s → bytes $flat; starts at 15 ms plus own work, own work, half the deadline: $sum"
-  o="$(cat "$BT_L/plain/out/count-$1.out" 2>/dev/null)"; e="$(cat "$BT_L/plain/out/count-$1.err" 2>/dev/null)"
+  # What the hook prints is read from its first timed run, which runs untraced: the count exports xtrace to every shell
+  # the hook starts, and one without BASH_XTRACEFD (bash 3.2 as /bin/sh) traces to the hook's stderr.
+  o="$(cat "$BT_L/plain/out/$1-1.out" 2>/dev/null)"; e="$(cat "$BT_L/plain/out/$1-1.err" 2>/dev/null)"
+  expect_true "$2 $1 meta: its first timed run kept what it printed" test -f "$BT_L/plain/out/$1-1.out" -a -f "$BT_L/plain/out/$1-1.err"
   expect_regex "$2 $1 answered as at its far side: exit $3, the log read" "^starts=[1-9][0-9]* rc=$3 log_read=[1-9]" "$l"
   if [ "$4" = SILENT ]; then expect_eq "$2 $1 …silent" "" "$o$e"; else expect_contains "$2 $1 …$4" "$4" "$e"; fi
   set -- "$1" "$2" ${sum:-9 9 0} "$5" "$6"
