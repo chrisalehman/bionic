@@ -29,6 +29,8 @@
 #            working head; a row saying none lists none.
 #   §FIXES-READ a review whose question is unconfirmed is briefed to read the fixes alone: from the failed reading's
 #            head to the working head, its findings and each fix task with its landing.
+#   §DIAGNOSIS-READ a review after a failed confirming read and its diagnosis holds the diagnosis and asks whether
+#            its cause is gone.
 
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
@@ -575,5 +577,50 @@ expect_eq "FX-1 AC-3.4 the brief renders (exit 0): the range runs from the faile
     "finding $FX_EV#1: S2 on lib/f1.sh:1 the f1 writer drops its error" "fix F1: $FX_EV#1, landed at $FX_F1" \
     "finding $FX_EV#2: S2 on lib/f2.sh:1 the f2 writer drops its error" "fix F2: $FX_EV#2, landed at $FX_F2")" "$RC|$(fx_lines)"
 expect_absent "FX-1b …and names no range from the plan's base (FX-1 read the range line)" "Reviewed range: ${FX_B:0:7}" "$(fx_lines)"
+
+section "§DIAGNOSIS-READ: the brief of the review after a failed confirming read holds its diagnosis and asks whether the cause is gone"
+# FIXTURE FIDELITY: §FIXES-READ's world, a second failed adversarial reading at the first fix's head, a diagnosis of the
+# question recorded after it and one before, and a fix of the second reading landed; the real verb.
+# fails-when: the brief reads only the plan's section, so the diagnosis is missing; it prints the older diagnosis; it
+# does not ask whether the cause is gone; or a brief whose failed reading is the question's first prints one.
+DR="$(make_repo brief-diagnosis)"; ( cd "$DR" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
+DR_B="$(git -C "$DR" rev-parse HEAD)"
+DR_C="$(s57_commit "$DR" lib/x.sh 'T1: the code')"; DR_F1="$(s57_commit "$DR" lib/f1.sh T31)"; DR_F2="$(s57_commit "$DR" lib/f1.sh T32)"
+DRBD="$DR/.bionic/docs/record/wave-01-fixture/briefs"; mkdir -p "$DRBD"
+DR_R1=record/wave-01-fixture/critic-adversarial.md; DR_R2=record/wave-01-fixture/critic-adversarial-2.md
+DRP="$DR/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md"; mkdir -p "${DRP%/*}"
+fr_page "$DR_B" T31 lib/f1.sh T32 lib/f1.sh > "$DRP"
+bind_marker "$DR" "$DRP"
+fr_record "${DR_B:0:10}" "${DR_C:0:10}" adversarial fail piece 1 > "$DR/.bionic/docs/$DR_R1"
+fr_record "${DR_C:0:10}" "${DR_F1:0:10}" adversarial fail piece 1 > "$DR/.bionic/docs/$DR_R2"
+dr_at() { bash -c '. "$1/time.sh" && iso_epoch "$2"' _ "${S46_LIB%/*}" "$1"; }
+dr_diag() {  # <id> <at> <cause>
+  printf 'run/v1|ev=ruling|id=%s|row=|writer=-|question=adversarial|recorded=%s|cause=%s|belongs=lib/f1.sh|missed=each fix read one writer|adds=20|opinion=o1|answer=pass|by=diagnosis|text=one error path for the writers|at=%s\n' \
+    "$1" "$(dr_at "$2")" "$3" "$2"
+}
+dr_log() {  # <with the second reading: yes|no>
+  printf 'run/v1|ev=step|n=%s|at=2026-11-02T00:00:0%sZ\n' 4 1 5 2 6 3
+  fr_proof "$DR_C" "$DR_R1" adversarial fail piece 2026-11-02T00:02:00Z
+  fr_born T31 "$DR_R1#1" 2026-11-02T00:03:00Z; fr_landed T31 "$DR_F1" 04
+  dr_diag rdg-old 2026-11-02T00:04:30Z 'an older cause'
+  [ "$1" = yes ] || return 0
+  fr_proof "$DR_F1" "$DR_R2" adversarial fail piece 2026-11-02T00:05:00Z
+  dr_diag rdg-new 2026-11-02T00:06:00Z 'each writer drops its own error'
+  fr_born T32 "$DR_R2#1" 2026-11-02T00:06:30Z; fr_landed T32 "$DR_F2" 07
+}
+dr_lines() { /usr/bin/grep -E '^(Failed reading|Diagnosis|Is the cause gone)' "$DRBD/$1.md" || :; }
+dr_log yes > "$(run_log "$DRP")"; seal_fixture "$DRP"
+poke "$DR" brief R1 dr-R1
+expect_eq "DR-1 AC-5.4 the brief renders (exit 0): the failed confirming read, then the diagnosis recorded since it, then the question whether its cause is gone" \
+  "0|$(printf '%s\n' "Failed reading (adversarial): $DR_R2 at $DR_F1" \
+    "Diagnosis rdg-new (adversarial): the cause, each writer drops its own error · where it belongs, lib/f1.sh · why the last attempt missed it, each fix read one writer · what the fixes change, one error path for the writers" \
+    "Is the cause gone? Say in your record whether the working head still holds this cause, beside each finding above.")" \
+  "$RC|$(dr_lines dr-R1)"
+expect_absent "DR-1b …and not the diagnosis recorded before that read (DR-1 read the lines)" "an older cause" "$(dr_lines dr-R1)"
+dr_log no > "$(run_log "$DRP")"; seal_fixture "$DRP"
+poke "$DR" brief R1 drfirst-R1
+expect_eq "DR-2 a brief whose failed reading is the question's first names its reading and no diagnosis (exit 0)" \
+  "0|Failed reading (adversarial): $DR_R1 at $DR_C" "$RC|$(dr_lines drfirst-R1)"
+[ "$RC" = 0 ] || printf '%s\n' "$OUT" | sed 's/^/    | /'
 
 finish
