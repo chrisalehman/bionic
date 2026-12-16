@@ -30,8 +30,7 @@
 # runs under its ancestor's admission. An unwritable store: it runs unadmitted, with one line.
 # A command that exits 0 with a line in the BIONIC_NOT_ADMITTED file the shim names is recorded 75.
 #
-# A command that exits 0 after a suite of it exited n (the runner's line in BIONIC_TEST_PROGRESS) is recorded n,
-# save a suite the runner's not-admitted line names: it was never judged, so the run is recorded 75.
+# A command that exits 0 after a suite of it exited n (the runner's line in BIONIC_TEST_PROGRESS) is recorded n.
 #
 # --detach prints one line and copies the log every BIONIC_RUN_POLL seconds:
 #   booked: started pid=<pid> log=<path> run=<id>
@@ -603,10 +602,7 @@ else
 fi
 BOOKED_PROG="${BIONIC_TEST_PROGRESS:-}"
 
-# booked_suite_rc — a 0 over a suite that exited otherwise: RUN_RC becomes the first such suite's exit. A suite the
-# runner's note names as not admitted is skipped: its line holds the suite's own exit, but the runner judged it never
-# run, so it is no failure and the note makes the run 75.
-booked_suite_rc() {
+booked_suite_rc() {  # a 0 over a suite that exited otherwise: RUN_RC is its exit, bar one the note names
   local rc
   [ "$RUN_RC" -eq 0 ] && [ -n "$BOOKED_PROG" ] && [ -s "$BOOKED_PROG" ] || return 0
   rc="$(tail -c +"$((BOOKED_PROG_AT + 1))" "$BOOKED_PROG" 2>/dev/null \
