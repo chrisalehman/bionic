@@ -85,10 +85,12 @@ _run_ruled() {  # <plan> -> the facts the calls are drawn from, and the step-3 a
   reader_kinds "$(reader_log "$1")" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
 }
 
-# run_counts <plan> <project root> [<instant>] -> the run's counts over the facts written by <instant>, else now, one
-# line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n> waived=<n> · calls=<n>`
-# and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand, planned those its approved
-# text held; a full run is a regression proof; a waived criterion is never met; the calls are run_calls's. 2 unread.
+# run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by
+# <instant>, else now, one line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n>
+# waived=<n> · calls=<n>` and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand,
+# planned those its approved text held; a full run is a regression proof; a waived criterion is never met; the calls are
+# run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes them, so neither is
+# read twice. 2 unread.
 run_counts() {
   local plan="$1" root="$2" on="${3:-}" facts cells rows calls rc
   bionic_need proof.sh _proof_ask && bionic_need units.sh units_rows && bionic_need owed.sh owed_plan_rows || return 2
@@ -96,8 +98,8 @@ run_counts() {
   facts="$(_proof_ask "$plan" reader_facts "$plan")" || return 2
   facts="$(printf '%s\n' "$facts" | awk -F'|' -v t="$on" "$_LINE_FIELDS_AWK"'(a = line_kv("at")) == "" || a <= t')"
   cells="$(reader_facts() { printf '%s\n' "$facts"; }; reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
-  rows="$(owed_plan_rows "$plan")" || rows=""
-  calls="$(run_calls "$plan" "$root" "$on" "$rows")" || return 2
+  if [ $# -ge 5 ]; then rows="$4"; calls="$5"
+  else rows="$(owed_plan_rows "$plan")" || rows=""; calls="$(run_calls "$plan" "$root" "$on" "$rows")" || return 2; fi
   printf '%s\n' "$facts" | UNITS="$(units_rows "$plan" 2>/dev/null)" ROWS="$rows" CELLS="$cells" CALLS="$calls" awk -F'|' "$_LINE_FIELDS_AWK"'
     BEGIN {
       n = split(ENVIRON["UNITS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 10) { t++; row[f[1]] = 1 }
@@ -2094,8 +2096,21 @@ RR_MATRIX
     RR_AGAIN="release-approval$([ "$RR_PREVIEW" != yes ] || printf ' --preview') $PV_PLAN"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_header release; RR_REL="$(printf '%s\n' "$RR_ANS" | sed -n 's/^release=//p')"
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_landed; RR_LANDED_IDS=" $(printf '%s\n' "$RR_ANS" | sed -n 's/.*|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ')"
-    set -- $(units_rows "$PV_PLAN" 2>/dev/null | awk -F'\t' -v l="$RR_LANDED_IDS" 'NF >= 10 { t++; if (index(l, " " $1 " ")) n++ } END { print t + 0, n + 0 }')
-    RR_TOTAL="${1:-0}"; RR_LANDED="${2:-0}"
+    # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
+    # end and the replay line's `at=`; acts after the card count in landing-report, not here.
+    RR_AT="$(iso_now)"
+    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
+    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
+    RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS")" || poker_fold_unread "$RR_AGAIN"
+    # The tasks and criteria are the run's counts at the page's instant, the ones the entry and the pull request print.
+    RR_COUNTS="$(run_counts "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS" "$RR_HH")" || poker_fold_unread "$RR_AGAIN"
+    RR_TOTAL=0; RR_LANDED=0; RR_ACT=0; RR_ACW=0
+    for line in ${RR_COUNTS%% · calls=*}; do
+      case "$line" in tasks=*) RR_TOTAL="${line#*=}" ;; landed=*) RR_LANDED="${line#*=}" ;;
+        criteria=*) RR_ACT="${line#*=}" ;; waived=*) RR_ACW="${line#*=}" ;; esac
+    done
+    RR_CALLF=""
+    case "$RR_HH" in *$'\n'*) RR_CALLF="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
 
     RR_N=0; RR_ASIDE=""; RR_FASKS=""
     RR_KIND=(); RR_KEY=(); RR_DO=(); RR_ELSE=(); RR_WHYS=(); RR_SUBJ=(); RR_DLAB=(); RR_OLAB=(); RR_DDO=(); RR_ODO=(); RR_PICK=(); RR_STATED=()
@@ -2132,7 +2147,7 @@ RR_WAIVES
     # Rows, as `rr_rows` rules them: proved when discharged and ruled, waived when ruled waived. Every other row is a
     # decision: a discharged `awaits` row the user's to confirm or waive, any other waived or run. The step is the
     # reader's `step`, the plan's `current:` only where the log has none.
-    RR_ACT=0; RR_ACP=0; RR_ACY=0; RR_ACW=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
+    RR_ACP=0; RR_ACY=0; RR_ACU=0; RR_ACA=0; RR_ACR=0; RR_ACC=0; RR_ACL=0; RR_MISS=""; RR_OWED=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_step; RR_CUR="$(printf '%s\n' "$RR_ANS" | sed -n 's/^n=//p')"
     if ! RR_ROWS="$(rr_rows "$PV_PLAN" "${RR_CUR:-$PV_CUR}" "$RR_HEAD")"; then
       die "REFUSED — the release approval card asks walls.sh for each matrix row's ruling, and $BIONIC_LIB/walls.sh cannot be loaded or the run's facts could not be read; nothing is written. Run again: bash ${HOOK_DIR}/session-poker.sh $RR_AGAIN"
@@ -2140,13 +2155,12 @@ RR_WAIVES
     fi
     while IFS=$'\037' read -r ac tier st au ruled person reason; do
       [ -n "$ac" ] || continue
-      RR_ACT=$((RR_ACT + 1))
       if [ "$ruled" = 1 ] && [ "$st" = discharged ]; then
         RR_ACP=$((RR_ACP + 1))
         [ "$person" != confirmed ] || RR_ACY=$((RR_ACY + 1))
         continue
       fi
-      if [ "$ruled" = 1 ] && [ "$st" = waived ]; then RR_ACW=$((RR_ACW + 1)); continue; fi
+      [ "$ruled" != 1 ] || [ "$st" != waived ] || continue
       # A row owed at a later step is no decision; the bottom line names it, so it never says every criterion is
       # proved while one is pending.
       case "$ruled" in
@@ -2424,15 +2438,7 @@ RR_AGAINST_EOF
       RR_REVIEWS="${RR_REVIEWS}$mk $q — $nm$why$clands"$'\n'
     done
 
-    # The hand-holds run from the plan's approval (`hand_holds_window`) to this render, whose instant is the page's
-    # end and the replay line's `at=`; acts after the card count in landing-report, not here.
-    RR_AT="$(iso_now)"
-    # The plan's rows against its approved text, none when none is kept; the sheet's line takes them, asked first.
-    RR_PROWS="$(owed_plan_rows "$PV_PLAN")" || RR_PROWS=""
     RR_SOFAR="$(sitrep_so_far "$PV_PLAN" "$RR_PROWS" --no-rows)"
-    RR_HH="$(run_calls "$PV_PLAN" "$PV_REPO" "$RR_AT" "$RR_PROWS")" || poker_fold_unread "$RR_AGAIN"
-    RR_CALLF=""
-    case "$RR_HH" in *$'\n'*) RR_CALLF="${RR_HH#*$'\n'}"; RR_HH="${RR_HH%%$'\n'*}" ;; esac
     RR_HAP="record/$(proof_plan_slug "$PV_PLAN")/hand-acts.md"; rr_hand_list
 
     # The cap on tests and the copies, from the newest check proof's log; one at an earlier head says which.

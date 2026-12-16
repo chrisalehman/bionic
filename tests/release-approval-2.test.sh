@@ -842,6 +842,14 @@ expect_eq "RC-1 AC-25.1 AC-27.1 past every fact: one line of counts, each sort t
 expect_eq "RC-2 at 10:41:30 only the raise is written by then: the later calls, the waiver and the full run are not counted" \
   "run: tasks=3 landed=0 planned=3 added=0 · full-runs=0 · criteria=2 met=1 waived=0 · calls=1 raise=1" \
   "$(rn_counts 2026-10-12T10:41:30Z)"
+# The card's title and acceptance line against the entry's line, both over the run RC-1 counts.
+rc_card() { fc_out awk 'match($0, / [0-9]+ of [0-9]+ tasks landed/) { split(substr($0, RSTART + 1), a, " "); l = a[1]; t = a[3] }
+  /acceptance/ && match($0, /[0-9]+ of [0-9]+ criteri(on|a) proved/) { split(substr($0, RSTART), a, " "); c = a[3]; w = 0
+    if (match($0, /[0-9]+ waived by you/)) w = substr($0, RSTART, RLENGTH) + 0 }
+  END { printf "landed=%s tasks=%s criteria=%s waived=%s", l, t, c, w }'; }
+expect_eq "RC-3 AC-25.1 the card prints the tasks landed, the criteria and the waived the entry folds over the same run" \
+  "landed=0 tasks=3 criteria=2 waived=1|landed=0 tasks=3 criteria=2 waived=1" \
+  "$(rc_card)|$(rn_counts 2026-10-15T00:00:00Z | awk '{ for (i = 1; i <= NF; i++) { split($i, k, "="); v[k[1]] = k[2] } } END { printf "landed=%s tasks=%s criteria=%s waived=%s", v["landed"], v["tasks"], v["criteria"], v["waived"] }')"
 
 section "§AMENDMENTS: the line of calls counts each amendment of the approved plan, and calls.md lists each with the person's words and what it adopted"
 # fails-when: an amendment is on no line of the card; calls.md omits it, its words, what it adopted or the minutes of the
