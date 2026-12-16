@@ -1238,19 +1238,19 @@ expect_contains "LF-4b …and its part line names the working branch and the che
   "|ev=published|part=reviews|commit=$LF_T4|branch=wave/01-fixture|tree=$RLF|by=T4|at=" "$(lf_ev reviews)"
 
 
-section "§STANDING: instruct '<words>' records a standing instruction in the person's typed words as one event of the run (REQ-6 AC-6.1)"
-# fails-when: the verb writes its event without the check of typed words, or writes none, or numbers a second one I1.
+section "§STANDING: instruct records a standing instruction in the person's latest message as one event of the run (REQ-6 AC-6.1)"
+# fails-when: the verb writes its event with words of its caller's, or writes none, or numbers a second one I1.
 RST="$(make_repo standing)"; STG_P="$(s34_plan "$RST" 4)"
 ST_LOG="$(run_log "$STG_P")"
 st_ev() { /usr/bin/grep -c '|ev=instruct|' "$ST_LOG" 2>/dev/null; }
-said_as typed "$RST" 'push as the named account only' 'keep each reply under ten lines'
-spoke "$RST" instruct 'push as the named account only'
-expect_eq "ST-1 the words the person typed are given (exit 0): one instruct event, I1, carrying them" "0|1" \
+said_as typed "$RST" 'push as the named account only'
+spoke "$RST" instruct
+expect_eq "ST-1 the person's latest message is given (exit 0): one instruct event, I1, carrying it" "0|1" \
   "$RC|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I1|said=push as the named account only|' "$ST_LOG")"
 spoke "$RST" instruct 'words nobody typed'
-expect_eq "ST-2 words no prompt holds are refused (exit 1), naming the miss, and no event is written" "1|1|1" \
-  "$RC|$(outg -c 'stand in no prompt the user typed')|$(st_ev)"
-spoke "$RST" instruct 'keep each reply under ten lines'
+expect_eq "ST-2 words passed to the verb are its usage error (exit 2), and no event is written" "2|1" "$RC|$(st_ev)"
+said_as typed "$RST" 'keep each reply under ten lines'
+spoke "$RST" instruct
 expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 # fails-when: a disposal to the person's file takes only typed words through said_check, so a fate the person ruled by
@@ -1273,8 +1273,63 @@ poke "$RST" instruct dispose I1 file --by D1
 expect_eq "ST-7 instruct dispose I1 file --by D1 exits 0 on the ruling alone: one disposal whose said= holds D1's title and the person's reply, by=D1" "0|1" \
   "$RC|$(/usr/bin/grep -cF "|ev=instruct|act=disposed|id=I1|to=file|said=$ST_T1 — \"2\"|by=D1|" "$ST_LOG")"
 [ "$RC" = 0 ] || show_out 4
-said_as typed "$RST" 'go on | stop' 'that is all | thanks'; spoke "$RST" instruct 'go on | stop'; ST_B="$RC"; spoke "$RST" end 'that is all | thanks'
+said_as typed "$RST" 'go on | stop'; spoke "$RST" instruct; ST_B="$RC"; said_as typed "$RST" 'that is all | thanks'; spoke "$RST" end
 expect_eq "ST-8 instruct and end take words holding a bar, each as ¦" "0|1|0|1" "$ST_B|$(grep -c '|id=I3|said=go on ¦ stop|' "$ST_LOG")|$RC|$(grep -c '|ev=abandon|said=that is all ¦ thanks|' "$ST_LOG")"
+
+section "§ACT-LATEST: an act the person starts records their latest whole message, its id and its session, and prints none of it"
+# fails-when: an act reads a words argument, takes the first message of the run, takes a teammate's entry as the
+# person's, writes no message= or session=, prints the words, or writes an event when no message can be read.
+RAL="$(made_repo act-latest)"; ALP="$(s34_plan "$RAL" 4)"; ALL="$(run_log "$ALP")"; git -C "$RAL" branch wave/01-fixture
+AL_W='zebra-17 is the latest word'
+said_as typed "$RAL" 'an older message, not the act' "$AL_W"; said_as teammate "$RAL" 'a teammate wrote this after'
+AL_TX="$SAID_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$SP_SCR/lib" "$RAL")/$SID.jsonl"
+AL_ID="$(jq -r 'select(.origin.kind? == "human") | .uuid' "$AL_TX" | tail -1)"
+expect_contains "AL-0 the fixture's latest typed entry has an id" "-" "$AL_ID"
+al_n() { /usr/bin/grep -c "${1%|}|\(.*|\)\{0,1\}${2:-said}=$AL_W|message=$AL_ID|session=$SID|" "$ALL"; }  # <event prefix> [<field>]
+AL_OUT=""; AL_RC=""; al() { spoke "$RAL" "$@"; AL_OUT="$AL_OUT$OUT"; AL_RC="$AL_RC$RC "; }
+al instruct; al instruct dispose I1 file; al instruct lift I1; al order; al order lift; al task-add T5 --drop; al check-from
+expect_eq "AL-1 instruct, its home in the person's file, its lift, order, its lift, a drop and check-from take no words and exit 0" \
+  "0 0 0 0 0 0 0 " "$AL_RC"
+expect_eq "AL-2 …each event holds the latest message, its id and the session: given, disposed, lifted, order given and lifted, drop, judge" \
+  "1 1 1 1 1 1 1" "$(al_n '|ev=instruct|act=given|id=I1|') $(al_n '|ev=instruct|act=disposed|id=I1|to=file|') $(al_n '|ev=instruct|act=lifted|id=I1|') $(al_n '|ev=order|act=given|') $(al_n '|ev=order|act=lifted|') $(al_n '|ev=drop|row=T5|' why) $(al_n '|ev=approval|key=judge|')"
+expect_eq "AL-3 …and no line they print holds the words" "0" "$(printf '%s\n' "$AL_OUT" | /usr/bin/grep -c zebra-17)"
+AL_U=""; for a in 'end words' 'order words' 'task-add T5 --drop words' 'instruct lift I1 words'; do
+  # shellcheck disable=SC2086  # each case's words split as the verb's operands
+  spoke "$RAL" $a; AL_U="$AL_U$RC "; done
+spoke "$RAL" check-from 'the person said so'; AL_U="$AL_U$RC "
+expect_eq "AL-4 an act passed words is its usage error (exit 2) and writes nothing" "2 2 2 2 2 |1" \
+  "$AL_U|$(/usr/bin/grep -c '|ev=order|act=given|' "$ALL")"
+RAN="$(made_repo act-unread)"; ANP="$(s34_plan "$RAN" 4)"; spoke "$RAN" end
+expect_eq "AL-5 with no transcript to read, end is refused (exit 1) saying no message was read, and no end is written" "1|1|0" \
+  "$RC|$(outg -c 'no message the person typed')|$(/usr/bin/grep -c '|ev=abandon|' "$(run_log "$ANP")")"
+spoke "$RAL" end
+expect_eq "AL-6 end on the latest message (exit 0): the hand end and the abandon each hold it, its id and the session" "0|1|1" \
+  "$RC|$(/usr/bin/grep -c "|ev=hand|what=end|.*message=$AL_ID|session=$SID|.*why=$AL_W|" "$ALL")|$(al_n '|ev=abandon|')"
+
+section "§AGAIN-ASK: a deferral carried a second time is an ask the Step 1 card opens and the person's reply answers"
+# fails-when: the card reads words from the requirements file's again: line, opens no ask, renders before the reply,
+# or leaves the ask open once the reply is read.
+RAG="$(make_repo again-ask)"; AGP="$(s34_plan "$RAG" 1)"; AGL="$(run_log "$AGP")"
+AGR="$RAG/.bionic/docs/specs/epic-99-fixture/wave-01-fixture.requirements.md"; mkdir -p "$RAG/.bionic/docs/record/w0"
+printf '## Deferrals\n\ndeferred: r/n.md#q-1 2 reach "t" stated="-" from=wz\n' > "$RAG/.bionic/docs/record/w0/continuation.md"
+ag_req() { printf '%s\n' '# requirements' '' '## Goal' '' 'A goal.' '' '## Not Doing' '' '- Nothing.' '' \
+  '## Requirements and acceptance criteria' '' '### REQ-1 — one' '' 'It holds.' '' 'provenance: user 2026-10-13 "do it"' \
+  '- AC-1.1 the criterion. Fails when: it does not hold.' '' '## Inherited deferrals' '' "again: r/n.md#q-1${1:-}" > "$AGR"; }
+ag_req
+ag_card() { AG_OUT="$(cd "$RAG" && env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" BIONIC_NOW_EPOCH=1767261600 bash "$SP_SCR/card.sh" step1 "$AGR" 2>&1)"; AG_RC=$?; }
+ag_ask() { /usr/bin/grep -c "|ev=ask|key=again:r:n.md:q-1|$1" "$AGL" 2>/dev/null || :; }
+ag_card
+expect_eq "AG-1 the twice-carried deferral with no reply: the card refuses (exit 2), naming the ask and its answer, and opens it once" \
+  "2|1|1" "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again:r:n.md:q-1.*carry r/n.md#q-1 again')|$(ag_ask '.*answers=carry r/n.md#q-1 again')"
+ag_card
+expect_eq "AG-2 drawn again with no reply, still refused, the ask still the one round" "2|1" "$AG_RC|$(ag_ask '.*answers=')"
+said_as typed "$RAG" 'carry r/n.md#q-1 again'; ag_card
+expect_eq "AG-3 on the person's reply the card renders (exit 0) and closes the ask naming the message" "0|1" \
+  "$AG_RC|$(ag_ask '.*reply=card.sh step1|message=[0-9a-f-]*|')"
+[ "$AG_RC" = 0 ] || printf '%s\n' "$AG_OUT" | tail -3
+ag_req ' said="carry it"'; ag_card
+expect_eq "AG-4 an again: line holding words is no line of the shape: refused (exit 2), naming it as no disposal" "2|1|1" \
+  "$AG_RC|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'again: r/n.md#q-1 said=')|$(printf '%s\n' "$AG_OUT" | /usr/bin/grep -c 'a disposal names a deferral')"
 
 section "§STANDING-APPROVAL: standing approvals answer a put ask, never a never-covered act (REQ-2)"
 # fails-when: no reader of the answer (SA1b); approve:release off the list (SA4); every log read (SA5b); owed_standing answering
@@ -1333,7 +1388,7 @@ expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 appr
 # line it read, so the zero is read through an extractor that found the line.
 said_as typed "$RSR" "Ship it${RS_B}the fix is one line." "the row${RS_B}is not needed"
 spoke "$RSR" waive adversarial "Ship it${RS_B}the fix is one line."; RS_W="$RC"; RS_WOUT="$OUT"
-spoke "$RSR" task-add T5 --drop "the row${RS_B}is not needed"; RS_D="$RC"
+spoke "$RSR" task-add T5 --drop; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
