@@ -1315,10 +1315,9 @@ sl_asks() { /usr/bin/grep -c '|ev=ask|' "$SLL"; }
 SL_OUT=""; SL_RC=""; sl() { spoke "$RSL" "$@"; SL_OUT="$SL_OUT$OUT"; SL_RC="$SL_RC$RC "; }
 sl approve plan; sl approve D1; sl decisions rule D1; sl waive evidence; sl waive AC-1.1; sl reply; sl approve raise fix-cap --adds 5
 SL_A="$(sl_asks)"
-sl instruct; sl order; sl order lift; sl task-add T5 --drop; sl check-from
-expect_eq "SL-1 the acts take the message (exit 0) and open no ask; asks stood open before them" "0 0 0 0 0 |$SL_A|yes" \
+sl instruct; sl order; sl order lift; sl task-add T5 --drop; sl check-from; sl end
+expect_eq "SL-1 the acts, end the last, take the message (exit 0) and open no ask; asks stood open before them" "0 0 0 0 0 0 |$SL_A|yes" \
   "${SL_RC#* * * * * * * }|$(sl_asks)|$([ "$SL_A" -gt 0 ] && echo yes)"
-sl end
 expect_eq "SL-2 the run's log holds the person's words, so the search below can find them" "yes" \
   "$([ "$(/usr/bin/grep -c zebra-17 "$SLL")" -gt 0 ] && echo yes)"
 expect_eq "SL-3 …and no line any answer's verb, act or refusal printed holds them" "0" "$(printf '%s\n' "$SL_OUT" | /usr/bin/grep -c zebra-17)"
@@ -1652,7 +1651,8 @@ section "§DIAGNOSE: a failed confirming read's findings are fixed only after a 
 # fails-when: the first failed reading's fix is refused or asked for a diagnosis (DG-1, DG-2); a fix of the confirming
 # read's finding is born with no diagnosis, or one older than that read admits it (DG-3); a diagnosis is recorded with no
 # opinion asked, or over an objection (DG-4); its record lacks the question, what was missed, the opinion's id or answer
-# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7).
+# (DG-5); the fix born after it does not name it (DG-6); a diagnosis missing a fact is taken (DG-7); a typed rating's
+# fix is born while one is owed (DG-3c).
 bound 180
 . "$(dirname "$0")/lib/fixed-reading.sh"
 RDG="$(made_repo diagnose)"; PDG="$(s34_plan "$RDG" 4)"; LDG="$(plan_fixture_log "$PDG")"
@@ -1675,6 +1675,8 @@ dg_add T31 lib/f1.sh "$DG_R1#1"
 expect_eq "DG-1 AC-5.1 a fix of the question's first failed reading is born (exit 0), and no diagnosis is in the log" "0|1|0" \
   "$RC|$(dg_born T31 | /usr/bin/grep -c .)|$(dg_calls)"
 expect_absent "DG-1b …its born event names no diagnosis (DG-1 read the line)" "diag=" "$(dg_born T31)"
+dg_add T35 lib/f2.sh 'review S2 on'
+expect_eq "DG-1c a typed rating's fix, no diagnosis owed, is born (exit 0)" "0|1" "$RC|$(dg_born T35 | /usr/bin/grep -c .)"
 dg_diag --missed 'each fix read one writer'
 expect_eq "DG-2 a diagnosis with no failed confirming read is refused (exit 1), no opinion asked, nothing recorded" "1|0|0" \
   "$RC|$(op_count)|$(dg_calls)"
@@ -1688,6 +1690,9 @@ expect_eq "DG-3 AC-5.2 a fix of the failed confirming read's finding, a diagnosi
   "1|0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)|$(dg_log | /usr/bin/grep -c 'ev=unborn|row=T32|' || :)"
 expect_contains "DG-3b …naming the diagnose verb and each fact it takes" \
   "diagnose adversarial '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes>" "$OUT"
+dg_add T36 lib/f3.sh 'review S2 on'
+expect_eq "DG-3c …one while it is owed is refused (exit 1): nothing born" "1|0" "$RC|$(dg_born T36 | /usr/bin/grep -c .)"
+expect_regex "DG-3d …told to name its finding" "names no finding, while adversarial owes a diagnosis.*task-add T36 --born <record>#<n>" "$OUT"
 
 op_reply '{\"ok\": false, \"reason\": \"merge the writers first\"}'
 dg_diag --missed 'each fix read one writer'
@@ -1705,6 +1710,8 @@ dg_add T32 lib/f1.sh "$DG_R2#1"
 expect_eq "DG-6 AC-5.4 the fix of the confirming read's finding is born now (exit 0)" "0|1" "$RC|$(dg_born T32 | /usr/bin/grep -c .)"
 expect_contains "DG-6b …its born event names the newest diagnosis since that read, never the older one" "|diag=$DG_ID|" "$(dg_born T32)"
 expect_contains "DG-6c …and task-add says so" "task-add — T32 carries the diagnosis $DG_ID" "$OUT"
+dg_add T36 lib/f3.sh 'review S2 on'
+expect_eq "DG-6d …and born once it is recorded (exit 0)" "0|1" "$RC|$(dg_born T36 | /usr/bin/grep -c .)"
 poke "$RDG" diagnose adversarial 'x' --cause c --belongs b --adds 5
 expect_eq "DG-7 a diagnosis with no --missed is the usage error (exit 2), nothing recorded" "2|2" "$RC|$(dg_calls)"
 expect_contains "DG-7b …naming it" "--missed" "$OUT"
@@ -1724,7 +1731,7 @@ section "§LOOP-STOP: past review-loop-cap: a question takes no diagnosis and no
 # another pass admits no diagnosis, or two (LS-8, LS-9); a refusal after the person's answer puts the ask again for a
 # reading registered before that answer (LS-8a3, LS-9, LS-14); the ask does not open again at the next failure (LS-11,
 # LS-15); a waive answer admits a diagnosis (LS-12); another pass is taken as a waiver, or waive is not (LS-8a, LS-13);
-# a refusal after the waiver does not say the question is waived (LS-14b, LS-14c).
+# a refusal after the waiver does not say the question is waived (LS-14b, LS-14c); a typed rating's fix is born (LS-5c).
 bound 300
 . "$(dirname "$0")/lib/fixed-reading.sh"
 LS_ADV="$S59_REL/critic-adversarial.md"
@@ -1788,6 +1795,9 @@ ls_add T33 lib/f1.sh "$(ls_rec 3)#1"
 expect_eq "LS-5 AC-5.6 a fix of the failed reading's finding is refused (exit 1): nothing born, one unborn event" "1|0|1" \
   "$RC|$(ls_born T33)|$(ls_log | /usr/bin/grep -c '|ev=unborn|row=T33|' || :)"
 expect_contains "LS-5b …naming the cap and the ask" "past its cap" "$OUT"
+ls_add T37 lib/f3.sh 'review S2 on'
+expect_eq "LS-5c …and of a typed rating, told to name its finding: no second round" "1|0|1|1" \
+  "$RC|$(ls_born T37)|$(ls_cap_opens)|$(outg -c 'names no finding, while adversarial is past its cap')"
 ls_add T33 lib/f1.sh "$(ls_rec 3)#1"; LS_RC="$RC"
 ls_opener waive "waiver: adversarial" "commit refused — adversarial: the newest review is result=fail"; LS_RC="$LS_RC|$?"
 ls_opener "1;waive;withhold" "waive: adversarial" "poker: adversarial is decision 1 on the release approval card"; LS_RC="$LS_RC|$?"

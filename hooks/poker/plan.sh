@@ -21,7 +21,8 @@ poker_fold_unread() {  # <verb and arguments to run again> -> the refusal, exit 
 }
 # run_calls <plan> <project root> <until> [<plan rows>] -> the hand-holds line over the window from the plan's approval
 # to <until>, then the calls the card draws: a `call` fact per call, amendment and raise of the person's, with its
-# minutes (its event's, else its row's size, else "-"); then an `overrun`, `instruction` or `repeat` line per overrun,
+# minutes (its event's, else its row's size, else "-"), an amendment quoting the words its ask's close holds, else
+# the answer recorded; then an `overrun`, `instruction` or `repeat` line per overrun,
 # standing instruction and repeat of the person's, which are recorded, not drawn. A fact written after <until> is not
 # read. The plan rows are owed_plan_rows's, read when not given; 2 when the run's facts cannot be read.
 run_calls() {
@@ -62,10 +63,12 @@ run_calls() {
     ev() == "ruling" && line_kv("id") != "" && line_kv("by") != "" { by[line_kv("id")] = line_kv("by") }
     ev() == "ruling" && line_kv("by") == "diagnosis" { DQ[line_kv("id")] = line_kv("question"); DM[line_kv("id")] = line_kv("missed") }
     ev() == "ruling" && line_kv("by") == "task-add" && (r = line_kv("row")) != "" && line_kv("cause") != "" { BC[r] = line_kv("cause"); BT[r] = line_kv("text"); BA[r] = line_kv("adds") }
-    ev() == "approval" && line_kv("via") == "amend" { w = ""
+    ev() == "ask" && line_kv("key") == "approve:amend" && (m = line_kv("message")) != "" { TY[m] = line_kv("typed") }
+    ev() == "approval" && line_kv("via") == "amend" { w = ""; s = line_kv("said"); m = line_kv("message")
+      if (m != "" && TY[m] != "") s = TY[m]
       split("added changed dropped allowances", F, " ")
       for (i = 1; i <= 4; i++) if ((v = line_kv(F[i])) != "") { gsub(/,/, ", ", v); w = w (w == "" ? "" : "; ") (i == 4 ? "allowances added " : F[i] " ") v }
-      call("amend", (w == "" ? "the plan'"'"'s text alone" : w), "-", line_kv("by") " approved it: \"" line_kv("said") "\"", "-", rows_mins(line_kv("added"))) }
+      call("amend", (w == "" ? "the plan'"'"'s text alone" : w), "-", line_kv("by") " approved it: \"" s "\"", "-", rows_mins(line_kv("added"))) }
     END {
       n = split(p, A, ","); for (i = 1; i <= n; i++) { split(A[i], b, ":"); rv[b[1]] = b[2] }
       n = split(ENVIRON["RC"], L, "\n")
@@ -81,16 +84,20 @@ run_calls() {
       for (i = 1; i <= nj; i++) call("born", jo[i] ", born of a finding the fix policy leaves out", "-", J[jo[i]], "-", row_mins(jo[i]))
       printf "%s", o }'
 }
-_run_ruled() {  # <plan> -> the facts the calls are drawn from, and the step-3 amendments
+_run_ruled() {  # <plan> -> the facts the calls are drawn from, then the amendments' ask closes, then the amendments they quote
+  local log
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
   _reader_of "$1" raise,repeat,born,ruling
-  reader_kinds "$(reader_log "$1")" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
+  log="$(reader_log "$1")"
+  reader_kinds "$log" ask 'line_kv("key") == "approve:amend" && line_kv("typed") != ""'
+  reader_kinds "$log" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
 }
 
 # run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by
 # <instant>, else now, one line: `run: tasks=<n> landed=<n> planned=<n> added=<n> · full-runs=<n> · criteria=<n> met=<n>
 # waived=<n> · calls=<n>` and each sort's `<sort>=<n>`, in name order. The tasks are the plan's rows as they stand,
-# planned those its approved text held; a full run is a regression proof; a waived criterion is never met; the calls are
+# planned those its approved text held; a full run is a log a point or regression proof cites, counted once; a waived
+# criterion is never met; the calls are
 # run_calls's at <instant>. A caller holding owed_plan_rows's rows and run_calls's output passes them, so neither is
 # read twice. 2 unread.
 run_counts() {
@@ -110,7 +117,7 @@ run_counts() {
       n = split(ENVIRON["CALLS"], L, "\n"); for (i = 1; i <= n; i++) if (split(L[i], f, "\t") >= 2 && f[1] == "call") { k++; if (!(f[2] in s)) o[++ns] = f[2]; s[f[2]]++ }
     }
     (e = line_kv("ev")) == "published" && ((r = line_kv("row")) in row) && !(r in ld) { ld[r] = 1; nl++ }
-    e == "proof" && line_kv("kind") == "regression" { fr++ }
+    e == "proof" && ((pk = line_kv("kind")) == "regression" || pk == "point") && !((v = line_kv("evidence")) in fl) { fl[v] = 1; fr++ }
     END {
       for (i = 2; i <= ns; i++) { x = o[i]; for (j = i - 1; j >= 1 && o[j] > x; j--) o[j + 1] = o[j]; o[j + 1] = x }
       printf "run: tasks=%d landed=%d planned=%d added=%d · full-runs=%d · criteria=%d met=%d waived=%d · calls=%d", t, nl, t - ad + dr, ad, fr, nc, m, w, k
@@ -1122,6 +1129,15 @@ EOF
       # the row promoted, a judgment does not; either counts against fix-cap whatever the policy later becomes.
       TA_RATING="${TA_BORN#review }"
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
+    elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
+      # A typed rating names no question for the loop's two guards, so while either stops one the fix names its finding.
+      for TA_Q in evidence adversarial structure; do
+        units_loop_stop "$TA_PLAN" "$TA_Q"; TA_LS=$?
+        [ "$TA_LS" != 1 ] || [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || TA_LS=owes
+        case "$TA_LS" in 1) continue ;; 2) die "task-add refused — the run's facts could not be read; nothing is born. Run again: bash ${HOOK_DIR}/session-poker.sh task-add $TA_ID with the same operands"; exit 2 ;; esac
+        die "task-add refused — born: $TA_BORN names no finding, while $TA_Q $([ "$TA_LS" = 0 ] && echo is past its cap || echo owes a diagnosis): $(clean "$UNITS_DIAG_REC") failed. Name the finding it fixes, so the loop's guards are asked of it: task-add $TA_ID --born <record>#<n>. Nothing is born."
+        exit 1
+      done
     fi
     TA_CELL_TASK="$TA_TASK"; TA_BY=""; [ -z "${TA_JUDGED:-}" ] || TA_BY=orchestrator
     if [ -n "$TA_BORN" ]; then
