@@ -18,19 +18,19 @@ This page is for your decisions: you owe 7, 4 answered by your reply and 3 in yo
    - run it: AC-33.3 stays open, and the release waits until its test passes at this head
 - Not by reply: tests 213636/0 at the landing of T5, past its rule of 80000 over: nothing landed,
    and the person rules.
-   - raise: name a higher rule; overrun-tests is raised to it on your words, and this ask closes
-   - keep: the rule stands, and what is past it waits
+   - raise: reply "raise tests to <n>"; overrun-tests is raised to that number, and this ask closes
+   - keep: the rule stands, and the row past it lands only once its change fits under it
 - Not by reply: code 46214/0 at the landing of T5, past its rule of 2000 over: nothing landed, and
    the person rules.
-   - raise: name a higher rule; overrun-code is raised to it on your words, and this ask closes
-   - keep: the rule stands, and what is past it waits
+   - raise: reply "raise code to <n>"; overrun-code is raised to that number, and this ask closes
+   - keep: the rule stands, and the row past it lands only once its change fits under it
 - Not by reply: tools 3408/300 at the landing of T2, past its rule of 300 over: nothing landed, and
    the person rules.
-   - raise: name a higher rule; overrun-tools is raised to it on your words, and this ask closes
-   - keep: the rule stands, and what is past it waits
+   - raise: reply "raise tools to <n>"; overrun-tools is raised to that number, and this ask closes
+   - keep: the rule stands, and the row past it lands only once its change fits under it
 
 Bottom line
-- Ready for your decisions: every check holds at 37a5cc9b.
+- The adversarial review did not pass; a confirming read, or your waiver (decision 2), answers it.
 - This release changes the release check: hooks/poker/judge.sh, hooks/poker/line.sh and 54 more.
 - 2 criteria not proved: AC-12.1 and AC-33.3 (decisions 3 to 4).
 
@@ -54,9 +54,11 @@ Tests
 2 suites over ten minutes — recorded when the card is drawn for real
 
 Reviews
-➖ evidence — auditor at this head, result flag, covered at this head
-✖️ adversarial — critic at 0950c6e4, 6 commits behind, failing, unconfirmed
-➖ structure — critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
+➖ evidence — 3 readings, no loop; auditor at this head, result flag, covered at this head
+✖️ adversarial — 3 readings, no loop; critic at 0950c6e4, 6 commits behind;
+fixes landed after the last reading, and no reviewer has read them
+➖ structure — 3 readings, no loop;
+critic at 0950c6e4, 6 commits behind, result flag, covered by 2 landings
 
 Findings — 14
 5 findings fixed — recorded when the card is drawn for real
