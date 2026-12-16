@@ -824,6 +824,12 @@ expect_eq "CA-8 AC-12.1 no other line of the card prints a call: no count of cal
   "$(fc_has "$CA_REST" 'whole suite: ')|$(printf '%s\n' "$CA_REST" | gc 'calls the orchestrator made')|$(printf '%s\n' "$CA_REST" | gc 'raise')|$(printf '%s\n' "$CA_REST" | gc "own call")|$(printf '%s\n' "$CA_REST" | gc 'calls\.md')"
 fc_plan "$FC_GOOD"; fc_page
 expect_eq "CA-9 a run with no call: the section says none, and the card renders" "0|Orchestrator's calls — none" "$FC_RC|$(fc_call_lines | fc_flat)"
+fc_plan "$FC_GOOD
+run/v1|ev=ruling|id=dg1|row=|writer=-|question=adversarial|recorded=1792000500|cause=each writer drops its error|belongs=lib/x.sh|missed=each fix read one writer|adds=20|answer=pass|by=diagnosis|text=one error path|at=2026-10-12T10:47:00Z"
+fc_page
+expect_eq "CA-10 a diagnosis is counted in a sort of its own, and calls.md lists it with its question and what the last attempt missed, never as a design call" \
+  "0|Orchestrator's calls — 1 diagnosis — record/wave-x/calls.md|1|0" \
+  "$FC_RC|$(fc_call_lines | fc_flat)|$(fc_calls diagnosis | gc -x 'dg1, adversarial: one error path — because each writer drops its error; the last attempt missed it: each fix read one writer · opinion pass · review unanswered · adds 20 min')|$(fc_calls design | gc .)"
 
 section "§RUN-COUNTS: release-note folds the run's counts at its instant from the calls the card draws, a waived criterion apart from the met"
 # fails-when: the entry's calls are counted apart from the card's, a call or a waiver written after the instant is

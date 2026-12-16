@@ -142,6 +142,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh ruling-ack <id>   the writer's acknowledgement of a ruling it was shown (marks it shown)"
   die "  bash ${HOOK_DIR}/session-poker.sh rulings <writer>   each ruling of that writer: recorded, pushed=, and unread or shown= (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh task-add <id> [--born …]   record the birth of row <id>, which an edit of the bound plan wrote first ($PLAN_EDIT_HOW): the row is read back and judged as a row born mid-run, one born event is appended, and the plan is not written; a short row is refused with the lines it would accept; --born <record>#<n>[,…] names the findings the row fixes; --born regression:<name> marks a row born of the regression's red in that test; --born <record>#<n> --judged '<why>' fixes a finding outside fix-policy: on the orchestrator's call, counted against fix-cap:; --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>' registers a fourth fix on one file on the orchestrator's call, once the second opinion is asked (a call that names this row, so its size cell is the minutes it adds, and --adds is refused) (an objection refuses it; --kept '<why>' keeps the call over it); --born … --ruled admits one instead on the person's reply to the ask its refusal opened; --born … --why '<why this fix is owed past the cap>' is what a row registered past fix-cap: carries, since the raise of the cap is written with it and is refused without it; a row registered already is refused, and changed by plan-amend and approve plan; task-add <id> --drop says, on the person's word, that a pending row's work is no longer owed: one drop event, the plan not written"
+  die "  bash ${HOOK_DIR}/session-poker.sh diagnose <question> '<what the next fix changes>' --cause '<the cause behind the failures>' --belongs '<where it belongs>' --missed '<why the last attempt missed it>' --adds <minutes> [--kept '<why the design it names does not fit>']   record the orchestrator's diagnosis of a question whose confirming read failed, once the second opinion is asked (an objection refuses it): the fixes of that read's findings are born only after it, and each carries it"
   die "  bash ${HOOK_DIR}/session-poker.sh start <id> [<name>] [--role <role>]   start row <id>, written into the bound plan first: its birth (as task-add), its brief (as brief) and its tree (spawn-worktree.sh create --for the name), then the Agent call printed whole and the one task-list entry it owes; an act that stands is kept, and a tree the row recorded is marked for the name"
   die "  bash ${HOOK_DIR}/session-poker.sh amend <name> [--files+ <path>]... [--suites+ <suite>]... [--suites=<a,b>] [--reexec+ '<cmd>']... --reason <why>   widen a live row's contract (--suites= narrows its suites): a successor row, judged by the dispatch grammar"
   die "  bash ${HOOK_DIR}/session-poker.sh current <N> [--check]   advance the run's step: judged as a commit at <N> would be, then one step event in the run's log, the plan unwritten (9 is close-out's); --check (5-8) runs the judgment, appends nothing, and answers would advance or would refuse on its first line, exiting 0 on either answer"
@@ -328,6 +329,22 @@ case "$VERB" in
   rulings)
     { [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ]; } || usage "rulings takes exactly one argument: the writer's roster name."
     RULE_WRITER="$1"
+    ;;
+  # diagnose <question> '<text>' <facts>: the call's facts as rule takes them, and --missed.
+  diagnose)
+    { [ $# -ge 2 ] && [ -n "${1//[[:space:]]/}" ] && [ -n "${2//[[:space:]]/}" ]; } \
+      || usage "diagnose takes the question, what the next fix changes, --cause, --belongs, --missed and --adds, optionally --kept '<why>'."
+    DG_Q="$1"; DG_TEXT="$2"; DG_MISSED=""; shift 2
+    ruling_flags "$@"
+    set -- ${RULE_REST[@]+"${RULE_REST[@]}"}
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --missed) { [ $# -ge 2 ] && [ -n "${2//[[:space:]]/}" ]; } || usage "diagnose --missed takes why the last attempt missed the cause."
+                  DG_MISSED="$2"; shift 2 ;;
+        *) usage "unknown argument for diagnose: $1" ;;
+      esac
+    done
+    [ -n "$DG_MISSED" ] || usage "diagnose takes --missed '<why the last attempt missed it>'."
     ;;
   # task-add <id>: the row an edit wrote first, read back. --born, last, names what it was born of: `review S<n>
   # <on|off>`; `<record>#<n>[,…]`, the findings it answers; `own`; or `regression:<name>`. A malformed value is
@@ -1805,6 +1822,7 @@ case "$VERB" in
   rule|ruling-ack|rulings) poker_verb_rule "$@" ;;
   amend) poker_verb_amend "$@" ;;
   task-add) poker_verb_task_add "$@" ;;
+  diagnose) poker_verb_diagnose ;;
   reviews-part) poker_verb_reviews_part "$@" ;;
   publish) poker_verb_publish "$@" ;;
   pr-facts) poker_verb_pr_facts "$@" ;;

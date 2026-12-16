@@ -232,11 +232,37 @@ units_record_stands() {
 }
 
 # units_born_event <plan> <row> [<reason>] [<finding>] [promoted] [<point>] [<rows>] [<by>] [<judged>] [<ruled>] [<sum>]
-# -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to write.
+# [<diagnoses>] -> the row's one `born` event, the reason `review S<n> <reach>`, `regression <suite>` or `own`. 2 no log to
+# write.
 units_born_event() {
   local log
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"}
+  RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"} ${12:+"diag=${12}"}
+}
+
+# A question's first failed reading is fixed directly; one after an earlier failed reading of it is a failed confirming
+# read, whose findings are fixed only after a diagnosis of the question recorded since its proof.
+# units_diagnosis <plan> <record|question> -> UNITS_DIAG: empty when the record's reading, or the question's newest, owes
+# no diagnosis, else the newest one since its proof as `diagnoses` prints it; rc 1 when none. UNITS_DIAG_Q, _REC, _AT and
+# _BEFORE: its question, record, proof time and earlier failed record. 2 unread.
+units_diagnosis() {
+  local got at
+  UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
+  bionic_need reader.sh reader_q_reviews && bionic_need time.sh iso_epoch && bionic_need roster.sh diagnoses || return 2
+  got="$(set -o pipefail; reader_q_reviews "${1:-}" | awk -F'|' -v r="${2:-}" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") != "proof" { next }
+    { n++; E[n] = line_kv("evidence"); Q[n] = line_kv("question"); R[n] = line_kv("result"); A[n] = line_kv("at") }
+    E[n] == r || Q[n] == r && (!p || A[n] >= A[p]) { p = n }
+    END { if (!p || R[p] != "fail") exit
+      for (i = 1; i <= n; i++) if (i != p && Q[i] == Q[p] && R[i] == "fail" && E[i] != E[p] && (A[i] < A[p] || A[i] == A[p] && i < p)) b = E[i]
+      if (b != "") print Q[p] "\t" E[p] "\t" A[p] "\t" b }')" || return 2
+  [ -n "$got" ] || return 0
+  IFS=$'\t' read -r UNITS_DIAG_Q UNITS_DIAG_REC UNITS_DIAG_AT UNITS_DIAG_BEFORE <<< "$got"
+  at="$(iso_epoch "$UNITS_DIAG_AT")" || return 2
+  got="$(diagnoses "$1")" || return 2
+  got="$(printf '%s\n' "$got" | awk -F'\t' -v q="$UNITS_DIAG_Q" -v at="$at" '$2 == q && $3 + 0 >= at + 0 { d = $0 } END { print d }')"
+  [ -n "$got" ] || return 1
+  UNITS_DIAG="$got"
 }
 
 # units_section_sum <plan> <row> -> the cksum of the row's section.
@@ -413,7 +439,8 @@ review readonly questions
 doc writer senior-implementor
 integrate writer implementor
 close writer implementor
-prototype writer implementor'
+prototype writer implementor
+correction writer tag'
 
 # units_kinds [<slot|role> <word>] -> the kinds, space-joined; with a column and a word, those it holds.
 units_kinds() {
@@ -1003,7 +1030,7 @@ units_uses() {
 # _units_cell_awk -> awk `marked(t)`, whether task cell t carries the whole-run point tag ` · point` (by `index`: it
 # holds a multibyte glyph), and `kdef(kind, step[, task])`, the reads of a row whose cell is empty. The floor, a test
 # row at Step 6 or later, reads the readings; a point reads the approval alone; at `regression: no` (`regno`) the
-# integrate row reads no floor.
+# integrate row reads no floor; a correction, the merge.
 _units_cell_awk() {
   printf '%s' '
     function marked(t) { return index(t " · ", " · point · ") > 0 }
@@ -1013,7 +1040,7 @@ _units_cell_awk() {
       if (k == "verify" || k == "walk" || k == "test" || k == "doc") return "approval:plan, head"
       if (k == "review") return "approval:plan, live:head"
       if (k == "integrate") return (regno == "1") ? "proof:review, head" : "proof:regression, proof:review, head"
-      if (k == "close") return "merge"
+      if (k == "close" || k == "correction") return "merge"
       return "approval:plan"
     }
 '
@@ -1710,6 +1737,8 @@ units_validate() {
           if (!(knd[i] in kinds))
             printf "%s: kind %s is not one of %s\n", \
               id[i], (knd[i] == "" ? "(empty)" : knd[i]), kindw
+          if (knd[i] == "correction" && stp[i] != "8")
+            printf "%s: a correction row comes after the merge: put %s at step 8\n", id[i], id[i]
 
           # At 15 a review row alone declares questions: each one isq admits, once, comma-separated with no space.
           q = tsk[i]; e = index(q, " · questions:")

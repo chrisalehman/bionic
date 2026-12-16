@@ -633,15 +633,17 @@ ruling_clean() {  # <text> -> the text as a ruling carries it
   printf '%s' "$t"
 }
 
-# The one writer of a design call; rc 1 objected, 2 refused. adds= is the whole minutes it adds, required.
+# The one writer of a design call; rc 1 objected, 2 refused. adds= is the whole minutes it adds, required. A diagnosis
+# (by=diagnosis) also names its question and why the last attempt missed the cause, and the second opinion is asked the
+# cause with that miss, so it judges whether the decision reaches what the fixes before it did not.
 ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
-  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" adds="" row="" d="" by="" kept="" rc=0 now sfx sum got ans reason secs model oid
-  local unwritten='the run log could not be written' evs
+  local plan="${1:-}" w="${2:-}" t kv k cause="" belongs="" adds="" row="" d="" by="" kept="" question="" missed="" rc=0 now sfx sum got ans reason secs model oid
+  local unwritten='the run log could not be written' evs asked
   t="$(ruling_clean "${3-}")"
   for kv in "${@:4}"; do
     k="${kv%%=*}"
     case "$k" in
-      cause|belongs|adds|row|d|by|kept) printf -v "$k" '%s' "$(ruling_clean "${kv#*=}")" ;;
+      cause|belongs|adds|row|d|by|kept|question|missed) printf -v "$k" '%s' "$(ruling_clean "${kv#*=}")" ;;
       *) _call_refused "$kv is no fact of a call"; return 2 ;;
     esac
   done
@@ -649,8 +651,15 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
   [ -n "$t" ] || { _call_refused 'no decision'; rc=2; }
   [ -n "$belongs" ] || { _call_refused 'no belongs'; rc=2; }
   case "$adds" in '') _call_refused 'no minutes it adds'; rc=2 ;; *[!0-9]*) _call_refused "$adds is no whole number of minutes"; rc=2 ;; esac
+  if [ "$by" = diagnosis ]; then
+    case "$question" in evidence|adversarial|structure) ;; *) _call_refused 'a diagnosis names its question: evidence, adversarial or structure'; rc=2 ;; esac
+    [ -n "$missed" ] || { _call_refused 'no missed: why the last attempt missed the cause'; rc=2; }
+  elif [ -n "$question$missed" ]; then
+    _call_refused "question and missed are a diagnosis's facts"; rc=2
+  fi
   [ "$rc" -eq 0 ] || return 2
-  sum="$(printf '%s\n' "$cause" "$t" "$belongs" | cksum)"; sum="${sum%%[!0-9]*}"
+  asked="$cause${missed:+; the last attempt missed it: $missed}"
+  sum="$(printf '%s\n' "$asked" "$t" "$belongs" | cksum)"; sum="${sum%%[!0-9]*}"
   now="$(date +%s)"
   bionic_need root.sh bionic_id && bionic_id || { _call_refused 'no id could be made'; return 2; }
   sfx="${now}-${BIONIC_ID//./-}"
@@ -662,7 +671,7 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
     [ -n "$oid" ] || { printf 'bionic: --kept needs an objection to these facts; none is recorded\n' >&2; return 2; }
     ans=object
   else
-    if bionic_need opinion.sh opinion_ask; then got="$(opinion_ask "$cause" "$t" "$belongs")"; else got=$'none\tno opinion library\t0\t-'; fi
+    if bionic_need opinion.sh opinion_ask; then got="$(opinion_ask "$asked" "$t" "$belongs")"; else got=$'none\tno opinion library\t0\t-'; fi
     IFS="$RULING_US" read -r ans reason secs model <<< "${got//$'\t'/$RULING_US}"
     case "$ans" in pass|object) ;; *) ans=none; reason="${reason:-unreadable answer}" ;; esac
     oid="o$sfx"
@@ -676,8 +685,8 @@ ruling_call() {  # <plan> <writer|-> <text> <key=value>... -> the id
               "$(ruling_clean "$reason")" >&2 ;;
     esac
   fi
-  _ruling_log "$plan" "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} "recorded=$now" "cause=$cause" "belongs=$belongs" \
-    "adds=$adds" "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
+  _ruling_log "$plan" "id=r$sfx" "row=$row" "writer=$w" ${d:+"d=$d"} ${question:+"question=$question"} "recorded=$now" "cause=$cause" \
+    "belongs=$belongs" ${missed:+"missed=$missed"} "adds=$adds" "opinion=$oid" "answer=$ans" ${kept:+kept=over-objection "fallback=$kept"} ${by:+"by=$by"} "text=$t" \
     || { _call_refused "$unwritten"; return 2; }
   printf '%s' "r$sfx"
 }
@@ -691,6 +700,12 @@ calls_since() {  # <plan> -> <id> <row> <cause> <decided> <belongs> <answer> <ke
   [ -n "$at" ] || return 0
   out="$(_ruling_ones "$1" -v at="$at" "$_ROSTER_CALL_AWK"'(c = ruling_call(at)) != "" { print c }')" || return 2
   [ -z "$out" ] || printf '%s\n' "$out"
+}
+# Each diagnosis call in recorded order, tab-joined; 2 unread.
+diagnoses() {  # <plan> -> <id> <question> <recorded> <cause> <belongs> <missed> <decided> <answer> <adds>
+  _ruling_ones "${1:-}" '$1 == "one" && line_kv("by") == "diagnosis" && line_kv("id") != "" {
+    printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", line_kv("id"), line_kv("question"), line_kv("recorded") + 0, line_kv("cause"),
+      line_kv("belongs"), line_kv("missed"), line_kv("text"), line_kv("answer"), line_kv("adds") }'
 }
 # ruling_call(at) -> the call line of a kept answer recorded at or after <at>, else "".
 # _ruling_ones <plan> [awk options] <program> -> it over the reader's `one|of=ruling` records, in recorded order; 2 unread
