@@ -1093,3 +1093,36 @@ poker_verb_known_limits_part() {
     printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n```\n' "$head" "$on" "$body"
     exit 0
   }
+
+# withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone, run when they say
+# so. The record holds who, the row and their latest message, which lib/said.sh finds; the verb prints none of it. A
+# writer's tree is refused here, an agent at the Bash wall.
+poker_verb_queue() {
+  local root sid name who rc
+  root="$(project_root "$PWD")"
+  if bionic_need worktree.sh worktree_marker && name="$(worktree_marker "$PWD")"; then
+    die "REFUSED — $VERB is the person's act on the landing queue, and this is $name's tree; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1
+  fi
+  sid="$(session_id 2>/dev/null)" || sid=""
+  [ -z "$sid" ] || resolve_run "${REPO_REAL:-$root}" "$sid"
+  [ "${POKER_RUN_OPEN:-}" = yes ] || { die "REFUSED — this session has no open run whose queue to change; nothing was written. Fix: run it from the project's own checkout, in the session bound to the run."; exit 1; }
+  if ! { bionic_need said.sh said_latest && said_latest "$POKER_RUN_PLAN" "$root"; }; then
+    die "REFUSED — no message the person typed is found in this run's sessions, and $VERB is theirs to ask for; nothing was written. Fix: run it once their message asks for it."; exit 1
+  fi
+  who="$(git -C "$root" config user.name 2>/dev/null | tr -d '|\r\n')"
+  [ -n "$who" ] || { die "REFUSED — $VERB names who made it, and no git user.name is set for $root; nothing was written. Fix: set it, then run again."; exit 1; }
+  set -- "by=$who" "message=$SAID_MESSAGE" "session=$SAID_SESSION"
+  bionic_need line.sh line_withdraw || exit 2
+  if [ "$VERB" = withdraw ]; then line_withdraw "$POKER_RUN_PLAN" "$QA_ROW" "said=$SAID_WORDS" "$@"; else line_first_put "$POKER_RUN_PLAN" "$QA_ROW" "$SAID_WORDS" "$@"; fi
+  rc=$?
+  case "$rc:$VERB" in
+    0:withdraw) say "withdraw — $QA_ROW leaves the landing queue and does not land; its check stops at its next look." ;;
+    0:first) say "first — $QA_ROW's landing is first: each other check of the run waits on it for room." ;;
+    1:*) die "REFUSED — $QA_ROW landed already; nothing was written. Fix: a landed change leaves the branch by a row that reverts it." ;;
+    3:*) die "REFUSED — $QA_ROW has no landing on the line; nothing was written. Fix: name a row the queue holds, as sitrep lists it." ;;
+    75:*) die "REFUSED — a publish held the line past the wait; nothing was written. Fix: run it again." ;;
+    *) die "REFUSED — the run's log could not take the $VERB; nothing was written. Fix: make the record directory beside the plan writable, then run again." ;;
+  esac
+  [ "$rc" = 0 ] || exit 1
+  exit 0
+}
