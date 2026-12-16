@@ -383,7 +383,7 @@ _lr_made() {  # <plan, or empty> <project root> [instant] -> the line, the rows,
 # THE WINDOW. With `--since` a kind counts what follows the run's step-3 approval (`after=`), without it every line;
 # the end is the delivery or now, and nothing hand-held follows the delivery. `--own` takes both ends as written: the
 # fold reads a copy of the log cut at the end, its step-3 approval at the start. With either end set the line ends
-# ` · unplaced=<n>`. Read-only; an absent source counts zero.
+# ` · unplaced=<n>`. A call recorded after `--until` is not listed. Read-only; an absent source counts zero.
 hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] [--until <ISO>] [--calls] [--own] -> the one hand-holds line, then with --calls each call since --since; rc 0, 2 unread
   local plan="$3" log hands="" hand=0 stp=0 ney=0 fl=0 wv=0 fix=0 amd=0 hld=0 ext=0 ado=0 acts=0
   local since="" until="" want="" own="" cp="" f="" src="$plan" part=state rc u1=0
@@ -397,8 +397,8 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
     # The calls are the state's unshown rulings and the lists' shown ones, in the order they were recorded.
     if [ -n "$want" ] && [ -n "$since" ]; then
       bionic_need roster.sh calls_since || return 2
-      part=both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C) } $1 == "ruling" { $0 = "one|of=" $0 }
-        HH_CA >= 0 && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
+      part=both cp="$_ROSTER_CALL_AWK"'BEGIN { HH_CA = iso2epoch(HH_C); HH_UA = (HH_U == "" ? -1 : iso2epoch(HH_U)) } $1 == "ruling" { $0 = "one|of=" $0 }
+        HH_CA >= 0 && (HH_UA < 0 || line_kv("recorded") + 0 <= HH_UA) && (c = ruling_call(HH_CA)) != "" { for (i = ++nc; i > 1 && CR[i - 1] > line_kv("recorded") + 0; i--) { CR[i] = CR[i - 1]; CC[i] = CC[i - 1] }
           CR[i] = line_kv("recorded") + 0; CC[i] = c "\n" }'
     fi
     # A window of its own is counted over a copy of the log cut at its end, its step-3 approval at its start.
@@ -409,7 +409,7 @@ hand_holds_report() {  # <landing record> <project root> <plan> [--since <ISO>] 
         line_kv("ev") == "approval" && line_kv("key") == "step3" { next }
         u == "" || (t = z(line_kv("at"), ":00")) == "" || t <= u { print > f }' "$_LOG_FILE" && src=- || { rm -f "$f"; return 2; }
     fi
-    hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
+    hands="$(reader_kept_read "$src" "$part" -v HH_C="$since" -v HH_U="$until" -v w="${since:+after}" "$_TIME_ISO_AWK$cp"'
       $1 == "count" { k = line_kv("of"); C[k] = line_kv(w == "" ? "n" : w); if (k ~ /^hand[.]/) a += C[k] }
       END { printf "%d %d %d %d %d %d %d %d %d %d %d %d\n", C["landed.hand"] + C["hand.bypass"], C["hand.stop-run"] + C["hand.end"], C["needs"], C["second"],
         C["waiver"], C["fixed"], C["hand.amend"], C["hand.hold"], C["hand.extend"], C["hand.adopt"], a + C["landed.hand"], C["fixed.unplaced"]; for (i = 1; i <= nc; i++) printf "%s", CC[i] }' < "${f:-/dev/null}")"
@@ -670,11 +670,22 @@ poker_verb_publish() {
     exit 2
   fi
   if [ -z "$ah" ]; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release, and no approved: release line names a head; the user's word for the working head ${head:0:12} is recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'. Nothing was pushed and no pull request was opened."
+    die "REFUSED — publish leaves the machine at the head the user approved for release, and no approved: release line names a head; the user's word for the working head ${head:0:12} is recorded with bash $HOOK_DIR/session-poker.sh approve release. Nothing was pushed and no pull request was opened."
     exit 1
   fi
   if ! cur8_release_holds "$ah" "$head"; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>', or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
+    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release, or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
+    exit 1
+  fi
+  # A review question failing at the head holds the request; only a passing reading or the person's waiver answers it.
+  out="$(facts_reviews "$PV_PLAN" "$head" 2>/dev/null)"; rc=$?
+  if [ "$rc" -eq 2 ]; then
+    die "REFUSED — the run's facts could not be read, so whether a review question is failing is not known; nothing was pushed. Run again: bash $HOOK_DIR/session-poker.sh publish"
+    exit 2
+  fi
+  out="$(printf '%s\n' "$out" | awk -F'\t' '$3 == "failing" { printf "%s%s (%s)", (n++ ? ", " : ""), $1, ($5 == "unconfirmed" ? "its fixes landed and no reading has passed over them" : "a finding of its newest reading stands") }')"
+  if [ -n "$out" ]; then
+    die "REFUSED — the review question $out is failing at ${head:0:12}, so the request is not opened. Nothing was pushed and no pull request was opened. Have a reviewer read the fixes, its brief drawn by bash $HOOK_DIR/session-poker.sh brief <review row>, or record the person's waiver: bash $HOOK_DIR/session-poker.sh waive <question> '<their words>'. Then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -750,13 +761,13 @@ poker_verb_correction() {
   ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
   ver="$(plan_frontmatter_get "$PV_PLAN" release)"
   if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
-    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the user's approval of the release first, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'."
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the user's approval of the release first, recorded with bash $HOOK_DIR/session-poker.sh approve release."
     exit 1
   fi
   plist="$(prose_list "$PV_REPO" 2>/dev/null)"
   while IFS= read -r f; do
     [ -z "$f" ] || [ "$f" = CHANGELOG.md ] || { ! _proof_release_path "$f" && prose_path "$f" "$plist"; } && continue
-    die "REFUSED — $f changed past the approved head ${ah:0:12}: code, a test or configuration is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release '<reply>'). Nothing was written."
+    die "REFUSED — $f changed past the approved head ${ah:0:12}: code, a test or configuration is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
     exit 1
   done <<CORRECTION_PATHS
 $(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
@@ -767,7 +778,7 @@ CORRECTION_PATHS
     *) false ;;
   esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
   if [ -n "$out" ]; then
-    die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release '<reply>'). Nothing was written."
+    die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release). Nothing was written."
     exit 1
   fi
   said_latest "$PV_PLAN" "$PV_REPO"; case $? in
@@ -804,8 +815,8 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in
 # `pr-summary.md` beside the run's log; Testing, Review, Known limits and Decision records are printed by `pr-facts`:
 #   Testing           the whole regression that stands for the head (`proof_stands`: its landings since, its suites
-#                     green of those it ran), or none, and the Test design's criteria
-#                     discharged of all (`reader_cells`)
+#                     green of those it ran), or none, then the run's counts (`run_counts`): its tasks landed, its full
+#                     runs, its criteria met with the waived apart, and the orchestrator's calls by sort
 #   Review            each question's newest review proof or waiver
 #   Known limits      each open deferral's stated sentence (`known_limits_part`)
 #   Decision records  each ADR whose `wave:` is the run's (`decisions_all`)
@@ -817,14 +828,14 @@ correction_span() {  # <release> < changelog -> `<first> <last>` line of its `##
 # section the summary leaves unwritten is left out, as a template's optional sections are. The title is the same.
 PR_WRITTEN='Summary|What changed|Upgrade notes'
 pr_facts() {  # <plan> <docs root> <tree> -> the four fact sections; rc 2, nothing printed, when the run's facts cannot be read
-  local plan="$1" vd cells rv kl slug adr rc t c st sst sf sn
+  local plan="$1" vd rv kl slug adr rc t c st sst sf sn counts
   { _line_load_proof && _proof_reader_load; } >/dev/null 2>&1 || return 2
   vd="$(reader_q_log "$plan" --ev verdict 2>/dev/null)"; rv="$(reader_q_reviews "$plan")" && slug="$(proof_plan_slug "$plan")" \
     || return 2
-  cells="$(reader_cells "$plan")"; rc=$?; [ "$rc" -le 1 ] || return 2
   kl="$(known_limits_part "$plan"; rc=$?; [ "$rc" -ne 1 ] || printf -- '- %s, deferred, states no sentence.\n' "$KL_UNSTATED"; exit "$rc")"
   [ "$?" -ne 2 ] || return 2
   st="$(proof_stands "$plan" "$3" 2>/dev/null)" || return 2
+  counts="$(run_counts "$plan" "$3")" || return 2
   IFS=$'\t' read -r sst sf sn _ <<PR_STANDS
 $st
 PR_STANDS
@@ -838,7 +849,12 @@ PR_STANDS
               else printf "its proof %s, no suite verdicts recorded.\n", (st == "red" ? "failed" : "passed") }')" ;;
     *) t="- No whole regression is recorded for this head." ;;
   esac
-  [ -z "$cells" ] || t="$t"$'\n'"$(printf '%s\n' "$cells" | awk -F'\037' '{ n++; if ($2 == "discharged") d++ } END { printf "- %d of %d criteria discharged.", d, n }')"
+  t="$t"$'\n'"$(printf '%s\n' "$counts" | awk '
+    { for (i = 2; i <= NF; i++) if (split($i, kv, "=") == 2) { if (k) c = c (c == "" ? "" : ", ") kv[2] " " kv[1]; else v[kv[1]] = kv[2]; k = k || kv[1] == "calls" } }
+    END { printf "- %d of %d tasks landed: %d planned, %d added.\n", v["landed"], v["tasks"], v["planned"], v["added"]
+          printf "- %d %s.\n", v["full-runs"], (v["full-runs"] == 1 ? "full run" : "full runs")
+          if (v["criteria"]) printf "- %d of %d criteria met, %d waived.\n", v["met"], v["criteria"], v["waived"]
+          printf "- The orchestrator'"'"'s calls: %s.", (c == "" ? "none" : c) }')"
   rv="$(printf '%s\n' "$rv" | awk -F'|' "$_READER_AWK"'
     { q = line_kv("question"); if (q == "") next; if (!(q in r)) o[++n] = q
       r[q] = (ev() == "waiver") ? "waived" : line_kv("result") " by " line_kv("reader") ", " line_kv("evidence") }
@@ -1045,12 +1061,13 @@ poker_verb_known_limits_part() {
 }
 
 # release-note [--at <commit>] [--on <instant>] [<plan>] prints the entry's `### The landing numbers` block: one line
-# naming the head and the instant, then `landing_report`'s line and rows in a fence, folded over the lines written at
-# or before the instant (a line with none is kept), so a block renders the same whenever it is rendered again. The
+# naming the head and the instant, then `landing_report`'s line and rows and `run_counts`'s line in a fence, folded over
+# the lines written at or before the instant (a line with none is kept), so a block renders the same whenever it is
+# rendered again. The
 # head is the working branch's (`proof_branch_head`), else the checkout's, or --at's; the instant now, or --on's. The
 # release check renders it again and holds the entry to it.
   poker_verb_release_note() {
-    local at="" on="" arg="" plan root head body
+    local at="" on="" arg="" plan root head body counts
     local use="release-note takes --at <commit> and --on <YYYY-MM-DDTHH:MM:SSZ> at most once each, and at most one plan."
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -1096,7 +1113,11 @@ poker_verb_known_limits_part() {
     fi
     [ -n "$on" ] || on="$(iso_now)"
     body="$(landing_report "$plan" "$root" yes "$on")"
-    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n```\n' "$head" "$on" "$body"
+    if ! counts="$(run_counts "$plan" "$root" "$on")"; then
+      die "REFUSED — the run's counts cannot be folded from its facts, so no block is printed. Run again: bash ${HOOK_DIR}/session-poker.sh release-note $plan --at $head --on $on"
+      exit 2
+    fi
+    printf '### The landing numbers\n\n`landing-report --rows` at %s on %s:\n\n```\n%s\n%s\n```\n' "$head" "$on" "$body" "$counts"
     exit 0
   }
 

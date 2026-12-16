@@ -81,10 +81,10 @@ WORDS="no suites until I say"
 
 RT_SUM="$(cksum < "$P")"
 rt_said; rt_poke order 'words nobody typed here'
-expect_eq "O7 AC-5.1 order words no prompt the user typed holds are refused (exit 1), naming the miss, and no order stands (O1 reads one through the same reader)" \
-  "1|miss|none" "$RC|$(printf '%s\n' "$OUT" | grep -q 'stand in no prompt the user typed' && echo miss)|$(rt_order | head -1)"
-rt_said "$WORDS"; rt_poke order "$WORDS"
-expect_eq "O1 order '<words>' records the order (exit 0), the reader's standing order with the words, the plan's sum unchanged" \
+expect_eq "O7 AC-5.1 order passed words is its usage error (exit 2), and no order stands (O1 reads one through the same reader)" \
+  "2|none" "$RC|$(rt_order | head -1)"
+rt_said "$WORDS"; rt_poke order
+expect_eq "O1 order records the order on the person's latest message (exit 0), the reader's standing order with its words, the plan's sum unchanged" \
   "0|given|$WORDS
 $RT_SUM" "$RC|$(rt_order)"
 
@@ -98,10 +98,10 @@ expect_contains "O3b …with the same words" "$WORDS" "$OUT"
 expect_eq "O3c …and the suite never ran" "0" "$(rt_runs)"
 
 rt_poke order lift 'an agent wrote this'
-expect_eq "O8 AC-5.1 a lift on words no prompt the user typed holds is refused (exit 1), and the order stands" \
-  "1|given|$WORDS" "$RC|$(rt_order | head -1)"
-rt_said 'lift the order now'; rt_poke order lift 'lift the order now'
-expect_eq "O4 order lift on the user's words ends it (exit 0): no order stands, the plan's sum unchanged" "0|none
+expect_eq "O8 AC-5.1 a lift passed words is its usage error (exit 2), and the order stands" \
+  "2|given|$WORDS" "$RC|$(rt_order | head -1)"
+rt_said 'lift the order now'; rt_poke order lift
+expect_eq "O4 order lift on the person's latest message ends it (exit 0): no order stands, the plan's sum unchanged" "0|none
 $RT_SUM" "$RC|$(rt_order)"
 
 rt_run
@@ -146,7 +146,7 @@ expect_eq "S5 proved by a whole run at the head while build row T1 is open: x ru
 rt_log 'drop|row=T1|why=not owed' 3; rt_run
 expect_eq "S6 AC-7.1 proved with no build row open: refused (exit 1), naming how, and x never ran" "1|1|$((RT_N + 2))" "$RC|$(printf '%s\n' "$OUT" | grep -c 'settled (proved, no build row open)')|$(rt_runs)"
 expect_contains "S7 AC-17.1 …and the refusal names the one repeat and the person's word past it" \
-  "regression-run --repeat --why '<why>') and any further one on the person's words (regression-run --repeat --starter person --reason" "$OUT"
+  "regression-run --repeat --why '<why>') and any further one on the person's word (regression-run --repeat --starter person)" "$OUT"
 
 section "§REPEAT: a repeat recorded at the settled head is owed its whole run, and that run alone"
 # fails-when: the settled-head refusal reads no repeat, so the repeat's own run is refused under a suite's admission

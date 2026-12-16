@@ -4,6 +4,8 @@
 #   §CONSENT  with no release approval, or with one at an older head, publish exits non-zero before any network: the
 #             bare remote holds no working branch and the stand-in's log is empty; a run changed by hand, approved at its
 #             head, publishes and opens no ask.
+#   §UNCONFIRMED with the approval at the head and a review question failing unwaived, publish exits 1 naming it before
+#             any network; the person's waiver of it publishes.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
@@ -48,6 +50,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
 section "§CONSENT: publish checks the release approval at the working head before any network"
@@ -87,6 +90,32 @@ expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote ho
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "CN-8 …the run's log holds the request, and no ask was opened" "1|0" \
   "$(prr_pr_events)|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$L" | tr -d ' ')"
+
+section "§UNCONFIRMED: publish asks the judge, and a review question failing unwaived holds the request before any network"
+# fails-when: publish reads only the approved head, so with a question whose fixes landed and no reading has passed over
+# them it pushes or opens the request; or the person's waiver of that question still holds it.
+prr_case unconfirmed
+UC_C="$(prr_head)"; UC_EV=record/wave-x/critic-adversarial.md
+fr_record "$(git -C "$R" rev-parse --short=10 "$UC_C~1")" "${UC_C:0:10}" adversarial fail piece 1 > "$R/.bionic/docs/$UC_EV"
+prr_code; UC_F="$(prr_head)"
+awk -v row="$(fr_row T7 payload/scripts/lib/said.sh)" '{ print } index($0, "| T2 | ") == 1 { print row }' "$P" > "$P.n" && mv "$P.n" "$P"
+{ fr_proof "$UC_C" "$UC_EV" adversarial fail piece 2026-11-02T00:02:00Z; fr_born T7 "$UC_EV#1" 2026-11-02T00:03:00Z
+  fr_landed T7 "$UC_F" 04; } >> "$L"
+seal_fixture "$P" "$L"; prr_approve "$UC_F"
+uc_judge() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && facts_reviews "$2" "$3"' _ "$PRR_LIB" "$P" "$UC_F" 2>/dev/null | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'; }
+expect_eq "UC-0 precondition: the release approved at the head, the fix landed there and no reading after it: the judge reads adversarial failing, unconfirmed" \
+  "$UC_F|failing|unconfirmed" "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(uc_judge)"
+prr_publish
+expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it holds" "1|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (its fixes landed and no reading has passed over them)' && echo yes)"
+[ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
+  "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
+prr_publish
+expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \
+  "0|$UC_F|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
 section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
@@ -220,12 +249,26 @@ expect_eq "BD-3 …its body the seven headings in order, no commit subject in it
   "Summary|What changed|Upgrade notes|Testing|Review|Known limits|Decision records|0|yes" \
   "$(sed -n 's/^## //p' "$HD/bin/gh.body" | paste -sd'|' -)|$(/usr/bin/grep -c "the row's work" "$HD/bin/gh.body" | tr -d ' ')|$([ -n "$BD_FACTS" ] && [ "$(sed -n '/^## Testing$/,$p' "$HD/bin/gh.body")" = "$BD_FACTS" ] && echo yes)"
 expect_eq "BD-4 …Testing names the reader's green suites of 3 and its criteria, Review its one review" \
-  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -q '1 of 1 criteria discharged' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
+  "yes|yes|1" "$(bd_part Testing | /usr/bin/grep -q "$BD_G of 3 suites green" && echo yes)|$(bd_part Testing | /usr/bin/grep -qx -- '- 1 of 1 criteria met, 0 waived.' && echo yes)|$(bd_part Review | /usr/bin/grep -c 'adversarial: pass' | tr -d ' ')"
 expect_eq "BD-5 …Known limits the deferral's sentence, Decision records the run's one ADR and not another run's" \
   "- The cap is not measured.|1|0" "$(bd_part 'Known limits')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-001' | tr -d ' ')|$(bd_part 'Decision records' | /usr/bin/grep -c 'ADR-002' | tr -d ' ')"
 expect_eq "BD-5b …a record with no status in its header shows the one its body states, by heading, bold line or plain line; one stating none says so" \
   "- ADR-001 · accepted · the run's own|- ADR-003 · Accepted · a status heading|- ADR-004 · Proposed · a bold status line|- ADR-005 · SUPERSEDED by a later record · a plain status line|- ADR-006 · (no status) · none stated" \
   "$(bd_part 'Decision records' | paste -sd'|' -)"
+BD_TASKS="$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ of [0-9]+ tasks landed: ')"
+expect_eq "BD-4b AC-25.1 …Testing names the tasks landed of the plan's rows, the planned and the added, then the full runs and the calls" \
+  "- 0 of $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') tasks landed: $(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ') planned, 0 added.|- 1 full run.|- The orchestrator's calls: none." \
+  "$BD_TASKS|$(bd_part Testing | /usr/bin/grep -E '^- [0-9]+ full runs?\.$')|$(bd_part Testing | /usr/bin/grep "^- The orchestrator's calls")"
+prr_case body-true; BT_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_capture; prr_approve "$(prr_head)"
+prr_put proof_waiver_event ac=AC-1.1 by=fixture "said=I waive AC-1.1"
+BT_N="$(/usr/bin/grep -c '^| T[0-9]' "$P" | tr -d ' ')"
+printf '## Summary\n\nOf %s tasks, 0 of %s tasks landed; 0 of 1 criteria met.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' "$BT_N" "$BT_N" > "$BT_S"
+prr_publish
+expect_eq "BD-8 AC-28.3 a summary stating the run's true count of tasks landed and of criteria met is opened: exit 0, the line in the body" \
+  "0|1" "$DOOR_RC|$(/usr/bin/grep -c "0 of $BT_N tasks landed; 0 of 1 criteria met" "$HD/bin/gh.body" 2>/dev/null | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "BD-9 AC-27.1 a waived criterion is counted apart from the met, never among them" \
+  "- 0 of 1 criteria met, 1 waived.|0" "$(bd_part Testing | /usr/bin/grep 'criteria met')|$(bd_part Testing | /usr/bin/grep -c '1 of 1 criteria' | tr -d ' ')"
 prr_case body-wrong; BW_S="$R/.bionic/docs/record/wave-x/pr-summary.md"; prr_approve "$(prr_head)"
 printf '## Summary\n\nAll 137 of 137 suites green.\n\n## What changed\n\n- x\n\n## Upgrade notes\n\nNone.\n' > "$BW_S"
 prr_publish

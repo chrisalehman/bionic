@@ -834,7 +834,7 @@ W_R="$(reason_of)"
 expect_contains "WAIT1b the refusal names the first form, a dependency: an edit adding the row's id to the deps cell" "a dependency: edit ID's deps cell in the plan to add RID" "$W_R"
 expect_contains "WAIT1d the second, a read of a ruling, the same edit adding the decision" "a read of a ruling: edit ID's deps cell in the plan to add approval:DN" "$W_R"
 expect_contains "WAIT1f the third, an order" "an order: bash " "$W_R"
-expect_contains "WAIT1g …the order verb with what the user said" "order 'WORDS'" "$W_R"
+expect_contains "WAIT1g …the order verb, on the user's word" "order, on the user's word" "$W_R"
 expect_absent "WAIT1h …and no decline anywhere in the refusal" "decline" "$W_R$STOP_ERR"
 expect_contains "WAIT1i the refusal's line names the row and the fix" "ready with room: T13 (dispatch, or make each wait)" "$(headline_of)"
 

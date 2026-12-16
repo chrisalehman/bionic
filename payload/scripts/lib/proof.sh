@@ -198,11 +198,11 @@ _proof_approval_key_ok() {
 }
 
 # One writer for each session fact; exits as proof_waiver_event's, and 2 for a value its type does not take.
-proof_order_event() {  # <plan> <given|lifted> <the user's words> -> one order event in the plan's run log
+proof_order_event() {  # <plan> <given|lifted> <the user's words> [<key=value>...] -> one order event in the plan's run log
   local log
   case "${2:-}" in given|lifted) ;; *) return 2 ;; esac
   _proof_event_load && log="$(reader_log "$1" 2>/dev/null)" || return 2
-  RUN_LOG="$log" log_append order "act=$2" "said=${3:-}"
+  RUN_LOG="$log" log_append order "act=$2" "said=${3:-}" "${@:4}"
 }
 proof_handoff_event() {  # <plan> <the handoff file, project-root-relative> -> one handoff event in the plan's run log
   local log
@@ -2686,7 +2686,7 @@ _facts_state_replay() {  # <exit, a newline, the print, \036, the words on stder
 }
 _facts_state_judge() {
   local plan="${1:-}" head="${2:-}" rigor scale owed tree droot="" pfx chains fact kind q role scope st rc=0
-  local x pt pr ph pe wt wr we wh pa wa cb ws fixed="" born="" chk="" walked="|" runs=""
+  local x pt pr ph pe wt wr we wh fe fh fl pa wa cb ws fixed="" born="" chk="" walked="|" runs=""
   [ -f "$plan" ] || { printf 'facts_state: %s is not a plan file\n' "$plan" >&2; return 2; }
   bionic_need run.sh plan_frontmatter_get
   _proof_roots_load
@@ -2721,6 +2721,7 @@ review	"*)
     proof_fact() && PROOF_KIND == "review" && PROOF_QUESTION != "" {
       q = PROOF_QUESTION; pt[q] = "fact"; pr[q] = PROOF_RESULT; ph[q] = PROOF_HEAD; pe[q] = PROOF_EVIDENCE
       if (PROOF_SCOPE == "whole") { wt[q] = "fact"; wr[q] = PROOF_RESULT; we[q] = pe[q]; wh[q] = PROOF_HEAD }
+      if (PROOF_RESULT == "fail") { fl[q] = fl[q] " " pe[q]; fe[q] = pe[q]; fh[q] = PROOF_HEAD }
       next
     }
     ev() == "waiver" {
@@ -2730,7 +2731,7 @@ review	"*)
     }
     END {
       n = split(qs, Q, " ")
-      for (i = 1; i <= n; i++) { q = Q[i]; printf "%s|%s|%s|%s|%s|%s|%s|%s|%s\n", q, pt[q], pr[q], ph[q], pe[q], wt[q], wr[q], we[q], wh[q] }
+      for (i = 1; i <= n; i++) { q = Q[i]; printf "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n", q, pt[q], pr[q], ph[q], pe[q], wt[q], wr[q], we[q], wh[q], fe[q], fh[q], fl[q] }
     }')"
   case "$owed" in review"	"*|*"
 review	"*) _proof_reviews_load "$plan" && fixed="$(proof_fixed "$plan" "$tree")" || { _facts_unread "$plan"; return; }; born="$(_facts_born_landings "$plan" "$tree" "$fixed")" || { _facts_unread "$plan"; return; }
@@ -2767,12 +2768,17 @@ review	"*) _proof_reviews_load "$plan" && fixed="$(proof_fixed "$plan" "$tree")"
 $fact
 PROOF_OWED
         x="$(printf '%s\n' "$chains" | awk -F'|' -v q="$q" '$1 == q')"
-        IFS='|' read -r x pt pr ph pe wt wr we wh <<PROOF_CHAIN
+        IFS='|' read -r x pt pr ph pe wt wr we wh fe fh fl <<PROOF_CHAIN
 $x
 PROOF_CHAIN
         pa=""; wa=""
         if [ "$wt" = fact ]; then _proof_reading_result_var "$plan" "$droot" "$we" "$wr" "$wh" "$tree" "$fixed" || { _facts_unread "$plan"; return; }; wr="$PROOF_DERIVED"; wa="$PROOF_ANSWERED"; fi
         if [ "$pt" = fact ]; then _proof_reading_result_var "$plan" "$droot" "$pe" "$pr" "$ph" "$tree" "$fixed" || { _facts_unread "$plan"; return; }; pr="$PROOF_DERIVED"; pa="$PROOF_ANSWERED"; fi
+        # A fix answers its own question only through a pass whose head holds its landing; until then the failed reading stands.
+        if [ "$pt" = fact ] && [ "$pr" != fail ] && [ -n "$fe" ] && ! _facts_confirms "$tree" "$ph" "$fixed" "$fl"; then
+          _proof_reading_result_var "$plan" "$droot" "$fe" fail "$fh" "$tree" "$fixed" || { _facts_unread "$plan"; return; }
+          [ "$PROOF_DERIVED" != fail ] || { pr=fail; pe="$fe"; pa="$PROOF_ANSWERED"; }
+        fi
         if [ -z "$pt" ]; then st=absent
         elif [ "$pt" = fact ] && [ "$pr" = fail ]; then st="failing	$pe${pa:+	unconfirmed}"
         else
@@ -2783,10 +2789,11 @@ PROOF_CHAIN
                else st="uncovered	$ph..$head"; walked="$walked$q@$ph=1|"; fi ;;
           esac
         fi
-        # The whole line needs a whole reading, no failing newest one, and the chain held at <head>.
+        # The whole line needs a whole reading, no failing newest one but one a passing read of its fixes answered,
+        # and the chain held at <head>.
         if [ "$scope" = whole ]; then
           if [ -z "$wt" ]; then st=absent
-          elif [ "$wt" = fact ] && [ "$wr" = fail ]; then st="failing	$we${wa:+	unconfirmed}"
+          elif [ "$wt" = fact ] && [ "$wr" = fail ] && ! { [ -n "$wa" ] && [ "$pt" = fact ] && [ "$pr" != fail ]; }; then st="failing	$we${wa:+	unconfirmed}"
           fi
         fi ;;
       check)
@@ -2805,7 +2812,7 @@ PROOF_CHAIN
         esac ;;
       planned"	"*)
         [ -n "$runs" ] || runs="$(proof_runs "$plan")" || { _facts_unread "$plan"; return; }
-        case ",${runs##* }," in *",${fact#planned	},"*) st=covered ;; *) st="absent	run it: regression-run --for ${fact#planned	}, or the person drops it: task-add ${fact#planned	} --drop '<their words>'" ;; esac ;;
+        case ",${runs##* }," in *",${fact#planned	},"*) st=covered ;; *) st="absent	run it: regression-run --for ${fact#planned	}, or the person drops it: task-add ${fact#planned	} --drop" ;; esac ;;
       debt"	"*)
         IFS='	' read -r kind q x <<PROOF_DEBT
 $fact
@@ -2910,6 +2917,15 @@ PROOF_LATER
 #   born-floor   the landing of a row whose line carries ` born: floor …`
 #   owes         anything else, whatever kind its row declared
 # Content is asked first, so a born row's docs-only landing reads prose. `facts_cover` and `facts_state` ask one walk.
+
+# _facts_confirms <tree> <head> <proof_fixed lines> <records> -> 0 when no fix of <records> landed past <head>.
+_facts_confirms() {
+  local r rs
+  read -ra rs <<< "$4"
+  for r in ${rs[@]+"${rs[@]}"}; do
+    _proof_fixed_var "$3" "$r" "$2" "$1" past; [ -z "$_PROOF_FIXED_IDS" ] || return 1
+  done
+}
 
 # _facts_docs_prefix <tree> -> the docs root relative to <tree>, `/`-ended, or nothing.
 _facts_docs_prefix() {

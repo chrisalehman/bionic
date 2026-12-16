@@ -139,8 +139,8 @@ while read -r kind lines _ first rest <&3 && read -r id <&4; do
     run) printf 'copy: %s lines at %s also stand at %s' "$lines" "$first" "${rest// /, }" ;;
     *) printf 'copy: the message at %s is also printed at %s' "$first" "${rest// /, }" ;;
   esac
-  printf " (copy:%s); call the one home, or ask the person: approve copy:%s '<their words>'\n" "$id" "$id"
-  [ -z "$bound" ] || OWED_ROOT="$top" OWED_PLAN="$bound" owed_open "approve:copy:$id" "approval: copy:$id" \
+  printf " (copy:%s); call the one home, or ask the person: approve copy:%s\n" "$id" "$id"
+  [ -z "$bound" ] || OWED_ROOT="$top" OWED_PLAN="$bound" owed_open --answers approved "approve:copy:$id" "approval: copy:$id" \
     "approve copy:$id" >/dev/null 2>&1
 done 3< "$T/found" 4< "$T/ids"
 [ "$bad" -eq 0 ] || exit 1

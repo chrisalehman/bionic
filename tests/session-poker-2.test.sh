@@ -83,9 +83,11 @@ expect_eq "37h a verify row whose Files name no record is short: refused with th
   "$RC|$(printf '%s' "$OUT" | /usr/bin/grep -o 'is short')|$(s37)|$(/usr/bin/grep -c '|ev=born|row=T8|' "$L37D")"
 S37_LINE="$(printf '%s\n' "$OUT" | /usr/bin/grep '^| T8 |')"; ta_put "$P37D" "$S37_LINE"; poke "$R37D" task-add T8
 expect_eq "37i its own printed line pasted in, the verb accepts it with no further edit" "0|T8.md|1" "$RC|$(printf '%s' "$S37_LINE" | /usr/bin/grep -o 'T8\.md' | head -1)|$(/usr/bin/grep -c '|ev=born|row=T8|' "$L37D")"
-cp "$P37D" "$TMPROOT/s42-before"; poke "$R37D" task-add T7 --drop 'the person no longer wants it'
-expect_eq "37j --drop of a pending row is accepted, the plan the same, its one drop event holding the words" "0|same|1" "$RC|$(s37)|$(/usr/bin/grep -c '|ev=drop|row=T7|why=the person no longer wants it|' "$L37D")"
-S37_D=""; for a in T1 T2 T9; do poke "$R37D" task-add "$a" --drop 'gone'; S37_D="$S37_D$RC"; done; poke "$R37D" task-add T5 --drop 'a|b'; S37_D="$S37_D$RC"
+said_as typed "$R37D" 'the person no longer wants it'
+cp "$P37D" "$TMPROOT/s42-before"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R37D" task-add T7 --drop
+expect_eq "37j --drop of a pending row is accepted, the plan the same, its one drop event holding the person's latest message" "0|same|1" "$RC|$(s37)|$(/usr/bin/grep -c '|ev=drop|row=T7|why=the person no longer wants it|' "$L37D")"
+said_as typed "$R37D" 'a|b'
+S37_D=""; for a in T1 T2 T9 T5; do CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$R37D" task-add "$a" --drop; S37_D="$S37_D$RC"; done
 expect_eq "37k a landed row, a row in flight and a row the plan lacks are refused; words holding a bar are dropped, the bar as ¦" "1110|1" "$S37_D|$(/usr/bin/grep -c '|ev=drop|row=T5|why=a¦b|' "$L37D")"
 POKE_BOUND="$S37_BOUND_WAS"
 
@@ -493,7 +495,7 @@ export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 RNA="$(make_repo names-act)"; new_roster "$RNA"
 SP_APPROVED_LINE="" sp_plan_at_step "$RNA" 4 "| T1 | 4 | build | the first | implementor | — | 30 | REQ-1 | a.sh | pending |" >/dev/null
 poke "$RNA" tick; NA_FILL="$(printf '%s\n' "$OUT" | /usr/bin/grep '^poker: no FILL')"
-expect_contains "NA-1 a page at 15 whose log holds no approval: the line names the approve verb" "approve plan '<" "$NA_FILL"
+expect_contains "NA-1 a page at 15 whose log holds no approval: the line names the approve verb" "session-poker.sh approve plan" "$NA_FILL"
 expect_absent "NA-1b …and no state section" "SDLC State" "$NA_FILL"
 RNB="$(make_repo names-none)"; new_roster "$RNB"; poke "$RNB" tick
 NA_NONE="$(printf '%s\n' "$OUT" | /usr/bin/grep -E '^poker: (note: no FILL|QUIET)')"
