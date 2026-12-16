@@ -1118,7 +1118,7 @@ poker_verb_known_limits_part() {
   }
 
 # withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone: on their latest
-# message naming the row as a word of its own, not inside a longer id, else on their yes to the ask `<verb>:<row>`,
+# message naming the row as a word of its own, not in a longer id, else on their yes to the ask `<verb>:<row>`,
 # which no standing approval answers. A row off the line is not asked about; none of their words is printed. A
 # writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
