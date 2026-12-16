@@ -1119,7 +1119,7 @@ poker_verb_known_limits_part() {
 
 # withdraw <row> · first <row>: how work lands is the person's to rule, so each is their act alone: on their latest
 # message naming the row as a word of its own (T11 and T1.2 name no T1), else on their yes to the ask `<verb>:<row>`,
-# which no standing approval answers. A row off the line is never asked about; the verb prints none of their words. A
+# which no standing approval answers. A row off the line is not asked about; none of their words is printed. A
 # writer's tree is refused here, an agent at the Bash wall.
 poker_verb_queue() {
   local root sid name who rc ask key="$VERB:$QA_ROW" fix="Fix: run it from the project's own checkout, in the session bound to the run."
@@ -1142,8 +1142,8 @@ poker_verb_queue() {
     if [ "$rc" != 0 ]; then
       ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
       [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \
-        && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key can be neither read nor asked; nothing was written. Fix: run it again."; exit 2; }
-      say "$VERB — asked, nothing written. Ask the person: $OWED_PROMPT Then run it again."
+        && [ -n "${OWED_PROMPT:-}" ] || { die "REFUSED — $key cannot be read or asked; nothing was written. Fix: run it again."; exit 2; }
+      say "$VERB — asked, nothing written. Ask them: $OWED_PROMPT Then run it again."
       [ "$rc" = 3 ]; exit $?
     fi
   fi
