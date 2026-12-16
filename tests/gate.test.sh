@@ -1,62 +1,6 @@
 #!/bin/bash
 # tests/gate.test.sh — payload/scripts/lib/gate.sh: one gate admits every heavy command on the machine's present reading,
 # one core a command, keeping only durations.
-# WHAT IS UNDER TEST. One section per eval the spec names:
-#
-#   §SHARE             asks from two fixture projects read one share file; a project's own
-#                      config or plan line changes neither; absent or unreadable is 92
-#   §WIDTH     D1      the width a whole run takes is the share's room, floored
-#   §HARD              memory planted over the share is not admitted; a busy processor with
-#                      nothing admitted is not either; an unknown command or an unknown reading waits for
-#                      an idle gate. Mutation: the share's ceiling lifted admits at 85%
-#   §ROOM              a promise fades into the load over a minute; the room and an ask agree
-#   §LONE              the load falls under waiters with nothing admitted: the order goes first
-#   §NOCONST           the same asks on a 4-core 4 GB and a 32-core 64 GB machine at equal
-#                      used percentages decide alike
-#   §TWO               two asks at one instant with room for one: one admitted, one waits on an
-#                      unmoved reading; a dead holder's lock is taken over
-#   §NUMBER            an ask whose time runs out exits 75 before --within, having run nothing;
-#                      its next ask resumes its number and is served before a later one
-#   §RESUME-KIND       a request is resumed only by its who, key and kind once
-#                      its holder cleared it; a dead holder's is ended (rc=gone) and the ask takes a
-#                      fresh number; gate_end on a never-admitted id is accepted only with --by
-#   §WIDTH-ASK         gate_width_ask <landing> on 8 cores at share 92:
-#                      load 2.0, nothing admitted, 3; load 6.0, 0 (the limit holds for it too);
-#                      every active landing is answered by the room, none ranked by age. The
-#                      promise is resources.sh's suite cost, lifted. Mutation: resources.sh's
-#                      cost set to 1.00 answers 5
-#   §LEASE             a landing's lease stays for its window: a dead carrier's lease is
-#                      pruned; one left WAITING keeps its age for the next open and is pruned after
-#                      its span; ties by opening order. open prints the age it gave; `new` takes a
-#                      fresh one, an age given is set exactly, seq never repeats.
-#   §REAPED            a killed landing run is ended rc=137 and written to its run's log as ev=run
-#   §TERM              a waiter killed with TERM hands its request back; the row's
-#                      next ask resumes its number and asked=. Mutation: the trap removed ends it
-#                      rc=gone and files a fresh number (N.12, SIGKILL, unchanged)
-#   §WHOLE-HOLDER the tick's whole run (regression@<h8>, budget run.sh) is admitted alone, and waits while a landing runs;
-#                      a suite of it asked by its own name is admitted under that budget, a named budget refuses one outside it
-#   §START-COST        a suite run on the line records starts=, the milliseconds twenty program starts took when it was
-#                      admitted, read by the doctor's probe; a plant at ten times the reading records five times it or more
-#   §CARRIED           a worker carrying a live admission keeps asking for a lock it missed; one that cannot confirm it
-#                      (the lock not had in its time, an empty ancestor walk) is refused at once, filing nothing, and
-#                      gate_budget prints its line; a landing's ask and an ended admission ask as before
-#   §COST              a booked run's cores ride its cost line's fourth field, capped at the machine and floored
-#                      at 0.1; kept cores promise the key's next ask by the rule its seconds use, three fields the prior
-#   §CLASS             a browser or whole ask on a fresh key is promised the room free; a work ask waits beside it
-#   §LOAD-COST         a run's kept cores times the factor, the median of the load each end read over the idle load
-#                      per carried core (1 to 3), are its promise whatever room is free; a run alone is held to the room
-#                      free; gate_room holds an open writer the middle of the kept costs
-#   §PASS              a walk reads the store in one pass (`_gate_pass`/`_gate_take`): gate_list over 31 requests
-#                      reads at most three times a request, and the pass takes each field as `_gate_read` takes it
-#   §RUN-TIMES         each request names the run that asked it and when (run=<epoch>:<run>); gate_run_times reads
-#                      a run's first ask and last admission back, none when a request of it was never admitted
-#   §HEAD              behind a live head a waiter takes no lock and runs no scan
-#   §GIT-QUIET         a commit of 303 loose objects in a suite under tests/run.sh starts no git maintenance; the
-#                      runner without its setting line starts one
-#                      §NUMBER also holds the rows AF.1-AF.5 (`gate_ask_here`, over `gate_ask_into`: the one way to ask in
-#                      this shell with the id read back through a file) and SS.1-SS.3 (the names a suite does not inherit
-#                      are one list); §WIDTH holds GC.1-GC.3 (`_gate_cores`, the one count of usable cores)
-#
 # Hermetic: the model world (tests/lib/world.sh) holds a planted machine and clock, a gate store and a CLAUDE_CONFIG_DIR.
 # Askers are real processes, since a holder's liveness is the gate's own pid-and-start rule; the share file and the store are
 # real files. Every "waits" row stands beside a positive on the same request; each mutation arm runs on a copy of
