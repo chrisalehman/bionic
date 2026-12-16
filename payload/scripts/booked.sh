@@ -602,11 +602,16 @@ else
 fi
 BOOKED_PROG="${BIONIC_TEST_PROGRESS:-}"
 
-booked_suite_rc() {  # a 0 over a suite that exited otherwise: RUN_RC becomes the first such suite's exit
+booked_suite_rc() {  # a 0 over a suite that exited otherwise: RUN_RC is its exit, bar one the note names
   local rc
   [ "$RUN_RC" -eq 0 ] && [ -n "$BOOKED_PROG" ] && [ -s "$BOOKED_PROG" ] || return 0
   rc="$(tail -c +"$((BOOKED_PROG_AT + 1))" "$BOOKED_PROG" 2>/dev/null \
-    | awk -F'\t' '$3 ~ /^[0-9]+$/ && $3 + 0 != 0 { print $3 + 0; exit }')"
+    | awk -F'\t' -v note="$BOOKED_NOTE" '
+        BEGIN {
+          if (note != "") while ((getline l < note) > 0)
+            if (sub(/^tests\/run\.sh: not admitted: /, "", l)) { n = split(l, w, " "); for (i = 1; i <= n; i++) skip[w[i]] = 1 }
+        }
+        $3 ~ /^[0-9]+$/ && $3 + 0 != 0 && !($2 in skip) { print $3 + 0; exit }')"
   [ -z "$rc" ] || RUN_RC="$rc"
 }
 BOOKED_T0=$SECONDS
