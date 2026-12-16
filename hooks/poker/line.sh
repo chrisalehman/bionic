@@ -1138,7 +1138,7 @@ poker_verb_queue() {
   if [ -n "$(_line_check_entry "$(line_record "$POKER_RUN_PLAN")" "$QA_ROW")" ] \
       && ! grep -qiE -- "(^|[^[:alnum:]._-])${QA_ROW//./[.]}([^[:alnum:]_.-]|[.]([^[:alnum:]]|\$)|\$)" <<< "$PK_SAID"; then
     said_answer "$key" "$POKER_RUN_PLAN" "$root"; rc=$?
-    PK_SAID="${SAID_TYPED:-${SAID_REPLY#* }}"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
+    PK_SAID="${SAID_REPLY#* }"; PK_FIELDS=("said=$PK_SAID" "message=$SAID_MESSAGE" "session=$SAID_SESSION")
     if [ "$rc" != 0 ]; then
       ask="Withdraw $QA_ROW's landing?"; [ "$VERB" = withdraw ] || ask="Put $QA_ROW's landing first?"
       [ "$rc" != 2 ] && owed_open --answers "$VERB $QA_ROW" --proposes "$key" "$key" "$ask" \

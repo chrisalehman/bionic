@@ -1329,7 +1329,7 @@ _card_again() {  # <requirements file> <id> <deferred line> <from=> -> 0 carried
   root="$(_card_plan_root "$1")"; plan="$(_card_config_src "$1")"; case "$plan" in *.plan.md) ;; *) plan="" ;; esac
   if [ -n "$sid" ] && [ -n "$root" ] && bionic_need owed.sh owed_open && bionic_need said.sh said_answer; then
     if OWED_ROOT="$root" OWED_SID="$sid" said_answer "$key" "$plan" "$root"; then
-      OWED_ROOT="$root" OWED_SID="$sid" owed_close "$key" "card.sh step1" "" "$SAID_MESSAGE" >/dev/null 2>&1; return 0
+      OWED_ROOT="$root" OWED_SID="$sid" owed_close "$key" "card.sh step1" "" "$SAID_REPLY" >/dev/null 2>&1; return 0
     fi
     OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$ans" "$key" "carry again: $2" "$2 was carried twice already; carry it to this wave again?" >/dev/null 2>&1
   fi

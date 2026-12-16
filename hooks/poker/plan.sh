@@ -1206,7 +1206,7 @@ EOF
         esac
         TA_BY="$(git -C "$REPO_REAL" config user.name 2>/dev/null)"
         case "$TA_BY" in ''|*'|'*) die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is born. Fix: set it, then run task-add $TA_ID again."; return 1 ;; esac
-        TA_RULED_AT=yes; TA_RULED="$SAID_WORDS"; TA_RULED_MSG="$SAID_MESSAGE"
+        TA_RULED_AT=yes; TA_RULED="$SAID_WORDS"; TA_RULED_MSG="$SAID_REPLY"
       }
       while IFS= read -r TA_PATH; do
         [ -n "$TA_PATH" ] || continue
@@ -1235,7 +1235,7 @@ EOF
           if [ -n "$TA_RULED" ]; then
             [ -n "$TA_RULED_AT" ] || ta_ruled "$TA_FOURTH" || exit 1
           elif [ -z "${TA_CALL:-}" ]; then
-            OWED_PROMPT=""; bionic_need owed.sh owed_open && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers approved --proposes \
+            OWED_PROMPT=""; bionic_need owed.sh owed_open && bionic_need said.sh said_approval_answers && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers "$(said_approval_answers fourth-fix)" --proposes \
               "fourth-fix:$TA_ID" "fourth fix: $TA_ID" "$TA_FOURTH: may $TA_ID fix it too?" >/dev/null 2>&1 || OWED_PROMPT=""
             die "task-add refused — $TA_FOURTH; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling${OWED_PROMPT:+, asked now: $OWED_PROMPT}: task-add $TA_ID --born … --ruled, once they reply"
             exit 1
@@ -1371,7 +1371,7 @@ EOF
       poker_loop_ask "$PV_PLAN" "$PV_REPO" diagnose
       if bionic_need said.sh said_answer; then said_answer "waive:$DG_Q" "$PV_PLAN" "$PV_REPO"; DG_RC=$?; else DG_RC=2; fi
       case "$DG_RC:$SAID_WORDS" in
-        "0:another pass"|"0:"*": another pass") DG_MSG="$SAID_MESSAGE" ;;
+        "0:another pass"|"0:"*": another pass") DG_MSG="$SAID_REPLY" ;;
         0:*) die "REFUSED — the person answered waive:$DG_Q with waive, which no diagnosis takes. Nothing was written. It is the waiver's: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
              exit 1 ;;
         1:*|3:*) die "REFUSED — $POKER_LOOP_SAID Nothing was written. Once they reply another pass, run the same diagnose again; on waive: bash ${HOOK_DIR}/session-poker.sh waive $DG_Q"
@@ -2839,6 +2839,7 @@ RR_AGAINST_EOF
     RP_LEFT=$(( RP_LEFT - $(printf '%s' "$RP_SETTLED" | /usr/bin/grep -c .) ))
     while IFS=$'\037' read -r RP_SES RP_MSG RP_NORM _ RP_TEXT; do
       [ -n "$RP_MSG" ] && { [ "$RP_LEFT" -gt 0 ] || [ "$RP_USED" -eq 0 ]; } || continue
+      RP_MSG="$RP_MSG $RP_TEXT"
       [ "$RP_NORM" != yes ] || RP_YES=yes
       rp_message "$RP_NORM" || continue
       # A move to defer with no sentence would leave Known limits refusing after the approval, so it is refused first.
@@ -2890,7 +2891,7 @@ RP_MSGS
       exit 2
     fi
     printf '%s' "$RP_PAGE" >> "$RP_CARD"
-    [ "$RP_LEFT" -gt 0 ] || printf 'replied: at=%s reply=%s message=%s\n' "$(iso_now)" "$RP_HOW" "$RP_LAST" >> "$RP_CARD"
+    [ "$RP_LEFT" -gt 0 ] || printf 'replied: at=%s reply=%s message=%s\n' "$(iso_now)" "$RP_HOW" "${RP_LAST%% *}" >> "$RP_CARD"
     [ -z "$RP_SAID" ] || printf '%s' "$RP_SAID"
     if [ "$RP_LEFT" -gt 0 ]; then
       say "reply — $RP_USED message(s) of the person's replayed from $RP_CARD: $RP_DONE decision(s) recorded, $RP_HELD held back, $RP_LEFT not answered yet; run reply again once the person answers them."

@@ -2200,7 +2200,7 @@ sitrep_tick_line() {
     case "${5:-}" in
       own) reply="$(ruling_clean "$reply")" ;;
       said) reply="$(poker_one_line "$reply")"; msg="${6:-}" ;;
-      *) decisions_read "$plan" "$root" "$d" || return 1; reply="$SAID_WORDS"; msg="$SAID_MESSAGE" ;;
+      *) decisions_read "$plan" "$root" "$d" || return 1; reply="$SAID_WORDS"; msg="$SAID_REPLY" ;;
     esac
     sq="'"; reply="${reply//\"/$sq}"; bionic_need said.sh said_recorded && reply="$(said_recorded "$reply")"
     if [ "${5:-}" != own ]; then
@@ -2226,7 +2226,7 @@ sitrep_tick_line() {
       RUN_DEFAULT="bash ${HOOK_DIR}/session-poker.sh decisions rule $d --own '<rule>' --cause '<why>' --belongs '<where>'"
       ruling_call "$plan" - "$reply" "d=$d" "${@:6}" by=decision >/dev/null || return
     fi
-    decisions_append "$plan" "d=$d" verb=ruled "said=$reply" ${msg:+"message=$msg"} "by=$who" ${title:+"title=$title"} || return 1
+    decisions_append "$plan" "d=$d" verb=ruled "said=$reply" ${msg:+"message=${msg%% *}"} "by=$who" ${title:+"title=$title"} || return 1
     decisions_grant "$plan" "$root" "$d" "$who" "$reply" "$msg" "$g" || return 1
     [ -z "$msg" ] || OWED_ROOT="$root" OWED_PLAN="$plan" owed_close "decide:$d" ruled "" "$msg" >/dev/null 2>&1
     REPO_REAL="$root" decisions_settle "$plan" "$led"
@@ -2271,7 +2271,7 @@ sitrep_tick_line() {
           case "$a" in overrun-?*) key="budget:${a#overrun-}" ;; *) key="raise:$a" ;; esac
           OWED_ROOT="$2" OWED_PLAN="$1" owed_close "$key" "raise $a" "" "$6" >/dev/null 2>&1
           DG_SAID="${DG_SAID:+$DG_SAID$'\n'}raised: $a · $v to $n · via $3" ;;
-        *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3" ${6:+"message=$6"}; then
+        *) if ! proof_approval_event "$1" "${g%%:*}" "by=$4" "said=$5" "grant=${g#*:}" ${n:+"n=$n"} "via=$3" ${6:+"message=${6%% *}"}; then
             die "REFUSED — $3 is ruled; its grant is not written. Fix: session-poker.sh approve ${g%%:*}"
             return 1
           fi

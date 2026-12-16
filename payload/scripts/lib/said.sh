@@ -7,7 +7,8 @@
 # unless a binding act wrote it, `.bionic/tmp/loaded-<sid>.state` stands under this root, and its transcript is
 # `<config>/projects/<slug>/<sid>.jsonl` for this root's slug or its load record's start cwd, by equality, no link.
 #
-# Only a whole prompt counts, folded, typed after its ask: a quote lifted from one is no answer.
+# Only a whole prompt counts, folded, typed after its ask: a quote lifted from one is no answer, nor is a command's
+# invocation, which is the latest message as typed, its name and arguments.
 #
 # A typed prompt is a main-thread `user` entry's content or `queued_command` attachment's prompt with `origin.kind:
 # human`, not `isMeta`, pasted blocks removed; a program's prompt is not the person's word. Each entry is parsed as
@@ -151,7 +152,7 @@ SAID_NAMES
 }
 
 _SAID_TYPED_JQ="$_SAID_FOLD_JQ"'
-  def whole: (capture("<command-args>(?<a>[\\s\\S]*?)</command-args>") | .a | fold) // .;
+  def invoked: [(capture("<command-name>(?<a>[^<]*)</command-name>"), capture("<command-args>(?<a>[\\s\\S]*?)</command-args>")) | .a | fold | select(. != "")] | join(" ");
   def words: if type == "string" then . elif type == "array" then [.[] | objects | select(.type == "text") | .text | strings] | join(" ") else "" end;
   def typed:
     if .type == "user" and .isMeta != true and .isSidechain != true and (.origin.kind? // "") == "human" then .message.content | words
@@ -159,17 +160,21 @@ _SAID_TYPED_JQ="$_SAID_FOLD_JQ"'
     else empty end;
   def unpasted: gsub("<pasted_content[^>]*>[\\s\\S]*?</pasted_content\\b[^>]*>"; " ") | fold;
   def rec: gsub("[|]"; $bar);
-  def said: (try typed catch empty) | unpasted | whole;'
+  def said: (try typed catch empty) | unpasted | if test("^<command-(message|name)>") then select($after == "-") | invoked else . end;'
 
 # _said_scan <after|-> <answers|-|*> <used> <file> [<name>] -> `<id> US <answer> US <n> US <typed>`; an ask's second may
 # hold a message before it. With `*;<answers>` every unused message, earliest first, its answer the one it states,
 # else the message as the reader reads it. A message answers when it equals an answer, its capitals and a closing stop aside, or
 # opens on the ask's own name and a colon and the rest does: the name is an address, so one naming another ask
 # answers nothing here. The answer read is the one stated, and for yes, or 1 where a slot is stated, the first:
-# owed_open states those for a proposal. An answer's one `<n>`, beside words of its own,
-# stands for a number, digits or `,` grouping thousands: a bare number answers no ask, since a decision's options are
-# numbers.
+# owed_open states those for a proposal. An answer's one `<n>`, beside words of its own, stands for a run of digits and
+# `,` that _SAID_NUM_AWK alone reads, the first that stands kept: a bare number answers no ask, a decision's options being numbers.
 _said_scan() {
+  case "$2" in '*;'*) ;; *'<n>'*) ( set -o pipefail; _said_jq "$@" | LC_ALL=C awk -F'\037' -v OFS='\037' "$_SAID_NUM_AWK"'
+    !d && ($3 = $3 == "" ? "" : said_num($3)) != "" || $5 == "" { if (!d++) print $1, $2, $3, $4 }' ); return ;; esac
+  _said_jq "$@"
+}
+_said_jq() {
   ( set -o pipefail
     { LC_ALL=C grep -hF '"kind":"human"' -- "$4" || [ "$?" -eq 1 ]; } | jq -nrR --arg after "$1" --arg ans "$2" \
       --arg used "$3" --arg name "${5:-}" --arg bar "$SAID_BAR" "$_SAID_TYPED_JQ"'
@@ -183,24 +188,25 @@ _said_scan() {
       | [$ans | ltrimstr("*;") | split(";")[] | fold | rec | select(. != "")] as $a
       | [$a[] | select(index("<n>") | not)] as $l
       | [$a[] | split("<n>") | select(length == 2 and . != ["", ""])
-          | {p: .[0], q: .[1], r: ("^" + (.[0] | norm | esc) + "(?<n>[0-9]+|[0-9]{1,3}(,[0-9]{3})+)" + (.[1] | norm | esc) + "$")}] as $s
+          | {p: .[0], q: .[1], r: ("^" + (.[0] | norm | esc) + "(?<n>[0-9][0-9,]*[0-9]|[0-9])" + (.[1] | norm | esc) + "$")}] as $s
       | def yes: norm | sub("^.*: "; "") | . == "yes" or (. == "1" and ($s | length) > 0);
         def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
           and ((.timestamp | strings | ms) // -1) >= $from) | (said | rec) as $w | select($w != "") | [.uuid, $w];
         ($name | fold | rec | norm | if . == "" then null else . + ": " end) as $to
         | def forms($w): $w | norm | ., (select($to != null and startswith($to)) | .[($to | length):] | sub("^ "; ""));
-        def slot($w): first(forms($w) as $v | $s[] as $o | $v | capture($o.r) | [$o.p + .n + $o.q, (.n | gsub(","; "") | tonumber | tostring)]);
+        def slot($w): first(forms($w) as $v | $s[] as $o | $v | capture($o.r) | [$o.p + .n + $o.q, .n]);
         def num($w): (slot($w) | .[1]) // "";
         def literal($w): first(forms($w) as $v | $l[] | select(norm == $v) | if yes then $a[0] else . end);
         if $ans == "-" then last(msgs) | [.[0], .[1], "", .[1]]
         elif $every then msgs | . as $m | [$m[0], (literal($m[1]) // ([forms($m[1])] | last)), "", $m[1]]
-        else first(msgs | . as $m | (literal($m[1]) | [$m[0], ., num(.), $m[1]]) // (slot($m[1]) | [$m[0], .[0], .[1], $m[1]])) end
+        else (def c: msgs | . as $m | (literal($m[1]) | [$m[0], ., num(.), $m[1]]) // (slot($m[1]) | [$m[0], .[0], .[1], $m[1], 1]);
+          if $s == [] then first(c) else c end) end
       | join("\u001f")' )
 }
 
 _said_read() {
-  local line tx out read=""
-  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_TYPED=""
+  local line tx out read="" t
+  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""
   command -v jq >/dev/null 2>&1 && _said_need_slug || return 2
   _SAID_ROOT="$(cd "${2:-.}" 2>/dev/null && pwd -P)" || _SAID_ROOT=""
   while IFS= read -r line; do
@@ -209,7 +215,7 @@ _said_read() {
     read=1
     [ -n "$out" ] || continue
     [ "${4#\*;}" = "$4" ] || { SAID_LINES="${SAID_LINES:-}$(printf '%s\n' "$out" | sed "s/^/$line$(printf '\037')/")"$'\n'; continue; }
-    SAID_SESSION="$line"; IFS=$'\037' read -r SAID_MESSAGE SAID_WORDS SAID_NUM SAID_TYPED <<< "$out"
+    SAID_SESSION="$line"; IFS=$'\037' read -r SAID_MESSAGE SAID_WORDS SAID_NUM t <<< "$out"; SAID_REPLY="$SAID_MESSAGE $t"
     [ "$4" = - ] || return 0
   done <<SAID_SIDS
 $(_said_sessions "${1:-}")
@@ -218,17 +224,16 @@ SAID_SIDS
   [ -n "$SAID_MESSAGE${SAID_LINES:-}" ]
 }
 
-# said_answer <key> <plan> <root> -> 0 SAID_WORDS (the answer stated), SAID_MESSAGE, SAID_TYPED (the words typed),
-# SAID_NUM (a slot's number); 1 none; 2 unread; 3 no answers. Writes nothing:
-#   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_MESSAGE"
+# said_answer <key> <plan> <root> -> 0 SAID_WORDS (the answer stated), SAID_MESSAGE, SAID_REPLY (`<id> <words typed>`,
+# one value), SAID_NUM (a slot's number); 1 none; 2 unread; 3 no answers. Writes nothing:
+#   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_REPLY"
 said_answer() {
   local k l at ans used
-  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""
+  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""
   bionic_need owed.sh owed_lines && k="$(owed_key "${1:-}")" && l="$(owed_lines "${2:-}" "${3:-}")" || return 2
-  l="$(printf '%s\n' "$l" | awk -F'|' -v k="$k" "$_READER_AWK"'
+  l="$(printf '%s\n' "$l" | awk -F'|' -v k="$k" "$_READER_AWK$_OWED_OPEN_AWK"'
     (m = line_kv("message")) != "" { print m }
-    line_kv("key") == k { a = (line_kv("state") == "open") ? line_kv("at") "\t" line_kv("answers") : "" }
-    END { print "\034" a }')"
+    { ask_open(k) } END { $0 = OPEN; print "\034" line_kv("at") "\t" line_kv("answers") }')"
   used="${l%$'\034'*}"; at="${l##*$'\034'}"; ans="${at#*	}"; at="${at%%	*}"
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) return 3 ;; esac
   case "$ans" in ''|-) return 3 ;; esac
