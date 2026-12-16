@@ -8,6 +8,8 @@
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
 #             a request already open for the branch that the log does not hold is adopted, and none is opened.
+#   §FOLLOW-UP once the host says the recorded request merged, publish at a later head opens a new one and records it;
+#             a state the host cannot say pushes nothing.
 #   §BODY     the request opens titled `<project> <release>: <the plan's title>`, its body the summary's three
 #             written sections then the four `pr-facts` prints, each count the reader's; a summary with an empty
 #             section, or a count the facts do not state, is refused before the push.
@@ -142,6 +144,33 @@ expect_eq "OP-ADOPT-3 the bare remote holds the working branch at the working he
   "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")"
 expect_contains "OP-ADOPT-4 the run's log holds the adopted request as its published event" \
   "|ev=published|part=pr|url=$AD_URL|branch=$DOOR_BRANCH|commit=$AD_H|base=main|by=publish|at=" "$(log_untag < "$L")"
+
+section "§FOLLOW-UP: a request the host says merged takes no later head, so publish opens a new one (AC-16.2)"
+# fails-when: publish carries a later head on the merged request's address, asks the host nothing, records no new
+# request, or pushes when the host cannot say the state.
+prr_case followup
+FU_URL2="https://example.invalid/pull/2"
+prr_approve "$(prr_head)"; prr_publish; prr_gh pr merge 1 --merge
+prr_code; FU_H="$(prr_head)"; prr_approve "$FU_H"
+prr_publish
+expect_eq "FU-1 AC-16.2 the request merged, publish at a new approved head exits 0 and the stand-in holds a second create" "0|2" \
+  "$DOOR_RC|$(prr_gh_log | /usr/bin/grep -c '^pr create --base main ' | tr -d ' ')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "FU-1b …having asked the host the state of the recorded request" "1" \
+  "$(prr_gh_log | /usr/bin/grep -c "^pr view $PRR_URL1 --json state" | tr -d ' ')"
+expect_contains "FU-2 …the run's log holds the new request at the new head" \
+  "|ev=published|part=pr|url=$FU_URL2|branch=$DOOR_BRANCH|commit=$FU_H|base=main|by=publish|at=" "$(tail -1 "$L" | log_untag)"
+expect_eq "FU-2b …the remote holds the new head, and the reader's request is the new one" "$FU_H|$FU_URL2" \
+  "$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
+prr_code; FU_H2="$(prr_head)"; prr_approve "$FU_H2"
+printf 'HTTP 502: the host is down\n' > "$HD/bin/gh.fail"
+prr_publish
+rm -f "$HD/bin/gh.fail"
+expect_eq "FU-3 the host unable to say the state: publish exits 4 naming the cause, nothing is pushed or recorded" "4|yes|$FU_H|2" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF 'HTTP 502: the host is down' && echo yes)|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
+prr_publish
+expect_eq "FU-4 the second request open, publish at the new head keeps it: no third create, the new head at its address" "0|2|$FU_H2|$FU_URL2" \
+  "$DOOR_RC|$(prr_gh_log | /usr/bin/grep -c '^pr create --base main ' | tr -d ' ')|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 
 section "§BODY: the request is titled and its body is seven headings, the facts printed and the summary checked (AC-20.1, AC-20.2)"
 # fails-when: the body is commit subjects, a heading is missing or out of order, the title is not the project, the

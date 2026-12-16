@@ -14,7 +14,9 @@
 #             run delivered; with no approval in the log, no release named, or the merge not seen, no tag is made; a tag
 #             that stands elsewhere is left and said and is never moved; a push the remote refuses holds the close with
 #             the person's ask, leaves no tag made, and the close made again once the push can be delivers.
-#   §WALL    publish is the orchestrator's: the Bash wall reads it as one of the verbs a writer may not call.
+#   §TAG-LAST with a follow-up request open the close holds and tags nothing; once it merged, the tag goes on its merge
+#             commit, not on a later tip of the integration branch.
+#   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
 # Usage: bash tests/pr-route-2.test.sh
 
 set -uo pipefail
@@ -244,7 +246,27 @@ prr_pass
 expect_eq "TG-13 the push can be made: the next pass closes the run and the remote holds the tag at the merge commit" \
   "n=9 state=delivered|$TG_TIP" "$(prr_log_step)|$(prr_tag_there)"
 
-section "§WALL: publish is the orchestrator's verb"
+section "§TAG-LAST: the close tags the merge of the release's last pull request, and nothing while it is open (AC-16.3)"
+# fails-when: the close tags while the follow-up request is open, or tags the integration branch's tip, someone else's
+# change past the follow-up's merge, instead of that merge commit.
+# FIXTURE FIDELITY: §TAG's watched world; the follow-up is a code commit approved and published after the first request
+# merged, both merged by a merge commit, so the working head is on main and the tip reached.
+prr_watch_world taglast
+prr_gh pr merge 1 --merge; TL_M1="$(prr_bare_main)"
+prr_code; prr_approve "$(prr_head)"; prr_publish; prr_owed
+prr_gh pr view 2 --json state --jq .state
+expect_eq "TL-0 precondition: the follow-up is the run's request, open on the host" "https://example.invalid/pull/2|OPEN" \
+  "$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')|$DOOR_OUT"
+prr_close run
+expect_eq "TL-1 AC-16.3 the first request merged and the follow-up open: the close holds and no tag is made, here or there" "1||" \
+  "$(printf '%s\n' "$DOOR_OUT" | grep -c 'the tail runs once the merge is seen$')|$(prr_tag_here)|$(prr_tag_there)"
+prr_gh pr merge 2 --merge; TL_M2="$(prr_bare_main)"; prr_side taglast
+prr_close run
+expect_eq "TL-2 AC-16.3 the follow-up merged, then someone else's change: the tag stands on the remote at the follow-up's merge commit" \
+  "$TL_M2|yes" "$(prr_tag_there)|$([ "$TL_M2" != "$TL_M1" ] && [ "$(prr_bare_main)" != "$TL_M2" ] && echo yes)"
+[ "$(prr_tag_there)" = "$TL_M2" ] || printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -E '^(merge|tag|close-out)' | sed 's/^/    | /'
+
+section "§WALL: publish and correction are the orchestrator's verbs"
 # fails-when: the Bash wall's reader of the verbs a writer may not call does not read publish as one, or reads a verb
 # the writer may call (rulings) as one.
 WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; r=$?; printf "%s|%s" "$r" "$_WALL_POKER_VERB"' \
@@ -254,5 +276,7 @@ expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb o
   "$(WL 'bash hooks/session-poker.sh publish')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
 expect_eq "WL-3 …and reads standing, which opens the person's ask, as one" "0|standing" "$(WL 'bash hooks/session-poker.sh standing give approval:x')"
+expect_eq "WL-4 …and reads correction, which records the person's request past the release approval, as one" "0|correction" \
+  "$(WL 'bash hooks/session-poker.sh correction')"
 
 finish

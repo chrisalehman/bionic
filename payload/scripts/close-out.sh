@@ -405,16 +405,21 @@ act_merge() {
 # `line_tag_merge` decides, before any row lands. A tag not made is said; one that cannot be pushed holds the close.
 TAG_LINE=""; TAG_RC=0
 co_tag_merge() {
-  local out rc flag=""
+  local out rc c why flag=""
   [ "${1:-run}" != check ] || flag=--check
   [ -n "$CO_MERGE_COMMIT" ] || { TAG_LINE="none — no merge was read, so there is no commit to tag"; return 0; }
   if ! bionic_need line.sh line_tag_merge; then
     TAG_LINE="none — $CO_LIB/line.sh, the tag's writer, cannot be loaded"; return 0
   fi
-  out="$(line_tag_merge "$PLAN" "$ROOT" "$CO_MERGE_COMMIT" $flag)"; rc=$?
+  why="the release tag was not pushed"
+  if c="$(line_tag_commit "$PLAN" "$ROOT" "$CO_MERGE_COMMIT")"; then
+    out="$(line_tag_merge "$PLAN" "$ROOT" "$c" $flag)"; rc=$?
+  else
+    out="held	-	$c"; rc=2; why="the release's last pull request is not merged, or its state is not read"
+  fi
   TAG_LINE="$(printf '%s' "$out" | cut -f3-)"
   TAG_RC="$rc"
-  [ "$rc" -ne 2 ] || [ -n "$flag" ] || _co_held "the release tag was not pushed" "$TAG_LINE — nothing was moved"
+  [ "$rc" -ne 2 ] || [ -n "$flag" ] || _co_held "$why" "$TAG_LINE — nothing was moved"
   return 0
 }
 

@@ -1452,7 +1452,7 @@ section "§KINDS — one list holds the kinds of row, which of them take a read-
 # fails-when: a kind reads a slot or a role other than the one its copies answered before the list, the validator's
 # refusal names other kinds, or the tag's rule or the kind words are spelt again outside the list's library.
 expect_eq "KD-1 the kinds, in the order the validator's refusal names them; the read-only kinds are verify, walk and review" \
-  "build test verify walk review doc integrate close prototype|verify walk review|build test|review" \
+  "build test verify walk review doc integrate close prototype correction|verify walk review|build test correction|review" \
   "$(call units_kinds)|$(call units_kinds slot readonly)|$(call units_kinds role tag)|$(call units_kinds role questions)"
 KD_GOT=""
 for KD_K in build test verify walk review doc integrate close prototype '' nope 'build test'; do
@@ -1468,15 +1468,20 @@ expect_eq "KD-3 the role offered a row that names none: the role its questions a
   "$(for KD_K in build test verify walk review doc integrate close prototype nope; do call units_kind_offer "$KD_K"; printf ' '; done | sed 's/ $//')"
 pt T1 4 nope b1 — a.sh T2 4 build b2 — b.sh
 expect_eq "KD-4 the validator refuses a kind the list does not hold, naming the list's kinds" \
-  "T1: kind nope is not one of build test verify walk review doc integrate close prototype" \
+  "T1: kind nope is not one of build test verify walk review doc integrate close prototype correction" \
   "$(call units_validate "$PT" | grep -F 'kind nope')"
+pt T1 7 correction c1 — a.sh T2 8 correction c2 — b.sh
+expect_eq "KD-4b a correction row comes after the merge: one at step 7 is refused naming step 8, one at step 8 is not" \
+  "T1: a correction row comes after the merge: put T1 at step 8" "$(call units_validate "$PT" | grep -F 'a correction row')"
+pt T1 4 build b1 — a.sh T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — a.sh
+expect_eq "KD-4c …and reads the merge: it waits on the integrate row, not on the build row writing its file" "merge|T6" "$(pw T7)"
 kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
   (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
 }
 expect_eq "KD-5 the tag's rule is spelt in one file, the list's library" \
   "payload/scripts/lib/units.sh" "$(kd_spelt 'complexity:[[:space:]]*([[:alpha:]]+)')"
 expect_eq "KD-5b …and the kinds in one line nowhere, so the validator's words are the list's" \
-  "" "$(kd_spelt 'build test verify walk review doc integrate close prototype')"
+  "" "$(kd_spelt 'build test verify walk review doc integrate close prototype correction')"
 kd_reader() {  # -> the kinds hooks/poker/plan.sh reads as a reader row's, one record of its own owed, of every kind and a word none holds
   bash -c 'eval "$(/usr/bin/grep -E "^poker_reader_kind\(\) " "$1")" || exit 1
     for k in $2 nope; do poker_reader_kind "$k" && printf "%s " "$k"; done' _ "$BIONIC_HOOKS_DIR/poker/plan.sh" "$(call units_kinds)" | sed 's/ $//'

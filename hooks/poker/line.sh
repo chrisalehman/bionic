@@ -691,13 +691,19 @@ poker_verb_publish() {
     say "publish — the pull request $pr_url already carries $wb at ${head:0:12} against $base; nothing was pushed or opened."
     exit 0
   fi
+  git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
+    || publish_failed "$wb" "$head" "no remote named origin in $PV_REPO" "add the project's remote as origin"
+  publish_account
+  # A merged request takes no more commits.
+  if [ -n "$pr_url" ]; then
+    out="$(cd "$PV_REPO" && host_gh pr view "$pr_url" --json state --jq .state < /dev/null 2>&1)" \
+      || publish_failed "$wb" "$head" "the state of $pr_url" "$out"
+    [ "$out" != MERGED ] || pr_url=""
+  fi
   if [ -z "$pr_url" ] && ! body="$(pr_body "$PV_PLAN" "$(docs_root "$PV_REPO")" "$PV_REPO")"; then
     die "REFUSED — $body. Nothing was pushed and no pull request was opened; mend it, then run again: bash $HOOK_DIR/session-poker.sh publish"
     exit 2
   fi
-  git -C "$PV_REPO" remote get-url origin >/dev/null 2>&1 \
-    || publish_failed "$wb" "$head" "no remote named origin in $PV_REPO" "add the project's remote as origin"
-  publish_account
   err="$(publish_push "$head" "$wb")" \
     || publish_failed "$wb" "$head" "the push of $wb to origin" "$err"
   if [ -z "$pr_url" ]; then

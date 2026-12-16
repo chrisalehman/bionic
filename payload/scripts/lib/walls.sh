@@ -1901,7 +1901,7 @@ _eg_v15_step_asks() {
        esac
        [ -z "$miss" ] || _eg_v15_ask "Step 7's document: the header's adrs: naming records that stand, or none with its reason" ;;
     8) st="$(_run_place "$PLAN")" || _eg_v15_unreadable
-       for r in $(plan_read_rows "$PLAN" Tasks 2>/dev/null | awk -F'\t' '{ id = ""; k = ""; for (i = 1; i <= NF; i++) { if ($i ~ /^id=/) id = substr($i, 4); if ($i ~ /^kind=/) k = substr($i, 6) } if (k == "integrate") print id }'); do
+       for r in $(_eg_v15_kind_rows "$PLAN" integrate); do
          miss="${miss:-1}"; v="$(_proof_ask "$PLAN" reader_q_status "$PLAN" "$r")"; [ "${v#*state=landed}" = "$v" ] || miss=0
        done
        if plan_parked_why "$PLAN" >/dev/null 2>&1; then miss=0
@@ -1927,9 +1927,13 @@ _eg_v15_step_asks() {
        fi ;;
   esac
 }
-_eg_v15_trees() {  # <plan> -> each path the run's latest tree events name, one per line; asked through _proof_ask
+_eg_v15_trees() {  # <plan> -> each path the run's latest tree events name but a correction row's; asked through _proof_ask
   local t; t="$(reader_trees "$1")" || return 2
-  printf '%s\n' "$t" | awk -F'|' "$_READER_AWK"'{ p = line_kv("path") } p != "" { print p }'
+  printf '%s\n' "$t" | awk -F'|' -v c=" $(_eg_v15_kind_rows "$1" correction | tr '\n' ' ') " "$_READER_AWK"'
+    { p = line_kv("path") } p != "" && !index(c, " " line_kv("row") " ") { print p }'
+}
+_eg_v15_kind_rows() {  # <plan> <kind> -> the ids of its rows
+  plan_read_rows "$1" Tasks 2>/dev/null | awk -F'\t' -v w="$2" '{ id = ""; k = ""; for (i = 1; i <= NF; i++) { if ($i ~ /^id=/) id = substr($i, 4); if ($i ~ /^kind=/) k = substr($i, 6) } if (k == w) print id }'
 }
 
 _eg_v15_step_asks
@@ -2698,7 +2702,7 @@ _wall_poker_contract_verb() {  # <command> [<verb>] -> 0 a contract verb, or <ve
           return 0
         fi
         case "$_next" in
-          amend|extend|task-add|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing)
+          amend|extend|task-add|hold|current|proof-add|approve|plan-amend|check-from|waive|release-check|finding-move|share|handoff|rule|reply|order|reviews-part|publish|decisions|bypass|end|instruct|standing|correction)
             _WALL_POKER_VERB="$_next"; _WALL_POKER_SHOWN="session-poker.sh $_next"
             _WALL_POKER_CALL="$GIT_ARGV_REST"
             _oldifs="$IFS"; IFS="$GIT_ARGV_US"; _WALL_POKER_ARGS="${*:2}"; IFS="$_oldifs"
