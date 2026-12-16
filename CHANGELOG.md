@@ -20,21 +20,20 @@ record: the close closes the issues the release delivered, names those it left, 
 run's merged branches. What the orchestrator may do without asking is stated once, on the decision page, in the text
 you approved, and every other page points to it.
 
-Four whole runs of every suite ran. The first, at `375e9bb43` after the build, was red in `exits`, `pr-route-2`,
-`time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
+Every suite was run whole at several heads. The first, at `375e9bb43` after the build, was red in `exits`,
+`pr-route-2`, `time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
 task mended each (T50 to T54). The second, at `7c97c21fa`, was green. The third, at `47d476cf6`, was red in
 `session-poker-6`, through its own fixture, and in `time-target` and `walk-kit`; T65 mended the fixture and T66 the
-other two. The fourth, at `38d72bde3`, was green. The walk ran through a nested session and the rehearsal's worlds.
+other two. The last, at `38d72bde3`, was green. The walk ran through a nested session and the rehearsal's worlds.
 The three reviews read the whole at `7c97c21fa` and each failed; the fixes they asked for landed after them, each with
 its own test, and each question was then read again over its fixes alone, this release's own rule. The adversarial
 review passed at `47d476cf6`. The structure review failed there on one copy, which T65 removed; its confirming read at
 `38d72bde3` passed, and the adversarial review was read again there and passed, both with notes for the next release
-and nothing to fix. The evidence review's last reading, at `38d72bde3`, passed with two notes: of the 86 criteria, 84
-are confirmed and two are refuted, each in one narrow case, and you rule them on the release card. An answer typed
-above a pasted block counts as the answer (AC-12.3), and a message that only names a task counts as a queue act
-(AC-20.3); both are Known limits. The run's counts, the tasks planned and added, the whole
-runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
-folded from the run's log.
+and nothing to fix. The evidence review's last reading left AC-12.3 and AC-20.3 refuted, each in one narrow case, and
+nothing to fix in this release; you rule them on the release card. An answer typed above a pasted block counts as the
+answer (AC-12.3), and a message that only names a task counts as a queue act (AC-20.3); both are Known limits. The run's
+counts, the tasks planned and added, the whole runs, the criteria met and waived and the orchestrator's calls by sort,
+are the `run:` line of The landing numbers, folded from the run's log.
 
 **Tasks added after the plan's approval.** By cause:
 - From the first whole run's reds: T50, a test run the gate did not let in is recorded as not run; T51, the hand landing's
@@ -46,7 +45,8 @@ folded from the run's log.
   a bare "approved" counts for the release only while no other open question takes it; T61, putting a landing first or
   withdrawing it rests on a message that names the task, or on your yes to that one question; T62, the counts name every
   whole run, an amendment is quoted in the words you typed, and a fix born on a typed rating passes the loop's guards;
-  T64, a word is judged by when it was typed; T65, the review questions are one list.
+  T64, a word is judged by when it was typed; T65, the review questions are one list; T67, a count and a size are each
+  written in one place.
 - From the third whole run: T66, an optional argument that stopped the requirements card and the watcher under the
   newer bash, and one log read too many on the release card.
 - On the orchestrator's own call: T44, the size file states the comment count 2.10.0 was tagged at; T45 and T58, comments
@@ -68,7 +68,7 @@ at `38d72bde3`, the released code. This entry's own task adds no counted text. T
 the head holds the code and the comments to 2.10.0's counts plus the overruns the approved plan allows, the tests to
 2.10.0's count plus the tasks' net and its overrun, and the workshop to 2.10.0's count. No check holds the code to fewer
 characters than the last release; the standing rule is on duplication, and the copy check finds none added since
-`c4be8d1b`. `tests/lib/size.ceiling` states the head's counts against 2.11.0, so the next release is held to them.
+`c4be8d1b`.
 
 **What you do when you upgrade.**
 - **Update the plugin and restart Claude Code with no agent out.** The reader of your word, the landing line, the gate,
@@ -84,8 +84,9 @@ characters than the last release; the standing rule is on duplication, and the c
 - **An act you start needs no words passed.** An end, an instruction, an order, a drop, a ruling's words and a landing
   by hand are recorded with your latest whole message.
 - **A correction to the release's entry after you approve** is one request: the orchestrator records it with
-  `session-poker.sh correction`, which checks the change stays inside this release's entry, and it goes out with no
-  second card. After the merge, a correction is a task of kind `correction`, with a follow-up pull request.
+  `session-poker.sh correction`, which lets through the entry and the prose files it names (the README, CLAUDE.md, the
+  rules pages, `.bionic/` and the docs), and it goes out with no second card. After the merge, a correction is a task
+  of kind `correction`, with a follow-up pull request.
 - **Name your pull request template** with `pr-template: <path>` in `.bionic/config.yaml`; `~/` is your home. The
   request takes the template's headings in order, and the tool fills its Proof section from the run's facts.
 - **Name a requirement's issues** on an `issues: <n>[, <n>]` line directly after its `provenance:` line. The close
@@ -159,11 +160,11 @@ Rendered from the plan's deferred findings, each its stated sentence, in the ord
 
 ### The landing numbers
 
-`landing-report --rows` at 38d72bde3e89e36edcba70d182595e0519219b4d on 2026-12-16T17:58:53Z:
+`landing-report --rows` at 23fbeb257734b65466a42949f7196cab5527ac61 on 2026-12-16T18:23:44Z:
 
 ```
-landings: queue=58 hand=0 git=0 · ready-to-landed median=17.3m p75=36.5m max=275.9m · runs: green=270 red=2 none=1 discarded=5 red-then-green=0 run=353 absent=0 reused=0 · waited median=3s · killed=13
-parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=3.3m · suites median=13.3m p75=22.9m · rework median=0.0m p75=5.0m
+landings: queue=59 hand=0 git=0 · ready-to-landed median=16.8m p75=36.4m max=275.9m · runs: green=270 red=2 none=1 discarded=5 red-then-green=0 run=355 absent=0 reused=0 · waited median=2s · killed=13
+parts: queued median=0.0m p75=0.0m · gate median=0.0m p75=3.2m · suites median=13.1m p75=22.2m · rework median=0.0m p75=4.8m
 T44 queue ready=2026-12-15T15:45:57Z landed=2026-12-15T15:46:54Z minutes=0.9 runs=0 queued=0.0 gate=0.0 suites=0.9 rework=0.0 width=- held-by=- test-wait room=- run=-
 T2 queue ready=2026-12-15T15:40:23Z landed=2026-12-15T15:53:47Z minutes=13.4 runs=1 queued=0.0 gate=0.9 suites=6.2 rework=6.3 width=1 held-by=T17/session-poker-6.test.sh:0.4m test-wait room=- run=-
   landing-line-3.test.sh green promised=177s actual=238s ratio=1.34
@@ -500,7 +501,8 @@ T65 queue ready=2026-12-16T16:53:54Z landed=2026-12-16T17:12:27Z minutes=18.6 ru
 T66 queue ready=2026-12-16T17:11:52Z landed=2026-12-16T17:17:38Z minutes=5.8 runs=2 queued=0.0 gate=0.0 suites=5.7 rework=0.0 width=13 held-by=- test-wait room=76s run=1349s
   notify.test.sh green promised=118s actual=172s ratio=1.46
   notify.test.sh green promised=118s actual=172s ratio=1.46
-run: tasks=66 landed=61 planned=43 added=23 · full-runs=4 · criteria=86 met=84 waived=0 · calls=210 born=12 design=180 diagnosis=3 fourth-fix=5 person-raise=2 raise=7 repeat=1
+T41 queue ready=2026-12-16T18:01:45Z landed=2026-12-16T18:06:09Z minutes=4.4 runs=0 queued=0.0 gate=0.0 suites=1.7 rework=2.7 width=- held-by=- test-wait room=1s run=26s
+run: tasks=67 landed=62 planned=43 added=24 · full-runs=4 · criteria=86 met=84 waived=0 · calls=215 born=13 design=183 diagnosis=4 fourth-fix=5 person-raise=2 raise=7 repeat=1
 ```
 
 ## 2.10.0 — 2026-12-14
