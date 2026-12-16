@@ -688,6 +688,10 @@ expect_eq "the reader gives a round whole, folded once: opened, sent, answered a
   "$(. "${READER%/reader.sh}/lib/reader.sh" && reader_ask_rounds "$AP" | /usr/bin/grep '|key=waive:new|')"
 expect_eq "the library's open list and the reader's open asks agree, an approval with no reply beside the open round" "approve:step2|approve:step2 " \
   "$(ao "$T0" owed_list | cut -f1 | paste -sd' ' -)|$(W=askl; D="$AR/.bionic/docs"; keys asks)"
+# fails-when: a round drops the sum it was drawn at, so its readers fold the events again for it.
+ao $((T0 + 480)) owed_open --answers approved approve:step1 "t1" "poker: r1" "1234 55"
+expect_contains "a round drawn at a sum carries it by name on its line" "|key=approve:step1|state=open|" \
+  "$(. "${READER%/reader.sh}/lib/reader.sh" && reader_ask_rounds "$AP" | /usr/bin/grep -F '|plan_sum=1234 55')"
 
 section "ASK-DOORS"
 # fails-when: a passing reading leaves its waiver open; the Stop leaves step asks open or closes an unapproved plan's.

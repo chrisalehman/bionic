@@ -136,6 +136,11 @@ function reply_line(s,   n, a, i, o) { n = split(s, a, ";"); if (!n || s == "-")
   o = "\"" a[1] "\""; for (i = 2; i < n; i++) o = o ", \"" a[i] "\""; if (n > 1) o = o " or \"" a[n] "\""
   return "Reply " o "." }'
 
+# The open round of an ask, over reader_ask_rounds' lines: `ask_open(k)` is 1 on k's round, and OPEN its line while
+# open, so at the end OPEN is the round k holds open, read by line_kv once `$0 = OPEN`.
+_OWED_OPEN_AWK="$_READER_ASK_AWK"'
+function ask_open(k) { if (ask_key(line_kv("key")) != ask_key(k)) return 0; OPEN = line_kv("state") == "open" ? $0 : ""; return 1 }'
+
 # owed_reply_line <answers> -> Reply "a", "b" or "c".; rc 1 for none.
 owed_reply_line() {
   OWED_A="${1:-}" awk "$_OWED_REPLY_AWK"'BEGIN { s = reply_line(ENVIRON["OWED_A"]); if (s == "") exit 1; print s }'
@@ -149,7 +154,7 @@ owed_reply_line() {
 # --proposes: the asker recommends the first answer, an act in the run, so yes, and 1 for a number, take it; never
 # the release, a standing approval or a waiver.
 owed_open() {
-  local key title reply f st r s=- ans="" given="" yes="" out pa pp na nr
+  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr
   OWED_ANSWERS=""; OWED_PROMPT=""
   if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
   if [ "${1:-}" = --proposes ]; then yes=yes; shift; fi
@@ -164,11 +169,10 @@ owed_open() {
   _owed_dir_ok "$f" || return 1
   _owed_covered "$key" && return 0
   out="$(_owed_lines)" || return 1
-  # US-separated: the key's last round, its answers and prompt, this ask's answers cleaned, their sentence
-  out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_REPLY_AWK"'
-    { k = line_kv("key") }
-    k == ENVIRON["OWED_K"] { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); next }
-    line_kv("state") == "open" && (v = line_kv("answers")) != "" && v != "-" { n = split(v, w, ";"); for (i = 1; i <= n; i++) T[w[i]] = 1 }
+  # US-separated: the key's last round, its answers, prompt and open sum, this ask's answers cleaned, their sentence
+  out="$(printf '%s\n' "$out" | OWED_K="$key" OWED_A="$ans" OWED_Y="$yes" OWED_S="${ans//[!<]/}" OWED_N="${key#*:}" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK$_OWED_REPLY_AWK"'
+    ask_open(ENVIRON["OWED_K"]) { L = line_kv("state") "\t" line_kv("round") "\t" line_kv("sent"); A = line_kv("answers"); P = line_kv("prompt"); S = OPEN; next }
+    ask_open(line_kv("key")) && OPEN != "" && (v = line_kv("answers")) != "" && v != "-" { n = split(v, w, ";"); for (i = 1; i <= n; i++) T[w[i]] = 1 }
     END { s = ENVIRON["OWED_A"]; o = s
       if (s != "-") { n = split(s, w, ";"); m = split(ENVIRON["OWED_Y"], Y, ";"); for (i = 1; i <= m; i++) { w[n + i] = Y[i]; YI[n + i] = 1 }; o = ""
         for (i = 1; i <= n + m; i++) { b = w[i]; gsub(/[|\t\r\n ]+/, " ", b); sub(/^ /, "", b); sub(/ $/, "", b)
@@ -178,11 +182,11 @@ owed_open() {
           if (a in T) a = ENVIRON["OWED_K"] ": " b
           if (a != b && (a in D)) continue; D[a] = 1
           o = o (o != "" ? ";" : "") a } }
-      printf "%s\037%s\037%s\037%s\037%s\n", L, A, P, o, reply_line(o) }')" || return 1
-  IFS=$'\037' read -r st pa pp na nr <<< "$out"
+      $0 = S; printf "%s\037%s\037%s\037%s\037%s\037%s\n", L, A, P, line_kv("plan_sum"), o, reply_line(o) }')" || return 1
+  IFS=$'\037' read -r st pa pp ps na nr <<< "$out"
   case "$st" in
     open*)
-      if [ -z "${4:-}" ] || [ "$(owed_drawn "$key")" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0; fi
+      if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0; fi
       r="$(_owed_round "$st")"; s="${st##*	}" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
@@ -196,19 +200,15 @@ owed_answers_of() {
   local key l
   key="$(owed_key "${1:-}")"
   l="$(owed_lines "${2:-}" "${3:-}")" || return 1
-  printf '%s\n' "$l" | awk -F'|' -v key="$key" "$_READER_AWK"'
-    line_kv("key") == key { a = (line_kv("state") == "open") ? line_kv("answers") : "" }
-    END { if (a == "") exit 1; if (a == "-") exit 2; n = split(a, w, ";"); for (i = 1; i <= n; i++) print w[i] }'
+  printf '%s\n' "$l" | awk -F'|' -v key="$key" "$_READER_AWK$_OWED_OPEN_AWK"'
+    { ask_open(key) } END { $0 = OPEN; a = line_kv("answers"); if (a == "") exit 1; if (a == "-") exit 2; n = split(a, w, ";"); for (i = 1; i <= n; i++) print w[i] }'
 }
 
 # owed_drawn <key> [<plan> <root>] -> the open round's `plan_sum=`, or nothing.
 owed_drawn() {
-  _owed_store_for "${2:-}" "${3:-}" || return 1
-  { if [ -f "$_OWED_P" ]; then reader_events "$_OWED_P"; else cat "$_OWED_F" 2>/dev/null; fi; } \
-    | awk -F'|' -v k="$1" "$_READER_AWK$_READER_ASK_AWK"'
-    ev() == "ask" && ask_key(line_kv("key")) == ask_key(k) { l = ask_round(); if ((v = line_kv("plan_sum")) != "") S[l] = v
-      if (line_kv("reply") != "") C[l] = 1 }
-    END { if (l != "" && !(l in C)) print S[l] }'
+  local l
+  l="$(owed_lines "${2:-}" "${3:-}")" || return 1
+  printf '%s\n' "$l" | awk -F'|' -v k="$1" "$_READER_AWK$_OWED_OPEN_AWK"'{ ask_open(k) } END { $0 = OPEN; print line_kv("plan_sum") }'
 }
 
 # The approved plan text is the seal file's `.approved`, or `.approving` before approval: outside every
@@ -251,10 +251,10 @@ owed_plan_rows() {
     END { for (i = 1; i <= n; i++) if (!(o[i] in seen)) print o[i] "\tdropped" }'
 }
 
-# owed_close <key> <by> [<at ISO-UTC>] [<answer's id>] -> rc 0; the open round closed at <at>, else now. A key not open is left.
-# The id said_answer read keeps its words as `typed=`: a yes records the proposal.
+# owed_close <key> <by> [<at ISO-UTC>] [<message>] -> rc 0; the open round closed at <at>, else now. A key not open is
+# left. A message is said.sh's SAID_REPLY, `<id> <words typed>`, kept as `message=` and `typed=`, or an id alone.
 owed_close() {
-  local key="${1:-}" by at f st msg="${4:-}" typed=""
+  local key="${1:-}" by at f st msg="${4%% *}" typed=""
   _owed_key_ok "$key" || return 1
   case "$msg" in *[!A-Za-z0-9-]*) return 1 ;; esac
   key="$(owed_key "$key")"
@@ -264,7 +264,7 @@ owed_close() {
   _owed_at || return 1; f="$_OWED_F"
   st="$(_owed_last "$key")" || return 1
   case "$st" in open*) ;; *) return 0 ;; esac
-  [ -z "$msg" ] || [ "$msg" != "${SAID_MESSAGE:-}" ] || ! bionic_need fields.sh line_field_clean || typed="$(line_field_clean "${SAID_TYPED:-}")"
+  [ "$msg" = "${4:-}" ] || ! bionic_need fields.sh line_field_clean || typed="$(line_field_clean "${4#* }")"
   _owed_act "$f" "$at" "$key" "$(_owed_round "$st")" "reply=${by:--}" ${msg:+"message=$msg"} ${typed:+"typed=$typed"}
 }
 

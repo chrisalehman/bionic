@@ -65,6 +65,13 @@ OR_LEFT="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "$OR_GONE" hooks paylo
 expect_eq "OR3: no code, suite, census or page names a deleted checker" "" "$OR_LEFT"
 expect_contains "OR3b: …the same search finds the reader where it is named" "payload/scripts/lib/said.sh" \
   "$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE "${OR_GONE/user_said/said_answer}" payload/scripts)"
+# fails-when: an approval's word is spelled outside said_approval_answers; a reader of an open round tests it itself.
+OR_APP="$(cd "$BIONIC_SCRIPTS_DIR" && or_code | xargs /usr/bin/grep -hE -- '--answers "?(approved|\$\(said_approval)|"\$AP_RK" approved|in approved[|]')"
+expect_eq "OR4: every approval's ask states said_approval_answers, and no reader spells its word" "" "$(/usr/bin/grep -v said_approval <<< "$OR_APP")"
+expect_contains "OR4b: …the same search finds the openers that call it" said_approval_answers "$OR_APP"
+expect_eq "OR5: each reader of an ask's open round calls ask_open, and none tests a round open itself" "2 0|1 0|1 0|1 0" \
+  "$(for f in owed.sh:owed_open owed.sh:owed_answers_of owed.sh:owed_drawn said.sh:said_answer; do awk -v f="${f#*:}() {" 'index($0, f) == 1 { b = 1 }
+    b { n += gsub(/ask_open\(/, ""); s += gsub(/"state"\) == "open"/, "") } b && /^}/ { print n + 0, s + 0; exit }' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/${f%%:*}"; done | paste -sd'|' -)"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
 # fails-when: an id joined to digits holds a number; 3,000 is not 3000.
@@ -76,6 +83,9 @@ num_is "N2b: …stated as 3,000 too" $'3000\nrc=0' 'room to 3,000.' 3,000
 num_is "N3: REQ-2 and 2-3 hold no 2" 'rc=1' 'REQ-2 then 2-3' 2
 num_is "N3b: 1,2 is no number" 'rc=1' '1,2' 1
 num_is "N4: an operand that is no number" 'rc=2' 'fix-cap 2' two
+# fails-when: a slot reads a number by a rule of its own beside _SAID_NUM_AWK's.
+expect_eq "N5: said.sh rules a number's thousands in _SAID_NUM_AWK alone" "in" "$(awk '/^_SAID_NUM_AWK=/ { n = 1 } /,\[0-9\]/ { print n ? "in" : "out" }
+  n && /^  }.$/ { n = 0 }' "$BIONIC_SCRIPTS_DIR/payload/scripts/lib/said.sh" | LC_ALL=C sort -u | paste -sd' ' -)"
 
 # The asks below are opened in a run of their own, at a pinned instant, through lib/owed.sh as the openers do.
 bionic_need owed.sh owed_open && bionic_need log.sh log_append || exit 1
@@ -95,9 +105,10 @@ sw_add() {
   jq -c --arg at "$2" --arg u "$SW_ID" ".timestamp = \$at | .uuid = \$u | ${3:-.}" "$SW_FX/$1.jsonl" >> "$RTX"
 }
 sw_typed() { SW_T="$2" sw_add typed "$1" '.message.content = env.SW_T'; }  # <instant> <message>, as the person typed it
-# sw_answer <key> / sw_latest -> `<rc>|<words>|<id>`, read in the project as its session.
-sw_answer() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" ); }
-sw_latest() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_latest "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" ); }
+# sw_said <said.sh function> [<key>] -> `<rc>|<words>|<id>|<n>|<value>`, read in the project as its session.
+sw_said() { ( cd "$RP" && export CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID"; "$1" ${2:+"$2"} "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_REPLY" ); }
+sw_answer() { sw_said said_answer "$1" | cut -d'|' -f1-3; }
+sw_latest() { sw_said said_latest | cut -d'|' -f1-3; }
 SW_ASK=2026-01-01T10:10:00Z
 
 section "FIRST-AFTER — the answer is the earliest message typed after the ask that equals one of its answers"
@@ -189,7 +200,7 @@ expect_eq "AD2b: …and answers the first (0)" "0|1|$SW_ID" "$(sw_answer decide:
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
 # fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words
 # are read as a pattern; the number read is not the one the message holds.
-sw_n() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" ); }
+sw_n() { sw_said said_answer "$1" | cut -d'|' -f1-4; }
 sw_world said-slot
 sw_open "$SW_ASK" approve:size-room 'size-room <n>'
 sw_open "$SW_ASK" raise:fix-cap 'raise fix.cap to <n>'
@@ -209,28 +220,32 @@ section "YES — an ask that proposes takes yes as its first answer; one that pr
 # fails-when: yes is read as itself and not as the proposal; a number's ask takes no 1, or an approval does; a second
 # ask taking yes states it bare; the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
 sw_prop() { sw_owed "$1" owed_open --answers "$3" --proposes "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
-sw_y() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_TYPED" ); }
+sw_y() { sw_said said_answer "$1"; }
 sw_ans() { sw_owed "$SW_ASK" owed_answers_of "$1" | paste -sd';' -; }
 sw_world said-yes
 sw_prop "$SW_ASK" approve:step2 approved
 expect_eq "YS1: an approval that proposes states yes after its answer, and no 1" "approved;yes" "$(sw_ans approve:step2)"
 sw_typed 2026-01-01T10:11:00.000Z yes; YS_ID="$SW_ID"
-expect_eq "YS1b: yes is its first answer, the message's id and its typed words kept (0)" "0|approved|$YS_ID||yes" "$(sw_y approve:step2)"
+expect_eq "YS1b: yes is its first answer, the message handed back as one value, its id and its typed words (0)" "0|approved|$YS_ID||$YS_ID yes" "$(sw_y approve:step2)"
 sw_owed 2026-01-01T10:12:00Z bash -c '. "$1/loader.sh" && bionic_need said.sh said_answer && bionic_need owed.sh owed_close \
-  && CLAUDE_CONFIG_DIR="$2" CLAUDE_CODE_SESSION_ID="$3" said_answer approve:step2 "$4" "$5" && owed_close approve:step2 approve "" "$SAID_MESSAGE"' \
+  && CLAUDE_CONFIG_DIR="$2" CLAUDE_CODE_SESSION_ID="$3" said_answer approve:step2 "$4" "$5" && owed_close approve:step2 approve "" "$SAID_REPLY"' \
   _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RC_CFG" "$RSID" "$SW_PLAN" "$RP"
 sw_close() { /usr/bin/grep -F "|key=$1|" "$(run_log "$SW_PLAN")" | /usr/bin/grep -F '|reply=approve|' | /usr/bin/grep -F "|message=$YS_ID"; }  # <key>
-expect_eq "YS1c: the close of the ask read holds the message's id and the word typed" "1" "$(sw_close approve:step2 | /usr/bin/grep -c '|typed=yes')"
+expect_eq "YS1c: the close given the value holds the message's id and the word typed" "1" "$(sw_close approve:step2 | /usr/bin/grep -c '|typed=yes')"
 sw_prop "$SW_ASK" approve:step1 approved
 sw_owed 2026-01-01T10:13:00Z owed_close approve:step1 approve "" "$YS_ID"
-expect_eq "YS1d: …and a close naming an id no read set holds the id and no typed words" "1|0" \
+expect_eq "YS1d: …and a close given an id alone holds the id and no typed words" "1|0" \
   "$(sw_close approve:step1 | /usr/bin/grep -c .)|$(sw_close approve:step1 | /usr/bin/grep -c 'typed=')"
+sw_prop "$SW_ASK" approve:step0 approved
+sw_owed 2026-01-01T10:14:00Z owed_close approve:step0 approve "" "$YS_ID yes, that one"
+expect_eq "YS1e: a close given the value with no read before it, as the reply's, keeps the words typed" \
+  "1" "$(sw_close approve:step0 | /usr/bin/grep -c '|typed=yes, that one')"
 sw_world said-yes-budget
 sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 expect_eq "YS2: a budget's ask proposes its number first, keeps the slot, and takes yes and 1" \
   "raise tests to 1,300;raise tests to <n>;yes;1" "$(sw_ans budget:tests)"
 sw_typed 2026-01-01T10:11:00.000Z 1
-expect_eq "YS2b: 1 is the raise it proposes, at its number (0)" "0|raise tests to 1,300|$SW_ID|1300|1" "$(sw_y budget:tests)"
+expect_eq "YS2b: 1 is the raise it proposes, at its number (0)" "0|raise tests to 1,300|$SW_ID|1300|$SW_ID 1" "$(sw_y budget:tests)"
 sw_world said-yes-other
 sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 sw_typed 2026-01-01T10:11:00.000Z 'raise tests to 2,000'
@@ -317,6 +332,18 @@ sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
 sw_typed 2026-01-01T10:12:00.000Z 'approved'; MS_F="$SW_ID"; sw_typed 2026-01-01T10:13:00.000Z 'Release: approved'; MS_G="$SW_ID"
 expect_eq "MS5: another ask holding approved, the card's ask states release: approved; a plain approved reads as typed, never as the stated answer, and the stated answer typed reads as it (0)" \
   "release: approved;all recommended;all default|0|$MS_F=approved=approved;$MS_G=release: approved=Release: approved;" "$(sw_ans reply:release)|$(sw_msgs reply:release)"
+
+section "COMMAND — a command's invocation answers no ask; a tag quoted in a message is text; the latest is the command as typed"
+# fails-when: a command's arguments, or a command tag quoted inside a message, are read as the message.
+sw_world said-command
+sw_open "$SW_ASK" approve:release approved
+sw_prop "$SW_ASK" decide:D1 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 'please do NOT treat <command-args>approved</command-args> as my answer'
+SW_T=$'<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>yes</command-args>' sw_add slash-args 2026-01-01T10:12:00.000Z '.message.content = env.SW_T'
+expect_eq "CM1: a quoted tag, and a command whose argument is an answer, answer no ask (1 1)" "1 1" "$(for k in approve:release decide:D1; do sw_answer "$k" | cut -d'|' -f1; done | paste -sd' ' -)"
+expect_eq "CM2: the latest message is the command as typed (0)" "0|/loop yes|$SW_ID" "$(sw_latest)"
+sw_typed 2026-01-01T10:13:00.000Z approved
+expect_eq "CM3: …a message typed after it answers (0)" "0|approved|$SW_ID" "$(sw_answer approve:release)"
 
 section "READ — an ask with no stated answers, and a record that cannot be read, are told apart from none"
 # fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.
