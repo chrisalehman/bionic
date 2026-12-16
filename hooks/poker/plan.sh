@@ -1182,25 +1182,22 @@ EOF
         fi
         TA_COUNT_SAID="counted $((TA_NCOUNT + 1)) of $TA_CAP${TA_RAISED:+ (cap raised from $TA_RAISED)}"
       fi
-      TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""; TA_LANDS=""; TA_LANDS_READ=""
+      TA_BORN_ROWS="$(units_born "$TA_PLAN")"; TA_RULED_AT=""; TA_RULED_MSG=""; TA_LANDS=""; TA_LANDS_READ=""
       # A fourth fix on one file goes ahead on the orchestrator's call (--call, recorded with the row below), or on the
-      # person's words, typed after the row's newest fourth-fix refusal.
+      # person's reply to the ask `fourth-fix:<row>` its refusal opened.
       ta_ruled() {
-        local at
-        if ! bionic_need reader.sh reader_events || ! at="$(reader_events "$TA_PLAN")"; then
-          die "task-add refused — $1; the run's log cannot be read for its refusal, so the ruling is not held; run task-add again."
-          return 1
-        fi
-        at="$(printf '%s\n' "$at" | awk -F'|' -v r="$TA_ID" "$_READER_AWK"'
-          ev() == "unborn" && line_kv("row") == r && index(line_kv("why"), "a fourth fix on ") == 1 { a = line_kv("at") } END { print a }')"
-        if [ -z "$at" ]; then
-          die "task-add refused — $1; the ruling answers no refusal of $TA_ID on record, so the person was not asked: ask first, then task-add $TA_ID with --ruled '<the words they type>'."
-          return 1
-        fi
-        said_check fourth-fix "$TA_RULED" "$TA_PLAN" "$at" || return 1
+        local rc
+        bionic_need said.sh said_answer || { die "task-add refused — $1; lib/said.sh cannot be loaded, so no ruling is read; nothing is born. run again: task-add $TA_ID --born … --ruled"; return 1; }
+        said_answer "fourth-fix:$TA_ID" "$TA_PLAN" "$REPO_REAL"; rc=$?
+        case "$rc" in
+          0) ;;
+          1) die "task-add refused — $1; no answer to fourth-fix:$TA_ID yet: no message the person typed after its ask is one of its answers. Nothing is born; run again once they reply: task-add $TA_ID --born … --ruled"; return 1 ;;
+          2) die "task-add refused — $1; the conversation's record could not be read, so no ruling is known; nothing is born. run again: task-add $TA_ID --born … --ruled"; return 1 ;;
+          *) die "task-add refused — $1; no ask of $TA_ID's fourth fix is open, so the person was not asked: ask first, by task-add $TA_ID --born … without --ruled, which opens it."; return 1 ;;
+        esac
         TA_BY="$(git -C "$REPO_REAL" config user.name 2>/dev/null)"
-        case "$TA_BY" in ''|*'|'*) die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is born."; return 1 ;; esac
-        TA_RULED_AT="$at"
+        case "$TA_BY" in ''|*'|'*) die "REFUSED — the project has no usable git user name (git config user.name) to record as the one who ruled; nothing is born. Fix: set it, then run task-add $TA_ID again."; return 1 ;; esac
+        TA_RULED_AT=yes; TA_RULED="$SAID_WORDS"; TA_RULED_MSG="$SAID_MESSAGE"
       }
       while IFS= read -r TA_PATH; do
         [ -n "$TA_PATH" ] || continue
@@ -1229,7 +1226,9 @@ EOF
           if [ -n "$TA_RULED" ]; then
             [ -n "$TA_RULED_AT" ] || ta_ruled "$TA_FOURTH" || exit 1
           elif [ -z "${TA_CALL:-}" ]; then
-            die "task-add refused — $TA_FOURTH; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling: task-add $TA_ID --born … --ruled '<their words>'"
+            OWED_PROMPT=""; bionic_need owed.sh owed_open && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers approved --proposes \
+              "fourth-fix:$TA_ID" "fourth fix: $TA_ID" "$TA_FOURTH: may $TA_ID fix it too?" >/dev/null 2>&1 || OWED_PROMPT=""
+            die "task-add refused — $TA_FOURTH; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling${OWED_PROMPT:+, asked now: $OWED_PROMPT}: task-add $TA_ID --born … --ruled, once they reply"
             exit 1
           fi
           TA_FOURTHS="${TA_FOURTHS}${TA_FOURTH#a fourth fix on }"$'\n'
@@ -1314,6 +1313,7 @@ EOF
       die "task-add — the born event of $TA_ID could not be appended to the run's log; the row reads as born by no review or regression until it is. Run task-add $TA_ID again."
       exit 1
     fi
+    [ -z "${TA_RULED_MSG:-}" ] || OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_close "fourth-fix:$TA_ID" "$TA_BY" "" "$TA_RULED_MSG" >/dev/null 2>&1
     say "task-add — $TA_ID is born: its born event is in the run's log, and $TA_PLAN is unchanged."
     while IFS= read -r TA_L; do [ -z "$TA_L" ] || say "task-add — $TA_ID is a fourth fix on $TA_L."; done <<EOF
 $TA_FOURTHS
@@ -1804,6 +1804,19 @@ BRF_EOF
       else
         ST_WB="$(plan_working_branch "$PV_PLAN")"
         ST_BASE="$(git -C "$PV_REPO" rev-parse --verify -q "refs/heads/${ST_WB:-?}^{commit}" 2>/dev/null)" || ST_BASE=""
+        # A correction comes after the merge, so its base is the merged branch.
+        if [ "$ST_KIND" = correction ]; then
+          ST_SEEN="$(bionic_need line.sh line_merge_seen && line_merge_seen "$PV_PLAN" "$PV_REPO")" || {
+            die "REFUSED — $ST_ID is a correction row, whose tree is made off the merged integration branch, and the merge is not read: $(clean "$(printf '%s' "$ST_SEEN" | cut -f4)"). Its birth and its brief stand. Before the merge, a change to this release's entry is recorded with bash ${HOOK_DIR}/session-poker.sh correction; after it, start again."
+            exit 1
+          }
+          ST_M="$(git -C "$PV_REPO" rev-parse --verify -q "$(printf '%s' "$ST_SEEN" | cut -f3)^{commit}" 2>/dev/null)" || ST_M=""
+          # A squash leaves the working head off the merged branch; a base holding the merged tree over both heads
+          # lands as a plain merge.
+          [ -z "$ST_M" ] || [ -z "$ST_BASE" ] || git -C "$PV_REPO" merge-base --is-ancestor "$ST_BASE" "$ST_M" 2>/dev/null \
+            || ST_M="$(git -C "$PV_REPO" commit-tree "$ST_M^{tree}" -p "$ST_BASE" -p "$ST_M" -m "merge the merged $(printf '%s' "$ST_SEEN" | cut -f3) into $ST_WB" 2>/dev/null)" || ST_M=""
+          ST_BASE="$ST_M"
+        fi
         if [ -z "$ST_BASE" ]; then
           die "REFUSED — the plan's working branch (${ST_WB:-none named}) has no head in $PV_REPO, so the tree has no base; the brief stands. Name the branch in the plan's working-branch:, then start again."
           exit 1
@@ -1982,16 +1995,14 @@ RR_MATRIX
     printf '.'
   }
 
-  # An ask's answers by its kind, `<answer>\t<what it does>` a line; a raise of its allowance answers a budget's.
+  # An ask's answers by its kind, `<answer>\t<what it does>` a line; a budget's is the raise of its allowance, its
+  # number in the reply.
   rr_ask_answers() {  # <key>
-    local b r
     case "$1" in
       budget:?*)
-        b="${1#budget:}"; r="${b#*:}"; b="${b%%:*}"; [ "$r" != "$b" ] || r=""
-        printf 'raise\tname a higher rule; overrun-%s is raised to it on your words, and this ask closes\n' "$b"
-        if [ -n "$r" ]; then printf 'keep\tthe rule stands, and %s lands only once its change fits under it\n' "$r"
-        else printf 'keep\tthe rule stands, and what is past it waits\n'; fi ;;
-      approve:size-room) printf 'state the room\tname the number in your message; it is recorded by approve size-room <n> '\''<your whole message>'\'', and the reply cannot give it\n' ;;
+        printf 'raise\treply "raise %s to <n>"; overrun-%s is raised to that number, and this ask closes\n' "${1#budget:}" "${1#budget:}"
+        printf 'keep\tthe rule stands, and the row past it lands only once its change fits under it\n' ;;
+      approve:size-room) printf 'state the room\treply "size-room <n>"; approve size-room records the number in your reply\n' ;;
       *) printf 'answer\tsay what to do; the orchestrator acts on your words, and the ask closes once that is done\n' ;;
     esac
   }
