@@ -294,8 +294,8 @@ expect_eq "(op3) …and the publish goes through: the branch at the candidate" "
 section "§GATE: the line runs the suites the brief names, asks the gate before each start, and holds no width of its own"
 # A fixture gate answers 2, then 5; seven named suites log their start and wait for a go file. x, named by no brief, is
 # the project's declared floor, the old background switch on. A width of the line's own would start more or fewer.
-GT_FIX='s|_gate_width "\$1"|bash "$LL_SIG/gate-fix.sh"|'
-printf '#!/bin/bash\na=5; [ -e "$LL_SIG/g.asked" ] || { a=2; : > "$LL_SIG/g.asked"; }\necho "ask $a" >> "$LL_SIG/g.log"; echo "$a"\n' > "$LL_SIG/gate-fix.sh"
+GT_FIX='s|_gate_width "\$1"|{ _G_WHOLE=0 _G_LWAIT=0; bash "$LL_SIG/gate-fix.sh"; }|'
+printf '#!/bin/bash\na=5; [ -e "$LL_SIG/g.asked" ] || { a=2; : > "$LL_SIG/g.asked"; }\necho "ask $a" >> "$LL_SIG/g.log"; echo "$a - 0"\n' > "$LL_SIG/gate-fix.sh"
 expect_contains "(g0-pre) the fixture gate is in _line_width_ask" 'bash "$LL_SIG/gate-fix.sh"' "$(declare -f _line_width_ask | sed "$GT_FIX")"
 # T1 adds the seven; x stands on the branch before it.
 RG="$(ll_world)"
@@ -394,7 +394,7 @@ expect_eq "(x4) …nothing published" "$HC1" "$(ll_head "$RC1")"
 # fails-when: a check learns of a head moved under its pass only at the publish, after every suite has run.
 # T1 changes shared.txt's first line and plants a and b, each noting the commit it runs at and waiting for its go file. The
 # fixture gate grants one run at a time, so b starts only once a has ended; T2 lands while a runs.
-XW_GATE='s|_gate_width "\$1"|{ _G_WHOLE=; echo 1; }|'
+XW_GATE='s|_gate_width "\$1"|{ _G_WHOLE=0 _G_LWAIT=0; echo "1 - 0"; }|'
 xw_world() {  # <name> -> root
   local r
   r="$(ll_world)" || return 1
@@ -1177,9 +1177,9 @@ ll_kill_drain "$RQ"
 
 section "§FIRST: the person puts a named landing first, and every other check of the run yields to it"
 # A fixture gate stands for a scarce machine that gives its one room to the older landing: T1 on its first ask once
-# room appears, T2 only on its third. fails-when: the checks start by age alone, so T1 asks on and takes the room
+# room appears, T2 only on its third; it says a landing's request waits, so no check stands a runner in the queue. fails-when: the checks start by age alone, so T1 asks on and takes the room
 # (fs2, fs3); the put-first is no act of the person's (fs1); it outlives its row's close (fs4).
-FS_FIX='s|_gate_width "\$1"|bash "$LL_SIG/room.sh" "$1"|'
+FS_FIX='s|_gate_width "\$1"|{ _G_WHOLE=0 _G_LWAIT=1; bash "$LL_SIG/room.sh" "$1"; }|'
 printf '%s\n' '#!/bin/bash' 'k="${1##*:}"; printf "%s\n" "$k" >> "$LL_SIG/asks-$k"' \
   '[ -e "$LL_SIG/room" ] || { echo "0 - 0"; exit 0; }; printf "%s\n" "$k" >> "$LL_SIG/room"' \
   'if [ "$k" = T1 ] || [ "$(grep -c "^$k\$" "$LL_SIG/room")" -ge 3 ]; then mv "$LL_SIG/room" "$LL_SIG/room.taken" 2>/dev/null && { echo "1 - 0"; exit 0; }; fi' \
@@ -1210,5 +1210,94 @@ expect_eq "(fs4) the run's log names T2 first while its landing is open" "T2" "$
 line_event "$(ll_plan "$RS")" returned row=T2 why=red detail=- >/dev/null
 expect_eq "(fs4) …and none once it closes" "" "$(_line_first "$(line_record "$(ll_plan "$RS")")")"
 ll_kill_bg "$FS_B1"; ll_kill_bg "$FS_B2" "$RS"
+
+section "§KEEPS-PLACE: while a landing has a suite left, one runner of it waits in the gate's queue, where a landing goes first"
+# Each cell has a gate store of its own. Writers ask it from their own shells until the room is full and older writers
+# wait; a whole run or another landing's request is planted the same way. fails-when: a pass with no place free starts no
+# runner, so the place a writer's run frees goes to the writers' older requests (qu1, qu4, qu5); a red's second run waits
+# for a free place the same way (qu6); it stands one beside another landing's waiting request or a whole run (qu2, qu3).
+QU_ASKER="$WORLD_ROOT/qu-ask.sh"; QU_GATE0="$BIONIC_GATE_DIR"
+printf '%s\n' '#!/bin/bash' '. "$1/gate.sh" || exit 9' '[ -z "${5:-}" ] || export BIONIC_GATE_LANDING="$5"' \
+  'gate_ask_here qu "$4" "qu-$3" || exit 0' ': > "$2/$3.in"' 'while [ ! -e "$2/$3.go" ]; do sleep 0.1; done' \
+  'gate_end "$GATE_ASK_ID" 0 >/dev/null 2>&1' > "$QU_ASKER"
+qu_cell() { QD="$WORLD_ROOT/qu-$1"; mkdir -p "$QD"; export BIONIC_GATE_DIR="$QD/gate"; QU_PIDS=""; }   # <cell>
+qu_answered() { [ -e "$QD/$1.in" ] || grep -qF 'waits for its turn and room' "$QD/$1.err" 2>/dev/null; }
+qu_ask() {  # <name> <kind> [<landing key>] -> an asker of its own, holding its admission until <name>.go; 0 once answered
+  ( cd "$QD" && exec bash "$QU_ASKER" "$REPO/payload/scripts/lib" "$QD" "$@" ) 2> "$QD/$1.err" &
+  QU_PIDS="$QU_PIDS $!"; printf '%s\n' "$(own_pid "$!")" >> "$WORLD_ROOT/pids"; disown "$!"
+  wait_ticks 100 0.1 qu_answered "$1"
+}
+qu_fill() {  # <n> -> writers asked until <n> of them wait: QU_IN the first admitted, QU_Q the waiting, oldest first
+  local i=0
+  QU_IN=""; QU_Q=""
+  while [ "$(set -- $QU_Q; echo $#)" -lt "$1" ] && [ "$i" -lt 12 ]; do
+    i=$((i + 1)); qu_ask "w$i" work || return 1
+    if [ -e "$QD/w$i.in" ]; then QU_IN="${QU_IN:-w$i}"; else QU_Q="$QU_Q w$i"; fi
+  done
+  [ -n "$QU_IN" ]
+}
+qu_ours() {  # <landing key> -> `<waiting> <admitted>`, its open requests in the cell's store
+  local f w=0 a=0
+  for f in "$BIONIC_GATE_DIR"/requests/[0-9]*; do
+    [ -f "$f" ] && grep -qxF "landing=$1" "$f" && ! grep -q '^ended=' "$f" || continue
+    if grep -q '^admitted=' "$f"; then a=$((a + 1)); else w=$((w + 1)); fi
+  done
+  printf '%s %s' "$w" "$a"
+}
+qu_is() { [ "$(qu_ours "$1")" = "$2" ]; }
+qu_in() { local n s=""; for n in $QU_Q; do [ -e "$QD/$n.in" ] && s="$s in" || s="$s waits"; done; printf '%s' "${s# }"; }
+qu_world() {  # <cell> -> a world whose T1 lands a and b, each held until its go file
+  local r
+  r="$(ll_world)" && ll_commit_suite "$r" T1 a "$(ll_block_body "$1-a" a green)" && ll_commit_suite "$r" T1 b "$(ll_block_body "$1-b" b green)" \
+    && ll_launch "$r" T1 'a.test.sh b.test.sh' && printf '%s' "$r"
+}
+qu_drive() {  # <root> <cell> -> T1's ready driven in the background, QU_BG; each width ask logged to <cell>.asks
+  LL_MUTANT="s|local n rc w;|local n rc w; echo ask >> \"\$LL_SIG/$2.asks\";|" LL_MUTANT_FN=_line_width_ask ll_drive "$1" T1 "$WORLD_ROOT/$2.out"; QU_BG=$!
+}
+qu_done() {  # <root> -> the cell's landing and askers stopped, the suite's own store again
+  local p
+  ll_kill_bg "$QU_BG" "$1"
+  for p in $QU_PIDS; do kill "$p" 2>/dev/null; done
+  export BIONIC_GATE_DIR="$QU_GATE0"
+}
+qu_cell q1; RU="$(qu_world q1)"; KU="$(_line_landing_key "$RU" "$(ll_plan "$RU")" T1)"
+qu_fill 2; expect_eq "(qu1-pre) the room is full of writers' runs, two more waiting: the gate answers the landing 0" "0|waits waits" \
+  "$(gate_width_ask "$KU" 2>/dev/null)|$(qu_in)"
+qu_drive "$RU" q1
+expect_true "(qu1) a pass with a suite left and no place free stands one runner in the gate's queue" wait_ticks 300 0.1 qu_is "$KU" "1 0"
+expect_eq "(qu1) …one alone, and no suite started" "1 0|0 0" "$(qu_ours "$KU")|$(ll_lines "$LL_SIG/q1-a.runs") $(ll_lines "$LL_SIG/q1-b.runs")"
+touch "$QD/$QU_IN.go"
+qu_moved() { [ "$(set -- $(qu_ours "$KU"); echo "$2")" != 0 ] || [ "$(qu_in)" != "waits waits" ]; }
+wait_ticks 300 0.1 qu_moved
+expect_eq "(qu4) a writer's run ends: the landing's request takes the place, ahead of the writers' older two" "1|waits waits" \
+  "$(set -- $(qu_ours "$KU"); echo "$2")|$(qu_in)"
+expect_true "(qu5) …and with that runner admitted the pass stands the next in the queue" wait_ticks 300 0.1 qu_is "$KU" "1 1"
+qu_done "$RU"
+qu_cell q2; RU2="$(qu_world q2)"; KU2="$(_line_landing_key "$RU2" "$(ll_plan "$RU2")" T1)"
+qu_fill 1 && qu_ask l2 landing "other:wave-y:L2"
+qu_drive "$RU2" q2
+expect_true "(qu2-pre) the pass asks the gate, another landing's request waiting there" ll_wait_lines "$LL_SIG/q2.asks" 10 300
+expect_eq "(qu2) while another landing's request waits in the queue, the pass stands none" "0 0|waits" "$(qu_ours "$KU2")|$([ -e "$QD/l2.in" ] && echo in || echo waits)"
+touch "$QD/$QU_IN.go"
+expect_true "(qu2) …once that landing is admitted, the room full again, the pass stands one" wait_ticks 300 0.1 qu_is "$KU2" "1 0"
+expect_eq "(qu2) …the other landing having had its turn first" "in" "$([ -e "$QD/l2.in" ] && echo in || echo waits)"
+qu_done "$RU2"
+qu_cell q3; RU3="$(qu_world q3)"; KU3="$(_line_landing_key "$RU3" "$(ll_plan "$RU3")" T1)"
+qu_ask wh whole
+qu_drive "$RU3" q3
+expect_true "(qu3-pre) the pass asks the gate beside an admitted whole run" ll_wait_lines "$LL_SIG/q3.asks" 10 300
+expect_eq "(qu3) beside an admitted whole run the pass stands none" "0 0|in" "$(qu_ours "$KU3")|$([ -e "$QD/wh.in" ] && echo in || echo waits)"
+touch "$QD/wh.go"
+expect_true "(qu3) …and once it ends a runner starts and is admitted" wait_ticks 300 0.1 qu_is "$KU3" "0 1"
+qu_done "$RU3"
+qu_cell q4; RU4="$(ll_rworld)"; KU4="$(_line_landing_key "$RU4" "$(ll_plan "$RU4")" T1)"
+ll_commit_suite "$RU4" T1 a "$(ll_block_body q4-T1 a red)"
+qu_drive "$RU4" q4
+expect_true "(qu6-pre) T1's first run of a started" ll_wait_lines "$LL_SIG/q4-T1.runs" 1 300
+qu_fill 1; touch "$LL_SIG/q4-T1.go"
+expect_true "(qu6) a's first run red and its place taken by a writer, the run once more stands in the queue too" wait_ticks 300 0.1 qu_is "$KU4" "1 0"
+touch "$QD/$QU_IN.go"
+expect_true "(qu6) …and a writer's end lets it run: a runs twice" ll_wait_lines "$LL_SIG/q4-T1.runs" 2 600
+qu_done "$RU4"
 
 finish
