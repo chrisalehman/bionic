@@ -1385,16 +1385,17 @@ expect_eq "SA-RS1 …and it is listed (the extractor reads it)" "standing.1 appr
   "$(rs_dump "$RSP" | tail -n 1 | cut -f1,2 | tr '\t\n' ' ;')"
 
 # SA-RS2: the same for each other typed value the log keeps, each given with 0x1E. Each count of 0x1E stays beside the
-# line it read, so the zero is read through an extractor that found the line.
-said_as typed "$RSR" "Ship it${RS_B}the fix is one line." "the row${RS_B}is not needed"
-spoke "$RSR" waive adversarial "Ship it${RS_B}the fix is one line."; RS_W="$RC"; RS_WOUT="$OUT"
+# line it read, so the zero is read through an extractor that found the line. The waiver is the stated answer to its ask.
+spoke "$RSR" waive adversarial; SAID_AT=2099-01-01T00:00:00.000Z said_as typed "$RSR" waive
+spoke "$RSR" waive adversarial; RS_W="$RC"; RS_WOUT="$OUT"
+SAID_AT=2099-01-01T00:00:01.000Z said_as typed "$RSR" "the row${RS_B}is not needed"
 spoke "$RSR" task-add T5 --drop; RS_D="$RC"
 bash -c '. "$1/owed.sh" >/dev/null 2>&1; bionic_need line.sh line_hand_event && line_hand_event "$2" amend "$3"' _ "$RS_LIB" "$RSP" "an amend${RS_B}for a reason"; RS_H="$?"
 bash -c '. "$1/proof.sh" >/dev/null 2>&1; proof_finding_event "$2" "ref=rec#1" to=defer "title=$3"' _ "$RS_LIB" "$RSP" "A title${RS_B}of a finding"; RS_F="$?"
 expect_eq "SA-RS2a each act exits 0: the waiver, the drop, the hand act, the finding" "0 0 0 0" "$RS_W $RS_D $RS_H $RS_F"
 [ "$RS_W" = 0 ] || printf '%s\n' "$RS_WOUT" | head -3
 expect_eq "SA-RS2b …and each is in the log with a space where the byte was: waiver, drop, hand act, finding" "1 1 1 1" \
-  "$(rs_n '|ev=waiver|question=adversarial|.*|said=Ship it the fix is one line\.|') $(rs_n '|ev=drop|row=T5|why=the row is not needed|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
+  "$(rs_n '|ev=waiver|question=adversarial|.*|said=waive|') $(rs_n '|ev=drop|row=T5|why=the row is not needed|') $(rs_n '|what=amend|why=an amend for a reason|') $(rs_n '|ev=finding|ref=rec#1|to=defer|title=A title of a finding|')"
 expect_eq "SA-RS2c …and no 0x1E is in the log" "0" "$(rs_n "$RS_B")"
 
 section "§ACTIVE: a row the log holds active, on no roster and its agent gone, is named by the pass as GONE (REQ-9 AC-9.3)"
