@@ -21,6 +21,8 @@
 #             another person's commit, lands onto the working branch through ready; born before the merge, its tree is
 #             refused; publish holds a code correction until the release approval stands at its head, and sends one of the
 #             entry alone on the person's recorded request.
+#   §CARRY-END the wait for a queued landing stands while its check runs and answers its carry; a check that ended with
+#             no carry is answered at once as uncarried, naming its log.
 #   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
 # Usage: bash tests/pr-route-2.test.sh
 
@@ -294,10 +296,13 @@ section "§CORRECTION-LAND: a correction's tree lands onto the working branch wh
 # fails-when: start makes no tree once the first request merged, or one off the working head; ready refuses a correction
 # row at step 8 once the merge is read, or lets one land before it; the landing conflicts after a squash, or leaves the
 # correction off the working branch; publish sends a code correction out before the release approval stands at its
-# head, or holds an entry-only one the person's recorded request covers.
+# head, or holds an entry-only one the person's recorded request covers; or the wait for a landing that waited on a full
+# gate gives up before its check ends.
 # FIXTURE FIDELITY: §TAG-LAST's watched world; the correction row is born by start, its writer's launch is the roster row
 # the dispatch wall writes, its commit is made in its tree, and it lands through ready and the line's carry. The host's
-# merge is the stand-in's; the other person's commit is pushed from a clone of the bare remote before the merge.
+# merge is the stand-in's; the other person's commit is pushed from a clone of the bare remote before the merge. A busy
+# machine is the world's gate held full by an admitted whole request when ready is said, freed once the landing's own
+# request waits behind it: the carry outlives any wait a clock would have set.
 CL_SW="$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh"
 cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request merged the named way (open: not), T9 in its plan
   prr_watch_world "$1"
@@ -318,11 +323,39 @@ cl_code() {  # -> the correction's code and its suite, committed in its tree
   printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "the correction holds"\nexpect_eq "one is one" 1 1\nfinish\n' > "$CL_T/tests/correction-row.test.sh"
   git -C "$CL_T" add -A && git -C "$CL_T" commit --quiet -m "the correction"; CL_C="$(git -C "$CL_T" rev-parse HEAD)"
 }
-cl_ready() {  # -> CL_OUT CL_RC: the tree's ready, and its carry once queued
+cl_gate() { bash -c '. "$1/gate.sh" && shift && "$@"' _ "$PRR_LIB" "$@"; }   # <gate verb> [<arg>...] in the world's gate
+# cl_full -> the world's gate full: an admitted whole request, its holder a process of its own that ends it once
+# <state>.free stands or the suite is gone.
+cl_full() {
+  local f="$WORLD_ROOT/$RH_STATE.full"
+  rm -f "$f" "$f.free" "$f.waited"
+  bash -c '. "$1/gate.sh" && id="$(gate_ask whole cl-full)" && printf "%s\n" "$id" > "$2" || exit 1
+    while [ ! -e "$2.free" ] && kill -0 "$3" 2>/dev/null; do sleep 0.1; done; gate_end "$id" 0' _ "$PRR_LIB" "$f" "$$" >/dev/null 2>&1 &
+  while [ ! -s "$f" ] && kill -0 "$!" 2>/dev/null; do sleep 0.1; done
+}
+# cl_free -> the gate freed once the row's check waits behind the full gate, by its own record (`check` state=waiting
+# on=whole in the run's log) or by a landing's request waiting in the gate; <state>.full.waited then holds that line.
+# Freed too once the check is gone without either.
+cl_free() {
+  local f="$WORLD_ROOT/$RH_STATE.full" p="" w
+  { read -r p < "$RH_REC/line/T9.check.log.pid"; } 2>/dev/null
+  while [ -n "$p" ] && kill -0 "$p" 2>/dev/null; do
+    w="$(awk 'index($0, "|ev=check|") && index($0, "|state=waiting|") && index($0, "|row=T9|") && index($0, "|on=whole|") { print; exit }' "$L" 2>/dev/null)"
+    [ -n "$w" ] || w="$(cl_gate gate_list 2>/dev/null | awk '$2 == "waiting" && $3 == "kind=landing" { print; exit }')"
+    [ -z "$w" ] || { printf '%s\n' "$w" > "$f.waited"; break; }
+    sleep 0.1
+  done
+  : > "$f.free"
+}
+cl_ready() {  # [full] -> CL_OUT CL_RC: the tree's ready, and its carry once queued; full: said with the world's gate full
   local from; from="$(carry_at "$RH_REC/line")"
   _rh_launch T9 T9 >/dev/null 2>&1
+  [ "${1:-}" != full ] || cl_full
   door_run "$CL_T" env PATH="$RH_GHPATH" bash "$CL_SW" ready
-  carry_answer "$RH_REC/line" T9 "$from" "$DOOR_OUT" "$DOOR_RC" 3000; CL_OUT="$DOOR_OUT"$'\n'"$CARRY_OUT"; CL_RC="$CARRY_RC"
+  local freer=""
+  if [ "${1:-}" = full ]; then cl_free & freer="$!"; fi
+  carry_answer "$RH_REC/line" T9 "$from" "$DOOR_OUT" "$DOOR_RC"; CL_OUT="$DOOR_OUT"$'\n'"$CARRY_OUT"; CL_RC="$CARRY_RC"
+  [ -z "$freer" ] || wait "$freer" 2>/dev/null
 }
 cl_landed() {  # -> `<landed line>|<the working branch holds the correction>|<the paths it moved by>`
   printf '%s|%s|%s' "$(printf '%s\n' "$CL_OUT" | /usr/bin/grep -c '^LANDED T9 ')" \
@@ -332,9 +365,12 @@ cl_world clopen open; cl_start
 door_run "$R" bash "$CL_SW" create "$CL_W0" wt/wave-x-T9 --for T9; cl_code; cl_ready
 expect_eq "CL-0 AC-16.1 a correction row born before the merge: start makes no tree, and the tree made by hand is refused as past the judgment" \
   "1|yes|0" "$CL_START|$(printf '%s\n' "$CL_OUT" | /usr/bin/grep -q 'past-judgment' && echo yes)|$(cl_landed | cut -d'|' -f1)"
-cl_world clmerge merge; cl_start; cl_code; cl_ready
+cl_world clmerge merge; cl_start; cl_code; cl_ready full
 expect_eq "CL-1 AC-16.1 merged by a merge commit: the tree stands on the merge, and the correction lands onto the working branch alone" \
   "0|$(prr_origin)|1|yes|payload/scripts/lib/said.sh tests/correction-row.test.sh" "$CL_START|$(git -C "$R" rev-parse "wt/wave-x-T9~1")|$(cl_landed)"
+expect_eq "CL-1a …said with the gate full: the landing's request waited behind it, and the wait for it ended on its carry" "yes|0" \
+  "$([ -s "$WORLD_ROOT/clmerge.full.waited" ] && echo yes)|$CL_RC"
+[ "$CL_RC" = 0 ] || printf '%s\n' "$CL_OUT" | tail -4 | sed 's/^/    | /'
 prr_publish
 expect_eq "CL-1b AC-16.2 a correction of code is refused by publish while the release approval stands at the head before it" \
   "1|1" "$DOOR_RC|$(prr_pr_events)"
@@ -366,6 +402,27 @@ door_run "$R" env CLAUDE_CONFIG_DIR="$CL_CFG" bash "$DOOR_POKER" correction; CL_
 expect_eq "CL-4 AC-16.2 a correction of the entry alone: refused by publish until the person's request is recorded, then sent on it with no approval at its head, as the next request" \
   "1|0|0|https://example.invalid/pull/2" "$CL_P0|$CL_CR|$DOOR_RC|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'
+
+section "§CARRY-END: the wait for a queued landing ends on its check's own end, and a check that ended with no carry is said"
+# fails-when: the wait returns while the check still runs and has not said carried; or a check that ended with no carried
+# line leaves the wait running, or is read as a landing, or is answered with no word naming its log.
+# FIXTURE FIDELITY: SYNTHESIZED — a line directory holding a check log and its `.pid`, as detach_start writes them; the
+# check is a process of the suite's own that appends its carry before it ends, or one that ends with none.
+CE_D="$WORLD_ROOT/carry-end"; mkdir -p "$CE_D"
+printf 'carry T9 c0ffee\n' > "$CE_D/T9.check.log"; mkfifo "$CE_D/go.fifo"
+( read -r _ < "$CE_D/go.fifo"; printf 'LANDED T9 c0ffee\ncarried T9 rc=0\n' >> "$CE_D/T9.check.log" ) &
+CE_P="$!"; printf '%s\n' "$CE_P" > "$CE_D/T9.check.log.pid"
+( carry_answer "$CE_D" T9 "" "QUEUED T9 c0ffee — carried" 0; printf '%s|%s' "$CARRY_RC" "$CARRY_OUT" > "$CE_D/answer" ) &
+CE_W="$!"
+CE_EARLY="$(kill -0 "$CE_W" 2>/dev/null && [ ! -e "$CE_D/answer" ] && echo waiting)"
+printf 'go\n' > "$CE_D/go.fifo"; wait "$CE_W"
+expect_eq "CE-1 a check still running: the wait stands until it says carried, then answers its carry" "waiting|0|LANDED T9 c0ffee" \
+  "$CE_EARLY|$(cat "$CE_D/answer")"
+printf 'carry T9 c0ffee\n' > "$CE_D/T9.check.log"
+bash -c 'exit 0' & CE_P="$!"; wait "$CE_P"; printf '%s\n' "$CE_P" > "$CE_D/T9.check.log.pid"
+carry_answer "$CE_D" T9 "" "QUEUED T9 c0ffee — carried" 0; CE_RC=$?
+expect_eq "CE-2 a check that ended with no carry: the wait answers at once, uncarried, naming its log" \
+  "1|uncarried|UNCARRIED T9 — its check ended with no carry; its words are in $CE_D/T9.check.log" "$CE_RC|$CARRY_RC|$CARRY_OUT"
 
 section "§WALL: publish and correction are the orchestrator's verbs"
 # fails-when: the Bash wall's reader of the verbs a writer may not call does not read publish as one, or reads a verb

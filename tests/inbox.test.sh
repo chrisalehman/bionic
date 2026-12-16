@@ -111,7 +111,7 @@ in_walls() {  # <root> <agent_id> <command>
 
 in_log() { run_log "$1/.bionic/docs/plans/epic-x/wave-x.plan.md"; }   # <root> -> the world's run log
 in_ready() {  # <root> <row> -> IN_OUT (both streams), IN_RC: ready from the row's tree, and the line's carry of it
-  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")" 1200 bash "$SPAWN" ready )"; IN_RC=$?
+  IN_OUT="$( cd "$1/.worktrees/$2" && CLAUDE_CODE_SESSION_ID="$IN_SID" carry_call "$(carry_log "$(run_address "$1/.bionic/docs/plans/epic-x/wave-x.plan.md")")" bash "$SPAWN" ready )"; IN_RC=$?
 }
 
 W="$(in_world)"

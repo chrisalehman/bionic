@@ -10,7 +10,7 @@
 # output in <dir>/rehearsal.log, beside a `# by hand:` line for each file written by hand. A failing command stops the
 # rehearsal: its line and output go to stderr, rc 1, nothing on stdout; an unknown state is rc 2. After each command the
 # run's log is kept as <dir>/logs/<n>.log and the plan's checksum before and after is a line `<label>|<before>|<after>`
-# of <dir>/plan-sums. RH_WITHIN=<seconds> bounds each rehearsed ready's wait (300 unset).
+# of <dir>/plan-sums. Each rehearsed ready waits for its check's own end.
 # Every state starts at version 15 (_rh_fresh): Step 4 entered after Steps 0 to 3 through their cards. The states:
 #   delivered        the failed-review run carried through publish (the bare remote and
 #                    the stand-in gh), the merge and close-out to delivered: (rehearse prints the archived plan's path)
@@ -87,10 +87,10 @@ _rh_do() {
   printf '%s\n' "$DOOR_OUT" | sed 's/^/  | /' >&2
   return 1
 }
-# _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh), RH_WITHIN seconds at most: 0 only on LANDED.
+# _rh_ready <label> -> the row's ready with the line's carry (tests/lib/carry.sh): 0 only on LANDED.
 _rh_ready() {
   local why
-  _rh_run "$1" carry_call "$RH_REC/line" "$(( ${RH_WITHIN:-300} * 10 ))" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" ready
+  _rh_run "$1" carry_call "$RH_REC/line" bash "$RH_PLUGIN/scripts/spawn-worktree.sh" ready
   printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^LANDED ' && return 0
   why="$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -m 1 -E '^(UNCARRIED|RED|CONFLICT|STALLED|GUARD|REFUSED) ')" || why="$(printf '%s\n' "$DOOR_OUT" | tail -n 1)"
   printf 'rehearse %s: %s did not land: %s\n' "$RH_STATE" "$1" "$why" >&2
