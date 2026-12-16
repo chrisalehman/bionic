@@ -228,9 +228,8 @@ BFB_LOGS
   return 1
 }
 
-# poker_review_next <proof lines> <question> -> the number of the question's next free record: one past the newest
-# registered reading's, the first reading being 1 and a record `<stem>-<question>-<n>.md` being n from 2, whatever its
-# stem. A reading named another way counts as a first.
+# poker_review_next <proof lines> <question> -> the question's next free record number: one past the newest registered
+# reading's, a record `<stem>-<question>-<n>.md` being n from 2, any other reading a first.
 poker_review_next() {
   printf '%s\n' "$1" | awk -v q="$2" "$(proof_awk)"'
     proof_fields($0) && PROOF_KIND == "review" && PROOF_QUESTION == q {
@@ -240,21 +239,20 @@ poker_review_next() {
     END { print top + 1 }'
 }
 
-# poker_review_records <plan> <repo> [<questions>] -> the records a review row's Files name, comma-joined: one
-# `<record dir>/critic-<q>.md` per question the row owes, in the dealing's order, once each. The questions are the
-# declared ones (<questions>, from the task cell's ` · questions:` tag), else the rigor's full deal (`facts_owed`).
-# A question the plan holds a registered reading of is named for its next free record, `critic-<q>-<n>.md`
-# (`poker_review_next`): a later reading is its own record, never the first's, which a later pass is not accepted
-# under. Nothing and rc 1 when nothing is dealt or declared: the caller keeps a reader row's one-record rule.
+# poker_review_owed <plan> <questions> -> the questions a row owes, space-separated: the declared ones, else the rigor's deal.
+poker_review_owed() {
+  if [ -n "$2" ]; then printf '%s' "${2//,/ }"; return 0; fi
+  bionic_need proof.sh facts_owed || return 1
+  facts_owed "$(plan_frontmatter_get "$1" rigor)" "$(plan_frontmatter_get "$1" scale)" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && !seen[$2]++ { printf "%s%s", (n++ ? " " : ""), $2 }'
+}
+
+# poker_review_records <plan> <repo> [<questions>] -> a review row's Files, comma-joined: one `<record dir>/critic-<q>.md`
+# per question owed, or `critic-<q>-<n>.md` (`poker_review_next`) where the plan holds a reading of it, so a later reading is
+# its own record. Nothing and rc 1 when no question is owed.
 poker_review_records() {
-  local plan="$1" repo="$2" decl="${3:-}" qs dir q out="" lines="" n
-  if [ -n "$decl" ]; then
-    qs="${decl//,/ }"
-  else
-    bionic_need proof.sh facts_owed || return 1
-    qs="$(facts_owed "$(plan_frontmatter_get "$plan" rigor)" "$(plan_frontmatter_get "$plan" scale)" 2>/dev/null \
-      | awk -F'\t' '$1 == "review" && !seen[$2]++ { print $2 }')"
-  fi
+  local plan="$1" repo="$2" qs dir q out="" lines="" n
+  qs="$(poker_review_owed "$plan" "${3:-}")"
   [ -n "$qs" ] || return 1
   dir="$(docs_root "$repo")/record/$(proof_plan_slug "$plan")"
   case "$dir" in "$repo"/*) dir="${dir#"$repo"/}" ;; esac
@@ -267,20 +265,12 @@ poker_review_records() {
   printf '%s\n' "$out"
 }
 
-# poker_review_reread <plan> <repo> <questions> <text> -> <text>, a comma-separated list of paths, with each record entry
-# of a question that has a registered reading renamed to its next free record (`poker_review_next`), its stem and
-# folder kept: a reading started on the row again is told its own record, never the failed reading's. An entry of no
-# question, and a question not yet read, keep their words.
+# poker_review_reread <plan> <repo> <questions> <text> -> the comma-separated paths <text> with each record of a question
+# that has a reading renamed to its next free record, stem kept; any other entry keeps its words.
 poker_review_reread() {
-  local want n q spec="" lines=""
-  want="$3"
-  if [ -z "$want" ]; then
-    bionic_need proof.sh facts_owed || { printf '%s' "$4"; return 0; }
-    want="$(facts_owed "$(plan_frontmatter_get "$1" rigor)" "$(plan_frontmatter_get "$1" scale)" 2>/dev/null \
-      | awk -F'\t' '$1 == "review" && !seen[$2]++ { printf "%s%s", (n++ ? "," : ""), $2 }')"
-  fi
-  if [ -n "$want" ] && bionic_need proof.sh proof_lines && lines="$(proof_lines "$1" 2>/dev/null)"; then
-    for q in ${want//,/ }; do
+  local n q spec="" lines=""
+  if bionic_need proof.sh proof_lines && lines="$(proof_lines "$1" 2>/dev/null)"; then
+    for q in $(poker_review_owed "$1" "$3"); do
       n="$(poker_review_next "$lines" "$q")"
       case "$n" in 1|'') ;; *) spec="$spec $q:$n" ;; esac
     done
