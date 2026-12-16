@@ -229,7 +229,7 @@ SAID_SIDS
 #   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_REPLY"
 said_answer() {
   local k l at ans used
-  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_REPLY=""
+  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_REPLY=""
   bionic_need owed.sh owed_lines && k="$(owed_key "${1:-}")" && l="$(owed_lines "${2:-}" "${3:-}")" || return 2
   l="$(printf '%s\n' "$l" | awk -F'|' -v k="$k" "$_READER_AWK$_OWED_OPEN_AWK"'
     (m = line_kv("message")) != "" { print m }
