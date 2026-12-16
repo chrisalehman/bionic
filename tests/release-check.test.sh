@@ -218,9 +218,7 @@ cp -R "$P" "$RC_ROOT/project-5" && P="$RC_ROOT/project-5" && RC_PLAN="$P/${CN_PL
 # and a waiver.
 CN_LOG="$(plan_fixture_log "$RC_PLAN")" CN_H="$(git -C "$P" rev-parse HEAD)"
 ( cd "$P" && bash -c '. "$1/seal.sh" && _seal_place "$2" && mkdir -p "$_SEAL_HOME" && cp "$2" "${_SEAL_FILE%.seal}.approved"' _ "$J/payload/scripts/lib" "$RC_PLAN" )
-sed -i '' '/^|---/a\
-| T9 | 4 | build | a row | — | 30 | REQ-1 | bin/tool.sh | — |
-' "$RC_PLAN"
+awk '1; /^\|---/ && !d++ { print "| T9 | 4 | build | a row | — | 30 | REQ-1 | bin/tool.sh | — |" }' "$RC_PLAN" > "$RC_PLAN.n" && mv "$RC_PLAN.n" "$RC_PLAN"
 printf "run/v1|ev=proof|kind=%s|head=$CN_H|evidence=%s|at=2026-12-06T10:00:00Z\n" point p regression r regression r >> "$CN_LOG"
 printf 'run/v1|ev=waiver|ac=AC-1.1|at=2026-12-06T10:00:00Z\n' >> "$CN_LOG"; seal_fixture "$RC_PLAN" "$CN_LOG"
 rm -rf "$P/hooks" && cp -R "$J/hooks" "$P/hooks" && mkdir -p "$P/payload/scripts" && cp -R "$J/payload/scripts/lib" "$P/payload/scripts/lib" \
