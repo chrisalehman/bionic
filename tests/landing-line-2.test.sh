@@ -394,7 +394,7 @@ expect_eq "(x4) …nothing published" "$HC1" "$(ll_head "$RC1")"
 # fails-when: a check learns of a head moved under its pass only at the publish, after every suite has run.
 # T1 changes shared.txt's first line and plants a and b, each noting the commit it runs at and waiting for its go file. The
 # fixture gate grants one run at a time, so b starts only once a has ended; T2 lands while a runs.
-XW_GATE='s|_gate_width "\$1"|echo 1|'
+XW_GATE='s|_gate_width "\$1"|{ _G_WHOLE=; echo 1; }|'
 xw_world() {  # <name> -> root
   local r
   r="$(ll_world)" || return 1
@@ -405,15 +405,21 @@ xw_world() {  # <name> -> root
     && ll_launch "$r" T1 'a.test.sh b.test.sh' && printf '%s' "$r"
 }
 xw_drive() {  # <root> <name> <file> <text> -> T1's ready driven to its answer; T2, writing <text> to <file>, lands while a runs
-  local t="$1/.worktrees/T2" c
-  LL_MUTANT="$XW_GATE" LL_MUTANT_FN=_line_width_ask ll_drive "$1" T1 "$WORLD_ROOT/$2.out"; XW_BG=$!
-  ll_wait_lines "$LL_SIG/$2-a.runs" 1 300 || { no "($2-pre) a starts" "no run of a within 30 s"; return 1; }
+  local t="$1/.worktrees/T2" c m="$XW_GATE" at="$LL_SIG/$2-a.runs"
+  # XW_HOLD holds the pass at its first ask, once the candidate stands and before any run starts, and runs the pass under
+  # `set -u` as spawn-worktree.sh does, so a result handed back with a variable unset is met here as there.
+  if [ -n "${XW_HOLD:-}" ]; then
+    at="$LL_SIG/$2.asked"; m="$m;\$s|\$|;set -u|"
+    m="$m;s|local n rc w;|local n rc w; if [ ! -e \"\$LL_SIG/$2.hold\" ]; then echo held >> \"\$LL_SIG/$2.asked\"; while [ ! -e \"\$LL_SIG/$2.hold\" ]; do sleep 0.1; done; fi;|"
+  fi
+  LL_MUTANT="$m" LL_MUTANT_FN=_line_width_ask ll_drive "$1" T1 "$WORLD_ROOT/$2.out"; XW_BG=$!
+  ll_wait_lines "$at" 1 300 || { no "($2-pre) the pass reaches its mark" "nothing at $at within 30 s"; return 1; }
   printf '%s\n' "$4" > "$t/$3" && git -C "$t" add "$3" && git -C "$t" commit -qm "T2: writes $3" && c="$(git -C "$t" rev-parse HEAD)" && ll_ready "$1" T2 - >/dev/null \
     && ( cd "$1" && bash "$SPAWN" check "$(ll_plan "$1")" T2 ) > "$WORLD_ROOT/$2-T2.out" 2>&1
   XW_MOVED="$(ll_head "$1")"
   [ "$(git -C "$1" rev-parse -q --verify "$XW_MOVED^2" 2>/dev/null)" = "$c" ] \
     || { no "($2-pre) T2 lands while a runs" "the head $XW_MOVED is no landing of T2; its check said: $(tr '\n' ' ' < "$WORLD_ROOT/$2-T2.out")"; return 1; }
-  touch "$LL_SIG/$2-a.go" "$LL_SIG/$2-b.go"
+  touch "$LL_SIG/$2-a.go" "$LL_SIG/$2-b.go" "$LL_SIG/$2.hold"
   ll_wait_file "$WORLD_ROOT/$2.out.rc" 600 || ll_kill_bg "$XW_BG" "$1"
 }
 xw_runs() { printf '%s %s' "$(ll_lines "$LL_SIG/$1-a.runs")" "$(ll_lines "$LL_SIG/$1-b.runs")"; }   # <name> -> how often a and b ran
@@ -441,6 +447,15 @@ expect_eq "(xw3) a head moved by a path the change does not share: the pass goes
   "0 1 1 $KW3 $KW3N" "$(cat "$WORLD_ROOT/xw3.out.rc" 2>/dev/null) $(xw_runs xw3) $(cat "$LL_SIG/xw3-b.runs" 2>/dev/null) $(ll_head "$RW3")"
 expect_eq "(xw3) …b's green carried to the candidate rebuilt at the publish" "green $KW3" \
   "$(ll_field "$(ll_ev "$RW3" verdict | grep -F "|commit=$KW3N|suite=b.test.sh|")" result) $(ll_field "$(ll_ev "$RW3" verdict | grep -F "|commit=$KW3N|suite=b.test.sh|")" carried)"
+RW5="$(xw_world xw5)"; XW_HOLD=1 xw_drive "$RW5" xw5 shared.txt "$(printf 'first\nsecond\nthird\nfourth\nlast, by the head')"
+KW52="$(ll_nth_cand "$RW5" T1 2)"; : "${KW52:=no second candidate}"
+expect_eq "(xw5) a head moved by a path the change shares, after the candidate stands and before any run starts: the pass stops, the row lands rebuilt on that head" \
+  "0 $KW52 $XW_MOVED" "$(cat "$WORLD_ROOT/xw5.out.rc" 2>/dev/null) $(ll_head "$RW5") $(git -C "$RW5" rev-parse -q --verify "$KW52^1" 2>/dev/null)"
+expect_eq "(xw5) …a and b each ran once, at the rebuilt candidate alone" "$KW52|$KW52" \
+  "$(paste -sd' ' - < "$LL_SIG/xw5-a.runs" 2>/dev/null)|$(paste -sd' ' - < "$LL_SIG/xw5-b.runs" 2>/dev/null)"
+expect_eq "(xw5) …the rebuilt candidate names the shared path as its cause" "shared shared.txt" \
+  "$(ll_field "$(ll_ev "$RW5" candidate | grep -F "|commit=$KW52|")" cause) $(ll_field "$(ll_ev "$RW5" candidate | grep -F "|commit=$KW52|")" paths)"
+expect_eq "(xw5) …no check died on an unset variable" "" "$(grep -rhF 'unbound variable' "$RW5/.bionic" "$WORLD_ROOT/xw5.out" 2>/dev/null | sort -u)"
 # A git with no `merge-tree --write-tree` refuses it as an older git does, and the check merges in a landing tree instead.
 XW_GIT="$WORLD_ROOT/git-old"; mkdir -p "$XW_GIT"
 printf '#!/bin/bash\nfor a in "$@"; do [ "$a" != merge-tree ] || { echo asked >> "%s/git-old.log"; echo "usage: git merge-tree <base-tree> <b1> <b2>" >&2; exit 129; }; done\nexec %q "$@"\n' \
