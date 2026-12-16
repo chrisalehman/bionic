@@ -1311,11 +1311,10 @@ EOF
           die "REFUSED — $RULE_WRITER's row is closed (ended, or acked after its launch): a ruling for it would never be shown. Nothing written."
           exit 2
         fi
-        if [ -n "$RULE_WORDS" ]; then
-          # The user words, looked for in every session the bound plan records, then this one.
+        if [ -n "$RULE_PERSON" ]; then
           RULE_PLAN="$(session_plan "$REPO_REAL" "$SESSION_ID" 2>/dev/null)" || RULE_PLAN=""
-          said_check rule-words "$RULE_WORDS" "$RULE_PLAN" || exit 2
-          RULE_TEXT="$RULE_TEXT words=\"$(said_recorded "$(said_fold "$RULE_WORDS")" | tr '"' "'")\" session=$SAID_SESSION"
+          poker_latest "$RULE_PLAN" || exit 2
+          RULE_TEXT="$RULE_TEXT words=\"$(printf '%s' "$PK_SAID" | tr '"' "'")\" ${PK_FIELDS[1]} ${PK_FIELDS[2]}"
         fi
         # The call first, so an objected or refused one widens nothing; amend's checks need its write.
         rule_unwritten() { die "REFUSED — could not write the ruling to the run $RULE_WRITER's row names, or this session is bound to${1-}."; exit 2; }
