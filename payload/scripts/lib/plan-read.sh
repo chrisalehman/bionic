@@ -233,7 +233,8 @@ plan_read_criterion_faults() {
 # wrote), then `<id><TAB>wait<TAB><token>` per wait naming no row and `<id><TAB>row<TAB><row><TAB><reads>` per row
 # waited on. A read names: a row id, that row; a path, each other row writing it; `head` or `record`, each other row
 # writing it that does not read it or stands earlier; `merge`, each integrate row; `proof:<kind>`, each row writing
-# that proof. `live:` reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
+# that proof; a path, `head` or `record` names a correction row only to a correction or a row at a later step. `live:`
+# reads as what it prefixes. An integrate or close row waits on `step:<n>`. A review row waits on each
 # walk row, whatever their steps.
 plan_read_waits() {
   [ -f "${1:-}" ] || return 2
@@ -247,6 +248,8 @@ plan_read_waits() {
       if (!(j in rs)) { rr[++nr] = j; rs[j] = o }
       else if (index("," rs[j] ",", "," o ",") == 0) rs[j] = rs[j] "," o
     }
+    # past(i, j): a correction j stands after the merge, so no other row at its step or earlier waits on it unasked.
+    function past(i, j) { return knd[j] == "correction" && knd[i] != "correction" && stp[i] + 0 <= stp[j] + 0 }
     # writers(t): the rows whose Files write path t, found once per path.
     function writers(t,   j, k, s) {
       if (t in pw) return pw[t]
@@ -305,13 +308,13 @@ plan_read_waits() {
           t = tk[i, k]; o = rk[i, k]; p = substr(t, 7)
           if (t in at) { row(at[t], o); continue }
           if (t == "head" || t == "record") {
-            for (j = 1; j <= n; j++) if (j != i && (t == "head" ? code[j] : docs[j]) && (!(t == "head" ? rhead[j] : rrec[j]) || stp[j] + 0 < stp[i] + 0)) row(j, o)
+            for (j = 1; j <= n; j++) if (j != i && !past(i, j) && (t == "head" ? code[j] : docs[j]) && (!(t == "head" ? rhead[j] : rrec[j]) || stp[j] + 0 < stp[i] + 0)) row(j, o)
           } else if (t == "merge") {
             for (j = 1; j <= n; j++) if (j != i && knd[j] == "integrate") row(j, o)
           } else if (t ~ /^proof:/) {
             for (j = 1; j <= n; j++) if (j != i && (p == "regression" && (knd[j] == "verify" || knd[j] == "test" && !marked(tsk[j])) || p == "review" && knd[j] == "review")) row(j, o)
           } else if (t !~ /[ \t:!]/ && t ~ /[\/.*?]/) {
-            m = split(writers(t), w, " "); for (x = 1; x <= m; x++) if (w[x] != i) row(w[x], o)
+            m = split(writers(t), w, " "); for (x = 1; x <= m; x++) if (w[x] != i && !past(i, w[x])) row(w[x], o)
           }
           if (t !~ /^(head|record|merge)$/ && (t ~ /[ \t:!]/ || t !~ /[\/.*?]/)) put(i, "wait\t" t)
         }

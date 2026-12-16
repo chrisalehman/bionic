@@ -1475,6 +1475,14 @@ expect_eq "KD-4b a correction row comes after the merge: one at step 7 is refuse
   "T1: a correction row comes after the merge: put T1 at step 8" "$(call units_validate "$PT" | grep -F 'a correction row')"
 pt T1 4 build b1 — a.sh T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — a.sh
 expect_eq "KD-4c …and reads the merge: it waits on the integrate row, not on the build row writing its file" "merge|T6" "$(pw T7)"
+pt T1 4 build b1 — a.sh T2 4 doc rel — CHANGELOG.md T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — 'a.sh, CHANGELOG.md' \
+  T9 8 correction fix2 — a.sh
+expect_eq "KD-4d a release row reading head beside two corrections: the table stands with no cycle, the release row waits on the build row and on neither correction, each correction on the merge" \
+  "|approval:plan,head|T1|merge|T6|merge|T6" "$(call units_validate "$PT")|$(pw T2)|$(pw T7)|$(pw T9)"
+pt T1 4 build b1 — a.sh T6 8 integrate merge — record/pt/T6.md T7 8 correction fix — 'a.sh, CHANGELOG.md' \
+  T5 8 doc note CHANGELOG.md n.md T4 8 doc note2 T7 n2.md T8 9 close c CHANGELOG.md record/pt/T8.md
+expect_eq "KD-4e a path the correction writes: read at its step it is not waited on, read at a later step it is, and a deps cell naming the correction is obeyed" \
+  "approval:plan,head,CHANGELOG.md|T1|merge,CHANGELOG.md|T6 T7|approval:plan,head,T7|T1 T7" "$(pw T5)|$(pw T8)|$(pw T4)"
 kd_spelt() {  # <fixed string> -> the code files under payload/scripts and hooks that spell it, paths from the tree
   (cd "$REPO_ROOT" && /usr/bin/grep -rlF -- "$1" payload/scripts hooks 2>/dev/null | sort | paste -sd' ' -)
 }

@@ -1601,7 +1601,12 @@ BRF_EOF
             die "REFUSED — $ST_ID is a correction row, whose tree is made off the merged integration branch, and the merge is not read: $(clean "$(printf '%s' "$ST_SEEN" | cut -f4)"). Its birth and its brief stand. Before the merge, a change to this release's entry is recorded with bash ${HOOK_DIR}/session-poker.sh correction; after it, start again."
             exit 1
           }
-          ST_BASE="$(git -C "$PV_REPO" rev-parse --verify -q "$(printf '%s' "$ST_SEEN" | cut -f3)^{commit}" 2>/dev/null)" || ST_BASE=""
+          ST_M="$(git -C "$PV_REPO" rev-parse --verify -q "$(printf '%s' "$ST_SEEN" | cut -f3)^{commit}" 2>/dev/null)" || ST_M=""
+          # A squash leaves the working head off the merged branch; a base holding the merged tree over both heads
+          # lands as a plain merge.
+          [ -z "$ST_M" ] || [ -z "$ST_BASE" ] || git -C "$PV_REPO" merge-base --is-ancestor "$ST_BASE" "$ST_M" 2>/dev/null \
+            || ST_M="$(git -C "$PV_REPO" commit-tree "$ST_M^{tree}" -p "$ST_BASE" -p "$ST_M" -m "merge the merged $(printf '%s' "$ST_SEEN" | cut -f3) into $ST_WB" 2>/dev/null)" || ST_M=""
+          ST_BASE="$ST_M"
         fi
         if [ -z "$ST_BASE" ]; then
           die "REFUSED — the plan's working branch (${ST_WB:-none named}) has no head in $PV_REPO, so the tree has no base; the brief stands. Name the branch in the plan's working-branch:, then start again."
