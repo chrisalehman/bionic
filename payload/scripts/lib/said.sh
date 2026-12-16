@@ -178,15 +178,17 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# _said_scan <after|-> <answers|-> <used> <file> -> `<id> US <answer> US <n> US <typed>`; an ask's second may hold a
-# message before it. A message answers when it equals an answer, its capitals and a closing stop aside; the answer
-# read is the one stated, and for yes, or 1 where a slot is stated, the first: owed_open states those for a proposal. An answer's one `<n>`, beside words of its own,
+# _said_scan <after|-> <answers|-> <used> <file> [<name>] -> `<id> US <answer> US <n> US <typed>`; an ask's second may
+# hold a message before it. A message answers when it equals an answer, its capitals and a closing stop aside, or
+# opens on the ask's own name and a colon and the rest does: the name is an address, so one naming another ask
+# answers nothing here. The answer read is the one stated, and for yes, or 1 where a slot is stated, the first:
+# owed_open states those for a proposal. An answer's one `<n>`, beside words of its own,
 # stands for a number, digits or `,` grouping thousands: a bare number answers no ask, since a decision's options are
 # numbers.
 _said_scan() {
   ( set -o pipefail
     { LC_ALL=C grep -hF '"kind":"human"' -- "$4" || [ "$?" -eq 1 ]; } | jq -nrR --arg after "$1" --arg ans "$2" \
-      --arg used "$3" --arg bar "$SAID_BAR" "$_SAID_TYPED_JQ"'
+      --arg used "$3" --arg name "${5:-}" --arg bar "$SAID_BAR" "$_SAID_TYPED_JQ"'
       def ms: (capture("^(?<s>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<f>[.][0-9]+)?Z$")
         | (.s + "Z" | fromdateiso8601) * 1000 + (((.f // ".0")[1:] + "00")[0:3] | tonumber)) // -1;
       def norm: ascii_downcase | sub(" ?[.]$"; "");
@@ -200,9 +202,11 @@ _said_scan() {
       | def yes: norm | sub("^.*: "; "") | . == "yes" or (. == "1" and ($s | length) > 0);
         def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
           and ((.timestamp | strings | ms) // -1) >= $from) | (said | rec) as $w | select($w != "") | [.uuid, $w];
-        def slot($w): first($s[] as $o | $w | norm | capture($o.r) | [$o.p + .n + $o.q, (.n | gsub(","; "") | tonumber | tostring)]);
+        ($name | fold | rec | norm | if . == "" then null else . + ": " end) as $to
+        | def forms($w): $w | norm | ., (select($to != null and startswith($to)) | .[($to | length):] | sub("^ "; ""));
+        def slot($w): first(forms($w) as $v | $s[] as $o | $v | capture($o.r) | [$o.p + .n + $o.q, (.n | gsub(","; "") | tonumber | tostring)]);
         def num($w): (slot($w) | .[1]) // "";
-        def literal($w): ($w | norm) as $v | first($l[] | select(norm == $v) | if yes then $a[0] else . end);
+        def literal($w): first(forms($w) as $v | $l[] | select(norm == $v) | if yes then $a[0] else . end);
         if $ans == "-" then last(msgs) | [.[0], .[1], "", .[1]]
         else first(msgs | . as $m | (literal($m[1]) | [$m[0], ., num(.), $m[1]]) // (slot($m[1]) | [$m[0], .[0], .[1], $m[1]])) end
       | join("\u001f")' )
@@ -215,7 +219,7 @@ _said_read() {
   _SAID_ROOT="$(cd "${2:-.}" 2>/dev/null && pwd -P)" || _SAID_ROOT=""
   while IFS= read -r line; do
     case "$line" in ''|*' '*) continue ;; esac
-    tx="$(_said_transcript "$line" "$_SAID_ROOT")" && [ -r "$tx" ] && out="$(_said_scan "$3" "$4" "$5" "$tx")" || continue
+    tx="$(_said_transcript "$line" "$_SAID_ROOT")" && [ -r "$tx" ] && out="$(_said_scan "$3" "$4" "$5" "$tx" "${6:-}")" || continue
     read=1
     [ -n "$out" ] || continue
     SAID_SESSION="$line"; IFS=$'\037' read -r SAID_MESSAGE SAID_WORDS SAID_NUM SAID_TYPED <<< "$out"
@@ -241,7 +245,7 @@ said_answer() {
   used="${l%$'\034'*}"; at="${l##*$'\034'}"; ans="${at#*	}"; at="${at%%	*}"
   case "$at" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;; *) return 3 ;; esac
   case "$ans" in ''|-) return 3 ;; esac
-  _said_read "$2" "$3" "$at" "$ans" "$used"
+  _said_read "$2" "$3" "$at" "$ans" "$used" "${k#*:}"
 }
 
 # said_approval_answers <name> -> the answers an approval's ask states: a size room's, the number in a slot.

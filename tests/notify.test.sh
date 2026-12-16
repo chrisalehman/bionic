@@ -859,7 +859,7 @@ an_open() { ( cd "$1" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" &
 RA="$(nt_run nt-answers)"
 nt_card_at "$RA" 1 step1 "$(nt_req "$RA")"
 AN_Q='Do you approve these requirements? Reply "approved" or "yes".'
-expect_eq "AS1 the Step-1 card's ask records its one answer" "approved" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS1 the Step-1 card's ask records its answer, and yes, as it proposes" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS1a …and its prompt states it" "$AN_Q" "$(an_kv "$RA" approve:step1 prompt)"
 expect_eq "AS1b …the card prints the line the record holds" "1" "$(printf '%s\n' "$NT_OUT" | /usr/bin/grep -cxF "$AN_Q" | tr -d ' ')"
 AN_R='Approve the release? Reply "release: approved".'
@@ -867,7 +867,7 @@ expect_eq "AS2 a second ask that accepts approved while step1 is open states it 
   "$(an_open "$RA" --answers approved approve:release 'approval: release' 'Approve the release?')"
 expect_eq "AS2a …and the record holds what the prompt states" "release: approved|$AN_R" \
   "$(an_kv "$RA" approve:release answers)|$(an_kv "$RA" approve:release prompt)"
-expect_eq "AS2b …while the first keeps its bare answer" "approved" "$(an_kv "$RA" approve:step1 answers)"
+expect_eq "AS2b …while the first keeps its bare answers" "approved;yes" "$(an_kv "$RA" approve:step1 answers)"
 expect_eq "AS3 a name already taken falls back to the whole key" "waive:release: approved;waive" \
   "$(an_open "$RA" --answers 'approved; waive ;approved' waive:release 'waiver: release' 'Waive it?' | cut -d'|' -f1)"
 expect_eq "AS4 an open ask opened again keeps its record and says it" "release: approved|$AN_R" \

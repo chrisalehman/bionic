@@ -609,6 +609,7 @@ section "§OVERRUN: past the tests' rule a landing is refused with one ask, neve
 
 DO="$(door_copy "$DW" "$WORLD_ROOT/overrun")"; DO="${DO%% *}"; DO_P="$DO/$DOOR_PLAN_REL"
 dl_n() { dl_record "$1" | /usr/bin/grep -c "^run/v1|ev=$2" || :; }   # <root> <line head> -> its lines
+dl_lib() { local r="$1"; shift; door_run "$r" bash -c '. "$1/loader.sh" && bionic_need "$2" "$3" && "${@:3}"' _ "$DL_LIBDIR" "$@"; }
 awk '{ print } /^release: / { print "overrun-tests: 3000" }' "$DO_P" > "$DO_P.n" && mv "$DO_P.n" "$DO_P" && seal_fixture "$DO_P"
 DO_H0="$(dl_head "$DO")"
 dl_ratio_piece "$DO" "$(( DA_ROOM + 4000 ))"
@@ -617,7 +618,7 @@ expect_eq "(ov2) 4000 over an amount of 0, a rule of 3000: refused, the branch u
   "$DOOR_RC $(dl_head "$DO") $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cF 'overrun: tests 4000/0 · past 3000')"
 expect_eq "(ov2b) …one ask budget:tests naming budget, row, number and rule" "1" "$(dl_n "$DO" 'ask|key=budget:tests|.*|title=budget: tests of T1|prompt=tests 4000/0 at the landing of T1, .*rule of 3000')"
 expect_eq "(ov2p) …proposing the rule that lets it in, so yes or 1 raises it, the slot kept for another number" \
-  "1" "$(dl_n "$DO" 'ask|key=budget:tests|.*|prompt=.*raise tests to 4000 lets T1 in.*|answers=raise tests to 4000;raise tests to <n>;yes;1$')"
+  "1" "$(dl_n "$DO" 'ask|key=budget:tests|.*|prompt=.*raise tests to 4000 lets T1 in.*|answers=raise tests to 4000;raise tests to <n>;yes;1|')"
 DL_OVQ="$(dl_lib "$DO" worktree.sh _wt_overruns "$DO" "$DO_P" T7 past 'overrun: code 4321/1000 · past 3000'; dl_record "$DO" | /usr/bin/grep -F '|key=budget:code|')"
 expect_contains "(ov2q) …the smallest such rule rounded up to two figures, 3321 to 3400, said in the ask" \
   "raise code to 3400 lets T7 in" "$DL_OVQ"
@@ -629,7 +630,7 @@ expect_contains "(o4a) while it is open the release card lists it aside, in its 
 dl_lines "$(( DA_ROOM + 2000 ))" > "$DL_PR/tests/big.test.sh" && dl_commit "$DL_PR" "tests cut inside the rule"
 door_land "$DO" "$DL_PR"
 expect_eq "(ov1) 2000 over, inside the rule: lands, one overrun line numbering it, no ask more" \
-  "0|1|1|1" "$DOOR_RC|$(dl_n "$DO" overrun)|$(dl_n "$DO" 'overrun|budget=tests|n=2000|amount=0|row=T1|')|$(dl_n "$DO" 'ask|key=budget:[^|]*|sent=')"
+  "0|1|1|1" "$DOOR_RC|$(dl_n "$DO" overrun)|$(dl_n "$DO" 'overrun|budget=tests|n=2000|amount=0|row=T1|')|$(dl_n "$DO" 'ask|key=budget:tests|sent=')"
 
 section "§GOAL-VERDICT: a row whose artifact is a goal's record lands only once the record holds its verdict line"
 
@@ -735,7 +736,6 @@ dl_budget_world() {
   dl_ratio_piece "$DB" "$(( DA_ROOM + 4000 ))" && door_land "$DB" "$DL_PR"
 }
 # dl_lib <root> <lib file> <function> [args] -> DOOR_OUT, DOOR_RC: one library function run in the root.
-dl_lib() { local r="$1"; shift; door_run "$r" bash -c '. "$1/loader.sh" && bionic_need "$2" "$3" && "${@:3}"' _ "$DL_LIBDIR" "$@"; }
 
 dl_budget_world budget-mutant; DBM="$DB"
 expect_eq "(o4m0) the mutant's world: refused, T1's ask open" "2|1" "$DOOR_RC|$(dl_ask "$DBM" 'sent=')"
@@ -791,8 +791,8 @@ expect_eq "(o7c) …and T4's close closed the budget naming T4" "1" "$(dl_n "$DB
 # leaves the ask open.
 dl_lib "$DBD" worktree.sh _wt_overruns "$DBD" "$DBD_P" T5 past 'overrun: tests 4000/0 · past 3000'
 dl_lib "$DBD" worktree.sh _wt_overruns "$DBD" "$DBD_P" T6 past 'overrun: tests 5000/0 · past 3000'
-expect_eq "(o8) two rows past one budget: one ask, its third round, naming the first and the number it needs, its answer the raise's slot" "1|0|1|1" \
-  "$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=')|$(dl_n "$DBD" 'ask|key=budget:tests|round=4|')|$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=.*|title=budget: tests of T5|prompt=tests 4000/0 at the landing of T5')|$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=.*|answers=raise tests to <n>')"
+expect_eq "(o8) two rows past one budget: one ask, its third round, naming the first and the number it needs, proposing a raise, the slot kept" "1|0|1|1" \
+  "$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=')|$(dl_n "$DBD" 'ask|key=budget:tests|round=4|')|$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=.*|title=budget: tests of T5|prompt=tests 4000/0 at the landing of T5')|$(dl_n "$DBD" 'ask|key=budget:tests|round=3|sent=.*|answers=raise tests to [0-9]*;raise tests to <n>;')"
 dl_lib "$DBD" worktree.sh worktree_budget_close "$DBD" "$DBD_P" T6 landed; DL_O8="$(dl_n "$DBD" 'ask|key=budget:tests|.*reply=landed T6|')"
 dl_lib "$DBD" worktree.sh worktree_budget_close "$DBD" "$DBD_P" T5 landed
 expect_eq "(o8b) …the other row's landing leaves it open, the row it names closes it" "0|1" "$DL_O8|$(dl_n "$DBD" 'ask|key=budget:tests|.*reply=landed T5|')"

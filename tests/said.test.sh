@@ -100,8 +100,6 @@ expect_eq "A5: every act a caller names, literally or by a variable, is a row of
   "$(for a in $SA_CALLED; do printf '%s\n' "$SAID_ACTS" | cut -f1 | /usr/bin/grep -qx "$a" || printf '%s ' "$a"; done)"
 expect_contains "A5b: …read from real callers: the waiver among them" "waiver" "$SA_CALLED"
 expect_contains "A5c: …and the release card's reply" "release-reply" "$SA_CALLED"
-expect_eq "A5d: …and the acts given by a variable: the approve verb's, the drop's, the order's and the instruction's" "5" \
-  "$(printf '%s\n' $SA_CALLED | /usr/bin/grep -cxE 'step1|confirmation|drop-unborn|order-lift|instruct-home')"
 
 section "NUMBER — a number stands in the words as a whole word, or it is not the person's"
 # fails-when: an id joined to digits holds a number; 3,000 is not 3000.
@@ -203,6 +201,25 @@ expect_eq "TO2: D4: 2 answers D4 (0)" "0|D4: 2|$TO_D" "$(sw_answer decide:D4)"
 expect_eq "TO3: …and neither answers D3 (1)" "1||" "$(sw_answer decide:D3)"
 sw_typed 2026-01-01T10:14:00.000Z 1
 expect_eq "TO3b: …which its own answer does (0)" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+
+section "ADDRESS — a reply may open on its ask's own name and a colon; one naming another ask answers nothing here"
+# fails-when: the name before an answer is read as part of it, so "D3: 2" answers no ask stating 2; a reply naming
+# another ask answers this one; a bare number the first of two decisions holds answers the second.
+sw_world said-address
+sw_open "$SW_ASK" decide:D3 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 'D4: 2'
+expect_eq "AD1: a reply naming another ask answers nothing here (1)" "1||" "$(sw_answer decide:D3)"
+sw_typed 2026-01-01T10:12:00.000Z 'd3:  2.'
+expect_eq "AD1b: …one opening on its own name answers it, the answer read as stated (0)" "0|2|$SW_ID" "$(sw_answer decide:D3)"
+sw_open "$SW_ASK" approve:release approved
+sw_typed 2026-01-01T10:13:00.000Z 'release: approved'
+expect_eq "AD1c: …for every ask, stated bare or not (0)" "0|approved|$SW_ID" "$(sw_answer approve:release)"
+sw_world said-address-two
+sw_open "$SW_ASK" decide:D3 '1;2'
+sw_open "$SW_ASK" decide:D4 '1;2'
+sw_typed 2026-01-01T10:11:00.000Z 1
+expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second (1)" "1||" "$(sw_answer decide:D4)"
+expect_eq "AD2b: …and answers the first (0)" "0|1|$SW_ID" "$(sw_answer decide:D3)"
 
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
 # fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words

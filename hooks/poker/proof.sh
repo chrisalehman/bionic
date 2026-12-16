@@ -541,7 +541,8 @@ whole_run_at_head() {
         say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged. The commit gate reads it at Step $(( ${AP_NAME#step} + 1 ))."
         exit 0 ;;
     esac
-    [ "$AP_RK" = "$AP_ASK" ] || { poker_owed_close "$PV_REPO" "$AP_RK" "approve" "$AP_MSG"; AP_MSG=""; }
+    # A decision's own ask the ruling closed, naming the message.
+    [ "$AP_RK" = "$AP_ASK" ] || { [ -n "$AP_D" ] || poker_owed_close "$PV_REPO" "$AP_RK" "approve" "$AP_MSG"; AP_MSG=""; }
     poker_owed_close "$PV_REPO" "$AP_ASK" "approve" "$AP_MSG"
     say "approve — $AP_NAME: approved by $AP_WHO, appended to the run's log of $PV_PLAN, which is unchanged."
     case "$AP_RC" in
