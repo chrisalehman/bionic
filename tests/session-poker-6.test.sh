@@ -535,9 +535,9 @@ awk '{ print } /^\| T5 \| 5 \| verify / {
   print "| T8 | 8 | integrate | the merge | — | 30 | REQ-1 | — | — |" }' "$PVG" > "$PVG.tmp" && mv "$PVG.tmp" "$PVG"
 printf 'run/v1|ev=%s|at=2026-10-04T00:4%s:00Z\n' 'dispatch|row=T6|name=test-runner' 0 'published|row=T6' 1 'dispatch|row=T7|name=implementor' 2 \
   'published|row=T7' 3 >> "$VG_LOG"
-# vg_relask: the release card's ask, at 10:00, before the typed 10:05.
-vg_relask() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved approve:release "approve: release" r' _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"; }
-vg_relask; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release
+# vg_relask: the release card's ask, at 10:00, before the typed 10:05, then the approve verb.
+vg_relask() { bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" OWED_SID="$4" BIONIC_NOW_EPOCH=1767261600 owed_open --answers approved approve:release "approve: release" r' _ "${S46_LIB%/*}" "$RVG" "$PVG" "$SID"; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release; }
+vg_relask
 expect_eq "VG-5 the plan is in the order, and the user approves the release at C2 (exit 0)" "0|T6|$VG_C2" \
   "$RC|$(bash -c '. "$1/units.sh" && units_order "$2"' _ "${S46_LIB%/*}" "$PVG")|$(bash -c '. "$1" && proof_approved_head "$2" release' _ "$S46_LIB" "$PVG")"
 s57_commit "$VG_WT" .bionic/docs/record/wave-01-fixture/notes.md P1 >/dev/null
@@ -561,7 +561,7 @@ VG_C3="$(s57_commit "$VG_WT" lib/b.sh C3)"
 { printf 'run/v1|ev=ready|row=T10|suites=a.test.sh|at=2026-10-04T14:00:00Z\n'; printf 'run/v1|ev=verdict|row=T10|commit=%s|suite=a.test.sh|result=green|log=/fixture/T10.log|at=2026-10-04T14:05:00Z\n' "$VG_C3"
   printf 'run/v1|ev=published|row=T10|commit=%s|kind=land|by=w-T10|why=landed|at=2026-10-04T14:10:00Z\n' "$VG_C3"; } >> "$VG_LOG"
 seal_fixture "$PVG" "$VG_LOG"
-vg_relask; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RVG" approve release
+vg_relask
 expect_eq "VG-5c precondition: the user approves the release at the code head C3 (exit 0), settling that head" "0|$VG_C3|$VG_C3" \
   "$RC|$(bash -c '. "$1" && proof_approved_head "$2" release && proof_approved_head "$2" settlement' _ "$S46_LIB" "$PVG" | paste -sd'|' -)"
 vg_mu ""  # The settlement taken out, the rows below read the head without it.
