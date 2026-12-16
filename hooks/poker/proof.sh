@@ -1287,6 +1287,10 @@ PF_PAIRS_LIST
     local rc
     poker_answer "waive:$1" "waive $1"; rc=$?
     [ "$rc" != 3 ] || poker_asked waive "waive:$1" waive "waiver: $1" "Waive $1 at the working head?"
+    # The ask at the loop's cap also takes another pass, which is diagnose's; it waives nothing and is not spent here.
+    if [ "$rc" = 0 ] && [ -z "${RP_MSG:-}" ]; then case "$PA_WORDS" in waive|*': waive') ;; *)
+      die "REFUSED — the person answered waive:$1 with $(clean "$PA_WORDS"), which waives nothing; nothing is written. It is diagnose's: bash ${HOOK_DIR}/session-poker.sh diagnose $1 '<what the next fix changes>' --cause '<the cause>' --belongs '<where>' --missed '<why the last attempt missed it>' --adds <minutes>"
+      rc=1 ;; esac; fi
     WV_REPLY="$PA_WORDS"; WV_MSG="$PA_MSG"
     return "$rc"
   }
