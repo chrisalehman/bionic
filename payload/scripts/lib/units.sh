@@ -240,12 +240,11 @@ units_born_event() {
   RUN_LOG="$log" log_append born "row=${2:-}" ${3:+"reason=$3"} ${4:+"finding=$4"} ${5:+promoted=yes} ${6:+"point=$6"} ${7:+"rows=$7"} ${8:+"by=$8"} ${9:+"judged=$9"} ${10:+"ruled=${10}"} ${11:+"sum=${11}"} ${12:+"diag=${12}"}
 }
 
-# A question's first failed reading is fixed directly. A failed reading after an earlier failed reading of its question
-# is a failed confirming read: its findings are fixed only once the orchestrator records a diagnosis of the question
-# after that reading's proof, and the newest such diagnosis is the one its fixes carry.
-# units_diagnosis <plan> <record|question> -> for the record's reading, or the question's newest, UNITS_DIAG: empty when
-# it owes no diagnosis, else the newest diagnosis since its proof as `diagnoses` prints it, rc 1 when none is recorded.
-# UNITS_DIAG_Q, _REC, _AT and _BEFORE name the reading's question, record, proof time and the earlier failed record. 2 unread.
+# A question's first failed reading is fixed directly; one after an earlier failed reading of it is a failed confirming
+# read, whose findings are fixed only after a diagnosis of the question recorded since its proof.
+# units_diagnosis <plan> <record|question> -> UNITS_DIAG: empty when the record's reading, or the question's newest, owes
+# no diagnosis, else the newest one since its proof as `diagnoses` prints it; rc 1 when none. UNITS_DIAG_Q, _REC, _AT and
+# _BEFORE: its question, record, proof time and earlier failed record. 2 unread.
 units_diagnosis() {
   local got at
   UNITS_DIAG=""; UNITS_DIAG_Q=""; UNITS_DIAG_REC=""; UNITS_DIAG_AT=""; UNITS_DIAG_BEFORE=""
