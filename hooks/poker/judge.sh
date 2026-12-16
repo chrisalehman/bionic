@@ -64,13 +64,13 @@ cover_basis() {
 # order clause (empty with no release row), what is missing, and the working head. card.sh `_card_settles` reads this
 # function from this file, so a rewording changes both. A percent sign in it is written as two.
 cur8_unapproved_line() {
-  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the user's word for the working head %s is approve release '<reply>'. The plan is unchanged."
+  printf '%s' "REFUSED — current: 8%s is admitted at the head the user approved for release, and %s; the user's word for the working head %s is approve release. The plan is unchanged."
 }
 
 # cur8_stale_line -> the printf format of `current 8`'s refusal when code or a release-set file landed past the approved
 # head; its two %s are the working head and the approved one. Read by the card as `cur8_unapproved_line` is.
 cur8_stale_line() {
-  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release '<reply>'). The plan is unchanged."
+  printf '%s' "REFUSED — current: 8 is admitted at the head the user approved for release: the working head %s is not the head the user approved for release, %s, and a commit past it is code or a release-set file. Land only docs past the approval, or have the user approve this head (approve release). The plan is unchanged."
 }
 
 # cur8_release_holds <approved head> <working head> -> 0 when the approval covers the working head: the same head, or

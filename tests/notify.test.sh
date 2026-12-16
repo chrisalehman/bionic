@@ -259,15 +259,15 @@ expect_eq "N3a …nor does the same card rendered again (the open is idempotent 
 nt_stop "$RO" Stop true
 expect_eq "N3b …nor a re-entry Stop" "1" "$(nt_calls)"
 
-nt_owed "$RO" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+nt_owed "$RO" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "N4 a second open key is unsent" "approve:release" "$(nt_owed "$RO" owed_unsent)"
 nt_stop "$RO" SubagentStop
 expect_eq "N4a a subagent's stop is not the person's turn end: it sends nothing" "1" "$(nt_calls)"
 nt_stop "$RO"
 expect_eq "N4b the next Stop sends it: one more, not two (the first key is already sent)" "2" "$(nt_calls)"
-expect_contains "N4c …with its own line" "body=Approve release? Reply \"approved\"." "$(nt_last)"
+expect_contains "N4c …with its own line, its answer named since the card's open ask takes the bare one" "body=Approve release? Reply \"release: approved\"." "$(nt_last)"
 POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RO" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RO" approve release 'Ship it.'
+said_after "$RO" 'release: approved'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RO" approve release
 POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "N5 the answer verb records the approval (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
@@ -474,7 +474,7 @@ expect_eq "AK4 a later turn on the same unresolved approval sends nothing" "1" "
 expect_eq "AK4a …and the store holds one open item for it, not two" "1" \
   "$(nt_owed "$RK" owed_list | cut -f1 | /usr/bin/grep -c '^approve:release$')"
 POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RK" 'Ship it.'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RK" approve release 'Ship it.'
+said_after "$RK" approved; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RK" approve release
 POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "AK5 the approve verb records the user's reply (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"
@@ -800,7 +800,7 @@ section "§SWITCH: one variable silences every send, and a typed approval is sti
 export CLAUDE_CONFIG_DIR="$SP_CONFIG_DIR"
 channel_on "$CLAUDE_CONFIG_DIR"
 RW="$(nt_run nt-switch)"
-nt_owed "$RW" owed_open approve:release "approval: release" 'Approve release? Reply "approved".' >/dev/null
+nt_owed "$RW" owed_open --answers approved approve:release "approval: release" 'Approve release?' >/dev/null
 expect_eq "W0 precondition: the item is open and unsent (the reader works on this fixture)" \
   "approve:release" "$(nt_owed "$RW" owed_unsent)"
 : > "$NT_CALLS"
@@ -820,8 +820,8 @@ nt_owed "$RW" owed_open approve:step1 "approval: step1" 'Approve step 1?' >/dev/
 BIONIC_NOTIFY=on nt_stop "$RW"
 expect_eq "W2a any value but off leaves the channel as declared: a new item is sent" "2" "$(nt_calls)"
 POKE_BOUND_WAS="$POKE_BOUND"; POKE_BOUND=180
-said_after "$RW" 'Ship it.'
-BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release 'Ship it.'
+said_after "$RW" approved
+BIONIC_NOTIFY=off CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RW" approve release
 POKE_BOUND="$POKE_BOUND_WAS"
 expect_eq "W3 AC-24.1 under the switch the typed approval is found: the verb records it (exit 0)" "0" "$RC"
 [ "$RC" = 0 ] || printf '      the verb said: %s\n' "$OUT"

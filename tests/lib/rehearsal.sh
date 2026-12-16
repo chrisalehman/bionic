@@ -143,7 +143,9 @@ _rh_typed() {
   # Stamped the next whole second: after the ask it answers, which said.sh compares as text (an ask's `…SSZ` sorts after
   # a prompt's `…SS.000Z` in the same second), and before the panel _rh_stopped writes later, which must read fresh.
   at="$(s=$(( $(date +%s) + 1 )); date -u -r "$s" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -d "@$s" +%Y-%m-%dT%H:%M:%S.000Z)" || return 1
-  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" '.message.content = $t | .sessionId = $s | .timestamp = $at' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
+  # A message of its own, so an answer one ask used is never read again for the next.
+  jq -c --arg t "$1" --arg s "$WORLD_SID" --arg at "$at" --arg u "$(printf '50000000-0000-4000-8000-%012d' "$(wc -l < "$tr")")" \
+    '.message.content = $t | .sessionId = $s | .timestamp = $at | .uuid = $u' "$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move/typed.jsonl" \
     >> "$tr" || return 1
   [ -f "$RH_ROOT/.bionic/tmp/loaded-$WORLD_SID.state" ] \
     || printf 'root=%s\nstarted=2026-10-01T00:00:00Z\ncwd=%s\n' "$RH_PLUGIN/hooks" "$RH_ROOT" \
@@ -479,7 +481,7 @@ _rh_replay() {
 }
 
 _rh_card() { _rh_do "the Step ${1#step} card" bash "$RH_PLUGIN/scripts/card.sh" "$1" "$2"; }
-_rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1" approved; }
+_rh_approve() { _rh_typed approved && _rh_poker "approve $1" approve "$1"; }
 
 # rh_play <plan's page> <requirements> <spec> <plan's rows> -> RH_PLAN's run from the skill's invocation to Step 4, each
 # step ending on its card, approval and advance; the specs beside the plan's epic.
