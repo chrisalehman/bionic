@@ -58,6 +58,7 @@
 #   §LISTS     the measured keys follow their source
 #   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
 #   §ASKS      the readers in units, plans, asks and walls ask the run's log
+#   §LOOP-CAP  the loop's cap on one question's failed passes is the header's review-loop-cap:, 3 when it states none
 # Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
 # `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
 # tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
@@ -1627,4 +1628,14 @@ expect_eq "AS-6 units_record_landings handed a log no plan joins exits 2 with th
   "|rc=2|$AS_W" "$(as_say units_record_landings "$AS_ODD")"
 expect_eq "AS-6b units_landings refuses it too, never answering no landed rows" "|rc=2|$AS_W" "$(as_say units_landings "$AS_P" "$AS_ODD")"
 expect_eq "AS-6c …and units_unrecorded, never answering every merge unrecorded" "|rc=2|$AS_W" "$(as_say units_unrecorded "$AS_P" "$AS_ODD")"
+
+section "§LOOP-CAP — the cap on one question's failed passes of the loop is the header's review-loop-cap:, 3 when the plan states none"
+# fails-when: a plan stating no cap reads none (uncapped), a stated cap is not read, or a line below the header is.
+LC_P="$SANDBOX/loop-cap.plan.md"
+lc_cap() { printf -- "---\nrigor: double\n$1---\n\n# p\n\n${2:-}" > "$LC_P"
+  bash -c '. "$1/units.sh" && . "$1/run.sh" && units_review_loop_cap "$2"; echo "rc=$?"' _ "${LIB%/*}" "$LC_P" 2>/dev/null | paste -sd' ' -; }
+expect_eq "LC-1 a plan that states no cap reads 3" "3 rc=0" "$(lc_cap '')"
+expect_eq "LC-2 review-loop-cap: 2 reads 2, and 0 reads 0" "2 rc=0|0 rc=0" "$(lc_cap 'review-loop-cap: 2\n')|$(lc_cap 'review-loop-cap: 0\n')"
+expect_eq "LC-3 a review-loop-cap: line below the header is not the plan's cap: 3 answers" "3 rc=0" "$(lc_cap '' 'review-loop-cap: 1\n')"
+expect_eq "LC-4 a stated cap that is no whole number reads as the default, the write gate refusing it at the write" "3 rc=0" "$(lc_cap 'review-loop-cap: x\n')"
 finish
