@@ -149,13 +149,13 @@ owed_reply_line() {
 
 # owed_open [--answers <a>[;<b>…]|-] [--proposes] <key> <title> <question> [<plan sum>] -> rc 0; OWED_ANSWERS,
 # OWED_PROMPT the open round's.
-# An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
+# An open key is left: a card drawn twice is one ask; at another `plan_sum=` it closes in the append that opens a
 # new round, unsent. An answer another open ask holds is stated `D3: 1` (the key past its kind), else by the whole
 # key, so a reply answers one open ask.
 # --proposes: the asker recommends the first answer, an act in the run, so yes, and 1 for a number, take it; never
 # the release, a standing approval or a waiver.
 owed_open() {
-  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr
+  local key title reply f st r s=- ans="" given="" yes="" out pa pp ps na nr sup="" at=-
   OWED_ANSWERS=""; OWED_PROMPT=""
   if [ "${1:-}" = --answers ]; then given=1; ans="${2:-}"; shift 2 || return 1; fi
   if [ "${1:-}" = --proposes ]; then yes=yes; shift; fi
@@ -188,12 +188,15 @@ owed_open() {
   case "$st" in
     open*)
       if [ -z "${4:-}" ] || [ "$ps" = "$4" ]; then OWED_ANSWERS="$pa"; OWED_PROMPT="$pp"; return 0; fi
-      r="$(_owed_round "$st")"; s="${st##*	}" ;;
+      sup="$(_owed_round "$st")"; r=$((sup + 1)); at="$(owed_now)" ;;
     *) r=$(( ${st:+$(_owed_round "$st")} + 1 )) ;;
   esac
   [ -z "$given" ] || { [ -n "$na" ] || return 1; OWED_ANSWERS="$na"; [ -z "$nr" ] || reply="${reply:+$reply }$nr"; }
   OWED_PROMPT="$reply"
-  _owed_act "$f" - "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
+  set -- "$f" "$at" "$key" "$r" "sent=$s" "title=$title" "prompt=$reply" ${4:+"plan_sum=$4"} ${given:+"answers=$OWED_ANSWERS"}
+  [ -n "$sup" ] || { _owed_act "$@"; return; }
+  bionic_need log.sh log_append && out="$(_log_put() { printf '%s\n' "$2" >&3; }
+    { _owed_act "$1" "$2" "$3" "$sup" "reply=drawn again" && _owed_act "$@"; } 3>&1)" && _log_put "$f" "$out"
 }
 
 # owed_answers_of <key> [<plan> <root>] -> the open round's answers, one a line; rc 1 none, rc 2 `-`.

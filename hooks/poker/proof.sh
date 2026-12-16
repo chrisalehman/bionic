@@ -388,6 +388,24 @@ whole_run_at_head() {
       exit 1
     fi
   }
+  # The release's answer leaves the machine: a bare whole word settles it only while no other open ask states that word.
+  release_taken() {  # <typed> <word> -> RT_SAID, the refusal's words; 1 when the word settles the release
+    case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in release:*|[0-9]*) return 1 ;; esac
+    RT_SAID="$(owed_lines "$PV_PLAN" "$PV_REPO" 2>/dev/null | RT_W="$2" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK"'
+      line_kv("key") !~ /^(reply|approve):release$/ { ask_held() }
+      END { w = ENVIRON["RT_W"]; for (a in HELD) if ((a == w || substr(a, length(a) - length(w) - 1) == ": " w) && (!m || HELD[a] < m)) m = HELD[a]
+        if (m) { $0 = HL[m]; printf "\"%s\" is stated by %s too: %s So the person types \"release: %s\" for the release.", w, line_kv("key"), line_kv("prompt"), w } }')"
+    [ -n "$RT_SAID" ]
+  }
+  release_next() {  # -> SAID_*, the earliest unused answer to approve:release no other open ask takes; 1 none
+    local a t
+    a=$'\n'"$(owed_answers_of approve:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"$'\n'
+    said_messages approve:release "$PV_PLAN" "$PV_REPO" || return 1
+    while IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM t; do
+      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" || { SAID_REPLY="$SAID_MESSAGE $t"; return 0; } ;; esac
+    done <<< "$SAID_LINES"
+    return 1
+  }
   # approval_read -> AP_REPLY, AP_MSG, and AP_N for a slot's number: the person's first unused answer to AP_RK
   # (lib/said.sh), the answer its round states, else refused. A card's numbered answer gives only as approve or confirm:
   # one the release card offers to withhold gives nothing here, and the reply verb records it.
@@ -395,7 +413,8 @@ whole_run_at_head() {
     local rc
     bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was appended. Fix: reinstall the plugin, then run again."; return 2; }
     said_answer "$AP_RK" "$PV_PLAN" "$PV_REPO"; rc=$?
-    [ "$rc" != 0 ] || [ -n "$AP_D" ] || case "${SAID_WORDS##*: }" in [!0-9]*|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
+    [ "$rc$AP_NAME" != 0release ] || ! release_taken "${SAID_REPLY#* }" "$SAID_WORDS" || release_next || rc=5
+    [ "$rc" != 0 ] || [ -n "$AP_D" ] || [ -n "$SAID_NUM" ] || case "${SAID_WORDS##*: }" in [!0-9]*|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
     case "$rc" in
       0) AP_REPLY="$SAID_WORDS"; AP_MSG="$SAID_REPLY"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; return 0 ;;
       1) die "REFUSED — no answer to $AP_RK yet: no message the person typed after its ask is one of its answers. Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve $AP_NAME" ;;
@@ -404,6 +423,7 @@ whole_run_at_head() {
            copy:*) poker_asked approve "$AP_RK" "$(said_approval_answers "$AP_NAME")" "approval: $AP_NAME" "Keep $AP_NAME, a copy the copies check found?" ;;
            D*) rc="decisions put $AP_NAME" ;; *) rc="a row that waits on it, or release-approval," ;; esac
          die "REFUSED — no ask of $AP_RK that states its answers is open, so no reply gives it; nothing was appended. Fix: $rc opens it, and the person answers it." ;;
+      5) die "REFUSED — $RT_SAID Nothing was appended. needs: the person — their answer; then run again: session-poker.sh approve release" ;;
       *) die "REFUSED — the person's answer to $AP_RK does not give $AP_NAME; it stays open for session-poker.sh reply. Nothing was appended." ;;
     esac
     return 1
