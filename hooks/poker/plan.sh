@@ -2610,10 +2610,10 @@ RR_AGAINST_EOF
     fi
     RR_BEFORE="$(rr_before)" || poker_fold_unread "$RR_AGAIN"
 
-    # Each ask is drawn with the card's decisions: drawn again with others, it opens anew, so no message typed for
-    # another numbering answers it.
-    RR_DRAWN="$(for ((num = 0; num < RR_N; num++)); do printf '%s %s %s %s\n' "${RR_KEY[$num]}" "${RR_PICK[$num]}" \
-      "$(rr_word "${RR_DLAB[$num]}")" "$(rr_word "${RR_OLAB[$num]}")"; done | cksum)"
+    # Each ask is drawn with the card's head and decisions: drawn again at another head or with others, it opens anew,
+    # so no message typed for another page answers it.
+    RR_DRAWN="$( { echo "$RR_HEAD"; for ((num = 0; num < RR_N; num++)); do printf '%s %s %s %s\n' "${RR_KEY[$num]}" "${RR_PICK[$num]}" \
+      "$(rr_word "${RR_DLAB[$num]}")" "$(rr_word "${RR_OLAB[$num]}")"; done; } | cksum)"
     # A card with no decision still records its page while a carry is an open ask, so the reply rules it.
     RR_CARRY_OPEN=""; RR_FORMS=""
     poker_fold_ask RR_ANS "$RR_AGAIN" "$PV_PLAN" reader_q_asks; RR_OPEN_ASKS="$(printf '%s\n' "$RR_ANS" | sed -n 's/.*|key=\([^|]*\)|.*/\1/p')"
@@ -2627,10 +2627,11 @@ RR_AGAINST_EOF
         "release approval card" "poker: the release approval card at $RR_H8, answered by number, as \"1 <choice>, rest default\", or whole." \
         "$RR_DRAWN" >/dev/null 2>&1 && RR_FORMS="$OWED_ANSWERS"
     fi
-    # The page is `card.sh release`'s; a page it refuses is never written.
+    # The page is `card.sh release`'s; a page it refuses is never written, and the ask opened for it is closed.
     if ! RR_TEXT="$(rr_facts | "${BASH:-bash}" "$(cd "$BIONIC_LIB/.." 2>/dev/null && pwd -P)/card.sh" release \
         "$RR_DIR/release-facts.md" "${RR_HAP%/*}/release-facts.md")"; then
-      die "REFUSED — card.sh release could not draw the release approval card from its facts; nothing is written."
+      [ -z "$RR_FORMS" ] || OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close reply:release "release-approval refused" >/dev/null 2>&1
+      die "REFUSED — card.sh release could not draw the release approval card from its facts; no page is written, and its ask is closed."
       exit 2
     fi
     printf '%s\n' "$RR_TEXT"
@@ -2738,7 +2739,8 @@ RR_AGAINST_EOF
   # rp_message <message as the reader reads it> -> RP_HOW, RP_PICKS, RP_REST; 1 when it answers nothing on the page.
   rp_message() {
     case $'\n'"$RP_FORMS"$'\n' in
-      *$'\n'"$1"$'\n'*) RP_PICKS=" "
+      *$'\n'"$1"$'\n'*) ! release_taken "$RP_TEXT" "$1" || { RP_TAKEN="$RT_SAID"; return 1; }
+        RP_PICKS=" "
         case "$1" in *"${RELEASE_WHOLE##*;}") RP_HOW=all-default; RP_REST=default ;; *) RP_HOW=all-recommended; RP_REST=recommended ;; esac
         return 0 ;;
     esac
@@ -2821,7 +2823,7 @@ RR_AGAINST_EOF
       die "REFUSED — no hold could be made in ${TMPDIR:-/tmp} to compose the reply's lines, or lib/log.sh cannot be loaded from $BIONIC_LIB; nothing is written and the plan is unchanged. Fix: make ${TMPDIR:-/tmp} writable or reinstall the plugin, then run again: bash $HOOK_DIR/session-poker.sh reply"
       exit 2
     fi
-    RP_DONE=0; RP_HELD=0; RP_PAGE=""; RP_SAID=""; RP_LAST=""; RP_USED=0; RP_YES=""
+    RP_DONE=0; RP_HELD=0; RP_PAGE=""; RP_SAID=""; RP_LAST=""; RP_USED=0; RP_YES=""; RP_TAKEN=""
     RP_LEFT="$(printf '%s\n' "$RP_TABLE" | /usr/bin/grep -c '|key=')"
     RP_LEFT=$(( RP_LEFT - $(printf '%s' "$RP_SETTLED" | /usr/bin/grep -c .) ))
     while IFS=$'\037' read -r RP_SES RP_MSG RP_NORM _ RP_TEXT; do
@@ -2855,7 +2857,7 @@ $SAID_LINES
 RP_MSGS
     if [ "$RP_USED" -eq 0 ]; then
       rm -f "$POKER_HOLD"
-      RP_X="$(owed_reply_line "$(printf '%s\n' "$RP_FORMS" | paste -sd';' -)" 2>/dev/null)" || RP_X=""
+      RP_X="${RP_TAKEN:-$(owed_reply_line "$(printf '%s\n' "$RP_FORMS" | paste -sd';' -)" 2>/dev/null)}" || RP_X=""
       [ -z "$RP_YES" ] || RP_X="The person typed yes, and the release approval card takes approved, never yes: ask them to type approved to publish. $RP_X"
       die "REFUSED — no reply to $RP_CARD yet: no message the person typed after it was drawn answers it, so nothing is applied and the plan is unchanged. needs: the person — their reply. ${RP_X:+$RP_X }Then run again: session-poker.sh reply"
       exit 1
