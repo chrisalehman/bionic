@@ -500,10 +500,10 @@ sitrep_red_count() {
 #   human-wait minutes: <n> · no target (the user's)
 #   asks put to you: <n> · <m> min
 #   whole runs: <p> planned, <u> unplanned, <x> without a result · target <t> planned, at most <m> unplanned
-# then `pace:`, `correctness:` and `waste:` from `sitrep_gather`. Stops are the register's rounds of step cards, the
-# release card and decisions opened after `approved-by:`; human-wait their open-to-close minutes; agent minutes run
-# from the merge approval to the last launch; asks join overlapping spans once, a waiver counting from the page that
-# put it. Read-only, and read before close-out wipes .bionic/tmp.
+# then `pace:`, `correctness:` and `waste:` from `sitrep_gather`. Stops are the register's rounds of step cards,
+# amendments, the release card and decisions opened after `approved-by:`; human-wait their open-to-close minutes;
+# agent minutes run from the merge approval to the last launch; asks join overlapping spans once, a waiver counting
+# from the page that put it. Read-only, and read before close-out wipes .bionic/tmp.
 scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
   local plan="$1" root="$2" start reg rounds stops="unverified" wait="unverified" merge_at agent="unverified" widest asks="unverified"
   start="$(sitrep_approved_at "$plan")"
@@ -512,7 +512,7 @@ scorecard_report() {  # <plan> <project root> -> the nine lines; rc 0
     rounds="$(owed_stops "$plan")"
     stops="${rounds%%	*}"; wait="${rounds#*	}"
     asks="$( { sitrep_card_puts "$plan" "$root" | awk -F'\t' '{ print "P\t" $1 "\t" $2 }'
-        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
+        printf '%s\n' "$reg" | OWED_P='^(approve:step[0-9]+|approve:amend|approve:release|decide:D[0-9]+|waive:.+)$' awk -F'|' "$_READER_AWK"'
           function round(k, r, st, o, c) { print "R\t" k "\t" r "\t" st "\t" o "\t" c }'"$_OWED_ROUND_AWK"
       } | awk -F'\t' -v s="$start" -v now="$(sitrep_now)" "$_PATROL_ISO_AWK"'
       function norm(x) { if (length(x) == 17 && substr(x, 17, 1) == "Z") return substr(x, 1, 16) ":00Z"; return x }
@@ -855,7 +855,7 @@ sitrep_waiting() {
       function want(k) { if (!(k in seen)) { seen[k] = 1; ord[++nk] = k } }
       function held(k,   x) {
         if (k in open) return open[k] != "nothing"
-        if (k ~ /^approve:step[0-9]+$/ || index(k, "gate:") == 1) return 1
+        if (k ~ /^approve:step[0-9]+$/ || k == "approve:amend" || index(k, "gate:") == 1) return 1
         if (k ~ /^(waive|finding|carry|row|hold):/) return integ
         if (index(k, "approve:") == 1) return ("approval:" substr(k, 9)) in rd
         if (k ~ /^decide:D[0-9]+$/) return ("approval:" substr(k, 8)) in rd
@@ -1023,14 +1023,16 @@ sitrep_reviews() {
 }
 
 # sitrep_holds <plan> <root> <units_rows output> <key> <reply> -> what waits on the ask, in words (five named, the
-# rest counted), or `nothing`: an approval its readers, a decision `decision_waiters`, a step card the next step, a
-# waiver, finding, matrix row or held merge the open integrate tasks, a gate act or unread ruling the row named.
+# rest counted), or `nothing`: an approval its readers, a decision `decision_waiters`, a step card the next step, an
+# amendment the change to the plan, a waiver, finding, matrix row or held merge the open integrate tasks, a gate act or
+# unread ruling the row named.
 sitrep_holds() {
   local plan="$1" root="$2" rows="$3" key="$4" ids="" w
   local -a words=()
   case "$key" in
     decide:D[0-9]*) ids="$(decision_waiters "$plan" "${key#decide:}" "$root")" ;;
     approve:step[0-9]|approve:step[0-9][0-9]) printf 'step %s\n' "$(( ${key#approve:step} + 1 ))"; return 0 ;;
+    approve:amend) printf 'the change to the plan\n'; return 0 ;;
     approve:*) ids="$(sitrep_approval_rows "$plan" "$rows" "${key#approve:}")" ;;
     waive:*|finding:*|row:*|hold:*)
       ids="$(printf '%s\n' "$rows" | awk -F'\t' '{ s = tolower($10); gsub(/[ \t]/, "", s); k = $3; gsub(/[ \t]/, "", k) }

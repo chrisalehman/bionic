@@ -1,9 +1,8 @@
 #!/bin/bash
 # payload/scripts/lib/units.sh — the one reader of a plan's `## Tasks` table and the questions asked of its rows.
-# lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into thirteen slots: id step kind
-# task agent deps size serves Files status worktree base reads. Slots 5 and 10 to 13 are the run's: the parse fills
-# status `pending` and the others empty, and only the run's log moves them. Sourced, never executed; silent at source
-# time. bash 3.2 and POSIX awk.
+# lib/plan-read.sh `plan_read_table` parses it; each cell is mapped by its header name into a fixed slot. Slots 5 and
+# 10 to 13 are the run's: the parse fills status `pending` and the others empty, and only the run's log moves them.
+# Sourced, never executed; silent at source time. bash 3.2 and POSIX awk.
 # shellcheck source=/dev/null
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 bionic_need plan-read.sh plan_read_table || :
@@ -200,7 +199,6 @@ units_cancel() {
   shift 2
   RUN_LOG="$log" log_append cancel "of=$of" "$@"
 }
-# units_dispatch_back <plan> <row> <name> -> the dispatch cancelled, the row pending.
 units_dispatch_back() { units_cancel "${1:-}" dispatch "row=${2:-}" "name=${3:-}"; }
 
 # units_row_back <plan> <row> -> the row's active launch taken back (`units_dispatch_back`). 0 taken back or none was
@@ -906,9 +904,7 @@ _units_sched_run() {
       -v extre="$(_units_ext_re)" 'BEGIN { livehead = tolower(livehead) }'"$(_units_proof_awk)$(_units_files_awk)$(_units_cell_awk)$(_units_sched_awk)"
 }
 
-# _units_floor_state <plan> -> lib/proof.sh `proof_state` of the change since the last regression proof, one line:
-# `covered…`, `owed<TAB><suites>` or `uncovered<TAB><reason>`, kept for the memo's command. What cannot be computed is
-# uncovered: a proof at the head is always the way out.
+# _units_floor_state <plan> -> lib/proof.sh `proof_state`'s line, kept for the memo's command.
 _units_floor_state() {
   local plan="${1:-}" tree st=""
   st="$(_units_floor_kept "$plan")"
@@ -1087,7 +1083,6 @@ units_writes_head() {
   printf '%s\n' "${1:-}" | awk "$(_units_files_awk)"'{ exit !writes_head($0) }'
 }
 
-# _units_questions_awk -> awk `isq(q)`: 1 when q is one of PROOF_QUESTIONS (`pq`).
 _units_questions_awk() {
   printf '%s' '
     function isq(q,   a, m, k) {

@@ -1722,9 +1722,10 @@ section "§LOOP-STOP: past review-loop-cap: a question takes no diagnosis and no
 # fails-when: the cap is not read, so a second diagnosis is taken (LS-2); the failed reading past the cap opens no ask, a
 # second, or one without both answers, the diagnosis or the finding (LS-3); a diagnosis or a fix of the question is
 # taken before the reply (LS-4, LS-5); a refusal or another opener opens a second round (LS-6); the stop holds a fix of
-# another question (LS-7); another pass admits no diagnosis, or two (LS-8, LS-9); the ask does not open again at the
-# next failure (LS-11); a waive answer admits a diagnosis (LS-12); another pass is taken as a waiver, or waive is not
-# (LS-8a, LS-13).
+# another question (LS-7); a further failed reading closes the open round unanswered and puts it again (LS-7b, LS-7c);
+# another pass admits no diagnosis, or two (LS-8, LS-9); the ask does not open again at the next failure (LS-11); a
+# waive answer admits a diagnosis (LS-12); another pass is taken as a waiver, or waive is not (LS-8a, LS-13); the
+# answered ask is put again for the reading it answered (LS-14).
 bound 300
 . "$(dirname "$0")/lib/fixed-reading.sh"
 LS_ADV="$S59_REL/critic-adversarial.md"
@@ -1748,6 +1749,8 @@ ls_diags() { ls_log | /usr/bin/grep -c '|ev=ruling|.*|by=diagnosis|' || :; }
 ls_born() { ls_log | /usr/bin/grep -c "|ev=born|row=$1|" || :; }
 ls_cap_opens() { ls_log | /usr/bin/grep -c '|ev=ask|key=waive:adversarial|.*|answers=another pass;waive' || :; }
 ls_answers() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_answers_of waive:adversarial' _ "$SP_SCR/lib" "$RLS" "$PLS" | paste -sd';' -; }
+ls_prompt() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_list' _ "$SP_SCR/lib" "$RLS" "$PLS" | awk -F'\t' '$1 == "waive:adversarial" { print $4 }'; }
+ls_loops() { ls_log | /usr/bin/grep -cE '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=loop' || :; }
 ls_opener() { bash -c '. "$1/owed.sh" >/dev/null 2>&1; OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers "$4" waive:adversarial "$5" "$6"' _ "$SP_SCR/lib" "$RLS" "$PLS" "$@"; }
 ls_card() {
   awk '/^## (SDLC State|Tasks)/ && !g { print "## Goal\n\nA fixture goal.\n"; g = 1 } { print }' "$PLS" > "${PLS%.plan.md}.card.plan.md"
@@ -1772,9 +1775,11 @@ LS_OPEN="$(ls_log | /usr/bin/grep '|ev=ask|key=waive:adversarial|.*|answers=anot
 expect_eq "LS-3 AC-5.6 the third failed reading, past the cap, registers (exit 0) and opens one round of its waive ask, its two answers another pass and waive" \
   "0|1|another pass;waive" "$RC|$(ls_cap_opens)|$(ls_answers)"
 expect_eq "LS-3b …the round open before it closed by the loop, with no answer and no message" "1|0" \
-  "$(ls_log | /usr/bin/grep -cE '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=loop' || :)|$(ls_log | /usr/bin/grep -E '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=loop' | /usr/bin/grep -c 'message=' || :)"
+  "$(ls_loops)|$(ls_log | /usr/bin/grep -E '\|ev=ask\|key=waive:adversarial\|(.*\|)?reply=loop' | /usr/bin/grep -c 'message=' || :)"
 expect_contains "LS-3c …its question names the diagnosis" "$LS_D1" "$LS_OPEN"
 expect_contains "LS-3d …and the open finding" "$(ls_rec 3)#1" "$LS_OPEN"
+LS_P1="$(ls_prompt)"
+expect_contains "LS-3e …its open round's text names the reading it was put for" "failed again at $(ls_rec 3)," "$LS_P1"
 SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RLS" 'carry on'
 : > "$OP_DIR/count"; ls_diag
 expect_eq "LS-4 AC-5.6 before the reply a diagnosis is refused (exit 1): no opinion asked, one diagnosis, the ask unchanged" "1|0|1|1" \
@@ -1794,6 +1799,13 @@ fr_record "$S59W_B" "$S59W_C" structure fail piece 1 > "$RLS/.bionic/docs/$LS_S"
 printf '%s\n' "$(fr_proof "$S59W_C" "$LS_S" structure fail piece 2026-11-02T00:30:00Z)" >> "$LLS"; seal_fixture "$PLS" "$LLS"
 ls_add T40 lib/s1.sh "$LS_S#1"
 expect_eq "LS-7 AC-5.7 a fix of a structure finding is born (exit 0) while adversarial is stopped" "0|1" "$RC|$(ls_born T40)"
+( printf 'C2\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing C2" ) >/dev/null 2>&1
+ls_read 4 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"; [ "$RC" = 0 ] || show_out 4
+expect_eq "LS-7b AC-5.6 one more failed reading while the round at the cap is open registers (exit 0) and leaves that one round open, unanswered, its answers kept" \
+  "0|1|1|another pass;waive" "$RC|$(ls_cap_opens)|$(ls_loops)|$(ls_answers)"
+expect_eq "LS-7c …its text the one first put" "$LS_P1" "$(ls_prompt)"
+expect_contains "LS-7d …while the reading's own finding stands open where the tick and the release check read findings" \
+  "$(ls_rec 4)#1" "$(bash -c '. "$1/proof.sh" || exit 1; proof_findings_standing "$2" "$3"' _ "$SP_SCR/lib" "$PLS" "$RLS" | awk '{ print $1 }')"
 SAID_AT=2030-01-01T00:00:30.000Z said_as typed "$RLS" 'another pass'; LS_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
 ls_waivers() { ls_log | /usr/bin/grep -c '|ev=waiver|question=adversarial|' || :; }
 spoke "$RLS" waive adversarial
@@ -1809,7 +1821,7 @@ expect_eq "LS-9 another pass admits one diagnosis and no more: the next is refus
 ls_add T33 lib/f1.sh "$(ls_rec 3)#1"
 expect_eq "LS-10 the fix of the failed reading's finding is born now (exit 0)" "0|1" "$RC|$(ls_born T33)"
 ( printf 'D\n' >> "$LS_WT/a.sh" && git -C "$LS_WT" commit -qam "landing D" ) >/dev/null 2>&1
-ls_read 4 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"
+ls_read 5 "$S59W_C" "$(git -C "$LS_WT" rev-parse HEAD)"
 expect_eq "LS-11 the next failed reading, past the cap again, opens the ask at the cap again with both answers" "0|2|another pass;waive" \
   "$RC|$(ls_cap_opens)|$(ls_answers)"
 SAID_AT=2030-01-01T00:01:00.000Z said_as typed "$RLS" 'waive'
@@ -1820,6 +1832,9 @@ expect_contains "LS-12b …naming the verb that acts on it" "session-poker.sh wa
 spoke "$RLS" waive adversarial
 expect_eq "LS-13 the same waive, unspent, waives the question (exit 0): one waiver event, the ask closed" "0|1|" \
   "$RC|$(ls_waivers)|$(ls_answers)"
+ls_add T34 lib/f1.sh "$(ls_rec 5)#1"
+expect_eq "LS-14 an opener called after the waiver, for the reading it answered, puts that ask no second time: two rounds, none open" \
+  "2|" "$(ls_cap_opens)|$(ls_answers)"
 unbound
 
 finish

@@ -368,7 +368,8 @@ whole_run_at_head() {
 }
 
   # approve: one `approval key=<name> by=<git user> [head=] said=<reply> message=<id> [sum=] [why=]` event, never the plan.
-  #   plan, step0-2  key step3 for plan; once, or on plan-amend's ask; asks close.
+  #   plan, step0-2  key step3 for plan; once on the step cards' asks, which close, or again on plan-amend's own ask
+  #                  (approve:amend), which alone closes.
   #   any other      a row's `approval:<name>` or the release (with its settlement), again only past the head the
   #                  standing one names. A decision's approval rules it in the same act, both or neither.
   #   raise <a> <n>  one raise event: <n>, standing in the words, above the stated allowance <a>.
@@ -413,10 +414,12 @@ whole_run_at_head() {
     amend_read
     sum="$(cksum < "$PV_PLAN")"
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:step3 "plan-amend" >/dev/null 2>&1
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved --proposes approve:step3 "approval: an amendment of the plan" \
+    # Its own key, not the plan card's: the turn's end closes the step asks of an approved plan, and this one stays
+    # open until approve plan records the person's answer to it.
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:amend "plan-amend" >/dev/null 2>&1
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved --proposes approve:amend "approval: an amendment of the plan" \
       'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
-    if [ "$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
+    if [ "$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
       die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
       exit 2
     fi
@@ -473,7 +476,7 @@ whole_run_at_head() {
     if [ "$AP_NAME" = plan ]; then
       AP_KEY=step3
       if proof_approved "$PV_PLAN" step3; then
-        AP_AMEND="$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
+        AP_AMEND="$(owed_drawn approve:amend "$PV_PLAN" "$PV_REPO" 2>/dev/null)"
         if [ -z "$AP_AMEND" ]; then
           die "REFUSED — the run of $PV_PLAN already holds the plan's approval. An approval is recorded once; nothing was appended. Fix: a change to the approved plan is edited, shown by session-poker.sh plan-amend, and approved here on the person's words typed after it."
           exit 1
@@ -517,13 +520,14 @@ whole_run_at_head() {
     # Read last, so a name or state refused is refused for that; the ask is closed only once the act is written.
     AP_D=""; AP_ASK="approve:$AP_KEY"; [ -z "$AP_TIER" ] || AP_ASK="row:$AP_NAME"; AP_MSG=""
     case "$AP_NAME" in D[1-9]*) case "${AP_NAME#D}" in *[!0-9]*) ;; *) AP_D=yes ;; esac ;; esac
-    AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"
+    AP_RK="$AP_ASK"; [ -z "$AP_D" ] || AP_RK="decide:$AP_NAME"; [ -z "$AP_AMEND" ] || AP_RK=approve:amend
     if [ -n "$RP_MSG" ]; then AP_REPLY="$RP_TEXT"; AP_MSG="$RP_MSG"
     else approval_read || exit $?; fi
     AP_REPLY="$(said_recorded "$AP_REPLY")"; AP_WHY="$(said_recorded "$AP_WHY")"
-    # A step card's ask holds the plan's sum as drawn: the words approve those bytes, so a plan changed since is refused.
+    # A step card's ask, and an amendment's, holds the plan's sum as drawn: the words approve those bytes, so a plan
+    # changed since is refused.
     AP_SUM=""; AP_NOW=""
-    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "approve:$AP_KEY" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
+    case "$AP_NAME" in plan|step[012]) AP_SUM="$(owed_drawn "$AP_RK" "$PV_PLAN" "$PV_REPO" 2>/dev/null)"; AP_NOW="$(cksum < "$PV_PLAN")" ;; esac
     if [ -n "$AP_SUM" ] && [ "$AP_NOW" != "$AP_SUM" ]; then
       if [ -n "$AP_AMEND" ]; then die "REFUSED — the plan changed since plan-amend showed its change; nothing was appended. Show it again (session-poker.sh plan-amend) and ask again."
       else die "REFUSED — the plan changed since its card was drawn; nothing was appended. Draw the card again (card.sh step${AP_KEY#step}) and ask again."; fi
@@ -558,8 +562,10 @@ whole_run_at_head() {
     case "$AP_NAME" in
       plan)
         poker_owed_close "$PV_REPO" "approve:plan" "approve"
+        # The first approval answers the step cards; an amendment's approval answers its own ask and nothing else.
         if declare -F owed_close >/dev/null 2>&1; then
-          for AP_K in approve:step0 approve:step1 approve:step2 approve:step3; do
+          AP_KS="approve:step0 approve:step1 approve:step2 approve:step3"; [ -z "$AP_AMEND" ] || AP_KS=approve:amend
+          for AP_K in $AP_KS; do
             AP_M=""; [ "$AP_K" != "$AP_RK" ] || AP_M="$AP_MSG"
             OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close "$AP_K" "approve plan" "${AP_AT:-}" "$AP_M" >/dev/null 2>&1
           done

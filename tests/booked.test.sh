@@ -22,7 +22,8 @@
 #   §EXPECT-RED  a run declared meant to fail exits 0 when its suite fails and 1 when it passes, while the
 #            stamp, the run log and the proof reader keep the suite's own code.
 #   §SUITE-RC  a command that exits 0 over a suite the runner saw fail or killed is recorded with that suite's
-#            exit, detached or not, and a nested runner's red is not its parent's.
+#            exit, detached or not, and a nested runner's red is not its parent's; a suite the runner names not
+#            admitted is recorded not run, 75, and never masks a failure beside it.
 #
 # The caller is a real group leader killed by a real SIGKILL; the commands (a mark, a hold on a go-file, an `exit 3`)
 # stand for a suite. Every run is in the model world (tests/lib/world.sh).
@@ -594,11 +595,14 @@ rs_suite() {  # <name> <body> — a scratch suite of one section
 rs_suite rs-red 'expect_eq "a planted red" "x" "y"'
 rs_suite rs-green 'expect_eq "a pass" "x" "x"'
 rs_suite rs-kill 'expect_eq "a pass" "x" "x"; kill -KILL $$'
+# rs-fork's output holds the shell's own refusal of a process, which the runner counts as never judged; rs-three fails.
+rs_suite rs-fork 'echo "tests/rs-fork.test.sh: fork: Resource temporarily unavailable" >&2; exit 1'
+rs_suite rs-three 'exit 3'
 # The nested runner keeps the scratch gate the suite's scrubbed environment drops.
 rs_suite rs-nest "$RS_ENV bash \"\$(dirname \"\$0\")/run.sh\" --only rs-red.test.sh >/dev/null 2>&1; r=\$?
 expect_eq \"the nested run is red\" 1 \"\$r\""
 printf "cd '%s' && exec env -u BIONIC_GATE_ADMIT -u BIONIC_GATE_AGENT %s bash tests/run.sh \"\$@\"\n" "$RS" "$RS_ENV" > "$D/rs-go.sh"
-expect_true "(fixture) the scratch runner is a byte copy of the shipped one and its four suites parse" \
+expect_true "(fixture) the scratch runner is a byte copy of the shipped one and its suites parse" \
   bash -c 'cmp -s "$1" "$2" && for s in "$3"/rs-*.test.sh; do bash -n "$s" || exit 1; done' _ "$REPO/tests/run.sh" "$RS/tests/run.sh" "$RS/tests"
 RS_STAMPS="$(git -C "$RL_T" rev-parse --absolute-git-dir 2>/dev/null)/bionic-stamps"
 RS_RC=""; RS_LOG=""
@@ -658,5 +662,21 @@ expect_eq "RS.7a precondition: run in the foreground, the shim wrote one stamp a
   "$(wc -l < "$RS_STAMPS" 2>/dev/null | tr -d ' ')|$RS_LOG"
 expect_eq "RS.7 in the foreground a failing suite then true is stamped 1" "1" "$(rs_stamp_rc)"
 expect_eq "RS.7b …and exits 1" "1" "$RS_RC"
+
+# A suite the machine refused a process ran and exited 1; the runner judges it never run, exits 0 and names it in the
+# not-admitted note, so its 1 is no failure of the run.
+rs_run rs-r --detach --runner --suites rs-fork.test.sh -- "$RS_GO rs-fork.test.sh"
+expect_eq "RS.8a precondition: the runner wrote the refused suite's own 1 to the run's progress file" "1 " "$(rs_prog rs-fork.test.sh)"
+expect_eq "RS.8 a suite refused a process is recorded not run, 75, in the stamp, <log>.rc and the run line" "75|75|75" "$(rs_records)"
+expect_eq "RS.8b …and its caller exits 0, an ordinary answer" "0" "$RS_RC"
+
+rs_run rs-r3 --detach --runner --suites rs-fork.test.sh,rs-three.test.sh -- \
+  "$RS_GO rs-fork.test.sh; $RS_GO rs-three.test.sh; true"
+expect_eq "RS.9a precondition: the progress file holds the refused suite's 1 and the failing suite's 3" "1 |3 " \
+  "$(rs_prog rs-fork.test.sh)|$(rs_prog rs-three.test.sh)"
+expect_eq "RS.9 a suite not run beside one that failed: the run is recorded with the failure's 3" "3|3|3" "$(rs_records)"
+
+rs_run rs-rf --runner --suites rs-fork.test.sh -- "$RS_GO rs-fork.test.sh"
+expect_eq "RS.10 in the foreground a suite refused a process is stamped 75 and its caller exits 0" "75|0" "$(rs_stamp_rc)|$RS_RC"
 
 finish
