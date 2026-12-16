@@ -12,6 +12,7 @@
 #                  (`/` in the key written `%`).
 #   leases/<landing>.lease, leases/seq   THE LEASE
 #   idle, lock/    the memory reading and the load when nothing was admitted; the lock every decision is under
+#   head           the id the last decision found next
 #   ratios, factor  of `_gate_ratio`, `_gate_factor_put`
 #   marks/<nonce>  THE MARK: agent= sid= at=, written by the suite wall alone (`gate_mark_put`)
 #
@@ -233,11 +234,14 @@ _gate_reap_fact() {  # <id> -> the reaped request's run line in its run's log
 }
 
 # _gate_holder <id> <holder> — under the lock: the holder rewritten; `-` adds left=<now>.
-_gate_holder() {
-  local f="$_GD/requests/$1"
-  { grep -v -e '^holder=' -e '^left=' "$f"; printf 'holder=%s\n' "$2"
-    [ "$2" != - ] || printf 'left=%s\n' "$(_res_now)"
-  } > "$_GD/requests/.$1.tmp" && mv "$_GD/requests/.$1.tmp" "$f"
+_gate_holder() { _gate_fold "$1" '' "$2"; }
+# _gate_fold <id> [<looked>] [<holder>] — under the lock: one looked= line
+_gate_fold() {
+  local f="$_GD/requests/$1" t=''
+  [ "${3:-}" != - ] || t="$(_res_now)"
+  awk -v n="${2:-}" -v h="${3:-}" -v t="$t" 'h != "" && /^(holder|left)=/ { next } /^looked=/ { l = $0; next } { print }
+    END { if (n != "") l = "looked=" n; if (l != "") print l; if (h != "") print "holder=" h; if (t != "") print "left=" t }' \
+    "$f" > "$_GD/requests/.$1.tmp" && mv "$_GD/requests/.$1.tmp" "$f"
 }
 
 # _gate_common_dir <dir> — the repository's common git directory; rc 1 outside one.
@@ -538,11 +542,13 @@ _gate_faded() {
 
 # _gate_decide <id> — under the lock: rc 0 when this call admitted <id>.
 _gate_decide() {
-  local f="$_GD/requests/$1" reading p now busy fd
+  local f="$_GD/requests/$1" reading p now busy fd h
   reading="$(_gate_reading)"
   _gate_scan
   _gate_idle "$reading"
-  [ "$(_gate_head)" = "$1" ] || return 1
+  h="$(_gate_head)"
+  printf '%s\n' "$h" > "$_GD/head.new" && mv "$_GD/head.new" "$_GD/head"
+  [ "$h" = "$1" ] || return 1
   [ "$_G_WHOLE" -eq 0 ] || return 1
   _gate_read "$f" || return 1
   busy="$(_res_busy_cores 2>/dev/null)"
@@ -564,6 +570,14 @@ _gate_decide() {
   printf 'admitted=%s\npromise=%s\n' "$now" "$p" >> "$f"
   case "$busy" in ''|.|*.*.*|*[!0-9.]*) : ;; *) printf 'load=%s\n' "$busy" >> "$f" ;; esac
   return 0
+}
+
+# _gate_behind <id> — rc 0 while the head named is another, live and waiting
+_gate_behind() {
+  local h=''
+  { read -r h < "$_GD/head"; } 2>/dev/null
+  case "$h" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$h" != "$1" ] && _gate_read "$_GD/requests/$h" && [ -z "$_R_admitted$_R_ended" ] && _gate_alive
 }
 
 # _gate_enter <kind> <key> <who> [<landing>] [<within>] [<record>] [<class>] [<run>] — under the lock, _GATE_ID:
@@ -968,7 +982,7 @@ _gate_late() { [ -n "$4" ] && awk -v n="$1" -v p="$2" -v d="$(($3 + $4))" 'BEGIN
 
 gate_ask() {
   local kind="${1:-}" key="${2:-}" within='' poll="${BIONIC_GATE_POLL:-2}" start now
-  local who='' id='' noted=0 rc land='' rec='' class='' run=''
+  local who='' id='' noted=0 rc land='' rec='' class='' run='' old w
   _GATE_REFUSED_FOR="" _GATE_REFUSED_LINE="" _G_ADMIT_T0=""
   if [ "$#" -lt 2 ]; then
     echo "gate: usage: gate_ask <landing|work|whole> <key> [--within <seconds>] [--class <heavy class>]" >&2
@@ -1010,18 +1024,22 @@ gate_ask() {
   start="$_G_ADMIT_T0"; [ -n "$start" ] || start="$(_res_now)"
   _gate_term_arm
   while :; do
-    if _gate_lock; then
+    # Unlocked, so an append: gate_end --by appends too.
+    if [ -n "$id" ] && _gate_behind "$id"; then
+      now="$(_res_now)"
+      _gate_late "$now" "$poll" "$start" "$within" || printf 'looked=%s\n' "$now" >> "$_GD/requests/$id"
+    elif _gate_lock; then
+      old="$id"
       if [ -z "$id" ]; then
         _gate_enter "$kind" "$key" "$who" "$land" "$within" "$rec" "$class" "$run"
         if [ "$_GATE_LINEAGE" = 1 ]; then _gate_unlock; _gate_term_disarm; printf '%s\n' "$_GATE_ID"; return 0; fi
         id="$_GATE_ID"
       fi
       now="$(_res_now)"
-      _gate_decide "$id"; rc=$?
-      if [ "$rc" -eq 0 ]; then _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"
-      elif ! _gate_late "$now" "$poll" "$start" "$within"; then
-        { grep -v ^looked= "$_GD/requests/$id"; echo "looked=$now"; } > "$_GD/requests/.$id" && mv "$_GD/requests/.$id" "$_GD/requests/$id"
-      fi
+      if [ -n "$old" ] && _gate_behind "$id"; then rc=1; else _gate_decide "$id"; rc=$?; fi
+      [ "$rc" -ne 0 ] || { _gate_cpu; printf 'cpu0=%s\n' "$_G_CPU" >> "$_GD/requests/$id"; }
+      w="$now"; [ "$rc" -ne 0 ] && ! _gate_late "$now" "$poll" "$start" "$within" || w=''
+      _gate_fold "$id" "$w"
       _gate_unlock
       if [ "$rc" -eq 0 ]; then
         if [ "$_GATE_TERMED" = 1 ]; then _gate_term_end "$id" 1; return 143; fi
