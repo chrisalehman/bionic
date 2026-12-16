@@ -121,7 +121,7 @@ sw_open "$SW_ASK" approve:step2 approved
 sw_typed 2026-01-01T10:12:00.000Z 'Hold on'
 sw_typed 2026-01-01T10:15:00.000Z $'approved\n'; FA_ID="$SW_ID"
 sw_typed 2026-01-01T10:20:00.000Z approved
-expect_eq "FA1: the 10:15 message, whole and folded, with its id (0)" "0|approved|$FA_ID" "$(sw_answer approve:step2)"
+expect_eq "FA1: the 10:15 message, whole and folded, with its id" "0|approved|$FA_ID" "$(sw_answer approve:step2)"
 
 section "NON-ANSWER — a message equal to none of the ask's answers records nothing and leaves it open"
 # fails-when: the first message after the ask is taken when none matches, or the read writes the log.
@@ -129,11 +129,11 @@ sw_world said-non
 sw_open "$SW_ASK" approve:step2 approved
 sw_typed 2026-01-01T10:12:00.000Z "Hold on. I don't understand."
 NA_LOG="$(run_log "$SW_PLAN")"; NA_N="$(wc -l < "$NA_LOG")"
-expect_eq "NA1: no answer (1)" "1||" "$(sw_answer approve:step2)"
+expect_eq "NA1: no answer" "1||" "$(sw_answer approve:step2)"
 expect_eq "NA1b: …the log as it was" "$NA_N" "$(wc -l < "$NA_LOG")"
 expect_contains "NA1c: …and the ask open" "approve:step2" "$(sw_owed "$SW_ASK" owed_list | cut -f1)"
 sw_typed 2026-01-01T10:14:00.000Z approved
-expect_eq "NA2: one of its answers typed after it is the answer (0)" "0|approved|$SW_ID" "$(sw_answer approve:step2)"
+expect_eq "NA2: one of its answers typed after it is the answer" "0|approved|$SW_ID" "$(sw_answer approve:step2)"
 expect_eq "NA2b: …and reading it still writes nothing" "$NA_N" "$(wc -l < "$NA_LOG")"
 
 section "HOSTILE — a refusal holding the word, words typed before the ask, and words the person did not type are none"
@@ -144,17 +144,17 @@ sw_typed 2026-01-01T10:09:59.000Z approved
 sw_typed 2026-01-01T10:10:00.500Z approved
 sw_typed 2026-01-01T10:11:00.000Z 'not approved'
 sw_typed 2026-01-01T10:11:30.000Z 'approved, but fix this first'
-expect_eq "H1: a refusal holding the word, and the word before the ask or in its second, are none (1)" "1||" "$(sw_answer approve:step2)"
+expect_eq "H1: a refusal holding the word, and the word before the ask or in its second, are none" "1||" "$(sw_answer approve:step2)"
 sw_typed 2026-01-01T10:10:01.000Z approved
-expect_eq "H1b: …the word in the next second is the answer (0)" "0|approved|$SW_ID" "$(sw_answer approve:step2)"
+expect_eq "H1b: …the word in the next second is the answer" "0|approved|$SW_ID" "$(sw_answer approve:step2)"
 sw_world said-hostile-kinds
 SW_D='defer the flag wording until the next wave, it can wait'
 sw_open "$SW_ASK" waive:kinds "$SW_D"
 for f in pasted teammate peer peer-queued orchestrator tool-result hook-context sidechain sdk slash-bare compact enqueued; do
   sw_add "$f" 2026-01-01T10:11:00.000Z; done
-expect_eq "H2: the answer in an entry the person did not type, or pasted, or not yet delivered, is none (1)" "1||" "$(sw_answer waive:kinds)"
+expect_eq "H2: the answer in an entry the person did not type, or pasted, or not yet delivered, is none" "1||" "$(sw_answer waive:kinds)"
 SW_T="$SW_D" sw_add queued 2026-01-01T10:12:00.000Z '.attachment.prompt = env.SW_T'
-expect_eq "H2b: …the same words delivered as typed are the answer (0)" "0|$SW_D|$SW_ID" "$(sw_answer waive:kinds)"
+expect_eq "H2b: …the same words delivered as typed are the answer" "0|$SW_D|$SW_ID" "$(sw_answer waive:kinds)"
 
 section "OWN-ANSWERS — a message answers the ask whose own answers it equals"
 # fails-when: the union of the open asks' answers is matched, so 2 answers the approval.
@@ -162,8 +162,8 @@ sw_world said-own
 sw_open "$SW_ASK" approve:step2 approved
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_typed 2026-01-01T10:12:00.000Z 2
-expect_eq "OA1: 2 answers the decision (0)" "0|2|$SW_ID" "$(sw_answer decide:D3)"
-expect_eq "OA1b: …and not the approval (1)" "1||" "$(sw_answer approve:step2)"
+expect_eq "OA1: 2 answers the decision" "0|2|$SW_ID" "$(sw_answer decide:D3)"
+expect_eq "OA1b: …and not the approval" "1||" "$(sw_answer approve:step2)"
 
 section "TWO-OPEN — with two asks open, a reply to one leaves the other; a decision's named answer is its own"
 # fails-when: one reply answers both, or a bare option is read for one ask out of a message naming another.
@@ -174,11 +174,11 @@ sw_open "$SW_ASK" decide:D4 '1;2'
 expect_eq "TO0: D4 opened while D3 holds 1 and 2 states them with its name" "D4: 1;D4: 2" "$(sw_owed "$SW_ASK" owed_answers_of decide:D4 | paste -sd';' -)"
 sw_typed 2026-01-01T10:12:00.000Z approved; TO_A="$SW_ID"
 sw_typed 2026-01-01T10:13:00.000Z 'D4: 2'; TO_D="$SW_ID"
-expect_eq "TO1: approved answers the approval (0)" "0|approved|$TO_A" "$(sw_answer approve:step2)"
-expect_eq "TO2: D4: 2 answers D4 (0)" "0|D4: 2|$TO_D" "$(sw_answer decide:D4)"
-expect_eq "TO3: …and neither answers D3 (1)" "1||" "$(sw_answer decide:D3)"
+expect_eq "TO1: approved answers the approval" "0|approved|$TO_A" "$(sw_answer approve:step2)"
+expect_eq "TO2: D4: 2 answers D4" "0|D4: 2|$TO_D" "$(sw_answer decide:D4)"
+expect_eq "TO3: …and neither answers D3" "1||" "$(sw_answer decide:D3)"
 sw_typed 2026-01-01T10:14:00.000Z 1
-expect_eq "TO3b: …which its own answer does (0)" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+expect_eq "TO3b: …which its own answer does" "0|1|$SW_ID" "$(sw_answer decide:D3)"
 
 section "ADDRESS — a reply may open on its ask's own name and a colon; one naming another ask answers nothing here"
 # fails-when: the name before an answer is read as part of it, so "D3: 2" answers no ask stating 2; a reply naming
@@ -186,18 +186,18 @@ section "ADDRESS — a reply may open on its ask's own name and a colon; one nam
 sw_world said-address
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 'D4: 2'
-expect_eq "AD1: a reply naming another ask answers nothing here (1)" "1||" "$(sw_answer decide:D3)"
+expect_eq "AD1: a reply naming another ask answers nothing here" "1||" "$(sw_answer decide:D3)"
 sw_typed 2026-01-01T10:12:00.000Z 'd3:  2.'
-expect_eq "AD1b: …one opening on its own name answers it, the answer read as stated (0)" "0|2|$SW_ID" "$(sw_answer decide:D3)"
+expect_eq "AD1b: …one opening on its own name answers it, the answer read as stated" "0|2|$SW_ID" "$(sw_answer decide:D3)"
 sw_open "$SW_ASK" approve:release approved
 sw_typed 2026-01-01T10:13:00.000Z 'release: approved'
-expect_eq "AD1c: …for every ask, stated bare or not (0)" "0|approved|$SW_ID" "$(sw_answer approve:release)"
+expect_eq "AD1c: …for every ask, stated bare or not" "0|approved|$SW_ID" "$(sw_answer approve:release)"
 sw_world said-address-two
 sw_open "$SW_ASK" decide:D3 '1;2'
 sw_open "$SW_ASK" decide:D4 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 1
-expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second (1)" "1||" "$(sw_answer decide:D4)"
-expect_eq "AD2b: …and answers the first (0)" "0|1|$SW_ID" "$(sw_answer decide:D3)"
+expect_eq "AD2: with two decisions open, a bare number the first holds never answers the second" "1||" "$(sw_answer decide:D4)"
+expect_eq "AD2b: …and answers the first" "0|1|$SW_ID" "$(sw_answer decide:D3)"
 
 section "SLOT — an answer's <n> stands for one whole number, and the number read is the message's"
 # fails-when: a slot takes words around the number, a part not a number, or a bare number; the answer's other words
@@ -209,14 +209,14 @@ sw_open "$SW_ASK" raise:fix-cap 'raise fix.cap to <n>'
 sw_open "$SW_ASK" approve:bare '<n>'
 for w in size-room 'size-room 2-3' 'size-room 1,2' 'size-room 22,000 please' 'size-room 22,000..' 'size-room T9' 22,000 \
          'raise fixXcap to 4'; do sw_typed 2026-01-01T10:11:00.000Z "$w"; done
-expect_eq "SL1: no number, a part that is none, words around it, or a bare number answer nothing (1)" "1|||" "$(sw_n approve:size-room)"
-expect_eq "SL1b: …the answer's other words are words, never a pattern (1)" "1|||" "$(sw_n raise:fix-cap)"
-expect_eq "SL1c: …and an answer that is the slot alone takes no bare number (1)" "1|||" "$(sw_n approve:bare)"
+expect_eq "SL1: no number, a part that is none, words around it, or a bare number answer nothing" "1|||" "$(sw_n approve:size-room)"
+expect_eq "SL1b: …the answer's other words are words, never a pattern" "1|||" "$(sw_n raise:fix-cap)"
+expect_eq "SL1c: …and an answer that is the slot alone takes no bare number" "1|||" "$(sw_n approve:bare)"
 sw_typed 2026-01-01T10:12:00.000Z $'size-room   22,000\n'; SL_ID="$SW_ID"
 sw_typed 2026-01-01T10:12:30.000Z 'raise fix.cap to 007'; SL_R="$SW_ID"
-expect_eq "SL2: the message with the number where <n> stands, folded, its number with no comma (0)" "0|size-room 22,000|$SL_ID|22000" "$(sw_n approve:size-room)"
-expect_eq "SL2b: …a slot inside the answer reads the number there, as written in digits (0)" "0|raise fix.cap to 007|$SL_R|7" "$(sw_n raise:fix-cap)"
-expect_eq "SL3: an answer with no slot sets no number (0)" "0" "$(sw_open "$SW_ASK" approve:step2 approved; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
+expect_eq "SL2: the message with the number where <n> stands, folded, its number with no comma" "0|size-room 22,000|$SL_ID|22000" "$(sw_n approve:size-room)"
+expect_eq "SL2b: …a slot inside the answer reads the number there, as written in digits" "0|raise fix.cap to 007|$SL_R|7" "$(sw_n raise:fix-cap)"
+expect_eq "SL3: an answer with no slot sets no number" "0" "$(sw_open "$SW_ASK" approve:step2 approved; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
 
 section "YES — an ask that proposes takes yes as its first answer; one that proposes nothing, or leaves the machine, does not"
 # fails-when: yes is read as itself and not as the proposal; a number's ask takes no 1, or an approval does; a second
@@ -228,7 +228,7 @@ sw_world said-yes
 sw_prop "$SW_ASK" approve:step2 approved
 expect_eq "YS1: an approval that proposes states yes after its answer, and no 1" "approved;yes" "$(sw_ans approve:step2)"
 sw_typed 2026-01-01T10:11:00.000Z yes; YS_ID="$SW_ID"
-expect_eq "YS1b: yes is its first answer, the message handed back as one value, its id and its typed words (0)" "0|approved|$YS_ID||$YS_ID yes" "$(sw_y approve:step2)"
+expect_eq "YS1b: yes is its first answer, the message handed back as one value, its id and its typed words" "0|approved|$YS_ID||$YS_ID yes" "$(sw_y approve:step2)"
 sw_owed 2026-01-01T10:12:00Z eval 'CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer approve:step2 "$SW_PLAN" "$RP" \
   && owed_close approve:step2 approve "" "$SAID_REPLY"'
 sw_close() { /usr/bin/grep -F "|key=$1|" "$(run_log "$SW_PLAN")" | /usr/bin/grep -F '|reply=approve|' | /usr/bin/grep -F "|message=$YS_ID"; }  # <key>
@@ -246,11 +246,11 @@ sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 expect_eq "YS2: a budget's ask proposes its number first, keeps the slot, and takes yes and 1" \
   "raise tests to 1,300;raise tests to <n>;yes;1" "$(sw_ans budget:tests)"
 sw_typed 2026-01-01T10:11:00.000Z 1
-expect_eq "YS2b: 1 is the raise it proposes, at its number (0)" "0|raise tests to 1,300|$SW_ID|1300|$SW_ID 1" "$(sw_y budget:tests)"
+expect_eq "YS2b: 1 is the raise it proposes, at its number" "0|raise tests to 1,300|$SW_ID|1300|$SW_ID 1" "$(sw_y budget:tests)"
 sw_world said-yes-other
 sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 sw_typed 2026-01-01T10:11:00.000Z 'raise tests to 2,000'
-expect_eq "YS2c: …and another number is the slot's (0)" "0|raise tests to 2,000|$SW_ID|2000" "$(sw_n budget:tests)"
+expect_eq "YS2c: …and another number is the slot's" "0|raise tests to 2,000|$SW_ID|2000" "$(sw_n budget:tests)"
 sw_world said-yes-two
 sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
 sw_prop "$SW_ASK" budget:code 'raise code to 900;raise code to <n>'
@@ -260,25 +260,25 @@ expect_contains "YS4b: …and the line it prints says so, before any answer" '"c
   "$(sw_owed "$SW_ASK" owed_lines | /usr/bin/grep -F '|key=budget:code|' | tail -1)"
 sw_typed 2026-01-01T10:11:00.000Z yes; YS_A="$SW_ID"
 sw_typed 2026-01-01T10:12:00.000Z 'code: yes'; YS_B="$SW_ID"
-expect_eq "YS4c: yes answers the first (0)" "0|raise tests to 1,300|$YS_A" "$(sw_answer budget:tests)"
-expect_eq "YS4d: …and its name's yes the second (0)" "0|raise code to 900|$YS_B" "$(sw_answer budget:code)"
+expect_eq "YS4c: yes answers the first" "0|raise tests to 1,300|$YS_A" "$(sw_answer budget:tests)"
+expect_eq "YS4d: …and its name's yes the second" "0|raise code to 900|$YS_B" "$(sw_answer budget:code)"
 sw_world said-yes-none
 sw_prop "$SW_ASK" approve:release approved
 sw_prop "$SW_ASK" waive:kinds waive
 sw_open "$SW_ASK" goal:G1 'keep the target;change course'
 expect_eq "YS5: the release approval and a waiver state no yes, though asked to" "approved|waive" "$(sw_ans approve:release)|$(sw_ans waive:kinds)"
 sw_typed 2026-01-01T10:11:00.000Z yes
-expect_eq "YS5b: yes answers neither, nor a missed goal (1 1 1)" "1 1 1" \
+expect_eq "YS5b: yes answers neither, nor a missed goal" "1 1 1" \
   "$(for k in approve:release waive:kinds goal:G1; do sw_y "$k" | cut -d'|' -f1; done | paste -sd' ' -)"
 sw_typed 2026-01-01T10:12:00.000Z 'Change course.'
-expect_eq "YS5c: …which its own answer does (0)" "0|change course" "$(sw_y goal:G1 | cut -d'|' -f1-2)"
+expect_eq "YS5c: …which its own answer does" "0|change course" "$(sw_y goal:G1 | cut -d'|' -f1-2)"
 sw_world said-yes-case
 sw_prop "$SW_ASK" approve:step2 approved
 sw_open "$SW_ASK" approve:size-room 'size-room <n>'
 sw_typed 2026-01-01T10:11:00.000Z 'YES.'
 sw_typed 2026-01-01T10:12:00.000Z 'Size-Room 22,000.'
-expect_eq "YS6: capitals and a closing stop do not matter to yes (0)" "0|approved" "$(sw_y approve:step2 | cut -d'|' -f1-2)"
-expect_eq "YS6b: …nor to a slot, its number read (0)" "0|size-room 22,000|22000" "$(sw_y approve:size-room | cut -d'|' -f1,2,4)"
+expect_eq "YS6: capitals and a closing stop do not matter to yes" "0|approved" "$(sw_y approve:step2 | cut -d'|' -f1-2)"
+expect_eq "YS6b: …nor to a slot, its number read" "0|size-room 22,000|22000" "$(sw_y approve:size-room | cut -d'|' -f1,2,4)"
 
 section "USED-ONCE — a message recorded as one ask's answer answers no other"
 # fails-when: the close leaves out the message's id, reader_ask_rounds drops it, or said_answer reads past it.
@@ -287,13 +287,13 @@ sw_open "$SW_ASK" approve:step2 approved
 # Two open asks taking one answer, which owed_open never writes: the used id alone keeps one message to one ask.
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:11:00Z log_append ask key=approve:other sent=- 'title=ask other' 'prompt=Answer?' answers=approved >/dev/null 2>&1
 sw_typed 2026-01-01T10:15:00.000Z approved; UO_ID="$SW_ID"
-expect_eq "UO1: the message answers the first ask (0)" "0|approved|$UO_ID" "$(sw_answer approve:step2)"
-expect_eq "UO1b: …and, unused, the second (0)" "0|approved|$UO_ID" "$(sw_answer approve:other)"
+expect_eq "UO1: the message answers the first ask" "0|approved|$UO_ID" "$(sw_answer approve:step2)"
+expect_eq "UO1b: …and, unused, the second" "0|approved|$UO_ID" "$(sw_answer approve:other)"
 sw_owed 2026-01-01T10:16:00Z owed_close approve:step2 approve "" "$UO_ID"
 expect_contains "UO2: the close names the message" "|message=$UO_ID" "$(sw_owed "$SW_ASK" owed_lines | /usr/bin/grep -F '|key=approve:step2|')"
-expect_eq "UO3: used, it answers the second no more (1)" "1||" "$(sw_answer approve:other)"
+expect_eq "UO3: used, it answers the second no more" "1||" "$(sw_answer approve:other)"
 sw_typed 2026-01-01T10:20:00.000Z approved
-expect_eq "UO3b: …a later message does (0)" "0|approved|$SW_ID" "$(sw_answer approve:other)"
+expect_eq "UO3b: …a later message does" "0|approved|$SW_ID" "$(sw_answer approve:other)"
 
 section "LATEST — the person's latest whole message, typed and delivered"
 # fails-when: the first message is taken, or an entry the person did not type, or one not yet delivered.
@@ -304,9 +304,9 @@ for f in teammate peer peer-queued orchestrator tool-result hook-context sidecha
 SW_T='<pasted_content id="p1">
 a page
 </pasted_content id="p1">' sw_add typed 2026-01-01T10:13:30.000Z '.message.content = env.SW_T'
-expect_eq "LA1: the second typed message, folded, with its id (0)" "0|order: hold T3|$LA_ID" "$(sw_latest)"
+expect_eq "LA1: the second typed message, folded, with its id" "0|order: hold T3|$LA_ID" "$(sw_latest)"
 SW_T='and the next' sw_add queued 2026-01-01T10:14:00.000Z '.attachment.prompt = env.SW_T'
-expect_eq "LA2: a queued message, once delivered, is the latest (0)" "0|and the next|$SW_ID" "$(sw_latest)"
+expect_eq "LA2: a queued message, once delivered, is the latest" "0|and the next|$SW_ID" "$(sw_latest)"
 
 section "MESSAGES — every unused message typed after an ask, earliest first, for a verb that reads several answers in one"
 # fails-when: said_messages gives one message, the latest first, one typed before the round or used by a close, or
@@ -319,19 +319,19 @@ sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
 sw_typed 2026-01-01T10:12:00.000Z '1 withhold'; MS_A="$SW_ID"
 sw_typed 2026-01-01T10:13:00.000Z 'Approved.'; MS_B="$SW_ID"
 sw_typed 2026-01-01T10:14:00.000Z '2 waive'; MS_C="$SW_ID"
-expect_eq "MS1: the three typed after the ask, earliest first, each as the reader reads it beside its words (0)" \
+expect_eq "MS1: the three typed after the ask, earliest first, each as the reader reads it beside its words" \
   "0|$MS_A=1 withhold=1 withhold;$MS_B=approved=Approved.;$MS_C=2 waive=2 waive;" "$(sw_msgs reply:release)"
 RUN_LOG="$(run_log "$SW_PLAN")" LOG_AT=2026-01-01T10:15:00Z log_append ask key=approve:release reply=reply "message=$MS_A" >/dev/null 2>&1
-expect_eq "MS2: a message a close names is used, and left (0)" "0|$MS_B=approved=Approved.;$MS_C=2 waive=2 waive;" "$(sw_msgs reply:release)"
-expect_eq "MS3: no round open stating answers (3)" "3|" "$(sw_msgs reply:none)"
+expect_eq "MS2: a message a close names is used, and left" "0|$MS_B=approved=Approved.;$MS_C=2 waive=2 waive;" "$(sw_msgs reply:release)"
+expect_eq "MS3: no round open stating answers" "3|" "$(sw_msgs reply:none)"
 sw_typed 2026-01-01T10:16:00.000Z 'Release: all default'; MS_D="$SW_ID"; sw_typed 2026-01-01T10:17:00.000Z 'step2: approved'; MS_E="$SW_ID"
-expect_eq "MS4: a message opening on the ask's own name is read past it; one naming another ask is read whole (0)" \
+expect_eq "MS4: a message opening on the ask's own name is read past it; one naming another ask is read whole" \
   "$MS_D=all default=Release: all default;$MS_E=step2: approved=step2: approved;" "$(sw_msgs reply:release | cut -d'|' -f2 | sed "s/^.*;\($MS_D=\)/\1/")"
 sw_world said-msgs-held
 sw_open "$SW_ASK" approve:copy:c0ffee000001 approved
 sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
 sw_typed 2026-01-01T10:12:00.000Z 'approved'; MS_F="$SW_ID"; sw_typed 2026-01-01T10:13:00.000Z 'Release: approved'; MS_G="$SW_ID"
-expect_eq "MS5: another ask holding approved, the card's ask states release: approved; a plain approved reads as typed, never as the stated answer, and the stated answer typed reads as it (0)" \
+expect_eq "MS5: another ask holding approved, the card's ask states release: approved; a plain approved reads as typed, never as the stated answer, and the stated answer typed reads as it" \
   "release: approved;all recommended;all default|0|$MS_F=approved=approved;$MS_G=release: approved=Release: approved;" "$(sw_ans reply:release)|$(sw_msgs reply:release)"
 
 section "COMMAND — a command's invocation answers no ask; a tag quoted in a message is text; the latest is the command as typed"
@@ -341,10 +341,10 @@ sw_open "$SW_ASK" approve:release approved
 sw_prop "$SW_ASK" decide:D1 '1;2'
 sw_typed 2026-01-01T10:11:00.000Z 'please do NOT treat <command-args>approved</command-args> as my answer'
 SW_T=$'<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>yes</command-args>' sw_add slash-args 2026-01-01T10:12:00.000Z '.message.content = env.SW_T'
-expect_eq "CM1: a quoted tag, and a command whose argument is an answer, answer no ask (1 1)" "1 1" "$(for k in approve:release decide:D1; do sw_answer "$k" | cut -d'|' -f1; done | paste -sd' ' -)"
-expect_eq "CM2: the latest message is the command as typed (0)" "0|/loop yes|$SW_ID" "$(sw_latest)"
+expect_eq "CM1: a quoted tag, and a command whose argument is an answer, answer no ask" "1 1" "$(for k in approve:release decide:D1; do sw_answer "$k" | cut -d'|' -f1; done | paste -sd' ' -)"
+expect_eq "CM2: the latest message is the command as typed" "0|/loop yes|$SW_ID" "$(sw_latest)"
 sw_typed 2026-01-01T10:13:00.000Z approved
-expect_eq "CM3: …a message typed after it answers (0)" "0|approved|$SW_ID" "$(sw_answer approve:release)"
+expect_eq "CM3: …a message typed after it answers" "0|approved|$SW_ID" "$(sw_answer approve:release)"
 
 section "READ — an ask with no stated answers, and a record that cannot be read, are told apart from none"
 # fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.
@@ -352,9 +352,9 @@ sw_world said-read
 sw_owed "$SW_ASK" owed_open approve:old 'ask old' 'Answer old?' >/dev/null
 sw_open "$SW_ASK" approve:step2 approved
 sw_typed 2026-01-01T10:12:00.000Z approved
-expect_eq "RD1: an ask with answers, answered (0)" "0" "$(sw_answer approve:step2 | cut -d'|' -f1)"
-expect_eq "RD2: an ask opened with no answers (3)" "3" "$(sw_answer approve:old | cut -d'|' -f1)"
-expect_eq "RD2b: …and a key not open (3)" "3" "$(sw_answer approve:none | cut -d'|' -f1)"
+expect_eq "RD1: an ask with answers, answered" "0" "$(sw_answer approve:step2 | cut -d'|' -f1)"
+expect_eq "RD2: an ask opened with no answers" "3" "$(sw_answer approve:old | cut -d'|' -f1)"
+expect_eq "RD2b: …and a key not open" "3" "$(sw_answer approve:none | cut -d'|' -f1)"
 RC_CFG="$TMP/no-cfg"
-expect_eq "RD3: no transcript to read (2)" "2|2" "$(sw_answer approve:step2 | cut -d'|' -f1)|$(sw_latest | cut -d'|' -f1)"
+expect_eq "RD3: no transcript to read" "2|2" "$(sw_answer approve:step2 | cut -d'|' -f1)|$(sw_latest | cut -d'|' -f1)"
 finish
