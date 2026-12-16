@@ -550,9 +550,9 @@ poke "$US" brief T2 us-T2
 expect_eq "US-2 a row whose line says none is briefed (exit 0) with no use listed (US-1's lines read from the same render)" "0|" "$RC|$(us_uses us-T2)"
 
 section "§FIXES-READ: the brief of a review whose question is unconfirmed draws the read of the fixes alone"
-# FIXTURE FIDELITY: a working branch B..C..F1..F2, a failed adversarial reading at C with two findings, the fix rows F1 and
-# F2 born of them and landed at F1 and F2 with green verdicts, then a reviewer's pass at F1 that F2's landing left
-# unconfirmed; the real verb.
+# FIXTURE FIDELITY: a working branch from the base through the code to the first fix and the second, a failed adversarial
+# reading at the code with two findings, a fix row born of each and landed with a green verdict, then a reviewer's pass
+# at the first fix that the second fix's landing left unconfirmed; the real verb.
 # fails-when: the range starts at the plan's base or at the last proof's head, or a finding of the failed reading or a
 # fix task with its landing is missing from the brief.
 FX="$(make_repo brief-fixes)"; ( cd "$FX" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )

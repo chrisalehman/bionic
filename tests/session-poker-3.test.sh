@@ -1151,7 +1151,7 @@ section "§CONFIRM: a failed question passes only on a reading whose head holds 
 # fails-when: a fix landing covers its own question with no reading past it, so a pass taken before the second fix landed
 # reads covered; a fix task's writer registers the reading; a whole failed reading is never passed by the read of its
 # fixes; or a question that passed before the fixes reads uncovered over them.
-# The world: base B, T1's code C, the fixes F1 and F2 landed past the failed reading at C, each born of one of its findings.
+# The world: the base, T1's code, then the first fix and the second landed past the failed reading, each born of one of its findings.
 CF_R="$(make_repo confirm)"; ( cd "$CF_R" && git commit -q --allow-empty -m init && git checkout -q -b wave/01-fixture )
 CF_B="$(git -C "$CF_R" rev-parse HEAD)"
 CF_C="$(s57_commit "$CF_R" lib/x.sh 'T1: the code')"
@@ -1175,7 +1175,7 @@ new_roster "$CF_R"
 s56_row "$(roster_of "$CF_R")" w-cf bionic:critic adversarial "$(s56_files critic-adversarial)"
 s56_row "$(roster_of "$CF_R")" w-F2 bionic:implementor
 cf_pass() { fr_record "$2" "$3" adversarial pass piece > "$CF_REC/critic-adversarial-$1.md"; }  # <n> <from> <to>
-cf_line() {  # <question> <scope> -> `<state>|<reason>` of that review line, as the judge reads it at F2
+cf_line() {  # <question> <scope> -> `<state>|<reason>` of that review line, as the judge reads it at the second fix
   bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$CF_P" "$CF_F2" 2>/dev/null \
     | awk -F'\t' -v q="$1" -v s="$2" '$1 == "review" && $2 == q && $4 == s { print $5 "|" $7 }'
 }
