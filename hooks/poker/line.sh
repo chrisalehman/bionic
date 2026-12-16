@@ -674,7 +674,7 @@ poker_verb_publish() {
     exit 1
   fi
   if ! cur8_release_holds "$ah" "$head"; then
-    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'. Nothing was pushed and no pull request was opened."
+    die "REFUSED — publish leaves the machine at the head the user approved for release: the working head ${head:0:12} is not the approved head ${ah:0:12}, and a commit past it is code or a release-set file. Have the user approve this head, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>', or, for lines of this release's entry they asked for, bash $HOOK_DIR/session-poker.sh correction. Nothing was pushed and no pull request was opened."
     exit 1
   fi
   pr="$(_proof_ask "$PV_PLAN" reader_q_pr "$PV_PLAN")"; rc=$?
@@ -728,6 +728,71 @@ poker_verb_publish() {
     say "publish — $wb at ${head:0:12} pushed to origin; pull request $url opened against $base."
   fi
   exit 0
+}
+
+# correction: the person's request that lines of this release's entry in CHANGELOG.md past the release approval keep
+# it. One event names both heads, the file's blob and their latest message (`said_latest`); the request is the
+# authority, so no ask and no card. Code, a test, configuration or a line outside the entry is refused by name, exit 1.
+poker_verb_correction() {
+  local ah head ver f out plist blob
+  plan_verb_open correction
+  if ! _line_load_proof || ! _proof_reader_load || ! bionic_need said.sh said_latest || ! bionic_need prose.sh prose_path; then
+    die "REFUSED — the proof record, the reader or lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was written. Fix: reinstall the plugin (claude plugin install bionic@bionic), then run again: bash $HOOK_DIR/session-poker.sh correction"
+    exit 2
+  fi
+  head="$(proof_branch_head "$PV_PLAN" "$PV_REPO")" || head=""
+  ah="$(proof_approved_head "$PV_PLAN" release 2>/dev/null)" || ah=""
+  ver="$(plan_frontmatter_get "$PV_PLAN" release)"
+  if [ -z "$ah" ] || [ -z "$ver" ] || [ "$ah" = "$head" ] || ! git -C "$PV_REPO" merge-base --is-ancestor "$ah" "$head" 2>/dev/null; then
+    die "REFUSED — a correction is a change past the head the user approved for release, and the working head ${head:0:12} is past no approved head (${ah:0:12}) of a plan naming its release: (${ver:-none}). Nothing was written. Fix: the user's approval of the release first, recorded with bash $HOOK_DIR/session-poker.sh approve release '<reply>'."
+    exit 1
+  fi
+  plist="$(prose_list "$PV_REPO" 2>/dev/null)"
+  while IFS= read -r f; do
+    [ -z "$f" ] || [ "$f" = CHANGELOG.md ] || { ! _proof_release_path "$f" && prose_path "$f" "$plist"; } && continue
+    die "REFUSED — $f changed past the approved head ${ah:0:12}: code, a test or configuration is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release '<reply>'). Nothing was written."
+    exit 1
+  done <<CORRECTION_PATHS
+$(git -C "$PV_REPO" log --format= --name-only --no-renames "$ah..$head" 2>/dev/null)
+CORRECTION_PATHS
+  git -C "$PV_REPO" diff --quiet "$ah" "$head" -- CHANGELOG.md 2>/dev/null; case $? in
+    0) die "REFUSED — CHANGELOG.md is unchanged past the approved head ${ah:0:12}: there is nothing to correct, and prose past the approval keeps it already. Nothing was written. Fix: publish it as it stands: bash $HOOK_DIR/session-poker.sh publish"; exit 1 ;;
+    1) out="$(correction_outside "$ah" "$head" "$ver")" ;;
+    *) false ;;
+  esac || { die "REFUSED — git cannot read the change past ${ah:0:12}; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2; }
+  if [ -n "$out" ]; then
+    die "REFUSED — CHANGELOG.md changes $out, outside the ## $ver entry: a line of another entry is no correction, and needs the release approval at the new head (bash $HOOK_DIR/session-poker.sh approve release '<reply>'). Nothing was written."
+    exit 1
+  fi
+  said_latest "$PV_PLAN" "$PV_REPO"; case $? in
+    0) ;;
+    1) die "REFUSED — no message the user typed is found in the run's sessions, and a correction is recorded on their request. Nothing was written. needs: the user — their request for it, typed in this session; then run again: bash $HOOK_DIR/session-poker.sh correction"; exit 1 ;;
+    *) die "REFUSED — the user's messages cannot be read (jq, or the session's transcript), so their request is not known. Nothing was written. needs: the person — jq on the PATH and the session's transcript readable; then run again: bash $HOOK_DIR/session-poker.sh correction"; exit 2 ;;
+  esac
+  blob="$(git -C "$PV_REPO" rev-parse -q --verify "$head:CHANGELOG.md")"
+  if ! line_event "$PV_PLAN" correction "from=$ah" "head=$head" "changelog=$blob" "message=$SAID_MESSAGE" "session=$SAID_SESSION"; then
+    die "REFUSED — the run's log of $PV_PLAN could not take the correction; nothing was written. Run again: bash $HOOK_DIR/session-poker.sh correction"
+    exit 2
+  fi
+  say "correction — ${head:0:12} changes lines of the ## $ver entry past the approved head ${ah:0:12}, on the user's message $SAID_MESSAGE; publish carries it with no new approval: bash $HOOK_DIR/session-poker.sh publish"
+  exit 0
+}
+# correction_outside <from> <to> <release> -> nothing when each line CHANGELOG.md changes lies in the `## <release>`
+# entry on its own side, else the first that does not; rc 1 when git cannot diff.
+correction_outside() {
+  local d a b
+  d="$(git -C "$PV_REPO" diff -U0 --no-renames "$1" "$2" -- CHANGELOG.md 2>/dev/null)" || return 1
+  a="$(git -C "$PV_REPO" show "$1:CHANGELOG.md" 2>/dev/null | correction_span "$3")"
+  b="$(git -C "$PV_REPO" show "$2:CHANGELOG.md" 2>/dev/null | correction_span "$3")"
+  printf '%s\n' "$d" | awk -v a="${a:-0 0}" -v b="${b:-0 0}" '
+    function off(s, n, w,   r) { split(w, r, " "); return n > 0 && (s < r[1] + 0 || s + n - 1 > r[2] + 0) }
+    /^@@ / { split(substr($2, 2), o, ","); split(substr($3, 2), w, ",")
+      if (!(2 in o)) o[2] = 1; if (!(2 in w)) w[2] = 1
+      if (off(o[1] + 0, o[2] + 0, a)) { print "line " o[1] " of the approved head"; exit }
+      if (off(w[1] + 0, w[2] + 0, b)) { print "line " w[1]; exit } }'
+}
+correction_span() {  # <release> < changelog -> `<first> <last>` line of its `## <release>` entry; nothing when none
+  awk -v h="## $1 " 'e && /^## / { print s, NR - 1; e = 0; exit } !s && index($0 " ", h) == 1 { s = NR; e = 1 } END { if (e) print s, NR }'
 }
 
 # The request's body is seven sections in order. Summary, What changed and Upgrade notes are the orchestrator's, in

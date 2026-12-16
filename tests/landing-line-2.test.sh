@@ -1015,9 +1015,9 @@ expect_eq "(nj2) …and equals, line for line, what the judge's copy prints for 
   "$(git -C "$RJ" show "$NJ_JUDGE:hooks/session-poker.sh" | bash -s release-note --at "$KJ" --on "$NJ_ON" "$PJ" | awk NF)" "$NJ_BLOCK"
 expect_absent "(nj2b) …never the head's field" "extra=1" "$NJ_BLOCK"
 
-section "§BORN-AT-8: past judgment only a fix born of a failing review lands; any other row is refused past-judgment"
-# The reading and the markers are planted in the shapes `proof-add review` and `task-add --born` write them.
-# fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row the born rule does not name: unborn (ba1), regression-born (ba2), born of a review no longer failing (ba4).
+section "§BORN-AT-8: past judgment only a fix born of a failing review lands; any other row is refused past-judgment; the fix keeps the question failing, and only the person's waiver covers it"
+# The reading, the waiver's ask and the markers are planted in the shapes `proof-add review` and `task-add --born` write them.
+# fails-when: lib/worktree.sh `_wt_land_checks` keeps the past-judgment refusal for the born row (ba3), or admits a row the born rule does not name: unborn (ba1), regression-born (ba2); or a landed fix turns the question covered, so a second fix of the same finding is refused (ba4) or the waiver's ask closes with no reply and no passing reading (ba5).
 ba_born() { LOG_AT=2026-10-20T00:00:00Z bash -c '. "$1/units.sh" && units_born_event "${@:2}"' _ "$REPO/payload/scripts/lib" "$(ll_plan "$1")" "${@:2}"; }
 ba_world() {
   local r p h b
@@ -1035,6 +1035,13 @@ ba_world() {
 ba_step() { bash "$REPO/payload/scripts/reader.sh" "$1" step 2>/dev/null | sed -n 's/^n=//p'; }
 ba_ready_rows() { ll_ev "$1" ready | sed -n 's/^[a-z]*\/v1|ev=ready|row=\([^|]*\)|.*/\1/p' | tr '\n' ' ' | sed 's/ $//'; }
 RB="$(ba_world)"; PB="$(ll_plan "$RB")"
+ba_owed() { ( cd "$RB" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" '"$1" _ "$REPO/payload/scripts/lib" "$RB" "$PB" "${@:2}" ) 2>/dev/null; }  # <script> [<arg>...] -> it run with lib/owed.sh over the run's register
+ba_asks() { ba_owed 'owed_list' | cut -f1 | /usr/bin/grep -cx waive:structure; }  # -> how many waive:structure asks are open
+ba_judged() {  # -> the judge's structure state and its reason, `<state>|<reason>`
+  bash -c '. "$1/proof.sh" && facts_state "$2" "$3"' _ "$REPO/payload/scripts/lib" "$PB" "$(ll_head "$RB")" 2>/dev/null \
+    | awk -F'\t' '$1 == "review" && $2 == "structure" { print $5 "|" $7 }'
+}
+ba_owed 'owed_open waive:structure "waiver: structure" "proof-add: the structure review record/wave-x/rev.md failed"' >/dev/null
 expect_eq "(ba0) precondition: the run reads step 8 and the judge reads structure failing on rev.md" "8|failing	record/wave-x/rev.md" \
   "$(ba_step "$PB")|$(bash -c '. "$1/proof.sh" && facts_state "$2" "$3"' _ "$REPO/payload/scripts/lib" "$PB" "$(ll_head "$RB")" 2>/dev/null \
      | awk -F'\t' '$1 == "review" && $2 == "structure" { print $5 "\t" $6 }')"
@@ -1056,12 +1063,30 @@ expect_eq "(ba1-ba2) the refused rows entered nothing: the record's ready events
 ll_t3 "$RB" a.test.sh
 ba_born "$RB" T3 "review S1 off" record/wave-x/rev.md#1
 ll_verb "$RB" T3
-expect_eq "(ba4) once T1 answered the review, a row born of the same finding is refused past-judgment (exit 2)" "2 yes" \
-  "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'REFUSED reason=past-judgment why=current-8' && echo yes || echo no)"
+expect_eq "(ba4) T1 answered the review's one finding and no reading came after, so the question is still failing: a second row born of the same finding lands too (exit 0)" "0 yes" \
+  "$LL_RC $(printf '%s' "$LL_OUT" | grep -qF 'LANDED T3 ' && echo yes || echo no)"
+expect_eq "(ba5) AC-3.1 AC-3.3 with both fixes landed the judge reads the question failing with the reason unconfirmed, and the waiver's ask opened before them is still open" \
+  "failing|unconfirmed|1" "$(ba_judged)|$(ba_asks)"
+# The person's waiver, typed in the session's transcript and recorded by the waive verb, as the person gives it.
+ba_typed() {  # <words> -> the words typed in the world session's transcript, after every ask
+  local fx="$REPO/tests/fixtures/transcript-move" d
+  d="$CLAUDE_CONFIG_DIR/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$REPO/payload/scripts/lib" "$RB")"
+  mkdir -p "$d" "$RB/.bionic/tmp"; cat "$fx/frame.jsonl" > "$d/$WORLD_SID.jsonl"
+  jq -c --arg t "$1" '.message.content = $t | .timestamp = "2099-01-01T00:00:00.000Z"' "$fx/typed.jsonl" >> "$d/$WORLD_SID.jsonl"
+  printf 'root=%s\nstarted=2026-10-14T00:00:00Z\ncwd=%s\n' "${BIONIC_HOOKS_DIR%/*}" "$RB" > "$RB/.bionic/tmp/loaded-$WORLD_SID.state"
+}
+BA_SAID='waive the structure review, the fixes are fine'
+ba_typed "$BA_SAID"
+BA_WV="$( cd "$RB" && CLAUDE_CODE_SESSION_ID="$WORLD_SID" CLAUDE_PROJECT_DIR="" bash "$BIONIC_HOOKS_DIR/session-poker.sh" waive structure "$BA_SAID" 2>&1 )"; BA_WV_RC=$?
+expect_eq "(ba6) AC-3.3 the person's waiver is recorded (exit 0); the judge then reads the question covered and the ask is closed (ba5's extractors)" \
+  "0|covered||0" "$BA_WV_RC|$(ba_judged)|$(ba_asks)"
+[ "$BA_WV_RC" = 0 ] || printf '      the waive verb said: %s\n' "$BA_WV"
 
 section "§INTEGRATE: an integrate row is told its own route, and a removed tree lets the tick land its record"
 # The tick lands a launched row only while the fill's tree cell for it is empty (hooks/poker/tick.sh), so that cell is the tick's answer.
 # fails-when: ready tells the integrate row to set the step back, or the tree cell outlives the tree's removal.
+# A world of its own at current 8, with T3 launched and its tree standing.
+RB="$(ba_world)"; PB="$(ll_plan "$RB")"; ll_t3 "$RB" a.test.sh
 awk '/^\| T3 \|/ { sub(/\| 4 \| build \|/, "| 8 | integrate |") } { print }' "$PB" > "$PB.n" && mv "$PB.n" "$PB"
 ll_verb "$RB" T3
 expect_match "(in1) ready refuses the integrate row (exit 2) by its route: a record row, landed by the tick with no tree" \
