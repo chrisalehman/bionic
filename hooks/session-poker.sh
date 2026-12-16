@@ -218,8 +218,8 @@ if declare -F alias_gone >/dev/null 2>&1 && alias_gone verb "$VERB"; then die "R
 # The card's old verb runs as release-approval and says so. RR_OLD_VERB is the one spelling of the old name, which
 # the readers of pages written under it use.
 RR_OLD_VERB="review-results"
-# The release approval card's whole answers: its ask states them and the reply verb reads them.
-RR_WHOLE="approved;all recommended;all default"
+# The release approval card's whole answers, as its ask is opened with them.
+RELEASE_WHOLE="approved;all recommended;all default"
 if [ "$VERB" = "$RR_OLD_VERB" ]; then die "$RR_OLD_VERB is now release-approval"; VERB="release-approval"; fi
 
 # `--report-only` (adopt, sweep) writes nothing; `--window` (sweep) defers a dead session whose newest file is

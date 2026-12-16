@@ -340,6 +340,12 @@ expect_eq "MS3: no round open stating answers (3)" "3|" "$(sw_msgs reply:none)"
 sw_typed 2026-01-01T10:16:00.000Z 'Release: all default'; MS_D="$SW_ID"; sw_typed 2026-01-01T10:17:00.000Z 'step2: approved'; MS_E="$SW_ID"
 expect_eq "MS4: a message opening on the ask's own name is read past it; one naming another ask is read whole (0)" \
   "$MS_D=all default=Release: all default;$MS_E=step2: approved=step2: approved;" "$(sw_msgs reply:release | cut -d'|' -f2 | sed "s/^.*;\($MS_D=\)/\1/")"
+sw_world said-msgs-held
+sw_open "$SW_ASK" approve:copy:c0ffee000001 approved
+sw_open "$SW_ASK" reply:release 'approved;all recommended;all default'
+sw_typed 2026-01-01T10:12:00.000Z 'approved'; MS_F="$SW_ID"; sw_typed 2026-01-01T10:13:00.000Z 'Release: approved'; MS_G="$SW_ID"
+expect_eq "MS5: another ask holding approved, the card's ask states release: approved; a plain approved reads as typed, never as the stated answer, and the stated answer typed reads as it (0)" \
+  "release: approved;all recommended;all default|0|$MS_F=approved=approved;$MS_G=release: approved=Release: approved;" "$(sw_ans reply:release)|$(sw_msgs reply:release)"
 
 section "READ — an ask with no stated answers, and a record that cannot be read, are told apart from none"
 # fails-when: an ask older code opened, or no ask, reads as none; no transcript reads as none.

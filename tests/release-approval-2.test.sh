@@ -1249,4 +1249,33 @@ expect_eq "sl3 later, a discarded b and c move no time and d runs under the limi
   "0|yes||" "$FC_RC|$(fc_has "$SL_REC" 'slow b.test.sh 5s')|$(fc_has "$SL_REC" 'c.test.sh')|$(fc_has "$SL_REC" 'd.test.sh')"
 unset BIONIC_LINE_SUITE_BAR
 
+section "§WHOLE-FORM: the card's ask states the three whole answers, and a whole answer counts only in a form it states"
+# fails-when: the card's ask states any other line; an approved typed for another ask publishes the release or is spent
+# by the reply; the stated form leaves the card unanswered; or the card's last line names a form its ask does not state.
+fc_states() { ( cd "$RFC" && bash -c '. "$1/owed.sh"; owed_answers_of "$4" "$3" "$2"' _ "$FC_LIB" "$RFC" "$PFC" "$1" ) 2>/dev/null | paste -sd';' -; }  # <key>
+fc_said() { gc -F "|message=$1" "$FC_LOG"; }  # <message id> -> how many lines of the run's log name it
+wf_card() { fc_plan "$FC_GOOD"; fc_unpage; fc_typed; }
+WF_COPY=copy:c0ffee000001
+wf_card; fc_page
+expect_eq "WF-0 drawn by release-approval with no other ask open, the card's ask states the three whole answers, and its last line names the first" \
+  "0|approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "approved"')"
+fc_typed_id approved 60000000-0000-4000-8000-0000000000a0; poke "$RFC" reply
+expect_eq "WF-1 …a plain approved answers the card (exit 0), approving the release on that message" "0|1|1" "$RC|$(fc_appr release | gc .)|$(gc -F 'message=60000000-0000-4000-8000-0000000000a0' "$FC_REC/release-approval-$FC_H8.md")"
+fc_reset; wf_card; poke "$RFC" approve "$WF_COPY"
+expect_eq "WF-2 precondition: approve $WF_COPY with no ask opens one stating approved, recording nothing (exit 0)" "0|approved|0" "$RC|$(fc_states "approve:$WF_COPY")|$(fc_appr "$WF_COPY" | gc .)"
+fc_page
+expect_eq "WF-3 the card drawn next states its approval by its name, and its last line names that form" \
+  "0|release: approved;all recommended;all default|yes" "$FC_RC|$(fc_states reply:release)|$(fc_has "$(fc_out fc_flat)" 'Reply "release: approved"')"
+fc_typed_id approved 60000000-0000-4000-8000-0000000000a1; poke "$RFC" reply
+expect_eq "WF-4 a plain approved, typed for the copy, answers nothing on the card: refused (exit 1), the release not approved, the page unanswered, the message unspent" \
+  "1|0|0|0" "$RC|$(fc_appr release | gc .)|$(gc '^replied: ' "$FC_REC/release-approval-$FC_H8.md")|$(fc_said 60000000-0000-4000-8000-0000000000a1)"
+expect_contains "WF-4b …and the refusal names the form the card's ask states" 'Reply "release: approved"' "$OUT"
+poke "$RFC" approve "$WF_COPY"
+expect_eq "WF-5 …approve $WF_COPY still takes it (exit 0), closing its ask on that message" "0|1|1|yes" \
+  "$RC|$(fc_appr "$WF_COPY" | gc .)|$(/usr/bin/grep -F "|ev=ask|key=approve:$WF_COPY|" "$FC_LOG" | gc -F 'message=60000000-0000-4000-8000-0000000000a1')|$([ "$(fc_said 60000000-0000-4000-8000-0000000000a1)" -gt 0 ] && echo yes)"
+fc_typed_id 'release: approved' 60000000-0000-4000-8000-0000000000a2; poke "$RFC" reply
+expect_eq "WF-6 then release: approved answers the card (exit 0), approving the release on that message" "0|1|1" \
+  "$RC|$(fc_appr release | gc .)|$(gc -F 'message=60000000-0000-4000-8000-0000000000a2' "$FC_REC/release-approval-$FC_H8.md")"
+fc_reset; fc_unpage; fc_typed "$FC_WD" "$FC_WR"
+
 finish
