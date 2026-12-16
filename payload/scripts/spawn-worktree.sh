@@ -36,7 +36,7 @@ Usage:
   spawn-worktree.sh create <base-sha> <branch-name> [worktree-parent-dir] [--for <name>]
   spawn-worktree.sh remove <worktree-path>
   spawn-worktree.sh mark   <worktree-path> --for <name>
-  spawn-worktree.sh land   <worktree-path> --by-hand --reason '<why>' [--words '<their words>'] [--suites <a,b> --green-at <commit> --log <path>]
+  spawn-worktree.sh land   <worktree-path> --by-hand --reason '<why>' [--starter person] [--suites <a,b> --green-at <commit> --log <path>]
   spawn-worktree.sh ready  [--within <seconds>]
 
 create  makes the branch AND the worktree at exactly <base-sha>, verifies
@@ -74,8 +74,8 @@ land    a person's landing (the line lands a row with ready). With
         session's bound plan's working-branch to it under the line's one
         publish lock; then removes the tree, prunes, keeps the branch. The
         record's published line carries who, the time and the reason:
-        under CLAUDECODE=1 the orchestrator, or the git user on --words
-        a prompt of theirs holds. With --suites <a,b> --green-at
+        under CLAUDECODE=1 the orchestrator, or on --starter person the
+        git user and the person's latest message. With --suites <a,b> --green-at
         <commit> --log <path>, all three or none, what the person says of
         the writer's run is recorded too: one green verdict per suite,
         keyed by that commit (one the row's head holds), its log that
@@ -368,20 +368,21 @@ cmd_remove() {
 # A person's landing (lib/line.sh `line_land_by_hand`); the session names the bound plan and its working branch.
 # Only the main thread may run it.
 cmd_land() {
-  local target="" by_hand=0 why="" words="" suites="" at="" log="" lib_session sid root
+  local target="" by_hand=0 why="" person="" suites="" at="" log="" lib_session sid root
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --by-hand) by_hand=1; shift ;;
       --reason) why="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
       --reason=*) why="${1#--reason=}"; shift ;;
-      --words) words="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
-      --words=*) words="${1#--words=}"; shift ;;
+      --starter) [ "${2:-}" = person ] || { contract "REFUSED reason=usage argument=--starter — it takes person"; exit 2; }
+        person=yes; shift 2 ;;
       --suites) suites="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
       --suites=*) suites="${1#--suites=}"; shift ;;
       --green-at) at="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
       --green-at=*) at="${1#--green-at=}"; shift ;;
       --log) log="${2:-}"; shift; [ "$#" -gt 0 ] && shift ;;
       --log=*) log="${1#--log=}"; shift ;;
+      -*) contract "REFUSED reason=usage argument=$1 — land takes --by-hand, --reason, --starter person, --suites, --green-at and --log"; exit 2 ;;
       *) [ -n "$target" ] || target="$1"; shift ;;
     esac
   done
@@ -402,7 +403,7 @@ cmd_land() {
   . "${LIB_WORKTREE%/*}/line.sh" 2>/dev/null || { contract "REFUSED reason=library-unloadable path=${LIB_WORKTREE%/*}/line.sh"; exit 2; }
   sid="$(session_id 2>/dev/null)" || sid=""
   root="$(worktree_root "${target:-.}" 2>/dev/null)" || root="$(worktree_root 2>/dev/null)" || root=""
-  WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log" "$words"
+  WORKTREE_CONTRACT_PROG="$PROG" line_land_by_hand "$target" "$root" "$sid" "$why" "$suites" "$at" "$log" "$person"
   exit $?
 }
 

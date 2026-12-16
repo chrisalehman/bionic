@@ -297,7 +297,7 @@ units_drop_event() {
   local log
   [ -n "${2:-}" ] && [ -n "${3:-}" ] || return 2
   bionic_need reader.sh reader_log && log="$(reader_log "${1:-}" 2>/dev/null)" && bionic_need log.sh log_append || return 2
-  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3"
+  RUN_LOG="$log" log_append "${4:-drop}" "row=$2" "why=$3" "${@:5}"
 }
 
 # _units_born_facts <plan> -> `<row>\t<reason>\t<finding>\t<promoted>`, the first born event with a reason per row, in

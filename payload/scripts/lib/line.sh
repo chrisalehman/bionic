@@ -38,7 +38,7 @@ bionic_need slots.sh _slots_take_one
 bionic_need suite.sh bionic_suite_start
 
 # The caller of `line_publish` names itself: the queue by default; the hand landing sets kind=hand, by, why and LINE_SID.
-LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none; LINE_SAID=""; LINE_BY_SESSION=""
+LINE_KIND="queue"; LINE_BY="-"; LINE_WHY="-"; LINE_SID=""; LINE_MARKED=""; LINE_PUBLISHED_SUITES=none; LINE_SAID=""; LINE_BY_SESSION=""; LINE_MESSAGE=""
 LINE_PROMISED=-; LINE_ACTUAL=-   # the last run's promised and actual seconds
 
 # The limit a suite's landing run is shown slow past, in seconds; it refuses nothing.
@@ -1157,7 +1157,7 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
     judged="${WT_CHECK_JUDGE:0:12}"; chg="$(_wt_check_judge "$root" "$head" "$cand" 2>/dev/null)" || chg=""
   fi
   line_published_event "$plan" "row=${row}" "commit=${cand}" "kind=${LINE_KIND}" "by=${LINE_BY}" \
-    ${LINE_SAID:+"said=${LINE_SAID}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
+    ${LINE_SAID:+"said=${LINE_SAID}"} ${LINE_MESSAGE:+"message=${LINE_MESSAGE}"} ${LINE_BY_SESSION:+"session=${LINE_BY_SESSION}"} "why=${LINE_WHY}" \
     ${LINE_NUMBERS:+"numbers=${LINE_NUMBERS}"} "branch=${br}" "head=${com}" ${judged:+"judged-by=${judged}"} ${chg:+"changed-here=${chg}"} \
     "suites=${sui:-none}" ${LINE_COMMAND_RC:+"command=${LINE_COMMAND_RC}"} ${LINE_COMMAND_LOG:+"command-log=${LINE_COMMAND_LOG}"} >/dev/null
   worktree_budget_close "$root" "$plan" "$row" landed
@@ -1279,8 +1279,8 @@ _line_unwritable() {  # <record> <branch> [<again>] -> the refusal of an unwrita
 # `land <tree> --by-hand --reason '<why>'`: the row enters the line, its candidate is built and linted, no suite runs,
 # and it publishes; its carrier is this call's subshell. The writer's suites, the commit the row's head holds that they
 # were green at, and its log: all three or none.
-line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<words>]] -> LANDED | REFUSED
-  local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" words="${8:-}" onto plan s
+line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [person]] -> LANDED | REFUSED
+  local target="${1:-}" root="${2:-}" sid="${3:-}" why="${4:-}" suites="${5:-}" at="${6:-}" log="${7:-}" person="${8:-}" onto plan s
   [ -n "$why" ] || { _wt_refuse "no-reason path=${target:-<none>} — a hand landing says why: land <tree> --by-hand --reason '<why>'"; return 2; }
   case "$why" in *'|'*|*$'\n'*|*$'\r'*) _wt_refuse "reason-unwritable path=${target:-<none>} — the reason holds a | or a line break; say it on one line without |"; return 2 ;; esac
   if [ -n "${suites}${at}${log}" ]; then
@@ -1296,13 +1296,16 @@ line_land_by_hand() {  # <tree> <root> <sid> <why> [<suites> <green-at> <log> [<
   onto="$LINE_RUN_ONTO"; plan="$LINE_RUN_PLAN"
   for s in "$sid" "$LINE_RUN_BY"; do _line_bound_to "$root" "$s" "$plan" && break; s=""; done
   [ -n "$s" ] || { _wt_refuse "no-bound-session plan=${plan} path=${target:-<none>} — no session bound to the tree's plan, so its row cannot be written; bind this session to it (session-poker.sh bind ${plan}), land again"; return 2; }
-  ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$words" )
+  ( _line_hand "$target" "$onto" "$plan" "$s" "$why" "$suites" "$at" "$log" "$person" )
 }
-_line_hand_by() {  # <root> <plan> <words> -> LINE_BY: said_by's under Claude Code or on --words, else git's; 2 refused
-  if [ "${CLAUDECODE:-}" = 1 ] || [ -n "$3" ]; then
-    bionic_need said.sh said_by && said_by "$3" "$2" landing >/dev/null \
-      || { _wt_refuse "words-unfound rc=${SAID_RC:-?} — no prompt the person typed holds the words, or git has no user.name; pass their whole message, typed after the ask when there is one"; return 2; }
-    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; LINE_SAID="$(said_recorded "$(said_fold "$3")")"; return 0
+_line_hand_by() {  # <root> <plan> <person|empty> -> LINE_BY: git's, on person with their latest message; 2 refused
+  if [ -n "$3" ]; then
+    bionic_need said.sh said_latest && said_latest "$2" "$1" \
+      || { _wt_refuse "message-unread rc=$? — no message the person typed can be read in a session the run recorded, so their landing carries no word of theirs"; return 2; }
+    LINE_SAID="$SAID_WORDS"; LINE_MESSAGE="$SAID_MESSAGE"; LINE_BY_SESSION="$SAID_SESSION"
+  elif [ "${CLAUDECODE:-}" = 1 ]; then
+    bionic_need said.sh said_by && said_by "" >/dev/null || return 2
+    LINE_BY="$SAID_BY"; LINE_BY_SESSION="$SAID_BY_SESSION"; return 0
   fi
   LINE_BY="$(git -C "$1" config user.name 2>/dev/null)"
   [ -n "$LINE_BY" ] || LINE_BY="$(git -C "$1" var GIT_AUTHOR_IDENT 2>/dev/null | sed 's/ <.*//')"
@@ -1321,7 +1324,7 @@ _line_hand_verdicts() {  # <plan> <row> <green-at> <suites> <log> -> 0 a green p
   done
 }
 _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <log> — the carrier's own subshell
-  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" words="${9:-}" wt root branch head acc rec row c lt lb rc i n s g="" lo lc
+  local target="$1" onto="$2" plan="$3" sid="$4" why="$5" suites="$6" at="$7" vlog="$8" person="${9:-}" wt root branch head acc rec row c lt lb rc i n s g="" lo lc
   _wt_land_checks "$target" "$onto" "$plan" 0 || return 2
   wt="$_WT_ABS"; root="$_WT_ROOT"; branch="$_WT_BRANCH"
   head="$(git -C "$wt" rev-parse --verify -q HEAD 2>/dev/null)"
@@ -1339,7 +1342,7 @@ _line_hand() {  # <tree> <onto> <plan> <sid> <why> <suites | empty> <green-at> <
   row="$(_wt_proofs_row "$root" "$plan" "$wt")" || row="$branch"
   case "$row" in *'|'*) _wt_refuse "row-unwritable branch=${branch}"; return 2 ;; esac
   _line_goal_verdicts "$plan" "$row" || return 2
-  _line_hand_by "$root" "$plan" "$words" || return 2
+  _line_hand_by "$root" "$plan" "$person" || return 2
   _line_hand_ready "$plan" "$row" "$head" "$branch" "$wt" >/dev/null || { _line_unwritable "$rec" "$branch"; return 2; }
   if [ -n "$suites" ]; then
     _line_hand_verdicts "$plan" "$row" "$g" "$suites" "$vlog" \

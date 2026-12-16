@@ -1003,11 +1003,11 @@ wl_land 1 CLAUDECODE=1 --
 expect_eq "WHO-10 a hand landing under Claude Code with no words is the orchestrator's, by orchestrator session=<id> (exit 0)" \
   "0|by=orchestrator session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T1|')"
 WL_W='land the second tree | by hand now'; said_as typed "$WL" "$WL_W"
-wl_land 2 CLAUDECODE=1 -- --words "$WL_W"
-expect_eq "WHO-11 …with --words a prompt of theirs holds, the person's, beside said= (exit 0)" \
-  "0|by=$GIT_AUTHOR_NAME said=${WL_W//|/¦}" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
+wl_land 2 CLAUDECODE=1 -- --starter person
+expect_eq "WHO-11 …with --starter person, the person's, beside said= their latest message and its session (exit 0)" \
+  "0|by=$GIT_AUTHOR_NAME said=${WL_W//|/¦} session=$SID" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T2|')"
 wl_land 3 CLAUDECODE=1 -- --words 'nobody typed these words at all'
-expect_eq "WHO-12 …with --words no prompt holds, refused (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
+expect_eq "WHO-12 …passed words, refused as an argument it does not take (exit 2): T1 and T2 are published, T3 is not, and its tree stands" \
   "2|T1 T2|yes" "$RC|$(wl_rows)|$([ -d "${WL_T[3]}" ] && echo yes)"
 WHO_EV="$(cat "$WF_LOG" "$WL_LOG" | log_untag | /usr/bin/grep -E '\|by=')"
 expect_eq "WHO-13 AC-9.2 no event names the person without said=: of the acts above, the person's 2 each carry their words, the orchestrator's 3 name the session" \
@@ -1016,7 +1016,7 @@ wl_land 4 -u CLAUDECODE --
 expect_eq "WHO-14 …and a hand landing from the person's own terminal, outside Claude Code, signs the git name as before (exit 0)" \
   "0|by=$GIT_AUTHOR_NAME" "$RC|$(who_sign "$WL_LOG" '|branch=wt/22-T4|')"
 new_roster "$WL"; s56_row "$(roster_of "$WL")" w-rl implementor; said_as typed "$WL" 'rule it | as asked'
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --adds 0 --words 'rule it | as asked'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$WL" rule w-rl 'the call' --cause c --belongs b --adds 0 --starter person
 expect_eq "WHO-15 a ruling quoting a message that holds | records it as ¦, as a hand landing does (exit 0)" \
   "0|words=\"rule it ¦ as asked\"" "$RC|$(log_untag < "$WL_LOG" | /usr/bin/grep -F '|ev=ruling|' | /usr/bin/grep -o 'words="[^"]*"')"
 

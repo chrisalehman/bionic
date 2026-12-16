@@ -474,7 +474,7 @@ ta_row T11 '—'
 ta_try T11 'c · removed by: r · belongs: b'
 expect_eq "(ta3) a row whose size cell states no minutes: its own call is refused (exit 1), nothing written, the plan unchanged" "1||$TA_PB" "$IN_RC|$TA_ADDS|$(in_bytes "$TP")"
 expect_contains "(ta3) …naming the cell" "T11's size cell states no minutes" "$IN_OUT"
-expect_contains "(ta3b) …and the way back: the cell given its minutes, the same call run again" "Fix: write its minutes in that cell, then run again: bash" "$IN_OUT"
+expect_contains "(ta3b) …and the way back: the cell given its minutes, the same call run again" "Fix: write its minutes in that cell, then run it again: bash" "$IN_OUT"
 
 section "§DOOR: a call asks the second opinion once and records the answer before the call; a grant asks nothing (AC-8.1)"
 

@@ -395,11 +395,11 @@ expect_regex "DUE-7b …its landing line said, with its commit" '^poker: LANDED 
 
 st_beside() {
   rm -f "$ST_CTL/ran"; : > "$ST_CTL/hold"
-  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" bash "$POKER" regression-run --starter person --reason 'the person asked' ) > "$TMPROOT/st-rr.out" 2>&1 &
+  ( cd "$RST" && exec env CLAUDE_CODE_SESSION_ID="$SID" CLAUDE_CONFIG_DIR="$SAID_CFG" bash "$POKER" regression-run --starter person ) > "$TMPROOT/st-rr.out" 2>&1 &
   ST_RR=$!
   expect_true "$1-pre the verb's command is running, held" st_until 30 test -e "$ST_CTL/ran"
   expect_true "$1 AC-19.1 the gate holds an open whole request for the checkout while it runs" st_open
-  CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person --reason 'the person asked'
+  CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person
   expect_eq "$1b AC-19.1 …and a second regression-run beside it is refused (exit 1), naming the open whole request" "1|yes" \
     "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'open whole request' && echo yes)"
   rm -f "$ST_CTL/hold"; wait "$ST_RR"
@@ -417,7 +417,7 @@ DU_C="$(s57_commit "$ST_WT" lib/e.sh C)"
 expect_eq "DUE-11 AC-9.1 fix owed: none" "0" "$(du_n)"
 printf 'run/v1|ev=verdict|row=T9|commit=%s|suite=x.test.sh|result=green|log=/f|at=2026-10-12T13:55:00Z\nrun/v1|ev=published|row=T9|commit=%s|kind=land|by=w|at=2026-10-12T14:00:00Z\n' "$DU_C" "$DU_C" | du_add
 expect_eq "DUE-12 AC-9.1 landing greens it: none" "0" "$(du_n)"
-CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person --reason 'the person asked'
+CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" regression-run --starter person
 expect_eq "DUE-13 AC-9.1 verb refuses it" "1|yes" "$RC|$(printf '%s\n' "$OUT" | /usr/bin/grep -q 'already proves' && echo yes)"
 du_rows() { DU_ROWS="$(for i in "$@"; do printf '| %s | 4 | test | a run%s | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/%s.md | — |\n' "${i%:*}" "${i#*:}" "${i%:*}"; done)" \
   awk '{ print } /^\| T11 \| 4 \| test/ { print ENVIRON["DU_ROWS"] }' "$PST.du" > "$PST"; }
@@ -441,15 +441,16 @@ POKE_BOUND="$ST_BOUND_WAS"
 
 section "§PLANNED: a planned whole run is owed until it ran or the person dropped it"
 # fails-when: facts_owed stops dealing the planned rows, so the advance passes with T12 neither run nor dropped; or a
-# planned run is dropped on words the person never typed.
+# planned run is dropped with no message of the person's to read.
 awk '{ print } /^\| T11 \| 4 \| test/ { print "| T12 | 4 | test | the whole run after T5 · point | T5 | 30 | REQ-1 | .bionic/docs/record/wave-01-fixture/T12.md | — |" }' \
   "$PST" > "$PST.tmp" && mv "$PST.tmp" "$PST"
 pl_facts() { bash -c '. "$1" && facts_state "$2" "$3"' _ "$S46_LIB" "$PST" "$(git -C "$ST_WT" rev-parse HEAD)" 2>/dev/null | awk -F'\t' '$1 == "planned" { printf "%s %s;", $2, $3 }'; }
 expect_eq "PL-1 AC-3.3 the facts owe each planned run: T11 ran, T12 neither ran nor was dropped" "T11 covered;T12 absent;" "$(pl_facts)"
-poke "$RST" task-add T12 --drop 'the run after T5 is not needed'
-expect_eq "PL-2 AC-3.3 its drop on words the person never typed is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
-said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop 'the run after T5 is not needed'
-expect_eq "PL-3 AC-3.3 …and on the person's typed words it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;" "$RC|$(pl_facts)"
+poke "$RST" task-add T12 --drop
+expect_eq "PL-2 AC-3.3 its drop with no message of the person's to read is refused (exit 1), the fact still owed" "1|T11 covered;T12 absent;" "$RC|$(pl_facts)"
+said_as typed "$RST" 'the run after T5 is not needed'; CLAUDE_CONFIG_DIR="$SAID_CFG" poke "$RST" task-add T12 --drop
+expect_eq "PL-3 AC-3.3 …and on the person's latest message it is dropped (exit 0), the fact held" "0|T11 covered;T12 covered;|1" \
+  "$RC|$(pl_facts)|$(/usr/bin/grep -c '|ev=drop|row=T12|why=the run after T5 is not needed|message=.*|session=' "$(plan_fixture_log "$PST")")"
 
 section "§VOID: a row born beside a running whole run it moves names the run void and the verb that stops it; no whole run starts over an open row"
 # fails-when: task-add prints no VOID line beside the open whole request (VD-1), prints one with none open (VD-2), or
