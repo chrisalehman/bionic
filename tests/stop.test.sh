@@ -3,34 +3,6 @@
 # The four verdicts keep their own suites (context-spend, landing-gate, patrol-duties-gate, patrol-revive) and
 # tests/fold.test.sh drives the composition mechanism with stubs; this file owns the composition of the REAL four in the
 # real process: what a turn end looks like when more than one of them has something to say.
-# THE CASES:
-#   §1  a bound session's landing refusal  -> one duty, nothing on the person's stream
-#   §2  one block and one advisory     -> the block first, the advisory kept
-#   §4  a SubagentStop payload         -> only the landing arm can speak
-#   §7  the real tick's turn, judged by the wall's own ready set
-#   §8  an amended Files: is the one the landing reads
-#   §9  the fill refusal's headline names only the rows the turn left out; the duty's quiet shape, and the
-#       duty verb that prints the whole refusal
-#   §PERSON  a refusal only the person can act on keeps its channel, alone and beside a duty
-#   §GAP     one width fact and one refusal: the wall asks the gate as the tick does, and names
-#            every unanswered row once
-#   §LOAD    over the line with no room the tick only holds: no writer is stopped, no row returned, none offered
-#   §UB      unbound means no run: two plans, two sessions, the real Stop per session
-#   §WAIT    a row waits by a dependency, a read of a ruling or an order; the refusal names the
-#            three, and a waiting row is not ready, so the turn ends
-#   §GONE    no verb records a wait in prose: decline is an unknown verb, and nothing writes a decline
-#            or a lapse
-#   §LOG     a step, an approval or an order the run's log alone holds moves the ready-with-room verdict
-#   §ONE     a stop is one event: the turn's end is the run's stop event, the reader's answer at 15, and a log the
-#            hook cannot write, or a plain directory, changes nothing it says
-#   §READS   one fold a turn end, at 4 or 40 rows landed
-#   §SESS    a long session list is cheap: the step reading of 1,000 sessions under a processor-time limit
-#   §GUARD   the stop guard's words, its roster writes, the verdict read and the agent guard's
-#            arming check, each a stop-library function called in a shell of its own
-#   §EVENTS  the orchestrator's stop of an agent (TaskStop's PreToolUse) and an agent's own stop
-#            (SubagentStop), each driven through this hook by its payload
-#   §RUNNING a tick of this session is running: its record is judged by the one alive rule, and a
-#            second tick exits at once
 # §1 goes red against first-block-wins, and against two verdicts in two processes on two wires.
 # Every fixture is a real tree with a real roster, plan and stamp, no stubs; nothing sleeps: staleness is a backdated mtime.
 # Usage: bash tests/stop.test.sh

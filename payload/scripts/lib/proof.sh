@@ -1,6 +1,5 @@
 #!/bin/bash
-# payload/scripts/lib/proof.sh — the proof record, one event per proof naming the commit a test pass or a review read:
-#     run/v1|ev=proof|kind=<regression|review|task|check|walk|inherited|point>|head=<40-hex>|evidence=<path under record/>|…|at=
+# payload/scripts/lib/proof.sh — the proof record: one `proof_event` per proof, naming the commit a test pass or a review read.
 # The head is never an operand: `proof_attested` reads it from the evidence and holds it to the working branch.
 # A `check` is written only by `session-poker.sh release-check`, its evidence that verb's log.
 # Sourced, never executed; reads nothing at load. bash 3.2.
@@ -12,7 +11,7 @@ PROOF_KINDS="regression review task check walk point"
 declare -F bionic_need >/dev/null 2>&1 || case "${BASH_SOURCE[0]}" in */*) . "${BASH_SOURCE[0]%/*}/loader.sh" ;; *) . ./loader.sh ;; esac
 # alias.sh is sourced softly: without it only the current spellings are read.
 bionic_need alias.sh alias_read
-# _proof_alias_norm / _proof_alias_born -> lib/alias.sh's kind statements and born spellings; a blank without the map.
+# _proof_alias_norm / _proof_alias_born -> lib/alias.sh's kind statements and born spellings.
 _proof_alias_norm() { if declare -F alias_awk_norm >/dev/null 2>&1; then alias_awk_norm "$@"; else printf ' '; fi; }
 _proof_alias_born() { if declare -F alias_alt >/dev/null 2>&1; then alias_alt born; else printf 'regression'; fi; }
 # Built once at load: `proof_take` is pasted into every reader.
@@ -32,7 +31,6 @@ PROOF_SEVERITIES="S1 S2 S3 S4"
 PROOF_REACHES="on off"
 PROOF_PRIORITY="S1:on=fix S1:off=fix S2:on=fix S2:off=defer S3:on=defer S3:off=note S4:on=note S4:off=note"
 
-# proof_kind_ok <kind> -> 0 when <kind> is one of PROOF_KINDS.
 proof_kind_ok() {
   case " $PROOF_KINDS " in *" ${1:-} "*) [ -n "${1:-}" ] ;; *) return 1 ;; esac
 }
@@ -66,7 +64,7 @@ proof_floor_line() {
   printf '%s%s\n' "$l" "${5:+ $5}"
 }
 
-# _proof_log_awk <args> -> awk under LC_ALL=C: a byte that is no character stops awk in a UTF-8 locale.
+# A byte that is no character stops awk in a UTF-8 locale.
 _proof_log_awk() { LC_ALL=C awk "$@"; }
 
 # proof_floor_owed <log> [owed|count] -> the suites its last run left red, comma-joined by file name (the `Failed:`
@@ -110,7 +108,7 @@ proof_approved() {
 }
 
 # proof_approved_head <plan> <name> -> the 40-hex head the standing approval of <name> records, read fresh; 1 none;
-# 2 unreadable. `_proof_approved_head` reads in the caller's mode.
+# 2 unreadable.
 proof_approved_head() { local _PROOF_FRESH=1; _proof_approved_head "$@"; }
 _proof_approved_head() {
   [ -f "${1:-}" ] && [ -n "${2:-}" ] || return 1
@@ -745,8 +743,8 @@ _proof_reading_result_var() {
 
 # proof_fixed <plan> [<tree>] -> `<record>#<n><TAB><row><TAB><commit><TAB><born|moved>` per finding a landed fix row
 # answers (its born marker, or a move `to=fixed row=<T>`): <commit> the row's newest verdict commit once no red is
-# newer than its own newest green, or its last landing once a green regression descends from it, and from the newest
-# red when one stands: a red counts until a newer green.
+# newer than its own newest green, else its landing as `_proof_regression_landing` reads it: a red counts until a
+# newer green.
 proof_fixed() {
   [ -f "${1:-}" ] || return 0
   _proof_tree_key "$1" "${2:-}" && _proof_derive_ready "$1" || _PROOF_TREE_KEY=""
@@ -900,7 +898,7 @@ proof_checkout() {
 # evidence attests; or exit 1 with the refusal. <head> is the working head, else <checkout>'s HEAD.
 #   floor  a run's log in the floor's grammar (`_proof_floor_log`).
 #   review its first `reviewed: <a>..<b>`: <b> the working head or an ancestor; <a> on <b>'s history, at or before the
-#          question's last review head, else the base. A first reading on a plan with no commit-id base is refused.
+#          question's last review head, else the base.
 #   task   whichever of the two the evidence carries, the run header first.
 #   check  the first line after any `check-changed:` lines is `head=<working head> rc=0`.
 proof_attested() {
@@ -1144,7 +1142,6 @@ _proof_floor_log() {
     m="$(_proof_log_awk '/^Gating: [0-9]+ passed, [0-9]+ failed$/ { m = $4 } END { print m + 0 }' "$ev" 2>/dev/null)"
     [ "$nred" = "$m" ] || { printf 'the run in %s counts %s failed but its Failed: block names %s; cite the whole log of a full run, as tests/run.sh wrote it' "$ev" "$m" "$nred"; return 1; }
   fi
-  # The log must match one `ev=run` line of the landing record (`_proof_floor_match`).
   run="$(_proof_floor_match "$ev" "$plan" "$root" "$sha" "$rc")" || { printf '%s' "$run"; return 1; }
   # A run at an ancestor covers the head when every commit since is excused or proved (`_proof_past_f`).
   if [ "$sha" != "$head" ]; then
@@ -1195,11 +1192,7 @@ _proof_run_key() {
   else printf '%s' "$real"; fi
 }
 
-# The run line in the landing record, from `floor-run` and booked.sh:
-#
-#     line/v1|ev=run|log=<rel path>|head=<40-hex>|dirty=<n>|rc=<n>|sha256=<log hash>|at=<ISO>
-#
-# _proof_floor_match <log> <plan> <root> <head> <rc> -> `<at> <head> <rc>` of the log's run, by `log=` or `sha256=`;
+# _proof_floor_match <log> <plan> <root> <head> <rc> -> `<at> <head> <rc>` of the log's run line in the landing record (booked.sh), by `log=` or `sha256=`;
 # exit 1 with the refusal (the log changed since its run, or no run recorded for it); 2 runs unreadable.
 _proof_floor_match() {
   local log="$1" plan="${2:-}" root="${3:-}" sha="${4:-}" rc="${5:-}" rec="" key hash got facts="" f a b
@@ -1315,7 +1308,6 @@ proof_bind_awk() {
   '
 }
 
-# When BIONIC_COUNT names a file, each counted place appends `<kind> <function>` to it.
 _proof_count() { [ -z "${BIONIC_COUNT:-}" ] || printf '%s %s\n' "$1" "$2" 2>/dev/null >>"$BIONIC_COUNT" || :; }
 _proof_count_fresh() { [ "${_PROOF_FRESH:-}" = 1 ] || return 0; _proof_count judge _proof_facts; _PROOF_FRESH=2; }
 
@@ -2102,8 +2094,8 @@ proof_head() {
 }
 
 # proof_head_state <plan> <tree> [<head>] -> the state of <head> (the working head when none), one line: `proved`
-# (no red of the last whole run open, every commit past it excused or green on its own suites), `owed <suites>` (a red
-# the whole run left that no later landing greened) or `unproved <reason>`. Exit 0 proved, 1 otherwise, 2 no plan.
+# (`_proof_past_f` holds past the last whole run), `owed <suites>` (a red the whole run left that no later landing
+# greened) or `unproved <reason>`. Exit 0 proved, 1 otherwise, 2 no plan.
 proof_head_state() {
   local plan="${1:-}" tree="${2:-}" c="${3:-}" st
   [ -f "$plan" ] || { printf 'proof_head_state: %s is not a plan file\n' "$plan" >&2; return 2; }
@@ -2183,7 +2175,6 @@ PROOF_STANDS_RUNS
       else printf "covered\t%s\t%s\t%s\n", f, n, (pr ? "proved" : "moved-no-code") }'
 }
 
-# _proof_less_inherited <owed> <inherited> -> <owed> less <inherited>.
 _proof_less_inherited() {
   [ -n "$1" ] && [ -n "$2" ] || { [ -z "$1" ] || printf '%s\n' "$1"; return 0; }
   PROOF_I=",$2," awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !index(ENVIRON["PROOF_I"], "," $i ",")) o = o (o == "" ? "" : ",") $i; if (o != "") print o }' <<PROOF_OWED_IN
@@ -2321,7 +2312,7 @@ proof_unproved_needs() {
   printf 'needs: the user — reply %s on the release card (its approval settles this head), or wait for the pass\n' "${n:-<n>}"
 }
 
-# _proof_floor_judge <plan> <tree> <head> -> `covered`, `owed<TAB><suites>` or `uncovered<TAB><reason>`. F is the
+# _proof_floor_judge <plan> <tree> <head> -> `proof_state`'s answer. F is the
 # last regression head, its reds `owed=` less inherited debt; an open red answers owed before the commits past F are
 # asked (`_proof_past_f`), since a word covers a missing proof, never a known red.
 # _proof_floor_base <plan> <tree> -> 0 with _PF_H, F as a commit, and _PF_OWED; 1 when F is no commit here.
@@ -2360,8 +2351,7 @@ _proof_floor_made() {
 # _proof_past_f <plan> <tree> <F> <head> <owed> [closes|list] -> 0 when every first-parent commit F..<head> is excused
 # (prose, or release with a check) or proved (its landing's suites newest-green at it) and every red closed by a later
 # green landing; 2 printing the open suites; 1 naming the first unproved commit. `closes` prints
-# `<suite>\t<its closing landing | ->` per owed suite;
-# `list` prints each commit as `landing <commit> row=<id|-> suites=<a,b|-> <prose|release|green|red|none>`, exit 0.
+# `<suite>\t<its closing landing | ->` per owed suite; `list` prints each commit as `proof_head`'s `landing` line, exit 0.
 _proof_past_f() {
   local plan="$1" tree="$2" from="$3" to="$4" owed="${5:-}" only="${6:-}" walk rec recs chk
   walk="$(git -C "$tree" log --first-parent --reverse --format='W%x09%H%x09%T%x09%P' "$from..$to" 2>/dev/null)" || {
@@ -2749,9 +2739,6 @@ review	"*) _proof_reviews_load "$plan" && fixed="$(proof_fixed "$plan" "$tree")"
             owed" "?*) st="owed	${st#owed }" ;;
             unproved" "?*) st="uncovered	${st#unproved }" ;;
           esac
-          # Before Step 7 a proved head holds as the record proves it. From Step 7 on, and for any uncovered head, a
-          # head with no pass at it holds only on the person's settlement at this head, and is unproved until then
-          # (`proof_merge_ask`); an open red is owed, and no settlement waives it.
           case "$st" in
             covered) _facts_before_step "$plan" 7 || st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
             uncovered"	"*) st="$(_facts_settled "$plan" "$tree" "$head" "$st")" ;;
@@ -2789,8 +2776,6 @@ PROOF_CHAIN
                else st="uncovered	$ph..$head"; walked="$walked$q@$ph=1|"; fi ;;
           esac
         fi
-        # The whole line needs a whole reading, no failing newest one but one a passing read of its fixes answered,
-        # and the chain held at <head>.
         if [ "$scope" = whole ]; then
           if [ -z "$wt" ]; then st=absent
           elif [ "$wt" = fact ] && [ "$wr" = fail ] && ! { [ -n "$wa" ] && [ "$pt" = fact ] && [ "$pr" != fail ]; }; then st="failing	$we${wa:+	unconfirmed}"

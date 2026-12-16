@@ -1,69 +1,7 @@
 #!/bin/bash
 # tests/units.test.sh — payload/scripts/lib/units.sh: THE ONE READER OF `## Tasks`
 # The contract three callers bind to (the evidence gate's ledger and prototype checks, the tick's FILL and the Step-3
-# wall), so that none carries a parser of its own. The questions, one per section:
-#   §1 units_rows <plan>          the thirteen fields, in the FIXED order, whatever order the table's columns are written in;
-#                                 the `worktree` (11) and `base` (12) cells are OPTIONAL, absent reading empty, `base` a commit id
-#   §2 header names               reversed columns give identical output
-#   §3 the ## Tasks section       is read, and nothing else
-#   §4 units_ready <plan> <step>  which rows at that step may be dispatched now
-#   §6 units_validate <plan>      one line per broken invariant, naming the id and the rule
-#   §7 units_validate <plan>      a missing column is a violation of the table, not of a row
-#   §9 a markdown-escaped pipe    in a cell
-#   §ORDER   build, regression, review, release: units_validate refuses any other order naming the rows; units_order reads it
-#   §AFTER-PUBLISH  after the release is the record's publish order: a step-4 fix row published past the release
-#            is read as a piece; the record's order reversed refuses; no record falls back to the plan's order
-#   §JUDGE   covered at the last green whole run's head; past it each commit owes its row's suites, never a second whole run
-#   §WALK    the regression walk excuses a real release merge whose check passed, as the judge's cover reads it
-#   §SECOND  regression-run at a head past the plan's whole run refuses a second whole run in one line with nothing run,
-#            and at the head the whole run read it does not refuse
-#   §DEBT    a review-born row inside fix-policy: is exempt from fix-cap:, a promoted or carried one counts;
-#            task-add's cap refusal, its fourth-fix refusal and its count line each go red when removed
-#   §OWN     a row born on the orchestrator's own call counts against fix-cap:, refused past it, outside the plan's
-#            files (a suite or a tests/lib/ file aside) or after the release approval
-#   §COMMENTS    a landed change to comments alone is no fix on its file: line_comments_only reads it with the
-#            landing's lexer, and the fourth-fix count leaves the row out
-#   §OWN-DOCS    an own-call row whose Files are all prose by the prose list is born exempt from fix-cap:, one code or
-#            test path makes it counted and refused past the cap, read from the row's Files each time the cap is counted
-#   §CAUSE-LINE  a record or own birth with no cause line in its section is refused
-#   §ASK     a row edited by hand reads as lib/plan-read.sh's row reads it; a floor row whose review proof stands at
-#            an older head is ready only when the judge reads the reviews covered; the fix policy is the header's
-#   §LIVE    a launch the run's log holds reads active under its name and is not ready; a dry copy reads its plan's run
-#   §BORN    a row's born event, one per row, is read by the fix-cap's count, the findings and the marks; a marker in
-#            the page's text is none
-#   §BACK    a launch taken back by one function: a cancel for a launch in the log
-#   §TREE    a row's tree and base read from the newest tree event in the log
-#   §LEDGER  a landed row with no line asked of the reader: admitted when it answers landed
-#   §DROP    a drop in the run's log reads dropped to the reader and the fill at 15, launched or not; a wait on it is met
-#   §UNTIMED a dispatch or a tree line with no instant: the reader's dispatched and tree, never the fill's launch or tree
-#   §NAMED   a task at 15 names in its deps the approval it waits on; the fill takes every wait from plan_read_waits
-#   §ORDER-15  the order and its post-release exception hold at 15, a row's state the run's, the exception's waits the reader's
-#   §DEPS-15   a row at 15 waits by its deps and kind alone: no step hold; a questions tag judged
-#   §POINT-NONE  a plan with no point, or a task cell that only resembles the mark, reads the order, the waits and the
-#              whole run's open-row refusal as before
-#   §POINT-MARK  a test row marked ` · point` waits on its deps alone and is never the regression row; the validator
-#              admits the mark on a test row at step 5 or earlier only
-#   §POINT-RUN   a point's run is held by its own rows; an open point holds no whole run and writes no regression proof
-#   §UNBORN      a row added past the approval with no born event is not ready and holds no later row and no point
-#   §POINT-RED   a suite red in a point's run is born as a fix row whose birth names the point and the rows it follows
-#   §REVIEW-WAITS  the planned whole runs are one list; a review row waits on each placed before it until it lands
-#   §WALK-WAITS a row of the kind walk is the walk; every review row waits on each walk row until it lands
-#   §LIVE-BUILD a review reading the live head waits on a build row still open, however late the row was born
-#   §HELD      inside a held command the table's answer and the status pass are kept, keyed by the plan and the row facts
-#   §ONCE      inside a held command the schedule, the run's place and the waits are worked out once for the plan
-#              and the facts, in a memo or a later one, and again after an append or an edit
-#   §RELEASE   whether a row is the plan's release is lib/plan-read.sh's one `release_row`, in each state its askers pass
-#   §KINDS     one list holds the kinds of row, the read-only kinds, and the role each kind draws or is offered; the tag's
-#              rule and the kind words are spelt in that library alone
-#   §LISTS     the measured keys follow their source
-#   §WIDTH     units_width: chain, peak, mean, narrow stretches, edge classes, implied rows
-#   §ASKS      the readers in units, plans, asks and walls ask the run's log
-#   §LOOP-CAP  the loop's cap on one question's failed passes is the header's review-loop-cap:, 3 when it states none
-# Header-keyed is the whole point: §2 reverses every column and the TSV must come out byte-identical. The table in
-# `tasks_table` is a verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15, because the plan
-# tree is absent from a worktree and a hand-copied one tests its own typing. The reversal is name-blind on purpose: a
-# permuter keyed on names would be a second implementation of the thing under test. §WALK alone is live tier: it reads
-# this repository's own release merges, read-only.
+# wall), so that none carries a parser of its own.
 # Usage: bash tests/units.test.sh
 
 set -uo pipefail
@@ -102,6 +40,8 @@ nlines() { [ -z "$1" ] && { printf '0'; return; }; printf '%s\n' "$1" | wc -l | 
 
 setup_section "0s — the fixtures"
 
+# A verbatim specimen of a live plan's `## Tasks`, cut to the nine cells of a page at 15: the plan tree is absent from
+# a worktree, and a hand-copied table tests its own typing.
 cat > "$SANDBOX/tasks-table.md" <<'TASKS_TABLE_EOF'
 | id | step | kind | task | deps | size | serves | Files | artifact |
 |---|---|---|---|---|---|---|---|---|
@@ -137,6 +77,7 @@ TASKS_TABLE_EOF
   printf -- '## Verification Matrix\n\n| AC | Criterion |\n|---|---|\n| AC-1e.1 | id | 4 | x |\n'
 } > "$SANDBOX/live.md"
 
+# The reversal is name-blind: a permuter keyed on header names would be a second implementation of the reader.
 reverse_cells() {
   awk '
     /^[[:space:]]*\|/ {
