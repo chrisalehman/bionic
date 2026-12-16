@@ -933,7 +933,7 @@ _line_landing_moves() {
   bionic_need reader.sh reader_filter || return 2
   reader_filter "$1" finding lists '$1 == "finding" && line_kv("lrow") != "" { print line_kv("ref") "\t" line_kv("lrow") "\t" line_kv("landing") }'
 }
-# Closes the ask of each question whose review proof names one of the row's records and no longer fails.
+# Closes the waive ask of each covered question of the row's records.
 _line_born_close() {  # <plan> <root> <row>
   local recs qs judged q pl
   recs="$(_line_answered_records "$1" "$3")" && [ -n "$recs" ] || return 0
@@ -947,8 +947,7 @@ _line_born_close() {  # <plan> <root> <row>
   judged="$(_line_judged "$1")" || return 0
   bionic_need owed.sh owed_close || return 0
   for q in $qs; do
-    printf '%s\n' "$judged" | awk -F'\t' -v q="$q" '$1 == "review" && $2 == q && $5 == "failing" { y = 1 } END { exit !y }' \
-      && continue
+    facts_question_covered "$judged" "$q" || continue
     OWED_ROOT="$2" OWED_PLAN="$1" OWED_SID="${LINE_SID:-line}" owed_close "waive:${q}" "landing ${3}" >/dev/null 2>&1
   done
   return 0
@@ -1176,6 +1175,39 @@ line_publish() {  # <plan> <row> -> 0 published · 3 rebuild · 4 held · 5 move
   _line_born_close "$plan" "$root" "$row"
   LINE_PUBLISHED="$cand"; LINE_PUBLISHED_SUITES="${sui:-none}"; LINE_CHECKOUT="$co"
   return 0
+}
+
+# A withdrawal is the row's return, under the publish lock, so no later publish finds its entry.
+line_withdraw() {  # <plan> <row> <key=value>... -> 0 · 1 landed already · 3 no entry · 2 unwritten · 75 lock
+  local plan="$1" row="$2" rec lk rc=3
+  shift 2
+  rec="$(line_record "$plan")" || return 2
+  lk="$(_line_lock_dir "$rec")"; mkdir -p "${rec%/*}" 2>/dev/null
+  _line_lock_take "$lk" "$row" >/dev/null || return 75
+  if [ -n "$(_line_check_entry "$rec" "$row")" ]; then
+    line_returned_event "$plan" "row=$row" why=withdrawn "$@" >/dev/null && rc=0 || rc=2
+  elif [ "$(reader_kinds "$rec" returned,published -v r="$row" 'line_kv("row") == r { e = line_ev() } END { print e }')" = published ]; then
+    rc=1
+  fi
+  _line_lock_drop "$lk"
+  return "$rc"
+}
+line_first_put() {  # <plan> <row> <words> <key=value>... -> 0 · 3 no entry · 2 unwritten
+  local rec
+  rec="$(line_record "$1")" || return 2
+  [ -n "$(_line_check_entry "$rec" "$2")" ] || return 3
+  line_hand_event "$1" first "$3" "row=$2" "${@:4}" >/dev/null 2>&1 || return 2
+}
+_line_first() {  # <rec> -> the row put first while its entry stays open
+  reader_kinds "$1" hand,returned,published '
+    line_ev() == "hand" { if (line_kv("what") == "first") f = line_kv("row"); next }
+    line_kv("row") == f { f = "" } END { print f }' 2>/dev/null
+}
+_line_yields() {  # -> 0 while this check's row waits on the live check of the row put first
+  local rec f
+  [ -n "${_LINE_CHECK_ROW:-}" ] && [ -z "${_LINE_WHOLE:-}" ] && rec="$(line_record "$_LINE_CHECK_PLAN")" || return 1
+  f="$(_line_first "$rec")"
+  [ -n "$f" ] && [ "$f" != "$_LINE_CHECK_ROW" ] && _line_held_live "$(_line_check_lock "$rec" "$f")"
 }
 
 # --- the landing's writes
@@ -2751,6 +2783,7 @@ _line_width_ask() {  # <landing key> -> `<a whole number> <older landing|whole|l
 _line_ask() {
   local n rc live g w h
   _line_drain_asking && return 1
+  if _line_yields; then _LINE_GRANT=0; _line_waiting "$_LINE_CHECK_ROW" first; return 1; fi
   [ -n "${_LINE_FIRST:-}" ] || _LINE_FIRST="$(_res_now)"
   n="$(_line_width_ask "${_LINE_KEY:-}")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
@@ -2759,7 +2792,7 @@ _line_ask() {
   _LINE_GRANT="$g"; _LINE_LIVE="$live"; LINE_WIDTH=$((h + g))
   [ "$g" -gt 0 ] || _LINE_WHY="$w"
 }
-_line_waiting() {  # <row> <whole|held> [<publish's words>] -> `check state=waiting`, once a row, reason and request
+_line_waiting() {  # <row> <whole|held|first> [<publish's words>] -> `check state=waiting`, once a row, reason and request
   local req=-
   if [ "$2" = whole ]; then
     req="$(gate_list 2>/dev/null | awk '$2 == "admitted" && $3 == "kind=whole" { print $1; exit }')"

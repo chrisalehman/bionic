@@ -23,6 +23,9 @@
 #   §ACCOUNT  with `host-account:` naming an account, the stand-in is asked its token once before any write, every
 #             other call it logs carries that token, and the push's credential is it over an inherited helper, in no
 #             argument; a token it cannot give, or an origin that is not https, refuses before the push.
+#   §CORRECTION past the release approval, a change to lines of this release's entry alone, recorded by `correction` on
+#             the person's latest message, publishes with no ask and no approval; a later change to the file needs another;
+#             an older entry's line, code or the manifest is refused by name and publishes nothing.
 #   §STATE    `reader <plan> pr` answers nothing before the publish and the request after it; the stand-in answers a
 #             request's state, merges by a merge commit and by a squash, and closes, each on the bare remote alone.
 #   §SEEN     lib/line.sh `line_merge_seen`, the one reader of the merge: unmerged while the request is open, merged
@@ -435,6 +438,75 @@ expect_eq "AC-7 with an account named and origin not https publish exits 2, refu
   "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q REFUSED && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -qF "$AC_U" && echo yes)"
 expect_eq "AC-7b …nothing pushed, the host never called, no request in the run's log" "main||0" \
   "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+
+section "§CORRECTION: past the release approval, a change confined to this release's entry keeps it on the person's request"
+# fails-when: CHANGELOG.md is refused past the approved head whatever is recorded, so a corrected head never publishes;
+# the correction writes no event, or one without the person's message; publish opens an ask or records an approval for
+# it; a correction outlives a later change to the file; a whole-file diff is read as confined, so a line of an older
+# entry, code or the manifest is recorded as a correction.
+# FIXTURE FIDELITY: §OPEN's world with the release's entry committed and approved at CR_H; the person's message is the
+# transcript fixture's typed entry, in a config home of the case's own, so no real home is read.
+prr_case correction
+CR_CFG="${R%/project}/config" CR_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
+cr_typed() {  # <words> -> the person's message in the world's session; CR_ID its id
+  local d
+  d="$CR_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PRR_LIB" "$R")"
+  CR_N=$((${CR_N:-0} + 1)); CR_ID="$(printf '90000000-0000-4000-8000-%012d' "$CR_N")"
+  mkdir -p "$d" && { [ -s "$d/$WORLD_SID.jsonl" ] || cat "$CR_FX/frame.jsonl" > "$d/$WORLD_SID.jsonl"; }
+  jq -c --arg t "$1" --arg u "$CR_ID" --arg s "$WORLD_SID" \
+    '.message.content = $t | .uuid = $u | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' "$CR_FX/typed.jsonl" >> "$d/$WORLD_SID.jsonl"
+  [ -f "$R/.bionic/tmp/loaded-$WORLD_SID.state" ] || printf 'started=2026-12-01T09:00:00Z\ncwd=%s\n' "$R" > "$R/.bionic/tmp/loaded-$WORLD_SID.state"
+}
+cr_edit() {  # <path> <filter> [args] -> one commit on the working branch of the file run through the filter
+  local f="$R/$1"; shift
+  "$@" < "$f" > "$f.n" && mv "$f.n" "$f" && git -C "$R" commit --quiet -am "an edit"
+}
+cr_correct() { door_run "$R" env CLAUDE_CONFIG_DIR="$CR_CFG" bash "$DOOR_POKER" correction; }
+cr_events() { /usr/bin/grep -c '|ev=correction|' "$L" | tr -d ' '; }
+cr_asked() { /usr/bin/grep -cE '^run/v1\|ev=(ask|approval)\|' "$L" | tr -d ' '; }
+cr_remote() { git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH"; }
+cr_edit CHANGELOG.md awk '!d && /^## [0-9]/ { print "## 99.0.0 — 2026-12-15"; print ""; print "The one sentence."; print ""; d = 1 } { print }'
+CR_H="$(prr_head)"; prr_approve "$CR_H"
+cr_typed "Fix the release's sentence and publish it."
+cr_edit CHANGELOG.md sed 's/^The one sentence\.$/The one sentence, corrected./'; CR_C="$(prr_head)"
+expect_eq "CR-0 precondition: one line of the entry changed past the approved head, in CHANGELOG.md alone" "CHANGELOG.md|1" \
+  "$(git -C "$R" diff --name-only "$CR_H" "$CR_C")|$(git -C "$R" diff "$CR_H" "$CR_C" | /usr/bin/grep -c '^+The one sentence, corrected\.$')"
+prr_publish
+expect_eq "CR-1 with no correction recorded publish refuses the changelog past the approved head: exit 1, nothing pushed" \
+  "1|main" "$DOOR_RC|$(prr_remote_heads)"
+CR_ASKS="$(cr_asked)"
+cr_correct
+expect_eq "CR-2 correction exits 0 and writes one correction event" "0|1" "$DOOR_RC|$(cr_events)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_contains "CR-2b …naming the approved head, the corrected head, the file's blob and the person's message" \
+  "|ev=correction|from=$CR_H|head=$CR_C|changelog=$(git -C "$R" rev-parse "$CR_C:CHANGELOG.md")|message=$CR_ID|session=$WORLD_SID|" \
+  "$(log_untag < "$L")"
+prr_publish
+expect_eq "CR-3 publish exits 0 and the remote holds the corrected head" "0|$CR_C" "$DOOR_RC|$(cr_remote)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "CR-4 …with no ask opened and no approval recorded by the correction or the publish" "$CR_ASKS" "$(cr_asked)"
+printf 'A note.\n' > "$R/README.md"; git -C "$R" add README.md && git -C "$R" commit --quiet -m prose; CR_P="$(prr_head)"
+prr_publish
+expect_eq "CR-5 prose past the correction keeps it: publish exits 0, the remote at the new head" "0|$CR_P" "$DOOR_RC|$(cr_remote)"
+cr_edit CHANGELOG.md sed 's/corrected\.$/corrected twice./'
+prr_publish
+expect_eq "CR-6 a second change to the entry, unrecorded, is refused: exit 1, the remote unmoved" "1|$CR_P" "$DOOR_RC|$(cr_remote)"
+
+# Each change below stands alone past the approved head, with the person's request typed.
+cr_refused() {  # <label> <words the refusal names> -> correction refused naming them, no event, publish refused
+  local o rc
+  cr_correct; o="$DOOR_OUT"; rc="$DOOR_RC"; prr_publish
+  expect_eq "$1: correction exits 1 naming it, writes no event, and publish exits 1" "1|yes|1|1" \
+    "$rc|$(/usr/bin/grep -qF "$2" <<< "$o" && echo yes)|$(cr_events)|$DOOR_RC"
+  git -C "$R" reset --quiet --hard "$CR_H"
+}
+git -C "$R" reset --quiet --hard "$CR_H"
+cr_edit CHANGELOG.md awk '/^## [0-9]/ { h++ } h == 2 && !d && /^[A-Za-z]/ { $0 = $0 " An edit."; d = 1 } { print }'
+cr_refused "CR-7 a line of an older entry" "outside the ## 99.0.0 entry"
+printf '# x\n' >> "$R/hooks/session-poker.sh"; git -C "$R" commit --quiet -am code
+cr_refused "CR-8 a file under hooks/" "hooks/session-poker.sh"
+cr_edit payload/.claude-plugin/plugin.json sed '1s/{/{ /'
+cr_refused "CR-9 the plugin's manifest" "payload/.claude-plugin/plugin.json"
 
 section "§STATE: the reader answers the run's request, and the stand-in answers its state and merges it three ways"
 # fails-when: `reader pr` answers before the publish or answers nothing after it; the stand-in answers a state the

@@ -154,9 +154,12 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh plan-amend   show the change to the approved plan, edited first with the ordinary tools, and ask it as the plan's approval again: prints the difference from the kept approved text and opens the ask, adopting nothing; approve plan, on the person's reply typed after it, adopts the plan as shown, cancels the approval before it and keeps the amended text as approved; a change that moves an allowance or a starts-raise: ceiling the approved plan states is refused, and one the plan never stated, a starts-raise: line for a command it never named among them, is added"
   die "  bash ${HOOK_DIR}/session-poker.sh bypass '<what was done>' --why '<reason>'   declare an act taken by hand: one hand event naming it and the reason"
   die "  bash ${HOOK_DIR}/session-poker.sh end '<their words>'   end the bound run on words the person typed"
+  die "  bash ${HOOK_DIR}/session-poker.sh withdraw <row>   the person's word takes the row's landing off the line; it does not land"
+  die "  bash ${HOOK_DIR}/session-poker.sh first <row>   the person's word puts the row's landing first: each other check of the run waits on it"
   die "  bash ${HOOK_DIR}/session-poker.sh check-from '<their words>' [<commit>]   the person's word that the commit, the working head unless named, judges every landing and release check after it: one approval of key judge in the run's log, naming the words and who typed them"
   die "  bash ${HOOK_DIR}/session-poker.sh reviews-part <id>   the integrate row's render, before its push and pull request: the release entry's ### The reviews from the plan's review and waiver lines, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh publish   the bound run's pull request, on the release approval at the working head and nothing else: the working branch pushed to origin and the request opened against the integration branch through gh, recorded as a published event of part pr; at a head already published it does nothing, at a new head it pushes and keeps the request; a failed push or request exits 4 with the cause and opens an ask for the user"
+  die "  bash ${HOOK_DIR}/session-poker.sh correction   record the user's request that a change past the release approval keep it: lines of this release's entry in CHANGELOG.md alone, with prose elsewhere; one correction event naming both heads, the file and the user's latest message, so publish carries it with no ask; code, a test, configuration or a line of another entry is refused by its path"
   die "  bash ${HOOK_DIR}/session-poker.sh pr-facts   the bound run's pull request facts, printed from the reader and never typed: ## Testing, ## Review, ## Known limits and ## Decision records, the four sections publish puts after the orchestrator's ## Summary, ## What changed and ## Upgrade notes from record/<wave>/pr-summary.md (read-only)"
   die "  bash ${HOOK_DIR}/session-poker.sh known-limits-part <id>   the entry row's render (doc or integrate): the release entry's ### Known limits from the plan's deferrals, each its stated sentence, committed on the working branch and named in the landing record (never pushed)"
   die "  bash ${HOOK_DIR}/session-poker.sh proof-add <regression|point|review|task|walk> <evidence>   record a proof in the run's log, naming the head its evidence read; proof-add regression <log> [<log>…] takes one log or several, each opening head=<40-hex> dirty=0 and ending rc=0; proof-add point <log> records the run regression-run --for wrote, a proof of its own kind that never proves the head"
@@ -463,6 +466,9 @@ case "$VERB" in
   pr-facts)
     [ $# -eq 0 ] || usage "pr-facts takes no argument: it prints the bound run's facts."
     ;;
+  correction)
+    [ $# -eq 0 ] || usage "correction takes no argument: the user's request is their latest message, which it reads."
+    ;;
   # THE ENTRY ROW'S RENDER OF THE KNOWN LIMITS: the row id alone; the head is the working branch's.
   known-limits-part)
     [ $# -eq 1 ] && [ -n "$1" ] || usage "known-limits-part takes one argument: the doc or integrate row's id."
@@ -557,6 +563,10 @@ case "$VERB" in
     [ $# -eq 1 ] && [ -n "${1//[[:space:]]/}" ] || usage "end takes the person's words, quoted."
     case "$1" in *$'\n'*|*$'\r'*) usage "end takes one line." ;; esac
     EN_WORDS="$1"
+    ;;
+  withdraw|first)
+    [ $# -eq 1 ] && case "$1" in ''|*[!A-Za-z0-9._-]*) false ;; esac || usage "$VERB takes the plan row's id, as T7."
+    QA_ROW="$1"
     ;;
   # Their words, then optionally the commit, the working head when none.
   check-from)
@@ -1799,6 +1809,7 @@ case "$VERB" in
   reviews-part) poker_verb_reviews_part "$@" ;;
   publish) poker_verb_publish "$@" ;;
   pr-facts) poker_verb_pr_facts "$@" ;;
+  correction) poker_verb_correction ;;
   known-limits-part) poker_verb_known_limits_part "$@" ;;
   handoff) poker_verb_handoff "$@" ;;
   brief) poker_verb_brief "$@" ;;
@@ -1812,6 +1823,7 @@ case "$VERB" in
   check-from) poker_verb_check_from ;;
   bypass) poker_verb_bypass ;;
   end) poker_verb_end ;;
+  withdraw|first) poker_verb_queue ;;
   order) poker_verb_order "$@" ;;
   instruct) poker_verb_instruct ;;
   standing) poker_verb_standing ;;

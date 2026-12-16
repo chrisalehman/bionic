@@ -968,6 +968,9 @@ reader_q_judge() {  # <plan> -> the judge's fields, `ev=` and `key=` dropped; 1 
     END { if (l == "") exit 1; n = split(l, p, "|"); for (i = 2; i <= n; i++) if (p[i] !~ /^(ev|key)=/) print p[i] }'
 }
 
+reader_question correction value reader_q_correction
+reader_q_correction() { _reader_last "$1" correction; }  # <plan> -> the newest correction's fields, `ev=` dropped
+
 reader_question handoff value reader_q_handoff
 reader_q_handoff() {  # <plan> -> path= and at=
   _reader_last "$1" handoff
