@@ -1118,7 +1118,7 @@ EOF
           if [ -n "$TA_RULED" ]; then
             [ -n "$TA_RULED_AT" ] || ta_ruled "$TA_FOURTH" || exit 1
           elif [ -z "${TA_CALL:-}" ]; then
-            OWED_PROMPT=""; bionic_need owed.sh owed_open && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers approved \
+            OWED_PROMPT=""; bionic_need owed.sh owed_open && OWED_ROOT="$REPO_REAL" OWED_PLAN="$TA_PLAN" owed_open --answers approved --proposes \
               "fourth-fix:$TA_ID" "fourth fix: $TA_ID" "$TA_FOURTH: may $TA_ID fix it too?" >/dev/null 2>&1 || OWED_PROMPT=""
             die "task-add refused — $TA_FOURTH; $TA_ID stands in the plan unborn, the person's to remove; register it on your call, once the second opinion is asked: task-add $TA_ID --born … --call '<what changed in the approach>' --cause '<why>' --belongs '<where>'; or on the person's ruling${OWED_PROMPT:+, asked now: $OWED_PROMPT}: task-add $TA_ID --born … --ruled, once they reply"
             exit 1

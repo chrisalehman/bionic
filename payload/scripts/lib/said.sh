@@ -178,32 +178,39 @@ _said_in() {
       end' "$3" 2>/dev/null
 }
 
-# _said_scan <after|-> <answers|-> <used> <file> -> `<id> TAB <words> TAB <n>`; an ask's second may hold a message
-# before it. An answer's one `<n>`, beside words of its own, stands for a number, digits or `,` grouping thousands:
-# a bare number answers no ask, since a decision's options are numbers.
+# _said_scan <after|-> <answers|-> <used> <file> -> `<id> US <answer> US <n> US <typed>`; an ask's second may hold a
+# message before it. A message answers when it equals an answer, its capitals and a closing stop aside; the answer
+# read is the one stated, and for yes, or 1 where a slot is stated, the first: owed_open states those for a proposal. An answer's one `<n>`, beside words of its own,
+# stands for a number, digits or `,` grouping thousands: a bare number answers no ask, since a decision's options are
+# numbers.
 _said_scan() {
   ( set -o pipefail
     { LC_ALL=C grep -hF '"kind":"human"' -- "$4" || [ "$?" -eq 1 ]; } | jq -nrR --arg after "$1" --arg ans "$2" \
       --arg used "$3" --arg bar "$SAID_BAR" "$_SAID_TYPED_JQ"'
       def ms: (capture("^(?<s>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?<f>[.][0-9]+)?Z$")
         | (.s + "Z" | fromdateiso8601) * 1000 + (((.f // ".0")[1:] + "00")[0:3] | tonumber)) // -1;
+      def norm: ascii_downcase | sub(" ?[.]$"; "");
+      def esc: gsub("(?<c>[.*+?^${}()|\\[\\]\\\\])"; "\\\(.c)");
       (if $after == "-" then 0 else (($after | ms) / 1000 | floor) * 1000 + 1000 end) as $from
       | ($used | split("\n") | map({key: ., value: 1}) | from_entries) as $u
       | [$ans | split(";")[] | fold | rec | select(. != "")] as $a
-      | [$a[] | split("<n>") | select(length == 2 and . != ["", ""]) | map(gsub("(?<c>[.*+?^${}()|\\[\\]\\\\])"; "\\\(.c)"))
-          | "^" + .[0] + "(?<n>[0-9]+|[0-9]{1,3}(,[0-9]{3})+)" + .[1] + "$"] as $s
-      | def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
+      | [$a[] | select(index("<n>") | not)] as $l
+      | [$a[] | split("<n>") | select(length == 2 and . != ["", ""])
+          | {p: .[0], q: .[1], r: ("^" + (.[0] | norm | esc) + "(?<n>[0-9]+|[0-9]{1,3}(,[0-9]{3})+)" + (.[1] | norm | esc) + "$")}] as $s
+      | def yes: norm | sub("^.*: "; "") | . == "yes" or (. == "1" and ($s | length) > 0);
+        def msgs: inputs | fromjson? | objects | select((.uuid | strings) != "" and ($u[.uuid] | not)
           and ((.timestamp | strings | ms) // -1) >= $from) | (said | rec) as $w | select($w != "") | [.uuid, $w];
-        def num($w): first($s[] as $r | $w | capture($r) | .n | gsub(","; "") | tonumber | tostring) // "";
-        [$a[] | select(index("<n>") | not)] as $l
-        | if $ans == "-" then last(msgs) + [""]
-          else first(msgs | . as $m | if any($l[]; . == $m[1]) then $m + [""] else num($m[1]) as $n | select($n != "") | $m + [$n] end) end
-      | join("\t")' )
+        def slot($w): first($s[] as $o | $w | norm | capture($o.r) | [$o.p + .n + $o.q, (.n | gsub(","; "") | tonumber | tostring)]);
+        def num($w): (slot($w) | .[1]) // "";
+        def literal($w): ($w | norm) as $v | first($l[] | select(norm == $v) | if yes then $a[0] else . end);
+        if $ans == "-" then last(msgs) | [.[0], .[1], "", .[1]]
+        else first(msgs | . as $m | (literal($m[1]) | [$m[0], ., num(.), $m[1]]) // (slot($m[1]) | [$m[0], .[0], .[1], $m[1]])) end
+      | join("\u001f")' )
 }
 
 _said_read() {
   local line tx out read=""
-  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""
+  SAID_WORDS=""; SAID_MESSAGE=""; SAID_SESSION=""; SAID_NUM=""; SAID_TYPED=""
   command -v jq >/dev/null 2>&1 && _said_need_slug || return 2
   _SAID_ROOT="$(cd "${2:-.}" 2>/dev/null && pwd -P)" || _SAID_ROOT=""
   while IFS= read -r line; do
@@ -211,7 +218,7 @@ _said_read() {
     tx="$(_said_transcript "$line" "$_SAID_ROOT")" && [ -r "$tx" ] && out="$(_said_scan "$3" "$4" "$5" "$tx")" || continue
     read=1
     [ -n "$out" ] || continue
-    SAID_SESSION="$line"; SAID_MESSAGE="${out%%	*}"; out="${out#*	}"; SAID_WORDS="${out%	*}"; SAID_NUM="${out##*	}"
+    SAID_SESSION="$line"; IFS=$'\037' read -r SAID_MESSAGE SAID_WORDS SAID_NUM SAID_TYPED <<< "$out"
     [ "$4" = - ] || return 0
   done <<SAID_SIDS
 $(_said_sessions "${1:-}")
@@ -220,8 +227,8 @@ SAID_SIDS
   [ -n "$SAID_MESSAGE" ]
 }
 
-# said_answer <key> <plan> <root> -> 0 SAID_WORDS, SAID_MESSAGE, SAID_NUM (a slot's number); 1 none; 2 unread; 3 no
-# answers. Writes nothing:
+# said_answer <key> <plan> <root> -> 0 SAID_WORDS (the answer stated), SAID_MESSAGE, SAID_TYPED (the words typed),
+# SAID_NUM (a slot's number); 1 none; 2 unread; 3 no answers. Writes nothing:
 #   said_answer <key> <plan> <root>, then the act, then owed_close <key> <by> "" "$SAID_MESSAGE"
 said_answer() {
   local k l at ans used

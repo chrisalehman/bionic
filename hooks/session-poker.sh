@@ -185,7 +185,7 @@ usage() {  # [message]
   die "  bash ${HOOK_DIR}/session-poker.sh resume <handoff.md>   the one door: engage this session when it is not, bind the plan the file names, adopt and tick; print the run in a dozen lines (bound, step, agents running, landed since, owed now, watch) and the path of the recap file holding the rest (task-list:, settled:, open:, the step file). A closed or no-run file binds nothing"
   die "  bash ${HOOK_DIR}/session-poker.sh promote <adr|design|requirement> <path>   copy one durable record into the project's tracked home (docs-tracked: in .bionic/config.yaml, docs/ when absent) as <home>/<kind>s/<name>, the run number dropped from the name; a plan, a log or a run record is refused and nothing is copied"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions [--all]   the bound run's rulings, D<n> · \"<reply>\" · <who> <date> · <title>, from record/<wave>/design-ledger.md and the run's log as one list; --all: every run's, keyed by wave, with the ADRs (read-only)"
-  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n>   during a run, append the decision's put to the run's log, ask it with its option numbers, bare and after its name, as the answers, and print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
+  die "  bash ${HOOK_DIR}/session-poker.sh decisions put D<n> '<what is decided>' [<row>…] --options <n> [--recommends <k>] [--grants <k>=<approval>:<words>|<k>=raise:<allowance>:<n>]…   during a run, append the decision's put to the run's log, ask it with its option numbers, bare and after its name, as the answers, the recommended first and yes taking it; ruling option k performs every grant it carries; print its wait line: what an hour's wait moves, from the rows the put names as held, the tasks that read approval:D<n> and the longest chain"
   die "  bash ${HOOK_DIR}/session-poker.sh decisions rule D<n>   during a run, read the person's reply to the decision's ask, the first message they typed after its put that is one of its answers, append the ruling, that reply and who said it, to the run's log and close the ask naming the message; approve D<n> and a release approval card's reply rule through the same writer; a decision already ruled is refused"
   die "  bash ${HOOK_DIR}/session-poker.sh brief <row> [<name>]   render the dispatch brief of that plan row into record/<wave>/briefs/<name>.md (<name> the agent's, else the fill's for the row): the scaffold from the row, the judgment from the task's own section of the plan, the review range, Questions and Lands-red from the reader; it never rewrites a brief it did not render, and never changes the plan"
   exit 2
@@ -780,15 +780,17 @@ $1"; shift ;;
     ;;
   # THE REGISTER. At most one flag, --all.
   decisions)
-    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_OPTIONS=""
+    DC_ALL=no DC_PUT="" DC_TITLE="" DC_HOLDS="" DC_RULE="" DC_REPLY="" DC_OWN="" DC_GRANT="" DC_OPTIONS="" DC_REC=""
     if [ $# -eq 1 ] && [ "$1" = --all ]; then DC_ALL=yes
     elif [ $# -ge 1 ] && [ "$1" = put ]; then
       [ $# -ge 3 ] || usage "decisions put takes the decision's number, what is decided and the rows it holds or --holds none, as in: decisions put D7 'which findings reach the user' T4 T5."
       DC_PUT="$2"; DC_TITLE="$3"; shift 3
       while [ $# -gt 0 ]; do
         case "$1" in
-          --grants) { [ $# -ge 2 ] && [ -z "$DC_GRANT" ]; } || usage "decisions put takes one --grants and its value."
-            DC_GRANT="$2"; shift 2 ;;
+          --grants) [ $# -ge 2 ] || usage "decisions put takes --grants and its value, once for each grant."
+            DC_GRANT+="${DC_GRANT:+$'\n'}$2"; shift 2 ;;
+          --recommends) { [ $# -ge 2 ] && [ -z "$DC_REC" ]; } || usage "decisions put takes one --recommends and the option's number."
+            DC_REC="$2"; shift 2 ;;
           --options) { [ $# -ge 2 ] && [ -z "$DC_OPTIONS" ]; } || usage "decisions put takes one --options and the number of options."
             DC_OPTIONS="$2"; shift 2 ;;
           *) DC_HOLDS+="${DC_HOLDS:+ }$1"; shift ;;

@@ -387,7 +387,7 @@ whole_run_at_head() {
     sum="$(cksum < "$PV_PLAN")"
     diff -u --label approved --label amended "${AM_KEPT:-/dev/null}" "$PV_PLAN"
     OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_close approve:step3 "plan-amend" >/dev/null 2>&1
-    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved approve:step3 "approval: an amendment of the plan" \
+    OWED_ROOT="$PV_REPO" OWED_PLAN="$PV_PLAN" owed_open --answers approved --proposes approve:step3 "approval: an amendment of the plan" \
       'Do you approve this change to the plan?' "$sum" >/dev/null 2>&1
     if [ "$(owed_drawn approve:step3 "$PV_PLAN" "$PV_REPO" 2>/dev/null)" != "$sum" ]; then
       die "REFUSED — the change could not be asked in the run's log of $PV_PLAN; nothing was asked or adopted. Fix: make the record directory beside the plan writable, then run again: session-poker.sh plan-amend"
@@ -1823,7 +1823,7 @@ DSP_READINGS
       case "$FR_A" in ''|*[!0-9]*) FR_A=0 ;; esac
       if [ "$FR_N" -ge $(( FR_M + FR_A )) ]; then
         FR_PAST="budget runs: $FR_N of $FR_M ran, and its rule of $FR_A over is spent"
-        proof_owed open --answers "run it;raise runs to <n>" budget:runs "budget: runs" "$FR_PAST: the person rules"
+        proof_owed open --answers "run it;raise runs to <n>" --proposes budget:runs "budget: runs" "$FR_PAST: the person rules"
         die "REFUSED — $FR_PAST, so the ask budget:runs is the person's; on their reply run regression-run --starter person --reason '<their words>'. Nothing was run."
         exit 1
       fi

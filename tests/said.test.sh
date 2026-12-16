@@ -212,7 +212,7 @@ sw_world said-slot
 sw_open "$SW_ASK" approve:size-room 'size-room <n>'
 sw_open "$SW_ASK" raise:fix-cap 'raise fix.cap to <n>'
 sw_open "$SW_ASK" approve:bare '<n>'
-for w in size-room 'size-room 2-3' 'size-room 1,2' 'size-room 22,000 please' 'size-room 22,000.' 'size-room T9' 22,000 \
+for w in size-room 'size-room 2-3' 'size-room 1,2' 'size-room 22,000 please' 'size-room 22,000..' 'size-room T9' 22,000 \
          'raise fixXcap to 4'; do sw_typed 2026-01-01T10:11:00.000Z "$w"; done
 expect_eq "SL1: no number, a part that is none, words around it, or a bare number answer nothing (1)" "1|||" "$(sw_n approve:size-room)"
 expect_eq "SL1b: …the answer's other words are words, never a pattern (1)" "1|||" "$(sw_n raise:fix-cap)"
@@ -222,6 +222,65 @@ sw_typed 2026-01-01T10:12:30.000Z 'raise fix.cap to 007'; SL_R="$SW_ID"
 expect_eq "SL2: the message with the number where <n> stands, folded, its number with no comma (0)" "0|size-room 22,000|$SL_ID|22000" "$(sw_n approve:size-room)"
 expect_eq "SL2b: …a slot inside the answer reads the number there, as written in digits (0)" "0|raise fix.cap to 007|$SL_R|7" "$(sw_n raise:fix-cap)"
 expect_eq "SL3: an answer with no slot sets no number (0)" "0" "$(sw_open "$SW_ASK" approve:step2 approved; sw_typed 2026-01-01T10:13:00.000Z approved; sw_n approve:step2 | cut -d'|' -f1,4 | tr -d '|')"
+
+section "YES — an ask that proposes takes yes as its first answer; one that proposes nothing, or leaves the machine, does not"
+# fails-when: yes is read as itself and not as the proposal; a number's ask takes no 1, or an approval does; a second
+# ask taking yes states it bare; the release, a waiver or a goal takes yes; capitals or a closing stop break a match.
+sw_prop() { sw_owed "$1" owed_open --answers "$3" --proposes "$2" "ask $2" "Answer $2?" >/dev/null; }  # <instant> <key> <answers>
+sw_y() { ( cd "$RP" && CLAUDE_CONFIG_DIR="$RC_CFG" CLAUDE_CODE_SESSION_ID="$RSID" said_answer "$1" "$SW_PLAN" "$RP" 2>/dev/null; printf '%s|%s|%s|%s|%s' "$?" "$SAID_WORDS" "$SAID_MESSAGE" "$SAID_NUM" "$SAID_TYPED" ); }
+sw_ans() { sw_owed "$SW_ASK" owed_answers_of "$1" | paste -sd';' -; }
+sw_world said-yes
+sw_prop "$SW_ASK" approve:step2 approved
+expect_eq "YS1: an approval that proposes states yes after its answer, and no 1" "approved;yes" "$(sw_ans approve:step2)"
+sw_typed 2026-01-01T10:11:00.000Z yes; YS_ID="$SW_ID"
+expect_eq "YS1b: yes is its first answer, the message's id and its typed words kept (0)" "0|approved|$YS_ID||yes" "$(sw_y approve:step2)"
+sw_owed 2026-01-01T10:12:00Z bash -c '. "$1/loader.sh" && bionic_need said.sh said_answer && bionic_need owed.sh owed_close \
+  && CLAUDE_CONFIG_DIR="$2" CLAUDE_CODE_SESSION_ID="$3" said_answer approve:step2 "$4" "$5" && owed_close approve:step2 approve "" "$SAID_MESSAGE"' \
+  _ "$BIONIC_SCRIPTS_DIR/payload/scripts/lib" "$RC_CFG" "$RSID" "$SW_PLAN" "$RP"
+sw_close() { /usr/bin/grep -F "|key=$1|" "$(run_log "$SW_PLAN")" | /usr/bin/grep -F '|reply=approve|' | /usr/bin/grep -F "|message=$YS_ID"; }  # <key>
+expect_eq "YS1c: the close of the ask read holds the message's id and the word typed" "1" "$(sw_close approve:step2 | /usr/bin/grep -c '|typed=yes')"
+sw_prop "$SW_ASK" approve:step1 approved
+sw_owed 2026-01-01T10:13:00Z owed_close approve:step1 approve "" "$YS_ID"
+expect_eq "YS1d: …and a close naming an id no read set holds the id and no typed words" "1|0" \
+  "$(sw_close approve:step1 | /usr/bin/grep -c .)|$(sw_close approve:step1 | /usr/bin/grep -c 'typed=')"
+sw_world said-yes-budget
+sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
+expect_eq "YS2: a budget's ask proposes its number first, keeps the slot, and takes yes and 1" \
+  "raise tests to 1,300;raise tests to <n>;yes;1" "$(sw_ans budget:tests)"
+sw_typed 2026-01-01T10:11:00.000Z 1
+expect_eq "YS2b: 1 is the raise it proposes, at its number (0)" "0|raise tests to 1,300|$SW_ID|1300|1" "$(sw_y budget:tests)"
+sw_world said-yes-other
+sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
+sw_typed 2026-01-01T10:11:00.000Z 'raise tests to 2,000'
+expect_eq "YS2c: …and another number is the slot's (0)" "0|raise tests to 2,000|$SW_ID|2000" "$(sw_y budget:tests | cut -d'|' -f1-4)"
+sw_world said-yes-two
+sw_prop "$SW_ASK" budget:tests 'raise tests to 1,300;raise tests to <n>'
+sw_prop "$SW_ASK" budget:code 'raise code to 900;raise code to <n>'
+expect_eq "YS4: a second ask that proposes, while one holds yes and 1, states them with its name" \
+  "raise code to 900;raise code to <n>;code: yes;code: 1" "$(sw_ans budget:code)"
+expect_contains "YS4b: …and the line it prints says so, before any answer" '"code: yes"' \
+  "$(sw_owed "$SW_ASK" owed_lines | /usr/bin/grep -F '|key=budget:code|' | tail -1)"
+sw_typed 2026-01-01T10:11:00.000Z yes; YS_A="$SW_ID"
+sw_typed 2026-01-01T10:12:00.000Z 'code: yes'; YS_B="$SW_ID"
+expect_eq "YS4c: yes answers the first (0)" "0|raise tests to 1,300|$YS_A" "$(sw_y budget:tests | cut -d'|' -f1-3)"
+expect_eq "YS4d: …and its name's yes the second (0)" "0|raise code to 900|$YS_B" "$(sw_y budget:code | cut -d'|' -f1-3)"
+sw_world said-yes-none
+sw_prop "$SW_ASK" approve:release approved
+sw_prop "$SW_ASK" waive:kinds waive
+sw_open "$SW_ASK" goal:G1 'keep the target;change course'
+expect_eq "YS5: the release approval and a waiver state no yes, though asked to" "approved|waive" "$(sw_ans approve:release)|$(sw_ans waive:kinds)"
+sw_typed 2026-01-01T10:11:00.000Z yes
+expect_eq "YS5b: yes answers neither, nor a missed goal (1 1 1)" "1 1 1" \
+  "$(for k in approve:release waive:kinds goal:G1; do sw_y "$k" | cut -d'|' -f1; done | paste -sd' ' -)"
+sw_typed 2026-01-01T10:12:00.000Z 'Change course.'
+expect_eq "YS5c: …which its own answer does (0)" "0|change course" "$(sw_y goal:G1 | cut -d'|' -f1-2)"
+sw_world said-yes-case
+sw_prop "$SW_ASK" approve:step2 approved
+sw_open "$SW_ASK" approve:size-room 'size-room <n>'
+sw_typed 2026-01-01T10:11:00.000Z 'YES.'
+sw_typed 2026-01-01T10:12:00.000Z 'Size-Room 22,000.'
+expect_eq "YS6: capitals and a closing stop do not matter to yes (0)" "0|approved" "$(sw_y approve:step2 | cut -d'|' -f1-2)"
+expect_eq "YS6b: …nor to a slot, its number read (0)" "0|size-room 22,000|22000" "$(sw_y approve:size-room | cut -d'|' -f1,2,4)"
 
 section "USED-ONCE — a message recorded as one ask's answer answers no other"
 # fails-when: the close leaves out the message's id, reader_ask_rounds drops it, or said_answer reads past it.

@@ -2028,7 +2028,7 @@ _card_owe() {  # <step 0-3> <artifact path as given> -> always 0, prints nothing
     OWED_ROOT="$root" OWED_SID="$sid" owed_close "approve:step$m" "card.sh step$n" >/dev/null 2>&1
     m=$((m + 1))
   done
-  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 \
+  OWED_ROOT="$root" OWED_SID="$sid" owed_open --answers "$CARD_ANSWERS" --proposes "approve:step$n" "$t" "$q" "$(cksum < "$plan")" >/dev/null 2>&1 \
     && CARD_OWED=yes && CARD_PROMPT="$OWED_PROMPT"
   return 0
 }

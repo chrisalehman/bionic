@@ -616,8 +616,14 @@ door_land "$DO" "$DL_PR"
 expect_eq "(ov2) 4000 over an amount of 0, a rule of 3000: refused, the branch unmoved, the check's line past" "2 $DO_H0 1" \
   "$DOOR_RC $(dl_head "$DO") $(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -cF 'overrun: tests 4000/0 · past 3000')"
 expect_eq "(ov2b) …one ask budget:tests naming budget, row, number and rule" "1" "$(dl_n "$DO" 'ask|key=budget:tests|.*|title=budget: tests of T1|prompt=tests 4000/0 at the landing of T1, .*rule of 3000')"
+expect_eq "(ov2p) …proposing the rule that lets it in, so yes or 1 raises it, the slot kept for another number" \
+  "1" "$(dl_n "$DO" 'ask|key=budget:tests|.*|prompt=.*raise tests to 4000 lets T1 in.*|answers=raise tests to 4000;raise tests to <n>;yes;1$')"
+DL_OVQ="$(dl_lib "$DO" worktree.sh _wt_overruns "$DO" "$DO_P" T7 past 'overrun: code 4321/1000 · past 3000'; dl_record "$DO" | /usr/bin/grep -F '|key=budget:code|')"
+expect_contains "(ov2q) …the smallest such rule rounded up to two figures, 3321 to 3400, said in the ask" \
+  "raise code to 3400 lets T7 in" "$DL_OVQ"
+expect_contains "(ov2r) …and its first answer" "answers=raise code to 3400;raise code to <n>;" "$DL_OVQ"
 door_land "$DO" "$DL_PR"
-expect_eq "(ov2c) a second refusal opens none: one ask, and no overrun line (ov1 reads one)" "2|1|0" "$DOOR_RC|$(dl_n "$DO" 'ask|key=budget:')|$(dl_n "$DO" overrun)"
+expect_eq "(ov2c) a second refusal opens none: one ask, and no overrun line (ov1 reads one)" "2|1|0" "$DOOR_RC|$(dl_n "$DO" 'ask|key=budget:tests')|$(dl_n "$DO" overrun)"
 door_run "$DO" bash "$DOOR_POKER" release-approval --preview
 expect_contains "(o4a) while it is open the release card lists it aside, in its own words" "tests 4000/0 at the landing of T1" "$DOOR_OUT"
 dl_lines "$(( DA_ROOM + 2000 ))" > "$DL_PR/tests/big.test.sh" && dl_commit "$DL_PR" "tests cut inside the rule"

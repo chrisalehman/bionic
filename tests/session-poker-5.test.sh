@@ -295,6 +295,33 @@ for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room
   expect_eq "GR-5 a grant malformed or of no approval a row reads ($g) is refused, the log unchanged" "1|1|$GR_SUM" "$RC|$(grep -c -- '--grants takes' <<< "$OUT")|$(cksum < "$LG")"
 done
 
+section "§RECOMMEND: a decision put with its recommended option takes yes as that option, and its number alone performs every grant it carries, raises and budgets among them"
+# fails-when: the recommended option is not the ask's first answer or yes is not stated; yes or the number performs one
+# grant of several, or none; a budget raised by the ruling leaves its ask open; a recommendation no option is is written.
+RR="$(make_repo recommend)"; PR="$(s34_plan "$RR" 4)"; LR="$(run_log "$PR")"
+sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^parallel-budget: .*/&\noverrun-tests: 3000/' "$PR" > "$PR.t"; mv "$PR.t" "$PR"
+rc_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RR" decisions put "$1" 'the budgets' --holds none --options 2 "${@:2}"; }
+rc_raise() { grep -c "|ev=raise|allowance=$1|from=[0-9]*|to=$2|by=$GIT_AUTHOR_NAME|said=$3|" "$LR"; }
+OWED_ROOT="$RR" OWED_PLAN="$PR" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "raise tests to 4000;raise tests to <n>" --proposes budget:tests "budget: tests of T2" q' _ "$SP_SCR/lib"
+rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:fix-cap:6
+expect_eq "REC-1 the ask states the recommended option first, then each named, yes and 1 in the name budget:tests left them" \
+  "0|2;D1: 1;D1: 2;D1: yes" "$RC|$(sp_answers decide:D1 "$PR" "$RR")"
+expect_eq "REC-1b …and the put records each grant" "1" "$(grep -c '|d=D1|verb=put|.*|grants=2=raise:overrun-tests:5,000;2=raise:fix-cap:6|' "$LR")"
+SAID_AT="$GR_AT" said_as typed "$RR" 'D1: Yes.'; spoke "$RR" decisions rule D1
+expect_eq "REC-2 \"D1: yes\" rules D1 as option 2, raising the tests budget to 5000 and the fix cap to 6, and closes the budget's ask" \
+  "0|1|1|1|0" "$RC|$(grep -c '|d=D1|verb=ruled|said=2|' "$LR")|$(rc_raise overrun-tests 5000 2)|$(rc_raise fix-cap 6 2)|$(sp_answers budget:tests "$PR" "$RR" | grep -c .)"
+expect_contains "REC-2b …and says each raise it made" "raised: overrun-tests · 3000 to 5000 · via D1" "$OUT"
+rc_put D2 --recommends 1 --grants 1=raise:fix-cap:8 --grants 1=size-room:22,000
+SAID_AT="$GR_AT" said_as typed "$RR" 1; spoke "$RR" decisions rule D2
+expect_eq "REC-3 the recommended number alone performs both grants, a raise and an approval" "0|1|1" \
+  "$RC|$(rc_raise fix-cap 8 1)|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
+rc_put D3 --grants 1=size-room:22,000
+expect_eq "REC-4 a decision put with no recommendation states no yes" "0|1;2;D3: 1;D3: 2" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
+for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '--grants 1=raise:fix-cap:many'; do
+  RC_SUM="$(cksum < "$LR")"; rc_put D4 $g
+  expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
+done
+
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
 # fails-when: the tick stays silent while a fact fails; it says CARD-EARLY on a settled run, or with no open
 # integrate row; its line is not the card's own.
@@ -833,8 +860,8 @@ expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
 rg_ask() { sp_answers "fourth-fix:$1" "$PEX" "$REX"; }
 RG_A="$(rg_ask T25)"
-expect_eq "RG-2c …and it asks the person: the ask fourth-fix:T25 is open stating one answer, and the refusal prints its reply line" "1|1" \
-  "$(printf '%s' "$RG_A" | grep -c '^[^;][^;]*$')|$(printf '%s' "$OUT" | /usr/bin/grep -cF "Reply \"$RG_A\".")"
+expect_eq "RG-2c …and it asks the person: the ask fourth-fix:T25 is open proposing the fix, which yes takes, and the refusal prints its reply line" "approved;yes|1" \
+  "$RG_A|$(printf '%s' "$OUT" | /usr/bin/grep -cF 'Reply "approved" or "yes".')"
 rg_ruled() { spoke "$REX" task-add "$1" --born 'review S2 on' --ruled "${@:2}"; }
 rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
 rg_ruled T25
@@ -842,10 +869,10 @@ expect_eq "RG-3 --ruled with no reply typed is refused (exit 1), nothing born, t
 RG_AT=2030-01-01T00:00:00.000Z
 SAID_AT="$RG_AT" said_as typed "$REX" 'yes, fix shared.sh a fourth time'; rg_ruled T25
 expect_eq "RG-3b …and so are words that are not its answer" "1|0" "$RC|$(rg_born T25)"
-SAID_AT="$RG_AT" said_as typed "$REX" "$RG_A"; RG_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"; rg_ruled T25
-expect_eq "RG-4 the person's answer rules the fourth fix: born (exit 0), the ask closed naming the message" "0|1|0|1" \
+SAID_AT="$RG_AT" said_as typed "$REX" 'Yes'; RG_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"; rg_ruled T25
+expect_eq "RG-4 the person's yes rules the fourth fix: born (exit 0), the ask closed naming the message" "0|1|0|1" \
   "$RC|$(rg_born T25)|$(rg_ask T25 | grep -c .)|$(grep -c "|ev=ask|key=fourth-fix:T25|.*|message=$RG_M" "$(plan_fixture_log "$PEX")")"
-expect_contains "RG-4b …its born event carries who ruled and the reply" "|by=$GIT_AUTHOR_NAME|ruled=$RG_A|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
+expect_contains "RG-4b …its born event carries who ruled and the answer proposed" "|by=$GIT_AUTHOR_NAME|ruled=approved|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
 rg_ruled T26 'yes'
 expect_eq "RG-4c --ruled takes no words: the usage error (exit 2)" "2" "$RC"
 ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
