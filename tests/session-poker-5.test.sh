@@ -247,37 +247,79 @@ RS_T=$(($(date +%s) + 3600)); rs_at() { BIONIC_NOW_EPOCH=$((RS_T + $1)) rs_owed 
 for k in decide:D3:600 gate:push:300 decide:goal:stops:1200; do rs_at 0 owed_open "${k%:*}" t r; rs_at "${k##*:}" owed_close "${k%:*}" ruling; done
 expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: three stops, 15 minutes" "3 15" "$(rs_owed owed_stops "$PS" | tr '\t' ' ')"
 
-section "§GRANTS: a put names the approval one option grants, and the person's typed ruling of that option records it in the put's words, via the decision"
-# fails-when: an approval is written for the ruling alone, another option, the orchestrator's call or words not typed; a bad grant is put.
+section "§GRANTS: a decision's ask states its options, a reply may open on its name; decisions rule reads the person's reply to it, and a granted approval keeps the grant's text under its own field"
+# fails-when: the ask states an answer twice; the rule takes words, rules with no reply, or on a reply
+# naming another decision; an approval is written for another option or the orchestrator's call; the grant's text is
+# recorded as the person's word; the ruling prints the reply.
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$PG" > "$PG.t"; mv "$PG.t" "$PG"
+# Every reply is typed after every ask the section opens, so only the answers decide what a reply answers.
+GR_AT=2030-01-01T00:00:00.000Z
 gr_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RG" decisions put "$1" 'the room: 1 allow, 2 hold' --holds none --grants "${2:-1=size-room:22,000}" --options 2; GR_P=$RC; }
-gr_rule() { LOG_AT=2026-01-01T10:01:00Z spoke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
+gr_rule() { spoke "$RG" decisions rule "$@"; printf '%s|%s|%s' "$GR_P" "$RC" "$(grep -c "|ev=approval|key=size-room|.*|via=$1|" "$LG")"; }
+gr_typed() { SAID_AT="$GR_AT" said_as typed "$@"; }
 gr_ask() { bash "$SP_SCR/reader.sh" "$PG" asks | grep -c 'key=approve:size-room|'; }
-gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open approve:size-room t r' _ "$SP_SCR/lib"; }
+# <key> <plan> <root> -> the open ask's answers, `;`-joined, read by lib/owed.sh owed_answers_of
+sp_answers() { bash -c '. "$1/owed.sh" >/dev/null 2>&1 && owed_answers_of "$2" "$3" "$4"' _ "$SP_SCR/lib" "$@" | paste -sd';' -; }
+gr_answers() { sp_answers "decide:$1" "$PG" "$RG"; }
+gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"; }
 gr_asked "$RG" "$PG"
-said_as typed "$RG" 1 2; gr_put D1; GR_ASK="$(gr_ask)"
-expect_eq "GR-1 the typed 1 rules D1 and writes the approval in the put's words, by the person, via D1, which the room reads, its ask closed" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0" \
-  "$(gr_rule D1 1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=22,000|n=22000|via=D1|" "$LG")|$(bash "$SP_SCR/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)"
-gr_put D2; expect_eq "GR-2 a typed 2 grants nothing" "0|0|0" "$(gr_rule D2 2)"
-# fails-when: a grant reads the first digits, so an id in the reply grants option 2.
-GR_N=6; for r in 'D%s: 2|1' 'D5: 1. D%s: what about T2 first?|0' 'D%s: not until REQ-2 is settled|0' 'D5: 1, and a question on D%s|0' 'D%s option 2|1'; do
-  GR_D="D$GR_N"; GR_W="$(printf "${r%|*}" "$GR_N")"; said_as typed "$RG" "$GR_W"; gr_put "$GR_D" '2=size-room:22,000'
-  expect_eq "GR-6 \"$GR_W\" grants $GR_D's option 2 only where 2 is the word after $GR_D (${r#*|})" "0|0|${r#*|}" "$(gr_rule "$GR_D" "$GR_W")"; GR_N=$((GR_N + 1)); done
-said_as typed "$RG" 'D11: 1 | go'; gr_put D11; GR_W="$(gr_rule D11 'D11: 1 | go')"; poke "$RG" decisions
-expect_eq "GR-8 a ruling holding a bar is written as ¦ and listed" "0|0|1|1" "$GR_W|$(grep -cF "D11 · \"D11: 1 ¦ go\" · $GIT_AUTHOR_NAME " <<< "$OUT")"
-# fails-when: the room is read from the message, so its T9 is the room.
+gr_put D1; GR_ASK="$(gr_ask)"
+expect_eq "GR-0 a decision's ask states its option numbers, each once" "1;2" "$(gr_answers D1)"
+expect_eq "GR-0b with no reply typed, the rule records nothing and the ask stays open (exit 1)" "0|1|0|0|1" \
+  "$(gr_rule D1)|$(grep -c '|d=D1|verb=ruled|' "$LG")|$(gr_answers D1 | grep -c .)"
+gr_typed "$RG" 1; GR_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
+expect_eq "GR-1 the typed 1 rules D1 and writes the approval by the person, their reply its word, the put's text its grant, via D1, which the room reads, both asks closed, the decision's naming the message" "0|0|1|1|1|1|22000 $GIT_AUTHOR_NAME|1|0|1" \
+  "$(gr_rule D1)|$(grep -c '|d=D1|verb=put|by=orchestrator|.*|grants=1=size-room:22,000|' "$LG")|$(grep -c "|d=D1|verb=ruled|said=1|message=$GR_M|by=$GIT_AUTHOR_NAME|" "$LG")|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=1|grant=22,000|n=22000|via=D1|" "$LG")|$(bash "$SP_SCR/card.sh" size-room "$PG")|$GR_ASK|$(gr_ask)|$(grep -c "|ev=ask|key=decide:D1|.*|message=$GR_M" "$LG")"
+gr_put D2; gr_typed "$RG" 2; expect_eq "GR-2 a typed 2 rules D2 and grants nothing" "0|0|0|1" "$(gr_rule D2)|$(grep -c '|d=D2|verb=ruled|said=2|' "$LG")"
+# fails-when: a reply naming one decision answers another, or the named form is stated twice.
+gr_put D6 '2=size-room:22,000'; gr_put D7
+expect_eq "GR-6 D7, put while D6 holds 1 and 2, states each answer once, with its name" "D7: 1;D7: 2" "$(gr_answers D7)"
+gr_typed "$RG" 'D7: 1'; GR_6="$(gr_rule D6)"; GR_7="$(gr_rule D7)"
+expect_eq "GR-6b \"D7: 1\" answers D7 alone: D6 none (exit 1), D7 ruled and granted (exit 0)" "0|1|0|0|0|1" "$GR_6|$GR_7"
+gr_typed "$RG" 'D6: 2'; spoke "$RG" decisions rule D6; GR_6="$RC|$(grep -c '|ev=approval|key=size-room|.*|via=D6|' "$LG")"
+expect_eq "GR-6c …and \"D6: 2\" rules D6, granting its option 2, and the ruling prints no reply" "0|1|0" "$GR_6|$(grep -c 'D6: 2' <<< "$OUT")"
+expect_contains "GR-6d …the ruling names the option it read (GR-6c read the same output)" "ruled: D6 · option 2" "$OUT"
+# fails-when: the room is read from words around the number, or a number passed to the verb.
 R7="$(make_repo room)"; P7="$(s34_plan "$R7" 4)"; L7="$(run_log "$P7")"
 sed 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' "$P7" > "$P7.t"; mv "$P7.t" "$P7"
-said_as typed "$R7" 'room for T9: 3,000'; gr_asked "$R7" "$P7"; spoke "$R7" approve size-room 9 'room for T9: 3,000'; GR_R="$RC|$(grep -c '|key=size-room|' "$L7")"
-spoke "$R7" approve size-room 3000 'room for T9: 3,000'
-expect_eq "GR-7 approve size-room records the room stated beside the message only where it stands there whole: 9 refused, 3000 taken and read" "1|0|0|1|3000 $GIT_AUTHOR_NAME" \
-  "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|.*said=room for T9: 3,000|n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
+gr_asked "$R7" "$P7"; spoke "$R7" approve size-room 3000; GR_R="$RC"
+gr_typed "$R7" 'room for T9: 3,000'; spoke "$R7" approve size-room; GR_R="$GR_R|$RC|$(grep -c '|key=size-room|' "$L7")"
+gr_typed "$R7" 'size-room 3,000'; spoke "$R7" approve size-room
+expect_eq "GR-7 approve size-room takes no number, and records the one in the person's answer to its ask: words around it answer nothing, the stated form is taken and read" "2|1|0|0|1|3000 $GIT_AUTHOR_NAME" \
+  "$GR_R|$RC|$(grep -c "|key=size-room|by=$GIT_AUTHOR_NAME|said=size-room 3,000|.*n=3000|" "$L7")|$(bash "$SP_SCR/card.sh" size-room "$P7")"
 gr_put D3; expect_eq "GR-3 the orchestrator's 1 grants nothing" "0|0|0" "$(gr_rule D3 --own 1 --cause c --belongs b --adds 0)"
-gr_put D4; expect_eq "GR-4 a 1 the person did not type grants nothing" "0|1|0" "$(gr_rule D4 '1, typed nowhere')"
+gr_put D4; gr_typed "$RG" 1; expect_eq "GR-4 a reply passed to the verb is the usage error (exit 2): nothing ruled" "0|2|0|0" "$(gr_rule D4 1)|$(grep -c '|d=D4|verb=ruled|' "$LG")"
 for g in 1=merge-room:5 1=size-room x=size-room:5 '1=size-room:a|b' '1=size-room:room to 22,000' '1=size-room:22,000 characters'; do
   GR_SUM="$(cksum < "$LG")"; gr_put D5 "$g"
   expect_eq "GR-5 a grant malformed or of no approval a row reads ($g) is refused, the log unchanged" "1|1|$GR_SUM" "$RC|$(grep -c -- '--grants takes' <<< "$OUT")|$(cksum < "$LG")"
+done
+
+section "§RECOMMEND: a decision put with its recommended option takes yes as that option, and its number alone performs every grant it carries, raises and budgets among them"
+# fails-when: the recommended option is not the ask's first answer or yes is not stated; yes or the number performs one
+# grant of several, or none; a budget raised by the ruling leaves its ask open; a recommendation no option is is written.
+RR="$(make_repo recommend)"; PR="$(s34_plan "$RR" 4)"; LR="$(run_log "$PR")"
+sed -e 's/| T1, T2 | 30/| T1, T2, approval:size-room | 30/' -e 's/^parallel-budget: .*/&\noverrun-tests: 3000/' "$PR" > "$PR.t"; mv "$PR.t" "$PR"
+rc_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RR" decisions put "$1" 'the budgets' --holds none --options 2 "${@:2}"; }
+rc_raise() { grep -c "|ev=raise|allowance=$1|from=[0-9]*|to=$2|by=$GIT_AUTHOR_NAME|said=$3|" "$LR"; }
+OWED_ROOT="$RR" OWED_PLAN="$PR" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "raise tests to 4000;raise tests to <n>" --proposes budget:tests "budget: tests of T2" q' _ "$SP_SCR/lib"
+rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:fix-cap:6
+expect_eq "REC-1 the ask states the recommended option first, then the other, yes and 1 in the name budget:tests left them" \
+  "0|2;D1: 1;D1: yes" "$RC|$(sp_answers decide:D1 "$PR" "$RR")"
+expect_eq "REC-1b …and the put records each grant" "1" "$(grep -c '|d=D1|verb=put|.*|grants=2=raise:overrun-tests:5,000;2=raise:fix-cap:6|' "$LR")"
+SAID_AT="$GR_AT" said_as typed "$RR" 'D1: Yes.'; spoke "$RR" decisions rule D1
+expect_eq "REC-2 \"D1: yes\" rules D1 as option 2, raising the tests budget to 5000 and the fix cap to 6, and closes the budget's ask" \
+  "0|1|1|1|0" "$RC|$(grep -c '|d=D1|verb=ruled|said=2|' "$LR")|$(rc_raise overrun-tests 5000 2)|$(rc_raise fix-cap 6 2)|$(sp_answers budget:tests "$PR" "$RR" | grep -c .)"
+expect_contains "REC-2b …and says each raise it made" "raised: overrun-tests · 3000 to 5000 · via D1" "$OUT"
+rc_put D2 --recommends 1 --grants 1=raise:fix-cap:8 --grants 1=size-room:22,000
+SAID_AT="$GR_AT" said_as typed "$RR" 1; spoke "$RR" decisions rule D2
+expect_eq "REC-3 the recommended number alone performs both grants, a raise and an approval" "0|1|1" \
+  "$RC|$(rc_raise fix-cap 8 1)|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
+rc_put D3 --grants 1=size-room:22,000
+expect_eq "REC-4 a decision put with no recommendation states no yes" "0|1;2" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
+for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '--grants 1=raise:fix-cap:many'; do
+  RC_SUM="$(cksum < "$LR")"; rc_put D4 $g
+  expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
 done
 
 section "§EARLY-TICK: the tick says CARD-EARLY as advice beside its WAIT lines while an integrate row is open (wave-38 T3; REQ-1 AC-1.2; D20)"
@@ -804,29 +846,38 @@ expect_contains "RT-1b …naming the row as registered already" "T6 is registere
 expect_contains "RT-1c …and saying to change it with plan-amend" "plan-amend" "$OUT"
 unbound
 
-section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's typed ruling admits a fourth"
+section "§REGISTRY: the per-file cap does not count a file every test row must touch, and still counts any other; the person's reply to the fourth fix's ask admits a fourth"
 # fails-when: a fourth review-born row touching tests/CENSUS.md is refused as a fourth fix on it, or a fourth row on an
-# ordinary shared path is admitted, or its refusal names another path; a ruling is taken on words never typed or with
-# no refusal on record, or the born event drops the words or who ruled.
+# ordinary shared path is admitted, or its refusal names another path; the refusal opens no ask stating its answer; a
+# ruling is taken with no reply, on words not its answer, or with no ask open; the born event drops the reply or who
+# ruled, or the ask is closed without the message.
 bound 180
 for RG_I in 1 2 3; do ex_add T2$RG_I "tests/CENSUS.md,lib/r$RG_I.sh,lib/shared.sh" 'review S2 on'; done
 ex_add T24 "tests/CENSUS.md,lib/r4.sh" 'review S2 on'
 expect_eq "RG-1 a fourth born row touching tests/CENSUS.md, three rows already fixing it, is admitted (exit 0)" "0" "$RC"
-# Refused before the fixture prompt's 10:05 stamp, so the words typed then answer the refusal.
-LOG_AT=2026-01-01T10:00:00Z ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
+ex_add T25 "tests/CENSUS.md,lib/shared.sh" 'review S2 on'
 expect_eq "RG-2 control: a fourth on lib/shared.sh, three rows already fixing it, is refused (exit 1)" "1" "$RC"
 expect_contains "RG-2b …naming lib/shared.sh and the three rows" "a fourth fix on lib/shared.sh: T21, T22, T23 already fix it" "$OUT"
-rg_ruled() { spoke "$REX" task-add "$1" --born 'review S2 on' --ruled "$2"; }
+rg_ask() { sp_answers "fourth-fix:$1" "$PEX" "$REX"; }
+RG_A="$(rg_ask T25)"
+expect_eq "RG-2c …and it asks the person: the ask fourth-fix:T25 is open proposing the fix, which yes takes, and the refusal prints its reply line" "approved;yes|1" \
+  "$RG_A|$(printf '%s' "$OUT" | /usr/bin/grep -cF 'Reply "approved" or "yes".')"
+rg_ruled() { spoke "$REX" task-add "$1" --born 'review S2 on' --ruled "${@:2}"; }
 rg_born() { log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep -c "ev=born|row=$1|"; }
-RG_W='yes, fix shared.sh a fourth time'
-rg_ruled T25 "$RG_W"
-expect_eq "RG-3 a ruling on words the person never typed is refused (exit 1), nothing born" "1|0" "$RC|$(rg_born T25)"
-said_as typed "$REX" "$RG_W"; rg_ruled T25 "$RG_W"
-expect_eq "RG-4 after the refusal, the typed words rule the fourth fix: born (exit 0)" "0|1" "$RC|$(rg_born T25)"
-expect_contains "RG-4b …its born event carries who ruled and the words" "|by=$GIT_AUTHOR_NAME|ruled=$RG_W|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
+rg_ruled T25
+expect_eq "RG-3 --ruled with no reply typed is refused (exit 1), nothing born, the ask open" "1|0|1" "$RC|$(rg_born T25)|$(rg_ask T25 | grep -c .)"
+RG_AT=2030-01-01T00:00:00.000Z
+SAID_AT="$RG_AT" said_as typed "$REX" 'yes, fix shared.sh a fourth time'; rg_ruled T25
+expect_eq "RG-3b …and so are words that are not its answer" "1|0" "$RC|$(rg_born T25)"
+SAID_AT="$RG_AT" said_as typed "$REX" 'Yes'; RG_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"; rg_ruled T25
+expect_eq "RG-4 the person's yes rules the fourth fix: born (exit 0), the ask closed naming the message" "0|1|0|1" \
+  "$RC|$(rg_born T25)|$(rg_ask T25 | grep -c .)|$(grep -c "|ev=ask|key=fourth-fix:T25|.*|message=$RG_M" "$(plan_fixture_log "$PEX")")"
+expect_contains "RG-4b …its born event carries who ruled and the answer proposed" "|by=$GIT_AUTHOR_NAME|ruled=approved|" "$(log_untag < "$(plan_fixture_log "$PEX")" | /usr/bin/grep 'ev=born|row=T25|')"
+rg_ruled T26 'yes'
+expect_eq "RG-4c --ruled takes no words: the usage error (exit 2)" "2" "$RC"
 ex_add T26 lib/shared.sh 'review S2 on'; RG_L="$(plan_fixture_log "$PEX")"
-/usr/bin/grep -v 'ev=unborn|row=T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26 "$RG_W"
-expect_eq "RG-5 a ruling with no refusal of the row on record is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
+/usr/bin/grep -v '|key=fourth-fix:T26|' "$RG_L" > "$RG_L.t" && mv "$RG_L.t" "$RG_L"; seal_fixture "$PEX" "$RG_L"; rg_ruled T26
+expect_eq "RG-5 a ruling with no ask of the row open is refused (exit 1), saying to ask first" "1|0|1" "$RC|$(rg_born T26)|$(printf '%s' "$OUT" | /usr/bin/grep -c 'ask first')"
 unbound
 
 section "§FOURTH-CALL: a fourth fix on one file is registered on the orchestrator's call once the second opinion is asked, and the tool still says it is the fourth"
@@ -848,7 +899,7 @@ expect_contains "FC-1c …and the call that registers it" "--call '<what changed
 expect_absent "FC-1d …and asks no one to stop the run" "stop the run" "$OUT"
 poke "$REX" task-add T27 --born 'review S2 on' --call "$FC_CALL" --belongs 'lib/shared.sh'
 expect_eq "FC-2 --call with no --cause is the usage error (exit 2): nothing born, no opinion asked" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
-fc_call T27 --ruled 'yes, a fourth'
+fc_call T27 --ruled
 expect_eq "FC-2b --call beside --ruled is the usage error (exit 2): one of them admits the fourth fix" "2|0|0" "$RC|$(fc_born T27)|$(op_count)"
 op_reply '{\"ok\": false, \"reason\": \"split the helper before the fourth fix\"}'
 fc_call T27
@@ -960,9 +1011,9 @@ expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
 AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; SAID_AT=2026-01-01T10:31:00.000Z said_as typed "$RAB" approved; spoke "$RAB" approve "step$k"; AS="$AS$RC|"; done
 expect_eq "AS-1 each step's approval, its card drawn and answered, is taken (exit 0)" "0|0|0|" "$AS"
-AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum and the version, step1's ask closed at its instant naming that message" \
+AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum and the version, step1's ask closed at its instant naming that message and the word typed" \
   "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|sum=$(cksum < "$PAB")|v=$AB_V|1" \
-  "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|${AS##*|}" | grep -c .)"
+  "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|typed=approved|${AS##*|}" | grep -c .)"
 spoke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
 RAB="$(made_repo approved-15)"; git -C "$RAB" checkout -q -b wave/01-fixture
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"
@@ -1204,12 +1255,12 @@ expect_eq "ST-3 a second instruction is I2, beside I1 (exit 0)" "0|2|1" \
   "$RC|$(st_ev)|$(/usr/bin/grep -c '|ev=instruct|act=given|id=I2|said=keep each reply under ten lines|' "$ST_LOG")"
 # fails-when: a disposal to the person's file takes only typed words through said_check, so a fate the person ruled by
 # number is refused; or --by takes a decision not yet ruled, or one whose put names another instruction.
-# The puts are dated before the transcript's prompts, so the typed `2` stands after D1's put.
+# The typed `2` is dated after both asks; D2, put while D1 holds the bare options, answers by its name.
 ST_T1="I1's fate: 1 lift it, 2 keep it in your own file, 3 carry it to the next wave"
 LOG_AT=2026-01-01T10:00:00Z poke "$RST" decisions put D1 "$ST_T1" --holds none --options 2
 LOG_AT=2026-01-01T10:01:00Z poke "$RST" decisions put D2 "I2's fate: 1 lift it, 2 keep it in your own file" --holds none --options 2
-said_as typed "$RST" '2'
-spoke "$RST" decisions rule D1 2
+SAID_AT=2030-01-01T00:00:00.000Z said_as typed "$RST" '2'
+spoke "$RST" decisions rule D1
 expect_eq "ST-4 precondition: D1, put naming I1, is ruled on the person's typed 2 (exit 0)" "0|1" \
   "$RC|$(/usr/bin/grep -c "|ev=decision|.*d=D1|.*verb=ruled|" "$ST_LOG")"
 poke "$RST" instruct dispose I2 file --by D2
@@ -1498,7 +1549,8 @@ CL_SH="$TMPROOT/cl-chain.sh"
 # The newest bash on PATH is the shell the hooks run under; the pattern substitution is slow beyond use under macOS's 3.2.
 . "$(dirname "$0")/lib/newest-bash.sh"; CL_BASH="$(ht_newest_bash)"
 cat > "$CL_SH" <<'CL'
-# <hooks dir> <lib dir> chain -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, and the seconds it took
+# <hooks dir> <lib dir> chain <plan> -> the rows' bytes, sitrep_chain's exit and answer over 1200 rows, their sizes in the
+# plan written, and the seconds it took
 # <hooks dir> <lib dir> ceiling <file> <rows> -> the ceiling sitrep_chain hands units_chain, written to <file>
 export LC_ALL=en_US.UTF-8
 . "$2/loader.sh" 2>/dev/null; export BIONIC_LIB="$2"
@@ -1507,19 +1559,20 @@ eval "$(awk '/^sitrep_chain[(][)] [{]/ { p = 1 } p; p && /^}/ { exit }' "$1/poke
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 case "$3" in
 chain)
-  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s10%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
-  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"
-  t0="$(now)"; out="$(sitrep_chain p "$rows" "" "$edges")"; rc=$?; t1="$(now)"
+  rows="$(awk -v tb=$'\t' 'BEGIN { for (i = 1; i <= 1200; i++) printf "R%d%stitle of row %d, long enough to read like a plan row%sbuild%sx%simplementor%s-%s99%sREQ-1%slib/a.sh%spending%s-%s-\n", i, tb, i, tb, tb, tb, tb, tb, tb, tb, tb, tb, tb }')"
+  edges="$(printf 'R1\tR2\nR2\tR3\nR3\tR4')"; pl="$4"
+  awk 'BEGIN { print "## Tasks\n\n| id | size |\n|----|------|"; for (i = 1; i <= 1200; i++) printf "| R%d | 10 |\n", i }' > "$pl"
+  t0="$(now)"; out="$(sitrep_chain "$pl" "$rows" "" "$edges")"; rc=$?; t1="$(now)"
   printf '%s|%s|%s|%s\n' "${#rows}" "$rc" "$out" "$(awk -v a="$t0" -v b="$t1" 'BEGIN { printf "%.2f", b - a }')" ;;
 ceiling)
   CF="$4"; units_chain() { cat > /dev/null; printf '%s' "$1" > "$CF"; printf 'chain\t\t0\n'; }
   sitrep_chain p "$5" "" "" > /dev/null ;;
 esac
 CL
-CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" chain)"
+CL_OUT="$("$CL_BASH" "$CL_SH" "$BIONIC_HOOKS_DIR" "$SP_SCR/lib" chain "$TMPROOT/cl-plan.md")"
 CL_BYTES="${CL_OUT%%|*}"; CL_REST="${CL_OUT#*|}"; CL_SECS="${CL_OUT##*|}"
 expect_true "CL-1 precondition: the rows are past 64,000 bytes (${CL_BYTES:-none: $CL_OUT})" test "${CL_BYTES:-0}" -ge 64000
-expect_eq "CL-1b …and sitrep_chain over them exits 0 and prints the chain the old count printed: R1 to R4, 40 min" \
+expect_eq "CL-1b …and sitrep_chain over them exits 0 and prints the chain the old count printed: R1 to R4, 40 min, the sizes the plan states, not the 99 the rows were handed" \
   "0|chain	R1,R2,R3,R4	40" "${CL_REST%|*}"
 expect_true "CL-2 the call over the rows answers in under two seconds (took ${CL_SECS:-none}s)" \
   awk -v s="${CL_SECS:-99}" 'BEGIN { exit !(s < 2) }'

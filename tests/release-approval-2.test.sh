@@ -286,7 +286,7 @@ fc_plan "$(fc_floor "$FC_B")" '/|ev=approval|key=step3|/d'; printf 'run/v1|ev=ap
 expect_eq "UA-1b an approval the log holds at the working head, settled there, and the plan's, is not given again (exit 1), the plan unchanged" "1|$FC_S0|1|$FC_S1" "$FC_UA1|$RC|$(cksum < "$PFC")"
 fc_plan "$FC_GOOD" 's/| approval:merge |/| approval:merge, approval:size-room |/'; fc_page
 expect_eq "UA-2 a size room an open row waits on is no numbered answer: the card names the command that states it" "0|yes|0" \
-  "$FC_RC|$(fc_has "$(fc_out fc_flat)" "approve size-room <n> '<your whole message>'")|$(fc_keys | gc size-room)"
+  "$FC_RC|$(fc_has "$(fc_out fc_flat)" 'reply "size-room <n>"')|$(fc_keys | gc size-room)"
 fc_typed "$FC_WD" "$FC_WR"
 fc_unpage "$FC_SEED"
 
@@ -951,10 +951,10 @@ expect_eq "IN-1 I1 and I3 given and not disposed, I2 disposed: one line counts t
   "$(fc_count '2 standing instructions with no home')|$(fc_facts instruction | gc '^I1: "keep the run moving"$')|$(fc_facts instruction | gc '^I2')"
 expect_eq "IN-2 the record keeps long words whole" "yes" "$(fc_has "$(fc_facts instruction)" "I3: \"$IN_W and so on\"")"
 
-section "§RAISES: an allowance the approved plan states is raised on the person's words, and every reader of it reads the raise"
+section "§RAISES: an allowance the approved plan states is raised on the person's reply to its ask, the number in it, and every reader of it reads the raise"
 # fails-when: a raise line of the run's log is absent from the card; budget-rule, the code room or the fix cap reads the
-# approved text past a raise; a raise is written on words no prompt holds, for an allowance the plan does not state, or
-# names the person with no words beside it, or with no minutes.
+# approved text past a raise; a raise is written with no reply to its ask, on a number passed to the verb, for an
+# allowance the plan does not state, or names the person with no words beside it, or with no minutes.
 ra_rule() { sed 's/^release: 1\.0\.0$/&\noverrun-tests: 10000/' "$1" > "$1.n" && mv "$1.n" "$1"; }
 ra_said() { gc '|ev=raise|' "$FC_LOG" || :; }
 ra_lib() { ( cd "$RFC" && bash -c '. "$1/run.sh" && . "$1/units.sh" && . "$1/plan-read.sh" && shift && "$@"' _ "$FC_LIB" "$@" 2>&1 ); }
@@ -966,28 +966,36 @@ run/v1|ev=approval|key=size-room|by=fixture|said=room for T9: 47,000 characters|
 RA_BEFORE="$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
 expect_eq "RA-2 precondition: the approved plan states overrun-tests: 10000, the person approved a room of 47,000, the cap is its rigor's default" \
   "0 10000 approved|47000 fixture|1" "$RA_BEFORE"
-poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000' --adds 10; RA_UNSAID="$RC|$(ra_said)|$(fc_has "$OUT" 'a raise is the user')"
-expect_eq "RA-3 words no prompt holds: refused (exit 1) by the words check, nothing appended" "1|0|yes" "$RA_UNSAID"
-said_as typed "$RFC" 'raise tests to 12000' 'raise tools to 900' 'room to 50,000' 'Give T9 one more fix: fix-cap 4' 'down to 9000'
-poke "$RFC" approve raise overrun-tools 900 'raise tools to 900' --adds 10; RA_UNSTATED="$RC|$(ra_said)"
+# A budget's one ask, as a landing past it opens it: keyed by the budget, its answer the raise's slot.
+ra_budget() { ( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers "raise $4 to <n>" "budget:$4" "budget: $4 of T1" "$5"' _ "$FC_LIB" "$RFC" "$PFC" "$1" "$2" ) >/dev/null 2>&1; }
+ra_open() { fc_owed | gc -x "$1" || :; }
+RA_AT=2030-01-01T00:00:00.000Z
+ra_budget tests 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
+ra_budget code 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
+poke "$RFC" approve raise overrun-tests --adds 10
+expect_eq "RA-3 no reply to the budget's ask yet: refused (exit 1), nothing appended, the ask open" "1|0|1" "$RC|$(ra_said)|$(ra_open budget:tests)"
+poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000' --adds 10
+expect_eq "RA-3b a number or words passed to the verb: the usage error (exit 2), nothing appended" "2|0" "$RC|$(ra_said)"
+poke "$RFC" approve raise overrun-tools --adds 10; RA_UNSTATED="$RC|$(ra_said)"
 expect_eq "RA-4 an allowance the approved plan does not state: refused (exit 1), nothing appended" "1|0" "$RA_UNSTATED"
-expect_contains "RA-4b …naming the allowance and the words" 'no overrun-tools to raise, so "raise tools to 900"' "$OUT"
-poke "$RFC" approve raise overrun-tests 9000 'down to 9000' --adds 10
-expect_eq "RA-5 a number not above the allowance's value: refused (exit 1) naming it, nothing appended" "1|0|yes" \
-  "$RC|$(ra_said)|$(fc_has "$OUT" '9000 is not above its value, 10000')"
+expect_contains "RA-4b …naming the allowance" 'states no overrun-tools to raise' "$OUT"
+SAID_AT="$RA_AT" said_as typed "$RFC" 'raise tests to 9000'; poke "$RFC" approve raise overrun-tests --adds 10
+expect_eq "RA-5 a number not above the allowance's value: not raised (exit 0) naming it, no raise appended, the ask asked again" "0|0|yes|1" \
+  "$RC|$(ra_said)|$(fc_has "$OUT" '9000 is not above its value, 10000')|$(ra_open budget:tests)"
+poke "$RFC" approve raise fix-cap --adds 10; RA_ASK="$RC|$(ra_open raise:fix-cap)|$(fc_has "$OUT" 'Reply "raise fix-cap to <n>".')"
+expect_eq "RA-5b an allowance no landing asks: the verb opens its ask, stating the slot, and appends no raise (exit 0)" "0|1|yes|0" "$RA_ASK|$(ra_said)"
 # fails-when: the raise reads the first digits, so T9 is the number.
-poke "$RFC" approve raise fix-cap 9 'Give T9 one more fix: fix-cap 4' --adds 10
-expect_eq "RA-5b a number that stands in the message only inside T9: refused (exit 1) as not the number given, nothing appended" "1|0|yes" \
-  "$RC|$(ra_said)|$(fc_has "$OUT" "'9' does not stand in the person's message")"
-poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000'
-expect_eq "RA-5c AC-35.1 a raise naming no task and stating no minutes: the usage error (exit 2) naming them, nothing appended" "2|0|yes" \
+SAID_AT="$RA_AT" said_as typed "$RFC" 'Give T9 one more fix: fix-cap 4'; poke "$RFC" approve raise fix-cap --adds 10
+expect_eq "RA-5c a message that is not the ask's answer gives no number: refused (exit 1), nothing appended" "1|0" "$RC|$(ra_said)"
+poke "$RFC" approve raise overrun-tests
+expect_eq "RA-5d AC-35.1 a raise naming no task and stating no minutes: the usage error (exit 2) naming them, nothing appended" "2|0|yes" \
   "$RC|$(ra_said)|$(fc_has "$OUT" "--adds <the minutes it adds>")"
-fc_ask budget:tests:T1 'tests 9000/0 at the landing of T1, past its rule of 10000 over: nothing landed, and the person rules'
-fc_ask budget:code:T1 'code 900/0 at the landing of T1, past its rule of 500 over: nothing landed, and the person rules'
+poke "$RFC" approve raise size-room --adds 10
 fc_page --preview; RA_ASKED="$(fc_decisions | fc_flat)"
-poke "$RFC" approve raise overrun-tests 12000 'raise tests to 12000' --adds 10; RA_RC="$RC"
-poke "$RFC" approve raise size-room 50,000 'room to 50,000' --adds 10; RA_RC="$RA_RC|$RC"
-poke "$RFC" approve raise fix-cap 4 'Give T9 one more fix: fix-cap 4' --adds 10; RA_RC="$RA_RC|$RC"
+SAID_AT="$RA_AT" said_as typed "$RFC" 'raise tests to 12000' 'raise size-room to 50,000' 'raise fix-cap to 4'
+poke "$RFC" approve raise overrun-tests --adds 10; RA_RC="$RC"
+poke "$RFC" approve raise size-room --adds 10; RA_RC="$RA_RC|$RC"
+poke "$RFC" approve raise fix-cap --adds 10; RA_RC="$RA_RC|$RC"
 expect_eq "RA-6 the person's words raise each of the three kinds (exit 0 each)" "0|0|0" "$RA_RC"
 expect_eq "RA-7 AC-10.1 budget-rule tests prints 12000 approved+raise, the code room 50000 and the fix cap 4: each reader reads the raise" \
   "0 12000 raised|50000 $GIT_AUTHOR_NAME|4" "$(cd "$RFC" && bash "$CARD" budget-rule "$PFC" tests)|$(cd "$RFC" && bash "$CARD" size-room "$PFC")|$(ra_lib units_fix_cap "$PFC")"
@@ -1002,7 +1010,11 @@ expect_eq "RA-10 AC-10.1 AC-35.1 the person's raise is theirs: calls.md lists it
   "$FC_RC|$(fc_has "$(fc_calls person-raise)" "overrun-tests 10000 to 12000 — because $GIT_AUTHOR_NAME raised it: \"raise tests to 12000\" · adds 10 min")|$(fc_out gc '10000 to 12000')"
 expect_eq "RA-11 AC-8.2 before the raise both budgets' asks are the person's decisions; after it, the tests budget's is closed and not listed, the code budget's still is" \
   "yes|yes|0|yes|1" \
-  "$(fc_has "$RA_ASKED" 'Not by reply: tests 9000/0')|$(fc_has "$RA_ASKED" 'Not by reply: code 900/0')|$(fc_decisions | gc 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Not by reply: code 900/0')|$(fc_owed | gc -x 'budget:code:T1')"
+  "$(fc_has "$RA_ASKED" 'Not by reply: tests 9000/0')|$(fc_has "$RA_ASKED" 'Not by reply: code 900/0')|$(fc_decisions | gc 'tests 9000/0')|$(fc_has "$(fc_decisions | fc_flat)" 'Not by reply: code 900/0')|$(ra_open budget:code)"
+( cd "$RFC" && bash -c '. "$1/owed.sh" && OWED_ROOT="$2" OWED_PLAN="$3" owed_open --answers "raise tests to 15000;raise tests to <n>" --proposes budget:tests "budget: tests of T1" "raise tests to 15000 lets T1 in"' _ "$FC_LIB" "$RFC" "$PFC" ) >/dev/null 2>&1
+SAID_AT=2030-01-01T00:10:00.000Z said_as typed "$RFC" 'Yes.'; poke "$RFC" approve raise overrun-tests --adds 5
+expect_eq "RA-12 a budget's ask that proposes a number: yes raises it to that number (exit 0), recording the answer proposed, and closes the ask" \
+  "0|1|0" "$RC|$(gc "|ev=raise|allowance=overrun-tests|from=12000|to=15000|by=$GIT_AUTHOR_NAME|said=raise tests to 15000|adds=5|at=" "$FC_LOG")|$(ra_open budget:tests)"
 rm -f "$(bash -c '. "$1/owed.sh" && owed_approved "$2"' _ "$FC_LIB" "$PFC")"
 
 section "§STANDING-USES: the card counts the standing approvals and their uses, the record lists each with one line per use and its date, and none when the log holds none"
@@ -1129,7 +1141,7 @@ pl_plain() {
 PL_SAID='A failed write is reported as saved, so your change is lost'
 fc_record adversarial-whole adversarial whole $'finding: 1 S2 on lib/x.sh:1 x_write skips the rc of mv\nshown: 1 cat lib/x.sh\nsentence: 1 '"$PL_SAID."
 fc_plan "$FC_GOOD" "" fc_owed_now
-fc_ask budget:tests:T1 'tests 9000/0 at the landing of T1, past its rule of 4000 over: nothing landed, and the person rules'
+fc_ask budget:tests 'tests 9000/0 at the landing of T1, past its rule of 4000 over: nothing landed, and the person rules'
 fc_page --preview
 PL_ROW="$(fc_decision 'AC-1.2')"; PL_FIND="$(fc_decision "$PL_SAID")"; PL_ASK="$(fc_decision 'tests 9000/0 at the landing of T1')"
 expect_eq "PLAIN-0 precondition: the card draws (exit 0), and the extractor finds the criterion's, the finding's and the ask's decision" "0|yes|yes|yes" \
@@ -1139,7 +1151,7 @@ expect_eq "PLAIN-1 AC-8.1 the criterion's decision is said in its Test design ro
 expect_eq "PLAIN-2 AC-8.1 the finding's decision is its stated sentence, and each of its two answers says what follows" \
   "yes|yes|yes|2|2" "$(fc_has "$(printf '%s' "$PL_FIND" | fc_flat)" "$PL_SAID")|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^fix now, one row (recommended, default): a row is added to fix it' && echo yes)|$(fc_answers "$PL_FIND" | /usr/bin/grep -q '^carry: it ships as a known limit' && echo yes)|$(pl_plain "$PL_FIND" | cut -d'|' -f2-)"
 expect_eq "PLAIN-3 AC-8.1 the ask is drawn in its own text, not by reply, and each of its two answers says what follows" \
-  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^- Not by reply: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^raise: name a higher rule; overrun-tests is raised to it' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and T1 lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
+  "yes|yes|yes|2|2" "$(printf '%s\n' "$PL_ASK" | head -1 | /usr/bin/grep -q '^- Not by reply: tests 9000/0 at the landing of T1' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^raise: reply "raise tests to <n>"; overrun-tests is raised to that number' && echo yes)|$(fc_answers "$PL_ASK" | /usr/bin/grep -q '^keep: the rule stands, and the row past it lands only once its change fits under it' && echo yes)|$(pl_plain "$PL_ASK" | cut -d'|' -f2-)"
 expect_eq "PLAIN-4 AC-8.1 no decision is an id and a status word alone: each heading holds more than six words" "yes|yes|yes" \
   "$([ "$(pl_plain "$PL_ROW" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_FIND" | cut -d'|' -f1)" -gt 6 ] && echo yes)|$([ "$(pl_plain "$PL_ASK" | cut -d'|' -f1)" -gt 6 ] && echo yes)"
 expect_eq "PLAIN-5 AC-7.1 the line under the title is the page for the person's decisions, counting the ask apart from those the reply answers" "yes" \

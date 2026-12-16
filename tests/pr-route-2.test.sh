@@ -14,7 +14,14 @@
 #             run delivered; with no approval in the log, no release named, or the merge not seen, no tag is made; a tag
 #             that stands elsewhere is left and said and is never moved; a push the remote refuses holds the close with
 #             the person's ask, leaves no tag made, and the close made again once the push can be delivers.
-#   §WALL    publish is the orchestrator's: the Bash wall reads it as one of the verbs a writer may not call.
+#   §TAG-LAST with a correction row open, or a follow-up request open, the close by hand and from the tick holds and tags
+#             nothing, and a dropped correction holds nothing; once the follow-up merged, the tag goes on its merge
+#             commit, not on a later tip of the integration branch.
+#   §CORRECTION-LAND a correction's tree, made by start once the first request merged by a merge commit, a squash or past
+#             another person's commit, lands onto the working branch through ready; born before the merge, its tree is
+#             refused; publish holds a code correction until the release approval stands at its head, and sends one of the
+#             entry alone on the person's recorded request.
+#   §WALL    publish and correction are the orchestrator's: the Bash wall reads each as a verb a writer may not call.
 # Usage: bash tests/pr-route-2.test.sh
 
 set -uo pipefail
@@ -244,7 +251,123 @@ prr_pass
 expect_eq "TG-13 the push can be made: the next pass closes the run and the remote holds the tag at the merge commit" \
   "n=9 state=delivered|$TG_TIP" "$(prr_log_step)|$(prr_tag_there)"
 
-section "§WALL: publish is the orchestrator's verb"
+section "§TAG-LAST: the close tags the merge of the release's last pull request, and nothing while it is open (AC-16.3)"
+# fails-when: the close, by hand or from the tick, tags or delivers while a correction row stands open or the follow-up
+# request is open; a dropped correction holds it; or it tags the integration branch's tip, someone else's change past
+# the follow-up's merge, instead of that merge commit.
+# FIXTURE FIDELITY: §TAG's watched world; the correction is a step-8 row of the plan, landed by its published event at
+# a code commit approved and published after the first request merged, both merged by a merge commit, so the working
+# head is on main and the tip reached.
+tl_row() {  # -> the plan holds T9, a correction row, open
+  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction | — | 10 | REQ-1 | payload/scripts/lib/said.sh | — |" }' \
+    "$P" > "$P.n" && mv "$P.n" "$P" && seal_fixture "$P" "$L"
+}
+tl_ev() { printf 'run/v1|ev=%s|row=T9|%sat=2026-10-05T12:00:00Z\n' "$1" "${2:-}" >> "$L"; seal_fixture "$P" "$L"; }   # <event> [<field>=<value>|]
+prr_watch_world tagdrop
+prr_gh pr merge 1 --merge; tl_row; tl_ev drop "why=not needed|"
+prr_close check
+expect_eq "TL-D AC-16.3 a dropped correction holds nothing: the merge is read and the tag would be made" "yes|yes" \
+  "$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^merge: .* reachable from origin/main' && echo yes)|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q '^tag: run would tag' && echo yes)"
+prr_watch_world taglast
+prr_gh pr merge 1 --merge; TL_M1="$(prr_bare_main)"; tl_row
+prr_close run
+expect_eq "TL-C AC-16.3 the first request merged and a correction open: the close holds naming T9, tags nothing and delivers nothing" \
+  "1|yes|||n=8 state=open" \
+  "$(printf '%s\n' "$DOOR_OUT" | grep -c 'the correction row T9 stands open.* the tail runs once the merge is seen$')|$(prr_ask hold:merge | /usr/bin/grep -q 'a correction row stands open' && echo yes)|$(prr_tag_here)|$(prr_tag_there)|$(prr_log_step)"
+prr_pass
+expect_eq "TL-Cb …and the tick's close reads the same hold: no tag, the run open at step 8" "yes|||n=8 state=open" \
+  "$(prr_close_out | grep -q 'the correction row T9 stands open' && echo yes)|$(prr_tag_here)|$(prr_tag_there)|$(prr_log_step)"
+prr_code; tl_ev published "commit=$(prr_head)|kind=git|"; prr_approve "$(prr_head)"; prr_publish; prr_owed
+prr_gh pr view 2 --json state --jq .state
+expect_eq "TL-0 precondition: the follow-up is the run's request, open on the host" "https://example.invalid/pull/2|OPEN" \
+  "$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')|$DOOR_OUT"
+prr_close run
+expect_eq "TL-1 AC-16.3 the first request merged and the follow-up open: the close holds and no tag is made, here or there" "1||" \
+  "$(printf '%s\n' "$DOOR_OUT" | grep -c 'the tail runs once the merge is seen$')|$(prr_tag_here)|$(prr_tag_there)"
+prr_gh pr merge 2 --merge; TL_M2="$(prr_bare_main)"; prr_side taglast
+prr_close run
+expect_eq "TL-2 AC-16.3 the follow-up merged, then someone else's change: the tag stands on the remote at the follow-up's merge commit" \
+  "$TL_M2|yes" "$(prr_tag_there)|$([ "$TL_M2" != "$TL_M1" ] && [ "$(prr_bare_main)" != "$TL_M2" ] && echo yes)"
+[ "$(prr_tag_there)" = "$TL_M2" ] || printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -E '^(merge|tag|close-out)' | sed 's/^/    | /'
+
+section "§CORRECTION-LAND: a correction's tree lands onto the working branch whether its request merged by a merge commit, by a squash, or past another person's commit (AC-16.1)"
+# fails-when: start makes no tree once the first request merged, or one off the working head; ready refuses a correction
+# row at step 8 once the merge is read, or lets one land before it; the landing conflicts after a squash, or leaves the
+# correction off the working branch; publish sends a code correction out before the release approval stands at its
+# head, or holds an entry-only one the person's recorded request covers.
+# FIXTURE FIDELITY: §TAG-LAST's watched world; the correction row is born by start, its writer's launch is the roster row
+# the dispatch wall writes, its commit is made in its tree, and it lands through ready and the line's carry. The host's
+# merge is the stand-in's; the other person's commit is pushed from a clone of the bare remote before the merge.
+CL_SW="$BIONIC_SCRIPTS_DIR/payload/scripts/spawn-worktree.sh"
+cl_world() {  # <name> <merge|squash|side|open> -> the world, the first request merged the named way (open: not), T9 in its plan
+  prr_watch_world "$1"
+  [ "$2" != side ] || prr_side "$1"
+  case "$2" in squash) prr_gh pr merge 1 --squash ;; merge|side) prr_gh pr merge 1 --merge ;; esac
+  git -C "$R" fetch --quiet origin
+  awk '{ print } /^\| T3 \| 8 \| integrate/ { print "| T9 | 8 | correction | a correction. One line more after the merge. · complexity: standard | — | 10 | REQ-1 | payload/scripts/lib/said.sh, tests/correction-row.test.sh, CHANGELOG.md | — |" }' \
+    "$P" > "$P.n" && mv "$P.n" "$P"
+  printf '\n## T9 — a correction\n\ncause: the person asked for one line more after the merge · belongs: payload/scripts/lib/said.sh · removed by: the row\n' >> "$P"
+  seal_fixture "$P" "$L"
+  RH_ROOT="$R" RH_PLAN="$P" RH_REC="$R/.bionic/docs/record/wave-x" RH_PLUGIN="$BIONIC_SCRIPTS_DIR/payload" RH_DIR="${R%/project}/rh" RH_STATE="$1"
+  RH_LOG="$RH_DIR/rehearsal.log"; mkdir -p "$RH_DIR/logs"
+  CL_T="$R/.worktrees/wave-x-T9"; CL_W0="$(prr_head)"
+}
+cl_start() { door_run "$R" env PATH="$RH_GHPATH" bash "$DOOR_POKER" start T9; CL_START="$DOOR_RC"; }
+cl_code() {  # -> the correction's code and its suite, committed in its tree
+  printf 'rehearsal_landed() { return 0; }\n# corrected\n' >> "$CL_T/payload/scripts/lib/said.sh"
+  printf '#!/bin/bash\n. "$(dirname "$0")/lib/assert.sh"\nsection "the correction holds"\nexpect_eq "one is one" 1 1\nfinish\n' > "$CL_T/tests/correction-row.test.sh"
+  git -C "$CL_T" add -A && git -C "$CL_T" commit --quiet -m "the correction"; CL_C="$(git -C "$CL_T" rev-parse HEAD)"
+}
+cl_ready() {  # -> CL_OUT CL_RC: the tree's ready, and its carry once queued
+  local from; from="$(carry_at "$RH_REC/line")"
+  _rh_launch T9 T9 >/dev/null 2>&1
+  door_run "$CL_T" env PATH="$RH_GHPATH" bash "$CL_SW" ready
+  carry_answer "$RH_REC/line" T9 "$from" "$DOOR_OUT" "$DOOR_RC" 3000; CL_OUT="$DOOR_OUT"$'\n'"$CARRY_OUT"; CL_RC="$CARRY_RC"
+}
+cl_landed() {  # -> `<landed line>|<the working branch holds the correction>|<the paths it moved by>`
+  printf '%s|%s|%s' "$(printf '%s\n' "$CL_OUT" | /usr/bin/grep -c '^LANDED T9 ')" \
+    "$(git -C "$R" merge-base --is-ancestor "$CL_C" "$(prr_head)" 2>/dev/null && echo yes)" "$(git -C "$R" diff --name-only "$CL_W0" "$(prr_head)" | paste -sd' ' -)"
+}
+cl_world clopen open; cl_start
+door_run "$R" bash "$CL_SW" create "$CL_W0" wt/wave-x-T9 --for T9; cl_code; cl_ready
+expect_eq "CL-0 AC-16.1 a correction row born before the merge: start makes no tree, and the tree made by hand is refused as past the judgment" \
+  "1|yes|0" "$CL_START|$(printf '%s\n' "$CL_OUT" | /usr/bin/grep -q 'past-judgment' && echo yes)|$(cl_landed | cut -d'|' -f1)"
+cl_world clmerge merge; cl_start; cl_code; cl_ready
+expect_eq "CL-1 AC-16.1 merged by a merge commit: the tree stands on the merge, and the correction lands onto the working branch alone" \
+  "0|$(prr_origin)|1|yes|payload/scripts/lib/said.sh tests/correction-row.test.sh" "$CL_START|$(git -C "$R" rev-parse "wt/wave-x-T9~1")|$(cl_landed)"
+prr_publish
+expect_eq "CL-1b AC-16.2 a correction of code is refused by publish while the release approval stands at the head before it" \
+  "1|1" "$DOOR_RC|$(prr_pr_events)"
+prr_approve "$(prr_head)"; prr_owed; prr_publish
+expect_eq "CL-1c …and once approved at its head, publish opens the run's next request" "0|https://example.invalid/pull/2" \
+  "$DOOR_RC|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
+cl_world clside side; cl_start; cl_code; cl_ready
+expect_eq "CL-2 AC-16.1 merged past another person's commit: the correction lands, and the working branch takes the merged commit with it" \
+  "0|1|yes|payload/scripts/lib/said.sh side-clside.txt tests/correction-row.test.sh" "$CL_START|$(cl_landed)"
+cl_world clsquash squash; cl_start; cl_code; cl_ready
+expect_eq "CL-3 AC-16.1 merged by a squash: the tree's base holds the merged tree over the working head, and the correction lands with no conflict" \
+  "0|yes|1|yes|payload/scripts/lib/said.sh tests/correction-row.test.sh" \
+  "$CL_START|$(git -C "$R" merge-base --is-ancestor "$CL_W0" "wt/wave-x-T9~1" && [ "$(git -C "$R" rev-parse "wt/wave-x-T9~1^{tree}")" = "$(git -C "$R" rev-parse "$(prr_origin)^{tree}")" ] && echo yes)|$(cl_landed)"
+[ "$CL_RC" = 0 ] || printf '%s\n' "$CL_OUT" | tail -4 | sed 's/^/    | /'
+# The fixture's release is not prepared (no entry, the manifest at the last version), so the landing's release check
+# refuses an entry of its own; the entry-only correction lands here as its published event at its commit.
+cl_world clentry merge
+awk '!d && /^## [0-9]/ { print "## 99.0.0 — 2026-12-15"; print ""; print "One line more."; print ""; d = 1 } { print }' "$R/CHANGELOG.md" > "$R/c.n" \
+  && mv "$R/c.n" "$R/CHANGELOG.md" && git -C "$R" commit --quiet -am "the entry's line"
+printf 'run/v1|ev=published|row=T9|commit=%s|kind=git|at=2026-10-05T12:00:00Z\n' "$(prr_head)" >> "$L"; seal_fixture "$P" "$L"
+prr_publish; CL_P0="$DOOR_RC"
+CL_CFG="${R%/project}/config" CL_FX="$BIONIC_SCRIPTS_DIR/tests/fixtures/transcript-move"
+CL_PJ="$CL_CFG/projects/$(bash -c '. "$1/detect.sh" >/dev/null 2>&1; project_slug "$2"' _ "$PRR_LIB" "$R")"
+mkdir -p "$CL_PJ" && cat "$CL_FX/frame.jsonl" > "$CL_PJ/$WORLD_SID.jsonl"
+jq -c --arg t "Add the line to the entry." --arg s "$WORLD_SID" '.message.content = $t | .sessionId = $s | .timestamp = "2026-12-01T10:00:00.000Z"' \
+  "$CL_FX/typed.jsonl" >> "$CL_PJ/$WORLD_SID.jsonl"
+[ -f "$R/.bionic/tmp/loaded-$WORLD_SID.state" ] || printf 'started=2026-12-01T09:00:00Z\ncwd=%s\n' "$R" > "$R/.bionic/tmp/loaded-$WORLD_SID.state"
+door_run "$R" env CLAUDE_CONFIG_DIR="$CL_CFG" bash "$DOOR_POKER" correction; CL_CR="$DOOR_RC"; prr_publish
+expect_eq "CL-4 AC-16.2 a correction of the entry alone: refused by publish until the person's request is recorded, then sent on it with no approval at its head, as the next request" \
+  "1|0|0|https://example.invalid/pull/2" "$CL_P0|$CL_CR|$DOOR_RC|$(bash "$PRR_READER" "$P" pr | sed -n 's/^url=//p')"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -4 | sed 's/^/    | /'
+
+section "§WALL: publish and correction are the orchestrator's verbs"
 # fails-when: the Bash wall's reader of the verbs a writer may not call does not read publish as one, or reads a verb
 # the writer may call (rulings) as one.
 WL() { bash -c '. "$1/git-argv.sh" && . "$1/walls.sh" && _wall_poker_contract_verb "$2"; r=$?; printf "%s|%s" "$r" "$_WALL_POKER_VERB"' \
@@ -254,5 +377,7 @@ expect_eq "WL-1 the wall reads 'bash hooks/session-poker.sh publish' as a verb o
   "$(WL 'bash hooks/session-poker.sh publish')"
 expect_eq "WL-2 …and reads a writer's own read, rulings, as none" "1|" "$(WL 'bash hooks/session-poker.sh rulings w-T1')"
 expect_eq "WL-3 …and reads standing, which opens the person's ask, as one" "0|standing" "$(WL 'bash hooks/session-poker.sh standing give approval:x')"
+expect_eq "WL-4 …and reads correction, which records the person's request past the release approval, as one" "0|correction" \
+  "$(WL 'bash hooks/session-poker.sh correction')"
 
 finish

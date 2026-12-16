@@ -439,7 +439,8 @@ review readonly questions
 doc writer senior-implementor
 integrate writer implementor
 close writer implementor
-prototype writer implementor'
+prototype writer implementor
+correction writer tag'
 
 # units_kinds [<slot|role> <word>] -> the kinds, space-joined; with a column and a word, those it holds.
 units_kinds() {
@@ -1029,7 +1030,7 @@ units_uses() {
 # _units_cell_awk -> awk `marked(t)`, whether task cell t carries the whole-run point tag ` · point` (by `index`: it
 # holds a multibyte glyph), and `kdef(kind, step[, task])`, the reads of a row whose cell is empty. The floor, a test
 # row at Step 6 or later, reads the readings; a point reads the approval alone; at `regression: no` (`regno`) the
-# integrate row reads no floor.
+# integrate row reads no floor; a correction, the merge.
 _units_cell_awk() {
   printf '%s' '
     function marked(t) { return index(t " · ", " · point · ") > 0 }
@@ -1039,7 +1040,7 @@ _units_cell_awk() {
       if (k == "verify" || k == "walk" || k == "test" || k == "doc") return "approval:plan, head"
       if (k == "review") return "approval:plan, live:head"
       if (k == "integrate") return (regno == "1") ? "proof:review, head" : "proof:regression, proof:review, head"
-      if (k == "close") return "merge"
+      if (k == "close" || k == "correction") return "merge"
       return "approval:plan"
     }
 '
@@ -1736,6 +1737,8 @@ units_validate() {
           if (!(knd[i] in kinds))
             printf "%s: kind %s is not one of %s\n", \
               id[i], (knd[i] == "" ? "(empty)" : knd[i]), kindw
+          if (knd[i] == "correction" && stp[i] != "8")
+            printf "%s: a correction row comes after the merge: put %s at step 8\n", id[i], id[i]
 
           # At 15 a review row alone declares questions: each one isq admits, once, comma-separated with no space.
           q = tsk[i]; e = index(q, " · questions:")
