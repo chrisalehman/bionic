@@ -20,17 +20,19 @@ record: the close closes the issues the release delivered, names those it left, 
 run's merged branches. What the orchestrator may do without asking is stated once, on the decision page, in the text
 you approved, and every other page points to it.
 
-Every suite ran whole at `375e9bb43`, after the build, and was red in `exits`, `pr-route-2`, `time-target`,
-`watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix task mended each
-(T50 to T54). Every suite ran whole again at `7c97c21fa` and was green. A third whole run, at `47d476cf6`, was red in
+Four whole runs of every suite ran. The first, at `375e9bb43` after the build, was red in `exits`, `pr-route-2`,
+`time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
+task mended each (T50 to T54). The second, at `7c97c21fa`, was green. The third, at `47d476cf6`, was red in
 `session-poker-6`, through its own fixture, and in `time-target` and `walk-kit`; T65 mended the fixture and T66 the
-other two. After T65 and T66, every suite ran whole at `38d72bde3` and was green. The walk ran through a nested
-session and the rehearsal's worlds. The three reviews read the whole at `7c97c21fa` and each failed; the fixes they
-asked for landed after them, each with its own test, and each question was then read again over its fixes alone, this
-release's own rule. [The evidence review's last reading: its sentence comes from the orchestrator.] The adversarial review passed at
-`47d476cf6`. The structure review failed there on one copy, which T65 removed. Its confirming read at `38d72bde3`
-passed, and the adversarial review was read again there and passed; both left notes for the next release and
-nothing to fix. The run's counts, the tasks planned and added, the whole
+other two. The fourth, at `38d72bde3`, was green. The walk ran through a nested session and the rehearsal's worlds.
+The three reviews read the whole at `7c97c21fa` and each failed; the fixes they asked for landed after them, each with
+its own test, and each question was then read again over its fixes alone, this release's own rule. The adversarial
+review passed at `47d476cf6`. The structure review failed there on one copy, which T65 removed; its confirming read at
+`38d72bde3` passed, and the adversarial review was read again there and passed, both with notes for the next release
+and nothing to fix. The evidence review's last reading, at `38d72bde3`, passed with two notes: of the 86 criteria, 84
+are confirmed and two are refuted, each in one narrow case, and you rule them on the release card. An answer typed
+above a pasted block counts as the answer (AC-12.3), and a message that only names a task counts as a queue act
+(AC-20.3); both are Known limits. The run's counts, the tasks planned and added, the whole
 runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
 folded from the run's log.
 
@@ -73,8 +75,8 @@ characters than the last release; the standing rule is on duplication, and the c
   the card and the close changed, and a session reads its hooks when it starts.
 - **Type the answer the ask prints.** Every ask prints the answers it accepts. Type one of them as your whole message;
   the orchestrator then runs the verb with no words (`approve <name>`, `reply`, `decisions rule D<n>`, `waive <q>`,
-  `finding-move …`), and the tool finds your message. A message you send is your answer, typed or pasted, when the
-  whole message is the answer. A plain yes takes the option an ask recommends, except for the release, a standing
+  `finding-move …`), and the tool finds your message. A pasted answer counts as a typed one when it is the whole
+  message; a long block pasted under a typed answer is left out, and the typed word counts. A plain yes takes the option an ask recommends, except for the release, a standing
   approval and a waiver. An "approved" sent while another open question also took that word does not approve the
   release later. A reply that qualifies its answer, such as "1, but with this
   exception", answers nothing, and you are asked again. When two open asks would take the same answer, the newer one
