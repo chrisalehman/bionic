@@ -259,7 +259,8 @@ owed_plan_rows() {
 # owed_close <key> <by> [<at ISO-UTC>] [<message>] -> rc 0; the open round closed at <at>, else now. A key not open is
 # left. A message, `<id> <words typed>` or an id, is kept as `message=` and `typed=`.
 owed_close() {
-  local key="${1:-}" by at f st msg="${4%% *}" typed=""
+  local key="${1:-}" by at f st msg="${4:-}" typed=""
+  msg="${msg%% *}"
   _owed_key_ok "$key" || return 1
   case "$msg" in *[!A-Za-z0-9-]*) return 1 ;; esac
   key="$(owed_key "$key")"
