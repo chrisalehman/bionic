@@ -825,7 +825,7 @@ expect_eq "(AR-JUDGE) T1, whose release judgment fails, is returned refused alon
 touch "$LL_SIG/j-T2.go"; ll_wait_file "$WORLD_ROOT/j-T2.out.rc" 300
 expect_eq "(AR-JUDGE) …and T2 publishes: exit 0, T1 the only return" "0 T2 T1:refused" "$(ar_rc j-T2) $(ar_published "$RJ") $(ck_returned "$RJ")"
 
-ret_n() { ll_ev "$1" returned | grep -c "${2:+|row=$2|}"; }   # <root> [<row>] -> the returns written, of <row> if named
+ret_n() { ll_ev "$1" returned | grep -c "${2:+|row=$2|}"; }   # <root> [<row>] -> its returns
 section "§RETURN-RECORDED: a return is cleaned and read, and no check carries a commit twice with nothing recorded"
 # The driver runs one row's check, or one line_returned_event, in a process of its own. A check runs twice, as the tick
 # starts it, unless its log ends stopped at $PD_CHECK. PD_MUTANT is a sed over PD_MUTANT_FN; mode `refuse` refuses every
@@ -1151,9 +1151,8 @@ expect_eq "(v2) the killed whole run's request reads ended, rc 143" "1|rc=143" \
 bionic_need detect.sh project_slug
 # The gate store the earlier sections used still holds their open whole request, which gives a landing no room.
 export BIONIC_GATE_DIR="$WORLD_ROOT/gate-queue"
-# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed a second from
-# now, so after an ask the verb opened, QA_ID its id; the session's load record stands under the root, as lib/said.sh
-# asks of a session it reads.
+# qa_said <root> <message> -> the session's transcript holds <message> as a prompt the person typed a second from now,
+# QA_ID its id; the session's load record stands under the root, as lib/said.sh asks of a session it reads.
 qa_said() {
   local tx="$CLAUDE_CONFIG_DIR/projects/$(project_slug "$1")/$WORLD_SID.jsonl" fx="$REPO/tests/fixtures/transcript-move"
   printf 'root=%s\nstarted=2026-01-01T09:59:00Z\ncwd=%s\n' "$REPO" "$1" > "$1/.bionic/tmp/loaded-$WORLD_SID.state"
@@ -1185,7 +1184,7 @@ expect_eq "(wd1) with no message the person typed, withdraw is refused (exit 1),
   "$QA_RC|$(qa_says)|$(ret_n "$RQ" T1)"
 qa_said "$RQ" 'Hold T11 and wt-T1.2 back, zebra-18.'
 qa_verb "$RQ" withdraw T1; WA="$QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_ask "$RQ" withdraw:T1)"; qa_verb "$RQ" withdraw T1
-expect_eq "(wd5) on a message naming T11 and T1.2, not T1: asked (exit 0, the question, withdraw:T1 open), then asked again (exit 1), none of their words printed; no return" \
+expect_eq "(wd5) a message naming T11 and T1.2, not T1: asked (exit 0, withdraw:T1 open), asked again (exit 1), their words unprinted, no return" \
   "0|yes|open 1|yes| 0" "$WA $QA_RC|$(qa_says "Withdraw T1's landing?")|$(qa_says zebra-18) $(ret_n "$RQ" T1)"
 qa_said "$RQ" 'Take T1 off the line, zebra-17.'
 worktree_mark "$RQ/.worktrees/T1" wx-T1
@@ -1216,8 +1215,7 @@ ll_kill_drain "$RQ"
 section "§FIRST: the person puts a named landing first, and every other check of the run yields to it"
 # A fixture gate stands for a scarce machine that gives its one room to the older landing: T1 on its first ask once
 # room appears, T2 only on its third; it says a landing's request waits, so no check stands a runner in the queue. fails-when: the checks start by age alone, so T1 asks on and takes the room
-# (fs2, fs3); the put-first is no act of the person's (fs1), is written on a message naming no T2 or answered by a
-# standing approval (fs5); it outlives its row's close (fs4).
+# (fs2, fs3); the put-first is no act of the person's (fs1, fs5); it outlives its row's close (fs4).
 FS_FIX='s|_gate_width "\$1"|{ _G_WHOLE=0 _G_LWAIT=1; bash "$LL_SIG/room.sh" "$1"; }|'
 printf '%s\n' '#!/bin/bash' 'k="${1##*:}"; printf "%s\n" "$k" >> "$LL_SIG/asks-$k"' \
   '[ -e "$LL_SIG/room" ] || { echo "0 - 0"; exit 0; }; printf "%s\n" "$k" >> "$LL_SIG/room"' \
@@ -1235,11 +1233,11 @@ expect_eq "(fs1) a row with no landing on the line is not put first (exit 1), na
   "$QA_RC|$(qa_says)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
 printf 'run/v1|ev=approval|key=standing.1|by=t|scope=approval:*|said=s|at=2026-10-04T13:00:00Z\n' >> "$(ll_log "$RS")"
 seal_fixture "$(ll_plan "$RS")" "$(ll_log "$RS")"; qa_verb "$RS" first T2
-expect_eq "(fs5) on a message naming no T2, past a standing approval of every approval: asked (exit 0, the question, first:T2 open), no hand line" \
+expect_eq "(fs5) a message naming no T2, a standing approval of all: asked (exit 0, first:T2 open), no hand line" \
   "0|yes|open|0" "$QA_RC|$(qa_says "Put T2's landing first?")|$(qa_ask "$RS" first:T2)|$(ll_ev "$RS" hand | grep -c '|what=first|')"
 qa_said "$RS" 'yes'; qa_verb "$RS" first T2
 FQ="$(ll_ev "$RS" hand | grep -F '|what=first|' | tail -1)"
-expect_eq "(fs1) on the person's yes: exit 0, a hand line naming the row, who, the yes, its message and session, the ask closed by it" \
+expect_eq "(fs1) on their yes: exit 0, a hand line of the row, who, the yes, its message and session; the ask closed by it" \
   "0|T2|$BIONIC_TEST_NAME|yes|$QA_ID|$WORLD_SID closed:$QA_ID" "$QA_RC|$(qa_fields "$FQ" row by why message session) $(qa_ask "$RS" first:T2)"
 FS_N2="$(ll_lines "$LL_SIG/asks-T2")"; ll_wait_lines "$LL_SIG/asks-T2" $((FS_N2 + 2)) 100
 FS_N1="$(ll_lines "$LL_SIG/asks-T1")"; FS_N2="$(ll_lines "$LL_SIG/asks-T2")"
