@@ -247,8 +247,8 @@ RS_T=$(($(date +%s) + 3600)); rs_at() { BIONIC_NOW_EPOCH=$((RS_T + $1)) rs_owed 
 for k in decide:D3:600 gate:push:300 decide:goal:stops:1200; do rs_at 0 owed_open "${k%:*}" t r; rs_at "${k##*:}" owed_close "${k%:*}" ruling; done
 expect_eq "RD-8 …and two more ruled, of 10 and 5 minutes, beside a goal ask: three stops, 15 minutes" "3 15" "$(rs_owed owed_stops "$PS" | tr '\t' ' ')"
 
-section "§GRANTS: a decision's ask states its options and its own named form; decisions rule reads the person's reply to it, and a granted approval keeps the grant's text under its own field"
-# fails-when: the ask states no named form, or one twice; the rule takes words, rules with no reply, or on a reply
+section "§GRANTS: a decision's ask states its options, a reply may open on its name; decisions rule reads the person's reply to it, and a granted approval keeps the grant's text under its own field"
+# fails-when: the ask states an answer twice; the rule takes words, rules with no reply, or on a reply
 # naming another decision; an approval is written for another option or the orchestrator's call; the grant's text is
 # recorded as the person's word; the ruling prints the reply.
 RG="$(make_repo grants)"; PG="$(s34_plan "$RG" 4)"; LG="$(run_log "$PG")"
@@ -265,7 +265,7 @@ gr_answers() { sp_answers "decide:$1" "$PG" "$RG"; }
 gr_asked() { OWED_ROOT="$1" OWED_PLAN="$2" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "size-room <n>" approve:size-room t r' _ "$SP_SCR/lib"; }
 gr_asked "$RG" "$PG"
 gr_put D1; GR_ASK="$(gr_ask)"
-expect_eq "GR-0 a decision's ask states its option numbers and the form with its own name" "1;2;D1: 1;D1: 2" "$(gr_answers D1)"
+expect_eq "GR-0 a decision's ask states its option numbers, each once" "1;2" "$(gr_answers D1)"
 expect_eq "GR-0b with no reply typed, the rule records nothing and the ask stays open (exit 1)" "0|1|0|0|1" \
   "$(gr_rule D1)|$(grep -c '|d=D1|verb=ruled|' "$LG")|$(gr_answers D1 | grep -c .)"
 gr_typed "$RG" 1; GR_M="30000000-0000-4000-8000-$(printf '%012d' "$SAID_N")"
@@ -304,8 +304,8 @@ rc_put() { LOG_AT=2026-01-01T10:00:00Z poke "$RR" decisions put "$1" 'the budget
 rc_raise() { grep -c "|ev=raise|allowance=$1|from=[0-9]*|to=$2|by=$GIT_AUTHOR_NAME|said=$3|" "$LR"; }
 OWED_ROOT="$RR" OWED_PLAN="$PR" OWED_SID="$SID" BIONIC_NOW_EPOCH=1767261600 bash -c '. "$1/owed.sh" >/dev/null 2>&1; owed_open --answers "raise tests to 4000;raise tests to <n>" --proposes budget:tests "budget: tests of T2" q' _ "$SP_SCR/lib"
 rc_put D1 --recommends 2 --grants 2=raise:overrun-tests:5,000 --grants 2=raise:fix-cap:6
-expect_eq "REC-1 the ask states the recommended option first, then each named, yes and 1 in the name budget:tests left them" \
-  "0|2;D1: 1;D1: 2;D1: yes" "$RC|$(sp_answers decide:D1 "$PR" "$RR")"
+expect_eq "REC-1 the ask states the recommended option first, then the other, yes and 1 in the name budget:tests left them" \
+  "0|2;D1: 1;D1: yes" "$RC|$(sp_answers decide:D1 "$PR" "$RR")"
 expect_eq "REC-1b …and the put records each grant" "1" "$(grep -c '|d=D1|verb=put|.*|grants=2=raise:overrun-tests:5,000;2=raise:fix-cap:6|' "$LR")"
 SAID_AT="$GR_AT" said_as typed "$RR" 'D1: Yes.'; spoke "$RR" decisions rule D1
 expect_eq "REC-2 \"D1: yes\" rules D1 as option 2, raising the tests budget to 5000 and the fix cap to 6, and closes the budget's ask" \
@@ -316,7 +316,7 @@ SAID_AT="$GR_AT" said_as typed "$RR" 1; spoke "$RR" decisions rule D2
 expect_eq "REC-3 the recommended number alone performs both grants, a raise and an approval" "0|1|1" \
   "$RC|$(rc_raise fix-cap 8 1)|$(grep -c '|ev=approval|key=size-room|.*|via=D2|' "$LR")"
 rc_put D3 --grants 1=size-room:22,000
-expect_eq "REC-4 a decision put with no recommendation states no yes" "0|1;2;D3: 1;D3: 2" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
+expect_eq "REC-4 a decision put with no recommendation states no yes" "0|1;2" "$RC|$(sp_answers decide:D3 "$PR" "$RR")"
 for g in '--recommends 3' '--recommends x' '--grants 1=raise:overrun-tools:5' '--grants 1=raise:fix-cap:many'; do
   RC_SUM="$(cksum < "$LR")"; rc_put D4 $g
   expect_eq "REC-5 a recommendation no option is, or a raise of no allowance or number ($g), is refused, the log unchanged" "1|$RC_SUM" "$RC|$(cksum < "$LR")"
@@ -1011,9 +1011,9 @@ expect_eq "AB-4 AC-21.2 the approval of an amendment, shown by plan-amend, holds
   "$RC|$(ab_k 'approval|key=step3|' | /usr/bin/grep -c "|via=amend|.*|v=$AB_V|at=")"
 AS=""; for k in 0 1 2; do AB_T=1767263400 ab_ask "$k"; SAID_AT=2026-01-01T10:31:00.000Z said_as typed "$RAB" approved; spoke "$RAB" approve "step$k"; AS="$AS$RC|"; done
 expect_eq "AS-1 each step's approval, its card drawn and answered, is taken (exit 0)" "0|0|0|" "$AS"
-AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum and the version, step1's ask closed at its instant naming that message" \
+AS="$(ab_k 'approval|key=step1|')"; expect_eq "AS-2 …each under its own key, the git user, the answer and its message, the plan's sum and the version, step1's ask closed at its instant naming that message and the word typed" \
   "run/v1|ev=approval|key=step1|by=$GIT_AUTHOR_NAME|said=approved|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|sum=$(cksum < "$PAB")|v=$AB_V|1" \
-  "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|${AS##*|}" | grep -c .)"
+  "${AS%|at=*}|$(ab_k "ask|key=approve:step1|reply=approve step1|message=$(printf '30000000-0000-4000-8000-%012d' $((SAID_N - 1)))|typed=approved|${AS##*|}" | grep -c .)"
 spoke "$RAB" approve step1; expect_eq "AS-3 a second approve step1 is refused as recorded once, nothing appended" "1|1|yes" "$RC|$(ab_k 'approval|key=step1|' | grep -c .)|$(ab_said "$OUT" 'recorded once')"
 RAB="$(made_repo approved-15)"; git -C "$RAB" checkout -q -b wave/01-fixture
 PAB="$(plan_fixture --current 3 "$RAB/.bionic/docs/plans/epic-99-fixture/wave-01-fixture.plan.md" wave)"; bound_marker "$RAB" "$SID" "$PAB"

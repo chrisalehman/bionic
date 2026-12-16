@@ -2096,8 +2096,7 @@ sitrep_tick_line() {
       exit 1
     fi
     case "$title" in ''|*$'\n'*) die "REFUSED — the title is one line saying what is decided; nothing is written."; exit 1 ;; esac
-    # The ask states the answers it accepts, the option numbers bare and after the decision's name, so the count is
-    # the orchestrator's to name.
+    # The ask states the answers it accepts, the option numbers, so the count is the orchestrator's to name.
     case "$opts" in ''|0*|1|*[!0-9]*)
       die "REFUSED — a decision is asked with the number of its options, two or more, its answers; nothing is written. Fix: bash ${HOOK_DIR}/session-poker.sh decisions put $d '<title>' <row>… --options <n>"
       exit 1 ;;
@@ -2110,7 +2109,6 @@ sitrep_tick_line() {
       exit 1
     fi
     for ((i = 1; i <= opts; i++)); do [ "$i" = "$rec" ] || ans="${ans:+$ans;}$i"; done; ans="${rec:+$rec${ans:+;}}$ans"
-    for i in ${ans//;/ }; do ans="$ans;$d: $i"; done
     [ "$holds" != "--holds none" ] || { holds=""; none=yes; }
     while IFS= read -r g; do
       [ -n "$g" ] || continue

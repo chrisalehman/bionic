@@ -146,9 +146,8 @@ owed_reply_line() {
 # An open key is left, so a card drawn twice is one ask, unless drawn at another `plan_sum=`; a closed key opens a
 # new round, unsent. An answer another open ask holds is stated `D3: 1` (the key past its kind), else by the whole
 # key, so a reply answers one open ask.
-# An ask proposes when its first answer is an act inside the run that the asker recommends: it states yes, and 1 where
-# it offers a number, which said_answer reads as that answer; no other ask states them. The release, a standing
-# approval and a waiver propose nothing, since yes typed to another ask must never reach what leaves the machine.
+# --proposes: the asker recommends the first answer, an act in the run, so yes, and 1 for a number, take it; never
+# the release, a standing approval or a waiver.
 owed_open() {
   local key title reply f st r s=- ans="" given="" yes="" out pa pp na nr
   OWED_ANSWERS=""; OWED_PROMPT=""
@@ -253,8 +252,7 @@ owed_plan_rows() {
 }
 
 # owed_close <key> <by> [<at ISO-UTC>] [<answer's id>] -> rc 0; the open round closed at <at>, else now. A key not open is left.
-# The answer said_answer last read, named by its id, is kept whole as `typed=`: the answer recorded may be a proposal
-# the person said yes to, and a transcript may not be kept.
+# The id said_answer read keeps its words as `typed=`: a yes records the proposal.
 owed_close() {
   local key="${1:-}" by at f st msg="${4:-}" typed=""
   _owed_key_ok "$key" || return 1

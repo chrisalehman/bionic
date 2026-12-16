@@ -582,7 +582,7 @@ worktree_overrun_event() {  # <root> <plan> <budget> <n> <amount> <row>
   local rec
   rec="$(_wt_proofs_path "$1" "$2")" && _wt_log_put "$rec" overrun "budget=$3" "n=$4" "amount=$5" "row=${6:--}"
 }
-# Past the rule, the budget's ask proposes the least rule that lets the row in, rounded up to two figures.
+# The ask proposes the least rule letting it in, at two figures.
 _wt_overruns() {  # <root> <plan> <row> <within|past> [<check's lines>]
   local b n a r p s
   printf '%s\n' "${5-$WT_CHECK_OUT}" | LC_ALL=C sed -n "s|^overrun: \([a-z][a-z]*\) \([0-9][0-9]*\)/\([0-9][0-9]*\) · $4 \([0-9][0-9]*\)\$|\1 \2 \3 \4|p" \
