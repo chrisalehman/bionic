@@ -30,6 +30,8 @@
 # runs under its ancestor's admission. An unwritable store: it runs unadmitted, with one line.
 # A command that exits 0 with a line in the BIONIC_NOT_ADMITTED file the shim names is recorded 75.
 #
+# A command that exits 0 after a suite of it exited n (the runner's line in BIONIC_TEST_PROGRESS) is recorded n.
+#
 # --detach prints one line and copies the log every BIONIC_RUN_POLL seconds:
 #   booked: started pid=<pid> log=<path> run=<id>
 #   booked: attached pid=<pid> log=<path> run=<id>     (a live run of the same id, tree and command)
@@ -284,7 +286,7 @@ trap 'booked_on_signal 1' HUP
 trap 'booked_on_signal 2' INT
 trap 'booked_on_signal 3' QUIT
 trap 'booked_on_signal 15' TERM
-trap 'rm -f ${GATE_ASK_FILE:+"$GATE_ASK_FILE"} ${BOOKED_NOTE:+"$BOOKED_NOTE"}' EXIT
+trap 'rm -f ${GATE_ASK_FILE:+"$GATE_ASK_FILE"} ${BOOKED_NOTE:+"$BOOKED_NOTE"} ${BOOKED_PROG_TMP:+"$BOOKED_PROG_TMP"}' EXIT
 
 # booked_req_field <id> <field> — the request's last <field>= line.
 booked_req_field() {
@@ -588,6 +590,25 @@ BOOKED_NOTE="$(mktemp "${TMPDIR:-/tmp}/booked-note.XXXXXX" 2>/dev/null)" || BOOK
 if [ -n "$BOOKED_NOTE" ]; then export BIONIC_NOT_ADMITTED="$BOOKED_NOTE"; else unset BIONIC_NOT_ADMITTED; fi
 BOOKED_NOT_RUN=0
 [ -z "$run_log" ] || booked_run_open
+BOOKED_PROG_TMP=""; BOOKED_PROG_AT=0
+if [ -n "$run_log" ]; then :
+elif [ -n "${BIONIC_TEST_PROGRESS:-}" ]; then
+  BOOKED_PROG_AT="$(wc -c < "$BIONIC_TEST_PROGRESS" 2>/dev/null | tr -d ' ')"
+  case "$BOOKED_PROG_AT" in ''|*[!0-9]*) BOOKED_PROG_AT=0 ;; esac
+elif BOOKED_PROG_TMP="$(mktemp "${TMPDIR:-/tmp}/booked-progress.XXXXXX" 2>/dev/null)"; then
+  export BIONIC_TEST_PROGRESS="$BOOKED_PROG_TMP"
+else
+  BOOKED_PROG_TMP=""
+fi
+BOOKED_PROG="${BIONIC_TEST_PROGRESS:-}"
+
+booked_suite_rc() {  # a 0 over a suite that exited otherwise: RUN_RC becomes the first such suite's exit
+  local rc
+  [ "$RUN_RC" -eq 0 ] && [ -n "$BOOKED_PROG" ] && [ -s "$BOOKED_PROG" ] || return 0
+  rc="$(tail -c +"$((BOOKED_PROG_AT + 1))" "$BOOKED_PROG" 2>/dev/null \
+    | awk -F'\t' '$3 ~ /^[0-9]+$/ && $3 + 0 != 0 { print $3 + 0; exit }')"
+  [ -z "$rc" ] || RUN_RC="$rc"
+}
 BOOKED_T0=$SECONDS
 BOOKED_WITHIN="$kill_after"
 if [ -n "$max_wait" ] && { [ -z "$BOOKED_WITHIN" ] || [ "$max_wait" -lt "$BOOKED_WITHIN" ]; }; then
@@ -606,6 +627,7 @@ if [ "$suites" != run.sh ] && [ "$runner" -eq 0 ]; then
   booked_ask work
 fi
 booked_run
+booked_suite_rc
 if [ "$RUN_RC" -eq 0 ] && [ -n "$BOOKED_NOTE" ] && [ -s "$BOOKED_NOTE" ]; then RUN_RC=$BOOKED_WAITED_RC; BOOKED_NOT_RUN=1; fi
 booked_end
 
