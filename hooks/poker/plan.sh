@@ -948,6 +948,7 @@ EOF
     [ -z "${TA_DROP:-}" ] || poker_verb_task_drop
     plan_verb_open task-add
     TA_PLAN="$PV_PLAN"; REPO_REAL="$PV_REPO"
+    bionic_need proof.sh proof_question_ok || { die "REFUSED — lib/proof.sh cannot be loaded from $BIONIC_LIB; nothing is born. Fix: reinstall the plugin, then run again."; exit 2; }
     TA_CUR="${PV_CUR%[ab]}"
     case "$TA_CUR" in
       ''|*[!0-9]*)
@@ -1028,7 +1029,7 @@ EOF
       [ "$TA_KIND" = review ] || { die "REFUSED — the task cell of $TA_ID declares questions: $TA_QUESTIONS, and only a review row is dealt questions; $TA_ID is a $TA_KIND row. Nothing is born."; exit 1; }
       TA_QSEEN=""
       for TA_QW in $(printf '%s' "$TA_QUESTIONS" | tr ',' ' '); do
-        case " evidence adversarial structure " in *" $TA_QW "*) : ;; *) TA_QSEEN=bad; break ;; esac
+        proof_question_ok "$TA_QW" || { TA_QSEEN=bad; break; }
         case " $TA_QSEEN " in *" $TA_QW "*) TA_QSEEN=bad; break ;; esac
         TA_QSEEN="$TA_QSEEN $TA_QW"
       done
@@ -1038,7 +1039,7 @@ EOF
         exit 1
       fi
       TA_QUESTIONS=""
-      for TA_QW in evidence adversarial structure; do
+      for TA_QW in $PROOF_QUESTIONS; do
         case " $TA_QSEEN " in *" $TA_QW "*) TA_QUESTIONS="${TA_QUESTIONS:+$TA_QUESTIONS,}$TA_QW" ;; esac
       done
     fi
@@ -1157,7 +1158,7 @@ EOF
       fix_policy_covers "$TA_POL" "${TA_RATING% *}" "${TA_RATING#* }" || [ -n "${TA_JUDGED:-}" ] || TA_BORN_MARK="$TA_BORN_MARK promoted"
     elif [ -n "$TA_BORN" ] && [ "$TA_BORN" != own ]; then
       # A typed rating names no question: while one owes a diagnosis, the fix names its finding.
-      for TA_Q in evidence adversarial structure; do
+      for TA_Q in $PROOF_QUESTIONS; do
         units_loop_stop "$TA_PLAN" "$TA_Q" || [ $? = 1 ] || poker_fold_unread "task-add $TA_ID --born '$TA_BORN'"
         [ -z "$UNITS_DIAG_Q" ] || [ -n "$UNITS_DIAG" ] || { die "task-add refused — $TA_BORN names no finding, while $TA_Q ${UNITS_LOOP_FULL:+is past its cap and }owes a diagnosis: task-add $TA_ID --born <record>#<n>. Nothing is born."; exit 1; }
       done
@@ -1379,11 +1380,10 @@ EOF
   # (`units_diagnosis`) and written by the one writer of calls, which asks the second opinion first. 1 refused, 2 unread.
   poker_verb_diagnose() {
     plan_verb_open diagnose
-    case "$DG_Q" in
-      evidence|adversarial|structure) ;;
-      *) die "REFUSED — '$(clean "$DG_Q")' is no question a review reads. Nothing was written. Run again naming evidence, adversarial or structure: bash ${HOOK_DIR}/session-poker.sh diagnose <question> with the same facts"
-         exit 1 ;;
-    esac
+    if ! bionic_need proof.sh proof_question_ok || ! proof_question_ok "$DG_Q"; then
+      die "REFUSED — '$(clean "$DG_Q")' is no question a review reads. Nothing was written. Run again naming evidence, adversarial or structure: bash ${HOOK_DIR}/session-poker.sh diagnose <question> with the same facts"
+      exit 1
+    fi
     units_loop_stop "$PV_PLAN" "$DG_Q"; DG_RC=$?
     if [ "$DG_RC" = 2 ]; then
       die "REFUSED — the run's facts could not be read, so whether $DG_Q owes a diagnosis is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
@@ -2597,7 +2597,7 @@ RR_AGAINST_EOF
       line_field_v r "$line" ev && [ "$r" = proof ] && line_field_v r "$line" question && line_field_v h "$line" result \
         && RR_READ="$RR_READ $r/$h"
     done <<< "$RR_ANS"
-    for q in evidence adversarial structure; do
+    for q in $PROOF_QUESTIONS; do
       role=critic
       [ "$q" != evidence ] || [ "$RR_RIGOR" != double ] || role=auditor
       line="$(proof_last_line "$PV_PLAN" review "$q" 2>/dev/null)"
@@ -2783,7 +2783,7 @@ RR_AGAINST_EOF
   # rp_message <message as the reader reads it> -> RP_HOW, RP_PICKS, RP_REST; 1 when it answers nothing on the page.
   rp_message() {
     case $'\n'"$RP_FORMS"$'\n' in
-      *$'\n'"$1"$'\n'*) ! release_taken "$RP_TEXT" "$1" || { RP_TAKEN="$RT_SAID"; return 1; }
+      *$'\n'"$1"$'\n'*) ! release_taken "$RP_TEXT" "$1" "$RP_AT" || { RP_TAKEN="$RT_SAID"; return 1; }
         RP_PICKS=" "
         case "$1" in *"${RELEASE_WHOLE##*;}") RP_HOW=all-default; RP_REST=default ;; *) RP_HOW=all-recommended; RP_REST=recommended ;; esac
         return 0 ;;
@@ -2870,7 +2870,7 @@ RR_AGAINST_EOF
     RP_DONE=0; RP_HELD=0; RP_PAGE=""; RP_SAID=""; RP_LAST=""; RP_USED=0; RP_YES=""; RP_TAKEN=""
     RP_LEFT="$(printf '%s\n' "$RP_TABLE" | /usr/bin/grep -c '|key=')"
     RP_LEFT=$(( RP_LEFT - $(printf '%s' "$RP_SETTLED" | /usr/bin/grep -c .) ))
-    while IFS=$'\037' read -r RP_SES RP_MSG RP_NORM _ RP_TEXT; do
+    while IFS=$'\037' read -r RP_SES RP_MSG RP_NORM _ RP_AT RP_TEXT; do
       [ -n "$RP_MSG" ] && { [ "$RP_LEFT" -gt 0 ] || [ "$RP_USED" -eq 0 ]; } || continue
       RP_MSG="$RP_MSG $RP_TEXT"
       [ "$RP_NORM" != yes ] || RP_YES=yes

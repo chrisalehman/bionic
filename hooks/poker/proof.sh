@@ -388,21 +388,22 @@ whole_run_at_head() {
       exit 1
     fi
   }
-  # The release's answer leaves the machine: a bare whole word settles it only while no other open ask states that word.
-  release_taken() {  # <typed> <word> -> RT_SAID, the refusal's words; 1 when the word settles the release
+  # The release's answer leaves the machine: a bare whole word settles it only if no other ask that states that word
+  # was open when the person typed it, however long before it is read: the word's meaning was fixed then.
+  release_taken() {  # <typed> <word> <at> -> RT_SAID, the refusal's words; 1 when the word settles the release
     case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in release:*|[0-9]*) return 1 ;; esac
-    RT_SAID="$(owed_lines "$PV_PLAN" "$PV_REPO" 2>/dev/null | RT_W="$2" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK"'
-      line_kv("key") !~ /^(reply|approve):release$/ { ask_held() }
+    RT_SAID="$(owed_lines "$PV_PLAN" "$PV_REPO" 2>/dev/null | RT_W="$2" RT_T="$3" awk -F'|' "$_READER_AWK$_OWED_OPEN_AWK"'
+      line_kv("key") !~ /^(reply|approve):release$/ { ask_held(ENVIRON["RT_T"]) }
       END { w = ENVIRON["RT_W"]; for (a in HELD) if ((a == w || substr(a, length(a) - length(w) - 1) == ": " w) && (!m || HELD[a] < m)) m = HELD[a]
-        if (m) { $0 = HL[m]; printf "\"%s\" is stated by %s too: %s So the person types \"release: %s\" for the release.", w, line_kv("key"), line_kv("prompt"), w } }')"
+        if (m) { $0 = HL[m]; p = line_kv("prompt"); printf "\"%s\" was typed while %s stated it too%s So the person types \"release: %s\" for the release.", w, line_kv("key"), (p == "" ? "." : ": " p), w } }')"
     [ -n "$RT_SAID" ]
   }
-  release_next() {  # -> SAID_*, the earliest unused answer to approve:release no other open ask takes; 1 none
+  release_next() {  # -> SAID_*, the earliest unused answer to approve:release no other ask took as it was typed; 1 none
     local a t
     a=$'\n'"$(owed_answers_of approve:release "$PV_PLAN" "$PV_REPO" 2>/dev/null)"$'\n'
     said_messages approve:release "$PV_PLAN" "$PV_REPO" || return 1
-    while IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM t; do
-      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" || { SAID_REPLY="$SAID_MESSAGE $t"; return 0; } ;; esac
+    while IFS=$'\037' read -r SAID_SESSION SAID_MESSAGE SAID_WORDS SAID_NUM SAID_AT t; do
+      case "$a" in *$'\n'"$SAID_WORDS"$'\n'*) release_taken "$t" "$SAID_WORDS" "$SAID_AT" || { SAID_REPLY="$SAID_MESSAGE $t"; return 0; } ;; esac
     done <<< "$SAID_LINES"
     return 1
   }
@@ -413,7 +414,7 @@ whole_run_at_head() {
     local rc
     bionic_need said.sh said_answer || { die "REFUSED — lib/said.sh cannot be loaded from $BIONIC_LIB; nothing was appended. Fix: reinstall the plugin, then run again."; return 2; }
     said_answer "$AP_RK" "$PV_PLAN" "$PV_REPO"; rc=$?
-    [ "$rc$AP_NAME" != 0release ] || ! release_taken "${SAID_REPLY#* }" "$SAID_WORDS" || release_next || rc=5
+    [ "$rc$AP_NAME" != 0release ] || ! release_taken "${SAID_REPLY#* }" "$SAID_WORDS" "$SAID_AT" || release_next || rc=5
     [ "$rc" != 0 ] || [ -n "$AP_D" ] || [ -n "$SAID_NUM" ] || case "${SAID_WORDS##*: }" in [!0-9]*|[0-9]*' approve'|[0-9]*' confirm') ;; *) rc=4 ;; esac
     case "$rc" in
       0) AP_REPLY="$SAID_WORDS"; AP_MSG="$SAID_REPLY"; AP_N="$SAID_NUM"; AP_NUM="$AP_N"; return 0 ;;
