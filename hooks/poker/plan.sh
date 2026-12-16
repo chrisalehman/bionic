@@ -84,12 +84,11 @@ run_calls() {
       printf "%s", o }'
 }
 _run_ruled() {  # <plan> -> the facts the calls are drawn from, the asks' typed closes, then the amendments
-  local log
   _reader_of "$1" overrun; reader_q_instructions "$1" undisposed
   _reader_of "$1" raise,repeat,born,ruling
-  log="$(reader_log "$1")"
-  reader_kinds "$log" ask 'line_kv("typed") != ""'
-  reader_kinds "$log" approval 'line_kv("key") == "step3" && line_kv("via") == "amend"'
+  # One read of the log: the amendments are held to the end, so each follows any close that holds its words.
+  reader_kinds "$(reader_log "$1")" ask,approval 'line_kv("ev") == "ask" { if (line_kv("typed") != "") print; next }
+    line_kv("key") == "step3" && line_kv("via") == "amend" { A[++n] = $0 } END { for (i = 1; i <= n; i++) print A[i] }'
 }
 
 # run_counts <plan> <project root> [<instant> [<plan rows> <calls>]] -> the run's counts over the facts written by

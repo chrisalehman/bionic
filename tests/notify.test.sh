@@ -18,6 +18,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib/live-answer.sh"
 . "$(dirname "$0")/lib/plan-fixture.sh"
 . "$(dirname "$0")/lib/run-log.sh"
+. "$(dirname "$0")/lib/newest-bash.sh"
 
 command -v jq >/dev/null 2>&1 || { echo "notify: jq absent — suite cannot run"; exit 1; }
 
@@ -73,10 +74,11 @@ channel_on() {
 }
 channel_off() { rm -f "$1/bionic/notify"; }
 
-# nt_owed <repo> <function> [args...] -> what owed.sh answers, in that repo, for the fixture session, sourced from the shipped library.
+# nt_owed <repo> <function> [args...] -> the shipped owed.sh's answer in that repo for the fixture session, run as a hook runs it.
+NT_BASH="$(ht_newest_bash)"
 nt_owed() {
   local repo="$1"; shift
-  ( cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" bash -c '. "$1/owed.sh" && shift && "$@"' _ "$NT_LIB" "$@" ) 2>/dev/null
+  ( cd "$repo" && CLAUDE_CODE_SESSION_ID="$SID" "$NT_BASH" -uc '. "$1/owed.sh" && shift && "$@"' _ "$NT_LIB" "$@" ) 2>/dev/null
 }
 
 # nt_stop <repo> [event] [stop_hook_active] -> NT_OUT, NT_RC: the real Stop hook, fed the platform's payload, in the scratch home.
@@ -404,7 +406,7 @@ CO_SIDB="nt-closeout-session-b2b2b2b2"; CO_SIDD="nt-closeout-session-d4d4d4d4"
 PW="$(co_fixture nt-wipe)"; advance_to "$PW" 8
 plant_tmp_session "$PW" "$CO_SIDA"
 for _s in "$CO_SIDA" "$CO_SIDB" "$CO_SIDD"; do
-  OWED_ROOT="$PW" OWED_SID="$_s" bash -c '. "$1/owed.sh" && owed_open approve:release "approval: release" "Approve release?"' _ "$NT_LIB"
+  OWED_SID="$_s" nt_owed "$PW" owed_open approve:release "approval: release" "Approve release?"
 done
 sleep 300 &
 NT_LIVE_PID=$!
@@ -417,7 +419,7 @@ run_close_as "$CO_SIDA" "$PW" run
 expect_eq "W1 the close runs (exit 0)" "0" "$CO_RC"
 expect_eq "W2 AC-2.3 the live neighbour's owed store survives the wipe" "yes" \
   "$([ -f "$PW/.bionic/tmp/owed-$CO_SIDB.state" ] && echo yes || echo no)"
-expect_eq "W2a …with its open item" "approve:release" "$(OWED_ROOT="$PW" OWED_SID="$CO_SIDB" bash -c '. "$1/owed.sh" && owed_list' _ "$NT_LIB" | cut -f1)"
+expect_eq "W2a …with its open item" "approve:release" "$(OWED_SID="$CO_SIDB" nt_owed "$PW" owed_list | cut -f1)"
 expect_eq "W3 this session's own store is removed, like the rest of its state" "no" \
   "$([ -f "$PW/.bionic/tmp/owed-$CO_SIDA.state" ] && echo yes || echo no)"
 expect_eq "W3a …and a dead session's store is removed" "no" \
