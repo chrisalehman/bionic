@@ -465,7 +465,7 @@ expect_contains "BF-5 AC-4.3 three readings, a pass and two fails, and one diagn
 expect_contains "BF-5b …and the bottom line still names it" "$BF_SAID" "$(bf_bottom)"
 # fails-when: code in hooks or payload/scripts spells the review questions, so one added to PROOF_QUESTIONS goes unwalked.
 # A person's text may name them; lib/proof.sh, the home, is the search's positive control.
-BF_Q="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE '(^|[^<A-Za-z])evidence[ |]adversarial[ |]structure' hooks payload/scripts | tr '\n' ' ')"
+BF_Q="$(cd "$BIONIC_SCRIPTS_DIR" && /usr/bin/grep -rlE '(^|[^<A-Za-z])(checks-)?evidence[ |](checks-)?adversarial[ |](checks-)?structure' hooks payload/scripts | tr '\n' ' ')"
 expect_eq "BF-6 hooks and payload/scripts walk and test the review questions only through lib/proof.sh's one list" "payload/scripts/lib/proof.sh " "$BF_Q"
 fc_unpage "$FC_REC/bf-fail.md" "$FC_REC/bf-fail-2.md"
 

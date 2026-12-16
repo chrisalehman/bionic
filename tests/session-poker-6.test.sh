@@ -675,12 +675,12 @@ rs_typed 2026-10-21T00:00:30.000Z "$RS_LONG"
 poke "$RVG" approve step0
 expect_eq "RS-8b 'approved' opening a longer message typed after its ask was opened is no approval" "1|" "$RC|$(rs_approval step0)"
 rs_typed 2026-10-21T00:00:40.000Z 'approved'
-poke "$RVG" approve step0
+BIONIC_NOW_EPOCH=1792541000 poke "$RVG" approve step0
 expect_eq "RS-8c AC-18.2 the answer typed after its ask is the approval, recorded as typed (exit 0)" \
   "0|1" "$RC|$(rs_approval step0 | /usr/bin/grep -cF "|said=approved|")"
 RS_TWO=$'step1:\napproved'
 rs_typed 2026-10-21T00:01:00.000Z "$RS_TWO"
-poke "$RVG" approve step1
+BIONIC_NOW_EPOCH=1792541000 poke "$RVG" approve step1
 expect_eq "RS-9 AC-18.3 the person's answer, typed with a line break, is read and recorded folded to one line (exit 0)" \
   "0|1" "$RC|$(rs_approval step1 | /usr/bin/grep -c '|said=step1: approved|')"
 poke "$RVG" waive structure; rs_typed 2099-01-01T00:00:00.000Z $'waive\n'
