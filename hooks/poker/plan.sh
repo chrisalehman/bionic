@@ -1379,13 +1379,16 @@ EOF
     exit 0
   }
 
-  # poker_loop_ask <plan> <repo> -> after units_loop_stop's 0, the question's waive ask at the cap, opened once per
-  # failed reading; POKER_LOOP_SAID, and OWED_PROMPT while it is open.
+  # poker_loop_ask <plan> <repo> -> after units_loop_stop's 0, the question's waive ask at the cap; POKER_LOOP_SAID, and
+  # OWED_PROMPT while it is open. The person is asked once: a round taking another pass stands, its first text kept,
+  # until they answer it, whichever failed reading comes meanwhile; a round put since this reading is not put again.
+  # The waive ask from before the cap takes no another pass, so the round at the cap replaces it.
   poker_loop_ask() {
     local q="$UNITS_DIAG_Q" k="waive:$UNITS_DIAG_Q" ev rs fs ds
     OWED_PROMPT=""
     bionic_need owed.sh owed_open && bionic_need proof.sh proof_findings_standing && ev="$(reader_events "$1")" || return 1
-    if ! printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v e="$UNITS_DIAG_REC" "$_LINE_FIELDS_AWK"'
+    if ! owed_answers_of "$k" "$1" "$2" 2>/dev/null | awk '$0 == "another pass" || /: another pass$/ { f = 1 } END { exit !f }' \
+      && ! printf '%s\n' "$ev" | awk -F'|' -v k="$k" -v e="$UNITS_DIAG_REC" "$_LINE_FIELDS_AWK"'
         line_kv("ev") == "proof" && line_kv("evidence") == e { p = 1 }
         p && line_kv("ev") == "ask" && line_kv("key") == k && index(";" line_kv("answers") ";", ";another pass;") { f = 1 } END { exit !f }'; then
       rs="$(printf '%s\n' "$ev" | awk -F'|' -v q="$q" "$_LINE_FIELDS_AWK"'line_kv("ev") == "proof" && line_kv("question") == q { printf " %s ", line_kv("evidence") }')"
