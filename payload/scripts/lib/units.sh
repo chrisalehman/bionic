@@ -287,8 +287,9 @@ units_loop_stop() {
   units_diagnosis "$1" "$q"; case $? in 0|1) ;; *) return 2 ;; esac
   UNITS_LOOP="$(set -o pipefail; diagnoses "$1" | awk -F'\t' -v q="$q" '$2 == q')" || return 2
   [ -z "$UNITS_LOOP" ] || UNITS_LOOP_N="$(printf '%s\n' "$UNITS_LOOP" | awk 'END { print NR }')"
-  g="$(set -o pipefail; reader_events "$1" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
-    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')" || return 2
+  g="$(reader_events "$1")" || return 2
+  g="$(printf '%s\n' "$g" | awk -F'|' -v k="waive:$q" "$_LINE_FIELDS_AWK"'
+    line_kv("ev") == "ask" && line_kv("key") == k && line_kv("reply") == "diagnose" { n++ } END { print n + 0 }')"
   UNITS_LOOP_CAP=$(( $(units_review_loop_cap "$1") + g ))
   [ "$UNITS_LOOP_N" -ge "$UNITS_LOOP_CAP" ] || return 1
   UNITS_LOOP_FULL=yes
