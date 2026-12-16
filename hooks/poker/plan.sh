@@ -1343,13 +1343,13 @@ EOF
     plan_verb_open diagnose
     case "$DG_Q" in
       evidence|adversarial|structure) ;;
-      *) die "REFUSED — '$(clean "$DG_Q")' is no question a review reads: name evidence, adversarial or structure. Nothing was written."
+      *) die "REFUSED — '$(clean "$DG_Q")' is no question a review reads. Nothing was written. Run again naming evidence, adversarial or structure: bash ${HOOK_DIR}/session-poker.sh diagnose <question> with the same facts"
          exit 1 ;;
     esac
     units_diagnosis "$PV_PLAN" "$DG_Q"
     case $? in
       0) [ -n "$UNITS_DIAG_Q" ] && [ -n "$UNITS_DIAG_REC" ] || {
-           die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written."
+           die "REFUSED — no failed confirming read of $DG_Q is the newest reading: a first failed reading's findings are fixed directly, and a diagnosis answers a reading that failed again after them. Nothing was written. Fix each finding directly: bash ${HOOK_DIR}/session-poker.sh task-add <row> --born <record>#<n>"
            exit 1; } ;;
       1) ;;
       *) die "REFUSED — the run's facts could not be read, so whether $DG_Q owes a diagnosis is not known. Nothing was written. Run again: bash ${HOOK_DIR}/session-poker.sh diagnose with the same operands"
