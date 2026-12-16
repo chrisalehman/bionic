@@ -11,28 +11,30 @@ Versioning follows semver from 1.9.0 on:
 ## 2.11.0 — 2026-12-16
 
 This release reads your word once, ends reviews, uses the machine and writes its own paperwork. The tool now finds your
-reply in the conversation's record itself: every ask prints the answers it accepts, you type one, and no command takes
+reply in the conversation's record itself: every ask prints the answers it accepts, you send one, and no command takes
 your words or prints them. A review that failed stays failed until a reviewer who wrote none of its fixes has read
 them, or you waive it; a review that fails again is diagnosed before it is fixed again, and the loop stops at a cap and
 asks you once. A move of the working branch that shares only the test census with a landing re-runs none of its tests,
-a landing that no longer merges is returned before its next test, and the landing queue shows on the status line and
-can be ordered by you. The entry's counts, the pull request in your own template and the close are drawn from the run's
+a landing that no longer merges is returned before its next test, and you can see the landing queue and order it. The entry's counts, the pull request in your own template and the close are drawn from the run's
 record: the close closes the issues the release delivered, names those it left, lands its own task and deletes the
 run's merged branches. What the orchestrator may do without asking is stated once, on the decision page, in the text
 you approved, and every other page points to it.
 
-Every suite ran whole at `375e9bb43`, after the build, and was red in `exits`, `pr-route-2`,
-`time-target`, `watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix
-task mended each (T50 to T54). Every suite ran whole again at `7c97c21fa` and was green. The walk ran through a nested
-session and the rehearsal's worlds, and confirmed every criterion it walked but the one about pasted text. One
-criterion is not met: a short paste is read as typed (Known limits). The three reviews read the whole at `7c97c21fa`
-and each failed; the fixes they asked for landed after them (T59 to T62), each with its own test, and the confirming
-reads of those fixes are this release's own rule at work. The run's counts, the tasks planned and added, the whole
+Every suite ran whole at `375e9bb43`, after the build, and was red in `exits`, `pr-route-2`, `time-target`,
+`watch-hook` and `worktree`; each red was traced to a landing that had not run that suite, and a fix task mended each
+(T50 to T54). Every suite ran whole again at `7c97c21fa` and was green. A third whole run, at `47d476cf6`, was red in
+`session-poker-6`, through its own fixture, and in `time-target` and `walk-kit`; T65 mended the fixture and T66 the
+other two. [The whole run at `38d72bde3`: its sentence comes from the orchestrator.] The walk ran through a nested
+session and the rehearsal's worlds. The three reviews read the whole at `7c97c21fa` and each failed; the fixes they
+asked for landed after them, each with its own test, and each question was then read again over its fixes alone, this
+release's own rule. The evidence review passed on that reading, at `7c24d964b`. The adversarial review passed at
+`47d476cf6`. The structure review failed there on one copy, which T65 removed. [The structure review's confirming read:
+its sentence comes from the orchestrator.] The run's counts, the tasks planned and added, the whole
 runs, the criteria met and waived and the orchestrator's calls by sort, are the `run:` line of The landing numbers,
 folded from the run's log.
 
 **Tasks added after the plan's approval.** By cause:
-- From the full run's reds: T50, a test run the gate did not let in is recorded as not run; T51, the hand landing's
+- From the first whole run's reds: T50, a test run the gate did not let in is recorded as not run; T51, the hand landing's
   check says that a fix's landing leaves a review's waiver ask open; T52, a correction made after a merge lands the first
   time on a busy machine; T53, the check of what a watcher waits on reads it once written; T54, a quiet pass of the
   watcher is back within its time.
@@ -40,7 +42,10 @@ folded from the run's log.
   command tag inside a message is not the message; T60, a release card drawn again at a new head is a new question, and
   a bare "approved" counts for the release only while no other open question takes it; T61, putting a landing first or
   withdrawing it rests on a message that names the task, or on your yes to that one question; T62, the counts name every
-  whole run, an amendment is quoted in the words you typed, and a fix born on a typed rating passes the loop's guards.
+  whole run, an amendment is quoted in the words you typed, and a fix born on a typed rating passes the loop's guards;
+  T64, a word is judged by when it was typed; T65, the review questions are one list.
+- From the third whole run: T66, an optional argument that stopped the requirements card and the watcher under the
+  newer bash, and one log read too many on the release card.
 - On the orchestrator's own call: T44, the size file states the comment count 2.10.0 was tagged at; T45 and T58, comments
   and test headers that said a rule twice say it once; T46 to T49, the gate under this run's own load (a landing whose
   base moved before its first test, only the queue's head taking the gate's lock, a landing keeping its place in the
@@ -66,7 +71,10 @@ characters than the last release; the standing rule is on duplication, and the c
   the card and the close changed, and a session reads its hooks when it starts.
 - **Type the answer the ask prints.** Every ask prints the answers it accepts. Type one of them as your whole message;
   the orchestrator then runs the verb with no words (`approve <name>`, `reply`, `decisions rule D<n>`, `waive <q>`,
-  `finding-move …`), and the tool finds your message. A reply that qualifies its answer, such as "1, but with this
+  `finding-move …`), and the tool finds your message. A message you send is your answer, typed or pasted, when the
+  whole message is the answer. A plain yes takes the option an ask recommends, except for the release, a standing
+  approval and a waiver. An "approved" sent while another open question also took that word does not approve the
+  release later. A reply that qualifies its answer, such as "1, but with this
   exception", answers nothing, and you are asked again. When two open asks would take the same answer, the newer one
   states its answers with its name.
 - **An act you start needs no words passed.** An end, an instruction, an order, a drop, a ruling's words and a landing
@@ -84,7 +92,9 @@ characters than the last release; the standing rule is on duplication, and the c
   is marked `fixed:` or `ruled <id>:`.
 - **A review that fails again is diagnosed first**: `session-poker.sh diagnose <question> …`, with the second opinion
   asked. The plan's `review-loop-cap:` sets the number of passes, 3 when unstated.
-- **Order the landing queue** with `withdraw <row>` and `first <row>`, on your word; they are refused from an agent.
+- **See the landing queue** by asking the orchestrator for it, or by typing `/bionic:sitrep`: it shows what is landing,
+  what waits and what landed last. **Order it** with `withdraw <row>` and `first <row>`, on your word; they are refused
+  from an agent.
 - **Every call states the minutes it adds**: `rule`, `decisions rule --own`, `diagnose`, `approve raise` and a repeated
   whole run take `--adds <minutes>` where the call names no task.
 - **Run several tests in one call**: `tests/run.sh --only a.test.sh b.test.sh`.
@@ -117,7 +127,7 @@ characters than the last release; the standing rule is on duplication, and the c
 - The landing ignores the registry files, the test census among them, when the branch moves (T3); every restart records
   its cause (T2).
 - Before each test the check asks whether the branch moved and tries the merge in git's object store (T31, T46).
-- The status line names the landing in progress, the queue and the last to land (T32); `withdraw` and `first` order it
+- The situation report names what is landing, what waits and what landed last (T32); `withdraw` and `first` order it
   on your word (T33, T61).
 - Every page says several tests in one call, and a writer's second single test prints one line (T1); a writer's run
   records its wait for room and for the run (T34); the gate was mended under load (T47 to T50).
