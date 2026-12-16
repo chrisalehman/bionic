@@ -4,6 +4,8 @@
 #   §CONSENT  with no release approval, or with one at an older head, publish exits non-zero before any network: the
 #             bare remote holds no working branch and the stand-in's log is empty; a run changed by hand, approved at its
 #             head, publishes and opens no ask.
+#   §UNCONFIRMED with the approval at the head and a review question failing unwaived, publish exits 1 naming it before
+#             any network; the person's waiver of it publishes.
 #   §OPEN     with the approval at the head, the remote holds the working head, the stand-in's log one create against
 #             the integration branch, the run's log the pull request; the local integration branch is unmoved; at that
 #             head again nothing is pushed or opened; at a new approved head the branch is pushed and the request kept;
@@ -46,6 +48,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib/resolve-roots.sh"
 . "$(dirname "$0")/lib/assert.sh"
+. "$(dirname "$0")/lib/fixed-reading.sh"
 . "$(dirname "$0")/pr-route.prelude.sh"
 
 section "§CONSENT: publish checks the release approval at the working head before any network"
@@ -85,6 +88,32 @@ expect_eq "CN-7 with the run changed by hand publish exits 0, the bare remote ho
 [ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 expect_eq "CN-8 …the run's log holds the request, and no ask was opened" "1|0" \
   "$(prr_pr_events)|$(/usr/bin/grep -c '^run/v1|ev=ask|' "$L" | tr -d ' ')"
+
+section "§UNCONFIRMED: publish asks the judge, and a review question failing unwaived holds the request before any network"
+# fails-when: publish reads only the approved head, so with a question whose fixes landed and no reading has passed over
+# them it pushes or opens the request; or the person's waiver of that question still holds it.
+prr_case unconfirmed
+UC_C="$(prr_head)"; UC_EV=record/wave-x/critic-adversarial.md
+fr_record "$(git -C "$R" rev-parse --short=10 "$UC_C~1")" "${UC_C:0:10}" adversarial fail piece 1 > "$R/.bionic/docs/$UC_EV"
+prr_code; UC_F="$(prr_head)"
+awk -v row="$(fr_row T7 payload/scripts/lib/said.sh)" '{ print } index($0, "| T2 | ") == 1 { print row }' "$P" > "$P.n" && mv "$P.n" "$P"
+{ fr_proof "$UC_C" "$UC_EV" adversarial fail piece 2026-11-02T00:02:00Z; fr_born T7 "$UC_EV#1" 2026-11-02T00:03:00Z
+  fr_landed T7 "$UC_F" 04; } >> "$L"
+seal_fixture "$P" "$L"; prr_approve "$UC_F"
+uc_judge() { bash -c '. "$1/run.sh" && . "$1/proof.sh" && facts_reviews "$2" "$3"' _ "$PRR_LIB" "$P" "$UC_F" 2>/dev/null | awk -F'\t' '$1 == "adversarial" { print $3 "|" $5 }'; }
+expect_eq "UC-0 precondition: the release approved at the head, the fix landed there and no reading after it: the judge reads adversarial failing, unconfirmed" \
+  "$UC_F|failing|unconfirmed" "$(bash -c '. "$1/run.sh" && . "$1/proof.sh" && proof_approved_head "$2" release' _ "$PRR_LIB" "$P")|$(uc_judge)"
+prr_publish
+expect_eq "UC-1 AC-3.5 publish exits 1, refused, naming the question and why it holds" "1|yes" \
+  "$DOOR_RC|$(printf '%s\n' "$DOOR_OUT" | /usr/bin/grep -q 'REFUSED — the review question adversarial (its fixes landed and no reading has passed over them)' && echo yes)"
+[ "$DOOR_RC" = 1 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
+expect_eq "UC-2 …before any network: the bare remote holds main alone, the stand-in's log is empty, the run's log holds no request" \
+  "main||0" "$(prr_remote_heads)|$(prr_gh_log)|$(prr_pr_events)"
+printf 'run/v1|ev=waiver|question=adversarial|head=%s|by=fixture|said=ship it|at=2026-11-02T00:05:00Z\n' "$UC_F" >> "$L"; seal_fixture "$P" "$L"
+prr_publish
+expect_eq "UC-3 the person's waiver of the question passes it: publish exits 0, the remote holds the working head and the run's log the request" \
+  "0|$UC_F|1" "$DOOR_RC|$(git -C "$B" rev-parse --verify -q "refs/heads/$DOOR_BRANCH")|$(prr_pr_events)"
+[ "$DOOR_RC" = 0 ] || printf '%s\n' "$DOOR_OUT" | tail -5 | sed 's/^/    | /'
 
 section "§OPEN: with the approval at the head, publish pushes, opens one request and records it, once a head"
 # fails-when: the remote lacks the working head, the stand-in holds no create or two, the create names another base or
