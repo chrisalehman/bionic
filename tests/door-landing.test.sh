@@ -678,7 +678,7 @@ dl_early_world() {  # <check's exit> -> DE, its release base DE_J, T1 launched o
   ll_launch "$DE" T1 a.test.sh
 }
 dl_early() {  # <root> [<env>…] -> DE_OUT, DE_RC: T1's ready through the driver and the line's carry of it
-  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line" 1200 env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
+  DE_OUT="$(cd "$1/.worktrees/T1" && carry_call "$1/.bionic/docs/record/wave-x/line" env "${@:2}" bash "$DL_DRIVER" "$DL_LIBDIR" ready)"; DE_RC=$?
 }
 dl_early_n() { dl_record "$1" | /usr/bin/grep -c "^run/v1|ev=$2|row=T1|"; }   # <root> <event> -> T1's lines of it
 dl_handed() { cat "$1/.bionic/tmp/judged" 2>/dev/null; }   # <root> -> each commit the check was handed

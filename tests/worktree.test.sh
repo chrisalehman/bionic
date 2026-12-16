@@ -469,7 +469,7 @@ sc_spawn() {  # <root> <row> <sid> -> the tree `create --for wx-<row>` made unde
 }
 sc_ready() {  # <tree> <sid> -> SC_OUT, SC_RC: ready from the tree, as <sid>, and the line's carry of it
   case "$1" in "$WORLD_ROOT"/*) [ -d "$1" ] || { SC_OUT="no tree at $1"; SC_RC=99; return; } ;; *) SC_OUT="not a world tree: $1"; SC_RC=99; return ;; esac
-  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(run_address "$(ll_plan "${1%%/.worktrees/*}")")")" 1200 bash "$SPAWN" ready )"; SC_RC=$?
+  SC_OUT="$( cd "$1" && CLAUDE_CODE_SESSION_ID="$2" carry_call "$(carry_log "$(run_address "$(ll_plan "${1%%/.worktrees/*}")")")" bash "$SPAWN" ready )"; SC_RC=$?
 }
 sc_head() {
   local l
